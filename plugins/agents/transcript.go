@@ -639,7 +639,7 @@ func (s *session) update(params json.RawMessage) {
 		go s.slotted(*slot)
 	}
 	if edit != nil && s.queueEdit != nil {
-		go s.queueEdit(*edit)
+		s.startEdit(*edit)
 	}
 	switch {
 	case cut != nil && s.steerCut != nil:

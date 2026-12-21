@@ -63,7 +63,7 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 		return err
 	}
 	pages := a.readPages(ctx, ws, ag.Knowledge)
-	prompt := stepPrompt(c, b, step, ag, a.tl.list(ws, c.ID, 0, threadEntries), pages)
+	prompt := stepPrompt(c, b, step, ag, a.promptNotes(ctx, ws, ag.ID), a.tl.list(ws, c.ID, 0, threadEntries), pages)
 	if c.Draft {
 		prompt = draftPrompt(c, prompt)
 	}
@@ -160,7 +160,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	return moveReply{Card: a.withColumn(ws, done), Entries: entries}, nil
 }
 
-func stepPrompt(c Card, b Board, step Step, ag Agent, entries []Entry, pages []Page) string {
+func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []Entry, pages []Page) string {
 	var p strings.Builder
 	line := func(format string, args ...any) {
 		fmt.Fprintf(&p, format, args...)
@@ -203,7 +203,7 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, entries []Entry, pages []P
 		line("## Your instructions")
 		line("%s", ag.Instructions)
 	}
-	if notes := memoryTail(ag.Memory); len(notes) > 0 {
+	if len(notes) > 0 {
 		line("")
 		line("## Your memory")
 		for _, n := range notes {

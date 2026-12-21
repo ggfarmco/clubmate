@@ -85,9 +85,19 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	f := newFlow(t)
 	var b boardView
 	require.NoError(t, f.user("factory.board-new", map[string]any{"template": "development", "title": "Dev", "repo": f.repo}, &b))
-	for name, role := range map[string]string{"Ana": "Analyst", "Archie": "Architect", "Devi": "Developer", "Quinn": "QA", "Sam": "Security"} {
-		require.NoError(t, f.user("factory.agent-write", map[string]any{"name": name, "roles": []string{role}}, nil))
+	var devi struct {
+		ID string `json:"id"`
 	}
+	for name, role := range map[string]string{"Ana": "Analyst", "Archie": "Architect", "Devi": "Developer", "Quinn": "QA", "Sam": "Security"} {
+		made := devi
+		require.NoError(t, f.user("factory.agent-write", map[string]any{"name": name, "roles": []string{role}}, &made))
+		if role == "Developer" {
+			devi = made
+		}
+	}
+	testutil.Eventually(t, func() bool {
+		return f.user("factory.memory-note", map[string]any{"agent": devi.ID, "text": "Keep login.go small."}, nil) == nil
+	}, flowWait)
 	require.NoError(t, f.user("factory.board-on", map[string]any{"board": b.ID}, nil))
 	orchestrator := f.outsideSession()
 	trigger := map[string]any{"name": "Card done", "on": "factory.card.done", "command": "agents.hub-post", "args": `{"channel":"workspace","text":"card {{payload.card}} landed as {{payload.commit}}"}`}
@@ -117,6 +127,11 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 
 	dev := f.nextSession(card, "dev")
 	require.NotEmpty(t, dev.Worktree)
+	testutil.Eventually(t, func() bool {
+		raw, err := os.ReadFile(f.fakeLog)
+		return err == nil && strings.Contains(string(raw), "## Your memory\\n- Keep login.go small.")
+	}, flowWait)
+	require.NoError(t, f.as(dev.ID, "factory.memory-note", map[string]any{"agent": devi.ID, "text": "The form needs an error text."}, nil))
 	f.commit(dev.Worktree, "login.go", "package login\n")
 	f.stepDone(dev.ID, card, "qa", "The login page is in login.go.")
 	qa := f.nextSession(card, "qa")
@@ -229,6 +244,7 @@ func newFlow(t *testing.T) *flow {
 		testutil.BuildPluginDir(t, "clubmate/plugins/factory", "plugins/factory/plugin.json"),
 		testutil.BuildPluginDir(t, "clubmate/plugins/agents", "plugins/agents/plugin.json"),
 		testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"),
+		testutil.BuildPluginDir(t, "clubmate/plugins/memory", "plugins/memory/plugin.json"),
 		testutil.BuildPluginDir(t, "clubmate/plugins/triggers", "plugins/triggers/plugin.json"),
 	)
 	f.h = h

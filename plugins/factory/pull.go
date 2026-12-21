@@ -80,6 +80,7 @@ type puller struct {
 func (a *app) startWork() {
 	bg, cancel := context.WithCancel(context.Background())
 	a.ui = newScreenUI()
+	a.notes = newNoteCache()
 	a.pl = &puller{
 		bg:       bg,
 		cancel:   cancel,
@@ -589,6 +590,9 @@ func (a *app) tick(ctx context.Context, ws string) {
 }
 
 func (a *app) pass(ctx context.Context, ws string) {
+	if err := a.store.ensure(ctx, ws); err == nil {
+		a.moveNotes(ctx, ws)
+	}
 	if err := a.pullOnce(ctx, ws); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: pull %s: %v\n", ws, err)
 	}

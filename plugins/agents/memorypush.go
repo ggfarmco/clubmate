@@ -1,0 +1,119 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"clubmate/pkg/cmdid"
+	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/internal/toolgate"
+)
+
+type memoryPathsReply struct {
+	Text string `json:"text"`
+}
+
+func (a *app) pushMemory(s *session, c editedCall) {
+	repos := a.memoryPathRepos()
+	if len(repos) == 0 {
+		return
+	}
+	rec := s.snapshot()
+	if !hearsMemory(rec) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), memoryCallTimeout)
+	defer cancel()
+	primary, err := a.hookPrimary(ctx, rec.Worktree)
+	if err != nil || !slices.Contains(repos, primary) || !s.claimMemoryCall(c.id) {
+		return
+	}
+	var out memoryPathsReply
+	if err := a.host.RunCommand(ctx, cmdid.MemoryPaths, "", map[string]any{"session": rec.ID, "worktree": rec.Worktree, "paths": c.paths}, &out); err != nil {
+		s.releaseMemoryCall(c.id)
+		logError("memory paths "+rec.ID, err)
+		return
+	}
+	if out.Text == "" {
+		return
+	}
+	if c.dir == "" {
+		s.memMu.Lock()
+		s.memPending = append(s.memPending, out.Text)
+		s.memMu.Unlock()
+		return
+	}
+	path := filepath.Join(c.dir, toolHookFindings, c.id+toolgate.MemorySuffix)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		logError("write a memory push", err)
+		return
+	}
+	if err := writeAtomic(path, []byte(out.Text)); err != nil {
+		logError("write a memory push", err)
+		return
+	}
+	s.memMu.Lock()
+	s.memFiles = append(s.memFiles, path)
+	s.memMu.Unlock()
+}
+
+func (s *session) startEdit(c editedCall) {
+	pending := c.dir == ""
+	if pending {
+		s.memBusy.Add(1)
+	}
+	go func() {
+		if pending {
+			defer s.memBusy.Add(-1)
+		}
+		s.queueEdit(c)
+	}()
+}
+
+func (s *session) waitMemoryPushes(limit time.Duration) {
+	end := time.Now().Add(limit)
+	for s.memBusy.Load() > 0 && time.Now().Before(end) {
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (s *session) claimMemoryCall(id string) bool {
+	s.memMu.Lock()
+	defer s.memMu.Unlock()
+	if s.memCalls[id] {
+		return false
+	}
+	if s.memCalls == nil {
+		s.memCalls = map[string]bool{}
+	}
+	s.memCalls[id] = true
+	return true
+}
+
+func (s *session) releaseMemoryCall(id string) {
+	s.memMu.Lock()
+	delete(s.memCalls, id)
+	s.memMu.Unlock()
+}
+
+func (s *session) takeMemoryPending() []acp.ContentBlock {
+	s.waitMemoryPushes(memoryCallTimeout)
+	s.memMu.Lock()
+	defer s.memMu.Unlock()
+	texts := s.memPending
+	for _, path := range s.memFiles {
+		raw, err := os.ReadFile(path)
+		if err == nil && os.Remove(path) == nil {
+			texts = append(texts, string(raw))
+		}
+	}
+	out := make([]acp.ContentBlock, 0, len(texts))
+	for _, text := range texts {
+		out = append(out, acp.ContentBlock{Type: "text", Text: text})
+	}
+	s.memPending, s.memFiles = nil, nil
+	return out
+}

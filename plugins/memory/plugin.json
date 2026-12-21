@@ -1,0 +1,464 @@
+{
+  "id": "memory",
+  "name": "Memory",
+  "version": "0.1.0",
+  "protocol": 1,
+  "command": [
+    "memory"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "memory.search",
+        "title": "Search memory",
+        "hidden": true,
+        "agent": true,
+        "readOnly": true,
+        "description": "With a [Clubmate memory] block in your prompts: search what agents learnt in earlier sessions: rules of the user, facts about this repo and about its files. Search in English before you explore a subsystem and before you write a fact. Default scope: user, your repo and its path facts. Read a hit in full with memory_get.",
+        "details": "Full-text search (title > description > body; English stemming) of the facts you may read: scope user, your repo (repo:<primary worktree path>) and its path facts (path:<repo>:<glob>). Reply {hits: [{id, key, scope, type, title, description, snippet}], next?}, best hit first. next is set when the best hit is 90+ days old: check it, then update it with memory_write and its key. The query is plain words; FTS syntax is ignored. Refuses an empty query, an unknown type, a negative limit and a scope you may not read. An agent's call is refused while memory.engine is files (\"memory.engine is files: …\"): use your memory files then.",
+        "args": {
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Words to find, in English."
+            },
+            "scope": {
+              "type": "string",
+              "description": "user, repo (your repo and its paths), path:<glob>; default all you may read."
+            },
+            "type": {
+              "type": "string",
+              "description": "Only facts of this type: user, feedback, project or reference."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "At most this many hits; default 10, max 50."
+            }
+          },
+          "required": [
+            "query"
+          ]
+        },
+        "result": {
+          "properties": {
+            "hits": {
+              "type": "array",
+              "description": "Best match first.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Fact id (mf_…)."
+                  },
+                  "key": {
+                    "type": "string",
+                    "description": "Slug, unique in its scope."
+                  },
+                  "scope": {
+                    "type": "string",
+                    "description": "user, repo:<path> or path:<repo>:<glob>."
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "user, feedback, project or reference."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "Title."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "One line."
+                  },
+                  "snippet": {
+                    "type": "string",
+                    "description": "The matching words in context."
+                  }
+                }
+              }
+            },
+            "next": {
+              "type": "string",
+              "description": "What to do next, when the best hit looks out of date."
+            }
+          }
+        }
+      },
+      {
+        "id": "memory.get",
+        "title": "Read a memory fact",
+        "hidden": true,
+        "agent": true,
+        "description": "Read one memory fact in full, by id from memory_search or by key and scope. Counts as a read.",
+        "details": "Reply: the fact {id, key, scope, type, title, description, body, author, created, updated, readCount, lastRead, pinned, prev}. Give id, or key and scope (user, repo, path:<glob> or a full scope). A fact out of your scopes (user, your repo, its paths), or a forgotten one, replies not found. An agent's call is refused while memory.engine is files (\"memory.engine is files: …\"): use your memory files then.",
+        "args": {
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Fact id (mf_…)."
+            },
+            "key": {
+              "type": "string",
+              "description": "Fact key, with scope."
+            },
+            "scope": {
+              "type": "string",
+              "description": "Scope of key: user, repo or path:<glob>."
+            }
+          }
+        }
+      },
+      {
+        "id": "memory.write",
+        "title": "Write a memory fact",
+        "hidden": true,
+        "agent": true,
+        "description": "Save a fact for later sessions, or update one by its key. Write what a later agent cannot see in the code: a rule of the user (feedback, with why), a decision, a trap, a pointer. Search first. A new key that looks like a fact you have returns duplicateOf and writes nothing.",
+        "details": "Upsert by (scope, key). Reply {fact, created} or {duplicateOf: [{id, key, scope, title, description}], next}. Scope: user (every repo; only rules of the user), repo (default: your repo), path:<glob> (files of your repo the fact is about, e.g. path:plugins/agents/**; an agent that edits a matching file is told it once per session). With replace left out and a new key, a fact in that scope whose title shares 60 % of its words is a duplicate: update it, or call again with replace false to add a new fact anyway. replace true changes only an existing key. A write to a forgotten key brings it back. Checks every arg before it writes: key is a kebab-case slug (a-z, 0-9, -, ≤ 80); type user, feedback, project or reference; title ≤ 200 and description ≤ 1000 characters, one line, not empty; body ≤ 64 KiB. Refuses scopes outside user, your repo and its paths; Factory notes go through factory_memory_note. An agent's call is refused while memory.engine is files (\"memory.engine is files: …\"): use your memory files then.",
+        "args": {
+          "properties": {
+            "key": {
+              "type": "string",
+              "description": "Kebab-case slug, unique in its scope."
+            },
+            "scope": {
+              "type": "string",
+              "description": "user, repo (default) or path:<glob>."
+            },
+            "type": {
+              "type": "string",
+              "description": "user, feedback, project or reference."
+            },
+            "title": {
+              "type": "string",
+              "description": "Short title."
+            },
+            "description": {
+              "type": "string",
+              "description": "One line: what later sessions see in lists."
+            },
+            "body": {
+              "type": "string",
+              "description": "The fact; for feedback and project add Why: and How to apply: lines."
+            },
+            "replace": {
+              "type": "boolean",
+              "description": "false: add even when duplicates exist; true: only change an existing key."
+            }
+          },
+          "required": [
+            "key",
+            "type",
+            "title",
+            "description",
+            "body"
+          ]
+        }
+      },
+      {
+        "id": "memory.forget",
+        "title": "Forget a memory fact",
+        "hidden": true,
+        "agent": true,
+        "description": "Forget a memory fact that is wrong or no longer true, with the reason.",
+        "details": "Marks the fact deleted (a tombstone: the row stays, so memory_write with its key brings it back). Reply {id}. Refuses an empty reason (≤ 500 characters), a fact out of your scopes (not found) and an agent's Factory notes. An agent's call is refused while memory.engine is files (\"memory.engine is files: …\"): use your memory files then.",
+        "args": {
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Fact id (mf_…)."
+            },
+            "reason": {
+              "type": "string",
+              "description": "Why the fact is wrong or no longer true."
+            }
+          },
+          "required": [
+            "id",
+            "reason"
+          ]
+        }
+      },
+      {
+        "id": "memory.export",
+        "title": "Export memory",
+        "hidden": true,
+        "agent": true,
+        "description": "Write the memory facts you may read to one Markdown file and open it for the user to read. The only way to look at memory as a document.",
+        "details": "Writes memory-export.md (one ## per scope, one ### per fact with key, type, author, updated, description and body; forgotten facts left out) in the clubmate/ folder of a repo's git dir (git never tracks it), then opens it with docs_open. The repo is the one scope names, else your repo, else the workspace's first git folder; the file holds only what that repo's sessions may read (user, the repo and its paths), so it never shows another repo's facts or Factory notes. Reply {path, note?}; note says when docs_open failed (the file is written). scope limits it to one scope you may read. An agent's call is refused while memory.engine is files (\"memory.engine is files: …\"): use your memory files then.",
+        "args": {
+          "properties": {
+            "scope": {
+              "type": "string",
+              "description": "Only this scope: user, repo or path:<glob>; default all you may read."
+            }
+          }
+        },
+        "result": {
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The file written."
+            },
+            "note": {
+              "type": "string",
+              "description": "Why docs_open failed, if it did."
+            }
+          }
+        }
+      },
+      {
+        "id": "memory.import",
+        "title": "Import Claude Code memory",
+        "hidden": true,
+        "scope": "app",
+        "timeout": 120,
+        "description": "User only: import every Claude Code memory file (~/.claude/projects/<repo>/memory/*.md) of every repo of every workspace into the memory database. Idempotent; never brings back a forgotten fact.",
+        "details": "For each workspace folder's repo (its primary worktree path; worktrees and temp dirs left out) reads ~/.claude/projects/<repo path with every non-alphanumeric character as ->/memory/*.md except MEMORY.md. Frontmatter name → key (the file name when missing or not a slug), description, metadata.type (or type) → type (missing → project); body → body; title = first # heading, else the name. Scope repo:<path>, or user for type user; metadata.scope (user, repo or path:<glob>, written by the switch back to files) wins. Files linked under the Always: line of MEMORY.md are pinned. A fact whose database text is newer than the file keeps the database text; a forgotten fact stays forgotten. A file with an unclosed frontmatter, non-UTF-8 bytes, a body over 64 KiB, a description over 1000 characters or over 256 KiB in all is skipped and named with the reason; no text is ever cut. Reply {imported, updated, kept, skipped: [{file, reason}], repos}. The first import also takes the 30-day baseline for memory_report in the background. Refuses an agent or plugin caller.",
+        "result": {
+          "properties": {
+            "imported": {
+              "type": "integer",
+              "description": "New facts."
+            },
+            "updated": {
+              "type": "integer",
+              "description": "Facts whose file changed."
+            },
+            "kept": {
+              "type": "integer",
+              "description": "Facts left as they are: database newer, or forgotten."
+            },
+            "skipped": {
+              "type": "array",
+              "description": "Files not imported.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "Path."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Why."
+                  }
+                }
+              }
+            },
+            "repos": {
+              "type": "array",
+              "description": "Repos read.",
+              "items": {
+                "type": "string",
+                "description": "Primary worktree path."
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "memory.engine",
+        "title": "Memory engine",
+        "hidden": true,
+        "scope": "app",
+        "description": "Which memory agent sessions use: plugin (this database, Claude Code auto memory off) or files (Claude Code MEMORY.md). Without engine it reads the setting; setting it is for the user only.",
+        "details": "Reply {engine, since, until, pathRepos, exported}. since is the unix time of the switch to plugin, until of the switch back to files. pathRepos are the repos with live path: facts (the agents plugin gives their sessions the tool hook). A switch to files first writes every user, repo or path fact changed since the switch to its repo's Claude Code memory dir: to the file that already holds it, else to a new <key>.md, with a line in MEMORY.md when missing; exported counts the files written; no file is ever deleted. Every switch publishes memory.changed {engine, since, until, pathRepos}, and so does a change of pathRepos. Refuses an agent caller; a plugin may only read.",
+        "args": {
+          "properties": {
+            "engine": {
+              "type": "string",
+              "description": "plugin or files; leave out to read the setting.",
+              "agentHidden": true
+            }
+          }
+        }
+      },
+      {
+        "id": "memory.block",
+        "title": "Memory block",
+        "hidden": true,
+        "scope": "app",
+        "description": "For the agents plugin only: the [Clubmate memory] block for a session's prompt.",
+        "details": "Reply {text, ids, tokens}; text is empty while memory.engine is files or no fact is in scope. The block lists every feedback, user and pinned fact of scope user and of the worktree's repo (never cut), then the most-read other facts (reads weigh less with each 14 days since the last one) while the block stays under ~1500 tokens (4 characters a token), then one line on memory_search, memory_get and memory_write. Journals one push (channel block) with the ids and tokens. Refuses any caller but the agents plugin.",
+        "args": {
+          "properties": {
+            "session": {
+              "type": "string",
+              "description": "Agent session id.",
+              "agentHidden": true
+            },
+            "worktree": {
+              "type": "string",
+              "description": "The session's worktree.",
+              "agentHidden": true
+            }
+          },
+          "required": []
+        }
+      },
+      {
+        "id": "memory.paths",
+        "title": "Memory path facts",
+        "hidden": true,
+        "scope": "app",
+        "description": "For the agents plugin only: the path facts to tell a session after it edits files.",
+        "details": "Reply {text, ids}: the facts of scope path:<repo>:<glob> whose glob matches a path relative to the worktree (* inside one segment, ** any segments), not yet told to that session, at most 3 per call (pinned, then feedback, then most read), as one [Clubmate memory] About the files you just changed: text. Records them as told at once, so a fact is told once per session even when the delivery fails, and journals one push (channel path). Empty while memory.engine is files. Refuses any caller but the agents plugin.",
+        "args": {
+          "properties": {
+            "session": {
+              "type": "string",
+              "description": "Agent session id.",
+              "agentHidden": true
+            },
+            "worktree": {
+              "type": "string",
+              "description": "The session's worktree, absolute.",
+              "agentHidden": true
+            },
+            "paths": {
+              "type": "array",
+              "description": "Edited paths, absolute or relative to the worktree; at most 50 are read.",
+              "agentHidden": true,
+              "items": {
+                "type": "string",
+                "description": "A path."
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "memory.tidy-candidates",
+        "title": "Memory tidy candidates",
+        "hidden": true,
+        "agent": true,
+        "description": "Lists memory facts to tidy: near-duplicate pairs and stale facts. For the daily Memory tidy session; then merge pairs with memory_write and memory_forget.",
+        "details": "Reply {pairs: [{a, b}], stale: [...]}, each fact as {id, key, scope, title, description}. A pair is two facts of one scope whose titles share at least 60 % of their words (the memory_write dedupe rule). A stale fact is older than 30 days, not pinned, and not read for 30 days. Only facts you may read: user, your repo and its paths; Factory notes (agent: scopes) are left out. For a session that the daily tidy started, each item is listed once: a pair comes back only after one of its facts changes, a stale fact after 30 more days. For any other caller it only reads and marks nothing. An agent's call is refused while memory.engine is files (\"memory.engine is files: …\"): use your memory files then.",
+        "args": {
+          "properties": {}
+        }
+      },
+      {
+        "id": "memory.report",
+        "title": "Memory report",
+        "hidden": true,
+        "scope": "app",
+        "timeout": 30,
+        "description": "Compares agent outcomes and memory use before and after memory.engine became plugin. User only.",
+        "details": "Reply {since, before, after}. since is when memory.engine became plugin; after runs from it to now (or to the switch back to files); before is a period of the same length right before it, or starts at the since arg (YYYY-MM-DD or RFC 3339, before the switch). Each side has period {from, to}, outcomes {landings, costToLandingMedian, repairedShare, matured} from agents.outcomes over the sessions created in the period (repairedShare: landings at least 72 h old with a repair, over those), memory and contextBytes. before.memory is the baseline from the first memory.import (Claude Code transcripts, last 30 days) and contextBytes its MEMORY.md bytes; after.memory is from the journal: sessions, searches, searchesPerSession, searchHitReadShare (searches whose hit the same session read within 10 min), pushesPerSession (path pushes), blockTokensMedian, writes, dedupeHits, and contextBytes = blockTokensMedian × 4. Refuses agents and plugins, and refuses when the engine was never plugin.",
+        "args": {
+          "properties": {
+            "since": {
+              "type": "string",
+              "description": "Start of the before period: YYYY-MM-DD or an RFC 3339 time, before the switch to plugin."
+            }
+          }
+        }
+      },
+      {
+        "id": "memory.notes",
+        "title": "Factory agent notes",
+        "hidden": true,
+        "scope": "app",
+        "description": "For the factory plugin only: the notes of Factory agents.",
+        "details": "Reply {notes: {<agent>: [{id, text, source, run, at, new, prev, prevSource, prevRun}]}, applied?: {notes, meta}}: the live notes of scope agent:<id>, type note, in the order they were added. With opId, applied is the stored reply of that memory.apply, when it ran. Works with either memory.engine. Refuses any caller but the factory plugin.",
+        "args": {
+          "properties": {
+            "agents": {
+              "type": "array",
+              "description": "Factory agent ids.",
+              "agentHidden": true,
+              "items": {
+                "type": "string",
+                "description": "An agent id."
+              }
+            },
+            "opId": {
+              "type": "string",
+              "description": "A memory.apply op id to look up.",
+              "agentHidden": true
+            }
+          }
+        }
+      },
+      {
+        "id": "memory.apply",
+        "title": "Apply Factory note changes",
+        "hidden": true,
+        "scope": "app",
+        "description": "For the factory plugin only: changes Factory agent notes in one transaction.",
+        "details": "Reply {notes: {<agent>: [...]}, meta}. ops are {agent, op: put, id, text, source, run, at, new, prev, prevSource, prevRun} (writes the note as given, every field, and brings back a removed one) or {agent, op: remove, id} (a tombstone). All ops run in one SQLite transaction: a note text outside 1-1000 characters, a remove of a note that is not there, or more than 200 live notes of an agent after the ops refuses the whole batch and changes nothing. meta is a string the caller gets back. With opId, the reply and meta are stored with the changes; the same opId again changes nothing and returns the stored reply, so a retry after a crash applies once. Works with either memory.engine. Refuses any caller but the factory plugin.",
+        "args": {
+          "properties": {
+            "opId": {
+              "type": "string",
+              "description": "Idempotency key, e.g. the retro run.",
+              "agentHidden": true
+            },
+            "ops": {
+              "type": "array",
+              "description": "Note changes.",
+              "agentHidden": true,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "agent": {
+                    "type": "string",
+                    "description": "Agent id."
+                  },
+                  "op": {
+                    "type": "string",
+                    "description": "put or remove."
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "Note id, fn_..."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "Note text."
+                  },
+                  "source": {
+                    "type": "string",
+                    "description": "Who wrote it."
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Run that wrote it."
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "RFC 3339 time."
+                  },
+                  "new": {
+                    "type": "boolean",
+                    "description": "Added by a retro, not yet accepted."
+                  },
+                  "prev": {
+                    "type": "string",
+                    "description": "Text before a retro change."
+                  },
+                  "prevSource": {
+                    "type": "string",
+                    "description": "Source before the change."
+                  },
+                  "prevRun": {
+                    "type": "string",
+                    "description": "Run before the change."
+                  }
+                }
+              }
+            },
+            "meta": {
+              "type": "string",
+              "description": "Data stored and returned with the reply.",
+              "agentHidden": true
+            }
+          }
+        }
+      }
+    ]
+  }
+}

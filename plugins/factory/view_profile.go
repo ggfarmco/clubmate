@@ -182,12 +182,16 @@ func fallbackFields(ag Agent) string {
 }
 
 func (a *app) memoryNode(ws, id string, ag Agent) sdui.Node {
-	if len(ag.Memory) == 0 {
+	notes, ok := a.profileNotes(ag)
+	if !ok {
+		return sdui.VStack(sdui.MutedText("Memory"), sdui.Empty(notesNotLoaded))
+	}
+	if len(notes) == 0 {
 		return sdui.VStack(sdui.MutedText("Memory"), sdui.Empty("No notes yet"))
 	}
-	items := make([]sdui.Item, 0, len(ag.Memory))
+	items := make([]sdui.Item, 0, len(notes))
 	undoable := false
-	for _, n := range slices.Backward(ag.Memory) {
+	for _, n := range slices.Backward(notes) {
 		caption := n.At.In(time.Local).Format(noteLayout)
 		if n.Source != "" {
 			caption += " · " + n.Source
@@ -243,8 +247,9 @@ func (a *app) profileForm(ws, id string, ag Agent, f pageForm) sdui.Node {
 		return sdui.Form(id+"/form", append(fields, sdui.HStack(save, cancel))...)
 	case formNote:
 		text := ""
-		if i := slices.IndexFunc(ag.Memory, func(n Note) bool { return n.ID == f.Step }); i >= 0 {
-			text = ag.Memory[i].Text
+		notes, _ := a.profileNotes(ag)
+		if i := slices.IndexFunc(notes, func(n Note) bool { return n.ID == f.Step }); i >= 0 {
+			text = notes[i].Text
 		}
 		field := sdui.WithLines(sdui.TextField(id+"/form/text", text, "Note"), 4)
 		save := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/save", "Save", ""), actionNoteSave), sdui.VariantPrimary), "cmd+return"))
@@ -348,11 +353,12 @@ func (a *app) profileAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 		if err != nil {
 			return nil, err
 		}
-		i := slices.IndexFunc(ag.Memory, func(n Note) bool { return n.ID == note })
-		if i < 0 || ag.Memory[i].Run == "" {
+		notes, _ := a.profileNotes(ag)
+		i := slices.IndexFunc(notes, func(n Note) bool { return n.ID == note })
+		if i < 0 || notes[i].Run == "" {
 			return nil, errNoTranscript
 		}
-		return a.openTranscript(ctx, ev, ag.Memory[i].Run, mac)
+		return a.openTranscript(ctx, ev, notes[i].Run, mac)
 	default:
 		return nil, fmt.Errorf("unknown action %q", ev.Action)
 	}

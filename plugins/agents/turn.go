@@ -358,10 +358,14 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	req := acp.PromptRequest{SessionID: rec.AgentSessionID, Prompt: slices.Clone(blocks)}
 	req.Prompt[0].Text = args.Lead + req.Prompt[0].Text
 	fromTitle := a.senderTitle(args.From)
+	s.mu.Lock()
+	compacted := s.compactedSinceLocked(rec.MemoryBlockTurn)
+	s.mu.Unlock()
 	ctx, cancel = context.WithTimeout(context.Background(), callTimeout)
-	policies, told := a.policies(ctx, rec, turn)
+	policies, told := a.policies(ctx, rec, turn, compacted)
 	asksTitle := slices.ContainsFunc(policies, func(b acp.ContentBlock) bool { return b.Text == titleText })
 	req.Prompt = append(slices.Clip(req.Prompt), policies...)
+	req.Prompt = append(req.Prompt, s.takeMemoryPending()...)
 	req.Prompt = append(req.Prompt, askWaitsBlocks(s)...)
 	if note := s.openNote(args); note != "" {
 		req.Prompt = append(req.Prompt, acp.ContentBlock{Type: "text", Text: note})
@@ -425,6 +429,9 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		ctx, cancel = context.WithTimeout(context.Background(), callTimeout)
 		a.markTold(ctx, s, told.neighbours)
 		a.markHubSeen(ctx, s, told.hub)
+		if told.memory {
+			a.markMemoryBlock(ctx, s, turn)
+		}
 		cancel()
 	}
 	s.mu.Lock()

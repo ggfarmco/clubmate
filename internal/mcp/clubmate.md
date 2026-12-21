@@ -9,7 +9,7 @@
 - Worktrees come from `agents_new` with `branch`, not `git branch`; a child's base is your branch, so `git_land` with no `into` lands there.
 - Questions with evidence to look at (a diff, numbers), linked answers or more than 4: one ask doc (`agents_ask_doc`).
 - Wait on CI, a build or repeated work with `cron_add`, never a polling loop; react to events with `triggers_add`.
-- Track multi-step work in the backlog: `backlog_add`, `backlog_claim`, `backlog_done` with a note naming the commit. Wiki: `wiki_search` first, `wiki_write` after.
+- Track multi-step work in backlog: `backlog_add`, `backlog_claim`, `backlog_done` naming the commit. `memory_search` if on, then `wiki_search`; `wiki_write` after.
 - Load every Clubmate tool you need in one ToolSearch `select:a,b,c`; send independent calls in one message.
 - Show a spec, plan or report in a file with `docs_open` or `docs_present`, locations with `editor_quickfix`; `notify_post` when the user must look now.
 - `editor_open`, `editor_quickfix`, `editor_nvim_review`, `terminal_new`, `ui_focus` and worktree switches never move the user's Mac: they reply `offered` (a card for the user); go on.

@@ -239,11 +239,11 @@ func TestNeedsStepsPastTheCardOnScreen(t *testing.T) {
 	testutil.Eventually(t, func() bool { _, ok := c.row(t, second); return ok }, wait)
 
 	c.onFactoryPage(t, "card:"+card)
-	assert.Equal(t, second, next(1))
+	testutil.Eventually(t, func() bool { return next(1) == second }, wait)
 	assert.Equal(t, second, next(-1))
 
 	c.onFactoryPage(t, "card:"+second)
-	assert.Equal(t, card, next(1))
+	testutil.Eventually(t, func() bool { return next(1) == card }, wait)
 	assert.Equal(t, card, next(-1))
 }
 

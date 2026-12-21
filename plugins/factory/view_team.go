@@ -499,7 +499,7 @@ func (a *app) teamAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		if err != nil {
 			return nil, err
 		}
-		ag, ok := out.(Agent)
+		ag, ok := out.(agentView)
 		if !ok {
 			a.setForm(ws, id, pageForm{})
 			return nil, nil

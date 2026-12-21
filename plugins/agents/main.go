@@ -145,6 +145,8 @@ type app struct {
 	trustPolls     sync.Map
 	gateRepos      sync.Map
 	hookMu         sync.Mutex
+	memMu          sync.Mutex
+	mem            memoryEngine
 	hookPrimaries  sync.Map
 	landWork       coalesced
 	onceLocks      onceLocks
@@ -257,6 +259,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.loadSlots(ctx)
 	a.loadCloseAfter(ctx)
 	a.loadHandoffLimit(ctx)
+	a.loadMemoryEngine(ctx)
 	logError("write the tool hooks", a.syncToolHooks(ctx))
 	a.sweepToolHooks(time.Now())
 	go a.hookLoop(envDelay(toolHookPollEnv, toolHookPoll))
@@ -367,6 +370,10 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, nvimInstancesTopic+","+terminalInstancesTopic, 0); err != nil {
 		return err
 	}
+	if _, err := h.Subscribe(ctx, memoryChangedTopic, ready.Seq); err != nil {
+		return err
+	}
+	go a.refreshMemoryEngine(context.WithoutCancel(ctx))
 	reviewsAfter, err := a.loadReviews(ctx, h)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: load reviews:", err)
@@ -449,6 +456,10 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		}
 	case pluginChangedTopic:
 		a.pluginChanged(ev.Payload)
+	case memoryChangedTopic:
+		if ev.Source == memorySource {
+			a.memoryChanged(ctx, ev.Payload)
+		}
 	case gitChangedTopic:
 		var p gitChanged
 		if json.Unmarshal(ev.Payload, &p) == nil {
@@ -601,7 +612,11 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 			fmt.Fprintln(os.Stderr, "agents: publish progress:", err)
 		}
 	}
-	s.queueEdit = func(c editedCall) { a.warnEdit(s, c) }
+	s.queueEdit = func(c editedCall) {
+		a.warnEdit(s, c)
+		a.pushMemory(s, c)
+	}
+	s.memoryPush = func() bool { return len(a.memoryPathRepos()) > 0 }
 	s.toolsFree = func() { a.sendAfterTool(s) }
 	s.steerCut = func(c steerCut) { a.tellSteerCut(s, c) }
 	s.queuedLand = a.queues.live.Load

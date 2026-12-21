@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -97,7 +98,13 @@ type hookState struct {
 	progressAt string
 	queueEdit  func(editedCall)
 	queuedLand func() bool
+	memoryPush func() bool
 	warnMu     sync.Mutex
+	memMu      sync.Mutex
+	memCalls   map[string]bool
+	memPending []string
+	memFiles   []string
+	memBusy    atomic.Int32
 	toolGated  func() bool
 	blankInput sync.Once
 }
@@ -202,7 +209,7 @@ func (a *app) writeToolHooksLocked(gates []gateConfig, known bool) error {
 	if !known {
 		return errors.Join(errs...)
 	}
-	for _, primary := range append(toolGatedRepos(gates), a.queuedRepos()...) {
+	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queuedRepos(), a.memoryPathRepos()) {
 		dir := toolHookPath(root, primary)
 		if wrote[dir] {
 			continue
@@ -379,17 +386,19 @@ func (a *app) toolHookDir(ctx context.Context, rec record) string {
 		return ""
 	}
 	gates, known := a.knownGates(ctx)
-	if known && len(toolGatedRepos(gates)) == 0 && !a.queuedAny() {
+	memRepos := a.memoryPathRepos()
+	if known && len(toolGatedRepos(gates)) == 0 && !a.queuedAny() && len(memRepos) == 0 {
 		return ""
 	}
 	primary, err := a.hookPrimary(ctx, rec.Worktree)
-	if known && len(toolGatedRepos(gates)) == 0 && (err != nil || !a.queuedRepo(primary)) {
+	ownRepo := err == nil && (a.queuedRepo(primary) || slices.Contains(memRepos, primary))
+	if known && len(toolGatedRepos(gates)) == 0 && !ownRepo {
 		return ""
 	}
 	dir := a.askAllDir()
 	if known && err == nil {
 		dir = toolHookDirOf(a.toolHooksRoot(), gates, rec, primary)
-		if dir == "" && a.queuedRepo(primary) {
+		if dir == "" && ownRepo {
 			dir = toolHookPath(a.toolHooksRoot(), primary)
 		}
 	}
@@ -750,7 +759,7 @@ func (a *app) sweepToolHooks(now time.Time) {
 		return
 	}
 	keep := map[string]bool{a.askAllDir(): true, a.slotOnlyDir(): true}
-	for _, primary := range append(toolGatedRepos(gates), a.queuedRepos()...) {
+	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queuedRepos(), a.memoryPathRepos()) {
 		keep[toolHookPath(a.toolHooksRoot(), primary)] = true
 	}
 	for _, s := range a.allSessions() {

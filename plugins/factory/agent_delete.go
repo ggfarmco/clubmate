@@ -42,8 +42,9 @@ func agentDeleteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, a
 	if err != nil {
 		return nil, err
 	}
+	a.notes.unload(ws)
 	a.poke(ws)
-	return ag, nil
+	return a.viewAgent(ag), nil
 }
 
 func (a *app) fillsAnyRole(ws string, ag Agent) bool {
@@ -160,6 +161,9 @@ func (s *store) deleteAgent(ctx context.Context, ws, id string, check func() err
 	if err := check(); err != nil {
 		return err
 	}
+	if err := s.h.StorageSet(ctx, goneNotesKey(ws, id), true); err != nil {
+		return err
+	}
 	if err := s.h.StorageDelete(ctx, agentKey(ws, id)); err != nil {
 		return err
 	}
@@ -168,4 +172,12 @@ func (s *store) deleteAgent(ctx context.Context, ws, id string, check func() err
 	delete(s.state[ws].agents, id)
 	s.touched(ws, "", "")
 	return nil
+}
+
+func (s *store) keepNotes(ctx context.Context, ws, id string) (bool, error) {
+	defer s.lock(ws)()
+	if _, ok := s.agent(ws, id); !ok {
+		return false, nil
+	}
+	return true, s.h.StorageDelete(ctx, goneNotesKey(ws, id))
 }

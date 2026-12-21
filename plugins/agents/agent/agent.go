@@ -79,6 +79,7 @@ type SessionInput struct {
 	Chrome          bool
 	Lean            bool
 	Restricted      bool
+	NoAutoMemory    bool
 	DisallowedTools []string
 	Night           *Night
 	Delegated       bool

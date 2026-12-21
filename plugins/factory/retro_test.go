@@ -41,9 +41,9 @@ func (e *pullEnv) applyRetro(run string, args retroApplyArgs) (retroApplyReply, 
 }
 
 func (e *pullEnv) memory(agent string) []Note {
-	ag, ok := e.a.store.agent(testWS, agent)
-	require.True(e.t, ok)
-	return ag.Memory
+	notes, err := e.a.notesOf(e.t.Context(), testWS, agent)
+	require.NoError(e.t, err)
+	return notes
 }
 
 func TestDoneRunsOneRetroPerAgentAndOneForTheTeam(t *testing.T) {

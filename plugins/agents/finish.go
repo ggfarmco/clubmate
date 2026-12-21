@@ -73,9 +73,10 @@ type worktreeSession struct {
 type policyTold struct {
 	neighbours []string
 	hub        hubTold
+	memory     bool
 }
 
-func (a *app) policies(ctx context.Context, rec record, turn int) ([]acp.ContentBlock, policyTold) {
+func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool) ([]acp.ContentBlock, policyTold) {
 	if rec.SystemPrompt != "" || rec.isAside() {
 		return nil, policyTold{}
 	}
@@ -96,10 +97,14 @@ func (a *app) policies(ctx context.Context, rec record, turn int) ([]acp.Content
 		out = append(out, acp.ContentBlock{Type: "text", Text: titleText})
 	}
 	out = append(out, a.promptArmsBlock(ctx, rec.PromptArms)...)
+	var told policyTold
+	if text := a.memoryBlock(ctx, rec, compacted); text != "" {
+		out = append(out, acp.ContentBlock{Type: "text", Text: text})
+		told.memory = true
+	}
 	if turn == 1 && rec.ParentSession != "" && rec.HandoffFrom == "" && rec.hubMember() {
 		out = append(out, acp.ContentBlock{Type: "text", Text: hubChildText})
 	}
-	var told policyTold
 	text, neighbours := a.neighboursBlock(ctx, rec, turn)
 	told.neighbours = neighbours
 	if text != "" {

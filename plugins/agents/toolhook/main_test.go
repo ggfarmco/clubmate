@@ -95,7 +95,7 @@ func TestBatchHookPrintsFindingsOnce(t *testing.T) {
 	t.Parallel()
 	dir := hookDir(t, "")
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "findings"), 0o700))
-	for id, text := range map[string]string{"toolu_1": "fix x", "toolu_2": "fix x", "toolu_3": "fix y"} {
+	for id, text := range map[string]string{"toolu_1": "fix x", "toolu_2": "fix x", "toolu_2.memory": "fact z", "toolu_3": "fix y"} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "findings", id), []byte(text), 0o600))
 	}
 	batch := func(stdin string) string {
@@ -106,8 +106,9 @@ func TestBatchHookPrintsFindingsOnce(t *testing.T) {
 
 	got := batch(`{"hook_event_name":"PostToolBatch","tool_calls":[{"tool_use_id":"toolu_1"},{"tool_use_id":"toolu_2"},{"tool_use_id":"toolu_9"},{"tool_use_id":"../x"}]}`)
 
-	assert.JSONEq(t, `{"hookSpecificOutput":{"hookEventName":"PostToolBatch","additionalContext":"fix x"}}`, got)
+	assert.JSONEq(t, `{"hookSpecificOutput":{"hookEventName":"PostToolBatch","additionalContext":"fix x\n\nfact z"}}`, got)
 	assert.FileExists(t, filepath.Join(dir, "told", "toolu_1"))
+	assert.FileExists(t, filepath.Join(dir, "told", "toolu_2.memory"))
 	assert.FileExists(t, filepath.Join(dir, "told", "toolu_2"))
 	assert.NoFileExists(t, filepath.Join(dir, "findings", "toolu_1"))
 	assert.Empty(t, batch(`{"tool_calls":[{"tool_use_id":"toolu_1"}]}`))

@@ -444,7 +444,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	if args.FirstMode != "" && !a.userWord(cmd) && (cmd.Via != backlogPlugin || a.session(cmd.Caller) != nil) {
 		return nil, errFirstModeUser
 	}
-	if args.Worktree != "" && !a.userWord(cmd) && !fromFactory {
+	if args.Worktree != "" && !a.userWord(cmd) && !fromFactory && (cmd.Via != memoryPlugin || cmd.Agent) {
 		return nil, errWorktreeUser
 	}
 	if args.Session != "" && !a.userWord(cmd) && !fromFactory {

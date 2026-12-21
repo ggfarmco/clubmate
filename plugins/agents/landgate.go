@@ -649,6 +649,7 @@ func (a *app) sessionParams(ctx context.Context, rec record) (agent.SessionParam
 	}
 	in := sessionInput(ag, rec, advisor, a.selfFor(ctx, rec), !rec.isAside() && a.userStarted(rec), a.plainEnabled(ctx))
 	maps.Copy(in.Env, a.gateEnv(ctx, rec))
+	in.NoAutoMemory = a.memoryOn()
 	if rec.Night == "" {
 		if _, common, err := gitrepo.Dirs(ctx, rec.Worktree); err == nil {
 			in.GitCommonDir = common

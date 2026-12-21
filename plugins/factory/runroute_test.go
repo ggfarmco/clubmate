@@ -109,7 +109,7 @@ func (e *pullEnv) fallbackDev(name string) Agent {
 	}
 	out, err := agentWriteCommand(e.a, e.t.Context(), userCmd(args), args)
 	require.NoError(e.t, err)
-	return out.(Agent)
+	return out.(agentView).Agent
 }
 
 func (e *pullEnv) limit(runtime string) time.Time {

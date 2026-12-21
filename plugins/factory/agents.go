@@ -63,7 +63,8 @@ type Agent struct {
 	CardsAtOnce  int                `json:"cardsAtOnce"`
 	Fallbacks    map[string]Address `json:"fallbacks,omitempty"`
 	Knowledge    []string           `json:"knowledge,omitempty"`
-	Memory       []Note             `json:"memory,omitempty"`
+	Frozen       []Note             `json:"memory,omitempty"`
+	NotesMoved   bool               `json:"memoryMigrated,omitempty"`
 
 	addr Address
 }
@@ -102,11 +103,7 @@ type fillArgs struct {
 }
 
 func agentsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, error) {
-	agents := a.store.agents(cmd.WorkspaceID)
-	if agents == nil {
-		agents = []Agent{}
-	}
-	return agents, nil
+	return a.viewAgents(a.store.agents(cmd.WorkspaceID)), nil
 }
 
 func agentWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args agentWriteArgs) (any, error) {
@@ -148,7 +145,17 @@ func agentWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if ag.ID == "" {
 		ag.ID = id.New("fa")
 	}
-	return a.store.putAgent(ctx, ws, ag, args.Agent == "")
+	if args.Agent == "" {
+		ag.NotesMoved = true
+	}
+	stored, err := a.store.putAgent(ctx, ws, ag, args.Agent == "")
+	if err != nil {
+		return nil, err
+	}
+	if args.Agent == "" {
+		a.notes.set(map[string][]Note{stored.ID: {}})
+	}
+	return a.viewAgent(stored), nil
 }
 
 func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fillArgs) (any, error) {
@@ -509,7 +516,7 @@ func (s *store) putAgent(ctx context.Context, ws string, ag Agent, create bool) 
 	}
 	switch {
 	case ok:
-		ag.Memory = old.Memory
+		ag.Frozen, ag.NotesMoved = old.Frozen, old.NotesMoved
 		if ag.Fallbacks == nil {
 			ag.Fallbacks = old.Fallbacks
 		}
@@ -570,10 +577,14 @@ func (ag Agent) clone() Agent {
 	ag.Steps = slices.Clone(ag.Steps)
 	ag.Fallbacks = maps.Clone(ag.Fallbacks)
 	ag.Knowledge = slices.Clone(ag.Knowledge)
-	ag.Memory = slices.Clone(ag.Memory)
+	ag.Frozen = slices.Clone(ag.Frozen)
 	return ag
 }
 
 func agentKey(ws, id string) string {
 	return "agent/" + ws + "/" + id
+}
+
+func goneNotesKey(ws, agent string) string {
+	return "notes-gone/" + ws + "/" + agent
 }

@@ -135,7 +135,7 @@ func tell(args []string, stdin io.Reader, stdout io.Writer) {
 	var texts, ids []string
 	first := ""
 	for _, c := range b.Calls {
-		for _, id := range []string{c.ID, c.ID + toolgate.QueueSuffix} {
+		for _, id := range []string{c.ID, c.ID + toolgate.QueueSuffix, c.ID + toolgate.MemorySuffix} {
 			if text, ok := read(args[0], id); ok {
 				ids = append(ids, id)
 				if !slices.Contains(texts, text) {

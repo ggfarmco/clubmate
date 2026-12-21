@@ -59,6 +59,9 @@ func (a *app) startDecider(ctx context.Context, ws string, r Request) error {
 	if err != nil {
 		return err
 	}
+	if kind, ref, err := ParseAddress(string(r.To)); err == nil && kind == addrAgent {
+		who.Memory = a.promptNotes(ctx, ws, ref)
+	}
 	if err := a.tl.load(ctx, ws, c.ID); err != nil {
 		return err
 	}
@@ -116,7 +119,7 @@ func (a *app) startPending(ctx context.Context, ws string) {
 		a.launchAsync(ws, "retro/"+rt.Run, func(ctx context.Context) error {
 			return a.startRetroRun(ctx, ws, rt)
 		}, func(err error, tries int) {
-			if tries >= maxStartFails {
+			if tries >= maxStartFails && !errors.Is(err, errMemoryNotReady) {
 				a.giveUpRetro(ws, rt.Run)
 			}
 		})
@@ -342,7 +345,6 @@ func (a *app) participantOf(ws string, to Address) (participant, error) {
 			Model:        ag.Model,
 			Effort:       ag.Effort,
 			Instructions: ag.Instructions,
-			Memory:       memoryTail(ag.Memory),
 		}, nil
 	}
 	return participant{}, errNoDecider

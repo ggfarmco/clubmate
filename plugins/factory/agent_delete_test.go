@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -39,6 +40,27 @@ func TestDeletedAgentStaysGoneAndNoWriteCanPointAtIt(t *testing.T) {
 	write := boardWriteArgs{Board: b.ID, Roles: &roles}
 	_, err = boardWriteCommand(e.a, t.Context(), userCmd(write), write)
 	assert.ErrorIs(t, err, errAgentNotFound)
+}
+
+func TestDeletedAgentsNotesGoAlsoWhenTheMemoryPluginComesBackAfterARestart(t *testing.T) {
+	e := newPullEnv(t)
+	e.board()
+	dev, gone := e.developer("Dev"), e.agent(agentWriteArgs{Name: "Unused", Roles: []string{"unused"}})
+	kept := e.addNote(dev.ID, "run the linter")
+	e.addNote(gone.ID, "use the store")
+	e.host.setMemoryDown(true)
+
+	require.NoError(t, e.deleteAgent(userCmd, gone.ID))
+	e.restart()
+	e.host.setMemoryDown(false)
+	e.a.memoryReady()
+
+	testutil.Eventually(t, func() bool { return len(e.host.notesOf(gone.ID)) == 0 }, waitFor)
+	assert.Equal(t, []Note{kept}, e.host.notesOf(dev.ID))
+	testutil.Eventually(t, func() bool {
+		left, err := e.kv.StorageList(t.Context(), goneNotesKey(testWS, ""))
+		return err == nil && len(left) == 0
+	}, waitFor)
 }
 
 func TestAgentInUseIsNotDeletedAndEachUseIsNamed(t *testing.T) {

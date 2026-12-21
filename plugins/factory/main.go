@@ -28,6 +28,7 @@ type app struct {
 	folders func(ctx context.Context, ws string) []string
 	host    hostCalls
 	pl      *puller
+	notes   *noteCache
 	awayMu  sync.Mutex
 
 	reviewTree func(card string) (string, bool)
@@ -112,7 +113,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := a.local.subscribe(ctx, h, ready.Seq); err != nil {
 		return err
 	}
-	for _, topic := range []string{contract.TopicUIScreen, contract.TopicUIOpened} {
+	for _, topic := range []string{contract.TopicUIScreen, contract.TopicUIOpened, memoryReadyTopic} {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -137,6 +138,12 @@ func (a *app) wire(exec Executor, host hostCalls) {
 
 func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
 	if a.uiBusEvent(ctx, ev) {
+		return
+	}
+	if ev.Topic == memoryReadyTopic {
+		if ev.Source == memorySource {
+			a.memoryReady()
+		}
 		return
 	}
 	a.local.busEvent(ctx, ev)

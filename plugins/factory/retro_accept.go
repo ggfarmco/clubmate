@@ -23,23 +23,24 @@ func retroAcceptCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, a
 		return nil, errUserOnlyAccept
 	}
 	var note Note
-	agents, err := a.store.mutateAgents(ctx, cmd.WorkspaceID, []string{args.Agent}, "", func(m map[string]*Agent, _ *Retro) error {
-		ag := m[args.Agent]
-		i := slices.IndexFunc(ag.Memory, func(n Note) bool { return n.ID == args.Note })
+	_, _, err := a.changeNotes(ctx, cmd.WorkspaceID, []string{args.Agent}, "", func(nb map[string][]Note) (string, error) {
+		notes := nb[args.Agent]
+		i := slices.IndexFunc(notes, func(n Note) bool { return n.ID == args.Note })
 		if i < 0 {
-			return errNoteNotFound
+			return "", errNoteNotFound
 		}
-		n := ag.Memory[i]
+		n := notes[i]
 		if !n.New && n.Prev == "" {
-			return errNothingAccept
+			return "", errNothingAccept
 		}
 		n.New, n.Prev, n.PrevSource, n.PrevRun = false, "", "", ""
-		ag.Memory[i] = n
+		notes[i] = n
 		note = n
-		return nil
+		return "", nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return memoryReply{Agent: agents[0], Note: note}, nil
+	ag, _ := a.store.agent(cmd.WorkspaceID, args.Agent)
+	return memoryReply{Agent: a.viewAgent(ag), Note: note}, nil
 }

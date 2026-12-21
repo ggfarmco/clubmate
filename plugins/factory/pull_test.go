@@ -33,6 +33,10 @@ type fakeHost struct {
 	pages map[string]string
 	dots  map[string]int
 	posts []hostPost
+
+	memNotes map[string][]Note
+	memOps   map[string]applyReply
+	memDown  bool
 }
 
 type hostPost struct {
@@ -57,6 +61,14 @@ func (h *fakeHost) RunCommand(_ context.Context, id, _ string, args any, out any
 	defer h.mu.Unlock()
 	h.calls = append(h.calls, id)
 	h.sent = append(h.sent, hostCall{ID: id, Args: args})
+	if id == cmdid.MemoryNotes || id == cmdid.MemoryApply {
+		res, err := h.memoryCall(id, args.(map[string]any))
+		if err != nil {
+			return err
+		}
+		raw, _ := json.Marshal(res)
+		return json.Unmarshal(raw, out)
+	}
 	if id != cmdid.WikiRead {
 		return nil
 	}
@@ -66,6 +78,71 @@ func (h *fakeHost) RunCommand(_ context.Context, id, _ string, args any, out any
 	}
 	raw, _ := json.Marshal(map[string]string{"content": text})
 	return json.Unmarshal(raw, out)
+}
+
+func (h *fakeHost) memoryCall(id string, args map[string]any) (any, error) {
+	if h.memDown {
+		return nil, errors.New("memory plugin not ready, try again")
+	}
+	if h.memNotes == nil {
+		h.memNotes, h.memOps = map[string][]Note{}, map[string]applyReply{}
+	}
+	opID, _ := args["opId"].(string)
+	if id == cmdid.MemoryNotes {
+		out := notesReply{Notes: map[string][]Note{}}
+		for _, ag := range args["agents"].([]string) {
+			out.Notes[ag] = slices.Clone(h.memNotes[ag])
+		}
+		if done, ok := h.memOps[opID]; ok {
+			out.Applied = &done
+		}
+		return out, nil
+	}
+	if done, ok := h.memOps[opID]; ok && opID != "" {
+		return done, nil
+	}
+	next := map[string][]Note{}
+	out := applyReply{Notes: map[string][]Note{}, Meta: args["meta"].(string)}
+	for _, op := range args["ops"].([]noteOp) {
+		notes, ok := next[op.Agent]
+		if !ok {
+			notes = slices.Clone(h.memNotes[op.Agent])
+		}
+		i := slices.IndexFunc(notes, func(n Note) bool { return n.ID == op.ID })
+		switch {
+		case op.Op == opRemove && i < 0:
+			return nil, errors.New("note not found: " + op.ID)
+		case op.Op == opRemove:
+			notes = slices.Delete(notes, i, i+1)
+		case i < 0:
+			notes = append(notes, op.Note)
+		default:
+			notes[i] = op.Note
+		}
+		if len(notes) > maxMemory {
+			return nil, errors.New(errMemoryFull.Error())
+		}
+		next[op.Agent] = notes
+	}
+	for ag, notes := range next {
+		h.memNotes[ag], out.Notes[ag] = notes, slices.Clone(notes)
+	}
+	if opID != "" {
+		h.memOps[opID] = out
+	}
+	return out, nil
+}
+
+func (h *fakeHost) notesOf(agent string) []Note {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.memNotes[agent])
+}
+
+func (h *fakeHost) setMemoryDown(down bool) {
+	h.mu.Lock()
+	h.memDown = down
+	h.mu.Unlock()
 }
 
 func (h *fakeHost) Call(_ context.Context, method string, params, _ any) error {
@@ -144,7 +221,7 @@ func (e *pullEnv) board() Board {
 func (e *pullEnv) agent(args agentWriteArgs) Agent {
 	out, err := agentWriteCommand(e.a, e.t.Context(), agentCmd(args), args)
 	require.NoError(e.t, err)
-	return out.(Agent)
+	return out.(agentView).Agent
 }
 
 func (e *pullEnv) developer(name string) Agent {
@@ -272,7 +349,7 @@ func TestClaimSurvivesARestartWithoutASecondSession(t *testing.T) {
 	assert.Equal(t, stateWorking, e.cardNow(c.ID).State)
 	agents, err := agentsCommand(e.a, t.Context(), agentCmd(nil))
 	require.NoError(t, err)
-	assert.Equal(t, []Agent{ag}, agents)
+	assert.Equal(t, []agentView{{Agent: ag, Memory: []Note{}}}, agents)
 }
 
 func TestStartLostInACrashIsRetriedWithTheSameRun(t *testing.T) {

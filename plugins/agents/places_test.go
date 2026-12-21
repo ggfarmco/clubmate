@@ -29,6 +29,9 @@ func TestOnlyTheUserStartsASessionInAnotherWorktree(t *testing.T) {
 	var there, branched child
 	require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"worktree": second}, &there))
 	assert.Equal(t, second, f.session(t, workspace, there.Session).Worktree)
+	var tidy child
+	require.NoError(t, f.h.PluginCallResult(t, "memory", "command.run", map[string]any{"id": "agents.new", "workspaceId": workspace, "args": map[string]any{"worktree": second, "kind": "review", "size": "S", "background": true}}, &tidy))
+	assert.Equal(t, second, f.session(t, workspace, tidy.Session).Worktree)
 	require.NoError(t, f.run(t, workspace, "agents.new", map[string]any{"worktree": second, "branch": "old"}, &branched))
 	assert.Equal(t, filepath.Join(second, ".worktrees", "old"), branched.Worktree)
 	testutil.Eventually(t, func() bool { return gitrepo.BranchAt(context.Background(), branched.Worktree) == "old" }, restartWait)

@@ -72,7 +72,8 @@ func TestFailedReattachAfterACrashEndsTheTurnOnce(t *testing.T) {
 	f.waitRecord(t, workspace, session, "the resume error", func(r record) bool {
 		return r.Status == "error" && r.Error == "the agent cannot resume this session"
 	})
-	assert.Equal(t, []string{"error"}, turnStatuses(f.turns(t, session)))
+	turns := f.waitTurns(t, session, func(turns []agentsapi.Turn) bool { return len(turns) >= 1 })
+	assert.Equal(t, []string{"error"}, turnStatuses(turns))
 }
 
 func TestQueuedTurnAfterTheAgentExitsRunsOnANewAgent(t *testing.T) {

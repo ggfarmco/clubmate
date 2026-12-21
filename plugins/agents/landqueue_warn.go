@@ -48,7 +48,12 @@ func (a *app) queuedRepos() []string {
 }
 
 func (s *session) editedCallLocked(agentSession, kind string, payload json.RawMessage) *editedCall {
-	if s.queuedLand != nil && !s.queuedLand() || agentSession != "" || s.hookDir == "" || isSlotDir(s.hookDir) || !hookable(s.rec) || kind != acp.UpdateToolCall && kind != acp.UpdateToolCallUpdate {
+	if agentSession != "" || kind != acp.UpdateToolCall && kind != acp.UpdateToolCallUpdate {
+		return nil
+	}
+	hooked := s.hookDir != "" && !isSlotDir(s.hookDir) && hookable(s.rec)
+	queued := hooked && (s.queuedLand == nil || s.queuedLand())
+	if !queued && (s.memoryPush == nil || !s.memoryPush()) {
 		return nil
 	}
 	var u struct {
@@ -65,7 +70,11 @@ func (s *session) editedCallLocked(agentSession, kind string, payload json.RawMe
 	if len(paths) == 0 {
 		return nil
 	}
-	return &editedCall{id: u.ID, paths: paths, dir: s.hookDir}
+	dir := ""
+	if hooked {
+		dir = s.hookDir
+	}
+	return &editedCall{id: u.ID, paths: paths, dir: dir}
 }
 
 func editTargets(tool map[string]json.RawMessage) []string {
@@ -93,7 +102,7 @@ func editTargets(tool map[string]json.RawMessage) []string {
 }
 
 func (a *app) warnEdit(s *session, c editedCall) {
-	if !a.queuedAny() {
+	if !a.queuedAny() || c.dir == "" {
 		return
 	}
 	ctx := context.Background()

@@ -143,8 +143,10 @@ func (Agent) Session(in agent.SessionInput) agent.SessionParams {
 	case in.Lean:
 		opts.Env[advisorOffEnv] = "1"
 	}
-	if in.Restricted {
+	if in.Restricted || in.NoAutoMemory {
 		opts.Env[autoMemoryEnv] = "1"
+	}
+	if in.Restricted {
 		opts.SettingSources = []string{}
 		opts.StrictMcpConfig = true
 	}

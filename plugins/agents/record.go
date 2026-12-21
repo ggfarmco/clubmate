@@ -148,6 +148,7 @@ type record struct {
 	TurnsOwed       []agentsapi.Turn `json:"turnsOwed,omitempty"`
 	QueueSpilled    bool             `json:"queueSpilled,omitempty"`
 	NeighboursTold  []string         `json:"neighboursTold,omitempty"`
+	MemoryBlockTurn int              `json:"memoryBlockTurn,omitempty"`
 	HubSeen         map[string]int64 `json:"hubSeen,omitempty"`
 	HubPrior        []string         `json:"hubPrior,omitempty"`
 	HubMissed       []int64          `json:"hubMissed,omitempty"`

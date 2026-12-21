@@ -17,8 +17,9 @@ import (
 )
 
 type memKV struct {
-	mu   sync.Mutex
-	data map[string][]byte
+	mu         sync.Mutex
+	data       map[string][]byte
+	failPrefix string
 }
 
 func newMemKV() *memKV {
@@ -55,6 +56,9 @@ func (k *memKV) StorageSet(_ context.Context, key string, v any) error {
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if k.failPrefix != "" && strings.HasPrefix(key, k.failPrefix) {
+		return errors.New("storage is down")
+	}
 	k.data[key] = raw
 	return nil
 }
