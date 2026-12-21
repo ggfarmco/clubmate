@@ -35,7 +35,7 @@ const (
 	envTestTree    = "CLUBMATE_TEST_TREE"
 	envTestGit     = "CLUBMATE_TEST_GIT"
 	noTestRunText  = "no passing test run for this tree: call git_test with path %s%s, then git_land again."
-	flakeText      = "the same test failed twice (%s): fix it or report it, and do not land."
+	flakeText      = "the same test failed twice (%s): fix it when your change breaks it; delete it when it is flaky (it passes and fails on the same code). Do not run it again until it passes."
 	changedText    = "the worktree changed during the run, so the result says nothing about the tree: call git_test again and do not touch the worktree while it runs."
 )
 

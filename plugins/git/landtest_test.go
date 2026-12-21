@@ -139,7 +139,7 @@ func TestSameTestFailingTwiceOnATreeIsReported(t *testing.T) {
 
 	require.Error(t, first)
 	assert.NotContains(t, first.Error(), "failed twice")
-	require.ErrorContains(t, second, "the same test failed twice (TestBroken): fix it or report it")
+	require.ErrorContains(t, second, "the same test failed twice (TestBroken): fix it when your change breaks it; delete it when it is flaky")
 }
 
 func TestTestRunHoldsATestSlotUntilTheScriptEnds(t *testing.T) {
