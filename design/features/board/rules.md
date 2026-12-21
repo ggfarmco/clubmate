@@ -107,7 +107,7 @@ A board is set up by talking to the Board writer (a normal session, "New board�
 
 - **Team page (⇧T):** one row per role with the agent that fills it and its state. ↩ opens the agent's profile, or "Fill with…" on an empty role (an agent, you, or a model). N makes a new agent (form: Tab next field, ⌘↩ make, Esc cancel).
 - **Profile (f1):** `Team / Developer`; name, roles, agent and model, effort, standing instructions, steps it takes, cards at once, its fallbacks, knowledge links (wiki), memory notes with date and source (`retro #1407`). E edit, N add a note, ↩ edit a note, R run a retro now, Esc back to the team.
-- **Retro (f2):** applied at once. New notes are marked `new` with Undo (U) each; the team retro is on top; one notification: `Retro on Test reliability under load changed 3 notes · Developer 2 new · QA 1 new`; a line in the card's timeline. The retro runs as a step session: that line and each note's source (`retro #1407`) open its transcript (ask-6).
+- **Retro (f2):** one team retro when a card is done; an agent's own retro only with R (ruled 21 Dec). Applied at once. New notes are marked `new` with Undo (U) each; the team retro is on top; one notification: `Retro on Test reliability under load changed 3 notes · Developer 2 new · QA 1 new`; a line in the card's timeline. The retro runs as a step session: that line and each note's source (`retro #1407`) open its transcript (ask-6).
 - **Journal (ask-6, v1):** a read-only board page of all threads, moves, verdicts and retros, filtered by agent, card and kind (e.g. back moves only). It reads stored data; it adds no rule and no chat surface. Its key is left to the builder, checked against `docs/shortcuts.md`.
 
 ## In Agents (the same session, not a copy)

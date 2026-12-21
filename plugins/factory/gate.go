@@ -382,7 +382,7 @@ func (a *app) finish(ctx context.Context, ws string, c Card, entries []Entry) ([
 	}
 	if c.State == stateDone && slices.ContainsFunc(entries, func(e Entry) bool { return e.Kind == entryMove && e.To == c.Step }) {
 		a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board})
-		a.retrosLater(ws, c)
+		a.teamRetroLater(ws, c)
 	}
 	return stored, nil
 }

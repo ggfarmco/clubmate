@@ -312,8 +312,8 @@ func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 	}
 	a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board, Commit: ev.Commit})
 	a.closeLandedTask(ctx, ws, c)
-	if err := a.startRetros(ctx, ws, c); err != nil {
-		fmt.Fprintf(os.Stderr, "factory: start the retros of card #%d: %v\n", c.Number, err)
+	if err := a.startTeamRetro(ctx, ws, c); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: start the retro of card #%d: %v\n", c.Number, err)
 	}
 	return nil
 }

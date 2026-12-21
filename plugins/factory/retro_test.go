@@ -116,30 +116,25 @@ func TestRetroAppliesAtOnceAndUndoRestores(t *testing.T) {
 	assert.Equal(t, Note{ID: old.ID, Text: "old fact", Source: "you", At: restored[0].At}, restored[0])
 }
 
-func TestRetrosOfACardPostOneRowThatOpensTheCard(t *testing.T) {
+func TestDoneCardGetsOneTeamRetroAndOneRowThatOpensTheCard(t *testing.T) {
 	e := newPullEnv(t)
 	b := e.board()
 	dev := e.developer("Dev")
+	qa := e.agent(agentWriteArgs{Name: "QA", Roles: []string{"QA"}})
 	c := e.card(b, "done", "Ship it", time.Now())
 	unlock := e.a.store.lock(testWS)
 	require.NoError(t, e.a.store.setPastLocked(t.Context(), testWS, c.ID, pastRun{Run: "fs_dev", Step: "dev", Agent: agentAddress(dev.ID)}))
 	unlock()
-	require.NoError(t, e.a.startRetros(t.Context(), testWS, c))
-	e.starts(2)
-	var own, team string
-	for _, rec := range e.a.store.retroList(testWS) {
-		if rec.Team {
-			team = rec.Run
-			continue
-		}
-		own = rec.Run
-	}
+	require.NoError(t, e.a.startTeamRetro(t.Context(), testWS, c))
+	require.NoError(t, e.a.startTeamRetro(t.Context(), testWS, c))
+	start := e.starts(1)[0]
+	assert.Contains(t, start.Prompt, "Agents that worked on it: Dev (Developer).")
+	assert.Contains(t, start.Prompt, "## Memory of QA (QA), id "+qa.ID)
 
-	_, err := e.applyRetro(own, retroApplyArgs{Card: c.ID, Add: []string{"one", "two"}})
+	_, err := e.applyRetro(start.Run, retroApplyArgs{Card: c.ID, Team: true, Add: []string{"Dev|one", qa.ID + "|two"}})
 	require.NoError(t, err)
-	testutil.Never(t, func() bool { return len(e.host.posted()) > 0 }, quietTime)
-	e.restart()
-	e.fx.Push(ExecEvent{Kind: execEnded, Workspace: testWS, Card: c.ID, Run: team})
+	assert.Equal(t, "one", e.memory(dev.ID)[0].Text)
+	assert.Equal(t, "two", e.memory(qa.ID)[0].Text)
 
 	testutil.Eventually(t, func() bool {
 		rec, _ := e.a.store.retro(testWS, e.a.store.retroList(testWS)[0].Run)
@@ -218,7 +213,7 @@ func TestMemoryAndRetroCommandsRefuseTheWrongCaller(t *testing.T) {
 	require.ErrorIs(t, err, errNotRetroRun)
 }
 
-func TestCardReachingDoneByHandOrByAMoveStartsItsRetros(t *testing.T) {
+func TestCardReachingDoneByHandOrByAMoveStartsItsRetro(t *testing.T) {
 	e := newPullEnv(t)
 	b := e.board()
 	byHand := e.card(b, "qa", "Moved by hand", time.Now())

@@ -158,7 +158,7 @@ func moveCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args mov
 	}
 	if c.State == stateDone {
 		a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board})
-		a.retrosLater(ws, c)
+		a.teamRetroLater(ws, c)
 	}
 	return moveReply{Card: a.withColumn(ws, c), Entries: stored}, nil
 }

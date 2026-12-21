@@ -196,23 +196,15 @@ func retroCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args re
 		return nil, errCardNotFound
 	}
 	rec := a.newRetro(c, ag, false)
-	if _, err := a.store.addRetros(ctx, ws, c.ID, []Retro{rec}, false); err != nil {
+	if _, err := a.store.addRetro(ctx, ws, rec, false); err != nil {
 		return nil, err
 	}
 	a.poke(ws)
 	return retroReply{Run: rec.Run, Card: c.ID, Agent: rec.Agent}, nil
 }
 
-func (a *app) startRetros(ctx context.Context, ws string, c Card) error {
-	if err := a.tl.load(ctx, ws, c.ID); err != nil {
-		return err
-	}
-	var recs []Retro
-	for _, ag := range a.workedOn(ws, c) {
-		recs = append(recs, a.newRetro(c, &ag, true))
-	}
-	recs = append(recs, a.newRetro(c, nil, true))
-	added, err := a.store.addRetros(ctx, ws, c.ID, recs, true)
+func (a *app) startTeamRetro(ctx context.Context, ws string, c Card) error {
+	added, err := a.store.addRetro(ctx, ws, a.newRetro(c, nil, true), true)
 	if err != nil {
 		return err
 	}
@@ -222,7 +214,7 @@ func (a *app) startRetros(ctx context.Context, ws string, c Card) error {
 	return nil
 }
 
-func (a *app) retrosLater(ws string, c Card) {
+func (a *app) teamRetroLater(ws string, c Card) {
 	pl := a.pl
 	if pl == nil || pl.bg.Err() != nil {
 		return
@@ -232,8 +224,8 @@ func (a *app) retrosLater(ws string, c Card) {
 		defer pl.wg.Done()
 		ctx, cancel := context.WithTimeout(pl.bg, commandTimeout)
 		defer cancel()
-		if err := a.startRetros(ctx, ws, c); err != nil && pl.bg.Err() == nil {
-			fmt.Fprintf(os.Stderr, "factory: start the retros of card %s: %v\n", c.ID, err)
+		if err := a.startTeamRetro(ctx, ws, c); err != nil && pl.bg.Err() == nil {
+			fmt.Fprintf(os.Stderr, "factory: start the retro of card %s: %v\n", c.ID, err)
 		}
 	}()
 }
@@ -287,7 +279,7 @@ func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
 	if err != nil {
 		return err
 	}
-	start.Prompt = retroPrompt(rec, c, owners, notes.Notes, a.tl.list(ws, c.ID, 0, retroEntries))
+	start.Prompt = retroPrompt(rec, c, owners, a.workedOn(ws, c), notes.Notes, a.tl.list(ws, c.ID, 0, retroEntries))
 	if _, err := a.exec.StartStep(ctx, start); err != nil {
 		return err
 	}
@@ -740,7 +732,7 @@ func (a *app) callerAgent(ws string, cmd pluginsdk.CommandRun) (string, string, 
 	return ref, run, err == nil
 }
 
-func retroPrompt(rec Retro, c Card, owners []Agent, notes map[string][]Note, thread []Entry) string {
+func retroPrompt(rec Retro, c Card, owners, worked []Agent, notes map[string][]Note, thread []Entry) string {
 	var p strings.Builder
 	line := func(format string, args ...any) {
 		fmt.Fprintf(&p, format, args...)
@@ -749,10 +741,17 @@ func retroPrompt(rec Retro, c Card, owners []Agent, notes map[string][]Note, thr
 	line("%s", promptBlock)
 	if rec.Team {
 		line("You run a retro for the team on card #%d: %s. The card is done or its work is over.", c.Number, c.Title)
+		if len(worked) > 0 {
+			line("Agents that worked on it: %s.", agentNames(worked))
+		}
 	} else {
 		line("You run a retro for agent %s on card #%d: %s.", rec.Agent, c.Number, c.Title)
 	}
 	line("Read the card's history and the verdicts. Find what worked, what the user or a decider corrected, and decisions worth keeping. Keep a note short and about one fact.")
+	if rec.Team {
+		line("This is the one retro for the whole team. Look at the card from the side of each agent that worked on it: what its role did well, missed or had to redo. Write each lesson once, to the agent that can act on it first; give a second agent a note on the same event only when its role must do something else. Change a note that already says nearly the same instead of adding one.")
+	}
+	line("The history below can be cut at its start: read the rest with factory_card {card: %q}.", c.ID)
 	line("")
 	line("## Card #%d: %s", c.Number, c.Title)
 	if c.Text != "" {
@@ -789,8 +788,16 @@ func retroPrompt(rec Retro, c Card, owners []Agent, notes map[string][]Note, thr
 	} else {
 		line("Finish with factory_retro_apply {card: %q, agent: %q, add: [\"<text>\"], change: [\"<note id>|<new text>\"], remove: [\"<note id>\"]}.", c.ID, rec.Agent)
 	}
-	line("Call it once. The changes apply at once and the user can undo each one. Leave a list out when it has nothing. Ask the user nothing: the card is done, so a question of this run does not reach them.")
+	line("Call it once, with at most %d items in each list. The changes apply at once and the user can undo each one. Leave a list out when it has nothing. Ask the user nothing: the card is done, so a question of this run does not reach them.", retroOps)
 	return p.String()
+}
+
+func agentNames(agents []Agent) string {
+	names := make([]string, 0, len(agents))
+	for _, ag := range agents {
+		names = append(names, fmt.Sprintf("%s (%s)", ag.Name, strings.Join(ag.Roles, ", ")))
+	}
+	return strings.Join(names, ", ")
 }
 
 func (s *store) retro(ws, run string) (Retro, bool) {
@@ -819,27 +826,20 @@ func (s *store) retroList(ws string) []Retro {
 	return out
 }
 
-func (s *store) addRetros(ctx context.Context, ws, card string, recs []Retro, once bool) (bool, error) {
+func (s *store) addRetro(ctx context.Context, ws string, rec Retro, once bool) (bool, error) {
 	if err := s.ensure(ctx, ws); err != nil {
 		return false, err
 	}
 	defer s.lock(ws)()
-	if once && slices.ContainsFunc(s.retroList(ws), func(r Retro) bool { return r.Card == card && r.Auto }) {
+	if once && slices.ContainsFunc(s.retroList(ws), func(r Retro) bool { return r.Card == rec.Card && r.Auto }) {
 		return false, nil
 	}
-	for i, r := range recs {
-		if err := s.h.StorageSet(ctx, retroKey(ws, r.Run), r); err != nil {
-			for _, done := range recs[:i] {
-				_ = s.h.StorageDelete(ctx, retroKey(ws, done.Run))
-			}
-			return false, err
-		}
+	if err := s.h.StorageSet(ctx, retroKey(ws, rec.Run), rec); err != nil {
+		return false, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, r := range recs {
-		s.state[ws].retros[r.Run] = r
-	}
+	s.state[ws].retros[rec.Run] = rec
 	return true, nil
 }
 

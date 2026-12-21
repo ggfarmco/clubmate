@@ -161,7 +161,7 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	require.NotEmpty(t, commit)
 
 	f.waitHub(orchestrator, "card "+card+" landed as "+commit)
-	testutil.Eventually(t, func() bool { return f.sessionsPerStep(card)["retro"] == 6 }, flowWait)
+	testutil.Eventually(t, func() bool { return f.sessionsPerStep(card)["retro"] == 1 }, flowWait)
 
 	require.NoError(t, f.user("factory.away", map[string]any{"on": false}, nil))
 	posted := testutil.WaitEvents(t, f.h.Bus, "notify.posted", func(events []bus.Event) bool { return len(fromFactory(events)) > 0 })
@@ -182,7 +182,7 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	}, routeOf(reply.Timeline))
 	assert.True(t, reply.Card.Marks.DecidedForYou)
 
-	assert.Equal(t, map[string]int{"analyst": 1, "architect": 2, "dev": 1, "qa": 1, "security": 1, "retro": 6}, f.sessionsPerStep(card))
+	assert.Equal(t, map[string]int{"analyst": 1, "architect": 2, "dev": 1, "qa": 1, "security": 1, "retro": 1}, f.sessionsPerStep(card))
 
 	cardSessions := f.cardSessions(card)
 	for _, ev := range posted {
