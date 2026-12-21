@@ -142,12 +142,12 @@ func (a *app) setAdvisor(ctx context.Context, s *session, value string) error {
 		return fmt.Errorf("%w: %s=%s", errUnknownValue, advisorID, value)
 	}
 	s.mu.Lock()
-	child, worktree := s.rec.ParentSession != "" || s.rec.lean(), s.rec.Worktree
-	if child {
+	own, worktree := s.rec.ownAdvisor(), s.rec.Worktree
+	if own {
 		s.rec.Advisor = value
 	}
 	s.mu.Unlock()
-	if child {
+	if own {
 		s.changed(changeUpdate, true)
 		return nil
 	}
@@ -162,7 +162,7 @@ func (a *app) setAdvisor(ctx context.Context, s *session, value string) error {
 }
 
 func (a *app) sessionAdvisor(ctx context.Context, rec record) string {
-	if rec.ParentSession != "" || rec.lean() {
+	if rec.ownAdvisor() {
 		return rec.Advisor
 	}
 	return a.advisor(ctx, rec.Worktree)

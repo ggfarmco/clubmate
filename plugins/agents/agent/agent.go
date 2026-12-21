@@ -78,6 +78,7 @@ type SessionInput struct {
 	Self            SelfParts
 	Chrome          bool
 	Lean            bool
+	NoAdvisor       bool
 	Restricted      bool
 	NoAutoMemory    bool
 	DisallowedTools []string

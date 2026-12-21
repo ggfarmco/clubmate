@@ -14,6 +14,7 @@ import (
 	"clubmate/internal/bus"
 	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/acp"
 )
 
 type cardRow struct {
@@ -159,6 +160,25 @@ func TestOnlyTheFactoryStartsACardSession(t *testing.T) {
 		item, ok := c.item(t, session)
 		return ok && len(item.Badges) == 1 && item.Badges[0].Text == "#12 · Plan step"
 	}, wait)
+}
+
+func TestCardSessionStartsWithoutTheAdvisorOfItsWorktree(t *testing.T) {
+	t.Parallel()
+	c := startCards(t, map[string]any{})
+	own := c.f.newSession(t, c.workspace)
+	require.NoError(t, c.f.run(t, c.workspace, "agents.config", map[string]any{"session": own, "id": "advisor", "value": "opus"}, nil))
+
+	session, err := c.newCardSession(t, "")
+	require.NoError(t, err)
+
+	var params struct {
+		Meta acp.SessionMeta `json:"_meta"`
+	}
+	call := c.f.waitCall(t, "session/new", func(call fakeCall) bool { return strings.Contains(string(call.Params), session) })
+	require.NoError(t, json.Unmarshal(call.Params, &params))
+	opts := params.Meta.ClaudeCode.Options
+	assert.Equal(t, "1", opts.Env["CLAUDE_CODE_DISABLE_ADVISOR_TOOL"])
+	assert.Nil(t, opts.Settings)
 }
 
 func TestFactoryRetryWithTheSameSessionIdStartsNothingNew(t *testing.T) {

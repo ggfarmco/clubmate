@@ -140,7 +140,7 @@ func (Agent) Session(in agent.SessionInput) agent.SessionParams {
 	switch {
 	case in.Advisor != "":
 		opts.Settings = &acp.ClaudeCodeSettings{AdvisorModel: in.Advisor}
-	case in.Lean:
+	case in.NoAdvisor:
 		opts.Env[advisorOffEnv] = "1"
 	}
 	if in.Restricted || in.NoAutoMemory {
