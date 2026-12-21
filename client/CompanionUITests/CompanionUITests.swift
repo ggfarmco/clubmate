@@ -48,6 +48,21 @@ final class CompanionUITests: XCTestCase {
         XCTAssertFalse(app.textViews["composer"].exists)
     }
 
+    func testASessionOpensInTheDemo() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-fixtures", Self.fixtures, "-fresh", "YES"]
+        app.launch()
+        let demo = app.buttons["demo.try"]
+        XCTAssertTrue(demo.waitForExistence(timeout: 20))
+        demo.tap()
+        let session = app.staticTexts["Refactor the cart total into its own function"].firstMatch
+        XCTAssertTrue(session.waitForExistence(timeout: 20))
+        session.tap()
+        XCTAssertTrue(app.buttons["Allow once"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["demo.exit"].exists)
+        add(screenshot(app, "demo-session"))
+    }
+
     func testOpenReviewOnTheGateScreenOpensTheReviewersSession() {
         let app = launch(open: "agents", ["-landReview", "YES"])
         XCTAssertTrue(app.descendants(matching: .any)["inbox.agt_00000000000000b1"].waitForExistence(timeout: 10))

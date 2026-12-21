@@ -56,18 +56,22 @@ final class DemoSession {
     let navigation: AppNavigation
     let pairing = PairingFlow()
     let voice: VoiceSession
+    let mode: VoiceMode
 
     init(folder: URL, defaults: UserDefaults, device: DeviceIdentity, fixtures: URL) {
         let store = ComputerStore(file: folder.appending(path: "computers.json"), vault: MemoryTokenVault())
         let model = CompanionModel(store: store, transport: FixtureTransport(directory: fixtures, demo: true), device: device, policy: .tailnet, cursors: defaults, queueFile: folder.appending(path: "queue.json"), reportsDir: folder.appending(path: "reports", directoryHint: .isDirectory), listsDir: folder.appending(path: "lists", directoryHint: .isDirectory))
         let navigation = AppNavigation(restore: false, fresh: true, defaults: defaults)
         navigation.model = model
-        let voice = VoiceSession(runner: { model.connection($0) }, source: VoiceCapture(), target: { navigation.voiceTarget(model) })
+        let io = VoiceAudioIO()
+        let voice = VoiceSession(runner: { model.connection($0) }, source: VoiceCapture(io: io), target: { navigation.voiceTarget(model) })
+        let mode = VoiceMode(runner: { model.connection($0) }, capture: VoiceCapture(io: io), sink: VoicePlayer(io: io), device: device.id, gate: { nil })
         model.received = { [weak voice] computer, signal in voice?.handle(signal, from: computer) }
         self.folder = folder
         self.model = model
         self.navigation = navigation
         self.voice = voice
+        self.mode = mode
     }
 
     func open() async {

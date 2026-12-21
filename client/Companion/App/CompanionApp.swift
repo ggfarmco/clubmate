@@ -202,6 +202,7 @@ struct CompanionApp: App {
         .environment(session.navigation)
         .environment(session.pairing)
         .environment(session.voice)
+        .environment(session.mode)
         .environment(\.demoMode, true)
         .onChange(of: session.navigation.showingAddComputer) { _, shown in
             guard shown else { return }
