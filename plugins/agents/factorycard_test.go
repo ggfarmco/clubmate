@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -386,4 +387,57 @@ func TestLandDonePublishesLanded(t *testing.T) {
 	assert.Equal(t, session, landed.Session)
 	assert.Equal(t, "abc123", landed.Commit)
 	assert.Equal(t, card, landed.Card.ID)
+}
+
+func TestCardSessionBringsItsQuestionsToTheCardAndPostsNoOpenItems(t *testing.T) {
+	t.Parallel()
+	c := startCards(t, echoScript)
+	require.NoError(t, c.f.run(t, c.workspace, "agents.afk-default", map[string]any{"on": true}, nil))
+	id, err := c.newCardSession(t, "")
+	require.NoError(t, err)
+	require.NoError(t, c.f.run(t, c.workspace, "agents.prompt", map[string]any{"session": id, "text": "plan the login"}, nil))
+	var sent string
+	testutil.Eventually(t, func() bool {
+		for _, call := range c.f.calls(t, "session/prompt") {
+			if strings.Contains(string(call.Params), "plan the login") {
+				sent = string(call.Params)
+			}
+		}
+		return sent != ""
+	}, wait)
+	assert.Contains(t, sent, "ask it with your question tool before you end the step")
+	assert.Contains(t, sent, "[Clubmate AFK mode]")
+	assert.NotContains(t, sent, "post the questions left for the user with the agents_open_items tool")
+
+	items := map[string]any{"items": []any{offer("Remove the note")}}
+	require.ErrorContains(t, c.f.runAs(t, c.workspace, id, "agents.open-items", items, nil), "do not reach the user")
+	require.ErrorContains(t, c.f.run(t, c.workspace, "agents.open-convert", map[string]any{"session": id}, nil), "do not reach the user")
+	assert.Zero(t, c.f.session(t, c.workspace, id).OpenCount)
+}
+
+func TestAFKTurnedOnDuringACardStepStillSendsQuestionsToTheCard(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	toolDone, turnDone := filepath.Join(dir, "tool"), filepath.Join(dir, "turn")
+	c := startCards(t, map[string]any{"steering": true, "prompt": []map[string]any{toolStep("toolu_a", "pending"), {"await": toolDone}, toolStep("toolu_a", "completed"), {"await": turnDone}}})
+	id, err := c.newCardSession(t, "")
+	require.NoError(t, err)
+	c.f.prompt(t, c.workspace, id, "plan the login")
+	c.f.waitTool(t, c.workspace, id)
+	afk := func(on bool) {
+		require.NoError(t, c.f.run(t, c.workspace, "agents.afk", map[string]any{"session": id, "on": on}, nil))
+	}
+
+	afk(true)
+	testutil.Never(t, func() bool { return len(c.f.calls(t, "_session/steering")) != 0 }, time.Second)
+	afk(false)
+	touch(t, toolDone)
+	testutil.Never(t, func() bool { return len(c.f.calls(t, "_session/steering")) != 0 }, time.Second)
+
+	afk(true)
+	c.f.waitCall(t, "_session/steering", func(call fakeCall) bool {
+		return strings.HasPrefix(promptText(t, call), "[Clubmate AFK mode]") && strings.Contains(promptText(t, call), "the card waits for them in Needs you")
+	})
+	touch(t, turnDone)
+	c.f.waitStatus(t, c.workspace, id, "done")
 }

@@ -789,7 +789,7 @@ func retroPrompt(rec Retro, c Card, owners []Agent, notes map[string][]Note, thr
 	} else {
 		line("Finish with factory_retro_apply {card: %q, agent: %q, add: [\"<text>\"], change: [\"<note id>|<new text>\"], remove: [\"<note id>\"]}.", c.ID, rec.Agent)
 	}
-	line("Call it once. The changes apply at once and the user can undo each one. Leave a list out when it has nothing.")
+	line("Call it once. The changes apply at once and the user can undo each one. Leave a list out when it has nothing. Ask the user nothing: the card is done, so a question of this run does not reach them.")
 	return p.String()
 }
 

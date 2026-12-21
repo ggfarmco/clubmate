@@ -26,13 +26,15 @@ const (
 	finishAskText          = "[Clubmate finish mode: ask] " + noChangeNote + "When the task is done, call git_land with path your worktree (on the target branch itself, stage your change and call it with mode index); Clubmate asks the user before it commits. In a repo whose own instructions land through a pull request, follow them instead. Don't merge, squash or remove worktrees and branches with plain git."
 	mergeHead              = "commit your work, then call the git_test tool (mcp__clubmate__git_test; load it with ToolSearch if it is deferred) with path your worktree: it runs the project's tests on your committed tree and stores the pass that git_land needs (when it says the repo has no land test, run the project's tests yourself). If they pass, land the task as one commit without asking: call the git_land tool (mcp__clubmate__git_land; load it with ToolSearch if it is deferred) with path your worktree and one conventional commit message; it squashes your branch into "
 	mergeTail              = ", then removes that worktree and force-deletes the branch. On main itself, stage your change and call git_test, then git_land, with mode index instead of committing. If git_land says a review is pending, end your turn: Clubmate prompts you with the verdict; fix the confirmed findings, commit, call git_test again and then git_land. Never merge, squash or remove worktrees and branches with plain git. If tests fail or cannot run, don't land; report why."
-	finishCardText         = "[Clubmate finish mode: card] This session works one step of a Factory card: end the step with factory_step_done. Don't call git_land until a [Clubmate factory] prompt says that the card's final gate passed; then do what that prompt says. Don't merge, squash or remove worktrees and branches with plain git."
+	finishCardText         = "[Clubmate finish mode: card] This session works one step of a Factory card: end the step with factory_step_done. Don't call git_land until a [Clubmate factory] prompt says that the card's final gate passed; then do what that prompt says. Don't merge, squash or remove worktrees and branches with plain git. " + cardAskText
+	cardAskText            = "What you leave as an open item here does not reach the user; the card does. A decision that only the user can make: ask it with your question tool before you end the step, also when the work could go on without the answer; the card then waits for them in Needs you. Decide the rest yourself and write each decision in the notes of factory_step_done. Post an offer or a small leftover to the card's thread with factory_thread_post, or add it to the backlog with backlog_add. agents_open_items is refused in this session."
 	mergeIntro             = "[Clubmate finish mode: merge] " + noChangeNote + "When the task is done, "
 	finishMergeText        = mergeIntro + mergeHead + "main" + mergeTail
 	finishMergeBaseFormat  = mergeIntro + mergeHead + "%s" + mergeTail
 	finishChildText        = "[Clubmate finish mode: child] When the task is done, commit on your branch, then call the git_test tool (mcp__clubmate__git_test; load it with ToolSearch if it is deferred) with path your worktree and into %[1]s: it runs the project's tests on your committed tree and stores the pass that git_land needs (when it says the repo has no land test, run the project's tests yourself). If they pass, land it into %[1]s: call the git_land tool (mcp__clubmate__git_land; load it with ToolSearch if it is deferred) with path your worktree, into %[1]s and one conventional commit message; it squashes your branch into %[1]s inside %[2]s and removes your worktree and branch. If git_land says a review is pending, end your turn: Clubmate prompts you with the verdict; after you fix findings and commit, call git_test again. If it reports a conflict or changes staged in %[2]s, don't land; report why and the conflicting files. Never merge into main, never merge or remove worktrees and branches with plain git."
 	finishChildCommitText  = "[Clubmate finish mode: child] When the task is done, commit your work, then call the git_test tool (mcp__clubmate__git_test; load it with ToolSearch if it is deferred) with path your worktree: it runs the project's tests on your committed tree and stores the pass that the landing needs (when it says the repo has no land test, run the project's tests yourself). If they pass, stop; if they fail or cannot run, report why. Don't merge anything, never merge into main, never remove worktrees or branches."
 	afkText                = "[Clubmate AFK mode] The user is away. Do as much as you can without them: don't ask questions and don't wait for answers; make reasonable decisions yourself and note each one. At the end give one short report: what was done (commits) and which decisions you made; post the questions left for the user with the agents_open_items tool instead of listing them."
+	afkCardText            = "[Clubmate AFK mode] The user is away. Do as much as you can without them: make reasonable decisions yourself and write each one in the notes of factory_step_done. What only the user can decide you still ask with your question tool: the card waits for them in Needs you, or its fallback answers."
 	askUserFormat          = "When you need the user's answer, decision or action (a sign-in, an extension turned on, a device connected) before you can go on, ask it with the %[1]s tool instead of ending your turn with a question or a request in your reply. Clubmate shows %[2]s %[1]s question to the user as waiting for them on the Mac and the phone; a question in plain text can go unnoticed. A card must stand alone: the user answers it from its text alone, with no transcript, code or diff in view and no memory of this session. Write one ask doc instead (the agents_ask_doc tool) when the answer needs evidence to look at (a diff, numbers, a diagram), when answers depend on each other, when a review or a plan needs several rulings, or for more than 4 questions. In the doc: a heading, 2–4 lines that say what is asked and why, the question, then the evidence; your pick first and marked recommended; at most 8 questions. No doc for one question without evidence, for what you can decide yourself, or for what does not block you. Never ask questions one after another. "
 	openItemsText          = "A decision or an offer you don't need answered to go on, and anything still open when you stop, never goes in your reply as prose (\"it's your call\", \"if you want, I can…\", options A/B/C with \"my recommendation is B\"): write your report first, then post it with the agents_open_items tool (mcp__clubmate__agents_open_items; load it with ToolSearch if it is deferred), a decision with 2–4 options and a one-line description on each, an offer with what you would do, each with the sentence of your report it comes from as its quote. After that call write one short closing line at most, without repeating the report. The turn ends done and the user answers when they get to it, so don't ask those again in the report."
 	repoLandRules          = "Land by this repo's own instructions (CLAUDE.md, AGENTS.md, contributing docs). If they say nothing about landing, commit on the branch, stop and say so. Never assume squash into main. Push or open a pull request only when those instructions call for it. In a repo with a land gate (agents_gates lists it), a merge into its default branch goes through the git_land tool, which waits for the gate's review; plain git is refused there. Then report with agents_task_report: merged, prOpen with pr, onBranch, or failed with tail."
@@ -91,7 +93,7 @@ func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool
 		out = append(out, acp.ContentBlock{Type: "text", Text: orchestratorTaskText})
 	}
 	if a.effectiveAFK(rec) {
-		out = append(out, acp.ContentBlock{Type: "text", Text: afkText})
+		out = append(out, acp.ContentBlock{Type: "text", Text: afkTextFor(rec)})
 	}
 	if !rec.TitleSet && rec.TitleAsks < titleAsksMax {
 		out = append(out, acp.ContentBlock{Type: "text", Text: titleText})
@@ -409,13 +411,20 @@ func (a *app) setFork(ctx context.Context, s *session) {
 	s.changed(changeUpdate, true)
 }
 
+func afkTextFor(rec record) string {
+	if rec.Card != nil {
+		return afkCardText
+	}
+	return afkText
+}
+
 func askUserFor(tool string) string {
 	if tool == "" {
-		return openItemsText
+		return ""
 	}
 	article := "a"
 	if strings.ContainsRune("aeiouAEIOU", rune(tool[0])) {
 		article = "an"
 	}
-	return fmt.Sprintf(askUserFormat, tool, article) + openItemsText
+	return fmt.Sprintf(askUserFormat, tool, article)
 }

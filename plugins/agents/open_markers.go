@@ -157,7 +157,7 @@ func hasOpen(en *entry) bool {
 }
 
 func (s *session) mayAskLocked() bool {
-	if s.rec.Question != "" || slices.ContainsFunc(s.opens, func(en *entry) bool { return en.Turn == s.turn }) {
+	if s.rec.Card != nil || s.rec.Question != "" || slices.ContainsFunc(s.opens, func(en *entry) bool { return en.Turn == s.turn }) {
 		return false
 	}
 	for _, en := range slices.Backward(s.entries) {

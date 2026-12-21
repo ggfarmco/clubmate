@@ -331,7 +331,7 @@ func (a *app) setAFK(ctx context.Context, s *session, on bool, by string) {
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
 	for _, t := range tell {
-		go a.steerText(t, afkText)
+		go a.steerText(t, afkTextFor(t.snapshot()))
 	}
 	if on && by == "" {
 		a.connectWaitingAway(ctx, s)

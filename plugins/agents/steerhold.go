@@ -249,7 +249,7 @@ func (a *app) sendHeldTexts(s *session) {
 func (a *app) heldTextDue(s *session, text string) bool {
 	rec := s.snapshot()
 	switch text {
-	case afkText:
+	case afkText, afkCardText:
 		return a.effectiveAFK(rec)
 	case orchestratorTaskText:
 		return rec.Task != nil

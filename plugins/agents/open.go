@@ -32,7 +32,7 @@ const (
 	minOptions     = 2
 	maxOptions     = 4
 
-	handedFormat   = "[Clubmate] Child %q (%s) left open items:\n%s\nThey never reach the user. Answer the child with agents_prompt, or carry them into your own agents_open_items."
+	handedFormat   = "[Clubmate] Child %q (%s) left open items:\n%s\nThey never reach the user. Answer the child with agents_prompt, or carry them into your own agents_open_items; if you work a Factory card, ask the user with your question tool or post to the card's thread instead."
 	openNoteFormat = "[Clubmate open items] On the user's card: %s. If this message answers one, close it with agents_open_items answered [{id, answer}]; don't ask the user to press the card."
 	convertText    = "[Clubmate] Your last message may have left a decision or an offer in prose. Post what is still open with agents_open_items, each with the sentence it quotes from that message."
 )
@@ -41,6 +41,7 @@ var (
 	errOpenOwn      = errors.New("an agent posts open items for its own session only")
 	errNoAgentOwner = errors.New("open items need an agent session of Clubmate")
 	errNoItems      = errors.New("items, answered and withdraw are all empty")
+	errCardItems    = errors.New("open items of a card's session do not reach the user: ask a decision that only they can make with your question tool, so that the card waits in Needs you, and post an offer or a leftover with factory_thread_post or backlog_add")
 	errNotOpen      = errors.New("not an open item of this session")
 	errNoMessage    = errors.New("no message from the user reached this session after the item was posted, so there is no answer to record: leave it open, or withdraw it when it is out of date")
 	errNoAnswerText = errors.New("answered needs the user's answer in a few words")
@@ -163,6 +164,9 @@ func (a *app) openItemsCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 	}
 	if len(args.Items) == 0 && len(args.Answered) == 0 && len(args.Withdraw) == 0 {
 		return nil, errNoItems
+	}
+	if len(args.Items) > 0 && s.snapshot().Card != nil {
+		return nil, errCardItems
 	}
 	items, err := parseItems(args.Items)
 	if err != nil {
@@ -310,6 +314,13 @@ func (a *app) openQueue(workspaceID string) []openQueueEntry {
 func (a *app) openConvertCommand(_ context.Context, cmd pluginsdk.CommandRun, args sessionArgs) (any, error) {
 	if !a.userWord(cmd) {
 		return nil, errOpenUser
+	}
+	s, err := a.lookup(cmd.WorkspaceID, args.Session)
+	if err != nil {
+		return nil, err
+	}
+	if s.snapshot().Card != nil {
+		return nil, errCardItems
 	}
 	return nil, a.prompt(cmd.WorkspaceID, promptArgs{Session: args.Session, Text: convertText, Queued: true, User: true})
 }

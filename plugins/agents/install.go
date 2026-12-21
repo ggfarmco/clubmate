@@ -115,8 +115,10 @@ func sessionInput(ag agent.Agent, rec record, advisor string, self selfParts, ch
 	switch {
 	case rec.isAside():
 		text = asideSystemText
+	case rec.Card != nil:
+		text = strings.TrimSpace(askUserFor(askTool(ag)))
 	case rec.ParentSession == "":
-		text = askUserFor(askTool(ag))
+		text = askUserFor(askTool(ag)) + openItemsText
 	}
 	if plain {
 		text += "\n\n" + plainRule
