@@ -270,7 +270,7 @@ func (h *Host) UnwatchFS(ctx context.Context, watch string) error {
 }
 
 func (h *Host) Render(ctx context.Context, workspaceID, slot string, n sdui.Node) (int64, error) {
-	tree, err := json.Marshal(n)
+	tree, err := json.Marshal(n.ForSlot())
 	if err != nil {
 		return 0, err
 	}

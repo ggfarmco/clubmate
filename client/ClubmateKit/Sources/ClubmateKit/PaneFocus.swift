@@ -5,7 +5,7 @@ public enum FocusedPane: Equatable, Sendable {
     case tree(field: Bool)
     case list
     case table
-    case graph(history: Bool, edges: Bool = false, output: Bool = false, opens: Bool = true)
+    case graph(history: Bool, edges: Bool = false, output: Bool = false, opens: Bool = true, full: Bool = false)
     case lanes(title: Bool)
     case runstrip(title: Bool)
     case board
@@ -26,7 +26,7 @@ public enum FocusedPane: Equatable, Sendable {
         case .tree(let field): field ? "j/k · ↩ open · gc field" : "j/k · ↩ open"
         case .list: "j/k · ↩ open"
         case .table: "j/k · h/l fold"
-        case .graph(let history, let edges, let output, let opens): (opens ? "j/k · ↩ open" : "j/k") + (edges ? " · tab edge" : "") + (output ? " · o output" : "") + (history ? " · h history" : "")
+        case .graph(let history, let edges, let output, let opens, let full): (opens ? "j/k · ↩ open" : "j/k") + (edges ? " · tab edge" : "") + (output ? " · o output" : "") + (history ? " · h history" : "") + (full ? " · ⇧Z full screen" : "")
         case .lanes(let title): title ? "←/→ · ↩ open · h fold" : "←/→ · ↩ open"
         case .runstrip(let title): title ? "←/→ run · h fold" : "←/→ run"
         case .board: "j/k card · h/l column · ↩ open"

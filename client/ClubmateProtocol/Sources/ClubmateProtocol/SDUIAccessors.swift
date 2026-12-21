@@ -23,25 +23,89 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let footer: String?
     public let activity: String?
     public let dot: String?
+    public let lead: String?
+    public let excerpt: String?
+    public let strong: Bool
+
+    public static let separator = " · "
+
+    public var isEvent: Bool { lead != nil || excerpt != nil || strong }
 
     public init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
         self.id = id
         self.label = label
-        detail = fields["detail"]?.stringValue
+        lead = fields["lead"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        excerpt = fields["excerpt"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        strong = fields["strong"]?.boolValue ?? false
+        detail = Self.detail(fields["detail"]?.stringValue, after: lead)
         icon = fields["icon"]?.stringValue
         badge = fields["badge"]?.stringValue
         tone = fields["tone"]?.stringValue
         menu = fields["menu"]?.arrayValue?.compactMap(SDUIMenuEntry.init) ?? []
         truncate = fields["truncate"]?.stringValue.flatMap(SDUITruncate.init) ?? .tail
         shortcut = fields["shortcut"]?.stringValue
-        caption = fields["caption"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        caption = excerpt == nil ? fields["caption"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } : nil
         section = fields["section"]?.boolValue ?? false
         disabled = fields["disabled"]?.boolValue ?? false
         faint = fields["faint"]?.boolValue ?? false
         activity = fields["activity"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         footer = fields["footer"]?.stringValue
         dot = fields["dot"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    private static func detail(_ detail: String?, after lead: String?) -> String? {
+        guard let detail, let lead else { return detail }
+        if detail == lead { return nil }
+        let older = lead + separator
+        return detail.hasPrefix(older) ? String(detail.dropFirst(older.count)) : detail
+    }
+}
+
+public struct SDUIRouteStep: Sendable, Equatable, Identifiable {
+    public enum State: String, Sendable {
+        case done, skipped, here, waits, blocked, ahead
+    }
+
+    public let id: String
+    public let label: String
+    public let role: String?
+    public let state: State
+    public let note: String?
+    public let back: String?
+    public let gate: String?
+
+    public init?(_ value: JSONValue) {
+        guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
+        let text = { (key: String) in fields[key]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
+        self.id = id
+        self.label = label
+        role = text("role")
+        state = text("state").flatMap(State.init) ?? .ahead
+        note = text("note")
+        back = text("back")
+        gate = text("gate")
+    }
+
+    public var name: String { [label, role].compactMap(\.self).joined(separator: SDUIItem.separator) }
+
+    public var spoken: String { [name, state.rawValue, note, back, gate].compactMap(\.self).joined(separator: ", ") }
+}
+
+public struct SDUIHeaderBack: Sendable, Equatable {
+    public let id: String
+    public let label: String
+    public let action: String
+
+    init?(_ value: JSONValue?) {
+        guard let fields = value?.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue, let action = fields["action"]?.stringValue else { return nil }
+        self.id = id
+        self.label = label
+        self.action = action
+    }
+
+    public var node: SDUINode {
+        SDUINode(type: "button", id: id, props: ["label": .string(label), "action": .string(action)])
     }
 }
 
@@ -84,7 +148,7 @@ public struct SDUIListFilter: Sendable, Equatable {
     public static func matches(_ item: SDUIItem, _ query: String) -> Bool {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return true }
-        return [item.label, item.caption].compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(q) }
+        return [item.label, item.caption, item.excerpt].compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(q) }
     }
 }
 
@@ -1040,6 +1104,19 @@ extension SDUINode {
     public func treeDock() -> [SDUITreeDock] {
         props["dock"]?.arrayValue?.compactMap(SDUITreeDock.init) ?? []
     }
+
+    public static let newerTypes: Set<String> = ["route"]
+
+    public var newest: SDUINode {
+        guard let newer = props["newer"]?.objectValue, let type = newer["type"]?.stringValue, Self.newerTypes.contains(type) else { return self }
+        return SDUINode(type: type, id: id, props: newer["props"]?.objectValue ?? [:])
+    }
+
+    public func routeSteps() -> [SDUIRouteStep] {
+        props["steps"]?.arrayValue?.compactMap(SDUIRouteStep.init) ?? []
+    }
+
+    public var headerBack: SDUIHeaderBack? { SDUIHeaderBack(props["back"]) }
 
     public func headerBadges() -> [SDUIHeaderBadge] {
         props["badges"]?.arrayValue?.compactMap(SDUIHeaderBadge.init) ?? []

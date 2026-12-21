@@ -36,6 +36,9 @@ type Item struct {
 	Footer   string      `json:"footer,omitempty"`
 	Activity string      `json:"activity,omitempty"`
 	Dot      string      `json:"dot,omitempty"`
+	Lead     string      `json:"lead,omitempty"`
+	Excerpt  string      `json:"excerpt,omitempty"`
+	Strong   bool        `json:"strong,omitempty"`
 }
 
 type ListCreate struct {
@@ -462,7 +465,7 @@ func Tabs(id string, items []Item, selected string) Node {
 }
 
 func List(id string, items []Item, selected string) Node {
-	return Node{Type: "list", ID: id, Props: withOptional(map[string]any{"items": nonNil(items)}, "selected", selected)}
+	return Node{Type: "list", ID: id, Props: withOptional(map[string]any{"items": nonNil(storeRows(items))}, "selected", selected)}
 }
 
 func (n Node) WithFocus(id string) Node {
@@ -470,6 +473,13 @@ func (n Node) WithFocus(id string) Node {
 		return n
 	}
 	return withProp(n, "focus", id)
+}
+
+func (n Node) WithMarked(id string) Node {
+	if id == "" {
+		return n
+	}
+	return withProp(n, "marked", id)
 }
 
 func (n Node) WithFilter(placeholder string, minRows int) Node {
@@ -688,11 +698,14 @@ type GraphMove struct {
 }
 
 type GraphProps struct {
-	Nodes   []GraphNode
-	Edges   []GraphEdge
-	Moves   []GraphMove
-	Reached bool
-	Static  bool
+	Nodes    []GraphNode
+	Edges    []GraphEdge
+	Moves    []GraphMove
+	Reached  bool
+	Static   bool
+	Fill     bool
+	Full     bool
+	FullBack string
 }
 
 func Graph(id string, p GraphProps, children ...Node) Node {
@@ -708,10 +721,12 @@ func Graph(id string, p GraphProps, children ...Node) Node {
 	if p.Reached {
 		props["reached"] = true
 	}
-	if p.Static {
-		props["static"] = true
+	for name, on := range map[string]bool{"static": p.Static, "fill": p.Fill, "full": p.Full} {
+		if on {
+			props[name] = true
+		}
 	}
-	return Node{Type: "graph", ID: id, Props: props, Children: children}
+	return Node{Type: "graph", ID: id, Props: withOptional(props, "fullBack", p.FullBack), Children: children}
 }
 
 const (
@@ -1125,6 +1140,12 @@ type HeaderDoc struct {
 	Help  string `json:"help,omitempty"`
 }
 
+type HeaderBack struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Action string `json:"action"`
+}
+
 type HeaderProps struct {
 	Icon           string
 	Meta           string
@@ -1141,6 +1162,8 @@ type HeaderProps struct {
 	Sessions       []HeaderSession
 	SessionsAction string
 	SessionsNew    string
+	Back           *HeaderBack
+	Large          bool
 }
 
 func Header(title string, p HeaderProps, actions ...Node) Node {
@@ -1168,6 +1191,12 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	}
 	if len(p.Sessions) > 0 {
 		props["sessions"] = p.Sessions
+	}
+	if p.Back != nil {
+		props["back"] = *p.Back
+	}
+	if p.Large {
+		props["large"] = true
 	}
 	props = withOptional(props, "sessionsAction", p.SessionsAction)
 	props = withOptional(props, "sessionsNew", p.SessionsNew)

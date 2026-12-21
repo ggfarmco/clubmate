@@ -127,6 +127,16 @@ final class StoreContractTests: XCTestCase {
         XCTAssertTrue(nodes.contains { $0.id == "search" && $0.type == "textField" })
     }
 
+    func testAnOldPhoneReadsEventRowsAndTheRoute() throws {
+        let nodes = try JSONDecoder().decode(SDUINode.self, from: Fixture.data("sdui-rows")).flattened
+        let rows = try XCTUnwrap(nodes.first { $0.id == "journal" }).items()
+        XCTAssertEqual(rows.map(\.detail), ["23:45 · Developer → QA", "23:48", "d"])
+        XCTAssertEqual(rows.map(\.caption), [nil, "Проект для #2075: часть 1", nil])
+        let route = try XCTUnwrap(nodes.first { $0.id == "route" })
+        XCTAssertEqual(route.type, "list")
+        XCTAssertEqual(route.items().map(\.label), ["Analyst", "Architect", "Developer", "QA", "Merge · Requester"])
+    }
+
     func testATranscriptWithAnOfferStillRenders() throws {
         let transcript = try Fixture.json("agents-transcript-offer").decode(AgentTranscript.self)
         XCTAssertEqual(transcript.entries.map(\.entryID), ["of-1", "prompt-1", "agent-1"])

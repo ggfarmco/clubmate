@@ -10,6 +10,11 @@ import (
 
 const missingNodeText = "Open on the Mac"
 
+type newerNode struct {
+	Type  string                     `json:"type"`
+	Props map[string]json.RawMessage `json:"props"`
+}
+
 type Caps struct {
 	Nodes map[string]int `json:"nodes,omitempty"`
 	Expr  int            `json:"expr,omitempty"`
@@ -17,7 +22,15 @@ type Caps struct {
 }
 
 func ForEnv(k *sdui.Keyed, env sdui.Env, caps *Caps) *sdui.Keyed {
-	p := pruner{env: env, caps: caps, gone: map[string]string{}}
+	return prune(k, pruner{env: env, caps: caps})
+}
+
+func forSlot(k *sdui.Keyed, env sdui.Env) *sdui.Keyed {
+	return prune(k, pruner{env: env, slot: true})
+}
+
+func prune(k *sdui.Keyed, p pruner) *sdui.Keyed {
+	p.gone = map[string]string{}
 	k.Walk(p.visit)
 	if len(p.removes) == 0 && len(p.swaps) == 0 && len(p.sets) == 0 {
 		return k
@@ -37,6 +50,7 @@ type swap struct {
 type pruner struct {
 	env     sdui.Env
 	caps    *Caps
+	slot    bool
 	gone    map[string]string
 	removes []string
 	swaps   []swap
@@ -74,6 +88,10 @@ func (p *pruner) visit(n sdui.KeyedNode) bool {
 		p.gone[n.ID] = n.Next
 		return false
 	}
+	if older, ok := p.olderForm(n); ok {
+		p.swap(n, older)
+		return false
+	}
 	if p.caps != nil {
 		if !p.knownType(n.Type) {
 			p.swap(n, n.Fields["fallback"])
@@ -86,6 +104,30 @@ func (p *pruner) visit(n sdui.KeyedNode) bool {
 	}
 	p.tidy(n)
 	return true
+}
+
+func (p *pruner) olderForm(n sdui.KeyedNode) (json.RawMessage, bool) {
+	if !p.slot || !sdui.AfterStore(n.Type) {
+		return nil, false
+	}
+	var older map[string]json.RawMessage
+	var props map[string]json.RawMessage
+	if json.Unmarshal(n.Fields["fallback"], &older) != nil || older == nil {
+		return nil, false
+	}
+	if raw := older["props"]; len(raw) > 0 && json.Unmarshal(raw, &props) != nil {
+		return nil, false
+	}
+	props = ensure(props)
+	var err error
+	if props[sdui.NewerProp], err = json.Marshal(newerNode{Type: n.Type, Props: n.Props}); err != nil {
+		return nil, false
+	}
+	if older["props"], err = json.Marshal(props); err != nil {
+		return nil, false
+	}
+	out, err := json.Marshal(older)
+	return out, err == nil
 }
 
 func (p *pruner) knownType(typ string) bool {
@@ -130,7 +172,7 @@ func (p *pruner) swap(n sdui.KeyedNode, fallback json.RawMessage) {
 	repl, authored := replacement(n.ID, fallback)
 	if authored {
 		if k, err := sdui.IndexKeyed(repl); err == nil {
-			repl = ForEnv(k, p.env, p.caps).JSON()
+			repl = prune(k, pruner{env: p.env, caps: p.caps, slot: p.slot}).JSON()
 		}
 	}
 	p.swaps = append(p.swaps, swap{id: n.ID, parent: n.Parent, next: n.Next, node: repl})

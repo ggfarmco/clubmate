@@ -107,6 +107,9 @@ struct SDUIGalleryScreen: View {
       {"type": "plan", "props": {"entries": [{"content": "Extract cartTotal", "status": "completed"}, {"content": "Add a test", "status": "in_progress"}, {"content": "Run the tests", "status": "pending"}]}},
       {"type": "toolCard", "id": "tc-edit", "props": {"kind": "edit", "title": "Edit cart.go", "status": "completed", "body": {"format": "diff", "text": "--- a/cart.go\\n+++ b/cart.go\\n@@ -2,1 +2,1 @@\\n-total := 0\\n+total := cartTotal(items)\\n"}}},
       {"type": "toolCard", "id": "tc-failed", "props": {"kind": "execute", "title": "go vet ./...", "status": "failed", "body": {"format": "terminal", "text": "exit status 1"}}},
+      {"type": "list", "id": "phone-timeline", "props": {"items": [
+        {"id": "t1", "label": "Dev-1 took it", "lead": "9:05", "detail": "9:05 · Developer", "strong": true},
+        {"id": "t2", "label": "Arch-2 posted", "lead": "22:48", "detail": "22:48", "excerpt": "The sidebar keeps the board marked on every page below it."}]}},
       {"type": "futureWidget", "id": "future"}
     ]}
     """

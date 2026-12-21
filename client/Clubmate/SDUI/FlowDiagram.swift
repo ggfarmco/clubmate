@@ -140,7 +140,7 @@ struct FlowDiagram: View {
                 drawEdges(&context)
                 drawMarkers(&context)
             }
-            .modifier(EdgePointer(enabled: flow.edges.contains(where: \.pointable), frame: frame, cards: cards.map(\.rect), pointer: $pointer) { edge in
+            .modifier(EdgePointer(enabled: flow.edges.contains(where: \.pointable), hit: { hit($0, cards: cards.map(\.rect)) }, pointer: $pointer) { edge in
                 guard flow.edges.indices.contains(edge), flow.edges[edge].ref != nil else { return }
                 openEdge(edge)
             })
@@ -195,6 +195,11 @@ struct FlowDiagram: View {
 
     private var k: CGFloat { frame.k }
 
+    private func hit(_ point: CGPoint, cards: [CGRect]) -> Int? {
+        guard !cards.contains(where: { $0.contains(point) }) else { return nil }
+        return frame.layout.edge(at: CGPoint(x: point.x - frame.origin.x, y: point.y - frame.origin.y), tolerance: 7 * k)
+    }
+
     private func lit(_ index: Int, _ edge: SDUIFlow.Edge) -> Bool {
         index == edgeCursor || index == pointer?.edge || hovered.map { $0.node == edge.from && $0.out == edge.out } == true
     }
@@ -224,19 +229,8 @@ struct FlowDiagram: View {
         }
         for route in routes where route.points.count >= 4 {
             guard let label = flow.edges[route.edge].label else { continue }
-            chip(&context, label, at: route.middle, held: flow.edges[route.edge].state == .held)
+            FlowChip.draw(&context, label, at: route.middle, held: flow.edges[route.edge].state == .held, k: k, theme: theme)
         }
-    }
-
-    private func chip(_ context: inout GraphicsContext, _ label: String, at center: CGPoint, held: Bool) {
-        let text = context.resolve(Text(label).font(theme.uiSmall.monospacedDigit()).foregroundStyle(held ? theme.warningInk : theme.text2))
-        let size = text.measure(in: CGSize(width: 400 * k, height: 40 * k))
-        let rect = CGRect(x: center.x - size.width / 2 - 7 * k, y: center.y - size.height / 2 - 2.5 * k, width: size.width + 14 * k, height: size.height + 5 * k)
-        let shape = Path(roundedRect: rect, cornerRadius: rect.height / 2)
-        context.fill(shape, with: .color(theme.background))
-        if held { context.fill(shape, with: .color(theme.toneBg(theme.warning))) }
-        context.stroke(shape, with: .color(held ? theme.warning : theme.borderStrong), lineWidth: k)
-        context.draw(text, at: center)
     }
 
     private func drawMarkers(_ context: inout GraphicsContext) {
@@ -322,10 +316,9 @@ struct FlowDiagram: View {
     }
 }
 
-private struct EdgePointer: ViewModifier {
+struct EdgePointer: ViewModifier {
     let enabled: Bool
-    let frame: FlowFrame
-    let cards: [CGRect]
+    let hit: (CGPoint) -> Int?
     @Binding var pointer: (edge: Int, at: CGPoint)?
     let click: (Int) -> Void
 
@@ -349,14 +342,9 @@ private struct EdgePointer: ViewModifier {
             content
         }
     }
-
-    private func hit(_ point: CGPoint) -> Int? {
-        guard !cards.contains(where: { $0.contains(point) }) else { return nil }
-        return frame.layout.edge(at: CGPoint(x: point.x - frame.origin.x, y: point.y - frame.origin.y), tolerance: 7 * frame.k)
-    }
 }
 
-private struct FlowTooltip: View {
+struct FlowTooltip: View {
     let text: String
     let opens: Bool
     let k: CGFloat
@@ -382,6 +370,19 @@ private struct FlowTooltip: View {
         .fixedSize(horizontal: false, vertical: true)
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.surface3))
         .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(theme.borderStrong, lineWidth: 1))
+    }
+}
+
+enum FlowChip {
+    static func draw(_ context: inout GraphicsContext, _ label: String, at center: CGPoint, held: Bool, k: CGFloat, theme: Theme) {
+        let text = context.resolve(Text(label).font(theme.uiSmall.monospacedDigit()).foregroundStyle(held ? theme.warningInk : theme.text2))
+        let size = text.measure(in: CGSize(width: 400 * k, height: 40 * k))
+        let rect = CGRect(x: center.x - size.width / 2 - 7 * k, y: center.y - size.height / 2 - 2.5 * k, width: size.width + 14 * k, height: size.height + 5 * k)
+        let shape = Path(roundedRect: rect, cornerRadius: rect.height / 2)
+        context.fill(shape, with: .color(theme.background))
+        if held { context.fill(shape, with: .color(theme.toneBg(theme.warning))) }
+        context.stroke(shape, with: .color(held ? theme.warning : theme.borderStrong), lineWidth: k)
+        context.draw(text, at: center)
     }
 }
 
@@ -692,7 +693,7 @@ struct FlowCardView: View {
     }
 }
 
-private struct FlowStateLine: View {
+struct FlowStateLine: View {
     let card: SDUIFlow.Card
     let k: CGFloat
 

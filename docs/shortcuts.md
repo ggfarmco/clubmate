@@ -283,9 +283,10 @@ Focus moving to the Agents main pane on a run or graph page focuses the diagram 
 | - / + (=) / 0 | Zoom the diagram out / in (×1.25, 50…200%) / back to fit the pane width (never below 80%); the − + Fit buttons at its top-right do the same |
 | o | Open the focused step card's full output in Neovim (Full output in its output panel does the same; the board's ⌘O is Open Folder…, so Full output has no ⌘ key) |
 | h | Open or close History under the diagram (only when the run has moves) |
+| ⇧Z | Show the diagram on the whole window, and leave it again (only on a page that offers Full screen beside the zoom buttons); Esc also leaves it |
 | Pinch, ⌘/⌃+wheel | Zoom the diagram |
 
-Keys with ⌘, ⌃ or ⌥ pass through. The zoom level and History stay per run (and the zoom per graph) until the app quits. Defined in `SDUI/GraphNodeView.swift` (`ClubmateKit/GraphViewState.swift`).
+Keys with ⌘, ⌃ or ⌥ pass through. The zoom level and History stay per run (and the zoom per graph) until the app quits. Defined in `SDUI/GraphNodeView.swift` (`ClubmateKit/GraphViewState.swift`) and `SDUI/GraphFillView.swift` (a diagram that fills its pane: 0 and Fit fit it both ways, 60…125%).
 
 The boards' "Open in Triggers ⌘7" is not bound: ⌘7 is the 7th plugin of the dock; ↩ on the selected edge opens it.
 

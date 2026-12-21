@@ -38,9 +38,12 @@ struct GraphNodeView: View {
     @Environment(\.isFocused) private var paneFocused
     @Environment(\.paneFocusOwner) private var focusOwner
     @Environment(\.sduiDispatch) private var dispatch
+    @Environment(\.sduiPageHeader) private var header
+    @Environment(\.graphStage) private var stage
     @Environment(\.theme) private var theme
 
     private var id: String { node.id ?? "" }
+    private var full: Bool { node.bool("full") == true && stage != nil }
     private var views: GraphViews { .shared }
 
     var body: some View {
@@ -113,7 +116,8 @@ struct GraphNodeView: View {
             .focusEffectDisabled()
             .focused($focused)
             .keyMonitor(active: focused) { handle($0, flow: flow, history: !graph.moves.isEmpty, opens: !graph.isStatic, order: frame.order, edges: edges, zoom: zoom) }
-            .reportsFocus(.graph(history: !graph.moves.isEmpty, edges: !edges.isEmpty, output: flow.cards.contains { $0.isStep && $0.id == cursor }, opens: !graph.isStatic), focused)
+            .reportsFocus(.graph(history: !graph.moves.isEmpty, edges: !edges.isEmpty, output: flow.cards.contains { $0.isStep && $0.id == cursor }, opens: !graph.isStatic, full: full), focused)
+            .graphFullScreen(node, focused: $focused)
             .onChange(of: paneFocused) { _, value in
                 if value, focusOwner == nil || focusOwner == node.id { focused = true }
             }
@@ -132,14 +136,10 @@ struct GraphNodeView: View {
     private func zoomBar(zoom: CGFloat, fit: CGFloat) -> some View {
         HStack(spacing: theme.spacing.xs) {
             Spacer(minLength: 0)
-            GraphZoomButton(label: "−", help: "Zoom out  -") { views.zoom(id, steps: -1, from: zoom) }
-            Text("\(Int((zoom * 100).rounded()))%")
-                .font(theme.uiSmall.monospacedDigit())
-                .foregroundStyle(theme.muted)
-                .padding(.horizontal, theme.spacing.s)
-                .testNode("\(id)/zoom", role: "zoom", label: "\(Int((zoom * 100).rounded()))%")
-            GraphZoomButton(label: "+", help: "Zoom in  +") { views.zoom(id, steps: 1, from: zoom) }
-            GraphZoomButton(label: "Fit", help: "Fit to width  0") { views.fit(id) }
+            GraphZoomControls(id: id, zoom: zoom, fit: "Fit to width  0")
+            if full {
+                GraphFullButton(leaves: false) { stage?.open(node, header: header, dispatch: dispatch) }
+            }
         }
     }
 
@@ -155,6 +155,7 @@ struct GraphNodeView: View {
         case "-": views.zoom(id, steps: -1, from: zoom)
         case "+", "=": views.zoom(id, steps: 1, from: zoom)
         case "0": views.fit(id)
+        case "Z" where full: stage?.open(node, header: header, dispatch: dispatch)
         case "h" where history: views.toggleHistory(id)
         case "o":
             guard let cursor, flow.cards.contains(where: { $0.isStep && $0.id == cursor }) else { return false }
@@ -269,8 +270,31 @@ enum FlowKeys {
     }
 }
 
-private struct GraphZoomButton: View {
+struct GraphZoomControls: View {
+    let id: String
+    let zoom: CGFloat
+    let fit: String
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let percent = "\(Int((zoom * 100).rounded()))%"
+        HStack(spacing: theme.spacing.xs) {
+            GraphZoomButton(label: "−", help: "Zoom out  -") { GraphViews.shared.zoom(id, steps: -1, from: zoom) }
+            Text(percent)
+                .font(theme.uiSmall.monospacedDigit())
+                .foregroundStyle(theme.muted)
+                .padding(.horizontal, theme.spacing.s)
+                .testNode("\(id)/zoom", role: "zoom", label: percent)
+            GraphZoomButton(label: "+", help: "Zoom in  +") { GraphViews.shared.zoom(id, steps: 1, from: zoom) }
+            GraphZoomButton(label: "Fit", help: fit) { GraphViews.shared.fit(id) }
+        }
+    }
+}
+
+struct GraphZoomButton: View {
     let label: String
+    var icon: String?
     let help: String
     let action: () -> Void
 
@@ -279,13 +303,16 @@ private struct GraphZoomButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(label)
-                .font(theme.uiSmall)
-                .foregroundStyle(hovering ? theme.foreground : theme.text2)
-                .padding(.horizontal, theme.spacing.m)
-                .frame(minWidth: theme.rowHeight, minHeight: theme.rowHeight)
-                .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering ? theme.hover : .clear))
-                .contentShape(Rectangle())
+            HStack(spacing: theme.spacing.s) {
+                if let icon { Image(systemName: icon) }
+                Text(label)
+            }
+            .font(theme.uiSmall)
+            .foregroundStyle(hovering ? theme.foreground : theme.text2)
+            .padding(.horizontal, theme.spacing.m)
+            .frame(minWidth: theme.rowHeight, minHeight: theme.rowHeight)
+            .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering ? theme.hover : .clear))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .focusable(false)
@@ -295,7 +322,7 @@ private struct GraphZoomButton: View {
     }
 }
 
-private struct WheelZoom: NSViewRepresentable {
+struct WheelZoom: NSViewRepresentable {
     let zoom: @MainActor (CGFloat) -> Void
 
     func makeNSView(context: Context) -> WheelZoomView {

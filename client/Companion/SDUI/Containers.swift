@@ -124,7 +124,7 @@ private struct ScrollsUnlessNested: ViewModifier {
     private static let scrolling: Set<String> = ["scroll", "split", "list", "tree", "table", "transcript"]
 
     private static func scrollsItself(_ node: SDUINode) -> Bool {
-        if scrolling.contains(node.type) { return true }
+        if scrolling.contains(node.newest.type) { return true }
         if node.type == "document", node.string("size") != "fit" { return true }
         return node.children.contains(where: scrollsItself)
     }

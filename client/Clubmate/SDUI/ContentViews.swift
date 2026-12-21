@@ -250,6 +250,40 @@ struct BadgeLabel: View {
     }
 }
 
+struct HeaderBackChip: View {
+    let label: String
+    let id: String
+    let action: () -> Void
+
+    @State private var hovering = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: theme.spacing.s) {
+                Image(systemName: "chevron.left")
+                    .font(theme.glyph)
+                Text(label)
+                    .lineLimit(1)
+                    .truncationMode(.label)
+            }
+            .font(theme.ui)
+            .foregroundStyle(hovering ? theme.foreground : theme.text2)
+            .padding(.horizontal, theme.spacing.l)
+            .frame(maxWidth: theme.labelMaxWidth * 1.5, minHeight: theme.control)
+            .fixedSize()
+            .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering ? theme.pressed : theme.hover))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .help("Back to \(label)")
+        .accessibilityLabel("Back to \(label)")
+        .testNode(id, role: "button", label: label)
+    }
+}
+
 struct HeaderBadgeButton: View {
     let badge: SDUIHeaderBadge
     let id: String
@@ -412,6 +446,7 @@ struct HeaderNodeView: View {
     @Environment(\.headerTrailingInset) private var trailingInset
     @Environment(\.headerDragsWindow) private var dragsWindow
     @Environment(\.sduiHeaderPlace) private var place
+    @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
 
     private static let inlineCaptionWidth: CGFloat = 640
@@ -474,11 +509,32 @@ struct HeaderNodeView: View {
         }
     }
 
+    private var large: Bool { node.bool("large") == true }
+
+    private var titleFont: Font { large ? theme.page : theme.heading }
+
+    @ViewBuilder
+    private var icon: some View {
+        if let icon = node.string("icon") {
+            Image(systemName: SymbolName.resolve(icon))
+                .foregroundStyle(theme.tone(node.headerStatusTone) ?? theme.muted)
+        }
+    }
+
+    @ViewBuilder
+    private var back: some View {
+        if let back = node.headerBack {
+            HeaderBackChip(label: back.label, id: back.id) { dispatch(back.node, .click) }
+        }
+    }
+
     private func oneLine(_ title: String) -> some View {
         HStack(spacing: theme.spacing.m) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+                back
+                if large { icon }
                 Text(title)
-                    .font(theme.heading)
+                    .font(titleFont)
                     .foregroundStyle(theme.foreground)
                     .lineLimit(1)
                     .fixedSize()
@@ -520,8 +576,9 @@ struct HeaderNodeView: View {
                         titleLine(title)
                             .fixedSize()
                         badges
+                        if large, metaInline { lineMeta }
                         Spacer(minLength: 0)
-                        if metaInline { lineMeta }
+                        if !large, metaInline { lineMeta }
                         corner
                     }
                     HStack(alignment: .top, spacing: theme.spacing.m) {
@@ -576,16 +633,14 @@ struct HeaderNodeView: View {
 
     private func titleRow(_ title: String, session: Bool, inline: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-            if let icon = node.string("icon") {
-                Image(systemName: SymbolName.resolve(icon))
-                    .foregroundStyle(theme.tone(node.headerStatusTone) ?? theme.muted)
-            }
+            back
+            icon
             if let field = node.string("field"), form != nil {
                 HeaderTitleField(title: title, field: field, error: node.string("error").flatMap { $0.isEmpty ? nil : $0 })
                     .layoutPriority(1)
             } else {
                 Text(title)
-                    .font(theme.heading)
+                    .font(titleFont)
                     .foregroundStyle(theme.foreground)
                     .lineLimit(2)
                     .truncationMode(.label)
@@ -594,8 +649,9 @@ struct HeaderNodeView: View {
                     .layoutPriority(1)
             }
             if !session { badges }
+            if large, metaInline { lineMeta }
             Spacer(minLength: 0)
-            if metaInline { lineMeta }
+            if !large, metaInline { lineMeta }
             if let strip = node.headerStrip {
                 SDUINodeView(node: strip.node)
                     .equatable()
@@ -635,12 +691,10 @@ struct HeaderNodeView: View {
 
     private func titleLine(_ title: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-            if let icon = node.string("icon") {
-                Image(systemName: SymbolName.resolve(icon))
-                    .foregroundStyle(theme.tone(node.headerStatusTone) ?? theme.muted)
-            }
+            back
+            icon
             Text(title)
-                .font(theme.heading)
+                .font(titleFont)
                 .foregroundStyle(theme.foreground)
                 .lineLimit(1)
                 .truncationMode(.label)

@@ -338,6 +338,9 @@
       "version": 1,
       "props": [
         "edges",
+        "fill",
+        "full",
+        "fullBack",
         "moves",
         "nodes",
         "reached",
@@ -476,6 +479,7 @@
     "header": {
       "version": 1,
       "props": [
+        "back",
         "badges",
         "compact",
         "context",
@@ -485,6 +489,7 @@
         "field",
         "icon",
         "inline",
+        "large",
         "meta",
         "segments",
         "sessions",
@@ -598,6 +603,7 @@
         "hasAfter",
         "hasBefore",
         "items",
+        "marked",
         "more",
         "pickLocal",
         "query",
@@ -913,6 +919,20 @@
       "bind": {
         "title": "string"
       }
+    },
+    "route": {
+      "version": 1,
+      "props": [
+        "steps"
+      ],
+      "required": [
+        "steps"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true
     },
     "runstrip": {
       "version": 1,

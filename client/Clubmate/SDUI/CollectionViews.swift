@@ -182,6 +182,8 @@ struct ListNodeView: View {
 
     private var current: String? { rowPicked?.shown(in: node.items()) ?? (node.pickLocal ? nil : node.string("selected")) }
 
+    private var marked: String? { selected == nil && current == nil ? node.string("marked") : nil }
+
     private func picksLocally(_ activity: String?) -> Bool {
         node.pickLocal && !picking && popover == nil && rowPicked != nil && activity != nil
     }
@@ -236,6 +238,7 @@ struct ListNodeView: View {
     private static let chromeAllowance: CGFloat = 200
 
     var body: some View {
+        let leadWidth = EventRow.leadWidth(drawn, theme: theme)
         VStack(alignment: .leading, spacing: 0) {
             if let filter {
                 filterField(filter)
@@ -246,7 +249,7 @@ struct ListNodeView: View {
                         SectionRow(item: item, first: index == 0)
                             .id(item.id)
                     } else {
-                        listRow(item)
+                        listRow(item, leadWidth: leadWidth)
                     }
                 }
             })
@@ -301,16 +304,23 @@ struct ListNodeView: View {
         popover.footer = rows.first { $0.id == cursor }?.footer
     }
 
-    private func listRow(_ item: SDUIItem) -> some View {
-        let current: Bool = picking ? item.id == cursor : item.id == selected
+    private func listRow(_ item: SDUIItem, leadWidth: CGFloat?) -> some View {
+        let current: Bool = picking ? item.id == cursor : item.id == selected || item.id == marked
         let outlined = starting && focused && item.id == cursor
         let cap: String? = picking && focused && item.id == cursor && !item.disabled ? "↩" : nil
-        return ItemRow(item: item, selected: current, active: focused, cursor: outlined, faint: item.faint, tone: item.tone, keyCap: cap, badgeTone: item.tone) {
+        let press = {
             focused = true
             cursor = item.id
             select(item.id)
-        } leading: {
-            EmptyView()
+        }
+        return Group {
+            if item.isEvent {
+                EventRow(item: item, leadWidth: leadWidth, selected: current, active: focused, cursor: outlined, keyCap: cap != nil, action: press)
+            } else {
+                ItemRow(item: item, selected: current, active: focused, cursor: outlined, faint: item.faint, tone: item.tone, keyCap: cap, badgeTone: item.tone, action: press) {
+                    EmptyView()
+                }
+            }
         }
         .itemMenu(item.menu) { dispatch.choose($0, item: item.id, in: node) }
         .id(item.id)
@@ -1058,16 +1068,7 @@ struct ItemRow<Leading: View>: View {
         .frame(height: thin ? theme.rowHeightThin : item.caption == nil ? theme.rowHeight : theme.rowHeight2)
         .background(alignment: .leading) { guides }
         .background { if let menuAnchor { RowMenuAnchorView(anchor: menuAnchor) } }
-        .background(background, ignoresSafeAreaEdges: [])
-        .overlay {
-            if cursor && !selected { Rectangle().strokeBorder(theme.accent, lineWidth: theme.focusRing) }
-        }
-        .overlay(alignment: .leading) {
-            if selected && active { theme.accent.frame(width: 2) }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: action)
-        .onHover { hovering = $0 }
+        .modifier(RowChrome(selected: selected, active: active, cursor: cursor, hovering: $hovering, action: action))
     }
 
     private var detailInk: Color {
@@ -1086,11 +1087,6 @@ struct ItemRow<Leading: View>: View {
                 .frame(width: 1)
                 .offset(x: theme.gutter + CGFloat(level) * theme.indent + theme.indent / 2)
         }
-    }
-
-    private var background: Color {
-        if selected { return active ? theme.selected : theme.selectedIdle }
-        return hovering ? theme.hover : .clear
     }
 }
 

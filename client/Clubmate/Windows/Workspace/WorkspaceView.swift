@@ -59,6 +59,7 @@ struct WorkspaceView: View {
                     }
                 }
             }
+            .graphStage(lights: true)
             .eventBanner(session.banner)
             .commandPalette(session, entries: paletteEntries, run: perform)
             .testPresenter("palette", palettePresented)

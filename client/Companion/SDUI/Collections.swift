@@ -294,6 +294,7 @@ struct ListNode: View {
     @FocusState private var listFocused: Bool
     @FocusState private var filterFocused: Bool
     @Environment(\.sduiKeysTyping) private var keysTyping
+    @Environment(\.sduiInScroll) private var inScroll
 
     private var picker: Bool { node.string("focus") != nil }
 
@@ -323,6 +324,7 @@ struct ListNode: View {
     var body: some View {
         let items = node.items()
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let longestLead = EventLabel.longestLead(items)
         VStack(alignment: .leading, spacing: 8) {
             if let filter {
                 TextField(filter.placeholder, text: $query)
@@ -357,7 +359,11 @@ struct ListNode: View {
                     Button {
                         take(id)
                     } label: {
-                        ItemLabel(item: item, badgeTone: item.tone, opens: context.mainSlot != nil)
+                        if item.isEvent {
+                            EventLabel(item: item, longestLead: longestLead, padding: inScroll ? 8 : 0, opens: context.mainSlot != nil)
+                        } else {
+                            ItemLabel(item: item, badgeTone: item.tone, opens: context.mainSlot != nil)
+                        }
                     }
                     .buttonStyle(.plain)
                     .itemMenu(item.menu) { context.choose($0, item: id, in: node, confirm: &choice) }

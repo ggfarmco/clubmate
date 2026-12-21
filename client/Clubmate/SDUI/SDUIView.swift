@@ -318,6 +318,7 @@ struct SDUIView: View, Equatable {
             .environment(\.composerDrafts, drafts)
             .environment(\.sduiParent, slot)
             .environment(\.paneFocusOwner, node.paneFocusOwner ?? "")
+            .environment(\.sduiPageHeader, SDUIPageHeader(node.leadingHeader))
             .sheet(item: .constant(sheet)) { sheet in
                 SheetNodeView(node: sheet.node, presented: true)
                     .environment(\.theme, theme)
@@ -329,6 +330,10 @@ struct SDUIView: View, Equatable {
 
 struct SDUINodeView: View, Equatable {
     let node: SDUINode
+
+    init(node: SDUINode) {
+        self.node = node.newest
+    }
 
     nonisolated static func == (lhs: SDUINodeView, rhs: SDUINodeView) -> Bool {
         lhs.node == rhs.node
@@ -410,7 +415,9 @@ struct SDUINodeView: View, Equatable {
         case "empty": EmptyNodeView(node: node)
         case "header": HeaderNodeView(node: node)
         case "crumb": CrumbNodeView(node: node)
+        case "graph" where node.bool("fill") == true: GraphFillNodeView(node: node)
         case "graph": GraphNodeView(node: node)
+        case "route": RouteNodeView(node: node)
         case "flow": FlowNodeView(node: node)
         case "lanes": LanesNodeView(node: node)
         case "runstrip": RunstripNodeView(node: node)

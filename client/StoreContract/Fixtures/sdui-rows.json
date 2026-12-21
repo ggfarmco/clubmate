@@ -1,0 +1,113 @@
+{
+  "type": "stack",
+  "props": {
+    "direction": "vertical"
+  },
+  "children": [
+    {
+      "type": "list",
+      "id": "journal",
+      "props": {
+        "items": [
+          {
+            "id": "move",
+            "label": "Dev-1 · moved it",
+            "detail": "23:45 · Developer → QA",
+            "lead": "23:45",
+            "strong": true
+          },
+          {
+            "id": "post",
+            "label": "Arch-2 · posted",
+            "detail": "23:48",
+            "caption": "Проект для #2075: часть 1",
+            "lead": "23:48",
+            "excerpt": "Проект для #2075:\nчасть 1"
+          },
+          {
+            "id": "plain",
+            "label": "Plain",
+            "detail": "d"
+          }
+        ]
+      }
+    },
+    {
+      "type": "list",
+      "id": "route",
+      "props": {
+        "items": [
+          {
+            "id": "analyst",
+            "label": "Analyst",
+            "detail": "done",
+            "icon": "checkmark.circle"
+          },
+          {
+            "id": "architect",
+            "label": "Architect",
+            "detail": "skipped by hand · you, 22:59",
+            "icon": "arrow.uturn.right",
+            "caption": "gate · you · 60 min → Fable (model)"
+          },
+          {
+            "id": "dev",
+            "label": "Developer",
+            "detail": "here · ↺ 1 of 3",
+            "icon": "play.circle"
+          },
+          {
+            "id": "qa",
+            "label": "QA",
+            "detail": "↩ back to Developer, cap 3",
+            "icon": "circle"
+          },
+          {
+            "id": "merge",
+            "label": "Merge · Requester",
+            "detail": "gate · you · no fallback · final",
+            "icon": "circle"
+          }
+        ],
+        "newer": {
+          "type": "route",
+          "props": {
+            "steps": [
+              {
+                "id": "analyst",
+                "label": "Analyst",
+                "state": "done"
+              },
+              {
+                "id": "architect",
+                "label": "Architect",
+                "state": "skipped",
+                "note": "skipped by hand · you, 22:59",
+                "gate": "gate · you · 60 min → Fable (model)"
+              },
+              {
+                "id": "dev",
+                "label": "Developer",
+                "state": "here",
+                "note": "here · ↺ 1 of 3"
+              },
+              {
+                "id": "qa",
+                "label": "QA",
+                "state": "ahead",
+                "back": "↩ back to Developer, cap 3"
+              },
+              {
+                "id": "merge",
+                "label": "Merge",
+                "role": "Requester",
+                "state": "ahead",
+                "gate": "gate · you · no fallback · final"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

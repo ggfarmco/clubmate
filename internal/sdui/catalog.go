@@ -39,6 +39,8 @@ const (
 	maxLaneActors  = 8
 	maxStripRuns   = 200
 
+	maxRouteSteps = 64
+
 	maxBoardColumns = 16
 	maxBoardCards   = 100
 )
@@ -97,6 +99,7 @@ var (
 		"id": uniqueItemID, "label": isString, "detail": isString, "icon": isString, "badge": isString, "menu": listOf(menuEntryCheck),
 		"truncate": oneOf(truncates), "tone": oneOf(badgeTones), "shortcut": shortcutCheck, "caption": isString, "section": isBool,
 		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "dot": oneOf(badgeTones),
+		"lead": isString, "excerpt": isString, "strong": isBool,
 	}
 	itemRequired = []string{"id", "label"}
 
@@ -188,6 +191,9 @@ var (
 	stripRun    = objectCheck([]string{"at", "status"}, map[string]propCheck{
 		"at": timeString, "status": oneOf(runStatuses), "tooltip": isString, "ref": nonEmptyString,
 	})
+	routeStep = objectCheck([]string{"id", "label", "state"}, map[string]propCheck{
+		"id": uniqueItemID, "label": nonEmptyString, "role": isString, "state": oneOf(sdui.StepStates), "note": isString, "back": isString, "gate": isString,
+	})
 	boardTones = []string{"neutral", "warning", "danger"}
 	boardDots  = []string{"done", "here", "ahead", "skipped"}
 	boardGroup = objectCheck([]string{"id", "title"}, map[string]propCheck{"id": uniqueItemID, "title": isString, "count": countNumber, "queued": countNumber})
@@ -221,7 +227,7 @@ var (
 		},
 		"list": {
 			required:    []string{"items"},
-			props:       withWindow(map[string]propCheck{"items": listOf(itemCheck), "selected": isString, "action": actionCheck, "focus": isString, "filter": listFilterCheck, "query": isString, "create": listCreateCheck, "pickLocal": isBool}),
+			props:       withWindow(map[string]propCheck{"items": listOf(itemCheck), "selected": isString, "action": actionCheck, "focus": isString, "filter": listFilterCheck, "query": isString, "create": listCreateCheck, "pickLocal": isBool, "marked": isString}),
 			children:    noChildren,
 			interactive: true,
 		},
@@ -308,6 +314,8 @@ var (
 					"items": listOf(objectCheck([]string{"label", "value"}, map[string]propCheck{"label": isString, "value": isString, "help": isString})),
 				}),
 				"context": objectCheck([]string{"fill"}, map[string]propCheck{"fill": countNumber, "tone": oneOf(badgeTones)}),
+				"back":    objectCheck([]string{"id", "label", "action"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "action": actionCheck}),
+				"large":   isBool,
 			},
 			children: childRule{min: 0, max: 9, only: []string{"button", "textField", "guide.strip"}, once: []string{"textField", "guide.strip"}},
 		},
@@ -432,9 +440,17 @@ var (
 				"moves":   maxLen(maxGraphMoves, listOf(graphMove)),
 				"reached": isBool,
 				"static":  isBool,
+				"fill":    isBool, "full": isBool, "fullBack": isString,
 			},
 			children:    childRule{min: 0, max: 3},
 			interactive: true,
+		},
+		"route": {
+			required:    []string{"steps"},
+			props:       map[string]propCheck{"steps": maxLen(maxRouteSteps, listOf(routeStep))},
+			children:    noChildren,
+			interactive: true,
+			check:       routeCheck,
 		},
 		"flow": {
 			required: []string{"cards", "edges"},
@@ -568,6 +584,11 @@ func (v *validator) node(n sdui.Node, depth int) error {
 			return v.invalid("%v", err)
 		}
 	}
+	if raw, ok := n.Props[sdui.NewerProp]; ok {
+		if err := v.newer(n, raw); err != nil {
+			return err
+		}
+	}
 	for i, c := range n.Children {
 		v.path = append(v.path, pathStep{index: i, typ: c.Type})
 		if err := v.node(c, depth+1); err != nil {
@@ -582,6 +603,44 @@ func (v *validator) node(n sdui.Node, depth int) error {
 		}
 		v.path = v.path[:len(v.path)-1]
 	}
+	return nil
+}
+
+func (v *validator) newer(older sdui.Node, raw any) error {
+	norm, err := normalize(map[string]any{sdui.NewerProp: raw})
+	if err != nil {
+		return v.invalid("props: %v", err)
+	}
+	fields, _ := norm[sdui.NewerProp].(map[string]any)
+	typ, _ := fields["type"].(string)
+	props, ok := fields["props"].(map[string]any)
+	if !ok || len(fields) != 2 {
+		return v.invalid("prop %s: must be {type, props}", sdui.NewerProp)
+	}
+	if !sdui.AfterStore(typ) {
+		return v.invalid("prop %s: type %q has no older form", sdui.NewerProp, typ)
+	}
+	n := sdui.Node{Type: typ, ID: older.ID, Props: props, Fallback: &older}
+	v.path = append(v.path, pathStep{index: newerStep, typ: typ})
+	if err := v.countNode(); err != nil {
+		return v.invalid("%v", err)
+	}
+	sp := catalog[typ]
+	if sp.interactive && n.ID == "" {
+		return v.invalid("missing id")
+	}
+	if err := v.checkProps(n, sp); err != nil {
+		return err
+	}
+	if err := v.checkChildCount(n, sp); err != nil {
+		return err
+	}
+	if sp.check != nil {
+		if err := sp.check(v, n); err != nil {
+			return v.invalid("%v", err)
+		}
+	}
+	v.path = v.path[:len(v.path)-1]
 	return nil
 }
 
@@ -616,6 +675,9 @@ func (v *validator) checkProps(n sdui.Node, sp spec) error {
 		}
 	}
 	for name, value := range props {
+		if name == sdui.NewerProp && !v.screen {
+			continue
+		}
 		check, ok := sp.props[name]
 		if !ok {
 			return v.invalid("unknown prop %s", name)
@@ -693,7 +755,10 @@ func jsonNative(v any) bool {
 	return false
 }
 
-const fallbackStep = -2
+const (
+	fallbackStep = -2
+	newerStep    = -3
+)
 
 type pathStep struct {
 	index int
@@ -708,6 +773,9 @@ func (v *validator) invalid(format string, args ...any) error {
 		}
 		if st.index == fallbackStep {
 			b.WriteString(".fallback.")
+		}
+		if st.index == newerStep {
+			b.WriteString(".newer.")
 		}
 		b.WriteString(st.typ)
 	}
@@ -965,6 +1033,23 @@ func itemCheck(c *validator, v any) error {
 				return fmt.Errorf("section item takes no %s", name)
 			}
 		}
+	}
+	lead, _ := obj["lead"].(string)
+	excerpt, _ := obj["excerpt"].(string)
+	detail, _ := obj["detail"].(string)
+	caption, _ := obj["caption"].(string)
+	if lead != "" && detail != lead && !strings.HasPrefix(detail, lead+sdui.RowSeparator) {
+		return errors.New("lead is not in detail, which a store phone reads; make the rows with sdui.List")
+	}
+	if excerpt != "" && caption == "" {
+		return errors.New("excerpt without caption, which a store phone reads; make the rows with sdui.List")
+	}
+	return nil
+}
+
+func routeCheck(_ *validator, n sdui.Node) error {
+	if n.Fallback == nil {
+		return errors.New("needs a fallback for a client that does not know it; make it with sdui.Route")
 	}
 	return nil
 }

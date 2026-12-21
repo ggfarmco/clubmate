@@ -29,7 +29,7 @@ type lowering struct {
 }
 
 func Downlevel(tree *sdui.Keyed, state json.RawMessage, now time.Time, selected map[string]string) ([]byte, error) {
-	view := ForEnv(tree, legacyEnv, nil)
+	view := forSlot(tree, legacyEnv)
 	defaults, err := stateDefaults(state)
 	if err != nil {
 		return nil, err
