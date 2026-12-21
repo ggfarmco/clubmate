@@ -25,6 +25,9 @@ const (
 	whyRunEnded = "the session ended"
 	whyNoStart  = "the step did not start: "
 	askYourStep = "the %s step is yours: do it, then move the card"
+
+	waitsForAgent  = "waits for %s, who did %s"
+	waitsForSignIn = "waits for a sign-in to %s"
 )
 
 var errNoChange = errors.New("no change")
@@ -39,13 +42,23 @@ type claim struct {
 	Reuse   bool      `json:"reuse,omitempty"`
 	Started bool      `json:"started,omitempty"`
 	Fails   int       `json:"fails,omitempty"`
+	Runtime string    `json:"runtime,omitempty"`
+	Model   string    `json:"model,omitempty"`
+	Effort  string    `json:"effort,omitempty"`
+	Moved   bool      `json:"moved,omitempty"`
+	Moving  bool      `json:"moving,omitempty"`
+
+	MoveRuntime string `json:"moveRuntime,omitempty"`
+	MoveModel   string `json:"moveModel,omitempty"`
+	MoveEffort  string `json:"moveEffort,omitempty"`
 }
 
 type pastRun struct {
-	Run   string  `json:"run"`
-	Step  string  `json:"step"`
-	Agent Address `json:"agent"`
-	Ended bool    `json:"ended,omitempty"`
+	Run     string  `json:"run"`
+	Step    string  `json:"step"`
+	Agent   Address `json:"agent"`
+	Ended   bool    `json:"ended,omitempty"`
+	Runtime string  `json:"runtime,omitempty"`
 }
 
 type puller struct {
@@ -122,6 +135,8 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 			a.launch(ws, cl)
 		}
 	}
+	rts := a.runtimeReader(ctx, ws)
+	errs = append(errs, a.moveLimited(ctx, ws, rts))
 	for _, b := range a.store.boards(ws) {
 		cards := a.store.cards(ws, b.ID)
 		held := a.heldForLimit(ws, cards)
@@ -129,7 +144,7 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 			if !b.Live && !c.Draft {
 				continue
 			}
-			if err := a.take(ctx, ws, b, c); err != nil {
+			if err := a.take(ctx, ws, b, c, rts); err != nil {
 				errs = append(errs, fmt.Errorf("card #%d: %w", c.Number, err))
 			}
 		}
@@ -168,7 +183,7 @@ func (a *app) orphaned(ws string, c Card) bool {
 	return !gate
 }
 
-func (a *app) take(ctx context.Context, ws string, b Board, c Card) error {
+func (a *app) take(ctx context.Context, ws string, b Board, c Card, rts *runtimeReader) error {
 	step, ok := stepOf(b, c.Step)
 	if !ok {
 		return nil
@@ -181,30 +196,74 @@ func (a *app) take(ctx context.Context, ws string, b Board, c Card) error {
 		return a.handToUser(ctx, ws, c.ID, step)
 	}
 	candidates := a.candidates(ws, b, c, step, role)
-	var limitedRuntime string
-	var back *time.Time
-	skipped := 0
+	if len(candidates) == 0 {
+		return a.setWaits(ctx, ws, c, "")
+	}
+	infos := rts.of(b.Repo)
+	same, did := a.sameAgent(ws, b, c, step)
+	var limited *route
+	var hard []string
+	var install []Agent
+	var signIn []string
+	runnable := false
 	for _, ag := range candidates {
-		if limited, until := a.limitedFor(ag.Runtime); limited {
-			skipped++
-			if limitedRuntime == "" || until != nil && (back == nil || until.After(*back)) {
-				limitedRuntime, back = ag.Runtime, until
+		r := a.route(ag, infos)
+		switch r.Kind {
+		case routeHard:
+			hard = append(hard, fmt.Sprintf("%s runs on %s: %s", ag.Name, r.Runtime, r.Why))
+			continue
+		case routeLimited:
+			if limited == nil || r.Until != nil && (limited.Until == nil || r.Until.After(*limited.Until)) {
+				limited = &r
 			}
 			continue
+		case routeSignIn:
+			if !slices.Contains(signIn, r.Runtime) {
+				signIn = append(signIn, r.Runtime)
+			}
+			continue
+		case routeInstall:
+			install = append(install, ag)
+			runnable = true
+			continue
 		}
-		cl, ok, err := a.claimCard(ctx, ws, c.ID, step, ag)
+		runnable = true
+		cl, ok, err := a.claimCard(ctx, ws, b, c.ID, step, ag.address(), r)
 		if err != nil {
 			return err
 		}
 		if ok {
+			if r.Kind == routeFallback {
+				a.markClaim(ctx, ws, cl, a.fallbackMark(ag, r))
+			}
+			a.launch(ws, cl)
+			return nil
+		}
+		if ag.address() == same {
+			return a.setWaits(ctx, ws, c, fmt.Sprintf(waitsForAgent, ag.Name, cmp.Or(did.Title, did.ID)))
+		}
+	}
+	for _, ag := range install {
+		r := a.route(ag, infos)
+		cl, ok, err := a.claimCard(ctx, ws, b, c.ID, step, ag.address(), r)
+		if err != nil {
+			return err
+		}
+		if ok {
+			a.markClaim(ctx, ws, cl, fmt.Sprintf(markInstall, ag.Name, r.Runtime, installSize(r.Why)))
 			a.launch(ws, cl)
 			return nil
 		}
 	}
-	if skipped > 0 && skipped == len(candidates) {
-		return a.holdForLimit(ctx, ws, c.ID, step.ID, limitedRuntime, back)
+	switch {
+	case runnable:
+		return a.setWaits(ctx, ws, c, "")
+	case limited != nil:
+		return a.holdForLimit(ctx, ws, c.ID, step.ID, limited.Runtime, limited.Until)
+	case len(signIn) > 0:
+		return a.setWaits(ctx, ws, c, fmt.Sprintf(waitsForSignIn, strings.Join(signIn, ", ")))
 	}
-	return nil
+	return a.blockQueued(ctx, ws, c.ID, step.ID, candidates[0].address(), noRunnableWhy(role, hard))
 }
 
 func (a *app) holdForLimit(ctx context.Context, ws, cardID, step, runtime string, back *time.Time) error {
@@ -215,7 +274,7 @@ func (a *app) holdForLimit(ctx context.Context, ws, cardID, step, runtime string
 		if _, held := a.store.claim(ws, c.ID); held {
 			return errNoChange
 		}
-		c.State, c.LimitBack = stateWaitsForLimit, back
+		c.State, c.LimitBack, c.Waits = stateWaitsForLimit, back, ""
 		a.store.standStartLocked(ctx, ws, c.ID, cmp.Or(runtime, defaultRuntime), a.now())
 		return nil
 	})
@@ -260,23 +319,60 @@ func (a *app) limitedFor(runtime string) (bool, *time.Time) {
 func (a *app) candidates(ws string, b Board, c Card, step Step, role Role) []Agent {
 	out := a.fillers(ws, b, step, role)
 	prev, _ := a.store.pastOpen(ws, c.ID, step.ID, "")
+	same, _ := a.sameAgent(ws, b, c, step)
 	open := a.store.openClaims(ws)
-	slices.SortStableFunc(out, func(x, y Agent) int {
-		px, py := prev.Agent == x.address(), prev.Agent == y.address()
-		switch {
-		case px && !py:
-			return -1
-		case py && !px:
+	rank := func(ag Agent) int {
+		switch ag.address() {
+		case prev.Agent:
+			return 0
+		case same:
 			return 1
 		}
-		return cmp.Compare(open[x.address()], open[y.address()])
+		return 2
+	}
+	slices.SortStableFunc(out, func(x, y Agent) int {
+		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(open[x.address()], open[y.address()]))
 	})
 	return out
 }
 
-func (a *app) claimCard(ctx context.Context, ws, cardID string, step Step, ag Agent) (claim, bool, error) {
+func (a *app) sameAgent(ws string, b Board, c Card, step Step) (Address, Step) {
+	if step.SameAgentAs == "" {
+		return "", Step{}
+	}
+	did, ok := stepOf(b, step.SameAgentAs)
+	if !ok {
+		return "", Step{}
+	}
+	p, ok := a.store.pastOfStep(ws, c.ID, did.ID)
+	if !ok {
+		return "", Step{}
+	}
+	return p.Agent, did
+}
+
+func (a *app) setWaits(ctx context.Context, ws string, c Card, text string) error {
+	if c.Waits == text {
+		return nil
+	}
+	_, err := a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
+		if cur.State != stateQueued || cur.Step != c.Step || cur.Waits == text {
+			return errNoChange
+		}
+		if _, held := a.store.claim(ws, cur.ID); held {
+			return errNoChange
+		}
+		cur.Waits = text
+		return nil
+	})
+	if errors.Is(err, errNoChange) {
+		return nil
+	}
+	return err
+}
+
+func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, step Step, addr Address, r route) (claim, bool, error) {
 	var cl claim
-	addr := ag.address()
 	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
 		if c.State != stateQueued && c.State != stateWaitsForLimit || c.Step != step.ID {
 			return errNoChange
@@ -284,17 +380,18 @@ func (a *app) claimCard(ctx context.Context, ws, cardID string, step Step, ag Ag
 		if _, held := a.store.claim(ws, c.ID); held {
 			return errNoChange
 		}
-		if a.store.openClaims(ws)[addr] >= max(1, ag.CardsAtOnce) {
+		ag, ok := a.fillerOf(ws, b, step, addr)
+		if !ok || a.store.openClaims(ws)[addr] >= max(1, ag.CardsAtOnce) {
 			return errNoChange
 		}
-		cl = claim{Card: c.ID, Step: step.ID, Agent: addr, Run: id.New("fs"), At: a.now(), Tries: 1}
-		if past, ok := a.store.pastOpen(ws, c.ID, step.ID, addr); ok {
+		cl = claim{Card: c.ID, Step: step.ID, Agent: addr, Run: id.New("fs"), At: a.now(), Tries: 1, Runtime: r.Runtime, Model: r.Model, Effort: r.Effort}
+		if past, ok := a.store.pastOpen(ws, c.ID, step.ID, addr); ok && cmp.Or(past.Runtime, ag.Runtime, defaultRuntime) == r.Runtime {
 			cl.Run, cl.Reuse = past.Run, true
 		}
 		if step.Code && c.Branch == "" {
 			c.Branch = branchName(*c)
 		}
-		c.State, c.Ask, c.Why, c.LimitBack = stateWorking, "", "", nil
+		c.State, c.Ask, c.Why, c.LimitBack, c.Waits = stateWorking, "", "", nil, ""
 		a.store.standEndLocked(ctx, ws, c.ID, a.now())
 		return a.store.setClaimLocked(ctx, ws, cl)
 	})
@@ -634,6 +731,10 @@ func (a *app) ended(ctx context.Context, ev ExecEvent) {
 		a.dropQuestions(ctx, ws, ev.Card, ev.Run)
 		return
 	}
+	if cl.Moving {
+		a.swapMoved(ctx, ws, ev.Card, ev.Run)
+		return
+	}
 	if cl.Tries >= maxTries {
 		a.block(ctx, ws, ev.Card, ev.Run, whyNoResult)
 		return
@@ -645,7 +746,7 @@ func (a *app) ended(ctx context.Context, ev ExecEvent) {
 			return errNoChange
 		}
 		a.closeQuestions(ws, c.ID, ev.Run, put, verdictDropped, whyNoResult)
-		next = claim{Card: cur.Card, Step: cur.Step, Agent: cur.Agent, Run: id.New("fs"), At: a.now(), Tries: cur.Tries + 1}
+		next = claim{Card: cur.Card, Step: cur.Step, Agent: cur.Agent, Run: id.New("fs"), At: a.now(), Tries: cur.Tries + 1, Runtime: cur.Runtime, Model: cur.Model, Effort: cur.Effort, Moved: cur.Moved}
 		c.State, c.Ask, c.LimitBack = stateWorking, "", nil
 		return a.store.setClaimLocked(ctx, ws, next)
 	})
@@ -674,7 +775,12 @@ func (a *app) failed(ctx context.Context, ev ExecEvent) {
 	ws := ev.Workspace
 	a.deciderFailed(ev)
 	a.retroEnded(ctx, ev)
-	if cl, ok := a.store.claim(ws, ev.Card); ok && cl.Run == ev.Run {
+	cl, ok := a.store.claim(ws, ev.Card)
+	switch {
+	case !ok || cl.Run != ev.Run:
+	case cl.Moving:
+		a.swapMoved(ctx, ws, ev.Card, ev.Run)
+	default:
 		a.block(ctx, ws, ev.Card, ev.Run, whyFailed+ev.Text)
 	}
 }
@@ -752,7 +858,7 @@ func agentAddress(id string) Address {
 func (a *app) runtimeOfCard(ws string, c Card) string {
 	if cl, ok := a.store.claim(ws, c.ID); ok {
 		runtime, _ := a.runtimeOf(ws, cl.Agent)
-		return cmp.Or(runtime, defaultRuntime)
+		return cmp.Or(cl.Runtime, runtime, defaultRuntime)
 	}
 	return defaultRuntime
 }
@@ -863,6 +969,21 @@ func (s *store) pastOpen(ws, card, step string, agent Address) (pastRun, bool) {
 	}
 	for _, p := range slices.Backward(st.past[card]) {
 		if p.Step == step && !p.Ended && (agent == "" || p.Agent == agent) {
+			return p, true
+		}
+	}
+	return pastRun{}, false
+}
+
+func (s *store) pastOfStep(ws, card, step string) (pastRun, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return pastRun{}, false
+	}
+	for _, p := range slices.Backward(st.past[card]) {
+		if p.Step == step {
 			return p, true
 		}
 	}

@@ -141,7 +141,9 @@ func reqOf(t *testing.T, e *pullEnv, card string, n int) Request {
 func TestQuestionFallbackPicksTheAgentsThenTheBoards(t *testing.T) {
 	a := newTestApp(t)
 	b := a.testBoard(t)
-	_, err := a.store.putAgent(t.Context(), testWS, Agent{ID: "fa_own", Name: "Own", Fallbacks: map[string]Address{fallbackQuestion: "agent:fa_boss"}}, true)
+	_, err := a.store.putAgent(t.Context(), testWS, Agent{ID: "fa_boss", Name: "Boss"}, true)
+	require.NoError(t, err)
+	_, err = a.store.putAgent(t.Context(), testWS, Agent{ID: "fa_own", Name: "Own", Fallbacks: map[string]Address{fallbackQuestion: "agent:fa_boss"}}, true)
 	require.NoError(t, err)
 	_, err = a.store.putAgent(t.Context(), testWS, Agent{ID: "fa_plain", Name: "Plain"}, true)
 	require.NoError(t, err)

@@ -14,6 +14,8 @@ type fakeExecutor struct {
 	Needs    map[string][]Need
 	NeedSets int
 	StartErr error
+	Stops    []string
+	StopErr  error
 	Caps     map[string]CapacityState
 	Rts      []RuntimeInfo
 	Opens    []string
@@ -146,6 +148,19 @@ func (f *fakeExecutor) Land(_ context.Context, run, into string) error {
 	defer f.mu.Unlock()
 	f.Lands = append(f.Lands, run+">"+into)
 	return nil
+}
+
+func (f *fakeExecutor) Stop(_ context.Context, run string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Stops = append(f.Stops, run)
+	return f.StopErr
+}
+
+func (f *fakeExecutor) Stopped() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.Stops...)
 }
 
 func (f *fakeExecutor) Events() <-chan ExecEvent {

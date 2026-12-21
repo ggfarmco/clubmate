@@ -350,7 +350,7 @@ func TestLimitOfOneRuntimeHoldsOnlyItsAgents(t *testing.T) {
 	e.agent(agentWriteArgs{Name: "Codex QA", Roles: []string{"QA"}, Runtime: new(runtimeCodex)})
 	until := time.Now().Add(time.Hour)
 	e.fx.Set(func(f *fakeExecutor) { f.Caps[runtimeClaude] = CapacityState{LimitUntil: &until} })
-	e.card(b, "dev", "held", time.Now())
+	held := e.card(b, "dev", "held", time.Now())
 	qa := e.card(b, "qa", "goes on", time.Now())
 
 	e.pull()
@@ -358,6 +358,7 @@ func TestLimitOfOneRuntimeHoldsOnlyItsAgents(t *testing.T) {
 	s := e.starts(1)[0]
 	assert.Equal(t, qa.ID, s.Card)
 	assert.Equal(t, runtimeCodex, s.Runtime)
+	assert.Equal(t, stateWaitsForLimit, e.cardNow(held.ID).State)
 	testutil.Never(t, func() bool { return len(e.fx.Started()) > 1 }, quietTime)
 }
 

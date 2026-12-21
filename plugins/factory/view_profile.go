@@ -162,8 +162,11 @@ func (a *app) fallbackText(ws string, ag Agent) string {
 	var parts []string
 	for _, kind := range slices.Sorted(maps.Keys(ag.Fallbacks)) {
 		name := kind
-		if kind == fallbackQuestion {
+		switch kind {
+		case fallbackQuestion:
 			name = "questions while you are away"
+		case fallbackLimit:
+			name = "on a usage limit"
 		}
 		parts = append(parts, name+" → "+a.whoName(ws, ag.Fallbacks[kind]))
 	}

@@ -132,6 +132,8 @@ type Step struct {
 	Kind   string `json:"kind,omitempty"`
 	Code   bool   `json:"code,omitempty"`
 	Gate   *Gate  `json:"gate,omitempty"`
+
+	SameAgentAs string `json:"sameAgentAs,omitempty"`
 }
 
 type Gate struct {
@@ -190,6 +192,7 @@ type Card struct {
 	Ask          string         `json:"ask,omitempty"`
 	Why          string         `json:"why,omitempty"`
 	LimitBack    *time.Time     `json:"limitBack,omitempty"`
+	Waits        string         `json:"waits,omitempty"`
 	Attachments  []Attachment   `json:"attachments,omitempty"`
 	Backlog      int            `json:"backlog,omitempty"`
 	Where        string         `json:"where,omitempty"`

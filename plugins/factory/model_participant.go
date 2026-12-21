@@ -14,6 +14,7 @@ import (
 
 const (
 	fallbackQuestion     = "question"
+	fallbackLimit        = "limit"
 	defaultFallbackAfter = 60 * time.Minute
 
 	deciderKind     = "review"

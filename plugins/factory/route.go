@@ -260,6 +260,7 @@ func enter(c *Card, b Board, to string) {
 	c.Step = to
 	c.State = stateQueued
 	c.Ask = ""
+	c.Waits = ""
 	c.Draft = false
 	dropUncommittedLanding(c)
 	c.BoardVersion = b.Version

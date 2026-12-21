@@ -346,6 +346,9 @@ func (a *app) stateLine(b Board, c Card) (string, string) {
 	role := roleTitle(b, s)
 	switch c.State {
 	case stateQueued:
+		if c.Waits != "" {
+			return role + " · queued · " + c.Waits, ""
+		}
 		return role + " · queued", ""
 	case stateWorking:
 		return role + " · working", ""
@@ -431,7 +434,7 @@ func (a *app) whoName(ws string, addr Address) string {
 		if ag, ok := a.store.agent(ws, ref); ok {
 			return ag.Name
 		}
-		return "an agent"
+		return "a deleted agent"
 	case addrModel:
 		return modelName(addr)
 	case addrSession:

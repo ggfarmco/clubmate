@@ -35,6 +35,7 @@ const (
 	patchBytes           = 4 << 20
 
 	execPrefix       = "exec/local/"
+	execLimitPrefix  = "execlimit/"
 	factoryHome      = "factory"
 	threadBlock      = "[Clubmate factory thread]"
 	landText         = "[Clubmate factory] The final gate passed: run git_test, then git_land into %s."
@@ -52,6 +53,13 @@ const (
 	landRefusedText = "the session ended its turn without landing"
 	landClosedText  = "the session closed before it landed"
 	landRefuseGrace = 45 * time.Second
+
+	agentReady        = "ready"
+	agentSignIn       = "sign in"
+	agentSigningIn    = "signing in"
+	agentSignInFailed = "failed"
+	agentInstalling   = "installing"
+	agentNotInstalled = "not installed"
 )
 
 var (
@@ -59,9 +67,20 @@ var (
 	errNoBase     = errors.New("the base branch has no worktree")
 	errNoQuestion = errors.New("the session has no such question")
 	errManyFields = errors.New("the question is a form with several fields; answer it on the Mac")
+
+	noSessionText = "unknown agent session"
 )
 
-var childOnly = []string{runtimeQwen}
+var (
+	childOnly   = []string{runtimeQwen}
+	agentStates = map[string]string{
+		agentSignIn:       runtimeSignIn,
+		agentSignInFailed: runtimeSignIn,
+		agentNotInstalled: runtimeInstall,
+		agentInstalling:   runtimeReady,
+		agentSigningIn:    runtimeReady,
+	}
+)
 
 type sessionTitles interface {
 	sessionTitle(ctx context.Context, ws, session string) string
@@ -120,6 +139,7 @@ type localExecutor struct {
 	refreshing map[string]bool
 	again      map[string]bool
 	models     map[string]modelsEntry
+	limits     map[string]time.Time
 	locks      sync.Map
 
 	modelsMu sync.Mutex
@@ -149,6 +169,7 @@ func newLocalExecutor(h localHost, now func() time.Time) *localExecutor {
 		refreshing:  map[string]bool{},
 		again:       map[string]bool{},
 		models:      map[string]modelsEntry{},
+		limits:      map[string]time.Time{},
 		wake:        make(chan struct{}, 1),
 		out:         make(chan ExecEvent),
 		stop:        make(chan struct{}),
@@ -160,6 +181,9 @@ func newLocalExecutor(h localHost, now func() time.Time) *localExecutor {
 }
 
 func (e *localExecutor) load(ctx context.Context) error {
+	if err := e.loadLimits(ctx); err != nil {
+		return err
+	}
 	keys, err := e.h.StorageList(ctx, execPrefix)
 	if err != nil {
 		return err
@@ -190,6 +214,26 @@ func (e *localExecutor) load(ctx context.Context) error {
 			e.cards[parts[1]] = rec
 			e.mu.Unlock()
 		}
+	}
+	return nil
+}
+
+func (e *localExecutor) loadLimits(ctx context.Context) error {
+	keys, err := e.h.StorageList(ctx, execLimitPrefix)
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		var until time.Time
+		if ok, err := e.h.StorageGet(ctx, key, &until); err != nil || !ok {
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		e.mu.Lock()
+		e.limits[strings.TrimPrefix(key, execLimitPrefix)] = until
+		e.mu.Unlock()
 	}
 	return nil
 }
@@ -334,6 +378,18 @@ func (e *localExecutor) Land(ctx context.Context, run, into string) error {
 	return e.h.StorageSet(ctx, execRunKey(rec.Workspace, run), rec)
 }
 
+func (e *localExecutor) Stop(ctx context.Context, run string) error {
+	rec, ok := e.recordOf(run)
+	if !ok {
+		return nil
+	}
+	err := e.call(ctx, cmdid.AgentsClose, rec.Workspace, map[string]string{"session": rec.Session}, nil)
+	if err != nil && !strings.Contains(err.Error(), noSessionText) {
+		return err
+	}
+	return nil
+}
+
 func (e *localExecutor) TranscriptLink(run string) (Link, bool) {
 	rec, ok := e.recordOf(run)
 	if !ok || !rec.Started || rec.Gone {
@@ -376,6 +432,9 @@ func (e *localExecutor) Capacity(runtime string) CapacityState {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	var until *time.Time
+	if stored, ok := e.limits[runtime]; ok && stored.After(now) {
+		until = &stored
+	}
 	for _, st := range e.runs {
 		if st.Runtime != runtime || st.Ended || st.limit == nil || !st.limit.After(now) {
 			continue
@@ -585,7 +644,7 @@ func (e *localExecutor) refresh(ctx context.Context, session string) {
 		return
 	}
 	e.askEvents(run, row)
-	e.limitEvents(run, row)
+	e.limitEvents(ctx, run, row)
 	e.landEvents(ctx, run, row)
 }
 
@@ -699,7 +758,7 @@ func (e *localExecutor) landEvents(ctx context.Context, run string, row sessionR
 	}
 }
 
-func (e *localExecutor) limitEvents(run string, row sessionRow) {
+func (e *localExecutor) limitEvents(ctx context.Context, run string, row sessionRow) {
 	var until *time.Time
 	if row.LimitWait != nil && row.LimitWait.At.After(e.now()) {
 		at := row.LimitWait.At
@@ -709,9 +768,38 @@ func (e *localExecutor) limitEvents(run string, row sessionRow) {
 	rec := e.update(run, func(st *runState) { prev, st.limit = st.limit, until })
 	switch {
 	case until != nil && (prev == nil || !prev.Equal(*until)):
+		e.storeLimit(ctx, cmp.Or(rec.Runtime, runtimeClaude), until)
 		e.emit(ExecEvent{Kind: execLimit, Workspace: rec.Workspace, Card: rec.Card, Run: run, Until: until})
 	case until == nil && prev != nil:
+		e.storeLimit(ctx, cmp.Or(rec.Runtime, runtimeClaude), nil)
 		e.emit(ExecEvent{Kind: execLimitOver, Workspace: rec.Workspace, Card: rec.Card, Run: run})
+	}
+}
+
+func (e *localExecutor) storeLimit(ctx context.Context, runtime string, until *time.Time) {
+	e.mu.Lock()
+	old, had := e.limits[runtime]
+	switch {
+	case until == nil && !had:
+		e.mu.Unlock()
+		return
+	case until == nil:
+		delete(e.limits, runtime)
+	case had && !until.After(old):
+		e.mu.Unlock()
+		return
+	default:
+		e.limits[runtime] = *until
+	}
+	e.mu.Unlock()
+	var err error
+	if until == nil {
+		err = e.h.StorageDelete(ctx, execLimitPrefix+runtime)
+	} else {
+		err = e.h.StorageSet(ctx, execLimitPrefix+runtime, *until)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "factory: save the limit of %s: %v\n", runtime, err)
 	}
 }
 
@@ -1014,7 +1102,7 @@ func runtimesOf(reply modelsReply) []RuntimeInfo {
 	}
 	infos := make([]RuntimeInfo, 0, len(names))
 	for _, name := range names {
-		info := RuntimeInfo{Name: name, Usable: true}
+		info := RuntimeInfo{Name: name, Usable: true, State: runtimeReady}
 		i := slices.IndexFunc(reply.Agents, func(a modelsAgent) bool { return a.Agent == name })
 		if i >= 0 {
 			a := reply.Agents[i]
@@ -1027,13 +1115,13 @@ func runtimesOf(reply modelsReply) []RuntimeInfo {
 			}
 			switch {
 			case a.Blocked != "":
-				info.Usable, info.Why = false, a.Blocked
-			case a.State != "" && a.State != "ready":
-				info.Usable, info.Why = false, cmp.Or(a.Word, a.State)
+				info.Usable, info.State, info.Why = false, runtimeHard, a.Blocked
+			case a.State != "" && a.State != agentReady:
+				info.Usable, info.State, info.Why = false, cmp.Or(agentStates[a.State], runtimeReady), cmp.Or(a.Word, a.State)
 			}
 		}
 		if slices.Contains(childOnly, name) {
-			info.Usable, info.Why = false, qwenWhy
+			info.Usable, info.State, info.Why = false, runtimeHard, qwenWhy
 		}
 		infos = append(infos, info)
 	}

@@ -59,6 +59,7 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryImport:      withArgs(importCommand),
 	cmdid.FactoryAgents:      typed(agentsCommand),
 	cmdid.FactoryAgentWrite:  withArgs(agentWriteCommand),
+	cmdid.FactoryAgentDelete: withArgs(agentDeleteCommand),
 	cmdid.FactoryFill:        withArgs(fillCommand),
 	cmdid.FactoryStepDone:    withArgs(stepDoneCommand),
 	cmdid.FactoryReviewOpen:  withArgs(reviewOpenCommand),

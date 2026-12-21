@@ -26,6 +26,8 @@ const (
 	maxEffort      = 20
 
 	modelCardsAtOnce = 3
+
+	trialInstall = "%s runs on %s, which is not installed yet: Clubmate installs its own %s adapter at the first step (%s); a %s CLI on PATH is not used"
 )
 
 var (
@@ -42,11 +44,12 @@ var (
 	errRoleNotFound   = errors.New("the board has no such role")
 	errFillerKind     = errors.New("invalid_params: filler must be user:local, agent:<id> or model:<runtime>/<model>")
 	errInstructionLen = fmt.Errorf("invalid_params: instructions are longer than %d characters", maxText)
-	errFallbacks      = errors.New(`invalid_params: fallbacks must be strings kind=address, each kind once; the kind is question; the address is user:…, agent:<id> or model:<runtime>/<model>, or empty to clear the kind`)
+	errFallbacks      = errors.New(`invalid_params: fallbacks must be strings kind=address, each kind once; the kind is question or limit; the address is user:…, agent:<id> or model:<runtime>/<model> (limit: only model:<runtime>/<model>), or empty to clear the kind`)
+	errFallbackLimit  = errors.New("invalid_params: the limit fallback must be model:<runtime>/<model> on another runtime than the agent's, since a usage limit holds the whole runtime")
 	errFallbackLive   = errors.New("only the user changes the fallbacks of an agent that fills a role of a live board")
 )
 
-var fallbackKinds = []string{fallbackQuestion}
+var fallbackKinds = []string{fallbackQuestion, fallbackLimit}
 
 type Agent struct {
 	ID           string             `json:"id"`
@@ -139,6 +142,9 @@ func agentWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if !isUser(cmd) && len(ag.Fallbacks) > 0 && a.onLiveBoard(ws, ag) && !a.onLiveBoard(ws, old) {
 		return nil, errFallbackLive
 	}
+	if !limitFallbackOK(ag) {
+		return nil, errFallbackLimit
+	}
 	if ag.ID == "" {
 		ag.ID = id.New("fa")
 	}
@@ -163,6 +169,11 @@ func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fil
 	b, err := a.store.mutateBoard(ctx, ws, args.Board, func(b *Board) error {
 		if b.Live && !isUser(cmd) {
 			return errFillLiveBoard
+		}
+		if kind, ref, _ := ParseAddress(string(args.Filler)); kind == addrAgent {
+			if _, ok := a.store.agent(ws, ref); !ok {
+				return errAgentNotFound
+			}
 		}
 		if !setFiller(b.Roles, args.Role, args.Filler) {
 			return errRoleNotFound
@@ -248,6 +259,11 @@ func (a *app) fallbackMap(ctx context.Context, ws string, list []string) (map[st
 			out[kind] = ""
 			continue
 		}
+		if kind == fallbackLimit {
+			if k, _, err := ParseAddress(to); err != nil || k != addrModel {
+				return nil, errFallbackLimit
+			}
+		}
 		if err := a.checkFiller(ctx, ws, "", Address(to)); err != nil {
 			return nil, err
 		}
@@ -259,6 +275,15 @@ func (a *app) fallbackMap(ctx context.Context, ws string, list []string) (map[st
 		}
 	}
 	return out, nil
+}
+
+func limitFallbackOK(ag Agent) bool {
+	to, ok := ag.Fallbacks[fallbackLimit]
+	if !ok {
+		return true
+	}
+	runtime, model := modelOf(to)
+	return model != "" && runtime != cmp.Or(ag.Runtime, defaultRuntime)
 }
 
 func (a *app) onLiveBoard(ws string, ag Agent) bool {
@@ -315,7 +340,9 @@ func (a *app) runtimeTrial(ctx context.Context, ws string, b Board) []TrialItem 
 			if infos == nil {
 				infos = a.exec.Runtimes(ctx, ws, b.Repo)
 			}
-			if why, ok := usable(infos, ag.Runtime); !ok {
+			if info := runtimeInfo(infos, ag.Runtime); info.State == runtimeInstall {
+				items = append(items, TrialItem{Step: s.ID, Problem: fmt.Sprintf(trialInstall, ag.Name, ag.Runtime, ag.Runtime, installSize(info.Why), ag.Runtime)})
+			} else if why, ok := usable(infos, ag.Runtime); !ok {
 				items = append(items, TrialItem{Step: s.ID, Problem: fmt.Sprintf("%s runs on %s, which cannot run here: %s", ag.Name, ag.Runtime, why)})
 			} else if why, ok := hasModel(infos, ag); !ok {
 				items = append(items, TrialItem{Step: s.ID, Problem: why})
@@ -473,6 +500,13 @@ func (s *store) putAgent(ctx context.Context, ws string, ag Agent, create bool) 
 	}
 	defer s.lock(ws)()
 	old, ok := s.agent(ws, ag.ID)
+	for _, to := range ag.Fallbacks {
+		if kind, ref, err := ParseAddress(string(to)); err == nil && kind == addrAgent && !slices.Contains(slices.Collect(maps.Values(old.Fallbacks)), to) {
+			if _, found := s.agent(ws, ref); !found {
+				return Agent{}, errAgentNotFound
+			}
+		}
+	}
 	switch {
 	case ok:
 		ag.Memory = old.Memory

@@ -286,7 +286,7 @@ func (a *app) openRuns(ws, card string) []pastRun {
 	var out []pastRun
 	cl, held := a.store.claim(ws, card)
 	if held {
-		out = append(out, pastRun{Run: cl.Run, Step: cl.Step, Agent: cl.Agent})
+		out = append(out, pastRun{Run: cl.Run, Step: cl.Step, Agent: cl.Agent, Runtime: cl.Runtime})
 	}
 	for _, p := range slices.Backward(a.store.pastRuns(ws, card)) {
 		if !p.Ended && (!held || p.Run != cl.Run) {
@@ -343,14 +343,22 @@ func (a *app) deliverOrHold(ctx context.Context, ws string, w heldWake) (bool, e
 func (a *app) wakeFree(ws string, w heldWake) bool {
 	_, ref, _ := ParseAddress(string(w.Agent))
 	ag, known := a.store.agent(ws, ref)
-	runtime, _ := a.runtimeOf(ws, w.Agent)
-	if !a.exec.Capacity(cmp.Or(runtime, defaultRuntime)).Free {
+	if !a.exec.Capacity(a.wakeRuntime(ws, w)).Free {
 		return false
 	}
 	if cl, held := a.store.claim(ws, w.Card); held && cl.Run == w.Run {
 		return true
 	}
 	return !known || a.store.openClaims(ws)[w.Agent] < max(1, ag.CardsAtOnce)
+}
+
+func (a *app) wakeRuntime(ws string, w heldWake) string {
+	runs := a.openRuns(ws, w.Card)
+	if i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Run == w.Run }); i >= 0 && runs[i].Runtime != "" {
+		return runs[i].Runtime
+	}
+	runtime, _ := a.runtimeOf(ws, w.Agent)
+	return cmp.Or(runtime, defaultRuntime)
 }
 
 func (a *app) resumeAsked(ctx context.Context, ws, card string, by Address) {

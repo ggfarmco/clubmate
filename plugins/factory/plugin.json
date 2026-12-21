@@ -260,7 +260,7 @@
         "agent": true,
         "readOnly": true,
         "description": "Show one board: columns, steps, moves, gates, roles and the automation setting.",
-        "details": "Returns the whole board: {id, title, template, repo, base, columns, steps (each with role, column, kind, code, gate {decider, when, fallback {after, to}, final}), moves ({from, to, back, cap}), roles, live, version, pending, source, automation {on, perDay}, outsideWakeCap}. An unknown id fails with \"board not found\".",
+        "details": "Returns the whole board: {id, title, template, repo, base, columns, steps (each with role, column, kind, code, gate {decider, when, fallback {after, to}, final}, sameAgentAs: the step whose agent this step waits for), moves ({from, to, back, cap}), roles, live, version, pending, source, automation {on, perDay}, outsideWakeCap}. An unknown id fails with \"board not found\".",
         "args": {
           "properties": {
             "board": {
@@ -349,7 +349,7 @@
         "agent": true,
         "readOnly": true,
         "description": "Show one card with its timeline (posts, moves, verdicts, marks), oldest first, and its gate requests.",
-        "details": "Returns {card, timeline, total, requests}. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval and capReached show in the Needs you column, blocked in Blocked, wontDo in Archive; else the column of its step). requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run}; a request with no verdict is open.",
+        "details": "Returns {card, timeline, total, requests}. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval and capReached show in the Needs you column, blocked in Blocked, wontDo in Archive; else the column of its step). A queued card may have waits, why it is not taken yet, such as \"waits for Dev-1, who did Plan\" (a step with sameAgentAs whose agent is busy) or \"waits for a sign-in to codex\" (no agent of the role can run until a sign-in). requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run}; a request with no verdict is open.",
         "args": {
           "properties": {
             "card": {
@@ -377,7 +377,7 @@
         "agent": true,
         "readOnly": true,
         "description": "List the cards of this workspace, or of one board, by number.",
-        "details": "Returns the cards (the fields of factory_card's card) sorted by number, each with its column. With board only that board's cards; an unknown board fails with \"board not found\".",
+        "details": "Returns the cards (the fields of factory_card's card, waits included) sorted by number, each with its column. With board only that board's cards; an unknown board fails with \"board not found\".",
         "args": {
           "properties": {
             "board": {
@@ -525,7 +525,7 @@
         "hidden": true,
         "agent": true,
         "description": "Write a board's setup as the Board writer: steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap. Each list you give replaces that whole list. A draft board changes at once; a live board keeps the change as pending until the user switches it on. Check it with factory_trial. Returns the board.",
-        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate), moves [{from, to, back, cap}], roles [{id, title, filler}], columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay and outsideWakeCap. A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". Returns the board with pending.",
+        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted), moves [{from, to, back, cap}], roles [{id, title, filler}], columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay and outsideWakeCap. A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". Returns the board with pending.",
         "args": {
           "properties": {
             "board": {
@@ -584,6 +584,10 @@
                   "gateFinal": {
                     "type": "boolean",
                     "description": "The final gate."
+                  },
+                  "sameAgentAs": {
+                    "type": "string",
+                    "description": "A step of the same role whose agent takes this step too."
                   }
                 },
                 "required": [
@@ -953,7 +957,7 @@
         "agent": true,
         "readOnly": true,
         "description": "List the Factory agents of this workspace with their roles, runtime, model, steps, cards at once, knowledge pages and memory.",
-        "details": "Returns [{id, name, roles, runtime, model, effort, instructions, steps, cardsAtOnce, fallbacks, knowledge, memory: [{id, text, source, run, at, new, prev, prevSource, prevRun}]}], sorted by name. An agent fills a board role when the role's filler is agent:<its id>, or when the role has no filler or an agent filler and the agent's roles name the role's id or title (any case). steps, when not empty, limits the steps the agent takes. Read-only. A note's source is \"you\", \"own note\" or \"retro #<card number>\"; run is the run whose transcript wrote it; new marks a note a retro added, prev the text before a retro changed it. fallbacks may hold \"question\": the address that answers this agent's questions while the user is away.",
+        "details": "Returns [{id, name, roles, runtime, model, effort, instructions, steps, cardsAtOnce, fallbacks, knowledge, memory: [{id, text, source, run, at, new, prev, prevSource, prevRun}]}], sorted by name. An agent fills a board role when the role's filler is agent:<its id>, or when the role has no filler or an agent filler and the agent's roles name the role's id or title (any case). steps, when not empty, limits the steps the agent takes. Read-only. A note's source is \"you\", \"own note\" or \"retro #<card number>\"; run is the run whose transcript wrote it; new marks a note a retro added, prev the text before a retro changed it. fallbacks may hold \"question\": the address that answers this agent's questions while the user is away, and \"limit\": the model:<runtime>/<model> a step starts on while the agent's runtime has a usage limit.",
         "args": {
           "properties": {}
         }
@@ -964,7 +968,7 @@
         "hidden": true,
         "agent": true,
         "description": "Add a Factory agent, or change one with agent: its name, roles, runtime, model, effort, instructions, steps, cards at once, wiki knowledge pages and fallbacks. The runtime must be one this Mac lists. Returns the agent.",
-        "details": "Without agent it adds an agent (id fa_…, runtime claude and cardsAtOnce 1 by default); with agent it changes that agent and keeps the fields you leave out. name (1 to 80 characters) and roles (1 to 10 names of 1 to 40 characters) are required each time. runtime is an open string checked against the runtimes this Mac lists (claude, codex, …); model, when the runtime lists models, must be one of them. effort is at most 20 characters; instructions at most 20000. steps limits the steps the agent takes (at most 64 step ids). cardsAtOnce is 1 to 10. knowledge is at most 20 wiki page paths of 1 to 300 characters without ..: their text (4000 characters per page, 12000 in all) goes into each step prompt. fallbacks is a list of strings kind=address that replaces the agent's fallbacks (the kind is question: who answers this agent's questions while the user is away; the address is user:local, agent:<id> or model:<runtime>/<model>, each checked like a filler; kind= with an empty address clears the kind; an empty list clears all); leave it out to keep them. Only the user changes the fallbacks of an agent that fills a role of a live board. Memory is not changed here. Refusals: agent not found; an unknown runtime or model (invalid_params with the known ones); a bad fallback (invalid_params); fallbacks of an agent on a live board from an agent session: only the user changes the fallbacks of an agent that fills a role of a live board, and an agent session also cannot give a role of a live board to an agent that has fallbacks (same refusal); a call from a plugin: only the user and agent sessions change the team.",
+        "details": "Without agent it adds an agent (id fa_…, runtime claude and cardsAtOnce 1 by default); with agent it changes that agent and keeps the fields you leave out. name (1 to 80 characters) and roles (1 to 10 names of 1 to 40 characters) are required each time. runtime is an open string checked against the runtimes this Mac lists (claude, codex, …); model, when the runtime lists models, must be one of them. effort is at most 20 characters; instructions at most 20000. steps limits the steps the agent takes (at most 64 step ids). cardsAtOnce is 1 to 10. knowledge is at most 20 wiki page paths of 1 to 300 characters without ..: their text (4000 characters per page, 12000 in all) goes into each step prompt. fallbacks is a list of strings kind=address that replaces the agent's fallbacks (the kind is question: who answers this agent's questions while the user is away, or limit: the model a step starts on while the agent's runtime has a usage limit, with the agent's instructions, memory and knowledge; the address is user:local, agent:<id> or model:<runtime>/<model>, each checked like a filler, and for limit only model:<runtime>/<model> on another runtime than the agent's; kind= with an empty address clears the kind; an empty list clears all); leave it out to keep them. Only the user changes the fallbacks of an agent that fills a role of a live board. Memory is not changed here. Refusals: agent not found; an unknown runtime or model (invalid_params with the known ones); a bad fallback (invalid_params); a limit fallback that is no model or is on the agent's own runtime, also after a runtime change (invalid_params); fallbacks of an agent on a live board from an agent session: only the user changes the fallbacks of an agent that fills a role of a live board, and an agent session also cannot give a role of a live board to an agent that has fallbacks (same refusal); a call from a plugin: only the user and agent sessions change the team.",
         "args": {
           "properties": {
             "agent": {
@@ -1021,12 +1025,33 @@
               "items": {
                 "type": "string"
               },
-              "description": "Fallbacks as strings kind=address, such as question=model:fable; replaces the agent's fallbacks."
+              "description": "Fallbacks as strings kind=address, such as question=model:fable or limit=model:claude/fable; replaces the agent's fallbacks."
             }
           },
           "required": [
             "name",
             "roles"
+          ]
+        }
+      },
+      {
+        "id": "factory.agent-delete",
+        "title": "Delete an agent",
+        "hidden": true,
+        "agent": true,
+        "destructive": true,
+        "confirm": "Delete this Factory agent with its memory? Past runs and threads keep its entries as a deleted agent.",
+        "description": "Delete a Factory agent and its memory. It is refused while the agent works on a card or anything points at it. Returns the deleted agent.",
+        "details": "The user may delete any agent; an agent session only an agent that fills no role of any board (\"only the user deletes an agent that fills a role of a board\"); a plugin gets \"only the user and agent sessions change the team\". The checks and the delete run under the workspace write lock, so no pass claims a card for the agent and no write adds a reference in between. Refused with \"the agent is still in use: …\", naming each use: it works on card #N (an open claim); it fills the role R of the board B (a role filler, also of a pending board); it decides the gate of the step S of the board B (a gate decider or gate fallback); it is the K fallback of A (another agent's fallbacks); it decides an open request on card #N. agent not found for an unknown id. The agent record (agent/<workspace>/<id>) with its memory is removed; past runs, the timeline and threads keep the address and show it as \"a deleted agent\". A later factory_agent_write, factory_fill or factory_board_write that names the deleted agent fails with agent not found.",
+        "args": {
+          "properties": {
+            "agent": {
+              "type": "string",
+              "description": "Agent id, as in fa_…."
+            }
+          },
+          "required": [
+            "agent"
           ]
         }
       },

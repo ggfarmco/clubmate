@@ -126,7 +126,7 @@ func ideaCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args ide
 		return nil, err
 	}
 	if args.Talk {
-		if err := a.take(ctx, ws, b, c); err != nil {
+		if err := a.take(ctx, ws, b, c, a.runtimeReader(ctx, ws)); err != nil {
 			return nil, err
 		}
 		c, _ = a.store.card(ws, c.ID)

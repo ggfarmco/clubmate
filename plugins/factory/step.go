@@ -67,6 +67,9 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 	if c.Draft {
 		prompt = draftPrompt(c, prompt)
 	}
+	if cl.Moved {
+		prompt += movedLine + "\n"
+	}
 	if cl.Reuse {
 		return a.exec.Deliver(ctx, Delivery{Card: c.ID, Run: cl.Run, Text: prompt, Wake: true})
 	}
@@ -85,6 +88,9 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 		Knowledge: pages,
 		Run:       cl.Run,
 		Runtime:   cmp.Or(ag.Runtime, defaultRuntime),
+	}
+	if cl.Runtime != "" {
+		s.Runtime, s.Model, s.Effort = cl.Runtime, cl.Model, cl.Effort
 	}
 	if step.Code {
 		s.Kind, s.Size, s.Branch = cmp.Or(step.Kind, kindCode), sizeCode, c.Branch
@@ -131,7 +137,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 				c.Conditions = append(c.Conditions, cond)
 			}
 		}
-		if err := a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: run, Step: c.Step, Agent: cur.Agent}); err != nil {
+		if err := a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: run, Step: c.Step, Agent: cur.Agent, Runtime: cur.Runtime}); err != nil {
 			return nil, err
 		}
 		if err := a.store.dropClaimLocked(ctx, ws, c.ID); err != nil {

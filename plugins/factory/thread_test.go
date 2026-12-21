@@ -142,6 +142,32 @@ func TestOutsideWakeWaitsForAFreeSlot(t *testing.T) {
 	assert.Empty(t, e.a.store.wakeList(testWS))
 }
 
+func TestWakeOfAFallbackRunFollowsTheLimitOfItsOwnRuntime(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	dev := e.fallbackDev("Dev")
+	e.limit(runtimeClaude)
+	c := e.card(b, "dev", "card", time.Now())
+	e.pull()
+	run := e.starts(1)[0].Run
+	e.started(c.ID)
+
+	free, err := e.post("", threadPostArgs{Card: c.ID, Text: "@Dev use the other API"})
+	require.NoError(t, err)
+
+	assert.Equal(t, []Address{agentAddress(dev.ID)}, free.Woke)
+	require.Len(t, e.fx.Delivered(), 1)
+	assert.Equal(t, run, e.fx.Delivered()[0].Run)
+
+	e.limit(runtimeCodex)
+	e.fx.Set(func(f *fakeExecutor) { delete(f.Caps, runtimeClaude) })
+
+	limited, err := e.post("", threadPostArgs{Card: c.ID, Text: "@Dev and add a test"})
+	require.NoError(t, err)
+
+	assert.Equal(t, []Address{agentAddress(dev.ID)}, limited.Held)
+}
+
 func TestBoardChangeIsToldToTheCardsAgent(t *testing.T) {
 	e := newPullEnv(t)
 	b := e.board()

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,6 +36,7 @@ type fakeAgentsHost struct {
 	worktrees  []map[string]any
 	models     map[string]any
 	transcript map[string]any
+	fails      map[string]error
 }
 
 func newFakeAgentsHost() *fakeAgentsHost {
@@ -55,6 +57,9 @@ func (f *fakeAgentsHost) RunCommand(_ context.Context, id, _ string, args any, o
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, recordedCall{ID: id, Args: decoded})
+	if err := f.fails[id]; err != nil {
+		return err
+	}
 	var result any
 	switch id {
 	case cmdid.AgentsSessions:
@@ -244,6 +249,29 @@ func TestLimitWaitBecomesALimitEvent(t *testing.T) {
 	assert.True(t, e.Capacity(runtimeCodex).Free)
 }
 
+func TestStopClosesTheRunsSessionAndAGoneSessionCountsAsClosed(t *testing.T) {
+	h := newFakeAgentsHost()
+	e := newTestExecutor(t, h)
+	_, err := e.StartStep(t.Context(), step("fs_a", "fc_1"))
+	require.NoError(t, err)
+
+	require.NoError(t, e.Stop(t.Context(), "fs_a"))
+	closes := h.called(cmdid.AgentsClose)
+	require.Len(t, closes, 1)
+	assert.Equal(t, sessionOf("fs_a"), closes[0].Args["session"])
+
+	h.mu.Lock()
+	h.fails = map[string]error{cmdid.AgentsClose: errors.New("unknown agent session: " + sessionOf("fs_a"))}
+	h.mu.Unlock()
+	require.NoError(t, e.Stop(t.Context(), "fs_a"))
+	require.NoError(t, e.Stop(t.Context(), "fs_never"))
+
+	h.mu.Lock()
+	h.fails = map[string]error{cmdid.AgentsClose: context.DeadlineExceeded}
+	h.mu.Unlock()
+	assert.ErrorIs(t, e.Stop(t.Context(), "fs_a"), context.DeadlineExceeded)
+}
+
 func TestDeliverWithoutWakeSendsNothing(t *testing.T) {
 	h := newFakeAgentsHost()
 	e := newTestExecutor(t, h)
@@ -350,18 +378,32 @@ func TestRuntimesListClaudeAndCodexAndHoldQwen(t *testing.T) {
 	}
 
 	infos := byName(e.Runtimes(t.Context(), execWS, ""))
-	assert.Equal(t, RuntimeInfo{Name: "claude", Models: []string{"opus", "sonnet"}, Efforts: []string{"low", "high"}, Default: "opus", Usable: true}, infos["claude"])
+	assert.Equal(t, RuntimeInfo{Name: "claude", Models: []string{"opus", "sonnet"}, Efforts: []string{"low", "high"}, Default: "opus", Usable: true, State: runtimeReady}, infos["claude"])
 	assert.True(t, infos["codex"].Usable)
-	assert.Equal(t, RuntimeInfo{Name: "qwen", Why: "only a child session may run Qwen today"}, infos["qwen"])
+	assert.Equal(t, RuntimeInfo{Name: "qwen", State: runtimeHard, Why: "only a child session may run Qwen today"}, infos["qwen"])
 	assert.Len(t, h.called(cmdid.AgentsModels), 1)
 	e.Runtimes(t.Context(), execWS, "")
 	assert.Len(t, h.called(cmdid.AgentsModels), 1)
 
 	h.models["agents"] = []map[string]any{{"agent": "codex", "state": "ready", "blocked": "Codex can't run here: this repo has Tool call gates"}}
 	gated := byName(e.Runtimes(t.Context(), execWS, "/gated"))
-	assert.False(t, gated["codex"].Usable)
-	assert.Equal(t, "Codex can't run here: this repo has Tool call gates", gated["codex"].Why)
+	assert.Equal(t, RuntimeInfo{Name: "codex", State: runtimeHard, Why: "Codex can't run here: this repo has Tool call gates"}, gated["codex"])
 	assert.Equal(t, "/gated", h.called(cmdid.AgentsModels)[1].Args["root"])
+}
+
+func TestRuntimeStateSaysWhatAPassMayDoWithIt(t *testing.T) {
+	for agentState, want := range map[string]string{
+		"sign in":       runtimeSignIn,
+		"failed":        runtimeSignIn,
+		"not installed": runtimeInstall,
+		"installing":    runtimeReady,
+		"signing in":    runtimeReady,
+		"a new state":   runtimeReady,
+	} {
+		infos := runtimesOf(modelsReply{Agents: []modelsAgent{{Agent: "codex", State: agentState}}})
+		assert.Equal(t, want, runtimeInfo(infos, "codex").State, agentState)
+	}
+	assert.Equal(t, runtimeReady, runtimeInfo(runtimesOf(modelsReply{}), "codex").State)
 }
 
 func TestNoOtherFileCallsAgentsOrGit(t *testing.T) {
@@ -414,7 +456,7 @@ func TestAnswerToAQuestionUsesTheFormFieldKey(t *testing.T) {
 	assert.Len(t, h.called(cmdid.AgentsAnswer), 1)
 }
 
-func TestLimitSurvivesARestart(t *testing.T) {
+func TestLimitOfTheRuntimeOutlivesItsRunAndARestart(t *testing.T) {
 	h := newFakeAgentsHost()
 	e := newTestExecutor(t, h)
 	_, err := e.StartStep(t.Context(), step("fs_a", "fc_1"))
@@ -424,13 +466,17 @@ func TestLimitSurvivesARestart(t *testing.T) {
 	e.busEvent(t.Context(), changed(sessionOf("fs_a")))
 	require.False(t, e.Capacity(runtimeClaude).Free)
 
-	again := newTestExecutor(t, h)
-	assert.True(t, again.Capacity(runtimeClaude).Free)
-	require.NoError(t, again.subscribe(t.Context(), noSubscriptions{}, 0))
-	testutil.Eventually(t, func() bool {
-		c := again.Capacity(runtimeClaude)
-		return !c.Free && c.LimitUntil != nil && until.Equal(*c.LimitUntil)
-	}, 5*time.Second)
+	h.setRow(sessionOf("fs_a"), map[string]any{"status": agentsapi.StatusClosed})
+	e.busEvent(t.Context(), changed(sessionOf("fs_a")))
+	rec, _ := e.recordOf("fs_a")
+	require.True(t, rec.Ended)
+	assert.False(t, e.Capacity(runtimeClaude).Free)
+
+	c := newTestExecutor(t, h).Capacity(runtimeClaude)
+	assert.False(t, c.Free)
+	require.NotNil(t, c.LimitUntil)
+	assert.True(t, until.Equal(*c.LimitUntil))
+	assert.True(t, newTestExecutor(t, h).Capacity(runtimeCodex).Free)
 }
 
 func TestOnlyAnErrorTurnThatDoesNotContinueBecomesAFailedEvent(t *testing.T) {

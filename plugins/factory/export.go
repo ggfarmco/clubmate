@@ -85,6 +85,8 @@ type fileStep struct {
 	Column string `json:"column"`
 	Kind   string `json:"kind,omitempty"`
 	Code   bool   `json:"code,omitempty"`
+
+	SameAgentAs string `json:"sameAgentAs,omitempty"`
 }
 
 type fileGate struct {
@@ -202,7 +204,7 @@ func exportBoard(b Board, refs []Agent) boardFile {
 		OutsideWakeCap: b.OutsideWakeCap,
 	}
 	for _, s := range b.Steps {
-		out.Steps = append(out.Steps, fileStep{ID: s.ID, Title: s.Title, Role: s.Role, Column: s.Column, Kind: s.Kind, Code: s.Code})
+		out.Steps = append(out.Steps, fileStep{ID: s.ID, Title: s.Title, Role: s.Role, Column: s.Column, Kind: s.Kind, Code: s.Code, SameAgentAs: s.SameAgentAs})
 		if s.Gate != nil {
 			out.Gates = append(out.Gates, exportGate(s.ID, *s.Gate, refs))
 		}
@@ -274,6 +276,7 @@ func (r *resolver) steps(b fileBoard) ([]Step, error) {
 	for _, fs := range b.Steps {
 		steps = append(steps, Step{
 			ID: fs.ID, Title: cmp.Or(strings.TrimSpace(fs.Title), fs.ID), Role: fs.Role, Column: fs.Column, Kind: fs.Kind, Code: fs.Code,
+			SameAgentAs: fs.SameAgentAs,
 		})
 	}
 	gated := map[string]bool{}

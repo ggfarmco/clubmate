@@ -76,6 +76,7 @@ type stepArg struct {
 	GateAfter   string   `json:"gateAfter"`
 	GateTo      Address  `json:"gateTo"`
 	GateFinal   bool     `json:"gateFinal"`
+	SameAgentAs string   `json:"sameAgentAs"`
 }
 
 type sourceArg struct {
@@ -123,6 +124,9 @@ func (a *app) writeBoard(ctx context.Context, ws string, args boardWriteArgs, st
 		next.Pending = nil
 		args.apply(&next, steps)
 		if err := checkBoard(next); err != nil {
+			return err
+		}
+		if err := a.store.checkNewAgentRefs(ws, *b, next); err != nil {
 			return err
 		}
 		if b.Live || b.Version > 0 {
@@ -339,6 +343,25 @@ func checkSteps(b Board) error {
 		if err := checkGate(s); err != nil {
 			return err
 		}
+		if err := checkSameAgent(b, s); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkSameAgent(b Board, s Step) error {
+	if s.SameAgentAs == "" {
+		return nil
+	}
+	other, ok := stepOf(b, s.SameAgentAs)
+	switch {
+	case s.SameAgentAs == s.ID:
+		return fmt.Errorf("invalid_params: step %s: sameAgentAs names the step itself", s.ID)
+	case !ok:
+		return fmt.Errorf("invalid_params: step %s: sameAgentAs names the step %q the board does not have", s.ID, s.SameAgentAs)
+	case other.Role != s.Role:
+		return fmt.Errorf("invalid_params: step %s: sameAgentAs names the step %s of another role", s.ID, s.SameAgentAs)
 	}
 	return nil
 }
@@ -419,7 +442,7 @@ func (args boardWriteArgs) steps() ([]Step, error) {
 	}
 	out := make([]Step, 0, len(*args.Steps))
 	for _, in := range *args.Steps {
-		s := Step{ID: in.ID, Title: cmp.Or(strings.TrimSpace(in.Title), in.ID), Role: in.Role, Column: in.Column, Kind: in.Kind, Code: in.Code}
+		s := Step{ID: in.ID, Title: cmp.Or(strings.TrimSpace(in.Title), in.ID), Role: in.Role, Column: in.Column, Kind: in.Kind, Code: in.Code, SameAgentAs: in.SameAgentAs}
 		if in.GateDecider != "" || len(in.GateWhen) > 0 || in.GateAfter != "" || in.GateTo != "" || in.GateFinal {
 			s.Gate = &Gate{Decider: in.GateDecider, When: slices.Clone(in.GateWhen), Final: in.GateFinal}
 		}

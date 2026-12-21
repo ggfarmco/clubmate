@@ -27,6 +27,11 @@ const (
 
 	whereLocal = "local"
 
+	runtimeReady   = "ready"
+	runtimeInstall = "install"
+	runtimeHard    = "hard"
+	runtimeSignIn  = "signIn"
+
 	actionRevealSession = "revealSession"
 	actionOpenSession   = "openSession"
 )
@@ -43,6 +48,7 @@ type Executor interface {
 	Capacity(runtime string) CapacityState
 	Runtimes(ctx context.Context, ws, repo string) []RuntimeInfo
 	Land(ctx context.Context, run, into string) error
+	Stop(ctx context.Context, run string) error
 	Events() <-chan ExecEvent
 	RunOf(session string) (string, bool)
 	SetNeeds(ctx context.Context, ws string, needs []Need) error
@@ -132,6 +138,7 @@ type RuntimeInfo struct {
 	Efforts []string `json:"efforts,omitempty"`
 	Default string   `json:"default"`
 	Usable  bool     `json:"usable"`
+	State   string   `json:"state,omitempty"`
 	Why     string   `json:"why,omitempty"`
 }
 
