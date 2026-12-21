@@ -22,7 +22,9 @@ import (
 const (
 	ID            = "claude"
 	Package       = "@agentclientprotocol/claude-agent-acp"
-	Version       = "0.118.1"
+	Version       = "0.119.0"
+	SDK           = "@anthropic-ai/claude-agent-sdk"
+	SDKVersion    = "0.3.354"
 	Bin           = "claude-agent-acp"
 	Dir           = "claude-acp"
 	APIKeyEnv     = "ANTHROPIC_API_KEY"
@@ -38,7 +40,7 @@ const (
 )
 
 var (
-	npmPackage  = npm.Package{Name: Package, Version: Version, Bin: Bin, Label: label}
+	npmPackage  = npm.Package{Name: Package, Version: Version, Bin: Bin, Label: label, Overrides: map[string]string{SDK: SDKVersion}}
 	arms        = []string{"opus", "sonnet"}
 	settled     = map[string]string{"fix": "sonnet", "ui-check": "sonnet"}
 	shortModels = map[string]string{"opus": "opus", "sonnet": "son", "haiku": "hai"}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,10 +26,19 @@ const (
 var kegs = []string{"/opt/homebrew/opt/node@22/bin/node", "/usr/local/opt/node@22/bin/node"}
 
 type Package struct {
-	Name    string
-	Version string
-	Bin     string
-	Label   string
+	Name      string
+	Version   string
+	Bin       string
+	Label     string
+	Overrides map[string]string
+}
+
+func (p Package) stamp() string {
+	parts := []string{p.Version}
+	for _, name := range slices.Sorted(maps.Keys(p.Overrides)) {
+		parts = append(parts, name+"@"+p.Overrides[name])
+	}
+	return strings.Join(parts, " ")
 }
 
 type VersionError struct {
@@ -111,7 +121,7 @@ func Install(ctx context.Context, prefix string, p Package, env []string, instal
 	}
 	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 	pkgDir := filepath.Join(prefix, "node_modules", filepath.FromSlash(p.Name))
-	if !installed(prefix, pkgDir, p.Version) {
+	if !installed(prefix, pkgDir, p) {
 		installing(true)
 		err := reinstall(ctx, prefix, p, env)
 		installing(false)
@@ -131,16 +141,16 @@ func Install(ctx context.Context, prefix string, p Package, env []string, instal
 }
 
 func Installed(prefix string, p Package) bool {
-	return installed(prefix, filepath.Join(prefix, "node_modules", filepath.FromSlash(p.Name)), p.Version)
+	return installed(prefix, filepath.Join(prefix, "node_modules", filepath.FromSlash(p.Name)), p)
 }
 
-func installed(prefix, pkgDir, version string) bool {
+func installed(prefix, pkgDir string, p Package) bool {
 	marker, err := os.ReadFile(filepath.Join(prefix, Marker))
-	if err != nil || string(marker) != version {
+	if err != nil || string(marker) != p.stamp() {
 		return false
 	}
 	manifest, err := readPackage(pkgDir)
-	return err == nil && manifest.Version == version
+	return err == nil && manifest.Version == p.Version
 }
 
 func reinstall(ctx context.Context, prefix string, p Package, env []string) error {
@@ -150,10 +160,19 @@ func reinstall(ctx context.Context, prefix string, p Package, env []string) erro
 	if err := os.MkdirAll(prefix, 0o700); err != nil {
 		return err
 	}
+	if len(p.Overrides) > 0 {
+		root, err := json.Marshal(map[string]any{"overrides": p.Overrides})
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(prefix, "package.json"), root, 0o600); err != nil {
+			return err
+		}
+	}
 	if err := npmInstall(ctx, prefix, p, env); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(prefix, Marker), []byte(p.Version), 0o600)
+	return os.WriteFile(filepath.Join(prefix, Marker), []byte(p.stamp()), 0o600)
 }
 
 func npmInstall(ctx context.Context, prefix string, p Package, env []string) error {
