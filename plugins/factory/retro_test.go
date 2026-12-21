@@ -130,10 +130,7 @@ func TestRetroAppliesAtOnceAndUndoRestores(t *testing.T) {
 	assert.True(t, notes[1].New)
 	assert.Equal(t, "new fact", notes[1].Text)
 	assert.Equal(t, "removed: stale fact", e.lastEntry(c.ID).Why)
-	posts := e.host.posted()
-	require.Len(t, posts, 1)
-	assert.Equal(t, "notify.post", posts[0].Method)
-	assert.Equal(t, "Retro on #1 Pick a store changed 3 notes · Developer 1 new", posts[0].Params.(map[string]any)["message"])
+	assert.Equal(t, "changed 3 notes · Developer 1 new", e.lastEntry(c.ID).Text)
 	_, err = e.applyRetro(run, retroApplyArgs{Agent: dev.ID, Card: c.ID})
 	require.ErrorIs(t, err, errRetroApplied)
 
@@ -145,6 +142,44 @@ func TestRetroAppliesAtOnceAndUndoRestores(t *testing.T) {
 	restored := e.memory(dev.ID)
 	require.Len(t, restored, 1)
 	assert.Equal(t, Note{ID: old.ID, Text: "old fact", Source: "you", At: restored[0].At}, restored[0])
+}
+
+func TestRetrosOfACardPostOneRowThatOpensTheCard(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	dev := e.developer("Dev")
+	c := e.card(b, "done", "Ship it", time.Now())
+	unlock := e.a.store.lock(testWS)
+	require.NoError(t, e.a.store.setPastLocked(t.Context(), testWS, c.ID, pastRun{Run: "fs_dev", Step: "dev", Agent: agentAddress(dev.ID)}))
+	unlock()
+	require.NoError(t, e.a.startRetros(t.Context(), testWS, c))
+	e.starts(2)
+	var own, team string
+	for _, rec := range e.a.store.retroList(testWS) {
+		if rec.Team {
+			team = rec.Run
+			continue
+		}
+		own = rec.Run
+	}
+
+	_, err := e.applyRetro(own, retroApplyArgs{Card: c.ID, Add: []string{"one", "two"}})
+	require.NoError(t, err)
+	testutil.Never(t, func() bool { return len(e.host.posted()) > 0 }, quietTime)
+	e.restart()
+	e.fx.Push(ExecEvent{Kind: execEnded, Workspace: testWS, Card: c.ID, Run: team})
+
+	testutil.Eventually(t, func() bool {
+		rec, _ := e.a.store.retro(testWS, e.a.store.retroList(testWS)[0].Run)
+		return rec.Posted
+	}, waitFor)
+	e.restart()
+	testutil.Never(t, func() bool { return len(e.host.posted()) > 1 }, quietTime)
+	assert.Equal(t, []hostPost{{Method: "notify.post", Params: map[string]any{
+		"workspaceId": testWS, "title": "Factory", "kind": "info",
+		"message": "Nothing to do: the agents updated 2 memory notes after card #1 Ship it",
+		"open":    map[string]string{"section": "factory", "page": "card:" + c.ID},
+	}}}, e.host.posted())
 }
 
 func TestMemoryNotesSurviveARestart(t *testing.T) {

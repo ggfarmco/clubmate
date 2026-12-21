@@ -597,6 +597,7 @@ func (a *app) pass(ctx context.Context, ws string) {
 		fmt.Fprintf(os.Stderr, "factory: pull %s: %v\n", ws, err)
 	}
 	a.startPending(ctx, ws)
+	a.postRetros(ws)
 	a.deliverHeld(ctx, ws)
 	if err := a.landPass(ctx, ws); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: land %s: %v\n", ws, err)

@@ -67,6 +67,8 @@ type Retro struct {
 	Started bool      `json:"started,omitempty"`
 	Applied bool      `json:"applied,omitempty"`
 	Done    bool      `json:"done,omitempty"`
+	Changed int       `json:"changed,omitempty"`
+	Posted  bool      `json:"posted,omitempty"`
 }
 
 type memoryNoteArgs struct {
@@ -310,6 +312,7 @@ func (a *app) retroEnded(ctx context.Context, ev ExecEvent) {
 		fmt.Fprintf(os.Stderr, "factory: close retro %s: %v\n", ev.Run, err)
 		return
 	}
+	a.poke(ev.Workspace)
 	if rec.Applied {
 		return
 	}
@@ -381,7 +384,7 @@ func retroApplyCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		if r.Applied {
 			return errRetroApplied
 		}
-		r.Applied, r.Done = true, true
+		r.Applied, r.Done, r.Changed = true, true, res.count()
 		return nil
 	}); err != nil {
 		return nil, err
@@ -393,12 +396,10 @@ func retroApplyCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		}
 	}
 	entry := Entry{Kind: entryRetro, By: rec.By, Step: retroStep, Run: run, Text: res.summary(agents), Why: res.removedText()}
+	a.poke(ws)
 	stored, err := a.record(ctx, ws, c, []Entry{entry})
 	if err != nil {
 		return nil, err
-	}
-	if res.count() > 0 {
-		a.notifyRetro(ctx, ws, c, res.summary(agents))
 	}
 	return retroApplyReply{Changed: res.count(), Entry: stored[0], Agents: a.viewAgents(agents)}, nil
 }
@@ -601,18 +602,80 @@ func (r applied) removedText() string {
 	return "removed: " + strings.Join(r.Removed, "; ")
 }
 
-func (a *app) notifyRetro(ctx context.Context, ws string, c Card, summary string) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notifyTimeout)
+func (a *app) postRetros(ws string) {
+	for _, batch := range a.unpostedRetros(ws) {
+		first := batch[0]
+		a.launchAsync(ws, "retro-post/"+first.Run, func(ctx context.Context) error {
+			return a.postRetro(ctx, ws, first.Run)
+		}, func(error, int) {})
+	}
+}
+
+func (a *app) unpostedRetros(ws string) [][]Retro {
+	var keys []string
+	batches := map[string][]Retro{}
+	for _, r := range a.store.retroList(ws) {
+		key := r.Run
+		if r.Auto {
+			key = r.Card
+		}
+		if _, ok := batches[key]; !ok {
+			keys = append(keys, key)
+		}
+		batches[key] = append(batches[key], r)
+	}
+	var out [][]Retro
+	for _, key := range keys {
+		batch := batches[key]
+		open := slices.ContainsFunc(batch, func(r Retro) bool { return !r.Done })
+		posted := slices.ContainsFunc(batch, func(r Retro) bool { return r.Posted })
+		if !open && !posted && changedNotes(batch) > 0 {
+			out = append(out, batch)
+		}
+	}
+	return out
+}
+
+func (a *app) postRetro(ctx context.Context, ws, run string) error {
+	batches := a.unpostedRetros(ws)
+	i := slices.IndexFunc(batches, func(b []Retro) bool { return b[0].Run == run })
+	if i < 0 {
+		return nil
+	}
+	c, ok := a.store.card(ws, batches[i][0].Card)
+	if !ok {
+		return nil
+	}
+	postCtx, cancel := context.WithTimeout(ctx, notifyTimeout)
 	defer cancel()
 	req := map[string]any{
 		"workspaceId": ws,
 		"title":       notifyTitle,
 		"kind":        notifyKind,
-		"message":     "Retro on " + cardTitle(c) + " " + summary,
+		"message":     retroMessage(c, changedNotes(batches[i])),
+		"open":        map[string]string{"section": factorySection, "page": cardPage(c.ID)},
 	}
-	if err := a.host.Call(ctx, "notify.post", req, nil); err != nil {
-		fmt.Fprintf(os.Stderr, "factory: notify retro on card %s: %v\n", c.ID, err)
+	if err := a.host.Call(postCtx, notifyPostMethod, req, nil); err != nil {
+		return fmt.Errorf("notify: %w", err)
 	}
+	_, err := a.store.updateRetro(ctx, ws, run, func(r *Retro) { r.Posted = true })
+	return err
+}
+
+func changedNotes(batch []Retro) int {
+	n := 0
+	for _, r := range batch {
+		n += r.Changed
+	}
+	return n
+}
+
+func retroMessage(c Card, n int) string {
+	notes := "notes"
+	if n == 1 {
+		notes = "note"
+	}
+	return fmt.Sprintf("Nothing to do: the agents updated %d memory %s after card %s", n, notes, cardTitle(c))
 }
 
 func (a *app) transcriptAction(run string) (sdui.Action, string) {
