@@ -14,6 +14,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/agent"
 )
 
 const (
@@ -36,11 +37,14 @@ const (
 	limitNoJob       = "Stopped by the usage limit; could not schedule the continue"
 	limitWord        = "resumes %s"
 	limitLine        = "Stopped by the usage limit · resumes %s"
+	retryDateLayout  = "Jan 2 2006"
+	retryClockLayout = "3:04 PM"
 )
 
 var (
 	limitTextPrefixes = []string{"You've hit your", "You've reached your"}
 	limitResetRe      = regexp.MustCompile(`resets (?:([A-Z][a-z]{2}) (\d{1,2}) at )?(\d{1,2})(?::(\d{2}))?\s?(am|pm)(?: \(([^)]+)\))?`)
+	limitRetryRe      = regexp.MustCompile(`[Tt]ry again at (?:([A-Z][a-z]{2} \d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}:\d{2} [AP]M)`)
 )
 
 type limitWait struct {
@@ -73,7 +77,13 @@ type cronJobRef struct {
 }
 
 func limitReset(f turnFailure, usage usageState, now time.Time) (time.Time, bool) {
-	if f.kind != failureQuota || !slices.ContainsFunc(limitTextPrefixes, func(p string) bool { return strings.HasPrefix(f.title, p) }) {
+	if f.kind != failureQuota {
+		return time.Time{}, false
+	}
+	if at, ok := parseLimitRetry(f.title, now); ok {
+		return at, true
+	}
+	if !slices.ContainsFunc(limitTextPrefixes, func(p string) bool { return strings.HasPrefix(f.title, p) }) {
 		return time.Time{}, false
 	}
 	if at, ok := parseLimitReset(f.title, now); ok {
@@ -131,6 +141,26 @@ func parseLimitReset(text string, now time.Time) (time.Time, bool) {
 	return at, true
 }
 
+func parseLimitRetry(text string, now time.Time) (time.Time, bool) {
+	m := limitRetryRe.FindStringSubmatch(text)
+	if m == nil {
+		return time.Time{}, false
+	}
+	day := now.Local().Format(retryDateLayout)
+	if m[1] != "" {
+		day = m[1] + " " + m[2]
+	}
+	at, err := time.ParseInLocation(retryDateLayout+" "+retryClockLayout, day+" "+m[3], time.Local)
+	return at, err == nil
+}
+
+func (a *app) limitUsage(agentID string) usageState {
+	if ag, ok := agent.Get(agentID); !ok || !agent.Can(ag).Usage {
+		return usageState{}
+	}
+	return a.usage.snapshot()
+}
+
 type limitPlan struct {
 	prev   *limitWait
 	wait   *limitWait
@@ -144,7 +174,7 @@ func (a *app) planLimitWait(s *session, err error, stopped bool) limitPlan {
 	if err == nil || !typed || stopped || rec.Night != "" {
 		return plan
 	}
-	reset, ok := limitReset(f, a.usage.snapshot(), time.Now())
+	reset, ok := limitReset(f, a.limitUsage(rec.Agent), time.Now())
 	if !ok {
 		return plan
 	}

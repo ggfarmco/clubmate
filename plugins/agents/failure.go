@@ -28,6 +28,8 @@ const (
 	failureShutdown  = "worker_shutdown"
 
 	internalErrorPrefix = "Internal error: "
+	codexUsageLimit     = `"usageLimitExceeded"`
+	codexLimitTitle     = "The Codex account has reached its usage limit."
 	newSessionHint      = "Start a new session or hand this one off to continue."
 
 	recoverSignIn     = "signin"
@@ -143,6 +145,11 @@ func classifyFailure(err error) (turnFailure, bool) {
 	text := strings.TrimPrefix(detail, internalErrorPrefix)
 	if slices.ContainsFunc(usageLimitPrefixes, func(p string) bool { return strings.HasPrefix(text, p) }) {
 		return turnFailure{kind: failureQuota, title: text, detail: detail}, true
+	}
+	var codex acp.CodexErrorData
+	if json.Unmarshal(rpcErr.Data, &codex) == nil && string(codex.CodexErrorInfo) == codexUsageLimit {
+		title := cmp.Or(firstLine(codex.Message), codexLimitTitle)
+		return turnFailure{kind: failureQuota, title: title, detail: title}, true
 	}
 	if i := slices.IndexFunc(textKinds, func(k textKind) bool { return strings.Contains(rpcErr.Message, k.text) }); i >= 0 {
 		return policyFailure(textKinds[i].kind, detail), true

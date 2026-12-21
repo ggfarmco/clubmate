@@ -134,3 +134,35 @@ func TestContinuedChildWakesItsParent(t *testing.T) {
 	testutil.Eventually(t, func() bool { return len(f.promptsTo(t, parentID, "[Clubmate] Child")) > 0 }, wait)
 	assert.Contains(t, f.promptsTo(t, parentID, "[Clubmate] Child")[0], "waiting")
 }
+
+func TestCodexUsageLimitWaitsForItsOwnReset(t *testing.T) {
+	t.Parallel()
+	reset := time.Now().Add(48 * time.Hour).Truncate(time.Minute)
+	limited := func(retry string) map[string]any {
+		return map[string]any{"message": "You've hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again " + retry + ".", "codexErrorInfo": "usageLimitExceeded"}
+	}
+	claudeFull := map[string]any{"sessionUpdate": "usage_update", "_meta": map[string]any{"_claude/rateLimit": map[string]any{
+		"unifiedWindows": map[string]any{"five_hour": map[string]any{"utilization": 1, "resetsAt": time.Now().Add(time.Hour).Unix(), "status": "rejected"}},
+	}}}
+	f := startCodex(t, map[string]any{"prompt": []map[string]any{
+		{"match": "build it", "fail": "Internal error", "data": limited("at " + reset.Format("Jan 2th, 2006 3:04 PM"))},
+		{"match": "fix it", "update": claudeFull},
+		{"match": "fix it", "fail": "Internal error", "data": limited("later")},
+	}}, testutil.BuildPluginDir(t, "clubmate/plugins/cron", "plugins/cron/plugin.json"))
+	workspace := f.workspace(t, newRepo(t))
+	dated, undated := f.newCodex(t, workspace), f.newCodex(t, workspace)
+
+	f.prompt(t, workspace, dated, "build it")
+	f.prompt(t, workspace, undated, "fix it")
+
+	rec := f.waitRecord(t, workspace, dated, "a scheduled wait", func(r record) bool { return r.LimitWait != nil && r.LimitWait.Job != "" })
+	at, err := time.Parse(time.RFC3339Nano, rec.LimitWait.At)
+	require.NoError(t, err)
+	assert.WithinDuration(t, reset.Add(90*time.Second), at, 0)
+	assert.Equal(t, "paused", rec.Group)
+	assert.Empty(t, f.promptsTo(t, f.agentID(t, workspace, dated), "Your previous reply ended with an error"))
+
+	rec = f.waitStatus(t, workspace, undated, "error")
+	assert.Nil(t, rec.LimitWait)
+	assert.Contains(t, rec.Error, "You've hit your usage limit")
+}

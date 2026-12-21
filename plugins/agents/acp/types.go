@@ -397,6 +397,11 @@ type ErrorData struct {
 	ErrorKind string `json:"errorKind"`
 }
 
+type CodexErrorData struct {
+	Message        string          `json:"message"`
+	CodexErrorInfo json.RawMessage `json:"codexErrorInfo"`
+}
+
 type ContentBlock struct {
 	Type     string                `json:"type"`
 	Text     string                `json:"text,omitempty"`
