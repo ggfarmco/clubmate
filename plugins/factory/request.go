@@ -239,25 +239,25 @@ func (s *store) request(ws, id string) (Request, bool) {
 }
 
 func (s *store) requestsOf(ws, card string) []Request {
-	var out []Request
-	for _, r := range s.allRequests(ws) {
-		if r.Card == card {
-			out = append(out, r)
-		}
-	}
-	return out
+	return s.requestsWhere(ws, func(r Request) bool { return r.Card == card })
 }
 
 func (s *store) allRequests(ws string) []Request {
+	return s.requestsWhere(ws, func(Request) bool { return true })
+}
+
+func (s *store) requestsWhere(ws string, keep func(Request) bool) []Request {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	st := s.state[ws]
 	if st == nil {
 		return nil
 	}
-	out := make([]Request, 0, len(st.requests))
+	var out []Request
 	for _, r := range st.requests {
-		out = append(out, r.clone())
+		if keep(r) {
+			out = append(out, r.clone())
+		}
 	}
 	slices.SortFunc(out, func(x, y Request) int {
 		return cmp.Or(x.Created.Compare(y.Created), cmp.Compare(x.ID, y.ID))

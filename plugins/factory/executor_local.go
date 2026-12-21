@@ -851,7 +851,7 @@ func (e *localExecutor) diffOnce(card string) {
 	if !ok || rec.Worktree == "" {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), diffTimeout)
+	ctx, cancel := context.WithTimeout(e.ctx, diffTimeout)
 	defer cancel()
 	tip, err := e.git(ctx, rec.Worktree, "rev-parse", "HEAD")
 	if err != nil {

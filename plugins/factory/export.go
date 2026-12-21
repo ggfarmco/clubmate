@@ -37,6 +37,7 @@ var (
 	errOutsideFolders  = errors.New("the path is outside the workspace folders")
 	errExportName      = fmt.Errorf("invalid_params: the file name must end with %s", exportExtension)
 	errNotRegular      = errors.New("invalid_params: the path is not a regular file")
+	errNotExport       = errors.New("invalid_params: the file exists and is not a Factory board file: it is not overwritten")
 )
 
 type exportArgs struct {
@@ -391,8 +392,24 @@ func (a *app) writablePath(ctx context.Context, ws, path string) (string, error)
 		return "", err
 	case !info.Mode().IsRegular():
 		return "", errNotRegular
+	case !isBoardFile(target, info.Size()):
+		return "", errNotExport
 	}
 	return target, nil
+}
+
+func isBoardFile(path string, size int64) bool {
+	if size > maxImportBytes {
+		return false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var probe struct {
+		Factory int `json:"factory"`
+	}
+	return json.Unmarshal(raw, &probe) == nil && probe.Factory != 0
 }
 
 func (a *app) readablePath(ctx context.Context, ws, path string, confine bool) (string, error) {

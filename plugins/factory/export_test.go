@@ -202,6 +202,31 @@ func TestExportWritesInsideAWorkspaceFolderOnly(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(elsewhere, "board.json"))
 }
 
+func TestExportOverwritesOnlyAnEarlierExport(t *testing.T) {
+	a := newTestApp(t)
+	folder := t.TempDir()
+	a.folders = func(context.Context, string) []string { return []string{folder} }
+	b := a.testBoard(t)
+	settings := filepath.Join(folder, "settings.json")
+	require.NoError(t, os.WriteFile(settings, []byte(`{"permissions":{"deny":["Bash"]}}`), 0o644))
+	earlier := filepath.Join(folder, "board.json")
+	require.NoError(t, os.WriteFile(earlier, []byte(`{"factory":1,"board":{"title":"old"}}`), 0o644))
+
+	args := exportArgs{Board: b.ID, Path: "settings.json"}
+	_, err := exportCommand(a, t.Context(), agentCmd(args), args)
+	require.ErrorIs(t, err, errNotExport)
+	kept, err := os.ReadFile(settings)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"permissions":{"deny":["Bash"]}}`, string(kept))
+
+	args.Path = "board.json"
+	_, err = exportCommand(a, t.Context(), agentCmd(args), args)
+	require.NoError(t, err)
+	written, err := os.ReadFile(earlier)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(a.exportJSON(t, b.ID)), string(written))
+}
+
 func TestExportNeverHoldsCards(t *testing.T) {
 	a := newTestApp(t)
 	b := a.testBoard(t)

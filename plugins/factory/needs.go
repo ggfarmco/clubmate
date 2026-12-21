@@ -75,6 +75,9 @@ func (a *app) needList(ws string) []Need {
 }
 
 func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
+	if c.State == stateDone || c.State == stateWontDo {
+		return Need{}, false
+	}
 	step, _ := stepOf(b, c.Step)
 	stepTitle := cmp.Or(step.Title, c.Step)
 	reqs := a.store.requestsOf(ws, c.ID)
@@ -93,8 +96,6 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		}
 	case c.State == stateCapReached:
 		what = "the round cap of " + stepTitle + " is reached: pick the next step"
-	case c.State == stateDone || c.State == stateWontDo:
-		return Need{}, false
 	default:
 		if r, ok := givenBack(reqs); ok {
 			gate, _ := stepOf(b, r.Step)
