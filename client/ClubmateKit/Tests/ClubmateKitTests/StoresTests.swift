@@ -55,6 +55,20 @@ final class StoresTests: XCTestCase {
         await client.close()
     }
 
+    func testFactoryCardWidthSurvivesARestart() async throws {
+        let client = try await startCore()
+        let workspace = try await client.createWorkspace(name: "demo")
+        let first = WorkspaceUIStore(client: client, workspaceID: workspace.id)
+        try await first.start()
+        first.factoryCardWidth = 460
+        await first.stop()
+        let second = WorkspaceUIStore(client: client, workspaceID: workspace.id)
+        try await second.start()
+        XCTAssertEqual(second.factoryCardWidth, 460)
+        await second.stop()
+        await client.close()
+    }
+
     func testShownSectionWinsOverSaved() async throws {
         let client = try await startCore()
         let workspace = try await client.createWorkspace(name: "demo")

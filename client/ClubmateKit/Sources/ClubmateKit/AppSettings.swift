@@ -46,7 +46,15 @@ public enum SidebarDrawer {
 
 public enum FactorySection {
     public static let id = "factory"
-    public static let mainWidth: Double = 320
+    public static let cardMinWidth: Double = 320
+    public static let cardMaxWidth: Double = 540
+    public static let cardShare: Double = 0.4
+
+    public static func cardWidth(main: Double, gap: Double, saved: Double?) -> Double {
+        let room = max(cardMinWidth, main - gap - ChatColumn.minWidth)
+        guard let saved else { return min(max((cardShare * main).rounded(), cardMinWidth), cardMaxWidth, room) }
+        return min(max(saved, cardMinWidth), room)
+    }
 }
 
 public enum ChatColumn {

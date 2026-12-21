@@ -20,7 +20,7 @@ struct ScreenView: View {
             let width = geo.size.width
             let voiceColumn = voiceShown(width)
             let column = voiceColumn ? nil : store.columnSlot
-            let fit = voiceColumn ? ColumnFit.beside(ScreenRules.voiceColumnWidth) : column.map { ScreenRules.column($0, width: Double(width), gap: Double(gap), aside: store.asideWidth, chat: store.chatWidth) }
+            let fit = voiceColumn ? ColumnFit.beside(ScreenRules.voiceColumnWidth) : column.map { ScreenRules.column($0, width: Double(width), gap: Double(gap), aside: store.asideWidth, chat: store.chatWidth, card: store.factoryCardWidth) }
             let leading = column.map { ScreenRules.edge(of: $0) == .leading } ?? false
             ZStack(alignment: .trailing) {
                 HStack(spacing: 0) {
@@ -203,6 +203,10 @@ private struct ColumnPane: View {
         slot == AgentsSection.asideSlot
     }
 
+    private var factory: Bool {
+        slot == ChatColumn.slot(for: FactorySection.id)
+    }
+
     private var side: CGFloat? {
         guard case .beside(let side) = fit else { return nil }
         return dragWidth ?? CGFloat(side)
@@ -247,7 +251,7 @@ private struct ColumnPane: View {
     }
 
     @ViewBuilder private var handle: some View {
-        if aside {
+        if aside || factory {
             Color.clear
                 .frame(width: gap)
                 .contentShape(Rectangle())
@@ -265,11 +269,16 @@ private struct ColumnPane: View {
             .onChanged { drag in
                 let start = dragStart ?? side ?? 0
                 dragStart = start
-                guard case .beside(let next) = ScreenRules.column(slot, width: Double(width), gap: Double(gap), aside: Double(start - drag.translation.width)) else { return }
-                dragWidth = CGFloat(next)
+                let next = factory
+                    ? ScreenRules.column(slot, width: Double(width), gap: Double(gap), card: Double(width - gap - start - drag.translation.width))
+                    : ScreenRules.column(slot, width: Double(width), gap: Double(gap), aside: Double(start - drag.translation.width))
+                guard case .beside(let column) = next else { return }
+                dragWidth = CGFloat(column)
             }
-            .onEnded { [store] _ in
-                if let dragWidth { store.asideWidth = Double(dragWidth) }
+            .onEnded { [store, factory, width, gap] _ in
+                if let dragWidth {
+                    if factory { store.factoryCardWidth = Double(width - gap - dragWidth) } else { store.asideWidth = Double(dragWidth) }
+                }
                 dragStart = nil
                 dragWidth = nil
             }

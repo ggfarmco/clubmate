@@ -149,16 +149,27 @@ final class ScreenRulesTests: XCTestCase {
         XCTAssertTrue(ScreenRules.voiceColumnFits(CodeSection.id, width: 1010, gap: 8))
     }
 
-    func testFactoryColumnIsLeadingAndWide() {
+    func testFactoryColumnIsLeading() {
         let slot = ChatColumn.slot(for: FactorySection.id)
 
         XCTAssertEqual(ScreenRules.edge(of: slot), .leading)
-        XCTAssertEqual(ScreenRules.column(slot, width: 1200, gap: 8), .beside(1200 - 8 - 320))
-        XCTAssertEqual(ScreenRules.column(slot, width: 640 + 8, gap: 8), .beside(320))
-        XCTAssertEqual(ScreenRules.column(slot, width: 600, gap: 8), .sheet(ChatColumn.defaultWidth))
-        XCTAssertFalse(ScreenRules.chatFits(FactorySection.id, width: 600, gap: 8))
         XCTAssertEqual(ScreenRules.step(.sidebar, by: 1, sidebar: true, column: true, leading: true), .column)
         XCTAssertEqual(ScreenRules.step(.column, by: 1, sidebar: true, column: true, leading: true), .main)
+    }
+
+    func testFactoryCardWidth() {
+        let slot = ChatColumn.slot(for: FactorySection.id)
+        let session = { (width: Double, card: Double?) in ScreenRules.column(slot, width: width, gap: 8, card: card) }
+
+        XCTAssertEqual(session(744, nil), .beside(744 - 8 - 320))
+        XCTAssertEqual(session(1024, nil), .beside(1024 - 8 - 410))
+        XCTAssertEqual(session(1184, nil), .beside(1184 - 8 - 474))
+        XCTAssertEqual(session(1472, nil), .beside(1472 - 8 - 540))
+        XCTAssertEqual(session(620, nil), .sheet(ChatColumn.defaultWidth))
+        XCTAssertEqual(session(1184, 460), .beside(1184 - 8 - 460))
+        XCTAssertEqual(session(1024, 900), .beside(ChatColumn.minWidth))
+        XCTAssertEqual(session(1184, 100), .beside(1184 - 8 - 320))
+        XCTAssertFalse(ScreenRules.chatFits(FactorySection.id, width: 600, gap: 8))
     }
 
     func testWikiColumnStaysTrailingWithItsOldWidth() {

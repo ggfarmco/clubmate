@@ -107,18 +107,18 @@ public enum ScreenRules {
     public static func chatFits(_ plugin: String, width: Double, gap: Double) -> Bool {
         switch plugin {
         case CodeSection.id: width - gap - ChatColumn.defaultWidth >= nvimMinWidth
-        case FactorySection.id: width - gap - FactorySection.mainWidth >= ChatColumn.minWidth
+        case FactorySection.id: width - gap - FactorySection.cardMinWidth >= ChatColumn.minWidth
         default: true
         }
     }
 
-    public static func column(_ slot: String, width: Double, gap: Double, aside: Double? = nil, chat: Double? = nil) -> ColumnFit {
+    public static func column(_ slot: String, width: Double, gap: Double, aside: Double? = nil, chat: Double? = nil, card: Double? = nil) -> ColumnFit {
         if slot == AgentsSection.asideSlot {
             let room = width - gap - ChatColumn.minWidth
             return room < ChatColumn.minWidth ? .alone : .beside(min(max(aside ?? ChatColumn.defaultWidth, ChatColumn.minWidth), room))
         }
         if slot == ChatColumn.slot(for: FactorySection.id) {
-            return chatFits(FactorySection.id, width: width, gap: gap) ? .beside(width - gap - FactorySection.mainWidth) : .sheet(min(ChatColumn.defaultWidth, width))
+            return chatFits(FactorySection.id, width: width, gap: gap) ? .beside(width - gap - FactorySection.cardWidth(main: width, gap: gap, saved: card)) : .sheet(min(ChatColumn.defaultWidth, width))
         }
         guard slot == ChatColumn.slot(for: CodeSection.id) else { return .beside(ChatColumn.width(saved: chat, limit: (width - gap) / 2)) }
         return chatFits(CodeSection.id, width: width, gap: gap) ? .beside(ChatColumn.defaultWidth) : .sheet(min(ChatColumn.defaultWidth, width))

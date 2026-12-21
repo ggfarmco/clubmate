@@ -115,6 +115,13 @@ public final class WorkspaceUIStore {
             cacheLayout()
         }
     }
+    public var factoryCardWidth: Double? {
+        didSet {
+            guard !restoring, factoryCardWidth != oldValue, let factoryCardWidth else { return }
+            updateState("factoryCardWidth", .number(factoryCardWidth))
+            cacheLayout()
+        }
+    }
     public var asideWidth: Double? {
         didSet {
             guard !restoring, asideWidth != oldValue, let asideWidth else { return }
@@ -899,6 +906,7 @@ public final class WorkspaceUIStore {
             record.chatHidden = chatHidden
             record.sidebarWidth = sidebarWidth
             record.chatWidth = chatWidth
+            record.factoryCardWidth = factoryCardWidth
             record.screens = screens
             record.dock = dock
         }
@@ -916,6 +924,7 @@ public final class WorkspaceUIStore {
         hiddenSidebars = Self.hiddenSidebars(saved["sidebarHidden"], picked: screens.tree)
         chatHidden = saved["chatHidden"]?.objectValue?.compactMapValues(\.boolValue) ?? [:]
         chatWidth = saved["chatWidth"]?.numberValue
+        factoryCardWidth = saved["factoryCardWidth"]?.numberValue
         asideWidth = saved["asideWidth"]?.numberValue
         restoring = false
     }
