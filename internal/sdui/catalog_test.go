@@ -29,7 +29,7 @@ func TestValidate(t *testing.T) {
 		{"list with a marked row", sdui.WithPickLocal(sdui.List("l", []sdui.Item{{ID: "a", Label: "A"}}, "").WithMarked("a")), true},
 		{"row with a lead but no older form", sdui.Node{Type: "list", ID: "l", Props: map[string]any{"items": []any{map[string]any{"id": "a", "label": "A", "lead": "23:45"}}}}, false},
 		{"row with an excerpt but no older form", sdui.Node{Type: "list", ID: "l", Props: map[string]any{"items": []any{map[string]any{"id": "a", "label": "A", "excerpt": "text"}}}}, false},
-		{"large header with a back control, a graph that fills", sdui.VStack(sdui.Header("#3", sdui.HeaderProps{Large: true, Back: &sdui.HeaderBack{ID: "back", Label: "Shop", Action: "back"}}), sdui.Graph("g", sdui.GraphProps{Fill: true, Full: true, FullBack: "How it works"})), true},
+		{"large header with a back control, a graph that fills", sdui.VStack(sdui.Header("#3", sdui.HeaderProps{Large: true, Back: &sdui.HeaderBack{ID: "back", Label: "Shop", Action: "back"}}), sdui.Graph("g", sdui.GraphProps{Fill: true, Full: true, FullBack: "Workflow"})), true},
 		{"unknown type", sdui.Node{Type: "marquee"}, false},
 		{"interactive without id", sdui.Button("", "New", "plus"), false},
 		{"duplicate ids", sdui.VStack(sdui.Button("x", "A", ""), sdui.Button("x", "B", "")), false},

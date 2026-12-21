@@ -16,7 +16,7 @@ const (
 	nameNeeds   = "Needs you"
 	nameMorning = "Morning"
 	nameTeam    = "Team"
-	nameHowto   = "How it works"
+	nameHowto   = "Workflow"
 	nameJournal = "Journal"
 	nameBoard   = "Board"
 
@@ -27,7 +27,7 @@ const (
 var viewKeyKinds = map[string]string{
 	"shift+b": kindBoard,
 	"shift+t": kindTeam,
-	"shift+h": kindHowto,
+	"shift+w": kindHowto,
 	"shift+j": kindJournal,
 }
 

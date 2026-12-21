@@ -23,7 +23,7 @@ Factory (the plugin and screen) · board (one process) · column · step (shown 
 
 Source: `r7/rulings.md`, `r7/designer-reply-final.md`. The built text is in `docs/factory.md`.
 
-- **Navigation.** One history per workspace. A place (Needs you, the morning list, My ideas, a board from the sidebar) starts it; the board's views (Board, Team, How it works, Journal) replace each other, with the control on the board page and ⇧B/⇧T/⇧H/⇧J; a card, a gate, a profile or a morning group push. Back (the Mac button `‹ Name`, Esc, ⌘[) goes to the page before; a page that no longer exists is skipped. A card opened from Agents or the bell goes back to its board (Needs you when it waits for the user).
+- **Navigation.** One history per workspace. A place (Needs you, the morning list, My ideas, a board from the sidebar) starts it; the board's views (Board, Team, Workflow, Journal; Workflow was "How it works" until the user's ruling of 21 Dec: the name did not say what the page holds) replace each other, with the control on the board page and ⇧B/⇧T/⇧W/⇧J; a card, a gate, a profile or a morning group push. Back (the Mac button `‹ Name`, Esc, ⌘[) goes to the page before; a page that no longer exists is skipped. A card opened from Agents or the bell goes back to its board (Needs you when it waits for the user).
 - **Board.** An empty Backlog is a rail; Blocked is a column when it has cards and a rail when empty. "Accepts cards from automation" shows its limit once (`3 of 5 today`, `up to 5 a day`) beside the toggle, not in the team line.
 - **Rows.** A sidebar or Needs you row has two lines: `#N title` with the action word at the right (`Answer`, `Open to approve`; a question and an approval have their own icons), then the clock words and the board.
 - **Fallback.** Every gate and gate card says whether it has a fallback and who it is: `59 min → Fable (model)`, `no fallback · waits for you`, `fallback deciding now`. When the fallback's model does not run here the runtime's default decides and the request, the gate, the card and the timeline say `Fable not available · Opus decided`; with no usable runtime the card waits for the user and says why. The names come from the run and are stored.
@@ -38,7 +38,7 @@ Source: `r7/rulings.md`, `r7/designer-reply-final.md`. The built text is in `doc
 
 **Sidebar.** Filter cards (`/`) · New card or idea… (⌘N) · Needs you · all boards (count) · Boards (one row each, with its Needs you count) · New board… (talk it through) · You: "I'm away · starts the fallbacks now". No agents in the sidebar (user ruling: "very strange").
 
-**Board header.** The board name; "How this board works" (⇧H); the team line: "Team" is a link (⇧T), then each role with its state, e.g. `Analyst asks you · Architect waits for your approval · Developer ×2 · QA 1 working, 2 queued · Security working`.
+**Board header.** The board name; "Workflow" (⇧W); the team line: "Team" is a link (⇧T), then each role with its state, e.g. `Analyst asks you · Architect waits for your approval · Developer ×2 · QA 1 working, 2 queued · Security working`.
 
 **Columns (home).** From the board's template: Needs you · Backlog · In progress · Blocked · Waiting for merge · Done (Archive is not on screen).
 - Needs you: the ruled column. Each card leads with a time chip, then the role and its state: `42 min → Fable (model)`, `51 min → the Analyst`, `no fallback`; the rest of the rule line may be cut, the chip never.
@@ -93,7 +93,7 @@ The away line, then four groups and one line:
 
 Under the usage limit (02:30) the Needs you cards read `fallback waits for the limit · from 04:00`; no fallback decides before the limit comes back.
 
-## How this board works (⇧H, e1–e5)
+## Workflow (⇧W, e1–e5)
 
 A board is set up by talking to the Board writer (a normal session, "New board… (talk it through)"). The page shows the board the store holds (JSON is only Export, ⇧E):
 - who fills each role (an agent, you, or a model);
@@ -132,11 +132,11 @@ Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while
 
 | Where | Keys |
 |---|---|
-| Board | j k card · h l column (rails open on focus) · ↩ open · Esc back · / filter · ⌘N new card or idea (⌘↩ adds it as it is) · ⇧H how this board works · ⇧T the team · I Needs you across boards · [ ] previous / next board · ⇧A I'm away |
+| Board | j k card · h l column (rails open on focus) · ↩ open · Esc back · / filter · ⌘N new card or idea (⌘↩ adds it as it is) · ⇧W workflow · ⇧T the team · I Needs you across boards · [ ] previous / next board · ⇧A I'm away |
 | Card | D done · E edit · S move to a step (past a gate too) · P priority · W won't do · T thread · F moves only · @ mention · Tab transcript ↔ side column · Y make a skipped gate apply, O open in Agents (side column only) |
 | Gate | A approve · Q ask or revise · B send back to… · sheets: ⌘↩ revise or send back, ⌥↩ ask in the thread, j k pick a step, Esc close |
 | Morning list | G give it back to me · M mark read · Blocked or out of rounds: ⌥1 more rounds, ⌥2 take it by hand, ⌥3 to the Analyst, W won't do |
-| How this board works | h l step · j k item · ↩ open a rule · T trial card · C change (asks the Board writer) · ⌘↩ switch it on · ⇧E export |
+| Workflow | h l step · j k item · ↩ open a rule · T trial card · C change (asks the Board writer) · ⌘↩ switch it on · ⇧E export |
 | Team | j k role · ↩ open its agent or fill a role · N new agent; form: Tab, ⌘↩ make, Esc cancel |
 | Profile | E edit · N add a note · ↩ edit a note · U undo a new note · R run a retro now · Esc back |
 | Backlog | F send the task to a board |
@@ -159,7 +159,7 @@ The Factory plugin decides every meaning below once (CLAUDE.md: needs you and gr
 | card `timeline`: thread posts and moves, each with who, when, why | timeline, F filter |
 | board `columns` with counts, In progress `groups` with counts and queued counts, `team` line (role, filler, state) | board header and columns |
 | morning: `away` (from, to), groups waitsForYou, broken, settled, landed, `limitStood` count | the morning list, phone first screen |
-| board check: items with `source` (fromYourWords text, or assumption), `trial` result, live-change impact per card | How this board works |
+| board check: items with `source` (fromYourWords text, or assumption), `trial` result, live-change impact per card | Workflow |
 | agent: profile fields, memory notes (date, source, `new`), retro result | profile, notification |
 | session `card` (board, card id, title, step) in `agents.sessions`, from the local executor | the chip on the Agents row, the header, "Back to the card" |
 | Needs you entries: a card as an entry with no session, its home plugin | the one list: status line, popover, ⌃⌘J, bell pin, phone, push escalation, the Factory's dock dot |

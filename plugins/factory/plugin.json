@@ -68,8 +68,8 @@
         "when": "a board view has the keys"
       },
       {
-        "keys": "shift+h",
-        "action": "How this board works",
+        "keys": "shift+w",
+        "action": "The board's workflow",
         "when": "a board view has the keys"
       },
       {
@@ -95,12 +95,12 @@
       {
         "keys": "c",
         "action": "Ask the Board writer to change the board",
-        "when": "a How this board works page has the keys"
+        "when": "a Workflow page has the keys"
       },
       {
         "keys": "shift+e",
         "action": "Export the board as a file",
-        "when": "a How this board works page has the keys"
+        "when": "a Workflow page has the keys"
       },
       {
         "keys": "u",
@@ -114,8 +114,8 @@
       },
       {
         "keys": "t",
-        "action": "Write to the card's thread; on How this board works, check the change",
-        "when": "a card page or a How this board works page has the keys"
+        "action": "Write to the card's thread; on Workflow, check the change",
+        "when": "a card page or a Workflow page has the keys"
       },
       {
         "keys": "shift+2",

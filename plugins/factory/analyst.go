@@ -498,7 +498,7 @@ func writerPrompt(b Board, text string) string {
 	line("- factory_trial {board}: what is not ready yet.")
 	line("- factory_import {json, board}: a whole board file at once.")
 	line("")
-	line("Record where each step, move and gate comes from in sources: kind %q with the user's own words, or kind %q when you assumed it. The item is the step id for a step, <from>><to> for a move and gate:<step> for a gate; an item with no source reads as an assumption. The user reads them on How this board works, assumptions first. On a live board your changes wait as pending; only the user switches them on.", sourceWords, sourceAssumption)
+	line("Record where each step, move and gate comes from in sources: kind %q with the user's own words, or kind %q when you assumed it. The item is the step id for a step, <from>><to> for a move and gate:<step> for a gate; an item with no source reads as an assumption. The user reads them on Workflow, assumptions first. On a live board your changes wait as pending; only the user switches them on.", sourceWords, sourceAssumption)
 	line("")
 	line("## The user")
 	line("The user talks with you in this session and may paste screenshots, pictures or files; read them as part of what they say.")

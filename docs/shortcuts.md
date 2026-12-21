@@ -145,17 +145,17 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘N | New card or idea: opens the Factory page `idea` (on any Factory page that has the keys, also while the board has the cursor; a key that a Factory page lists in its `keys` node fires before the app menu's New, so ⌘N does not start an Agents session there) | factory |
 | [ / ] | Previous / next board, on a board page | factory |
 | I | Needs you · all boards, on a board page | factory |
-| ⇧B / ⇧H / ⇧T / ⇧J | The board's Board view / How this board works / team / Journal, on every view of a board (the segmented control in the header does the same); Esc on a view other than Board goes to Board | factory |
+| ⇧B / ⇧W / ⇧T / ⇧J | The board's Board view / Workflow / team / Journal, on every view of a board (the segmented control in the header does the same); Esc on a view other than Board goes to Board | factory |
 | ⌘[ , Esc | Back on a card, gate, profile or morning group page: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
-| T | Check the change: run a trial card along the route (How this board works page, only for a draft or a pending change) | factory |
-| C | Ask the Board writer to change the board (How this board works page) | factory |
-| ↩ / click | On a step of the route graph (How this board works page): open the team page with the Fill form of the step's role | factory |
-| ⇧E | Export the board to `<title>.factory.json` in the workspace folder (How this board works page) | factory |
+| T | Check the change: run a trial card along the route (Workflow page, only for a draft or a pending change) | factory |
+| C | Ask the Board writer to change the board (Workflow page) | factory |
+| ↩ / click | On a step of the route graph (Workflow page): open the team page with the Fill form of the step's role | factory |
+| ⇧E | Export the board to `<title>.factory.json` in the workspace folder (Workflow page) | factory |
 | N | New agent (team page); add a note (profile page) | factory |
 | E / R | Edit the agent; run a retro now (profile page) | factory |
 | U | Undo the first new or changed retro note (profile page) | factory |
 | M | Mark all new and changed retro notes read (profile page) | factory |
-| Esc | On How this board works, the team, a profile, a gate, the Journal and New idea: close the open form, else go back (the board from How this board works, the team and the Journal, the team from a profile, Needs you from New idea, the page a gate page was opened from: Needs you or the board) | factory |
+| Esc | On Workflow, the team, a profile, a gate, the Journal and New idea: close the open form, else go back (the board from Workflow, the team and the Journal, the team from a profile, Needs you from New idea, the page a gate page was opened from: Needs you or the board) | factory |
 | ↩ | Open the card of the Journal line the cursor is on; a retro line opens its transcript | factory |
 | Esc | Back from a card page to the page it was opened from (the board, Needs you, a gate or the Journal; the card's board when there is none) | factory |
 | F | Show only the moves in the card's timeline, or all of it again; on the Journal, show the posts and retros, or hide them again | factory |
@@ -172,7 +172,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | A | Approve the card at the gate | factory |
 | Q | Ask or revise the card at the gate: opens the form | factory |
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |
-| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on How this board works it switches the board on, in the New idea form it adds the card as it is | factory |
+| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on Workflow it switches the board on, in the New idea form it adds the card as it is | factory |
 | ⌥↩ | Ask in the thread, in the Ask or revise form of a gate page | factory |
 | G | Give the picked settled gate back to me (`factory.give-back`; morning list) | factory |
 | M | Mark the picked settled or landed card read (`factory.mark-read`; morning list) | factory |
@@ -322,7 +322,7 @@ The Factory's boards are a `board` node: columns side by side, cards in them. Th
 | h / l | board | Move the cursor to the previous / next column, on the same row (the nearest card when the column is shorter); a rail opens while the cursor is on it |
 | ↩ | board | Open the cursor's card: its page at once, then the card's `open` event (a click does the same) |
 
-Keys with ⌘, ⌃, ⌥ or ⇧ pass through (⇧H, ⇧T and ⇧J of a Factory board page are its own). Defined in `SDUI/BoardNodeView.swift` (`ClubmateKit/SDUIBoardCursor.swift`).
+Keys with ⌘, ⌃, ⌥ or ⇧ pass through (⇧W, ⇧T and ⇧J of a Factory board page are its own). Defined in `SDUI/BoardNodeView.swift` (`ClubmateKit/SDUIBoardCursor.swift`).
 
 ## Agent composer (Agents section or Wiki chat panel, prompt focused)
 

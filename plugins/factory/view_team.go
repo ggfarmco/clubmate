@@ -48,7 +48,7 @@ func teamKeyLine(form string) string {
 	return "j k role · ↩ open or fill · N new agent · R new role · Esc board"
 }
 
-var teamKeys = []string{"n", "r", "shift+b", "shift+t", "shift+h", "shift+j", "esc", "cmd+n"}
+var teamKeys = []string{"n", "r", "shift+b", "shift+t", "shift+w", "shift+j", "esc", "cmd+n"}
 
 func (a *app) warmRuntimes(ctx context.Context, ws string) {
 	if a.exec == nil || a.ui == nil {

@@ -45,7 +45,7 @@ const (
 )
 
 var (
-	howtoKeys    = []string{"t", "c", "shift+e", "shift+b", "shift+t", "shift+h", "shift+j", "esc", "cmd+n"}
+	howtoKeys    = []string{"t", "c", "shift+e", "shift+b", "shift+t", "shift+w", "shift+j", "esc", "cmd+n"}
 	slugReplacer = regexp.MustCompile(`[^a-z0-9]+`)
 )
 

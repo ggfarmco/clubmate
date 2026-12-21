@@ -251,7 +251,7 @@ func journalKeyLine(f journalFilter) string {
 	return toggle + " · ↩ open the card · ⌘N new card or idea · Esc board"
 }
 
-var journalKeys = []string{"f", "shift+b", "shift+t", "shift+h", "shift+j", "cmd+n", "esc"}
+var journalKeys = []string{"f", "shift+b", "shift+t", "shift+w", "shift+j", "cmd+n", "esc"}
 
 func entriesText(n int) string {
 	if n == 1 {

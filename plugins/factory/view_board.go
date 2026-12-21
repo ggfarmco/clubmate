@@ -28,10 +28,10 @@ var errUserOnlyOpen = errors.New("only the user opens a session from the Factory
 const (
 	needsKeyHints = "↩ pick · Tab preview · ⌘N new card or idea · ⇧A I'm away"
 	boardKeyLine  = "j k h l move · ↩ open · ⌘N new idea · I needs you"
-	boardKeyHints = "j/k card · h/l column · ↩ open · ⌘N new card or idea · I Needs you · [ previous board · ] next board · ⇧H how it works · ⇧T team · ⇧J journal · ⇧A I'm away"
+	boardKeyHints = "j/k card · h/l column · ↩ open · ⌘N new card or idea · I Needs you · [ previous board · ] next board · ⇧W workflow · ⇧T team · ⇧J journal · ⇧A I'm away"
 )
 
-var boardKeys = []string{"[", "]", "i", "shift+h", "shift+t", "shift+j", "shift+a", "cmd+n"}
+var boardKeys = []string{"[", "]", "i", "shift+w", "shift+t", "shift+j", "shift+a", "cmd+n"}
 
 func (a *app) homeTree(ws string) sdui.Node {
 	needs := a.needList(ws)
