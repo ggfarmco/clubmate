@@ -50,7 +50,7 @@ CI runs on a 3-core macOS runner under `-race`, about 3× slower than a dev Mac.
 
 The repo is public. No file, commit message, tag or release text names the author's person, machine, employer, workspaces or other projects. Examples use `/Users/me`, `~/src/shop`, `acme`, `shop-inventory` and `Alex's iPhone`. Links to Claude chats and canvases stay in the private notes.
 
-`scripts/check-private.sh` finds home paths other than the placeholders and links to Claude chats and artifacts in the tracked files; `--message <file>` checks a commit message. It also refuses each Perl regular expression (one per line, any case) in `~/.config/clubmate/private-terms`; that list stays out of the repo, because it would be the leak itself. The output names the place, never the word. It runs in `.clubmate/land-check.sh`, `make lint` and CI (CI has no private list), and `make hooks` links the `commit-msg` hook. Images are not checked: look at a screenshot before you commit it.
+`scripts/check-private.sh` finds home paths other than the placeholders and links to Claude chats and artifacts in the tracked files, binary files too, and refuses a tracked compiled program (Mach-O, ELF, PE) or a file over 5 MB; `--message <file>` checks a commit message. It also refuses each Perl regular expression (one per line, any case) in `~/.config/clubmate/private-terms`; that list stays out of the repo, because it would be the leak itself. The output names the place, never the word. It runs in `.clubmate/land-check.sh`, `make lint` and CI (CI has no private list), and `make hooks` links the `commit-msg` hook. Images are not checked: look at a screenshot before you commit it.
 
 ## Mac UI test ids
 

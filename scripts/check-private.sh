@@ -21,9 +21,9 @@ search() {
 }
 
 scan() {
-	search ${where[@]+"${where[@]}"} -nIoE -e "$homes" -- "${files[@]}" >"$out/homes"
-	grep -vE "$placeholders" "$out/homes" >"$out/hits" || true
-	search ${where[@]+"${where[@]}"} -nIoE -e "$links" -- "${files[@]}" >>"$out/hits"
+	search ${where[@]+"${where[@]}"} -noaE -e "$homes" -- "${files[@]}" >"$out/homes"
+	grep -avE "$placeholders" "$out/homes" >"$out/hits" || true
+	search ${where[@]+"${where[@]}"} -noaE -e "$links" -- "${files[@]}" >>"$out/hits"
 	[ -z "$terms" ] || search ${where[@]+"${where[@]}"} -nIoiP -e "$terms" -- "${files[@]}" >>"$out/hits"
 }
 
@@ -46,3 +46,15 @@ where=()
 files=(. ':!THIRD_PARTY_LICENSES.md')
 scan
 [ ! -s "$out/hits" ] || cut -d: -f1,2 "$out/hits" | report "tracked files"
+
+if [ -e .git ]; then git ls-files -z; else find . -type f -print0; fi | LC_ALL=C perl -0ne '
+	chomp;
+	next unless -f $_ && open(my $f, "<:raw", $_);
+	read($f, my $head, 4);
+	print "$_\n" if -s $f > 5 << 20 || $head =~ /^(\xcf\xfa\xed\xfe|\xca\xfe\xba\xbe|\x7fELF|MZ)/;
+' >"$out/programs"
+[ ! -s "$out/programs" ] || {
+	echo "a compiled program or a file over 5 MB is tracked (git rm --cached it and add it to .gitignore):" >&2
+	cat "$out/programs" >&2
+	exit 1
+}

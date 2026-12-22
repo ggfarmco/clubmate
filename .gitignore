@@ -28,6 +28,17 @@ client/Clubmate/Resources/terminfo
 /terminals
 /triggers
 /voice
+/awake
+/memory
+/metrics
+/secrets
+/toolhook
+/fakeagent
+/duplint
+/clubmate
+/clubmate-core
+/clubmate-session
+/clubmate-push-relay
 .claude/worktrees/
 /scripts/voicebench/data/
 /scripts/voicebench/fixtures/*.wav
@@ -46,6 +57,11 @@ __pycache__/
 /plugins/hooks/hooks
 /plugins/voice/voice
 /plugins/wiki/wiki
+/plugins/awake/awake
+/plugins/memory/memory
+/plugins/metrics/metrics
+/plugins/secrets/secrets
+/plugins/agents/toolhook/toolhook
 /wiki
 /plugins/agents/fakeagent
 

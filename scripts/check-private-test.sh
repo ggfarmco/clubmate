@@ -27,4 +27,16 @@ for text in "/Us""ers/somebody/src" "https://claude.ai/""chat/1a2b" "the Zanziba
 	refuses
 	refuses --message "$tmp/repo/doc.md"
 done
+echo fine >"$tmp/repo/doc.md"
+
+name="a home path in a binary file"
+printf '\0/Us''ers/somebody/src\0' >"$tmp/repo/data.bin"
+refuses
+rm "$tmp/repo/data.bin"
+
+name="a compiled program"
+printf '\xcf\xfa\xed\xfe\0' >"$tmp/repo/tool"
+refuses
+rm "$tmp/repo/tool"
+passes
 echo ok
