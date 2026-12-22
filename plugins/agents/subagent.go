@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
 )
 
@@ -294,7 +295,7 @@ func (sub *subagent) working() bool {
 func (sub *subagent) activity() string {
 	if !sub.working() {
 		if sub.state != nil && sub.state.Error != nil {
-			return firstLine(sub.state.Error.Message)
+			return texts.FirstLine(sub.state.Error.Message)
 		}
 		return ""
 	}
@@ -309,10 +310,10 @@ func (sub *subagent) activity() string {
 				return en.sub.name()
 			}
 			if title := toolActivityTitle(en.Tool); title != "" {
-				return firstLine(title)
+				return texts.FirstLine(title)
 			}
 		case entryAgent:
-			if line := firstLine(strings.TrimSpace(en.Text)); line != "" {
+			if line := texts.FirstLine(strings.TrimSpace(en.Text)); line != "" {
 				return line
 			}
 		case entryThought:
@@ -357,7 +358,7 @@ func (sub *subagent) body() string {
 			if f.Status == "failed" && markOf(en) == nil {
 				mark = "✗ "
 			}
-			line(mark + firstLine(cmp.Or(f.Title, entryTool)))
+			line(mark + texts.FirstLine(cmp.Or(f.Title, entryTool)))
 		}
 	}
 	if reply := strings.TrimSpace(sub.reply); reply != "" && !replied {

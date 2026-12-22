@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -50,8 +51,8 @@ var (
 		"agents.config":                withArgs((*app).configCommand),
 		cmdid.AgentsNames:              typed((*app).namesCommand),
 		"agents.sessions":              withArgs((*app).sessionsCommand),
-		"agents.setup":                 withArgs((*app).setupCommand),
-		"agents.setup-fix":             withArgs((*app).setupFixCommand),
+		"agents.setup":                 partArgs(setupPart, (*setupChecks).setupCommand),
+		"agents.setup-fix":             partArgs(setupPart, (*setupChecks).setupFixCommand),
 		"agents.sessions-older":        withArgs((*app).sessionsOlderCommand),
 		"agents.search":                withArgs((*app).searchCommand),
 		"agents.notify":                withArgs((*app).notifyCommand),
@@ -88,8 +89,8 @@ var (
 		"agents.delete":                withSession((*app).deleteCommand),
 		"agents.discard":               withSession((*app).discardCommand),
 		"agents.resume":                withSession((*app).resumeCommand),
-		"agents.limit-resume":          withArgs((*app).limitResumeCommand),
-		"agents.limit-cancel":          withSession((*app).limitCancelCommand),
+		"agents.limit-resume":          partArgs(limitPart, (*limitWaits).limitResumeCommand),
+		"agents.limit-cancel":          partSession(limitPart, (*limitWaits).limitCancelCommand),
 		"agents.reveal":                withArgs((*app).revealCommand),
 		"agents.rewind":                withArgs((*app).rewindCommand),
 		"agents.step":                  withArgs((*app).stepCommand),
@@ -102,9 +103,9 @@ var (
 		"agents.reviewed":              withSession((*app).reviewedCommand),
 		"agents.send-review":           withArgs((*app).sendReviewCommand),
 		"agents.reminders":             withArgs((*app).remindersCommand),
-		"agents.night-spawn":           withArgs((*app).nightSpawnCommand),
-		"agents.night-run":             (*app).nightRunCommand,
-		"agents.self-declare":          withArgs((*app).selfDeclareCommand),
+		"agents.night-spawn":           partArgs(nightPart, (*nightShift).nightSpawnCommand),
+		"agents.night-run":             partCommand(nightPart, (*nightShift).nightRunCommand),
+		"agents.self-declare":          partArgs(nightPart, (*nightShift).selfDeclareCommand),
 		"agents.self-changes":          (*app).selfChangesCommand,
 		"agents.self-undo":             withArgs((*app).selfUndoCommand),
 		"agents.open-items":            withArgs((*app).openItemsCommand),
@@ -163,9 +164,9 @@ var (
 		"agents.land-queue-skip":      withArgs((*app).landQueueSkipCommand),
 		"agents.land-queue-remove":    withArgs((*app).landQueueRemoveCommand),
 		"agents.needs-set":            withArgs((*app).needsSetCommand),
-		cmdid.AgentsSecretAsk:         withArgs((*app).secretAskCommand),
-		cmdid.AgentsSecretAskWithdraw: withArgs((*app).secretWithdrawCommand),
-		cmdid.AgentsLineage:           withArgs((*app).lineageCommand),
+		cmdid.AgentsSecretAsk:         partArgs(secretPart, (*secretAsks).secretAskCommand),
+		cmdid.AgentsSecretAskWithdraw: partArgs(secretPart, (*secretAsks).secretWithdrawCommand),
+		cmdid.AgentsLineage:           partArgs(secretPart, (*secretAsks).lineageCommand),
 		cmdid.AgentsSessionEnv:        withArgs((*app).sessionEnvCommand),
 	}
 
@@ -520,7 +521,7 @@ func (a *app) macOn(ctx context.Context, workspaceID, sid string) (bool, error) 
 	restored, selected := p.restored, p.selected
 	a.uiMu.Unlock()
 	if !restored {
-		if _, err := a.saved().get(ctx, selectedKey+workspaceID, &selected); err != nil {
+		if _, err := a.saved().Get(ctx, selectedKey+workspaceID, &selected); err != nil {
 			return false, err
 		}
 	}
@@ -625,7 +626,7 @@ func (a *app) listInfos(ctx context.Context, workspaceID string, w pluginsdk.Wor
 	setListRows(infos, a.runNeeds.byRun(workspaceID))
 	folders := a.spaceFolders(ctx, w)
 	setGroupLabels(infos, func(worktree string) string {
-		return folders.label(worktree, branchLabel(a.branches.name(ctx, workspaceID, worktree)))
+		return folders.label(worktree, repocache.Label(a.branches.Name(ctx, workspaceID, worktree)))
 	})
 	a.setOlderIn(infos, workspaceID, runs)
 	a.setOverlaps(workspaceID, infos)
@@ -739,7 +740,7 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 			w = pluginsdk.Workspace{}
 		}
 		rec := s.snapshot()
-		lives, slot = a.callLives(rec), slotOnly(a.slotView(rec.ID))
+		lives, slot = a.callLives(rec), slotOnly(a.resources.View(rec.ID))
 		now := time.Now()
 		key = decorationKey(rec, w, append(callStamp(lives, now), slotStamp(slot, now)...)...) + slotCallsKey(slot)
 	}
@@ -751,7 +752,7 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	v := s.viewSince(args.FromTurn, since, always)
 	v.Cursor = v.pos.format(key)
 	if !cmd.Agent {
-		withPermissionContent(v.Session, v.Entries, w.Name, a.firstRun.get().NeedsYou)
+		withPermissionContent(v.Session, v.Entries, w.Name, a.firstSteps.firstRun.get().NeedsYou)
 		withCallContent(&v, s, lives, slot, cmd.WorkspaceID)
 		a.withTaskContent(&v, w)
 		a.withAsideContent(&v, s)

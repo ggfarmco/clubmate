@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/files"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/toolgate"
 )
@@ -18,7 +19,7 @@ type memoryPathsReply struct {
 
 func (a *app) pushMemory(s *session, c editedCall) {
 	rec := s.snapshot()
-	repos := a.memoryPathRepos(rec.Workspace)
+	repos := a.memory.memoryPathRepos(rec.Workspace)
 	if len(repos) == 0 || !hearsMemory(rec) {
 		return
 	}
@@ -48,7 +49,7 @@ func (a *app) pushMemory(s *session, c editedCall) {
 		logError("write a memory push", err)
 		return
 	}
-	if err := writeAtomic(path, []byte(out.Text)); err != nil {
+	if err := files.Save(path, []byte(out.Text)); err != nil {
 		logError("write a memory push", err)
 		return
 	}

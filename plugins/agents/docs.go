@@ -25,8 +25,10 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/docext"
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/imaging"
 	"clubmate/plugins/internal/docsapi"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -92,7 +94,7 @@ func (s *session) docs() []docRef {
 		s.loadLocked()
 		return s.docsLocked()
 	}
-	if s.rec.DocIndex.fresh(s.log.size(), s.rec.Worktree) {
+	if s.rec.DocIndex.fresh(s.log.Size(), s.rec.Worktree) {
 		return s.rec.DocIndex.refs(s.rec.ID)
 	}
 	s.loadLocked()
@@ -127,7 +129,7 @@ func (s *session) indexDocsLocked() bool {
 			latest[d.Path] = d.At
 		}
 	}
-	idx := &docIndex{Log: s.log.size(), Worktree: s.rec.Worktree}
+	idx := &docIndex{Log: s.log.Size(), Worktree: s.rec.Worktree}
 	for _, path := range slices.Sorted(maps.Keys(latest)) {
 		idx.Docs = append(idx.Docs, indexedDoc{Path: path, At: latest[path]})
 	}
@@ -453,8 +455,8 @@ func docRefs(markdown, root string) refs {
 	add := func(target string) {
 		if path, ok := resolveImage(target, root); ok {
 			named := slices.ContainsFunc(images, func(r sdui.ImageRef) bool { return r.Path == path })
-			if !named && len(images) < maxImages {
-				images, named = append(images, imageRef(path, root)), true
+			if !named && len(images) < imaging.Max {
+				images, named = append(images, imaging.Ref(path, relTo(root, path))), true
 			}
 			if named {
 				imageLinks[target] = path
@@ -528,7 +530,7 @@ func resolveCode(target, root string) (codeLink, bool) {
 		return codeLink{}, false
 	}
 	path, anchor, ok := resolveTarget(m[1], root)
-	if !ok || anchor != "" || isImage(path) || !isFile(path) {
+	if !ok || anchor != "" || imaging.Is(path) || !files.IsFile(path) {
 		return codeLink{}, false
 	}
 	return codeLink{Path: path, Line: line, Col: col}, true
@@ -549,7 +551,7 @@ func relTo(root, path string) string {
 
 func resolveDoc(target, root string) (string, bool) {
 	path, anchor, ok := resolveTarget(target, root)
-	if !ok || !docext.Is(path) && !docext.IsArtifact(path) || !isFile(path) {
+	if !ok || !docext.Is(path) && !docext.IsArtifact(path) || !files.IsFile(path) {
 		return "", false
 	}
 	if anchor != "" {
@@ -577,11 +579,6 @@ func resolveTarget(target, root string) (string, string, bool) {
 		path = filepath.Join(root, path)
 	}
 	return filepath.Clean(path), anchor, true
-}
-
-func isFile(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
 }
 
 const (

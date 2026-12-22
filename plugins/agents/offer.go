@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -484,7 +485,7 @@ func offerEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 	case state == offerEnded:
 		line := fmt.Sprintf(handoffDoneLine, c.At.Local().Format(clockForm))
 		if c.Result != contract.HandoffDone {
-			line = fmt.Sprintf(handoffMissedLine, spanWords(c.args.Timeout))
+			line = fmt.Sprintf(handoffMissedLine, texts.Span(c.args.Timeout))
 		}
 		p = sdui.ToolOfferProps{Offer: en.ID, Session: sid, Icon: look.icon, State: offerUsed, Text: line}
 	case browser:
@@ -495,11 +496,4 @@ func offerEntryNode(sc screen, en *entry) (sdui.Node, bool) {
 		}
 	}
 	return sdui.ToolOffer(sid+offerNode+cmp.Or(en.ID, offerIDPrefix), p), true
-}
-
-func spanWords(seconds int) string {
-	if seconds >= 60 && seconds%60 == 0 {
-		return strconv.Itoa(seconds/60) + " min"
-	}
-	return strconv.Itoa(seconds) + " s"
 }

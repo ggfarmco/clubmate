@@ -9,6 +9,7 @@ import (
 
 	"clubmate/pkg/docrender"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/askdoc"
 )
 
 const (
@@ -40,7 +41,7 @@ func askAnswerPrompt(d *askDocState) string {
 	for _, q := range d.Doc.Questions {
 		lines = append(lines, askAnswerLines(d, q)...)
 	}
-	if comments := d.liveComments(); len(comments) > 0 {
+	if comments := d.LiveComments(); len(comments) > 0 {
 		lines = append(lines, "Comments:")
 		for _, c := range comments {
 			lines = append(lines, askCommentLine(d, c))
@@ -69,11 +70,11 @@ func askAnswerLines(d *askDocState, q docrender.AskQuestion) []string {
 	return []string{line}
 }
 
-func askAnswerText(d *askDocState, q docrender.AskQuestion, a askAnswer) string {
+func askAnswerText(d *askDocState, q docrender.AskQuestion, a askdoc.Answer) string {
 	switch {
-	case d.skipped(q):
+	case d.Skipped(q):
 		return askSkippedAnswer
-	case q.Kind == askFree:
+	case q.Kind == askdoc.Free:
 		return strconv.Quote(a.Text)
 	case a.None:
 		return askNoneAnswer
@@ -85,10 +86,10 @@ func askAnswerText(d *askDocState, q docrender.AskQuestion, a askAnswer) string 
 	return strings.Join(parts, ", ")
 }
 
-func askCommentLine(d *askDocState, c askComment) string {
-	b, _ := d.block(c.Block)
+func askCommentLine(d *askDocState, c askdoc.Comment) string {
+	b, _ := d.Block(c.Block)
 	text := strconv.Quote(c.Text)
-	if b.Kind == askBlockRemark {
+	if b.Kind == askdoc.BlockRemark {
 		return fmt.Sprintf("- %s reply to %s (%s %s): %s", c.ID, c.Block, askQuoteLead, strconv.Quote(clipRunes(askBlockText(b), askBlockQuoteLimit)), text)
 	}
 	label, _ := askBlockLabel(d, c.Block)
@@ -145,10 +146,10 @@ func askChanges(base, d *askDocState) []askChangeLine {
 	return out
 }
 
-func askChangedComments(base, d *askDocState) []askComment {
-	var out []askComment
-	for _, c := range d.liveComments() {
-		if !slices.ContainsFunc(base.liveComments(), func(o askComment) bool { return o.Block == c.Block && o.Text == c.Text }) {
+func askChangedComments(base, d *askDocState) []askdoc.Comment {
+	var out []askdoc.Comment
+	for _, c := range d.LiveComments() {
+		if !slices.ContainsFunc(base.LiveComments(), func(o askdoc.Comment) bool { return o.Block == c.Block && o.Text == c.Text }) {
 			out = append(out, c)
 		}
 	}
@@ -164,7 +165,7 @@ func askChangeCount(base, d *askDocState) int {
 }
 
 func askChangePrompt(base, d *askDocState) string {
-	lines := []string{fmt.Sprintf(askPromptChanged, d.Title, base.rootRequest())}
+	lines := []string{fmt.Sprintf(askPromptChanged, d.Title, base.RootRequest())}
 	for _, c := range askChanges(base, d) {
 		if c.was != c.now {
 			lines = append(lines, fmt.Sprintf("%d %s: %s → %s", c.q.Number, c.q.Header, c.was, c.now))
@@ -184,8 +185,4 @@ func askChangePrompt(base, d *askDocState) string {
 		lines = append(lines, "Note for the doc: "+note)
 	}
 	return strings.Join(lines, "\n")
-}
-
-func (d *askDocState) rootRequest() string {
-	return cmp.Or(d.ChangeOf, d.Request)
 }

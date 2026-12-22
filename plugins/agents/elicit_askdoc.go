@@ -13,7 +13,9 @@ import (
 
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/askdoc"
 )
 
 const (
@@ -202,7 +204,7 @@ func askDocSteer(picks []cardPick) string {
 }
 
 func hereAnswerPrompt(el elicitation, content map[string]any) string {
-	lines := []string{fmt.Sprintf("[Clubmate] The user answered your question card %q here, not in a doc:", firstLine(el.Message))}
+	lines := []string{fmt.Sprintf("[Clubmate] The user answered your question card %q here, not in a doc:", texts.FirstLine(el.Message))}
 	picks := cardPicks(el, content)
 	for _, f := range el.Fields {
 		if i := slices.IndexFunc(picks, func(p cardPick) bool { return p.Key == f.Key }); i >= 0 {
@@ -482,7 +484,7 @@ func (s *session) askedMarkLocked(en *entry) *askedDocMark {
 }
 
 func askedLine(el elicitation, l elicitLabels, answers int) string {
-	line := cmp.Or(l.Asked, labelsEnglish.Asked) + " · " + firstLine(el.Message)
+	line := cmp.Or(l.Asked, labelsEnglish.Asked) + " · " + texts.FirstLine(el.Message)
 	if answers == 0 {
 		return line
 	}
@@ -578,7 +580,7 @@ func (p elicitationPress) inWindow(turn int) bool {
 }
 
 func (s *session) prefillAskDocLocked(request string, picks []cardPick) {
-	_, d := s.askDocFor(request)
+	_, d := s.askDocs.Find(request)
 	if d == nil {
 		return
 	}
@@ -589,7 +591,7 @@ func (s *session) prefillAskDocLocked(request string, picks []cardPick) {
 		}
 		for _, ev := range askPickEvents(q, p) {
 			ev.Q, ev.Card = q.ID, true
-			s.recordLocked(actorUser, kindAskPicked, askPicked{Request: request, Event: ev})
+			s.recordLocked(actorUser, kindAskPicked, askdoc.Picked{Request: request, Event: ev})
 		}
 	}
 }
@@ -605,7 +607,7 @@ func docIDOf(key string) string {
 }
 
 func askQuestionFor(d *askDocState, p cardPick) (docrender.AskQuestion, bool) {
-	if q, ok := d.question(docIDOf(p.Key)); ok {
+	if q, ok := d.Question(docIDOf(p.Key)); ok {
 		return q, true
 	}
 	i := slices.IndexFunc(d.Doc.Questions, func(q docrender.AskQuestion) bool {
@@ -621,25 +623,25 @@ func sameWords(a, b string) bool {
 	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
 }
 
-func askPickEvents(q docrender.AskQuestion, p cardPick) []askEvent {
-	var out []askEvent
-	if q.Kind == askFree {
-		return []askEvent{{Op: opText, Text: strings.TrimSpace(strings.Join(p.Labels, ", ") + " " + p.Other)}}
+func askPickEvents(q docrender.AskQuestion, p cardPick) []askdoc.Event {
+	var out []askdoc.Event
+	if q.Kind == askdoc.Free {
+		return []askdoc.Event{{Op: askdoc.OpText, Text: strings.TrimSpace(strings.Join(p.Labels, ", ") + " " + p.Other)}}
 	}
 	other := p.Other
 	for _, label := range p.Labels {
 		i := slices.IndexFunc(q.Options, func(o docrender.AskOption) bool { return sameWords(o.Label, label) })
 		switch {
-		case i >= 0 && (q.Kind == askMulti || len(out) == 0):
-			out = append(out, askEvent{Op: opPick, Value: strconv.Itoa(i + 1)})
+		case i >= 0 && (q.Kind == askdoc.Multi || len(out) == 0):
+			out = append(out, askdoc.Event{Op: askdoc.OpPick, Value: strconv.Itoa(i + 1)})
 		case i < 0 && other == "":
 			other = label
 		}
 	}
 	if other != "" {
-		ev := askEvent{Op: opOther, Text: other}
-		if q.Kind == askSingle && len(out) > 0 {
-			ev.Op, ev.Add = opNote, true
+		ev := askdoc.Event{Op: askdoc.OpOther, Text: other}
+		if q.Kind == askdoc.Single && len(out) > 0 {
+			ev.Op, ev.Add = askdoc.OpNote, true
 		}
 		out = append(out, ev)
 	}

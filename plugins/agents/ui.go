@@ -20,6 +20,8 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/agent/npm"
 	"clubmate/plugins/agents/internal/claudectx"
+	"clubmate/plugins/agents/internal/limits"
+	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
@@ -499,7 +501,7 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 		}
 	}
 	if slices.Contains(slots, mainSlot) {
-		main := pickSessionView(workspace.Home, a.setupState(), len(f.all) == 0 && a.emptyFirst())
+		main := pickSessionView(workspace.Home, a.setupChecks.setupState(), len(f.all) == 0 && a.firstSteps.emptyFirst())
 		if queue {
 			q := a.openQueueScreen(workspaceID, f.rows, a.queueCurrent(workspaceID, selected))
 			q.Now = time.Now()
@@ -764,9 +766,9 @@ func (a *app) editorFile(workspaceID, root string) string {
 func (a *app) sessionRow(ctx context.Context, rec record, children string) sessionRow {
 	var branch string
 	if rec.Night == "" {
-		branch = a.branches.name(ctx, rec.Workspace, rec.Worktree)
+		branch = a.branches.Name(ctx, rec.Workspace, rec.Worktree)
 	}
-	row := sessionRow{Rec: &rec, Notify: a.effectiveNotify(rec), Children: children, Branch: branchLabel(branch), Detached: detachedBranch(branch), Review: a.reviews.progress(rec.ID), Landing: a.landing(rec), Ungated: a.ungated(rec), AgentWords: rowAgentWords(rec)}
+	row := sessionRow{Rec: &rec, Notify: a.effectiveNotify(rec), Children: children, Branch: repocache.Label(branch), Detached: repocache.Detached(branch), Review: a.reviews.progress(rec.ID), Landing: a.landing(rec), Ungated: a.ungated(rec), AgentWords: rowAgentWords(rec)}
 	if s := a.session(rec.ID); s != nil {
 		row.Asking = s.asking()
 		row.Started = s.turnStart()
@@ -829,8 +831,8 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	if f := a.session(v.Session.ForkedFrom); f != nil {
 		forked = cmp.Or(f.snapshot().Title, "New session")
 	}
-	share := a.usage.sessionShare(a.spendTree().of(sid))
-	weekResets := a.usage.snapshot().Windows[windowSevenDay].ResetsAt
+	share := a.usage.SessionShare(a.spendTree().Of(sid))
+	weekResets := a.usage.Snapshot().Windows[limits.SevenDay].ResetsAt
 	queueLine := a.queueLine(sid)
 	linked := linkedWorktree(v.Session.Worktree)
 	defaults := a.defaultsOf(ctx, v)
@@ -891,14 +893,14 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		GateReview:   gateReview,
 		Held:         held,
 		Calls:        calls,
-		Slot:         slotOnly(a.slotView(v.Session.ID)),
+		Slot:         slotOnly(a.resources.View(v.Session.ID)),
 		SendBack:     sendBack,
 		CloseAsk:     closeAsk,
 		AsideCount:   asideCount,
 		ForkedFrom:   forked,
-		Suggestion:   a.suggestionFor(v.Session),
-		NeedsYou:     a.firstRun.get().NeedsYou,
-		OfferTurn:    a.offerTurn(sid),
+		Suggestion:   a.firstSteps.suggestionFor(v.Session),
+		NeedsYou:     a.firstSteps.firstRun.get().NeedsYou,
+		OfferTurn:    a.firstSteps.offerTurn(sid),
 	}
 	sc.ReviewStates, sc.ReviewsOpen = a.reviews.cards(v.ReviewStates)
 	shown := gateUnderCalls(openItemsLast(v.Entries))
@@ -962,7 +964,7 @@ func (a *app) resolveSelected(ctx context.Context, workspaceID string, recs []re
 	a.uiMu.Unlock()
 	if !restored {
 		var stored string
-		if _, err := a.saved().get(ctx, selectedKey+workspaceID, &stored); err != nil {
+		if _, err := a.saved().Get(ctx, selectedKey+workspaceID, &stored); err != nil {
 			return "", err
 		}
 		a.uiMu.Lock()
@@ -993,7 +995,7 @@ func (a *app) resolveSelected(ctx context.Context, workspaceID string, recs []re
 	if resolved == selected && restored {
 		return resolved, nil
 	}
-	return resolved, a.saved().set(selectedKey+workspaceID, resolved)
+	return resolved, a.saved().Set(selectedKey+workspaceID, resolved)
 }
 
 func (a *app) selectSession(ctx context.Context, workspaceID, sid string) error {
@@ -1011,7 +1013,7 @@ func (a *app) selectSession(ctx context.Context, workspaceID, sid string) error 
 		p.reviewFrom = reviewTrail{}
 	}
 	a.uiMu.Unlock()
-	if err := a.saved().set(selectedKey+workspaceID, sid); err != nil {
+	if err := a.saved().Set(selectedKey+workspaceID, sid); err != nil {
 		return err
 	}
 	if s := a.session(sid); s != nil {
@@ -1107,7 +1109,7 @@ func (a *app) restoreCollapsed(ctx context.Context, workspaceID string) error {
 		return nil
 	}
 	var stored map[string]bool
-	if _, err := a.saved().get(ctx, collapsedKey+workspaceID, &stored); err != nil {
+	if _, err := a.saved().Get(ctx, collapsedKey+workspaceID, &stored); err != nil {
 		return err
 	}
 	a.uiMu.Lock()
@@ -1139,7 +1141,7 @@ func (a *app) setCollapsed(ctx context.Context, workspaceID string, keys map[str
 	if !changed {
 		return nil
 	}
-	return a.saved().set(collapsedKey+workspaceID, collapsed)
+	return a.saved().Set(collapsedKey+workspaceID, collapsed)
 }
 
 func (a *app) recoveryLocked(rec record) (needsAuth, cannotResume bool) {

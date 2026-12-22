@@ -20,6 +20,7 @@ import (
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
 )
@@ -540,7 +541,7 @@ func (a *app) entryTitle(e queueEntry) string {
 	if e.Session == "" {
 		return queueUser
 	}
-	return cmp.Or(firstLine(a.titleOf(e.Session)), e.Session)
+	return cmp.Or(texts.FirstLine(a.titleOf(e.Session)), e.Session)
 }
 
 func entryWhat(e queueEntry) string {

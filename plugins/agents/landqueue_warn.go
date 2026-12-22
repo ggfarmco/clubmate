@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"clubmate/pkg/files"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/toolgate"
@@ -121,7 +122,7 @@ func (a *app) warnEdit(s *session, c editedCall) {
 		logError("write a queue note", err)
 		return
 	}
-	if err := writeAtomic(path, []byte(text)); err != nil {
+	if err := files.Save(path, []byte(text)); err != nil {
 		logError("write a queue note", err)
 		return
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
@@ -115,7 +116,7 @@ func (c *catalog) note(agentID string, modes *acp.SessionModeState, opts []acp.S
 	c.entries[agentID] = e
 	data, err := json.Marshal(c.entries)
 	if err == nil {
-		err = writeAtomic(c.path, data)
+		err = files.Save(c.path, data)
 	}
 	logError("save the model catalog", err)
 }

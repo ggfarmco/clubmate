@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/repocache"
 )
 
 const (
@@ -535,8 +536,8 @@ func (a *app) reviewCrumb(ctx context.Context, workspaceID string, rec record, h
 		}
 	} else if s := a.session(from); s != nil {
 		lander := s.snapshot()
-		if branch := a.branches.name(ctx, workspaceID, lander.Worktree); branch != "" {
-			parts = append(parts, branchLabel(branch))
+		if branch := a.branches.Name(ctx, workspaceID, lander.Worktree); branch != "" {
+			parts = append(parts, repocache.Label(branch))
 		}
 		parts = append(parts, cmp.Or(lander.Title, "New session"))
 	} else {

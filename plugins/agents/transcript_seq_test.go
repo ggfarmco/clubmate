@@ -27,7 +27,7 @@ func seqSession(t *testing.T, lines ...string) (*session, string) {
 
 func restarted(t *testing.T, s *session, path string) *session {
 	t.Helper()
-	s.log.close()
+	s.log.Close()
 	return newSession(record{ID: "s"}, newEventLog(path), false, func(string, bool) {})
 }
 

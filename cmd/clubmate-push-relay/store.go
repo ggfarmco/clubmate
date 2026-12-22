@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/files"
 	"clubmate/pkg/report"
 )
 
@@ -277,21 +278,5 @@ func encodeJSON(v any) ([]byte, error) {
 }
 
 func writeFile(dir, name string, data []byte) error {
-	tmp, err := os.CreateTemp(dir, name+".*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, name))
+	return files.ReplaceSynced(filepath.Join(dir, name), data, 0o600)
 }

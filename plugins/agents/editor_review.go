@@ -45,7 +45,7 @@ func (a *app) pluginChanged(payload json.RawMessage) {
 		go a.dropHomeNeeds(context.Background(), p.ID)
 	}
 	if p.ID == remotePlugin {
-		go a.loadCompanion(context.Background())
+		go a.firstSteps.loadCompanion(context.Background())
 		return
 	}
 	if p.ID != editorPlugin {

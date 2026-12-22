@@ -22,6 +22,16 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/agents/internal/imaging"
+	"clubmate/plugins/agents/internal/limits"
+	"clubmate/plugins/agents/internal/masking"
+	"clubmate/plugins/agents/internal/procgroups"
+	"clubmate/plugins/agents/internal/repairs"
+	"clubmate/plugins/agents/internal/repocache"
+	"clubmate/plugins/agents/internal/resources"
+	"clubmate/plugins/agents/internal/selfrepo"
+	"clubmate/plugins/agents/internal/textsearch"
+	"clubmate/plugins/agents/internal/uistate"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/delta"
 	"clubmate/plugins/internal/docsapi"
@@ -50,10 +60,10 @@ type app struct {
 	tools        worktreeTools
 	host         *pluginsdk.Host
 	envDrop      envDrop
-	masks        maskBook
+	masks        masking.Book
 	savedOnce    sync.Once
-	savedUI      *uiStore
-	folders      folderCache
+	savedUI      *uistate.Store
+	folders      repocache.Folders
 	stateDir     string
 	catalog      *catalog
 	sendHold     time.Duration
@@ -69,42 +79,37 @@ type app struct {
 	closeAfter   atomic.Int64
 	handoffAt    atomic.Int64
 	notes        *notifier
-	groups       *groups
+	groups       *procgroups.Groups
 	codePanel    bool
 	wikiPanel    bool
 	factoryPanel bool
 	editorReview atomic.Pointer[string]
-	usage        usageTracker
-	branches     branchCache
+	usage        limits.Tracker
+	branches     repocache.Branches
 	baseCache    baseCache
 	unlandedMu   sync.Mutex
 	unlandedSeen map[string]unlandedVerdict
-	texts        textIndex
-	found        searchCache
-	thumbs       thumbCache
+	texts        textsearch.Index
+	thumbs       imaging.Thumbs
 	watchdog     watchdog
 	overlapCache overlapCache
 	roster       roster
 	testSlots    testSlots
 	reviews      *reviewBoard
-	self         *selfStore
-	repairs      *repairStore
+	self         *selfrepo.Store
+	repairs      *repairs.Store
 
-	sessionRevs    delta.Observed
-	runNeeds       runNeeds
-	cardNeeds      cardNeeds
-	trustNeeds     trustNeeds
-	graphs         *graphs.Engine
-	runSigsMu      sync.Mutex
-	runSigs        map[string]map[string]string
-	reminders      reminders
-	limitJobs      limitJobs
-	taskLookups    taskLookups
-	openWake       chan struct{}
-	inbox          inboxMemo
-	setup          setupCheck
-	firstRun       firstRun
-	companionState companionWatch
+	sessionRevs delta.Observed
+	runNeeds    runNeeds
+	cardNeeds   cardNeeds
+	trustNeeds  trustNeeds
+	graphs      *graphs.Engine
+	runSigsMu   sync.Mutex
+	runSigs     map[string]map[string]string
+	reminders   reminders
+	taskLookups taskLookups
+	openWake    chan struct{}
+	inbox       inboxMemo
 
 	spawnMu        sync.Mutex
 	hubMu          sync.Mutex
@@ -121,7 +126,8 @@ type app struct {
 	gateMu         sync.Mutex
 	gatePrep       map[string]bool
 	queues         landQueues
-	resources      slotBoard
+	resources      resources.Board
+	slotEdit       slotEditor
 	gateTreeRun    func(ctx context.Context, workspaceID string, args map[string]any, out any) error
 	gateStart      func(ctx context.Context, gr graphs.GateRun) (string, string, error)
 	classify       func(ctx context.Context, prompt string) (string, error)
@@ -151,21 +157,18 @@ type app struct {
 	trustPolls     sync.Map
 	gateRepos      sync.Map
 	hookMu         sync.Mutex
-	memApplyMu     sync.Mutex
-	memMu          sync.Mutex
-	memSeen        int
-	mem            memoryEngine
 	hookPrimaries  sync.Map
 	landWork       coalesced
 	onceLocks      onceLocks
 	archiving      archiveClaims
-	declareMu      sync.Mutex
-	nightMu        sync.Mutex
 	stopOnce       sync.Once
 
-	nightStopMu sync.Mutex
-	nightStop   context.CancelCauseFunc
-
+	memory      memoryHooks
+	limitWait   limitWaits
+	setupChecks setupChecks
+	firstSteps  firstSteps
+	secretAsks  secretAsks
+	nightShift  nightShift
 	registry
 	uiState
 	waiters
@@ -232,7 +235,7 @@ func newRegistry() registry {
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
-	a.masks.open()
+	a.masks.Open()
 	a.host = h
 	a.sessionRevs.Store = h
 	a.stateDir = pluginsdk.StateDir()
@@ -253,16 +256,17 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.roundAfter = envDelay(roundResetEnv, roundReset)
 	a.olderAfter = envDelay(olderAfterEnv, olderAfter)
 	a.permHold = envDelay(permHoldEnv, permHold)
-	a.groups = newGroups(a.stateDir)
-	a.groups.reap(orphanMarkers())
-	a.self = newSelfStore(a.stateDir)
-	a.repairs = newRepairStore(a.stateDir)
+	a.groups = procgroups.New(a.stateDir, termGrace)
+	a.groups.Reap(orphanMarkers())
+	a.self = selfrepo.New(a.stateDir)
+	a.repairs = repairs.New(filepath.Join(a.stateDir, outcomesDirName), logError)
 	a.graphs = a.newGraphs(h)
+	a.wire()
 	installHooks(a.stateDir)
 	a.loadSlots(ctx)
 	a.loadCloseAfter(ctx)
 	a.loadHandoffLimit(ctx)
-	a.loadMemoryEngine(ctx)
+	a.memory.loadMemoryEngine(ctx)
 	logError("write the tool hooks", a.syncToolHooks(ctx))
 	a.sweepToolHooks(time.Now())
 	go a.hookLoop(envDelay(toolHookPollEnv, toolHookPoll))
@@ -270,8 +274,8 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := h.Call(ctx, "ui.sections", nil, &sections); err != nil {
 		return err
 	}
-	a.usage.onShare, a.usage.tree = a.sharesChanged, a.spendTree
-	if err := a.usage.load(ctx, h); err != nil {
+	a.usage.OnShare, a.usage.Tree = a.sharesChanged, a.spendTree
+	if err := a.usage.Load(ctx, h); err != nil {
 		return err
 	}
 	a.codePanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == editorSection })
@@ -282,7 +286,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err != nil {
 		return err
 	}
-	if err := a.firstRun.load(ctx, h, len(recs) > 0); err != nil {
+	if err := a.firstSteps.firstRun.load(ctx, h, len(recs) > 0); err != nil {
 		return err
 	}
 	cut := map[*session]string{}
@@ -345,10 +349,10 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		}
 	}
 	a.sweepInputs()
-	a.restoreSlots(ctx)
-	go a.slotLoop()
-	go a.texts.warm(a.stateDir, recs)
-	go a.reconcileLimitWaits()
+	a.resources.Restore(ctx)
+	go a.resources.Run(a.quit, a.trackHolderPIDs)
+	go a.texts.Warm(a.logPaths(recs))
+	go a.limitWait.reconcileLimitWaits()
 	go a.seedGateRuns()
 	go a.dropClosedGateTrees()
 	go a.publishAllActivities(context.WithoutCancel(ctx))
@@ -383,13 +387,13 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, secretsapi.TopicReady+","+secretsapi.TopicChanged, ready.Seq); err != nil {
 		return err
 	}
-	go a.refreshStoredNames()
-	time.AfterFunc(maskGrace, a.masks.settle)
-	go a.refreshMasks()
+	go a.envDrop.refreshStoredNames()
+	time.AfterFunc(masking.Grace, a.masks.Settle)
+	go a.masks.Refresh(a.host, logError)
 	if _, err := h.Subscribe(ctx, memoryChangedTopic, ready.Seq); err != nil {
 		return err
 	}
-	go a.refreshMemoryEngine(context.WithoutCancel(ctx))
+	go a.memory.refreshMemoryEngine(context.WithoutCancel(ctx))
 	reviewsAfter, err := a.loadReviews(ctx, h)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: load reviews:", err)
@@ -418,16 +422,16 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := a.loadPresence(ctx); err != nil {
 		return err
 	}
-	a.reapNight(ctx)
+	a.nightShift.reapNight(ctx)
 	a.requeueLandPrompts()
 	if err := a.restoreQueues(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: restore landing queues:", err)
 	}
 	close(a.loaded)
-	if err := a.loadSetupFixes(ctx); err != nil {
+	if err := a.setupChecks.loadSetupFixes(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: load setup fixes:", err)
 	}
-	a.recheckSetup()
+	a.setupChecks.recheckSetup()
 	a.resumeClones()
 	go a.landingAtStart()
 	go a.readAsksAgain()
@@ -449,9 +453,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		a.continueCutOff(cut)
 	}()
 	go a.ensureSelf(context.WithoutCancel(ctx))
-	go a.nightLoop()
+	go a.nightShift.nightLoop()
 	a.renderAll(ctx)
-	go a.loadCompanion(context.WithoutCancel(ctx))
+	go a.firstSteps.loadCompanion(context.WithoutCancel(ctx))
 	go a.startGraphs(ctx, ready.Seq)
 	return nil
 }
@@ -464,7 +468,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 	switch ev.Topic {
 	case "session.exited":
 		a.signInExited(ctx, ev)
-		a.setupFixExited(ev)
+		a.setupChecks.setupFixExited(ev)
 	case "ui.opened", "ui.idle", "ui.section", contract.TopicUIScreen:
 		a.presenceEvent(ctx, ev)
 	case nvimInstancesTopic, terminalInstancesTopic:
@@ -478,18 +482,18 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		if secretsapi.ForHooks(ev.Payload) {
 			return
 		}
-		go a.refreshStoredNames()
-		go a.refreshMasks()
+		go a.envDrop.refreshStoredNames()
+		go a.masks.Refresh(a.host, logError)
 	case pluginChangedTopic:
 		a.pluginChanged(ev.Payload)
 	case memoryChangedTopic:
 		if ev.Source == memorySource {
-			a.memoryChanged(ctx, ev.Payload)
+			a.memory.memoryChanged(ctx, ev.Payload)
 		}
 	case gitChangedTopic:
 		var p gitChanged
 		if json.Unmarshal(ev.Payload, &p) == nil {
-			a.branches.reset(p.Workspace)
+			a.branches.Reset(p.Workspace)
 			a.baseCache.reset(p.Workspace)
 			a.kick(p.Workspace)
 			go a.checkQueues(p.Workspace)
@@ -524,7 +528,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		a.settleAllGatedDocs()
 		go a.openAllOnSelect()
 	case remoteChangedTopic:
-		go a.loadCompanion(context.Background())
+		go a.firstSteps.loadCompanion(context.Background())
 	case contract.TopicRemoteWatching:
 		var p contract.RemoteWatching
 		if json.Unmarshal(ev.Payload, &p) == nil {
@@ -632,7 +636,7 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 		}()
 	}
 	s.ran = func(c endedCall) { a.judgeCall(s, c) }
-	s.slotted = func(c slotCall) { a.slotCallEnded(rec.ID, c) }
+	s.slotted = func(c slotCall) { a.resources.CallEnded(rec.ID, c.call, c.task) }
 	s.onProgress = func(p agentsapi.Progress) {
 		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 		defer cancel()
@@ -644,7 +648,7 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 		a.warnEdit(s, c)
 		a.pushMemory(s, c)
 	}
-	s.memoryPush = func() bool { return len(a.memoryPathRepos(rec.Workspace)) > 0 }
+	s.memoryPush = func() bool { return len(a.memory.memoryPathRepos(rec.Workspace)) > 0 }
 	s.toolsFree = func() { a.sendAfterTool(s) }
 	s.steerCut = func(c steerCut) { a.tellSteerCut(s, c) }
 	s.queuedLand = a.queues.live.Load
@@ -666,7 +670,7 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 	}
 	s.requested = func(kind, request string) {
 		if kind == entryPermission {
-			a.firstPermission(rec.ID, request)
+			a.firstSteps.firstPermission(rec.ID, request)
 		}
 		a.notes.superseded(s.snapshot().ID)
 		if kind == entryElicitation && a.askDeclined(s.snapshot()) == "" && s.cardChain() {
@@ -778,14 +782,14 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 			info.ModeLabel = modeWord(rec.Agent, rec.Mode, nil)
 		}
 		info.ReviewProgress = a.reviews.progress(rec.ID)
-		if share := a.usage.sessionShare(tree.of(rec.ID)); len(share) > 0 {
+		if share := a.usage.SessionShare(tree.Of(rec.ID)); len(share) > 0 {
 			info.LimitShare, info.ShareLabel, info.ShareWords, info.ShareDetail = share, shareLabel(share), shareWords(share), shareDetail(share)
 		}
 		info.Gate = a.gateState(*info.record)
 		info.Landing = a.landing(*info.record)
 		info.LandQueue = a.queuePlaceOf(rec.ID)
 		info.QueueOwner = owners[rec.ID]
-		info.SlotWait, info.SlotHold = a.slotView(rec.ID)
+		info.SlotWait, info.SlotHold = a.resources.View(rec.ID)
 		info.SlotWaits = a.slotWaits(rec.ID, info.SlotWait)
 		info.Ungated = a.ungated(*info.record)
 		info.TurnHeld = a.turnHeld(*info.record)
@@ -794,7 +798,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		info.HeldRound = a.heldRound(*info.record)
 		info.Aside = asideViewOf(rec)
 		info.CanAside = a.canAside(rec)
-		info.Suggestion = a.suggestionFor(rec)
+		info.Suggestion = a.firstSteps.suggestionFor(rec)
 		if rec.Status == statusError {
 			failure := failureOf(rec)
 			a.uiMu.Lock()

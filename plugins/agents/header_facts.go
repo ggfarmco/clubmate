@@ -10,6 +10,7 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/limits"
 )
 
 const (
@@ -29,7 +30,7 @@ const (
 	queueLineFmt = "%d/%d → %s · %s"
 )
 
-var limitLabels = map[string]string{windowFiveHour: "5 h", windowSevenDay: "7 d"}
+var limitLabels = map[string]string{limits.FiveHour: "5 h", limits.SevenDay: "7 d"}
 
 func headerDetails(sc screen) []sdui.HeaderDetail {
 	var out []sdui.HeaderDetail
@@ -126,8 +127,8 @@ func kilo(n int) string {
 
 func limitsFact(share map[string]float64, weekResets int64, now time.Time) string {
 	var parts []string
-	for _, name := range usageWindows {
-		if v := shareAmount(share[name]); v != "" {
+	for _, name := range limits.Windows {
+		if v := limits.Amount(share[name]); v != "" {
 			parts = append(parts, limitLabels[name]+" "+v)
 		}
 	}

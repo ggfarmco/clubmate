@@ -243,7 +243,9 @@ func TestFailedRunStartPromptsTheLanderItToldToWait(t *testing.T) {
 func landingApp(t *testing.T) *app {
 	t.Helper()
 	h := scriptedHost(t, func(string, string) any { return nil })
-	return &app{host: h, registry: newRegistry(), graphs: graphs.New(graphs.Deps{}), notes: newNotifier(h, t.TempDir())}
+	a := &app{host: h, registry: newRegistry(), graphs: graphs.New(graphs.Deps{}), notes: newNotifier(h, t.TempDir())}
+	a.wire()
+	return a
 }
 
 func isClosed(ch chan struct{}) bool {

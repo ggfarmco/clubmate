@@ -9,11 +9,16 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/memoryfiles"
+	"clubmate/plugins/agents/internal/selfrepo"
+	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -30,17 +35,12 @@ const (
 	selfDigestedKey      = "self.digestedUntil"
 	selfNightSessionsKey = "self.nightSessions"
 
-	nightRoot        = "night"
-	nightDigestDir   = "digest"
-	nightTomorrow    = "tomorrow.md"
-	tomorrowCap      = 3 << 10
-	nightEndedEarly  = "the night ended early: "
-	gitExcludeFile   = "info/exclude"
-	gitSparseFile    = "info/sparse-checkout"
-	selfSparse       = "/*\n!/" + selfPatchesDir + "/\n!/" + reportDir + "/\n"
-	nightRecentLimit = 10
-	nightRecentID    = 12
-	nightNoChanges   = "none"
+	nightRoot       = "night"
+	nightDigestDir  = "digest"
+	nightTomorrow   = "tomorrow.md"
+	tomorrowCap     = 3 << 10
+	nightEndedEarly = "the night ended early: "
+	gitExcludeFile  = "info/exclude"
 )
 
 var (
@@ -53,6 +53,34 @@ var (
 	errNightRestart = errors.New("Clubmate restarted during the night")
 	errNightApplied = errors.New("this night's changes are already applied; nothing would apply a new one")
 )
+
+type nightShiftCore interface {
+	allSessions() []*session
+	cancel(s *session, user bool, by stopper)
+	closeIdle(ctx context.Context, s *session) bool
+	closeSession(ctx context.Context, s *session, remove bool) *agentProc
+	deleteTree(ctx context.Context, s *session) error
+	digest(workspaceID string, since time.Time) string
+	lookup(workspaceID, id string) (*session, error)
+	refreshSettings(ctx context.Context)
+	selfEnabled(ctx context.Context) bool
+	session(id string) *session
+	spawn(rec record, first promptArgs, ready *setup) (*session, error)
+	statusWake() <-chan struct{}
+}
+
+type nightShift struct {
+	core        nightShiftCore
+	quit        chan struct{}
+	host        *pluginsdk.Host
+	self        *selfrepo.Store
+	stateDir    string
+	notes       *notifier
+	declareMu   sync.Mutex
+	nightMu     sync.Mutex
+	nightStop   context.CancelCauseFunc
+	nightStopMu sync.Mutex
+}
 
 type nightDay struct {
 	pluginsdk.Workspace
@@ -79,70 +107,70 @@ func nightStart(now time.Time) time.Time {
 	return time.Date(now.Year(), now.Month(), now.Day(), nightStartHour, 0, 0, 0, now.Location())
 }
 
-func (a *app) nightLoop() {
+func (ns *nightShift) nightLoop() {
 	ticker := time.NewTicker(nightTick)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-a.quit:
+		case <-ns.quit:
 			return
 		case now := <-ticker.C:
-			a.nightTick(now)
+			ns.nightTick(now)
 		}
 	}
 }
 
-func (a *app) runNight(ctx context.Context) error {
-	if err := a.claimNight(ctx); err != nil {
+func (ns *nightShift) runNight(ctx context.Context) error {
+	if err := ns.claimNight(ctx); err != nil {
 		return err
 	}
-	defer a.nightMu.Unlock()
-	return a.night(ctx)
+	defer ns.nightMu.Unlock()
+	return ns.night(ctx)
 }
 
-func (a *app) nightRunCommand(ctx context.Context, _ pluginsdk.CommandRun) (any, error) {
-	if err := a.claimNight(ctx); err != nil {
+func (ns *nightShift) nightRunCommand(ctx context.Context, _ pluginsdk.CommandRun) (any, error) {
+	if err := ns.claimNight(ctx); err != nil {
 		return nil, err
 	}
 	go func() {
-		defer a.nightMu.Unlock()
-		if err := a.night(context.Background()); err != nil {
+		defer ns.nightMu.Unlock()
+		if err := ns.night(context.Background()); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: night:", err)
 		}
 	}()
 	return nil, nil
 }
 
-func (a *app) nightTick(now time.Time) {
+func (ns *nightShift) nightTick(now time.Time) {
 	if !inNightWindow(now) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	if !a.selfEnabled(ctx) || !nightDue(now, a.lastNight(ctx)) {
+	if !ns.core.selfEnabled(ctx) || !nightDue(now, ns.lastNight(ctx)) {
 		return
 	}
-	if err := a.runNight(context.Background()); err != nil {
+	if err := ns.runNight(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night:", err)
 	}
 }
 
-func (a *app) nightOff(ctx context.Context) error {
+func (ns *nightShift) nightOff(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return nightEnded(ctx)
 	}
-	if !a.selfEnabled(ctx) {
+	if !ns.core.selfEnabled(ctx) {
 		return errSelfOff
 	}
 	return nil
 }
 
-func (a *app) claimNight(ctx context.Context) error {
-	if !a.nightMu.TryLock() {
+func (ns *nightShift) claimNight(ctx context.Context) error {
+	if !ns.nightMu.TryLock() {
 		return errNightBusy
 	}
-	if !a.selfEnabled(ctx) {
-		a.nightMu.Unlock()
+	if !ns.core.selfEnabled(ctx) {
+		ns.nightMu.Unlock()
 		return errSelfOff
 	}
 	return nil
@@ -155,46 +183,46 @@ func nightEnded(ctx context.Context) error {
 	return errNightExpired
 }
 
-func (a *app) stopNight() {
-	a.nightStopMu.Lock()
-	defer a.nightStopMu.Unlock()
-	if a.nightStop != nil {
-		a.nightStop(errSelfOff)
+func (ns *nightShift) stopNight() {
+	ns.nightStopMu.Lock()
+	defer ns.nightStopMu.Unlock()
+	if ns.nightStop != nil {
+		ns.nightStop(errSelfOff)
 	}
 }
 
-func (a *app) holdNightStop(stop context.CancelCauseFunc) {
-	a.nightStopMu.Lock()
-	defer a.nightStopMu.Unlock()
-	a.nightStop = stop
+func (ns *nightShift) holdNightStop(stop context.CancelCauseFunc) {
+	ns.nightStopMu.Lock()
+	defer ns.nightStopMu.Unlock()
+	ns.nightStop = stop
 }
 
-func (a *app) night(parent context.Context) error {
+func (ns *nightShift) night(parent context.Context) error {
 	stoppable, stop := context.WithCancelCause(parent)
 	defer stop(nil)
-	a.holdNightStop(stop)
-	defer a.holdNightStop(nil)
+	ns.holdNightStop(stop)
+	defer ns.holdNightStop(nil)
 	ctx, cancel := context.WithTimeout(stoppable, envDelay(nightLimitEnv, nightLimit))
 	defer cancel()
 	now := time.Now()
-	if err := a.host.StorageSet(ctx, selfLastRunKey, now); err != nil {
+	if err := ns.host.StorageSet(ctx, selfLastRunKey, now); err != nil {
 		return err
 	}
-	workspaces, err := a.host.ListWorkspaces(ctx)
+	workspaces, err := ns.host.ListWorkspaces(ctx)
 	if err != nil {
 		return err
 	}
-	days := a.nightDays(workspaces, a.digestedUntil(ctx, now))
+	days := ns.nightDays(workspaces, ns.digestedUntil(ctx, now))
 	if len(days) == 0 {
-		return a.host.StorageSet(ctx, selfDigestedKey, now)
+		return ns.host.StorageSet(ctx, selfDigestedKey, now)
 	}
 	date := now.Format(time.DateOnly)
-	if err := a.clearNight(ctx, date); err != nil {
+	if err := ns.clearNight(ctx, date); err != nil {
 		return err
 	}
 	var res nightResult
 	workspace := nightHome(workspaces)
-	host, err := a.improve(ctx, workspace, days, &res)
+	host, err := ns.improve(ctx, workspace, days, &res)
 	if err != nil {
 		res.Skipped = append(res.Skipped, nightEndedEarly+oneLine(err.Error()))
 	}
@@ -202,55 +230,55 @@ func (a *app) night(parent context.Context) error {
 		return err
 	}
 	closing := context.WithoutCancel(parent)
-	a.reportNight(closing, date, workspace, host, res, err)
-	a.nightOver(closing)
+	ns.reportNight(closing, date, workspace, host, res, err)
+	ns.nightOver(closing)
 	if err != nil {
 		return err
 	}
-	return a.host.StorageSet(closing, selfDigestedKey, now)
+	return ns.host.StorageSet(closing, selfDigestedKey, now)
 }
 
-func (a *app) improve(ctx context.Context, workspace string, days []nightDay, res *nightResult) (*session, error) {
-	if err := a.nightOff(ctx); err != nil {
+func (ns *nightShift) improve(ctx context.Context, workspace string, days []nightDay, res *nightResult) (*session, error) {
+	if err := ns.nightOff(ctx); err != nil {
 		return nil, err
 	}
-	dir := a.nightPath(nightImprove)
-	recent, err := a.self.recent(ctx)
+	dir := ns.nightPath(nightImprove)
+	recent, err := ns.self.Recent(ctx)
 	if err == nil {
-		err = a.improveSandbox(ctx, dir, days)
+		err = ns.improveSandbox(ctx, dir, days)
 	}
 	if err != nil {
-		a.removeSandbox(dir)
+		ns.removeSandbox(dir)
 		return nil, err
 	}
-	s, err := a.nightTurn(ctx, nightSpec{Kind: nightImprove, Workspace: workspace, Dir: dir, Title: nightTitle, Prompt: fmt.Sprintf(improvePrompt, recent), System: nightSystem})
+	s, err := ns.nightTurn(ctx, nightSpec{Kind: nightImprove, Workspace: workspace, Dir: dir, Title: nightTitle, Prompt: fmt.Sprintf(improvePrompt, recent), System: nightSystem})
 	if s != nil {
 		res.Refused += s.snapshot().Refused
 	}
 	landing := context.WithoutCancel(ctx)
-	if err == nil && !a.selfEnabled(landing) {
+	if err == nil && !ns.core.selfEnabled(landing) {
 		err = errSelfOff
 	}
 	if err != nil {
-		a.dropImprove(s, dir)
+		ns.dropImprove(s, dir)
 		return s, skipSlow(err, nightTitle, res)
 	}
 	res.Tomorrow = readTomorrow(dir)
-	return s, a.applyImprove(landing, dir, res)
+	return s, ns.applyImprove(landing, dir, res)
 }
 
-func (a *app) applyImprove(ctx context.Context, dir string, res *nightResult) error {
+func (ns *nightShift) applyImprove(ctx context.Context, dir string, res *nightResult) error {
 	ctx, cancel := context.WithTimeout(ctx, selfTimeout)
 	defer cancel()
-	got, err := a.self.apply(ctx, dir)
+	got, err := ns.self.Apply(ctx, dir)
 	res.Applied = append(res.Applied, got)
-	a.addDiffs(ctx, got.Changes, res)
+	ns.addDiffs(ctx, got.Changes, res)
 	return err
 }
 
-func (a *app) addDiffs(ctx context.Context, changes []selfChange, res *nightResult) {
+func (ns *nightShift) addDiffs(ctx context.Context, changes []selfChange, res *nightResult) {
 	for _, c := range changes {
-		diff, err := a.self.changeDiff(ctx, c.ID)
+		diff, err := ns.self.ChangeDiff(ctx, c.ID)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "agents: night diff:", err)
 			continue
@@ -262,10 +290,10 @@ func (a *app) addDiffs(ctx context.Context, changes []selfChange, res *nightResu
 	}
 }
 
-func (a *app) improveSandbox(ctx context.Context, dir string, days []nightDay) error {
+func (ns *nightShift) improveSandbox(ctx context.Context, dir string, days []nightDay) error {
 	ctx, cancel := context.WithTimeout(ctx, selfTimeout)
 	defer cancel()
-	if err := a.self.clone(ctx, dir); err != nil {
+	if err := ns.self.Clone(ctx, dir); err != nil {
 		return err
 	}
 	taken := map[string]bool{}
@@ -275,7 +303,7 @@ func (a *app) improveSandbox(ctx context.Context, dir string, days []nightDay) e
 			name += "-" + d.ID
 		}
 		taken[name] = true
-		if err := writeAtomic(filepath.Join(dir, nightDigestDir, name+memoryExt), []byte(d.digest)); err != nil {
+		if err := files.Save(filepath.Join(dir, nightDigestDir, name+memoryfiles.Ext), []byte(d.digest)); err != nil {
 			return err
 		}
 	}
@@ -302,56 +330,25 @@ func readTomorrow(dir string) string {
 	return text
 }
 
-func (x *selfStore) clone(ctx context.Context, dir string) error {
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	args := []string{"clone", "-q", "--template=", "--separate-git-dir=" + sandboxGitDir(dir), x.dir, dir}
-	if _, err := x.git(ctx, args...); err != nil {
-		return err
-	}
-	if err := os.Remove(filepath.Join(dir, gitDirName)); err != nil {
-		return err
-	}
-	return hidePatches(ctx, dir)
-}
-
-func (x *selfStore) recent(ctx context.Context) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, selfTimeout)
-	defer cancel()
-	list, err := x.changes(ctx, selfChangesLimit)
-	if err != nil {
-		return "", err
-	}
-	list = slices.DeleteFunc(list, func(c selfChange) bool { return c.Undone || !slices.Contains(revertKinds, c.Kind) })
-	if len(list) == 0 {
-		return nightNoChanges, nil
-	}
-	lines := make([]string, 0, nightRecentLimit)
-	for _, c := range list[:min(nightRecentLimit, len(list))] {
-		lines = append(lines, c.ID[:min(nightRecentID, len(c.ID))]+" "+c.Summary)
-	}
-	return strings.Join(lines, "; "), nil
-}
-
-func (a *app) nightTurn(ctx context.Context, spec nightSpec) (*session, error) {
-	s, err := a.spawnNight(spec)
+func (ns *nightShift) nightTurn(ctx context.Context, spec nightSpec) (*session, error) {
+	s, err := ns.spawnNight(spec)
 	if s == nil {
 		return nil, err
 	}
-	a.noteNight(ctx, s)
+	ns.noteNight(ctx, s)
 	if err != nil {
-		a.sealNight(s)
+		ns.sealNight(s)
 		return s, err
 	}
-	return s, a.awaitNight(ctx, s)
+	return s, ns.awaitNight(ctx, s)
 }
 
-func (a *app) awaitNight(ctx context.Context, s *session) error {
-	defer a.sealNight(s)
+func (ns *nightShift) awaitNight(ctx context.Context, s *session) error {
+	defer ns.sealNight(s)
 	timer := time.NewTimer(envDelay(nightSessionLimitEnv, nightSessionLimit))
 	defer timer.Stop()
 	for {
-		woken := a.statusWake()
+		woken := ns.core.statusWake()
 		r := s.waitResult()
 		switch {
 		case r.Status == statusError, r.Status == statusClosed:
@@ -364,39 +361,39 @@ func (a *app) awaitNight(ctx context.Context, s *session) error {
 		select {
 		case <-woken:
 		case <-timer.C:
-			a.cancel(s, true, stoppedByClubmate(stopViaNightLimit))
+			ns.core.cancel(s, true, stoppedByClubmate(stopViaNightLimit))
 			return errNightLimit
 		case <-ctx.Done():
-			a.cancel(s, true, stoppedByClubmate(stopViaNightEnded))
+			ns.core.cancel(s, true, stoppedByClubmate(stopViaNightEnded))
 			return nightEnded(ctx)
-		case <-a.quit:
+		case <-ns.quit:
 			return errNightQuit
 		}
 	}
 }
 
-func (a *app) sealNight(s *session) {
-	a.declareMu.Lock()
-	defer a.declareMu.Unlock()
+func (ns *nightShift) sealNight(s *session) {
+	ns.declareMu.Lock()
+	defer ns.declareMu.Unlock()
 	s.mu.Lock()
 	s.rec.NightSealed = true
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
 }
 
-func (a *app) closeNight(s *session) {
+func (ns *nightShift) closeNight(s *session) {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	if !a.closeIdle(ctx, s) {
-		a.closeSession(ctx, s, false)
+	if !ns.core.closeIdle(ctx, s) {
+		ns.core.closeSession(ctx, s, false)
 	}
 }
 
-func (a *app) dropImprove(s *session, dir string) {
+func (ns *nightShift) dropImprove(s *session, dir string) {
 	if s != nil {
-		a.closeNight(s)
+		ns.closeNight(s)
 	}
-	a.removeSandbox(dir)
+	ns.removeSandbox(dir)
 }
 
 func nightHome(workspaces []pluginsdk.Workspace) string {
@@ -406,19 +403,19 @@ func nightHome(workspaces []pluginsdk.Workspace) string {
 	return workspaces[0].ID
 }
 
-func (a *app) nightDays(workspaces []pluginsdk.Workspace, since time.Time) []nightDay {
+func (ns *nightShift) nightDays(workspaces []pluginsdk.Workspace, since time.Time) []nightDay {
 	var days []nightDay
 	for _, p := range workspaces {
-		if digest := a.digest(p.ID, since); digest != "" {
+		if digest := ns.core.digest(p.ID, since); digest != "" {
 			days = append(days, nightDay{Workspace: p, digest: digest})
 		}
 	}
 	return days
 }
 
-func (a *app) digestedUntil(ctx context.Context, now time.Time) time.Time {
+func (ns *nightShift) digestedUntil(ctx context.Context, now time.Time) time.Time {
 	var until time.Time
-	if _, err := a.host.StorageGet(ctx, selfDigestedKey, &until); err != nil {
+	if _, err := ns.host.StorageGet(ctx, selfDigestedKey, &until); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night digest start:", err)
 	}
 	if until.IsZero() {
@@ -427,104 +424,98 @@ func (a *app) digestedUntil(ctx context.Context, now time.Time) time.Time {
 	return until
 }
 
-func (a *app) lastNight(ctx context.Context) time.Time {
+func (ns *nightShift) lastNight(ctx context.Context) time.Time {
 	var last time.Time
-	if _, err := a.host.StorageGet(ctx, selfLastRunKey, &last); err != nil {
+	if _, err := ns.host.StorageGet(ctx, selfLastRunKey, &last); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night last run:", err)
 	}
 	return last
 }
 
-func (a *app) clearNight(ctx context.Context, date string) error {
-	ledger, ok := a.ledger(ctx)
+func (ns *nightShift) clearNight(ctx context.Context, date string) error {
+	ledger, ok := ns.ledger(ctx)
 	if !ok {
 		return errors.New("night: read ledger")
 	}
 	for _, id := range ledger.Sessions {
-		s := a.session(id)
+		s := ns.core.session(id)
 		if s == nil {
 			continue
 		}
-		if err := a.deleteTree(ctx, s); err != nil {
+		if err := ns.core.deleteTree(ctx, s); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: delete night session:", err)
 		}
 	}
-	if err := a.removeNightDir(); err != nil {
+	if err := ns.removeNightDir(); err != nil {
 		return err
 	}
-	base, err := a.self.git(ctx, "rev-parse", "HEAD")
+	base, err := ns.self.Head(ctx)
 	if err != nil {
 		return err
 	}
-	return a.host.StorageSet(ctx, selfNightSessionsKey, nightLedger{Running: true, Base: base, Date: date})
+	return ns.host.StorageSet(ctx, selfNightSessionsKey, nightLedger{Running: true, Base: base, Date: date})
 }
 
-func (a *app) noteNight(ctx context.Context, s *session) {
-	ledger, ok := a.ledger(ctx)
+func (ns *nightShift) noteNight(ctx context.Context, s *session) {
+	ledger, ok := ns.ledger(ctx)
 	if !ok {
 		return
 	}
 	ledger.Sessions = append(ledger.Sessions, s.snapshot().ID)
-	if err := a.host.StorageSet(ctx, selfNightSessionsKey, ledger); err != nil {
+	if err := ns.host.StorageSet(ctx, selfNightSessionsKey, ledger); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night sessions:", err)
 	}
 }
 
-func (a *app) nightOver(ctx context.Context) {
+func (ns *nightShift) nightOver(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	ledger, ok := a.ledger(ctx)
+	ledger, ok := ns.ledger(ctx)
 	if !ok {
 		return
 	}
 	ledger.Running = false
-	if err := a.host.StorageSet(ctx, selfNightSessionsKey, ledger); err != nil {
+	if err := ns.host.StorageSet(ctx, selfNightSessionsKey, ledger); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night sessions:", err)
 	}
 }
 
-func (a *app) reapNight(ctx context.Context) {
-	ledger, _ := a.ledger(ctx)
+func (ns *nightShift) reapNight(ctx context.Context) {
+	ledger, _ := ns.ledger(ctx)
 	if !ledger.Running {
 		return
 	}
 	var ids []string
 	refused := 0
-	for _, s := range a.nightSessions() {
-		a.closeSession(ctx, s, false)
+	for _, s := range ns.nightSessions() {
+		ns.core.closeSession(ctx, s, false)
 		ids = append(ids, s.snapshot().ID)
 		refused += s.snapshot().Refused
 	}
-	if err := a.removeNightDir(); err != nil {
+	if err := ns.removeNightDir(); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: remove night sandboxes:", err)
 	}
-	if err := a.host.StorageSet(ctx, selfNightSessionsKey, nightLedger{Sessions: ids}); err != nil {
+	if err := ns.host.StorageSet(ctx, selfNightSessionsKey, nightLedger{Sessions: ids}); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night sessions:", err)
 	}
-	a.reportRestart(ctx, ledger, refused)
+	ns.reportRestart(ctx, ledger, refused)
 }
 
-func (a *app) nightSessions() []*session {
-	a.mu.Lock()
-	all := make([]*session, 0, len(a.sessions))
-	for _, s := range a.sessions {
-		all = append(all, s)
-	}
-	a.mu.Unlock()
-	return slices.DeleteFunc(all, func(s *session) bool { return s.snapshot().Night == "" })
+func (ns *nightShift) nightSessions() []*session {
+	return slices.DeleteFunc(ns.core.allSessions(), func(s *session) bool { return s.snapshot().Night == "" })
 }
 
-func (a *app) ledger(ctx context.Context) (nightLedger, bool) {
+func (ns *nightShift) ledger(ctx context.Context) (nightLedger, bool) {
 	var ledger nightLedger
-	if _, err := a.host.StorageGet(ctx, selfNightSessionsKey, &ledger); err != nil {
+	if _, err := ns.host.StorageGet(ctx, selfNightSessionsKey, &ledger); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night sessions:", err)
 		return nightLedger{}, false
 	}
 	return ledger, true
 }
 
-func (a *app) nightPath(parts ...string) string {
-	return filepath.Join(append([]string{a.stateDir, nightRoot}, parts...)...)
+func (ns *nightShift) nightPath(parts ...string) string {
+	return filepath.Join(append([]string{ns.stateDir, nightRoot}, parts...)...)
 }
 
 func skipSlow(err error, name string, res *nightResult) error {
@@ -535,36 +526,17 @@ func skipSlow(err error, name string, res *nightResult) error {
 	return nil
 }
 
-func hidePatches(ctx context.Context, dir string) error {
-	if err := writeAtomic(filepath.Join(sandboxGitDir(dir), gitSparseFile), []byte(selfSparse)); err != nil {
-		return err
-	}
-	for _, kv := range [][2]string{{"core.sparseCheckout", "true"}, {"core.sparseCheckoutCone", "false"}} {
-		if _, err := sandboxGit(ctx, dir, "config", kv[0], kv[1]); err != nil {
-			return fmt.Errorf("configure the self's copy: %w", err)
-		}
-	}
-	if _, err := sandboxGit(ctx, dir, "read-tree", "-mu", "HEAD"); err != nil {
-		return fmt.Errorf("hide memory patches: %w", err)
-	}
-	return nil
-}
-
 func excludeFromSandbox(dir string, names ...string) error {
 	var lines strings.Builder
 	for _, name := range names {
 		lines.WriteString("/" + name + "\n")
 	}
-	return writeAtomic(filepath.Join(sandboxGitDir(dir), gitExcludeFile), []byte(lines.String()))
+	return files.Save(filepath.Join(selfrepo.SandboxGitDir(dir), gitExcludeFile), []byte(lines.String()))
 }
 
-func sandboxGitDir(dir string) string {
-	return filepath.Clean(dir) + gitDirName
-}
-
-func (a *app) removeSandbox(dir string) {
-	err := errors.Join(os.RemoveAll(dir), os.RemoveAll(sandboxGitDir(dir)))
-	for _, logs := range a.nightLogs(dir) {
+func (ns *nightShift) removeSandbox(dir string) {
+	err := errors.Join(os.RemoveAll(dir), os.RemoveAll(selfrepo.SandboxGitDir(dir)))
+	for _, logs := range ns.nightLogs(dir) {
 		err = errors.Join(err, os.RemoveAll(logs))
 	}
 	if err != nil {
@@ -572,8 +544,8 @@ func (a *app) removeSandbox(dir string) {
 	}
 }
 
-func (a *app) removeNightDir() error {
-	entries, err := os.ReadDir(a.nightPath())
+func (ns *nightShift) removeNightDir() error {
+	entries, err := os.ReadDir(ns.nightPath())
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -581,20 +553,20 @@ func (a *app) removeNightDir() error {
 		return err
 	}
 	for _, entry := range entries {
-		if entry.IsDir() && filepath.Ext(entry.Name()) != gitDirName {
-			a.removeSandbox(a.nightPath(entry.Name()))
+		if entry.IsDir() && filepath.Ext(entry.Name()) != selfrepo.GitDirName {
+			ns.removeSandbox(ns.nightPath(entry.Name()))
 		}
 	}
-	return os.RemoveAll(a.nightPath())
+	return os.RemoveAll(ns.nightPath())
 }
 
-func (a *app) nightLogs(sandbox string) []string {
+func (ns *nightShift) nightLogs(sandbox string) []string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night logs:", err)
 		return nil
 	}
-	root := a.nightPath()
+	root := ns.nightPath()
 	real, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		real = root
@@ -610,7 +582,7 @@ func nightLogDirs(home, root, realRoot, sandbox string) []string {
 	projects := filepath.Join(home, ".claude", "projects")
 	var dirs []string
 	for _, path := range []string{filepath.Join(root, rel), filepath.Join(realRoot, rel)} {
-		dir := filepath.Join(projects, claudeProjectDir(path))
+		dir := filepath.Join(projects, claudecli.ProjectDir(path))
 		if filepath.Dir(dir) == projects {
 			dirs = append(dirs, dir)
 		}

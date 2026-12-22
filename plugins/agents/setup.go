@@ -78,6 +78,19 @@ var (
 	errInstallWait = errors.New("the agent install failed; retrying later")
 )
 
+type setupChecksCore interface {
+	installingFor(agentID string) func(bool)
+	kickAll()
+	userWord(cmd pluginsdk.CommandRun) bool
+}
+
+type setupChecks struct {
+	core     setupChecksCore
+	stateDir string
+	host     *pluginsdk.Host
+	setup    setupCheck
+}
+
 type setupFound struct {
 	Node string `json:"node,omitempty"`
 	Git  string `json:"git,omitempty"`
@@ -265,10 +278,10 @@ func realSetupProbe(stateDir string, installing func(bool)) *setupProbe {
 	}
 }
 
-func (a *app) runSetupProbe(ctx context.Context) setupState {
-	p := a.setup.probe
+func (sc *setupChecks) runSetupProbe(ctx context.Context) setupState {
+	p := sc.setup.probe
 	if p == nil {
-		p = realSetupProbe(a.stateDir, a.installingFor(claude.ID))
+		p = realSetupProbe(sc.stateDir, sc.core.installingFor(claude.ID))
 	}
 	if forced := forcedState(); forced != "" {
 		return forcedSetup(*p, forced)
@@ -355,17 +368,17 @@ func shortVersion(v string) string {
 	return parts[0] + "." + parts[1]
 }
 
-func (a *app) setupState() setupState {
-	a.setup.mu.Lock()
-	defer a.setup.mu.Unlock()
-	if a.setup.state.State == "" {
+func (sc *setupChecks) setupState() setupState {
+	sc.setup.mu.Lock()
+	defer sc.setup.mu.Unlock()
+	if sc.setup.state.State == "" {
 		return setupState{State: setupChecking}
 	}
-	return a.setup.state
+	return sc.setup.state
 }
 
-func (a *app) recheckSetup() {
-	c := &a.setup
+func (sc *setupChecks) recheckSetup() {
+	c := &sc.setup
 	c.mu.Lock()
 	if c.running {
 		c.again = true
@@ -376,7 +389,7 @@ func (a *app) recheckSetup() {
 	c.mu.Unlock()
 	go func() {
 		for {
-			st := a.runSetupProbe(context.Background())
+			st := sc.runSetupProbe(context.Background())
 			c.mu.Lock()
 			changed := !reflect.DeepEqual(c.state, st)
 			c.state = st
@@ -385,7 +398,7 @@ func (a *app) recheckSetup() {
 			c.running = again
 			c.mu.Unlock()
 			if changed {
-				a.setupChanged(st)
+				sc.setupChanged(st)
 			}
 			if !again {
 				return
@@ -394,40 +407,35 @@ func (a *app) recheckSetup() {
 	}()
 }
 
-func (a *app) setupChanged(st setupState) {
-	if a.host != nil {
-		if _, err := a.host.Publish(context.Background(), setupTopic, st); err != nil {
+func (sc *setupChecks) setupChanged(st setupState) {
+	if sc.host != nil {
+		if _, err := sc.host.Publish(context.Background(), setupTopic, st); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: publish setup:", err)
 		}
 	}
-	a.uiMu.Lock()
-	workspaces := slices.Collect(maps.Keys(a.ui))
-	a.uiMu.Unlock()
-	for _, id := range workspaces {
-		a.kick(id)
-	}
+	sc.core.kickAll()
 }
 
 type setupArgs struct {
 	Check bool `json:"check"`
 }
 
-func (a *app) setupCommand(_ context.Context, _ pluginsdk.CommandRun, args setupArgs) (any, error) {
+func (sc *setupChecks) setupCommand(_ context.Context, _ pluginsdk.CommandRun, args setupArgs) (any, error) {
 	if args.Check {
-		a.recheckSetup()
+		sc.recheckSetup()
 	}
-	return a.setupState(), nil
+	return sc.setupState(), nil
 }
 
-func (a *app) setupFixCommand(ctx context.Context, cmd pluginsdk.CommandRun, _ struct{}) (any, error) {
-	if !a.userWord(cmd) {
+func (sc *setupChecks) setupFixCommand(ctx context.Context, cmd pluginsdk.CommandRun, _ struct{}) (any, error) {
+	if !sc.core.userWord(cmd) {
 		return nil, errSetupUser
 	}
-	return nil, a.runSetupFix(ctx, cmd.WorkspaceID)
+	return nil, sc.runSetupFix(ctx, cmd.WorkspaceID)
 }
 
-func (a *app) runSetupFix(ctx context.Context, workspaceID string) error {
-	fix := a.setupState().Fix
+func (sc *setupChecks) runSetupFix(ctx context.Context, workspaceID string) error {
+	fix := sc.setupState().Fix
 	if fix == nil {
 		return errNoFixShown
 	}
@@ -435,11 +443,11 @@ func (a *app) runSetupFix(ctx context.Context, workspaceID string) error {
 		return exec.CommandContext(ctx, "/usr/bin/open", fix.URL).Run()
 	}
 	if workspaceID == "" {
-		home, err := a.homeWorkspace(ctx)
+		home, err := sc.homeWorkspace(ctx)
 		if err != nil {
 			return err
 		}
-		if err := a.host.OpenWorkspace(ctx, home); err != nil {
+		if err := sc.host.OpenWorkspace(ctx, home); err != nil {
 			return err
 		}
 		workspaceID = home
@@ -447,43 +455,43 @@ func (a *app) runSetupFix(ctx context.Context, workspaceID string) error {
 	var out struct {
 		Session string `json:"session"`
 	}
-	if err := a.host.RunCommand(ctx, terminalsNew, workspaceID, map[string]any{"command": fix.argv, "title": fix.tab}, &out); err != nil {
+	if err := sc.host.RunCommand(ctx, terminalsNew, workspaceID, map[string]any{"command": fix.argv, "title": fix.tab}, &out); err != nil {
 		return err
 	}
-	a.setup.mu.Lock()
-	if a.setup.fixes == nil {
-		a.setup.fixes = map[string]bool{}
+	sc.setup.mu.Lock()
+	if sc.setup.fixes == nil {
+		sc.setup.fixes = map[string]bool{}
 	}
-	a.setup.fixes[out.Session] = true
-	a.setup.mu.Unlock()
-	a.storeSetupFixes(ctx)
-	a.recheckSetup()
+	sc.setup.fixes[out.Session] = true
+	sc.setup.mu.Unlock()
+	sc.storeSetupFixes(ctx)
+	sc.recheckSetup()
 	return nil
 }
 
-func (a *app) storeSetupFixes(ctx context.Context) {
-	if a.host == nil {
+func (sc *setupChecks) storeSetupFixes(ctx context.Context) {
+	if sc.host == nil {
 		return
 	}
-	a.setup.storeMu.Lock()
-	defer a.setup.storeMu.Unlock()
-	a.setup.mu.Lock()
-	ids := slices.Sorted(maps.Keys(a.setup.fixes))
-	a.setup.mu.Unlock()
-	if err := a.host.StorageSet(ctx, setupFixKey, ids); err != nil {
+	sc.setup.storeMu.Lock()
+	defer sc.setup.storeMu.Unlock()
+	sc.setup.mu.Lock()
+	ids := slices.Sorted(maps.Keys(sc.setup.fixes))
+	sc.setup.mu.Unlock()
+	if err := sc.host.StorageSet(ctx, setupFixKey, ids); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: store setup fixes:", err)
 	}
 }
 
-func (a *app) loadSetupFixes(ctx context.Context) error {
+func (sc *setupChecks) loadSetupFixes(ctx context.Context) error {
 	var ids []string
-	if _, err := a.host.StorageGet(ctx, setupFixKey, &ids); err != nil {
+	if _, err := sc.host.StorageGet(ctx, setupFixKey, &ids); err != nil {
 		return err
 	}
 	if len(ids) == 0 {
 		return nil
 	}
-	sessions, err := a.host.ListSessions(ctx, "", false)
+	sessions, err := sc.host.ListSessions(ctx, "", false)
 	if err != nil {
 		return err
 	}
@@ -493,20 +501,20 @@ func (a *app) loadSetupFixes(ctx context.Context) error {
 			running[s.ID] = true
 		}
 	}
-	a.setup.mu.Lock()
-	a.setup.fixes = map[string]bool{}
+	sc.setup.mu.Lock()
+	sc.setup.fixes = map[string]bool{}
 	for _, id := range ids {
 		if running[id] {
-			a.setup.fixes[id] = true
+			sc.setup.fixes[id] = true
 		}
 	}
-	a.setup.mu.Unlock()
-	a.storeSetupFixes(ctx)
+	sc.setup.mu.Unlock()
+	sc.storeSetupFixes(ctx)
 	return nil
 }
 
-func (a *app) homeWorkspace(ctx context.Context) (string, error) {
-	list, err := a.host.ListWorkspaces(ctx)
+func (sc *setupChecks) homeWorkspace(ctx context.Context) (string, error) {
+	list, err := sc.host.ListWorkspaces(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -518,17 +526,17 @@ func (a *app) homeWorkspace(ctx context.Context) (string, error) {
 	return "", errNoHome
 }
 
-func (a *app) setupFixExited(ev pluginsdk.Event) {
+func (sc *setupChecks) setupFixExited(ev pluginsdk.Event) {
 	var p ptyEvent
 	if json.Unmarshal(ev.Payload, &p) != nil {
 		return
 	}
-	a.setup.mu.Lock()
-	ours := a.setup.fixes[p.ID]
-	delete(a.setup.fixes, p.ID)
-	a.setup.mu.Unlock()
+	sc.setup.mu.Lock()
+	ours := sc.setup.fixes[p.ID]
+	delete(sc.setup.fixes, p.ID)
+	sc.setup.mu.Unlock()
 	if ours {
-		a.storeSetupFixes(context.Background())
-		a.recheckSetup()
+		sc.storeSetupFixes(context.Background())
+		sc.recheckSetup()
 	}
 }

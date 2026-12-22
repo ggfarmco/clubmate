@@ -8,11 +8,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
@@ -69,12 +71,12 @@ var (
 
 type slotDraft struct {
 	orig     string
-	kind     slotKind
+	kind     resources.Kind
 	patterns string
 	err      string
 }
 
-func (a *app) slotSettingsRows(v slotsView) []sdui.Node {
+func (a *app) slotSettingsRows(v resources.View) []sdui.Node {
 	rows := []sdui.Node{
 		sdui.SettingRow(slotsTitle, slotsHint, sdui.WithAction(sdui.Toggle(actSlotsOn, v.Enabled), actSlotsOn)),
 	}
@@ -86,7 +88,7 @@ func (a *app) slotSettingsRows(v slotsView) []sdui.Node {
 	}
 	wait := int(time.Duration(v.MaxWait) / time.Minute)
 	rows = append(rows, sdui.SettingRow(slotsWaitTitle, slotsWaitHint, sdui.WithAction(sdui.Select(actSlotsWait, minuteOptions(slotWaitChoices, wait), strconv.Itoa(wait)), actSlotsWait)))
-	opened := a.resources.getDraft()
+	opened := a.slotEdit.getDraft()
 	for _, k := range v.Kinds {
 		if opened != nil && opened.orig == k.ID {
 			rows = append(rows, sdui.WithID(sdui.SettingRow(k.Label, k.Line, sdui.Spacer()), slotRowID+k.ID))
@@ -126,11 +128,8 @@ func numberOptions(values []int, cur int, unit, off string) []sdui.Option {
 	return out
 }
 
-func (a *app) slotSheet(v slotsView) (sdui.Node, bool) {
-	b := &a.resources
-	b.mu.Lock()
-	d := b.draft
-	b.mu.Unlock()
+func (a *app) slotSheet(v resources.View) (sdui.Node, bool) {
+	d := a.slotEdit.getDraft()
 	if d == nil {
 		return sdui.Node{}, false
 	}
@@ -142,7 +141,7 @@ func (a *app) slotSheet(v slotsView) (sdui.Node, bool) {
 	pick := func(id string, options []sdui.Option, value int, act string) sdui.Node {
 		return sdui.WithAction(sdui.Select(slotSheetID+"/"+id, options, strconv.Itoa(value)), act)
 	}
-	count := sdui.WithAction(sdui.Select(slotSheetID+"/count", []sdui.Option{{Value: countProcesses, Label: "commands that hold it"}, {Value: countSimulators, Label: "booted cm-* simulators"}}, k.Count), actSlotCount)
+	count := sdui.WithAction(sdui.Select(slotSheetID+"/count", []sdui.Option{{Value: resources.CountProcesses, Label: "commands that hold it"}, {Value: resources.CountSimulators, Label: "booted cm-* simulators"}}, k.Count), actSlotCount)
 	note := sdui.MutedText(slotSheetNote)
 	if d.err != "" {
 		note = sdui.WithTone(sdui.Text(d.err), "danger")
@@ -159,14 +158,14 @@ func (a *app) slotSheet(v slotsView) (sdui.Node, bool) {
 		sdui.HStack(sdui.MutedText(""), sdui.MutedText(slotPattNote)),
 	}
 	body := []sdui.Node{automation.Properties(rows...)}
-	if i := slices.IndexFunc(v.Kinds, func(kv slotKindView) bool { return kv.ID == d.orig }); i >= 0 {
+	if i := slices.IndexFunc(v.Kinds, func(kv resources.KindView) bool { return kv.ID == d.orig }); i >= 0 {
 		body = append(body, sdui.Divider(), slotNowBlock(v.Kinds[i], v.CPU, time.Now()))
 	}
 	buttons := []sdui.Node{}
 	if d.orig != "" {
 		buttons = append(buttons, sdui.WithVariant(sdui.WithConfirm(sdui.WithAction(sdui.Button(slotSheetID+"/remove", "Remove…", ""), actSlotRemove), slotRemoveAsk), sdui.VariantDanger))
 	}
-	if slices.ContainsFunc(defaultSlotKinds(runtime.NumCPU()), func(dk slotKind) bool { return dk.ID == k.ID }) {
+	if slices.ContainsFunc(resources.DefaultKinds(runtime.NumCPU()), func(dk resources.Kind) bool { return dk.ID == k.ID }) {
 		buttons = append(buttons, sdui.WithVariant(sdui.WithAction(sdui.Button(slotSheetID+"/reset", "Reset to defaults", ""), actSlotReset), sdui.VariantSecondary))
 	}
 	buttons = append(buttons,
@@ -178,7 +177,7 @@ func (a *app) slotSheet(v slotsView) (sdui.Node, bool) {
 	), true
 }
 
-func slotNowBlock(k slotKindView, cpu float64, now time.Time) sdui.Node {
+func slotNowBlock(k resources.KindView, cpu float64, now time.Time) sdui.Node {
 	rows := []sdui.Node{sdui.WithGap(sdui.HStack(sdui.StrongText(slotNow), sdui.MutedText(fmt.Sprintf(slotNowFormat, k.InUse, k.Max, cpu))), slotRowGap)}
 	if len(k.Holders) == 0 && len(k.Waiters) == 0 {
 		return sdui.VStack(append(rows, sdui.MutedText(slotNoHolders))...)
@@ -214,7 +213,7 @@ func isSlotAction(action string) bool {
 }
 
 func (a *app) slotSettingsEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
-	b := &a.resources
+	b := &a.slotEdit
 	str := func() (string, error) {
 		var s string
 		if err := json.Unmarshal(ev.Value, &s); err != nil {
@@ -235,7 +234,7 @@ func (a *app) slotSettingsEvent(ctx context.Context, ev pluginsdk.UIEvent) error
 		if err := json.Unmarshal(ev.Value, &on); err != nil {
 			return fmt.Errorf("%s value: %w", ev.Action, err)
 		}
-		cfg := a.slotConfig()
+		cfg := a.resources.Config()
 		cfg.Enabled = on
 		return a.setSlotConfig(ctx, cfg)
 	case actSlotsWait:
@@ -243,22 +242,22 @@ func (a *app) slotSettingsEvent(ctx context.Context, ev pluginsdk.UIEvent) error
 		if err != nil {
 			return err
 		}
-		cfg := a.slotConfig()
-		cfg.MaxWait = seconds(time.Duration(m) * time.Minute)
+		cfg := a.resources.Config()
+		cfg.MaxWait = resources.Seconds(time.Duration(m) * time.Minute)
 		return a.setSlotConfig(ctx, cfg)
 	case actSlotEdit:
 		id := strings.TrimPrefix(ev.NodeID, actSlotEdit+"/")
-		k, ok := a.slotConfig().kind(id)
+		k, ok := a.resources.Config().Kind(id)
 		if !ok {
-			return fmt.Errorf("%w: %q", errSlotKind, id)
+			return fmt.Errorf("%w: %q", resources.ErrKind, id)
 		}
 		b.setDraft(&slotDraft{orig: id, kind: k, patterns: strings.Join(k.Patterns, "\n")})
 	case actSlotAdd:
-		b.setDraft(&slotDraft{kind: slotKind{Max: 1, CPU: slotCPU, Settle: seconds(slotSettle), Count: countProcesses}})
+		b.setDraft(&slotDraft{kind: resources.Kind{Max: 1, CPU: resources.DefaultCPU, Settle: resources.Seconds(resources.DefaultSettle), Count: resources.CountProcesses}})
 	case actSlotCancel:
 		b.setDraft(nil)
 	case actSlotRelease:
-		return a.releaseSlot(ctx, strings.TrimPrefix(ev.NodeID, actSlotRelease+"/"))
+		return a.resources.Release(ctx, strings.TrimPrefix(ev.NodeID, actSlotRelease+"/"))
 	case actSlotSave:
 		return a.saveSlotDraft(ctx)
 	case actSlotRemove:
@@ -266,8 +265,8 @@ func (a *app) slotSettingsEvent(ctx context.Context, ev pluginsdk.UIEvent) error
 		if d == nil {
 			return nil
 		}
-		cfg := a.slotConfig()
-		cfg.Kinds = slices.DeleteFunc(cfg.Kinds, func(k slotKind) bool { return k.ID == d.orig })
+		cfg := a.resources.Config()
+		cfg.Kinds = slices.DeleteFunc(cfg.Kinds, func(k resources.Kind) bool { return k.ID == d.orig })
 		if err := a.setSlotConfig(ctx, cfg); err != nil {
 			return err
 		}
@@ -280,7 +279,7 @@ func (a *app) slotSettingsEvent(ctx context.Context, ev pluginsdk.UIEvent) error
 }
 
 func (a *app) editSlotDraft(ev pluginsdk.UIEvent, str func() (string, error), num func() (int, error)) error {
-	b := &a.resources
+	b := &a.slotEdit
 	d := b.getDraft()
 	if d == nil {
 		return nil
@@ -308,9 +307,9 @@ func (a *app) editSlotDraft(ev pluginsdk.UIEvent, str func() (string, error), nu
 		next.kind.MemFreeGB = float64(n)
 	case actSlotSettle:
 		n, err = num()
-		next.kind.Settle = seconds(time.Duration(n) * time.Second)
+		next.kind.Settle = resources.Seconds(time.Duration(n) * time.Second)
 	case actSlotReset:
-		reset, rerr := resetKind(slotConfig{Kinds: []slotKind{next.kind}}, next.kind.ID)
+		reset, rerr := resources.Reset(resources.Config{Kinds: []resources.Kind{next.kind}}, next.kind.ID)
 		if rerr != nil {
 			return rerr
 		}
@@ -331,7 +330,7 @@ func (a *app) editSlotDraft(ev pluginsdk.UIEvent, str func() (string, error), nu
 }
 
 func (a *app) saveSlotDraft(ctx context.Context) error {
-	b := &a.resources
+	b := &a.slotEdit
 	d := b.getDraft()
 	if d == nil {
 		return nil
@@ -345,8 +344,8 @@ func (a *app) saveSlotDraft(ctx context.Context) error {
 		a.refreshSettings(ctx)
 		return nil
 	}
-	cfg := a.slotConfig()
-	if i := slices.IndexFunc(cfg.Kinds, func(x slotKind) bool { return x.ID == d.orig }); d.orig != "" && i >= 0 {
+	cfg := a.resources.Config()
+	if i := slices.IndexFunc(cfg.Kinds, func(x resources.Kind) bool { return x.ID == d.orig }); d.orig != "" && i >= 0 {
 		cfg.Kinds[i] = k
 	} else {
 		cfg.Kinds = append(cfg.Kinds, k)
@@ -363,14 +362,19 @@ func (a *app) saveSlotDraft(ctx context.Context) error {
 	return nil
 }
 
-func (b *slotBoard) setDraft(d *slotDraft) {
-	b.mu.Lock()
-	b.draft = d
-	b.mu.Unlock()
+type slotEditor struct {
+	mu    sync.Mutex
+	draft *slotDraft
 }
 
-func (b *slotBoard) getDraft() *slotDraft {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.draft
+func (e *slotEditor) setDraft(d *slotDraft) {
+	e.mu.Lock()
+	e.draft = d
+	e.mu.Unlock()
+}
+
+func (e *slotEditor) getDraft() *slotDraft {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.draft
 }

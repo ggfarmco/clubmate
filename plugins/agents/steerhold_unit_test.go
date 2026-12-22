@@ -21,7 +21,7 @@ func TestOpenToolCallsAreRebuiltAfterARestart(t *testing.T) {
 		s.update([]byte(fmt.Sprintf(`{"sessionId":"x","update":{"sessionUpdate":%q,"toolCallId":%s}}`, u[0], u[1])))
 	}
 	s.mu.Lock()
-	s.log.flush()
+	s.log.Flush()
 	s.mu.Unlock()
 
 	restarted := newSession(record{ID: "s"}, newEventLog(path), false, func(string, bool) {})

@@ -8,12 +8,15 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"clubmate/plugins/agents/internal/eventlog"
 )
 
 func searchApp(t *testing.T, recs ...record) *app {
 	t.Helper()
 	a := &app{stateDir: t.TempDir(), registry: registry{sessions: map[string]*session{}}}
-	require.NoError(t, os.MkdirAll(filepath.Join(a.stateDir, sessionsDir), 0o700))
+	a.wire()
+	require.NoError(t, os.MkdirAll(filepath.Join(a.stateDir, eventlog.SessionsDir), 0o700))
 	for _, rec := range recs {
 		a.sessions[rec.ID] = newSession(rec, newEventLog(logPath(a.stateDir, rec.ID)), false, func(string, bool) {})
 	}

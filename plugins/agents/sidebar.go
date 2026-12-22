@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/textsearch"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -103,7 +104,7 @@ var (
 		childrenWaiting:  "Child session waiting",
 	}
 	closedGlyphs = map[string]string{statusDone: statusDone, statusError: statusError}
-	hitIcons     = map[string]string{hitPrompt: "person", hitReply: "text.bubble", hitAgent: "cpu"}
+	hitIcons     = map[string]string{textsearch.HitPrompt: "person", textsearch.HitReply: "text.bubble", textsearch.HitAgent: "cpu"}
 	childDisplay = map[string]string{statusRunning: childrenRunning, statusWaiting: childrenWaiting}
 	notifyLabels = map[string]string{notifyNeedsInput: "Input only", notifyMuted: "Muted"}
 	notifyMenu   = []notifyChoice{
@@ -231,7 +232,7 @@ func dockMatches(items []sdui.TreeItem, query string) []sdui.TreeItem {
 
 type sidebarSearch struct {
 	query   string
-	results []searchResult
+	results []textsearch.Result
 }
 
 type notifyChoice struct {
@@ -268,7 +269,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		service := runItems(serviceRows, serviceKey, kids, collapsed, now, map[string]bool{}, map[string]time.Time{})
 		if search.query != "" {
 			service = slices.DeleteFunc(service, func(item sdui.TreeItem) bool {
-				return slices.ContainsFunc(search.results, func(r searchResult) bool { return r.Session == item.ID })
+				return slices.ContainsFunc(search.results, func(r textsearch.Result) bool { return r.Session == item.ID })
 			})
 		}
 		return sdui.WithTreeDock(tree, plus.treeDock(service, search.query, sessions))
@@ -600,7 +601,7 @@ func searchResults(search sidebarSearch, selected string, now time.Time, numbere
 	for _, res := range search.results {
 		item := sdui.TreeItem{ID: res.Session, Label: cmp.Or(res.Title, "New session"), Help: timeHelp(res.UpdatedAt, now), Icon: statusIcons[res.Status], Tone: statusTones[res.Status]}
 		for i, hit := range res.Hits {
-			if hit.Kind == hitTitle {
+			if hit.Kind == textsearch.HitTitle {
 				continue
 			}
 			item.Children = append(item.Children, sdui.TreeItem{ID: hitPrefix + res.Session + ":" + strconv.Itoa(i), Label: hit.Snippet, Icon: hitIcons[hit.Kind], Muted: true})

@@ -13,7 +13,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +21,8 @@ import (
 	"unicode"
 
 	"golang.org/x/sys/unix"
+
+	"clubmate/pkg/files"
 )
 
 const (
@@ -172,7 +173,7 @@ func (t *tokens) sweep(now time.Time) ([]string, error) {
 		if !changed {
 			return nil
 		}
-		return replaceFile(t.path, out)
+		return files.Replace(t.path, out, 0o600)
 	})
 	if err != nil {
 		return nil, err
@@ -288,7 +289,7 @@ func (t *tokens) signup(pub ed25519.PublicKey, now time.Time, admit func(fresh b
 			}
 			out = append(out, line...)
 		}
-		return replaceFile(t.path, out)
+		return files.Replace(t.path, out, 0o600)
 	})
 	if err != nil {
 		return "", false, nil, err
@@ -355,7 +356,7 @@ func removeToken(path, name string) error {
 		if !removed {
 			return fmt.Errorf("%w: %s", errUnknownMac, name)
 		}
-		return replaceFile(path, out.Bytes())
+		return files.Replace(path, out.Bytes(), 0o600)
 	})
 }
 
@@ -447,20 +448,4 @@ func withTokensLock(path string, fn func() error) error {
 		return err
 	}
 	return fn()
-}
-
-func replaceFile(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }

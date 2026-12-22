@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -316,7 +318,7 @@ func childName(rec record) string {
 	if rec.RepoPath != "" {
 		return filepath.Base(rec.RepoPath)
 	}
-	return firstLine(rec.Title)
+	return texts.FirstLine(rec.Title)
 }
 
 func (a *app) submitIdle(s *session, args promptArgs) bool {
@@ -324,7 +326,7 @@ func (a *app) submitIdle(s *session, args promptArgs) bool {
 }
 
 func (a *app) runIdle(s *session, args promptArgs, add func(*session, promptArgs)) bool {
-	a.masks.wait()
+	a.masks.Wait()
 	s.mu.Lock()
 	s.loadLocked()
 	if s.running || s.deleted || s.rec.closed() {

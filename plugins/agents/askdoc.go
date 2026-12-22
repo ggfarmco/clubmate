@@ -12,7 +12,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +20,9 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/texts"
+	"clubmate/plugins/agents/internal/askdoc"
+	"clubmate/plugins/agents/internal/provenance"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -91,14 +93,14 @@ type askEventResult struct {
 	State askState `json:"state"`
 }
 
-type askEventText askEvent
+type askEventText askdoc.Event
 
 func (e *askEventText) UnmarshalJSON(raw []byte) error {
 	var text string
 	if json.Unmarshal(raw, &text) == nil {
 		raw = []byte(text)
 	}
-	return json.Unmarshal(raw, (*askEvent)(e))
+	return json.Unmarshal(raw, (*askdoc.Event)(e))
 }
 
 type docReadResult struct {
@@ -122,7 +124,7 @@ func (c *askRefCache) resolve(ctx context.Context, worktree, ref string) string 
 		return sha
 	}
 	c.mu.Unlock()
-	sha, err := gitOutput(ctx, repoTop(worktree), nil, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+	sha, err := provenance.GitOutput(ctx, repoTop(worktree), nil, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
 	if err != nil {
 		sha = ""
 	}
@@ -196,7 +198,7 @@ func (a *app) askDocCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
-	request, replaced := a.askNew(s, askDocPayload{Title: cmp.Or(strings.TrimSpace(args.Title), doc.Title, filepath.Base(read.Path)), Path: read.Path, Source: read.HTML, Doc: doc})
+	request, replaced := a.askNew(s, askdoc.Payload{Title: cmp.Or(strings.TrimSpace(args.Title), doc.Title, filepath.Base(read.Path)), Path: read.Path, Source: read.HTML, Doc: doc})
 	for _, old := range replaced {
 		if a.selectedIs(cmd.WorkspaceID, askNodeID(rec.ID, old)) {
 			_ = a.openAskPage(ctx, cmd.WorkspaceID, rec.ID, request, "")
@@ -217,19 +219,19 @@ func (a *app) askDeclined(rec record) string {
 	return ""
 }
 
-func (a *app) askNew(s *session, p askDocPayload) (string, []string) {
+func (a *app) askNew(s *session, p askdoc.Payload) (string, []string) {
 	s.mu.Lock()
 	s.loadLocked()
-	p.Request = askRequestPrefix + strconv.Itoa(len(s.askDocs)+1)
+	p.Request = s.askDocs.NextRequest()
 	pressed := s.pendingPressLocked()
-	olds := s.waitingLocked()
-	if same := s.waitingAt(p.Path); len(same) > 0 {
-		p.Carry = carryAsk(same, p.Doc)
+	olds := s.askDocs.Waiting()
+	if same := s.askDocs.WaitingAt(p.Path); len(same) > 0 {
+		p.Carry = askdoc.CarryOf(same, p.Doc)
 	}
 	s.recordLocked(s.actor(), kindAskDoc, p)
 	var replaced []string
 	for _, d := range olds {
-		s.recordLocked(s.actor(), kindAskClosed, askClosed{Request: d.Request, State: askCancelled, By: p.Request, Other: d.Path != p.Path})
+		s.recordLocked(s.actor(), kindAskClosed, askdoc.Closed{Request: d.Request, State: askdoc.Cancelled, By: p.Request, Other: d.Path != p.Path})
 		replaced = append(replaced, d.Request)
 	}
 	if pressed != nil {
@@ -350,7 +352,7 @@ func askExcerptReader(ctx context.Context, worktree string) func(src, ref string
 		ref = cmp.Or(ref, askHeadRef)
 		c, ok := commits[ref]
 		if !ok {
-			c.sha, c.err = gitOutput(ctx, top, nil, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+			c.sha, c.err = provenance.GitOutput(ctx, top, nil, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
 			c.err = askGitMissing(c.err, errAskNoCommit)
 			if c.err == nil || errors.Is(c.err, errAskNoCommit) {
 				commits[ref] = c
@@ -395,7 +397,7 @@ func (a *app) askEventCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if !a.userWord(cmd) {
 		return nil, errAskUser
 	}
-	return a.askHandle(ctx, cmd.WorkspaceID, args.Session, args.Request, askEvent(args.Event))
+	return a.askHandle(ctx, cmd.WorkspaceID, args.Session, args.Request, askdoc.Event(args.Event))
 }
 
 func (a *app) askAct(ctx context.Context, ev pluginsdk.UIEvent) error {
@@ -407,11 +409,11 @@ func (a *app) askAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if err := json.Unmarshal(ev.Value, &ae); err != nil {
 		return err
 	}
-	if _, err := a.askHandle(ctx, ev.WorkspaceID, session, request, askEvent(ae)); err != nil {
+	if _, err := a.askHandle(ctx, ev.WorkspaceID, session, request, askdoc.Event(ae)); err != nil {
 		return err
 	}
 	switch ae.Op {
-	case opAside, opAsideOpen:
+	case askdoc.OpAside, askdoc.OpAsideOpen:
 		aside := a.besideOf(ev.WorkspaceID, session)
 		if _, _, view := parseViewSlot(ev.Slot); !view || aside == "" {
 			return nil
@@ -420,9 +422,9 @@ func (a *app) askAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return err
 		}
 		return a.host.FocusNode(ctx, ev.WorkspaceID, sectionID, asideSlot, aside+"/composer")
-	case opSend, opReject, opCancelChange:
+	case askdoc.OpSend, askdoc.OpReject, askdoc.OpCancelChange:
 		return a.reveal(ctx, ev.WorkspaceID, session)
-	case opBack, opNext:
+	case askdoc.OpBack, askdoc.OpNext:
 		if _, _, view := parseViewSlot(ev.Slot); !view {
 			return nil
 		}
@@ -438,7 +440,7 @@ func (a *app) askAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	return nil
 }
 
-func (a *app) askHandle(ctx context.Context, workspaceID, session, request string, ev askEvent) (askEventResult, error) {
+func (a *app) askHandle(ctx context.Context, workspaceID, session, request string, ev askdoc.Event) (askEventResult, error) {
 	s, err := a.lookup(workspaceID, session)
 	if err != nil {
 		return askEventResult{}, err
@@ -453,57 +455,57 @@ func (a *app) askHandle(ctx context.Context, workspaceID, session, request strin
 	return askEventResult{State: a.askStateOf(ctx, s, d, nil)}, nil
 }
 
-func (a *app) askDispatch(ctx context.Context, s *session, request string, ev askEvent) error {
+func (a *app) askDispatch(ctx context.Context, s *session, request string, ev askdoc.Event) error {
 	switch ev.Op {
-	case opSend:
+	case askdoc.OpSend:
 		return a.askSend(s, request)
-	case opSendNow:
+	case askdoc.OpSendNow:
 		return a.askSendNow(s, request)
-	case opUndo:
+	case askdoc.OpUndo:
 		return a.askUndo(s, request)
-	case opReject:
+	case askdoc.OpReject:
 		return a.askReject(s, request)
-	case opReopen:
+	case askdoc.OpReopen:
 		return a.askReopen(s, request)
-	case opChange:
+	case askdoc.OpChange:
 		_, err := a.askChange(s, request)
 		return err
-	case opCancelChange:
+	case askdoc.OpCancelChange:
 		return a.askCancelChange(s, request)
-	case opSentSeen:
+	case askdoc.OpSentSeen:
 		s.askSentSeen(request)
 		return nil
-	case opDismiss:
+	case askdoc.OpDismiss:
 		return a.askDismiss(s, request, ev.Reason)
-	case opAside:
+	case askdoc.OpAside:
 		return a.askStartAside(ctx, s, request, ev)
-	case opAsideOpen:
+	case askdoc.OpAsideOpen:
 		return a.askShowAside(s, request, ev.Session)
-	case opNext:
+	case askdoc.OpNext:
 		return a.askNext(ctx, s, request)
-	case opBack:
+	case askdoc.OpBack:
 		return a.selectSession(ctx, s.snapshot().Workspace, s.snapshot().ID)
-	case opOpenFile:
+	case askdoc.OpOpenFile:
 		return a.askOpenFile(ctx, s, request, ev.X)
-	case opCopy:
+	case askdoc.OpCopy:
 		return nil
 	}
 	return s.askLog(request, ev)
 }
 
-func (s *session) askLog(request string, ev askEvent) error {
+func (s *session) askLog(request string, ev askdoc.Event) error {
 	s.mu.Lock()
 	s.loadLocked()
-	_, d := s.askDocFor(request)
+	_, d := s.askDocs.Find(request)
 	if d == nil {
 		s.mu.Unlock()
 		return errAskNoDoc
 	}
-	if err := d.check(ev); err != nil {
+	if err := d.Check(ev); err != nil {
 		s.mu.Unlock()
 		return err
 	}
-	s.recordLocked(actorUser, kindAskPicked, askPicked{Request: request, Event: ev})
+	s.recordLocked(actorUser, kindAskPicked, askdoc.Picked{Request: request, Event: ev})
 	s.mu.Unlock()
 	s.changed(changeUpdate, false)
 	return nil
@@ -513,11 +515,11 @@ func (s *session) askSnapshot(request string) (*askDocState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	_, d := s.askDocFor(request)
+	_, d := s.askDocs.Find(request)
 	if d == nil {
 		return nil, errAskNoDoc
 	}
-	return d.clone(), nil
+	return d.Clone(), nil
 }
 
 func (s *session) askRejected() *askDocState {
@@ -525,8 +527,8 @@ func (s *session) askRejected() *askDocState {
 	defer s.mu.Unlock()
 	s.loadLocked()
 	for _, d := range s.askDocs {
-		if d.State == askRejected {
-			return d.clone()
+		if d.State == askdoc.Rejected {
+			return d.Clone()
 		}
 	}
 	return nil
@@ -538,8 +540,8 @@ func (s *session) askWaiting() []*askDocState {
 	s.loadLocked()
 	var out []*askDocState
 	for _, d := range s.askDocs {
-		if d.waits() {
-			out = append(out, d.clone())
+		if d.Waits() {
+			out = append(out, d.Clone())
 		}
 	}
 	return out
@@ -552,21 +554,21 @@ func (a *app) askDismiss(s *session, request, reason string) error {
 	}
 	s.mu.Lock()
 	s.loadLocked()
-	_, d := s.askDocFor(request)
+	_, d := s.askDocs.Find(request)
 	switch {
 	case d == nil:
 		s.mu.Unlock()
 		return errAskNoDoc
-	case !d.waits():
+	case !d.Waits():
 		s.mu.Unlock()
-		return errAskClosed
+		return askdoc.ErrClosed
 	}
 	if s.rec.closed() {
 		s.mu.Unlock()
 		return errClosed
 	}
 	prompt := askDismissPrompt(d, reason)
-	s.recordLocked(actorUser, kindAskClosed, askClosed{Request: request, State: askDismissed, Prompt: prompt, Reason: reason})
+	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Dismissed, Prompt: prompt, Reason: reason})
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	return a.askDeliver(s, request, prompt)
@@ -575,15 +577,15 @@ func (a *app) askDismiss(s *session, request, reason string) error {
 func (s *session) askWithdraw(request string) error {
 	s.mu.Lock()
 	s.loadLocked()
-	switch _, d := s.askDocFor(request); {
+	switch _, d := s.askDocs.Find(request); {
 	case d == nil:
 		s.mu.Unlock()
 		return errAskNoDoc
-	case !d.waits():
+	case !d.Waits():
 		s.mu.Unlock()
-		return errAskClosed
+		return askdoc.ErrClosed
 	}
-	s.recordLocked(s.actor(), kindAskClosed, askClosed{Request: request, State: askCancelled, Withdrawn: true})
+	s.recordLocked(s.actor(), kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Cancelled, Withdrawn: true})
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	return nil
@@ -594,14 +596,14 @@ func (a *app) askDeliver(s *session, request, prompt string) error {
 	if err == nil {
 		return nil
 	}
-	closed := askClosed{Request: request, State: askWaiting}
+	closed := askdoc.Closed{Request: request, State: askdoc.Waiting}
 	s.mu.Lock()
-	switch _, d := s.askDocFor(request); {
+	switch _, d := s.askDocs.Find(request); {
 	case errors.Is(err, errClosed):
-		closed.State = askCancelled
+		closed.State = askdoc.Cancelled
 	case d != nil:
 		if by := s.handOverLocked(d); by != "" {
-			closed.State, closed.By = askCancelled, by
+			closed.State, closed.By = askdoc.Cancelled, by
 		}
 	}
 	s.recordLocked(actorUser, kindAskClosed, closed)
@@ -617,7 +619,7 @@ func (a *app) askNext(ctx context.Context, s *session, request string) error {
 	}
 	rec := s.snapshot()
 	next := askNextOf(rec, a.infos(rec.Workspace))
-	if next == nil || d.State != askAnswered {
+	if next == nil || d.State != askdoc.Answered {
 		return errAskNoNext
 	}
 	return a.selectSession(ctx, rec.Workspace, next.Session)
@@ -633,7 +635,7 @@ func askNextOf(rec record, infos []sessionInfo) *askNextDoc {
 		if line == "" && info.PendingSummary != nil {
 			line = clipRunes(info.PendingSummary.Text, askQuoteRunes)
 		}
-		title := cmp.Or(firstLine(info.Title), "New session")
+		title := cmp.Or(texts.FirstLine(info.Title), "New session")
 		label := "→ " + title
 		if line != "" {
 			label += " · " + line
@@ -659,10 +661,10 @@ func (a *app) askOpenFile(ctx context.Context, s *session, request, x string) er
 func (a *app) askStateOf(ctx context.Context, s *session, d *askDocState, infos []sessionInfo) askState {
 	rec := s.snapshot()
 	c := askViewCtx{Asides: a.askAsides(rec.ID, d.Request), MidTurn: turnActive(rec)}
-	if d.Base != "" && d.waits() {
+	if d.Base != "" && d.Waits() {
 		c.Base, _ = s.askSnapshot(d.Base)
 	}
-	if d.waits() {
+	if d.Waits() {
 		c.Stale = map[string]string{}
 		for _, x := range d.Doc.Excerpts {
 			if x.Commit != "" {
@@ -670,7 +672,7 @@ func (a *app) askStateOf(ctx context.Context, s *session, d *askDocState, infos 
 			}
 		}
 	}
-	if d.State == askAnswered {
+	if d.State == askdoc.Answered {
 		if infos == nil {
 			infos = a.infos(rec.Workspace)
 		}
@@ -738,8 +740,8 @@ func (s *session) cardChain() bool {
 
 func (s *session) cancelAskDocsLocked() {
 	for _, d := range slices.Clone(s.askDocs) {
-		if d.waits() {
-			s.recordLocked(actorUser, kindAskClosed, askClosed{Request: d.Request, State: askCancelled})
+		if d.Waits() {
+			s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: d.Request, State: askdoc.Cancelled})
 		}
 	}
 }

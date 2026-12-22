@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
 )
 
 const (
@@ -18,6 +20,20 @@ const (
 	memoryEnginePlugin = "plugin"
 	memoryCallTimeout  = 2 * time.Second
 )
+
+type memoryHooksCore interface {
+	syncToolHooks(ctx context.Context) error
+}
+
+type memoryHooks struct {
+	core       memoryHooksCore
+	host       *pluginsdk.Host
+	notes      *notifier
+	mem        memoryEngine
+	memApplyMu sync.Mutex
+	memMu      sync.Mutex
+	memSeen    int
+}
 
 type memoryEngine struct {
 	Engine     string            `json:"engine,omitempty"`
@@ -49,51 +65,51 @@ type memoryBlockReply struct {
 	Text string `json:"text"`
 }
 
-func (a *app) loadMemoryEngine(ctx context.Context) {
+func (mh *memoryHooks) loadMemoryEngine(ctx context.Context) {
 	var m memoryEngine
-	if _, err := a.host.StorageGet(ctx, memoryEngineKey, &m); err != nil {
+	if _, err := mh.host.StorageGet(ctx, memoryEngineKey, &m); err != nil {
 		logError("read the memory engine", err)
 		return
 	}
-	a.memMu.Lock()
-	a.mem = m
-	a.memMu.Unlock()
+	mh.memMu.Lock()
+	mh.mem = m
+	mh.memMu.Unlock()
 }
 
-func (a *app) refreshMemoryEngine(ctx context.Context) {
+func (mh *memoryHooks) refreshMemoryEngine(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, memoryCallTimeout)
 	defer cancel()
-	a.memMu.Lock()
-	seen := a.memSeen
-	a.memMu.Unlock()
+	mh.memMu.Lock()
+	seen := mh.memSeen
+	mh.memMu.Unlock()
 	var m memoryEngine
-	if err := a.host.RunCommand(ctx, cmdid.MemoryEngine, "", struct{}{}, &m); err != nil {
+	if err := mh.host.RunCommand(ctx, cmdid.MemoryEngine, "", struct{}{}, &m); err != nil {
 		return
 	}
-	a.memApplyMu.Lock()
-	defer a.memApplyMu.Unlock()
-	a.memMu.Lock()
-	late := a.memSeen != seen
-	a.memMu.Unlock()
+	mh.memApplyMu.Lock()
+	defer mh.memApplyMu.Unlock()
+	mh.memMu.Lock()
+	late := mh.memSeen != seen
+	mh.memMu.Unlock()
 	if !late {
-		a.setMemoryEngine(ctx, m)
+		mh.setMemoryEngine(ctx, m)
 	}
 }
 
-func (a *app) memoryChanged(ctx context.Context, payload json.RawMessage) {
+func (mh *memoryHooks) memoryChanged(ctx context.Context, payload json.RawMessage) {
 	var m memoryEngine
 	if json.Unmarshal(payload, &m) != nil || m.Workspaces == nil {
 		return
 	}
-	a.memApplyMu.Lock()
-	defer a.memApplyMu.Unlock()
-	a.memMu.Lock()
-	a.memSeen++
-	a.memMu.Unlock()
-	a.setMemoryEngine(ctx, m)
+	mh.memApplyMu.Lock()
+	defer mh.memApplyMu.Unlock()
+	mh.memMu.Lock()
+	mh.memSeen++
+	mh.memMu.Unlock()
+	mh.setMemoryEngine(ctx, m)
 }
 
-func (a *app) setMemoryEngine(ctx context.Context, m memoryEngine) {
+func (mh *memoryHooks) setMemoryEngine(ctx context.Context, m memoryEngine) {
 	if m.Workspaces == nil {
 		return
 	}
@@ -101,37 +117,37 @@ func (a *app) setMemoryEngine(ctx context.Context, m memoryEngine) {
 	m.Workspaces = slices.DeleteFunc(m.Workspaces, func(w memoryWorkspace) bool { return w.Engine != memoryEnginePlugin })
 	slices.SortFunc(m.Workspaces, func(x, y memoryWorkspace) int { return strings.Compare(x.ID, y.ID) })
 	slices.Sort(m.PathRepos)
-	a.memMu.Lock()
-	same := a.mem.equal(m)
-	a.mem = m
-	a.memMu.Unlock()
+	mh.memMu.Lock()
+	same := mh.mem.equal(m)
+	mh.mem = m
+	mh.memMu.Unlock()
 	if same {
 		return
 	}
-	logError("store the memory engine", a.host.StorageSet(ctx, memoryEngineKey, m))
-	logError("write the tool hooks", a.syncToolHooks(ctx))
+	logError("store the memory engine", mh.host.StorageSet(ctx, memoryEngineKey, m))
+	logError("write the tool hooks", mh.core.syncToolHooks(ctx))
 }
 
-func (a *app) memoryState() memoryEngine {
-	a.memMu.Lock()
-	defer a.memMu.Unlock()
-	return a.mem
+func (mh *memoryHooks) memoryState() memoryEngine {
+	mh.memMu.Lock()
+	defer mh.memMu.Unlock()
+	return mh.mem
 }
 
-func (a *app) memoryOn(workspace string) bool {
-	return a.memoryState().on(workspace)
+func (mh *memoryHooks) memoryOn(workspace string) bool {
+	return mh.memoryState().on(workspace)
 }
 
-func (a *app) memoryPathRepos(workspace string) []string {
-	m := a.memoryState()
+func (mh *memoryHooks) memoryPathRepos(workspace string) []string {
+	m := mh.memoryState()
 	if !m.on(workspace) {
 		return nil
 	}
 	return slices.Clone(m.PathRepos)
 }
 
-func (a *app) memoryHookRepos() []string {
-	m := a.memoryState()
+func (mh *memoryHooks) memoryHookRepos() []string {
+	m := mh.memoryState()
 	if !m.anyOn() {
 		return nil
 	}
@@ -142,14 +158,14 @@ func hearsMemory(rec record) bool {
 	return rec.SystemPrompt == "" && !rec.isAside() && rec.GateFor == nil && rec.Night == ""
 }
 
-func (a *app) memoryBlock(ctx context.Context, rec record, compacted bool) string {
-	if !a.memoryOn(rec.Workspace) || !hearsMemory(rec) || rec.MemoryBlockTurn != 0 && !compacted {
+func (mh *memoryHooks) memoryBlock(ctx context.Context, rec record, compacted bool) string {
+	if !mh.memoryOn(rec.Workspace) || !hearsMemory(rec) || rec.MemoryBlockTurn != 0 && !compacted {
 		return ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, memoryCallTimeout)
 	defer cancel()
 	var out memoryBlockReply
-	if err := a.host.RunCommand(ctx, cmdid.MemoryBlock, "", map[string]string{"in": rec.Workspace, "session": rec.ID, "worktree": rec.Worktree}, &out); err != nil {
+	if err := mh.host.RunCommand(ctx, cmdid.MemoryBlock, "", map[string]string{"in": rec.Workspace, "session": rec.ID, "worktree": rec.Worktree}, &out); err != nil {
 		logError("memory block "+rec.ID, err)
 		return ""
 	}
@@ -168,9 +184,9 @@ func (s *session) compactedSinceLocked(turn int) bool {
 	return false
 }
 
-func (a *app) markMemoryBlock(ctx context.Context, s *session, turn int) {
+func (mh *memoryHooks) markMemoryBlock(ctx context.Context, s *session, turn int) {
 	s.mu.Lock()
 	s.rec.MemoryBlockTurn = turn
 	s.mu.Unlock()
-	a.notes.persist(ctx, s)
+	mh.notes.persist(ctx, s)
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -124,7 +125,7 @@ func (a *app) fileItems(ctx context.Context, s *session, items []openItem) ([]in
 
 func (a *app) fileItem(ctx context.Context, rec record, it openItem) (int, error) {
 	var task backlogTask
-	args := backlogAddArgs{Title: clipRunes(firstLine(it.taskTitle()), taskTitleRunes), Description: it.taskText(rec), Status: backlogTodo}
+	args := backlogAddArgs{Title: clipRunes(texts.FirstLine(it.taskTitle()), taskTitleRunes), Description: it.taskText(rec), Status: backlogTodo}
 	if err := a.host.RunCommand(ctx, backlogAddCmd, rec.Workspace, args, &task); err != nil {
 		return 0, err
 	}
@@ -152,7 +153,7 @@ func (it openItem) taskText(rec record) string {
 	if it.Answer != "" {
 		lines = append(lines, "Answer: "+it.Answer, "")
 	}
-	return strings.Join(append(lines, "From agent session "+rec.ID+" ("+firstLine(rec.Title)+")."), "\n")
+	return strings.Join(append(lines, "From agent session "+rec.ID+" ("+texts.FirstLine(rec.Title)+")."), "\n")
 }
 
 func movedTitle(n int) string {

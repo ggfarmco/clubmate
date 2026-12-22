@@ -68,8 +68,8 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		return newResult{}, err
 	}
 	agentID := ag.ID()
-	args.Title, _ = a.masks.text(args.Title)
-	args.RunTitle, _ = a.masks.text(args.RunTitle)
+	args.Title, _ = a.masks.Text(args.Title)
+	args.RunTitle, _ = a.masks.Text(args.RunTitle)
 	p, root, err := workspaceRoot(ctx, h, workspaceID)
 	if err != nil {
 		return newResult{}, err
@@ -193,7 +193,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		go a.landingChanged()
 	}
 	res := newResult{Session: s.rec.ID, Worktree: root, parent: rec.ParentSession}
-	if text, names := a.masks.text(args.Prompt); len(names) > 0 {
+	if text, names := a.masks.Text(args.Prompt); len(names) > 0 {
 		res.Text = text
 	}
 	return res, nil
@@ -242,7 +242,7 @@ func (a *app) inFolders(ctx context.Context, p pluginsdk.Workspace, dir string) 
 		return true
 	}
 	top, ok := gitrepo.RepoRoot(dir)
-	return ok && a.folders.member(ctx, p.Paths(), top)
+	return ok && a.folders.Member(ctx, p.Paths(), top)
 }
 
 func workRoot(p pluginsdk.Workspace) (string, []string, error) {
@@ -309,7 +309,7 @@ func (a *app) createSession(rec record, ready *setup) *session {
 	now := time.Now().UTC()
 	rec.ID, rec.Status, rec.CreatedAt, rec.UpdatedAt = cmp.Or(rec.ID, id.New(agentsapi.IDPrefix)), statusIdle, now, now
 	s := a.addSession(rec, true, ready)
-	a.firstSessionCreated(rec)
+	a.firstSteps.firstSessionCreated(rec)
 	a.notes.mark(s, changeCreated, true)
 	a.kick(rec.Workspace)
 	go a.attachInBackground(s)
@@ -467,7 +467,7 @@ func (a *app) toolGatesAllow(ctx context.Context, ag agent.Agent, root string) e
 	if len(repos) == 0 {
 		return nil
 	}
-	if primary := a.folders.primaryOf(ctx, root); primary != "" && slices.Contains(repos, primary) {
+	if primary := a.folders.PrimaryOf(ctx, root); primary != "" && slices.Contains(repos, primary) {
 		return toolGatedError{label: ag.Label()}
 	}
 	return nil

@@ -16,6 +16,7 @@ import (
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/agent/claude"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/environ"
 	"clubmate/plugins/internal/landgate"
 )
 
@@ -71,7 +72,7 @@ func agentEnv(workspace string, drop ...string) []string {
 		return slices.Contains(droppedEnv, name) || slices.Contains(landgate.Inherited, name) || slices.Contains(drop, name)
 	}))
 	if dir, wrapped := os.LookupEnv(userZdotdirEnv); wrapped {
-		out = agent.DropEnv(out, zdotdirEnv, userZdotdirEnv)
+		out = environ.Drop(out, zdotdirEnv, userZdotdirEnv)
 		if dir != "" {
 			out = append(out, zdotdirEnv+"="+dir)
 		}

@@ -157,10 +157,6 @@ func openGlyph() sdui.Node {
 	return sdui.WithTone(sdui.Icon(openIcon), "success")
 }
 
-func openStrong(text string) sdui.Node {
-	return sdui.Node{Type: "text", Props: map[string]any{"text": text, "style": "strong"}}
-}
-
 func openFolded(rec record, data openCardData) sdui.Node {
 	show := sdui.WithVariant(sdui.WithAction(sdui.Button(rec.ID+"/"+openNode+"/show", "Show", ""), actOpenShow), "ghost")
 	return sdui.HStack(openGlyph(), sdui.MutedText("Later"), openCountNode(rec.OpenCount), sdui.MutedText(openSplit(data.Items)), sdui.Spacer(), show)
@@ -184,7 +180,7 @@ func counted(n int, word string) string {
 
 func openCard(sid string, count int, data openCardData, d openDraft) sdui.Node {
 	cursor := d.current(data.Items)
-	head := sdui.WithGap(sdui.HStack(openGlyph(), openStrong(openTitle), openCountNode(count), sdui.WithShort(sdui.MutedText(openSplit(data.Items)+" · "+openNote), openSplit(data.Items))), openGap)
+	head := sdui.WithGap(sdui.HStack(openGlyph(), sdui.StrongText(openTitle), openCountNode(count), sdui.WithShort(sdui.MutedText(openSplit(data.Items)+" · "+openNote), openSplit(data.Items))), openGap)
 	rows := append([]sdui.Node{head}, openRows(sid, data, d, cursor)...)
 	if line := resolvedLine(data.Resolved, data.Agent); line != "" {
 		rows = append(rows, sdui.MutedText(line))
@@ -363,7 +359,7 @@ func queueCard(c openQueueCard, now time.Time) sdui.Node {
 	sid := c.Rec.ID
 	link := sdui.WithVariant(sdui.WithAction(sdui.Button(sid+"/"+openNode+"/session", "Open session", ""), actOpenSession), "ghost")
 	where := strings.Join(nonEmpty(afkDetail(c.Rec), c.Branch, ago(c.Rec.UpdatedAt, now)), " · ")
-	head := []sdui.Node{openGlyph(), openStrong(cmp.Or(c.Rec.Title, "New session"))}
+	head := []sdui.Node{openGlyph(), sdui.StrongText(cmp.Or(c.Rec.Title, "New session"))}
 	if c.Rec.OpenCount > 0 {
 		head = append(head, openCountNode(c.Rec.OpenCount))
 	}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/provenance"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -223,10 +224,10 @@ func (a *app) deleteSession(ctx context.Context, s *session, remote bool) error 
 	s.mu.Lock()
 	s.deleted = true
 	rec := s.rec
-	err := s.log.remove()
+	err := s.log.Remove()
 	s.mu.Unlock()
-	a.texts.forget(logPath(a.stateDir, rec.ID))
-	a.usage.fold(rec.ID, spendParent(rec))
+	a.texts.Forget(logPath(a.stateDir, rec.ID))
+	a.usage.Fold(rec.ID, spendParent(rec))
 	err = errors.Join(err, a.dropUploads(rec.ID), a.dropHome(rec))
 	a.mu.Lock()
 	delete(a.sessions, rec.ID)
@@ -261,7 +262,7 @@ func (a *app) deleteRefs(ctx context.Context, rec record) error {
 	}
 	var errs []error
 	for _, repo := range p.Paths() {
-		errs = append(errs, deleteCheckpoints(ctx, repo, rec.ID))
+		errs = append(errs, provenance.DeleteCheckpoints(ctx, repo, rec.ID))
 	}
 	return errors.Join(errs...)
 }

@@ -52,6 +52,7 @@ func docsSession(t *testing.T, id, workspace string, lines ...string) *session {
 func docsApp(t *testing.T, sessions ...*session) *app {
 	t.Helper()
 	a := &app{registry: registry{sessions: map[string]*session{}}}
+	a.wire()
 	for _, s := range sessions {
 		a.sessions[s.rec.ID] = s
 	}

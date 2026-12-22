@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -139,7 +140,7 @@ func exportCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args e
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := writeFileAtomic(target, raw); err != nil {
+	if err := files.Replace(target, raw, 0o644); err != nil {
 		return nil, err
 	}
 	return exportWritten{Path: target, Bytes: len(raw)}, nil
@@ -524,26 +525,6 @@ func readRegular(path string) ([]byte, error) {
 		return nil, errImportTooBig
 	}
 	return raw, nil
-}
-
-func writeFileAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".factory-export-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(0o644); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }
 
 func agentName(refs []Agent, id string) (string, bool) {

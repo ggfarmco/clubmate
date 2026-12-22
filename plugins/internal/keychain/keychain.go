@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"clubmate/pkg/files"
 )
 
 const (
@@ -74,14 +75,7 @@ func (f File) Load(context.Context) (string, error) {
 }
 
 func (f File) Save(_ context.Context, value string) error {
-	if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
-		return err
-	}
-	tmp := f.Path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(value), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, f.Path)
+	return files.Save(f.Path, []byte(value))
 }
 
 func (f File) Remove(context.Context) error {

@@ -311,7 +311,7 @@ func (a *app) signInExited(ctx context.Context, ev pluginsdk.Event) {
 		return
 	}
 	a.removeTerminal(ctx, p.ID, false)
-	a.recheckSetup()
+	a.setupChecks.recheckSetup()
 	resumed := a.continueSignedIn("")
 	if s := a.session(sid); s != nil && !resumed[sid] {
 		a.resume(s)

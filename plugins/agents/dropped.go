@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -26,7 +28,7 @@ func (s *session) agentQueueLocked() []queuedPrompt {
 func (a *app) tellDropped(target record, dropped []queuedPrompt, reason string) {
 	lines := map[string][]string{}
 	for _, q := range dropped {
-		lines[q.From] = append(lines[q.From], fmt.Sprintf(droppedFormat, firstLine(target.Title), target.ID, reason, clipRunes(firstLine(q.Text), droppedQuote)))
+		lines[q.From] = append(lines[q.From], fmt.Sprintf(droppedFormat, texts.FirstLine(target.Title), target.ID, reason, clipRunes(texts.FirstLine(q.Text), droppedQuote)))
 	}
 	for from, told := range lines {
 		sender := a.session(from)

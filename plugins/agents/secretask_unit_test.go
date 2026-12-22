@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/eventlog"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -15,9 +16,10 @@ import (
 func secretApp(t *testing.T, recs ...record) *app {
 	t.Helper()
 	a := &app{sessions: map[string]*session{}, quit: make(chan struct{})}
+	a.wire()
 	for _, rec := range recs {
 		rec.Workspace = "ws"
-		s := newSession(rec, newEventLog(filepath.Join(t.TempDir(), rec.ID+logExt)), true, func(string, bool) {})
+		s := newSession(rec, newEventLog(filepath.Join(t.TempDir(), rec.ID+eventlog.Ext)), true, func(string, bool) {})
 		s.turned = func(agentsapi.Turn) {}
 		a.sessions[rec.ID] = s
 	}
@@ -43,14 +45,14 @@ func TestAnswerAtTheMomentTheCallGivesUp(t *testing.T) {
 		a := secretApp(t, record{ID: "a", Status: statusRunning})
 		s := a.sessions["a"]
 		s.running = true
-		_, err := a.askSecret(s, args)
+		_, err := a.secretAsks.askSecret(s, args)
 		require.NoError(t, err)
 		card := s.openCards()[0]
 		if answerFirst {
 			require.NoError(t, s.answer(card, secretOnce, deviceMac))
 		}
 
-		reply, err := a.askSecret(s, gaveUp)
+		reply, err := a.secretAsks.askSecret(s, gaveUp)
 
 		require.NoError(t, err)
 		if answerFirst {
@@ -70,7 +72,7 @@ func TestParentDocksTheSecretCard(t *testing.T) {
 	t.Parallel()
 	a := secretApp(t, record{ID: "p", Title: "Build", Status: statusDone}, record{ID: "k", ParentSession: "p", Title: "Release notes", Status: statusRunning})
 	parent, kid := a.sessions["p"], a.sessions["k"]
-	_, err := a.askSecret(kid, secretsapi.AskArgs{Session: "k", Request: "ask_1", Title: "GH_TOKEN", Text: "GH_TOKEN → gh"})
+	_, err := a.secretAsks.askSecret(kid, secretsapi.AskArgs{Session: "k", Request: "ask_1", Title: "GH_TOKEN", Text: "GH_TOKEN → gh"})
 	require.NoError(t, err)
 	request := kid.openCards()[0]
 
@@ -96,7 +98,7 @@ func TestLineageWalksParentsHandoffsAndTheLander(t *testing.T) {
 		record{ID: "review", GateFor: &gateFor{Lander: "lander", Verdict: true}},
 	)
 
-	got := a.lineageOf(a.sessions["review"].snapshot())
+	got := a.secretAsks.lineageOf(a.sessions["review"].snapshot())
 
 	assert.Equal(t, secretsapi.Lineage{Workspace: "ws", Chain: []string{"review", "lander", "old", "root"}, Job: "trigger:tr_1", Titles: map[string]string{"review": "", "lander": "", "old": "", "root": ""}}, got)
 }
@@ -105,7 +107,7 @@ func TestASessionAnUnattendedAgentStartedElsewhereHasItsJobAndNotItsGrants(t *te
 	t.Parallel()
 	a := secretApp(t, record{ID: "cron", CronJob: "cj_1"}, record{ID: "far", StartedBy: "cron"}, record{ID: "kid", ParentSession: "far"})
 
-	got := a.lineageOf(a.sessions["kid"].snapshot())
+	got := a.secretAsks.lineageOf(a.sessions["kid"].snapshot())
 
 	assert.Equal(t, []string{"kid", "far"}, got.Chain)
 	assert.Equal(t, "cron:cj_1", got.Job)
@@ -121,7 +123,7 @@ func TestAnAgentsOwnRequestIsNeverReadAsASecretAnswer(t *testing.T) {
 	require.NoError(t, s.answer(id, secretSession, deviceMac))
 	s.closePermission(id, acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: secretSession})
 
-	reply, err := a.askSecret(s, secretsapi.AskArgs{Session: "a", Request: "ask_1", Title: "GH_TOKEN", Text: "x"})
+	reply, err := a.secretAsks.askSecret(s, secretsapi.AskArgs{Session: "a", Request: "ask_1", Title: "GH_TOKEN", Text: "x"})
 
 	require.NoError(t, err)
 	assert.Equal(t, secretsapi.AskReply{Opened: true}, reply)

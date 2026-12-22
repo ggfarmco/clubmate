@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/docrender"
+	"clubmate/plugins/agents/internal/askdoc"
 )
 
 const askFixturePath = "../../client/ClubmateDocument/Tests/ClubmateDocumentTests/Fixtures/askdoc-state.json"
@@ -33,24 +34,24 @@ func prDoc() docrender.AskDoc {
 			{ID: "b17", Kind: "question"},
 		},
 		Questions: []docrender.AskQuestion{
-			{ID: "approve", Number: 1, Header: "Approve", Text: "Approve #212?", Kind: askSingle, About: "f1", Block: "b7", Options: []docrender.AskOption{
+			{ID: "approve", Number: 1, Header: "Approve", Text: "Approve #212?", Kind: askdoc.Single, About: "f1", Block: "b7", Options: []docrender.AskOption{
 				{Label: "Approve and merge", Description: "Squash-merge once these answers are in", Recommended: true},
 				{Label: "Request changes", Description: "Send mira-o your comments and the cap"},
 				{Label: "Close", Description: "Out of scope, as #180 was"},
 			}},
-			{ID: "backoff", Number: 2, Header: "Backoff cap", Text: "The wait has no ceiling. Cap it?", Kind: askSingle, Block: "b12", Options: []docrender.AskOption{
+			{ID: "backoff", Number: 2, Header: "Backoff cap", Text: "The wait has no ceiling. Cap it?", Kind: askdoc.Single, Block: "b12", Options: []docrender.AskOption{
 				{Label: "Cap at 30 s", Description: "A longer Retry-After fails the sync", Recommended: true},
 				{Label: "No cap", Description: "As the PR does it"},
 			}},
-			{ID: "changelog", Number: 3, Header: "Changelog", Text: "Which changelog section?", Kind: askSingle, Block: "b13", Options: []docrender.AskOption{
+			{ID: "changelog", Number: 3, Header: "Changelog", Text: "Which changelog section?", Kind: askdoc.Single, Block: "b13", Options: []docrender.AskOption{
 				{Label: "Fixed", Description: "It is a bug fix", Recommended: true},
 				{Label: "Changed", Description: "It changes the default"},
 			}},
-			{ID: "backport", Number: 4, Header: "Backport", Text: "Which lines get #212?", Kind: askMulti, About: "f2", Block: "b16", Options: []docrender.AskOption{
+			{ID: "backport", Number: 4, Header: "Backport", Text: "Which lines get #212?", Kind: askdoc.Multi, About: "f2", Block: "b16", Options: []docrender.AskOption{
 				{Label: "0.9.4", Description: "Thursday's release", Recommended: true},
 				{Label: "0.8 LTS", Description: "For users who stay on 0.8"},
 			}},
-			{ID: "release-note", Number: 5, Header: "Release note", Text: "One sentence for the release notes.", Kind: askFree, Block: "b17"},
+			{ID: "release-note", Number: 5, Header: "Release note", Text: "One sentence for the release notes.", Kind: askdoc.Free, Block: "b17"},
 		},
 		Figures: []docrender.AskFigure{
 			{ID: "f1", Number: 1, Label: "Figure 1", Kind: "diagram", Block: "b5"},
@@ -61,17 +62,17 @@ func prDoc() docrender.AskDoc {
 }
 
 func prState() *askDocState {
-	d := &askDocState{Request: "ask-3", Title: "PR #212 · Retry on 429", Doc: prDoc(), At: time.Date(2026, 12, 1, 9, 14, 0, 0, time.Local), State: askWaiting, Rev: 1, Answers: map[string]askAnswer{}}
-	for _, ev := range []askEvent{
-		{Op: opPick, Q: "approve", Value: "1"},
-		{Op: opOther, Q: "backoff", Text: "Cap at 30 s, but keep the jitter"},
-		{Op: opPick, Q: "changelog", Value: "1"},
-		{Op: opNote, Q: "backport", Text: "these two, but 0.8 needs its own PR"},
-		{Op: opComment, B: "b4", Text: "time.Sleep ignores ctx: a cancelled sync sleeps through the wait."},
-		{Op: opComment, B: "b15", Text: "0.8 polls 7 times less often, so its low count says little."},
-		{Op: opComment, B: "b10", Text: "Yes, add it after the merge, under Fixed."},
+	d := &askDocState{Request: "ask-3", Title: "PR #212 · Retry on 429", Doc: prDoc(), At: time.Date(2026, 12, 1, 9, 14, 0, 0, time.Local), State: askdoc.Waiting, Rev: 1, Answers: map[string]askdoc.Answer{}}
+	for _, ev := range []askdoc.Event{
+		{Op: askdoc.OpPick, Q: "approve", Value: "1"},
+		{Op: askdoc.OpOther, Q: "backoff", Text: "Cap at 30 s, but keep the jitter"},
+		{Op: askdoc.OpPick, Q: "changelog", Value: "1"},
+		{Op: askdoc.OpNote, Q: "backport", Text: "these two, but 0.8 needs its own PR"},
+		{Op: askdoc.OpComment, B: "b4", Text: "time.Sleep ignores ctx: a cancelled sync sleeps through the wait."},
+		{Op: askdoc.OpComment, B: "b15", Text: "0.8 polls 7 times less often, so its low count says little."},
+		{Op: askdoc.OpComment, B: "b10", Text: "Yes, add it after the merge, under Fixed."},
 	} {
-		if err := d.change(ev); err != nil {
+		if err := d.Change(ev); err != nil {
 			panic(err)
 		}
 	}
@@ -132,15 +133,15 @@ func TestAskStateHasTheFixtureKeys(t *testing.T) {
 
 func TestAskRefusesWhatDoesNotFit(t *testing.T) {
 	t.Parallel()
-	d := &askDocState{Doc: prDoc(), State: askWaiting, Answers: map[string]askAnswer{}}
+	d := &askDocState{Doc: prDoc(), State: askdoc.Waiting, Answers: map[string]askdoc.Answer{}}
 
-	assert.ErrorIs(t, d.change(askEvent{Op: opText, Q: "approve", Text: "x"}), errAskKind)
-	assert.ErrorIs(t, d.change(askEvent{Op: opNone, Q: "approve"}), errAskKind)
-	assert.ErrorIs(t, d.change(askEvent{Op: opPick, Q: "approve", Value: "9"}), errAskOption)
-	assert.ErrorIs(t, d.change(askEvent{Op: opComment, B: "b7", Text: "x"}), errAskBlock)
-	assert.ErrorIs(t, d.change(askEvent{Op: opPick, Q: "nope", Value: "1"}), errAskQuestion)
-	d.State = askAnswered
-	assert.ErrorIs(t, d.change(askEvent{Op: opPick, Q: "approve", Value: "1"}), errAskClosed)
+	assert.ErrorIs(t, d.Change(askdoc.Event{Op: askdoc.OpText, Q: "approve", Text: "x"}), askdoc.ErrKind)
+	assert.ErrorIs(t, d.Change(askdoc.Event{Op: askdoc.OpNone, Q: "approve"}), askdoc.ErrKind)
+	assert.ErrorIs(t, d.Change(askdoc.Event{Op: askdoc.OpPick, Q: "approve", Value: "9"}), askdoc.ErrOption)
+	assert.ErrorIs(t, d.Change(askdoc.Event{Op: askdoc.OpComment, B: "b7", Text: "x"}), askdoc.ErrBlock)
+	assert.ErrorIs(t, d.Change(askdoc.Event{Op: askdoc.OpPick, Q: "nope", Value: "1"}), askdoc.ErrQuestion)
+	d.State = askdoc.Answered
+	assert.ErrorIs(t, d.Change(askdoc.Event{Op: askdoc.OpPick, Q: "approve", Value: "1"}), askdoc.ErrClosed)
 }
 
 func TestAskReplayRestoresAnswersAndCloses(t *testing.T) {
@@ -148,10 +149,10 @@ func TestAskReplayRestoresAnswersAndCloses(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	s := newSession(record{ID: "agt_1", Workspace: "w", Status: statusDone}, newEventLog(path), true, func(string, bool) {})
 	s.mu.Lock()
-	s.recordLocked(s.actor(), kindAskDoc, askDocPayload{Request: "ask-1", Title: "PR", Doc: prDoc()})
-	s.recordLocked(actorUser, kindAskPicked, askPicked{Request: "ask-1", Event: askEvent{Op: opPick, Q: "approve", Value: "2"}})
+	s.recordLocked(s.actor(), kindAskDoc, askdoc.Payload{Request: "ask-1", Title: "PR", Doc: prDoc()})
+	s.recordLocked(actorUser, kindAskPicked, askdoc.Picked{Request: "ask-1", Event: askdoc.Event{Op: askdoc.OpPick, Q: "approve", Value: "2"}})
 	s.mu.Unlock()
-	s.log.close()
+	s.log.Close()
 
 	again := newSession(record{ID: "agt_1", Workspace: "w", Status: statusDone}, newEventLog(path), false, func(string, bool) {})
 	d, err := again.askSnapshot("ask-1")
@@ -163,23 +164,23 @@ func TestAskReplayRestoresAnswersAndCloses(t *testing.T) {
 	assert.True(t, again.snapshot().askDocWaits())
 
 	again.mu.Lock()
-	again.recordLocked(actorUser, kindAskClosed, askClosed{Request: "ask-1", State: askDismissed, Reason: "no"})
+	again.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: "ask-1", State: askdoc.Dismissed, Reason: "no"})
 	again.mu.Unlock()
 	assert.Empty(t, again.snapshot().AskDocs)
 	assert.False(t, again.snapshot().askDocWaits())
 
 	again.mu.Lock()
-	again.recordLocked(actorUser, kindAskClosed, askClosed{Request: "ask-1", State: askWaiting})
+	again.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: "ask-1", State: askdoc.Waiting})
 	again.mu.Unlock()
 	assert.Equal(t, []string{"ask-1"}, again.snapshot().AskDocs)
 
 	again.mu.Lock()
-	again.recordLocked(actorUser, kindAskClosed, askClosed{Request: "ask-1", State: askAnswered, Prompt: "p"})
-	again.recordLocked(actorUser, kindAskClosed, askClosed{Request: "ask-1", State: askCancelled})
+	again.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: "ask-1", State: askdoc.Answered, Prompt: "p"})
+	again.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: "ask-1", State: askdoc.Cancelled})
 	again.mu.Unlock()
 	d, err = again.askSnapshot("ask-1")
 	require.NoError(t, err)
-	assert.Equal(t, askCancelled, d.State)
+	assert.Equal(t, askdoc.Cancelled, d.State)
 	assert.Empty(t, again.snapshot().AskDocs)
 }
 
@@ -209,18 +210,18 @@ func TestAskExcerptReaderStopsWithItsContext(t *testing.T) {
 
 func TestAskHandOverFillsOnlyOpenQuestionsOfTheNewerDoc(t *testing.T) {
 	from := prState()
-	into := &askDocState{Request: "ask-4", Doc: prDoc(), State: askWaiting, Rev: 1, Answers: map[string]askAnswer{}}
-	require.NoError(t, into.change(askEvent{Op: opPick, Q: "approve", Value: "2"}))
+	into := &askDocState{Request: "ask-4", Doc: prDoc(), State: askdoc.Waiting, Rev: 1, Answers: map[string]askdoc.Answer{}}
+	require.NoError(t, into.Change(askdoc.Event{Op: askdoc.OpPick, Q: "approve", Value: "2"}))
 
-	for _, ev := range carryAsk([]*askDocState{from}, into.Doc).events(into) {
-		require.NoError(t, into.change(ev))
+	for _, ev := range askdoc.CarryOf([]*askDocState{from}, into.Doc).Events(into) {
+		require.NoError(t, into.Change(ev))
 	}
 
 	assert.Equal(t, []string{"2"}, into.Answers["approve"].Picks)
 	for _, q := range []string{"backoff", "changelog", "backport"} {
 		assert.Equal(t, from.Answers[q], into.Answers[q], q)
 	}
-	assert.Equal(t, from.liveComments(), into.liveComments())
+	assert.Equal(t, from.LiveComments(), into.LiveComments())
 }
 
 func TestAskAllowedFollowsLinksAndKeepsFilesNotWrittenYet(t *testing.T) {

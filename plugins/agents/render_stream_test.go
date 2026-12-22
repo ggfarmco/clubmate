@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/internal/procgroups"
 )
 
 type renderLog struct {
@@ -78,8 +79,9 @@ func renderAppWith(t testing.TB, hook func(slot string) error) (*app, *renderLog
 	h := <-ready
 	a := &app{host: h, stateDir: t.TempDir(), registry: newRegistry(), uiState: newUIState(), reviews: newReviewBoard(), watchdog: newWatchdog(), olderAfter: olderAfter}
 	a.graphs = a.newGraphs(h)
-	a.groups = newGroups(a.stateDir)
+	a.groups = procgroups.New(a.stateDir, termGrace)
 	a.notes = newNotifier(h, a.stateDir)
+	a.wire()
 	return a, log, repo
 }
 

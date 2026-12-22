@@ -138,27 +138,11 @@ func (a *app) saveLocal(ctx context.Context, workspace, event, text string, off 
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := writeFile(path, []byte(text)); err != nil {
+	if err := files.Replace(path, []byte(text), 0o600); err != nil {
 		return err
 	}
 	rec := localRecord{Script: text, SHA256: sum([]byte(text)), SavedAt: time.Now().UTC(), Off: off}
 	return a.h.StorageSet(ctx, localKey(workspace, event), rec)
-}
-
-func writeFile(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".script-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }
 
 func (a *app) deleteLocal(ctx context.Context, workspace, event string) error {

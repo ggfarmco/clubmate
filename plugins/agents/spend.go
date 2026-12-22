@@ -114,15 +114,15 @@ func (l *spendLog) begin(at time.Time) {
 
 func (s *session) keepCost(closed bool) {
 	if closed {
-		s.log.close()
+		s.log.Close()
 	} else {
-		s.log.flush()
+		s.log.Flush()
 	}
 	s.changed(changeUsage, false)
 }
 
 func (a *app) spendCommand(_ context.Context, cmd pluginsdk.CommandRun, args agentsapi.SpendArgs) (any, error) {
-	out := agentsapi.Spend{Sessions: []agentsapi.SpendSession{}, Weeks: a.usage.weeks(time.Now())}
+	out := agentsapi.Spend{Sessions: []agentsapi.SpendSession{}, Weeks: a.usage.Weeks(time.Now())}
 	have := make(map[string]int64, len(args.Have))
 	for _, h := range args.Have {
 		have[h.Session] = h.Rev
@@ -142,7 +142,7 @@ func (a *app) spendCommand(_ context.Context, cmd pluginsdk.CommandRun, args age
 }
 
 func (s *session) spendInto(row *agentsapi.SpendSession, have int64) error {
-	row.Rev = s.log.rev()
+	row.Rev = s.log.Rev()
 	row.Missing = row.Rev <= 0
 	if row.Missing {
 		return nil
@@ -151,7 +151,7 @@ func (s *session) spendInto(row *agentsapi.SpendSession, have int64) error {
 		row.Same = true
 		return nil
 	}
-	pieces, open, err := s.spent.upTo(s.log.path, row.Rev)
+	pieces, open, err := s.spent.upTo(s.log.Path(), row.Rev)
 	if err != nil {
 		return err
 	}
@@ -207,19 +207,6 @@ func cardTree(recs []record) []agentsapi.SpendSession {
 		for _, rec := range under[at.Session] {
 			place(rec, agentsapi.SpendSession{Card: at.Card, Step: at.Step, Parent: at.Session, Under: kinds[rec.ID]})
 		}
-	}
-	return out
-}
-
-func (u *usageTracker) weeks(now time.Time) []agentsapi.SpendWeek {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	out := make([]agentsapi.SpendWeek, 0, len(u.share.Weeks)+1)
-	for _, w := range u.share.Weeks {
-		out = append(out, agentsapi.SpendWeek{From: w.From, To: w.To, ResetsAt: w.ResetsAt, Rate: w.Rate})
-	}
-	if w, ok := u.share.week(now); ok {
-		out = append(out, agentsapi.SpendWeek{From: w.From, To: w.ResetsAt, ResetsAt: w.ResetsAt, Rate: w.Rate, Used: u.share.Windows[windowSevenDay].Last, Open: now.Unix() < w.ResetsAt})
 	}
 	return out
 }

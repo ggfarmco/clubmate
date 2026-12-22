@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -109,20 +110,5 @@ func writeTheme(payload json.RawMessage) error {
 	if path == "" {
 		return errNoStateDir
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), themeFileName+".*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(payload); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return files.Save(path, payload)
 }

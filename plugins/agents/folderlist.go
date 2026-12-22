@@ -56,7 +56,7 @@ type folderUse struct {
 }
 
 func (a *app) spaceFolders(ctx context.Context, w pluginsdk.Workspace) spaceFolders {
-	return readSpaceFolders(w, func(worktree string) string { return a.folders.primaryOf(ctx, worktree) })
+	return readSpaceFolders(w, func(worktree string) string { return a.folders.PrimaryOf(ctx, worktree) })
 }
 
 func readSpaceFolders(w pluginsdk.Workspace, primary func(worktree string) string) spaceFolders {

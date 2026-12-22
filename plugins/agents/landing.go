@@ -429,7 +429,7 @@ func (a *app) syncRepo(ctx context.Context, r *taskRepo, child *session) {
 	if r.State == "" {
 		r.State = landWaits
 	}
-	if r.settled() {
+	if r.archivable() {
 		return
 	}
 	if child == nil {
@@ -477,7 +477,7 @@ func (a *app) syncRepo(ctx context.Context, r *taskRepo, child *session) {
 
 func (a *app) gate(ctx context.Context, rec record, task *taskRecord, i int, child *session) {
 	r := &task.Repos[i]
-	if child == nil || !r.Finished || r.Landing || r.Request != "" || r.settled() || r.State == landFailed {
+	if child == nil || !r.Finished || r.Landing || r.Request != "" || r.archivable() || r.State == landFailed {
 		return
 	}
 	if st := child.snapshot().Status; st != statusDone && st != statusIdle {
@@ -735,10 +735,6 @@ func (r *taskRepo) fail() {
 
 func (r *taskRepo) setFailed() {
 	r.State, r.For, r.Since, r.FixAsked = landFailed, "", time.Now().UTC(), false
-}
-
-func (r taskRepo) settled() bool {
-	return r.landed() || r.State == landLeft || r.State == landPROpen
 }
 
 func (r taskRepo) landed() bool {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/internal/provenance"
 )
 
 const (
@@ -26,7 +27,7 @@ func (a *app) markReview(s *session) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
 	defer cancel()
-	changed, err := changedSince(ctx, root, base)
+	changed, err := provenance.ChangedSince(ctx, root, base)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: review:", err)
 		return

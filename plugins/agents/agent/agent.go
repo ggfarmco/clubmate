@@ -3,7 +3,6 @@ package agent
 import (
 	"cmp"
 	"context"
-	"slices"
 	"strings"
 	"unicode"
 
@@ -195,13 +194,6 @@ func Can(a Agent) agentsapi.Can {
 	_, aside := a.(Asides)
 	_, discuss := a.(Discusser)
 	return agentsapi.Can{CallGates: gates, Slots: slots, Advisor: advisor, Context: context, Usage: usage, Aside: aside, Discuss: discuss, Finish: true}
-}
-
-func DropEnv(env []string, names ...string) []string {
-	return slices.DeleteFunc(env, func(kv string) bool {
-		name, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(names, name)
-	})
 }
 
 func CommandEnv(id string) string {

@@ -19,6 +19,8 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/provenance"
+	"clubmate/plugins/agents/internal/repairs"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
 )
@@ -516,9 +518,9 @@ func (a *app) outcomesCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	for _, e := range j.landings {
 		landedAt[e.Landing.Squash] = e.At
 	}
-	repairs := map[string]repairHit{}
+	hits := map[string]repairs.Hit{}
 	if a.repairs != nil {
-		repairs = a.repairs.repairsOf(landedAt)
+		hits = a.repairs.Of(landedAt)
 	}
 	live := map[string]*session{}
 	recs := map[string]record{}
@@ -600,8 +602,8 @@ func (a *app) outcomesCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		}
 		if e, ok := builders[id]; ok {
 			l := j.landingRow(e, gates, created)
-			l.Repairs = append([]string{}, repairs[l.Squash].Fixes...)
-			l.RepairWeight = repairs[l.Squash].Weight
+			l.Repairs = append([]string{}, hits[l.Squash].Fixes...)
+			l.RepairWeight = hits[l.Squash].Weight
 			row.Landing = &l
 			for _, r := range l.Reviewers {
 				row.ReviewersCost += costOf(r)
@@ -705,7 +707,7 @@ func summarizeArms(rows []outcomeRow, now time.Time) []armSummary {
 			c.verdicts += len(r.Landing.Verdicts)
 			c.changes += r.Landing.Changes
 			c.deferred += r.Landing.Deferred
-			if now.Sub(r.Landing.At) >= repairWindow {
+			if now.Sub(r.Landing.At) >= repairs.Window {
 				c.matured++
 				c.weight += r.Landing.RepairWeight
 				if len(r.Landing.Repairs) > 0 {
@@ -803,7 +805,7 @@ func (a *app) buildersOf(commits []string) map[string]string {
 	return out
 }
 
-func (a *app) withBuilders(ats []attribution) []attribution {
+func (a *app) withBuilders(ats []provenance.Attribution) []provenance.Attribution {
 	var commits []string
 	for _, at := range ats {
 		commits = append(commits, at.Commit)

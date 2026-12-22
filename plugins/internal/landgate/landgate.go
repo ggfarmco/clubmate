@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"clubmate/pkg/files"
 )
 
 const (
@@ -73,14 +75,7 @@ func Install(dir string) error {
 		if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, hookScript) {
 			continue
 		}
-		tmp := path + ".tmp"
-		if err := os.WriteFile(tmp, hookScript, 0o755); err != nil {
-			return err
-		}
-		if err := os.Chmod(tmp, 0o755); err != nil {
-			return err
-		}
-		if err := os.Rename(tmp, path); err != nil {
+		if err := files.Replace(path, hookScript, 0o755); err != nil {
 			return err
 		}
 	}
@@ -116,19 +111,11 @@ func SessionEnv(env []string, hooksDir, common string, protect, glob []string, v
 }
 
 func Write(dir string, v Verdict) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, key(v.Old, v.Tree))
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return files.Save(filepath.Join(dir, key(v.Old, v.Tree)), data)
 }
 
 func Remove(dir string, v Verdict) error {

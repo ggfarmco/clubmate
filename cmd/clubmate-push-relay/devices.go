@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"clubmate/pkg/apns"
+	"clubmate/pkg/files"
 )
 
 const maxDevicesPerMac = 32
@@ -124,7 +125,7 @@ func (b *bindings) save() error {
 	if err != nil {
 		return err
 	}
-	return replaceFile(b.path, raw)
+	return files.Replace(b.path, raw, 0o600)
 }
 
 func (r *relay) putDevices(w http.ResponseWriter, req *http.Request) {

@@ -15,6 +15,8 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/agents/internal/repocache"
+	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
@@ -42,7 +44,7 @@ func (a *app) newGraphs(h *pluginsdk.Host) *graphs.Engine {
 		GateCheck:  a.gateCheckVerdict,
 		ResetGate:  a.resetGateTree,
 		TestSlot: func(ctx context.Context, label string, note func(string)) (func(int), func(), error) {
-			return a.acquireStepSlot(ctx, kindTest, label, note)
+			return a.resources.AcquireStep(ctx, resources.KindTest, label, note)
 		},
 	})
 }
@@ -324,7 +326,7 @@ func (a *app) runBranch(ctx context.Context, workspace string, r graphs.RunSnaps
 	if worktree == "" {
 		return ""
 	}
-	return cmp.Or(branchLabel(a.branches.name(ctx, workspace, worktree)), filepath.Base(worktree))
+	return cmp.Or(repocache.Label(a.branches.Name(ctx, workspace, worktree)), filepath.Base(worktree))
 }
 
 func (a *app) graphsChanged(workspace string) {

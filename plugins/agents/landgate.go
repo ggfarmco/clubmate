@@ -25,6 +25,7 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
 )
@@ -598,16 +599,7 @@ func primaryOf(ctx context.Context, worktree string) string {
 }
 
 func primaryRead(ctx context.Context, worktree string) (string, error) {
-	f, err := gitrepo.OpenFolder(ctx, worktree)
-	switch {
-	case errors.Is(err, gitrepo.ErrNotRepo):
-		return "", nil
-	case err != nil:
-		return "", err
-	case len(f.Trees) == 0:
-		return "", nil
-	}
-	return f.Trees[0].Real, nil
+	return repocache.ReadPrimary(ctx, worktree)
 }
 
 func (a *app) gateEnv(ctx context.Context, rec record) map[string]string {
@@ -650,7 +642,7 @@ func (a *app) sessionParams(ctx context.Context, rec record) (agent.SessionParam
 	in := sessionInput(ag, rec, advisor, a.selfFor(ctx, rec), !rec.isAside() && a.userStarted(rec), a.plainEnabled(ctx))
 	maps.Copy(in.Env, a.gateEnv(ctx, rec))
 	maps.Copy(in.Env, a.secretsEnv(ctx, rec))
-	in.NoAutoMemory = a.memoryOn(rec.Workspace)
+	in.NoAutoMemory = a.memory.memoryOn(rec.Workspace)
 	if rec.Night == "" {
 		if _, common, err := gitrepo.Dirs(ctx, rec.Worktree); err == nil {
 			in.GitCommonDir = common
@@ -671,7 +663,7 @@ func (a *app) sessionParams(ctx context.Context, rec record) (agent.SessionParam
 		withHookPlugin(params.Meta, dir, toolHookPluginID)
 	}
 	if _, ok := ag.(agent.EnvFile); ok && params.Meta != nil {
-		if drop := a.readyEnvDrop(ag); drop != "" {
+		if drop := a.envDrop.readyEnvDrop(ag); drop != "" {
 			withHookPlugin(params.Meta, drop, envDropPluginID)
 		}
 	}

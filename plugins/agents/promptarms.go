@@ -10,6 +10,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/repairs"
 )
 
 const (
@@ -209,7 +210,7 @@ func summarizePromptArms(rows []outcomeRow, now time.Time) []promptSum {
 			c.costs = append(c.costs, r.CostToLanding)
 			c.verdicts += len(r.Landing.Verdicts)
 			c.changes += r.Landing.Changes
-			if now.Sub(r.Landing.At) < repairWindow {
+			if now.Sub(r.Landing.At) < repairs.Window {
 				continue
 			}
 			c.matured++

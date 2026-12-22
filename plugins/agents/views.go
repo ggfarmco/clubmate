@@ -216,7 +216,7 @@ func (a *app) rememberKeys(workspaceID, from string) {
 	a.uiMu.Lock()
 	p.previous, p.prevSet = from, true
 	a.uiMu.Unlock()
-	if err := a.saved().set(previousKey+workspaceID, from); err != nil {
+	if err := a.saved().Set(previousKey+workspaceID, from); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: store the previous session:", err)
 	}
 }

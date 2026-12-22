@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"clubmate/plugins/agents/internal/askdoc"
 )
 
 const (
@@ -200,7 +202,7 @@ func (a *app) withAskDocContent(v *transcriptView, s *session) {
 		return
 	}
 	for _, d := range docs {
-		if d.waits() {
+		if d.Waits() {
 			v.AskBar = askBarOf(d, many)
 			return
 		}
@@ -208,7 +210,7 @@ func (a *app) withAskDocContent(v *transcriptView, s *session) {
 }
 
 func askHidden(d *askDocState) bool {
-	return d.ChangeOf != "" && d.State == askCancelled
+	return d.ChangeOf != "" && d.State == askdoc.Cancelled
 }
 
 func askLeftSeconds(until, now time.Time) int {
@@ -226,12 +228,12 @@ func (a *app) askDockOf(v *transcriptView, s *session, docs []*askDocState, ui a
 		return next
 	}
 	for _, d := range docs {
-		if !d.held() {
+		if !d.Held() {
 			continue
 		}
 		dock := &askDockView{
 			Kind: askDockKindHeld, Request: d.Request, Title: askDockHeld, Short: askDockShort, Line: askHeldParts(d, docs), HoldUntil: d.HoldUntil, HoldMs: askHold.Milliseconds(),
-			Actions: []askActionView{{Op: opUndo, Label: askUndoWord, Key: askUndoKey}, {Op: opSendNow, Label: askSendNowWord}},
+			Actions: []askActionView{{Op: askdoc.OpUndo, Label: askUndoWord, Key: askUndoKey}, {Op: askdoc.OpSendNow, Label: askSendNowWord}},
 		}
 		if n := nextOf(); n != nil {
 			dock.Next = &askDockNext{Session: n.Session, Label: askNextWord, Key: askNextKey}
@@ -239,8 +241,8 @@ func (a *app) askDockOf(v *transcriptView, s *session, docs []*askDocState, ui a
 		return dock, &askComposerView{Request: d.Request, Send: askQueueWord, Caption: askQueueCaption}
 	}
 	for _, d := range docs {
-		if d.State == askRejected {
-			dock := &askDockView{Kind: askDockKindReason, Request: d.Request, Title: askDockReason, Actions: []askActionView{{Op: opReopen, Label: askReopenWord}}}
+		if d.State == askdoc.Rejected {
+			dock := &askDockView{Kind: askDockKindReason, Request: d.Request, Title: askDockReason, Actions: []askActionView{{Op: askdoc.OpReopen, Label: askReopenWord}}}
 			return dock, &askComposerView{Request: d.Request, Chip: askWhyChip, Send: askWhySend, Caption: askWhyCaption}
 		}
 	}
@@ -258,7 +260,7 @@ func (a *app) askDockOf(v *transcriptView, s *session, docs []*askDocState, ui a
 func askLastAnswered(docs []*askDocState) *askDocState {
 	var last *askDocState
 	for _, d := range docs {
-		if d.State == askAnswered && (last == nil || d.ClosedAt.After(last.ClosedAt)) {
+		if d.State == askdoc.Answered && (last == nil || d.ClosedAt.After(last.ClosedAt)) {
 			last = d
 		}
 	}
@@ -274,7 +276,7 @@ func (s *session) askReplied(turn int) bool {
 }
 
 func askHeldParts(d *askDocState, docs []*askDocState) string {
-	if base := askBaseOf(d, docs); d.ChangeOf != "" && base != nil {
+	if base := askdoc.List(docs).Base(d); d.ChangeOf != "" && base != nil {
 		return counted(askChangeCount(base, d), "change")
 	}
 	return askSentParts(d)
@@ -297,12 +299,12 @@ func askHolding(rec record) bool {
 }
 
 func askSentParts(d *askDocState) string {
-	answered, _ := d.counts()
+	answered, _ := d.Counts()
 	parts := []string{counted(answered, "answer")}
-	if n := len(d.liveComments()); n > 0 {
+	if n := len(d.LiveComments()); n > 0 {
 		parts = append(parts, counted(n, "comment"))
 	}
-	if n := d.notes(); n > 0 {
+	if n := d.Notes(); n > 0 {
 		parts = append(parts, counted(n, "note"))
 	}
 	return strings.Join(parts, " · ")
@@ -321,7 +323,7 @@ func withoutAskDocAction(entries []*entry) {
 func askMany(docs []*askDocState) bool {
 	n := 0
 	for _, d := range docs {
-		if d.waits() {
+		if d.Waits() {
 			n++
 		}
 	}
@@ -341,7 +343,7 @@ func (s *session) askAll() []*askDocState {
 	s.loadLocked()
 	out := make([]*askDocState, 0, len(s.askDocs))
 	for _, d := range s.askDocs {
-		out = append(out, d.clone())
+		out = append(out, d.Clone())
 	}
 	return out
 }
@@ -365,7 +367,7 @@ type askEntryCtx struct {
 
 func askEntryOf(d *askDocState, many bool, c askEntryCtx) *askDocEntry {
 	e := &askDocEntry{Request: d.Request}
-	if d.waits() {
+	if d.Waits() {
 		e.Card = askCardOf(d, many)
 		return e
 	}
@@ -374,12 +376,12 @@ func askEntryOf(d *askDocState, many bool, c askEntryCtx) *askDocEntry {
 }
 
 func askCardOf(d *askDocState, many bool) *askCardView {
-	answered, _ := d.counts()
-	parts := append(askWhich(d, many), d.counts2()...)
-	if n := d.fromCard(); n > 0 {
+	answered, _ := d.Counts()
+	parts := append(askWhich(d, many), askCountParts(d)...)
+	if n := d.FromCard(); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d answered · %s", n, askMarkFromCard))
 	}
-	if n := len(d.liveComments()); n > 0 {
+	if n := len(d.LiveComments()); n > 0 {
 		parts = append(parts, counted(n, "comment"))
 	}
 	return &askCardView{
@@ -392,9 +394,9 @@ func askFooterBars(d *askDocState) []string {
 	bars := make([]string, 0, len(d.Doc.Questions))
 	for _, q := range d.Doc.Questions {
 		switch {
-		case d.answered(q):
+		case d.Answered(q):
 			bars = append(bars, askBarAnswered)
-		case d.skipped(q):
+		case d.Skipped(q):
 			bars = append(bars, askBarSkipped)
 		default:
 			bars = append(bars, askBarOpen)
@@ -404,9 +406,9 @@ func askFooterBars(d *askDocState) []string {
 }
 
 func askBarOf(d *askDocState, many bool) *askBarView {
-	answered, _ := d.counts()
+	answered, _ := d.Counts()
 	line := strings.Join(append(askWhich(d, many), fmt.Sprintf("%d of %d answered", answered, len(d.Doc.Questions))), " · ")
-	if n := len(d.liveComments()); n > 0 {
+	if n := len(d.LiveComments()); n > 0 {
 		line += " · " + counted(n, "comment")
 	}
 	title := counted(len(d.Doc.Questions), "question")
@@ -414,36 +416,36 @@ func askBarOf(d *askDocState, many bool) *askBarView {
 }
 
 func askRecordOf(d *askDocState, c askEntryCtx) *askRecordView {
-	answered, skipped := d.counts()
+	answered, skipped := d.Counts()
 	r := &askRecordView{State: d.State, Prompt: d.Prompt, PromptLink: askPromptLink, Open: askCardOpen, Key: askOpenKey}
-	comments := d.liveComments()
+	comments := d.LiveComments()
 	counts := func() []string {
 		head := []string{fmt.Sprintf("%d of %d", answered+skipped, len(d.Doc.Questions))}
 		if n := len(comments); n > 0 {
 			head = append(head, counted(n, "comment"))
 		}
-		if n := d.notes(); n > 0 {
+		if n := d.Notes(); n > 0 {
 			head = append(head, counted(n, "note"))
 		}
 		return head
 	}
-	base := askBaseOf(d, c.Docs)
+	base := askdoc.List(c.Docs).Base(d)
 	switch {
-	case d.ChangeOf != "" && base != nil && (d.State == askAnswered || d.held()):
+	case d.ChangeOf != "" && base != nil && (d.State == askdoc.Answered || d.Held()):
 		n := askChangeCount(base, d)
 		head := []string{askChangedHead, d.Title, counted(n, "change"), askChangedAfter}
-		if d.held() {
+		if d.Held() {
 			head[0] = fmt.Sprintf(askHoldLine, askLeftSeconds(d.HoldUntil, c.Now))
 			head = head[:3]
 			askHoldOf(r, d)
 		}
 		r.Head = strings.Join(head, " · ")
 		r.Rows = askChangeRows(base, d)
-	case d.held():
+	case d.Held():
 		r.Head = strings.Join(append([]string{fmt.Sprintf(askHoldLine, askLeftSeconds(d.HoldUntil, c.Now)), d.Title}, counts()...), " · ")
 		r.Rows = askRecordRows(d)
 		askHoldOf(r, d)
-	case d.State == askAnswered:
+	case d.State == askdoc.Answered:
 		head := append([]string{askAnsweredHead, d.Title}, counts()...)
 		if !d.ChangedAt.IsZero() {
 			head = append(head, fmt.Sprintf(askChangedAt, d.ChangedAt.Local().Format(clockForm)))
@@ -454,15 +456,15 @@ func askRecordOf(d *askDocState, c askEntryCtx) *askRecordView {
 		if d.DocNote != "" {
 			r.DocNote = d.DocNote
 		}
-		if c.Live && askChangeable(d, c.Docs) {
-			r.Actions = []askActionView{{Op: opChange, Label: askChangeWord}}
+		if c.Live && askdoc.List(c.Docs).Changeable(d) {
+			r.Actions = []askActionView{{Op: askdoc.OpChange, Label: askChangeWord}}
 		}
-	case d.State == askRejected:
+	case d.State == askdoc.Rejected:
 		r.Head = strings.Join([]string{askRejectHead, d.Title, askRejectWaits}, " · ")
-		r.Actions = []askActionView{{Op: opReopen, Label: askReopenWord}}
-	case d.State == askDismissed && d.Rejected:
+		r.Actions = []askActionView{{Op: askdoc.OpReopen, Label: askReopenWord}}
+	case d.State == askdoc.Dismissed && d.Rejected:
 		r.Head = strings.Join([]string{askRejectHead, d.Title, askRejectSent}, " · ")
-	case d.State == askDismissed:
+	case d.State == askdoc.Dismissed:
 		r.Head = strings.Join([]string{askDismissHead, d.Title, "no answers sent"}, " · ")
 		r.Reason = strconv.Quote(d.Reason)
 		r.Sent = askSentReply
@@ -485,27 +487,8 @@ func askRecordOf(d *askDocState, c askEntryCtx) *askRecordView {
 
 func askHoldOf(r *askRecordView, d *askDocState) {
 	r.HoldUntil, r.HoldMs, r.HoldLine = d.HoldUntil, askHold.Milliseconds(), askHoldLine
-	r.Actions = []askActionView{{Op: opUndo, Label: askUndoWord, Key: askUndoKey}}
+	r.Actions = []askActionView{{Op: askdoc.OpUndo, Label: askUndoWord, Key: askUndoKey}}
 	r.Prompt = ""
-}
-
-func askBaseOf(d *askDocState, docs []*askDocState) *askDocState {
-	if d.Base == "" {
-		return nil
-	}
-	i := slices.IndexFunc(docs, func(o *askDocState) bool { return o.Request == d.Base })
-	if i < 0 {
-		return nil
-	}
-	return docs[i]
-}
-
-func askChangeable(d *askDocState, docs []*askDocState) bool {
-	if d.State != askAnswered || d.ChangeOf != "" {
-		return false
-	}
-	i := slices.IndexFunc(docs, func(o *askDocState) bool { return o.Request == d.Request })
-	return i >= 0 && !slices.ContainsFunc(docs[i+1:], func(o *askDocState) bool { return o.ChangeOf != d.Request })
 }
 
 func askChangeRows(base, d *askDocState) []askRecordRow {
@@ -539,7 +522,7 @@ func askRecordRows(d *askDocState) []askRecordRow {
 	return rows
 }
 
-func askRecordComments(d *askDocState, comments []askComment) string {
+func askRecordComments(d *askDocState, comments []askdoc.Comment) string {
 	if len(comments) == 0 {
 		return ""
 	}
@@ -553,14 +536,4 @@ func askRecordComments(d *askDocState, comments []askComment) string {
 		labels = append(labels, "on "+label)
 	}
 	return counted(len(comments), "comment") + ": " + strings.Join(labels, ", ")
-}
-
-func (d *askDocState) fromCard() int {
-	n := 0
-	for _, a := range d.Answers {
-		if a.Card {
-			n++
-		}
-	}
-	return n
 }

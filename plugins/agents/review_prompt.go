@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/editorapi"
 )
 
@@ -142,7 +143,7 @@ func reviewCard(sc screen, en *entry) sdui.Node {
 		if !ok {
 			g.glyph, g.tone = "○", "neutral"
 		}
-		row := sdui.HStack(sdui.WithTone(sdui.Text(g.glyph), g.tone), sdui.MutedText(commentPlace(c, false)), sdui.WithLines(sdui.Text(firstLine(c.Text)), 1), sdui.Spacer(), sdui.MutedText(commentState(states[c.ID], sc.View.Session.Status)))
+		row := sdui.HStack(sdui.WithTone(sdui.Text(g.glyph), g.tone), sdui.MutedText(commentPlace(c, false)), sdui.WithLines(sdui.Text(texts.FirstLine(c.Text)), 1), sdui.Spacer(), sdui.MutedText(commentState(states[c.ID], sc.View.Session.Status)))
 		row.ID = fmt.Sprintf("%s/review/%s/c%d", sid, en.ID, c.ID)
 		children = append(children, row)
 	}
@@ -197,7 +198,7 @@ func (s *session) freezeReviews(closed map[string]map[int64]string) {
 		ids = append(ids, []byte(id))
 	}
 	held := map[string]bool{}
-	if err := s.log.scan(func(line []byte) bool {
+	if err := s.log.Scan(func(line []byte) bool {
 		return slices.ContainsFunc(ids, func(id []byte) bool { return bytes.Contains(line, id) })
 	}, func(e envelope) {
 		var p promptPayload
@@ -211,7 +212,7 @@ func (s *session) freezeReviews(closed map[string]map[int64]string) {
 	if len(held) == 0 {
 		return
 	}
-	if err := s.log.replay(func(envelope) {}); err != nil {
+	if err := s.log.Replay(func(envelope) {}); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: read reviews:", err)
 		return
 	}
@@ -231,7 +232,7 @@ func (s *session) freezeReviews(closed map[string]map[int64]string) {
 		at := s.rec.UpdatedAt
 		e := s.maskedLocked(s.envelope(actorClubmate, kindReviewClosed, raw))
 		s.rec.UpdatedAt = at
-		e.Seq = s.log.write(e)
+		e.Seq = s.log.Write(e)
 		if s.loaded {
 			s.apply(e)
 		}

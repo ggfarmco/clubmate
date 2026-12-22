@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/internal/limits"
 )
 
 const (
@@ -47,6 +48,19 @@ var (
 	limitRetryRe      = regexp.MustCompile(`[Tt]ry again at (?:([A-Z][a-z]{2} \d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}:\d{2} [AP]M)`)
 )
 
+type limitWaitsCore interface {
+	allSessions() []*session
+	submitIdle(s *session, args promptArgs) bool
+	workspaceSessions(workspaceID string) []*session
+}
+
+type limitWaits struct {
+	core      limitWaitsCore
+	usage     *limits.Tracker
+	host      *pluginsdk.Host
+	limitJobs limitJobs
+}
+
 type limitWait struct {
 	At       time.Time `json:"at"`
 	Job      string    `json:"job,omitempty"`
@@ -76,7 +90,7 @@ type cronJobRef struct {
 	Args    json.RawMessage `json:"args"`
 }
 
-func limitReset(f turnFailure, usage usageState, now time.Time) (time.Time, bool) {
+func limitReset(f turnFailure, usage limits.State, now time.Time) (time.Time, bool) {
 	if f.kind != failureQuota {
 		return time.Time{}, false
 	}
@@ -154,11 +168,11 @@ func parseLimitRetry(text string, now time.Time) (time.Time, bool) {
 	return at, err == nil
 }
 
-func (a *app) limitUsage(agentID string) usageState {
+func (lw *limitWaits) limitUsage(agentID string) limits.State {
 	if ag, ok := agent.Get(agentID); !ok || !agent.Can(ag).Usage {
-		return usageState{}
+		return limits.State{}
 	}
-	return a.usage.snapshot()
+	return lw.usage.Snapshot()
 }
 
 type limitPlan struct {
@@ -167,14 +181,14 @@ type limitPlan struct {
 	giveUp bool
 }
 
-func (a *app) planLimitWait(s *session, err error, stopped bool) limitPlan {
+func (lw *limitWaits) planLimitWait(s *session, err error, stopped bool) limitPlan {
 	rec := s.snapshot()
 	plan := limitPlan{prev: rec.LimitWait}
 	f, typed := classifyFailure(err)
 	if err == nil || !typed || stopped || rec.Night != "" {
 		return plan
 	}
-	reset, ok := limitReset(f, a.limitUsage(rec.Agent), time.Now())
+	reset, ok := limitReset(f, lw.limitUsage(rec.Agent), time.Now())
 	if !ok {
 		return plan
 	}
@@ -190,15 +204,15 @@ func (a *app) planLimitWait(s *session, err error, stopped bool) limitPlan {
 	return plan
 }
 
-func (a *app) settleLimitWait(s *session, plan limitPlan) {
+func (lw *limitWaits) settleLimitWait(s *session, plan limitPlan) {
 	if plan.giveUp {
-		a.dropLimitWait(s, plan.prev)
+		lw.dropLimitWait(s, plan.prev)
 		s.notice(limitGiveUp, limitGiveUpHint)
 		return
 	}
 	if plan.wait == nil {
 		if plan.prev != nil {
-			a.dropLimitWait(s, plan.prev)
+			lw.dropLimitWait(s, plan.prev)
 		}
 		return
 	}
@@ -206,16 +220,16 @@ func (a *app) settleLimitWait(s *session, plan limitPlan) {
 	s.rec.LimitWait = plan.wait
 	s.mu.Unlock()
 	s.notice(fmt.Sprintf(limitNotice, limitClock(plan.wait.At, time.Now())), "")
-	go a.scheduleLimitJob(s, plan.wait)
+	go lw.scheduleLimitJob(s, plan.wait)
 }
 
-func (a *app) scheduleLimitJob(s *session, wait *limitWait) {
+func (lw *limitWaits) scheduleLimitJob(s *session, wait *limitWait) {
 	workspace := s.snapshot().Workspace
 	if now := time.Now(); !wait.At.After(now.Add(limitDueSlack)) {
-		a.continueLimited(workspace, now)
+		lw.continueLimited(workspace, now)
 		return
 	}
-	job, err := a.limitJob(workspace, wait.At)
+	job, err := lw.limitJob(workspace, wait.At)
 	s.mu.Lock()
 	current := s.rec.LimitWait == wait
 	if current && err == nil {
@@ -239,25 +253,25 @@ func (a *app) scheduleLimitJob(s *session, wait *limitWait) {
 	s.changed(changeUpdate, true)
 }
 
-func (a *app) dropLimitWait(s *session, wait *limitWait) {
+func (lw *limitWaits) dropLimitWait(s *session, wait *limitWait) {
 	s.mu.Lock()
 	if s.rec.LimitWait == wait {
 		s.rec.LimitWait = nil
 	}
 	s.mu.Unlock()
 	if wait != nil && !wait.Fired && wait.Job != "" {
-		go a.releaseLimitJob(s.snapshot().Workspace, wait.Job)
+		go lw.releaseLimitJob(s.snapshot().Workspace, wait.Job)
 	}
 }
 
-func (a *app) limitJob(workspace string, at time.Time) (string, error) {
+func (lw *limitWaits) limitJob(workspace string, at time.Time) (string, error) {
 	key := workspace + "/" + strconv.FormatInt(at.Unix(), 10)
-	j := &a.limitJobs
+	j := &lw.limitJobs
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	jobs, err := a.limitJobsIn(ctx, workspace)
+	jobs, err := lw.limitJobsIn(ctx, workspace)
 	if err != nil {
 		return "", err
 	}
@@ -271,7 +285,7 @@ func (a *app) limitJob(workspace string, at time.Time) (string, error) {
 	}
 	args, _ := json.Marshal(limitResumeArgs{At: want})
 	var job cronJobRef
-	if err := a.host.RunCommand(ctx, cronAddCmd, workspace, limitJobArgs{Name: limitJobName, Command: limitResumeCmd, Args: string(args), At: want}, &job); err != nil {
+	if err := lw.host.RunCommand(ctx, cronAddCmd, workspace, limitJobArgs{Name: limitJobName, Command: limitResumeCmd, Args: string(args), At: want}, &job); err != nil {
 		return "", err
 	}
 	j.remember(key, job.ID)
@@ -285,11 +299,11 @@ func (j *limitJobs) remember(key, id string) {
 	j.byAt[key] = id
 }
 
-func (a *app) limitJobsIn(ctx context.Context, workspace string) ([]cronJobRef, error) {
+func (lw *limitWaits) limitJobsIn(ctx context.Context, workspace string) ([]cronJobRef, error) {
 	var out struct {
 		Jobs []cronJobRef `json:"jobs"`
 	}
-	if err := a.host.RunCommand(ctx, cronListCmd, workspace, struct{}{}, &out); err != nil {
+	if err := lw.host.RunCommand(ctx, cronListCmd, workspace, struct{}{}, &out); err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(out.Jobs, func(c cronJobRef) bool { return c.Command != limitResumeCmd }), nil
@@ -301,26 +315,26 @@ func limitJobAt(c cronJobRef) string {
 	return args.At
 }
 
-func (a *app) releaseLimitJob(workspace, job string) {
-	for _, s := range a.workspaceSessions(workspace) {
+func (lw *limitWaits) releaseLimitJob(workspace, job string) {
+	for _, s := range lw.core.workspaceSessions(workspace) {
 		if w := s.snapshot().LimitWait; w != nil && w.Job == job && !w.Fired {
 			return
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	if err := a.host.RunCommand(ctx, cronDeleteCmd, workspace, map[string]string{"id": job}, nil); err != nil {
+	if err := lw.host.RunCommand(ctx, cronDeleteCmd, workspace, map[string]string{"id": job}, nil); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: delete limit job:", err)
 	}
 }
 
-func (a *app) limitResumeCommand(_ context.Context, cmd pluginsdk.CommandRun, _ limitResumeArgs) (any, error) {
-	return map[string]int{"continued": a.continueLimited(cmd.WorkspaceID, time.Now())}, nil
+func (lw *limitWaits) limitResumeCommand(_ context.Context, cmd pluginsdk.CommandRun, _ limitResumeArgs) (any, error) {
+	return map[string]int{"continued": lw.continueLimited(cmd.WorkspaceID, time.Now())}, nil
 }
 
-func (a *app) continueLimited(workspace string, now time.Time) int {
+func (lw *limitWaits) continueLimited(workspace string, now time.Time) int {
 	n := 0
-	for _, s := range a.workspaceSessions(workspace) {
+	for _, s := range lw.core.workspaceSessions(workspace) {
 		s.mu.Lock()
 		w := s.rec.LimitWait
 		due := w != nil && !w.Fired && !w.At.After(now.Add(limitDueSlack))
@@ -341,8 +355,8 @@ func (a *app) continueLimited(workspace string, now time.Time) int {
 		if !waiting {
 			continue
 		}
-		if !a.submitIdle(s, promptArgs{Text: limitText}) {
-			a.dropLimitWait(s, s.snapshot().LimitWait)
+		if !lw.core.submitIdle(s, promptArgs{Text: limitText}) {
+			lw.dropLimitWait(s, s.snapshot().LimitWait)
 			s.changed(changeStatus, true)
 			continue
 		}
@@ -351,25 +365,25 @@ func (a *app) continueLimited(workspace string, now time.Time) int {
 	return n
 }
 
-func (a *app) limitCancelCommand(_ context.Context, _ pluginsdk.CommandRun, s *session) (any, error) {
-	a.cancelLimitWait(s)
+func (lw *limitWaits) limitCancelCommand(_ context.Context, _ pluginsdk.CommandRun, s *session) (any, error) {
+	lw.cancelLimitWait(s)
 	return nil, nil
 }
 
-func (a *app) cancelLimitWait(s *session) {
+func (lw *limitWaits) cancelLimitWait(s *session) {
 	w := s.snapshot().LimitWait
 	if w == nil {
 		return
 	}
-	a.dropLimitWait(s, w)
+	lw.dropLimitWait(s, w)
 	s.changed(changeStatus, true)
 }
 
-func (a *app) reconcileLimitWaits() {
+func (lw *limitWaits) reconcileLimitWaits() {
 	now := time.Now()
 	due := map[string]bool{}
 	ahead := map[string][]*session{}
-	for _, s := range a.allSessions() {
+	for _, s := range lw.core.allSessions() {
 		rec := s.snapshot()
 		w := rec.LimitWait
 		switch {
@@ -381,7 +395,7 @@ func (a *app) reconcileLimitWaits() {
 		}
 	}
 	for workspace := range due {
-		a.continueLimited(workspace, now)
+		lw.continueLimited(workspace, now)
 	}
 	for workspace, list := range ahead {
 		for _, s := range list {
@@ -389,7 +403,7 @@ func (a *app) reconcileLimitWaits() {
 			if w == nil || w.Job != "" {
 				continue
 			}
-			job, err := a.limitJob(workspace, w.At)
+			job, err := lw.limitJob(workspace, w.At)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "agents: limit job:", err)
 				continue

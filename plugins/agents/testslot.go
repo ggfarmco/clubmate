@@ -9,6 +9,7 @@ import (
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/internal/resources"
 )
 
 const (
@@ -32,7 +33,7 @@ type testSlotReply struct {
 
 type testSlotPaused struct{ by string }
 
-func (e testSlotPaused) Error() string { return fmt.Sprintf(slotWhyPause, e.by) }
+func (e testSlotPaused) Error() string { return fmt.Sprintf(resources.WhyPause, e.by) }
 
 type testSlotHold struct {
 	started func(int)
@@ -51,7 +52,7 @@ func (a *app) testSlotCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	t := &a.testSlots
 	switch {
 	case args.Request == "":
-		started, release, err := a.acquireStepSlotUnless(ctx, kindTest, args.Label, func(string) {}, a.testSlotPause)
+		started, release, err := a.resources.AcquireStepUnless(ctx, resources.KindTest, args.Label, func(string) {}, a.testSlotPause)
 		if paused, ok := errors.AsType[testSlotPaused](err); ok {
 			return testSlotReply{Paused: paused.by}, nil
 		}
@@ -88,11 +89,8 @@ func (a *app) testSlotCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 }
 
 func (a *app) testSlotPause(waited time.Duration) error {
-	b := &a.resources
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if p := b.pausedLocked(); p != nil && waited >= min(b.maxWaitLocked(), testSlotPauseMax) {
-		return testSlotPaused{by: p.Label}
+	if label, ok := a.resources.PausedFor(waited, testSlotPauseMax); ok {
+		return testSlotPaused{by: label}
 	}
 	return nil
 }

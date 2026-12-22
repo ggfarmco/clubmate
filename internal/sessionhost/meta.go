@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"clubmate/pkg/contract"
+	"clubmate/pkg/files"
 )
 
 const Protocol = 1
@@ -51,12 +52,8 @@ func WriteMeta(path string, m Meta) error {
 	if err != nil {
 		return fmt.Errorf("encode meta: %w", err)
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	if err := files.Replace(path, data, 0o600); err != nil {
 		return fmt.Errorf("write meta: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		return fmt.Errorf("publish meta: %w", err)
 	}
 	return nil
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -248,7 +249,7 @@ func (f repoFacts) bringsLine(single bool) (string, string) {
 	var text string
 	switch {
 	case single:
-		text = "Brings " + joinAnd(append(own, runs...))
+		text = "Brings " + texts.And(append(own, runs...))
 		if len(own)+len(runs) == 0 {
 			text = "Brings nothing"
 		}
@@ -305,7 +306,7 @@ func declinedLine(rec record, repos []connectRepo, agent string) string {
 		}
 	}
 	if len(others) > 0 {
-		return fmt.Sprintf(connectWithOnly, agent, joinAnd(others))
+		return fmt.Sprintf(connectWithOnly, agent, texts.And(others))
 	}
 	if len(repos) == 1 {
 		return fmt.Sprintf(connectWithout, agent, repos[0].Name)
@@ -362,10 +363,10 @@ func (r taskRepo) ruleLine(before, after []string) string {
 	line := []string{fmt.Sprintf(landRuleFormat, rule)}
 	var then []string
 	if len(before) > 0 {
-		then = append(then, fmt.Sprintf(landBeforeFormat, joinAnd(before)))
+		then = append(then, fmt.Sprintf(landBeforeFormat, texts.And(before)))
 	}
 	if len(after) > 0 {
-		then = append(then, fmt.Sprintf(plural(len(after), landAfterOne, landAfterMany), joinAnd(after)))
+		then = append(then, fmt.Sprintf(plural(len(after), landAfterOne, landAfterMany), texts.And(after)))
 	}
 	if len(then) > 0 {
 		line = append(line, strings.Join(then, "; ")+".")
@@ -377,13 +378,13 @@ func landHint(after []string) string {
 	if len(after) == 0 {
 		return landHintText
 	}
-	return landHintText + fmt.Sprintf(landHoldsFormat, joinAnd(after))
+	return landHintText + fmt.Sprintf(landHoldsFormat, texts.And(after))
 }
 
 func leaveQuestion(name string, after []string) string {
 	text := fmt.Sprintf(landLeaveConfirm, name)
 	if len(after) > 0 {
-		text += fmt.Sprintf(landHoldsFormat, joinAnd(after))
+		text += fmt.Sprintf(landHoldsFormat, texts.And(after))
 	}
 	return text
 }
@@ -437,14 +438,4 @@ func remoteHost(remote string) string {
 		host = strings.Replace(rest, ":", "/", 1)
 	}
 	return host
-}
-
-func joinAnd(items []string) string {
-	switch len(items) {
-	case 0:
-		return ""
-	case 1:
-		return items[0]
-	}
-	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
 }

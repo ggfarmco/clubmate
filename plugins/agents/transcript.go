@@ -15,7 +15,9 @@ import (
 	"clubmate/pkg/docext"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -75,7 +77,7 @@ type transcriptState struct {
 
 	subagents map[string]*subagent
 
-	askDocs []*askDocState
+	askDocs askdoc.List
 
 	openState
 	offerState
@@ -344,7 +346,7 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 	v := transcriptView{Session: s.rec, Modes: slices.Clone(s.modes), Configs: slices.Clone(s.configs), Usage: s.usage, Commands: slices.Clone(s.commands), Turns: slices.Clone(s.turns), ReviewStates: maps.Clone(s.reviewStates)}
 	v.Session.DocIndex, v.Session.Prompts, v.Session.PromptArms, v.Session.Routed = nil, nil, nil, false
 	v.Session.PermAskedAt = nil
-	high := s.log.high()
+	high := s.log.High()
 	if since != nil && (since.seq > high || since.seq < s.rewoundAt) {
 		since = nil
 	}
@@ -430,7 +432,7 @@ func (s *session) stampDerivableLocked() {
 	for _, en := range s.opens {
 		opened[en.Turn] = true
 	}
-	high := s.log.high()
+	high := s.log.High()
 	for _, en := range s.entries {
 		s.refreshLocked(en)
 		if derivable(en, opened) {
@@ -463,7 +465,7 @@ func (s *session) stampLocked() int64 {
 	if s.applying {
 		return s.stamp
 	}
-	return s.log.high()
+	return s.log.High()
 }
 
 type cursor struct {
@@ -578,7 +580,7 @@ func (s *session) update(params json.RawMessage) {
 	}
 	var leaked []string
 	if !streamed {
-		n.Update, leaked = s.masks.payload(kindUpdate, n.Update)
+		n.Update, leaked = s.masks.Payload(kindUpdate, n.Update)
 	}
 	s.mu.Lock()
 	s.loadLocked()
@@ -596,10 +598,10 @@ func (s *session) update(params json.RawMessage) {
 			s.refused = ""
 		}
 	case head.SessionUpdate == acp.UpdateUsage && !hasCost(n.Update):
-		s.log.latest(e)
-		e.Seq = s.log.high()
+		s.log.Latest(e)
+		e.Seq = s.log.High()
 	default:
-		e.Seq = s.log.write(e)
+		e.Seq = s.log.Write(e)
 	}
 	title, mode := s.rec.Title, s.rec.Mode
 	was := s.callStatusLocked(e.AgentSession, head.SessionUpdate, n.Update)
@@ -794,7 +796,7 @@ func (s *session) apply(e envelope) {
 		if json.Unmarshal(e.Payload, &p) == nil {
 			s.turnInfo(e.Turn).StopReason = cmp.Or(p.StopReason, s.turnInfo(e.Turn).StopReason)
 			s.turnInfo(e.Turn).failed = p.Error != "" || p.StopReason == acp.StopCancelled
-			s.failedTurn = strings.TrimPrefix(acpErrorRe.ReplaceAllString(firstLine(p.Error), ""), internalErrorPrefix)
+			s.failedTurn = strings.TrimPrefix(acpErrorRe.ReplaceAllString(texts.FirstLine(p.Error), ""), internalErrorPrefix)
 		}
 	case kindPresented:
 		var p presentedDoc

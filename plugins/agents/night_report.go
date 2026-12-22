@@ -4,18 +4,16 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/selfrepo"
 )
 
 const (
 	nightTitle = "Night review"
 
-	reportDir          = "reports"
-	reportExt          = ".md"
 	reportMessageID    = "night-report"
 	reportQuiet        = "Nothing to change tonight."
 	reportNone         = "Nothing to change"
@@ -37,8 +35,6 @@ const (
 	reportTomorrow     = "**Tomorrow**\n\n"
 	reportNotes        = "Notes for tomorrow"
 	reportAndNotes     = ", notes for tomorrow"
-
-	selfKindReport = "report"
 )
 
 type nightResult struct {
@@ -103,26 +99,26 @@ func reportItems(res nightResult) []openItem {
 	for _, c := range res.changes() {
 		switch {
 		case c.Lessons:
-		case c.Kind == selfKindRevert:
+		case c.Kind == selfrepo.KindRevert:
 			reverts = append(reverts, c)
 		default:
 			edits = append(edits, c)
 		}
 	}
-	return slices.Concat(undoItems(edits, maxEditsPerNight), undoItems(reverts, 1))
+	return slices.Concat(undoItems(edits, selfrepo.MaxEditsPerNight), undoItems(reverts, 1))
 }
 
-func (a *app) reportNight(ctx context.Context, date, workspace string, host *session, res nightResult, stop error) {
+func (ns *nightShift) reportNight(ctx context.Context, date, workspace string, host *session, res nightResult, stop error) {
 	ctx, cancel := context.WithTimeout(ctx, selfTimeout)
 	defer cancel()
-	a.refreshSettings(ctx)
+	ns.core.refreshSettings(ctx)
 	note := notifyPost{WorkspaceID: workspace, Title: nightTitle, Message: res.message(stop), Kind: notifyDone, Always: true}
 	if stop != nil && !res.landed() && res.Tomorrow == "" {
-		a.notes.post(ctx, note)
+		ns.notes.post(ctx, note)
 		return
 	}
 	text := renderReport(date, res)
-	if err := a.self.saveReport(ctx, date, workspace, text); err != nil {
+	if err := ns.self.SaveReport(ctx, date, workspace, nightTitle, text); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night report:", err)
 	}
 	if host != nil {
@@ -133,11 +129,11 @@ func (a *app) reportNight(ctx context.Context, date, workspace string, host *ses
 		}
 		note.Session = host.snapshot().ID
 	}
-	a.notes.post(ctx, note)
+	ns.notes.post(ctx, note)
 }
 
-func (a *app) reportRestart(ctx context.Context, ledger nightLedger, refused int) {
-	workspaces, err := a.host.ListWorkspaces(ctx)
+func (ns *nightShift) reportRestart(ctx context.Context, ledger nightLedger, refused int) {
+	workspaces, err := ns.host.ListWorkspaces(ctx)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night restart report:", err)
 		return
@@ -146,33 +142,33 @@ func (a *app) reportRestart(ctx context.Context, ledger nightLedger, refused int
 		return
 	}
 	home := nightHome(workspaces)
-	res, err := a.landedSince(ctx, ledger.Base)
+	res, err := ns.landedSince(ctx, ledger.Base)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night restart report:", err)
 	}
 	if !res.landed() {
-		a.notes.post(ctx, notifyPost{WorkspaceID: home, Title: nightTitle, Message: reportStopped + errNightRestart.Error(), Kind: notifyDone})
+		ns.notes.post(ctx, notifyPost{WorkspaceID: home, Title: nightTitle, Message: reportStopped + errNightRestart.Error(), Kind: notifyDone})
 		return
 	}
 	res.Refused = refused
 	res.Skipped = append(res.Skipped, nightEndedEarly+errNightRestart.Error()+reportFromChat)
-	a.reportNight(ctx, ledger.Date, home, nil, res, errNightRestart)
+	ns.reportNight(ctx, ledger.Date, home, nil, res, errNightRestart)
 }
 
-func (a *app) landedSince(ctx context.Context, base string) (nightResult, error) {
+func (ns *nightShift) landedSince(ctx context.Context, base string) (nightResult, error) {
 	var res nightResult
 	if base == "" {
 		return res, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, selfTimeout)
 	defer cancel()
-	list, err := a.self.historyOf(ctx, base+"..HEAD")
+	list, err := ns.self.HistoryOf(ctx, base+"..HEAD")
 	if err != nil {
 		return res, err
 	}
 	var changes []selfChange
 	for _, c := range slices.Backward(list) {
-		lessons, err := a.self.lessonsOnly(ctx, c)
+		lessons, err := ns.self.LessonsOnly(ctx, c)
 		if err != nil {
 			return res, err
 		}
@@ -180,24 +176,8 @@ func (a *app) landedSince(ctx context.Context, base string) (nightResult, error)
 		changes = append(changes, c)
 	}
 	res.Applied = []applied{{Changes: changes}}
-	a.addDiffs(ctx, changes, &res)
+	ns.addDiffs(ctx, changes, &res)
 	return res, nil
-}
-
-func (x *selfStore) saveReport(ctx context.Context, date, workspace, text string) error {
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	if err := x.settle(ctx); err != nil {
-		return err
-	}
-	if err := writeAtomic(filepath.Join(x.dir, reportDir, date+reportExt), []byte(text+"\n")); err != nil {
-		return err
-	}
-	return x.record(ctx, changeMessage(nightTitle+" "+date, "", selfKindReport, "", workspace))
-}
-
-func (x *selfStore) changeDiff(ctx context.Context, id string) (string, error) {
-	return x.git(ctx, "show", "--format=", "--no-color", "--no-ext-diff", "--no-textconv", id, "--", selfPrompt, selfSkillsDir)
 }
 
 func (s *session) recordReport(text string) {
@@ -281,7 +261,7 @@ func landedLines(res nightResult) []string {
 }
 
 func changeLine(c selfChange) string {
-	if c.Kind == selfKindRevert {
+	if c.Kind == selfrepo.KindRevert {
 		return "- Reverted: " + c.Summary
 	}
 	line := "- Changed: " + c.Summary

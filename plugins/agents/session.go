@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/eventlog"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -147,7 +148,7 @@ func (s *session) loadLocked() {
 	}
 	s.loaded, s.unread = true, false
 	stamps := s.rec.loadStamps()
-	if err := s.log.replay(s.apply); err != nil {
+	if err := s.log.Replay(s.apply); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: replay log:", err)
 		s.loaded, s.unread = false, true
 		s.rec.setLoadStamps(stamps)
@@ -193,13 +194,13 @@ func (s *session) recordTurnLocked(turn int, actor, kind string, payload any) {
 		}
 	}
 	if len(s.streams) > 0 {
-		s.breakTextLocked("", kind, updateOf(raw))
+		s.breakTextLocked("", kind, eventlog.UpdateOf(raw))
 	}
 	e := s.envelope(actor, kind, raw)
 	e.Turn = turn
 	s.writeLocked(e)
 	s.askTasksLocked()
-	if err := s.log.lagFirst(); err != nil {
+	if err := s.log.LagFirst(); err != nil {
 		s.recordTurnLocked(turn, actorClubmate, kindUpdate, noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: logBehindTitle, Description: fmt.Sprintf(logBehindText, err)})
 	}
 }

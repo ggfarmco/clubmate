@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"clubmate/pkg/files"
 	"clubmate/plugins/internal/bashcmd"
 )
 
@@ -301,23 +302,5 @@ func addAllowRule(dir, command string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), localSettings+".*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(append(out, '\n')); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return files.Save(path, append(out, '\n'))
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
 )
 
@@ -141,14 +142,14 @@ func classifyFailure(err error) (turnFailure, bool) {
 	if !ok || rpcErr.Code != acp.CodeInternal {
 		return turnFailure{}, false
 	}
-	detail := firstLine(rpcErr.Message)
+	detail := texts.FirstLine(rpcErr.Message)
 	text := strings.TrimPrefix(detail, internalErrorPrefix)
 	if slices.ContainsFunc(usageLimitPrefixes, func(p string) bool { return strings.HasPrefix(text, p) }) {
 		return turnFailure{kind: failureQuota, title: text, detail: detail}, true
 	}
 	var codex acp.CodexErrorData
 	if json.Unmarshal(rpcErr.Data, &codex) == nil && string(codex.CodexErrorInfo) == codexUsageLimit {
-		title := cmp.Or(firstLine(codex.Message), codexLimitTitle)
+		title := cmp.Or(texts.FirstLine(codex.Message), codexLimitTitle)
 		return turnFailure{kind: failureQuota, title: title, detail: title}, true
 	}
 	if i := slices.IndexFunc(textKinds, func(k textKind) bool { return strings.Contains(rpcErr.Message, k.text) }); i >= 0 {
@@ -206,7 +207,7 @@ func failureOf(rec record) sessionFailure {
 }
 
 func failureLine(agent, text string) string {
-	line := firstLine(text)
+	line := texts.FirstLine(text)
 	if m := exitStatusRe.FindStringSubmatch(line); m != nil {
 		return agent + " exited with status " + m[1] + "."
 	}

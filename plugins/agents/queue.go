@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"clubmate/pkg/files"
 	"clubmate/plugins/agents/acp"
 )
 
@@ -93,7 +94,7 @@ func (s *session) queued() []queuedPrompt {
 }
 
 func (s *session) queuedLocked(args promptArgs) queuedPrompt {
-	s.leakLocked(promptSurface(args), s.masks.prompt(&args))
+	s.leakLocked(promptSurface(args), maskPromptArgs(s.masks, &args))
 	return queuedPrompt{ID: rand.Text(), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice}
 }
 
@@ -203,7 +204,7 @@ func sentInLog(path string, queue []queuedPrompt) map[string]bool {
 		ids = append(ids, []byte(q.ID))
 	}
 	sent := map[string]bool{}
-	err := newEventLog(path).scan(func(line []byte) bool {
+	err := newEventLog(path).Scan(func(line []byte) bool {
 		return slices.ContainsFunc(ids, func(id []byte) bool { return bytes.Contains(line, id) })
 	}, func(e envelope) {
 		var p promptPayload
@@ -232,14 +233,7 @@ func spillQueue(stateDir, session string, queue []queuedPrompt) (bool, error) {
 	if err != nil || len(raw) <= queueSpillBytes {
 		return false, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return false, err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return false, err
-	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := files.Save(path, raw); err != nil {
 		return false, err
 	}
 	return true, nil

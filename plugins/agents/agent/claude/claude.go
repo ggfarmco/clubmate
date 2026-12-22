@@ -17,6 +17,7 @@ import (
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/agent/npm"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/environ"
 )
 
 const (
@@ -92,7 +93,7 @@ func (Agent) ModelShort(value, _ string) string {
 }
 
 func Env(env []string) []string {
-	return agent.DropEnv(env, APIKeyEnv)
+	return environ.Drop(env, APIKeyEnv)
 }
 
 func Install(ctx context.Context, stateDir string, env []string, installing func(bool)) (string, error) {
@@ -131,7 +132,7 @@ func registered(ctx context.Context, root string, env []string) bool {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, claude, "mcp", "get", name)
 	cmd.Dir = root
-	cmd.Env = agent.DropEnv(slices.Clone(env), contract.WorkspaceEnv)
+	cmd.Env = environ.Drop(slices.Clone(env), contract.WorkspaceEnv)
 	return cmd.Run() == nil
 }
 

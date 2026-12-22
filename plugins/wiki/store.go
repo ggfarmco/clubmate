@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"clubmate/pkg/docext"
+	"clubmate/pkg/files"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiroot"
 )
@@ -507,11 +508,7 @@ func (s *Store) saveMeta(metas map[string]Meta) error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(s.p.Dir, metaFile+".tmp")
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(s.p.Dir, metaFile))
+	return files.Replace(filepath.Join(s.p.Dir, metaFile), append(data, '\n'), 0o600)
 }
 
 func (s *Store) walk(fn func(page, abs string, info fs.FileInfo)) error {

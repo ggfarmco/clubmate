@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
 
@@ -30,6 +31,17 @@ const (
 	companionOfferState = "offer"
 	actPhoneNotNow      = "phoneNotNow"
 )
+
+type firstStepsCore interface {
+	renderAll(ctx context.Context)
+}
+
+type firstSteps struct {
+	core           firstStepsCore
+	host           *pluginsdk.Host
+	firstRun       firstRun
+	companionState companionWatch
+}
 
 type firstRunHints struct {
 	EmptyFirst bool   `json:"emptyFirst,omitempty"`
@@ -108,11 +120,11 @@ func firstSessionKind(rec record) bool {
 	return rec.Aside == nil && !rec.restricted() && !rec.lean()
 }
 
-func (a *app) firstSessionCreated(rec record) {
+func (fs *firstSteps) firstSessionCreated(rec record) {
 	if !firstSessionKind(rec) {
 		return
 	}
-	a.firstRun.claim(func(h *firstRunHints) bool {
+	fs.firstRun.claim(func(h *firstRunHints) bool {
 		if h.Session != "" {
 			return false
 		}
@@ -121,8 +133,8 @@ func (a *app) firstSessionCreated(rec record) {
 	})
 }
 
-func (a *app) firstPermission(sid, request string) {
-	a.firstRun.claim(func(h *firstRunHints) bool {
+func (fs *firstSteps) firstPermission(sid, request string) {
+	fs.firstRun.claim(func(h *firstRunHints) bool {
 		if h.NeedsYou != "" {
 			return false
 		}
@@ -131,19 +143,19 @@ func (a *app) firstPermission(sid, request string) {
 	})
 }
 
-func (a *app) firstTurnDone(s *session, turn int) {
+func (fs *firstSteps) firstTurnDone(s *session, turn int) {
 	rec := s.snapshot()
-	if !a.firstRun.phoneDue(rec.ID) {
+	if !fs.firstRun.phoneDue(rec.ID) {
 		return
 	}
 	go func() {
-		state, ok := a.firstRun.offerPhone(rec.ID, turn, func() (string, error) {
+		state, ok := fs.firstRun.offerPhone(rec.ID, turn, func() (string, error) {
 			var st remoteStatus
-			err := a.host.RunCommand(context.Background(), remoteOfferCmd, "", nil, &st)
+			err := fs.host.RunCommand(context.Background(), remoteOfferCmd, "", nil, &st)
 			return st.Companion.State, err
 		})
 		if ok {
-			a.setCompanion(state)
+			fs.setCompanion(state)
 		}
 	}()
 }
@@ -172,8 +184,8 @@ func (f *firstRun) offerPhone(sid string, turn int, offer func() (string, error)
 	return state, claimed
 }
 
-func (a *app) suggestionFor(rec record) string {
-	if rec.Turns > 0 || rec.closed() || a.firstRun.get().Session != rec.ID {
+func (fs *firstSteps) suggestionFor(rec record) string {
+	if rec.Turns > 0 || rec.closed() || fs.firstRun.get().Session != rec.ID {
 		return ""
 	}
 	return firstPrompt
@@ -186,15 +198,15 @@ func permissionNote(needsYou, sid string, en *entry) string {
 	return needsYouNote
 }
 
-func (a *app) emptyFirst() bool {
-	return !a.firstRun.get().EmptyFirst
+func (fs *firstSteps) emptyFirst() bool {
+	return !fs.firstRun.get().EmptyFirst
 }
 
-func (a *app) offerTurn(sid string) int {
-	if a.companion() != companionOfferState {
+func (fs *firstSteps) offerTurn(sid string) int {
+	if fs.companion() != companionOfferState {
 		return 0
 	}
-	rest, ok := strings.CutPrefix(a.firstRun.get().Phone, sid+"/")
+	rest, ok := strings.CutPrefix(fs.firstRun.get().Phone, sid+"/")
 	if !ok {
 		return 0
 	}
@@ -214,36 +226,36 @@ type remoteStatus struct {
 	} `json:"companion"`
 }
 
-func (a *app) companion() string {
-	if p := a.companionState.state.Load(); p != nil {
+func (fs *firstSteps) companion() string {
+	if p := fs.companionState.state.Load(); p != nil {
 		return *p
 	}
 	return ""
 }
 
-func (a *app) setCompanion(state string) {
-	if old := a.companionState.state.Swap(&state); old != nil && *old == state {
+func (fs *firstSteps) setCompanion(state string) {
+	if old := fs.companionState.state.Swap(&state); old != nil && *old == state {
 		return
 	}
-	if a.firstRun.get().Phone == "" || a.firstRun.get().Phone == hintSpent {
+	if fs.firstRun.get().Phone == "" || fs.firstRun.get().Phone == hintSpent {
 		return
 	}
-	a.renderAll(context.Background())
+	fs.core.renderAll(context.Background())
 }
 
-func (a *app) loadCompanion(ctx context.Context) {
+func (fs *firstSteps) loadCompanion(ctx context.Context) {
 	var st remoteStatus
-	if err := a.host.RunCommand(ctx, remoteStatusCmd, "", nil, &st); err != nil {
+	if err := fs.host.RunCommand(ctx, remoteStatusCmd, "", nil, &st); err != nil {
 		return
 	}
-	a.setCompanion(st.Companion.State)
+	fs.setCompanion(st.Companion.State)
 }
 
-func (a *app) phoneNotNow(ctx context.Context, caller string) error {
+func (fs *firstSteps) phoneNotNow(ctx context.Context, caller string) error {
 	var st remoteStatus
-	if err := a.host.RunCommandFor(ctx, caller, remoteDismissCmd, "", nil, &st); err != nil {
+	if err := fs.host.RunCommandFor(ctx, caller, remoteDismissCmd, "", nil, &st); err != nil {
 		return err
 	}
-	a.setCompanion(st.Companion.State)
+	fs.setCompanion(st.Companion.State)
 	return nil
 }

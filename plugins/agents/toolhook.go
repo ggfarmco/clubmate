@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/internal/proc"
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
@@ -168,10 +169,10 @@ func (a *app) slotOnlyDir() string {
 }
 
 func (a *app) slotHookEntry() *hookCommand {
-	if !a.slotsOn() {
+	if !a.resources.Enabled() {
 		return nil
 	}
-	h := slotHookEntry(slotCLIBinary(), a.slotWaitLimit())
+	h := slotHookEntry(slotCLIBinary(), a.resources.WaitLimit())
 	return &h
 }
 
@@ -218,7 +219,7 @@ func (a *app) writeToolHooksLocked(gates []gateConfig, known bool, talks map[str
 	if !known {
 		return errors.Join(errs...)
 	}
-	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queuedRepos(), a.memoryHookRepos()) {
+	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queuedRepos(), a.memory.memoryHookRepos()) {
 		dir := toolHookPath(root, primary)
 		if wrote[dir] {
 			continue
@@ -284,7 +285,7 @@ func writeJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(path, raw)
+	return files.Save(path, raw)
 }
 
 func toolHookCommand(bin, dir string) string {
@@ -398,7 +399,7 @@ func (a *app) toolHookDir(ctx context.Context, rec record) string {
 		return a.discussHookDir(rec)
 	}
 	gates, known := a.knownGates(ctx)
-	memRepos := a.memoryPathRepos(rec.Workspace)
+	memRepos := a.memory.memoryPathRepos(rec.Workspace)
 	if known && len(toolGatedRepos(gates)) == 0 && !a.queuedAny() && len(memRepos) == 0 {
 		return ""
 	}
@@ -421,7 +422,7 @@ func (a *app) toolHookDir(ctx context.Context, rec record) string {
 }
 
 func (a *app) sessionHookDir(ctx context.Context, rec record) string {
-	if dir := a.toolHookDir(ctx, rec); dir != "" || !a.slotsOn() {
+	if dir := a.toolHookDir(ctx, rec); dir != "" || !a.resources.Enabled() {
 		return dir
 	}
 	dir := a.slotOnlyDir()
@@ -504,7 +505,7 @@ func (a *app) needsHook(ctx context.Context, s *session) bool {
 	if !live || rec.closed() || !hookable(rec) {
 		return false
 	}
-	slots := a.slotsOn()
+	slots := a.resources.Enabled()
 	if slots && have != "" && !s.slotHooked() {
 		return true
 	}
@@ -771,7 +772,7 @@ func (a *app) sweepToolHooks(now time.Time) {
 		return
 	}
 	keep := map[string]bool{a.askAllDir(): true, a.slotOnlyDir(): true}
-	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queuedRepos(), a.memoryHookRepos()) {
+	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queuedRepos(), a.memory.memoryHookRepos()) {
 		keep[toolHookPath(a.toolHooksRoot(), primary)] = true
 	}
 	for _, s := range a.allSessions() {

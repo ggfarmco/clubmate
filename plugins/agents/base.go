@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/plugins/agents/internal/repocache"
 )
 
 const worktreeBaseCmd = cmdid.GitWorktreeBase
@@ -29,8 +30,8 @@ func (a *app) worktreeBase(ctx context.Context, workspace, path, branch string) 
 }
 
 func (a *app) baseOf(ctx context.Context, rec record) string {
-	branch := a.branches.name(ctx, rec.Workspace, rec.Worktree)
-	if branch == "" || detachedBranch(branch) {
+	branch := a.branches.Name(ctx, rec.Workspace, rec.Worktree)
+	if branch == "" || repocache.Detached(branch) {
 		return ""
 	}
 	key := rec.Worktree + "\x00" + branch

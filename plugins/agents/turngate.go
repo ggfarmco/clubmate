@@ -19,6 +19,8 @@ import (
 	"syscall"
 	"time"
 
+	"clubmate/pkg/files"
+	"clubmate/pkg/lists"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
@@ -445,7 +447,7 @@ func (a *app) storeLastGates(gates []gateConfig) {
 	}
 	raw, err := json.Marshal(kept)
 	if err == nil {
-		err = writeAtomic(filepath.Join(a.stateDir, lastGatesFile), raw)
+		err = files.Save(filepath.Join(a.stateDir, lastGatesFile), raw)
 	}
 	a.lastGatesSaved.Store(err == nil)
 	logError("keep the last good gates", err)
@@ -964,18 +966,14 @@ func doneMatch(sessions, wrote []string) ([]string, []string, error) {
 }
 
 func sameDone(x, y gateConfig) bool {
-	return slices.Equal(x.Sessions, y.Sessions) && sameSet(x.Wrote, y.Wrote)
-}
-
-func sameSet(x, y []string) bool {
-	return slices.Equal(slices.Sorted(slices.Values(x)), slices.Sorted(slices.Values(y)))
+	return slices.Equal(x.Sessions, y.Sessions) && lists.SameMembers(x.Wrote, y.Wrote)
 }
 
 func doneGateName(wrote []string) string {
 	switch {
 	case len(wrote) == 0:
 		return gateNameAnyTurn
-	case sameSet(wrote, donePlansAndSpecs):
+	case lists.SameMembers(wrote, donePlansAndSpecs):
 		return gateNamePlanSpecs
 	case slices.Equal(wrote, []string{globAny}):
 		return gateNameAnyFile

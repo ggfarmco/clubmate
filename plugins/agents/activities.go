@@ -12,6 +12,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -54,7 +55,7 @@ func (a *app) sessionActivities(workspaceID string) []contract.Activity {
 	for _, rec := range recs {
 		state := sessionState(rec)
 		out = append(out, contract.Activity{
-			ID: sessionActivityID(rec.ID), Kind: contract.ActivitySession, Title: cmp.Or(firstLine(rec.Title), newSessionLabel),
+			ID: sessionActivityID(rec.ID), Kind: contract.ActivitySession, Title: cmp.Or(texts.FirstLine(rec.Title), newSessionLabel),
 			Model: agentModels[rec.Agent], Root: rec.Worktree, State: state, Word: wordSession, Ask: state == contract.StateNeedsYou && a.asksOnPage(rec.ID),
 		})
 	}

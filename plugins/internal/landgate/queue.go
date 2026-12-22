@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"clubmate/pkg/files"
 )
 
 const queueMark = "queued\n"
@@ -23,12 +25,5 @@ func WriteQueueMark(dir, branch string, on bool) error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(queueMark), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return files.Save(path, []byte(queueMark))
 }

@@ -16,6 +16,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -239,7 +240,7 @@ func (a *app) renderSettings(ctx context.Context) error {
 	if finish == finishMerge {
 		finishHint = finishMergeHint
 	}
-	ahead, self, hasSelf := a.aheadEnabled(ctx), a.selfEnabled(ctx), a.self.prompt() != "" || len(a.self.skills()) > 0
+	ahead, self, hasSelf := a.aheadEnabled(ctx), a.selfEnabled(ctx), a.self.Prompt() != "" || len(a.self.Skills()) > 0
 	automatic := []sdui.Node{
 		sdui.SettingRow("Hand off over", handoffHint(a.contextLimit()), sdui.WithAction(sdui.Select(handoffLimitID, limitOptions, limitValue), handoffLimitID)),
 		sdui.SettingRow("Review the next landing ahead", aheadHint, sdui.WithAction(sdui.Toggle(aheadID, ahead), aheadID)),
@@ -248,7 +249,7 @@ func (a *app) renderSettings(ctx context.Context) error {
 	if hasSelf {
 		automatic = append(automatic, sdui.SettingRow("The agent's prompt and skills", "", sdui.WithVariant(sdui.WithConfirm(sdui.Button(selfResetID, "Reset", ""), selfResetConfirm), sdui.VariantDanger)))
 	}
-	slots := a.slotsSnapshot()
+	slots := a.resources.Snapshot()
 	page := []sdui.Node{
 		sdui.SettingsMain(
 			sdui.SettingRow("When a task is done", finishHint, sdui.WithAction(sdui.WithSegmented(sdui.Select(finishID, options, finish)), finishID)),
@@ -279,7 +280,7 @@ func automaticSummary(limit int, ahead, self bool) string {
 	return cmp.Or(strings.Join(on, " · "), summaryOff)
 }
 
-func limitsSummary(v slotsView) string {
+func limitsSummary(v resources.View) string {
 	if !v.Enabled {
 		return summaryOff
 	}
@@ -413,7 +414,7 @@ func (a *app) effectiveAFK(rec record) bool {
 }
 
 func (a *app) rename(s *session, title string, force bool) string {
-	title, names := s.masks.text(title)
+	title, names := s.masks.Text(title)
 	s.mu.Lock()
 	s.leakLocked(secretsapi.SurfaceTranscript, names)
 	set := force || !s.rec.TitleSet

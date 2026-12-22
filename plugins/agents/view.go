@@ -399,7 +399,7 @@ func header(sc screen) sdui.Node {
 	if rec.isAside() && sc.Code == nil {
 		top = asideHeader(sc)
 	} else if sc.Code != nil && sc.Code.Wiki {
-		row := []sdui.Node{sc.Code.Back, sdui.Divider(), sdui.Icon(columnIcon(sc, display)), sdui.WithLines(openStrong(cmp.Or(rec.Title, newSessionLabel)), 1)}
+		row := []sdui.Node{sc.Code.Back, sdui.Divider(), sdui.Icon(columnIcon(sc, display)), sdui.WithLines(sdui.StrongText(cmp.Or(rec.Title, newSessionLabel)), 1)}
 		if sc.Code.Worktree != "" {
 			row = append(row, sdui.WithLines(sdui.MutedText(sc.Code.Worktree), 1))
 		}
@@ -803,11 +803,6 @@ func firstCheckpoint(turns []turnInfo) turnInfo {
 		}
 	}
 	return best
-}
-
-func firstLine(text string) string {
-	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
-	return line
 }
 
 func nonEmpty(values ...string) []string {

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"clubmate/pkg/lists"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/landgate"
 )
@@ -81,7 +82,7 @@ func wroteMode(wrote []string) string {
 	switch {
 	case len(wrote) == 0:
 		return gateWroteNone
-	case sameSet(wrote, donePlansAndSpecs):
+	case lists.SameMembers(wrote, donePlansAndSpecs):
 		return gateWrotePlans
 	case slices.Equal(wrote, []string{globAny}):
 		return gateWroteAny

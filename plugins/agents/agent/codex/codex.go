@@ -10,6 +10,7 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/agent/npm"
+	"clubmate/plugins/internal/environ"
 )
 
 const (
@@ -53,7 +54,7 @@ func (Agent) Auth() agent.Auth {
 }
 
 func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, error) {
-	env, err := withSessionEnv(agent.DropEnv(in.Env, dropped...), in.SessionEnv)
+	env, err := withSessionEnv(environ.Drop(in.Env, dropped...), in.SessionEnv)
 	if err != nil {
 		return agent.Launch{}, err
 	}
@@ -97,7 +98,7 @@ func withSessionEnv(env []string, set map[string]string) ([]string, error) {
 	if vars == nil {
 		vars = map[string]any{}
 	}
-	env = agent.DropEnv(env, append(keys(set), ConfigEnv)...)
+	env = environ.Drop(env, append(keys(set), ConfigEnv)...)
 	for k, v := range set {
 		vars[k] = v
 		env = append(env, k+"="+v)

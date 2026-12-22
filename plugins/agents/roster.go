@@ -5,6 +5,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"clubmate/plugins/agents/internal/limits"
 )
 
 var recordsRev atomic.Uint64
@@ -22,7 +24,7 @@ type roster struct {
 	lists   map[string]*rosterList
 	shape   uint64
 	taken   int
-	spend   spendTree
+	spend   limits.Tree
 	spendAt uint64
 }
 
@@ -210,7 +212,7 @@ func (r *roster) sessions(a *app, keep func(*record) bool) []*session {
 	return out
 }
 
-func (r *roster) spendTree(a *app) spendTree {
+func (r *roster) spendTree(a *app) limits.Tree {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.sync(a)
@@ -223,7 +225,7 @@ func (r *roster) spendTree(a *app) spendTree {
 			kids[e.parent] = append(kids[e.parent], e.id)
 		}
 	}
-	r.spend, r.spendAt = spendTreeFrom(kids), r.shape
+	r.spend, r.spendAt = limits.TreeFrom(kids), r.shape
 	return r.spend
 }
 

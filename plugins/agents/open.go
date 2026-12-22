@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -437,7 +438,7 @@ func handedText(rec record, items []openItem) string {
 	for i, item := range items {
 		lines = append(lines, strconv.Itoa(i+1)+". "+item.handedLine())
 	}
-	return fmt.Sprintf(handedFormat, firstLine(rec.Title), rec.ID, strings.Join(lines, "\n"))
+	return fmt.Sprintf(handedFormat, texts.FirstLine(rec.Title), rec.ID, strings.Join(lines, "\n"))
 }
 
 func (it openItem) handedLine() string {

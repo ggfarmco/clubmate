@@ -251,9 +251,9 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 	case actAskOp:
 		return a.askOpAct(ctx, ev)
 	case actPhoneNotNow:
-		return a.phoneNotNow(ctx, ev.Caller)
+		return a.firstSteps.phoneNotNow(ctx, ev.Caller)
 	case actSetupFix:
-		return a.runSetupFix(ctx, ev.WorkspaceID)
+		return a.setupChecks.runSetupFix(ctx, ev.WorkspaceID)
 	case actNew:
 		if ev.Held(modifierOption) {
 			a.openPicker(ev.WorkspaceID, "")
@@ -738,7 +738,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 	case actRetry:
 		return a.reopenAct(ctx, ev, s)
 	case actLimitCancel:
-		a.cancelLimitWait(s)
+		a.limitWait.cancelLimitWait(s)
 		return nil
 	case actRewind:
 		return a.rewindAct(ctx, s, ev)

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -244,10 +245,10 @@ func (s *session) summaryLocked(en *entry) *pendingSummary {
 	}
 	switch {
 	case en.Kind == entryElicitation && en.Elicitation != nil:
-		return &pendingSummary{Kind: pendingQuestion, Text: clipRunes(firstLine(en.Elicitation.Message), summaryRunes), At: perm.at}
+		return &pendingSummary{Kind: pendingQuestion, Text: clipRunes(texts.FirstLine(en.Elicitation.Message), summaryRunes), At: perm.at}
 	case en.Kind == entryPermission:
 		kind, text := callSummary(en)
-		return &pendingSummary{Kind: entryPermission, Text: clipRunes(firstLine(text), summaryRunes), Tool: kind, At: perm.at}
+		return &pendingSummary{Kind: entryPermission, Text: clipRunes(texts.FirstLine(text), summaryRunes), Tool: kind, At: perm.at}
 	}
 	return nil
 }

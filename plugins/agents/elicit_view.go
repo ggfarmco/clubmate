@@ -12,6 +12,7 @@ import (
 	"clubmate/pkg/docext"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
 )
 
@@ -41,7 +42,7 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 		return askedRecordNode(elicitationNode(sc.View.Session.ID, en.ID), en.AskedDoc)
 	}
 	if en.Response != nil || !sc.Pending[en.ID] {
-		return sdui.MutedText(elicitationOutcome(en) + " · " + firstLine(el.Message))
+		return sdui.MutedText(elicitationOutcome(en) + " · " + texts.FirstLine(el.Message))
 	}
 	id := elicitationNode(sc.View.Session.ID, en.ID)
 	if el.Mode == acp.ElicitationURL {

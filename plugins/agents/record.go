@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -364,7 +365,7 @@ func (r record) pinnedModel() string {
 }
 
 func titleOf(text string) string {
-	return clipRunes(firstLine(text), titleRunes)
+	return clipRunes(texts.FirstLine(text), titleRunes)
 }
 
 func storedNotify(policy string) string {

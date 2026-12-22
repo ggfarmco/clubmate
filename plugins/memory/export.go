@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -66,7 +67,7 @@ func (a *app) exportCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 		return nil, err
 	}
 	path := filepath.Join(dir, exportName)
-	if err := writeAtomic(path, []byte(renderExport(facts))); err != nil {
+	if err := files.Replace(path, []byte(renderExport(facts)), 0o600); err != nil {
 		return nil, err
 	}
 	out := exportOut{Path: path}
@@ -140,25 +141,4 @@ func renderExport(facts []Fact) string {
 		}
 	}
 	return b.String()
-}
-
-func writeAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }

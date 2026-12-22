@@ -1,6 +1,9 @@
 package texts
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 const ellipsis = "…"
 
@@ -26,4 +29,11 @@ func Clip(s string, limit int) string {
 
 func OneLine(s string, limit int) string {
 	return Clip(strings.Join(strings.Fields(s), " "), limit)
+}
+
+func Span(seconds int) string {
+	if seconds >= 60 && seconds%60 == 0 {
+		return strconv.Itoa(seconds/60) + " min"
+	}
+	return strconv.Itoa(seconds) + " s"
 }

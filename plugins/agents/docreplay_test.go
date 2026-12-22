@@ -18,6 +18,7 @@ import (
 func replayApp(t *testing.T, rec record, run func(context.Context) error) (*app, *session, *atomic.Int32) {
 	t.Helper()
 	a := &app{registry: newRegistry(), ui: map[string]*workspaceUI{rec.Workspace: {restored: true, selected: rec.ID}}}
+	a.wire()
 	a.screenRead = func(context.Context, string) (contract.UIScreen, error) {
 		return contract.UIScreen{Workspace: rec.Workspace, OnScreen: []string{"session:" + rec.ID}, Keys: "session:" + rec.ID}, nil
 	}
@@ -140,7 +141,7 @@ func TestLimitResumeThatCannotStartShowsQueuedDocs(t *testing.T) {
 		inner(kind, save)
 	}
 
-	assert.Zero(t, a.continueLimited("ws", time.Now()))
+	assert.Zero(t, a.limitWait.continueLimited("ws", time.Now()))
 
 	testutil.Eventually(t, func() bool { return calls.Load() == 1 && queuedDocs(s) == 0 }, 10*time.Second)
 }

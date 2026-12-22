@@ -101,17 +101,17 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 		return nil, agent.Unknown(id)
 	}
 	env := a.processEnv(ctx, ag, rec)
-	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.droppedFor(ag), a.installingFor(ag.ID()))
+	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.envDrop.droppedFor(ag), a.installingFor(ag.ID()))
 	if err != nil {
 		return nil, err
 	}
-	p, err := startProc(l, id, root, a.procExited, a.usage.observe)
+	p, err := startProc(l, id, root, a.procExited, a.usage.Observe)
 	if err != nil {
 		return nil, err
 	}
 	p.sessionEnv = env
 	p.onHosts = a.syncHosts
-	a.groups.add(p.pgid)
+	a.groups.Add(p.pgid)
 	go a.registerProc(ctx, p, workspace)
 	a.mu.Lock()
 	closing := a.closing
@@ -189,7 +189,7 @@ func (a *app) syncHosts(p *agentProc) {
 }
 
 func (a *app) procExited(p *agentProc, reason string) {
-	a.groups.remove(p.pgid)
+	a.groups.Remove(p.pgid)
 	a.mu.Lock()
 	delete(a.live, p)
 	a.dropSlotsLocked(p)
@@ -231,7 +231,7 @@ func (a *app) procExited(p *agentProc, reason string) {
 		if !quiet {
 			s.running = false
 			s.endTextsLocked()
-			s.log.flush()
+			s.log.Flush()
 			s.recordLocked(actorClubmate, kindError, turnEndPayload{Error: reason})
 			s.setStatusLocked(statusError, reason)
 			ended = s.turnLocked()
@@ -297,7 +297,7 @@ func (a *app) shutdown(ctx context.Context, _ *pluginsdk.Host) {
 	}
 	if a.host != nil {
 		fctx, cancel := context.WithTimeout(ctx, envDelay(shutdownFlushEnv, shutdownFlush))
-		logError("save ui state before stop", a.saved().flush(fctx))
+		logError("save ui state before stop", a.saved().Flush(fctx))
 		cancel()
 	}
 	a.stopAll()
@@ -330,7 +330,7 @@ func (a *app) stopAll() {
 		wg.Wait()
 		for _, s := range sessions {
 			s.flushLog()
-			s.log.close()
+			s.log.Close()
 		}
 	})
 }
@@ -348,7 +348,7 @@ func (a *app) processEnv(ctx context.Context, ag agent.Agent, rec record) map[st
 	env := map[string]string{agentSessionEnv: rec.ID}
 	maps.Copy(env, a.gateEnv(ctx, rec))
 	maps.Copy(env, a.secretsEnv(ctx, rec))
-	maps.Copy(env, a.profileEnv(ag))
+	maps.Copy(env, a.envDrop.profileEnv(ag))
 	return env
 }
 
@@ -398,4 +398,13 @@ func (a *app) envTurn(s *session) bool {
 	}
 	res, _ := a.detachForHook(s, true, sync.OnceValues(proc.List))
 	return res == detachDone
+}
+
+func orphanMarkers() []string {
+	var out []string
+	for _, id := range agent.IDs() {
+		ag, _ := agent.Get(id)
+		out = append(out, ag.Bin(), os.Getenv(agent.CommandEnv(id)))
+	}
+	return out
 }

@@ -60,7 +60,7 @@ func nowBlock(v stateView) sdui.Node {
 	if v.On {
 		icon = "clubmate.gourd.fill"
 	}
-	text := append([]sdui.Node{strong(cmp.Or(v.Text, asleepTitle)), sdui.MutedText(v.Detail)}, holdRows(v)...)
+	text := append([]sdui.Node{sdui.StrongText(cmp.Or(v.Text, asleepTitle)), sdui.MutedText(v.Detail)}, holdRows(v)...)
 	return sdui.WithGap(sdui.HStack(sdui.Icon(icon), sdui.VStack(text...)), nowGap)
 }
 
@@ -107,8 +107,4 @@ func choices(v stateView, last int) []sdui.Node {
 
 func radio(value, label string, on bool, children ...sdui.Node) sdui.Node {
 	return sdui.WithAction(sdui.Radio("choice-"+value, value, label, on, children...), actionChoice)
-}
-
-func strong(text string) sdui.Node {
-	return sdui.Node{Type: "text", Props: map[string]any{"text": text, "style": "strong"}}
 }

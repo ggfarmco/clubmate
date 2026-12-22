@@ -109,3 +109,22 @@ func TestCommandRunsInItsOwnProcessGroupWithAWaitDelay(t *testing.T) {
 	assert.Positive(t, cmd.WaitDelay)
 	assert.NotNil(t, cmd.Cancel)
 }
+
+func TestProjectDir(t *testing.T) {
+	tests := []struct {
+		path string
+		want string
+	}{
+		{"/Users/a/my.repo_x", "-Users-a-my-repo-x"},
+		{"/Users/me/.config/nvim", "-Users-me--config-nvim"},
+		{
+			"/private/var/folders/s0/ct9rsqss6dn7wgxm3_15s4ph0000gn/T/bashrule.1iaW",
+			"-private-var-folders-s0-ct9rsqss6dn7wgxm3-15s4ph0000gn-T-bashrule-1iaW",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			assert.Equal(t, tt.want, ProjectDir(tt.path))
+		})
+	}
+}

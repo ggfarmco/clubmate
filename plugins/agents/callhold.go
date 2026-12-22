@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"clubmate/pkg/files"
 	"clubmate/pkg/id"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/gitrepo"
@@ -1134,7 +1135,7 @@ func writeFindings(dir string, m gateMessage) string {
 			logError(callFindingsLog, err)
 			return ""
 		}
-		if err := writeAtomic(full, []byte(text)); err != nil {
+		if err := files.Save(full, []byte(text)); err != nil {
 			logError(callFindingsLog, err)
 			return ""
 		}
@@ -1153,7 +1154,7 @@ func putFindings(dir, call, text string) string {
 		logError(callFindingsLog, err)
 		return ""
 	}
-	if err := writeAtomic(path, []byte(text)); err != nil {
+	if err := files.Save(path, []byte(text)); err != nil {
 		logError(callFindingsLog, err)
 		return ""
 	}
@@ -1302,7 +1303,7 @@ func (s *session) dropMessages() {
 }
 
 func (a *app) queueMessage(s *session, sent string, args promptArgs) bool {
-	a.masks.wait()
+	a.masks.Wait()
 	s.mu.Lock()
 	s.loadLocked()
 	if s.rec.closed() || !slices.ContainsFunc(s.rec.Calls, func(x *callHold) bool { return x.Sent == sent }) {

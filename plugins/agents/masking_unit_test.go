@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"strings"
@@ -14,18 +13,19 @@ import (
 	"clubmate/internal/secretmask"
 	"clubmate/internal/testutil"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/masking"
 	"clubmate/plugins/internal/secretsapi"
 )
 
 const maskedValue = "dummy-value-0123456789"
 
-func masksOf(pairs ...string) *maskBook {
+func masksOf(pairs ...string) *masking.Book {
 	var reply secretsapi.MaskValues
 	for i := 0; i < len(pairs); i += 2 {
 		reply.Values = append(reply.Values, secretmask.Value{Name: pairs[i], Secret: []byte(pairs[i+1])})
 	}
-	b := &maskBook{}
-	b.keepLocked(reply)
+	b := &masking.Book{}
+	b.Keep(reply)
 	return b
 }
 
@@ -46,7 +46,7 @@ func (s *session) updated(t *testing.T, agentSession string, update map[string]a
 func (s *session) logged(t *testing.T) string {
 	t.Helper()
 	s.flushLog()
-	raw, err := os.ReadFile(s.log.path)
+	raw, err := os.ReadFile(s.log.Path())
 	require.NoError(t, err)
 	return string(raw)
 }
@@ -164,24 +164,6 @@ func TestTheHeldStartOfASubagentIsWrittenBeforeItsSessionEnds(t *testing.T) {
 	}
 }
 
-func TestIdsAndPathsAreNotMasked(t *testing.T) {
-	t.Parallel()
-	b := masksOf("MODE", "acceptEdits", "DIR", "/work/project")
-	for kind, raw := range map[string]string{
-		kindUpdate:     `{"sessionUpdate":"tool_call","toolCallId":"acceptEdits","kind":"acceptEdits","status":"acceptEdits","locations":[{"path":"/work/project"}]}`,
-		kindPermission: `{"id":"acceptEdits","params":{"options":[{"optionId":"acceptEdits","kind":"acceptEdits"}]}}`,
-		kindSetConfig:  `{"configId":"mode","value":"acceptEdits","configOptions":[{"id":"mode","currentValue":"acceptEdits"}]}`,
-		kindSetMode:    `{"modeId":"acceptEdits"}`,
-	} {
-		got, names := b.payload(kind, json.RawMessage(raw))
-		assert.Equal(t, raw, string(got))
-		assert.Empty(t, names)
-	}
-	got, names := b.payload(kindUpdate, json.RawMessage(`{"toolCallId":"acceptEdits", "rawInput":{"id":"acceptEdits","/work/project":[{"path":"a \"/work/project\""}]}}`))
-	assert.JSONEq(t, `{"toolCallId":"acceptEdits","rawInput":{"id":"‹MODE›","‹DIR›":[{"path":"a \"‹DIR›\""}]}}`, string(got))
-	assert.Equal(t, []string{"DIR", "MODE"}, names)
-}
-
 func TestAQueuedPromptIsStoredMasked(t *testing.T) {
 	t.Parallel()
 	s := maskedSession(t)
@@ -210,69 +192,18 @@ func TestAQueuedPromptIsStoredMasked(t *testing.T) {
 	assert.Equal(t, secretsapi.SurfaceMessage+" GH_TOKEN", <-leaks)
 }
 
-func TestACopiedLogIsMasked(t *testing.T) {
-	t.Parallel()
-	line := func(agent, update, text string) string {
-		raw, err := json.Marshal(map[string]any{"seq": 1, "turn": 1, "kind": kindUpdate, "agentSession": agent, "payload": map[string]any{"sessionUpdate": update, "messageId": "m1", "content": map[string]any{"type": "text", "text": text}}})
-		require.NoError(t, err)
-		return string(raw) + "\n"
-	}
-	plain := `{"seq":2,  "kind":"checkpoint","payload":{"sha":"abc"}}` + "\n"
-	torn := `{"seq":3,"payload":"` + maskedValue + "\n"
-	log := line("", "agent_message_chunk", "it is "+maskedValue[:9]) + line("sub", "agent_message_chunk", "other") + line("", "agent_message_chunk", maskedValue[9:]+", ok") + plain + torn
-	var out bytes.Buffer
-
-	require.NoError(t, maskLog(masksOf("GH_TOKEN", maskedValue), strings.NewReader(log), &out))
-
-	lines := strings.SplitAfter(out.String(), "\n")
-	require.Len(t, lines, 6)
-	assert.JSONEq(t, line("", "agent_message_chunk", "it is ‹GH_TOKEN›, ok"), sortedKeys(t, lines[0]))
-	assert.Equal(t, line("sub", "agent_message_chunk", "other"), lines[1])
-	assert.JSONEq(t, line("", "agent_message_chunk", ""), sortedKeys(t, lines[2]))
-	assert.Equal(t, plain, lines[3])
-	assert.Equal(t, `{"seq":3,"payload":"‹GH_TOKEN›`+"\n", lines[4])
-
-	out.Reset()
-	require.NoError(t, maskLog(masksOf("OTHER", "another-dummy-value"), strings.NewReader(log), &out))
-	assert.Equal(t, log, out.String())
-}
-
-func sortedKeys(t *testing.T, line string) string {
-	t.Helper()
-	var fields map[string]any
-	require.NoError(t, json.Unmarshal([]byte(line), &fields))
-	raw, err := json.Marshal(fields)
-	require.NoError(t, err)
-	return string(raw)
-}
-
-func BenchmarkMaskPayload(b *testing.B) {
-	var pairs []string
-	for i := range 50 {
-		name := "NAME_" + strings.Repeat("x", i)
-		pairs = append(pairs, name, "dummy-"+name+"-0123456789")
-	}
-	book := masksOf(pairs...)
-	raw, err := json.Marshal(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "c1", "rawOutput": strings.Repeat("a line of \"dummy\" output with\ttabs\n", 30000)})
-	require.NoError(b, err)
-	b.SetBytes(int64(len(raw)))
-	for b.Loop() {
-		book.payload(kindUpdate, raw)
-	}
-}
-
 func TestAPromptAfterARestartWaitsForTheMasks(t *testing.T) {
-	b := &maskBook{}
-	b.open()
+	b := &masking.Book{}
+	b.Open()
 	args := promptArgs{Text: "use dummy-0123456789"}
 	done := make(chan []string)
-	assert.Empty(t, b.prompt(&promptArgs{Text: "queued under a lock"}))
+	assert.Empty(t, maskPromptArgs(b, &promptArgs{Text: "queued under a lock"}))
 	go func() {
-		b.wait()
-		done <- b.prompt(&args)
+		b.Wait()
+		done <- maskPromptArgs(b, &args)
 	}()
-	b.set.Store(masksOf("GH_TOKEN", "dummy-0123456789").set.Load())
-	b.settle()
+	b.Keep(secretsapi.MaskValues{Values: []secretmask.Value{{Name: "GH_TOKEN", Secret: []byte("dummy-0123456789")}}})
+	b.Settle()
 	assert.Equal(t, []string{"GH_TOKEN"}, <-done)
 	assert.Equal(t, "use ‹GH_TOKEN›", args.Text)
 }

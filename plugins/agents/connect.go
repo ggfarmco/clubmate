@@ -18,6 +18,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/parallel"
@@ -182,7 +183,7 @@ func (a *app) connectRepoCommand(ctx context.Context, cmd pluginsdk.CommandRun, 
 		if owner != caller {
 			from := caller.snapshot()
 			req.From, req.FromTitle = from.ID, from.Title
-			res.RaisedOn, res.Next = rec.ID, fmt.Sprintf(connectChildFormat, firstLine(rec.Title), rec.ID)
+			res.RaisedOn, res.Next = rec.ID, fmt.Sprintf(connectChildFormat, texts.FirstLine(rec.Title), rec.ID)
 		}
 		owner.addConnect(req)
 	}
@@ -688,7 +689,7 @@ func (r connectRequest) open() bool {
 func (r connectRequest) outcome() string {
 	head := connectOutcomeHead
 	if r.From != "" {
-		head = fmt.Sprintf(connectChildHead, firstLine(r.FromTitle), r.From)
+		head = fmt.Sprintf(connectChildHead, texts.FirstLine(r.FromTitle), r.From)
 	}
 	lines := make([]string, 0, len(r.Repos)+1)
 	lines = append(lines, head)

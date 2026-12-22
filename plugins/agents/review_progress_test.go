@@ -112,10 +112,10 @@ func TestClosedReviewLineContinuesTheLogSeq(t *testing.T) {
 	reviewEvent(t, a.reviews, editorapi.Review{WorkspaceID: "ws", ID: "rv_1", Recipient: "agt_1", Closed: true, Comments: []editorapi.CommentState{{ID: 4, Status: "resolved"}}})
 
 	require.True(t, a.freezeClosedReviews(nil, true))
-	assert.Zero(t, a.session("agt_3").log.seq)
+	assert.Zero(t, a.session("agt_3").log.High())
 
 	var last envelope
-	require.NoError(t, newEventLog(logPath(a.stateDir, "agt_1")).replay(func(e envelope) { last = e }))
+	require.NoError(t, newEventLog(logPath(a.stateDir, "agt_1")).Replay(func(e envelope) { last = e }))
 	assert.Equal(t, kindReviewClosed, last.Kind)
 	assert.Equal(t, int64(51), last.Seq)
 }

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -553,7 +554,7 @@ func writeMemFile(dir, name, body string, f exportFact) error {
 	if f.Glob != "" {
 		f.Description = globNote(f.Glob) + f.Description
 	}
-	if err := writeAtomic(path, []byte("---\n"+frontFor(front, f)+"\n---\n\n"+body+"\n")); err != nil {
+	if err := files.Replace(path, []byte("---\n"+frontFor(front, f)+"\n---\n\n"+body+"\n"), 0o600); err != nil {
 		return err
 	}
 	return setIndexLine(filepath.Join(dir, memoryIndex), name, f.Fact)
@@ -615,12 +616,12 @@ func setIndexLine(path, name string, f Fact) error {
 		if next == text {
 			return nil
 		}
-		return writeAtomic(path, []byte(next))
+		return files.Replace(path, []byte(next), 0o600)
 	}
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	return writeAtomic(path, []byte(text+"- "+entry+"\n"))
+	return files.Replace(path, []byte(text+"- "+entry+"\n"), 0o600)
 }
 
 func (a *app) dailyLoop(ctx context.Context) {

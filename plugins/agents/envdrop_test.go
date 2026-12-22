@@ -29,13 +29,14 @@ func (a *app) storeNames(t *testing.T, names ...string) {
 		}
 		return "no answer"
 	})
-	a.refreshStoredNames()
+	a.wire()
+	a.envDrop.refreshStoredNames()
 }
 
 func (a *app) launchNames(id string) []string {
 	ag, _ := agent.Get(id)
 	var out []string
-	for _, kv := range agentEnv("ws_1", a.droppedFor(ag)...) {
+	for _, kv := range agentEnv("ws_1", a.envDrop.droppedFor(ag)...) {
 		name, _, _ := strings.Cut(kv, "=")
 		out = append(out, name)
 	}
@@ -133,7 +134,7 @@ func TestCodexShellHasNoStoredName(t *testing.T) {
 		}
 		a := appWithSecrets(t, "GH_TOKEN")
 		ag, _ := agent.Get("codex")
-		env := a.profileEnv(ag)
+		env := a.envDrop.profileEnv(ag)
 		want := "home"
 		if own {
 			want = dotdir
@@ -163,9 +164,9 @@ func TestCodexKeepsTheUsersOwnZdotdir(t *testing.T) {
 	a := appWithSecrets(t, "GH_TOKEN")
 	codex, _ := agent.Get("codex")
 	claude, _ := agent.Get("claude")
-	assert.Equal(t, "/users/own", a.profileEnv(codex)[userZdotdirEnv])
-	assert.Empty(t, a.profileEnv(claude))
-	assert.Empty(t, appWithSecrets(t).profileEnv(codex))
+	assert.Equal(t, "/users/own", a.envDrop.profileEnv(codex)[userZdotdirEnv])
+	assert.Empty(t, a.envDrop.profileEnv(claude))
+	assert.Empty(t, appWithSecrets(t).envDrop.profileEnv(codex))
 
 	t.Setenv(userZdotdirEnv, "/users/own")
 	t.Setenv(zdotdirEnv, "/clubmate/wrapper")

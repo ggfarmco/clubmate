@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -546,7 +547,7 @@ func (a *app) writeHubFeed(ctx context.Context, workspaceID, channel string) {
 		}
 		fmt.Fprintf(&b, hubFeedEntry, oneLine(cmp.Or(m.FromTitle, m.From)), m.From, at.Format("15:04"), hubQuote(m.Text))
 	}
-	logError("hub: feed write", writeAtomic(filepath.Join(dir, name), []byte(b.String())))
+	logError("hub: feed write", files.Save(filepath.Join(dir, name), []byte(b.String())))
 }
 
 func (a *app) hubFamilyFeed(dir, root string) (string, string) {

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"clubmate/plugins/agents/internal/askdoc"
 )
 
 const (
@@ -109,8 +111,8 @@ func (a *app) askRearm(s *session) {
 	s.loadLocked()
 	var held []*askDocState
 	for _, d := range s.askDocs {
-		if d.held() {
-			held = append(held, d.clone())
+		if d.Held() {
+			held = append(held, d.Clone())
 		}
 	}
 	s.mu.Unlock()
@@ -123,16 +125,16 @@ func (a *app) askRearm(s *session) {
 func (a *app) askSend(s *session, request string) error {
 	s.mu.Lock()
 	s.loadLocked()
-	_, d := s.askDocFor(request)
+	_, d := s.askDocs.Find(request)
 	if d == nil {
 		s.mu.Unlock()
 		return errAskNoDoc
 	}
-	if !d.waits() {
+	if !d.Waits() {
 		s.mu.Unlock()
-		return errAskClosed
+		return askdoc.ErrClosed
 	}
-	if left := d.open(); len(left) > 0 {
+	if left := d.Open(); len(left) > 0 {
 		s.mu.Unlock()
 		return fmt.Errorf("%w: %s", errAskOpen, askOpenNames(left))
 	}
@@ -142,7 +144,7 @@ func (a *app) askSend(s *session, request string) error {
 	}
 	prompt := askAnswerPrompt(d)
 	if d.ChangeOf != "" {
-		_, base := s.askDocFor(d.Base)
+		_, base := s.askDocs.Find(d.Base)
 		if base == nil || askChangeCount(base, d) == 0 {
 			s.mu.Unlock()
 			return errAskSame
@@ -150,7 +152,7 @@ func (a *app) askSend(s *session, request string) error {
 		prompt = askChangePrompt(base, d)
 	}
 	until := time.Now().Add(askHold).Truncate(time.Millisecond)
-	s.recordLocked(actorUser, kindAskClosed, askClosed{Request: request, State: askHeld, Prompt: prompt, HoldUntil: until})
+	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Held, Prompt: prompt, HoldUntil: until})
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	a.askArm(s, request, until)
@@ -158,22 +160,22 @@ func (a *app) askSend(s *session, request string) error {
 }
 
 func (a *app) askRelease(s *session, request string) error {
-	a.masks.wait()
+	a.masks.Wait()
 	s.mu.Lock()
 	s.loadLocked()
-	_, d := s.askDocFor(request)
-	if d == nil || !d.held() {
+	_, d := s.askDocs.Find(request)
+	if d == nil || !d.Held() {
 		s.mu.Unlock()
 		return errAskNotHeld
 	}
 	if s.rec.closed() {
-		s.recordLocked(actorUser, kindAskClosed, askClosed{Request: request, State: askCancelled})
+		s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Cancelled})
 		s.mu.Unlock()
 		s.changed(changeStatus, true)
 		return errClosed
 	}
 	prompt := d.Prompt
-	s.recordLocked(actorUser, kindAskClosed, askClosed{Request: request, State: askAnswered, Prompt: prompt})
+	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Answered, Prompt: prompt})
 	answers := s.queuedLocked(promptArgs{Text: prompt, User: true})
 	at := slices.IndexFunc(s.queue, func(q queuedPrompt) bool { return q.AskHold == request })
 	for i := range s.queue {
@@ -201,7 +203,7 @@ func (a *app) askRelease(s *session, request string) error {
 
 func (a *app) askSendNow(s *session, request string) error {
 	if !a.askDisarm(s.snapshot().ID, request, nil) {
-		if d, err := s.askSnapshot(request); err != nil || !d.held() {
+		if d, err := s.askSnapshot(request); err != nil || !d.Held() {
 			return errAskNotHeld
 		}
 	}
@@ -211,13 +213,13 @@ func (a *app) askSendNow(s *session, request string) error {
 func (a *app) askUndo(s *session, request string) error {
 	s.mu.Lock()
 	s.loadLocked()
-	_, d := s.askDocFor(request)
-	if d == nil || !d.held() {
+	_, d := s.askDocs.Find(request)
+	if d == nil || !d.Held() {
 		s.mu.Unlock()
 		return errAskNotHeld
 	}
 	a.askDisarm(s.rec.ID, request, nil)
-	s.recordLocked(actorUser, kindAskClosed, askClosed{Request: request, State: askWaiting})
+	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Waiting})
 	var texts []string
 	s.queue = slices.DeleteFunc(slices.Clone(s.queue), func(q queuedPrompt) bool {
 		if q.AskHold != request {
@@ -266,19 +268,19 @@ func (s *session) askUIView() askSessionUI {
 func (a *app) askReject(s *session, request string) error {
 	s.mu.Lock()
 	s.loadLocked()
-	_, d := s.askDocFor(request)
+	_, d := s.askDocs.Find(request)
 	switch {
 	case d == nil:
 		s.mu.Unlock()
 		return errAskNoDoc
-	case !d.waits():
+	case !d.Waits():
 		s.mu.Unlock()
-		return errAskClosed
+		return askdoc.ErrClosed
 	case d.ChangeOf != "":
 		s.mu.Unlock()
 		return errAskNoChange
 	}
-	s.recordLocked(actorUser, kindAskClosed, askClosed{Request: request, State: askRejected})
+	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Rejected})
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	return nil
@@ -287,12 +289,12 @@ func (a *app) askReject(s *session, request string) error {
 func (a *app) askReopen(s *session, request string) error {
 	s.mu.Lock()
 	s.loadLocked()
-	_, d := s.askDocFor(request)
-	if d == nil || d.State != askRejected {
+	_, d := s.askDocs.Find(request)
+	if d == nil || d.State != askdoc.Rejected {
 		s.mu.Unlock()
 		return errAskNoReject
 	}
-	s.recordLocked(actorUser, kindAskClosed, askClosed{Request: request, State: askWaiting})
+	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Waiting})
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	return nil
@@ -300,23 +302,14 @@ func (a *app) askReopen(s *session, request string) error {
 
 func (s *session) askTakeRejectLocked(text string) (string, bool) {
 	for _, d := range s.askDocs {
-		if d.State != askRejected {
+		if d.State != askdoc.Rejected {
 			continue
 		}
 		lead := askRejectLead(d)
-		s.recordLocked(actorUser, kindAskClosed, askClosed{Request: d.Request, State: askDismissed, Prompt: lead + text, Reason: strings.TrimSpace(text)})
+		s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: d.Request, State: askdoc.Dismissed, Prompt: lead + text, Reason: strings.TrimSpace(text)})
 		return lead, true
 	}
 	return "", false
-}
-
-func (s *session) askHeldLocked() string {
-	for _, d := range s.askDocs {
-		if d.held() {
-			return d.Request
-		}
-	}
-	return ""
 }
 
 func (a *app) askIntercept(s *session, args *promptArgs) {
@@ -325,7 +318,7 @@ func (a *app) askIntercept(s *session, args *promptArgs) {
 	}
 	s.mu.Lock()
 	s.loadLocked()
-	if held := s.askHeldLocked(); held != "" {
+	if held, ok := s.askDocs.Held(); ok {
 		args.Queued, args.AskHold = true, held
 		s.mu.Unlock()
 		return
@@ -339,23 +332,13 @@ func (a *app) askIntercept(s *session, args *promptArgs) {
 }
 
 func (s *session) askCanChangeLocked(d *askDocState) bool {
-	return !s.rec.closed() && s.rec.HandoffTo == "" && askChangeable(d, s.askDocs)
-}
-
-func (s *session) askLatestLocked(d *askDocState) *askDocState {
-	base := d
-	for _, o := range s.askDocs {
-		if o.ChangeOf == d.Request && o.State == askAnswered {
-			base = o
-		}
-	}
-	return base
+	return !s.rec.closed() && s.rec.HandoffTo == "" && s.askDocs.Changeable(d)
 }
 
 func (a *app) askChange(s *session, request string) (string, error) {
 	s.mu.Lock()
 	s.loadLocked()
-	_, d := s.askDocFor(request)
+	_, d := s.askDocs.Find(request)
 	if d == nil {
 		s.mu.Unlock()
 		return "", errAskNoDoc
@@ -364,15 +347,15 @@ func (a *app) askChange(s *session, request string) (string, error) {
 		s.mu.Unlock()
 		return "", errAskNoChange
 	}
-	if i := slices.IndexFunc(s.askDocs, func(o *askDocState) bool { return o.ChangeOf == request && (o.waits() || o.held()) }); i >= 0 {
+	if i := slices.IndexFunc(s.askDocs, func(o *askDocState) bool { return o.ChangeOf == request && (o.Waits() || o.Held()) }); i >= 0 {
 		open := s.askDocs[i].Request
 		s.mu.Unlock()
 		return open, nil
 	}
-	base := s.askLatestLocked(d)
-	p := askDocPayload{
-		Request: askRequestPrefix + strconv.Itoa(len(s.askDocs)+1), Title: d.Title, Path: d.Path, Doc: d.Doc, ChangeOf: request,
-		Carry: &askCarry{From: []string{base.Request}, Answers: maps.Clone(base.Answers), Comments: slices.Clone(base.Comments), DocNote: base.DocNote},
+	base := s.askDocs.Latest(d)
+	p := askdoc.Payload{
+		Request: s.askDocs.NextRequest(), Title: d.Title, Path: d.Path, Doc: d.Doc, ChangeOf: request,
+		Carry: &askdoc.Carry{From: []string{base.Request}, Answers: maps.Clone(base.Answers), Comments: slices.Clone(base.Comments), DocNote: base.DocNote},
 	}
 	s.recordLocked(actorUser, kindAskDoc, p)
 	s.mu.Unlock()
@@ -383,12 +366,12 @@ func (a *app) askChange(s *session, request string) (string, error) {
 func (a *app) askCancelChange(s *session, request string) error {
 	s.mu.Lock()
 	s.loadLocked()
-	_, d := s.askDocFor(request)
-	if d == nil || d.ChangeOf == "" || !d.waits() {
+	_, d := s.askDocs.Find(request)
+	if d == nil || d.ChangeOf == "" || !d.Waits() {
 		s.mu.Unlock()
 		return errAskNoChange
 	}
-	s.recordLocked(actorUser, kindAskClosed, askClosed{Request: request, State: askCancelled})
+	s.recordLocked(actorUser, kindAskClosed, askdoc.Closed{Request: request, State: askdoc.Cancelled})
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	return nil

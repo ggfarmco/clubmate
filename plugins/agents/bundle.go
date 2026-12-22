@@ -12,6 +12,8 @@ import (
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/internal/masking"
+	"clubmate/plugins/agents/internal/provenance"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -67,7 +69,7 @@ func (a *app) export(ctx context.Context, s *session, dir string) error {
 	if err != nil {
 		return err
 	}
-	masked, _ := a.masks.payload("", raw)
+	masked, _ := a.masks.Payload("", raw)
 	if err := os.WriteFile(filepath.Join(dir, bundleRecord), masked, 0o600); err != nil {
 		return err
 	}
@@ -86,7 +88,7 @@ func bundleRefsOf(ctx context.Context, rec record, commits []string, path string
 	if !ok || rec.Night != "" {
 		return nil
 	}
-	out, err := gitOutput(ctx, root, nil, "for-each-ref", "--format=%(refname)", checkpointRefs+rec.ID+"/")
+	out, err := provenance.GitOutput(ctx, root, nil, "for-each-ref", "--format=%(refname)", provenance.CheckpointRefs+rec.ID+"/")
 	if err != nil {
 		return err
 	}
@@ -104,18 +106,18 @@ func bundleRefsOf(ctx context.Context, rec record, commits []string, path string
 		refs = append(refs, exportNotes)
 	}
 	args := append([]string{"bundle", "create", "-q", path}, refs...)
-	_, err = gitOutput(ctx, root, nil, append(args, "--not", "--branches", "--remotes", "--tags")...)
+	_, err = provenance.GitOutput(ctx, root, nil, append(args, "--not", "--branches", "--remotes", "--tags")...)
 	return err
 }
 
 func sessionNotes(ctx context.Context, root string, commits []string) (bool, error) {
 	noted := false
 	for _, commit := range commits {
-		blob, err := gitOutput(ctx, root, nil, "notes", "--ref", notesRef, "list", commit)
+		blob, err := provenance.GitOutput(ctx, root, nil, "notes", "--ref", provenance.NotesRef, "list", commit)
 		if err != nil {
 			continue
 		}
-		if _, err := gitOutput(ctx, root, gitrepo.Identity, "notes", "--ref", exportNotes, "add", "-f", "-C", blob, commit); err != nil {
+		if _, err := provenance.GitOutput(ctx, root, gitrepo.Identity, "notes", "--ref", exportNotes, "add", "-f", "-C", blob, commit); err != nil {
 			return noted, err
 		}
 		noted = true
@@ -140,7 +142,7 @@ func (a *app) importSession(ctx context.Context, h *pluginsdk.Host, workspaceID,
 	if err := json.Unmarshal(raw, &old); err != nil || !agentsapi.Valid(old.ID) {
 		return importResult{}, errBadBundle
 	}
-	old.Title, _ = a.masks.text(old.Title)
+	old.Title, _ = a.masks.Text(old.Title)
 	_, root, err := workspaceRoot(ctx, h, workspaceID)
 	if err != nil {
 		return importResult{}, err
@@ -195,27 +197,27 @@ func fetchRefs(ctx context.Context, root, bundle, session string) error {
 	if _, ok := gitrepo.RepoRoot(root); !ok {
 		return nil
 	}
-	heads, err := gitOutput(ctx, root, nil, "bundle", "list-heads", bundle)
+	heads, err := provenance.GitOutput(ctx, root, nil, "bundle", "list-heads", bundle)
 	if err != nil {
 		return err
 	}
-	refspecs := []string{checkpointRefs + session + "/*:" + checkpointRefs + session + "/*"}
+	refspecs := []string{provenance.CheckpointRefs + session + "/*:" + provenance.CheckpointRefs + session + "/*"}
 	notes := slices.Contains(strings.Fields(heads), exportNotes)
 	if notes {
 		refspecs = append(refspecs, "+"+exportNotes+":"+importedNotes)
 	}
-	if _, err := gitOutput(ctx, root, nil, append([]string{"fetch", "-q", "--no-tags", bundle}, refspecs...)...); err != nil {
+	if _, err := provenance.GitOutput(ctx, root, nil, append([]string{"fetch", "-q", "--no-tags", bundle}, refspecs...)...); err != nil {
 		return fmt.Errorf("the bundle's checkpoints need commits this repository lacks; fetch the session's branch first: %w", err)
 	}
 	if !notes {
 		return nil
 	}
 	defer dropRef(ctx, root, importedNotes)
-	list, err := gitOutput(ctx, root, nil, "notes", "--ref", importedNotes, "list")
+	list, err := provenance.GitOutput(ctx, root, nil, "notes", "--ref", importedNotes, "list")
 	if err != nil {
 		return err
 	}
-	checkpoints, err := gitOutput(ctx, root, nil, "for-each-ref", "--format=%(objectname)", checkpointRefs+session+"/")
+	checkpoints, err := provenance.GitOutput(ctx, root, nil, "for-each-ref", "--format=%(objectname)", provenance.CheckpointRefs+session+"/")
 	if err != nil {
 		return err
 	}
@@ -224,17 +226,17 @@ func fetchRefs(ctx context.Context, root, bundle, session string) error {
 		if !ok {
 			continue
 		}
-		if _, err := gitOutput(ctx, root, nil, "rev-parse", "--verify", "-q", commit+"^{commit}"); err != nil {
+		if _, err := provenance.GitOutput(ctx, root, nil, "rev-parse", "--verify", "-q", commit+"^{commit}"); err != nil {
 			continue
 		}
-		if _, err := gitOutput(ctx, root, nil, "notes", "--ref", notesRef, "show", commit); err == nil {
+		if _, err := provenance.GitOutput(ctx, root, nil, "notes", "--ref", provenance.NotesRef, "show", commit); err == nil {
 			continue
 		}
-		note, err := gitOutput(ctx, root, nil, "cat-file", "blob", blob)
-		if at := parseNote(commit, note); err != nil || at.Session != session || !slices.Contains(strings.Fields(checkpoints), at.Checkpoint) {
+		note, err := provenance.GitOutput(ctx, root, nil, "cat-file", "blob", blob)
+		if at := provenance.ParseNote(commit, note); err != nil || at.Session != session || !slices.Contains(strings.Fields(checkpoints), at.Checkpoint) {
 			continue
 		}
-		if _, err := gitOutput(ctx, root, gitrepo.Identity, "notes", "--ref", notesRef, "add", "-C", blob, commit); err != nil {
+		if _, err := provenance.GitOutput(ctx, root, gitrepo.Identity, "notes", "--ref", provenance.NotesRef, "add", "-C", blob, commit); err != nil {
 			return err
 		}
 	}
@@ -242,11 +244,11 @@ func fetchRefs(ctx context.Context, root, bundle, session string) error {
 }
 
 func dropRef(ctx context.Context, root, ref string) {
-	_, _ = gitOutput(ctx, root, nil, "update-ref", "-d", ref)
+	_, _ = provenance.GitOutput(ctx, root, nil, "update-ref", "-d", ref)
 }
 
-func copyLog(b *maskBook, src, dst string) error {
-	b.wait()
+func copyLog(b *masking.Book, src, dst string) error {
+	b.Wait()
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
@@ -262,5 +264,5 @@ func copyLog(b *maskBook, src, dst string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(maskLog(b, in, out), out.Close())
+	return errors.Join(b.Log(in, out), out.Close())
 }

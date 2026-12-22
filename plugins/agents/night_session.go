@@ -45,17 +45,17 @@ type nightSpawnArgs struct {
 	Kind string `json:"kind"`
 }
 
-func (a *app) spawnNight(spec nightSpec) (*session, error) {
+func (ns *nightShift) spawnNight(spec nightSpec) (*session, error) {
 	if !spec.confinable() {
 		return nil, errNightSpec
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	if _, _, err := workspaceRoot(ctx, a.host, spec.Workspace); err != nil {
+	if _, _, err := workspaceRoot(ctx, ns.host, spec.Workspace); err != nil {
 		return nil, err
 	}
 	rec := record{Workspace: spec.Workspace, Agent: agentClaude, Worktree: spec.Dir, Title: titleOf(spec.Title), TitleSet: spec.Title != "", Night: spec.Kind, Reads: spec.Reads, Allow: nightAllow(spec.Dir, spec.Reads), SystemPrompt: spec.System, StartMode: nightMode, StartModel: nightModel, Notify: notifyMuted, AFK: true}
-	return a.spawn(rec, promptArgs{Text: spec.Prompt}, nil)
+	return ns.core.spawn(rec, promptArgs{Text: spec.Prompt}, nil)
 }
 
 func (s nightSpec) confinable() bool {
@@ -107,11 +107,11 @@ func (a *app) lookupFor(cmd pluginsdk.CommandRun, id string) (*session, error) {
 	return s, nil
 }
 
-func (a *app) nightSpawnCommand(_ context.Context, cmd pluginsdk.CommandRun, args nightSpawnArgs) (any, error) {
+func (ns *nightShift) nightSpawnCommand(_ context.Context, cmd pluginsdk.CommandRun, args nightSpawnArgs) (any, error) {
 	if os.Getenv(nightTestEnv) != "1" {
 		return nil, errNightTest
 	}
-	s, err := a.spawnNight(nightSpec{Kind: args.Kind, Workspace: cmd.WorkspaceID, Dir: args.Dir, Title: nightTestText, Prompt: nightTestText, System: nightTestText})
+	s, err := ns.spawnNight(nightSpec{Kind: args.Kind, Workspace: cmd.WorkspaceID, Dir: args.Dir, Title: nightTestText, Prompt: nightTestText, System: nightTestText})
 	if err != nil {
 		return nil, err
 	}

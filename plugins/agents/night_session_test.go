@@ -43,7 +43,7 @@ func TestNightSpecMustBeConfinable(t *testing.T) {
 	} {
 		spec := good
 		bad(&spec)
-		_, err := (&app{}).spawnNight(spec)
+		_, err := (&nightShift{}).spawnNight(spec)
 		assert.ErrorIs(t, err, errNightSpec)
 	}
 }

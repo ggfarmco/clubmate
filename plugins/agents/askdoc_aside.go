@@ -11,6 +11,7 @@ import (
 
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/askdoc"
 )
 
 const (
@@ -39,7 +40,7 @@ type askTarget struct {
 	Label string `json:"label"`
 }
 
-func (a *app) askStartAside(ctx context.Context, s *session, request string, ev askEvent) error {
+func (a *app) askStartAside(ctx context.Context, s *session, request string, ev askdoc.Event) error {
 	an := asideAnchor{AskDoc: request, AskQ: ev.Q, Option: ev.Value, Block: ev.B, Quote: ev.Quote}
 	an, err := a.askResolveAnchor(s, an)
 	if err != nil {
@@ -59,15 +60,15 @@ func (a *app) askResolveAnchor(s *session, an asideAnchor) (asideAnchor, error) 
 	if err != nil {
 		return an, err
 	}
-	if !d.waits() {
-		return an, errAskClosed
+	if !d.Waits() {
+		return an, askdoc.ErrClosed
 	}
 	an.Doc = d.Title
 	switch {
 	case an.AskQ != "":
-		q, ok := d.question(an.AskQ)
+		q, ok := d.Question(an.AskQ)
 		if !ok {
-			return an, fmt.Errorf("%w: %s", errAskQuestion, an.AskQ)
+			return an, fmt.Errorf("%w: %s", askdoc.ErrQuestion, an.AskQ)
 		}
 		an.Question, an.Label = q.Text, strconv.Itoa(q.Number)+" · "+q.Header
 		if an.Option == "" {
@@ -77,11 +78,11 @@ func (a *app) askResolveAnchor(s *session, an asideAnchor) (asideAnchor, error) 
 			an.Option = q.Options[n-1].Label
 		}
 		if !slices.ContainsFunc(q.Options, func(o docrender.AskOption) bool { return o.Label == an.Option }) {
-			return an, fmt.Errorf("%w: %s", errAskOption, an.Option)
+			return an, fmt.Errorf("%w: %s", askdoc.ErrOption, an.Option)
 		}
 	case an.Block != "":
-		if b, ok := d.block(an.Block); !ok || b.Kind == askBlockHeading {
-			return an, fmt.Errorf("%w: %s", errAskBlock, an.Block)
+		if b, ok := d.Block(an.Block); !ok || b.Kind == askdoc.BlockHeading {
+			return an, fmt.Errorf("%w: %s", askdoc.ErrBlock, an.Block)
 		}
 		label, _ := askBlockLabel(d, an.Block)
 		an.Label = strings.Trim(label, "“”")
@@ -108,15 +109,15 @@ func askAsideSeed(an asideAnchor) string {
 
 func (a *app) askFirstTarget(parent *session, an asideAnchor) (askTarget, bool) {
 	d, err := parent.askSnapshot(an.AskDoc)
-	if err != nil || !d.waits() {
+	if err != nil || !d.Waits() {
 		return askTarget{}, false
 	}
 	switch {
 	case an.AskQ != "" && an.Option != "":
-		q, _ := d.question(an.AskQ)
+		q, _ := d.Question(an.AskQ)
 		return askTarget{Value: sendAnswer, Label: fmt.Sprintf(sendBackAnswer, q.Number)}, true
 	case an.AskQ != "":
-		q, _ := d.question(an.AskQ)
+		q, _ := d.Question(an.AskQ)
 		return askTarget{Value: sendNote, Label: fmt.Sprintf(askSendBackNote, q.Number)}, true
 	}
 	if _, reply := askBlockLabel(d, an.Block); reply {
@@ -130,19 +131,19 @@ func (a *app) askSendBack(parent *session, an asideAnchor, to, text string) erro
 	if err != nil {
 		return err
 	}
-	if !d.waits() {
-		return errAskClosed
+	if !d.Waits() {
+		return askdoc.ErrClosed
 	}
 	first, _ := a.askFirstTarget(parent, an)
 	switch {
 	case to == sendDocNote:
-		return parent.askLog(an.AskDoc, askEvent{Op: opDocNote, Text: text, Add: true})
+		return parent.askLog(an.AskDoc, askdoc.Event{Op: askdoc.OpDocNote, Text: text, Add: true})
 	case to != first.Value:
 		return errAskAsideTo
 	case to == sendNote:
-		return parent.askLog(an.AskDoc, askEvent{Op: opNote, Q: an.AskQ, Text: text, Add: true})
+		return parent.askLog(an.AskDoc, askdoc.Event{Op: askdoc.OpNote, Q: an.AskQ, Text: text, Add: true})
 	}
-	return parent.askLog(an.AskDoc, askEvent{Op: opComment, B: an.Block, Text: text, Add: true})
+	return parent.askLog(an.AskDoc, askdoc.Event{Op: askdoc.OpComment, B: an.Block, Text: text, Add: true})
 }
 
 func (a *app) askPrefill(parent *session, an asideAnchor, label, note string) error {
@@ -150,31 +151,31 @@ func (a *app) askPrefill(parent *session, an asideAnchor, label, note string) er
 	if err != nil {
 		return err
 	}
-	if !d.waits() {
-		return errAskClosed
+	if !d.Waits() {
+		return askdoc.ErrClosed
 	}
 	return a.askPickFrom(parent, an, d, label, note)
 }
 
 func (a *app) askPickFrom(parent *session, an asideAnchor, d *askDocState, label, note string) error {
-	q, ok := d.question(an.AskQ)
+	q, ok := d.Question(an.AskQ)
 	if !ok {
-		return errAskQuestion
+		return askdoc.ErrQuestion
 	}
 	i := slices.IndexFunc(q.Options, func(o docrender.AskOption) bool { return o.Label == label })
 	if i < 0 {
-		return errAskOption
+		return askdoc.ErrOption
 	}
 	value := strconv.Itoa(i + 1)
 	if !slices.Contains(d.Answers[q.ID].Picks, value) {
-		if err := parent.askLog(an.AskDoc, askEvent{Op: opPick, Q: q.ID, Value: value}); err != nil {
+		if err := parent.askLog(an.AskDoc, askdoc.Event{Op: askdoc.OpPick, Q: q.ID, Value: value}); err != nil {
 			return err
 		}
 	}
 	if strings.TrimSpace(note) == "" {
 		return nil
 	}
-	return parent.askLog(an.AskDoc, askEvent{Op: opNote, Q: q.ID, Text: note, Add: true})
+	return parent.askLog(an.AskDoc, askdoc.Event{Op: askdoc.OpNote, Q: q.ID, Text: note, Add: true})
 }
 
 func (a *app) askAnswerNumber(parent *session, an asideAnchor) (int, bool) {
@@ -182,10 +183,10 @@ func (a *app) askAnswerNumber(parent *session, an asideAnchor) (int, bool) {
 		return 0, false
 	}
 	d, err := parent.askSnapshot(an.AskDoc)
-	if err != nil || !d.waits() {
+	if err != nil || !d.Waits() {
 		return 0, false
 	}
-	q, ok := d.question(an.AskQ)
+	q, ok := d.Question(an.AskQ)
 	return q.Number, ok
 }
 
@@ -198,15 +199,15 @@ func (a *app) askAsidePanel(parent *session, an asideAnchor, p *asidePanel) {
 	if first, ok := a.askFirstTarget(parent, an); ok {
 		p.Targets, p.SendLine = askTargets(first), askSendBackSaved
 	}
-	q, ok := d.question(an.AskQ)
+	q, ok := d.Question(an.AskQ)
 	if !ok {
 		return
 	}
-	p.Question, p.Header, p.Text, p.Multi = q.Number, q.Header, q.Text, q.Kind == askMulti
+	p.Question, p.Header, p.Text, p.Multi = q.Number, q.Header, q.Text, q.Kind == askdoc.Multi
 	if i := slices.IndexFunc(q.Options, func(o docrender.AskOption) bool { return o.Label == an.Option }); i >= 0 {
 		p.Option, p.Label, p.Description = i+1, q.Options[i].Label, q.Options[i].Description
 	}
-	p.Answer = d.waits()
+	p.Answer = d.Waits()
 }
 
 func askTargets(first askTarget) []askTarget {

@@ -100,7 +100,7 @@ func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool
 	}
 	out = append(out, a.promptArmsBlock(ctx, rec.PromptArms)...)
 	var told policyTold
-	if text := a.memoryBlock(ctx, rec, compacted); text != "" {
+	if text := a.memory.memoryBlock(ctx, rec, compacted); text != "" {
 		out = append(out, acp.ContentBlock{Type: "text", Text: text})
 		told.memory = true
 	}

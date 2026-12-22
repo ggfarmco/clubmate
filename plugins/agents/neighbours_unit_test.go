@@ -66,7 +66,7 @@ func overlapTrees(t *testing.T, a *app, names ...string) (string, map[string]*at
 	repo := unitRepo(t)
 	t.Cleanup(a.overlapCache.leads.Wait)
 	runs := map[string]*atomic.Int32{}
-	a.branches.names, a.baseCache.bases = map[string]map[string]string{"w": {}}, map[string]map[string]string{"w": {}}
+	a.baseCache.bases = map[string]map[string]string{"w": {}}
 	for _, name := range names {
 		tree := filepath.Join(repo, ".worktrees", name)
 		for _, args := range [][]string{{"-C", repo, "worktree", "add", "-q", "-b", name, tree}} {
@@ -75,7 +75,8 @@ func overlapTrees(t *testing.T, a *app, names ...string) (string, map[string]*at
 		}
 		require.NoError(t, os.WriteFile(filepath.Join(tree, "a.go"), []byte(name), 0o600))
 		a.sessions[name] = newSession(record{ID: name, Workspace: "w", Status: statusRunning, Worktree: tree}, nil, true, nil)
-		a.branches.names["w"][tree], a.baseCache.bases["w"][tree+"\x00"+name] = name, ""
+		require.Equal(t, name, a.branches.Name(t.Context(), "w", tree))
+		a.baseCache.bases["w"][tree+"\x00"+name] = ""
 		runs[tree] = &atomic.Int32{}
 	}
 	a.overlapCache.viewAge = time.Hour

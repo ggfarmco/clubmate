@@ -143,7 +143,7 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 	}
 	sp, hookDir := a.sessionParams(ctx, rec)
 	extra = slices.Concat(extra, sp.ExtraDirs)
-	slots := a.slotsOn()
+	slots := a.resources.Enabled()
 	method, params := acp.MethodSessionNew, any(acp.NewSessionRequest{Cwd: rec.Worktree, AdditionalDirectories: extra, McpServers: withMcpEnv(p.mcpFor(rec), sp.McpEnv), Meta: sp.Meta, SystemPrompt: sp.SystemPrompt})
 	if rec.isAside() {
 		from := a.forkSource(rec)
@@ -240,7 +240,7 @@ func (a *app) resumeOn(ctx context.Context, s *session, p *agentProc, rec record
 	mode, values := s.settings()
 	var raw json.RawMessage
 	sp, hookDir := a.sessionParams(ctx, rec)
-	slots := a.slotsOn()
+	slots := a.resources.Enabled()
 	if err := p.conn.Call(ctx, acp.MethodSessionResume, acp.ResumeSessionRequest{SessionID: rec.AgentSessionID, Cwd: rec.Worktree, AdditionalDirectories: slices.Concat(extra, sp.ExtraDirs), McpServers: withMcpEnv(p.mcpFor(rec), sp.McpEnv), Meta: sp.Meta, SystemPrompt: sp.SystemPrompt}, &raw); err != nil {
 		a.release(p)
 		if authErr := a.authRequired(rec.ID, p, err); authErr != nil {

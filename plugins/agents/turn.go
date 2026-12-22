@@ -16,6 +16,8 @@ import (
 	"unicode/utf8"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/files"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/landgate"
 	"clubmate/plugins/internal/secretsapi"
@@ -104,7 +106,7 @@ func (a *app) prompt(workspaceID string, args promptArgs) error {
 }
 
 func (a *app) submit(s *session, args *promptArgs) error {
-	s.masks.wait()
+	s.masks.Wait()
 	if args != nil {
 		s.maskPrompt(args, promptSurface(*args))
 	}
@@ -237,7 +239,7 @@ func (a *app) steerText(s *session, text string) {
 }
 
 func (a *app) sendSteerText(s *session, text string) {
-	text, names := s.masks.text(text)
+	text, names := s.masks.Text(text)
 	s.mu.Lock()
 	s.leakLocked(secretsapi.SurfaceTranscript, names)
 	p, agentID := s.proc, s.rec.AgentSessionID
@@ -437,7 +439,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		a.markTold(ctx, s, told.neighbours)
 		a.markHubSeen(ctx, s, told.hub)
 		if told.memory {
-			a.markMemoryBlock(ctx, s, turn)
+			a.memory.markMemoryBlock(ctx, s, turn)
 		}
 		cancel()
 	}
@@ -487,7 +489,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		return 0, 0, promptArgs{}
 	}
 	s.endTextsLocked()
-	s.log.flush()
+	s.log.Flush()
 	if len(commits) > 0 {
 		s.recordLocked(actorClubmate, kindCommits, commitsPayload{Turn: turn, Commits: commits})
 	}
@@ -544,7 +546,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	closed, ended := s.rec.closed(), s.turnLocked()
 	ended.Stopped = cancelled
 	s.mu.Unlock()
-	limit := a.planLimitWait(s, err, closed || cancelled)
+	limit := a.limitWait.planLimitWait(s, err, closed || cancelled)
 	ended.Continues = a.continuesAfter(s, err, closed || cancelled, limit)
 	a.logRefusals(s)
 	if finished {
@@ -563,13 +565,13 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 			a.continueSignedIn(rec.Agent)
 		}
 	}
-	a.settleLimitWait(s, limit)
+	a.limitWait.settleLimitWait(s, limit)
 	if finished && !cancelled {
 		a.notifyEnd(s, ended)
 	}
 	s.changed(changeStatus, true)
 	if err == nil && !cancelled && !closed {
-		a.firstTurnDone(s, turn)
+		a.firstSteps.firstTurnDone(s, turn)
 	}
 	if edited && rec.Night == "" {
 		a.checktime(rec)
@@ -617,7 +619,7 @@ func (a *app) retryTurn(s *session, rec record, epoch int, err error) (acp.Promp
 	if f, typed := classifyFailure(err); typed && f.retry != retryInTurn {
 		return acp.PromptRequest{}, false
 	}
-	reason := firstLine(rpcErr.Message)
+	reason := texts.FirstLine(rpcErr.Message)
 	s.notice(retryNotice, reason)
 	time.Sleep(retryDelay)
 	req := acp.PromptRequest{SessionID: rec.AgentSessionID, Prompt: []acp.ContentBlock{{Type: "text", Text: fmt.Sprintf(retryFormat, reason)}}}
@@ -808,7 +810,7 @@ func (s *session) supersededOnly(err error) bool {
 	if !ok || rpcErr.Code != acp.CodeInternal {
 		return false
 	}
-	m := stuckToolsRe.FindStringSubmatch(firstLine(rpcErr.Message))
+	m := stuckToolsRe.FindStringSubmatch(texts.FirstLine(rpcErr.Message))
 	if m == nil {
 		return false
 	}
@@ -863,7 +865,7 @@ func promptBlocks(args promptArgs, root string, caps acp.PromptCapabilities) []a
 		uri := (&url.URL{Scheme: "file", Path: path}).String()
 		switch att.Kind {
 		case "image":
-			source := att.Source != "" && isFile(att.Source)
+			source := att.Source != "" && files.IsFile(att.Source)
 			if caps.Image {
 				blocks = append(blocks, acp.ContentBlock{Type: "image", Data: att.Data, MimeType: att.MimeType})
 			}

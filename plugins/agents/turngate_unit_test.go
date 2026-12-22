@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/plugins/agents/internal/provenance"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -32,7 +33,7 @@ func TestDoneGateWroteMatchesThroughSymlink(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(notes, "superpowers", "plans"), 0o700))
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "docs"), 0o700))
 	require.NoError(t, os.Symlink(filepath.Join(notes, "superpowers"), filepath.Join(root, "docs", "superpowers")))
-	sha, err := checkpoint(t.Context(), root, "s1", 1)
+	sha, err := provenance.Checkpoint(t.Context(), root, "s1", 1)
 	require.NoError(t, err)
 	plan := filepath.Join(root, "docs", "superpowers", "plans", "x.md")
 	require.NoError(t, os.WriteFile(plan, []byte("plan\n"), 0o600))
@@ -53,9 +54,9 @@ func TestTurnWroteSpansTurnsSinceRelease(t *testing.T) {
 	root := unitRepo(t)
 	old := filepath.Join(root, "old.md")
 	require.NoError(t, os.WriteFile(old, []byte("old\n"), 0o600))
-	before, err := checkpoint(t.Context(), root, "s1", 1)
+	before, err := provenance.Checkpoint(t.Context(), root, "s1", 1)
 	require.NoError(t, err)
-	since, err := checkpoint(t.Context(), root, "s1", 2)
+	since, err := provenance.Checkpoint(t.Context(), root, "s1", 2)
 	require.NoError(t, err)
 	plan := filepath.Join(root, "plans", "a.md")
 	require.NoError(t, os.MkdirAll(filepath.Dir(plan), 0o700))

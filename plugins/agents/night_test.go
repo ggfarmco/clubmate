@@ -56,9 +56,10 @@ func TestUnreadLedgerIsNotOverwritten(t *testing.T) {
 	t.Parallel()
 	h, sets := unreadableStorage(t)
 	a := &app{host: h}
+	a.wire()
 
-	a.noteNight(t.Context(), &session{})
-	a.nightOver(t.Context())
+	a.nightShift.noteNight(t.Context(), &session{})
+	a.nightShift.nightOver(t.Context())
 
 	assert.Zero(t, sets.Load())
 }
@@ -67,8 +68,9 @@ func TestClearNightKeepsUnreadLedger(t *testing.T) {
 	t.Parallel()
 	h, sets := unreadableStorage(t)
 	a := &app{host: h}
+	a.wire()
 
-	assert.Error(t, a.clearNight(t.Context(), "2026-11-21"))
+	assert.Error(t, a.nightShift.clearNight(t.Context(), "2026-11-21"))
 	assert.Zero(t, sets.Load())
 }
 

@@ -18,6 +18,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiapi"
@@ -288,7 +289,7 @@ func pickerView(pk chatPicker) sdui.Node {
 }
 
 func pickerHeader(wiki bool) sdui.Node {
-	return sdui.WithNotes(chatBar(openStrong(pickerTitle), sdui.WithLines(sdui.MutedText(pickerSub), 1), sdui.Spacer(), hideButton(wiki)))
+	return sdui.WithNotes(chatBar(sdui.StrongText(pickerTitle), sdui.WithLines(sdui.MutedText(pickerSub), 1), sdui.Spacer(), hideButton(wiki)))
 }
 
 func chatBar(children ...sdui.Node) sdui.Node {
@@ -703,7 +704,7 @@ func (a *app) branchOf(ctx context.Context, rec record) string {
 	if rec.Worktree == "" {
 		return ""
 	}
-	return branchLabel(a.branches.name(ctx, rec.Workspace, rec.Worktree))
+	return repocache.Label(a.branches.Name(ctx, rec.Workspace, rec.Worktree))
 }
 
 func (a *app) renderChat(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, all []record, children map[string]string, shown *screen, slot string) (string, error) {
@@ -737,7 +738,7 @@ func (a *app) renderChat(ctx context.Context, p *workspaceUI, workspace pluginsd
 	rev := a.panelReview(workspace.ID, cc)
 	page := a.panelPage(workspace.ID, cc)
 	sid, reason := suggestChat(recs, cc, st, rev)
-	branch := branchLabel(a.branches.name(ctx, workspace.ID, cc.Root))
+	branch := repocache.Label(a.branches.Name(ctx, workspace.ID, cc.Root))
 	pk := chatPicker{
 		Wiki: cc.wiki(), Workspace: workspace.Name, Root: cc.Root, Recs: recs, Children: children,
 		Suggested: sid, Reason: reason, NewLabel: newSessionLabel, NewNote: newSessionNote(branch, a.panelFile(workspace.ID, cc), rev, page), Now: time.Now(),

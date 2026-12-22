@@ -15,6 +15,8 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
+	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -128,7 +130,7 @@ func (a *app) askPage(ctx context.Context, workspace, id string, infos []session
 		return sdui.Empty(err.Error())
 	}
 	leaf := strings.Join(append([]string{askCrumbLeaf}, askWhich(d, askMany(s.askAll()))...), " · ")
-	crumb := strings.Join([]string{"Agents", cmp.Or(firstLine(s.snapshot().Title), "New session"), leaf}, " / ")
+	crumb := strings.Join([]string{"Agents", cmp.Or(texts.FirstLine(s.snapshot().Title), "New session"), leaf}, " / ")
 	back := sdui.WithAltShortcut(sdui.WithShortcut(sdui.WithAction(sdui.Button(backNode, askBackLabel, "chevron.left"), actBack), askBackKey), askToggleKey)
 	focus := a.askFocusOf(workspace, id)
 	doc := sdui.Document(id, sdui.DocumentProps{HTML: d.Doc.Body, Path: cmp.Or(d.Path, id), Size: sdui.SizeFill, Kind: sdui.DocumentAsk, Ask: string(raw), Action: actAsk, Anchor: focus.block, AnchorRev: focus.rev})
@@ -234,18 +236,18 @@ func (a *app) askOpAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		}
 		return a.reveal(ctx, ev.WorkspaceID, next.Session)
 	}
-	if op == opChange {
+	if op == askdoc.OpChange {
 		copyID, err := a.askChange(s, request)
 		if err != nil {
 			return err
 		}
 		return a.openAskPage(ctx, ev.WorkspaceID, sid, copyID, "")
 	}
-	if err := a.askDispatch(ctx, s, request, askEvent{Op: op}); err != nil {
+	if err := a.askDispatch(ctx, s, request, askdoc.Event{Op: op}); err != nil {
 		return err
 	}
 	switch op {
-	case opUndo, opReopen:
+	case askdoc.OpUndo, askdoc.OpReopen:
 		return a.openAskPage(ctx, ev.WorkspaceID, sid, request, "")
 	}
 	return nil
@@ -276,7 +278,7 @@ func (a *app) askComposerSend(ctx context.Context, workspace string, s *session,
 		return snapErr
 	}
 	focus := ""
-	if left := d.open(); len(left) > 0 {
+	if left := d.Open(); len(left) > 0 {
 		focus = left[0].Block
 	}
 	return a.openAskPage(ctx, workspace, s.snapshot().ID, request, focus)
@@ -333,11 +335,11 @@ func askBarNode(sid string, b askBarView, keyed bool) sdui.Node {
 func askActionNode(id string, act askActionView, variant string) sdui.Node {
 	icon := ""
 	switch act.Op {
-	case opUndo:
+	case askdoc.OpUndo:
 		icon = askUndoIcon
-	case opChange:
+	case askdoc.OpChange:
 		icon = askChangeIcon
-	case opReopen:
+	case askdoc.OpReopen:
 		icon = askDocIcon
 	}
 	return sdui.WithVariant(sdui.WithAction(sdui.Button(id, act.Label, icon), actAskOp), variant)
@@ -346,8 +348,8 @@ func askActionNode(id string, act askActionView, variant string) sdui.Node {
 func askRecordNode(sid, request string, r askRecordView) sdui.Node {
 	icon, tone := askAnsweredIcon, ""
 	switch r.State {
-	case askAnswered:
-	case askHeld:
+	case askdoc.Answered:
+	case askdoc.Held:
 		tone = askToneSuccess
 	default:
 		icon = askClosedIcon
@@ -361,11 +363,11 @@ func askRecordNode(sid, request string, r askRecordView) sdui.Node {
 		link := sdui.WithVariant(sdui.Button(askOpenNode(sid, request, askPromptNode), r.PromptLink, askPromptIcon), sdui.VariantGhost)
 		tail = append(tail, sdui.WithPopover(link, sdui.Form(askOpenNode(sid, request, askPromptNode)+"/form", sdui.BlockText(r.Prompt))))
 	}
-	if r.State != askHeld {
+	if r.State != askdoc.Held {
 		tail = append(tail, open)
 	}
 	head := sdui.StrongText(r.Head)
-	if r.State == askHeld {
+	if r.State == askdoc.Held {
 		head = sdui.WithGap(sdui.HStack(sdui.WithTone(sdui.Icon(statusIcons[statusRunning]), statusTones[statusRunning]), head), askIconGap)
 	}
 	children := []sdui.Node{sdui.WithTwoRows(sdui.HStack(head, sdui.HStack(tail...)))}
@@ -435,13 +437,13 @@ func askDockNode(sid string, d askDockView, now time.Time) sdui.Node {
 	}
 	for _, act := range d.Actions {
 		b := askActionNode(askOpNode(sid, d.Request, act.Op), act, sdui.VariantGhost)
-		if act.Op == opUndo {
+		if act.Op == askdoc.OpUndo {
 			b = sdui.WithYieldsToText(sdui.WithShortcut(b, askUndoCombo))
 		}
 		head = append(head, b)
 	}
 	if d.Close {
-		head = append(head, sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(askOpNode(sid, d.Request, opSentSeen), askCloseWord, "xmark"), actAskOp), sdui.VariantGhost)))
+		head = append(head, sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(askOpNode(sid, d.Request, askdoc.OpSentSeen), askCloseWord, "xmark"), actAskOp), sdui.VariantGhost)))
 	}
 	n := sdui.Card(tone, icon, sdui.WithTwoRows(sdui.HStack(head...)))
 	n.ID = askOpenNode(sid, d.Request, "dock")
@@ -479,7 +481,7 @@ func (a *app) askWaits(workspace, id string) bool {
 		return false
 	}
 	d, err := a.session(sid).askSnapshot(request)
-	return err == nil && d.waits()
+	return err == nil && d.Waits()
 }
 
 func (a *app) resumeAskPage(ctx context.Context, workspace, sid string) (string, error) {
@@ -493,7 +495,7 @@ func (a *app) resumeAskPage(ctx context.Context, workspace, sid string) (string,
 	restored, old := p.restored, p.selected
 	a.uiMu.Unlock()
 	if !restored {
-		if _, err := a.saved().get(ctx, selectedKey+workspace, &old); err != nil {
+		if _, err := a.saved().Get(ctx, selectedKey+workspace, &old); err != nil {
 			return sid, err
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/graphs"
 	"clubmate/plugins/internal/automation"
 )
@@ -256,7 +257,7 @@ func nodeSettings(n graphs.GateNodeInfo) string {
 		parts = append(parts, "runs in "+node.In+"'s worktree")
 	}
 	if node.Timeout > 0 {
-		parts = append(parts, "timeout "+spanWords(node.Timeout))
+		parts = append(parts, "timeout "+texts.Span(node.Timeout))
 	}
 	for _, code := range slices.SortedFunc(maps.Keys(node.Exits), func(a, b string) int { return cmp.Compare(exitCode(a), exitCode(b)) }) {
 		parts = append(parts, "exit "+code+" is "+node.Exits[code])

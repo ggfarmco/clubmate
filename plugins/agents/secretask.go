@@ -47,6 +47,17 @@ var (
 	secretLabels  = map[string]string{secretOnce: secretOnceLabel, secretSession: secretSessionLabel, secretDeny: secretDenyLabel}
 )
 
+type secretAsksCore interface {
+	session(id string) *session
+	submit(s *session, args *promptArgs) error
+}
+
+type secretAsks struct {
+	core   secretAsksCore
+	graphs *graphs.Engine
+	host   *pluginsdk.Host
+}
+
 type secretAsk struct {
 	request string
 	name    string
@@ -69,58 +80,58 @@ func secretsCaller(cmd pluginsdk.CommandRun) error {
 	return nil
 }
 
-func (a *app) secretAskCommand(_ context.Context, cmd pluginsdk.CommandRun, args secretsapi.AskArgs) (any, error) {
+func (sk *secretAsks) secretAskCommand(_ context.Context, cmd pluginsdk.CommandRun, args secretsapi.AskArgs) (any, error) {
 	if err := secretsCaller(cmd); err != nil {
 		return nil, err
 	}
 	if args.Session == "" || args.Request == "" || args.Title == "" || args.Text == "" {
 		return nil, errSecretArgs
 	}
-	s := a.session(args.Session)
+	s := sk.core.session(args.Session)
 	if s == nil {
 		return nil, fmt.Errorf("%w: %s", errNoSession, args.Session)
 	}
-	if a.lineageOf(s.snapshot()).Job != "" {
+	if sk.lineageOf(s.snapshot()).Job != "" {
 		return secretsapi.AskReply{Unattended: true}, nil
 	}
-	return a.askSecret(s, args)
+	return sk.askSecret(s, args)
 }
 
-func (a *app) secretWithdrawCommand(_ context.Context, cmd pluginsdk.CommandRun, args secretsapi.AskArgs) (any, error) {
+func (sk *secretAsks) secretWithdrawCommand(_ context.Context, cmd pluginsdk.CommandRun, args secretsapi.AskArgs) (any, error) {
 	if err := secretsCaller(cmd); err != nil {
 		return nil, err
 	}
-	if s := a.session(args.Session); s != nil {
+	if s := sk.core.session(args.Session); s != nil {
 		s.cancelRequest(args.Request)
 	}
 	return nil, nil
 }
 
-func (a *app) lineageCommand(_ context.Context, cmd pluginsdk.CommandRun, args sessionArgs) (any, error) {
+func (sk *secretAsks) lineageCommand(_ context.Context, cmd pluginsdk.CommandRun, args sessionArgs) (any, error) {
 	if err := secretsCaller(cmd); err != nil {
 		return nil, err
 	}
-	s := a.session(args.Session)
+	s := sk.core.session(args.Session)
 	if s == nil {
 		return nil, fmt.Errorf("%w: %s", errNoSession, args.Session)
 	}
-	return a.lineageOf(s.snapshot()), nil
+	return sk.lineageOf(s.snapshot()), nil
 }
 
-func (a *app) lineageOf(rec record) secretsapi.Lineage {
+func (sk *secretAsks) lineageOf(rec record) secretsapi.Lineage {
 	out := secretsapi.Lineage{Workspace: rec.Workspace, Titles: map[string]string{}}
-	chain := a.above(rec, false)
+	chain := sk.above(rec, false)
 	for _, r := range chain {
 		out.Chain = append(out.Chain, r.ID)
 		out.Titles[r.ID] = r.Title
 	}
-	for _, r := range append(chain, a.above(rec, true)...) {
-		out.Job = cmp.Or(out.Job, a.jobOf(r))
+	for _, r := range append(chain, sk.above(rec, true)...) {
+		out.Job = cmp.Or(out.Job, sk.jobOf(r))
 	}
 	return out
 }
 
-func (a *app) above(rec record, starters bool) []record {
+func (sk *secretAsks) above(rec record, starters bool) []record {
 	var out []record
 	seen := map[string]bool{rec.ID: true}
 	for queue := []record{rec}; len(queue) > 0; {
@@ -134,7 +145,7 @@ func (a *app) above(rec record, starters bool) []record {
 			ids = append(ids, rec.StartedBy)
 		}
 		for _, id := range ids {
-			if up := a.session(id); up != nil && !seen[id] {
+			if up := sk.core.session(id); up != nil && !seen[id] {
 				seen[id] = true
 				queue = append(queue, up.snapshot())
 			}
@@ -143,25 +154,25 @@ func (a *app) above(rec record, starters bool) []record {
 	return out
 }
 
-func (a *app) jobOf(rec record) string {
+func (sk *secretAsks) jobOf(rec record) string {
 	switch {
 	case rec.CronJob != "":
 		return secretsapi.JobCron + rec.CronJob
 	case rec.Trigger != "":
 		return secretsapi.JobTrigger + rec.Trigger
 	case rec.Run != nil:
-		return secretsapi.JobGraph + a.graphOf(rec.Workspace, rec.Run.ID)
+		return secretsapi.JobGraph + sk.graphOf(rec.Workspace, rec.Run.ID)
 	case rec.Night != "":
 		return secretsapi.JobNight
 	}
 	return ""
 }
 
-func (a *app) graphOf(workspace, run string) string {
-	if a.graphs == nil {
+func (sk *secretAsks) graphOf(workspace, run string) string {
+	if sk.graphs == nil {
 		return ""
 	}
-	runs := a.graphs.Runs(workspace)
+	runs := sk.graphs.Runs(workspace)
 	i := slices.IndexFunc(runs, func(r graphs.RunSnapshot) bool { return r.ID == run })
 	if i < 0 {
 		return ""
@@ -169,7 +180,7 @@ func (a *app) graphOf(workspace, run string) string {
 	return runs[i].Graph
 }
 
-func (a *app) askSecret(s *session, args secretsapi.AskArgs) (secretsapi.AskReply, error) {
+func (sk *secretAsks) askSecret(s *session, args secretsapi.AskArgs) (secretsapi.AskReply, error) {
 	s.mu.Lock()
 	s.loadLocked()
 	if s.rec.closed() {
@@ -192,18 +203,18 @@ func (a *app) askSecret(s *session, args secretsapi.AskArgs) (secretsapi.AskRepl
 	waiting := s.turnLocked()
 	s.mu.Unlock()
 	s.permissionOpened(id, waiting)
-	go a.finishSecret(s, id, perm)
+	go sk.finishSecret(s, id, perm)
 	return secretsapi.AskReply{Opened: true}, nil
 }
 
-func (a *app) finishSecret(s *session, id string, perm *pendingPermission) {
+func (sk *secretAsks) finishSecret(s *session, id string, perm *pendingPermission) {
 	out := <-perm.reply
 	s.mu.Lock()
 	ask := *perm.secret
 	s.mu.Unlock()
 	answer := secretsapi.Answer{Session: s.snapshot().ID, Request: ask.request, Answer: cmp.Or(ask.answer, secretsapi.AnswerGone), Device: ask.device}
 	if ask.answer != "" && !ask.waiting {
-		if err := a.submit(s, nil); err != nil && !errors.Is(err, errClosed) {
+		if err := sk.core.submit(s, nil); err != nil && !errors.Is(err, errClosed) {
 			logError("prompt after a secret answer", err)
 		}
 	}
@@ -211,12 +222,12 @@ func (a *app) finishSecret(s *session, id string, perm *pendingPermission) {
 	s.mu.Lock()
 	delete(s.secrets, ask.request)
 	s.mu.Unlock()
-	if a.host == nil {
+	if sk.host == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	_, err := a.host.Publish(ctx, secretsapi.TopicAnswer, answer)
+	_, err := sk.host.Publish(ctx, secretsapi.TopicAnswer, answer)
 	logError("publish "+secretsapi.TopicAnswer, err)
 }
 

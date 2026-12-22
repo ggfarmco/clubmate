@@ -49,9 +49,9 @@ A window holds a large tree (the sidebar, the transcripts), so one wrong depende
 
 ### The plugin's event path (agents)
 
-- **Write-behind UI state:** `uiStore` (`plugins/agents/uistore.go`) takes `selected/`, `previous/` and `collapsed/`. `set` keeps the value in memory and returns; one goroutine writes the keys in the order of their first pending write, the newest value of each key only. `get` answers from a pending value first. The plugin's stop flushes the queue (`shutdown`), so a plugin or core restart keeps the state; a crash can lose the writes of its last milliseconds. Session records, queues, holds and verdicts are not write-behind.
+- **Write-behind UI state:** `uistate.Store` (`plugins/agents/internal/uistate`) takes `selected/`, `previous/` and `collapsed/`. `Set` keeps the value in memory and returns; one goroutine writes the keys in the order of their first pending write, the newest value of each key only. `Get` answers from a pending value first. The plugin's stop flushes the queue (`shutdown`), so a plugin or core restart keeps the state; a crash can lose the writes of its last milliseconds. Session records, queues, holds and verdicts are not write-behind.
 - **Views first:** a `ui.screen` event that changes the views renders the session views that have no slot yet at once (`throttle.now`, `viewsDue`, `renderNewViews`), then the list. It does not wait for the 100 ms render throttle that a streaming session keeps busy.
-- **No git in "new session":** `folderCache` (`plugins/agents/foldercache.go`) holds each workspace folder's worktree list. A use returns the cached list (up to 10 minutes old) and refreshes it in the background when it is older than 5 s; the workspace's open event warms it. "This worktree belongs to the workspace" is taken from the cache; "it does not" is checked again with a fresh `git worktree list` before the plugin refuses. The primary checkout of a worktree (for the Tool call gate check) is kept while the worktree exists. All checks still run before the session exists.
+- **No git in "new session":** `repocache.Folders` (`plugins/agents/internal/repocache`) holds each workspace folder's worktree list. A use returns the cached list (up to 10 minutes old) and refreshes it in the background when it is older than 5 s; the workspace's open event warms it. "This worktree belongs to the workspace" is taken from the cache; "it does not" is checked again with a fresh `git worktree list` before the plugin refuses. The primary checkout of a worktree (for the Tool call gate check) is kept while the worktree exists. All checks still run before the session exists.
 
 ### Work that leaves the interaction (Mac)
 
@@ -150,6 +150,6 @@ The backlog tasks with these numbers are tagged `ui-latency`: #1745 (the pass of
 
 1. Change the local state in the handler, from what the client knows. Send the request after.
 2. If the result needs a plugin: show the last tree or a spinner; apply the reply when it comes; undo the local state if the plugin refuses.
-3. In the plugin: answer from memory. Put git and file reads in a cache that a background refresh keeps warm, and keep every refusal before the action. Write UI state through `uiStore`.
+3. In the plugin: answer from memory. Put git and file reads in a cache that a background refresh keeps warm, and keep every refusal before the action. Write UI state through `uistate.Store` (`a.saved()`).
 4. Do not put a closure or a value that changes with the selection into the environment of a large view tree. Pass an object that the few readers follow.
 5. Measure with `cm ui latency` on an `-O` build. A pass over 10 ms is a bug or a backlog task with its number.

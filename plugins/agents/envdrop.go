@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/files"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -40,13 +42,15 @@ var (
 )
 
 type envDrop struct {
-	mu    sync.Mutex
-	names atomic.Pointer[[]string]
+	host     *pluginsdk.Host
+	stateDir string
+	mu       sync.Mutex
+	names    atomic.Pointer[[]string]
 }
 
-func (a *app) refreshStoredNames() {
-	a.envDrop.mu.Lock()
-	defer a.envDrop.mu.Unlock()
+func (e *envDrop) refreshStoredNames() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), envDropWait)
 	defer cancel()
 	var kept []secretsapi.KeptNames
@@ -56,34 +60,34 @@ func (a *app) refreshStoredNames() {
 		}
 	}
 	var reply secretsapi.EnvNames
-	if err := a.host.RunCommand(ctx, cmdid.SecretsEnvNames, "", secretsapi.EnvNamesArgs{Kept: kept}, &reply); err != nil {
+	if err := e.host.RunCommand(ctx, cmdid.SecretsEnvNames, "", secretsapi.EnvNamesArgs{Kept: kept}, &reply); err != nil {
 		logError("read the names of the stored secrets", err)
 		return
 	}
 	names := slices.DeleteFunc(reply.Names, func(n string) bool { return !shellName.MatchString(n) })
-	a.envDrop.names.Store(&names)
-	logError("write the names of the stored secrets", a.writeStoredNames(names))
+	e.names.Store(&names)
+	logError("write the names of the stored secrets", e.writeStoredNames(names))
 }
 
-func (a *app) writeStoredNames(names []string) error {
-	root := filepath.Join(a.stateDir, envDropDirName)
+func (e *envDrop) writeStoredNames(names []string) error {
+	root := filepath.Join(e.stateDir, envDropDirName)
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return err
 	}
 	errs := []error{writeJSON(filepath.Join(root, envDropNames), names)}
 	for _, ag := range agent.All() {
-		if dir := a.envDropDir(ag); dir != "" {
+		if dir := e.envDropDir(ag); dir != "" {
 			errs = append(errs, writeEnvDrop(ag, dir, droppedNames(ag, names)))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func (a *app) storedNames() []string {
-	if names := a.envDrop.names.Load(); names != nil {
+func (e *envDrop) storedNames() []string {
+	if names := e.names.Load(); names != nil {
 		return *names
 	}
-	raw, err := os.ReadFile(filepath.Join(a.stateDir, envDropDirName, envDropNames))
+	raw, err := os.ReadFile(filepath.Join(e.stateDir, envDropDirName, envDropNames))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -96,11 +100,11 @@ func (a *app) storedNames() []string {
 		logError("read the names of the stored secrets", err)
 		return nil
 	}
-	a.envDrop.names.CompareAndSwap(nil, &names)
+	e.names.CompareAndSwap(nil, &names)
 	return names
 }
 
-func (a *app) droppedFor(ag agent.Agent) []string { return droppedNames(ag, a.storedNames()) }
+func (e *envDrop) droppedFor(ag agent.Agent) []string { return droppedNames(ag, e.storedNames()) }
 
 func droppedNames(ag agent.Agent, names []string) []string {
 	k, ok := ag.(agent.EnvKeeper)
@@ -111,16 +115,16 @@ func droppedNames(ag agent.Agent, names []string) []string {
 	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return secretsapi.Keeps(keep, n) })
 }
 
-func (a *app) envDropDir(ag agent.Agent) string {
+func (e *envDrop) envDropDir(ag agent.Agent) string {
 	switch ag.(type) {
 	case agent.EnvFile, agent.ProfileShell:
-		return filepath.Join(a.stateDir, envDropDirName, ag.ID())
+		return filepath.Join(e.stateDir, envDropDirName, ag.ID())
 	}
 	return ""
 }
 
-func (a *app) readyEnvDrop(ag agent.Agent) string {
-	names, dir := a.droppedFor(ag), a.envDropDir(ag)
+func (e *envDrop) readyEnvDrop(ag agent.Agent) string {
+	names, dir := e.droppedFor(ag), e.envDropDir(ag)
 	if len(names) == 0 || dir == "" {
 		return ""
 	}
@@ -133,11 +137,11 @@ func (a *app) readyEnvDrop(ag agent.Agent) string {
 	return dir
 }
 
-func (a *app) profileEnv(ag agent.Agent) map[string]string {
+func (e *envDrop) profileEnv(ag agent.Agent) map[string]string {
 	if _, ok := ag.(agent.ProfileShell); !ok {
 		return nil
 	}
-	dir := a.readyEnvDrop(ag)
+	dir := e.readyEnvDrop(ag)
 	if dir == "" {
 		return nil
 	}
@@ -167,15 +171,15 @@ func writeEnvDrop(ag agent.Agent, dir string, names []string) error {
 		line := filepath.Join(dir, lineFile)
 		hook := hookCommand{Type: "command", Command: `if [ -n "$CLAUDE_ENV_FILE" ]; then cat ` + shellQuote(line) + ` >> "$CLAUDE_ENV_FILE"; fi`, Timeout: envDropTimeout}
 		errs = append(errs,
-			writeAtomic(line, []byte(source)),
+			files.Save(line, []byte(source)),
 			writeJSON(filepath.Join(dir, toolHookManifest), hookManifest{Name: envDropPlugin, Version: "1"}),
 			writeJSON(filepath.Join(dir, toolHookHooks), hooksFile{Hooks: map[string][]hookMatcher{envDropEvent: {{Hooks: []hookCommand{hook}}}}}))
 	case agent.ProfileShell:
 		for _, file := range profileFiles {
-			errs = append(errs, writeAtomic(filepath.Join(dir, file), []byte(profileWrapper(dir, file)+source)))
+			errs = append(errs, files.Save(filepath.Join(dir, file), []byte(profileWrapper(dir, file)+source)))
 		}
 	}
-	return errors.Join(append(errs, writeAtomic(unset, []byte(text)))...)
+	return errors.Join(append(errs, files.Save(unset, []byte(text)))...)
 }
 
 func profileWrapper(dir, file string) string {

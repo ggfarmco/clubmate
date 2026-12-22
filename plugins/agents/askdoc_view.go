@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/docrender"
+	"clubmate/plugins/agents/internal/askdoc"
 )
 
 const (
@@ -294,10 +295,10 @@ type askViewCtx struct {
 }
 
 func askStateOf(d *askDocState, c askViewCtx) askState {
-	answered, skipped := d.counts()
-	left := d.open()
+	answered, skipped := d.Counts()
+	left := d.Open()
 	st := askState{
-		V: askStateVersion, Request: d.Request, Rev: d.Rev, State: d.State, ReadOnly: !d.waits(), Title: d.Title,
+		V: askStateVersion, Request: d.Request, Rev: d.Rev, State: d.State, ReadOnly: !d.Waits(), Title: d.Title,
 		Badge: askBadgeOf(d.State), Meta: askMeta(d), Status: askStatus(d), Labels: askLabels,
 		Ask: askQuestions(d, c), Blocks: askBlocks(d, c), Figures: askFigures(d), Excerpts: askExcerpts(d, c),
 		DocNote: askDocNoteState{Label: "Note for Claude · sent with your answers, optional", Placeholder: "A note for the whole doc…", Text: d.DocNote},
@@ -306,15 +307,15 @@ func askStateOf(d *askDocState, c askViewCtx) askState {
 		Dismiss: askDismissWords{Title: "Dismiss the doc?", Body: "The questions close unanswered. Claude gets your reason as your reply and goes on from there. This can't be undone.", Field: "Reason · required", Cancel: "Cancel", Confirm: "Dismiss the doc"},
 		Asides:  askAsidesOf(c),
 	}
-	if !d.waits() {
+	if !d.Waits() {
 		return st
 	}
 	if d.ChangeOf == "" {
 		st.Reject = &askRejectState{Label: askRejectLabel, Key: askRejectKey}
-		st.Menu = append(st.Menu, askMenuItem{Op: opReject, Label: askRejectLabel})
+		st.Menu = append(st.Menu, askMenuItem{Op: askdoc.OpReject, Label: askRejectLabel})
 	}
 	if len(left) > 0 {
-		st.Menu = append(st.Menu, askMenuItem{Op: opSkipRest, Label: "Skip the rest"})
+		st.Menu = append(st.Menu, askMenuItem{Op: askdoc.OpSkipRest, Label: "Skip the rest"})
 	}
 	if c.Base != nil {
 		st.Change = &askChangeState{Badge: askChangingWord, Banner: askChangeBanner, Cancel: "Cancel", CancelKey: "⎋"}
@@ -338,13 +339,13 @@ func askStateOf(d *askDocState, c askViewCtx) askState {
 
 func askBadgeOf(state string) askBadge {
 	switch state {
-	case askWaiting:
+	case askdoc.Waiting:
 		return askBadge{Text: "needs you", Tone: askToneWarning}
-	case askAnswered:
+	case askdoc.Answered:
 		return askBadge{Text: "answered", Tone: askToneSuccess}
-	case askHeld:
+	case askdoc.Held:
 		return askBadge{Text: "sending", Tone: askToneSuccess}
-	case askRejected:
+	case askdoc.Rejected:
 		return askBadge{Text: "not this approach", Tone: askToneNeutral}
 	}
 	return askBadge{Text: state, Tone: askToneNeutral}
@@ -352,16 +353,16 @@ func askBadgeOf(state string) askBadge {
 
 func askMeta(d *askDocState) string {
 	parts := []string{"Claude", "asked " + d.At.Local().Format(clockForm)}
-	if d.State == askAnswered {
+	if d.State == askdoc.Answered {
 		parts = append(parts, "answered "+d.ClosedAt.Local().Format(clockForm))
 	}
-	parts = append(parts, d.counts2()...)
+	parts = append(parts, askCountParts(d)...)
 	return strings.Join(parts, " · ")
 }
 
-func (d *askDocState) counts2() []string {
+func askCountParts(d *askDocState) []string {
 	parts := []string{counted(len(d.Doc.Questions), "question")}
-	if n := d.remarks(); n > 0 {
+	if n := d.Remarks(); n > 0 {
 		parts = append(parts, counted(n, "note"))
 	}
 	if n := len(d.Doc.Figures); n > 0 {
@@ -371,7 +372,7 @@ func (d *askDocState) counts2() []string {
 }
 
 func askStatus(d *askDocState) *string {
-	if d.State != askDismissed {
+	if d.State != askdoc.Dismissed {
 		return nil
 	}
 	line := "Dismissed " + d.ClosedAt.Local().Format(clockForm) + " · your reason went to Claude · read-only"
@@ -384,7 +385,7 @@ func askQuestions(d *askDocState, c askViewCtx) []askQuestionState {
 		a := d.Answers[q.ID]
 		qs := askQuestionState{
 			ID: q.ID, Number: q.Number, Header: q.Header, Text: q.Text, Kind: q.Kind, Block: q.Block,
-			Options: make([]askOptionState, 0, len(q.Options)), Answered: d.answered(q), Skipped: d.skipped(q),
+			Options: make([]askOptionState, 0, len(q.Options)), Answered: d.Answered(q), Skipped: d.Skipped(q),
 			Note: a.Note, Aside: c.markOf(func(an asideAnchor) bool { return an.AskQ == q.ID && an.Option == "" && an.Block == "" }),
 		}
 		switch {
@@ -405,10 +406,10 @@ func askQuestions(d *askDocState, c askViewCtx) []askQuestionState {
 			})
 		}
 		switch q.Kind {
-		case askMulti:
+		case askdoc.Multi:
 			qs.None = &askNoneState{Picked: a.None}
 			qs.Other = &askOtherState{Picked: a.Other != "", Text: a.Other}
-		case askFree:
+		case askdoc.Free:
 			answer := a.Text
 			qs.Answer = &answer
 		default:
@@ -420,18 +421,18 @@ func askQuestions(d *askDocState, c askViewCtx) []askQuestionState {
 	return out
 }
 
-func askFoldedOf(d *askDocState, q docrender.AskQuestion, a askAnswer) *askFolded {
+func askFoldedOf(d *askDocState, q docrender.AskQuestion, a askdoc.Answer) *askFolded {
 	switch {
-	case d.skipped(q):
+	case d.Skipped(q):
 		return &askFolded{Text: askClaudeDecides}
-	case !d.answered(q):
+	case !d.Answered(q):
 		return nil
-	case q.Kind == askFree:
+	case q.Kind == askdoc.Free:
 		return &askFolded{Text: strconv.Quote(a.Text)}
-	case q.Kind == askSingle && a.Other != "":
+	case q.Kind == askdoc.Single && a.Other != "":
 		prefix := askOtherPrefix
 		return &askFolded{Prefix: &prefix, Text: a.Other}
-	case q.Kind == askSingle:
+	case q.Kind == askdoc.Single:
 		o := q.Options[pickIndex(a.Picks[0])]
 		if o.Recommended {
 			tag := askRecommended
@@ -442,7 +443,7 @@ func askFoldedOf(d *askDocState, q docrender.AskQuestion, a askAnswer) *askFolde
 	return &askFolded{Text: askMultiText(q, a)}
 }
 
-func askMultiText(q docrender.AskQuestion, a askAnswer) string {
+func askMultiText(q docrender.AskQuestion, a askdoc.Answer) string {
 	if a.None {
 		return askNoneLabel
 	}
@@ -453,7 +454,7 @@ func askMultiText(q docrender.AskQuestion, a askAnswer) string {
 	return strings.Join(parts, ", ")
 }
 
-func askPickLabels(q docrender.AskQuestion, a askAnswer) []string {
+func askPickLabels(q docrender.AskQuestion, a askdoc.Answer) []string {
 	picks := slices.SortedFunc(slices.Values(a.Picks), func(x, y string) int { return cmp.Compare(pickIndex(x), pickIndex(y)) })
 	labels := make([]string, 0, len(picks)+1)
 	for _, p := range picks {
@@ -485,7 +486,7 @@ func (c askViewCtx) markOf(match func(asideAnchor) bool) *askAsideMark {
 
 func askBlocks(d *askDocState, c askViewCtx) map[string]askBlockState {
 	out := map[string]askBlockState{}
-	for _, cm := range d.liveComments() {
+	for _, cm := range d.LiveComments() {
 		out[cm.Block] = askBlockState{Comment: &askCommentState{ID: cm.ID, Head: "You · " + askCommentHead(d, cm.Block), Text: cm.Text}}
 	}
 	for _, b := range d.Doc.Blocks {
@@ -515,8 +516,8 @@ func askCommentHead(d *askDocState, block string) string {
 }
 
 func askBlockLabel(d *askDocState, block string) (string, bool) {
-	b, _ := d.block(block)
-	if b.Kind == askBlockRemark {
+	b, _ := d.Block(block)
+	if b.Kind == askdoc.BlockRemark {
 		return "Claude's note", true
 	}
 	if i := slices.IndexFunc(d.Doc.Figures, func(f docrender.AskFigure) bool { return f.Block == block }); i >= 0 {
@@ -548,7 +549,7 @@ func askExcerpts(d *askDocState, c askViewCtx) map[string]askExcerptState {
 	out := make(map[string]askExcerptState, len(d.Doc.Excerpts))
 	for _, x := range d.Doc.Excerpts {
 		xs := askExcerptState{}
-		if now := c.Stale[x.ID]; d.waits() && now != "" && x.Commit != "" && now != x.Commit {
+		if now := c.Stale[x.ID]; d.Waits() && now != "" && x.Commit != "" && now != x.Commit {
 			line := fmt.Sprintf(askStaleFormat, x.Commit[:min(askShortSha, len(x.Commit))])
 			xs.Stale = &line
 		}
@@ -564,7 +565,7 @@ func askOutline(d *askDocState) []askOutlineRow {
 			out = append(out, row)
 		}
 	}
-	comments := d.liveComments()
+	comments := d.LiveComments()
 	if len(comments) == 0 {
 		return out
 	}
@@ -585,9 +586,9 @@ func askOutlineRowOf(d *askDocState, b docrender.AskBlock) (askOutlineRow, bool)
 		q := d.Doc.Questions[i]
 		state := askBarOpen
 		switch {
-		case d.answered(q):
+		case d.Answered(q):
 			state = askBarAnswered
-		case d.skipped(q):
+		case d.Skipped(q):
 			state = askBarSkipped
 		}
 		return askOutlineRow{Kind: askOutlineQuestion, Number: q.Number, Text: q.Header, State: state, Target: b.ID, Note: d.Answers[q.ID].Note != ""}, true
@@ -600,9 +601,9 @@ func askOutlineRowOf(d *askDocState, b docrender.AskBlock) (askOutlineRow, bool)
 		return askOutlineRow{Kind: askOutlineExcerpt, Text: askExcerptName(d.Doc.Excerpts[i]), Target: b.ID}, true
 	}
 	switch b.Kind {
-	case askBlockHeading:
+	case askdoc.BlockHeading:
 		return askOutlineRow{Kind: askOutlineHeading, Text: cmp.Or(b.Label, b.Quote), Target: b.ID}, true
-	case askBlockRemark:
+	case askdoc.BlockRemark:
 		return askOutlineRow{Kind: askOutlineRemark, Text: "note: " + clipRunes(cmp.Or(b.Label, b.Quote), askQuoteRunes), Target: b.ID}, true
 	}
 	return askOutlineRow{}, false
@@ -613,19 +614,19 @@ func askFold(d *askDocState, answered int) string {
 	if n := len(d.Doc.Figures); n > 0 {
 		parts = append(parts, counted(n, "figure"))
 	}
-	if n := len(d.liveComments()); n > 0 {
+	if n := len(d.LiveComments()); n > 0 {
 		parts = append(parts, counted(n, "comment"))
 	}
 	return strings.Join(parts, " · ")
 }
 
 func askFooterOf(d *askDocState, c askViewCtx, answered, skipped int, left []docrender.AskQuestion) *askFooter {
-	if !d.waits() && d.State != askAnswered {
+	if !d.Waits() && d.State != askdoc.Answered {
 		return nil
 	}
 	f := &askFooter{Bars: askFooterBars(d), Skip: "Skip the rest"}
 	f.Count = fmt.Sprintf("%d of %d answered", answered, len(d.Doc.Questions))
-	if n := len(d.liveComments()); n > 0 {
+	if n := len(d.LiveComments()); n > 0 {
 		f.Comments = counted(n, "comment")
 	}
 	f.Send = askSendState{Label: askSendWord, Ready: len(left) == 0, A11y: askSendWord}
@@ -637,7 +638,7 @@ func askFooterOf(d *askDocState, c askViewCtx, answered, skipped int, left []doc
 		f.Moved = fmt.Sprintf("⌘↩ moved you to question %d · %d left", first.Number, len(left))
 		f.Send.A11y = "Send, " + counted(len(left), "question") + " left"
 	}
-	if len(left) == 0 && d.waits() {
+	if len(left) == 0 && d.Waits() {
 		all := fmt.Sprintf("All %d answered", len(d.Doc.Questions))
 		if skipped > 0 {
 			line := fmt.Sprintf("%d skipped · Claude decides", skipped)
@@ -646,7 +647,7 @@ func askFooterOf(d *askDocState, c askViewCtx, answered, skipped int, left []doc
 			f.All = &all
 		}
 	}
-	if d.State == askAnswered {
+	if d.State == askdoc.Answered {
 		f.Sent = askSentOf(d, c, answered)
 	}
 	return f
@@ -654,10 +655,10 @@ func askFooterOf(d *askDocState, c askViewCtx, answered, skipped int, left []doc
 
 func askSentOf(d *askDocState, c askViewCtx, answered int) *askSentLine {
 	parts := []string{"Sent", counted(answered, "answer")}
-	if n := len(d.liveComments()); n > 0 {
+	if n := len(d.LiveComments()); n > 0 {
 		parts = append(parts, counted(n, "comment"))
 	}
-	if n := d.notes(); n > 0 {
+	if n := d.Notes(); n > 0 {
 		parts = append(parts, counted(n, "note"))
 	}
 	return &askSentLine{Line: strings.Join(parts, " · "), NextLabel: "Next waiting:", Next: c.Next, None: "Nothing else waits for you", Back: "Back to the session"}

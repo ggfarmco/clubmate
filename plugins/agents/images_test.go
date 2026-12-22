@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/internal/imaging"
 )
 
 func writePNG(t *testing.T, path string, w, h int) []byte {
@@ -41,7 +42,7 @@ func TestImageCommandServesOnlyNamedImages(t *testing.T) {
 
 	res, err := a.imageCommand(t.Context(), run, imageArgs{Session: "s1", Path: named})
 	require.NoError(t, err)
-	assert.Equal(t, imageResult{MimeType: "image/png", Data: base64.StdEncoding.EncodeToString(data)}, res)
+	assert.Equal(t, imaging.Result{MimeType: "image/png", Data: base64.StdEncoding.EncodeToString(data)}, res)
 
 	_, err = a.imageCommand(t.Context(), run, imageArgs{Session: "s1", Path: unnamed})
 	assert.ErrorIs(t, err, errImageUnnamed)
@@ -51,12 +52,12 @@ func TestImageCommandServesOnlyNamedImages(t *testing.T) {
 	require.NoError(t, os.Remove(named))
 	require.NoError(t, os.Symlink(secret, named))
 	_, err = a.imageCommand(t.Context(), run, imageArgs{Session: "s1", Path: named})
-	assert.ErrorIs(t, err, errNotImage)
+	assert.ErrorIs(t, err, imaging.ErrNotImage)
 
 	require.NoError(t, os.Remove(named))
 	require.NoError(t, os.WriteFile(named, []byte("PRIVATE KEY"), 0o600))
 	_, err = a.imageCommand(t.Context(), run, imageArgs{Session: "s1", Path: named})
-	assert.ErrorIs(t, err, errNotImage)
+	assert.ErrorIs(t, err, imaging.ErrNotImage)
 }
 
 func TestImageCommandSideKeepsTheNamedCheck(t *testing.T) {
@@ -84,7 +85,7 @@ func TestRotatedJPEGThumbIsUpright(t *testing.T) {
 	res, err := a.imageCommand(t.Context(), pluginsdk.CommandRun{WorkspaceID: "ws"}, imageArgs{Session: "s1", Path: path, Side: 64})
 	require.NoError(t, err)
 
-	r, ok := res.(imageResult)
+	r, ok := res.(imaging.Result)
 	require.True(t, ok)
 	data, err := base64.StdEncoding.DecodeString(r.Data)
 	require.NoError(t, err)
@@ -95,41 +96,8 @@ func TestRotatedJPEGThumbIsUpright(t *testing.T) {
 	_, _, bottom, _ := thumb.At(32, 120).RGBA()
 	assert.Greater(t, top, uint32(0xC000))
 	assert.Greater(t, bottom, uint32(0xC000))
-	ref := imageRef(path, dir)
+	ref := imaging.Ref(path, relTo(dir, path))
 	assert.Equal(t, [2]int{200, 400}, [2]int{ref.Width, ref.Height})
-}
-
-func TestThumbCacheStaysWithinByteBudget(t *testing.T) {
-	t.Parallel()
-	var c thumbCache
-	big := imageResult{Data: strings.Repeat("a", maxThumbBytes/2+1)}
-	c.put(thumbKey{path: "a"}, big)
-	c.put(thumbKey{path: "b"}, big)
-	c.put(thumbKey{path: "huge"}, imageResult{Data: strings.Repeat("a", maxThumbBytes+1)})
-
-	_, hasA := c.get(thumbKey{path: "a"})
-	_, hasB := c.get(thumbKey{path: "b"})
-	_, hasHuge := c.get(thumbKey{path: "huge"})
-	assert.False(t, hasA)
-	assert.True(t, hasB)
-	assert.False(t, hasHuge)
-	assert.LessOrEqual(t, c.bytes, maxThumbBytes)
-}
-
-func TestAttachedSmallRotatedJPEGIsUpright(t *testing.T) {
-	t.Parallel()
-	path := filepath.Join(t.TempDir(), "photo.jpg")
-	require.NoError(t, os.WriteFile(path, exifJPEG(t, solidImage(400, 200, color.RGBA{R: 255, A: 255}), 6), 0o600))
-
-	att, err := attachedImage(path)
-	require.NoError(t, err)
-
-	data, err := base64.StdEncoding.DecodeString(att.Data)
-	require.NoError(t, err)
-	img, err := jpeg.Decode(bytes.NewReader(data))
-	require.NoError(t, err)
-	assert.Equal(t, image.Rect(0, 0, 200, 400), img.Bounds())
-	assert.Equal(t, 1, exifOrientation(data))
 }
 
 func namingApp(t *testing.T, dir string, paths ...string) *app {
