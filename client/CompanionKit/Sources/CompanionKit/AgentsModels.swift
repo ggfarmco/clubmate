@@ -477,6 +477,7 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
     public let entryID: String
     public let turn: Int
     public let at: Date?
+    public let since: Date?
     public let content: Content
     public let docLinks: [String: String]
     public let docCards: [DocCard]
@@ -489,7 +490,7 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
     let raw: JSONValue
 
     enum CodingKeys: String, CodingKey {
-        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, cardLinks, open, handoff, card, voice, items, overflow, later, line, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs, askDoc, askedDoc, offer, toolGroup
+        case kind, id, turn, at, since, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, cardLinks, open, handoff, card, voice, items, overflow, later, line, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs, askDoc, askedDoc, offer, toolGroup
     }
 
     static let outgoingPrefix = "outgoing/"
@@ -500,6 +501,7 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
         id = Self.outgoingPrefix + entryID
         turn = 0
         at = nil
+        since = nil
         content = .user(text: text, fromAgent: false, images: images, files: files)
         docLinks = [:]
         docCards = []
@@ -513,7 +515,7 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
     }
 
     public static func == (lhs: TranscriptEntry, rhs: TranscriptEntry) -> Bool {
-        lhs.id == rhs.id && lhs.turn == rhs.turn && lhs.at == rhs.at && lhs.content == rhs.content && lhs.docLinks == rhs.docLinks && lhs.docCards == rhs.docCards && lhs.images == rhs.images && lhs.imageLinks == rhs.imageLinks && lhs.taskLinks == rhs.taskLinks && lhs.cardLinks == rhs.cardLinks && lhs.open == rhs.open && lhs.handoff == rhs.handoff
+        lhs.id == rhs.id && lhs.turn == rhs.turn && lhs.at == rhs.at && lhs.since == rhs.since && lhs.content == rhs.content && lhs.docLinks == rhs.docLinks && lhs.docCards == rhs.docCards && lhs.images == rhs.images && lhs.imageLinks == rhs.imageLinks && lhs.taskLinks == rhs.taskLinks && lhs.cardLinks == rhs.cardLinks && lhs.open == rhs.open && lhs.handoff == rhs.handoff
     }
 
     public var isOutgoing: Bool {
@@ -532,6 +534,7 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
         id = raw + "/" + entryID
         turn = try c.decodeIfPresent(Int.self, forKey: .turn) ?? 0
         at = try? c.decodeIfPresent(Date.self, forKey: .at)
+        since = try? c.decodeIfPresent(Date.self, forKey: .since)
         docLinks = (try? c.decodeIfPresent([String: String].self, forKey: .docLinks)) ?? [:]
         docCards = DocCard.list(try? c.decodeIfPresent(JSONValue.self, forKey: .docCards))
         images = ImageRef.list(try? c.decodeIfPresent(JSONValue.self, forKey: .images))

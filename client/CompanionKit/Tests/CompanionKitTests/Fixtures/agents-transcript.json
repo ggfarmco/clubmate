@@ -112,7 +112,8 @@
       "id": "thought-1",
       "turn": 1,
       "text": "The total is computed inline in cart.go.",
-      "at": "2026-10-30T09:41:00Z"
+      "at": "2026-10-30T09:41:00Z",
+      "since": "2026-10-30T09:41:00Z"
     },
     {
       "kind": "agent",

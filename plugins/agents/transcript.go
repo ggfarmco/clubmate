@@ -64,6 +64,7 @@ type transcriptState struct {
 	prompted   bool
 	senders    []string
 	at         time.Time
+	stepAt     time.Time
 	lastEnd    time.Time
 	cost       costMeter
 
@@ -176,6 +177,7 @@ type entry struct {
 	AskedDoc    *askedDocMark            `json:"askedDoc,omitempty"`
 	Completed   bool                     `json:"completed,omitempty"`
 	At          time.Time                `json:"at,omitzero"`
+	Since       time.Time                `json:"since,omitzero"`
 	AnsweredAt  time.Time                `json:"answeredAt,omitzero"`
 
 	Compaction *compaction         `json:"compaction,omitempty"`
@@ -602,7 +604,7 @@ func (s *session) update(params json.RawMessage) {
 		if (head.SessionUpdate == acp.UpdateAgentMessageChunk || head.SessionUpdate == acp.UpdateAgentThoughtChunk) && text != "" {
 			s.refused = ""
 		}
-	case head.SessionUpdate == acp.UpdateUsage:
+	case head.SessionUpdate == acp.UpdateUsage && !hasCost(n.Update):
 		s.log.latest(e)
 		e.Seq = s.log.high()
 	default:
@@ -783,6 +785,7 @@ func (s *session) apply(e envelope) {
 	case kindPrompt:
 		s.failedTurn = ""
 		s.applyPrompt(e)
+		s.stepAt = e.TS
 		if e.Actor == actorUser {
 			s.seeOffers()
 		}
@@ -792,6 +795,7 @@ func (s *session) apply(e envelope) {
 		}
 		s.ended[e.Turn] = true
 		s.lastEnd = e.TS
+		s.stepAt = time.Time{}
 		s.turnInfo(e.Turn).Ended = true
 		s.endHandoffs(e.Turn, e.TS)
 		s.linkDocs(e.Turn)
@@ -998,8 +1002,10 @@ func (s *session) applyUpdate(turn int, payload json.RawMessage) {
 			return
 		}
 		s.messageEntry(chunkKinds[head.SessionUpdate], c.MessageID, turn).Text += c.Content.Text
+		s.stepAt = s.at
 	case acp.UpdateToolCall, acp.UpdateToolCallUpdate:
 		s.applyTool(head.SessionUpdate == acp.UpdateToolCall, turn, payload)
+		s.stepAt = s.at
 	case acp.UpdatePlan:
 		s.upsert(entryPlan, "plan-"+strconv.Itoa(turn), turn).Plan = payload
 	case acp.UpdateAvailableCommands:
@@ -1025,8 +1031,10 @@ func (s *session) applyUpdate(turn int, payload json.RawMessage) {
 		}
 	case acp.UpdateSubagent:
 		s.announceSubagent(nil, turn, payload)
+		s.stepAt = s.at
 	case acp.UpdateSessionMessage:
 		s.sessionMessage(payload)
+		s.stepAt = s.at
 	case updateGateMsg:
 		s.applyGateMessage(turn, payload)
 	case acp.UpdateNotice:
@@ -1034,8 +1042,12 @@ func (s *session) applyUpdate(turn int, payload json.RawMessage) {
 		s.upsert(entryNotice, "notice-"+strconv.Itoa(s.nextID), turn).Notice = payload
 	case acp.UpdateUsage:
 		s.applyUsage(payload)
+		if hasCost(payload) {
+			s.stepAt = time.Time{}
+		}
 	case acp.UpdateCompaction, acp.UpdateCompactionChunk:
 		s.applyCompaction(head.SessionUpdate, turn, payload)
+		s.stepAt = s.at
 	case acp.UpdateCursor:
 		s.applyCursor(turn, payload)
 	case acp.UpdateSessionRewound:
@@ -1197,6 +1209,9 @@ func (s *session) upsert(kind, id string, turn int) *entry {
 		return s.entries[i]
 	}
 	en := &entry{Kind: kind, ID: id, Turn: turn, At: s.at, seq: s.stampLocked()}
+	if kind == entryThought {
+		en.Since = s.stepAt
+	}
 	s.index[k] = len(s.entries)
 	s.entries = append(s.entries, en)
 	return en

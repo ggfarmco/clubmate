@@ -409,7 +409,7 @@ func thoughtDuration(n sdui.Node, shown []*entry, i int) sdui.Node {
 		return n
 	}
 	n.Props = maps.Clone(n.Props)
-	n.Props["seconds"] = max(1, int(shown[i+1].At.Sub(shown[i].At).Round(time.Second)/time.Second))
+	n.Props["seconds"] = max(1, int(shown[i+1].At.Sub(cmp.Or(shown[i].Since, shown[i].At)).Round(time.Second)/time.Second))
 	return n
 }
 

@@ -230,7 +230,7 @@ public struct SessionScreen: Sendable, Equatable {
                 }
             case .thought(let text):
                 let next = index + 1 < entries.count ? entries[index + 1].at : nil
-                rows.append(.thought(id: entry.id, text: text, title: Self.thoughtTitle(from: entry.at, to: next), open: entry.open))
+                rows.append(.thought(id: entry.id, text: text, title: Self.thoughtTitle(from: entry.since ?? entry.at, to: next), open: entry.open))
             case .tool(let call) where call.hidden:
                 break
             case .tool(let call) where call.isHeldBlock:
