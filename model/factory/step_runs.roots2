@@ -133,19 +133,26 @@ module StepRuns "the pull of cards: which agent runs which step, and what become
   }
 
   command wake(card: CardId, agent: TeamAgentId?, step: StepId?, text: Text)
-      "a post names an agent: its open run gets the post, else a card that waits goes to its step" {
+      "a post names an agent: its open run gets the post, else a card that waits goes to its step,"
+          "else its ended run is opened again" {
     let claim = Claim of card
     let before = first(p in Past: p.card = card and p.agent = agent and not p.ended)
+    let over = first(p in Past: p.card = card and p.agent = agent and p.ended)
     if claim != none and agent != none and claim.agent = agent {
       ask Executor.deliver(claim.run, text)
     } else if agent != none and before != none {
       ask Executor.deliver(before.run, text)
-    } else if claim = none and step != none {
+    } else {
       ask Cards.read(card) {
         done(at = step, status) goes on
       }
-      reject busy unless status = queued
-      ask CardGates.advance(card, at, step)
+      if claim = none and step != none and status = queued {
+        ask CardGates.advance(card, at, step)
+      } else if agent != none and over != none and not (status in (done, wont_do)) {
+        ask Executor.reopen(over.run)
+        set over.ended = no
+        ask Executor.deliver(over.run, text)
+      }
     }
   }
 

@@ -9,6 +9,8 @@ type fakeExecutor struct {
 	mu       sync.Mutex
 	Starts   []StepStart
 	Delivers []Delivery
+	Reopens  []string
+	OpenErr  error
 	Answers  []fakeAnswer
 	Lands    []string
 	Needs    map[string][]Need
@@ -93,6 +95,22 @@ func (f *fakeExecutor) Deliver(_ context.Context, d Delivery) error {
 	defer f.mu.Unlock()
 	f.Delivers = append(f.Delivers, d)
 	return nil
+}
+
+func (f *fakeExecutor) Reopen(_ context.Context, run string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.OpenErr != nil {
+		return f.OpenErr
+	}
+	f.Reopens = append(f.Reopens, run)
+	return nil
+}
+
+func (f *fakeExecutor) Reopened() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.Reopens...)
 }
 
 func (f *fakeExecutor) Answer(_ context.Context, run, request string, reply Reply) error {

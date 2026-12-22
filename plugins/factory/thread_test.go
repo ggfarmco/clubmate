@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -217,4 +218,179 @@ func TestPostAfterAskResumesTheFallbackTimer(t *testing.T) {
 	assert.False(t, reqs[0].Paused)
 	require.NotNil(t, reqs[0].Deadline)
 	assert.Equal(t, now.Add(50*time.Minute), *reqs[0].Deadline)
+}
+
+func (e *pullEnv) challenge(b Board, title string) (Card, string, string) {
+	c := e.card(b, "dev", title, time.Now())
+	n := len(e.fx.Started())
+	e.pull()
+	author := e.starts(n + 1)[n].Run
+	e.started(c.ID)
+	_, err := e.stepDone("agt_"+author, c.ID, "qa")
+	require.NoError(e.t, err)
+	challenger := e.starts(n + 2)[n+1].Run
+	e.started(c.ID)
+	return c, author, challenger
+}
+
+func (e *pullEnv) closeSession(card, run string) {
+	e.fx.Push(ExecEvent{Kind: execEnded, Workspace: testWS, Card: card, Run: run})
+	testutil.Eventually(e.t, func() bool { return !e.a.runOpen(testWS, card, run) }, waitFor)
+}
+
+func (e *pullEnv) deliveredTo(run string) []string {
+	var out []string
+	for _, d := range e.fx.Delivered() {
+		if d.Run == run {
+			out = append(out, d.Text)
+		}
+	}
+	return out
+}
+
+func TestMentionReopensTheClosedSessionOfTheAuthor(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	dev := e.developer("Dev")
+	e.agent(agentWriteArgs{Name: "Tester", Roles: []string{"QA"}})
+	c, author, challenger := e.challenge(b, "card")
+	e.closeSession(c.ID, author)
+
+	reply, err := e.post("agt_"+challenger, threadPostArgs{Card: c.ID, Text: "@Developer why a second table?"})
+	require.NoError(t, err)
+
+	assert.Equal(t, []Address{agentAddress(dev.ID)}, reply.Woke)
+	assert.Empty(t, reply.Queued)
+	assert.Equal(t, []string{author}, e.fx.Reopened())
+	require.Len(t, e.deliveredTo(author), 1)
+	assert.Contains(t, e.deliveredTo(author)[0], "why a second table?")
+	assert.True(t, e.a.runOpen(testWS, c.ID, author))
+	assert.Equal(t, "qa", e.cardNow(c.ID).Step)
+}
+
+func TestBusyAuthorAnswersOneMentionAtATime(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	dev := e.developer("Dev")
+	e.agent(agentWriteArgs{Name: "Tester", Roles: []string{"QA"}, CardsAtOnce: new(2)})
+	one, authorOne, challengerOne := e.challenge(b, "one")
+	two, authorTwo, challengerTwo := e.challenge(b, "two")
+	busy := e.card(b, "dev", "busy", time.Now())
+	e.pull()
+	e.started(busy.ID)
+	e.closeSession(two.ID, authorTwo)
+
+	first, err := e.post("agt_"+challengerOne, threadPostArgs{Card: one.ID, Text: "@Developer first?"})
+	require.NoError(t, err)
+	second, err := e.post("agt_"+challengerTwo, threadPostArgs{Card: two.ID, Text: "@Developer second?"})
+	require.NoError(t, err)
+
+	assert.Equal(t, []Address{agentAddress(dev.ID)}, first.Woke)
+	assert.Equal(t, []Address{agentAddress(dev.ID)}, second.Held)
+	e.restart()
+	e.a.poke(testWS)
+	testutil.Never(t, func() bool { return len(e.deliveredTo(authorTwo)) > 0 }, quietTime)
+
+	_, err = e.post("agt_"+authorOne, threadPostArgs{Card: one.ID, Text: "Because of the API."})
+	require.NoError(t, err)
+	e.a.poke(testWS)
+
+	testutil.Eventually(t, func() bool { return len(e.deliveredTo(authorTwo)) == 1 }, waitFor)
+	assert.Equal(t, []string{authorTwo}, e.fx.Reopened())
+}
+
+func TestPosterLearnsThatNobodyWillAnswer(t *testing.T) {
+	tests := []struct {
+		name string
+		lose func(e *pullEnv, card, author string)
+	}{
+		{name: "the session closes before it posts", lose: func(e *pullEnv, card, author string) {
+			e.closeSession(card, author)
+		}},
+		{name: "the session fails", lose: func(e *pullEnv, card, author string) {
+			e.fx.Push(ExecEvent{Kind: execFailed, Workspace: testWS, Card: card, Run: author, Text: "no such session"})
+		}},
+		{name: "the author stays silent", lose: func(e *pullEnv, _, _ string) {
+			sent := e.a.store.wakeList(testWS)
+			require.Len(e.t, sent, 1)
+			sent[0].Sent = new(sent[0].Sent.Add(-answerTime))
+			require.NoError(e.t, e.a.store.putWake(e.t.Context(), testWS, sent[0]))
+			e.restart()
+			e.a.poke(testWS)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newPullEnv(t)
+			b := e.board()
+			e.developer("Dev")
+			e.agent(agentWriteArgs{Name: "Tester", Roles: []string{"QA"}})
+			c, author, challenger := e.challenge(b, "card")
+			_, err := e.post("agt_"+challenger, threadPostArgs{Card: c.ID, Text: "@Developer why?"})
+			require.NoError(t, err)
+
+			tt.lose(e, c.ID, author)
+
+			testutil.Eventually(t, func() bool { return len(e.deliveredTo(challenger)) == 1 }, waitFor)
+			assert.Contains(t, e.deliveredTo(challenger)[0], "Dev did not answer the mention")
+			testutil.Eventually(t, func() bool { return len(e.a.store.wakeList(testWS)) == 0 }, waitFor)
+			assert.Equal(t, stateWorking, e.cardNow(c.ID).State)
+		})
+	}
+}
+
+func TestSessionThatCannotReopenIsTriedAgainThenReported(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	dev := e.developer("Dev")
+	e.agent(agentWriteArgs{Name: "Tester", Roles: []string{"QA"}})
+	c, author, challenger := e.challenge(b, "card")
+	e.closeSession(c.ID, author)
+	e.fx.Set(func(f *fakeExecutor) { f.OpenErr = errors.New("its worktree is gone") })
+
+	reply, err := e.post("agt_"+challenger, threadPostArgs{Card: c.ID, Text: "@Developer why?"})
+	require.NoError(t, err)
+	assert.Equal(t, []Address{agentAddress(dev.ID)}, reply.Held)
+	e.restart()
+	held := e.a.store.wakeList(testWS)
+	require.Len(t, held, 1)
+	require.NotNil(t, held[0].Failing)
+
+	held[0].Failing = new(held[0].Failing.Add(-reopenTime))
+	require.NoError(t, e.a.store.putWake(t.Context(), testWS, held[0]))
+	e.a.poke(testWS)
+
+	testutil.Eventually(t, func() bool { return len(e.deliveredTo(challenger)) == 1 }, waitFor)
+	assert.Contains(t, e.deliveredTo(challenger)[0], "its worktree is gone")
+	last := e.a.tl.list(testWS, c.ID, 0, 1)
+	require.Len(t, last, 1)
+	assert.Equal(t, entryMark, last[0].Kind)
+	assert.Empty(t, e.deliveredTo(author))
+}
+
+func TestBoardChangeNeverReopensASession(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	e.developer("Dev")
+	e.agent(agentWriteArgs{Name: "Tester", Roles: []string{"QA"}})
+	c, author, _ := e.challenge(b, "card")
+	e.closeSession(c.ID, author)
+
+	require.NoError(t, e.a.store.putWake(t.Context(), testWS, heldWake{ID: "fw_1", Card: c.ID, Run: author, Text: "Board changed"}))
+	e.a.poke(testWS)
+
+	testutil.Eventually(t, func() bool { return len(e.a.store.wakeList(testWS)) == 0 }, waitFor)
+	assert.Empty(t, e.fx.Reopened())
+}
+
+func TestLimitOfAWokenRunLeavesTheCardWorking(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	e.developer("Dev")
+	e.agent(agentWriteArgs{Name: "Tester", Roles: []string{"QA"}})
+	c, author, _ := e.challenge(b, "card")
+
+	require.ErrorIs(t, e.a.limit(t.Context(), ExecEvent{Kind: execLimit, Workspace: testWS, Card: c.ID, Run: author}), errNoChange)
+
+	assert.Equal(t, stateWorking, e.cardNow(c.ID).State)
 }

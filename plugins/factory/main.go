@@ -33,6 +33,7 @@ type app struct {
 	notes   *noteCache
 	spends  *spendReader
 	awayMu  sync.Mutex
+	answers sync.Map
 
 	reviewTree func(card string) (string, bool)
 	ui         *screenUI

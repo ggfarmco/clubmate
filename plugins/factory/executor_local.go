@@ -304,6 +304,35 @@ func (e *localExecutor) Deliver(ctx context.Context, d Delivery) error {
 	return e.call(ctx, cmdid.AgentsPrompt, rec.Workspace, map[string]string{"session": rec.Session, "text": threadBlock + "\n" + d.Text}, nil)
 }
 
+func (e *localExecutor) Reopen(ctx context.Context, run string) error {
+	lock := e.lock("run:" + run)
+	lock.Lock()
+	defer lock.Unlock()
+	rec, ok := e.recordOf(run)
+	if !ok || rec.Gone {
+		return errUnknownRun
+	}
+	args := map[string]string{"session": rec.Session}
+	var rows []sessionRow
+	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, rec.Workspace, args, &rows); err != nil {
+		return fmt.Errorf("read the session: %w", err)
+	}
+	i := slices.IndexFunc(rows, func(r sessionRow) bool { return r.ID == rec.Session })
+	if i < 0 {
+		return errUnknownRun
+	}
+	if rows[i].Status == agentsapi.StatusClosed {
+		if err := e.call(ctx, cmdid.AgentsResume, rec.Workspace, args, nil); err != nil {
+			return err
+		}
+	}
+	rec = e.update(run, func(st *runState) { st.Ended = false })
+	if err := e.h.StorageSet(ctx, execRunKey(rec.Workspace, run), rec); err != nil {
+		return fmt.Errorf("save run: %w", err)
+	}
+	return nil
+}
+
 func (e *localExecutor) Answer(ctx context.Context, run, request string, reply Reply) error {
 	rec, ok := e.recordOf(run)
 	if !ok {

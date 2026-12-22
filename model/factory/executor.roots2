@@ -164,6 +164,16 @@ module Executor
     return path = known.path
   }
 
+  command reopen(run: Run) "a mention needs its answer, and its session was closed" {
+    reject unknown_run if run.session = none
+    ask Agents.resume(run.session) [within 5 seconds, once] {
+      done goes on
+      not_found { reject unknown_run }
+      no answer { reject unavailable }
+    }
+    set run.ended = no
+  }
+
   command deliver(run: Run, text: Text) {
     reject unknown_run if run.session = none or run.ended
     ask Turns.prompt(run.session, text) [within 5 seconds, once] {

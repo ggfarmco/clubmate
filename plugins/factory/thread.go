@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -22,7 +23,16 @@ const (
 
 	boardChangedText = "Board changed: %s; applies from your next move"
 	mentionWhy       = "@-mention in the thread"
+	unansweredText   = "did not answer the mention: %s"
+	whyNoPost        = "its session closed before it posted"
+	whyRunGone       = "its run on this card is gone"
+
+	sendTimeout = 6 * time.Second
+	answerTime  = 15 * time.Minute
+	reopenTime  = 2 * time.Minute
 )
+
+var whySilent = fmt.Sprintf("no post in %d minutes", int(answerTime.Minutes()))
 
 var (
 	errPostText      = fmt.Errorf("invalid_params: text must be 1 to %d characters", maxPost)
@@ -62,6 +72,11 @@ type heldWake struct {
 	Agent Address   `json:"agent"`
 	Text  string    `json:"text"`
 	At    time.Time `json:"at"`
+
+	Mention bool       `json:"mention,omitempty"`
+	From    string     `json:"from,omitempty"`
+	Sent    *time.Time `json:"sent,omitempty"`
+	Failing *time.Time `json:"failing,omitempty"`
 }
 
 type poster struct {
@@ -107,6 +122,7 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, err
 	}
 	a.resumeAsked(ctx, ws, c.ID, p.by)
+	a.dropAnswered(ctx, ws, c.ID, p.run)
 	reply := threadPostReply{Entry: entry, Woke: []Address{}, Held: []Address{}}
 	if p.outside && len(targets) > 0 {
 		taken, err := a.takeOutsideWakes(ctx, ws, c.ID, len(targets))
@@ -126,7 +142,7 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 			reply.Queued = t.step
 			continue
 		}
-		delivered, err := a.deliverOrHold(ctx, ws, heldWake{Card: c.ID, Run: t.run, Agent: t.agent, Text: text})
+		delivered, err := a.deliverOrHold(ctx, ws, heldWake{Card: c.ID, Run: t.run, Agent: t.agent, Text: text, Mention: true, From: p.run})
 		switch {
 		case err != nil:
 			return nil, err
@@ -180,18 +196,34 @@ func (a *app) tellBoardChange(ctx context.Context, ws string, b Board, changes [
 
 func (a *app) deliverHeld(ctx context.Context, ws string) {
 	for _, w := range a.store.wakeList(ws) {
-		if !a.runOpen(ws, w.Card, w.Run) {
+		open := a.runOpen(ws, w.Card, w.Run)
+		switch {
+		case w.Sent != nil && open:
+			if a.now().Sub(*w.Sent) >= answerTime {
+				a.unanswered(ctx, ws, w, whySilent)
+			}
+			continue
+		case w.Sent != nil:
+			a.unanswered(ctx, ws, w, whyNoPost)
+			continue
+		case !open && !w.Mention:
 			a.dropWake(ctx, ws, w)
 			continue
-		}
-		if !a.wakeFree(ws, w) {
+		case !open && !a.reopens(ws, w):
+			a.unanswered(ctx, ws, w, whyRunGone)
 			continue
 		}
-		if err := a.exec.Deliver(ctx, Delivery{Card: w.Card, Run: w.Run, Text: w.Text, Wake: true}); err != nil {
-			fmt.Fprintf(os.Stderr, "factory: deliver a held wake to run %s: %v\n", w.Run, err)
-			continue
+		if _, err := a.deliverOrHold(ctx, ws, w); err != nil {
+			fmt.Fprintf(os.Stderr, "factory: hold a wake of run %s: %v\n", w.Run, err)
 		}
-		a.dropWake(ctx, ws, w)
+	}
+}
+
+func (a *app) sentFailed(ctx context.Context, ev ExecEvent) {
+	for _, w := range a.store.wakeList(ev.Workspace) {
+		if w.Sent != nil && w.Card == ev.Card && w.Run == ev.Run {
+			a.unanswered(ctx, ev.Workspace, w, ev.Text)
+		}
 	}
 }
 
@@ -236,7 +268,7 @@ func (a *app) mentions(ws string, c Card, b Board, text string, by Address) []wa
 	if !strings.Contains(lower, "@") {
 		return nil
 	}
-	runs := a.openRuns(ws, c.ID)
+	open, ended := a.openRuns(ws, c.ID), a.endedRuns(ws, c)
 	var out []wakeTarget
 	add := func(t wakeTarget) {
 		if t.run != "" && t.agent == by {
@@ -247,37 +279,37 @@ func (a *app) mentions(ws string, c Card, b Board, text string, by Address) []wa
 		}
 		out = append(out, t)
 	}
-	queue := func(agent Address, step string) {
+	pick := func(agent Address, step string, his func(pastRun) bool) {
+		if i := slices.IndexFunc(open, his); i >= 0 {
+			add(wakeTarget{agent: open[i].Agent, run: open[i].Run, step: open[i].Step})
+			return
+		}
 		if step != "" && a.queueable(ws, c, b, step) {
 			add(wakeTarget{agent: agent, step: step})
+			return
+		}
+		if i := slices.IndexFunc(ended, his); i >= 0 {
+			add(wakeTarget{agent: ended[i].Agent, run: ended[i].Run, step: ended[i].Step})
 		}
 	}
 	for _, r := range b.Roles {
 		if !mentioned(lower, r.ID) && !mentioned(lower, r.Title) {
 			continue
 		}
-		i := slices.IndexFunc(runs, func(p pastRun) bool {
+		pick("", roleStep(b, r.ID), func(p pastRun) bool {
 			s, _ := stepOf(b, p.Step)
 			return s.Role == r.ID
 		})
-		if i >= 0 {
-			add(wakeTarget{agent: runs[i].Agent, run: runs[i].Run, step: runs[i].Step})
-			continue
-		}
-		queue("", roleStep(b, r.ID))
 	}
 	for _, ag := range a.store.agents(ws) {
 		if !mentioned(lower, ag.Name) {
 			continue
 		}
-		addr := agentAddress(ag.ID)
-		if i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Agent == addr }); i >= 0 {
-			add(wakeTarget{agent: addr, run: runs[i].Run, step: runs[i].Step})
-			continue
-		}
+		addr, step := agentAddress(ag.ID), ""
 		if r := slices.IndexFunc(b.Roles, func(r Role) bool { return fills(ag, r) }); r >= 0 {
-			queue(addr, roleStep(b, b.Roles[r].ID))
+			step = roleStep(b, b.Roles[r].ID)
 		}
+		pick(addr, step, func(p pastRun) bool { return p.Agent == addr })
 	}
 	return out
 }
@@ -294,6 +326,30 @@ func (a *app) openRuns(ws, card string) []pastRun {
 		}
 	}
 	return out
+}
+
+func (a *app) endedRuns(ws string, c Card) []pastRun {
+	if closed(c.State) {
+		return nil
+	}
+	var out []pastRun
+	for _, p := range slices.Backward(a.store.pastRuns(ws, c.ID)) {
+		if p.Ended && a.stillHere(ws, p.Agent) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (a *app) stillHere(ws string, agent Address) bool {
+	_, ref, _ := ParseAddress(string(agent))
+	_, known := a.store.agent(ws, ref)
+	return known || !isAgentAddress(agent)
+}
+
+func (a *app) reopens(ws string, w heldWake) bool {
+	c, ok := a.store.card(ws, w.Card)
+	return ok && slices.ContainsFunc(a.endedRuns(ws, c), func(p pastRun) bool { return p.Run == w.Run })
 }
 
 func (a *app) runOpen(ws, card, run string) bool {
@@ -329,36 +385,129 @@ func (a *app) takeOutsideWakes(ctx context.Context, ws, card string, n int) (int
 }
 
 func (a *app) deliverOrHold(ctx context.Context, ws string, w heldWake) (bool, error) {
-	if a.wakeFree(ws, w) {
-		err := a.exec.Deliver(ctx, Delivery{Card: w.Card, Run: w.Run, Text: w.Text, Wake: true})
-		if err == nil {
-			return true, nil
-		}
-		fmt.Fprintf(os.Stderr, "factory: deliver a wake to run %s: %v\n", w.Run, err)
+	keep, cancel := context.WithTimeout(context.WithoutCancel(ctx), commandTimeout)
+	defer cancel()
+	stored := w.ID != ""
+	if !stored {
+		w.ID, w.At = id.New("fw"), a.now()
 	}
-	w.ID, w.At = id.New("fw"), a.now()
-	return false, a.store.putWake(ctx, ws, w)
+	delivered, err := a.deliverWake(ctx, keep, ws, w)
+	switch {
+	case delivered:
+		return true, nil
+	case err == nil && stored && w.Failing == nil:
+		return false, nil
+	case err == nil:
+		w.Failing = nil
+		return false, a.store.putWake(keep, ws, w)
+	}
+	fmt.Fprintf(os.Stderr, "factory: deliver a wake to run %s: %v\n", w.Run, err)
+	if w.Failing == nil {
+		w.Failing = new(a.now())
+		return false, a.store.putWake(keep, ws, w)
+	}
+	if w.Mention && a.now().Sub(*w.Failing) >= reopenTime {
+		a.unanswered(keep, ws, w, err.Error())
+	}
+	return false, nil
 }
 
-func (a *app) wakeFree(ws string, w heldWake) bool {
+func (a *app) deliverWake(ctx, keep context.Context, ws string, w heldWake) (bool, error) {
+	if !a.exec.Capacity(a.wakeRuntime(ws, w)).Free {
+		return false, nil
+	}
+	cl, held := a.store.claim(ws, w.Card)
+	beside := !held || cl.Run != w.Run
+	if beside {
+		l, _ := a.answers.LoadOrStore(ws+"/"+string(w.Agent), &sync.Mutex{})
+		lock := l.(*sync.Mutex)
+		if !lock.TryLock() {
+			return false, nil
+		}
+		defer lock.Unlock()
+		if !a.answerFree(ws, w) {
+			return false, nil
+		}
+	}
+	if err := a.send(ctx, ws, w); err != nil {
+		return false, err
+	}
+	if !beside || !w.Mention {
+		a.dropWake(keep, ws, w)
+		return true, nil
+	}
+	w.Sent, w.Failing = new(a.now()), nil
+	if err := a.store.putWake(keep, ws, w); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: keep the sent wake %s: %v\n", w.ID, err)
+	}
+	return true, nil
+}
+
+func (a *app) send(ctx context.Context, ws string, w heldWake) error {
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
+	if !a.runOpen(ws, w.Card, w.Run) {
+		if err := a.exec.Reopen(ctx, w.Run); err != nil {
+			return fmt.Errorf("reopen its session: %w", err)
+		}
+		if err := a.store.reopenPast(ctx, ws, w.Card, w.Run); err != nil {
+			return err
+		}
+	}
+	return a.exec.Deliver(ctx, Delivery{Card: w.Card, Run: w.Run, Text: w.Text, Wake: true})
+}
+
+func (a *app) answerFree(ws string, w heldWake) bool {
 	_, ref, _ := ParseAddress(string(w.Agent))
 	ag, known := a.store.agent(ws, ref)
-	if !a.exec.Capacity(a.wakeRuntime(ws, w)).Free {
-		return false
-	}
-	if cl, held := a.store.claim(ws, w.Card); held && cl.Run == w.Run {
+	if !known {
 		return true
 	}
-	return !known || a.store.openClaims(ws)[w.Agent] < max(1, ag.CardsAtOnce)
+	answering := map[string]bool{}
+	for _, o := range a.store.wakeList(ws) {
+		if o.Sent != nil && o.Agent == w.Agent && o.Run != w.Run {
+			answering[o.Run] = true
+		}
+	}
+	return len(answering) == 0 || a.store.openClaims(ws)[w.Agent]+len(answering) < ag.CardsAtOnce
 }
 
 func (a *app) wakeRuntime(ws string, w heldWake) string {
-	runs := a.openRuns(ws, w.Card)
+	runs := append(a.openRuns(ws, w.Card), a.store.pastRuns(ws, w.Card)...)
 	if i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Run == w.Run }); i >= 0 && runs[i].Runtime != "" {
 		return runs[i].Runtime
 	}
 	runtime, _ := a.runtimeOf(ws, w.Agent)
 	return cmp.Or(runtime, defaultRuntime)
+}
+
+func (a *app) unanswered(ctx context.Context, ws string, w heldWake, why string) {
+	c, ok := a.store.card(ws, w.Card)
+	if !ok || closed(c.State) {
+		a.dropWake(ctx, ws, w)
+		return
+	}
+	text := fmt.Sprintf(unansweredText, why)
+	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: w.Agent, Step: c.Step, Text: text}}); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: mark an unanswered mention on card %s: %v\n", c.ID, err)
+		return
+	}
+	if cl, held := a.store.claim(ws, c.ID); held && cl.Run == w.From {
+		told := heldWake{ID: id.New("fw"), Card: c.ID, Run: cl.Run, Agent: cl.Agent, Text: unansweredWake(c, a.whoName(ws, w.Agent), text), At: a.now()}
+		if err := a.store.putWake(ctx, ws, told); err != nil {
+			fmt.Fprintf(os.Stderr, "factory: tell run %s of an unanswered mention: %v\n", cl.Run, err)
+		}
+		a.poke(ws)
+	}
+	a.dropWake(ctx, ws, w)
+}
+
+func (a *app) dropAnswered(ctx context.Context, ws, card, run string) {
+	for _, w := range a.store.wakeList(ws) {
+		if run != "" && w.Sent != nil && w.Card == card && w.Run == run {
+			a.dropWake(ctx, ws, w)
+		}
+	}
 }
 
 func (a *app) resumeAsked(ctx context.Context, ws, card string, by Address) {
@@ -403,6 +552,10 @@ func wakeText(c Card, p poster, text string) string {
 		language = " The user reads your answer: write it in the language of their message."
 	}
 	return fmt.Sprintf("%s wrote in the thread of card #%d %s (%s):\n%s\n\nAnswer in the thread with factory_thread_post {card: %q, text}.%s Outside your own step you answer in the thread only: do not end a step or change the card's worktree.", who, c.Number, c.Title, c.ID, text, c.ID, language)
+}
+
+func unansweredWake(c Card, who, text string) string {
+	return fmt.Sprintf("%s %s. This is card #%d %s (%s). Do not wait for the answer: go on with what the card and its thread say, or send the card back to the step that must answer.", who, text, c.Number, c.Title, c.ID)
 }
 
 func changeSummary(b Board, i Impact) string {

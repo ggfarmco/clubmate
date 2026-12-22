@@ -671,6 +671,7 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 			err = nil
 			a.failed(ctx, ev)
 		}
+		a.sentFailed(ctx, ev)
 	case execEnded:
 		a.ended(ctx, ev)
 	}
@@ -733,7 +734,10 @@ func (a *app) answered(ctx context.Context, ev ExecEvent) error {
 
 func (a *app) limit(ctx context.Context, ev ExecEvent) error {
 	_, err := a.store.mutateCard(ctx, ev.Workspace, ev.Card, func(c *Card) error {
+		cl, held := a.store.claim(ev.Workspace, c.ID)
 		switch {
+		case held && cl.Run != ev.Run:
+			return errNoChange
 		case ev.Kind == execLimit && (c.State == stateWorking || c.State == stateWaitsForLimit):
 			if c.State == stateWaitsForLimit && timesEqual(c.LimitBack, ev.Until) {
 				return errNoChange
@@ -742,7 +746,7 @@ func (a *app) limit(ctx context.Context, ev ExecEvent) error {
 			a.store.standStartLocked(ctx, ev.Workspace, c.ID, a.runtimeOfCard(ev.Workspace, *c), cmp.Or(ev.At, a.now()))
 		case ev.Kind == execLimitOver && c.State == stateWaitsForLimit:
 			c.State, c.LimitBack = stateWorking, nil
-			if _, held := a.store.claim(ev.Workspace, c.ID); !held {
+			if !held {
 				c.State = stateQueued
 			}
 			a.store.standEndLocked(ctx, ev.Workspace, c.ID, cmp.Or(ev.At, a.now()))
@@ -1042,15 +1046,23 @@ func (s *store) setPastLocked(ctx context.Context, ws, card string, p pastRun) e
 }
 
 func (s *store) endPast(ctx context.Context, ws, card, run string) error {
+	return s.setEnded(ctx, ws, card, run, true)
+}
+
+func (s *store) reopenPast(ctx context.Context, ws, card, run string) error {
+	return s.setEnded(ctx, ws, card, run, false)
+}
+
+func (s *store) setEnded(ctx context.Context, ws, card, run string, ended bool) error {
 	defer s.lock(ws)()
 	s.mu.RLock()
 	runs := slices.Clone(s.state[ws].past[card])
 	s.mu.RUnlock()
 	i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Run == run })
-	if i < 0 || runs[i].Ended {
+	if i < 0 || runs[i].Ended == ended {
 		return nil
 	}
-	runs[i].Ended = true
+	runs[i].Ended = ended
 	if err := s.h.StorageSet(ctx, pastKey(ws, card), runs); err != nil {
 		return err
 	}

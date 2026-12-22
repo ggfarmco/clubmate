@@ -285,6 +285,31 @@ func TestStopClosesTheRunsSessionAndAGoneSessionCountsAsClosed(t *testing.T) {
 	assert.ErrorIs(t, e.Stop(t.Context(), "fs_a"), context.DeadlineExceeded)
 }
 
+func TestReopenedSessionTellsItsNextClose(t *testing.T) {
+	h := newFakeAgentsHost()
+	e := newTestExecutor(t, h)
+	_, err := e.StartStep(t.Context(), step("fs_1", "fc_1"))
+	require.NoError(t, err)
+	session := sessionOf("fs_1")
+	require.Equal(t, execStarted, nextEvent(t, e).Kind)
+	h.setRow(session, map[string]any{"status": agentsapi.StatusClosed})
+	e.busEvent(t.Context(), changed(session))
+	require.Equal(t, execEnded, nextEvent(t, e).Kind)
+
+	require.NoError(t, e.Reopen(t.Context(), "fs_1"))
+	require.Len(t, h.called(cmdid.AgentsResume), 1)
+	assert.Equal(t, session, h.called(cmdid.AgentsResume)[0].Args["session"])
+
+	h.setRow(session, map[string]any{"status": "idle"})
+	require.NoError(t, e.Reopen(t.Context(), "fs_1"))
+	assert.Len(t, h.called(cmdid.AgentsResume), 1)
+
+	again := newTestExecutor(t, h)
+	h.setRow(session, map[string]any{"status": agentsapi.StatusClosed})
+	again.busEvent(t.Context(), changed(session))
+	assert.Equal(t, execEnded, nextEvent(t, again).Kind)
+}
+
 func TestDeliverWithoutWakeSendsNothing(t *testing.T) {
 	h := newFakeAgentsHost()
 	e := newTestExecutor(t, h)

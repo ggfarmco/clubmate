@@ -37,6 +37,7 @@ const (
 	AgentsPermission        = "agents.permission"
 	AgentsPrompt            = "agents.prompt"
 	AgentsReminders         = "agents.reminders"
+	AgentsResume            = "agents.resume"
 	AgentsReveal            = "agents.reveal"
 	AgentsSearch            = "agents.search"
 	AgentsSendReview        = "agents.send-review"

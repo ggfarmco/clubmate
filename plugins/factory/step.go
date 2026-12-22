@@ -153,6 +153,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
+	a.dropAnswered(ctx, ws, args.Card, run)
 	a.poke(ws)
 	if entries == nil {
 		entries = []Entry{}
