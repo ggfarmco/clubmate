@@ -109,7 +109,7 @@ module Wiki "the pages that explain a project, read by the user and by agents" i
       no_folder { reject no_wiki }
     }
     do sweep(project, workspace, tell = no)
-    ask Disk.search(project, query, shadow, limit) { hits(hits) { return hits = hits } }
+    ask Disk.search(project, query, shadow, limit) { hits(hits) { return hits } }
   }
 
   command list(workspace: WorkspaceId, shadow: Flag [default no]): Listed
@@ -141,9 +141,9 @@ module Wiki "the pages that explain a project, read by the user and by agents" i
     ask Disk.file(project, page) { at(path, title) goes on }
     reject not_found unless a Page of (project, page) exists
     let kept = Page of (project, page)
-    return page = page, title = title, content = text, updated = kept.written_at,
+    return page, title, content = text, updated = kept.written_at,
       sources = each(s in Source where source.project = project and source.page = page: s.path),
-      by = kept.by, stale = kept.stale, path = path
+      by = kept.by, stale = kept.stale, path
   }
 
   command locate(
@@ -188,8 +188,8 @@ module Wiki "the pages that explain a project, read by the user and by agents" i
     do keep(project, page, title, author)
     do keep_sources(project, page, worktree, sources)
     ask Disk.commit(project, page, author, summary)
-    emit wiki.changed(workspace = workspace, page = page)
-    return page = page, path = path
+    emit wiki.changed(workspace, page)
+    return page, path
   }
 
   [decided by agent("destructive: the user approves an agent's call; the page stays in the history")]
@@ -207,7 +207,7 @@ module Wiki "the pages that explain a project, read by the user and by agents" i
     }
     do drop(project, page)
     ask Disk.commit(project, page, author, "deleted")
-    emit wiki.changed(workspace = workspace, page = page)
+    emit wiki.changed(workspace, page)
   }
 
   command history(workspace: WorkspaceId, page: PagePath): History "Wiki page history" by user {
@@ -217,7 +217,7 @@ module Wiki "the pages that explain a project, read by the user and by agents" i
       no_folder { reject no_wiki }
     }
     do need_page(page)
-    ask Disk.log(project, page) { changes(changes) { return changes = changes } }
+    ask Disk.log(project, page) { changes(changes) { return changes } }
   }
 
   block need_page(page: PagePath) "no absolute path, `..`, `.git` or link that leaves the folder" {
@@ -230,7 +230,7 @@ module Wiki "the pages that explain a project, read by the user and by agents" i
 
   block answer_page(project: ProjectKey, page: PagePath, history: Flag) {
     ask Disk.file(project, page) {
-      at(id, path, title) { return id = id, path = path, title = title, history = history }
+      at(id, path, title) { return id, path, title, history }
     }
   }
 
@@ -241,12 +241,12 @@ module Wiki "the pages that explain a project, read by the user and by agents" i
       ask Disk.file(project, p) { at(title) goes on }
       do keep(project, p, title, "you")
       ask Disk.commit(project, p, "you", "edited")
-      emit wiki.changed(workspace = workspace, page = p) if tell
+      emit wiki.changed(workspace, page = p) if tell
     }
     for each p in deleted {
       do drop(project, p)
       ask Disk.commit(project, p, "you", "deleted")
-      emit wiki.changed(workspace = workspace, page = p) if tell
+      emit wiki.changed(workspace, page = p) if tell
     }
   }
 
@@ -258,10 +258,10 @@ module Wiki "the pages that explain a project, read by the user and by agents" i
       set kept.written_at = now
     } else {
       create entry: Page {
-        project = project
+        project
         path = page
-        title = title
-        by = by
+        title
+        by
         written_at = now
       }
     }
@@ -275,7 +275,7 @@ module Wiki "the pages that explain a project, read by the user and by agents" i
     ask Code.blobs(worktree, sources) { read(blobs) goes on }
     for each b in blobs {
       if no Source of (project, page, b.path) exists {
-        create source: Source { project = project; page = page; path = b.path; blob = b.blob }
+        create source: Source { project; page; path = b.path; blob = b.blob }
       }
     }
   }

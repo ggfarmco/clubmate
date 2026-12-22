@@ -106,8 +106,8 @@ module Executor
     if no Run of run exists {
       create added: Run {
         id = run
-        workspace = workspace
-        card = card
+        workspace
+        card
         runtime = if runtime != none then runtime else claude
       }
     }
@@ -136,7 +136,7 @@ module Executor
     }
     let have = first(t in trees: t.branch = branch and (repo = none or t.repo = repo))
     if have != none {
-      create found: Tree { card = card; branch = branch; path = have.path }
+      create found: Tree { card; branch; path = have.path }
     } else {
       let from = first(t in trees: t.branch = base and (repo = none or t.repo = repo))
       reject no_base_worktree if base != none and from = none
@@ -156,7 +156,7 @@ module Executor
       no answer { reject not_made }
     }
     reject not_made unless finished and path != none
-    create made: Tree { card = card; branch = branch; path = path }
+    create made: Tree { card; branch; path }
   }
 
   command tree(card: CardId): Treed "the worktree of the card, none before its first code step" {
@@ -231,7 +231,7 @@ module Executor
       if r != none {
         set r.landing = no
         set r.land_waits = none
-        emit run.landed(card = r.card, run = r.id, commit = commit)
+        emit run.landed(card = r.card, run = r.id, commit)
       }
     }
   }
@@ -293,7 +293,7 @@ module Executor
       "only a later limit replaces the one that is kept" {
     if not any(h in Limits.held: h.runtime = runtime and h.until >= until) {
       set Limits.held = Limits.held where held.runtime != runtime
-      add Held(runtime = runtime, until = until) to Limits.held
+      add Held(runtime, until) to Limits.held
     }
   }
 
@@ -303,7 +303,7 @@ module Executor
       waits(why) {
         if r.land_waits != why {
           set r.land_waits = why
-          emit run.land_waits(card = r.card, run = r.id, why = why)
+          emit run.land_waits(card = r.card, run = r.id, why)
         }
       }
       refused {
@@ -318,7 +318,7 @@ module Executor
     let r = first(x in Run: x.session = session and not x.ended)
     if r != none {
       ask Rows.failure(session) {
-        line(why) { emit run.failed(card = r.card, run = r.id, why = why) }
+        line(why) { emit run.failed(card = r.card, run = r.id, why) }
         nothing, no answer {
           emit run.failed(card = r.card, run = r.id, why = "the session failed")
         }

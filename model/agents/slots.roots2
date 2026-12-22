@@ -125,14 +125,14 @@ module Slots "how many heavy commands of agents run at once" in plugins {
     if caller.session = none {
       return state = none_needed
     } else if not Settings.enabled {
-      return state = if request = none then none_needed else granted, request = request
+      return state = if request = none then none_needed else granted, request
     } else if request != none and a Waiter of request exists {
       do ask_again(Waiter of request)
     } else if request != none and any(h in Holder: h.request = request) {
-      return state = granted, request = request
+      return state = granted, request
     } else if request != none and a Dropped of request exists {
       remove Dropped of request
-      return state = denied, request = request, text = "asked before the agent restarted: run it again"
+      return state = denied, request, text = "asked before the agent restarted: run it again"
     } else {
       do ask_first(if request = none then new SlotRequestId else request, caller.session, call, command)
     }
@@ -211,8 +211,8 @@ module Slots "how many heavy commands of agents run at once" in plugins {
       return state = none_needed
     } else {
       ask Machine.agent(session) {
-        runs(since) { do join(id, what, Asker(session = session, call = call, agent_since = since), command) }
-        none { do join(id, what, Asker(session = session, call = call), command) }
+        runs(since) { do join(id, what, Asker(session, call, agent_since = since), command) }
+        none { do join(id, what, Asker(session, call), command) }
       }
       do grant()
       do reply(id)
@@ -244,7 +244,7 @@ module Slots "how many heavy commands of agents run at once" in plugins {
     } else if w.since + Settings.max_wait * 1 second <= now {
       let kind = w.kind
       do leave(id)
-      return state = denied, request = id, kind = kind, text = "no slot in time: run it again later"
+      return state = denied, request = id, kind, text = "no slot in time: run it again later"
     } else {
       return state = wait, request = id, kind = w.kind,
         place = count(o in Waiter: o.kind != none and o.kind = w.kind and o.in_line_since <= w.in_line_since)
@@ -254,11 +254,11 @@ module Slots "how many heavy commands of agents run at once" in plugins {
   block join(id: SlotRequestId, what: Need, asker: Asker, label: Text) {
     remove Waiter of id if a Waiter of id exists
     create w: Waiter {
-      id = id
+      id
       needs = what.kinds
       session = asker.session
       call = asker.call
-      label = label
+      label
       simulator = what.simulator
       agent_since = asker.agent_since
       since = now

@@ -31,7 +31,7 @@ module Clients "the connections: what each can do, who approves, and the stop of
   command accept(process: ProcessId) "a connection arrived on the socket" by os {
     ignore if a Connection of caller.conn exists
     ask Processes.above(process) { done(agent, roots) goes on }
-    create c: Connection { id = caller.conn; joined = now; handles = (); agent = agent; roots = roots }
+    create c: Connection { id = caller.conn; joined = now; handles = (); agent; roots }
   }
 
   command closed() "a connection ended, a client's or a plugin's" by os {

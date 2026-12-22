@@ -138,7 +138,7 @@ module Memory "what agents remember of a project from one session to the next" i
       limit: Count? "more than 50 gives 50"): Hits "Search memory" by user, agent {
     do tool_on(workspace)
     do may_use(workspace, scope, hide = no) if scope != none
-    let filter = Filter(session = caller.session, scope = scope, type = type)
+    let filter = Filter(session = caller.session, scope, type)
     ask Index.match(query, filter, if limit = none then 10 else limit) { hits(ids) goes on }
     let best = first(i in ids: yes)
     let old = a Fact of best exists and (Fact of best).updated + 90 days <= now
@@ -171,7 +171,7 @@ module Memory "what agents remember of a project from one session to the next" i
   ): Written "Write a memory fact" by user, agent {
     do tool_on(workspace)
     reject invalid if type = note
-    ask Repos.full(Filter(session = caller.session, scope = scope)) { scope(full) goes on }
+    ask Repos.full(Filter(session = caller.session, scope)) { scope(full) goes on }
     do may_use(workspace, full, hide = no)
     reject other_repo if full.kind = agent
     [inherited("title, description and body are masked each on its own; the model shows the body")]
@@ -193,10 +193,10 @@ module Memory "what agents remember of a project from one session to the next" i
         create fact: Fact {
           id = new FactId
           scope = full
-          key = key
-          type = type
-          title = title
-          description = description
+          key
+          type
+          title
+          description
           body = clean
           session = caller.session
           created = now
@@ -218,7 +218,7 @@ module Memory "what agents remember of a project from one session to the next" i
     set f.forget_reason = reason
     set f.updated = now
     do tell_paths(f.scope)
-    return id = id
+    return id
   }
 
   command export(workspace: WorkspaceId, scope: Scope?): Exported "Export memory" by user, agent {
@@ -227,7 +227,7 @@ module Memory "what agents remember of a project from one session to the next" i
     reject other_repo if scope != none and scope.kind = agent
     let only = scope
     [inherited("the repo is the one the scope names, else the caller's, else the workspace's first one")]
-    ask Repos.of_export(Filter(session = caller.session, scope = scope, workspace = workspace)) {
+    ask Repos.of_export(Filter(session = caller.session, scope, workspace)) {
       found(primary) goes on
       no_repo { reject no_repo }
     }
@@ -237,11 +237,11 @@ module Memory "what agents remember of a project from one session to the next" i
       and (only = none or fact.scope = only): f.id)
     ask ClaudeFiles.export(primary, shown) { at(path) goes on }
     ask Docs.open(workspace, path, session = caller.session) [within 15 seconds, once] {
-      done { return path = path }
+      done { return path }
       invalid, not_found, not_in_workspace, not_a_document, too_large {
-        return path = path, note = "docs_open failed"
+        return path, note = "docs_open failed"
       }
-      no answer { return path = path, note = "docs_open did not answer" }
+      no answer { return path, note = "docs_open did not answer" }
     }
   }
 
@@ -294,7 +294,7 @@ module Memory "what agents remember of a project from one session to the next" i
       let others = each(f in Fact where fact.id in shown and fact.type in (project, reference)
         and not fact.pinned: f.id)
       ask Prompt.block(rules, others) { text(text, ids, tokens) goes on }
-      return text = text, ids = ids, tokens = tokens
+      return text, ids, tokens
     }
   }
 
@@ -312,9 +312,9 @@ module Memory "what agents remember of a project from one session to the next" i
       ask Prompt.edited(worktree, paths, untold) { text(text, ids) goes on }
       [decided by agent("marked as told before the reply, so also a lost delivery counts")]
       for each i in ids {
-        create t: Told { session = session; fact = i; at = now } unless a Told of (session, i) exists
+        create t: Told { session; fact = i; at = now } unless a Told of (session, i) exists
       }
-      return text = text, ids = ids
+      return text, ids
     }
   }
 
@@ -323,7 +323,7 @@ module Memory "what agents remember of a project from one session to the next" i
     [decided by agent("a session the tidy started is shown each once: a pair comes back after a fact of it"
         "changes, a stale fact after 30 days")]
     ask Index.pairs(Filter(session = caller.session)) { found(pairs, readable) goes on }
-    return pairs = pairs, stale = each(f in Fact where fact.id in readable and fact.stale: f.id)
+    return pairs, stale = each(f in Fact where fact.id in readable and fact.stale: f.id)
   }
 
   [partial("compares agent outcomes and memory use before and after the switch to `plugin`")]
@@ -394,7 +394,7 @@ module Memory "what agents remember of a project from one session to the next" i
   block turn(workspace: WorkspaceId, engine: EngineName) {
     do import_files(workspace)
     commit
-    create fresh: Switch { workspace = workspace } unless a Switch of workspace exists
+    create fresh: Switch { workspace } unless a Switch of workspace exists
     let s = Switch of workspace
     if engine = plugin {
       set s.since = now
@@ -450,7 +450,7 @@ module Memory "what agents remember of a project from one session to the next" i
       failed, no answer { change nothing }
     }
     remove TidySession of repo if a TidySession of repo exists
-    create t: TidySession { repo = repo; session = session; started = now }
+    create t: TidySession { repo; session; started = now }
   }
 
   policy announce { whenever MemoryPlugin starts { do tell() } }

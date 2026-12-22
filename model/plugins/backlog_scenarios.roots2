@@ -1,0 +1,164 @@
+scenarios for Backlog "who may take, give back and end a task" {
+  given workspace: WorkspaceId
+  given maria is user
+  given ann is agent(session = new SessionId)
+  given bob is agent(session = new SessionId)
+  given AgentList.look answers live
+
+  scenario "a task the user adds waits as todo" {
+    when maria asks add(workspace, title = "Fix the link")
+    then status = todo and claimed_by = none
+    then emits backlog.changed(workspace, kind = added)
+  }
+
+  scenario "a task that a live session holds is refused to another" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given ann asks claim(workspace, id = task.id)
+    when bob asks claim(workspace, id = task.id)
+    then rejected claimed_by_other
+    then emits nothing
+  }
+
+  scenario "a task an agent finds goes in as an idea unless it says todo" {
+    when ann asks add(workspace, title = "Flaky bus test")
+    then status = idea and claimed_by = none
+    when ann asks add(workspace, title = "Fix the bus test", status = todo)
+    then status = todo
+  }
+
+  scenario "a task goes back to the user in its old status when its session closes" {
+    given maria asks add(workspace, title = "Fix the link", status = idea) as task
+    given ann asks claim(workspace, id = task.id)
+    when Agents.agents.changed(workspace, session = ann.session, what = status, state = closed) happens
+    when maria asks get(workspace, id = task.id)
+    then status = idea and any(m in owners: m.owner.kind = you and m.why = stopped)
+  }
+
+  scenario "a task the user took back stays with the user when the old session closes" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given ann asks claim(workspace, id = task.id)
+    when maria asks takeback(workspace, id = task.id)
+    then status = in_progress and claimed_by = Owner(kind = you)
+    when Agents.agents.changed(workspace, session = ann.session, what = status, state = closed) happens
+    then emits nothing
+    when maria asks get(workspace, id = task.id)
+    then status = in_progress
+  }
+
+  scenario "a claim of a gone session is taken over and a release still gives the first status" {
+    given maria asks add(workspace, title = "Fix the link", status = idea) as task
+    given ann asks claim(workspace, id = task.id)
+    given AgentList.look answers gone
+    when bob asks claim(workspace, id = task.id)
+    then claimed_by = Owner(kind = agent_session, session = bob.session)
+    when bob asks release(workspace, id = task.id)
+    then status = idea and claimed_by = none
+  }
+
+  scenario "a claim holds while nobody can say if its session lives" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given ann asks claim(workspace, id = task.id)
+    given AgentList.look answers unreachable
+    when maria asks claim(workspace, id = task.id)
+    then rejected claimed_by_other
+  }
+
+  scenario "an agent finishes a task of another session only when it stands above that session" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given ann asks claim(workspace, id = task.id)
+    given AgentList.leads answers no
+    when bob asks done(workspace, id = task.id)
+    then rejected not_holder
+    given AgentList.leads answers yes
+    when bob asks done(workspace, id = task.id)
+    then status = done and claimed_by = none
+  }
+
+  scenario "an agent cannot change the status of a task another agent holds" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given ann asks claim(workspace, id = task.id)
+    when bob asks update(workspace, id = task.id, status = todo)
+    then rejected claimed_by_other
+    then emits nothing
+  }
+
+  scenario "a second close of a task that will not be done keeps the first reason" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given ann asks close(workspace, id = task.id, reason = "obsolete", joined = "Won't do: obsolete")
+    when bob asks close(workspace, id = task.id, reason = "duplicate", joined = "Won't do: duplicate")
+    then status = wont_do
+    then emits nothing
+    when maria asks get(workspace, id = task.id)
+    then note = "Won't do: obsolete"
+  }
+
+  scenario "a done task cannot be closed as one that will not be done" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given ann asks claim(workspace, id = task.id)
+    given ann asks done(workspace, id = task.id)
+    when ann asks close(workspace, id = task.id, reason = "obsolete", joined = "Won't do: obsolete")
+    then rejected already_done
+    then emits nothing
+  }
+
+  scenario "a task that will not be done is not claimed until somebody moves it back" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given maria asks close(workspace, id = task.id, reason = "obsolete", joined = "Won't do: obsolete")
+    when ann asks claim(workspace, id = task.id)
+    then rejected not_claimable
+    given ann asks update(workspace, id = task.id, status = todo)
+    when ann asks claim(workspace, id = task.id)
+    then status = in_progress
+  }
+
+  scenario "a link stands on both tasks and leaves both" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given maria asks add(workspace, title = "Ship it") as other
+    given ann asks update(workspace, id = task.id, links = (Link(kind = blocks, task = other.id)))
+    when maria asks get(workspace, id = other.id)
+    then any(l in links: l.kind = blocked_by and l.task = task.id)
+    given ann asks update(workspace, id = task.id, links = ())
+    when maria asks get(workspace, id = other.id)
+    then links = ()
+  }
+
+  scenario "a write on an old view of the task is refused, a link from another task counts too" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given maria asks add(workspace, title = "Ship it") as other
+    given ann asks update(workspace, id = other.id, links = (Link(kind = blocks, task = task.id)))
+    when maria asks done(workspace, id = task.id, seen = task.cursor)
+    then rejected stale
+    then emits nothing
+    when maria asks get(workspace, id = task.id)
+    then status = todo
+  }
+
+  scenario "Start agent is refused while a live session holds the task" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given ann asks claim(workspace, id = task.id)
+    when maria asks start(workspace, id = task.id, full_prompt = "Fix it", branch = "backlog/1-fix")
+    then rejected not_startable
+    then emits nothing
+  }
+
+  scenario "the session that Start agent makes owns the task until it closes" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given Agents.new answers done(session = new SessionId)
+    when maria asks start(workspace, id = task.id, full_prompt = "Fix it",
+      branch = "backlog/1-fix") as launched
+    then emits backlog.changed(workspace, id = task.id, kind = claimed)
+    when ann asks claim(workspace, id = task.id)
+    then rejected claimed_by_other
+    when Agents.agents.changed(workspace, session = launched.session, what = status, state = closed) happens
+    when maria asks get(workspace, id = task.id)
+    then status = todo
+  }
+
+  scenario "an agent cannot take a task back from another agent" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given ann asks claim(workspace, id = task.id)
+    when bob asks takeback(workspace, id = task.id)
+    then rejected forbidden
+    then emits nothing
+  }
+}

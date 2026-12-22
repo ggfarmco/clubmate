@@ -51,6 +51,10 @@ module Limits "the usage limits of the providers, waiting for a reset, and work 
   [partial("answers the account, its windows, the alert and each session's share")]
   command usage() by user, agent, plugin {}
 
+  [partial("for the Factory: each session that works for a card, with every cost its reports added and when,"
+      "and the weekly windows; with `have` only what changed since the caller read it")]
+  command spend(have: list of SessionId) by plugin {}
+
   command observed(
     account: Text,
     name: WindowName,
@@ -68,7 +72,7 @@ module Limits "the usage limits of the providers, waiting for a reset, and work 
       set (Window of name).status = status
       set (Window of name).updated_at = now
     } else {
-      create w: Window { name = name; used = used; resets_at = resets_at; status = status; updated_at = now }
+      create w: Window { name; used; resets_at; status; updated_at = now }
     }
   }
 
@@ -115,8 +119,8 @@ module Limits "the usage limits of the providers, waiting for a reset, and work 
     ask Agents.facts(session) { done(workspace, night) goes on }
     if before < 3 and not night and no Wait of session exists {
       create w: Wait {
-        session = session
-        workspace = workspace
+        session
+        workspace
         at = reset + 90 seconds
         attempts = before + 1
       }

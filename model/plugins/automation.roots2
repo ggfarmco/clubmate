@@ -51,7 +51,7 @@ module Automation
 
   command target(command: CommandId, args: Document?): Target "is this a command an agent may run" {
     ask CommandList.find(command, args) {
-      fits(own, emit) { return own = own, emit = emit }
+      fits(own, emit) { return own, emit }
       unknown { reject unknown_command }
       not_for_agents { reject not_for_agents }
       bad_args { reject invalid }

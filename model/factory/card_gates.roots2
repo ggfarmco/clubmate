@@ -128,13 +128,13 @@ module CardGates "where a card waits for a verdict or an answer" in plugins {
   block open_gate(card: CardId, workspace: WorkspaceId, step: StepId, stepgate: StepGate) {
     if stepgate.decider != none {
       create added: Request {
-        id = new CardRequestId; workspace = workspace; card = card; step = step; kind = gate
+        id = new CardRequestId; workspace; card; step; kind = gate
         to = stepgate.decider
         fallback = if stepgate.fallback != none then stepgate.fallback.to else none
         deadline = if stepgate.fallback != none then now + stepgate.fallback.after * 1 minute else none
       }
       ask Cards.set_status(card, if added.to_user then waits_for_approval else working)
-      emit gate.waits(card = card, step = step, decider = added.to, deadline = added.deadline)
+      emit gate.waits(card, step, decider = added.to, deadline = added.deadline)
       do start_decider(added) unless added.to_user
     }
   }
@@ -189,8 +189,8 @@ module CardGates "where a card waits for a verdict or an answer" in plugins {
       let decides = if own != none then own else of_step.to
       let after = if of_step != none then of_step.after else 60
       create added: Request {
-        id = new CardRequestId; workspace = workspace; card = card; step = step; kind = question
-        to = Address(kind = human); run = run; asked = asked; words = words; fallback = decides
+        id = new CardRequestId; workspace; card; step; kind = question
+        to = Address(kind = human); run; asked; words; fallback = decides
         deadline = if decides != none then now + after * 1 minute else none
       }
     }
@@ -314,11 +314,11 @@ module CardGates "where a card waits for a verdict or an answer" in plugins {
     set last.given_back = yes
     set last.read = yes
     create again: Request {
-      id = new CardRequestId; workspace = last.workspace; card = card; step = last.step; kind = gate
+      id = new CardRequestId; workspace = last.workspace; card; step = last.step; kind = gate
       to = Address(kind = human); given_back = yes
     }
     ask Threads.mark(card, "given back")
-    emit gate.waits(card = card, step = again.step, decider = again.to, deadline = none)
+    emit gate.waits(card, step = again.step, decider = again.to, deadline = none)
   }
 
   [partial("the answers must fit the fields of the question")]

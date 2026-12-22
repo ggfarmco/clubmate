@@ -54,7 +54,7 @@ module Retros "what a board learns from its finished cards, and the morning repo
 
   block add_retro(card: CardId, agent: TeamAgentId?, auto: Flag) {
     ask Cards.read(card)
-    create asked: Retro { run = new RunId; card = card; agent = agent; auto = auto }
+    create asked: Retro { run = new RunId; card; agent; auto }
     do start_retro(asked)
   }
 
@@ -141,13 +141,13 @@ module Retros "what a board learns from its finished cards, and the morning repo
     }
     return away = if seen != none and seen.since != none then AwaySpan(since = seen.since,
           until = if seen.on then now else seen.until) else none,
-        waits_for_you = waits, broken = broke, settled = settled, landed = landed
+        waits_for_you = waits, broken = broke, settled, landed
   }
 
   [partial("the text names both numbers")]
   command away(workspace: WorkspaceId, on: Flag?): Presence
       "I'm away: what waits for the user goes to its fallback; without `on` it turns over" by user {
-    if no Away of workspace exists { create fresh: Away { workspace = workspace } }
+    if no Away of workspace exists { create fresh: Away { workspace } }
     let record = Away of workspace
     if record != none {
       let next = if on != none then on else not record.on

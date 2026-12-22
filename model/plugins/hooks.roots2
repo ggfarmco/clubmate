@@ -112,7 +112,7 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
   ): Saved by user {
     if source = mac {
       reject unknown_event if club = none
-      do save_script(ScriptKey(workspace = workspace, event = club), text)
+      do save_script(ScriptKey(workspace, event = club), text)
     } else if source = action {
       reject unknown_event if club = none
       reject invalid if does = none
@@ -123,9 +123,9 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
       do save_action(workspace, trigger, title, topic, runs, args)
     } else {
       reject turn_it_on_first if replace != none and a OffEntry of replace exists
-      do save_entry(Entry(place = source, project = project, event = event, matcher = matcher,
-        kind = kind,
-        text = text, timeout = timeout, replace = replace))
+      do save_entry(Entry(place = source, project, event, matcher,
+        kind,
+        text, timeout, replace))
     }
   }
 
@@ -173,7 +173,7 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
       reject not_found unless a MacScript of script exists
       let s = MacScript of script
       set s.off = not s.off
-      return id = id, on = not s.off
+      return id, on = not s.off
     } else if a OffEntry of id exists {
       do turn_on(id)
     } else {
@@ -188,11 +188,11 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
   ): Allowed by user {
     reject invalid if project != none and event != none
     if event != none {
-      do allow_script(ScriptKey(workspace = workspace, event = event))
+      do allow_script(ScriptKey(workspace, event))
     } else {
       reject invalid if project = none
       ask RepoScripts.hooks_allow(workspace, project) [within 90 seconds, once] {
-        done(allowed) { return allowed = allowed }
+        done(allowed) { return allowed }
         no answer { reject unavailable }
       }
     }
@@ -207,7 +207,7 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
     reject only_git unless caller.plugin = PluginId("git") and caller.session = none
     reject unknown_event if event in (secret_requested, secret_used, secret_denied, secret_leak_seen,
       secret_changed)
-    let key = ScriptKey(workspace = workspace, event = event)
+    let key = ScriptKey(workspace, event)
     if a MacScript of key exists and not (MacScript of key).off {
       do run_if_trusted(MacScript of key, dir)
     } else {
@@ -225,7 +225,7 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
     reject only_secrets unless caller.plugin = PluginId("secrets") and caller.session = none
     reject unknown_event if event not in (secret_requested, secret_used, secret_denied, secret_leak_seen,
       secret_changed)
-    let key = ScriptKey(workspace = workspace, event = event)
+    let key = ScriptKey(workspace, event)
     let script = MacScript of key
     if script = none {
       return ran = 0
@@ -248,7 +248,7 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
       do check_ours(workspace, trigger)
       ask Triggers.update(workspace, trigger, title, topic, command = runs,
           args = args) [within 8 seconds, once] {
-        done { return trigger = trigger }
+        done { return trigger }
         no answer { reject triggers_unavailable }
       }
     }
@@ -277,7 +277,7 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
         no answer { reject triggers_unavailable }
       }
     }
-    return id = id, on = not enabled
+    return id, on = not enabled
   }
 
   block save_entry(entry: Entry) {
@@ -297,7 +297,7 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
       gone { reject not_found }
       unreadable { reject unreadable }
     }
-    create off: OffEntry { id = new HookId; file = file; entry = entry }
+    create off: OffEntry { id = new HookId; file; entry }
     return id = off.id, on = no
   }
 
@@ -308,7 +308,7 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
       unreadable { reject unreadable }
     }
     remove OffEntry of id
-    return id = id, on = yes
+    return id, on = yes
   }
 
   block save_script(key: ScriptKey, text: Text) "a save by the user is its own Allow" {
@@ -316,8 +316,8 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
     if no MacScript of key exists {
       create added: MacScript {
         id = key
-        text = text
-        hash = hash
+        text
+        hash
         saved_at = now
         running_in = ()
       }
@@ -412,7 +412,7 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
       ask ScriptFile.answer(script.id) {
         ok(output) {
           do ended(script.id, ok, "")
-          return ran = 1, output = output
+          return ran = 1, output
         }
         failed(why) {
           do ended(script.id, failed, why)
@@ -438,7 +438,7 @@ module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
 
   block ended(script: ScriptKey, end: HookEnd, tail: Text) {
     remove LastRun of script if a LastRun of script exists
-    create last: LastRun { script = script; at = now; end = end; tail = tail }
+    create last: LastRun { script; at = now; end; tail }
   }
 
   policy starts {

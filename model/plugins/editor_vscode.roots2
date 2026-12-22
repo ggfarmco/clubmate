@@ -73,7 +73,7 @@ module Vscode "VS Code as the editor of a workspace: one local server, a web pag
     } else {
       ask Screens.shown(workspace) { root(dir) goes on }
       remove Page of workspace if a Page of workspace exists
-      create p: Page { workspace = workspace; root = dir; file = path; line = line; col = col }
+      create p: Page { workspace; root = dir; file = path; line; col }
       do serve()
       if focus { ask Screens.focus(workspace) { done { change nothing } } }
       return offered = no
@@ -187,7 +187,7 @@ module Vscode "VS Code as the editor of a workspace: one local server, a web pag
   policy keeps {
     whenever Ui.ui.opened(workspace) happens {
       ask Screens.shown(workspace) { root(dir) goes on }
-      if no Page of workspace exists { create p: Page { workspace = workspace; root = dir } }
+      if no Page of workspace exists { create p: Page { workspace; root = dir } }
       do serve()
     }
     whenever Workspaces.workspace.deleted(workspace) happens {

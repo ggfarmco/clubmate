@@ -48,20 +48,20 @@ module Bus "the durable event log in bus.db: who may publish, cursors and live s
       limit: Count [default 0] "0 stands for 100, and more than 1000 for 1000") by client, plugin {}
 
   command cursor_set(consumer: Consumer, seq: Seq) by client, plugin {
-    let id = CursorKey(plugin = caller.plugin, consumer = consumer)
+    let id = CursorKey(plugin = caller.plugin, consumer)
     let cursor = Cursor of id
-    if cursor != none { set cursor.seq = seq } else { create c: Cursor { id = id; seq = seq } }
+    if cursor != none { set cursor.seq = seq } else { create c: Cursor { id; seq } }
   }
 
   command cursor_get(consumer: Consumer): CursorAt by client, plugin {
-    let cursor = Cursor of CursorKey(plugin = caller.plugin, consumer = consumer)
+    let cursor = Cursor of CursorKey(plugin = caller.plugin, consumer)
     return seq = if cursor != none then cursor.seq else 0
   }
 
   [partial("it first gets the stored events after `after`; one that lets more than 256 wait is told so and"
       "dropped")]
   command subscribe(pattern: Pattern, after: Seq [default 0]): Subscribed by client, plugin {
-    create s: Subscription { id = new SubscriptionId; conn = caller.conn; pattern = pattern }
+    create s: Subscription { id = new SubscriptionId; conn = caller.conn; pattern }
     return subscription = s.id
   }
 

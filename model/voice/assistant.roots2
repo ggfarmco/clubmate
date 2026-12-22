@@ -100,7 +100,7 @@ module VoiceAssistant
       unknown { reject unknown_command }
     }
     do ask_user(utterance,
-      Confirm(id = utterance.confirms + 1, title = summary, command = command, args = args))
+      Confirm(id = utterance.confirms + 1, title = summary, command, args))
   }
 
   command done(workspace: WorkspaceId, utterance: Errand, result: Text) by agent {
@@ -115,7 +115,7 @@ module VoiceAssistant
 
   command expect(utterance: UtteranceId, workspace: WorkspaceId, session: SessionId? "the one in view")
       "Voice: what the user sees is read before the user speaks" {
-    create fresh: Errand { utterance = utterance; workspace = workspace } unless a Errand of utterance exists
+    create fresh: Errand { utterance; workspace } unless a Errand of utterance exists
     if session != none {
       ask Requests.waiting_for(session) [within 3 seconds, once] {
         done(request) goes on
@@ -179,7 +179,7 @@ module VoiceAssistant
         no answer { ask Voice.failed(e.utterance, "the Voice session did not start") }
       }
       remove VoiceSession of e.workspace if known != none
-      create v: VoiceSession { workspace = e.workspace; session = session }
+      create v: VoiceSession { workspace = e.workspace; session }
       set e.session = session
     }
   }
@@ -206,8 +206,8 @@ module VoiceAssistant
     if sure {
       do grant(session, request, option)
     } else {
-      do ask_user(e, Confirm(id = e.confirms + 1, title = title, session = session, request = request,
-        option = option))
+      do ask_user(e, Confirm(id = e.confirms + 1, title, session, request,
+        option))
     }
   }
 

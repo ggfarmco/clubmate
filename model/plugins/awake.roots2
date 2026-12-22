@@ -97,11 +97,11 @@ module Awake "keeps the Mac from sleeping: the user's one choice, and the holds 
     }
     create hold: Hold {
       id = new AwakeHoldId
-      reason = reason
+      reason
       until = now + (if asked > 720 then 720 else asked) * 1 minute
       process = pid
       session = caller.session
-      workspace = workspace
+      workspace
     }
     do apply()
   }
@@ -148,7 +148,7 @@ module Awake "keeps the Mac from sleeping: the user's one choice, and the holds 
     remove Working of workspace if a Working of workspace exists
     ask Roster.look(workspace) [within 15 seconds, once] {
       seen(working, open) {
-        create w: Working { workspace = workspace; count = working }
+        create w: Working { workspace; count = working }
         for each id in each(h in Hold where hold.workspace = workspace and session != none
             and not (session in open): h.id) { remove Hold of id }
       }

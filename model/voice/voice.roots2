@@ -82,7 +82,7 @@ module Voice "the user talks to Clubmate: one utterance, from the press to its e
       ask Listening.listen(workspace, pointer.device, format, clientGate) {
         done(utterance, used = format, busy) goes on
       }
-      return utterance = utterance, format = used, busy = busy
+      return utterance, format = used, busy
     } else {
       for each open in Utterance where open.accepting {
         ask Recogniser.drop(open.id)
@@ -92,11 +92,11 @@ module Voice "the user talks to Clubmate: one utterance, from the press to its e
       commit
       let id = new UtteranceId
       create u: Utterance in loading {
-        id = id
-        workspace = workspace
-        mode = mode
+        id
+        workspace
+        mode
         device = pointer.device
-        format = format
+        format
         began_at = now
       }
       ask Recogniser.open(id, lang) {
@@ -112,27 +112,27 @@ module Voice "the user talks to Clubmate: one utterance, from the press to its e
       }
       set Recognition.used_at = now
       do tell(u)
-      return utterance = id, format = format, busy = no
+      return utterance = id, format, busy = no
     }
   }
 
   command open_mic(workspace: WorkspaceId, device: Surface, format: AudioFormat): Started "Listening" {
     [decided by agent("one utterance at a time on all devices: the mode waits while another is open")]
     if any(u in Utterance: u.accepting) {
-      return format = format, busy = yes
+      return format, busy = yes
     } else {
       let id = new UtteranceId
       [inherited("it is `listening` at once when the turn detector is ready or cannot start")]
       create u: Utterance in loading {
-        id = id
-        workspace = workspace
+        id
+        workspace
         mode = conversation
-        device = device
-        format = format
+        device
+        format
         began_at = now
       }
       do tell(u)
-      return utterance = id, format = format, busy = no
+      return utterance = id, format, busy = no
     }
   }
 
@@ -158,7 +158,7 @@ module Voice "the user talks to Clubmate: one utterance, from the press to its e
         ask Listening.heard_audio(utterance.id, pcm, speech, silenceMs) { done(so_far) goes on }
         do hears(utterance) [inherited("once the turn detector is ready or cannot start")]
         set utterance.so_far = so_far
-        return so_far = so_far
+        return so_far
       } else {
         ask Recogniser.feed(utterance.id, pcm, opus) {
           text(partial, ready) goes on
@@ -222,7 +222,7 @@ module Voice "the user talks to Clubmate: one utterance, from the press to its e
   command nothing_heard(utterance: Utterance, micEnded: Flag): Silence "Listening: ⌥Space with no words" {
     let no_sound = if utterance.short then micEnded else utterance.peak <= 2
     do fail_silent(utterance, no_sound)
-    return no_sound = no_sound
+    return no_sound
   }
 
   command to_assistant(utterance: Utterance, heard: Text, session: SessionId) "Listening: it answers a card" {

@@ -58,8 +58,8 @@ module TunnelRelay "the server where a phone and its Mac meet when they share no
       remove Mac of id
     }
     let stream = new RelayStreamId
-    create m: Mac { id = id; stream = stream; token = token; from = from }
-    return stream = stream
+    create m: Mac { id; stream; token; from }
+    return stream
   }
 
   command disconnect(stream: RelayStreamId) "its channels stay: a Mac that comes back goes on" by clubmate {
@@ -77,7 +77,7 @@ module TunnelRelay "the server where a phone and its Mac meet when they share no
       create t: Ticket { ticket = p; mac = mac.id } if no Ticket of p exists
     }
     if code != none {
-      create t: Ticket { ticket = code; mac = mac.id; until = until } if no Ticket of code exists
+      create t: Ticket { ticket = code; mac = mac.id; until } if no Ticket of code exists
     }
     for each c in Channel where channel.mac = mac.id and no Ticket of channel.ticket exists {
       ask Line.close(stream, c.id, ticket_revoked)
@@ -101,7 +101,7 @@ module TunnelRelay "the server where a phone and its Mac meet when they share no
       gone { reject mac_away }
       no answer { reject mac_silent }
     }
-    create c: Channel { id = id; mac = mac.id; ticket = ticket.ticket; used = now }
+    create c: Channel { id; mac = mac.id; ticket = ticket.ticket; used = now }
     return channel = id, hello = reply
   }
 

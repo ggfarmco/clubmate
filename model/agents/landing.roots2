@@ -92,7 +92,7 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
       main(repo) goes on; not_git { reject not_a_repo }
     }
     if not any(o in Queue: o.repo = repo and o.into = into) {
-      create n: Queue { id = new LandQueueId; repo = repo; target = target; into = into }
+      create n: Queue { id = new LandQueueId; repo; target; into }
     }
     let q = first(o in Queue: o.repo = repo and o.into = into)
     reject invalid if q = none
@@ -101,7 +101,7 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
         and o.change.session != session) {
       return state = refused
     } else {
-      let c = Change(session = session, into = into, source = source, old = old, tree = tree)
+      let c = Change(session, into, source, old, tree)
       do join(q, c, worktree)
       do advance(q, session)
       commit
@@ -124,8 +124,8 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
         set r.over = yes if r.change.source = source
       }
       ask Agents.facts(session) { done(workspace) goes on; not_found { change nothing } }
-      emit agents.landed(workspace = workspace, session = session, worktree = worktree, into = into,
-        commit = commit)
+      emit agents.landed(workspace, session, worktree, into,
+        commit)
     }
     for each q in Queue where q.target = target and q.into = into { do advance(q) }
   }
@@ -168,7 +168,7 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
     }
     reject findings_needed if outcome = changes and count(findings) = 0
     let verdict = GateVerdict(outcome = if outcome = approved then approved else changes, by = reviewer,
-      summary = summary, findings = findings, deferred = deferred)
+      summary, findings, deferred)
     let r = first(o in Review: o.run = run)
     if r != none {
       reject other_tree if tree != r.change.tree
@@ -242,7 +242,7 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
     } else {
       set q.last_place = q.last_place + 1
       create n: Entry in waiting {
-        id = new LandEntryId; queue = q.id; place = q.last_place; change = c; worktree = worktree
+        id = new LandEntryId; queue = q.id; place = q.last_place; change = c; worktree
       }
       let behind = first(o in (Entry where entry.queue = q.id) sorted by place: o.change.source != none)
       do put(n, behind.nth) if c.source = none and behind != none
@@ -276,18 +276,18 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
     if gate = none or (verdict != none and verdict.outcome = approved) {
       do may_land(e, verdict)
     } else if verdict != none and not rounds_used {
-      return state = changes, verdict = verdict
+      return state = changes, verdict
     } else {
       ask Git.look(q.target, c) {
         good(by) {
-          let passed = GateVerdict(outcome = approved, by = by, findings = (), deferred = ())
+          let passed = GateVerdict(outcome = approved, by, findings = (), deferred = ())
           do keep(gate, c, 0, passed)
           do may_land(e, passed)
         }
         needs_review {
           reject no_session if c.session = none
           if r = none {
-            create n: Review { id = new LandReviewId; queue = q.id; change = c; gate = gate }
+            create n: Review { id = new LandReviewId; queue = q.id; change = c; gate }
             do start(n, c)
           } else if r.request != none or rounds_used {
             do ask_for_more(r, c)
@@ -302,10 +302,10 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
   block may_land(e: Entry, verdict: GateVerdict?) "a session that the user talks to waits for their yes" {
     let session = e.change.session
     if session = none or e.user_yes or (verdict != none and verdict.by = user) {
-      return state = approved, verdict = verdict
+      return state = approved, verdict
     } else {
       ask Agents.facts(session) { done(lands_alone) goes on }
-      if lands_alone { return state = approved, verdict = verdict } else {
+      if lands_alone { return state = approved, verdict } else {
         do ask_user(e)
         return state = queued, place = 1
       }
@@ -347,7 +347,7 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
 
   block keep(gate: GateId, c: Change, round: Count, verdict: GateVerdict) {
     remove Decided of (c.old, c.tree) if a Decided of (c.old, c.tree) exists
-    create d: Decided { old = c.old; tree = c.tree; gate = gate; verdict = verdict; at = now }
+    create d: Decided { old = c.old; tree = c.tree; gate; verdict; at = now }
     ask Gates.note(gate, c.session, c.into, round, verdict) if c.session != none
   }
 

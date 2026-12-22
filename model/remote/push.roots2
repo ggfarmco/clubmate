@@ -123,7 +123,7 @@ module Push "which notifications go to the phones, and which wait since you are 
     let known = first(d in Decided: d.id = note.id)
     let silent = not note.quiet and (if known = none then at_mac else known.at_mac)
     if note.id != none and not note.quiet {
-      create d: Decided { id = note.id; at_mac = at_mac; at = now } unless a Decided of note.id exists
+      create d: Decided { id = note.id; at_mac; at = now } unless a Decided of note.id exists
     }
     do hold(note, nudged = yes) if silent and note.asks and note.of_work
     do send(note, silent, in_app_too = no)
@@ -132,7 +132,7 @@ module Push "which notifications go to the phones, and which wait since you are 
   block hold(note: Note, nudged: Flag) {
     if note.id != none {
       remove Held of note.id if a Held of note.id exists
-      create h: Held { id = note.id; note = note; at = now; nudged = nudged }
+      create h: Held { id = note.id; note; at = now; nudged }
     }
   }
 
@@ -153,7 +153,7 @@ module Push "which notifications go to the phones, and which wait since you are 
 
   block became(phone: Devices.Target, outcome: Went) {
     if no LastPush of phone.device exists {
-      create l: LastPush { device = phone.device; name = phone.name; outcome = outcome }
+      create l: LastPush { device = phone.device; name = phone.name; outcome }
     }
   }
 
@@ -219,7 +219,7 @@ module Push "which notifications go to the phones, and which wait since you are 
     ask Triggers.add(workspace, "Push to phone", "notify.posted", match = trigger.match,
       command = trigger.command, args = trigger.args, limit = 60, parallel = yes,
       owner = "none") [within 15 seconds, once] {
-      done { create d: Seeded { workspace = workspace } unless a Seeded of workspace exists }
+      done { create d: Seeded { workspace } unless a Seeded of workspace exists }
       invalid, no answer { change nothing }
     }
   }
@@ -238,7 +238,7 @@ module Push "which notifications go to the phones, and which wait since you are 
     whenever Agents.agents.changed(session, what) happens {
       if what = resolved {
         for each h in Held where held.note.session = AnySessionId(session) { set h.over = yes }
-        do clear_phones(Cleared(session = session))
+        do clear_phones(Cleared(session))
       }
     }
   }
@@ -247,7 +247,7 @@ module Push "which notifications go to the phones, and which wait since you are 
     [open("at the start each workspace that never got it gets it too: Workspaces answers no list here")]
     whenever RemotePlugin starts { set Life.started = now }
     whenever Workspaces.workspace.created(workspace) happens {
-      create s: Seeding { workspace = workspace; until = now + 2 minutes } if no Seeding of workspace exists
+      create s: Seeding { workspace; until = now + 2 minutes } if no Seeding of workspace exists
     }
     whenever Workspaces.workspace.deleted(workspace) happens {
       remove Seeding of workspace if a Seeding of workspace exists

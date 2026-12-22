@@ -38,14 +38,14 @@ module Lazygit "lazygit in a terminal, one for each worktree; off until the user
 
   command stop_root(workspace: WorkspaceId, root: FolderPath,
       force: Flag [default no] "taken and not used: nothing here is unsaved") by user, plugin {
-    let key = WorktreeKey(workspace = workspace, root = root)
+    let key = WorktreeKey(workspace, root)
     do ensure(key)
     do stop(key)
     set (Lazy of key).stopped = yes
   }
 
   command release_root(workspace: WorkspaceId, root: FolderPath) "it may start there again" by user, plugin {
-    let key = WorktreeKey(workspace = workspace, root = root)
+    let key = WorktreeKey(workspace, root)
     if a Lazy of key exists {
       set (Lazy of key).stopped = no
       ask Screens.shown(workspace) [unbounded, once] {
@@ -57,8 +57,8 @@ module Lazygit "lazygit in a terminal, one for each worktree; off until the user
   block show(workspace: WorkspaceId) "the shown worktree has a lazygit, started when it has none" {
     ask Screens.shown(workspace) [unbounded, once] { root(dir) goes on }
     remove Front of workspace if a Front of workspace exists
-    create f: Front { workspace = workspace; root = dir }
-    let key = WorktreeKey(workspace = workspace, root = dir)
+    create f: Front { workspace; root = dir }
+    let key = WorktreeKey(workspace, root = dir)
     do ensure(key)
     if not (Lazy of key).stopped { do start(key) }
   }

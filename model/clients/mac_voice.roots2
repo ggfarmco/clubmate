@@ -74,7 +74,7 @@ module MacVoice "the microphone, the panel and the player of the voice on the Ma
     set Front.workspace = workspace
     set Front.pointer = pointer
     set Front.composer = composer
-    if no VoiceWindow of workspace exists { create w: VoiceWindow { workspace = workspace } }
+    if no VoiceWindow of workspace exists { create w: VoiceWindow { workspace } }
   }
 
   [partial("the mic button does the same for its own window; a muted mode it only unmutes")]

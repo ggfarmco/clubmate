@@ -167,10 +167,10 @@ module Worktrees "worktrees, branches and repositories of a workspace" in plugin
     let parent = if from != none and base != "default" and not tree.on_default then tree.branch else none
     create op: Operation in running {
       id = new OperationId
-      workspace = workspace
+      workspace
       kind = new_worktree
-      tree = tree
-      new = NewTree(branch = branch, slug = slug, base = base, parent = parent,
+      tree
+      new = NewTree(branch, slug, base, parent,
         switch = switch and caller.session = none)
       session = caller.session
       in_app = caller.session = none and caller.plugin = none
@@ -213,14 +213,14 @@ module Worktrees "worktrees, branches and repositories of a workspace" in plugin
     reject look_at_it_first if tree.unseen and not sees_cost
     create op: Operation in running {
       id = new OperationId
-      workspace = workspace
+      workspace
       kind = remove_worktree
-      tree = tree
+      tree
       session = caller.session
       in_app = caller.session = none and caller.plugin = none
-      force = force
-      sees_cost = sees_cost
-      discard = discard
+      force
+      sees_cost
+      discard
       seen = Seen(dirty = seenDirty, secrets = seenSecrets, orphans = seenOrphans)
     }
     return id = op.id, offered = no
@@ -246,8 +246,8 @@ module Worktrees "worktrees, branches and repositories of a workspace" in plugin
     if asked != none and a Base of (repo, asked) exists {
       let base = (Base of (repo, asked)).base
       ask Git.branch_state(repo, base) {
-        checked_out { return base = base, live = yes }
-        idle, gone { return base = base, live = no }
+        checked_out { return base, live = yes }
+        idle, gone { return base, live = no }
       }
     } else {
       return live = no
@@ -293,7 +293,7 @@ module Worktrees "worktrees, branches and repositories of a workspace" in plugin
 
   block claim(workspace: WorkspaceId) {
     reject busy if a Busy of workspace exists
-    create busy: Busy { workspace = workspace }
+    create busy: Busy { workspace }
   }
 
   [decided by owner("a setup that fails removes the new worktree and keeps the branch")]
@@ -333,7 +333,7 @@ module Worktrees "worktrees, branches and repositories of a workspace" in plugin
 
   block keep_base(repo: FolderPath, branch: BranchName, parent: BranchName?) {
     remove Base of (repo, branch) if a Base of (repo, branch) exists
-    if parent != none { create b: Base { repo = repo; branch = branch; base = parent } }
+    if parent != none { create b: Base { repo; branch; base = parent } }
   }
 
   block tear_down(op: Operation)

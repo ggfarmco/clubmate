@@ -42,7 +42,7 @@ module Workspaces "workspaces, their folders and the worktree each folder shows,
 
   command create(name: Name, repos: list of FolderPath): Workspace by client, plugin {
     for each r in repos { do must_be_folder(r) }
-    create w: Workspace { id = new WorkspaceId; name = name; created_at = now; folders = () }
+    create w: Workspace { id = new WorkspaceId; name; created_at = now; folders = () }
     for each r in repos { do add(w, r) }
     emit workspace.created(workspace = w.id)
   }
@@ -58,7 +58,7 @@ module Workspaces "workspaces, their folders and the worktree each folder shows,
       do show(leading.id, no)
     } else {
       for each f in folders { do must_be_folder(f) }
-      create w: Workspace { id = new WorkspaceId; name = name; created_at = now; folders = () }
+      create w: Workspace { id = new WorkspaceId; name; created_at = now; folders = () }
       for each f in folders { do add(w, f) }
       emit workspace.created(workspace = w.id)
       do show(w.id, yes)
@@ -86,7 +86,7 @@ module Workspaces "workspaces, their folders and the worktree each folder shows,
   command add_folder(workspace: Workspace, path: FolderPath, addedBy: Text?,
       addedAfk: Flag [default no]): Workspace by client, plugin {
     do must_be_folder(path)
-    let key = FolderKey(workspace = workspace.id, path = path)
+    let key = FolderKey(workspace = workspace.id, path)
     reject invalid if a Folder of key exists
     create folder: Folder {
       id = key
@@ -97,11 +97,11 @@ module Workspaces "workspaces, their folders and the worktree each folder shows,
     }
     add path to workspace.folders
     emit workspace.updated(workspace = workspace.id)
-    emit workspace.folder.added(workspace = workspace.id, path = path, addedBy = addedBy)
+    emit workspace.folder.added(workspace = workspace.id, path, addedBy)
   }
 
   command remove_folder(workspace: Workspace, path: FolderPath): Workspace by client, plugin {
-    let key = FolderKey(workspace = workspace.id, path = path)
+    let key = FolderKey(workspace = workspace.id, path)
     reject invalid unless a Folder of key exists
     reject invalid with "a workspace keeps at least one folder" if count(workspace.folders) = 1
     remove Folder of key
@@ -110,7 +110,7 @@ module Workspaces "workspaces, their folders and the worktree each folder shows,
   }
 
   command mark_seen(workspace: Workspace, path: FolderPath): Workspace by client, plugin {
-    let key = FolderKey(workspace = workspace.id, path = path)
+    let key = FolderKey(workspace = workspace.id, path)
     reject invalid unless a Folder of key exists
     set (Folder of key).seen = yes
     emit workspace.updated(workspace = workspace.id)
@@ -149,7 +149,7 @@ module Workspaces "workspaces, their folders and the worktree each folder shows,
   command require(workspace: Workspace) "is there such a workspace" {}
 
   block show(id: WorkspaceId, created: Flag) "in every app but the one that asked" {
-    ask Clients.show(id) { done(n) { return id = id, created = created, clients = n } }
+    ask Clients.show(id) { done(n) { return id, created, clients = n } }
   }
 
   block must_be_folder(path: FolderPath) {
@@ -160,7 +160,7 @@ module Workspaces "workspaces, their folders and the worktree each folder shows,
   }
 
   block add(w: Workspace, path: FolderPath) {
-    let key = FolderKey(workspace = w.id, path = path)
+    let key = FolderKey(workspace = w.id, path)
     reject invalid if a Folder of key exists
     create folder: Folder { id = key; added_at = now }
     add path to w.folders

@@ -87,8 +87,8 @@ module Boards "boards: the columns, the steps, the allowed moves and what starts
       no answer { reject unavailable }
     }
     create made: Board {
-      id = new BoardId; workspace = workspace; title = if title != none then title else name; repo = repo
-      base = base; setup = setup; sources = ()
+      id = new BoardId; workspace; title = if title != none then title else name; repo
+      base; setup; sources = ()
     }
     for each w in Writer where w.board = none and caller.session != none { set w.board = made.id }
   }
@@ -215,14 +215,14 @@ module Boards "boards: the columns, the steps, the allowed moves and what starts
       board: BoardId?): Listed "Import a board" by user, agent {
     reject forbidden if caller.session != none and board = none
     reject invalid if (path = none) = (json = none)
-    ask Documents.read(BoardFile(path = path, json = json)) {
+    ask Documents.read(BoardFile(path, json)) {
       parsed(title, setup) goes on
       refused(why) { reject refused with why }
       no answer { reject unavailable }
     }
     if board = none {
       create made: Board {
-        id = new BoardId; workspace = workspace; title = title; setup = setup; sources = ()
+        id = new BoardId; workspace; title; setup; sources = ()
       }
     } else {
       let into = Board of board
@@ -240,7 +240,7 @@ module Boards "boards: the columns, the steps, the allowed moves and what starts
       if text != none { ask Executor.deliver(writer.run, text) }
     } else {
       let run = new RunId
-      create opened: Writer { run = run; board = board }
+      create opened: Writer { run; board }
       ask Executor.start(run, workspace, kind = "spike", size = "S", title = "Board writer",
           brief = if text != none then text else "Talk a board through")
     }

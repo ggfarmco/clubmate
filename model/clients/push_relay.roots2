@@ -80,7 +80,7 @@ module PushRelay "the server that hands a Mac's push to Apple, and keeps the rep
     reject not_registered if mac.registered and push.token not in mac.phones
     set mac.used = now
     ask Apple.send(push, kind, payload) [within 15 seconds, once] {
-      answered(status, reason) { return status = status, reason = reason }
+      answered(status, reason) { return status, reason }
       no answer { reject apple_unreachable }
     }
   }
@@ -104,18 +104,18 @@ module PushRelay "the server that hands a Mac's push to Apple, and keeps the rep
       set again.token = token [inherited("the old token stops at once")]
       set again.signed_at = now
       set again.used = none
-      return token = token, mac = again.id
+      return token, mac = again.id
     } else {
       reject closed if count(m in Mac: m.key != none) >= 20000
       create m: Mac {
         id = new MacId
-        token = token
-        key = key
+        token
+        key
         signed_at = now
         phones = ()
         registered = yes
       }
-      return token = token, mac = m.id
+      return token, mac = m.id
     }
   }
 
@@ -135,18 +135,18 @@ module PushRelay "the server that hands a Mac's push to Apple, and keeps the rep
       reject too_many if count(u in Upload: u.mac = mac and u.at > now - 1 hour) >= 30
     }
     reject full if sum(r in Report: r.bytes) + bytes > 2147483648
-    create u: Upload { id = new UploadId; key = key; mac = mac; at = now }
+    create u: Upload { id = new UploadId; key; mac; at = now }
     create r: Report {
       id = new ReportId
       received = now
       trusted = mac != none
-      mac = mac
-      key = key
-      from = from
-      text = text
-      summary = summary
-      bundle = bundle
-      bytes = bytes
+      mac
+      key
+      from
+      text
+      summary
+      bundle
+      bytes
     }
     return id = r.id
   }

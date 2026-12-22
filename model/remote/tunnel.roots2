@@ -116,7 +116,7 @@ module Tunnel "how a phone reaches the Mac from another network" in plugins {
       remove Channel of oldest.id if oldest != none
     }
     reject taken if a Channel of channel exists
-    create c: Channel { id = channel; ticket = ticket; used = now; pairing = pairing }
+    create c: Channel { id = channel; ticket; used = now; pairing }
     return hello = answer
   }
 

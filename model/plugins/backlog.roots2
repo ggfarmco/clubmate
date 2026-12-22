@@ -3,6 +3,10 @@ type TaskCursor "where a reader stands; a change of a task gives it a new one": 
 
 [partial("the sidebar, the board, the task form, the Start popover and the phone's list; there the user also"
     "deletes a task, and its links go from the others")]
+[partial("an agent that is no session of Clubmate: here it is known only by the `owner` it passes; without"
+    "one `add` takes it as an agent and puts an idea, and claim, release, done and close refuse it")]
+[partial("a task in a discussion or on a board of the Factory: who may change it then, how it comes back, and"
+    "the agreed text; the commands of both stand here with their names only")]
 [partial("search by text, tags and number, and the answer with only what changed since a cursor")]
 module Backlog "the tasks of a workspace, and who works on each" in plugins {
   code at "plugins/backlog"
@@ -134,21 +138,22 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     links: list of Link [max 20, unique by task],
     attachments: list of Attachment [max 20],
     status: TaskState?,
-    who: Owner = unstated "the session that calls, else an agent without a name, else the user"
+    who: Owner = if caller.session != none then Owner(kind = agent_session,
+      session = caller.session) else Owner(kind = you)
   ): Brief by user, agent, plugin {
     reject title_empty if title = ""
     reject bad_status if status != none and status not in (idea, todo, not_now)
     [decided by owner("a find of an agent goes in as an idea, a task of the user as todo")]
     let usual = if who.kind = you then todo else idea
     create task: Task {
-      workspace = workspace
-      title = title
-      description = description
+      workspace
+      title
+      description
       status = if status != none then status else usual
-      priority = priority
-      tags = tags
+      priority
+      tags
       links = ()
-      attachments = attachments
+      attachments
       owners = ()
       created_by = who
       created_at = now
@@ -181,7 +186,9 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     attachments: list of Attachment? [max 20],
     status: TaskState?,
     note: Text?,
-    who: Owner = unstated "as in `add`"
+    agreed: Text? "only from the session that discusses the task: it goes above the description",
+    who: Owner = if caller.session != none then Owner(kind = agent_session,
+      session = caller.session) else Owner(kind = you)
   ): Brief by user, agent, plugin {
     reject task_not_found unless a Task of (workspace, id) exists
     let task = Task of (workspace, id)
@@ -233,15 +240,22 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
       done(session) goes on
       no answer { reject unavailable }
     }
-    do take(task, Owner(kind = agent_session, session = session), started)
-    return session = session
+    do take(task, Owner(kind = agent_session, session), started)
+    return session
   }
 
   block need_startable(workspace: WorkspaceId, task: Task)
       "idea, todo, your own, or one whose session is gone" {
     reject not_startable if task.status in (done, not_now, wont_do)
     let holder = task.claimed_by
-    if holder != none and holder.kind != you { do need_gone(workspace, holder) }
+    if holder != none and holder.kind != you {
+      let session = holder.session
+      reject not_startable if session = none
+      ask AgentList.look(workspace, session) {
+        gone goes on
+        live, unreachable, no answer { reject not_startable }
+      }
+    }
   }
 
   command takeback(
@@ -258,7 +272,9 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
   command claim(
     workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
     owner: Text?,
-    who: Owner = unstated "the session that calls, else an agent named `owner`, else the user"
+    who: Owner = if caller.session != none then Owner(kind = agent_session,
+      session = caller.session) else if owner != none then Owner(kind = external,
+      name = owner) else Owner(kind = you)
   ): Brief by user, agent, plugin {
     do need_own_name(who, owner)
     reject task_not_found unless a Task of (workspace, id) exists
@@ -276,16 +292,15 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
   }
 
   block need_own_name(who: Owner, owner: Text?)
-      "an agent that is no session names itself, and not as a session" {
+      "an agent that is no session names itself, and not as a session: no `agt_…` either" {
     if who.kind = external {
-      reject needs_owner if owner = none
       reject reserved_name if owner in ("user", "agent")
     }
   }
 
   block take(task: Task, who: Owner, why: MoveWhy) {
     let before = if task.claimed_by != none then task.claimed_by else Owner(kind = you)
-    add OwnerMove(owner = who, at = now, why = why) to task.owners if who != before
+    add OwnerMove(owner = who, at = now, why) to task.owners if who != before
     if task.status = in_progress {
       set task.last_claimed_by = task.claimed_by
     } else {
@@ -311,7 +326,9 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
   command release(
     workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
     owner: Text?, note: Text?,
-    who: Owner = unstated "as in `claim`"
+    who: Owner = if caller.session != none then Owner(kind = agent_session,
+      session = caller.session) else if owner != none then Owner(kind = external,
+      name = owner) else Owner(kind = you)
   ): Brief by user, agent, plugin {
     do need_own_name(who, owner)
     reject task_not_found unless a Task of (workspace, id) exists
@@ -344,7 +361,9 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
   command done(
     workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
     owner: Text?, note: Text?,
-    who: Owner = unstated "as in `claim`"
+    who: Owner = if caller.session != none then Owner(kind = agent_session,
+      session = caller.session) else if owner != none then Owner(kind = external,
+      name = owner) else Owner(kind = you)
   ): Brief by user, agent, plugin {
     do need_own_name(who, owner)
     reject task_not_found unless a Task of (workspace, id) exists
@@ -375,7 +394,9 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
     owner: Text?,
     reason: Text "why it will not be done",
-    who: Owner = unstated "as in `claim`",
+    who: Owner = if caller.session != none then Owner(kind = agent_session,
+      session = caller.session) else if owner != none then Owner(kind = external,
+      name = owner) else Owner(kind = you),
     joined: Text = unstated "the note, and under it the reason after `Won't do:`"
   ): Brief by user, agent, plugin {
     do need_own_name(who, owner)
@@ -393,9 +414,32 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     do answer(task)
   }
 
+  [partial("starts a session that talks about the task and changes no file; the task keeps its status")]
+  command discuss(
+    workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
+    agent: Agents.AgentKind?, model: Text? [max 32], effort: Text? [max 32], where: Text?, prompt: Text?
+  ) by user, plugin {}
+
+  [partial("the session that discusses the task owns it from now on, and its file edits open")]
+  command work_here(workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber) by user, plugin {}
+
+  [partial("the discussion ends, its chat closes, and the task keeps its status and text")]
+  command keep(workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber) by user, plugin {}
+
+  [partial("makes a card of the task on the board, and the card owns the task until it ends")]
+  command send(workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber, board: BoardId) by user, plugin {}
+
+  [partial("ends the card, and the task gets back the status it had before")]
+  command return(workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber) by user, plugin {}
+
+  [partial("the Factory tells its boards and where the cards of the tasks stand, on each change and every 30"
+      "seconds; a card that ended gives its task the end")]
+  command board_sync(epoch: Count, seq: Count, asOf: Time, boards: list of BoardId, cards: list of CardId)
+    by plugin {}
+
   block release_claim(task: Task, why: MoveWhy, failure: Text?) "back to the user" {
     if task.claimed_by != Owner(kind = you) {
-      add OwnerMove(owner = Owner(kind = you), at = now, why = why, failure = failure) to task.owners
+      add OwnerMove(owner = Owner(kind = you), at = now, why, failure) to task.owners
     }
     set task.last_claimed_by = task.claimed_by
     set task.claimed_by = none
@@ -405,7 +449,7 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
 
   block changed(task: Task, kind: ChangeKind) {
     do stamp(task)
-    emit backlog.changed(workspace = task.workspace, id = task.number, kind = kind)
+    emit backlog.changed(workspace = task.workspace, id = task.number, kind)
   }
 
   block stamp(task: Task) {
@@ -438,7 +482,7 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
 
   block give_back(workspace: WorkspaceId, session: SessionId) {
     for each t in Task where t.workspace = workspace and t.status = in_progress {
-      if t.claimed_by = Owner(kind = agent_session, session = session) {
+      if t.claimed_by = Owner(kind = agent_session, session) {
         let back = t.back_to
         do release_claim(t, stopped)
         set t.status = back

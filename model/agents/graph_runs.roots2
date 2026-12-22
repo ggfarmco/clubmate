@@ -203,9 +203,9 @@ module GraphRuns "one run of a graph: what fires next, and where it waits for yo
     ask Graphs.ready(workspace, starter, place, graph) { done(spec, folder, hash) goes on }
     let last = first(r in Run: r.workspace = workspace and r.spec.name = graph and r.newest)
     create run: Run in running {
-      id = new GraphRunId; workspace = workspace; spec = spec; hash = hash; input = input
+      id = new GraphRunId; workspace; spec; hash; input
       number = if last != none then last.number + 1 else 1
-      folder = folder; starter = starter; started_at = now
+      folder; starter; started_at = now
     }
     for each n in spec.nodes { do fill(run, n) if n.kind = session }
     do connect(run)
@@ -217,7 +217,7 @@ module GraphRuns "one run of a graph: what fires next, and where it waits for yo
       done(session) goes on
     }
     reject invalid if a Seat of (run.id, n.id) exists
-    create s: Seat { run = run.id; node = n.id; session = session }
+    create s: Seat { run = run.id; node = n.id; session }
   }
 
   block connect(run: Run) "Clubmate itself fires an edge of a step, and one with a cap; a trigger the rest" {
@@ -237,7 +237,7 @@ module GraphRuns "one run of a graph: what fires next, and where it waits for yo
     set run.moves = run.moves + 1
     let id = MoveKey(run = run.id, number = run.moves)
     reject invalid if a Move of id exists
-    create m: Move in due { id = id; node = node; at = now }
+    create m: Move in due { id; node; at = now }
     m becomes open if prompted
   }
 
@@ -246,7 +246,7 @@ module GraphRuns "one run of a graph: what fires next, and where it waits for yo
     let id = MoveKey(run = run.id, number = run.moves)
     let w = Wire of (run.id, e.number)
     reject invalid if a Move of id exists or w = none
-    create m: Move in due { id = id; node = e.to; edge = e.number; at = now }
+    create m: Move in due { id; node = e.to; edge = e.number; at = now }
     m becomes open if w.trigger != none
   }
 
@@ -398,7 +398,7 @@ module GraphRuns "one run of a graph: what fires next, and where it waits for yo
     let to_asks = question and any(e in run.spec.edges: e.from = m.node and e.on = asks)
     let broke = state = failed or closed and run is stopped
     let on = if broke then error else if to_asks then asks else done
-    set m.result = Result(on = on, word = "", tail = reply)
+    set m.result = Result(on, word = "", tail = reply)
     m becomes ended
     if run is running {
       set run.turns = run.turns + 1 if counts

@@ -79,18 +79,18 @@ module CompanionNotices "pushes, the live activity and the inbox on the phone" i
     ignore if a Notice of id exists
     do trim()
     create n: Notice {
-      id = id
-      workspace = workspace
-      session = session
-      collapse = collapse
-      title = title
-      message = message
-      kind = kind
-      request = request
-      at = at
+      id
+      workspace
+      session
+      collapse
+      title
+      message
+      kind
+      request
+      at
       unread = yes
-      from_agent = from_agent
-      always = always
+      from_agent
+      always
     }
     if always or session = none {
       do alert(n, quiet)

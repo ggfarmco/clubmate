@@ -101,7 +101,7 @@ module Tasks "one change over several repositories, and the repositories of a wo
       if a Task of me exists {
         set (Task of me).slug = slug
       } else {
-        create t: Task { owner = me; workspace = workspace; slug = slug; at = now }
+        create t: Task { owner = me; workspace; slug; at = now }
       }
       for each p in repos { do declare(me, p) }
     }
@@ -183,7 +183,7 @@ module Tasks "one change over several repositories, and the repositories of a wo
     for each w in repos {
       if w.path = none or w.path not in folders {
         create n: Wish in pending {
-          id = new WishId; request = id; workspace = workspace; path = w.path; url = w.url; reason = w.reason
+          id = new WishId; request = id; workspace; path = w.path; url = w.url; reason = w.reason
         }
         [inherited("only when the user turned AFK mode on, in the owner itself")]
         do add_folder(n, w.path, yes) if afk and w.path != none
@@ -192,7 +192,7 @@ module Tasks "one change over several repositories, and the repositories of a wo
     for each w in Wish where request = id and state = connected { remove Wish of w.id }
     let waits = any(w in Wish: w.request = id)
     let top = if parent_open and parent != none then parent else me
-    if waits { create q: ConnectRequest { id = id; owner = top; workspace = workspace; at = now } }
+    if waits { create q: ConnectRequest { id; owner = top; workspace; at = now } }
     do tell_outcomes()
     return request = if waits then id else none, pending = waits
   }
@@ -237,7 +237,7 @@ module Tasks "one change over several repositories, and the repositories of a wo
     ask Work.in_use(workspace, path) {
       uses(blockers, jobs, last) goes on; not_a_folder, no answer { reject not_a_folder }
     }
-    if last or count(blockers) > 0 { return removed = no, last = last, blockers = blockers, jobs = jobs }
+    if last or count(blockers) > 0 { return removed = no, last, blockers, jobs }
     reject cron_unreadable if jobs = none
     ask Work.pause_jobs(workspace, path) { paused goes on; failed, no answer { reject unavailable } }
     ask Workspaces.remove_folder(workspace, path) [within 10 seconds, once] {
@@ -247,7 +247,7 @@ module Tasks "one change over several repositories, and the repositories of a wo
         reject not_removed
       }
     }
-    return removed = yes, last = no, blockers = (), jobs = jobs
+    return removed = yes, last = no, blockers = (), jobs
   }
 
   [partial("opens on the Mac the sheet that asks before a folder goes; worktrees that the user ticks go too")]
@@ -258,7 +258,7 @@ module Tasks "one change over several repositories, and the repositories of a wo
   block declare(owner: SessionId, p: Plan) "a repo that is known keeps its state" {
     if no Repo of (owner, p.repo) exists {
       create new_one: Repo in waits {
-        owner = owner; path = p.repo; order = p.order; lands_by = p.lands_by; source = p.source
+        owner; path = p.repo; order = p.order; lands_by = p.lands_by; source = p.source
       }
     }
     let r = Repo of (owner, p.repo)

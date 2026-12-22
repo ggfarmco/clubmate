@@ -25,11 +25,11 @@
 
 | Module | What it is | Classes | Actions | Asks | Listens to | Emits |
 |---|---|---|---|---|---|---|
-| [Agents](agents/sessions.roots2) | the agent sessions: how one starts, what it is, what it waits for | 1 | 31 | Landing (finish_default); SecretAccess (caller_token); SecretStore (env_names); Turns (drop, first_prompt, forget, go_on, handed_off); Workspaces (require); Worktrees (worktree_remove) | `Workspaces.workspace.deleted`, `Workspaces.workspace.updated` | `agents.changed`, `agents.session_started`, `agents.successor` |
+| [Agents](agents/sessions.roots2) | the agent sessions: how one starts, what it is, what it waits for | 1 | 33 | Landing (finish_default); SecretAccess (caller_token); SecretStore (env_names); Turns (drop, first_prompt, forget, go_on, handed_off); Workspaces (require); Worktrees (worktree_remove) | `Workspaces.workspace.deleted`, `Workspaces.workspace.updated` | `agents.changed`, `agents.session_started`, `agents.successor` |
 | [SessionPicks](agents/session_picks.roots2) | what the user picks around the sessions: one of the list, a folder, a model, a setup | 0 | 18 | — | — | — |
 | [Turns](agents/turns.roots2) | a prompt, the turn it starts and what follows when it ends | 5 | 25 | Agents (card_lands, child_ended, facts, hears_end, hears_requests, may_prompt, must_be_below, stopped, turn_began, turn_finished); Asides (user_wrote); AskDocs (user_wrote); Gates (turn_began, turn_ends); Limits (turn_began, turn_ended); Notify (post); OpenItems (take_refused, user_wrote); Requests (cancel_all, forget) | — | `agents.progress`, `agents.turn` |
 | [Requests](agents/requests.roots2) | what an agent asks while it works: a permission, or a question to the user | 1 | 7 | Agents (answered, facts, must_be_below, waiting); SecretCards (answered, went); Turns (users_now, waits) | `Agents.agents.changed` | — |
-| [Limits](agents/limits.roots2) | the usage limits of the providers, waiting for a reset, and work at night | 4 | 8 | Agents (facts); Cron (add, delete); Turns (tell) | — | — |
+| [Limits](agents/limits.roots2) | the usage limits of the providers, waiting for a reset, and work at night | 4 | 9 | Agents (facts); Cron (add, delete); Turns (tell) | — | — |
 | [Hub](agents/hub.roots2) | one conversation of the agents that work side by side | 5 | 8 | Turns (pass_on) | — | — |
 | [Asides](agents/asides.roots2) | a side question about a session, answered apart from it | 2 | 7 | Agents (delete, may_prompt); AskDocs (ask_doc_event); Turns (pass_on) | `Agents.agents.changed` | — |
 | [OpenItems](agents/open_items.roots2) | what an agent leaves for the user: open items and offers | 2 | 15 | Agents (card_waits, facts); Backlog (add); SecretStore (request_open); Turns (pass_on) | `Agents.agents.changed`, `Turns.agents.turn` | — |
@@ -50,7 +50,7 @@
 |---|---|---|---|---|---|---|
 | [Boards](factory/boards.roots2) | boards: the columns, the steps, the allowed moves and what starts by itself | 3 | 17 | Cards (board_changed, must_keep); Executor (deliver, run_of, start); Team (known, unfilled) | `Executor.run.ended` | `board.changed` |
 | [Team](factory/team.roots2) | the agents of the Factory: who takes which roles, and what each one has learned | 1 | 11 | Boards (agent_in_use, fills_no_role); CardGates (agent_in_use); Memory (apply); StepRuns (agent_in_use, runs_as) | — | — |
-| [Cards](factory/cards.roots2) | cards: the work that moves over a board, step by step | 2 | 24 | Backlog (close, get, update); Boards (default_board, read, take_intake); CardGates (drop); StepRuns (holds, now_on, release, tell); Team (must_have_taker); Threads (mark, moved); Ui (focus); WayToMain (forget, go) | — | `card.done`, `card.moved`, `card.queued` |
+| [Cards](factory/cards.roots2) | cards: the work that moves over a board, step by step | 2 | 25 | Backlog (close, get, update); Boards (default_board, read, take_intake); CardGates (drop); StepRuns (holds, now_on, release, tell); Team (must_have_taker); Threads (mark, moved); Ui (focus); WayToMain (forget, go) | — | `card.done`, `card.moved`, `card.queued` |
 | [Threads](factory/threads.roots2) | the thread of a card: moves, posts, verdicts, marks and sent reviews | 1 | 10 | Boards (read); CardGates (resume, send_back); Cards (outside_wake, read); Executor (tree); Nvim (diffview); StepRuns (wake, works_on) | — | — |
 | [StepRuns](factory/step_runs.roots2) | the pull of cards: which agent runs which step, and what becomes of the run | 2 | 13 | Boards (read); CardGates (advance, answered, drop_questions, no_question, open_question); Cards (add_conditions, hold, latest, read, set_status, waiting_cards); Executor (deliver, run_of, show, start, state_of); Retros (is_retro_of); Team (takers); Threads (brief, mark, note); WayToMain (not_landing) | `Boards.board.changed`, `Cards.card.queued`, `Executor.run.answered`, `Executor.run.asks`, `Executor.run.ended`, `Executor.run.failed`, `Executor.run.limit_over`, `Executor.run.limited`, `claim.freed`, `step.wanted` | `claim.freed`, `step.wanted` |
 | [CardGates](factory/card_gates.roots2) | where a card waits for a verdict or an answer | 1 | 17 | Boards (read); Cards (add_conditions, enter, read, round, set_status); Executor (answer, run_of, start, state_of); Team (question_fallback, runner); Threads (mark, note, verdict_entry); WayToMain (go, mark_read) | `Executor.run.ended`, `Executor.run.failed` | `gate.waits` |
@@ -91,7 +91,7 @@
 
 | Module | What it is | Classes | Actions | Asks | Listens to | Emits |
 |---|---|---|---|---|---|---|
-| [Backlog](plugins/backlog.roots2) | the tasks of a workspace, and who works on each | 1 | 12 | Agents (new) | `Agents.agents.changed`, `Workspaces.workspace.deleted` | `backlog.changed` |
+| [Backlog](plugins/backlog.roots2) | the tasks of a workspace, and who works on each | 1 | 18 | Agents (new) | `Agents.agents.changed`, `Workspaces.workspace.deleted` | `backlog.changed` |
 
 ## plugin CronPlugin
 

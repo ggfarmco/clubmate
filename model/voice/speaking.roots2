@@ -55,7 +55,7 @@ module Speaking "the mouth of the voice mode: what is said aloud, and what stops
     ask Conversation.from_owner(caller.plugin != none)
     set speech.began_at = now if speech.began_at = none and offset = 0
     ask Speaker.read(speech.id, offset) {
-      audio(pcm, next, done) { return pcm = pcm, next = next, done = done }
+      audio(pcm, next, done) { return pcm, next, done }
       failed(why) {
         ask Conversation.failed(why) if Aloud.speech = speech.id
         return pcm = "", next = offset, done = yes
@@ -156,7 +156,7 @@ module Speaking "the mouth of the voice mode: what is said aloud, and what stops
       "what a turn ended with; kept while Clubmate is not the active app" {
     ask Conversation.conversation() { done(seen) goes on }
     if seen.paused {
-      set Aloud.kept = Line(text = text, then_listen = then_listen)
+      set Aloud.kept = Line(text, then_listen)
     } else {
       do say_now(text, then_listen)
     }
@@ -168,7 +168,7 @@ module Speaking "the mouth of the voice mode: what is said aloud, and what stops
       ask Conversation.listens_now(no) if then_listen
     } else {
       do silence()
-      create s: Speech { id = new SpeechId; text = text; then_listen = then_listen }
+      create s: Speech { id = new SpeechId; text; then_listen }
       set Aloud.speech = s.id
       ask Speaker.speak(s.id, text) {
         started { ask Conversation.speaks() }

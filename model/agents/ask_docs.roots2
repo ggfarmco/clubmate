@@ -95,8 +95,8 @@ module AskDocs "documents an agent shows: questions with evidence, quizzes, guid
     reject no_path if path = none
     ask Pages.read(id, path) { page(heading, questions) goes on; bad, no answer { reject bad_page } }
     create d: Doc in waiting {
-      id = new AskId; session = id; path = path; title = if title != none then title else heading
-      questions = questions; comments = (); at = now
+      id = new AskId; session = id; path; title = if title != none then title else heading
+      questions; comments = (); at = now
     }
     for each old in Doc where session = id and state = waiting and doc.id != d.id { do replace(old, d) }
     do needs(d)
@@ -148,14 +148,14 @@ module AskDocs "documents an agent shows: questions with evidence, quizzes, guid
     reject no_question if type = none or question = none
     reject bad_options if type = choice and count(options) not in (2, 3, 4)
     let shown = if file != none and from != none and to != none
-      then Excerpt(file = file, commit = commit, from = from, to = to) else none
+      then Excerpt(file, commit, from, to) else none
     reject needs_excerpt if type in (line, range) and shown = none
     reject excerpt_too_long if shown != none and (shown.to < shown.from or shown.to > shown.from + 79)
     reject no_key if type = line and count(lines) = 0 or type = range and count(lines) != 2
       or type in (value_of, choice) and count(accept) = 0
     create q: Quiz in waiting {
-      id = new QuizId; session = caller.session; kind = type; question = question; concept = concept
-      excerpt = shown; lines = lines; accept = accept; options = options; why = why; ref = ref
+      id = new QuizId; session = caller.session; kind = type; question; concept
+      excerpt = shown; lines; accept; options; why; ref
     }
     ask Agents.card_waits(q.session, "quiz", yes)
     return request = q.id, status = q.state
@@ -216,7 +216,7 @@ module AskDocs "documents an agent shows: questions with evidence, quizzes, guid
     }
     reject no_title if title = none
     remove Tour of id if a Tour of id exists
-    create t: Tour { session = id; step = before + 1; title = title; check = check }
+    create t: Tour { session = id; step = before + 1; title; check }
     return n = before + 1, ended = no
   }
 
@@ -256,7 +256,7 @@ module AskDocs "documents an agent shows: questions with evidence, quizzes, guid
       no answer { reject unavailable }
     }
     remove KeptDoc of (session, path) if a KeptDoc of (session, path) exists
-    create k: KeptDoc { session = session; path = path; title = title; at = now }
+    create k: KeptDoc { session; path; title; at = now }
     return queued = yes, unseen = yes
   }
 

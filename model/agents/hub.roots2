@@ -65,7 +65,7 @@ module Hub "one conversation of the agents that work side by side" in plugins {
     at: Time
     woke: list of SessionId
     deferred: list of SessionId
-    line: Line = Line(number = number, from = from, title = title, text = text, at = at)
+    line: Line = Line(number, from, title, text, at)
   }
 
   record Reader "what a session was told" {
@@ -107,29 +107,29 @@ module Hub "one conversation of the agents that work side by side" in plugins {
       member(who) goes on
       outsider { reject not_a_member }
     }
-    let room = Room(workspace = workspace, root = if channel = family then who.root else none)
+    let room = Room(workspace, root = if channel = family then who.root else none)
     ask Roster.mentioned(room, text) {
       members(all) goes on
       stranger { reject not_in_channel }
     }
-    create log: Log { workspace = workspace } unless a Log of workspace exists
+    create log: Log { workspace } unless a Log of workspace exists
     let number = (Log of workspace).last + 1
     set (Log of workspace).last = number
     do prune(workspace, number)
-    let id = MessageKey(workspace = workspace, number = number)
+    let id = MessageKey(workspace, number)
     reject invalid if a Message of id exists
     create m: Message {
-      id = id
-      room = room
+      id
+      room
       from = who.session
       title = who.title
-      text = text
+      text
       at = now
       woke = ()
       deferred = ()
     }
     for each t in all.members { do wake(m, t.session) if t.session != who.session }
-    return number = number, woke = m.woke, deferred = m.deferred
+    return number, woke = m.woke, deferred = m.deferred
   }
 
   command hub_read(workspace: WorkspaceId, channel: Channel [default family], since: Count?,
@@ -138,7 +138,7 @@ module Hub "one conversation of the agents that work side by side" in plugins {
       member(who) goes on
       outsider { reject not_a_member }
     }
-    let here = Room(workspace = workspace, root = if channel = family then who.root else none)
+    let here = Room(workspace, root = if channel = family then who.root else none)
     if since = none {
       let newest = Message where room = here
         and count(m in Message: m.room = here and m.number > message.number) < limit
@@ -155,7 +155,7 @@ module Hub "one conversation of the agents that work side by side" in plugins {
       member(who) goes on
       outsider { reject not_a_member }
     }
-    let room = Room(workspace = workspace, root = if channel = family then who.root else none)
+    let room = Room(workspace, root = if channel = family then who.root else none)
     ask Roster.members(room) { listed(all) goes on }
     return members = all.members
   }
@@ -165,8 +165,8 @@ module Hub "one conversation of the agents that work side by side" in plugins {
       member(who) goes on
       outsider { reject not_a_member }
     }
-    let own = Room(workspace = workspace, root = who.root)
-    let common = Room(workspace = workspace)
+    let own = Room(workspace, root = who.root)
+    let common = Room(workspace)
     let reader = Reader of session
     let seen = if reader != none then reader.seen else none
     let missed = if reader != none then reader.missed else ()
@@ -214,12 +214,12 @@ module Hub "one conversation of the agents that work side by side" in plugins {
 
   command neighbours_told(session: SessionId, neighbour: SessionId, file: FilePath) "the text reached it" {
     if no Told of (session, neighbour, file) exists {
-      create t: Told { session = session; neighbour = neighbour; file = file }
+      create t: Told { session; neighbour; file }
     }
   }
 
   block reader_of(session: SessionId) {
-    create r: Reader { session = session; missed = (); earlier = () } unless a Reader of session exists
+    create r: Reader { session; missed = (); earlier = () } unless a Reader of session exists
   }
 
   block wake(m: Message, target: SessionId) {
@@ -251,7 +251,7 @@ module Hub "one conversation of the agents that work side by side" in plugins {
   }
 
   block prune(workspace: WorkspaceId, last: Count) {
-    let everyone = Room(workspace = workspace)
+    let everyone = Room(workspace)
     for each m in Message where message.room.workspace = workspace {
       remove Message of m.id if m.number + 1000 <= last or m.room = everyone and m.at + 7 days <= now
     }

@@ -88,7 +88,7 @@ module Threads "the thread of a card: moves, posts, verdicts, marks and sent rev
 
   block add_entry(id: EntryId, card: CardId, kind: EntryKind, text: Text) {
     if no Entry of id exists {
-      create added: Entry { id = id; card = card; at = now; by = caller.session; kind = kind; text = text }
+      create added: Entry { id; card; at = now; by = caller.session; kind; text }
     }
   }
 
@@ -108,8 +108,8 @@ module Threads "the thread of a card: moves, posts, verdicts, marks and sent rev
 
   command moved(card: CardId, source: StepId, target: StepId, why: Text?) {
     create added: Entry {
-      id = new EntryId; card = card; at = now; by = caller.session; kind = move
-      text = if why != none then why else ""; source = source; target = target
+      id = new EntryId; card; at = now; by = caller.session; kind = move
+      text = if why != none then why else ""; source; target
     }
   }
 

@@ -75,7 +75,7 @@ module Terminals "the terminals the user opens in a workspace, each with an id t
       create t: Terminal {
         session = shell
         id = shell
-        workspace = workspace
+        workspace
         title = name
         directory = dir
         root = belongs
@@ -130,7 +130,7 @@ module Terminals "the terminals the user opens in a workspace, each with an id t
       return busy = no, process = ""
     } else {
       ask Tree.newest_under_shell(t.session) [unbounded, once] {
-        found(process) { return busy = yes, process = process }
+        found(process) { return busy = yes, process }
         nothing { return busy = no, process = "" }
       }
     }
@@ -158,7 +158,7 @@ module Terminals "the terminals the user opens in a workspace, each with an id t
 
   block select(workspace: WorkspaceId, session: TerminalId) {
     remove Selection of workspace if a Selection of workspace exists
-    create s: Selection { workspace = workspace; session = session }
+    create s: Selection { workspace; session }
   }
 
   block offer(session: SessionId) "the terminal runs even when the card fails" {

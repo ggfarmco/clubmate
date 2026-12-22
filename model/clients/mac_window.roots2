@@ -267,7 +267,7 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
 
   block open(workspace: WorkspaceId) "where it is open, else as a tab of the window used last" {
     if no View of workspace exists {
-      create v: View { workspace = workspace; shown = (); spots = (); sidebar_hidden = (); chat_hidden = () }
+      create v: View { workspace; shown = (); spots = (); sidebar_hidden = (); chat_hidden = () }
       add "wiki" to v.chat_hidden
     }
     let holds = first(w in Window: workspace in w.workspaces)
@@ -317,7 +317,7 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
   block put(view: View, pane: Pane) "the keys go there" {
     let old = view.spot
     if old != none { remove old from view.spots }
-    add Spot(plugin = view.front, pane = pane) to view.spots
+    add Spot(plugin = view.front, pane) to view.spots
     emit window.turned(workspace = view.workspace)
   }
 

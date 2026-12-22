@@ -49,9 +49,9 @@ module Commands "the commands of the core and of plugins: who may run one, and w
       do must_be_in(workspaceId, session, c.read_only)
     }
     if by_agent and c.destructive {
-      ask Clients.approve(if c.app_wide then none else workspaceId, c.id, Payload(args = args))
+      ask Clients.approve(if c.app_wide then none else workspaceId, c.id, Payload(args))
     }
-    if c.plugin != none { ask Plugins.call(c.plugin, command_run, Payload(args = args)) }
+    if c.plugin != none { ask Plugins.call(c.plugin, command_run, Payload(args)) }
   }
 
   block must_be_in(workspace: WorkspaceId, session: SessionId, read_only: Flag) "or it reads, from Home" {
@@ -72,7 +72,7 @@ module Commands "the commands of the core and of plugins: who may run one, and w
     for each c in Command where topic in command.handles {
       if c.plugin != none {
         ask Plugins.must_be_on(c.plugin) {
-          done { ask Plugins.call(c.plugin, command_run, Payload(args = args)) }
+          done { ask Plugins.call(c.plugin, command_run, Payload(args)) }
           off { change nothing }
         }
       }

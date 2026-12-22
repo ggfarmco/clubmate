@@ -224,7 +224,7 @@ module OpenItems "what an agent leaves for the user: open items and offers" in p
   command take_refused(session: SessionId): Words
       "Turns: a turn starts, and its prompt begins with `None of these: …`" {
     ask Wording.refused(session) {
-      text(words) { return words = words }
+      text(words) { return words }
     }
     for each i in Item where i.session = session and state in (refused, answered) { set i.told = yes }
   }
@@ -243,11 +243,11 @@ module OpenItems "what an agent leaves for the user: open items and offers" in p
     ask Agents.facts(session) { done(closed) goes on }
     reject closed if closed
     create o: Offer in offered {
-      session = session
-      tool = tool
-      label = label
-      detail = detail
-      request = request
+      session
+      tool
+      label
+      detail
+      request
       at = now
     }
     if tool = "browser_handoff" { ask Agents.card_waits(session, "browser_handoff", yes) }
@@ -314,8 +314,8 @@ module OpenItems "what an agent leaves for the user: open items and offers" in p
 
   block post(session: SessionId, workspace: WorkspaceId, new_one: NewItem, for_parent: Flag) {
     create i: Item in on_card {
-      session = session
-      workspace = workspace
+      session
+      workspace
       kind = new_one.kind
       header = new_one.header
       text = new_one.text

@@ -25,7 +25,7 @@ module WayToMain "how a finished card's branch gets to the base, and how it is t
       done(workspace) goes on
     }
     remove Landing of card
-    create added: Landing { card = card; workspace = workspace; gateless = gateless }
+    create added: Landing { card; workspace; gateless }
     ask Cards.set_status(card, queued)
   }
 
@@ -179,7 +179,7 @@ module WayToMain "how a finished card's branch gets to the base, and how it is t
     let at_step = first(s in setup.steps: s.id = step)
     ignore unless is_open and at_step != none and at_step.gate != none and at_step.gate.final
     if no Landing of card exists {
-      create found: Landing { card = card; workspace = workspace; gateless = no }
+      create found: Landing { card; workspace; gateless = no }
     }
     let landing = Landing of card
     if landing != none {

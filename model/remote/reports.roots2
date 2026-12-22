@@ -60,7 +60,7 @@ module Reports "reports of bugs: this Mac sends its own, and the developer's Mac
   command install_key(): InstallKey "RelayAccount: the key that names this install; made at the first use" {
     let key = if Install.key = none then new SigningKey else Install.key
     set Install.key = key
-    return key = key
+    return key
   }
 
   command report_upload(path: FilePath): Filed "Upload problem report" by user {
@@ -79,7 +79,7 @@ module Reports "reports of bugs: this Mac sends its own, and the developer's Mac
     ask RelayAccount.target() { done(token) goes on }
     ask PushRelay.file_report(key, token, text, bundle = bundle,
       bytes = bytes) [within 2 minutes, once] {
-      done(id) { return id = id }
+      done(id) { return id }
       banned { reject banned with "this Mac is blocked from sending reports" }
       too_many { reject too_many with "too many reports, try again later" }
       full { reject full with "the report server is full" }
@@ -144,7 +144,7 @@ module Reports "reports of bugs: this Mac sends its own, and the developer's Mac
     }
     ask Disk.unpack(r.id, bundle) {
       at(path) goes on
-      unsafe(why) { create n: Rejected { id = r.id; why = why; at = now } }
+      unsafe(why) { create n: Rejected { id = r.id; why; at = now } }
       failed(why) { reject failed with why }
     }
     create n: Report {
@@ -153,7 +153,7 @@ module Reports "reports of bugs: this Mac sends its own, and the developer's Mac
       trusted = r.trusted
       mac = r.mac
       key = r.key
-      path = path
+      path
       text = r.text
       summary = r.summary
     }

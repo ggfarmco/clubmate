@@ -87,7 +87,7 @@ module Endings "how a session goes on elsewhere and how a task is put away" in p
       no_task { reject no_task }
       unreadable(why) { reject unavailable with why }
     }
-    return seen = seen, held = held
+    return seen, held
   }
 
   [partial("answers what closed, went, stayed and why; the same `key` again answers the first result; a second"
@@ -151,7 +151,7 @@ module Endings "how a session goes on elsewhere and how a task is put away" in p
         do take_along(session, next, text)
       }
     } else if (full or done) and not kept {
-      create n: HandoffNotes { session = session }
+      create n: HandoffNotes { session }
       ask Turns.tell(session,
         "[Clubmate handoff notes] When this turn ends Clubmate hands this session off to a fresh one.")
     }

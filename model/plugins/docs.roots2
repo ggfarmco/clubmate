@@ -69,14 +69,14 @@ module Docs "documents, plans and pages shown beside the work" in plugins {
       gated: Flag? "a replay of a held open"): Opened "Open doc" by user, agent, plugin {
     reject invalid if gated != none and caller.plugin != PluginId("agents")
     let by = if session = none then caller.session else session
-    ask Files.resolve(DocRef(workspace = workspace, path = path, session = by)) {
+    ask Files.resolve(DocRef(workspace, path, session = by)) {
       found(real) goes on
       outside { reject not_in_workspace }
       not_a_document { reject not_a_document }
       too_large { reject too_large }
       missing { reject not_found }
     }
-    let doc = Shown(workspace = workspace, path = real, session = by)
+    let doc = Shown(workspace, path = real, session = by)
     if caller.session = none or gated != none {
       do put_up(doc, tell = gated != none)
     } else {
@@ -97,14 +97,14 @@ module Docs "documents, plans and pages shown beside the work" in plugins {
       gated: Flag?): Opened "Present doc" by user, agent, plugin {
     reject invalid if gated != none and caller.plugin != PluginId("agents")
     let by = if session = none then caller.session else session
-    ask Files.resolve(DocRef(workspace = workspace, path = path, session = by)) {
+    ask Files.resolve(DocRef(workspace, path, session = by)) {
       found(real) goes on
       outside { reject not_in_workspace }
       not_a_document { reject not_a_document }
       too_large { reject too_large }
       missing { reject not_found }
     }
-    let doc = Shown(workspace = workspace, path = real, session = by, title = title)
+    let doc = Shown(workspace, path = real, session = by, title)
     if caller.session = none or gated != none {
       do offer(doc)
     } else {
@@ -119,7 +119,7 @@ module Docs "documents, plans and pages shown beside the work" in plugins {
   }
 
   command read(workspace: WorkspaceId, path: FilePath): Read "Read doc" by user, plugin {
-    ask Files.resolve(DocRef(workspace = workspace, path = path)) {
+    ask Files.resolve(DocRef(workspace, path)) {
       found(real) goes on
       outside { reject not_in_workspace }
       not_a_document { reject not_a_document }
@@ -128,14 +128,14 @@ module Docs "documents, plans and pages shown beside the work" in plugins {
     }
     ask Files.render(real) { page(title, html, kind) goes on }
     do watch(workspace, real)
-    return path = real, title = title, html = html, rev = (Watched of (workspace, real)).rev,
-      kind = kind
+    return path = real, title, html, rev = (Watched of (workspace, real)).rev,
+      kind
   }
 
   command list(workspace: WorkspaceId, session: SessionId?, ifNoneMatch: Text?,
       since: Text?): Listed "List docs" by user, plugin {
-    ask Files.list(DocSet(workspace = workspace, session = session)) {
-      listed(docs, truncated) { return docs = docs, truncated = truncated }
+    ask Files.list(DocSet(workspace, session)) {
+      listed(docs, truncated) { return docs, truncated }
     }
   }
 
@@ -170,7 +170,7 @@ module Docs "documents, plans and pages shown beside the work" in plugins {
 
   block watch(workspace: WorkspaceId, path: FilePath) {
     if no Watched of (workspace, path) exists {
-      create doc: Watched { workspace = workspace; path = path }
+      create doc: Watched { workspace; path }
     }
   }
 

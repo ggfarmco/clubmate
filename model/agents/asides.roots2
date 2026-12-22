@@ -125,7 +125,7 @@ module Asides "a side question about a session, answered apart from it" in plugi
         no answer { reject unavailable }
       }
       reject fork_unsupported if an Aside of copy exists
-      create a: Aside in ready { session = copy; parent = session; anchor = anchor; at = now }
+      create a: Aside in ready { session = copy; parent = session; anchor; at = now }
       return session = copy, reopened = no
     }
   }
@@ -161,7 +161,7 @@ module Asides "a side question about a session, answered apart from it" in plugi
       set (Draft of session).text = words
       set (Draft of session).rev = (Draft of session).rev + 1
     } else {
-      create d: Draft { session = session; text = words }
+      create d: Draft { session; text = words }
     }
   }
 

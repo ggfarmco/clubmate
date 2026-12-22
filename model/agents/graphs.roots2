@@ -117,7 +117,7 @@ module Graphs "graphs of agent steps the user writes once and runs often" in plu
     }
     reject changed_since_shown if g.hash != none and hash != none and hash != g.hash
     if g.hash != none and no Trust of (g.repo, g.hash) exists {
-      create t: Trust { repo = g.repo; hash = g.hash; graph = graph; at = now }
+      create t: Trust { repo = g.repo; hash = g.hash; graph; at = now }
     }
   }
 

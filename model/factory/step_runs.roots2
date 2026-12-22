@@ -82,7 +82,7 @@ module StepRuns "the pull of cards: which agent runs which step, and what become
         each(p in Past where past.agent = agent: p.card)) {
       done(card) goes on
     }
-    return card = card
+    return card
   }
 
   command release(card: CardId) "the step's run no longer holds the card, and has not ended the step" {
@@ -114,7 +114,7 @@ module StepRuns "the pull of cards: which agent runs which step, and what become
   block free(card: CardId) {
     if a Claim of card exists {
       remove Claim of card
-      emit claim.freed(card = card)
+      emit claim.freed(card)
     }
   }
 
@@ -127,7 +127,7 @@ module StepRuns "the pull of cards: which agent runs which step, and what become
     for each key in each(p in Past where past.card = card and past.step = step: p.run) { remove Past of key }
     if no Past of run exists {
       create kept: Past {
-        run = run; card = card; step = step; agent = agent; runtime = runtime; at = now
+        run; card; step; agent; runtime; at = now
       }
     }
   }
@@ -165,7 +165,7 @@ module StepRuns "the pull of cards: which agent runs which step, and what become
     ask Cards.read(card) {
       done(step, status) goes on
     }
-    return step = step, status = status
+    return step, status
   }
 
   block pull_one(card: CardId) "start the step of one card that waits" {
@@ -220,7 +220,7 @@ module StepRuns "the pull of cards: which agent runs which step, and what become
           let open = first(p in Past: p.card = card and p.step = step.id and p.agent = taker.agent
             and p.runtime = taker.runtime and not p.ended)
           create claimed: Claim {
-            card = card; run = if open != none then open.run else new RunId; step = step.id
+            card; run = if open != none then open.run else new RunId; step = step.id
             agent = taker.agent; runtime = taker.runtime; model = taker.model; effort = taker.effort
           }
           ask Cards.set_status(card, working)
@@ -288,7 +288,7 @@ module StepRuns "the pull of cards: which agent runs which step, and what become
     ask Cards.waiting_cards() {
       done(cards) goes on
     }
-    for each card in cards { emit step.wanted(card = card) }
+    for each card in cards { emit step.wanted(card) }
   }
 
   policy follow "what a run tells changes its card" {

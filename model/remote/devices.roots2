@@ -45,7 +45,7 @@ module Devices "the phones and tablets that are paired with this Mac" in plugins
     id: Text = unstated "random letters, made once"
     name: Text? "none: the name macOS gives it"
     colour: Colour?
-    identity: Identity = Identity(id = id, name = name, colour = colour)
+    identity: Identity = Identity(id, name, colour)
   }
 
   [inherited("of a token, a ticket and a code only the hash is kept, so none can be read again")]
@@ -157,7 +157,7 @@ module Devices "the phones and tablets that are paired with this Mac" in plugins
         }
       }
     }
-    return code = code, until = until, relay = url != none
+    return code, until, relay = url != none
   }
 
   command offer(): State "the row under the first finished turn asks to pair a phone" by user {
@@ -205,19 +205,19 @@ module Devices "the phones and tablets that are paired with this Mac" in plugins
     do hang_up_on(id)
     remove Device of id if a Device of id exists
     create d: Device {
-      id = id
-      name = name
-      model = model
+      id
+      name
+      model
       paired_at = now
       last_seen = now
-      token = token
-      ticket = ticket
+      token
+      ticket
       macs = ()
     }
     do close_code()
     do end_offer()
     do phones_changed()
-    return token = token, ticket = ticket, computer = Computer.identity
+    return token, ticket, computer = Computer.identity
   }
 
   [inherited("a token that no paired phone has: `not_found` here and in each call below, 401 in the code")]
@@ -304,7 +304,7 @@ module Devices "the phones and tablets that are paired with this Mac" in plugins
     for each s in Stream where device = device.id and s.path != path and not s.probe {
       remove Stream of s.id if not probe
     }
-    create s: Stream { id = new StreamId; device = device.id; path = path; probe = probe }
+    create s: Stream { id = new StreamId; device = device.id; path; probe }
     set State.opened = now if not probe
     emit remote.changed() if first_one
     return stream = s.id
@@ -387,7 +387,7 @@ module Devices "the phones and tablets that are paired with this Mac" in plugins
     if a Guess of from exists {
       set (Guess of from).wrong = (Guess of from).wrong + 1
     } else {
-      create g: Guess { from = from; wrong = 1 }
+      create g: Guess { from; wrong = 1 }
     }
     set Pairing.wrong = Pairing.wrong + 1
     do close_code() if Pairing.wrong >= 50

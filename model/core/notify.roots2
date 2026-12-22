@@ -49,10 +49,10 @@ module Notify "notifications: a post is checked, counted against a budget and pu
     reject invalid if collapse != none and collapse != session
     do spend(workspaceId, if own then plugins else others)
     let id = new NotificationId
-    emit notify.posted(id = id, workspace = workspaceId, session = session, collapse = collapse,
-      title = title, message = message, kind = kind, agent = caller.session != none, quiet = quiet,
-      always = always and own, request = request, ts = now)
-    return id = id
+    emit notify.posted(id, workspace = workspaceId, session, collapse,
+      title, message, kind, agent = caller.session != none, quiet,
+      always = always and own, request, ts = now)
+    return id
   }
 
   [inherited("plugins have a budget of their own, so a busy agent never holds back a permission request")]
@@ -60,7 +60,7 @@ module Notify "notifications: a post is checked, counted against a budget and pu
     let spent = Recent where recent.budget = budget
     reject rate_limited with "too many notifications" if count(spent) >= 20
       or count(r in spent: r.workspace = workspace) >= 5
-    create r: Recent { id = new NotificationId; workspace = workspace; budget = budget; at = now }
+    create r: Recent { id = new NotificationId; workspace; budget; at = now }
   }
 
   policy budget {

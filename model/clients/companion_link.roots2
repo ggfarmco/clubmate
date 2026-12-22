@@ -116,10 +116,10 @@ module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps 
       hosts = link.hosts
       port = link.port
       relay_address = link.relay_address
-      choice = choice
-      cursor = cursor
-      token = token
-      ticket = ticket
+      choice
+      cursor
+      token
+      ticket
       paired_at = now
     }
     do watch(c)
@@ -171,11 +171,11 @@ module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps 
     create w: Write {
       id = new PhoneCallId
       mac = mac.id
-      workspace = workspace
-      command = command
-      args = args
+      workspace
+      command
+      args
       files = ()
-      target = target
+      target
       at = now
     }
     if a Live of mac.id exists {
@@ -222,8 +222,8 @@ module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps 
       id = new PhoneCallId
       mac = mac.id
       report = text
-      files = files
-      logs = logs
+      files
+      logs
       target = "report"
       at = now
     }

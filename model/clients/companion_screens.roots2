@@ -56,7 +56,7 @@ module CompanionScreens "which screens of the phone are native and which a plugi
     if a Left of mac exists {
       set (Left of mac).workspace = workspace
     } else {
-      create l: Left { mac = mac; workspace = workspace }
+      create l: Left { mac; workspace }
     }
   }
 
@@ -76,7 +76,7 @@ module CompanionScreens "which screens of the phone are native and which a plugi
   }
 
   block go(mac: PairedMac, workspace: WorkspaceId) {
-    let place = Place(mac = mac, workspace = workspace)
+    let place = Place(mac, workspace)
     set Here.mac = mac
     set Here.workspace = workspace
     set Here.tab = if a LastTab of place exists then (LastTab of place).tab else agents
@@ -100,7 +100,7 @@ module CompanionScreens "which screens of the phone are native and which a plugi
       set Here.tab = tab
       let place = Place(mac = Here.mac, workspace = Here.workspace)
       if a LastTab of place exists { remove LastTab of place }
-      create l: LastTab { id = place; tab = tab }
+      create l: LastTab { id = place; tab }
     }
   }
 
@@ -109,7 +109,7 @@ module CompanionScreens "which screens of the phone are native and which a plugi
     let key = PageKey(mac = Here.mac, workspace = Here.workspace, tab = Here.tab)
     if no Stack of key exists { create s: Stack { id = key; pages = () } }
     let s = Stack of key
-    add Page(n = count(s.pages) + 1, page = page) to s.pages
+    add Page(n = count(s.pages) + 1, page) to s.pages
   }
 
   command back() "the top page goes" by user {
@@ -129,7 +129,7 @@ module CompanionScreens "which screens of the phone are native and which a plugi
       set (Copy of session).opened_at = now
       set (Copy of session).bytes = bytes
     } else {
-      create c: Copy { session = session; mac = Here.mac; bytes = bytes; opened_at = now }
+      create c: Copy { session; mac = Here.mac; bytes; opened_at = now }
     }
     do trim()
   }
@@ -160,7 +160,7 @@ module CompanionScreens "which screens of the phone are native and which a plugi
     do go_last(mac)
     do put(agents)
     if Here.workspace != none {
-      let key = PageKey(mac = mac, workspace = Here.workspace, tab = agents)
+      let key = PageKey(mac, workspace = Here.workspace, tab = agents)
       if a Stack of key exists { remove Stack of key }
     }
   }

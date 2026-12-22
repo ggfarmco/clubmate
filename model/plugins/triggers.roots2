@@ -81,14 +81,14 @@ module Triggers "commands that run when an event happens" in plugins {
     let by_graph = caller.plugin = PluginId("agents")
     create trigger: Trigger {
       id = new TriggerId
-      workspace = workspace
-      name = name
-      on = on
-      match = match
-      command = command
-      args = args
-      limit = limit
-      parallel = parallel
+      workspace
+      name
+      on
+      match
+      command
+      args
+      limit
+      parallel
       owner = if owner = "none" then none else mine
       maker = Maker(session = mine, plugin = if by_graph
         or mine != none then none else caller.plugin)
@@ -198,7 +198,7 @@ module Triggers "commands that run when an event happens" in plugins {
   ) "the core sends every event of the bus" by clubmate {
     ignore unless genuine
     do release(turn_of) if turn_of != none
-    let heard = Heard(topic = topic, seq = seq, payload = payload, emitter = emitter)
+    let heard = Heard(topic, seq, payload, emitter)
     for each trigger in Trigger where trigger.enabled and trigger.workspace = place {
       ask Reader.fits(trigger.on, trigger.match, heard) {
         fits { do admit(trigger, heard, no) }
@@ -266,16 +266,16 @@ module Triggers "commands that run when an event happens" in plugins {
       done(end, reason, busy) goes on
     }
     [inherited("a session that ended its turn by now gets the event at once")]
-    set trigger.held = Held(session = busy, heard = heard) if busy != none
+    set trigger.held = Held(session = busy, heard) if busy != none
     if not again or busy = none {
       do record(trigger,
-        PastRun(at = now, end = end, reason = reason, topic = heard.topic, seq = heard.seq))
+        PastRun(at = now, end, reason, topic = heard.topic, seq = heard.seq))
     }
   }
 
   block skipped(trigger: Trigger, heard: Heard, reason: Text) {
     do record(trigger,
-      PastRun(at = now, end = skipped, reason = reason, topic = heard.topic, seq = heard.seq))
+      PastRun(at = now, end = skipped, reason, topic = heard.topic, seq = heard.seq))
   }
 
   block failed(trigger: Trigger, heard: Heard, why: Text) {

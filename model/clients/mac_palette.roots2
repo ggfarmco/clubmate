@@ -170,7 +170,7 @@ module MacPalette "the palette, the pickers and the shortcuts of the Mac app" in
 
   block open_as(workspace: WorkspaceId, kind: Kind) "in the place of the one that is open" {
     remove Overlay of workspace if a Overlay of workspace exists
-    create o: Overlay { workspace = workspace; kind = kind; rows = (); docs = () }
+    create o: Overlay { workspace; kind; rows = (); docs = () }
   }
 
   block fill(overlay: Overlay) {

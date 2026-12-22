@@ -148,17 +148,17 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
     reject away_limit if not child and by != none and count(away) >= 8
     ask Landing.finish_default() { done(value) goes on }
     create s: Session in idle {
-      id = new SessionId; workspace = workspace; worktree = folder; new_branch = branch; agent = chosen
+      id = new SessionId; workspace; worktree = folder; new_branch = branch; agent = chosen
       title = if title != none then title else ""; title_set = title != none
       parent = if child then by else none; above = if child then starter.above else ()
-      started_by = if child then none else by; card = card; cron_job = cron_job; trigger = trigger
+      started_by = if child then none else by; card; cron_job; trigger
       finish = if finish != none then finish else if value = merge then merge else ask
       handoff_when = context
       afk = (afk = yes); afk_by = if afk = yes then by else none
-      notify = notify; user_cards = (); created_at = now; updated_at = now
+      notify; user_cards = (); created_at = now; updated_at = now
     }
     add starter.id to s.above if child
-    emit agents.changed(workspace = workspace, session = s.id, what = created, state = s.state)
+    emit agents.changed(workspace, session = s.id, what = created, state = s.state)
     do started(s) if branch = none
     let from_away = caller.plugin in (PluginId("remote"), PluginId("cron"), PluginId("triggers"))
     if not child and card = none and not background and not from_away {
@@ -179,7 +179,7 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
   [partial("the call stays open until one of them stops running, gets a new turn, or the time is up; a"
       "message that the user queued for the caller also ends it and comes back as `message`")]
   command wait(sessions: list of SessionId [min 1], timeout: Count [default 120, max 300]): Listed
-      by user, agent { return sessions = sessions }
+      by user, agent { return sessions }
 
   command rename(session: SessionId?, title: Text [min 1, max 24]): Renamed by user, agent {
     let id = if session != none then session else caller.session
@@ -192,6 +192,13 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
     }
     return title = s.title
   }
+
+  [partial("only the backlog plugin: when the agreed text was written last, and the ways the user can go on")]
+  command discussion_set(session: Session, updated: Time?, ways: list of Text) by plugin {}
+
+  [partial("only the backlog plugin: with `start` the work begins in the session and its file edits open;"
+      "without it the session closes with its children")]
+  command discussion_end(session: Session, start: Flag [default no], prompt: Text?) by plugin {}
 
   [partial("on: each agent at work in the tree that had no AFK is told in its turn")]
   command afk(session: SessionId?, on: Flag) by user, agent {
@@ -226,9 +233,9 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
       or session.card_lands or session.finish = merge
     let hands_off = session.handoff_when in (context, either)
     return workspace = session.workspace, night = session.kind = night, plain = session.kind = plain,
-      parent = session.parent, parent_open = parent_open, orchestrates = count(kids) > 0,
-      below_runs = below_runs, afk = afk, finish = session.finish, lands_alone = lands_alone,
-      card = session.card, run = session.run, closed = session is closed, hands_off = hands_off,
+      parent = session.parent, parent_open, orchestrates = count(kids) > 0,
+      below_runs, afk, finish = session.finish, lands_alone,
+      card = session.card, run = session.run, closed = session is closed, hands_off,
       failed = session is failed, works = session is running or waiting, handoff_to = session.handoff_to
   }
 
@@ -329,7 +336,7 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
       set session.asks_parent = no
     }
     emit agents.changed(workspace = session.workspace, session = session.id, what = resolved,
-      request = request)
+      request)
   }
 
   command card_waits(session: Session, request: Text, shown: Flag)
@@ -417,7 +424,7 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
     }
     ask Turns.handed_off(old, next.id)
     emit agents.changed(workspace = next.workspace, session = next.id, what = created)
-    emit agents.successor(workspace = next.workspace, old = old, next = next.id)
+    emit agents.successor(workspace = next.workspace, old, next = next.id)
     do started(next)
     return session = next.id, worktree = next.worktree
   }

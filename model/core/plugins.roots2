@@ -68,7 +68,7 @@ module Plugins "plugin processes: how a dead or silent one comes back, and the c
       }
     }
     do heard(p)
-    return result = result
+    return result
   }
 
   block heard(p: Plugin) "it answered, with a result or an error: the count begins again" {

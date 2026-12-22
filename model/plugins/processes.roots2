@@ -58,14 +58,14 @@ module ProcessList "the process tree of a workspace, and how the user kills what
 
   block ensure(workspace: WorkspaceId) {
     if no Choice of workspace exists {
-      create c: Choice { workspace = workspace }
+      create c: Choice { workspace }
     }
   }
 
   block sweep(workspace: WorkspaceId) "what auto-kill takes: the orphans of every session" {
     ask Processes.kill((), none, workspace, yes) [within 15 seconds, once] {
       done(killed) {
-        if count(killed) > 0 { emit processes.killed(workspace = workspace, pids = killed) }
+        if count(killed) > 0 { emit processes.killed(workspace, pids = killed) }
       }
       no answer { change nothing }
     }

@@ -145,7 +145,7 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
     ask Plugins.must_be_on(s.owner) { off { reject plugin_unavailable } }
     reject invalid if s.app_wide
     reject invalid if node != none and (slot = none or field)
-    let target = Target(section = section, slot = slot, field = field, node = node)
+    let target = Target(section, slot, field, node)
     if caller.session != none {
       ask Offers.offer(caller.session, workspaceId, target) {
         offered { return delivered = 0, offered = yes }
@@ -166,7 +166,7 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
     let place = Place of slot
     reject invalid if place = none or place.owner != caller.plugin
     do must_fit(place, workspaceId)
-    let id = SlotKey(workspace = workspaceId, slot = slot)
+    let id = SlotKey(workspace = workspaceId, slot)
     if tree != none and delta = none {
       do put(place, id, tree)
     } else if delta != none and tree = none and base > 0 {
@@ -185,7 +185,7 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
   }
 
   block put(place: Place, id: SlotKey, tree: Document) "a delta is first worked into its base" {
-    create fresh: Slot { id = id; owner = place.owner; rev = 0 } unless a Slot of id exists
+    create fresh: Slot { id; owner = place.owner; rev = 0 } unless a Slot of id exists
     let s = Slot of id
     set s.rev = s.rev + 1
     set s.tree = tree
@@ -197,7 +197,7 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
     let place = Place of slot
     reject invalid if place = none or place.owner != caller.plugin
     do must_fit(place, workspaceId)
-    let shown = Slot of SlotKey(workspace = workspaceId, slot = slot)
+    let shown = Slot of SlotKey(workspace = workspaceId, slot)
     if shown != none { do clear(shown) }
   }
 
@@ -219,7 +219,7 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
     let place = Place of slot
     reject invalid if place = none
     do must_fit(place, workspaceId)
-    let shown = Slot of SlotKey(workspace = workspaceId, slot = slot)
+    let shown = Slot of SlotKey(workspace = workspaceId, slot)
     reject denied if agent and (shown = none or shown.tree = none)
     ask Plugins.call(place.owner, ui_event, Payload(args = value))
   }
@@ -228,7 +228,7 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
       command: CommandId "one of the caller's own", args: Document? "at most 10 texts of 200 characters",
       body: Text? [max 65536]) "a plugin asks the user before it acts" by plugin {
     if workspaceId != none { ask Workspaces.require(workspaceId) }
-    ask Clients.approve(workspaceId, command, Payload(args = args))
+    ask Clients.approve(workspaceId, command, Payload(args))
   }
 
   command state_set(workspaceId: WorkspaceId, state: Document) by client {
@@ -248,7 +248,7 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
     let kept = UiState of workspace
     set kept.value = state
     if kept.section != before {
-      emit ui.section(workspace = workspace, section = kept.section)
+      emit ui.section(workspace, section = kept.section)
       let screen = Screen of workspace
       if screen != none { do tell_screen(screen, kept.section) }
     }
@@ -271,24 +271,24 @@ module Ui "what plugins show, who watches it, what the user does there, what a w
     let last = Screen of workspaceId
     let same = last != none and last.onScreen = onScreen
     remove Screen of workspaceId if last != none
-    create s: Screen { workspace = workspaceId; conn = caller.conn; onScreen = onScreen }
+    create s: Screen { workspace = workspaceId; conn = caller.conn; onScreen }
     let kept = UiState of workspaceId
     do tell_screen(s, if kept != none then kept.section else "") unless same
   }
 
   block tell_screen(s: Screen, section: Text) {
-    emit ui.screen(workspace = s.workspace, onScreen = s.onScreen, section = section)
+    emit ui.screen(workspace = s.workspace, onScreen = s.onScreen, section)
   }
 
   command needs_set(workspaceId: WorkspaceId, section: SectionId, count: Count) by plugin {
     reject invalid unless a Section of section exists and (Section of section).owner = caller.plugin
     ask Workspaces.require(workspaceId)
-    let id = NeedKey(workspace = workspaceId, section = section)
+    let id = NeedKey(workspace = workspaceId, section)
     let last = Need of id
     let before = if last != none then last.count else 0
     remove Need of id if last != none
-    create n: Need { id = id; owner = caller.plugin; count = count } if count > 0
-    emit ui.needs(workspace = workspaceId, section = section, count = count) if count != before
+    create n: Need { id; owner = caller.plugin; count } if count > 0
+    emit ui.needs(workspace = workspaceId, section, count) if count != before
   }
 
   command workspace_gone(workspace: WorkspaceId) "its watchers stay until they leave" {

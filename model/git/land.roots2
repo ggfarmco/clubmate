@@ -187,11 +187,11 @@ module GitLand "a change lands as one commit, after its tests and the gate" in p
     } else {
       ask Scripts.check(what) [within 3 minutes, once] {
         passed {
-          create good: Check { target = target; tree = what.tree; script = sum }
+          create good: Check { target; tree = what.tree; script = sum }
           commit
         }
         failed(output) {
-          create bad: Check { target = target; tree = what.tree; script = sum; failure = output }
+          create bad: Check { target; tree = what.tree; script = sum; failure = output }
           commit
           reject does_not_compile with output
         }
@@ -244,8 +244,8 @@ module GitLand "a change lands as one commit, after its tests and the gate" in p
         done, no answer { change nothing }
       }
     }
-    emit git.landed(workspace = workspace, repo = here.folder, branch = what.source, into = what.into,
-      commit = commit, session = caller.session)
+    emit git.landed(workspace, repo = here.folder, branch = what.source, into = what.into,
+      commit, session = caller.session)
     do clean_up(workspace, here, what)
   }
 
@@ -281,11 +281,11 @@ module GitLand "a change lands as one commit, after its tests and the gate" in p
   block keep_for_later(workspace: WorkspaceId, here: Place, branch: BranchName, head: CommitId) {
     remove Kept of (workspace, here.worktree) if a Kept of (workspace, here.worktree) exists
     create k: Kept {
-      workspace = workspace
+      workspace
       path = here.worktree
       repo = here.repo
-      branch = branch
-      head = head
+      branch
+      head
       landed_by = caller.session
     }
   }
@@ -385,14 +385,14 @@ module GitLand "a change lands as one commit, after its tests and the gate" in p
     if a Failure of (repo, tree, test) exists {
       set (Failure of (repo, tree, test)).times = (Failure of (repo, tree, test)).times + 1
     } else {
-      create f: Failure { repo = repo; tree = tree; test = test }
+      create f: Failure { repo; tree; test }
     }
   }
 
   block store_pass(repo: FolderPath, tree: TreeId, sum: TestScriptSum) {
     for each r in Receipt where not receipt.fresh { remove Receipt of (r.repo, r.tree, r.script) }
     remove Receipt of (repo, tree, sum) if a Receipt of (repo, tree, sum) exists
-    create pass: Receipt { repo = repo; tree = tree; script = sum; at = now }
+    create pass: Receipt { repo; tree; script = sum; at = now }
   }
 
   [partial("`remove` with a key takes that landing's tree only; setup.sh runs only when already trusted")]
@@ -404,8 +404,8 @@ module GitLand "a change lands as one commit, after its tests and the gate" in p
     } else {
       reject invalid if key = none or old = none or tree = none
       ask Git.gate_checkout(repo, gate, key, old, tree) {
-        made(path, setup_untrusted) { return path = path, setup_untrusted = setup_untrusted }
-        kept(path) { return path = path, setup_untrusted = no }
+        made(path, setup_untrusted) { return path, setup_untrusted }
+        kept(path) { return path, setup_untrusted = no }
         setup_failed(why) { reject setup_failed with why }
       }
     }

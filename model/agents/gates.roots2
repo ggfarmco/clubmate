@@ -119,10 +119,10 @@ module Gates "reviews that must pass before a turn is done or a change lands" in
     graph: GraphName?, rounds: Count [default 2, min 1], test: Text? [max 500]
   ): Added by user {
     ask Worktree.main_of(repo) { main(checkout) goes on; not_git { reject not_a_repo } }
-    let wanted = Match(point = point, into = into, sessions = if sessions != none then sessions else (),
-      wrote = if wrote != none then wrote else (), tool = tool, how = how, text = text)
+    let wanted = Match(point, into, sessions = if sessions != none then sessions else (),
+      wrote = if wrote != none then wrote else (), tool, how, text)
     create g: Gate {
-      id = new GateId; repo = checkout; match = wanted; rounds = rounds; test = test; created_at = now
+      id = new GateId; repo = checkout; match = wanted; rounds; test; created_at = now
       graph = if graph != none then graph else usual_graph
     }
     do set_match(g, wanted)
@@ -185,7 +185,7 @@ module Gates "reviews that must pass before a turn is done or a change lands" in
     if h != none {
       if by_user { do let_go(h, stopped, user) } else { do choose(h) }
     } else if not by_user and no Hold of session exists {
-      create n: Hold in to_review { session = session }
+      create n: Hold in to_review { session }
       do choose(n)
     }
     return held = any(o in Hold: o.session = session)
@@ -202,7 +202,7 @@ module Gates "reviews that must pass before a turn is done or a change lands" in
     reject no_review if h = none
     reject other_key if h.key != key
     do still_same(h)
-    do write(h.gate, Entry(session = h.session, round = h.round, verdict = verdict))
+    do write(h.gate, Entry(session = h.session, round = h.round, verdict))
     set h.changes = verdict
     if verdict.outcome = approved { do release(h, approved, reviewer) } else { do take_changes(h) }
   }
@@ -217,14 +217,14 @@ module Gates "reviews that must pass before a turn is done or a change lands" in
   ): Chosen "Landing: the gate that fits a branch best" {
     let on = Gate where gate.repo = repo and gate.match.point = land and (not gate.paused or gate.id = held)
     ask Worktree.fit(repo, into, base, each(g in on: LandRule(gate = g.id, into = g.match.into))) {
-      fits(gate) { return gate = gate, rounds = if a Gate of gate exists then (Gate of gate).rounds else 0 }
+      fits(gate) { return gate, rounds = if a Gate of gate exists then (Gate of gate).rounds else 0 }
       no_gate { return gate = none, rounds = 0 }
     }
   }
 
   command note(gate: GateId, session: SessionId, into: BranchName, round: Count, verdict: GateVerdict)
       "Landing: a verdict on a landing" {
-    do write(gate, Entry(session = session, into = into, round = round, verdict = verdict))
+    do write(gate, Entry(session, into, round, verdict))
   }
 
   block set_match(g: Gate, wanted: Match) {
@@ -347,8 +347,8 @@ module Gates "reviews that must pass before a turn is done or a change lands" in
 
   block let_go(h: Hold, outcome: GateOutcome, by: GateBy) {
     if by != reviewer {
-      do write(h.gate, Entry(session = h.session, round = h.round, verdict = GateVerdict(outcome = outcome,
-        by = by, findings = (), deferred = ())))
+      do write(h.gate, Entry(session = h.session, round = h.round, verdict = GateVerdict(outcome,
+        by, findings = (), deferred = ())))
     }
     do drop(h)
   }
@@ -364,7 +364,7 @@ module Gates "reviews that must pass before a turn is done or a change lands" in
     if gate != none and g != none {
       let number = g.verdicts + 1; set g.verdicts = number
       reject invalid if a Logged of (gate, number) exists
-      create n: Logged { gate = gate; number = number; entry = entry; at = now }
+      create n: Logged { gate; number; entry; at = now }
       for each o in Logged where logged.gate = gate and logged.number + 100 <= number {
         remove Logged of (o.gate, o.number)
       }

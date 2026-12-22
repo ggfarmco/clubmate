@@ -108,7 +108,7 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     do add_card(fresh, workspace, board, first_step.id, title, text)
     let added = Card of fresh
     set added.from = from
-    set added.brought_by = Address(kind = kind, ref = job) if by_itself
+    set added.brought_by = Address(kind, ref = job) if by_itself
     return card = fresh
   }
 
@@ -116,17 +116,17 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     id: CardId, workspace: WorkspaceId, board: BoardId, step: StepId, title: Text, text: Text?
   )
       "the user is the requester of every card, also of one an agent or a job brought" {
-    if no Numbers of workspace exists { create fresh: Numbers { workspace = workspace } }
+    if no Numbers of workspace exists { create fresh: Numbers { workspace } }
     let numbers = Numbers of workspace
     set numbers.last = numbers.last + 1
     create added: Card {
-      id = id
-      board = board
-      step = step
+      id
+      board
+      step
       status = queued
-      workspace = workspace
+      workspace
       number = numbers.last
-      title = title
+      title
       text = if text != none then text else ""
       conditions = ()
       loops = ()
@@ -277,6 +277,10 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     return card = fresh
   }
 
+  [partial("a backlog task left its board: the card will not be done, its sessions stop, and it asks nothing"
+      "more")]
+  command card_end(card: Card, why: Text, reason: Text?, at: Time?) by plugin {}
+
   command reveal(
     workspace: WorkspaceId,
     card: Card? "one of `card` and `page`",
@@ -313,7 +317,7 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
 
   block go_to(card: Card, target: BoardStep, setup: BoardSetup, back: Flag, why: Text?) {
     let finished = any(c in setup.columns: c.id = target.column and c.kind = done_column)
-    emit card.moved(card = card.id, source = card.step, target = target.id, back = back)
+    emit card.moved(card = card.id, source = card.step, target = target.id, back)
     ask Threads.moved(card.id, card.step, target.id, why)
     ask WayToMain.forget(card.id)
     set card.step = target.id
@@ -336,7 +340,7 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     let used = if known != none then known.count else 0
     reject cap_reached if used >= cap
     set card.loops = card.loops where loop.source != source or loop.target != target
-    add Loop(source = source, target = target, count = used + 1) to card.loops
+    add Loop(source, target, count = used + 1) to card.loops
   }
 
   command more_rounds(card: Card, rounds: Count) "on each back move of its step that is used up" {
@@ -364,7 +368,7 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     set card.ask = none
     set card.why = none
     set card.updated = now
-    emit card.done(card = card.id, commit = commit, wont_do = no)
+    emit card.done(card = card.id, commit, wont_do = no)
   }
 
   command outside_wake(card: Card) "a session that does not work on the card wakes an agent of it" {

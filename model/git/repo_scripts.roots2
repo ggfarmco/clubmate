@@ -67,12 +67,12 @@ module RepoScripts
       by_user: Flag): Prepared "a new worktree: setup.sh, then its event" {
     create round: Round {
       id = new RoundId
-      workspace = workspace
-      repo = repo
+      workspace
+      repo
       source = tree
       dir = tree
       event = worktree_created
-      by_user = by_user
+      by_user
     }
     [inherited("setup.sh and teardown.sh open the dialog for an agent too; the script of an event does not")]
     do run_one(round, RepoScript(".clubmate/setup.sh"), may_ask = yes)
@@ -81,19 +81,19 @@ module RepoScripts
     let failed = round.failed
     let skipped = round.skipped
     remove Round of round.id
-    return failed = failed, skipped = skipped
+    return failed, skipped
   }
 
   command clean_up(workspace: WorkspaceId, repo: FolderPath, tree: FolderPath,
       by_user: Flag): Cleaned "a worktree goes: a script that fails stops nothing" {
     create round: Round {
       id = new RoundId
-      workspace = workspace
-      repo = repo
+      workspace
+      repo
       source = tree
       dir = tree
       event = worktree_removing
-      by_user = by_user
+      by_user
     }
     do run_one(round, RepoScript(".clubmate/teardown.sh"), may_ask = yes)
     do run_one(round, round.script, may_ask = by_user)
@@ -101,7 +101,7 @@ module RepoScripts
     [inherited("it has both: what failed and what was skipped")]
     let notice = if round.failed != none then round.failed else round.skipped
     remove Round of round.id
-    return notice = notice
+    return notice
   }
 
   [partial("the trust of each script of the repo and its last run")]
@@ -202,11 +202,11 @@ module RepoScripts
 
   block note(repo: FolderPath, script: RepoScript, status: RunStatus, tail: Text) {
     remove LastRun of (repo, script) if a LastRun of (repo, script) exists
-    create run: LastRun { repo = repo; script = script; at = now; status = status; tail = tail }
+    create run: LastRun { repo; script; at = now; status; tail }
   }
 
   block keep_trust(repo: FolderPath, content: FolderSum) {
-    create t: Trust { repo = repo; content = content } unless a Trust of (repo, content) exists
+    create t: Trust { repo; content } unless a Trust of (repo, content) exists
   }
 
   [decided by owner("a script on an event the user did not start never opens the dialog")]
@@ -214,7 +214,7 @@ module RepoScripts
     if no Told of (round.repo, content) exists {
       ask Notify.post(round.workspace, "A script of the repo did not run: it needs trust",
           title = "Hook script skipped", quiet = yes) [within 10 seconds, once] {
-        done { create t: Told { repo = round.repo; content = content } }
+        done { create t: Told { repo = round.repo; content } }
         invalid, not_found, rate_limited, no answer { change nothing }
       }
     }
@@ -228,12 +228,12 @@ module RepoScripts
     } else {
       create round: Round {
         id = new RoundId
-        workspace = workspace
-        repo = repo
+        workspace
+        repo
         source = repo
-        dir = dir
-        event = event
-        by_user = by_user
+        dir
+        event
+        by_user
       }
       commit
       do run_one(round, round.script, may_ask = by_user)

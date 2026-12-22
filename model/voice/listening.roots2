@@ -79,7 +79,7 @@ module Listening "the ear of the voice mode: when a phrase is over, and what is 
       ask Speaking.stop() if seen.state = speaking and not seen.barge
       ask Conversation.opened(opened)
     }
-    return utterance = opened, format = format, busy = busy
+    return utterance = opened, format, busy
   }
 
   command heard_audio(utterance: UtteranceId, pcm: Text?, speech: Flag?, silenceMs: Count?): Voice.Partial

@@ -72,20 +72,20 @@ module Cron "commands that run at a time or again and again" in plugins {
     let mine = if owner = "none" then none else caller.session
     create job: Job {
       id = new CronJobId
-      workspace = workspace
-      name = name
-      command = command
-      args = args
+      workspace
+      name
+      command
+      args
       owner = mine
       maker = Maker(session = caller.session,
         plugin = if caller.session = none then caller.plugin else none)
       missed = if missed != none then missed else if mine != none then skip else once
-      timezone = timezone
+      timezone
       next_run = now
       runs = ()
       pauses = ()
     }
-    do schedule(job, Wish(cron = cron, timezone = timezone, every = every, at = at, in = in))
+    do schedule(job, Wish(cron, timezone, every, at, in))
     do check(command, args)
   }
 
@@ -116,7 +116,7 @@ module Cron "commands that run at a time or again and again" in plugins {
     set job.args = args if args != none
     do check(job.command, job.args) if command != none or args != none
     if cron != none or timezone != "" or every != none or at != none or in != none {
-      do schedule(job, Wish(cron = cron, timezone = timezone, every = every, at = at, in = in))
+      do schedule(job, Wish(cron, timezone, every, at, in))
     }
   }
 
@@ -124,7 +124,7 @@ module Cron "commands that run at a time or again and again" in plugins {
     do allowed(workspace, job)
     if job.enabled {
       set job.enabled = no
-      add PausedSpan(from = now, reason = reason) to job.pauses
+      add PausedSpan(from = now, reason) to job.pauses
     }
   }
 
@@ -207,12 +207,12 @@ module Cron "commands that run at a time or again and again" in plugins {
     ask Automation.run(job.workspace, job.command, job.args, job.owner) {
       done(end, reason) goes on
     }
-    do record(job, PastRun(at = now, end = end, reason = reason))
+    do record(job, PastRun(at = now, end, reason))
   }
 
   block skipped(
     job: Job, reason: Text
-  ) { do record(job, PastRun(at = now, end = skipped, reason = reason)) }
+  ) { do record(job, PastRun(at = now, end = skipped, reason)) }
 
   block record(job: Job, run: PastRun) "three errors in a row pause it; a skipped run is no error" {
     for each oldest in first 1 of job.runs { remove oldest from job.runs if count(job.runs) = 100 }

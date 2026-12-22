@@ -162,7 +162,7 @@ module MacNotices "what the Mac tells a user who looks elsewhere: banners, the D
     if not shown and no Waiting of r.id exists {
       create w: Waiting {
         id = r.id
-        workspace = workspace
+        workspace
         question = r.question
         title = r.title
         since = r.since
@@ -171,7 +171,7 @@ module MacNotices "what the Mac tells a user who looks elsewhere: banners, the D
     if not shown and not held and not any(n in Note: n.request = r.id) {
       create n: Note {
         id = new NoteId
-        workspace = workspace
+        workspace
         session = r.alias
         message = r.title
         kind = if r.question then "question" else "permission"
@@ -204,12 +204,12 @@ module MacNotices "what the Mac tells a user who looks elsewhere: banners, the D
         always, request, ts) happens {
       create n: Note {
         id = new NoteId
-        workspace = workspace
-        session = session
-        title = title
-        message = message
-        kind = kind
-        agent = agent
+        workspace
+        session
+        title
+        message
+        kind
+        agent
         at = ts
         seen = no
         handled = no

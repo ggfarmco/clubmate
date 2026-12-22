@@ -51,8 +51,8 @@ module SelfChanges "what an agent changed in its own rules, and how the user tak
     workspace: WorkspaceId "of the night session that made it"
     at: Time
     undone: Flag [default no]
-    listed: Listed = Listed(change = id, kind = kind, summary = summary, why = why, workspace = workspace,
-      at = at, undone = undone)
+    listed: Listed = Listed(change = id, kind, summary, why, workspace,
+      at, undone)
   }
 
   record Sandbox "the copy of the self that a night session works in" {
@@ -73,7 +73,7 @@ module SelfChanges "what an agent changed in its own rules, and how the user tak
     landed: CommitId? "its commit in the self"
     counts: Flag = landed != none and reverts = none and not only_lessons
     fault: Fault? "why it was dropped"
-    drop: Dropped = Dropped(summary = summary, fault = fault)
+    drop: Dropped = Dropped(summary, fault)
   }
 
   record Reminder "a job of the user's cron that will prompt a session; kept while the plugin runs" {
@@ -113,13 +113,13 @@ module SelfChanges "what an agent changed in its own rules, and how the user tak
     }
     reject nothing_to_declare if a Draft of id exists
     create d: Draft {
-      id = id
+      id
       session = sandbox.session
       number = count(o in Draft: o.session = sandbox.session) + 1
-      summary = summary
-      why = why
-      reverts = reverts
-      only_lessons = only_lessons
+      summary
+      why
+      reverts
+      only_lessons
     }
     return change = id
   }
@@ -159,7 +159,7 @@ module SelfChanges "what an agent changed in its own rules, and how the user tak
   command sandbox(session: SessionId, workspace: WorkspaceId, folder: FolderPath) {
     reject off unless Settings.enabled
     reject invalid if a Sandbox of session exists
-    create b: Sandbox { session = session; workspace = workspace; folder = folder }
+    create b: Sandbox { session; workspace; folder }
   }
 
   command apply(sandbox: Sandbox): Applied "once the night session has ended without an error" {
@@ -186,7 +186,7 @@ module SelfChanges "what an agent changed in its own rules, and how the user tak
       if a Reminder of d.session exists {
         set (Reminder of d.session).at = d.at
       } else {
-        create r: Reminder { session = d.session; workspace = workspace; at = d.at }
+        create r: Reminder { session = d.session; workspace; at = d.at }
         ask Agents.reminding(d.session, yes)
       }
     }
@@ -206,7 +206,7 @@ module SelfChanges "what an agent changed in its own rules, and how the user tak
       set d.landed = id
       if no Change of id exists {
         create c: Change {
-          id = id
+          id
           kind = if d.reverts = none then edit else revert
           summary = d.summary
           why = d.why

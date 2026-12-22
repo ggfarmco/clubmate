@@ -57,8 +57,8 @@ module Team "the agents of the Factory: who takes which roles, and what each one
     let asked = first(r in setup.roles: r.id = role)
     reject no_role if asked = none
     if asked.filler != none and asked.filler.kind = bare_model {
-      return takers = each(r in setup.roles where boardRole.id = role: Taker(runtime = runtime,
-          model = model, at_once = 3))
+      return takers = each(r in setup.roles where boardRole.id = role: Taker(runtime,
+          model, at_once = 3))
     } else {
       return takers = each(a in TeamAgent where teamAgent.workspace = workspace
           and (teamAgent.id in asked.named or asked.by_name
@@ -115,8 +115,8 @@ module Team "the agents of the Factory: who takes which roles, and what each one
     }
     if agent = none {
       create made: TeamAgent {
-        id = new TeamAgentId; workspace = workspace; name = name; roles = roles; runtime = runtime
-        model = model; effort = effort; instructions = instructions; fallbacks = fallbacks
+        id = new TeamAgentId; workspace; name; roles; runtime
+        model; effort; instructions; fallbacks
         steps = if steps != none then steps else ()
         knowledge = if knowledge != none then knowledge else ()
         cards_at_once = if cardsAtOnce != none then cardsAtOnce else 1

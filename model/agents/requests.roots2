@@ -35,7 +35,7 @@ module Requests "what an agent asks while it works: a permission, or a question 
       and (caller.plugin = none or caller.plugin in (PluginId("remote"), PluginId("voice")))
     reject not_descendant if caller.session = none and not as_user
     ask Agents.must_be_below(session)
-    let key = RequestRef(session = session, request = request)
+    let key = RequestRef(session, request)
     reject unknown_request unless a Request of key exists
     let r = Request of key
     reject unknown_request unless r is pending and r.kind = permission
@@ -64,7 +64,7 @@ module Requests "what an agent asks while it works: a permission, or a question 
       and caller.plugin not in (PluginId("remote"), PluginId("voice"))
       and (card = none or caller.plugin != PluginId("factory"))
     ask Agents.must_be_below(session)
-    let key = RequestRef(session = session, request = request)
+    let key = RequestRef(session, request)
     reject unknown_request unless a Request of key exists
     let r = Request of key
     reject unknown_request unless r is pending and r.kind = question
@@ -82,15 +82,15 @@ module Requests "what an agent asks while it works: a permission, or a question 
     [decided by owner("a night session asks nobody: permissions are refused, questions declined")]
     if night {
       do refuse(session, request, kind)
-    } else if no Request of RequestRef(session = session, request = request) exists {
+    } else if no Request of RequestRef(session, request) exists {
       create r: Request in pending {
-        id = RequestRef(session = session, request = request)
-        kind = kind
-        text = text
-        options = options
-        only_user = only_user
-        secret = secret
-        parent = parent
+        id = RequestRef(session, request)
+        kind
+        text
+        options
+        only_user
+        secret
+        parent
         for_parent = parent_open and plain and not only_user and not link
           and (kind = question or run = none)
         at = now
@@ -102,7 +102,7 @@ module Requests "what an agent asks while it works: a permission, or a question 
   }
 
   command withdrawn(session: SessionId, request: RequestId) "the agent's process: it takes the request back" {
-    let r = Request of RequestRef(session = session, request = request)
+    let r = Request of RequestRef(session, request)
     if r != none and r.state = pending {
       r becomes cancelled
       ask SecretCards.went(SecretAskId(request)) if r.secret

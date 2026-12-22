@@ -16,18 +16,18 @@ module Storage "each plugin's own keys and JSON values, in plugins.db" in core {
   }
 
   command get(key: StorageKey): Found by plugin {
-    let entry = Entry of EntryKey(plugin = caller.plugin, key = key)
+    let entry = Entry of EntryKey(plugin = caller.plugin, key)
     if entry != none { return found = yes, value = entry.value } else { return found = no }
   }
 
   command set(key: StorageKey, value: Document) by plugin {
-    let id = EntryKey(plugin = caller.plugin, key = key)
+    let id = EntryKey(plugin = caller.plugin, key)
     let entry = Entry of id
-    if entry != none { set entry.value = value } else { create e: Entry { id = id; value = value } }
+    if entry != none { set entry.value = value } else { create e: Entry { id; value } }
   }
 
   command delete(key: StorageKey) by plugin {
-    let id = EntryKey(plugin = caller.plugin, key = key)
+    let id = EntryKey(plugin = caller.plugin, key)
     remove Entry of id if an Entry of id exists
   }
 

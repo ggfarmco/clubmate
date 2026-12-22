@@ -182,7 +182,7 @@ module Turns "a prompt, the turn it starts and what follows when it ends" in plu
     set (Live of session).tool_open = open
     if open {
       ask Agents.facts(session) { done(workspace) goes on }
-      emit agents.progress(workspace = workspace, session = session, turn = c.last_turn, tool = tool)
+      emit agents.progress(workspace, session, turn = c.last_turn, tool)
     } else {
       for each q in (Queued where q.session = session and after_tool) sorted by at {
         do steer(session, q.text, q.from); remove Queued of q.id
@@ -193,7 +193,7 @@ module Turns "a prompt, the turn it starts and what follows when it ends" in plu
   command waits(session: SessionId, for_parent: Flag, kind: Text) "Requests: the agent waits for an answer" {
     reject stale unless a Conversation of session exists
     ask Agents.facts(session) { done(workspace, plain, parent, parent_open) goes on }
-    emit agents.turn(workspace = workspace, session = session, turn = (Conversation of session).last_turn,
+    emit agents.turn(workspace, session, turn = (Conversation of session).last_turn,
       state = running, asks = no, finished = no, goes_on = no, reply = "", stopped = no)
     if parent_open and plain and parent != none { do wake(parent) }
     do tell_user(session, kind) if not for_parent
@@ -221,7 +221,7 @@ module Turns "a prompt, the turn it starts and what follows when it ends" in plu
     if t != none {
       t becomes stopped; set t.ended_at = now
       ask Agents.facts(session) { done(workspace) goes on }
-      emit agents.turn(workspace = workspace, session = session, turn = t.number, state = stopped, asks = no,
+      emit agents.turn(workspace, session, turn = t.number, state = stopped, asks = no,
         finished = no, goes_on = no, reply = t.reply, stopped = yes)
     }
   }
@@ -304,14 +304,14 @@ module Turns "a prompt, the turn it starts and what follows when it ends" in plu
 
   [partial("a worktree that is gone by now ends the turn as done, and the waiting messages are lost")]
   block start(session: SessionId, text: Text, from: SessionId?) {
-    if no Conversation of session exists { create n: Conversation { session = session } }
-    if no Live of session exists { create n: Live { session = session } }
+    if no Conversation of session exists { create n: Conversation { session } }
+    if no Live of session exists { create n: Live { session } }
     let c = Conversation of session
     let number = c.last_turn + 1
     ask Gates.turn_began(session)
     set c.last_turn = number; set c.held = no; set (Live of session).retry_at = none
     create t: Turn in running {
-      id = new TurnId; session = session; number = number; from = from; prompt = text
+      id = new TurnId; session; number; from; prompt = text
       commits = (); started_at = now
     }
     ask Checkpoints.pin(session, number) {
@@ -326,7 +326,7 @@ module Turns "a prompt, the turn it starts and what follows when it ends" in plu
       gone, no answer {
         t becomes failed; set t.ended_at = now; set t.error = "the agent did not take the prompt"
         let next = first(q in Queued sorted by at: q.session = session)
-        create back: Queued { id = new PromptId; session = session; text = text; from = from
+        create back: Queued { id = new PromptId; session; text; from
           at = if next = none then now else next.at - 1 second }
         do tell_end(t)
       }
@@ -340,8 +340,8 @@ module Turns "a prompt, the turn it starts and what follows when it ends" in plu
   }
 
   block enqueue(session: SessionId, text: Text, from: SessionId?, after_tool: Flag) {
-    create q: Queued { id = new PromptId; session = session; text = text; from = from
-      after_tool = after_tool; at = now }
+    create q: Queued { id = new PromptId; session; text; from
+      after_tool; at = now }
   }
 
   [partial("waiting messages of one sender that stand in a row go as one prompt")]
@@ -391,8 +391,8 @@ module Turns "a prompt, the turn it starts and what follows when it ends" in plu
     let retries = l != none and l.retry_at != none
     let goes_on = retries or c != none and c.waits_reset
     [inherited("`agents.turn` is delivered at least once: stored on the session until it is published")]
-    emit agents.turn(workspace = workspace, session = t.session, turn = t.number, state = t.state,
-      asks = t.question != none, finished = t is ended and not below_runs, goes_on = goes_on,
+    emit agents.turn(workspace, session = t.session, turn = t.number, state = t.state,
+      asks = t.question != none, finished = t is ended and not below_runs, goes_on,
       reply = t.reply, stopped = t is stopped)
     if parent_open and plain and parent != none and not goes_on { do wake(parent) }
     let how = if t is failed then broke else if t.question != none then asks else finished
@@ -402,7 +402,7 @@ module Turns "a prompt, the turn it starts and what follows when it ends" in plu
   }
 
   block wake(parent: SessionId) {
-    if no Wake of parent exists { create w: Wake { parent = parent; at = now } }
+    if no Wake of parent exists { create w: Wake { parent; at = now } }
   }
 
   [partial("it waits 5 seconds and is dropped when a new turn starts; many in a row become one")]

@@ -92,7 +92,7 @@ module Nvim "Neovim as the editor of a workspace: one per worktree, started only
       return offered = yes
     } else {
       ask Screens.worktree_of(workspace, path) { root(dir) goes on }
-      do start_editor(WorktreeKey(workspace = workspace, root = dir))
+      do start_editor(WorktreeKey(workspace, root = dir))
       let editor = first(e in Editor: e.id.workspace = workspace and e.id.root = dir)
       if editor != none and editor.session != none {
         ask Neovim.open(editor.session, path, line, col) {
@@ -110,7 +110,7 @@ module Nvim "Neovim as the editor of a workspace: one per worktree, started only
   [partial("the page's Start and Restart buttons start the shown one alone, and refuse unsaved buffers")]
   command start(workspace: WorkspaceId, root: FolderPath? "none: the shown one") by user {
     ask Screens.named(workspace, root) { root(dir) goes on; outside { reject invalid } }
-    do start_editor(WorktreeKey(workspace = workspace, root = dir))
+    do start_editor(WorktreeKey(workspace, root = dir))
   }
 
   [partial("picks the workspace folder whose own checkout is shown when no Neovim is on screen")]
@@ -123,7 +123,7 @@ module Nvim "Neovim as the editor of a workspace: one per worktree, started only
       return offered = yes
     } else {
       ask Screens.worktree_of(workspace, first) { root(dir) goes on }
-      do start_editor(WorktreeKey(workspace = workspace, root = dir))
+      do start_editor(WorktreeKey(workspace, root = dir))
       let editor = first(e in Editor: e.id.workspace = workspace and e.id.root = dir)
       if editor != none and editor.session != none {
         ask Neovim.quickfix(editor.session, title, items) {
@@ -144,7 +144,7 @@ module Nvim "Neovim as the editor of a workspace: one per worktree, started only
     ask Repo.resolve(from, head) { tree(worktree, tip) goes on; unknown { reject unknown_head } }
     ask Repo.base(worktree, base) { commit goes on; unknown { reject unknown_base } }
     ask Screens.worktree_of(workspace, FilePath(worktree)) { root(dir) goes on }
-    let key = WorktreeKey(workspace = workspace, root = dir)
+    let key = WorktreeKey(workspace, root = dir)
     do start_editor(key)
     let known = first(x in Review: x.worktree = worktree and x.base = base and x.head = tip)
     let id = if known != none then known.id else new ReviewId
@@ -154,14 +154,14 @@ module Nvim "Neovim as the editor of a workspace: one per worktree, started only
       failed { reject open_failed }
     }
     if no Review of id exists {
-      create r: Review { id = id; workspace = workspace; worktree = worktree; root = dir; base = base
+      create r: Review { id; workspace; worktree; root = dir; base
         head = tip; used_at = now }
     }
     do take(id, workspace, dir)
     if caller.session != none {
       do offer(caller.session, "editor_nvim_review", "Open the review")
     } else { do go(workspace, dir) }
-    return id = id, worktree = worktree, base = base, head = tip, offered = caller.session != none
+    return id, worktree, base, head = tip, offered = caller.session != none
   }
 
   [partial("makes the tab of an open review current and goes there; `unknown_review` when it is not open")]
@@ -208,7 +208,7 @@ module Nvim "Neovim as the editor of a workspace: one per worktree, started only
   command checktime(workspace: WorkspaceId, root: FolderPath) by user, plugin {}
 
   command stop_root(workspace: WorkspaceId, root: FolderPath, force: Flag [default no]) by user, plugin {
-    let key = WorktreeKey(workspace = workspace, root = root)
+    let key = WorktreeKey(workspace, root)
     if not force {
       do none_unsaved(workspace, root)
       do none_own(key)
@@ -221,7 +221,7 @@ module Nvim "Neovim as the editor of a workspace: one per worktree, started only
 
   command close(workspace: WorkspaceId, root: FolderPath, force: Flag [default no],
       save: Flag [default no] "write all buffers first") by user {
-    let key = WorktreeKey(workspace = workspace, root = root)
+    let key = WorktreeKey(workspace, root)
     if a Editor of key exists and (Editor of key).session = none {
       do rest(key, not_started)
     } else if a Editor of key exists and (Editor of key).session != none {
@@ -230,7 +230,7 @@ module Nvim "Neovim as the editor of a workspace: one per worktree, started only
       }
       if not force { do none_own(key) }
       do quit(key)
-      emit editor_nvim.closed(workspace = workspace, root = root)
+      emit editor_nvim.closed(workspace, root)
     }
   }
 
@@ -242,7 +242,7 @@ module Nvim "Neovim as the editor of a workspace: one per worktree, started only
   }
 
   command release_root(workspace: WorkspaceId, root: FolderPath) "ends a stop_root" by user, plugin {
-    let key = WorktreeKey(workspace = workspace, root = root)
+    let key = WorktreeKey(workspace, root)
     if a Editor of key exists {
       let ran = (Editor of key).ran
       set (Editor of key).stopped = no
@@ -267,7 +267,7 @@ module Nvim "Neovim as the editor of a workspace: one per worktree, started only
       do start_editor(key)
     }
     ask Screens.shown(workspace) { root(dir) goes on }
-    do start_editor(WorktreeKey(workspace = workspace, root = dir))
+    do start_editor(WorktreeKey(workspace, root = dir))
   }
 
   block none_unsaved(workspace: WorkspaceId, root: FolderPath) {
@@ -309,7 +309,7 @@ module Nvim "Neovim as the editor of a workspace: one per worktree, started only
       set (Review of id).used_at = now
       set (Review of id).opener = caller.session if caller.session != none
       set (Review of id).card = none if caller.session != none
-      emit editor_nvim.review(workspace = workspace, review = id, closed = no)
+      emit editor_nvim.review(workspace, review = id, closed = no)
     }
   }
 

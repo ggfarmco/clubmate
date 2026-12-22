@@ -99,30 +99,30 @@ module MacBrowser "the browser window an agent drives and the user can take over
       no answer { reject page_silent }
     }
     do settled(key, url)
-    return url = url, title = title, text = text
+    return url, title, text
   }
 
   command click(workspace: WorkspaceId, tab: TabName?, ref: PageRef): Page by user, agent {
-    do act(workspace, tab, Move(ref = ref, submit = no))
+    do act(workspace, tab, Move(ref, submit = no))
   }
 
   command type(workspace: WorkspaceId, tab: TabName?, ref: PageRef, text: Text,
       submit: Flag [default no]): Page "the text takes the place of the old one" by user, agent {
-    do act(workspace, tab, Move(ref = ref, text = text, submit = submit))
+    do act(workspace, tab, Move(ref, text, submit))
   }
 
   command select(workspace: WorkspaceId, tab: TabName?, ref: PageRef,
       option: Text): Page by user, agent {
-    do act(workspace, tab, Move(ref = ref, text = option, submit = no))
+    do act(workspace, tab, Move(ref, text = option, submit = no))
   }
 
   command press(workspace: WorkspaceId, tab: TabName?, key: Key): Page by user, agent {
-    do act(workspace, tab, Move(key = key, submit = no))
+    do act(workspace, tab, Move(key, submit = no))
   }
 
   command scroll(workspace: WorkspaceId, tab: TabName?, direction: Direction?,
       ref: PageRef?): Page by user, agent {
-    do act(workspace, tab, Move(ref = ref, direction = direction, submit = no))
+    do act(workspace, tab, Move(ref, direction, submit = no))
   }
 
   command back(workspace: WorkspaceId, tab: TabName?): Page by user, agent {
@@ -139,7 +139,7 @@ module MacBrowser "the browser window an agent drives and the user can take over
     let key = TabKey(owner = caller.session, name = tab)
     do ready(key, workspace)
     ask Web.picture(key) {
-      saved(path) { return path = path }
+      saved(path) { return path }
       left_the_web { reject local_address }
       no answer { reject page_silent }
     }
@@ -161,8 +161,8 @@ module MacBrowser "the browser window an agent drives and the user can take over
     create h: Handoff {
       id = new HandoffId
       tab = key
-      workspace = workspace
-      reason = reason
+      workspace
+      reason
       asked = now
       until = now + timeout * 1 second
     }
@@ -189,7 +189,7 @@ module MacBrowser "the browser window an agent drives and the user can take over
   }
 
   block have(key: TabKey, workspace: WorkspaceId) {
-    create fresh: Tab { id = key; workspace = workspace } unless a Tab of key exists
+    create fresh: Tab { id = key; workspace } unless a Tab of key exists
   }
 
   block ready(key: TabKey, workspace: WorkspaceId) "a tab left on a refused page takes nothing but `open`" {
@@ -241,7 +241,7 @@ module MacBrowser "the browser window an agent drives and the user can take over
       ask OpenItems.offer_end(h.session, h.offer, if result = done then done else no_human) [
           within 15 seconds, once] { done, not_found, no answer { change nothing } }
     }
-    emit browser.handoff_ended(handoff = h.id, session = h.session, result = result)
+    emit browser.handoff_ended(handoff = h.id, session = h.session, result)
     let had_turn = h.turn
     remove Handoff of h.id
     let next = first(h in Handoff: h.turn)

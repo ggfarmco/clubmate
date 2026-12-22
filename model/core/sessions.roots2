@@ -72,7 +72,7 @@ module Sessions "terminal sessions: each has a host process of its own, which ou
       raw: Flag [default no] "with the escape sequences"): Screen by client, plugin {
     reject not_found unless session is running
     ask Host.snapshot(session.id, bytes, raw) [within 2 seconds, once] {
-      shown(text) { return text = text, altScreen = no }
+      shown(text) { return text, altScreen = no }
       alternate { return text = "", altScreen = yes }
       gone { reject not_found }
       no answer { reject not_found with "session host cannot be read; restart the session" }

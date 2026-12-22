@@ -47,6 +47,7 @@ happen, but for what they name.
 | `asks: Flag = any(h in Hold: …)` in a record | computed at each read, never set |
 | `a or b and c` | `and` binds first: `a or (b and c)` |
 | `sorted by at` | the smallest first: the oldest, `a` before `b` |
+| `Task { id = new TaskNumber; title }`, `return id, created = yes` | a bare name where values are given by name: `title = title` |
 | `= unstated "…"` | the model does not say how it is found; the text says what it means |
 | `[partial("…")]` with `{}` | the command exists; the words say what it does and the model leaves out |
 | `[inherited("…")]` | the code does so, nobody chose it here; `[decided by owner("…")]` was chosen |
@@ -54,8 +55,10 @@ happen, but for what they name.
 ## Check it
 
 ```
-R=../../roots/target/release/roots-next     # the roots repository beside this one
+R=../../roots/target/release/roots-next     # the roots repository beside this one, at S200 or later
 $R check model                              # no error is expected; a warning names what a `[partial]` hides
+$R scenarios model                          # the examples of a module, run on the model; `check` runs them too
+$R scenarios model --json > plugins/backlog/testdata/scenarios.json
 $R fmt model --width 110
 $R map model > model/MAP.md
 $R say model --out /tmp/say                 # each module in plain words, for a reader who knows no roots
@@ -63,6 +66,17 @@ python3 model/commands.py                   # every command of every plugin.json
 ```
 
 A path of `code at` or `docs at` that does not exist, and a section that a document does not have, are errors.
+
+## Scenarios
+
+[plugins/backlog_scenarios.roots2](plugins/backlog_scenarios.roots2) shows the rules of Backlog on examples: `given`
+a start, `when` somebody asks, `then` what must be true. They run twice. `roots-next check` runs them on the model.
+`TestModelScenarios` in `plugins/backlog` runs the same steps on the real plugin, once as an MCP tool and once as `cm`
+from an agent's shell, and compares each answer and each event with what the model predicts. It reads
+`plugins/backlog/testdata/scenarios.json`, so it needs no `roots-next`; write that file again after a change of the
+scenarios or of the module. When the two differ, one of them is wrong: decide which, then change it.
+
+They are examples, not a proof. A rule with no scenario is not compared, and two requests at once cannot be shown.
 
 ## Write a module
 

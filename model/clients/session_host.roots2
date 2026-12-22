@@ -65,13 +65,13 @@ module SessionHost "the process that holds one terminal session while the core c
     }
     set Screen.scrollback = scrollback
     create h: Held {
-      session = session
-      workspace = workspace
-      owner = owner
-      title = title
-      command = command
-      folder = folder
-      program = program
+      session
+      workspace
+      owner
+      title
+      command
+      folder
+      program
       started_at = now
     }
   }

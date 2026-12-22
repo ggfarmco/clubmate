@@ -66,7 +66,7 @@ module Processes "which processes belong to which session or registered root, an
     reject not_tracked unless all(p in pids: any(m in found: m.process = p))
     let targets = found where count(pids) = 0 or process in pids
     ask Mac.end(each(m in targets: m.process)) {
-      ended(killed) { return killed = killed }
+      ended(killed) { return killed }
       failed(why) { reject internal with why }
     }
   }
@@ -93,8 +93,8 @@ module Processes "which processes belong to which session or registered root, an
         owner = caller.plugin
         process = pid
         started = at
-        label = label
-        agent = agent
+        label
+        agent
         sessions = ()
       }
       return id = r.id

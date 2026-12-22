@@ -28,7 +28,7 @@ module Search "files and text of a workspace, found while the user types" in plu
       limit: Count [default 50] "more than 200 gives 200"): Matches "Find file" by user {
     ask Finder.rank(workspace, query, limit) [within 3 seconds, once] {
       ranked(paths, more, capped) {
-        return paths = paths, truncated = more, capped = capped, indexing = no
+        return paths, truncated = more, capped, indexing = no
       }
       no answer { return paths = (), truncated = no, capped = no, indexing = yes }
     }
@@ -45,13 +45,13 @@ module Search "files and text of a workspace, found while the user types" in plu
     if query != "" {
       if group = none or group = sessions {
         ask SessionPicks.search(workspace, query) [within 15 seconds, once] {
-          done(sessions) { return sessions = sessions }
+          done(sessions) { return sessions }
           no answer { change nothing }
         }
       }
       if group = none or group = tasks {
         ask Backlog.list(workspace, none, none, none, none, query, yes, no) [within 15 seconds, once] {
-          done(tasks) { return tasks = tasks }
+          done(tasks) { return tasks }
           no answer { change nothing }
         }
       }

@@ -74,7 +74,7 @@ module Conversation "the voice mode: with which session, on which device, whose 
     ask Speaking.aloud() { done(speech, hold) goes on }
     return seen = Seen(on = Mode.on, workspace = Mode.workspace, session = Mode.session, owner = Mode.owner,
       muted = Mode.muted, quiet = Mode.quiet, paused = Live.paused, call_quiet = Live.call_quiet,
-      state = Live.state, working = Live.working, utterance = Live.utterance, speech = speech, hold = hold,
+      state = Live.state, working = Live.working, utterance = Live.utterance, speech, hold,
       mic = Live.mic, barge = Live.barge, may_echo = Live.may_echo, cancel_echo = Live.cancel_echo,
       chime = Live.chime, sent = Live.sent, error = Live.error)
   }
