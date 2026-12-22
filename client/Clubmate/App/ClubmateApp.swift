@@ -5,6 +5,18 @@ import ClubmateDocument
 import ClubmateKit
 
 @main
+enum Launch {
+    static func main() {
+        let process = ProcessInfo.processInfo
+        if AgentLaunch.refused(env: process.environment, parent: getppid(), testMode: TestMode.current) {
+            let cli = Bundle.main.resourceURL?.appending(path: "bin/clubmate").path(percentEncoded: false) ?? "clubmate"
+            FileHandle.standardError.write(Data((AgentLaunch.hint(cli: cli) + "\n").utf8))
+            exit(EX_USAGE)
+        }
+        ClubmateApp.main()
+    }
+}
+
 struct ClubmateApp: App {
     private let fonts = BundledFonts.register()
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate

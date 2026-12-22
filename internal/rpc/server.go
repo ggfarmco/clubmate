@@ -29,6 +29,7 @@ const (
 
 	notifyClientsTimeout = time.Second
 	clientWriteTimeout   = 10 * time.Second
+	clientSendBuffer     = 1 << 20
 )
 
 type handlerFunc func(ctx context.Context, params *json.RawMessage) (any, error)
@@ -175,6 +176,11 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 			continue
 		}
 		backoff = 0
+		if uc, ok := nc.(*net.UnixConn); ok {
+			if err := uc.SetWriteBuffer(clientSendBuffer); err != nil {
+				s.logger.Warn("client send buffer stays small", "err", err)
+			}
+		}
 		wg.Go(func() {
 			connCtx := ctx
 			if pid := peerPID(nc); pid > 0 {

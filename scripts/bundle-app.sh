@@ -20,6 +20,7 @@ cp -R "$ROOT/bin/plugins" "$DEST/plugins"
 cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$ROOT/THIRD_PARTY_LICENSES.md" "$APP/Contents/Resources/"
 "$ROOT/scripts/vendor-tools.sh" "$APP/Contents/Resources"
 "$ROOT/scripts/vendor-nvim-distro.sh" "$APP/Contents/Resources"
+ln -s ../bin/clubmate "$APP/Contents/Resources/tools/clubmate"
 
 SIGN=(codesign --force --options runtime --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}")
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
@@ -49,4 +50,5 @@ fi
 
 env $(env | grep -o '^CLUBMATE_[A-Za-z0-9_]*' | sed 's/^/-u /') \
   make -C "$ROOT" bundle-smoke RESOURCES="$APP/Contents/Resources"
+"$APP/Contents/Resources/tools/clubmate" help >/dev/null
 codesign --verify --strict --deep "$APP"

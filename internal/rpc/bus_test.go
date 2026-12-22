@@ -1,6 +1,7 @@
 package rpc_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -63,10 +64,11 @@ func TestRPCBusSubscriptionReleasedWhenForwardingFails(t *testing.T) {
 	testutil.Eventually(t, func() bool { return !strings.Contains(testutil.Goroutines(), "bus.(*Subscription).backfill") }, 2*time.Second)
 }
 
-func TestRPCClientThatStopsReadingIsDisconnected(t *testing.T) {
+func subscribeRaw(t *testing.T, timeout time.Duration) (net.Conn, func(events int)) {
+	t.Helper()
 	dirs := testutil.ShortDirs(t)
 	svc, b := testutil.NewServiceWithBusIn(t, dirs)
-	srv := rpc.NewServer(svc, b, rpc.WithDirs(dirs), rpc.WithWriteTimeout(200*time.Millisecond))
+	srv := rpc.NewServer(svc, b, rpc.WithDirs(dirs), rpc.WithWriteTimeout(timeout))
 	l, err := net.Listen("unix", dirs.CoreSocket())
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -81,17 +83,40 @@ func TestRPCClientThatStopsReadingIsDisconnected(t *testing.T) {
 	t.Cleanup(func() { nc.Close() })
 	_, err = nc.Write([]byte(`{"jsonrpc":"2.0","id":1,"method":"bus.subscribe","params":{"pattern":"demo.*"}}` + "\n"))
 	require.NoError(t, err)
+	testutil.Eventually(t, func() bool { return strings.Contains(testutil.Goroutines(), "rpc.forwardBus") }, 2*time.Second)
 	payload, err := json.Marshal(map[string]string{"blob": strings.Repeat("x", 60<<10)})
 	require.NoError(t, err)
-	testutil.Eventually(t, func() bool { return strings.Contains(testutil.Goroutines(), "rpc.forwardBus") }, 2*time.Second)
-	for range 32 {
-		_, err := b.Publish(t.Context(), "demo.big", "test", payload)
-		require.NoError(t, err)
+	return nc, func(events int) {
+		for range events {
+			_, err := b.Publish(t.Context(), "demo.big", "test", payload)
+			require.NoError(t, err)
+		}
 	}
+}
+
+func TestRPCClientThatStopsReadingIsDisconnected(t *testing.T) {
+	nc, publish := subscribeRaw(t, 200*time.Millisecond)
+	publish(32)
 	testutil.Eventually(t, func() bool { return !strings.Contains(testutil.Goroutines(), "rpc.forwardBus") }, 2*time.Second)
 	require.NoError(t, nc.SetReadDeadline(time.Now().Add(testutil.Timeout(2*time.Second))))
-	_, err = io.Copy(io.Discard, nc)
+	_, err := io.Copy(io.Discard, nc)
 	require.NoError(t, err)
+}
+
+func TestRPCClientThatReadsLateStaysConnected(t *testing.T) {
+	timeout := 200 * time.Millisecond
+	nc, publish := subscribeRaw(t, timeout)
+	publish(10)
+	testutil.Never(t, func() bool { return !strings.Contains(testutil.Goroutines(), "rpc.forwardBus") }, 3*timeout)
+	require.NoError(t, nc.SetReadDeadline(time.Now().Add(testutil.Timeout(5*time.Second))))
+	lines := bufio.NewReader(nc)
+	for got := 0; got < 10; {
+		line, err := lines.ReadString('\n')
+		require.NoError(t, err, "disconnected after %d events", got)
+		if strings.Contains(line, `"demo.big"`) {
+			got++
+		}
+	}
 }
 
 func TestRPCReentrantCallsDoNotDeadlock(t *testing.T) {
