@@ -67,3 +67,21 @@ extension CoreClient {
         return stream
     }
 }
+
+@MainActor
+public protocol BusFollower: AnyObject {
+    static var topic: String { get }
+    func load() async
+    func receive(_ value: JSONValue) async
+}
+
+public extension BusFollower {
+    func follow(_ client: CoreClient) async {
+        let events = try? await client.busEvents(pattern: Self.topic)
+        await load()
+        guard let events else { return }
+        for await event in events {
+            await receive(event.payload)
+        }
+    }
+}

@@ -118,7 +118,7 @@ public struct SubscriptionUsage: Sendable, Equatable {
 
 @MainActor
 @Observable
-public final class SubscriptionUsageModel {
+public final class SubscriptionUsageModel: BusFollower {
     public typealias Run = @MainActor (CommandInvocation) async -> Result<JSONValue, ClubmateError>
 
     public static let topic = "agents.usage"
@@ -137,16 +137,7 @@ public final class SubscriptionUsageModel {
         receive(value)
     }
 
-    public func follow(_ client: CoreClient) async {
-        let events = try? await client.busEvents(pattern: Self.topic)
-        await load()
-        guard let events else { return }
-        for await event in events {
-            receive(event.payload)
-        }
-    }
-
-    private func receive(_ value: JSONValue) {
+    public func receive(_ value: JSONValue) {
         let usage = SubscriptionUsage(value)
         if usage != self.usage { self.usage = usage }
     }

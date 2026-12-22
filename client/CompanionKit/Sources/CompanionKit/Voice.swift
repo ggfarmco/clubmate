@@ -53,7 +53,7 @@ public protocol VoiceAudioSource: AnyObject {
 
 @MainActor
 @Observable
-public final class VoiceSession {
+public final class VoiceSession: VoiceStatus {
     public typealias Runner = @MainActor (String) -> (any CommandRunner)?
 
     public static let changedTopic = "voice.changed"
@@ -75,7 +75,7 @@ public final class VoiceSession {
     public private(set) var dictated: VoiceDictation?
     public private(set) var levels: [Double] = Array(repeating: 0, count: VoiceSession.meterBars)
     public private(set) var sendingSince: TimeInterval?
-    private var failure: String?
+    public private(set) var failure: String?
     private var confirming = false
 
     @ObservationIgnored private let runner: Runner
@@ -111,28 +111,6 @@ public final class VoiceSession {
 
     public var dictating: Bool {
         composer != nil
-    }
-
-    public var title: String {
-        dictating ? "Dictation" : "Voice"
-    }
-
-    public var phase: VoiceState.Phase? {
-        if failure != nil { return .error }
-        if let state { return state.phase }
-        return active ? .listening : nil
-    }
-
-    public var error: String? {
-        failure ?? state?.error
-    }
-
-    public var heard: String {
-        state?.heard ?? partial
-    }
-
-    public var level: Double {
-        levels.last ?? 0
     }
 
     public var autoHides: Bool {

@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 import ClubmateDocument
+import ClubmateShared
 import CompanionKit
 
 extension EnvironmentValues {

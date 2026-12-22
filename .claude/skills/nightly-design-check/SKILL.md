@@ -25,7 +25,7 @@ Scope → **Capture** (`capture.sh`) → Judge → Fixer → **Tests** (`tests.s
 `capture.sh --plan` lists the boards whose UI changed since the last run and writes them to `RUN/boards`:
 
 - Window: from the `head` of the newest `NOTES/design-check/*/manifest.json`, else the date of the newest `NOTES/design-check/*.md`, else 24 h.
-- Boards: a path map in `capture.sh` (`boards_for`): `client/Clubmate/Theme`, `pkg/sdui`, `client/ClubmateProtocol`, `client/ClubmateDocument` → every board; `client/Companion*` → every phone board; `client/Clubmate`, `client/ClubmateKit` and plugin views it doesn't know → every Mac board; a plugin's `view*.go` → that plugin's boards.
+- Boards: a path map in `capture.sh` (`boards_for`): `client/Clubmate/Theme`, `pkg/sdui`, `client/ClubmateProtocol`, `client/ClubmateShared`, `client/ClubmateDocument` → every board; `client/Companion*` → every phone board; `client/Clubmate`, `client/ClubmateKit` and plugin views it doesn't know → every Mac board; a plugin's `view*.go` → that plugin's boards.
 - Sunday, or the run's input `all`: every board of `capture.sh` (`MAC_BOARDS`, `PHONE_BOARDS` in `scripts/design/lib.sh`).
 
 1. `DESIGN_CHECK_RUN=<run> scripts/design/capture.sh --plan` in `MAIN`.

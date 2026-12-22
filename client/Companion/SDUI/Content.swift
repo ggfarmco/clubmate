@@ -2,6 +2,7 @@ import Charts
 import SwiftUI
 
 import ClubmateDocument
+import ClubmateShared
 import CompanionKit
 
 struct DiffLinesNode: View {

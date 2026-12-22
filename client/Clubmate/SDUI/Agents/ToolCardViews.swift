@@ -162,8 +162,8 @@ private struct DiffLines: View {
                         .foregroundStyle(theme.faint)
                         .textSelection(.disabled)
                 }
-                Text(sign(line.kind))
-                    .foregroundStyle(ink(line.kind))
+                Text(theme.diffSign(line.kind))
+                    .foregroundStyle(theme.diffInk(line.kind))
                     .textSelection(.disabled)
                 Text(line.text.isEmpty ? " " : line.text)
                     .foregroundStyle(line.kind == .hunk ? theme.accentInk : theme.foreground)
@@ -171,37 +171,13 @@ private struct DiffLines: View {
             }
             .padding(.horizontal, theme.gutter + theme.spacing.s)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(tint(line.kind), ignoresSafeAreaEdges: [])
+            .background(theme.diffTint(line.kind), ignoresSafeAreaEdges: [])
         }
     }
 
     private func number(_ value: Int?, width: Int) -> String {
         let text = value.map(String.init) ?? ""
         return String(repeating: " ", count: max(0, width - text.count)) + text
-    }
-
-    private func sign(_ kind: DiffLine.Kind) -> String {
-        switch kind {
-        case .added: "+"
-        case .removed: "−"
-        default: " "
-        }
-    }
-
-    private func ink(_ kind: DiffLine.Kind) -> Color {
-        switch kind {
-        case .added: theme.successInk
-        case .removed: theme.dangerInk
-        default: theme.faint
-        }
-    }
-
-    private func tint(_ kind: DiffLine.Kind) -> Color {
-        switch kind {
-        case .added: theme.toneBg(theme.successInk)
-        case .removed: theme.toneBg(theme.dangerInk)
-        default: .clear
-        }
     }
 }
 
@@ -319,7 +295,7 @@ struct ToolBodyView: View, Equatable {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, theme.gutter + theme.spacing.s)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(tint(line.kind), ignoresSafeAreaEdges: [])
+                        .background(theme.diffTint(line.kind), ignoresSafeAreaEdges: [])
                 }
             }
             .font(theme.mono)
@@ -336,14 +312,6 @@ struct ToolBodyView: View, Equatable {
         case .removed: theme.dangerInk
         case .hunk: theme.accentInk
         case .context: theme.foreground
-        }
-    }
-
-    private func tint(_ kind: DiffLine.Kind) -> Color {
-        switch kind {
-        case .added: theme.toneBg(theme.successInk)
-        case .removed: theme.toneBg(theme.dangerInk)
-        default: .clear
         }
     }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 
+import ClubmateShared
 import CompanionKit
 
 extension MacColour {

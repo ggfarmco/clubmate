@@ -278,3 +278,50 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
 public enum VoiceSpeechAudio {
     public static let sampleRate = 24_000
 }
+
+public enum VoiceSound: Sendable, Equatable {
+    case sent, replyReady, asleep, error
+
+    public var file: String {
+        switch self {
+        case .sent: "voice-sent"
+        case .replyReady: "voice-ready"
+        case .asleep: "voice-asleep"
+        case .error: "voice-error"
+        }
+    }
+}
+
+@MainActor
+public protocol VoiceStatus: AnyObject {
+    var state: VoiceState? { get }
+    var partial: String { get }
+    var active: Bool { get }
+    var failure: String? { get }
+    var levels: [Double] { get }
+    var dictating: Bool { get }
+}
+
+public extension VoiceStatus {
+    var title: String {
+        dictating ? "Dictation" : "Voice"
+    }
+
+    var phase: VoiceState.Phase? {
+        if failure != nil { return .error }
+        if let state { return state.phase }
+        return active ? .listening : nil
+    }
+
+    var error: String? {
+        failure ?? state?.error
+    }
+
+    var heard: String {
+        state?.heard ?? partial
+    }
+
+    var level: Double {
+        levels.last ?? 0
+    }
+}

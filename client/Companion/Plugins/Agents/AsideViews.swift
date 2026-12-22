@@ -1,5 +1,6 @@
 import SwiftUI
 
+import ClubmateShared
 import CompanionKit
 
 enum SessionRole: Equatable {

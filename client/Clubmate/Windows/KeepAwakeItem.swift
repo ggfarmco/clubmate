@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 import ClubmateKit
+import ClubmateShared
 
 struct KeepAwakeItem: View {
     let model: KeepAwakeModel

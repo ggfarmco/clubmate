@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 import ClubmateKit
+import ClubmateShared
 
 enum SymbolName {
     static func resolve(_ name: String?, fallback: String = "questionmark.square") -> String {
@@ -152,8 +153,8 @@ struct DiffLinesNodeView: View {
                 switch row {
                 case .line(let line):
                     HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-                        Text(sign(line.kind))
-                            .foregroundStyle(ink(line.kind))
+                        Text(theme.diffSign(line.kind))
+                            .foregroundStyle(theme.diffInk(line.kind))
                             .textSelection(.disabled)
                         Text(line.text.isEmpty ? " " : line.text)
                             .foregroundStyle(line.kind == .context ? theme.text2 : theme.foreground)
@@ -162,7 +163,7 @@ struct DiffLinesNodeView: View {
                     .padding(.horizontal, theme.spacing.l)
                     .padding(.vertical, 1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(tint(line.kind))
+                    .background(theme.diffTint(line.kind))
                 case .unchanged(let count):
                     Button {
                         if let id = node.id { MessageExpansion.shared.toggle(id) }
@@ -186,30 +187,6 @@ struct DiffLinesNodeView: View {
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.surface1))
         .clipShape(RoundedRectangle(cornerRadius: theme.radius.m))
         .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(theme.border, lineWidth: 1))
-    }
-
-    private func sign(_ kind: DiffLine.Kind) -> String {
-        switch kind {
-        case .added: "+"
-        case .removed: "−"
-        default: " "
-        }
-    }
-
-    private func ink(_ kind: DiffLine.Kind) -> Color {
-        switch kind {
-        case .added: theme.successInk
-        case .removed: theme.dangerInk
-        default: theme.faint
-        }
-    }
-
-    private func tint(_ kind: DiffLine.Kind) -> Color {
-        switch kind {
-        case .added: theme.toneBg(theme.successInk)
-        case .removed: theme.toneBg(theme.dangerInk)
-        default: .clear
-        }
     }
 }
 

@@ -3,6 +3,7 @@ import ImageIO
 import SwiftUI
 
 import ClubmateKit
+import ClubmateShared
 
 struct MessageImages: View {
     let message: String

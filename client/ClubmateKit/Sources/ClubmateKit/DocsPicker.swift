@@ -1,17 +1,9 @@
 import Foundation
 
-public struct DocEntry: Equatable, Sendable {
-    public let path: String
-    public let rel: String
-    public let kind: String
-    public let agent: Bool
-
+extension DocEntry {
     init?(_ value: JSONValue) {
-        guard let fields = value.objectValue, let path = fields["path"]?.stringValue, let rel = fields["rel"]?.stringValue else { return nil }
-        self.path = path
-        self.rel = rel
-        kind = fields["kind"]?.stringValue ?? "markdown"
-        agent = fields["agent"]?.boolValue ?? false
+        guard let fields = value.objectValue, let path = fields["path"]?.stringValue else { return nil }
+        self.init(path: path, rel: fields["rel"]?.stringValue ?? path, kind: fields["kind"]?.stringValue ?? "markdown", modified: nil, agent: fields["agent"]?.boolValue ?? false)
     }
 
     public var icon: String {

@@ -40,13 +40,6 @@ public protocol VoiceDevices: AnyObject {
     func unwatch()
 }
 
-public enum VoiceSound: Sendable, Equatable {
-    case sent
-    case replyReady
-    case asleep
-    case error
-}
-
 @MainActor
 final class VoicePlayback {
     typealias Run = VoiceController.Run

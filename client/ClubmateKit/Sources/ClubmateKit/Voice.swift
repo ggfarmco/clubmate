@@ -21,7 +21,7 @@ public extension VoiceAudioSource {
 
 @MainActor
 @Observable
-public final class VoiceController {
+public final class VoiceController: VoiceStatus {
     public typealias Run = @MainActor (CommandInvocation) async -> Result<JSONValue, ClubmateError>
 
     public static let changedTopic = "voice.changed"
@@ -150,28 +150,6 @@ public final class VoiceController {
 
     public var composerFocused: Bool {
         focusedComposer() != nil
-    }
-
-    public var title: String {
-        dictating ? "Dictation" : "Voice"
-    }
-
-    public var phase: VoiceState.Phase? {
-        if failure != nil { return .error }
-        if let state { return state.phase }
-        return active ? .listening : nil
-    }
-
-    public var error: String? {
-        failure ?? state?.error
-    }
-
-    public var heard: String {
-        state?.heard ?? partial
-    }
-
-    public var level: Double {
-        levels.last ?? 0
     }
 
     public var acceptsConfirmKeys: Bool {

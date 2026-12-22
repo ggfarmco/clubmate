@@ -1,7 +1,7 @@
 import AVFoundation
 import XCTest
 
-import ClubmateKit
+import ClubmateShared
 
 final class PCMConverterTests: XCTestCase {
     func testTheVoiceOfANineChannelEchoCancelledMicrophoneIsNotSilent() throws {
@@ -21,23 +21,5 @@ final class PCMConverterTests: XCTestCase {
 
         let peak = pcm.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { abs(Int($0)) }.max() ?? 0 }
         XCTAssertEqual(Double(peak) / 32_768, 0.3, accuracy: 0.02)
-    }
-
-    func testOnlyACaptureRightAfterEchoCancellationIsReopenedWhenItIsSilent() {
-        XCTAssertNil(VoiceSilentStart.limit(sinceEcho: nil, builtIn: true))
-        XCTAssertNil(VoiceSilentStart.limit(sinceEcho: .seconds(10), builtIn: false))
-        XCTAssertEqual(VoiceSilentStart.limit(sinceEcho: .milliseconds(100), builtIn: true), .milliseconds(300))
-        XCTAssertEqual(VoiceSilentStart.limit(sinceEcho: .milliseconds(100), builtIn: false), .seconds(3))
-    }
-
-    func testARestartKeepsTheSameMicrophoneAndEndsAfterThree() {
-        var chosen = VoiceRestarts()
-        XCTAssertEqual((0..<4).map { _ in chosen.next(chosen: true, connected: true, heard: true) }, [.reopen, .reopen, .reopen, .lost])
-        XCTAssertEqual(chosen.next(chosen: true, connected: false, heard: false), .gone)
-
-        var standard = VoiceRestarts()
-        XCTAssertEqual(standard.next(chosen: false, connected: true, heard: false), .reopen)
-        XCTAssertEqual(standard.next(chosen: false, connected: true, heard: true), .lost)
-        XCTAssertEqual(standard.left, 2)
     }
 }

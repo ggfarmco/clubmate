@@ -374,7 +374,7 @@ public enum QRCode {
 
 @MainActor
 @Observable
-public final class RemoteDevicesModel {
+public final class RemoteDevicesModel: BusFollower {
     public enum Phase: Sendable, Equatable {
         case loading
         case ready
@@ -446,13 +446,8 @@ public final class RemoteDevicesModel {
         if phase != .ready { phase = .ready }
     }
 
-    public func follow(_ client: CoreClient) async {
-        let events = try? await client.busEvents(pattern: Self.topic)
+    public func receive(_ value: JSONValue) async {
         await load()
-        guard let events else { return }
-        for await _ in events {
-            await load()
-        }
     }
 
     public func setEnabled(_ enabled: Bool) async {

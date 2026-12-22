@@ -30,7 +30,7 @@ Neighbouring code may be the bug (the `/` command popup was an uncapped `VStack`
 
 | Element | Canonical code |
 |---|---|
-| Long list, popup, picker | list in `Windows/FuzzyPickerView.swift` |
+| Long list, popup, picker | list in `Windows/FuzzyPickerView.swift` (`PickerRows`, `pickerRow` in `Windows/PickerParts.swift`) |
 | Row of controls | `controls` in `SDUI/ComposerView.swift` |
 | Text field in an overlay | `PaletteTextField` |
 | Key handling | `.keyMonitor(active:handle:)` |

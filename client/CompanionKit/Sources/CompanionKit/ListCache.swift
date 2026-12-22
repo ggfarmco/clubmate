@@ -149,6 +149,32 @@ public final class CacheLoad<Value: Sendable>: Sendable {
 }
 
 @MainActor
+final class CacheAdoption<Value: Sendable> {
+    private var load: CacheLoad<Value>?
+
+    var pending: Bool { load != nil }
+
+    func expect(_ load: CacheLoad<Value>?) {
+        self.load = load
+    }
+
+    func settle(_ adopt: (Value?) -> Void) {
+        guard let load else { return }
+        let value = load.wait()
+        self.load = nil
+        adopt(value)
+    }
+
+    func wait(_ adopt: (Value?) -> Void) async {
+        guard let load else { return }
+        let value = await load.value
+        guard self.load === load else { return }
+        self.load = nil
+        adopt(value)
+    }
+}
+
+@MainActor
 final class SaveThrottle {
     private let interval: Duration
     private var last: ContinuousClock.Instant?

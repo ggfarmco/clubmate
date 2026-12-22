@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 import ClubmateKit
+import ClubmateShared
 
 struct FilePicker {
     let pick: @MainActor (@escaping @MainActor (String) -> Void) -> Void

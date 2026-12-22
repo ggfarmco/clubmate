@@ -15,7 +15,7 @@ public struct VoiceModelOption: Sendable, Equatable, Identifiable {
 
 @MainActor
 @Observable
-public final class VoiceSettingsModel {
+public final class VoiceSettingsModel: BusFollower {
     public typealias Run = @MainActor (CommandInvocation) async -> Result<JSONValue, ClubmateError>
 
     public static let command = "voice.settings"
@@ -53,15 +53,6 @@ public final class VoiceSettingsModel {
     public func setModel(_ model: String) async {
         guard model != self.model else { return }
         await apply(CommandInvocation(id: Self.setCommand, args: .object(["model": .string(model)])))
-    }
-
-    public func follow(_ client: CoreClient) async {
-        let events = try? await client.busEvents(pattern: Self.topic)
-        await load()
-        guard let events else { return }
-        for await event in events {
-            receive(event.payload)
-        }
     }
 
     public func receive(_ value: JSONValue) {

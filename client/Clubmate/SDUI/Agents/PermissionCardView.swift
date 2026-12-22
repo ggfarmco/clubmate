@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 import ClubmateKit
+import ClubmateShared
 
 struct PermissionCardNodeView: View {
     let node: SDUINode

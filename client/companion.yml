@@ -21,6 +21,8 @@ packages:
     path: CompanionKit
   ClubmateDocument:
     path: ClubmateDocument
+  ClubmateShared:
+    path: ClubmateShared
 
 targets:
   Companion:
@@ -59,6 +61,7 @@ targets:
     dependencies:
       - package: CompanionKit
       - package: ClubmateDocument
+      - package: ClubmateShared
       - target: CompanionLiveActivity
     scheme:
       testTargets:

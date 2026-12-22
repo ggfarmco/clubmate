@@ -66,7 +66,7 @@ public final class AgentsStore {
     public private(set) var agentChoices: [AgentChoice] = []
     public private(set) var places: SessionPlaces?
     public private(set) var searchError: String?
-    public private(set) var images: [String: TranscriptImage] = [:]
+    public var images: [String: TranscriptImage] { shelf.images }
     public private(set) var runs: [String: GraphRun] = [:]
     public private(set) var runErrors: [String: String] = [:]
     public private(set) var openQueue: [OpenQueueEntry] = []
@@ -107,8 +107,7 @@ public final class AgentsStore {
     public static let refreshMark: Duration = .milliseconds(300)
 
     @ObservationIgnored private weak var runner: (any CommandRunner)?
-    @ObservationIgnored private var imageOrder: [String] = []
-    @ObservationIgnored private var shownImages: Set<String> = []
+    @ObservationIgnored private let shelf = ImageShelf()
     @ObservationIgnored public let queue: ActionQueue?
     @ObservationIgnored private let computer: String
     @ObservationIgnored private let cache: ListCache
@@ -132,7 +131,7 @@ public final class AgentsStore {
     @ObservationIgnored private var watchedRuns: [String: Int] = [:]
     @ObservationIgnored private var closings: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var promptKnown: [String: Set<String>] = [:]
-    @ObservationIgnored private var cached: CacheLoad<Cached>?
+    @ObservationIgnored private let cached = CacheAdoption<Cached>()
     @ObservationIgnored private var choicesRoot: String?
     @ObservationIgnored private var placesAgent: String?
 
@@ -146,26 +145,21 @@ public final class AgentsStore {
         self.queues = queues
         self.retry = retry
         self.sleep = sleep
-        cached = cache.loadOffMain(cacheKey, as: Snapshot.self) { saved in
+        cached.expect(cache.loadOffMain(cacheKey, as: Snapshot.self) { saved in
             saved.build == Snapshot.build ? Cached(saved: saved, listed: RunRows.sessions(saved.list.rows, runs: saved.runs)) : nil
-        }
-        if cached != nil { Task { [weak self] in await self?.awaitCache() } }
+        })
+        if cached.pending { Task { [weak self] in await self?.awaitCache() } }
     }
 
     public func settle() {
-        guard let cached else { return }
-        adopt(cached.wait())
+        cached.settle(adopt)
     }
 
     private func awaitCache() async {
-        guard let cached else { return }
-        let value = await cached.value
-        guard self.cached === cached else { return }
-        adopt(value)
+        await cached.wait(adopt)
     }
 
     private func adopt(_ value: Cached?) {
-        cached = nil
         guard let value, listRev == 0 else { return }
         let saved = value.saved
         runRows = saved.runs
@@ -320,71 +314,29 @@ public final class AgentsStore {
     }
 
     public func showImage(_ path: String, entry: String, in session: String, side: Int? = nil, shown: Bool) {
-        let key = Self.imageKey(path, entry: entry, in: session, side: side)
-        if shown { shownImages.insert(key) } else { shownImages.remove(key) }
+        shelf.show(Self.imageKey(path, entry: entry, in: session, side: side), shown)
     }
 
     public func loadImage(_ path: String, entry: String, in session: String, side: Int? = nil) async {
         let key = Self.imageKey(path, entry: entry, in: session, side: side)
-        switch images[key] {
-        case .loading, .loaded: return
-        case .missing, nil: break
-        }
-        guard let runner else { return }
-        images[key] = .loading
+        guard shelf.wants(key), let runner else { return }
         var args: [String: JSONValue] = ["session": .string(session), "path": .string(path)]
         if let side { args["side"] = .number(Double(side)) }
-        do {
-            let reply = try await runner.command(Self.imageCommand, workspace: workspace, args: .object(args))
-            guard images[key] == .loading else { return }
-            guard let data = reply["data"]?.stringValue.flatMap({ Data(base64Encoded: $0) }) else {
-                images[key] = .missing
-                return
-            }
-            images[key] = .loaded(data)
-            keepImage(key)
-            let full = Self.imageKey(path, entry: entry, in: session)
-            if side != nil, reply["scaled"]?.boolValue != true, images[full] != .loading {
-                images[full] = .loaded(data)
-                keepImage(full)
-            }
-        } catch {
-            guard images[key] == .loading else { return }
-            images[key] = .missing
-        }
-    }
-
-    private func keepImage(_ key: String) {
-        imageOrder.removeAll { $0 == key }
-        imageOrder.append(key)
-        var bytes = imageOrder.reduce(0) { total, key in
-            guard case .loaded(let data) = images[key] else { return total }
-            return total + data.count
-        }
-        while imageOrder.count > Self.imageLimit || bytes > Self.imageBytes, let index = imageOrder.dropLast().firstIndex(where: { !shownImages.contains($0) }) {
-            let oldest = imageOrder.remove(at: index)
-            if case .loaded(let data) = images[oldest] { bytes -= data.count }
-            images[oldest] = nil
-        }
+        let full = side == nil ? nil : Self.imageKey(path, entry: entry, in: session)
+        await shelf.load(key, full: full) { try await runner.command(Self.imageCommand, workspace: workspace, args: .object(args)) }
     }
 
     private func forget(_ session: String) {
-        shownImages = shownImages.filter { !$0.hasPrefix(session + "|") }
+        shelf.release(session)
         if transcriptErrors[session] != nil { transcriptErrors[session] = nil }
         left.removeAll { $0 == session }
         left.append(session)
         while left.count > Self.keptTranscripts {
             let oldest = left.removeFirst()
-            dropImages(oldest)
+            shelf.drop(oldest)
             guard self.session(oldest)?.needsYou != true else { continue }
             transcripts[oldest] = nil
         }
-    }
-
-    private func dropImages(_ session: String) {
-        let prefix = session + "|"
-        images = images.filter { !$0.key.hasPrefix(prefix) }
-        imageOrder.removeAll { $0.hasPrefix(prefix) }
     }
 
     private var slim: Bool {

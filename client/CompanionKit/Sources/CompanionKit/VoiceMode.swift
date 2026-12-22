@@ -11,10 +11,6 @@ public enum VoiceModeNotice: Sendable, Equatable {
     case linkLost
 }
 
-public enum VoiceModeSound: Sendable, Equatable {
-    case sent, replyReady, asleep, error
-}
-
 public struct VoiceModeLine: Sendable, Equatable, Identifiable {
     public enum Side: Sendable, Equatable {
         case user, agent
@@ -81,7 +77,7 @@ public final class VoiceMode {
     @ObservationIgnored private let sleep: Sleep
     @ObservationIgnored private let uptime: @MainActor () -> TimeInterval
     @ObservationIgnored private let notify: @MainActor (VoiceModeNotice) -> Void
-    @ObservationIgnored private let sound: @MainActor (VoiceModeSound) -> Void
+    @ObservationIgnored private let sound: @MainActor (VoiceSound) -> Void
     @ObservationIgnored private var lines = 0
     @ObservationIgnored private var loggedSpeech: String?
     @ObservationIgnored private var gate: VoiceGate?
@@ -115,7 +111,7 @@ public final class VoiceMode {
         sleep: @escaping Sleep = { try await Task.sleep(for: $0) },
         uptime: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         notify: @escaping @MainActor (VoiceModeNotice) -> Void = { _ in },
-        sound: @escaping @MainActor (VoiceModeSound) -> Void = { _ in }
+        sound: @escaping @MainActor (VoiceSound) -> Void = { _ in }
     ) {
         self.sound = sound
         self.runner = runner

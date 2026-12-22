@@ -35,7 +35,7 @@ struct VoicePanel: View {
                 header(phase)
                 heard(phase)
                 if phase == .sending {
-                    SendCountdown(voice: voice)
+                    VoiceCountdownBar { voice.sendRemaining(at: $0) }
                 }
                 if let plan = voice.state?.plan, !plan.isEmpty {
                     Text(plan)
@@ -300,7 +300,7 @@ private struct ConversationPanel: View {
             if voice.active { sendKeys }
         case .sending where conversation.undoWindow:
             heard(voice.heard, empty: "Sending…")
-            UndoCountdown(voice: voice)
+            VoiceCountdownBar { voice.undoRemaining(at: $0) }
             if voice.active { sendKeys }
         case .sending:
             heard(voice.heard, empty: "Sending…")
@@ -336,44 +336,6 @@ private struct ConversationPanel: View {
                 .truncationMode(.head)
                 .help(text)
         }
-    }
-}
-
-private struct SendCountdown: View {
-    let voice: VoiceController
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        TimelineView(.animation) { context in
-            GeometryReader { geometry in
-                Capsule()
-                    .fill(theme.accent)
-                    .frame(width: geometry.size.width * voice.sendRemaining(at: context.date))
-            }
-        }
-        .frame(height: 3)
-        .background(Capsule().fill(theme.border))
-        .accessibilityHidden(true)
-    }
-}
-
-private struct UndoCountdown: View {
-    let voice: VoiceController
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        TimelineView(.animation) { context in
-            GeometryReader { geometry in
-                Capsule()
-                    .fill(theme.accent)
-                    .frame(width: geometry.size.width * voice.undoRemaining(at: context.date))
-            }
-        }
-        .frame(height: 3)
-        .background(Capsule().fill(theme.border))
-        .accessibilityHidden(true)
     }
 }
 

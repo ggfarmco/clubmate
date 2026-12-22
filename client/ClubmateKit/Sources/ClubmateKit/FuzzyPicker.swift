@@ -80,28 +80,17 @@ public final class FuzzyPickerModel {
     public private(set) var loaded = false
 
     @ObservationIgnored private let source: Source
-    @ObservationIgnored private let debounce: Duration
-    @ObservationIgnored private var pending: Task<Void, Never>?
-    @ObservationIgnored private var serial = 0
-    @ObservationIgnored private var epoch = 0
+    @ObservationIgnored private let search: DebouncedSearch
 
     public init(placeholder: String, debounce: Duration = .milliseconds(40), source: @escaping Source) {
         self.placeholder = placeholder
-        self.debounce = debounce
+        search = DebouncedSearch(debounce: debounce)
         self.source = source
     }
 
     public func update(_ query: String) {
         self.query = query
-        serial += 1
-        let serial = serial
-        pending?.cancel()
-        pending = Task { [weak self, debounce] in
-            if debounce > .zero {
-                do { try await Task.sleep(for: debounce) } catch { return }
-            }
-            await self?.fetch(query, serial)
-        }
+        search.start { [weak self] in await self?.fetch(query, $0) }
     }
 
     public func header(at index: Int) -> String? {
@@ -123,26 +112,18 @@ public final class FuzzyPickerModel {
     }
 
     public func choose() async -> PickerItem? {
-        let epoch = epoch
-        while let task = pending {
-            await task.value
-            guard epoch == self.epoch else { return nil }
-            if pending == task { break }
-        }
+        guard await search.settle() else { return nil }
         return items.indices.contains(selection) ? items[selection] : nil
     }
 
     public func cancel() {
-        epoch += 1
-        serial += 1
-        pending?.cancel()
-        pending = nil
+        search.cancel()
     }
 
     private func fetch(_ query: String, _ serial: Int) async {
-        guard serial == self.serial, !Task.isCancelled else { return }
+        guard search.isCurrent(serial) else { return }
         let reply = await source(query)
-        guard serial == self.serial, !Task.isCancelled else { return }
+        guard search.isCurrent(serial) else { return }
         switch reply {
         case .success(let found):
             items = found

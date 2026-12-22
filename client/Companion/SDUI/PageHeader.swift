@@ -1,6 +1,7 @@
 import SwiftUI
 
 import ClubmateDocument
+import ClubmateShared
 import CompanionKit
 
 struct SDUIPage {

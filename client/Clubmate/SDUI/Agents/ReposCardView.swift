@@ -1,6 +1,7 @@
 import SwiftUI
 
 import ClubmateKit
+import ClubmateShared
 
 struct ReposCardView: View {
     let node: SDUINode

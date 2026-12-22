@@ -1,5 +1,6 @@
 import SwiftUI
 
+import ClubmateShared
 import CompanionKit
 
 struct StackNode: View {
@@ -297,44 +298,5 @@ struct FormNode: View {
         .environment(\.sduiForm, state)
         .onChange(of: node, initial: true) { state.update(node, context: context) }
         .onDisappear { state.flush() }
-    }
-}
-
-struct FlowLayout: Layout {
-    let spacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let frames = place(subviews, width: proposal.width ?? .infinity)
-        let width = frames.map(\.maxX).max() ?? 0
-        return CGSize(width: proposal.width ?? width, height: frames.map(\.maxY).max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (subview, frame) in zip(subviews, place(subviews, width: bounds.width)) {
-            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
-        }
-    }
-
-    private func place(_ subviews: Subviews, width: CGFloat) -> [CGRect] {
-        var frames: [CGRect] = []
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var row: CGFloat = 0
-        for subview in subviews {
-            var size = subview.sizeThatFits(.unspecified)
-            if size.width > width {
-                size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
-                size.width = min(size.width, width)
-            }
-            if x > 0, x + size.width > width {
-                x = 0
-                y += row + spacing
-                row = 0
-            }
-            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
-            x += size.width + spacing
-            row = max(row, size.height)
-        }
-        return frames
     }
 }

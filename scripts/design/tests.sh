@@ -23,9 +23,9 @@ touched() {
 
 SUITES="go jsonrpc2"
 touched client/ && SUITES="$SUITES app"
-{ touched client/ClubmateKit/ || touched client/ClubmateProtocol/; } && SUITES="$SUITES kit"
+{ touched client/ClubmateKit/ || touched client/ClubmateProtocol/ || touched client/ClubmateShared/; } && SUITES="$SUITES kit"
 { touched client/CompanionKit/ || touched client/ClubmateProtocol/; } && SUITES="$SUITES companion-kit"
-{ touched client/Companion/ || touched client/CompanionKit/ || touched client/ClubmateDocument/; } && SUITES="$SUITES companion"
+{ touched client/Companion/ || touched client/CompanionKit/ || touched client/ClubmateShared/ || touched client/ClubmateDocument/; } && SUITES="$SUITES companion"
 
 WORK="$MAIN"
 SHA="$(git rev-parse HEAD)"

@@ -1,6 +1,8 @@
 import AVFoundation
 import Foundation
 
+import ClubmateShared
+
 public final class CapturePipe: @unchecked Sendable {
     public enum Event: Equatable, Sendable {
         case firstAudio

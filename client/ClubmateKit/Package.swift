@@ -8,10 +8,11 @@ let package = Package(
         .library(name: "ClubmateKit", targets: ["ClubmateKit"])
     ],
     dependencies: [
-        .package(path: "../ClubmateProtocol")
+        .package(path: "../ClubmateProtocol"),
+        .package(path: "../ClubmateShared"),
     ],
     targets: [
-        .target(name: "ClubmateKit", dependencies: ["ClubmateProtocol"]),
+        .target(name: "ClubmateKit", dependencies: ["ClubmateProtocol", "ClubmateShared"]),
         .testTarget(name: "ClubmateKitTests", dependencies: ["ClubmateKit"]),
     ]
 )

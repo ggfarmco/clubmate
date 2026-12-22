@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 
+import ClubmateShared
 import CompanionKit
 
 @MainActor
@@ -74,7 +75,7 @@ final class VoiceCapture: VoiceAudioSource, VoiceModeCapture {
             try? session.setActive(false, options: .notifyOthersOnDeactivation)
             throw Failure.noInput
         }
-        input.installTap(onBus: 0, bufferSize: 4096, format: format, block: Self.tap(converter, onChunk))
+        input.installTap(onBus: 0, bufferSize: 4096, format: format, block: converter.tap(onChunk))
         engine.prepare()
         do {
             try engine.start()
@@ -115,7 +116,7 @@ final class VoiceCapture: VoiceAudioSource, VoiceModeCapture {
             io.shutdown()
             throw Failure.noInput
         }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(converter, onChunk))
+        input.installTap(onBus: 0, bufferSize: 1024, format: format, block: converter.tap(onChunk))
         do {
             try io.run()
         } catch {
@@ -186,65 +187,5 @@ final class VoiceCapture: VoiceAudioSource, VoiceModeCapture {
         if let rest = converter?.flush(), !rest.isEmpty { onChunk?(rest) }
         converter = nil
         onChunk = nil
-    }
-
-    private nonisolated static func tap(_ converter: PCMConverter, _ onChunk: @escaping @MainActor (Data) -> Void) -> AVAudioNodeTapBlock {
-        { buffer, _ in
-            for chunk in converter.convert(buffer) {
-                DispatchQueue.main.async { MainActor.assumeIsolated { onChunk(chunk) } }
-            }
-        }
-    }
-}
-
-private final class PCMConverter: @unchecked Sendable {
-    private let converter: AVAudioConverter
-    private let output: AVAudioFormat
-    private let ratio: Double
-    private let chunk: Int
-    private let lock = NSLock()
-    private var pending = Data()
-
-    init?(from input: AVAudioFormat, chunk: Int) {
-        guard let output = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),
-              let converter = AVAudioConverter(from: input, to: output) else { return nil }
-        self.converter = converter
-        self.output = output
-        self.chunk = chunk
-        ratio = output.sampleRate / input.sampleRate
-    }
-
-    func convert(_ buffer: AVAudioPCMBuffer) -> [Data] {
-        lock.lock()
-        defer { lock.unlock() }
-        let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 64
-        guard let out = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: capacity) else { return [] }
-        var fed = false
-        var error: NSError?
-        converter.convert(to: out, error: &error) { _, status in
-            if fed {
-                status.pointee = .noDataNow
-                return nil
-            }
-            fed = true
-            status.pointee = .haveData
-            return buffer
-        }
-        guard error == nil, let samples = out.int16ChannelData else { return [] }
-        pending.append(Data(bytes: samples[0], count: Int(out.frameLength) * MemoryLayout<Int16>.size))
-        var chunks: [Data] = []
-        while pending.count >= chunk {
-            chunks.append(Data(pending.prefix(chunk)))
-            pending.removeFirst(chunk)
-        }
-        return chunks
-    }
-
-    func flush() -> Data {
-        lock.lock()
-        defer { lock.unlock() }
-        let rest = pending
-        pending = Data()
-        return rest
     }
 }

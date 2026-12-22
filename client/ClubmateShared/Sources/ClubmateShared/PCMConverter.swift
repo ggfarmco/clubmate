@@ -22,7 +22,9 @@ public final class PCMConverter: @unchecked Sendable {
     public init?(from input: AVAudioFormat, chunk: Int) {
         guard let output = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true),
               let converter = AVAudioConverter(from: input, to: output) else { return nil }
+        #if os(macOS)
         if input.channelCount > 2 { converter.channelMap = [0] }
+        #endif
         self.converter = converter
         self.output = output
         self.chunk = chunk
@@ -65,5 +67,13 @@ public final class PCMConverter: @unchecked Sendable {
         let rest = pending
         pending = Data()
         return rest
+    }
+
+    public func tap(_ onChunk: @escaping @MainActor (Data) -> Void) -> AVAudioNodeTapBlock {
+        { buffer, _ in
+            for chunk in self.convert(buffer) {
+                DispatchQueue.main.async { MainActor.assumeIsolated { onChunk(chunk) } }
+            }
+        }
     }
 }

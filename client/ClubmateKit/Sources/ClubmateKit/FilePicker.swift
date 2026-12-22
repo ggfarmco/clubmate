@@ -86,12 +86,9 @@ public final class FilePickerModel {
     @ObservationIgnored private let run: Run
     @ObservationIgnored private let dismiss: @MainActor () -> Void
     @ObservationIgnored private let pick: @MainActor (String) -> Void
-    @ObservationIgnored private let debounce: Duration
+    @ObservationIgnored private let search: DebouncedSearch
     @ObservationIgnored private let retry: Duration
-    @ObservationIgnored private var pending: Task<Void, Never>?
-    @ObservationIgnored private var serial = 0
     @ObservationIgnored public private(set) var choosing = false
-    @ObservationIgnored private var epoch = 0
 
     public init(
         debounce: Duration = .milliseconds(40),
@@ -100,7 +97,7 @@ public final class FilePickerModel {
         dismiss: @escaping @MainActor () -> Void,
         pick: @escaping @MainActor (String) -> Void
     ) {
-        self.debounce = debounce
+        search = DebouncedSearch(debounce: debounce)
         self.retry = retry
         self.run = run
         self.dismiss = dismiss
@@ -109,15 +106,7 @@ public final class FilePickerModel {
 
     public func update(_ query: String) {
         self.query = query
-        serial += 1
-        let serial = serial
-        pending?.cancel()
-        pending = Task { [weak self, debounce] in
-            if debounce > .zero {
-                do { try await Task.sleep(for: debounce) } catch { return }
-            }
-            await self?.fetch(query, serial)
-        }
+        search.start { [weak self] in await self?.fetch(query, $0) }
     }
 
     public func move(_ delta: Int) {
@@ -133,13 +122,7 @@ public final class FilePickerModel {
         guard !choosing, status != .indexing else { return }
         choosing = true
         defer { choosing = false }
-        let epoch = epoch
-        while let task = pending {
-            await task.value
-            guard epoch == self.epoch, status != .indexing else { return }
-            if pending == task { break }
-        }
-        guard results.indices.contains(selection) else { return }
+        guard await search.settle(while: { status != .indexing }), results.indices.contains(selection) else { return }
         let match = results[selection]
         cancel()
         dismiss()
@@ -147,26 +130,20 @@ public final class FilePickerModel {
     }
 
     public func cancel() {
-        epoch += 1
-        serial += 1
-        pending?.cancel()
-        pending = nil
+        search.cancel()
     }
 
     private func fetch(_ query: String, _ serial: Int) async {
-        guard serial == self.serial, !Task.isCancelled else { return }
+        guard search.isCurrent(serial) else { return }
         let reply = await run(CommandInvocation(id: Self.searchCommand, args: .object(["query": .string(query)])))
-        guard serial == self.serial, !Task.isCancelled else { return }
+        guard search.isCurrent(serial) else { return }
         switch reply {
         case .success(let value):
             let fields = value.objectValue ?? [:]
             if fields["indexing"]?.boolValue == true {
                 status = .indexing
                 results = []
-                pending = Task { [weak self, retry] in
-                    do { try await Task.sleep(for: retry) } catch { return }
-                    await self?.fetch(query, serial)
-                }
+                search.retry(after: retry, serial) { [weak self] in await self?.fetch(query, $0) }
                 return
             }
             results = fields["matches"]?.arrayValue?.compactMap(FilePickerMatch.init) ?? []

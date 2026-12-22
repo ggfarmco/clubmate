@@ -1,6 +1,7 @@
 import SwiftUI
 
 import ClubmateKit
+import ClubmateShared
 
 struct PathPeriodMenu: View {
     let id: String

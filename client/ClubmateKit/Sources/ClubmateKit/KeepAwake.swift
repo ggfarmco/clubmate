@@ -206,7 +206,7 @@ public struct KeepAwakeMenu: Equatable, Sendable {
 
 @MainActor
 @Observable
-public final class KeepAwakeModel {
+public final class KeepAwakeModel: BusFollower {
     public typealias Run = @MainActor (CommandInvocation) async -> Result<JSONValue, ClubmateError>
 
     public static let command = "awake.state"
@@ -244,15 +244,6 @@ public final class KeepAwakeModel {
 
     public func toggle() async {
         await call(Self.toggleCommand, [:])
-    }
-
-    public func follow(_ client: CoreClient) async {
-        let events = try? await client.busEvents(pattern: Self.topic)
-        await load()
-        guard let events else { return }
-        for await event in events {
-            receive(event.payload)
-        }
     }
 
     public func receive(_ value: JSONValue) {

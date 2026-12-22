@@ -29,7 +29,7 @@ var scopes = []struct {
 	dirs, extensions []string
 	scan             func(file string, data []byte) ([]finding, error)
 }{
-	{[]string{"client/Clubmate", "client/Companion", "client/CompanionKit/Sources", "client/ClubmateKit/Sources", "client/ClubmateDocument/Sources"}, []string{".swift"}, swiftFindings},
+	{[]string{"client/Clubmate", "client/Companion", "client/CompanionKit/Sources", "client/ClubmateKit/Sources", "client/ClubmateShared/Sources", "client/ClubmateDocument/Sources"}, []string{".swift"}, swiftFindings},
 	{[]string{webPath}, []string{".css", ".js"}, webFindings},
 	{[]string{"plugins", "pkg"}, []string{".go"}, goFindings},
 }

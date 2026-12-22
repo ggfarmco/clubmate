@@ -34,33 +34,18 @@ struct FuzzyPickerList: View {
 
     @ViewBuilder private var results: some View {
         if let message {
-            Text(message)
-                .font(theme.ui)
-                .foregroundStyle(theme.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, theme.gutter * 1.5)
-                .frame(height: theme.rowHeight + 2)
+            PickerLine(text: message, font: theme.ui, height: theme.rowHeight + 2)
         } else {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                            if let header = model.header(at: index) {
-                                sectionHeader(header)
-                            }
-                            row(item, selected: index == model.selection)
-                                .id(item.id)
-                                .onTapGesture {
-                                    model.select(index)
-                                    submit()
-                                }
-                        }
+            PickerRows(items: model.items, selection: model.selection, height: (theme.rowHeight + 2) * CGFloat(min(model.items.count + model.headerCount, Self.visibleRows))) { index, item in
+                if let header = model.header(at: index) {
+                    PickerLine(text: header, font: theme.uiSmall, height: theme.rowHeight + 2)
+                }
+                row(item, selected: index == model.selection)
+                    .id(item.id)
+                    .onTapGesture {
+                        model.select(index)
+                        submit()
                     }
-                }
-                .frame(height: (theme.rowHeight + 2) * CGFloat(min(model.items.count + model.headerCount, Self.visibleRows)))
-                .onChange(of: model.selection) { _, selection in
-                    if model.items.indices.contains(selection) { proxy.scrollTo(model.items[selection].id) }
-                }
             }
         }
     }
@@ -69,15 +54,6 @@ struct FuzzyPickerList: View {
         if let failure = model.failure { return failure }
         guard model.items.isEmpty else { return nil }
         return model.loaded ? "No matches" : "Loading…"
-    }
-
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(theme.uiSmall)
-            .foregroundStyle(theme.muted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, theme.gutter * 1.5)
-            .frame(height: theme.rowHeight + 2)
     }
 
     private func row(_ item: PickerItem, selected: Bool) -> some View {
@@ -104,15 +80,7 @@ struct FuzzyPickerList: View {
                 .font(theme.uiSmall)
                 .foregroundStyle(theme.muted)
         }
-        .font(theme.ui)
-        .lineLimit(1)
-        .padding(.horizontal, theme.gutter * 1.5)
-        .frame(height: theme.rowHeight + 2)
-        .background(selected ? theme.selected : .clear, ignoresSafeAreaEdges: [])
-        .overlay(alignment: .leading) {
-            if selected { theme.accent.frame(width: 2) }
-        }
-        .contentShape(Rectangle())
+        .pickerRow(selected: selected)
     }
 
     private func submit() {

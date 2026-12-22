@@ -113,7 +113,7 @@ job_go() {
 
 job_swift() {
   local package
-  for package in ClubmateProtocol ClubmateKit ClubmateDocument; do
+  for package in ClubmateProtocol ClubmateShared ClubmateKit ClubmateDocument; do
     scripts/ci/swift-test.sh "client/$package" || return 1
   done
 }

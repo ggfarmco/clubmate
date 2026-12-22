@@ -4,6 +4,7 @@ import SwiftUI
 
 import ClubmateDocument
 import ClubmateKit
+import ClubmateShared
 
 @MainActor
 @Observable

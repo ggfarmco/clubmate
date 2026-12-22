@@ -16,7 +16,7 @@ client/Companion/App/FixtureTransport.swift	UIColor(red: 1, green: 0.82	fixture 
 client/Companion/App/FixtureTransport.swift	UIColor(red: 0.03, green: 0.23	fixture bitmap, not UI
 client/Companion/App/FixtureTransport.swift	UIColor(red: 0.16, green: 0.2	fixture bitmap, not UI
 client/Companion/App/FixtureTransport.swift	UIColor(red: 0.65, green: 0.85	fixture bitmap, not UI
-client/Companion/Plugins/Agents/SessionDetailView.swift	Color(uiColor: .placeholderText)	system placeholder ink beside a system text field, no role
+client/Companion/Plugins/Agents/ComposerView.swift	Color(uiColor: .placeholderText)	system placeholder ink beside a system text field, no role
 client/Companion/SDUI/Collections.swift	.tint(Color.gray)	grey swipe action, no grey role
 client/Companion/SDUI/SidebarList.swift	.foregroundStyle(.tertiary)	in a borderless button .tertiary takes the accent tint, Color.faint would change it
 client/Companion/App/DebugLaunch.swift	.accentColor	probe screen of the accentColor pixel test	3
@@ -29,11 +29,14 @@ client/Companion/App/WorkspaceCapsule.swift	.accentColor	accent use from before 
 client/Companion/Plugins/Agents/AgentsPlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	6
 client/Companion/Plugins/Agents/AsideViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	4
 client/Companion/Plugins/Agents/RunDetailView.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
-client/Companion/Plugins/Agents/SessionDetailView.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
+client/Companion/Plugins/Agents/SessionBars.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/Plugins/Agents/TaskViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	5
 client/Companion/Plugins/Agents/TranscriptCursor.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
-client/Companion/Plugins/Agents/TranscriptViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	7
-client/Companion/Plugins/Backlog/BacklogPlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
+client/Companion/Plugins/Agents/PermissionViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	3
+client/Companion/Plugins/Agents/QuestionViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
+client/Companion/Plugins/Agents/TranscriptDocViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
+client/Companion/Plugins/Agents/TranscriptToolViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
+client/Companion/Plugins/Backlog/TaskListViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/Plugins/Inbox/InboxPlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/Plugins/More/MorePlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/SDUI/AgentNodes.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2

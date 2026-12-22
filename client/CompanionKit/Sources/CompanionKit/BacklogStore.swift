@@ -44,7 +44,7 @@ public final class BacklogStore {
     @ObservationIgnored private var again = false
     @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var searchTask: Task<Void, Never>?
-    @ObservationIgnored private var cached: CacheLoad<Cached>?
+    @ObservationIgnored private let cached = CacheAdoption<Cached>()
 
     public static let searchDelay: Duration = .milliseconds(250)
 
@@ -58,26 +58,21 @@ public final class BacklogStore {
         self.retry = retry
         self.sleep = sleep
         key = ListCache.Key(computer: computer, workspace: workspace, collection: "backlog")
-        cached = cache.loadOffMain(key, as: Snapshot.self) { saved in
+        cached.expect(cache.loadOffMain(key, as: Snapshot.self) { saved in
             (try? SyncedList<BacklogTask>(rows: saved.tasks.arrayValue ?? [], cursor: saved.cursor)).map { Cached(list: $0, at: saved.at) }
-        }
-        if cached != nil { Task { [weak self] in await self?.awaitCache() } }
+        })
+        if cached.pending { Task { [weak self] in await self?.awaitCache() } }
     }
 
     public func settle() {
-        guard let cached else { return }
-        adopt(cached.wait())
+        cached.settle(adopt)
     }
 
     private func awaitCache() async {
-        guard let cached else { return }
-        let value = await cached.value
-        guard self.cached === cached else { return }
-        adopt(value)
+        await cached.wait(adopt)
     }
 
     private func adopt(_ value: Cached?) {
-        cached = nil
         guard let value, !fetched else { return }
         list = value.list
         syncedAt = value.at

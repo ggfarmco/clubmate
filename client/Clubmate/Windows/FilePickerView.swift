@@ -26,49 +26,26 @@ struct FilePickerView: View {
                 .padding(.vertical, theme.spacing.s)
             if let footer {
                 theme.border.frame(height: 1)
-                Text(footer)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, theme.gutter * 1.5)
-                    .frame(height: theme.rowHeight)
+                PickerLine(text: footer, font: theme.uiSmall, height: theme.rowHeight)
             }
         }
         .frame(width: 560)
-        .background(theme.surface3)
-        .clipShape(RoundedRectangle(cornerRadius: theme.radius.xl))
-        .overlay(RoundedRectangle(cornerRadius: theme.radius.xl).stroke(theme.borderStrong, lineWidth: 1))
-        .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+        .modifier(PickerChrome())
         .onAppear { model.update("") }
         .onDisappear { model.cancel() }
     }
 
     @ViewBuilder private var results: some View {
         if let message {
-            Text(message)
-                .font(theme.ui)
-                .foregroundStyle(theme.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, theme.gutter * 1.5)
-                .frame(height: theme.rowHeight + 2)
+            PickerLine(text: message, font: theme.ui, height: theme.rowHeight + 2)
         } else {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(model.results.enumerated()), id: \.element.id) { index, match in
-                            row(match, selected: index == model.selection)
-                                .id(match.id)
-                                .onTapGesture {
-                                    model.select(index)
-                                    choose()
-                                }
-                        }
+            PickerRows(items: model.results, selection: model.selection, height: (theme.rowHeight + 2) * CGFloat(min(model.results.count, Self.visibleRows))) { index, match in
+                row(match, selected: index == model.selection)
+                    .id(match.id)
+                    .onTapGesture {
+                        model.select(index)
+                        choose()
                     }
-                }
-                .frame(height: (theme.rowHeight + 2) * CGFloat(min(model.results.count, Self.visibleRows)))
-                .onChange(of: model.selection) { _, selection in
-                    if model.results.indices.contains(selection) { proxy.scrollTo(model.results[selection].id) }
-                }
             }
         }
     }
@@ -97,15 +74,7 @@ struct FilePickerView: View {
                 .truncationMode(.path)
             Spacer(minLength: theme.gutter)
         }
-        .font(theme.ui)
-        .lineLimit(1)
-        .padding(.horizontal, theme.gutter * 1.5)
-        .frame(height: theme.rowHeight + 2)
-        .background(selected ? theme.selected : .clear, ignoresSafeAreaEdges: [])
-        .overlay(alignment: .leading) {
-            if selected { theme.accent.frame(width: 2) }
-        }
-        .contentShape(Rectangle())
+        .pickerRow(selected: selected)
     }
 
     private func highlighted(_ runs: [HighlightRun], base: Color) -> AttributedString {

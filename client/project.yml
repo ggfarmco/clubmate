@@ -31,6 +31,8 @@ packages:
     path: ClubmateKit
   ClubmateDocument:
     path: ClubmateDocument
+  ClubmateShared:
+    path: ClubmateShared
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: "2.10.1"
@@ -86,6 +88,7 @@ targets:
         embed: false
       - package: ClubmateKit
       - package: ClubmateDocument
+      - package: ClubmateShared
       - package: Sparkle
       - sdk: Carbon.framework
       - sdk: Metal.framework

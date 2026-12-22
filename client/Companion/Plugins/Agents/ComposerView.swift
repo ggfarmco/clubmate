@@ -1,0 +1,281 @@
+import PhotosUI
+import SwiftUI
+
+import CompanionKit
+
+struct ComposerView: View {
+    @Binding var draft: String
+    let dictation: String
+    @Binding var attachments: [ComposerAttachment]
+    @Binding var focused: Bool
+    let session: AgentSession?
+    let enabled: Bool
+    var blocked: String? = nil
+    var canSend = true
+    let sending: Bool
+    var wide = false
+    var hint: String?
+    var ask: AskComposer?
+    var askChipClose: (String) -> Void = { _ in }
+    var trailing: String?
+    var reopen: (FailureAction) -> Void = { _ in }
+    var continued: HandoffNext?
+    var offline = false
+    var openNext: (String) -> Void = { _ in }
+    var escape: (() -> Void)?
+    var go: ((PaneArrow) -> Void)?
+    let send: () -> Void
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var importing = 0
+    @State private var choosingPhotos = false
+    @State private var choosingFiles = false
+    @State private var tooLarge = false
+    @State private var caret = ComposerCaret()
+    @Environment(VoiceSession.self) private var voice
+
+    private var attachedBytes: Int {
+        attachments.reduce(0) { $0 + $1.bytes }
+    }
+
+    private var empty: Bool {
+        draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
+    }
+
+    private func closedLabel(short: Bool) -> some View {
+        let auto = session?.autoClosed == true
+        return Label(short ? (auto ? "Auto-closed" : "Closed") : (auto ? "Closed automatically" : "This session is closed"), systemImage: "archivebox")
+            .font(.callout)
+            .foregroundStyle(Color.captionInk)
+            .lineLimit(1)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .glassEffect()
+    }
+
+    @ViewBuilder
+    private var reopenButton: some View {
+        if let action = session?.reopen {
+            Button(action.label, systemImage: action.icon) { reopen(action) }
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+                .disabled(!enabled || blocked != nil)
+        }
+    }
+
+    private func continuedCaption(_ next: HandoffNext) -> some View {
+        Text(next.caption(offline: offline))
+            .font(.footnote)
+            .foregroundStyle(Color.captionInk)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .accessibilityIdentifier("handoff.caption")
+    }
+
+    @ViewBuilder
+    private func openNextButton(_ id: String, plain: Bool, wide: Bool) -> some View {
+        let button = Button { openNext(id) } label: {
+            Label("Open new session", systemImage: "arrow.turn.down.right")
+                .lineLimit(wide ? nil : 1)
+                .frame(maxWidth: wide ? .infinity : nil, minHeight: 30)
+        }
+        .font(.callout.weight(.semibold))
+        .controlSize(.regular)
+        .accessibilityIdentifier("handoff.open")
+        if plain {
+            button.buttonStyle(.glass)
+        } else {
+            button.buttonStyle(.glassProminent)
+        }
+    }
+
+    private func continuedFooter(_ next: HandoffNext) -> some View {
+        VStack(spacing: 10) {
+            continuedCaption(next)
+            if let id = next.session {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { ComposerMic(); openNextButton(id, plain: next.plain, wide: false) }
+                    VStack(spacing: 10) { openNextButton(id, plain: next.plain, wide: true); ComposerMic() }
+                }
+            } else {
+                closedLabel(short: false)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    private var placeholder: String {
+        hint ?? session?.composerPlaceholder ?? "What should the agent do?"
+    }
+
+    var body: some View {
+        if session?.isClosed == true, let continued {
+            continuedFooter(continued)
+        } else if session?.isClosed == true {
+            HStack(spacing: 10) {
+                ComposerMic()
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { closedLabel(short: false); reopenButton }
+                    HStack(spacing: 10) { closedLabel(short: true); reopenButton }
+                    reopenButton
+                }
+            }
+            .padding(.bottom, 8)
+        } else {
+            GlassEffectContainer(spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let hint = session?.composerHint {
+                        Text(hint)
+                            .font(.caption)
+                            .foregroundStyle(Color.captionInk)
+                            .lineLimit(1)
+                            .padding(.leading, 4)
+                            .accessibilityIdentifier("composer.hint")
+                    }
+                    if !attachments.isEmpty || importing > 0 {
+                        AttachmentsRow(attachments: $attachments, importing: importing)
+                            .disabled(!enabled)
+                    }
+                    HStack(alignment: .bottom, spacing: 10) {
+                        ComposerMic(into: dictation)
+                        if let id = session?.id { VoiceModeEntry(session: id) }
+                        Menu {
+                            Button("Photos or Videos", systemImage: "photo.on.rectangle") { choosingPhotos = true }
+                            Button("Files", systemImage: "folder") { choosingFiles = true }
+                        } label: {
+                            Label("Attach", systemImage: "photo")
+                                .labelStyle(.iconOnly)
+                                .font(.body.weight(.semibold))
+                                .frame(width: 30, height: 30)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .accessibilityLabel("Attach")
+                        .disabled(!enabled)
+                        .photosPicker(isPresented: $choosingPhotos, selection: $picked, maxSelectionCount: 4, matching: .any(of: [.images, .videos]))
+                        .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                            if case .success(let urls) = result { addFiles(urls) }
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let ask, let chip = ask.chip {
+                                AskComposerChip(text: chip) { askChipClose(ask.request) }
+                            }
+                            ComposerTextView(text: $draft, caret: caret, focused: $focused, placeholder: placeholder, enabled: enabled, pasteImage: paste, escape: escape, go: go)
+                                .overlay(alignment: .topLeading) {
+                                    if draft.isEmpty {
+                                        Text(placeholder)
+                                            .foregroundStyle(Color(uiColor: .placeholderText))
+                                            .lineLimit(1)
+                                            .allowsHitTesting(false)
+                                            .accessibilityHidden(true)
+                                    }
+                                }
+                                .overlay(alignment: .trailing) {
+                                    if let trailing, draft.isEmpty {
+                                        Text(trailing)
+                                            .font(.caption)
+                                            .foregroundStyle(Color.captionInk)
+                                            .allowsHitTesting(false)
+                                    }
+                                }
+                        }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 11)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 22))
+                            .disabled(!enabled)
+                        if !(wide && empty && !sending) {
+                            sendButton
+                                .disabled(!enabled)
+                        }
+                    }
+                    if let suggestion = session?.suggestion, draft.isEmpty, attachments.isEmpty, blocked == nil {
+                        SuggestedPrompt(text: suggestion) { draft = suggestion }
+                    }
+                    if let caption = blocked ?? sizeCaption ?? ask?.caption ?? session?.composerCaption {
+                        Text(caption)
+                            .font(.caption)
+                            .foregroundStyle(Color.captionInk)
+                            .lineLimit(ask?.caption == nil ? 1 : 2)
+                            .padding(.leading, 4)
+                    }
+                }
+            }
+            .onChange(of: picked) { _, items in
+                guard !items.isEmpty else { return }
+                picked = []
+                importing += items.count
+                Task {
+                    for item in items {
+                        if let attachment = await ComposerMedia.load(item) {
+                            attachments.append(attachment)
+                        }
+                        importing -= 1
+                    }
+                }
+            }
+            .onAppear {
+                if session == nil { focused = true }
+            }
+            .onChange(of: voice.dictated, initial: true) { old, new in insertDictation(shown: old == new) }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+            .frame(maxWidth: 820)
+        }
+    }
+
+    private var sendButton: some View {
+        Button(action: submit) {
+            Group {
+                if sending {
+                    ProgressView()
+                } else {
+                    Image(systemName: "arrow.up").font(.body.weight(.bold))
+                }
+            }
+            .frame(width: 30, height: 30)
+        }
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.circle)
+        .disabled(!canSend || empty || sending || importing > 0 || attachedBytes > ComposerAttachment.maxBytes)
+        .accessibilityLabel(ask?.send ?? session?.sendLabel ?? "Send")
+    }
+
+    private func insertDictation(shown: Bool) {
+        guard let dictated = voice.take(dictation) else { return }
+        let inserted = Dictation.insert(dictated.text, into: draft, at: caret.offset)
+        caret.requested = inserted.caret
+        draft = inserted.text
+        guard dictated.send, !shown, enabled, canSend, !sending, importing == 0, attachedBytes <= ComposerAttachment.maxBytes else { return }
+        submit()
+    }
+
+    private func submit() {
+        focused = false
+        send()
+    }
+
+    private var sizeCaption: String? {
+        guard tooLarge || attachedBytes > ComposerAttachment.maxBytes else { return nil }
+        return "Attachments are limited to \(ByteCountFormatter.string(fromByteCount: Int64(ComposerAttachment.maxBytes), countStyle: .file)) per message"
+    }
+
+    private func addFiles(_ urls: [URL]) {
+        tooLarge = false
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            guard attachedBytes + size <= ComposerAttachment.maxBytes, let data = try? Data(contentsOf: url) else {
+                tooLarge = true
+                continue
+            }
+            attachments.append(.file(name: url.lastPathComponent, data: data))
+        }
+    }
+
+    private func paste(_ data: Data) {
+        if let jpeg = PhotoEncoder.jpeg(data) { attachments.append(.photo(jpeg)) }
+    }
+}

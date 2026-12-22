@@ -38,7 +38,7 @@ strip_clubmate_env
 
 boards_for() {
   case "$1" in
-    client/Clubmate/Theme/*|pkg/sdui/*|client/ClubmateProtocol/*|client/ClubmateDocument/*) echo ALL ;;
+    client/Clubmate/Theme/*|pkg/sdui/*|client/ClubmateProtocol/*|client/ClubmateShared/*|client/ClubmateDocument/*) echo ALL ;;
     client/Companion/*|client/CompanionKit/*) echo PHONE ;;
     client/Clubmate/SDUI/Agents/*|plugins/agents/view*.go) echo Agents-1280 Agents-640 Mac-AlwaysAllow x-Failed-Session-1280 ;;
     client/Clubmate/Windows/CommandPaletteView.swift) echo x-Palette ;;

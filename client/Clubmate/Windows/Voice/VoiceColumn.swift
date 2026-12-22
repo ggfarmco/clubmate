@@ -1,6 +1,7 @@
 import SwiftUI
 
 import ClubmateKit
+import ClubmateShared
 
 struct VoiceColumn: View {
     let voice: VoiceController
@@ -146,10 +147,10 @@ private struct VoiceStage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if face == .undo {
-                UndoBar(voice: voice)
+                VoiceCountdownBar { voice.undoRemaining(at: $0) }
             }
             if face == .loading, let loading = conversation.loading {
-                LoadBar(fraction: loading.fraction)
+                VoiceBar(fraction: loading.fraction)
             }
             keys(face)
             if voice.ownsConversation, !voice.asleep || voice.muted {
@@ -312,42 +313,6 @@ private struct UndoLine: View {
                 .truncationMode(.head)
                 .help(voice.heard)
         }
-    }
-}
-
-private struct UndoBar: View {
-    let voice: VoiceController
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        TimelineView(.animation) { context in
-            GeometryReader { geometry in
-                Capsule()
-                    .fill(theme.accent)
-                    .frame(width: geometry.size.width * voice.undoRemaining(at: context.date))
-            }
-        }
-        .frame(height: 3)
-        .background(Capsule().fill(theme.border))
-        .accessibilityHidden(true)
-    }
-}
-
-private struct LoadBar: View {
-    let fraction: Double
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        GeometryReader { geometry in
-            Capsule()
-                .fill(theme.accent)
-                .frame(width: geometry.size.width * fraction)
-        }
-        .frame(height: 3)
-        .background(Capsule().fill(theme.border))
-        .accessibilityHidden(true)
     }
 }
 

@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 
+import ClubmateShared
 import CompanionKit
 
 struct TimebarNode: View {

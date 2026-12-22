@@ -215,7 +215,7 @@ private final class ModeMac: CommandRunner {
     var quietReply = ""
     var notices: [VoiceModeNotice] = []
 
-    var sounds: [VoiceModeSound] = []
+    var sounds: [VoiceSound] = []
     var ids: [String] { calls.map(\.id) }
     var audio: [(id: String, workspace: String?, args: JSONValue?)] { calls.filter { $0.id == "voice.audio" } }
 
