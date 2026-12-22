@@ -159,6 +159,19 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(card.detail, "6 h 54 min in all · 1 h waited for you")
     }
 
+    func testAnOldPhoneReadsTheSpendAsRowsAndPicksThePeriod() throws {
+        let nodes = try JSONDecoder().decode(SDUINode.self, from: Fixture.data("sdui-spend")).flattened
+        func rows(_ id: String) throws -> [SDUIItem] { try XCTUnwrap(nodes.first { $0.id == id && $0.type == "list" }).items() }
+        XCTAssertEqual(try rows("spend").map(\.detail), ["Weekly share not recorded", "3% · $3.0", "$11.7 · 14%"])
+        XCTAssertEqual(try rows("route").first { $0.id == "dev/visit/1" }?.detail, "1 h 22 min · $33.8 · 40%")
+        XCTAssertEqual(try rows("paths/rows").first { $0.id == "fc_2" }?.caption, "$84.2 at API rates")
+        let period = try XCTUnwrap(nodes.first { $0.type == "select" })
+        XCTAssertEqual(period.string("value"), "30d")
+        let event = UIAction.event(for: period, trigger: .change("7d"), slot: "factory.main", workspaceID: "")
+        XCTAssertEqual(event.action, "journalPeriod")
+        XCTAssertEqual(event.value, .string("7d"))
+    }
+
     func testATranscriptWithAnOfferStillRenders() throws {
         let transcript = try Fixture.json("agents-transcript-offer").decode(AgentTranscript.self)
         XCTAssertEqual(transcript.entries.map(\.entryID), ["of-1", "prompt-1", "agent-1"])

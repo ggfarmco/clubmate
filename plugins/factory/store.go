@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/id"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 type storage interface {
@@ -47,6 +48,9 @@ type workspaceState struct {
 	boards   map[string]Board
 	cards    map[string]Card
 	logs     map[string][]spell
+	spends   map[string]cardSpending
+	weeks    []agentsapi.SpendWeek
+	period   string
 	requests map[string]Request
 	agents   map[string]Agent
 	claims   map[string]claim
@@ -271,6 +275,7 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 		boards:   map[string]Board{},
 		cards:    map[string]Card{},
 		logs:     map[string][]spell{},
+		spends:   map[string]cardSpending{},
 		requests: map[string]Request{},
 		agents:   map[string]Agent{},
 		claims:   map[string]claim{},
@@ -323,6 +328,12 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 		return nil, fmt.Errorf("held wakes: %w", err)
 	}
 	if err := s.loadAway(ctx, ws, st); err != nil {
+		return nil, err
+	}
+	if err := s.loadSpend(ctx, ws, st); err != nil {
+		return nil, err
+	}
+	if err := s.loadPeriod(ctx, ws, st); err != nil {
 		return nil, err
 	}
 	var seq int

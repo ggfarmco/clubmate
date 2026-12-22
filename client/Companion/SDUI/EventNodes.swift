@@ -92,16 +92,23 @@ struct RouteNode: View {
         let title = node.string("title")
         let open = title == nil || views.isOpen(id, default: true)
         let rows = open ? node.routeRows { views.isOpen($0) } : []
+        let columns = node.routeColumns(), dots = rows.count { !$0.plain }
         VStack(alignment: .leading, spacing: 0) {
             if let title {
-                FoldTitle(title: title, open: open) { views.toggle(id, default: true) }
-                    .accessibilityIdentifier("sdui.route.fold")
+                HeadPair {
+                    FoldTitle(title: title, open: open) { views.toggle(id, default: true) }
+                        .accessibilityIdentifier("sdui.route.fold")
+                } trailing: {
+                    if open, let columns {
+                        NumberColumns(columns: columns, texts: columns.heads, level: .head).accessibilityHidden(true)
+                    }
+                }
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                let first = index == 0, last = index == rows.count - 1
+                let first = index == 0, last = index == dots - 1
                 switch row {
                 case .step(let step):
-                    RouteStepRow(id: "\(id)/\(step.id)", step: step, first: first, last: last)
+                    RouteStepRow(id: "\(id)/\(step.id)", step: step, columns: columns, first: first, last: last)
                 case .fold(let key, let label):
                     RouteRow(state: .unvisited, first: first, last: last) {
                         FoldLink(text: label, open: views.isOpen(key)) { views.toggle(key) }
@@ -120,6 +127,7 @@ private struct RouteRow<Content: View>: View {
     let state: SDUIRouteStep.State
     let first: Bool
     let last: Bool
+    var plain = false
     @ViewBuilder let content: Content
     @ScaledMetric(relativeTo: .subheadline) private var line: CGFloat = 20
 
@@ -134,6 +142,7 @@ private struct RouteRow<Content: View>: View {
                     .frame(height: line)
             }
             .frame(width: 20)
+            .opacity(plain ? 0 : 1)
             content
                 .frame(minHeight: line)
                 .padding(.bottom, 12)
@@ -146,6 +155,7 @@ private struct RouteRow<Content: View>: View {
 private struct RouteStepRow: View {
     let id: String
     let step: SDUIRouteStep
+    let columns: SDUIRouteColumns?
     let first: Bool
     let last: Bool
 
@@ -162,37 +172,65 @@ private struct RouteStepRow: View {
     }
 
     var body: some View {
-        RouteRow(state: step.state, first: first, last: last) {
+        RouteRow(state: step.state, first: first, last: last, plain: step.plain) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    head
-                    if let time = step.time {
-                        Spacer(minLength: 0)
-                        Text(time)
-                            .font(.subheadline.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(Color.text)
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                }
+                top
                 if step.time == nil, let note = step.note { under(note) }
                 if visitsOpen { visits }
+                ForEach(Array(step.tail(open: visitsOpen).enumerated()), id: \.offset) { _, line in
+                    NumberLine(label: line.label, texts: [line.value, line.spend, line.share], columns: columns, level: step.visits.isEmpty ? .part : .tail)
+                }
                 ForEach(Array(step.parts.enumerated()), id: \.offset) { _, part in
-                    TimePair(label: part.label, value: part.value)
+                    NumberLine(label: part.label, texts: [part.value, part.spend, part.share], columns: columns)
                 }
                 if let split = step.split { under(split) }
+                if let usage = step.usage { under(usage) }
                 if let gate = step.gate { under("◇ " + gate) }
                 if let back = step.back { under(back) }
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .accessibilityElement(children: step.count == nil ? .ignore : .contain)
+        .accessibilityElement(children: step.visits.isEmpty ? .ignore : .contain)
         .accessibilityLabel(step.spoken)
     }
 
     @ViewBuilder
+    private var top: some View {
+        if let columns, step.time != nil || step.spend != nil {
+            let numbers = NumberColumns(columns: columns, texts: [step.time, step.spend, step.share], level: .step)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    head.frame(minWidth: 90, idealWidth: 90, maxWidth: .infinity, alignment: .leading)
+                    numbers
+                }
+                VStack(alignment: .trailing, spacing: 2) {
+                    head.frame(maxWidth: .infinity, alignment: .leading)
+                    numbers
+                }
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                head
+                if let time = step.time {
+                    Spacer(minLength: 0)
+                    Text(time)
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Color.text)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
     private var head: some View {
-        if let count = step.count {
+        if let count = step.count, step.visits.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                name
+                under(count)
+            }
+        } else if let count = step.count {
             let link = FoldLink(text: count, open: visitsOpen) { views.toggle(id) }
                 .accessibilityIdentifier("sdui.route.visits.\(step.id)")
             ViewThatFits(in: .horizontal) {
@@ -221,7 +259,7 @@ private struct RouteStepRow: View {
         let limit = views.limit(id), left = step.visits.count - limit
         return VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(step.visits.prefix(limit).enumerated()), id: \.offset) { _, visit in
-                TimePair(label: visit.span, value: visit.value)
+                NumberLine(label: visit.span, texts: [visit.value, visit.spend, visit.share], columns: columns)
                 if let split = visit.split { under(split).padding(.leading, 12) }
             }
             if left > 0 {

@@ -10,22 +10,30 @@ struct TimebarNodeView: View {
     private var k: CGFloat { theme.uiSize / 12 }
 
     var body: some View {
-        let rows = node.timeRows()
+        let rows = node.timeRows(), segments = node.timeSegments()
         VStack(alignment: .leading, spacing: theme.spacing.l) {
             HeadLine {
                 Text(node.string("title") ?? "").font(theme.strong).foregroundStyle(theme.foreground)
             } trailing: {
                 Text(node.string("span") ?? "").font(theme.uiSmall).foregroundStyle(theme.muted)
             }
-            TimeStrip(segments: node.timeSegments())
-                .frame(height: 8 * k)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: theme.spacing.s) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    line(row)
-                        .testRow("\(node.id ?? "")/\(index)", label: [row.label, row.value, row.detail].compactMap(\.self).joined(separator: SDUIItem.separator), selected: false)
+            if !segments.isEmpty {
+                TimeStrip(segments: segments)
+                    .frame(height: 8 * k)
+                    .accessibilityHidden(true)
+            }
+            if let note = node.string("note"), !note.isEmpty { SmallLine(text: note) }
+            if rows.contains(where: { $0.bar != nil }) {
+                TimeBars(id: node.id ?? "", rows: rows)
+            } else {
+                VStack(alignment: .leading, spacing: theme.spacing.s) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                        line(row)
+                            .testRow("\(node.id ?? "")/\(index)", label: [row.label, row.value, row.detail].compactMap(\.self).joined(separator: SDUIItem.separator), selected: false)
+                    }
                 }
             }
+            if let foot = node.timeFoot() { SmallLine(text: foot.words) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -51,6 +59,76 @@ struct TimebarNodeView: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+struct SmallLine: View {
+    let text: String
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text(text)
+            .font(theme.uiSmall)
+            .foregroundStyle(theme.muted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct ShareBar: View {
+    let share: Double
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(x: 0, y: 0, width: max(size.width * min(max(share, 0), 1), 2), height: size.height)), with: .color(theme.muted))
+        }
+        .frame(height: (5 * theme.uiSize / 12).rounded())
+        .accessibilityHidden(true)
+    }
+}
+
+struct TimeBars: View {
+    let id: String
+    let rows: [SDUITimeRow]
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let labels = PathText.width(rows.map(\.label), theme: theme)
+        let values = PathText.width(rows.compactMap(\.value), theme: theme)
+        let amounts = PathText.width(rows.compactMap(\.amount), theme: theme)
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                HStack(spacing: theme.spacing.xl) {
+                    Text(row.label).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.label).help(row.label)
+                        .frame(width: labels, alignment: .leading)
+                    ShareBar(share: row.bar ?? 0)
+                    if values > 0 {
+                        Text(row.value ?? "").foregroundStyle(theme.foreground).frame(width: values, alignment: .trailing)
+                    }
+                    Text(row.amount ?? "").foregroundStyle(values > 0 ? theme.muted : theme.foreground).frame(width: amounts, alignment: .trailing)
+                }
+                .font(theme.ui)
+                .lineLimit(1)
+                .frame(minHeight: theme.pill)
+                .accessibilityElement(children: .combine)
+                .testRow("\(id)/\(index)", label: [row.label, row.value, row.amount].compactMap(\.self).joined(separator: SDUIItem.separator), selected: false)
+            }
+        }
+    }
+}
+
+@MainActor
+enum PathText {
+    static func size(_ text: String, theme: Theme, size: CGFloat, bold: Bool = false) -> CGSize {
+        let size = (text as NSString).size(withAttributes: [.font: theme.nsFont(size: size, bold: bold)])
+        return CGSize(width: size.width.rounded(.up) + 1, height: size.height.rounded(.up))
+    }
+
+    static func width(_ texts: [String], theme: Theme, small: Bool = false, bold: Bool = false) -> CGFloat {
+        texts.map { size($0, theme: theme, size: small ? theme.typeSize - 1 : theme.typeSize, bold: bold).width }.max() ?? 0
     }
 }
 

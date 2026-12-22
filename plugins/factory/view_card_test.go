@@ -195,7 +195,7 @@ func TestRouteShowsRoundsOfTheStepWorkWentBackTo(t *testing.T) {
 	_, err := moveCard(&c, b, "dev", userLocal, "fails")
 	require.NoError(t, err)
 
-	steps := a.routeSteps(testWS, b, c, cardTime{})
+	steps := a.routeSteps(testWS, b, c, cardTime{}, spendView{})
 
 	assert.Contains(t, steps, sdui.RouteStep{ID: "dev", Label: "Developer", State: sdui.StepHere, Note: "here · ↺ 1 of 3"})
 	assert.Contains(t, steps, sdui.RouteStep{ID: "qa", Label: "QA", State: sdui.StepAhead})

@@ -5,10 +5,10 @@ import XCTest
 import ClubmateProtocol
 
 final class TimeNodeTests: XCTestCase {
-    private func node(_ id: String) throws -> SDUINode {
+    private func node(_ id: String, of fixture: String = "sdui-times") throws -> SDUINode {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("StoreContract/Fixtures/sdui-times.json")
+            .appendingPathComponent("StoreContract/Fixtures/\(fixture).json")
         let root = try JSONDecoder().decode(SDUINode.self, from: Data(contentsOf: url))
         return try XCTUnwrap(root.children.first { $0.id == id }).newest
     }
@@ -35,6 +35,24 @@ final class TimeNodeTests: XCTestCase {
         let card = try XCTUnwrap(node("paths").cardPaths().cards.first)
         XCTAssertEqual(card.visits.first?.detail, "12:10–18:04 · 5 h 54 min")
         XCTAssertEqual(card.end?.row, 1)
+    }
+
+    func testTheSpendReadsWithTheTimeItBelongsTo() throws {
+        let bar = try node("spend", of: "sdui-spend")
+        XCTAssertEqual(bar.timeRows().map { [$0.value, $0.amount] }, [["3%", "$3.0"]])
+        XCTAssertEqual(bar.timeFoot()?.words, "Includes repeat visits · $11.7 · 14%")
+
+        let route = try node("route", of: "sdui-spend")
+        XCTAssertEqual(route.routeColumns()?.heads, ["Time", "API ($)", "Share"])
+        XCTAssertEqual(route.routeSteps().map(\.spend), ["42.6", "5.3", "8.6"])
+        XCTAssertEqual(route.routeSteps().last?.spoken, "Retro, $8.6, 10%, 1 run, After Done · excluded from time")
+
+        let paths = try node("paths", of: "sdui-spend").cardPaths()
+        XCTAssertEqual(paths.period?.label, "Last 30 days")
+        XCTAssertEqual(paths.table?.lines.map(\.kind), [.card, .total, .open, .note])
+        XCTAssertEqual(paths.side(of: nil)?.row(1)?.count, "1 run")
+        XCTAssertEqual(paths.side(of: SDUIPathPick(card: "fc_2", visit: 0))?.title, "Share of #2")
+        XCTAssertEqual(paths.cards.first?.visits.first?.detail, "23:52–01:14 · 1 h 22 min · $33.8 · 40%")
     }
 
     func testAShapeOrStateOfANewerPluginStillDraws() throws {

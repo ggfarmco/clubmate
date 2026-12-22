@@ -120,6 +120,95 @@ func TestTimeNodesFallBackToRowsWithTheSameNumbers(t *testing.T) {
 	storecontract.Check(t, "./internal/sdui", "sdui-times.json", storecontract.Indent(t, raw))
 }
 
+func spendNodes() sdui.Node {
+	return sdui.VStack(
+		sdui.TimebarOf("spend", sdui.TimebarProps{
+			Title: "$84.2 at API rates", Span: "Weekly share not recorded", Note: "Shares cover Claude only.",
+			Rows: []sdui.TimeRow{{Shape: sdui.ShapeWork, Label: "Planning", Value: "3%", Bar: 0.07, Amount: "$3.0"}},
+			Foot: &sdui.TimeLine{Label: "Includes repeat visits", Value: "$11.7 · 14%"},
+		}),
+		sdui.RouteTable("route", "Route", []string{"Time", "API ($)", "Share"}, []sdui.RouteStep{
+			{
+				ID: "dev", Label: "Developer: code", State: sdui.StepDone, Time: "1 h 54 min", Count: "2 visits", Spend: "42.6", Share: "51%", Usage: "Codex · usage not reported, excluded from total",
+				Visits: []sdui.TimeVisit{{Span: "23:52–01:14", Value: "1 h 22 min", Spend: "33.8", Share: "40%"}, {Span: "01:21–01:45", Value: "32 min", Spend: "8.8", Share: "11%"}},
+				Tail:   []sdui.TimeLine{{Label: "1 repeat visit", Value: "32 min", Spend: "8.8", Share: "11%"}},
+			},
+			{ID: "merge", Label: "Merge", State: sdui.StepDone, Time: "53 min", Spend: "5.3", Share: "6%", Parts: []sdui.TimeLine{{Label: "Merge review", Spend: "2.3", Share: "3%"}}},
+			{ID: "retro", Label: "Retro", State: sdui.StepDone, Plain: true, Count: "1 run", Spend: "8.6", Share: "10%", Split: "After Done · excluded from time"},
+		}),
+		sdui.CardPaths("paths", sdui.CardPathsProps{
+			Title: "History", Count: "2 cards", Open: "open",
+			Steps:   []sdui.PathStep{{ID: "dev", Label: "Developer: code"}},
+			Period:  &sdui.PathPeriod{Value: "30d", Options: []sdui.Option{{Value: "7d", Label: "Last 7 days"}, {Value: "30d", Label: "Last 30 days"}}, Action: "journalPeriod"},
+			Week:    "This week · ≈6% of Claude’s limit on this board, 18% in all.",
+			Summary: &sdui.PathSummary{Title: "$84.2 at API rates", Span: "1 finished card", Rows: []sdui.TimeRow{{Shape: sdui.ShapeWork, Label: "Code", Value: "51%", Bar: 1, Amount: "$42.6"}}},
+			Table: &sdui.PathTable{Columns: []string{"Card", "Time", "Waited for you", "Planning", "Code", "Checks and merge", "Retro", "At API rates"}, Lines: []sdui.PathLine{
+				{ID: "fc_2", Kind: sdui.PathLineCard, Tag: "#2", Title: "Memory plugin", Time: "13 h 9 min", Waited: "8 h 25 min", Shares: []string{"3%", "51%", "36%", "10%"}, Bar: 1, Amount: "$84.2", Activity: "a2", Detail: "13 h 9 min in all · 8 h 25 min waited for you", Split: "Planning 3% · Code 51% · Checks and merge 36% · Retro 10%"},
+				{ID: "total", Kind: sdui.PathLineTotal, Title: "1 finished card", Shares: []string{"3%", "51%", "36%", "10%"}, Amount: "$84.2"},
+				{ID: "fc_3", Kind: sdui.PathLineOpen, Tag: "#3", Title: "Agent secrets", Time: "6 h 54 min", Note: "In progress · Developer: code", Bar: 0.7, Amount: "at least $58.0", Activity: "a3", Detail: "6 h 54 min so far · in Developer: code"},
+				{ID: "note/1", Kind: sdui.PathLineNote, Title: "From 21 Dec · New sessions start without the advisor."},
+			}},
+			StoreWeek: sdui.TimeLine{Label: "This board · ≈6% of Claude’s weekly limit", Value: "All sessions used 18% this week"},
+			Notes:     []string{"The chart shows the last card."},
+			Repeat:    "Repeat visits · $11.7 · 14% of recorded usage",
+			Largest:   "Largest step · Developer: code · 5 visits · 51%",
+			Agents:    &sdui.PathAgents{Title: "Agents", Line: "Dev-1 · 5 visits · 51%", Head: "Agents · finished cards", Rows: []sdui.PathAgent{{Label: "Dev-1", Count: "5 visits", Bar: 1, Value: "51%"}}},
+			Caption:   &sdui.TimeLine{Label: "20–21 Dec · 2 cards", Value: "as of 18:04"},
+			Side:      &sdui.PathSide{Title: "Share · finished cards", Rows: []sdui.PathSideRow{{Row: 0, Count: "5 visits", Bar: 1, Value: "51%", Main: true}, {Row: 1, Count: "1 run", Bar: 0.2, Value: "10%"}}},
+			Tail:      "Retro",
+			Cards: []sdui.PathCard{{
+				ID: "fc_2", Tag: "#2", Title: "Memory plugin", Total: "13 h 9 min in all", Activity: "a2",
+				Visits: []sdui.PathVisit{{Row: 0, From: 0, To: 1, Title: "#2 Developer: code", Span: "23:52–01:14", Value: "1 h 22 min", Spend: "33.8", Share: "40%"}},
+				Sums:   []sdui.PathSum{{Row: 0, Value: "1 h 54 min", Spend: "42.6", Share: "51%", Tail: []sdui.TimeLine{{Label: "1 repeat visit", Value: "32 min", Spend: "8.8", Share: "11%"}}}},
+				Side:   &sdui.PathSide{Title: "Share of #2", Rows: []sdui.PathSideRow{{Row: 0, Bar: 1, Value: "51%"}}},
+			}},
+		}),
+	)
+}
+
+func TestSpendFallsBackToRowsWithTheSameNumbers(t *testing.T) {
+	slot, raw := slotTree(t, spendNodes())
+
+	assert.Equal(t, []sdui.Item{
+		{ID: "total", Label: "$84.2 at API rates", Detail: "Weekly share not recorded", Caption: "Shares cover Claude only."},
+		{ID: "bar/1", Label: "Planning", Detail: "3% · $3.0"},
+		{ID: "foot", Label: "Includes repeat visits", Detail: "$11.7 · 14%"},
+	}, rowsOf(t, slot.Children[0]))
+	assert.Equal(t, []sdui.Item{
+		{ID: "title", Label: "Route", Section: true},
+		{ID: "dev", Label: "Developer: code", Detail: "1 h 54 min · $42.6 · 51% · 2 visits", Caption: "Codex · usage not reported, excluded from total", Icon: "checkmark.circle"},
+		{ID: "dev/visit/1", Label: "Visit 1 · 23:52–01:14", Detail: "1 h 22 min · $33.8 · 40%"},
+		{ID: "dev/visit/2", Label: "Visit 2 · 01:21–01:45", Detail: "32 min · $8.8 · 11%"},
+		{ID: "dev/tail/1", Label: "1 repeat visit", Detail: "32 min · $8.8 · 11%"},
+		{ID: "merge", Label: "Merge", Detail: "53 min · $5.3 · 6%", Icon: "checkmark.circle"},
+		{ID: "merge/part/1", Label: "Merge review", Detail: "$2.3 · 3%"},
+		{ID: "retro", Label: "Retro · 1 run", Detail: "$8.6 · 10%", Caption: "After Done · excluded from time"},
+	}, rowsOf(t, slot.Children[1]))
+
+	paths := slot.Children[2]
+	require.Equal(t, "stack", paths.Type)
+	period := paths.Children[0].Children[3]
+	assert.Equal(t, []any{"select", "30d", "journalPeriod"}, []any{period.Type, period.Props["value"], period.Props["action"]})
+	assert.Equal(t, "open", paths.Children[1].Props["action"])
+	assert.Equal(t, []sdui.Item{
+		{ID: "week", Label: "This board · ≈6% of Claude’s weekly limit", Detail: "All sessions used 18% this week"},
+		{ID: "summary", Label: "$84.2 at API rates", Detail: "1 finished card"},
+		{ID: "bar/1", Label: "Code", Detail: "51% · $42.6"},
+		{ID: "cards", Label: "Cards", Section: true},
+		{ID: "fc_2", Label: "#2 Memory plugin", Detail: "13 h 9 min in all · 8 h 25 min waited for you", Caption: "$84.2 at API rates", Activity: "a2"},
+		{ID: "fc_2/split", Label: "Planning 3% · Code 51%", Detail: "Checks and merge 36% · Retro 10%", Activity: "a2"},
+		{ID: "fc_3", Label: "#3 Agent secrets", Detail: "6 h 54 min so far · in Developer: code", Caption: "at least $58.0 at API rates", Activity: "a3"},
+		{ID: "note/1", Label: "From 21 Dec", Detail: "New sessions start without the advisor."},
+		{ID: "notes/1", Label: "The chart shows the last card."},
+		{ID: "steps", Label: "Steps · 1 finished card", Section: true},
+		{ID: "steps/dev", Label: "Developer: code", Detail: "5 visits · 51%"},
+		{ID: "steps/tail", Label: "Retro", Detail: "1 run · 10%"},
+		{ID: "agents", Label: "Agents · 1 finished card", Section: true},
+		{ID: "agents/1", Label: "Dev-1", Detail: "5 visits · 51%"},
+	}, rowsOf(t, paths.Children[1]))
+	storecontract.Check(t, "./internal/sdui", "sdui-spend.json", storecontract.Indent(t, raw))
+}
+
 func TestANewerNodeCarriesOnlyProps(t *testing.T) {
 	for _, n := range timeNodes().Children {
 		require.NoError(t, internalsdui.Validate(sdui.VStack(n).ForSlot()), n.Type)

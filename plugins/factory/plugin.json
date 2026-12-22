@@ -164,8 +164,8 @@
       },
       {
         "keys": "p",
-        "action": "Set the card's priority",
-        "when": "a card page has the keys"
+        "action": "Set the card's priority; on the Journal, go to the next period of History: 7 days, 30 days, all time",
+        "when": "a card page or the Journal has the keys"
       },
       {
         "keys": "w",

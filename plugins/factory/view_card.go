@@ -213,7 +213,11 @@ func (a *app) sideColumn(ws, id string, b Board, c Card) []sdui.Node {
 	if n, ok := timeBar(id, tm); ok {
 		rows = append(rows, n)
 	}
-	route := []sdui.Node{sdui.RouteTitled(id+routeSuffix, "Route", a.routeSteps(ws, b, c, tm))}
+	spend := a.spendOf(ws, b, c, tm)
+	if len(tm.Visits) > 0 || len(spend.Steps) > 0 {
+		rows = append(rows, spendBar(id, b, c, spend))
+	}
+	route := []sdui.Node{sdui.RouteTable(id+routeSuffix, "Route", spend.columns(), a.routeSteps(ws, b, c, tm, spend))}
 	if _, ok := a.skippedGate(ws, b, c); ok {
 		route = append(route, sdui.WithAction(sdui.Button(id+"/gateApply", "Make this gate apply", "checkmark.seal"), actionGateApply))
 	}
@@ -230,11 +234,11 @@ func (a *app) sideColumn(ws, id string, b Board, c Card) []sdui.Node {
 	return rows
 }
 
-func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime) []sdui.RouteStep {
+func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendView) []sdui.RouteStep {
 	order := routeOrder(b)
 	dots := routeDots(b, c)
 	skipped := a.skippedByAnalyst(ws, c)
-	steps := make([]sdui.RouteStep, 0, len(order)+1)
+	steps := make([]sdui.RouteStep, 0, len(order)+2)
 	for i, stepID := range order {
 		s, _ := stepOf(b, stepID)
 		step := sdui.RouteStep{ID: stepID, State: sdui.StepAhead}
@@ -287,14 +291,25 @@ func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime) []sdui.RouteSt
 			step.Gate = a.gateBrief(ws, b, s)
 		}
 		stepTime(tm, visits, &step, here && !closed(c.State) || s.Gate != nil && s.Gate.Final)
+		if spent, ok := spend.step(stepID); ok {
+			spend.onStep(&step, spent, visits)
+		}
 		steps = append(steps, step)
 	}
-	if gone := tm.removed(b); len(gone) > 0 {
+	spent, some := spend.removed(b)
+	if gone := tm.removed(b); some || len(gone) > 0 {
 		step := sdui.RouteStep{ID: removedSteps, Label: removedLabel, State: sdui.StepDone}
 		stepTime(tm, gone, &step, false)
+		step.Usage = spent.usage()
+		if spent.USD > 0 {
+			step.Spend, step.Share = spent.money(), spend.shareOf(spent.amount)
+		}
 		steps = append(steps, step)
 	}
 	foldUnvisited(steps)
+	if row, ok := spend.retroRow(tm, c.State == stateDone); ok {
+		steps = append(steps, row)
+	}
 	return steps
 }
 

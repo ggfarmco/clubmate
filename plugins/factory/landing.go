@@ -132,15 +132,19 @@ func (a *app) requestLanding(ctx context.Context, ws string, c Card) error {
 		return errBoardNotFound
 	}
 	into := cmp.Or(b.Base, defaultBase)
-	if err := a.landRun(ctx, ws, c, b, into); err != nil {
+	run, err := a.landRun(ctx, ws, c, b, into)
+	if err != nil {
 		return err
 	}
-	_, err := a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
+	_, err = a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
 		if cur.Landing == nil || !cur.Landing.Go || cur.Landing.Asked || cur.State != stateQueued {
 			return errNoChange
 		}
 		cur.Landing.Asked = true
 		cur.State = stateWorking
+		if !slices.Contains(cur.LandRuns, run) {
+			cur.LandRuns = append(cur.LandRuns, run)
+		}
 		return nil
 	})
 	if errors.Is(err, errNoChange) {
@@ -149,18 +153,31 @@ func (a *app) requestLanding(ctx context.Context, ws string, c Card) error {
 	return err
 }
 
-func (a *app) landRun(ctx context.Context, ws string, c Card, b Board, into string) error {
+func (a *app) landRun(ctx context.Context, ws string, c Card, b Board, into string) (string, error) {
 	if run, ok := a.codeRun(ws, c, b); ok {
 		err := a.exec.Land(ctx, run, into)
 		if err == nil || !errors.Is(err, errUnknownRun) {
-			return err
+			return run, err
 		}
 	}
 	run, err := a.startCodeRun(ctx, ws, c, b, c.ID, c.Branch, landPrompt(c, into), true)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return a.exec.Land(ctx, run, into)
+	return run, a.exec.Land(ctx, run, into)
+}
+
+func landers(c Card, entries []Entry) map[string]bool {
+	out := map[string]bool{}
+	for _, run := range c.LandRuns {
+		out[sessionOf(run)] = true
+	}
+	for _, e := range entries {
+		if e.Kind == entryMark && e.Run != "" && slices.ContainsFunc([]string{markLanded, markRefused, whyLandFailed}, func(mark string) bool { return strings.HasPrefix(e.Text, mark) }) {
+			out[sessionOf(e.Run)] = true
+		}
+	}
+	return out
 }
 
 func (a *app) codeRun(ws string, c Card, b Board) (string, bool) {

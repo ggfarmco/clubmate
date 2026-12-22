@@ -106,6 +106,10 @@ final class FactoryUITests: XCTestCase {
         journal.tap()
         let step = app.buttons["sdui.paths.row.dev"]
         XCTAssertTrue(step.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["sdui.paths.period"].exists)
+        for _ in 0..<4 where !step.isHittable {
+            app.swipeUp(velocity: .slow)
+        }
         let top = step.frame.minY
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.4)))
         XCTAssertLessThan(step.frame.minY, top - 50, "a drag that starts on the picture scrolls the page")
@@ -117,11 +121,11 @@ final class FactoryUITests: XCTestCase {
                 app.swipeUp(velocity: .slow)
             }
             cards.buttons["#2"].tap()
-            XCTAssertTrue(app.staticTexts["5 visits · sent back 4 times"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["5 visits · sent back 4 times · API rates in $"].waitForExistence(timeout: 5))
         }
         let open = app.buttons["sdui.paths.open.card:card2"]
         for _ in 0..<4 where !open.isHittable {
-            phone ? app.swipeUp(velocity: .slow) : app.swipeDown(velocity: .slow)
+            app.swipeDown(velocity: .slow)
         }
         open.tap()
         XCTAssertTrue(app.staticTexts["Card page"].waitForExistence(timeout: 15))

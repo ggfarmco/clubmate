@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 
@@ -27,6 +28,8 @@ public struct SDUITimeRow: Sendable, Equatable {
     public let label: String
     public let value: String?
     public let detail: String?
+    public let bar: Double?
+    public let amount: String?
 
     init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let label = fields["label"]?.stringValue else { return nil }
@@ -34,30 +37,42 @@ public struct SDUITimeRow: Sendable, Equatable {
         self.label = label
         self.value = fields.text("value")
         detail = fields.text("detail")
+        bar = fields["bar"]?.numberValue
+        amount = fields.text("amount")
     }
 }
 
 public struct SDUITimeLine: Sendable, Equatable {
     public let label: String
     public let value: String?
+    public let spend: String?
+    public let share: String?
 
     init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let label = fields["label"]?.stringValue else { return nil }
         self.label = label
         self.value = fields.text("value")
+        spend = fields.text("spend")
+        share = fields.text("share")
     }
+
+    public var words: String { [label, value, spend.map { "$" + $0 }, share].compactMap(\.self).joined(separator: SDUIItem.separator) }
 }
 
 public struct SDUITimeVisit: Sendable, Equatable {
     public let span: String
     public let value: String?
     public let split: String?
+    public let spend: String?
+    public let share: String?
 
     init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let span = fields["span"]?.stringValue else { return nil }
         self.span = span
         self.value = fields.text("value")
         split = fields.text("split")
+        spend = fields.text("spend")
+        share = fields.text("share")
     }
 }
 
@@ -71,6 +86,8 @@ public struct SDUIPathVisit: Sendable, Equatable {
     public let span: String
     public let value: String
     public let split: String?
+    public let spend: String?
+    public let share: String?
 
     init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let row = fields["row"]?.wholeValue, row >= 0, let from = fields["from"]?.numberValue, let to = fields["to"]?.numberValue, to >= from else { return nil }
@@ -83,10 +100,12 @@ public struct SDUIPathVisit: Sendable, Equatable {
         span = fields["span"]?.stringValue ?? ""
         self.value = fields["value"]?.stringValue ?? ""
         split = fields.text("split")
+        spend = fields.text("spend")
+        share = fields.text("share")
     }
 
     public var breakdown: String? { parts.contains { $0.shape != .unknown } ? split : nil }
-    public var detail: String { [span, value, split].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: SDUIItem.separator) }
+    public var detail: String { [span, value, spend == nil ? split : breakdown, spend.map { "$" + $0 }, share].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: SDUIItem.separator) }
 }
 
 public struct SDUIPathCard: Sendable, Equatable, Identifiable {
@@ -94,6 +113,9 @@ public struct SDUIPathCard: Sendable, Equatable, Identifiable {
         public let row: Int
         public let value: String
         public let detail: String?
+        public let spend: String?
+        public let share: String?
+        public let tail: [SDUITimeLine]
     }
 
     public struct End: Sendable, Equatable {
@@ -112,6 +134,8 @@ public struct SDUIPathCard: Sendable, Equatable, Identifiable {
     public let visits: [SDUIPathVisit]
     public let sums: [Sum]
     public let end: End?
+    public let note: String?
+    public let side: SDUIPathSide?
 
     init?(_ value: JSONValue, rows: Int) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let tag = fields["tag"]?.stringValue else { return nil }
@@ -126,16 +150,209 @@ public struct SDUIPathCard: Sendable, Equatable, Identifiable {
         visits = (fields["visits"]?.arrayValue ?? []).compactMap(SDUIPathVisit.init).filter { $0.row < rows }
         sums = (fields["sums"]?.arrayValue ?? []).compactMap { value in
             guard let sum = value.objectValue, let row = sum["row"]?.wholeValue, let text = sum["value"]?.stringValue else { return nil }
-            return Sum(row: row, value: text, detail: sum.text("detail"))
+            return Sum(row: row, value: text, detail: sum.text("detail"), spend: sum.text("spend"), share: sum.text("share"), tail: sum["tail"]?.arrayValue?.compactMap(SDUITimeLine.init) ?? [])
         }
         end = fields["end"]?.objectValue.flatMap { end in
             guard let row = end["row"]?.wholeValue, row >= 0, row < rows, let at = end["at"]?.numberValue else { return nil }
             return End(row: row, at: at)
         }
+        note = fields.text("note")
+        side = SDUIPathSide(fields["side"])
+    }
+
+    public func columns(in row: Int) -> SDUIRouteColumns? {
+        guard let sum = sum(in: row), let spend = sum.spend else { return nil }
+        let visits = visits(in: row)
+        let texts: [[String?]] = [
+            [sum.value] + visits.map(\.value) + sum.tail.map(\.value),
+            [spend] + visits.map(\.spend) + sum.tail.map(\.spend),
+            [sum.share] + visits.map(\.share) + sum.tail.map(\.share),
+        ]
+        return SDUIRouteColumns(texts: texts.map { $0.compactMap(\.self) }.filter { !$0.isEmpty })
     }
 
     public func visits(in row: Int) -> [SDUIPathVisit] { visits.filter { $0.row == row } }
     public func sum(in row: Int) -> Sum? { sums.first { $0.row == row } }
+}
+
+public struct SDUIPathSide: Sendable, Equatable {
+    public struct Row: Sendable, Equatable {
+        public let row: Int
+        public let count: String?
+        public let bar: Double
+        public let value: String
+        public let main: Bool
+    }
+
+    public let title: String
+    public let rows: [Row]
+
+    init?(_ value: JSONValue?) {
+        guard let fields = value?.objectValue, let title = fields["title"]?.stringValue else { return nil }
+        self.title = title
+        rows = (fields["rows"]?.arrayValue ?? []).compactMap { value in
+            guard let row = value.objectValue, let index = row["row"]?.wholeValue, index >= 0, let text = row["value"]?.stringValue else { return nil }
+            return Row(row: index, count: row.text("count"), bar: row["bar"]?.numberValue ?? 0, value: text, main: row["main"]?.boolValue ?? false)
+        }
+    }
+
+    public func row(_ index: Int) -> Row? { rows.first { $0.row == index } }
+}
+
+public struct SDUIPathLine: Sendable, Equatable, Identifiable {
+    public enum Kind: String, Sendable {
+        case card, open, total, note
+    }
+
+    public let id: String
+    public let kind: Kind
+    public let tag: String?
+    public let title: String
+    public let time: String?
+    public let waited: String?
+    public let shares: [String]
+    public let note: String?
+    public let bar: Double?
+    public let amount: String?
+    public let detail: String?
+    public let split: String?
+    public let activity: String?
+    public let early: Bool
+
+    init?(_ value: JSONValue) {
+        guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let title = fields["title"]?.stringValue else { return nil }
+        self.id = id
+        self.title = title
+        kind = fields["kind"]?.stringValue.flatMap(Kind.init) ?? .note
+        tag = fields.text("tag")
+        time = fields.text("time")
+        waited = fields.text("waited")
+        shares = fields["shares"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        note = fields.text("note")
+        bar = fields["bar"]?.numberValue
+        amount = fields.text("amount")
+        detail = fields.text("detail")
+        split = fields.text("split")
+        activity = fields.text("activity")
+        early = fields["early"]?.boolValue ?? false
+    }
+
+    public var name: String { [tag, title].compactMap(\.self).joined(separator: " ") }
+    public var isCard: Bool { kind == .card || kind == .open }
+    public var spoken: String { [name, detail ?? time, split ?? note, amount].compactMap(\.self).joined(separator: SDUIItem.separator) }
+}
+
+public struct SDUIPathTable: Sendable, Equatable {
+    public let columns: [String]
+    public let lines: [SDUIPathLine]
+    public let early: String?
+
+    init?(_ value: JSONValue?) {
+        guard let fields = value?.objectValue else { return nil }
+        columns = fields["columns"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        lines = fields["lines"]?.arrayValue?.compactMap(SDUIPathLine.init) ?? []
+        early = fields.text("early")
+    }
+
+    public func shown(early open: Bool) -> [SDUIPathLine] { open || early == nil ? lines : lines.filter { !$0.early } }
+}
+
+public struct SDUIPathSummary: Sendable, Equatable {
+    public let title: String
+    public let span: String?
+    public let note: String?
+    public let rows: [SDUITimeRow]
+    public let foot: SDUITimeLine?
+    public let activity: String?
+
+    init?(_ value: JSONValue?) {
+        guard let fields = value?.objectValue, let title = fields["title"]?.stringValue else { return nil }
+        self.title = title
+        activity = fields.text("activity")
+        span = fields.text("span")
+        note = fields.text("note")
+        rows = fields["rows"]?.arrayValue?.compactMap(SDUITimeRow.init) ?? []
+        foot = fields["foot"].flatMap(SDUITimeLine.init)
+    }
+}
+
+public struct SDUIRouteColumns: Sendable, Equatable {
+    public let heads: [String]
+    public let texts: [[String]]
+
+    init?(heads: [String], steps: [SDUIRouteStep]) {
+        guard !heads.isEmpty else { return nil }
+        self.heads = heads
+        var texts = heads.map { _ in [String]() }
+        for step in steps {
+            let rows = [[step.time, step.spend, step.share]] + step.visits.map { [$0.value, $0.spend, $0.share] } + (step.parts + step.tail).map { [$0.value, $0.spend, $0.share] }
+            for row in rows {
+                for (column, text) in zip(heads.indices, row) {
+                    if let text { texts[column].append(text) }
+                }
+            }
+        }
+        self.texts = texts.map { Array(Set($0)).sorted() }
+    }
+
+    init(texts: [[String]]) {
+        heads = texts.map { _ in "" }
+        self.texts = texts.map { Array(Set($0)).sorted() }
+    }
+
+    public func widths(head: (String) -> CGFloat, text: (String) -> CGFloat) -> [CGFloat] {
+        zip(heads, texts).map { max(head($0), $1.map(text).max() ?? 0) }
+    }
+}
+
+public struct SDUIPathAgents: Sendable, Equatable {
+    public struct Row: Sendable, Equatable {
+        public let label: String
+        public let count: String?
+        public let bar: Double
+        public let value: String
+    }
+
+    public let title: String
+    public let line: String?
+    public let head: String?
+    public let rows: [Row]
+
+    public func note(open: Bool) -> String? { open ? head.map { $0.replacing(title + SDUIItem.separator, with: "", maxReplacements: 1) } : line }
+
+    init?(_ value: JSONValue?) {
+        guard let fields = value?.objectValue, let title = fields["title"]?.stringValue else { return nil }
+        self.title = title
+        line = fields.text("line")
+        head = fields.text("head")
+        rows = (fields["rows"]?.arrayValue ?? []).compactMap { value in
+            guard let row = value.objectValue, let label = row["label"]?.stringValue, let text = row["value"]?.stringValue else { return nil }
+            return Row(label: label, count: row.text("count"), bar: row["bar"]?.numberValue ?? 0, value: text)
+        }
+    }
+}
+
+public struct SDUIPathPeriod: Sendable, Equatable {
+    public struct Choice: Sendable, Equatable, Identifiable {
+        public let id: String
+        public let label: String
+    }
+
+    public let value: String
+    public let options: [Choice]
+    public let action: String
+
+    init?(_ value: JSONValue?) {
+        guard let fields = value?.objectValue, let picked = fields["value"]?.stringValue, let action = fields["action"]?.stringValue else { return nil }
+        self.value = picked
+        self.action = action
+        options = (fields["options"]?.arrayValue ?? []).compactMap { value in
+            guard let option = value.objectValue, let id = option["value"]?.stringValue else { return nil }
+            return Choice(id: id, label: option["label"]?.stringValue ?? id)
+        }
+    }
+
+    public var label: String { options.first { $0.id == value }?.label ?? value }
 }
 
 public struct SDUICardPaths: Sendable, Equatable {
@@ -173,6 +390,17 @@ public struct SDUICardPaths: Sendable, Equatable {
     public let cuts: [Cut]
     public let legend: [Key]
     public let cards: [SDUIPathCard]
+    public let period: SDUIPathPeriod?
+    public let week: String?
+    public let summary: SDUIPathSummary?
+    public let table: SDUIPathTable?
+    public let notes: [String]
+    public let repeats: String?
+    public let largest: String?
+    public let agents: SDUIPathAgents?
+    public let caption: SDUITimeLine?
+    public let side: SDUIPathSide?
+    public let tail: String?
 
     init(_ props: [String: JSONValue]) {
         title = props["title"]?.stringValue ?? ""
@@ -196,12 +424,25 @@ public struct SDUICardPaths: Sendable, Equatable {
             return Key(shape: SDUITimeShape(fields["shape"]), label: label)
         }
         cards = (props["cards"]?.arrayValue ?? []).compactMap { SDUIPathCard($0, rows: steps.count) }
+        period = SDUIPathPeriod(props["period"])
+        week = props.text("week")
+        summary = SDUIPathSummary(props["summary"])
+        table = SDUIPathTable(props["table"])
+        notes = props["notes"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        repeats = props.text("repeat")
+        largest = props.text("largest")
+        agents = SDUIPathAgents(props["agents"])
+        caption = props["caption"].flatMap(SDUITimeLine.init)
+        side = SDUIPathSide(props["side"])
+        tail = props.text("tail")
     }
 }
 
 public extension SDUINode {
     func timeSegments() -> [SDUITimeSegment] { props["segments"]?.arrayValue?.compactMap(SDUITimeSegment.init) ?? [] }
     func timeRows() -> [SDUITimeRow] { props["rows"]?.arrayValue?.compactMap(SDUITimeRow.init) ?? [] }
+    func timeFoot() -> SDUITimeLine? { props["foot"].flatMap(SDUITimeLine.init) }
+    func routeColumns() -> SDUIRouteColumns? { SDUIRouteColumns(heads: props["columns"]?.arrayValue?.compactMap(\.stringValue) ?? [], steps: routeSteps()) }
     func cardPaths() -> SDUICardPaths { SDUICardPaths(props) }
 
     func routeRows(isOpen: (String) -> Bool) -> [SDUIRouteRow] {
@@ -233,6 +474,11 @@ public enum SDUIRouteRow: Sendable, Equatable, Identifiable {
         case .step(let step): step.id
         case .fold(let key, _): key
         }
+    }
+
+    public var plain: Bool {
+        if case .step(let step) = self { return step.plain }
+        return false
     }
 }
 

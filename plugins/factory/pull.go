@@ -82,6 +82,7 @@ func (a *app) startWork() {
 	bg, cancel := context.WithCancel(context.Background())
 	a.ui = newScreenUI()
 	a.notes = newNoteCache()
+	a.spends = newSpendReader()
 	a.pl = &puller{
 		bg:       bg,
 		cancel:   cancel,
@@ -99,8 +100,9 @@ func (a *app) startWork() {
 
 func (a *app) startLoop() {
 	a.startScreens()
-	a.pl.wg.Add(1)
+	a.pl.wg.Add(2)
 	go a.loop()
+	go a.spendLoop()
 }
 
 func (a *app) stopWork() {

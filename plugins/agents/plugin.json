@@ -239,6 +239,20 @@
         "description": "Latest Claude subscription usage seen in agent replies: {account, accountEmail, windows: {five_hour, seven_day: {used, resetsAt, status}}, alert, updatedAt, sessions}. used is a percentage, resetsAt and updatedAt are unix seconds, status is allowed, allowed_warning or rejected; a window is missing until an agent reply reports it and gone once its resetsAt has passed. account is an opaque id of the Claude account the Mac is signed in to (empty when unknown); the windows start over when it changes. accountEmail is that account's email address as Claude Code stores it (empty when unknown), for clients to name the account. alert is the window to call out, rejected before allowed_warning and five_hour before seven_day: {window, status, used, resetsAt}, absent while both are allowed. sessions maps a session id to its estimated share of each window in percent (one decimal; a window the session has no share of, or whose share rounds to 0.0, is left out); it is in the command result only. agents.usage is published on the bus with everything but sessions whenever it changes."
       },
       {
+        "id": "agents.spend",
+        "title": "Spend of card sessions",
+        "hidden": true,
+        "readOnly": true,
+        "timeout": 120,
+        "description": "For the Factory, not for agents: every session of the workspace that works for a card, with the cost each of its reports added and when, read from the session logs.",
+        "details": "{sessions, weeks}. sessions: every session with a card and all that belongs to it, each once: child sessions and asides at any depth (under child), reviewers of the landings it made (under gate) and the session it was handed off to (under handoff); an imported session is left out. Each {session, card, step, parent?, under?, agent, reports: whether this runtime reports usage at all, build: the Clubmate build it started on, createdAt, closed?, rev: the size of its log, same?, missing?: no log, open?: when work began that no report covers yet, pieces: [{from, at, usd}]}. A piece is one cost report: usd is what it added (a total that drops starts from zero), at when it came, from when the work after the report before it began. have [{session, rev}] leaves pieces and open out of a session whose rev is the same (same true). weeks: the weekly usage windows {from, to, resetsAt, rate, used?, open?} in unix seconds, rate the part of the limit (0…1) one dollar stood for, used the part of the running one that is used in all; the last 8 closed ones and the running one.",
+        "args": {
+          "properties": {
+            "have": {"type": "array", "description": "The rev the caller has of each session.", "items": {"type": "object", "properties": {"session": {"type": "string"}, "rev": {"type": "integer"}}, "required": ["session", "rev"]}}
+          }
+        }
+      },
+      {
         "id": "agents.activity",
         "title": "Workspace activity",
         "hidden": true,

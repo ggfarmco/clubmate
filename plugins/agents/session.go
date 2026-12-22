@@ -69,6 +69,8 @@ type session struct {
 	droppingGone  atomic.Bool
 	replayTurns   map[string]int
 
+	spent spendLog
+
 	transcriptState
 	runState
 	hookState

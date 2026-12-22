@@ -65,8 +65,7 @@ type transcriptState struct {
 	senders    []string
 	at         time.Time
 	lastEnd    time.Time
-	costTotal  float64
-	costLast   float64
+	cost       costMeter
 
 	presented    map[int][]presentedDoc
 	docStats     map[string]docStat
@@ -617,6 +616,7 @@ func (s *session) update(params json.RawMessage) {
 		s.apply(e)
 	}
 	lateCost := head.SessionUpdate == acp.UpdateUsage && s.rec.closed()
+	idleCost := head.SessionUpdate == acp.UpdateUsage && (lateCost || !s.running) && hasCost(n.Update)
 	if head.SessionUpdate == acp.UpdateToolCallUpdate {
 		s.gateFailedLocked(e.AgentSession, n.Update)
 	}
@@ -647,6 +647,9 @@ func (s *session) update(params json.RawMessage) {
 		s.changed(changeUpdate, true)
 	} else {
 		s.changed(changeStream, false)
+	}
+	if idleCost {
+		s.keepCost(lateCost)
 	}
 	if lateCost && s.costed != nil {
 		go s.costed()

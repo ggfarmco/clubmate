@@ -8,21 +8,26 @@ struct TimebarNode: View {
     @Environment(\.sduiInset) private var inset
 
     var body: some View {
+        let rows = node.timeRows(), segments = node.timeSegments()
         VStack(alignment: .leading, spacing: 10) {
             HeadPair {
                 Text(node.string("title") ?? "").font(.headline).foregroundStyle(Color.text)
             } trailing: {
                 Text(node.string("span") ?? "").font(.footnote).foregroundStyle(Color.captionInk)
             }
-            Canvas { context, size in
-                for segment in node.timeSegments() {
-                    let from = size.width * segment.from, to = size.width * segment.to
-                    TimeInk.draw(segment.shape, in: CGRect(x: from, y: 0, width: max(to - from, 1), height: size.height), context: &context)
+            if !segments.isEmpty {
+                Canvas { context, size in
+                    for segment in segments {
+                        let from = size.width * segment.from, to = size.width * segment.to
+                        TimeInk.draw(segment.shape, in: CGRect(x: from, y: 0, width: max(to - from, 1), height: size.height), context: &context)
+                    }
                 }
+                .frame(height: 8)
+                .accessibilityHidden(true)
             }
-            .frame(height: 8)
-            .accessibilityHidden(true)
-            ForEach(Array(node.timeRows().enumerated()), id: \.offset) { _, row in
+            if let note = node.string("note"), !note.isEmpty { SmallLine(text: note) }
+            if rows.contains(where: { $0.bar != nil }) { TimeBars(rows: rows) }
+            ForEach(Array(rows.filter { $0.bar == nil }.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     TimeGlyph(shape: row.shape)
                     VStack(alignment: .leading, spacing: 2) {
@@ -34,11 +39,159 @@ struct TimebarNode: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            if let foot = node.timeFoot() { SmallLine(text: foot.words) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, inset)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sdui.timebar")
+    }
+}
+
+struct SmallLine: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(Color.captionInk)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct ShareBar: View {
+    let share: Double
+
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(x: 0, y: 0, width: max(size.width * min(max(share, 0), 1), 2), height: size.height)), with: .color(.captionInk))
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
+    }
+}
+
+struct Widest: View {
+    let texts: [String]
+    let text: String
+    var alignment = Alignment.trailing
+
+    var body: some View {
+        ZStack(alignment: alignment) {
+            ForEach(texts, id: \.self) { Text($0).hidden() }
+            Text(text)
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+struct TimeBars: View {
+    let rows: [SDUITimeRow]
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let labels = Array(Set(rows.map(\.label))), values = Array(Set(rows.compactMap(\.value))), amounts = Array(Set(rows.compactMap(\.amount)))
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                Group {
+                    if typeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 2) {
+                            FlowLayout(spacing: 10) {
+                                Text(row.label).foregroundStyle(Color.text)
+                                if let value = row.value { Text(value).foregroundStyle(Color.text) }
+                                if let amount = row.amount { Text(amount).foregroundStyle(values.isEmpty ? Color.text : .captionInk) }
+                            }
+                            ShareBar(share: row.bar ?? 0)
+                        }
+                    } else {
+                        HStack(spacing: 10) {
+                            Widest(texts: labels, text: row.label, alignment: .leading).foregroundStyle(Color.text)
+                            ShareBar(share: row.bar ?? 0).frame(minWidth: 24)
+                            if !values.isEmpty {
+                                Widest(texts: values, text: row.value ?? "").foregroundStyle(Color.text)
+                            }
+                            Widest(texts: amounts, text: row.amount ?? "").foregroundStyle(values.isEmpty ? Color.text : .captionInk)
+                        }
+                    }
+                }
+                .font(.subheadline.monospacedDigit())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel([row.label, row.value, row.amount].compactMap(\.self).joined(separator: ", "))
+            }
+        }
+    }
+}
+
+struct NumbersWrap: DynamicProperty {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var on: Bool { typeSize.isAccessibilitySize && sizeClass != .regular }
+}
+
+struct NumberColumns: View {
+    enum Level {
+        case head, step, part, tail
+    }
+
+    let columns: SDUIRouteColumns
+    let texts: [String?]
+    let level: Level
+
+    private var wrap = NumbersWrap()
+
+    init(columns: SDUIRouteColumns, texts: [String?], level: Level) {
+        (self.columns, self.texts, self.level) = (columns, texts, level)
+    }
+
+    var body: some View {
+        let wraps = wrap.on
+        let layout = wraps ? AnyLayout(FlowLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        layout {
+            ForEach(columns.heads.indices, id: \.self) { column in
+                ZStack(alignment: .trailing) {
+                    Text(columns.heads[column]).font(.footnote).hidden()
+                    ForEach(columns.texts[column], id: \.self) { Text($0).font(.subheadline.weight(.semibold)).hidden() }
+                    Text(texts.indices.contains(column) ? texts[column] ?? "" : "")
+                        .font(level != .step ? .footnote : strong(column) ? .subheadline.weight(.semibold) : .subheadline)
+                        .foregroundStyle(ink(column))
+                }
+                .lineLimit(1)
+            }
+        }
+        .monospacedDigit()
+        .fixedSize(horizontal: !wraps, vertical: true)
+    }
+
+    private func strong(_ column: Int) -> Bool { column != 1 || columns.heads.count < 3 }
+    private func ink(_ column: Int) -> Color { (level == .step || level == .tail) && strong(column) ? .text : .captionInk }
+}
+
+struct NumberLine: View {
+    let label: String
+    let texts: [String?]
+    let columns: SDUIRouteColumns?
+    var level = NumberColumns.Level.part
+    var wrap = NumbersWrap()
+
+    var body: some View {
+        if let columns {
+            let layout = wrap.on ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+            layout {
+                Text(label)
+                    .font(level == .step ? .subheadline.weight(.semibold) : .footnote.monospacedDigit())
+                    .foregroundStyle(level == .part ? Color.captionInk : .text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                NumberColumns(columns: columns, texts: texts, level: level)
+            }
+            .padding(.top, level == .tail ? 2 : 0)
+            .accessibilityElement(children: .combine)
+        } else {
+            TimePair(label: label, value: texts.first ?? nil)
+        }
     }
 }
 
@@ -90,6 +243,7 @@ struct TimePair: View {
 struct FoldTitle: View {
     let title: String
     var note: String?
+    var link = false
     let open: Bool
     let toggle: () -> Void
 
@@ -101,12 +255,12 @@ struct FoldTitle: View {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .rotationEffect(.degrees(open ? 90 : 0))
-                Text(title).font(.headline)
+                Text(title).font(link ? .subheadline.weight(.semibold) : .headline)
                 if let note {
-                    Text("· " + note).font(.subheadline).foregroundStyle(Color.captionInk)
+                    Text("· " + note).font(.subheadline.monospacedDigit()).foregroundStyle(link ? Color.text : .captionInk)
                 }
             }
-            .foregroundStyle(Color.text)
+            .foregroundStyle(link ? Color.accent : .text)
             .frame(minHeight: 44)
             .contentShape(.rect)
         }
@@ -121,6 +275,8 @@ struct FoldLink: View {
     let open: Bool
     let toggle: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         Button {
             withAnimation(.easeInOut(duration: 0.2), toggle)
@@ -133,7 +289,8 @@ struct FoldLink: View {
             }
             .font(.footnote)
             .foregroundStyle(Color.captionInk)
-            .fixedSize()
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
             .padding(.vertical, 13)
             .contentShape(.rect)
             .padding(.vertical, -13)
@@ -203,9 +360,17 @@ struct CardPathsNode: View {
                 FoldTitle(title: paths.title, note: paths.count, open: open) { views.toggle(id, default: true) }
                     .accessibilityIdentifier("sdui.paths.fold")
             } trailing: {
-                Text(paths.span ?? "").font(.footnote).foregroundStyle(Color.captionInk)
+                if let period = paths.period {
+                    PathPeriodMenu(period: period) { value in
+                        context.run { await $0.fire(node, .named(period.action, .string(value))) }
+                    }
+                } else {
+                    Text(paths.span ?? "").font(.footnote).foregroundStyle(Color.captionInk)
+                }
             }
-            if open {
+            if open, paths.table != nil || paths.summary != nil {
+                spend(paths, pick)
+            } else if open {
                 ViewThatFits(in: .horizontal) {
                     wide(paths, pick)
                         .frame(minWidth: Self.wideFrom, maxWidth: .infinity, alignment: .leading)
@@ -220,6 +385,71 @@ struct CardPathsNode: View {
         .accessibilityIdentifier("sdui.paths")
     }
 
+    @ViewBuilder
+    private func spend(_ paths: SDUICardPaths, _ pick: SDUIPathPick?) -> some View {
+        if let week = paths.week {
+            Text(week).font(.subheadline.monospacedDigit()).foregroundStyle(Color.text).fixedSize(horizontal: false, vertical: true)
+        }
+        ViewThatFits(in: .horizontal) {
+            VStack(alignment: .leading, spacing: 16) {
+                if let table = paths.table {
+                    PathLineTable(id: id, table: table, picked: pick?.card) { context.openPage($0) }
+                } else {
+                    summary(paths)
+                }
+                PathNotes(notes: paths.notes)
+                if let repeats = paths.repeats { line(repeats) }
+                after(paths, pick, narrow: false)
+            }
+            .frame(minWidth: Self.wideFrom, maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 16) {
+                summary(paths)
+                if let table = paths.table {
+                    PathLineRows(id: id, table: table) { context.openPage($0) }
+                }
+                PathNotes(notes: paths.notes)
+                if let largest = paths.largest { line(largest) }
+                after(paths, pick, narrow: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func summary(_ paths: SDUICardPaths) -> some View {
+        if let summary = paths.summary {
+            PathSummaryBlock(summary: summary) { context.openPage($0) }
+        }
+    }
+
+    private func line(_ text: String) -> some View {
+        Text(text).font(.subheadline.monospacedDigit()).foregroundStyle(Color.text).fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func after(_ paths: SDUICardPaths, _ pick: SDUIPathPick?, narrow: Bool) -> some View {
+        if let agents = paths.agents { PathAgentsFold(id: id, agents: agents) }
+        if !paths.cards.isEmpty {
+            if !narrow, let note = pick.flatMap({ paths.card($0.card)?.note }) { SmallLine(text: note) }
+            VStack(alignment: .leading, spacing: 8) {
+                if let caption = paths.caption {
+                    HeadPair {
+                        Text(caption.label)
+                    } trailing: {
+                        Text(narrow ? paths.side(of: pick)?.title ?? caption.value ?? "" : caption.value ?? "")
+                    }
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(Color.captionInk)
+                }
+                PathChart(paths: paths, pick: pick, narrow: narrow) { choose($0, over: pick) }
+            }
+            if narrow { PathCuts(cuts: paths.cuts) }
+            PathLegend(keys: paths.legend)
+            if narrow, let pick, let visit = paths.visit(pick) {
+                PathPicked(paths: paths, pick: pick, row: visit.row) { views.setPick(id, $0) }
+            }
+        }
+    }
+
     private func wide(_ paths: SDUICardPaths, _ pick: SDUIPathPick?) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             PathCardTable(cards: paths.cards, picked: pick?.card, open: open)
@@ -231,14 +461,7 @@ struct CardPathsNode: View {
     private func narrow(_ paths: SDUICardPaths, _ pick: SDUIPathPick?) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             PathChart(paths: paths, pick: pick, narrow: true) { choose($0, over: pick) }
-            if !paths.cuts.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Shortened spans").font(.footnote.weight(.semibold)).foregroundStyle(Color.captionInk)
-                    ForEach(Array(paths.cuts.enumerated()), id: \.offset) { _, cut in
-                        TimePair(label: [cut.span, cut.note].compactMap(\.self).joined(separator: SDUIItem.separator), value: cut.value)
-                    }
-                }
-            }
+            PathCuts(cuts: paths.cuts)
             PathLegend(keys: paths.legend)
             if let pick, let visit = paths.visit(pick) {
                 PathPicked(paths: paths, pick: pick, row: visit.row) { views.setPick(id, $0) }
@@ -252,6 +475,20 @@ struct CardPathsNode: View {
     }
 
     private func open(_ card: SDUIPathCard) { context.openPage(card.activity) }
+}
+
+private struct PathCuts: View {
+    let cuts: [SDUICardPaths.Cut]
+
+    var body: some View {
+        if !cuts.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(cuts.enumerated()), id: \.offset) { _, cut in
+                    TimePair(label: [cut.span, cut.note].compactMap(\.self).joined(separator: SDUIItem.separator), value: cut.value)
+                }
+            }
+        }
+    }
 }
 
 private struct PathLegend: View {
@@ -286,19 +523,29 @@ private struct PathPicked: View {
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("sdui.paths.card")
                 }
+                let sum = card.sum(in: row), columns = card.columns(in: row)
                 VStack(alignment: .leading, spacing: 6) {
-                    TimePair(label: paths.steps[row].label, value: card.sum(in: row)?.value, font: .subheadline, ink: .text)
-                        .fontWeight(.semibold)
-                        .accessibilityIdentifier("sdui.paths.step")
-                    if let detail = card.sum(in: row)?.detail {
+                    if let columns {
+                        NumberLine(label: paths.steps[row].label, texts: [sum?.value, sum?.spend, sum?.share], columns: columns, level: .step)
+                            .accessibilityIdentifier("sdui.paths.step")
+                    } else {
+                        TimePair(label: paths.steps[row].label, value: sum?.value, font: .subheadline, ink: .text)
+                            .fontWeight(.semibold)
+                            .accessibilityIdentifier("sdui.paths.step")
+                    }
+                    if let detail = sum?.detail {
                         Text(detail).font(.footnote).foregroundStyle(Color.captionInk)
                     }
                     ForEach(Array(card.visits(in: row).enumerated()), id: \.offset) { _, visit in
-                        TimePair(label: visit.span, value: visit.value)
+                        NumberLine(label: visit.span, texts: [visit.value, visit.spend, visit.share], columns: columns)
                         if let split = visit.breakdown {
                             Text(split).font(.footnote).foregroundStyle(Color.captionInk).padding(.leading, 12)
                         }
                     }
+                    ForEach(Array((sum?.tail ?? []).enumerated()), id: \.offset) { _, tail in
+                        NumberLine(label: tail.label, texts: [tail.value, tail.spend, tail.share], columns: columns, level: .tail)
+                    }
+                    if let note = card.note { SmallLine(text: note) }
                 }
             }
         }
@@ -413,6 +660,13 @@ private struct PathChart: View {
                 ForEach(Array(paths.steps.enumerated()), id: \.element.id) { row, step in
                     name(row, step)
                 }
+                if let tail = paths.tail {
+                    Text(tail)
+                        .font(.caption)
+                        .foregroundStyle(Color.captionInk)
+                        .padding(.leading, narrow ? 5 : 0)
+                        .frame(height: rowHeight)
+                }
             }
             .frame(width: names, alignment: .leading)
             .padding(.top, lineHeight)
@@ -420,10 +674,41 @@ private struct PathChart: View {
                 chart(SDUIPathPlot(paths: paths, width: max(geo.size.width - 2 * tag, 1), rowHeight: rowHeight, k: 1))
                     .padding(.horizontal, tag)
             }
+            if paths.hasSide { sideColumn }
         }
         .background(alignment: .topLeading) { band }
-        .frame(height: rowHeight * CGFloat(paths.steps.count) + 2 * lineHeight)
+        .frame(height: rowHeight * CGFloat(rows) + 2 * lineHeight)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private var rows: Int { paths.steps.count + (paths.tail == nil ? 0 : 1) }
+
+    private var sideColumn: some View {
+        let side = paths.side(of: pick), own = pick.flatMap { paths.card($0.card)?.side } != nil
+        let sides = [paths.side].compactMap(\.self) + paths.cards.compactMap(\.side)
+        let counts = Array(Set(sides.flatMap(\.rows).compactMap(\.count))), values = Array(Set(sides.flatMap(\.rows).map(\.value)))
+        return VStack(alignment: .trailing, spacing: 0) {
+            Text(narrow ? "" : side?.title ?? "")
+                .foregroundStyle(own ? Color.accent : .captionInk)
+                .fixedSize()
+                .frame(height: lineHeight, alignment: .top)
+            ForEach(0..<rows, id: \.self) { row in
+                HStack(spacing: 8) {
+                    let cell = side?.row(row)
+                    if !narrow {
+                        Widest(texts: counts, text: cell?.count ?? "").foregroundStyle(Color.captionInk)
+                        Group { if let cell { ShareBar(share: cell.bar) } else { Color.clear } }.frame(width: 90, height: 6)
+                    }
+                    Widest(texts: values, text: cell?.value ?? "")
+                        .fontWeight(cell?.main == true ? .semibold : .regular)
+                        .foregroundStyle(Color.text)
+                }
+                .frame(height: rowHeight)
+            }
+        }
+        .font(.caption.monospacedDigit())
+        .padding(.leading, narrow ? 0 : 8)
+        .accessibilityHidden(true)
     }
 
     private var row: Int? { pick.flatMap(paths.visit)?.row }
@@ -464,7 +749,9 @@ private struct PathChart: View {
 
     private func spoken(_ row: Int, _ step: SDUICardPaths.Step) -> String {
         let sums = paths.cards.compactMap { card in
-            card.sum(in: row).map { [card.tag + " " + $0.value, $0.detail].compactMap(\.self).joined(separator: ", ") }
+            card.sum(in: row).map { [card.tag + " " + $0.value, $0.detail, $0.spend.map { "$" + $0 }, $0.share].compactMap(\.self).joined(separator: ", ") }
+        } + [paths.side].compactMap(\.self).compactMap { side in
+            side.row(row).map { [side.title, $0.count, $0.value].compactMap(\.self).joined(separator: ", ") }
         }
         return ([step.label] + (sums.isEmpty ? ["no card was here"] : sums)).joined(separator: ". ")
     }
@@ -484,7 +771,9 @@ private struct PathChart: View {
                     .font(.caption)
                     .foregroundStyle(Color.captionInk)
                     .frame(width: plot.width, height: lineHeight, alignment: .trailing)
+                    .padding(.top, paths.tail == nil ? 0 : rowHeight)
             } else {
+                if paths.tail != nil { Color.clear.frame(height: rowHeight) }
                 labels(plot.cutLabels(gap: 8) { size($0).width })
             }
         }

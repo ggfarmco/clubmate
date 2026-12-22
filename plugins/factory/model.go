@@ -198,6 +198,7 @@ type Card struct {
 	Backlog      int            `json:"backlog,omitempty"`
 	Where        string         `json:"where,omitempty"`
 	Landing      *Landing       `json:"landing,omitempty"`
+	LandRuns     []string       `json:"landRuns,omitempty"`
 }
 
 type Landing struct {

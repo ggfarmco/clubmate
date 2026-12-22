@@ -41,6 +41,7 @@ const (
 	AgentsSessions          = "agents.sessions"
 	AgentsSlotAcquire       = "agents.slot-acquire"
 	AgentsSlots             = "agents.slots"
+	AgentsSpend             = "agents.spend"
 	AgentsTestSlot          = "agents.test-slot"
 	AgentsTrace             = "agents.trace"
 	AgentsTranscript        = "agents.transcript"

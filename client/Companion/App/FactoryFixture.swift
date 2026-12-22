@@ -104,7 +104,7 @@ enum FactoryFixture {
             let column = node("boardColumn", "needsYou", ["title": .string("Needs you"), "kind": .string("needsYou"), "count": .number(1), "cards": .array([cardRow])])
             return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("Product board")]), views(board), node("board", "board", [:], [column])])
         case card:
-            return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("#12 Add a login")]), node("text", nil, ["text": .string("Card page")])] + ["gallery-timebar", "gallery-route-times"].compactMap(drawn))
+            return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("#12 Add a login")]), node("text", nil, ["text": .string("Card page")])] + ["gallery-timebar", "gallery-spend", "gallery-route-times"].compactMap(drawn))
         case journal:
             let lines = (1...30).map { JSONValue.object(["id": .string("line\($0)"), "label": .string("Dev-1 · moved it"), "lead": .string("12:\($0 + 10)"), "icon": .string("arrow.right")]) }
             let body = node("scroll", nil, [:], [node("stack", nil, ["direction": .string("vertical")], [drawn("gallery-paths")].compactMap(\.self) + [node("list", "lines", ["items": .array(lines)])])])

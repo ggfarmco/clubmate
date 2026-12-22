@@ -14,23 +14,35 @@ struct RouteNodeView: View {
         let title = node.string("title")
         let open = title == nil || views.isOpen(id, default: true)
         VStack(alignment: .leading, spacing: theme.spacing.m) {
+            let widths = self.widths
             if let title {
-                FoldHeading(title: title, open: open) { views.toggle(id, default: true) }
-                    .testRow(id, label: title, selected: open)
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.xl) {
+                    FoldHeading(title: title, open: open) { views.toggle(id, default: true) }
+                        .testRow(id, label: title, selected: open)
+                    Spacer(minLength: 0)
+                    if open, let heads = node.routeColumns()?.heads {
+                        RouteNumbers(widths: widths, texts: heads, level: .head)
+                    }
+                }
             }
-            if open { steps }
+            if open { steps(widths) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var steps: some View {
+    private var widths: [CGFloat] {
+        node.routeColumns()?.widths { PathText.width([$0], theme: theme, small: true) } text: { PathText.width([$0], theme: theme, bold: true) } ?? []
+    }
+
+    private func steps(_ widths: [CGFloat]) -> some View {
         let rows = node.routeRows(isOpen: { views.isOpen($0) })
+        let dots = rows.count { !$0.plain }
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                let first = index == 0, last = index == rows.count - 1
+                let first = index == 0, last = index == dots - 1
                 switch row {
                 case .step(let step):
-                    RouteStepRow(id: "\(id)/\(step.id)", step: step, roomy: node.string("title") != nil, first: first, last: last)
+                    RouteStepRow(id: "\(id)/\(step.id)", step: step, widths: widths, roomy: node.string("title") != nil, first: first, last: last)
                         .testRow("\(id)/\(step.id)", label: step.spoken, selected: step.state == .here)
                 case .fold(let key, let label):
                     RouteFoldRow(label: label, open: views.isOpen(key), first: first, last: last) { views.toggle(key) }
@@ -44,6 +56,7 @@ struct RouteNodeView: View {
 struct FoldHeading: View {
     let title: String
     var note: String?
+    var quiet = false
     let open: Bool
     let toggle: () -> Void
 
@@ -54,7 +67,7 @@ struct FoldHeading: View {
         Button { Motion.disclose(toggle) } label: {
             HStack(spacing: theme.spacing.m) {
                 DisclosureChevron(expanded: open).foregroundStyle(theme.muted)
-                Text(title).font(theme.strong).foregroundStyle(hovering ? theme.accentInk : theme.foreground)
+                Text(title).font(quiet ? theme.ui : theme.strong).foregroundStyle(hovering ? theme.accentInk : theme.foreground)
                 if let note {
                     Text("· " + note).font(theme.uiSmall).foregroundStyle(theme.muted)
                 }
@@ -139,6 +152,7 @@ private struct RouteRail: View {
 private struct RouteStepRow: View {
     let id: String
     let step: SDUIRouteStep
+    let widths: [CGFloat]
     let roomy: Bool
     let first: Bool
     let last: Bool
@@ -152,21 +166,22 @@ private struct RouteStepRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: theme.spacing.m) {
-            RouteRail(state: step.state, first: first, last: last)
+            if step.plain {
+                Color.clear.frame(width: 18 * k, height: 1)
+            } else {
+                RouteRail(state: step.state, first: first, last: last)
+            }
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
-                    head
-                    if let time = step.time {
-                        Spacer(minLength: 0)
-                        Text(time).font(theme.strong).foregroundStyle(theme.foreground).lineLimit(1).fixedSize()
-                    }
-                }
-                .padding(.vertical, inset)
+                top.padding(.vertical, inset)
                 if visitsOpen { visits }
+                ForEach(Array(step.tail(open: visitsOpen).enumerated()), id: \.offset) { _, line in
+                    TimePair(label: line.label, texts: [line.value, line.spend, line.share], widths: widths, level: step.visits.isEmpty ? .part : .tail)
+                }
                 ForEach(Array(step.parts.enumerated()), id: \.offset) { _, part in
-                    TimePair(label: part.label, value: part.value)
+                    TimePair(label: part.label, texts: [part.value, part.spend, part.share], widths: widths)
                 }
                 if let split = step.split { under(split) }
+                if let usage = step.usage { under(usage) }
                 if let gate = step.gate {
                     GateLine(text: gate, k: k)
                 }
@@ -176,7 +191,7 @@ private struct RouteStepRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: step.count == nil ? .ignore : .contain)
+        .accessibilityElement(children: step.visits.isEmpty ? .ignore : .contain)
         .accessibilityLabel(step.spoken)
     }
 
@@ -185,7 +200,45 @@ private struct RouteStepRow: View {
         return max((theme.pill - (font.ascender - font.descender + font.leading).rounded(.up)) / 2, 0)
     }
 
-    private var bare: Bool { step.gate == nil && step.back == nil && step.split == nil && step.parts.isEmpty && !visitsOpen }
+    private var bare: Bool { step.gate == nil && step.back == nil && step.split == nil && step.usage == nil && step.parts.isEmpty && step.tail(open: visitsOpen).isEmpty && !visitsOpen }
+
+    @ViewBuilder
+    private var top: some View {
+        if widths.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                head
+                if let time = step.time {
+                    Spacer(minLength: 0)
+                    Text(time).font(theme.strong).foregroundStyle(theme.foreground).lineLimit(1).fixedSize()
+                }
+            }
+        } else if step.time == nil, step.spend == nil {
+            head
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                    HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                        line.lineLimit(1)
+                        if let count = step.count { link(count) }
+                    }
+                    Spacer(minLength: 0)
+                    numbers
+                }
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                    head.frame(minWidth: 150 * k, idealWidth: 150 * k, maxWidth: .infinity, alignment: .leading)
+                    numbers
+                }
+                VStack(alignment: .trailing, spacing: theme.spacing.xs) {
+                    head.frame(maxWidth: .infinity, alignment: .leading)
+                    numbers
+                }
+            }
+        }
+    }
+
+    private var numbers: some View {
+        RouteNumbers(widths: widths, texts: [step.time, step.spend, step.share], level: .step)
+    }
 
     @ViewBuilder
     private var head: some View {
@@ -205,9 +258,14 @@ private struct RouteStepRow: View {
         }
     }
 
+    @ViewBuilder
     private func link(_ count: String) -> some View {
-        FoldLink(text: count, open: visitsOpen) { views.toggle(id) }
-            .testRow(id + "/visits", label: count, selected: visitsOpen)
+        if step.visits.isEmpty {
+            Text(count).font(theme.uiSmall).foregroundStyle(theme.muted).lineLimit(1).fixedSize()
+        } else {
+            FoldLink(text: count, open: visitsOpen) { views.toggle(id) }
+                .testRow(id + "/visits", label: count, selected: visitsOpen)
+        }
     }
 
     private var visits: some View {
@@ -215,7 +273,7 @@ private struct RouteStepRow: View {
         let left = step.visits.count - limit
         return VStack(alignment: .leading, spacing: theme.spacing.xs) {
             ForEach(Array(step.visits.prefix(limit).enumerated()), id: \.offset) { _, visit in
-                TimePair(label: visit.span, value: visit.value)
+                TimePair(label: visit.span, texts: [visit.value, visit.spend, visit.share], widths: widths)
                 if let split = visit.split {
                     under(split).padding(.leading, theme.spacing.xl)
                 }
@@ -260,18 +318,83 @@ private struct RouteStepRow: View {
 
 private struct TimePair: View {
     let label: String
-    let value: String?
+    let texts: [String?]
+    let widths: [CGFloat]
+    var level = RouteNumbers.Level.part
+
+    @Environment(\.theme) private var theme
+
+    private var numbers: some View {
+        RouteNumbers(widths: widths, texts: texts, level: level)
+    }
+
+    private var k: CGFloat { theme.uiSize / 12 }
+
+    var body: some View {
+        Group {
+            if widths.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                    Text(label).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if let value = texts.first ?? nil { Text(value).lineLimit(1).fixedSize() }
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                        Text(label).lineLimit(1)
+                        Spacer(minLength: 0)
+                        numbers
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                        Text(label).fixedSize(horizontal: false, vertical: true)
+                            .frame(minWidth: 150 * k, idealWidth: 150 * k, maxWidth: .infinity, alignment: .leading)
+                        numbers
+                    }
+                    VStack(alignment: .trailing, spacing: theme.spacing.xs) {
+                        Text(label).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                        numbers
+                    }
+                }
+            }
+        }
+        .font(theme.uiSmall)
+        .foregroundStyle(level == .tail ? theme.text2 : theme.muted)
+        .padding(.top, level == .tail ? theme.spacing.xs : 0)
+    }
+}
+
+private struct RouteNumbers: View {
+    enum Level {
+        case head, step, part, tail
+    }
+
+    let widths: [CGFloat]
+    let texts: [String?]
+    let level: Level
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
-            Text(label).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            if let value { Text(value).lineLimit(1).fixedSize() }
+        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.xl) {
+            ForEach(Array(widths.enumerated()), id: \.offset) { column, width in
+                Text(texts.indices.contains(column) ? texts[column] ?? "" : "")
+                    .font(level != .step ? theme.uiSmall : strong(column) ? theme.strong : theme.ui)
+                    .foregroundStyle(ink(column))
+                    .lineLimit(1)
+                    .frame(width: width, alignment: .trailing)
+            }
         }
-        .font(theme.uiSmall)
-        .foregroundStyle(theme.muted)
+        .fixedSize()
+    }
+
+    private func strong(_ column: Int) -> Bool { column != 1 || widths.count < 3 }
+
+    private func ink(_ column: Int) -> Color {
+        switch level {
+        case .head, .part: theme.muted
+        case .step: strong(column) ? theme.foreground : theme.muted
+        case .tail: strong(column) ? theme.text2 : theme.muted
+        }
     }
 }
 

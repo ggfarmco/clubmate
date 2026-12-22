@@ -129,14 +129,25 @@
     "cardpaths": {
       "version": 1,
       "props": [
+        "agents",
+        "caption",
         "cards",
         "count",
         "cuts",
+        "largest",
         "legend",
+        "notes",
+        "period",
+        "repeat",
+        "side",
         "span",
         "steps",
+        "summary",
+        "table",
+        "tail",
         "ticks",
-        "title"
+        "title",
+        "week"
       ],
       "required": [
         "cards",
@@ -953,6 +964,7 @@
     "route": {
       "version": 1,
       "props": [
+        "columns",
         "steps",
         "title"
       ],
@@ -1215,6 +1227,8 @@
     "timebar": {
       "version": 1,
       "props": [
+        "foot",
+        "note",
         "rows",
         "segments",
         "span",

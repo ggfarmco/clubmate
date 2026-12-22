@@ -30,6 +30,7 @@ type app struct {
 	host    hostCalls
 	pl      *puller
 	notes   *noteCache
+	spends  *spendReader
 	awayMu  sync.Mutex
 
 	reviewTree func(card string) (string, bool)
@@ -148,6 +149,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 		}
 		return
 	}
+	a.spendEvent(ev)
 	a.local.busEvent(ctx, ev)
 }
 

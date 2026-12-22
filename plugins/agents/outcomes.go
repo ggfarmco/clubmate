@@ -435,7 +435,7 @@ func (s *session) outcomeLocked() sessionOutcome {
 		LastTurnEnd: s.lastEnd,
 		Turns:       s.turn,
 		ToolCalls:   countTools(s.entries),
-		Cost:        s.costTotal,
+		Cost:        s.cost.total,
 		GateFor:     rec.GateFor,
 		Prompts:     rec.Prompts,
 		PromptArms:  rec.PromptArms,
@@ -470,13 +470,19 @@ func configCurrent(configs []acp.SessionConfigOption, category string) string {
 	return v
 }
 
-func (t *transcriptState) addCost(amount float64) {
-	if amount >= t.costLast {
-		t.costTotal += amount - t.costLast
-	} else {
-		t.costTotal += amount
+type costMeter struct {
+	total float64
+	last  float64
+}
+
+func (m *costMeter) add(amount float64) float64 {
+	delta := amount
+	if amount >= m.last {
+		delta = amount - m.last
 	}
-	t.costLast = amount
+	m.total += delta
+	m.last = amount
+	return delta
 }
 
 func parseSince(since string) (time.Time, error) {

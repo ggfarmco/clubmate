@@ -73,8 +73,9 @@ var (
 )
 
 var (
-	childOnly   = []string{runtimeQwen}
-	agentStates = map[string]string{
+	childOnly    = []string{runtimeQwen}
+	spendChanges = []string{agentsapi.ChangeCreated, agentsapi.ChangeStatus, agentsapi.ChangeDeleted, agentsapi.ChangeUsage}
+	agentStates  = map[string]string{
 		agentSignIn:       runtimeSignIn,
 		agentSignInFailed: runtimeSignIn,
 		agentNotInstalled: runtimeInstall,
@@ -543,6 +544,31 @@ func (e *localExecutor) busEvent(ctx context.Context, ev contract.Event) {
 		e.emit(ExecEvent{Kind: execReady})
 		e.resync(ctx)
 	}
+}
+
+func spendTouched(ev contract.Event) (ws string, all bool) {
+	var at struct {
+		Workspace string `json:"workspace"`
+		Kind      string `json:"kind"`
+	}
+	switch ev.Topic {
+	case agentsapi.TopicReady:
+		return "", true
+	case agentsapi.TopicTurn, agentsapi.TopicChanged:
+		if json.Unmarshal(ev.Payload, &at) != nil {
+			return "", false
+		}
+	}
+	if ev.Topic == agentsapi.TopicTurn || slices.Contains(spendChanges, at.Kind) {
+		return at.Workspace, false
+	}
+	return "", false
+}
+
+func fetchSpend(ctx context.Context, h hostCalls, ws string, have []agentsapi.SpendHave) (agentsapi.Spend, error) {
+	var got agentsapi.Spend
+	err := h.RunCommand(ctx, cmdid.AgentsSpend, ws, agentsapi.SpendArgs{Have: have}, &got)
+	return got, err
 }
 
 func (e *localExecutor) landed(ctx context.Context, l agentsapi.Landed) {

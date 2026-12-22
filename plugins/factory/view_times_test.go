@@ -12,6 +12,7 @@ import (
 
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func newRealEnv(t *testing.T) (*screenEnv, *syncClock, Board, []Card) {
@@ -32,6 +33,13 @@ func newRealEnv(t *testing.T) (*screenEnv, *syncClock, Board, []Card) {
 			require.NoError(t, e.kv.StorageSet(t.Context(), reqKey(testWS, req.ID), req))
 		}
 		cards = append(cards, withID(c))
+	}
+	spend := loadRealSpend(t)
+	for _, ag := range spend.Agents {
+		require.NoError(t, e.kv.StorageSet(t.Context(), agentKey(testWS, ag.ID), ag))
+	}
+	for _, c := range cards {
+		require.NoError(t, e.kv.StorageSet(t.Context(), spendKey(testWS, c.ID), cardSpending{Card: c.ID, Sessions: spend.of(c.ID)}))
 	}
 	a := newTestAppOn(t, e.kv, clk.now)
 	a.wire(e.fx, e.host)
@@ -104,13 +112,14 @@ func TestCardPageShowsTheTimeOfRealCards(t *testing.T) {
 		"qa | done | 5 min",
 		"arch-review | done | 4 min",
 		"accept | done | 2 min",
-		"merge | done | 10 h 29 min | Waited for you · 00:55–10:51 = 9 h 56 min | Landing = 33 min",
+		"merge | done | 10 h 29 min | Waited for you · 00:55–10:51 = 9 h 56 min | Landing = 33 min | Merge review = ",
 		"done | done",
+		"retro | done | 7 runs | After Done · excluded from time",
 	}, stepLines(nodeByID(t, e.page(one), one+routeSuffix).Props["steps"].([]sdui.RouteStep)))
 
 	steps := nodeByID(t, e.page(two), two+routeSuffix).Props["steps"].([]sdui.RouteStep)
-	assert.Equal(t, sdui.TimeVisit{Span: "23:52–01:14", Value: "1 h 22 min"}, steps[7].Visits[0])
-	assert.Equal(t, sdui.TimeVisit{Span: "01:56:06 – 01:56:31", Value: "less than 1 min"}, steps[8].Visits[2])
+	assert.Equal(t, sdui.TimeVisit{Span: "23:52–01:14", Value: "1 h 22 min", Spend: "33.8", Share: "40%"}, steps[7].Visits[0])
+	assert.Equal(t, sdui.TimeVisit{Span: "01:56:06 – 01:56:31", Value: "less than 1 min", Spend: "0.4", Share: "<1%"}, steps[8].Visits[2])
 
 	bar = nodeByID(t, e.page(three), three+timeSuffix)
 	assert.Equal(t, "Dec 21 11:10 – now 18:04", bar.Props["span"])
@@ -136,7 +145,7 @@ func TestAWaitingCardNamesItsPartsAndSinceWhenItWaits(t *testing.T) {
 	clk.advance(6 * time.Minute)
 
 	now := e.cardNow(c.ID)
-	steps := stepLines(e.a.routeSteps(testWS, b, now, e.a.timesOf(testWS, b, now)))
+	steps := stepLines(e.a.routeSteps(testWS, b, now, e.a.timesOf(testWS, b, now), spendView{}))
 
 	assert.Equal(t, "dev | done | 14 min | 12 min work · 2 min in line", steps[2])
 	assert.Equal(t, "qa | waits | 38 min | waiting for you | Since 03:46 = 6 min | Work = 14 min | Blocked = 18 min", steps[3])
@@ -161,7 +170,7 @@ func TestAStepThatOnlyWaitedForTheUserSaysSo(t *testing.T) {
 
 	now := e.cardNow(c.ID)
 	tm := e.a.timesOf(testWS, b, now)
-	assert.Equal(t, "dev | done | 30 min | waiting for you", stepLines(e.a.routeSteps(testWS, b, now, tm))[2])
+	assert.Equal(t, "dev | done | 30 min | waiting for you", stepLines(e.a.routeSteps(testWS, b, now, tm, spendView{}))[2])
 	page := cardPage(c.ID)
 	row := nodeByID(t, e.page(page).ForSlot(), page+routeSuffix).Props["items"].([]sdui.Item)[3]
 	assert.Equal(t, []string{"Developer", "30 min", "waiting for you"}, []string{row.Label, row.Detail, row.Caption})
@@ -186,7 +195,7 @@ func TestJournalDrawsHowTheCardsWentThroughTheSteps(t *testing.T) {
 	paths := pathsOf(t, e.page(journalPage(b.ID, journalFilter{})))
 
 	assert.Equal(t, "3 cards", paths.Props["count"])
-	assert.Equal(t, "20–21 Dec · as of 18:04", paths.Props["span"])
+	assert.Equal(t, &sdui.TimeLine{Label: "20–21 Dec · 3 cards", Value: "as of 18:04"}, paths.Props["caption"])
 	assert.Len(t, paths.Props["steps"], 14)
 	cuts := paths.Props["cuts"].([]sdui.PathCut)
 	require.Len(t, cuts, 2)
@@ -198,7 +207,8 @@ func TestJournalDrawsHowTheCardsWentThroughTheSteps(t *testing.T) {
 	assert.Equal(t, []int{0, 2, 1, 2, 0, 1}, []int{drawn[0].Lane, drawn[0].Lanes, drawn[1].Lane, drawn[1].Lanes, drawn[2].Lane, drawn[2].Lanes})
 	back := drawn[1].Visits[5]
 	assert.Equal(t, []any{"#2 Developer: code · visit 2 of 5", "01:21–01:45", "24 min", "no breakdown", true}, []any{back.Title, back.Span, back.Value, back.Split, back.Back})
-	assert.Contains(t, drawn[1].Sums, sdui.PathSum{Row: 7, Value: "1 h 54 min", Detail: "5 visits · sent back 4 times"})
+	assert.Equal(t, []string{"6.1", "7%"}, []string{back.Spend, back.Share})
+	assert.Contains(t, drawn[1].Sums, sdui.PathSum{Row: 7, Value: "1 h 54 min", Detail: "5 visits · sent back 4 times · API rates in $", Spend: "42.6", Share: "51%", Tail: []sdui.TimeLine{{Label: "4 repeat visits", Value: "32 min", Spend: "8.8", Share: "11%"}}})
 	require.NotNil(t, drawn[1].End)
 	assert.Equal(t, 13, drawn[1].End.Row)
 	assert.Nil(t, drawn[2].End)
@@ -206,13 +216,14 @@ func TestJournalDrawsHowTheCardsWentThroughTheSteps(t *testing.T) {
 
 	assert.Equal(t, "1 card", pathsOf(t, e.page(journalPage(b.ID, journalFilter{Card: cards[2].ID}))).Props["count"])
 	assert.Equal(t, "3 cards", pathsOf(t, e.page(journalPage(b.ID, journalFilter{Kind: "back"}))).Props["count"])
-	assert.Contains(t, treeJSON(t, e.page(journalPage(b.ID, journalFilter{}))), "F show posts · H history")
+	assert.Contains(t, treeJSON(t, e.page(journalPage(b.ID, journalFilter{}))), "F show posts · H history · P period")
 
 	for i := range 3 {
 		e.card(b, "dev", fmt.Sprintf("later %d", i), e.a.now().Add(-time.Hour))
 	}
 	paths = pathsOf(t, e.page(journalPage(b.ID, journalFilter{})))
-	assert.Equal(t, "last 4 of 6 cards", paths.Props["count"])
+	assert.Equal(t, "6 cards", paths.Props["count"])
+	assert.Equal(t, []string{"No usage yet for #4, #5 and #6. The chart shows the last 4 cards."}, paths.Props["notes"])
 	assert.Equal(t, "#3", paths.Props["cards"].([]sdui.PathCard)[0].Tag)
 }
 
@@ -247,6 +258,9 @@ func TestTimePagesGiveAStorePhoneRows(t *testing.T) {
 	e, _, b, cards := newRealEnv(t)
 	rows := func(page, node string) []string {
 		old := nodeByID(t, e.page(page).ForSlot(), node)
+		if old.Type == "stack" {
+			old = old.Children[1]
+		}
 		require.Equal(t, "list", old.Type)
 		var out []string
 		for _, i := range old.Props["items"].([]sdui.Item) {
@@ -258,16 +272,24 @@ func TestTimePagesGiveAStorePhoneRows(t *testing.T) {
 	two := cardPage(cards[1].ID)
 	assert.Equal(t, []string{"13 h 9 min in all | Dec 20 22:35 – Dec 21 11:44", "8 h 25 min waited for you", "4 h 44 min not recorded separately"}, rows(two, two+timeSuffix))
 	route := rows(two, two+routeSuffix)
-	assert.Equal(t, []string{"Route", "Analyst | 1 h 7 min", "Architect: design | Not visited"}, route[:3])
-	assert.Contains(t, route, "Developer: code | 1 h 54 min · 5 visits")
-	assert.Contains(t, route, "Visit 2 · 01:21–01:45 | 24 min")
-	assert.Equal(t, []string{"Merge · Requester | 9 h 18 min", "Waited for you · 02:26–10:51 | 8 h 25 min", "Landing | 53 min", "Done | done"}, route[len(route)-4:])
+	assert.Equal(t, []string{"Route", "Analyst | 1 h 7 min · $0.5 · <1%", "Architect: design | Not visited"}, route[:3])
+	assert.Contains(t, route, "Developer: code | 1 h 54 min · $42.6 · 51% · 5 visits")
+	assert.Contains(t, route, "Visit 2 · 01:21–01:45 | 24 min · $6.1 · 7%")
+	assert.Equal(t, []string{"Merge · Requester | 9 h 18 min · $5.3 · 6%", "Waited for you · 02:26–10:51 | 8 h 25 min", "Landing | 53 min · $3.0 · 3%", "Merge review | $2.3 · 3%", "Done | done", "Retro · 5 runs | $8.6 · 10% | After Done · excluded from time"}, route[len(route)-11:len(route)-5])
+	history := rows(journalPage(b.ID, journalFilter{}), kindJournal+":"+b.ID+pathsSuffix)
 	assert.Equal(t, []string{
-		"History · 3 cards · 20–21 Dec · as of 18:04",
-		"#1 #2075 Factory: agent fallback model | 12 h 50 min in all · 9 h 56 min waited for you | Merge · 00:55–10:51 · 33 min landing",
-		"#2 Agent memory plugin on SQLite | 13 h 9 min in all · 8 h 25 min waited for you | Merge · 02:26–10:51 · 53 min landing",
-		"#3 Agent secrets | 6 h 54 min so far · in Developer: code | Developer: code · 12:10–18:04 · 5 h 54 min",
-	}, rows(journalPage(b.ID, journalFilter{}), kindJournal+":"+b.ID+pathsSuffix))
+		"$148.7 at API rates | 2 finished cards",
+		"Planning | 8% · $11.6", "Code | 42% · $62.7", "Checks and merge | 37% · $55.2", "Retro | 13% · $19.2",
+		"Includes repeat visits | $13.3 · 9%",
+		"Cards",
+		"#1 #2075 Factory: agent fallback model | 12 h 50 min in all · 9 h 56 min waited for you | $64.5 at API rates",
+		"Planning 13% · Code 31% | Checks and merge 39% · Retro 17%",
+		"#2 Agent memory plugin on SQLite | 13 h 9 min in all · 8 h 25 min waited for you | $84.2 at API rates",
+		"Planning 3% · Code 51% | Checks and merge 36% · Retro 10%",
+		"#3 Agent secrets | 6 h 54 min so far · in Developer: code | at least $57.9 at API rates",
+		"Steps · 2 finished cards",
+	}, history[:13])
+	assert.Equal(t, "Retro runs | 12 runs · 13%", history[len(history)-1])
 }
 
 func TestPathAxisCutsOnlyLongQuietGaps(t *testing.T) {
@@ -331,6 +353,30 @@ func TestTheLargestTimesFitTheTree(t *testing.T) {
 			})
 			require.NoError(t, err)
 		}
+	}
+	e.a.store.state[testWS].weeks = []agentsapi.SpendWeek{{From: 0, To: clk.now().Unix() + 3600, ResetsAt: clk.now().Unix() + 3600, Rate: 0.0001, Used: 0.4, Open: true}}
+	for i := range finishedRows + otherRows + 20 {
+		c := e.card(b, "dev", fmt.Sprintf("a finished card %d", i), clk.now())
+		if i < finishedRows+10 {
+			_, err := e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error { c.State = stateDone; return nil })
+			require.NoError(t, err)
+		}
+		cards = append(cards, c)
+	}
+	for i, c := range cards {
+		e.changeSpend(c.ID, func([]spendSession) []spendSession {
+			var out []spendSession
+			for n := range 30 {
+				step := wide.Steps[n%len(wide.Steps)]
+				at := clk.now().Add(-time.Duration(n) * time.Hour)
+				row := agentsapi.SpendSession{Session: fmt.Sprintf("agt_%d_%d", i, n), Card: c.ID, Step: step.ID, Agent: "claude", Reports: true, CreatedAt: at, Closed: true, Pieces: []agentsapi.SpendPiece{{From: at, At: at.Add(time.Minute), USD: 1.5}}}
+				if n%7 == 3 {
+					row.Agent, row.Reports, row.Pieces, row.Open = "codex", false, nil, at
+				}
+				out = append(out, spendSession{SpendSession: row, By: Address(fmt.Sprintf("agent:a%d", (i+n)%90)), Group: groupCode})
+			}
+			return out
+		})
 	}
 
 	for _, id := range []string{journalPage(b.ID, journalFilter{}), journalPage(b.ID, journalFilter{Card: cards[0].ID}), cardPage(cards[0].ID)} {

@@ -154,6 +154,16 @@ Notes for the builder: D E S P W keep Backlog's meanings on a card. ⌥1–⌥3 
 - The iPhone has the step names in a column of their own and no drag: a tap picks a step and the nearest card. The iPad has the Mac's picture, a tap picks a visit and a card's row opens the card.
 - Differs from the frames: the tab reads `Workflow` (renamed after the frames), and a closed step with more kinds has its one line, which the frames do not draw; the rows of a store-build phone say `Landing` with its time but without the hours (`10:51–11:44`) that the frame draws.
 
+## Spend (r9, card #6, yes of the user on 21 Dec)
+
+- Time and spend are one picture: the cost stands in columns beside the time, never in a second list of the same steps.
+- The words are `at API rates`, `usage`, `share`; no word reads like a bill. A dollar amount never stands as the only number when the week's part or the shares are known.
+- What was not reported is said in words and the total says `at least`. A share is never shown for spend with a hole in it.
+- Percents are strong and dollars muted when both are there; without shares the dollars are strong.
+- The total of the period counts finished cards; open cards stand under it. Cards from before a change of how cards work are not compared: a line says from when and why.
+- The iPhone has the group bars, a row per card and only the share in the column beside the chart; the picked step has the numbers of each visit. The iPad has the Mac's table.
+- Differs from the frames: no period picker with a card filter; `Codex … Claude only` lines stand under the table, not between its rows; the column says `Share · finished cards` on every client.
+
 ## Fields the plugin sends (each client renders them; none derives them)
 
 The Factory plugin decides every meaning below once (CLAUDE.md: needs you and grouping are decided in the Go plugin). Names are the builder's; these are the facts each client needs.

@@ -106,6 +106,59 @@ type Landed struct {
 	Card      *Card  `json:"card,omitempty"`
 }
 
+const (
+	SpendChild   = "child"
+	SpendGate    = "gate"
+	SpendHandoff = "handoff"
+)
+
+type SpendPiece struct {
+	From time.Time `json:"from"`
+	At   time.Time `json:"at"`
+	USD  float64   `json:"usd"`
+}
+
+type SpendWeek struct {
+	From     int64   `json:"from"`
+	To       int64   `json:"to"`
+	ResetsAt int64   `json:"resetsAt"`
+	Rate     float64 `json:"rate"`
+	Used     float64 `json:"used,omitempty"`
+	Open     bool    `json:"open,omitempty"`
+}
+
+type SpendSession struct {
+	Session   string       `json:"session"`
+	Card      string       `json:"card"`
+	Step      string       `json:"step,omitempty"`
+	Parent    string       `json:"parent,omitempty"`
+	Under     string       `json:"under,omitempty"`
+	Agent     string       `json:"agent"`
+	Reports   bool         `json:"reports"`
+	Build     string       `json:"build,omitempty"`
+	CreatedAt time.Time    `json:"createdAt"`
+	Closed    bool         `json:"closed,omitempty"`
+	Rev       int64        `json:"rev"`
+	Same      bool         `json:"same,omitempty"`
+	Missing   bool         `json:"missing,omitempty"`
+	Open      time.Time    `json:"open,omitzero"`
+	Pieces    []SpendPiece `json:"pieces,omitempty"`
+}
+
+type SpendHave struct {
+	Session string `json:"session"`
+	Rev     int64  `json:"rev"`
+}
+
+type SpendArgs struct {
+	Have []SpendHave `json:"have,omitempty"`
+}
+
+type Spend struct {
+	Sessions []SpendSession `json:"sessions"`
+	Weeks    []SpendWeek    `json:"weeks,omitempty"`
+}
+
 type Option struct {
 	Value string `json:"value"`
 	Label string `json:"label"`

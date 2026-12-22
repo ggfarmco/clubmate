@@ -33,7 +33,7 @@ func (s *session) applyUsage(payload json.RawMessage) {
 		return
 	}
 	if u.Cost != nil {
-		s.addCost(u.Cost.Amount)
+		s.cost.add(u.Cost.Amount)
 	}
 	if u.Size <= 0 {
 		return

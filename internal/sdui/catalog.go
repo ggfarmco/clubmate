@@ -39,14 +39,18 @@ const (
 	maxLaneActors  = 8
 	maxStripRuns   = 200
 
-	maxRouteSteps = 65
+	maxRouteSteps = 66
 	maxStepVisits = 101
 	maxTimeRows   = 8
 	maxTimeParts  = 1000
 	maxPathCards  = 8
 	maxPathVisits = 301
 	maxPathMarks  = 64
-	maxItemCells  = 4
+
+	maxPathLines   = 128
+	maxPathAgents  = 65
+	maxPathColumns = 8
+	maxItemCells   = 4
 
 	maxBoardColumns = 16
 	maxBoardCards   = 100
@@ -207,13 +211,15 @@ var (
 	routeStep = objectCheck([]string{"id", "label", "state"}, map[string]propCheck{
 		"id": uniqueItemID, "label": nonEmptyString, "role": isString, "state": oneOf(sdui.StepStates), "note": isString, "back": isString, "gate": isString,
 		"time": isString, "count": isString, "split": isString, "fold": isString,
-		"parts":  maxLen(maxTimeRows, arrayOf(objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "value": isString}))),
-		"visits": maxLen(maxStepVisits, arrayOf(objectCheck([]string{"span"}, map[string]propCheck{"span": nonEmptyString, "value": isString, "split": isString}))),
+		"parts": maxLen(maxTimeRows, arrayOf(timeLine)), "tail": maxLen(maxTimeRows, arrayOf(timeLine)),
+		"visits": maxLen(maxStepVisits, arrayOf(objectCheck([]string{"span"}, map[string]propCheck{"span": nonEmptyString, "value": isString, "split": isString, "spend": isString, "share": isString}))),
+		"spend":  isString, "share": isString, "usage": isString, "plain": isBool,
 	})
 
+	timeLine     = objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "value": isString, "spend": isString, "share": isString})
 	share        = number(func(n float64) bool { return n >= 0 && n <= 1 }, "a number within 0…1")
 	timeSegments = maxLen(maxTimeParts, arrayOf(objectCheck([]string{"from", "to", "shape"}, map[string]propCheck{"from": share, "to": share, "shape": oneOf(sdui.TimeShapes)})))
-	timeRow      = objectCheck([]string{"shape", "label"}, map[string]propCheck{"shape": oneOf(sdui.TimeShapes), "label": nonEmptyString, "value": isString, "detail": isString})
+	timeRow      = objectCheck([]string{"shape", "label"}, map[string]propCheck{"shape": oneOf(sdui.TimeShapes), "label": nonEmptyString, "value": isString, "detail": isString, "bar": share, "amount": isString})
 
 	pathRow   = objectCheck([]string{"id", "label"}, map[string]propCheck{"id": uniqueItemID, "label": nonEmptyString})
 	pathTick  = objectCheck([]string{"at", "label"}, map[string]propCheck{"at": share, "label": nonEmptyString, "main": isBool})
@@ -221,13 +227,34 @@ var (
 	pathKey   = objectCheck([]string{"shape", "label"}, map[string]propCheck{"shape": oneOf(sdui.LegendShapes), "label": nonEmptyString})
 	pathVisit = objectCheck([]string{"row", "from", "to", "title", "span", "value"}, map[string]propCheck{
 		"row": countNumber, "from": share, "to": share, "parts": timeSegments, "back": isBool, "open": isBool,
-		"title": nonEmptyString, "span": isString, "value": isString, "split": isString,
+		"title": nonEmptyString, "span": isString, "value": isString, "split": isString, "spend": isString, "share": isString,
 	})
-	pathCard = objectCheck([]string{"id", "tag", "title", "total", "visits"}, map[string]propCheck{
+	pathSide = objectCheck([]string{"title", "rows"}, map[string]propCheck{
+		"title": nonEmptyString,
+		"rows":  maxLen(maxRouteSteps+1, arrayOf(objectCheck([]string{"row", "bar", "value"}, map[string]propCheck{"row": countNumber, "count": isString, "bar": share, "value": isString, "main": isBool}))),
+	})
+	pathLine = objectCheck([]string{"id", "kind", "title"}, map[string]propCheck{
+		"id": uniqueItemID, "kind": oneOf(sdui.PathLineKinds), "tag": isString, "title": nonEmptyString, "time": isString, "waited": isString,
+		"shares": maxLen(maxPathColumns, arrayOf(isString)), "note": isString, "bar": share, "amount": isString, "detail": isString, "split": isString,
+		"activity": isString, "early": isBool,
+	})
+	pathTable = objectCheck([]string{"columns", "lines"}, map[string]propCheck{
+		"columns": maxLen(maxPathColumns, arrayOf(isString)), "lines": maxLen(maxPathLines, listOf(pathLine)), "early": isString,
+	})
+	pathSummary = objectCheck([]string{"title"}, map[string]propCheck{
+		"title": nonEmptyString, "span": isString, "note": isString, "rows": maxLen(maxTimeRows, arrayOf(timeRow)), "foot": timeLine, "activity": isString,
+	})
+	pathAgents = objectCheck([]string{"title", "rows"}, map[string]propCheck{
+		"title": nonEmptyString, "line": isString, "head": isString,
+		"rows": maxLen(maxPathAgents, arrayOf(objectCheck([]string{"label", "bar", "value"}, map[string]propCheck{"label": nonEmptyString, "count": isString, "bar": share, "value": isString}))),
+	})
+	pathPeriod = objectCheck([]string{"value", "options", "action"}, map[string]propCheck{"value": isString, "options": maxLen(maxTimeRows, arrayOf(optionCheck)), "action": actionCheck})
+	pathCard   = objectCheck([]string{"id", "tag", "title", "total", "visits"}, map[string]propCheck{
 		"id": uniqueItemID, "tag": nonEmptyString, "title": isString, "total": isString, "detail": isString, "activity": isString,
 		"lane": countNumber, "lanes": countNumber, "visits": maxLen(maxPathVisits, arrayOf(pathVisit)),
-		"sums": maxLen(maxRouteSteps, arrayOf(objectCheck([]string{"row", "value"}, map[string]propCheck{"row": countNumber, "value": isString, "detail": isString}))),
-		"end":  objectCheck([]string{"row", "at"}, map[string]propCheck{"row": countNumber, "at": share}),
+		"sums": maxLen(maxRouteSteps, arrayOf(objectCheck([]string{"row", "value"}, map[string]propCheck{"row": countNumber, "value": isString, "detail": isString, "spend": isString, "share": isString, "tail": maxLen(maxTimeRows, arrayOf(timeLine))}))),
+		"note": isString, "side": pathSide,
+		"end": objectCheck([]string{"row", "at"}, map[string]propCheck{"row": countNumber, "at": share}),
 	})
 	boardTones = []string{"neutral", "warning", "danger"}
 	boardDots  = []string{"done", "here", "ahead", "skipped"}
@@ -482,14 +509,14 @@ var (
 		},
 		"route": {
 			required:    []string{"steps"},
-			props:       map[string]propCheck{"title": isString, "steps": maxLen(maxRouteSteps, listOf(routeStep))},
+			props:       map[string]propCheck{"title": isString, "columns": maxLen(maxPathColumns, arrayOf(isString)), "steps": maxLen(maxRouteSteps, listOf(routeStep))},
 			children:    noChildren,
 			interactive: true,
 			check:       swappedCheck,
 		},
 		"timebar": {
 			required:    []string{"title", "segments", "rows"},
-			props:       map[string]propCheck{"title": nonEmptyString, "span": isString, "segments": timeSegments, "rows": maxLen(maxTimeRows, arrayOf(timeRow))},
+			props:       map[string]propCheck{"title": nonEmptyString, "span": isString, "segments": timeSegments, "rows": maxLen(maxTimeRows, arrayOf(timeRow)), "note": isString, "foot": timeLine},
 			children:    noChildren,
 			interactive: true,
 			check:       swappedCheck,
@@ -503,6 +530,8 @@ var (
 				"cuts":   maxLen(maxPathMarks, arrayOf(pathCut)),
 				"legend": maxLen(maxTimeRows, arrayOf(pathKey)),
 				"cards":  maxLen(maxPathCards, listOf(pathCard)),
+				"period": pathPeriod, "week": isString, "summary": pathSummary, "table": pathTable, "notes": maxLen(maxTimeRows, arrayOf(isString)),
+				"repeat": isString, "largest": isString, "agents": pathAgents, "caption": timeLine, "side": pathSide, "tail": isString,
 			},
 			children:    noChildren,
 			interactive: true,

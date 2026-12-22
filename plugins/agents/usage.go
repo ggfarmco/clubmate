@@ -437,16 +437,21 @@ func (s *shareState) weekStart(w *shareWindow, now time.Time) int64 {
 	return min(from, now.Unix())
 }
 
-func (s *shareState) closeWeek(now time.Time) {
+func (s *shareState) week(now time.Time) (usageWeek, bool) {
 	w := s.Windows[windowSevenDay]
 	if w == nil || w.Total <= 0 || w.Last <= w.Base {
+		return usageWeek{}, false
+	}
+	out := usageWeek{From: cmp.Or(w.From, s.weekStart(w, now)), To: min(now.Unix(), w.ResetsAt), ResetsAt: w.ResetsAt, Rate: (w.Last - w.Base) / w.Total}
+	return out, out.From < out.To
+}
+
+func (s *shareState) closeWeek(now time.Time) {
+	w, ok := s.week(now)
+	if !ok {
 		return
 	}
-	from, to := cmp.Or(w.From, s.weekStart(w, now)), min(now.Unix(), w.ResetsAt)
-	if from >= to {
-		return
-	}
-	s.Weeks = append(s.Weeks, usageWeek{From: from, To: to, ResetsAt: w.ResetsAt, Rate: (w.Last - w.Base) / w.Total})
+	s.Weeks = append(s.Weeks, w)
 	s.Weeks = slices.Clone(s.Weeks[max(len(s.Weeks)-closedWeeksKept, 0):])
 }
 

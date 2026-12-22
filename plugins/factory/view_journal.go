@@ -258,10 +258,10 @@ func journalKeyLine(f journalFilter) string {
 }
 
 func historyKeyLine(line string) string {
-	return strings.Replace(line, " posts", " posts · H history", 1)
+	return strings.Replace(line, " posts", " posts · H history · P period", 1)
 }
 
-var journalKeys = []string{"f", "shift+b", "shift+t", "shift+w", "shift+j", "cmd+n", "esc"}
+var journalKeys = []string{"f", "p", "shift+b", "shift+t", "shift+w", "shift+j", "cmd+n", "esc"}
 
 func entriesText(n int) string {
 	if n == 1 {
@@ -377,6 +377,8 @@ func (a *app) journalAct(ctx context.Context, ev pluginsdk.UIEvent, ref string, 
 				f.Kind = ""
 			}
 			return a.show(ctx, ws, journalPage(base, f), mac)
+		case "p":
+			return nil, a.store.setPeriod(ctx, ws, a.store.period(ws).next())
 		case "cmd+n":
 			return a.show(ctx, ws, pageIdea, mac)
 		case "esc":
@@ -385,6 +387,12 @@ func (a *app) journalAct(ctx context.Context, ev pluginsdk.UIEvent, ref string, 
 			}
 		}
 		return nil, nil
+	case actionJournalPeriod:
+		value, err := stringValue(ev.Value)
+		if err != nil {
+			return nil, err
+		}
+		return nil, a.store.setPeriod(ctx, ws, value)
 	case actionJournalAgent, actionJournalCard, actionJournalKind:
 		value, err := stringValue(ev.Value)
 		if err != nil {

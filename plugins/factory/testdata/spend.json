@@ -1,0 +1,1010 @@
+{
+ "agents": [
+  {
+   "id": "arch-1",
+   "name": "Arch-1"
+  },
+  {
+   "id": "arch-2",
+   "name": "Arch-2"
+  },
+  {
+   "id": "dev-1",
+   "name": "Dev-1"
+  },
+  {
+   "id": "dev-2",
+   "name": "Dev-2"
+  },
+  {
+   "id": "dev-3",
+   "name": "Dev-3"
+  },
+  {
+   "id": "qa",
+   "name": "QA"
+  }
+ ],
+ "sessions": [
+  {
+   "session": "agt_01",
+   "card": "fc_real1",
+   "step": "analyst",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T22:42:01Z",
+   "closed": true,
+   "rev": 425781,
+   "pieces": [
+    {
+     "from": "2026-12-20T22:42:04.311482Z",
+     "at": "2026-12-20T22:44:44.928962Z",
+     "usd": 2.1519131
+    }
+   ],
+   "by": "model:claude/default"
+  },
+  {
+   "session": "agt_02",
+   "card": "fc_real2",
+   "step": "analyst",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T22:42:01Z",
+   "closed": true,
+   "rev": 167184,
+   "pieces": [
+    {
+     "from": "2026-12-20T22:42:04.306796Z",
+     "at": "2026-12-20T22:42:31.502345Z",
+     "usd": 0.495821
+    }
+   ],
+   "by": "model:claude/default"
+  },
+  {
+   "session": "agt_03",
+   "card": "fc_real2",
+   "step": "dev-plan",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T22:42:26Z",
+   "closed": true,
+   "rev": 503139,
+   "pieces": [
+    {
+     "from": "2026-12-20T22:42:27.258189Z",
+     "at": "2026-12-20T22:45:54.475584Z",
+     "usd": 2.2066417
+    },
+    {
+     "from": "2026-12-20T22:51:11.253284Z",
+     "at": "2026-12-20T22:52:04.044362Z",
+     "usd": 0.2938688
+    }
+   ],
+   "by": "agent:dev-1"
+  },
+  {
+   "session": "agt_04",
+   "card": "fc_real1",
+   "step": "architect",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T22:44:36Z",
+   "closed": true,
+   "rev": 530926,
+   "pieces": [
+    {
+     "from": "2026-12-20T22:44:36.831434Z",
+     "at": "2026-12-20T22:49:28.646301Z",
+     "usd": 2.6272376
+    },
+    {
+     "from": "2026-12-20T22:52:41.001664Z",
+     "at": "2026-12-20T22:53:46.042678Z",
+     "usd": 0.4278258
+    }
+   ],
+   "by": "agent:arch-1"
+  },
+  {
+   "session": "agt_05",
+   "card": "fc_real2",
+   "step": "plan-challenge",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T22:45:45Z",
+   "closed": true,
+   "rev": 592989,
+   "pieces": [
+    {
+     "from": "2026-12-20T22:45:46.448852Z",
+     "at": "2026-12-20T22:51:18.050496Z",
+     "usd": 4.398641
+    },
+    {
+     "from": "2026-12-20T22:51:55.266868Z",
+     "at": "2026-12-20T22:52:11.031774Z",
+     "usd": 0.195078
+    },
+    {
+     "from": "2026-12-20T23:33:05.579137Z",
+     "at": "2026-12-20T23:33:12.385808Z",
+     "usd": 0.0639256
+    }
+   ],
+   "by": "agent:dev-3"
+  },
+  {
+   "session": "agt_06",
+   "card": "fc_real1",
+   "step": "arch-challenge",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T22:49:19Z",
+   "closed": true,
+   "rev": 540105,
+   "pieces": [
+    {
+     "from": "2026-12-20T22:49:20.789805Z",
+     "at": "2026-12-20T22:52:46.254075Z",
+     "usd": 3.345781
+    },
+    {
+     "from": "2026-12-20T22:53:37.250687Z",
+     "at": "2026-12-20T22:54:10.38752Z",
+     "usd": 0.4398394
+    }
+   ],
+   "by": "agent:arch-2"
+  },
+  {
+   "session": "agt_07",
+   "card": "fc_real2",
+   "step": "dev",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T22:52:08Z",
+   "closed": true,
+   "rev": 7203060,
+   "pieces": [
+    {
+     "from": "2026-12-20T22:52:12.210958Z",
+     "at": "2026-12-21T00:15:03.926049Z",
+     "usd": 33.81593257
+    },
+    {
+     "from": "2026-12-21T00:21:57.772918Z",
+     "at": "2026-12-21T00:45:46.384741Z",
+     "usd": 6.0866986
+    },
+    {
+     "from": "2026-12-21T00:52:05.653088Z",
+     "at": "2026-12-21T00:56:11.296096Z",
+     "usd": 1.3561574
+    },
+    {
+     "from": "2026-12-21T01:02:52.233367Z",
+     "at": "2026-12-21T01:04:46.68651Z",
+     "usd": 0.5895224
+    },
+    {
+     "from": "2026-12-21T01:05:11.456608Z",
+     "at": "2026-12-21T01:07:41.586647Z",
+     "usd": 0.7488218
+    }
+   ],
+   "by": "agent:dev-1"
+  },
+  {
+   "session": "agt_08",
+   "card": "fc_real1",
+   "step": "dev-plan",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T22:54:04Z",
+   "closed": true,
+   "rev": 727765,
+   "pieces": [
+    {
+     "from": "2026-12-20T22:54:06.174242Z",
+     "at": "2026-12-20T22:58:25.169385Z",
+     "usd": 3.1003958
+    },
+    {
+     "from": "2026-12-20T23:03:40.386834Z",
+     "at": "2026-12-20T23:04:22.435655Z",
+     "usd": 0.3246142
+    }
+   ],
+   "by": "agent:dev-2"
+  },
+  {
+   "session": "agt_09",
+   "card": "fc_real1",
+   "step": "plan-challenge",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T22:58:16Z",
+   "closed": true,
+   "rev": 802961,
+   "pieces": [
+    {
+     "from": "2026-12-20T22:58:16.985976Z",
+     "at": "2026-12-20T23:03:46.611513Z",
+     "usd": 4.7684788
+    },
+    {
+     "from": "2026-12-20T23:04:13.578905Z",
+     "at": "2026-12-20T23:04:30.695296Z",
+     "usd": 0.2594522
+    }
+   ],
+   "by": "agent:dev-3"
+  },
+  {
+   "session": "agt_10",
+   "card": "fc_real1",
+   "step": "dev",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T23:04:27Z",
+   "closed": true,
+   "rev": 2737165,
+   "pieces": [
+    {
+     "from": "2026-12-20T23:04:29.202967Z",
+     "at": "2026-12-20T23:33:48.858518Z",
+     "usd": 16.80391461
+    },
+    {
+     "from": "2026-12-20T23:41:39.625377Z",
+     "at": "2026-12-20T23:44:03.383587Z",
+     "usd": 1.1774626
+    }
+   ],
+   "by": "agent:dev-2"
+  },
+  {
+   "session": "agt_11",
+   "card": "fc_real1",
+   "step": "dev",
+   "parent": "agt_10",
+   "under": "child",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T23:20:04Z",
+   "closed": true,
+   "rev": 6575152,
+   "pieces": [
+    {
+     "from": "2026-12-20T23:20:09.686424Z",
+     "at": "2026-12-20T23:25:46.903176Z",
+     "usd": 2.0618445
+    }
+   ]
+  },
+  {
+   "session": "agt_12",
+   "card": "fc_real1",
+   "step": "code-challenge",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T23:33:37Z",
+   "closed": true,
+   "rev": 1003739,
+   "pieces": [
+    {
+     "from": "2026-12-20T23:33:38.55072Z",
+     "at": "2026-12-20T23:41:45.647594Z",
+     "usd": 5.9256725
+    },
+    {
+     "from": "2026-12-20T23:43:58.528966Z",
+     "at": "2026-12-20T23:44:42.844771Z",
+     "usd": 0.3650572
+    }
+   ],
+   "by": "agent:dev-3"
+  },
+  {
+   "session": "agt_13",
+   "card": "fc_real1",
+   "step": "qa",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T23:44:38Z",
+   "closed": true,
+   "rev": 177403,
+   "pieces": [
+    {
+     "from": "2026-12-20T23:44:39.292725Z",
+     "at": "2026-12-20T23:49:26.495296Z",
+     "usd": 0.5695177
+    }
+   ],
+   "by": "agent:qa"
+  },
+  {
+   "session": "agt_14",
+   "card": "fc_real1",
+   "step": "arch-review",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T23:49:20Z",
+   "closed": true,
+   "rev": 770118,
+   "pieces": [
+    {
+     "from": "2026-12-20T23:49:21.33282Z",
+     "at": "2026-12-20T23:53:58.683593Z",
+     "usd": 4.179815
+    }
+   ],
+   "by": "agent:arch-2"
+  },
+  {
+   "session": "agt_15",
+   "card": "fc_real1",
+   "step": "accept",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-20T23:53:51Z",
+   "closed": true,
+   "rev": 1010902,
+   "pieces": [
+    {
+     "from": "2026-12-20T23:53:51.954538Z",
+     "at": "2026-12-20T23:55:11.806878Z",
+     "usd": 1.4091471
+    }
+   ],
+   "by": "model:claude/default"
+  },
+  {
+   "session": "agt_16",
+   "card": "fc_real2",
+   "step": "code-challenge",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T00:14:59Z",
+   "closed": true,
+   "rev": 1364156,
+   "pieces": [
+    {
+     "from": "2026-12-21T00:15:00.306937Z",
+     "at": "2026-12-21T00:22:22.762199Z",
+     "usd": 6.2670335
+    },
+    {
+     "from": "2026-12-21T00:45:34.746186Z",
+     "at": "2026-12-21T00:46:32.989773Z",
+     "usd": 0.5636876
+    },
+    {
+     "from": "2026-12-21T00:56:07.125445Z",
+     "at": "2026-12-21T00:56:35.50762Z",
+     "usd": 0.444235
+    },
+    {
+     "from": "2026-12-21T01:04:43.388933Z",
+     "at": "2026-12-21T01:05:15.176084Z",
+     "usd": 0.4611778
+    },
+    {
+     "from": "2026-12-21T01:07:38.230944Z",
+     "at": "2026-12-21T01:08:02.195331Z",
+     "usd": 0.438327
+    }
+   ],
+   "by": "agent:dev-3"
+  },
+  {
+   "session": "agt_17",
+   "card": "fc_real2",
+   "step": "qa",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T00:46:29Z",
+   "closed": true,
+   "rev": 1489435,
+   "pieces": [
+    {
+     "from": "2026-12-21T00:46:29.700758Z",
+     "at": "2026-12-21T00:52:09.774941Z",
+     "usd": 2.254363
+    },
+    {
+     "from": "2026-12-21T00:56:31.666403Z",
+     "at": "2026-12-21T01:02:56.083633Z",
+     "usd": 0.5811028
+    },
+    {
+     "from": "2026-12-21T01:07:58.846957Z",
+     "at": "2026-12-21T01:09:48.281004Z",
+     "usd": 0.4386372
+    }
+   ],
+   "by": "agent:qa"
+  },
+  {
+   "session": "agt_18",
+   "card": "fc_real2",
+   "step": "arch-review",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T01:09:44Z",
+   "closed": true,
+   "rev": 1031614,
+   "pieces": [
+    {
+     "from": "2026-12-21T01:09:45.499567Z",
+     "at": "2026-12-21T01:13:45.346692Z",
+     "usd": 4.9732209
+    }
+   ],
+   "by": "agent:arch-2"
+  },
+  {
+   "session": "agt_19",
+   "card": "fc_real2",
+   "step": "accept",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T01:13:41Z",
+   "closed": true,
+   "rev": 1048072,
+   "pieces": [
+    {
+     "from": "2026-12-21T01:13:41.565208Z",
+     "at": "2026-12-21T01:26:37.547274Z",
+     "usd": 3.6232528
+    }
+   ],
+   "by": "model:claude/default"
+  },
+  {
+   "session": "agt_20",
+   "card": "fc_real2",
+   "step": "dev",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T09:51:07Z",
+   "closed": true,
+   "rev": 1368025,
+   "pieces": [
+    {
+     "from": "2026-12-21T09:51:09.412639Z",
+     "at": "2026-12-21T10:24:46.145673Z",
+     "usd": 1.317468
+    },
+    {
+     "from": "2026-12-21T10:24:46.546801Z",
+     "at": "2026-12-21T10:37:19.632749Z",
+     "usd": 1.287257
+    },
+    {
+     "from": "2026-12-21T10:43:58.468745Z",
+     "at": "2026-12-21T10:44:34.497011Z",
+     "usd": 0.3852836
+    }
+   ],
+   "by": "agent:dev-1"
+  },
+  {
+   "session": "agt_21",
+   "card": "fc_real1",
+   "step": "dev",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T09:51:21Z",
+   "closed": true,
+   "rev": 950503,
+   "pieces": [
+    {
+     "from": "2026-12-21T09:51:24.704792Z",
+     "at": "2026-12-21T10:17:43.60283Z",
+     "usd": 0.8717265
+    },
+    {
+     "from": "2026-12-21T10:17:46.864101Z",
+     "at": "2026-12-21T10:18:03.626903Z",
+     "usd": 0.1006866
+    },
+    {
+     "from": "2026-12-21T10:20:27.440805Z",
+     "at": "2026-12-21T10:23:22.837112Z",
+     "usd": 0.6397464
+    },
+    {
+     "from": "2026-12-21T10:24:46.012238Z",
+     "at": "2026-12-21T10:25:11.908723Z",
+     "usd": 0.1923238
+    }
+   ],
+   "by": "agent:dev-1"
+  },
+  {
+   "session": "agt_22",
+   "card": "fc_real3",
+   "step": "analyst",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:10:16Z",
+   "closed": true,
+   "rev": 847466,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:10:22.142721Z",
+     "at": "2026-12-21T10:17:15.348876Z",
+     "usd": 3.7000284
+    }
+   ],
+   "by": "model:claude/default"
+  },
+  {
+   "session": "agt_23",
+   "card": "fc_real3",
+   "step": "designer",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:17:10Z",
+   "closed": true,
+   "rev": 22191973,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:17:14.848393Z",
+     "at": "2026-12-21T10:35:39.506415Z",
+     "usd": 12.89741123
+    },
+    {
+     "from": "2026-12-21T10:58:29.178167Z",
+     "at": "2026-12-21T10:58:42.945026Z",
+     "usd": 0.1751498
+    }
+   ],
+   "by": "model:claude/default"
+  },
+  {
+   "session": "agt_24",
+   "card": "fc_real1",
+   "step": "dev",
+   "parent": "agt_21",
+   "under": "gate",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:17:33Z",
+   "closed": true,
+   "rev": 1297163,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:17:34.546886Z",
+     "at": "2026-12-21T10:20:31.240293Z",
+     "usd": 1.9196432
+    },
+    {
+     "from": "2026-12-21T10:23:17.845249Z",
+     "at": "2026-12-21T10:24:48.138269Z",
+     "usd": 0.214276
+    }
+   ]
+  },
+  {
+   "session": "agt_25",
+   "card": "fc_real1",
+   "step": "retro",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:24:52Z",
+   "closed": true,
+   "rev": 597458,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:24:54.316279Z",
+     "at": "2026-12-21T10:25:28.097493Z",
+     "usd": 0.878125
+    }
+   ]
+  },
+  {
+   "session": "agt_26",
+   "card": "fc_real1",
+   "step": "retro",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:24:52Z",
+   "closed": true,
+   "rev": 123510,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:24:54.570505Z",
+     "at": "2026-12-21T10:25:12.968882Z",
+     "usd": 1.2018745
+    }
+   ]
+  },
+  {
+   "session": "agt_27",
+   "card": "fc_real1",
+   "step": "retro",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:24:52Z",
+   "closed": true,
+   "rev": 525553,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:24:54.388349Z",
+     "at": "2026-12-21T10:25:29.288054Z",
+     "usd": 0.7593444
+    }
+   ]
+  },
+  {
+   "session": "agt_28",
+   "card": "fc_real1",
+   "step": "retro",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:24:52Z",
+   "closed": true,
+   "rev": 503898,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:24:54.570538Z",
+     "at": "2026-12-21T10:26:22.657088Z",
+     "usd": 2.4820294
+    },
+    {
+     "from": "2026-12-21T12:31:00.693851Z",
+     "at": "2026-12-21T12:31:20.321326Z",
+     "usd": 1.5910766
+    }
+   ]
+  },
+  {
+   "session": "agt_29",
+   "card": "fc_real1",
+   "step": "retro",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:24:52Z",
+   "closed": true,
+   "rev": 542502,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:24:54.570206Z",
+     "at": "2026-12-21T10:26:25.804183Z",
+     "usd": 1.9159516
+    }
+   ]
+  },
+  {
+   "session": "agt_30",
+   "card": "fc_real1",
+   "step": "retro",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:24:52Z",
+   "closed": true,
+   "rev": 272497,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:24:54.56596Z",
+     "at": "2026-12-21T10:25:16.58364Z",
+     "usd": 0.5294676
+    }
+   ]
+  },
+  {
+   "session": "agt_31",
+   "card": "fc_real1",
+   "step": "retro",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:24:52Z",
+   "closed": true,
+   "rev": 801948,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:24:54.577632Z",
+     "at": "2026-12-21T10:25:56.366611Z",
+     "usd": 1.2158214
+    }
+   ]
+  },
+  {
+   "session": "agt_32",
+   "card": "fc_real3",
+   "step": "dev-plan",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:35:32Z",
+   "closed": true,
+   "rev": 4163013,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:35:34.751747Z",
+     "at": "2026-12-21T10:45:36.889769Z",
+     "usd": 7.6098519
+    },
+    {
+     "from": "2026-12-21T10:53:30.66058Z",
+     "at": "2026-12-21T10:57:30.247454Z",
+     "usd": 2.0072566
+    },
+    {
+     "from": "2026-12-21T10:57:30.733581Z",
+     "at": "2026-12-21T10:57:35.767639Z",
+     "usd": 0.0987708
+    },
+    {
+     "from": "2026-12-21T10:58:10.070728Z",
+     "at": "2026-12-21T11:09:34.651865Z",
+     "usd": 5.73041665
+    },
+    {
+     "from": "2026-12-21T11:10:42.041974Z",
+     "at": "2026-12-21T11:10:53.449921Z",
+     "usd": 0.1684958
+    },
+    {
+     "from": "2026-12-21T12:31:58.500172Z",
+     "at": "2026-12-21T12:32:37.904388Z",
+     "usd": 2.4701978
+    }
+   ],
+   "by": "agent:dev-1"
+  },
+  {
+   "session": "agt_33",
+   "card": "fc_real2",
+   "step": "dev",
+   "parent": "agt_20",
+   "under": "gate",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:37:15Z",
+   "closed": true,
+   "rev": 1450540,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:37:16.467123Z",
+     "at": "2026-12-21T10:44:01.383116Z",
+     "usd": 2.3343342
+    }
+   ]
+  },
+  {
+   "session": "agt_34",
+   "card": "fc_real2",
+   "step": "retro",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:44:08Z",
+   "closed": true,
+   "rev": 1211270,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:44:10.182276Z",
+     "at": "2026-12-21T10:47:55.388457Z",
+     "usd": 3.5202618
+    }
+   ]
+  },
+  {
+   "session": "agt_35",
+   "card": "fc_real2",
+   "step": "retro",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:44:08Z",
+   "closed": true,
+   "rev": 349413,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:44:10.181975Z",
+     "at": "2026-12-21T10:44:46.413172Z",
+     "usd": 1.1886468
+    }
+   ]
+  },
+  {
+   "session": "agt_36",
+   "card": "fc_real2",
+   "step": "retro",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:44:08Z",
+   "closed": true,
+   "rev": 422806,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:44:10.523227Z",
+     "at": "2026-12-21T10:44:42.42112Z",
+     "usd": 0.649809
+    }
+   ]
+  },
+  {
+   "session": "agt_37",
+   "card": "fc_real2",
+   "step": "retro",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:44:08Z",
+   "closed": true,
+   "rev": 504617,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:44:10.341761Z",
+     "at": "2026-12-21T10:45:34.703682Z",
+     "usd": 2.3309067
+    }
+   ]
+  },
+  {
+   "session": "agt_38",
+   "card": "fc_real2",
+   "step": "retro",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:44:08Z",
+   "closed": true,
+   "rev": 593148,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:44:10.494873Z",
+     "at": "2026-12-21T10:44:47.681829Z",
+     "usd": 0.8689663
+    }
+   ]
+  },
+  {
+   "session": "agt_39",
+   "card": "fc_real3",
+   "step": "plan-challenge",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T10:45:31Z",
+   "closed": true,
+   "rev": 1136220,
+   "pieces": [
+    {
+     "from": "2026-12-21T10:45:32.550835Z",
+     "at": "2026-12-21T10:53:36.790054Z",
+     "usd": 5.0093678
+    },
+    {
+     "from": "2026-12-21T10:57:25.198457Z",
+     "at": "2026-12-21T10:58:19.968687Z",
+     "usd": 0.5138586
+    },
+    {
+     "from": "2026-12-21T10:58:20.487514Z",
+     "at": "2026-12-21T10:58:23.982076Z",
+     "usd": 0.0794346
+    },
+    {
+     "from": "2026-12-21T11:09:29.88534Z",
+     "at": "2026-12-21T11:10:54.422611Z",
+     "usd": 1.0877942
+    }
+   ],
+   "by": "agent:dev-3"
+  },
+  {
+   "session": "agt_40",
+   "card": "fc_real3",
+   "step": "dev",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.171 (b6138c9)",
+   "createdAt": "2026-12-21T11:10:48Z",
+   "rev": 65834928,
+   "open": "2026-12-21T11:10:50Z",
+   "pieces": [],
+   "by": "agent:dev-1"
+  },
+  {
+   "session": "agt_41",
+   "card": "fc_real3",
+   "step": "dev",
+   "parent": "agt_40",
+   "under": "child",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.173 (6eacd6f)",
+   "createdAt": "2026-12-21T16:40:03Z",
+   "closed": true,
+   "rev": 46834335,
+   "pieces": [
+    {
+     "from": "2026-12-21T16:40:04.094206Z",
+     "at": "2026-12-21T16:56:24.683867Z",
+     "usd": 6.5412104
+    }
+   ]
+  },
+  {
+   "session": "agt_42",
+   "card": "fc_real3",
+   "step": "dev",
+   "parent": "agt_40",
+   "under": "child",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.173 (6eacd6f)",
+   "createdAt": "2026-12-21T16:40:35Z",
+   "closed": true,
+   "rev": 2685877,
+   "pieces": [
+    {
+     "from": "2026-12-21T16:40:36.289912Z",
+     "at": "2026-12-21T16:48:27.584264Z",
+     "usd": 4.5037881
+    }
+   ]
+  },
+  {
+   "session": "agt_43",
+   "card": "fc_real3",
+   "step": "dev",
+   "parent": "agt_40",
+   "under": "child",
+   "agent": "claude",
+   "reports": true,
+   "build": "0.0.173 (6eacd6f)",
+   "createdAt": "2026-12-21T16:40:35Z",
+   "closed": true,
+   "rev": 3543567,
+   "pieces": [
+    {
+     "from": "2026-12-21T16:40:36.361492Z",
+     "at": "2026-12-21T16:47:21.530073Z",
+     "usd": 5.3563472
+    }
+   ]
+  }
+ ]
+}

@@ -18,6 +18,10 @@ public extension SDUICardPaths {
         card(pick.card).flatMap { $0.visits.indices.contains(pick.visit) ? $0.visits[pick.visit] : nil }
     }
 
+    func side(of pick: SDUIPathPick?) -> SDUIPathSide? { pick.flatMap { card($0.card)?.side } ?? side }
+
+    var hasSide: Bool { side != nil || cards.contains { $0.side != nil } }
+
     func moved(_ pick: SDUIPathPick?, visits delta: Int) -> SDUIPathPick? {
         guard let pick, let card = card(pick.card) else {
             guard let card = delta > 0 ? cards.first(where: { !$0.visits.isEmpty }) : cards.last(where: { !$0.visits.isEmpty }) else { return nil }

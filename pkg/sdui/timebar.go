@@ -1,6 +1,7 @@
 package sdui
 
 import (
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -26,34 +27,78 @@ type TimeSegment struct {
 }
 
 type TimeRow struct {
-	Shape  string `json:"shape"`
-	Label  string `json:"label"`
-	Value  string `json:"value,omitempty"`
-	Detail string `json:"detail,omitempty"`
+	Shape  string  `json:"shape"`
+	Label  string  `json:"label"`
+	Value  string  `json:"value,omitempty"`
+	Detail string  `json:"detail,omitempty"`
+	Bar    float64 `json:"bar,omitempty"`
+	Amount string  `json:"amount,omitempty"`
 }
 
 type TimeLine struct {
 	Label string `json:"label"`
 	Value string `json:"value,omitempty"`
+	Spend string `json:"spend,omitempty"`
+	Share string `json:"share,omitempty"`
 }
 
 type TimeVisit struct {
 	Span  string `json:"span"`
 	Value string `json:"value,omitempty"`
 	Split string `json:"split,omitempty"`
+	Spend string `json:"spend,omitempty"`
+	Share string `json:"share,omitempty"`
+}
+
+type TimebarProps struct {
+	Title    string
+	Span     string
+	Note     string
+	Segments []TimeSegment
+	Rows     []TimeRow
+	Foot     *TimeLine
 }
 
 func Timebar(id, title, span string, segments []TimeSegment, rows []TimeRow) Node {
-	items := make([]Item, 0, len(rows)+1)
-	items = append(items, Item{ID: "total", Label: title, Detail: span})
-	for _, r := range rows {
+	return TimebarOf(id, TimebarProps{Title: title, Span: span, Segments: segments, Rows: rows})
+}
+
+func TimebarOf(id string, p TimebarProps) Node {
+	props := map[string]any{"title": p.Title, "span": p.Span, "segments": nonNil(p.Segments), "rows": nonNil(p.Rows)}
+	if p.Note != "" {
+		props["note"] = p.Note
+	}
+	if p.Foot != nil {
+		props["foot"] = p.Foot
+	}
+	return withRows("timebar", id, props, barItems("total", p))
+}
+
+func barItems(first string, p TimebarProps) []Item {
+	items := make([]Item, 0, len(p.Rows)+2)
+	items = append(items, Item{ID: first, Label: p.Title, Detail: p.Span, Caption: p.Note})
+	for i, r := range p.Rows {
+		if r.Bar > 0 {
+			items = append(items, Item{ID: "bar/" + strconv.Itoa(i+1), Label: r.Label, Detail: joinRow(r.Value, r.Amount)})
+			continue
+		}
 		label := r.Label
 		if r.Value != "" {
 			label = r.Value + " " + lowerFirst(r.Label)
 		}
 		items = append(items, Item{ID: r.Shape, Label: label, Detail: r.Detail})
 	}
-	return withRows("timebar", id, map[string]any{"title": title, "span": span, "segments": nonNil(segments), "rows": nonNil(rows)}, items)
+	if p.Foot != nil {
+		items = append(items, Item{ID: "foot", Label: p.Foot.Label, Detail: p.Foot.Value})
+	}
+	return items
+}
+
+func dollars(spend string) string {
+	if spend == "" {
+		return ""
+	}
+	return "$" + spend
 }
 
 func withRows(typ, id string, props map[string]any, items []Item) Node {

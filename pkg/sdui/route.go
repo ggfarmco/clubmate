@@ -40,6 +40,12 @@ type RouteStep struct {
 	Fold   string      `json:"fold,omitempty"`
 	Parts  []TimeLine  `json:"parts,omitempty"`
 	Visits []TimeVisit `json:"visits,omitempty"`
+
+	Spend string     `json:"spend,omitempty"`
+	Share string     `json:"share,omitempty"`
+	Usage string     `json:"usage,omitempty"`
+	Plain bool       `json:"plain,omitempty"`
+	Tail  []TimeLine `json:"tail,omitempty"`
 }
 
 func Route(id string, steps []RouteStep) Node {
@@ -51,21 +57,43 @@ func RouteTitled(id, title string, steps []RouteStep) Node {
 	return withRows("route", id, map[string]any{"title": title, "steps": nonNil(steps)}, rows)
 }
 
+func RouteTable(id, title string, columns []string, steps []RouteStep) Node {
+	n := RouteTitled(id, title, steps)
+	if len(columns) > 0 {
+		n.Props["columns"] = columns
+	}
+	return n
+}
+
 func routeRows(steps []RouteStep) []Item {
 	rows := make([]Item, 0, len(steps))
 	for _, s := range steps {
 		rows = append(rows, s.row())
-		for i, v := range s.Visits {
-			rows = append(rows, Item{ID: s.ID + "/visit/" + strconv.Itoa(i+1), Label: "Visit " + strconv.Itoa(i+1) + RowSeparator + v.Span, Detail: joinRow(v.Value, v.Split)})
+		word := "Visit "
+		if s.Plain {
+			word = "Run "
 		}
-		for i, p := range s.Parts {
-			rows = append(rows, Item{ID: s.ID + "/part/" + strconv.Itoa(i+1), Label: p.Label, Detail: p.Value})
+		for i, v := range s.Visits {
+			rows = append(rows, Item{ID: s.ID + "/visit/" + strconv.Itoa(i+1), Label: word + strconv.Itoa(i+1) + RowSeparator + v.Span, Detail: joinRow(v.Value, dollars(v.Spend), v.Share, v.Split)})
+		}
+		for i, l := range s.Tail {
+			rows = append(rows, l.item(s.ID+"/tail/"+strconv.Itoa(i+1)))
+		}
+		for i, l := range s.Parts {
+			rows = append(rows, l.item(s.ID+"/part/"+strconv.Itoa(i+1)))
 		}
 	}
 	return rows
 }
 
+func (l TimeLine) item(id string) Item {
+	return Item{ID: id, Label: l.Label, Detail: joinRow(l.Value, dollars(l.Spend), l.Share)}
+}
+
 func (s RouteStep) row() Item {
+	if s.Plain {
+		return Item{ID: s.ID, Label: joinRow(s.Label, s.Count), Detail: joinRow(dollars(s.Spend), s.Share), Caption: joinRow(s.Split, s.Usage)}
+	}
 	row := Item{ID: s.ID, Label: joinRow(s.Label, s.Role)}
 	word := ""
 	switch s.State {
@@ -87,14 +115,14 @@ func (s RouteStep) row() Item {
 	default:
 		row.Icon = "circle"
 	}
-	if s.Time != "" {
+	if s.Time != "" || s.Spend != "" {
 		if s.State == StepDone {
 			word = ""
 		}
-		row.Detail, row.Caption = joinRow(s.Time, s.Count, cmp.Or(s.Note, word)), joinRow(s.Split, s.Back, s.Gate)
+		row.Detail, row.Caption = joinRow(s.Time, dollars(s.Spend), s.Share, s.Count, cmp.Or(s.Note, word)), joinRow(s.Split, s.Usage, s.Back, s.Gate)
 		return row
 	}
-	lines := slices.DeleteFunc([]string{cmp.Or(s.Note, word), s.Back, s.Gate}, func(line string) bool { return line == "" })
+	lines := slices.DeleteFunc([]string{cmp.Or(s.Note, word), s.Usage, s.Back, s.Gate}, func(line string) bool { return line == "" })
 	if len(lines) > 0 {
 		row.Detail, row.Caption = lines[0], joinRow(lines[1:]...)
 	}

@@ -28,15 +28,33 @@ struct CardPathsNodeView: View {
                 FoldHeading(title: paths.title, note: paths.count, open: open) { toggle() }
                     .testRow(id, label: [paths.title, paths.count].compactMap(\.self).joined(separator: SDUIItem.separator), selected: open, focused: focused)
             } trailing: {
-                Text(paths.span ?? "").font(theme.uiSmall).foregroundStyle(theme.muted)
+                if let period = paths.period {
+                    PathPeriodMenu(id: id, period: period)
+                } else {
+                    Text(paths.span ?? "").font(theme.uiSmall).foregroundStyle(theme.muted)
+                }
             }
             if open {
-                PathCardRows(id: id, cards: paths.cards, picked: hoveredCard ?? (hovered ?? pick)?.card, hovered: $hoveredCard) { show($0) }
-                PathChart(paths: paths, active: hovered ?? pick, card: hoveredCard, hovered: $hovered) { next in
-                    focused = true
-                    views.setPick(id, next)
+                if let week = paths.week {
+                    Text(week).font(theme.ui).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
                 }
-                legend(paths)
+                if let table = paths.table {
+                    ViewThatFits(in: .horizontal) {
+                        history(paths, table, picked: (hovered ?? pick)?.card, wide: true)
+                        history(paths, table, picked: (hovered ?? pick)?.card, wide: false)
+                    }
+                } else if let summary = paths.summary {
+                    PathSummaryView(id: id, summary: summary) { openActivity?($0) }
+                    notes(paths)
+                }
+                if let note = pick.flatMap({ paths.card($0.card)?.note }) { SmallLine(text: note) }
+                if !paths.cards.isEmpty {
+                    PathChart(paths: paths, active: hovered ?? pick, card: hoveredCard, hovered: $hovered) { next in
+                        focused = true
+                        views.setPick(id, next)
+                    }
+                    legend(paths)
+                }
             }
             theme.border.frame(height: 1)
         }
@@ -49,6 +67,33 @@ struct CardPathsNodeView: View {
         .reportsFocus(keysHints.map(FocusedPane.keys) ?? .list, focused)
         .onChange(of: keysFocused, initial: true) { _, value in
             if value { focused = true }
+        }
+    }
+
+    private func history(_ paths: SDUICardPaths, _ table: SDUIPathTable, picked: String?, wide: Bool) -> some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xl) {
+            if !wide, let summary = paths.summary {
+                PathSummaryView(id: id, summary: summary) { openActivity?($0) }
+            }
+            PathLines(id: id, table: table, wide: wide, picked: picked, hovered: $hoveredCard) { openActivity?($0) }
+            notes(paths)
+            if !wide, let largest = paths.largest {
+                Text(largest).font(theme.ui).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
+            }
+            if let agents = paths.agents {
+                PathAgentsView(id: id, agents: agents, lead: wide ? paths.repeats : nil)
+            } else if wide, let repeats = paths.repeats {
+                Text(repeats).font(theme.ui).foregroundStyle(theme.text2)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func notes(_ paths: SDUICardPaths) -> some View {
+        if !paths.notes.isEmpty {
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                ForEach(Array(paths.notes.enumerated()), id: \.offset) { _, note in SmallLine(text: note) }
+            }
         }
     }
 
@@ -114,79 +159,6 @@ enum CardPathsKeys {
     }
 }
 
-private struct PathCardRows: View {
-    let id: String
-    let cards: [SDUIPathCard]
-    let picked: String?
-    @Binding var hovered: String?
-    let open: (SDUIPathCard) -> Void
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        let totals = cards.map { width($0.total, bold: false) }.max() ?? 0
-        let details = cards.map { width($0.detail ?? "", bold: false) }.max() ?? 0
-        ViewThatFits(in: .horizontal) {
-            rows { card in
-                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.section) {
-                    name(card).frame(minWidth: 220 * theme.uiSize / 12, maxWidth: .infinity, alignment: .leading)
-                    Text(card.total).foregroundStyle(theme.text2).frame(width: totals, alignment: .trailing)
-                    Text(card.detail ?? "").foregroundStyle(theme.muted).frame(width: details, alignment: .trailing)
-                }
-            }
-            rows { card in
-                VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                    name(card)
-                    Text([card.total, card.detail].compactMap(\.self).joined(separator: SDUIItem.separator))
-                        .font(theme.uiSmall).foregroundStyle(theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    private func rows(@ViewBuilder _ content: @escaping (SDUIPathCard) -> some View) -> some View {
-        VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            ForEach(cards) { card in
-                Button { open(card) } label: {
-                    content(card)
-                        .font(theme.ui)
-                        .lineLimit(1)
-                        .padding(.vertical, theme.spacing.s)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .focusable(false)
-                .onHover { inside in
-                    if inside { hovered = card.id } else if hovered == card.id { hovered = nil }
-                }
-                .help("Open \(card.tag) \(card.title)")
-                .accessibilityLabel([card.tag + " " + card.title, card.total, card.detail].compactMap(\.self).joined(separator: ", "))
-                .testRow("\(id)/\(card.id)", label: [card.tag + " " + card.title, card.total, card.detail].compactMap(\.self).joined(separator: SDUIItem.separator), selected: picked == card.id)
-            }
-        }
-    }
-
-    private func name(_ card: SDUIPathCard) -> some View {
-        let ink = picked == card.id ? theme.accentInk : picked == nil ? theme.foreground : theme.muted
-        return Text("\(Text(card.tag).font(theme.strong)) \(card.title)")
-            .foregroundStyle(ink)
-            .truncationMode(.label)
-    }
-
-    private func width(_ text: String, bold: Bool) -> CGFloat {
-        PathText.size(text, theme: theme, size: theme.typeSize, bold: bold).width
-    }
-}
-
-private enum PathText {
-    static func size(_ text: String, theme: Theme, size: CGFloat, bold: Bool = false) -> CGSize {
-        let size = (text as NSString).size(withAttributes: [.font: theme.nsFont(size: size, bold: bold)])
-        return CGSize(width: size.width.rounded(.up) + 1, height: size.height.rounded(.up))
-    }
-}
-
 private struct PathChart: View {
     let paths: SDUICardPaths
     let active: SDUIPathPick?
@@ -204,18 +176,54 @@ private struct PathChart: View {
 
     private func small(_ text: String) -> CGSize { PathText.size(text, theme: theme, size: smallSize) }
 
+    private var roomy: Bool { width >= 640 * k }
+    private var side: SDUIPathSide? { (card ?? active?.card).flatMap { paths.card($0)?.side } ?? paths.side }
+    private var ownSide: Bool { (card ?? active?.card).flatMap { paths.card($0)?.side } != nil }
+    private var rows: CGFloat { CGFloat(paths.steps.count + (paths.tail == nil ? 0 : 1)) }
+
     var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.l) {
+            if let caption = paths.caption {
+                HeadLine {
+                    Text(caption.label).foregroundStyle(theme.muted)
+                } trailing: {
+                    if roomy || side == nil {
+                        Text(caption.value ?? "").foregroundStyle(theme.muted)
+                    } else {
+                        sideTitle
+                    }
+                }
+                .font(theme.uiSmall)
+            }
+            picture
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("How the cards went through the steps")
+        .accessibilityValue(active.flatMap(paths.visit).map { $0.title + ", " + $0.detail } ?? "")
+    }
+
+    private var sideTitle: some View {
+        Text(side?.title ?? "")
+            .font(ownSide ? theme.uiSmall.weight(.semibold) : theme.uiSmall)
+            .foregroundStyle(ownSide ? theme.accentInk : theme.muted)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    private var picture: some View {
         let tag = (paths.cards.map { small($0.tag).width }.max() ?? 0) + 8 * k
-        let names = min((paths.steps.map { small($0.label).width }.max() ?? 0), max(90 * k, width * 0.3))
-        HStack(alignment: .top, spacing: 0) {
+        let labels = paths.steps.map(\.label) + [paths.tail].compactMap(\.self)
+        let names = min((labels.map { small($0).width }.max() ?? 0), max(90 * k, width * 0.3))
+        return HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(paths.steps.enumerated()), id: \.element.id) { row, step in
-                    Text(step.label)
+                ForEach(Array(labels.enumerated()), id: \.offset) { row, label in
+                    Text(label)
                         .font(theme.uiSmall)
                         .foregroundStyle(activeRow == row ? theme.foreground : theme.muted)
                         .lineLimit(1)
                         .truncationMode(.label)
-                        .help(step.label)
+                        .help(label)
                         .frame(height: rowHeight)
                 }
             }
@@ -225,12 +233,35 @@ private struct PathChart: View {
                 chart(SDUIPathPlot(paths: paths, width: max(geo.size.width - 2 * tag, 1), rowHeight: rowHeight, k: k))
                     .padding(.horizontal, tag)
             }
+            if paths.hasSide { sideColumn }
         }
-        .frame(height: rowHeight * CGFloat(paths.steps.count) + 2 * lineHeight)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("How the cards went through the steps")
-        .accessibilityValue(active.flatMap(paths.visit).map { $0.title + ", " + $0.detail } ?? "")
+        .frame(height: rowHeight * rows + 2 * lineHeight)
+    }
+
+    private var sideColumn: some View {
+        let sides = [paths.side].compactMap(\.self) + paths.cards.compactMap(\.side)
+        let counts = PathText.width(sides.flatMap(\.rows).compactMap(\.count), theme: theme, small: true)
+        let values = PathText.width(sides.flatMap(\.rows).map(\.value), theme: theme, small: true, bold: true)
+        return VStack(alignment: .trailing, spacing: 0) {
+            Group { if roomy { sideTitle } else { Color.clear } }
+                .frame(height: lineHeight, alignment: .top)
+            ForEach(0..<Int(rows), id: \.self) { row in
+                HStack(spacing: theme.spacing.l) {
+                    if let cell = side?.row(row) {
+                        if roomy {
+                            Text(cell.count ?? "").foregroundStyle(theme.muted).frame(width: counts, alignment: .trailing)
+                            ShareBar(share: cell.bar).frame(width: 80 * k)
+                        }
+                        Text(cell.value).font(cell.main ? theme.uiSmall.weight(.bold) : theme.uiSmall).foregroundStyle(theme.foreground).frame(width: values, alignment: .trailing)
+                    }
+                }
+                .font(theme.uiSmall)
+                .lineLimit(1)
+                .frame(height: rowHeight)
+            }
+        }
+        .frame(width: roomy ? max(counts + 80 * k + values + 2 * theme.spacing.l, (sides.map { small($0.title).width * 1.08 }.max() ?? 0)) : values, alignment: .trailing)
+        .padding(.leading, theme.spacing.s)
     }
 
     private var activeRow: Int? { active.flatMap(paths.visit)?.row }
@@ -255,6 +286,7 @@ private struct PathChart: View {
                     }
                 }
                 .onTapGesture { point in pick(plot.pick(at: point, reach: 10 * k)) }
+            if paths.tail != nil { Color.clear.frame(height: rowHeight) }
             labels(cuts)
         }
         .frame(width: plot.width, alignment: .leading)

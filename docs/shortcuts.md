@@ -163,6 +163,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ↩ | Open the card of the Journal line the cursor is on; a retro line opens its transcript | factory |
 | Esc | Back from a card page to the page it was opened from (the board, Needs you, a gate or the Journal; the card's board when there is none) | factory |
 | H | Open or close History, the picture of how the cards went through the steps (Journal). The state stays until the app quits | factory |
+| P | Next period of History: 7 days, 30 days, all time (Journal without a card filter). The choice is stored | factory |
 | ↑ ↓ or j k / ← → | In History: the visit in the step above or below / the card's visit before or after; the picked card is drawn in accent and the box names the visit, its hours and its time | client (`cardpaths` node) |
 | ↩ / Esc | In History: open the picked card / drop the pick (Esc without a pick goes back to the board) | client (`cardpaths` node) |
 | F | Show only the moves in the card's timeline, or all of it again; on the Journal, show the posts and retros, or hide them again | factory |

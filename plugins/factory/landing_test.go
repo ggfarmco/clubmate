@@ -72,6 +72,7 @@ func TestFinalGateNoneAsksTheCodeRunToLand(t *testing.T) {
 	got := e.cardNow(c.ID)
 	assert.True(t, got.Landing.Asked)
 	assert.True(t, got.Landing.Gateless)
+	assert.Equal(t, map[string]bool{sessionOf("fs_dev"): true}, landers(got, nil))
 	assert.Equal(t, columnMerge, e.a.withColumn(testWS, got).Column)
 	assert.Empty(t, e.fx.Started())
 }
@@ -102,6 +103,7 @@ func TestLandedMovesTheCardToDoneAndClosesItsTask(t *testing.T) {
 		texts = append(texts, en.Text)
 	}
 	assert.Contains(t, texts, "landed abc123def")
+	assert.Equal(t, map[string]bool{sessionOf("fs_dev"): true}, landers(Card{}, e.a.tl.list(testWS, c.ID, 0, 10)), "a card that landed before the runs were stored")
 	testutil.Eventually(t, func() bool {
 		return slices.ContainsFunc(e.a.store.retroList(testWS), func(r Retro) bool { return r.Card == c.ID })
 	}, waitFor)

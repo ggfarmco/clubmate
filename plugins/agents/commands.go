@@ -69,6 +69,7 @@ var (
 		"agents.models":                withArgs((*app).modelsCommand),
 		"agents.places":                withArgs((*app).placesCommand),
 		"agents.usage":                 (*app).usageCommand,
+		"agents.spend":                 withArgs((*app).spendCommand),
 		"agents.activity":              (*app).activityCommand,
 		"agents.stop-root":             withArgs((*app).stopRootCommand),
 		"agents.wait":                  withArgs((*app).waitCommand),

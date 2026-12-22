@@ -82,6 +82,8 @@ type eventLog struct {
 	behindErr   error
 	behindSaid  bool
 	torn        bool
+	sized       bool
+	length      int64
 	writeFault  func() error
 }
 
@@ -122,6 +124,20 @@ func (l *eventLog) size() int64 {
 		return 0
 	}
 	return -1
+}
+
+func (l *eventLog) rev() int64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.flushLocked()
+	if !l.sized {
+		n := l.size()
+		if n < 0 {
+			return n
+		}
+		l.sized, l.length = true, n
+	}
+	return l.length
 }
 
 func (l *eventLog) latest(e envelope) {
@@ -256,6 +272,7 @@ func (l *eventLog) putLocked(line []byte) error {
 		line = append([]byte{'\n'}, line...)
 	}
 	n, err := l.file.Write(line)
+	l.length += int64(n)
 	if err != nil {
 		l.torn = l.torn || n > 0
 		return err
