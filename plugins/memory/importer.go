@@ -14,7 +14,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/texts"
+	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -67,7 +70,7 @@ func (a *app) importCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 		return nil, errUserOnly
 	}
 	var args importArgs
-	if err := decode(cmd.Args, &args); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, switchTimeout)
@@ -93,7 +96,7 @@ func (a *app) runImport(ctx context.Context, workspaces ...pluginsdk.Workspace) 
 func (a *app) importRepos(ctx context.Context, repos []string) (importOut, error) {
 	a.importMu.Lock()
 	defer a.importMu.Unlock()
-	run := importRun{importOut: importOut{Repos: nonNil(slices.Clone(repos)), Skipped: []skippedOut{}}, won: map[factRef]time.Time{}}
+	run := importRun{importOut: importOut{Repos: lists.NonNil(slices.Clone(repos)), Skipped: []skippedOut{}}, won: map[factRef]time.Time{}}
 	for _, repo := range repos {
 		if err := ctx.Err(); err != nil {
 			return run.importOut, err
@@ -106,16 +109,7 @@ func (a *app) importRepos(ctx context.Context, repos []string) (importOut, error
 }
 
 func (a *app) memoryDir(repo string) string {
-	return filepath.Join(a.claudeDir, "projects", claudeProjectDir(repo), "memory")
-}
-
-func claudeProjectDir(path string) string {
-	return strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
-			return r
-		}
-		return '-'
-	}, path)
+	return filepath.Join(a.claudeDir, "projects", claudecli.ProjectDir(repo), "memory")
 }
 
 func (a *app) importRepo(ctx context.Context, repo string, run *importRun) error {
@@ -244,18 +238,18 @@ func parseMemFile(stem, text string) (memFile, error) {
 		return memFile{}, errors.New("no usable name")
 	}
 	m.Title = firstHeading(m.Body)
-	m.Named = oneLine(cmpOr(fields(front, hasFront)["name"], stem), maxTitle)
+	m.Named = texts.OneLine(cmpOr(fields(front, hasFront)["name"], stem), maxTitle)
 	if m.Title == "" {
 		m.Title = m.Named
 	}
 	m.Description = strings.Join(strings.Fields(m.Description), " ")
 	if m.Description == "" {
-		m.Description = oneLine(firstLine(m.Body, m.Title), maxDesc)
+		m.Description = texts.OneLine(firstLine(m.Body, m.Title), maxDesc)
 	}
 	if utf8.RuneCountInString(m.Description) > maxDesc {
 		return memFile{}, fmt.Errorf("the description is longer than %d characters", maxDesc)
 	}
-	m.Title = oneLine(m.Title, maxTitle)
+	m.Title = texts.OneLine(m.Title, maxTitle)
 	if len(m.Body) > maxBody {
 		return memFile{}, fmt.Errorf("the text is larger than %d bytes", maxBody)
 	}
@@ -395,15 +389,6 @@ func firstLine(body, fallback string) string {
 		}
 	}
 	return fallback
-}
-
-func oneLine(s string, limit int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if utf8.RuneCountInString(s) <= limit {
-		return s
-	}
-	r := []rune(s)
-	return string(r[:limit-1]) + "…"
 }
 
 func slugify(s string) string {

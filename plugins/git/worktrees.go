@@ -15,6 +15,7 @@ import (
 
 	"clubmate/internal/proc"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/plural"
 )
@@ -694,7 +695,7 @@ func (args worktreeArgs) keeps(ctx context.Context, f *folder, t gitrepo.Worktre
 }
 
 func (args worktreeArgs) costHolds(ctx context.Context, dir string) error {
-	var now worktreeState
+	var now gitapi.WorktreeState
 	readState(ctx, &now, dir, nil)
 	switch {
 	case now.Error != "":

@@ -10,6 +10,7 @@ import (
 	"clubmate/internal/core"
 	"clubmate/internal/schema"
 	"clubmate/internal/session"
+	"clubmate/pkg/contract"
 )
 
 const corePlugin = "core"
@@ -230,7 +231,7 @@ func withWorkspace(workspaceID string, args json.RawMessage) (json.RawMessage, e
 }
 
 func sessionWorkspace(ctx context.Context, svc *core.Service, _ string, args json.RawMessage) (string, error) {
-	var p idParams
+	var p contract.IDParams
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", invalidParams(fmt.Sprintf("args: %v", err))
 	}

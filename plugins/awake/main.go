@@ -57,13 +57,6 @@ type awake struct {
 	gone   sync.Map
 }
 
-type agentSession struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Status string `json:"status"`
-	Active bool   `json:"active"`
-}
-
 type setArgs struct {
 	Mode  string `json:"mode"`
 	Hours int    `json:"hours"`
@@ -199,7 +192,7 @@ func (a *awake) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 		return a.state(), nil
 	case "awake.set":
 		var args setArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := cmd.Decode(&args); err != nil {
 			return nil, err
 		}
 		return a.choose(ctx, args.Mode, args.Hours)
@@ -213,19 +206,19 @@ func (a *awake) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 		return a.toggle(ctx), nil
 	case "awake.hold":
 		var args holdArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := cmd.Decode(&args); err != nil {
 			return nil, err
 		}
 		return a.hold(ctx, cmd.WorkspaceID, cmd.Caller, args)
 	case "awake.release":
 		var args releaseArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := cmd.Decode(&args); err != nil {
 			return nil, err
 		}
 		return nil, a.release(ctx, cmd.WorkspaceID, args.Hold)
 	case "awake.settings-set":
 		var args settingsArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := cmd.Decode(&args); err != nil {
 			return nil, err
 		}
 		return a.setSettings(ctx, args), nil
@@ -408,7 +401,7 @@ func (a *awake) reseed(ctx context.Context, workspace string) <-chan struct{} {
 }
 
 func (a *awake) seed(ctx context.Context, workspace string) bool {
-	var list []agentSession
+	var list []agentsapi.Session
 	err := a.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &list)
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -506,18 +499,6 @@ func (a *awake) changed(ctx context.Context) stateView {
 	return v
 }
 
-func decode(raw json.RawMessage, out any) error {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil
-	}
-	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("invalid args: %w", err)
-	}
-	return nil
-}
-
 func logError(what string, err error) {
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "awake: %s: %v\n", what, err)
-	}
+	pluginsdk.LogError("awake", what, err)
 }

@@ -689,7 +689,7 @@ func (c *tunnelClient) connect(run context.Context, mc macConn) error {
 func (c *tunnelClient) dispatch(run context.Context, mc macConn, f macFrame) error {
 	switch f.event {
 	case frameOpen:
-		var of openFrame
+		var of tunnel.OpenFrame
 		if err := json.Unmarshal(f.data, &of); err != nil {
 			return nil
 		}
@@ -699,13 +699,13 @@ func (c *tunnelClient) dispatch(run context.Context, mc macConn, f macFrame) err
 			}
 		}()
 	case frameReq:
-		var rf reqFrame
+		var rf tunnel.ReqFrame
 		if err := json.Unmarshal(f.data, &rf); err != nil {
 			return nil
 		}
 		go c.sess.serve(run, mc, rf)
 	case frameClose:
-		var cf closeFrame
+		var cf tunnel.CloseFrame
 		if err := json.Unmarshal(f.data, &cf); err != nil {
 			return nil
 		}

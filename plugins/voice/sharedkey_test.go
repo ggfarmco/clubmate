@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/plugins/internal/keychain"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -18,10 +19,10 @@ type fakeSecrets struct {
 	off bool
 }
 
-func newSharedKeyVoice(t *testing.T) (*voice, *fakeSecrets, keyStore) {
+func newSharedKeyVoice(t *testing.T) (*voice, *fakeSecrets, keychain.Store) {
 	t.Helper()
 	v, h, _ := newTestVoice(t)
-	old := fileKeyStore{path: filepath.Join(t.TempDir(), keyFileName)}
+	old := fileKeyStore(filepath.Join(t.TempDir(), keyFileName))
 	v.keys = &sharedKeys{h: h, old: old, now: v.now}
 	s := &fakeSecrets{h: h}
 	on := func(id string, fn func(in secretsapi.VoiceSave) any) {
@@ -72,7 +73,7 @@ func TestSavingInVoiceUpdatesTheStore(t *testing.T) {
 	setKey(t, v, testKey)
 
 	assert.Equal(t, testKey, s.key)
-	kept, err := old.load(t.Context())
+	kept, err := old.Load(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, testKey, kept)
 
@@ -84,7 +85,7 @@ func TestSavingInVoiceUpdatesTheStore(t *testing.T) {
 func TestVoiceFallsBackWhenSecretsIsOff(t *testing.T) {
 	v, s, old := newSharedKeyVoice(t)
 	s.key, s.off = "sk_test_stale_value", true
-	require.NoError(t, old.save(t.Context(), "sk_test_old_value"))
+	require.NoError(t, old.Save(t.Context(), "sk_test_old_value"))
 	assert.Equal(t, "sk_test_old_value", loadedKey(t, v))
 
 	setKey(t, v, testKey)

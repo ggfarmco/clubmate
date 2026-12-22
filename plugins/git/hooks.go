@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,6 +14,7 @@ import (
 	"strings"
 	"unicode"
 
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/hookrun"
@@ -83,7 +83,7 @@ func (k hooks) execute(ctx context.Context, src, cwd, script string, userStarted
 	if !info.Mode().IsRegular() {
 		return outcome{skipped: "not a regular file"}, nil
 	}
-	data, err := readAtMost(path, reviewBytes)
+	data, err := files.ReadAtMost(path, reviewBytes)
 	if err != nil {
 		return outcome{}, err
 	}
@@ -136,7 +136,7 @@ func (k hooks) allowAll(ctx context.Context, dir string, reviewed []byte) error 
 		return errChangedInReview
 	}
 	for _, script := range repoScripts(dir) {
-		data, err := readAtMost(filepath.Join(dir, script), reviewBytes)
+		data, err := files.ReadAtMost(filepath.Join(dir, script), reviewBytes)
 		if err != nil || len(data) > reviewBytes {
 			continue
 		}
@@ -152,7 +152,7 @@ func (k hooks) allTrusted(ctx context.Context, dir string, scripts []string) boo
 }
 
 func (k hooks) trusted(ctx context.Context, dir, script string) bool {
-	data, err := readAtMost(filepath.Join(dir, script), reviewBytes)
+	data, err := files.ReadAtMost(filepath.Join(dir, script), reviewBytes)
 	if err != nil || len(data) > reviewBytes {
 		return false
 	}
@@ -221,7 +221,7 @@ func readTree(root string) ([]byte, []hookEntry, error) {
 			}
 			content = []byte(target)
 		case d.Type().IsRegular():
-			if content, err = readAtMost(path, budget); err != nil {
+			if content, err = files.ReadAtMost(path, budget); err != nil {
 				return err
 			}
 		}
@@ -236,15 +236,6 @@ func readTree(root string) ([]byte, []hookEntry, error) {
 		return nil
 	})
 	return h.Sum(nil), entries, err
-}
-
-func readAtMost(path string, n int) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, int64(n)+1))
 }
 
 func review(script string, data []byte, entries []hookEntry) string {

@@ -10,6 +10,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 type callRecord struct {
@@ -37,10 +38,10 @@ func fromEditor(cmd pluginsdk.CommandRun) pluginsdk.CommandRun {
 	return cmd
 }
 
-func reviewComments(n int) []reviewComment {
-	out := make([]reviewComment, n)
+func reviewComments(n int) []factoryapi.ReviewComment {
+	out := make([]factoryapi.ReviewComment, n)
 	for i := range out {
-		out[i] = reviewComment{File: "store.go", Line: 10 + i, Text: "Say why."}
+		out[i] = factoryapi.ReviewComment{File: "store.go", Line: 10 + i, Text: "Say why."}
 	}
 	return out
 }
@@ -48,7 +49,7 @@ func reviewComments(n int) []reviewComment {
 func TestReviewSendBackRecordsTheMove(t *testing.T) {
 	a := newTestApp(t)
 	c := a.testCard(t, a.testBoard(t), "qa", stateWorking)
-	args := reviewSendArgs{Card: c.ID, Mode: reviewModeSendBack, Step: "dev", Comments: reviewComments(3)}
+	args := factoryapi.SendReviewArgs{Card: c.ID, Mode: reviewModeSendBack, Step: "dev", Comments: reviewComments(3)}
 
 	out, err := reviewSendCommand(a, t.Context(), fromEditor(userCmd(args)), args)
 	require.NoError(t, err)
@@ -68,7 +69,7 @@ func TestReviewSendBackRecordsTheMove(t *testing.T) {
 func TestReviewSendBackAtAUserGateDecidesTheGate(t *testing.T) {
 	a := newTestApp(t)
 	c, r := a.waitAtGate(t, a.testBoard(t))
-	args := reviewSendArgs{Card: c.ID, Mode: reviewModeSendBack, Step: "analyst", Comments: reviewComments(2)}
+	args := factoryapi.SendReviewArgs{Card: c.ID, Mode: reviewModeSendBack, Step: "analyst", Comments: reviewComments(2)}
 
 	out, err := reviewSendCommand(a, t.Context(), fromEditor(userCmd(args)), args)
 	require.NoError(t, err)
@@ -86,7 +87,7 @@ func TestReviewPostWakesNobody(t *testing.T) {
 	exec := newFakeExecutor()
 	a.exec = exec
 	c := a.testCard(t, a.testBoard(t), "qa", stateWorking)
-	args := reviewSendArgs{Card: c.ID, Mode: reviewModePost, Comments: reviewComments(2)}
+	args := factoryapi.SendReviewArgs{Card: c.ID, Mode: reviewModePost, Comments: reviewComments(2)}
 
 	out, err := reviewSendCommand(a, t.Context(), fromEditor(userCmd(args)), args)
 	require.NoError(t, err)
@@ -104,7 +105,7 @@ func TestReviewPostWakesNobody(t *testing.T) {
 func TestReviewSendRefusesAnAgentAndABadStep(t *testing.T) {
 	a := newTestApp(t)
 	c := a.testCard(t, a.testBoard(t), "qa", stateWorking)
-	args := reviewSendArgs{Card: c.ID, Mode: reviewModeSendBack, Step: "dev", Comments: reviewComments(1)}
+	args := factoryapi.SendReviewArgs{Card: c.ID, Mode: reviewModeSendBack, Step: "dev", Comments: reviewComments(1)}
 
 	_, err := reviewSendCommand(a, t.Context(), agentCmd(args), args)
 	require.ErrorIs(t, err, errUserOnlyReview)

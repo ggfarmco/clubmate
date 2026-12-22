@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -105,23 +106,6 @@ type worktreeRef struct {
 	Branch string `json:"branch"`
 	Repo   string `json:"repo,omitempty"`
 	First  bool   `json:"first,omitempty"`
-}
-
-type worktreeState struct {
-	Path     string   `json:"path"`
-	Dirty    int      `json:"dirty"`
-	Unpushed int      `json:"unpushed"`
-	Ignored  int      `json:"ignored"`
-	Secrets  []string `json:"secrets"`
-	Orphans  int      `json:"orphans"`
-	Nested   int      `json:"nested"`
-	Tip      string   `json:"tip"`
-	Merged   bool     `json:"merged"`
-	Landed   bool     `json:"landed"`
-	Remote   bool     `json:"remote"`
-	Locked   bool     `json:"locked"`
-	LockWhy  string   `json:"lockWhy"`
-	Error    string   `json:"error"`
 }
 
 func (a *app) folderRemoveCommand(ctx context.Context, cmd pluginsdk.CommandRun, args pathArgs) (any, error) {
@@ -326,7 +310,7 @@ func (a *app) stateOf(ctx context.Context, workspaceID string, worktrees []folde
 	for _, wt := range worktrees {
 		paths = append(paths, wt.Path)
 	}
-	var states []worktreeState
+	var states []gitapi.WorktreeState
 	err := a.host.RunCommand(ctx, worktreeStateCmd, workspaceID, map[string]any{"paths": paths, "proof": proof}, &states)
 	for i := range worktrees {
 		wt := &worktrees[i]
@@ -342,7 +326,7 @@ func (wt folderWorktree) same(other folderWorktree) bool {
 		wt.Read == other.Read && wt.Unread == other.Unread && wt.Unpushed == other.Unpushed && wt.LockWhy == other.LockWhy
 }
 
-func (wt *folderWorktree) applyState(s worktreeState) {
+func (wt *folderWorktree) applyState(s gitapi.WorktreeState) {
 	wt.Unread, wt.Dirty, wt.Unpushed, wt.Ignored, wt.Orphans, wt.Nested = false, s.Dirty, s.Unpushed, s.Ignored, s.Orphans, s.Nested
 	wt.Tip, wt.Merged, wt.Landed, wt.Remote, wt.Locked, wt.LockWhy = s.Tip, s.Merged, s.Landed, s.Remote, s.Locked, s.LockWhy
 	wt.Secrets = s.Secrets

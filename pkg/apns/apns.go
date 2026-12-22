@@ -217,3 +217,11 @@ func signJWT(key *ecdsa.PrivateKey, keyID, teamID string, now time.Time) (string
 	s.FillBytes(sig[32:])
 	return input + "." + enc.EncodeToString(sig), nil
 }
+
+type RelayRequest struct {
+	Token       string          `json:"token"`
+	Environment string          `json:"environment"`
+	Type        string          `json:"type"`
+	CollapseID  string          `json:"collapseID,omitempty"`
+	Payload     json.RawMessage `json:"payload"`
+}

@@ -10,6 +10,7 @@ import (
 
 	"clubmate/internal/notify"
 	"clubmate/internal/session"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 )
 
@@ -30,43 +31,23 @@ var (
 	notifyPagePattern    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]{1,128}$`)
 )
 
-type notifyOpen struct {
-	Section string `json:"section"`
-	Page    string `json:"page"`
-}
-
-type notifyParams struct {
-	WorkspaceID string      `json:"workspaceId"`
-	Session     string      `json:"session"`
-	Collapse    string      `json:"collapse"`
-	Title       string      `json:"title"`
-	Message     string      `json:"message"`
-	Kind        string      `json:"kind"`
-	Quiet       bool        `json:"quiet"`
-	Always      bool        `json:"always"`
-	Request     string      `json:"request"`
-	Source      string      `json:"source"`
-	MacMessage  string      `json:"macMessage"`
-	Open        *notifyOpen `json:"open"`
-}
-
 type notifyPayload struct {
-	ID        string      `json:"id"`
-	Workspace string      `json:"workspace"`
-	Session   string      `json:"session,omitempty"`
-	Collapse  string      `json:"collapse,omitempty"`
-	Owner     string      `json:"owner,omitempty"`
-	Title     string      `json:"title,omitempty"`
-	Message   string      `json:"message"`
-	Kind      string      `json:"kind"`
-	Agent     bool        `json:"agent,omitempty"`
-	Quiet     bool        `json:"quiet,omitempty"`
-	Always    bool        `json:"always,omitempty"`
-	Request   string      `json:"request,omitempty"`
-	Source    string      `json:"source,omitempty"`
-	MacText   string      `json:"macMessage,omitempty"`
-	Open      *notifyOpen `json:"open,omitempty"`
-	TS        string      `json:"ts"`
+	ID        string                     `json:"id"`
+	Workspace string                     `json:"workspace"`
+	Session   string                     `json:"session,omitempty"`
+	Collapse  string                     `json:"collapse,omitempty"`
+	Owner     string                     `json:"owner,omitempty"`
+	Title     string                     `json:"title,omitempty"`
+	Message   string                     `json:"message"`
+	Kind      string                     `json:"kind"`
+	Agent     bool                       `json:"agent,omitempty"`
+	Quiet     bool                       `json:"quiet,omitempty"`
+	Always    bool                       `json:"always,omitempty"`
+	Request   string                     `json:"request,omitempty"`
+	Source    string                     `json:"source,omitempty"`
+	MacText   string                     `json:"macMessage,omitempty"`
+	Open      *contract.NotificationOpen `json:"open,omitempty"`
+	TS        string                     `json:"ts"`
 }
 
 type notifyResult struct {
@@ -77,7 +58,7 @@ func (s *Server) notifyMethods() map[string]handlerFunc {
 	return map[string]handlerFunc{notifyMethod: method(s.notifyPost)}
 }
 
-func (s *Server) notifyPost(ctx context.Context, p notifyParams) (notifyResult, error) {
+func (s *Server) notifyPost(ctx context.Context, p contract.Notification) (notifyResult, error) {
 	if s.bus == nil {
 		return notifyResult{}, errNoBus
 	}
@@ -109,7 +90,7 @@ func (s *Server) notifyPost(ctx context.Context, p notifyParams) (notifyResult, 
 	return notifyResult{ID: payload.ID}, nil
 }
 
-func (s *Server) notifyPayload(ctx context.Context, p notifyParams) (notifyPayload, error) {
+func (s *Server) notifyPayload(ctx context.Context, p contract.Notification) (notifyPayload, error) {
 	kind := p.Kind
 	if kind == "" {
 		kind = notify.DefaultKind

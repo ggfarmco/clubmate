@@ -119,3 +119,22 @@ func unexpected(err error) error {
 	}
 	return err
 }
+
+type OpenFrame struct {
+	Ch string `json:"ch"`
+	D  []byte `json:"d"`
+}
+
+type ReqFrame struct {
+	ID   string `json:"id"`
+	Ch   string `json:"ch"`
+	Kind string `json:"kind"`
+	N    int    `json:"n"`
+	D    []byte `json:"d,omitempty"`
+}
+
+type CloseFrame struct {
+	Ch  string `json:"ch"`
+	ID  string `json:"id,omitempty"`
+	Why string `json:"why"`
+}

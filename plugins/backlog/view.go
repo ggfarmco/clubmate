@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
@@ -757,7 +757,7 @@ func primary(t *Task, cur owner) *primaryView {
 	case t.ClaimedBy == userOwner:
 		return start
 	case cur.session && !cur.stale:
-		return &primaryView{Action: actReveal, Label: "Open " + clip(cmp.Or(cur.runTitle, cur.label), maxOpenName), Session: t.ClaimedBy, Run: cur.run}
+		return &primaryView{Action: actReveal, Label: "Open " + texts.Clip(cmp.Or(cur.runTitle, cur.label), maxOpenName), Session: t.ClaimedBy, Run: cur.run}
 	case cur.session:
 		return start
 	}
@@ -842,13 +842,6 @@ func startSummary(t *Task) string {
 		parts = append(parts, plural.Count(n, words[0], words[1]))
 	}
 	return strings.Join(parts, ", ")
-}
-
-func clip(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n-1]) + "…"
 }
 
 func options(values []string, labels map[string]string) []sdui.Option {

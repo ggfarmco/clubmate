@@ -9,8 +9,13 @@ import (
 	"slices"
 	"strings"
 
+	"clubmate/pkg/files"
+	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/hooks/claudehooks"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/claudecli"
+	"clubmate/plugins/internal/gitapi"
 )
 
 const (
@@ -31,24 +36,24 @@ const (
 )
 
 type Row struct {
-	ID         string   `json:"id"`
-	Source     string   `json:"source"`
-	Path       string   `json:"path,omitempty"`
-	Editable   bool     `json:"editable"`
-	Manageable bool     `json:"manageable"`
-	On         bool     `json:"on"`
-	Kind       string   `json:"kind"`
-	Matcher    string   `json:"matcher,omitempty"`
-	Text       string   `json:"text"`
-	Timeout    int      `json:"timeout,omitempty"`
-	SameAs     string   `json:"sameAs,omitempty"`
-	What       string   `json:"what,omitempty"`
-	NeedsTrust bool     `json:"needsTrust,omitempty"`
-	Legacy     bool     `json:"legacy,omitempty"`
-	Action     string   `json:"action,omitempty"`
-	Session    string   `json:"session,omitempty"`
-	LastRun    *lastRun `json:"lastRun,omitempty"`
-	Trigger    string   `json:"trigger,omitempty"`
+	ID         string          `json:"id"`
+	Source     string          `json:"source"`
+	Path       string          `json:"path,omitempty"`
+	Editable   bool            `json:"editable"`
+	Manageable bool            `json:"manageable"`
+	On         bool            `json:"on"`
+	Kind       string          `json:"kind"`
+	Matcher    string          `json:"matcher,omitempty"`
+	Text       string          `json:"text"`
+	Timeout    int             `json:"timeout,omitempty"`
+	SameAs     string          `json:"sameAs,omitempty"`
+	What       string          `json:"what,omitempty"`
+	NeedsTrust bool            `json:"needsTrust,omitempty"`
+	Legacy     bool            `json:"legacy,omitempty"`
+	Action     string          `json:"action,omitempty"`
+	Session    string          `json:"session,omitempty"`
+	LastRun    *gitapi.HookRun `json:"lastRun,omitempty"`
+	Trigger    string          `json:"trigger,omitempty"`
 }
 
 type EventRow struct {
@@ -80,34 +85,8 @@ type listArgs struct {
 	Project string `json:"project"`
 }
 
-type gitScript struct {
-	Event   string   `json:"event"`
-	Path    string   `json:"path"`
-	Legacy  bool     `json:"legacy"`
-	Trusted bool     `json:"trusted"`
-	LastRun *lastRun `json:"lastRun"`
-}
-
-type gitState struct {
-	Repo       string      `json:"repo"`
-	NeedsTrust bool        `json:"needsTrust"`
-	Changed    []string    `json:"changed"`
-	Scripts    []gitScript `json:"scripts"`
-}
-
-type builtinHook struct {
-	Event   string `json:"event"`
-	Matcher string `json:"matcher"`
-	Command string `json:"command"`
-	Timeout int    `json:"timeout"`
-	What    string `json:"what"`
-}
-
 func decode(cmd pluginsdk.CommandRun, v any) error {
-	if len(cmd.Args) == 0 || string(cmd.Args) == "null" {
-		return nil
-	}
-	if err := json.Unmarshal(cmd.Args, v); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, v); err != nil {
 		return fmt.Errorf("invalid_params: %w", err)
 	}
 	return nil
@@ -144,7 +123,7 @@ func (a *app) pickProject(ctx context.Context, workspace, want string) (string, 
 }
 
 func (a *app) paths(project string) claudehooks.Paths {
-	cfg := claudehooks.ConfigDir()
+	cfg := claudecli.ConfigDir()
 	return claudehooks.Paths{ConfigDir: cfg, Project: project, Managed: a.managed, Plugins: claudehooks.PluginDirs(cfg)}
 }
 
@@ -265,41 +244,21 @@ func (a *app) offRows(ctx context.Context, paths claudehooks.Paths, project stri
 	return errs
 }
 
-type rawHook struct {
-	Type    string `json:"type"`
-	Command string `json:"command"`
-	Prompt  string `json:"prompt"`
-	URL     string `json:"url"`
-	Server  string `json:"server"`
-	Tool    string `json:"tool"`
-	Timeout int    `json:"timeout"`
-}
-
 func offRow(id string, src claudehooks.Source, st claudehooks.Stored) Row {
-	var r rawHook
+	var r claudehooks.RawHook
 	text := st.Text
 	if text == "" {
 		text = string(st.Raw)
 	}
 	_ = json.Unmarshal([]byte(text), &r)
-	row := Row{ID: id, Source: string(src), Path: st.Path, Manageable: true, Kind: r.Type, Matcher: st.Matcher, Timeout: r.Timeout}
-	switch r.Type {
-	case claudehooks.KindPrompt, claudehooks.KindAgent:
-		row.Text = r.Prompt
-	case claudehooks.KindHTTP:
-		row.Text = r.URL
-	case claudehooks.KindMCPTool:
-		row.Text = r.Server + "/" + r.Tool
-	default:
-		row.Text = r.Command
-	}
+	row := Row{ID: id, Source: string(src), Path: st.Path, Manageable: true, Kind: r.Type, Matcher: st.Matcher, Timeout: r.Timeout, Text: r.Text()}
 	return row
 }
 
 func (a *app) builtinRows(ctx context.Context, workspace string, add func(string, Row), reply *ListReply) {
 	ctx, cancel := within(ctx, callWait)
 	defer cancel()
-	var hooks []builtinHook
+	var hooks []agentsapi.BuiltinHook
 	if err := a.h.RunCommand(ctx, cmdBuiltin, workspace, struct{}{}, &hooks); err != nil {
 		reply.Errors = append(reply.Errors, "Clubmate's own hooks: "+err.Error())
 		return
@@ -322,7 +281,7 @@ func (a *app) repoRows(ctx context.Context, workspace, project string, projects 
 			continue
 		}
 		if st.NeedsTrust {
-			reply.NeedsTrust = append(reply.NeedsTrust, TrustRow{Repo: repo, Changed: nonNil(st.Changed)})
+			reply.NeedsTrust = append(reply.NeedsTrust, TrustRow{Repo: repo, Changed: lists.NonNil(st.Changed)})
 		}
 		if repo != project {
 			continue
@@ -338,23 +297,16 @@ func (a *app) repoRows(ctx context.Context, workspace, project string, projects 
 	}
 }
 
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
-}
-
-func (a *app) gitState(ctx context.Context, workspace, repo string) (gitState, error) {
+func (a *app) gitState(ctx context.Context, workspace, repo string) (gitapi.HooksState, error) {
 	ctx, cancel := within(ctx, callWait)
 	defer cancel()
-	var st gitState
+	var st gitapi.HooksState
 	err := a.h.RunCommand(ctx, cmdHooksState, workspace, map[string]string{"repo": repo}, &st)
 	return st, err
 }
 
 func fileText(path string) string {
-	data, err := readAtMost(path, maxText)
+	data, err := files.ReadAtMost(path, maxText)
 	if err != nil || len(data) > maxText {
 		return ""
 	}
@@ -379,7 +331,7 @@ func (a *app) localRows(ctx context.Context, workspace string, add func(string, 
 		}
 		row := Row{ID: macIDPrefix + ev.ID, Source: sourceMac, Path: path, Editable: true, Manageable: true, On: !st.rec.Off,
 			Kind: kindScript, Text: text, NeedsTrust: st.changed}
-		var last lastRun
+		var last gitapi.HookRun
 		if ok, err := a.h.StorageGet(ctx, runKey(workspace, ev.ID), &last); err == nil && ok {
 			row.LastRun = &last
 		}

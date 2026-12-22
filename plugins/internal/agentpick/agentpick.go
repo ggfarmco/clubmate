@@ -62,6 +62,16 @@ type Call func(ctx context.Context, args json.RawMessage) (json.RawMessage, erro
 
 var errNoPick = errors.New("no agent picked")
 
+func Load(ctx context.Context, workspace string, workspaces func(context.Context) ([]pluginsdk.Workspace, error), run func(context.Context, automation.CommandRequest) (json.RawMessage, error)) (Catalog, error) {
+	var root string
+	if all, err := workspaces(ctx); err == nil {
+		root = Root(all, workspace)
+	}
+	return Fetch(ctx, func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+		return run(ctx, automation.CommandRequest{ID: Command, WorkspaceID: workspace, Args: args})
+	}, root)
+}
+
 func Fetch(ctx context.Context, call Call, root string) (Catalog, error) {
 	args, err := json.Marshal(map[string]string{"root": root})
 	if err != nil {

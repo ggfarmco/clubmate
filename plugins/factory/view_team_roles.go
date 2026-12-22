@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -416,14 +417,7 @@ func (a *app) workersText(ws string, addrs []Address) string {
 	for _, addr := range addrs {
 		names = append(names, a.workerName(ws, addr))
 	}
-	return joinNames(names)
-}
-
-func joinNames(words []string) string {
-	if len(words) < 2 {
-		return strings.Join(words, "")
-	}
-	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
+	return texts.And(names)
 }
 
 func (a *app) workerDetail(ws string, addr Address) string {

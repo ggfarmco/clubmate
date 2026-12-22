@@ -24,7 +24,10 @@ import (
 	"clubmate/plugins/agents/graphs"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/delta"
+	"clubmate/plugins/internal/docsapi"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/secretsapi"
+	"clubmate/plugins/internal/wikiapi"
 )
 
 const (
@@ -368,10 +371,10 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, pluginChangedTopic, ready.Seq); err != nil {
 		return err
 	}
-	if _, err := h.Subscribe(ctx, editorFileTopic, ready.Seq); err != nil {
+	if _, err := h.Subscribe(ctx, editorapi.TopicFile, ready.Seq); err != nil {
 		return err
 	}
-	if _, err := h.Subscribe(ctx, currentReviewTopic+","+wikiPageTopic, 0); err != nil {
+	if _, err := h.Subscribe(ctx, currentReviewTopic+","+wikiapi.TopicPage, 0); err != nil {
 		return err
 	}
 	if _, err := h.Subscribe(ctx, nvimInstancesTopic+","+terminalInstancesTopic, 0); err != nil {
@@ -391,10 +394,10 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: load reviews:", err)
 	}
-	if _, err := h.Subscribe(ctx, reviewTopic+","+editorReady, reviewsAfter); err != nil {
+	if _, err := h.Subscribe(ctx, editorapi.TopicReview+","+editorapi.TopicReady, reviewsAfter); err != nil {
 		return err
 	}
-	for _, topic := range []string{docsOpenedTopic, docsPresentedTopic, docsReadyTopic} {
+	for _, topic := range []string{docsOpenedTopic, docsapi.TopicPresented, docsReadyTopic} {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -491,29 +494,29 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 			a.kick(p.Workspace)
 			go a.checkQueues(p.Workspace)
 		}
-	case editorFileTopic:
-		var f editorFile
+	case editorapi.TopicFile:
+		var f editorapi.File
 		if json.Unmarshal(ev.Payload, &f) == nil && a.setEditorFile(f) {
 			a.kick(f.Workspace)
 		}
 	case currentReviewTopic:
-		var c currentReview
+		var c editorapi.CurrentReview
 		if json.Unmarshal(ev.Payload, &c) == nil && a.setCurrentReview(c) {
 			a.kick(c.WorkspaceID)
 		}
-	case wikiPageTopic:
-		var p wikiPage
+	case wikiapi.TopicPage:
+		var p wikiapi.Page
 		if json.Unmarshal(ev.Payload, &p) == nil && a.setWikiPage(p) {
 			a.kick(p.Workspace)
 		}
-	case reviewTopic:
+	case editorapi.TopicReview:
 		if ws, people, ok := a.reviews.apply(ev.Payload); ok {
 			a.reviewsChanged(ctx, ev.Seq, map[string][]string{ws: people})
 		}
-	case editorReady:
+	case editorapi.TopicReady:
 		a.reviewsChanged(ctx, ev.Seq, a.reviews.closeAll())
-	case docsOpenedTopic, docsPresentedTopic:
-		var p docsPresented
+	case docsOpenedTopic, docsapi.TopicPresented:
+		var p docsapi.Presented
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.docPresented(docModes[ev.Topic], p)
 		}
@@ -915,8 +918,5 @@ func (i *sessionInfo) applyNest(n reviewerNest) {
 }
 
 func decode(raw json.RawMessage, v any) error {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil
-	}
-	return json.Unmarshal(raw, v)
+	return pluginsdk.DecodeArgs(raw, v)
 }

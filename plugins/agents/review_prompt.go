@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -27,53 +28,23 @@ var reviewGlyphs = map[string]struct{ glyph, tone string }{
 	"suggestion": {"◆", "neutral"},
 }
 
-type reviewComment struct {
-	ID        int64    `json:"id"`
-	File      string   `json:"file"`
-	Side      string   `json:"side"`
-	LineStart int      `json:"lineStart"`
-	LineEnd   int      `json:"lineEnd"`
-	Type      string   `json:"type"`
-	Text      string   `json:"text"`
-	Status    string   `json:"status,omitempty"`
-	LineText  string   `json:"lineText,omitempty"`
-	Replies   []string `json:"replies,omitempty"`
-}
-
-type sendReviewArgs struct {
-	Session  string          `json:"session"`
-	Worktree string          `json:"worktree"`
-	Review   string          `json:"review"`
-	Base     string          `json:"base"`
-	Head     string          `json:"head"`
-	Reviewed int             `json:"reviewed"`
-	Total    int             `json:"total"`
-	Comments []reviewComment `json:"comments"`
-	Note     string          `json:"note"`
-	Nrev     string          `json:"nrev"`
-}
-
 type reviewClosed struct {
 	ID     string           `json:"id"`
 	States map[int64]string `json:"states"`
 }
 
-type sendReviewResult struct {
-	Session string `json:"session"`
-}
-
 type reviewSent struct {
-	ID       string          `json:"id"`
-	Worktree string          `json:"worktree"`
-	Base     string          `json:"base"`
-	Head     string          `json:"head"`
-	Reviewed int             `json:"reviewed"`
-	Total    int             `json:"total"`
-	Comments []reviewComment `json:"comments"`
-	Note     string          `json:"note,omitempty"`
+	ID       string                    `json:"id"`
+	Worktree string                    `json:"worktree"`
+	Base     string                    `json:"base"`
+	Head     string                    `json:"head"`
+	Reviewed int                       `json:"reviewed"`
+	Total    int                       `json:"total"`
+	Comments []editorapi.ReviewComment `json:"comments"`
+	Note     string                    `json:"note,omitempty"`
 }
 
-func (a *app) sendReviewCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sendReviewArgs) (any, error) {
+func (a *app) sendReviewCommand(ctx context.Context, cmd pluginsdk.CommandRun, args editorapi.SendReviewArgs) (any, error) {
 	if cmd.Agent || cmd.Via != editorPlugin {
 		return nil, errReviewOnly
 	}
@@ -87,14 +58,14 @@ func (a *app) sendReviewCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 			return nil, err
 		}
 		a.kick(cmd.WorkspaceID)
-		return sendReviewResult{Session: sid}, nil
+		return editorapi.SendReviewResult{Session: sid}, nil
 	}
 	res, err := a.newSession(ctx, a.host, cmd.WorkspaceID, "", newArgs{Prompt: text, Worktree: args.Worktree, review: sent})
 	if err != nil {
 		return nil, err
 	}
 	a.kick(cmd.WorkspaceID)
-	return sendReviewResult{Session: res.Session}, nil
+	return editorapi.SendReviewResult{Session: res.Session}, nil
 }
 
 func (a *app) reviewRecipient(workspaceID, session, worktree string) string {
@@ -111,7 +82,7 @@ func (a *app) reviewRecipient(workspaceID, session, worktree string) string {
 	return best.ID
 }
 
-func reviewPrompt(args sendReviewArgs) string {
+func reviewPrompt(args editorapi.SendReviewArgs) string {
 	n := len(args.Comments)
 	var b strings.Builder
 	fmt.Fprintf(&b, "Review of %s against %s: %d %s from the Clubmate review panel.\n\n", args.Head, args.Base, n, plural(n, "comment", "comments"))
@@ -138,7 +109,7 @@ func reviewPrompt(args sendReviewArgs) string {
 	return b.String()
 }
 
-func commentPlace(c reviewComment, span bool) string {
+func commentPlace(c editorapi.ReviewComment, span bool) string {
 	place := fmt.Sprintf("%s:%d", c.File, c.LineStart)
 	if span && c.LineEnd > c.LineStart {
 		place += fmt.Sprintf("-%d", c.LineEnd)

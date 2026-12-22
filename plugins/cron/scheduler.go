@@ -44,16 +44,6 @@ func advance(j *Job, now time.Time) (keep bool) {
 	return true
 }
 
-func record(j *Job, r Run) (paused bool) {
-	paused = automation.Record(&j.History, &j.Failures, &j.LastError, r)
-	j.Paused = automation.KeepSpans(j.Paused, j.History)
-	if paused {
-		j.Enabled = false
-		j.Paused = automation.Pause(j.Paused, r.At, j.LastError)
-	}
-	return paused
-}
-
 func wakeAfter(jobs []*Job, now time.Time) time.Duration {
 	wake := tick
 	for _, j := range jobs {

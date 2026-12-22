@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -45,9 +46,9 @@ func TestMaskTextIsForMemoryAndTheCore(t *testing.T) {
 	e.set("GH_TOKEN", maskedValue)
 	for _, cmd := range []pluginsdk.CommandRun{{}, {Via: "memory"}} {
 		cmd.ID = "secrets.mask-text"
-		var reply secretsapi.MaskText
+		var reply contract.MaskedText
 		require.NoError(t, e.run(cmd, map[string]any{"text": "use " + maskedValue + "."}, &reply))
-		assert.Equal(t, secretsapi.MaskText{Text: "use ‹GH_TOKEN›.", Names: []string{"GH_TOKEN"}, Values: 1}, reply)
+		assert.Equal(t, contract.MaskedText{Text: "use ‹GH_TOKEN›.", Names: []string{"GH_TOKEN"}, Values: 1}, reply)
 	}
 	require.ErrorIs(t, e.agent("secrets.mask-text", agt1, map[string]any{"text": "x"}, nil), errPluginOnly)
 }
@@ -64,8 +65,8 @@ func TestMaskFileMasksAReportFileInPlace(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
 		return path
 	}
-	mask := func(path string) (secretsapi.MaskFile, error) {
-		var reply secretsapi.MaskFile
+	mask := func(path string) (contract.MaskedFile, error) {
+		var reply contract.MaskedFile
 		err := e.user("secrets.mask-file", map[string]any{"path": path}, &reply)
 		return reply, err
 	}
@@ -80,13 +81,13 @@ func TestMaskFileMasksAReportFileInPlace(t *testing.T) {
 	reply, err := mask(text)
 	require.NoError(t, err)
 	want := pad + "‹GH_TOKEN› end"
-	assert.Equal(t, secretsapi.MaskFile{Bytes: int64(len(want)), Names: []string{"GH_TOKEN"}}, reply)
+	assert.Equal(t, contract.MaskedFile{Bytes: int64(len(want)), Names: []string{"GH_TOKEN"}}, reply)
 	assert.True(t, want == read(text))
 
 	binary := write(dir, "shot.png", "\xff\xfe"+maskedValue)
 	reply, err = mask(binary)
 	require.NoError(t, err)
-	assert.Equal(t, secretsapi.MaskFile{Bytes: int64(len(maskedValue) + 2), Names: []string{"GH_TOKEN"}, Skipped: true}, reply)
+	assert.Equal(t, contract.MaskedFile{Bytes: int64(len(maskedValue) + 2), Names: []string{"GH_TOKEN"}, Skipped: true}, reply)
 	assert.Equal(t, "\xff\xfe"+maskedValue, read(binary))
 
 	outside := write(t.TempDir(), "notes.txt", maskedValue)

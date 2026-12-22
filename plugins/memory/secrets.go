@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -28,12 +29,12 @@ func (a *app) busEvent(_ context.Context, _ *pluginsdk.Host, _ string, ev plugin
 func (a *app) countSecrets(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, maskTimeout)
 	defer cancel()
-	var out secretsapi.MaskText
-	err := a.h.RunCommand(ctx, cmdid.SecretsMaskText, "", secretsapi.MaskText{}, &out)
+	var out contract.MaskedText
+	err := a.h.RunCommand(ctx, cmdid.SecretsMaskText, "", contract.MaskedText{}, &out)
 	switch {
 	case err == nil:
 		a.secretValues.CompareAndSwap(valuesUnknown, int64(out.Values))
-	case !secretsapi.Down(err):
+	case !pluginsdk.Down(err):
 		logError("count the stored secrets", err)
 	}
 }
@@ -49,8 +50,8 @@ func (a *app) maskTexts(ctx context.Context, texts ...*string) error {
 		if *text == "" {
 			continue
 		}
-		var out secretsapi.MaskText
-		err := a.h.RunCommand(ctx, cmdid.SecretsMaskText, "", secretsapi.MaskText{Text: *text}, &out)
+		var out contract.MaskedText
+		err := a.h.RunCommand(ctx, cmdid.SecretsMaskText, "", contract.MaskedText{Text: *text}, &out)
 		if secretsapi.Missing(err) {
 			return nil
 		}

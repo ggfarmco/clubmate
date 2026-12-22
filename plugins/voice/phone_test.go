@@ -16,7 +16,7 @@ const phoneDevice = "dev_phone"
 
 func (f *convFixture) onPhone(t *testing.T) {
 	t.Helper()
-	_, err := f.v.command(t.Context(), nil, pluginsdk.CommandRun{ID: "voice.conversation-set", Via: viaRemote, Args: raw(t, conversationSetArgs{Workspace: testWorkspace, Session: turnSessionID, On: true, Device: phoneDevice})})
+	_, err := f.v.command(t.Context(), nil, pluginsdk.CommandRun{ID: "voice.conversation-set", Via: pluginsdk.ViaRemote, Args: raw(t, conversationSetArgs{Workspace: testWorkspace, Session: turnSessionID, On: true, Device: phoneDevice})})
 	require.NoError(t, err)
 }
 

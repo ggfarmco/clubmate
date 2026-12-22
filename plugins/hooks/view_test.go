@@ -13,6 +13,8 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/hooks/claudehooks"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/shortcuttest"
 )
 
@@ -146,7 +148,7 @@ func TestAgentRowsHaveNoLastRun(t *testing.T) {
 func TestReadOnlyRowHasLockAndIgnoresEditKeys(t *testing.T) {
 	f := newFixture(t)
 	f.h.handlers[cmdBuiltin] = func(json.RawMessage) (any, error) {
-		return []builtinHook{{Event: "PreToolUse", Matcher: ".*", Command: "clubmate-gates", Timeout: 10, What: "clubmate-gates"}}, nil
+		return []agentsapi.BuiltinHook{{Event: "PreToolUse", Matcher: ".*", Command: "clubmate-gates", Timeout: 10, What: "clubmate-gates"}}, nil
 	}
 	f.pick("PreToolUse")
 	_, main := f.render()
@@ -245,7 +247,7 @@ func TestNeedsTrustShowsBoxCardAndDot(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(f.project, ".clubmate", name), []byte("echo "+name+"\n"), 0o600))
 	}
 	f.h.handlers[cmdHooksState] = func(json.RawMessage) (any, error) {
-		return gitState{Repo: f.project, NeedsTrust: true, Changed: []string{".clubmate/setup.sh", ".clubmate/teardown.sh"}, Scripts: []gitScript{
+		return gitapi.HooksState{Repo: f.project, NeedsTrust: true, Changed: []string{".clubmate/setup.sh", ".clubmate/teardown.sh"}, Scripts: []gitapi.HookScript{
 			{Event: eventCreated, Path: ".clubmate/setup.sh"}, {Event: eventRemoving, Path: ".clubmate/teardown.sh"}}}, nil
 	}
 	f.pick(eventCreated)

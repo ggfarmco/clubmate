@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/hookrun"
 )
@@ -28,7 +29,6 @@ const (
 	eventLanded      = "branch-landed"
 	localCommand     = cmdid.HooksRunLocal
 	hooksPlugin      = "hooks"
-	viaCore          = "core"
 	runsPrefix       = "hookruns/"
 	notifiedPrefix   = "hooknotified/"
 	treeLocalLimit   = hookrun.TreeLocalLimit
@@ -73,30 +73,9 @@ func (c hookCaller) event(id, workspaceID, repo, worktree, branch string) hookEv
 	return hookEvent{id: id, workspace: workspaceID, repo: repo, worktree: worktree, branch: branch, session: c.session, userStarted: c.userStarted}
 }
 
-type lastRun struct {
-	At     time.Time `json:"at"`
-	Status string    `json:"status"`
-	Tail   string    `json:"tail,omitempty"`
-}
-
-type localArgs struct {
-	Workspace string            `json:"workspace"`
-	Event     string            `json:"event"`
-	Dir       string            `json:"dir"`
-	Env       map[string]string `json:"env"`
-}
-
 type localResult struct {
 	Ran    int    `json:"ran"`
 	Failed string `json:"failed"`
-}
-
-type notifyRequest struct {
-	WorkspaceID string `json:"workspaceId"`
-	Title       string `json:"title"`
-	Message     string `json:"message"`
-	Kind        string `json:"kind"`
-	Quiet       bool   `json:"quiet,omitempty"`
 }
 
 type eventGuard struct {
@@ -206,7 +185,7 @@ func (k hooks) runLocal(ctx context.Context, ev hookEvent, dir string, limit tim
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	var out localResult
-	err := k.h.RunCommand(ctx, localCommand, k.workspaceID, localArgs{Workspace: k.workspaceID, Event: ev.id, Dir: dir, Env: ev.env()}, &out)
+	err := k.h.RunCommand(ctx, localCommand, k.workspaceID, gitapi.LocalHookArgs{Workspace: k.workspaceID, Event: ev.id, Dir: dir, Env: ev.env()}, &out)
 	switch {
 	case err == nil:
 		return out.Failed, ""
@@ -221,7 +200,7 @@ func (k hooks) record(ctx context.Context, script string, out outcome, err error
 	if err == nil && !out.ran && out.skipped == "" {
 		return
 	}
-	last := lastRun{At: time.Now().UTC(), Status: statusOK, Tail: out.res.Tail}
+	last := gitapi.HookRun{At: time.Now().UTC(), Status: statusOK, Tail: out.res.Tail}
 	switch {
 	case err != nil:
 		last.Status, last.Tail = statusFailed, err.Error()
@@ -245,8 +224,8 @@ func (k hooks) runKey(script string) string {
 	return runsPrefix + k.repoHash() + "/" + strings.TrimSuffix(filepath.Base(script), ".sh")
 }
 
-func (k hooks) lastRun(ctx context.Context, script string) *lastRun {
-	var last lastRun
+func (k hooks) lastRun(ctx context.Context, script string) *gitapi.HookRun {
+	var last gitapi.HookRun
 	found, err := k.h.StorageGet(ctx, k.runKey(script), &last)
 	logError("read "+k.runKey(script), err)
 	if !found || err != nil {
@@ -268,12 +247,12 @@ func (k hooks) notifyUntrusted(ctx context.Context, src, script string) {
 		return
 	}
 	msg := fmt.Sprintf("%s in %s did not run: %s/ changed and needs trust. Allow it on the Hooks screen.", script, filepath.Base(k.primary), hooksDir)
-	if k.notify(ctx, notifyRequest{Title: needsTrustTitle, Message: msg, Quiet: true}) {
+	if k.notify(ctx, contract.Notification{Title: needsTrustTitle, Message: msg, Quiet: true}) {
 		k.store(ctx, key, true)
 	}
 }
 
-func (k hooks) notify(ctx context.Context, req notifyRequest) bool {
+func (k hooks) notify(ctx context.Context, req contract.Notification) bool {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageWait)
 	defer cancel()
 	req.WorkspaceID, req.Kind = k.workspaceID, notifyKind
@@ -347,7 +326,7 @@ func (a *app) runScriptEvent(ctx context.Context, h *pluginsdk.Host, e hookEvent
 	}
 	defer a.events.release(key)
 	if _, err := k.runEvent(ctx, home, e.path, e, asyncLimit); err != nil {
-		k.notify(ctx, notifyRequest{Title: failedTitle, Message: fmt.Sprintf("%s in %s: %s", e.id, filepath.Base(home), err)})
+		k.notify(ctx, contract.Notification{Title: failedTitle, Message: fmt.Sprintf("%s in %s: %s", e.id, filepath.Base(home), err)})
 	}
 }
 
@@ -376,38 +355,23 @@ var (
 	errNoRepo   = errors.New("repo is required")
 )
 
-type hookScript struct {
-	Event   string   `json:"event"`
-	Path    string   `json:"path"`
-	Legacy  bool     `json:"legacy"`
-	Trusted bool     `json:"trusted"`
-	LastRun *lastRun `json:"lastRun"`
-}
-
-type hooksState struct {
-	Repo       string       `json:"repo"`
-	NeedsTrust bool         `json:"needsTrust"`
-	Changed    []string     `json:"changed"`
-	Scripts    []hookScript `json:"scripts"`
-}
-
-func readHooksState(ctx context.Context, h *pluginsdk.Host, workspaceID, repo string) (hooksState, error) {
+func readHooksState(ctx context.Context, h *pluginsdk.Host, workspaceID, repo string) (gitapi.HooksState, error) {
 	if repo == "" {
-		return hooksState{}, errNoRepo
+		return gitapi.HooksState{}, errNoRepo
 	}
 	f, err := gitFolder(ctx, h, workspaceID, repo)
 	if err != nil {
-		return hooksState{}, err
+		return gitapi.HooksState{}, err
 	}
 	home := f.Trees[0].Path
 	k := hooks{h: h, workspaceID: workspaceID, primary: home}
-	out := hooksState{Repo: f.Repo, Changed: []string{}, Scripts: []hookScript{}}
+	out := gitapi.HooksState{Repo: f.Repo, Changed: []string{}, Scripts: []gitapi.HookScript{}}
 	for _, script := range repoScripts(home) {
 		event, legacy := legacyEvents[script]
 		if !legacy {
 			event = strings.TrimSuffix(filepath.Base(script), ".sh")
 		}
-		row := hookScript{Event: event, Path: script, Legacy: legacy, Trusted: k.trusted(ctx, home, script), LastRun: k.lastRun(ctx, script)}
+		row := gitapi.HookScript{Event: event, Path: script, Legacy: legacy, Trusted: k.trusted(ctx, home, script), LastRun: k.lastRun(ctx, script)}
 		if !row.Trusted {
 			out.NeedsTrust = true
 			out.Changed = append(out.Changed, script)

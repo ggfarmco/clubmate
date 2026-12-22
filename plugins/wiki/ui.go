@@ -28,6 +28,8 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/gitrepo"
+	"clubmate/plugins/internal/slots"
+	"clubmate/plugins/internal/wikiapi"
 	"clubmate/plugins/internal/wikiroot"
 )
 
@@ -56,10 +58,7 @@ type workspaceUI struct {
 	read       *readState
 	change     string
 	collapsed  map[string]bool
-	sent       map[string][32]byte
-	shown      pageEvent
-	views      []string
-	behind     []string
+	shown      wikiapi.Page
 }
 
 func (w *wiki) workspace(workspaceID string) *workspaceUI {
@@ -67,67 +66,30 @@ func (w *wiki) workspace(workspaceID string) *workspaceUI {
 	defer w.mu.Unlock()
 	u, ok := w.ui[workspaceID]
 	if !ok {
-		u = &workspaceUI{collapsed: map[string]bool{}, sent: map[string][32]byte{}}
+		u = &workspaceUI{collapsed: map[string]bool{}}
 		w.ui[workspaceID] = u
 	}
 	return u
 }
 
-func (w *wiki) setPresent(workspaceID string, on bool) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if on {
-		w.present[workspaceID] = true
-		return
-	}
-	delete(w.present, workspaceID)
-	if u, ok := w.ui[workspaceID]; ok {
-		u.sent = map[string][32]byte{}
-	}
-}
-
-func (w *wiki) presentIDs() []string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return slices.Sorted(maps.Keys(w.present))
-}
-
 func (w *wiki) loadPresence(ctx context.Context) error {
-	present, err := w.h.Presence(ctx)
-	if err != nil {
+	if _, err := w.painter.Load(ctx, w.h); err != nil {
 		return err
-	}
-	for _, id := range present {
-		w.setPresent(id, true)
-		if screen, err := w.h.UIScreen(ctx, id); err == nil {
-			w.setViews(id, screen)
-		}
 	}
 	w.renderAll(ctx)
 	return nil
 }
 
 func (w *wiki) presenceEvent(ctx context.Context, ev pluginsdk.Event) {
-	if ev.Topic == contract.TopicUIScreen {
-		w.screenEvent(ctx, ev.Payload)
-		return
-	}
-	if ev.Topic != "ui.opened" && ev.Topic != "ui.idle" {
-		return
-	}
-	var p contract.UIPresence
-	if err := json.Unmarshal(ev.Payload, &p); err != nil {
-		logError(ev.Topic, err)
-		return
-	}
-	w.setPresent(p.Workspace, ev.Topic == "ui.opened")
-	if ev.Topic == "ui.opened" {
-		logError("render "+p.Workspace, w.renderNow(ctx, p.Workspace))
+	workspaceID, redraw, err := w.painter.Event(ev)
+	logError(ev.Topic, err)
+	if redraw {
+		logError("render "+workspaceID, w.renderNow(ctx, workspaceID))
 	}
 }
 
 func (w *wiki) renderAll(ctx context.Context) {
-	for _, id := range w.presentIDs() {
+	for _, id := range w.painter.PresentIDs() {
 		logError("render "+id, w.renderNow(ctx, id))
 	}
 }
@@ -157,12 +119,12 @@ func (w *wiki) renderNow(ctx context.Context, workspaceID string) error {
 	}
 	if len(ws.Folders) == 0 {
 		w.publishActivities(ctx, workspaceID, nil)
-		w.pageShown(ctx, u, pageEvent{Workspace: workspaceID})
-		if err := w.push(ctx, u, workspaceID, sidebarSlot, sdui.Empty(noFoldersText)); err != nil {
+		w.pageShown(ctx, u, wikiapi.Page{Workspace: workspaceID})
+		if err := w.painter.Push(ctx, w.h, workspaceID, sidebarSlot, sdui.Empty(noFoldersText)); err != nil {
 			return err
 		}
-		w.dropViews(ctx, u, workspaceID, nil)
-		return w.push(ctx, u, workspaceID, mainSlot, sdui.Empty(noFoldersText))
+		logError("drop view", w.painter.DropGoneViews(ctx, w.h, workspaceID, slots.Views{}))
+		return w.painter.Push(ctx, w.h, workspaceID, mainSlot, sdui.Empty(noFoldersText))
 	}
 	w.mu.Lock()
 	selected, query, notes, history, change, collapsed, opening := u.selected, u.query, u.agentNotes, u.history, u.change, maps.Clone(u.collapsed), u.opening
@@ -201,7 +163,7 @@ func (w *wiki) renderNow(ctx context.Context, workspaceID string) error {
 		current, ok = newest(all)
 	}
 	m := mainData{Home: ws.Home}
-	shown := pageEvent{Workspace: workspaceID}
+	shown := wikiapi.Page{Workspace: workspaceID}
 	if ok {
 		d.Selected = pageID(current.Project, current.Page.Path)
 		shown.Page, shown.Title = d.Selected, current.Page.Title
@@ -217,10 +179,10 @@ func (w *wiki) renderNow(ctx context.Context, workspaceID string) error {
 	d.New = newToYou(all, read)
 	w.settleSelection(u, selected, d.Selected)
 	w.pageShown(ctx, u, shown)
-	if err := w.push(ctx, u, workspaceID, sidebarSlot, sidebarView(d)); err != nil {
+	if err := w.painter.Push(ctx, w.h, workspaceID, sidebarSlot, sidebarView(d)); err != nil {
 		return err
 	}
-	if err := w.push(ctx, u, workspaceID, mainSlot, mainView(m)); err != nil {
+	if err := w.painter.Push(ctx, w.h, workspaceID, mainSlot, mainView(m)); err != nil {
 		return err
 	}
 	return w.renderViews(ctx, u, viewsFrame{ws: ws, projects: projects, stores: stores, all: all, listed: d.Projects, selected: d.Selected, history: history, change: change, collapse: collapsed, find: f})
@@ -394,27 +356,6 @@ func scope(ws contract.Workspace, projects []wikiroot.Project) func(string) bool
 		path = gitrepo.Canonical(filepath.Clean(path))
 		return slices.ContainsFunc(roots, func(root string) bool { return gitrepo.Within(path, root) })
 	}
-}
-
-func (w *wiki) push(ctx context.Context, u *workspaceUI, workspaceID, slot string, n sdui.Node) error {
-	raw, err := json.Marshal(n)
-	if err != nil {
-		return err
-	}
-	sum := sha256.Sum256(raw)
-	w.mu.Lock()
-	same := u.sent[slot] == sum
-	w.mu.Unlock()
-	if same {
-		return nil
-	}
-	if _, err := w.h.Render(ctx, workspaceID, slot, n); err != nil {
-		return err
-	}
-	w.mu.Lock()
-	u.sent[slot] = sum
-	w.mu.Unlock()
-	return nil
 }
 
 func (w *wiki) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
@@ -685,7 +626,7 @@ func locate(projects []wikiroot.Project, abs string) (wikiroot.Project, string, 
 }
 
 func (w *wiki) renderOthers(ctx context.Context, workspaceID string) {
-	for _, id := range w.presentIDs() {
+	for _, id := range w.painter.PresentIDs() {
 		if id != workspaceID {
 			logError("render "+id, w.renderNow(ctx, id))
 		}
@@ -706,7 +647,7 @@ func (w *wiki) poll(ctx context.Context) {
 }
 
 func (w *wiki) pollOnce(ctx context.Context) {
-	for _, id := range w.presentIDs() {
+	for _, id := range w.painter.PresentIDs() {
 		if !w.looking(ctx, id) {
 			continue
 		}

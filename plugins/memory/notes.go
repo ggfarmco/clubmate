@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/memoryapi"
 )
 
 const (
@@ -35,17 +36,7 @@ var (
 	errNoteAgent   = errors.New("invalid_params: an agent id is letters, digits, _ and -")
 )
 
-type Note struct {
-	ID         string    `json:"id"`
-	Text       string    `json:"text"`
-	Source     string    `json:"source,omitempty"`
-	Run        string    `json:"run,omitempty"`
-	At         time.Time `json:"at"`
-	New        bool      `json:"new,omitempty"`
-	Prev       string    `json:"prev,omitempty"`
-	PrevSource string    `json:"prevSource,omitempty"`
-	PrevRun    string    `json:"prevRun,omitempty"`
-}
+type Note = memoryapi.Note
 
 type noteOp struct {
 	Agent string `json:"agent"`

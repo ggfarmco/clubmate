@@ -14,6 +14,7 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/pkg/apns"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestQuietDecisionHoldsForLiveAndReplay(t *testing.T) {
@@ -209,7 +210,7 @@ func (p *testPresence) inputSince(t time.Time) bool {
 
 func TestUnseenDoneGoesWithSoundOnceAwayAndSeenOnesAreDropped(t *testing.T) {
 	wentOn := func(f *fixture, _ *testPresence) {
-		f.srv.quiet.resolved(context.Background(), agentsChanged{Session: "agt_1", Kind: changeResolved, RequestKind: requestEnd})
+		f.srv.quiet.resolved(context.Background(), agentsapi.Changed{Session: "agt_1", Kind: changeResolved, RequestKind: requestEnd})
 	}
 	for _, tc := range []struct {
 		name   string

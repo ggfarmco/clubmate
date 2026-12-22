@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -15,10 +14,6 @@ import (
 
 const viewPrefix = "backlog.view/"
 
-func viewSlot(local string) string {
-	return viewPrefix + local
-}
-
 func viewsOf(ids []string) []string {
 	var out []string
 	for _, local := range contract.LocalIDs(ids, sectionID) {
@@ -27,28 +22,6 @@ func viewsOf(ids []string) []string {
 		}
 	}
 	return out
-}
-
-func (b *backlog) setViews(workspaceID string, screen contract.UIScreen) bool {
-	front, behind := viewsOf(screen.Views), viewsOf(screen.ViewsBehind)
-	w := b.workspace(workspaceID)
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if slices.Equal(w.views, front) && slices.Equal(w.behind, behind) {
-		return false
-	}
-	w.views, w.behind = front, behind
-	return true
-}
-
-func (b *backlog) screenEvent(ctx context.Context, payload json.RawMessage) {
-	var screen contract.UIScreen
-	if err := json.Unmarshal(payload, &screen); err != nil || screen.Workspace == "" {
-		return
-	}
-	if b.setViews(screen.Workspace, screen) {
-		b.render(ctx, screen.Workspace)
-	}
 }
 
 func (b *backlog) fromView(w *workspaceUI, ev pluginsdk.UIEvent) pluginsdk.UIEvent {
@@ -72,15 +45,9 @@ func (b *backlog) fromView(w *workspaceUI, ev pluginsdk.UIEvent) pluginsdk.UIEve
 }
 
 func (b *backlog) renderViews(ctx context.Context, w *workspaceUI, workspaceID string, tasks []Task, byID map[int]Task, detailOf func(*Task, int, int) detail, rows rowInfo, pages map[string]int, rev int) error {
-	b.mu.Lock()
-	front, behind := slices.Clone(w.views), slices.Clone(w.behind)
-	b.mu.Unlock()
-	keep := map[string]bool{}
-	for _, local := range append(slices.Clone(front), behind...) {
-		keep[viewSlot(local)] = true
-	}
+	views := b.painter.Views(workspaceID)
 	var errs []error
-	for _, local := range front {
+	for _, local := range views.Front {
 		var node sdui.Node
 		if n, ok := strings.CutPrefix(local, taskLocal); ok {
 			id, _ := strconv.Atoi(n)
@@ -98,26 +65,10 @@ func (b *backlog) renderViews(ctx context.Context, w *workspaceUI, workspaceID s
 			inStatus := slices.DeleteFunc(slices.Clone(tasks), func(t Task) bool { return t.Status != status })
 			node = sidebarView(inStatus, rows, "", map[string]bool{}, pages, rev, "", "", false)
 		}
-		if err := b.push(ctx, w, workspaceID, viewSlot(local), node); err != nil {
+		if err := b.painter.Push(ctx, b.h, workspaceID, b.painter.Slot(local), node); err != nil {
 			errs = append(errs, err)
 		}
 	}
-	b.dropViews(ctx, w, workspaceID, keep)
+	logError("drop view", b.painter.DropGoneViews(ctx, b.h, workspaceID, views))
 	return errors.Join(errs...)
-}
-
-func (b *backlog) dropViews(ctx context.Context, w *workspaceUI, workspaceID string, keep map[string]bool) {
-	b.mu.Lock()
-	var gone []string
-	for slot := range w.sent {
-		if strings.HasPrefix(slot, viewPrefix) && !keep[slot] {
-			gone = append(gone, slot)
-			delete(w.sent, slot)
-		}
-	}
-	b.mu.Unlock()
-	slices.Sort(gone)
-	for _, slot := range gone {
-		logError("drop view", b.h.DropSlot(ctx, workspaceID, slot))
-	}
 }

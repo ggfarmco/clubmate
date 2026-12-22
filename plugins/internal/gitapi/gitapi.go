@@ -1,0 +1,61 @@
+package gitapi
+
+import "time"
+
+type WorktreeState struct {
+	Path     string   `json:"path"`
+	Dirty    int      `json:"dirty"`
+	Unpushed int      `json:"unpushed"`
+	Ignored  int      `json:"ignored"`
+	Secrets  []string `json:"secrets,omitempty"`
+	Orphans  int      `json:"orphans"`
+	Nested   int      `json:"nested"`
+	Tip      string   `json:"tip,omitempty"`
+	Merged   bool     `json:"merged"`
+	Landed   bool     `json:"landed"`
+	Remote   bool     `json:"remote"`
+	Locked   bool     `json:"locked,omitempty"`
+	LockWhy  string   `json:"lockWhy,omitempty"`
+	Error    string   `json:"error,omitempty"`
+}
+
+type FoundRepos struct {
+	Path    string      `json:"path"`
+	Repo    bool        `json:"repo"`
+	Repos   []FoundRepo `json:"repos"`
+	Partial bool        `json:"partial"`
+}
+
+type FoundRepo struct {
+	Path       string    `json:"path"`
+	Name       string    `json:"name"`
+	LastCommit time.Time `json:"lastCommit,omitzero"`
+}
+
+type HooksState struct {
+	Repo       string       `json:"repo"`
+	NeedsTrust bool         `json:"needsTrust"`
+	Changed    []string     `json:"changed"`
+	Scripts    []HookScript `json:"scripts"`
+}
+
+type HookScript struct {
+	Event   string   `json:"event"`
+	Path    string   `json:"path"`
+	Legacy  bool     `json:"legacy"`
+	Trusted bool     `json:"trusted"`
+	LastRun *HookRun `json:"lastRun"`
+}
+
+type HookRun struct {
+	At     time.Time `json:"at"`
+	Status string    `json:"status"`
+	Tail   string    `json:"tail,omitempty"`
+}
+
+type LocalHookArgs struct {
+	Workspace string            `json:"workspace"`
+	Event     string            `json:"event"`
+	Dir       string            `json:"dir"`
+	Env       map[string]string `json:"env"`
+}

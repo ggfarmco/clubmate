@@ -66,17 +66,6 @@ func Find(configDir, sessionID string) (string, error) {
 	return matches[0], nil
 }
 
-func ConfigDir() string {
-	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
-		return dir
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, ".claude")
-}
-
 func (r *Reader) Read() (Context, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

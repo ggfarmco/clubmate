@@ -6,11 +6,12 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"clubmate/plugins/internal/environ"
 )
 
 const (
@@ -62,7 +63,7 @@ func Run(ctx context.Context, s Spec) (Result, error) {
 	var out tailBuffer
 	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", string(s.Data), s.Name)
 	cmd.Dir = s.Dir
-	cmd.Env = Env(without(os.Environ(), s.DropEnv), s.Env)
+	cmd.Env = Env(environ.Drop(os.Environ(), s.DropEnv...), s.Env)
 	cmd.Stdout, cmd.Stderr = &out, &out
 	head := headBuffer{most: s.MaxStdout}
 	if s.MaxStdout > 0 {
@@ -107,13 +108,6 @@ func Env(base []string, extra map[string]string) []string {
 		out = append(out, k+"="+v)
 	}
 	return out
-}
-
-func without(env, names []string) []string {
-	return slices.DeleteFunc(env, func(kv string) bool {
-		name, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(names, name)
-	})
 }
 
 func (b *headBuffer) Write(p []byte) (int, error) {

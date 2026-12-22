@@ -8,6 +8,7 @@ import (
 var ErrWorkspaceDeleting = errors.New("the workspace is being removed")
 
 const (
+	CodeNotFound          = -32004
 	CodePluginUnavailable = -32012
 	CodePluginError       = -32013
 )

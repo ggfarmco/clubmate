@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/internal/secretmask"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -58,7 +59,7 @@ func (p *plugin) maskTextCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any
 	if err := pluginOnly(cmd, viaMemory); err != nil && !isUser(cmd) {
 		return nil, err
 	}
-	var in secretsapi.MaskText
+	var in contract.MaskedText
 	if err := decode(cmd.Args, &in); err != nil {
 		return nil, err
 	}
@@ -67,7 +68,7 @@ func (p *plugin) maskTextCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any
 		return nil, errNoMask
 	}
 	text, names := m.Mask(in.Text)
-	return secretsapi.MaskText{Text: text, Names: names, Values: p.maskedCount()}, nil
+	return contract.MaskedText{Text: text, Names: names, Values: p.maskedCount()}, nil
 }
 
 func (p *plugin) maskFileCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
@@ -111,36 +112,36 @@ func (p *plugin) reportFile(path string) (string, error) {
 	return full, nil
 }
 
-func maskFile(ctx context.Context, m *secretmask.Masker, path string) (secretsapi.MaskFile, error) {
+func maskFile(ctx context.Context, m *secretmask.Masker, path string) (contract.MaskedFile, error) {
 	in, err := os.Open(path)
 	if err != nil {
-		return secretsapi.MaskFile{}, fmt.Errorf("mask a report file: %w", err)
+		return contract.MaskedFile{}, fmt.Errorf("mask a report file: %w", err)
 	}
 	defer in.Close()
 	out, err := os.CreateTemp(filepath.Dir(path), ".mask-")
 	if err != nil {
-		return secretsapi.MaskFile{}, fmt.Errorf("mask a report file: %w", err)
+		return contract.MaskedFile{}, fmt.Errorf("mask a report file: %w", err)
 	}
 	defer os.Remove(out.Name())
 	defer out.Close()
 	names, text, err := maskCopy(ctx, m, in, out)
 	if err != nil {
-		return secretsapi.MaskFile{}, fmt.Errorf("mask a report file: %w", err)
+		return contract.MaskedFile{}, fmt.Errorf("mask a report file: %w", err)
 	}
 	fi, err := in.Stat()
 	if err != nil {
-		return secretsapi.MaskFile{}, fmt.Errorf("mask a report file: %w", err)
+		return contract.MaskedFile{}, fmt.Errorf("mask a report file: %w", err)
 	}
 	if !text || len(names) == 0 {
-		return secretsapi.MaskFile{Bytes: fi.Size(), Names: names, Skipped: !text}, nil
+		return contract.MaskedFile{Bytes: fi.Size(), Names: names, Skipped: !text}, nil
 	}
 	if fi, err = out.Stat(); err == nil {
 		err = errors.Join(out.Close(), os.Rename(out.Name(), path))
 	}
 	if err != nil {
-		return secretsapi.MaskFile{}, fmt.Errorf("mask a report file: %w", err)
+		return contract.MaskedFile{}, fmt.Errorf("mask a report file: %w", err)
 	}
-	return secretsapi.MaskFile{Bytes: fi.Size(), Names: names}, nil
+	return contract.MaskedFile{Bytes: fi.Size(), Names: names}, nil
 }
 
 func maskCopy(ctx context.Context, m *secretmask.Masker, in io.Reader, out io.Writer) ([]string, bool, error) {
@@ -265,8 +266,8 @@ func (p *plugin) notifyLeak(ctx context.Context, in secretsapi.LeakArgs, names [
 	if in.Surface == secretsapi.SurfaceMessage {
 		message = fmt.Sprintf(leakMessage, shown, shown)
 	}
-	args := map[string]any{"workspaceId": in.Workspace, "session": in.Session, "title": leakTitle, "message": message, "kind": "info", "source": "secrets"}
-	logError("notify about a masked value", p.h.Call(ctx, "notify.post", args, nil))
+	note := contract.Notification{WorkspaceID: in.Workspace, Session: in.Session, Title: leakTitle, Message: message, Kind: "info", Source: "secrets"}
+	logError("notify about a masked value", p.h.Call(ctx, "notify.post", note, nil))
 }
 
 func (p *plugin) pruneLeaks(ctx context.Context) {

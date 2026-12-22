@@ -42,3 +42,12 @@ func PluginErrorOf(err error) (PluginError, bool) {
 	}
 	return pe, true
 }
+
+func Down(err error) bool {
+	rpcErr, ok := errors.AsType[*jsonrpc2.Error](err)
+	if !ok {
+		return false
+	}
+	reason := contract.ReasonIn(rpcErr.Data)
+	return rpcErr.Code == contract.CodePluginUnavailable && reason != contract.ReasonUnknown || rpcErr.Code == contract.CodeNotFound && reason != contract.ReasonStale
+}

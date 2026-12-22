@@ -61,14 +61,6 @@ type sender interface {
 	Send(ctx context.Context, env, deviceToken string, p apns.Push) (apns.Reply, error)
 }
 
-type pushRequest struct {
-	Token       string          `json:"token"`
-	Environment string          `json:"environment"`
-	Type        string          `json:"type"`
-	CollapseID  string          `json:"collapseID"`
-	Payload     json.RawMessage `json:"payload"`
-}
-
 type limiter struct {
 	rate  float64
 	burst float64
@@ -125,12 +117,12 @@ func (r *relay) push(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "too many pushes", http.StatusTooManyRequests)
 		return
 	}
-	var p pushRequest
+	var p apns.RelayRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, maxRequest)).Decode(&p); err != nil {
 		http.Error(w, "bad request body", http.StatusBadRequest)
 		return
 	}
-	if err := p.validate(); err != nil {
+	if err := validate(p); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -155,7 +147,7 @@ func (r *relay) push(w http.ResponseWriter, req *http.Request) {
 	_ = json.NewEncoder(w).Encode(reply)
 }
 
-func (p pushRequest) validate() error {
+func validate(p apns.RelayRequest) error {
 	if p.Token == "" || !apns.ValidDeviceToken(p.Token) {
 		return errBadDeviceToken
 	}

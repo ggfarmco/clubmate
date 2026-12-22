@@ -100,19 +100,6 @@ type PermissionOption struct {
 	Kind     string `json:"kind"`
 }
 
-type agentSession struct {
-	agentsapi.Session
-	Kind           string     `json:"kind,omitempty"`
-	Asks           bool       `json:"asks"`
-	Question       string     `json:"question"`
-	NeedsYou       bool       `json:"needsYou"`
-	NeedsYouSince  *time.Time `json:"needsYouSince"`
-	UpdatedAt      time.Time  `json:"updatedAt"`
-	PendingSummary *struct {
-		Text string `json:"text"`
-	} `json:"pendingSummary"`
-}
-
 type transcript struct {
 	Entries []transcriptEntry `json:"entries"`
 }
@@ -169,11 +156,11 @@ func resolve(ctx context.Context, h host, workspace string, p Pointer) (Context,
 		errs = append(errs, fmt.Errorf("worktrees: %w", err))
 	}
 	c.Workspace.Branches = branches(worktrees)
-	var sessions []agentSession
+	var sessions []agentsapi.Session
 	if err := h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &sessions); err != nil {
 		errs = append(errs, fmt.Errorf("agent sessions: %w", err))
 	}
-	sessions = slices.DeleteFunc(sessions, func(s agentSession) bool { return s.Kind != "" })
+	sessions = slices.DeleteFunc(sessions, func(s agentsapi.Session) bool { return s.Kind != "" })
 	for _, s := range sessions {
 		if s.NeedsYou && !s.Closed() && len(c.NeedsYou) < maxSessions {
 			c.NeedsYou = append(c.NeedsYou, brief(s))
@@ -234,8 +221,8 @@ func hintWords(c Context) string {
 	return hint[:max(cut, 0)]
 }
 
-func sessionInfo(ctx context.Context, h host, workspace string, sessions []agentSession, sid string) (*SessionInfo, error) {
-	i := slices.IndexFunc(sessions, func(s agentSession) bool { return s.ID == sid })
+func sessionInfo(ctx context.Context, h host, workspace string, sessions []agentsapi.Session, sid string) (*SessionInfo, error) {
+	i := slices.IndexFunc(sessions, func(s agentsapi.Session) bool { return s.ID == sid })
 	if i < 0 {
 		return nil, nil
 	}
@@ -262,7 +249,7 @@ func sessionInfo(ctx context.Context, h host, workspace string, sessions []agent
 	return info, nil
 }
 
-func fallbackSelection(slots []slotView, section string, sessions []agentSession) Selection {
+func fallbackSelection(slots []slotView, section string, sessions []agentsapi.Session) Selection {
 	if section != sectionAgents && section != sectionBacklog {
 		return Selection{}
 	}
@@ -274,7 +261,7 @@ func fallbackSelection(slots []slotView, section string, sessions []agentSession
 	if agentsapi.Valid(selected) {
 		return Selection{Session: selected}
 	}
-	var oldest *agentSession
+	var oldest *agentsapi.Session
 	for i, s := range sessions {
 		if !s.NeedsYou || s.NeedsYouSince == nil {
 			continue
@@ -377,21 +364,21 @@ func branches(worktrees []worktree) []string {
 	return list
 }
 
-func briefSessions(sessions []agentSession, selected string, now time.Time) []SessionBrief {
-	var active []agentSession
-	var picked *agentSession
+func briefSessions(sessions []agentsapi.Session, selected string, now time.Time) []SessionBrief {
+	var active []agentsapi.Session
+	var picked *agentsapi.Session
 	for i, s := range sessions {
 		switch {
 		case s.ID == selected:
 			picked = &sessions[i]
 		case s.Closed():
-		case s.busy(), now.Sub(s.UpdatedAt) < recentSession:
+		case busy(s), now.Sub(s.UpdatedAt) < recentSession:
 			active = append(active, s)
 		}
 	}
-	slices.SortStableFunc(active, func(a, b agentSession) int {
-		if a.busy() != b.busy() {
-			if a.busy() {
+	slices.SortStableFunc(active, func(a, b agentsapi.Session) int {
+		if busy(a) != busy(b) {
+			if busy(a) {
 				return -1
 			}
 			return 1
@@ -408,11 +395,11 @@ func briefSessions(sessions []agentSession, selected string, now time.Time) []Se
 	return list
 }
 
-func (s agentSession) busy() bool {
+func busy(s agentsapi.Session) bool {
 	return s.Status == statusRunning || s.Status == statusWaiting || s.NeedsYou
 }
 
-func brief(s agentSession) SessionBrief {
+func brief(s agentsapi.Session) SessionBrief {
 	b := SessionBrief{ID: s.ID, Title: s.Title, Status: s.Status}
 	if s.PendingSummary != nil {
 		b.Waiting = s.PendingSummary.Text

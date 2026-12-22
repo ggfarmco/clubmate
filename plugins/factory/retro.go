@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -640,12 +641,12 @@ func (a *app) postRetro(ctx context.Context, ws, run string) error {
 	}
 	postCtx, cancel := context.WithTimeout(ctx, notifyTimeout)
 	defer cancel()
-	req := map[string]any{
-		"workspaceId": ws,
-		"title":       notifyTitle,
-		"kind":        notifyKind,
-		"message":     retroMessage(c, changedNotes(batches[i])),
-		"open":        map[string]string{"section": factorySection, "page": cardPage(c.ID)},
+	req := contract.Notification{
+		WorkspaceID: ws,
+		Title:       notifyTitle,
+		Kind:        notifyKind,
+		Message:     retroMessage(c, changedNotes(batches[i])),
+		Open:        &contract.NotificationOpen{Section: factorySection, Page: cardPage(c.ID)},
 	}
 	if err := a.host.Call(postCtx, notifyPostMethod, req, nil); err != nil {
 		return fmt.Errorf("notify: %w", err)
@@ -690,7 +691,7 @@ func (a *app) workedOn(ws string, c Card) []Agent {
 	if cl, ok := a.store.claim(ws, c.ID); ok {
 		seen[cl.Agent] = true
 	}
-	for _, p := range a.store.pastOf(ws, c.ID) {
+	for _, p := range a.store.pastRuns(ws, c.ID) {
 		seen[p.Agent] = true
 	}
 	for _, e := range a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)) {
@@ -708,7 +709,7 @@ func (a *app) workedOn(ws string, c Card) []Agent {
 func (a *app) lastCardOf(ws string, agent Address) (string, bool) {
 	var best Card
 	for _, c := range a.store.cards(ws, "") {
-		worked := slices.ContainsFunc(a.store.pastOf(ws, c.ID), func(p pastRun) bool { return p.Agent == agent })
+		worked := slices.ContainsFunc(a.store.pastRuns(ws, c.ID), func(p pastRun) bool { return p.Agent == agent })
 		if cl, ok := a.store.claim(ws, c.ID); ok && cl.Agent == agent {
 			worked = true
 		}
@@ -922,16 +923,6 @@ func (s *store) mutateAgents(ctx context.Context, ws string, ids []string, retro
 	}
 	s.touched(ws, "", "")
 	return out, nil
-}
-
-func (s *store) pastOf(ws, card string) []pastRun {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	st := s.state[ws]
-	if st == nil {
-		return nil
-	}
-	return slices.Clone(st.past[card])
 }
 
 func (s *store) agentOfRun(ws, run string) (Address, bool) {

@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -19,6 +18,7 @@ import (
 	"unicode"
 
 	"clubmate/pkg/contract"
+	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -293,7 +293,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.status(), nil
 	case "remote.enable":
 		var args enableArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		if err := a.setEnabled(ctx, args.Enabled); err != nil {
@@ -302,7 +302,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.status(), nil
 	case "remote.set-port":
 		var args portArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		if err := a.setPort(ctx, args.Port); err != nil {
@@ -311,7 +311,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.status(), nil
 	case "remote.set-colour":
 		var args colourArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		if _, err := a.ident.setColour(ctx, args.Colour); err != nil {
@@ -320,7 +320,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.status(), nil
 	case "remote.set-name":
 		var args nameArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		if _, err := a.ident.setName(ctx, args.Name); err != nil {
@@ -329,7 +329,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.status(), nil
 	case "remote.set-title-bar-colour":
 		var args enableArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		if err := a.setTitleBar(ctx, args.Enabled); err != nil {
@@ -364,13 +364,13 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.devices(), nil
 	case "remote.revoke":
 		var args revokeArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return nil, a.srv.revoke(ctx, args.Device)
 	case "remote.push":
 		var args pushArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		a.mu.Lock()
@@ -381,7 +381,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.srv.pushCommand(ctx, cmd.WorkspaceID, enabled, args)
 	case "remote.set-push-relay":
 		var args pushRelayArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		if err := a.setPushRelay(ctx, args); err != nil {
@@ -390,7 +390,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.status(), nil
 	case "remote.set-tunnel":
 		var args tunnelArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		if err := a.tun.configure(ctx, args.On); err != nil {
@@ -404,13 +404,13 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.status(), nil
 	case "remote.report-upload":
 		var args reportUploadArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return a.rep.upload(ctx, args.Path)
 	case "remote.set-report-inbox":
 		var args relayArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return nil, a.rep.setInbox(ctx, args.URL, args.Token)
@@ -419,7 +419,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 			return nil, fmt.Errorf("%w: %s", errUnknownCommand, cmd.ID)
 		}
 		var args metricsReadArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return a.rep.readMetrics(ctx, args)
@@ -427,7 +427,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.rep.fetch(ctx)
 	case "remote.reports-done":
 		var args reportsDoneArgs
-		if err := decodeArgs(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return nil, a.rep.done(args.IDs)
@@ -830,7 +830,7 @@ func (a *app) devices() []deviceView {
 	list := a.srv.devices.list()
 	out := make([]deviceView, 0, len(list))
 	for _, d := range list {
-		out = append(out, deviceView{ID: d.ID, Name: d.Name, Model: d.Model, PairedAt: wireTime(d.PairedAt), LastSeen: wireTime(d.LastSeen), Connected: a.srv.hub.connected(d.ID), Path: a.srv.hub.path(d.ID), Push: d.PushToken != "", Macs: nonNil(d.Macs), App: d.App})
+		out = append(out, deviceView{ID: d.ID, Name: d.Name, Model: d.Model, PairedAt: wireTime(d.PairedAt), LastSeen: wireTime(d.LastSeen), Connected: a.srv.hub.connected(d.ID), Path: a.srv.hub.path(d.ID), Push: d.PushToken != "", Macs: lists.NonNil(d.Macs), App: d.App})
 	}
 	return out
 }
@@ -888,22 +888,8 @@ func resumeAfter(lastSeq int64) int64 {
 	return lastSeq
 }
 
-func nonNil[T any](s []T) []T {
-	if s == nil {
-		return []T{}
-	}
-	return s
-}
-
 func wireTime(t time.Time) time.Time {
 	return t.UTC().Truncate(time.Second)
-}
-
-func decodeArgs(raw json.RawMessage, v any) error {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil
-	}
-	return json.Unmarshal(raw, v)
 }
 
 func logf(format string, args ...any) {

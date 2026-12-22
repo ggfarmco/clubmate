@@ -54,7 +54,7 @@ func (p *plugin) signCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, er
 	if err := decode(cmd.Args, &in); err != nil {
 		return nil, err
 	}
-	if cmd.Via != "" && cmd.Via != viaCore {
+	if cmd.Via != "" && cmd.Via != pluginsdk.ViaCore {
 		return nil, errPluginOnly
 	}
 	c := caller{Kind: secretsapi.CallerSession, ID: cmd.Caller, Session: cmd.Caller, Workspace: cmd.WorkspaceID}

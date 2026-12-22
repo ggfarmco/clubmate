@@ -187,9 +187,9 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	}
 	if args.ScribeKey != nil {
 		if newKey == "" {
-			err = v.keys.remove(ctx)
+			err = v.keys.Remove(ctx)
 		} else {
-			err = v.keys.save(ctx, newKey)
+			err = v.keys.Save(ctx, newKey)
 		}
 		if err != nil {
 			return settingsResult{}, err
@@ -597,7 +597,7 @@ func (v *voice) loadSettings(ctx context.Context) (settings, string, error) {
 		return settings{}.withDefaults(), "", err
 	}
 	s = s.withDefaults()
-	key, err := v.keys.load(ctx)
+	key, err := v.keys.Load(ctx)
 	if errors.Is(err, errNoKey) {
 		err = nil
 	}

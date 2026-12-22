@@ -28,7 +28,6 @@ const (
 
 	utterancePrefix = "vu"
 	gateClient      = "client"
-	viaRemote       = "remote"
 	bytesPerSecond  = 16000 * 2
 	maxAudioBytes   = 60 * bytesPerSecond
 	minAudioBytes   = bytesPerSecond / 2

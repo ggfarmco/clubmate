@@ -65,7 +65,7 @@ type Rev struct {
 type OpenOpts struct {
 	Owner       string
 	Env         sdui.Env
-	Caps        *Caps
+	Caps        *sdui.Caps
 	Have        string
 	Windows     map[string]Window
 	MinInterval time.Duration
@@ -126,7 +126,7 @@ type screenInstance struct {
 
 type envView struct {
 	env   sdui.Env
-	caps  *Caps
+	caps  *sdui.Caps
 	users int
 
 	mu       sync.Mutex
@@ -619,10 +619,10 @@ func (v *envView) of(tree *sdui.Keyed) *sdui.Keyed {
 	return v.to
 }
 
-func envViewKey(env sdui.Env, caps *Caps) string {
+func envViewKey(env sdui.Env, caps *sdui.Caps) string {
 	raw, _ := json.Marshal(struct {
-		Env  sdui.Env `json:"env"`
-		Caps *Caps    `json:"caps"`
+		Env  sdui.Env   `json:"env"`
+		Caps *sdui.Caps `json:"caps"`
 	}{env, caps})
 	return string(raw)
 }

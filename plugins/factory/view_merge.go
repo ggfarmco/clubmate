@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -385,7 +386,7 @@ func (a *app) waitingSentence(ws string, b Board, m mergeAt, now, next mergeSett
 	for _, c := range cards {
 		numbers = append(numbers, "#"+strconv.Itoa(c.Number))
 	}
-	names, n, kept := joinNames(numbers), len(cards), ""
+	names, n, kept := texts.And(numbers), len(cards), ""
 	if added := slices.DeleteFunc(slices.Clone(next.Risk), func(r RiskRule) bool { return slices.Contains(now.Risk, r) }); len(added) > 0 {
 		kept = " " + keptText(added)
 	}
@@ -436,10 +437,10 @@ func rulesText(rules []RiskRule) string {
 	}
 	var parts []string
 	if len(paths) > 0 {
-		parts = append(parts, "cards that change "+joinNames(paths))
+		parts = append(parts, "cards that change "+texts.And(paths))
 	}
 	if len(marks) > 0 {
-		parts = append(parts, "cards that an agent marks "+joinNames(marks))
+		parts = append(parts, "cards that an agent marks "+texts.And(marks))
 	}
 	return strings.Join(parts, " and ")
 }

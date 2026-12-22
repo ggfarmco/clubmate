@@ -32,17 +32,9 @@ const (
 	maxStdin        = 64 << 10
 )
 
-type notifyRequest struct {
-	WorkspaceID string `json:"workspaceId"`
-	Session     string `json:"session,omitempty"`
-	Title       string `json:"title,omitempty"`
-	Message     string `json:"message"`
-	Kind        string `json:"kind"`
-}
-
 func (a *app) notifyCmd() *cobra.Command {
 	var (
-		req   notifyRequest
+		req   contract.Notification
 		quiet bool
 	)
 	cmd := &cobra.Command{
@@ -71,7 +63,7 @@ func (a *app) notifyCmd() *cobra.Command {
 	return cmd
 }
 
-func (a *app) notify(cmd *cobra.Command, req notifyRequest, args []string) (notifyResult, error) {
+func (a *app) notify(cmd *cobra.Command, req contract.Notification, args []string) (notifyResult, error) {
 	if !notify.ValidKind(req.Kind) {
 		return notifyResult{}, fmt.Errorf("unknown kind %q (want one of %s)", req.Kind, strings.Join(notify.Kinds, ", "))
 	}

@@ -32,6 +32,7 @@ import (
 	"clubmate/pkg/apns"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/tunnel"
+	"clubmate/plugins/internal/keychain"
 )
 
 const (
@@ -275,7 +276,7 @@ func TestPushReplyGoneCancelsTheStream(t *testing.T) {
 	s := newSessions(http.NotFoundHandler(), http.DefaultClient, time.Now)
 	s.add("ch_test", nil, false)
 	id := [tunnel.IDSize]byte{1}
-	_, ctx, done := s.begin(t.Context(), reqFrame{ID: hex.EncodeToString(id[:]), Ch: "ch_test"})
+	_, ctx, done := s.begin(t.Context(), tunnel.ReqFrame{ID: hex.EncodeToString(id[:]), Ch: "ch_test"})
 	defer done()
 
 	require.NoError(t, s.pushes.add(t.Context(), macConn{base: tr.ts.URL, token: testMacToken}, false, tunnel.PushItem{Kind: tunnel.PushData, ID: id, Data: []byte("x")}))
@@ -301,7 +302,7 @@ func TestPushBatchRefusedAsBusyIsSentAgain(t *testing.T) {
 	s := newSessions(http.NotFoundHandler(), http.DefaultClient, time.Now)
 	s.add("ch_test", nil, false)
 	id := [tunnel.IDSize]byte{1}
-	_, ctx, done := s.begin(t.Context(), reqFrame{ID: hex.EncodeToString(id[:]), Ch: "ch_test"})
+	_, ctx, done := s.begin(t.Context(), tunnel.ReqFrame{ID: hex.EncodeToString(id[:]), Ch: "ch_test"})
 	defer done()
 	item := tunnel.PushItem{Kind: tunnel.PushData, ID: id, Data: []byte("x")}
 
@@ -450,14 +451,14 @@ func TestKeychainStoreKeepsTheKeyOffTheCommandLine(t *testing.T) {
 		t.Skip("set CLUBMATE_TEST_KEYCHAIN=1 to run against a temporary keychain")
 	}
 	dir := t.TempDir()
-	keychain := filepath.Join(dir, "test.keychain-db")
-	security(t, "create-keychain", "-p", "pw", keychain)
-	t.Cleanup(func() { _ = exec.Command(securityBin, "delete-keychain", keychain).Run() })
-	security(t, "unlock-keychain", "-p", "pw", keychain)
+	chain := filepath.Join(dir, "test.keychain-db")
+	security(t, "create-keychain", "-p", "pw", chain)
+	t.Cleanup(func() { _ = exec.Command(keychain.SecurityBin, "delete-keychain", chain).Run() })
+	security(t, "unlock-keychain", "-p", "pw", chain)
 	argv := filepath.Join(dir, "argv.log")
 	wrapper := filepath.Join(dir, "security")
-	require.NoError(t, os.WriteFile(wrapper, []byte("#!/bin/sh\necho \"$@\" >> '"+argv+"'\nexec "+securityBin+" \"$@\"\n"), 0o700))
-	ks := keychainStore{bin: wrapper, account: "test-install", keychain: keychain}
+	require.NoError(t, os.WriteFile(wrapper, []byte("#!/bin/sh\necho \"$@\" >> '"+argv+"'\nexec "+keychain.SecurityBin+" \"$@\"\n"), 0o700))
+	ks := keychainStore{bin: wrapper, account: "test-install", keychain: chain}
 
 	_, missing := ks.load(t.Context())
 	made, err := loadOrCreateKey(t.Context(), ks)
@@ -475,7 +476,7 @@ func TestKeychainStoreKeepsTheKeyOffTheCommandLine(t *testing.T) {
 
 func security(t *testing.T, args ...string) {
 	t.Helper()
-	out, err := exec.Command(securityBin, args...).CombinedOutput()
+	out, err := exec.Command(keychain.SecurityBin, args...).CombinedOutput()
 	require.NoError(t, err, string(out))
 }
 

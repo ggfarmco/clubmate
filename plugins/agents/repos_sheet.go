@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -51,23 +52,10 @@ const (
 
 var errReposUser = errors.New("only the user adds repos from a folder")
 
-type reposFound struct {
-	Path    string      `json:"path"`
-	Repo    bool        `json:"repo"`
-	Repos   []foundRepo `json:"repos"`
-	Partial bool        `json:"partial"`
-}
-
-type foundRepo struct {
-	Path       string    `json:"path"`
-	Name       string    `json:"name"`
-	LastCommit time.Time `json:"lastCommit,omitzero"`
-}
-
 type reposSheet struct {
 	folder    string
 	workspace string
-	found     reposFound
+	found     gitapi.FoundRepos
 	loaded    bool
 	added     map[string]bool
 	ticked    map[string]bool
@@ -121,8 +109,8 @@ func (a *app) readReposSheet(workspaceID string, sheet *reposSheet) {
 	a.kick(workspaceID)
 }
 
-func (a *app) reposIn(ctx context.Context, workspaceID, folder string, dates bool) (reposFound, error) {
-	var out reposFound
+func (a *app) reposIn(ctx context.Context, workspaceID, folder string, dates bool) (gitapi.FoundRepos, error) {
+	var out gitapi.FoundRepos
 	err := a.host.RunCommand(ctx, reposInCmd, workspaceID, map[string]any{"path": folder, "dates": dates}, &out)
 	return out, err
 }
@@ -135,7 +123,7 @@ func addedPaths(w pluginsdk.Workspace) map[string]bool {
 	return out
 }
 
-func (f reposFound) left(added map[string]bool) int {
+func reposLeft(f gitapi.FoundRepos, added map[string]bool) int {
 	n := 0
 	for _, r := range f.Repos {
 		if !added[gitrepo.Canonical(r.Path)] {
@@ -169,7 +157,7 @@ func (a *app) offerRepos(workspaceID string) {
 			continue
 		}
 		found, err := a.reposIn(ctx, workspaceID, f.Path, false)
-		if err != nil || found.left(added) == 0 {
+		if err != nil || reposLeft(found, added) == 0 {
 			continue
 		}
 		if !a.openReposSheet(w, f.Path, true) {
@@ -254,7 +242,7 @@ func (a *app) reposSheetAct(ev pluginsdk.UIEvent) error {
 	return nil
 }
 
-func (a *app) addRepos(workspaceID string, sheet *reposSheet, rows []foundRepo) {
+func (a *app) addRepos(workspaceID string, sheet *reposSheet, rows []gitapi.FoundRepo) {
 	ctx, cancel := context.WithTimeout(context.Background(), reposAddLimit)
 	defer cancel()
 	p := a.workspaceState(workspaceID)
@@ -301,16 +289,16 @@ func (s *reposSheet) name() string {
 	return filepath.Base(s.folder)
 }
 
-func (s *reposSheet) isAdded(r foundRepo) bool {
+func (s *reposSheet) isAdded(r gitapi.FoundRepo) bool {
 	return s.added[gitrepo.Canonical(r.Path)]
 }
 
 func (s *reposSheet) listed(path string) bool {
-	return slices.ContainsFunc(s.found.Repos, func(r foundRepo) bool { return r.Path == path && !s.isAdded(r) })
+	return slices.ContainsFunc(s.found.Repos, func(r gitapi.FoundRepo) bool { return r.Path == path && !s.isAdded(r) })
 }
 
-func (s *reposSheet) visible() []foundRepo {
-	var out []foundRepo
+func (s *reposSheet) visible() []gitapi.FoundRepo {
+	var out []gitapi.FoundRepo
 	query := strings.ToLower(s.filter)
 	for _, r := range s.found.Repos {
 		if query == "" || strings.Contains(strings.ToLower(r.Name), query) {
@@ -320,8 +308,8 @@ func (s *reposSheet) visible() []foundRepo {
 	return out
 }
 
-func (s *reposSheet) chosen() []foundRepo {
-	var out []foundRepo
+func (s *reposSheet) chosen() []gitapi.FoundRepo {
+	var out []gitapi.FoundRepo
 	for _, r := range s.found.Repos {
 		if s.ticked[r.Path] && !s.isAdded(r) {
 			out = append(out, r)
@@ -335,7 +323,7 @@ func (s *reposSheet) view() sdui.Node {
 	switch {
 	case !s.loaded:
 		children = append(children, sdui.MutedText(fmt.Sprintf(reposLooking, s.name())))
-	case s.found.left(s.added) == 0 && !s.busy:
+	case reposLeft(s.found, s.added) == 0 && !s.busy:
 		children = append(children, sdui.MutedText(fmt.Sprintf(reposNone, s.name(), s.workspace)))
 	default:
 		children = append(children,
@@ -354,7 +342,7 @@ func (s *reposSheet) view() sdui.Node {
 func (s *reposSheet) listNode() sdui.Node {
 	rows := s.visible()
 	open := slices.DeleteFunc(slices.Clone(rows), s.isAdded)
-	all := len(open) > 0 && !slices.ContainsFunc(open, func(r foundRepo) bool { return !s.ticked[r.Path] })
+	all := len(open) > 0 && !slices.ContainsFunc(open, func(r gitapi.FoundRepo) bool { return !s.ticked[r.Path] })
 	box := sdui.WithAction(sdui.Checkbox(reposSheetID+"/all", fmt.Sprintf(reposHead, len(rows)), all || len(open) == 0), actAddReposAll)
 	if len(open) == 0 {
 		box = sdui.WithDisabled(box)
@@ -371,7 +359,7 @@ func (s *reposSheet) listNode() sdui.Node {
 	return sdui.WithGap(sdui.VStack(lines...), reposRowGap)
 }
 
-func (s *reposSheet) rowNode(r foundRepo, now time.Time) sdui.Node {
+func (s *reposSheet) rowNode(r gitapi.FoundRepo, now time.Time) sdui.Node {
 	if s.isAdded(r) {
 		box := sdui.WithDisabled(sdui.Checkbox(reposTickNode+r.Path, r.Name, true))
 		return sdui.WithGap(sdui.HStack(box, sdui.Spacer(), sdui.MutedText(fmt.Sprintf(reposInWorkspace, s.workspace))), reposRowGap)

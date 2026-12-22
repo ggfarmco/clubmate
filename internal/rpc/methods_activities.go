@@ -9,6 +9,7 @@ import (
 
 	"clubmate/internal/bus"
 	"clubmate/pkg/contract"
+	"clubmate/pkg/lists"
 )
 
 const activitiesReadPage = 1000
@@ -98,7 +99,7 @@ func (b *activityBoard) of(workspace string) []contract.Activities {
 	out := []contract.Activities{}
 	for key, l := range b.lists {
 		if key.workspace == workspace {
-			out = append(out, contract.Activities{Workspace: workspace, Plugin: key.plugin, List: nonNil(l.list)})
+			out = append(out, contract.Activities{Workspace: workspace, Plugin: key.plugin, List: lists.NonNil(l.list)})
 		}
 	}
 	slices.SortFunc(out, func(a, b contract.Activities) int { return cmp.Compare(a.Plugin, b.Plugin) })

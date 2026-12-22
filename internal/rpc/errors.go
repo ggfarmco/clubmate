@@ -20,7 +20,7 @@ const (
 	codeMethodNotFound    = jsonrpc2.CodeMethodNotFound
 	codeInvalidParams     = jsonrpc2.CodeInvalidParams
 	codeInternal          = jsonrpc2.CodeInternalError
-	codeNotFound          = -32004
+	codeNotFound          = contract.CodeNotFound
 	codeNotTracked        = -32010
 	codeSessionRunning    = -32011
 	codePluginUnavailable = contract.CodePluginUnavailable

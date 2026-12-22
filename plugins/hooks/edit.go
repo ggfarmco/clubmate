@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/hooks/claudehooks"
+	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -116,7 +117,7 @@ func (d *formDraft) target(reply ListReply) string {
 	case claudehooks.SourceLocal:
 		return filepath.Join(reply.Project, ".claude", "settings.local.json")
 	}
-	return filepath.Join(claudehooks.ConfigDir(), "settings.json")
+	return filepath.Join(claudecli.ConfigDir(), "settings.json")
 }
 
 func labelled(label string, control sdui.Node) sdui.Node {

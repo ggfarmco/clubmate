@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -290,10 +289,7 @@ func lookupWorkspace(ctx context.Context, h *pluginsdk.Host, id string) (plugins
 }
 
 func decodeArgs(cmd pluginsdk.CommandRun, v any) error {
-	if len(cmd.Args) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(cmd.Args, v); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, v); err != nil {
 		return fmt.Errorf("%s args: %w", cmd.ID, err)
 	}
 	return nil
@@ -316,7 +312,5 @@ func outsideGitDir(path string) bool {
 }
 
 func logError(what string, err error) {
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "search: %s: %v\n", what, err)
-	}
+	pluginsdk.LogError("search", what, err)
 }

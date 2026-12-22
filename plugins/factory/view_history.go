@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -585,7 +586,7 @@ func (v spendView) lostWords(b Board) string {
 	case lost == 1:
 		turns = "one turn without a report"
 	}
-	return joinAnd(steps) + keySeparator + turns
+	return texts.And(steps) + keySeparator + turns
 }
 
 func (a *app) oneCard(ws string, b Board, d pathDraft) *sdui.PathSummary {
@@ -698,5 +699,5 @@ func someTags(tags []string) string {
 	if len(tags) > most {
 		return strings.Join(tags[:most], ", ") + " and " + strconv.Itoa(len(tags)-most) + " more"
 	}
-	return joinAnd(tags)
+	return texts.And(tags)
 }

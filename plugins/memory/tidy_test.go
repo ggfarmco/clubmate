@@ -35,7 +35,7 @@ func (ta *testApp) seedPair() {
 	ta.write(tidySession, args)
 }
 
-func briefKeys(list []brief) []string {
+func briefKeys(list []factLine) []string {
 	out := make([]string, 0, len(list))
 	for _, b := range list {
 		out = append(out, b.Key)
@@ -83,7 +83,7 @@ func TestReviewedCandidatesDoNotReturnNextDay(t *testing.T) {
 	a = a.restart()
 	a.h.setWorktree(tidySession, repo)
 	a.at(tidyStart.Add(24 * time.Hour))
-	assert.Equal(t, tidyOut{Pairs: []tidyPair{}, Stale: []brief{}}, a.tidyCandidates())
+	assert.Equal(t, tidyOut{Pairs: []tidyPair{}, Stale: []factLine{}}, a.tidyCandidates())
 
 	args := writeArgsFor("auth-token", "", "Auth token refresh in the gateway")
 	args["body"], args["replace"] = "changed body", true

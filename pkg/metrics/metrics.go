@@ -2,7 +2,9 @@ package metrics
 
 import (
 	"bytes"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -251,3 +253,8 @@ var actions = func() map[string]struct{} {
 	}
 	return set
 }()
+
+func MacOf(id string) string {
+	sum := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(sum[:])
+}

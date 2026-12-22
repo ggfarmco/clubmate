@@ -10,6 +10,8 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorapi"
 )
 
 func sendTestReview(t *testing.T) (*app, *fakeHost, *review) {
@@ -17,7 +19,7 @@ func sendTestReview(t *testing.T) (*app, *fakeHost, *review) {
 	a, h := newTestApp(), &fakeHost{}
 	a.nrev = "/res/tools/nrev"
 	now := time.Now()
-	h.sessions = []agentSession{
+	h.sessions = []agentsapi.Session{
 		{ID: "agt_new", Worktree: "/repo", Title: "Newest", Status: "done", UpdatedAt: now},
 		{ID: "agt_open", Worktree: "/repo", Title: "Opener", Status: "idle", UpdatedAt: now.Add(-time.Hour)},
 		{ID: "agt_gone", Worktree: "/repo", Title: "Gone", Status: "closed", UpdatedAt: now},
@@ -25,7 +27,7 @@ func sendTestReview(t *testing.T) (*app, *fakeHost, *review) {
 	}
 	nv := &fakeReviewer{
 		entries: []reviewEntry{{Path: "a.go", Kind: "modified", Category: "code", Reviewed: true}},
-		comments: []reviewComment{
+		comments: []editorapi.ReviewComment{
 			{ID: 4, File: "a.go", Side: "right", LineStart: 3, LineEnd: 3, Type: "issue", Text: "Say why.", Status: "open"},
 			{ID: 5, File: "a.go", Side: "left", LineStart: 9, LineEnd: 9, Type: "suggestion", Text: "Done already.", Status: "resolved"},
 		},
@@ -71,7 +73,7 @@ func TestSendSkipsResolved(t *testing.T) {
 	got := h.sent[0]
 	assert.Equal(t, []int64{4}, []int64{got.Comments[0].ID})
 	assert.Len(t, got.Comments, 1)
-	assert.Equal(t, sendReviewArgs{Session: "agt_open", Worktree: "/repo", Review: got.Review, Base: "main", Head: "Working tree", Reviewed: 1, Total: 1, Comments: got.Comments, Note: "Keep it short.", Nrev: "/res/tools/nrev"}, got)
+	assert.Equal(t, editorapi.SendReviewArgs{Session: "agt_open", Worktree: "/repo", Review: got.Review, Base: "main", Head: "Working tree", Reviewed: 1, Total: 1, Comments: got.Comments, Note: "Keep it short.", Nrev: "/res/tools/nrev"}, got)
 }
 
 func TestSendMarksSent(t *testing.T) {

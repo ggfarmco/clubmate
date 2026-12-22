@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/parallel"
 )
@@ -108,23 +109,6 @@ type worktreeMeta struct {
 
 type metaStore struct {
 	mu sync.Mutex
-}
-
-type worktreeState struct {
-	Path     string   `json:"path"`
-	Dirty    int      `json:"dirty"`
-	Unpushed int      `json:"unpushed"`
-	Ignored  int      `json:"ignored"`
-	Secrets  []string `json:"secrets,omitempty"`
-	Orphans  int      `json:"orphans"`
-	Nested   int      `json:"nested"`
-	Tip      string   `json:"tip,omitempty"`
-	Merged   bool     `json:"merged"`
-	Landed   bool     `json:"landed"`
-	Remote   bool     `json:"remote"`
-	Locked   bool     `json:"locked,omitempty"`
-	LockWhy  string   `json:"lockWhy,omitempty"`
-	Error    string   `json:"error,omitempty"`
 }
 
 func (a *app) worktreeIndex(ctx context.Context, c call) ([]indexEntry, error) {
@@ -400,14 +384,14 @@ func settleLanded(h *pluginsdk.Host, s *state) {
 	}
 }
 
-func worktreeStates(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs, known map[string]bool) ([]worktreeState, error) {
+func worktreeStates(ctx context.Context, h *pluginsdk.Host, workspaceID string, args worktreeArgs, known map[string]bool) ([]gitapi.WorktreeState, error) {
 	paths := args.Paths
-	out := make([]worktreeState, len(paths))
+	out := make([]gitapi.WorktreeState, len(paths))
 	found := make([]gitrepo.Worktree, len(paths))
 	excludes := make([][]string, len(paths))
 	proofs := make([]string, len(paths))
 	for i, path := range paths {
-		out[i] = worktreeState{Path: path, Error: errNotWorktree.Error()}
+		out[i] = gitapi.WorktreeState{Path: path, Error: errNotWorktree.Error()}
 	}
 	err := eachFolder(ctx, h, workspaceID, func(f *folder) error {
 		held := slices.DeleteFunc(slices.Clone(paths), func(path string) bool {
@@ -505,7 +489,7 @@ func remoteBranches(ctx context.Context, top string) (map[string]bool, error) {
 	return out, nil
 }
 
-func readState(ctx context.Context, out *worktreeState, dir string, exclude []string) {
+func readState(ctx context.Context, out *gitapi.WorktreeState, dir string, exclude []string) {
 	status, err := inert(ctx, dir, "status", "--porcelain", "--ignore-submodules=all", "--untracked-files=all", "--ignored=traditional")
 	if err != nil {
 		out.Error = err.Error()

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -22,19 +23,6 @@ const (
 	nodeModules  = "node_modules"
 )
 
-type reposIn struct {
-	Path    string      `json:"path"`
-	Repo    bool        `json:"repo"`
-	Repos   []foundRepo `json:"repos"`
-	Partial bool        `json:"partial"`
-}
-
-type foundRepo struct {
-	Path       string    `json:"path"`
-	Name       string    `json:"name"`
-	LastCommit time.Time `json:"lastCommit,omitzero"`
-}
-
 type lastCommitFunc func(ctx context.Context, top string) time.Time
 
 func reposInCommand(ctx context.Context, _ *app, c call) (any, error) {
@@ -44,8 +32,8 @@ func reposInCommand(ctx context.Context, _ *app, c call) (any, error) {
 	return findReposIn(ctx, filepath.Clean(c.args.Path), time.Now().Add(reposWalk), c.args.Dates, lastCommit), nil
 }
 
-func findReposIn(ctx context.Context, root string, until time.Time, dated bool, last lastCommitFunc) reposIn {
-	out := reposIn{Path: root, Repos: []foundRepo{}}
+func findReposIn(ctx context.Context, root string, until time.Time, dated bool, last lastCommitFunc) gitapi.FoundRepos {
+	out := gitapi.FoundRepos{Path: root, Repos: []gitapi.FoundRepo{}}
 	if _, ok := gitrepo.RepoRoot(root); ok {
 		out.Repo = true
 		return out
@@ -54,7 +42,7 @@ func findReposIn(ctx context.Context, root string, until time.Time, dated bool, 
 	if dated {
 		out.Partial = dateRepos(ctx, out.Repos, last) || out.Partial
 	}
-	slices.SortStableFunc(out.Repos, func(x, y foundRepo) int {
+	slices.SortStableFunc(out.Repos, func(x, y gitapi.FoundRepo) int {
 		if c := y.LastCommit.Compare(x.LastCommit); c != 0 {
 			return c
 		}
@@ -63,8 +51,8 @@ func findReposIn(ctx context.Context, root string, until time.Time, dated bool, 
 	return out
 }
 
-func walkRepos(ctx context.Context, root string, until time.Time) ([]foundRepo, bool) {
-	var out []foundRepo
+func walkRepos(ctx context.Context, root string, until time.Time) ([]gitapi.FoundRepo, bool) {
+	var out []gitapi.FoundRepo
 	dirs := []string{root}
 	for range reposDepth {
 		var next []string
@@ -89,7 +77,7 @@ func walkRepos(ctx context.Context, root string, until time.Time) ([]foundRepo, 
 				if err != nil {
 					continue
 				}
-				out = append(out, foundRepo{Path: path, Name: filepath.ToSlash(rel)})
+				out = append(out, gitapi.FoundRepo{Path: path, Name: filepath.ToSlash(rel)})
 			}
 		}
 		dirs = next
@@ -97,7 +85,7 @@ func walkRepos(ctx context.Context, root string, until time.Time) ([]foundRepo, 
 	return out, false
 }
 
-func dateRepos(ctx context.Context, repos []foundRepo, last lastCommitFunc) bool {
+func dateRepos(ctx context.Context, repos []gitapi.FoundRepo, last lastCommitFunc) bool {
 	ctx, cancel := context.WithTimeout(ctx, reposDated)
 	defer cancel()
 	work := make(chan int)

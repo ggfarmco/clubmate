@@ -310,12 +310,6 @@ type answerArgs struct {
 	Text    string `json:"text"`
 }
 
-type permissionArgs struct {
-	Session string `json:"session"`
-	Request string `json:"request"`
-	Option  string `json:"option"`
-}
-
 type renameArgs struct {
 	Session string `json:"session"`
 	Title   string `json:"title"`
@@ -573,7 +567,7 @@ func (a *app) answerCommand(_ context.Context, cmd pluginsdk.CommandRun, args an
 	return nil, a.prompt(cmd.WorkspaceID, promptArgs{Session: args.Session, Text: args.Text, User: a.userWord(cmd)})
 }
 
-func (a *app) permissionCommand(_ context.Context, cmd pluginsdk.CommandRun, args permissionArgs) (any, error) {
+func (a *app) permissionCommand(_ context.Context, cmd pluginsdk.CommandRun, args agentsapi.PermissionArgs) (any, error) {
 	s, err := a.lookup(cmd.WorkspaceID, args.Session)
 	if err != nil {
 		return nil, err

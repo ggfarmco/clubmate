@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
@@ -137,7 +138,7 @@ func (a *app) list(ctx context.Context, cmd pluginsdk.CommandRun) (listResult, e
 			StartedAt: r.StartedAt.UTC().Format(timeLayout),
 		})
 	}
-	res.Graphs, res.Runs = nonNil(res.Graphs), nonNil(res.Runs)
+	res.Graphs, res.Runs = lists.NonNil(res.Graphs), lists.NonNil(res.Runs)
 	return res, nil
 }
 
@@ -545,11 +546,4 @@ func sortRuns(runs []*Run) {
 	slices.SortFunc(runs, func(x, y *Run) int {
 		return cmp.Or(y.StartedAt.Compare(x.StartedAt), cmp.Compare(x.ID, y.ID))
 	})
-}
-
-func nonNil[T any](s []T) []T {
-	if s == nil {
-		return []T{}
-	}
-	return s
 }

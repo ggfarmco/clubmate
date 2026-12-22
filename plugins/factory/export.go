@@ -147,7 +147,7 @@ func exportCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args e
 
 func importCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args importArgs) (any, error) {
 	switch cmd.Via {
-	case "", viaRemote, viaCore:
+	case "", pluginsdk.ViaRemote, pluginsdk.ViaCore:
 	default:
 		return nil, errPluginBoard
 	}

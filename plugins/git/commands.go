@@ -59,7 +59,7 @@ type call struct {
 }
 
 func (c call) byUser() bool {
-	return !c.agentCall && c.caller == "" && (c.via == "" || c.via == viaCore)
+	return !c.agentCall && c.caller == "" && (c.via == "" || c.via == pluginsdk.ViaCore)
 }
 
 type worktreeArgs struct {

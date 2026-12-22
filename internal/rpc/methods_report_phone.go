@@ -15,6 +15,7 @@ import (
 
 	"clubmate/internal/diagnostics"
 	"clubmate/internal/notify"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
 	"clubmate/pkg/report"
 )
@@ -33,26 +34,11 @@ var (
 	phoneFileName         = regexp.MustCompile(`^phone/[a-z0-9_-][a-z0-9._-]{0,63}$`)
 )
 
-type reportSubmitParams struct {
-	Text       string      `json:"text"`
-	DeviceID   string      `json:"deviceId"`
-	Device     string      `json:"device"`
-	Model      string      `json:"model"`
-	AppVersion string      `json:"appVersion"`
-	Mac        bool        `json:"mac"`
-	Files      []phoneFile `json:"files"`
-}
-
-type phoneFile struct {
-	Name string `json:"name"`
-	Data []byte `json:"data"`
-}
-
 type reportSubmitResult struct {
 	ID string `json:"id"`
 }
 
-func (s *Server) reportSubmit(ctx context.Context, p reportSubmitParams) (reportSubmitResult, error) {
+func (s *Server) reportSubmit(ctx context.Context, p contract.PhoneReport) (reportSubmitResult, error) {
 	if CallerFrom(ctx).PluginID != reportSubmitPlugin {
 		return reportSubmitResult{}, errReportSubmitCaller
 	}
@@ -98,7 +84,7 @@ func (s *Server) reportSubmit(ctx context.Context, p reportSubmitParams) (report
 	return reportSubmitResult{ID: reportID}, nil
 }
 
-func (s *Server) holdPhoneReport(p reportSubmitParams) (func(), error) {
+func (s *Server) holdPhoneReport(p contract.PhoneReport) (func(), error) {
 	key := cmp.Or(p.DeviceID, p.Device)
 	s.phoneReportsMu.Lock()
 	defer s.phoneReportsMu.Unlock()
@@ -116,7 +102,7 @@ func (s *Server) holdPhoneReport(p reportSubmitParams) (func(), error) {
 	}, nil
 }
 
-func (s *Server) notifyPhoneReport(ctx context.Context, p reportSubmitParams) {
+func (s *Server) notifyPhoneReport(ctx context.Context, p contract.PhoneReport) {
 	if s.bus == nil {
 		return
 	}
@@ -147,7 +133,7 @@ func (s *Server) notifyPhoneReport(ctx context.Context, p reportSubmitParams) {
 	}
 }
 
-func checkPhoneReport(p reportSubmitParams) error {
+func checkPhoneReport(p contract.PhoneReport) error {
 	if err := checkReportText(p.Text, ""); err != nil {
 		return err
 	}

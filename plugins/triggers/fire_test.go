@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
@@ -34,8 +35,8 @@ func testApp(t *testing.T, run func(context.Context, automation.CommandRequest) 
 	a.render = func(context.Context, string) error { return nil }
 	var notified []string
 	a.notify = func(_ context.Context, tr *Trigger) { notified = append(notified, tr.LastError) }
-	a.registry.Notify = func(context.Context, automation.NotifyRequest) error { return nil }
-	a.triggers["tr_1"] = &Trigger{ID: "tr_1", Workspace: "ws1", On: "event.ping", Command: "notify.post", Args: json.RawMessage(`{"message":"{{payload.n}}"}`), Enabled: true}
+	a.registry.Notify = func(context.Context, contract.Notification) error { return nil }
+	a.triggers["tr_1"] = &Trigger{Item: automation.Item{ID: "tr_1", Workspace: "ws1", Command: "notify.post", Args: json.RawMessage(`{"message":"{{payload.n}}"}`), Enabled: true}, On: "event.ping"}
 	return a, &notified
 }
 
@@ -114,7 +115,7 @@ func TestParallelFailuresPostOnePauseAndNoFailureAfterIt(t *testing.T) {
 		return nil, errors.New("deadline exceeded")
 	})
 	var failed atomic.Int32
-	a.registry.Notify = func(context.Context, automation.NotifyRequest) error {
+	a.registry.Notify = func(context.Context, contract.Notification) error {
 		failed.Add(1)
 		return nil
 	}
@@ -256,9 +257,9 @@ func TestBusEventFiresOnlyOnEventsFromTheTopicsOwner(t *testing.T) {
 
 func TestForeignEmitterSkipsOwnedTemplatedTrigger(t *testing.T) {
 	sessions := []agentsapi.Session{{ID: "agt_owner"}, {ID: "agt_child", ParentSession: "agt_owner"}, {ID: "agt_other"}}
-	templated := &Trigger{Owner: "agt_owner", Args: json.RawMessage(`{"session":"{{payload.session}}"}`)}
-	fixed := &Trigger{Owner: "agt_owner", Args: json.RawMessage(`{"session":"agt_child"}`)}
-	unowned := &Trigger{Args: templated.Args}
+	templated := &Trigger{Item: automation.Item{Owner: "agt_owner", Args: json.RawMessage(`{"session":"{{payload.session}}"}`)}}
+	fixed := &Trigger{Item: automation.Item{Owner: "agt_owner", Args: json.RawMessage(`{"session":"agt_child"}`)}}
+	unowned := &Trigger{Item: automation.Item{Args: templated.Args}}
 	emitted := func(by string) pluginsdk.Event {
 		return pluginsdk.Event{Topic: "event.x", Payload: json.RawMessage(`{"by":"` + by + `"}`)}
 	}

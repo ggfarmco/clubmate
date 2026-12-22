@@ -86,7 +86,7 @@ func TestOpenRoundTrip(t *testing.T) {
 
 	done := f.device(t, "/v1/d/open", ticketA, "", []byte("msg1"))
 	ev := mac.next(t, "open")
-	var frame openFrame
+	var frame tunnel.OpenFrame
 	require.NoError(t, json.Unmarshal([]byte(ev.data), &frame))
 	assert.Equal(t, []byte("msg1"), frame.D)
 	res := f.mac(t, http.MethodPost, "/v1/mac/open/"+frame.Ch, []byte("msg2"))
@@ -151,11 +151,11 @@ func TestDeviceLeavingClosesItsStreamOnTheMac(t *testing.T) {
 	cancel()
 	_ = res.Body.Close()
 	ev := mac.next(t, "close")
-	var frame closeFrame
+	var frame tunnel.CloseFrame
 	require.NoError(t, json.Unmarshal([]byte(ev.data), &frame))
 	gone := f.push(t, pushItem(tunnel.PushData, req.ID, "late"))
 
-	assert.Equal(t, closeFrame{Ch: ch, ID: req.ID, Why: WhyDeviceGone}, frame)
+	assert.Equal(t, tunnel.CloseFrame{Ch: ch, ID: req.ID, Why: WhyDeviceGone}, frame)
 	assert.Equal(t, []string{req.ID}, gone)
 	assert.Contains(t, f.logs.String(), "stream studio ch="+short(ch)+" lived=")
 }
@@ -254,11 +254,11 @@ func TestCallTimeoutClosesTheRequestOnTheMac(t *testing.T) {
 	done := f.device(t, "/v1/d/call", ticketA, ch, []byte("req"))
 	req := mac.req(t)
 	ev := mac.next(t, "close")
-	var frame closeFrame
+	var frame tunnel.CloseFrame
 	require.NoError(t, json.Unmarshal([]byte(ev.data), &frame))
 	got := <-done
 
-	assert.Equal(t, closeFrame{Ch: ch, ID: req.ID, Why: WhyTimeout}, frame)
+	assert.Equal(t, tunnel.CloseFrame{Ch: ch, ID: req.ID, Why: WhyTimeout}, frame)
 	require.NotNil(t, got.res)
 	assert.ErrorIs(t, got.err, io.ErrUnexpectedEOF)
 	testutil.Eventually(t, func() bool { return strings.Contains(f.logs.String(), "status=504") }, wait)
@@ -294,12 +294,12 @@ func TestTicketSetReplacesAndClosesChannels(t *testing.T) {
 
 	f.putTickets(t, ticketB)
 	ev := mac.next(t, "close")
-	var frame closeFrame
+	var frame tunnel.CloseFrame
 	require.NoError(t, json.Unmarshal([]byte(ev.data), &frame))
 	revoked := <-f.device(t, "/v1/d/call", ticketA, ch, []byte("x"))
 	other := <-f.device(t, "/v1/d/call", ticketB, ch, []byte("x"))
 
-	assert.Equal(t, closeFrame{Ch: ch, Why: WhyTicketRevoked}, frame)
+	assert.Equal(t, tunnel.CloseFrame{Ch: ch, Why: WhyTicketRevoked}, frame)
 	assert.Equal(t, http.StatusUnauthorized, revoked.res.StatusCode)
 	assert.Equal(t, http.StatusGone, other.res.StatusCode)
 }
@@ -521,11 +521,11 @@ func TestIdleChannelIsClosed(t *testing.T) {
 
 	f.clock.add(10 * time.Minute)
 	ev := mac.next(t, "close")
-	var frame closeFrame
+	var frame tunnel.CloseFrame
 	require.NoError(t, json.Unmarshal([]byte(ev.data), &frame))
 	got := <-f.device(t, "/v1/d/call", ticketA, ch, []byte("x"))
 
-	assert.Equal(t, closeFrame{Ch: ch, Why: WhyIdle}, frame)
+	assert.Equal(t, tunnel.CloseFrame{Ch: ch, Why: WhyIdle}, frame)
 	assert.Equal(t, http.StatusGone, got.res.StatusCode)
 }
 
@@ -536,14 +536,14 @@ func TestFullChannelSetDropsTheOldestUnusedChannel(t *testing.T) {
 
 	done := f.device(t, "/v1/d/open", ticketA, "", []byte("msg1"))
 	ev := mac.next(t, "close")
-	var frame closeFrame
+	var frame tunnel.CloseFrame
 	require.NoError(t, json.Unmarshal([]byte(ev.data), &frame))
-	var open openFrame
+	var open tunnel.OpenFrame
 	require.NoError(t, json.Unmarshal([]byte(mac.next(t, "open").data), &open))
 	f.mac(t, http.MethodPost, "/v1/mac/open/"+open.Ch, []byte("msg2"))
 	got := <-done
 
-	assert.Equal(t, closeFrame{Ch: old, Why: WhyIdle}, frame)
+	assert.Equal(t, tunnel.CloseFrame{Ch: old, Why: WhyIdle}, frame)
 	require.NoError(t, got.err)
 	assert.Equal(t, http.StatusOK, got.res.StatusCode)
 }
@@ -778,9 +778,9 @@ func (m *fakeMac) next(t *testing.T, name string) sseEvent {
 	}
 }
 
-func (m *fakeMac) req(t *testing.T) reqFrame {
+func (m *fakeMac) req(t *testing.T) tunnel.ReqFrame {
 	t.Helper()
-	var f reqFrame
+	var f tunnel.ReqFrame
 	require.NoError(t, json.Unmarshal([]byte(m.next(t, "req").data), &f))
 	return f
 }
@@ -794,7 +794,7 @@ func (f *fixture) openChannelAs(t *testing.T, m *fakeMac, token, ticket string) 
 	t.Helper()
 	require.Equal(t, http.StatusNoContent, f.setTickets(t, token, Ticket{Hash: hashTicket(ticket)}).StatusCode)
 	done := f.device(t, "/v1/d/open", ticket, "", []byte("msg1"))
-	var frame openFrame
+	var frame tunnel.OpenFrame
 	require.NoError(t, json.Unmarshal([]byte(m.next(t, "open").data), &frame))
 	require.Equal(t, http.StatusNoContent, f.do(t, http.MethodPost, "/v1/mac/open/"+frame.Ch, token, []byte("msg2")).StatusCode)
 	got := <-done

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -219,13 +221,7 @@ func clipRunes(text string, limit int) string {
 	return string(r[:limit]) + "…"
 }
 
-type successorEvent struct {
-	Workspace string `json:"workspace"`
-	Old       string `json:"old"`
-	New       string `json:"new"`
-}
-
 func (a *app) publishSuccessor(ctx context.Context, workspace, old, next string) {
-	_, err := a.host.Publish(context.WithoutCancel(ctx), successorTopic, successorEvent{Workspace: workspace, Old: old, New: next})
-	logError("publish "+successorTopic, err)
+	_, err := a.host.Publish(context.WithoutCancel(ctx), agentsapi.TopicSuccessor, agentsapi.Successor{Workspace: workspace, Old: old, New: next})
+	logError("publish "+agentsapi.TopicSuccessor, err)
 }

@@ -130,16 +130,18 @@ func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, erro
 		caller = ""
 	}
 	t := &Trigger{
-		Name:      args.Name,
-		Workspace: cmd.WorkspaceID,
-		On:        args.On,
-		Match:     match,
-		Command:   command,
-		Args:      targetArgs,
-		Enabled:   true,
-		CreatedBy: caller,
-		Run:       args.Run,
-		RunTitle:  args.RunTitle,
+		Item: automation.Item{
+			Name:      args.Name,
+			Workspace: cmd.WorkspaceID,
+			Command:   command,
+			Args:      targetArgs,
+			Enabled:   true,
+			CreatedBy: caller,
+		},
+		On:       args.On,
+		Match:    match,
+		Run:      args.Run,
+		RunTitle: args.RunTitle,
 	}
 	if cmd.Agent && args.Owner != automation.OwnerNone {
 		t.Owner = cmd.Caller

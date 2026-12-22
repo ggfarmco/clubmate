@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"clubmate/plugins/internal/factoryapi"
 )
 
 func cardReviewOf(t *testing.T) (*app, *fakeHost, *review) {
@@ -36,7 +38,7 @@ func TestCardReviewSendPassesTheChoiceToTheFactory(t *testing.T) {
 	uiEvent(t, a, h, sheet.ID+"/back/dev", "sendCard", map[string]string{})
 
 	require.Len(t, h.cardSent, 1)
-	assert.Equal(t, cardSendArgs{Card: "fc_1", Mode: "sendBack", Step: "dev", Comments: []cardComment{{File: "a.go", Line: 3, Text: "Say why."}}}, h.cardSent[0])
+	assert.Equal(t, factoryapi.SendReviewArgs{Card: "fc_1", Mode: "sendBack", Step: "dev", Comments: []factoryapi.ReviewComment{{File: "a.go", Line: 3, Text: "Say why."}}}, h.cardSent[0])
 	assert.Empty(t, h.sent)
 	assert.Equal(t, 1, r.Sent)
 	assert.Equal(t, "empty", h.view("ws").Type)

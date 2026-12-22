@@ -82,3 +82,15 @@ func StripSecretsCaller(env []string) []string {
 		return name == SecretsCallerEnv || name == SecretsURLEnv
 	})
 }
+
+type MaskedText struct {
+	Text   string   `json:"text"`
+	Names  []string `json:"names,omitempty"`
+	Values int      `json:"values,omitempty"`
+}
+
+type MaskedFile struct {
+	Bytes   int64    `json:"bytes"`
+	Names   []string `json:"names,omitempty"`
+	Skipped bool     `json:"skipped,omitempty"`
+}

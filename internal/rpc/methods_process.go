@@ -6,32 +6,14 @@ import (
 
 	"clubmate/internal/core"
 	"clubmate/internal/session"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
+	"clubmate/pkg/lists"
 )
-
-type processRegisterParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	PID         int    `json:"pid"`
-	Label       string `json:"label"`
-	Agent       bool   `json:"agent,omitempty"`
-}
-
-type processUnregisterParams struct {
-	PID int `json:"pid"`
-}
-
-type processSessionsParams struct {
-	PID      int      `json:"pid"`
-	Sessions []string `json:"sessions"`
-}
-
-type processRootsParams struct {
-	WorkspaceID string `json:"workspaceId"`
-}
 
 func (s *Server) processMethods() map[string]handlerFunc {
 	return map[string]handlerFunc{
-		"process.register": method(func(ctx context.Context, p processRegisterParams) (core.ProcessRoot, error) {
+		"process.register": method(func(ctx context.Context, p contract.RegisterProcessParams) (core.ProcessRoot, error) {
 			owner, err := pluginOwner(ctx, "process.register")
 			if err != nil {
 				return core.ProcessRoot{}, err
@@ -39,9 +21,9 @@ func (s *Server) processMethods() map[string]handlerFunc {
 			if err := requireID(workspacePrefix, p.WorkspaceID); err != nil {
 				return core.ProcessRoot{}, err
 			}
-			return s.svc.RegisterProcess(ctx, owner, core.RegisterRequest(p))
+			return s.svc.RegisterProcess(ctx, owner, p)
 		}),
-		"process.unregister": method(func(ctx context.Context, p processUnregisterParams) (empty, error) {
+		"process.unregister": method(func(ctx context.Context, p contract.PIDParams) (empty, error) {
 			owner, err := pluginOwner(ctx, "process.unregister")
 			if err != nil {
 				return empty{}, err
@@ -49,7 +31,7 @@ func (s *Server) processMethods() map[string]handlerFunc {
 			s.svc.UnregisterProcess(owner, p.PID)
 			return empty{}, nil
 		}),
-		"process.sessions": method(func(ctx context.Context, p processSessionsParams) (empty, error) {
+		"process.sessions": method(func(ctx context.Context, p contract.ProcessSessionsParams) (empty, error) {
 			owner, err := pluginOwner(ctx, "process.sessions")
 			if err != nil {
 				return empty{}, err
@@ -61,11 +43,11 @@ func (s *Server) processMethods() map[string]handlerFunc {
 			}
 			return empty{}, s.svc.SetRootSessions(owner, p.PID, p.Sessions)
 		}),
-		"process.roots": method(func(ctx context.Context, p processRootsParams) ([]core.ProcessRoot, error) {
+		"process.roots": method(func(ctx context.Context, p contract.WorkspaceParams) ([]core.ProcessRoot, error) {
 			if err := optionalID(workspacePrefix, p.WorkspaceID); err != nil {
 				return nil, err
 			}
-			return nonNil(s.svc.ProcessRoots(p.WorkspaceID)), nil
+			return lists.NonNil(s.svc.ProcessRoots(p.WorkspaceID)), nil
 		}),
 	}
 }

@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -265,20 +264,7 @@ func (t *procTurn) died(p *process, err error, last string) {
 }
 
 func turnCommand() (*exec.Cmd, error) {
-	uv, err := findUV()
-	if err != nil {
-		return nil, err
-	}
-	dir := os.Getenv(turnDirEnv)
-	if dir == "" {
-		exe, err := os.Executable()
-		if err != nil {
-			return nil, err
-		}
-		dir = filepath.Join(filepath.Dir(exe), "turn")
-	}
-	engine := cmp.Or(os.Getenv(turnEngineEnv), turnEngineReal)
-	return exec.Command(uv, "run", "--script", filepath.Join(dir, "server.py"), "--engine", engine), nil
+	return engineCommand("turn", turnDirEnv, cmp.Or(os.Getenv(turnEngineEnv), turnEngineReal))
 }
 
 func allSpeech(pcm []byte) string {

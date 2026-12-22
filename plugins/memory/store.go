@@ -18,6 +18,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"clubmate/internal/paths"
+	"clubmate/pkg/lists"
 )
 
 const (
@@ -498,7 +499,7 @@ func journal(ctx context.Context, q querier, e Entry, now time.Time) error {
 	if e.At.IsZero() {
 		e.At = now
 	}
-	ids, err := json.Marshal(nonNil(e.IDs))
+	ids, err := json.Marshal(lists.NonNil(e.IDs))
 	if err != nil {
 		return err
 	}
@@ -565,13 +566,6 @@ func (s *Store) NotTold(ctx context.Context, session string, ids []string) ([]st
 		}
 	}
 	return out, nil
-}
-
-func nonNil(ids []string) []string {
-	if ids == nil {
-		return []string{}
-	}
-	return ids
 }
 
 func ms(t time.Time) int64 {

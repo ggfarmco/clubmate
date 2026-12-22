@@ -184,10 +184,7 @@ func CallerOf(cmd pluginsdk.CommandRun) string {
 }
 
 func Decode(cmd pluginsdk.CommandRun, v any) error {
-	if len(cmd.Args) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(cmd.Args, v); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, v); err != nil {
 		return fmt.Errorf("%s args: %w", cmd.ID, err)
 	}
 	return nil

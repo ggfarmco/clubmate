@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/secretsapi"
 	"clubmate/plugins/secrets/sign"
 )
@@ -276,7 +278,7 @@ func (p *plugin) runHook(ctx context.Context, in hookInput, workspace string) (s
 	for {
 		var ran secretsapi.HookRan
 		err := p.h.RunCommand(ctx, cmdid.HooksRunSecret, workspace, args, &ran)
-		if err == nil || secretsapi.Missing(err) || !secretsapi.Down(err) {
+		if err == nil || secretsapi.Missing(err) || !pluginsdk.Down(err) {
 			return ran, err
 		}
 		select {
@@ -311,8 +313,8 @@ func (p *plugin) storeHookMark(ctx context.Context, workspace, mark, failed stri
 		return
 	}
 	logError("store a failed hook", p.h.StorageSet(ctx, key, mark))
-	args := map[string]any{"workspaceId": workspace, "title": hookFailTitle, "message": fmt.Sprintf(hookFailText, sentence(errors.New(failed))), "kind": "info", "source": "secrets"}
-	logError("notify about a failed hook", p.h.Call(ctx, "notify.post", args, nil))
+	note := contract.Notification{WorkspaceID: workspace, Title: hookFailTitle, Message: fmt.Sprintf(hookFailText, sentence(errors.New(failed))), Kind: "info", Source: "secrets"}
+	logError("notify about a failed hook", p.h.Call(ctx, "notify.post", note, nil))
 }
 
 func (p *plugin) loadHooks(ctx context.Context) error {

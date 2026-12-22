@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"clubmate/pkg/contract"
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/editorroot"
 	"clubmate/plugins/internal/gitrepo"
@@ -93,7 +94,7 @@ func (o *Host[C, X]) connectLocked(ctx context.Context, h *pluginsdk.Host, e *In
 }
 
 func (o *Host[C, X]) Start(ctx context.Context, h *pluginsdk.Host, workspaceID, root string) (Info, error) {
-	if root != "" && (!filepath.IsAbs(root) || !isDir(root)) {
+	if root != "" && (!filepath.IsAbs(root) || !files.IsDir(root)) {
 		return Info{}, errStartRoot
 	}
 	if root != "" {
@@ -137,7 +138,7 @@ func (o *Host[C, X]) restore(ctx context.Context, h *pluginsdk.Host, workspaceID
 	}
 	var adopted []live
 	for _, root := range roots {
-		if !isDir(root) {
+		if !files.IsDir(root) {
 			continue
 		}
 		if e := o.At(workspaceID, root); e != nil {
@@ -394,7 +395,7 @@ func (o *Host[C, X]) saveAll(ctx context.Context, h *pluginsdk.Host, e *Instance
 func (o *Host[C, X]) ReleaseRoot(ctx context.Context, h *pluginsdk.Host, workspaceID, root string) error {
 	ran := o.clearStopping(workspaceID, root)
 	if o.spec.OnDemand {
-		if !ran || !isDir(root) {
+		if !ran || !files.IsDir(root) {
 			return nil
 		}
 		e := o.At(workspaceID, root)

@@ -13,6 +13,7 @@ import (
 
 	"clubmate/internal/secretmask"
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -85,7 +86,7 @@ func (a *app) refreshMasks() {
 		if secretsapi.Missing(err) {
 			a.masks.settle()
 		}
-		if !secretsapi.Down(err) {
+		if !pluginsdk.Down(err) {
 			logError("read the values to mask", err)
 			time.AfterFunc(maskRetry, a.refreshMasks)
 		}

@@ -105,7 +105,7 @@ func (r *relay) putMetrics(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	mac := metricsMac(doc.ID)
+	mac := metrics.MacOf(doc.ID)
 	if !r.metricsLimits.allow(ipKey, len(body), !r.metrics.knows(kind, mac)) {
 		http.Error(w, "too much data", http.StatusTooManyRequests)
 		return
@@ -326,11 +326,6 @@ func takesDay(day string, now time.Time) bool {
 
 func metricsDayAgo(now time.Time, days int) string {
 	return now.UTC().AddDate(0, 0, -days).Format(metrics.DayFormat)
-}
-
-func metricsMac(id string) string {
-	sum := sha256.Sum256([]byte(id))
-	return hex.EncodeToString(sum[:])
 }
 
 func onDisk(size int64) int64 {

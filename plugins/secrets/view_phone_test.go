@@ -19,7 +19,7 @@ func (e *testEnv) phone(slot, action, node string, value any) error {
 	e.t.Helper()
 	raw, err := json.Marshal(value)
 	require.NoError(e.t, err)
-	_, err = e.p.uiEvent(e.t.Context(), pluginsdk.UIEvent{WorkspaceID: testWorkspace, Slot: slot, NodeID: node, Action: action, Value: raw, Via: viaRemote, Device: "dev_1"})
+	_, err = e.p.uiEvent(e.t.Context(), pluginsdk.UIEvent{WorkspaceID: testWorkspace, Slot: slot, NodeID: node, Action: action, Value: raw, Via: pluginsdk.ViaRemote, Device: "dev_1"})
 	return err
 }
 

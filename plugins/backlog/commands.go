@@ -709,7 +709,7 @@ func (b *backlog) sessionStatus(ctx context.Context, workspaceID, session, statu
 	failure := ""
 	if status == sessionError {
 		s, _ := b.live.session(ctx, workspaceID, session)
-		failure = cmp.Or(s.failure(), sessionError)
+		failure = cmp.Or(failureOf(s), sessionError)
 	}
 	for _, t := range owned {
 		if claimFailure(t) == failure {

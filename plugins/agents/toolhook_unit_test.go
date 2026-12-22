@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestToolHookDirSkipsGateNodesAndNightsAndFailsClosed(t *testing.T) {
@@ -205,7 +206,7 @@ func TestBuiltinHooksListsGatesHook(t *testing.T) {
 
 	got, err := a.builtinHooksCommand(t.Context(), pluginsdk.CommandRun{ID: "agents.builtin-hooks", Via: hooksPlugin})
 	require.NoError(t, err)
-	hooks, ok := got.([]builtinHook)
+	hooks, ok := got.([]agentsapi.BuiltinHook)
 	require.True(t, ok)
 	require.NotEmpty(t, hooks)
 	assert.Equal(t, toolHookEvent, hooks[0].Event)

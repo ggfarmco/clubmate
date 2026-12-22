@@ -989,14 +989,6 @@ func stripControl(text string) string {
 	}, strings.ToValidUTF8(text, ""))
 }
 
-type builtinHook struct {
-	Event   string `json:"event"`
-	Matcher string `json:"matcher"`
-	Command string `json:"command"`
-	Timeout int    `json:"timeout"`
-	What    string `json:"what"`
-}
-
 var builtinHookWhat = map[string][]string{
 	toolHookEvent: {
 		"Asks or blocks a tool call that a Clubmate gate matches",
@@ -1011,11 +1003,11 @@ func (a *app) builtinHooksCommand(_ context.Context, cmd pluginsdk.CommandRun) (
 	}
 	dir := toolHookPath(a.toolHooksRoot(), "<project>")
 	groups := toolHookGroups(toolHookBinary(), dir, a.slotHookEntry())
-	out := []builtinHook{}
+	out := []agentsapi.BuiltinHook{}
 	for _, event := range []string{toolHookEvent, toolHookBatch} {
 		for i, g := range groups[event] {
 			for _, h := range g.Hooks {
-				out = append(out, builtinHook{Event: event, Matcher: g.Matcher, Command: h.Command, Timeout: h.Timeout, What: builtinHookWhat[event][i]})
+				out = append(out, agentsapi.BuiltinHook{Event: event, Matcher: g.Matcher, Command: h.Command, Timeout: h.Timeout, What: builtinHookWhat[event][i]})
 			}
 		}
 	}

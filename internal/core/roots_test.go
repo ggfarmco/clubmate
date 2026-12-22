@@ -18,6 +18,7 @@ import (
 	"clubmate/internal/session"
 	"clubmate/internal/testutil"
 	"clubmate/internal/workspace"
+	"clubmate/pkg/contract"
 )
 
 type procTable struct {
@@ -72,7 +73,7 @@ func TestRegisteredRootSurvivesStaleSnapshot(t *testing.T) {
 	svc, table, workspaceID := rootService(t)
 	child := startBystander(t)
 	owner := core.RootOwner{Plugin: "agents", PID: os.Getpid()}
-	root, err := svc.RegisterProcess(t.Context(), owner, core.RegisterRequest{WorkspaceID: workspaceID, PID: child, Label: "Claude · repo"})
+	root, err := svc.RegisterProcess(t.Context(), owner, contract.RegisterProcessParams{WorkspaceID: workspaceID, PID: child, Label: "Claude · repo"})
 	require.NoError(t, err)
 
 	live, err := proc.Snapshot()
@@ -97,7 +98,7 @@ func rootWithChild(t *testing.T, svc *core.Service, workspaceID string) (*exec.C
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	require.NoError(t, cmd.Start())
 	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) })
-	root, err := svc.RegisterProcess(t.Context(), core.RootOwner{Plugin: "agents", PID: os.Getpid()}, core.RegisterRequest{WorkspaceID: workspaceID, PID: cmd.Process.Pid, Label: "Claude · repo"})
+	root, err := svc.RegisterProcess(t.Context(), core.RootOwner{Plugin: "agents", PID: os.Getpid()}, contract.RegisterProcessParams{WorkspaceID: workspaceID, PID: cmd.Process.Pid, Label: "Claude · repo"})
 	require.NoError(t, err)
 
 	leftover := 0
@@ -180,7 +181,7 @@ func TestRootLifecycle(t *testing.T) {
 		{PID: 70, PPID: 1, PGID: 50, Comm: "stray", StartTime: t0},
 	}, map[int]time.Time{50: t0, 60: t0, 61: t0})
 	register := func(pid int) error {
-		_, err := svc.RegisterProcess(t.Context(), owner, core.RegisterRequest{WorkspaceID: workspaceID, PID: pid, Label: "x"})
+		_, err := svc.RegisterProcess(t.Context(), owner, contract.RegisterProcessParams{WorkspaceID: workspaceID, PID: pid, Label: "x"})
 		return err
 	}
 	ended := func(pid int) []bool {
@@ -217,10 +218,10 @@ func TestAgentProcessCoversItsTreeItsGroupAndAGonePeer(t *testing.T) {
 	svc, _, workspaceID := rootService(t)
 	agent := startBystander(t)
 	plain := startBystander(t)
-	_, err := svc.RegisterProcess(t.Context(), core.RootOwner{Plugin: "agents", PID: os.Getpid()}, core.RegisterRequest{WorkspaceID: workspaceID, PID: plain, Label: "graph step"})
+	_, err := svc.RegisterProcess(t.Context(), core.RootOwner{Plugin: "agents", PID: os.Getpid()}, contract.RegisterProcessParams{WorkspaceID: workspaceID, PID: plain, Label: "graph step"})
 	require.NoError(t, err)
 
-	_, err = svc.RegisterProcess(t.Context(), core.RootOwner{Plugin: "agents", PID: os.Getpid()}, core.RegisterRequest{WorkspaceID: workspaceID, PID: agent, Label: "Claude · repo", Agent: true})
+	_, err = svc.RegisterProcess(t.Context(), core.RootOwner{Plugin: "agents", PID: os.Getpid()}, contract.RegisterProcessParams{WorkspaceID: workspaceID, PID: agent, Label: "Claude · repo", Agent: true})
 	require.NoError(t, err)
 	member := exec.Command("sleep", "300")
 	member.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: agent}

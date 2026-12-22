@@ -14,6 +14,7 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -485,7 +486,7 @@ func TestGrantMovesToTheHandoffSuccessor(t *testing.T) {
 	e.answer(e.waitAsks(f, 1), secretsapi.AnswerSession)
 	require.NoError(t, done(t, call))
 
-	e.event(topicSuccessor, successorEvent{Workspace: testWorkspace, Old: agt1, New: agt2})
+	e.event(agentsapi.TopicSuccessor, agentsapi.Successor{Workspace: testWorkspace, Old: agt1, New: agt2})
 
 	testutil.Eventually(t, func() bool { return keysWith(e.h.keys(), grantPrefix) == grantPrefix+agt2+"/GH_TOKEN" }, 5*time.Second)
 	_, err := e.begin(e.sessionToken(agt2), []string{argvGH}, "GH_TOKEN")

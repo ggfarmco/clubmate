@@ -76,7 +76,7 @@ func (a *app) reportCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 		return nil, errUserOnly
 	}
 	var args reportArgs
-	if err := decode(cmd.Args, &args); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, reportTimeout)

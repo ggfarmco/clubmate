@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -76,15 +77,6 @@ type reviewStateStore interface {
 	StorageDelete(ctx context.Context, key string) error
 }
 
-type agentSession struct {
-	ID        string    `json:"id"`
-	Worktree  string    `json:"worktree"`
-	Title     string    `json:"title"`
-	Status    string    `json:"status"`
-	Service   bool      `json:"service"`
-	UpdatedAt time.Time `json:"updatedAt"`
-}
-
 func (a *app) reviewCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (reviewResult, error) {
 	var args reviewArgs
 	if len(cmd.Args) > 0 {
@@ -134,19 +126,19 @@ func (a *app) reviewCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsd
 	return res, nil
 }
 
-func (a *app) callerSession(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (agentSession, string) {
+func (a *app) callerSession(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (agentsapi.Session, string) {
 	if cmd.Caller == "" {
-		return agentSession{}, ""
+		return agentsapi.Session{}, ""
 	}
 	s := a.agentSession(ctx, h, cmd.WorkspaceID, cmd.Caller)
 	s.ID = cmd.Caller
 	return s, s.Title
 }
 
-func (a *app) agentSession(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) agentSession {
-	var list []agentSession
+func (a *app) agentSession(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) agentsapi.Session {
+	var list []agentsapi.Session
 	if err := h.RunCommand(ctx, cmdid.AgentsSessions, workspaceID, map[string]string{"session": id}, &list); err != nil || len(list) == 0 {
-		return agentSession{ID: id}
+		return agentsapi.Session{ID: id}
 	}
 	return list[0]
 }

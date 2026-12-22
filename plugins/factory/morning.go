@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -151,7 +152,7 @@ func (a *app) postAway(ctx context.Context, ws string) {
 	}
 	postCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTimeout)
 	defer cancel()
-	req := map[string]any{"workspaceId": ws, "title": notifyTitle, "kind": notifyKind, "message": cur.Pending, "open": map[string]string{"section": factorySection, "page": pageMorning}}
+	req := contract.Notification{WorkspaceID: ws, Title: notifyTitle, Kind: notifyKind, Message: cur.Pending, Open: &contract.NotificationOpen{Section: factorySection, Page: pageMorning}}
 	if err := a.host.Call(postCtx, notifyPostMethod, req, nil); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: post the away row of %s: %v\n", ws, err)
 		return

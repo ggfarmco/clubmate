@@ -16,6 +16,7 @@ import (
 	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/pkg/contract"
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/editorroot"
@@ -27,7 +28,6 @@ const (
 	autoRestartGuard     = 10 * time.Second
 	instancesPrefix      = "instances/"
 	instancesTopicSuffix = ".instances"
-	codeNotFound         = -32004
 )
 
 var (
@@ -403,7 +403,7 @@ func (o *Host[C, X]) Instances(workspaceID string) []Info {
 	list := []Info{}
 	for _, e := range o.Workspace(workspaceID) {
 		info := e.info()
-		if info.State == "" || info.State == PhaseExited && !isDir(info.Root) {
+		if info.State == "" || info.State == PhaseExited && !files.IsDir(info.Root) {
 			continue
 		}
 		list = append(list, info)
@@ -441,11 +441,6 @@ func (o *Host[C, X]) changed(ctx context.Context, h *pluginsdk.Host, workspaceID
 	if o.spec.OnInstances != nil {
 		go o.spec.OnInstances(ctx, h, workspaceID)
 	}
-}
-
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }
 
 func (o *Host[C, X]) Drop(workspaceID string) {
@@ -509,7 +504,7 @@ func (o *Host[C, X]) Quiet(err error) bool {
 
 func workspaceGone(err error) bool {
 	rpcErr, ok := errors.AsType[*jsonrpc2.Error](err)
-	return ok && rpcErr.Code == codeNotFound && contract.ReasonIn(rpcErr.Data) == contract.ReasonStale
+	return ok && rpcErr.Code == contract.CodeNotFound && contract.ReasonIn(rpcErr.Data) == contract.ReasonStale
 }
 
 func workspaceDeleting(err error) bool {

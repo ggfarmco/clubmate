@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -37,7 +38,7 @@ var (
 
 type reviewKey struct{ Worktree, Base, Head string }
 
-type commentReader func(worktree string) ([]reviewComment, error)
+type commentReader func(worktree string) ([]editorapi.ReviewComment, error)
 
 type nrevComment struct {
 	ID        int64          `json:"id"`
@@ -71,7 +72,7 @@ type review struct {
 	Info           reviewInfo
 	Branch         string
 	Entries        []reviewEntry
-	Comments       []reviewComment
+	Comments       []editorapi.ReviewComment
 	Filters        reviewFilters
 	DefaultTitle   string
 	Sheet          *sendSheet
@@ -88,33 +89,6 @@ type reviewHost interface {
 	StorageGet(ctx context.Context, key string, out any) (bool, error)
 	StorageSet(ctx context.Context, key string, v any) error
 	RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error
-}
-
-type reviewPayload struct {
-	WorkspaceID string         `json:"workspaceId"`
-	ID          string         `json:"id"`
-	Worktree    string         `json:"worktree"`
-	Base        string         `json:"base"`
-	Head        string         `json:"head"`
-	Opener      string         `json:"opener"`
-	Recipient   string         `json:"recipient"`
-	Reviewed    int            `json:"reviewed"`
-	Total       int            `json:"total"`
-	Open        int            `json:"open"`
-	Sent        int            `json:"sent"`
-	Closed      bool           `json:"closed"`
-	Comments    []commentState `json:"comments,omitempty"`
-}
-
-type currentReview struct {
-	WorkspaceID string `json:"workspaceId"`
-	Worktree    string `json:"worktree"`
-	ID          string `json:"id"`
-}
-
-type commentState struct {
-	ID     int64  `json:"id"`
-	Status string `json:"status"`
 }
 
 func reviewID(k reviewKey) string {
@@ -136,7 +110,7 @@ func newReview(ws, root string, key reviewKey, tab int, nv reviewer, read commen
 }
 
 func nrevComments(nrev string) commentReader {
-	return func(worktree string) ([]reviewComment, error) {
+	return func(worktree string) ([]editorapi.ReviewComment, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), nrevTimeout)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, nrev, "list", "--json", "--status", "all")
@@ -153,9 +127,9 @@ func nrevComments(nrev string) commentReader {
 		if err := json.Unmarshal(out, &rows); err != nil {
 			return nil, fmt.Errorf("nrev list: %w", err)
 		}
-		list := make([]reviewComment, len(rows))
+		list := make([]editorapi.ReviewComment, len(rows))
 		for i, c := range rows {
-			list[i] = reviewComment{ID: c.ID, File: c.File, Side: c.Side, LineStart: c.LineStart, LineEnd: c.LineEnd, Type: c.Type, Text: c.Text, Status: c.Status, LineText: c.LineText}
+			list[i] = editorapi.ReviewComment{ID: c.ID, File: c.File, Side: c.Side, LineStart: c.LineStart, LineEnd: c.LineEnd, Type: c.Type, Text: c.Text, Status: c.Status, LineText: c.LineText}
 			for _, r := range c.Replies {
 				list[i].Replies = append(list[i].Replies, r.Author+": "+r.Text)
 			}
@@ -199,8 +173,8 @@ func (r *review) progress() (int, int) {
 	return done, len(shown)
 }
 
-func (r *review) openComments() []reviewComment {
-	var out []reviewComment
+func (r *review) openComments() []editorapi.ReviewComment {
+	var out []editorapi.ReviewComment
 	for _, c := range r.Comments {
 		if c.Status == "open" {
 			out = append(out, c)
@@ -209,13 +183,13 @@ func (r *review) openComments() []reviewComment {
 	return out
 }
 
-func (r *review) payload(closed bool) reviewPayload {
+func (r *review) payload(closed bool) editorapi.Review {
 	done, total := r.progress()
-	var states []commentState
+	var states []editorapi.CommentState
 	for _, c := range r.Comments {
-		states = append(states, commentState{ID: c.ID, Status: c.Status})
+		states = append(states, editorapi.CommentState{ID: c.ID, Status: c.Status})
 	}
-	return reviewPayload{
+	return editorapi.Review{
 		WorkspaceID: r.Workspace, ID: r.ID, Worktree: r.Key.Worktree, Base: r.Key.Base, Head: r.Key.Head,
 		Opener: r.Opener, Recipient: r.Recipient, Reviewed: done, Total: total, Open: len(r.openComments()), Sent: r.Sent, Closed: closed,
 		Comments: states,
@@ -357,7 +331,7 @@ func (a *app) clearTab(ctx context.Context, h reviewHost, ws, root string, conn 
 	if !ok || last.ID == "" {
 		return
 	}
-	if _, err := h.Publish(ctx, currentReviewTopic, currentReview{WorkspaceID: ws, Worktree: root}); err != nil {
+	if _, err := h.Publish(ctx, currentReviewTopic, editorapi.CurrentReview{WorkspaceID: ws, Worktree: root}); err != nil {
 		logError("publish current review", err)
 	}
 }
@@ -376,7 +350,7 @@ func (a *app) publishCurrentLocked(ctx context.Context, h reviewHost, ws, root s
 	if !ok {
 		return
 	}
-	p := currentReview{WorkspaceID: ws, Worktree: root}
+	p := editorapi.CurrentReview{WorkspaceID: ws, Worktree: root}
 	if r := a.reviewAtLocked(ws, root, cur.tab); r != nil {
 		p.ID = r.ID
 	}
@@ -395,7 +369,7 @@ func (a *app) publishReviewLocked(ctx context.Context, h reviewHost, r *review, 
 		return
 	}
 	a.reviewPublished[r.ID] = p
-	if _, err := h.Publish(ctx, reviewTopic, p); err != nil {
+	if _, err := h.Publish(ctx, editorapi.TopicReview, p); err != nil {
 		logError("publish review", err)
 	}
 }

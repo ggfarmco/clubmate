@@ -19,7 +19,7 @@ local_setup() {
   printf '#!/bin/bash\nprintf "a.delta\\t1\\t2\\t\\n" >dist/deltas.tsv\n' >"$WORK/scripts/release/deltas.sh"
   printf '#!/bin/bash\necho "$SPARKLE_KEY_ACCOUNT" >dist/appcast.xml\n' >"$WORK/scripts/release/appcast.sh"
   printf 'sparkle_bin() { echo "%s/bin"; }\n' "$STATE" >"$WORK/scripts/release/sparkle.sh"
-  printf 'lint-tests lint-colours store-contract nvim-test:\n\t@true\n' >"$WORK/Makefile"
+  printf 'lint-tests lint-copies lint-colours store-contract nvim-test:\n\t@true\n' >"$WORK/Makefile"
   printf '#!/bin/bash\necho "  1) ABC \\"Developer ID Application: test\\""\n' >"$STATE/bin/security"
   printf '#!/bin/bash\n[[ -e "$3.ticket" ]]\n' >"$STATE/bin/xcrun"
   printf '#!/bin/bash\nexit 0\n' >"$STATE/bin/go"

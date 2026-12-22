@@ -118,13 +118,13 @@ func (w *wiki) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 	switch cmd.ID {
 	case "wiki.search":
 		var args searchArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return w.searchCmd(ctx, cmd, args)
 	case "wiki.list":
 		var args listArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return w.listCmd(ctx, cmd, args)
@@ -132,43 +132,43 @@ func (w *wiki) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 		return w.namesCmd(ctx, cmd.WorkspaceID)
 	case "wiki.read":
 		var args pageArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return w.readCmd(ctx, cmd, args)
 	case "wiki.locate":
 		var args locateArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return w.locateCmd(ctx, cmd, args)
 	case "wiki.write":
 		var args writeArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return w.writeCmd(ctx, cmd, args)
 	case "wiki.write-report":
 		var args reportArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return w.writeReportCmd(ctx, cmd, args)
 	case "wiki.end-report":
 		var args reportArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return struct{}{}, w.endReportCmd(ctx, cmd, args)
 	case "wiki.delete":
 		var args pageArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return struct{}{}, w.deleteCmd(ctx, cmd, args)
 	case "wiki.history":
 		var args pageArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return w.historyCmd(ctx, cmd, args)

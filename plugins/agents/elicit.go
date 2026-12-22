@@ -17,6 +17,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -98,18 +99,6 @@ type waitElicitation struct {
 	Fields  []elicitField `json:"fields,omitempty"`
 }
 
-type elicitationArgs struct {
-	Session string        `json:"session"`
-	Request string        `json:"request"`
-	Action  string        `json:"action"`
-	Answers []answerValue `json:"answers"`
-}
-
-type answerValue struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
-}
-
 type schemaProperty struct {
 	Type        string       `json:"type"`
 	Title       string       `json:"title"`
@@ -170,7 +159,7 @@ func (p *agentProc) completeElicitation(params json.RawMessage) {
 	p.elicited[n.ElicitationID] = true
 }
 
-func (a *app) elicitationCommand(_ context.Context, cmd pluginsdk.CommandRun, args elicitationArgs) (any, error) {
+func (a *app) elicitationCommand(_ context.Context, cmd pluginsdk.CommandRun, args agentsapi.ElicitationArgs) (any, error) {
 	s, err := a.lookup(cmd.WorkspaceID, args.Session)
 	if err != nil {
 		return nil, err
@@ -415,7 +404,7 @@ func parseElicitation(params json.RawMessage) (*elicitation, error) {
 	return nil, fmt.Errorf("%w: mode %q", errUnsupportedForm, req.Mode)
 }
 
-func answersContent(el elicitation, answers []answerValue) map[string]any {
+func answersContent(el elicitation, answers []agentsapi.Answer) map[string]any {
 	content := make(map[string]any, len(answers))
 	for _, f := range el.Fields {
 		for _, a := range answers {

@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 
-	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/automation"
@@ -93,15 +91,4 @@ func askPrompt(kind string) string {
 
 func (a *app) askAgent(ctx context.Context, workspace, kind string) error {
 	return agentcall.Ask(ctx, a.host, workspace, askTitle, askPrompt(kind))
-}
-
-func (a *app) askFromRow(ctx context.Context, ev pluginsdk.UIEvent) error {
-	if ev.Action != automation.ActAsk {
-		return nil
-	}
-	var kind string
-	if err := json.Unmarshal(ev.Value, &kind); err != nil {
-		return fmt.Errorf("%s value: %w", ev.Action, err)
-	}
-	return a.askAgent(ctx, ev.WorkspaceID, kind)
 }

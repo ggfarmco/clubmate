@@ -52,8 +52,6 @@ const (
 	VoiceKey = "ELEVENLABS_API_KEY"
 
 	tokenWait = 2 * time.Second
-
-	codeNotFound = -32004
 )
 
 var errNoToken = errors.New("the secrets plugin gave no caller token")
@@ -183,18 +181,6 @@ type MaskValues struct {
 	Partly bool               `json:"partly,omitempty"`
 }
 
-type MaskText struct {
-	Text   string   `json:"text"`
-	Names  []string `json:"names,omitempty"`
-	Values int      `json:"values,omitempty"`
-}
-
-type MaskFile struct {
-	Bytes   int64    `json:"bytes"`
-	Names   []string `json:"names,omitempty"`
-	Skipped bool     `json:"skipped,omitempty"`
-}
-
 type LeakArgs struct {
 	Workspace string   `json:"workspace"`
 	Session   string   `json:"session"`
@@ -208,18 +194,9 @@ func ForHooks(payload json.RawMessage) bool {
 	return json.Unmarshal(payload, &ch) == nil && ch.Workspace != ""
 }
 
-func Down(err error) bool {
-	rpcErr, ok := errors.AsType[*jsonrpc2.Error](err)
-	if !ok {
-		return false
-	}
-	reason := contract.ReasonIn(rpcErr.Data)
-	return rpcErr.Code == contract.CodePluginUnavailable && reason != contract.ReasonUnknown || rpcErr.Code == codeNotFound && reason != contract.ReasonStale
-}
-
 func Missing(err error) bool {
 	rpcErr, ok := errors.AsType[*jsonrpc2.Error](err)
-	return ok && rpcErr.Code == codeNotFound && contract.ReasonIn(rpcErr.Data) != contract.ReasonStale
+	return ok && rpcErr.Code == contract.CodeNotFound && contract.ReasonIn(rpcErr.Data) != contract.ReasonStale
 }
 
 func Keeps(patterns []string, name string) bool {

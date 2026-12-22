@@ -54,6 +54,9 @@ jobs:
       - name: Test lint
         run: make lint-tests
 
+      - name: Copies lint
+        run: make lint-copies
+
       - name: Colour lint
         run: make lint-colours
 

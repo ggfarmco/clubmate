@@ -47,7 +47,7 @@ type app struct {
 	poke          chan struct{}
 	now           func() time.Time
 	runCommand    func(ctx context.Context, req automation.CommandRequest) (json.RawMessage, error)
-	sessions      func(ctx context.Context, workspace string) ([]agentSession, error)
+	sessions      func(ctx context.Context, workspace string) ([]agentsapi.Session, error)
 	workspaces    func(ctx context.Context) ([]pluginsdk.Workspace, error)
 	render        func(ctx context.Context, workspace string) error
 }
@@ -75,7 +75,7 @@ func newApp() *app {
 		Mu:         &a.mu,
 		Items:      a.jobs,
 		Noun:       "job",
-		Sessions:   func(ctx context.Context, ws string) ([]agentSession, error) { return a.sessions(ctx, ws) },
+		Sessions:   func(ctx context.Context, ws string) ([]agentsapi.Session, error) { return a.sessions(ctx, ws) },
 		Workspaces: func(ctx context.Context) ([]pluginsdk.Workspace, error) { return a.workspaces(ctx) },
 		Commands:   func(ctx context.Context) (map[string]string, error) { return agentcall.CommandTitles(ctx, a.host) },
 		Render: func(ctx context.Context, ws string) error {
@@ -179,7 +179,7 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 	switch ev.Route {
 	case jobRoute:
 		if ev.NodeID == kindsID {
-			return nil, a.askFromRow(ctx, ev)
+			return nil, automation.AskFromRow(ctx, ev, a.askAgent)
 		}
 		if ev.NodeID == automation.AskID {
 			return nil, a.askAgent(ctx, ev.WorkspaceID, "")
@@ -443,13 +443,7 @@ func (a *app) callCommand(ctx context.Context, req automation.CommandRequest) (j
 }
 
 func (a *app) catalog(ctx context.Context, workspace string) agentpick.Catalog {
-	var root string
-	if wss, err := a.workspaces(ctx); err == nil {
-		root = agentpick.Root(wss, workspace)
-	}
-	cat, err := agentpick.Fetch(ctx, func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
-		return a.runCommand(ctx, automation.CommandRequest{ID: agentpick.Command, WorkspaceID: workspace, Args: args})
-	}, root)
+	cat, err := agentpick.Load(ctx, workspace, a.workspaces, a.runCommand)
 	logError(err)
 	return cat
 }
@@ -458,7 +452,7 @@ func (a *app) listWorkspaces(ctx context.Context) ([]pluginsdk.Workspace, error)
 	return a.host.ListWorkspaces(ctx)
 }
 
-func (a *app) agentSessions(ctx context.Context, workspace string) ([]agentSession, error) {
+func (a *app) agentSessions(ctx context.Context, workspace string) ([]agentsapi.Session, error) {
 	return agentcall.Sessions(ctx, a.host, workspace)
 }
 

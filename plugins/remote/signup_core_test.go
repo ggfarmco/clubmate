@@ -17,6 +17,7 @@ import (
 
 	"clubmate/internal/rpc"
 	"clubmate/internal/testutil"
+	"clubmate/pkg/apns"
 	"clubmate/plugins/internal/relayaddr"
 )
 
@@ -150,7 +151,7 @@ func TestAccessOnSignsUpToTheRealRelayOpensTheRelayPathAndSurvivesARestart(t *te
 
 func pushUnregistered(t *testing.T, base, token string) int {
 	t.Helper()
-	body, err := json.Marshal(relayRequest{Token: unusedDevice, Environment: "production", Type: "alert", Payload: json.RawMessage(unusedPushBody)})
+	body, err := json.Marshal(apns.RelayRequest{Token: unusedDevice, Environment: "production", Type: "alert", Payload: json.RawMessage(unusedPushBody)})
 	require.NoError(t, err)
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+pushRelayPath, bytes.NewReader(body))
 	require.NoError(t, err)

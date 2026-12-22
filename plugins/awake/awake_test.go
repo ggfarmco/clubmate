@@ -25,7 +25,7 @@ type fakeHost struct {
 	mu        sync.Mutex
 	storage   map[string]json.RawMessage
 	published []stateView
-	sessions  map[string][]agentSession
+	sessions  map[string][]agentsapi.Session
 	onRun     func()
 }
 
@@ -84,7 +84,7 @@ func (f *fakeHost) ListWorkspaces(context.Context) ([]pluginsdk.Workspace, error
 	return []pluginsdk.Workspace{{ID: testWorkspace}}, nil
 }
 
-func (f *fakeHost) setSessions(list ...agentSession) {
+func (f *fakeHost) setSessions(list ...agentsapi.Session) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sessions[testWorkspace] = list
@@ -127,7 +127,7 @@ type env struct {
 }
 
 func newEnv(t *testing.T) *env {
-	return newEnvWith(t, &fakeHost{storage: map[string]json.RawMessage{}, sessions: map[string][]agentSession{}}, power{})
+	return newEnvWith(t, &fakeHost{storage: map[string]json.RawMessage{}, sessions: map[string][]agentsapi.Session{}}, power{})
 }
 
 func newEnvWith(t *testing.T, h *fakeHost, pow power) *env {
@@ -207,10 +207,10 @@ func TestAgentsRuleRereadsSessionsWithoutEvents(t *testing.T) {
 	e := newEnv(t)
 	_, err := e.run("awake.agents", nil)
 	require.NoError(t, err)
-	e.h.setSessions(agentSession{ID: "agt_a", Status: "running", Active: true})
+	e.h.setSessions(agentsapi.Session{ID: "agt_a", Status: "running", Active: true})
 	e.agentsChanged(agentsapi.ChangeStatus, "agt_a", "running")
 	require.NotNil(t, e.current())
-	e.h.setSessions(agentSession{ID: "agt_a", Status: "done"})
+	e.h.setSessions(agentsapi.Session{ID: "agt_a", Status: "done"})
 	e.a.tick(t.Context())
 	require.NotNil(t, e.current())
 	e.now = e.now.Add(reseedEvery)
@@ -230,14 +230,14 @@ func TestAgentHoldEndsWhenItsProcessExitsOrSessionCloses(t *testing.T) {
 	e.a.tick(t.Context())
 	assert.Nil(t, e.current())
 
-	e.h.setSessions(agentSession{ID: "agt_0000000000000001", Title: "Ship 2.4 release", Status: "running"})
+	e.h.setSessions(agentsapi.Session{ID: "agt_0000000000000001", Title: "Ship 2.4 release", Status: "running"})
 	e.agentsChanged(agentsapi.ChangeStatus, "agt_0000000000000001", "running")
 	_, err = e.run("awake.hold", map[string]any{"reason": "tests"})
 	require.NoError(t, err)
 	require.NotNil(t, e.current())
 	assert.Equal(t, "Ship 2.4 release · ≤ 18:00", e.a.state().Holds[0].Trailing)
 	var during stateView
-	e.h.setSessions(agentSession{ID: "agt_0000000000000001", Status: agentsapi.StatusClosed})
+	e.h.setSessions(agentsapi.Session{ID: "agt_0000000000000001", Status: agentsapi.StatusClosed})
 	e.h.onRun = func() { during = e.a.state() }
 	e.agentsChanged(agentsapi.ChangeStatus, "agt_0000000000000001", agentsapi.StatusClosed)
 	assert.False(t, during.On)
@@ -254,7 +254,7 @@ func TestRestartKeepsChoiceAndDropsExpiredHolds(t *testing.T) {
 	_, err = e.run("awake.hold", map[string]any{"reason": "long", "minutes": 600})
 	require.NoError(t, err)
 
-	e.h.setSessions(agentSession{ID: "agt_0000000000000001", Status: "running", Active: true})
+	e.h.setSessions(agentsapi.Session{ID: "agt_0000000000000001", Status: "running", Active: true})
 	later := e.now.Add(5 * time.Minute)
 	next := newEnvWith(t, e.h, power{})
 	next.now = later
@@ -271,7 +271,7 @@ func TestABurstDuringAReadReadsOnceMoreAndTheOldReplyLoses(t *testing.T) {
 	e := newEnv(t)
 	_, err := e.run("awake.agents", nil)
 	require.NoError(t, err)
-	session := agentSession{ID: "agt_a", Status: "idle"}
+	session := agentsapi.Session{ID: "agt_a", Status: "idle"}
 	e.h.setSessions(session)
 	reads, release := e.holdFirstRead()
 	e.now = e.now.Add(reseedEvery)
@@ -294,7 +294,7 @@ func TestABurstDuringAReadReadsOnceMoreAndTheOldReplyLoses(t *testing.T) {
 
 func TestAReadInFlightDoesNotBringADeletedWorkspaceBack(t *testing.T) {
 	e := newEnv(t)
-	e.h.setSessions(agentSession{ID: "agt_a", Status: "running", Active: true})
+	e.h.setSessions(agentsapi.Session{ID: "agt_a", Status: "running", Active: true})
 	reads, release := e.holdFirstRead()
 	e.deliver(agentsapi.ChangeStatus, "agt_a", "running")
 	testutil.Eventually(t, func() bool { return reads.Load() == 1 }, 5*time.Second)

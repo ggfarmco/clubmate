@@ -8,8 +8,10 @@ import (
 	"strings"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -41,14 +43,14 @@ func (a *app) roleForm(ws string, r Role) pageForm {
 
 func (a *app) draftOf(ws string, r Role, f pageForm) roleDraft {
 	now := a.workers(ws, r)
-	if !sameMembers(now, f.Base) {
+	if !lists.SameMembers(now, f.Base) {
 		return roleDraft{role: r, base: now, draft: now, changed: true}
 	}
 	return roleDraft{role: r, base: f.Base, draft: f.Draft}
 }
 
 func (d roleDraft) ready() bool {
-	return !d.changed && !sameMembers(d.base, d.draft)
+	return !d.changed && !lists.SameMembers(d.base, d.draft)
 }
 
 func (f *pageForm) choose(choice string) {
@@ -311,10 +313,10 @@ func (a *app) stayingSentence(ws string, b Board, d roleDraft) string {
 			numbers = append(numbers, "#"+strconv.Itoa(c.Number))
 		}
 		if isUserAddress(addr) {
-			parts = append(parts, joinNames(numbers)+" stays with you.")
+			parts = append(parts, texts.And(numbers)+" stays with you.")
 			continue
 		}
-		parts = append(parts, a.workerName(ws, addr)+" will finish its step on "+joinNames(numbers)+".")
+		parts = append(parts, a.workerName(ws, addr)+" will finish its step on "+texts.And(numbers)+".")
 	}
 	return strings.Join(append(parts, "Other boards stay the same."), " ")
 }

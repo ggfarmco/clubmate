@@ -181,7 +181,7 @@ func (a *app) anyOn() bool {
 
 func (a *app) engineCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	var args engineArgs
-	if err := decode(cmd.Args, &args); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 		return nil, err
 	}
 	if cmd.Agent || cmd.Caller != "" || args.Engine != "" && !isUser(cmd) {

@@ -33,6 +33,19 @@ type Folder struct {
 	Checkout Worktree
 }
 
+func Primary(ctx context.Context, worktree string) (string, error) {
+	f, err := OpenFolder(ctx, worktree)
+	switch {
+	case errors.Is(err, ErrNotRepo):
+		return "", nil
+	case err != nil:
+		return "", err
+	case len(f.Trees) == 0:
+		return "", nil
+	}
+	return f.Trees[0].Real, nil
+}
+
 func OpenFolder(ctx context.Context, repo string) (*Folder, error) {
 	top, ok := RepoRoot(repo)
 	if !ok {

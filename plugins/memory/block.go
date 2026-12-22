@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -39,7 +40,7 @@ func (a *app) blockCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 		return nil, errPluginOnly
 	}
 	var args blockArgs
-	if err := decode(cmd.Args, &args); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 		return nil, err
 	}
 	if args.Session == "" {
@@ -102,7 +103,7 @@ func renderBlock(facts []Fact, now time.Time) blockOut {
 	left := blockBudget*charsPerTok - b.Len() - len(blockFoot)
 	var often strings.Builder
 	for _, f := range rest {
-		line := "- " + f.Key + ": " + oneLine(cmp.Or(f.Description, f.Title), maxOftenLine) + "\n"
+		line := "- " + f.Key + ": " + texts.OneLine(cmp.Or(f.Description, f.Title), maxOftenLine) + "\n"
 		need := len(line)
 		if often.Len() == 0 {
 			need += len("Often used:\n")

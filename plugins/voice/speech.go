@@ -13,7 +13,6 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -55,14 +54,7 @@ var (
 )
 
 func startSummarizer() cleaner {
-	claude, err := claudecli.Find()
-	if err != nil {
-		return &claudeCleaner{err: err}
-	}
-	cmd := claudecli.Command(context.Background(), claude, claudecli.Haiku, speechPrompt, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
-	c := newClaudeCleaner(cmd)
-	c.tag = "reply"
-	return c
+	return startStreamCleaner(speechPrompt, "reply")
 }
 
 func (v *voice) spokenText(ctx context.Context, workspace string, t agentsapi.Turn, sum cleaner) (string, bool) {
@@ -78,7 +70,7 @@ func (v *voice) spokenText(ctx context.Context, workspace string, t agentsapi.Tu
 }
 
 func (v *voice) waitingText(ctx context.Context, workspace string, t agentsapi.Turn) string {
-	var sessions []agentSession
+	var sessions []agentsapi.Session
 	if err := v.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &sessions); err != nil {
 		logError("speech sessions", err)
 		return fallbackText(t.Reply)

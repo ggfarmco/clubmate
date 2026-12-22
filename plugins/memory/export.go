@@ -27,7 +27,7 @@ type exportOut struct {
 
 func (a *app) exportCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	var args exportArgs
-	if err := decode(cmd.Args, &args); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 		return nil, err
 	}
 	c, err := a.callerOf(ctx, cmd)

@@ -150,7 +150,7 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 }
 
 func verdictCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args verdictArgs) (any, error) {
-	if cmd.Caller == "" || !slices.Contains([]string{"", viaRemote, viaCore}, cmd.Via) {
+	if cmd.Caller == "" || !slices.Contains([]string{"", pluginsdk.ViaRemote, pluginsdk.ViaCore}, cmd.Via) {
 		return nil, errDeciderOnly
 	}
 	if strings.TrimSpace(args.Notes) == "" {

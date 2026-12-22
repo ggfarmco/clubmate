@@ -15,6 +15,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -169,7 +170,7 @@ func (a *app) askPageLink(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if !filepath.IsAbs(path) || wt == "" || !gitrepo.Within(filepath.Clean(path), filepath.Clean(wt)) {
 		return fmt.Errorf("%w: %s", errAskLinkOutside, path)
 	}
-	return a.host.RunCommand(ctx, openCmd, ev.WorkspaceID, pathValue{Path: filepath.Clean(path), Focus: true}, nil)
+	return a.host.RunCommand(ctx, openCmd, ev.WorkspaceID, editorapi.OpenArgs{Path: filepath.Clean(path), Focus: true}, nil)
 }
 
 func (a *app) openAskPage(ctx context.Context, workspace, sid, request, focus string) error {

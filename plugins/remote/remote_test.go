@@ -73,7 +73,7 @@ type fakeBackend struct {
 	runErr      error
 	runEntered  chan struct{}
 	runRelease  chan struct{}
-	reports     []submitReport
+	reports     []contract.PhoneReport
 	reportErr   error
 	commands    []commandInfo
 	ui2         fakeUI2

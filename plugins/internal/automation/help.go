@@ -2,6 +2,8 @@ package automation
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 
@@ -64,4 +66,15 @@ func HelpParam[P Entry[P]](items []P, id string) P {
 	resolved := resolve(items, id)
 	i := slices.IndexFunc(items, func(p P) bool { return p.Action().ID == resolved })
 	return items[i]
+}
+
+func AskFromRow(ctx context.Context, ev pluginsdk.UIEvent, ask func(ctx context.Context, workspace, what string) error) error {
+	if ev.Action != ActAsk {
+		return nil
+	}
+	var what string
+	if err := json.Unmarshal(ev.Value, &what); err != nil {
+		return fmt.Errorf("%s value: %w", ev.Action, err)
+	}
+	return ask(ctx, ev.WorkspaceID, what)
 }

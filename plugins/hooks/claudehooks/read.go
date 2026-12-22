@@ -53,17 +53,6 @@ type Result struct {
 	Disabled map[Source]bool
 }
 
-func ConfigDir() string {
-	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
-		return dir
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, ".claude")
-}
-
 func ProjectPath(project string, src Source) string {
 	switch src {
 	case SourceProject:
@@ -218,7 +207,7 @@ func hookID(path string, l loc) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-type rawHook struct {
+type RawHook struct {
 	Type    string `json:"type"`
 	Command string `json:"command"`
 	Prompt  string `json:"prompt"`
@@ -229,7 +218,7 @@ type rawHook struct {
 }
 
 func (d *doc) hook(f sourceFile, l loc) Hook {
-	var r rawHook
+	var r RawHook
 	_ = json.Unmarshal(d.data[l.hook.start:l.hook.end], &r)
 	h := Hook{
 		ID:       hookID(f.path, l),
@@ -243,17 +232,20 @@ func (d *doc) hook(f sourceFile, l loc) Hook {
 		On:       true,
 		Raw:      json.RawMessage(d.data[l.hook.start:l.hook.end]),
 	}
+	h.Text = r.Text()
+	return h
+}
+
+func (r RawHook) Text() string {
 	switch r.Type {
 	case KindPrompt, KindAgent:
-		h.Text = r.Prompt
+		return r.Prompt
 	case KindHTTP:
-		h.Text = r.URL
+		return r.URL
 	case KindMCPTool:
-		h.Text = r.Server + "/" + r.Tool
-	default:
-		h.Text = r.Command
+		return r.Server + "/" + r.Tool
 	}
-	return h
+	return r.Command
 }
 
 type installed struct {

@@ -25,8 +25,6 @@ const (
 	askWait    = 100 * time.Second
 	agentsWait = 5 * time.Second
 
-	topicSuccessor = "agents.successor"
-
 	decisionAllowed = "allowed"
 	decisionDenied  = "denied"
 	decisionRefused = "refused"
@@ -152,12 +150,6 @@ type settled struct {
 	passes  []pass
 	missing []Secret
 	denied  []pair
-}
-
-type successorEvent struct {
-	Workspace string `json:"workspace"`
-	Old       string `json:"old"`
-	New       string `json:"new"`
 }
 
 func newPolicyState() policyState {

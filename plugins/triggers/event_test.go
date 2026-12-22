@@ -7,11 +7,12 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/automation"
 )
 
 func TestMatches(t *testing.T) {
-	tr := &Trigger{Workspace: "ws1", On: "agents.turn", Match: json.RawMessage(`{"status":["done","error"],"session":"agt_1"}`)}
-	prefix := &Trigger{Workspace: "ws1", On: "event.*"}
+	tr := &Trigger{Item: automation.Item{Workspace: "ws1"}, On: "agents.turn", Match: json.RawMessage(`{"status":["done","error"],"session":"agt_1"}`)}
+	prefix := &Trigger{Item: automation.Item{Workspace: "ws1"}, On: "event.*"}
 	tests := []struct {
 		name    string
 		trigger *Trigger

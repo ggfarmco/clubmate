@@ -43,3 +43,16 @@ func ParamsKey(p Params) string {
 	}
 	return b.String()
 }
+
+type Caps struct {
+	Nodes map[string]int `json:"nodes,omitempty"`
+	Expr  int            `json:"expr,omitempty"`
+	Fns   map[string]int `json:"fns,omitempty"`
+}
+
+type ScreenLifecycle struct {
+	WorkspaceID string `json:"workspaceId"`
+	Route       string `json:"route"`
+	Params      Params `json:"params,omitempty"`
+	Gen         int64  `json:"gen"`
+}

@@ -3,6 +3,8 @@ package sdui
 import (
 	"encoding/json"
 	"time"
+
+	"clubmate/pkg/lists"
 )
 
 type Node struct {
@@ -500,11 +502,11 @@ func FitScroll(child Node) Node {
 }
 
 func Tabs(id string, items []Item, selected string) Node {
-	return Node{Type: "tabs", ID: id, Props: map[string]any{"items": nonNil(items), "selected": selected}}
+	return Node{Type: "tabs", ID: id, Props: map[string]any{"items": lists.NonNil(items), "selected": selected}}
 }
 
 func List(id string, items []Item, selected string) Node {
-	return Node{Type: "list", ID: id, Props: withOptional(map[string]any{"items": nonNil(storeRows(items))}, "selected", selected)}
+	return Node{Type: "list", ID: id, Props: withOptional(map[string]any{"items": lists.NonNil(storeRows(items))}, "selected", selected)}
 }
 
 func (n Node) WithFocus(id string) Node {
@@ -560,7 +562,7 @@ func WithCursorOf(button Node, list string) Node {
 }
 
 func Tree(id string, items []TreeItem, selected string) Node {
-	return Node{Type: "tree", ID: id, Props: withOptional(map[string]any{"items": nonNil(items)}, "selected", selected)}
+	return Node{Type: "tree", ID: id, Props: withOptional(map[string]any{"items": lists.NonNil(items)}, "selected", selected)}
 }
 
 func WithTreeHold(n Node, key string) Node {
@@ -586,7 +588,7 @@ func WithTreeDock(n Node, dock []TreeDock) Node {
 }
 
 func Table(id string, columns []Column, rows []TableRow, selected string, sort Sort) Node {
-	props := withOptional(map[string]any{"columns": nonNil(columns), "rows": nonNil(rows)}, "selected", selected)
+	props := withOptional(map[string]any{"columns": lists.NonNil(columns), "rows": lists.NonNil(rows)}, "selected", selected)
 	if sort.Column != "" {
 		props["sort"] = sort
 	}
@@ -778,10 +780,10 @@ type GraphProps struct {
 func Graph(id string, p GraphProps, children ...Node) Node {
 	nodes := make([]GraphNode, len(p.Nodes))
 	for i, n := range p.Nodes {
-		n.Outs = nonNil(n.Outs)
+		n.Outs = lists.NonNil(n.Outs)
 		nodes[i] = n
 	}
-	props := map[string]any{"nodes": nodes, "edges": nonNil(p.Edges)}
+	props := map[string]any{"nodes": nodes, "edges": lists.NonNil(p.Edges)}
 	if len(p.Moves) > 0 {
 		props["moves"] = p.Moves
 	}
@@ -868,10 +870,10 @@ type FlowProps struct {
 func Flow(id string, p FlowProps) Node {
 	cards := make([]FlowCard, len(p.Cards))
 	for i, c := range p.Cards {
-		c.Outs = nonNil(c.Outs)
+		c.Outs = lists.NonNil(c.Outs)
 		cards[i] = c
 	}
-	props := map[string]any{"cards": cards, "edges": nonNil(p.Edges)}
+	props := map[string]any{"cards": cards, "edges": lists.NonNil(p.Edges)}
 	if len(p.Markers) > 0 {
 		props["markers"] = p.Markers
 	}
@@ -907,7 +909,7 @@ type LanesProps struct {
 }
 
 func Lanes(id string, p LanesProps) Node {
-	props := withOptional(map[string]any{"actors": nonNil(p.Actors), "moves": nonNil(p.Moves)}, "title", p.Title)
+	props := withOptional(map[string]any{"actors": lists.NonNil(p.Actors), "moves": lists.NonNil(p.Moves)}, "title", p.Title)
 	if p.Collapsed {
 		props["collapsed"] = true
 	}
@@ -949,7 +951,7 @@ type RunstripProps struct {
 }
 
 func Runstrip(id string, p RunstripProps) Node {
-	props := withOptional(map[string]any{"runs": nonNil(p.Runs)}, "selected", p.Selected)
+	props := withOptional(map[string]any{"runs": lists.NonNil(p.Runs)}, "selected", p.Selected)
 	for key, t := range map[string]time.Time{"now": p.Now, "next": p.Next} {
 		if !t.IsZero() {
 			props[key] = t.UTC().Format(time.RFC3339)
@@ -1065,7 +1067,7 @@ func Progress(id string, value, total int, tone string) Node {
 }
 
 func Select(id string, options []Option, value string) Node {
-	return Node{Type: "select", ID: id, Props: withOptional(map[string]any{"options": nonNil(options)}, "value", value)}
+	return Node{Type: "select", ID: id, Props: withOptional(map[string]any{"options": lists.NonNil(options)}, "value", value)}
 }
 
 type ChoiceOption struct {
@@ -1113,7 +1115,7 @@ type ChoiceProps struct {
 }
 
 func Choice(id string, p ChoiceProps) Node {
-	props := map[string]any{"style": p.Style, "options": nonNil(p.Options)}
+	props := map[string]any{"style": p.Style, "options": lists.NonNil(p.Options)}
 	withOptional(props, "title", p.Title)
 	withOptional(props, "text", p.Text)
 	withOptional(props, "quote", p.Quote)
@@ -1142,7 +1144,7 @@ func Form(id string, children ...Node) Node {
 }
 
 func Keys(id string, keys []string, child Node) Node {
-	return Node{Type: "keys", ID: id, Props: map[string]any{"keys": nonNil(keys)}, Children: []Node{child}}
+	return Node{Type: "keys", ID: id, Props: map[string]any{"keys": lists.NonNil(keys)}, Children: []Node{child}}
 }
 
 func WithPaneFocus(n Node) Node {
@@ -1327,7 +1329,7 @@ func Message(role, text string, attachments []Attachment) Node {
 }
 
 func Plan(entries []PlanEntry) Node {
-	return Node{Type: "plan", Props: map[string]any{"entries": nonNil(entries)}}
+	return Node{Type: "plan", Props: map[string]any{"entries": lists.NonNil(entries)}}
 }
 
 func ToolCard(id string, p ToolCardProps) Node {
@@ -1368,7 +1370,7 @@ type DiffLine struct {
 }
 
 func DiffLines(id string, lines []DiffLine, fold bool) Node {
-	props := map[string]any{"lines": nonNil(lines)}
+	props := map[string]any{"lines": lists.NonNil(lines)}
 	if fold {
 		props["fold"] = true
 	}
@@ -1401,7 +1403,7 @@ type ImpactRow struct {
 }
 
 func Impact(id string, rows []ImpactRow, bodies ...Node) Node {
-	return Node{Type: "impact", ID: id, Props: map[string]any{"rows": nonNil(rows)}, Children: bodies}
+	return Node{Type: "impact", ID: id, Props: map[string]any{"rows": lists.NonNil(rows)}, Children: bodies}
 }
 
 type ReposSegment struct {
@@ -1447,7 +1449,7 @@ type ReposProps struct {
 }
 
 func Repos(id string, p ReposProps, actions ...Node) Node {
-	props := map[string]any{"title": p.Title, "summary": nonNil(p.Summary), "columns": nonNil(p.Columns), "rows": nonNil(p.Rows), "action": p.Action, "rowAction": p.RowAction}
+	props := map[string]any{"title": p.Title, "summary": lists.NonNil(p.Summary), "columns": lists.NonNil(p.Columns), "rows": lists.NonNil(p.Rows), "action": p.Action, "rowAction": p.RowAction}
 	for _, kv := range [][2]string{{"branch", p.Branch}, {"branchNote", p.BranchNote}, {"footer", p.Footer}, {"footerAction", p.FooterAction}, {"hint", p.Hint}, {"foldKey", p.FoldKey}} {
 		props = withOptional(props, kv[0], kv[1])
 	}
@@ -1458,7 +1460,7 @@ func Repos(id string, p ReposProps, actions ...Node) Node {
 }
 
 func PermissionCard(id, request string, p PermissionCardProps) Node {
-	props := map[string]any{"request": request, "text": p.Text, "options": nonNil(p.Options)}
+	props := map[string]any{"request": request, "text": p.Text, "options": lists.NonNil(p.Options)}
 	for _, kv := range [][2]string{{"title", p.Title}, {"command", p.Command}, {"caption", p.Caption}, {"outcome", p.Outcome}, {"note", p.Note}, {"session", p.Session}} {
 		props = withOptional(props, kv[0], kv[1])
 	}
@@ -1466,7 +1468,7 @@ func PermissionCard(id, request string, p PermissionCardProps) Node {
 }
 
 func ConnectRepoCard(id, request string, p ConnectRepoProps) Node {
-	props := map[string]any{"request": request, "title": p.Title, "connect": p.Connect, "repos": nonNil(p.Repos)}
+	props := map[string]any{"request": request, "title": p.Title, "connect": p.Connect, "repos": lists.NonNil(p.Repos)}
 	for _, kv := range [][2]string{{"caption", p.Caption}, {"effect", p.Effect}, {"hint", p.Hint}, {"declined", p.Declined}, {"more", p.More}, {"seen", p.Seen}} {
 		props = withOptional(props, kv[0], kv[1])
 	}
@@ -1477,7 +1479,7 @@ func ConnectRepoCard(id, request string, p ConnectRepoProps) Node {
 }
 
 func LandRequestCard(id, request string, p LandRequestProps) Node {
-	props := map[string]any{"request": request, "title": p.Title, "name": p.Name, "options": nonNil(p.Options)}
+	props := map[string]any{"request": request, "title": p.Title, "name": p.Name, "options": lists.NonNil(p.Options)}
 	for _, kv := range [][2]string{{"caption", p.Caption}, {"detail", p.Detail}, {"rule", p.Rule}, {"hint", p.Hint}, {"confirm", p.Confirm}, {"question", p.Question}} {
 		props = withOptional(props, kv[0], kv[1])
 	}
@@ -1840,11 +1842,4 @@ func withOptional(props map[string]any, key, value string) map[string]any {
 		props[key] = value
 	}
 	return props
-}
-
-func nonNil[T any](s []T) []T {
-	if s == nil {
-		return []T{}
-	}
-	return s
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -57,16 +58,7 @@ type Executor interface {
 	SetNeeds(ctx context.Context, ws string, needs []Need) error
 }
 
-type CardRef struct {
-	Board      string `json:"board"`
-	BoardTitle string `json:"boardTitle,omitempty"`
-	ID         string `json:"id"`
-	Number     int    `json:"number,omitempty"`
-	Title      string `json:"title,omitempty"`
-	Role       string `json:"role,omitempty"`
-	Step       string `json:"step,omitempty"`
-	StepTitle  string `json:"stepTitle,omitempty"`
-}
+type CardRef = agentsapi.Card
 
 type Page struct {
 	Path string `json:"path"`

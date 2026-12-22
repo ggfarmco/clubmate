@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"os"
 	"strings"
 	"sync"
 
@@ -12,6 +10,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/coalesce"
+	"clubmate/plugins/internal/slots"
 )
 
 const changedTopic = "backlog.changed"
@@ -22,8 +21,8 @@ type liveness interface {
 	drop(workspaceID string)
 	stale(ctx context.Context, workspaceID, owner string) bool
 	ancestor(ctx context.Context, workspaceID, ancestor, owner string) bool
-	all(ctx context.Context, workspaceID string) (map[string]agentSession, bool)
-	session(ctx context.Context, workspaceID, id string) (agentSession, bool)
+	all(ctx context.Context, workspaceID string) (map[string]agentsapi.Session, bool)
+	session(ctx context.Context, workspaceID, id string) (agentsapi.Session, bool)
 	maybeSession(ctx context.Context, workspaceID, id string) bool
 }
 
@@ -33,7 +32,7 @@ type backlog struct {
 	h       *pluginsdk.Host
 	mu      sync.Mutex
 	ui      map[string]*workspaceUI
-	present map[string]bool
+	painter *slots.Painter
 	renders coalesce.Keyed
 	boards  map[string]*boardState
 	owed    map[string]bool
@@ -46,7 +45,7 @@ type changedEvent struct {
 }
 
 func newBacklog() *backlog {
-	return &backlog{store: &store{}, ui: map[string]*workspaceUI{}, present: map[string]bool{}, boards: map[string]*boardState{}, owed: map[string]bool{}}
+	return &backlog{store: &store{}, ui: map[string]*workspaceUI{}, painter: slots.NewPainter(viewPrefix, viewsOf), boards: map[string]*boardState{}, owed: map[string]bool{}}
 }
 
 func main() {
@@ -104,7 +103,7 @@ func (b *backlog) agentsEvent(ctx context.Context, ev pluginsdk.Event) {
 	if ev.Topic == agentsapi.TopicReady {
 		b.live.invalidateAll()
 		b.reconcileAllTalks(ctx)
-		for _, id := range b.presentIDs() {
+		for _, id := range b.painter.PresentIDs() {
 			b.redraw(ctx, id)
 		}
 		return
@@ -149,7 +148,5 @@ func (b *backlog) publishChange(ctx context.Context, workspaceID string, id int,
 }
 
 func logError(what string, err error) {
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "backlog: %s: %v\n", what, err)
-	}
+	pluginsdk.LogError("backlog", what, err)
 }

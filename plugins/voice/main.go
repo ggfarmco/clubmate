@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +12,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/keychain"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -37,7 +37,7 @@ type voice struct {
 	recMu      sync.Mutex
 	rec        recognizer
 	applied    *appliedSettings
-	keys       keyStore
+	keys       keychain.Store
 	scribeURL  string
 	elevenURL  string
 	elevenMu   sync.Mutex
@@ -143,38 +143,38 @@ func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Co
 	switch cmd.ID {
 	case "voice.start":
 		var args startArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
-		args.phone = cmd.Via == viaRemote
+		args.phone = cmd.Via == pluginsdk.ViaRemote
 		return v.start(ctx, cmd.WorkspaceID, args)
 	case "voice.audio":
 		var args audioArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return v.audio(cmd.WorkspaceID, args)
 	case "voice.end":
 		var args endArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return v.end(ctx, cmd.WorkspaceID, args)
 	case "voice.cancel":
 		var args utteranceArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return nil, v.cancel(cmd.WorkspaceID, args.Utterance)
 	case "voice.state":
 		var args utteranceArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return v.state(cmd.WorkspaceID, args.Utterance)
 	case "voice.confirm":
 		var args confirmArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return nil, v.confirmed(cmd.WorkspaceID, args)
@@ -184,57 +184,57 @@ func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Co
 		return v.conversation(), nil
 	case "voice.conversation-set":
 		var args conversationSetArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
-		args.phone = cmd.Via == viaRemote
+		args.phone = cmd.Via == pluginsdk.ViaRemote
 		return v.setConversation(ctx, args, cmd.Agent)
 	case "voice.conversation-active":
 		var args activeArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return v.setActive(args, cmd.Agent)
 	case "voice.conversation-route":
 		var args routeArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
-		args.phone = cmd.Via == viaRemote
+		args.phone = cmd.Via == pluginsdk.ViaRemote
 		return v.setRoute(args, cmd.Agent)
 	case "voice.conversation-mic":
 		var args micArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
-		args.phone = cmd.Via == viaRemote
+		args.phone = cmd.Via == pluginsdk.ViaRemote
 		return v.setMicBusy(args, cmd.Agent)
 	case "voice.conversation-quiet":
 		var args quietArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
-		args.phone = cmd.Via == viaRemote
+		args.phone = cmd.Via == pluginsdk.ViaRemote
 		return v.setQuietArgs(args, cmd.Agent)
 	case "voice.microphones":
 		var args microphonesArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return nil, v.setMicrophones(ctx, args, cmd.Agent)
 	case "voice.speech":
 		var args speechArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
-		args.phone = cmd.Via == viaRemote
+		args.phone = cmd.Via == pluginsdk.ViaRemote
 		return v.speechAudio(ctx, args)
 	case "voice.spoken":
 		var args spokenArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
-		args.phone = cmd.Via == viaRemote
+		args.phone = cmd.Via == pluginsdk.ViaRemote
 		return nil, v.spoken(args)
 	case "voice.dictionary":
 		return v.dictionary(ctx)
@@ -242,13 +242,13 @@ func (v *voice) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Co
 		return v.settings(ctx)
 	case "voice.settings-set":
 		var args settingsArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return v.setSettings(ctx, args, cmd.Agent)
 	case "voice.dictionary-set":
 		var args dictionary
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return v.setDictionary(ctx, args)
@@ -263,13 +263,6 @@ func (v *voice) publish(workspace, utterance string, rev int) {
 
 func afterFunc(d time.Duration, f func()) stopper {
 	return time.AfterFunc(d, f)
-}
-
-func decode(raw json.RawMessage, v any) error {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil
-	}
-	return json.Unmarshal(raw, v)
 }
 
 func logError(what string, err error) {

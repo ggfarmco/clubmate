@@ -8,6 +8,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -16,14 +17,7 @@ const (
 	reviewEvent    = "review"
 	docOpenEvent   = "docOpen"
 	openErrorMax   = 80
-	fileTopic      = "editor-nvim.file"
 )
-
-type fileEvent struct {
-	Workspace string `json:"workspace"`
-	Root      string `json:"root"`
-	Path      string `json:"path"`
-}
 
 func (a *app) nvimEvent(h *pluginsdk.Host, e *editor, ev nvimEvent) {
 	ctx := context.Background()
@@ -55,7 +49,7 @@ func (a *app) nvimEvent(h *pluginsdk.Host, e *editor, ev nvimEvent) {
 	e.X.update(ev, branch, refresh)
 	a.scheduleStatus(h, e)
 	if ev.Event == "BufEnter" && e.X.share(ev.File) {
-		if _, err := h.Publish(ctx, fileTopic, fileEvent{Workspace: e.ID, Root: e.Root, Path: ev.File}); err != nil {
+		if _, err := h.Publish(ctx, editorapi.TopicFile, editorapi.File{Workspace: e.ID, Root: e.Root, Path: ev.File}); err != nil {
 			logError("publish file", err)
 		}
 	}

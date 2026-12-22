@@ -39,12 +39,6 @@ type phoneUI struct {
 	Ops     []string       `json:"ops,omitempty"`
 }
 
-type screenCaps struct {
-	Nodes map[string]int `json:"nodes,omitempty"`
-	Expr  int            `json:"expr,omitempty"`
-	Fns   map[string]int `json:"fns,omitempty"`
-}
-
 type routeInfo struct {
 	ID    string `json:"id"`
 	Scope string `json:"scope"`
@@ -522,7 +516,7 @@ func phoneCaps(app *phoneApp) json.RawMessage {
 	if app == nil || app.UI == nil {
 		return nil
 	}
-	raw, err := json.Marshal(screenCaps{Nodes: app.UI.Nodes, Expr: app.UI.Expr, Fns: app.UI.Fns})
+	raw, err := json.Marshal(sdui.Caps{Nodes: app.UI.Nodes, Expr: app.UI.Expr, Fns: app.UI.Fns})
 	if err != nil {
 		return nil
 	}

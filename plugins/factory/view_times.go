@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -467,7 +468,7 @@ func pathCutsOf(x pathAxis, picked []pathDraft, steps []sdui.PathStep, row func(
 		var notes []string
 		for i, s := range steps {
 			if tags := at[i]; len(tags) > 0 {
-				notes = append(notes, joinAnd(tags)+" at "+s.Label)
+				notes = append(notes, texts.And(tags)+" at "+s.Label)
 			}
 		}
 		out = append(out, sdui.PathCut{
@@ -476,13 +477,6 @@ func pathCutsOf(x pathAxis, picked []pathDraft, steps []sdui.PathStep, row func(
 		})
 	}
 	return out
-}
-
-func joinAnd(words []string) string {
-	if len(words) < 2 {
-		return strings.Join(words, "")
-	}
-	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
 }
 
 func (a *app) pathCard(ws string, b Board, d pathDraft, x pathAxis, steps []sdui.PathStep, row func(string) int) sdui.PathCard {

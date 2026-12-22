@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -56,7 +55,7 @@ type app struct {
 	starting     map[string]string
 	launching    map[string]*Run
 	resuming     map[string]bool
-	expanded     map[string]map[string]bool
+	expanded     automation.Folds
 	nodeSel      map[string]string
 	lastSeq      atomic.Int64
 	subs         map[string]string
@@ -136,7 +135,7 @@ func newApp() *app {
 		starting:  map[string]string{},
 		launching: map[string]*Run{},
 		resuming:  map[string]bool{},
-		expanded:  map[string]map[string]bool{},
+		expanded:  automation.Folds{},
 		subs:      map[string]string{},
 		ready:     make(chan struct{}),
 		now:       func() time.Time { return time.Now().UTC() },
@@ -301,7 +300,7 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 			return nil, a.showRun(ctx, ev.WorkspaceID, run)
 		}
 		if ev.NodeID == partsID {
-			return nil, a.askFromRow(ctx, ev)
+			return nil, automation.AskFromRow(ctx, ev, a.askAgent)
 		}
 		if ev.NodeID == automation.AskID {
 			return nil, a.askAgent(ctx, ev.WorkspaceID, "")
@@ -444,10 +443,7 @@ func (a *app) storeSelected(ctx context.Context, workspace, id string) error {
 func (a *app) fold(workspace, id string, collapsed bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.expanded[workspace] == nil {
-		a.expanded[workspace] = map[string]bool{}
-	}
-	a.expanded[workspace][id] = !collapsed
+	a.expanded.Set(workspace, id, !collapsed)
 }
 
 func (a *app) unfoldRunsFor(workspace, id string) {
@@ -994,7 +990,7 @@ func (a *app) renderWorkspace(ctx context.Context, workspace string) error {
 	}
 	selected = pickSelected(selected, graphs, runs)
 	a.mu.Lock()
-	expanded := maps.Clone(a.expanded[workspace])
+	expanded := a.expanded.Of(workspace)
 	a.mu.Unlock()
 	if _, err := a.host.Render(ctx, workspace, sidebarSlot, sidebarView(graphs, a.untrustedGraphs(ctx, workspace, dirs, graphs), runs, selected, statuses, expanded)); err != nil {
 		return fmt.Errorf("render %s: %w", workspace, err)

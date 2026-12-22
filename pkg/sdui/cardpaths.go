@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"clubmate/pkg/lists"
 )
 
 type PathStep struct {
@@ -180,11 +182,11 @@ type CardPathsProps struct {
 func CardPaths(id string, p CardPathsProps) Node {
 	cards := slices.Clone(p.Cards)
 	for i, c := range cards {
-		cards[i].Visits = nonNil(c.Visits)
+		cards[i].Visits = lists.NonNil(c.Visits)
 	}
 	props := map[string]any{
 		"title": p.Title, "count": p.Count, "span": p.Span,
-		"steps": nonNil(p.Steps), "ticks": nonNil(p.Ticks), "cuts": nonNil(p.Cuts), "legend": nonNil(p.Legend), "cards": nonNil(cards),
+		"steps": lists.NonNil(p.Steps), "ticks": lists.NonNil(p.Ticks), "cuts": lists.NonNil(p.Cuts), "legend": lists.NonNil(p.Legend), "cards": lists.NonNil(cards),
 	}
 	setText := func(name, text string) {
 		if text != "" {

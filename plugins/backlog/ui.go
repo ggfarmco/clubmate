@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,10 +13,8 @@ import (
 	"sync"
 
 	"clubmate/pkg/cmdid"
-	"clubmate/pkg/contract"
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentpick"
 )
@@ -41,7 +38,6 @@ type workspaceUI struct {
 	pages      map[string]int
 	formRev    int
 	fieldRev   int
-	sent       map[string][32]byte
 	fieldError fieldError
 	editing    int
 	prompt     int
@@ -55,8 +51,6 @@ type workspaceUI struct {
 	notes      map[int]*noteState
 	pick       agentpick.Pick
 	pickTask   int
-	views      []string
-	behind     []string
 	guard      *editorGuard
 }
 
@@ -78,54 +72,23 @@ func (b *backlog) workspace(workspaceID string) *workspaceUI {
 	defer b.mu.Unlock()
 	w, ok := b.ui[workspaceID]
 	if !ok {
-		w = &workspaceUI{collapsed: map[string]bool{statusDone: true, statusWontDo: true}, pages: map[string]int{}, sent: map[string][32]byte{}}
+		w = &workspaceUI{collapsed: map[string]bool{statusDone: true, statusWontDo: true}, pages: map[string]int{}}
 		b.ui[workspaceID] = w
 	}
 	return w
 }
 
-func (b *backlog) isPresent(workspaceID string) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.present[workspaceID]
-}
-
-func (b *backlog) presentIDs() []string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return slices.Collect(maps.Keys(b.present))
-}
-
-func (b *backlog) setPresent(workspaceID string, on bool) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if on {
-		b.present[workspaceID] = true
-		return
-	}
-	delete(b.present, workspaceID)
-	if w, ok := b.ui[workspaceID]; ok {
-		w.sent = map[string][32]byte{}
-	}
-}
-
 func (b *backlog) dropUI(workspaceID string) {
+	b.painter.Forget(workspaceID)
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	delete(b.present, workspaceID)
 	delete(b.ui, workspaceID)
 }
 
 func (b *backlog) loadPresence(ctx context.Context) error {
-	present, err := b.h.Presence(ctx)
+	present, err := b.painter.Load(ctx, b.h)
 	if err != nil {
 		return err
-	}
-	for _, id := range present {
-		b.setPresent(id, true)
-		if screen, err := b.h.UIScreen(ctx, id); err == nil {
-			b.setViews(id, screen)
-		}
 	}
 	for _, id := range present {
 		b.render(ctx, id)
@@ -134,26 +97,15 @@ func (b *backlog) loadPresence(ctx context.Context) error {
 }
 
 func (b *backlog) presenceEvent(ctx context.Context, ev pluginsdk.Event) {
-	if ev.Topic == contract.TopicUIScreen {
-		b.screenEvent(ctx, ev.Payload)
-		return
-	}
-	if ev.Topic != "ui.opened" && ev.Topic != "ui.idle" {
-		return
-	}
-	var p contract.UIPresence
-	if err := json.Unmarshal(ev.Payload, &p); err != nil {
-		logError(ev.Topic, err)
-		return
-	}
-	b.setPresent(p.Workspace, ev.Topic == "ui.opened")
-	if ev.Topic == "ui.opened" {
-		b.render(ctx, p.Workspace)
+	workspaceID, redraw, err := b.painter.Event(ev)
+	logError(ev.Topic, err)
+	if redraw {
+		b.render(ctx, workspaceID)
 	}
 }
 
 func (b *backlog) render(ctx context.Context, workspaceID string) {
-	if !b.isPresent(workspaceID) {
+	if !b.painter.Present(workspaceID) {
 		tasks, err := b.store.snapshot(ctx, workspaceID)
 		if err != nil {
 			logError("snapshot "+workspaceID, err)
@@ -203,7 +155,7 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 	}
 	boards := b.boardsOf(workspaceID)
 	rows := rowInfo{owners: b.rowOwners(ctx, workspaceID, tasks), boards: len(boards) > 0}
-	sidebarErr := b.push(ctx, w, workspaceID, sidebarSlot, sidebarView(tasks, rows, selectedID, collapsed, pages, rev, filter, query, adding))
+	sidebarErr := b.painter.Push(ctx, b.h, workspaceID, sidebarSlot, sidebarView(tasks, rows, selectedID, collapsed, pages, rev, filter, query, adding))
 	detailOf := func(current *Task, id, noteVer int) detail {
 		owners := b.ownerLabels(ctx, workspaceID, current)
 		var errs map[string]string
@@ -233,29 +185,8 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 		}
 		return d
 	}
-	mainErr := b.push(ctx, w, workspaceID, mainSlot, mainView(current, detailOf(current, selected, noteVer)))
+	mainErr := b.painter.Push(ctx, b.h, workspaceID, mainSlot, mainView(current, detailOf(current, selected, noteVer)))
 	return errors.Join(sidebarErr, mainErr, b.renderViews(ctx, w, workspaceID, tasks, byID, detailOf, rows, pages, rev))
-}
-
-func (b *backlog) push(ctx context.Context, w *workspaceUI, workspaceID, slot string, n sdui.Node) error {
-	raw, err := json.Marshal(n)
-	if err != nil {
-		return err
-	}
-	sum := sha256.Sum256(raw)
-	b.mu.Lock()
-	same := w.sent[slot] == sum
-	b.mu.Unlock()
-	if same {
-		return nil
-	}
-	if _, err := b.h.Render(ctx, workspaceID, slot, n); err != nil {
-		return err
-	}
-	b.mu.Lock()
-	w.sent[slot] = sum
-	b.mu.Unlock()
-	return nil
 }
 
 func (b *backlog) ownerLabels(ctx context.Context, workspaceID string, current *Task) map[string]owner {
@@ -302,7 +233,7 @@ func (b *backlog) stillOpen(w *workspaceUI, open openWay, top topView) string {
 func (b *backlog) ownerOf(ctx context.Context, workspaceID, id string) owner {
 	s, _ := b.live.session(ctx, workspaceID, id)
 	o := owner{session: true, stale: b.live.stale(ctx, workspaceID, id), agent: s.Agent, status: s.Status, needsYou: s.NeedsYou}
-	if failure := s.failure(); failure != sessionError {
+	if failure := failureOf(s); failure != sessionError {
 		o.failure = failure
 	}
 	title := s.Title
@@ -313,7 +244,7 @@ func (b *backlog) ownerOf(ctx context.Context, workspaceID, id string) owner {
 	o.label = ownerLabel(id, title, o.stale)
 	if !o.stale {
 		o.state = cmp.Or(sessionStates[s.Status], s.Status)
-		switch failure := s.failure(); {
+		switch failure := failureOf(s); {
 		case s.Status == sessionRunning && s.Turns > 0:
 			o.state += fmt.Sprintf(" · turn %d", s.Turns)
 		case failure != "" && failure != sessionError:

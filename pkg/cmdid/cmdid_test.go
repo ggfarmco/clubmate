@@ -30,7 +30,7 @@ var (
 		"plugins/internal/agentsapi/agentsapi.go agents.usage",
 		"plugins/remote/events.go agents.usage",
 		"plugins/triggers/help.go editor-nvim.review",
-		"plugins/agents/review_progress.go editor-nvim.review",
+		"plugins/internal/editorapi/editorapi.go editor-nvim.review",
 	}
 	walked  = []string{"plugins", "internal", "cmd", "pkg"}
 	idWords = regexp.MustCompile(`[.-]`)

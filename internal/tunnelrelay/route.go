@@ -9,6 +9,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"clubmate/pkg/tunnel"
 )
 
 const (
@@ -395,7 +397,7 @@ func (r *router) connsLocked(chans []*channel) []*macConn {
 func (r *router) closeIdle(chans []*channel, conns []*macConn) {
 	for i, c := range chans {
 		if conns[i] != nil {
-			conns[i].send(event("close", closeFrame{Ch: c.id, Why: WhyIdle}), true)
+			conns[i].send(event("close", tunnel.CloseFrame{Ch: c.id, Why: WhyIdle}), true)
 		}
 	}
 }
@@ -456,7 +458,7 @@ func (r *router) startOpen(mac, ticket string, msg1 []byte, now time.Time) (*ope
 	conns := r.connsLocked(idle)
 	r.mu.Unlock()
 	r.closeIdle(idle, conns)
-	switch res := m.send(event("open", openFrame{Ch: o.ch, D: msg1}), false); res {
+	switch res := m.send(event("open", tunnel.OpenFrame{Ch: o.ch, D: msg1}), false); res {
 	case sendFull, sendBusy:
 		r.endOpen(o)
 		return nil, busyDenial(res)
@@ -511,7 +513,7 @@ func (r *router) channel(ch, mac, ticket string) *channel {
 
 func (r *router) startReq(c *channel, kind string, body []byte, held int64, now time.Time) (*pending, denial) {
 	p := &pending{id: newID("", 16), ch: c, mac: c.mac, kind: kind, cut: make(chan struct{}), left: make(chan struct{})}
-	f := reqFrame{ID: p.id, Ch: c.id, Kind: kind, N: len(body)}
+	f := tunnel.ReqFrame{ID: p.id, Ch: c.id, Kind: kind, N: len(body)}
 	if len(body) <= InlineMax {
 		f.D = body
 	}
@@ -595,7 +597,7 @@ func (r *router) endReq(p *pending, why string, now time.Time) {
 	m := r.macs[p.mac]
 	r.mu.Unlock()
 	if why != "" && open && m != nil {
-		m.send(event("close", closeFrame{Ch: p.ch.id, ID: p.id, Why: why}), true)
+		m.send(event("close", tunnel.CloseFrame{Ch: p.ch.id, ID: p.id, Why: why}), true)
 	}
 }
 
@@ -731,27 +733,8 @@ func (r *router) closeChannels(mac string, keep func(ticket string) bool) []stri
 	for _, c := range closed {
 		ids = append(ids, c.id)
 		if m != nil {
-			m.send(event("close", closeFrame{Ch: c.id, Why: WhyTicketRevoked}), true)
+			m.send(event("close", tunnel.CloseFrame{Ch: c.id, Why: WhyTicketRevoked}), true)
 		}
 	}
 	return ids
-}
-
-type openFrame struct {
-	Ch string `json:"ch"`
-	D  []byte `json:"d"`
-}
-
-type reqFrame struct {
-	ID   string `json:"id"`
-	Ch   string `json:"ch"`
-	Kind string `json:"kind"`
-	N    int    `json:"n"`
-	D    []byte `json:"d,omitempty"`
-}
-
-type closeFrame struct {
-	Ch  string `json:"ch"`
-	ID  string `json:"id,omitempty"`
-	Why string `json:"why"`
 }

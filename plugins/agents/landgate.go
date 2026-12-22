@@ -2390,9 +2390,7 @@ func bullets(lines []string) string {
 }
 
 func logError(what string, err error) {
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "agents:", what+":", err)
-	}
+	pluginsdk.LogError("agents", what, err)
 }
 
 func installHooks(stateDir string) {

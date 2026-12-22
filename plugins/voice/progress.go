@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"clubmate/plugins/internal/agentsapi"
-	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -39,14 +38,7 @@ type progressState struct {
 }
 
 func startProgressor() cleaner {
-	claude, err := claudecli.Find()
-	if err != nil {
-		return &claudeCleaner{err: err}
-	}
-	cmd := claudecli.Command(context.Background(), claude, claudecli.Haiku, progressPrompt, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
-	c := newClaudeCleaner(cmd)
-	c.tag = "message"
-	return c
+	return startStreamCleaner(progressPrompt, "message")
 }
 
 func (v *voice) progressEvent(ev json.RawMessage) {

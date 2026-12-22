@@ -78,7 +78,7 @@ func (p *plugin) runDotenvCmd(ctx context.Context, cmd pluginsdk.CommandRun) (an
 	if err := decode(cmd.Args, &in); err != nil {
 		return nil, err
 	}
-	if cmd.Via != "" && cmd.Via != viaCore {
+	if cmd.Via != "" && cmd.Via != pluginsdk.ViaCore {
 		return nil, errPluginOnly
 	}
 	c, err := p.callerOf(ctx, cmd, in.Token)
@@ -116,8 +116,8 @@ func (p *plugin) readOutside(ctx context.Context, left leftover, reader string) 
 	go func() {
 		ctx, cancel := context.WithTimeout(p.bg, notifyWait)
 		defer cancel()
-		args := map[string]any{"workspaceId": left.Space, "session": left.Session, "title": outsideTitle, "message": fmt.Sprintf(outsideText, reader, file, left.Label), "kind": "info", "source": "secrets"}
-		logError("notify about a read .env", p.h.Call(ctx, "notify.post", args, nil))
+		note := contract.Notification{WorkspaceID: left.Space, Session: left.Session, Title: outsideTitle, Message: fmt.Sprintf(outsideText, reader, file, left.Label), Kind: "info", Source: "secrets"}
+		logError("notify about a read .env", p.h.Call(ctx, "notify.post", note, nil))
 	}()
 	return errors.Join(errs...)
 }

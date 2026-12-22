@@ -113,17 +113,12 @@ type planArgs struct {
 }
 
 type answerArgs struct {
-	Utterance string   `json:"utterance"`
-	Session   string   `json:"session"`
-	Text      string   `json:"text"`
-	Request   string   `json:"request"`
-	Answers   []answer `json:"answers"`
-	Option    string   `json:"option"`
-}
-
-type answer struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
+	Utterance string             `json:"utterance"`
+	Session   string             `json:"session"`
+	Text      string             `json:"text"`
+	Request   string             `json:"request"`
+	Answers   []agentsapi.Answer `json:"answers"`
+	Option    string             `json:"option"`
 }
 
 type runArgs struct {
@@ -144,42 +139,29 @@ type confirmArgs struct {
 	Confirm   int    `json:"confirm"`
 }
 
-type elicitationArgs struct {
-	Session string   `json:"session"`
-	Request string   `json:"request"`
-	Action  string   `json:"action"`
-	Answers []answer `json:"answers"`
-}
-
-type permissionArgs struct {
-	Session string `json:"session"`
-	Request string `json:"request"`
-	Option  string `json:"option"`
-}
-
 func (v *voice) agentCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	switch cmd.ID {
 	case "voice.plan":
 		var args planArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return nil, v.plan(cmd, args)
 	case "voice.answer":
 		var args answerArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return nil, v.answer(ctx, cmd, args)
 	case "voice.run":
 		var args runArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return v.run(ctx, cmd, args)
 	case "voice.done":
 		var args doneArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return nil, v.done(cmd, args)
@@ -208,7 +190,7 @@ func (v *voice) answer(ctx context.Context, cmd pluginsdk.CommandRun, args answe
 	}
 	switch {
 	case args.Request != "" && args.Option != "":
-		p := permissionArgs{Session: args.Session, Request: args.Request, Option: args.Option}
+		p := agentsapi.PermissionArgs{Session: args.Session, Request: args.Request, Option: args.Option}
 		if err := v.confirmPermission(ctx, u, p); err != nil {
 			return err
 		}
@@ -217,7 +199,7 @@ func (v *voice) answer(ctx context.Context, cmd pluginsdk.CommandRun, args answe
 		}
 		return v.h.RunCommand(ctx, cmdid.AgentsPermission, cmd.WorkspaceID, p, nil)
 	case args.Request != "" && len(args.Answers) > 0:
-		return v.h.RunCommand(ctx, cmdid.AgentsElicitation, cmd.WorkspaceID, elicitationArgs{Session: args.Session, Request: args.Request, Action: "accept", Answers: args.Answers}, nil)
+		return v.h.RunCommand(ctx, cmdid.AgentsElicitation, cmd.WorkspaceID, agentsapi.ElicitationArgs{Session: args.Session, Request: args.Request, Action: "accept", Answers: args.Answers}, nil)
 	case args.Request == "" && args.Text != "":
 		return v.h.RunCommand(ctx, cmdid.AgentsAnswer, cmd.WorkspaceID, promptArgs{Session: args.Session, Text: args.Text}, nil)
 	}
@@ -406,7 +388,7 @@ func (v *voice) commands(ctx context.Context) ([]commandDef, error) {
 	return cmds, nil
 }
 
-func (v *voice) confirmPermission(ctx context.Context, u *utterance, p permissionArgs) error {
+func (v *voice) confirmPermission(ctx context.Context, u *utterance, p agentsapi.PermissionArgs) error {
 	var tr transcript
 	if err := v.h.RunCommand(ctx, cmdid.AgentsTranscript, u.workspace, map[string]any{"session": p.Session, "compact": true}, &tr); err != nil {
 		return err
@@ -438,7 +420,7 @@ func (v *voice) confirmPermission(ctx context.Context, u *utterance, p permissio
 	return fmt.Errorf("%w: %s", errUnknownPermission, p.Request)
 }
 
-func (v *voice) heardAllow(u *utterance, p permissionArgs) bool {
+func (v *voice) heardAllow(u *utterance, p agentsapi.PermissionArgs) bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	s := u.where.Session

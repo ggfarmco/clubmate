@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/secrets/sign"
@@ -165,7 +166,7 @@ func (p *plugin) appendAudit(line auditLine) error {
 	if err != nil {
 		return fmt.Errorf("record the use: %w", err)
 	}
-	if cutLine(f) {
+	if files.EndsMidLine(f) {
 		raw = append([]byte{'\n'}, raw...)
 	}
 	_, err = f.Write(append(raw, '\n'))
@@ -174,16 +175,6 @@ func (p *plugin) appendAudit(line auditLine) error {
 	}
 	p.redrawTrails()
 	return nil
-}
-
-func cutLine(f *os.File) bool {
-	info, err := f.Stat()
-	if err != nil || info.Size() == 0 {
-		return false
-	}
-	last := make([]byte, 1)
-	_, err = f.ReadAt(last, info.Size()-1)
-	return err == nil && last[0] != '\n'
 }
 
 func (p *plugin) auditCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {

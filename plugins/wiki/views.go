@@ -2,59 +2,26 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"slices"
 	"strings"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/slots"
 	"clubmate/plugins/internal/wikiroot"
 )
 
 const (
-	viewPrefix   = "wiki.view/"
+	viewPrefix   = "wiki.view/" + pageLocal
 	pageGoneText = "This page is gone."
 )
 
-func viewSlot(local string) string {
-	return viewPrefix + local
-}
-
 func viewPage(slot string) (string, bool) {
-	id, ok := strings.CutPrefix(slot, viewPrefix+pageLocal)
+	id, ok := strings.CutPrefix(slot, viewPrefix)
 	return id, ok && id != ""
 }
 
-func pagesOf(ids []string) []string {
-	var out []string
-	for _, local := range contract.LocalIDs(ids, sectionID) {
-		if id, ok := strings.CutPrefix(local, pageLocal); ok && id != "" {
-			out = append(out, id)
-		}
-	}
-	return out
-}
-
-func (w *wiki) setViews(workspaceID string, screen contract.UIScreen) bool {
-	front, behind := pagesOf(screen.Views), pagesOf(screen.ViewsBehind)
-	u := w.workspace(workspaceID)
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if slices.Equal(u.views, front) && slices.Equal(u.behind, behind) {
-		return false
-	}
-	u.views, u.behind = front, behind
-	return true
-}
-
-func (w *wiki) screenEvent(ctx context.Context, payload json.RawMessage) {
-	var screen contract.UIScreen
-	if err := json.Unmarshal(payload, &screen); err != nil || screen.Workspace == "" {
-		return
-	}
-	if w.setViews(screen.Workspace, screen) {
-		logError("render "+screen.Workspace, w.renderNow(ctx, screen.Workspace))
-	}
+func pagesOf(activities []string) []string {
+	return slots.LocalViews(activities, sectionID, pageLocal)
 }
 
 type viewsFrame struct {
@@ -71,14 +38,8 @@ type viewsFrame struct {
 }
 
 func (w *wiki) renderViews(ctx context.Context, u *workspaceUI, f viewsFrame) error {
-	w.mu.Lock()
-	front, behind := slices.Clone(u.views), slices.Clone(u.behind)
-	w.mu.Unlock()
-	keep := map[string]bool{}
-	for _, id := range append(slices.Clone(front), behind...) {
-		keep[viewSlot(pageLocal+id)] = true
-	}
-	for _, id := range front {
+	views := w.painter.Views(f.ws.ID)
+	for _, id := range views.Front {
 		node := sdui.Empty(pageGoneText)
 		if row, ok := findRow(f.all, id); ok {
 			current := id == f.selected
@@ -93,26 +54,10 @@ func (w *wiki) renderViews(ctx context.Context, u *workspaceUI, f viewsFrame) er
 			w.markOpened(ctx, f.ws.ID, u, row, f.all)
 			node = mainView(m)
 		}
-		if err := w.push(ctx, u, f.ws.ID, viewSlot(pageLocal+id), node); err != nil {
+		if err := w.painter.Push(ctx, w.h, f.ws.ID, w.painter.Slot(id), node); err != nil {
 			return err
 		}
 	}
-	w.dropViews(ctx, u, f.ws.ID, keep)
+	logError("drop view", w.painter.DropGoneViews(ctx, w.h, f.ws.ID, views))
 	return nil
-}
-
-func (w *wiki) dropViews(ctx context.Context, u *workspaceUI, workspaceID string, keep map[string]bool) {
-	w.mu.Lock()
-	var gone []string
-	for slot := range u.sent {
-		if strings.HasPrefix(slot, viewPrefix) && !keep[slot] {
-			gone = append(gone, slot)
-			delete(u.sent, slot)
-		}
-	}
-	w.mu.Unlock()
-	slices.Sort(gone)
-	for _, slot := range gone {
-		logError("drop view", w.h.DropSlot(ctx, workspaceID, slot))
-	}
 }

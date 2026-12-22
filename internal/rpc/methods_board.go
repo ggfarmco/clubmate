@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"clubmate/pkg/contract"
 )
 
 const (
@@ -22,15 +24,6 @@ var (
 	pngMagic         = []byte("\x89PNG\r\n\x1a\n")
 )
 
-type boardRenderParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Path        string `json:"path"`
-	Root        string `json:"root"`
-	Width       int    `json:"width"`
-	Height      int    `json:"height,omitempty"`
-	MaxBytes    int    `json:"maxBytes"`
-}
-
 type boardRenderResult struct {
 	PNG    []byte `json:"png"`
 	Width  int    `json:"width"`
@@ -42,7 +35,7 @@ func (s *Server) boardMethods() map[string]handlerFunc {
 	return map[string]handlerFunc{handleBoardRender: method(s.boardRender)}
 }
 
-func (s *Server) boardRender(ctx context.Context, p boardRenderParams) (boardRenderResult, error) {
+func (s *Server) boardRender(ctx context.Context, p contract.RenderBoardParams) (boardRenderResult, error) {
 	if !CallerFrom(ctx).IsPlugin() {
 		return boardRenderResult{}, errBoardPlugin
 	}

@@ -12,6 +12,8 @@ import (
 	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/internal/fswatch"
+	"clubmate/pkg/contract"
+	"clubmate/pkg/lists"
 )
 
 const (
@@ -25,17 +27,6 @@ type fsChange struct {
 	overflow bool
 }
 
-type fsChangedParams struct {
-	Watch       string   `json:"watch"`
-	WorkspaceID string   `json:"workspaceId"`
-	Paths       []string `json:"paths"`
-	Overflow    bool     `json:"overflow"`
-}
-
-type watchParams struct {
-	Watch string `json:"watch"`
-}
-
 func (s *Server) fsMethods() map[string]handlerFunc {
 	return map[string]handlerFunc{
 		"fs.watch":   method(s.fsWatch),
@@ -43,13 +34,13 @@ func (s *Server) fsMethods() map[string]handlerFunc {
 	}
 }
 
-func (s *Server) fsWatch(ctx context.Context, p workspaceParams) (watchParams, error) {
+func (s *Server) fsWatch(ctx context.Context, p contract.WorkspaceParams) (contract.WatchParams, error) {
 	if err := requireID(workspacePrefix, p.WorkspaceID); err != nil {
-		return watchParams{}, err
+		return contract.WatchParams{}, err
 	}
 	ws, err := s.svc.GetWorkspace(ctx, p.WorkspaceID)
 	if err != nil {
-		return watchParams{}, err
+		return contract.WatchParams{}, err
 	}
 	folders := slices.Compact(slices.Sorted(slices.Values(slices.Concat(ws.Paths(), ws.Roots()))))
 	roots := make([]string, 0, len(folders))
@@ -78,14 +69,14 @@ func (s *Server) fsWatch(ctx context.Context, p workspaceParams) (watchParams, e
 			}
 		})
 		if err != nil {
-			return watchParams{}, fmt.Errorf("watch workspace %s: %w", p.WorkspaceID, err)
+			return contract.WatchParams{}, fmt.Errorf("watch workspace %s: %w", p.WorkspaceID, err)
 		}
 	}
 	sid, err := subscriptionsFrom(ctx).add(kindFS, sync.OnceFunc(func() {
 		close(quit)
 		stop()
 	}), forwardFS(ctx, connFrom(ctx), p.WorkspaceID, changes))
-	return watchParams{Watch: sid}, err
+	return contract.WatchParams{Watch: sid}, err
 }
 
 func worktreeRoots(repo string) []string {
@@ -120,7 +111,7 @@ func worktreeRoots(repo string) []string {
 	return []string{resolved}
 }
 
-func (s *Server) fsUnwatch(ctx context.Context, p watchParams) (empty, error) {
+func (s *Server) fsUnwatch(ctx context.Context, p contract.WatchParams) (empty, error) {
 	return empty{}, subscriptionsFrom(ctx).cancel(kindFS, p.Watch)
 }
 
@@ -131,7 +122,7 @@ func forwardFS(ctx context.Context, conn *jsonrpc2.Conn, workspaceID string, cha
 			case <-done:
 				return
 			case c := <-changes:
-				params := fsChangedParams{Watch: sid, WorkspaceID: workspaceID, Paths: nonNil(c.paths), Overflow: c.overflow}
+				params := contract.FSChange{Watch: sid, WorkspaceID: workspaceID, Paths: lists.NonNil(c.paths), Overflow: c.overflow}
 				if err := conn.Notify(ctx, notifyFSChanged, params); err != nil {
 					return
 				}

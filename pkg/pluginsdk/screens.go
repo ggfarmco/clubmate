@@ -40,23 +40,11 @@ type UIFrame struct {
 	Frame        json.RawMessage `json:"frame"`
 }
 
-type screenLifecycle struct {
-	WorkspaceID string      `json:"workspaceId"`
-	Route       string      `json:"route"`
-	Params      sdui.Params `json:"params,omitempty"`
-	Gen         int64       `json:"gen"`
-}
-
 type screenRenderParams struct {
 	WorkspaceID string          `json:"workspaceId"`
 	Route       string          `json:"route"`
 	Params      sdui.Params     `json:"params,omitempty"`
 	Screen      json.RawMessage `json:"screen"`
-}
-
-type frameAckParams struct {
-	Subscription string `json:"subscription"`
-	Rev          int64  `json:"rev"`
 }
 
 type screenRef struct {
@@ -132,17 +120,17 @@ func (h *Host) Invalidate(ctx context.Context, workspaceID, route string, params
 }
 
 func (h *Host) UIOpen(ctx context.Context, p UIOpen) (string, error) {
-	var res subscribeResult
+	var res contract.Subscription
 	err := h.Call(ctx, "ui.open", p, &res)
 	return res.Subscription, err
 }
 
 func (h *Host) UIClose(ctx context.Context, subscription string) error {
-	return h.Call(ctx, "ui.close", subscribeResult{Subscription: subscription}, nil)
+	return h.Call(ctx, "ui.close", contract.Subscription{Subscription: subscription}, nil)
 }
 
 func (h *Host) UIFrameAck(ctx context.Context, subscription string, rev int64) error {
-	return h.Call(ctx, "ui.frame.ack", frameAckParams{Subscription: subscription, Rev: rev}, nil)
+	return h.Call(ctx, "ui.frame.ack", contract.FrameAckParams{Subscription: subscription, Rev: rev}, nil)
 }
 
 func (s *screens) matchLocked(match func(screenRef) bool) []screenRef {
@@ -160,7 +148,7 @@ func (rt *runtime) screenOpened(ctx context.Context, h *Host, req *jsonrpc2.Requ
 	if !ok {
 		return
 	}
-	ref := ev.ref()
+	ref := refOf(ev)
 	s := &rt.screens
 	s.mu.Lock()
 	if cur := s.open[ref]; cur != nil && ev.Gen <= cur.gen {
@@ -180,7 +168,7 @@ func (rt *runtime) screenClosed(ctx context.Context, req *jsonrpc2.Request) {
 	if !ok {
 		return
 	}
-	ref := ev.ref()
+	ref := refOf(ev)
 	s := &rt.screens
 	s.mu.Lock()
 	cur := s.open[ref]
@@ -298,8 +286,8 @@ func (rt *runtime) uiFrame(ctx context.Context, h *Host, req *jsonrpc2.Request) 
 	rt.plugin.UIFrame(ctx, h, f)
 }
 
-func decodeLifecycle(req *jsonrpc2.Request) (screenLifecycle, bool) {
-	var ev screenLifecycle
+func decodeLifecycle(req *jsonrpc2.Request) (sdui.ScreenLifecycle, bool) {
+	var ev sdui.ScreenLifecycle
 	if err := decode(req, &ev); err != nil {
 		fmt.Fprintln(os.Stderr, "plugin: bad", req.Method+":", err)
 		return ev, false
@@ -307,6 +295,6 @@ func decodeLifecycle(req *jsonrpc2.Request) (screenLifecycle, bool) {
 	return ev, true
 }
 
-func (ev screenLifecycle) ref() screenRef {
+func refOf(ev sdui.ScreenLifecycle) screenRef {
 	return screenRef{workspace: ev.WorkspaceID, route: ev.Route, params: sdui.ParamsKey(ev.Params)}
 }

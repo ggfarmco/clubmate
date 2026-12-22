@@ -104,7 +104,7 @@ func TestRestartWhileAgentsWorkKeepsTheLidWithoutAZero(t *testing.T) {
 	require.NoError(t, err)
 	_, err = e.run("awake.agents", nil)
 	require.NoError(t, err)
-	e.h.setSessions(agentSession{ID: "agt_a", Status: "running", Active: true})
+	e.h.setSessions(agentsapi.Session{ID: "agt_a", Status: "running", Active: true})
 	e.agentsChanged(agentsapi.ChangeStatus, "agt_a", "running")
 	require.Equal(t, []bool{true}, e.lid.writes)
 

@@ -22,6 +22,7 @@ import (
 	"clubmate/internal/rpc"
 	"clubmate/internal/sessionhost"
 	"clubmate/pkg/contract"
+	"clubmate/pkg/lists"
 )
 
 const (
@@ -397,9 +398,9 @@ func (s *Supervisor) Statuses() []Status {
 	out := make([]Status, 0, len(s.plugins))
 	for _, inst := range s.plugins {
 		st := inst.status
-		st.Manifest.Contributes.Sections = nonNil(st.Manifest.Contributes.Sections)
-		st.Manifest.Contributes.Commands = nonNil(st.Manifest.Contributes.Commands)
-		st.Manifest.Contributes.Shortcuts = nonNil(st.Manifest.Contributes.Shortcuts)
+		st.Manifest.Contributes.Sections = lists.NonNil(st.Manifest.Contributes.Sections)
+		st.Manifest.Contributes.Commands = lists.NonNil(st.Manifest.Contributes.Commands)
+		st.Manifest.Contributes.Shortcuts = lists.NonNil(st.Manifest.Contributes.Shortcuts)
 		out = append(out, st)
 	}
 	s.mu.Unlock()
@@ -857,11 +858,4 @@ func pause(ctx context.Context, d time.Duration, timed bool, restart <-chan stru
 	case <-ctx.Done():
 		return false, false
 	}
-}
-
-func nonNil[T any](s []T) []T {
-	if s == nil {
-		return []T{}
-	}
-	return s
 }

@@ -6,9 +6,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"clubmate/plugins/internal/editorapi"
 )
 
-func reviewEvent(t *testing.T, b *reviewBoard, p reviewPayload) []string {
+func reviewEvent(t *testing.T, b *reviewBoard, p editorapi.Review) []string {
 	t.Helper()
 	raw, err := json.Marshal(p)
 	require.NoError(t, err)
@@ -20,9 +22,9 @@ func reviewEvent(t *testing.T, b *reviewBoard, p reviewPayload) []string {
 func TestReviewBoardSurvivesRestart(t *testing.T) {
 	t.Parallel()
 	b := newReviewBoard()
-	reviewEvent(t, b, reviewPayload{WorkspaceID: "ws", ID: "rv_1", Opener: "agt_1", Reviewed: 1, Total: 2})
-	reviewEvent(t, b, reviewPayload{WorkspaceID: "ws", ID: "rv_2", Opener: "agt_1", Reviewed: 3, Total: 4})
-	reviewEvent(t, b, reviewPayload{WorkspaceID: "ws", ID: "rv_3", Opener: "agt_2", Closed: true, Comments: []reviewPayloadComment{{ID: 4, Status: "resolved"}}})
+	reviewEvent(t, b, editorapi.Review{WorkspaceID: "ws", ID: "rv_1", Opener: "agt_1", Reviewed: 1, Total: 2})
+	reviewEvent(t, b, editorapi.Review{WorkspaceID: "ws", ID: "rv_2", Opener: "agt_1", Reviewed: 3, Total: 4})
+	reviewEvent(t, b, editorapi.Review{WorkspaceID: "ws", ID: "rv_3", Opener: "agt_2", Closed: true, Comments: []editorapi.CommentState{{ID: 4, Status: "resolved"}}})
 	kv := memStore{}
 	require.NoError(t, b.save(t.Context(), kv, 42))
 
@@ -44,8 +46,8 @@ func TestReviewBoardSurvivesRestart(t *testing.T) {
 func TestEditorRestartClosesReviews(t *testing.T) {
 	t.Parallel()
 	b := newReviewBoard()
-	reviewEvent(t, b, reviewPayload{WorkspaceID: "ws", ID: "rv_1", Opener: "agt_1", Recipient: "agt_2", Total: 2, Comments: []reviewPayloadComment{{ID: 4, Status: "resolved"}}})
-	reviewEvent(t, b, reviewPayload{WorkspaceID: "ws2", ID: "rv_2", Opener: "agt_3", Total: 1})
+	reviewEvent(t, b, editorapi.Review{WorkspaceID: "ws", ID: "rv_1", Opener: "agt_1", Recipient: "agt_2", Total: 2, Comments: []editorapi.CommentState{{ID: 4, Status: "resolved"}}})
+	reviewEvent(t, b, editorapi.Review{WorkspaceID: "ws2", ID: "rv_2", Opener: "agt_3", Total: 1})
 	assert.Equal(t, map[string][]string{"ws": {"agt_1", "agt_2"}, "ws2": {"agt_3"}}, b.closeAll())
 	assert.Nil(t, b.progress("agt_1"))
 	states, open := b.cards(nil)
@@ -66,7 +68,7 @@ func reviewApp(t *testing.T) *app {
 func TestClosedReviewCardKeepsItsStates(t *testing.T) {
 	t.Parallel()
 	a := reviewApp(t)
-	p := reviewPayload{WorkspaceID: "ws", ID: "rv_1", Worktree: "/repo", Recipient: "agt_1", Comments: []reviewPayloadComment{{ID: 4, Status: "resolved"}, {ID: 7, Status: "open"}}}
+	p := editorapi.Review{WorkspaceID: "ws", ID: "rv_1", Worktree: "/repo", Recipient: "agt_1", Comments: []editorapi.CommentState{{ID: 4, Status: "resolved"}, {ID: 7, Status: "open"}}}
 	reviewEvent(t, a.reviews, p)
 	assert.False(t, a.freezeClosedReviews(nil, true))
 	assert.Empty(t, a.session("agt_1").view(0).ReviewStates)
@@ -107,7 +109,7 @@ func TestClosedReviewLineContinuesTheLogSeq(t *testing.T) {
 	for _, id := range []string{"agt_1", "agt_3"} {
 		appendLog(t, a, id, `{"seq":50,"kind":"update","payload":{}}`+"\n")
 	}
-	reviewEvent(t, a.reviews, reviewPayload{WorkspaceID: "ws", ID: "rv_1", Recipient: "agt_1", Closed: true, Comments: []reviewPayloadComment{{ID: 4, Status: "resolved"}}})
+	reviewEvent(t, a.reviews, editorapi.Review{WorkspaceID: "ws", ID: "rv_1", Recipient: "agt_1", Closed: true, Comments: []editorapi.CommentState{{ID: 4, Status: "resolved"}}})
 
 	require.True(t, a.freezeClosedReviews(nil, true))
 	assert.Zero(t, a.session("agt_3").log.seq)

@@ -81,7 +81,7 @@ func (a *app) pathsCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 		return nil, errPluginOnly
 	}
 	var args pathsArgs
-	if err := decode(cmd.Args, &args); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 		return nil, err
 	}
 	switch {

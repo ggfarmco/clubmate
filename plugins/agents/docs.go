@@ -27,6 +27,7 @@ import (
 	"clubmate/pkg/docext"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/docsapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -159,16 +160,14 @@ func (x *docIndex) equal(y *docIndex) bool {
 }
 
 const (
-	maxDocCards        = 8
-	maxQuestionDocs    = 3
-	maxDocStats        = 32
-	docsOpenedTopic    = "docs.opened"
-	docsPresentedTopic = "docs.presented"
-	docsReadyTopic     = "docs.ready"
-	codeNotFound       = -32004
-	maxDocMisses       = 5
-	docRetryDelay      = 2 * time.Second
-	laterDocSep        = "|"
+	maxDocCards     = 8
+	maxQuestionDocs = 3
+	maxDocStats     = 32
+	docsOpenedTopic = "docs.opened"
+	docsReadyTopic  = "docs.ready"
+	maxDocMisses    = 5
+	docRetryDelay   = 2 * time.Second
+	laterDocSep     = "|"
 )
 
 type presentedDoc struct {
@@ -176,14 +175,7 @@ type presentedDoc struct {
 	Title string `json:"title,omitempty"`
 }
 
-type docsPresented struct {
-	Workspace string `json:"workspace"`
-	Session   string `json:"session"`
-	Path      string `json:"path"`
-	Title     string `json:"title"`
-}
-
-func (a *app) docPresented(mode string, p docsPresented) {
+func (a *app) docPresented(mode string, p docsapi.Presented) {
 	if mode == docGateOpen {
 		a.dropSeenDoc(p)
 	}
@@ -210,7 +202,7 @@ func (a *app) docPresented(mode string, p docsPresented) {
 	}
 }
 
-func (a *app) dropSeenDoc(p docsPresented) {
+func (a *app) dropSeenDoc(p docsapi.Presented) {
 	file := docFile(p.Path)
 	seen := func(d gatedDoc) bool { return d.Workspace == p.Workspace && docFile(d.Path) == file }
 	for _, s := range a.allSessions() {
@@ -240,7 +232,7 @@ func (a *app) docSeenCommand(_ context.Context, cmd pluginsdk.CommandRun, args d
 	if _, err := a.lookup(cmd.WorkspaceID, args.Session); err != nil {
 		return nil, err
 	}
-	a.dropSeenDoc(docsPresented{Workspace: cmd.WorkspaceID, Path: args.Path})
+	a.dropSeenDoc(docsapi.Presented{Workspace: cmd.WorkspaceID, Path: args.Path})
 	return nil, nil
 }
 
@@ -598,7 +590,7 @@ const (
 	docGatePresent = "present"
 )
 
-var docModes = map[string]string{docsOpenedTopic: docGateOpen, docsPresentedTopic: docGatePresent}
+var docModes = map[string]string{docsOpenedTopic: docGateOpen, docsapi.TopicPresented: docGatePresent}
 
 var (
 	errDocsOnly   = errors.New("only the docs plugin calls this")
@@ -616,20 +608,12 @@ type gatedDoc struct {
 	Missed    int       `json:"missed,omitempty"`
 }
 
-type docGateArgs struct {
-	Session string `json:"session"`
-	For     string `json:"for"`
-	Path    string `json:"path"`
-	Mode    string `json:"mode"`
-	Title   string `json:"title"`
-}
-
 type docGateResult struct {
 	Queued bool `json:"queued"`
 	Unseen bool `json:"unseen,omitempty"`
 }
 
-func (a *app) docGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, args docGateArgs) (any, error) {
+func (a *app) docGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, args docsapi.GateArgs) (any, error) {
 	if cmd.Via != docsPlugin || cmd.Agent {
 		return nil, errDocsOnly
 	}
@@ -1019,7 +1003,7 @@ func (a *app) replayDocs(docs []gatedDoc) (settled, missed, timedOut []gatedDoc)
 			timedOut = append(timedOut, d)
 			continue
 		}
-		if docsDown(err) && !docsMissing(err) {
+		if pluginsdk.Down(err) && !docsMissing(err) {
 			continue
 		}
 		logError("show a doc after its turn", err)
@@ -1065,18 +1049,9 @@ func (s *session) dropReplay(d gatedDoc) {
 	delete(s.replayTurns, replayKey(d.Mode, d.Path))
 }
 
-func docsDown(err error) bool {
-	rpcErr, ok := errors.AsType[*jsonrpc2.Error](err)
-	if !ok {
-		return false
-	}
-	reason := contract.ReasonIn(rpcErr.Data)
-	return rpcErr.Code == contract.CodePluginUnavailable && reason != contract.ReasonUnknown || rpcErr.Code == codeNotFound && reason != contract.ReasonStale
-}
-
 func docsMissing(err error) bool {
 	rpcErr, ok := errors.AsType[*jsonrpc2.Error](err)
-	return ok && rpcErr.Code == codeNotFound && contract.ReasonIn(rpcErr.Data) == ""
+	return ok && rpcErr.Code == contract.CodeNotFound && contract.ReasonIn(rpcErr.Data) == ""
 }
 
 func (a *app) settleAllGatedDocs() {

@@ -16,9 +16,16 @@ import (
 )
 
 func TestEditArgsKeepTheAgentArgsAndSendOnlyChanges(t *testing.T) {
-	j := &Job{ID: "cj_a", Name: "Nightly", Command: agentNewCommand, Missed: missedOnce,
-		Args:     json.RawMessage(`{"agent":"claude","prompt":"Audit","branch":"audit"}`),
-		Schedule: Schedule{Cron: "0 3 * * *", Timezone: "UTC"}}
+	j := &Job{
+		Item: automation.Item{
+			ID:      "cj_a",
+			Name:    "Nightly",
+			Command: agentNewCommand,
+			Args:    json.RawMessage(`{"agent":"claude","prompt":"Audit","branch":"audit"}`),
+		},
+		Missed:   missedOnce,
+		Schedule: Schedule{Cron: "0 3 * * *", Timezone: "UTC"},
+	}
 	require.NoError(t, isdui.Validate(editView(j, draft{}, agentpick.Catalog{})))
 	values := editValues(j)
 	values[fieldPrompt] = "Audit again"
@@ -30,9 +37,16 @@ func TestEditArgsKeepTheAgentArgsAndSendOnlyChanges(t *testing.T) {
 }
 
 func TestEditFormFieldsAreCollectedByTheOuterForm(t *testing.T) {
-	j := &Job{ID: "cj_a", Name: "Nightly", Command: agentNewCommand, Missed: missedOnce,
-		Args:     json.RawMessage(`{"agent":"claude","prompt":"Audit"}`),
-		Schedule: Schedule{Cron: "0 3 * * *", Timezone: "UTC"}}
+	j := &Job{
+		Item: automation.Item{
+			ID:      "cj_a",
+			Name:    "Nightly",
+			Command: agentNewCommand,
+			Args:    json.RawMessage(`{"agent":"claude","prompt":"Audit"}`),
+		},
+		Missed:   missedOnce,
+		Schedule: Schedule{Cron: "0 3 * * *", Timezone: "UTC"},
+	}
 	form := editView(j, draft{}, agentpick.Catalog{}).Children[0]
 	require.Equal(t, "form", form.Type)
 
@@ -54,6 +68,6 @@ func TestEditFormFieldsAreCollectedByTheOuterForm(t *testing.T) {
 }
 
 func TestViewShortcutsDeclared(t *testing.T) {
-	j := &Job{ID: "cj_a", Name: "a", Enabled: true, Command: agentNewCommand, Schedule: Schedule{Every: "1m"}}
+	j := &Job{Item: automation.Item{ID: "cj_a", Name: "a", Enabled: true, Command: agentNewCommand}, Schedule: Schedule{Every: "1m"}}
 	shortcuttest.RequireDeclared(t, mainView(j, nil, nil, nil, automation.Open{}, automation.RunsView{}, draft{}, agentpick.Catalog{}, time.Now()), mainView(nil, nil, nil, nil, automation.Open{}, automation.RunsView{}, draft{}, agentpick.Catalog{}, time.Now()), editView(j, draft{}, agentpick.Catalog{}))
 }

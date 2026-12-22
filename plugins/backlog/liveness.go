@@ -10,20 +10,7 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 )
 
-type agentSession struct {
-	agentsapi.Session
-	Agent    string         `json:"agent,omitempty"`
-	Run      *agentsapi.Run `json:"run,omitempty"`
-	NeedsYou bool           `json:"needsYou,omitempty"`
-	Turns    int            `json:"turns,omitempty"`
-	Failure  *agentFailure  `json:"failure,omitempty"`
-}
-
-type agentFailure struct {
-	Badge string `json:"badge"`
-}
-
-func (s agentSession) failure() string {
+func failureOf(s agentsapi.Session) string {
 	if s.Status != sessionError {
 		return ""
 	}
@@ -38,12 +25,12 @@ func (s agentSession) failure() string {
 type sessions struct {
 	h     *pluginsdk.Host
 	mu    sync.Mutex
-	cache map[string]map[string]agentSession
+	cache map[string]map[string]agentsapi.Session
 	gen   map[string]int
 	epoch int
 }
 
-func (s *sessions) lookup(ctx context.Context, workspaceID string) (map[string]agentSession, bool) {
+func (s *sessions) lookup(ctx context.Context, workspaceID string) (map[string]agentsapi.Session, bool) {
 	s.mu.Lock()
 	m, ok := s.cache[workspaceID]
 	s.mu.Unlock()
@@ -53,16 +40,16 @@ func (s *sessions) lookup(ctx context.Context, workspaceID string) (map[string]a
 	return s.fetch(ctx, workspaceID)
 }
 
-func (s *sessions) fetch(ctx context.Context, workspaceID string) (map[string]agentSession, bool) {
+func (s *sessions) fetch(ctx context.Context, workspaceID string) (map[string]agentsapi.Session, bool) {
 	s.mu.Lock()
 	gen, epoch := s.gen[workspaceID], s.epoch
 	s.mu.Unlock()
 
-	var list []agentSession
+	var list []agentsapi.Session
 	if err := s.h.RunCommand(ctx, cmdid.AgentsSessions, workspaceID, struct{}{}, &list); err != nil {
 		return nil, false
 	}
-	m := make(map[string]agentSession, len(list))
+	m := make(map[string]agentsapi.Session, len(list))
 	for _, a := range list {
 		m[a.ID] = a
 	}
@@ -70,7 +57,7 @@ func (s *sessions) fetch(ctx context.Context, workspaceID string) (map[string]ag
 	defer s.mu.Unlock()
 	if s.gen[workspaceID] == gen && s.epoch == epoch {
 		if s.cache == nil {
-			s.cache = map[string]map[string]agentSession{}
+			s.cache = map[string]map[string]agentsapi.Session{}
 		}
 		s.cache[workspaceID] = m
 	}
@@ -133,14 +120,14 @@ func (s *sessions) ancestor(ctx context.Context, workspaceID, ancestor, owner st
 	return false
 }
 
-func (s *sessions) all(ctx context.Context, workspaceID string) (map[string]agentSession, bool) {
+func (s *sessions) all(ctx context.Context, workspaceID string) (map[string]agentsapi.Session, bool) {
 	return s.lookup(ctx, workspaceID)
 }
 
-func (s *sessions) session(ctx context.Context, workspaceID, id string) (agentSession, bool) {
+func (s *sessions) session(ctx context.Context, workspaceID, id string) (agentsapi.Session, bool) {
 	m, ok := s.lookup(ctx, workspaceID)
 	if !ok {
-		return agentSession{}, false
+		return agentsapi.Session{}, false
 	}
 	a, found := m[id]
 	return a, found

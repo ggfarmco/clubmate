@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/hookrun"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -48,7 +49,7 @@ func (a *app) runSecret(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 	case !found || st.rec.Off:
 		return secretsapi.HookRan{}, nil
 	case st.changed && args.Event == eventSecretAsked:
-		a.storeRun(ctx, args.Workspace, args.Event, lastRun{At: time.Now().UTC(), Status: statusSkipped, Tail: skippedChanged})
+		a.storeRun(ctx, args.Workspace, args.Event, gitapi.HookRun{At: time.Now().UTC(), Status: statusSkipped, Tail: skippedChanged})
 		return secretsapi.HookRan{Failed: changedCause, Hash: sum(st.data)}, nil
 	case st.changed:
 		a.skipChanged(ctx, args.Workspace, args.Event, st)
@@ -62,7 +63,7 @@ func (a *app) execSecret(ctx context.Context, dir string, args secretsapi.HookRu
 		Dir: dir, Name: args.Event + ".sh", Data: st.data, Timeout: secretTimeout,
 		Stdin: []byte(args.Input), DropEnv: args.DropEnv, MaxStdout: maxDecision,
 	})
-	last := lastRun{At: time.Now().UTC(), Status: statusOK, Tail: res.Tail}
+	last := gitapi.HookRun{At: time.Now().UTC(), Status: statusOK, Tail: res.Tail}
 	out := secretsapi.HookRan{Ran: true, Output: string(res.Stdout), Hash: st.rec.SHA256}
 	switch {
 	case err != nil:

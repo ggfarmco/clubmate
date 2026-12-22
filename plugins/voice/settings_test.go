@@ -45,7 +45,7 @@ func TestScribeKeyIsNeverReturnedOrRendered(t *testing.T) {
 	res := setKey(t, v, " "+testKey+" ")
 
 	assert.Equal(t, keySet, res.ScribeKey)
-	stored, err := v.keys.load(t.Context())
+	stored, err := v.keys.Load(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, testKey, stored)
 	seen, err := json.Marshal([]any{res, h.settings, h.renders, h.storage})
@@ -61,7 +61,7 @@ func TestRefusedSettingsLeaveTheKeyAlone(t *testing.T) {
 	_, err := v.setSettings(t.Context(), settingsArgs{ScribeKey: &empty, Model: &bogus}, false)
 
 	require.Error(t, err)
-	stored, err := v.keys.load(t.Context())
+	stored, err := v.keys.Load(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, testKey, stored)
 }
@@ -85,7 +85,7 @@ func TestAgentCannotSetTheScribeKey(t *testing.T) {
 
 	require.ErrorIs(t, cmdErr, errKeyUserOnly)
 	require.ErrorIs(t, uiErr, errKeyUserOnly)
-	_, err := v.keys.load(t.Context())
+	_, err := v.keys.Load(t.Context())
 	require.ErrorIs(t, err, errNoKey)
 }
 

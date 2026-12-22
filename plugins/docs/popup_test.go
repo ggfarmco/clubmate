@@ -18,6 +18,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/docsapi"
 )
 
 type published struct {
@@ -36,7 +37,7 @@ type fakeCore struct {
 	published []published
 	unwatched int
 	queued    bool
-	gateArgs  []docGateArgs
+	gateArgs  []docsapi.GateArgs
 
 	sessionCalls int
 	hold         chan struct{}
@@ -102,7 +103,7 @@ func TestGatedTurnQueuesAgentDocs(t *testing.T) {
 
 	queued := openResult{Path: spec, Note: queuedNote}
 	assert.Equal(t, []any{queued, queued}, []any{opened, presented})
-	assert.Equal(t, []docGateArgs{{Session: "agt_a", For: "agt_a", Path: spec + "#intro", Mode: "open"}, {Session: "agt_a", For: "agt_b", Path: spec, Mode: "present", Title: "The spec"}}, e.core.gateArgs)
+	assert.Equal(t, []docsapi.GateArgs{{Session: "agt_a", For: "agt_a", Path: spec + "#intro", Mode: "open"}, {Session: "agt_a", For: "agt_b", Path: spec, Mode: "present", Title: "The spec"}}, e.core.gateArgs)
 	assert.Zero(t, e.core.renderCount())
 	assert.Empty(t, e.core.published)
 }
@@ -329,7 +330,7 @@ func (c *fakeCore) handle(req *jsonrpc2.Request) (any, error) {
 		case "agents.docs":
 			return c.runAgentDocs(params["args"])
 		case "agents.doc-gate":
-			var args docGateArgs
+			var args docsapi.GateArgs
 			if err := json.Unmarshal(params["args"], &args); err != nil {
 				return nil, err
 			}

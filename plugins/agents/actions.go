@@ -19,6 +19,8 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
@@ -100,12 +102,6 @@ type textValue struct {
 	Text string `json:"text"`
 }
 
-type permissionValue struct {
-	Request string `json:"request"`
-	Option  string `json:"option"`
-	Session string `json:"session"`
-}
-
 type modeValue struct {
 	Mode string `json:"mode"`
 }
@@ -115,13 +111,6 @@ type configValue struct {
 	Value string `json:"value"`
 }
 
-type pathValue struct {
-	Path  string `json:"path"`
-	Line  int    `json:"line,omitempty"`
-	Col   int    `json:"col,omitempty"`
-	Focus bool   `json:"focus,omitempty"`
-}
-
 type docsOpenArgs struct {
 	Path    string `json:"path"`
 	Session string `json:"session"`
@@ -129,13 +118,6 @@ type docsOpenArgs struct {
 
 type idValue struct {
 	ID string `json:"id"`
-}
-
-type selection struct {
-	Path      string `json:"path"`
-	StartLine int    `json:"startLine"`
-	EndLine   int    `json:"endLine"`
-	Text      string `json:"text"`
 }
 
 type reviewValue struct {
@@ -594,7 +576,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		}
 		return a.openFolderSheet(ctx, ev.WorkspaceID, path)
 	case actPermission:
-		var v permissionValue
+		var v agentsapi.PermissionArgs
 		if err := decode(ev.Value, &v); err != nil {
 			return err
 		}
@@ -651,7 +633,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		}
 		return a.setConfig(ctx, ev.WorkspaceID, configArgs{Session: sid, ID: v.ID, Value: v.Value})
 	case actAttachFile:
-		var v pathValue
+		var v editorapi.OpenArgs
 		if err := decode(ev.Value, &v); err != nil || v.Path == "" {
 			return errors.Join(err, errors.New("attachFile needs a path"))
 		}
@@ -662,7 +644,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		a.addAttachment(st, att)
 		return nil
 	case actAttachSelection:
-		var sel selection
+		var sel editorapi.Selection
 		if err := a.host.RunCommand(ctx, selectionCmd, ev.WorkspaceID, nil, &sel); err != nil {
 			return err
 		}
@@ -696,7 +678,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		st.attachments = slices.DeleteFunc(st.attachments, func(p pendingAttachment) bool { return p.ID == v.ID })
 		return nil
 	case actOpenLocation:
-		var v pathValue
+		var v editorapi.OpenArgs
 		if err := decode(ev.Value, &v); err != nil {
 			return err
 		}
@@ -746,7 +728,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		if err != nil {
 			return err
 		}
-		return a.host.RunCommand(ctx, openCmd, ev.WorkspaceID, pathValue{Path: path, Focus: true}, nil)
+		return a.host.RunCommand(ctx, openCmd, ev.WorkspaceID, editorapi.OpenArgs{Path: path, Focus: true}, nil)
 	case actStopSubagent:
 		tool, ok := strings.CutPrefix(node, "tool/")
 		if !ok {

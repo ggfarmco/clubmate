@@ -17,8 +17,8 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/secretsapi"
 )
 
 const testWS = "ws_0123456789abcdef"
@@ -106,8 +106,8 @@ func maskHandle(mask func(string) (string, error)) func(string, string, any) (an
 		if mask == nil {
 			return nil, &jsonrpc2.Error{Code: -32004}
 		}
-		text, err := mask(args.(secretsapi.MaskText).Text)
-		return secretsapi.MaskText{Text: text}, err
+		text, err := mask(args.(contract.MaskedText).Text)
+		return contract.MaskedText{Text: text}, err
 	}
 }
 

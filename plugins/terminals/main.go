@@ -107,7 +107,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, contract.TopicUIScreen, ready.Seq); err != nil {
 		return err
 	}
-	go every(ctx, refreshEvery, func() { a.refresh(ctx, h) })
+	go pluginsdk.Every(ctx, refreshEvery, func() { a.refresh(ctx, h) })
 	return nil
 }
 
@@ -129,19 +129,6 @@ func (a *app) polled() []string {
 		}
 	}
 	return ids
-}
-
-func every(ctx context.Context, interval time.Duration, run func()) {
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-		run()
-	}
 }
 
 func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {

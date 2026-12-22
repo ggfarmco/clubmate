@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"os"
 	"sync"
 	"time"
 
@@ -92,8 +90,8 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		a.renderLogged(ctx, h, id)
 	}
 	a.loadAutoKill(ctx, h)
-	go every(ctx, refreshInterval, func() { a.tick(ctx, h) })
-	go every(ctx, autoKillEvery, func() { a.autoKill(ctx, h) })
+	go pluginsdk.Every(ctx, refreshInterval, func() { a.tick(ctx, h) })
+	go pluginsdk.Every(ctx, autoKillEvery, func() { a.autoKill(ctx, h) })
 	return nil
 }
 
@@ -143,19 +141,6 @@ func (a *app) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plug
 	}
 }
 
-func every(ctx context.Context, interval time.Duration, run func()) {
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-		run()
-	}
-}
-
 func decode(ev pluginsdk.Event, into any) bool {
 	if err := json.Unmarshal(ev.Payload, into); err != nil {
 		logError(ev.Topic, err)
@@ -165,9 +150,7 @@ func decode(ev pluginsdk.Event, into any) bool {
 }
 
 func logError(what string, err error) {
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "processes: %s: %v\n", what, err)
-	}
+	pluginsdk.LogError("processes", what, err)
 }
 
 func memoryKiB() int64 {

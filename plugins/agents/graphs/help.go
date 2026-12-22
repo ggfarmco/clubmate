@@ -2,11 +2,9 @@ package graphs
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 
-	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/automation"
@@ -135,15 +133,4 @@ func askPrompt(id string) string {
 
 func (a *app) askAgent(ctx context.Context, workspace, id string) error {
 	return agentcall.Ask(ctx, a.host, workspace, askTitle, askPrompt(id))
-}
-
-func (a *app) askFromRow(ctx context.Context, ev pluginsdk.UIEvent) error {
-	if ev.Action != automation.ActAsk {
-		return nil
-	}
-	var id string
-	if err := json.Unmarshal(ev.Value, &id); err != nil {
-		return fmt.Errorf("%s value: %w", ev.Action, err)
-	}
-	return a.askAgent(ctx, ev.WorkspaceID, id)
 }

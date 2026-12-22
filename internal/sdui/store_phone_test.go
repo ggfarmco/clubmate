@@ -87,7 +87,7 @@ func timeNodes() sdui.Node {
 }
 
 func TestTimeNodesFallBackToRowsWithTheSameNumbers(t *testing.T) {
-	caps := &internalsdui.Caps{Nodes: map[string]int{"stack": 1, "list": 1}}
+	caps := &sdui.Caps{Nodes: map[string]int{"stack": 1, "list": 1}}
 	var old sdui.Node
 	require.NoError(t, json.Unmarshal(internalsdui.ForEnv(compiledTree(t, timeNodes()), sdui.Env{}, caps).JSONWithoutAutoIDs(), &old))
 	slot, raw := slotTree(t, timeNodes())
@@ -225,7 +225,7 @@ func TestANewerNodeCarriesOnlyProps(t *testing.T) {
 
 func TestRouteFallsBackToRows(t *testing.T) {
 	tree := sdui.VStack(sdui.Route("route", routeSteps))
-	caps := &internalsdui.Caps{Nodes: map[string]int{"stack": 1, "list": 1}}
+	caps := &sdui.Caps{Nodes: map[string]int{"stack": 1, "list": 1}}
 	var old sdui.Node
 	require.NoError(t, json.Unmarshal(internalsdui.ForEnv(compiledTree(t, tree), sdui.Env{}, caps).JSONWithoutAutoIDs(), &old))
 	slot, _ := slotTree(t, tree)

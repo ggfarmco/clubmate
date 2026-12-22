@@ -34,13 +34,6 @@ type RootOwner struct {
 	PID    int
 }
 
-type RegisterRequest struct {
-	WorkspaceID string `json:"workspaceId"`
-	PID         int    `json:"pid"`
-	Label       string `json:"label"`
-	Agent       bool   `json:"agent,omitempty"`
-}
-
 type ProcessRoot = contract.ProcessRoot
 
 type rootRecord struct {
@@ -63,7 +56,7 @@ func (r *rootRecord) view() ProcessRoot {
 	return v
 }
 
-func (s *Service) RegisterProcess(ctx context.Context, owner RootOwner, r RegisterRequest) (ProcessRoot, error) {
+func (s *Service) RegisterProcess(ctx context.Context, owner RootOwner, r contract.RegisterProcessParams) (ProcessRoot, error) {
 	label := strings.TrimSpace(r.Label)
 	if label == "" || utf8.RuneCountInString(label) > maxLabelRunes {
 		return ProcessRoot{}, ErrInvalidLabel

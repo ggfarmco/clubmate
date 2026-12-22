@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -66,7 +67,7 @@ func (r Roots) Follow(p pluginsdk.Workspace) (string, bool, bool, error) {
 		return "", false, false, nil
 	}
 	root := r.scratch[p.ID]
-	if !filepath.IsAbs(root) || !isDir(root) {
+	if !filepath.IsAbs(root) || !files.IsDir(root) {
 		home, err := Home(p, r.chosen[p.ID])
 		if err != nil {
 			return "", false, false, err
@@ -81,18 +82,13 @@ func (r Roots) Follow(p pluginsdk.Workspace) (string, bool, bool, error) {
 
 func Home(p pluginsdk.Workspace, folder string) (string, error) {
 	paths := p.Paths()
-	if slices.Contains(paths, folder) && isDir(folder) {
+	if slices.Contains(paths, folder) && files.IsDir(folder) {
 		return folder, nil
 	}
-	if i := slices.IndexFunc(paths, isDir); i >= 0 {
+	if i := slices.IndexFunc(paths, files.IsDir); i >= 0 {
 		return paths[i], nil
 	}
 	return os.UserHomeDir()
-}
-
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }
 
 func (r Roots) Current(workspaceID string) (string, bool) {

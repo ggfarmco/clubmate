@@ -11,6 +11,7 @@ import (
 
 	"github.com/neovim/go-client/nvim"
 
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/tuihost"
 )
 
@@ -169,8 +170,8 @@ func (c *client) quickfix(title string, items []quickfixItem) error {
 	return c.exec(quickfixLua, nil, title, items)
 }
 
-func (c *client) selection() (*selectionResult, error) {
-	var sel *selectionResult
+func (c *client) selection() (*editorapi.Selection, error) {
+	var sel *editorapi.Selection
 	if err := c.exec(selectionLua, &sel); err != nil {
 		return nil, err
 	}

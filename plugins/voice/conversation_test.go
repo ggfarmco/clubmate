@@ -99,7 +99,7 @@ func newConv(t *testing.T, entries []map[string]any) *convFixture {
 func (f *convFixture) attach(t *testing.T, v *voice) *voice {
 	t.Helper()
 	v.h, v.rec, v.ctx, v.after = f.h, f.rec, t.Context(), f.h.clock.after
-	v.keys = fileKeyStore{path: filepath.Join(t.TempDir(), keyFileName)}
+	v.keys = fileKeyStore(filepath.Join(t.TempDir(), keyFileName))
 	v.cleaner = func(dictionary) cleaner { return &fakeCleaner{err: claudecli.ErrMissing} }
 	v.spk = f.sp
 	v.trn = f.trn

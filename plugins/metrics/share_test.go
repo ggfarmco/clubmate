@@ -293,7 +293,7 @@ func macDocuments(macs int, end time.Time) map[string][]metrics.MacDocument {
 			if back < macNowDays {
 				bucket += n
 			}
-			out[day] = append(out[day], metrics.MacDocument{Mac: macOf(string(rune('a' + n))), V: metrics.Version, Rows: []metrics.Row{
+			out[day] = append(out[day], metrics.MacDocument{Mac: metrics.MacOf(string(rune('a' + n))), V: metrics.Version, Rows: []metrics.Row{
 				{Version: "0.0.200", Action: inputs, Level: 1, Buckets: map[int]int{bucket: 100}},
 				{Version: "0.0.200", Action: inputs, Level: 2, Buckets: map[int]int{40 + 8*(n%2): 40}},
 			}})
@@ -311,7 +311,7 @@ func TestOtherMacsAreComparedWithThemselves(t *testing.T) {
 		documents[day] = append(documents[day], metrics.MacDocument{Mac: "false", V: metrics.Version, Rows: []metrics.Row{{Version: "0.0.200", Action: inputs, Level: 1, Buckets: map[int]int{40: 100}, Count: -1}}})
 	}
 
-	r := compareDocuments(documents, end, macOf("f"))
+	r := compareDocuments(documents, end, metrics.MacOf("f"))
 
 	require.Len(t, r.Rows, 1)
 	assert.Equal(t, "Click or key", r.Rows[0].Label)
@@ -319,7 +319,7 @@ func TestOtherMacsAreComparedWithThemselves(t *testing.T) {
 	assert.InDelta(t, 1.1892, r.Rows[0].Ratio, 0.0001)
 	assert.Equal(t, [2]string{"2027-01-09", "2027-01-11"}, r.Now)
 	assert.Equal(t, [2]string{"2027-01-02", "2027-01-08"}, r.Before)
-	assert.Empty(t, compareDocuments(macDocuments(5, end), end, macOf("e")).Rows)
+	assert.Empty(t, compareDocuments(macDocuments(5, end), end, metrics.MacOf("e")).Rows)
 }
 
 func TestReportShowsOtherMacsOrSaysThereAreTooFew(t *testing.T) {

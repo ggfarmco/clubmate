@@ -14,6 +14,8 @@ import (
 	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/internal/sdui"
+	"clubmate/pkg/contract"
+	"clubmate/pkg/lists"
 	pubsdui "clubmate/pkg/sdui"
 )
 
@@ -43,28 +45,16 @@ type screenTarget struct {
 type screenOpenParams struct {
 	screenTarget
 	Env         pubsdui.Env            `json:"env"`
-	Caps        *sdui.Caps             `json:"caps,omitempty"`
+	Caps        *pubsdui.Caps          `json:"caps,omitempty"`
 	Have        string                 `json:"have,omitempty"`
 	Windows     map[string]sdui.Window `json:"windows,omitempty"`
 	MinInterval int                    `json:"minInterval,omitempty"`
 	Presence    *bool                  `json:"presence,omitempty"`
 }
 
-type ScreenLifecycle struct {
-	WorkspaceID string         `json:"workspaceId"`
-	Route       string         `json:"route"`
-	Params      pubsdui.Params `json:"params,omitempty"`
-	Gen         int64          `json:"gen"`
-}
-
 type screenRenderParams struct {
 	screenTarget
 	Screen json.RawMessage `json:"screen"`
-}
-
-type frameAckParams struct {
-	Subscription string `json:"subscription"`
-	Rev          int64  `json:"rev"`
 }
 
 func (s *Server) screenMethods() map[string]handlerFunc {
@@ -82,30 +72,30 @@ func (s *Server) uiScreens(context.Context, empty) ([]sdui.ScreenRoute, error) {
 	if err != nil {
 		return nil, err
 	}
-	return nonNil(slices.DeleteFunc(u.routes.List(), func(r sdui.ScreenRoute) bool { return !s.pluginEnabled(r.Plugin) })), nil
+	return lists.NonNil(slices.DeleteFunc(u.routes.List(), func(r sdui.ScreenRoute) bool { return !s.pluginEnabled(r.Plugin) })), nil
 }
 
-func (s *Server) uiOpen(ctx context.Context, p screenOpenParams) (subscriptionParams, error) {
+func (s *Server) uiOpen(ctx context.Context, p screenOpenParams) (contract.Subscription, error) {
 	u, err := s.uiState()
 	if err != nil {
-		return subscriptionParams{}, err
+		return contract.Subscription{}, err
 	}
 	owner, slot, err := s.requireOpenable(ctx, u, p.screenTarget)
 	if err != nil {
-		return subscriptionParams{}, err
+		return contract.Subscription{}, err
 	}
 	if !slices.Contains(screenIdioms, p.Env.Idiom) || !slices.Contains(screenWidths, p.Env.Width) || !slices.Contains(screenInputs, p.Env.Input) {
-		return subscriptionParams{}, invalidParams(fmt.Sprintf("env needs idiom %v, width %v and input %v", screenIdioms, screenWidths, screenInputs))
+		return contract.Subscription{}, invalidParams(fmt.Sprintf("env needs idiom %v, width %v and input %v", screenIdioms, screenWidths, screenInputs))
 	}
 	if p.MinInterval < 0 || p.MinInterval > maxMinIntervalMS {
-		return subscriptionParams{}, invalidParams(fmt.Sprintf("minInterval is 0 to %d ms", maxMinIntervalMS))
+		return contract.Subscription{}, invalidParams(fmt.Sprintf("minInterval is 0 to %d ms", maxMinIntervalMS))
 	}
 	if len(p.Windows) > maxOpenWindows {
-		return subscriptionParams{}, invalidParams(fmt.Sprintf("windows names at most %d nodes", maxOpenWindows))
+		return contract.Subscription{}, invalidParams(fmt.Sprintf("windows names at most %d nodes", maxOpenWindows))
 	}
 	limit := screenLimit(ctx)
 	if subscriptionsFrom(ctx).full(kindScreen, limit) {
-		return subscriptionParams{}, tooManyScreens(limit)
+		return contract.Subscription{}, tooManyScreens(limit)
 	}
 	leave := func() {}
 	if countsAsPresence(p.WorkspaceID, p.Presence) {
@@ -120,12 +110,12 @@ func (s *Server) uiOpen(ctx context.Context, p screenOpenParams) (subscriptionPa
 		leave()
 	}), s.forwardScreen(ctx, connFrom(ctx), sub))
 	if errors.Is(err, errTooManySubscriptions) {
-		return subscriptionParams{}, tooManyScreens(limit)
+		return contract.Subscription{}, tooManyScreens(limit)
 	}
-	return subscriptionParams{Subscription: sid}, err
+	return contract.Subscription{Subscription: sid}, err
 }
 
-func (s *Server) uiFrameAck(ctx context.Context, p frameAckParams) (empty, error) {
+func (s *Server) uiFrameAck(ctx context.Context, p contract.FrameAckParams) (empty, error) {
 	value, _ := subscriptionsFrom(ctx).value(kindScreen, p.Subscription)
 	sub, ok := value.(*sdui.ScreenSub)
 	if !ok {
@@ -135,7 +125,7 @@ func (s *Server) uiFrameAck(ctx context.Context, p frameAckParams) (empty, error
 	return empty{}, nil
 }
 
-func (s *Server) uiClose(ctx context.Context, p subscriptionParams) (empty, error) {
+func (s *Server) uiClose(ctx context.Context, p contract.Subscription) (empty, error) {
 	return empty{}, subscriptionsFrom(ctx).cancel(kindScreen, p.Subscription)
 }
 
@@ -246,7 +236,7 @@ func (s *Server) screenLifecycle(router Router) func(sdui.ScreenEvent) {
 	return func(ev sdui.ScreenEvent) {
 		ctx, cancel := context.WithTimeout(context.Background(), lifecycleTimeout)
 		defer cancel()
-		note := ScreenLifecycle{WorkspaceID: ev.Key.Workspace, Route: ev.Key.Route, Params: ev.Key.ParamsMap(), Gen: ev.Gen}
+		note := pubsdui.ScreenLifecycle{WorkspaceID: ev.Key.Workspace, Route: ev.Key.Route, Params: ev.Key.ParamsMap(), Gen: ev.Gen}
 		send := router.ScreenClosed
 		if ev.Open {
 			send = router.ScreenOpened

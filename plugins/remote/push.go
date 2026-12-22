@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/apns"
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -138,20 +139,13 @@ func (n notifyPayload) collapseID() string {
 	return n.ID
 }
 
-type agentsChanged struct {
-	Session     string `json:"session"`
-	Kind        string `json:"kind"`
-	Request     string `json:"request"`
-	RequestKind string `json:"requestKind"`
-}
-
 type sessionArgs struct {
 	Session string  `json:"session"`
 	Since   *string `json:"since,omitempty"`
 }
 
 type sessionsPage struct {
-	Sessions []sessionRow `json:"sessions"`
+	Sessions []agentsapi.Session `json:"sessions"`
 }
 
 type alertBody struct {
@@ -363,7 +357,7 @@ func (r *relayAlert) due(now time.Time) bool {
 }
 
 func (s *server) pushResolved(ctx context.Context, ev pluginsdk.Event) {
-	var c agentsChanged
+	var c agentsapi.Changed
 	if err := json.Unmarshal(ev.Payload, &c); err != nil || c.Kind != changeResolved {
 		return
 	}
@@ -480,20 +474,20 @@ func (s *server) policy(ctx context.Context, workspace, session string) string {
 	return row.NotifyEffective
 }
 
-func (s *server) sessionRow(ctx context.Context, workspace, session string) (sessionRow, bool, error) {
+func (s *server) sessionRow(ctx context.Context, workspace, session string) (agentsapi.Session, bool, error) {
 	q := sessionArgs{Session: session}
 	if !strings.HasPrefix(session, agentSessionPrefix) {
 		q.Since = new(string)
 	}
 	args, err := json.Marshal(q)
 	if err != nil {
-		return sessionRow{}, false, err
+		return agentsapi.Session{}, false, err
 	}
 	out, err := s.backend.Run(ctx, sessionsCommand, workspace, args)
 	if err != nil {
-		return sessionRow{}, false, err
+		return agentsapi.Session{}, false, err
 	}
-	var sessions []sessionRow
+	var sessions []agentsapi.Session
 	if q.Since != nil {
 		var page sessionsPage
 		err = json.Unmarshal(out, &page)
@@ -502,11 +496,11 @@ func (s *server) sessionRow(ctx context.Context, workspace, session string) (ses
 		err = json.Unmarshal(out, &sessions)
 	}
 	if err != nil {
-		return sessionRow{}, false, err
+		return agentsapi.Session{}, false, err
 	}
-	i := slices.IndexFunc(sessions, func(r sessionRow) bool { return r.ID == session })
+	i := slices.IndexFunc(sessions, func(r agentsapi.Session) bool { return r.ID == session })
 	if i < 0 {
-		return sessionRow{}, false, nil
+		return agentsapi.Session{}, false, nil
 	}
 	return sessions[i], true, nil
 }

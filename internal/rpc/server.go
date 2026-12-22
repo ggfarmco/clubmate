@@ -375,10 +375,3 @@ func method[P, R any](fn func(ctx context.Context, p P) (R, error)) handlerFunc 
 		return result, nil
 	}
 }
-
-func nonNil[T any](s []T) []T {
-	if s == nil {
-		return []T{}
-	}
-	return s
-}

@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"clubmate/pkg/lists"
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -49,12 +52,12 @@ type RouteStep struct {
 }
 
 func Route(id string, steps []RouteStep) Node {
-	return withRows("route", id, map[string]any{"steps": nonNil(steps)}, routeRows(steps))
+	return withRows("route", id, map[string]any{"steps": lists.NonNil(steps)}, routeRows(steps))
 }
 
 func RouteTitled(id, title string, steps []RouteStep) Node {
 	rows := append([]Item{{ID: "title", Label: title, Section: true}}, routeRows(steps)...)
-	return withRows("route", id, map[string]any{"title": title, "steps": nonNil(steps)}, rows)
+	return withRows("route", id, map[string]any{"title": title, "steps": lists.NonNil(steps)}, rows)
 }
 
 func RouteTable(id, title string, columns []string, steps []RouteStep) Node {
@@ -139,7 +142,7 @@ func storeRows(items []Item) []Item {
 			rows[i].Detail = joinRow(row.Lead, row.Detail)
 		}
 		if row.Excerpt != "" && row.Caption == "" {
-			rows[i].Caption = oneLine(row.Excerpt, storeExcerptLen)
+			rows[i].Caption = texts.OneLine(row.Excerpt, storeExcerptLen)
 		}
 		if len(row.Cells) > 0 && !row.Section && row.Detail == "" {
 			rows[i].Detail = joinRow(row.Cells[0].Text, row.Cells[0].Detail)
@@ -155,12 +158,4 @@ func storeRows(items []Item) []Item {
 
 func joinRow(parts ...string) string {
 	return strings.Join(slices.DeleteFunc(slices.Clone(parts), func(p string) bool { return p == "" }), RowSeparator)
-}
-
-func oneLine(text string, limit int) string {
-	line := []rune(strings.Join(strings.Fields(text), " "))
-	if len(line) <= limit {
-		return string(line)
-	}
-	return string(line[:limit-1]) + "…"
 }

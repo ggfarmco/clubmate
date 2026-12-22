@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,8 +22,6 @@ import (
 )
 
 const (
-	viaCore = "core"
-
 	pluginSource = "plugin:"
 )
 
@@ -166,7 +163,7 @@ func (p *plugin) start(ctx context.Context, h host) error {
 	if err != nil {
 		return err
 	}
-	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicReady, topicTerminals, topicGitReady, secretsapi.TopicAnswer, topicSuccessor, topicCron, topicTrig, contract.TopicWorkspaceCreated, contract.TopicWorkspaceUpdated} {
+	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicReady, topicTerminals, topicGitReady, secretsapi.TopicAnswer, agentsapi.TopicSuccessor, topicCron, topicTrig, contract.TopicWorkspaceCreated, contract.TopicWorkspaceUpdated} {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -206,8 +203,8 @@ func (p *plugin) busEvent(_ context.Context, ev pluginsdk.Event) {
 		if json.Unmarshal(ev.Payload, &ans) == nil {
 			go p.answered(p.bg, ans)
 		}
-	case topicSuccessor:
-		var next successorEvent
+	case agentsapi.TopicSuccessor:
+		var next agentsapi.Successor
 		if json.Unmarshal(ev.Payload, &next) == nil && next.Old != "" && next.New != "" {
 			go p.moveGrants(p.bg, next.Old, next.New)
 		}
@@ -297,21 +294,16 @@ func userOnly(fn handler) handler {
 }
 
 func isUser(cmd pluginsdk.CommandRun) bool {
-	return slices.Contains([]string{"", viaCore}, cmd.Via) && cmd.Caller == "" && !cmd.Agent
+	return cmd.ByUser()
 }
 
 func decode(raw json.RawMessage, out any) error {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil
-	}
-	if json.Unmarshal(raw, out) != nil {
+	if pluginsdk.DecodeArgs(raw, out) != nil {
 		return errBadArgs
 	}
 	return nil
 }
 
 func logError(what string, err error) {
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "secrets: %s: %v\n", what, err)
-	}
+	pluginsdk.LogError("secrets", what, err)
 }

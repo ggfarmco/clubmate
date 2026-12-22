@@ -69,20 +69,13 @@ type CommandRun struct {
 	Via         string          `json:"via,omitempty"`
 }
 
-type FSChange struct {
-	Watch       string   `json:"watch"`
-	WorkspaceID string   `json:"workspaceId"`
-	Paths       []string `json:"paths"`
-	Overflow    bool     `json:"overflow"`
-}
-
 type Plugin struct {
 	Init      func(ctx context.Context, h *Host) error
 	UIEvent   func(ctx context.Context, h *Host, ev UIEvent) (any, error)
 	Command   func(ctx context.Context, h *Host, cmd CommandRun) (any, error)
 	BusEvent  func(ctx context.Context, h *Host, sub string, ev Event)
 	BusClosed func(ctx context.Context, h *Host, sub string, err error)
-	FSChanged func(ctx context.Context, h *Host, ev FSChange)
+	FSChanged func(ctx context.Context, h *Host, ev contract.FSChange)
 	UIUpdated func(ctx context.Context, h *Host, ev UIUpdate)
 	UIFrame   func(ctx context.Context, h *Host, f UIFrame)
 	Shutdown  func(ctx context.Context, h *Host)
@@ -358,7 +351,7 @@ func (rt *runtime) fsChanged(ctx context.Context, h *Host, req *jsonrpc2.Request
 	if rt.plugin.FSChanged == nil {
 		return
 	}
-	var ev FSChange
+	var ev contract.FSChange
 	if err := decode(req, &ev); err != nil {
 		fmt.Fprintln(os.Stderr, "plugin: bad fs.changed:", err)
 		return

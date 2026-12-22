@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 )
@@ -524,7 +525,7 @@ func (a *app) chooseWorker(ws, id, ref string, b Board, choice string, mac bool)
 		if cur.Kind != formFill {
 			*cur = f
 		}
-		if !sameMembers(now, cur.Base) {
+		if !lists.SameMembers(now, cur.Base) {
 			cur.Base, cur.Draft = now, slices.Clone(now)
 		}
 		cur.Cursor = choice

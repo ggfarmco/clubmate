@@ -18,7 +18,9 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
+	"clubmate/plugins/internal/wikiapi"
 )
 
 const (
@@ -42,7 +44,6 @@ const (
 	actChatOpen = "open"
 
 	currentReviewTopic = "editor-nvim.review.current"
-	wikiPageTopic      = "wiki.page"
 	reviewOpenCmd      = cmdid.EditorNvimReview
 
 	reasonOpener    = "opened this review"
@@ -122,18 +123,6 @@ type reviewRef struct {
 	Head      string
 	Opener    string
 	Recipient string
-}
-
-type currentReview struct {
-	WorkspaceID string `json:"workspaceId"`
-	Worktree    string `json:"worktree"`
-	ID          string `json:"id"`
-}
-
-type wikiPage struct {
-	Workspace string `json:"workspace"`
-	Page      string `json:"page"`
-	Title     string `json:"title"`
 }
 
 type contextChip struct {
@@ -366,7 +355,7 @@ func shortRev(rev string) string {
 	return rev
 }
 
-func newSessionNote(branch, file string, rev *reviewRef, page *wikiPage) string {
+func newSessionNote(branch, file string, rev *reviewRef, page *wikiapi.Page) string {
 	starts := "Starts on " + cmp.Or(branch, "this worktree")
 	switch {
 	case rev != nil:
@@ -577,7 +566,7 @@ func isChatAction(ev pluginsdk.UIEvent) bool {
 	return false
 }
 
-func (a *app) setCurrentReview(c currentReview) bool {
+func (a *app) setCurrentReview(c editorapi.CurrentReview) bool {
 	tree := gitrepo.Canonical(c.Worktree)
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
@@ -597,7 +586,7 @@ func (a *app) setCurrentReview(c currentReview) bool {
 	return true
 }
 
-func (a *app) setWikiPage(p wikiPage) bool {
+func (a *app) setWikiPage(p wikiapi.Page) bool {
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
 	if a.goneWorkspaces[p.Workspace] || a.wikiPages[p.Workspace] == p {
@@ -624,7 +613,7 @@ func (a *app) panelReview(workspaceID string, cc chatContext) *reviewRef {
 	return &rev
 }
 
-func (a *app) panelPage(workspaceID string, cc chatContext) *wikiPage {
+func (a *app) panelPage(workspaceID string, cc chatContext) *wikiapi.Page {
 	if !cc.wiki() {
 		return nil
 	}

@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+
+	"clubmate/pkg/lists"
 )
 
 const (
@@ -114,7 +116,7 @@ func Initiate(macPub []byte, eph *ecdh.PrivateKey, dicts []int, ticketHash strin
 	if i.k1, err = hkdf.Key(sha256.New, es, i.h0, infoK1, KeySize); err != nil {
 		return nil, nil, err
 	}
-	payload, err := json.Marshal(hello{Dicts: nonNil(dicts), KID: KeyID(macPub), TH: ticketHash})
+	payload, err := json.Marshal(hello{Dicts: lists.NonNil(dicts), KID: KeyID(macPub), TH: ticketHash})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -247,13 +249,6 @@ func hash[T string | []byte](a T, b []byte) []byte {
 	h.Write([]byte(a))
 	h.Write(b)
 	return h.Sum(nil)
-}
-
-func nonNil(d []int) []int {
-	if d == nil {
-		return []int{}
-	}
-	return d
 }
 
 func newAEAD(key []byte) (cipher.AEAD, error) {

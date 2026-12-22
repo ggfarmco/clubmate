@@ -17,6 +17,7 @@ import (
 	isdui "clubmate/internal/sdui"
 	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -38,11 +39,6 @@ type job struct {
 type run struct {
 	Status string `json:"status"`
 	Reason string `json:"reason"`
-}
-
-type agentSession struct {
-	ID     string `json:"id"`
-	Status string `json:"status"`
 }
 
 type fixture struct {
@@ -118,9 +114,9 @@ func (f *fixture) newSession(t *testing.T) string {
 func (f *fixture) waitStatus(t *testing.T, session, status string) {
 	t.Helper()
 	testutil.Eventually(t, func() bool {
-		var sessions []agentSession
+		var sessions []agentsapi.Session
 		require.NoError(t, f.run(t, "agents.sessions", map[string]any{}, &sessions))
-		i := slices.IndexFunc(sessions, func(s agentSession) bool { return s.ID == session })
+		i := slices.IndexFunc(sessions, func(s agentsapi.Session) bool { return s.ID == session })
 		return i >= 0 && sessions[i].Status == status
 	}, wait)
 }

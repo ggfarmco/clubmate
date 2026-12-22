@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +12,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -59,7 +59,7 @@ type app struct {
 func newApp() *app {
 	bg, stop := context.WithCancel(context.Background())
 	home, _ := os.UserHomeDir()
-	a := &app{now: time.Now, repoOf: primaryRepo, ready: make(chan struct{}), worktrees: map[sessionIn]string{}, wake: make(chan struct{}, 1), claudeDir: filepath.Join(home, ".claude"), bg: bg, stop: stop}
+	a := &app{now: time.Now, repoOf: gitrepo.Primary, ready: make(chan struct{}), worktrees: map[sessionIn]string{}, wake: make(chan struct{}, 1), claudeDir: filepath.Join(home, ".claude"), bg: bg, stop: stop}
 	a.secretValues.Store(valuesUnknown)
 	return a
 }
@@ -159,15 +159,6 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	return fn(ctx, cmd)
 }
 
-func decode(raw json.RawMessage, v any) error {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil
-	}
-	return json.Unmarshal(raw, v)
-}
-
 func logError(what string, err error) {
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "memory: %s: %v\n", what, err)
-	}
+	pluginsdk.LogError("memory", what, err)
 }

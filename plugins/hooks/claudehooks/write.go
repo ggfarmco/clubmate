@@ -94,7 +94,7 @@ func (d *doc) at(eventIdx, groupIdx, hookIdx int) (loc, bool) {
 }
 
 func (d *doc) replace(l loc, h Hook, matcher string) ([]byte, error) {
-	var old rawHook
+	var old RawHook
 	_ = json.Unmarshal(d.data[l.hook.start:l.hook.end], &old)
 	if !Editable(old.Type) {
 		return nil, fmt.Errorf("%w: %q", ErrNotEdit, old.Type)

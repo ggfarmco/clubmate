@@ -1,6 +1,10 @@
 package rpc
 
-import "context"
+import (
+	"context"
+
+	"clubmate/pkg/contract"
+)
 
 type PluginControl interface {
 	Enabled(id string) bool
@@ -79,7 +83,7 @@ func (s *Server) pluginMethods() map[string]handlerFunc {
 	}
 }
 
-func (s *Server) restartPlugin(ctx context.Context, p idParams) (empty, error) {
+func (s *Server) restartPlugin(ctx context.Context, p contract.IDParams) (empty, error) {
 	if CallerFrom(ctx).IsPlugin() {
 		return empty{}, invalidParams("plugin.restart is not available to plugins")
 	}

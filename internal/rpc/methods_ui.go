@@ -18,6 +18,7 @@ import (
 	"clubmate/internal/sdui"
 	"clubmate/internal/workspace"
 	"clubmate/pkg/contract"
+	"clubmate/pkg/lists"
 	pubsdui "clubmate/pkg/sdui"
 )
 
@@ -42,8 +43,8 @@ type Router interface {
 	Available(pluginID string) bool
 	Capabilities() map[string]string
 	Pprof(ctx context.Context, pluginID string, params json.RawMessage, timeout time.Duration) (json.RawMessage, error)
-	ScreenOpened(ctx context.Context, pluginID string, ev ScreenLifecycle) error
-	ScreenClosed(ctx context.Context, pluginID string, ev ScreenLifecycle) error
+	ScreenOpened(ctx context.Context, pluginID string, ev pubsdui.ScreenLifecycle) error
+	ScreenClosed(ctx context.Context, pluginID string, ev pubsdui.ScreenLifecycle) error
 }
 
 type CommandDef struct {
@@ -84,29 +85,12 @@ type uiState struct {
 	router   Router
 }
 
-type workspaceParams struct {
-	WorkspaceID string `json:"workspaceId"`
-}
-
 type uiSubscribeParams struct {
 	WorkspaceID string `json:"workspaceId"`
 	Delta       bool   `json:"delta,omitempty"`
 	Append      bool   `json:"append,omitempty"`
 	Presence    *bool  `json:"presence,omitempty"`
 	Keep        bool   `json:"keep,omitempty"`
-}
-
-type renderParams struct {
-	WorkspaceID string          `json:"workspaceId"`
-	Slot        string          `json:"slot"`
-	Tree        json.RawMessage `json:"tree"`
-	Base        int64           `json:"base"`
-	Delta       json.RawMessage `json:"delta"`
-}
-
-type dropParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Slot        string `json:"slot"`
 }
 
 type focusParams struct {
@@ -197,10 +181,10 @@ func (s *Server) uiSections(context.Context, empty) ([]sdui.Section, error) {
 	if err != nil {
 		return nil, err
 	}
-	return nonNil(slices.DeleteFunc(u.sections.List(), func(sec sdui.Section) bool { return !s.pluginEnabled(sec.Plugin) })), nil
+	return lists.NonNil(slices.DeleteFunc(u.sections.List(), func(sec sdui.Section) bool { return !s.pluginEnabled(sec.Plugin) })), nil
 }
 
-func (s *Server) uiGet(_ context.Context, p workspaceParams) ([]sdui.SlotView, error) {
+func (s *Server) uiGet(_ context.Context, p contract.WorkspaceParams) ([]sdui.SlotView, error) {
 	u, err := s.uiState()
 	if err != nil {
 		return nil, err
@@ -208,22 +192,22 @@ func (s *Server) uiGet(_ context.Context, p workspaceParams) ([]sdui.SlotView, e
 	if err := optionalID(workspacePrefix, p.WorkspaceID); err != nil {
 		return nil, err
 	}
-	return nonNil(u.store.Get(p.WorkspaceID)), nil
+	return lists.NonNil(u.store.Get(p.WorkspaceID)), nil
 }
 
-func (s *Server) uiSubscribe(ctx context.Context, p uiSubscribeParams) (subscriptionParams, error) {
+func (s *Server) uiSubscribe(ctx context.Context, p uiSubscribeParams) (contract.Subscription, error) {
 	u, err := s.uiState()
 	if err != nil {
-		return subscriptionParams{}, err
+		return contract.Subscription{}, err
 	}
 	if p.WorkspaceID != "" {
 		if err := s.requireWorkspace(ctx, p.WorkspaceID); err != nil {
-			return subscriptionParams{}, err
+			return contract.Subscription{}, err
 		}
 	}
 	sub, err := u.store.Subscribe(p.WorkspaceID)
 	if err != nil {
-		return subscriptionParams{}, err
+		return contract.Subscription{}, err
 	}
 	leave := func() {}
 	target := &focusTarget{conn: connFrom(ctx)}
@@ -242,11 +226,11 @@ func (s *Server) uiSubscribe(ctx context.Context, p uiSubscribeParams) (subscrip
 	if err == nil && present {
 		s.presence.addTarget(p.WorkspaceID, target, sid)
 	}
-	return subscriptionParams{Subscription: sid}, err
+	return contract.Subscription{Subscription: sid}, err
 }
 
 func (s *Server) uiPresence(context.Context, empty) ([]string, error) {
-	return nonNil(s.presence.workspaces()), nil
+	return lists.NonNil(s.presence.workspaces()), nil
 }
 
 func (s *Server) uiFocus(ctx context.Context, p focusParams) (deliveredResult, error) {
@@ -307,11 +291,11 @@ func (s *Server) uiFocus(ctx context.Context, p focusParams) (deliveredResult, e
 	return deliveredResult{Delivered: int(delivered.Load())}, nil
 }
 
-func (s *Server) uiUnsubscribe(ctx context.Context, p subscriptionParams) (empty, error) {
+func (s *Server) uiUnsubscribe(ctx context.Context, p contract.Subscription) (empty, error) {
 	return empty{}, subscriptionsFrom(ctx).cancel(kindUI, p.Subscription)
 }
 
-func (s *Server) uiRender(ctx context.Context, p renderParams) (revResult, error) {
+func (s *Server) uiRender(ctx context.Context, p contract.RenderParams) (revResult, error) {
 	caller := CallerFrom(ctx)
 	if !caller.IsPlugin() {
 		return revResult{}, invalidParams("ui.render requires a plugin caller")
@@ -340,7 +324,7 @@ func (s *Server) uiRender(ctx context.Context, p renderParams) (revResult, error
 	return revResult{Rev: rev}, err
 }
 
-func (s *Server) uiDrop(ctx context.Context, p dropParams) (empty, error) {
+func (s *Server) uiDrop(ctx context.Context, p contract.SlotParams) (empty, error) {
 	caller := CallerFrom(ctx)
 	if !caller.IsPlugin() {
 		return empty{}, invalidParams("ui.drop requires a plugin caller")

@@ -137,7 +137,7 @@ func (p *plugin) uiEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error)
 	if ev.Slot == auditSidebar || ev.Slot == auditMain {
 		return nil, p.trailEvent(ctx, ev)
 	}
-	if ev.Agent || ev.Caller != "" || ev.Device != "" || ev.Via != "" && ev.Via != viaCore {
+	if !ev.ByUser() || ev.Device != "" {
 		return nil, errUserOnly
 	}
 	act, ok := p.uiActions()[ev.Action]

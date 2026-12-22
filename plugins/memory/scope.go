@@ -9,7 +9,6 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
@@ -20,9 +19,6 @@ const (
 	lookupTimeout = 2 * time.Second
 
 	maxSessionRepos = 1000
-
-	viaRemote = "remote"
-	viaCore   = "core"
 )
 
 var (
@@ -59,11 +55,7 @@ func (c Caller) author() string {
 }
 
 func isUser(cmd pluginsdk.CommandRun) bool {
-	switch cmd.Via {
-	case "", viaRemote, viaCore:
-		return cmd.Caller == "" && !cmd.Agent
-	}
-	return false
+	return cmd.ByUser(pluginsdk.ViaRemote)
 }
 
 func pluginCaller(cmd pluginsdk.CommandRun, plugins ...string) bool {
@@ -215,17 +207,4 @@ func pathScopeParts(scope string) (repo, glob string, ok bool) {
 		return "", "", false
 	}
 	return strings.Cut(rest, ":")
-}
-
-func primaryRepo(ctx context.Context, worktree string) (string, error) {
-	f, err := gitrepo.OpenFolder(ctx, worktree)
-	switch {
-	case errors.Is(err, gitrepo.ErrNotRepo):
-		return "", nil
-	case err != nil:
-		return "", err
-	case len(f.Trees) == 0:
-		return "", nil
-	}
-	return f.Trees[0].Real, nil
 }

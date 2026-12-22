@@ -189,7 +189,7 @@ func TestABurstOfAgentEventsRendersTwiceAndShowsTheLastState(t *testing.T) {
 	conn := jsonrpc2.NewConn(t.Context(), jsonrpc2.NewPlainObjectStream(coreSide), jsonrpc2.AsyncHandler(core))
 	t.Cleanup(func() { conn.Close() })
 	b := newBacklog()
-	b.setPresent("ws_1", true)
+	b.painter.SetPresent("ws_1", true)
 	b.workspace("ws_1").selected = 1
 	go func() {
 		_ = pluginsdk.RunConn(t.Context(), pluginSide, pluginsdk.Plugin{BusEvent: b.busEvent, Init: func(ctx context.Context, h *pluginsdk.Host) error {

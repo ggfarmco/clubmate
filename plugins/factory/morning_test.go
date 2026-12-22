@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/plugins/internal/backlogapi"
 )
 
@@ -96,7 +97,7 @@ func TestAwayOffPostsOneWhileYouWereAwayRow(t *testing.T) {
 	posts := host.posted()
 	require.Len(t, posts, 1)
 	assert.Equal(t, "notify.post", posts[0].Method)
-	assert.Equal(t, map[string]any{"workspaceId": testWS, "title": "Factory", "message": "While you were away: 1 settled, 1 landed", "kind": "info", "open": map[string]string{"section": "factory", "page": "morning"}}, posts[0].Params)
+	assert.Equal(t, contract.Notification{WorkspaceID: testWS, Title: "Factory", Message: "While you were away: 1 settled, 1 landed", Kind: "info", Open: &contract.NotificationOpen{Section: "factory", Page: "morning"}}, posts[0].Params)
 	require.NoError(t, a.landPass(t.Context(), testWS))
 	a.away(t, false)
 	assert.Len(t, host.posted(), 1)

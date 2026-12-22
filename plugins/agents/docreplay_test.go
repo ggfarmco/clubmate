@@ -66,8 +66,8 @@ func TestReplayErrorKeepsTheDocOnlyWhenDocsMayBeBack(t *testing.T) {
 		"timeout":            {context.DeadlineExceeded, docGateOpen, true},
 		"timed-out present":  {context.DeadlineExceeded, docGatePresent, false},
 		"outcome unknown":    {rpcError(contract.CodePluginUnavailable, contract.ReasonUnknown), docGateOpen, false},
-		"workspace gone":     {rpcError(codeNotFound, contract.ReasonStale), docGateOpen, false},
-		"command not loaded": {rpcError(codeNotFound, ""), docGateOpen, true},
+		"workspace gone":     {rpcError(contract.CodeNotFound, contract.ReasonStale), docGateOpen, false},
+		"command not loaded": {rpcError(contract.CodeNotFound, ""), docGateOpen, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -152,7 +152,7 @@ func TestLaterDocStaysInTheChipWhenItsReplayFails(t *testing.T) {
 		missed int
 	}{
 		"docs plugin down":   {rpcError(contract.CodePluginUnavailable, ""), 0},
-		"command not loaded": {rpcError(codeNotFound, ""), 1},
+		"command not loaded": {rpcError(contract.CodeNotFound, ""), 1},
 		"the call was slow":  {context.DeadlineExceeded, 1},
 	} {
 		t.Run(name, func(t *testing.T) {

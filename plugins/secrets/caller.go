@@ -101,7 +101,7 @@ func newLiveCallers() liveCallers {
 func (c caller) user() bool { return c.Session == "" && !c.Unattended }
 
 func cliOnly(cmd pluginsdk.CommandRun) error {
-	if cmd.Via != "" && cmd.Via != viaCore {
+	if cmd.Via != "" && cmd.Via != pluginsdk.ViaCore {
 		return errPluginOnly
 	}
 	return nil

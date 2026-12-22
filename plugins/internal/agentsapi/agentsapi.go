@@ -17,6 +17,8 @@ const (
 	TopicProgress = "agents.progress"
 	TopicLanded   = "agents.landed"
 
+	TopicSuccessor = "agents.successor"
+
 	TopicSessionStarted = "agents.session.started"
 
 	ChangeCreated  = "created"
@@ -64,6 +66,44 @@ type Session struct {
 
 	LimitWait  *LimitWait  `json:"limitWait,omitempty"`
 	Discussion *Discussion `json:"discussion,omitempty"`
+
+	Agent           string      `json:"agent,omitempty"`
+	Kind            string      `json:"kind,omitempty"`
+	Run             *Run        `json:"run,omitempty"`
+	Turns           int         `json:"turns,omitempty"`
+	UpdatedAt       time.Time   `json:"updatedAt,omitzero"`
+	Active          bool        `json:"active,omitempty"`
+	Service         bool        `json:"service,omitempty"`
+	Asks            bool        `json:"asks,omitempty"`
+	Question        string      `json:"question,omitempty"`
+	NeedsYou        bool        `json:"needsYou,omitempty"`
+	NeedsYouSince   *time.Time  `json:"needsYouSince,omitempty"`
+	NotifyEffective string      `json:"notifyEffective,omitempty"`
+	Pending         []string    `json:"pending,omitempty"`
+	PendingSummary  *Pending    `json:"pendingSummary,omitempty"`
+	Failure         *Failure    `json:"failure,omitempty"`
+	LandQueue       *QueuePlace `json:"landQueue,omitempty"`
+	Landing         *Landing    `json:"landing,omitempty"`
+}
+
+type Pending struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+type Failure struct {
+	Badge string `json:"badge"`
+	Line  string `json:"line"`
+}
+
+type QueuePlace struct {
+	State string `json:"state"`
+	Why   string `json:"why"`
+}
+
+type Landing struct {
+	Verdict string `json:"verdict"`
+	Asking  bool   `json:"asking"`
 }
 
 type Discussion struct {
@@ -283,6 +323,38 @@ type Changed struct {
 	Status      string `json:"status,omitempty"`
 	Request     string `json:"request,omitempty"`
 	RequestKind string `json:"requestKind,omitempty"`
+}
+
+type Successor struct {
+	Workspace string `json:"workspace"`
+	Old       string `json:"old"`
+	New       string `json:"new"`
+}
+
+type PermissionArgs struct {
+	Session string `json:"session"`
+	Request string `json:"request"`
+	Option  string `json:"option"`
+}
+
+type ElicitationArgs struct {
+	Session string   `json:"session"`
+	Request string   `json:"request"`
+	Action  string   `json:"action"`
+	Answers []Answer `json:"answers"`
+}
+
+type Answer struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+type BuiltinHook struct {
+	Event   string `json:"event"`
+	Matcher string `json:"matcher"`
+	Command string `json:"command"`
+	Timeout int    `json:"timeout"`
+	What    string `json:"what"`
 }
 
 func (s Session) Closed() bool {

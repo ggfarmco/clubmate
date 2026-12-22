@@ -13,6 +13,7 @@ import (
 
 	"clubmate/internal/diagnostics"
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 )
 
 const (
@@ -23,22 +24,12 @@ const (
 
 var errReportMask = errors.New("the stored secrets could not be masked in the report: try again, or turn the Secrets plugin off to send it as it is")
 
-type maskedText struct {
-	Text string `json:"text"`
-}
-
-type maskedFile struct {
-	Bytes   int64    `json:"bytes"`
-	Names   []string `json:"names"`
-	Skipped bool     `json:"skipped"`
-}
-
 func (s *Server) maskTexts(ctx context.Context, texts ...*string) error {
 	for _, text := range texts {
 		if *text == "" {
 			continue
 		}
-		var out maskedText
+		var out contract.MaskedText
 		if on, err := s.mask(ctx, cmdid.SecretsMaskText, map[string]string{"text": *text}, &out); err != nil || !on {
 			return err
 		}
@@ -50,7 +41,7 @@ func (s *Server) maskTexts(ctx context.Context, texts ...*string) error {
 func (s *Server) maskFiles(ctx context.Context, b *reportBundle) error {
 	for i := range b.files {
 		f := &b.files[i]
-		var out maskedFile
+		var out contract.MaskedFile
 		if on, err := s.mask(ctx, cmdid.SecretsMaskFile, map[string]string{"path": b.sources[f.Name]}, &out); err != nil || !on {
 			return err
 		}
@@ -76,7 +67,7 @@ func (s *Server) maskEntries(ctx context.Context, entries []diagnostics.Entry) e
 		if err := os.WriteFile(path, entries[i].Data, 0o600); err != nil {
 			return err
 		}
-		var out maskedFile
+		var out contract.MaskedFile
 		on, err := s.mask(ctx, cmdid.SecretsMaskFile, map[string]string{"path": path}, &out)
 		switch {
 		case err != nil || !on:

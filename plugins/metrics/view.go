@@ -53,7 +53,7 @@ func (a *app) uiEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
 	if ev.Slot != settingsSlot || ev.Action != actionShare {
 		return nil, fmt.Errorf("unknown action %q", ev.Action)
 	}
-	if !byUser(ev.Agent, ev.Caller, ev.Via) || ev.Device != "" {
+	if !ev.ByUser() || ev.Device != "" {
 		return nil, errUserOnly
 	}
 	var on bool

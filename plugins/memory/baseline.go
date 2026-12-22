@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -118,7 +120,7 @@ func (a *app) takeBaseline(ctx context.Context, now time.Time) error {
 			if _, ok := b.Repos[repo]; ok {
 				continue
 			}
-			u, err := countUsage(ctx, filepath.Join(a.claudeDir, "projects", claudeProjectDir(repo)), to.AddDate(0, 0, -baselineDays), to)
+			u, err := countUsage(ctx, filepath.Join(a.claudeDir, "projects", claudecli.ProjectDir(repo)), to.AddDate(0, 0, -baselineDays), to)
 			if err != nil {
 				return err
 			}

@@ -6,13 +6,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/hooks/claudehooks"
+	"clubmate/plugins/internal/claudecli"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -58,15 +58,13 @@ type allowReply struct {
 }
 
 func logError(what string, err error) {
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "hooks: %s: %v\n", what, err)
-	}
+	pluginsdk.LogError("hooks", what, err)
 }
 
 func (a *app) editableSource(ctx context.Context, workspace, source, project string) (string, error) {
 	switch claudehooks.Source(source) {
 	case claudehooks.SourceUser:
-		cfg := claudehooks.ConfigDir()
+		cfg := claudecli.ConfigDir()
 		if cfg == "" {
 			return "", errors.New("the Claude Code config folder is unknown")
 		}

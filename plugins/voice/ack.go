@@ -5,8 +5,6 @@ import (
 	_ "embed"
 	"strings"
 	"time"
-
-	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -28,14 +26,7 @@ type ackMark struct {
 }
 
 func startAcker() cleaner {
-	claude, err := claudecli.Find()
-	if err != nil {
-		return &claudeCleaner{err: err}
-	}
-	cmd := claudecli.Command(context.Background(), claude, claudecli.Haiku, ackPrompt, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
-	c := newClaudeCleaner(cmd)
-	c.tag = "request"
-	return c
+	return startStreamCleaner(ackPrompt, "request")
 }
 
 type ackJob struct {

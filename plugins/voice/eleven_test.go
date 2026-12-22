@@ -54,7 +54,7 @@ func TestElevenVoiceStreamsAndAPaidVoiceSaysSo(t *testing.T) {
 func TestPickedElevenVoiceSurvivesARestartAndGoesWithTheKey(t *testing.T) {
 	v, h, _ := newTestVoice(t)
 	v.elevenURL = elevenServer(t)
-	v.keys = fileKeyStore{path: filepath.Join(t.TempDir(), keyFileName)}
+	v.keys = fileKeyStore(filepath.Join(t.TempDir(), keyFileName))
 	voice, key, none := "v2", "k", ""
 	_, err := v.setSettings(t.Context(), settingsArgs{Voice: &voice}, false)
 	require.ErrorIs(t, err, errVoiceNoKey)

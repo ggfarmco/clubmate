@@ -9,6 +9,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/keychain"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -22,7 +23,7 @@ const (
 
 type sharedKeys struct {
 	h   host
-	old keyStore
+	old keychain.Store
 	now func() time.Time
 
 	mu     sync.Mutex
@@ -38,18 +39,18 @@ func (v *voice) shareKeys() {
 	}
 }
 
-func (k *sharedKeys) load(ctx context.Context) (string, error) {
+func (k *sharedKeys) Load(ctx context.Context) (string, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return k.read(ctx)
 }
 
-func (k *sharedKeys) save(ctx context.Context, key string) error {
-	return k.write(ctx, key, func() error { return k.old.save(ctx, key) })
+func (k *sharedKeys) Save(ctx context.Context, key string) error {
+	return k.write(ctx, key, func() error { return k.old.Save(ctx, key) })
 }
 
-func (k *sharedKeys) remove(ctx context.Context) error {
-	return k.write(ctx, "", func() error { return k.old.remove(ctx) })
+func (k *sharedKeys) Remove(ctx context.Context) error {
+	return k.write(ctx, "", func() error { return k.old.Remove(ctx) })
 }
 
 func (k *sharedKeys) refresh(ctx context.Context) (changed bool, err error) {
@@ -94,7 +95,7 @@ func (k *sharedKeys) fill(ctx context.Context) error {
 		}
 		k.later("read the ElevenLabs key from the secrets plugin", err)
 	}
-	key, err := k.old.load(ctx)
+	key, err := k.old.Load(ctx)
 	if err != nil && !errors.Is(err, errNoKey) {
 		return err
 	}

@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"os"
 	"sync"
 
 	"clubmate/pkg/contract"
@@ -98,7 +96,5 @@ func decodeEvent(ev pluginsdk.Event, v any) bool {
 }
 
 func logError(what string, err error) {
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "git:", what+":", err)
-	}
+	pluginsdk.LogError("git", what, err)
 }

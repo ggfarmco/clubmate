@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -19,7 +18,6 @@ import (
 const (
 	checkEvery  = 10 * time.Minute
 	callTimeout = 20 * time.Second
-	viaCore     = "core"
 )
 
 var errUserOnly = errors.New("only the user can change this")
@@ -108,13 +106,13 @@ func (a *app) loop(ctx context.Context, what string, run func(context.Context) e
 }
 
 func (a *app) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
-	if !byUser(cmd.Agent, cmd.Caller, cmd.Via) {
+	if !cmd.ByUser() {
 		return nil, errUserOnly
 	}
 	switch cmd.ID {
 	case "metrics.report.set":
 		var args reportArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := cmd.Decode(&args); err != nil {
 			return nil, err
 		}
 		return a.setReport(ctx, args)
@@ -122,13 +120,13 @@ func (a *app) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, error
 		return struct{}{}, a.endReport(ctx)
 	case "metrics.consent":
 		var args consentArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := cmd.Decode(&args); err != nil {
 			return nil, err
 		}
 		return struct{}{}, a.setConsent(ctx, args)
 	case "metrics.preview":
 		var args previewArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := cmd.Decode(&args); err != nil {
 			return nil, err
 		}
 		body, err := a.preview(args)
@@ -137,22 +135,6 @@ func (a *app) command(ctx context.Context, cmd pluginsdk.CommandRun) (any, error
 	return nil, fmt.Errorf("unknown command %q", cmd.ID)
 }
 
-func byUser(agent bool, caller, via string) bool {
-	return !agent && caller == "" && (via == "" || via == viaCore)
-}
-
-func decode(raw json.RawMessage, out any) error {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil
-	}
-	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("invalid args: %w", err)
-	}
-	return nil
-}
-
 func logError(what string, err error) {
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "metrics: %s: %v\n", what, err)
-	}
+	pluginsdk.LogError("metrics", what, err)
 }

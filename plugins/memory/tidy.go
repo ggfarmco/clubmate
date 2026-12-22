@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -24,22 +25,14 @@ const (
 	staleItem        = "stale:"
 )
 
-type brief struct {
-	ID          string `json:"id"`
-	Key         string `json:"key"`
-	Scope       string `json:"scope"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-}
-
 type tidyPair struct {
-	A brief `json:"a"`
-	B brief `json:"b"`
+	A factLine `json:"a"`
+	B factLine `json:"b"`
 }
 
 type tidyOut struct {
 	Pairs []tidyPair `json:"pairs"`
-	Stale []brief    `json:"stale"`
+	Stale []factLine `json:"stale"`
 }
 
 type review struct {
@@ -59,8 +52,8 @@ type tidyPlace struct {
 	folder    string
 }
 
-func briefOf(f Fact) brief {
-	return brief{ID: f.ID, Key: f.Key, Scope: f.Scope, Title: f.Title, Description: f.Description}
+func briefOf(f Fact) factLine {
+	return factLine{ID: f.ID, Key: f.Key, Scope: f.Scope, Title: f.Title, Description: f.Description}
 }
 
 func (a *app) tidyCandidatesCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
@@ -96,7 +89,7 @@ func (a *app) candidates(ctx context.Context, scopes []string) (tidyOut, []revie
 		return tidyOut{}, nil, err
 	}
 	now := a.now()
-	out := tidyOut{Pairs: []tidyPair{}, Stale: []brief{}}
+	out := tidyOut{Pairs: []tidyPair{}, Stale: []factLine{}}
 	var items []review
 	slices.SortFunc(facts, func(x, y Fact) int { return strings.Compare(x.ID, y.ID) })
 	words := make([]map[string]bool, len(facts))
@@ -239,6 +232,6 @@ func (a *app) startTidy(ctx context.Context, p tidyPlace) (string, error) {
 func (a *app) notifyTidy(ctx context.Context, workspace, session string, n int) {
 	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
-	args := map[string]any{"workspaceId": workspace, "session": session, "title": tidyTitle, "message": fmt.Sprintf("Memory tidy: %d candidates", n), "kind": "info", "source": "memory"}
-	logError("notify memory tidy", a.h.Call(ctx, "notify.post", args, nil))
+	note := contract.Notification{WorkspaceID: workspace, Session: session, Title: tidyTitle, Message: fmt.Sprintf("Memory tidy: %d candidates", n), Kind: "info", Source: "memory"}
+	logError("notify memory tidy", a.h.Call(ctx, "notify.post", note, nil))
 }

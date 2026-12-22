@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/internal/claudectx"
+	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -286,7 +287,7 @@ func (a *app) contextScreen(st *sessionUI, rec record) *contextScreen {
 	}
 	c := &contextScreen{Selected: selected, Open: expanded, Worktree: rec.Worktree}
 	if reader == nil {
-		path, err := claudectx.Find(claudectx.ConfigDir(), rec.AgentSessionID)
+		path, err := claudectx.Find(claudecli.ConfigDir(), rec.AgentSessionID)
 		if err != nil {
 			c.Problem = problemText(err)
 			return c

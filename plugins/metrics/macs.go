@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"slices"
 	"time"
@@ -51,7 +49,7 @@ func (a *app) compareMacs(ctx context.Context, through string) *macReport {
 	}
 	own := ""
 	if s := a.sharing(); s.consent != nil {
-		own = macOf(s.consent.ID)
+		own = metrics.MacOf(s.consent.ID)
 	}
 	return compareDocuments(documents, end, own)
 }
@@ -110,9 +108,4 @@ func macRatio(before, now []useDay, action string) float64 {
 		most, ratio = n.N(), n.Quantile(quantiles[median])/b.Quantile(quantiles[median])
 	}
 	return ratio
-}
-
-func macOf(id string) string {
-	sum := sha256.Sum256([]byte(id))
-	return hex.EncodeToString(sum[:])
 }

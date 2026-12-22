@@ -16,6 +16,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -383,7 +384,7 @@ func (p *landPlan) commitWithSummary(ctx context.Context, message, summary strin
 	if err != nil {
 		return "", "", err
 	}
-	return commit, fmt.Sprintf(summaryDroppedText, firstLine(failed.Error())), nil
+	return commit, fmt.Sprintf(summaryDroppedText, texts.FirstLine(failed.Error())), nil
 }
 
 func msgHookRefuses(ctx context.Context, dir, message string) bool {
@@ -462,11 +463,6 @@ func wrapLine(line string, width int) []string {
 		*cur += " " + w
 	}
 	return lines
-}
-
-func firstLine(s string) string {
-	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
-	return line
 }
 
 func (p *landPlan) uncommit(ctx context.Context, commit, tree string) error {

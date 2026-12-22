@@ -5,16 +5,9 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-)
 
-type notice struct {
-	WorkspaceID string            `json:"workspaceId"`
-	Title       string            `json:"title"`
-	Message     string            `json:"message"`
-	Kind        string            `json:"kind"`
-	Quiet       bool              `json:"quiet"`
-	Open        map[string]string `json:"open,omitempty"`
-}
+	"clubmate/pkg/contract"
+)
 
 var noticeWords = map[string][2]string{
 	"session.switch.kept":    {"Switching sessions is slower", "Loaded session"},
@@ -50,9 +43,9 @@ func (a *app) post(ctx context.Context, cfg *reportConfig, action string, f find
 	if f.Quantile == tail {
 		what += ", slowest 5%"
 	}
-	n := notice{WorkspaceID: cfg.Workspace, Title: words[0], Message: fmt.Sprintf("%s: %s → %s, since %s", what, ms(f.Before), ms(f.Now), a.since(cfg, action, f)), Kind: "info", Quiet: true}
+	n := contract.Notification{WorkspaceID: cfg.Workspace, Title: words[0], Message: fmt.Sprintf("%s: %s → %s, since %s", what, ms(f.Before), ms(f.Now), a.since(cfg, action, f)), Kind: "info", Quiet: true}
 	if len(cfg.PageID) <= mostPageID && pageOpens.MatchString(cfg.PageID) {
-		n.Open = map[string]string{"section": "wiki", "page": cfg.PageID}
+		n.Open = &contract.NotificationOpen{Section: "wiki", Page: cfg.PageID}
 	}
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()

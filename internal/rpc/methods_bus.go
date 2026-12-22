@@ -8,6 +8,8 @@ import (
 	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/internal/bus"
+	"clubmate/pkg/contract"
+	"clubmate/pkg/lists"
 )
 
 const (
@@ -23,21 +25,6 @@ var (
 type publishParams struct {
 	Topic   string          `json:"topic"`
 	Payload json.RawMessage `json:"payload"`
-}
-
-type readParams struct {
-	Pattern string `json:"pattern"`
-	After   int64  `json:"after"`
-	Limit   int    `json:"limit"`
-}
-
-type subscribeParams struct {
-	Pattern string `json:"pattern"`
-	After   int64  `json:"after"`
-}
-
-type subscriptionParams struct {
-	Subscription string `json:"subscription"`
 }
 
 type cursorParams struct {
@@ -74,23 +61,23 @@ func (s *Server) busMethods() map[string]handlerFunc {
 			}
 			return e, err
 		}),
-		"bus.read": method(func(ctx context.Context, p readParams) ([]bus.Event, error) {
+		"bus.read": method(func(ctx context.Context, p contract.ReadBusParams) ([]bus.Event, error) {
 			events, err := b.Read(ctx, p.Pattern, p.After, p.Limit)
-			return nonNil(events), err
+			return lists.NonNil(events), err
 		}),
 		"bus.head": method(func(ctx context.Context, _ empty) (headResult, error) {
 			oldest, err := b.Oldest(ctx)
 			return headResult{Seq: b.Head(), Oldest: oldest}, err
 		}),
-		"bus.subscribe": method(func(ctx context.Context, p subscribeParams) (subscriptionParams, error) {
+		"bus.subscribe": method(func(ctx context.Context, p contract.SubscribeParams) (contract.Subscription, error) {
 			sub, err := b.Subscribe(p.Pattern, p.After)
 			if err != nil {
-				return subscriptionParams{}, err
+				return contract.Subscription{}, err
 			}
 			sid, err := subscriptionsFrom(ctx).add(kindBus, sub.Close, forwardBus(ctx, connFrom(ctx), sub))
-			return subscriptionParams{Subscription: sid}, err
+			return contract.Subscription{Subscription: sid}, err
 		}),
-		"bus.unsubscribe": method(func(ctx context.Context, p subscriptionParams) (empty, error) {
+		"bus.unsubscribe": method(func(ctx context.Context, p contract.Subscription) (empty, error) {
 			return empty{}, subscriptionsFrom(ctx).cancel(kindBus, p.Subscription)
 		}),
 		"bus.cursor.get": method(func(ctx context.Context, p cursorParams) (seqResult, error) {

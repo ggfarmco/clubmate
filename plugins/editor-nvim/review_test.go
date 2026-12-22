@@ -19,12 +19,15 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 type fakeReviewer struct {
 	mu       sync.Mutex
 	entries  []reviewEntry
-	comments []reviewComment
+	comments []editorapi.ReviewComment
 	layouts  []string
 	opened   []reviewOpenArgs
 	filters  *reviewFilters
@@ -76,7 +79,7 @@ func (f *fakeReviewer) reviewEntries(int) ([]reviewEntry, error) {
 	return slices.Clone(f.entries), nil
 }
 
-func (f *fakeReviewer) readComments(string) ([]reviewComment, error) {
+func (f *fakeReviewer) readComments(string) ([]editorapi.ReviewComment, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++
@@ -108,13 +111,13 @@ func (f *fakeReviewer) reviewLayout(_ int, layout string) error {
 type fakeHost struct {
 	mu       sync.Mutex
 	views    map[string]sdui.Node
-	payloads []reviewPayload
-	current  []currentReview
+	payloads []editorapi.Review
+	current  []editorapi.CurrentReview
 	store    map[string][]byte
-	sessions []agentSession
-	sent     []sendReviewArgs
+	sessions []agentsapi.Session
+	sent     []editorapi.SendReviewArgs
 
-	cardSent       []cardSendArgs
+	cardSent       []factoryapi.SendReviewArgs
 	sessionQueries int
 }
 
@@ -127,12 +130,12 @@ func (f *fakeHost) RunCommand(_ context.Context, id, _ string, args any, out any
 		f.sessionQueries++
 		res = f.sessions
 	case cardSendCmd:
-		f.cardSent = append(f.cardSent, args.(cardSendArgs))
+		f.cardSent = append(f.cardSent, args.(factoryapi.SendReviewArgs))
 		res = cardSendResult{Moved: true}
 	case sendReviewCmd:
-		a := args.(sendReviewArgs)
+		a := args.(editorapi.SendReviewArgs)
 		f.sent = append(f.sent, a)
-		res = sendReviewResult{Session: cmp.Or(a.Session, "agt_made")}
+		res = editorapi.SendReviewResult{Session: cmp.Or(a.Session, "agt_made")}
 	default:
 		return fmt.Errorf("unexpected command %s", id)
 	}
@@ -198,10 +201,10 @@ func (f *fakeHost) Publish(_ context.Context, topic string, payload any) (plugin
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	switch topic {
-	case reviewTopic:
-		f.payloads = append(f.payloads, payload.(reviewPayload))
+	case editorapi.TopicReview:
+		f.payloads = append(f.payloads, payload.(editorapi.Review))
 	case currentReviewTopic:
-		f.current = append(f.current, payload.(currentReview))
+		f.current = append(f.current, payload.(editorapi.CurrentReview))
 	}
 	return pluginsdk.Event{}, nil
 }
@@ -212,14 +215,14 @@ func (f *fakeHost) view(ws string) sdui.Node {
 	return f.views[ws+"/"+reviewSlot]
 }
 
-func (f *fakeHost) last() reviewPayload {
+func (f *fakeHost) last() editorapi.Review {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.payloads[len(f.payloads)-1]
 }
 
 func newTestApp() *app {
-	return &app{reviews: map[string]*review{}, reviewSel: map[string]string{}, reviewLayouts: map[string]string{}, reviewPublished: map[string]reviewPayload{}, reviewTabs: map[string]editorTab{}, currentSent: map[string]currentReview{}, reviewWatched: map[*client]bool{}, readComments: func(string) ([]reviewComment, error) { return nil, nil }}
+	return &app{reviews: map[string]*review{}, reviewSel: map[string]string{}, reviewLayouts: map[string]string{}, reviewPublished: map[string]editorapi.Review{}, reviewTabs: map[string]editorTab{}, currentSent: map[string]editorapi.CurrentReview{}, reviewWatched: map[*client]bool{}, readComments: func(string) ([]editorapi.ReviewComment, error) { return nil, nil }}
 }
 
 func openTestReview(t *testing.T, a *app, h *fakeHost, nv *fakeReviewer) *review {
@@ -242,7 +245,7 @@ func TestReviewCurrentPublishedOnTabEnter(t *testing.T) {
 	a.reviewMu.Lock()
 	a.addReviewLocked(second)
 	a.reviewMu.Unlock()
-	current := func() currentReview {
+	current := func() editorapi.CurrentReview {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		return h.current[len(h.current)-1]
@@ -253,13 +256,13 @@ func TestReviewCurrentPublishedOnTabEnter(t *testing.T) {
 	}
 
 	enter(2)
-	assert.Equal(t, currentReview{WorkspaceID: "ws", Worktree: "/repo", ID: second.ID}, current())
+	assert.Equal(t, editorapi.CurrentReview{WorkspaceID: "ws", Worktree: "/repo", ID: second.ID}, current())
 	enter(1)
 	assert.Equal(t, first.ID, current().ID)
 	enter(1)
 	assert.Len(t, h.current, 2)
 	enter(3)
-	assert.Equal(t, currentReview{WorkspaceID: "ws", Worktree: "/repo"}, current())
+	assert.Equal(t, editorapi.CurrentReview{WorkspaceID: "ws", Worktree: "/repo"}, current())
 
 	enter(1)
 	a.applyReviewEvent(t.Context(), h, "ws", "/repo", nvimEvent{Event: "review", Kind: "closed", Tab: 1})
@@ -287,7 +290,7 @@ func TestReviewCurrentPublishedOnTabEnter(t *testing.T) {
 
 func TestReviewKeepsCommentsWhenNrevFails(t *testing.T) {
 	a, h := newTestApp(), &fakeHost{}
-	nv := &fakeReviewer{comments: []reviewComment{{ID: 1, Status: "open"}}}
+	nv := &fakeReviewer{comments: []editorapi.ReviewComment{{ID: 1, Status: "open"}}}
 	openTestReview(t, a, h, nv)
 	nv.comments, nv.readErr = nil, errors.New("nrev list: exit status 1")
 	a.syncReviews(t.Context(), h, "ws")
@@ -318,13 +321,13 @@ func TestReviewOpenInAnotherWorkspaceMovesIt(t *testing.T) {
 	assert.Equal(t, old.ID, moved.ID)
 	assert.Empty(t, a.workspaceReviewsLocked("a"))
 	assert.Equal(t, []*review{moved}, a.workspaceReviewsLocked("b"))
-	assert.Contains(t, h.payloads, reviewPayload{WorkspaceID: "a", ID: old.ID, Worktree: "/repo", Base: "main", Closed: true})
-	assert.Equal(t, reviewPayload{WorkspaceID: "b", ID: old.ID, Worktree: "/repo", Base: "main"}, h.last())
+	assert.Contains(t, h.payloads, editorapi.Review{WorkspaceID: "a", ID: old.ID, Worktree: "/repo", Base: "main", Closed: true})
+	assert.Equal(t, editorapi.Review{WorkspaceID: "b", ID: old.ID, Worktree: "/repo", Base: "main"}, h.last())
 }
 
 func TestReviewAdoptsOpenTabsAfterRestart(t *testing.T) {
 	a := newTestApp()
-	h := &fakeHost{sessions: []agentSession{{ID: "agt_1", Worktree: "/repo", Title: "First", Status: "idle"}}}
+	h := &fakeHost{sessions: []agentsapi.Session{{ID: "agt_1", Worktree: "/repo", Title: "First", Status: "idle"}}}
 	nv := &fakeReviewer{entries: []reviewEntry{{Path: "a.go", Kind: "modified", Category: "code"}}}
 	req := openReviewReq{Key: reviewKey{Worktree: "/repo", Base: "main"}, BaseRev: "abc1234", Left: "main", Opener: "agt_1", OpenerTitle: "First"}
 	first, err := a.startReview(t.Context(), h, "ws", "/repo", nv, req)

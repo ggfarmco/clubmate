@@ -373,7 +373,7 @@ func (p *plugin) runCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 		return nil, err
 	}
 	in.Secrets, in.Timeout = cleanList(in.Secrets), cmp.Or(in.Timeout, defaultRunSeconds)
-	if cmd.Caller == "" || cmd.Via != "" && cmd.Via != viaCore {
+	if cmd.Caller == "" || cmd.Via != "" && cmd.Via != pluginsdk.ViaCore {
 		return nil, errAgentSession
 	}
 	if in.Timeout < 1 || in.Timeout > maxRunSeconds {

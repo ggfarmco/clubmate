@@ -97,11 +97,6 @@ const (
 	ticketPairing
 )
 
-type openFrame struct {
-	Ch string `json:"ch"`
-	D  []byte `json:"d"`
-}
-
 type pairingKey struct{}
 
 const (
@@ -114,20 +109,6 @@ type afterReplyKey struct{}
 type afterReply struct {
 	mu  sync.Mutex
 	fns []func()
-}
-
-type reqFrame struct {
-	ID   string `json:"id"`
-	Ch   string `json:"ch"`
-	Kind string `json:"kind"`
-	N    int    `json:"n"`
-	D    []byte `json:"d"`
-}
-
-type closeFrame struct {
-	Ch  string `json:"ch"`
-	ID  string `json:"id"`
-	Why string `json:"why"`
 }
 
 type tunnelWriter struct {
@@ -158,7 +139,7 @@ func newSessions(handler http.Handler, client *http.Client, now func() time.Time
 	return s
 }
 
-func (s *sessions) respond(ctx context.Context, mc macConn, keys []*tunnel.Static, f openFrame) bool {
+func (s *sessions) respond(ctx context.Context, mc macConn, keys []*tunnel.Static, f tunnel.OpenFrame) bool {
 	ch, msg2, err := tunnel.Respond(f.Ch, f.D, keys, nil)
 	if err != nil {
 		logEvent("tunnel open", "ch", logChannel(f.Ch), "err", "handshake")
@@ -271,7 +252,7 @@ func (s *sessions) forgetIdle() int {
 	return n
 }
 
-func (s *sessions) closed(f closeFrame) bool {
+func (s *sessions) closed(f tunnel.CloseFrame) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if f.ID == "" {
@@ -289,7 +270,7 @@ func (s *sessions) closed(f closeFrame) bool {
 	return false
 }
 
-func (s *sessions) begin(ctx context.Context, f reqFrame) (*tunnel.Channel, context.Context, func()) {
+func (s *sessions) begin(ctx context.Context, f tunnel.ReqFrame) (*tunnel.Channel, context.Context, func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t, ok := s.byCh[f.Ch]
@@ -320,7 +301,7 @@ func (s *sessions) begin(ctx context.Context, f reqFrame) (*tunnel.Channel, cont
 	}
 }
 
-func (s *sessions) serve(ctx context.Context, mc macConn, f reqFrame) {
+func (s *sessions) serve(ctx context.Context, mc macConn, f tunnel.ReqFrame) {
 	raw, err := hex.DecodeString(f.ID)
 	if err != nil || len(raw) != tunnel.IDSize || (f.Kind != kindCall && f.Kind != kindStream) {
 		logEvent("tunnel req", "ch", logChannel(f.Ch), "err", "bad frame")
@@ -386,7 +367,7 @@ func (s *sessions) serve(ctx context.Context, mc macConn, f reqFrame) {
 	}
 }
 
-func (s *sessions) request(ctx context.Context, mc macConn, ch *tunnel.Channel, f reqFrame) (*http.Request, uint32, error) {
+func (s *sessions) request(ctx context.Context, mc macConn, ch *tunnel.Channel, f tunnel.ReqFrame) (*http.Request, uint32, error) {
 	records := f.D
 	if records == nil && f.N > 0 {
 		var err error
@@ -461,7 +442,7 @@ func sealPlain(ch *tunnel.Channel, t tunnel.Type, re, seq uint32, body []byte) (
 	return ch.SealAnswer(t, flags, re, seq, plain)
 }
 
-func (s *sessions) cut(ctx context.Context, mc macConn, f reqFrame, id [tunnel.IDSize]byte) {
+func (s *sessions) cut(ctx context.Context, mc macConn, f tunnel.ReqFrame, id [tunnel.IDSize]byte) {
 	if f.Kind == kindStream {
 		s.pushes.add(ctx, mc, true, tunnel.PushItem{Kind: tunnel.PushEnd, ID: id})
 		return

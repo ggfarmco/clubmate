@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -59,12 +60,6 @@ type quietEntry struct {
 	Tries        int           `json:"tries,omitempty"`
 	Next         time.Time     `json:"next,omitzero"`
 	Nudged       bool          `json:"nudged,omitempty"`
-}
-
-type sessionRow struct {
-	ID              string `json:"id"`
-	NotifyEffective string `json:"notifyEffective"`
-	NeedsYou        bool   `json:"needsYou"`
 }
 
 func newQuietLog(kv kvStore, now func() time.Time) *quietLog {
@@ -210,7 +205,7 @@ func (l *quietLog) drop(ctx context.Context, id string) {
 	}
 }
 
-func (l *quietLog) resolved(ctx context.Context, c agentsChanged) {
+func (l *quietLog) resolved(ctx context.Context, c agentsapi.Changed) {
 	kinds := resolvedKinds[cmp.Or(c.RequestKind, requestPermission)]
 	for _, e := range l.pending(ctx) {
 		n := e.Notification
@@ -237,10 +232,10 @@ func (s *server) quietHere(ctx context.Context, n notifyPayload) bool {
 	return !n.Quiet && s.quiet.decide(ctx, n.ID, s.presence.atMac)
 }
 
-func resolvedChange(ev pluginsdk.Event) (agentsChanged, bool) {
-	var c agentsChanged
+func resolvedChange(ev pluginsdk.Event) (agentsapi.Changed, bool) {
+	var c agentsapi.Changed
 	if ev.Topic != agentsChangedTopic || json.Unmarshal(ev.Payload, &c) != nil || c.Kind != changeResolved || c.Session == "" {
-		return agentsChanged{}, false
+		return agentsapi.Changed{}, false
 	}
 	return c, true
 }

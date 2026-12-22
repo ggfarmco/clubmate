@@ -12,7 +12,6 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
-	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -67,8 +66,6 @@ type jobsInResult struct {
 	Jobs []jobRef `json:"jobs"`
 }
 
-type agentSession = agentsapi.Session
-
 func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
 	select {
 	case <-a.ready:
@@ -118,14 +115,16 @@ func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error) {
 	}
 	caller := automation.CallerOf(cmd)
 	j := &Job{
-		Name:      args.Name,
-		Workspace: cmd.WorkspaceID,
-		Schedule:  s,
-		Command:   command,
-		Args:      targetArgs,
-		Enabled:   true,
-		CreatedBy: caller,
-		NextRun:   next,
+		Item: automation.Item{
+			Name:      args.Name,
+			Workspace: cmd.WorkspaceID,
+			Command:   command,
+			Args:      targetArgs,
+			Enabled:   true,
+			CreatedBy: caller,
+		},
+		Schedule: s,
+		NextRun:  next,
 	}
 	if cmd.Agent && args.Owner != automation.OwnerNone {
 		j.Owner = cmd.Caller

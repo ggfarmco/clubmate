@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sync"
 
@@ -15,6 +14,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/delta"
+	"clubmate/plugins/internal/docsapi"
 	"clubmate/plugins/internal/fileindex"
 )
 
@@ -23,7 +23,6 @@ const (
 	openedTopic    = "docs.opened"
 	shownTopic     = "docs.shown"
 	docsID         = "docs"
-	presentedTopic = "docs.presented"
 	agentsPlugin   = "agents"
 	docGateCommand = cmdid.AgentsDocGate
 	queuedNote     = "queued: shown when this turn is reviewed"
@@ -56,14 +55,6 @@ type presentArgs struct {
 	Gated   *bool  `json:"gated"`
 }
 
-type docGateArgs struct {
-	Session string `json:"session"`
-	For     string `json:"for,omitempty"`
-	Path    string `json:"path"`
-	Mode    string `json:"mode"`
-	Title   string `json:"title,omitempty"`
-}
-
 type docGateResult struct {
 	Queued bool `json:"queued"`
 	Unseen bool `json:"unseen"`
@@ -84,13 +75,6 @@ type readResult struct {
 	HTML  string `json:"html"`
 	Rev   int    `json:"rev"`
 	Kind  string `json:"kind"`
-}
-
-type presentedEvent struct {
-	Workspace string `json:"workspace"`
-	Session   string `json:"session"`
-	Path      string `json:"path"`
-	Title     string `json:"title,omitempty"`
 }
 
 type changedEvent struct {
@@ -138,19 +122,19 @@ func (d *docs) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 	switch cmd.ID {
 	case "docs.open":
 		var args openArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return d.open(ctx, h, cmd, args)
 	case "docs.present":
 		var args presentArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return d.present(ctx, h, cmd, args)
 	case "docs.read":
 		var args readArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return d.read(ctx, h, cmd.WorkspaceID, args.Path)
@@ -158,7 +142,7 @@ func (d *docs) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 		return d.namesCmd(ctx, h, cmd.WorkspaceID)
 	case "docs.list":
 		var args listArgs
-		if err := decode(cmd.Args, &args); err != nil {
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 			return nil, err
 		}
 		return d.listCmd(ctx, h, cmd.WorkspaceID, args)
@@ -206,7 +190,7 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 	if err != nil {
 		return nil, err
 	}
-	if note := d.queued(ctx, h, cmd, docGateArgs{Session: cmd.Caller, For: session, Path: withAnchor(abs, anchor), Mode: "open"}); note != "" {
+	if note := d.queued(ctx, h, cmd, docsapi.GateArgs{Session: cmd.Caller, For: session, Path: withAnchor(abs, anchor), Mode: "open"}); note != "" {
 		return openResult{Path: abs, Note: note}, nil
 	}
 	s := d.space(ws.ID)
@@ -252,16 +236,16 @@ func (d *docs) present(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 	if err != nil {
 		return nil, err
 	}
-	if note := d.queued(ctx, h, cmd, docGateArgs{Session: cmd.Caller, For: session, Path: abs, Mode: "present", Title: args.Title}); note != "" {
+	if note := d.queued(ctx, h, cmd, docsapi.GateArgs{Session: cmd.Caller, For: session, Path: abs, Mode: "present", Title: args.Title}); note != "" {
 		return openResult{Path: abs, Note: note}, nil
 	}
-	if _, err := h.Publish(ctx, presentedTopic, presentedEvent{Workspace: ws.ID, Session: session, Path: abs, Title: args.Title}); err != nil {
+	if _, err := h.Publish(ctx, docsapi.TopicPresented, docsapi.Presented{Workspace: ws.ID, Session: session, Path: abs, Title: args.Title}); err != nil {
 		return nil, err
 	}
 	return openResult{Path: abs}, nil
 }
 
-func (d *docs) queued(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun, args docGateArgs) string {
+func (d *docs) queued(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun, args docsapi.GateArgs) string {
 	if !cmd.Agent || args.Session == "" {
 		return ""
 	}
@@ -348,15 +332,6 @@ func eventPath(ev pluginsdk.UIEvent) (string, error) {
 	return path, nil
 }
 
-func decode(raw json.RawMessage, v any) error {
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil
-	}
-	return json.Unmarshal(raw, v)
-}
-
 func logError(what string, err error) {
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "docs: %s: %v\n", what, err)
-	}
+	pluginsdk.LogError("docs", what, err)
 }

@@ -68,7 +68,7 @@ type writeArgs struct {
 	Replace     *bool  `json:"replace"`
 }
 
-type dupOut struct {
+type factLine struct {
 	ID          string `json:"id"`
 	Key         string `json:"key"`
 	Scope       string `json:"scope"`
@@ -77,10 +77,10 @@ type dupOut struct {
 }
 
 type writeOut struct {
-	Fact        *Fact    `json:"fact,omitempty"`
-	Created     bool     `json:"created,omitempty"`
-	DuplicateOf []dupOut `json:"duplicateOf,omitempty"`
-	Next        string   `json:"next,omitempty"`
+	Fact        *Fact      `json:"fact,omitempty"`
+	Created     bool       `json:"created,omitempty"`
+	DuplicateOf []factLine `json:"duplicateOf,omitempty"`
+	Next        string     `json:"next,omitempty"`
 }
 
 type forgetArgs struct {
@@ -94,7 +94,7 @@ type forgetOut struct {
 
 func (a *app) searchCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	var args searchArgs
-	if err := decode(cmd.Args, &args); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(args.Query) == "" {
@@ -146,7 +146,7 @@ func (a *app) searchCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 
 func (a *app) getCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	var args getArgs
-	if err := decode(cmd.Args, &args); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 		return nil, err
 	}
 	if args.ID == "" && (args.Key == "" || args.Scope == "") {
@@ -184,7 +184,7 @@ func (a *app) getCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error)
 
 func (a *app) writeCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	var args writeArgs
-	if err := decode(cmd.Args, &args); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 		return nil, err
 	}
 	if err := checkWrite(args); err != nil {
@@ -273,15 +273,15 @@ func checkWrite(args writeArgs) error {
 	return nil
 }
 
-func (a *app) duplicates(ctx context.Context, scope, title, description, except string) ([]dupOut, error) {
+func (a *app) duplicates(ctx context.Context, scope, title, description, except string) ([]factLine, error) {
 	hits, err := a.store.Search(ctx, Query{Text: title + " " + description, Scopes: []string{scope}, Limit: dupCandidates})
 	if err != nil {
 		return nil, err
 	}
-	var out []dupOut
+	var out []factLine
 	for _, h := range hits {
 		if h.ID != except && titleOverlap(title, h.Title) >= dupOverlap {
-			out = append(out, dupOut{ID: h.ID, Key: h.Key, Scope: h.Scope, Title: h.Title, Description: h.Description})
+			out = append(out, factLine{ID: h.ID, Key: h.Key, Scope: h.Scope, Title: h.Title, Description: h.Description})
 		}
 	}
 	return out, nil
@@ -316,7 +316,7 @@ func wordOverlap(wa, wb map[string]bool) float64 {
 
 func (a *app) forgetCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	var args forgetArgs
-	if err := decode(cmd.Args, &args); err != nil {
+	if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
 		return nil, err
 	}
 	switch {

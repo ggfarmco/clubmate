@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 	"clubmate/plugins/hooks/claudehooks"
 )
 
@@ -268,16 +269,6 @@ func builtinEvents(reply ListReply) []string {
 	return out
 }
 
-func joinWords(items []string) string {
-	switch len(items) {
-	case 0:
-		return ""
-	case 1:
-		return items[0]
-	}
-	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
-}
-
 func sidebarView(reply ListReply, st viewState) sdui.Node {
 	parts := []sdui.Node{
 		sdui.WithAction(sdui.WithLive(sdui.TextField(searchID, st.Search, "Search hooks")), actSearch),
@@ -429,7 +420,7 @@ func mainView(reply ListReply, st viewState, now time.Time) sdui.Node {
 func firstOpenView(reply ListReply) sdui.Node {
 	text := "No hooks of yours yet."
 	if own := builtinEvents(reply); len(own) > 0 {
-		text += " Clubmate’s own are on " + joinWords(own) + "."
+		text += " Clubmate’s own are on " + texts.And(own) + "."
 	}
 	return sdui.EmptyState(text, sdui.EmptyProps{Icon: "bolt", Center: true, Action: ptr(newButton("new-empty", true))})
 }
@@ -458,7 +449,7 @@ func disabledLine(reply ListReply, ev EventRow) string {
 	if ev.Group != groupClaude || len(reply.Disabled) == 0 {
 		return ""
 	}
-	return "Hooks are off in " + joinWords(reply.Disabled) + " settings (disableAllHooks)."
+	return "Hooks are off in " + texts.And(reply.Disabled) + " settings (disableAllHooks)."
 }
 
 func trustCard(reply ListReply, ev EventRow, rows []Row) sdui.Node {

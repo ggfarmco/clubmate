@@ -16,13 +16,33 @@ import (
 
 func TestGraphTriggersGroupUnderTheirRun(t *testing.T) {
 	titles := map[string]string{"agt_1": "Review loop · Coder", "agt_2": "Review loop · Reviewer", "gr_1": "Review loop"}
-	edge := &Trigger{ID: "tr_1", Name: "Review loop: Coder done → Reviewer", Enabled: true, Run: "gr_1", RunTitle: "Review loop",
-		On: "agents.turn", Match: json.RawMessage(`{"session":"agt_1","status":"done"}`),
-		Command: automation.PromptCommand, Args: json.RawMessage(`{"session":"agt_2","text":"Review the last commit."}`)}
-	fails := &Trigger{ID: "tr_3", Name: "Review loop: Coder fails → Reviewer", Enabled: true, Run: "gr_1", RunTitle: "Review loop",
-		On: "agents.turn", Match: json.RawMessage(`{"session":"agt_1","status":"error"}`),
-		Command: automation.PromptCommand, Args: json.RawMessage(`{"session":"agt_2","text":"Fix it."}`)}
-	mine := &Trigger{ID: "tr_2", Name: "Nightly", Enabled: true, On: "event.nightly", Command: automation.PromptCommand}
+	edge := &Trigger{
+		Item: automation.Item{
+			ID:      "tr_1",
+			Name:    "Review loop: Coder done → Reviewer",
+			Enabled: true,
+			Command: automation.PromptCommand,
+			Args:    json.RawMessage(`{"session":"agt_2","text":"Review the last commit."}`),
+		},
+		Run:      "gr_1",
+		RunTitle: "Review loop",
+		On:       "agents.turn",
+		Match:    json.RawMessage(`{"session":"agt_1","status":"done"}`),
+	}
+	fails := &Trigger{
+		Item: automation.Item{
+			ID:      "tr_3",
+			Name:    "Review loop: Coder fails → Reviewer",
+			Enabled: true,
+			Command: automation.PromptCommand,
+			Args:    json.RawMessage(`{"session":"agt_2","text":"Fix it."}`),
+		},
+		Run:      "gr_1",
+		RunTitle: "Review loop",
+		On:       "agents.turn",
+		Match:    json.RawMessage(`{"session":"agt_1","status":"error"}`),
+	}
+	mine := &Trigger{Item: automation.Item{ID: "tr_2", Name: "Nightly", Enabled: true, Command: automation.PromptCommand}, On: "event.nightly"}
 
 	side := sidebarView([]*Trigger{edge, mine}, "tr_2", nil, titles)
 	require.NoError(t, isdui.Validate(side))

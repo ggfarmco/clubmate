@@ -316,11 +316,11 @@ func (e *localExecutor) Reopen(ctx context.Context, run string) error {
 		return errUnknownRun
 	}
 	args := map[string]string{"session": rec.Session}
-	var rows []sessionRow
+	var rows []agentsapi.Session
 	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, rec.Workspace, args, &rows); err != nil {
 		return fmt.Errorf("read the session: %w", err)
 	}
-	i := slices.IndexFunc(rows, func(r sessionRow) bool { return r.ID == rec.Session })
+	i := slices.IndexFunc(rows, func(r agentsapi.Session) bool { return r.ID == rec.Session })
 	if i < 0 {
 		return errUnknownRun
 	}
@@ -663,30 +663,11 @@ func (e *localExecutor) resync(ctx context.Context) {
 	}
 }
 
-type sessionRow struct {
-	ID             string                       `json:"id"`
-	Status         string                       `json:"status"`
-	Asks           bool                         `json:"asks"`
-	Question       string                       `json:"question"`
-	Pending        []string                     `json:"pending"`
-	PendingSummary *struct{ Kind, Text string } `json:"pendingSummary"`
-	LimitWait      *agentsapi.LimitWait         `json:"limitWait"`
-	Failure        *struct{ Line string }       `json:"failure"`
-	LandQueue      *struct {
-		State string `json:"state"`
-		Why   string `json:"why"`
-	} `json:"landQueue"`
-	Landing *struct {
-		Verdict string `json:"verdict"`
-		Asking  bool   `json:"asking"`
-	} `json:"landing"`
-}
-
-func (r sessionRow) turnEnded() bool {
+func turnEnded(r agentsapi.Session) bool {
 	return r.Status == statusIdle || r.Status == statusDone
 }
 
-func (r sessionRow) gateWaits() bool {
+func gateWaits(r agentsapi.Session) bool {
 	return r.Landing != nil && (r.Landing.Verdict == gateReviewing || r.Landing.Asking)
 }
 
@@ -699,12 +680,12 @@ func (e *localExecutor) refresh(ctx context.Context, session string) {
 	lock.Lock()
 	defer lock.Unlock()
 	rec, _ := e.recordOf(run)
-	var rows []sessionRow
+	var rows []agentsapi.Session
 	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, rec.Workspace, map[string]string{"session": session}, &rows); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: read session %s: %v\n", session, err)
 		return
 	}
-	i := slices.IndexFunc(rows, func(r sessionRow) bool { return r.ID == session })
+	i := slices.IndexFunc(rows, func(r agentsapi.Session) bool { return r.ID == session })
 	if i < 0 {
 		if rec.Started && !rec.Gone {
 			e.end(ctx, run, true)
@@ -736,9 +717,9 @@ func (e *localExecutor) failed(ctx context.Context, t agentsapi.Turn) {
 		return
 	}
 	text := "the session failed"
-	var rows []sessionRow
+	var rows []agentsapi.Session
 	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, rec.Workspace, map[string]string{"session": t.Session}, &rows); err == nil {
-		if i := slices.IndexFunc(rows, func(r sessionRow) bool { return r.ID == t.Session }); i >= 0 && rows[i].Failure != nil && rows[i].Failure.Line != "" {
+		if i := slices.IndexFunc(rows, func(r agentsapi.Session) bool { return r.ID == t.Session }); i >= 0 && rows[i].Failure != nil && rows[i].Failure.Line != "" {
 			text = rows[i].Failure.Line
 		}
 	}
@@ -761,7 +742,7 @@ func (e *localExecutor) end(ctx context.Context, run string, gone bool) {
 	e.diffLater(rec.Card)
 }
 
-func (e *localExecutor) askEvents(ctx context.Context, run string, row sessionRow) {
+func (e *localExecutor) askEvents(ctx context.Context, run string, row agentsapi.Session) {
 	var key, request, text string
 	switch {
 	case row.PendingSummary != nil && row.PendingSummary.Kind == pendingQuestion:
@@ -807,7 +788,7 @@ func (e *localExecutor) saveRun(ctx context.Context, run string, rec runRecord) 
 	}
 }
 
-func (e *localExecutor) landEvents(ctx context.Context, run string, row sessionRow) {
+func (e *localExecutor) landEvents(ctx context.Context, run string, row agentsapi.Session) {
 	key := ""
 	if row.LandQueue != nil {
 		key = strings.TrimSpace(row.LandQueue.State + " " + row.LandQueue.Why)
@@ -826,7 +807,7 @@ func (e *localExecutor) landEvents(ctx context.Context, run string, row sessionR
 		switch {
 		case row.Status == statusRunning:
 			dirty, st.Busy = !st.Busy, true
-		case !row.turnEnded() || !st.Busy || key != "" || row.gateWaits():
+		case !turnEnded(row) || !st.Busy || key != "" || gateWaits(row):
 		case ended.IsZero():
 			st.ended, later = e.now(), true
 		case e.now().Sub(ended) < grace:
@@ -851,7 +832,7 @@ func (e *localExecutor) landEvents(ctx context.Context, run string, row sessionR
 	}
 }
 
-func (e *localExecutor) limitEvents(ctx context.Context, run string, row sessionRow) {
+func (e *localExecutor) limitEvents(ctx context.Context, run string, row agentsapi.Session) {
 	var until *time.Time
 	if row.LimitWait != nil && row.LimitWait.At.After(e.now()) {
 		at := row.LimitWait.At

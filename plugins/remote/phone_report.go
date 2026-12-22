@@ -7,33 +7,20 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"clubmate/pkg/contract"
 )
 
 const reportSubmitMethod = "report.submit"
 
 type phoneReportRequest struct {
-	RequestID  string      `json:"requestId"`
-	Text       string      `json:"text"`
-	Device     string      `json:"device"`
-	Model      string      `json:"model"`
-	AppVersion string      `json:"appVersion"`
-	Mac        bool        `json:"mac"`
-	Files      []phoneFile `json:"files"`
-}
-
-type phoneFile struct {
-	Name string `json:"name"`
-	Data []byte `json:"data"`
-}
-
-type submitReport struct {
-	Text       string      `json:"text"`
-	DeviceID   string      `json:"deviceId"`
-	Device     string      `json:"device"`
-	Model      string      `json:"model"`
-	AppVersion string      `json:"appVersion"`
-	Mac        bool        `json:"mac"`
-	Files      []phoneFile `json:"files"`
+	RequestID  string               `json:"requestId"`
+	Text       string               `json:"text"`
+	Device     string               `json:"device"`
+	Model      string               `json:"model"`
+	AppVersion string               `json:"appVersion"`
+	Mac        bool                 `json:"mac"`
+	Files      []contract.PhoneFile `json:"files"`
 }
 
 type phoneReportResult struct {
@@ -64,7 +51,7 @@ func (s *server) report(ctx context.Context, d device, p phoneReportRequest) (js
 		for _, f := range p.Files {
 			size += len(f.Data)
 		}
-		id, err := s.backend.SubmitReport(ctx, submitReport{Text: p.Text, DeviceID: d.ID, Device: d.Name, Model: d.Model, AppVersion: p.AppVersion, Mac: p.Mac, Files: p.Files})
+		id, err := s.backend.SubmitReport(ctx, contract.PhoneReport{Text: p.Text, DeviceID: d.ID, Device: d.Name, Model: d.Model, AppVersion: p.AppVersion, Mac: p.Mac, Files: p.Files})
 		if err != nil {
 			api := toAPIError(err)
 			logEvent("report", "device", logID(d.ID), "bytes", strconv.Itoa(size), "err", api.Code)

@@ -16,6 +16,7 @@ import (
 
 	"clubmate/internal/schema"
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 )
 
 const (
@@ -75,15 +76,7 @@ func (deniedError) Is(target error) bool {
 	return target == ErrDenied
 }
 
-type approveParams struct {
-	WorkspaceID string            `json:"workspaceId"`
-	Title       string            `json:"title"`
-	Command     string            `json:"command"`
-	Args        map[string]string `json:"args"`
-	Body        string            `json:"body"`
-}
-
-func (s *Server) uiApprove(ctx context.Context, p approveParams) (empty, error) {
+func (s *Server) uiApprove(ctx context.Context, p contract.ApproveParams) (empty, error) {
 	caller := CallerFrom(ctx)
 	if !caller.IsPlugin() {
 		return empty{}, invalidParams("ui.approve requires a plugin caller")

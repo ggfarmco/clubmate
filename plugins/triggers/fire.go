@@ -72,7 +72,7 @@ func (a *app) admitAll(ctx context.Context, pick func(admitFunc)) {
 			return
 		}
 		updated := t.Clone()
-		if record(updated, r) || r.Status == automation.StatusError {
+		if updated.Record(r) || r.Status == automation.StatusError {
 			updated.Enabled = false
 			updated.Paused = automation.Pause(updated.Paused, r.At, r.Reason)
 			tripped = append(tripped, updated)
@@ -228,7 +228,7 @@ func (a *app) settle(ctx context.Context, id string, r Run, refire bool) error {
 		return nil
 	}
 	updated := current.Clone()
-	paused := record(updated, r)
+	paused := updated.Record(r)
 	err := a.put(ctx, updated)
 	a.mu.Unlock()
 	a.registry.Flush(ctx)
@@ -262,16 +262,6 @@ func (a *app) notifyPaused(ctx context.Context, t *Trigger) {
 
 func (a *app) executor() automation.Executor {
 	return automation.Executor{Origin: automation.OriginTrigger, Sessions: a.sessions, RunCommand: a.runCommand, Log: logError}
-}
-
-func record(t *Trigger, r Run) (paused bool) {
-	paused = automation.Record(&t.History, &t.Failures, &t.LastError, r)
-	t.Paused = automation.KeepSpans(t.Paused, t.History)
-	if paused {
-		t.Enabled = false
-		t.Paused = automation.Pause(t.Paused, r.At, t.LastError)
-	}
-	return paused
 }
 
 func logError(err error) {

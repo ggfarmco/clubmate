@@ -82,7 +82,7 @@ func (b *backlog) pluginEvent(ctx context.Context, ev pluginsdk.Event) {
 		st.boards = nil
 	}
 	b.mu.Unlock()
-	for _, id := range b.presentIDs() {
+	for _, id := range b.painter.PresentIDs() {
 		b.render(ctx, id)
 	}
 	b.reconcileAllTalks(ctx)

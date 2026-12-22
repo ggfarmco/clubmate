@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -498,7 +499,7 @@ func (b *backlog) followTask(ctx context.Context, ws string, t Task) {
 	b.changed(ctx, ws, t.ID, kindUpdated)
 }
 
-func (b *backlog) settleTalk(ctx context.Context, ws string, s agentSession) {
+func (b *backlog) settleTalk(ctx context.Context, ws string, s agentsapi.Session) {
 	id := s.Discussion.Task
 	if b.store.busy(ws, id) {
 		b.owe(ws, s.ID, true)

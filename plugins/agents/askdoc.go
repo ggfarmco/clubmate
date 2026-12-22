@@ -18,8 +18,10 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -291,15 +293,6 @@ func askAllowed(roots []string) func(string) bool {
 	}
 }
 
-type boardRenderArgs struct {
-	WorkspaceID string `json:"workspaceId"`
-	Path        string `json:"path"`
-	Root        string `json:"root"`
-	Width       int    `json:"width"`
-	Height      int    `json:"height,omitempty"`
-	MaxBytes    int    `json:"maxBytes"`
-}
-
 type boardRenderResult struct {
 	PNG    []byte `json:"png"`
 	Broken int    `json:"broken"`
@@ -312,7 +305,7 @@ func (a *app) askBoardReader(ctx context.Context, workspaceID string, roots []st
 			return docrender.Board{}, errAskBoardScope
 		}
 		var out boardRenderResult
-		args := boardRenderArgs{WorkspaceID: workspaceID, Path: real, Root: root, Width: width, Height: height, MaxBytes: maxBytes}
+		args := contract.RenderBoardParams{WorkspaceID: workspaceID, Path: real, Root: root, Width: width, Height: height, MaxBytes: maxBytes}
 		if err := a.host.Call(ctx, boardRenderMethod, args, &out); err != nil {
 			return docrender.Board{}, err
 		}
@@ -660,7 +653,7 @@ func (a *app) askOpenFile(ctx context.Context, s *session, request, x string) er
 		return fmt.Errorf("%w: %s", errAskExcerpt, x)
 	}
 	e := d.Doc.Excerpts[i]
-	return a.host.RunCommand(ctx, openCmd, s.snapshot().Workspace, pathValue{Path: e.Abs, Line: e.From, Focus: true}, nil)
+	return a.host.RunCommand(ctx, openCmd, s.snapshot().Workspace, editorapi.OpenArgs{Path: e.Abs, Line: e.From, Focus: true}, nil)
 }
 
 func (a *app) askStateOf(ctx context.Context, s *session, d *askDocState, infos []sessionInfo) askState {

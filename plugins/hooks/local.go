@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,7 +13,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"clubmate/pkg/contract"
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/hookrun"
 )
 
@@ -48,30 +50,9 @@ type localRecord struct {
 	Off     bool      `json:"off,omitempty"`
 }
 
-type lastRun struct {
-	At     time.Time `json:"at"`
-	Status string    `json:"status"`
-	Tail   string    `json:"tail,omitempty"`
-}
-
-type localArgs struct {
-	Workspace string            `json:"workspace"`
-	Event     string            `json:"event"`
-	Dir       string            `json:"dir"`
-	Env       map[string]string `json:"env"`
-}
-
 type localResult struct {
 	Ran    int    `json:"ran"`
 	Failed string `json:"failed"`
-}
-
-type notifyRequest struct {
-	WorkspaceID string `json:"workspaceId"`
-	Title       string `json:"title"`
-	Message     string `json:"message"`
-	Kind        string `json:"kind"`
-	Quiet       bool   `json:"quiet,omitempty"`
 }
 
 func localKey(workspace, event string) string {
@@ -95,15 +76,6 @@ func (a *app) localFile(workspace, event string) (string, error) {
 func sum(data []byte) string {
 	s := sha256.Sum256(data)
 	return hex.EncodeToString(s[:])
-}
-
-func readAtMost(path string, n int) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, int64(n)+1))
 }
 
 func (a *app) readRecord(ctx context.Context, workspace, event string) (localRecord, bool, error) {
@@ -131,7 +103,7 @@ func (a *app) localState(ctx context.Context, workspace, event string) (localSta
 			return localState{}, false, err
 		}
 		st = localState{rec: rec}
-		data, err := readAtMost(path, maxScript)
+		data, err := files.ReadAtMost(path, maxScript)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			st.missing, st.changed = true, true
@@ -210,7 +182,7 @@ func (a *app) runLocal(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 	if cmd.Via != gitPlugin || cmd.Agent || cmd.Caller != "" {
 		return nil, errGitOnly
 	}
-	var args localArgs
+	var args gitapi.LocalHookArgs
 	if err := decode(cmd, &args); err != nil {
 		return nil, err
 	}
@@ -243,14 +215,14 @@ func (a *app) runLocal(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 	}
 	key := workspace + "/" + args.Event + "/" + args.Dir
 	if !a.claim(key) {
-		a.storeRun(ctx, workspace, args.Event, lastRun{At: time.Now().UTC(), Status: statusSkipped, Tail: skippedBusy})
+		a.storeRun(ctx, workspace, args.Event, gitapi.HookRun{At: time.Now().UTC(), Status: statusSkipped, Tail: skippedBusy})
 		return localResult{}, nil
 	}
 	defer a.release(key)
 	return a.execLocal(ctx, workspace, args, st.data), nil
 }
 
-func (a *app) execLocal(ctx context.Context, workspace string, args localArgs, data []byte) localResult {
+func (a *app) execLocal(ctx context.Context, workspace string, args gitapi.LocalHookArgs, data []byte) localResult {
 	env := map[string]string{}
 	for k, v := range args.Env {
 		if strings.HasPrefix(k, envPrefix) {
@@ -259,7 +231,7 @@ func (a *app) execLocal(ctx context.Context, workspace string, args localArgs, d
 	}
 	name := args.Event + ".sh"
 	res, err := hookrun.Run(ctx, hookrun.Spec{Dir: args.Dir, Name: name, Data: data, Env: env, Timeout: localTimeout})
-	last := lastRun{At: time.Now().UTC(), Status: statusOK, Tail: res.Tail}
+	last := gitapi.HookRun{At: time.Now().UTC(), Status: statusOK, Tail: res.Tail}
 	out := localResult{Ran: 1}
 	switch {
 	case err != nil:
@@ -283,7 +255,7 @@ func failedText(name, cause, tail string) string {
 	return fmt.Sprintf("%s (this Mac) failed: %s: %s", name, cause, tail)
 }
 
-func (a *app) storeRun(ctx context.Context, workspace, event string, last lastRun) {
+func (a *app) storeRun(ctx context.Context, workspace, event string, last gitapi.HookRun) {
 	ctx, cancel := detached(ctx)
 	defer cancel()
 	if err := a.h.StorageSet(ctx, runKey(workspace, event), last); err != nil {
@@ -292,7 +264,7 @@ func (a *app) storeRun(ctx context.Context, workspace, event string, last lastRu
 }
 
 func (a *app) skipChanged(ctx context.Context, workspace, event string, st localState) {
-	a.storeRun(ctx, workspace, event, lastRun{At: time.Now().UTC(), Status: statusSkipped, Tail: skippedChanged})
+	a.storeRun(ctx, workspace, event, gitapi.HookRun{At: time.Now().UTC(), Status: statusSkipped, Tail: skippedChanged})
 	ctx, cancel := detached(ctx)
 	defer cancel()
 	mark := "missing"
@@ -305,7 +277,7 @@ func (a *app) skipChanged(ctx context.Context, workspace, event string, st local
 		logError("read "+key, err)
 		return
 	}
-	req := notifyRequest{
+	req := contract.Notification{
 		WorkspaceID: workspace, Title: changedTitle, Kind: notifyKind, Quiet: true,
 		Message: fmt.Sprintf("The %s script of this Mac did not run: it changed on disk and needs trust. Allow it on the Hooks screen.", event),
 	}

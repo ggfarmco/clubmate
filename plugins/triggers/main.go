@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,7 +27,7 @@ type app struct {
 	mu         sync.Mutex
 	triggers   map[string]*Trigger
 	inFlight   map[string]int
-	expanded   map[string]map[string]bool
+	expanded   automation.Folds
 	held       map[string]heldEvent
 	fired      map[string][]time.Time
 	shapes     map[string]*graphShape
@@ -57,7 +56,7 @@ func newApp() *app {
 	a := &app{
 		triggers: map[string]*Trigger{},
 		inFlight: map[string]int{},
-		expanded: map[string]map[string]bool{},
+		expanded: automation.Folds{},
 		held:     map[string]heldEvent{},
 		fired:    map[string][]time.Time{},
 		shapes:   map[string]*graphShape{},
@@ -147,7 +146,7 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 	switch ev.Slot {
 	case mainSlot:
 		if ev.NodeID == eventsID {
-			return nil, a.askFromRow(ctx, ev)
+			return nil, automation.AskFromRow(ctx, ev, a.askAgent)
 		}
 		if ev.NodeID == automation.AskID {
 			return nil, a.askAgent(ctx, ev.WorkspaceID, "")
@@ -325,13 +324,7 @@ func (a *app) renderWorkspace(ctx context.Context, workspace string) error {
 }
 
 func (a *app) catalog(ctx context.Context, workspace string) agentpick.Catalog {
-	var root string
-	if wss, err := a.workspaces(ctx); err == nil {
-		root = agentpick.Root(wss, workspace)
-	}
-	cat, err := agentpick.Fetch(ctx, func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
-		return a.runCommand(ctx, automation.CommandRequest{ID: agentpick.Command, WorkspaceID: workspace, Args: args})
-	}, root)
+	cat, err := agentpick.Load(ctx, workspace, a.workspaces, a.runCommand)
 	logError(err)
 	return cat
 }
@@ -368,41 +361,24 @@ func (a *app) pickAgent(ctx context.Context, ev pluginsdk.UIEvent, id string) er
 	return err
 }
 
-func (a *app) askFromRow(ctx context.Context, ev pluginsdk.UIEvent) error {
-	if ev.Action != automation.ActAsk {
-		return nil
-	}
-	var topic string
-	if err := json.Unmarshal(ev.Value, &topic); err != nil {
-		return fmt.Errorf("%s value: %w", ev.Action, err)
-	}
-	return a.askAgent(ctx, ev.WorkspaceID, topic)
-}
-
 func (a *app) fold(workspace, id string, collapsed bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.expanded[workspace] == nil {
-		a.expanded[workspace] = map[string]bool{}
-	}
-	a.expanded[workspace][id] = !collapsed
+	a.expanded.Set(workspace, id, !collapsed)
 }
 
 func (a *app) unfoldGroupOf(workspace, id string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if t, ok := a.triggers[id]; ok && t.Run != "" {
-		if a.expanded[workspace] == nil {
-			a.expanded[workspace] = map[string]bool{}
-		}
-		a.expanded[workspace][groupPrefix+t.Run] = true
+		a.expanded.Set(workspace, groupPrefix+t.Run, true)
 	}
 }
 
 func (a *app) folds(workspace string) map[string]bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return maps.Clone(a.expanded[workspace])
+	return a.expanded.Of(workspace)
 }
 
 func (a *app) runNow(ctx context.Context, workspace, id string) error {

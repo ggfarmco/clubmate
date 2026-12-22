@@ -29,7 +29,6 @@ const (
 	trailLeaks   = "leaks"
 
 	trailPause = 5 * time.Second
-	viaRemote  = "remote"
 )
 
 var (
@@ -98,7 +97,7 @@ func (p *plugin) trailActions() map[string]func(v *trailView, value string) {
 }
 
 func (p *plugin) trailEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
-	if ev.Agent || ev.Caller != "" || ev.Via != "" && ev.Via != viaCore && ev.Via != viaRemote {
+	if !ev.ByUser(pluginsdk.ViaRemote) {
 		return errUserOnly
 	}
 	act, ok := p.trailActions()[ev.Action]

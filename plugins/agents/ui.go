@@ -21,13 +21,14 @@ import (
 	"clubmate/plugins/agents/agent/npm"
 	"clubmate/plugins/agents/internal/claudectx"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
+	"clubmate/plugins/internal/wikiapi"
 )
 
 const (
 	sidebarSlot     = "agents.sidebar"
 	mainSlot        = "agents.main"
-	successorTopic  = "agents.successor"
 	sectionID       = "agents"
 	codeSlot        = "editor-nvim.chat"
 	editorSection   = "editor-nvim"
@@ -70,17 +71,9 @@ type uiState struct {
 	sections       map[string]string
 	watched        map[string][]string
 	screens        map[string]contract.UIScreen
-	editorFiles    map[string]map[string]editorFile
+	editorFiles    map[string]map[string]editorapi.File
 	currentReviews map[string]map[string]string
-	wikiPages      map[string]wikiPage
-}
-
-const editorFileTopic = "editor-nvim.file"
-
-type editorFile struct {
-	Workspace string `json:"workspace"`
-	Root      string `json:"root"`
-	Path      string `json:"path"`
+	wikiPages      map[string]wikiapi.Page
 }
 
 type workspaceUI struct {
@@ -162,8 +155,8 @@ func newUIState() uiState {
 	return uiState{
 		ui: map[string]*workspaceUI{}, goneWorkspaces: map[string]bool{}, reposChecked: map[string]bool{}, auth: map[string]authCommand{}, signIns: map[string]string{}, browserAuth: map[string]context.CancelFunc{}, installing: map[string]bool{}, signInFailed: map[string]string{},
 		resumable: map[string]bool{}, forks: map[string]bool{}, steers: map[string]bool{}, noResume: map[string]bool{}, advisors: map[string]string{},
-		present: map[string]bool{}, sections: map[string]string{}, watched: map[string][]string{}, screens: map[string]contract.UIScreen{}, editorFiles: map[string]map[string]editorFile{},
-		currentReviews: map[string]map[string]string{}, wikiPages: map[string]wikiPage{},
+		present: map[string]bool{}, sections: map[string]string{}, watched: map[string][]string{}, screens: map[string]contract.UIScreen{}, editorFiles: map[string]map[string]editorapi.File{},
+		currentReviews: map[string]map[string]string{}, wikiPages: map[string]wikiapi.Page{},
 	}
 }
 
@@ -747,7 +740,7 @@ func (a *app) setSection(workspaceID, section string) {
 	}
 }
 
-func (a *app) setEditorFile(f editorFile) bool {
+func (a *app) setEditorFile(f editorapi.File) bool {
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
 	root := gitrepo.Canonical(f.Root)
@@ -755,7 +748,7 @@ func (a *app) setEditorFile(f editorFile) bool {
 		return false
 	}
 	if a.editorFiles[f.Workspace] == nil {
-		a.editorFiles[f.Workspace] = map[string]editorFile{}
+		a.editorFiles[f.Workspace] = map[string]editorapi.File{}
 	}
 	a.editorFiles[f.Workspace][root] = f
 	return true

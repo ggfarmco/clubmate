@@ -926,7 +926,7 @@ func (v *voice) converse(u *utterance, heard string) {
 	if v.voiceCommand(ctx, u, text) {
 		return
 	}
-	var sessions []agentSession
+	var sessions []agentsapi.Session
 	var info *SessionInfo
 	if err := v.h.RunCommand(ctx, cmdid.AgentsSessions, ws, struct{}{}, &sessions); err == nil {
 		info, err = sessionInfo(ctx, v.h, ws, sessions, sid)

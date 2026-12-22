@@ -13,6 +13,9 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/plural"
 )
 
@@ -52,36 +55,6 @@ type sendSheet struct {
 	Options []sdui.Option
 	Default string
 	Titles  map[string]string
-}
-
-type sendReviewArgs struct {
-	Session  string          `json:"session"`
-	Worktree string          `json:"worktree"`
-	Review   string          `json:"review"`
-	Base     string          `json:"base"`
-	Head     string          `json:"head"`
-	Reviewed int             `json:"reviewed"`
-	Total    int             `json:"total"`
-	Comments []reviewComment `json:"comments"`
-	Note     string          `json:"note"`
-	Nrev     string          `json:"nrev"`
-}
-
-type sendReviewResult struct {
-	Session string `json:"session"`
-}
-
-type cardComment struct {
-	File string `json:"file"`
-	Line int    `json:"line"`
-	Text string `json:"text"`
-}
-
-type cardSendArgs struct {
-	Card     string        `json:"card"`
-	Mode     string        `json:"mode"`
-	Step     string        `json:"step,omitempty"`
-	Comments []cardComment `json:"comments"`
 }
 
 type cardSendResult struct {
@@ -152,7 +125,7 @@ func (a *app) offerRecipients(ctx context.Context, h reviewHost, id string) (*se
 	if card != nil {
 		return cardSheet(card), nil
 	}
-	var list []agentSession
+	var list []agentsapi.Session
 	if err := h.RunCommand(ctx, sessionsCmd, ws, map[string]string{}, &list); err != nil {
 		logError("review recipients", err)
 	}
@@ -216,11 +189,11 @@ func (r *review) sendMetaLocked() {
 	r.metaSent = &m
 }
 
-func recipients(list []agentSession, worktree, opener string) *sendSheet {
-	open := slices.DeleteFunc(slices.Clone(list), func(s agentSession) bool {
+func recipients(list []agentsapi.Session, worktree, opener string) *sendSheet {
+	open := slices.DeleteFunc(slices.Clone(list), func(s agentsapi.Session) bool {
 		return s.Worktree != worktree || s.Status == statusClosed || s.Service
 	})
-	slices.SortStableFunc(open, func(x, y agentSession) int {
+	slices.SortStableFunc(open, func(x, y agentsapi.Session) int {
 		if (x.ID == opener) != (y.ID == opener) {
 			if x.ID == opener {
 				return -1
@@ -260,7 +233,7 @@ func (a *app) submitSend(ctx context.Context, h reviewHost, ws string, raw json.
 		return fmt.Errorf("%w: %s", errNotRecipient, to)
 	}
 	done, total := r.progress()
-	args := sendReviewArgs{
+	args := editorapi.SendReviewArgs{
 		Worktree: r.Key.Worktree, Review: r.ID, Base: r.Info.Labels.Left, Head: r.Info.Labels.Right,
 		Reviewed: done, Total: total, Comments: r.openComments(), Note: values[sendNoteNode], Nrev: a.nrev,
 	}
@@ -272,7 +245,7 @@ func (a *app) submitSend(ctx context.Context, h reviewHost, ws string, raw json.
 	if len(args.Comments) == 0 {
 		return a.closeSendSheet(ctx, h, ws)
 	}
-	var res sendReviewResult
+	var res editorapi.SendReviewResult
 	if err := h.RunCommand(ctx, sendReviewCmd, ws, args, &res); err != nil {
 		return err
 	}
@@ -296,7 +269,7 @@ func (a *app) submitCardSend(ctx context.Context, h reviewHost, ws, node string)
 		return errUnknownReview
 	}
 	choice, ok := strings.CutPrefix(node, fmt.Sprintf("%s/%d/", sendSheetID, r.Sheet.Gen))
-	args := cardSendArgs{Card: r.Card.ID, Mode: modePost}
+	args := factoryapi.SendReviewArgs{Card: r.Card.ID, Mode: modePost}
 	switch step, isBack := strings.CutPrefix(choice, choiceBack); {
 	case ok && choice == choicePost:
 	case ok && isBack && slices.ContainsFunc(r.Card.BackSteps, func(s backStep) bool { return s.ID == step }):
@@ -306,7 +279,7 @@ func (a *app) submitCardSend(ctx context.Context, h reviewHost, ws, node string)
 		return fmt.Errorf("%w: %s", errNotRecipient, choice)
 	}
 	for _, c := range r.openComments() {
-		args.Comments = append(args.Comments, cardComment{File: c.File, Line: c.LineStart, Text: c.Text})
+		args.Comments = append(args.Comments, factoryapi.ReviewComment{File: c.File, Line: c.LineStart, Text: c.Text})
 	}
 	id := r.ID
 	a.reviewMu.Unlock()
@@ -339,7 +312,7 @@ func (a *app) closeSendSheet(ctx context.Context, h reviewHost, ws string) error
 	return nil
 }
 
-func commentRows(open []reviewComment) []sdui.Node {
+func commentRows(open []editorapi.ReviewComment) []sdui.Node {
 	var rows []sdui.Node
 	for _, c := range open {
 		g, ok := commentGlyphs[c.Type]

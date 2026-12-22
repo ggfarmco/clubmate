@@ -29,11 +29,11 @@ func (a *app) tick(ctx context.Context) time.Duration {
 		switch {
 		case d == skipMissed:
 			r := Run{At: now, Status: automation.StatusSkipped, Reason: reasonMissed}
-			record(updated, r)
+			updated.Record(r)
 			act := updated.Action()
 			a.runs.Go(func() { a.registry.NotifyRun(context.WithoutCancel(ctx), jobNoun, act, r) })
 		case busy:
-			record(updated, Run{At: now, Status: automation.StatusSkipped, Reason: automation.ReasonInFlight})
+			updated.Record(Run{At: now, Status: automation.StatusSkipped, Reason: automation.ReasonInFlight})
 		default:
 			start = true
 		}
@@ -108,7 +108,7 @@ func (a *app) recordLocked(ctx context.Context, id string, r Run, spent bool) (*
 		return nil, false, nil
 	}
 	updated := current.Clone()
-	paused := record(updated, r)
+	paused := updated.Record(r)
 	if _, more := updated.Schedule.Next(r.At); spent && !more {
 		if r.Status != automation.StatusSkipped {
 			return updated, paused, a.drop(ctx, updated)

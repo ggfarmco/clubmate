@@ -114,7 +114,15 @@ func (f *fakeHost) Call(_ context.Context, method string, params, _ any) error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.notes = append(f.notes, params.(map[string]any))
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+	var note map[string]any
+	if err := json.Unmarshal(raw, &note); err != nil {
+		return err
+	}
+	f.notes = append(f.notes, note)
 	return nil
 }
 

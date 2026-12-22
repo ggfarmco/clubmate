@@ -8,10 +8,11 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	"clubmate/pkg/id"
+	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/memoryapi"
 )
 
 const (
@@ -71,18 +72,7 @@ type Agent struct {
 	addr Address
 }
 
-type Note struct {
-	ID     string    `json:"id"`
-	Text   string    `json:"text"`
-	Source string    `json:"source,omitempty"`
-	Run    string    `json:"run,omitempty"`
-	At     time.Time `json:"at"`
-	New    bool      `json:"new,omitempty"`
-	Prev   string    `json:"prev,omitempty"`
-
-	PrevSource string `json:"prevSource,omitempty"`
-	PrevRun    string `json:"prevRun,omitempty"`
-}
+type Note = memoryapi.Note
 
 type agentWriteArgs struct {
 	Agent        string    `json:"agent"`
@@ -207,7 +197,7 @@ func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fil
 		if same {
 			return errNoChange
 		}
-		if now := a.workers(ws, role); args.Expect != nil && !sameMembers(now, *args.Expect) {
+		if now := a.workers(ws, role); args.Expect != nil && !lists.SameMembers(now, *args.Expect) {
 			return fmt.Errorf("%w: now %s", errRoleChanged, a.workerNames(ws, now))
 		}
 		setRole(b.Roles, args.Role, want)
@@ -531,7 +521,7 @@ func (r Role) filledLike(want Role) bool {
 	if (r.Agents == nil) != (want.Agents == nil) || r.Filler != want.Filler {
 		return false
 	}
-	return sameMembers(r.agents(), want.agents())
+	return lists.SameMembers(r.agents(), want.agents())
 }
 
 func exactRole(filler Address) Role {
@@ -559,13 +549,9 @@ func checkAgentSet(r Role) error {
 	return nil
 }
 
-func sameMembers[T cmp.Ordered](x, y []T) bool {
-	return slices.Equal(slices.Sorted(slices.Values(x)), slices.Sorted(slices.Values(y)))
-}
-
 func teamCaller(cmd pluginsdk.CommandRun) bool {
 	switch cmd.Via {
-	case "", viaRemote, viaCore:
+	case "", pluginsdk.ViaRemote, pluginsdk.ViaCore:
 		return true
 	}
 	return false

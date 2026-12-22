@@ -12,41 +12,19 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/editorapi"
 )
 
 const (
-	reviewTopic    = "editor-nvim.review"
-	editorReady    = "editor-nvim.ready"
 	reviewShowCmd  = cmdid.EditorNvimReviewShow
 	actOpenReview  = "openReview"
 	openReviewNode = "openReview"
 	reviewBoardKey = "reviews"
 )
 
-type reviewPayload struct {
-	WorkspaceID string                 `json:"workspaceId"`
-	ID          string                 `json:"id"`
-	Worktree    string                 `json:"worktree"`
-	Base        string                 `json:"base"`
-	Head        string                 `json:"head"`
-	Opener      string                 `json:"opener"`
-	Recipient   string                 `json:"recipient"`
-	Reviewed    int                    `json:"reviewed"`
-	Total       int                    `json:"total"`
-	Open        int                    `json:"open"`
-	Sent        int                    `json:"sent"`
-	Closed      bool                   `json:"closed"`
-	Comments    []reviewPayloadComment `json:"comments"`
-}
-
-type reviewPayloadComment struct {
-	ID     int64  `json:"id"`
-	Status string `json:"status"`
-}
-
 type savedBoard struct {
 	Seq    int64                       `json:"seq"`
-	Open   []reviewPayload             `json:"open,omitempty"`
+	Open   []editorapi.Review          `json:"open,omitempty"`
 	States map[string]map[int64]string `json:"states,omitempty"`
 }
 
@@ -62,7 +40,7 @@ type reviewProgress struct {
 
 type reviewBoard struct {
 	mu       sync.Mutex
-	open     map[string]reviewPayload
+	open     map[string]editorapi.Review
 	seq      map[string]int
 	states   map[string]map[int64]string
 	closedIn map[string]string
@@ -74,11 +52,11 @@ type reviewShowArgs struct {
 }
 
 func newReviewBoard() *reviewBoard {
-	return &reviewBoard{open: map[string]reviewPayload{}, seq: map[string]int{}, states: map[string]map[int64]string{}, closedIn: map[string]string{}}
+	return &reviewBoard{open: map[string]editorapi.Review{}, seq: map[string]int{}, states: map[string]map[int64]string{}, closedIn: map[string]string{}}
 }
 
 func (b *reviewBoard) apply(raw json.RawMessage) (string, []string, bool) {
-	var p reviewPayload
+	var p editorapi.Review
 	if json.Unmarshal(raw, &p) != nil || p.ID == "" {
 		return "", nil, false
 	}
@@ -127,7 +105,7 @@ func (b *reviewBoard) closeAll() map[string][]string {
 
 func (b *reviewBoard) save(ctx context.Context, kv sessionStore, seq int64) error {
 	b.mu.Lock()
-	saved := savedBoard{Seq: seq, Open: slices.SortedFunc(maps.Values(b.open), func(x, y reviewPayload) int { return b.seq[x.ID] - b.seq[y.ID] }), States: b.states}
+	saved := savedBoard{Seq: seq, Open: slices.SortedFunc(maps.Values(b.open), func(x, y editorapi.Review) int { return b.seq[x.ID] - b.seq[y.ID] }), States: b.states}
 	raw, err := json.Marshal(saved)
 	b.mu.Unlock()
 	if err != nil {
@@ -221,7 +199,7 @@ func (b *reviewBoard) ref(id string) (reviewRef, bool) {
 func (b *reviewBoard) progress(session string) *reviewProgress {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	var best reviewPayload
+	var best editorapi.Review
 	newest := 0
 	for id, p := range b.open {
 		if (p.Opener == session || p.Recipient == session) && b.seq[id] > newest {

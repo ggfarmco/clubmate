@@ -15,13 +15,7 @@ type newerNode struct {
 	Props map[string]json.RawMessage `json:"props"`
 }
 
-type Caps struct {
-	Nodes map[string]int `json:"nodes,omitempty"`
-	Expr  int            `json:"expr,omitempty"`
-	Fns   map[string]int `json:"fns,omitempty"`
-}
-
-func ForEnv(k *sdui.Keyed, env sdui.Env, caps *Caps) *sdui.Keyed {
+func ForEnv(k *sdui.Keyed, env sdui.Env, caps *sdui.Caps) *sdui.Keyed {
 	return prune(k, pruner{env: env, caps: caps})
 }
 
@@ -49,7 +43,7 @@ type swap struct {
 
 type pruner struct {
 	env     sdui.Env
-	caps    *Caps
+	caps    *sdui.Caps
 	slot    bool
 	gone    map[string]string
 	removes []string

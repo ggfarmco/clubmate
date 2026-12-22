@@ -1,30 +1,24 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
-	"time"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/tunnel"
+	"clubmate/plugins/internal/keychain"
 )
 
 const (
-	securityBin     = "/usr/bin/security"
 	keychainService = "Clubmate tunnel key"
 	keychainLabel   = "Clubmate relay key"
 	keyFileName     = "tunnel-key"
 	oldSuffix       = ".old"
-	securityTimeout = 30 * time.Second
-	securityMissing = 44
+	keyUnreadable   = "relay key not readable from the Keychain"
 )
 
 var errNoKey = errors.New("no relay key")
@@ -50,7 +44,7 @@ func newKeyStore(account string) keyStore {
 	if os.Getenv(testModeEnv) == "1" {
 		return fileStore{path: filepath.Join(pluginsdk.StateDir(), keyFileName)}
 	}
-	return keychainStore{bin: securityBin, account: account}
+	return keychainStore{bin: keychain.SecurityBin, account: account}
 }
 
 func loadOrCreateKey(ctx context.Context, ks keyStore) (*tunnel.Static, error) {
@@ -71,33 +65,16 @@ func loadOrCreateKey(ctx context.Context, ks keyStore) (*tunnel.Static, error) {
 	return tunnel.LoadStatic(b)
 }
 
-func decodeStoredKey(raw []byte) ([]byte, error) {
-	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
-	if err != nil || len(b) != tunnel.KeySize {
-		return nil, fmt.Errorf("relay key: stored value is not a %d-byte key", tunnel.KeySize)
-	}
-	return b, nil
-}
-
 func (k keychainStore) load(ctx context.Context) ([]byte, error) {
-	out, err := k.run(ctx, "find-generic-password", "-w")
-	if err != nil {
-		return nil, err
-	}
-	return decodeStoredKey(out)
+	return loadKey(ctx, k.item())
 }
 
 func (k keychainStore) save(ctx context.Context, key []byte) error {
-	_, err := k.run(ctx, "add-generic-password", "-U", "-l", quote(keychainLabel), "-w", quote(base64.StdEncoding.EncodeToString(key)))
-	return err
+	return k.item().Save(ctx, encodeKey(key))
 }
 
 func (k keychainStore) remove(ctx context.Context) error {
-	_, err := k.run(ctx, "delete-generic-password")
-	if errors.Is(err, errNoKey) {
-		return nil
-	}
-	return err
+	return k.item().Remove(ctx)
 }
 
 func (k keychainStore) old() keyStore {
@@ -105,69 +82,46 @@ func (k keychainStore) old() keyStore {
 	return k
 }
 
-func (k keychainStore) run(ctx context.Context, verb string, args ...string) ([]byte, error) {
-	line := append([]string{verb, "-s", quote(keychainService), "-a", quote(k.account)}, args...)
-	if k.keychain != "" {
-		line = append(line, quote(k.keychain))
-	}
-	ctx, cancel := context.WithTimeout(ctx, securityTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, k.bin, "-i")
-	cmd.Stdin = strings.NewReader(strings.Join(line, " ") + "\n")
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
-	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == securityMissing {
-		return nil, errNoKey
-	}
-	if err != nil {
-		return nil, fmt.Errorf("relay key not readable from the Keychain: %s", securityMessage(stderr.String(), err))
-	}
-	return stdout.Bytes(), nil
+func (k keychainStore) item() keychain.Item {
+	return keychain.Item{Bin: k.bin, Service: keychainService, Account: k.account, Label: keychainLabel, Keychain: k.keychain, Missing: errNoKey, Unreadable: keyUnreadable}
 }
 
-func securityMessage(stderr string, err error) string {
-	lines := strings.Split(strings.TrimSpace(stderr), "\n")
-	if msg := strings.TrimSpace(strings.TrimPrefix(lines[0], "security: ")); msg != "" {
-		return msg
-	}
-	return err.Error()
+func (f fileStore) load(ctx context.Context) ([]byte, error) {
+	return loadKey(ctx, f.file())
 }
 
-func quote(s string) string {
-	return strconv.Quote(s)
+func (f fileStore) save(ctx context.Context, key []byte) error {
+	return f.file().Save(ctx, encodeKey(key))
 }
 
-func (f fileStore) load(context.Context) ([]byte, error) {
-	raw, err := os.ReadFile(f.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, errNoKey
-	}
-	if err != nil {
-		return nil, err
-	}
-	return decodeStoredKey(raw)
-}
-
-func (f fileStore) remove(context.Context) error {
-	err := os.Remove(f.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
+func (f fileStore) remove(ctx context.Context) error {
+	return f.file().Remove(ctx)
 }
 
 func (f fileStore) old() keyStore {
 	return fileStore{path: f.path + oldSuffix}
 }
 
-func (f fileStore) save(_ context.Context, key []byte) error {
-	if err := os.MkdirAll(filepath.Dir(f.path), 0o700); err != nil {
-		return err
+func (f fileStore) file() keychain.File {
+	return keychain.File{Path: f.path, Missing: errNoKey}
+}
+
+func loadKey(ctx context.Context, from keychain.Store) ([]byte, error) {
+	stored, err := from.Load(ctx)
+	if err != nil {
+		return nil, err
 	}
-	tmp := f.path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(base64.StdEncoding.EncodeToString(key)), 0o600); err != nil {
-		return err
+	return decodeStoredKey(stored)
+}
+
+func encodeKey(key []byte) string {
+	return base64.StdEncoding.EncodeToString(key)
+}
+
+func decodeStoredKey(stored string) ([]byte, error) {
+	b, err := base64.StdEncoding.DecodeString(stored)
+	if err != nil || len(b) != tunnel.KeySize {
+		return nil, fmt.Errorf("relay key: stored value is not a %d-byte key", tunnel.KeySize)
 	}
-	return os.Rename(tmp, f.path)
+	return b, nil
 }

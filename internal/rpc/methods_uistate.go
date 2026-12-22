@@ -14,6 +14,7 @@ import (
 
 	"clubmate/internal/workspace"
 	"clubmate/pkg/contract"
+	"clubmate/pkg/lists"
 )
 
 const (
@@ -123,7 +124,7 @@ func (s *Server) uiStateMethods() map[string]handlerFunc {
 				return empty{}, err
 			}
 			s.setScreen(connFrom(ctx), contract.UIScreen{
-				Workspace: p.WorkspaceID, Section: section, OnScreen: nonNil(p.OnScreen), Behind: p.Behind, Keys: p.Keys,
+				Workspace: p.WorkspaceID, Section: section, OnScreen: lists.NonNil(p.OnScreen), Behind: p.Behind, Keys: p.Keys,
 				Split: p.Split, ScratchRoot: p.ScratchRoot, ScratchSession: p.ScratchSession, Typing: p.Typing,
 				Views: p.Views, ViewsBehind: p.ViewsBehind, ViewsKeys: p.ViewsKeys,
 			})

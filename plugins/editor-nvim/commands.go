@@ -16,6 +16,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/tuihost"
 )
@@ -40,13 +41,6 @@ var (
 	shaPattern        = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 )
 
-type openArgs struct {
-	Path  string `json:"path"`
-	Line  int    `json:"line"`
-	Col   int    `json:"col"`
-	Focus bool   `json:"focus"`
-}
-
 type diffviewArgs struct {
 	Cwd     string      `json:"cwd"`
 	Rev     string      `json:"rev"`
@@ -65,13 +59,6 @@ type terminalArgs struct {
 	Quiet bool   `json:"quiet,omitempty"`
 }
 
-type selectionResult struct {
-	Path      string `json:"path" msgpack:"path"`
-	StartLine int    `json:"startLine" msgpack:"startLine"`
-	EndLine   int    `json:"endLine" msgpack:"endLine"`
-	Text      string `json:"text" msgpack:"text"`
-}
-
 func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
 	name := strings.TrimPrefix(cmd.ID, h.PluginID()+".")
 	if a.host.IsDeleted(cmd.WorkspaceID) {
@@ -82,7 +69,7 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 	}
 	switch name {
 	case "open":
-		var args openArgs
+		var args editorapi.OpenArgs
 		if err := json.Unmarshal(cmd.Args, &args); err != nil {
 			return nil, fmt.Errorf("open args: %w", err)
 		}
@@ -153,7 +140,7 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 	return nil, fmt.Errorf("%w: %q", errUnknownCommand, cmd.ID)
 }
 
-func (a *app) open(ctx context.Context, h *pluginsdk.Host, workspaceID string, args openArgs) error {
+func (a *app) open(ctx context.Context, h *pluginsdk.Host, workspaceID string, args editorapi.OpenArgs) error {
 	if args.Path == "" {
 		return errNoPath
 	}

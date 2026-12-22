@@ -101,7 +101,7 @@ type trialReply struct {
 
 func boardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args boardWriteArgs) (any, error) {
 	switch cmd.Via {
-	case "", viaRemote, viaCore:
+	case "", pluginsdk.ViaRemote, pluginsdk.ViaCore:
 	default:
 		return nil, errPluginBoard
 	}

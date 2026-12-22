@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -142,10 +143,10 @@ func TestDoneCardGetsOneTeamRetroAndOneRowThatOpensTheCard(t *testing.T) {
 	}, waitFor)
 	e.restart()
 	testutil.Never(t, func() bool { return len(e.host.posted()) > 1 }, quietTime)
-	assert.Equal(t, []hostPost{{Method: "notify.post", Params: map[string]any{
-		"workspaceId": testWS, "title": "Factory", "kind": "info",
-		"message": "Nothing to do: the agents updated 2 memory notes after card #1 Ship it",
-		"open":    map[string]string{"section": "factory", "page": "card:" + c.ID},
+	assert.Equal(t, []hostPost{{Method: "notify.post", Params: contract.Notification{
+		WorkspaceID: testWS, Title: "Factory", Kind: "info",
+		Message: "Nothing to do: the agents updated 2 memory notes after card #1 Ship it",
+		Open:    &contract.NotificationOpen{Section: "factory", Page: "card:" + c.ID},
 	}}}, e.host.posted())
 }
 

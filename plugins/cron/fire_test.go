@@ -14,8 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentpick"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -51,7 +53,7 @@ func testApp(now *time.Time, run func(context.Context, automation.CommandRequest
 	a.now = func() time.Time { return *now }
 	a.runCommand = run
 	a.render = func(context.Context, string) error { return nil }
-	a.registry.Notify = func(context.Context, automation.NotifyRequest) error { return nil }
+	a.registry.Notify = func(context.Context, contract.Notification) error { return nil }
 	for _, j := range jobs {
 		a.jobs[j.ID] = j
 		st.jobs[j.ID] = true
@@ -74,7 +76,7 @@ func TestInFlightJobIsSkipped(t *testing.T) {
 	var calls atomic.Int32
 	started, release := make(chan struct{}), make(chan struct{})
 	a, _ := testApp(&now, blockingRun(&calls, started, release),
-		&Job{ID: "cj_1", Command: "notify.post", Enabled: true, Schedule: Schedule{Every: "1m"}, Missed: "skip", NextRun: now})
+		&Job{Item: automation.Item{ID: "cj_1", Command: "notify.post", Enabled: true}, Schedule: Schedule{Every: "1m"}, Missed: "skip", NextRun: now})
 
 	a.tick(t.Context())
 	<-started
@@ -96,7 +98,7 @@ func TestStartedOneShotLeavesStore(t *testing.T) {
 	var calls atomic.Int32
 	started, release := make(chan struct{}), make(chan struct{})
 	a, st := testApp(&now, blockingRun(&calls, started, release),
-		&Job{ID: "cj_1", Command: "notify.post", Enabled: true, Schedule: Schedule{At: now}, Missed: "once", NextRun: now})
+		&Job{Item: automation.Item{ID: "cj_1", Command: "notify.post", Enabled: true}, Schedule: Schedule{At: now}, Missed: "once", NextRun: now})
 
 	a.tick(t.Context())
 	<-started
@@ -111,9 +113,9 @@ func TestStartedOneShotLeavesStore(t *testing.T) {
 func TestPruneDropsJobsOfDeletedWorkspaces(t *testing.T) {
 	now := time.Date(2026, 10, 30, 15, 0, 0, 0, time.UTC)
 	a, st := testApp(&now, nil,
-		&Job{ID: "cj_live", Workspace: "prj_live"},
-		&Job{ID: "cj_gone", Workspace: "prj_gone"},
-		&Job{ID: "cj_app"})
+		&Job{Item: automation.Item{ID: "cj_live", Workspace: "prj_live"}},
+		&Job{Item: automation.Item{ID: "cj_gone", Workspace: "prj_gone"}},
+		&Job{Item: automation.Item{ID: "cj_app"}})
 	a.workspaces = func(context.Context) ([]pluginsdk.Workspace, error) {
 		return []pluginsdk.Workspace{{ID: "prj_live"}}, nil
 	}
@@ -128,8 +130,14 @@ func TestDeletedWorkspaceForgetsSentReminders(t *testing.T) {
 	now := time.Date(2026, 10, 30, 15, 0, 0, 0, time.UTC)
 	run := func(context.Context, automation.CommandRequest) (json.RawMessage, error) { return nil, nil }
 	a, _ := testApp(&now, run, &Job{
-		ID: "cj_1", Workspace: "prj_1", Enabled: true, Owner: "agt_1", Command: "agents.prompt",
-		Args:     json.RawMessage(`{"session":"agt_1","text":"check"}`),
+		Item: automation.Item{
+			ID:        "cj_1",
+			Workspace: "prj_1",
+			Enabled:   true,
+			Owner:     "agt_1",
+			Command:   "agents.prompt",
+			Args:      json.RawMessage(`{"session":"agt_1","text":"check"}`),
+		},
 		Schedule: Schedule{At: now.Add(time.Hour)},
 	})
 	close(a.ready)
@@ -149,12 +157,12 @@ func TestDeletedWorkspaceForgetsSentReminders(t *testing.T) {
 func TestReconcileDropsJobsOfGoneOwners(t *testing.T) {
 	now := time.Date(2026, 10, 30, 15, 0, 0, 0, time.UTC)
 	a, st := testApp(&now, nil,
-		&Job{ID: "cj_closed", Workspace: "prj_1", Owner: "agt_closed"},
-		&Job{ID: "cj_absent", Workspace: "prj_1", Owner: "agt_absent"},
-		&Job{ID: "cj_live", Workspace: "prj_1", Owner: "agt_live"},
-		&Job{ID: "cj_free", Workspace: "prj_1"})
-	a.sessions = func(context.Context, string) ([]agentSession, error) {
-		return []agentSession{{ID: "agt_closed", Status: "closed"}, {ID: "agt_live"}}, nil
+		&Job{Item: automation.Item{ID: "cj_closed", Workspace: "prj_1", Owner: "agt_closed"}},
+		&Job{Item: automation.Item{ID: "cj_absent", Workspace: "prj_1", Owner: "agt_absent"}},
+		&Job{Item: automation.Item{ID: "cj_live", Workspace: "prj_1", Owner: "agt_live"}},
+		&Job{Item: automation.Item{ID: "cj_free", Workspace: "prj_1"}})
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_closed", Status: "closed"}, {ID: "agt_live"}}, nil
 	}
 
 	a.registry.ReconcileAll(t.Context())
@@ -171,9 +179,9 @@ func TestSkippedOneShotRetries(t *testing.T) {
 	a, st := testApp(&now, func(context.Context, automation.CommandRequest) (json.RawMessage, error) {
 		calls.Add(1)
 		return json.RawMessage(`{}`), nil
-	}, &Job{ID: "cj_1", Command: "agents.prompt", Args: json.RawMessage(`{"session":"agt_1"}`), Enabled: true, Schedule: Schedule{At: now}, Missed: "skip", NextRun: now})
-	a.sessions = func(context.Context, string) ([]agentSession, error) {
-		return []agentSession{{ID: "agt_1", Status: status}}, nil
+	}, &Job{Item: automation.Item{ID: "cj_1", Command: "agents.prompt", Args: json.RawMessage(`{"session":"agt_1"}`), Enabled: true}, Schedule: Schedule{At: now}, Missed: "skip", NextRun: now})
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
+		return []agentsapi.Session{{ID: "agt_1", Status: status}}, nil
 	}
 
 	a.tick(t.Context())
@@ -197,11 +205,11 @@ func TestSkippedOneShotRetries(t *testing.T) {
 func TestAgentsCallDoesNotBlockScheduler(t *testing.T) {
 	now := time.Date(2026, 10, 30, 15, 0, 0, 0, time.UTC)
 	entered, release := make(chan struct{}), make(chan struct{})
-	a, _ := testApp(&now, nil, &Job{ID: "cj_1", Workspace: "prj_1", Command: "notify.post", Enabled: true, Schedule: Schedule{Every: "1m"}, Owner: "agt_child", NextRun: now.Add(time.Minute)})
-	a.sessions = func(context.Context, string) ([]agentSession, error) {
+	a, _ := testApp(&now, nil, &Job{Item: automation.Item{ID: "cj_1", Workspace: "prj_1", Command: "notify.post", Enabled: true, Owner: "agt_child"}, Schedule: Schedule{Every: "1m"}, NextRun: now.Add(time.Minute)})
+	a.sessions = func(context.Context, string) ([]agentsapi.Session, error) {
 		close(entered)
 		<-release
-		return []agentSession{{ID: "agt_child", ParentSession: "agt_parent"}}, nil
+		return []agentsapi.Session{{ID: "agt_child", ParentSession: "agt_parent"}}, nil
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -238,8 +246,8 @@ func TestAgentEventCannotChangeAUsersJob(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a, _ := testApp(&now, nil, &Job{ID: "cj_1", Workspace: "prj_1", Command: agentNewCommand, Args: json.RawMessage(`{"prompt":"Audit"}`), Enabled: true, Schedule: Schedule{Every: "1h"}, NextRun: now.Add(time.Hour)})
-			a.sessions = func(context.Context, string) ([]agentSession, error) { return nil, nil }
+			a, _ := testApp(&now, nil, &Job{Item: automation.Item{ID: "cj_1", Workspace: "prj_1", Command: agentNewCommand, Args: json.RawMessage(`{"prompt":"Audit"}`), Enabled: true}, Schedule: Schedule{Every: "1h"}, NextRun: now.Add(time.Hour)})
+			a.sessions = func(context.Context, string) ([]agentsapi.Session, error) { return nil, nil }
 			close(a.ready)
 			tt.ev.WorkspaceID, tt.ev.Agent, tt.ev.Caller = "prj_1", true, "agt_1"
 

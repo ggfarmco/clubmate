@@ -95,12 +95,18 @@ func plausible(heard, text string) bool {
 }
 
 func startCleaner(d dictionary) cleaner {
+	return startStreamCleaner(cleanPrompt(d), "")
+}
+
+func startStreamCleaner(prompt, tag string) cleaner {
 	claude, err := claudecli.Find()
 	if err != nil {
 		return &claudeCleaner{err: err}
 	}
-	cmd := claudecli.Command(context.Background(), claude, claudecli.Haiku, cleanPrompt(d), "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
-	return newClaudeCleaner(cmd)
+	cmd := claudecli.Command(context.Background(), claude, claudecli.Haiku, prompt, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+	c := newClaudeCleaner(cmd)
+	c.tag = tag
+	return c
 }
 
 func newClaudeCleaner(cmd *exec.Cmd) *claudeCleaner {

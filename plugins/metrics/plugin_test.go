@@ -17,6 +17,7 @@ import (
 
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/metrics"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -31,7 +32,7 @@ type fakeCore struct {
 	stored   map[string]json.RawMessage
 	pages    []map[string]string
 	ended    []string
-	notices  []notice
+	notices  []contract.Notification
 	failPage error
 }
 
@@ -107,7 +108,7 @@ func (c *fakeCore) readMacs(day string, out any) error {
 }
 
 func (c *fakeCore) Call(_ context.Context, _ string, params, _ any) error {
-	c.notices = append(c.notices, params.(notice))
+	c.notices = append(c.notices, params.(contract.Notification))
 	return nil
 }
 
@@ -187,9 +188,9 @@ func TestOneNoticeForOneSlowdown(t *testing.T) {
 	}
 
 	assert.Equal(t, []string{"No clear change", "Slower: session switch", "Still slow: sessions", "Still slow: sessions", "Still slow: sessions", "Still slow: sessions"}, f.summaries())
-	assert.Equal(t, []notice{{
+	assert.Equal(t, []contract.Notification{{
 		WorkspaceID: "ws_1", Title: "Switching sessions is slower", Message: "Loaded session: 84\u00a0ms → 185\u00a0ms, since 0.0.223", Kind: "info", Quiet: true,
-		Open: map[string]string{"section": "wiki", "page": "app/speed.md"},
+		Open: &contract.NotificationOpen{Section: "wiki", Page: "app/speed.md"},
 	}}, f.core.notices)
 }
 
@@ -309,7 +310,7 @@ func TestOnlyTheUserChangesTheReport(t *testing.T) {
 	assert.Empty(t, f.core.stored)
 
 	require.NoError(t, f.set())
-	_, err := f.command(t.Context(), pluginsdk.CommandRun{ID: "metrics.report.off", Via: viaCore})
+	_, err := f.command(t.Context(), pluginsdk.CommandRun{ID: "metrics.report.off", Via: pluginsdk.ViaCore})
 	require.NoError(t, err)
 	f.reportOf(4)
 	f.restart()

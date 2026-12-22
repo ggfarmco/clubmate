@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/editorroot"
 	"clubmate/plugins/internal/tuihost"
 )
@@ -20,7 +20,6 @@ const (
 	mainSlot           = "editor-nvim.main"
 	statusSlot         = "editor-nvim.status"
 	reviewSlot         = "editor-nvim.review"
-	reviewTopic        = "editor-nvim.review"
 	currentReviewTopic = "editor-nvim.review.current"
 	closedTopic        = "editor-nvim.closed"
 	sessionTitle       = "nvim"
@@ -44,10 +43,10 @@ type app struct {
 	reviews          map[string]*review
 	reviewSel        map[string]string
 	reviewLayouts    map[string]string
-	reviewPublished  map[string]reviewPayload
+	reviewPublished  map[string]editorapi.Review
 	tabMu            sync.Mutex
 	reviewTabs       map[string]editorTab
-	currentSent      map[string]currentReview
+	currentSent      map[string]editorapi.CurrentReview
 	reviewSeq        int
 	reviewWatched    map[*client]bool
 	reviewStatusHint func(workspaceID string)
@@ -64,9 +63,9 @@ func main() {
 		reviews:         map[string]*review{},
 		reviewSel:       map[string]string{},
 		reviewLayouts:   map[string]string{},
-		reviewPublished: map[string]reviewPayload{},
+		reviewPublished: map[string]editorapi.Review{},
 		reviewTabs:      map[string]editorTab{},
-		currentSent:     map[string]currentReview{},
+		currentSent:     map[string]editorapi.CurrentReview{},
 		reviewWatched:   map[*client]bool{},
 		reviewDBDelay:   reviewDBDelay,
 	}
@@ -160,5 +159,5 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 }
 
 func logError(what string, err error) {
-	fmt.Fprintln(os.Stderr, "editor-nvim:", what+":", err)
+	pluginsdk.LogError("editor-nvim", what, err)
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"clubmate/internal/schema"
+	"clubmate/pkg/contract"
 )
 
 const (
@@ -125,7 +126,7 @@ func (s *Server) browserHandoffNotify(ctx context.Context, workspaceID, owner st
 		Reason string `json:"reason"`
 	}
 	_ = json.Unmarshal(args, &a)
-	note := notifyParams{WorkspaceID: workspaceID, Title: "Browser needs you", Message: a.Reason, Kind: "needs-input"}
+	note := contract.Notification{WorkspaceID: workspaceID, Title: "Browser needs you", Message: a.Reason, Kind: "needs-input"}
 	if notifySessionPattern.MatchString(owner) {
 		note.Session = owner
 	}

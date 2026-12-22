@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/plugins/internal/gitrepo"
 )
 
 func TestWriteThenSearchFindsFact(t *testing.T) {
@@ -95,7 +96,7 @@ func TestSearchQueryWithFTSSyntaxIsPlainWords(t *testing.T) {
 
 func TestWorktreeSessionSeesRepoFacts(t *testing.T) {
 	a := newTestApp(t)
-	a.repoOf = primaryRepo
+	a.repoOf = gitrepo.Primary
 	a.enginePlugin()
 	repo := newRepo(t)
 	tree := filepath.Join(repo, ".worktrees", "x")

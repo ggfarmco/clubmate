@@ -8,13 +8,15 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"clubmate/pkg/contract"
 )
 
 func phoneReportParams(requestID string) map[string]any {
 	return map[string]any{"requestId": requestID, "text": "can't connect", "device": "Someone else", "model": "Fake", "appVersion": "0.0.71", "mac": true, "files": []map[string]any{{"name": "phone/events.log", "data": []byte("12:00 offline")}}}
 }
 
-func (b *fakeBackend) SubmitReport(_ context.Context, p submitReport) (string, error) {
+func (b *fakeBackend) SubmitReport(_ context.Context, p contract.PhoneReport) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.reports = append(b.reports, p)
@@ -24,10 +26,10 @@ func (b *fakeBackend) SubmitReport(_ context.Context, p submitReport) (string, e
 	return "rpt_" + strconv.Itoa(len(b.reports)), nil
 }
 
-func (b *fakeBackend) submitted() []submitReport {
+func (b *fakeBackend) submitted() []contract.PhoneReport {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return append([]submitReport(nil), b.reports...)
+	return append([]contract.PhoneReport(nil), b.reports...)
 }
 
 func TestReportIsDedupedByRequestID(t *testing.T) {

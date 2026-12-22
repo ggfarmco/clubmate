@@ -19,6 +19,8 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/hooks/claudehooks"
+	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/hookrun"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -46,7 +48,7 @@ type fakeHost struct {
 	folders  []string
 	handlers map[string]func(args json.RawMessage) (any, error)
 	calls    []call
-	posted   []notifyRequest
+	posted   []contract.Notification
 	approve  error
 	rendered map[string]sdui.Node
 }
@@ -148,7 +150,7 @@ func (f *fakeHost) Call(_ context.Context, method string, params, _ any) error {
 		return errors.New("unknown method")
 	}
 	raw, _ := json.Marshal(params)
-	var req notifyRequest
+	var req contract.Notification
 	_ = json.Unmarshal(raw, &req)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -181,9 +183,9 @@ func newFixture(t *testing.T) *fixture {
 	config, project := t.TempDir(), t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", config)
 	h := newFakeHost(project)
-	h.handlers[cmdBuiltin] = func(json.RawMessage) (any, error) { return []builtinHook{}, nil }
+	h.handlers[cmdBuiltin] = func(json.RawMessage) (any, error) { return []agentsapi.BuiltinHook{}, nil }
 	h.handlers[cmdHooksState] = func(json.RawMessage) (any, error) {
-		return gitState{Repo: project, Changed: []string{}, Scripts: []gitScript{}}, nil
+		return gitapi.HooksState{Repo: project, Changed: []string{}, Scripts: []gitapi.HookScript{}}, nil
 	}
 	h.handlers["triggers.list"] = func(json.RawMessage) (any, error) { return triggerList{Triggers: []trigger{}}, nil }
 	a := &app{h: h, stateDir: t.TempDir(), managed: ""}
@@ -280,7 +282,7 @@ func (f *fixture) saveMac(event, text string) string {
 
 func (f *fixture) runLocal(event, dir string) localResult {
 	f.t.Helper()
-	out, err := f.run(pluginsdk.CommandRun{ID: cmdRunLocal, Via: gitPlugin}, localArgs{Workspace: testWorkspace, Event: event, Dir: dir, Env: map[string]string{"CLUBMATE_HOOK_EVENT": event, "OTHER": "x"}})
+	out, err := f.run(pluginsdk.CommandRun{ID: cmdRunLocal, Via: gitPlugin}, gitapi.LocalHookArgs{Workspace: testWorkspace, Event: event, Dir: dir, Env: map[string]string{"CLUBMATE_HOOK_EVENT": event, "OTHER": "x"}})
 	require.NoError(f.t, err)
 	return out.(localResult)
 }
@@ -345,7 +347,7 @@ func TestRunLocalRefusesNonGitCaller(t *testing.T) {
 	f := newFixture(t)
 	f.saveMac(eventTurn, "echo x > marker")
 	dir := t.TempDir()
-	args := localArgs{Workspace: testWorkspace, Event: eventTurn, Dir: dir}
+	args := gitapi.LocalHookArgs{Workspace: testWorkspace, Event: eventTurn, Dir: dir}
 	for _, c := range []pluginsdk.CommandRun{{}, {Via: "cron"}, {Via: gitPlugin, Agent: true, Caller: "agt_1"}} {
 		c.ID = cmdRunLocal
 		_, err := f.run(c, args)
@@ -447,10 +449,10 @@ func TestListShowsRepoScriptsAndWhatNeedsTrust(t *testing.T) {
 	script := filepath.Join(f.project, ".clubmate", "hooks", "turn-ended.sh")
 	require.NoError(t, os.MkdirAll(filepath.Dir(script), 0o700))
 	require.NoError(t, os.WriteFile(script, []byte("echo turn\n"), 0o600))
-	last := &lastRun{At: time.Now().UTC(), Status: statusFailed, Tail: "boom"}
+	last := &gitapi.HookRun{At: time.Now().UTC(), Status: statusFailed, Tail: "boom"}
 	f.h.handlers[cmdHooksState] = func(json.RawMessage) (any, error) {
-		return gitState{Repo: f.project, NeedsTrust: true, Changed: []string{".clubmate/hooks/turn-ended.sh"},
-			Scripts: []gitScript{{Event: eventTurn, Path: ".clubmate/hooks/turn-ended.sh", LastRun: last}}}, nil
+		return gitapi.HooksState{Repo: f.project, NeedsTrust: true, Changed: []string{".clubmate/hooks/turn-ended.sh"},
+			Scripts: []gitapi.HookScript{{Event: eventTurn, Path: ".clubmate/hooks/turn-ended.sh", LastRun: last}}}, nil
 	}
 
 	reply := f.list()
@@ -530,7 +532,7 @@ func TestOnlyTheOwnerOfAnEventRunsItsScript(t *testing.T) {
 	}
 	_, err := f.run(pluginsdk.CommandRun{ID: cmdRunSecret, Via: secretsPlugin}, secretsapi.HookRun{Workspace: testWorkspace, Event: eventTurn})
 	assert.ErrorIs(t, err, errOtherEvent)
-	_, err = f.run(pluginsdk.CommandRun{ID: cmdRunLocal, Via: gitPlugin}, localArgs{Workspace: testWorkspace, Event: eventSecretAsked, Dir: dir})
+	_, err = f.run(pluginsdk.CommandRun{ID: cmdRunLocal, Via: gitPlugin}, gitapi.LocalHookArgs{Workspace: testWorkspace, Event: eventSecretAsked, Dir: dir})
 	assert.ErrorIs(t, err, errSecretEvent)
 	assert.NoFileExists(t, filepath.Join(dir, "ran"))
 }

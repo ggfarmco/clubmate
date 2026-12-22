@@ -13,6 +13,7 @@ import (
 	"clubmate/internal/sdui"
 	"clubmate/internal/session"
 	"clubmate/internal/workspace"
+	"clubmate/pkg/lists"
 )
 
 const (
@@ -181,7 +182,7 @@ func (s *Server) diagnosticsWorkspaces(ctx context.Context, only string) ([]diag
 		if only != "" && p.ID != only {
 			continue
 		}
-		out = append(out, diagnosticsWorkspace{ID: p.ID, Name: p.Name, Folders: nonNil(p.Folders)})
+		out = append(out, diagnosticsWorkspace{ID: p.ID, Name: p.Name, Folders: lists.NonNil(p.Folders)})
 	}
 	return out, nil
 }

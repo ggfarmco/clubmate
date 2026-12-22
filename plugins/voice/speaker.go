@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"sync"
 	"time"
 )
@@ -432,20 +431,7 @@ func splitLines(b []byte) [][]byte {
 }
 
 func ttsCommand() (*exec.Cmd, error) {
-	uv, err := findUV()
-	if err != nil {
-		return nil, err
-	}
-	dir := os.Getenv(speakerTTSDirEnv)
-	if dir == "" {
-		exe, err := os.Executable()
-		if err != nil {
-			return nil, err
-		}
-		dir = filepath.Join(filepath.Dir(exe), "tts")
-	}
-	engine := cmp.Or(os.Getenv(speakerEngineEnv), speakerEngineReal)
-	return exec.Command(uv, "run", "--script", filepath.Join(dir, "server.py"), "--engine", engine), nil
+	return engineCommand("tts", speakerTTSDirEnv, cmp.Or(os.Getenv(speakerEngineEnv), speakerEngineReal))
 }
 
 func clip(s string, n int) string {

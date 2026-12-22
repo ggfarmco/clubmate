@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -27,7 +28,7 @@ type backend interface {
 	UIFrameAck(ctx context.Context, sub string, rev int64) error
 	UIAct(ctx context.Context, p uiActCall) (json.RawMessage, error)
 	UIWindow(ctx context.Context, p uiWindowCall) (json.RawMessage, error)
-	SubmitReport(ctx context.Context, p submitReport) (string, error)
+	SubmitReport(ctx context.Context, p contract.PhoneReport) (string, error)
 }
 
 type kvStore interface {
@@ -46,12 +47,6 @@ type commandInfo struct {
 
 type hostBackend struct {
 	host *pluginsdk.Host
-}
-
-type busReadParams struct {
-	Pattern string `json:"pattern"`
-	After   int64  `json:"after"`
-	Limit   int    `json:"limit"`
 }
 
 type seqResult struct {
@@ -80,7 +75,7 @@ func (b hostBackend) Workspaces(ctx context.Context) ([]pluginsdk.Workspace, err
 
 func (b hostBackend) Events(ctx context.Context, after int64) ([]pluginsdk.Event, error) {
 	var out []pluginsdk.Event
-	err := b.host.Call(ctx, "bus.read", busReadParams{Pattern: busPattern, After: after, Limit: busPageSize}, &out)
+	err := b.host.Call(ctx, "bus.read", contract.ReadBusParams{Pattern: busPattern, After: after, Limit: busPageSize}, &out)
 	return out, err
 }
 
@@ -146,7 +141,7 @@ func (b hostBackend) UIWindow(ctx context.Context, p uiWindowCall) (json.RawMess
 	return out, err
 }
 
-func (b hostBackend) SubmitReport(ctx context.Context, p submitReport) (string, error) {
+func (b hostBackend) SubmitReport(ctx context.Context, p contract.PhoneReport) (string, error) {
 	var out phoneReportResult
 	err := b.host.Call(ctx, reportSubmitMethod, p, &out)
 	return out.ID, err

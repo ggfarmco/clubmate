@@ -15,6 +15,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/editorroot"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/plural"
@@ -39,7 +40,7 @@ func (a *app) offer(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 	return h.RunCommand(ctx, contract.CommandAgentsOffer, cmd.WorkspaceID, req, nil)
 }
 
-func (a *app) offerOpen(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun, args openArgs) (any, error) {
+func (a *app) offerOpen(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun, args editorapi.OpenArgs) (any, error) {
 	if args.Path == "" {
 		return nil, errNoPath
 	}

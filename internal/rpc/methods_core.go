@@ -18,6 +18,7 @@ import (
 	"clubmate/internal/workspace"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
+	"clubmate/pkg/lists"
 )
 
 const (
@@ -33,15 +34,6 @@ const (
 )
 
 var ownerPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
-
-type idParams struct {
-	ID string `json:"id"`
-}
-
-type createWorkspaceParams struct {
-	Name  string   `json:"name"`
-	Repos []string `json:"repos"`
-}
 
 type renameParams struct {
 	ID   string `json:"id"`
@@ -61,29 +53,6 @@ type workspaceOpenResult struct {
 type workspaceHomeResult struct {
 	ID      string `json:"id"`
 	Clients int    `json:"clients"`
-}
-
-type addRepoParams struct {
-	ID       string `json:"id"`
-	Path     string `json:"path"`
-	AddedBy  string `json:"addedBy"`
-	AddedAfk bool   `json:"addedAfk"`
-}
-
-type folderParams struct {
-	ID   string `json:"id"`
-	Path string `json:"path"`
-}
-
-type worktreeSetParams struct {
-	ID   string `json:"id"`
-	Repo string `json:"repo"`
-	Path string `json:"path"`
-}
-
-type listSessionsParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Owner       string `json:"owner"`
 }
 
 type sessionSendParams struct {
@@ -109,10 +78,6 @@ type openResult struct {
 	Clients int `json:"clients"`
 }
 
-type killResult struct {
-	Killed []int `json:"killed"`
-}
-
 func (s *Server) coreMethods() map[string]handlerFunc {
 	svc := s.svc
 	return map[string]handlerFunc{
@@ -120,38 +85,38 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 			return pingResult{Version: buildinfo.String(), PID: os.Getpid(), SessionProtocol: sessionhost.Protocol, Flavor: buildinfo.Flavor}, nil
 		}),
 		"core.shutdown": method(s.shutdownCore),
-		"workspace.create": method(func(ctx context.Context, p createWorkspaceParams) (workspace.Workspace, error) {
+		"workspace.create": method(func(ctx context.Context, p contract.CreateWorkspaceParams) (workspace.Workspace, error) {
 			return svc.CreateWorkspace(ctx, p.Name, p.Repos)
 		}),
 		"workspace.list": method(func(ctx context.Context, _ empty) ([]workspace.Workspace, error) {
 			list, err := svc.ListWorkspaces(ctx)
-			return nonNil(list), err
+			return lists.NonNil(list), err
 		}),
-		"workspace.get": method(func(ctx context.Context, p idParams) (workspace.Workspace, error) {
+		"workspace.get": method(func(ctx context.Context, p contract.IDParams) (workspace.Workspace, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
 				return workspace.Workspace{}, err
 			}
 			return svc.GetWorkspace(ctx, p.ID)
 		}),
-		"workspace.folder.add": method(func(ctx context.Context, p addRepoParams) (workspace.Workspace, error) {
+		"workspace.folder.add": method(func(ctx context.Context, p contract.AddFolderParams) (workspace.Workspace, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
 				return workspace.Workspace{}, err
 			}
 			return svc.AddRepo(ctx, p.ID, p.Path, contract.FolderMeta{AddedBy: p.AddedBy, AddedAfk: p.AddedAfk})
 		}),
-		"workspace.folder.remove": method(func(ctx context.Context, p folderParams) (workspace.Workspace, error) {
+		"workspace.folder.remove": method(func(ctx context.Context, p contract.FolderParams) (workspace.Workspace, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
 				return workspace.Workspace{}, err
 			}
 			return svc.RemoveFolder(ctx, p.ID, p.Path)
 		}),
-		"workspace.folder.seen": method(func(ctx context.Context, p folderParams) (workspace.Workspace, error) {
+		"workspace.folder.seen": method(func(ctx context.Context, p contract.FolderParams) (workspace.Workspace, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
 				return workspace.Workspace{}, err
 			}
 			return svc.MarkFolderSeen(ctx, p.ID, p.Path)
 		}),
-		"workspace.delete": method(func(ctx context.Context, p idParams) (empty, error) {
+		"workspace.delete": method(func(ctx context.Context, p contract.IDParams) (empty, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
 				return empty{}, err
 			}
@@ -174,19 +139,19 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 		"workspace.show": method(s.workspaceShow),
 		"workspace.open": method(s.workspaceOpen),
 		"workspace.home": method(s.workspaceHome),
-		"workspace.touch": method(func(ctx context.Context, p idParams) (empty, error) {
+		"workspace.touch": method(func(ctx context.Context, p contract.IDParams) (empty, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
 				return empty{}, err
 			}
 			return empty{}, svc.TouchWorkspace(ctx, p.ID)
 		}),
-		"workspace.worktree.set": method(func(ctx context.Context, p worktreeSetParams) (workspace.Workspace, error) {
+		"workspace.worktree.set": method(func(ctx context.Context, p contract.SetWorktreeParams) (workspace.Workspace, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
 				return workspace.Workspace{}, err
 			}
 			return svc.SetWorktree(ctx, p.ID, p.Repo, p.Path)
 		}),
-		"workspace.worktree.check": method(func(ctx context.Context, p idParams) (workspace.Workspace, error) {
+		"workspace.worktree.check": method(func(ctx context.Context, p contract.IDParams) (workspace.Workspace, error) {
 			if err := requireID(workspacePrefix, p.ID); err != nil {
 				return workspace.Workspace{}, err
 			}
@@ -200,7 +165,7 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 			p.Owner = CallerFrom(ctx).PluginID
 			return svc.CreateSession(ctx, p)
 		}),
-		"session.list": method(func(ctx context.Context, p listSessionsParams) ([]session.Session, error) {
+		"session.list": method(func(ctx context.Context, p contract.ListSessionsParams) ([]session.Session, error) {
 			if err := optionalID(workspacePrefix, p.WorkspaceID); err != nil {
 				return nil, err
 			}
@@ -208,15 +173,15 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 				return nil, &jsonrpc2.Error{Code: codeInvalidParams, Message: fmt.Sprintf("invalid owner: %q", p.Owner)}
 			}
 			list, err := svc.ListSessions(ctx, session.ListFilter{WorkspaceID: p.WorkspaceID, Owner: p.Owner})
-			return nonNil(list), err
+			return lists.NonNil(list), err
 		}),
-		"session.get": method(func(ctx context.Context, p idParams) (session.Session, error) {
+		"session.get": method(func(ctx context.Context, p contract.IDParams) (session.Session, error) {
 			if err := requireID(session.IDPrefix, p.ID); err != nil {
 				return session.Session{}, err
 			}
 			return svc.GetSession(ctx, p.ID)
 		}),
-		"session.kill": method(func(ctx context.Context, p idParams) (empty, error) {
+		"session.kill": method(func(ctx context.Context, p contract.IDParams) (empty, error) {
 			if err := requireID(session.IDPrefix, p.ID); err != nil {
 				return empty{}, err
 			}
@@ -237,7 +202,7 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 			}
 			return svc.ReadSession(ctx, p.ID, p.Bytes, p.Raw)
 		}),
-		"session.remove": method(func(ctx context.Context, p idParams) (empty, error) {
+		"session.remove": method(func(ctx context.Context, p contract.IDParams) (empty, error) {
 			if err := requireID(session.IDPrefix, p.ID); err != nil {
 				return empty{}, err
 			}
@@ -252,19 +217,19 @@ func (s *Server) coreMethods() map[string]handlerFunc {
 			}
 			nodes, err := svc.ProcessTree(ctx, f)
 			for i := range nodes {
-				nodes[i].Process.Args = nonNil(svc.ProcessArgs(nodes[i].Process))
+				nodes[i].Process.Args = lists.NonNil(svc.ProcessArgs(nodes[i].Process))
 			}
-			return nonNil(nodes), err
+			return lists.NonNil(nodes), err
 		}),
-		"process.kill": method(func(ctx context.Context, p core.KillRequest) (killResult, error) {
+		"process.kill": method(func(ctx context.Context, p core.KillRequest) (contract.KillResult, error) {
 			if err := optionalGroupID(p.SessionID); err != nil {
-				return killResult{}, err
+				return contract.KillResult{}, err
 			}
 			if err := optionalID(workspacePrefix, p.WorkspaceID); err != nil {
-				return killResult{}, err
+				return contract.KillResult{}, err
 			}
 			killed, err := svc.KillProcesses(ctx, p)
-			return killResult{Killed: nonNil(killed)}, err
+			return contract.KillResult{Killed: lists.NonNil(killed)}, err
 		}),
 	}
 }
@@ -296,7 +261,7 @@ func (s *Server) shutdownCore(ctx context.Context, _ empty) (empty, error) {
 	return empty{}, nil
 }
 
-func (s *Server) workspaceShow(ctx context.Context, p idParams) (openResult, error) {
+func (s *Server) workspaceShow(ctx context.Context, p contract.IDParams) (openResult, error) {
 	if err := s.requireWorkspace(ctx, p.ID); err != nil {
 		return openResult{}, err
 	}
@@ -308,7 +273,7 @@ func (s *Server) workspaceOpen(ctx context.Context, p workspaceOpenParams) (work
 	if err != nil {
 		return workspaceOpenResult{}, err
 	}
-	clients := s.notifyClients(notifyWorkspaceShow, idParams{ID: ws.ID}, connFrom(ctx), handleWorkspaceShow)
+	clients := s.notifyClients(notifyWorkspaceShow, contract.IDParams{ID: ws.ID}, connFrom(ctx), handleWorkspaceShow)
 	return workspaceOpenResult{ID: ws.ID, Created: created, Clients: clients}, nil
 }
 
@@ -317,7 +282,7 @@ func (s *Server) workspaceHome(ctx context.Context, _ empty) (workspaceHomeResul
 	if err != nil {
 		return workspaceHomeResult{}, err
 	}
-	clients := s.notifyClients(notifyWorkspaceShow, idParams{ID: ws.ID}, connFrom(ctx), handleWorkspaceShow)
+	clients := s.notifyClients(notifyWorkspaceShow, contract.IDParams{ID: ws.ID}, connFrom(ctx), handleWorkspaceShow)
 	return workspaceHomeResult{ID: ws.ID, Clients: clients}, nil
 }
 

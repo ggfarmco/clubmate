@@ -120,7 +120,7 @@ job_swift() {
 
 job_checks() {
   (cd third_party/jsonrpc2 && go test ./...) &&
-    make lint-tests lint-colours store-contract &&
+    make lint-tests lint-copies lint-colours store-contract &&
     scripts/check-private.sh &&
     scripts/check-private-test.sh &&
     scripts/release/ship-test.sh &&

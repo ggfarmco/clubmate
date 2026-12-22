@@ -83,14 +83,6 @@ type relayDevices struct {
 	Tokens []string `json:"tokens"`
 }
 
-type relayRequest struct {
-	Token       string          `json:"token"`
-	Environment string          `json:"environment"`
-	Type        string          `json:"type"`
-	CollapseID  string          `json:"collapseID,omitempty"`
-	Payload     json.RawMessage `json:"payload"`
-}
-
 func newRelayClient(kv kvStore, client *http.Client) *relayClient {
 	return &relayClient{kv: kv, client: relayaddr.NoRedirects(client), reportURL: relayaddr.Default(), mode: relayAuto, now: time.Now, first: signupFirst, max: signupMax}
 }
@@ -272,7 +264,7 @@ func (c *relayClient) send(ctx context.Context, env, deviceToken string, p relay
 	if base == "" {
 		return apns.Reply{}, errRelayUnset
 	}
-	body, err := json.Marshal(relayRequest{Token: deviceToken, Environment: env, Type: p.pushType, CollapseID: p.collapseID, Payload: p.payload})
+	body, err := json.Marshal(apns.RelayRequest{Token: deviceToken, Environment: env, Type: p.pushType, CollapseID: p.collapseID, Payload: p.payload})
 	if err != nil {
 		return apns.Reply{}, err
 	}

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
 )
 
 const (
@@ -166,7 +167,7 @@ func runnerNames(agents []string) string {
 	for _, a := range agents {
 		names = append(names, capital(a))
 	}
-	return joinAnd(names)
+	return texts.And(names)
 }
 
 func (v spendView) silent(b Board) string {
@@ -176,7 +177,7 @@ func (v spendView) silent(b Board) string {
 			names = append(names, shortLabel(b, s.ID)+" ("+runnerNames(s.Silent)+")")
 		}
 	}
-	return joinAnd(names)
+	return texts.And(names)
 }
 
 func (v spendView) missing(b Board) string {
@@ -203,10 +204,10 @@ func (v spendView) missing(b Board) string {
 		if len(running) > 1 {
 			verb = " are still running."
 		}
-		lines = append(lines, joinAnd(running)+verb)
+		lines = append(lines, texts.And(running)+verb)
 	}
 	if len(out) > 0 {
-		lines = append(lines, "Usage excludes "+joinAnd(out)+".")
+		lines = append(lines, "Usage excludes "+texts.And(out)+".")
 	}
 	return strings.Join(lines, " ")
 }

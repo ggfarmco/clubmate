@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -364,7 +365,7 @@ func (a *app) replayOffer(ctx context.Context, workspaceID string, card offerCar
 	args := card.args
 	switch card.Tool {
 	case contract.OfferOpen:
-		return "", a.host.RunCommand(ctx, openCmd, workspaceID, pathValue{Path: args.Path, Line: args.Line, Col: args.Col}, nil)
+		return "", a.host.RunCommand(ctx, openCmd, workspaceID, editorapi.OpenArgs{Path: args.Path, Line: args.Line, Col: args.Col}, nil)
 	case contract.OfferQuickfix:
 		return "", a.host.RunCommand(ctx, cmdid.EditorQuickfix, workspaceID, map[string]any{"title": args.Title, "items": args.Items}, nil)
 	case contract.OfferReview:

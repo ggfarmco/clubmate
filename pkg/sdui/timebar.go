@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"clubmate/pkg/lists"
 )
 
 const (
@@ -64,7 +66,7 @@ func Timebar(id, title, span string, segments []TimeSegment, rows []TimeRow) Nod
 }
 
 func TimebarOf(id string, p TimebarProps) Node {
-	props := map[string]any{"title": p.Title, "span": p.Span, "segments": nonNil(p.Segments), "rows": nonNil(p.Rows)}
+	props := map[string]any{"title": p.Title, "span": p.Span, "segments": lists.NonNil(p.Segments), "rows": lists.NonNil(p.Rows)}
 	if p.Note != "" {
 		props["note"] = p.Note
 	}

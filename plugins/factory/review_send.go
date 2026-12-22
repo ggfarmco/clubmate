@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/plural"
 )
 
@@ -35,19 +36,6 @@ var (
 
 type reviewOpenArgs struct {
 	Card string `json:"card"`
-}
-
-type reviewComment struct {
-	File string `json:"file"`
-	Line int    `json:"line"`
-	Text string `json:"text"`
-}
-
-type reviewSendArgs struct {
-	Card     string          `json:"card"`
-	Mode     string          `json:"mode"`
-	Step     string          `json:"step"`
-	Comments []reviewComment `json:"comments"`
 }
 
 type reviewSendReply struct {
@@ -133,7 +121,7 @@ func backSteps(b Board, from string) []reviewStep {
 	return out
 }
 
-func reviewSendCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args reviewSendArgs) (any, error) {
+func reviewSendCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args factoryapi.SendReviewArgs) (any, error) {
 	if !reviewCaller(cmd) {
 		return nil, errUserOnlyReview
 	}
@@ -156,7 +144,7 @@ func reviewSendCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	return a.reviewSendBack(ctx, ws, c, args, text)
 }
 
-func (a *app) reviewSendBack(ctx context.Context, ws string, c Card, args reviewSendArgs, text string) (any, error) {
+func (a *app) reviewSendBack(ctx context.Context, ws string, c Card, args factoryapi.SendReviewArgs, text string) (any, error) {
 	b, ok := a.store.board(ws, c.Board)
 	if !ok {
 		return nil, errBoardNotFound
@@ -180,7 +168,7 @@ func (a *app) reviewSendBack(ctx context.Context, ws string, c Card, args review
 	return reviewReply(stored), nil
 }
 
-func (a *app) reviewAtGate(ctx context.Context, ws string, c Card, args reviewSendArgs, text string) (any, error) {
+func (a *app) reviewAtGate(ctx context.Context, ws string, c Card, args factoryapi.SendReviewArgs, text string) (any, error) {
 	pick := func(cur Card) (Request, error) {
 		if r, ok := a.waitingGate(ws, cur); ok && isUserAddress(r.To) {
 			return r, nil
@@ -205,7 +193,7 @@ func reviewReply(stored []Entry) reviewSendReply {
 	return reply
 }
 
-func checkReview(args reviewSendArgs) (string, error) {
+func checkReview(args factoryapi.SendReviewArgs) (string, error) {
 	switch {
 	case args.Mode != reviewModeSendBack && args.Mode != reviewModePost:
 		return "", errReviewMode

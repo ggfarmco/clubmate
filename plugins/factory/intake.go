@@ -15,8 +15,6 @@ import (
 const (
 	viaCron     = "cron"
 	viaTriggers = "triggers"
-	viaRemote   = "remote"
-	viaCore     = "core"
 	viaAgents   = "agents"
 
 	maxTitle = 200
@@ -173,7 +171,7 @@ func origin(cmd pluginsdk.CommandRun, args cardAddArgs) (by Address, automation 
 			return "", false, errNeedsOrigin
 		}
 		return Address(addrTrigger + ":" + args.Trigger), true, nil
-	case "", viaRemote, viaCore:
+	case "", pluginsdk.ViaRemote, pluginsdk.ViaCore:
 	default:
 		return "", false, errPluginCard
 	}
@@ -190,9 +188,5 @@ func origin(cmd pluginsdk.CommandRun, args cardAddArgs) (by Address, automation 
 }
 
 func isUser(cmd pluginsdk.CommandRun) bool {
-	switch cmd.Via {
-	case "", viaRemote, viaCore:
-		return cmd.Caller == "" && !cmd.Agent
-	}
-	return false
+	return cmd.ByUser(pluginsdk.ViaRemote)
 }

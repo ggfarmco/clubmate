@@ -57,23 +57,6 @@ type Span struct {
 	Reason string    `json:"reason,omitempty"`
 }
 
-func Record(history *[]Run, failures *int, lastError *string, r Run) (paused bool) {
-	*history = append(*history, r)
-	if extra := len(*history) - MaxHistory; extra > 0 {
-		*history = (*history)[extra:]
-	}
-	switch r.Status {
-	case StatusOK:
-		*failures = 0
-		*lastError = ""
-	case StatusError:
-		*failures++
-		*lastError = r.Reason
-		return *failures >= MaxFailures
-	}
-	return false
-}
-
 func Pause(spans []Span, at time.Time, reason string) []Span {
 	if _, open := OpenSpan(spans); open {
 		return spans

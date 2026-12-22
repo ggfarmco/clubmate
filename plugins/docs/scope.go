@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/docext"
 	"clubmate/pkg/docrender"
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
@@ -153,16 +154,11 @@ func (d *docs) landed(ws contract.Workspace, sessions sessionsFn, path string) s
 		if _, err := os.Lstat(filepath.Join(top, ".git")); err == nil {
 			return path
 		}
-		if file := filepath.Join(folder, rel); isFile(file) {
+		if file := filepath.Join(folder, rel); files.IsFile(file) {
 			return file
 		}
 	}
 	return path
-}
-
-func isFile(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
 }
 
 func viewable(path string) bool {

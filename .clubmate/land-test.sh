@@ -60,3 +60,4 @@ if [ -n "$pkgs" ]; then
 fi
 
 make lint-tests
+make lint-copies

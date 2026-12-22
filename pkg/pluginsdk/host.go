@@ -22,6 +22,7 @@ type (
 	ProcessRoot = contract.ProcessRoot
 	KillRequest = contract.KillRequest
 	Event       = contract.Event
+	FSChange    = contract.FSChange
 )
 
 const (
@@ -58,46 +59,46 @@ func (h *Host) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
 
 func (h *Host) GetWorkspace(ctx context.Context, id string) (Workspace, error) {
 	var out Workspace
-	err := h.Call(ctx, "workspace.get", idParams{ID: id}, &out)
+	err := h.Call(ctx, "workspace.get", contract.IDParams{ID: id}, &out)
 	return out, err
 }
 
 func (h *Host) CreateWorkspace(ctx context.Context, name string, repos []string) (Workspace, error) {
 	var out Workspace
-	err := h.Call(ctx, "workspace.create", createWorkspaceParams{Name: name, Repos: repos}, &out)
+	err := h.Call(ctx, "workspace.create", contract.CreateWorkspaceParams{Name: name, Repos: repos}, &out)
 	return out, err
 }
 
 func (h *Host) AddFolder(ctx context.Context, workspaceID, path string, meta FolderMeta) (Workspace, error) {
 	var out Workspace
-	err := h.Call(ctx, "workspace.folder.add", addFolderParams{ID: workspaceID, Path: path, AddedBy: meta.AddedBy, AddedAfk: meta.AddedAfk}, &out)
+	err := h.Call(ctx, "workspace.folder.add", contract.AddFolderParams{ID: workspaceID, Path: path, AddedBy: meta.AddedBy, AddedAfk: meta.AddedAfk}, &out)
 	return out, err
 }
 
 func (h *Host) RemoveFolder(ctx context.Context, workspaceID, path string) (Workspace, error) {
 	var out Workspace
-	err := h.Call(ctx, "workspace.folder.remove", folderParams{ID: workspaceID, Path: path}, &out)
+	err := h.Call(ctx, "workspace.folder.remove", contract.FolderParams{ID: workspaceID, Path: path}, &out)
 	return out, err
 }
 
 func (h *Host) SetWorktree(ctx context.Context, workspaceID, repo, path string) (Workspace, error) {
 	var out Workspace
-	err := h.Call(ctx, "workspace.worktree.set", worktreeSetParams{ID: workspaceID, Repo: repo, Path: path}, &out)
+	err := h.Call(ctx, "workspace.worktree.set", contract.SetWorktreeParams{ID: workspaceID, Repo: repo, Path: path}, &out)
 	return out, err
 }
 
 func (h *Host) CheckWorktrees(ctx context.Context, workspaceID string) (Workspace, error) {
 	var out Workspace
-	err := h.Call(ctx, "workspace.worktree.check", idParams{ID: workspaceID}, &out)
+	err := h.Call(ctx, "workspace.worktree.check", contract.IDParams{ID: workspaceID}, &out)
 	return out, err
 }
 
 func (h *Host) DeleteWorkspace(ctx context.Context, id string) error {
-	return h.Call(ctx, "workspace.delete", idParams{ID: id}, nil)
+	return h.Call(ctx, "workspace.delete", contract.IDParams{ID: id}, nil)
 }
 
 func (h *Host) OpenWorkspace(ctx context.Context, id string) error {
-	return h.Call(ctx, "workspace.show", idParams{ID: id}, nil)
+	return h.Call(ctx, "workspace.show", contract.IDParams{ID: id}, nil)
 }
 
 func (h *Host) Focus(ctx context.Context, workspaceID, section, slot string) error {
@@ -163,7 +164,7 @@ func (h *Host) Broadcast(ctx context.Context, topic, workspaceID string, args an
 }
 
 func (h *Host) ListSessions(ctx context.Context, workspaceID string, mine bool) ([]Session, error) {
-	params := listSessionsParams{WorkspaceID: workspaceID}
+	params := contract.ListSessionsParams{WorkspaceID: workspaceID}
 	if mine {
 		params.Owner = h.PluginID()
 	}
@@ -173,11 +174,11 @@ func (h *Host) ListSessions(ctx context.Context, workspaceID string, mine bool) 
 }
 
 func (h *Host) KillSession(ctx context.Context, id string) error {
-	return h.Call(ctx, "session.kill", idParams{ID: id}, nil)
+	return h.Call(ctx, "session.kill", contract.IDParams{ID: id}, nil)
 }
 
 func (h *Host) RemoveSession(ctx context.Context, id string) error {
-	return h.Call(ctx, "session.remove", idParams{ID: id}, nil)
+	return h.Call(ctx, "session.remove", contract.IDParams{ID: id}, nil)
 }
 
 func (h *Host) ProcessTree(ctx context.Context, workspaceID, sessionID string) ([]ProcessNode, error) {
@@ -187,34 +188,34 @@ func (h *Host) ProcessTree(ctx context.Context, workspaceID, sessionID string) (
 }
 
 func (h *Host) KillProcesses(ctx context.Context, req KillRequest) ([]int, error) {
-	var out killResult
+	var out contract.KillResult
 	err := h.Call(ctx, "process.kill", req, &out)
 	return out.Killed, err
 }
 
 func (h *Host) RegisterProcess(ctx context.Context, workspaceID string, pid int, label string) (ProcessRoot, error) {
 	var out ProcessRoot
-	err := h.Call(ctx, "process.register", registerProcessParams{WorkspaceID: workspaceID, PID: pid, Label: label}, &out)
+	err := h.Call(ctx, "process.register", contract.RegisterProcessParams{WorkspaceID: workspaceID, PID: pid, Label: label}, &out)
 	return out, err
 }
 
 func (h *Host) RegisterAgentProcess(ctx context.Context, workspaceID string, pid int, label string) (ProcessRoot, error) {
 	var out ProcessRoot
-	err := h.Call(ctx, "process.register", registerProcessParams{WorkspaceID: workspaceID, PID: pid, Label: label, Agent: true}, &out)
+	err := h.Call(ctx, "process.register", contract.RegisterProcessParams{WorkspaceID: workspaceID, PID: pid, Label: label, Agent: true}, &out)
 	return out, err
 }
 
 func (h *Host) SetAgentProcessSessions(ctx context.Context, pid int, sessions []string) error {
-	return h.Call(ctx, "process.sessions", processSessionsParams{PID: pid, Sessions: sessions}, nil)
+	return h.Call(ctx, "process.sessions", contract.ProcessSessionsParams{PID: pid, Sessions: sessions}, nil)
 }
 
 func (h *Host) UnregisterProcess(ctx context.Context, pid int) error {
-	return h.Call(ctx, "process.unregister", pidParams{PID: pid}, nil)
+	return h.Call(ctx, "process.unregister", contract.PIDParams{PID: pid}, nil)
 }
 
 func (h *Host) ProcessRoots(ctx context.Context, workspaceID string) ([]ProcessRoot, error) {
 	var out []ProcessRoot
-	err := h.Call(ctx, "process.roots", workspaceParams{WorkspaceID: workspaceID}, &out)
+	err := h.Call(ctx, "process.roots", contract.WorkspaceParams{WorkspaceID: workspaceID}, &out)
 	return out, err
 }
 
@@ -225,8 +226,8 @@ func (h *Host) Publish(ctx context.Context, topic string, payload any) (Event, e
 }
 
 func (h *Host) Subscribe(ctx context.Context, pattern string, after int64) (string, error) {
-	var out subscribeResult
-	err := h.Call(ctx, "bus.subscribe", subscribeParams{Pattern: pattern, After: after}, &out)
+	var out contract.Subscription
+	err := h.Call(ctx, "bus.subscribe", contract.SubscribeParams{Pattern: pattern, After: after}, &out)
 	return out.Subscription, err
 }
 
@@ -235,7 +236,7 @@ func (h *Host) WatchedSections(ctx context.Context, until int64) (map[string][]s
 	var after int64
 	for {
 		var page []Event
-		if err := h.Call(ctx, "bus.read", busReadParams{Pattern: contract.TopicRemoteWatching, After: after, Limit: busReadLimit}, &page); err != nil {
+		if err := h.Call(ctx, "bus.read", contract.ReadBusParams{Pattern: contract.TopicRemoteWatching, After: after, Limit: busReadLimit}, &page); err != nil {
 			return nil, err
 		}
 		for _, ev := range page {
@@ -260,13 +261,13 @@ func (h *Host) WatchedSections(ctx context.Context, until int64) (map[string][]s
 }
 
 func (h *Host) WatchFS(ctx context.Context, workspaceID string) (string, error) {
-	var out watchResult
-	err := h.Call(ctx, "fs.watch", workspaceParams{WorkspaceID: workspaceID}, &out)
+	var out contract.WatchParams
+	err := h.Call(ctx, "fs.watch", contract.WorkspaceParams{WorkspaceID: workspaceID}, &out)
 	return out.Watch, err
 }
 
 func (h *Host) UnwatchFS(ctx context.Context, watch string) error {
-	return h.Call(ctx, "fs.unwatch", watchResult{Watch: watch}, nil)
+	return h.Call(ctx, "fs.unwatch", contract.WatchParams{Watch: watch}, nil)
 }
 
 func (h *Host) Render(ctx context.Context, workspaceID, slot string, n sdui.Node) (int64, error) {
@@ -286,13 +287,13 @@ func (h *Host) renderOwned(ctx context.Context, workspaceID, slot string, tree j
 	next, err := sdui.IndexTree(tree)
 	if prev, ok := h.lastRender(key); ok && err == nil {
 		if delta, ok := next.DeltaFrom(prev.index, sdui.DeltaOptions{Appends: true, Keeps: true}); ok {
-			if rev, err := h.render(ctx, renderParams{WorkspaceID: workspaceID, Slot: slot, Base: prev.rev, Delta: delta}); err == nil {
+			if rev, err := h.render(ctx, contract.RenderParams{WorkspaceID: workspaceID, Slot: slot, Base: prev.rev, Delta: delta}); err == nil {
 				h.remember(key, renderedTree{rev: rev, index: next})
 				return rev, nil
 			}
 		}
 	}
-	rev, err := h.render(ctx, renderParams{WorkspaceID: workspaceID, Slot: slot, Tree: tree})
+	rev, err := h.render(ctx, contract.RenderParams{WorkspaceID: workspaceID, Slot: slot, Tree: tree})
 	if err == nil && next != nil {
 		h.remember(key, renderedTree{rev: rev, index: next})
 	}
@@ -303,7 +304,7 @@ func (h *Host) DropSlot(ctx context.Context, workspaceID, slot string) error {
 	h.renderMu.Lock()
 	delete(h.rendered, slotRef{workspace: workspaceID, slot: slot})
 	h.renderMu.Unlock()
-	return h.Call(ctx, "ui.drop", dropParams{WorkspaceID: workspaceID, Slot: slot}, nil)
+	return h.Call(ctx, "ui.drop", contract.SlotParams{WorkspaceID: workspaceID, Slot: slot}, nil)
 }
 
 func (h *Host) UISections(ctx context.Context) ([]json.RawMessage, error) {
@@ -314,18 +315,18 @@ func (h *Host) UISections(ctx context.Context) ([]json.RawMessage, error) {
 
 func (h *Host) UIGet(ctx context.Context, workspaceID string) ([]SlotView, error) {
 	var out []SlotView
-	err := h.Call(ctx, "ui.get", workspaceParams{WorkspaceID: workspaceID}, &out)
+	err := h.Call(ctx, "ui.get", contract.WorkspaceParams{WorkspaceID: workspaceID}, &out)
 	return out, err
 }
 
 func (h *Host) UISubscribe(ctx context.Context, p UISubscribe) (string, error) {
-	var out subscribeResult
+	var out contract.Subscription
 	err := h.Call(ctx, "ui.subscribe", p, &out)
 	return out.Subscription, err
 }
 
 func (h *Host) UIUnsubscribe(ctx context.Context, subscription string) error {
-	return h.Call(ctx, "ui.unsubscribe", subscribeResult{Subscription: subscription}, nil)
+	return h.Call(ctx, "ui.unsubscribe", contract.Subscription{Subscription: subscription}, nil)
 }
 
 func (h *Host) UIEvent(ctx context.Context, ev UIEvent) (json.RawMessage, error) {
@@ -335,12 +336,12 @@ func (h *Host) UIEvent(ctx context.Context, ev UIEvent) (json.RawMessage, error)
 }
 
 func (h *Host) Approve(ctx context.Context, workspaceID, title, command string, args map[string]string, body string) error {
-	return h.Call(ctx, "ui.approve", approveParams{WorkspaceID: workspaceID, Title: title, Command: command, Args: args, Body: body}, nil)
+	return h.Call(ctx, "ui.approve", contract.ApproveParams{WorkspaceID: workspaceID, Title: title, Command: command, Args: args, Body: body}, nil)
 }
 
 func (h *Host) StorageGet(ctx context.Context, key string, out any) (bool, error) {
-	var res storageGetResult
-	if err := h.Call(ctx, "storage.get", storageKeyParams{Key: key}, &res); err != nil {
+	var res contract.StorageValue
+	if err := h.Call(ctx, "storage.get", contract.StorageKeyParams{Key: key}, &res); err != nil {
 		return false, err
 	}
 	if !res.Found {
@@ -354,53 +355,22 @@ func (h *Host) StorageSet(ctx context.Context, key string, v any) error {
 }
 
 func (h *Host) StorageDelete(ctx context.Context, key string) error {
-	return h.Call(ctx, "storage.delete", storageKeyParams{Key: key}, nil)
+	return h.Call(ctx, "storage.delete", contract.StorageKeyParams{Key: key}, nil)
 }
 
 func (h *Host) StorageDeletePrefix(ctx context.Context, prefix string) error {
-	return h.Call(ctx, "storage.deletePrefix", storageListParams{Prefix: prefix}, nil)
+	return h.Call(ctx, "storage.deletePrefix", contract.StorageListParams{Prefix: prefix}, nil)
 }
 
 func (h *Host) StorageList(ctx context.Context, prefix string) ([]string, error) {
-	var res storageListResult
-	err := h.Call(ctx, "storage.list", storageListParams{Prefix: prefix}, &res)
+	var res contract.StorageKeys
+	err := h.Call(ctx, "storage.list", contract.StorageListParams{Prefix: prefix}, &res)
 	return res.Keys, err
 }
 
 type processTreeParams struct {
 	WorkspaceID string `json:"workspaceId"`
 	SessionID   string `json:"sessionId"`
-}
-
-type killResult struct {
-	Killed []int `json:"killed"`
-}
-
-type createWorkspaceParams struct {
-	Name  string   `json:"name"`
-	Repos []string `json:"repos"`
-}
-
-type idParams struct {
-	ID string `json:"id"`
-}
-
-type addFolderParams struct {
-	ID       string `json:"id"`
-	Path     string `json:"path"`
-	AddedBy  string `json:"addedBy,omitempty"`
-	AddedAfk bool   `json:"addedAfk,omitempty"`
-}
-
-type folderParams struct {
-	ID   string `json:"id"`
-	Path string `json:"path"`
-}
-
-type worktreeSetParams struct {
-	ID   string `json:"id"`
-	Repo string `json:"repo"`
-	Path string `json:"path"`
 }
 
 type UISubscribe struct {
@@ -431,37 +401,9 @@ type broadcastParams struct {
 	Args        any    `json:"args"`
 }
 
-type listSessionsParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Owner       string `json:"owner"`
-}
-
 type publishParams struct {
 	Topic   string `json:"topic"`
 	Payload any    `json:"payload"`
-}
-
-type subscribeParams struct {
-	Pattern string `json:"pattern"`
-	After   int64  `json:"after"`
-}
-
-type busReadParams struct {
-	Pattern string `json:"pattern"`
-	After   int64  `json:"after"`
-	Limit   int    `json:"limit"`
-}
-
-type subscribeResult struct {
-	Subscription string `json:"subscription"`
-}
-
-type renderParams struct {
-	WorkspaceID string          `json:"workspaceId"`
-	Slot        string          `json:"slot"`
-	Tree        json.RawMessage `json:"tree,omitempty"`
-	Base        int64           `json:"base,omitempty"`
-	Delta       json.RawMessage `json:"delta,omitempty"`
 }
 
 type slotRef struct {
@@ -474,49 +416,8 @@ type renderedTree struct {
 	used  uint64
 }
 
-type approveParams struct {
-	WorkspaceID string            `json:"workspaceId"`
-	Title       string            `json:"title"`
-	Command     string            `json:"command"`
-	Args        map[string]string `json:"args"`
-	Body        string            `json:"body,omitempty"`
-}
-
-type workspaceParams struct {
-	WorkspaceID string `json:"workspaceId"`
-}
-
-type registerProcessParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	PID         int    `json:"pid"`
-	Label       string `json:"label"`
-	Agent       bool   `json:"agent,omitempty"`
-}
-
-type processSessionsParams struct {
-	PID      int      `json:"pid"`
-	Sessions []string `json:"sessions"`
-}
-
-type pidParams struct {
-	PID int `json:"pid"`
-}
-
-type watchResult struct {
-	Watch string `json:"watch"`
-}
-
-type dropParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Slot        string `json:"slot"`
-}
-
 type renderResult struct {
 	Rev int64 `json:"rev"`
-}
-
-type storageKeyParams struct {
-	Key string `json:"key"`
 }
 
 type storageSetParams struct {
@@ -524,20 +425,7 @@ type storageSetParams struct {
 	Value any    `json:"value"`
 }
 
-type storageListParams struct {
-	Prefix string `json:"prefix"`
-}
-
-type storageGetResult struct {
-	Value json.RawMessage `json:"value"`
-	Found bool            `json:"found"`
-}
-
-type storageListResult struct {
-	Keys []string `json:"keys"`
-}
-
-func (h *Host) render(ctx context.Context, p renderParams) (int64, error) {
+func (h *Host) render(ctx context.Context, p contract.RenderParams) (int64, error) {
 	var out renderResult
 	err := h.Call(ctx, "ui.render", p, &out)
 	return out.Rev, err
