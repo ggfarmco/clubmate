@@ -135,7 +135,7 @@ func (r record) discussRefusal() error {
 	return fmt.Errorf("this session only discusses task #%d: the user starts the work first", r.Discuss.Task)
 }
 
-func (a *app) discussSetCommand(_ context.Context, cmd pluginsdk.CommandRun, args discussSetArgs) (any, error) {
+func (a *app) discussSetCommand(ctx context.Context, cmd pluginsdk.CommandRun, args discussSetArgs) (any, error) {
 	if !a.fromBacklog(cmd) {
 		return nil, errDiscussOrigin
 	}
@@ -152,6 +152,7 @@ func (a *app) discussSetCommand(_ context.Context, cmd pluginsdk.CommandRun, arg
 	next.Updated, next.Ways = args.Updated, args.Ways
 	s.rec.Discuss = &next
 	s.mu.Unlock()
+	a.notes.persist(ctx, s)
 	s.changed(changeUpdate, true)
 	return nil, nil
 }

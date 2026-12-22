@@ -197,7 +197,7 @@ func TestDiscussionLetsNoFileChange(t *testing.T) {
 
 func TestDiscussionBlockSurvivesRestartAndEndsWithTheWork(t *testing.T) {
 	t.Parallel()
-	f := start(t, discussScript(editSteps("edit", "edit1"), editSteps("again", "edit2"), editSteps("[Clubmate] Work", "edit3")))
+	f := startEnv(t, []string{"CLUBMATE_AGENTS_SAVE_HOLD=2s"}, discussScript(editSteps("edit", "edit1"), editSteps("again", "edit2"), editSteps("[Clubmate] Work", "edit3")))
 	repo := newRepo(t)
 	workspace := f.workspace(t, repo)
 	session := f.discuss(t, workspace, map[string]any{"prompt": "edit"})
@@ -206,6 +206,7 @@ func TestDiscussionBlockSurvivesRestartAndEndsWithTheWork(t *testing.T) {
 	assert.True(t, asks("Edit"))
 	at := time.Now().UTC().Truncate(time.Second)
 	ways := []map[string]any{{"id": "work-here", "label": "Start work here"}}
+	f.waitSaved(t, workspace)
 	require.NoError(t, f.backlogRun(t, workspace, "agents.discussion-set", map[string]any{"session": session, "updated": at, "ways": ways}, nil))
 
 	f.restartPlugin(t, workspace)
