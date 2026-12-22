@@ -60,6 +60,23 @@ final class SessionScreenTests: XCTestCase {
         XCTAssertEqual(["a1", "a2"].map { fallback.alwaysConfirm($0)?.rule }, ["Bash(go test:*)", "Bash(go:*)"])
     }
 
+    func testAQuestionInProseDocksWithItsWordsAndNeverHidesOpenItems() throws {
+        let agent = #"{"kind":"agent","id":"agent-1","turn":1,"text":"%@"}"#
+        let items = #"{"kind":"openItems","id":"open-1","turn":1,"items":[{"id":"oi-1","kind":"offer","label":"Build it","quote":"Q","state":"open"}]}"#
+        let screen = { (text: String, question: String, open: Bool) throws -> SessionScreen in
+            let entries = [String(format: agent, text)] + (open ? [items] : [])
+            let session = #"{"id":"s","workspace":"w","status":"done","asks":true,"needsYou":true,"question":"\#(question)","openCount":\#(open ? 1 : 0)}"#
+            return SessionScreen(entries: try JSONDecoder.clubmate.decode([TranscriptEntry].self, from: Data("[\(entries.joined(separator: ","))]".utf8)),
+                                 session: try JSONDecoder.clubmate.decode(AgentSession.self, from: Data(session.utf8)))
+        }
+        XCTAssertEqual(try screen("Ready? Yes.\\n\\nSign in and tell me when it is done.", "Sign in and tell me when it is done.", false).dock, .question("Sign in and tell me when it is done."))
+        let asked = try screen("Done.\\n\\nShip it to everyone?", "Ship it to…", false)
+        XCTAssertEqual(asked.dock, .question("Ship it to everyone?"))
+        let open = try screen("Done.\\n\\nShip it?", "Ship it?", true)
+        guard case .open = open.dock, case .agent(_, _, let blocks, _, _, _, _, _, _, _) = open.rows[0] else { return XCTFail("unexpected screen \(open)") }
+        XCTAssertEqual(blocks.last, .paragraph("Ship it?"))
+    }
+
     func testDockSaysWhatTheCardHides() throws {
         let json = #"""
         [{"kind":"permission","id":"p1","toolCall":{"kind":"execute","rawInput":{"command":"a\rb\u2028c\nd\ne"}},"options":[]}]

@@ -189,11 +189,8 @@ public struct SessionScreen: Sendable, Equatable {
 
     public init(entries: [TranscriptEntry], session: AgentSession?, request: RequestCard? = nil, repos: ReposCard? = nil, askBar: AskBar? = nil, askDock: AskDock? = nil) {
         let pending = Set(session?.pending ?? [])
-        var asked: (index: Int, question: String, drop: Bool)?
-        if session?.state == .askingYou, let index = entries.lastIndex(where: { if case .agent = $0.content { true } else { false } }),
-           case .agent(let text) = entries[index].content {
-            asked = Self.question(in: MarkdownCache.blocks(text)).map { (index, $0.text, $0.whole) }
-        }
+        let itemsOpen = session.map { !$0.isClosed && $0.openCount > 0 } == true && entries.contains { if case .openItems(let items) = $0.content { !items.open.isEmpty } else { false } }
+        let asked = itemsOpen ? nil : Self.asked(entries, session: session)
         var rows: [TranscriptRow] = []
         var waiting: [PermissionRequest] = []
         var questions: [Elicitation] = []
@@ -288,8 +285,6 @@ public struct SessionScreen: Sendable, Equatable {
             dock = .onMac(summary.text)
         } else if let asked {
             dock = .question(asked.question)
-        } else if session?.state == .askingYou {
-            dock = .question("")
         } else if let session, !session.isClosed, session.openCount > 0, let card = OpenCard(opens) {
             dock = .open(card)
         } else {
@@ -330,6 +325,17 @@ public struct SessionScreen: Sendable, Equatable {
             out.append(block)
         }
         return out
+    }
+
+    private static func asked(_ entries: [TranscriptEntry], session: AgentSession?) -> (index: Int, question: String, drop: Bool)? {
+        guard let session, session.state == .askingYou, let index = entries.lastIndex(where: { if case .agent = $0.content { true } else { false } }),
+              case .agent(let text) = entries[index].content
+        else { return nil }
+        let read = question(in: MarkdownCache.blocks(text))
+        guard let sent = session.askedQuestion else { return read.map { (index, $0.text, $0.whole) } }
+        let start = sent.hasSuffix("…") ? String(sent.dropLast()) : sent
+        guard let read, read.text.contains(start) else { return (index, sent, false) }
+        return (index, read.text, read.whole)
     }
 
     static func question(in blocks: [MarkdownBlock]) -> (text: String, whole: Bool)? {

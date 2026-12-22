@@ -17,7 +17,19 @@ const (
 	paragraphBreak  = "\n\n"
 )
 
-var waitsForUserRe = regexp.MustCompile(`(?i)(?:^|\P{L})(?:напиши(?:те)?(?:\s+мне|\s*[—–-]|,?\s+когда)|дай(?:те)?\s+(?:мне\s+)?знать,?\s+когда|сообщи(?:те)?,?\s+когда|жд[её]т\s+(?:тебя|вас)|жду\s+(?:тебя|вас|твоего|вашего)|let me know (?:when|once)|tell me (?:when|once)|ping me (?:when|once)|waiting (?:for|on) you\b)`)
+const (
+	tellMeWords  = `напиши(?:те)?(?:\s+мне|\s*[—–-]|,?\s+когда)|дай(?:те)?\s+(?:мне\s+)?знать,?\s+когда|сообщи(?:те)?,?\s+когда|let me know (?:when|once)|tell me (?:when|once)|ping me (?:when|once)`
+	waitingWords = `жд[её]т\s+(?:тебя|вас)|жду\s+(?:тебя|вас|твоего|вашего)|waiting (?:for|on) you\b`
+
+	insightMark = "★ Insight ─"
+	insightRule = "─"
+)
+
+var (
+	userStepRe = regexp.MustCompile(`(?i)(?:^|\P{L})(?:` + tellMeWords + `|` + waitingWords + `)`)
+	tellMeRe   = regexp.MustCompile(`(?i)(?:^|\P{L})(?:` + tellMeWords + `)`)
+	quotedRe   = regexp.MustCompile("«[^«»\n]*»|“[^“”\n]*”|„[^„“”\n]*[“”]|\"[^\"\n]*\"|`[^`\n]*`")
+)
 
 var mayAskRe = regexp.MustCompile(`(?i)your call|up to you|should it|should I|if you want|let me know if|want me to|если хочешь|решать тебе|на твоё усмотрение|могу сделать|скажи, если`)
 
@@ -179,21 +191,34 @@ func lastParagraph(text string) string {
 	return text
 }
 
-func userStep(text string) string {
+func userStep(text string, itemsOpen bool) string {
 	para := lastParagraph(text)
-	found := waitsForUserRe.FindAllStringIndex(para, -1)
+	words := quotedRe.ReplaceAllStringFunc(para, func(quoted string) string { return strings.Repeat("_", len(quoted)) })
+	re := userStepRe
+	if itemsOpen {
+		re = tellMeRe
+	}
+	found := re.FindAllStringIndex(words, -1)
 	if len(found) == 0 {
 		return ""
 	}
-	at, end := found[len(found)-1][0], len(para)
-	start := 0
+	at, after := found[len(found)-1][0], found[len(found)-1][1]
+	start, end := 0, len(para)
 	for _, sep := range []string{". ", "! ", "? ", "\n"} {
-		if j := strings.LastIndex(para[:at+1], sep); j >= 0 {
+		if j := strings.LastIndex(words[:at+1], sep); j >= 0 {
 			start = max(start, j+len(sep))
 		}
-		if j := strings.Index(para[found[len(found)-1][1]:], sep); j >= 0 {
-			end = min(end, found[len(found)-1][1]+j+len(strings.TrimRight(sep, " ")))
+		if j := strings.Index(words[after:], sep); j >= 0 {
+			end = min(end, after+j+len(strings.TrimRight(sep, " ")))
 		}
 	}
 	return clipRunes(strings.TrimLeft(strings.TrimSpace(para[start:end]), " \t*_`#>-"), summaryRunes)
+}
+
+func withoutInsight(text string) string {
+	at := strings.LastIndex(text, insightMark)
+	if at < 0 || !strings.HasSuffix(strings.TrimRight(text, " \t\r\n*_`"), insightRule) {
+		return text
+	}
+	return text[:strings.LastIndex(text[:at], "\n")+1]
 }

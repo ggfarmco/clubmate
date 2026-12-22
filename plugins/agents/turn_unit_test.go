@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -24,4 +25,30 @@ func TestClosedSessionForgetsPromptInFlight(t *testing.T) {
 	s.cutTurnLocked()
 	assert.Empty(t, s.storedQueueLocked())
 	s.mu.Unlock()
+}
+
+func TestATurnAsksOnlyWhenItsLastWordsAskTheUser(t *testing.T) {
+	t.Parallel()
+	const insight = "\n\n`★ Insight ─────────`\n- %s\n`──────────────`"
+	tests := []struct {
+		name      string
+		text      string
+		itemsOpen bool
+		want      string
+	}{
+		{name: "a step for the user", text: "Готово.\n\nСборка «0.9» ждёт тебя: нажми Allow.", want: "Сборка «0.9» ждёт тебя: нажми Allow."},
+		{name: "a quoted phrase", text: "Он процитировал фразу «ждёт тебя», и Clubmate принял её за просьбу."},
+		{name: "a phrase in code", text: "The row reads `waiting for you` now."},
+		{name: "an insight block", text: "Done." + fmt.Sprintf(insight, "The row is waiting for you until it closes.")},
+		{name: "a question before an insight block", text: "Ship it?" + fmt.Sprintf(insight, "Tests pass."), want: "Ship it?"},
+		{name: "words that point at an open item", text: "Предложение собрать его ждёт тебя на карточке.", itemsOpen: true},
+		{name: "a step beside an open item", text: "Войди в claude.ai и напиши мне.", itemsOpen: true, want: "Войди в claude.ai и напиши мне."},
+		{name: "a question beside an open item", text: "Ship it?", itemsOpen: true, want: "Ship it?"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, lastQuestion([]*entry{{Kind: entryAgent, Text: tt.text}}, tt.itemsOpen))
+		})
+	}
 }

@@ -228,7 +228,7 @@ func (s *session) setStatusLocked(status, errText string) {
 	s.rec.Question = ""
 	s.rec.MayAsk = false
 	if status == statusDone {
-		s.rec.Question = lastQuestion(s.entries)
+		s.rec.Question = lastQuestion(s.entries, slices.ContainsFunc(s.opens, hasOpen))
 		s.rec.MayAsk = s.mayAskLocked()
 	}
 	s.rec.Asks = s.rec.Question != ""
@@ -360,14 +360,14 @@ func (u *setup) failed() bool {
 	}
 }
 
-func lastQuestion(entries []*entry) string {
+func lastQuestion(entries []*entry, itemsOpen bool) string {
 	for i := len(entries) - 1; i >= 0; i-- {
 		if entries[i].Kind != entryAgent {
 			continue
 		}
-		text := strings.TrimRight(entries[i].Text, " \t\r\n*_`")
+		text := strings.TrimRight(withoutInsight(entries[i].Text), " \t\r\n*_`")
 		if !strings.HasSuffix(text, "?") {
-			return userStep(text)
+			return userStep(text, itemsOpen)
 		}
 		text = text[strings.LastIndex(text, "\n")+1:]
 		start := 0
