@@ -67,6 +67,7 @@ test:
 	scripts/release/ship-local-test.sh
 	scripts/disk-cleanup-test.sh
 	scripts/check-private-test.sh
+	scripts/land-test-test.sh
 	scripts/release/deltas-test.sh
 	scripts/ghosttykit-test.sh
 	scripts/release/check-workflows.sh

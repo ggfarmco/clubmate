@@ -33,6 +33,28 @@ elif [ -n "${dirs// /}" ]; then
 			for (i = 1; i <= m && !hit; i++) { d = deps[i]; sub(/ \[.*$/, "", d); if (d in want) hit = 1 }
 			if (hit) print pkg
 		}' | sort -u)
+	builds=$({ git --git-dir="$CLUBMATE_TEST_GIT" grep -E '(BuildPluginDir|BuildBinary)\(|"go", "build"' "$CLUBMATE_TEST_TREE" -- '*_test.go' || [ $? -eq 1 ]; } | awk -F: '
+		$2 !~ /^(dist|third_party)\// && match($0, /"clubmate\/[^"]+"/) {
+			built = substr($0, RSTART + 1, RLENGTH - 2)
+			if (built ~ /\/$/) built = built "..."
+			dir = $2; sub(/\/[^\/]*$/, "", dir)
+			print "./" dir "\t" built
+		}' | sort -u)
+	stale=$(go list -e -f '{{.ImportPath}}{{"\t"}}{{join .Deps ","}}' $(printf '%s\n' "$builds" | cut -f2 | sort -u) | CHANGED="$changed_pkgs" awk -F'\t' '
+		BEGIN { n = split(ENVIRON["CHANGED"], c, "\n"); for (i = 1; i <= n; i++) want[c[i]] = 1 }
+		{
+			m = split($1 "," $2, deps, ",")
+			for (i = 1; i <= m; i++) if (deps[i] in want) { print $1; break }
+		}')
+	runners=$(printf '%s\n' "$builds" | STALE="$stale" awk -F'\t' '
+		BEGIN { n = split(ENVIRON["STALE"], s, "\n") }
+		{
+			prefix = $2; tree = sub(/\.\.\.$/, "", prefix)
+			for (i = 1; i <= n; i++) if (s[i] != "" && (s[i] == prefix || (tree && index(s[i], prefix) == 1))) { print $1; break }
+		}' | sort -u)
+	if [ -n "$runners" ]; then
+		pkgs=$({ printf '%s\n' "$pkgs"; go list -e -f '{{.ImportPath}}' $runners; } | grep . | sort -u)
+	fi
 else
 	pkgs=
 fi
