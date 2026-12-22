@@ -275,7 +275,7 @@ func TestFallbackModelMissingRunsTheDefaultAndSaysSo(t *testing.T) {
 	s := e.starts(1)[0]
 	assert.Equal(t, "opus", s.Model)
 	assert.Equal(t, "Fable not available · Opus is deciding", e.a.substituteLine(testWS, e.cardNow(c.ID)))
-	assert.Equal(t, wordsDeciding, e.a.fallbackOf(testWS, e.cardNow(c.ID)).Who)
+	assert.Equal(t, "Fable is deciding", e.a.fallbackOf(testWS, e.cardNow(c.ID)).Who)
 	_, err := e.verdict(s.Run, r.ID, verdictApprove, "", "fine")
 	require.NoError(t, err)
 	assert.Equal(t, "Fable not available · Opus decided", e.a.substituteLine(testWS, e.cardNow(c.ID)))
@@ -294,7 +294,7 @@ func TestSubstituteThatGaveNoVerdictIsNotNamedOnTheUsersGate(t *testing.T) {
 
 	e.a.deciderEnded(ExecEvent{Workspace: testWS, Card: c.ID, Run: e.starts(1)[0].Run})
 
-	assert.Equal(t, wordsNoFallback, e.a.fallbackOf(testWS, e.cardNow(c.ID)).Who)
+	assert.Equal(t, "Only you · Fable failed", e.a.fallbackOf(testWS, e.cardNow(c.ID)).Who)
 	assert.Empty(t, e.a.substituteLine(testWS, e.cardNow(c.ID)))
 }
 
@@ -314,7 +314,7 @@ func TestGateWithNoFallbackSaysItWaitsForTheUser(t *testing.T) {
 		return ok && isUserAddress(r.To)
 	}, waitFor)
 	assert.Empty(t, e.fx.Started())
-	assert.Equal(t, "no fallback · waits for you", e.a.fallbackOf(testWS, e.cardNow(c.ID)).Who)
+	assert.Equal(t, "Only you · Fable failed", e.a.fallbackOf(testWS, e.cardNow(c.ID)).Who)
 	assert.Contains(t, e.lastEntry(c.ID).Text, "not signed in")
 }
 

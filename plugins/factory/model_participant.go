@@ -299,7 +299,7 @@ func (a *app) toUser(ws, card, request, why string) {
 		by = r.To
 		r.To, r.Fallback, r.Deadline, r.Paused, r.DeciderRun, r.Ran = userLocal, nil, nil, false, "", ""
 		if r.Kind == requestGate {
-			r.Run = ""
+			r.Run, r.NoFallback, r.Past = "", noFallbackFailed, &PastDecision{By: by, At: a.now()}
 		}
 		back = put(r)
 		if r.Kind == requestGate && c.Step == r.Step && c.State == stateWorking {
@@ -404,12 +404,22 @@ func (a *app) limited(ws string, to Address) bool {
 
 func (a *app) limitedTargets(ws string) func(Address) bool {
 	held := map[Address]bool{}
-	for _, r := range a.store.allRequests(ws) {
-		if r.Fallback == nil {
-			continue
+	read := func(f *Fallback) {
+		if f == nil {
+			return
 		}
-		if _, seen := held[r.Fallback.To]; !seen {
-			held[r.Fallback.To] = a.limited(ws, r.Fallback.To)
+		if _, seen := held[f.To]; !seen {
+			held[f.To] = a.limited(ws, f.To)
+		}
+	}
+	for _, r := range a.store.allRequests(ws) {
+		read(r.Fallback)
+	}
+	for _, b := range a.store.boards(ws) {
+		for _, s := range b.Steps {
+			if isFinal(s) {
+				read(s.Gate.Fallback)
+			}
 		}
 	}
 	return func(to Address) bool { return held[to] }

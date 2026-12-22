@@ -305,9 +305,13 @@ func TestArchiveTaskFromTheRowMenu(t *testing.T) {
 		_, err := in.run("--json", "ui", "menu", row, "Archive Task…", "--context")
 		return err == nil
 	})
-	in.eventually("the Archive sheet is the key window", func() bool {
+	in.eventually("the Archive sheet is the key window and its button is on", func() bool {
 		w := in.sheet()
-		return w != nil && w.Key && w.has("archiveSheet/archive")
+		if w == nil || !w.Key || !w.has("archiveSheet/archive") {
+			return false
+		}
+		n := in.sdui("archiveSheet/archive")
+		return n != nil && n.Props["disabled"] != true
 	})
 	in.key("cmd+return")
 	in.eventually("cmd+return archives: the owner closes", func() bool {

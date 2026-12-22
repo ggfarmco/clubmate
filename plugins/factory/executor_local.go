@@ -29,6 +29,7 @@ const (
 	execCallTimeout      = 5 * time.Second
 	worktreeWait         = 2 * time.Minute
 	diffTimeout          = 20 * time.Second
+	changedTimeout       = 5 * time.Second
 	gitWaitDelay         = 2 * time.Second
 	modelsTTL            = 30 * time.Second
 	patchLines           = 2000
@@ -63,10 +64,13 @@ const (
 )
 
 var (
-	errUnknownRun = errors.New("unknown run")
-	errNoBase     = errors.New("the base branch has no worktree")
-	errNoQuestion = errors.New("the session has no such question")
-	errNeedsForm  = errors.New("one text can not answer this question; open its session in Agents and answer there")
+	errUnknownRun   = errors.New("unknown run")
+	errNoBase       = errors.New("the base branch has no worktree")
+	errWorktreeGone = errors.New("its worktree is gone")
+	errReadSlow     = errors.New("git did not answer in time")
+	errManyFiles    = errors.New("it changes too many files")
+	errNoQuestion   = errors.New("the session has no such question")
+	errNeedsForm    = errors.New("one text can not answer this question; open its session in Agents and answer there")
 
 	noSessionText = "unknown agent session"
 )
@@ -468,6 +472,39 @@ func (e *localExecutor) Diff(_ context.Context, card string) (DiffStat, error) {
 		e.diffLater(card)
 	}
 	return DiffStat{}, ErrNotReady
+}
+
+func (e *localExecutor) Changed(ctx context.Context, card string) (string, []string, error) {
+	e.mu.Lock()
+	rec := e.cards[card]
+	e.mu.Unlock()
+	if rec.Worktree == "" || rec.Branch == "" {
+		return "", nil, errWorktreeGone
+	}
+	if _, err := os.Stat(rec.Worktree); err != nil {
+		return "", nil, errWorktreeGone
+	}
+	ctx, cancel := context.WithTimeout(ctx, changedTimeout)
+	defer cancel()
+	out, err := e.git(ctx, rec.Worktree, "rev-parse", "--verify", "refs/heads/"+rec.Branch)
+	if err != nil {
+		return "", nil, slowRead(ctx, err)
+	}
+	tip := strings.TrimSpace(string(out))
+	if out, err = e.git(ctx, rec.Worktree, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--end-of-options", cmp.Or(rec.Base, defaultBase)+"..."+tip); err != nil {
+		return "", nil, slowRead(ctx, err)
+	}
+	if len(out) >= patchBytes {
+		return "", nil, errManyFiles
+	}
+	return tip, slices.DeleteFunc(strings.Split(string(out), "\x00"), func(name string) bool { return name == "" }), nil
+}
+
+func slowRead(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("%w: %w", errReadSlow, err)
+	}
+	return err
 }
 
 func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need) error {

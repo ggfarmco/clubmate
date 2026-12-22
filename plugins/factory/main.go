@@ -35,6 +35,8 @@ type app struct {
 	awayMu  sync.Mutex
 	answers sync.Map
 
+	riskWait time.Duration
+
 	reviewTree func(card string) (string, bool)
 	ui         *screenUI
 	uiHost     uiHost
@@ -87,6 +89,8 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryAnswer:          withArgs(answerCommand),
 	cmdid.FactoryAway:            withArgs(awayCommand),
 	cmdid.FactoryRevert:          withArgs(revertCommand),
+	cmdid.FactoryMayLand:         withArgs(mayLandCommand),
+	cmdid.FactoryMergeSet:        withArgs(mergeSetCommand),
 	cmdid.FactoryBroken:          withArgs(brokenCommand),
 	cmdid.FactoryMorning:         typed(morningCommand),
 	cmdGateApply:                 withArgs(gateApplyCommand),

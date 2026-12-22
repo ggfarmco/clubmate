@@ -66,7 +66,7 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	}); err != nil {
 		return nil, err
 	}
-	into := cmp.Or(b.Base, defaultBase)
+	into := baseOf(b)
 	run, err := a.startCodeRun(ctx, ws, c, b, c.ID+revertSuffix, revertBranch(c, commit), revertPrompt(c, commit, into), false)
 	if err != nil {
 		a.unmarkReverted(ctx, ws, c.ID)
@@ -107,11 +107,13 @@ func (a *app) unmarkReverted(ctx context.Context, ws, card string) {
 
 func (a *app) landPass(ctx context.Context, ws string) error {
 	var errs []error
+	reads, cancel := context.WithTimeout(ctx, a.riskLimit())
+	defer cancel()
 	for _, c := range a.store.cards(ws, "") {
 		switch {
 		case c.Landing == nil:
 		case c.Landing.Go && !c.Landing.Asked && c.State == stateQueued:
-			if err := a.requestLanding(ctx, ws, c); err != nil {
+			if err := a.requestLanding(ctx, reads, ws, c); err != nil {
 				errs = append(errs, fmt.Errorf("land card #%d: %w", c.Number, err))
 			}
 		}
@@ -120,12 +122,15 @@ func (a *app) landPass(ctx context.Context, ws string) error {
 	return errors.Join(errs...)
 }
 
-func (a *app) requestLanding(ctx context.Context, ws string, c Card) error {
+func (a *app) requestLanding(ctx, reads context.Context, ws string, c Card) error {
 	b, ok := a.store.board(ws, c.Board)
 	if !ok {
 		return errBoardNotFound
 	}
-	into := cmp.Or(b.Base, defaultBase)
+	if held, err := a.holdLanding(ctx, reads, ws, b, c); held || err != nil {
+		return err
+	}
+	into := baseOf(b)
 	run, err := a.landRun(ctx, ws, c, b, into)
 	if err != nil {
 		return err
@@ -250,7 +255,7 @@ func (a *app) enterFinal(c *Card, b Board, by Address, now time.Time, put func(R
 
 func enterFinalByHand(c *Card, b Board) {
 	if s, ok := stepOf(b, c.Step); ok && s.Gate != nil && s.Gate.Final && c.State != stateDone {
-		c.Landing = &Landing{Go: true, Gateless: s.Gate.Decider == ""}
+		c.Landing = &Landing{Go: true, Gateless: s.Gate.Decider == "", ByUser: true}
 	}
 }
 
@@ -260,12 +265,12 @@ func dropUncommittedLanding(c *Card) {
 	}
 }
 
-func approveFinal(c *Card, b Board, step string) bool {
+func approveFinal(c *Card, b Board, step string, byUser bool) bool {
 	s, ok := stepOf(b, step)
-	if !ok || s.Gate == nil || !s.Gate.Final {
+	if !ok || !isFinal(s) {
 		return false
 	}
-	c.Landing = &Landing{Go: true}
+	c.Landing = &Landing{Go: true, ByUser: byUser}
 	c.State = stateQueued
 	c.Ask = ""
 	return true
@@ -310,6 +315,7 @@ func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 			return ErrNotAllowed
 		}
 		by := a.landBy(ws, *c, b)
+		a.keepVerdict(ws, c, put)
 		a.dropGates(ws, *c, put, now, "landed")
 		from = c.Step
 		landing := Landing{Commit: ev.Commit, At: now}
@@ -339,6 +345,20 @@ func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 		fmt.Fprintf(os.Stderr, "factory: start the retro of card #%d: %v\n", c.Number, err)
 	}
 	return nil
+}
+
+func (a *app) keepVerdict(ws string, c *Card, put func(Request) Request) {
+	open, ok := a.waitingGate(ws, *c)
+	if !ok || open.NoFallback != noFallbackTakenBack {
+		return
+	}
+	old, ok := a.lastByFallback(ws, c.ID, func(r Request) bool { return r.Step == c.Step && r.GivenBack })
+	if !ok {
+		return
+	}
+	old.GivenBack, old.Read = false, false
+	put(old)
+	c.Marks.DecidedForYou = true
 }
 
 func (a *app) revertLanded(ctx context.Context, ws, card, commit string) error {
@@ -419,6 +439,28 @@ func (a *app) landBy(ws string, c Card, b Board) Address {
 func developerStep(b Board) (Step, bool) {
 	for _, id := range routeOrder(b) {
 		if s, ok := stepOf(b, id); ok && s.Code {
+			return s, true
+		}
+	}
+	return Step{}, false
+}
+
+func baseOf(b Board) string {
+	return cmp.Or(b.Base, defaultBase)
+}
+
+func isFinal(s Step) bool {
+	return s.Gate != nil && s.Gate.Final
+}
+
+func onFinal(b Board, c Card) bool {
+	s, ok := stepOf(b, c.Step)
+	return ok && isFinal(s)
+}
+
+func finalStep(b Board) (Step, bool) {
+	for _, id := range routeOrder(b) {
+		if s, ok := stepOf(b, id); ok && isFinal(s) {
 			return s, true
 		}
 	}

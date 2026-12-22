@@ -1,0 +1,722 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
+)
+
+const (
+	formMerge = "merge"
+	formRule  = "rule"
+
+	actionMergeOpen  = "mergeOpen"
+	actionMergeWho   = "mergeWho"
+	actionMergeAfter = "mergeAfter"
+	actionRuleAdd    = "ruleAdd"
+
+	choiceAddRule    = "addRule"
+	choiceRulePrefix = "rule:"
+
+	tagNotOn       = "not on yet"
+	mergeIcon      = "arrow.triangle.merge"
+	mergeLabel     = "Merge settings…"
+	mergeKeyLine   = "↩ choose · ⌘↩ apply · Esc close"
+	ruleKeyLine    = "⌘↩ add · Esc cancel"
+	textChanged    = "These settings changed while the form was open. This is how they are now."
+	textRulePath   = "A folder ends with /. An asterisk stands for any part of a name. Leave it empty if an agent should mark the card."
+	errTextRule    = "Write a path inside the project, without .."
+	headingAnswer  = "If you don't answer"
+	headingAlways  = "Cards that always wait for you"
+	switchOnChange = "Switch the change on"
+)
+
+const defaultMergeAfter = int64(time.Hour / time.Second)
+
+var mergeTimes = []int64{15 * 60, 30 * 60, 60 * 60, 2 * 60 * 60, 4 * 60 * 60, 8 * 60 * 60, 24 * 60 * 60}
+
+type mergeDraft struct {
+	Base, Now mergeSettings
+	Off       []RiskRule
+	Changed   bool
+	NameErr   string
+	PathErr   string
+	Name      string
+	Path      string
+	Rule      string
+}
+
+type mergeAt struct {
+	Step Step
+	Name string
+}
+
+func mergeAtOf(b Board) (mergeAt, bool) {
+	s, ok := finalStep(b)
+	return mergeAt{Step: s, Name: stepNames(b, routeOrder(b))[s.ID]}, ok
+}
+
+func (m mergeAt) free() bool { return m.Step.Gate.Decider == "" }
+
+func (m mergeAt) yours() bool { return isUserAddress(m.Step.Gate.Decider) }
+
+func mergeFormPage(board string) string { return howtoPage(board) + "?" + queryForm + "=" + formMerge }
+
+func rulePage(board string) string { return howtoPage(board) + "?" + queryForm + "=" + formRule }
+
+func merging(f pageForm) bool { return f.Kind == formMerge || f.Kind == formRule }
+
+func newMergeForm(b Board) pageForm {
+	now := mergeOf(b)
+	return pageForm{Kind: formMerge, Merge: mergeDraft{Base: now, Now: now}}
+}
+
+func (a *app) mergeFormOf(ws, id, ref string, b Board, mac bool) pageForm {
+	f := a.form(ws, id)
+	if f.Kind == "" && !mac {
+		_, q := pageQuery(ref)
+		switch kind := q.Get(queryForm); kind {
+		case formMerge, formRule:
+			f = newMergeForm(b)
+			f.Kind = kind
+		}
+	}
+	if merging(f) && !f.Merge.Base.equal(mergeOf(b)) {
+		kind, rule := f.Kind, f.Merge.Rule
+		f = newMergeForm(b)
+		f.Kind, f.Merge.Rule, f.Merge.Changed = kind, rule, true
+	}
+	return f
+}
+
+func (d mergeDraft) next(m mergeAt) mergeSettings {
+	next := d.Now
+	if next.To != "" || !m.yours() {
+		next.Risk = slices.DeleteFunc(slices.Clone(next.Risk), func(r RiskRule) bool { return slices.Contains(d.Off, r) })
+	}
+	return next.clean()
+}
+
+func (d mergeDraft) ready(m mergeAt) bool {
+	return !d.Changed && !d.next(m).equal(d.Base.clean())
+}
+
+func (a *app) mergeBlock(ws, id string, b Board, open, mac bool) (sdui.Node, bool) {
+	m, ok := mergeAtOf(b)
+	if !ok {
+		return sdui.Node{}, false
+	}
+	line, more := a.mergeSentence(ws, b, m)
+	if b.Pending != nil {
+		line = "Now: a" + strings.TrimPrefix(line, "A")
+	}
+	words := []sdui.Node{sdui.Text(line)}
+	if more != "" {
+		words = append(words, sdui.MutedText(more))
+	}
+	button := func(icon string) sdui.Node {
+		return sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/merge", mergeLabel, icon), actionMergeOpen), sdui.VariantSecondary)
+	}
+	if !mac {
+		return sdui.VStack(sdui.WithInset(sdui.WithGap(sdui.VStack(append(words, sdui.HStack(button(mergeIcon)))...), buttonGap), sdui.InsetPage), sdui.Divider()), true
+	}
+	row := []sdui.Node{sdui.Icon(mergeIcon), sdui.VStack(words...), sdui.Spacer()}
+	if !open {
+		row = append(row, sdui.WithHint(button(""), "m"))
+	}
+	return sdui.VStack(sdui.WithInset(sdui.WithGap(sdui.HStack(row...), 2*formGap), sdui.InsetFoot), sdui.Divider()), true
+}
+
+func (a *app) mergeSentence(ws string, b Board, m mergeAt) (line, more string) {
+	s := mergeOf(b)
+	if len(s.Risk) > 0 {
+		labels := make([]string, 0, len(s.Risk))
+		for _, r := range s.Risk {
+			if !slices.Contains(labels, r.Label) {
+				labels = append(labels, r.Label)
+			}
+		}
+		more = "Always wait for you: " + strings.Join(labels, ", ") + "."
+	}
+	at := "At " + m.Name + ", "
+	switch {
+	case m.free():
+		return at + "nobody has to approve. A card lands when its checks pass.", more
+	case !m.yours():
+		line = at + a.shortName(ws, m.Step.Gate.Decider) + " decides. A card does not wait for you."
+	case s.To == "":
+		line, more = at+"only you decide. A card there waits until you answer.", ""
+	default:
+		line = at + a.shortName(ws, s.To) + " decides if you don't answer for " + waitText(time.Duration(s.After)*time.Second) + ". With “I'm away” on, at once."
+		if more == "" {
+			more = "Every card at " + m.Name + " can land without you."
+		}
+	}
+	if when := m.Step.Gate.When; len(when) > 0 {
+		line += " This is only for cards with " + strings.Join(when, " or ") + " changes; the others land when their checks pass."
+	}
+	return line, more
+}
+
+func (a *app) mergeForm(ws, id string, b Board, f pageForm, mac bool) sdui.Node {
+	m, ok := mergeAtOf(b)
+	if !ok {
+		return sdui.Empty(textGone)
+	}
+	d := f.Merge
+	var body []sdui.Node
+	if d.Changed {
+		body = append(body, sdui.WithTone(sdui.Text(textChanged), toneWarning))
+	}
+	body = append(body, a.mergeWho(ws, id, b, m, d))
+	if d.Now.To != "" || !m.yours() {
+		body = append(body, a.mergeRules(id, m, d, f.Kind == formRule))
+	} else if n := len(d.Now.Risk); n > 0 {
+		body = append(body, sdui.MutedText("Your "+countWord(n, "rule")+oneOrMany(n, " stays", " stay")+" saved."))
+	}
+	foot := a.mergeFoot(ws, id, b, m, d, mac)
+	if f.Kind == formRule {
+		foot = ruleForm(id, d, mac)
+	}
+	if !mac {
+		if f.Kind == formRule {
+			return sdui.VStack(sdui.Header("Add a rule", sdui.HeaderProps{Meta: m.Name + keySeparator + b.Title, Large: true}), sdui.Scroll(foot))
+		}
+		header := sdui.Header(m.Name, sdui.HeaderProps{Meta: b.Title, Large: true})
+		scroll := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetPage)
+		return sdui.VStack(sdui.Scroll(sdui.VStack(header, scroll)), sdui.Divider(), sdui.WithInset(foot, sdui.InsetPage))
+	}
+	shut := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/close", "Close", "xmark"), actionCloseForm), sdui.VariantGhost))
+	head := sdui.HStack(sdui.StrongText(m.Name), sdui.Spacer(), shut)
+	if f.Kind != formRule {
+		foot = sdui.WithGap(sdui.VStack(sdui.Divider(), foot), 2*formGap)
+	}
+	return sdui.WithInset(sdui.WithGap(sdui.VStack(head, sdui.FitScroll(sdui.WithGap(sdui.VStack(body...), sectionGap)), foot), 2*formGap), sdui.InsetPage)
+}
+
+func (a *app) mergeWho(ws, id string, b Board, m mergeAt, d mergeDraft) sdui.Node {
+	switch {
+	case m.free():
+		return sdui.MutedText("This board has no merge gate: a card lands by itself when its checks pass.")
+	case !m.yours():
+		return sdui.MutedText("At " + m.Name + ", " + a.shortName(ws, m.Step.Gate.Decider) + " decides. A card does not wait for you.")
+	}
+	who := sdui.WithAction(sdui.Select(id+"/form/who", a.whoOptions(ws, d), string(d.Now.To)), actionMergeWho)
+	rows := []sdui.Node{sdui.StrongText(headingAnswer), labeled("Who decides", who)}
+	if d.Now.To == "" {
+		return section(append(rows, sdui.MutedText("Every card at "+m.Name+" waits for you, also with “I'm away” on."))...)
+	}
+	after := sdui.WithAction(sdui.Select(id+"/form/after", afterOptions(d), strconv.FormatInt(d.Now.After, 10)), actionMergeAfter)
+	note := "With “I'm away” on, " + a.shortName(ws, d.Now.To) + " decides at once. It approves the card or sends it back, and reads the summary and the start of the diff, not all of it."
+	return section(append(rows, labeled("After", after), sdui.MutedText(note))...)
+}
+
+func (a *app) whoOptions(ws string, d mergeDraft) []sdui.Option {
+	out := []sdui.Option{{Label: "Nobody"}}
+	kept := []Address{d.Base.To, d.Now.To}
+	for _, addr := range a.modelChoices(ws) {
+		if i := slices.IndexFunc(kept, func(k Address) bool { return sameModel(k, addr) }); i >= 0 {
+			addr = kept[i]
+		}
+		runtime, _ := modelOf(addr)
+		out = append(out, sdui.Option{Value: string(addr), Label: a.shortName(ws, addr) + runtimeSuffix(runtime)})
+	}
+	for _, ag := range a.store.agents(ws) {
+		out = append(out, sdui.Option{Value: string(ag.address()), Label: ag.Name + " · agent"})
+	}
+	for _, addr := range kept {
+		if !slices.ContainsFunc(out, func(o sdui.Option) bool { return o.Value == string(addr) }) {
+			out = append(out, sdui.Option{Value: string(addr), Label: a.shortName(ws, addr)})
+		}
+	}
+	return out
+}
+
+func sameModel(a, b Address) bool {
+	runtime, model := modelOf(a)
+	other, name := modelOf(b)
+	return model != "" && runtime == other && model == name
+}
+
+func afterOptions(d mergeDraft) []sdui.Option {
+	times := slices.Clone(mergeTimes)
+	for _, s := range []int64{d.Base.After, d.Now.After} {
+		if s > 0 && !slices.Contains(times, s) {
+			times = append(times, s)
+		}
+	}
+	slices.Sort(times)
+	out := make([]sdui.Option, 0, len(times))
+	for _, s := range times {
+		out = append(out, sdui.Option{Value: strconv.FormatInt(s, 10), Label: waitText(time.Duration(s) * time.Second)})
+	}
+	return out
+}
+
+func (a *app) mergeRules(id string, m mergeAt, d mergeDraft, adding bool) sdui.Node {
+	nodes := []sdui.Node{sdui.StrongText(headingAlways)}
+	if len(d.Now.Risk) == 0 && !adding {
+		text := "None. Every card at " + m.Name + " can land without you."
+		nodes = append(nodes, sdui.MutedText(text))
+	}
+	items := make([]sdui.Item, 0, len(d.Now.Risk)+1)
+	for _, r := range d.Now.Risk {
+		about := r.Path
+		if about == "" {
+			about = "when an agent marks the card"
+		}
+		on := !slices.Contains(d.Off, r)
+		switch {
+		case !on:
+			about += " · off when you apply"
+		case !slices.Contains(d.Base.Risk, r):
+			about += " · new"
+		}
+		items = append(items, choiceRow(ruleChoice(r), r.Label, about, on, true))
+	}
+	if !adding {
+		items = append(items, plainChoice(choiceAddRule, "Add a rule…", "plus"))
+	}
+	if len(items) > 0 {
+		nodes = append(nodes, choiceList(id+"/form/rules", items))
+	}
+	return section(nodes...)
+}
+
+func ruleChoice(r RiskRule) string {
+	return choiceRulePrefix + r.Label + "|" + r.Path
+}
+
+func ruleForm(id string, d mergeDraft, mac bool) sdui.Node {
+	name := sdui.TextField(id+"/"+d.ruleField("name"), d.Name, "payments")
+	if d.NameErr != "" {
+		name = sdui.WithError(name, d.NameErr)
+	}
+	path, hint := sdui.TextField(id+"/"+d.ruleField("path"), d.Path, "plugins/payments/"), []sdui.Node{sdui.MutedText(textRulePath)}
+	if d.PathErr != "" {
+		path, hint = sdui.WithError(path, d.PathErr), nil
+	}
+	add := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/add", "Add", ""), actionRuleAdd), sdui.VariantPrimary), "cmd+return"))
+	return sdui.Form(id+"/"+d.ruleField("form"),
+		section(sdui.MutedText("Name"), name),
+		section(append([]sdui.Node{sdui.MutedText("Files it changes (optional)"), path}, hint...)...),
+		sdui.HStack(add, cancelButton(id, mac)))
+}
+
+func (d mergeDraft) ruleField(name string) string {
+	return "form/rule" + d.Rule + "/" + name
+}
+
+func cancelButton(id string, mac bool) sdui.Node {
+	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
+	if !mac {
+		return cancel
+	}
+	return sdui.WithDetail(cancel, "Esc")
+}
+
+func (a *app) mergeFoot(ws, id string, b Board, m mergeAt, d mergeDraft, mac bool) sdui.Node {
+	apply := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/apply", "Apply", ""), actionApply), sdui.VariantPrimary), "cmd+return")
+	if !d.ready(m) {
+		return sdui.HStack(sdui.WithDisabled(apply), cancelButton(id, mac))
+	}
+	text := strings.Join(append([]string{"Not applied yet."}, a.mergeEffect(ws, b, m, d)...), " ")
+	return sdui.WithGap(sdui.VStack(sdui.Text(text), sdui.HStack(apply, cancelButton(id, mac))), formGap)
+}
+
+func (a *app) mergeEffect(ws string, b Board, m mergeAt, d mergeDraft) []string {
+	next := d.next(m)
+	var out []string
+	if line := a.waitingSentence(ws, b, m, d.Base, next, "; ", "you apply"); line != "" {
+		out = append(out, line)
+	}
+	if off := slices.DeleteFunc(slices.Clone(d.Base.Risk), func(r RiskRule) bool { return slices.Contains(next.Risk, r) }); len(off) > 0 {
+		if m.yours() {
+			out = append(out, a.shortName(ws, next.To)+" may then decide on "+rulesText(off)+".")
+		} else {
+			out = append(out, upperFirst(rulesText(off))+" may then land without you.")
+		}
+	}
+	if n := len(slices.DeleteFunc(slices.Clone(next.Risk), func(r RiskRule) bool { return slices.Contains(d.Base.Risk, r) })); n > 0 {
+		out = append(out, countWord(n, "rule")+oneOrMany(n, " is new.", " are new."))
+	}
+	if m.free() && len(next.Risk) > 0 {
+		out = append(out, "Other cards still land by themselves.")
+	}
+	if b.Pending == nil {
+		return out
+	}
+	then := mergeOf(*b.Pending).clean()
+	switch {
+	case then.equal(d.Base.clean()) || then.equal(next):
+	case then.To != "" && then.To == next.To && slices.Equal(then.Risk, next.Risk):
+		out = append(out, fmt.Sprintf("The change that waits to be switched on says %s. Applying sets %s there too.", secondsText(then.After), secondsText(next.After)))
+	default:
+		out = append(out, "The change that waits to be switched on has other merge settings. Applying sets these there too.")
+	}
+	return out
+}
+
+func (a *app) waitingSentence(ws string, b Board, m mergeAt, now, next mergeSettings, then, when string) string {
+	if !m.yours() || now.To == next.To && now.After == next.After {
+		return ""
+	}
+	var cards []Card
+	for _, c := range a.store.cards(ws, b.ID) {
+		r, ok := a.waitingRequest(ws, c)
+		if ok && c.Step == m.Step.ID && r.Kind == requestGate && isUserAddress(r.To) && r.NoFallback == "" && !r.GivenBack && (next.To == "" || !a.keptFor(c, now, next)) {
+			cards = append(cards, c)
+		}
+	}
+	if len(cards) == 0 {
+		return ""
+	}
+	slices.SortFunc(cards, func(x, y Card) int { return a.needSince(ws, x).Compare(a.needSince(ws, y)) })
+	numbers := make([]string, 0, len(cards))
+	for _, c := range cards {
+		numbers = append(numbers, "#"+strconv.Itoa(c.Number))
+	}
+	names, n, kept := joinNames(numbers), len(cards), ""
+	if added := slices.DeleteFunc(slices.Clone(next.Risk), func(r RiskRule) bool { return slices.Contains(now.Risk, r) }); len(added) > 0 {
+		kept = " " + keptText(added)
+	}
+	switch {
+	case next.To == "":
+		return names + oneOrMany(n, " stays", " stay") + " with you."
+	case a.store.awayOf(ws).On:
+		return "“I'm away” is on, so " + a.shortName(ws, next.To) + " decides " + names + " as soon as " + when + "." + kept
+	}
+	span, whose := secondsText(next.After)+" start", oneOrMany(n, "its ", "their ")
+	if next.After == int64(time.Hour/time.Second) {
+		span = "hour starts"
+	}
+	if strings.HasPrefix(then, ".") {
+		whose = upperFirst(whose)
+	}
+	return names + oneOrMany(n, " waits", " wait") + " at " + m.Name + then + whose + span + " when " + when + "." + kept
+}
+
+func (a *app) keptFor(c Card, now, next mergeSettings) bool {
+	if len(next.Risk) == 0 {
+		return false
+	}
+	var marks []RiskMark
+	if len(now.Risk) > 0 {
+		if c.Risk == nil || c.Risk.Rules != rulesHash(now.Risk) || c.Risk.Err != "" {
+			return true
+		}
+		for _, mark := range c.Risk.Marks {
+			if slices.ContainsFunc(next.Risk, func(r RiskRule) bool {
+				return r.Label == mark.Label && (mark.Path == "" || riskMatch(r.Path, mark.Path))
+			}) {
+				marks = append(marks, mark)
+			}
+		}
+	}
+	return len(withConditions(next.Risk, marks, c.Conditions)) > 0
+}
+
+func rulesText(rules []RiskRule) string {
+	var paths, marks []string
+	for _, r := range rules {
+		if r.Path == "" {
+			marks = append(marks, "“"+r.Label+"”")
+		} else {
+			paths = append(paths, r.Path)
+		}
+	}
+	var parts []string
+	if len(paths) > 0 {
+		parts = append(parts, "cards that change "+joinNames(paths))
+	}
+	if len(marks) > 0 {
+		parts = append(parts, "cards that an agent marks "+joinNames(marks))
+	}
+	return strings.Join(parts, " and ")
+}
+
+func secondsText(s int64) string {
+	return waitText(time.Duration(s) * time.Second)
+}
+
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+func mergeChanged(live, next Board) bool {
+	was, ok := finalStep(live)
+	will, still := finalStep(next)
+	return ok && still && (was.Gate.Decider != will.Gate.Decider || !mergeOf(live).clean().equal(mergeOf(next).clean()))
+}
+
+func onlyMergeChanged(live, next Board) bool {
+	if !mergeChanged(live, next) {
+		return false
+	}
+	same := next.clone()
+	mergeOf(live).set(&same)
+	x, y := live.clone(), same
+	x.Pending, y.Pending = nil, nil
+	return reflect.DeepEqual(x.Steps, y.Steps) && reflect.DeepEqual(x.Moves, y.Moves) && reflect.DeepEqual(x.Roles, y.Roles) && reflect.DeepEqual(x.Columns, y.Columns)
+}
+
+func (a *app) mergeChange(ws string, live Board) []sdui.Node {
+	next := *live.Pending
+	if !mergeChanged(live, next) {
+		return nil
+	}
+	was, _ := mergeAtOf(live)
+	will, _ := mergeAtOf(next)
+	now, then := mergeOf(live), mergeOf(next)
+	var out []sdui.Node
+	if x, y := a.decidesText(ws, live, was), a.decidesText(ws, next, will); x != y {
+		out = append(out, nowThen(headingAnswer+" at "+was.Name, x, y))
+	}
+	if x, y := keepsText(was, now), keepsText(will, then); !slices.Equal(now.Risk, then.Risk) || x != y && (was.yours() || will.yours()) {
+		if x == y {
+			x, y = ruleList(now.Risk), ruleList(then.Risk)
+		}
+		out = append(out, nowThen(headingAlways, x, y))
+	}
+	if will.yours() {
+		if line := a.waitingSentence(ws, live, was, now, then, ". ", "you switch this on"); line != "" {
+			out = append(out, sdui.Text(line))
+		}
+	}
+	return out
+}
+
+func keptText(rules []RiskRule) string {
+	var ways []string
+	for _, r := range rules {
+		if r.Path == "" {
+			ways = append(ways, "that an agent marks “"+r.Label+"”")
+		} else {
+			ways = append(ways, "that changes "+r.Path)
+		}
+	}
+	return "One " + strings.Join(ways, " or ") + " keeps waiting for you."
+}
+
+func nowThen(title, now, then string) sdui.Node {
+	row := func(when string, what sdui.Node) sdui.Node {
+		return sdui.WithGap(sdui.HStack(sdui.MutedText(when), what), 2*formGap)
+	}
+	return sdui.VStack(sdui.Text(title), row("Now\u00a0", sdui.MutedText(now)), row("Then", sdui.Text(then)))
+}
+
+func (a *app) decidesText(ws string, b Board, m mergeAt) string {
+	s := mergeOf(b)
+	switch {
+	case m.free():
+		return "nobody has to approve"
+	case !m.yours():
+		return a.shortName(ws, m.Step.Gate.Decider) + " decides"
+	case s.To == "":
+		return "the card waits for you"
+	}
+	return a.shortName(ws, s.To) + " decides after " + secondsText(s.After)
+}
+
+func keepsText(m mergeAt, s mergeSettings) string {
+	if m.yours() && s.To == "" {
+		return "every card"
+	}
+	return ruleList(s.Risk)
+}
+
+func ruleList(rules []RiskRule) string {
+	if len(rules) == 0 {
+		return "none"
+	}
+	return strings.ReplaceAll(rulesText(rules), "cards that", "those that")
+}
+
+func (a *app) openMerge(ctx context.Context, ws, id string, b Board, mac bool) (any, error) {
+	m, ok := mergeAtOf(b)
+	if !ok {
+		return nil, nil
+	}
+	if !mac {
+		page := mergeFormPage(b.ID)
+		a.setForm(ws, page, newMergeForm(b))
+		return openPage(page), nil
+	}
+	a.warmRuntimes(ctx, ws)
+	a.setForm(ws, id, newMergeForm(b))
+	return nil, a.focusWho(ctx, ws, id, m)
+}
+
+func (a *app) focusWho(ctx context.Context, ws, id string, m mergeAt) error {
+	if !m.yours() {
+		return a.focusKeys(ctx, ws, id)
+	}
+	return a.focusNode(ctx, ws, id, "form/who")
+}
+
+func (a *app) mergeAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, b Board, mac bool) (out any, handled bool, err error) {
+	ws := ev.WorkspaceID
+	action, value := ev.Action, ""
+	switch action {
+	case actionMergeOpen:
+		out, err = a.openMerge(ctx, ws, id, b, mac)
+		return out, true, err
+	case actionKey:
+		if combo, _ := stringValue(ev.Value); combo != "esc" {
+			return nil, false, nil
+		}
+		action = actionCloseForm
+	case actionMergeWho:
+		if value, err = choiceValue(ev.Value); err != nil {
+			return nil, true, err
+		}
+	case actionMergeAfter, actionChoose:
+		if value, err = stringValue(ev.Value); err != nil {
+			return nil, true, err
+		}
+	case actionCloseForm, actionApply, actionRuleAdd:
+	default:
+		return nil, false, nil
+	}
+	f := a.mergeFormOf(ws, id, ref, b, mac)
+	if !merging(f) {
+		return nil, false, nil
+	}
+	d := f.Merge
+	d.Changed = false
+	switch action {
+	case actionCloseForm:
+		out, err = a.closeMerge(ctx, ws, id, b, f, mac)
+		return out, true, err
+	case actionApply:
+		out, err = a.applyMergeForm(ctx, ev, id, b, f, mac)
+		return out, true, err
+	case actionRuleAdd:
+		fields := fieldsValue(ev.Value)
+		d, ok := d.withRule(fields[id+"/"+d.ruleField("name")], fields[id+"/"+d.ruleField("path")])
+		if !ok {
+			a.setForm(ws, id, pageForm{Kind: formRule, Merge: d})
+			return nil, true, nil
+		}
+		f.Merge = d
+		out, err = a.closeMerge(ctx, ws, id, b, f, mac)
+		return out, true, err
+	case actionMergeWho:
+		d.Now.To = Address(value)
+		if d.Now.To != "" && d.Now.After == 0 {
+			d.Now.After = defaultMergeAfter
+		}
+	case actionMergeAfter:
+		after, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return nil, true, err
+		}
+		d.Now.After = after
+	case actionChoose:
+		if value == choiceAddRule {
+			d.Rule = strconv.FormatInt(a.now().UnixNano(), 36)
+			if !mac {
+				a.setForm(ws, id, pageForm{Kind: formMerge, Merge: d})
+				a.setForm(ws, rulePage(b.ID), pageForm{Kind: formRule, Merge: d})
+				return openPage(rulePage(b.ID)), true, nil
+			}
+			a.setForm(ws, id, pageForm{Kind: formRule, Merge: d})
+			return nil, true, a.focusNode(ctx, ws, id, d.ruleField("name"))
+		}
+		d = d.toggled(value)
+	}
+	a.setForm(ws, id, pageForm{Kind: formMerge, Merge: d})
+	return nil, true, nil
+}
+
+func (d mergeDraft) toggled(choice string) mergeDraft {
+	i := slices.IndexFunc(d.Now.Risk, func(r RiskRule) bool { return ruleChoice(r) == choice })
+	if i < 0 {
+		return d
+	}
+	r := d.Now.Risk[i]
+	switch {
+	case !slices.Contains(d.Base.Risk, r):
+		d.Now.Risk = slices.Delete(slices.Clone(d.Now.Risk), i, i+1)
+	case slices.Contains(d.Off, r):
+		d.Off = slices.DeleteFunc(slices.Clone(d.Off), func(o RiskRule) bool { return o == r })
+	default:
+		d.Off = append(slices.Clone(d.Off), r)
+	}
+	return d
+}
+
+func (d mergeDraft) withRule(name, path string) (mergeDraft, bool) {
+	r := cleanRisk([]RiskRule{{Label: name, Path: path}})[0]
+	d.Name, d.Path, d.NameErr, d.PathErr = r.Label, r.Path, "", ""
+	switch {
+	case r.Label == "":
+		d.NameErr = "Give the rule a name"
+	case checkRisk([]RiskRule{{Label: r.Label}}) != nil:
+		d.NameErr = fmt.Sprintf("Use at most %d characters", maxRiskLabel)
+	case checkRiskPath(r.Path) != nil:
+		d.PathErr = errTextRule
+	case len(d.Now.Risk) >= maxRiskRules:
+		d.NameErr = fmt.Sprintf("A board has at most %d rules", maxRiskRules)
+	case slices.Contains(d.Now.Risk, r) && !slices.Contains(d.Off, r):
+		d.NameErr = "This rule is there already"
+	}
+	if d.NameErr != "" || d.PathErr != "" {
+		return d, false
+	}
+	d.Name, d.Path = "", ""
+	if slices.Contains(d.Off, r) {
+		return d.toggled(ruleChoice(r)), true
+	}
+	d.Now.Risk = append(slices.Clone(d.Now.Risk), r)
+	return d, true
+}
+
+func (a *app) closeMerge(ctx context.Context, ws, id string, b Board, f pageForm, mac bool) (any, error) {
+	d := f.Merge
+	d.Name, d.Path, d.NameErr, d.PathErr = "", "", "", ""
+	back := pageForm{Kind: formMerge, Merge: d}
+	switch {
+	case f.Kind == formRule && mac:
+		a.setForm(ws, id, back)
+		m, _ := mergeAtOf(b)
+		return nil, a.focusWho(ctx, ws, id, m)
+	case f.Kind == formRule:
+		a.setForm(ws, mergeFormPage(b.ID), back)
+		a.setForm(ws, id, pageForm{})
+		return replacePage(mergeFormPage(b.ID)), nil
+	}
+	a.setForm(ws, id, pageForm{})
+	if !mac {
+		return replacePage(howtoPage(b.ID)), nil
+	}
+	return nil, a.focusKeys(ctx, ws, id)
+}
+
+func (a *app) applyMergeForm(ctx context.Context, ev pluginsdk.UIEvent, id string, b Board, f pageForm, mac bool) (any, error) {
+	m, ok := mergeAtOf(b)
+	if !ok || f.Kind != formMerge || !f.Merge.ready(m) {
+		return nil, nil
+	}
+	args := mergeSetArgs{Board: b.ID, mergeSettings: f.Merge.next(m)}
+	args.expect(f.Merge.Base)
+	if _, err := a.run(ctx, ev, cmdid.FactoryMergeSet, args); err != nil {
+		if errors.Is(err, errMergeStale) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return a.closeMerge(ctx, ev.WorkspaceID, id, b, f, mac)
+}

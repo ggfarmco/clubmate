@@ -809,14 +809,20 @@ struct SelectNodeView: View {
     let node: SDUINode
 
     @State private var value = ""
+    @FocusState private var focused: Bool
     @State private var hovering = false
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
     @Environment(\.theme) private var theme
+    @Environment(\.focusRouter) private var router
+    @Environment(\.keysHandle) private var keysHandle
+    @Environment(\.keysHints) private var keysHints
 
     private var plain: Bool { node.bool("plain") == true }
 
     @State private var anchor = SelectMenuAnchor()
+
+    private static let opening = ["return", "space", "down"].compactMap(KeyCombo.init)
 
     private var options: [SDUIOption] { node.options() }
 
@@ -844,7 +850,16 @@ struct SelectNodeView: View {
         .testMenu("\(node.id ?? "select").menu", options.map { LayoutMenuItem(title: $0.label) })
         .padding(.horizontal, theme.spacing.m)
         .frame(height: theme.control)
-        .fieldChrome(focused: false, error: node.string("error"), bare: plain && !hovering)
+        .fieldChrome(focused: focused, error: node.string("error"), bare: plain && !hovering && !focused)
+        .focusable(keysHandle != nil)
+        .focusEffectDisabled()
+        .focused($focused)
+        .keyMonitor(active: focused, handle: handle)
+        .reportsFocus(keysHints.map(FocusedPane.keys) ?? .field, focused)
+        .onFocusPending(router, initial: true) {
+            guard let id = node.id, router?.pending?.node != nil, router?.take(dispatch.slot, node: id) == true else { return }
+            Task { focused = true }
+        }
         .onHover { hovering = $0 }
         .padding(.leading, plain ? -theme.spacing.m - theme.spacing.xs : 0)
         .onChange(of: node.string("value"), initial: true) { _, current in
@@ -882,8 +897,17 @@ struct SelectNodeView: View {
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
     }
 
+    private func handle(_ event: NSEvent) -> Bool {
+        if Self.opening.contains(where: { $0.fires(on: event) }) { return openMenu() }
+        return keysHandle?(event) ?? false
+    }
+
     private func openFromKey(_ event: NSEvent) -> Bool {
-        guard combo?.fires(on: event) == true, let view = anchor.view else { return false }
+        combo?.fires(on: event) == true && openMenu()
+    }
+
+    private func openMenu() -> Bool {
+        guard let view = anchor.view else { return false }
         let menu = NSMenu()
         for option in options {
             let item = SelectMenuItem(title: option.label) { choose(option.value) }

@@ -918,16 +918,7 @@ func (s *session) editedSet() map[string]bool {
 }
 
 func landFiles(ctx context.Context, dir, old, tree string) []string {
-	out, err := gitrepo.Run(ctx, dir, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", old, tree)
-	if err != nil {
-		return nil
-	}
-	var files []string
-	for name := range strings.SplitSeq(string(out), "\x00") {
-		if name != "" {
-			files = append(files, name)
-		}
-	}
+	files, _ := diffFiles(ctx, dir, old, tree)
 	return files
 }
 

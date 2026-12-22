@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/testutil"
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -95,11 +94,12 @@ func TestGatePageKeepsTheDecisionLeftAndTheQueueRight(t *testing.T) {
 	require.Len(t, split[0].Children, 2)
 	left, right := treeJSON(t, split[0].Children[0]), treeJSON(t, split[0].Children[1])
 	assert.Contains(t, left, "Approve #"+strconv.Itoa(queue[0].Number))
-	assert.Contains(t, left, " → Fable (model) · at ")
+	words, _ := e.a.cardWords(testWS, queue[0])
+	assert.Contains(t, left, words.Line)
+	assert.Contains(t, words.Line, "Fable approves the card or sends it back.")
 	assert.NotContains(t, left, cardTitle(queue[1]))
 	assert.Contains(t, right, cardTitle(queue[1]))
-	assert.NotContains(t, right, " · at ")
-	assert.Contains(t, treeJSON(t, page), "You decide on architecture changes. If you are away or silent 60 min, Fable (model) decides.")
+	assert.Contains(t, right, words.Badge)
 }
 
 func TestGatePageAndDeciderReadOneSummaryAndOnlyAnAskPauses(t *testing.T) {
@@ -116,11 +116,11 @@ func TestGatePageAndDeciderReadOneSummaryAndOnlyAnAskPauses(t *testing.T) {
 	}
 
 	assert.Contains(t, page(), "why not two tables?")
-	assert.NotContains(t, page(), "paused")
+	assert.NotContains(t, page(), "until your question is answered")
 	_, err = e.a.answer(t, c.ID, answerAsk, "", "why not two tables?")
 	require.NoError(t, err)
 
-	assert.Contains(t, page(), "paused · your question is open, no answer yet")
+	assert.Contains(t, page(), "Fable waits until your question is answered. Then you have 1 hour left.")
 	note, _ := stepNoteOf(e.a.tl.list(testWS, c.ID, 0, 100), "architect")
 	got, _ := e.a.stepSummary(testWS, e.cardNow(c.ID), "architect")
 	assert.Equal(t, note, got)
@@ -174,19 +174,35 @@ func TestGateWithNoPostOfItsOwnShowsTheSummaryTheCardArrivedWith(t *testing.T) {
 	assert.False(t, none)
 }
 
-func TestGateCountdownIsRenderedAgainOnTheTick(t *testing.T) {
+func TestADateTurnsIntoAClockTimeOnTheTick(t *testing.T) {
 	var offset atomic.Int64
 	start := time.Now()
 	e := newScreenEnvAt(t, func() time.Time { return start.Add(time.Duration(offset.Load())) })
-	b := e.board()
-	c, _ := e.a.waitAtGate(t, b)
-	e.show(gatePage(b.ID, "architect", c.ID))
-	before := len(e.ui.rendered())
+	b := e.mergeGate(30*time.Hour, opusModel)
+	c := e.toMerge(b, "Ship")
+	id := gatePage(b.ID, "merge", c.ID)
+	date := "by " + e.openRequests(c.ID)[0].Deadline.In(time.Local).Format(whenLayout)
+	page := func() string { return treeJSON(t, e.a.pageTree(t.Context(), testWS, id)) }
+	drawsAgain := func() bool {
+		e.a.ui.mu.Lock()
+		defer e.a.ui.mu.Unlock()
+		p := e.a.ui.pages(testWS)
+		again := p.dirty.cards[c.ID]
+		p.dirty = scope{}
+		return again
+	}
+	e.a.stopWork()
+	e.a.tick(t.Context(), testWS)
+	drawsAgain()
 
-	offset.Store(int64(2 * time.Minute))
-	e.a.touchCountdowns(testWS)
+	e.a.tick(t.Context(), testWS)
+	assert.False(t, drawsAgain())
+	assert.Contains(t, page(), date)
 
-	testutil.Eventually(t, func() bool { return len(e.ui.rendered()) > before }, waitFor)
+	offset.Store(int64(6*time.Hour + time.Second))
+	e.a.tick(t.Context(), testWS)
+	assert.True(t, drawsAgain())
+	assert.NotContains(t, page(), date)
 }
 
 func TestGateWithNoBackMoveOffersNoSendBackAndKeepsTheActionsInTwoRows(t *testing.T) {

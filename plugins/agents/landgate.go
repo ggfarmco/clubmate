@@ -1042,6 +1042,10 @@ func (a *app) landGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 			return landGateResult{State: queueStateRefuse, Text: err.Error()}, nil
 		}
 	}
+	if text, ok := a.factoryMayLand(ctx, cmd.WorkspaceID, args); !ok {
+		a.leaveQueues(context.WithoutCancel(ctx), args.Session)
+		return landGateResult{State: queueStateRefuse, Text: text}, nil
+	}
 	turn, err := a.joinQueue(ctx, cmd.WorkspaceID, args)
 	if refused, ok := errors.AsType[queueRefused](err); ok {
 		return landGateResult{State: queueStateRefuse, Text: refused.Error()}, nil

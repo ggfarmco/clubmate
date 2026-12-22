@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -120,11 +121,19 @@ func (a *app) stopWork() {
 }
 
 func (a *app) poke(ws string) {
+	a.pokeWith(ws, false)
+}
+
+func (a *app) pokeSettle(ws string) {
+	a.pokeWith(ws, true)
+}
+
+func (a *app) pokeWith(ws string, settle bool) {
 	if a.pl == nil || ws == "" {
 		return
 	}
 	a.pl.mu.Lock()
-	a.pl.poked[ws] = true
+	a.pl.poked[ws] = a.pl.poked[ws] || settle
 	a.pl.mu.Unlock()
 	select {
 	case a.pl.wake <- struct{}{}:
@@ -573,16 +582,14 @@ func (a *app) loop() {
 			a.onEvent(ctx, ev)
 		case <-pl.wake:
 			pl.mu.Lock()
-			poked := slices.Sorted(func(yield func(string) bool) {
-				for ws := range pl.poked {
-					if !yield(ws) {
-						return
-					}
-				}
-			})
+			poked := maps.Clone(pl.poked)
 			clear(pl.poked)
 			pl.mu.Unlock()
-			for _, ws := range poked {
+			for _, ws := range slices.Sorted(maps.Keys(poked)) {
+				if poked[ws] {
+					a.tick(ctx, ws)
+					continue
+				}
 				a.pass(ctx, ws)
 			}
 		case <-ticker.C:
@@ -594,15 +601,19 @@ func (a *app) loop() {
 }
 
 func (a *app) tick(ctx context.Context, ws string) {
-	a.settleDue(ctx, ws)
+	a.settleDue(ctx, ws, a.scanRisk(ctx, ws))
 	a.pass(ctx, ws)
-	a.touchCountdowns(ws)
+	a.touchDates(ws)
 	a.touchClock(ws)
 }
 
-func (a *app) touchCountdowns(ws string) {
+func (a *app) touchDates(ws string) {
+	now := a.now()
+	soon := func(at *time.Time) bool {
+		return at != nil && at.Sub(now) <= dateAhead && at.Sub(now) > dateAhead-2*pullTick
+	}
 	for _, c := range a.store.cards(ws, "") {
-		if r, ok := a.openGateOf(ws, c); ok && r.Deadline != nil {
+		if r, ok := a.waitingRequest(ws, c); ok && (soon(r.Deadline) || soon(r.LimitBack)) {
 			a.touch(ws, c.ID, c.Board)
 		}
 	}

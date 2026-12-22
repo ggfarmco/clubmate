@@ -47,9 +47,9 @@ func TestHowThisBoardWorksDrawsTheRoute(t *testing.T) {
 		{ID: "analyst", Label: "↩ Analyst · cap 2", State: sdui.EdgeNever},
 	}, nodes["qa"].Outs[1:])
 	merge := nodes["merge"]
-	assert.Equal(t, []string{sdui.KindCheck, "final gate · no fallback", "you"}, []string{merge.Kind, merge.KindLabel, merge.Detail})
+	assert.Equal(t, []string{sdui.KindCheck, "gate · nobody approves", "you"}, []string{merge.Kind, merge.KindLabel, merge.Detail})
 	assert.Equal(t, []sdui.GraphOut{{ID: outDone, Label: "done", State: sdui.EdgePlain, End: true}}, merge.Outs)
-	assert.Equal(t, "gate", nodes["architect"].KindLabel)
+	assert.Equal(t, "gate · Fable after 1 hour", nodes["architect"].KindLabel)
 	assert.Equal(t, "nobody yet", nodes["analyst"].Detail)
 	for _, n := range nodes {
 		assert.False(t, n.Pending, n.ID)
@@ -192,7 +192,7 @@ func TestHowtoLiveBoardOffersNoCheckAndNoSwitchOnKey(t *testing.T) {
 	}
 
 	live := page()
-	assert.Contains(t, live, "C change · ⇧E export · ⇧Z full screen · Esc board")
+	assert.Contains(t, live, "C change · M merge settings · ⇧E export · ⇧Z full screen · Esc board")
 	assert.NotContains(t, live, checkLabel)
 	_, err := e.event(id, actionKey, "t")
 	require.NoError(t, err)
@@ -206,7 +206,7 @@ func TestHowtoLiveBoardOffersNoCheckAndNoSwitchOnKey(t *testing.T) {
 	require.NoError(t, err)
 	changed := page()
 	assert.Contains(t, changed, checkLabel)
-	assert.Contains(t, changed, "T check the change · C change · ⇧E export · ⌘↩ switch it on")
+	assert.Contains(t, changed, "T check the change · C change · M merge settings · ⇧E export · ⌘↩ switch it on")
 }
 
 func TestHowtoOnThePhoneIsARouteWithTheWayBack(t *testing.T) {

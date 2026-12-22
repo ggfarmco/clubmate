@@ -84,7 +84,8 @@ func needAction(c Card) (word, icon string) {
 }
 
 func (a *app) needCaption(ws string, c Card, board string) string {
-	return strings.Join(slices.DeleteFunc([]string{a.fallbackWords(ws, c, false), board}, func(s string) bool { return s == "" }), " · ")
+	words, _ := a.cardWords(ws, c)
+	return strings.Join(slices.DeleteFunc([]string{words.Badge, board}, func(s string) bool { return s == "" }), keySeparator)
 }
 
 func boardNeeds(cards []Card, board string) int {
@@ -485,63 +486,8 @@ func (a *app) waitingRequest(ws string, c Card) (Request, bool) {
 }
 
 func (a *app) fallbackOf(ws string, c Card) *sdui.BoardFallback {
-	r, ok := a.waitingRequest(ws, c)
-	switch {
-	case ok && r.GivenBack:
-		return &sdui.BoardFallback{Who: "given back · no fallback · waits for you"}
-	case !ok || r.Fallback == nil:
-		return &sdui.BoardFallback{Who: wordsNoFallback}
-	case r.Verdict == nil && !isUserAddress(r.To):
-		return &sdui.BoardFallback{Who: wordsDeciding}
-	}
-	fb := &sdui.BoardFallback{Who: a.whoName(ws, r.Fallback.To)}
-	switch {
-	case r.Paused:
-		fb.Paused, fb.Left = true, int(r.PausedLeft.Seconds())
-	case r.Deadline != nil:
-		fb.Deadline = *r.Deadline
-		if r.WaitsForLimit {
-			fb.WaitsForLimit = *r.Deadline
-		}
-	}
-	return fb
-}
-
-func (a *app) fallbackWords(ws string, c Card, picked bool) string {
-	return fallbackWords(a.fallbackOf(ws, c), a.now(), picked)
-}
-
-func fallbackWords(fb *sdui.BoardFallback, now time.Time, picked bool) string {
-	switch {
-	case fb == nil:
-		return ""
-	case fb.Paused:
-		left := fmt.Sprintf("%d min left", (fb.Left+59)/60)
-		if picked {
-			return "paused · your question is open, no answer yet · " + left
-		}
-		return "paused · " + left
-	case !fb.WaitsForLimit.IsZero():
-		return "fallback waits for the limit · from " + fb.WaitsForLimit.In(time.Local).Format(clockLayout)
-	case !fb.Deadline.IsZero():
-		words := countdown(fb.Deadline.Sub(now)) + " → " + fb.Who
-		if picked {
-			words += " · at " + fb.Deadline.In(time.Local).Format(clockLayout)
-		}
-		return words
-	}
-	return fb.Who
-}
-
-func countdown(left time.Duration) string {
-	mins := int((left + time.Minute - 1) / time.Minute)
-	switch {
-	case mins <= 0:
-		return "due now"
-	case mins < 60:
-		return strconv.Itoa(mins) + " min"
-	}
-	return fmt.Sprintf("%d h %02d min", mins/60, mins%60)
+	words, _ := a.cardWords(ws, c)
+	return &sdui.BoardFallback{Who: words.Badge}
 }
 
 func (a *app) boardAct(ctx context.Context, ev pluginsdk.UIEvent, board string, mac bool) (any, error) {

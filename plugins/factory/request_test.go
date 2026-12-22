@@ -90,7 +90,7 @@ func TestGiveBackReopensTheGateWithoutAFallback(t *testing.T) {
 	reply, err := giveBackCommand(a, t.Context(), userCmd(cardArgs{Card: c.ID}), cardArgs{Card: c.ID})
 	require.NoError(t, err)
 	opened := reply.(gateReply).Request
-	assert.Equal(t, Request{ID: opened.ID, Card: c.ID, Step: "architect", Kind: requestGate, From: architect, To: userLocal, Decider: userLocal, Created: clk.at, GivenBack: true}, opened)
+	assert.Equal(t, Request{ID: opened.ID, Card: c.ID, Step: "architect", Kind: requestGate, From: architect, To: userLocal, Decider: userLocal, Created: clk.at, GivenBack: true, Past: &PastDecision{By: "model:fable", At: clk.at, Kind: verdictApprove}}, opened)
 	assert.Equal(t, "dev", reply.(gateReply).Card.Step)
 
 	approved, err := a.answer(t, c.ID, verdictApprove, "", "")

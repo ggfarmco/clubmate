@@ -121,6 +121,7 @@ func (a *app) advanceWith(ctx context.Context, ws, cardID, to string, by Address
 	}
 	if opened != nil {
 		a.emitGateWaits(ctx, ws, *opened)
+		a.pokeRisk(ws, c)
 	}
 	return c, stored, nil
 }
@@ -237,6 +238,7 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 	}
 	if opened != nil {
 		a.emitGateWaits(ctx, ws, *opened)
+		a.pokeRisk(ws, c)
 	}
 	return gateReply{Card: a.withColumn(ws, c), Request: decided, Entries: stored}, nil
 }
@@ -282,7 +284,7 @@ func applyVerdict(c *Card, b Board, r *Request, v Verdict) ([]Entry, error) {
 	waiting := !r.GivenBack && c.Step == r.Step
 	switch v.Kind {
 	case verdictApprove:
-		if waiting && approveFinal(c, b, r.Step) {
+		if waiting && approveFinal(c, b, r.Step, isUserAddress(v.By) && !v.ByFallback) {
 			break
 		}
 		if waiting {

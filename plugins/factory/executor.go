@@ -47,6 +47,7 @@ type Executor interface {
 	TranscriptLink(run string) (Link, bool)
 	OpenSession(ctx context.Context, run string, phone bool) (any, error)
 	Diff(ctx context.Context, card string) (DiffStat, error)
+	Changed(ctx context.Context, card string) (tip string, files []string, err error)
 	Capacity(runtime string) CapacityState
 	Runtimes(ctx context.Context, ws, repo string) []RuntimeInfo
 	Land(ctx context.Context, run, into string) error

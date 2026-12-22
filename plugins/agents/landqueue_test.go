@@ -62,12 +62,17 @@ func startQueue(t *testing.T, gated bool, env ...string) queueSetup {
 
 func startQueueWith(t *testing.T, gated bool, steps func(repo string) []map[string]any, env ...string) queueSetup {
 	t.Helper()
+	return startQueueIn(t, gated, steps, nil, env...)
+}
+
+func startQueueIn(t *testing.T, gated bool, steps func(repo string) []map[string]any, plugins []string, env ...string) queueSetup {
+	t.Helper()
 	repo := newRepo(t)
 	script := []map[string]any{{"match": "Clubmate land review", "wait": filepath.Join(t.TempDir(), "release")}}
 	if steps != nil {
 		script = append(script, steps(repo)...)
 	}
-	f := startEnv(t, env, map[string]any{"prompt": script}, testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json"))
+	f := startEnv(t, env, map[string]any{"prompt": script}, append([]string{testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json")}, plugins...)...)
 	q := queueSetup{f: f, repo: repo, workspace: f.workspace(t, repo)}
 	if gated {
 		require.NoError(t, f.run(t, q.workspace, "agents.gate-add", map[string]any{"repo": repo}, nil))

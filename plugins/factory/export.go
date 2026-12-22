@@ -76,6 +76,7 @@ type fileBoard struct {
 	Sources        []sourceArg `json:"sources"`
 	Automation     Automation  `json:"automation"`
 	OutsideWakeCap int         `json:"outsideWakeCap"`
+	Risk           []RiskRule  `json:"risk,omitempty"`
 }
 
 type fileStep struct {
@@ -203,6 +204,7 @@ func exportBoard(b Board, refs []Agent) boardFile {
 		Sources:        make([]sourceArg, 0, len(b.Source)),
 		Automation:     b.Automation,
 		OutsideWakeCap: b.OutsideWakeCap,
+		Risk:           slices.Clone(b.Risk),
 	}
 	for _, s := range b.Steps {
 		out.Steps = append(out.Steps, fileStep{ID: s.ID, Title: s.Title, Role: s.Role, Column: s.Column, Kind: s.Kind, Code: s.Code, SameAgentAs: s.SameAgentAs})
@@ -272,6 +274,7 @@ func (r *resolver) write(b fileBoard) (boardWriteArgs, []Step, error) {
 	}
 	columns, moves, sources := slices.Clone(b.Columns), slices.Clone(b.Moves), slices.Clone(b.Sources)
 	on, perDay, wakeCap := b.Automation.On, b.Automation.PerDay, b.OutsideWakeCap
+	risk := slices.Clone(b.Risk)
 	return boardWriteArgs{
 		Steps:          &[]stepArg{},
 		Moves:          &moves,
@@ -281,6 +284,7 @@ func (r *resolver) write(b fileBoard) (boardWriteArgs, []Step, error) {
 		AutomationOn:   &on,
 		PerDay:         &perDay,
 		OutsideWakeCap: &wakeCap,
+		Risk:           &risk,
 		literalRoles:   true,
 	}, steps, nil
 }

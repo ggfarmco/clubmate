@@ -16,12 +16,16 @@ const (
 	requestQuestion = "question"
 
 	markGivenBack = "given back"
+
+	noFallbackTakenBack = "taken-back"
+	noFallbackFailed    = "decider-failed"
 )
 
 var (
 	errUserOnlyGiveBack  = errors.New("only the user can take a gate back")
 	errUserOnlyMarkRead  = errors.New("only the user can mark a verdict read")
 	errNothingToGiveBack = errors.New("no gate of this card was decided by a fallback")
+	errLandedRevert      = errors.New("the card landed: revert it")
 	errNothingToRead     = errors.New("no verdict of a fallback on this card waits to be read")
 )
 
@@ -51,6 +55,8 @@ type Request struct {
 	Ask           string        `json:"ask,omitempty"`
 	Form          *Question     `json:"form,omitempty"`
 	StartFails    int           `json:"startFails,omitempty"`
+	NoFallback    string        `json:"noFallback,omitempty"`
+	Past          *PastDecision `json:"past,omitempty"`
 }
 
 type Verdict struct {
@@ -64,11 +70,11 @@ type Verdict struct {
 }
 
 func (a *app) dueRequests(ctx context.Context, ws string, now time.Time, away, limited bool) ([]Request, error) {
-	return a.dueRequestsBy(ctx, ws, now, away, func(Address) bool { return limited })
+	return a.dueRequestsBy(ctx, ws, now, away, func(Address) bool { return limited }, nil)
 }
 
-func (a *app) dueRequestsBy(ctx context.Context, ws string, now time.Time, away bool, limited func(Address) bool) ([]Request, error) {
-	due, err := a.handOver(ctx, ws, now, away, limited)
+func (a *app) dueRequestsBy(ctx context.Context, ws string, now time.Time, away bool, limited func(Address) bool, tips map[string]string) ([]Request, error) {
+	due, err := a.handOver(ctx, ws, now, away, limited, tips)
 	for _, r := range due {
 		a.emitGateWaits(ctx, ws, r)
 	}
@@ -87,6 +93,17 @@ func giveBackCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		if !ok {
 			return errNothingToGiveBack
 		}
+		b, _ := a.store.board(ws, c.Board)
+		if s, ok := stepOf(b, old.Step); ok && isFinal(s) && old.Verdict.Kind == verdictApprove {
+			if c.State == stateDone && c.Landing != nil && c.Landing.Commit != "" {
+				return errLandedRevert
+			}
+			if _, ok := a.finalYes(ws, *c); !ok {
+				return errNothingToGiveBack
+			}
+			opened = a.returnToUser(ws, c, b, noFallbackTakenBack, now, put)
+			return nil
+		}
 		old.GivenBack = true
 		old.Read = true
 		put(old)
@@ -99,6 +116,7 @@ func giveBackCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 			Decider:   userLocal,
 			Created:   now,
 			GivenBack: true,
+			Past:      old.decided(),
 		})
 		return nil
 	})
@@ -138,7 +156,7 @@ func markReadCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	return gateReply{Card: a.withColumn(ws, c), Request: read, Entries: []Entry{}}, nil
 }
 
-func (a *app) handOver(ctx context.Context, ws string, now time.Time, away bool, limited func(Address) bool) ([]Request, error) {
+func (a *app) handOver(ctx context.Context, ws string, now time.Time, away bool, limited func(Address) bool, tips map[string]string) ([]Request, error) {
 	if err := a.store.ensure(ctx, ws); err != nil {
 		return nil, err
 	}
@@ -146,7 +164,18 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, away bool,
 	var changed, due []Request
 	var stands []stoodMark
 	for _, r := range a.store.allRequests(ws) {
-		if r.Verdict != nil || r.Paused || r.Fallback == nil || !a.cardOpen(ws, r.Card) {
+		if r.Verdict != nil || !a.cardOpen(ws, r.Card) {
+			continue
+		}
+		waited := r.WaitsForLimit
+		dirty, kept := a.applyMerge(ws, &r, now, tips)
+		if waited && !r.WaitsForLimit {
+			stands = append(stands, stoodMark{card: r.Card})
+		}
+		if kept || r.Paused || r.Fallback == nil {
+			if dirty {
+				changed = append(changed, r)
+			}
 			continue
 		}
 		passed := r.Deadline != nil && !now.Before(*r.Deadline)
@@ -163,13 +192,11 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, away bool,
 		}
 		switch {
 		case !passed && r.WaitsForLimit && !held:
-			r.WaitsForLimit, r.LimitBack = false, nil
-			changed = append(changed, r)
+			r.WaitsForLimit, r.LimitBack, dirty = false, nil, true
 			stands = append(stands, stoodMark{card: r.Card})
 		case !passed:
 		case held && !r.WaitsForLimit:
-			r.WaitsForLimit, r.LimitBack = true, back
-			changed = append(changed, r)
+			r.WaitsForLimit, r.LimitBack, dirty = true, back, true
 			stands = append(stands, stoodMark{card: r.Card, runtime: runtime, start: true})
 		case held:
 		default:
@@ -177,8 +204,11 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, away bool,
 			r.WaitsForLimit, r.LimitBack = false, nil
 			r.To = r.Fallback.To
 			r.Deadline = nil
-			changed = append(changed, r)
+			dirty = true
 			due = append(due, r)
+		}
+		if dirty {
+			changed = append(changed, r)
 		}
 	}
 	if err := a.store.logHandOverLocked(ctx, ws, changed, now); err != nil {
@@ -196,6 +226,48 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, away bool,
 		a.store.standEndLocked(ctx, ws, m.card, now)
 	}
 	return due, nil
+}
+
+func (a *app) applyMerge(ws string, r *Request, now time.Time, tips map[string]string) (dirty, held bool) {
+	c, _ := a.store.card(ws, r.Card)
+	b, _ := a.store.board(ws, c.Board)
+	s, ok := stepOf(b, c.Step)
+	if !ok || !isFinal(s) {
+		return false, false
+	}
+	if r.Step == s.ID {
+		dirty = refit(r, *s.Gate, now)
+	}
+	if holdNow(b, c, tips).Kind == holdNone {
+		return dirty, false
+	}
+	if r.WaitsForLimit {
+		r.WaitsForLimit, r.LimitBack, dirty = false, nil, true
+	}
+	return dirty, true
+}
+
+func refit(r *Request, g Gate, now time.Time) bool {
+	if r.Kind != requestGate || !isUserAddress(r.To) || r.GivenBack || r.NoFallback != "" {
+		return false
+	}
+	if r.Fallback == nil && g.Fallback == nil || r.Fallback != nil && g.Fallback != nil && *r.Fallback == *g.Fallback {
+		return false
+	}
+	r.WaitsForLimit, r.LimitBack = false, nil
+	r.Fallback, r.Deadline, r.PausedLeft = nil, nil, 0
+	if g.Fallback == nil {
+		return true
+	}
+	next := *g.Fallback
+	r.Fallback = &next
+	if r.Paused {
+		r.PausedLeft = next.After
+		return true
+	}
+	deadline := now.Add(next.After)
+	r.Deadline = &deadline
+	return true
 }
 
 type stoodMark struct {
@@ -216,6 +288,44 @@ func (a *app) lastByFallback(ws, card string, keep func(Request) bool) (Request,
 		}
 	}
 	return Request{}, false
+}
+
+func (a *app) finalYes(ws string, c Card) (Request, bool) {
+	l := c.Landing
+	if l == nil || !l.Go || l.ByUser || l.Gateless || c.State == stateDone || c.State == stateWontDo {
+		return Request{}, false
+	}
+	for _, r := range slices.Backward(a.store.requestsOf(ws, c.ID)) {
+		if r.Kind == requestGate && r.Step == c.Step {
+			return r, r.Verdict != nil && r.Verdict.ByFallback && r.Verdict.Kind == verdictApprove && !r.GivenBack
+		}
+	}
+	return Request{}, false
+}
+
+func (a *app) returnToUser(ws string, c *Card, b Board, noFallback string, now time.Time, put func(Request) Request) Request {
+	from := a.landBy(ws, *c, b)
+	var past *PastDecision
+	if old, ok := a.finalYes(ws, *c); ok {
+		from, past = old.From, old.decided()
+		old.Read, old.GivenBack = true, noFallback == noFallbackTakenBack
+		put(old)
+		c.Marks.DecidedForYou = a.decidedElsewhere(ws, c.ID, old.ID)
+	}
+	g := Gate{Decider: userLocal}
+	if s, ok := stepOf(b, c.Step); ok && s.Gate != nil && noFallback == "" {
+		g.Fallback = s.Gate.Fallback
+	}
+	r := openGate(*c, g, from, now)
+	r.NoFallback, r.Past = noFallback, past
+	c.Landing, c.State, c.Ask, c.Why = nil, stateWaitsForApproval, "", ""
+	return put(r)
+}
+
+func (a *app) decidedElsewhere(ws, card, request string) bool {
+	return slices.ContainsFunc(a.store.requestsOf(ws, card), func(r Request) bool {
+		return r.ID != request && r.Verdict != nil && r.Verdict.ByFallback && !r.GivenBack
+	})
 }
 
 func (a *app) emitGateWaits(ctx context.Context, ws string, r Request) {
@@ -351,6 +461,10 @@ func (r Request) clone() Request {
 	if r.Verdict != nil {
 		v := *r.Verdict
 		r.Verdict = &v
+	}
+	if r.Past != nil {
+		past := *r.Past
+		r.Past = &past
 	}
 	return r
 }

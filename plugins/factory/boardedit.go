@@ -62,6 +62,7 @@ type boardWriteArgs struct {
 	AutomationOn   *bool        `json:"automationOn"`
 	PerDay         *int         `json:"perDay"`
 	OutsideWakeCap *int         `json:"outsideWakeCap"`
+	Risk           *[]RiskRule  `json:"risk"`
 
 	literalRoles bool
 }
@@ -163,6 +164,7 @@ func boardOnCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		changes = impact(*b, next, cards)
 		b.Columns, b.Steps, b.Moves, b.Roles = next.Columns, next.Steps, next.Moves, next.Roles
 		b.Source, b.Automation, b.OutsideWakeCap = next.Source, next.Automation, next.OutsideWakeCap
+		b.Risk = next.Risk
 		b.Pending = nil
 		b.Version++
 		var asked []Card
@@ -183,6 +185,7 @@ func boardOnCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, err
 	}
 	a.tellBoardChange(ctx, ws, b, changes)
+	a.pokeSettle(ws)
 	if changes == nil {
 		changes = []Impact{}
 	}
@@ -289,7 +292,7 @@ func checkBoard(b Board) error {
 	if b.Automation.PerDay < 1 || b.Automation.PerDay > maxPerDay {
 		return fmt.Errorf("invalid_params: automation perDay must be from 1 to %d", maxPerDay)
 	}
-	return errors.Join(checkColumns(b.Columns), checkRoles(b.Roles), checkSteps(b), checkMoves(b), checkSources(b.Source))
+	return errors.Join(checkColumns(b.Columns), checkRoles(b.Roles), checkSteps(b), checkMoves(b), checkSources(b.Source), checkRisk(b.Risk))
 }
 
 func checkColumns(columns []Column) error {
@@ -441,7 +444,7 @@ func checkDraftCards(next Board, cards []Card) error {
 
 func (args boardWriteArgs) empty() bool {
 	return args.Steps == nil && args.Moves == nil && args.Roles == nil && args.Columns == nil &&
-		args.Sources == nil && args.AutomationOn == nil && args.PerDay == nil && args.OutsideWakeCap == nil
+		args.Sources == nil && args.AutomationOn == nil && args.PerDay == nil && args.OutsideWakeCap == nil && args.Risk == nil
 }
 
 func (args boardWriteArgs) steps() ([]Step, error) {
@@ -501,6 +504,9 @@ func (args boardWriteArgs) apply(b *Board, steps []Step) {
 	}
 	if args.OutsideWakeCap != nil {
 		b.OutsideWakeCap = *args.OutsideWakeCap
+	}
+	if args.Risk != nil {
+		b.Risk = cleanRisk(*args.Risk)
 	}
 }
 

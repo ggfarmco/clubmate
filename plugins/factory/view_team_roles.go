@@ -307,10 +307,10 @@ func (a *app) gateRow(ws string, b Board, r Role, s Step, named bool) sdui.Item 
 }
 
 func (a *app) gateLineText(ws string, b Board, r Role, s Step, named bool) string {
-	who := []Address{s.Gate.Decider}
 	if s.Gate.Decider == "" {
-		who = a.workers(ws, r)
+		return "Nobody approves: " + lineLandsItself
 	}
+	who := []Address{s.Gate.Decider}
 	name, verb := "The requester", "approves"
 	if len(who) > 0 {
 		name = a.workersText(ws, who)
@@ -333,7 +333,7 @@ func (a *app) gateLineText(ws string, b Board, r Role, s Step, named bool) strin
 	if fb == nil {
 		return text + keySeparator + "No fallback"
 	}
-	return text + keySeparator + fmt.Sprintf("%s decides if you are away or silent for %d min", a.workerName(ws, fb.To), int(fb.After.Minutes()))
+	return text + keySeparator + fmt.Sprintf("%s decides if you don't answer for %s", a.shortName(ws, fb.To), waitText(fb.After))
 }
 
 func (a *app) workerNow(ws string, addr Address, cards []Card, previous bool) []sdui.GridNow {

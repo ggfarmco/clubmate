@@ -166,7 +166,8 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘[ , Esc | Back on a card, gate, profile or morning group page: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
 | T | Check the change: run a trial card along the route (Workflow page, only for a draft or a pending change) | factory |
 | C | Ask the Board writer to change the board (Workflow page) | factory |
-| ↩ / click | On a step of the route graph (Workflow page): open the team page with the form of the step's role | factory |
+| ↩ / click | On a step of the route graph (Workflow page): open the team page with the form of the step's role; on the final step, the merge settings | factory |
+| M | Merge settings: who decides at the final step without you, after how long, and which cards always wait for you (Workflow page, only when the board has a final step); the form opens with the keyboard on Who decides: ↩ opens its list, ⇥ goes to the next control; Esc closes the form, or Add a rule in it | factory |
 | J / K, ↓ / ↑ | Next / previous role, agent or Assign agent (team page); next / previous choice while the form of a role is open | factory |
 | ↩ | Open what the cursor is on (team page): a role opens its form, an agent its profile, Assign agent puts the agent on the role; in the form of a role: check or uncheck the choice | factory |
 | C | Change who has the role under the cursor, also from its agent (team page) | factory |
@@ -197,9 +198,9 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | Q | Ask or revise the card at the gate: opens the form | factory |
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |
 | V | Open the first document of the card at the gate (gate page, only when the page lists documents) | factory |
-| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on a card page that asks you, with no form open, send your answer, also from an empty composer of the chat beside it; on the team page it applies the form of a role; on Workflow it switches the board on, in the New idea form it adds the card as it is | factory |
+| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on a card page that asks you, with no form open, send your answer, also from an empty composer of the chat beside it; on the team page it applies the form of a role; on Workflow it switches the board on, or applies the merge settings and adds a rule while their form is open, in the New idea form it adds the card as it is | factory |
 | ⌥↩ | Ask in the thread, in the Ask or revise form of a gate page | factory |
-| G | Give the picked settled gate back to me (`factory.give-back`; morning list) | factory |
+| G | Take back what a fallback decided for you (`factory.give-back`): the picked card on the morning list, or the card on its page while its approved merge has not landed yet | factory |
 | M | Mark the picked settled or landed card read (`factory.mark-read`; morning list) | factory |
 | ⌥1–⌥9 | Pick that option of the question on a card page that asks you, when it has one list (the key after the last option opens Other…); ⌘↩ sends it | factory |
 | ⌥1 / ⌥2 / ⌥3 | More rounds / take it by hand / to the Analyst for the picked broken card (`factory.broken`; morning list) | factory |

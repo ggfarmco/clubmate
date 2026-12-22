@@ -67,12 +67,10 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 		}
 		b, _ := a.store.board(ws, c.Board)
 		state, _ := a.stateLine(b, c)
-		words := a.fallbackWords(ws, c, true)
-		if words == wordsNoFallback {
-			words = "no fallback"
+		body := []sdui.Node{sdui.StrongText(n.Title), sdui.MutedText(state + keySeparator + n.Label)}
+		if words, ok := a.cardWords(ws, c); ok {
+			body = append(body, sdui.Text(words.Line))
 		}
-		line := strings.Join(slices.DeleteFunc([]string{state, words, n.Label}, func(s string) bool { return s == "" }), " · ")
-		body := []sdui.Node{sdui.StrongText(n.Title), sdui.MutedText(line)}
 		if sub := a.substituteLine(ws, c); sub != "" {
 			body = append(body, sdui.MutedText(sub))
 		}

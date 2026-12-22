@@ -182,7 +182,7 @@ func TestUsageLimitHoldsFallbacksAndPullThenGoesOn(t *testing.T) {
 	require.NoError(t, err)
 
 	e.pull()
-	e.a.settleDue(t.Context(), testWS)
+	e.a.settleDue(t.Context(), testWS, nil)
 
 	testutil.Never(t, func() bool { return len(e.fx.Started()) > 0 }, quietTime)
 	got := e.cardNow(held.ID)
@@ -207,7 +207,7 @@ func TestUsageLimitHoldsFallbacksAndPullThenGoesOn(t *testing.T) {
 	testutil.Eventually(t, func() bool {
 		return slices.ContainsFunc(e.fx.Started(), func(s StepStart) bool { return s.Card == held.ID })
 	}, waitFor)
-	e.a.settleDue(t.Context(), testWS)
+	e.a.settleDue(t.Context(), testWS, nil)
 
 	assert.Equal(t, stateWorking, e.cardNow(held.ID).State)
 	assert.Equal(t, Address("model:fable"), e.a.store.requestsOf(testWS, gated.ID)[0].To)

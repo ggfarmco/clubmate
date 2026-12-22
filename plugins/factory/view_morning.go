@@ -52,7 +52,7 @@ const (
 var morningKeyLines = map[string][2]string{
 	groupWaits:   {"↩ open · Esc back", "↩ open the card"},
 	groupBroken:  {"⌥1 more rounds · ⌥2 by hand · ⌥3 to the Analyst · W won't do · Esc back", "⌥1 more rounds · ⌥2 take it by hand · ⌥3 to the Analyst · W won't do"},
-	groupSettled: {"G give it back · M mark read · Esc back", "G give it back to me · M mark read"},
+	groupSettled: {"M mark read · Esc back", "M mark read"},
 	groupLanded:  {"M mark read · Esc back", "M mark read"},
 	"":           {"Esc back", ""},
 }
@@ -110,7 +110,7 @@ func (a *app) morningView(ws, id, ref string) sdui.Node {
 			body = append(body, sdui.MutedText(limitLine(l)))
 		}
 	}
-	_, hints := morningKeysOf(picked)
+	_, hints := a.morningKeysOf(ws, picked)
 	return pageKeys(id, morningKeys, hints, sdui.VStack(sdui.Scroll(sdui.VStack(body...))))
 }
 
@@ -145,7 +145,7 @@ func (a *app) morningItems(ws string, m Morning, group string, picked morningRow
 			r := morningRow{group: g, line: l}
 			items = append(items, a.morningItem(ws, r))
 			if picked.line.Card != "" && rowID(r) == rowID(picked) {
-				items = append(items, actionItems(r)...)
+				items = append(items, a.actionItems(ws, r)...)
 			}
 		}
 	}
@@ -156,7 +156,7 @@ func (a *app) morningItems(ws string, m Morning, group string, picked morningRow
 		section(groupBroken, titleBroken, m.Broken)
 	}
 	if group == "" || group == groupDecided {
-		section(groupSettled, "Settled by fallbacks", m.Settled)
+		section(groupSettled, "Decided for you", m.Settled)
 		section(groupLanded, "Landed while you were away", m.Landed)
 	}
 	return items
@@ -189,7 +189,7 @@ func (a *app) morningItem(ws string, r morningRow) sdui.Item {
 	return item
 }
 
-func rowActions(r morningRow) []rowAction {
+func (a *app) rowActions(ws string, r morningRow) []rowAction {
 	switch r.group {
 	case groupBroken:
 		return []rowAction{
@@ -199,11 +199,11 @@ func rowActions(r morningRow) []rowAction {
 			{actionWontDo, "Won't do", "xmark", "Archives the card"},
 		}
 	case groupSettled:
-		return []rowAction{
-			{actionGiveBack, "Give it back to me", "arrow.uturn.left", ""},
-			{actionMarkRead, "Mark read", "checkmark", ""},
-			{actionSeeDiff, "See the diff", "doc.text.magnifyingglass", ""},
+		first := rowAction{actionGiveBack, labelTakeBack, "arrow.uturn.backward", ""}
+		if !a.takeable(ws, r) {
+			first = rowAction{actionOpenRevert, "Open to revert", "arrow.uturn.backward.circle", ""}
 		}
+		return []rowAction{first, {actionMarkRead, "Mark read", "checkmark", ""}, {actionSeeDiff, "See the diff", "doc.text.magnifyingglass", ""}}
 	case groupLanded:
 		return []rowAction{
 			{actionOpenRevert, "Open to revert", "arrow.uturn.backward.circle", ""},
@@ -213,8 +213,18 @@ func rowActions(r morningRow) []rowAction {
 	return nil
 }
 
-func actionItems(r morningRow) []sdui.Item {
-	acts := rowActions(r)
+func (a *app) takeable(ws string, r morningRow) bool {
+	c, ok := a.store.card(ws, r.line.Card)
+	if !ok || r.group != groupSettled {
+		return false
+	}
+	b, _ := a.store.board(ws, c.Board)
+	_, landed := a.landedForYou(ws, b, c)
+	return !landed
+}
+
+func (a *app) actionItems(ws string, r morningRow) []sdui.Item {
+	acts := a.rowActions(ws, r)
 	items := make([]sdui.Item, 0, len(acts))
 	for _, act := range acts {
 		items = append(items, sdui.Item{ID: rowActionPrefix + act.action, Label: act.label, Icon: act.icon, Caption: act.caption, Faint: act.action == actionWontDo})
@@ -222,8 +232,11 @@ func actionItems(r morningRow) []sdui.Item {
 	return items
 }
 
-func morningKeysOf(picked morningRow) (line, hints string) {
+func (a *app) morningKeysOf(ws string, picked morningRow) (line, hints string) {
 	keys := morningKeyLines[picked.group]
+	if a.takeable(ws, picked) {
+		keys = [2]string{takeBackKey + keySeparator + keys[0], takeBackKey + keySeparator + keys[1]}
+	}
 	if picked.group == "" || picked.line.Card == "" {
 		keys = morningKeyLines[""]
 	}
@@ -238,7 +251,7 @@ func (a *app) morningKeyLine(ws, id string) string {
 	_, ref := pageOf(id)
 	_, q := pageQuery(ref)
 	picked, _ := a.pickedRow(ws, id, morningRows(a.morning(ws), q.Get(groupParam)))
-	line, _ := morningKeysOf(picked)
+	line, _ := a.morningKeysOf(ws, picked)
 	return line
 }
 
@@ -262,7 +275,7 @@ func (a *app) pickedRow(ws, id string, rows []morningRow) (morningRow, bool) {
 	return acts[0], true
 }
 
-const awayHint = "Press I'm away when you leave: each gate with a fallback starts its clock now, and this page lists what was decided while you were away."
+const awayHint = "Press I'm away when you leave: a gate with a fallback decider does not wait for you, and this page lists what was decided while you were away."
 
 func awayLine(m Morning, on bool) string {
 	span := m.Away
@@ -279,7 +292,7 @@ func awayLine(m Morning, on bool) string {
 	line := "You were away " + awayDuration(span.Until.Sub(span.Since))
 	var done []string
 	if n := len(m.Settled); n > 0 {
-		done = append(done, "fallbacks settled "+strconv.Itoa(n))
+		done = append(done, strconv.Itoa(n)+" decided for you")
 	}
 	if n := len(m.Landed); n > 0 {
 		done = append(done, countWord(n, "change")+" landed")
@@ -430,7 +443,7 @@ func (a *app) morningAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 	case actionWontDo:
 		return broken(actWontDo)
 	case actionGiveBack:
-		if r.group != groupSettled {
+		if !a.takeable(ws, r) {
 			return nil, nil
 		}
 		out, err := a.run(ctx, ev, cmdid.FactoryGiveBack, cardArgs{Card: card})

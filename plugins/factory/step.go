@@ -199,6 +199,9 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 	if conds := gateConditions(b); len(conds) > 0 {
 		line("Gates of this board apply only when a card has one of these conditions: %s. Add the ones that are true with conditions.", strings.Join(conds, ", "))
 	}
+	if labels := riskLabels(b.Risk); len(labels) > 0 {
+		line("On this board only the user approves the merge of a card with one of these labels: %s. Add a label that is true of the card with conditions; nobody but the user passes it, and you can not remove it.", strings.Join(labels, ", "))
+	}
 	if ag.Instructions != "" {
 		line("")
 		line("## Your instructions")

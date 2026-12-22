@@ -32,6 +32,7 @@ func TestStepDoneRefusesAnotherRun(t *testing.T) {
 func TestStepPromptCarriesTheKnowledgeText(t *testing.T) {
 	e := newPullEnv(t)
 	b := e.board()
+	e.setRisk(b, secretsRule)
 	e.host.pages["team/dev.md"] = "Run make lint-tests before you land."
 	e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer"}, Knowledge: &[]string{"team/dev.md"}})
 	e.card(b, "dev", "card", time.Now())
@@ -41,6 +42,7 @@ func TestStepPromptCarriesTheKnowledgeText(t *testing.T) {
 	s := e.starts(1)[0]
 	assert.Contains(t, s.Prompt, "Run make lint-tests before you land.")
 	assert.Contains(t, s.Prompt, "factory_step_done")
+	assert.Contains(t, s.Prompt, "one of these labels: secrets.")
 	assert.Equal(t, []Page{{Path: "team/dev.md", Text: "Run make lint-tests before you land."}}, s.Knowledge)
 }
 

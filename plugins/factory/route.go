@@ -279,6 +279,7 @@ func enter(c *Card, b Board, to string) {
 	c.Ask = ""
 	c.Waits = ""
 	c.Draft = false
+	c.Risk = nil
 	dropUncommittedLanding(c)
 	c.BoardVersion = b.Version
 	if s, ok := stepOf(b, to); ok && columnKind(b, s.Column) == columnDone {

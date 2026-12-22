@@ -127,7 +127,7 @@ func TestARequestGivenToAModelStopsYourWait(t *testing.T) {
 				require.NoError(t, err)
 			}
 			clk.advance(61 * time.Minute)
-			due, err := e.a.handOver(t.Context(), testWS, clk.now(), false, func(Address) bool { return false })
+			due, err := e.a.handOver(t.Context(), testWS, clk.now(), false, func(Address) bool { return false }, nil)
 			require.NoError(t, err)
 			require.Len(t, due, 1)
 			clk.advance(5 * time.Minute)

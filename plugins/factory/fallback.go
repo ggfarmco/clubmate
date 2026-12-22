@@ -8,11 +8,6 @@ import (
 	"strings"
 )
 
-const (
-	wordsNoFallback = "no fallback · waits for you"
-	wordsDeciding   = "fallback deciding now"
-)
-
 var errNoRuntime = errors.New("its runtime cannot run here")
 
 func (a *app) availableDecider(ctx context.Context, ws, repo string, who participant) (participant, string, error) {

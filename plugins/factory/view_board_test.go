@@ -73,12 +73,13 @@ func TestNeedsYouCardCarriesItsFallback(t *testing.T) {
 	}
 
 	require.NotNil(t, cards[gated.ID].Fallback)
-	assert.Equal(t, "Fable (model)", cards[gated.ID].Fallback.Who)
-	assert.False(t, cards[gated.ID].Fallback.Deadline.IsZero())
+	words, _ := a.cardWords(testWS, gated)
+	assert.Contains(t, words.Badge, "Fable decides ")
+	assert.Equal(t, sdui.BoardFallback{Who: words.Badge}, *cards[gated.ID].Fallback)
 	assert.Equal(t, "Architect · waits for your approval", cards[gated.ID].State)
 	assert.Equal(t, pageActivity(gatePage(b.ID, "architect", gated.ID)), cards[gated.ID].Activity)
 	require.NotNil(t, cards[asking.ID].Fallback)
-	assert.Equal(t, sdui.BoardFallback{Who: "no fallback · waits for you"}, *cards[asking.ID].Fallback)
+	assert.Equal(t, sdui.BoardFallback{Who: "Analyst asks you"}, *cards[asking.ID].Fallback)
 }
 
 func TestNeedsYouRowsNameTheActionAndTellAQuestionFromAnApproval(t *testing.T) {
@@ -99,8 +100,8 @@ func TestNeedsYouRowsNameTheActionAndTellAQuestionFromAnApproval(t *testing.T) {
 	assert.Equal(t, "Answer", ask.Detail)
 	assert.Equal(t, labelApproveShort, approve.Detail)
 	assert.NotEqual(t, ask.Icon, approve.Icon)
-	assert.Equal(t, "no fallback · waits for you · Shop", ask.Caption)
-	assert.Contains(t, approve.Caption, "Fable (model)")
+	assert.Equal(t, "Analyst asks you · Shop", ask.Caption)
+	assert.Contains(t, approve.Caption, "Fable decides ")
 	assert.True(t, strings.HasSuffix(approve.Caption, " · Shop"))
 }
 

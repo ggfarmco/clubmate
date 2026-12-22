@@ -129,7 +129,8 @@ func awayCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args awa
 		return nil, err
 	}
 	if switched && on {
-		a.settleDue(ctx, ws)
+		a.settleDue(ctx, ws, nil)
+		a.pokeSettle(ws)
 	}
 	if switched {
 		a.touch(ws, "", "")
@@ -254,9 +255,27 @@ func (a *app) settledLines(ws string, cards map[string]Card, line func(Card, str
 			who = shortWho(r.Verdict.By, who) + " not available · " + titleCase(r.Verdict.Ran)
 		}
 		text := fmt.Sprintf("%s %s the %s gate", who, verdictVerb(r.Verdict.Kind), r.Step)
+		b, _ := a.store.board(ws, c.Board)
+		if s, ok := stepOf(b, r.Step); ok && isFinal(s) && r.Verdict.Kind == verdictApprove {
+			text = shortWho(r.Verdict.By, who) + " approved the merge" + landingText(c)
+		}
 		out = append(out, line(c, text, r.Verdict.At))
 	}
 	return out
+}
+
+func landingText(c Card) string {
+	switch l := c.Landing; {
+	case l == nil:
+		return ""
+	case l.Commit != "":
+		return " · landed"
+	case l.Asked:
+		return " · landing now"
+	case l.Go:
+		return " · waits to land"
+	}
+	return ""
 }
 
 func verdictVerb(kind string) string {
@@ -422,8 +441,8 @@ func (a *app) lastRun(ws string, c Card) (string, bool) {
 	return runs[len(runs)-1].Run, true
 }
 
-func (a *app) settleDue(ctx context.Context, ws string) {
-	if _, err := a.dueRequestsBy(ctx, ws, a.now(), a.store.awayOf(ws).On, a.limitedTargets(ws)); err != nil {
+func (a *app) settleDue(ctx context.Context, ws string, tips map[string]string) {
+	if _, err := a.dueRequestsBy(ctx, ws, a.now(), a.store.awayOf(ws).On, a.limitedTargets(ws), tips); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: due requests of %s: %v\n", ws, err)
 	}
 }

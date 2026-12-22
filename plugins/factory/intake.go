@@ -17,6 +17,7 @@ const (
 	viaTriggers = "triggers"
 	viaRemote   = "remote"
 	viaCore     = "core"
+	viaAgents   = "agents"
 
 	maxTitle = 200
 	maxText  = backlogapi.MaxCardText

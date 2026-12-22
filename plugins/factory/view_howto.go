@@ -37,7 +37,7 @@ const (
 const (
 	newBoardKeyLine = "⌘↩ open the Board writer · Esc back"
 	writerOpenLabel = "Open the Board writer"
-	routeHint       = "Click a step to fill its role · hover for its rules"
+	routeHint       = "Click a step to fill its role"
 	assumedHint     = "A dashed step is my assumption, not from your words"
 	routeTooBigText = "This route is too big to draw: each step with who takes it and where it goes."
 	checkLabel      = "Check the change"
@@ -45,7 +45,7 @@ const (
 )
 
 var (
-	howtoKeys    = []string{"t", "c", "shift+e", "shift+b", "shift+t", "shift+w", "shift+j", "esc", "cmd+n"}
+	howtoKeys    = []string{"t", "c", "m", "shift+e", "shift+b", "shift+t", "shift+w", "shift+j", "esc", "cmd+n"}
 	slugReplacer = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
@@ -99,12 +99,20 @@ func howtoKeyLine(b Board, form string) string {
 		return "⌘↩ open the Board writer · Esc cancel"
 	case formResult:
 		return "Esc close"
+	case formMerge:
+		return mergeKeyLine
+	case formRule:
+		return ruleKeyLine
 	}
 	var parts []string
 	if checkable(b) {
 		parts = append(parts, "T check the change")
 	}
-	parts = append(parts, "C change", "⇧E export")
+	parts = append(parts, "C change")
+	if _, ok := finalStep(b); ok {
+		parts = append(parts, "M merge settings")
+	}
+	parts = append(parts, "⇧E export")
 	if switchable(b) {
 		parts = append(parts, "⌘↩ switch it on")
 	}
@@ -124,7 +132,11 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	if b.Pending != nil {
 		rules = *b.Pending
 	}
-	f := a.form(ws, id)
+	f := a.mergeFormOf(ws, id, ref, b, mac)
+	open := merging(f)
+	if open && !mac {
+		return pageKeys(id, []string{"esc"}, howtoKeyLine(b, f.Kind), a.mergeForm(ws, id, b, f, mac))
+	}
 	meta := "draft · not switched on"
 	switch {
 	case b.Live && b.Pending != nil:
@@ -147,16 +159,21 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	if b.Live {
 		actions = append(actions, sdui.WithAction(sdui.Button(id+"/off", "Switch it off", "pause.circle"), actionSwitchOff))
 	}
+	var change []sdui.Node
 	if switchable(b) {
 		label := "Switch it on"
 		if b.Live {
-			label = "Switch the change on"
+			label = switchOnChange
 		}
 		on := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/on", label, "power"), actionSwitchOn), sdui.VariantPrimary)
-		if f.Kind != formChange {
+		if f.Kind != formChange && !open {
 			on = sdui.WithShortcut(on, "cmd+return")
 		}
-		actions = append(actions, on)
+		if b.Pending != nil && !mac {
+			change = append(change, sdui.HStack(on))
+		} else {
+			actions = append(actions, on)
+		}
 	}
 	var above []sdui.Node
 	switch f.Kind {
@@ -166,10 +183,14 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 		above = append(above, resultNode(id, f))
 	}
 	if b.Pending != nil {
-		above = append(above, a.liveChangeNode(ws, b))
+		above = append(above, a.liveChangeNode(ws, b, change...))
 	}
 	route, assumed := a.routeGraph(ws, id, b, rules, mac)
 	hint := routeHint
+	if m, ok := mergeAtOf(b); ok {
+		hint += ", or " + m.Name + " to change who decides"
+	}
+	hint += " · hover for its rules"
 	if assumed {
 		hint += " · " + assumedHint
 	}
@@ -179,6 +200,13 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	}
 	foot := sdui.VStack(sdui.Divider(), sdui.WithInset(sdui.WithGap(sdui.VStack(notes...), 4), sdui.InsetPage))
 	head := []sdui.Node{boardHeader(b, meta, actions...), boardViews(b, id)}
+	if block, ok := a.mergeBlock(ws, id, b, open, mac); ok {
+		if mac {
+			head = append(head, block)
+		} else {
+			above = append([]sdui.Node{block}, above...)
+		}
+	}
 	hints := howtoKeyLine(b, f.Kind)
 	if !mac {
 		body := sdui.WithGap(sdui.VStack(append(above, route, foot)...), 12)
@@ -187,7 +215,10 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	if route.Type != "graph" {
 		route = sdui.Scroll(route)
 	}
-	if len(above) > 0 {
+	switch {
+	case open:
+		route = sdui.WithAside(sdui.Split("horizontal", route, a.mergeForm(ws, id, b, f, mac)))
+	case len(above) > 0:
 		route = sdui.WithAside(sdui.Split("horizontal", route, sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(above...), 12), sdui.InsetPage))))
 	}
 	return pageKeys(id, howtoKeys, hints, sdui.VStack(append(head, route, foot)...))
@@ -256,6 +287,7 @@ func (a *app) routeGraph(ws, id string, live, b Board, mac bool) (sdui.Node, boo
 	var nodes []sdui.GraphNode
 	var edges []sdui.GraphEdge
 	anyAssumed := false
+	notOn := live.Pending != nil && mergeChanged(live, b)
 	for i, sid := range order {
 		s, _ := stepOf(b, sid)
 		if ends[sid] {
@@ -267,13 +299,7 @@ func (a *app) routeGraph(ws, id string, live, b Board, mac bool) (sdui.Node, boo
 		tips := []string{names[sid] + " · " + who}
 		node := sdui.GraphNode{ID: s.ID, Label: names[sid], Detail: who, Start: i == 0, Pending: assumed}
 		if isGate(s) {
-			node.Kind, node.KindLabel = sdui.KindCheck, "gate"
-			if s.Gate.Final {
-				node.KindLabel = "final gate"
-			}
-			if s.Gate.Fallback == nil {
-				node.KindLabel += keySeparator + "no fallback"
-			}
+			node.Kind, node.KindLabel = sdui.KindCheck, "gate"+keySeparator+a.gateWords(ws, b, s)
 			gateText, gateAssumed := sourceLine(b, "gate:"+s.ID)
 			tips = append(tips, "gate · "+a.ruleLine(ws, b, s))
 			if gateText != "" && gateText != text {
@@ -287,6 +313,9 @@ func (a *app) routeGraph(ws, id string, live, b Board, mac bool) (sdui.Node, boo
 		}
 		if live.Pending != nil && !hasStep(live, s.ID) {
 			node.Tag = tagNew
+		}
+		if notOn && isFinal(s) && node.Tag == "" {
+			node.Tag = tagNotOn
 		}
 		for _, m := range b.Moves {
 			if m.From != s.ID {
@@ -337,6 +366,9 @@ func (a *app) routeWithBacks(ws, id string, b Board, nodes []sdui.GraphNode) sdu
 		step := sdui.RouteStep{ID: n.ID, Label: n.Label, Note: n.Detail, State: sdui.StepAhead}
 		if isGate(s) {
 			step.Gate = a.gateBrief(ws, b, s)
+			if n.Tag == tagNotOn {
+				step.Gate += keySeparator + tagNotOn
+			}
 		}
 		var backs []string
 		for _, m := range b.Moves {
@@ -356,19 +388,11 @@ func (a *app) routeWithBacks(ws, id string, b Board, nodes []sdui.GraphNode) sdu
 }
 
 func (a *app) gateBrief(ws string, b Board, s Step) string {
-	parts := []string{"gate", a.deciderName(ws, b, s)}
+	parts := []string{"gate"}
 	if len(s.Gate.When) > 0 {
 		parts = append(parts, "only on "+strings.Join(s.Gate.When, " or ")+" changes")
 	}
-	if fb := s.Gate.Fallback; fb != nil {
-		parts = append(parts, fmt.Sprintf("%d min → %s", int(fb.After.Minutes()), a.whoName(ws, fb.To)))
-	} else {
-		parts = append(parts, "no fallback")
-	}
-	if s.Gate.Final {
-		parts = append(parts, "final")
-	}
-	return strings.Join(parts, keySeparator)
+	return strings.Join(append(parts, a.gateWords(ws, b, s)), keySeparator)
 }
 
 func routeList(id string, nodes []sdui.GraphNode) sdui.Node {
@@ -387,7 +411,7 @@ func routeList(id string, nodes []sdui.GraphNode) sdui.Node {
 	return sdui.VStack(sdui.MutedText(routeTooBigText), sdui.WithAction(sdui.List(id+routeSuffix, items, ""), actionOpen))
 }
 
-func (a *app) liveChangeNode(ws string, b Board) sdui.Node {
+func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 	next := *b.Pending
 	before, after := stepNames(b, routeOrder(b)), stepNames(next, routeOrder(next))
 	var changes []ruleRow
@@ -418,7 +442,10 @@ func (a *app) liveChangeNode(ws string, b Board) sdui.Node {
 		r.item.Disabled, r.item.Strong = true, true
 		items = append(items, r.item)
 	}
-	nodes := []sdui.Node{sdui.Markdown("**This change waits until you switch it on**")}
+	nodes := append([]sdui.Node{sdui.Markdown("**This change waits until you switch it on**")}, a.mergeChange(ws, b)...)
+	if onlyMergeChanged(b, next) {
+		return sdui.Card("warning", "", append(nodes, last...)...)
+	}
 	if len(items) > 0 {
 		nodes = append(nodes, sdui.List(b.ID+"/changes", items, ""))
 	}
@@ -434,7 +461,7 @@ func (a *app) liveChangeNode(ws string, b Board) sdui.Node {
 	if len(cards) > 0 {
 		nodes = append(nodes, sdui.MutedText("Cards on the board now"), sdui.WithAction(sdui.List(b.ID+"/impact", cards, ""), actionOpenCard))
 	}
-	return sdui.Card("warning", "exclamationmark.triangle", nodes...)
+	return sdui.Card("warning", "exclamationmark.triangle", append(nodes, last...)...)
 }
 
 func impactText(b Board, i Impact) string {
@@ -479,6 +506,11 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 	base, _ := pageQuery(ref)
 	fields := fieldsValue(ev.Value)
 	action := ev.Action
+	if b, ok := a.store.board(ws, base); ok {
+		if out, handled, err := a.mergeAct(ctx, ev, id, ref, b, mac); handled {
+			return out, err
+		}
+	}
 	if action == actionKey {
 		combo, err := stringValue(ev.Value)
 		if err != nil {
@@ -492,6 +524,11 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 			action = actionTrial
 		case "c":
 			action = actionChange
+		case "m":
+			if b, ok := a.store.board(ws, base); ok && !merging(a.form(ws, id)) {
+				return a.openMerge(ctx, ws, id, b, mac)
+			}
+			return nil, nil
 		case "shift+e":
 			action = actionExport
 		case "cmd+n":
@@ -527,6 +564,9 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		s, ok := stepOf(b, step)
 		if !ok {
 			return nil, nil
+		}
+		if isFinal(s) {
+			return a.openMerge(ctx, ws, id, b, mac)
 		}
 		if _, ok := roleOf(b, s.Role); !ok {
 			return nil, nil

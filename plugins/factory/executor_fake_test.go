@@ -24,7 +24,14 @@ type fakeExecutor struct {
 	Links    map[string]Link
 	Diffs    map[string]DiffStat
 	Callers  map[string]string
-	events   chan ExecEvent
+
+	Tips         map[string]string
+	Files        map[string][]string
+	ChangedErr   error
+	ChangedHang  map[string]bool
+	ChangedCalls int
+
+	events chan ExecEvent
 }
 
 type fakeAnswer struct {
@@ -142,6 +149,27 @@ func (f *fakeExecutor) Diff(_ context.Context, card string) (DiffStat, error) {
 		return DiffStat{}, ErrNotReady
 	}
 	return d, nil
+}
+
+func (f *fakeExecutor) Changed(ctx context.Context, card string) (string, []string, error) {
+	f.mu.Lock()
+	f.ChangedCalls++
+	tip, files, err, hang := f.Tips[card], f.Files[card], f.ChangedErr, f.ChangedHang[card]
+	f.mu.Unlock()
+	if hang {
+		<-ctx.Done()
+		return "", nil, ctx.Err()
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	return tip, files, nil
+}
+
+func (f *fakeExecutor) changedCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ChangedCalls
 }
 
 func (f *fakeExecutor) Capacity(runtime string) CapacityState {

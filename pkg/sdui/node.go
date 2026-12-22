@@ -1584,6 +1584,10 @@ func WithCountdown(n Node, until time.Time, total time.Duration) Node {
 	return withProp(n, "countdown", map[string]any{"until": until.UnixMilli(), "total": total.Milliseconds()})
 }
 
+func WithDetail(n Node, detail string) Node {
+	return withProp(n, "detail", detail)
+}
+
 func WithPill(n Node, detail, tone string) Node {
 	n = withProp(n, "pill", true)
 	if detail == "" {

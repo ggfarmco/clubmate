@@ -50,7 +50,7 @@ var (
 	errAnswerText         = fmt.Errorf("invalid_params: text must be 1 to %d characters", maxText)
 )
 
-var cardKeys = []string{"f", "t", "shift+2", "d", "e", "s", "p", "w", "r", "o", "y", "cmd+n", "cmd+[", "esc"}
+var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "w", "r", "o", "y", "cmd+n", "cmd+[", "esc"}
 
 const (
 	cardKeyLine  = "T thread · S move · E edit · Esc back"
@@ -109,6 +109,11 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 	case kindTeam, kindAgent:
 		a.warmRuntimes(ctx, ws)
 		return
+	case kindHowto:
+		if q.Get(queryForm) != "" || a.form(ws, id).Kind == formMerge {
+			a.warmRuntimes(ctx, ws)
+		}
+		return
 	default:
 		return
 	}
@@ -145,8 +150,9 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		sdui.WithAction(sdui.Button(id+"/moveOpen", "Move…", "arrow.right"), actionMoveOpen),
 		sdui.WithAction(sdui.Button(id+"/editOpen", "Edit", "pencil"), actionEditOpen),
 	)
-	if checkRevertable(c) == nil {
-		actions = append(actions, sdui.WithConfirm(sdui.WithAction(sdui.Button(id+"/revert", "Revert…", "arrow.uturn.backward.circle"), actionRevert), "Start a run that reverts this card's commit and lands the revert?"))
+	_, forYou := a.landedForYou(ws, b, c)
+	if checkRevertable(c) == nil && !forYou {
+		actions = append(actions, revertButton(id))
 	}
 	if c.State == stateWontDo && c.Backlog > 0 && endedWhy(c) != backlogapi.WhyDeleted {
 		actions = append(actions, sdui.WithAction(sdui.Button(id+"/bringBack", "Bring back", "arrow.uturn.forward"), actionBringBack))
@@ -163,10 +169,13 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if f.Kind != "" {
 		body = append(body, a.cardForm(id, b, c, f))
 	}
+	if n, ok := a.decidedNode(ws, id, b, c); ok {
+		body = append(body, n)
+	}
 	body = append(body, a.sideColumn(ws, id, b, c)...)
 	body = append(body, a.timelineNode(ws, id, b, c, before, moves))
 	content := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetPage)
-	return pageKeys(id, cardKeys, cardKeyHints, sdui.VStack(header, sdui.Scroll(content), sdui.VStack(sdui.Divider(), postForm(id, holder))))
+	return pageKeys(id, cardKeys, a.cardKeyText(ws, c.ID, cardKeyHints), sdui.VStack(header, sdui.Scroll(content), sdui.VStack(sdui.Divider(), postForm(id, holder))))
 }
 
 func (a *app) currentRun(ws string, c Card) (string, bool) {
@@ -197,8 +206,8 @@ func (a *app) questionNode(ws, id string, b Board, c Card, linked, mac, free boo
 	}
 	step, _ := stepOf(b, c.Step)
 	v := questionView{id: answerForm(id, q.ID), rows: q.rowPrefix(), who: roleTitle(b, step), ask: cmp.Or(q.Ask, c.Ask), form: q.Form, linked: linked, mac: mac, keys: mac && free && (q.ExecRequest == "" || q.onCard())}
-	if words := a.fallbackWords(ws, c, true); words != wordsNoFallback {
-		v.clock = words
+	if words := a.waitWords(ws, b, c, q); words.Line != lineNobody {
+		v.clock = words.Line
 	}
 	return v.node()
 }
@@ -518,6 +527,10 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	case actionRevert:
 		out, err := a.run(ctx, ev, cmdid.FactoryRevert, revertArgs{Card: c.ID})
 		return nil, discard(out, err)
+	case actionGiveBack:
+		return a.takeBack(ctx, ev, c)
+	case actionToGate:
+		return a.show(ctx, ws, a.cardTarget(ws, c.ID), mac)
 	case actionBringBack:
 		back := false
 		out, err := a.run(ctx, ev, cmdid.FactoryCardSet, cardSetArgs{Card: c.ID, WontDo: &back})
@@ -589,6 +602,8 @@ func (a *app) closeAfter(ws, id string, err error) error {
 func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, q map[string][]string, combo string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 	switch combo {
+	case "g":
+		return a.takeBack(ctx, ev, c)
 	case "f":
 		target := cardPage(c.ID)
 		if len(q["moves"]) == 0 {
@@ -639,6 +654,22 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		return a.goBack(ctx, ws, id)
 	}
 	return nil, nil
+}
+
+func (a *app) takeBack(ctx context.Context, ev pluginsdk.UIEvent, c Card) (any, error) {
+	if _, ok := a.finalYes(ev.WorkspaceID, c); !ok {
+		return nil, nil
+	}
+	return nil, discard(a.run(ctx, ev, cmdid.FactoryGiveBack, cardArgs{Card: c.ID}))
+}
+
+func (a *app) cardKeyText(ws, card, line string) string {
+	if c, ok := a.store.card(ws, card); ok {
+		if _, ok := a.finalYes(ws, c); ok {
+			return takeBackKey + keySeparator + line
+		}
+	}
+	return line
 }
 
 func (a *app) gateApply(ctx context.Context, ev pluginsdk.UIEvent, c Card) (any, error) {

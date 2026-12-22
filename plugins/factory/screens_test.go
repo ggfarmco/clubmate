@@ -222,17 +222,24 @@ func (e *screenEnv) allPages() []sdui.Node {
 	e.a.setForm(testWS, profile, pageForm{Kind: formEdit})
 	e.a.setForm(testWS, rolePage(b.ID, "qa"), pageForm{Kind: formFill, Step: "qa"})
 	e.a.setForm(testWS, howto, pageForm{Kind: formChange})
+	e.a.setForm(testWS, rulePage(b.ID), pageForm{Kind: formRule})
 	e.a.warmRuntimes(e.t.Context(), testWS)
 	journal := journalPage(b.ID, journalFilter{})
 	e.a.prepare(e.t.Context(), testWS, journal)
 	var out []sdui.Node
-	for _, id := range []string{pageNeeds, boardPage(b.ID), card, gate, profile, team, newAgentPage(b.ID, "qa"), rolePage(b.ID, "qa"), howto, journal, pageIdea, pageMine, pageMorning} {
+	for _, id := range []string{pageNeeds, boardPage(b.ID), card, gate, profile, team, newAgentPage(b.ID, "qa"), rolePage(b.ID, "qa"), howto, mergeFormPage(b.ID), rulePage(b.ID), journal, pageIdea, pageMine, pageMorning} {
 		out = append(out, e.a.pageTree(e.t.Context(), testWS, id))
 	}
 	out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, team, true))
 	for _, f := range []pageForm{{Kind: formNewAgent}, {Kind: formFill, Step: "qa"}} {
 		e.a.setForm(testWS, team, f)
 		out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, team, true))
+	}
+	for _, kind := range []string{formMerge, formRule} {
+		f := newMergeForm(b)
+		f.Kind = kind
+		e.a.setForm(testWS, howto, f)
+		out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, howto, true))
 	}
 	return out
 }

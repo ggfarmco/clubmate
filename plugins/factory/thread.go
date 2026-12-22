@@ -521,8 +521,11 @@ func (a *app) resumeAsked(ctx context.Context, ws, card string, by Address) {
 			if r.Kind != requestGate || r.Verdict != nil || !r.Paused {
 				continue
 			}
-			deadline := now.Add(r.PausedLeft)
-			r.Deadline, r.Paused, r.PausedLeft = &deadline, false, 0
+			if r.Fallback != nil {
+				deadline := now.Add(r.PausedLeft)
+				r.Deadline = &deadline
+			}
+			r.Paused, r.PausedLeft = false, 0
 			put(r)
 			resumed = true
 		}

@@ -223,7 +223,7 @@ func TestRouteShowsRoundsOfTheStepWorkWentBackTo(t *testing.T) {
 
 	assert.Contains(t, steps, sdui.RouteStep{ID: "dev", Label: "Developer", State: sdui.StepHere, Note: "here · ↺ 1 of 3"})
 	assert.Contains(t, steps, sdui.RouteStep{ID: "qa", Label: "QA", State: sdui.StepAhead})
-	assert.Contains(t, steps, sdui.RouteStep{ID: "merge", Label: "Merge", Role: "Requester", State: sdui.StepAhead, Gate: "gate · you · no fallback · final"})
+	assert.Contains(t, steps, sdui.RouteStep{ID: "merge", Label: "Merge", Role: "Requester", State: sdui.StepAhead, Gate: "gate · nobody approves"})
 }
 
 func TestCardRouteWaitsAtTheGateAndIgnoresATapOfAStorePhone(t *testing.T) {
@@ -233,7 +233,7 @@ func TestCardRouteWaitsAtTheGateAndIgnoresATapOfAStorePhone(t *testing.T) {
 
 	route := nodeByID(t, e.a.pageTree(t.Context(), testWS, id), id+routeSuffix)
 	at := route.Props["steps"].([]sdui.RouteStep)[1]
-	assert.Equal(t, sdui.RouteStep{ID: "architect", Label: "Architect", State: sdui.StepWaits, Note: "waiting for you", Gate: "gate · you · only on architecture changes · 60 min → Fable (model)"}, sdui.RouteStep{ID: at.ID, Label: at.Label, State: at.State, Note: at.Note, Gate: at.Gate})
+	assert.Equal(t, sdui.RouteStep{ID: "architect", Label: "Architect", State: sdui.StepWaits, Note: "waiting for you", Gate: "gate · only on architecture changes · Fable after 1 hour"}, sdui.RouteStep{ID: at.ID, Label: at.Label, State: at.State, Note: at.Note, Gate: at.Gate})
 	_, err := e.phoneEvent(id, sdui.OnSelect, "architect")
 	require.NoError(t, err)
 }

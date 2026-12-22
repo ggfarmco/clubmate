@@ -111,6 +111,7 @@ type Board struct {
 	Source         map[string]Source `json:"source,omitempty"`
 	Automation     Automation        `json:"automation"`
 	OutsideWakeCap int               `json:"outsideWakeCap"`
+	Risk           []RiskRule        `json:"risk,omitempty"`
 }
 
 type Automation struct {
@@ -202,6 +203,7 @@ type Card struct {
 	Where        string         `json:"where,omitempty"`
 	Landing      *Landing       `json:"landing,omitempty"`
 	LandRuns     []string       `json:"landRuns,omitempty"`
+	Risk         *CardRisk      `json:"risk,omitempty"`
 }
 
 type Ended struct {
@@ -223,6 +225,8 @@ type Landing struct {
 	Read       bool      `json:"read,omitempty"`
 	TaskClosed bool      `json:"taskClosed,omitempty"`
 	Reverted   bool      `json:"reverted,omitempty"`
+	ByUser     bool      `json:"byUser,omitempty"`
+	UnreadAt   time.Time `json:"unreadAt,omitzero"`
 }
 
 type Marks struct {
@@ -281,6 +285,7 @@ func (b Board) clone() Board {
 		b.Roles[i] = b.Roles[i].clone()
 	}
 	b.Source = maps.Clone(b.Source)
+	b.Risk = slices.Clone(b.Risk)
 	if b.Pending != nil {
 		pending := b.Pending.clone()
 		b.Pending = &pending
@@ -331,6 +336,11 @@ func (c Card) clone() Card {
 	if c.Landing != nil {
 		landing := *c.Landing
 		c.Landing = &landing
+	}
+	if c.Risk != nil {
+		risk := *c.Risk
+		risk.Marks = slices.Clone(risk.Marks)
+		c.Risk = &risk
 	}
 	if c.Ended != nil {
 		ended := *c.Ended

@@ -197,7 +197,8 @@ func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 			c.AcceptWhen = strings.TrimSpace(*args.AcceptWhen)
 		}
 		if args.Conditions != nil {
-			c.Conditions = conditions
+			b, _ := a.store.board(ws, cmp.Or(to.ID, c.Board))
+			c.Conditions = keepLabels(b.Risk, c.Conditions, conditions)
 		}
 		if args.Attachments != nil {
 			c.Attachments = attachments

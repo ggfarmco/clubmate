@@ -219,13 +219,13 @@
       },
       {
         "keys": "g",
-        "action": "Give the picked gate back to me",
-        "when": "the morning list has the keys"
+        "action": "Take back what was decided for you",
+        "when": "the morning list has the keys, or the page of a card that a fallback approved"
       },
       {
         "keys": "m",
-        "action": "Mark the picked settled or landed card read",
-        "when": "the morning list has the keys"
+        "action": "Mark the picked card read; on Workflow, open the merge settings",
+        "when": "the morning list or a Workflow page has the keys"
       },
       {
         "keys": "opt+1",
@@ -389,7 +389,7 @@
         "agent": true,
         "readOnly": true,
         "description": "Show one card with its timeline (posts, moves, verdicts, marks), oldest first, and its gate requests.",
-        "details": "Returns {card, timeline, total, requests}. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval and capReached show in the Needs you column, blocked in Blocked, wontDo in Archive; else the column of its step). A queued card may have waits, why it is not taken yet, such as \"waits for Dev-1, who did Plan\" (a step with sameAgentAs whose agent is busy) or \"waits for a sign-in to codex\" (no agent of the role can run until a sign-in). requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), ask (a question in one short line), form (the whole question when it was read: text, fields with key, kind choice|multi|text, title, text, options and other), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run}; a request with no verdict is open.",
+        "details": "Returns {card, timeline, total, requests}. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval and capReached show in the Needs you column, blocked in Blocked, wontDo in Archive; else the column of its step). A queued card may have waits, why it is not taken yet, such as \"waits for Dev-1, who did Plan\" (a step with sameAgentAs whose agent is busy) or \"waits for a sign-in to codex\" (no agent of the role can run until a sign-in). requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), ask (a question in one short line), form (the whole question when it was read: text, fields with key, kind choice|multi|text, title, text, options and other), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run, noFallback (taken-back or decider-failed: why only the user decides now), past {by, at, kind} (who decided before the request came back to the user)}; a request with no verdict is open.",
         "args": {
           "properties": {
             "card": {
@@ -568,8 +568,8 @@
         "title": "Write a board",
         "hidden": true,
         "agent": true,
-        "description": "Write a board's setup as the Board writer: steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap. Each list you give replaces that whole list. A draft board changes at once; a live board keeps the change as pending until the user switches it on. Check it with factory_trial. Returns the board.",
-        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted), moves [{from, to, back, cap}], roles [{id, title, filler, agents}] (agents is the exact set of agent ids, [] for nobody; give filler or agents, not both; a role with neither keeps who has it now, matched by its id, and so does a role that repeats its stored filler; another filler agent:<id> puts only that agent on the role; a role whose id you change is a new role: it has no set, so the agents with that role in their profile have it, also one the user took off), columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay and outsideWakeCap. A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". Returns the board with pending.",
+        "description": "Write a board's setup as the Board writer: steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap, risk (cards that wait only for the user at merge). Each list you give replaces that whole list. A draft board changes at once; a live board keeps the change as pending until the user switches it on. Check it with factory_trial. Returns the board.",
+        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted), moves [{from, to, back, cap}], roles [{id, title, filler, agents}] (agents is the exact set of agent ids, [] for nobody; give filler or agents, not both; a role with neither keeps who has it now, matched by its id, and so does a role that repeats its stored filler; another filler agent:<id> puts only that agent on the role; a role whose id you change is a new role: it has no set, so the agents with that role in their profile have it, also one the user took off), columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay, outsideWakeCap and risk [{path, label}] (a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate; at most 50 rules, a label of 1 to 40 characters, a path inside the repository where * and ? stay in one folder, ** crosses folders and a folder holds all below it; propose it only when the user asked for it). A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". Returns the board with pending.",
         "args": {
           "properties": {
             "board": {
@@ -760,6 +760,26 @@
             "outsideWakeCap": {
               "type": "integer",
               "description": "0 to 20."
+            },
+            "risk": {
+              "type": "array",
+              "description": "Cards that wait only for the user at merge.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path or pattern, such as plugins/secrets/."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "Label."
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              }
             }
           },
           "required": [
@@ -804,6 +824,78 @@
         }
       },
       {
+        "id": "factory.merge-set",
+        "title": "Set the merge settings",
+        "hidden": true,
+        "description": "Set who decides at a board's final gate in place of the user, after how long, and which cards wait only for the user. Only the user.",
+        "details": "Changes the live board at once, and its pending change too; the version stays. to is model:…, agent:… or empty for nobody; after is in seconds, 60 to 2592000 (30 days), and is not used when to is empty. risk is the whole list [{path, label}], at most 50 rules: a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate. A path is relative to the repository; * and ? stay in one folder, ** crosses folders, a folder holds all below it, and upper and lower case are the same. A gate that waits for the user takes the new values at once and its clock starts from now. expectTo, with expectAfter and expectRisk, holds the settings the caller saw; other values on the board fail with \"the merge settings changed: read them again\". A board with no final gate, and a to on a board where the user does not decide at the final gate, are refused as invalid_params. An agent session or a plugin gets \"only the user can change the merge settings: propose them with factory_board_write\". Returns the board.",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_…."
+            },
+            "after": {
+              "type": "integer",
+              "description": "Seconds until to decides."
+            },
+            "to": {
+              "type": "string",
+              "description": "model:…, agent:… or empty for nobody."
+            },
+            "risk": {
+              "type": "array",
+              "description": "The whole list.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Path or pattern; empty for a label that only a condition gives."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "Label."
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              }
+            },
+            "expectAfter": {
+              "type": "integer",
+              "description": "The after the caller saw."
+            },
+            "expectTo": {
+              "type": "string",
+              "description": "The to the caller saw; it switches the check on."
+            },
+            "expectRisk": {
+              "type": "array",
+              "description": "The list the caller saw.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              }
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
         "id": "factory.trial",
         "title": "Check a board",
         "hidden": true,
@@ -828,8 +920,8 @@
         "title": "Export a board",
         "hidden": true,
         "agent": true,
-        "description": "Export a board's setup as JSON: {factory: 1, board: {title, columns, steps, moves, gates, roles, sources, automation, outsideWakeCap}}. With path it writes the file in a workspace folder, and only over a new file or an earlier export. No cards.",
-        "details": "Returns the board's setup as {factory: 1, board: {title, columns, steps [{id, title, role, column, kind, code}], moves [{from, to, back, cap}], gates [{step, decider, when, fallback {after, to}, final}], roles [{id, title, filler, agents}], sources [{item, kind, words}], automation {on, perDay}, outsideWakeCap}}. A live board exports its live setup, not its pending change. A filler, a decider and a fallback target are written as user, model:<runtime>/<model> (or the short model:<model>) or agent:<name> (the agent's name, not its id). A role has agents, a list of agent names, only when its set was given ([] is nobody); a role with neither filler nor agents takes the agents that name it in their profile. The file holds no cards, threads or ids. With path the same JSON is written to that file, and the reply is {path, bytes}: the path must be inside a folder of the workspace (a relative path starts at the first folder), end with .json, and not be a link or a folder, or the call fails with \"the path is outside the workspace folders\". It replaces a file that exists only when that file is an earlier Factory export (JSON with \"factory\" set); any other file, such as settings.json or package.json, is never overwritten and the call fails with \"the file exists and is not a Factory board file\". Without path nothing is written. An unknown board fails with \"board not found\".",
+        "description": "Export a board's setup as JSON: {factory: 1, board: {title, columns, steps, moves, gates, roles, sources, automation, outsideWakeCap, risk}}. With path it writes the file in a workspace folder, and only over a new file or an earlier export. No cards.",
+        "details": "Returns the board's setup as {factory: 1, board: {title, columns, steps [{id, title, role, column, kind, code}], moves [{from, to, back, cap}], gates [{step, decider, when, fallback {after, to}, final}], roles [{id, title, filler, agents}], sources [{item, kind, words}], automation {on, perDay}, outsideWakeCap, risk [{path, label}] (left out when empty)}}. A live board exports its live setup, not its pending change. A filler, a decider and a fallback target are written as user, model:<runtime>/<model> (or the short model:<model>) or agent:<name> (the agent's name, not its id). A role has agents, a list of agent names, only when its set was given ([] is nobody); a role with neither filler nor agents takes the agents that name it in their profile. The file holds no cards, threads or ids. With path the same JSON is written to that file, and the reply is {path, bytes}: the path must be inside a folder of the workspace (a relative path starts at the first folder), end with .json, and not be a link or a folder, or the call fails with \"the path is outside the workspace folders\". It replaces a file that exists only when that file is an earlier Factory export (JSON with \"factory\" set); any other file, such as settings.json or package.json, is never overwritten and the call fails with \"the file exists and is not a Factory board file\". Without path nothing is written. An unknown board fails with \"board not found\".",
         "args": {
           "properties": {
             "board": {
@@ -852,7 +944,7 @@
         "hidden": true,
         "agent": true,
         "description": "Import a board's setup from a JSON file or text (made by factory_export). Without board it makes a draft board. With board it replaces that board's setup. The user, or an agent on a draft board only.",
-        "details": "Reads a board file ({factory: 1, board: {…}}, see factory_export) from path or from json (give one of them). It checks the setup with the rules of factory_board_write and the call fails with invalid_params if a rule breaks (for example a move to a step the board does not have); nothing is stored then. Without board it makes a new draft board (title from the file) and only the user can do it; an agent session gets \"an agent session imports only into a draft board: give the board id of a draft\". With board it replaces the steps, moves, roles, columns, sources, automation and outsideWakeCap of that board as factory_board_write does: a draft changes at once, a live board keeps the setup as pending until the user switches it on. An agent session can import only into a draft board, and a path it gives must be inside a workspace folder; for a live board it gets \"an agent session cannot import into a live board: only the user can\". An agent:<name> that names no agent of this workspace leaves that role, decider or fallback unfilled, and a name in agents that names none is left out of the set: when no agent of the set is known, nobody has the role. A role is stored as the file says it. The reply lists the unknown names. Returns {board, unknownAgents}.",
+        "details": "Reads a board file ({factory: 1, board: {…}}, see factory_export) from path or from json (give one of them). It checks the setup with the rules of factory_board_write and the call fails with invalid_params if a rule breaks (for example a move to a step the board does not have); nothing is stored then. Without board it makes a new draft board (title from the file) and only the user can do it; an agent session gets \"an agent session imports only into a draft board: give the board id of a draft\". With board it replaces the steps, moves, roles, columns, sources, automation, outsideWakeCap and risk (none in the file: an empty list) of that board as factory_board_write does: a draft changes at once, a live board keeps the setup as pending until the user switches it on. An agent session can import only into a draft board, and a path it gives must be inside a workspace folder; for a live board it gets \"an agent session cannot import into a live board: only the user can\". An agent:<name> that names no agent of this workspace leaves that role, decider or fallback unfilled, and a name in agents that names none is left out of the set: when no agent of the set is known, nobody has the role. A role is stored as the file says it. The reply lists the unknown names. Returns {board, unknownAgents}.",
         "args": {
           "properties": {
             "path": {
@@ -950,8 +1042,8 @@
         "id": "factory.give-back",
         "title": "Give a gate back to me",
         "hidden": true,
-        "description": "Open a gate that a fallback decided again for the user. Only the user.",
-        "details": "Takes the card's last gate verdict made by a fallback (not given back yet), marks it given back and read, and opens a new request at that gate to the user with givenBack true and no fallback (no deadline). The work built on the fallback's verdict goes on; it is redone only when the user then revises or sends back. The timeline gets a mark \"given back\" and factory.gate.waits goes on the bus. A card with no such verdict fails with \"no gate of this card was decided by a fallback\". An agent session or a plugin gets \"only the user can take a gate back\". Returns {card, request, entries}.",
+        "description": "Open a gate that a fallback decided again for the user; at the final gate it stops a landing that is not committed yet. Only the user.",
+        "details": "Takes the card's last gate verdict made by a fallback (not given back yet), marks it given back and read, and opens a new request at that gate to the user with givenBack true and no fallback (no deadline). The work built on the fallback's verdict goes on; it is redone only when the user then revises or sends back. At the final gate, while a fallback's approve has not landed: the landing stops (landing goes, git_land of the card's session is refused), the card is waitsForApproval and the new request is a normal one with noFallback taken-back, so only the user's approve lands the card. After the commit it fails with \"the card landed: revert it\". The timeline gets a mark \"given back\" and factory.gate.waits goes on the bus. A card with no such verdict fails with \"no gate of this card was decided by a fallback\". An agent session or a plugin gets \"only the user can take a gate back\". Returns {card, request, entries}.",
         "args": {
           "properties": {
             "card": {
@@ -962,6 +1054,23 @@
           "required": [
             "card"
           ]
+        }
+      },
+      {
+        "id": "factory.may-land",
+        "title": "Ask if a card may land",
+        "hidden": true,
+        "description": "Only the agents plugin, from git.land of a card's session: may this card land now?",
+        "details": "Called before the landing queue on each git_land of a session that the Factory asked to land. files is what the target branch gets; unread says that the diff failed. Returns {ok, text?}: ok when into is the card's own branch, when the run is a revert the user asked for, or when the card stands on its final gate step and the gate passed. A landing that the user did not approve is also refused when files or the card's conditions give a label of the board's list (the card goes back to the user), and when unread is true on a board with a list (the first time the agent calls git_land again; a minute later the card goes back to the user). Else ok is false and text tells the agent what to do. Any other caller gets \"only the agents plugin asks if a card may land\".",
+        "args": {
+          "properties": {
+            "card": {"type": "string"},
+            "session": {"type": "string"},
+            "into": {"type": "string"},
+            "files": {"type": "array", "items": {"type": "string"}},
+            "unread": {"type": "boolean"}
+          },
+          "required": ["card"]
         }
       },
       {
@@ -1420,7 +1529,7 @@
         "hidden": true,
         "agent": true,
         "description": "As the card's Analyst, write the card while it is a draft or on its analyst step: title, text, acceptWhen, conditions, attachments, and board for a draft. Returns the card.",
-        "details": "Only the run that holds the card's current step may call it, and only while the card is a draft or on the board's analyst step; another caller gets \"only the card's Analyst run writes the card, while it is a draft or on its analyst step\". Fields you leave out stay. title is 1 to 200 characters, text and acceptWhen 20000 at most. conditions (at most 10 names of 1 to 40 characters) replace the card's conditions; a gate that applies only with a condition sees them. attachments replace the card's attachments: at most 20 strings kind|path|title, kind spec, prototype, image or doc, path in the card's branch or a workspace folder (no ..), title optional; the gate page lists those that are HTML, Markdown or mermaid files, and a click opens one. board moves a draft card to another board's analyst step (your run stays on it); a card that is not a draft refuses it.",
+        "details": "Only the run that holds the card's current step may call it, and only while the card is a draft or on the board's analyst step; another caller gets \"only the card's Analyst run writes the card, while it is a draft or on its analyst step\". Fields you leave out stay. title is 1 to 200 characters, text and acceptWhen 20000 at most. conditions (at most 10 names of 1 to 40 characters) replace the card's conditions, but a label of the board's risk list that the card has stays; a gate that applies only with a condition sees them. attachments replace the card's attachments: at most 20 strings kind|path|title, kind spec, prototype, image or doc, path in the card's branch or a workspace folder (no ..), title optional; the gate page lists those that are HTML, Markdown or mermaid files, and a click opens one. board moves a draft card to another board's analyst step (your run stays on it); a card that is not a draft refuses it.",
         "args": {
           "properties": {
             "card": {
@@ -1589,7 +1698,7 @@
         "id": "factory.away",
         "title": "I'm away",
         "description": "Tell the Factory the user is away or back; without on it flips the state. Only the user.",
-        "details": "Without on, the call flips the state (the palette entry \"I'm away\" runs it so). on true stores away {on, since} for this workspace: every open gate request that waits for the user has its deadline now, so its fallback decides at the next pass (a limited runtime holds it, see the usage limit). on false stores until now and, when the away span settled or landed any card, posts one notification \"While you were away: N settled, N landed\" (kind info); a failed post is kept and retried on the next pass. No other Factory notification goes to the bell for these cards. Asking for the state it already has changes nothing. An agent session or a plugin gets \"only the user can say they are away\". Returns {on, since, until, pending}.",
+        "details": "Without on, the call flips the state (the palette entry \"I'm away\" runs it so). on true stores away {on, since} for this workspace: every open gate request that waits for the user has its deadline now, so its fallback decides at the next pass (a limited runtime holds it, see the usage limit; a card at merge with a label of its board's list, or whose changed files are not read, waits only for the user). on false stores until now and, when the away span settled or landed any card, posts one notification \"While you were away: N settled, N landed\" (kind info); a failed post is kept and retried on the next pass. No other Factory notification goes to the bell for these cards. Asking for the state it already has changes nothing. An agent session or a plugin gets \"only the user can say they are away\". Returns {on, since, until, pending}.",
         "args": {
           "properties": {
             "on": {

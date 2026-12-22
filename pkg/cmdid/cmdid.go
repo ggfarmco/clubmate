@@ -105,6 +105,8 @@ const (
 	FactoryIdea             = "factory.idea"
 	FactoryImport           = "factory.import"
 	FactoryMarkRead         = "factory.mark-read"
+	FactoryMayLand          = "factory.may-land"
+	FactoryMergeSet         = "factory.merge-set"
 	FactoryMemoryNote       = "factory.memory-note"
 	FactoryMorning          = "factory.morning"
 	FactoryMove             = "factory.move"

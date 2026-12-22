@@ -116,16 +116,16 @@ func TestMorningKeyLineListsOnlyTheKeysOfItsGroup(t *testing.T) {
 	decided := a.keyLine(testWS, morningPage(groupDecided))
 	broken := a.keyLine(testWS, morningPage(groupBroken))
 
-	assert.Contains(t, decided, "G give it back")
+	assert.Contains(t, decided, "G take it back")
 	assert.NotContains(t, decided, "⌥1")
 	assert.Contains(t, broken, "⌥1")
-	assert.NotContains(t, broken, "G give it back")
+	assert.NotContains(t, broken, "G take it back")
 }
 
 func TestAwayLineReadsAsBoardD(t *testing.T) {
 	a := morningFixture(t)
 
-	assert.Equal(t, "You were away 3 h; fallbacks settled 1 and 1 change landed; 1 waits for you, 1 blocked or out of rounds; 1 stood because of the limit.", awayLine(a.morning(testWS), false))
+	assert.Equal(t, "You were away 3 h; 1 decided for you and 1 change landed; 1 waits for you, 1 blocked or out of rounds; 1 stood because of the limit.", awayLine(a.morning(testWS), false))
 }
 
 func TestSidebarCountsMatchTheMorningList(t *testing.T) {

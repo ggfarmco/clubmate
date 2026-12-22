@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -49,6 +50,8 @@ const (
 	actionKey     = "key"
 	actionOpen    = "open"
 )
+
+var errNotString = errors.New("invalid_params: the value must be a string")
 
 type uiHost interface {
 	Render(ctx context.Context, workspaceID, slot string, n sdui.Node) (int64, error)
@@ -116,6 +119,8 @@ type pageForm struct {
 	Draft      []Address
 	MoreAgents bool
 	MoreModels bool
+
+	Merge mergeDraft
 }
 
 func newScreenUI() *screenUI {
@@ -252,6 +257,9 @@ func (a *app) keyLine(ws, id string) string {
 		return a.morningKeyLine(ws, id)
 	}
 	switch kind {
+	case kindCard:
+		card, _ := pageQuery(ref)
+		return a.cardKeyText(ws, card, cardKeyLine)
 	case kindGate:
 		return a.gateLine(ws, ref)
 	case kindJournal:
@@ -650,8 +658,10 @@ func (a *app) pageClosed(_ context.Context, r pluginsdk.ScreenRequest) {
 	defer a.ui.mu.Unlock()
 	p, id := a.ui.pages(r.WorkspaceID), r.Params[pageParam]
 	delete(p.phone, id)
-	if kind, ref := pageOf(id); kind == kindTeam && strings.Contains(ref, "?") {
-		delete(p.forms, id)
+	if kind, ref := pageOf(id); (kind == kindTeam || kind == kindHowto) && strings.Contains(ref, "?") {
+		if base, _ := pageQuery(ref); id != mergeFormPage(base) || p.forms[rulePage(base)].Kind == "" {
+			delete(p.forms, id)
+		}
 	}
 }
 
@@ -854,11 +864,19 @@ func (a *app) moveCursor(ws, id string, move func(at string) string) {
 }
 
 func stringValue(raw json.RawMessage) (string, error) {
-	var s string
-	if err := json.Unmarshal(raw, &s); err != nil || s == "" {
-		return "", fmt.Errorf("invalid_params: the value must be a string")
+	s, err := choiceValue(raw)
+	if err == nil && s == "" {
+		err = errNotString
 	}
-	return s, nil
+	return s, err
+}
+
+func choiceValue(raw json.RawMessage) (string, error) {
+	var s *string
+	if err := json.Unmarshal(raw, &s); err != nil || s == nil {
+		return "", errNotString
+	}
+	return *s, nil
 }
 
 func fieldsValue(raw json.RawMessage) map[string]string {

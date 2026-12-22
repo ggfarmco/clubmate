@@ -577,11 +577,15 @@ func (a *app) backToRole(ctx context.Context, ws, id string, b Board, f pageForm
 }
 
 func (a *app) focusKeys(ctx context.Context, ws, id string) error {
+	return a.focusNode(ctx, ws, id, keysNode)
+}
+
+func (a *app) focusNode(ctx context.Context, ws, id, node string) error {
 	if a.uiHost == nil {
 		return nil
 	}
 	a.renderView(ctx, ws, id)
-	return a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(id), id+"/"+keysNode)
+	return a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(id), id+"/"+node)
 }
 
 func (a *app) makeAgent(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, b Board, mac bool) (any, error) {

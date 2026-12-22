@@ -63,8 +63,8 @@ func TestTeamPutsACardBesideTheAgentThatHasIt(t *testing.T) {
 	assert.Equal(t, "4 cards in line · #3, #4, #5 and 1 more", e.teamRow(b.ID, "cards:developer:line").Caption)
 	assert.Equal(t, "#7 is waiting for someone to take this role", e.teamRow(b.ID, "cards:qa:line").Caption)
 	assert.Equal(t, toneWarning, e.teamRow(b.ID, "nobody:qa").Tone)
-	assert.Equal(t, "You give final approval · No fallback", e.teamRow(b.ID, "gate:merge").Detail)
-	assert.Equal(t, "You approve architecture changes · Fable (model) decides if you are away or silent for 60 min", e.teamRow(b.ID, "gate:architect").Detail)
+	assert.Equal(t, "Nobody approves: a card lands when its checks pass", e.teamRow(b.ID, "gate:merge").Detail)
+	assert.Equal(t, "You approve architecture changes · Fable decides if you don't answer for 1 hour", e.teamRow(b.ID, "gate:architect").Detail)
 }
 
 func TestTeamSaysThatACardLandsOrIsDecidedAndNotThatItWaits(t *testing.T) {
