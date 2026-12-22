@@ -12,6 +12,8 @@ import (
 	"clubmate/pkg/pluginsdk"
 )
 
+const anyDepth = "**"
+
 func validGlob(glob string) bool {
 	if glob == "" || strings.HasPrefix(glob, "/") || strings.Contains(glob, ":") {
 		return false
@@ -32,22 +34,28 @@ func matchGlob(glob, rel string) bool {
 }
 
 func matchSegs(glob, parts []string) bool {
-	if len(glob) == 0 {
-		return len(parts) == 0
-	}
-	if glob[0] == "**" {
-		for i := 0; i <= len(parts); i++ {
-			if matchSegs(glob[1:], parts[i:]) {
-				return true
-			}
+	g, p, deep, taken := 0, 0, -1, 0
+	for p < len(parts) {
+		switch {
+		case g < len(glob) && glob[g] == anyDepth:
+			deep, taken = g, p
+			g++
+		case g < len(glob) && matchSeg(glob[g], parts[p]):
+			g++
+			p++
+		case deep >= 0:
+			taken++
+			g, p = deep+1, taken
+		default:
+			return false
 		}
-		return false
 	}
-	if len(parts) == 0 {
-		return false
-	}
-	ok, err := path.Match(glob[0], parts[0])
-	return err == nil && ok && matchSegs(glob[1:], parts[1:])
+	return !slices.ContainsFunc(glob[g:], func(seg string) bool { return seg != anyDepth })
+}
+
+func matchSeg(glob, part string) bool {
+	ok, err := path.Match(glob, part)
+	return err == nil && ok
 }
 
 const (

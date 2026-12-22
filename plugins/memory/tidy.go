@@ -99,9 +99,13 @@ func (a *app) candidates(ctx context.Context, scopes []string) (tidyOut, []revie
 	out := tidyOut{Pairs: []tidyPair{}, Stale: []brief{}}
 	var items []review
 	slices.SortFunc(facts, func(x, y Fact) int { return strings.Compare(x.ID, y.ID) })
+	words := make([]map[string]bool, len(facts))
+	for i, f := range facts {
+		words[i] = titleWords(f.Title)
+	}
 	for i, x := range facts {
-		for _, y := range facts[i+1:] {
-			if x.Scope != y.Scope || titleOverlap(x.Title, y.Title) < dupOverlap {
+		for j, y := range facts[i+1:] {
+			if x.Scope != y.Scope || wordOverlap(words[i], words[i+1+j]) < dupOverlap {
 				continue
 			}
 			item, stamp := pairItem+x.ID+":"+y.ID, stampOf(x)+"/"+stampOf(y)

@@ -2,11 +2,14 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/cmdid"
 )
 
@@ -42,4 +45,37 @@ func TestAtMostThreePathFactsPerEdit(t *testing.T) {
 
 	assert.Len(t, a.paths("s1", "/r1/a.go").IDs, 3)
 	assert.Len(t, a.paths("s1", "/r1/a.go").IDs, 2)
+}
+
+func TestGlobAnyDepthSegments(t *testing.T) {
+	for _, tt := range []struct {
+		glob, rel string
+		want      bool
+	}{
+		{"**/x.go", "x.go", true},
+		{"**/x.go", "a/b/x.go", true},
+		{"a/**/x.go", "a/x.go", true},
+		{"a/**/x.go", "a/b/c/x.go", true},
+		{"a/**/x.go", "a/x.go/y", false},
+		{"a/**", "a", true},
+		{"**", "a/b", true},
+		{"a/**/**/x.go", "a/x.go", true},
+		{"**/a/b", "a/a/b", true},
+	} {
+		assert.Equal(t, tt.want, matchGlob(tt.glob, tt.rel), "%s against %s", tt.glob, tt.rel)
+	}
+}
+
+func TestGlobWithManyAnyDepthsEndsInTime(t *testing.T) {
+	glob, rel := strings.Repeat("**/a/", 12)+"b", strings.Repeat("a/", 60)+"c"
+	done := make(chan bool, 1)
+
+	go func() { done <- matchGlob(glob, rel) }()
+
+	select {
+	case got := <-done:
+		assert.False(t, got)
+	case <-time.After(testutil.Timeout(5 * time.Second)):
+		t.Fatal("matchGlob did not end: its time is exponential in the number of ** in the glob")
+	}
 }

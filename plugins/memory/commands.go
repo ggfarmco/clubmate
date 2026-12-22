@@ -298,7 +298,10 @@ func titleWords(s string) map[string]bool {
 }
 
 func titleOverlap(a, b string) float64 {
-	wa, wb := titleWords(a), titleWords(b)
+	return wordOverlap(titleWords(a), titleWords(b))
+}
+
+func wordOverlap(wa, wb map[string]bool) float64 {
 	if len(wa) == 0 || len(wb) == 0 {
 		return 0
 	}
