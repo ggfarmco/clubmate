@@ -155,12 +155,13 @@ func (s *session) loadLocked() {
 	}
 	s.stampDerivableLocked()
 	s.askTasksLocked()
+	reread := s.readAskAgainLocked()
 	open := s.rec.OpenCount
 	s.countOpen()
 	indexed := s.indexDocsLocked()
 	switch {
 	case s.changed == nil:
-	case s.rec.OpenCount != open:
+	case s.rec.OpenCount != open || reread:
 		go s.changed(changeStatus, true)
 	case s.rec.loadStamps() != stamps || indexed:
 		go s.changed(changeUpdate, true)
@@ -364,6 +365,26 @@ func (u *setup) failed() bool {
 		return u.err != nil
 	default:
 		return false
+	}
+}
+
+func (s *session) readAskAgainLocked() bool {
+	if s.rec.Status != statusDone || !s.rec.Asks || !slices.ContainsFunc(s.entries, func(en *entry) bool { return en.Kind == entryAgent }) {
+		return false
+	}
+	question := lastQuestion(s.entries, slices.ContainsFunc(s.opens, hasOpen))
+	if question == s.rec.Question {
+		return false
+	}
+	s.rec.Question, s.rec.Asks = question, question != ""
+	return true
+}
+
+func (a *app) readAsksAgain() {
+	for _, s := range a.allSessions() {
+		if rec := s.snapshot(); rec.Status == statusDone && rec.Asks {
+			s.lockLoaded()()
+		}
 	}
 }
 

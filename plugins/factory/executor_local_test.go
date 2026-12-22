@@ -223,6 +223,24 @@ func TestSessionQuestionBecomesAnAsksEvent(t *testing.T) {
 	assert.Equal(t, execAnswered, nextEvent(t, e).Kind)
 }
 
+func TestDoneSessionThatAsksNothingIsToldOnceAfterARestart(t *testing.T) {
+	h := newFakeAgentsHost()
+	_, err := newTestExecutor(t, h).StartStep(t.Context(), step("fs_a", "fc_1"))
+	require.NoError(t, err)
+	session := sessionOf("fs_a")
+	e := newTestExecutor(t, h)
+
+	for _, row := range []map[string]any{{"status": "idle"}, {"status": "done"}, {"status": "done"}, {"status": "done", "asks": true, "question": "Ship it?"}} {
+		h.setRow(session, row)
+		e.busEvent(t.Context(), changed(session))
+	}
+
+	quiet, asks := nextEvent(t, e), nextEvent(t, e)
+	assert.Equal(t, ExecEvent{Kind: execQuiet, Workspace: execWS, Card: "fc_1", Run: "fs_a", At: quiet.At}, quiet)
+	assert.Equal(t, execAsks, asks.Kind)
+	assert.Equal(t, "Ship it?", asks.Text)
+}
+
 func TestNeedsNameTheAskingSessionAndItsQuestion(t *testing.T) {
 	h := newFakeAgentsHost()
 	e := newTestExecutor(t, h)

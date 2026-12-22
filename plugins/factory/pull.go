@@ -24,6 +24,7 @@ const (
 	whyNoResult = "the step ended without a step result"
 	whyFailed   = "the step's session failed: "
 	whyRunEnded = "the session ended"
+	whyNoAsk    = "the session asks nothing"
 	whyNoStart  = "the step did not start: "
 	askYourStep = "the %s step is yours: do it, then move the card"
 
@@ -650,6 +651,9 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 		}
 		return
 	}
+	if ev.Kind == execQuiet && !a.quiet(ctx, ev) {
+		return
+	}
 	var err error
 	switch ev.Kind {
 	case execStarted:
@@ -730,6 +734,26 @@ func (a *app) answered(ctx context.Context, ev ExecEvent) error {
 		return nil
 	})
 	return err
+}
+
+func (a *app) quiet(ctx context.Context, ev ExecEvent) bool {
+	q, ok := openQuestion(a.store.requestsOf(ev.Workspace, ev.Card), ev.Run)
+	if !ok {
+		return false
+	}
+	_, _, err := a.store.mutateGate(ctx, ev.Workspace, ev.Card, func(c *Card, put func(Request) Request) error {
+		if !a.closeQuestions(ev.Workspace, c.ID, ev.Run, put, verdictDropped, whyNoAsk) {
+			return errNoChange
+		}
+		if c.State == stateAsksYou && c.Ask == q.Ask && !a.otherQuestions(ev.Workspace, c.ID, ev.Run) {
+			c.State, c.Ask = stateWorking, ""
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errNoChange) {
+		fmt.Fprintf(os.Stderr, "factory: close the questions of run %s: %v\n", ev.Run, err)
+	}
+	return err == nil
 }
 
 func (a *app) limit(ctx context.Context, ev ExecEvent) error {

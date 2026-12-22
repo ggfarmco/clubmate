@@ -426,6 +426,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.recheckSetup()
 	a.resumeClones()
 	go a.landingAtStart()
+	go a.readAsksAgain()
 	if err := a.renderSettings(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: render settings:", err)
 	}

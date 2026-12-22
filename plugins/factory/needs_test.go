@@ -104,3 +104,31 @@ func TestGivenBackGateOfAMovedOnCardIsANeed(t *testing.T) {
 	assert.Equal(t, onTheMac+"the Architect gate is given back to you", needs[0].Text)
 	assert.Equal(t, "dev", e.cardNow(c.ID).Step)
 }
+
+func TestQuestionThatWentAwayDuringARestartLeavesNeedsYou(t *testing.T) {
+	e := newPullEnv(t)
+	c, run := e.askingCard()
+	e.restart()
+	require.Len(t, e.a.needList(testWS), 1)
+
+	e.fx.Push(ExecEvent{Kind: execQuiet, Workspace: testWS, Card: c.ID, Run: run})
+
+	testutil.Eventually(t, func() bool {
+		needs, _ := e.fx.NeedsOf(testWS)
+		return len(needs) == 0 && e.cardNow(c.ID).State == stateWorking
+	}, waitFor)
+}
+
+func TestQuietSessionLeavesACardTakenByHandInNeedsYou(t *testing.T) {
+	e := newPullEnv(t)
+	c := e.card(e.board(), "dev", "By hand", time.Now())
+	_, err := e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error {
+		c.State, c.Ask = stateAsksYou, askByHand
+		return nil
+	})
+	require.NoError(t, err)
+
+	assert.False(t, e.a.quiet(t.Context(), ExecEvent{Kind: execQuiet, Workspace: testWS, Card: c.ID, Run: "fs_old"}))
+
+	assert.Equal(t, stateAsksYou, e.cardNow(c.ID).State)
+}

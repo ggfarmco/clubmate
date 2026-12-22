@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestClosedSessionForgetsPromptInFlight(t *testing.T) {
@@ -49,6 +51,42 @@ func TestATurnAsksOnlyWhenItsLastWordsAskTheUser(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, tt.want, lastQuestion([]*entry{{Kind: entryAgent, Text: tt.text}}, tt.itemsOpen))
+		})
+	}
+}
+
+func TestStoredQuestionIsReadAgainFromTheLogOnLoad(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		log  string
+		want string
+	}{
+		{"words the rule no longer counts", "The group is called «ждёт тебя» on the board.", ""},
+		{"a real question", "The build is green. Ship it?", "Ship it?"},
+		{"no message left in the log", "", "Stored?"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "s.jsonl")
+			if tt.log != "" {
+				line := `{"turn":1,"kind":"session/update","payload":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"` + tt.log + `"}}}` + "\n"
+				require.NoError(t, os.WriteFile(path, []byte(line), 0o600))
+			}
+			a := &app{sessions: map[string]*session{}}
+			saved := make(chan string, 4)
+			s := newSession(record{ID: "agt_1", Status: statusDone, Asks: true, Question: "Stored?"}, newEventLog(path), false, func(kind string, _ bool) { saved <- kind })
+			a.sessions["agt_1"] = s
+
+			a.readAsksAgain()
+
+			got := s.snapshot()
+			assert.Equal(t, tt.want, got.Question)
+			assert.Equal(t, tt.want != "", got.Asks)
+			if tt.want != "Stored?" {
+				assert.Equal(t, changeStatus, <-saved)
+			}
 		})
 	}
 }
