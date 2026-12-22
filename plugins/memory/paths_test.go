@@ -16,7 +16,7 @@ import (
 func (ta *testApp) paths(session string, paths ...string) pathsOut {
 	ta.t.Helper()
 	var out pathsOut
-	require.NoError(ta.t, ta.runVia(cmdid.MemoryPaths, viaAgents, map[string]any{"session": session, "worktree": "/r1", "paths": paths}, &out))
+	require.NoError(ta.t, ta.runVia(cmdid.MemoryPaths, viaAgents, map[string]any{"in": testWS, "session": session, "worktree": "/r1", "paths": paths}, &out))
 	return out
 }
 

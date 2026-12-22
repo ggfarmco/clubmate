@@ -30,14 +30,22 @@ var (
 	errReadScope   = errors.New("you can read facts only in user, your repo and its paths")
 	errUserOnly    = errors.New("only the user may run this command")
 	errPluginOnly  = errors.New("only the agents or factory plugin may run this command")
-	errEngineFiles = errors.New("memory.engine is files: this tool is off, use your memory files (MEMORY.md)")
+	errEngineFiles = errors.New("memory.engine is files in this workspace: this tool is off, use your memory files (MEMORY.md)")
+
+	errOtherWorkspace = errors.New("your session is not in the workspace this call names: call again without workspace")
 )
 
 type Caller struct {
-	Session string
-	Repo    string
-	User    bool
-	Plugin  string
+	Workspace string
+	Session   string
+	Repo      string
+	User      bool
+	Plugin    string
+}
+
+type sessionIn struct {
+	workspace string
+	session   string
 }
 
 func (c Caller) author() string {
@@ -69,21 +77,22 @@ func pluginCaller(cmd pluginsdk.CommandRun, plugins ...string) bool {
 
 func (a *app) callerOf(ctx context.Context, cmd pluginsdk.CommandRun) (Caller, error) {
 	if isUser(cmd) {
-		return Caller{User: true}, nil
+		return Caller{Workspace: cmd.WorkspaceID, User: true}, nil
 	}
 	if cmd.Caller == "" {
-		return Caller{Plugin: cmd.Via}, nil
+		return Caller{Workspace: cmd.WorkspaceID, Plugin: cmd.Via}, nil
 	}
 	repo, err := a.sessionRepo(ctx, cmd.WorkspaceID, cmd.Caller)
 	if err != nil {
 		return Caller{}, err
 	}
-	return Caller{Session: cmd.Caller, Repo: repo, Plugin: cmd.Via}, nil
+	return Caller{Workspace: cmd.WorkspaceID, Session: cmd.Caller, Repo: repo, Plugin: cmd.Via}, nil
 }
 
 func (a *app) sessionRepo(ctx context.Context, workspaceID, session string) (string, error) {
+	key := sessionIn{workspace: workspaceID, session: session}
 	a.mu.Lock()
-	repo, ok := a.worktrees[session]
+	repo, ok := a.worktrees[key]
 	a.mu.Unlock()
 	if ok {
 		return repo, nil
@@ -103,6 +112,9 @@ func (a *app) sessionRepo(ctx context.Context, workspaceID, session string) (str
 			worktree, found = r.Worktree, true
 		}
 	}
+	if !found {
+		return "", errOtherWorkspace
+	}
 	repo = ""
 	if worktree != "" {
 		var err error
@@ -110,14 +122,12 @@ func (a *app) sessionRepo(ctx context.Context, workspaceID, session string) (str
 			return "", fmt.Errorf("find your session's repo: %w", err)
 		}
 	}
-	if found {
-		a.mu.Lock()
-		if len(a.worktrees) >= maxSessionRepos {
-			clear(a.worktrees)
-		}
-		a.worktrees[session] = repo
-		a.mu.Unlock()
+	a.mu.Lock()
+	if len(a.worktrees) >= maxSessionRepos {
+		clear(a.worktrees)
 	}
+	a.worktrees[key] = repo
+	a.mu.Unlock()
 	return repo, nil
 }
 

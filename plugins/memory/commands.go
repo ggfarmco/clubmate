@@ -140,7 +140,7 @@ func (a *app) searchCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 	if len(hits) > 0 && a.now().Sub(hits[0].Updated) > staleAfter {
 		out.Next = "this fact is 90+ days old: check it, then memory_write with its key"
 	}
-	logError("journal search", a.store.Journal(ctx, Entry{Session: c.Session, Kind: "search", Query: args.Query, Channel: args.Scope, IDs: ids}))
+	logError("journal search", a.store.Journal(ctx, Entry{Workspace: c.Workspace, Session: c.Session, Kind: "search", Query: args.Query, Channel: args.Scope, IDs: ids}))
 	return out, nil
 }
 
@@ -176,7 +176,7 @@ func (a *app) getCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error)
 	if err := a.store.MarkRead(ctx, []string{f.ID}); err != nil {
 		return nil, err
 	}
-	logError("journal read", a.store.Journal(ctx, Entry{Session: c.Session, Kind: "read", IDs: []string{f.ID}}))
+	logError("journal read", a.store.Journal(ctx, Entry{Workspace: c.Workspace, Session: c.Session, Kind: "read", IDs: []string{f.ID}}))
 	f.ReadCount++
 	f.LastRead = a.now()
 	return f, nil
@@ -226,7 +226,7 @@ func (a *app) writeCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 			for _, d := range dups {
 				ids = append(ids, d.ID)
 			}
-			logError("journal dedupe", a.store.Journal(ctx, Entry{Session: c.Session, Kind: "dedupe", Query: args.Key, IDs: ids}))
+			logError("journal dedupe", a.store.Journal(ctx, Entry{Workspace: c.Workspace, Session: c.Session, Kind: "dedupe", Query: args.Key, IDs: ids}))
 			return writeOut{DuplicateOf: dups, Next: "update one of these with memory_write and its key, or call again with replace: false to add a new fact"}, nil
 		}
 	}
@@ -242,8 +242,8 @@ func (a *app) writeCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 	if created {
 		note = "created"
 	}
-	logError("journal write", a.store.Journal(ctx, Entry{Session: c.Session, Kind: "write", Query: args.Key, IDs: []string{stored.ID}, Note: note}))
-	a.factsChanged(ctx, scope)
+	logError("journal write", a.store.Journal(ctx, Entry{Workspace: c.Workspace, Session: c.Session, Kind: "write", Query: args.Key, IDs: []string{stored.ID}, Note: note}))
+	a.factsChanged(scope)
 	return writeOut{Fact: &stored, Created: created}, nil
 }
 
@@ -344,7 +344,7 @@ func (a *app) forgetCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 	if err := a.store.Tombstone(ctx, f.ID, args.Reason); err != nil {
 		return nil, err
 	}
-	logError("journal forget", a.store.Journal(ctx, Entry{Session: c.Session, Kind: "forget", IDs: []string{f.ID}, Note: args.Reason}))
-	a.factsChanged(ctx, f.Scope)
+	logError("journal forget", a.store.Journal(ctx, Entry{Workspace: c.Workspace, Session: c.Session, Kind: "forget", IDs: []string{f.ID}, Note: args.Reason}))
+	a.factsChanged(f.Scope)
 	return forgetOut{ID: f.ID}, nil
 }

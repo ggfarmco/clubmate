@@ -65,6 +65,7 @@ const (
 )
 
 type pathsArgs struct {
+	In       string   `json:"in"`
 	Session  string   `json:"session"`
 	Worktree string   `json:"worktree"`
 	Paths    []string `json:"paths"`
@@ -92,7 +93,7 @@ func (a *app) pathsCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 		args.Paths = args.Paths[:maxEditPaths]
 	}
 	out := pathsOut{IDs: []string{}}
-	if !a.pluginOn() || len(args.Paths) == 0 {
+	if !a.on(args.In) || len(args.Paths) == 0 {
 		return out, nil
 	}
 	repo, err := a.repoOf(ctx, args.Worktree)
@@ -146,7 +147,7 @@ func (a *app) pathsCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 		}
 	}
 	out.Text, out.IDs = b.String(), fresh
-	logError("journal path push", a.store.Journal(ctx, Entry{Session: args.Session, Kind: "push", Channel: "path", IDs: fresh, Tokens: len(out.Text) / charsPerTok}))
+	logError("journal path push", a.store.Journal(ctx, Entry{Workspace: args.In, Session: args.Session, Kind: "push", Channel: "path", IDs: fresh, Tokens: len(out.Text) / charsPerTok}))
 	return out, nil
 }
 

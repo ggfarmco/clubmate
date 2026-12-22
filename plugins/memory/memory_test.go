@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -43,19 +44,25 @@ type published struct {
 	payload json.RawMessage
 }
 
+type fakeSession struct {
+	workspace string
+	worktree  string
+}
+
 type fakeHost struct {
 	mu         sync.Mutex
-	worktrees  map[string]string
+	sessions   map[string]fakeSession
 	storage    map[string]json.RawMessage
 	events     []published
 	calls      []string
 	workspaces []pluginsdk.Workspace
+	listErr    error
 	handle     func(id, ws string, args any) (any, error)
 	mask       func(text string) (string, error)
 }
 
 func newFakeHost() *fakeHost {
-	return &fakeHost{worktrees: map[string]string{}, storage: map[string]json.RawMessage{}}
+	return &fakeHost{sessions: map[string]fakeSession{}, storage: map[string]json.RawMessage{}, workspaces: []pluginsdk.Workspace{{ID: testWS, Name: "Demo"}}}
 }
 
 func (f *fakeHost) RunCommand(_ context.Context, id, ws string, args any, out any) error {
@@ -69,8 +76,8 @@ func (f *fakeHost) RunCommand(_ context.Context, id, ws string, args any, out an
 	if id == cmdid.AgentsSessions {
 		session := args.(map[string]string)["session"]
 		var rows []map[string]string
-		if wt, ok := f.worktrees[session]; ok {
-			rows = append(rows, map[string]string{"id": session, "worktree": wt})
+		if s, ok := f.sessions[session]; ok && s.workspace == ws {
+			rows = append(rows, map[string]string{"id": session, "worktree": s.worktree})
 		}
 		result = rows
 	}
@@ -145,12 +152,28 @@ func (f *fakeHost) Publish(_ context.Context, topic string, payload any) (plugin
 func (f *fakeHost) ListWorkspaces(context.Context) ([]pluginsdk.Workspace, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.workspaces, nil
+	return slices.Clone(f.workspaces), f.listErr
+}
+
+func (f *fakeHost) setHandle(handle func(id, ws string, args any) (any, error)) {
+	f.mu.Lock()
+	f.handle = handle
+	f.mu.Unlock()
 }
 
 func (f *fakeHost) setWorktree(session, wt string) {
+	f.setSession(testWS, session, wt)
+}
+
+func (f *fakeHost) setSession(ws, session, wt string) {
 	f.mu.Lock()
-	f.worktrees[session] = wt
+	f.sessions[session] = fakeSession{workspace: ws, worktree: wt}
+	f.mu.Unlock()
+}
+
+func (f *fakeHost) setWorkspaces(err error, list ...pluginsdk.Workspace) {
+	f.mu.Lock()
+	f.workspaces, f.listErr = list, err
 	f.mu.Unlock()
 }
 
@@ -185,13 +208,17 @@ func startTestApp(t *testing.T, h *fakeHost, path string) *testApp {
 	a.repoOf = func(_ context.Context, wt string) (string, error) { return wt, nil }
 	st, err := OpenStore(t.Context(), path)
 	require.NoError(t, err)
-	t.Cleanup(func() { st.Close() })
+	t.Cleanup(func() {
+		a.stop()
+		st.Close()
+	})
 	require.NoError(t, a.start(t.Context(), h, st))
 	return &testApp{app: a, h: h, path: path, t: t}
 }
 
 func (ta *testApp) restart() *testApp {
 	ta.t.Helper()
+	ta.stop()
 	require.NoError(ta.t, ta.store.Close())
 	return startTestApp(ta.t, ta.h, ta.path)
 }
@@ -273,19 +300,21 @@ func (ta *testApp) memFile(repo, name, content string) string {
 }
 
 func (ta *testApp) workspaceWith(repos ...string) {
-	var folders []pluginsdk.Folder
+	ta.h.setWorkspaces(nil, workspaceOf(testWS, "Demo", repos...))
+}
+
+func workspaceOf(id, name string, repos ...string) pluginsdk.Workspace {
+	ws := pluginsdk.Workspace{ID: id, Name: name}
 	for _, r := range repos {
-		folders = append(folders, pluginsdk.Folder{Path: r})
+		ws.Folders = append(ws.Folders, pluginsdk.Folder{Path: r})
 	}
-	ta.h.mu.Lock()
-	ta.h.workspaces = []pluginsdk.Workspace{{ID: testWS, Folders: folders}}
-	ta.h.mu.Unlock()
+	return ws
 }
 
 func (ta *testApp) importNow() importOut {
 	ta.t.Helper()
 	var out importOut
-	require.NoError(ta.t, ta.run(cmdid.MemoryImport, "", map[string]any{}, &out))
+	require.NoError(ta.t, ta.run(cmdid.MemoryImport, "", map[string]any{"in": testWS}, &out))
 	return out
 }
 

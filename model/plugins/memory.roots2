@@ -44,18 +44,25 @@ module Memory "what agents remember of a project from one session to the next" i
       and (last_read = none or last_read + 30 days <= now)
   }
 
-  record Switch "which memory agent sessions use" [one] {
+  [decided by owner("by workspace, so one project tries it while the others stay on their files")]
+  record Switch "which memory the agent sessions of a workspace use; no record: `files`" {
+    workspace: WorkspaceId [key]
     engine: EngineName [default files]
     since: Time? "the last switch to `plugin`"
     until: Time? "the last switch back to `files`"
-    path_repos: list of FolderPath = unstated "the repos that have a live `path` fact"
-    told_repos: list of FolderPath "those of the last `memory.changed`; kept in memory only"
+    on: Flag = engine = plugin
+  }
+
+  record PathRepos [one] {
+    live: list of FolderPath = unstated "the repos that have a live `path` fact"
+    told: list of FolderPath "those of the last `memory.changed`; kept in memory only"
   }
 
   record Told "told once to a session" { session: SessionId [key]; fact: FactId [key]; at: Time }
 
   record Daily [one] {
-    tidy_due: list of FolderPath = unstated "repos with candidates and no tidy today, from 04:00, at most 3"
+    tidy_due: list of FolderPath = unstated "repos of the workspaces that are on, with candidates and no"
+      "tidy today, from 04:00, at most 3"
     import_due: Flag = unstated "no daily import has succeeded yet on this calendar day"
   }
 
@@ -67,7 +74,8 @@ module Memory "what agents remember of a project from one session to the next" i
   value Full { id: FactId; scope: Scope; key: FactKey; type: FactType; title: Text; description: Text
     body: Text }
   value Exported { path: FilePath; note: Text? "why the file did not open" }
-  value EngineState { engine: EngineName; since: Time?; until: Time?; pathRepos: list of FolderPath }
+  value EngineRow { id: WorkspaceId; engine: EngineName; since: Time?; until: Time? }
+  value EngineState { workspaces: list of EngineRow; pathRepos: list of FolderPath }
   value Block { text: Text? "none with `files` or no fact"; ids: list of FactId; tokens: Count }
   value PathPush { text: Text?; ids: list of FactId }
   value Pair { a: FactId; b: FactId }
@@ -78,14 +86,22 @@ module Memory "what agents remember of a project from one session to the next" i
     modified: Time; pinned: Flag; bad: Flag "unclosed, not UTF-8 or too large: never cut"
   }
 
-  event memory.changed { engine: EngineName; since: Time?; until: Time?; pathRepos: list of FolderPath }
+  event memory.changed { workspaces: list of EngineRow; pathRepos: list of FolderPath }
 
   [unbounded, once]
   port Repos "git's primary worktree of a session or folder, none or one; `full` fills a scope in" {
-    of_session(session: SessionId): repos(primaries: list of FolderPath)
+    of_session(session: SessionId, workspace: WorkspaceId): repos(primaries: list of FolderPath)
+      | other_workspace
     of_folder(folder: FolderPath): repos(primaries: list of FolderPath)
     of_export(filter: Filter): found(primary: FolderPath) | no_repo
     full(filter: Filter): scope(scope: Scope)
+  }
+
+  [within 10 seconds, once]
+  port Names "a workspace by its name in any case or by its id; `not_one`: none, or two of that name" {
+    find(name: Text): one(workspace: WorkspaceId, gone: Flag) | not_one
+    [inherited("a row for each workspace, also for one with no record")]
+    rows(only: WorkspaceId?): rows(rows: list of EngineRow)
   }
 
   [unbounded, once]
@@ -105,10 +121,11 @@ module Memory "what agents remember of a project from one session to the next" i
 
   [unbounded, once]
   port ClaudeFiles "Claude Code's auto memory under ~/.claude, and the export in a repo's git dir" {
-    read(): files(files: list of MemoryFile, repos: list of FolderPath)
+    read(workspace: WorkspaceId): files(files: list of MemoryFile, repos: list of FolderPath) | failed
     [decided by agent("a file is changed or added, never deleted, so a forgotten fact keeps its old file; a"
         "`user` fact goes to every repo that has memory files")]
-    write_back(facts: list of FactId): written | failed [not undone]
+    [decided by agent("a fact of a repo that only other workspaces have is not written: the reply names it")]
+    write_back(workspace: WorkspaceId, facts: list of FactId): written | failed [not undone]
     export(repo: FolderPath, facts: list of FactId): at(path: FilePath)
   }
 
@@ -117,10 +134,10 @@ module Memory "what agents remember of a project from one session to the next" i
     start(primary: FolderPath): started(session: SessionId) | failed
   }
 
-  command search(query: Text [min 1], scope: Scope?, type: FactType?,
+  command search(workspace: WorkspaceId, query: Text [min 1], scope: Scope?, type: FactType?,
       limit: Count? "more than 50 gives 50"): Hits "Search memory" by user, agent {
-    do tool_on()
-    do may_use(scope, hide = no) if scope != none
+    do tool_on(workspace)
+    do may_use(workspace, scope, hide = no) if scope != none
     let filter = Filter(session = caller.session, scope = scope, type = type)
     ask Index.match(query, filter, if limit = none then 10 else limit) { hits(ids) goes on }
     let best = first(i in ids: yes)
@@ -128,12 +145,13 @@ module Memory "what agents remember of a project from one session to the next" i
     return facts = ids, next = if old then "check the first hit, then memory_write its key" else none
   }
 
-  command get(id: FactId?, key: FactKey?, scope: Scope?): Full "Read a memory fact" by user, agent {
-    do tool_on()
+  command get(workspace: WorkspaceId, id: FactId?, key: FactKey?,
+      scope: Scope?): Full "Read a memory fact" by user, agent {
+    do tool_on(workspace)
     reject invalid if id = none and (key = none or scope = none)
     let f = first(x in Fact: if id != none then x.id = id else x.key = key and x.scope = scope)
     reject not_found if f = none
-    do may_use(f.scope, hide = yes)
+    do may_use(workspace, f.scope, hide = yes)
     reject not_found if f.forgotten and caller.session != none
     set f.reads = f.reads + 1
     set f.last_read = now
@@ -142,6 +160,7 @@ module Memory "what agents remember of a project from one session to the next" i
   }
 
   command write(
+    workspace: WorkspaceId,
     key: FactKey,
     scope: Scope? "left out: the caller's repo, or `user` without one",
     type: FactType,
@@ -150,10 +169,10 @@ module Memory "what agents remember of a project from one session to the next" i
     body: Text "at most 64 KiB",
     replace: Flag? "no: add beside a duplicate; yes: only change a key that exists"
   ): Written "Write a memory fact" by user, agent {
-    do tool_on()
+    do tool_on(workspace)
     reject invalid if type = note
     ask Repos.full(Filter(session = caller.session, scope = scope)) { scope(full) goes on }
-    do may_use(full, hide = no)
+    do may_use(workspace, full, hide = no)
     reject other_repo if full.kind = agent
     [inherited("title, description and body are masked each on its own; the model shows the body")]
     [inherited("with no stored value to mask, or without the Secrets plugin, the text stays as it is")]
@@ -189,12 +208,12 @@ module Memory "what agents remember of a project from one session to the next" i
     }
   }
 
-  command forget(id: FactId, reason: Text [min 1, max 500]): Forgotten "Forget a memory fact" by user,
-      agent {
-    do tool_on()
+  command forget(workspace: WorkspaceId, id: FactId,
+      reason: Text [min 1, max 500]): Forgotten "Forget a memory fact" by user, agent {
+    do tool_on(workspace)
     let f = Fact of id
     reject not_found if f = none
-    do may_use(f.scope, hide = yes)
+    do may_use(workspace, f.scope, hide = yes)
     set f.forgotten = yes
     set f.forget_reason = reason
     set f.updated = now
@@ -203,8 +222,8 @@ module Memory "what agents remember of a project from one session to the next" i
   }
 
   command export(workspace: WorkspaceId, scope: Scope?): Exported "Export memory" by user, agent {
-    do tool_on()
-    do may_use(scope, hide = no) if scope != none
+    do tool_on(workspace)
+    do may_use(workspace, scope, hide = no) if scope != none
     reject other_repo if scope != none and scope.kind = agent
     let only = scope
     [inherited("the repo is the one the scope names, else the caller's, else the workspace's first one")]
@@ -227,35 +246,44 @@ module Memory "what agents remember of a project from one session to the next" i
   }
 
   [partial("the answer: what was imported, kept and skipped")]
-  command import() "Import Claude Code memory" by user { do import_files() }
-
-  command engine(engine: EngineName?): EngineState "Memory engine" by user, plugin {
-    [decided by agent("a plugin may read the switch, only the user may turn it")]
-    reject forbidden if engine != none and caller.plugin != none
-    if engine != none and engine != Switch.engine {
-      if engine = plugin {
-        set Switch.since = now
-        set Switch.until = none
-      } else {
-        let changed = each(f in Fact where Switch.since != none and fact.updated > Switch.since
-          and not fact.forgotten and fact.type != note: f.id)
-        ask ClaudeFiles.write_back(changed) {
-          written goes on
-          failed { reject export_failed }
-        }
-        set Switch.until = now
-      }
-      set Switch.engine = engine
-      do tell()
+  command import(name: Text "`in`: the workspace") "Import Claude Code memory" by user {
+    ask Names.find(name) {
+      one(workspace) goes on
+      not_one, no answer { reject no_such_workspace }
     }
-    return engine = Switch.engine, since = Switch.since, until = Switch.until,
-      pathRepos = Switch.path_repos
+    do import_files(workspace)
   }
 
-  command block(session: SessionId,
+  [partial("the one record of an older version for the whole Mac, given to each workspace that exists")]
+  [partial("a deleted workspace that was on: only its id finds it, and its row goes with the switch back")]
+  [partial("what the switch says beside the rows: the import, the facts written and those not written")]
+  command engine(engine: EngineName?, name: Text? "`in`: the workspace; a switch needs it"): EngineState
+      "Memory engine" by user, plugin {
+    [decided by agent("a plugin may read the switch, only the user may turn it")]
+    reject forbidden if engine != none and caller.plugin != none
+    reject no_such_workspace if engine != none and name = none
+    if name = none {
+      ask Names.rows(none) { rows(rows) goes on; no answer { reject unavailable } }
+      return workspaces = rows, pathRepos = PathRepos.live
+    } else {
+      ask Names.find(name) {
+        one(workspace, gone) goes on
+        not_one, no answer { reject no_such_workspace }
+      }
+      reject deleted_workspace if gone and engine = plugin
+      let now_on = any(s in Switch: s.workspace = workspace and s.on)
+      if engine != none {
+        do turn(workspace, engine) if (engine = plugin and not now_on) or (engine = files and now_on)
+      }
+      ask Names.rows(workspace) { rows(rows) goes on; no answer { reject unavailable } }
+      return workspaces = rows, pathRepos = PathRepos.live
+    }
+  }
+
+  command block(home: WorkspaceId "`in`: the workspace of the session", session: SessionId,
       worktree: FolderPath "empty without one"): Block "Memory block" by plugin {
     reject forbidden if caller.plugin != PluginId("agents")
-    if Switch.engine = files {
+    if not any(s in Switch: s.workspace = home and s.on) {
       return ids = (), tokens = 0
     } else {
       ask Repos.of_folder(worktree) { repos(primaries) goes on }
@@ -270,10 +298,11 @@ module Memory "what agents remember of a project from one session to the next" i
     }
   }
 
-  command paths(session: SessionId, worktree: FolderPath,
+  command paths(home: WorkspaceId "`in`: the workspace of the session", session: SessionId,
+      worktree: FolderPath,
       paths: list of Text "only the first 50 are read"): PathPush "Memory path facts" by plugin {
     reject forbidden if caller.plugin != PluginId("agents")
-    if Switch.engine = files {
+    if not any(s in Switch: s.workspace = home and s.on) {
       return ids = ()
     } else {
       ask Repos.of_folder(worktree) { repos(primaries) goes on }
@@ -289,8 +318,8 @@ module Memory "what agents remember of a project from one session to the next" i
     }
   }
 
-  command tidy_candidates(): Candidates "Memory tidy candidates" by user, agent {
-    do tool_on()
+  command tidy_candidates(workspace: WorkspaceId): Candidates "Memory tidy candidates" by user, agent {
+    do tool_on(workspace)
     [decided by agent("a session the tidy started is shown each once: a pair comes back after a fact of it"
         "changes, a stale fact after 30 days")]
     ask Index.pairs(Filter(session = caller.session)) { found(pairs, readable) goes on }
@@ -298,7 +327,7 @@ module Memory "what agents remember of a project from one session to the next" i
   }
 
   [partial("compares agent outcomes and memory use before and after the switch to `plugin`")]
-  command report(since: Text?) "Memory report" by user {}
+  command report(name: Text "`in`: the workspace", since: Text?) "Memory report" by user {}
 
   [partial("the live notes of Factory agents, and whether the batch of `opId` ran; the Factory only")]
   command notes(agents: list of Text, opId: Text?) "Factory agent notes" by plugin {}
@@ -307,13 +336,25 @@ module Memory "what agents remember of a project from one session to the next" i
       "text is masked first, as in `write`")]
   command apply(opId: Text?, ops: Document, meta: Text?) "Apply Factory note changes" by plugin {}
 
-  block tool_on() "with `files` the agent tools stay listed and refuse" {
-    reject engine_files if caller.session != none and Switch.engine = files
+  block tool_on(workspace: WorkspaceId) "with `files` the agent tools stay listed and refuse" {
+    [decided by agent("the workspace decides, not the repo, which can also be in one that is on")]
+    let on = any(s in Switch: s.workspace = workspace and s.on)
+    reject engine_files if caller.session != none and not on
+    if caller.session != none {
+      ask Repos.of_session(caller.session, workspace) {
+        repos goes on
+        other_workspace { reject other_workspace }
+      }
+    }
   }
 
-  block may_use(scope: Scope, hide: Flag) "an agent reads and writes `user`, its repo and its paths" {
+  block may_use(workspace: WorkspaceId, scope: Scope,
+      hide: Flag) "an agent reads and writes `user`, its repo and its paths" {
     if caller.session != none and scope.kind != user {
-      ask Repos.of_session(caller.session) { repos(primaries) goes on }
+      ask Repos.of_session(caller.session, workspace) {
+        repos(primaries) goes on
+        other_workspace { reject other_workspace }
+      }
       let own = scope.kind != agent and scope.repo != none and scope.repo in primaries
       [decided by agent("`get` and `forget` say `not_found`, so another repo's keys never leak")]
       reject not_found if hide and not own
@@ -322,13 +363,13 @@ module Memory "what agents remember of a project from one session to the next" i
   }
 
   block tell() {
-    set Switch.told_repos = Switch.path_repos
-    emit memory.changed(engine = Switch.engine, since = Switch.since, until = Switch.until,
-      pathRepos = Switch.path_repos)
+    set PathRepos.told = PathRepos.live
+    emit memory.changed(workspaces = each(s in Switch: EngineRow(id = s.workspace, engine = s.engine,
+      since = s.since, until = s.until)), pathRepos = PathRepos.live)
   }
 
   block tell_paths(scope: Scope) "only when the set of repos with path facts changed" {
-    do tell() if scope.kind = path and Switch.path_repos != Switch.told_repos
+    do tell() if scope.kind = path and PathRepos.live != PathRepos.told
   }
 
   block rewrite(old: Fact, type: FactType, title: Text, description: Text, body: Text,
@@ -349,8 +390,34 @@ module Memory "what agents remember of a project from one session to the next" i
     }
   }
 
-  block import_files() "a newer database text wins, and a forgotten fact never comes back" {
-    ask ClaudeFiles.read() { files(files) goes on }
+  [decided by agent("the import runs first, so a file newer than its fact is never written over")]
+  block turn(workspace: WorkspaceId, engine: EngineName) {
+    do import_files(workspace)
+    commit
+    create fresh: Switch { workspace = workspace } unless a Switch of workspace exists
+    let s = Switch of workspace
+    if engine = plugin {
+      set s.since = now
+      set s.until = none
+    } else {
+      let changed = each(f in Fact where s.since != none and fact.updated >= s.since
+        and not fact.forgotten and fact.type != note: f.id)
+      ask ClaudeFiles.write_back(workspace, changed) {
+        written goes on
+        failed { reject export_failed }
+      }
+      set s.until = now
+    }
+    set s.engine = engine
+    do tell()
+  }
+
+  block import_files(
+      workspace: WorkspaceId) "a newer database text wins, and a forgotten fact never comes back" {
+    ask ClaudeFiles.read(workspace) {
+      files(files) goes on
+      failed { reject import_failed }
+    }
     for each m in files where not memoryFile.bad {
       let old = first(f in Fact: f.scope = m.scope and f.key = m.key)
       if old = none {
@@ -389,11 +456,13 @@ module Memory "what agents remember of a project from one session to the next" i
   policy announce { whenever MemoryPlugin starts { do tell() } }
 
   [partial("after a tidy one notification counts the candidates and opens the last session it started")]
-  policy daily "while the engine is `plugin`; the plugin's start looks as well" {
-    every 30 minutes { do import_files() if Switch.engine = plugin and Daily.import_due }
+  policy daily "for the workspaces that are on; the plugin's start looks as well" {
+    every 30 minutes {
+      for each s in Switch where on { do import_files(s.workspace) if Daily.import_due }
+    }
     [decided by agent("one review session a repo: it merges pairs and forgets only what is wrong")]
     every 30 minutes {
-      for each r in Daily.tidy_due { do tidy(r) if Switch.engine = plugin }
+      for each r in Daily.tidy_due { do tidy(r) }
     }
   }
 
@@ -403,5 +472,6 @@ module Memory "what agents remember of a project from one session to the next" i
   storage switched stores Switch
   storage last_tidy stores TidySession
   memory today stores Daily
-  memory told_repos stores Switch.told_repos
+  memory path_repos stores PathRepos
+  memory told_repos stores PathRepos.told
 }

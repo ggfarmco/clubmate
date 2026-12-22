@@ -14,13 +14,13 @@ import (
 func (ta *testApp) block(worktree string) blockOut {
 	ta.t.Helper()
 	var out blockOut
-	require.NoError(ta.t, ta.runVia(cmdid.MemoryBlock, viaAgents, map[string]any{"session": "agt_1", "worktree": worktree}, &out))
+	require.NoError(ta.t, ta.runVia(cmdid.MemoryBlock, viaAgents, map[string]any{"in": testWS, "session": "agt_1", "worktree": worktree}, &out))
 	return out
 }
 
 func (ta *testApp) enginePlugin() {
 	ta.t.Helper()
-	require.NoError(ta.t, ta.run(cmdid.MemoryEngine, "", map[string]any{"engine": "plugin"}, nil))
+	ta.switchTo(enginePlugin)
 }
 
 func TestBlockNeverCutsRules(t *testing.T) {

@@ -112,7 +112,7 @@ func TestStoreSurvivesReopen(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	assert.Equal(t, f.ID, got.ID)
-	entries, err := st.Entries(t.Context(), f.Created.Add(-1), f.Created.Add(1e12))
+	entries, err := st.Entries(t.Context(), "", f.Created.Add(-1), f.Created.Add(1e12))
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	assert.Equal(t, []string{f.ID}, entries[0].IDs)

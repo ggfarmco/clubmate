@@ -42,23 +42,24 @@ type app struct {
 	stop      context.CancelFunc
 
 	mu        sync.Mutex
-	worktrees map[string]string
+	worktrees map[sessionIn]string
 
-	engineMu      sync.Mutex
-	eng           engineState
-	lastPathRepos []string
+	engineMu sync.Mutex
+	eng      map[string]engineState
+	legacy   *engineState
+	wake     chan struct{}
 
 	secretValues atomic.Int64
 
-	switchMu        sync.Mutex
-	importMu        sync.Mutex
-	baselineRunning atomic.Bool
+	switchMu   sync.Mutex
+	importMu   sync.Mutex
+	baselineMu sync.Mutex
 }
 
 func newApp() *app {
 	bg, stop := context.WithCancel(context.Background())
 	home, _ := os.UserHomeDir()
-	a := &app{now: time.Now, repoOf: primaryRepo, ready: make(chan struct{}), worktrees: map[string]string{}, claudeDir: filepath.Join(home, ".claude"), bg: bg, stop: stop}
+	a := &app{now: time.Now, repoOf: primaryRepo, ready: make(chan struct{}), worktrees: map[sessionIn]string{}, wake: make(chan struct{}, 1), claudeDir: filepath.Join(home, ".claude"), bg: bg, stop: stop}
 	a.secretValues.Store(valuesUnknown)
 	return a
 }
@@ -102,11 +103,9 @@ func (a *app) start(ctx context.Context, h host, st *Store) error {
 		return err
 	}
 	go a.countSecrets(a.bg)
-	out, err := a.engineState(ctx)
-	if err != nil {
-		return err
-	}
-	a.publishChanged(ctx, out)
+	logError("convert the memory engine", a.migrateEngine(ctx))
+	a.wakePublisher()
+	go a.publishLoop(a.bg)
 	return nil
 }
 
@@ -154,7 +153,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	if !ok {
 		return nil, fmt.Errorf("unknown command %q", cmd.ID)
 	}
-	if agentTools[cmd.ID] && (cmd.Agent || cmd.Caller != "") && !a.pluginOn() {
+	if agentTools[cmd.ID] && (cmd.Agent || cmd.Caller != "") && !a.on(cmd.WorkspaceID) {
 		return nil, errEngineFiles
 	}
 	return fn(ctx, cmd)

@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -18,6 +20,7 @@ const (
 	baselineKey     = "baseline"
 	baselineDays    = 30
 	baselineTimeout = 5 * time.Minute
+	baselineRetry   = 24 * time.Hour
 )
 
 var bashReadRE = regexp.MustCompile(`\b(cat|sed|head|tail|less|grep|rg)\b`)
@@ -31,10 +34,25 @@ type usage struct {
 }
 
 type baseline struct {
-	From  int64            `json:"from"`
-	To    int64            `json:"to"`
 	Repos map[string]usage `json:"repos"`
-	Total usage            `json:"total"`
+}
+
+func (b baseline) sum(repos []string) (usage, bool) {
+	var total usage
+	found := false
+	for _, repo := range repos {
+		u, ok := b.Repos[repo]
+		if !ok {
+			continue
+		}
+		found = true
+		total.Sessions += u.Sessions
+		total.ReadSessions += u.ReadSessions
+		total.Reads += u.Reads
+		total.Writes += u.Writes
+		total.MemoryBytes += u.MemoryBytes
+	}
+	return total, found
 }
 
 type transcriptLine struct {
@@ -54,52 +72,66 @@ type toolUse struct {
 	} `json:"input"`
 }
 
-func (a *app) startBaseline(repos []string) {
-	if !a.baselineRunning.CompareAndSwap(false, true) {
-		return
-	}
+func (a *app) startBaseline() {
+	now := a.now()
 	go func() {
-		defer a.baselineRunning.Store(false)
+		a.baselineMu.Lock()
+		defer a.baselineMu.Unlock()
 		ctx, cancel := context.WithTimeout(a.bg, baselineTimeout)
 		defer cancel()
-		var b baseline
-		ok, err := a.h.StorageGet(ctx, baselineKey, &b)
-		if err != nil || ok {
-			logError("read baseline", err)
-			return
-		}
-		b, err = a.takeBaseline(ctx, repos)
-		if err != nil {
+		if err := a.takeBaseline(ctx, now); a.bg.Err() == nil {
 			logError("baseline", err)
-			return
 		}
-		logError("store baseline", a.h.StorageSet(ctx, baselineKey, b))
 	}()
 }
 
-func (a *app) takeBaseline(ctx context.Context, repos []string) (baseline, error) {
-	to := a.now()
-	from := to.AddDate(0, 0, -baselineDays)
-	b := baseline{From: from.Unix(), To: to.Unix(), Repos: map[string]usage{}}
-	for _, repo := range repos {
-		if err := ctx.Err(); err != nil {
-			return baseline{}, err
-		}
-		u, err := countUsage(ctx, filepath.Join(a.claudeDir, "projects", claudeProjectDir(repo)), from)
-		if err != nil {
-			return baseline{}, err
-		}
-		b.Repos[repo] = u
-		b.Total.Sessions += u.Sessions
-		b.Total.ReadSessions += u.ReadSessions
-		b.Total.Reads += u.Reads
-		b.Total.Writes += u.Writes
-		b.Total.MemoryBytes += u.MemoryBytes
+func (a *app) takeBaseline(ctx context.Context, now time.Time) error {
+	states := a.engines()
+	recent := func(id string) bool {
+		st := states[id]
+		return st.Engine == enginePlugin && now.Sub(time.Unix(st.Since, 0)) <= baselineRetry
 	}
-	return b, nil
+	if !slices.ContainsFunc(slices.Collect(maps.Keys(states)), recent) {
+		return nil
+	}
+	list, err := a.h.ListWorkspaces(ctx)
+	if err != nil {
+		return err
+	}
+	var b baseline
+	if _, err := a.h.StorageGet(ctx, baselineKey, &b); err != nil {
+		return err
+	}
+	if b.Repos == nil {
+		b.Repos = map[string]usage{}
+	}
+	for _, ws := range list {
+		if !recent(ws.ID) {
+			continue
+		}
+		repos, err := a.reposOf(ctx, ws)
+		if err != nil {
+			return err
+		}
+		to := time.Unix(states[ws.ID].Since, 0)
+		for _, repo := range repos {
+			if _, ok := b.Repos[repo]; ok {
+				continue
+			}
+			u, err := countUsage(ctx, filepath.Join(a.claudeDir, "projects", claudeProjectDir(repo)), to.AddDate(0, 0, -baselineDays), to)
+			if err != nil {
+				return err
+			}
+			b.Repos[repo] = u
+			if err := a.h.StorageSet(ctx, baselineKey, b); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
-func countUsage(ctx context.Context, project string, from time.Time) (usage, error) {
+func countUsage(ctx context.Context, project string, from, to time.Time) (usage, error) {
 	var u usage
 	mem := filepath.Join(project, "memory") + "/"
 	if info, err := os.Stat(filepath.Join(mem, memoryIndex)); err == nil {
@@ -119,7 +151,7 @@ func countUsage(ctx context.Context, project string, from time.Time) (usage, err
 			return u, err
 		}
 		info, err := os.Stat(path)
-		if err != nil || info.ModTime().Before(from) {
+		if err != nil || info.ModTime().Before(from) || info.ModTime().After(to) {
 			continue
 		}
 		reads, writes, err := countTranscript(path, mem, seen)

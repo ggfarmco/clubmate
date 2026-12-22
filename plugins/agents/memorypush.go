@@ -17,12 +17,9 @@ type memoryPathsReply struct {
 }
 
 func (a *app) pushMemory(s *session, c editedCall) {
-	repos := a.memoryPathRepos()
-	if len(repos) == 0 {
-		return
-	}
 	rec := s.snapshot()
-	if !hearsMemory(rec) {
+	repos := a.memoryPathRepos(rec.Workspace)
+	if len(repos) == 0 || !hearsMemory(rec) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), memoryCallTimeout)
@@ -32,7 +29,7 @@ func (a *app) pushMemory(s *session, c editedCall) {
 		return
 	}
 	var out memoryPathsReply
-	if err := a.host.RunCommand(ctx, cmdid.MemoryPaths, "", map[string]any{"session": rec.ID, "worktree": rec.Worktree, "paths": c.paths}, &out); err != nil {
+	if err := a.host.RunCommand(ctx, cmdid.MemoryPaths, "", map[string]any{"in": rec.Workspace, "session": rec.ID, "worktree": rec.Worktree, "paths": c.paths}, &out); err != nil {
 		s.releaseMemoryCall(c.id)
 		logError("memory paths "+rec.ID, err)
 		return

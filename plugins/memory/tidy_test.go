@@ -108,7 +108,7 @@ func TestTidyStartsOneSessionPerRepoWithCandidates(t *testing.T) {
 	a.seedPair()
 	var mu sync.Mutex
 	var started []map[string]any
-	a.h.handle = func(id, ws string, args any) (any, error) {
+	a.h.setHandle(func(id, ws string, args any) (any, error) {
 		if id == cmdid.AgentsNew {
 			mu.Lock()
 			started = append(started, args.(map[string]any))
@@ -116,7 +116,7 @@ func TestTidyStartsOneSessionPerRepoWithCandidates(t *testing.T) {
 			return map[string]string{"session": "agt_0123456789abcdef"}, nil
 		}
 		return nil, nil
-	}
+	})
 	a.at(tidyStart)
 
 	a.dailyTidy(t.Context())

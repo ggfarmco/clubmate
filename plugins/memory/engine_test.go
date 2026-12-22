@@ -15,24 +15,24 @@ import (
 
 func TestEngineRefusesAgentCaller(t *testing.T) {
 	a := newTestApp(t)
-	err := a.run(cmdid.MemoryEngine, "agt_1", map[string]any{"engine": "plugin"}, nil)
+	err := a.run(cmdid.MemoryEngine, "agt_1", map[string]any{"engine": "plugin", "in": testWS}, nil)
 	require.ErrorIs(t, err, errUserOnly)
-	require.ErrorIs(t, a.runVia(cmdid.MemoryEngine, "factory", map[string]any{"engine": "plugin"}, nil), errUserOnly)
-	assert.Equal(t, engineFiles, a.engine().Engine)
+	require.ErrorIs(t, a.runVia(cmdid.MemoryEngine, "factory", map[string]any{"engine": "plugin", "in": testWS}, nil), errUserOnly)
+	assert.False(t, a.on(testWS))
 }
 
 func TestSwitchToFilesExportsNewFacts(t *testing.T) {
 	a := newTestApp(t)
 	a.workspaceWith("/r1", "/no-memory")
 	a.memFile("/r1", memoryIndex, "Always:\n- [Old](old.md) — old\n")
-	require.NoError(t, a.run(cmdid.MemoryEngine, "", map[string]any{"engine": "plugin"}, nil))
+	a.switchTo(enginePlugin)
 	a.write("", writeArgsFor("new-fact", "repo:/r1", "New fact"))
 	a.write("", writeArgsFor("user-fact", "user", "User fact"))
 	a.write("", writeArgsFor("doc-rule", "path:/r1:docs/*.md", "Docs rule"))
 
-	var out engineOut
-	require.NoError(t, a.run(cmdid.MemoryEngine, "", map[string]any{"engine": "files"}, &out))
-	assert.Equal(t, engineFiles, out.Engine)
+	out := a.switchTo(engineFiles)
+	assert.Equal(t, engineFiles, out.Workspaces[0].Engine)
+	assert.Equal(t, 3, out.Exported)
 	raw, err := os.ReadFile(filepath.Join(a.memoryDir("/r1"), "new-fact.md"))
 	require.NoError(t, err)
 	m, err := parseMemFile("new-fact", string(raw))
@@ -57,9 +57,16 @@ func TestSwitchToFilesExportsNewFacts(t *testing.T) {
 	assert.Len(t, after, len(before))
 }
 
-func (ta *testApp) switchTo(engine string) {
+func (ta *testApp) switchTo(engine string) engineOut {
 	ta.t.Helper()
-	require.NoError(ta.t, ta.run(cmdid.MemoryEngine, "", map[string]any{"engine": engine}, nil))
+	return ta.switchIn(testWS, engine)
+}
+
+func (ta *testApp) switchIn(in, engine string) engineOut {
+	ta.t.Helper()
+	var out engineOut
+	require.NoError(ta.t, ta.run(cmdid.MemoryEngine, "", map[string]any{"engine": engine, "in": in}, &out))
+	return out
 }
 
 func (ta *testApp) readMem(repo, name string) string {
@@ -148,9 +155,8 @@ func TestLongBodyIsWholeOrItsFileIsLeftAlone(t *testing.T) {
 	a.memFile("/r1", "fits.md", memDoc("fits", "project", "Fits", fits))
 	long := memDoc("long", "project", "Long", strings.Repeat("z", maxBody)+" TAIL")
 	path := a.memFile("/r1", "long.md", long)
-	a.switchTo(enginePlugin)
 
-	out := a.importNow()
+	out := a.switchTo(enginePlugin).Import
 	assert.Equal(t, 1, out.Imported)
 	require.Len(t, out.Skipped, 1)
 	assert.Equal(t, path, out.Skipped[0].File)
@@ -192,16 +198,4 @@ func TestSwitchToFilesChangesOnlyTheChangedPartOfAFile(t *testing.T) {
 	a.switchTo(engineFiles)
 
 	assert.Equal(t, fmt.Sprintf(doc, "new body"), a.readMem("/r1", "refunds.md"))
-}
-
-func TestEngineSurvivesRestart(t *testing.T) {
-	a := newTestApp(t)
-	var on engineOut
-	require.NoError(t, a.run(cmdid.MemoryEngine, "", map[string]any{"engine": "plugin"}, &on))
-
-	b := a.restart()
-	var got engineOut
-	require.NoError(t, b.run(cmdid.MemoryEngine, "", map[string]any{}, &got))
-	assert.Equal(t, enginePlugin, got.Engine)
-	assert.Equal(t, on.Since, got.Since)
 }

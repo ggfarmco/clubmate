@@ -23,6 +23,7 @@ const (
 )
 
 type blockArgs struct {
+	In       string `json:"in"`
 	Session  string `json:"session"`
 	Worktree string `json:"worktree"`
 }
@@ -44,7 +45,7 @@ func (a *app) blockCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 	if args.Session == "" {
 		return nil, errors.New("session is empty")
 	}
-	if !a.pluginOn() {
+	if !a.on(args.In) {
 		return blockOut{IDs: []string{}}, nil
 	}
 	repo := ""
@@ -64,7 +65,7 @@ func (a *app) blockCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 	}
 	out := renderBlock(facts, a.now())
 	if len(out.IDs) > 0 {
-		logError("journal block", a.store.Journal(ctx, Entry{Session: args.Session, Kind: "push", Channel: "block", IDs: out.IDs, Tokens: out.Tokens}))
+		logError("journal block", a.store.Journal(ctx, Entry{Workspace: args.In, Session: args.Session, Kind: "push", Channel: "block", IDs: out.IDs, Tokens: out.Tokens}))
 	}
 	return out, nil
 }

@@ -209,7 +209,7 @@ func (a *app) writeToolHooksLocked(gates []gateConfig, known bool) error {
 	if !known {
 		return errors.Join(errs...)
 	}
-	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queuedRepos(), a.memoryPathRepos()) {
+	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queuedRepos(), a.memoryHookRepos()) {
 		dir := toolHookPath(root, primary)
 		if wrote[dir] {
 			continue
@@ -386,7 +386,7 @@ func (a *app) toolHookDir(ctx context.Context, rec record) string {
 		return ""
 	}
 	gates, known := a.knownGates(ctx)
-	memRepos := a.memoryPathRepos()
+	memRepos := a.memoryPathRepos(rec.Workspace)
 	if known && len(toolGatedRepos(gates)) == 0 && !a.queuedAny() && len(memRepos) == 0 {
 		return ""
 	}
@@ -759,7 +759,7 @@ func (a *app) sweepToolHooks(now time.Time) {
 		return
 	}
 	keep := map[string]bool{a.askAllDir(): true, a.slotOnlyDir(): true}
-	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queuedRepos(), a.memoryPathRepos()) {
+	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queuedRepos(), a.memoryHookRepos()) {
 		keep[toolHookPath(a.toolHooksRoot(), primary)] = true
 	}
 	for _, s := range a.allSessions() {

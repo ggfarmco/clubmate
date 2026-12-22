@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	"clubmate/pkg/cmdid"
@@ -19,8 +20,29 @@ const (
 )
 
 type memoryEngine struct {
-	Engine    string   `json:"engine"`
-	PathRepos []string `json:"pathRepos"`
+	Engine     string            `json:"engine,omitempty"`
+	Workspaces []memoryWorkspace `json:"workspaces"`
+	PathRepos  []string          `json:"pathRepos"`
+}
+
+type memoryWorkspace struct {
+	ID     string `json:"id"`
+	Engine string `json:"engine"`
+}
+
+func (m memoryEngine) on(workspace string) bool {
+	if workspace == "" {
+		return false
+	}
+	return m.Engine == memoryEnginePlugin || slices.Contains(m.Workspaces, memoryWorkspace{ID: workspace, Engine: memoryEnginePlugin})
+}
+
+func (m memoryEngine) anyOn() bool {
+	return m.Engine == memoryEnginePlugin || slices.ContainsFunc(m.Workspaces, func(w memoryWorkspace) bool { return w.Engine == memoryEnginePlugin })
+}
+
+func (m memoryEngine) equal(o memoryEngine) bool {
+	return m.Engine == o.Engine && slices.Equal(m.Workspaces, o.Workspaces) && slices.Equal(m.PathRepos, o.PathRepos)
 }
 
 type memoryBlockReply struct {
@@ -41,25 +63,46 @@ func (a *app) loadMemoryEngine(ctx context.Context) {
 func (a *app) refreshMemoryEngine(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, memoryCallTimeout)
 	defer cancel()
+	a.memMu.Lock()
+	seen := a.memSeen
+	a.memMu.Unlock()
 	var m memoryEngine
 	if err := a.host.RunCommand(ctx, cmdid.MemoryEngine, "", struct{}{}, &m); err != nil {
 		return
 	}
-	a.setMemoryEngine(ctx, m)
+	a.memApplyMu.Lock()
+	defer a.memApplyMu.Unlock()
+	a.memMu.Lock()
+	late := a.memSeen != seen
+	a.memMu.Unlock()
+	if !late {
+		a.setMemoryEngine(ctx, m)
+	}
 }
 
 func (a *app) memoryChanged(ctx context.Context, payload json.RawMessage) {
 	var m memoryEngine
-	if json.Unmarshal(payload, &m) != nil {
+	if json.Unmarshal(payload, &m) != nil || m.Workspaces == nil {
 		return
 	}
+	a.memApplyMu.Lock()
+	defer a.memApplyMu.Unlock()
+	a.memMu.Lock()
+	a.memSeen++
+	a.memMu.Unlock()
 	a.setMemoryEngine(ctx, m)
 }
 
 func (a *app) setMemoryEngine(ctx context.Context, m memoryEngine) {
+	if m.Workspaces == nil {
+		return
+	}
+	m.Engine = ""
+	m.Workspaces = slices.DeleteFunc(m.Workspaces, func(w memoryWorkspace) bool { return w.Engine != memoryEnginePlugin })
+	slices.SortFunc(m.Workspaces, func(x, y memoryWorkspace) int { return strings.Compare(x.ID, y.ID) })
 	slices.Sort(m.PathRepos)
 	a.memMu.Lock()
-	same := a.mem.Engine == m.Engine && slices.Equal(a.mem.PathRepos, m.PathRepos)
+	same := a.mem.equal(m)
 	a.mem = m
 	a.memMu.Unlock()
 	if same {
@@ -69,19 +112,30 @@ func (a *app) setMemoryEngine(ctx context.Context, m memoryEngine) {
 	logError("write the tool hooks", a.syncToolHooks(ctx))
 }
 
-func (a *app) memoryOn() bool {
+func (a *app) memoryState() memoryEngine {
 	a.memMu.Lock()
 	defer a.memMu.Unlock()
-	return a.mem.Engine == memoryEnginePlugin
+	return a.mem
 }
 
-func (a *app) memoryPathRepos() []string {
-	a.memMu.Lock()
-	defer a.memMu.Unlock()
-	if a.mem.Engine != memoryEnginePlugin {
+func (a *app) memoryOn(workspace string) bool {
+	return a.memoryState().on(workspace)
+}
+
+func (a *app) memoryPathRepos(workspace string) []string {
+	m := a.memoryState()
+	if !m.on(workspace) {
 		return nil
 	}
-	return slices.Clone(a.mem.PathRepos)
+	return slices.Clone(m.PathRepos)
+}
+
+func (a *app) memoryHookRepos() []string {
+	m := a.memoryState()
+	if !m.anyOn() {
+		return nil
+	}
+	return slices.Clone(m.PathRepos)
 }
 
 func hearsMemory(rec record) bool {
@@ -89,13 +143,13 @@ func hearsMemory(rec record) bool {
 }
 
 func (a *app) memoryBlock(ctx context.Context, rec record, compacted bool) string {
-	if !a.memoryOn() || !hearsMemory(rec) || rec.MemoryBlockTurn != 0 && !compacted {
+	if !a.memoryOn(rec.Workspace) || !hearsMemory(rec) || rec.MemoryBlockTurn != 0 && !compacted {
 		return ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, memoryCallTimeout)
 	defer cancel()
 	var out memoryBlockReply
-	if err := a.host.RunCommand(ctx, cmdid.MemoryBlock, "", map[string]string{"session": rec.ID, "worktree": rec.Worktree}, &out); err != nil {
+	if err := a.host.RunCommand(ctx, cmdid.MemoryBlock, "", map[string]string{"in": rec.Workspace, "session": rec.ID, "worktree": rec.Worktree}, &out); err != nil {
 		logError("memory block "+rec.ID, err)
 		return ""
 	}

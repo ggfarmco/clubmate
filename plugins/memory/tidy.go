@@ -141,7 +141,7 @@ func stale(f Fact, now time.Time) bool {
 
 func (a *app) dailyTidy(ctx context.Context) {
 	now := a.now()
-	if !a.pluginOn() || now.Hour() < tidyHour {
+	if !a.anyOn() || now.Hour() < tidyHour {
 		return
 	}
 	today := now.Format(time.DateOnly)
@@ -204,7 +204,7 @@ func (a *app) dailyTidy(ctx context.Context) {
 }
 
 func (a *app) tidyPlaces(ctx context.Context) (map[string]tidyPlace, error) {
-	list, err := a.h.ListWorkspaces(ctx)
+	list, err := a.onWorkspaces(ctx)
 	if err != nil {
 		return nil, err
 	}

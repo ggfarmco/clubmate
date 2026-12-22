@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -18,9 +17,10 @@ const (
 	maturedAfter  = 72 * time.Hour
 )
 
-var errNeverPlugin = errors.New("memory.engine was never plugin: there is no after period to compare")
+var errNeverPlugin = errors.New("memory.engine was never plugin in this workspace: there is no after period to compare")
 
 type reportArgs struct {
+	In    string `json:"in"`
 	Since string `json:"since"`
 }
 
@@ -52,7 +52,7 @@ type afterUsage struct {
 type reportSide struct {
 	Period       period       `json:"period"`
 	Outcomes     outcomeStats `json:"outcomes"`
-	Memory       any          `json:"memory"`
+	Memory       any          `json:"memory,omitempty"`
 	ContextBytes int64        `json:"contextBytes"`
 }
 
@@ -76,14 +76,21 @@ func (a *app) reportCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 		return nil, errUserOnly
 	}
 	var args reportArgs
-	if len(cmd.Args) > 0 {
-		if err := json.Unmarshal(cmd.Args, &args); err != nil {
-			return nil, err
-		}
+	if err := decode(cmd.Args, &args); err != nil {
+		return nil, err
 	}
-	eng := a.engine()
+	ctx, cancel := context.WithTimeout(ctx, reportTimeout)
+	defer cancel()
+	if err := a.migrateEngine(ctx); err != nil {
+		return nil, err
+	}
+	ws, err := a.resolveWorkspace(ctx, args.In)
+	if err != nil {
+		return nil, err
+	}
+	eng := a.engines()[ws.ID]
 	if eng.Since == 0 {
-		return nil, errNeverPlugin
+		return nil, fmt.Errorf("%s: %w", ws.Name, errNeverPlugin)
 	}
 	switched, now := time.Unix(eng.Since, 0), a.now()
 	to := now
@@ -101,13 +108,11 @@ func (a *app) reportCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 		}
 		from = t
 	}
-	ctx, cancel := context.WithTimeout(ctx, reportTimeout)
-	defer cancel()
-	rows, err := a.outcomes(ctx, from)
+	rows, err := a.outcomes(ctx, ws.ID, from)
 	if err != nil {
 		return nil, err
 	}
-	entries, err := a.store.Entries(ctx, switched, to)
+	entries, err := a.store.Entries(ctx, ws.ID, switched, to)
 	if err != nil {
 		return nil, err
 	}
@@ -117,10 +122,15 @@ func (a *app) reportCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 		After:  reportSide{Period: period{From: switched, To: to}, Outcomes: outcomeStatsOf(rows, switched, to, now)},
 	}
 	var b baseline
-	if ok, err := a.h.StorageGet(ctx, baselineKey, &b); err != nil {
+	if _, err := a.h.StorageGet(ctx, baselineKey, &b); err != nil {
 		return nil, err
-	} else if ok {
-		out.Before.Memory, out.Before.ContextBytes = b.Total, b.Total.MemoryBytes
+	}
+	repos, err := a.reposOf(ctx, ws)
+	if err != nil {
+		return nil, err
+	}
+	if before, ok := b.sum(repos); ok {
+		out.Before.Memory, out.Before.ContextBytes = before, before.MemoryBytes
 	}
 	used := usageOf(entries)
 	out.After.Memory, out.After.ContextBytes = used, int64(used.BlockTokensMedian*charsPerTok)
@@ -138,19 +148,11 @@ func parseDay(s string) (time.Time, error) {
 	return t, nil
 }
 
-func (a *app) outcomes(ctx context.Context, since time.Time) ([]outcomeRow, error) {
-	list, err := a.h.ListWorkspaces(ctx)
-	if err != nil {
-		return nil, err
-	}
-	ws := ""
-	if len(list) > 0 {
-		ws = list[0].ID
-	}
+func (a *app) outcomes(ctx context.Context, workspace string, since time.Time) ([]outcomeRow, error) {
 	var out struct {
 		Outcomes []outcomeRow `json:"outcomes"`
 	}
-	if err := a.h.RunCommand(ctx, cmdid.AgentsOutcomes, ws, map[string]string{"since": since.Format(time.RFC3339)}, &out); err != nil {
+	if err := a.h.RunCommand(ctx, cmdid.AgentsOutcomes, workspace, map[string]string{"since": since.Format(time.RFC3339), "onlyWorkspace": workspace}, &out); err != nil {
 		return nil, fmt.Errorf("read agents outcomes: %w", err)
 	}
 	return out.Outcomes, nil

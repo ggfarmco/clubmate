@@ -148,7 +148,9 @@ type app struct {
 	trustPolls     sync.Map
 	gateRepos      sync.Map
 	hookMu         sync.Mutex
+	memApplyMu     sync.Mutex
 	memMu          sync.Mutex
+	memSeen        int
 	mem            memoryEngine
 	hookPrimaries  sync.Map
 	landWork       coalesced
@@ -634,7 +636,7 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 		a.warnEdit(s, c)
 		a.pushMemory(s, c)
 	}
-	s.memoryPush = func() bool { return len(a.memoryPathRepos()) > 0 }
+	s.memoryPush = func() bool { return len(a.memoryPathRepos(rec.Workspace)) > 0 }
 	s.toolsFree = func() { a.sendAfterTool(s) }
 	s.steerCut = func(c steerCut) { a.tellSteerCut(s, c) }
 	s.queuedLand = a.queues.live.Load

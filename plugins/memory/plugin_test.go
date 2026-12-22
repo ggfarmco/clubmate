@@ -27,14 +27,15 @@ func TestPluginServesAgentsAndTheUserThroughTheCore(t *testing.T) {
 	}
 	testutil.Eventually(t, func() bool { return run(cmdid.AgentsSessions, "", map[string]any{}, nil) == nil }, 10*time.Second)
 
-	require.NoError(t, run(cmdid.MemoryEngine, "", map[string]any{"engine": "plugin"}, nil))
+	require.NoError(t, run(cmdid.MemoryEngine, "", map[string]any{"engine": "plugin", "in": "demo"}, nil))
 	require.NoError(t, run(cmdid.MemoryWrite, "agt_0123456789abcdef", writeArgsFor("core-fact", "", "Fact through the core"), nil))
 	var out searchOut
 	require.NoError(t, run(cmdid.MemorySearch, "", map[string]any{"query": "core"}, &out))
 	require.Len(t, out.Hits, 1)
 	assert.Equal(t, "repo:"+repo, out.Hits[0].Scope)
-	require.Error(t, run(cmdid.MemoryEngine, "agt_0123456789abcdef", map[string]any{"engine": "files"}, nil))
+	require.Error(t, run(cmdid.MemoryEngine, "agt_0123456789abcdef", map[string]any{"engine": "files", "in": "demo"}, nil))
 	var eng engineOut
-	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": cmdid.MemoryEngine, "args": map[string]any{}}, &eng))
-	assert.Equal(t, enginePlugin, eng.Engine)
+	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": cmdid.MemoryEngine, "args": map[string]any{"in": ws.ID}}, &eng))
+	require.Len(t, eng.Workspaces, 1)
+	assert.Equal(t, enginePlugin, eng.Workspaces[0].Engine)
 }

@@ -15,7 +15,7 @@
         "agent": true,
         "readOnly": true,
         "description": "With a [Clubmate memory] block in your prompts: search what agents learnt in earlier sessions: rules of the user, facts about this repo and about its files. Search in English before you explore a subsystem and before you write a fact. Default scope: user, your repo and its path facts. Read a hit in full with memory_get.",
-        "details": "Full-text search (title > description > body; English stemming) of the facts you may read: scope user, your repo (repo:<primary worktree path>) and its path facts (path:<repo>:<glob>). Reply {hits: [{id, key, scope, type, title, description, snippet}], next?}, best hit first. next is set when the best hit is 90+ days old: check it, then update it with memory_write and its key. The query is plain words; FTS syntax is ignored. Refuses an empty query, an unknown type, a negative limit and a scope you may not read. An agent's call is refused while memory.engine is files (\"memory.engine is files: …\"): use your memory files then.",
+        "details": "Full-text search (title > description > body; English stemming) of the facts you may read: scope user, your repo (repo:<primary worktree path>) and its path facts (path:<repo>:<glob>). Reply {hits: [{id, key, scope, type, title, description, snippet}], next?}, best hit first. next is set when the best hit is 90+ days old: check it, then update it with memory_write and its key. The query is plain words; FTS syntax is ignored. Refuses an empty query, an unknown type, a negative limit and a scope you may not read. An agent's call is refused while memory.engine is files in its workspace (\"memory.engine is files in this workspace: …\"): use your memory files then. A session that is not in the workspace the call names is refused too: call again without workspace.",
         "args": {
           "properties": {
             "query": {
@@ -91,7 +91,7 @@
         "hidden": true,
         "agent": true,
         "description": "Read one memory fact in full, by id from memory_search or by key and scope. Counts as a read.",
-        "details": "Reply: the fact {id, key, scope, type, title, description, body, author, created, updated, readCount, lastRead, pinned, prev}. Give id, or key and scope (user, repo, path:<glob> or a full scope). A fact out of your scopes (user, your repo, its paths), or a forgotten one, replies not found. An agent's call is refused while memory.engine is files (\"memory.engine is files: …\"): use your memory files then.",
+        "details": "Reply: the fact {id, key, scope, type, title, description, body, author, created, updated, readCount, lastRead, pinned, prev}. Give id, or key and scope (user, repo, path:<glob> or a full scope). A fact out of your scopes (user, your repo, its paths), or a forgotten one, replies not found. An agent's call is refused while memory.engine is files in its workspace (\"memory.engine is files in this workspace: …\"): use your memory files then. A session that is not in the workspace the call names is refused too: call again without workspace.",
         "args": {
           "properties": {
             "id": {
@@ -115,7 +115,7 @@
         "hidden": true,
         "agent": true,
         "description": "Save a fact for later sessions, or update one by its key. Write what a later agent cannot see in the code: a rule of the user (feedback, with why), a decision, a trap, a pointer. Search first. A new key that looks like a fact you have returns duplicateOf and writes nothing.",
-        "details": "Upsert by (scope, key). Reply {fact, created} or {duplicateOf: [{id, key, scope, title, description}], next}. Scope: user (every repo; only rules of the user), repo (default: your repo), path:<glob> (files of your repo the fact is about, e.g. path:plugins/agents/**; an agent that edits a matching file is told it once per session). With replace left out and a new key, a fact in that scope whose title shares 60 % of its words is a duplicate: update it, or call again with replace false to add a new fact anyway. replace true changes only an existing key. A write to a forgotten key brings it back. Checks every arg before it writes: key is a kebab-case slug (a-z, 0-9, -, ≤ 80); type user, feedback, project or reference; title ≤ 200 and description ≤ 1000 characters, one line, not empty; body ≤ 64 KiB. Refuses scopes outside user, your repo and its paths; Factory notes go through factory_memory_note. An agent's call is refused while memory.engine is files (\"memory.engine is files: …\"): use your memory files then.",
+        "details": "Upsert by (scope, key). Reply {fact, created} or {duplicateOf: [{id, key, scope, title, description}], next}. Scope: user (every repo; only rules of the user), repo (default: your repo), path:<glob> (files of your repo the fact is about, e.g. path:plugins/agents/**; an agent that edits a matching file is told it once per session). With replace left out and a new key, a fact in that scope whose title shares 60 % of its words is a duplicate: update it, or call again with replace false to add a new fact anyway. replace true changes only an existing key. A write to a forgotten key brings it back. Checks every arg before it writes: key is a kebab-case slug (a-z, 0-9, -, ≤ 80); type user, feedback, project or reference; title ≤ 200 and description ≤ 1000 characters, one line, not empty; body ≤ 64 KiB. Refuses scopes outside user, your repo and its paths; Factory notes go through factory_memory_note. An agent's call is refused while memory.engine is files in its workspace (\"memory.engine is files in this workspace: …\"): use your memory files then. A session that is not in the workspace the call names is refused too: call again without workspace.",
         "args": {
           "properties": {
             "key": {
@@ -162,7 +162,7 @@
         "hidden": true,
         "agent": true,
         "description": "Forget a memory fact that is wrong or no longer true, with the reason.",
-        "details": "Marks the fact deleted (a tombstone: the row stays, so memory_write with its key brings it back). Reply {id}. Refuses an empty reason (≤ 500 characters), a fact out of your scopes (not found) and an agent's Factory notes. An agent's call is refused while memory.engine is files (\"memory.engine is files: …\"): use your memory files then.",
+        "details": "Marks the fact deleted (a tombstone: the row stays, so memory_write with its key brings it back). Reply {id}. Refuses an empty reason (≤ 500 characters), a fact out of your scopes (not found) and an agent's Factory notes. An agent's call is refused while memory.engine is files in its workspace (\"memory.engine is files in this workspace: …\"): use your memory files then. A session that is not in the workspace the call names is refused too: call again without workspace.",
         "args": {
           "properties": {
             "id": {
@@ -186,7 +186,7 @@
         "hidden": true,
         "agent": true,
         "description": "Write the memory facts you may read to one Markdown file and open it for the user to read. The only way to look at memory as a document.",
-        "details": "Writes memory-export.md (one ## per scope, one ### per fact with key, type, author, updated, description and body; forgotten facts left out) in the clubmate/ folder of a repo's git dir (git never tracks it), then opens it with docs_open. The repo is the one scope names, else your repo, else the workspace's first git folder; the file holds only what that repo's sessions may read (user, the repo and its paths), so it never shows another repo's facts or Factory notes. Reply {path, note?}; note says when docs_open failed (the file is written). scope limits it to one scope you may read. An agent's call is refused while memory.engine is files (\"memory.engine is files: …\"): use your memory files then.",
+        "details": "Writes memory-export.md (one ## per scope, one ### per fact with key, type, author, updated, description and body; forgotten facts left out) in the clubmate/ folder of a repo's git dir (git never tracks it), then opens it with docs_open. The repo is the one scope names, else your repo, else the workspace's first git folder; the file holds only what that repo's sessions may read (user, the repo and its paths), so it never shows another repo's facts or Factory notes. Reply {path, note?}; note says when docs_open failed (the file is written). scope limits it to one scope you may read. An agent's call is refused while memory.engine is files in its workspace (\"memory.engine is files in this workspace: …\"): use your memory files then. A session that is not in the workspace the call names is refused too: call again without workspace.",
         "args": {
           "properties": {
             "scope": {
@@ -214,8 +214,17 @@
         "hidden": true,
         "scope": "app",
         "timeout": 120,
-        "description": "User only: import every Claude Code memory file (~/.claude/projects/<repo>/memory/*.md) of every repo of every workspace into the memory database. Idempotent; never brings back a forgotten fact.",
-        "details": "For each workspace folder's repo (its primary worktree path; worktrees and temp dirs left out) reads ~/.claude/projects/<repo path with every non-alphanumeric character as ->/memory/*.md except MEMORY.md. Frontmatter name → key (the file name when missing or not a slug), description, metadata.type (or type) → type (missing → project); body → body; title = first # heading, else the name. Scope repo:<path>, or user for type user; metadata.scope (user, repo or path:<glob>, written by the switch back to files) wins. Files linked under the Always: line of MEMORY.md are pinned. A fact whose database text is newer than the file keeps the database text; a forgotten fact stays forgotten. A file with an unclosed frontmatter, non-UTF-8 bytes, a body over 64 KiB, a description over 1000 characters or over 256 KiB in all is skipped and named with the reason; no text is ever cut. Reply {imported, updated, kept, skipped: [{file, reason}], repos}. The first import also takes the 30-day baseline for memory_report in the background. Refuses an agent or plugin caller.",
+        "description": "User only: import every Claude Code memory file (~/.claude/projects/<repo>/memory/*.md) of every repo of one workspace into the memory database. Idempotent; never brings back a forgotten fact.",
+        "details": "in names the workspace (name, any case, or id); without it, with an unknown name or with a name that two workspaces have the call is refused and names the workspaces. Works with either memory.engine. For each repo of the workspace's folders (its primary worktree path; worktrees and temp dirs left out) reads ~/.claude/projects/<repo path with every non-alphanumeric character as ->/memory/*.md except MEMORY.md. Frontmatter name → key (the file name when missing or not a slug), description, metadata.type (or type) → type (missing → project); body → body; title = first # heading, else the name. Scope repo:<path>, or user for type user; metadata.scope (user, repo or path:<glob>, written by the switch back to files) wins. Files linked under the Always: line of MEMORY.md are pinned. A fact whose database text is newer than the file keeps the database text; when two repos have a file for one user fact, the newest file wins; a forgotten fact stays forgotten. A file with an unclosed frontmatter, non-UTF-8 bytes, a body over 64 KiB, a description over 1000 characters or over 256 KiB in all is skipped and named with the reason; no text is ever cut. Reply {imported, updated, kept, skipped: [{file, reason}], repos}. A memory folder that cannot be read fails the import and is named. Refuses an agent or plugin caller.",
+        "args": {
+          "properties": {
+            "in": {
+              "type": "string",
+              "description": "The workspace: name or id. Required.",
+              "agentHidden": true
+            }
+          }
+        },
         "result": {
           "properties": {
             "imported": {
@@ -263,13 +272,19 @@
         "title": "Memory engine",
         "hidden": true,
         "scope": "app",
-        "description": "Which memory agent sessions use: plugin (this database, Claude Code auto memory off) or files (Claude Code MEMORY.md). Without engine it reads the setting; setting it is for the user only.",
-        "details": "Reply {engine, since, until, pathRepos, exported}. since is the unix time of the switch to plugin, until of the switch back to files. pathRepos are the repos with live path: facts (the agents plugin gives their sessions the tool hook). A switch to files first writes every user, repo or path fact changed since the switch to its repo's Claude Code memory dir: to the file that already holds it, else to a new <key>.md, with a line in MEMORY.md when missing; exported counts the files written; no file is ever deleted. Every switch publishes memory.changed {engine, since, until, pathRepos}, and so does a change of pathRepos. Refuses an agent caller; a plugin may only read.",
+        "timeout": 120,
+        "description": "Which memory the agent sessions of a workspace use: plugin (this database, Claude Code auto memory off) or files (Claude Code MEMORY.md, the default, also for a new workspace). Without engine it shows every workspace; a switch needs in=<workspace> and is for the user only.",
+        "details": "Reply {workspaces: [{id, name, engine, since, until, gone}], pathRepos}: every workspace, or only the one in names. since is the unix time of its switch to plugin, until of its switch back to files. gone marks a deleted workspace that still has a stored state: it can only go to files, by its id, and then leaves the list. pathRepos are the repos with live path: facts (the agents plugin gives their sessions the tool hook). A switch {engine, in} changes one workspace and replies its row; without in, or with an unknown or double name, it is refused before any change. Both directions first import the memory files of the workspace's repos (import: the memory.import reply), so a file that is newer than its fact wins; when the import fails nothing is switched. A switch to plugin then takes the before numbers for memory.report in the background. A switch to files writes the facts changed since the switch: user facts to the workspace's repos, a repo or path fact to its repo when the repo is in this workspace or in none; to the file that already holds the fact, else to a new <key>.md, with a line in MEMORY.md when missing. exported counts the files written, notExported: [{scope, key}] names the changed facts that were not written, such as those of repos that are only in other workspaces; no file is ever deleted. Every switch publishes memory.changed {workspaces: [{id, engine, since, until}], pathRepos}, and so does a change of pathRepos. Refuses an agent caller; a plugin may only read.",
         "args": {
           "properties": {
             "engine": {
               "type": "string",
               "description": "plugin or files; leave out to read the setting.",
+              "agentHidden": true
+            },
+            "in": {
+              "type": "string",
+              "description": "The workspace: name or id. Required for a switch.",
               "agentHidden": true
             }
           }
@@ -281,9 +296,14 @@
         "hidden": true,
         "scope": "app",
         "description": "For the agents plugin only: the [Clubmate memory] block for a session's prompt.",
-        "details": "Reply {text, ids, tokens}; text is empty while memory.engine is files or no fact is in scope. The block lists every feedback, user and pinned fact of scope user and of the worktree's repo (never cut), then the most-read other facts (reads weigh less with each 14 days since the last one) while the block stays under ~1500 tokens (4 characters a token), then one line on memory_search, memory_get and memory_write. Journals one push (channel block) with the ids and tokens. Refuses any caller but the agents plugin.",
+        "details": "Reply {text, ids, tokens}; text is empty while memory.engine is files in the workspace in, or no fact is in scope. The block lists every feedback, user and pinned fact of scope user and of the worktree's repo (never cut), then the most-read other facts (reads weigh less with each 14 days since the last one) while the block stays under ~1500 tokens (4 characters a token), then one line on memory_search, memory_get and memory_write. Journals one push (channel block) with the ids and tokens. Refuses any caller but the agents plugin.",
         "args": {
           "properties": {
+            "in": {
+              "type": "string",
+              "description": "The session's workspace id.",
+              "agentHidden": true
+            },
             "session": {
               "type": "string",
               "description": "Agent session id.",
@@ -304,9 +324,14 @@
         "hidden": true,
         "scope": "app",
         "description": "For the agents plugin only: the path facts to tell a session after it edits files.",
-        "details": "Reply {text, ids}: the facts of scope path:<repo>:<glob> whose glob matches a path relative to the worktree (* inside one segment, ** any segments), not yet told to that session, at most 3 per call (pinned, then feedback, then most read), as one [Clubmate memory] About the files you just changed: text. Records them as told at once, so a fact is told once per session even when the delivery fails, and journals one push (channel path). Empty while memory.engine is files. Refuses any caller but the agents plugin.",
+        "details": "Reply {text, ids}: the facts of scope path:<repo>:<glob> whose glob matches a path relative to the worktree (* inside one segment, ** any segments), not yet told to that session, at most 3 per call (pinned, then feedback, then most read), as one [Clubmate memory] About the files you just changed: text. Records them as told at once, so a fact is told once per session even when the delivery fails, and journals one push (channel path). Empty while memory.engine is files in the workspace in. Refuses any caller but the agents plugin.",
         "args": {
           "properties": {
+            "in": {
+              "type": "string",
+              "description": "The session's workspace id.",
+              "agentHidden": true
+            },
             "session": {
               "type": "string",
               "description": "Agent session id.",
@@ -335,7 +360,7 @@
         "hidden": true,
         "agent": true,
         "description": "Lists memory facts to tidy: near-duplicate pairs and stale facts. For the daily Memory tidy session; then merge pairs with memory_write and memory_forget.",
-        "details": "Reply {pairs: [{a, b}], stale: [...]}, each fact as {id, key, scope, title, description}. A pair is two facts of one scope whose titles share at least 60 % of their words (the memory_write dedupe rule). A stale fact is older than 30 days, not pinned, and not read for 30 days. Only facts you may read: user, your repo and its paths; Factory notes (agent: scopes) are left out. For a session that the daily tidy started, each item is listed once: a pair comes back only after one of its facts changes, a stale fact after 30 more days. For any other caller it only reads and marks nothing. An agent's call is refused while memory.engine is files (\"memory.engine is files: …\"): use your memory files then.",
+        "details": "Reply {pairs: [{a, b}], stale: [...]}, each fact as {id, key, scope, title, description}. A pair is two facts of one scope whose titles share at least 60 % of their words (the memory_write dedupe rule). A stale fact is older than 30 days, not pinned, and not read for 30 days. Only facts you may read: user, your repo and its paths; Factory notes (agent: scopes) are left out. For a session that the daily tidy started, each item is listed once: a pair comes back only after one of its facts changes, a stale fact after 30 more days. For any other caller it only reads and marks nothing. An agent's call is refused while memory.engine is files in its workspace (\"memory.engine is files in this workspace: …\"): use your memory files then. A session that is not in the workspace the call names is refused too: call again without workspace.",
         "args": {
           "properties": {}
         }
@@ -346,10 +371,15 @@
         "hidden": true,
         "scope": "app",
         "timeout": 30,
-        "description": "Compares agent outcomes and memory use before and after memory.engine became plugin. User only.",
-        "details": "Reply {since, before, after}. since is when memory.engine became plugin; after runs from it to now (or to the switch back to files); before is a period of the same length right before it, or starts at the since arg (YYYY-MM-DD or RFC 3339, before the switch). Each side has period {from, to}, outcomes {landings, costToLandingMedian, repairedShare, matured} from agents.outcomes over the sessions created in the period (repairedShare: landings at least 72 h old with a repair, over those), memory and contextBytes. before.memory is the baseline from the first memory.import (Claude Code transcripts, last 30 days) and contextBytes its MEMORY.md bytes; after.memory is from the journal: sessions, searches, searchesPerSession, searchHitReadShare (searches whose hit the same session read within 10 min), pushesPerSession (path pushes), blockTokensMedian, writes, dedupeHits, and contextBytes = blockTokensMedian × 4. Refuses agents and plugins, and refuses when the engine was never plugin.",
+        "description": "Compares agent outcomes and memory use of one workspace before and after its memory.engine became plugin. User only.",
+        "details": "in names the workspace (name or id; without it, unknown or double: refused). Reply {since, before, after}. since is when memory.engine became plugin there; after runs from it to now (or to the switch back to files); before is a period of the same length right before it, or starts at the since arg (YYYY-MM-DD or RFC 3339, before the switch). Each side has period {from, to}, outcomes {landings, costToLandingMedian, repairedShare, matured} from agents.outcomes over the workspace's sessions created in the period (repairedShare: landings at least 72 h old with a repair, over those), memory and contextBytes. before.memory is the baseline taken at the switch to plugin (Claude Code transcripts of the 30 days before it, summed over the workspace's repos; a repo in two workspaces is counted whole; left out when there is none yet) and contextBytes its MEMORY.md bytes; after.memory is from the journal of this workspace: sessions, searches, searchesPerSession, searchHitReadShare (searches whose hit the same session read within 10 min), pushesPerSession (path pushes), blockTokensMedian, writes, dedupeHits, and contextBytes = blockTokensMedian × 4. Refuses agents and plugins, and refuses when the engine was never plugin in this workspace.",
         "args": {
           "properties": {
+            "in": {
+              "type": "string",
+              "description": "The workspace: name or id. Required.",
+              "agentHidden": true
+            },
             "since": {
               "type": "string",
               "description": "Start of the before period: YYYY-MM-DD or an RFC 3339 time, before the switch to plugin."

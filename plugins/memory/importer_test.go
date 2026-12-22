@@ -121,7 +121,7 @@ func TestBaselineCountsReadsAndWrites(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(filepath.Join(tree, "c.jsonl"), []byte(line("Read", "file_path", mem+"x.md")), 0o600))
 
-	u, err := countUsage(t.Context(), project, time.Now().Add(-time.Hour))
+	u, err := countUsage(t.Context(), project, time.Now().Add(-time.Hour), time.Now().Add(time.Minute))
 	require.NoError(t, err)
 	assert.Equal(t, usage{Sessions: 3, ReadSessions: 2, Reads: 2, Writes: 1, MemoryBytes: 5}, u)
 }

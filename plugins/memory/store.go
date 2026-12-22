@@ -74,7 +74,8 @@ CREATE TABLE IF NOT EXISTS journal(
 	query TEXT NOT NULL DEFAULT '',
 	ids TEXT NOT NULL DEFAULT '[]',
 	tokens INTEGER NOT NULL DEFAULT 0,
-	note TEXT NOT NULL DEFAULT ''
+	note TEXT NOT NULL DEFAULT '',
+	workspace TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS journal_at ON journal(at);
 CREATE TABLE IF NOT EXISTS told(
@@ -133,14 +134,15 @@ type Hit struct {
 }
 
 type Entry struct {
-	At      time.Time
-	Session string
-	Kind    string
-	Channel string
-	Query   string
-	IDs     []string
-	Tokens  int
-	Note    string
+	At        time.Time
+	Workspace string
+	Session   string
+	Kind      string
+	Channel   string
+	Query     string
+	IDs       []string
+	Tokens    int
+	Note      string
 }
 
 type Store struct {
@@ -179,7 +181,20 @@ func OpenStore(ctx context.Context, path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate memory db: %w", err)
 	}
+	if err := addJournalWorkspace(ctx, db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate memory db: %w", err)
+	}
 	return &Store{db: db, now: time.Now}, nil
+}
+
+func addJournalWorkspace(ctx context.Context, db *sql.DB) error {
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('journal') WHERE name = 'workspace'`).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	_, err := db.ExecContext(ctx, `ALTER TABLE journal ADD COLUMN workspace TEXT NOT NULL DEFAULT ''`)
+	return err
 }
 
 func (s *Store) Close() error {
@@ -487,15 +502,15 @@ func journal(ctx context.Context, q querier, e Entry, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	_, err = q.ExecContext(ctx, `INSERT INTO journal(at, session, kind, channel, query, ids, tokens, note) VALUES (?,?,?,?,?,?,?,?)`,
-		ms(e.At), e.Session, e.Kind, e.Channel, e.Query, string(ids), e.Tokens, e.Note)
+	_, err = q.ExecContext(ctx, `INSERT INTO journal(at, workspace, session, kind, channel, query, ids, tokens, note) VALUES (?,?,?,?,?,?,?,?,?)`,
+		ms(e.At), e.Workspace, e.Session, e.Kind, e.Channel, e.Query, string(ids), e.Tokens, e.Note)
 	return err
 }
 
-func (s *Store) Entries(ctx context.Context, from, to time.Time) ([]Entry, error) {
+func (s *Store) Entries(ctx context.Context, workspace string, from, to time.Time) ([]Entry, error) {
 	ctx, cancel := context.WithTimeout(ctx, dbTimeout)
 	defer cancel()
-	rows, err := s.db.QueryContext(ctx, `SELECT at, session, kind, channel, query, ids, tokens, note FROM journal WHERE at >= ? AND at < ? ORDER BY at, rowid`, ms(from), ms(to))
+	rows, err := s.db.QueryContext(ctx, `SELECT at, workspace, session, kind, channel, query, ids, tokens, note FROM journal WHERE workspace = ? AND at >= ? AND at < ? ORDER BY at, rowid`, workspace, ms(from), ms(to))
 	if err != nil {
 		return nil, err
 	}
@@ -505,7 +520,7 @@ func (s *Store) Entries(ctx context.Context, from, to time.Time) ([]Entry, error
 		var e Entry
 		var at int64
 		var ids string
-		if err := rows.Scan(&at, &e.Session, &e.Kind, &e.Channel, &e.Query, &ids, &e.Tokens, &e.Note); err != nil {
+		if err := rows.Scan(&at, &e.Workspace, &e.Session, &e.Kind, &e.Channel, &e.Query, &ids, &e.Tokens, &e.Note); err != nil {
 			return nil, err
 		}
 		e.At = fromMS(at)

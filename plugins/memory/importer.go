@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"clubmate/pkg/pluginsdk"
@@ -52,55 +53,56 @@ type memFile struct {
 	User        bool
 }
 
+type importArgs struct {
+	In string `json:"in"`
+}
+
+type importRun struct {
+	importOut
+	won map[factRef]time.Time
+}
+
 func (a *app) importCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
 	if !isUser(cmd) {
 		return nil, errUserOnly
 	}
-	out, err := a.runImport(ctx)
+	var args importArgs
+	if err := decode(cmd.Args, &args); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, switchTimeout)
+	defer cancel()
+	if err := a.migrateEngine(ctx); err != nil {
+		return nil, err
+	}
+	ws, err := a.resolveWorkspace(ctx, args.In)
 	if err != nil {
 		return nil, err
 	}
-	a.startBaseline(out.Repos)
-	return out, nil
+	return a.runImport(ctx, ws)
 }
 
-func (a *app) runImport(ctx context.Context) (importOut, error) {
-	a.importMu.Lock()
-	defer a.importMu.Unlock()
-	repos, err := a.repos(ctx)
+func (a *app) runImport(ctx context.Context, workspaces ...pluginsdk.Workspace) (importOut, error) {
+	repos, err := a.reposOf(ctx, workspaces...)
 	if err != nil {
 		return importOut{}, err
 	}
-	out := importOut{Repos: repos, Skipped: []skippedOut{}}
+	return a.importRepos(ctx, repos)
+}
+
+func (a *app) importRepos(ctx context.Context, repos []string) (importOut, error) {
+	a.importMu.Lock()
+	defer a.importMu.Unlock()
+	run := importRun{importOut: importOut{Repos: nonNil(slices.Clone(repos)), Skipped: []skippedOut{}}, won: map[factRef]time.Time{}}
 	for _, repo := range repos {
-		if err := a.importRepo(ctx, repo, &out); err != nil {
-			return out, err
+		if err := ctx.Err(); err != nil {
+			return run.importOut, err
+		}
+		if err := a.importRepo(ctx, repo, &run); err != nil {
+			return run.importOut, err
 		}
 	}
-	return out, nil
-}
-
-func (a *app) repos(ctx context.Context) ([]string, error) {
-	list, err := a.h.ListWorkspaces(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, ws := range list {
-		for _, f := range ws.Folders {
-			repo, err := a.repoOf(ctx, f.Path)
-			if err != nil || repo == "" || skippedRepo(repo) || slices.Contains(out, repo) {
-				continue
-			}
-			out = append(out, repo)
-		}
-	}
-	slices.Sort(out)
-	return out, nil
-}
-
-func skippedRepo(repo string) bool {
-	return strings.Contains(repo, "/.worktrees/") || strings.HasPrefix(repo, "/private/tmp/") || strings.HasPrefix(repo, "/tmp/")
+	return run.importOut, nil
 }
 
 func (a *app) memoryDir(repo string) string {
@@ -116,14 +118,14 @@ func claudeProjectDir(path string) string {
 	}, path)
 }
 
-func (a *app) importRepo(ctx context.Context, repo string, out *importOut) error {
+func (a *app) importRepo(ctx context.Context, repo string, run *importRun) error {
 	dir := a.memoryDir(repo)
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("read the memory folder of %s: %w", repo, err)
 	}
 	pinned := alwaysList(filepath.Join(dir, memoryIndex))
 	for _, e := range entries {
@@ -132,11 +134,11 @@ func (a *app) importRepo(ctx context.Context, repo string, out *importOut) error
 			continue
 		}
 		path := filepath.Join(dir, name)
-		if err := a.importFile(ctx, repo, path, pinned[name], out); err != nil {
+		if err := a.importFile(ctx, repo, path, pinned[name], run); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			out.Skipped = append(out.Skipped, skippedOut{File: path, Reason: err.Error()})
+			run.Skipped = append(run.Skipped, skippedOut{File: path, Reason: err.Error()})
 		}
 	}
 	return nil
@@ -175,7 +177,7 @@ func (m memFile) scopeIn(repo string) string {
 	return repoPrefix + repo
 }
 
-func (a *app) importFile(ctx context.Context, repo, path string, pinned bool, out *importOut) error {
+func (a *app) importFile(ctx context.Context, repo, path string, pinned bool, run *importRun) error {
 	m, info, err := readMemFile(path)
 	if err != nil {
 		return err
@@ -186,27 +188,30 @@ func (a *app) importFile(ctx context.Context, repo, path string, pinned bool, ou
 		return err
 	}
 	if exists && old.Deleted {
-		out.Kept++
+		run.Kept++
 		return nil
 	}
-	if exists && old.Updated.After(info.ModTime()) {
+	ref := factRef{Scope: scope, Key: m.Key}
+	won, again := run.won[ref]
+	if exists && !info.ModTime().Truncate(time.Millisecond).After(old.Updated) && !(again && info.ModTime().After(won)) {
 		if pinned && !old.Pinned {
 			_, _, err := a.store.Upsert(ctx, Fact{Scope: old.Scope, Key: old.Key, Type: old.Type, Title: old.Title, Description: old.Description, Body: old.Body, Author: old.Author, Pinned: true})
 			return err
 		}
-		out.Kept++
+		run.Kept++
 		return nil
 	}
 	_, created, err := a.store.Upsert(ctx, Fact{Scope: scope, Key: m.Key, Type: m.Type, Title: m.Title, Description: m.Description, Body: m.Body, Author: "import", Pinned: pinned})
 	if err != nil {
 		return err
 	}
-	a.factsChanged(ctx, scope)
+	run.won[ref] = info.ModTime()
+	a.factsChanged(scope)
 	switch {
 	case created:
-		out.Imported++
+		run.Imported++
 	case exists:
-		out.Updated++
+		run.Updated++
 	}
 	return nil
 }

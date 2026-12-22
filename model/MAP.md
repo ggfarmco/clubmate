@@ -126,7 +126,7 @@
 
 | Module | What it is | Classes | Actions | Asks | Listens to | Emits |
 |---|---|---|---|---|---|---|
-| [Memory](plugins/memory.roots2) | what agents remember of a project from one session to the next | 5 | 13 | Docs (open); SecretStore (mask_text) | — | `memory.changed` |
+| [Memory](plugins/memory.roots2) | what agents remember of a project from one session to the next | 6 | 13 | Docs (open); SecretStore (mask_text) | — | `memory.changed` |
 
 ## plugin WikiPlugin
 
