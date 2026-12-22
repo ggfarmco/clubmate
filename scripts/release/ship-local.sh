@@ -87,6 +87,8 @@ VERSION="$(next_version)" || stuck "no version for the release"
 BUILD="$(git rev-list --count "$SHA")"
 IDENTITY="$(security find-identity -v -p codesigning | awk '/"Developer ID Application/ {print $2; exit}')"
 [[ -n "$IDENTITY" ]] || stuck "no Developer ID Application certificate in the Keychain"
+git push -q --dry-run origin "$SHA:refs/tags/v$VERSION" || stuck "no right to push the tag v$VERSION to $(git remote get-url origin); nothing built"
+(use_ship_account && [[ "$("$GH" api "repos/$REPO" -q .permissions.push)" == true ]]) || stuck "the GitHub account $ACCOUNT of gh has no right to publish in $REPO; nothing built"
 
 echo "=== $(date) ship-local v$VERSION on $SHA${DRY:+ (dry run)}"
 START=$SECONDS
@@ -211,13 +213,16 @@ while IFS=$'\t' read -r name _; do
   ASSETS+=("dist/$name")
 done <dist/deltas.tsv
 use_ship_account
-git push -q origin "refs/tags/v$VERSION" || stuck "pushing the tag v$VERSION failed, nothing published; if origin has it, another release took the version"
+git -C "$ROOT" fetch -q --no-tags "$SRC" "refs/tags/v$VERSION:refs/tags/v$VERSION" || stuck "copying the tag v$VERSION to $ROOT failed, nothing published"
+if ! git -C "$ROOT" push -q origin "refs/tags/v$VERSION"; then
+  git -C "$ROOT" tag -d "v$VERSION" >/dev/null
+  stuck "pushing the tag v$VERSION failed, nothing published; if origin has it, another release took the version"
+fi
 TAGGED=1
 if ! "$GH" release create "v$VERSION" "${ASSETS[@]}" -R "$REPO" --title "Clubmate $VERSION" --notes-file "$WORK/release.md" --verify-tag; then
   "$GH" release view "v$VERSION" -R "$REPO" >/dev/null 2>&1 && stuck "gh release create failed, but v$VERSION exists on GitHub; check its files by hand"
-  git push -q origin ":refs/tags/v$VERSION" || stuck "publishing v$VERSION failed and so did deleting its tag; delete it by hand"
+  git -C "$ROOT" push -q origin ":refs/tags/v$VERSION" && git -C "$ROOT" tag -d "v$VERSION" >/dev/null || stuck "publishing v$VERSION failed and so did deleting its tag; delete it by hand"
   stuck "publishing v$VERSION failed; tag deleted"
 fi
-git -C "$ROOT" fetch -q --tags origin
 echo "published v$VERSION in $((SECONDS - START)) s"
 notify "done" "v$VERSION published from this Mac"

@@ -30,11 +30,15 @@ local_setup() {
   git -C "$WORK" tag v9.9.8 "$GREEN"
   git -C "$WORK" push -q origin main v9.9.8
   SHA="$(git -C "$WORK" rev-parse HEAD)"
+  printf '#!/bin/sh\n[ "$ACCOUNT" = owner ] || { echo "permission denied" >&2; exit 1; }\n' >"$ORIGIN/hooks/pre-receive"
+  chmod +x "$ORIGIN/hooks/pre-receive"
+  printf '[remote "origin"]\n\treceivepack = env ACCOUNT=owner git-receive-pack\n' >"$STATE/account"
+  printf '[includeIf "gitdir:%s/"]\n\tpath = %s\n' "$WORK" "$STATE/account" >"$STATE/gitconfig"
 }
 
 local_run() {
   local status=0
-  PATH="$STATE/bin:$PATH" SHIP_AWAKE=1 SHIP_PATH="$STATE/bin" SHIP_GH="$TMP/gh" SHIP_CLUBMATE="$STATE/clubmate" SHIP_CLAUDE="$STATE/claude" SHIP_POLL_SECONDS=0.1 SHIP_CACHE="$STATE/cache" SHIP_LOGS="$STATE/logs" \
+  GIT_CONFIG_GLOBAL="$STATE/gitconfig" PATH="$STATE/bin:$PATH" SHIP_AWAKE=1 SHIP_PATH="$STATE/bin" SHIP_GH="$TMP/gh" SHIP_CLUBMATE="$STATE/clubmate" SHIP_CLAUDE="$STATE/claude" SHIP_POLL_SECONDS=0.1 SHIP_CACHE="$STATE/cache" SHIP_LOGS="$STATE/logs" \
     "$WORK/scripts/release/ship-local.sh" "$@" ws_test >"$STATE/out" 2>&1 || status=$?
   compgen -G "$STATE/cache/build.*" >/dev/null && fail "ship-local.sh left its build directory"
   return "$status"
@@ -51,11 +55,23 @@ grep -q "^workflow run" "$STATE/gh.log" && fail "ship-local.sh started a GitHub 
 grep -q -- "--kind done .*v$VERSION published" "$STATE/notify.log" || fail "no done notification from ship-local.sh"
 echo "ok: ship-local.sh publishes the tip of origin/main without GitHub's runners, and a dry run publishes nothing"
 
-for case in "tests-fail:go failed" "no-ticket:app failed" "create-fails:publishing v$VERSION failed; tag deleted"; do
+refused() {
+  local case="$1"
   local_setup "local-${case%%:*}" "exit 1"
   touch "$STATE/${case%%:*}"
   local_run && fail "ship-local.sh succeeded with ${case%%:*}"
   tag_sha >/dev/null && fail "ship-local.sh left the tag v$VERSION on origin (${case%%:*})"
+  git -C "$WORK" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && fail "ship-local.sh left the local tag v$VERSION (${case%%:*})"
   grep -q -- "--kind stuck .*${case#*:}" "$STATE/notify.log" || fail "no stuck notification (${case%%:*})"
+}
+
+PIDS=()
+for case in "no-rights:no right to publish" "tests-fail:go failed" "no-ticket:app failed" "create-fails:publishing v$VERSION failed; tag deleted"; do
+  (trap - EXIT; refused "$case") &
+  PIDS+=("$!")
 done
-echo "ok: a failed test, a dmg without Apple's ticket and a failed publish leave no release and no tag"
+for pid in "${PIDS[@]}"; do
+  wait "$pid" || exit 1
+done
+[[ -e "$TMP/local-no-rights/logs" ]] && fail "ship-local.sh started the build although it may not publish"
+echo "ok: missing rights stop it before the build; a failed test, a dmg without Apple's ticket and a failed publish leave no release and no tag"

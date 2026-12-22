@@ -64,6 +64,9 @@ case "$sub" in
     fi
     jq -r "$q" <<<"$run"
     ;;
+  "api repos/ggfarmco/clubmate")
+    [[ "${GH_TOKEN:-}" == ship-token && ! -e "$STATE/no-rights" ]] && echo true
+    ;;
   "api repos/ggfarmco/clubmate/actions/runs/40/jobs") jq -r "$q" <<<'{"jobs":[{"id":7}]}' ;;
   "api repos/ggfarmco/clubmate/check-runs/7/annotations") jq -r "$q" <<<'[{"title":"Flaky test","message":"TestRace"}]' ;;
   "auth token") [[ "$id" == --user && "$account" == 0xnorimori ]] && echo ship-token ;;
