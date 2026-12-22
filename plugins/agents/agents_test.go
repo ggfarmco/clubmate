@@ -966,10 +966,11 @@ func TestCheckpointPerTurn(t *testing.T) {
 }
 
 type storedState struct {
-	Status string          `json:"status"`
-	Turns  int             `json:"turns"`
-	Held   json.RawMessage `json:"held"`
-	Exp    *expView        `json:"exp"`
+	AgentSessionID string          `json:"agentSessionId"`
+	Status         string          `json:"status"`
+	Turns          int             `json:"turns"`
+	Held           json.RawMessage `json:"held"`
+	Exp            *expView        `json:"exp"`
 }
 
 func (s storedState) String() string {
@@ -977,7 +978,7 @@ func (s storedState) String() string {
 	if s.Exp != nil {
 		exp = s.Exp.Kind + "/" + s.Exp.KindBy
 	}
-	return fmt.Sprintf("status %q, turns %d, held %t, exp %s", s.Status, s.Turns, len(s.Held) > 0 && string(s.Held) != "null", exp)
+	return fmt.Sprintf("agent session %q, status %q, turns %d, held %t, exp %s", s.AgentSessionID, s.Status, s.Turns, len(s.Held) > 0 && string(s.Held) != "null", exp)
 }
 
 func (f *fixture) waitSaved(t *testing.T, workspace string) {
