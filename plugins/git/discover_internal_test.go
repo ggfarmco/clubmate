@@ -12,6 +12,7 @@ import (
 )
 
 func TestReposInStopsAtItsTimeLimit(t *testing.T) {
+	t.Parallel()
 	parent := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(parent, "one", ".git"), 0o700))
 	stuck := func(ctx context.Context, _ string) time.Time {

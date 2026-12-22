@@ -25,6 +25,7 @@ func gateTree(t *testing.T, h *testutil.PluginHarness, id string, args map[strin
 }
 
 func TestGateTreeRemove(t *testing.T) {
+	t.Parallel()
 	repo, feat := featWorktree(t)
 	h, id := open(t, repo)
 	made := map[string]string{}
@@ -48,6 +49,7 @@ func TestGateTreeRemove(t *testing.T) {
 }
 
 func TestGateTreeGetsIncludedFilesAndSaysSetupIsUntrusted(t *testing.T) {
+	t.Parallel()
 	repo, feat := featWorktree(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(feat, ".clubmate"), 0o755))
 	write(t, filepath.Join(feat, ".clubmate", "worktree-include"), ".env\n")
@@ -69,6 +71,7 @@ func TestGateTreeGetsIncludedFilesAndSaysSetupIsUntrusted(t *testing.T) {
 }
 
 func TestPluginStartSweepsLegacyAndUnlistedGateTrees(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	legacy := filepath.Join(repo, ".worktrees", ".gate-gt_1")
 	live := filepath.Join(repo, ".worktrees", ".gate-gt_2-lt_1")
@@ -90,6 +93,7 @@ func TestPluginStartSweepsLegacyAndUnlistedGateTrees(t *testing.T) {
 }
 
 func TestGateTreeOnlyForTheAgentsPlugin(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	h, id := open(t, repo)
 

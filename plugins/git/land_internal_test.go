@@ -17,6 +17,7 @@ import (
 )
 
 func TestSummaryGoesBeforeTheTrailersWrappedAt100(t *testing.T) {
+	t.Parallel()
 	repo := branchRepo(t)
 	long := "- " + strings.Repeat("word ", 30) + "end"
 	tests := []struct {
@@ -48,6 +49,7 @@ func TestSummaryGoesBeforeTheTrailersWrappedAt100(t *testing.T) {
 }
 
 func TestWrapLeavesALongLineOfUnicodeSpacesEmpty(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "a\n", wrapText("a\n"+strings.Repeat("\u00a0\u3000", 60), summaryWidth))
 }
 
@@ -88,6 +90,7 @@ func TestLandCheckRunsAgainAfterATimeout(t *testing.T) {
 }
 
 func TestLandRetriesWithoutTheSummaryWhenTheCommitMsgHookRefuses(t *testing.T) {
+	t.Parallel()
 	p, repo := hookedPlan(t, "commit-msg", "if grep -q Sums \"$1\"; then echo body line too long >&2; exit 1; fi")
 
 	commit, note, err := p.commitWithSummary(t.Context(), "feat: b", "Sums it up.")
@@ -100,6 +103,7 @@ func TestLandRetriesWithoutTheSummaryWhenTheCommitMsgHookRefuses(t *testing.T) {
 }
 
 func TestLandRetryReportsTheTreeAPreCommitHookChanged(t *testing.T) {
+	t.Parallel()
 	p, repo := hookedPlan(t, "commit-msg", "if grep -q Sums \"$1\"; then echo body line too long >&2; exit 1; fi")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, ".git", "hooks", "pre-commit"), []byte("#!/bin/sh\necho fmt >> b.go; git add b.go\n"), 0o755))
 
@@ -111,6 +115,7 @@ func TestLandRetryReportsTheTreeAPreCommitHookChanged(t *testing.T) {
 }
 
 func TestLandKeepsThePreCommitHooksErrorWithASummary(t *testing.T) {
+	t.Parallel()
 	p, repo := hookedPlan(t, "pre-commit", "echo fmt >> b.go; echo needs formatting >&2; exit 1")
 
 	_, _, err := p.commitWithSummary(t.Context(), "feat: b", "Sums it up.")
@@ -120,6 +125,7 @@ func TestLandKeepsThePreCommitHooksErrorWithASummary(t *testing.T) {
 }
 
 func TestLandKeepsTheHooksErrorWhenItOutlastsTheCall(t *testing.T) {
+	t.Parallel()
 	mark := filepath.Join(t.TempDir(), "started")
 	p, repo := hookedPlan(t, "commit-msg", "touch '"+mark+"'; sleep 5 >/dev/null 2>&1; exit 1")
 	ctx, cancel := context.WithCancel(t.Context())
@@ -144,6 +150,7 @@ func TestLandKeepsTheHooksErrorWhenItOutlastsTheCall(t *testing.T) {
 }
 
 func TestRefExistsTellsAMissingRefFromAGitError(t *testing.T) {
+	t.Parallel()
 	repo := branchRepo(t)
 
 	exists, err := refExists(t.Context(), repo, "refs/heads/gone")

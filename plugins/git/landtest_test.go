@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/bus"
 	"clubmate/internal/plugin"
 	"clubmate/internal/testutil"
 )
@@ -52,20 +53,15 @@ func openAgentsAs(t *testing.T, repo, agents string, dirs ...string) (*testutil.
 	return h, id
 }
 
-func TestAgentLandRefusesATreeWithNoTestRun(t *testing.T) {
+func TestAgentLandsOnlyAfterAPassingTestRun(t *testing.T) {
+	t.Parallel()
 	repo, feat := testedWorktree(t, passScript)
+	h, id := openAgents(t, repo)
+
 	old := git(t, repo, "rev-parse", "main")
-	h, id := openAgents(t, repo)
-
 	err := agentCommand(t, h, id, "git.land", map[string]string{"path": feat, "message": "feat: b"}, nil)
-
 	require.ErrorContains(t, err, "no passing test run for this tree: call git_test with path "+feat+", then git_land again.")
-	assert.Equal(t, old, git(t, repo, "rev-parse", "main"))
-}
-
-func TestAgentLandsAfterAPassingTestRun(t *testing.T) {
-	repo, feat := testedWorktree(t, passScript)
-	h, id := openAgents(t, repo)
+	require.Equal(t, old, git(t, repo, "rev-parse", "main"))
 
 	tree := git(t, feat, "rev-parse", "HEAD^{tree}")
 	var tested struct {
@@ -73,6 +69,18 @@ func TestAgentLandsAfterAPassingTestRun(t *testing.T) {
 		Tree string `json:"tree"`
 	}
 	require.NoError(t, agentCommand(t, h, id, "git.test", map[string]string{"path": feat}, &tested))
+	calls := commandArgs(t, h, "agents.test-slot", 3)
+	var started, released struct {
+		Request string `json:"request"`
+		PID     int    `json:"pid"`
+		Release bool   `json:"release"`
+	}
+	require.NoError(t, json.Unmarshal(calls[1], &started))
+	require.NoError(t, json.Unmarshal(calls[2], &released))
+	assert.Equal(t, "slot1", started.Request)
+	assert.Positive(t, started.PID)
+	assert.True(t, released.Release)
+	assert.True(t, strings.HasPrefix(string(calls[0]), `{"label":"git_test `))
 	var res landed
 	require.NoError(t, agentCommand(t, h, id, "git.land", map[string]string{"path": feat, "message": "feat: b"}, &res))
 
@@ -81,18 +89,22 @@ func TestAgentLandsAfterAPassingTestRun(t *testing.T) {
 	assert.Equal(t, res.Commit, git(t, repo, "rev-parse", "main"))
 }
 
-func TestFailedTestRunGivesNoReceipt(t *testing.T) {
-	repo, feat := testedWorktree(t, "echo 'boom: undefined: x'; exit 1\n")
+func TestFailedTestRunGivesNoReceiptAndNamesATestThatFailsTwice(t *testing.T) {
+	t.Parallel()
+	repo, feat := testedWorktree(t, "echo 'boom: undefined: x'; "+failedScript)
 	h, id := openAgents(t, repo)
 
 	err := agentCommand(t, h, id, "git.test", map[string]string{"path": feat}, nil)
 
 	require.ErrorContains(t, err, ".clubmate/land-test.sh failed on tree")
 	require.ErrorContains(t, err, "boom: undefined: x")
+	assert.NotContains(t, err.Error(), "failed twice")
+	require.ErrorContains(t, agentCommand(t, h, id, "git.test", map[string]string{"path": feat}, nil), "the same test failed twice (TestBroken): fix it when your change breaks it; delete it when it is flaky")
 	require.ErrorContains(t, agentCommand(t, h, id, "git.land", map[string]string{"path": feat, "message": "feat: b"}, nil), "no passing test run")
 }
 
 func TestTestRunThatChangesTheWorktreeGivesNoReceipt(t *testing.T) {
+	t.Parallel()
 	repo, feat := testedWorktree(t, "echo more >> s.go\n")
 	h, id := openAgents(t, repo)
 
@@ -104,6 +116,7 @@ func TestTestRunThatChangesTheWorktreeGivesNoReceipt(t *testing.T) {
 }
 
 func TestTestReceiptSurvivesAPluginRestart(t *testing.T) {
+	t.Parallel()
 	marker := filepath.Join(t.TempDir(), "ran")
 	repo, feat := testedWorktree(t, "echo x >> '"+marker+"'\n")
 	h, id := openAgents(t, repo)
@@ -126,7 +139,8 @@ func TestTestReceiptSurvivesAPluginRestart(t *testing.T) {
 	assert.Equal(t, "x\n", string(data))
 }
 
-func TestUserLandIsNotCheckedForATestRun(t *testing.T) {
+func TestUserLandIsNotCheckedForATestRunAndPublishesLanded(t *testing.T) {
+	t.Parallel()
 	repo, feat := testedWorktree(t, failedScript)
 	h, id := open(t, repo)
 
@@ -134,41 +148,15 @@ func TestUserLandIsNotCheckedForATestRun(t *testing.T) {
 	require.NoError(t, runCommand(t, h, id, "git.land", map[string]string{"path": feat, "message": "feat: b"}, &res))
 
 	assert.Equal(t, res.Commit, git(t, repo, "rev-parse", "main"))
-}
-
-func TestSameTestFailingTwiceOnATreeIsReported(t *testing.T) {
-	repo, feat := testedWorktree(t, failedScript)
-	h, id := openAgents(t, repo)
-
-	first := agentCommand(t, h, id, "git.test", map[string]string{"path": feat}, nil)
-	second := agentCommand(t, h, id, "git.test", map[string]string{"path": feat}, nil)
-
-	require.Error(t, first)
-	assert.NotContains(t, first.Error(), "failed twice")
-	require.ErrorContains(t, second, "the same test failed twice (TestBroken): fix it when your change breaks it; delete it when it is flaky")
-}
-
-func TestTestRunHoldsATestSlotUntilTheScriptEnds(t *testing.T) {
-	repo, feat := testedWorktree(t, passScript)
-	h, id := openAgents(t, repo)
-
-	require.NoError(t, agentCommand(t, h, id, "git.test", map[string]string{"path": feat}, nil))
-
-	calls := commandArgs(t, h, "agents.test-slot", 3)
-	var started, released struct {
-		Request string `json:"request"`
-		PID     int    `json:"pid"`
-		Release bool   `json:"release"`
-	}
-	require.NoError(t, json.Unmarshal(calls[1], &started))
-	require.NoError(t, json.Unmarshal(calls[2], &released))
-	assert.Equal(t, "slot1", started.Request)
-	assert.Positive(t, started.PID)
-	assert.True(t, released.Release)
-	assert.True(t, strings.HasPrefix(string(calls[0]), `{"label":"git_test `))
+	events := testutil.WaitEvents(t, h.Bus, "git.landed", func(e []bus.Event) bool { return len(e) == 1 })
+	var got map[string]string
+	require.NoError(t, json.Unmarshal(events[0].Payload, &got))
+	assert.Equal(t, map[string]string{"workspace": id, "repo": repo, "branch": "feat", "into": "main", "commit": res.Commit}, got)
+	assert.Equal(t, "plugin:git", events[0].Source)
 }
 
 func TestTestRunDoesNotStartWhileAReleasePausesTheSlots(t *testing.T) {
+	t.Parallel()
 	ran := filepath.Join(t.TempDir(), "ran")
 	repo, feat := testedWorktree(t, "touch "+ran+"\n")
 	h, id := openAgentsAs(t, repo, strings.Replace(landAgents, `{"request":"slot1"}`, `{"paused":"release v1.2.3"}`, 1))
@@ -180,6 +168,7 @@ func TestTestRunDoesNotStartWhileAReleasePausesTheSlots(t *testing.T) {
 }
 
 func TestLandTestEnvCarriesTheCallerOfTheAskingSession(t *testing.T) {
+	t.Parallel()
 	out := filepath.Join(t.TempDir(), "caller")
 	repo, feat := testedWorktree(t, `printf %s "$CLUBMATE_SECRETS_CALLER" > `+out+"\n")
 	h, id := openAgents(t, repo, testutil.EchoPluginDirAs(t, landSecrets))
@@ -202,6 +191,7 @@ func TestLandTestEnvCarriesTheCallerOfTheAskingSession(t *testing.T) {
 }
 
 func TestOnlyTheUsersOwnTestRunCountsAsTheUser(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct {
 		run        func(h *testutil.PluginHarness, args map[string]any) error
 		unattended any

@@ -84,6 +84,7 @@ func baseKey(t *testing.T, repo, branch string) string {
 }
 
 func TestLandRefusesIntoInAnotherCase(t *testing.T) {
+	t.Parallel()
 	repo, feat := featWorktree(t)
 	h, id := open(t, repo)
 
@@ -93,6 +94,7 @@ func TestLandRefusesIntoInAnotherCase(t *testing.T) {
 }
 
 func TestLandKeepsTheWorktreesBaseAfterARename(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	other := filepath.Join(repo, ".worktrees", "other")
 	git(t, repo, "worktree", "add", "-q", "-b", "other", other)
@@ -111,6 +113,7 @@ func TestLandKeepsTheWorktreesBaseAfterARename(t *testing.T) {
 }
 
 func TestWorktreeBaseIsTheAgentsPluginsAlone(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	h, id := open(t, repo)
 
@@ -120,6 +123,7 @@ func TestWorktreeBaseIsTheAgentsPluginsAlone(t *testing.T) {
 }
 
 func TestBranchDeleteDropsTheBase(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	git(t, repo, "branch", "gone")
 	h, id := open(t, repo)
@@ -131,6 +135,7 @@ func TestBranchDeleteDropsTheBase(t *testing.T) {
 }
 
 func TestLandWithIdleBaseAsksForInto(t *testing.T) {
+	t.Parallel()
 	for name, idle := range map[string]func(t *testing.T, repo, a string){
 		"removed":         func(t *testing.T, repo, a string) { git(t, repo, "worktree", "remove", a) },
 		"deleted by hand": func(t *testing.T, _, a string) { require.NoError(t, os.RemoveAll(a)) },
@@ -152,6 +157,7 @@ func TestLandWithIdleBaseAsksForInto(t *testing.T) {
 }
 
 func TestLandFallsBackWhenBaseDeleted(t *testing.T) {
+	t.Parallel()
 	repo, a, b := baseWorktrees(t)
 	git(t, repo, "worktree", "remove", a)
 	git(t, repo, "branch", "-D", "A")
@@ -167,10 +173,10 @@ func TestLandFallsBackWhenBaseDeleted(t *testing.T) {
 }
 
 func TestConfigBaseImportedOnce(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string]string{"first start": "A", "imported before": "main"} {
 		t.Run(name, func(t *testing.T) {
 			repo, _, b := baseWorktrees(t)
-			t.Setenv("SHELL", "/bin/sh")
 			h := testutil.NewHarness(t)
 			if want == "main" {
 				require.NoError(t, h.KV.Set(t.Context(), "git", "worktree-base/imported", json.RawMessage("true")))
@@ -190,13 +196,13 @@ func TestConfigBaseImportedOnce(t *testing.T) {
 }
 
 func TestBaseImportRetriesARepoItCouldNotRead(t *testing.T) {
+	t.Parallel()
 	repo, _, b := baseWorktrees(t)
 	broken := committedRepo(t)
 	config := filepath.Join(broken, ".git", "config")
 	good, err := os.ReadFile(config)
 	require.NoError(t, err)
 	write(t, config, string(good)+"[[[\n")
-	t.Setenv("SHELL", "/bin/sh")
 	h := testutil.NewHarness(t)
 	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", []string{repo})
 	require.NoError(t, err)
@@ -233,6 +239,7 @@ func preCommit(t *testing.T, repo, script string) {
 }
 
 func TestLandRefusesATreeTheCommitHookChanged(t *testing.T) {
+	t.Parallel()
 	repo, feat := featWorktree(t)
 	preCommit(t, repo, "echo fmt >> b.go; echo fmt >> s.go; git add b.go s.go a.go n.go")
 	write(t, filepath.Join(repo, "a.go"), "mine\n")
@@ -261,6 +268,7 @@ func TestLandRefusesATreeTheCommitHookChanged(t *testing.T) {
 }
 
 func TestLandRefusesATreeThatFailsTheRepoCheck(t *testing.T) {
+	t.Parallel()
 	repo, feat := featWorktree(t)
 	require.NoError(t, os.Mkdir(filepath.Join(repo, ".clubmate"), 0o755))
 	write(t, filepath.Join(repo, ".clubmate", "land-check.sh"), "test ! -f b.go || { echo 'b.go: undefined: x'; exit 1; }\n")
@@ -279,6 +287,7 @@ func TestLandRefusesATreeThatFailsTheRepoCheck(t *testing.T) {
 }
 
 func TestLandKeepsASourceBranchThatMovedMeanwhile(t *testing.T) {
+	t.Parallel()
 	repo, feat := featWorktree(t)
 	preCommit(t, repo, "unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE\ngit -C '"+feat+"' commit -q --no-verify --allow-empty -m later")
 	h, id := open(t, repo)
@@ -294,6 +303,7 @@ func TestLandKeepsASourceBranchThatMovedMeanwhile(t *testing.T) {
 }
 
 func TestLandIndexRefusalKeepsTheStagedChange(t *testing.T) {
+	t.Parallel()
 	repo, _ := featWorktree(t)
 	preCommit(t, repo, "git add a.go n.go")
 	write(t, filepath.Join(repo, "c.go"), "staged\n")
@@ -316,6 +326,7 @@ func TestLandIndexRefusalKeepsTheStagedChange(t *testing.T) {
 }
 
 func TestLandKeepsAWorktreeOpenInTheEditor(t *testing.T) {
+	t.Parallel()
 	repo, feat := featWorktree(t)
 	h, id := open(t, repo, testutil.EchoPluginDirAs(t, stopEditorManifest))
 	testutil.Eventually(t, func() bool {
@@ -336,6 +347,7 @@ func TestLandKeepsAWorktreeOpenInTheEditor(t *testing.T) {
 }
 
 func TestKeptWorktreeIsRemovedOnceItsEditorLetsGoAcrossARestart(t *testing.T) {
+	t.Parallel()
 	repo, feat := featWorktree(t)
 	other := filepath.Join(filepath.Dir(feat), "other")
 	git(t, repo, "worktree", "add", "-q", "-b", "other", other)
@@ -368,6 +380,7 @@ func TestKeptWorktreeIsRemovedOnceItsEditorLetsGoAcrossARestart(t *testing.T) {
 }
 
 func TestLandVacatesAgentSessionsOfTheRemovedWorktree(t *testing.T) {
+	t.Parallel()
 	repo, feat := featWorktree(t)
 	h, id := open(t, repo, testutil.EchoPluginDirAs(t, agentsManifest))
 
@@ -380,6 +393,7 @@ func TestLandVacatesAgentSessionsOfTheRemovedWorktree(t *testing.T) {
 }
 
 func TestMergeTreeOnSyntheticParentEqualsRealSquash(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	write(t, filepath.Join(repo, "s.go"), "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n")
 	git(t, repo, "add", ".")

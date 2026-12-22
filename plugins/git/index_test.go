@@ -126,6 +126,7 @@ func TestSquashVerdictOutlivesAPluginRestart(t *testing.T) {
 }
 
 func TestWorktreeStateRereadsTipAndMerged(t *testing.T) {
+	t.Parallel()
 	repo := cloneOf(t, bareOrigin(t))
 	dir := branchTree(t, repo, "pay", 1, false)
 	h, id := open(t, repo)
@@ -172,6 +173,7 @@ func TestOperationDoesNotWaitForTheSquashCheck(t *testing.T) {
 }
 
 func TestWorktreeStateCountsDirtyAndUnpushed(t *testing.T) {
+	t.Parallel()
 	repo := cloneOf(t, bareOrigin(t))
 	pushed := branchTree(t, repo, "pushed", 1, true)
 	local := branchTree(t, repo, "local", 2, false)
@@ -192,6 +194,7 @@ func TestWorktreeStateCountsDirtyAndUnpushed(t *testing.T) {
 }
 
 func TestWorktreeStateNamesSecretsOutsideIgnoredFolders(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	write(t, filepath.Join(repo, ".gitignore"), ".env*\n*.pem\nnode_modules/\n")
 	git(t, repo, "add", ".")
@@ -209,6 +212,7 @@ func TestWorktreeStateNamesSecretsOutsideIgnoredFolders(t *testing.T) {
 }
 
 func TestWorktreeStateCountsCommitsOnNoRef(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	dir := branchTree(t, repo, "pay", 1, false)
 	git(t, dir, "checkout", "-q", "--detach")
@@ -239,6 +243,7 @@ func submoduleTree(t *testing.T) (string, string) {
 }
 
 func TestWorktreeStateSeesNestedRepos(t *testing.T) {
+	t.Parallel()
 	repo, dir := submoduleTree(t)
 	write(t, filepath.Join(dir, "lib", "untracked.go"), "one\n")
 	plain := branchTree(t, repo, "plain", 0, false)
@@ -255,6 +260,7 @@ func TestWorktreeStateSeesNestedRepos(t *testing.T) {
 }
 
 func TestWorktreeStateIgnoresARepoHidingUntrackedFiles(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	git(t, repo, "config", "status.showUntrackedFiles", "no")
 	write(t, filepath.Join(repo, "new.go"), "one\n")
@@ -264,6 +270,7 @@ func TestWorktreeStateIgnoresARepoHidingUntrackedFiles(t *testing.T) {
 }
 
 func TestWorktreeIndexAndStateRunNothingTheRepoNames(t *testing.T) {
+	t.Parallel()
 	repo := cloneOf(t, bareOrigin(t))
 	marker := filepath.Join(t.TempDir(), "ran")
 	script := filepath.Join(t.TempDir(), "hook.sh")
@@ -309,6 +316,7 @@ func forgeSignature(t *testing.T, dir string) {
 }
 
 func TestBranchDeleteIsTheAgentsPluginsAlone(t *testing.T) {
+	t.Parallel()
 	repo := cloneOf(t, bareOrigin(t))
 	h, id := open(t, repo)
 
@@ -318,6 +326,7 @@ func TestBranchDeleteIsTheAgentsPluginsAlone(t *testing.T) {
 }
 
 func TestLockedWorktreeReadsLockedAndIsNotRemoved(t *testing.T) {
+	t.Parallel()
 	repo := cloneOf(t, bareOrigin(t))
 	tree := branchTree(t, repo, "feat", 0, false)
 	git(t, repo, "worktree", "lock", "--reason", "on a USB drive", tree)
@@ -337,6 +346,7 @@ func TestLockedWorktreeReadsLockedAndIsNotRemoved(t *testing.T) {
 }
 
 func TestBareLayoutMarksTheDefaultWorktreeMainAndKeepsIt(t *testing.T) {
+	t.Parallel()
 	origin := bareOrigin(t)
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
@@ -356,6 +366,7 @@ func TestBareLayoutMarksTheDefaultWorktreeMainAndKeepsIt(t *testing.T) {
 }
 
 func TestWorktreeSessionsSeesAShellThatMovedIn(t *testing.T) {
+	t.Parallel()
 	repo := cloneOf(t, bareOrigin(t))
 	tree := branchTree(t, repo, "feat", 0, false)
 	h, id := open(t, repo)

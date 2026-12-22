@@ -12,6 +12,7 @@ import (
 )
 
 func TestWorktreeSwitchFromAgentOffers(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	h, id := open(t, repo, testutil.OfferAgentsDir(t))
 	agentRun := func(command string, args, out any) {

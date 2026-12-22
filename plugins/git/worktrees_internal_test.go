@@ -19,6 +19,7 @@ import (
 )
 
 func TestSwitchHoldsBusyGateWhileSettingWorktree(t *testing.T) {
+	t.Parallel()
 	repo, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	feat := filepath.Join(repo, ".worktrees", "feat")
@@ -46,6 +47,7 @@ func TestSwitchHoldsBusyGateWhileSettingWorktree(t *testing.T) {
 }
 
 func TestRemoteForDisplayDropsCredentials(t *testing.T) {
+	t.Parallel()
 	tests := []struct{ name, url, want string }{
 		{"https token", "https://ghp_secret@github.com/a/b.git", "https://github.com/a/b.git"},
 		{"https password", "https://me:pw@github.com/a/b.git", "https://github.com/a/b.git"},
@@ -274,6 +276,7 @@ func TestAddWorktreeGivesUpAfterOneRetryAndCleansUp(t *testing.T) {
 }
 
 func TestAddWorktreeRetriesSeenPathWhenAnotherGitHoldsTheIndexLock(t *testing.T) {
+	t.Parallel()
 	repo := branchRepo(t)
 	counter := lockHoldingHook(t, repo, "once")
 	dir := filepath.Join(repo, ".worktrees", "seenretry")
@@ -286,6 +289,7 @@ func TestAddWorktreeRetriesSeenPathWhenAnotherGitHoldsTheIndexLock(t *testing.T)
 }
 
 func TestAddWorktreeCleanupKeepsAForeignBranchAndStaysQuiet(t *testing.T) {
+	t.Parallel()
 	repo := branchRepo(t)
 	gitT(t, repo, "branch", "keepme")
 	keepTip := gitT(t, repo, "rev-parse", "keepme")
@@ -301,6 +305,7 @@ func TestAddWorktreeCleanupKeepsAForeignBranchAndStaysQuiet(t *testing.T) {
 }
 
 func TestAddWorktreeLeavesATreeAnotherSessionMadeAtTheSameFolder(t *testing.T) {
+	t.Parallel()
 	repo := branchRepo(t)
 	dir := filepath.Join(repo, ".worktrees", "taken")
 	gitT(t, repo, "worktree", "add", "-q", "-b", "theirs", dir, "main")

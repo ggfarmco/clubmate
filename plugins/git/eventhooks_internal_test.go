@@ -10,6 +10,7 @@ import (
 )
 
 func TestOldTrustStillValid(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, hooksDir), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, setupScript), []byte("true\n"), 0o600))

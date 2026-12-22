@@ -27,9 +27,22 @@ func batchProcesses(t *testing.T, worktrees int) int {
 	repo := t.TempDir()
 	gitIn(t, repo, "init", "-q", "-b", "main")
 	gitIn(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
+	head, err := os.ReadFile(filepath.Join(repo, ".git", "refs", "heads", "main"))
+	require.NoError(t, err)
 	for i := range worktrees {
 		name := fmt.Sprintf("w%d", i)
-		gitIn(t, repo, "worktree", "add", "-q", "--no-checkout", "-b", name, filepath.Join(repo, ".worktrees", name))
+		dir, admin := filepath.Join(repo, ".worktrees", name), filepath.Join(repo, ".git", "worktrees", name)
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		require.NoError(t, os.MkdirAll(admin, 0o755))
+		for path, content := range map[string]string{
+			filepath.Join(repo, ".git", "refs", "heads", name): string(head),
+			filepath.Join(admin, "HEAD"):                       "ref: refs/heads/" + name + "\n",
+			filepath.Join(admin, "commondir"):                  "../..\n",
+			filepath.Join(admin, "gitdir"):                     filepath.Join(dir, ".git") + "\n",
+			filepath.Join(dir, ".git"):                         "gitdir: " + admin + "\n",
+		} {
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+		}
 	}
 	trace := filepath.Join(t.TempDir(), "trace")
 	t.Setenv("GIT_TRACE", trace)
@@ -54,6 +67,7 @@ func gitIn(t *testing.T, repo string, args ...string) {
 }
 
 func TestIndexMergeWalkStopsAtOldestMergedTip(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	at := func(date string, args ...string) {
 		t.Helper()

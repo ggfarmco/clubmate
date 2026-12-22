@@ -3,13 +3,16 @@ package main_test
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"math"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -29,6 +32,7 @@ import (
 const (
 	editorManifest     = `{"id":"editor-nvim","name":"Code","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"sections":[{"id":"editor-nvim","title":"Code","order":10}],"commands":[{"id":"editor-nvim.checktime","title":"Checktime","hidden":true,"handles":["git.worktree.switched"]},{"id":"editor-nvim.guard-switch","title":"Guard Switch","hidden":true,"handles":["git.worktree.switching"]}]}}`
 	readyWait          = 15 * time.Second
+	maxParallel        = 6
 	stopEditorManifest = `{"id":"editor-nvim","name":"Code","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"editor-nvim.stop-root","title":"Stop Root","hidden":true,"handles":["git.worktree.removing"]},{"id":"editor-nvim.release-root","title":"Release Root","hidden":true,"handles":["git.worktree.released"]}]},"echoResults":{"editor-nvim.stop-root":{},"editor-nvim.release-root":{}}}`
 	agentsManifest     = `{"id":"agents","name":"Agents","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"agents.stop-root","title":"Stop Worktree Agents","hidden":true,"handles":["git.worktree.vacating"]}]},"echoResults":{"agents.stop-root":{}}}`
 )
@@ -36,6 +40,13 @@ const (
 func TestMain(m *testing.M) {
 	os.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	os.Setenv("SHELL", "/bin/sh")
+	flag.Parse()
+	limited := false
+	flag.Visit(func(f *flag.Flag) { limited = limited || f.Name == "test.parallel" })
+	if !limited {
+		flag.Set("test.parallel", strconv.Itoa(min(maxParallel, runtime.GOMAXPROCS(0))))
+	}
 	os.Exit(m.Run())
 }
 
@@ -69,7 +80,8 @@ func write(t *testing.T, path, content string) {
 
 func open(t *testing.T, repo string, dirs ...string) (*testutil.PluginHarness, string) {
 	t.Helper()
-	h := testutil.NewPluginHarness(t, append([]string{testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json")}, dirs...)...)
+	h := testutil.NewHarness(t)
+	h.Start(t, append([]string{testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json")}, dirs...)...)
 	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", []string{repo})
 	require.NoError(t, err)
 	require.NoError(t, h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": p.ID}, nil))
@@ -208,6 +220,7 @@ func outcomeOf(t *testing.T, h *testutil.PluginHarness, op string) outcomeEntry 
 }
 
 func TestNewWorktreeRefusesSymlink(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	outside, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
@@ -223,6 +236,7 @@ func TestNewWorktreeRefusesSymlink(t *testing.T) {
 }
 
 func TestRemoveWorktreeRefusals(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	feat := filepath.Join(repo, ".worktrees", "feat")
 	git(t, repo, "worktree", "add", "-q", "-b", "feat", feat)
@@ -272,6 +286,7 @@ func agentsRemove(t *testing.T, h *testutil.PluginHarness, id string, args map[s
 }
 
 func TestWorktreeRemoveKeepsAWorktreeThatCostsMoreThanSeen(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	write(t, filepath.Join(repo, ".gitignore"), "*.log\n.env\n")
 	git(t, repo, "add", ".")
@@ -310,6 +325,7 @@ func TestWorktreeRemoveKeepsAWorktreeThatCostsMoreThanSeen(t *testing.T) {
 }
 
 func TestPlainWorktreeRemoveKeepsSecretsAndOrphansUntilTheAppAsks(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	write(t, filepath.Join(repo, ".gitignore"), ".env\n")
 	git(t, repo, "add", ".")
@@ -343,6 +359,7 @@ func TestPlainWorktreeRemoveKeepsSecretsAndOrphansUntilTheAppAsks(t *testing.T) 
 }
 
 func TestLeftAloneIsRefusedToEveryoneButAgents(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	tree := branchTree(t, repo, "pay", 0, false)
 	outside := committedRepo(t)
@@ -360,6 +377,7 @@ func TestLeftAloneIsRefusedToEveryoneButAgents(t *testing.T) {
 }
 
 func TestWorktreeRemoveKeepsAWorktreeWithSubmodules(t *testing.T) {
+	t.Parallel()
 	repo, dir := submoduleTree(t)
 	write(t, filepath.Join(dir, "lib", "untracked.go"), "one\n")
 	write(t, filepath.Join(dir, "top.go"), "one\n")
@@ -372,6 +390,7 @@ func TestWorktreeRemoveKeepsAWorktreeWithSubmodules(t *testing.T) {
 }
 
 func TestRemovedWorktreeFallsBack(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	feat := filepath.Join(repo, ".worktrees", "feat")
 	git(t, repo, "worktree", "add", "-q", "-b", "feature", feat)
@@ -389,6 +408,7 @@ func TestRemovedWorktreeFallsBack(t *testing.T) {
 }
 
 func TestInPlaceSwitchPublishesChanged(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	h, id := open(t, repo)
 	sub, err := h.Bus.Subscribe("git.changed", math.MaxInt64)
@@ -417,6 +437,7 @@ func TestInPlaceSwitchPublishesChanged(t *testing.T) {
 }
 
 func TestSwitchRefusedWhileBusy(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	feat := filepath.Join(repo, ".worktrees", "feat")
 	git(t, repo, "worktree", "add", "-q", "-b", "feat", feat)
@@ -435,10 +456,12 @@ func TestSwitchRefusedWhileBusy(t *testing.T) {
 
 func commitAt(t *testing.T, repo, file, date string) {
 	t.Helper()
-	t.Setenv("GIT_COMMITTER_DATE", date)
 	write(t, filepath.Join(repo, file), date+"\n")
 	git(t, repo, "add", ".")
-	git(t, repo, "commit", "-qm", file, "--date", date)
+	cmd := exec.Command("git", "-C", repo, "commit", "-qm", file, "--date", date)
+	cmd.Env = append(os.Environ(), "GIT_COMMITTER_DATE="+date)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
 }
 
 func clonedRepo(t *testing.T) string {
@@ -456,6 +479,7 @@ func clonedRepo(t *testing.T) string {
 }
 
 func TestBranchSwitchRefusesAnAgentSessionCaller(t *testing.T) {
+	t.Parallel()
 	repo := clonedRepo(t)
 	git(t, repo, "worktree", "add", "-q", "-b", "wt", filepath.Join(repo, ".worktrees", "wt"))
 	h, id := open(t, repo, switchEditor(t, ""))
@@ -476,6 +500,7 @@ func switchEditor(t *testing.T, refusal string) string {
 }
 
 func TestBranchSwitchRefusesUnsavedBuffers(t *testing.T) {
+	t.Parallel()
 	repo := clonedRepo(t)
 	h, id := open(t, repo, switchEditor(t, "Save or discard unsaved changes first: a.go"))
 
@@ -541,6 +566,7 @@ func hookRepo(t *testing.T, files map[string]string) string {
 }
 
 func TestWorktreeHooksTooLargeAreSkippedUnasked(t *testing.T) {
+	t.Parallel()
 	repo := hookRepo(t, map[string]string{"setup.sh": "touch setup-ran\n", "blob": strings.Repeat("x", 64<<10)})
 	h, id := open(t, repo)
 	a := newApprover(t, h)
@@ -552,6 +578,7 @@ func TestWorktreeHooksTooLargeAreSkippedUnasked(t *testing.T) {
 }
 
 func TestWorktreeSetupFailureRemovesWorktree(t *testing.T) {
+	t.Parallel()
 	repo := hookRepo(t, map[string]string{"setup.sh": "echo boom; exit 3\n"})
 	h, id := open(t, repo)
 	newApprover(t, h).answer.Store(true)
@@ -563,6 +590,7 @@ func TestWorktreeSetupFailureRemovesWorktree(t *testing.T) {
 }
 
 func TestWorktreeRemoveRefusalStopsBeforeVacating(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	feat := filepath.Join(repo, ".worktrees", "feat")
 	git(t, repo, "worktree", "add", "-q", "-b", "feature", feat)

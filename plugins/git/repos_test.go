@@ -69,6 +69,7 @@ func pushCommit(t *testing.T, bare string) string {
 }
 
 func TestNewWorktreeWithoutARemoteStartsFromLocalDefaultQuietly(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	tip := git(t, repo, "rev-parse", "HEAD")
 	git(t, repo, "switch", "-q", "-c", "unrelated")
@@ -83,6 +84,7 @@ func TestNewWorktreeWithoutARemoteStartsFromLocalDefaultQuietly(t *testing.T) {
 }
 
 func TestNewWorktreeBaseLeavesExistingBranchAlone(t *testing.T) {
+	t.Parallel()
 	repo := cloneOf(t, bareOrigin(t))
 	git(t, repo, "branch", "feat/pay")
 	git(t, repo, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone"))
@@ -94,6 +96,7 @@ func TestNewWorktreeBaseLeavesExistingBranchAlone(t *testing.T) {
 }
 
 func TestNewWorktreeRefusesBadSlugAndBase(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	h, id := open(t, repo)
 	tests := []struct {
@@ -120,6 +123,7 @@ func factsOf(t *testing.T, h *testutil.PluginHarness, id, path string) repoFacts
 }
 
 func TestCloneRefusesBadTarget(t *testing.T) {
+	t.Parallel()
 	bare := bareOrigin(t)
 	full := t.TempDir()
 	write(t, filepath.Join(full, "kept"), "one\n")
@@ -143,6 +147,7 @@ func TestCloneRefusesBadTarget(t *testing.T) {
 }
 
 func TestRepoFactsHookTrustFollowsTheFolder(t *testing.T) {
+	t.Parallel()
 	repo := hookRepo(t, map[string]string{"setup.sh": "true\n"})
 	h, id := open(t, repo)
 	assert.False(t, factsOf(t, h, id, repo).Trusted.Hooks)
@@ -156,6 +161,7 @@ func TestRepoFactsHookTrustFollowsTheFolder(t *testing.T) {
 }
 
 func TestRepoFactsRunNothingFromTheRepo(t *testing.T) {
+	t.Parallel()
 	bare := bareOrigin(t)
 	repo := cloneOf(t, bare)
 	pushCommit(t, bare)
@@ -181,6 +187,7 @@ func TestRepoFactsRunNothingFromTheRepo(t *testing.T) {
 }
 
 func TestRepoFactsNeverRunFsmonitor(t *testing.T) {
+	t.Parallel()
 	repo := cloneOf(t, bareOrigin(t))
 	marker := filepath.Join(t.TempDir(), "ran")
 	script := filepath.Join(t.TempDir(), "fsmonitor.sh")
@@ -194,6 +201,7 @@ func TestRepoFactsNeverRunFsmonitor(t *testing.T) {
 }
 
 func TestCloneLeavesTheWorkspaceFree(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	h, id := open(t, repo)
 	into := filepath.Join(t.TempDir(), "slow")
@@ -206,6 +214,7 @@ func TestCloneLeavesTheWorkspaceFree(t *testing.T) {
 }
 
 func TestUnseenAFKFolderRunsNothingOfItsOwnOnCheckoutUntilSeen(t *testing.T) {
+	t.Parallel()
 	includes := map[string]string{
 		"in the repo's config":   "",
 		"included on the branch": "includeIf.onbranch:feat/**.path",
@@ -255,6 +264,7 @@ func TestUnseenAFKFolderRunsNothingOfItsOwnOnCheckoutUntilSeen(t *testing.T) {
 }
 
 func TestUnseenAFKFolderLeavesNoHalfMadeWorktree(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	require.NoError(t, os.WriteFile(filepath.Join(repo, ".git", "broken.cfg"), []byte("["), 0o644))
 	git(t, repo, "config", "includeIf.onbranch:feat/**.path", "broken.cfg")
@@ -270,6 +280,7 @@ func TestUnseenAFKFolderLeavesNoHalfMadeWorktree(t *testing.T) {
 }
 
 func TestUnseenAFKFolderStartsFromLocalDefaultUntilSeen(t *testing.T) {
+	t.Parallel()
 	bare := bareOrigin(t)
 	repo := cloneOf(t, bare)
 	tip := git(t, repo, "rev-parse", "main")
@@ -300,6 +311,7 @@ func TestUnseenAFKFolderStartsFromLocalDefaultUntilSeen(t *testing.T) {
 }
 
 func TestUnseenAFKFolderRefusesSwitchAndPlainRemoveUntilSeen(t *testing.T) {
+	t.Parallel()
 	repo := committedRepo(t)
 	git(t, repo, "branch", "feat")
 	wt := filepath.Join(repo, ".worktrees", "wt")
