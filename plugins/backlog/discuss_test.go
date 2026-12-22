@@ -19,15 +19,18 @@ import (
 
 const talkHeld = "is in a discussion with Claude: open it, or end it first"
 
+var talkManifest = strings.NewReplacer(
+	`{"id":"agents.new",`, `{"id":"agents.discussion-set","title":"Set","hidden":true},{"id":"agents.discussion-end","title":"End","hidden":true},{"id":"agents.new",`,
+	`"agents.reveal":null,`, `"agents.reveal":null,"agents.discussion-set":null,"agents.discussion-end":{"rules":"Finish rules."},`,
+).Replace(agentsManifest)
+
 type talkEnv struct {
 	env
 	manifest string
 }
 
 func newTalkEnv(t *testing.T) talkEnv {
-	manifest := strings.Replace(agentsManifest, `{"id":"agents.new",`, `{"id":"agents.discussion-set","title":"Set","hidden":true},{"id":"agents.discussion-end","title":"End","hidden":true},{"id":"agents.new",`, 1)
-	manifest = strings.Replace(manifest, `"agents.reveal":null,`, `"agents.reveal":null,"agents.discussion-set":null,"agents.discussion-end":{"rules":"Finish rules."},`, 1)
-	dir := testutil.EchoPluginDirAs(t, manifest)
+	dir := testutil.EchoPluginDirAs(t, talkManifest)
 	e := talkEnv{env: newEnv(t, dir), manifest: filepath.Join(dir, "agents", "plugin.json")}
 	e.sessions(map[string]any{"id": "agt_new", "status": "idle"})
 	return e

@@ -57,6 +57,23 @@ type RoleId "a role of a board: 1 to 40 of A-Z a-z 0-9 - _": identifier like Tex
 type RunId "one run of agent work the Factory started: fs_ and 16 hex digits": identifier like Text
 
 value CardState: queued | working | asks_you | waits_for_approval | waits_for_limit | blocked | cap_reached | done | wont_do
+value CardEnd
+  "how a card ended, as the backlog task it was made of says it": returned | done | wont_do | deleted
+value CardNews "a card that was made of a task" {
+  task: TaskNumber
+  card: CardId
+  number: Count
+  board: BoardId
+  title: Text "of the board"
+  state: Text?
+  branch: BranchName?
+  working: Flag
+  needs_you: Flag
+  opened: Time? "when the user brought it back"
+  ended: CardEnd?
+  reason: Text?
+  commit: CommitId?
+}
 value ColumnKind: needs_you | backlog | progress | blocked_column | merge | done_column | archive
 value AddressKind: human | teammate | bare_model | outside_session | cron_job | trigger_job
 value Address "who decides or did something" {

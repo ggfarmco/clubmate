@@ -43,6 +43,9 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
     started_by: SessionId? "started outside the tree of its starter"
     handoff_from: SessionId?; handoff_to: SessionId?
     run: Text? "the graph run it is a node of"; card: Text? "the Factory card it runs a step of"
+    discusses: TaskNumber?
+      "it talks about this backlog task: it changes no file, lands nothing, starts no session"
+    agreed_at: Time? "when it wrote the agreed text of the task last"
     card_lands: Flag [default no] "the Factory told it to land"; cron_job: Text?; trigger: Text?
 
     state: SessionState; turns: Count [default 0]
@@ -118,7 +121,8 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
     prompt: Text?, title: Text?, model: Text?, effort: Text?,
     kind: Text? "what the task is, from an agent", size: Text?,
     notify: NotifyPolicy?, finish: Finish?, afk: Flag?, background: Flag [default no],
-    card: Text?, cron_job: Text?, trigger: Text?
+    card: Text?, cron_job: Text?, trigger: Text?,
+    discuss: TaskNumber? "only the backlog plugin"
   ): Started by user, agent, plugin {
     let by = caller.session
     let as_user = by = none
@@ -126,6 +130,8 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
     reject origin_only if cron_job != none and caller.plugin != PluginId("cron")
     reject origin_only if trigger != none and caller.plugin != PluginId("triggers")
     reject origin_only if card != none and caller.plugin != PluginId("factory")
+    reject only_discusses if any(o in Session: o.id = by and o.discusses != none)
+    reject origin_only if discuss != none and (caller.plugin != PluginId("backlog") or by != none)
     reject user_only if finish != none and not as_user
     reject user_only if worktree != none and not as_user
       and (by != none or caller.plugin not in (PluginId("factory"), PluginId("memory")))
@@ -151,7 +157,7 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
       id = new SessionId; workspace; worktree = folder; new_branch = branch; agent = chosen
       title = if title != none then title else ""; title_set = title != none
       parent = if child then by else none; above = if child then starter.above else ()
-      started_by = if child then none else by; card; cron_job; trigger
+      started_by = if child then none else by; card; cron_job; trigger; discusses = discuss
       finish = if finish != none then finish else if value = merge then merge else ask
       handoff_when = context
       afk = (afk = yes); afk_by = if afk = yes then by else none
@@ -193,12 +199,30 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
     return title = s.title
   }
 
-  [partial("only the backlog plugin: when the agreed text was written last, and the ways the user can go on")]
-  command discussion_set(session: Session, updated: Time?, ways: list of Text) by plugin {}
+  [partial("`ways`: how the user can go on, as buttons in the chat")]
+  command discussion_set(session: Session, updated: Time?, ways: list of Text) by plugin {
+    reject origin_only unless caller.plugin = PluginId("backlog") and caller.session = none
+    reject not_discussing if session.discusses = none or session is closed
+    set session.agreed_at = updated
+    emit agents.changed(workspace = session.workspace, session = session.id, what = status,
+      state = session.state)
+  }
 
-  [partial("only the backlog plugin: with `start` the work begins in the session and its file edits open;"
-      "without it the session closes with its children")]
-  command discussion_end(session: Session, start: Flag [default no], prompt: Text?) by plugin {}
+  [partial("the answer has the rules for the end of the work; the mode of the session goes back too")]
+  command discussion_end(
+    session: Session, start: Flag [default no] "the work begins here, its file edits open", prompt: Text?
+  ) "without `start` the session closes with its children" by plugin {
+    reject origin_only unless caller.plugin = PluginId("backlog") and caller.session = none
+    if start {
+      reject closed if session is closed
+      if session.discusses != none {
+        set session.discusses = none
+        ask Turns.first_prompt(session.id, prompt, none) if prompt != none
+      }
+    } else {
+      do close_tree(session)
+    }
+  }
 
   [partial("on: each agent at work in the tree that had no AFK is told in its turn")]
   command afk(session: SessionId?, on: Flag) by user, agent {

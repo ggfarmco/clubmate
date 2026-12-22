@@ -72,11 +72,13 @@ A path of `code at` or `docs at` that does not exist, and a section that a docum
 [plugins/backlog_scenarios.roots2](plugins/backlog_scenarios.roots2) shows the rules of Backlog on examples: `given`
 a start, `when` somebody asks, `then` what must be true. They run twice. `roots-next check` runs them on the model.
 `TestModelScenarios` in `plugins/backlog` runs the same steps on the real plugin, once as an MCP tool and once as `cm`
-from an agent's shell, and compares each answer and each event with what the model predicts. It reads
-`plugins/backlog/testdata/scenarios.json`, so it needs no `roots-next`; write that file again after a change of the
-scenarios or of the module. When the two differ, one of them is wrong: decide which, then change it.
+from an agent's shell, and compares each answer, each event and each request to Agents and Factory with what the model
+predicts. It reads `plugins/backlog/testdata/scenarios.json`, so it needs no `roots-next`; write that file again after a
+change of the scenarios or of the module. When the two differ, one of them is wrong: decide which, then change it.
 
 They are examples, not a proof. A rule with no scenario is not compared, and two requests at once cannot be shown.
+A list of cards that comes from Factory changes one task at most: the plugin does not promise the order of the events of
+several tasks.
 
 ## Write a module
 

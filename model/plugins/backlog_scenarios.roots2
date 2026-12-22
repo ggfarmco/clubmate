@@ -3,7 +3,12 @@ scenarios for Backlog "who may take, give back and end a task" {
   given maria is user
   given ann is agent(session = new SessionId)
   given bob is agent(session = new SessionId)
+  given factory is plugin(plugin = PluginId("factory"))
+  given board: BoardId
   given AgentList.look answers live
+  given Agents.discussion_set answers done
+  given Agents.discussion_end answers done
+  given Cards.card_end answers done
 
   scenario "a task the user adds waits as todo" {
     when maria asks add(workspace, title = "Fix the link")
@@ -160,5 +165,268 @@ scenarios for Backlog "who may take, give back and end a task" {
     when bob asks takeback(workspace, id = task.id)
     then rejected forbidden
     then emits nothing
+  }
+
+  scenario "the session of a discussion starts the work only after it wrote the agreed text" {
+    given maria asks add(workspace, title = "Fix the link", description = "Old words") as task
+    given Agents.new answers done(session = ann.session)
+    given maria asks discuss(workspace, id = task.id, full_prompt = "Talk", branch = "backlog/1")
+    when ann asks claim(workspace, id = task.id)
+    then rejected not_agreed
+    then emits nothing
+    when ann asks update(workspace, id = task.id, description = "New words")
+    then rejected use_agreed
+    when ann asks update(workspace, id = task.id, agreed = "Use a map")
+    then status = todo and claimed_by = none
+    when ann asks claim(workspace, id = task.id)
+    then status = in_progress and claimed_by = Owner(kind = agent_session, session = ann.session)
+    then asks Agents.discussion_end(session = ann.session)
+    when maria asks get(workspace, id = task.id)
+    then discussion = none
+  }
+
+  scenario "in a discussion another agent can add a note, but cannot take the task, end it or write the agreed text" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given Agents.new answers done(session = ann.session)
+    given maria asks discuss(workspace, id = task.id, full_prompt = "Talk", branch = "backlog/1")
+    given ann asks update(workspace, id = task.id, agreed = "Use a map")
+    when bob asks claim(workspace, id = task.id)
+    then rejected in_discussion
+    when bob asks release(workspace, id = task.id)
+    then rejected in_discussion
+    when bob asks done(workspace, id = task.id)
+    then rejected in_discussion
+    when bob asks close(workspace, id = task.id, reason = "obsolete", joined = "Won't do: obsolete")
+    then rejected in_discussion
+    when bob asks update(workspace, id = task.id, status = not_now)
+    then rejected in_discussion
+    when bob asks update(workspace, id = task.id, agreed = "Use a list")
+    then rejected agreed_not_yours
+    then emits nothing
+    when bob asks update(workspace, id = task.id, note = "See the log")
+    then status = todo
+    when maria asks get(workspace, id = task.id)
+    then note = "See the log" and agreed = "Use a map" and discussion != none
+  }
+
+  scenario "a discussion goes on when the user moves the task between idea and todo, and ends when the user parks it" {
+    given maria asks add(workspace, title = "Fix the link", status = idea) as task
+    given Agents.new answers done(session = ann.session)
+    given maria asks discuss(workspace, id = task.id, full_prompt = "Talk", branch = "backlog/1")
+    when ann asks update(workspace, id = task.id, status = todo)
+    then rejected only_user_moves
+    given maria asks update(workspace, id = task.id, status = todo)
+    when maria asks get(workspace, id = task.id)
+    then status = todo and discussion != none
+    given maria asks update(workspace, id = task.id, status = idea)
+    when maria asks get(workspace, id = task.id)
+    then status = idea and discussion != none
+    when maria asks update(workspace, id = task.id, status = not_now)
+    then status = not_now
+    then asks Agents.discussion_end(session = ann.session)
+    when maria asks get(workspace, id = task.id)
+    then discussion = none
+  }
+
+  scenario "a task is free again in its old status when the session of its discussion closes" {
+    given maria asks add(workspace, title = "Fix the link", status = idea) as task
+    given Agents.new answers done(session = ann.session)
+    given maria asks discuss(workspace, id = task.id, full_prompt = "Talk", branch = "backlog/1")
+    when Agents.agents.changed(workspace, session = ann.session, what = status, state = closed) happens
+    when maria asks get(workspace, id = task.id)
+    then status = idea and claimed_by = none and discussion = none
+    when bob asks claim(workspace, id = task.id)
+    then status = in_progress and claimed_by = Owner(kind = agent_session, session = bob.session)
+  }
+
+  scenario "Keep in backlog frees the task as it was, and Start work here gives it to the session that discussed it" {
+    given maria asks add(workspace, title = "Fix the link", description = "Old words", status = idea) as task
+    given Agents.new answers done(session = ann.session)
+    given maria asks discuss(workspace, id = task.id, full_prompt = "Talk", branch = "backlog/1")
+    when maria asks keep(workspace, id = task.id)
+    then status = idea and claimed_by = none
+    then asks Agents.discussion_end(session = ann.session)
+    when maria asks get(workspace, id = task.id)
+    then discussion = none and description = "Old words"
+    given Agents.new answers done(session = bob.session)
+    given maria asks discuss(workspace, id = task.id, full_prompt = "Talk again", branch = "backlog/1")
+    given bob asks update(workspace, id = task.id, agreed = "Use a map")
+    given maria asks work_here(workspace, id = task.id, work_prompt = "Start")
+    when maria asks get(workspace, id = task.id)
+    then status = in_progress and discussion = none
+    then claimed_by = Owner(kind = agent_session, session = bob.session)
+    when ann asks claim(workspace, id = task.id)
+    then rejected claimed_by_other
+    when Agents.agents.changed(workspace, session = bob.session, what = status, state = closed) happens
+    when maria asks get(workspace, id = task.id)
+    then status = idea
+  }
+
+  scenario "an agent can change the text of a task on a board, but cannot take it, give it back or end it" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given card: CardId
+    given Cards.card_from_backlog answers done(card, number = 3, title = "Board", state = "Analyst")
+    given maria asks send(workspace, id = task.id, board)
+    when ann asks claim(workspace, id = task.id)
+    then rejected on_a_board
+    when ann asks release(workspace, id = task.id)
+    then rejected on_a_board
+    when ann asks done(workspace, id = task.id)
+    then rejected on_a_board
+    when ann asks close(workspace, id = task.id, reason = "obsolete", joined = "Won't do: obsolete")
+    then rejected on_a_board
+    when ann asks update(workspace, id = task.id, status = todo)
+    then rejected on_a_board
+    then emits nothing
+    when ann asks update(workspace, id = task.id, title = "Fix both links", priority = high)
+    then status = in_progress and title = "Fix both links" and priority = high
+    when maria asks get(workspace, id = task.id)
+    then board != none
+  }
+
+  scenario "a task that the user returns from a board gets the status from before the send, and its card ends" {
+    given maria asks add(workspace, title = "Fix the link", status = not_now) as task
+    given card: CardId
+    given Cards.card_from_backlog answers done(card, number = 3, title = "Board", state = "Analyst")
+    given maria asks send(workspace, id = task.id, board)
+    when maria asks get(workspace, id = task.id)
+    then status = in_progress and board != none
+    when maria asks return(workspace, id = task.id)
+    then status = not_now and claimed_by = none
+    then asks Cards.card_end(card, why = returned)
+    when maria asks get(workspace, id = task.id)
+    then board = none
+  }
+
+  scenario "a card that is done, or that will not be done, ends its task in the same way" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given maria asks add(workspace, title = "Rewrite the bus") as other
+    given card: CardId
+    given Cards.card_from_backlog answers done(card, number = 3, title = "Board", state = "Analyst")
+    given maria asks send(workspace, id = task.id, board)
+    given card2: CardId
+    given Cards.card_from_backlog answers done(card = card2, number = 4, title = "Board", state = "Analyst")
+    given maria asks send(workspace, id = other.id, board)
+    given 1 minutes pass
+    given factory asks board_sync(workspace, epoch = 1, seq = 1, asOf = now, boards = (board),
+      cards = (CardNews(task = task.id, card, number = 3, board, title = "Board",
+        working = no, needs_you = no, ended = done, commit = CommitId("abc123def")),
+        CardNews(task = other.id, card = card2, number = 4, board, title = "Board",
+        state = "Analyst", working = no, needs_you = no)),
+      noted = "Done on board Board as #3, abc123def")
+    when maria asks get(workspace, id = task.id)
+    then status = done and board = none and note = "Done on board Board as #3, abc123def"
+    when maria asks get(workspace, id = other.id)
+    then status = in_progress and board != none and note = none
+    given 1 minutes pass
+    given factory asks board_sync(workspace, epoch = 1, seq = 2, asOf = now, boards = (board),
+      cards = (CardNews(task = other.id, card = card2, number = 4, board, title = "Board",
+        working = no, needs_you = no, ended = wont_do, reason = "too big")),
+      noted = "Won't do: too big")
+    when maria asks get(workspace, id = other.id)
+    then status = wont_do and board = none and note = "Won't do: too big"
+  }
+
+  scenario "news of the Factory that is older than the last news changes nothing" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given card: CardId
+    given Cards.card_from_backlog answers done(card, number = 3, title = "Board", state = "Analyst")
+    given maria asks send(workspace, id = task.id, board)
+    given 1 minutes pass
+    given factory asks board_sync(workspace, epoch = 2, seq = 5, asOf = now, boards = (board),
+      cards = (CardNews(task = task.id, card, number = 3, board, title = "Board",
+        state = "Developer", working = yes, needs_you = no)), noted = "")
+    given 1 minutes pass
+    when factory asks board_sync(workspace, epoch = 2, seq = 4, asOf = now, boards = (board),
+      cards = (CardNews(task = task.id, card, number = 3, board, title = "Board",
+        working = no, needs_you = no, ended = done, commit = CommitId("abc123def"))),
+      noted = "Done on board Board as #3, abc123def")
+    then emits nothing
+    when factory asks board_sync(workspace, epoch = 1, seq = 9, asOf = now, boards = (board),
+      cards = (CardNews(task = task.id, card, number = 3, board, title = "Board",
+        working = no, needs_you = no, ended = done, commit = CommitId("abc123def"))),
+      noted = "Done on board Board as #3, abc123def")
+    then emits nothing
+    when maria asks get(workspace, id = task.id)
+    then status = in_progress and note = none and board != none and board.state = "Developer"
+  }
+
+  scenario "a card whose end the Factory did not hear is told again and does not take the task back" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given card: CardId
+    given Cards.card_from_backlog answers done(card, number = 3, title = "Board", state = "Analyst")
+    given maria asks send(workspace, id = task.id, board)
+    given Cards.card_end answers no answer
+    when maria asks return(workspace, id = task.id)
+    then status = todo
+    given 1 minutes pass
+    when factory asks board_sync(workspace, epoch = 1, seq = 1, asOf = now, boards = (board),
+      cards = (CardNews(task = task.id, card, number = 3, board, title = "Board",
+        state = "Developer", working = yes, needs_you = no)), noted = "")
+    then any(e in ends: e.card = card and e.why = returned)
+    when maria asks get(workspace, id = task.id)
+    then status = todo and claimed_by = none and board = none
+    given 1 minutes pass
+    given factory asks board_sync(workspace, epoch = 1, seq = 2, asOf = now, boards = (board),
+      cards = (CardNews(task = task.id, card, number = 3, board, title = "Board",
+        working = no, needs_you = no, ended = done, commit = CommitId("abc123def"))),
+      noted = "Card #3 on Board landed as abc123def")
+    when maria asks get(workspace, id = task.id)
+    then status = todo and note = "Card #3 on Board landed as abc123def"
+  }
+
+  scenario "a send ends the discussion of the task, and Done by the user ends the card" {
+    given maria asks add(workspace, title = "Fix the link", status = idea) as task
+    given Agents.new answers done(session = ann.session)
+    given maria asks discuss(workspace, id = task.id, full_prompt = "Talk", branch = "backlog/1")
+    given card: CardId
+    given Cards.card_from_backlog answers done(card, number = 3, title = "Board", state = "Analyst")
+    when maria asks send(workspace, id = task.id, board)
+    then asks Agents.discussion_end(session = ann.session)
+    when maria asks start(workspace, id = task.id, full_prompt = "Fix it", branch = "backlog/1")
+    then rejected on_a_board
+    when maria asks done(workspace, id = task.id)
+    then status = done
+    then asks Cards.card_end(card, why = done)
+    when maria asks get(workspace, id = task.id)
+    then board = none and discussion = none
+  }
+
+  scenario "a card that the user brought back takes its task again, and a card that is gone gives it back" {
+    given maria asks add(workspace, title = "Fix the link", status = idea) as task
+    given card: CardId
+    given Cards.card_from_backlog answers done(card, number = 3, title = "Board", state = "Analyst")
+    given maria asks send(workspace, id = task.id, board)
+    given maria asks takeback(workspace, id = task.id)
+    given Agents.new answers done(session = ann.session)
+    given maria asks discuss(workspace, id = task.id, full_prompt = "Talk", branch = "backlog/1")
+    given 1 minutes pass
+    when factory asks board_sync(workspace, epoch = 1, seq = 1, asOf = now, boards = (board),
+      cards = (CardNews(task = task.id, card, number = 3, board, title = "Board",
+        state = "Developer", working = yes, needs_you = no, opened = now)), noted = "")
+    then emits backlog.changed(id = task.id, kind = claimed)
+    when maria asks get(workspace, id = task.id)
+    then status = in_progress and board != none and discussion = none
+    given 1 minutes pass
+    when factory asks board_sync(workspace, epoch = 1, seq = 2, asOf = now, boards = (board), cards = (),
+      noted = "")
+    then emits backlog.changed(id = task.id, kind = released)
+    when maria asks get(workspace, id = task.id)
+    then status = idea and board = none
+  }
+
+  scenario "an open card does not take its task from a live session, only from a closed one" {
+    given maria asks add(workspace, title = "Fix the link") as task
+    given ann asks claim(workspace, id = task.id)
+    given card: CardId
+    when factory asks board_sync(workspace, epoch = 1, seq = 1, asOf = now, boards = (board),
+      cards = (CardNews(task = task.id, card, number = 3, board, title = "Board",
+        state = "Developer", working = yes, needs_you = no)), noted = "")
+    then emits nothing
+    given AgentList.look answers gone
+    when factory asks board_sync(workspace, epoch = 1, seq = 2, asOf = now, boards = (board),
+      cards = (CardNews(task = task.id, card, number = 3, board, title = "Board",
+        state = "Developer", working = yes, needs_you = no)), noted = "")
+    then emits backlog.changed(id = task.id, kind = claimed)
   }
 }

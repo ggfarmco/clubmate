@@ -6,12 +6,14 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 type countingKV struct {
@@ -208,4 +210,45 @@ func TestATaskThatIsStartingCannotBeClaimed(t *testing.T) {
 	_, err = b.claimCmd(t.Context(), pluginsdk.CommandRun{WorkspaceID: "ws", Agent: true}, commandArgs{ID: tk.ID, Owner: "codex-1"})
 
 	assert.ErrorContains(t, err, "already getting an agent or a card")
+}
+
+type returningKV struct {
+	*countingKV
+	afterEnds func()
+}
+
+func (k *returningKV) StorageList(ctx context.Context, prefix string) ([]string, error) {
+	keys, err := k.countingKV.StorageList(ctx, prefix)
+	if back := k.afterEnds; back != nil && strings.HasPrefix(prefix, "end/") {
+		k.afterEnds = nil
+		back()
+	}
+	return keys, err
+}
+
+func TestATaskReturnedDuringASyncStaysReturned(t *testing.T) {
+	kv := &returningKV{countingKV: &countingKV{data: map[string][]byte{}}}
+	b := newBacklog()
+	b.store.h = kv
+	card := backlogapi.Card{Board: "fb_1", Card: "fc_1", Number: 3}
+	tk := Task{Title: "work", Status: statusIdea}
+	tk.toBoard(boardCardOf(card, time.Now().Add(-time.Minute)))
+	tk, _, err := b.store.add(t.Context(), "ws", tk)
+	require.NoError(t, err)
+	card.Task = tk.ID
+	kv.afterEnds = func() {
+		_, _, err := b.store.mutate(t.Context(), "ws", tk.ID, "", func(t *Task) error {
+			t.leaveBoard(t.home(), whyReturned)
+			return b.store.setEnd(context.Background(), "ws", backlogapi.End{Card: card.Card, Why: backlogapi.WhyReturned, At: time.Now()})
+		})
+		require.NoError(t, err)
+	}
+
+	_, _, err = b.applySync(t.Context(), "ws", backlogapi.SyncArgs{AsOf: time.Now(), Cards: []backlogapi.Card{card}})
+
+	require.NoError(t, err)
+	got, err := b.store.get(t.Context(), "ws", tk.ID)
+	require.NoError(t, err)
+	assert.Nil(t, got.Board)
+	assert.Equal(t, statusIdea, got.Status)
 }

@@ -23,7 +23,11 @@ func newBoardEnv(t *testing.T) env {
 }
 
 func newBoardEnvWith(t *testing.T, agents string) env {
-	e := newEnv(t, testutil.EchoPluginDirAs(t, agents), testutil.EchoPluginDirAs(t, boardFactoryManifest))
+	return newFactoryEnv(t, testutil.EchoPluginDirAs(t, agents), testutil.EchoPluginDirAs(t, boardFactoryManifest))
+}
+
+func newFactoryEnv(t *testing.T, dirs ...string) env {
+	e := newEnv(t, dirs...)
 	testutil.Eventually(t, func() bool {
 		return e.h.PluginCall(t, "factory", "command.run", map[string]any{"id": "backlog.list", "workspaceId": e.p, "args": map[string]any{}}) == nil
 	}, 10*time.Second)

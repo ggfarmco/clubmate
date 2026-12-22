@@ -14,8 +14,6 @@ module WayToMain "how a finished card's branch gets to the base, and how it is t
     waits: Text? "why the landing waits"
     commit: CommitId?
     at: Time?
-    task_closed: Flag [default no] "its backlog task"
-    close_tries: Count [default 0]
     revert_run: RunId?
     reverted: Flag [default no]
   }
@@ -108,28 +106,9 @@ module WayToMain "how a finished card's branch gets to the base, and how it is t
     ask Executor.land(run, into)
   }
 
-  block close_task(landing: Landing) "the card came from the Backlog: its task is done" {
-    ask Cards.read(landing.card) {
-      done(workspace, backlog) goes on
-    }
-    if backlog = none {
-      set landing.task_closed = yes
-    } else {
-      ask Backlog.done(workspace, id = backlog, owner = "factory",
-          note = "Done on a board, with the card and the commit") [within 5 seconds, once] {
-        done { set landing.task_closed = yes }
-        no answer { set landing.close_tries = landing.close_tries + 1 }
-      }
-    }
-  }
-
   policy land {
     every 30 seconds {
       for each l in Landing where not landing.asked and landing.commit = none { do run_to_land(l.card) }
-      for each l in Landing where landing.commit != none and not landing.task_closed
-          and landing.close_tries < 3 {
-        do close_task(l)
-      }
     }
     whenever Cards.card.queued(card) happens { do run_to_land(card) }
     whenever Executor.run.landed(card, run, commit) happens {
@@ -171,8 +150,17 @@ module WayToMain "how a finished card's branch gets to the base, and how it is t
   block landed(card: CardId, commit: CommitId)
       "also a branch the user landed by hand, when its card is on the step of the final gate" {
     ask Cards.read(card) {
-      done(board, workspace, step, is_open) goes on
+      done(board, workspace, step, status, is_open) goes on
     }
+    if status = wont_do {
+      ask Cards.landed_late(card, commit)
+    } else {
+      do landed_open(card, commit, board, workspace, step, is_open)
+    }
+  }
+
+  block landed_open(card: CardId, commit: CommitId, board: BoardId, workspace: WorkspaceId, step: StepId,
+      is_open: Flag) {
     ask Boards.read(board) {
       done(setup) goes on
     }
@@ -187,7 +175,6 @@ module WayToMain "how a finished card's branch gets to the base, and how it is t
       set landing.at = now
       ask CardGates.drop(card)
       ask Cards.landed(card, commit)
-      do close_task(landing)
     }
   }
 

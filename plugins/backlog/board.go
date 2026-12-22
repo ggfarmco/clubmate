@@ -134,7 +134,7 @@ func (b *backlog) applySync(ctx context.Context, ws string, args backlogapi.Sync
 	for _, c := range args.Cards {
 		seen[c.Card] = true
 		if end, ok := ends[c.Card]; ok {
-			if c.Ended == "" && !c.Opened.After(end.At) {
+			if c.Ended == "" && holds(end, c) {
 				reply.Ends = append(reply.Ends, end)
 				continue
 			}
@@ -204,7 +204,11 @@ func (b *backlog) applyCard(ctx context.Context, ws string, known Task, c backlo
 		case c.Ended != "":
 			t.Note = withLine(t.Note, landedLine(c))
 		default:
-			if b.store.busy(ws, t.ID) || b.placeable(ctx, ws, t) != nil {
+			ended, err := b.store.ended(ctx, ws, c)
+			if err != nil {
+				return err
+			}
+			if ended || b.store.busy(ws, t.ID) || b.placeable(ctx, ws, t) != nil {
 				return errUnchanged
 			}
 			t.toBoard(boardCardOf(c, asOf))

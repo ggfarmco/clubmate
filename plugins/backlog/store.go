@@ -153,6 +153,16 @@ func (s *store) ends(ctx context.Context, workspaceID string) (map[string]backlo
 	return out, nil
 }
 
+func (s *store) ended(ctx context.Context, workspaceID string, c backlogapi.Card) (bool, error) {
+	var end backlogapi.End
+	ok, err := s.h.StorageGet(ctx, endPrefix(workspaceID)+c.Card, &end)
+	return ok && holds(end, c), err
+}
+
+func holds(end backlogapi.End, c backlogapi.Card) bool {
+	return !c.Opened.After(end.At)
+}
+
 func (s *store) setEnd(ctx context.Context, workspaceID string, end backlogapi.End) error {
 	return s.h.StorageSet(ctx, endPrefix(workspaceID)+end.Card, end)
 }

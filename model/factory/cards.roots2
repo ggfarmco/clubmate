@@ -8,6 +8,9 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
 
   value Listed { cards: list of CardId }
   value Added { card: CardId }
+  value Placed "the card as the Backlog keeps it on the task" {
+    card: CardId; number: Count; title: Text "of the board"; state: Text?
+  }
   value Latest { card: CardId? }
   value Waiting "the cards of the morning list" {
     waits: list of CardId
@@ -45,7 +48,21 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     updated: Time
     brought_by: Address
     branch: BranchName = unstated "`factory/<number>-<title>`; its code steps work there"
+    board_title: Text = unstated "of its board"
+    words: Text = unstated "the state line: the role and what it does or waits for, or that the board is off"
+    ended: CardEnd? "how a card that is not open any more ended"
+    end_reason: Text?
+    opened: Time? "when the user brought it back"
+    commit: CommitId? "it landed as this one"
+    settled: Flag [default no] "its backlog task has the end"
     is_open: Flag = not (status in (done, wont_do))
+    needs_you: Flag = status in (asks_you, waits_for_approval)
+    in_news: Flag = backlog != none and (is_open or not settled) "the Backlog is told of it"
+  }
+
+  record Telling "what the Backlog was told; kept in memory only" [one] {
+    epoch: Count [default 0] "the start of the Factory"
+    seq: Count [default 0]
   }
 
   record Numbers "card numbers run per workspace" {
@@ -153,6 +170,8 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
   [partial("each gate on the main route that the move passes by gets the mark `skipped by hand`")]
   command move(card: Card, step: StepId, why: Text?): Card
       "Move a card: to any step of its board, also one no move leads to; it uses no round" by user {
+    let was_over = not card.is_open
+    do need_free_task(card) if card.status = wont_do and card.backlog != none and card.ended != deleted
     ask Boards.read(card.board) { done(setup) goes on }
     let target = first(s in setup.steps: s.id = step)
     reject unknown_step if target = none
@@ -161,6 +180,7 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     ask StepRuns.release(card.id)
     do go_to(card, target, setup, any(m in setup.moves: m.source = card.step and m.target = step and m.back),
       why)
+    do reopened(card) if was_over and card.is_open
     if target.gate != none and target.gate.final {
       ask WayToMain.go(card.id, gateless = no)
     }
@@ -175,31 +195,48 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     set card.text = text if text != none
     set card.priority = priority if priority != none
     set card.updated = now
-    do give_up(card) if wontDo = yes and card.status != wont_do
+    do give_up(card, wont_do) if wontDo = yes and card.status != wont_do
     if wontDo = no and card.status = wont_do {
+      do need_free_task(card) if card.backlog != none and card.ended != deleted
+      do reopened(card)
       set card.status = queued
       emit card.queued(card = card.id)
     }
   }
 
-  command give_up_card(card: Card) {
-    do give_up(card)
+  block reopened(card: Card) "the user brings back a card that was over" {
+    set card.ended = none
+    set card.end_reason = none
+    set card.settled = no
+    set card.opened = now
   }
 
-  block give_up(card: Card) {
+  block need_free_task(card: Card) "the task of the card did not end and nobody else works on it" {
+    let task = card.backlog
+    let workspace = card.workspace
+    reject already_a_card if any(c in Card: c.workspace = workspace and c.backlog = task and c.is_open)
+    ask Backlog.get(workspace, task) [within 5 seconds, once] {
+      done(status, claimed_by) goes on
+      no answer { reject unavailable }
+    }
+    reject task_closed if status in (done, wont_do)
+    reject task_taken if claimed_by != none and claimed_by.kind != you
+  }
+
+  command give_up_card(card: Card) {
+    do give_up(card, wont_do)
+  }
+
+  block give_up(card: Card, why: CardEnd, reason: Text?) {
     set card.status = wont_do
+    set card.ended = why
+    set card.end_reason = reason
+    set card.settled = no
     set card.ask = none
     ask CardGates.drop(card.id)
     ask StepRuns.release(card.id)
     ask Threads.mark(card.id, "won't do")
     emit card.done(card = card.id, wont_do = yes)
-    let task = card.backlog
-    if task != none {
-      ask Backlog.close(card.workspace, id = task, owner = "factory",
-          reason = "Won't do on a board") [within 5 seconds, once] {
-        done, no answer { change nothing }
-      }
-    }
   }
 
   command idea(
@@ -251,8 +288,9 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     set card.updated = now
   }
 
-  command card_from_backlog(workspace: WorkspaceId, task: TaskNumber,
-      board: BoardId): Added "Send a backlog task to a board" by user, plugin {
+  [partial("the text also has the note, the links and the attachments of the task, each cut to a length")]
+  command card_from_backlog(workspace: WorkspaceId, task: TaskNumber, board: BoardId): Placed
+      "Send a backlog task to a board" by user, plugin {
     reject forbidden unless caller.plugin = none or caller.plugin = PluginId("backlog")
       or caller.plugin = PluginId("remote")
     ask Boards.read(board) { done(setup) goes on }
@@ -269,17 +307,50 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     do add_card(fresh, workspace, board, first_step.id, title, description)
     let added = Card of fresh
     set added.backlog = task
-    let sent = "Sent to a board as a card"
-    [inherited("the note names the board and the number, and stands below the old one")]
-    ask Backlog.update(workspace, id = task, note = sent) [within 5 seconds, once] {
-      done, no answer { change nothing }
-    }
-    return card = fresh
+    return card = fresh, number = added.number, title = added.board_title, state = added.words
   }
 
-  [partial("a backlog task left its board: the card will not be done, its sessions stop, and it asks nothing"
-      "more")]
-  command card_end(card: Card, why: Text, reason: Text?, at: Time?) by plugin {}
+  [partial("the reason goes into the card's log, and a card that ended this way gets no retro")]
+  command card_end(card: Card, why: CardEnd, reason: Text?, at: Time?)
+      "the task of the card left it; its sessions stop, also after a restart" by plugin {
+    reject forbidden unless caller.plugin = PluginId("backlog")
+    [inherited("an end from before the card was made or brought back changes nothing")]
+    ignore if not card.is_open or at != none and card.opened != none and card.opened > at
+    do give_up(card, why, reason)
+  }
+
+  [partial("a list that did not change is told again only every 15 to 30 seconds; after an error the next try"
+      "comes after 15 seconds")]
+  policy tell_backlog "the tasks of the Backlog follow their cards" {
+    whenever FactoryPlugin starts { set Telling.epoch = Telling.epoch + 1 }
+    every 15 seconds { for each n in Numbers { do tell(n.workspace) } }
+    whenever Backlog.backlog.ready() happens { for each n in Numbers { do tell(n.workspace) } }
+  }
+
+  block tell(workspace: WorkspaceId) "an ended card stands in the list until the Backlog has its end" {
+    ask Boards.boards(workspace) { done(boards) goes on }
+    set Telling.seq = Telling.seq + 1
+    commit
+    let news = each(c in Card where c.workspace = workspace and c.in_news: CardNews(task = c.backlog,
+        card = c.id, number = c.number, board = c.board, title = c.board_title,
+        state = c.words, branch = c.branch, working = (c.status = working), needs_you = c.needs_you,
+        opened = c.opened, ended = c.ended, reason = c.end_reason, commit = c.commit))
+    ask Backlog.board_sync(workspace, epoch = Telling.epoch, seq = Telling.seq, asOf = now, boards = boards,
+        cards = news) [within 5 seconds, once] {
+      done(settled, ends) goes on
+      no answer { ignore }
+    }
+    for each id in settled {
+      let card = Card of id
+      if card != none and not card.is_open { set card.settled = yes }
+    }
+    for each e in ends {
+      let card = Card of e.card
+      if card != none and card.is_open and (card.opened = none or card.opened <= e.at) {
+        do give_up(card, e.why, e.reason)
+      }
+    }
+  }
 
   command reveal(
     workspace: WorkspaceId,
@@ -322,6 +393,8 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     ask WayToMain.forget(card.id)
     set card.step = target.id
     set card.status = if finished then done else queued
+    set card.ended = if finished then done else none
+    set card.settled = no
     set card.ask = none
     set card.waits = none
     set card.draft = no
@@ -365,10 +438,20 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     ask Threads.moved(card.id, card.step, way.target, none) if way != none
     set card.step = way.target if way != none
     set card.status = done
+    set card.ended = done
+    set card.commit = commit
+    set card.settled = no
     set card.ask = none
     set card.why = none
     set card.updated = now
     emit card.done(card = card.id, commit, wont_do = no)
+  }
+
+  command landed_late(card: Card, commit: CommitId)
+      "it had ended already: it stays so, its task gets the commit" {
+    ask Threads.mark(card.id, "landed after the card had ended")
+    set card.commit = commit
+    set card.settled = no
   }
 
   command outside_wake(card: Card) "a session that does not work on the card wakes an agent of it" {
@@ -399,4 +482,5 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
   storage factory_card_conditions stores Card.conditions
   storage factory_card_loops stores Card.loops
   storage factory_card_numbers stores Numbers
+  memory factory_telling stores Telling
 }

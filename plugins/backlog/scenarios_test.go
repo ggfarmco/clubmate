@@ -3,13 +3,16 @@ package main_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/bus"
@@ -32,8 +35,13 @@ type scenarioStep struct {
 	Caller  map[string]any `json:"caller"`
 	Command string         `json:"command"`
 	Args    map[string]any `json:"args"`
-	Answer  map[string]any `json:"answer"`
-	Emits   []struct {
+	Seconds int            `json:"seconds"`
+	Asks    []struct {
+		Of     string         `json:"of"`
+		Values map[string]any `json:"values"`
+	} `json:"asks"`
+	Answer map[string]any `json:"answer"`
+	Emits  []struct {
 		Values map[string]any `json:"values"`
 	} `json:"emits"`
 }
@@ -46,6 +54,10 @@ type stage struct {
 	stuck    *bool
 	mcp      bool
 	seq      int64
+	asked    int64
+	now      int
+	factory  string
+	cards    map[string]string
 	told     map[string]scenarioStep
 	sessions map[string]string
 	closed   map[string]bool
@@ -54,30 +66,58 @@ type stage struct {
 }
 
 var refusals = map[string]string{
-	"already_done":     "move it back with backlog_update",
-	"bad_option":       "invalid_params",
-	"claim_instead":    "set by backlog.claim",
-	"claimed_by_other": "pick another task|claimed by someone else",
-	"close_instead":    "set by backlog.close",
-	"forbidden":        "unknown command",
-	"link_to_itself":   "cannot link to itself",
-	"no_reason":        "reason must not be empty",
-	"not_claimable":    "cannot be claimed",
-	"not_claimed":      "task is not in progress",
-	"not_holder":       "only the owner, an ancestor",
-	"not_startable":    "cannot get an agent",
-	"not_taken":        "not owned by someone else",
-	"stale":            "changed since you saw it",
-	"task_not_found":   "task not found",
-	"title_empty":      "title must not be empty",
+	"agreed_not_yours":  "agreed is only for the agent session",
+	"already_done":      "move it back with backlog_update",
+	"bad_option":        "invalid_params",
+	"claim_instead":     "set by backlog.claim",
+	"claimed_by_other":  "pick another task|claimed by someone else|take it back first",
+	"close_instead":     "set by backlog.close",
+	"forbidden":         "unknown command",
+	"in_discussion":     "open it, or end it first",
+	"link_to_itself":    "cannot link to itself",
+	"no_reason":         "reason must not be empty",
+	"not_agreed":        "write the agreed result first",
+	"not_claimable":     "cannot be claimed",
+	"not_claimed":       "task is not in progress",
+	"not_holder":        "only the owner, an ancestor",
+	"not_discussable":   "can be discussed",
+	"not_in_discussion": "not in a discussion",
+	"not_on_a_board":    "not on a board",
+	"not_placeable":     "cannot go to a board",
+	"not_startable":     "cannot get an agent",
+	"not_taken":         "not owned by someone else",
+	"on_a_board":        "return it first",
+	"only_user_moves":   "the user moves it",
+	"stale":             "changed since you saw it",
+	"task_not_found":    "task not found",
+	"title_empty":       "title must not be empty",
+	"use_agreed":        "in a discussion pass agreed",
 }
 
 var wireWords = map[string]string{
 	"kind finished":    "done",
 	"why finished":     "done",
+	"why sent":         "sent to a board",
 	"why taken_back":   "taken back",
 	"why wont_be_done": "won't do",
 }
+
+var wireAsks = map[string]string{
+	"Agents.discussion_end":   "agents.discussion-end",
+	"Agents.discussion_set":   "agents.discussion-set",
+	"Agents.new":              "agents.new",
+	"Cards.card_end":          "factory.card-end",
+	"Cards.card_from_backlog": "factory.card-from-backlog",
+}
+
+var scenarioFactory = strings.NewReplacer(
+	`{"id":"factory.boards",`, `{"id":"factory.card-end","title":"End","hidden":true},{"id":"factory.boards",`,
+	`"echoResults":{`, `"echoResults":{"factory.card-end":null,`,
+).Replace(boardFactoryManifest)
+
+var askArgs = []string{"board", "card", "reason", "session", "start", "task", "why"}
+
+var agreedText = regexp.MustCompile(`(?s)^\*\*Agreed on [^*]+\*\*\n\n(.*?)(?:\n\n---\n\n(.*))?$`)
 
 func TestModelScenarios(t *testing.T) {
 	raw, err := os.ReadFile("testdata/scenarios.json")
@@ -86,11 +126,11 @@ func TestModelScenarios(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &all))
 	require.NotEmpty(t, all)
 
-	agents := testutil.EchoPluginDirAs(t, agentsManifest)
-	base := newEnv(t, agents)
+	agents, factory := testutil.EchoPluginDirAs(t, talkManifest), testutil.EchoPluginDirAs(t, scenarioFactory)
+	base := newFactoryEnv(t, agents, factory)
 	fence := base
 	fence.p = base.h.CreateWorkspace(t, "fence").ID
-	stuck := false
+	stuck, asked := false, int64(0)
 	for _, by := range []string{"mcp", "cm"} {
 		for _, sc := range all {
 			t.Run(by+"/"+sc.Name, func(t *testing.T) {
@@ -100,11 +140,14 @@ func TestModelScenarios(t *testing.T) {
 				require.NotEqual(t, "answers", sc.Steps[len(sc.Steps)-1].Kind, "scenarios.json is cut short")
 				s := &stage{
 					env: base, fence: fence, stuck: &stuck, mcp: by == "mcp", manifest: filepath.Join(agents, "agents", "plugin.json"),
+					factory: filepath.Join(factory, "factory", "plugin.json"), cards: map[string]string{},
 					told: map[string]scenarioStep{}, sessions: map[string]string{}, closed: map[string]bool{},
 					real: map[string]any{}, model: map[string]string{},
 				}
 				s.t, s.fence.t = t, t
 				s.p = base.h.CreateWorkspace(t, "scenario").ID
+				s.asked = asked
+				defer func() { asked = s.asked }()
 				for _, st := range sc.Steps {
 					if wrong := s.play(st); len(wrong) > 0 {
 						t.Fatalf("model/plugins/backlog_scenarios.roots2:%d, %s %s: %s (model/README.md § Scenarios)", st.Line, st.Who, st.Command, strings.Join(wrong, "; "))
@@ -120,10 +163,15 @@ func (s *stage) play(st scenarioStep) []string {
 	case "answers":
 		s.told[st.Of] = st
 		return nil
+	case "passes":
+		s.now += st.Seconds
+		return nil
 	case "asks":
-		return s.ask(st)
+		defer func() { s.now++ }()
+		return append(s.ask(st), s.asks(st)...)
 	case "happens":
-		return s.happen(st)
+		defer func() { s.now++ }()
+		return append(s.happen(st), s.asks(st)...)
 	}
 	return []string{"no way to run a step of kind " + st.Kind}
 }
@@ -133,10 +181,18 @@ func (s *stage) ask(st scenarioStep) []string {
 	args, _ := s.wire(st.Args).(map[string]any)
 	delete(args, "workspace")
 	s.tellAgents(caller)
+	s.tellFactory(st)
 	var got map[string]any
-	err := s.h.Client(s.t).Call(s.t.Context(), "command.run", map[string]any{
-		"id": "backlog." + st.Command, "workspaceId": s.p, "args": args, "agent": s.mcp && st.Actor == "agent", "caller": caller,
-	}, &got)
+	call := map[string]any{
+		"id": "backlog." + strings.ReplaceAll(st.Command, "_", "-"), "workspaceId": s.p, "args": args, "agent": s.mcp && st.Actor == "agent", "caller": caller,
+	}
+	var err error
+	if plugin, _ := st.Caller["plugin"].(map[string]any); plugin != nil {
+		args["boards"] = []map[string]any{{"id": s.wire(st.Args["boards"].([]any)[0]), "title": "Board"}}
+		err = s.h.PluginCallResult(s.t, plugin["id"].(string), "command.run", call, &got)
+	} else {
+		err = s.h.Client(s.t).Call(s.t.Context(), "command.run", call, &got)
+	}
 	if st.Outcome != "done" {
 		text, known := refusals[st.Outcome]
 		switch {
@@ -151,6 +207,9 @@ func (s *stage) ask(st scenarioStep) []string {
 	}
 	if err != nil {
 		return []string{fmt.Sprintf("the model accepts, the plugin refuses with %q", err)}
+	}
+	if parts := agreedText.FindStringSubmatch(fmt.Sprint(got["description"])); parts != nil {
+		got["agreed"], got["description"] = parts[1], parts[2]
 	}
 	return append(s.differ("answer", st.Answer, got), s.events(st)...)
 }
@@ -187,6 +246,7 @@ func (s *stage) pass() {
 }
 
 func (s *stage) tellAgents(caller string) {
+	made, _ := s.wire(s.told["Agents.new"].Values).([]any)
 	look, leads := s.told["AgentList.look"].Outcome, s.told["AgentList.leads"].Outcome
 	list := []map[string]any{{"id": "agt_fence", "status": "running"}}
 	for _, id := range s.sessions {
@@ -201,26 +261,108 @@ func (s *stage) tellAgents(caller string) {
 	}
 	slices.SortFunc(list, func(a, b map[string]any) int { return strings.Compare(a["id"].(string), b["id"].(string)) })
 	var m map[string]any
-	require.NoError(s.t, json.Unmarshal([]byte(agentsManifest), &m))
+	require.NoError(s.t, json.Unmarshal([]byte(talkManifest), &m))
 	results := m["echoResults"].(map[string]any)
 	results["agents.sessions"] = list
-	if made, ok := s.told["Agents.new"].Values.([]any); ok && len(made) > 0 {
-		results["agents.new"] = map[string]any{"session": s.wire(made[0])}
+	if len(made) > 0 {
+		results["agents.new"] = map[string]any{"session": made[0]}
 	}
+	silent := s.silent("agents.")
 	if look == "unreachable" || look == "no answer" {
-		m["echoErrors"] = map[string]string{"agents.sessions": "unreachable"}
+		silent["agents.sessions"] = "unreachable"
 	}
+	m["echoErrors"] = silent
+	if s.rewrite(s.manifest, m) {
+		s.publish(map[string]any{"workspace": s.p, "kind": "status"})
+		s.pass()
+	}
+}
+
+func (s *stage) tellFactory(st scenarioStep) {
+	var m map[string]any
+	require.NoError(s.t, json.Unmarshal([]byte(scenarioFactory), &m))
+	if card, _ := s.wire(s.told["Cards.card_from_backlog"].Values).([]any); len(card) == 4 {
+		placed := map[string]any{"task": s.wire(st.Args["id"]), "board": s.wire(st.Args["board"]), "card": card[0], "number": card[1], "title": card[2], "state": card[3]}
+		s.nameCard(placed)
+		m["echoResults"].(map[string]any)["factory.card-from-backlog"] = map[string]any{"placed": placed}
+	}
+	m["echoErrors"] = s.silent("factory.")
+	s.rewrite(s.factory, m)
+}
+
+func (s *stage) silent(plugin string) map[string]string {
+	out := map[string]string{}
+	for of, id := range wireAsks {
+		if s.told[of].Outcome == "no answer" && strings.HasPrefix(id, plugin) {
+			out[id] = "unreachable"
+		}
+	}
+	return out
+}
+
+func (s *stage) rewrite(path string, m map[string]any) bool {
 	raw, err := json.Marshal(m)
 	require.NoError(s.t, err)
-	old, err := os.ReadFile(s.manifest)
+	old, err := os.ReadFile(path)
 	require.NoError(s.t, err)
 	if string(old) == string(raw) {
-		return
+		return false
 	}
-	require.NoError(s.t, os.WriteFile(s.manifest+".new", raw, 0o600))
-	require.NoError(s.t, os.Rename(s.manifest+".new", s.manifest))
-	s.publish(map[string]any{"workspace": s.p, "kind": "status"})
-	s.pass()
+	require.NoError(s.t, os.WriteFile(path+".new", raw, 0o600))
+	require.NoError(s.t, os.Rename(path+".new", path))
+	return true
+}
+
+func (s *stage) nameCard(card map[string]any) {
+	if id, ok := card["card"].(string); ok && card["title"] != nil {
+		s.cards[id] = fmt.Sprintf("%v · card #%v", card["title"], card["number"])
+	}
+}
+
+func (s *stage) asks(st scenarioStep) []string {
+	var want []any
+	for _, a := range st.Asks {
+		id, seen := wireAsks[a.Of]
+		if !seen {
+			continue
+		}
+		one := map[string]any{"ask": id}
+		for _, name := range askArgs {
+			if v := s.wire(a.Values[name]); v != nil && v != false {
+				one[name] = v
+			}
+		}
+		want = append(want, one)
+	}
+	var got []any
+	last := s.asked
+	testutil.Poll(func() bool {
+		got = nil
+		for _, ev := range testutil.WaitEvents(s.t, s.h.Bus, "echo.command", func([]bus.Event) bool { return true }) {
+			var p struct {
+				ID   string         `json:"id"`
+				Args map[string]any `json:"args"`
+			}
+			require.NoError(s.t, json.Unmarshal(ev.Payload, &p))
+			if ev.Seq <= s.asked || !slices.Contains(slices.Collect(maps.Values(wireAsks)), p.ID) {
+				continue
+			}
+			last = ev.Seq
+			one := map[string]any{"ask": p.ID}
+			for _, name := range askArgs {
+				if v := p.Args[name]; v != nil && v != false {
+					one[name] = v
+				}
+			}
+			got = append(got, one)
+		}
+		return len(got) >= len(want)
+	}, 2*time.Second)
+	s.asked = last
+	if !assert.ObjectsAreEqual(want, got) {
+		return []string{fmt.Sprintf("the model asks %v, the plugin %v", want, got)}
+	}
+	return nil
 }
 
 func (s *stage) events(st scenarioStep) []string {
@@ -259,9 +401,13 @@ func (s *stage) wire(v any) any {
 		switch kind {
 		case "":
 			out := make(map[string]any, len(v))
+			if at, timed := v["time"].(float64); timed {
+				return time.Now().Add(time.Duration(int(at)-s.now) * time.Second)
+			}
 			for name, x := range v {
 				out[camel(name)] = s.wire(x)
 			}
+			s.nameCard(out)
 			return out
 		case "WorkspaceId":
 			return s.p
@@ -270,6 +416,12 @@ func (s *stage) wire(v any) any {
 				s.sessions[id] = "agt_" + strings.NewReplacer(".", "_").Replace(id)
 			}
 			return s.sessions[id]
+		case "CardId":
+			return "fc_" + id
+		case "BoardId":
+			return "fb_" + id
+		case "CommitId":
+			return id
 		}
 		return s.real[kind+" "+id]
 	}
@@ -284,6 +436,11 @@ func (s *stage) differ(path string, want, got any) []string {
 			return nil
 		}
 		return wrong
+	case bool:
+		if got != want && (want || got != nil) {
+			return wrong
+		}
+		return nil
 	case []any:
 		list, _ := got.([]any)
 		if len(list) != len(want) {
@@ -319,7 +476,7 @@ func (s *stage) differRecord(path string, want map[string]any, got any) []string
 	if id, kind := idOf(want); kind != "" {
 		return s.bind(path, id, kind, got)
 	}
-	if kind, isOwner := want["kind"].(string); isOwner && len(want) == 3 {
+	if kind, isOwner := want["kind"].(string); isOwner && len(want) == 4 {
 		switch kind {
 		case "you":
 			return s.differ(path, "user", got)
@@ -327,6 +484,8 @@ func (s *stage) differRecord(path string, want map[string]any, got any) []string
 			return s.differ(path, want["session"], got)
 		case "external":
 			return s.differ(path, want["name"], got)
+		case "board_card":
+			return s.differ(path, s.cards[fmt.Sprint(s.wire(want["card"]))], got)
 		}
 	}
 	fields, ok := got.(map[string]any)
@@ -343,7 +502,7 @@ func (s *stage) differRecord(path string, want map[string]any, got any) []string
 func (s *stage) bind(path, id, kind string, got any) []string {
 	key := kind + " " + id
 	switch kind {
-	case "WorkspaceId", "SessionId":
+	case "WorkspaceId", "SessionId", "CardId", "BoardId", "CommitId":
 		return s.differ(path, s.wire(map[string]any{"id": id, "type": kind}), got)
 	}
 	if got == nil || got == "" {

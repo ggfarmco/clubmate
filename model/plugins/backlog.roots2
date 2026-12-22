@@ -5,8 +5,8 @@ type TaskCursor "where a reader stands; a change of a task gives it a new one": 
     "deletes a task, and its links go from the others")]
 [partial("an agent that is no session of Clubmate: here it is known only by the `owner` it passes; without"
     "one `add` takes it as an agent and puts an idea, and claim, release, done and close refuse it")]
-[partial("a task in a discussion or on a board of the Factory: who may change it then, how it comes back, and"
-    "the agreed text; the commands of both stand here with their names only")]
+[partial("what the page offers for a task and in which order; the mark on a task whose chat or card waits for"
+    "the user; a chat or a card whose task changed while it was made is ended again")]
 [partial("search by text, tags and number, and the answer with only what changed since a cursor")]
 module Backlog "the tasks of a workspace, and who works on each" in plugins {
   code at "plugins/backlog"
@@ -16,14 +16,34 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
   value Priority: high | normal | low
   value LinkKind: blocked_by | blocks | relates
   value FileKind: file | artifact | image | url
-  value OwnerKind: you | agent_session | external
+  value OwnerKind: you | agent_session | external | board_card
   value ChangeKind: added | updated | claimed | released | finished | closed
   value MoveWhy: created | started | claimed | released | finished | taken_back | stopped | wont_be_done
+    | sent | returned
 
   value Owner "who works on a task" {
     kind: OwnerKind
     session: SessionId?
     name: Text? "an agent that is no session of Clubmate picks a name of its own"
+    card: CardId? "the card of the task on a board"
+  }
+
+  value Discussion "a session talks about the task with the user and changes no file" {
+    session: SessionId
+    at: Time
+    updated: Time? "when the agreed text was written last"
+  }
+
+  value BoardCard "the card that holds the task, as the Factory told it last" {
+    card: CardId
+    number: Count
+    board: BoardId
+    title: Text "of the board"
+    state: Text?
+    branch: BranchName?
+    working: Flag
+    needs_you: Flag
+    at: Time
   }
 
   value Link "`blocked_by`: this task waits for the other" { kind: LinkKind; task: TaskNumber }
@@ -60,14 +80,24 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     description: Text?
     status: TaskState
     priority: Priority
+    claimed_by: Owner?
     tags: list of Text
     links: list of Link
     attachments: list of Attachment
     note: Text?
     owners: list of OwnerMove
+    discussion: Discussion?
+    board: BoardCard?
+    agreed: Text?
   }
 
   value Launched { session: SessionId }
+  value Sent { card: CardId; number: Count }
+  value Stop { card: CardId; why: CardEnd; reason: Text?; at: Time }
+  value Synced {
+    settled: list of CardId "their ends are on the tasks"
+    ends: list of Stop "still to be ended"
+  }
 
   record Task {
     workspace: WorkspaceId [key]
@@ -80,6 +110,9 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     links: list of Link [max 20, unique by task]
     attachments: list of Attachment [max 20]
     note: Text?
+    discussion: Discussion? "only of an idea or a todo"
+    agreed: Text? "in the description, above the user's own text and under `Agreed on <date>`"
+    board: BoardCard? "there while a card holds the task"
     claimed_by: Owner? "there while the task is in progress"
     claimed_from: TaskState? "where a release or a stopped session sends the task back"
     claimed_at: Time?
@@ -90,9 +123,24 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     updated_at: Time
     cursor: TaskCursor
     is_open: Flag = status in (idea, todo, in_progress)
-    back_to: TaskState = if claimed_from != none then claimed_from else idea
+    back_to: TaskState = if claimed_from != none then claimed_from else if board != none then todo else idea
   }
 
+  record CardStop "a card whose task left it, kept until the Factory says that the card ended" {
+    card: CardId [key]
+    workspace: WorkspaceId
+    why: CardEnd
+    reason: Text?
+    at: Time
+  }
+
+  record LastSync "what the Factory told last; kept in memory only" {
+    workspace: WorkspaceId [key]
+    epoch: Count "a new one after each start of the Factory"
+    seq: Count
+  }
+
+  event backlog.ready {}
   event backlog.changed { workspace: WorkspaceId; id: TaskNumber; kind: ChangeKind }
 
   port AgentList
@@ -125,8 +173,9 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     reject task_not_found unless a Task of (workspace, id) exists
     let t = Task of (workspace, id)
     return id = t.number, title = t.title, description = t.description, status = t.status,
-      priority = t.priority,
-      tags = t.tags, links = t.links, attachments = t.attachments, note = t.note, owners = t.owners
+      priority = t.priority, claimed_by = t.claimed_by,
+      tags = t.tags, links = t.links, attachments = t.attachments, note = t.note, owners = t.owners,
+      discussion = t.discussion, board = t.board, agreed = t.agreed
   }
 
   command add(
@@ -193,20 +242,42 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     reject task_not_found unless a Task of (workspace, id) exists
     let task = Task of (workspace, id)
     do need_fresh(task, seen)
+    let talk = task.discussion
+    let mine = if talk != none and talk.session = who.session then talk else none
+    reject agreed_not_yours if agreed != none and mine = none
+    reject agreed_or_description if agreed != none and description != none
+    reject agreed_empty if agreed = ""
+    reject use_agreed if mine != none and description != none
     reject title_empty if title = ""
     set task.title = title if title != none
-    set task.description = description if description != none
+    if description != none {
+      set task.description = description
+      set task.agreed = none
+    }
     set task.priority = priority if priority != none
     set task.tags = tags if tags != none
     set task.attachments = attachments if attachments != none
     set task.note = note if note != none
     do relink(workspace, task, links) if links != none
+    let card = task.board
     do set_status(task, status, who) if status != none and task.status != status
+    if agreed != none and mine != none {
+      set task.agreed = agreed
+      set task.discussion = Discussion(session = mine.session, at = mine.at, updated = now)
+    }
     do changed(task, updated)
+    do left(task, card, talk)
+    let still = task.discussion
+    if still != none and still.updated != none {
+      ask Agents.discussion_set(still.session, updated = still.updated, ways = ()) [within 5 seconds, once] {
+        done, no answer { change nothing }
+      }
+    }
     do answer(task)
   }
 
   block set_status(task: Task, status: TaskState, who: Owner) {
+    do need_movable(task, who)
     reject claim_instead if status = in_progress
     reject close_instead if status = wont_do
     [decided by owner("an agent cannot change the status of a task another agent holds")]
@@ -246,6 +317,7 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
 
   block need_startable(workspace: WorkspaceId, task: Task)
       "idea, todo, your own, or one whose session is gone" {
+    do need_no_place(task)
     reject not_startable if task.status in (done, not_now, wont_do)
     let holder = task.claimed_by
     if holder != none and holder.kind != you {
@@ -258,14 +330,57 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     }
   }
 
+  block need_no_place(task: Task) "a card or a discussion holds the task, whatever its owner is called" {
+    reject on_a_board if task.board != none
+    reject in_discussion if task.discussion != none
+  }
+
+  block need_movable(task: Task, who: Owner) "the user takes a task out of both, an agent does not" {
+    if who.kind != you {
+      reject on_a_board if task.board != none
+      let talk = task.discussion
+      reject only_user_moves if talk != none and talk.session = who.session
+      reject in_discussion if talk != none
+    }
+  }
+
+  block left(task: Task, card: BoardCard?, talk: Discussion?, reason: Text?)
+      "what held the task before this change is told that it holds it no more" {
+    if card != none and task.board = none {
+      let why = if task.status = done then done else if task.status = wont_do then wont_do else returned
+      remove CardStop of card.card if a CardStop of card.card exists
+      [inherited("kept first, so a Factory that is off ends the card later")]
+      create stop: CardStop { card = card.card; workspace = task.workspace; why; reason; at = now }
+      ask Cards.card_end(card.card, why, reason, at = now) [within 5 seconds, once] {
+        done, no answer { change nothing }
+      }
+    }
+    if talk != none and task.status not in (idea, todo) { set task.discussion = none }
+    if talk != none and task.discussion = none {
+      [inherited("when the Agents plugin does not answer, the chat closes later")]
+      ask Agents.discussion_end(talk.session) [within 5 seconds, once] { done, no answer { change nothing } }
+    }
+  }
+
   command takeback(
     workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber
   ): Brief by user, plugin {
     reject task_not_found unless a Task of (workspace, id) exists
     let task = Task of (workspace, id)
     do need_fresh(task, seen)
-    reject not_taken if task.status != in_progress or task.claimed_by = Owner(kind = you)
-    do take(task, Owner(kind = you), taken_back)
+    let card = task.board
+    let talk = task.discussion
+    if card != none {
+      do go_home(task, returned)
+      do changed(task, claimed)
+    } else if talk != none {
+      set task.discussion = none
+      do changed(task, claimed)
+    } else {
+      reject not_taken if task.status != in_progress or task.claimed_by = Owner(kind = you)
+      do take(task, Owner(kind = you), taken_back)
+    }
+    do left(task, card, talk)
     do answer(task)
   }
 
@@ -280,13 +395,24 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     reject task_not_found unless a Task of (workspace, id) exists
     let task = Task of (workspace, id)
     do need_fresh(task, seen)
-    reject not_claimable if task.status in (done, not_now, wont_do)
-    let holder = task.claimed_by
-    if holder != who {
-      do need_gone(workspace, holder) if holder != none
-      do take(task, who, claimed)
+    let talk = task.discussion
+    if talk != none and talk.session = who.session {
+      [inherited("the user sees the agreed text on the task before the work starts")]
+      reject not_agreed if talk.updated = none
+      do work_in(task, talk.session)
+      ask Agents.discussion_end(talk.session, start = yes) [within 30 seconds, once] {
+        done, no answer { change nothing }
+      }
     } else {
-      do changed(task, claimed)
+      do need_no_place(task)
+      reject not_claimable if task.status in (done, not_now, wont_do)
+      let holder = task.claimed_by
+      if holder != who {
+        do need_gone(workspace, holder) if holder != none
+        do take(task, who, claimed)
+      } else {
+        do changed(task, claimed)
+      }
     }
     do answer(task)
   }
@@ -334,13 +460,25 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     reject task_not_found unless a Task of (workspace, id) exists
     let task = Task of (workspace, id)
     do need_fresh(task, seen)
-    reject not_claimed unless task.status = in_progress
-    do need_right(workspace, task, who)
-    let back = task.back_to
-    do release_claim(task, released)
-    set task.status = back
-    set task.note = note if note != none
-    do changed(task, released)
+    let card = task.board
+    let talk = task.discussion
+    if talk != none and talk.session = who.session {
+      set task.discussion = none [inherited("its chat closes when its turn ends")]
+      set task.note = note if note != none
+      do changed(task, updated)
+    } else {
+      do need_movable(task, who)
+      if talk != none {
+        set task.discussion = none
+      } else {
+        reject not_claimed unless task.status = in_progress
+        do need_right(workspace, task, who)
+        do go_home(task, released)
+      }
+      set task.note = note if note != none
+      do changed(task, released)
+      do left(task, card, talk)
+    }
     do answer(task)
   }
 
@@ -369,10 +507,14 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     reject task_not_found unless a Task of (workspace, id) exists
     let task = Task of (workspace, id)
     do need_fresh(task, seen)
+    do need_movable(task, who)
+    let card = task.board
+    let talk = task.discussion
     do finish(workspace, task, who, finished) if task.status = in_progress
     set task.status = done
     set task.note = note if note != none
     do changed(task, finished)
+    do left(task, card, talk)
     do answer(task)
   }
 
@@ -404,38 +546,230 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     reject task_not_found unless a Task of (workspace, id) exists
     let task = Task of (workspace, id)
     do need_fresh(task, seen)
+    do need_movable(task, who)
+    let card = task.board
+    let talk = task.discussion
     reject already_done if task.status = done
     if task.status != wont_do {
       do finish(workspace, task, who, wont_be_done) if task.status = in_progress
       set task.status = wont_do
       set task.note = joined
       do changed(task, closed)
+      do left(task, card, talk, reason)
     }
     do answer(task)
   }
 
-  [partial("starts a session that talks about the task and changes no file; the task keeps its status")]
+  [partial("the built prompt has the title, description, links and attachments, and says what may be done")]
   command discuss(
     workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
-    agent: Agents.AgentKind?, model: Text? [max 32], effort: Text? [max 32], where: Text?, prompt: Text?
-  ) by user, plugin {}
+    agent: Agents.AgentKind?, model: Text? [max 32], effort: Text? [max 32],
+    where: Text? "`worktree`: in a new worktree", prompt: Text? "what the user adds above the built one",
+    full_prompt: Text = unstated "that text, and that the session changes no file",
+    branch: BranchName = unstated "named after the task"
+  ): Launched "the task keeps its status" by user, plugin {
+    reject bad_option if agent = qwen or where != none and where != "worktree"
+    reject task_not_found unless a Task of (workspace, id) exists
+    let task = Task of (workspace, id)
+    do need_fresh(task, seen)
+    do need_no_place(task)
+    reject not_discussable if task.status not in (idea, todo)
+    let tree = if where != none then branch else none
+    let by_phone = caller.plugin = PluginId("remote")
+    ask Agents.new(workspace, agent, tree, prompt = full_prompt, title = task.title, model = model,
+        effort = effort, background = by_phone, discuss = task.number) [within 15 seconds, once] {
+      done(session) goes on
+      no answer { reject unavailable }
+    }
+    set task.discussion = Discussion(session, at = now)
+    do changed(task, updated)
+    return session
+  }
 
-  [partial("the session that discusses the task owns it from now on, and its file edits open")]
-  command work_here(workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber) by user, plugin {}
+  [partial("when edits did not open the plugin tries again by itself")]
+  command work_here(
+    workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
+    work_prompt: Text = unstated "the user starts the work here: read the task again, then edit"
+  ): Launched "the session that discusses the task goes on and does it" by user, plugin {
+    reject task_not_found unless a Task of (workspace, id) exists
+    let task = Task of (workspace, id)
+    do need_fresh(task, seen)
+    let talk = task.discussion
+    reject not_in_discussion if talk = none
+    do work_in(task, talk.session)
+    commit
+    ask Agents.discussion_end(talk.session, start = yes, prompt = work_prompt) [within 30 seconds, once] {
+      done goes on
+      no answer { reject unavailable }
+    }
+    return session = talk.session
+  }
 
-  [partial("the discussion ends, its chat closes, and the task keeps its status and text")]
-  command keep(workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber) by user, plugin {}
+  block work_in(task: Task, session: SessionId) {
+    set task.discussion = none
+    do take(task, Owner(kind = agent_session, session), started)
+  }
 
-  [partial("makes a card of the task on the board, and the card owns the task until it ends")]
-  command send(workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber, board: BoardId) by user, plugin {}
+  command keep(workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber): Brief
+      "the discussion ends, and the task keeps its status and text" by user, plugin {
+    reject task_not_found unless a Task of (workspace, id) exists
+    let task = Task of (workspace, id)
+    do need_fresh(task, seen)
+    let talk = task.discussion
+    reject not_in_discussion if talk = none
+    set task.discussion = none
+    do changed(task, updated)
+    do left(task, none, talk)
+    do answer(task)
+  }
 
-  [partial("ends the card, and the task gets back the status it had before")]
-  command return(workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber) by user, plugin {}
+  command send(workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber, board: BoardId): Sent
+      "a card is made of the task, and it holds the task until it ends" by user, plugin {
+    reject task_not_found unless a Task of (workspace, id) exists
+    let task = Task of (workspace, id)
+    do need_fresh(task, seen)
+    reject on_a_board if task.board != none
+    reject not_placeable if task.status in (done, wont_do)
+    let holder = task.claimed_by
+    do need_gone(workspace, holder) if holder != none and holder.kind != you
+    let talk = task.discussion
+    [open("the task is reserved while the card is made, as in `start`")]
+    ask Cards.card_from_backlog(workspace, task.number, board) [within 10 seconds, once] {
+      done(card, number, title, state) goes on
+      [inherited("a card that was made all the same takes the task with the next `board_sync`")]
+      no answer { reject unavailable }
+    }
+    do place(task, BoardCard(card, number, board, title, state, working = no, needs_you = no, at = now))
+    do left(task, none, talk)
+    return card, number
+  }
 
-  [partial("the Factory tells its boards and where the cards of the tasks stand, on each change and every 30"
-      "seconds; a card that ended gives its task the end")]
-  command board_sync(epoch: Count, seq: Count, asOf: Time, boards: list of BoardId, cards: list of CardId)
-    by plugin {}
+  block place(task: Task, card: BoardCard) {
+    if task.status = in_progress {
+      set task.last_claimed_by = task.claimed_by
+    } else {
+      set task.claimed_from = task.status
+    }
+    set task.status = in_progress
+    set task.claimed_by = Owner(kind = board_card, card = card.card)
+    set task.claimed_at = card.at
+    set task.board = card
+    set task.discussion = none
+    add OwnerMove(owner = Owner(kind = board_card, card = card.card), at = card.at, why = sent) to task.owners
+    do changed(task, claimed)
+  }
+
+  command return(workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber): Brief
+      "the card ends, and the task gets back the status it had before" by user, plugin {
+    reject task_not_found unless a Task of (workspace, id) exists
+    let task = Task of (workspace, id)
+    do need_fresh(task, seen)
+    let card = task.board
+    reject not_on_a_board if card = none
+    do go_home(task, returned)
+    do changed(task, released)
+    do left(task, card, none)
+    do answer(task)
+  }
+
+  block go_home(task: Task, why: MoveWhy) {
+    let back = task.back_to
+    do release_claim(task, why)
+    set task.status = back
+  }
+
+  command board_sync(
+    workspace: WorkspaceId, epoch: Count, seq: Count, asOf: Time "when the Factory read its cards",
+    boards: list of BoardId "the ones the user can send a task to", cards: list of CardNews,
+    noted: Text = unstated "the note, and under it a line that names the board, the card and the commit"
+  ): Synced "each change of a card made of a task, and all of them every 30 seconds" by plugin {
+    reject forbidden unless caller.plugin = PluginId("factory")
+    let last = LastSync of workspace
+    if last != none and (epoch < last.epoch or epoch = last.epoch and seq <= last.seq) {
+      return settled = (), ends = ()
+    } else {
+      remove LastSync of workspace if last != none
+      create fresh: LastSync { workspace; epoch; seq }
+      for each c in cards { do follow(workspace, c, asOf, noted) }
+      for each t in Task where t.workspace = workspace and t.board != none {
+        let card = t.board
+        if card != none and card.at < asOf and not any(c in cards: c.card = card.card) {
+          do go_home(t, stopped) [inherited("the Factory does not know the card any more")]
+          do changed(t, released)
+        }
+      }
+      for each s in CardStop where s.workspace = workspace and s.at < asOf {
+        remove CardStop of s.card unless any(c in cards: c.card = s.card)
+      }
+      return settled = each(c in cards where cardNews.ended != none: c.card),
+        ends = each(s in CardStop where s.workspace = workspace: Stop(card = s.card, why = s.why,
+          reason = s.reason, at = s.at))
+    }
+  }
+
+  block follow(workspace: WorkspaceId, news: CardNews, as_of: Time, noted: Text) {
+    let stop = CardStop of news.card
+    let ended_here = stop != none and news.ended = none
+      and (news.opened = none or news.opened <= stop.at)
+    remove CardStop of news.card if stop != none and not ended_here
+    let task = Task of (workspace, news.task)
+    if task != none and not ended_here {
+      let card = task.board
+      if card != none and card.card = news.card {
+        do card_moved(task, card, news, noted)
+      } else if news.ended != none {
+        do landed_late(task, noted) if news.commit != none
+      } else if card = none and task.status not in (done, wont_do) {
+        do adopt(task, news, as_of)
+      }
+    }
+  }
+
+  block card_moved(task: Task, card: BoardCard, news: CardNews, noted: Text) {
+    if news.ended = none {
+      let next = BoardCard(card = news.card, number = news.number, board = news.board, title = news.title,
+        state = news.state, branch = news.branch, working = news.working, needs_you = news.needs_you,
+        at = card.at)
+      if next != card {
+        set task.board = next
+        do changed(task, updated)
+      }
+    } else if news.ended = done {
+      do release_claim(task, finished)
+      set task.status = done
+      set task.note = noted
+      do changed(task, finished)
+    } else if news.ended = wont_do {
+      do release_claim(task, wont_be_done)
+      set task.status = wont_do
+      set task.note = noted
+      do changed(task, closed)
+    } else {
+      do go_home(task, returned)
+      do changed(task, released)
+    }
+  }
+
+  block landed_late(task: Task, noted: Text) "the card landed after its task had left it" {
+    set task.note = noted [inherited("only once: the line is not written when the note has it")]
+    do changed(task, updated)
+  }
+
+  block adopt(task: Task, news: CardNews, as_of: Time) "a free task goes to the board of its open card" {
+    let card = BoardCard(card = news.card, number = news.number, board = news.board, title = news.title,
+      state = news.state, branch = news.branch, working = news.working, needs_you = news.needs_you,
+        at = as_of)
+    let holder = task.claimed_by
+    [inherited("the chat of its discussion closes a moment later, not in this change")]
+    if holder = none or holder.kind = you {
+      do place(task, card)
+    } else if holder.session != none {
+      ask AgentList.look(task.workspace, holder.session) {
+        gone { do place(task, card) }
+        live, unreachable, no answer { change nothing }
+      }
+    }
+  }
 
   block release_claim(task: Task, why: MoveWhy, failure: Text?) "back to the user" {
     if task.claimed_by != Owner(kind = you) {
@@ -445,6 +779,7 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     set task.claimed_by = none
     set task.claimed_from = none
     set task.claimed_at = none
+    set task.board = none
   }
 
   block changed(task: Task, kind: ChangeKind) {
@@ -489,21 +824,34 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
         do changed(t, released)
       }
     }
+    for each t in Task where t.workspace = workspace and t.discussion != none {
+      if t.discussion.session = session {
+        set t.discussion = none
+        do changed(t, updated)
+      }
+    }
   }
 
   [partial("a session in error notes its failure on the move of the task it holds, and a stop keeps it; a"
       "stop that comes while the plugin is down is missed, and then `need_gone` lets others take the task")]
+  policy ready {
+    whenever BacklogPlugin starts { emit backlog.ready() }
+  }
+
   policy claims "a claim does not outlive its session" {
     whenever Agents.agents.changed(workspace, session, what, state) happens {
       do give_back(workspace, session) if what = deleted or state = closed
     }
     whenever Workspaces.workspace.deleted(workspace) happens {
       for each t in Task where t.workspace = workspace { remove Task of (t.workspace, t.number) }
+      for each s in CardStop where s.workspace = workspace { remove CardStop of s.card }
     }
   }
 
   call "backlog.{command}"
   storage tasks stores Task
+  storage card_stops stores CardStop
+  memory last_syncs stores LastSync
   storage task_tags stores Task.tags
   storage task_links stores Task.links
   storage task_attachments stores Task.attachments
