@@ -1,10 +1,12 @@
 package hookrun
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -25,6 +27,10 @@ type Spec struct {
 	Data    []byte
 	Env     map[string]string
 	Timeout time.Duration
+
+	Stdin     []byte
+	DropEnv   []string
+	MaxStdout int
 }
 
 type Result struct {
@@ -33,6 +39,13 @@ type Result struct {
 	TimedOut bool
 	Started  time.Time
 	Ended    time.Time
+	Stdout   []byte
+}
+
+type headBuffer struct {
+	mu   sync.Mutex
+	most int
+	buf  []byte
 }
 
 type tailBuffer struct {
@@ -49,8 +62,15 @@ func Run(ctx context.Context, s Spec) (Result, error) {
 	var out tailBuffer
 	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", string(s.Data), s.Name)
 	cmd.Dir = s.Dir
-	cmd.Env = Env(os.Environ(), s.Env)
+	cmd.Env = Env(without(os.Environ(), s.DropEnv), s.Env)
 	cmd.Stdout, cmd.Stderr = &out, &out
+	head := headBuffer{most: s.MaxStdout}
+	if s.MaxStdout > 0 {
+		cmd.Stdout = &head
+	}
+	if s.Stdin != nil {
+		cmd.Stdin = bytes.NewReader(s.Stdin)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = WaitDelay
@@ -60,7 +80,7 @@ func Run(ctx context.Context, s Spec) (Result, error) {
 	}
 	err := cmd.Wait()
 	res.Ended = time.Now()
-	res.Tail = out.String()
+	res.Tail, res.Stdout = out.String(), head.bytes()
 	res.TimedOut = errors.Is(ctx.Err(), context.DeadlineExceeded)
 	var exit *exec.ExitError
 	switch {
@@ -87,6 +107,26 @@ func Env(base []string, extra map[string]string) []string {
 		out = append(out, k+"="+v)
 	}
 	return out
+}
+
+func without(env, names []string) []string {
+	return slices.DeleteFunc(env, func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(names, name)
+	})
+}
+
+func (b *headBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf = append(b.buf, p[:min(len(p), b.most-len(b.buf))]...)
+	return len(p), nil
+}
+
+func (b *headBuffer) bytes() []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return bytes.Clone(b.buf)
 }
 
 func (b *tailBuffer) Write(p []byte) (int, error) {

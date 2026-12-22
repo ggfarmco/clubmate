@@ -299,6 +299,9 @@ type PermissionOption struct {
 	Rule      string `json:"rule,omitempty"`
 	Scope     string `json:"scope,omitempty"`
 	Workspace string `json:"workspace,omitempty"`
+
+	ConfirmTitle string `json:"confirmTitle,omitempty"`
+	ConfirmText  string `json:"confirmText,omitempty"`
 }
 
 type PermissionCardProps struct {
@@ -309,6 +312,7 @@ type PermissionCardProps struct {
 	Options []PermissionOption
 	Outcome string
 	Note    string
+	Session string
 }
 
 type ConnectRepoRow struct {
@@ -1426,7 +1430,7 @@ func Repos(id string, p ReposProps, actions ...Node) Node {
 
 func PermissionCard(id, request string, p PermissionCardProps) Node {
 	props := map[string]any{"request": request, "text": p.Text, "options": nonNil(p.Options)}
-	for _, kv := range [][2]string{{"title", p.Title}, {"command", p.Command}, {"caption", p.Caption}, {"outcome", p.Outcome}, {"note", p.Note}} {
+	for _, kv := range [][2]string{{"title", p.Title}, {"command", p.Command}, {"caption", p.Caption}, {"outcome", p.Outcome}, {"note", p.Note}, {"session", p.Session}} {
 		props = withOptional(props, kv[0], kv[1])
 	}
 	return Node{Type: "permissionCard", ID: id, Props: props}

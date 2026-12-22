@@ -211,7 +211,7 @@ func (a *app) readyProc(s *session) (*agentProc, record, bool) {
 		<-p.settled
 		s.mu.Lock()
 		if s.proc == p {
-			s.proc = nil
+			s.dropProcLocked()
 		}
 		s.mu.Unlock()
 	}
@@ -289,7 +289,7 @@ func (a *app) dropAttached(p *agentProc, agentID string) {
 
 func (a *app) detach(s *session, p *agentProc, agentID string) {
 	s.mu.Lock()
-	s.proc = nil
+	s.dropProcLocked()
 	s.mu.Unlock()
 	p.unregister(agentID)
 	a.release(p)

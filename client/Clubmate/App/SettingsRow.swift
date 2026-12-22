@@ -57,11 +57,15 @@ struct SDUISettingsRows: View {
     let rev: Int64
     let send: UIEventSink
 
+    private static let guttered = ["list", "form", "crumb"]
+
+    @State private var drafts = ComposerDrafts()
     @Environment(EventBanner.self) private var banner: EventBanner?
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        ForEach(rows.indices, id: \.self) { index in
-            let row = rows[index]
+        ForEach(rows) { child in
+            let row = child.node
             if let label = Self.label(row), let control = row.children.last {
                 SettingsRow(title: label.title, detail: label.detail) {
                     SDUINodeView(node: control)
@@ -74,12 +78,14 @@ struct SDUISettingsRows: View {
         }
     }
 
-    private var rows: [SDUINode] {
-        tree.type == "stack" && tree.string("direction") != "horizontal" ? tree.children : [tree]
+    private var rows: [SDUIChild] {
+        let page = tree.type == "stack" && tree.string("direction") != "horizontal" ? tree : SDUINode(type: "stack", children: [tree])
+        return page.identifiedChildren
     }
 
     private func view(_ node: SDUINode) -> some View {
-        SDUIView(node: node, slot: slot, workspaceID: "", rev: rev, send: send)
+        SDUIView(node: node, slot: slot, workspaceID: "", rev: rev, drafts: drafts, send: send)
+            .environment(\.theme, Self.guttered.contains(node.type) ? theme.withGutter() : theme)
             .fixedSize(horizontal: false, vertical: true)
     }
 

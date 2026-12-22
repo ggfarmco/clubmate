@@ -31,4 +31,12 @@ func TestConnectionFromUnderAnAgentProcessGetsAgentRules(t *testing.T) {
 	assert.ErrorContains(t, session.Call(t.Context(), "command.run", map[string]any{"id": "alpha.hook", "workspaceId": ws.ID, "caller": "agt_x"}, nil), "plugin alpha")
 	assert.ErrorIs(t, session.Call(t.Context(), "workspace.folder.add", map[string]any{"id": ws.ID, "path": t.TempDir()}, nil), rpc.ErrDenied)
 	assert.NoError(t, session.Call(t.Context(), "core.ping", map[string]any{}, nil))
+
+	say := map[string]any{"slot": "alpha.settings", "nodeId": "n", "action": "say", "value": "hi", "via": "core"}
+	assert.ErrorIs(t, session.Call(t.Context(), "ui.event", say, nil), rpc.ErrDenied)
+	var got map[string]any
+	require.NoError(t, user.Call(t.Context(), "ui.event", say, &got))
+	assert.NotContains(t, got, "via")
+	require.NoError(t, agents.Call(t.Context(), "ui.event", say, &got))
+	assert.Equal(t, "agents", got["via"])
 }

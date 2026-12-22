@@ -26,6 +26,7 @@ const (
 	cmdToggle     = "hooks.toggle"
 	cmdAllow      = "hooks.allow"
 	cmdRunLocal   = cmdid.HooksRunLocal
+	cmdRunSecret  = cmdid.HooksRunSecret
 	cmdBuiltin    = cmdid.AgentsBuiltinHooks
 	cmdHooksState = cmdid.GitHooksState
 	cmdHooksAllow = cmdid.GitHooksAllow
@@ -97,6 +98,8 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return a.newHook(ctx, cmd)
 	case cmdRunLocal:
 		return a.runLocal(ctx, cmd)
+	case cmdRunSecret:
+		return a.runSecret(ctx, cmd)
 	}
 	return nil, fmt.Errorf("%w: %q", errUnknownCommand, cmd.ID)
 }

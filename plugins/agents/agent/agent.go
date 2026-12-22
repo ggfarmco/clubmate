@@ -123,6 +123,8 @@ type ModelAtLaunch interface{ ModelAtLaunch() }
 
 type OwnTurns interface{ OwnTurns() (start, end string) }
 
+type Sandboxed interface{ Sandboxed() }
+
 type StopsOnRefusal interface{ StopsOnRefusal() }
 
 type Availability interface {
@@ -148,6 +150,14 @@ type Settled interface {
 type ToolNamer interface {
 	ToolNames() ToolNames
 }
+
+type EnvKeeper interface {
+	KeepEnv() []string
+}
+
+type EnvFile interface{ EnvFile() }
+
+type ProfileShell interface{ ProfileShell() }
 
 type Installer interface {
 	Installed(stateDir string) bool

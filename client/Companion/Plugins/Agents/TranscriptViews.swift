@@ -1213,18 +1213,74 @@ struct ToolStatusIcon: View {
 struct CodeBlock: View {
     let text: String
     var lines = 40
+    var wraps = false
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            Text(text)
-                .font(.mono(.callout))
-                .lineLimit(lines)
-                .textSelection(.enabled)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+        Group {
+            if wraps {
+                ViewThatFits(in: .vertical) {
+                    code
+                    ScrollView { code }
+                }
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) { code }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.ground, in: .rect(cornerRadius: 16))
+    }
+
+    private var code: some View {
+        Text(text)
+            .font(.mono(.callout))
+            .lineLimit(wraps ? nil : lines)
+            .textSelection(.enabled)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+    }
+}
+
+struct ShowHiddenButton: View {
+    let hidden: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label("Hidden: \(hidden) · Show all", systemImage: "eye")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.warningInk)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct WholeRequestSheet: View {
+    let title: String
+    let command: String
+    var diffs: [ToolCall.FileDiff] = []
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    CodeBlock(text: command, wraps: true)
+                    ForEach(Array(diffs.enumerated()), id: \.offset) { _, diff in
+                        DiffView(diff: diff, limit: Int.max)
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
     }
 }
 
@@ -1483,14 +1539,7 @@ struct PermissionCard: View {
                     DiffView(diff: diff, limit: PermissionRequest.dockDiffLines)
                 }
                 if let hidden = request.hiddenInDock {
-                    Button { showingAll = true } label: {
-                        Label("Hidden: \(hidden) · Show all", systemImage: "eye")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Color.warningInk)
-                            .frame(minHeight: 44)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
+                    ShowHiddenButton(hidden: hidden) { showingAll = true }
                 }
                 if let caption = caption {
                     Text(caption)
@@ -1511,7 +1560,10 @@ struct PermissionCard: View {
                 .disabled(!answerable)
                 .opacity(enabled ? 1 : 0.5)
                 if let note = request.card?.note {
-                    PermissionNote(text: note)
+                    ViewThatFits(in: .vertical) {
+                        PermissionNote(text: note)
+                        Color.clear.frame(height: 0)
+                    }
                 }
                 if let failure {
                     Label(failure, systemImage: "exclamationmark.triangle.fill")
@@ -1528,24 +1580,7 @@ struct PermissionCard: View {
             if let ask, answerable { pendingAlways = request.alwaysConfirm(ask.option) }
         }
         .sheet(isPresented: $showingAll) {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        CodeBlock(text: request.subject, lines: Int.max)
-                        ForEach(Array(request.toolCall.diffs.enumerated()), id: \.offset) { _, diff in
-                            DiffView(diff: diff, limit: Int.max)
-                        }
-                    }
-                    .padding()
-                }
-                .navigationTitle(request.question)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showingAll = false }
-                    }
-                }
-            }
+            WholeRequestSheet(title: request.card?.title ?? request.question, command: subject, diffs: request.toolCall.diffs)
         }
         .sheet(item: $pendingAlways) { option in
             AlwaysAllowSheet(request: request, option: option, agentName: agentName, place: place) {
@@ -1575,11 +1610,13 @@ struct PermissionCard: View {
                 DockBadge(symbol: "hand.raised.fill")
                 title
                     .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 menuButton
             }
-            CodeBlock(text: subject, lines: PermissionRequest.dockCommandLines)
+            CodeBlock(text: CardCommand(subject).shown, wraps: true)
         }
+        .layoutPriority(1)
     }
 
     private var inlineHeader: some View {
@@ -1779,13 +1816,15 @@ struct AlwaysAllowSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(request.alwaysTitle)
+            Text(option.title ?? request.alwaysTitle)
                 .font(.title3.weight(.semibold))
             Text(scope)
                 .font(.subheadline)
                 .foregroundStyle(Color.captionInk)
                 .fixedSize(horizontal: false, vertical: true)
-            if !option.guessed, let rule = option.rule {
+            if option.text != nil {
+                EmptyView()
+            } else if !option.guessed, let rule = option.rule {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Rule it stores")
                         .font(.caption)
@@ -1806,7 +1845,7 @@ struct AlwaysAllowSheet: View {
                 }
             }
             VStack(spacing: 6) {
-                PlainCapsule(title: "Always allow", tint: .primary, action: confirm)
+                PlainCapsule(title: option.title == nil ? "Always allow" : option.label, tint: .primary, action: confirm)
                 Button { dismiss() } label: {
                     Text("Cancel")
                         .font(.headline)
@@ -1824,6 +1863,7 @@ struct AlwaysAllowSheet: View {
     }
 
     private var scope: AttributedString {
+        if let text = option.text { return AttributedString(text) }
         let what = request.toolCall.kind == .execute ? "run matching commands" : "do this"
         if let workspace = option.workspace {
             let name = workspace.replacingOccurrences(of: "-", with: "-\u{2060}")

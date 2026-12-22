@@ -176,6 +176,9 @@ func (s *Server) reportSend(ctx context.Context, p reportSendParams) (reportSend
 			return reportSendResult{}, err
 		}
 	}
+	if err := errors.Join(s.maskFiles(ctx, b), s.maskTexts(ctx, &p.Text, &p.Summary, &title)); err != nil {
+		return reportSendResult{}, err
+	}
 	timeout := s.reportTimeout
 	params := reportParams{ID: rand.Text(), WorkspaceID: p.WorkspaceID, WorkspaceName: ws.Name, RelayHost: host, Text: p.Text, Summary: p.Summary, SessionTitle: title, TimeoutMs: timeout.Milliseconds(), MaxBytes: report.MaxBundle, MaxText: report.MaxText, Files: b.files}
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -201,6 +204,12 @@ func (s *Server) reportSend(ctx context.Context, p reportSendParams) (reportSend
 		return reportSendResult{}, errNoReportApp
 	default:
 		return reportSendResult{Reason: reportReasonCancel}, nil
+	}
+	if err := checkReportText(ans.Text, ans.Summary); err != nil {
+		return reportSendResult{}, err
+	}
+	if err := errors.Join(s.maskTexts(ctx, &ans.Text, &ans.Summary), s.maskExtras(ctx, ans.Extra)); err != nil {
+		return reportSendResult{}, err
 	}
 	kept, err := b.kept(ans, report.Meta{SessionID: sessionID, SessionTitle: title}, now)
 	if err != nil {
@@ -409,9 +418,6 @@ func (b *reportBundle) uniqueName(base string) string {
 }
 
 func (b *reportBundle) kept(ans reportAnswer, meta report.Meta, now time.Time) ([]diagnostics.Entry, error) {
-	if err := checkReportText(ans.Text, ans.Summary); err != nil {
-		return nil, err
-	}
 	var entries []diagnostics.Entry
 	for _, f := range b.files {
 		if !slices.Contains(ans.Files, f.Name) {

@@ -147,3 +147,18 @@ func TestDiagnosticsRedactWebviewQuery(t *testing.T) {
 	assert.NotContains(t, dump, "SECRET123")
 	assert.NotContains(t, dump, "frag")
 }
+
+func TestDiagnosticsLeaveTheSecretsPagesOut(t *testing.T) {
+	h := testutil.NewHarness(t)
+	rpc.WithDirs(h.Dirs)(h.Srv)
+	h.Start(t)
+	ws := h.CreateWorkspace(t, "demo")
+	_, err := h.Store.Render(t.Context(), ws.ID, "secrets.audit.main", "secrets", sdui.Text("DEPLOY_TOKEN api.other-project.test"))
+	require.NoError(t, err)
+
+	var res diagnostics.Result
+	require.NoError(t, h.Client(t).Call(t.Context(), "diagnostics.collect", map[string]any{"workspaceId": ws.ID}, &res))
+	dump := readZip(t, res.Path)["ui/"+ws.ID+".json"]
+	assert.Contains(t, dump, "secrets.audit.main")
+	assert.NotContains(t, dump, "DEPLOY_TOKEN")
+}

@@ -324,6 +324,7 @@ func (a *app) submitIdle(s *session, args promptArgs) bool {
 }
 
 func (a *app) runIdle(s *session, args promptArgs, add func(*session, promptArgs)) bool {
+	a.masks.wait()
 	s.mu.Lock()
 	s.loadLocked()
 	if s.running || s.deleted || s.rec.closed() {

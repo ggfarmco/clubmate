@@ -249,6 +249,14 @@
         }
       },
       {
+        "id": "git.test-runs",
+        "title": "Open test runs",
+        "hidden": true,
+        "scope": "app",
+        "readOnly": true,
+        "description": "Plugin only: the ids of the git.test runs that go on now, for the secrets plugin. Reply {runs: [id]}."
+      },
+      {
         "id": "git.gate-tree",
         "title": "Gate worktree",
         "hidden": true,

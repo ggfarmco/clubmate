@@ -103,6 +103,7 @@ type textValue struct {
 type permissionValue struct {
 	Request string `json:"request"`
 	Option  string `json:"option"`
+	Session string `json:"session"`
 }
 
 type modeValue struct {
@@ -174,6 +175,10 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 	switch ev.Action {
 	case actJump, actLast, actNeeds:
 		return a.jumpEvent(ctx, ev)
+	case actSelect:
+		if reply := a.openSettings(ev); reply != nil {
+			return reply, nil
+		}
 	}
 	err := a.act(ctx, ev)
 	if a.focusDue(ev) {
@@ -594,7 +599,14 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		if err := decode(ev.Value, &v); err != nil {
 			return err
 		}
-		return s.answer(v.Request, v.Option, false)
+		if v.Session != "" {
+			kid, err := a.lookup(ev.WorkspaceID, v.Session)
+			if err != nil {
+				return err
+			}
+			s = kid
+		}
+		return s.answer(v.Request, v.Option, false, deviceOf(ev.Device != ""))
 	case actConnectAnswer:
 		var v connectAnswerArgs
 		if err := decode(ev.Value, &v); err != nil {

@@ -124,7 +124,8 @@ type transcriptEntry struct {
 	Options  []PermissionOption `json:"options"`
 	Outcome  json.RawMessage    `json:"outcome"`
 	Card     *struct {
-		Title string `json:"title"`
+		Title  string `json:"title"`
+		Secret bool   `json:"secret"`
 	} `json:"card"`
 	Elicitation *struct {
 		Message string          `json:"message"`

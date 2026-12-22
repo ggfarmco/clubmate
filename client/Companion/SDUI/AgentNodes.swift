@@ -398,6 +398,7 @@ struct PermissionCardNode: View {
     let context: SDUIContext
     @State private var chosen: String?
     @State private var always: Option?
+    @State private var showingAll = false
     @Environment(\.sduiInset) private var inset
 
     struct Option: Identifiable {
@@ -407,12 +408,14 @@ struct PermissionCardNode: View {
         let menu: Bool
         let rule: String?
         let scope: String?
+        let confirmTitle: String?
+        let confirmText: String?
     }
 
     private var options: [Option] {
         (node.props["options"]?.arrayValue ?? []).compactMap { value in
             guard let id = value["id"]?.stringValue, let label = value["label"]?.stringValue else { return nil }
-            return Option(id: id, label: label, kind: PermissionKind(value["kind"]?.stringValue), menu: value["menu"]?.boolValue == true, rule: value["rule"]?.stringValue, scope: value["scope"]?.stringValue)
+            return Option(id: id, label: label, kind: PermissionKind(value["kind"]?.stringValue), menu: value["menu"]?.boolValue == true, rule: value["rule"]?.stringValue, scope: value["scope"]?.stringValue, confirmTitle: value["confirmTitle"]?.stringValue, confirmText: value["confirmText"]?.stringValue)
         }
     }
 
@@ -449,7 +452,11 @@ struct PermissionCardNode: View {
                     }
                 }
                 if node.string("title") != nil, let command = node.string("command"), !command.isEmpty {
-                    CodeBlock(text: command, lines: 6)
+                    let cut = CardCommand(command)
+                    CodeBlock(text: cut.shown, wraps: true)
+                    if let hidden = cut.hidden {
+                        ShowHiddenButton(hidden: hidden) { showingAll = true }
+                    }
                 }
                 if let caption = node.string("caption"), !caption.isEmpty {
                     Text(caption)
@@ -487,11 +494,14 @@ struct PermissionCardNode: View {
             }
         }
         .padding(.horizontal, inset)
-        .alert("Always allow?", isPresented: Binding(get: { always != nil }, set: { if !$0 { always = nil } }), presenting: always) { option in
+        .sheet(isPresented: $showingAll) {
+            WholeRequestSheet(title: node.string("title") ?? "", command: node.string("command") ?? "")
+        }
+        .alert(always?.confirmTitle ?? "Always allow?", isPresented: Binding(get: { always != nil }, set: { if !$0 { always = nil } }), presenting: always) { option in
             Button(option.label) { pick(option) }
             Button("Cancel", role: .cancel) {}
         } message: { option in
-            Text([option.rule ?? option.label, option.scope].compactMap { $0 }.joined(separator: "\n"))
+            Text(option.confirmText ?? [option.rule ?? option.label, option.scope].compactMap { $0 }.joined(separator: "\n"))
         }
     }
 

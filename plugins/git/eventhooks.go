@@ -28,6 +28,7 @@ const (
 	eventLanded      = "branch-landed"
 	localCommand     = cmdid.HooksRunLocal
 	hooksPlugin      = "hooks"
+	viaCore          = "core"
 	runsPrefix       = "hookruns/"
 	notifiedPrefix   = "hooknotified/"
 	treeLocalLimit   = hookrun.TreeLocalLimit

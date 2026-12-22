@@ -64,14 +64,17 @@ struct SettingsPageBody<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: SettingsMetrics.groupGap) {
-                content
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: SettingsMetrics.groupGap) {
+                    content
+                }
+                .padding(SettingsMetrics.page)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(SettingsMetrics.page)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .scrollIndicators(.automatic)
+            .environment(\.scrollProxy, proxy)
         }
-        .scrollIndicators(.automatic)
     }
 }
 

@@ -191,7 +191,7 @@ private struct AlwaysAllowConfirm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.l) {
-            Text(option.rule == nil ? "Always allow?" : "Always allow this command?")
+            Text(option.confirmTitle ?? (option.rule == nil ? "Always allow?" : "Always allow this command?"))
                 .font(theme.strong)
                 .foregroundStyle(theme.foreground)
             detail
@@ -213,7 +213,8 @@ private struct AlwaysAllowConfirm: View {
                     Text("Press \(shortcut) again to confirm.")
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.text2)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                         .layoutPriority(-1)
                 }
                 Spacer(minLength: theme.gutter)
@@ -231,6 +232,7 @@ private struct AlwaysAllowConfirm: View {
     }
 
     private var detail: Text {
+        if let text = option.confirmText { return Text(text) }
         guard option.rule != nil else { return Text(option.label) }
         let rest = Text(" without asking, on this Mac, until you remove the rule from the allow list.")
         guard let workspace = option.workspace else {

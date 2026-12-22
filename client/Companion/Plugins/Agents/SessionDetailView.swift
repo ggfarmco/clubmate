@@ -214,7 +214,7 @@ struct SessionDetailView: View {
         let keyStop = stopKey(session)
         let keyPanes = paneKeys(session, hasMessages: !entries.isEmpty, cardTyping: cardTyping)
         let answerDocked = switch screen.dock {
-        case .permission, .elicitation, .quiz, .connect, .land: true
+        case .permission, .docked, .elicitation, .quiz, .connect, .land: true
         case .open(let card): !closing && (!folded(card) || store.openDraft(sessionID).unfolded)
         default: false
         }
@@ -480,9 +480,14 @@ struct SessionDetailView: View {
                             switch dock {
                             case .permission(let request, let more):
                                 PermissionCard(request: request, more: more, agentName: session.agentName, place: session.worktreeName, blocked: blocked, askAlways: alwaysAsked) { option in
-                                    try await answer(request: request.id, option: option)
+                                    try await answer(sessionID, request: request.id, option: option)
                                 }
                                 .id(request.id)
+                            case .docked(let card):
+                                PermissionCard(request: card.permission, more: 0, agentName: session.agentName, place: session.worktreeName, blocked: blocked, askAlways: alwaysAsked) { option in
+                                    try await answer(card.session, request: card.permission.id, option: option)
+                                }
+                                .id(card.session + "/" + card.permission.id)
                             case .elicitation(let question):
                                 ElicitationCard(question: question, agentName: session.agentName, blocked: blocked, draft: Binding(get: { store.elicitationDraft(sessionID, request: question.id) }, set: { store.setElicitationDraft($0, session: sessionID, request: question.id) }), folded: questionFold(question), focused: $cardField, composer: draft, askInDoc: {
                                     try await store.askInDoc(sessionID, question: question, composer: draft)
@@ -770,7 +775,7 @@ struct SessionDetailView: View {
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: sent)
         .sessionKeys(scope: sessionID, enabled: context.connection.state == .online || opensNext, pending: store.pendingPermission(sessionID), answer: { request, option in
-            perform { try await answer(request: request.id, option: option) }
+            perform { try await answer(sessionID, request: request.id, option: option) }
         }, confirmAlways: { alwaysAsked = AlwaysAsk(option: $0) }, send: keySend, sendLabel: opensNext ? "Open new session" : "Send", stop: keyStop, panes: keyPanes, help: { keysShown = true })
         .followingRows(entries.count, echoes: echoes, atBottom: { atBottom.value }) {
             withAnimation { position.scrollTo(edge: .bottom) }
@@ -1573,14 +1578,14 @@ struct SessionDetailView: View {
             computer: context.connection.computer.name,
             request: store.pendingPermission(sessionID),
             column: column,
-            answer: { request, option in perform { try await answer(request: request.id, option: option.optionId) } },
+            answer: { request, option in perform { try await answer(sessionID, request: request.id, option: option.optionId) } },
             minimise: { navigation.voiceCall = false }
         )
     }
 
-    private func answer(request: String, option: String) async throws {
+    private func answer(_ session: String, request: String, option: String) async throws {
         do {
-            try await store.answer(sessionID, request: request, option: option)
+            try await store.answer(session, request: request, option: option)
         } catch AnswerError.alreadyAnswered {
             withAnimation { answeredElsewhere += 1 }
             return

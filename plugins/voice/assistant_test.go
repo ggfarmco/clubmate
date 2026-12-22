@@ -124,6 +124,32 @@ func TestInContextAllowSkipsConfirmOnlyWhenHeardAsksToAllow(t *testing.T) {
 	}
 }
 
+func TestVoiceDeniesASecretCardButNeverAllowsIt(t *testing.T) {
+	v, h, _ := newTestVoice(t)
+	h.commands["agents.transcript"] = func(json.RawMessage) (any, error) {
+		return map[string]any{"entries": []map[string]any{{
+			"kind": "permission", "id": "p1", "card": map[string]any{"title": "HL_BOT to sign", "secret": true},
+			"options": []map[string]string{{"optionId": "once", "kind": "allow_once"}, {"optionId": "session", "kind": "allow_always"}, {"optionId": "deny", "kind": "reject_once"}},
+		}}}, nil
+	}
+	h.commands["agents.permission"] = func(json.RawMessage) (any, error) { return nil, nil }
+	uid := routed(t, v, h)
+	v.mu.Lock()
+	u := v.utterances[uid]
+	u.state.Heard, u.where.Session = "allow it", &SessionInfo{ID: sessionA, Permission: &Permission{Request: "p1"}}
+	v.mu.Unlock()
+	answer := func(option string) error {
+		_, err := v.command(t.Context(), nil, voiceCall("voice.answer", map[string]any{"utterance": uid, "session": sessionA, "request": "p1", "option": option}))
+		return err
+	}
+
+	require.ErrorIs(t, answer("once"), errSecretCard)
+	require.ErrorIs(t, answer("session"), errSecretCard)
+	assert.Empty(t, h.calls("agents.permission"))
+	require.NoError(t, answer("deny"))
+	assert.Len(t, h.calls("agents.permission"), 1)
+}
+
 func TestConfirmForAnotherActionIsRefused(t *testing.T) {
 	v, h, _ := newTestVoice(t)
 	h.commands["git.worktree-remove"] = func(json.RawMessage) (any, error) { return map[string]bool{"removed": true}, nil }

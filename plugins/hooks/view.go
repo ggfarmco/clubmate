@@ -96,6 +96,11 @@ var claudeCaptions = map[string]string{
 	"SessionEnd":        "When a session ends.",
 }
 
+const (
+	observerHint = "A script gets the event as JSON on stdin; an action is a trigger of the workspace."
+	decisionHint = `The script gets the request as JSON on stdin and prints {"decision": "allow", "deny", "ask" or "defer", "reason": "…"}. It has 5 seconds.`
+)
+
 var clubCaptions = map[string]string{
 	eventCreated:  "After git worktree add, in the new worktree. A script that fails or times out removes the worktree; the operation fails with the end of the output.",
 	eventRemoving: "Before a worktree is removed. A script that fails stops the removal.",
@@ -103,6 +108,12 @@ var clubCaptions = map[string]string{
 	eventSession:  "When a new agent session starts.",
 	eventTurn:     "When an agent turn ends.",
 	eventLanded:   "After a branch landed in another one.",
+
+	eventSecretAsked:   "Before a stored secret is used or a key signs. The script can allow, deny or ask; when it fails, Clubmate asks you.",
+	eventSecretUsed:    "After Clubmate allowed the use of a stored secret.",
+	eventSecretDenied:  "After you, a hook or a rule refused the use of a stored secret.",
+	eventSecretLeak:    "When the value of a stored secret came up in a transcript and was masked.",
+	eventSecretChanged: "After a stored secret, its rules or its grants changed.",
 }
 
 var clubHints = map[string]string{
@@ -112,6 +123,12 @@ var clubHints = map[string]string{
 	eventSession:  "A script runs in the session's worktree; an action is a trigger of the workspace.",
 	eventTurn:     "A script runs in the session's worktree; an action is a trigger of the workspace.",
 	eventLanded:   "A script runs in the repo; an action is a trigger of the workspace.",
+
+	eventSecretAsked:   decisionHint,
+	eventSecretUsed:    observerHint,
+	eventSecretDenied:  observerHint,
+	eventSecretLeak:    observerHint,
+	eventSecretChanged: observerHint,
 }
 
 var claudeHints = map[string]string{

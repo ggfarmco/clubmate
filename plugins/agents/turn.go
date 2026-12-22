@@ -18,6 +18,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/landgate"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 const (
@@ -57,6 +58,7 @@ type runState struct {
 	gateMsgs        map[string]gateMessage
 	telling         map[string]bool
 	userOnly        map[string]bool
+	secrets         map[string]*secretAsk
 	queue           []queuedPrompt
 	sending         *queuedPrompt
 	epoch           int
@@ -82,6 +84,7 @@ func (a *app) prompt(workspaceID string, args promptArgs) error {
 	if err := a.refuseLeaving(s.snapshot().Worktree); err != nil {
 		return err
 	}
+	s.maskPrompt(&args, promptSurface(args))
 	a.askIntercept(s, &args)
 	if args.From == "" {
 		a.routeFirst(s, args.Text)
@@ -103,6 +106,10 @@ func (a *app) prompt(workspaceID string, args promptArgs) error {
 }
 
 func (a *app) submit(s *session, args *promptArgs) error {
+	s.masks.wait()
+	if args != nil {
+		s.maskPrompt(args, promptSurface(*args))
+	}
 	if args != nil && args.User {
 		a.resetRounds(s, time.Time{})
 	}
@@ -232,7 +239,9 @@ func (a *app) steerText(s *session, text string) {
 }
 
 func (a *app) sendSteerText(s *session, text string) {
+	text, names := s.masks.text(text)
 	s.mu.Lock()
+	s.leakLocked(secretsapi.SurfaceTranscript, names)
 	p, agentID := s.proc, s.rec.AgentSessionID
 	ok := s.running && !s.cancelRequested && !s.rec.closed() && p != nil && p.steering
 	s.mu.Unlock()
@@ -445,6 +454,9 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		return 0, 0, promptArgs{}
 	}
 	s.awaitSteer(callTimeout)
+	s.mu.Lock()
+	s.endTextsLocked()
+	s.mu.Unlock()
 	status := ""
 	if err != nil {
 		status = failureStatus(err)
@@ -476,6 +488,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		s.mu.Unlock()
 		return 0, 0, promptArgs{}
 	}
+	s.endTextsLocked()
 	s.log.flush()
 	if len(commits) > 0 {
 		s.recordLocked(actorClubmate, kindCommits, commitsPayload{Turn: turn, Commits: commits})

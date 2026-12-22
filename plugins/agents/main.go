@@ -24,6 +24,7 @@ import (
 	"clubmate/plugins/agents/graphs"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/delta"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 const (
@@ -45,6 +46,8 @@ var (
 type app struct {
 	tools        worktreeTools
 	host         *pluginsdk.Host
+	envDrop      envDrop
+	masks        maskBook
 	savedOnce    sync.Once
 	savedUI      *uiStore
 	folders      folderCache
@@ -224,6 +227,7 @@ func newRegistry() registry {
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
+	a.masks.open()
 	a.host = h
 	a.sessionRevs.Store = h
 	a.stateDir = pluginsdk.StateDir()
@@ -370,6 +374,12 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, nvimInstancesTopic+","+terminalInstancesTopic, 0); err != nil {
 		return err
 	}
+	if _, err := h.Subscribe(ctx, secretsapi.TopicReady+","+secretsapi.TopicChanged, ready.Seq); err != nil {
+		return err
+	}
+	go a.refreshStoredNames()
+	time.AfterFunc(maskGrace, a.masks.settle)
+	go a.refreshMasks()
 	if _, err := h.Subscribe(ctx, memoryChangedTopic, ready.Seq); err != nil {
 		return err
 	}
@@ -454,6 +464,12 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 			}
 			a.kick(workspaceID)
 		}
+	case secretsapi.TopicReady, secretsapi.TopicChanged:
+		if secretsapi.ForHooks(ev.Payload) {
+			return
+		}
+		go a.refreshStoredNames()
+		go a.refreshMasks()
 	case pluginChangedTopic:
 		a.pluginChanged(ev.Payload)
 	case memoryChangedTopic:
@@ -562,6 +578,8 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 		a.notes.mark(s, kind, save)
 		a.kick(rec.Workspace)
 	})
+	s.masks = &a.masks
+	s.leaked = func(surface string, names []string) { a.tellLeak(s, surface, names) }
 	s.holdOf = heldCopies(rec)
 	s.pauses = &a.pauses
 	s.cards = rec.openCards()

@@ -14,11 +14,13 @@ public enum TaskCommand {
 public enum RequestCard: Sendable, Equatable {
     case connect(ConnectCard)
     case land(LandCard)
+    case permission(DockedPermission)
 
     public var request: String {
         switch self {
         case .connect(let card): card.request
         case .land(let card): card.request
+        case .permission(let card): card.permission.id
         }
     }
 
@@ -31,9 +33,24 @@ public enum RequestCard: Sendable, Equatable {
         case "request.land":
             guard let card = try? props.decode(LandCard.self) else { return nil }
             self = .land(card)
+        case "permissionCard":
+            guard let card = DockedPermission(props: props) else { return nil }
+            self = .permission(card)
         default:
             return nil
         }
+    }
+}
+
+public struct DockedPermission: Sendable, Equatable {
+    public let session: String
+    public let permission: PermissionRequest
+
+    init?(props: JSONValue) {
+        guard let session = props["session"]?.stringValue, let request = props["request"]?.stringValue, let card = try? props.decode(PermissionCardContent.self) else { return nil }
+        self.session = session
+        let call = ToolCall(id: request, fields: .object(["title": .string(card.title), "kind": .string("other"), "rawInput": .object(["command": .string(card.command ?? card.title)])]))
+        permission = PermissionRequest(id: request, toolCall: call, options: card.options.map { PermissionOption(optionId: $0.id, name: $0.label, kind: $0.kind) }, outcome: nil, answeredAt: nil, card: card)
     }
 }
 

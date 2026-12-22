@@ -30,6 +30,16 @@ final class PermissionKeysTests: XCTestCase {
         XCTAssertNil(PermissionKeys.option(characters: "y", option: true, otherModifiers: false, bare: true, options: legacy))
     }
 
+    func testADockedCardAnswersInItsOwnSessionWithItsOwnConfirm() throws {
+        let node = try JSONDecoder().decode(SDUINode.self, from: Data(#"""
+        {"type": "permissionCard", "id": "k/permission/p-1", "props": {"request": "p-1", "text": "t", "session": "k", "options": [{"id": "allow_always", "label": "Allow for this session", "kind": "allow_always", "confirmTitle": "Allow GH_TOKEN for this session?", "confirmText": "Until it closes."}]}}
+        """#.utf8))
+        let option = try XCTUnwrap(node.permissionOptions().first)
+        XCTAssertEqual([option.confirmTitle, option.confirmText], ["Allow GH_TOKEN for this session?", "Until it closes."])
+        let event = UIAction.event(for: node, trigger: .permission(request: "p-1", option: option.id), slot: "agents.main", workspaceID: "w")
+        XCTAssertEqual(event.value, .object(["request": .string("p-1"), "option": .string("allow_always"), "session": .string("k")]))
+    }
+
     func testWithoutShortcutsPersistentChoicesHaveNoKey() {
         XCTAssertNil(PermissionKeys.option(characters: "2", option: true, otherModifiers: false, options: legacy))
         XCTAssertNil(PermissionKeys.label(1, in: legacy))

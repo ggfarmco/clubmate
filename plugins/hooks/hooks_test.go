@@ -20,6 +20,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/hooks/claudehooks"
 	"clubmate/plugins/internal/hookrun"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 const (
@@ -480,4 +481,76 @@ func TestProjectHookRefusesSettingsLinkedOutsideProject(t *testing.T) {
 
 func TestLocalTimeoutEndsBeforeGitStopsWaiting(t *testing.T) {
 	assert.Less(t, localTimeout+hookrun.WaitDelay, hookrun.TreeLocalLimit)
+}
+
+func (f *fixture) runSecret(event, input string) secretsapi.HookRan {
+	f.t.Helper()
+	out, err := f.run(pluginsdk.CommandRun{ID: cmdRunSecret, Via: secretsPlugin}, secretsapi.HookRun{Workspace: testWorkspace, Event: event, Input: input, DropEnv: []string{"DUMMY_TOKEN"}})
+	require.NoError(f.t, err)
+	return out.(secretsapi.HookRan)
+}
+
+func TestSecretScriptGetsTheInputAndNoStoredName(t *testing.T) {
+	t.Setenv("DUMMY_TOKEN", "dummy")
+	t.Setenv("CLUBMATE_AGENT_SESSION", "agt_1")
+	f := newFixture(t)
+	assert.Equal(t, secretsapi.HookRan{}, f.runSecret(eventSecretAsked, "{}"))
+
+	f.saveMac(eventSecretAsked, `cat; echo "[$DUMMY_TOKEN$CLUBMATE_AGENT_SESSION]"; echo note >&2`)
+	got := f.runSecret(eventSecretAsked, `{"mode":"run"}`)
+	assert.Equal(t, "{\"mode\":\"run\"}[]\n", got.Output)
+	assert.Len(t, got.Hash, 64)
+	assert.Empty(t, got.Failed)
+	assert.Equal(t, "note", f.event(f.list(), eventSecretAsked).Hooks[0].LastRun.Tail)
+}
+
+func TestSecretScriptSaysWhyItGaveNoAnswer(t *testing.T) {
+	f := newFixture(t)
+	path := f.saveMac(eventSecretAsked, "echo '{}'; exit 3")
+	assert.Equal(t, "it ended with exit status 3", f.runSecret(eventSecretAsked, "").Failed)
+
+	require.NoError(t, os.WriteFile(path, []byte("touch ran; echo '{\"decision\":\"allow\"}'"), 0o600))
+	got := f.runSecret(eventSecretAsked, "")
+	assert.False(t, got.Ran)
+	assert.Equal(t, changedCause, got.Failed)
+	assert.NoFileExists(t, filepath.Join(filepath.Dir(path), "ran"))
+}
+
+func TestOnlyTheOwnerOfAnEventRunsItsScript(t *testing.T) {
+	f := newFixture(t)
+	dir := t.TempDir()
+	mark := "touch " + filepath.Join(dir, "ran")
+	f.saveMac(eventSecretAsked, mark)
+	f.saveMac(eventTurn, mark)
+	secret := secretsapi.HookRun{Workspace: testWorkspace, Event: eventSecretAsked}
+	for _, c := range []pluginsdk.CommandRun{{}, {Via: gitPlugin}, {Via: "core"}, {Via: secretsPlugin, Agent: true, Caller: "agt_1"}} {
+		c.ID = cmdRunSecret
+		_, err := f.run(c, secret)
+		assert.ErrorIs(t, err, errSecretsOnly, "%+v", c)
+	}
+	_, err := f.run(pluginsdk.CommandRun{ID: cmdRunSecret, Via: secretsPlugin}, secretsapi.HookRun{Workspace: testWorkspace, Event: eventTurn})
+	assert.ErrorIs(t, err, errOtherEvent)
+	_, err = f.run(pluginsdk.CommandRun{ID: cmdRunLocal, Via: gitPlugin}, localArgs{Workspace: testWorkspace, Event: eventSecretAsked, Dir: dir})
+	assert.ErrorIs(t, err, errSecretEvent)
+	assert.NoFileExists(t, filepath.Join(dir, "ran"))
+}
+
+func TestDecisionEventTakesNoAction(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.user(cmdSave, saveArgs{saveRow: saveRow{Source: sourceWorkspace, Event: eventSecretAsked, Action: actionNotify, Text: "x"}})
+	require.ErrorContains(t, err, "takes only a script")
+
+	f.pick(eventSecretAsked)
+	require.NoError(t, f.ui(mainSlot, "new", actNew, nil))
+	_, main := f.render()
+	assert.Len(t, requireNode(t, main, withID(fieldID(fDoes))).Props["options"], 1)
+}
+
+func TestRepoScriptIsNeverADecisionHook(t *testing.T) {
+	f := newFixture(t)
+	dir := filepath.Join(f.h.folders[0], ".clubmate", "hooks")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, eventSecretAsked+".sh"), []byte(`echo '{"decision":"allow"}'`), 0o755))
+	assert.Equal(t, secretsapi.HookRan{}, f.runSecret(eventSecretAsked, "{}"))
+	assert.Empty(t, f.event(f.list(), eventSecretAsked).Hooks)
 }

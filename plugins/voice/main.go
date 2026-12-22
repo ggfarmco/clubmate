@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 const (
@@ -86,6 +87,7 @@ func newVoice() *voice {
 func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
 	v.h = h
 	v.ctx = ctx
+	v.shareKeys()
 	s, key, err := v.loadSettings(ctx)
 	logError("load settings", err)
 	v.apply(s, key)
@@ -98,7 +100,10 @@ func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err = h.Subscribe(ctx, agentsapi.TopicTurn, ready.Seq); err != nil {
 		return err
 	}
-	_, err = h.Subscribe(ctx, agentsapi.TopicProgress, ready.Seq)
+	if _, err = h.Subscribe(ctx, agentsapi.TopicProgress, ready.Seq); err != nil {
+		return err
+	}
+	_, err = h.Subscribe(ctx, secretsapi.TopicChanged, ready.Seq)
 	return err
 }
 
@@ -108,6 +113,10 @@ func (v *voice) busEvent(_ context.Context, _ *pluginsdk.Host, _ string, ev plug
 		v.conversationEvent(ev.Payload)
 	case agentsapi.TopicProgress:
 		v.progressEvent(ev.Payload)
+	case secretsapi.TopicChanged:
+		if !secretsapi.ForHooks(ev.Payload) {
+			go v.secretsChanged()
+		}
 	}
 }
 

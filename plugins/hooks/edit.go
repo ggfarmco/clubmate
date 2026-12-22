@@ -201,12 +201,19 @@ func clubFields(reply ListReply, d *formDraft) []sdui.Node {
 	if d.editing() && d.Orig != nil && d.Orig.Source == sourceMac {
 		rows = append(rows, labelled("Event", sdui.Text(eventName(reply, d.event()))))
 	} else {
-		rows = append(rows, labelled("Event", selectField(fEvent, eventOptions(reply, groupClubmate), d.event())))
+		events := eventOptions(reply, groupClubmate)
+		if d.Values[fDoes] == kindAction {
+			events = slices.DeleteFunc(events, func(o sdui.Option) bool { return onlyScript(o.Value) })
+		}
+		rows = append(rows, labelled("Event", selectField(fEvent, events, d.event())))
 	}
 	if d.editing() {
 		rows = append(rows, labelled("Does", sdui.Text(d.Values[fDoes])))
 	} else {
 		does := []sdui.Option{{Value: kindScript, Label: "Script"}, {Value: kindAction, Label: "Action"}}
+		if onlyScript(d.event()) {
+			does = does[:1]
+		}
 		rows = append(rows, labelled("Does", selectField(fDoes, does, d.Values[fDoes])))
 	}
 	if d.Values[fDoes] == kindAction {
@@ -217,8 +224,20 @@ func clubFields(reply ListReply, d *formDraft) []sdui.Node {
 		}
 		return append(rows, labelled("Text", sdui.WithLines(sdui.TextField(fieldID(fText), d.Values[fText], "What to send"), textLines)))
 	}
-	rows = append(rows, labelled("Lives in", sdui.Text("this Mac · kept by Clubmate, runs for every repo of the workspace")))
+	lives := "runs for every repo of the workspace"
+	if ev, _ := clubEventByID(d.event()); ev.secret {
+		lives = "runs for this workspace"
+	}
+	rows = append(rows, labelled("Lives in", sdui.Text("this Mac · kept by Clubmate, "+lives)))
+	if onlyScript(d.event()) {
+		rows = append(rows, labelled("", sdui.MutedText(decisionHint)))
+	}
 	return append(rows, labelled("Script", sdui.WithLines(sdui.TextField(fieldID(fText), d.Values[fText], "#!/bin/bash"), scriptLines)))
+}
+
+func onlyScript(event string) bool {
+	ev, ok := clubEventByID(event)
+	return ok && ev.Topic == ""
 }
 
 type hookGroup struct {

@@ -15,6 +15,7 @@ struct WorkspacePresenters: ViewModifier {
             .testPresenter("inbox", inboxPresented)
             .testPresenter("switcher", switcherPresented)
             .testPresenter("settings", settingsPresented)
+            .onChange(of: app.settingsOpens) { openSettings() }
             .sheet(isPresented: reportPresented) { ReportSheet(model: app.reports) }
             .sheet(isPresented: pairPresented) {
                 if let windowID { PairDeviceSheet(model: app.remoteDevices, presenter: windowID) }

@@ -414,7 +414,7 @@ struct PaneFontRows: View {
     @Bindable var settings: AppSettings
 
     static func has(_ plugin: PluginStatus) -> Bool {
-        !plugin.manifest.contributes.sections.isEmpty && !["terminals", "editor-nvim"].contains(plugin.id)
+        !plugin.manifest.contributes.sections.isEmpty && !["terminals", "editor-nvim", "secrets"].contains(plugin.id)
     }
 
     var body: some View {

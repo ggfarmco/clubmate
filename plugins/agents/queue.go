@@ -93,6 +93,7 @@ func (s *session) queued() []queuedPrompt {
 }
 
 func (s *session) queuedLocked(args promptArgs) queuedPrompt {
+	s.leakLocked(promptSurface(args), s.masks.prompt(&args))
 	return queuedPrompt{ID: rand.Text(), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice}
 }
 

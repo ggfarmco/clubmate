@@ -66,6 +66,8 @@ func TestCompanionFixtures(t *testing.T) {
 	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &sessions))
 	entry := map[string]any{"id": "fc_00000000000000c1", "title": "#12 Add a login", "label": "Product", "text": "Answer on the Mac · Waits for your approval", "since": fixtureTime}
 	require.NoError(t, f.h.PluginCall(t, "factory", "command.run", map[string]any{"id": "agents.needs-set", "workspaceId": workspace, "args": map[string]any{"home": "factory", "entries": []map[string]any{entry}}}))
+	grant := map[string]any{"id": "sec_00000000000000c2", "title": "Nightly release could not use GH_TOKEN", "label": "Secrets", "text": "Answer on the Mac · It needs a grant for this job", "since": fixtureTime, "settings": "secrets"}
+	require.NoError(t, f.h.PluginCall(t, "secrets", "command.run", map[string]any{"id": "agents.needs-set", "workspaceId": workspace, "args": map[string]any{"home": "secrets", "entries": []map[string]any{grant}}}))
 	var withCard json.RawMessage
 	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &withCard))
 	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": waiting}, &transcript))

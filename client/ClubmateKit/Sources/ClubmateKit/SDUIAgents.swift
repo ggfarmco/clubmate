@@ -150,10 +150,12 @@ public struct SDUIPermissionOption: Sendable, Equatable, Identifiable {
     public let rule: String?
     public let scope: String?
     public let workspace: String?
+    public let confirmTitle: String?
+    public let confirmText: String?
 
     public var confirms: Bool { kind == .allowAlways }
 
-    public init(id: String, label: String, kind: PermissionKind, shortcut: String? = nil, short: String? = nil, tone: String? = nil, menu: Bool = false, rule: String? = nil, scope: String? = nil, workspace: String? = nil) {
+    public init(id: String, label: String, kind: PermissionKind, shortcut: String? = nil, short: String? = nil, tone: String? = nil, menu: Bool = false, rule: String? = nil, scope: String? = nil, workspace: String? = nil, confirmTitle: String? = nil, confirmText: String? = nil) {
         self.id = id
         self.label = label
         self.kind = kind
@@ -164,12 +166,14 @@ public struct SDUIPermissionOption: Sendable, Equatable, Identifiable {
         self.rule = rule
         self.scope = scope
         self.workspace = workspace
+        self.confirmTitle = confirmTitle
+        self.confirmText = confirmText
     }
 
     init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
         let text = { (key: String) in fields[key]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
-        self.init(id: id, label: label, kind: PermissionKind(fields["kind"]?.stringValue), shortcut: text("shortcut"), short: text("short"), tone: text("tone"), menu: fields["menu"]?.boolValue ?? false, rule: text("rule"), scope: text("scope"), workspace: text("workspace"))
+        self.init(id: id, label: label, kind: PermissionKind(fields["kind"]?.stringValue), shortcut: text("shortcut"), short: text("short"), tone: text("tone"), menu: fields["menu"]?.boolValue ?? false, rule: text("rule"), scope: text("scope"), workspace: text("workspace"), confirmTitle: text("confirmTitle"), confirmText: text("confirmText"))
     }
 }
 

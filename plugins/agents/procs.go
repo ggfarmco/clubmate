@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"clubmate/internal/proc"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 const (
@@ -99,7 +101,7 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 		return nil, fmt.Errorf("%w: %s", errUnknownAgent, id)
 	}
 	env := a.processEnv(ctx, ag, rec)
-	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, rec.StartModel, env, a.installingFor(ag.ID()))
+	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, rec.StartModel, env, a.droppedFor(ag), a.installingFor(ag.ID()))
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +205,7 @@ func (a *app) procExited(p *agentProc, reason string) {
 		sent := s.runsOnLocked(p)
 		running := s.running && sent
 		attaching := s.running && !sent
-		s.proc = nil
+		s.dropProcLocked()
 		asked := s.processPermsLocked()
 		if !s.busyLocked() && len(asked) == 0 {
 			s.mu.Unlock()
@@ -230,6 +232,7 @@ func (a *app) procExited(p *agentProc, reason string) {
 		var ended agentsapi.Turn
 		if !quiet {
 			s.running = false
+			s.endTextsLocked()
 			s.log.flush()
 			s.recordLocked(actorClubmate, kindError, turnEndPayload{Error: reason})
 			s.setStatusLocked(statusError, reason)
@@ -247,6 +250,11 @@ func (a *app) procExited(p *agentProc, reason string) {
 	p.settle()
 	a.unregisterProc(p)
 	a.publishProcExited(p)
+}
+
+func (s *session) dropProcLocked() {
+	s.proc = nil
+	s.endTextsLocked()
 }
 
 func (a *app) publishProcExited(p *agentProc) {
@@ -323,6 +331,7 @@ func (a *app) stopAll() {
 		}
 		wg.Wait()
 		for _, s := range sessions {
+			s.flushLog()
 			s.log.close()
 		}
 	})
@@ -332,20 +341,47 @@ func (a *app) dropSlotsLocked(p *agentProc) {
 	maps.DeleteFunc(a.procs, func(_ string, slot *procSlot) bool { return slot.proc == p })
 }
 
+var secretsEnvNames = []string{contract.SecretsCallerEnv, contract.SecretsURLEnv}
+
 func (a *app) processEnv(ctx context.Context, ag agent.Agent, rec record) map[string]string {
 	if ag.Scope() != agent.PerSession {
 		return nil
 	}
 	env := map[string]string{agentSessionEnv: rec.ID}
 	maps.Copy(env, a.gateEnv(ctx, rec))
+	maps.Copy(env, a.secretsEnv(ctx, rec))
+	maps.Copy(env, a.profileEnv(ag))
+	return env
+}
+
+func (a *app) secretsEnv(ctx context.Context, rec record) map[string]string {
+	if a.host == nil {
+		return nil
+	}
+	env, err := secretsapi.Env(ctx, a.host, rec.Workspace, secretsapi.SessionToken(rec.ID))
+	logError("secrets caller token", err)
 	return env
 }
 
 func envChanged(old, next map[string]string) bool {
-	if len(next) <= 1 && len(old) > 1 {
-		return false
+	next = maps.Clone(next)
+	for _, name := range secretsEnvNames {
+		if v, ok := old[name]; ok && next[name] == "" {
+			next[name] = v
+		}
+	}
+	if oldGate := gateOnly(old); len(gateOnly(next)) == 0 && len(oldGate) > 0 {
+		maps.Copy(next, oldGate)
 	}
 	return !maps.Equal(old, next)
+}
+
+func gateOnly(env map[string]string) map[string]string {
+	env = maps.Clone(env)
+	for _, name := range append([]string{agentSessionEnv, zdotdirEnv, userZdotdirEnv}, secretsEnvNames...) {
+		delete(env, name)
+	}
+	return env
 }
 
 func (a *app) envTurn(s *session) bool {

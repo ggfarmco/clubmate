@@ -73,6 +73,7 @@ type session struct {
 	runState
 	hookState
 	steerState
+	maskState
 }
 
 type setup struct {
@@ -188,10 +189,12 @@ func (s *session) recordTurnLocked(turn int, actor, kind string, payload any) {
 			return
 		}
 	}
+	if len(s.streams) > 0 {
+		s.breakTextLocked("", kind, updateOf(raw))
+	}
 	e := s.envelope(actor, kind, raw)
 	e.Turn = turn
-	e.Seq = s.log.write(e)
-	s.apply(e)
+	s.writeLocked(e)
 	s.askTasksLocked()
 	if err := s.log.lagFirst(); err != nil {
 		s.recordTurnLocked(turn, actorClubmate, kindUpdate, noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: logBehindTitle, Description: fmt.Sprintf(logBehindText, err)})

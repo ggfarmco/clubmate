@@ -452,7 +452,7 @@ var (
 		"permissionCard": {
 			required: []string{"request", "text", "options"},
 			props: map[string]propCheck{
-				"request": isString, "text": isString, "title": isString, "command": isString, "caption": isString,
+				"request": isString, "text": isString, "title": isString, "command": isString, "caption": isString, "session": isString,
 				"options": listOf(permissionOptionCheck), "outcome": isString, "note": isString, "action": actionCheck,
 			},
 			children:    noChildren,
@@ -1221,7 +1221,7 @@ func cardActionCheck(c *validator, v any) error {
 
 func permissionOptionCheck(c *validator, v any) error {
 	return objectCheck([]string{"id", "label"}, map[string]propCheck{
-		"id": uniqueItemID, "label": isString, "kind": oneOf(permissionKinds), "shortcut": shortcutCheck, "short": isString, "tone": oneOf(badgeTones), "menu": isBool, "rule": isString, "scope": isString, "workspace": isString,
+		"id": uniqueItemID, "label": isString, "kind": oneOf(permissionKinds), "shortcut": shortcutCheck, "short": isString, "tone": oneOf(badgeTones), "menu": isBool, "rule": isString, "scope": isString, "workspace": isString, "confirmTitle": isString, "confirmText": isString,
 	})(c, v)
 }
 

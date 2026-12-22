@@ -733,6 +733,7 @@
         "options",
         "outcome",
         "request",
+        "session",
         "text",
         "title"
       ],

@@ -87,6 +87,9 @@ func buildAction(ev clubEvent, action, text, session string) (actionSpec, error)
 	if text == "" || len(text) > maxActionText {
 		return actionSpec{}, errActionText
 	}
+	if ev.Topic == "" {
+		return actionSpec{}, fmt.Errorf("event: %s takes only a script of this Mac, not an action", ev.ID)
+	}
 	spec := actionSpec{name: fmt.Sprintf("%s%s · %s", hookNamePrefix, ev.ID, action)}
 	var args map[string]string
 	switch action {

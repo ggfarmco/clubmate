@@ -409,6 +409,22 @@ final class TranscriptRefreshTests: XCTestCase {
         store.unwatch("s")
     }
 
+    func testAMaskedPromptReplacesItsEcho() async throws {
+        let before = #"{"session":{"id":"s","status":"done"},"entries":[]}"#
+        let recorded = #"{"session":{"id":"s","status":"running"},"entries":[{"kind":"user","id":"prompt-1","turn":1,"text":"use ‹GH_TOKEN›"}]}"#
+        let started = #"{"session":{"id":"s","status":"running"},"entries":[]}"#
+        let runner = ScriptedRunner(replies: [before, started, recorded], sessions: [#"{"turn":1,"text":"use ‹GH_TOKEN›"}"#])
+        let store = AgentsStore(workspace: "w", runner: runner)
+        store.watch("s")
+        try await waitUntil { store.transcripts["s"] != nil }
+        try await store.send("use dummy-0123456789", to: "s")
+        XCTAssertEqual(store.entries("s").map(\.content), [.user(text: "use ‹GH_TOKEN›", fromAgent: false, images: [])])
+        store.handle(.event(BusEvent(seq: 1, topic: "agents.changed", payload: .object(["workspace": .string("w"), "session": .string("s")]))))
+        try await waitUntil { store.transcripts["s"]?.entries.count == 1 }
+        XCTAssertEqual(store.entries("s").map(\.id), ["user/prompt-1"])
+        store.unwatch("s")
+    }
+
     func testWatchRetriesAFailedLoadOnceThenShowsTheErrorUntilALoadSucceeds() async throws {
         let runner = ScriptedRunner(replies: ["", "", "", #"{"session":{"id":"s","status":"done"},"entries":[{"kind":"user","id":"prompt-1","turn":1,"text":"one"}]}"#])
         let store = AgentsStore(workspace: "w", runner: runner)

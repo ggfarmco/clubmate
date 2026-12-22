@@ -6,7 +6,10 @@ import (
 	"strings"
 )
 
-const hermeticEnv = "TESTUTIL_HERMETIC"
+const (
+	hermeticEnv    = "TESTUTIL_HERMETIC"
+	secretsFileEnv = "CLUBMATE_TEST_SECRETS_FILE"
+)
 
 var leakedGitVars = []string{
 	"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS",
@@ -24,6 +27,7 @@ func init() {
 		}
 	}
 	os.Setenv(hermeticEnv, "1")
+	os.Setenv(secretsFileEnv, "1")
 }
 
 func leaked(k string) bool {

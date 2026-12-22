@@ -33,6 +33,14 @@ extension SDUINode {
     }
 }
 
+extension SDUINode {
+    var actionRow: SDUINode? {
+        guard let last = children.last, last.type == "stack", last.string("direction") == "horizontal",
+              !last.children.isEmpty, last.children.allSatisfy({ $0.type == "button" }) else { return nil }
+        return last
+    }
+}
+
 struct SheetNodeView: View {
     let node: SDUINode
     var presented = false
@@ -43,16 +51,10 @@ struct SheetNodeView: View {
     @Environment(\.theme) private var theme
 
     private static let width: CGFloat = 560
-    private static let maxBodyHeight: CGFloat = 520
-
-    private var actions: SDUINode? {
-        guard let last = node.children.last, last.type == "stack", last.string("direction") == "horizontal",
-              !last.children.isEmpty, last.children.allSatisfy({ $0.type == "button" }) else { return nil }
-        return last
-    }
+    static let maxBodyHeight: CGFloat = 520
 
     var body: some View {
-        let actions = actions
+        let actions = node.actionRow
         let content = actions == nil ? node.children : Array(node.children.dropLast())
         VStack(alignment: .leading, spacing: presented ? theme.spacing.l : theme.spacing.xl) {
             if !(node.string("title") ?? "").isEmpty {

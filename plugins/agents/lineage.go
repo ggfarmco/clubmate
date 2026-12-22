@@ -261,7 +261,7 @@ func cardsUnder(root string, kidsOf func(string) []record) []record {
 			if kid.closed() || kid.isAside() || kid.Night != "" || kid.GateFor != nil {
 				continue
 			}
-			if _, ok := ownRequestCard(screen{View: transcriptView{Session: kid}}); ok {
+			if _, ok := belowRequestCard(screen{View: transcriptView{Session: kid}}); ok {
 				out = append(out, kid)
 			}
 		}
@@ -286,7 +286,7 @@ func dockedBelow(rec record, kids map[string][]*record) string {
 	if len(below) == 0 {
 		return ""
 	}
-	card, _ := ownRequestCard(screen{View: transcriptView{Session: below[0]}})
+	card, _ := belowRequestCard(screen{View: transcriptView{Session: below[0]}})
 	request, _ := card.Props["request"].(string)
 	return request
 }

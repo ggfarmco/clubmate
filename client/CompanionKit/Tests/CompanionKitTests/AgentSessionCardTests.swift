@@ -19,6 +19,13 @@ final class AgentSessionCardTests: XCTestCase {
         XCTAssertEqual(CardEntry.page(of: entry.id), "card:fc_0123456789abcdef")
     }
 
+    func testASettingsEntrySaysToAnswerOnTheMac() throws {
+        let entry = try decode(#"{"id":"sec_0123456789abcdef","kind":"card","home":"secrets","label":"Secrets","settings":"secrets","title":"Nightly could not use GH_TOKEN","needsYou":true,"pendingSummary":{"kind":"question","text":"Answer on the Mac · It needs a grant for this job","at":"2026-12-21T10:00:00Z"}}"#)
+
+        XCTAssertEqual(entry.cardEntryLine, "Answer on the Mac · It needs a grant for this job")
+        XCTAssertFalse(CardEntry.matches(entry.id))
+    }
+
     func testACardSessionRowCarriesTheChipAndIsNoEntry() throws {
         let numbered = try decode(#"{"id":"agt_0123456789abcdef","card":{"board":"bd_1","id":"fc_1","number":12,"stepTitle":"Develop"}}"#)
         let plain = try decode(#"{"id":"agt_0123456789abcdef","card":{"board":"bd_1","id":"fc_1","stepTitle":"Develop"}}"#)

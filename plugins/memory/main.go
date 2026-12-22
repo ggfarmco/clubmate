@@ -13,6 +13,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 var errNotReady = errors.New("memory plugin not ready, try again")
@@ -21,6 +22,7 @@ type host interface {
 	RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error
 	StorageGet(ctx context.Context, key string, out any) (bool, error)
 	StorageSet(ctx context.Context, key string, v any) error
+	Subscribe(ctx context.Context, pattern string, after int64) (string, error)
 	Publish(ctx context.Context, topic string, payload any) (pluginsdk.Event, error)
 	ListWorkspaces(ctx context.Context) ([]pluginsdk.Workspace, error)
 	Call(ctx context.Context, method string, params, result any) error
@@ -46,6 +48,8 @@ type app struct {
 	eng           engineState
 	lastPathRepos []string
 
+	secretValues atomic.Int64
+
 	switchMu        sync.Mutex
 	importMu        sync.Mutex
 	baselineRunning atomic.Bool
@@ -54,12 +58,14 @@ type app struct {
 func newApp() *app {
 	bg, stop := context.WithCancel(context.Background())
 	home, _ := os.UserHomeDir()
-	return &app{now: time.Now, repoOf: primaryRepo, ready: make(chan struct{}), worktrees: map[string]string{}, claudeDir: filepath.Join(home, ".claude"), bg: bg, stop: stop}
+	a := &app{now: time.Now, repoOf: primaryRepo, ready: make(chan struct{}), worktrees: map[string]string{}, claudeDir: filepath.Join(home, ".claude"), bg: bg, stop: stop}
+	a.secretValues.Store(valuesUnknown)
+	return a
 }
 
 func main() {
 	a := newApp()
-	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, Shutdown: a.shutdown})
+	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, Shutdown: a.shutdown})
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -88,9 +94,14 @@ func (a *app) start(ctx context.Context, h host, st *Store) error {
 		return err
 	}
 	close(a.ready)
-	if _, err := h.Publish(ctx, "memory.ready", nil); err != nil {
+	ready, err := h.Publish(ctx, "memory.ready", nil)
+	if err != nil {
 		return err
 	}
+	if _, err := h.Subscribe(ctx, secretsapi.TopicChanged, ready.Seq); err != nil {
+		return err
+	}
+	go a.countSecrets(a.bg)
 	out, err := a.engineState(ctx)
 	if err != nil {
 		return err

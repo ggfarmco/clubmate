@@ -268,12 +268,12 @@ public final class AgentsStore {
         switch item.command {
         case AgentCommand.new:
             guard let id = landed.result["session"]?.stringValue else { return }
-            if let text = item.text { echo(text, images: [], in: id, sent: true) }
+            if let text = item.text { echo(Self.kept(text, landed.result), images: [], in: id, sent: true) }
             arrived = id
             awaited = id
             landAwaited()
         case AgentCommand.prompt:
-            echo(item.text ?? "", images: [], in: item.session, sent: true, known: promptKnown.removeValue(forKey: item.id))
+            echo(Self.kept(item.text ?? "", landed.result), images: [], in: item.session, sent: true, known: promptKnown.removeValue(forKey: item.id))
             reconcile(item.session)
             landedAction(item)
         default:
@@ -819,9 +819,9 @@ public final class AgentsStore {
             let item = QueuedAction(computer: computer, workspace: workspace, command: AgentCommand.prompt, args: .object(args), target: QueuedAction.sessionTarget + session, title: Self.sendTitle(prompt), text: prompt)
             let known = Set((transcripts[session]?.entries ?? []).map(\.id))
             promptKnown[item.id] = known
-            if try await submit(item) != nil {
+            if let reply = try await submit(item) {
                 promptKnown[item.id] = nil
-                echo(prompt, images: [], in: session, sent: true, known: known)
+                echo(Self.kept(prompt, reply), images: [], in: session, sent: true, known: known)
             }
             await refreshSession(session)
             return
@@ -829,16 +829,23 @@ public final class AgentsStore {
         guard !queues() else { throw OfflineRefused("Sending attachments") }
         args["attachments"] = .array(attachments.flatMap(\.payload))
         let echo = self.echo(prompt, images: attachments.flatMap(\.images), files: attachments.compactMap(\.fileName), in: session)
+        var kept = prompt
         do {
-            _ = try await runner?.command(AgentCommand.prompt, workspace: workspace, args: .object(args), requestId: UUID().uuidString)
+            let reply = try await runner?.command(AgentCommand.prompt, workspace: workspace, args: .object(args), requestId: UUID().uuidString)
+            kept = Self.kept(prompt, reply)
         } catch {
             outgoing[session]?.removeAll { $0.entry.id == echo }
             throw error
         }
         if let i = outgoing[session]?.firstIndex(where: { $0.entry.id == echo }) {
             outgoing[session]?[i].sent = true
+            outgoing[session]?[i].keep(kept)
         }
         await refreshSession(session)
+    }
+
+    private static func kept(_ text: String, _ reply: JSONValue?) -> String {
+        reply?["text"]?.stringValue ?? text
     }
 
     static func sendTitle(_ prompt: String) -> String {
@@ -1435,7 +1442,7 @@ public final class AgentsStore {
         let result = try await submit(AgentCommand.new, args, target: "new/" + UUID().uuidString, title: prompt.isEmpty ? "New session" : "New session " + Self.quoted(prompt), text: prompt.nilIfEmpty, keeps: attachments.isEmpty)
         guard let id = result?["session"]?.stringValue, !attachments.isEmpty else {
             if let id = result?["session"]?.stringValue, !prompt.isEmpty {
-                echo(prompt, images: [], in: id, sent: true)
+                echo(Self.kept(prompt, result), images: [], in: id, sent: true)
             }
             await refresh()
             return result?["session"]?.stringValue
@@ -1498,10 +1505,16 @@ public final class AgentsStore {
     }
 
     private struct Outgoing {
-        let entry: TranscriptEntry
-        let text: String
+        var entry: TranscriptEntry
+        var text: String
         let known: Set<String>
         var sent: Bool
+
+        mutating func keep(_ kept: String) {
+            guard kept != text, case .user(_, _, let images, let files) = entry.content else { return }
+            entry = TranscriptEntry(outgoing: kept, images: images, files: files, entryID: entry.entryID)
+            text = kept
+        }
     }
 
     private static func message(_ error: any Error) -> String {

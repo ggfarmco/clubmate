@@ -38,7 +38,7 @@ trap cleanup EXIT
 go build -o "$OUT/bin/fakeagent" ./plugins/agents/internal/fakeagent || exit 1
 go build -o "$OUT/bin/e2e-helper" ./scripts/companion-e2e/helper || exit 1
 printf '#!/bin/sh\ncat >/dev/null\necho "The agent ticked twice and stopped."\n' > "$OUT/bin/claude" && chmod +x "$OUT/bin/claude"
-sed "s#__SIGNALS__#$OUT/signals#g" scripts/companion-e2e/fakeagent.json > "$OUT/fakeagent.json" || exit 1
+sed -e "s#__SIGNALS__#$OUT/signals#g" -e "s#__CLI__#$ROOT/bin/clubmate#g" scripts/companion-e2e/fakeagent.json > "$OUT/fakeagent.json" || exit 1
 
 REMOTE_PORT="$(free_port)" HELPER_PORT="$(free_port)"
 cm() {

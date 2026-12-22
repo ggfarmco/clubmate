@@ -33,6 +33,8 @@ type record struct {
 	Title    string `json:"title,omitempty"`
 	LastUsed int64  `json:"lastUsed,omitempty"`
 	ByAgent  bool   `json:"byAgent,omitempty"`
+	Caller   string `json:"caller,omitempty"`
+	Opener   string `json:"opener,omitempty"`
 }
 
 type instance struct {
@@ -44,6 +46,7 @@ type instance struct {
 	LastUsed int64  `json:"lastUsed"`
 	ByAgent  bool   `json:"byAgent,omitempty"`
 	Process  string `json:"process,omitempty"`
+	Caller   string `json:"caller,omitempty"`
 }
 
 type instancesEvent struct {
@@ -142,7 +145,7 @@ func (a *app) instances(ctx context.Context, h *pluginsdk.Host, workspaceID stri
 			return nil, err
 		}
 		out = append(out, instance{ID: r.ID, Title: cmp.Or(r.Title, s.Title), Root: r.Root, Session: s.ID,
-			Exited: s.State != contract.SessionStateRunning, LastUsed: r.LastUsed, ByAgent: r.ByAgent})
+			Exited: s.State != contract.SessionStateRunning, LastUsed: r.LastUsed, ByAgent: r.ByAgent, Caller: r.Caller})
 	}
 	slices.SortFunc(out, func(x, y instance) int { return strings.Compare(x.ID, y.ID) })
 	return out, nil
@@ -278,6 +281,11 @@ func (a *app) userCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.
 	if err := json.Unmarshal(cmd.Args, &args); err != nil {
 		return fmt.Errorf("%s args: %w", cmd.ID, err)
 	}
+	if cmd.ID == cmdid.TerminalsRestart {
+		return a.restart(ctx, h, cmd.WorkspaceID, args.ID)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	s, r, ok, err := a.find(ctx, h, cmd.WorkspaceID, args.ID)
 	if err != nil {
 		return err
@@ -285,18 +293,13 @@ func (a *app) userCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.
 	if !ok {
 		return fmt.Errorf("%w: %q", errUnknownTerminal, args.ID)
 	}
-	if cmd.ID == cmdid.TerminalsRename {
-		title := strings.TrimSpace(args.Title)
-		if title == "" {
-			return errEmptyTitle
-		}
-		r.Title = title
-		return a.saveRecord(ctx, h, s.ID, r)
+	title := strings.TrimSpace(args.Title)
+	if title == "" {
+		return errEmptyTitle
 	}
-	selected, err := a.selected(ctx, h, cmd.WorkspaceID)
-	if err != nil {
+	r.Title = title
+	if err := a.saveRecord(ctx, h, s.ID, r); err != nil {
 		return err
 	}
-	_, err = a.replace(ctx, h, cmd.WorkspaceID, s, selected)
-	return err
+	return a.render(ctx, h, cmd.WorkspaceID)
 }

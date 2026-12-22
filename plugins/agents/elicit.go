@@ -147,7 +147,7 @@ func (p *agentProc) elicit(ctx context.Context, request string, params json.RawM
 	case done && req.Mode == acp.ElicitationURL:
 		return acp.ElicitationResponse{Action: acp.ElicitationAccept}
 	}
-	return s.requestElicitation(ctx, request, params)
+	return s.requestElicitation(ctx, request, s.maskRequest(params))
 }
 
 func (p *agentProc) completeElicitation(params json.RawMessage) {

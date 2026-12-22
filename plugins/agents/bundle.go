@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -63,15 +62,16 @@ func (a *app) export(ctx context.Context, s *session, dir string) error {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return err
 	}
-	s.log.flush()
+	s.flushLog()
 	raw, err := json.MarshalIndent(rec, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, bundleRecord), raw, 0o600); err != nil {
+	masked, _ := a.masks.payload("", raw)
+	if err := os.WriteFile(filepath.Join(dir, bundleRecord), masked, 0o600); err != nil {
 		return err
 	}
-	if err := copyFile(logPath(a.stateDir, rec.ID), filepath.Join(dir, bundleLog)); err != nil {
+	if err := copyLog(&a.masks, logPath(a.stateDir, rec.ID), filepath.Join(dir, bundleLog)); err != nil {
 		return err
 	}
 	var commits []string
@@ -140,6 +140,7 @@ func (a *app) importSession(ctx context.Context, h *pluginsdk.Host, workspaceID,
 	if err := json.Unmarshal(raw, &old); err != nil || !agentsapi.Valid(old.ID) {
 		return importResult{}, errBadBundle
 	}
+	old.Title, _ = a.masks.text(old.Title)
 	_, root, err := workspaceRoot(ctx, h, workspaceID)
 	if err != nil {
 		return importResult{}, err
@@ -167,7 +168,7 @@ func (a *app) importSession(ctx context.Context, h *pluginsdk.Host, workspaceID,
 		CreatedAt: old.CreatedAt,
 		UpdatedAt: old.UpdatedAt,
 	}
-	if err := copyFile(filepath.Join(args.Dir, bundleLog), logPath(a.stateDir, copied.ID)); err != nil {
+	if err := copyLog(&a.masks, filepath.Join(args.Dir, bundleLog), logPath(a.stateDir, copied.ID)); err != nil {
 		return importResult{}, err
 	}
 	imported := a.addSession(copied, false, nil)
@@ -244,7 +245,8 @@ func dropRef(ctx context.Context, root, ref string) {
 	_, _ = gitOutput(ctx, root, nil, "update-ref", "-d", ref)
 }
 
-func copyFile(src, dst string) error {
+func copyLog(b *maskBook, src, dst string) error {
+	b.wait()
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
@@ -260,9 +262,5 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, in)
-	if cerr := out.Close(); err == nil {
-		err = cerr
-	}
-	return err
+	return errors.Join(maskLog(b, in, out), out.Close())
 }

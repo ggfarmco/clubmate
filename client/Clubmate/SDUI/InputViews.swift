@@ -55,6 +55,7 @@ struct ButtonNodeView: View {
             .popover(isPresented: $popoverShown, arrowEdge: .bottom) {
                 if let popoverForm {
                     SDUIPopoverView(form: popoverForm, popover: popoverLink)
+                        .environment(\.theme, theme.withGutter())
                 }
             }
             .onAppear {
@@ -110,7 +111,7 @@ struct ButtonNodeView: View {
         }
         .font(tagHeight == nil ? theme.ui : theme.uiSmall)
         .foregroundStyle(foreground)
-        .padding(.horizontal, square ? 0 : iconOnly ? theme.spacing.s : tagHeight == nil ? theme.gutter : 7)
+        .padding(.horizontal, square ? 0 : iconOnly ? theme.spacing.s : tagHeight == nil ? (variant == nil ? theme : theme.withGutter()).gutter : 7)
         .frame(width: square ? height : nil, height: height)
         .frame(maxWidth: fullWidth ? .infinity : nil)
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(fill))
@@ -931,8 +932,9 @@ private struct FieldChrome: ViewModifier {
                 Text(error)
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.dangerInk)
-                    .lineLimit(1)
+                    .lineLimit(3)
                     .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
                     .help(error)
             }
         }

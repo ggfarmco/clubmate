@@ -18,6 +18,7 @@ const (
 	OfferWorktreeSwitch = "git_worktree_switch"
 	OfferWorktreeNew    = "git_worktree_new"
 	OfferBrowser        = "browser_handoff"
+	OfferSecret         = "secrets_request"
 
 	HandoffDone    = "done"
 	HandoffNoHuman = "no-human"
@@ -45,6 +46,8 @@ type OfferArgs struct {
 	Slot     string          `json:"slot,omitempty"`
 	Node     string          `json:"node,omitempty"`
 	Timeout  int             `json:"timeout,omitempty"`
+	Plugin   string          `json:"plugin,omitempty"`
+	Request  string          `json:"request,omitempty"`
 }
 
 type OfferResult struct {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
@@ -15,6 +16,7 @@ var (
 	errUnknownCommand = errors.New("unknown command")
 	errUserOnly       = errors.New("git.branch-switch is for the user only")
 	errHooksStateVia  = errors.New("git.hooks-state is only for the hooks plugin")
+	errTestRunsVia    = errors.New("git.test-runs is only for the secrets plugin")
 	errHooksAllowUser = errors.New("git.hooks-allow is for the user only")
 	commandTable      = map[string]commandFunc{
 		"git.worktrees":          worktreesCommand,
@@ -54,6 +56,10 @@ type call struct {
 	agent       bool
 	agentCall   bool
 	caller      string
+}
+
+func (c call) byUser() bool {
+	return !c.agentCall && c.caller == "" && (c.via == "" || c.via == viaCore)
 }
 
 type worktreeArgs struct {
@@ -137,6 +143,9 @@ type opStatus struct {
 }
 
 func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
+	if cmd.ID == cmdid.GitTestRuns {
+		return testRunsCommand(a, cmd)
+	}
 	s := a.get(cmd.WorkspaceID)
 	if err := a.sync(ctx, h, cmd.WorkspaceID, s); err != nil {
 		return nil, err

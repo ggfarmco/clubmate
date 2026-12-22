@@ -21,6 +21,7 @@ import (
 	"clubmate/internal/paths"
 	"clubmate/internal/rpc"
 	"clubmate/internal/sessionhost"
+	"clubmate/pkg/contract"
 )
 
 const (
@@ -497,7 +498,7 @@ func (s *Supervisor) spawn(m Manifest) (*process, error) {
 	defer stdoutW.Close()
 	cmd := exec.Command(m.Executable(), m.Command[1:]...)
 	cmd.Dir = m.Dir
-	cmd.Env = append(append(sessionhost.StripMarkers(os.Environ()), s.env...), pluginIDEnv+"="+m.ID, runtimeDirEnv+"="+runtimeDir, stateDirEnv+"="+s.dirs.PluginState(m.ID), flavorEnv+"="+buildinfo.Flavor)
+	cmd.Env = append(append(contract.StripSecretsCaller(sessionhost.StripMarkers(os.Environ())), s.env...), pluginIDEnv+"="+m.ID, runtimeDirEnv+"="+runtimeDir, stateDirEnv+"="+s.dirs.PluginState(m.ID), flavorEnv+"="+buildinfo.Flavor)
 	if s.resourceDir != "" {
 		cmd.Env = append(cmd.Env, resourcesEnv+"="+s.resourceDir)
 	}

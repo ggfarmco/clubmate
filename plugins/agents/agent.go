@@ -341,6 +341,10 @@ func (p *agentProc) Request(ctx context.Context, id, method string, params json.
 	if s == nil {
 		return acp.RequestPermissionResponse{Outcome: acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}}, nil
 	}
+	params = s.maskRequest(params)
+	if err := json.Unmarshal(params, &req); err != nil {
+		return nil, &acp.Error{Code: -32602, Message: err.Error()}
+	}
 	if s.holdCall != nil {
 		if out, held := s.holdCall(ctx, p, id, req); held {
 			return acp.RequestPermissionResponse{Outcome: out}, nil

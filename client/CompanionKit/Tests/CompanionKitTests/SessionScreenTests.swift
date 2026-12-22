@@ -69,6 +69,14 @@ final class SessionScreenTests: XCTestCase {
         XCTAssertEqual(request.hiddenInDock, "2 more lines")
         XCTAssertEqual(request.subject, "a\nb\nc\nd\ne")
     }
+
+    func testALongCommandIsCutWithAWordAboutIt() {
+        let whole = CardCommand("Base · 0.2 ETH → 0x000000000000000000000000000000000000dEaD\nWhy it asks: no rules yet")
+        XCTAssertNil(whole.hidden)
+        let long = CardCommand(String(repeating: "x", count: 500) + "\nb\nc\nd")
+        XCTAssertEqual(long.shown, String(repeating: "x", count: CardCommand.characters) + "…")
+        XCTAssertEqual(long.hidden, "the end of a long line · 3 more lines")
+    }
 }
 
 final class ToolGroupTests: XCTestCase {

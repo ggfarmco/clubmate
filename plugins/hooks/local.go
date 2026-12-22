@@ -221,6 +221,9 @@ func (a *app) runLocal(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 	if _, err := a.localFile(workspace, args.Event); err != nil {
 		return nil, err
 	}
+	if ev, _ := clubEventByID(args.Event); ev.secret {
+		return nil, errSecretEvent
+	}
 	if !filepath.IsAbs(args.Dir) {
 		return nil, errors.New("dir: an absolute folder path is required")
 	}

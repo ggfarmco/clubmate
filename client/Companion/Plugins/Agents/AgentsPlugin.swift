@@ -446,7 +446,7 @@ struct SessionListView: View {
             .listRowSeparator(item.depth > 0 ? .hidden : .automatic, edges: .top)
             .listRowSeparator(nestedBelow ? .hidden : .automatic, edges: .bottom)
             .tag(row.selects)
-            .selectionDisabled(item.repo != nil)
+            .selectionDisabled(item.repo != nil || item.node.session.settings != nil)
             .columnRow(selected: picked == row.selects)
             .accessibilityIdentifier(row.section.hasPrefix("inbox") ? "inbox." + item.id : "row." + item.id)
             .onAppear { store.visibleRows.insert(row.id) }

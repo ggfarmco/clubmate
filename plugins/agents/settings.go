@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 const (
@@ -348,7 +349,9 @@ func (a *app) effectiveAFK(rec record) bool {
 }
 
 func (a *app) rename(s *session, title string, force bool) string {
+	title, names := s.masks.text(title)
 	s.mu.Lock()
+	s.leakLocked(secretsapi.SurfaceTranscript, names)
 	set := force || !s.rec.TitleSet
 	if set {
 		s.rec.Title, s.rec.TitleSet = title, true

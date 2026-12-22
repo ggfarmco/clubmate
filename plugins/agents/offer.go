@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 const (
@@ -36,6 +37,7 @@ const (
 	moveTerminal = "terminal"
 	movePlace    = "place"
 	moveBrowser  = "browser"
+	moveSettings = "settings"
 
 	handoffGrace = 15 * time.Second
 
@@ -77,6 +79,7 @@ var offerLooks = map[string]offerLook{
 	contract.OfferWorktreeSwitch: {icon: "chevron.left.forwardslash.chevron.right", button: "Open", done: "Open ", did: "Opened "},
 	contract.OfferWorktreeNew:    {icon: "chevron.left.forwardslash.chevron.right", button: "Open", done: "Open ", did: "Opened "},
 	contract.OfferBrowser:        {icon: "globe", button: "Take over"},
+	contract.OfferSecret:         {icon: "key", button: "Add…", done: "Add ", did: "Opened the sheet to add "},
 }
 
 type offerCard struct {
@@ -137,6 +140,7 @@ type offerMove struct {
 	Section  string `json:"section,omitempty"`
 	Slot     string `json:"slot,omitempty"`
 	Node     string `json:"node,omitempty"`
+	Plugin   string `json:"plugin,omitempty"`
 }
 
 type offerTakeResult struct {
@@ -369,6 +373,10 @@ func (a *app) replayOffer(ctx context.Context, workspaceID string, card offerCar
 			return reviewGoneReason, nil
 		}
 		return "", err
+	case contract.OfferSecret:
+		var opened secretsapi.RequestOpened
+		err := a.host.RunCommand(ctx, cmdid.SecretsRequestOpen, workspaceID, secretsapi.RequestOpen{Request: args.Request}, &opened)
+		return opened.Gone, err
 	}
 	return "", nil
 }
@@ -384,6 +392,8 @@ func moveFor(rec record, card offerCard) *offerMove {
 		return &offerMove{Kind: moveTerminal, Terminal: args.Terminal}
 	case contract.OfferBrowser:
 		return &offerMove{Kind: moveBrowser, Session: rec.ID}
+	case contract.OfferSecret:
+		return &offerMove{Kind: moveSettings, Plugin: args.Plugin}
 	case contract.OfferFocus:
 		if args.Section != editorSection || args.Root == "" {
 			return &offerMove{Kind: movePlace, Section: args.Section, Slot: args.Slot, Node: args.Node}

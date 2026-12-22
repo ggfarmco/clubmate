@@ -234,6 +234,10 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	if err := v.h.StorageSet(ctx, settingsKey, s); err != nil {
 		return settingsResult{}, err
 	}
+	return v.use(ctx, s, key), nil
+}
+
+func (v *voice) use(ctx context.Context, s settings, key string) settingsResult {
 	v.apply(s, key)
 	if sw, ok := v.voiceSpeaker().(*voiceSwitch); ok {
 		sw.choose(s.speech(key))
@@ -246,9 +250,9 @@ func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) 
 	}
 	logError("render settings", v.renderSettings(ctx, s, key))
 	res := result(s, key)
-	_, err = v.h.Publish(ctx, settingsTopic, res)
+	_, err := v.h.Publish(ctx, settingsTopic, res)
 	logError("publish "+settingsTopic, err)
-	return res, nil
+	return res
 }
 
 func (v *voice) renderSettings(ctx context.Context, s settings, key string) error {

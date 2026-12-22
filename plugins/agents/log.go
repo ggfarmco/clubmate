@@ -176,16 +176,20 @@ func (l *eventLog) flushChunkLocked() {
 	}
 	l.pending = nil
 	l.timer.Stop()
-	payload := map[string]any{"sessionUpdate": p.update, "content": map[string]string{"type": "text", "text": p.text.String()}}
-	if p.messageID != "" {
-		payload[cmp.Or(chunkIDFields[p.update], "messageId")] = p.messageID
-	}
-	raw, err := json.Marshal(payload)
+	raw, err := chunkPayload(p.update, p.messageID, p.text.String())
 	if err != nil {
 		return
 	}
 	p.env.Payload = raw
 	l.appendLocked(p.env)
+}
+
+func chunkPayload(update, id, text string) (json.RawMessage, error) {
+	payload := map[string]any{"sessionUpdate": update, "content": map[string]string{"type": "text", "text": text}}
+	if id != "" {
+		payload[cmp.Or(chunkIDFields[update], "messageId")] = id
+	}
+	return json.Marshal(payload)
 }
 
 func (l *eventLog) appendLocked(e envelope) {

@@ -49,3 +49,14 @@ func TestEnvDropsClubmateAddsHook(t *testing.T) {
 	env := hookrun.Env([]string{"PATH=/bin", "CLUBMATE_AGENT_SESSION=agt_1"}, map[string]string{"CLUBMATE_HOOK_EVENT": "turn-ended"})
 	assert.ElementsMatch(t, []string{"PATH=/bin", "CLUBMATE_HOOK_EVENT=turn-ended"}, env)
 }
+
+func TestRunGivesStdinAndKeepsStdoutApart(t *testing.T) {
+	t.Setenv("DUMMY_TOKEN", "dummy")
+	res, err := hookrun.Run(t.Context(), hookrun.Spec{
+		Dir: t.TempDir(), Name: "decide.sh", Data: []byte("read line\necho \"$line${DUMMY_TOKEN-gone} and more\"\necho note >&2\n"),
+		Stdin: []byte("hello "), DropEnv: []string{"DUMMY_TOKEN"}, MaxStdout: 9,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "hellogone", string(res.Stdout))
+	assert.Equal(t, "note", res.Tail)
+}

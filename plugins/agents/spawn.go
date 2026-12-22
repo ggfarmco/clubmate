@@ -19,6 +19,7 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/gitrepo"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 const (
@@ -68,6 +69,8 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		return newResult{}, err
 	}
 	agentID := ag.ID()
+	args.Title, _ = a.masks.text(args.Title)
+	args.RunTitle, _ = a.masks.text(args.RunTitle)
 	p, root, err := workspaceRoot(ctx, h, workspaceID)
 	if err != nil {
 		return newResult{}, err
@@ -181,7 +184,11 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	if rec.RepoPath != "" {
 		go a.landingChanged()
 	}
-	return newResult{Session: s.rec.ID, Worktree: root, parent: rec.ParentSession}, nil
+	res := newResult{Session: s.rec.ID, Worktree: root, parent: rec.ParentSession}
+	if text, names := a.masks.text(args.Prompt); len(names) > 0 {
+		res.Text = text
+	}
+	return res, nil
 }
 
 func (a *app) agentStarter(from string, args newArgs) string {
@@ -281,6 +288,11 @@ func (a *app) launch(rec record, first promptArgs, ready *setup) (*session, erro
 		return s, nil
 	}
 	first.Session = s.rec.ID
+	surface := secretsapi.SurfaceTranscript
+	if first.From == "" {
+		surface = secretsapi.SurfaceMessage
+	}
+	s.maskPrompt(&first, surface)
 	a.routeFirst(s, first.Text)
 	return s, a.submit(s, &first)
 }

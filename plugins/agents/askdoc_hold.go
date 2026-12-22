@@ -158,6 +158,7 @@ func (a *app) askSend(s *session, request string) error {
 }
 
 func (a *app) askRelease(s *session, request string) error {
+	a.masks.wait()
 	s.mu.Lock()
 	s.loadLocked()
 	_, d := s.askDocFor(request)

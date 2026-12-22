@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sourcegraph/jsonrpc2"
 	"github.com/stretchr/testify/assert"
@@ -67,6 +68,8 @@ type reportRouter struct {
 	zip      []byte
 	started  chan struct{}
 	gate     chan struct{}
+	secret   string
+	maskErr  error
 }
 
 type reportFixture struct {
@@ -143,6 +146,8 @@ func newReportApp(t *testing.T, h *testutil.PluginHarness) *reportApp {
 
 func (r *reportRouter) Resolve(id string) (rpc.Command, bool) {
 	switch id {
+	case "secrets.mask-text", "secrets.mask-file":
+		return rpc.Command{CommandDef: rpc.CommandDef{ID: id}, Plugin: "secrets"}, r.secret != ""
 	case "agents.transcript", "remote.status", "remote.report-upload":
 		return rpc.Command{CommandDef: rpc.CommandDef{ID: id}, Plugin: strings.Split(id, ".")[0]}, true
 	}
@@ -153,6 +158,7 @@ func (r *reportRouter) Command(ctx context.Context, c rpc.Command, run json.RawM
 	var p struct {
 		Args struct {
 			Path     string `json:"path"`
+			Text     string `json:"text"`
 			Last     bool   `json:"last"`
 			FromTurn int    `json:"fromTurn"`
 		} `json:"args"`
@@ -167,6 +173,8 @@ func (r *reportRouter) Command(ctx context.Context, c rpc.Command, run json.RawM
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch c.ID {
+	case "secrets.mask-text", "secrets.mask-file":
+		return r.mask(c.ID, p.Args.Path, p.Args.Text)
 	case "remote.status":
 		return json.RawMessage(`{"reportRelay":"relay.example"}`), nil
 	case "agents.transcript":
@@ -184,6 +192,33 @@ func (r *reportRouter) Command(ctx context.Context, c rpc.Command, run json.RawM
 		return json.RawMessage(`{"id":"rpt_1"}`), nil
 	}
 	return r.Router.Command(ctx, c, run)
+}
+
+func (r *reportRouter) mask(id, path, text string) (json.RawMessage, error) {
+	if r.maskErr != nil {
+		return nil, r.maskErr
+	}
+	masked := func(s string) string { return strings.ReplaceAll(s, r.secret, "‹GH_TOKEN›") }
+	if id == "secrets.mask-text" {
+		return json.Marshal(map[string]string{"text": masked(text)})
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"bytes": len(data)}
+	if strings.Contains(string(data), r.secret) {
+		out["names"] = []string{"GH_TOKEN"}
+	}
+	if !utf8.Valid(data) {
+		out["skipped"] = true
+		return json.Marshal(out)
+	}
+	out["bytes"] = len(masked(string(data)))
+	if err := os.WriteFile(path, []byte(masked(string(data))), 0o600); err != nil {
+		return nil, err
+	}
+	return json.Marshal(out)
 }
 
 func (f *reportFixture) send(t *testing.T, args map[string]any) <-chan json.RawMessage {
@@ -257,6 +292,49 @@ func TestReportSendUploadsKeptFiles(t *testing.T) {
 	assert.Equal(t, [4]string{"graphs times out after wake", "run hung", reportCaller, "Fix graphs"}, [4]string{meta.Text, meta.Summary, meta.SessionID, meta.SessionTitle})
 	assert.Contains(t, meta.Files, "settings.json")
 	assert.Equal(t, "0.0.16", meta.AppVersion)
+}
+
+func TestReportMasksTextAndAttachments(t *testing.T) {
+	f := newReportFixture(t)
+	const value = "dummy-value-0123456789"
+	f.router.secret = value
+	require.NoError(t, os.WriteFile(f.h.Dirs.CoreLog(), []byte("core says "+value+"\n"), 0o600))
+	note, shot := filepath.Join(f.folder, "note.txt"), filepath.Join(f.folder, "shot.png")
+	require.NoError(t, os.WriteFile(note, []byte("note "+value), 0o600))
+	require.NoError(t, os.WriteFile(shot, []byte("\xff\xfe"+value), 0o600))
+
+	res := f.send(t, map[string]any{"text": "text " + value, "summary": "summary " + value, "files": []string{note, shot}})
+	asked := <-f.app.asked
+	assert.Equal(t, [2]string{"text ‹GH_TOKEN›", "summary ‹GH_TOKEN›"}, [2]string{asked.Text, asked.Summary})
+	assert.Equal(t, int64(len("note ‹GH_TOKEN›")), asked.file(t, "files/note.txt").Bytes)
+	binary := asked.file(t, "files/shot.png")
+	assert.False(t, binary.Checked)
+	assert.Contains(t, binary.Warning, "GH_TOKEN")
+	f.app.reply <- map[string]any{"send": true, "text": "edited " + value, "summary": "also " + value, "files": []string{"logs/core.log", "files/note.txt"}, "extra": map[string][]byte{"settings.json": []byte(value), "logs/app.log": []byte("\xff" + value)}}
+	assert.JSONEq(t, `{"sent":true,"id":"rpt_1"}`, string(<-res))
+
+	files, meta := f.uploaded(t)
+	assert.Equal(t, [2]string{"edited ‹GH_TOKEN›", "also ‹GH_TOKEN›"}, [2]string{meta.Text, meta.Summary})
+	assert.Equal(t, []string{"core says ‹GH_TOKEN›\n", "note ‹GH_TOKEN›", "‹GH_TOKEN›"}, []string{files["logs/core.log"], files["files/note.txt"], files["settings.json"]})
+	assert.NotContains(t, files["logs/app.log"], value)
+
+	params := phoneReport(true, "phone/events.log")
+	params["text"] = "phone " + value
+	params["files"] = []map[string]any{{"name": "phone/events.log", "data": []byte("event " + value)}, {"name": "phone/raw.bin", "data": []byte("\xff" + value)}}
+	_, err := f.submit(t, params)
+	require.NoError(t, err)
+	files, meta = f.uploaded(t)
+	assert.Equal(t, "phone ‹GH_TOKEN›", meta.Text)
+	assert.Equal(t, "event ‹GH_TOKEN›", files["phone/events.log"])
+	for name, text := range files {
+		assert.NotContains(t, text, value, name)
+	}
+	assert.Empty(t, f.leftovers(t))
+
+	for _, err := range []error{rpc.OutcomeUnknown(rpc.ErrPluginUnavailable), rpc.ErrPluginUnavailable} {
+		f.router.maskErr = err
+		assert.Contains(t, string(<-f.send(t, map[string]any{"text": "x"})), "could not be masked")
+	}
 }
 
 func TestReportSendTimesOut(t *testing.T) {

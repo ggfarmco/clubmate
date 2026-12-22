@@ -40,6 +40,7 @@ type UIEvent struct {
 	Params      sdui.Params     `json:"params,omitempty"`
 	RequestID   string          `json:"requestId,omitempty"`
 	Device      string          `json:"device,omitempty"`
+	Via         string          `json:"via,omitempty"`
 }
 
 func (e UIEvent) Held(key string) bool {

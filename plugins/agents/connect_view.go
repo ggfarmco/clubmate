@@ -95,7 +95,7 @@ func requestCard(sc screen) (sdui.Node, bool) {
 	for i, kid := range sc.Below {
 		below := sc
 		below.View, below.Below = transcriptView{Session: kid}, nil
-		if card, ok := ownRequestCard(below); ok {
+		if card, ok := belowRequestCard(below); ok {
 			return belowCard(card, kid, i, len(sc.Below)), true
 		}
 	}
@@ -114,6 +114,16 @@ func belowCard(card sdui.Node, kid record, i, n int) sdui.Node {
 	props["caption"] = from
 	card.Props = props
 	return card
+}
+
+func belowRequestCard(sc screen) (sdui.Node, bool) {
+	rec := sc.View.Session
+	if len(rec.secretCards) == 0 {
+		return ownRequestCard(sc)
+	}
+	en := rec.secretCards[0]
+	c := permissionContentOf(rec, en, sc.Workspace)
+	return sdui.PermissionCard(rec.ID+"/permission/"+en.ID, en.ID, sdui.PermissionCardProps{Text: c.Text, Title: c.Title, Command: c.Command, Caption: c.Caption, Options: c.Options, Session: rec.ID}), true
 }
 
 func ownRequestCard(sc screen) (sdui.Node, bool) {

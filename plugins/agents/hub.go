@@ -271,6 +271,7 @@ func (a *app) hubPostCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	case utf8.RuneCountInString(text) > hubTextLimit:
 		return nil, errHubTooLong
 	}
+	text = a.maskHubText(cmd.Caller, text)
 	channel, err := hubChannelOf(from, args.Channel)
 	if err != nil {
 		return nil, err

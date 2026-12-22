@@ -148,18 +148,21 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 	if ev.Agent || ev.Caller != "" {
 		return nil, fmt.Errorf("%w: ui event %s", errUserOnly, ev.Action)
 	}
+	switch ev.Action {
+	case "new":
+		if _, _, err := a.add(ctx, h, ev.WorkspaceID, newArgs{}, true, userOwner()); err != nil {
+			return nil, err
+		}
+		return nil, h.Focus(ctx, ev.WorkspaceID, sectionID, mainSlot)
+	case "restart":
+		return nil, a.restartSelected(ctx, h, ev.WorkspaceID)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := a.act(ctx, h, ev); err != nil {
 		return nil, err
 	}
-	if err := a.render(ctx, h, ev.WorkspaceID); err != nil {
-		return nil, err
-	}
-	if ev.Action == "new" {
-		return nil, h.Focus(ctx, ev.WorkspaceID, sectionID, mainSlot)
-	}
-	return nil, nil
+	return nil, a.render(ctx, h, ev.WorkspaceID)
 }
 
 func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
@@ -176,8 +179,11 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		}
 		return busy(ctx, h, cmd.WorkspaceID, id)
 	}
-	if cmd.ID == "terminals.new" {
+	switch cmd.ID {
+	case "terminals.new":
 		return a.newCommand(ctx, h, cmd)
+	case cmdid.TerminalsRename, cmdid.TerminalsRestart:
+		return nil, a.userCommand(ctx, h, cmd)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -194,10 +200,6 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 			return nil, err
 		}
 		if err := a.closeSession(ctx, h, cmd.WorkspaceID, id); err != nil {
-			return nil, err
-		}
-	case cmdid.TerminalsRename, cmdid.TerminalsRestart:
-		if err := a.userCommand(ctx, h, cmd); err != nil {
 			return nil, err
 		}
 	default:
@@ -218,7 +220,11 @@ func (a *app) newCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.C
 		return nil, fmt.Errorf("%w: terminals.new with command", errUserOnly)
 	}
 	quiet := agent || args.Quiet
-	created, title, err := a.add(ctx, h, cmd.WorkspaceID, args, !quiet)
+	own := userOwner()
+	if quiet {
+		own = owner{opener: cmd.Caller}
+	}
+	created, title, err := a.add(ctx, h, cmd.WorkspaceID, args, !quiet, own)
 	if err != nil {
 		return nil, err
 	}
@@ -238,10 +244,11 @@ func (a *app) newCommand(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.C
 	return created, nil
 }
 
-func (a *app) add(ctx context.Context, h *pluginsdk.Host, workspaceID string, args newArgs, show bool) (newResult, string, error) {
+func (a *app) add(ctx context.Context, h *pluginsdk.Host, workspaceID string, args newArgs, show bool, own owner) (newResult, string, error) {
+	env := own.env(ctx, h, workspaceID)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	created, title, err := a.create(ctx, h, workspaceID, args, show)
+	created, title, err := a.create(ctx, h, workspaceID, args, show, own, env)
 	if err != nil {
 		return newResult{}, "", err
 	}
@@ -323,17 +330,12 @@ func (a *app) eventWorkspace(ev pluginsdk.Event) (string, error) {
 
 func (a *app) act(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) error {
 	switch ev.Action {
-	case "new":
-		_, _, err := a.create(ctx, h, ev.WorkspaceID, newArgs{}, true)
-		return err
 	case "select":
 		var id string
 		if err := json.Unmarshal(ev.Value, &id); err != nil {
 			return fmt.Errorf("select value: %w", err)
 		}
 		return h.StorageSet(ctx, selectedKey(ev.WorkspaceID), id)
-	case "restart":
-		return a.restart(ctx, h, ev.WorkspaceID)
 	case "close":
 		selected, err := a.selected(ctx, h, ev.WorkspaceID)
 		if err != nil {
@@ -344,7 +346,7 @@ func (a *app) act(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) 
 	return fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
 }
 
-func (a *app) create(ctx context.Context, h *pluginsdk.Host, workspaceID string, args newArgs, show bool) (newResult, string, error) {
+func (a *app) create(ctx context.Context, h *pluginsdk.Host, workspaceID string, args newArgs, show bool, own owner, env []string) (newResult, string, error) {
 	title := args.Title
 	if title == "" {
 		sessions, err := h.ListSessions(ctx, workspaceID, true)
@@ -357,11 +359,11 @@ func (a *app) create(ctx context.Context, h *pluginsdk.Host, workspaceID string,
 	if err != nil {
 		return newResult{}, "", err
 	}
-	s, err := a.spawn(ctx, h, workspaceID, title, cmp.Or(args.Cwd, args.Root), args.Command)
+	s, err := a.spawn(ctx, h, workspaceID, title, cmp.Or(args.Cwd, args.Root), args.Command, env)
 	if err != nil {
 		return newResult{}, "", err
 	}
-	r := record{ID: s.ID, Root: rootOf(w.Paths(), s.Cwd), ByAgent: !show}
+	r := record{ID: s.ID, Root: rootOf(w.Paths(), s.Cwd), ByAgent: !show, Caller: own.caller, Opener: own.opener}
 	if show {
 		r.LastUsed = a.stamp()
 	}
@@ -375,8 +377,10 @@ func (a *app) create(ctx context.Context, h *pluginsdk.Host, workspaceID string,
 	return created, title, h.StorageSet(ctx, selectedKey(workspaceID), s.ID)
 }
 
-func (a *app) restart(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {
+func (a *app) restartSelected(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {
+	a.mu.Lock()
 	selected, err := a.selected(ctx, h, workspaceID)
+	a.mu.Unlock()
 	if err != nil {
 		return err
 	}
@@ -384,32 +388,61 @@ func (a *app) restart(ctx context.Context, h *pluginsdk.Host, workspaceID string
 	if err != nil {
 		return err
 	}
-	idx := slices.IndexFunc(sessions, func(s pluginsdk.Session) bool { return s.ID == selected })
-	if idx < 0 || sessions[idx].State == contract.SessionStateRunning {
+	ended := func(s pluginsdk.Session) bool {
+		return s.ID == selected && s.State != contract.SessionStateRunning
+	}
+	if !slices.ContainsFunc(sessions, ended) {
 		return nil
 	}
-	_, err = a.replace(ctx, h, workspaceID, sessions[idx], selected)
-	return err
+	return a.restart(ctx, h, workspaceID, selected)
 }
 
-func (a *app) replace(ctx context.Context, h *pluginsdk.Host, workspaceID string, old pluginsdk.Session, selected string) (string, error) {
-	r, err := a.record(ctx, h, workspaceID, old)
+func (a *app) restart(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) error {
+	a.mu.Lock()
+	_, r, ok, err := a.find(ctx, h, workspaceID, id)
+	a.mu.Unlock()
 	if err != nil {
-		return "", err
+		return err
 	}
-	s, err := a.spawn(ctx, h, workspaceID, old.Title, old.Cwd, nil)
+	if !ok {
+		return fmt.Errorf("%w: %q", errUnknownTerminal, id)
+	}
+	own := r.owner()
+	env := own.env(ctx, h, workspaceID)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	old, r, ok, err := a.find(ctx, h, workspaceID, r.ID)
 	if err != nil {
-		return "", err
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w: %q", errUnknownTerminal, id)
+	}
+	r.Caller, r.Opener = own.caller, own.opener
+	if err := a.replace(ctx, h, workspaceID, old, r, env); err != nil {
+		return err
+	}
+	return a.render(ctx, h, workspaceID)
+}
+
+func (a *app) replace(ctx context.Context, h *pluginsdk.Host, workspaceID string, old pluginsdk.Session, r record, env []string) error {
+	selected, err := a.selected(ctx, h, workspaceID)
+	if err != nil {
+		return err
+	}
+	s, err := a.spawn(ctx, h, workspaceID, old.Title, old.Cwd, nil, env)
+	if err != nil {
+		return err
 	}
 	if err := a.saveRecord(ctx, h, s.ID, r); err != nil {
-		return "", err
+		return err
 	}
 	if old.ID == selected {
 		if err := h.StorageSet(ctx, selectedKey(workspaceID), s.ID); err != nil {
-			return "", err
+			return err
 		}
 	}
-	return s.ID, a.removeSession(ctx, h, old)
+	return a.removeSession(ctx, h, old)
 }
 
 func (a *app) closeSession(ctx context.Context, h *pluginsdk.Host, workspaceID, id string) error {
@@ -452,8 +485,8 @@ func (a *app) removeSession(ctx context.Context, h *pluginsdk.Host, s pluginsdk.
 	return h.StorageDelete(ctx, bellKey(s.ID))
 }
 
-func (a *app) spawn(ctx context.Context, h *pluginsdk.Host, workspaceID, title, cwd string, command []string) (pluginsdk.Session, error) {
-	req := pluginsdk.SessionRequest{WorkspaceID: workspaceID, Title: title, Cwd: cwd, Command: command}
+func (a *app) spawn(ctx context.Context, h *pluginsdk.Host, workspaceID, title, cwd string, command, env []string) (pluginsdk.Session, error) {
+	req := pluginsdk.SessionRequest{WorkspaceID: workspaceID, Title: title, Cwd: cwd, Command: command, Env: env}
 	if tools := pluginsdk.ToolsDir(); tools != "" {
 		req.PathAppend = []string{tools}
 	}

@@ -1,0 +1,45 @@
+[
+  {
+    "id": "cron",
+    "title": "Cron",
+    "icon": "clock",
+    "order": 35,
+    "scope": "workspace",
+    "autoNew": false,
+    "plugin": "cron"
+  },
+  {
+    "id": "hooks",
+    "title": "Hooks",
+    "icon": "link",
+    "order": 38,
+    "scope": "workspace",
+    "autoNew": false,
+    "phone": false,
+    "plugin": "hooks"
+  },
+  {
+    "id": "secrets.audit",
+    "title": "Secrets audit",
+    "icon": "key",
+    "order": 39,
+    "scope": "workspace",
+    "autoNew": false,
+    "rail": false,
+    "phone": true,
+    "plugin": "secrets"
+  },
+  {
+    "id": "docs",
+    "title": "Docs",
+    "icon": "doc.richtext",
+    "order": 90,
+    "scope": "workspace",
+    "autoNew": false,
+    "slots": [
+      "popup"
+    ],
+    "rail": false,
+    "plugin": "docs"
+  }
+]

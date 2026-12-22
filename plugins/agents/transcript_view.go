@@ -897,6 +897,9 @@ func permissionContentOf(rec record, en *entry, workspace string) *permissionCon
 		text = label + " wants to " + verb + " " + title
 	}
 	c := &permissionContent{Text: text, Title: cmp.Or(permTitles[f.Kind], text), Options: permissionOptions(workspace, en, f)}
+	if en.Secret != "" {
+		c.Options, c.Secret = secretOptions(rec, en, f.Title), true
+	}
 	if command, ok := f.RawInput["command"].(string); ok && strings.TrimSpace(command) != "" {
 		c.Command = strings.TrimSpace(command)
 	}

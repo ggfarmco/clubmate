@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -78,11 +79,14 @@ func (s *Server) reportSubmit(ctx context.Context, p reportSubmitParams) (report
 	for _, f := range p.Files {
 		entries = append(entries, diagnostics.Entry{Name: f.Name, Data: f.Data})
 	}
-	entries, err = withMeta(entries, report.Meta{Text: p.Text, AppVersion: p.AppVersion, Source: reportSource, Device: p.Device, Model: p.Model}, now)
-	if err != nil {
+	if err := os.MkdirAll(s.dirs.DiagnosticsDir(), 0o700); err != nil {
 		return reportSubmitResult{}, err
 	}
-	if err := os.MkdirAll(s.dirs.DiagnosticsDir(), 0o700); err != nil {
+	if err := errors.Join(s.maskEntries(ctx, entries), s.maskTexts(ctx, &p.Text)); err != nil {
+		return reportSubmitResult{}, err
+	}
+	entries, err = withMeta(entries, report.Meta{Text: p.Text, AppVersion: p.AppVersion, Source: reportSource, Device: p.Device, Model: p.Model}, now)
+	if err != nil {
 		return reportSubmitResult{}, err
 	}
 	zipPath := filepath.Join(s.dirs.DiagnosticsDir(), reportDirPrefix+now.Format(reportTimeLayout)+"-"+rand.Text()+".zip")

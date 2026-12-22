@@ -152,6 +152,9 @@ func uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any,
 	if ev.Caller != "" {
 		out["caller"] = ev.Caller
 	}
+	if ev.Via != "" {
+		out["via"] = ev.Via
+	}
 	if ev.Route != "" {
 		out["event"] = ev
 	}

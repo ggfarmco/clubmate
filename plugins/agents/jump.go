@@ -165,6 +165,13 @@ type navTarget struct {
 	Page    string `json:"page,omitempty"`
 	Card    string `json:"card,omitempty"`
 	Board   string `json:"board,omitempty"`
+
+	Settings string `json:"settings,omitempty"`
+}
+
+type settingsJump struct {
+	from  string
+	entry string
 }
 
 func targetOf(id string) navTarget {
@@ -241,9 +248,26 @@ func (a *app) nextNeeds(workspaceID string, by int) (navTarget, error) {
 	selected := p.selected
 	a.uiMu.Unlock()
 	infos := a.infos(workspaceID)
-	next := stepNeeds(needsIDs(infos), cmp.Or(a.keysSession(workspaceID), a.shownCardEntry(workspaceID, infos), selected), by)
+	from := cmp.Or(a.keysSession(workspaceID), a.shownCardEntry(workspaceID, infos), selected)
+	at := from
+	a.uiMu.Lock()
+	if p.pageJump.entry != "" && p.pageJump.from == from {
+		at = p.pageJump.entry
+	}
+	a.uiMu.Unlock()
+	next := stepNeeds(needsIDs(infos), at, by)
 	if next == "" {
 		return navTarget{}, errNoNeeds
+	}
+	page := a.cardNeeds.settings(workspaceID, next)
+	a.uiMu.Lock()
+	p.pageJump = settingsJump{}
+	if page != "" {
+		p.pageJump = settingsJump{from: from, entry: next}
+	}
+	a.uiMu.Unlock()
+	if page != "" {
+		return navTarget{Settings: page}, nil
 	}
 	if i := slices.IndexFunc(infos, func(info sessionInfo) bool { return info.Kind == kindCard && info.ID == next }); i >= 0 {
 		return navTarget{Card: infos[i].Card.ID, Board: infos[i].Card.Board}, nil
@@ -256,7 +280,7 @@ func (a *app) shownCardEntry(workspaceID string, infos []sessionInfo) string {
 	if card == "" {
 		return ""
 	}
-	i := slices.IndexFunc(infos, func(info sessionInfo) bool { return info.Kind == kindCard && info.Card.ID == card })
+	i := slices.IndexFunc(infos, func(info sessionInfo) bool { return info.Kind == kindCard && info.Card != nil && info.Card.ID == card })
 	if i < 0 {
 		return ""
 	}

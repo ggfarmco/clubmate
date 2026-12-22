@@ -138,3 +138,21 @@ func TestStaleGateEnvRestartsCodexProcess(t *testing.T) {
 	assert.Contains(t, processEnv(t, envs[1])["CLUBMATE_LAND_PROTECT"], "refs/heads/main")
 	f.waitCall(t, "session/resume", func(fakeCall) bool { return true })
 }
+
+func TestSessionEnvCarriesSecretsCaller(t *testing.T) {
+	t.Parallel()
+	const secrets = `{"id":"secrets","name":"Secrets","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"secrets.caller-token","title":"t","hidden":true}]},"echoResults":{"secrets.caller-token":{"token":"cst_test"}}}`
+	f := startCodex(t, map[string]any{}, testutil.EchoPluginDirAs(t, secrets))
+	workspace := f.workspace(t, newRepo(t))
+
+	codex := f.newCodex(t, workspace)
+	f.waitStarted(t, workspace, codex)
+	claude := f.newSession(t, workspace)
+	f.waitStarted(t, workspace, claude)
+
+	assert.Equal(t, "cst_test", processEnv(t, f.calls(t, "env")[0])["CLUBMATE_SECRETS_CALLER"])
+	news := f.calls(t, "session/new")
+	assert.Contains(t, string(news[len(news)-1].Params), `"CLUBMATE_SECRETS_CALLER":"cst_test"`)
+	calls := testutil.EchoCalls[map[string]string](t, f.h, "secrets.caller-token", 2)
+	assert.Equal(t, map[string]string{"kind": "session", "id": claude, "session": claude}, calls[len(calls)-1])
+}

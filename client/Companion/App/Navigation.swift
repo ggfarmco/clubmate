@@ -280,7 +280,7 @@ final class AppNavigation {
 
     func notified(computer: String, workspace: String?, session: String?, active: Bool) {
         let workspace = workspace.flatMap { $0.isEmpty ? nil : $0 }
-        let destination = session.map(Destination.session) ?? .inbox
+        let destination = session.flatMap { SettingsEntry.matches($0) ? nil : Destination.session($0) } ?? .inbox
         guard active, let current = workspaceKey, model?.connection(computer) != nil else {
             jump(computer: computer, workspace: workspace, tab: .agents, to: destination)
             return

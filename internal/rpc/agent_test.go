@@ -242,7 +242,7 @@ func startAlpha(t *testing.T, command string) (*testutil.PluginHarness, workspac
 	h := testutil.NewHarness(t)
 	p, err := h.Svc.CreateWorkspace(t.Context(), "demo", nil)
 	require.NoError(t, err)
-	h.Start(t, testutil.EchoPluginDirAs(t, manifestJSON("alpha", `{"commands":[`+command+`]}`)))
+	h.Start(t, testutil.EchoPluginDirAs(t, manifestJSON("alpha", `{"views":[{"slot":"alpha.settings"}],"commands":[`+command+`]}`)))
 	testutil.Eventually(t, func() bool { return h.Sup.Statuses()[0].State == "running" }, 5*time.Second)
 	return h, p
 }

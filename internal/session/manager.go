@@ -251,7 +251,7 @@ func (m *Manager) spawn(sid string, payload []byte) (int, error) {
 }
 
 func hostEnv() []string {
-	return paths.StripDefaults(sessionhost.StripMarkers(os.Environ()))
+	return contract.StripSecretsCaller(paths.StripDefaults(sessionhost.StripMarkers(os.Environ())))
 }
 
 func prependPath(env []string, dir string) []string {

@@ -31,6 +31,7 @@ const (
 var (
 	errNeedsHome  = errors.New("invalid_params: only the plugin named in home may set its needs entries")
 	errNeedsEntry = errors.New("invalid_params: every needs entry has a unique id of a lowercase prefix, _ and 16 hex digits (fc_0123456789abcdef) and a title")
+	errNeedsPage  = errors.New("invalid_params: settings names the page of the plugin in home, and such an entry has no card")
 	errNeedsSpace = errors.New("invalid_params: workspace is the workspace of the call")
 )
 
@@ -82,6 +83,15 @@ func (n *cardNeeds) listed(workspace, id string) bool {
 	return slices.ContainsFunc(n.list(workspace), func(h homeNeed) bool { return h.Entry.ID == id })
 }
 
+func (n *cardNeeds) settings(workspace, id string) string {
+	for _, h := range n.list(workspace) {
+		if h.Entry.ID == id {
+			return h.Entry.Settings
+		}
+	}
+	return ""
+}
+
 func (n *cardNeeds) workspaces() []string {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -124,6 +134,9 @@ func (a *app) needsSetCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	for _, e := range args.Entries {
 		if !entryIDPattern.MatchString(e.ID) || e.Title == "" || seen[e.ID] {
 			return nil, errNeedsEntry
+		}
+		if e.Settings != "" && (e.Settings != args.Home || e.Card != nil) {
+			return nil, errNeedsPage
 		}
 		seen[e.ID] = true
 	}
@@ -214,7 +227,7 @@ func cardInfo(workspace string, h homeNeed) sessionInfo {
 	e := h.Entry
 	since := e.Since
 	card := e.Card
-	if card == nil {
+	if card == nil && e.Settings == "" {
 		card = &agentsapi.Card{ID: e.ID, BoardTitle: e.Label, Title: e.Title}
 	}
 	return sessionInfo{
@@ -222,6 +235,7 @@ func cardInfo(workspace string, h homeNeed) sessionInfo {
 		Kind:            kindCard,
 		Home:            h.Home,
 		Label:           e.Label,
+		Settings:        e.Settings,
 		PendingSummary:  &pendingSummary{Kind: pendingQuestion, Text: e.Text, At: since},
 		NeedsYou:        true,
 		NeedsYouSince:   &since,
@@ -320,6 +334,19 @@ func (a *app) backToCard(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return nil
 	}
 	return a.revealCard(ctx, ev.WorkspaceID, card.ID)
+}
+
+func (a *app) openSettings(ev pluginsdk.UIEvent) any {
+	id, err := treeItemID(ev)
+	if err != nil {
+		return nil
+	}
+	id = strings.TrimPrefix(strings.TrimPrefix(id, mirrorPrefix), cardItemPrefix)
+	page := a.cardNeeds.settings(ev.WorkspaceID, id)
+	if page == "" {
+		return nil
+	}
+	return map[string]any{"open": map[string]string{"settings": page}}
 }
 
 func (a *app) revealCard(ctx context.Context, workspace, card string) error {

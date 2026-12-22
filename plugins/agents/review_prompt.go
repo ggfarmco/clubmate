@@ -258,7 +258,7 @@ func (s *session) freezeReviews(closed map[string]map[int64]string) {
 			continue
 		}
 		at := s.rec.UpdatedAt
-		e := s.envelope(actorClubmate, kindReviewClosed, raw)
+		e := s.maskedLocked(s.envelope(actorClubmate, kindReviewClosed, raw))
 		s.rec.UpdatedAt = at
 		e.Seq = s.log.write(e)
 		if s.loaded {

@@ -11,11 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sourcegraph/jsonrpc2"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 const testWS = "ws_0123456789abcdef"
@@ -49,6 +51,7 @@ type fakeHost struct {
 	calls      []string
 	workspaces []pluginsdk.Workspace
 	handle     func(id, ws string, args any) (any, error)
+	mask       func(text string) (string, error)
 }
 
 func newFakeHost() *fakeHost {
@@ -59,6 +62,9 @@ func (f *fakeHost) RunCommand(_ context.Context, id, ws string, args any, out an
 	f.mu.Lock()
 	f.calls = append(f.calls, id)
 	handle := f.handle
+	if id == cmdid.SecretsMaskText {
+		handle = maskHandle(f.mask)
+	}
 	var result any
 	if id == cmdid.AgentsSessions {
 		session := args.(map[string]string)["session"]
@@ -88,6 +94,16 @@ func (f *fakeHost) RunCommand(_ context.Context, id, ws string, args any, out an
 	return json.Unmarshal(raw, out)
 }
 
+func maskHandle(mask func(string) (string, error)) func(string, string, any) (any, error) {
+	return func(_, _ string, args any) (any, error) {
+		if mask == nil {
+			return nil, &jsonrpc2.Error{Code: -32004}
+		}
+		text, err := mask(args.(secretsapi.MaskText).Text)
+		return secretsapi.MaskText{Text: text}, err
+	}
+}
+
 func (f *fakeHost) Call(ctx context.Context, method string, params, result any) error {
 	return f.RunCommand(ctx, method, "", params, result)
 }
@@ -112,6 +128,8 @@ func (f *fakeHost) StorageSet(_ context.Context, key string, v any) error {
 	f.mu.Unlock()
 	return nil
 }
+
+func (f *fakeHost) Subscribe(context.Context, string, int64) (string, error) { return "sub", nil }
 
 func (f *fakeHost) Publish(_ context.Context, topic string, payload any) (pluginsdk.Event, error) {
 	raw, err := json.Marshal(payload)

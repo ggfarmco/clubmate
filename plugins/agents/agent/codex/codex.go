@@ -39,6 +39,7 @@ func (Agent) Label() string              { return label }
 func (Agent) Bin() string                { return Bin }
 func (Agent) Scope() agent.Scope         { return agent.PerSession }
 func (Agent) ToolNames() agent.ToolNames { return agent.ToolNames{Ask: askTool} }
+func (Agent) ProfileShell()              {}
 
 func (Agent) InstallSize() string { return "about 400 MB" }
 

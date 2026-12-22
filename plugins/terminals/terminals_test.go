@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"maps"
 	"net"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -16,7 +18,10 @@ import (
 	"clubmate/internal/session"
 	"clubmate/internal/testutil"
 	"clubmate/internal/wire"
+	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 func TestTerminalUIEventRefusesAnAgent(t *testing.T) {
@@ -87,6 +92,7 @@ type terminal struct {
 	Session  string `json:"session"`
 	Exited   bool   `json:"exited"`
 	LastUsed int64  `json:"lastUsed"`
+	Caller   string `json:"caller"`
 }
 
 func run(t *testing.T, h *testutil.PluginHarness, workspaceID, command string, args map[string]any, out any) {
@@ -205,9 +211,61 @@ func badgeOf(n sdui.Node, id string) string {
 	return ""
 }
 
-func newHarness(t *testing.T) *testutil.PluginHarness {
+func newHarness(t *testing.T, dirs ...string) *testutil.PluginHarness {
 	t.Helper()
-	return testutil.NewPluginHarness(t, testutil.BuildPluginDir(t, "clubmate/plugins/terminals", "plugins/terminals/plugin.json"))
+	return testutil.NewPluginHarness(t, append([]string{testutil.BuildPluginDir(t, "clubmate/plugins/terminals", "plugins/terminals/plugin.json")}, dirs...)...)
+}
+
+func TestInheritedCallerTokenIsDropped(t *testing.T) {
+	t.Setenv(contract.SecretsCallerEnv, "cst_core")
+	t.Setenv(contract.SecretsURLEnv, "http://127.0.0.1:1")
+	h := newHarness(t)
+	p := h.CreateWorkspace(t, "demo")
+	out := filepath.Join(t.TempDir(), "env")
+
+	newTerminal(t, h, p.ID, map[string]any{"command": []string{"/bin/sh", "-c", "env > " + out + ".part; mv " + out + ".part " + out}})
+
+	assert.NotContains(t, readWhenThere(t, out), "CLUBMATE_SECRETS_")
+}
+
+func TestTerminalOpenedByAnAgentIsNotAUserTerminal(t *testing.T) {
+	h := newHarness(t, testutil.OfferAgentsDir(t), testutil.EchoPluginDirAs(t, `{"id":"secrets","name":"Secrets","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"secrets.caller-token","title":"t","hidden":true}]},"echoResults":{"secrets.caller-token":{"token":"cst_test"}}}`))
+	p := h.CreateWorkspace(t, "demo")
+	h.WaitSlot(t, p.ID, "terminals.sidebar", func(sdui.Node) bool { return true })
+	const session = "agt_0123456789abcdef"
+	var agents, unnamed, viaEditor created
+	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "terminals.new", "workspaceId": p.ID, "agent": true, "caller": session}, &agents))
+	require.NoError(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "terminals.new", "workspaceId": p.ID, "agent": true}, &unnamed))
+	require.NoError(t, h.PluginCallResult(t, "secrets", "command.run", map[string]any{"id": "terminals.new", "workspaceId": p.ID, "args": map[string]any{"quiet": true}}, &viaEditor))
+	out := filepath.Join(t.TempDir(), "env")
+	mine := newTerminal(t, h, p.ID, map[string]any{"command": []string{"/bin/sh", "-c", "env > " + out + ".part; mv " + out + ".part " + out}})
+	assert.Contains(t, readWhenThere(t, out), contract.SecretsCallerEnv+"=cst_test\n")
+
+	require.NoError(t, h.Sup.Restart("terminals"))
+	testutil.WaitEvents(t, h.Bus, "terminals.ready", func(ev []bus.Event) bool { return len(ev) == 2 })
+	for _, id := range []string{agents.ID, unnamed.ID, viaEditor.ID, mine.ID} {
+		run(t, h, p.ID, "terminals.restart", map[string]any{"id": id}, nil)
+	}
+
+	callers := map[string]string{}
+	for _, in := range instances(t, h, p.ID) {
+		callers[in.ID] = in.Caller
+	}
+	require.NotEmpty(t, callers[mine.ID])
+	assert.Empty(t, callers[agents.ID])
+	user := secretsapi.TokenArgs{Kind: secretsapi.CallerTerminal, ID: callers[mine.ID]}
+	assert.Equal(t, []secretsapi.TokenArgs{secretsapi.SessionToken(session), user, secretsapi.SessionToken(session), user}, testutil.EchoCalls[secretsapi.TokenArgs](t, h, cmdid.SecretsCallerToken, 4))
+}
+
+func readWhenThere(t *testing.T, path string) string {
+	t.Helper()
+	var data []byte
+	testutil.Eventually(t, func() bool {
+		var err error
+		data, err = os.ReadFile(path)
+		return err == nil
+	}, testutil.Timeout(5*time.Second))
+	return string(data)
 }
 
 func contains(n sdui.Node, typ string) bool {

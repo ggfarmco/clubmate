@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,12 +22,15 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/hookrun"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 const (
 	landTestScript = ".clubmate/land-test.sh"
+	secretsPlugin  = "secrets"
 	landTestPrefix = "land-test/"
 	landTestKeep   = 14 * 24 * time.Hour
 	landTestLines  = 30
@@ -57,6 +62,34 @@ type testReply struct {
 	Tree    string `json:"tree,omitempty"`
 	Seconds int    `json:"seconds,omitempty"`
 	Note    string `json:"note,omitempty"`
+}
+
+type openTests struct {
+	mu  sync.Mutex
+	ids map[string]bool
+}
+
+func (o *openTests) start() string {
+	id := "tr_" + rand.Text()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.ids == nil {
+		o.ids = map[string]bool{}
+	}
+	o.ids[id] = true
+	return id
+}
+
+func (o *openTests) end(id string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	delete(o.ids, id)
+}
+
+func (o *openTests) list() []string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return slices.Sorted(maps.Keys(o.ids))
 }
 
 type testFlakes struct {
@@ -206,6 +239,13 @@ func (a *app) checkLandReceipt(ctx context.Context, c call, p *landPlan) error {
 	return fmt.Errorf(noTestRunText, p.own.Path, via)
 }
 
+func testRunsCommand(a *app, cmd pluginsdk.CommandRun) (any, error) {
+	if cmd.Via != secretsPlugin || cmd.Agent || cmd.Caller != "" {
+		return nil, errTestRunsVia
+	}
+	return map[string][]string{"runs": a.openTests.list()}, nil
+}
+
 func testCommand(ctx context.Context, a *app, c call) (any, error) {
 	mode := cmp.Or(c.args.Mode, landModeBranch)
 	if mode != landModeBranch && mode != landModeIndex {
@@ -276,6 +316,7 @@ type testRun struct {
 	base   string
 	tree   string
 	mode   string
+	env    []string
 }
 
 func (t *testRun) cached(ctx context.Context) (*testReply, error) {
@@ -299,6 +340,9 @@ func (t *testRun) once(ctx context.Context) (any, error) {
 	release, started := t.slot(ctx)
 	defer release()
 	began := time.Now()
+	env, end := t.secretsCaller(ctx)
+	defer end()
+	t.env = env
 	failed, timedOut, err := t.run(ctx, started)
 	if err != nil {
 		return nil, err
@@ -344,6 +388,20 @@ func (t *testRun) slot(ctx context.Context) (func(), func(int)) {
 	return release, started
 }
 
+func (t *testRun) secretsCaller(ctx context.Context) ([]string, func()) {
+	id := t.a.openTests.start()
+	env, err := secretsapi.Env(ctx, t.c.h, t.c.workspaceID, secretsapi.TokenArgs{Kind: secretsapi.CallerTest, ID: id, Session: t.c.caller, Unattended: t.c.caller == "" && !t.c.byUser()})
+	logError("secrets caller token", err)
+	list := make([]string, 0, len(env))
+	for name, value := range env {
+		list = append(list, name+"="+value)
+	}
+	return list, func() {
+		t.a.openTests.end(id)
+		logError("end the secrets caller", secretsapi.End(ctx, t.c.h, t.c.workspaceID, id))
+	}
+}
+
 func (t *testRun) inPlace(ctx context.Context) bool {
 	if t.mode != landModeBranch {
 		return false
@@ -373,6 +431,7 @@ func (t *testRun) run(ctx context.Context, started func(int)) (*testOutput, bool
 		return nil, false, err
 	}
 	env := append(hookrun.Env(os.Environ(), nil), envTestBase+"="+t.base, envTestTree+"="+t.tree, envTestGit+"="+strings.TrimSpace(string(common)))
+	env = append(env, t.env...)
 	ctx, cancel := context.WithTimeout(ctx, landTestTimeout)
 	defer cancel()
 	out := &testOutput{}

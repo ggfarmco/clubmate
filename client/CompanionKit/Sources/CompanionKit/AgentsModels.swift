@@ -930,6 +930,8 @@ public struct PermissionCardContent: Decodable, Sendable, Equatable {
         public var rule: String?
         public var scope: String?
         public var workspace: String?
+        public var confirmTitle: String?
+        public var confirmText: String?
 
         public init(id: String, label: String, kind: PermissionKind, menu: Bool = false) {
             self.id = id
@@ -939,7 +941,7 @@ public struct PermissionCardContent: Decodable, Sendable, Equatable {
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, label, kind, shortcut, menu, rule, scope, workspace
+            case id, label, kind, shortcut, menu, rule, scope, workspace, confirmTitle, confirmText
         }
 
         public init(from decoder: any Decoder) throws {
@@ -952,6 +954,8 @@ public struct PermissionCardContent: Decodable, Sendable, Equatable {
             rule = try c.decodeIfPresent(String.self, forKey: .rule).flatMap { $0.isEmpty ? nil : $0 }
             scope = try c.decodeIfPresent(String.self, forKey: .scope).flatMap { $0.isEmpty ? nil : $0 }
             workspace = try c.decodeIfPresent(String.self, forKey: .workspace).flatMap { $0.isEmpty ? nil : $0 }
+            confirmTitle = try c.decodeIfPresent(String.self, forKey: .confirmTitle).flatMap { $0.isEmpty ? nil : $0 }
+            confirmText = try c.decodeIfPresent(String.self, forKey: .confirmText).flatMap { $0.isEmpty ? nil : $0 }
         }
     }
 

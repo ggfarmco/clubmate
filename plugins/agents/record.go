@@ -154,6 +154,8 @@ type record struct {
 	HubMissed       []int64          `json:"hubMissed,omitempty"`
 	QueueTold       []string         `json:"queueTold,omitempty"`
 	LandOverlap     []overlapEntry   `json:"landOverlap,omitempty"`
+
+	secretCards []*entry
 }
 
 type sessionInfo struct {
@@ -164,6 +166,7 @@ type sessionInfo struct {
 	Kind            string             `json:"kind,omitempty"`
 	Home            string             `json:"home,omitempty"`
 	Label           string             `json:"label,omitempty"`
+	Settings        string             `json:"settings,omitempty"`
 	RowDetail       string             `json:"rowDetail,omitempty"`
 	AskHoldWord     string             `json:"askHoldWord,omitempty"`
 	AskHeaderWord   string             `json:"askHeaderWord,omitempty"`

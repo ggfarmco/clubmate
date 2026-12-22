@@ -20,6 +20,7 @@ import (
 const (
 	diagnosticsExtraMax    = 10 << 20
 	diagnosticsPluginsName = "plugins.json"
+	secretsPlugin          = "secrets"
 )
 
 var (
@@ -128,7 +129,7 @@ func (s *Server) diagnosticsEntries(ctx context.Context, p diagnosticsParams, no
 		open = []string{p.WorkspaceID}
 	}
 	for _, id := range open {
-		if err := add("ui/"+id+".json", redactWebviews(u.store.Get(id))); err != nil {
+		if err := add("ui/"+id+".json", redactViews(u.store.Get(id))); err != nil {
 			return nil, err
 		}
 	}
@@ -199,9 +200,14 @@ func (s *Server) diagnosticsSessions(ctx context.Context, only string) ([]diagno
 	return out, nil
 }
 
-func redactWebviews(views []sdui.SlotView) []sdui.SlotView {
+func redactViews(views []sdui.SlotView) []sdui.SlotView {
 	out := make([]sdui.SlotView, 0, len(views))
 	for _, v := range views {
+		if v.Owner == secretsPlugin {
+			v.Tree = nil
+			out = append(out, v)
+			continue
+		}
 		var n sdk.Node
 		err := json.Unmarshal(v.Tree, &n)
 		if err == nil {

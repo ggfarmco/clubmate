@@ -13,6 +13,7 @@ import (
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 const (
@@ -44,6 +45,10 @@ var catalog = []eventKind{
 	{"", "git.worktree.created", "a worktree is created", "repo · branch"},
 	{"", "git.worktree.teardown", "a worktree is about to be removed", "repo · branch"},
 	{"", "git.landed", "a branch lands", "repo · branch · into"},
+	{"Secrets", secretsapi.TopicUsed, "a stored secret is used", "secret · mode"},
+	{"", secretsapi.TopicDenied, "the use of a stored secret is refused", "secret · decision"},
+	{"", secretsapi.TopicLeak, "the value of a stored secret is seen and masked", "secret"},
+	{"", secretsapi.TopicChanged, "a stored secret changes", "secret · decision"},
 	{"Projects", contract.TopicFolderAdded, "a project is added to the workspace", "path"},
 	{"Backlog", "backlog.changed", "a backlog task changes", "added · claimed · done · closed"},
 	{"Docs", "docs.presented", "an agent presents a doc", ""},

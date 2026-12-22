@@ -148,6 +148,7 @@ type uiEventParams struct {
 	Modifiers   []string        `json:"modifiers,omitempty"`
 	Route       string          `json:"route,omitempty"`
 	Params      pubsdui.Params  `json:"params,omitempty"`
+	Via         string          `json:"via,omitempty"`
 }
 
 type capabilitiesResult struct {
@@ -369,6 +370,7 @@ func (s *Server) uiEvent(ctx context.Context, p uiEventParams) (json.RawMessage,
 		return nil, invalidParams("action is required")
 	}
 	p.Route, p.Params = "", nil
+	p.Via = CallerFrom(ctx).PluginID
 	if !u.sections.Known(p.Slot) {
 		return nil, invalidParams(fmt.Sprintf("invalid slot: %q", p.Slot))
 	}

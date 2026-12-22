@@ -14,7 +14,9 @@ struct FormSheetHost: View {
     @State private var shown = true
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.composerDrafts) private var drafts
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var paneTheme
+
+    private var theme: Theme { paneTheme.withGutter() }
 
     var body: some View {
         Color.clear

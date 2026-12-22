@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
@@ -153,16 +154,20 @@ var (
 		"agents.land-verdict":          withArgs((*app).landVerdictCommand),
 		"agents.outcomes":              withArgs((*app).outcomesCommand),
 
-		"agents.land-queue":        withArgs((*app).landQueueCommand),
-		"agents.slot-acquire":      withArgs((*app).slotAcquireCommand),
-		"agents.slots":             withArgs((*app).slotsCommand),
-		"agents.slot-release":      withArgs((*app).slotReleaseCommand),
-		"agents.test-slot":         withArgs((*app).testSlotCommand),
-		"agents.slot-config":       withArgs((*app).slotConfigCommand),
-		"agents.land-queue-move":   withArgs((*app).landQueueMoveCommand),
-		"agents.land-queue-skip":   withArgs((*app).landQueueSkipCommand),
-		"agents.land-queue-remove": withArgs((*app).landQueueRemoveCommand),
-		"agents.needs-set":         withArgs((*app).needsSetCommand),
+		"agents.land-queue":           withArgs((*app).landQueueCommand),
+		"agents.slot-acquire":         withArgs((*app).slotAcquireCommand),
+		"agents.slots":                withArgs((*app).slotsCommand),
+		"agents.slot-release":         withArgs((*app).slotReleaseCommand),
+		"agents.test-slot":            withArgs((*app).testSlotCommand),
+		"agents.slot-config":          withArgs((*app).slotConfigCommand),
+		"agents.land-queue-move":      withArgs((*app).landQueueMoveCommand),
+		"agents.land-queue-skip":      withArgs((*app).landQueueSkipCommand),
+		"agents.land-queue-remove":    withArgs((*app).landQueueRemoveCommand),
+		"agents.needs-set":            withArgs((*app).needsSetCommand),
+		cmdid.AgentsSecretAsk:         withArgs((*app).secretAskCommand),
+		cmdid.AgentsSecretAskWithdraw: withArgs((*app).secretWithdrawCommand),
+		cmdid.AgentsLineage:           withArgs((*app).lineageCommand),
+		cmdid.AgentsSessionEnv:        withArgs((*app).sessionEnvCommand),
 	}
 
 	errUnknownCmd     = errors.New("unknown command")
@@ -260,11 +265,13 @@ type newArgs struct {
 type newResult struct {
 	Session  string `json:"session"`
 	Worktree string `json:"worktree"`
+	Text     string `json:"text,omitempty"`
 	parent   string
 }
 
 type promptResult struct {
-	Turn int `json:"turn"`
+	Turn int    `json:"turn,omitempty"`
+	Text string `json:"text,omitempty"`
 }
 
 type promptArgs struct {
@@ -540,13 +547,20 @@ func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 		}
 	}
 	before := s.currentTurn()
+	var res promptResult
+	if s.maskPrompt(&args, promptSurface(args)) {
+		res.Text = args.Text
+	}
 	if err := a.prompt(cmd.WorkspaceID, args); err != nil {
 		return nil, err
 	}
 	if turn := s.currentTurn(); turn > before {
-		return promptResult{Turn: turn}, nil
+		res.Turn = turn
 	}
-	return nil, nil
+	if res == (promptResult{}) {
+		return nil, nil
+	}
+	return res, nil
 }
 
 func (a *app) answerCommand(_ context.Context, cmd pluginsdk.CommandRun, args answerArgs) (any, error) {
@@ -567,7 +581,7 @@ func (a *app) permissionCommand(_ context.Context, cmd pluginsdk.CommandRun, arg
 	if !asUser(cmd) && s.userOnlyPermission(args.Request) {
 		return nil, errUserOnly
 	}
-	return nil, s.answer(args.Request, args.Option, !asUser(cmd))
+	return nil, s.answer(args.Request, args.Option, !asUser(cmd), deviceOf(cmd.Via == remotePlugin))
 }
 
 func (a *app) modeCommand(ctx context.Context, cmd pluginsdk.CommandRun, args modeArgs) (any, error) {

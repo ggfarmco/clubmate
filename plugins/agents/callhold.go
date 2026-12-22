@@ -1301,6 +1301,7 @@ func (s *session) dropMessages() {
 }
 
 func (a *app) queueMessage(s *session, sent string, args promptArgs) bool {
+	a.masks.wait()
 	s.mu.Lock()
 	s.loadLocked()
 	if s.rec.closed() || !slices.ContainsFunc(s.rec.Calls, func(x *callHold) bool { return x.Sent == sent }) {
@@ -1387,8 +1388,7 @@ func (s *session) gateFailedLocked(agentSession string, payload json.RawMessage)
 	}
 	e := s.envelope(actorClubmate, kindUpdate, raw)
 	e.AgentSession = agentSession
-	e.Seq = s.log.write(e)
-	s.apply(e)
+	s.writeLocked(e)
 }
 
 func gateEntryID(call string) string {
@@ -2007,8 +2007,7 @@ func (s *session) markCallLocked(agentSession, call string, mark *gateMark) {
 	if agentSession != "" && s.rec.AgentSessionID != "" && agentSession != s.rec.AgentSessionID {
 		e.AgentSession = agentSession
 	}
-	e.Seq = s.log.write(e)
-	s.apply(e)
+	s.writeLocked(e)
 }
 
 func callMarkOf(g gateConfig, x *callHold) callMark {

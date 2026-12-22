@@ -135,6 +135,13 @@ func (a *app) applyCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 	if err := checkApply(args); err != nil {
 		return nil, err
 	}
+	texts := []*string{&args.Meta}
+	for i := range args.Ops {
+		texts = append(texts, &args.Ops[i].Text, &args.Ops[i].Prev)
+	}
+	if err := a.maskTexts(ctx, texts...); err != nil {
+		return nil, err
+	}
 	var out applyOut
 	err := a.store.tx(ctx, func(tx *sql.Tx) error {
 		if args.OpID != "" {

@@ -106,6 +106,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var docsWaiting: [DocCard] = []
     public var home: String?
     public var label: String?
+    public var settings: String?
     public var card: SessionCard?
 
     public init(
@@ -219,7 +220,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case pendingSummary, question, turnStartedAt, needsYou, needsYouSince, activity, failure, reopen, continued, handoffChain, modeLabel, autoClosed, review, asksParent, service, group, paused, pausedUntil, active, kind, run, reviewProgress, openCount, openDecisions, openOffers, openSince, mayAsk, repo, taskRows, taskBadge, archivable, taskFinished, requests, turns, rowDetail
         case limitShare, shareLabel, shareWords, shareDetail, listKey
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
-        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting, home, label, card
+        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting, home, label, settings, card
         case askDocs, askDocLine, askHoldUntil, askHoldWord, askHeaderWord
         case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older, inboxTarget, inboxWords, rowFolded, listGroupBoard
     }
@@ -338,6 +339,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         docsWaiting = DocCard.list(try? c.decodeIfPresent(JSONValue.self, forKey: .docsWaiting))
         home = try optional(.home)
         label = try optional(.label)
+        settings = try optional(.settings)
         card = try? c.decodeIfPresent(SessionCard.self, forKey: .card)
     }
 
@@ -447,6 +449,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(agentWords, forKey: .agentWords)
         try c.encodeIfPresent(home, forKey: .home)
         try c.encodeIfPresent(label, forKey: .label)
+        try c.encodeIfPresent(settings, forKey: .settings)
         try c.encodeIfPresent(card, forKey: .card)
         if !docsWaiting.isEmpty { try c.encode(docsWaiting.map(WaitingDocJSON.init), forKey: .docsWaiting) }
         try c.encodeIfPresent(heldRound, forKey: .heldRound)
@@ -865,6 +868,14 @@ public enum CardEntry {
     }
 }
 
+public enum SettingsEntry {
+    public static let prefix = "sec_"
+
+    public static func matches(_ id: String) -> Bool {
+        id.hasPrefix(prefix)
+    }
+}
+
 extension AgentSession {
     public var isCardEntry: Bool {
         kind == CardEntry.kind && home != nil
@@ -877,6 +888,7 @@ extension AgentSession {
     public var cardEntryLine: String? {
         guard isCardEntry else { return nil }
         var text = pendingSummary?.text ?? ""
+        if settings != nil { return text }
         if text.hasPrefix(CardEntry.storeLead) { text.removeFirst(CardEntry.storeLead.count) }
         guard let label, !label.isEmpty else { return text }
         return text.isEmpty ? label : label + " · " + text

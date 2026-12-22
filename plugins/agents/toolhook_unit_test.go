@@ -37,7 +37,7 @@ func TestToolHookReachesSessionsWithASystemPrompt(t *testing.T) {
 	t.Parallel()
 	meta := sessionMeta(record{ID: "agt_1", SystemPrompt: "Route the user's words."}, "", selfParts{PluginDir: "/self"}, false, false)
 
-	withToolHook(meta, "/hook")
+	withHookPlugin(meta, "/hook", toolHookPluginID)
 
 	assert.Equal(t, "/hook", meta.ClaudeCode.Options.Plugins[len(meta.ClaudeCode.Options.Plugins)-1].Path)
 	require.NotNil(t, meta.ClaudeCode.Options.Settings.DisableAllHooks)

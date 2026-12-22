@@ -68,14 +68,18 @@ func (Agent) Settled(kind string) string    { return settled[kind] }
 func (Agent) ToolNames() agent.ToolNames    { return agent.ToolNames{Ask: askTool} }
 func (Agent) CallGates()                    {}
 func (Agent) Slots()                        {}
-func (Agent) Advisor()                      {}
-func (Agent) ContextReader()                {}
-func (Agent) Usage()                        {}
-func (Agent) BackgroundTasks()              {}
-func (Agent) SteerHold()                    {}
-func (Agent) Asides()                       {}
-func (Agent) Service()                      {}
-func (Agent) Reviewer()                     {}
+func (Agent) EnvFile()                      {}
+func (Agent) KeepEnv() []string {
+	return []string{"AWS_*", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}
+}
+func (Agent) Advisor()         {}
+func (Agent) ContextReader()   {}
+func (Agent) Usage()           {}
+func (Agent) BackgroundTasks() {}
+func (Agent) SteerHold()       {}
+func (Agent) Asides()          {}
+func (Agent) Service()         {}
+func (Agent) Reviewer()        {}
 
 func (Agent) Installed(stateDir string) bool {
 	return npm.Installed(filepath.Join(stateDir, Dir), npmPackage)

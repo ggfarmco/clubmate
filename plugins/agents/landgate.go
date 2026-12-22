@@ -649,6 +649,7 @@ func (a *app) sessionParams(ctx context.Context, rec record) (agent.SessionParam
 	}
 	in := sessionInput(ag, rec, advisor, a.selfFor(ctx, rec), !rec.isAside() && a.userStarted(rec), a.plainEnabled(ctx))
 	maps.Copy(in.Env, a.gateEnv(ctx, rec))
+	maps.Copy(in.Env, a.secretsEnv(ctx, rec))
 	in.NoAutoMemory = a.memoryOn()
 	if rec.Night == "" {
 		if _, common, err := gitrepo.Dirs(ctx, rec.Worktree); err == nil {
@@ -661,7 +662,12 @@ func (a *app) sessionParams(ctx context.Context, rec record) (agent.SessionParam
 		dir = a.sessionHookDir(ctx, rec)
 	}
 	if dir != "" && params.Meta != nil {
-		withToolHook(params.Meta, dir)
+		withHookPlugin(params.Meta, dir, toolHookPluginID)
+	}
+	if _, ok := ag.(agent.EnvFile); ok && params.Meta != nil {
+		if drop := a.readyEnvDrop(ag); drop != "" {
+			withHookPlugin(params.Meta, drop, envDropPluginID)
+		}
 	}
 	return params, dir
 }

@@ -127,6 +127,14 @@ final class StoreContractTests: XCTestCase {
         XCTAssertTrue(nodes.contains { $0.id == "search" && $0.type == "textField" })
     }
 
+    func testAnOldPhoneDoesNotListAPhoneSection() throws {
+        let sections = try JSONDecoder().decode([SectionInfo].self, from: Fixture.data("ui-sections"))
+        XCTAssertTrue(sections.contains { $0.id == "secrets.audit" })
+        let more = PhoneSections.more(sections).map(\.id)
+        XCTAssertTrue(more.contains("cron"))
+        XCTAssertFalse(more.contains("secrets.audit"))
+    }
+
     func testAnOldPhoneReadsEventRowsAndTheRoute() throws {
         let nodes = try JSONDecoder().decode(SDUINode.self, from: Fixture.data("sdui-rows")).flattened
         let rows = try XCTUnwrap(nodes.first { $0.id == "journal" }).items()
@@ -156,6 +164,15 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(transcript.entries.map(\.entryID), ["of-1", "prompt-1", "agent-1"])
         XCTAssertEqual(transcript.entries.last?.content, .agent("I can show it."))
         try Enums.check("enums-transcript-entry-kind", TranscriptEntryKind.self)
+    }
+
+    func testAnOldPhoneAnswersASecretCard() throws {
+        let transcript = try Fixture.json("agents-transcript-secret").decode(AgentTranscript.self)
+        guard case .permission(let request)? = transcript.entries.last?.content else { return XCTFail("no permission entry") }
+        XCTAssertNil(request.outcome)
+        XCTAssertEqual(request.options.map(\.optionId), ["allow_once", "allow_always", "reject_once"])
+        XCTAssertEqual(request.toolCall.command, "GH_TOKEN → gh pr list")
+        XCTAssertEqual(request.alwaysConfirm("allow_always")?.forSession, true)
     }
 
     func testEveryStrictEnumValueTheMacSendsDecodes() throws {

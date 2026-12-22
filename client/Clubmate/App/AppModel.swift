@@ -20,6 +20,7 @@ final class AppModel {
     private(set) var workspaceStore: WorkspacesStore?
     private(set) var commands: [Command] = []
     var settingsRequest: SettingsPage?
+    private(set) var settingsOpens = 0
 
     @ObservationIgnored private var openRequests: Task<Void, Never>?
     @ObservationIgnored private var gitChanges: Task<Void, Never>?
@@ -37,8 +38,13 @@ final class AppModel {
     @ObservationIgnored private var presence: [String: WorkspacePresence] = [:]
     @ObservationIgnored private var publishedTheme: (client: ObjectIdentifier, event: ThemeEvent)?
 
-    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }, voiceSounds: { [weak self] in self?.voiceSettings.sounds ?? true }) { [weak self] id in
+    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }, openPluginSettings: { [weak self] plugin in self?.showSettings(of: plugin) }, voiceSounds: { [weak self] in self?.voiceSettings.sounds ?? true }) { [weak self] id in
         self?.workspace(id)
+    }
+
+    private func showSettings(of plugin: String) {
+        settingsRequest = .plugin(plugin)
+        settingsOpens += 1
     }
 
     private func takeOverBrowser(_ owner: String) -> Bool {

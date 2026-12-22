@@ -27,6 +27,12 @@
     }, "required": ["workers"]}}},
     {"match": "E2E number", "update": {"sessionUpdate": "tool_call", "toolCallId": "n1", "title": "Got the number", "kind": "read", "status": "completed"}},
 
+    {"match": "E2E secret", "update": {"sessionUpdate": "tool_call", "toolCallId": "x1", "title": "Print the token", "kind": "execute", "status": "completed", "content": [{"type": "content", "content": {"type": "text", "text": "token=e2e-dummy-9f3kQ7zLw2Xp"}}]}},
+    {"match": "E2E secret", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "It printed e2e-dummy-9f"}}},
+    {"match": "E2E secret", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "3kQ7zLw2Xp and stopped."}}},
+
+    {"match": "E2E sign", "run": "echo '{\"chainId\": \"0x2105\", \"nonce\": \"0x0\", \"maxFeePerGas\": \"0x3b9aca00\", \"maxPriorityFeePerGas\": \"0x3b9aca00\", \"gas\": \"0x5208\", \"to\": \"0x000000000000000000000000000000000000dEaD\", \"value\": \"0x2c68af0bb140000\", \"data\": \"0x\"}' | __CLI__ secrets sign --key E2E_BOT --format evm-tx > __SIGNALS__/signed.json 2>&1 || true"},
+
     {"match": "E2E relay", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Relay reply."}}},
 
     {"match": "E2E push", "elicitation": {"mode": "form", "toolCallId": "ask-push", "message": "Ship it?", "requestedSchema": {"type": "object", "properties": {

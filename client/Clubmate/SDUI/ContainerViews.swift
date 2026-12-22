@@ -304,6 +304,7 @@ struct FormNodeView: View {
     @Environment(\.sduiPopover) private var popover
     @Environment(\.sduiGutter) private var gutter
     @Environment(\.sduiInsetButtons) private var insetButtons
+    @Environment(\.formSheet) private var formSheet
 
     @State private var width: CGFloat = 0
     @State private var mount = UUID()
@@ -316,11 +317,13 @@ struct FormNodeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.gutter) {
-            ForEach(node.identifiedChildren) { child in
-                SDUINodeView(node: child.node)
-                    .equatable()
-                    .padding(.horizontal, gutter && insetButtons && StackNodeView.filled(child.node) ? theme.gutter : 0)
-                    .layoutPriority(child.node.bool("dock") == true ? 1 : 0)
+            let children = node.identifiedChildren
+            if formSheet {
+                let pinned = node.actionRow == nil ? 0 : 1
+                SheetScroll { rows(Array(children.dropLast(pinned))) }
+                rows(Array(children.suffix(pinned)))
+            } else {
+                rows(children)
             }
         }
         .environment(\.formKeyWidth, theme.uiSize * (width < 480 ? 7.5 : 10) + theme.gutter * 2)
@@ -364,10 +367,40 @@ struct FormNodeView: View {
         }
     }
 
+    private func rows(_ children: [SDUIChild]) -> some View {
+        ForEach(children) { child in
+            SDUINodeView(node: child.node)
+                .equatable()
+                .padding(.horizontal, gutter && insetButtons && StackNodeView.filled(child.node) ? theme.gutter : 0)
+                .layoutPriority(child.node.bool("dock") == true ? 1 : 0)
+        }
+    }
+
     private func send(_ values: JSONValue? = nil) {
         state.sent()
         dispatch(node, .submit(values ?? UIForm.collect(state.values, in: node))) { [state] _ in
             state.answered()
+        }
+    }
+}
+
+private struct SheetScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    @State private var height: CGFloat = 0
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: theme.gutter) { content }
+                    .padding(.vertical, theme.spacing.xs)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            }
+            .frame(height: min(max(height, 1), SheetNodeView.maxBodyHeight))
+            .clipped()
+            .environment(\.scrollProxy, proxy)
         }
     }
 }

@@ -44,7 +44,7 @@ func agentByID(id string) agent.Agent {
 	return ag
 }
 
-func launcherFor(ctx context.Context, stateDir string, ag agent.Agent, workspace, root, model string, sessionEnv map[string]string, installing func(bool)) (launch, error) {
+func launcherFor(ctx context.Context, stateDir string, ag agent.Agent, workspace, root, model string, sessionEnv map[string]string, drop []string, installing func(bool)) (launch, error) {
 	cmd := os.Getenv(agent.CommandEnv(ag.ID()))
 	mcp := []acp.McpServer{}
 	if cmd == "" {
@@ -53,20 +53,26 @@ func launcherFor(ctx context.Context, stateDir string, ag agent.Agent, workspace
 	if _, ok := ag.(agent.ModelAtLaunch); !ok {
 		model = ""
 	}
-	l, err := ag.Launch(ctx, agent.LaunchInput{StateDir: stateDir, Workspace: workspace, Root: root, Command: cmd, MCP: len(mcp) > 0, Env: agentEnv(workspace), SessionEnv: sessionEnv, Model: model, Installing: installing})
+	l, err := ag.Launch(ctx, agent.LaunchInput{StateDir: stateDir, Workspace: workspace, Root: root, Command: cmd, MCP: len(mcp) > 0, Env: agentEnv(workspace, drop...), SessionEnv: sessionEnv, Model: model, Installing: installing})
 	if err != nil {
 		return launch{}, err
 	}
 	return launch{argv: l.Argv, env: l.Env, mcp: mcp, registered: l.Registered, release: l.Release}, nil
 }
 
-var droppedEnv = []string{contract.WorkspaceEnv, "CLUBMATE_PLUGIN_ID", "CLUBMATE_PLUGIN_STATE_DIR", "CLUBMATE_PLUGIN_RUNTIME_DIR", "CLUBMATE_FLAVOR", "CLUBMATE_RESOURCES"}
+var droppedEnv = []string{contract.WorkspaceEnv, "CLUBMATE_PLUGIN_ID", "CLUBMATE_PLUGIN_STATE_DIR", "CLUBMATE_PLUGIN_RUNTIME_DIR", "CLUBMATE_FLAVOR", "CLUBMATE_RESOURCES", contract.SecretsCallerEnv, contract.SecretsURLEnv}
 
-func agentEnv(workspace string) []string {
+func agentEnv(workspace string, drop ...string) []string {
 	out := paths.StripDefaults(slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(droppedEnv, name) || slices.Contains(landgate.Inherited, name)
+		return slices.Contains(droppedEnv, name) || slices.Contains(landgate.Inherited, name) || slices.Contains(drop, name)
 	}))
+	if dir, wrapped := os.LookupEnv(userZdotdirEnv); wrapped {
+		out = agent.DropEnv(out, zdotdirEnv, userZdotdirEnv)
+		if dir != "" {
+			out = append(out, zdotdirEnv+"="+dir)
+		}
+	}
 	if workspace != "" {
 		out = append(out, contract.WorkspaceEnv+"="+workspace)
 	}

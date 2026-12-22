@@ -31,6 +31,12 @@ public enum UIAction {
         }
     }
 
+    private static func value(of trigger: Trigger, on node: SDUINode) -> JSONValue {
+        guard case .permission = trigger, let session = node.string("session"), case .object(var fields) = trigger.value else { return trigger.value }
+        fields["session"] = .string(session)
+        return .object(fields)
+    }
+
     public static func event(for node: SDUINode, trigger: Trigger, slot: String, workspaceID: String, modifiers: [String]? = nil) -> UIEvent {
         let custom = node.string("action")
         let action: String
@@ -45,7 +51,7 @@ public enum UIAction {
         case .named(let name, _): action = name
         case .permission: action = custom ?? "permission"
         }
-        return UIEvent(workspaceId: workspaceID, slot: slot, nodeId: node.id ?? "", action: action, value: trigger.value, modifiers: modifiers)
+        return UIEvent(workspaceId: workspaceID, slot: slot, nodeId: node.id ?? "", action: action, value: value(of: trigger, on: node), modifiers: modifiers)
     }
 }
 

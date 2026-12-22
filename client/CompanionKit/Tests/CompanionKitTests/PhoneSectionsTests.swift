@@ -13,6 +13,12 @@ final class PhoneSectionsTests: XCTestCase {
 
         XCTAssertEqual(PhoneSections.more(sections).map(\.id), ["cron", "triggers"])
     }
+
+    func testMoreListsAPhoneSection() throws {
+        let raw = #"[{"id":"cron","title":"Cron","icon":"clock","order":35,"scope":"workspace","plugin":"cron"},{"id":"secrets.audit","title":"Secrets audit","icon":"key","order":39,"scope":"workspace","plugin":"secrets","rail":false,"phone":true},{"id":"agents.gates","title":"Gates","icon":"checkmark.shield","order":38,"scope":"workspace","plugin":"agents","rail":false}]"#
+
+        XCTAssertEqual(PhoneSections.more(try JSONDecoder().decode([SectionInfo].self, from: Data(raw.utf8))).map(\.id), ["cron", "secrets.audit"])
+    }
 }
 
 final class PushedPageTests: XCTestCase {

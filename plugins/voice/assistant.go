@@ -50,6 +50,7 @@ var (
 	errConfirmChanged    = errors.New("the confirmation changed; answer the one shown now")
 	errConfirmPending    = errors.New("another action is waiting for the user's confirmation")
 	errUnknownPermission = errors.New("no pending permission request with this id and option")
+	errSecretCard        = errors.New("only the card itself allows the use of a secret or a signature: tell the user to answer it there")
 	errEmptyAnswer       = errors.New("give text, or request with answers or option")
 
 	builtinTools   = []string{"Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Read", "Glob", "Grep", "WebFetch", "WebSearch", "Task", "Agent"}
@@ -417,6 +418,9 @@ func (v *voice) confirmPermission(ctx context.Context, u *utterance, p permissio
 		i := slices.IndexFunc(e.Options, func(o PermissionOption) bool { return o.OptionID == p.Option })
 		if i < 0 {
 			return fmt.Errorf("%w: %s", errUnknownPermission, p.Option)
+		}
+		if e.Card != nil && e.Card.Secret && strings.HasPrefix(e.Options[i].Kind, allowPrefix) {
+			return errSecretCard
 		}
 		title := "Allow: "
 		switch kind := e.Options[i].Kind; {

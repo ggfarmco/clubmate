@@ -53,6 +53,7 @@ type Session struct {
 	Title         string `json:"title"`
 	ParentSession string `json:"parentSession"`
 	HandoffFrom   string `json:"handoffFrom"`
+	HandoffTo     string `json:"handoffTo,omitempty"`
 	Status        string `json:"status"`
 	Reminding     bool   `json:"reminding,omitempty"`
 	Mode          string `json:"mode"`
@@ -79,14 +80,15 @@ type Card struct {
 }
 
 type NeedEntry struct {
-	ID      string    `json:"id"`
-	Title   string    `json:"title"`
-	Label   string    `json:"label,omitempty"`
-	Text    string    `json:"text"`
-	Since   time.Time `json:"since"`
-	Session string    `json:"session,omitempty"`
-	Request string    `json:"request,omitempty"`
-	Card    *Card     `json:"card,omitempty"`
+	ID       string    `json:"id"`
+	Title    string    `json:"title"`
+	Label    string    `json:"label,omitempty"`
+	Text     string    `json:"text"`
+	Since    time.Time `json:"since"`
+	Session  string    `json:"session,omitempty"`
+	Request  string    `json:"request,omitempty"`
+	Card     *Card     `json:"card,omitempty"`
+	Settings string    `json:"settings,omitempty"`
 }
 
 type NeedsSet struct {

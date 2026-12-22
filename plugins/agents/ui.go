@@ -122,6 +122,7 @@ type workspaceUI struct {
 	inboxLoaded bool
 	back        string
 	previous    string
+	pageJump    settingsJump
 	prevSet     bool
 	askLeftMu   sync.Mutex
 	askLeft     map[string]string

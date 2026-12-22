@@ -644,7 +644,9 @@ public final class WorkspaceUIStore {
 
     public func send(_ event: UIEvent) async -> Result<JSONValue, ClubmateError> {
         markUser()
-        return await result { try await self.client.uiEvent(event) }
+        let reply = await result { try await self.client.uiEvent(event) }
+        if case .success(let value) = reply, let plugin = value["open"]?["settings"]?.stringValue, !plugin.isEmpty { openPluginSettings?(plugin) }
+        return reply
     }
 
     public func events(_ pattern: String) async -> AsyncStream<BusEvent>? {
@@ -716,6 +718,7 @@ public final class WorkspaceUIStore {
     }
 
     @ObservationIgnored public var takeOverBrowser: (@MainActor (String) -> Bool)?
+    @ObservationIgnored public var openPluginSettings: (@MainActor (String) -> Void)?
 
     func focus(slot: String, node: String? = nil, field: Bool = false) {
         focusSerial += 1
@@ -1135,6 +1138,8 @@ public final class WorkspaceUIStore {
                 if invocation.id == AgentsSection.needsCommand { showNeed(session) } else { showSession(session) }
             } else if let card = reply["card"]?.stringValue, !card.isEmpty {
                 showCard(card)
+            } else if let plugin = reply["settings"]?.stringValue, !plugin.isEmpty {
+                openPluginSettings?(plugin)
             } else if let page = reply["page"]?.stringValue, !page.isEmpty {
                 change(ScreenRules.show(screens, activity: AgentsSection.id + ":page/" + page))
             }
@@ -1259,6 +1264,8 @@ public final class WorkspaceUIStore {
                 focus(section: section, slot: move.slot ?? "", node: move.node)
             case .browser:
                 break
+            case .settings:
+                if let plugin = move.plugin { openPluginSettings?(plugin) }
             }
             return nil
         }

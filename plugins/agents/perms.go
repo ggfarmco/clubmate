@@ -14,6 +14,7 @@ import (
 
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 var (
@@ -28,6 +29,7 @@ type pendingPermission struct {
 	elicit   chan acp.ElicitationResponse
 	userOnly bool
 	told     bool
+	secret   *secretAsk
 }
 
 func (s *session) requestPermission(ctx context.Context, proc *agentProc, request string, params json.RawMessage) acp.PermissionOutcome {
@@ -36,21 +38,10 @@ func (s *session) requestPermission(ctx context.Context, proc *agentProc, reques
 	s.loadLocked()
 	perm.userOnly = s.userOnly[request]
 	delete(s.userOnly, request)
-	id := entryPermission + "-" + strconv.Itoa(s.nextID+1)
-	s.perms[id] = perm
-	if s.rec.PermAskedAt == nil {
-		at := perm.at
-		s.rec.PermAskedAt = &at
-	}
-	s.recordLocked(s.actor(), kindPermission, permissionPayload{ID: id, RequestID: request, Params: params})
-	s.settleLocked()
+	id := s.openPermissionLocked(perm, params)
 	waiting := s.turnLocked()
 	s.mu.Unlock()
-	s.turned(waiting)
-	s.changed(changeStatus, true)
-	if s.requested != nil {
-		s.requested(entryPermission, id)
-	}
+	s.permissionOpened(id, waiting)
 	if proc != nil && proc.takeWithdrawn(request) {
 		s.cancelRequest(request)
 	}
@@ -60,9 +51,40 @@ func (s *session) requestPermission(ctx context.Context, proc *agentProc, reques
 	case <-ctx.Done():
 		out = acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
 	}
+	s.closePermission(id, out)
+	return out
+}
+
+func (s *session) openPermissionLocked(perm *pendingPermission, params json.RawMessage) string {
+	id := entryPermission + "-" + strconv.Itoa(s.nextID+1)
+	s.perms[id] = perm
+	if s.rec.PermAskedAt == nil {
+		at := perm.at
+		s.rec.PermAskedAt = &at
+	}
+	payload := permissionPayload{ID: id, RequestID: perm.request, Params: params}
+	if perm.secret != nil {
+		payload.Secret = perm.secret.request
+	}
+	s.recordLocked(s.actor(), kindPermission, payload)
+	s.rec.secretCards = s.secretCardsLocked()
+	s.settleLocked()
+	return id
+}
+
+func (s *session) permissionOpened(id string, waiting agentsapi.Turn) {
+	s.turned(waiting)
+	s.changed(changeStatus, true)
+	if s.requested != nil {
+		s.requested(entryPermission, id)
+	}
+}
+
+func (s *session) closePermission(id string, out acp.PermissionOutcome) {
 	s.mu.Lock()
 	delete(s.perms, id)
 	s.recordLocked(actorUser, kindAnswer, answerPayload{Request: id, Outcome: out})
+	s.rec.secretCards = s.secretCardsLocked()
 	finish := s.settleLocked()
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
@@ -72,10 +94,9 @@ func (s *session) requestPermission(ctx context.Context, proc *agentProc, reques
 	if finish && s.idled != nil {
 		go s.idled()
 	}
-	return out
 }
 
-func (s *session) answer(id, option string, byParent bool) error {
+func (s *session) answer(id, option string, byParent bool, device string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	perm, ok := s.perms[id]
@@ -89,6 +110,9 @@ func (s *session) answer(id, option string, byParent bool) error {
 	}
 	if strings.HasPrefix(en.Options[i].Kind, rejectPrefix) {
 		s.noteRefusalLocked(en, byParent)
+	}
+	if perm.secret != nil {
+		s.answerSecretLocked(perm, option, device)
 	}
 	delete(s.perms, id)
 	s.permAskedLocked()

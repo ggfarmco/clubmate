@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/secretsapi"
 )
 
 const (
@@ -167,6 +168,7 @@ type entry struct {
 
 	Elicitation *elicitation             `json:"elicitation,omitempty"`
 	QuizState   *quizState               `json:"-"`
+	Secret      string                   `json:"-"`
 	Grade       *quizGrade               `json:"-"`
 	Quiz        *sdui.QuizProps          `json:"quiz,omitempty"`
 	Mark        *stepMark                `json:"-"`
@@ -238,6 +240,7 @@ type permissionContent struct {
 	Caption string                  `json:"caption,omitempty"`
 	Options []sdui.PermissionOption `json:"options"`
 	Note    string                  `json:"note,omitempty"`
+	Secret  bool                    `json:"secret,omitempty"`
 }
 
 type turnInfo struct {
@@ -305,6 +308,7 @@ type promptPayload struct {
 type permissionPayload struct {
 	ID        string          `json:"id"`
 	RequestID string          `json:"requestId"`
+	Secret    string          `json:"secret,omitempty"`
 	Params    json.RawMessage `json:"params"`
 }
 
@@ -572,23 +576,33 @@ func (s *session) update(params json.RawMessage) {
 	if json.Unmarshal(n.Update, &head) != nil {
 		return
 	}
+	var chunk acp.ContentChunk
+	var summary acp.CompactionSummaryChunk
+	id, text, streamed := "", "", false
+	if _, chunked := chunkKinds[head.SessionUpdate]; chunked && json.Unmarshal(n.Update, &chunk) == nil && chunk.Content.Type == "text" {
+		id, text, streamed = chunk.MessageID, chunk.Content.Text, true
+	} else if head.SessionUpdate == acp.UpdateCompactionChunk && json.Unmarshal(n.Update, &summary) == nil && summary.Content.Type == "text" {
+		id, text, streamed = summary.CompactionID, summary.Content.Text, true
+	}
+	var leaked []string
+	if !streamed {
+		n.Update, leaked = s.masks.payload(kindUpdate, n.Update)
+	}
 	s.mu.Lock()
 	s.loadLocked()
+	s.leakLocked(secretsapi.SurfaceTranscript, leaked)
 	e := s.envelope(s.actor(), kindUpdate, n.Update)
 	if n.SessionID != "" && s.rec.AgentSessionID != "" && n.SessionID != s.rec.AgentSessionID {
 		e.AgentSession = n.SessionID
 	}
-	var chunk acp.ContentChunk
-	var summary acp.CompactionSummaryChunk
-	_, chunked := chunkKinds[head.SessionUpdate]
+	if !streamed {
+		s.breakTextLocked(e.AgentSession, kindUpdate, head.SessionUpdate)
+	}
 	switch {
-	case chunked && json.Unmarshal(n.Update, &chunk) == nil && chunk.Content.Type == "text":
-		e.Seq = s.log.chunk(e, head.SessionUpdate, chunk.MessageID, chunk.Content.Text)
-		if head.SessionUpdate != acp.UpdateUserMessageChunk && chunk.Content.Text != "" {
+	case streamed:
+		if (head.SessionUpdate == acp.UpdateAgentMessageChunk || head.SessionUpdate == acp.UpdateAgentThoughtChunk) && text != "" {
 			s.refused = ""
 		}
-	case head.SessionUpdate == acp.UpdateCompactionChunk && json.Unmarshal(n.Update, &summary) == nil && summary.Content.Type == "text":
-		e.Seq = s.log.chunk(e, head.SessionUpdate, summary.CompactionID, summary.Content.Text)
 	case head.SessionUpdate == acp.UpdateUsage:
 		s.log.latest(e)
 		e.Seq = s.log.high()
@@ -597,7 +611,11 @@ func (s *session) update(params json.RawMessage) {
 	}
 	title, mode := s.rec.Title, s.rec.Mode
 	was := s.callStatusLocked(e.AgentSession, head.SessionUpdate, n.Update)
-	s.apply(e)
+	if streamed {
+		s.chunkLocked(e, head.SessionUpdate, id, text)
+	} else {
+		s.apply(e)
+	}
 	lateCost := head.SessionUpdate == acp.UpdateUsage && s.rec.closed()
 	if head.SessionUpdate == acp.UpdateToolCallUpdate {
 		s.gateFailedLocked(e.AgentSession, n.Update)
@@ -802,7 +820,7 @@ func (s *session) apply(e envelope) {
 		var req acp.RequestPermissionRequest
 		if json.Unmarshal(e.Payload, &p) == nil && json.Unmarshal(p.Params, &req) == nil {
 			en := s.upsert(entryPermission, p.ID, e.Turn)
-			en.ToolCall, en.Options = req.ToolCall, req.Options
+			en.ToolCall, en.Options, en.Secret = req.ToolCall, req.Options, p.Secret
 			if sub := s.subagents[req.SessionID]; sub != nil {
 				en.Subagent = sub.name()
 			}

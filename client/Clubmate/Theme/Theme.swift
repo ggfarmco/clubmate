@@ -112,7 +112,8 @@ struct Theme: Sendable {
     var pill: CGFloat { (uiSize * 11 / 6).rounded() }
     var header: CGFloat { (uiSize * 8 / 3).rounded() }
     let rail: CGFloat = 40
-    private(set) var gutter: CGFloat = 8
+    private static let paneGutter: CGFloat = 8
+    private(set) var gutter = Self.paneGutter
     let indent: CGFloat = 12
     let spacing = Spacing()
     let radius = Radius()
@@ -198,6 +199,12 @@ struct Theme: Sendable {
     func withoutGutter() -> Theme {
         var theme = self
         theme.gutter = 0
+        return theme
+    }
+
+    func withGutter() -> Theme {
+        var theme = self
+        theme.gutter = Self.paneGutter
         return theme
     }
 

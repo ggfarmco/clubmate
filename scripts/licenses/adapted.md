@@ -19,6 +19,12 @@ Clubmate builds on the following MIT-licensed projects.
 - License: MIT, Copyright (c) 2026 Macterm
 - Use: the approach to driving libghostty's C API from a Swift 6 strict-concurrency AppKit/SwiftUI app, via agterm's bridge, which was adapted from macterm.
 
+### BIP-39 word list
+
+- Source: https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt
+- License: MIT, Copyright (c) 2013 Marek Palatinus, Pavol Rusnak, Aaron Voisine, Sean Bowe
+- Use: `plugins/secrets/sign/bip39.txt` is the English word list, unmodified, to read a recovery phrase.
+
 ### MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

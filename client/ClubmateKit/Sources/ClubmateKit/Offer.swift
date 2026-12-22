@@ -8,6 +8,7 @@ public struct OfferMove: Decodable, Sendable, Equatable {
         case terminal
         case place
         case browser
+        case settings
     }
 
     public let kind: Kind
@@ -17,8 +18,9 @@ public struct OfferMove: Decodable, Sendable, Equatable {
     public let section: String?
     public let slot: String?
     public let node: String?
+    public let plugin: String?
 
-    public init(kind: Kind, root: String? = nil, session: String? = nil, terminal: String? = nil, section: String? = nil, slot: String? = nil, node: String? = nil) {
+    public init(kind: Kind, root: String? = nil, session: String? = nil, terminal: String? = nil, section: String? = nil, slot: String? = nil, node: String? = nil, plugin: String? = nil) {
         self.kind = kind
         self.root = root
         self.session = session
@@ -26,6 +28,7 @@ public struct OfferMove: Decodable, Sendable, Equatable {
         self.section = section
         self.slot = slot
         self.node = node
+        self.plugin = plugin
     }
 }
 

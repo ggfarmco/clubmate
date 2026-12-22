@@ -84,7 +84,7 @@ func (a *app) suspend(s *session, after time.Duration, table func() ([]proc.Proc
 		return
 	}
 	agentID := s.rec.AgentSessionID
-	s.proc = nil
+	s.dropProcLocked()
 	s.rec.Suspended = true
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)

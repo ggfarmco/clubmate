@@ -176,6 +176,7 @@ public enum SessionDock: Sendable, Equatable {
     case onMac(String)
     case connect(ConnectCard)
     case land(LandCard)
+    case docked(DockedPermission)
     case open(OpenCard)
     case askDoc(AskBar)
     case askDock(AskDock)
@@ -277,6 +278,8 @@ public struct SessionScreen: Sendable, Equatable {
             dock = .connect(card)
         } else if case .land(let card) = request {
             dock = .land(card)
+        } else if case .permission(let card) = request {
+            dock = .docked(card)
         } else if let askDock, askDock.kind != .other, session?.isClosed != true {
             dock = .askDock(askDock)
         } else if let askBar, session?.isClosed != true {
@@ -371,10 +374,31 @@ public struct AlwaysConfirm: Sendable, Equatable, Identifiable {
     public let rule: String?
     public let scope: String?
     public var workspace: String?
+    public var title: String?
+    public var text: String?
     public let forSession: Bool
     public let guessed: Bool
 
     public var id: String { optionID }
+}
+
+public struct CardCommand: Sendable, Equatable {
+    public static let lines = 3
+    public static let characters = 240
+
+    public let shown: String
+    public let hidden: String?
+
+    public init(_ text: String) {
+        let all = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let head = all.prefix(Self.lines).joined(separator: "\n")
+        let long = head.count > Self.characters
+        shown = long ? String(head.prefix(Self.characters)) + "…" : head
+        let extra = all.count - (long ? shown.split(separator: "\n", omittingEmptySubsequences: false).count : min(all.count, Self.lines))
+        let more = extra > 0 ? (extra == 1 ? "1 more line" : "\(extra) more lines") : nil
+        let parts = [long ? "the end of a long line" : nil, more].compactMap { $0 }
+        hidden = parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 }
 
 extension PermissionRequest {
@@ -404,15 +428,12 @@ extension PermissionRequest {
         (toolCall.command ?? toolCall.displayTitle).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).joined(separator: "\n")
     }
 
-    public static let dockCommandLines = 3
     public static let dockDiffLines = 6
 
     public var hiddenInDock: String? {
-        let extraLines = subject.split(separator: "\n", omittingEmptySubsequences: false).count - Self.dockCommandLines
         let extraFiles = toolCall.diffs.count - 1
         let extraDiff = (toolCall.diffs.first?.lines.count ?? 0) - Self.dockDiffLines
-        var parts: [String] = []
-        if extraLines > 0 { parts.append(extraLines == 1 ? "1 more line" : "\(extraLines) more lines") }
+        var parts = [CardCommand(card?.command ?? subject).hidden].compactMap { $0 }
         if extraDiff > 0 { parts.append(extraDiff == 1 ? "1 more changed line" : "\(extraDiff) more changed lines") }
         if extraFiles > 0 { parts.append(extraFiles == 1 ? "1 more file" : "\(extraFiles) more files") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -437,8 +458,8 @@ extension PermissionRequest {
         let raw = options.first { $0.optionId == id }
         if let card {
             guard let option = card.options.first(where: { $0.id == id }), option.kind == .allowAlways else { return nil }
-            let label = raw?.name ?? option.label
-            return AlwaysConfirm(optionID: id, label: label, rule: option.rule, scope: option.scope, workspace: option.workspace, forSession: Self.forSession(label), guessed: false)
+            let label = option.confirmTitle == nil ? raw?.name ?? option.label : option.label
+            return AlwaysConfirm(optionID: id, label: label, rule: option.rule, scope: option.scope, workspace: option.workspace, title: option.confirmTitle, text: option.confirmText, forSession: Self.forSession(label), guessed: false)
         }
         guard let raw, raw.kind == .allowAlways else { return nil }
         return AlwaysConfirm(optionID: id, label: raw.name, rule: rule(from: raw.name), scope: nil, forSession: Self.forSession(raw.name), guessed: true)

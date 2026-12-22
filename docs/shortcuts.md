@@ -104,6 +104,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘↩ | Remove what is ticked, on the Clean up worktrees sheet (⎋ cancels); Close, once something stayed | agents |
 | ⌘↩ | Add the ticked repos, on the Add repos sheet (⎋ cancels) | agents |
 | ⌘↩ | Create gate on the New gate sheet, Save on the Edit gate sheet (⎋ cancels) | agents |
+| ⌘↩ | Add on the Add secret sheet, Save on the Edit sheet, Save rules on the rules page (Settings › Secrets; ⎋ cancels a sheet) | secrets |
 | ⌘↩ | Trust and run on a gate page whose graph changed (the trust card; Mac only) | agents |
 | ⌘↩ | Save the resource limit kind's form (Settings › Agents › Resource limits, Edit or Add kind) | agents |
 | ⌃⌘N | New session in…: opens the picker of the ⌄ next to + in the Agents sidebar to pick the worktree and the agent; the workspace does not switch; the session opens on Agents, like ⌘N. Worktrees view: type to filter worktrees and branches · ↑ ↓ move · ↩ start in the highlighted row · ⌘↩ new branch from the typed text · ⇥ Agent view · ⎋ close. Agent view: type to filter (past 8 agents) · ↑ ↓ move · ↩ pick and go back · ⌘↩ pick and start · ⎋ or ⇧⇥ back to Worktrees | agents |

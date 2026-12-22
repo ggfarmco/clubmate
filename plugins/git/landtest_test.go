@@ -18,6 +18,7 @@ import (
 const (
 	testAgent    = "agt_0123456789abcdef"
 	landAgents   = `{"id":"agents","name":"Agents","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"agents.land-check","title":"c","hidden":true},{"id":"agents.land-gate","title":"g","hidden":true},{"id":"agents.land-done","title":"d","hidden":true},{"id":"agents.test-slot","title":"s","hidden":true}]},"echoResults":{"agents.land-check":{},"agents.land-gate":{"state":"approved"},"agents.land-done":null,"agents.test-slot":{"request":"slot1"}}}`
+	landSecrets  = `{"id":"secrets","name":"Secrets","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"secrets.caller-token","title":"t","hidden":true},{"id":"secrets.caller-end","title":"e","hidden":true,"scope":"app"}]},"echoResults":{"secrets.caller-token":{"token":"cst_test"},"secrets.caller-end":null}}`
 	passScript   = "true\n"
 	failedScript = "echo '--- FAIL: TestBroken'; exit 1\n"
 )
@@ -37,9 +38,9 @@ func agentCommand(t *testing.T, h *testutil.PluginHarness, id, command string, a
 	return h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": command, "workspaceId": id, "caller": testAgent, "args": args}, out)
 }
 
-func openAgents(t *testing.T, repo string) (*testutil.PluginHarness, string) {
+func openAgents(t *testing.T, repo string, dirs ...string) (*testutil.PluginHarness, string) {
 	t.Helper()
-	h, id := open(t, repo, testutil.EchoPluginDirAs(t, landAgents))
+	h, id := open(t, repo, append(dirs, testutil.EchoPluginDirAs(t, landAgents))...)
 	testutil.Eventually(t, func() bool {
 		return !slices.ContainsFunc(h.Sup.Statuses(), func(s plugin.Status) bool { return s.State != "running" })
 	}, readyWait)
@@ -160,4 +161,51 @@ func TestTestRunHoldsATestSlotUntilTheScriptEnds(t *testing.T) {
 	assert.Positive(t, started.PID)
 	assert.True(t, released.Release)
 	assert.True(t, strings.HasPrefix(string(calls[0]), `{"label":"git_test `))
+}
+
+func TestLandTestEnvCarriesTheCallerOfTheAskingSession(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "caller")
+	repo, feat := testedWorktree(t, `printf %s "$CLUBMATE_SECRETS_CALLER" > `+out+"\n")
+	h, id := openAgents(t, repo, testutil.EchoPluginDirAs(t, landSecrets))
+
+	require.NoError(t, agentCommand(t, h, id, "git.test", map[string]string{"path": feat}, nil))
+
+	data, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Equal(t, "cst_test", string(data))
+	asked := testutil.EchoCalls[map[string]any](t, h, "secrets.caller-token", 1)[0]
+	assert.Equal(t, "test", asked["kind"])
+	assert.Equal(t, testAgent, asked["session"])
+	assert.Equal(t, asked["id"], testutil.EchoCalls[map[string]any](t, h, "secrets.caller-end", 1)[0]["id"])
+	require.ErrorContains(t, h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "git.test-runs"}, nil), "only for the secrets plugin")
+	var open struct {
+		Runs []string `json:"runs"`
+	}
+	require.NoError(t, h.PluginCallResult(t, "secrets", "command.run", map[string]any{"id": "git.test-runs"}, &open))
+	assert.Empty(t, open.Runs)
+}
+
+func TestOnlyTheUsersOwnTestRunCountsAsTheUser(t *testing.T) {
+	for name, tt := range map[string]struct {
+		run        func(h *testutil.PluginHarness, args map[string]any) error
+		unattended any
+	}{
+		"job": {func(h *testutil.PluginHarness, args map[string]any) error {
+			return h.PluginCall(t, "cron", "command.run", args)
+		}, true},
+		"user": {func(h *testutil.PluginHarness, args map[string]any) error {
+			return h.Client(t).Call(t.Context(), "command.run", args, nil)
+		}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, feat := testedWorktree(t, passScript)
+			h, id := openAgents(t, repo, testutil.EchoPluginDirAs(t, landSecrets))
+
+			require.NoError(t, tt.run(h, map[string]any{"id": "git.test", "workspaceId": id, "agent": name == "job", "args": map[string]string{"path": feat}}))
+
+			asked := testutil.EchoCalls[map[string]any](t, h, "secrets.caller-token", 1)[0]
+			assert.Nil(t, asked["session"])
+			assert.Equal(t, tt.unattended, asked["unattended"])
+		})
+	}
 }

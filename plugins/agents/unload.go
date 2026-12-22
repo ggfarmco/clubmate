@@ -19,6 +19,7 @@ func (a *app) unloadIdle(after time.Duration) {
 		s.mu.Lock()
 		indexed := false
 		if !shown[s.rec.ID] && s.unloadableLocked(after) {
+			s.endTextsLocked()
 			s.log.flush()
 			indexed = s.indexDocsLocked()
 			s.unloadLocked()
@@ -61,6 +62,7 @@ func (s *session) unloadableLocked(after time.Duration) bool {
 }
 
 func (s *session) unloadLocked() {
+	s.endTextsLocked()
 	s.log.flush()
 	s.transcriptState = transcriptState{index: map[string]int{}}
 	s.loaded = false

@@ -321,7 +321,7 @@ func (a *app) enterAsideMode(ctx context.Context, s *session, p *agentProc, agen
 		return nil
 	}
 	s.mu.Lock()
-	s.proc = nil
+	s.dropProcLocked()
 	s.mu.Unlock()
 	p.unregister(agentID)
 	a.dropAttached(p, agentID)
@@ -725,7 +725,7 @@ func (a *app) asideKeepCommand(_ context.Context, cmd pluginsdk.CommandRun, args
 		s.stampRecLocked()
 	}
 	p, agentID := s.proc, s.rec.AgentSessionID
-	s.proc = nil
+	s.dropProcLocked()
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
 	if p != nil {

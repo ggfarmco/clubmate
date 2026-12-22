@@ -46,7 +46,7 @@
     "active": true,
     "needsYouSince": "2026-10-30T09:41:00Z",
     "numbered": true,
-    "needsRank": 2,
+    "needsRank": 3,
     "listKey": "20261030T094100.000000000Z agt_0000000000000001",
     "listGroupKey": "0",
     "listGroupLabel": "main",
@@ -96,7 +96,7 @@
     "group": "needsYou",
     "needsYouSince": "2026-10-30T09:41:00Z",
     "numbered": true,
-    "needsRank": 3,
+    "needsRank": 4,
     "listKey": "20261030T094100.000000000Z agt_0000000000000002",
     "listGroupKey": "0",
     "listGroupLabel": "main",
@@ -186,5 +186,34 @@
     "needsRank": 1,
     "listKey": "20261030T094100.000000000Z fc_00000000000000c1",
     "inboxKey": "020261030T094100.000000000Z fc_00000000000000c1"
+  },
+  {
+    "id": "sec_00000000000000c2",
+    "workspace": "prj_00000000000000f1",
+    "worktree": "",
+    "agent": "",
+    "agentSessionId": "",
+    "title": "Nightly release could not use GH_TOKEN",
+    "status": "waiting",
+    "mode": "",
+    "createdAt": "2026-10-30T09:41:00Z",
+    "updatedAt": "2026-10-30T09:41:00Z",
+    "asks": false,
+    "kind": "card",
+    "home": "secrets",
+    "label": "Secrets",
+    "settings": "secrets",
+    "pendingSummary": {
+      "kind": "question",
+      "text": "Answer on the Mac · It needs a grant for this job",
+      "at": "2026-10-30T09:41:00Z"
+    },
+    "notifyEffective": "all",
+    "needsYou": true,
+    "group": "needsYou",
+    "needsYouSince": "2026-10-30T09:41:00Z",
+    "needsRank": 2,
+    "listKey": "20261030T094100.000000000Z sec_00000000000000c2",
+    "inboxKey": "020261030T094100.000000000Z sec_00000000000000c2"
   }
 ]

@@ -448,7 +448,7 @@ func toolHookDirOf(root string, gates []gateConfig, rec record, primary string) 
 	return toolHookPath(root, primary)
 }
 
-func withToolHook(meta *acp.SessionMeta, dir string) {
+func withHookPlugin(meta *acp.SessionMeta, dir, id string) {
 	opts := &meta.ClaudeCode.Options
 	opts.Plugins = append(opts.Plugins, acp.ClaudeCodePlugin{Type: selfPluginType, Path: dir})
 	if opts.Settings == nil {
@@ -459,7 +459,7 @@ func withToolHook(meta *acp.SessionMeta, dir string) {
 	if opts.Settings.EnabledPlugins == nil {
 		opts.Settings.EnabledPlugins = map[string]bool{}
 	}
-	opts.Settings.EnabledPlugins[toolHookPluginID] = true
+	opts.Settings.EnabledPlugins[id] = true
 }
 
 func newlyToolGated(old *[]gateConfig, gates []gateConfig) []string {
@@ -616,7 +616,7 @@ func (a *app) hookCycle(s *session) {
 		return
 	}
 	agentID := s.rec.AgentSessionID
-	s.proc = nil
+	s.dropProcLocked()
 	s.rec.Suspended = true
 	s.hookOwed, s.hookWhy = false, ""
 	s.dropBackgroundLocked()
@@ -707,7 +707,7 @@ func (a *app) detachForHook(s *session, starting bool, table func() ([]proc.Proc
 		return detachSkipped, ""
 	}
 	agentID := s.rec.AgentSessionID
-	s.proc = nil
+	s.dropProcLocked()
 	s.rec.Suspended = true
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)

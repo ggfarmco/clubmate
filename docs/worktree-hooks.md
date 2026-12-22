@@ -13,7 +13,7 @@ The Hooks screen lists these scripts beside the hooks of Claude Code, scripts of
 
 ## Include list
 
-One path per line, relative to the repo root; empty lines and `#` comments are skipped. Each file is copied from the worktree the new one starts from (`from`, else the folder's own checkout, home), e.g. `.env` that git does not track. A file already in the new worktree is kept. No globs and no folders; absolute paths, `..` and symlinks are refused and reported in the operation's notice, missing files are skipped. Copying needs no trust.
+One path per line, relative to the repo root; empty lines and `#` comments are skipped. Each file is copied from the worktree the new one starts from (`from`, else the folder's own checkout, home), e.g. `.env` that git does not track. A file already in the new worktree is kept. No globs and no folders; absolute paths, `..` and symlinks are refused and reported in the operation's notice, missing files are skipped. Copying needs no trust. A copy of a `.env` puts its values in one more file that an agent can read: a [.env profile](secrets.md#env-profiles) needs no copy, since all worktrees of the repo share it.
 
 ## Scripts
 
@@ -24,7 +24,7 @@ One path per line, relative to the repo root; empty lines and `#` comments are s
 
 ## Event scripts
 
-A file `.clubmate/hooks/<event>.sh` runs on a Clubmate event. Only these six names are scripts; other files in `.clubmate/hooks/` are only part of the trust key, as all of `.clubmate/` is. The Hooks screen shows them with their last run and edits the scripts of this Mac (see [hooks](hooks.md)).
+A file `.clubmate/hooks/<event>.sh` runs on a Clubmate event. Only these six names are scripts (the events of stored secrets take no repo script, see [secrets](secrets.md#hooks)); other files in `.clubmate/hooks/` are only part of the trust key, as all of `.clubmate/` is. The Hooks screen shows them with their last run and edits the scripts of this Mac (see [hooks](hooks.md)).
 
 | Event | Script | Runs | Read from, working folder |
 |---|---|---|---|

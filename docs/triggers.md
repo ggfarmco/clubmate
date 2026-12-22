@@ -176,6 +176,8 @@ These bus events exist for [hooks](worktree-hooks.md) and triggers alike:
 | `git.worktree.teardown` | `{workspace, repo, worktree, branch}` | During `git.worktree-remove`, after the removing and vacating handlers and before `.clubmate/teardown.sh` runs. (`git.worktree.removing` is the earlier broadcast to handlers, not a bus event.) |
 | `git.landed` | `{workspace, repo, branch, into, commit, session?}` | After `git.land` made its commit; `session` is the landing agent session. |
 | `workspace.folder.added` | `{workspace, path, addedBy?}` | After a folder is added to a workspace; `addedBy` is the agent session that added it. |
+| `secrets.used`, `secrets.denied`, `secrets.leak` | `{workspace, session?, secret, mode, decision?}` | After a stored secret was used, refused, or its value was seen and masked (see [secrets](secrets.md#hooks)). |
+| `secrets.changed` | `{values, workspace, secret, decision}` | After a stored secret changed, once for each workspace where it works. |
 | `agents.session.started` | `{workspace, session, worktree, parentSession?, byUser}` | When a new agent session is made, after its new worktree is made (nothing when that fails; not when the plugin loads one after a restart, not for an aside); `byUser` is true when the user started it and no cron job, trigger, graph or agent is in its ancestry. |
 
 `agents.turn` also carries `worktree`, the session's worktree.

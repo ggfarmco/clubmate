@@ -190,6 +190,9 @@ func (a *app) writeCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, erro
 	if err := checkWrite(args); err != nil {
 		return nil, err
 	}
+	if err := a.maskTexts(ctx, &args.Title, &args.Description, &args.Body); err != nil {
+		return nil, err
+	}
 	c, err := a.callerOf(ctx, cmd)
 	if err != nil {
 		return nil, err

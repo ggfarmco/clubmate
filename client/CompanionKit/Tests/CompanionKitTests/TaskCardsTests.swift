@@ -42,6 +42,11 @@ private let heldNode = """
  "options": [{"id": "merge", "label": "Accept as done", "kind": "allow_once"}, {"id": "more", "label": "One more round"}, {"id": "leave", "label": "Stop", "kind": "reject_once"}]}}
 """
 
+private let secretNode = """
+{"type": "permissionCard", "id": "k/permission/permission-1", "props": {"request": "permission-1", "session": "k", "text": "Claude wants to use GH_TOKEN", "title": "GH_TOKEN", "command": "GH_TOKEN → gh pr list", "caption": "Release notes · below",
+ "options": [{"id": "allow_once", "label": "Allow once", "kind": "allow_once", "shortcut": "opt+1"}, {"id": "allow_always", "label": "Allow for this session", "kind": "allow_always", "shortcut": "opt+2", "confirmTitle": "Allow GH_TOKEN for this session?", "confirmText": "Until it closes."}, {"id": "reject_once", "label": "Deny", "kind": "reject_once", "shortcut": "opt+3"}]}}
+"""
+
 private func transcript(request: String = "null", repos: String = "null", session: String = #"{"id": "s", "status": "done"}"#) throws -> AgentTranscript {
     try decoded(#"{"session": \#(session), "entries": [], "request": \#(request), "repos": \#(repos)}"#)
 }
@@ -99,6 +104,14 @@ private final class TaskRunner: CommandRunner {
 
 @MainActor
 final class TaskCardsTests: XCTestCase {
+    func testASecretCardOfASessionBelowDocksWithItsOwnSessionAndConfirm() throws {
+        let transcript = try transcript(request: secretNode)
+        guard case .docked(let card) = SessionScreen(entries: transcript.entries, session: transcript.session, request: transcript.request).dock else { return XCTFail("the card does not dock") }
+        XCTAssertEqual([card.session, card.permission.id, card.permission.subject], ["k", "permission-1", "GH_TOKEN → gh pr list"])
+        let confirm = try XCTUnwrap(card.permission.alwaysConfirm("allow_always"))
+        XCTAssertEqual([confirm.title, confirm.text, confirm.label], ["Allow GH_TOKEN for this session?", "Until it closes.", "Allow for this session"])
+    }
+
     func testAConnectIsAnsweredPerRepo() async throws {
         let card = try connectCard()
         let runner = TaskRunner(requests: ["cr_1"])

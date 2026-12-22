@@ -26,6 +26,17 @@ func Get(id string) (Agent, bool) {
 	return a, ok
 }
 
+func All() []Agent {
+	ids := IDs()
+	out := make([]Agent, 0, len(ids))
+	for _, id := range ids {
+		if a, ok := Get(id); ok {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 func IDs() []string {
 	mu.RLock()
 	defer mu.RUnlock()

@@ -67,7 +67,7 @@ func NewSections(defs []Section, views ...ViewDef) *Sections {
 		if d.Sidebar != nil && *d.Sidebar {
 			d.Sidebar = nil
 		}
-		if d.Phone != nil && *d.Phone {
+		if d.Phone != nil && *d.Phone && d.Rail == nil {
 			d.Phone = nil
 		}
 		s.scopes[d.ID] = d.Scope
