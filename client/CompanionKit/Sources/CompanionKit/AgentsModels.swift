@@ -483,12 +483,13 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
     public let images: [ImageRef]
     public let imageLinks: [String: String]
     public let taskLinks: [String: String]
+    public let cardLinks: [String: CardLink]
     public let open: Bool
     public let handoff: String?
     let raw: JSONValue
 
     enum CodingKeys: String, CodingKey {
-        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, open, handoff, card, voice, items, overflow, later, line, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs, askDoc, askedDoc, offer, toolGroup
+        case kind, id, turn, at, answeredAt, text, content, tool, plan, toolCall, options, outcome, notice, afk, from, compaction, elicitation, response, completed, stoppable, doc, hidden, docLinks, docCards, images, imageLinks, taskLinks, cardLinks, open, handoff, card, voice, items, overflow, later, line, toolSummary, gate, heldCalls, gateMessage, quiz, step, questionDocs, askDoc, askedDoc, offer, toolGroup
     }
 
     static let outgoingPrefix = "outgoing/"
@@ -505,13 +506,14 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
         self.images = []
         imageLinks = [:]
         taskLinks = [:]
+        cardLinks = [:]
         open = false
         handoff = nil
         raw = .null
     }
 
     public static func == (lhs: TranscriptEntry, rhs: TranscriptEntry) -> Bool {
-        lhs.id == rhs.id && lhs.turn == rhs.turn && lhs.at == rhs.at && lhs.content == rhs.content && lhs.docLinks == rhs.docLinks && lhs.docCards == rhs.docCards && lhs.images == rhs.images && lhs.imageLinks == rhs.imageLinks && lhs.taskLinks == rhs.taskLinks && lhs.open == rhs.open && lhs.handoff == rhs.handoff
+        lhs.id == rhs.id && lhs.turn == rhs.turn && lhs.at == rhs.at && lhs.content == rhs.content && lhs.docLinks == rhs.docLinks && lhs.docCards == rhs.docCards && lhs.images == rhs.images && lhs.imageLinks == rhs.imageLinks && lhs.taskLinks == rhs.taskLinks && lhs.cardLinks == rhs.cardLinks && lhs.open == rhs.open && lhs.handoff == rhs.handoff
     }
 
     public var isOutgoing: Bool {
@@ -535,6 +537,7 @@ public struct TranscriptEntry: Decodable, Sendable, Equatable, Identifiable {
         images = ImageRef.list(try? c.decodeIfPresent(JSONValue.self, forKey: .images))
         imageLinks = (try? c.decodeIfPresent([String: String].self, forKey: .imageLinks)) ?? [:]
         taskLinks = (try? c.decodeIfPresent([String: String].self, forKey: .taskLinks)) ?? [:]
+        cardLinks = (try? c.decodeIfPresent([String: CardLink].self, forKey: .cardLinks)) ?? [:]
         open = (try? c.decodeIfPresent(Bool.self, forKey: .open)) ?? false
         handoff = (try? c.decodeIfPresent(JSONValue.self, forKey: .handoff))?.flatMap { $0.objectValue.map { $0["to"]?.stringValue ?? "" } }
         let text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""

@@ -369,6 +369,7 @@ struct SessionDetailView: View {
             .environment(\.askDocAct, askDocActor(blocked))
             .environment(\.foldScope, sessionID)
             .environment(\.openTask, taskOpener)
+            .environment(\.openCard, cardOpener)
             .environment(\.openSession, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)") { id in reachSession(id) })
             .environment(\.toolCallLoader, ToolCallLoader(session: sessionID) { [store, sessionID] id in await store.toolCall(id, in: sessionID) })
             .environment(\.imageStore, context.connection.supports(AgentsStore.imageCommand) ? store : nil)
@@ -644,7 +645,7 @@ struct SessionDetailView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {
-                    if let card = session?.card, session?.isCardEntry != true, context.connection.workspaceUI(store.workspace).sections.contains { $0.id == FactoryPluginInfo.id } {
+                    if let card = session?.card, session?.isCardEntry != true, hasFactory {
                         Button("Back to the card", systemImage: "chevron.left") {
                             navigation.openFactoryPage(CardEntry.page(of: card.id))
                         }
@@ -1031,6 +1032,15 @@ struct SessionDetailView: View {
     private var docOpener: Opener? {
         guard context.connection.supports(DocsCommand.read) else { return nil }
         return Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)") { path in open(doc: path) }
+    }
+
+    private var hasFactory: Bool {
+        context.connection.workspaceUI(store.workspace).sections.contains { $0.id == FactoryPluginInfo.id }
+    }
+
+    private var cardOpener: Opener? {
+        guard hasFactory else { return nil }
+        return Opener(key: "\(context.connection.computer.id)/\(store.workspace)") { [navigation] card in navigation.openFactoryPage(CardEntry.page(of: card)) }
     }
 
     private var taskOpener: Opener? {

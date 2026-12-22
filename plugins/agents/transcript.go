@@ -186,6 +186,7 @@ type entry struct {
 	ImageLinks map[string]string   `json:"imageLinks,omitempty"`
 	CodeLinks  map[string]codeLink `json:"codeLinks,omitempty"`
 	TaskLinks  map[string]string   `json:"taskLinks,omitempty"`
+	CardLinks  map[string]cardLink `json:"cardLinks,omitempty"`
 	Hidden     bool                `json:"hidden,omitempty"`
 	Open       bool                `json:"open,omitempty"`
 	Handoff    *handoffMark        `json:"handoff,omitempty"`
@@ -210,18 +211,19 @@ type entry struct {
 
 	Rewind bool `json:"rewind,omitempty"`
 
-	asked    *cardAsk
-	node     *nodeCache
-	sub      *subagent
-	toolName string
-	seq      int64
-	minor    int64
-	closed   bool
-	marked   string
-	numbers  []int
-	taskIDs  []int
-	group    string
-	cursor   string
+	asked       *cardAsk
+	node        *nodeCache
+	sub         *subagent
+	toolName    string
+	seq         int64
+	minor       int64
+	closed      bool
+	marked      string
+	numbers     []int
+	taskIDs     []int
+	numberWords map[int]numberWord
+	group       string
+	cursor      string
 }
 
 type voicePrompt struct {

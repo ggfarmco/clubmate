@@ -1185,6 +1185,10 @@ extension SDUINode {
         props["taskLinks"]?.objectValue?.compactMapValues(\.stringValue) ?? [:]
     }
 
+    public var cardLinks: [String: CardLink] {
+        props["cardLinks"]?.objectValue?.compactMapValues { CardLink($0) } ?? [:]
+    }
+
     public var codeLinks: [String: CodeLink] {
         props["codeLinks"]?.objectValue?.compactMapValues { CodeLink($0) } ?? [:]
     }

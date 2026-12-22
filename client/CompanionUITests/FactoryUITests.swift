@@ -35,6 +35,15 @@ final class FactoryUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Card page"].waitForExistence(timeout: 15))
     }
 
+    func testACardNumberInAMessageOpensTheCard() {
+        let app = launch("push:session/agt_00000000000000c3", ["-factory", "YES"])
+        let number = app.links["#12"]
+        XCTAssertTrue(number.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.links["#7"].exists)
+        number.tap()
+        XCTAssertTrue(app.staticTexts["Card page"].waitForExistence(timeout: 15))
+    }
+
     func testFactoryPageLinkStays() {
         let app = launch("push:section/factory", ["-factory", "YES", "-factoryDrift", "YES"])
         let board = app.staticTexts["Product board"]

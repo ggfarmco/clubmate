@@ -929,5 +929,8 @@ func (a *app) openDocLink(ctx context.Context, workspace, sid, path string) erro
 	if id, ok := docrender.TaskID(path); ok {
 		return a.revealTask(ctx, workspace, id)
 	}
+	if card, ok := strings.CutPrefix(path, cardPath); ok {
+		return a.revealCard(ctx, workspace, card)
+	}
 	return a.host.RunCommand(ctx, docsOpenCmd, workspace, docsOpenArgs{Path: path, Session: sid}, nil)
 }

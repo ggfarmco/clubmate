@@ -377,7 +377,7 @@ var (
 		"transcript": {props: withWindow(map[string]propCheck{"center": isBool, "anchor": isString, "anchorRev": countNumber, "asideAction": actionCheck}), children: anyChildren},
 		"message": {
 			required: []string{"role", "text"},
-			props:    map[string]propCheck{"role": oneOf(messageRoles), "text": isString, "attachments": attachmentsCheck, "from": isString, "seconds": countNumber, "open": isBool, "heard": isString, "spoken": isBool, "docLinks": stringMap, "docCards": docCardsCheck, "images": imageRefsCheck, "imageLinks": stringMap, "codeLinks": codeLinksCheck, "taskLinks": stringMap, "sending": isBool, "at": timeString, "gate": gateMessageCheck, "rewind": countNumber, "handoff": objectCheck(nil, map[string]propCheck{"to": isString})},
+			props:    map[string]propCheck{"role": oneOf(messageRoles), "text": isString, "attachments": attachmentsCheck, "from": isString, "seconds": countNumber, "open": isBool, "heard": isString, "spoken": isBool, "docLinks": stringMap, "docCards": docCardsCheck, "images": imageRefsCheck, "imageLinks": stringMap, "codeLinks": codeLinksCheck, "taskLinks": stringMap, "cardLinks": cardLinksCheck, "sending": isBool, "at": timeString, "gate": gateMessageCheck, "rewind": countNumber, "handoff": objectCheck(nil, map[string]propCheck{"to": isString})},
 			children: noChildren,
 		},
 		"plan": {required: []string{"entries"}, props: map[string]propCheck{"entries": listOf(planEntryCheck)}, children: noChildren},
@@ -864,6 +864,20 @@ func codeLinksCheck(c *validator, v any) error {
 		return errors.New("must be an object")
 	}
 	link := objectCheck([]string{"path", "line"}, map[string]propCheck{"path": nonEmptyString, "line": lineNumber, "col": lineNumber})
+	for name, value := range obj {
+		if err := link(c, value); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func cardLinksCheck(c *validator, v any) error {
+	obj, ok := v.(map[string]any)
+	if !ok {
+		return errors.New("must be an object")
+	}
+	link := objectCheck([]string{"id", "title"}, map[string]propCheck{"id": nonEmptyString, "title": isString})
 	for name, value := range obj {
 		if err := link(c, value); err != nil {
 			return fmt.Errorf("%s: %w", name, err)

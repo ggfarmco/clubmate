@@ -184,12 +184,12 @@ func TestDeltaSinceACursorCoversEveryChangedEntry(t *testing.T) {
 			lines: []string{seqPrompt, `{"turn":1,"seq":2,"kind":"session/update","payload":{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"Filed #12."}}}`, `{"turn":1,"seq":3,"kind":"turn_end","payload":{}}`},
 			prepare: func(s *session) {
 				s.view(0)
-				s.setTaskTitles(map[int]string{12: "Old title"})
+				s.setNumbered(numbered{tasks: map[int]string{12: "Old title"}})
 			},
 			change: func(t *testing.T, s *session, path string) (*session, func(transcriptView) cursor) {
 				next := restarted(t, s, path)
 				next.view(0)
-				next.setTaskTitles(map[int]string{})
+				next.setNumbered(numbered{})
 				return next, func(v transcriptView) cursor { return foreign(t, v) }
 			},
 			want: []string{"agent/m1"},
@@ -199,11 +199,11 @@ func TestDeltaSinceACursorCoversEveryChangedEntry(t *testing.T) {
 			lines: []string{seqPrompt, `{"turn":1,"seq":2,"kind":"session/update","payload":{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"Filed #12."}}}`, `{"turn":1,"seq":3,"kind":"turn_end","payload":{}}`},
 			prepare: func(s *session) {
 				s.view(0)
-				s.setTaskTitles(map[int]string{12: "Old title"})
+				s.setNumbered(numbered{tasks: map[int]string{12: "Old title"}})
 				s.notice("Later", "a line after the turn")
 			},
 			change: func(t *testing.T, s *session, _ string) (*session, func(transcriptView) cursor) {
-				s.setTaskTitles(map[int]string{12: "New title"})
+				s.setNumbered(numbered{tasks: map[int]string{12: "New title"}})
 				s.mu.Lock()
 				s.unloadLocked()
 				s.mu.Unlock()

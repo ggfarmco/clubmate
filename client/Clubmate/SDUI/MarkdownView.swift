@@ -27,6 +27,7 @@ struct ProseLinks: Hashable {
     var docs: [String: String] = [:]
     var images: [String: String] = [:]
     var tasks: [String: String] = [:]
+    var cards: [String: CardLink] = [:]
     var code: [String: CodeLink] = [:]
 }
 
@@ -306,7 +307,7 @@ extension Theme {
     }
 
     private func paragraph(_ text: String, font: NSFont, color: NSColor, indent: CGFloat, before: CGFloat, links: ProseLinks) -> NSAttributedString {
-        let source = Markdown.inline(text, docLinks: links.docs, imageLinks: links.images, taskLinks: links.tasks, codeLinks: links.code)
+        let source = Markdown.inline(text, docLinks: links.docs, imageLinks: links.images, taskLinks: links.tasks, cardLinks: links.cards, codeLinks: links.code)
         let result = NSMutableAttributedString()
         for run in source.runs {
             let intent = run.inlinePresentationIntent ?? []
@@ -321,6 +322,7 @@ extension Theme {
             if intent.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if let link = run.link, MarkdownLinkPolicy.allows(link) || MarkdownDocLink.target(link) != nil || MarkdownImageLink.target(link) != nil || MarkdownCodeLink.target(link) != nil { attributes[.link] = link }
             if let link = run.link, let id = MarkdownDocLink.target(link).flatMap(MarkdownTaskLink.id), let title = links.tasks[String(id)] { attributes[.toolTip] = title }
+            if let link = run.link, let id = MarkdownDocLink.target(link).flatMap(MarkdownCardLink.id), let card = links.cards.values.first(where: { $0.id == id }) { attributes[.toolTip] = card.title }
             let piece = NSMutableAttributedString(string: String(source[run.range].characters), attributes: attributes)
             if !intent.contains(.code) { markNumbers(in: piece) }
             result.append(piece)

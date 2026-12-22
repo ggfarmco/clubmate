@@ -11,6 +11,7 @@ public enum MarkdownCache {
         let docLinks: [String: String]
         let imageLinks: [String: String]
         let taskLinks: [String: String]
+        let cardLinks: [String: CardLink]
     }
 
     private struct Parsed {
@@ -30,10 +31,10 @@ public enum MarkdownCache {
         return blocks
     }
 
-    public static func inline(_ text: String, docLinks: [String: String] = [:], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:]) -> AttributedString {
-        let key = InlineKey(text: text, docLinks: docLinks, imageLinks: imageLinks, taskLinks: taskLinks)
+    public static func inline(_ text: String, docLinks: [String: String] = [:], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:], cardLinks: [String: CardLink] = [:]) -> AttributedString {
+        let key = InlineKey(text: text, docLinks: docLinks, imageLinks: imageLinks, taskLinks: taskLinks, cardLinks: cardLinks)
         if let hit = parsed.withLock({ $0.inline[key] }) { return hit }
-        let content = Markdown.inline(text, docLinks: docLinks, imageLinks: imageLinks, taskLinks: taskLinks)
+        let content = Markdown.inline(text, docLinks: docLinks, imageLinks: imageLinks, taskLinks: taskLinks, cardLinks: cardLinks)
         parsed.withLock { cache in
             if cache.inline.count >= limit { cache.inline.removeAll(keepingCapacity: true) }
             cache.inline[key] = content

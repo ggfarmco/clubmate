@@ -719,7 +719,7 @@ struct TranscriptRowPreparer: TranscriptPreparing {
 
     private func answer(_ node: SDUINode, _ sections: [MarkdownSection], width: CGFloat) -> CGFloat? {
         guard width > 0, !sections.isEmpty, node.handoffTo == nil, node.docCards.isEmpty, node.images.isEmpty else { return nil }
-        let links = ProseLinks(docs: node.docLinks, images: node.imageLinks, tasks: node.taskLinks, code: node.codeLinks)
+        let links = ProseLinks(docs: node.docLinks, images: node.imageLinks, tasks: node.taskLinks, cards: node.cardLinks, code: node.codeLinks)
         var height = theme.spacing.l * CGFloat(sections.count - 1)
         for section in sections {
             guard case .prose(let blocks) = section, !blocks.contains(where: \.isTable) else { return nil }

@@ -59,7 +59,7 @@ type session struct {
 	chainTurn     int
 	boardTurn     int
 	askUI         *askSessionUI
-	taskTitles    map[int]string
+	numbered      numbered
 	tasksWanted   bool
 	minor         int64
 	replayingDocs bool

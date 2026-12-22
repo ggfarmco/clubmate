@@ -70,7 +70,7 @@ struct MessageNodeView: View, Equatable {
             dispatch(node, .named("openLocation", .object(value)))
         }
         VStack(alignment: .leading, spacing: theme.spacing.l) {
-            MarkdownText(text: text, links: ProseLinks(docs: node.docLinks, images: node.imageLinks, tasks: node.taskLinks, code: node.codeLinks), openDoc: open, openImage: openImage, openCode: openCode)
+            MarkdownText(text: text, links: ProseLinks(docs: node.docLinks, images: node.imageLinks, tasks: node.taskLinks, cards: node.cardLinks, code: node.codeLinks), openDoc: open, openImage: openImage, openCode: openCode)
                 .equatable()
                 .frame(maxWidth: .infinity, alignment: .leading)
             let cards = node.docCards

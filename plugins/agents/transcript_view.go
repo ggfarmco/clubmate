@@ -616,6 +616,9 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		if en.Kind == entryAgent && len(en.TaskLinks) > 0 {
 			n.Props["taskLinks"] = en.TaskLinks
 		}
+		if en.Kind == entryAgent && len(en.CardLinks) > 0 {
+			n.Props["cardLinks"] = en.CardLinks
+		}
 		if en.Kind == entryAgent {
 			sentAt(n, en)
 		}

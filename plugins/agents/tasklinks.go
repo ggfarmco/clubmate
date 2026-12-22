@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,9 +18,36 @@ import (
 const (
 	backlogListCmd    = cmdid.BacklogList
 	backlogRevealCmd  = cmdid.BacklogReveal
+	factoryCardsCmd   = cmdid.FactoryCards
 	taskNotFound      = "task not found"
+	unknownCommand    = "unknown command"
+	cardPath          = "/card/"
 	taskLookupTimeout = 10 * time.Second
 )
+
+const (
+	noWord numberWord = iota
+	cardWord
+	taskWord
+	bothWords
+)
+
+var (
+	numberWords = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}_])(?:(cards?|карточ\p{L}*)|tasks?|backlog|задач\p{L}*|б[эе]клог\p{L}*)[\s*_]+(#\d+(?:[*_]*(?:\s*[,–-]\s*|\s+(?:and|or|и|или)\s+)[*_]*#\d+)*)`)
+	numberToken = regexp.MustCompile(`#(\d+)`)
+)
+
+type numberWord int
+
+type cardLink struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+type numbered struct {
+	tasks map[int]string
+	cards map[int]cardLink
+}
 
 type taskLookups struct {
 	mu      sync.Mutex
@@ -63,7 +91,7 @@ func (a *app) lookupTasks(workspaceID string) {
 			return
 		}
 		t.mu.Unlock()
-		titles, err := a.taskTitles(workspaceID)
+		found, err := a.numbered(workspaceID)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "agents: task links:", err)
 			t.mu.Lock()
@@ -72,16 +100,48 @@ func (a *app) lookupTasks(workspaceID string) {
 			return
 		}
 		for s := range batch {
-			s.setTaskTitles(titles)
+			s.setNumbered(found)
 		}
 	}
 }
 
-func (a *app) taskTitles(workspaceID string) (map[int]string, error) {
+func (a *app) numbered(workspaceID string) (numbered, error) {
+	tasks, err := a.taskTitles(workspaceID)
+	if err != nil {
+		return numbered{}, err
+	}
+	cards, err := a.cardTitles(workspaceID)
+	return numbered{tasks: tasks, cards: cards}, err
+}
+
+func (a *app) lookupNumbers(command, workspaceID string, args, out any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), taskLookupTimeout)
 	defer cancel()
+	err := a.host.RunCommand(ctx, command, workspaceID, args, out)
+	if err != nil && strings.Contains(err.Error(), unknownCommand) {
+		return nil
+	}
+	return err
+}
+
+func (a *app) cardTitles(workspaceID string) (map[int]cardLink, error) {
+	var list []struct {
+		cardLink
+		Number int `json:"number"`
+	}
+	if err := a.lookupNumbers(factoryCardsCmd, workspaceID, map[string]any{"slim": true}, &list); err != nil {
+		return nil, err
+	}
+	cards := make(map[int]cardLink, len(list))
+	for _, c := range list {
+		cards[c.Number] = c.cardLink
+	}
+	return cards, nil
+}
+
+func (a *app) taskTitles(workspaceID string) (map[int]string, error) {
 	var page backlogPage
-	if err := a.host.RunCommand(ctx, backlogListCmd, workspaceID, map[string]any{"since": "", "slim": true}, &page); err != nil {
+	if err := a.lookupNumbers(backlogListCmd, workspaceID, map[string]any{"since": "", "slim": true}, &page); err != nil {
 		return nil, err
 	}
 	titles := make(map[int]string, len(page.Tasks))
@@ -99,19 +159,22 @@ func (a *app) revealTask(ctx context.Context, workspaceID string, id int) error 
 	return err
 }
 
-func (s *session) setTaskTitles(titles map[int]string) {
+func (s *session) setNumbered(found numbered) {
 	s.mu.Lock()
-	known := map[int]string{}
+	known := numbered{tasks: map[int]string{}, cards: map[int]cardLink{}}
 	changed := false
 	for _, en := range s.entries {
 		for _, id := range en.taskIDs {
-			if title, ok := titles[id]; ok {
-				known[id] = title
+			if title, ok := found.tasks[id]; ok {
+				known.tasks[id] = title
+			}
+			if card, ok := found.cards[id]; ok {
+				known.cards[id] = card
 			}
 		}
 	}
-	first := s.taskTitles == nil
-	s.taskTitles = known
+	first := s.numbered.tasks == nil
+	s.numbered = known
 	for _, en := range s.entries {
 		switch {
 		case len(en.taskIDs) == 0:
@@ -130,28 +193,56 @@ func (s *session) setTaskTitles(titles map[int]string) {
 
 func (s *session) findTasksLocked(en *entry) {
 	en.taskIDs = docrender.TaskIDs([]byte(en.Text))
+	en.numberWords = nil
 	if len(en.taskIDs) > 0 {
 		s.tasksWanted = true
+		en.numberWords = wordsBefore(en.Text)
 	}
 	s.linkTasksLocked(en)
 }
 
 func (s *session) linkTasksLocked(en *entry) bool {
-	var links map[string]string
+	var tasks map[string]string
+	var cards map[string]cardLink
 	for _, id := range en.taskIDs {
-		if title, ok := s.taskTitles[id]; ok {
-			if links == nil {
-				links = map[string]string{}
+		card, isCard := s.numbered.cards[id]
+		title, isTask := s.numbered.tasks[id]
+		word := en.numberWords[id]
+		switch {
+		case isCard && (word == cardWord || word != taskWord && s.rec.Card != nil):
+			if cards == nil {
+				cards = map[string]cardLink{}
 			}
-			links[strconv.Itoa(id)] = title
+			cards[strconv.Itoa(id)] = card
+		case isTask && (!isCard || word == taskWord):
+			if tasks == nil {
+				tasks = map[string]string{}
+			}
+			tasks[strconv.Itoa(id)] = title
 		}
 	}
-	if maps.Equal(links, en.TaskLinks) {
+	if maps.Equal(tasks, en.TaskLinks) && maps.Equal(cards, en.CardLinks) {
 		return false
 	}
-	en.TaskLinks = links
+	en.TaskLinks, en.CardLinks = tasks, cards
 	s.touch(en)
 	return true
+}
+
+func wordsBefore(text string) map[int]numberWord {
+	words := map[int]numberWord{}
+	for _, m := range numberWords.FindAllStringSubmatch(text, -1) {
+		word := taskWord
+		if m[1] != "" {
+			word = cardWord
+		}
+		for _, token := range numberToken.FindAllStringSubmatch(m[2], -1) {
+			if id, err := strconv.Atoi(token[1]); err == nil {
+				words[id] |= word
+			}
+		}
+	}
+	return words
 }
 
 func (s *session) askTasksLocked() {

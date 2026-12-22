@@ -417,12 +417,16 @@
         "agent": true,
         "readOnly": true,
         "description": "List the cards of this workspace, or of one board, by number.",
-        "details": "Returns the cards (the fields of factory_card's card, waits included) sorted by number, each with its column. With board only that board's cards; an unknown board fails with \"board not found\".",
+        "details": "Returns the cards (the fields of factory_card's card, waits included) sorted by number, each with its column. With board only that board's cards; an unknown board fails with \"board not found\". With slim each card is only {id, number, title}.",
         "args": {
           "properties": {
             "board": {
               "type": "string",
               "description": "Only this board's cards."
+            },
+            "slim": {
+              "type": "boolean",
+              "description": "Only id, number and title of each card."
             }
           }
         }

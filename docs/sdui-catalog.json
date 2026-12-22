@@ -672,6 +672,7 @@
       "props": [
         "at",
         "attachments",
+        "cardLinks",
         "codeLinks",
         "docCards",
         "docLinks",

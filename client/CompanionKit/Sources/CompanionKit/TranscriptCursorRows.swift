@@ -11,7 +11,7 @@ public enum TranscriptCursorRows {
             switch row {
             case .entry(let entry):
                 if let block = block(entry, open: open) { blocks.append(block) }
-            case .agent(let id, _, _, _, _, _, _, _, _):
+            case .agent(let id, _, _, _, _, _, _, _, _, _):
                 blocks.append(TranscriptBlock(id: id, kind: .answer))
             case .handoff(let id, _, _):
                 blocks.append(TranscriptBlock(id: id, kind: .answer, folds: true, expanded: open(id, false)))
@@ -62,7 +62,7 @@ public enum TranscriptCursorRows {
             switch row {
             case .entry(let entry) where entry.id == id:
                 return markdown(entry.content)
-            case .agent(let rowID, let text, _, _, _, _, _, _, _) where rowID == id:
+            case .agent(let rowID, let text, _, _, _, _, _, _, _, _) where rowID == id:
                 return text
             case .handoff(let rowID, _, let agent) where rowID == id:
                 return markdown(rowID, in: [agent])

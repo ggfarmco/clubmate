@@ -441,7 +441,7 @@ On the Mac j k move a cursor over the roles, agents and Assign buttons, and ↩ 
 | `factory.card-add` | agent (automation) or user | `{board, title, text?}` → the card; see Cards from automation |
 | `factory.automation` | user | `{board, on?, perDay?}` → `{on, perDay, today}` |
 | `factory.card` | agent, read-only | `{card, before?, limit?}` → `{card, timeline, total, requests}`; the timeline is oldest first, 50 entries by default, 200 at most |
-| `factory.cards` | agent, read-only | `{board?}` → the cards, by number |
+| `factory.cards` | agent, read-only | `{board?, slim?}` → the cards, by number; with `slim` only `{id, number, title}` of each |
 | `factory.move` | user | `{card, step, why?}` → `{card, entries}`; any step, past a gate too |
 | `factory.card-set` | user | `{card, title?, text?, priority?, wontDo?}` → the card |
 | `factory.board-write` | agent (the Board writer) or user | the board's lists → the board; pending on a live board |

@@ -69,6 +69,13 @@ final class ClubmateProtocolTests: XCTestCase {
         XCTAssertEqual(String(content.characters), "Filed #601 and #601, PR #3, a#601, /#601, #6010, #601, #601 and #601.")
     }
 
+    func testInlineLinksACardNumberToItsCard() {
+        let content = Markdown.inline("Card #9 went on, see #601 and #12.", docLinks: [:], taskLinks: ["601": "Number search"], cardLinks: ["9": CardLink(id: "fc_9", title: "Settings")])
+        let targets = content.runs.compactMap { $0.link.flatMap(MarkdownDocLink.target) }
+        XCTAssertEqual(targets, ["/card/fc_9", "/task/601"])
+        XCTAssertEqual(targets.map(MarkdownCardLink.id), ["fc_9", nil])
+    }
+
     func testDiffLineKinds() {
         let text = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n ctx\n\n"
         XCTAssertEqual(DiffLine.parse(text), [

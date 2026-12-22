@@ -178,6 +178,12 @@ func TestCardsGetNumbersPerWorkspace(t *testing.T) {
 	assert.Equal(t, 1, e.addCard(e.ws, a.ID, "one").Number)
 	assert.Equal(t, 2, e.addCard(e.ws, a.ID, "two").Number)
 	assert.Equal(t, 1, e.addCard(other, b.ID, "three").Number)
+
+	var slim []map[string]any
+	require.NoError(t, e.agent("agt_7", "factory.cards", map[string]any{"slim": true}, &slim))
+	require.Len(t, slim, 2)
+	assert.Equal(t, []any{2.0, "two"}, []any{slim[1]["number"], slim[1]["title"]})
+	assert.Len(t, slim[1], 3)
 }
 
 func TestBoardsCardsAndTimelineSurviveAPluginRestart(t *testing.T) {

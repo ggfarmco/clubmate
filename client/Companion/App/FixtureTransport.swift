@@ -513,6 +513,7 @@ actor FixtureServer {
         }
         if FactoryFixture.on, let template = sessions.first {
             sessions += FactoryFixture.sessions(template) { Self.stamp(ago: $0) }
+            transcripts[FactoryFixture.working] = ["entries": .array([Self.entry("agent", "agent-1", text: "Card #12 is in review, the follow-up is #7.", taskLinks: ["7": "Retry the charge step on 502"], cardLinks: ["12": FactoryFixture.entry])])]
         }
         self.sessions = sessions
         self.transcripts = transcripts
@@ -2089,13 +2090,14 @@ actor FixtureServer {
         }
     }
 
-    private static func entry(_ kind: String, _ id: String, text: String, docLinks: [String: String] = [:], docCards: [JSONValue] = [], images: [JSONValue] = [], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:]) -> JSONValue {
+    private static func entry(_ kind: String, _ id: String, text: String, docLinks: [String: String] = [:], docCards: [JSONValue] = [], images: [JSONValue] = [], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:], cardLinks: [String: String] = [:]) -> JSONValue {
         var fields: [String: JSONValue] = ["kind": .string(kind), "id": .string(id), "turn": .number(1), "text": .string(text)]
         if !docLinks.isEmpty { fields["docLinks"] = .object(docLinks.mapValues(JSONValue.string)) }
         if !docCards.isEmpty { fields["docCards"] = .array(docCards) }
         if !images.isEmpty { fields["images"] = .array(images) }
         if !imageLinks.isEmpty { fields["imageLinks"] = .object(imageLinks.mapValues(JSONValue.string)) }
         if !taskLinks.isEmpty { fields["taskLinks"] = .object(taskLinks.mapValues(JSONValue.string)) }
+        if !cardLinks.isEmpty { fields["cardLinks"] = .object(cardLinks.mapValues { .object(["id": .string($0), "title": .string("Add a login")]) }) }
         return .object(fields)
     }
 

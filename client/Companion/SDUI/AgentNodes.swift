@@ -165,7 +165,7 @@ struct MessageNode: View {
     }
 
     private func agent(_ text: String) -> some View {
-        AgentMessage(cards: node.docCards, entry: entry, images: node.images) { MarkdownView(text: text, docLinks: node.docLinks, imageLinks: node.imageLinks, taskLinks: node.taskLinks) }
+        AgentMessage(cards: node.docCards, entry: entry, images: node.images) { MarkdownView(text: text, docLinks: node.docLinks, imageLinks: node.imageLinks, taskLinks: node.taskLinks, cardLinks: node.cardLinks) }
             .environment(\.openDoc, Opener(key: node.id ?? "") { target in
                 context.run { await $0.fire(node, .named("openDoc", .string(target))) }
             })

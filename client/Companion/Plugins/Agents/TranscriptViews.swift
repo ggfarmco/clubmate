@@ -44,9 +44,9 @@ private struct AgentRow: View {
     let row: TranscriptRow
 
     var body: some View {
-        if case .agent(let id, let text, let blocks, let docLinks, let docCards, let images, let imageLinks, let taskLinks, let at) = row {
+        if case .agent(let id, let text, let blocks, let docLinks, let docCards, let images, let imageLinks, let taskLinks, let cardLinks, let at) = row {
             SentTimeStamp(at: at, key: id, edge: .leading) {
-                AgentMessage(cards: docCards, entry: id, images: images) { MarkdownView(blocks: blocks, docLinks: docLinks, imageLinks: imageLinks, taskLinks: taskLinks) }
+                AgentMessage(cards: docCards, entry: id, images: images) { MarkdownView(blocks: blocks, docLinks: docLinks, imageLinks: imageLinks, taskLinks: taskLinks, cardLinks: cardLinks) }
             }
             .messageAsideMenu(id, text: text)
         }
@@ -107,7 +107,7 @@ struct EntryView: View {
             GateMessageBubble(message: message)
         case .agent(let text):
             SentTimeStamp(at: entry.at, key: entry.id, edge: .leading) {
-                AgentMessage(cards: entry.docCards, entry: entry.id, images: entry.images) { MarkdownView(text: text, docLinks: entry.docLinks, imageLinks: entry.imageLinks, taskLinks: entry.taskLinks) }
+                AgentMessage(cards: entry.docCards, entry: entry.id, images: entry.images) { MarkdownView(text: text, docLinks: entry.docLinks, imageLinks: entry.imageLinks, taskLinks: entry.taskLinks, cardLinks: entry.cardLinks) }
             }
         case .thought(let text):
             ThoughtView(key: entry.id, text: text, title: "Thought", open: entry.open)
@@ -473,29 +473,33 @@ struct MarkdownView: View {
     var docLinks: [String: String] = [:]
     var imageLinks: [String: String] = [:]
     var taskLinks: [String: String] = [:]
+    var cardLinks: [String: CardLink] = [:]
     var markerFont: Font = .body
     @Environment(\.openDoc) private var openDoc
     @Environment(\.openImage) private var openImage
     @Environment(\.openTask) private var openTask
+    @Environment(\.openCard) private var openCard
     @Environment(\.openURL) private var openURL
 
-    init(blocks: [MarkdownBlock], docLinks: [String: String] = [:], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:]) {
+    init(blocks: [MarkdownBlock], docLinks: [String: String] = [:], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:], cardLinks: [String: CardLink] = [:]) {
         self.blocks = blocks
         self.docLinks = docLinks
         self.imageLinks = imageLinks
         self.taskLinks = taskLinks
+        self.cardLinks = cardLinks
     }
 
-    init(text: String, docLinks: [String: String] = [:], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:], markerFont: Font = .body) {
+    init(text: String, docLinks: [String: String] = [:], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:], cardLinks: [String: CardLink] = [:], markerFont: Font = .body) {
         blocks = MarkdownCache.blocks(text)
         self.docLinks = docLinks
         self.imageLinks = imageLinks
         self.taskLinks = taskLinks
+        self.cardLinks = cardLinks
         self.markerFont = markerFont
     }
 
     private func inline(_ text: String) -> AttributedString {
-        MarkdownCache.inline(text, docLinks: docLinks, imageLinks: openImage == nil ? [:] : imageLinks, taskLinks: openTask == nil ? [:] : taskLinks).monoCode()
+        MarkdownCache.inline(text, docLinks: docLinks, imageLinks: openImage == nil ? [:] : imageLinks, taskLinks: openTask == nil ? [:] : taskLinks, cardLinks: openCard == nil ? [:] : cardLinks).monoCode()
     }
 
     var body: some View {
@@ -541,6 +545,8 @@ struct MarkdownView: View {
         .environment(\.openURL, OpenURLAction { url in
             if let target = MarkdownDocLink.target(url), MarkdownTaskLink.id(target) != nil {
                 openTask?(target)
+            } else if let target = MarkdownDocLink.target(url), let card = MarkdownCardLink.id(target) {
+                openCard?(card)
             } else if let target = MarkdownDocLink.target(url) {
                 openDoc?(target)
             } else if let target = MarkdownImageLink.target(url) {
@@ -840,6 +846,7 @@ extension EnvironmentValues {
     @Entry var toolCallLoader: ToolCallLoader?
     @Entry var openDoc: Opener?
     @Entry var openTask: Opener?
+    @Entry var openCard: Opener?
     @Entry var openSession: Opener?
 }
 

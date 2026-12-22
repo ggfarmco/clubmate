@@ -115,7 +115,7 @@ public enum Markdown {
         inline(text, docLinks: [:])
     }
 
-    public static func inline(_ text: String, docLinks: [String: String], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:], codeLinks: [String: CodeLink] = [:]) -> AttributedString {
+    public static func inline(_ text: String, docLinks: [String: String], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:], cardLinks: [String: CardLink] = [:], codeLinks: [String: CodeLink] = [:]) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         let text = text.unicodeScalars.contains(where: { $0 == "↩" || $0 == "↪" }) ? text.replacing(arrows) { "\($0.1)\u{FE0E}" } : text
         var content = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
@@ -135,15 +135,18 @@ public enum Markdown {
         for (range, url) in linked {
             content[range].link = url
         }
-        if !taskLinks.isEmpty {
-            for (range, url) in taskRanges(content, taskLinks) {
+        if !taskLinks.isEmpty || !cardLinks.isEmpty {
+            let target = { (digits: String) in
+                cardLinks[digits].flatMap { MarkdownCardLink.url($0.id) } ?? taskLinks[digits].flatMap { _ in MarkdownTaskLink.url(digits) }
+            }
+            for (range, url) in numberRanges(content, target) {
                 content[range].link = url
             }
         }
         return content
     }
 
-    private static func taskRanges(_ content: AttributedString, _ taskLinks: [String: String]) -> [(Range<AttributedString.Index>, URL)] {
+    private static func numberRanges(_ content: AttributedString, _ target: (String) -> URL?) -> [(Range<AttributedString.Index>, URL)] {
         let chars = content.characters
         var found: [(Range<AttributedString.Index>, URL)] = []
         for run in content.runs where run.link == nil && run.inlinePresentationIntent?.contains(.code) != true {
@@ -158,7 +161,7 @@ public enum Markdown {
                     end = chars.index(after: end)
                 }
                 let digits = String(chars[chars.index(after: index)..<end])
-                if !digits.isEmpty, digits.count <= 9, end == chars.endIndex || !taskWordChar(chars[end]), taskLinks[digits] != nil, let url = MarkdownTaskLink.url(digits) {
+                if !digits.isEmpty, digits.count <= 9, end == chars.endIndex || !taskWordChar(chars[end]), let url = target(digits) {
                     found.append((index..<end, url))
                 }
                 index = end
@@ -289,6 +292,34 @@ public enum MarkdownTaskLink {
     public static func id(_ target: String) -> Int? {
         guard target.hasPrefix(path), let id = Int(target.dropFirst(path.count)), id > 0 else { return nil }
         return id
+    }
+}
+
+public struct CardLink: Sendable, Hashable, Decodable {
+    public let id: String
+    public let title: String
+
+    public init(id: String, title: String) {
+        self.id = id
+        self.title = title
+    }
+
+    init?(_ value: JSONValue?) {
+        guard let object = value?.objectValue, let id = object["id"]?.stringValue, !id.isEmpty, let title = object["title"]?.stringValue else { return nil }
+        self.init(id: id, title: title)
+    }
+}
+
+public enum MarkdownCardLink {
+    public static let path = "/card/"
+
+    public static func url(_ id: String) -> URL? {
+        MarkdownDocLink.url(path + id)
+    }
+
+    public static func id(_ target: String) -> String? {
+        guard target.hasPrefix(path), target.count > path.count else { return nil }
+        return String(target.dropFirst(path.count))
     }
 }
 

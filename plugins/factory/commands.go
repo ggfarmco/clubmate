@@ -126,13 +126,31 @@ func cardCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args car
 	return cardReply{Card: a.withColumn(ws, c), Timeline: entries, Total: a.tl.count(ws, c.ID), Requests: requests}, nil
 }
 
-func cardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun, args boardArgs) (any, error) {
+type cardsArgs struct {
+	Board string `json:"board"`
+	Slim  bool   `json:"slim"`
+}
+
+type slimCard struct {
+	ID     string `json:"id"`
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+}
+
+func cardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun, args cardsArgs) (any, error) {
 	if args.Board != "" {
 		if _, ok := a.store.board(cmd.WorkspaceID, args.Board); !ok {
 			return nil, errBoardNotFound
 		}
 	}
 	cards := a.store.cards(cmd.WorkspaceID, args.Board)
+	if args.Slim {
+		slim := make([]slimCard, 0, len(cards))
+		for _, c := range cards {
+			slim = append(slim, slimCard{ID: c.ID, Number: c.Number, Title: c.Title})
+		}
+		return slim, nil
+	}
 	if cards == nil {
 		cards = []Card{}
 	}
