@@ -4,7 +4,7 @@ Design pass on the context indicator and a Settings › Agents row for the autom
 
 The problem (the user's screenshot): the session header showed a ring "7%" and the popover "Context 7% [bar] 71k / 1000k" (window 1M), but automatic handoff (Handoff "Over 250k", the default) ends the session at 250k. The new setting moves that point: 100k–500k, default 250k.
 
-Canvas "Clubmate · context handoff": (private link) (pages Today: the real shots; Seed: the agreed compact header A and Settings › Agents boards; r1: round 1; r2: round 2, the limit Never). Chat (private link). Assets: cm.css `/_blob/d9c5e9ca716f1923f76be7e14e7bb4cd`, st.css `/_blob/62ebd16d8f9b9a96749b2630e55f6555`, shots `/_blob/18e0c1f212e66319031df51da8d5c619` (header), `/_blob/c6e66ff99a37fc0386946c9676cf4629` (popover), `/_blob/42da61293b02bfa8604373c6c8349567` (settings).
+Canvas "Clubmate · context handoff" (pages Today: the real shots; Seed: the agreed compact header A and Settings › Agents boards; r1: round 1; r2: round 2, the limit Never). Assets: cm.css `/_blob/d9c5e9ca716f1923f76be7e14e7bb4cd`, st.css `/_blob/62ebd16d8f9b9a96749b2630e55f6555`, shots `/_blob/18e0c1f212e66319031df51da8d5c619` (header), `/_blob/c6e66ff99a37fc0386946c9676cf4629` (popover), `/_blob/42da61293b02bfa8604373c6c8349567` (settings).
 
 - `prompt.md`: the brief as sent.
 - `today/`: test-app shots of today (header at 1280 Mate dark, the ring's popover, Settings › Agents).

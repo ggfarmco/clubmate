@@ -1,6 +1,6 @@
 # Guided reading components — rules (26 Nov 2026)
 
-Ruling by Claude Design: round 1 and one follow-up in the chat of the canvas "Clubmate · guided reading" ((private link), page Round 1). The user has not picked against it yet; two points are left to the user (below). Build #1294 and #1295 from this folder.
+Ruling by Claude Design: round 1 and one follow-up in the chat of the canvas "Clubmate · guided reading" (page Round 1). The user has not picked against it yet; two points are left to the user (below). Build #1294 and #1295 from this folder.
 
 Boards (PNG next to each `.dc.html`; all on one page in `boards.html`, built from `boards.json`; styles `cm.css`, `c.css`):
 

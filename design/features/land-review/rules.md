@@ -1,6 +1,6 @@
 # Land review rows — decided 16 Nov (direction C on Agents A)
 
-User picked C in round 1 and accepted round 2 (C redrawn on the agents-merge A layout). Boards: `R2-C-*.dc.html`, all of them in `boards.html`; round 1 in `rounds/`. Brief and canvas: `design/land-review-brief/`, (private link).
+User picked C in round 1 and accepted round 2 (C redrawn on the agents-merge A layout). Boards: `R2-C-*.dc.html`, all of them in `boards.html`; round 1 in `rounds/`. Brief and canvas: `design/land-review-brief/`.
 
 **Ruled 16 Nov over the gates GT-A boards:** the Agents tree and the lander's words follow C ("held" and the gate run hanging under the lander are dropped). From the gates work (plan clubmate-notes/superpowers/plans/2026-11-16-gates-land-graph.md): a landing's review can be a graph run with several node sessions, all top-level, startedBy the lander, each with `gateFor`; hide and route by `gateFor`, any of them can be the "asks you" child, and `reviewerId` is `landReview.Reviewer` (the verdict node). Later the asking card gains "One more round" ⌥2 (Stop ⌥3), `review 2/2…` counts rounds plus extra rounds, and the dock row "Land gates" becomes "Gates".
 

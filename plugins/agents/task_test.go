@@ -40,7 +40,7 @@ func TestTaskKeepsOrderAcrossRestart(t *testing.T) {
 	workspace := f.workspace(t, first)
 	session := f.doneSession(t, workspace)
 
-	require.NoError(t, f.declareTask(t, workspace, session, "campaign-pause",
+	require.NoError(t, f.declareTask(t, workspace, session, "listing-pause",
 		map[string]any{"path": second, "order": 2, "landsBy": "merge", "source": "the plan"},
 		map[string]any{"path": first, "order": 1, "landsBy": "pr", "source": "its CLAUDE.md"},
 	))
@@ -48,7 +48,7 @@ func TestTaskKeepsOrderAcrossRestart(t *testing.T) {
 
 	got := f.session(t, workspace, session).Task
 	require.NotNil(t, got)
-	assert.Equal(t, "campaign-pause", got.Slug)
+	assert.Equal(t, "listing-pause", got.Slug)
 	assert.Equal(t, []taskRepo{
 		{Path: first, Order: 1, LandsBy: "pr", Source: "its CLAUDE.md"},
 		{Path: second, Order: 2, LandsBy: "merge", Source: "the plan"},

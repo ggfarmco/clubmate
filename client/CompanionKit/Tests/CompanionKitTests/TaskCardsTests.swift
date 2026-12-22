@@ -5,7 +5,7 @@ import CompanionKit
 private let connectNode = """
 {"type": "request.connectRepo", "id": "s/connect/cr_1", "props": {"request": "cr_1", "title": "Connect 2 repos?", "connect": "Connect", "seen": "abc",
  "repos": [{"key": "/r/auth", "name": "auth", "path": "~/r/auth", "remote": "github.com/acme/auth", "state": "main · clean"},
-           {"key": "/r/ads", "name": "ads", "path": "~/r/ads", "state": "3 behind origin/main", "warn": true}]}}
+           {"key": "/r/shop", "name": "shop", "path": "~/r/shop", "state": "3 behind origin/main", "warn": true}]}}
 """
 
 private let landNode = """
@@ -17,7 +17,7 @@ private let reposNode = """
 {"type": "repos", "id": "s/repos", "props": {"title": "2 repos", "foldKey": "card/1", "action": "a", "rowAction": "b", "summary": [{"text": "1 failed", "tone": "danger"}],
  "footer": "All children done", "footerAction": "s/repos/footer",
  "rows": [{"id": "r1", "order": 1, "name": "auth", "path": "/r/auth", "session": "kid", "landsBy": "merge", "state": "failed", "tone": "danger", "opens": true, "open": true, "tail": "tests failed", "actions": "s/repos/r1/actions", "foldKey": "failed/1"},
-          {"id": "r2", "order": 2, "name": "ads", "landsBy": "merge", "state": "waits for 1", "opens": true, "foldKey": "waits/0"}]},
+          {"id": "r2", "order": 2, "name": "shop", "landsBy": "merge", "state": "waits for 1", "opens": true, "foldKey": "waits/0"}]},
  "children": [{"type": "stack", "id": "s/repos/r1/actions", "children": [
    {"type": "button", "id": "fix", "props": {"label": "Ask it to fix", "action": "repoFix"}},
    {"type": "button", "id": "session", "props": {"label": "Open its session", "action": "repoSession"}},
@@ -28,9 +28,9 @@ private let reposNode = """
 """
 
 private let planJSON = """
-{"session": "s", "title": "Pause", "workspace": "ads", "sessions": 3, "seen": "plan1", "blockers": [], "holds": [], "repos": [
+{"session": "s", "title": "Pause", "workspace": "shop", "sessions": 3, "seen": "plan1", "blockers": [], "holds": [], "repos": [
  {"name": "auth", "path": "/r/auth", "worktree": {"action": "remove"}, "branch": {"action": "delete"}, "summary": "Worktree removed · branch deleted", "seen": "tip1", "state": {"path": "/r/auth/.worktrees/x"}},
- {"name": "ads", "path": "/r/ads", "worktree": {"action": "keep"}, "branch": {"action": "keep"}, "summary": "Worktree kept · branch kept", "why": "1 file would be lost — open it on the Mac", "whyTone": "warning", "seen": "tip2", "state": {"path": "/r/ads/.worktrees/x"}}]}
+ {"name": "shop", "path": "/r/shop", "worktree": {"action": "keep"}, "branch": {"action": "keep"}, "summary": "Worktree kept · branch kept", "why": "1 file would be lost — open it on the Mac", "whyTone": "warning", "seen": "tip2", "state": {"path": "/r/shop/.worktrees/x"}}]}
 """
 
 private func decoded<T: Decodable>(_ json: String, as type: T.Type = T.self) throws -> T {
@@ -125,7 +125,7 @@ final class TaskCardsTests: XCTestCase {
         let args = try XCTUnwrap(runner.sent.last { $0.id == TaskCommand.connectAnswer }?.args)
         XCTAssertEqual(args["request"]?.stringValue, "cr_1")
         XCTAssertEqual(args["seen"]?.stringValue, "abc")
-        XCTAssertEqual(args["answers"]?.arrayValue?.map { $0["path"]?.stringValue }, ["/r/auth", "/r/ads"])
+        XCTAssertEqual(args["answers"]?.arrayValue?.map { $0["path"]?.stringValue }, ["/r/auth", "/r/shop"])
         XCTAssertEqual(args["answers"]?.arrayValue?.map { $0["action"]?.stringValue }, ["connect", "skip"])
     }
 
@@ -198,7 +198,7 @@ final class TaskCardsTests: XCTestCase {
         let hello = #"{"computer":{"id":"mac1","name":"Mac"},"version":"1","commands":["\#(TaskCommand.archive)"],"topics":[]}"#
         let transport = FakeTransport(reply: { request in
             switch FakeTransport.rpc(request) {
-            case "workspaces": (FakeTransport.result(#"[{"id":"w","name":"ads"}]"#), 200)
+            case "workspaces": (FakeTransport.result(#"[{"id":"w","name":"shop"}]"#), 200)
             case "hello": (FakeTransport.result(hello), 200)
             default: (FakeTransport.result("{}"), 200)
             }
@@ -276,11 +276,11 @@ final class TaskCardsTests: XCTestCase {
         try await waitUntil { retried }
 
         let runner = TaskRunner()
-        runner.reply = .object(["kept": .array([.string("ads stays on disk")])])
+        runner.reply = .object(["kept": .array([.string("shop stays on disk")])])
         _ = await queue.flush(computer: "m", runner: runner, supports: { _ in true })
 
         XCTAssertEqual(runner.sent.first?.args?["key"], lost.sent.first?.args?["key"])
-        XCTAssertEqual(queue.notes(session: "s").map(\.text), ["Archive Pause ran; some of it stayed:\nads stays on disk"])
+        XCTAssertEqual(queue.notes(session: "s").map(\.text), ["Archive Pause ran; some of it stayed:\nshop stays on disk"])
     }
 
     func testAnUnknownOutcomeReadsAsUnknown() async throws {
@@ -385,7 +385,7 @@ final class TaskCardsTests: XCTestCase {
         let hellos = Recorder<Int>()
         let transport = FakeTransport(reply: { request in
             switch FakeTransport.rpc(request) {
-            case "workspaces": return (FakeTransport.result(#"[{"id":"w","name":"ads"}]"#), 200)
+            case "workspaces": return (FakeTransport.result(#"[{"id":"w","name":"shop"}]"#), 200)
             case "hello":
                 hellos.add(1)
                 let commands = hellos.values.count > 1 ? #"["\#(TaskCommand.archive)"]"# : "[]"

@@ -1,6 +1,6 @@
 # Question card as doc — rules (decided 2 Dec 2026)
 
-Direction **B · Header**, picked by the user (the designer's recommendation) in Claude Design round 1, canvas "Clubmate · question card as doc" ((private link), page Round 1; chat (private link)). Boards: `R1-B-Header.dc.html` (Mac 1280 Mate dark + iPhone dark), `R1-B-iPad.dc.html`, a PNG next to each, both in `boards.html` (built from `boards.json`). Rejected A · Footer and C · ··· menu with a note: `rounds/`. Brief, real shots of today, the round page and the designer's full reply: `design/question-card-as-doc-brief/`. Backlog: #1549.
+Direction **B · Header**, picked by the user (the designer's recommendation) in Claude Design round 1, canvas "Clubmate · question card as doc" (page Round 1). Boards: `R1-B-Header.dc.html` (Mac 1280 Mate dark + iPhone dark), `R1-B-iPad.dc.html`, a PNG next to each, both in `boards.html` (built from `boards.json`). Rejected A · Footer and C · ··· menu with a note: `rounds/`. Brief, real shots of today, the round page and the designer's full reply: `design/question-card-as-doc-brief/`. Backlog: #1549.
 
 The user's answers (2 Dec 2026), as written: "B · Header (Recommended)"; on no note, no "next time" line, no confirm or undo and the "No doc came" fallback: "Accept all (Recommended)"; on the words: "OK, finalize (Recommended)".
 

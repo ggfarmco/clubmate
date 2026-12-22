@@ -1,4 +1,4 @@
-Designer's reply, round 7 (the Factory as built + Codex's design review), summary. Chat 17f62415-6a02-3abf-85ca-72f4381a7730, canvas page "r7 · the look" (boards r7-V, r7-A, r7-B, r7-C). Inputs: build/factory-shots/ (15 Mac shots, codex-review.md, codex-r2/*.png, the Codex profile mockup).
+Designer's reply, round 7 (the Factory as built + Codex's design review), summary. Canvas page "r7 · the look" (boards r7-V, r7-A, r7-B, r7-C). Inputs: build/factory-shots/ (15 Mac shots, codex-review.md, codex-r2/*.png, the Codex profile mockup).
 
 ## Verdicts on Codex's changes
 - C1 hierarchy: take, with a change. Title one step up (17 pt, not a poster heading); the key line stays the one legend in the pane header (r5: four keys and ⌘/). "Only the actions that apply" also removes Switch it on from a live board.

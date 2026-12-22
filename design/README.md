@@ -10,7 +10,7 @@ Three areas:
 
 Pictures are not kept in git: `design/.gitignore` drops PNG, JPG, WebP, `boards*.html`, `round-*.html` and `features/*/index.html`. `node scripts/design/boards-page/render.mjs <folder> [out.html]` builds one self-contained page of a folder's boards (with its `index.json` or `boards.json` when there is one, else every `.dc.html` in it) into `build/design/`; open it with `docs_open`. A picture that has no board (`features/keep-awake/1-status-bar.png`, `limit-share/A-final.jpg`, the onboarding shots) stays tracked; add a new one with `git add -f`.
 
-The shared Claude Design project "Clubmate design" ((private link)) holds only the language: `Main`, `Layers`, `Principles`, `Tokens`, `Components`, `AgentNodes`, `Patterns`, `Drawn-Views`, `C-Language`, `C-Components`, `T-Themes`, `T-Nvim-Map`, `T-Nvim-Clubmate`. Never draw a feature on it.
+The shared Claude Design project "Clubmate design" (the links to the canvases and chats are in the private notes, `design/canvases.md`) holds only the language: `Main`, `Layers`, `Principles`, `Tokens`, `Components`, `AgentNodes`, `Patterns`, `Drawn-Views`, `C-Language`, `C-Components`, `T-Themes`, `T-Nvim-Map`, `T-Nvim-Clubmate`. Never draw a feature on it.
 
 ## Working with a designer
 

@@ -57,6 +57,9 @@ jobs:
       - name: Colour lint
         run: make lint-colours
 
+      - name: Private details
+        run: scripts/check-private.sh && scripts/check-private-test.sh
+
       - name: Ship script test
         run: scripts/release/ship-test.sh
 

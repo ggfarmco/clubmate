@@ -18,7 +18,7 @@ Noise between identical runs: about ±1 frame, ±15 ms per pop, ±40 ms per push
 
 Status 2026-11-21: **ruled by Claude Design** (round 1 + two follow-ups on the mic). It replaces the draft of the same day.
 
-Canvas: (private link) ("Clubmate · Root bar", page Round 1 / r1). Chat: (private link).
+Canvas "Clubmate · Root bar" (page Round 1 / r1).
 Boards (`boards/`, `.dc.html` + `.png`): `R1-Ruling` (handoff table, the source of truth), `R1-Q3b-Mic-bottom` (mic top vs bottom, B1–B4), `R1-Q1-Capsule`, `R1-Q2-Inbox`, `R1-Q3-Mic` and `R1-Q4-Order-iPad` (these two still draw the mic in the top bar = the B3 fallback; Q3b and R1-Ruling override them), `R1-Draft-native-bar` (our draft). Round CSS: `boards/r1-a.css`, `boards/r1-b.css`. User page: `round-1.html` (built from `round-1.json` with `scripts/design/boards-page/build.mjs`).
 
 ## Rulings

@@ -1,4 +1,4 @@
-Designer's reply, round 7 final, part 1 (rulings on Codex round 3; build/factory-shots/codex-review.md § Round 3). Chat 17f62415-6a02-3abf-85ca-72f4381a7730, canvas page "r7 · final".
+Designer's reply, round 7 final, part 1 (rulings on Codex round 3; build/factory-shots/codex-review.md § Round 3). Canvas page "r7 · final".
 
 Codex was right on three facts the designer had wrong in r7: a thread post does not pause the gate clock; the code names the step Merge with Requester as its role; #4 named a decider the build had not confirmed.
 

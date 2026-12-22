@@ -1,6 +1,6 @@
 # Sidebar button (Mac)
 
-Claude Design, round 1, 10 Dec 2026 (canvas (private link), page r1). The user's rulings (ask-2): direction A, the three extras below, and the button at the left edge in full screen. Direction B (a 38 pt strip with the lights and the button always in sight) is in `rounds/`.
+Claude Design, round 1, 10 Dec 2026 (canvas page r1). The user's rulings (ask-2): direction A, the three extras below, and the button at the left edge in full screen. Direction B (a 38 pt strip with the lights and the button always in sight) is in `rounds/`.
 
 This replaces the parts of `design/features/plugin-screens/rules.md` § Sidebar hidden, and narrow windows that name the show-sidebar button.
 

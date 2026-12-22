@@ -1,6 +1,6 @@
 # Settings window — rules (28 Nov 2026)
 
-Ruling by Claude Design on the canvas "Clubmate · settings" ((private link), page final; chat (private link)). The user picked against round 1 with the words "Я согласен со всем" and took the designer's pick on every question. Brief: `design/settings-brief/`.
+Ruling by Claude Design on the canvas "Clubmate · settings" (page final). The user picked against round 1 with the words "Я согласен со всем" and took the designer's pick on every question. Brief: `design/settings-brief/`.
 
 The user's pain: the Settings window "looks very ugly", there is no way to rename the Mac (it exists, hidden under Remote → This Mac), and no way to change the hotkeys.
 

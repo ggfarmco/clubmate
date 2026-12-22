@@ -4,7 +4,7 @@ Mac only. The iPhone and the iPad do not change. Built, except VS Code and lazyg
 
 **One plugin = one screen.** ⌘1…⌘9 or the dock switch the whole screen: the plugin's sidebar and its main area. No tabs, no parts, no scratch pad, no split. Each screen comes back as it was left. ⌘J goes between a session and the nvim of its worktree.
 
-Canvas "Clubmate · No tabs" ((private link), page `final`, version 1796899038-7851; chat (private link)). The brief, the prompts of round 1 and the notes on the stopped final set of its direction A are in git only: 16c19a812, `design/work/no-tabs/`. The prompts of this set are in the chat.
+Canvas "Clubmate · No tabs" (page `final`, version 1796899038-7851). The brief, the prompts of round 1 and the notes on the stopped final set of its direction A are in git only: 16c19a812, `design/work/no-tabs/`. The prompts of this set are in the chat.
 
 ## What this file replaces
 

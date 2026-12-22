@@ -1,6 +1,6 @@
 # Workspace folders
 
-The user, 9 Dec 2026: «У нас пропала важная фича что мы теперь не видим какие проекты подключены к воркспейсу». The Mac shell (6 Dec) took away the title pill, the only full list of folders. Claude Design rounds 1 and 2, 9 and 10 Dec 2026, canvas "Clubmate · workspace folders": (private link).
+The user, 9 Dec 2026: «У нас пропала важная фича что мы теперь не видим какие проекты подключены к воркспейсу». The Mac shell (6 Dec) took away the title pill, the only full list of folders. Claude Design rounds 1 and 2, 9 and 10 Dec 2026, canvas "Clubmate · workspace folders".
 
 Boards: `R2-D-Dock-icon.dc.html`, `R2-Room-States.dc.html`. Rejected: A (a folder level in the tree), B (folders in the workspace grid), C (a docked Folders row) and the comparison of C and D, in `rounds/`.
 

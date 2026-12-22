@@ -1,6 +1,6 @@
 # nrev comments in nvim
 
-Claude Design round 1, 26 Nov 2026. Canvas "Clubmate · nrev comments": (private link). Brief: `design/nrev-comments-brief/`. The user: "I want comments in the code to stand out more."
+Claude Design round 1, 26 Nov 2026. Canvas "Clubmate · nrev comments". Brief: `design/nrev-comments-brief/`. The user: "I want comments in the code to stand out more."
 
 Boards: `R1-A-Band.dc.html` (`png/R1-A-Band.png`, Clubmate and Clubmate Light), `R1-A-Diff.dc.html` (`png/R1-A-Diff.png`, A in diffview), `R1-Handoff.dc.html` (`png/R1-Handoff.png`, contrast checks and the full group table), all in `boards.html`. Not picked: `rounds/R1-B-Box.dc.html` (a lime box-drawing frame, +2 lines per comment), `rounds/R1-C-Above.dc.html` (above the line, a colour per type, code line tinted).
 

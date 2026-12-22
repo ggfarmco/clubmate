@@ -16,12 +16,12 @@ func taskRows(now time.Time) []sessionRow {
 	task := &taskRecord{Slug: "pause", Repos: []taskRepo{
 		{Path: "/r/snapshot", Name: "shop-reports", Order: 1, State: landMerged, Session: "agt_a"},
 		{Path: "/r/auth", Name: "shop-accounts", Order: 2, State: landFailed, Session: "agt_b"},
-		{Path: "/r/ads", Name: "shop-inventory", Order: 3, State: landRunning, Session: "agt_c"},
+		{Path: "/r/shop", Name: "shop-inventory", Order: 3, State: landRunning, Session: "agt_c"},
 		{Path: "/r/web", Name: "web", Order: 4, State: landAsking, Session: "agt_d"},
 		{Path: "/r/bff", Name: "mobile-bff", Order: 5, State: landWaits},
 		{Path: "/r/etl", Name: "analytics-etl", Order: 6, State: landWaits},
 	}}
-	owner := record{ID: "agt_o", Worktree: "/r/a", Title: "Campaign pause reason", Status: statusDone, Task: task, ConnectRequests: []connectRequest{
+	owner := record{ID: "agt_o", Worktree: "/r/a", Title: "Listing pause reason", Status: statusDone, Task: task, ConnectRequests: []connectRequest{
 		{ID: "cr_1", Repos: []connectRepo{{Path: "/r/etl", Name: "analytics-etl", State: repoPending}, {Path: "/r/new", Name: "new-repo", State: repoPending}}},
 	}}
 	kid := func(id, repo, status string) *record {
@@ -30,7 +30,7 @@ func taskRows(now time.Time) []sessionRow {
 	return []sessionRow{
 		{Rec: &owner},
 		{Rec: kid("agt_d", "/r/web", statusWaiting)},
-		{Rec: kid("agt_c", "/r/ads", statusRunning), Started: now.Add(-4 * time.Minute)},
+		{Rec: kid("agt_c", "/r/shop", statusRunning), Started: now.Add(-4 * time.Minute)},
 		{Rec: kid("agt_b", "/r/auth", statusError)},
 		{Rec: kid("agt_a", "/r/snapshot", statusDone)},
 		{Rec: &record{ID: "agt_x", Worktree: "/r/a", Title: "Helper", Status: statusDone, ParentSession: "agt_o"}},
@@ -49,7 +49,7 @@ func TestStepSkipsRowsWithNoSession(t *testing.T) {
 
 func TestCrumbCarriesThePositionAndTheKeys(t *testing.T) {
 	t.Parallel()
-	node := crumbNode("agt_c", repoCrumb{Parent: "Campaign", Repo: "ads", At: 3, Of: 8, Prev: "agt_b"})
+	node := crumbNode("agt_c", repoCrumb{Parent: "Listing", Repo: "shop", At: 3, Of: 8, Prev: "agt_b"})
 	require.NoError(t, internalsdui.Validate(sdui.VStack(node)))
 	assert.Equal(t, "3 of 8", node.Props["note"])
 	assert.Equal(t, prevKey, node.Children[0].Props["shortcut"])
@@ -73,7 +73,7 @@ func textsOf(n sdui.Node) []string {
 func TestFolderSheetView(t *testing.T) {
 	t.Parallel()
 	sheet := &folderSheet{ticked: map[string]bool{}, impact: folderImpactResult{
-		Name: "shop-accounts", Workspace: "ads", Path: "/r/auth",
+		Name: "shop-accounts", Workspace: "shop", Path: "/r/auth",
 		Worktrees: []folderWorktree{{Path: "/r/auth/.worktrees/x", Branch: "feat/x`y", Read: true, Dirty: 1, Unpushed: 2}, {Path: "/r/auth/.worktrees/z", Branch: "z", Read: true, Unread: true}, {Path: "/r/auth/.worktrees/w", Branch: "w"}},
 		Graphs:    []string{"scope-lint"}, Hooks: []string{"setup.sh", "teardown.sh"}, Instructions: []string{"CLAUDE.md"}, Skills: []string{"a", "b"},
 		TrustedGraphs: []string{"scope-lint"}, TrustedHooks: true, CronJobs: []folderJob{{ID: "cj_1", Name: "night*ly"}},
@@ -82,7 +82,7 @@ func TestFolderSheetView(t *testing.T) {
 
 	view := sheet.view(holds)
 	require.NoError(t, internalsdui.Validate(sdui.VStack(view)))
-	assert.Equal(t, "Remove shop-accounts from ads?", view.Props["title"])
+	assert.Equal(t, "Remove shop-accounts from shop?", view.Props["title"])
 	assert.Equal(t, folderRefused, view.Props["note"])
 	rows, _ := nodesOf(view, "impact")[0].Props["rows"].([]sdui.ImpactRow)
 	titles := make([]string, 0, len(rows))
@@ -92,7 +92,7 @@ func TestFolderSheetView(t *testing.T) {
 	assert.Equal(t, []string{"Sessions", "Worktrees", "Graphs", "Worktree hooks", "Agent instructions", "Kept", "Cron jobs", "Untouched"}, titles)
 	assert.Len(t, nodesOf(view, "toggle"), 1)
 	buttons := nodesOf(view, "button")
-	assert.Equal(t, "Remove from ads", buttons[1].Props["label"])
+	assert.Equal(t, "Remove from shop", buttons[1].Props["label"])
 	assert.Equal(t, sdui.VariantPrimary, buttons[1].Props["variant"])
 	assert.Equal(t, "cmd+return", buttons[1].Props["shortcut"])
 

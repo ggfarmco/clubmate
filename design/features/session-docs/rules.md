@@ -2,7 +2,7 @@
 
 The user's ask (1 Dec 2026): a button inside the session that shows the session's docs like an inbox. First the docs the agent wants to show (waiting), then the docs it showed before, so that a closed doc is one step away.
 
-Canvas "Clubmate · Session docs": (private link) (pages Today, Language, Round 1, Round 2 · final A). Chat: (private link). Brief and real shots: `design/session-docs-brief/`. No product code exists yet.
+Canvas "Clubmate · Session docs" (pages Today, Language, Round 1, Round 2 · final A). Brief and real shots: `design/session-docs-brief/`. No product code exists yet.
 
 **Ruling (the user, 1 Dec 2026).** Round 1 drew three directions: A header menu, B docs page ("Transcript | Docs"), C composer shelf. The user picked **A** and, of the designer's shared rules, accepted only "a card at once"; on select keep today's rule; no dismiss, no limit, no filter; no key opens the list. Round 2 drew the final set of A with that ruling. The user accepted round 2 and the four calls the designer made past the ruling (§ Designer calls). Where round 1 differs, round 2 wins.
 

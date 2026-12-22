@@ -6,7 +6,7 @@
 
 > **Superseded (6 Dec 2026):** the main area (§ The model, § Scratch screen, focus rules 3, 4 and 7, the Main · Scratch switch, the ⌥ paths on rows and the keys of the one split) is replaced by `design/features/workspace-container/rules.md`. The sidebar, the dock, the bottom band, the status line, the worktree row and the offer card stay as written here.
 
-Mac only. The iPhone and the iPad stay as they are. The Mac ↔ phone protocol only gets new fields and one new entry kind (spec § 11). Canvas "Clubmate · Session windows" ((private link), pages shell-seed, shell-r1 … shell-r5, shell-final, shell-final-2; chat (private link)). Brief and rounds: `design/shell-brief/`. This file replaces the session-windows rules (`design/features/session-windows/`) for the Mac shell.
+Mac only. The iPhone and the iPad stay as they are. The Mac ↔ phone protocol only gets new fields and one new entry kind (spec § 11). Canvas "Clubmate · Session windows" (pages shell-seed, shell-r1 … shell-r5, shell-final, shell-final-2). Brief and rounds: `design/shell-brief/`. This file replaces the session-windows rules (`design/features/session-windows/`) for the Mac shell.
 
 The model comes from agterm: one main pane with at most one split, and ⌘J to a second screen with the session's nvim. Tabs, pins and the preview tab of rounds 2–4 are dropped.
 

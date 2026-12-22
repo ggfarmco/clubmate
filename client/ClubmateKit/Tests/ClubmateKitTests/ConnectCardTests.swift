@@ -12,9 +12,9 @@ final class ConnectCardTests: XCTestCase {
     ]
 
     func testInlineSpansKeepTextThatIsNotMarkup() {
-        let spans = CardInline.spans("needs `a:b` in **ads** at 2*3 [x](http://y) `open")
+        let spans = CardInline.spans("needs `a:b` in **shop** at 2*3 [x](http://y) `open")
 
-        XCTAssertEqual(spans.map(\.text), ["needs ", "a:b", " in ", "ads", " at 2*3 [x](http://y) `open"])
+        XCTAssertEqual(spans.map(\.text), ["needs ", "a:b", " in ", "shop", " at 2*3 [x](http://y) `open"])
         XCTAssertEqual(spans.map(\.style), [.plain, .code, .plain, .strong, .plain])
     }
 }

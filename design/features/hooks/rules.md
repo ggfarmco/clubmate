@@ -1,6 +1,6 @@
 # Hooks screen: rules (18 Dec 2026)
 
-The final set is from Claude Design on the canvas "Clubmate · Hooks" ((private link), page `final`; chat (private link)). The brief is in `design/work/hooks/prompt.md`, and round 1 is on the canvas page `r1`. The boards link cm.css (`/_blob/2849d020bc3326c5d229cd153d12b545`) and st.css (`/_blob/e1e314e36fa9a4f925d290ec5116a53e`). Both are the same bytes as `design/system/assets/cm.css` and `design/features/settings/st.css`. `F-5-Rules` is the full rule table. This file gives the decisions and the points that are not settled.
+The final set is from Claude Design on the canvas "Clubmate · Hooks" (page `final`). The brief is in `design/work/hooks/prompt.md`, and round 1 is on the canvas page `r1`. The boards link cm.css (`/_blob/2849d020bc3326c5d229cd153d12b545`) and st.css (`/_blob/e1e314e36fa9a4f925d290ec5116a53e`). Both are the same bytes as `design/system/assets/cm.css` and `design/features/settings/st.css`. `F-5-Rules` is the full rule table. This file gives the decisions and the points that are not settled.
 
 ## User rulings
 

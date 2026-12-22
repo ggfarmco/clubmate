@@ -60,13 +60,14 @@ run-core: build
 	bin/clubmate-core
 
 hooks:
-	common="$$(cd "$$(git rev-parse --git-common-dir)" && pwd -P)" && ln -sf "$$(dirname "$$common")/scripts/githooks/post-commit" "$$common/hooks/post-commit"
+	common="$$(cd "$$(git rev-parse --git-common-dir)" && pwd -P)" && ln -sf "$$(dirname "$$common")/scripts/githooks/post-commit" "$$common/hooks/post-commit" && ln -sf "$$(dirname "$$common")/scripts/githooks/commit-msg" "$$common/hooks/commit-msg"
 
 test:
 	go test -race -timeout 20m $$(go list ./... | grep -v /dist/)
 	cd third_party/jsonrpc2 && go test ./...
 	scripts/release/ship-test.sh
 	scripts/disk-cleanup-test.sh
+	scripts/check-private-test.sh
 	scripts/release/deltas-test.sh
 	scripts/ghosttykit-test.sh
 	scripts/release/check-workflows.sh
@@ -82,6 +83,7 @@ test-stress:
 	scripts/test-stress.sh $(BASE)
 
 lint: lint-tests lint-colours
+	scripts/check-private.sh
 	go vet ./...
 
 lint-tests:

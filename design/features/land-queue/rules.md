@@ -1,6 +1,6 @@
 # Landing queue in the Agents tree — rules (26 Nov 2026)
 
-Ruling by Claude Design, round 1, in the chat of the canvas "Clubmate · landing queue" ((private link); chat (private link)). Brief: `design/land-queue-brief/` (`brief.md`, `prompt.md`, `round-1.json`). Spec: `clubmate-notes/superpowers/specs/2026-11-26-merge-train-design.md` §5.5, §5.6. Backlog #1256, task 8.
+Ruling by Claude Design, round 1, in the chat of the canvas "Clubmate · landing queue". Brief: `design/land-queue-brief/` (`brief.md`, `prompt.md`, `round-1.json`). Spec: `clubmate-notes/superpowers/specs/2026-11-26-merge-train-design.md` §5.5, §5.6. Backlog #1256, task 8.
 
 The user has not picked against it. The user confirmed the Keys ruling on 26 Nov 2026.
 

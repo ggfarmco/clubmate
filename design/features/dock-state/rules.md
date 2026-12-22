@@ -1,6 +1,6 @@
 # Dock state — decided 18 Nov (direction A)
 
-Round `r-dock` on the canvas "Clubmate · Gates" ((private link), page r-dock). The user picked A, the designer's recommendation. B (a pip on the glyph) and C (a second line) are in `rounds/`. Brief: `design/gates-dock-brief/`.
+Round `r-dock` on the canvas "Clubmate · Gates" (page r-dock). The user picked A, the designer's recommendation. B (a pip on the glyph) and C (a second line) are in `rounds/`. Brief: `design/gates-dock-brief/`.
 
 ## Rule (all three dock rows: Service, Gates, Graphs)
 

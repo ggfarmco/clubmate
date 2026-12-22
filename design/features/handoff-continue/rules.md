@@ -2,7 +2,7 @@
 
 The problem: after an automatic handoff the old session is closed. On the iPhone and the iPad it was a dead end; on the Mac the way on was a quiet footer.
 
-Canvas "Clubmate · handoff continue": (private link) (pages Today, Seed, Round 1). Chat: (private link). Brief, real shots and the round page: `design/handoff-continue-brief/`. No product code exists yet.
+Canvas "Clubmate · handoff continue" (pages Today, Seed, Round 1). Brief, real shots and the round page: `design/handoff-continue-brief/`. No product code exists yet.
 
 **Fixed before the round (the user).** Only a button: no auto-follow to the new session on any client, no toast. Mac, iPhone and iPad behave the same.
 

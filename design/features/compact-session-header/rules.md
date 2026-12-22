@@ -1,6 +1,6 @@
 # Compact session header — rules (26 Nov 2026)
 
-Ruling by Claude Design, round 1, in the chat of the canvas "Clubmate · compact session header" ((private link), page r1; chat (private link)). The user has not picked against it yet. Brief: `design/compact-session-header-brief/`.
+Ruling by Claude Design, round 1, in the chat of the canvas "Clubmate · compact session header" (page r1). The user has not picked against it yet. Brief: `design/compact-session-header-brief/`.
 
 The user's pain: the session header has 3 rows and the window top bar is tall; on a small screen they take space from the transcript.
 

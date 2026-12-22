@@ -3,7 +3,7 @@
  "fit": 1200,
  "intro": [
   "Claude Design, 7 Dec 2026. Problem: at the foot of the sidebar the workspace name is cut («paymen…») while a long gap sits between the last plugin slot and ⋯ More.",
-  "Designer's finding: moving the slots right (A) or the name after the slots (B) does not give the name more room. At 256 pt with 4 slots the name has only 67 pt (10 characters), so in A and B both taxonomy names show as «payments-…». Only two things change the result: what gives way first (name or a slot) and where the cut goes (end or middle).",
+  "Designer's finding: moving the slots right (A) or the name after the slots (B) does not give the name more room. At 256 pt with 4 slots the name has only 67 pt (10 characters), so in A and B both payments names show as «payments-…». Only two things change the result: what gives way first (name or a slot) and where the cut goes (end or middle).",
   "A · Name left, slots pushed right next to More: the gap goes away, the slot count stays as today, long names are still cut at the end.",
   "B · Slots left, name after them next to the status line: the slots never move; the same room and the same cuts as A.",
   "C · Name first, middle cut (designer's pick): a slot goes into More only when that shows the whole name; if the name still does not fit, all slots stay and the cut is in the middle («taxo…-2026»). Cost: the number of slots can change when you switch workspace. Keys ⌘1…⌘9 count the plugins in More too, so a plugin keeps its key."

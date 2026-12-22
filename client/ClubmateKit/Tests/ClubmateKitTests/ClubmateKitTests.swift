@@ -92,11 +92,11 @@ final class ClubmateKitTests: XCTestCase {
     }
 
     func testConfirmDetailNamesTheCaller() throws {
-        let fixture = Data(#"{"title":"Remove worktree","workspaceName":"ads","command":"git.worktree-remove","args":{},"from":{"id":"agt_1","title":"Land\u2028it","workspaceName":""}}"#.utf8)
+        let fixture = Data(#"{"title":"Remove worktree","workspaceName":"shop","command":"git.worktree-remove","args":{},"from":{"id":"agt_1","title":"Land\u2028it","workspaceName":""}}"#.utf8)
         let request = try JSONDecoder().decode(ConfirmRequest.self, from: fixture)
-        XCTAssertEqual(request.detail, "Workspace: ads\nCommand: git.worktree-remove\nFrom: Land\\u{2028}it (agt_1)")
-        let unknown = ConfirmRequest(title: "Remove worktree", workspaceName: "ads", command: "git.worktree-remove", args: .object([:]), from: ConfirmSession(id: "agt_2", title: "", workspaceName: ""))
-        XCTAssertEqual(unknown.detail, "Workspace: ads\nCommand: git.worktree-remove\nFrom: agt_2")
+        XCTAssertEqual(request.detail, "Workspace: shop\nCommand: git.worktree-remove\nFrom: Land\\u{2028}it (agt_1)")
+        let unknown = ConfirmRequest(title: "Remove worktree", workspaceName: "shop", command: "git.worktree-remove", args: .object([:]), from: ConfirmSession(id: "agt_2", title: "", workspaceName: ""))
+        XCTAssertEqual(unknown.detail, "Workspace: shop\nCommand: git.worktree-remove\nFrom: agt_2")
     }
 
     func testPluginConfirmShowsBodyNeutrally() throws {

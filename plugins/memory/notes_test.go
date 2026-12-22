@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -28,10 +29,12 @@ func TestApplyIsAtomicAndKeepsCap(t *testing.T) {
 	for i := range maxNotes {
 		ops = append(ops, putOp("fa_dev", Note{ID: fmt.Sprintf("fn_%03d", i), Text: fmt.Sprintf("note %d", i), At: at}))
 	}
-	_, err := a.apply(applyArgs{Ops: ops})
-	require.NoError(t, err)
+	for part := range slices.Chunk(ops, 25) {
+		_, err := a.apply(applyArgs{Ops: part})
+		require.NoError(t, err)
+	}
 
-	_, err = a.apply(applyArgs{Ops: []noteOp{
+	_, err := a.apply(applyArgs{Ops: []noteOp{
 		{Agent: "fa_dev", Op: opRemove, Note: Note{ID: "fn_000"}},
 		putOp("fa_dev", Note{ID: "fn_new1", Text: "one more", At: at}),
 		putOp("fa_dev", Note{ID: "fn_new2", Text: "and one more", At: at}),

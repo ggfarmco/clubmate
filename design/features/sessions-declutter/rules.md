@@ -1,6 +1,6 @@
 # Sessions declutter — rules (28 Nov 2026)
 
-Ruling by Claude Design on the canvas "Clubmate · sessions declutter" ((private link), page final; chat (private link)). The user picked against round 1 and took the final (28 Nov 2026). Brief: `design/sessions-declutter-brief/`.
+Ruling by Claude Design on the canvas "Clubmate · sessions declutter" (page final). The user picked against round 1 and took the final (28 Nov 2026). Brief: `design/sessions-declutter-brief/`.
 
 The user's pain: the Agents sidebar, the header, the composer footer and the status bar carry too much. "Landing into main" reads like a session; the filter chips, the row times, the composer settings, the / @ hint and the status bar key hints are almost never used; a doc that an agent opens in another session throws the user out of context.
 

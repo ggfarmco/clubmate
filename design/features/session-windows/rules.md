@@ -1,6 +1,6 @@
 # Session windows — rules (Claude Design rounds 1, 2 and final set, 5 Dec 2026)
 
-Mac only. The iPhone and the iPad stay as they are, and the Companion reads nothing new. Canvas "Clubmate · Session windows" ((private link), pages r1, r1b, r1c, r2, final; chat (private link)). Brief and rounds: `design/session-windows-brief/` (`brief.md`, `round-1.html`, `round-2.html`). The user ruled after round 1 (the model change, `brief.md` § Round 2) and after round 2 (the link, Code starts nvim, ⌘W on an editor card, the sidebar). Rejected boards are in `rounds/`.
+Mac only. The iPhone and the iPad stay as they are, and the Companion reads nothing new. Canvas "Clubmate · Session windows" (pages r1, r1b, r1c, r2, final). Brief and rounds: `design/session-windows-brief/` (`brief.md`, `round-1.html`, `round-2.html`). The user ruled after round 1 (the model change, `brief.md` § Round 2) and after round 2 (the link, Code starts nvim, ⌘W on an editor card, the sidebar). Rejected boards are in `rounds/`.
 
 A window is a layout of cards. An **editor card** is the nvim of one worktree. A **chat card** is one agent session. A chat card and an editor card are **linked** when they share a worktree and a window. Later, a plugin can add its own card kind (lazygit per worktree, a Wiki page) with the same header.
 

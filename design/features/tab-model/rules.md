@@ -2,7 +2,7 @@
 
 > **Replaced by `design/features/plugin-screens/rules.md` (10 Dec 2026):** there are no tabs and no pad. Only the meaning of ⌥⌘⌫ (it ends the thing) and its sheets stay.
 
-Mac only. Canvas "Clubmate · Session windows" ((private link), pages tm-r1, tm-final; chat (private link)). Concept, inventory of today's code and the user's rulings: `design/tab-model-brief/concept.md`; round 1, its notes and the Fable review: `design/tab-model-brief/r1/` (`notes.md`, `review-fable.md`); prompts `design/tab-model-brief/prompt-r1.md`, `prompt-final.md`.
+Mac only. Canvas "Clubmate · Session windows" (pages tm-r1, tm-final). Concept, inventory of today's code and the user's rulings: `design/tab-model-brief/concept.md`; round 1, its notes and the Fable review: `design/tab-model-brief/r1/` (`notes.md`, `review-fable.md`); prompts `design/tab-model-brief/prompt-r1.md`, `prompt-final.md`.
 
 This file changes parts of `design/features/workspace-container/rules.md` (below: "container rules"): § Three ways to fill a part rules 1 and 2, the session target in § Focus rules, § Open in nvim at 4 parts and decision 26, the § Views line on one activity in a tab and its pad, the § Scratch pad bar look and decisions 2 and 5, and the meaning of ⌥⌘⌫. Everything else of the container rules stays. Where the two differ, this file wins.
 

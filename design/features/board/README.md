@@ -1,6 +1,6 @@
 # Board — design rounds (19 Dec 2026)
 
-Canvas: (private link) (pages Seed, r1–r4, r5 · final, r6), chat 17f62415-6a02-3abf-85ca-72f4381a7730. Brief: `design/board-brief/` (brief.md, prompt-r1.md, prompt-r2.md, prompt-r3.md, reference shots).
+Canvas (pages Seed, r1–r4, r5 · final, r6). Brief: `design/board-brief/` (brief.md, prompt-r1.md, prompt-r2.md, prompt-r3.md, reference shots).
 
 - `r1/`: board as a join of task → sessions → landing. A: a view of Backlog; B: its own screen with stage columns (designer's pick); C: Backlog as a flow with a timeline. Pages: `round-1.html`, `dir-A|B|C.html`.
 - `r2/`: after the user's model (tasks on the board, free agents take them, a Needs you column, agents settle questions while you are away, agents with memory and a role). A: Backlog is the board, agents pull (designer's pick); B: a lane per agent; C: Needs you first, pipeline at the side; plus the agent profile. Pages: `round-2.html`, `dir-A|B|C.html` (each with the profile board).

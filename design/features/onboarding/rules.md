@@ -1,6 +1,6 @@
 # Onboarding — rules (decided 23 Nov 2026)
 
-Claude Design, four rounds on the canvas "Clubmate · Onboarding" ((private link)). Brief and round pages: `design/onboarding-brief/`. Boards here: `R1-*` (Welcome, first run, first agent, pairing, rules), `R3-Editor`, `R3-Rules`, `R4-*` (positioning, README, rules); `boards.html` shows them as one page; `social-preview.png` (2560×1280) and `shots/` (README crops, 2×) are cut from real screenshots of a test build (`design/onboarding-brief/screens/real-home-*.jpg`). Not picked, in `rounds/`: the r1 README, all of r2 (editor A, "Your workshop. Claude Code is the crew."), r3 positioning and README ("Your garage. Agents welcome."). The R4 boards carry the user's line B; the canvas's r4 page still shows the designer's A.
+Claude Design, four rounds on the canvas "Clubmate · Onboarding". Brief and round pages: `design/onboarding-brief/`. Boards here: `R1-*` (Welcome, first run, first agent, pairing, rules), `R3-Editor`, `R3-Rules`, `R4-*` (positioning, README, rules); `boards.html` shows them as one page; `social-preview.png` (2560×1280) and `shots/` (README crops, 2×) are cut from real screenshots of a test build (`design/onboarding-brief/screens/real-home-*.jpg`). Not picked, in `rounds/`: the r1 README, all of r2 (editor A, "Your workshop. Claude Code is the crew."), r3 positioning and README ("Your garage. Agents welcome."). The R4 boards carry the user's line B; the canvas's r4 page still shows the designer's A.
 
 Audience: people who already use Claude Code and want to run agents on a Mac.
 

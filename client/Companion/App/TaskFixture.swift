@@ -17,7 +17,7 @@ enum TaskFixture {
     }
 
     static var folders: [JSONValue] {
-        [.object(["path": .string("/Users/me/src/ads"), "seen": .bool(true)]), .object(["path": .string("/Users/me/src/shop-accounts"), "seen": .bool(scene != "afk")])]
+        [.object(["path": .string("/Users/me/src/shop"), "seen": .bool(true)]), .object(["path": .string("/Users/me/src/shop-accounts"), "seen": .bool(scene != "afk")])]
     }
 
     static func sessions(_ template: [String: JSONValue], stamp: (TimeInterval) -> JSONValue) -> [[String: JSONValue]] {
@@ -41,8 +41,8 @@ enum TaskFixture {
         var top = template
         for key in ["pending", "pendingSummary", "question", "needsYou", "needsYouSince"] { top[key] = nil }
         top["id"] = .string(owner)
-        top["worktree"] = .string("/Users/me/src/ads")
-        top["title"] = .string("Campaign pause reason")
+        top["worktree"] = .string("/Users/me/src/shop")
+        top["title"] = .string("Listing pause reason")
         top["status"] = .string("done")
         top["asks"] = .bool(false)
         top["createdAt"] = stamp(600)
@@ -66,7 +66,7 @@ enum TaskFixture {
         case "connect", "connectMany", "workspace":
             needs([request], ["kind": .string("connect"), "text": .string("Connect shop-accounts?"), "lead": .string("Wants to connect"), "subject": .string("shop-accounts"), "onMac": .bool(true)])
             top["taskRows"] = .array([row("shop-inventory", management, nil), row("shop-reports", snapshot, nil), .object(["name": .string("shop-accounts"), "path": .string("/Users/me/src/shop-accounts"), "word": .string("not connected yet"), "tone": .string("warning"), "connect": .bool(true)])])
-            kids = [kid(management, "shop-inventory", status: "running", activity: "Editing campaign/pause.go"), kid(snapshot, "shop-reports", status: "running", activity: "Running migrations")]
+            kids = [kid(management, "shop-inventory", status: "running", activity: "Editing listing/pause.go"), kid(snapshot, "shop-reports", status: "running", activity: "Running migrations")]
         case "land":
             needs([land], ["kind": .string("land"), "text": .string("Land shop-accounts?"), "onMac": .bool(true)])
             top["taskBadge"] = .string("1 to land")
@@ -113,7 +113,7 @@ enum TaskFixture {
             out["entries"] = .array([entry("agent", "task-1", "shop-accounts failed its tests, so shop-inventory is held.")])
             out["repos"] = reposNode(failed: true, archive: false)
         case "afk":
-            out["entries"] = .array([entry("agent", "task-1", "All done."), .object(["kind": .string("notice"), "id": .string("afk-1"), "turn": .number(1), "notice": .object(["title": .string("Connected shop-accounts while you were away"), "description": .string("/Users/me/src/shop-accounts"), "repo": .string("shop-accounts"), "path": .string("/Users/me/src/shop-accounts")]), "afk": .object(["detail": .string("03:12 · a PR at most, never merges"), "remove": .string("Remove from ads…")])])])
+            out["entries"] = .array([entry("agent", "task-1", "All done."), .object(["kind": .string("notice"), "id": .string("afk-1"), "turn": .number(1), "notice": .object(["title": .string("Connected shop-accounts while you were away"), "description": .string("/Users/me/src/shop-accounts"), "repo": .string("shop-accounts"), "path": .string("/Users/me/src/shop-accounts")]), "afk": .object(["detail": .string("03:12 · a PR at most, never merges"), "remove": .string("Remove from shop…")])])])
             out["repos"] = reposNode(failed: false, archive: true)
         default:
             out["entries"] = .array([entry("agent", "task-1", "All three repos are settled.")])
@@ -124,7 +124,7 @@ enum TaskFixture {
 
     private static func connectNode(many: Bool) -> JSONValue {
         func repo(_ name: String, reason: String, state: String = "main · clean", warn: Bool = false, brings: String, folded: Bool = false) -> JSONValue {
-            var fields: [String: JSONValue] = ["key": .string("/Users/me/src/" + name), "name": .string(name), "path": .string("~/develop/acme/" + name), "remote": .string("github.com/acme/" + name), "state": .string(state), "reason": .string(reason), "landsBy": .string("merge to main after tests"), "source": .string("from its CLAUDE.md"), "brings": .string(brings), "trust": .string("graph steps stay off until you trust them")]
+            var fields: [String: JSONValue] = ["key": .string("/Users/me/src/" + name), "name": .string(name), "path": .string("~/src/acme/" + name), "remote": .string("github.com/acme/" + name), "state": .string(state), "reason": .string(reason), "landsBy": .string("merge to main after tests"), "source": .string("from its CLAUDE.md"), "brings": .string(brings), "trust": .string("graph steps stay off until you trust them")]
             if warn { fields["warn"] = .bool(true) }
             if folded { fields["folded"] = .bool(true) }
             return .object(fields)
@@ -133,32 +133,32 @@ enum TaskFixture {
         if many {
             props["title"] = .string("Connect 4 repos?")
             props["caption"] = .string("Claude found folders this workspace doesn't have · asks for all of them at once")
-            props["effect"] = .string("Each becomes a folder of **ads** and stays. Claude starts a child session in each, on a new branch, with that repo's own CLAUDE.md and memory; a repo's own rules win over the plan.")
+            props["effect"] = .string("Each becomes a folder of **shop** and stays. Claude starts a child session in each, on a new branch, with that repo's own CLAUDE.md and memory; a repo's own rules win over the plan.")
             props["declined"] = .string("Un-ticked repos are skipped, not left pending. Don't connect: Claude goes on with shop-inventory only and says what is missing.")
             props["more"] = .string("1 more repo")
             props["repos"] = .array([
-                repo("shop-accounts", reason: "The pause endpoint needs a campaigns:pause scope.", brings: "CLAUDE.md · 1 graph **deploy**"),
-                repo("shop-reports", reason: "It stores the campaign state.", state: "3 behind origin/main", warn: true, brings: "CLAUDE.md, 2 skills"),
-                repo("campaign-contracts-with-a-very-long-name-for-stress", reason: "The pause reason is in its schema.", brings: "no instructions, graphs or hooks"),
-                repo("ads-admin", reason: "Its screens show the reason.", brings: "CLAUDE.md", folded: true),
+                repo("shop-accounts", reason: "The pause endpoint needs a listings:pause scope.", brings: "CLAUDE.md · 1 graph **deploy**"),
+                repo("shop-reports", reason: "It stores the listing state.", state: "3 behind origin/main", warn: true, brings: "CLAUDE.md, 2 skills"),
+                repo("listing-contracts-with-a-very-long-name-for-stress", reason: "The pause reason is in its schema.", brings: "no instructions, graphs or hooks"),
+                repo("shop-admin", reason: "Its screens show the reason.", brings: "CLAUDE.md", folded: true),
             ])
         } else {
             props["title"] = .string("Connect a repo?")
             props["caption"] = .string("Claude wants a folder this workspace doesn't have")
             props["effects"] = .array([
-                .object(["text": .string("Becomes a folder of **ads**"), "note": .string("stays after the task · remove it any time")]),
-                .object(["text": .string("Claude starts a child session there"), "note": .string("new branch `feat/campaign-pause-reason` · shop-accounts's own CLAUDE.md and memory")]),
+                .object(["text": .string("Becomes a folder of **shop**"), "note": .string("stays after the task · remove it any time")]),
+                .object(["text": .string("Claude starts a child session there"), "note": .string("new branch `feat/listing-pause-reason` · shop-accounts's own CLAUDE.md and memory")]),
                 .object(["text": .string("Lands by merge to main after tests"), "note": .string("from its CLAUDE.md · its rules win over the plan")]),
                 .object(["text": .string("Brings 1 graph and 1 worktree hook"), "note": .string("graph steps and the hook stay off until you trust them")]),
             ])
-            props["repos"] = .array([repo("shop-accounts", reason: "The pause endpoint needs a campaigns:pause scope, and shop-accounts issues the scopes.", brings: "1 graph")])
+            props["repos"] = .array([repo("shop-accounts", reason: "The pause endpoint needs a listings:pause scope, and shop-accounts issues the scopes.", brings: "1 graph")])
         }
         return .object(["type": .string("request.connectRepo"), "props": .object(props)])
     }
 
     private static let landNode: JSONValue = .object(["type": .string("request.land"), "props": .object([
         "request": .string(land), "title": .string("Land shop-accounts?"), "name": .string("shop-accounts"),
-        "detail": .string("Merge `feat/campaign-pause-reason` into `main` · 2 commits"), "rule": .string("By its rule: merge to main (its CLAUDE.md). shop-reports already landed; shop-inventory waits for this one."),
+        "detail": .string("Merge `feat/listing-pause-reason` into `main` · 2 commits"), "rule": .string("By its rule: merge to main (its CLAUDE.md). shop-reports already landed; shop-inventory waits for this one."),
         "confirm": .string("Leave shop-accounts unlanded? Leaving it unlanded holds shop-inventory too."),
         "options": .array([
             .object(["id": .string("review"), "label": .string("Review…")]),
@@ -186,7 +186,7 @@ enum TaskFixture {
         let auth = failed ? "row-2/actions" : "row-2/bar"
         props["rows"] = .array([
             row(1, "shop-reports", snapshot, "merged · PR #87", tone: "success"),
-            failed ? row(2, "shop-accounts", Self.auth, "failed", tone: "danger", open: true, tail: "--- FAIL: TestPauseScope (0.02s)\n    scope_test.go:41: want campaigns:pause\nFAIL\nexit status 1", actions: auth)
+            failed ? row(2, "shop-accounts", Self.auth, "failed", tone: "danger", open: true, tail: "--- FAIL: TestPauseScope (0.02s)\n    scope_test.go:41: want listings:pause\nFAIL\nexit status 1", actions: auth)
                 : archive ? row(2, "shop-accounts", Self.auth, "merged · PR #88", tone: "success") : row(2, "shop-accounts", Self.auth, "ready to land", tone: "warning", actions: auth),
             archive ? row(3, "shop-inventory", management, "PR #412 open") : row(3, "shop-inventory", management, "on its branch · waits for 2"),
         ])
@@ -202,17 +202,17 @@ enum TaskFixture {
     }
 
     static let commits: JSONValue = .object(["commits": .array([
-        .object(["sha": .string("a1f4c2e"), "title": .string("Add the campaigns:pause scope")]),
-        .object(["sha": .string("9bd03f1"), "title": .string("Issue it to the ads service account")]),
-    ]), "tip": .string("a1f4c2e"), "detail": .string("Merge `feat/campaign-pause-reason` into `main` · 2 commits")])
+        .object(["sha": .string("a1f4c2e"), "title": .string("Add the listings:pause scope")]),
+        .object(["sha": .string("9bd03f1"), "title": .string("Issue it to the shop service account")]),
+    ]), "tip": .string("a1f4c2e"), "detail": .string("Merge `feat/listing-pause-reason` into `main` · 2 commits")])
 
     static let archivePlan: JSONValue = {
         func repo(_ name: String, _ tree: String, _ branch: String, why: String, tone: String? = nil, summary: String) -> JSONValue {
-            var fields: [String: JSONValue] = ["name": .string(name), "path": .string("/Users/me/src/" + name), "worktree": .object(["action": .string(tree)]), "branch": .object(["action": .string(branch)]), "summary": .string(summary), "why": .string(why), "seen": .string("tip-" + name), "state": .object(["path": .string("/Users/me/src/" + name + "/.worktrees/campaign-pause-reason")])]
+            var fields: [String: JSONValue] = ["name": .string(name), "path": .string("/Users/me/src/" + name), "worktree": .object(["action": .string(tree)]), "branch": .object(["action": .string(branch)]), "summary": .string(summary), "why": .string(why), "seen": .string("tip-" + name), "state": .object(["path": .string("/Users/me/src/" + name + "/.worktrees/listing-pause-reason")])]
             if let tone { fields["whyTone"] = .string(tone) }
             return .object(fields)
         }
-        return .object(["session": .string(owner), "title": .string("Campaign pause reason"), "workspace": .string("ads"), "sessions": .number(4), "seen": .string(plan), "blockers": .array([]), "holds": .array([]), "cronLines": .array([.string("nightly-sync runs in shop-reports ▸ campaign-pause-reason and pauses until you resume it in Cron.")]), "repos": .array([
+        return .object(["session": .string(owner), "title": .string("Listing pause reason"), "workspace": .string("shop"), "sessions": .number(4), "seen": .string(plan), "blockers": .array([]), "holds": .array([]), "cronLines": .array([.string("nightly-sync runs in shop-reports ▸ listing-pause-reason and pauses until you resume it in Cron.")]), "repos": .array([
             repo("shop-reports", "remove", "delete", why: "merged in PR #87 · local only", summary: "Worktree removed · branch deleted"),
             repo("shop-accounts", "keep", "keep", why: "1 file would be lost — open it on the Mac", tone: "warning", summary: "Worktree kept · branch kept"),
             repo("shop-inventory", "remove", "keep", why: "PR #412 is open — the branch is the PR", summary: "Worktree removed · branch kept"),

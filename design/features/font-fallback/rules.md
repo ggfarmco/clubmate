@@ -1,6 +1,6 @@
 # Font fallback — rules
 
-Claude Design, canvas "Clubmate · Font fallback" ((private link)), one round, 30 Nov 2026. Brief and facts: `design/font-fallback-brief/`. All pages in one file: `boards.html`. **The user ruled on 30 Nov 2026: the default stays JetBrains Mono only; the fallback is an option in Settings.** The designer's pick (C) is not taken.
+Claude Design, canvas "Clubmate · Font fallback", one round, 30 Nov 2026. Brief and facts: `design/font-fallback-brief/`. All pages in one file: `boards.html`. **The user ruled on 30 Nov 2026: the default stays JetBrains Mono only; the fallback is an option in Settings.** The designer's pick (C) is not taken.
 
 ## Ruling
 

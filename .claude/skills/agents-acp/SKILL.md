@@ -6,8 +6,8 @@ description: Use when designing or building Clubmate's Agents features — the A
 # Agents in Clubmate: ACP and session history
 
 Full research, with sources and dates, lives in the private notes repo:
-- `~/src/clubmate-notes/research/2026-10-29-acp.md`
-- `~/src/clubmate-notes/research/2026-10-29-history-handoff.md`
+- `../clubmate-notes/research/2026-10-29-acp.md`
+- `../clubmate-notes/research/2026-10-29-history-handoff.md`
 
 Re-check anything marked volatile there before relying on it; ACP and the adapters change monthly.
 

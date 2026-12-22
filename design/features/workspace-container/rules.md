@@ -6,7 +6,7 @@
 
 > **Replaced in part by `design/features/compact-tab-header/rules.md` (8 Dec 2026), which wins where the two differ:** the part header row goes (§ Parts: header buttons, narrow header, decision 6); the front tab capsule is the header of the part with the keys and every other part shows a resting name tag; a part drag and the part menu start from a glyph tile or a name tag (§ Move a part).
 
-Mac only. The iPhone and the iPad keep their native screens. Canvas "Clubmate · Session windows" ((private link), pages wc-r1, wc-r2, wc-r3, wc-final; chat (private link)). Brief, rounds and the user's rulings word for word: `design/workspace-container-brief/brief.md`.
+Mac only. The iPhone and the iPad keep their native screens. Canvas "Clubmate · Session windows" (pages wc-r1, wc-r2, wc-r3, wc-final). Brief, rounds and the user's rulings word for word: `design/workspace-container-brief/brief.md`.
 
 This file replaces the main area of `design/features/shell/rules.md`: the one split, the scratch screen (nvim + chat pair), the "Main · Scratch" switch and focus rules 3, 4 and 7. The sidebar, the dock, the bottom band, the status line, the worktree row and the offer card stay as the shell rules say. A new spec replaces the one-split model of `clubmate-notes/superpowers/specs/2026-12-05-mac-shell-design.md` before the build; until then, where this file and that spec differ about the main area, this file wins.
 

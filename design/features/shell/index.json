@@ -2,7 +2,7 @@
   "title": "Mac shell · final set · SF-1…SF-6 and SG-1…SG-6 (redraw of 5 Dec 2026)",
   "fit": 1400,
   "intro": [
-    "Claude Design, 5 Dec 2026, Mac only. Canvas (private link), pages shell-final (SF) and shell-final-2 (SG). Rules: rules.md. Where a board and the spec clubmate-notes/superpowers/specs/2026-12-05-mac-shell-design.md differ, the spec wins; rules.md § Boards lists the known differences.",
+    "Claude Design, 5 Dec 2026, Mac only. Canvas pages shell-final (SF) and shell-final-2 (SG). Rules: rules.md. Where a board and the spec clubmate-notes/superpowers/specs/2026-12-05-mac-shell-design.md differ, the spec wins; rules.md § Boards lists the known differences.",
     "SG-1…SG-6 are the redraw after the Fable review: the sidebar with Needs you and Open, the status line, the scratch screen's chat header and empty states, the worktree row menu and marks, Backlog in the dock with a session in the split, the offer card. SF-1…SF-6 were edited in place to match them.",
     "The model (agterm): no tabs, no pins. One main pane with at most one split; ⌘J toggles the scratch screen (the worktree's nvim with the session's chat as a column)."
   ],

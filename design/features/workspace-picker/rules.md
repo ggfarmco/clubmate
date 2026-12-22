@@ -1,6 +1,6 @@
 # Workspace picker (companion capsule menu)
 
-Claude Design round 1, 23 Nov 2026, and round 2 (last used workspace on another Mac in 1 tap), 24 Nov 2026. Canvas "Clubmate · workspace picker": (private link). Brief: `design/workspace-picker-brief/`.
+Claude Design round 1, 23 Nov 2026, and round 2 (last used workspace on another Mac in 1 tap), 24 Nov 2026. Canvas "Clubmate · workspace picker". Brief: `design/workspace-picker-brief/`.
 
 Boards: `r2-a-Pairs.dc.html` (`png/r2-a-Pairs.png`) and `r2-Rules.dc.html` (round 2, compares a, b, c; this round's pick is the user's and the designer's), `r1-A-Menu.dc.html` (`png/r1-A-Menu.png`), `r1-Rules.dc.html` (compares A, B, C; its "pick C" is the designer's, the ruling below wins), all in `boards.html`. Not picked: `rounds/` (round 1: B · Mac cards sheet, C · Mac strip sheet, their light board, the iPad board; round 2: `r2-b-Recent` (a Recent section on top), `r2-c-Sections` (a section per Mac with "All N workspaces"), and `r2-Today` (the seed shots of the menu in main)). `canvas.json` is a snapshot of the canvas's layout file; it lists boards that are not in this folder (`Main`, the `C-*` language boards, r1 B and C at the top level), so it does not match the folder layout and is kept only as a record of the canvas.
 

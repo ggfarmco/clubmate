@@ -2,7 +2,7 @@
 
 The visual side of github.com/ggfarmco/clubmate for the launch: the social preview, the README hero, the feature row pictures and the demo. Owner: the Designer of the launch team. The README text is the Marketer's; this file says what the README layout needs.
 
-Canvas "Clubmate · GitHub": (private link) (page Today = the page as it was on 2 Dec 2026, page r1 = round 1).
+Canvas "Clubmate · GitHub" (page Today = the page as it was on 2 Dec 2026, page r1 = round 1).
 
 ## Ruling (2 Dec 2026)
 

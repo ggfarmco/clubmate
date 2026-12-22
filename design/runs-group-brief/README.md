@@ -1,6 +1,6 @@
 # Runs group — design round 1 (14 Dec 2026)
 
-Canvas: (private link) (page r1), chat 724d6f89-ec61-46bf-bbce-ee5abf9e9eef.
+Canvas (page r1).
 
 - `prompt.md`: the brief sent to the designer.
 - `today-sidebar.png`: the user's screenshot of today's sidebar.

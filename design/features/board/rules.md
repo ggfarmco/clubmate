@@ -2,7 +2,7 @@
 
 Mac (Factory screen, plus one group in Agents), iPhone and iPad (Companion, SDUI). Not built. Spec: `clubmate-notes/superpowers/specs/2026-12-19-factory-design.md` (§ 4.10 holds the user's rulings on the design). This file is what a builder draws from; where it and the spec disagree, the spec's model wins and this file's look wins.
 
-Canvas "Clubmate · Board" ((private link), page `r5 · final`; chat (private link)). Rounds 1–4 and their prompts: `r1/`…`r4/`, `design/board-brief/`. The user's answers to round 4, word for word: `r4/rulings.md`.
+Canvas "Clubmate · Board" (page `r5 · final`). Rounds 1–4 and their prompts: `r1/`…`r4/`, `design/board-brief/`. The user's answers to round 4, word for word: `r4/rulings.md`.
 
 ## Boards
 

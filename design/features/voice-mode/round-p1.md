@@ -1,6 +1,6 @@
 # Voice mode on the phone · design round P1 (Claude Design, 16 Dec 2026)
 
-- Canvas: (private link) (pages `p1`, `p2`; same canvas and chat as round 1: (private link)).
+- Canvas (pages `p1`, `p2`; same canvas and chat as round 1).
 - Brief: `brief-phone-r1.md`. All texts are English (user ruling of 16 Dec).
 - Round page (all 9 boards): `p1/round-p1.html`. Boards (`.dc.html`): `p1/P1-*`, `p1/P2-*`. One page per direction: `p1/dir-A|B|C.html`, `p1/board-compare.html`, `p1/board-P2-1..5.html`.
 - Not verified: the boards were checked by reading markup and by a headless-Chrome render; nothing was tried on a device.

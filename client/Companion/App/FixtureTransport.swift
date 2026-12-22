@@ -698,7 +698,7 @@ actor FixtureServer {
                 .object(["lastActiveAt": stamp(2 * 86_400)]),
             ]
             return (200, Self.json(["result": .array(mac.workspaces.enumerated().map { index, item in
-                var fields: [String: JSONValue] = ["id": .string(item.id), "name": .string(TaskFixture.scene == nil ? (longName && index == 1 ? "infra-terraform-staging-eu-central-1-migration" : item.name) : "ads"), "folders": .array(TaskFixture.scene == nil ? [.object(["path": .string("/Users/me/src/" + item.name)])] : TaskFixture.folders)]
+                var fields: [String: JSONValue] = ["id": .string(item.id), "name": .string(TaskFixture.scene == nil ? (longName && index == 1 ? "infra-terraform-staging-eu-central-1-migration" : item.name) : "shop"), "folders": .array(TaskFixture.scene == nil ? [.object(["path": .string("/Users/me/src/" + item.name)])] : TaskFixture.folders)]
                 if sends { fields["activity"] = activity[index % activity.count] }
                 return .object(fields)
             } + home.map { workspace in

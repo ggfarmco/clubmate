@@ -1,6 +1,6 @@
 # Question card fold — rules (decided 19 Nov 2026)
 
-Direction **B · Peek**, picked by the user (the designer's recommendation) in Claude Design round 1, canvas "Clubmate · Question card fold" ((private link), page r1). Boards: `R1-B-Mac.dc.html`, `R1-B-Companion.dc.html`, both in `boards.html`. Rejected A · Bar and C · In place, and the round page, are in `rounds/`. Brief, screenshots of today and the prompt: `design/question-card-fold-brief/`.
+Direction **B · Peek**, picked by the user (the designer's recommendation) in Claude Design round 1, canvas "Clubmate · Question card fold" (page r1). Boards: `R1-B-Mac.dc.html`, `R1-B-Companion.dc.html`, both in `boards.html`. Rejected A · Bar and C · In place, and the round page, are in `rounds/`. Brief, screenshots of today and the prompt: `design/question-card-fold-brief/`.
 
 The problem (user, 19 Nov): on the phone and the iPad the question card can't be collapsed and covers the agent's preamble, which you often need to read before answering. Hiding must be possible, but nothing may be sent past a pending question.
 

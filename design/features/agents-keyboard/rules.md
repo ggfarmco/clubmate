@@ -4,7 +4,7 @@ Input for a Claude Design pass on the keyboard model of the Agents section (Mac 
 
 The user's words: "мне не хватает хоткиев сейчас … хочу на клавиатуре удобно переключаться между списком и транскриптом, хочу удобно переключаться по разным сессиям". They are not sure what the keys should be, so the designer proposes 2–3 directions and the user picks one.
 
-- Canvas: (private link) ("Clubmate · Agents keyboard"). Page `today`: the four screens below on `Main`, plus the language boards `Agents-Mate-1280` and `Components` (cm.css copy `/_blob/f7b38d71…`). Round 1 goes on page `r1`.
+- Canvas "Clubmate · Agents keyboard". Page `today`: the four screens below on `Main`, plus the language boards `Agents-Mate-1280` and `Components` (cm.css copy `/_blob/f7b38d71…`). Round 1 goes on page `r1`.
 - `prompt.md`: the message for the Design chat.
 - `screens/`: real test-app shots (Mate light, 1280×800, fake agent, 7 sessions):
   - `agents-sidebar-focused.jpg`: the sessions tree has focus (green bar on the selected row, status bar "j/k · ↩ open · gc field").

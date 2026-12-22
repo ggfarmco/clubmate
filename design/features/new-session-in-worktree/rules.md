@@ -1,6 +1,6 @@
 # New session in a worktree — rules (30 Nov 2026)
 
-Ruling by Claude Design on the canvas "Clubmate · session in worktree" ((private link), page final; chat (private link)). Brief: `design/new-session-in-worktree-brief/`.
+Ruling by Claude Design on the canvas "Clubmate · session in worktree" (page final). Brief: `design/new-session-in-worktree-brief/`.
 
 The user's problem: "I'm in a worktree A and I have some sessions in main, to create a new session in main I need to switch to it first, but maybe I don't want to do it because I'm still reviewing changes from worktree A in nvim."
 

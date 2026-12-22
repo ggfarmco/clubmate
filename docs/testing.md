@@ -44,6 +44,12 @@ CI runs on a 3-core macOS runner under `-race`, about 3× slower than a dev Mac.
 - `make store-contract` decodes the JSON that the Mac sends with the decoders of each App Store Companion build in `client/store-builds.json` (CI job `store-contract`); see [remote](remote.md#store-contract-test).
 - To reproduce a timing flake locally, run `TEST_TIMEOUT_SCALE=1 GOMAXPROCS=3 go test -race -p 3 -count=N` with a dozen `yes >/dev/null` running, and kill them afterwards. Run the test in the foreground: a job a script starts with `&` has SIGINT ignored, so a test that sends ^C to a pty fails.
 
+## Private details
+
+The repo is public. No file, commit message, tag or release text names the author's person, machine, employer, workspaces or other projects. Examples use `/Users/me`, `~/src/shop`, `acme`, `shop-inventory` and `Alex's iPhone`. Links to Claude chats and canvases stay in the private notes.
+
+`scripts/check-private.sh` finds home paths other than the placeholders and links to Claude chats and artifacts in the tracked files; `--message <file>` checks a commit message. It also refuses each Perl regular expression (one per line, any case) in `~/.config/clubmate/private-terms`; that list stays out of the repo, because it would be the leak itself. The output names the place, never the word. It runs in `.clubmate/land-check.sh`, `make lint` and CI (CI has no private list), and `make hooks` links the `commit-msg` hook. Images are not checked: look at a screenshot before you commit it.
+
 ## Mac UI test ids
 
 `make mac-ui-test` (`internal/macui`) finds views by test-app node ids (`ui snapshot`, `ui click`). The shell's ids:

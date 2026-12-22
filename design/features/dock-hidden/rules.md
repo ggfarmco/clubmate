@@ -1,6 +1,6 @@
 # The dock stays (Mac)
 
-Claude Design, round 1, 21 Dec 2026 (canvas (private link), page r1). The user picked direction A, "Fixed dock", on 21 Dec 2026 with the width of rule 2. The board draws a fixed 272 pt; where the board and this file disagree, this file wins. Direction B (the icons first) and the review board are in `rounds/`, the designer's answer is `designer-reply.md`.
+Claude Design, round 1, 21 Dec 2026 (canvas page r1). The user picked direction A, "Fixed dock", on 21 Dec 2026 with the width of rule 2. The board draws a fixed 272 pt; where the board and this file disagree, this file wins. Direction B (the icons first) and the review board are in `rounds/`, the designer's answer is `designer-reply.md`.
 
 ## Rules
 

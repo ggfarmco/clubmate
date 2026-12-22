@@ -76,7 +76,7 @@ final class TestHarness {
 
     private static var approvalPathsFixture: ConfirmRequest {
         let repo = "/Users/anna/src/clubmate/.worktrees/spike/multi-repo-shots/build/multi-repo-check/repos/shop-inventory"
-        return ConfirmRequest(title: "Remove worktree", workspaceName: "ads", command: "git.worktree-remove", args: .object(["repo": .string(repo), "path": .string(repo + "/.worktrees/feat/pause-reason-api")]), session: ConfirmSession(id: "agt_0123456789abcdef", title: "Land pause reasons", workspaceName: "ads"), from: ConfirmSession(id: "agt_fedcba9876543210", title: "Multi-repo landing", workspaceName: ""))
+        return ConfirmRequest(title: "Remove worktree", workspaceName: "shop", command: "git.worktree-remove", args: .object(["repo": .string(repo), "path": .string(repo + "/.worktrees/feat/pause-reason-api")]), session: ConfirmSession(id: "agt_0123456789abcdef", title: "Land pause reasons", workspaceName: "shop"), from: ConfirmSession(id: "agt_fedcba9876543210", title: "Multi-repo landing", workspaceName: ""))
     }
 
     static func reportFixture(over: Bool) -> ReportRequest {

@@ -1,6 +1,6 @@
 # Wiki — decided 17 Nov 2026
 
-Direction B, "Margin" (Claude Design round 1, canvas "Clubmate · Wiki", (private link)). Boards: `r1-B-History-1280-Mate`, `r1-B-Search-1280-Mate`, `r1-B-LongTitle-1280-Mate`, `r1-Handoff` (`.dc.html`), all in one page `boards.html`; B at 1720 and 640 is drawn next to A and C in `rounds/r1-ABC-*`. Brief: `design/wiki-brief/`.
+Direction B, "Margin" (Claude Design round 1, canvas "Clubmate · Wiki"). Boards: `r1-B-History-1280-Mate`, `r1-B-Search-1280-Mate`, `r1-B-LongTitle-1280-Mate`, `r1-Handoff` (`.dc.html`), all in one page `boards.html`; B at 1720 and 640 is drawn next to A and C in `rounds/r1-ABC-*`. Brief: `design/wiki-brief/`.
 
 The user's pain: "the wiki looks sad: huge empty margins on the sides, and in general it isn't neat". The page body was an 820 px column centred in the pane, the title showed twice, the sidebar listed every page twice (Recent + tree).
 

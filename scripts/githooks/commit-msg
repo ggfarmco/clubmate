@@ -1,0 +1,4 @@
+#!/bin/sh
+check="$(git rev-parse --show-toplevel)/scripts/check-private.sh"
+[ -x "$check" ] || exit 0
+exec "$check" --message "$1"

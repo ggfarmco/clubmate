@@ -1,4 +1,4 @@
-Designer's reply, round 1 (the bottom row while the sidebar is hidden), 21 Dec 2026, summary. Canvas (private link) (page r1: R1-V, R1-A, R1-B), chat (private link). Inputs: build/dock-hidden/ (brief.md, layout.md, ten shots, Codex's proposal.md and two PNGs) and the board stylesheet cm.css.
+Designer's reply, round 1 (the bottom row while the sidebar is hidden), 21 Dec 2026, summary. Canvas (page r1: R1-V, R1-A, R1-B). Inputs: build/dock-hidden/ (brief.md, layout.md, ten shots, Codex's proposal.md and two PNGs) and the board stylesheet cm.css.
 
 ## Pick
 A · Fixed dock. "It is what you asked for: the same row on the same pixels with the sidebar shown, hidden or a drawer. R1-B also holds still with long workspace names, but it changes the familiar corner for everyone to fix a shift that happens only when you switch workspace."

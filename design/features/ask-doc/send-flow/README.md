@@ -1,6 +1,6 @@
 # Ask doc · round 5 · Send flow (5 Dec 2026)
 
-Claude Design ruled on four changes the user asked for: reject the approach, go back after Send, undo a send, change answers after Send. Canvas (private link), page "Round 5 · Send flow" (`r5`); chat (private link). One round, about 9 minutes. The R1–R4 files were not changed.
+Claude Design ruled on four changes the user asked for: reject the approach, go back after Send, undo a send, change answers after Send. Canvas page "Round 5 · Send flow" (`r5`). One round, about 9 minutes. The R1–R4 files were not changed.
 
 ## Ruling
 

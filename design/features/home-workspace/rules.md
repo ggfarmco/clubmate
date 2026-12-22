@@ -1,6 +1,6 @@
 # Home workspace — designer's ruling, 22 Nov 2026
 
-Claude Design round 1, canvas "Clubmate · Home workspace" ((private link), page r1), chat (private link). Brief: `design/home-workspace-brief/`. Spec: `clubmate-notes/superpowers/specs/2026-11-22-home-workspace-design.md` § Clients.
+Claude Design round 1, canvas "Clubmate · Home workspace" (page r1). Brief: `design/home-workspace-brief/`. Spec: `clubmate-notes/superpowers/specs/2026-11-22-home-workspace-design.md` § Clients.
 
 Boards (`.dc.html`, PNG in `png/`, all in one page `boards.html`): `R1-Switcher` (Mac switcher, (a) picked, (b) drawn small), `R1-Recent` (Welcome + File › Open Recent), `R1-Phone` (iPhone + iPad capsule menu), `R1-Empty` (empty Home on the Mac), `R1-EmptyPhone` (empty Home on the iPhone), `R1-Rules` (ruling, glyph, every text, change tags).
 

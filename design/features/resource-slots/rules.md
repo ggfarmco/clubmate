@@ -1,6 +1,6 @@
 # Resource slots UI — rules (Claude Design, round 1, 28 Nov 2026)
 
-Ruled by Claude Design on the canvas "Clubmate · resource slots" ((private link), page r1), from real test-app and simulator shots (`today/`). Backlog #1353, #1360. The agent's earlier draft is in `rounds/draft/` (not a ruling).
+Ruled by Claude Design on the canvas "Clubmate · resource slots" (page r1), from real test-app and simulator shots (`today/`). Backlog #1353, #1360. The agent's earlier draft is in `rounds/draft/` (not a ruling).
 
 | Board | Shows |
 |---|---|

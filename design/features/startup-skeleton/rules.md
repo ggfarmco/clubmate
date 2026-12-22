@@ -1,6 +1,6 @@
 # Startup skeleton — designer's ruling, 22 Nov 2026
 
-Claude Design round 1, canvas "Clubmate · Startup skeleton" ((private link), page r1), chat (private link). Brief: `design/startup-skeleton-brief/`.
+Claude Design round 1, canvas "Clubmate · Startup skeleton" (page r1). Brief: `design/startup-skeleton-brief/`.
 
 Boards (`.dc.html`, PNG in `png/`, all in one page `boards.html`): `R1-A-Remembered-layout` (Agents and Code + chat at 1280 dark, Agents at 640 light, Welcome, shapes per kind), `R1-Timeline-A` (0 ms → ready, slow, failure, reconnect, Welcome), `R1-Rules-A` (states, timings, texts, placeholders, changes). Not picked: `rounds/R1-B-Neutral-frame`, `rounds/R1-C-Remembered-geometry`. `R1-Timeline-A` imports the language board `Agents-Mate-1280`; to render it outside the canvas run `design/startup-skeleton-brief/inline-imports.py` first (see `design/startup-skeleton-brief/README.md`).
 
