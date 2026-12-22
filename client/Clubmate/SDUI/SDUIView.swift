@@ -110,8 +110,8 @@ struct SidebarRowPick: Equatable {
     }
 
     @MainActor
-    func callAsFunction(_ row: String, _ activity: String?) {
-        if let plugin { store.pickRow(row, in: plugin, activity: activity) }
+    func callAsFunction(_ row: String, _ activity: String?, step: Bool = false) {
+        if let plugin { store.pickRow(row, in: plugin, activity: activity, step: step) }
     }
 
     @MainActor

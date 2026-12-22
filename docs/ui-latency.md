@@ -123,8 +123,22 @@ A session with one group of 50 read calls on the worktree of the Clubmate repo, 
 
 An unfold builds about 26 rows (the screen), 0.3 ms each. What is left of a toggle is the window's SwiftUI update (about 20 ms, no transcript view hot in it, #1745) and, when the folded transcript is shorter than the pane, the tile of the new content insets.
 
+### 22 Dec 2026: the command palette
+
+⌘K on a copy of real data (2906 sessions, 2230 tasks, 26 cards, 33 wiki pages, 925 docs), Debug build, load 130–165, `cm ui latency`, ms from the input event to the commit:
+
+| Interaction | Median | Worst |
+|---|---|---|
+| ⌘K opens with recents and commands (20 times) | 28 | 31 |
+| First letter of a text, rows of every kind (20 texts) | 48 | 79 |
+| Every letter (99 keys) | 47 | 79 |
+| First opening after an app start, then 3 letters | 53 | 57 |
+
+The names are asked for when the window connects, so the first opening has them. A plugin that hangs changes nothing: 40–59 with `backlog` and `wiki` stopped.
+
 Not at the budget yet:
 
+- ⌘K compares the text with every name on the main thread: 47 for a letter with 6100 names. #2248.
 - The pass of a session-row click is 50–90 with the content in it. A switch between two empty sessions costs the same, 68 (43–82), so the transcript is 6–15 of it. The rest is the build of the session view outside the transcript (header, composer), the sidebar and the focus: the main SwiftUI graph update is about 65–75 for each switch. #1745.
 - Later passes of a switch: the sidebar tree, 11–16; a pass 1 s after the input, 17–22; the switcher picture when it is taken, 58–69 (`WindowRouter.keepThumbnail`). #1745.
 - The click on + New shows the new session in its own pass, 60–75 (measured with the tabs, before one plugin was one screen).

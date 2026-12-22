@@ -63,7 +63,7 @@ func TestDeleteIsDestructive(t *testing.T) {
 			assert.Equal(t, c.ID == "wiki.delete", c.Destructive, c.ID)
 		}
 	}
-	assert.Equal(t, 9, seen)
+	assert.Equal(t, 10, seen)
 }
 
 func TestUIEventGuards(t *testing.T) {

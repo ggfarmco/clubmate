@@ -102,6 +102,9 @@ func TestRoutingToStoppedPluginIsUnavailable(t *testing.T) {
 	require.NoError(t, c.Call(t.Context(), "command.list", struct{}{}, &cmds))
 	for _, cmd := range cmds {
 		assert.Equal(t, cmd.Plugin == "core", cmd.Running, cmd.ID)
+		if cmd.Plugin == "echo" {
+			assert.Equal(t, "Echo", cmd.PluginName, cmd.ID)
+		}
 	}
 }
 

@@ -47,8 +47,4 @@ public final class DocsPicker {
             return .success(FuzzyRank.rank(items ?? [], query: query, text: \.label))
         }
     }
-
-    public static func open(_ item: PickerItem) -> CommandInvocation {
-        CommandInvocation(id: openCommand, args: .object(["path": .string(item.id)]))
-    }
 }

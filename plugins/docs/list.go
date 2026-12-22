@@ -73,6 +73,7 @@ type listRoot struct {
 type lister struct {
 	allow func(string) bool
 	roots []listRoot
+	most  int
 	seen  map[string]bool
 	res   listResult
 }
@@ -131,6 +132,10 @@ func docsTracker(workspaceID string) string {
 }
 
 func (d *docs) list(ctx context.Context, h *pluginsdk.Host, workspaceID string, args listArgs) (listResult, error) {
+	return d.collect(ctx, h, workspaceID, args, maxListed)
+}
+
+func (d *docs) collect(ctx context.Context, h *pluginsdk.Host, workspaceID string, args listArgs, most int) (listResult, error) {
 	ws, err := h.GetWorkspace(ctx, workspaceID)
 	if err != nil {
 		return listResult{}, err
@@ -142,7 +147,8 @@ func (d *docs) list(ctx context.Context, h *pluginsdk.Host, workspaceID string, 
 		}
 		logError(cmdid.AgentsDocs, err)
 	}
-	l := newLister(ws, d.scope(ctx, ws, lazySessions(ctx, h, ws.ID)))
+	l := newLister(ws, d.listScope(ctx, ws, lazySessions(ctx, h, ws.ID)))
+	l.most = most
 	for _, doc := range written.Docs {
 		if !l.add(doc.Path, "", true) {
 			return l.res, nil
@@ -188,7 +194,7 @@ func (l *lister) add(path, rel string, agent bool) bool {
 	if err != nil || !info.Mode().IsRegular() {
 		return true
 	}
-	if len(l.res.Docs) == maxListed {
+	if len(l.res.Docs) == l.most {
 		l.res.Truncated = true
 		return false
 	}

@@ -21,6 +21,8 @@ import (
 const (
 	changedTopic   = "docs.changed"
 	openedTopic    = "docs.opened"
+	shownTopic     = "docs.shown"
+	docsID         = "docs"
 	presentedTopic = "docs.presented"
 	agentsPlugin   = "agents"
 	docGateCommand = cmdid.AgentsDocGate
@@ -97,6 +99,11 @@ type changedEvent struct {
 	Rev       int    `json:"rev"`
 }
 
+type shownEvent struct {
+	Workspace string `json:"workspace"`
+	Path      string `json:"path"`
+}
+
 type openedEvent struct {
 	Workspace string `json:"workspace"`
 	Session   string `json:"session"`
@@ -147,6 +154,8 @@ func (d *docs) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 			return nil, err
 		}
 		return d.read(ctx, h, cmd.WorkspaceID, args.Path)
+	case cmdid.DocsNames:
+		return d.namesCmd(ctx, h, cmd.WorkspaceID)
 	case "docs.list":
 		var args listArgs
 		if err := decode(cmd.Args, &args); err != nil {
@@ -212,12 +221,20 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 	if err != nil {
 		return nil, err
 	}
-	logError("focus "+ws.ID, h.Focus(ctx, ws.ID, "docs", popupSlot))
+	logError("focus "+ws.ID, h.Focus(ctx, ws.ID, docsID, popupSlot))
 	if cmd.Agent || args.Gated != nil {
 		_, err := h.Publish(ctx, openedTopic, openedEvent{Workspace: ws.ID, Session: session, Path: abs})
 		logError("publish "+openedTopic, err)
 	}
+	if !cmd.Agent && cmd.Caller == "" && args.Gated == nil {
+		d.shown(ctx, h, ws.ID, abs)
+	}
 	return openResult{Path: abs}, nil
+}
+
+func (d *docs) shown(ctx context.Context, h *pluginsdk.Host, workspaceID, path string) {
+	_, err := h.Publish(ctx, shownTopic, shownEvent{Workspace: workspaceID, Path: path})
+	logError("publish "+shownTopic, err)
 }
 
 func (d *docs) present(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun, args presentArgs) (any, error) {

@@ -61,7 +61,7 @@ struct WorkspaceView: View {
             }
             .graphStage(lights: true)
             .eventBanner(session.banner)
-            .commandPalette(session, entries: paletteEntries, run: perform)
+            .commandPalette(session, make: paletteModel, run: choose)
             .testPresenter("palette", palettePresented)
             .filePicker(session)
             .fuzzyPicker(session)
@@ -112,10 +112,37 @@ struct WorkspaceView: View {
         }
     }
 
+    private func paletteModel() -> PaletteModel {
+        let entries = paletteEntries()
+        return PaletteModel(names: session.store?.paletteNames ?? PaletteNames { _ in [] }, context: session.store?.paletteContext(entries) ?? PaletteContext(commands: entries, kinds: []))
+    }
+
+    private func choose(_ choice: PaletteChoice) {
+        let store = session.store
+        switch choice {
+        case .command(let entry):
+            store?.recordCommand(entry.id)
+            if let action = PaletteAction(entryID: entry.id) { perform(action) }
+        case .thing(let thing) where thing.kind == .doc:
+            thing.path.map(session.openDoc)
+        case .thing(let thing):
+            store?.show(thing)
+        case .search(let text):
+            Task { await store?.searchSessions(text) }
+        }
+    }
+
     private func paletteEntries() -> [PaletteEntry] {
         let workspaces = (windows.window(windowID)?.workspaces ?? []).map { PaletteWorkspace(id: $0, name: app.workspace($0)?.name ?? $0, home: app.workspace($0)?.home == true) }
         let sections = app.settings.ordered(session.store?.sections ?? [])
-        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.chatSlot != nil, hideChat: false, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, foldersList: FolderList(session.store?.slot(AgentsSection.foldersSlot)?.tree) != nil, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), running: running)
+        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.chatSlot != nil, hideChat: false, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, foldersList: FolderList(session.store?.slot(AgentsSection.foldersSlot)?.tree) != nil, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), running: running, pluginKeys: newKey, label: ShortcutOverrides.shared.label)
+    }
+
+    private var newKey: [String: String] {
+        guard let store = session.store, let key = ShortcutOverrides.shared.label(AppShortcuts.new) else { return [:] }
+        let target = ShellRules.newTarget(place: store.place, picked: store.screens.tree)
+        guard target != .session, let command = CommandInvocation.new(target, commands: app.commands) else { return [:] }
+        return [command.id: key]
     }
 
     private var running: PaletteRunning {

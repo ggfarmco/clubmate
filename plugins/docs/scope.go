@@ -180,6 +180,18 @@ func (d *docs) scope(ctx context.Context, ws contract.Workspace, sessions sessio
 	return workspaceScope(ctx, ws, d.sessionUploads(ws.ID, sessions))
 }
 
+func (d *docs) listScope(ctx context.Context, ws contract.Workspace, sessions sessionsFn) func(string) bool {
+	entries, err := os.ReadDir(d.uploads)
+	if err != nil || len(entries) == 0 {
+		return workspaceScope(ctx, ws, nil)
+	}
+	held := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		held[e.Name()] = true
+	}
+	return workspaceScope(ctx, ws, slices.DeleteFunc(d.sessionUploads(ws.ID, sessions), func(dir string) bool { return !held[filepath.Base(dir)] }))
+}
+
 func (d *docs) sessionUploads(workspaceID string, sessions sessionsFn) []string {
 	if d.uploads == "" {
 		return nil

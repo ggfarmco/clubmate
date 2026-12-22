@@ -110,7 +110,14 @@ final class WorkspaceSession {
     func chooseDoc() {
         let docs = DocsPicker(run: storeRun)
         openPicker("Open doc", source: docs.source) { [weak self] item in
-            self?.run(DocsPicker.open(item))
+            self?.openDoc(item.id)
+        }
+    }
+
+    func openDoc(_ path: String) {
+        guard let store else { return }
+        Task {
+            if let error = await store.openDoc(path) { banner.show(error.message) }
         }
     }
 

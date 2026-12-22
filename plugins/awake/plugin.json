@@ -151,19 +151,19 @@
       },
       {
         "id": "awake.on",
-        "title": "Keep Mac Awake Until Turned Off",
+        "title": "Keep Mac awake until turned off",
         "scope": "app",
         "description": "Keep the Mac awake until you turn it off."
       },
       {
         "id": "awake.off",
-        "title": "Turn Off Keep Awake",
+        "title": "Turn off Keep Awake",
         "scope": "app",
         "description": "End your keep-awake choice; agents' own holds stay."
       },
       {
         "id": "awake.agents",
-        "title": "Keep Mac Awake While Agents Work",
+        "title": "Keep Mac awake while agents work",
         "scope": "app",
         "description": "Keep the Mac awake while any agent session is running or waiting for you."
       },

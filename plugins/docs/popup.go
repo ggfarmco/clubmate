@@ -104,18 +104,28 @@ func (d *docs) openDoc(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEv
 	if err != nil && !errors.Is(err, errNotFound) {
 		return err
 	}
-	s := d.space(ev.WorkspaceID)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.stack) == 0 || s.top() != abs {
-		s.stack = append(s.stack, entry{path: abs})
-	}
-	s.stack[len(s.stack)-1].anchor = anchor
-	s.track(abs)
-	if err := d.ensureWatch(ctx, h, ev.WorkspaceID, s); err != nil {
+	if err := d.push(ctx, h, ev.WorkspaceID, entry{path: abs, anchor: anchor}, src, err, allow); err != nil {
 		return err
 	}
-	return show(ctx, h, ev.WorkspaceID, s.viewOf(src, err, allow))
+	if err == nil && !ev.Agent && ev.Caller == "" && ev.Device == "" {
+		d.shown(ctx, h, ev.WorkspaceID, abs)
+	}
+	return nil
+}
+
+func (d *docs) push(ctx context.Context, h *pluginsdk.Host, workspaceID string, to entry, src []byte, missing error, allow func(string) bool) error {
+	s := d.space(workspaceID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.stack) == 0 || s.top() != to.path {
+		s.stack = append(s.stack, entry{path: to.path})
+	}
+	s.stack[len(s.stack)-1].anchor = to.anchor
+	s.track(to.path)
+	if err := d.ensureWatch(ctx, h, workspaceID, s); err != nil {
+		return err
+	}
+	return show(ctx, h, workspaceID, s.viewOf(src, missing, allow))
 }
 
 func (d *docs) openFile(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) error {

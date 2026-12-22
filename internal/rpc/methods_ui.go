@@ -69,8 +69,9 @@ type CommandDef struct {
 
 type Command struct {
 	CommandDef
-	Plugin  string `json:"plugin"`
-	Running bool   `json:"running"`
+	Plugin     string `json:"plugin"`
+	PluginName string `json:"pluginName,omitempty"`
+	Running    bool   `json:"running"`
 }
 
 type uiState struct {

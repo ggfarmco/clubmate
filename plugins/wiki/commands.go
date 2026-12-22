@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/docext"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -127,6 +128,8 @@ func (w *wiki) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 			return nil, err
 		}
 		return w.listCmd(ctx, cmd, args)
+	case cmdid.WikiNames:
+		return w.namesCmd(ctx, cmd.WorkspaceID)
 	case "wiki.read":
 		var args pageArgs
 		if err := decode(cmd.Args, &args); err != nil {

@@ -382,7 +382,7 @@ struct ListNodeView: View {
         cursor = rows.contains(where: { $0.id == node.string("focus") }) ? node.string("focus") : rows.first?.id
     }
 
-    private func select(_ id: String) {
+    private func select(_ id: String, step: Bool = false) {
         if let item = rows.first(where: { $0.id == id }), item.disabled { return }
         if id == SDUIPopover.createCursor, let create {
             dispatch(node, .named(create.action, .object(["text": .string(query)])))
@@ -390,7 +390,7 @@ struct ListNodeView: View {
             let activity = rows.first { $0.id == id }?.activity
             selected = id
             if !picksLocally(activity) { dispatch(node, .select(id)) }
-            if !picking, popover == nil { rowPicked?(id, activity) }
+            if !picking, popover == nil { rowPicked?(id, activity, step: step) }
         }
         if popover?.held != true { popover?.dismiss() }
     }
@@ -408,7 +408,7 @@ struct ListNodeView: View {
             if picking || starting {
                 cursor = id
             } else if id != selected {
-                select(id)
+                select(id, step: true)
             }
             scroll?.scrollTo(id)
         case .open where picking || starting:

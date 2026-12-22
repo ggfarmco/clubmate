@@ -26,11 +26,11 @@ func (in *instance) typed(text string) {
 	in.t.Helper()
 	keys := make([]string, 0, len(text))
 	for _, r := range text {
-		if r == ' ' {
-			keys = append(keys, "space")
-			continue
+		key, named := map[rune]string{' ': "space", '>': "shift+.", '#': "shift+3"}[r]
+		if !named {
+			key = string(r)
 		}
-		keys = append(keys, string(r))
+		keys = append(keys, key)
 	}
 	in.key(keys...)
 }

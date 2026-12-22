@@ -1681,6 +1681,34 @@
             "step"
           ]
         }
+      },
+      {
+        "id": "factory.names",
+        "title": "Name cards",
+        "hidden": true,
+        "readOnly": true,
+        "timeout": 5,
+        "description": "Give the number and title of every card of the workspace, for the Mac's ⌘K.",
+        "result": {
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "activity": {"type": "string", "description": "What it is: the activity id of its page."},
+                  "open": {"type": "string", "description": "The activity to show instead: the gate page while the card waits for the user's approval."},
+                  "number": {"type": "integer", "description": "The number, as in #12."},
+                  "title": {"type": "string", "description": "The name."},
+                  "state": {"type": "string", "description": "The title of the role that has the card, or of the step when the user has it; Done or why it ended for an ended card."},
+                  "at": {"type": "integer", "description": "Last change, Unix seconds."},
+                  "ended": {"type": "boolean", "description": "The card is done or won't be done."},
+                  "parked": {"type": "boolean", "description": "The card won't be done."}
+                }
+              }
+            }
+          }
+        }
       }
     ]
   }

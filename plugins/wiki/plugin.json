@@ -212,6 +212,32 @@
             }
           }
         }
+      },
+      {
+        "id": "wiki.names",
+        "title": "Name wiki pages",
+        "hidden": true,
+        "readOnly": true,
+        "timeout": 5,
+        "description": "Give the title of every page of the workspace's wikis, for the Mac's ⌘K. It runs no stale check and does not commit hand edits.",
+        "result": {
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "activity": {"type": "string", "description": "What it is: the activity id of its page."},
+                  "title": {"type": "string", "description": "The name."},
+                  "state": {"type": "string", "description": "The first folder of the page; left out for a page at the top."},
+                  "at": {"type": "integer", "description": "Last change, Unix seconds."},
+                  "service": {"type": "boolean", "description": "An agents' note under .agents/."},
+                  "path": {"type": "string", "description": "Absolute path of the file, symlinks resolved."}
+                }
+              }
+            }
+          }
+        }
       }
     ]
   }

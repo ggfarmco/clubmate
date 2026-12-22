@@ -2375,6 +2375,31 @@
           },
           "required": ["id"]
         }
+      },
+      {
+        "id": "agents.names",
+        "title": "Name agent sessions",
+        "hidden": true,
+        "readOnly": true,
+        "timeout": 5,
+        "description": "Give the name of every session of the workspace, closed ones too, for the Mac's ⌘K.",
+        "result": {
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "activity": {"type": "string", "description": "What it is: the activity id of its page."},
+                  "title": {"type": "string", "description": "The name."},
+                  "at": {"type": "integer", "description": "Last change, Unix seconds."},
+                  "ended": {"type": "boolean", "description": "The session is closed."},
+                  "service": {"type": "boolean", "description": "A session Clubmate started: a graph step, a gate review or another restricted one."}
+                }
+              }
+            }
+          }
+        }
       }
     ]
   }

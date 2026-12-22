@@ -48,6 +48,7 @@ var (
 		"agents.elicitation":           withArgs((*app).elicitationCommand),
 		"agents.mode":                  withArgs((*app).modeCommand),
 		"agents.config":                withArgs((*app).configCommand),
+		cmdid.AgentsNames:              typed((*app).namesCommand),
 		"agents.sessions":              withArgs((*app).sessionsCommand),
 		"agents.setup":                 withArgs((*app).setupCommand),
 		"agents.setup-fix":             withArgs((*app).setupFixCommand),

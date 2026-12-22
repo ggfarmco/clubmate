@@ -210,6 +210,8 @@ func (b *backlog) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.
 	switch cmd.ID {
 	case "backlog.list":
 		return b.listCmd(ctx, cmd, args)
+	case cmdid.BacklogNames:
+		return b.namesCmd(ctx, cmd.WorkspaceID)
 	case "backlog.get":
 		return b.getCmd(ctx, cmd, args)
 	case "backlog.add":

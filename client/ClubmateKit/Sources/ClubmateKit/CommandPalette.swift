@@ -12,11 +12,7 @@ public struct PaletteEntry: Hashable, Sendable {
     }
 }
 
-public enum CommandPalette {
-    public static func rank(_ entries: [PaletteEntry], query: String) -> [PaletteEntry] {
-        FuzzyRank.rank(entries, query: query, text: \.title)
-    }
-}
+public enum CommandPalette {}
 
 public struct PaletteWorkspace: Hashable, Sendable {
     public let id: String
@@ -190,25 +186,25 @@ public enum PaletteAction: Hashable, Sendable {
 }
 
 extension CommandPalette {
-    public static func entries(commands: [Command], sections: [SectionInfo], sidebar: Bool, chat: Bool = false, hideChat: Bool = false, workspaces: [PaletteWorkspace] = [], active: String? = nil, worktrees: [Worktree] = [], editors: [EditorCommand] = [], keys: [String: String]? = nil, folders: [PaletteFolder] = [], foldersList: Bool = false, rows: [PaletteWorktree] = [], running: PaletteRunning = PaletteRunning()) -> [PaletteEntry] {
+    public static func entries(commands: [Command], sections: [SectionInfo], sidebar: Bool, chat: Bool = false, hideChat: Bool = false, workspaces: [PaletteWorkspace] = [], active: String? = nil, worktrees: [Worktree] = [], editors: [EditorCommand] = [], keys: [String: String]? = nil, folders: [PaletteFolder] = [], foldersList: Bool = false, rows: [PaletteWorktree] = [], running: PaletteRunning = PaletteRunning(), pluginKeys: [String: String] = [:], label: (Shortcut) -> String? = { $0.labels.first }) -> [PaletteEntry] {
         let commandEntries = commands.filter { !$0.hidden && $0.running }.map {
-            PaletteEntry(id: PaletteAction.command($0.id).entryID, title: $0.title, detail: pluginName($0.plugin, sections: sections))
+            PaletteEntry(id: PaletteAction.command($0.id).entryID, title: $0.title, detail: pluginKeys[$0.id] ?? pluginName($0, sections: sections))
         }
         let keys = keys ?? SectionHosting.railKeys(sections)
         let sectionEntries = SectionHosting.rail(sections).map { section in
             PaletteEntry(id: PaletteAction.section(section.id).entryID, title: "Go to \(section.title)", detail: keys[section.id] ?? "")
         }
-        let chatEntries = (chat ? [PaletteEntry(id: PaletteAction.toggleChat.entryID, title: "Toggle chat", detail: "⌘B")] : []) + (hideChat ? [PaletteEntry(id: PaletteAction.hideChat.entryID, title: "Hide chat column", detail: "")] : [])
-        let sidebarEntries = sidebar ? [PaletteEntry(id: PaletteAction.toggleSidebar.entryID, title: "Toggle sidebar", detail: "⌃⌘S")] : []
-        let docEntries = commands.contains { $0.id == DocsPicker.listCommand } ? [PaletteEntry(id: PaletteAction.openDoc.entryID, title: "Open doc…", detail: "⇧⌘D")] : []
+        let chatEntries = (chat ? [PaletteEntry(id: PaletteAction.toggleChat.entryID, title: "Toggle chat", detail: label(AppShortcuts.toggleChat) ?? "")] : []) + (hideChat ? [PaletteEntry(id: PaletteAction.hideChat.entryID, title: "Hide chat column", detail: "")] : [])
+        let sidebarEntries = sidebar ? [PaletteEntry(id: PaletteAction.toggleSidebar.entryID, title: "Toggle sidebar", detail: label(AppShortcuts.toggleSidebar) ?? "")] : []
+        let docEntries = commands.contains { $0.id == DocsPicker.listCommand } ? [PaletteEntry(id: PaletteAction.openDoc.entryID, title: "Open doc…", detail: label(AppShortcuts.openDoc) ?? "")] : []
         let pairEntries = commands.contains { $0.id == PaletteAction.pairCommand } ? [PaletteEntry(id: PaletteAction.pairDevice.entryID, title: "Pair iPhone or iPad…", detail: "Remote")] : []
         let editorEntries = editors.map { PaletteEntry(id: PaletteAction.editor($0.id).entryID, title: $0.title, detail: $0.detail) }
-        return commandEntries + sectionEntries + chatEntries + sidebarEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
+        return commandEntries + sectionEntries + chatEntries + sidebarEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList, label: label) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
     }
 
     private static func runningEntries(_ running: PaletteRunning) -> [PaletteEntry] {
         running.nvims.map { PaletteEntry(id: PaletteAction.quitNvim($0.id).entryID, title: "Quit nvim", detail: $0.name) }
-            + running.terminals.map { PaletteEntry(id: PaletteAction.closeTerminal($0.id).entryID, title: "Close Terminal", detail: $0.name) }
+            + running.terminals.map { PaletteEntry(id: PaletteAction.closeTerminal($0.id).entryID, title: "Close terminal", detail: $0.name) }
     }
 
     private static func rowEntries(_ rows: [PaletteWorktree]) -> [PaletteEntry] {
@@ -236,8 +232,9 @@ extension CommandPalette {
         }
     }
 
-    private static func pluginName(_ plugin: String, sections: [SectionInfo]) -> String {
-        sections.filter { $0.plugin == plugin }.min { $0.order < $1.order }?.title ?? plugin.prefix(1).uppercased() + plugin.dropFirst()
+    private static func pluginName(_ command: Command, sections: [SectionInfo]) -> String {
+        if !command.pluginName.isEmpty { return command.pluginName }
+        return sections.filter { $0.plugin == command.plugin }.min { $0.order < $1.order }?.title ?? command.plugin.prefix(1).uppercased() + command.plugin.dropFirst()
     }
 
     private static func worktreeEntries(_ worktrees: [Worktree]) -> [PaletteEntry] {
@@ -252,11 +249,11 @@ extension CommandPalette {
         return entries
     }
 
-    private static func workspaceEntries(_ workspaces: [PaletteWorkspace], active: String?, foldersList: Bool) -> [PaletteEntry] {
+    private static func workspaceEntries(_ workspaces: [PaletteWorkspace], active: String?, foldersList: Bool, label: (Shortcut) -> String?) -> [PaletteEntry] {
         var entries = [
-            PaletteEntry(id: PaletteAction.openFolder.entryID, title: "Open folder…", detail: "⌘O"),
-            PaletteEntry(id: PaletteAction.openHome.entryID, title: "Open Home", detail: "⇧⌘H"),
-            PaletteEntry(id: PaletteAction.newHomeTerminal.entryID, title: "New home terminal", detail: "⇧⌘N"),
+            PaletteEntry(id: PaletteAction.openFolder.entryID, title: "Open folder…", detail: label(AppShortcuts.openFolder) ?? ""),
+            PaletteEntry(id: PaletteAction.openHome.entryID, title: "Open Home", detail: label(AppShortcuts.openHome) ?? ""),
+            PaletteEntry(id: PaletteAction.newHomeTerminal.entryID, title: "New home terminal", detail: label(AppShortcuts.newHomeTerminal) ?? ""),
         ]
         guard let active, workspaces.contains(where: { $0.id == active }) else { return entries }
         entries += [

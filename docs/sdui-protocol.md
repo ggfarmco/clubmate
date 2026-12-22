@@ -453,7 +453,7 @@ Clients keep the highest `rev` per `(workspaceId, slot)` and ignore views with a
 | ui.state.needs | `{workspaceId}` | `{<section>: count}` for the sections with `count > 0`; the Mac draws the needs-you dot of the dock slot from it, and the Agents slot also from its own session tally |
 | fs.watch | `{workspaceId}` | `{watch}` |
 | fs.unwatch | `{watch}` | `{}` |
-| command.list | none | `[{id, title, description, plugin, hidden, confirm, args?, result?, agent, remote, running, scope?, destructive, readOnly, provides?, handles?, timeout?}]`; `running` is false while the owning plugin is not running (always true for core commands) |
+| command.list | none | `[{id, title, description, plugin, pluginName?, hidden, confirm, args?, result?, agent, remote, running, scope?, destructive, readOnly, provides?, handles?, timeout?}]`; `running` is false while the owning plugin is not running (always true for core commands); `pluginName` is the manifest `name` of the owning plugin, absent for core commands |
 | command.run | `{id, workspaceId, args, agent}` | plugin-defined JSON, or the primitive's result |
 | command.capabilities | none | `{capabilities: {name: commandId}}` |
 | command.broadcast | `{topic, workspaceId, args}` | `{}`; runs every command whose `handles` lists `topic` (see below) |

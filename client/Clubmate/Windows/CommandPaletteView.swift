@@ -4,61 +4,99 @@ import SwiftUI
 import ClubmateKit
 
 struct CommandPaletteView: View {
-    let entries: [PaletteEntry]
-    let run: (PaletteAction) -> Void
+    let make: () -> PaletteModel
+    let run: (PaletteChoice) -> Void
     let dismiss: () -> Void
 
-    @State private var query = ""
-    @State private var selection = 0
+    @State private var model: PaletteModel?
+    @State private var width = Self.width
     @Environment(\.theme) private var theme
 
-    private var ranked: [PaletteEntry] {
-        Array(CommandPalette.rank(entries, query: query).prefix(12))
-    }
+    private static let width: CGFloat = 640
+    private static let sideWidth: CGFloat = 238
+    private static let iconWidth: CGFloat = 14
 
     var body: some View {
-        let rows = ranked
         VStack(spacing: 0) {
-            PaletteField(text: $query, placeholder: "Type a command", move: move, submit: submit, cancel: dismiss)
-                .frame(height: 30)
-                .padding(.horizontal, theme.gutter)
+            HStack(spacing: theme.gutter) {
+                PaletteField(
+                    text: Binding { model?.text ?? "" } set: { model?.update($0) },
+                    placeholder: PaletteModel.placeholder,
+                    move: { model?.move($0) }, submit: { model?.submit() }, cancel: dismiss
+                )
+                if model?.text.isEmpty != false {
+                    Text(PaletteModel.hint)
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
+                        .fixedSize()
+                }
+            }
+            .frame(height: 30)
+            .padding(.horizontal, inset)
             theme.border.frame(height: 1)
             VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
-                    row(entry, selected: index == selection)
-                        .onTapGesture { choose(entry) }
-                }
-                if rows.isEmpty {
-                    Text("No matches")
+                if let note = model?.note {
+                    Text(note)
                         .font(theme.ui)
                         .foregroundStyle(theme.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, theme.gutter * 1.5)
+                        .padding(.horizontal, inset)
                         .frame(height: theme.rowHeight + 2)
+                }
+                ForEach(model?.rows ?? []) { row in
+                    if row.ruled { theme.border.frame(height: 1).padding(.vertical, theme.spacing.s) }
+                    line(row, selected: row.id == model?.selection)
+                        .testRow(row.id, label: [row.number.map { "#\($0)" }, row.title, row.side].compactMap(\.self).joined(separator: " | "), selected: row.id == model?.selection)
+                        .onTapGesture { model?.choose(row.id) }
                 }
             }
             .padding(.vertical, theme.spacing.s)
+            .environment(\.sduiParent, "palette")
         }
-        .frame(width: 480)
+        .frame(maxWidth: Self.width)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(theme.surface3)
         .clipShape(RoundedRectangle(cornerRadius: theme.radius.xl))
         .overlay(RoundedRectangle(cornerRadius: theme.radius.xl).stroke(theme.borderStrong, lineWidth: 1))
         .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
-        .onChange(of: query) { selection = 0 }
+        .testNode("palette", role: "list", label: model?.text ?? "")
+        .onAppear {
+            guard model == nil else { return }
+            let made = make()
+            made.chosen = { choice in
+                dismiss()
+                run(choice)
+            }
+            model = made
+        }
+        .onDisappear { model?.close() }
     }
 
-    private func row(_ entry: PaletteEntry, selected: Bool) -> some View {
-        HStack(spacing: theme.gutter) {
-            Text(entry.title)
-                .foregroundStyle(theme.foreground)
-            Spacer(minLength: theme.gutter)
-            Text(entry.detail)
+    private var inset: CGFloat { theme.gutter * 1.5 }
+
+    private func line(_ row: PaletteRow, selected: Bool) -> some View {
+        HStack(spacing: theme.spacing.m) {
+            if model?.bare != true {
+                Image(systemName: symbol(row.icon))
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+                    .frame(width: Self.iconWidth)
+            }
+            Text(title(row))
+                .truncationMode(.label)
+                .help(row.title)
+            Spacer(minLength: 0)
+            Text(row.side)
                 .font(theme.uiSmall)
                 .foregroundStyle(theme.muted)
+                .truncationMode(row.icon == .thing(.doc) ? .head : .label)
+                .frame(maxWidth: Self.sideWidth, alignment: .trailing)
+                .fixedSize(horizontal: sideWidth(row) < Self.sideWidth, vertical: false)
+                .help(row.side)
         }
         .font(theme.ui)
         .lineLimit(1)
-        .padding(.horizontal, theme.gutter * 1.5)
+        .padding(.horizontal, inset)
         .frame(height: theme.rowHeight + 2)
         .background(selected ? theme.selected : .clear, ignoresSafeAreaEdges: [])
         .overlay(alignment: .leading) {
@@ -67,21 +105,41 @@ struct CommandPaletteView: View {
         .contentShape(Rectangle())
     }
 
-    private func move(_ delta: Int) {
-        let count = ranked.count
-        guard count > 0 else { return }
-        selection = (selection + delta + count) % count
+    private func title(_ row: PaletteRow) -> AttributedString {
+        let ink = row.ended ? theme.text2 : theme.foreground
+        var number = AttributedString(row.number.map { "#\($0) " } ?? "")
+        number.foregroundColor = row.numberMatches ? theme.foreground : theme.muted
+        if row.numberMatches { number.font = theme.strong }
+        let font = theme.nsFont(size: theme.uiSize, bold: false)
+        let side = row.side.isEmpty ? 0 : min(sideWidth(row), Self.sideWidth) + theme.spacing.m
+        let free = width - inset * 2 - Self.iconWidth - theme.spacing.m - side - measure(String(number.characters), font)
+        let length = row.title.utf16.count
+        let whole = row.match == nil ? 0 : measure(row.title, font)
+        let (text, match) = whole > free ? PaletteFit.cut(row.title, match: row.match, room: Int(free / (whole / CGFloat(length)))) : (row.title, row.match)
+        var title = AttributedString(text)
+        title.foregroundColor = ink
+        if let match, let range = Range(NSRange(match), in: title) { title[range].font = theme.strong }
+        return number + title
     }
 
-    private func submit() {
-        let rows = ranked
-        guard rows.indices.contains(selection) else { return }
-        choose(rows[selection])
+    private func sideWidth(_ row: PaletteRow) -> CGFloat {
+        measure(row.side, theme.nsFont(size: theme.uiSize - 1, bold: false)).rounded(.up)
     }
 
-    private func choose(_ entry: PaletteEntry) {
-        dismiss()
-        if let action = PaletteAction(entryID: entry.id) { run(action) }
+    private func measure(_ text: String, _ font: NSFont) -> CGFloat {
+        text.isEmpty ? 0 : (text as NSString).size(withAttributes: [.font: font]).width
+    }
+
+    private func symbol(_ icon: PaletteRow.Icon) -> String {
+        switch icon {
+        case .thing(.session): "sparkles"
+        case .thing(.task): "checklist"
+        case .thing(.card): "square.grid.3x2"
+        case .thing(.wiki): "book.closed"
+        case .thing(.doc): "doc.richtext"
+        case .command: "command"
+        case .search: "magnifyingglass"
+        }
     }
 }
 
@@ -256,12 +314,13 @@ final class PaletteTextField: NSTextField {
 }
 
 extension View {
-    func commandPalette(_ session: WorkspaceSession?, entries: @escaping () -> [PaletteEntry], run: @escaping (PaletteAction) -> Void) -> some View {
+    func commandPalette(_ session: WorkspaceSession?, make: @escaping () -> PaletteModel, run: @escaping (PaletteChoice) -> Void) -> some View {
         overlay(alignment: .top) {
             if let session, session.overlay == .palette {
-                CommandPaletteView(entries: entries(), run: run) { session.close(.palette) }
+                CommandPaletteView(make: make, run: run) { session.close(.palette) }
                     .onClickOutside { session.close(.palette) }
                     .padding(.top, Theme.fallback.spacing.overlay)
+                    .padding(.horizontal, Theme.fallback.spacing.xl)
             }
         }
     }

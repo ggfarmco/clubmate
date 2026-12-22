@@ -170,6 +170,11 @@ public final class CoreClient {
         try await connection.call("command.run", CommandRunParams(id: id, workspaceId: workspaceID, args: args, caller: pressCaller), timeout: .seconds(20))
     }
 
+    func paletteNames(_ kind: PaletteKind, workspaceID: String) async throws -> [PaletteThing] {
+        let reply: PaletteItems = try await connection.call("command.run", CommandRunParams(id: kind.command, workspaceId: workspaceID, args: .object([:]), caller: pressCaller), timeout: .seconds(5))
+        return reply.items
+    }
+
     public func collectDiagnostics(workspaceID: String?, appVersion: String, extra: [String: Data]) async throws -> DiagnosticsResult {
         try await connection.call("diagnostics.collect", DiagnosticsParams(workspaceId: workspaceID, appVersion: appVersion, extra: extra), timeout: .seconds(60))
     }

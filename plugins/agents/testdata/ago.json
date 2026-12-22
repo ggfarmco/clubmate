@@ -1,0 +1,11 @@
+[
+  {"seconds": 0, "text": "just now"},
+  {"seconds": 59, "text": "just now"},
+  {"seconds": 60, "text": "1 min ago"},
+  {"seconds": 3599, "text": "59 min ago"},
+  {"seconds": 3600, "text": "1 h ago"},
+  {"seconds": 86399, "text": "23 h ago"},
+  {"seconds": 86400, "text": "yesterday"},
+  {"seconds": 172799, "text": "yesterday"},
+  {"seconds": 172800, "text": "Mar 3"}
+]

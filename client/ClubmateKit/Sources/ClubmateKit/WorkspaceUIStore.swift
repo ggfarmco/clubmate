@@ -47,6 +47,19 @@ public final class WorkspaceUIStore {
             updateState(ShellKeys.dock, (try? JSONValue.encoding(dock)) ?? .null)
         }
     }
+    public internal(set) var recents = RecentThings() {
+        didSet {
+            guard !restoring, recents != oldValue else { return }
+            updateState(Self.recentsKey, (try? JSONValue.encoding(recents.items)) ?? .null)
+        }
+    }
+    public internal(set) var recentCommands: [String] = [] {
+        didSet {
+            guard !restoring, recentCommands != oldValue else { return }
+            updateState(Self.recentCommandsKey, .array(recentCommands.map(JSONValue.string)))
+        }
+    }
+    @ObservationIgnored public private(set) lazy var paletteNames = makePaletteNames()
     public private(set) var activities: [String: Activity] = [:]
     public private(set) var terminals: [TerminalInstance] = []
     public private(set) var nvims: [NvimInstance]?
@@ -196,7 +209,7 @@ public final class WorkspaceUIStore {
         }
         let client = self.client
         pluginWatch = Task { [weak self] in
-            guard let events = try? await client.busEvents(pattern: [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic, NvimInstances.topic, NvimInstances.closedTopic].joined(separator: ",")) else { return }
+            guard let events = try? await client.busEvents(pattern: [Topic.pluginChanged, AgentsSection.successorTopic, TerminalsSection.instancesTopic, Self.needsTopic, Self.activitiesTopic, NvimInstances.topic, NvimInstances.closedTopic, Self.docShownTopic].joined(separator: ",")) else { return }
             for await event in events {
                 switch event.topic {
                 case AgentsSection.successorTopic: self?.successor(event.payload)
@@ -205,6 +218,7 @@ public final class WorkspaceUIStore {
                 case Self.activitiesTopic: self?.activitiesPublished(event.payload)
                 case NvimInstances.topic: self?.nvimsPublished(event)
                 case NvimInstances.closedTopic: self?.nvimClosed(event.payload)
+                case Self.docShownTopic: self?.docShown(event.payload)
                 default:
                     await self?.refreshSections(generation)
                     await self?.loadTerminals()
@@ -248,6 +262,7 @@ public final class WorkspaceUIStore {
             await self?.loadActivities()
             await self?.loadTerminals()
             await self?.loadNvims()
+            self?.refreshPaletteNames()
             if let pending { _ = await self?.newTerminal(pending) }
         }
     }
@@ -272,7 +287,7 @@ public final class WorkspaceUIStore {
         guard connected, let first = order(self.sections).first?.id else { return }
         let gone = before.subtracting(allSections.map(\.id))
         if gone.contains(screens.front) {
-            pick(first, focus: false)
+            change(ScreenRules.pick(screens, plugin: first, hasTree: SectionSidebar.shows(first, in: self.sections), treeHidden: narrow || isSidebarHidden(first)), focus: false, records: false)
         } else if gone.contains(screens.tree) {
             screens.tree = first
         }
@@ -640,7 +655,7 @@ public final class WorkspaceUIStore {
         userAt = ContinuousClock.now
     }
 
-    private var userActed: Bool {
+    var userActed: Bool {
         userAt.map { ContinuousClock.now - $0 < Self.userWindow } ?? false
     }
 
@@ -657,6 +672,15 @@ public final class WorkspaceUIStore {
 
     public func run(_ invocation: CommandInvocation) async -> Result<JSONValue, ClubmateError> {
         await result { try await self.client.commandRun(id: invocation.id, workspaceID: self.workspaceID, args: invocation.args) }
+    }
+
+    func names(_ kind: PaletteKind) async throws -> [PaletteThing] {
+        try await client.paletteNames(kind, workspaceID: workspaceID)
+    }
+
+    var paletteKinds: Set<PaletteKind> {
+        let plugins = Set((allSections + popupSections).map(\.plugin))
+        return Set(PaletteKind.allCases.filter { plugins.contains($0.plugin) })
     }
 
     private func result(_ call: () async throws -> JSONValue) async -> Result<JSONValue, ClubmateError> {
@@ -935,6 +959,7 @@ public final class WorkspaceUIStore {
         chatWidth = saved["chatWidth"]?.numberValue
         factoryCardWidth = saved["factoryCardWidth"]?.numberValue
         asideWidth = saved["asideWidth"]?.numberValue
+        restoreRecents(from: saved)
         restoring = false
     }
 
@@ -978,10 +1003,12 @@ public final class WorkspaceUIStore {
         change(ScreenRules.pick(screens, plugin: plugin, hasTree: hasTree, treeHidden: (narrow || isSidebarHidden(plugin)) && !(drawer && drawerOpen)), focus: moves, drawer: drawer)
     }
 
-    public func change(_ next: Screens, focus moves: Bool = true, drawer: Bool = false) {
+    public func change(_ next: Screens, focus moves: Bool = true, drawer: Bool = false, records: Bool = true) {
         if next != screens {
+            let left = records ? activity : nil
             let before = screens, session = lastSession
             screens = next
+            if records { record(left: left, came: activity) }
             Interactions.mark("screen")
             measure(from: before, session: session)
         }
@@ -1040,6 +1067,7 @@ public final class WorkspaceUIStore {
 
     func succeed(_ old: String, by new: String) {
         screens = ScreenRules.successor(screens, old: old, new: new)
+        recents.replace(ActivityID.session(old), with: ActivityID.session(new))
         if speedTarget?.shown == ActivityID.session(old) { speedTarget?.shown = ActivityID.session(new) }
     }
 
@@ -1101,10 +1129,10 @@ public final class WorkspaceUIStore {
         activity.flatMap(root(of:)) ?? homeRoot()
     }
 
-    public func pickRow(_ row: String, in plugin: String, activity: String? = nil) {
+    public func pickRow(_ row: String, in plugin: String, activity: String? = nil, step: Bool = false) {
         let target = activity ?? (plugin == AgentsSection.id && AgentsSection.isSession(row) ? ActivityID.session(row) : ActivityID.main(plugin))
         let moves = ActivityID.kind(of: target) != .page || narrow && !row.hasPrefix(SidebarDrawer.groupPrefix)
-        change(ScreenRules.show(screens, activity: target, at: moves ? .main : place), focus: moves, drawer: !moves)
+        change(ScreenRules.show(screens, activity: target, at: moves ? .main : place), focus: moves, drawer: !moves, records: !step)
     }
 
     public func showSession(_ session: String) {
@@ -1164,7 +1192,7 @@ public final class WorkspaceUIStore {
         columnPick = nil
     }
 
-    private func send(select row: String) {
+    func send(select row: String) {
         let event = UIEvent(workspaceId: workspaceID, slot: AgentsSection.sidebarSlot, nodeId: "sessions", action: "select", value: .string(row))
         Task { [weak self] in _ = await self?.send(event) }
     }
@@ -1244,6 +1272,7 @@ public final class WorkspaceUIStore {
             } else {
                 self.screens = ScreenRules.gone(self.screens, ActivityID.session(session))
             }
+            self.recents.remove(ActivityID.session(session))
         }
     }
 

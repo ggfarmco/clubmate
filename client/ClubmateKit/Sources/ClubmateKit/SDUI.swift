@@ -58,6 +58,7 @@ public struct Command: Codable, Sendable, Equatable {
     public let id: String
     public let title: String
     public let plugin: String
+    public let pluginName: String
     public let hidden: Bool
     public let confirm: String
     public let running: Bool
@@ -67,6 +68,7 @@ public struct Command: Codable, Sendable, Equatable {
         id = try container.decode(String.self, forKey: .id)
         title = try container.decode(String.self, forKey: .title)
         plugin = try container.decode(String.self, forKey: .plugin)
+        pluginName = try container.decodeIfPresent(String.self, forKey: .pluginName) ?? ""
         hidden = try container.decode(Bool.self, forKey: .hidden)
         confirm = try container.decodeIfPresent(String.self, forKey: .confirm) ?? ""
         running = try container.decodeIfPresent(Bool.self, forKey: .running) ?? true

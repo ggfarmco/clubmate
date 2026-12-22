@@ -87,7 +87,7 @@ The flag lives in the kernel and outlives the process, so a crash would leave th
 | `awake.state` | app, phone, agents | The state above. |
 | `awake.set {mode, hours?}` | app, phone | `mode` `hours` (with `hours` 1, 2, 4, 8 or 24), `agents`, `on` or `off`. Returns the state. |
 | `awake.toggle` | app (⌥-click on the gourd, ⌥⌘A) | Nothing chosen: `on`; anything chosen: `off`. Returns the state. |
-| `awake.on`, `awake.agents`, `awake.off` | palette | "Keep Mac Awake Until Turned Off", "Keep Mac Awake While Agents Work", "Turn Off Keep Awake". |
+| `awake.on`, `awake.agents`, `awake.off` | palette | "Keep Mac awake until turned off", "Keep Mac awake while agents work", "Turn off Keep Awake"; the right side shows "Keep Awake". |
 | `awake.hold {reason, minutes?, pid?}` | agents | Adds an agent hold in the caller's workspace; returns `{hold, until}`. `reason` at most 80 characters. |
 | `awake.release {hold}` | agents | Ends an agent hold. |
 | `awake.settings-set {battery?, display?, lid?}` | app, phone | Changes the settings; returns the state. |

@@ -45,6 +45,11 @@ func (in *instance) stopNvims() {
 func (in *instance) restart() {
 	in.t.Helper()
 	in.stopNvims()
+	in.relaunch()
+}
+
+func (in *instance) relaunch() {
+	in.t.Helper()
 	out, err := in.script(nil, "relaunch", in.name)
 	require.NoError(in.t, err, string(out))
 	in.eventually("the workspace is shown again", func() bool {

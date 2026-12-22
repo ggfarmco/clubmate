@@ -1960,6 +1960,33 @@
             }
           }
         }
+      },
+      {
+        "id": "backlog.names",
+        "title": "Name backlog tasks",
+        "hidden": true,
+        "readOnly": true,
+        "timeout": 5,
+        "description": "Give the number and title of every task, whatever its status, for the Mac's ⌘K.",
+        "result": {
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "activity": {"type": "string", "description": "What it is: the activity id of its page."},
+                  "number": {"type": "integer", "description": "The number, as in #12."},
+                  "title": {"type": "string", "description": "The name."},
+                  "state": {"type": "string", "description": "Idea, In progress, Not now, Done or Won't do; left out for Todo."},
+                  "at": {"type": "integer", "description": "Last change, Unix seconds."},
+                  "ended": {"type": "boolean", "description": "Done, Not now or Won't do."},
+                  "parked": {"type": "boolean", "description": "Not now or Won't do."}
+                }
+              }
+            }
+          }
+        }
       }
     ]
   }
