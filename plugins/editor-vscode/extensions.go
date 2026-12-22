@@ -137,7 +137,7 @@ func (a *app) importExtensions(ctx context.Context, h *pluginsdk.Host) (importRe
 		})
 	}
 	if errors.Is(err, errServerMissing) {
-		err = errors.New("download the VS Code server first: Settings → VS Code → VS Code server")
+		err = errors.New("download the VS Code server first: Settings › Plugins › VS Code › VS Code server")
 	}
 	a.mu.Lock()
 	a.imp = importStatus{result: &res, err: err}

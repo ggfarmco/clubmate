@@ -111,6 +111,13 @@ public enum AppShortcuts {
             Shortcut("popup.find-close", ["esc"], "Close the find bar", when: "Find bar open"),
             Shortcut("doc.diagram", ["+", "-", "0", "esc"], "Enlarged diagram: zoom in, out, fit, close", when: "Markdown doc"),
         ]),
+        ShortcutGroup(id: "settings", title: "Settings window", shortcuts: [
+            Shortcut("settings.search", ["cmd+f"], "Search the settings, with the last query selected", when: "Settings window"),
+            Shortcut("settings.move", ["up", "down"], "Previous, next page, search result or row", when: "Settings window"),
+            Shortcut("settings.control", ["tab", "shift+tab", "right", "left"], "Next, previous control", when: "Settings window"),
+            Shortcut("settings.run", ["return", "space"], "Open the search result, or use the control", when: "Settings window"),
+            Shortcut("settings.leave", ["esc"], "Clear the search, or go back to the page list", when: "Settings window"),
+        ]),
         ShortcutGroup(id: "lists", title: "Lists, palette and pickers", shortcuts: [
             Shortcut("lists.move", ["up", "down"], "Move the selection"),
             Shortcut("lists.move-ctrl", ["ctrl+j", "ctrl+n", "ctrl+k", "ctrl+p"], "Move the selection down, up", when: "Text field"),

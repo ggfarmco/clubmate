@@ -9,19 +9,26 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.theme) private var theme
-    @State private var page = SettingsPage.initial
     @State private var plugins = SettingsPlugins()
     @State private var titlebar: CGFloat = 32
+    @FocusState private var searchFocused: Bool
+
+    private var navigator: SettingsNavigator { app.settingsNavigator }
 
     var body: some View {
+        let facts = SettingsNativeFacts(app: app, settings: settings, plugins: plugins, mac: thisMac)
+        let groups = navigator.searching ? SettingsSearch.results(navigator.query, in: facts.entries) : []
+        let _ = navigator.hits = groups.flatMap(\.hits)
+        let _ = navigator.topics = plugins.topics
         Color.clear
             .frame(width: SettingsMetrics.window.width, height: SettingsMetrics.window.height - titlebar)
             .overlay {
                 HStack(spacing: 0) {
-                    SettingsSidebar(page: $page, plugins: plugins, mac: thisMac)
-                    detail
+                    SettingsSidebar(plugins: plugins, mac: thisMac, searchFocused: $searchFocused)
+                    detail(groups, facts)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .background(theme.background)
+                        .eventBanner()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea()
@@ -29,6 +36,8 @@ struct SettingsView: View {
         .font(theme.ui)
         .foregroundStyle(theme.foreground)
         .tint(theme.accentInk)
+        .environment(navigator)
+        .environment(\.nativeSettings, facts.state)
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .background(WindowObserver { } onAttach: { [surface = NSColor(theme.surface1), dark = theme.isDark] window in
@@ -38,18 +47,17 @@ struct SettingsView: View {
             let inset = window.frame.height - window.contentLayoutRect.height
             if inset > 0, inset != titlebar { Task { @MainActor in titlebar = inset } }
         } onClose: { })
-        .onAppear { if page == .general { page = .initial } }
-        .onChange(of: app.settingsRequest, initial: true) { _, request in
-            guard let request else { return }
-            page = request
-            app.settingsRequest = nil
-        }
+        .keyMonitor(active: true, fallback: true, handle: handle)
+        .onChange(of: navigator.finds) { _, _ in selectSearch() }
+        .onChange(of: navigator.arrivals) { _, _ in searchFocused = false }
         .task(id: SettingsFollowKey(client: app.supervisor.client.map(ObjectIdentifier.init), active: appearsActive)) {
             await plugins.follow(app.supervisor.client, active: appearsActive)
         }
         .task(id: SettingsFollowKey(client: app.supervisor.client.map(ObjectIdentifier.init), active: appearsActive)) {
             guard appearsActive else { return }
-            await app.remoteDevices.load()
+            async let devices: Void = app.remoteDevices.load()
+            async let claude: Void = app.claude.refresh()
+            _ = await (devices, claude)
         }
     }
 
@@ -57,70 +65,126 @@ struct SettingsView: View {
         ThisMacIdentity(model: app.remoteDevices, remote: plugins.list?.first { $0.id == ThisMacIdentity.plugin }, loaded: plugins.list != nil)
     }
 
-    @ViewBuilder private var detail: some View {
-        switch page {
-        case .general:
-            VStack(spacing: 0) {
-                SettingsPageHeader(title: "General") {
-                    Image(systemName: "gearshape").foregroundStyle(theme.muted)
-                }
-                GeneralSettings(settings: settings, plugins: plugins)
-            }
-            .eventBanner()
-        case .thisMac:
-            ThisMacSettings(mac: thisMac, model: app.remoteDevices) { page = $0 }
-                .eventBanner()
-        case .shortcuts:
-            ShortcutsSettings(plugins: plugins)
-        case .plugin(let id):
-            if let plugin = plugins.list?.first(where: { $0.id == id }) {
-                PluginSettingsPage(plugin: plugin, plugins: plugins, settings: settings, mac: thisMac) { page = $0 }
-                    .eventBanner()
-                    .id(id)
-            } else if let error = plugins.error {
-                SettingsNotice(text: error)
-            } else if plugins.list == nil {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                SettingsNotice(text: "No plugin “\(id)”")
-            }
+    @ViewBuilder private func detail(_ groups: [SettingsHitGroup], _ facts: SettingsNativeFacts) -> some View {
+        if navigator.searching {
+            SettingsResults(groups: groups)
+        } else {
+            page(facts).id(navigator.page)
         }
+    }
+
+    @ViewBuilder private func page(_ facts: SettingsNativeFacts) -> some View {
+        switch navigator.page {
+        case .thisMac: ThisMacSettings(mac: thisMac, model: app.remoteDevices)
+        case .agents: TopicPage(page: .agents, plugins: plugins) { ClaudeCodeSettings() }
+        case .voice: TopicPage(page: .voice, plugins: plugins) { EmptyView() }
+        case .awake: TopicPage(page: .awake, plugins: plugins) { EmptyView() }
+        case .secrets: TopicPage(page: .secrets, plugins: plugins) { EmptyView() }
+        case .code: CodeSettings(plugins: plugins)
+        case .text: TextSettings(settings: settings, facts: facts)
+        case .phone: DevicesSettings(model: app.remoteDevices, plugins: plugins)
+        case .shortcuts: ShortcutsSettings(plugins: plugins)
+        case .plugins: PluginsSettings(plugins: plugins)
+        }
+    }
+
+    private func selectSearch() {
+        searchFocused = true
+        Task { (NSApp.keyWindow?.firstResponder as? NSTextView)?.selectAll(nil) }
+    }
+
+    private func handle(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if flags == .command, event.keyCode == 3 {
+            guard !ShortcutOverrides.shared.recording else { return false }
+            navigator.find()
+            return true
+        }
+        guard flags.isEmpty || flags == .shift && event.keyCode == 48 else { return false }
+        let window = event.window
+        if let text = window?.firstResponder as? NSTextView {
+            if text.hasMarkedText() { return false }
+            if searchFocused { return handleSearch(event, window: window) }
+            guard navigator.fieldFocused, event.keyCode == 48 || event.keyCode == 53 else { return false }
+            window?.makeFirstResponder(nil)
+            if event.keyCode == 48 { navigator.stepControl(flags == .shift ? -1 : 1) }
+            return true
+        }
+        if navigator.searching { return handleSearch(event, window: window) }
+        if navigator.showsPluginPage { return handlePlugin(event, flags, window) }
+        switch event.keyCode {
+        case 125: arrow(1)
+        case 126: arrow(-1)
+        case 48: navigator.stepControl(flags == .shift ? -1 : 1)
+        case 124: navigator.stepControl(1)
+        case 123 where navigator.focus != nil: navigator.stepControl(-1)
+        case 36 where navigator.focus != nil, 76 where navigator.focus != nil, 49 where navigator.focus != nil: navigator.activate()
+        case 53 where navigator.focus != nil: navigator.blur()
+        default: return false
+        }
+        return true
+    }
+
+    private func handlePlugin(_ event: NSEvent, _ flags: NSEvent.ModifierFlags, _ window: NSWindow?) -> Bool {
+        switch event.keyCode {
+        case 125, 126:
+            if !navigator.insidePlugin { navigator.stepPage(event.keyCode == 125 ? 1 : -1) }
+        case 48 where !navigator.insidePlugin && flags != .shift, 124 where !navigator.insidePlugin:
+            navigator.enterPlugin { window?.selectNextKeyView(nil) }
+        case 53 where navigator.insidePlugin, 123 where navigator.insidePlugin:
+            navigator.leavePlugin()
+        default: return false
+        }
+        return true
+    }
+
+    private func arrow(_ step: Int) {
+        if navigator.focus == nil { return navigator.stepPage(step) }
+        if !navigator.adjust(step) { navigator.stepRow(step) }
+    }
+
+    private func handleSearch(_ event: NSEvent, window: NSWindow?) -> Bool {
+        switch event.keyCode {
+        case 125: navigator.moveCursor(1)
+        case 126: navigator.moveCursor(-1)
+        case 36, 76:
+            guard !navigator.hits.isEmpty else { return true }
+            window?.makeFirstResponder(nil)
+            navigator.openHit()
+        case 53:
+            navigator.leaveSearch()
+            window?.makeFirstResponder(nil)
+        default: return false
+        }
+        return true
     }
 }
 
 private struct SettingsSidebar: View {
-    @Binding var page: SettingsPage
     let plugins: SettingsPlugins
     let mac: ThisMacIdentity
+    var searchFocused: FocusState<Bool>.Binding
 
+    @Environment(SettingsNavigator.self) private var navigator
     @Environment(\.theme) private var theme
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: SettingsMetrics.header)
-            ThisMacSidebarRow(mac: mac, selected: page == .thisMac) { page = .thisMac }
-                .padding(.bottom, 6)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    SettingsSidebarRow(title: "General", icon: "gearshape", selected: page == .general) { page = .general }
-                    SettingsSidebarRow(title: "Shortcuts", icon: "command", selected: page == .shortcuts) { page = .shortcuts }
-                    Text("Plugins")
-                        .font(theme.uiSmall)
-                        .foregroundStyle(theme.muted)
-                        .padding(.horizontal, 8)
-                        .frame(height: 22, alignment: .bottomLeading)
-                        .padding(.top, 4)
-                    ForEach(plugins.sorted) { plugin in
-                        PluginSidebarRow(plugin: plugin, icon: plugins.icon(plugin.id), selected: page == .plugin(plugin.id)) { page = .plugin(plugin.id) }
-                    }
-                }
+        VStack(alignment: .leading, spacing: 2) {
+            Color.clear.frame(height: SettingsMetrics.titlebar)
+            search
+                .padding(.bottom, theme.spacing.m)
+            ThisMacSidebarRow(mac: mac, selected: selected(.thisMac), idle: idle) { navigator.show(.thisMac) }
+                .padding(.bottom, theme.spacing.s)
+            ForEach(plugins.topics, id: \.self) { page in
+                row(page, mark: plugins.mark(page))
             }
-            .scrollIndicators(.never)
+            row(.plugins, mark: plugins.mark(.plugins))
+                .padding(.top, theme.spacing.l)
         }
-        .padding(.horizontal, 8)
-        .padding(.bottom, 8)
-        .frame(width: SettingsMetrics.sidebar)
+        .padding(.horizontal, theme.spacing.l)
+        .padding(.bottom, theme.spacing.l)
+        .frame(width: SettingsMetrics.sidebar(theme))
         .frame(maxHeight: .infinity, alignment: .top)
         .background(theme.surface1)
         .overlay(alignment: .trailing) {
@@ -129,99 +193,292 @@ private struct SettingsSidebar: View {
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
-        .onKeyPress(.upArrow) { step(-1) }
-        .onKeyPress(.downArrow) { step(1) }
         .onAppear { focused = true }
+        .onFocusPending(navigator.router) {
+            if navigator.router.take(SettingsNavigator.sidebarSlot) { focused = true }
+        }
     }
 
-    private var order: [SettingsPage] {
-        [.thisMac, .general, .shortcuts] + plugins.sorted.map { .plugin($0.id) }
+    private var idle: Bool { navigator.focus != nil || navigator.insidePlugin }
+
+    private func selected(_ page: SettingsPage) -> Bool {
+        navigator.page == page && !navigator.searching
     }
 
-    private func step(_ delta: Int) -> KeyPress.Result {
-        guard let index = order.firstIndex(of: page) else { return .ignored }
-        let next = index + delta
-        guard order.indices.contains(next) else { return .handled }
-        page = order[next]
-        return .handled
+    private func row(_ page: SettingsPage, mark: SettingsPlugins.Mark?) -> some View {
+        SettingsSidebarRow(page: page, mark: mark, selected: selected(page), idle: idle) { navigator.show(page) }
+    }
+
+    private var search: some View {
+        @Bindable var navigator = navigator
+        return HStack(spacing: theme.spacing.m) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(theme.muted)
+            TextField("Search settings", text: $navigator.query, prompt: Text("Search").foregroundStyle(theme.muted))
+                .textFieldStyle(.plain)
+                .focused(searchFocused)
+            if !navigator.query.isEmpty {
+                Button {
+                    navigator.leaveSearch()
+                } label: {
+                    Image(systemName: "xmark").foregroundStyle(theme.muted).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .help("Clear (⎋)")
+            } else if !searchFocused.wrappedValue {
+                KeyCapLabel(label: "⌘F")
+            }
+        }
+        .font(theme.ui)
+        .padding(theme.spacing.field)
+        .frame(height: theme.control + 2)
+        .fieldChrome(focused: searchFocused.wrappedValue)
+        .testNode("settings.search", role: "field", label: navigator.query)
     }
 }
 
-struct SettingsSidebarRow<Trailing: View>: View {
-    let title: String
-    let icon: String
-    var muted = false
+private struct SettingsSidebarRow: View {
+    let page: SettingsPage
+    let mark: SettingsPlugins.Mark?
     let selected: Bool
+    let idle: Bool
     let action: () -> Void
-    @ViewBuilder let trailing: Trailing
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                SymbolIcon(name: icon, size: 14)
+            HStack(spacing: theme.spacing.l) {
+                SymbolIcon(name: page.icon, size: theme.uiSize + 2)
                     .foregroundStyle(selected ? theme.foreground : theme.muted)
-                    .frame(width: 16)
-                Text(title)
-                    .foregroundStyle(muted && !selected ? theme.text2 : theme.foreground)
+                    .frame(width: theme.uiSize + 4)
+                Text(page.title)
+                    .foregroundStyle(theme.foreground)
                     .lineLimit(1)
                     .truncationMode(.label)
                     .layoutPriority(1)
-                Spacer(minLength: 4)
-                trailing
+                Spacer(minLength: theme.spacing.s)
+                if let mark { SettingsMark(mark: mark).fixedSize() }
             }
             .font(theme.ui)
-            .padding(.horizontal, 8)
-            .frame(height: max(24, theme.rowHeight))
-            .background(SettingsSelection(selected: selected, hovering: hovering, radius: 5))
+            .padding(.horizontal, theme.spacing.l)
+            .frame(height: theme.uiSize * 2 + 6)
+            .background(SettingsSelection(selected: selected, hovering: hovering, idle: idle, radius: theme.radius.m))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .focusable(false)
         .onHover { hovering = $0 }
-        .help(title)
+        .help(mark?.help ?? page.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .testNode("settings.sidebar.\(page.rawValue)", role: "row", label: [page.title, mark?.text, selected ? "selected" : nil].compactMap(\.self).joined(separator: " · "))
     }
 }
 
-extension SettingsSidebarRow where Trailing == EmptyView {
-    init(title: String, icon: String, selected: Bool, action: @escaping () -> Void) {
-        self.init(title: title, icon: icon, selected: selected, action: action) { EmptyView() }
+struct SettingsMark: View {
+    let mark: SettingsPlugins.Mark
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        switch mark.kind {
+        case .failed: BadgeLabel(text: mark.text, tone: theme.dangerInk)
+        case .restarting: Text(mark.text).font(theme.uiSmall).foregroundStyle(theme.warningInk).lineLimit(1)
+        case .off: Text(mark.text).font(theme.uiSmall).foregroundStyle(theme.muted)
+        }
     }
 }
 
 struct SettingsSelection: View {
     let selected: Bool
     let hovering: Bool
+    var idle = false
     let radius: CGFloat
 
     @Environment(\.theme) private var theme
 
     var body: some View {
         RoundedRectangle(cornerRadius: radius)
-            .fill(selected ? theme.selected : hovering ? theme.hover : .clear)
+            .fill(selected ? idle ? theme.selectedIdle : theme.selected : hovering ? theme.hover : .clear)
             .overlay(alignment: .leading) {
-                if selected {
+                if selected, !idle {
                     RoundedRectangle(cornerRadius: 1)
                         .fill(theme.accent)
                         .frame(width: 2)
-                        .padding(.vertical, 5)
+                        .padding(.vertical, 6)
                 }
             }
     }
 }
 
-extension SettingsPage {
-    static var initial: SettingsPage {
+private struct SettingsResults: View {
+    let groups: [SettingsHitGroup]
+
+    @Environment(SettingsNavigator.self) private var navigator
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let selected = navigator.hits.indices.contains(navigator.cursor) ? navigator.hits[navigator.cursor].id : nil
+        VStack(spacing: 0) {
+            SettingsPageHeader(title: "Search results") {
+                HStack(spacing: theme.spacing.xl) {
+                    hint("↑↓", "select")
+                    hint("↩", "open")
+                    hint("⎋", "clear")
+                }
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if groups.isEmpty {
+                            Text("No setting matches “\(navigator.query.trimmingCharacters(in: .whitespaces))”.")
+                                .foregroundStyle(theme.text2)
+                                .padding(.horizontal, SettingsMetrics.inset)
+                                .testNode("settings.no-results", role: "text", label: "No setting matches")
+                        }
+                        ForEach(groups) { group in
+                            label(group)
+                            ForEach(group.hits) { hit in
+                                SettingsHitRow(hit: hit, words: SettingsSearch.words(navigator.query), selected: hit.id == selected) { navigator.land(hit.entry) }
+                                    .id(hit.id)
+                            }
+                            if group.more > 0 { more(group.more) }
+                        }
+                    }
+                    .padding(SettingsMetrics.page)
+                }
+                .clipped()
+                .onChange(of: selected) { _, id in if let id { proxy.scrollTo(id) } }
+            }
+        }
+    }
+
+    private func hint(_ key: String, _ text: String) -> some View {
+        HStack(spacing: theme.spacing.s) {
+            KeyCapLabel(label: key)
+            Text(text).font(theme.uiSmall).foregroundStyle(theme.muted)
+        }
+        .fixedSize()
+    }
+
+    private func label(_ group: SettingsHitGroup) -> some View {
+        HStack(spacing: theme.spacing.m) {
+            SymbolIcon(name: group.page.icon, size: theme.uiSize)
+            SettingsHitText.mark(group.title, words: SettingsSearch.words(navigator.query), ink: theme.accentInk).lineLimit(1)
+        }
+        .font(theme.uiSmall)
+        .foregroundStyle(theme.muted)
+        .padding(.horizontal, SettingsMetrics.inset)
+        .padding(.top, theme.spacing.xl)
+        .padding(.bottom, theme.spacing.s)
+        .testNode("settings.results.\(group.id)", role: "text", label: group.title)
+    }
+
+    private func more(_ count: Int) -> some View {
+        Button { navigator.showShortcuts(matching: navigator.query) } label: {
+            Text("\(count) more in Shortcuts")
+                .underline(color: theme.borderStrong)
+                .font(theme.uiSmall)
+                .foregroundStyle(theme.text2)
+                .padding(.horizontal, SettingsMetrics.inset)
+                .frame(minHeight: theme.control)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+    }
+}
+
+private struct SettingsHitRow: View {
+    let hit: SettingsHit
+    let words: [String]
+    let selected: Bool
+    let open: () -> Void
+
+    @State private var hovering = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: theme.spacing.l) {
+                    marked(hit.entry.title)
+                        .foregroundStyle(theme.foreground)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    Spacer(minLength: theme.spacing.l)
+                    Text(hit.entry.value)
+                        .foregroundStyle(theme.text2)
+                        .lineLimit(1)
+                        .truncationMode(.label)
+                    if selected { KeyCapLabel(label: "↩") }
+                }
+                .frame(minHeight: theme.control)
+                if let option = hit.option {
+                    marked("Choice: \(option)").font(theme.uiSmall).foregroundStyle(theme.muted)
+                } else if !hit.entry.caption.isEmpty {
+                    marked(hit.entry.caption)
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(theme.ui)
+            .padding(.horizontal, SettingsMetrics.inset)
+            .padding(.vertical, theme.spacing.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(SettingsSelection(selected: selected, hovering: hovering, radius: theme.radius.m))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .testNode("settings.hit.\(hit.id)", role: "row", label: selected ? "\(hit.entry.title) · selected" : hit.entry.title)
+    }
+
+    private func marked(_ text: String) -> Text {
+        SettingsHitText.mark(text, words: words, ink: theme.accentInk)
+    }
+}
+
+private enum SettingsHitText {
+    static func mark(_ text: String, words: [String], ink: Color) -> Text {
+        var out = AttributedString(text)
+        for word in words {
+            for range in text.ranges(of: word, options: .caseInsensitive) {
+                guard let marked = Range(range, in: out) else { continue }
+                out[marked].foregroundColor = ink
+                out[marked].inlinePresentationIntent = .stronglyEmphasized
+            }
+        }
+        return Text(out)
+    }
+}
+
+private extension String {
+    func ranges(of word: String, options: CompareOptions) -> [Range<String.Index>] {
+        var found: [Range<String.Index>] = []
+        var from = startIndex
+        while let range = range(of: word, options: options, range: from..<endIndex), !range.isEmpty {
+            found.append(range)
+            from = range.upperBound
+        }
+        return found
+    }
+}
+
+extension SettingsRequest {
+    static var initial: SettingsRequest {
         #if DEBUG
-        if DevicesPreview.state == "settings" { return .plugin("remote") }
+        if DevicesPreview.state == "settings" { return SettingsRequest(.phone) }
         let arguments = CommandLine.arguments
-        guard let index = arguments.firstIndex(of: "--settings-tab"), arguments.indices.contains(index + 1) else { return .general }
-        return SettingsPage(argument: arguments[index + 1])
+        guard let index = arguments.firstIndex(of: "--settings-tab"), arguments.indices.contains(index + 1) else { return SettingsRequest(.agents) }
+        return SettingsRequest(argument: arguments[index + 1])
         #else
-        .general
+        SettingsRequest(.agents)
         #endif
     }
 }
@@ -241,184 +498,6 @@ struct SettingsNotice: View {
             .font(theme.ui)
             .foregroundStyle(theme.text2)
             .textSelection(.enabled)
-            .padding()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-private struct GeneralSettings: View {
-    @Bindable var settings: AppSettings
-    let plugins: SettingsPlugins
-
-    @Environment(AppModel.self) private var app
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        SettingsPageBody {
-            SettingsGroup(title: "Appearance") {
-                SettingsRow(title: "Interface font", detail: interfaceFontDetail) {
-                    FontFamilyPicker(selection: interfaceFamily, inherited: nil, probe: "font.interface")
-                }
-                SettingsRow(title: "Fallback", detail: fallbackDetail) {
-                    FontFamilyPicker(selection: fallbackFamily, inherited: nil, builtIn: FontFamilyPicker.builtInFallback, specials: [], probe: "font.fallback")
-                        .disabled(!FontFamilyPicker.needsFallback(settings.interfaceFontFamily))
-                    if FontFamilyPicker.isMissing(settings.interfaceFallbackFamily) {
-                        Button("Use built in") { settings.interfaceFallbackFamily = "" }
-                            .buttonStyle(SettingsButtonStyle(kind: .ghost))
-                    }
-                }
-                SettingsRow(title: "Preview") {
-                    Text(FontFamilyPicker.preview)
-                        .font(theme.ui)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(FontFamilyPicker.preview)
-                }
-                SettingsStepper(title: "Font size", detail: "⌘+ in a pane sets that plugin's own size.", value: $settings.interfaceFontSize, range: AppSettings.interfaceFontRange)
-                SettingsRow(title: "Sidebar side") {
-                    SettingsSegmented(title: "Sidebar side", selection: $settings.sidebarSide, options: SidebarSide.allCases.map { ($0, $0.rawValue.capitalized) })
-                }
-                SettingsRow(title: "Plugin fonts", detail: overridesDetail) {
-                    Text(overrides)
-                        .foregroundStyle(theme.text2)
-                        .lineLimit(1)
-                    if settings.paneFontOverrideCount > 0 {
-                        Button("Reset all") { settings.resetPaneFonts() }
-                            .buttonStyle(SettingsButtonStyle())
-                    }
-                }
-            }
-            SettingsGroup(title: "Typing") {
-                SpellingSettings(settings: settings)
-            }
-            if app.notifications.systemOff {
-                SettingsGroup(title: "Notifications") {
-                    SettingsRow(title: "Notifications", detail: "Clubmate can't show banners until you allow them.") {
-                        Text("Off in System Settings")
-                            .foregroundStyle(theme.text2)
-                        Button("Open System Settings…") { app.notifications.openSystemSettings() }
-                            .buttonStyle(SettingsButtonStyle())
-                    }
-                }
-            }
-            if let state = app.editors.state {
-                EditorsSettings(state: state, plugins: plugins)
-            }
-        }
-    }
-
-    private var interfaceFontDetail: String {
-        let base = "Sidebars, lists, forms and chats. Code, commands and diffs use the Terminals font"
-        return FontFamilyPicker.terminalFamily == nil ? base + " (unset: \(BundledFonts.mono), built in)." : base + "."
-    }
-
-    private var fallbackDetail: String {
-        FontFamilyPicker.fallbackDetail(settings.interfaceFallbackFamily, family: settings.interfaceFontFamily)
-    }
-
-    private var fallbackFamily: Binding<String?> {
-        Binding { settings.interfaceFallbackFamily.isEmpty ? nil : settings.interfaceFallbackFamily } set: { settings.interfaceFallbackFamily = $0 ?? "" }
-    }
-
-    private var interfaceFamily: Binding<String?> {
-        Binding { settings.interfaceFontFamily } set: { settings.interfaceFontFamily = $0 ?? FontFamily.terminal }
-    }
-
-    private var overrides: String {
-        switch settings.paneFontOverrideCount {
-        case 0: "All plugins use the interface font"
-        case 1: "1 plugin has its own font or size"
-        case let count: "\(count) plugins have their own font or size"
-        }
-    }
-
-    private var overridesDetail: String {
-        settings.paneFontOverrideCount == 0 ? "A plugin's page can set its own; Reset all shows up here when one does." : "Reset all makes every plugin follow the interface font again."
-    }
-}
-
-private struct EditorsSettings: View {
-    let state: EditorState
-    let plugins: SettingsPlugins
-
-    @Environment(AppModel.self) private var app
-    @Environment(EventBanner.self) private var banner: EventBanner?
-
-    var body: some View {
-        SettingsGroup(title: "Editors") {
-            SettingsToggle(title: "Neovim", detail: "Built in. Opens files, and reviews diffs with line comments.", isOn: enabled(EditorState.neovim))
-            if state.importRow {
-                SettingsRow(title: "Neovim config", detail: "Brings your keys and plugins in. An agent does it in a session you can watch.") {
-                    Button("Import ~/.config/nvim…", action: importConfig)
-                        .buttonStyle(SettingsButtonStyle())
-                }
-            }
-            SettingsToggle(title: "VS Code", detail: "Uses VS Code on this Mac and Microsoft's VS Code Server (about 600 MB, once).", isOn: enabled(EditorState.vscode))
-            if let editors = plugins.editors, editors.enabled.count > 1 {
-                SettingsRow(title: "Default editor", detail: "Files you open from a chat, a link or the palette open here.") {
-                    SettingsPicker(title: "Default editor", selection: defaultEditor(editors), options: editors.enabled.map { ($0.plugin, $0.name) })
-                }
-            }
-            if !state.caption.isEmpty {
-                SettingsCaption(state.caption)
-                    .padding(.leading, SettingsMetrics.labelColumn + SettingsMetrics.labelGap)
-            }
-        }
-    }
-
-    private func enabled(_ plugin: String) -> Binding<Bool> {
-        Binding { [plugins, state] in plugins.switching[plugin] ?? state.isOn(plugin) } set: { [plugins, app, banner] on in
-            Task {
-                if let error = await plugins.setEnabled(plugin, on) { banner?.show(error) }
-                await app.editors.load()
-            }
-        }
-    }
-
-    private func defaultEditor(_ editors: CapabilityProviders) -> Binding<String> {
-        Binding { editors.default } set: { [plugins, banner] plugin in
-            Task {
-                if let error = await plugins.setDefaultEditor(plugin) { banner?.show(error) }
-            }
-        }
-    }
-
-    private func importConfig() {
-        guard let workspace = app.windows.activeWorkspace, let client = app.supervisor.client else {
-            banner?.show("Open a workspace first: the import runs as an agent session there.")
-            return
-        }
-        Task { [banner] in
-            do {
-                _ = try await client.commandRun(id: EditorState.importCommand, workspaceID: workspace)
-            } catch {
-                banner?.show(error.localizedDescription)
-            }
-        }
-    }
-}
-
-func settingsPoints(_ size: Double) -> String {
-    "\(size.formatted()) pt"
-}
-
-private struct SpellingSettings: View {
-    @Bindable var settings: AppSettings
-
-    @State private var text = ""
-
-    var body: some View {
-        SettingsRow(title: "Autocorrect keeps", detail: "Words autocorrect never replaces in Clubmate text fields, \(SpellingWords.builtIn.count) dev words built in. Ignore Spelling in a field's menu adds a word here.") {
-            SettingsTextField(title: "Autocorrect keeps", text: $text, prompt: "Your words, comma separated", width: 280, commit: commit)
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("settings.spellingWords")
-                .onChange(of: settings.spellingWords, initial: true) { text = settings.spellingWords.joined(separator: ", ") }
-        }
-    }
-
-    private func commit() {
-        let words = SpellingWords.parse(text)
-        if words != settings.spellingWords { settings.spellingWords = words }
-        text = words.joined(separator: ", ")
+            .padding(.horizontal, SettingsMetrics.inset)
     }
 }

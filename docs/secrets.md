@@ -36,7 +36,7 @@ A secret has a name (upper case letters, digits and `_`, 2 to 64 characters), a 
 
 ## Settings page
 
-Settings → Secrets is where the user adds, changes and deletes secrets (`secrets.settings`, drawn by the plugin). An event from an agent session, another plugin or the phone is refused.
+Settings › Secrets is where the user adds, changes and deletes secrets (`secrets.settings`, drawn by the plugin). An event from an agent session, another plugin or the phone is refused.
 
 - **Secrets:** each secret with its kind, programs, workspaces, policy and last use. ↩ or a click opens Edit; the row menu has Edit…, Show in Audit and Delete….
 - **Needs you** and **Jobs with a grant** are about [jobs that run by themselves](#jobs-that-run-by-themselves).
@@ -62,7 +62,7 @@ Settings → Secrets is where the user adds, changes and deletes secrets (`secre
 
 User only means: a call from an agent session, from another plugin or from the phone is refused.
 
-**The ElevenLabs key.** In a release build the plugin copies the key of Settings → Voice (Keychain item `Clubmate voice key`) to the secret `ELEVENLABS_API_KEY` once; the old item stays. The voice plugin is the only plugin that reads a value (`secrets.fetch`, this name only, each read in the audit log), and it may set and delete this one secret, since its Settings page has the field.
+**The ElevenLabs key.** In a release build the plugin copies the key of Settings › Voice (Keychain item `Clubmate voice key`) to the secret `ELEVENLABS_API_KEY` once; the old item stays. The voice plugin is the only plugin that reads a value (`secrets.fetch`, this name only, each read in the audit log), and it may set and delete this one secret, since its Settings page has the field.
 
 `secrets.changed {values}` goes out at start and after each change; `values` is how many stored values can be masked. The other events are in § Hooks.
 

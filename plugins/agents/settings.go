@@ -8,7 +8,10 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -26,7 +29,18 @@ const (
 	afkOff      = "off"
 
 	settingsSlot = "agents.settings"
-	finishHint   = "Default for new sessions; change it per session in the composer options. Merge runs the tests, merges into main and removes the worktree."
+
+	finishAskHint   = "In new sessions, Clubmate asks before it commits your changes."
+	finishMergeHint = "After tests pass, the agent merges without asking and removes its worktree."
+
+	automaticID     = "automatic"
+	automaticTitle  = "Automatic actions"
+	limitsID        = "limits"
+	limitsTitle     = "Resource limits"
+	summaryOff      = "Off"
+	summaryKinds    = 3
+	summaryKindsFmt = "up to %s"
+	summaryWaitFmt  = "%d min max wait"
 )
 
 var afkValues = map[string]bool{afkOn: true, "true": true, afkOff: false, "false": false}
@@ -217,20 +231,67 @@ func (a *app) renderSettings(ctx context.Context) error {
 	}
 	closeOptions, closeValue := a.closeAfterOptions()
 	limitOptions, limitValue := handoffLimitOptions(a.contextLimit())
-	rows := []sdui.Node{
-		sdui.SettingRow("When a task is done", finishHint, sdui.WithAction(sdui.Select(finishID, options, a.finishDefault(ctx)), finishID)),
-		sdui.SettingRow("Close finished sessions after", closeAfterHint, sdui.WithAction(sdui.Select(closeAfterID, closeOptions, closeValue), closeAfterID)),
-		sdui.SettingRow("Plain language", plainHint, sdui.WithAction(sdui.Toggle(plainID, a.plainEnabled(ctx)), plainID)),
+	finish := a.finishDefault(ctx)
+	finishHint := finishAskHint
+	if finish == finishMerge {
+		finishHint = finishMergeHint
+	}
+	ahead, self, hasSelf := a.aheadEnabled(ctx), a.selfEnabled(ctx), a.self.prompt() != "" || len(a.self.skills()) > 0
+	automatic := []sdui.Node{
 		sdui.SettingRow("Hand off over", handoffHint(a.contextLimit()), sdui.WithAction(sdui.Select(handoffLimitID, limitOptions, limitValue), handoffLimitID)),
-		sdui.SettingRow("Review the next landing ahead", aheadHint, sdui.WithAction(sdui.Toggle(aheadID, a.aheadEnabled(ctx)), aheadID)),
-		sdui.SettingRow("Self-improvement", selfHint, sdui.WithAction(sdui.Toggle(selfEnabledID, a.selfEnabled(ctx)), selfEnabledID)),
+		sdui.SettingRow("Review the next landing ahead", aheadHint, sdui.WithAction(sdui.Toggle(aheadID, ahead), aheadID)),
+		sdui.SettingRow("Self-improvement", selfHint, sdui.WithAction(sdui.Toggle(selfEnabledID, self), selfEnabledID)),
 	}
-	rows = append(rows, a.slotSettingsRows()...)
-	if a.self.prompt() != "" || len(a.self.skills()) > 0 {
-		rows = append(rows, sdui.SettingRow("The agent's prompt and skills", "", sdui.WithVariant(sdui.WithConfirm(sdui.Button(selfResetID, "Reset", ""), selfResetConfirm), sdui.VariantDanger)))
+	if hasSelf {
+		automatic = append(automatic, sdui.SettingRow("The agent's prompt and skills", "", sdui.WithVariant(sdui.WithConfirm(sdui.Button(selfResetID, "Reset", ""), selfResetConfirm), sdui.VariantDanger)))
 	}
-	_, err := a.host.Render(ctx, "", settingsSlot, sdui.VStack(rows...))
+	slots := a.slotsSnapshot()
+	page := []sdui.Node{
+		sdui.SettingsMain(
+			sdui.SettingRow("When a task is done", finishHint, sdui.WithAction(sdui.WithSegmented(sdui.Select(finishID, options, finish)), finishID)),
+			sdui.SettingRow("Close finished sessions after", closeAfterHint, sdui.WithAction(sdui.Select(closeAfterID, closeOptions, closeValue), closeAfterID)),
+			sdui.SettingRow("Plain language", plainHint, sdui.WithAction(sdui.Toggle(plainID, a.plainEnabled(ctx)), plainID)),
+		),
+		sdui.SettingsGroup(automaticID, automaticTitle, automaticSummary(a.contextLimit(), ahead, self), automatic...),
+		sdui.SettingsGroup(limitsID, limitsTitle, limitsSummary(slots), a.slotSettingsRows(slots)...),
+	}
+	if sheet, open := a.slotSheet(slots); open && slots.Enabled {
+		page = append(page, sheet)
+	}
+	_, err := a.host.Render(ctx, "", settingsSlot, sdui.VStack(page...))
 	return err
+}
+
+func automaticSummary(limit int, ahead, self bool) string {
+	var on []string
+	if limit >= 0 {
+		on = append(on, "Handoff at "+kTokens(limit)+" tokens")
+	}
+	if ahead {
+		on = append(on, "Review ahead")
+	}
+	if self {
+		on = append(on, "Self-improvement")
+	}
+	return cmp.Or(strings.Join(on, " · "), summaryOff)
+}
+
+func limitsSummary(v slotsView) string {
+	if !v.Enabled {
+		return summaryOff
+	}
+	wait := fmt.Sprintf(summaryWaitFmt, time.Duration(v.MaxWait)/time.Minute)
+	if len(v.Kinds) == 0 {
+		return wait
+	}
+	kinds := make([]string, 0, summaryKinds+1)
+	for _, k := range v.Kinds[:min(len(v.Kinds), summaryKinds)] {
+		kinds = append(kinds, strconv.Itoa(k.Max)+" "+strings.ToLower(k.Label))
+	}
+	if more := len(v.Kinds) - summaryKinds; more > 0 {
+		kinds = append(kinds, "+"+strconv.Itoa(more))
+	}
+	return fmt.Sprintf(summaryKindsFmt, strings.Join(kinds, ", ")) + " · " + wait
 }
 
 func (a *app) settingsEvent(ctx context.Context, ev pluginsdk.UIEvent) error {

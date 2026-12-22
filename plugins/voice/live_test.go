@@ -286,7 +286,7 @@ func TestPickedHeadsetMicrophoneTurnsBargeInOnForSpeakersAndSurvivesUnplugging(t
 	assert.Equal(t, "pods", st.Microphone)
 	s, err := f.v.settings(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, "AirPods · not connected, system default is used", microphoneOptions([]microphone{mac}, s.settings)[2].Label)
+	assert.Equal(t, "AirPods", microphoneOptions([]microphone{mac}, s.settings)[2].Label)
 }
 
 func TestPromptAfterAnInterruptionNamesWhatTheUserHeard(t *testing.T) {

@@ -168,12 +168,13 @@ struct ListNodeView: View {
     @Environment(\.focusRouter) private var router
     @Environment(\.sidebarSide) private var side
     @Environment(\.sidebarSlot) private var sidebarSlot
+    @Environment(\.sduiFocusSlot) private var focusSlot
     @Environment(\.sidebarRowPicked) private var rowPicked
     @Environment(\.sduiPopover) private var popover
     @Environment(\.theme) private var theme
 
     private var routedSlot: String? {
-        sidebarSlot ?? (picking && dispatch.slot.hasSuffix(".chat") ? dispatch.slot : nil)
+        sidebarSlot ?? focusSlot ?? (picking && dispatch.slot.hasSuffix(".chat") ? dispatch.slot : nil)
     }
 
     private var picking: Bool { node.string("focus") != nil }

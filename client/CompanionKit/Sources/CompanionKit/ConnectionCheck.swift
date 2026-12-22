@@ -210,7 +210,7 @@ public final class ConnectionCheck {
     }
 
     private static let relayDownHint = "The Clubmate relay may be down — try again in a minute, or connect over Tailscale."
-    private static let pairHint = "Pair again: on the Mac open Settings › Remote › Pair a device."
+    private static let pairHint = "Pair again: on the Mac choose Clubmate › Pair iPhone or iPad…"
 
     public static func answers(_ client: RemoteClient) async -> Bool {
         guard (try? await client.hello(quick: true)) != nil else { return false }
@@ -297,7 +297,7 @@ public final class ConnectionCheck {
 
     private func checkPorts() async -> [String] {
         guard !hosts.isEmpty else {
-            steps.append(CheckStep(id: "tcp", title: "Reach the Mac", verdict: .fail, detail: "No Tailscale address saved for this Mac", hint: "Pair again from Clubmate on the Mac: Settings › Remote › Pair a device."))
+            steps.append(CheckStep(id: "tcp", title: "Reach the Mac", verdict: .fail, detail: "No Tailscale address saved for this Mac", hint: "Pair again: on the Mac choose Clubmate › Pair iPhone or iPad…"))
             return []
         }
         for host in hosts {

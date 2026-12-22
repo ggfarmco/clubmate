@@ -830,7 +830,7 @@ struct ConnectionUnavailableView: View {
             ContentUnavailableView {
                 Label("Access Revoked", systemImage: "lock.slash")
             } description: {
-                Text("\(connection.computer.name) no longer accepts this phone. Pair it again from Clubmate Settings › Remote.")
+                Text("\(connection.computer.name) no longer accepts this phone. Pair it again: on that Mac choose Clubmate › Pair iPhone or iPad…")
             } actions: {
                 Button("Pair Again") { navigation.showingAddComputer = true }
                     .buttonStyle(.glassProminent)

@@ -28,7 +28,7 @@ const (
 
 var (
 	errElevenKey  = errors.New("ElevenLabs refused the key; it needs access to Text to Speech")
-	errElevenPaid = errors.New("this ElevenLabs voice needs a paid plan; pick another voice in Settings → Voice")
+	errElevenPaid = errors.New("this ElevenLabs voice needs a paid plan; pick another voice in Settings › Voice")
 
 	elevenVoices = []elevenVoice{
 		{ID: "iP95p4xoKVk53GoZ742B", Name: "Chris - Charming, Down-to-Earth", Category: elevenPremade},

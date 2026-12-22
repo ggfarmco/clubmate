@@ -4,119 +4,98 @@ import ClubmateKit
 
 struct DevicesSettings: View {
     let model: RemoteDevicesModel
-    let client: CoreClient?
-    let active: Bool
-    let mac: ThisMacIdentity
-    let select: (SettingsPage) -> Void
+    let plugins: SettingsPlugins
 
     @Environment(\.theme) private var theme
 
+    private var remote: PluginStatus? { plugins.list?.first { $0.id == ThisMacIdentity.plugin } }
+
     var body: some View {
-        SettingsPageBody {
-            SettingsGroup {
-                ThisMacPointerRow(mac: mac) { select(.thisMac) }
+        SettingsPageView(title: SettingsPage.phone.title) {
+            if let remote, !plugins.isEnabled(remote) {
+                SettingsSurface { PluginOffRow(plugin: remote, plugins: plugins) }
+            } else if let remote, remote.state == "failed" || remote.state == "backoff" {
+                PluginStoppedCard(plugin: remote, plugins: plugins)
+                SettingsCaption("These settings come back once \(remote.name) is running.")
+                    .padding(.horizontal, SettingsMetrics.inset)
+            } else {
+                content
             }
-            switch model.phase {
-            case .loading:
-                ProgressView().controlSize(.small)
-            case .unavailable(let detail):
-                unavailable(detail)
-            case .ready:
-                status
-                if let status = model.status, status.enabled, let tunnel = status.tunnel {
-                    RelaySection(relay: status.relay, tunnel: tunnel, busy: model.busy) { on in
-                        Task { await model.setTunnel(on) }
-                    } rotate: {
-                        Task { await model.rotateRelayKey() }
-                    }
-                }
-                devices
-            }
-            if let error = model.error {
-                SettingsCaption(error, tone: theme.dangerInk)
-                    .textSelection(.enabled)
-            }
+            SettingsLinks(links: [.setting("desktopcomputer", "Name and colour your devices see", .name)])
         }
-        .task(id: DevicesKey(client: client.map(ObjectIdentifier.init), active: active)) { await follow() }
         .sheet(isPresented: pairing) { PairDeviceSheet(model: model, presenter: RemoteDevicesModel.settingsPresenter) }
     }
 
-    private func follow() async {
-        guard active else { return }
-        await model.load()
-    }
-
-    private func unavailable(_ detail: String) -> some View {
-        SettingsGroup(title: "Companion devices") {
-            SettingsRow(title: "Companion service", detail: detail) {
-                Text("Unavailable")
-                    .foregroundStyle(theme.warningInk)
-                Button("Retry") { Task { await model.load() } }
-                    .buttonStyle(SettingsButtonStyle())
+    @ViewBuilder private var content: some View {
+        switch model.phase {
+        case .loading:
+            ProgressView().controlSize(.small).padding(.horizontal, SettingsMetrics.inset)
+        case .unavailable(let detail):
+            SettingsSurface {
+                SettingsLabelRow(anchor: "phone/unavailable", title: "Companion devices don’t answer", caption: detail) {
+                    SettingsButton(label: "Retry") { Task { await model.load() } }
+                }
+            }
+        case .ready:
+            main
+            if let error = model.error {
+                SettingsCaption(error, tone: theme.dangerInk)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, SettingsMetrics.inset)
+            }
+            devices
+            if let status = model.status, status.enabled, let tunnel = status.tunnel {
+                RelayFold(relay: status.relay, tunnel: tunnel, model: model)
             }
         }
     }
 
-    @ViewBuilder private var status: some View {
-        SettingsGroup(title: "Companion devices") {
-            SettingsRow(title: "Allow companion devices", detail: model.pairHint) {
-                SettingsSwitch(title: "Allow companion devices", isOn: enabled)
+    private var main: some View {
+        SettingsSurface {
+            let line = model.status.map(statusLine)
+            NativeSettingRow(.allowDevices, caption: line.map { [SettingsText($0.text)] }, dot: line?.dot) {
+                SettingsSwitch(title: "Allow companion devices", isOn: model.status?.enabled ?? false, safe: false) { on in Task { await model.setEnabled(on) } }
                     .disabled(model.busy || model.status == nil)
             }
-            if let status = model.status {
-                let line = statusLine(status)
-                SettingsRow(title: "Status") {
-                    HStack(spacing: theme.spacing.s) {
-                        Circle().fill(line.dot).frame(width: 7, height: 7)
-                        Text(line.text)
-                            .foregroundStyle(line.ink)
-                            .lineLimit(2)
-                            .truncationMode(.label)
-                            .help(line.text)
-                            .textSelection(.enabled)
-                    }
-                }
+            NativeSettingRow(.pairDevice) {
+                SettingsButton(label: "Pair Device…") { Task { await model.pair() } }
+                    .disabled(model.busy)
             }
             if let notice = model.notice {
                 SettingsCaption(notice, tone: theme.successInk)
-                    .lineLimit(1)
-            }
-            SettingsRow(title: "Pair a device", detail: "Shows a code to scan with Clubmate on your iPhone or iPad.") {
-                Button("Pair Device…") { Task { await model.pair() } }
-                    .buttonStyle(SettingsButtonStyle())
-                    .disabled(model.busy)
+                    .padding(.horizontal, SettingsMetrics.inset)
+                    .padding(.bottom, theme.spacing.m)
             }
         }
     }
 
     @ViewBuilder private var devices: some View {
-        SettingsGroup(title: "Devices") {
-            if model.devices.isEmpty {
-                SettingsRow(title: "Paired", detail: "Pair Device… shows a code to scan with Clubmate on your iPhone or iPad. Works over Tailscale, or through the relay without it.") {
-                    Text("No devices paired yet").foregroundStyle(theme.text2)
+        if !model.devices.isEmpty {
+            SettingsRows {
+                Text("Paired devices")
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+                    .padding(.horizontal, SettingsMetrics.inset)
+                    .frame(maxWidth: .infinity, minHeight: theme.control, alignment: .leading)
+                    .settingsRowAnchor(NativeSetting.pairedDevices.anchor, title: "Paired devices")
+                ForEach(model.devices) { device in
+                    DeviceRow(device: device, busy: model.busy) { Task { await model.revoke(device) } }
                 }
             }
-            ForEach(model.devices) { device in
-                DeviceRow(device: device, busy: model.busy) { Task { await model.revoke(device) } }
-            }
         }
-    }
-
-    private var enabled: Binding<Bool> {
-        Binding { model.status?.enabled ?? false } set: { value in Task { await model.setEnabled(value) } }
     }
 
     private var pairing: Binding<Bool> {
         Binding { model.presents(in: RemoteDevicesModel.settingsPresenter) } set: { if !$0 { Task { await model.done(in: RemoteDevicesModel.settingsPresenter) } } }
     }
 
-    private func statusLine(_ status: RemoteStatus) -> (text: String, dot: Color, ink: Color) {
-        guard let tailnet = status.tailnet else { return (status.summary, color(status.state), theme.text2) }
+    private func statusLine(_ status: RemoteStatus) -> (text: String, dot: Color) {
+        guard let tailnet = status.tailnet else { return (status.summary, color(status.state)) }
         switch tailnet.severity {
-        case .ok: return (tailnet.detail, theme.successInk, theme.text2)
-        case .note: return (tailnet.detail, theme.faint, theme.muted)
-        case .warn: return (tailnet.detail, theme.warningInk, theme.text2)
-        case .error: return (tailnet.detail, theme.dangerInk, theme.text2)
+        case .ok: return (tailnet.detail, theme.successInk)
+        case .note: return (tailnet.detail, theme.faint)
+        case .warn: return (tailnet.detail, theme.warningInk)
+        case .error: return (tailnet.detail, theme.dangerInk)
         }
     }
 
@@ -130,25 +109,21 @@ struct DevicesSettings: View {
     }
 }
 
-private struct RelaySection: View {
+private struct RelayFold: View {
     let relay: RemoteRelay?
     let tunnel: RemoteTunnel
-    let busy: Bool
-    let setOn: (Bool) -> Void
-    let rotate: () -> Void
+    let model: RemoteDevicesModel
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        SettingsGroup(title: "Relay") {
-            SettingsToggle(
-                title: "Connect through Clubmate relay",
-                detail: "Phones reach this Mac through Clubmate’s relay when Tailscale can’t. End‑to‑end encrypted.",
-                isOn: Binding { tunnel.on } set: { setOn($0) }
-            )
-            .disabled(busy)
+        SettingsFold(page: .phone, title: "Relay", summary: summary) {
+            NativeSettingRow(.relay) {
+                SettingsSwitch(title: "Connect through Clubmate relay", isOn: tunnel.on, safe: false) { on in Task { await model.setTunnel(on) } }
+                    .disabled(model.busy)
+            }
             if let relay, relay.mode == "manual", !relay.host.isEmpty {
-                SettingsRow(title: "Relay") {
+                SettingsLabelRow(anchor: "relay/host", title: "Relay server") {
                     Text(relay.host)
                         .foregroundStyle(theme.text2)
                         .lineLimit(1)
@@ -158,26 +133,25 @@ private struct RelaySection: View {
                 }
             }
             if let line {
-                SettingsRow(title: "Status") {
-                    HStack(spacing: theme.spacing.s) {
-                        Circle().fill(line.colour).frame(width: 7, height: 7)
-                        Text(line.text)
-                            .foregroundStyle(theme.text2)
-                            .lineLimit(2)
-                            .truncationMode(.label)
-                            .help(line.text)
-                            .textSelection(.enabled)
-                    }
-                }
+                SettingsCaption([SettingsText(line.text)], dot: line.colour)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, SettingsMetrics.inset)
+                    .padding(.bottom, theme.spacing.m)
             }
-            if tunnel.on {
-                SettingsRow(title: "Relay key") {
-                    Button("Make a new relay key") { rotate() }
-                        .buttonStyle(SettingsButtonStyle())
-                        .disabled(busy)
-                }
+            NativeSettingRow(.relayKey) {
+                SettingsButton(label: "Make a new relay key", safe: false) { Task { await model.rotateRelayKey() } }
+                    .disabled(model.busy)
             }
         }
+    }
+
+    private var failure: String? {
+        if let relay, relay.state == "error", !relay.detail.isEmpty { return relay.detail }
+        return tunnel.on && tunnel.state == "error" && !tunnel.detail.isEmpty ? tunnel.detail : nil
+    }
+
+    private var summary: String {
+        failure ?? (tunnel.on ? "On, for when Tailscale can’t reach this Mac" : "Off")
     }
 
     private var line: (text: String, colour: Color)? {
@@ -198,11 +172,6 @@ private struct RelaySection: View {
     }
 }
 
-private struct DevicesKey: Equatable {
-    let client: ObjectIdentifier?
-    let active: Bool
-}
-
 private struct DeviceRow: View {
     let device: RemoteDevice
     let busy: Bool
@@ -210,35 +179,22 @@ private struct DeviceRow: View {
 
     @Environment(\.theme) private var theme
 
+    private var iconWidth: CGFloat { theme.uiSize + 4 }
+
     var body: some View {
-        HStack(alignment: .top, spacing: SettingsMetrics.labelGap) {
-            Text(device.title)
-                .foregroundStyle(theme.text2)
-                .lineLimit(1)
-                .truncationMode(.label)
-                .help(device.title)
-                .frame(width: SettingsMetrics.labelColumn, height: theme.control, alignment: .leading)
-            VStack(alignment: .leading, spacing: SettingsMetrics.captionGap) {
-                Button("Revoke…", action: revoke)
-                    .buttonStyle(SettingsButtonStyle(kind: .danger))
-                    .disabled(busy)
-                TimelineView(.everyMinute) { context in
-                    let detail = detail(context.date)
-                    HStack(spacing: theme.spacing.s) {
-                        Circle()
-                            .fill(device.connected ? theme.successInk : theme.faint)
-                            .frame(width: 7, height: 7)
-                        Text(detail)
-                            .lineLimit(1)
-                            .truncationMode(.label)
-                            .help(detail)
-                    }
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
-                }
+        SettingsLabelRow(anchor: "devices/\(device.id)", title: device.title, tight: true, cut: true) {
+            Image(systemName: "\(device.title) \(device.model)".localizedCaseInsensitiveContains("ipad") ? "ipad" : "iphone")
+                .foregroundStyle(theme.muted)
+                .frame(width: iconWidth)
+        } control: {
+            SettingsButton(label: "Revoke…", kind: .ghost, safe: false, last: true, action: revoke)
+                .disabled(busy)
+        } below: {
+            TimelineView(.everyMinute) { context in
+                SettingsCaption([SettingsText(detail(context.date))], dot: device.connected ? theme.successInk : theme.faint)
             }
+            .padding(.leading, iconWidth + theme.spacing.l)
         }
-        .font(theme.ui)
     }
 
     private func detail(_ now: Date) -> String {

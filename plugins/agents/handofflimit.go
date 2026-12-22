@@ -16,10 +16,10 @@ const (
 	handoffLimitKey   = "handoff.limit"
 	handoffLimitID    = "handoff-limit"
 	handoffNever      = "never"
-	handoffLimitHint  = "A session with Handoff Over or Either moves to a fresh session at the first turn end past this."
+	handoffLimitHint  = "Applies to sessions with Handoff set to Over or Either."
 	handoffNeverHint  = "No session hands itself off for its context."
 	handoffNeverLabel = "Over the limit (Never in Settings)"
-	handoffNeverHelp  = "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running. The context limit is Never in Settings › Agents › Hand off over"
+	handoffNeverHelp  = "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running. The context limit is Never in Settings › Agents › Automatic actions"
 )
 
 var handoffLimits = []int{100_000, 150_000, 200_000, 250_000, 300_000, 400_000, 500_000}
@@ -80,7 +80,7 @@ func limitValue(limit int) string {
 func handoffLimitOptions(limit int) ([]sdui.Option, string) {
 	options := make([]sdui.Option, 0, len(handoffLimits)+1)
 	for _, n := range handoffLimits {
-		options = append(options, sdui.Option{Value: kTokens(n), Label: kTokens(n)})
+		options = append(options, sdui.Option{Value: kTokens(n), Label: kTokens(n) + " tokens"})
 	}
 	options = append(options, sdui.Option{Value: handoffNever, Label: "Never"})
 	return options, limitValue(limit)

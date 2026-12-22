@@ -62,7 +62,7 @@ func editorCommands(nvim, vscode bool) []rpc.EditorCommand {
 	} else {
 		out = append(out, rpc.EditorCommand{ID: "nvim-on", Title: "Turn on Neovim", Detail: "Editors"})
 	}
-	return append(out, rpc.EditorCommand{ID: "settings", Title: "Open Settings › General › Editors", Detail: "Settings"})
+	return append(out, rpc.EditorCommand{ID: "settings", Title: "Open Settings › Code and terminal", Detail: "Settings"})
 }
 
 func (c *Control) nvimImport(ctx context.Context) (string, error) {

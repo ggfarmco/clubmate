@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"strconv"
 	"strings"
@@ -19,10 +20,11 @@ const (
 	agentsCaption = "An agent running or waiting for you keeps the Mac awake."
 	batteryHint   = "Off: agents keep it awake only on power."
 	displayHint   = "Off: the screen can sleep while the Mac stays awake."
-	lidHint       = "Off: closing the lid sleeps the Mac."
-	lidFootnote   = "A closed lid still sleeps a laptop on battery. On power it stays awake closed only with an external display, keyboard and mouse."
-	lidOnFootnote = "While it is kept awake, a closed Mac keeps running, on battery too until 10 % is left. It gets hot in a closed bag."
+	lidOffHint    = "Off: closing the lid sleeps the Mac, unless it is on power with an external display, keyboard and mouse."
+	lidOnHint     = "On battery too until 10 % is left. It gets hot in a closed bag."
 	toggleKey     = "⌥⌘A"
+	asleepTitle   = "Not kept awake"
+	nowGap        = 6
 )
 
 func (a *awake) render(ctx context.Context, v stateView) error {
@@ -35,37 +37,31 @@ func (a *awake) render(ctx context.Context, v stateView) error {
 
 func settingsPage(v stateView, last int) sdui.Node {
 	rows := []sdui.Node{
-		group("Now", nowBlock(v)...),
-		group("Keep awake", choices(v, last)...),
-		group("Display", switchRow("Keep the screen on", displayHint, actionDisplay, v.Display)),
+		nowBlock(v),
+		sdui.SettingsMain(choices(v, last)...),
+		switchRow("Keep the screen on", displayHint, actionDisplay, v.Display),
 	}
 	if v.Laptop {
-		footnote := lidFootnote
+		hint := lidOffHint
 		if v.Lid {
-			footnote = lidOnFootnote
+			hint = lidOnHint
 		}
-		rows = append(rows, group("Lid", switchRow("Keep awake with the lid closed", lidHint, actionLid, v.Lid)), sdui.MutedText(footnote))
+		rows = append(rows, switchRow("Keep awake with the lid closed", hint, actionLid, v.Lid))
 	}
 	return sdui.VStack(rows...)
 }
 
-func group(label string, rows ...sdui.Node) sdui.Node {
-	return sdui.WithGap(sdui.VStack(append([]sdui.Node{sdui.MutedText(label)}, rows...)...), 6)
-}
-
 func switchRow(label, hint, action string, on bool) sdui.Node {
-	return sdui.HStack(sdui.VStack(sdui.Text(label), sdui.MutedText(hint)), sdui.Spacer(), sdui.WithAction(sdui.Toggle(action, on), action))
+	return sdui.SettingRow(label, hint, sdui.WithAction(sdui.Toggle(action, on), action))
 }
 
-func nowBlock(v stateView) []sdui.Node {
+func nowBlock(v stateView) sdui.Node {
 	icon := "clubmate.gourd"
 	if v.On {
 		icon = "clubmate.gourd.fill"
 	}
-	if !v.On || v.Text == "" {
-		return append([]sdui.Node{line(sdui.Icon(icon), sdui.Text(v.Detail))}, holdRows(v)...)
-	}
-	return append([]sdui.Node{line(sdui.Icon(icon), strong(v.Text)), sdui.Text(v.Detail)}, holdRows(v)...)
+	text := append([]sdui.Node{strong(cmp.Or(v.Text, asleepTitle)), sdui.MutedText(v.Detail)}, holdRows(v)...)
+	return sdui.WithGap(sdui.HStack(sdui.Icon(icon), sdui.VStack(text...)), nowGap)
 }
 
 func line(children ...sdui.Node) sdui.Node {

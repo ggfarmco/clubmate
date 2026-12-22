@@ -72,7 +72,7 @@
         "hidden": true,
         "agent": true,
         "scope": "app",
-        "description": "Install every extension of the desktop VS Code (code --list-extensions) that the VS Code in Clubmate doesn't have yet, from the Marketplace, one by one; returns {installed, skipped, failed: [{id, error}]} once done and reloads the VS Code section if anything was installed. Fails when VS Code isn't installed, the VS Code server isn't downloaded yet, an import is already running or listing extensions fails. Settings → VS Code shows the progress and the result.",
+        "description": "Install every extension of the desktop VS Code (code --list-extensions) that the VS Code in Clubmate doesn't have yet, from the Marketplace, one by one; returns {installed, skipped, failed: [{id, error}]} once done and reloads the VS Code section if anything was installed. Fails when VS Code isn't installed, the VS Code server isn't downloaded yet, an import is already running or listing extensions fails. Settings › Plugins › VS Code shows the progress and the result.",
         "result": {
           "properties": {
             "installed": {"type": "array", "items": {"type": "string"}, "description": "Extension ids installed now."},

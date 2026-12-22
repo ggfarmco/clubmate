@@ -38,6 +38,21 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(PaneFont.key(slot: "agents.main", composer: true), PaneFont.chat)
     }
 
+    func testAPaneFontGoesBackToTheInterfaceFontAlone() throws {
+        let name = "AppSettingsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = AppSettings(defaults: defaults)
+        settings.setPaneFontFamily("backlog", "Menlo")
+        settings.setPaneFontFamily("wiki", "Menlo")
+
+        settings.clearPaneFont("backlog")
+
+        let saved = AppSettings(defaults: defaults)
+        XCTAssertEqual(saved.paneFontKeys, ["wiki"])
+        XCTAssertEqual(saved.paneFontFamily("backlog"), saved.interfaceFontFamily)
+    }
+
     func testIgnoredSpellingIsLearnedAndSurvivesRestart() throws {
         let name = "AppSettingsTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

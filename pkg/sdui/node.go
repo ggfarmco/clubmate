@@ -604,12 +604,36 @@ func SparklineSized(id string, values []float64, maxValue, height float64) Node 
 	return n
 }
 
+const (
+	SectionMain  = "main"
+	SectionGroup = "group"
+)
+
 func SettingRow(label, hint string, control Node) Node {
-	text := []Node{Text(label)}
-	if hint != "" {
-		text = append(text, MutedText(hint))
+	if hint == "" {
+		return SettingRowUnder(label, control)
 	}
-	return HStack(VStack(text...), control)
+	return SettingRowUnder(label, control, MutedText(hint))
+}
+
+func SettingRowUnder(label string, control Node, under ...Node) Node {
+	return HStack(VStack(append([]Node{Text(label)}, under...)...), control)
+}
+
+func SettingsMain(rows ...Node) Node {
+	return withProp(VStack(rows...), "section", SectionMain)
+}
+
+func SettingsGroup(id, title, summary string, rows ...Node) Node {
+	n := withProp(withProp(WithID(VStack(rows...), id), "section", SectionGroup), "title", title)
+	if summary == "" {
+		return n
+	}
+	return withProp(n, "summary", summary)
+}
+
+func WithKeywords(n Node, words string) Node {
+	return withProp(n, "keywords", words)
 }
 
 func Text(text string) Node {

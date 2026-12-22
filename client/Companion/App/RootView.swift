@@ -498,7 +498,7 @@ struct WelcomeView: View {
         ContentUnavailableView {
             Label("Pair a Mac", systemImage: "macbook.and.iphone")
         } description: {
-            Text("On your Mac, open Clubmate Settings › Remote › Pair Device…, then scan the code.")
+            Text("On your Mac, choose Clubmate › Pair iPhone or iPad…, then scan the code.")
             Text("Works over Tailscale, or through the relay without it.")
                 .font(.footnote)
                 .foregroundStyle(Color.captionInk)

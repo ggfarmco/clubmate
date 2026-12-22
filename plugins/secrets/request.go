@@ -23,11 +23,11 @@ const (
 	maxWhy        = 200
 
 	hiddenWhy = "(reason hidden: the Keychain did not give the values to mask)"
-	otherNote = "It is not open to this workspace. Ask the user to add the workspace to it in Settings → Secrets."
+	otherNote = "It is not open to this workspace. Ask the user to add the workspace to it in Settings › Secrets."
 )
 
 var (
-	errAgentOnly = errors.New("only an agent session may ask for a secret; the user adds one in Settings → Secrets")
+	errAgentOnly = errors.New("only an agent session may ask for a secret; the user adds one in Settings › Secrets")
 	errWhy       = errors.New("why: say in one sentence what the secret is for")
 )
 

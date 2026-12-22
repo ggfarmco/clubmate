@@ -17,6 +17,7 @@ extension EnvironmentValues {
 struct VoiceButton: View {
     let voice: VoiceController
 
+    @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -74,7 +75,7 @@ struct VoiceButton: View {
             let why = voice.conversation?.asleepWhy == "call" ? "another app uses the microphone" : "the mic closed after 2 min with no speech"
             return "Voice mode for \(modeTitle) is asleep: \(why). Click or ⌥Space to wake it; × or ⌥⇧Space turns it off"
         }
-        if voice.conversing { return "Voice mode is on for \(modeTitle): click or ⌥Space to skip the speech, open the mic or send; × or ⌥⇧Space turns it off\n\(VoiceFirstRun.words)" }
+        if voice.conversing { return "Voice mode is on for \(modeTitle): click or ⌥Space to skip the speech, open the mic or send; × or ⌥⇧Space turns it off\n\(app.voiceSettings.privacy)" }
         return "Talk to Clubmate: click, or hold ⌥Space; in a message field it dictates; ⌥⇧Space turns voice mode on for the agent session in view"
     }
 

@@ -76,7 +76,7 @@ struct ScreenView: View {
     }
 
     private func showVoiceSettings() {
-        app.settingsRequest = .plugin("voice")
+        app.settingsNavigator.show(.voice)
         openSettings()
     }
 

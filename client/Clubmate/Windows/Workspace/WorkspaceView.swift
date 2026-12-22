@@ -163,7 +163,7 @@ struct WorkspaceView: View {
     private func runEditor(_ id: String) {
         let switches: [String: (String, Bool)] = ["vscode-on": (EditorState.vscode, true), "vscode-off": (EditorState.vscode, false), "nvim-on": (EditorState.neovim, true), "nvim-off": (EditorState.neovim, false)]
         guard let (plugin, on) = switches[id] else {
-            app.settingsRequest = .general
+            app.settingsNavigator.show(.neovim)
             openSettings()
             return
         }

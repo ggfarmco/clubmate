@@ -209,7 +209,7 @@ private struct BottomBand: View {
             ) { [app] in
                 app.retry()
             } awakeSettings: { [app, openSettings] in
-                app.settingsRequest = .plugin("awake")
+                app.settingsNavigator.show(.awake)
                 openSettings()
             } openSession: { [app, store] session, workspace in
                 app.revealSession(session, in: workspace.isEmpty ? store.workspaceID : workspace)

@@ -82,7 +82,3 @@ public struct VoiceLogEntry: Equatable, Identifiable, Sendable {
     public let side: Side
     public let text: String
 }
-
-public enum VoiceFirstRun {
-    public static let words = "The microphone is open while voice is awake, but only speech leaves the Mac."
-}

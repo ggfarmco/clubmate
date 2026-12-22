@@ -1,182 +1,396 @@
+import AppKit
 import SwiftUI
 
 import ClubmateKit
 
 enum SettingsMetrics {
     static let window = CGSize(width: 800, height: 600)
-    static let sidebar: CGFloat = 200
-    static let header: CGFloat = 38
-    static let labelColumn: CGFloat = 152
-    static let labelGap: CGFloat = 16
-    static let rowGap: CGFloat = 12
-    static let groupGap: CGFloat = 24
-    static let sectionGap: CGFloat = 8
-    static let captionGap: CGFloat = 3
-    static let page = EdgeInsets(top: 18, leading: 20, bottom: 20, trailing: 20)
+    static let titlebar: CGFloat = 38
+    static let header: CGFloat = 56
+    static let inset: CGFloat = 14
+    static let gap: CGFloat = 12
+    static let page = EdgeInsets(top: 8, leading: 24, bottom: 20, trailing: 24)
+
+    static func sidebar(_ theme: Theme) -> CGFloat {
+        200 + max(0, theme.uiSize - 12) * 12
+    }
+
+    static func width(_ theme: Theme) -> CGFloat {
+        window.width - sidebar(theme) - page.leading - page.trailing
+    }
 }
 
-struct SettingsPageHeader<Icon: View, Trailing: View>: View {
+struct SettingsPageView<Trailing: View, Content: View>: View {
     let title: String
-    var caption: String?
-    var help: String?
-    @ViewBuilder let icon: Icon
+    @ViewBuilder let trailing: Trailing
+    @ViewBuilder let content: Content
+
+    @State private var scrolled = false
+    @State private var wide = false
+    @Environment(SettingsNavigator.self) private var navigator
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SettingsPageHeader(title: title, scrolled: scrolled) { trailing }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: SettingsMetrics.gap) {
+                        content
+                    }
+                    .padding(SettingsMetrics.page)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { navigator.blur() }
+                    .environment(\.settingsSummaryBelow, wide)
+                    .environment(\.scrollProxy, proxy)
+                }
+                .scrollIndicators(.automatic)
+                .clipped()
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, now in scrolled = now }
+                .onPreferenceChange(SettingsWideSummaryKey.self) { value in MainActor.assumeIsolated { wide = value } }
+                .onPreferenceChange(SettingsPageRowsKey.self) { rows in MainActor.assumeIsolated { navigator.register(rows) } }
+                .onChange(of: navigator.reveal, initial: true) { _, anchor in
+                    guard let anchor else { return }
+                    Task {
+                        proxy.scrollTo(anchor)
+                        navigator.revealed()
+                    }
+                }
+            }
+        }
+    }
+}
+
+extension SettingsPageView where Trailing == EmptyView {
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.init(title: title, trailing: { EmptyView() }, content: content)
+    }
+}
+
+struct SettingsPageHeader<Trailing: View>: View {
+    let title: String
+    var scrolled = false
     @ViewBuilder let trailing: Trailing
 
     @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: theme.spacing.l) {
-            icon
-                .frame(width: 16, height: 16)
             Text(title)
-                .font(theme.title)
+                .font(theme.heading)
                 .foregroundStyle(theme.foreground)
                 .lineLimit(1)
                 .truncationMode(.label)
-                .help(help ?? title)
+                .help(title)
                 .layoutPriority(1)
-            if let caption, !caption.isEmpty {
-                Text(caption)
-                    .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: theme.spacing.l)
             trailing
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 14)
+        .padding(.leading, SettingsMetrics.page.leading + SettingsMetrics.inset)
+        .padding(.trailing, SettingsMetrics.page.trailing + SettingsMetrics.inset)
+        .padding(.top, theme.spacing.xl)
         .frame(height: SettingsMetrics.header)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(theme.border).frame(height: 1)
+            if scrolled { Rectangle().fill(theme.border).frame(height: 1) }
         }
+        .testNode("settings.page", role: "header", label: title)
     }
 }
 
-extension SettingsPageHeader where Trailing == EmptyView {
-    init(title: String, caption: String? = nil, help: String? = nil, @ViewBuilder icon: () -> Icon) {
-        self.init(title: title, caption: caption, help: help, icon: icon) { EmptyView() }
-    }
-}
-
-struct SettingsPageBody<Content: View>: View {
+struct SettingsSurface<Content: View>: View {
     @ViewBuilder let content: Content
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: SettingsMetrics.groupGap) {
-                    content
-                }
-                .padding(SettingsMetrics.page)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .scrollIndicators(.automatic)
-            .environment(\.scrollProxy, proxy)
-        }
-    }
-}
-
-struct SettingsGroup<Content: View>: View {
-    var title: String?
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
-            if let title {
-                SettingsSectionLabel(title)
-            }
-            VStack(alignment: .leading, spacing: SettingsMetrics.rowGap) {
-                content
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-struct SettingsSectionLabel: View {
-    let text: String
 
     @Environment(\.theme) private var theme
 
-    init(_ text: String) {
-        self.text = text
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .padding(.vertical, theme.spacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.surface1, in: RoundedRectangle(cornerRadius: theme.radius.l))
+            .padding(.bottom, theme.spacing.m)
     }
+}
+
+struct SettingsRows<Content: View>: View {
+    @ViewBuilder let content: Content
 
     var body: some View {
-        Text(text)
+        VStack(alignment: .leading, spacing: 0) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var settingsSummaryBelow = false
+}
+
+struct SettingsWideSummaryKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+struct SettingsFold<Content: View>: View {
+    let page: SettingsPage
+    let title: String
+    let summary: String
+    var forced = false
+    @ViewBuilder let content: Content
+
+    @State private var hovering = false
+    @Environment(SettingsNavigator.self) private var navigator
+    @Environment(\.settingsSummaryBelow) private var below
+    @Environment(\.theme) private var theme
+
+    private var key: String { SettingsNavigator.fold(page, title) }
+    private var open: Bool { forced || navigator.open.contains(key) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+                .settingsControl("fold", radius: theme.radius.m, run: toggle)
+                .environment(\.settingsRow, "fold/\(key)")
+                .transformPreference(SettingsPageRowsKey.self) { $0.rows.insert("fold/\(key)", at: 0) }
+                .id("fold/\(key)")
+                .padding(.vertical, -theme.spacing.m)
+            if open {
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(.top, theme.spacing.s)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .preference(key: SettingsWideSummaryKey.self, value: wide)
+    }
+
+    private var header: some View {
+        Button(action: toggle) {
+            VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                HStack(spacing: SettingsMetrics.inset) {
+                    Text(title)
+                        .font(open ? theme.strong : theme.ui)
+                        .foregroundStyle(theme.foreground)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if !open, !below { summaryText }
+                }
+                .overlay(alignment: .leading) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right")
+                        .font(.system(size: max(8, theme.uiSize - 3), weight: .semibold))
+                        .foregroundStyle(hovering ? theme.foreground : theme.muted)
+                        .frame(width: SettingsMetrics.inset)
+                        .offset(x: -SettingsMetrics.inset - theme.spacing.s)
+                }
+                if !open, below { summaryText }
+            }
+            .padding(.horizontal, SettingsMetrics.inset)
+            .padding(.vertical, below && !open ? theme.spacing.m : 0)
+            .frame(maxWidth: .infinity, minHeight: theme.uiSize * 3, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(title)
+        .accessibilityValue(open ? "open" : summary)
+        .testNode("settings.fold.\(key)", role: "button", label: open ? "\(title) · open" : "\(title) · \(summary)")
+    }
+
+    private var summaryText: some View {
+        Text(summary)
             .font(theme.uiSmall)
             .foregroundStyle(theme.muted)
             .lineLimit(1)
+            .truncationMode(.label)
+            .help(summary)
+    }
+
+    private var wide: Bool {
+        let width = { (text: String, font: NSFont) in (text as NSString).size(withAttributes: [.font: font]).width }
+        let needed = width(title, theme.nsFont(size: theme.uiSize, bold: true)) + width(summary, theme.nsFont(size: theme.uiSize - 1, bold: false)) + SettingsMetrics.inset * 3
+        return needed > SettingsMetrics.width(theme)
+    }
+
+    private func toggle() {
+        guard !forced else { return }
+        navigator.toggle(key)
     }
 }
 
 struct SettingsCaption: View {
-    let text: String
+    let segments: [SettingsText]
+    var dot: Color?
     var tone: Color?
 
     @Environment(\.theme) private var theme
 
     init(_ text: String, tone: Color? = nil) {
-        self.text = text
+        segments = [SettingsText(text)]
         self.tone = tone
     }
 
+    init(_ segments: [SettingsText], dot: Color? = nil) {
+        self.segments = segments
+        self.dot = dot
+    }
+
     var body: some View {
-        Text(text)
-            .font(theme.uiSmall)
-            .foregroundStyle(tone ?? theme.muted)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+            if let dot {
+                Circle().fill(dot).frame(width: 7, height: 7)
+            }
+            words
+                .font(theme.uiSmall)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var words: Text {
+        segments.enumerated().reduce(Text(verbatim: "")) { text, item in
+            let segment = Text(item.element.text).foregroundStyle(tone ?? theme.tone(item.element.tone) ?? theme.muted)
+            return item.offset == 0 ? segment : Text("\(text) \(segment)")
+        }
     }
 }
 
-struct SettingsLabelRow<Control: View>: View {
-    let title: String
-    var detail = ""
-    @ViewBuilder let control: Control
+private enum SettingsRowPart: Int, LayoutValueKey {
+    case title
+    case control
+    case below
 
+    static let defaultValue = SettingsRowPart.below
+}
+
+private struct SettingsRowLayout: Layout {
+    let gap: CGFloat
+    let line: CGFloat
+    let cut: Bool
+
+    struct Placement {
+        var frames: [CGRect] = []
+        var size = CGSize.zero
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        place(subviews, width: proposal.width).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let placement = place(subviews, width: bounds.width)
+        for (subview, frame) in zip(subviews, placement.frames) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func place(_ subviews: Subviews, width: CGFloat?) -> Placement {
+        let part = { (part: SettingsRowPart) in subviews.first { $0[SettingsRowPart.self] == part } }
+        let title = part(.title)?.sizeThatFits(.unspecified) ?? .zero
+        let control = part(.control)?.sizeThatFits(.unspecified) ?? .zero
+        let width = width ?? title.width + (control.width > 0 ? gap + control.width : 0)
+        let fits = cut || control.width == 0 || title.width == 0 || title.width + gap + control.width <= width
+        var placement = Placement()
+        var y: CGFloat = 0
+        let room = cut ? max(0, width - gap - control.width) : width
+        let titleSize = title.width > room ? part(.title)?.sizeThatFits(ProposedViewSize(width: room, height: nil)) ?? title : title
+        let controlSize = CGSize(width: min(control.width, width), height: control.height)
+        let row = max(line, titleSize.height, fits ? controlSize.height : 0)
+        for subview in subviews {
+            switch subview[SettingsRowPart.self] {
+            case .title:
+                placement.frames.append(CGRect(origin: CGPoint(x: 0, y: (row - titleSize.height) / 2), size: titleSize))
+            case .control:
+                let origin = fits ? CGPoint(x: title.width == 0 ? 0 : width - controlSize.width, y: (row - controlSize.height) / 2) : CGPoint(x: 0, y: row + 2)
+                placement.frames.append(CGRect(origin: origin, size: controlSize))
+                y = fits ? row : row + 2 + controlSize.height + 2
+            case .below:
+                let height = subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+                y = max(y, row) + (height > 0 ? 3 : 0)
+                placement.frames.append(CGRect(x: 0, y: y, width: width, height: height))
+                y += height
+            }
+        }
+        placement.size = CGSize(width: width, height: max(y, row))
+        return placement
+    }
+}
+
+struct SettingsLabelRow<Icon: View, Control: View, Below: View>: View {
+    let anchor: String
+    let title: String
+    var caption: [SettingsText] = []
+    var dot: Color?
+    var indent: CGFloat = 0
+    var tight = false
+    var cut = false
+    @ViewBuilder let icon: Icon
+    @ViewBuilder let control: Control
+    @ViewBuilder let below: Below
+
+    @Environment(SettingsNavigator.self) private var navigator
     @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(alignment: .top, spacing: SettingsMetrics.labelGap) {
-            Text(title)
-                .font(theme.ui)
-                .foregroundStyle(theme.text2)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .help(title)
-                .frame(width: SettingsMetrics.labelColumn, alignment: .leading)
-                .frame(minHeight: theme.control)
-            VStack(alignment: .leading, spacing: SettingsMetrics.captionGap) {
-                HStack(spacing: theme.spacing.l) {
-                    control
-                }
-                .frame(minHeight: theme.control, alignment: .leading)
-                if !detail.isEmpty {
-                    SettingsCaption(detail)
+        SettingsRowLayout(gap: SettingsMetrics.inset, line: theme.control, cut: cut) {
+            HStack(spacing: theme.spacing.l) {
+                icon
+                if !title.isEmpty {
+                    Text(title)
+                        .font(theme.ui)
+                        .foregroundStyle(theme.foreground)
+                        .lineLimit(cut ? 1 : nil)
+                        .truncationMode(.label)
+                        .help(cut ? title : "")
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .layoutValue(key: SettingsRowPart.self, value: .title)
+            HStack(spacing: theme.spacing.l) {
+                if navigator.returnRuns, navigator.focus?.row == anchor { KeyCapLabel(label: "↩") }
+                control
+            }
+            .layoutValue(key: SettingsRowPart.self, value: .control)
+            if caption.contains(where: { !$0.text.isEmpty }) {
+                SettingsCaption(caption, dot: dot)
+            }
+            below
         }
+        .padding(.leading, indent)
+        .padding(.horizontal, SettingsMetrics.inset)
+        .padding(.vertical, tight ? theme.spacing.m : theme.spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .settingsRowAnchor(anchor, title: title)
+    }
+}
+
+extension SettingsLabelRow where Icon == EmptyView, Below == EmptyView {
+    init(anchor: String, title: String, caption: String = "", @ViewBuilder control: () -> Control) {
+        self.init(anchor: anchor, title: title, caption: [SettingsText(caption)], icon: { EmptyView() }, control: control, below: { EmptyView() })
     }
 }
 
 struct SettingsSwitch: View {
     let title: String
-    @Binding var isOn: Bool
+    let isOn: Bool
+    var safe = true
+    let set: (Bool) -> Void
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Toggle(title, isOn: $isOn)
+        Toggle(title, isOn: Binding { isOn } set: { set($0) })
             .toggleStyle(.switch)
             .controlSize(.mini)
             .tint(theme.accent)
             .labelsHidden()
+            .focusable(false)
             .help(title)
+            .settingsControl("switch", safe: safe, radius: theme.radius.l) { set(!isOn) }
+            .testNode("settings.switch.\(title)", role: "switch", label: isOn ? "on" : "off")
     }
 }
 
@@ -190,8 +404,35 @@ struct SettingsButtonStyle: ButtonStyle {
 
     var kind = Kind.secondary
 
+    static func inset(_ theme: Theme) -> CGFloat { theme.spacing.l + theme.spacing.xs }
+
     func makeBody(configuration: Configuration) -> some View {
         SettingsButtonBody(kind: kind, pressed: configuration.isPressed, label: configuration.label)
+    }
+}
+
+struct SettingsButton: View {
+    let label: String
+    var icon: String?
+    var kind = SettingsButtonStyle.Kind.secondary
+    var safe = true
+    var last = false
+    let action: () -> Void
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: theme.spacing.m) {
+                if let icon { Image(systemName: SymbolName.resolve(icon)) }
+                Text(label).lineLimit(1)
+            }
+        }
+        .buttonStyle(SettingsButtonStyle(kind: kind))
+        .focusable(false)
+        .settingsControl(label, safe: safe, run: action)
+        .testNode("settings.button.\(label)", role: "button", label: label)
+        .padding(.trailing, last ? -SettingsButtonStyle.inset(theme) : 0)
     }
 }
 
@@ -209,7 +450,7 @@ private struct SettingsButtonBody<Label: View>: View {
             .font(theme.ui)
             .lineLimit(1)
             .foregroundStyle(ink)
-            .padding(.horizontal, theme.spacing.l)
+            .padding(.horizontal, SettingsButtonStyle.inset(theme))
             .frame(height: theme.control)
             .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(fill))
             .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(stroke, lineWidth: 1))
@@ -223,7 +464,8 @@ private struct SettingsButtonBody<Label: View>: View {
         switch kind {
         case .primary: theme.onAccent
         case .danger: theme.dangerInk
-        case .secondary, .ghost: theme.foreground
+        case .secondary: theme.foreground
+        case .ghost: theme.text2
         }
     }
 
@@ -246,90 +488,125 @@ private struct SettingsButtonBody<Label: View>: View {
     }
 }
 
-struct SettingsMenuLabel: View {
-    let text: String
+enum SettingsMenuEntry {
+    case option(String, on: Bool, pick: () -> Void)
+    case divider
+    case submenu(String, [SettingsMenuEntry])
 
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: theme.spacing.l) {
-            Text(text)
-                .lineLimit(1)
-                .truncationMode(.label)
-            Image(systemName: "chevron.down")
-                .font(.system(size: max(8, theme.uiSize - 3), weight: .semibold))
-                .foregroundStyle(theme.muted)
+    @MainActor
+    static func menu(_ entries: [SettingsMenuEntry]) -> NSMenu {
+        let menu = NSMenu()
+        for entry in entries {
+            switch entry {
+            case .option(let title, let on, let pick):
+                let item = SelectMenuItem(title: title, pick: pick)
+                item.state = on ? .on : .off
+                menu.addItem(item)
+            case .divider:
+                menu.addItem(.separator())
+            case .submenu(let title, let entries):
+                let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                item.submenu = Self.menu(entries)
+                menu.addItem(item)
+            }
         }
-        .font(theme.ui)
-        .foregroundStyle(theme.foreground)
-        .padding(.horizontal, theme.spacing.l)
-        .frame(height: theme.control)
-        .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.surface2))
-        .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(theme.borderStrong, lineWidth: 1))
-        .contentShape(Rectangle())
-        .help(text)
+        return menu
     }
 }
 
-extension View {
-    func settingsMenu() -> some View {
-        menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
+struct SettingsMenuButton: View {
+    let name: String
+    let text: String
+    let entries: () -> [SettingsMenuEntry]
+
+    @State private var anchor = SelectMenuAnchor()
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: theme.spacing.l) {
+                Text(text)
+                    .lineLimit(1)
+                    .truncationMode(.label)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: max(8, theme.uiSize - 3), weight: .semibold))
+                    .foregroundStyle(theme.muted)
+            }
+            .font(theme.ui)
+            .foregroundStyle(theme.foreground)
+            .padding(.leading, theme.spacing.l + 1)
+            .padding(.trailing, theme.spacing.m)
+            .frame(height: theme.control)
+            .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering && enabled ? theme.pressed : theme.surface2))
+            .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(theme.borderStrong, lineWidth: 1))
+            .contentShape(Rectangle())
+            .opacity(enabled ? 1 : 0.5)
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .background(SelectMenuAnchorView(anchor: anchor))
+        .help(text)
+        .accessibilityLabel(name)
+        .accessibilityValue(text)
+        .accessibilityAddTraits(.isButton)
+        .settingsControl(name, run: open)
+        .testNode("settings.menu.\(name)", role: "menu", label: text)
+    }
+
+    private func open() {
+        guard let view = anchor.view else { return }
+        let menu = SettingsMenuEntry.menu(entries())
+        let current = menu.items.first { $0.state == .on }
+        DispatchQueue.main.async {
+            menu.popUp(positioning: current, at: NSPoint(x: 0, y: view.isFlipped ? 0 : view.bounds.height), in: view)
+        }
     }
 }
 
 struct SettingsPicker<Value: Hashable>: View {
     let title: String
-    @Binding var selection: Value
+    let selection: Value
     let options: [(value: Value, label: String)]
+    let set: (Value) -> Void
 
     var body: some View {
-        Menu {
-            Picker(title, selection: $selection) {
-                ForEach(options, id: \.value) { option in
-                    Text(option.label).tag(option.value)
-                }
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-        } label: {
-            SettingsMenuLabel(text: options.first { $0.value == selection }?.label ?? "")
+        SettingsMenuButton(name: title, text: options.first { $0.value == selection }?.label ?? "") {
+            options.map { option in .option(option.label, on: option.value == selection) { set(option.value) } }
         }
-        .settingsMenu()
-        .accessibilityLabel(title)
     }
 }
 
-struct SettingsStepperControl: View {
+struct SettingsStepper: View {
     let title: String
-    @Binding var value: Double
+    let value: Double
     let range: ClosedRange<Double>
-    var text: String?
+    let set: (Double) -> Void
 
     @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: 0) {
             step("minus", by: -1, help: "Smaller")
-            Rectangle().fill(theme.borderStrong).frame(width: 1)
-            Text(text ?? settingsPoints(value))
+            Rectangle().fill(theme.border).frame(width: 1)
+            Text(settingsPoints(value))
                 .font(theme.ui.monospacedDigit())
                 .foregroundStyle(theme.foreground)
                 .lineLimit(1)
-                .padding(.horizontal, theme.spacing.l)
-            Rectangle().fill(theme.borderStrong).frame(width: 1)
+                .frame(minWidth: theme.uiSize * 4.4)
+            Rectangle().fill(theme.border).frame(width: 1)
             step("plus", by: 1, help: "Larger")
         }
         .frame(height: theme.control)
-        .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.surface2))
+        .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.background))
         .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(theme.borderStrong, lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: theme.radius.m))
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(text ?? settingsPoints(value))
+        .accessibilityValue(settingsPoints(value))
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: change(1)
@@ -337,61 +614,74 @@ struct SettingsStepperControl: View {
             @unknown default: break
             }
         }
+        .settingsControl(title, adjust: { change(Double(-$0)) }, run: nil)
     }
 
     private func step(_ symbol: String, by delta: Double, help: String) -> some View {
         Button { change(delta) } label: {
             Image(systemName: symbol)
                 .font(.system(size: max(8, theme.uiSize - 3), weight: .semibold))
-                .foregroundStyle(canStep(delta) ? theme.foreground : theme.faint)
+                .foregroundStyle(range.contains(value + delta) ? theme.text2 : theme.faint)
                 .frame(width: theme.control, height: theme.control)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!canStep(delta))
+        .focusable(false)
+        .disabled(!range.contains(value + delta))
         .help("\(help) \(title.lowercased())")
     }
 
-    private func canStep(_ delta: Double) -> Bool {
-        range.contains(value + delta)
-    }
-
     private func change(_ delta: Double) {
-        guard canStep(delta) else { return }
-        value += delta
+        guard range.contains(value + delta) else { return }
+        set(value + delta)
     }
 }
 
 struct SettingsSegmented<Value: Hashable>: View {
     let title: String
-    @Binding var selection: Value
+    let selection: Value
     let options: [(value: Value, label: String)]
+    let set: (Value) -> Void
 
     @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.value) { option in
-                Button { selection = option.value } label: {
+                Button { choose(option.value) } label: {
                     Text(option.label)
                         .font(theme.ui)
                         .foregroundStyle(option.value == selection ? theme.foreground : theme.text2)
                         .lineLimit(1)
-                        .padding(.horizontal, theme.spacing.l + 2)
+                        .padding(.horizontal, theme.spacing.l + 1)
                         .frame(height: theme.control - 6)
                         .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(option.value == selection ? theme.selected : .clear))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .focusable(false)
                 .accessibilityAddTraits(option.value == selection ? .isSelected : [])
             }
         }
         .padding(2)
         .frame(height: theme.control)
+        .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.background))
         .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(theme.borderStrong, lineWidth: 1))
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
+        .settingsControl(title, adjust: { step($0) }, run: { step(1, wraps: true) })
+        .testNode("settings.segmented.\(title)", role: "segmented", label: options.first { $0.value == selection }?.label ?? "")
+    }
+
+    private func choose(_ value: Value) {
+        if value != selection { set(value) }
+    }
+
+    private func step(_ delta: Int, wraps: Bool = false) {
+        guard let index = options.firstIndex(where: { $0.value == selection }) else { return }
+        let next = wraps ? (index + delta) % options.count : index + delta
+        if options.indices.contains(next) { choose(options[next].value) }
     }
 }
 
@@ -399,22 +689,95 @@ struct SettingsTextField: View {
     let title: String
     @Binding var text: String
     var prompt = ""
+    var secure = false
     var width: CGFloat = 240
-    var commit: () -> Void = {}
+    var submit: () -> Void = {}
+    var left: () -> Void = {}
 
     @FocusState private var focused: Bool
+    @Environment(SettingsNavigator.self) private var navigator
+    @Environment(\.settingsRow) private var row
     @Environment(\.theme) private var theme
 
     var body: some View {
-        TextField(title, text: $text, prompt: Text(prompt).foregroundStyle(theme.faint))
+        field
             .textFieldStyle(.plain)
             .font(theme.ui)
             .foregroundStyle(theme.foreground)
             .focused($focused)
             .padding(.horizontal, theme.spacing.l)
-            .frame(width: width, height: theme.control)
+            .frame(minWidth: 120, idealWidth: width, maxWidth: width)
+            .frame(height: theme.control)
             .fieldChrome(focused: focused)
-            .onSubmit(commit)
-            .onChange(of: focused) { _, now in if !now { commit() } }
+            .onSubmit(submit)
+            .onChange(of: focused) { _, now in
+                if now {
+                    navigator.fieldTook(row: row, control: title)
+                } else {
+                    navigator.fieldFocused = false
+                    left()
+                }
+            }
+            .onDisappear { if focused { navigator.fieldFocused = false } }
+            .settingsControl(title) { focused = true }
+            .testNode("settings.field.\(title)", role: "field", label: secure ? "\(text.count) characters" : text)
     }
+
+    @ViewBuilder private var field: some View {
+        let prompt = Text(prompt).foregroundStyle(theme.faint)
+        if secure {
+            SecureField(title, text: $text, prompt: prompt)
+        } else {
+            TextField(title, text: $text, prompt: prompt)
+        }
+    }
+}
+
+struct SettingsLinks: View {
+    struct Link {
+        let icon: String
+        let title: String
+        let open: @MainActor (SettingsNavigator) -> Void
+
+        static func setting(_ icon: String, _ title: String, _ setting: NativeSetting) -> Link {
+            Link(icon: icon, title: title) { $0.show(setting) }
+        }
+
+        static func shortcuts(_ title: String, matching text: String) -> Link {
+            Link(icon: "command", title: title) { $0.showShortcuts(matching: text) }
+        }
+    }
+
+    let links: [Link]
+
+    @Environment(SettingsNavigator.self) private var navigator
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: theme.uiSize * 11 / 6) {
+            ForEach(links, id: \.title) { link in
+                Button { link.open(navigator) } label: {
+                    HStack(spacing: theme.spacing.m) {
+                        Image(systemName: link.icon).foregroundStyle(theme.muted)
+                        Text(link.title).underline(color: theme.borderStrong)
+                    }
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.text2)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .settingsControl(link.title) { link.open(navigator) }
+                .testNode("settings.link.\(link.title)", role: "button", label: link.title)
+            }
+        }
+        .padding(.horizontal, SettingsMetrics.inset)
+        .padding(.vertical, theme.spacing.s)
+        .settingsRowAnchor("links", title: "Links")
+        .padding(.top, theme.spacing.l)
+    }
+}
+
+func settingsPoints(_ size: Double) -> String {
+    "\(size.formatted()) pt"
 }

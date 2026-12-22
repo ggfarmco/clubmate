@@ -213,6 +213,16 @@ public final class AppSettings {
         paneFontSizes[pane] = nil
     }
 
+    public var paneFontKeys: [String] {
+        Set(paneFontSizes.keys).union(paneFontFamilies.keys).union(paneFallbackFamilies.keys).sorted()
+    }
+
+    public func clearPaneFont(_ pane: String) {
+        paneFontSizes[pane] = nil
+        paneFontFamilies[pane] = nil
+        paneFallbackFamilies[pane] = nil
+    }
+
     public func paneFontFamily(_ pane: String) -> String {
         paneFontFamilies[pane] ?? interfaceFontFamily
     }
@@ -236,7 +246,7 @@ public final class AppSettings {
     }
 
     public var paneFontOverrideCount: Int {
-        Set(paneFontSizes.keys).union(paneFontFamilies.keys).union(paneFallbackFamilies.keys).count
+        paneFontKeys.count
     }
 
     public func learnSpelling(_ words: [String]) {

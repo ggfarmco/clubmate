@@ -1,6 +1,6 @@
 # nvim integration
 
-Neovim is the `editor-nvim` plugin and its Neovim section, a terminal app hosted through `plugins/internal/tuihost` (see [Terminal apps as plugins](tui-plugins.md)); VS Code is a separate plugin with its own section, off by default (see [VS Code integration](vscode-integration.md)). Either can be turned off in Settings; with both on, Settings → General → Default editor picks which one `editor.open` uses. `editor.open` takes an optional `focus: true` that also shows the Neovim of the file's worktree, only when the user calls it: an agent's call never moves the Mac.
+Neovim is the `editor-nvim` plugin and its Neovim section, a terminal app hosted through `plugins/internal/tuihost` (see [Terminal apps as plugins](tui-plugins.md)); VS Code is a separate plugin with its own section, off by default (see [VS Code integration](vscode-integration.md)). Either can be turned off in Settings; with both on, Settings › Code and terminal › Default editor picks which one `editor.open` uses. `editor.open` takes an optional `focus: true` that also shows the Neovim of the file's worktree, only when the user calls it: an agent's call never moves the Mac.
 
 Clubmate always starts its bundled Neovim with its own distribution: lazy.nvim, snacks (picker, input, notifications), which-key, blink.cmp, treesitter, gitsigns, neo-tree, lualine, LSP configs, dap/neotest and the `0xnorimori/diffview.nvim` fork with `nrev`. It never reads or writes `~/.config/nvim` or `~/.local/share/nvim`; the only access is an existence check for the import offer.
 
@@ -58,7 +58,7 @@ The distribution ships `lsp/*.lua` for gopls, rust_analyzer, ts_ls, tailwindcss,
 
 ## Import your nvim config
 
-Palette "Import ~/.config/nvim…" and Settings › General › Editors › Neovim config › Import… start an agent session that moves your own settings into the user layer; see `docs/agents.md`.
+Palette "Import ~/.config/nvim…" and Settings › Code and terminal › Neovim config › Import… start an agent session that moves your own settings into the user layer; see `docs/agents.md`.
 
 Neovim asks once, "Bring your ~/.config/nvim keys and plugins into Clubmate?" (Import with an agent · Not now), when `~/.config/nvim` exists, the bundled distribution runs, and a running nvim is on the Mac's screen (`ui.screen` has its `nvim:‹root›`): when the screen shows it, or when it starts while shown. The question never starts nvim: an nvim that is not running is asked after `editor-nvim.start` or a command that needs it starts it. editor-nvim stores the answer under `nvimImport` in its storage before it asks (`declined`), so a crash or a restart never asks again, and sets `imported` and publishes `editor-nvim.import {state}` when an import starts. The old `importOffered: true` reads as `declined`. Not now leaves the Settings row and the palette command.
 

@@ -93,6 +93,7 @@ var (
 	alignments        = []string{"leading", "center", "trailing"}
 	variants          = []string{"primary", "secondary", "ghost", "danger"}
 	insets            = []string{"bar", "foot", "page"}
+	settingsSections  = []string{sdui.SectionMain, sdui.SectionGroup}
 	clientActions     = []string{"hideChat", "hideSplit", "pairDevice"}
 	buttonOpens       = []string{"session"}
 	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder", "quitNvim"}
@@ -276,7 +277,7 @@ var (
 	sparkHeight = number(func(n float64) bool { return n >= minSparkHeight && n <= maxSparkHeight }, fmt.Sprintf("a number within %d…%d", minSparkHeight, maxSparkHeight))
 
 	catalog = completeCatalog(map[string]spec{
-		"stack":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "notes": isBool, "twoRows": isBool, "footer": isString}, children: anyChildren},
+		"stack":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "notes": isBool, "twoRows": isBool, "footer": isString, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
 		"split":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "aside": isBool}, children: childRule{min: 2, max: 4}},
 		"scroll":  {props: map[string]propCheck{"fit": isBool}, children: childRule{min: 1, max: 1}},
 		"spacer":  {children: noChildren},
@@ -348,7 +349,7 @@ var (
 		},
 		"select": {
 			required:    []string{"options"},
-			props:       map[string]propCheck{"options": listOf(optionCheck), "value": isString, "error": isString, "shortcut": shortcutCheck, "action": actionCheck},
+			props:       map[string]propCheck{"options": listOf(optionCheck), "value": isString, "error": isString, "shortcut": shortcutCheck, "segmented": isBool, "action": actionCheck},
 			children:    noChildren,
 			interactive: true,
 		},

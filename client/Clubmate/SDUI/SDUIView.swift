@@ -487,4 +487,5 @@ extension EnvironmentValues {
     @Entry var sduiGutter = true
     @Entry var sduiInsetButtons = false
     @Entry var sduiPage = false
+    @Entry var sduiFocusSlot: String?
 }

@@ -65,6 +65,18 @@ func microphoneInput(list []microphone, id string) string {
 	return inputMac
 }
 
+func microphoneRow(list []microphone, s settings) sdui.Node {
+	control := sdui.WithAction(sdui.Select("microphone", microphoneOptions(list, s), s.Microphone), "microphone")
+	m, ok := pickedMicrophone(list, s.Microphone)
+	switch {
+	case s.Microphone != "" && !ok:
+		return sdui.SettingRowUnder("Microphone", control, sdui.WithTone(sdui.Text("Not connected."), "warning"), sdui.MutedText("Using the system default."))
+	case m.Headset:
+		return sdui.SettingRow("Microphone", "Bluetooth headphones sound worse while their microphone is open.", control)
+	}
+	return sdui.SettingRow("Microphone", "", control)
+}
+
 func microphoneOptions(list []microphone, s settings) []sdui.Option {
 	system := "System default"
 	if m, ok := pickedMicrophone(list, ""); ok {
@@ -75,7 +87,7 @@ func microphoneOptions(list []microphone, s settings) []sdui.Option {
 		options = append(options, sdui.Option{Value: m.ID, Label: m.Name})
 	}
 	if _, ok := pickedMicrophone(list, s.Microphone); s.Microphone != "" && !ok {
-		options = append(options, sdui.Option{Value: s.Microphone, Label: s.MicrophoneName + " · not connected, system default is used"})
+		options = append(options, sdui.Option{Value: s.Microphone, Label: s.MicrophoneName})
 	}
 	return options
 }

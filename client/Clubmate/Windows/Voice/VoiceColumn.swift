@@ -407,23 +407,24 @@ private struct FirstRunCard: View {
     let dismiss: () -> Void
     let openSettings: () -> Void
 
+    @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
-            Text(VoiceFirstRun.words)
+            Text(app.voiceSettings.privacy)
                 .font(theme.ui)
                 .foregroundStyle(theme.foreground)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: theme.spacing.m) {
                 CardButton(label: "Got it", tone: .primary, action: dismiss)
-                CardButton(label: "Settings → Voice", tone: .ghost, action: openSettings)
+                CardButton(label: "Settings › Voice", tone: .ghost, action: openSettings)
             }
         }
         .padding(theme.spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.surface2, in: RoundedRectangle(cornerRadius: theme.radius.m))
         .overlay(RoundedRectangle(cornerRadius: theme.radius.m).strokeBorder(theme.border))
-        .testNode("voice.first-run", role: "card", label: VoiceFirstRun.words)
+        .testNode("voice.first-run", role: "card", label: app.voiceSettings.privacy)
     }
 }

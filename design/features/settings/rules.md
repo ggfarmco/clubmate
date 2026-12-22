@@ -1,10 +1,37 @@
-# Settings window — rules (28 Nov 2026)
+# Settings window — rules
+
+Two rulings: the window (22 Dec 2026, below) and the shortcut editor (28 Nov 2026, § Shortcut editor). Where they differ the later one wins.
+
+## Ruling of 22 Dec 2026: the window speaks of what you change
+
+Card #9 of the Factory board, the user's words: "Экран настроек хочу сделать его более человечным". The user approved the boards of round 2; they are in `final.html` beside this file (open it in a browser). It replaces the sidebar, the page header, the page body and the pages General, Remote, This Mac and every plugin page of the ruling below (`final-General`, `final-Agents`, `final-ThisMac`). The shortcut editor stays; only its page header changed.
+
+1. **Topics, not plugins.** The sidebar holds search, This Mac, Agents, Voice, Code and terminal, Text and layout, Keep Awake, iPhone and iPad, Shortcuts, and Plugins at the bottom. No row leads to an empty page or to a page with one font on it.
+2. **Main settings first.** A page shows its two to five main settings without a scroll; the rest is one fold away. A folded group says beside its title what is on inside.
+3. **A row is a sentence.** Title, one caption under it that says what happens, the control flush right. No version, id or path in a caption unless the user needs it to act.
+4. **Search is the way in.** ⌘F finds a setting by title, caption, value, choice and old name ("remote", "general"). ↩ lands on the row and changes nothing; a second ↩ uses the control. A control that cuts something off, asks to confirm or starts work at once (Allow companion devices, relay, Neovim, a plugin's switch, Reset, an import, Connect Claude Code) needs ⇥ first.
+5. **All plugins on one page.** Plugins is a grid of cards with a switch, search and Restart under the pointer. The settings of a plugin without a topic are a fold under the grid.
+6. **A failure is seen from anywhere.** A stopped, off or starting plugin marks its topic in the sidebar; its page says what does not work and has Restart or the switch.
+7. **Fonts are in one place.** Text and layout has the interface font, the terminals font and Plugin fonts: only the plugins that have a font of their own, and Another plugin.
+8. **Keyboard.** ↑ ↓ walk the page list, ⇥ or → goes into the page, ⎋ goes back (`docs/shortcuts.md` § Settings window). The window reads the keys itself, not through SwiftUI focus, so it works with Keyboard navigation off in System Settings.
+
+What the build decided, where the boards say nothing:
+
+- Secrets (card #3) is a topic of its own, between iPhone and iPad and Shortcuts, while its plugin is installed: its design (`design/features/secrets/rules.md`) is a whole page with tabs and a list, and an agent's request opens it. The plugin draws that whole page, so it has the plugin's own keys: ⇥ or → goes into its list, ⎋ or ← comes back to the page list.
+- A search that is the start of a plugin's name shows the plugin before the shortcuts.
+- The form of a resource limit is a `sheet` at the root of the plugin's tree and is drawn at the end of its group: the core refuses a sheet inside another node.
+- ↩ on a segmented control goes to the next choice; ↑ ↓ change a focused stepper or segmented control.
+- The switches of VS Code and lazygit are on Plugins only.
+- Interrupt by voice is named in the summary of its group only when nothing else in it is on.
+- The caption of Colour names a colour only when another Mac has it.
+
+## Ruling of 28 Nov 2026
 
 Ruling by Claude Design on the canvas "Clubmate · settings" (page final). The user picked against round 1 with the words "Я согласен со всем" and took the designer's pick on every question. Brief: `design/settings-brief/`.
 
 The user's pain: the Settings window "looks very ugly", there is no way to rename the Mac (it exists, hidden under Remote → This Mac), and no way to change the hotkeys.
 
-## Ruling
+### Picks
 
 1. **Q1 look → A "Mate form".** The same sidebar + page window, redrawn in the main window's language: flat, monospace, one accent, one header row on every page; 800×600 fixed (was 720×560); plugin rows stay in the sidebar without dots (only "off" or a "failed" badge).
 2. **Q2 This Mac → a row at the top of the sidebar.** "‹Mac name› · This Mac" in the Mac's colour, above General; it opens the This Mac page (Name, Colour, Title bar, where it shows, a pointer to Remote). Remote keeps one pointer row back to it.

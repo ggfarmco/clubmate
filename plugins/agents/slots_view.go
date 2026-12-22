@@ -37,13 +37,14 @@ const (
 	actSlotReset    = "slots-reset"
 	actSlotRelease  = "slots-release"
 	slotSheetID     = "slots-sheet"
+	slotRowID       = "slots-kind/"
 
-	slotsTitle          = "Resource limits"
-	slotsHint           = "Agents' heavy commands (tests, simulator boots) wait for a free slot before they start. Your own terminals are not limited."
+	slotsTitle          = "Limit heavy commands"
+	slotsHint           = "Agents wait for a free slot. Your own terminals are not limited."
 	slotsWaitTitle      = "Max wait"
 	slotsUnlimitedAgent = "%s sessions are not limited"
-	slotsWaitHint       = "A command that gets no slot in this time is not run; the agent is told why."
-	slotsAddLabel       = "Add kind"
+	slotsWaitHint       = "If no slot opens in time, the command is not run."
+	slotsAddLabel       = "Add kind…"
 	slotPattNote        = "One regular expression per line, matched against the whole Bash command."
 	slotNow             = "Now"
 	slotHolding         = "Holding"
@@ -73,8 +74,7 @@ type slotDraft struct {
 	err      string
 }
 
-func (a *app) slotSettingsRows() []sdui.Node {
-	v := a.slotsSnapshot()
+func (a *app) slotSettingsRows(v slotsView) []sdui.Node {
 	rows := []sdui.Node{
 		sdui.SettingRow(slotsTitle, slotsHint, sdui.WithAction(sdui.Toggle(actSlotsOn, v.Enabled), actSlotsOn)),
 	}
@@ -86,20 +86,16 @@ func (a *app) slotSettingsRows() []sdui.Node {
 	}
 	wait := int(time.Duration(v.MaxWait) / time.Minute)
 	rows = append(rows, sdui.SettingRow(slotsWaitTitle, slotsWaitHint, sdui.WithAction(sdui.Select(actSlotsWait, minuteOptions(slotWaitChoices, wait), strconv.Itoa(wait)), actSlotsWait)))
-	sheet, open := a.slotSheet(v)
 	opened := a.resources.getDraft()
 	for _, k := range v.Kinds {
-		if open && opened.orig == k.ID {
-			rows = append(rows, sdui.SettingRow(k.Label, k.Line, sdui.Spacer()), sheet)
+		if opened != nil && opened.orig == k.ID {
+			rows = append(rows, sdui.WithID(sdui.SettingRow(k.Label, k.Line, sdui.Spacer()), slotRowID+k.ID))
 			continue
 		}
-		edit := sdui.WithAction(sdui.Button(actSlotEdit+"/"+k.ID, "Edit", ""), actSlotEdit)
-		rows = append(rows, sdui.SettingRow(k.Label, k.Line, edit))
+		edit := sdui.WithAction(sdui.Button(actSlotEdit+"/"+k.ID, "Edit…", ""), actSlotEdit)
+		rows = append(rows, sdui.WithID(sdui.SettingRow(k.Label, k.Line, edit), slotRowID+k.ID))
 	}
-	if open && !slices.ContainsFunc(v.Kinds, func(k slotKindView) bool { return k.ID == opened.orig }) {
-		rows = append(rows, sheet)
-	}
-	return append(rows, sdui.SettingRow("", "", sdui.WithVariant(sdui.WithAction(sdui.Button(actSlotAdd, slotsAddLabel, "plus"), actSlotAdd), sdui.VariantSecondary)))
+	return append(rows, sdui.WithAction(sdui.Button(actSlotAdd, slotsAddLabel, ""), actSlotAdd))
 }
 
 func minuteOptions(values []int, cur int) []sdui.Option {

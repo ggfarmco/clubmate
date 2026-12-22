@@ -13,7 +13,7 @@ const (
 	closeAfterKey  = "close.after"
 	closeAfterID   = "close-after"
 	closeNever     = "never"
-	closeAfterHint = "How long a finished session stays open before Clubmate closes it. Never keeps it open; a child is still closed once its branch is merged."
+	closeAfterHint = "Child sessions close as soon as their branch is merged."
 )
 
 var closeAfterChoices = []advisorChoice{

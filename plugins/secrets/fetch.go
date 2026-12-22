@@ -101,7 +101,7 @@ func (p *plugin) setVoiceKey(ctx context.Context, value string) error {
 		return err
 	}
 	if !stored {
-		note := "The ElevenLabs key of Settings → Voice."
+		note := "The ElevenLabs key of Settings › Voice."
 		in.Kind, in.AllWorkspaces, in.Note, in.create = kindEnv, true, &note, true
 	}
 	_, err = p.set(ctx, in)

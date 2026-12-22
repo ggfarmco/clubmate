@@ -12,21 +12,28 @@ struct ShortcutsSettings: View {
     @State private var edit: KeyEdit?
     @State private var cursor: String?
     @FocusState private var searchFocused: Bool
+    @Environment(SettingsNavigator.self) private var navigator
     @Environment(\.theme) private var theme
 
     private var overrides: ShortcutOverrides { .shared }
 
     var body: some View {
         VStack(spacing: 0) {
-            ShortcutsHeader(changed: changedEntries, resetAll: resetAll)
+            SettingsPageHeader(title: SettingsPage.shortcuts.title) {
+                if !changedEntries.isEmpty {
+                    SettingsButton(label: "Reset all…", kind: .ghost, last: true, action: resetAll)
+                        .help(changedEntries.map(\.action).joined(separator: "\n"))
+                        .testNode("shortcuts.reset-all", role: "button", label: "Reset all…")
+                }
+            }
             toolbar
-                .padding(.top, theme.spacing.xl + theme.spacing.m)
-                .padding(.horizontal, theme.spacing.xl + theme.spacing.l)
+                .padding(.top, SettingsMetrics.page.top)
+                .padding(.horizontal, SettingsMetrics.page.leading + SettingsMetrics.inset)
                 .padding(.bottom, theme.spacing.l)
             ScrollViewReader { proxy in
                 ScrollView {
                     list
-                        .padding(.horizontal, theme.spacing.xl + theme.spacing.l)
+                        .padding(.horizontal, SettingsMetrics.page.leading + SettingsMetrics.inset - theme.spacing.l)
                         .padding(.bottom, theme.spacing.xl)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -35,6 +42,16 @@ struct ShortcutsSettings: View {
                 .clipped()
                 .onChange(of: edit?.entry.id ?? cursor) { _, id in
                     if let id { withAnimation(nil) { proxy.scrollTo(id) } }
+                }
+                .onChange(of: landingEntry, initial: true) { _, id in
+                    guard let id else { return }
+                    query = ""
+                    changedOnly = false
+                    byKey = nil
+                    edit = nil
+                    cursor = id
+                    navigator.landed()
+                    Task { proxy.scrollTo(id, anchor: .center) }
                 }
             }
             ShortcutsFooter()
@@ -46,6 +63,18 @@ struct ShortcutsSettings: View {
         .onChange(of: changedEntries.isEmpty) { _, empty in if empty { changedOnly = false } }
         .onChange(of: edit != nil || byKey == .recording, initial: true) { _, on in overrides.recording = on }
         .onDisappear { overrides.recording = false }
+        .onChange(of: navigator.shortcutsQuery, initial: true) { _, text in
+            guard let text else { return }
+            changedOnly = false
+            byKey = nil
+            query = text
+            navigator.tookShortcutsQuery()
+        }
+    }
+
+    private var landingEntry: String? {
+        guard let landing = navigator.landing else { return nil }
+        return allEntries.first { SettingsPage.shortcutAnchor($0.id) == landing }?.id
     }
 
     private var sections: [ShortcutSection] {
@@ -216,6 +245,7 @@ struct ShortcutsSettings: View {
             byKey = name(of: event).map(ByKey.key)
             return true
         }
+        if !searchFocused, event.window?.firstResponder is NSTextView { return false }
         if byKey != nil, event.keyCode == 53, plain, !searchFocused {
             byKey = nil
             return true
@@ -323,27 +353,8 @@ struct KeyEdit: Equatable {
 
 private enum ShortcutColumns {
     static func place(_ theme: Theme) -> CGFloat { (theme.uiSize * 23 / 3).rounded() }
-    static func keys(_ theme: Theme) -> CGFloat { theme.uiSize * 14 }
+    static func keys(_ theme: Theme) -> CGFloat { max(theme.uiSize * 8, 288 - theme.uiSize * 10) }
     static func row(_ theme: Theme) -> CGFloat { theme.control + theme.spacing.xs }
-}
-
-private struct ShortcutsHeader: View {
-    let changed: [ShortcutEntry]
-    let resetAll: () -> Void
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        SettingsPageHeader(title: "Shortcuts", caption: changed.isEmpty ? nil : "\(changed.count) changed", help: changed.isEmpty ? nil : changed.map(\.action).joined(separator: "\n")) {
-            Image(systemName: "command").foregroundStyle(theme.muted)
-        } trailing: {
-            Spacer(minLength: 0)
-            if !changed.isEmpty {
-                GhostButton(label: "Reset all…", action: resetAll)
-                    .testNode("shortcuts.reset-all", role: "button", label: "Reset all…")
-            }
-        }
-    }
 }
 
 private struct ShortcutSectionLabel: View {
@@ -722,9 +733,9 @@ private struct ShortcutsFooter: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, theme.spacing.xl + theme.spacing.l)
         .padding(.vertical, theme.spacing.xl)
         .overlay(alignment: .top) { Rectangle().fill(theme.border).frame(height: 1) }
+        .padding(.horizontal, SettingsMetrics.page.leading + SettingsMetrics.inset)
     }
 
     private var note: some View {
@@ -759,73 +770,6 @@ private struct ShortcutsFooter: View {
     }
 }
 
-struct ShortcutRows: View {
-    let group: ShortcutGroup
-
-    var body: some View {
-        ForEach(group.shortcuts) { shortcut in
-            ShortcutRow(shortcut: shortcut, keys: keys(shortcut))
-        }
-    }
-
-    private func keys(_ shortcut: Shortcut) -> [String] {
-        guard group.id.hasPrefix(PluginStatus.shortcutGroupPrefix) else { return ShortcutOverrides.shared.keys(shortcut) }
-        let plugin = String(group.id.dropFirst(PluginStatus.shortcutGroupPrefix.count))
-        return shortcut.keys.flatMap { ShortcutOverrides.shared.pluginKeys(plugin: plugin, key: $0) }
-    }
-}
-
-private struct ShortcutRow: View {
-    let shortcut: Shortcut
-    let keys: [String]
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(shortcut.action)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(shortcut.action)
-                if !shortcut.when.isEmpty {
-                    Text(shortcut.when)
-                        .font(.subheadline)
-                        .foregroundStyle(theme.muted)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(shortcut.when)
-                }
-            }
-            Spacer(minLength: 10)
-            HStack(spacing: 4) {
-                if keys.isEmpty {
-                    Text("no key").foregroundStyle(theme.muted)
-                }
-                ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
-                    KeyCap(label: Shortcut.label(key))
-                }
-            }
-            .fixedSize()
-        }
-    }
-}
-
-private struct KeyCap: View {
-    let label: String
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        Text(label)
-            .font(.caption)
-            .foregroundStyle(theme.text2)
-            .padding(theme.spacing.badge)
-            .background(theme.surface2, in: RoundedRectangle(cornerRadius: theme.radius.s))
-            .overlay(RoundedRectangle(cornerRadius: theme.radius.s).strokeBorder(theme.borderStrong))
-    }
-}
-
 private struct ShortcutPointer: Identifiable {
     let title: String
     let detail: String
@@ -839,7 +783,7 @@ private struct ShortcutPointer: Identifiable {
     }
 
     static let all = [
-        ShortcutPointer(title: "Neovim keys · leader ,", detail: "Clubmate's Neovim distribution, in docs/shortcuts.md", anchor: "nvim-clubmate-distribution-leader-", icon: "chevron.left.forwardslash.chevron.right"),
+        ShortcutPointer(title: "Neovim keys", detail: "Clubmate's Neovim distribution, leader , in docs/shortcuts.md", anchor: "nvim-clubmate-distribution-leader-", icon: "chevron.left.forwardslash.chevron.right"),
         ShortcutPointer(title: "Ghostty", detail: "Terminals keep Ghostty's own keys, except ⌘W", anchor: "app-and-windows", icon: "apple.terminal"),
     ]
 }

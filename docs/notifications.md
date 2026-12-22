@@ -68,7 +68,7 @@ The bell in the sidebar header, next to the plugin's name (in the status line wh
 
 ## Claude Code hooks
 
-Claude Code can call `cm notify` from its hooks. **Settings → Agents → Claude Code → Notification hooks → Copy Hooks** (shown when Claude Code is installed) copies this snippet (with `cm-dev` in development builds); merge it into the `hooks` of `~/.claude/settings.json` yourself. Clubmate never edits Claude's config.
+Claude Code can call `cm notify` from its hooks. **Settings › Agents › Claude Code › Notification hooks › Copy Hooks** (shown when Claude Code is installed) copies this snippet (with `cm-dev` in development builds); merge it into the `hooks` of `~/.claude/settings.json` yourself. Clubmate never edits Claude's config.
 
 ```json
 {

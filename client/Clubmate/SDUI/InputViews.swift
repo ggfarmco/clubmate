@@ -876,7 +876,7 @@ final class SelectMenuAnchor {
     weak var view: NSView?
 }
 
-private struct SelectMenuAnchorView: NSViewRepresentable {
+struct SelectMenuAnchorView: NSViewRepresentable {
     let anchor: SelectMenuAnchor
 
     func makeNSView(context: Context) -> NSView {
@@ -890,7 +890,7 @@ private struct SelectMenuAnchorView: NSViewRepresentable {
     }
 }
 
-private final class SelectMenuItem: NSMenuItem {
+final class SelectMenuItem: NSMenuItem {
     private let pick: () -> Void
 
     init(title: String, pick: @escaping () -> Void) {

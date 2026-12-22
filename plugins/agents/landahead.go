@@ -11,7 +11,7 @@ import (
 const (
 	aheadKey     = "landQueue.speculate"
 	aheadID      = "land-queue-speculate"
-	aheadHint    = "While a landing waits for its review, the gate also reviews the next landing in the queue on the tree the first one leaves. It costs one more review run and gate worktree."
+	aheadHint    = "Uses one more review run and worktree."
 	aheadMessage = "gate ahead"
 	aheadLimit   = 5 * time.Minute
 	aheadNote    = "\nThis is a review ahead: %s is not the tip of %s yet but the tree it holds after the landing ahead of this one lands."

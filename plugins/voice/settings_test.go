@@ -9,7 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
 )
 
 const testKey = "sk_test_secret_value"
@@ -194,4 +196,44 @@ func TestSettingsThatDoNotDecodeRenderTheDefaults(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, settings{}.withDefaults(), s)
 	assert.NotPanics(t, func() { _ = v.renderSettings(t.Context(), s, key) })
+}
+
+func settingsTree(t *testing.T, v *voice, h *fakeHost) sdui.Node {
+	t.Helper()
+	s, key, err := v.loadSettings(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, v.renderSettings(t.Context(), s, key))
+	return h.renders[len(h.renders)-1].node
+}
+
+func TestPrivacyFollowsTheModel(t *testing.T) {
+	v, h, _ := newTestVoice(t)
+	local, err := v.settings(t.Context())
+	require.NoError(t, err)
+	assert.Contains(t, local.Privacy, "audio stays on this Mac")
+
+	cloud, err := v.setSettings(t.Context(), settingsArgs{ScribeKey: new(testKey), Model: new(scribeModelID)}, false)
+	require.NoError(t, err)
+	assert.Contains(t, cloud.Privacy, "your speech goes to ElevenLabs")
+	assert.Contains(t, testutil.Texts(settingsTree(t, v, h)), cloud.Privacy)
+}
+
+func TestSettingsKeepEveryControl(t *testing.T) {
+	v, h, _ := newTestVoice(t)
+
+	assert.Equal(t, []string{
+		"select endOfPhrase endOfPhrase",
+		"select microphone microphone",
+		"select model model",
+		"select sendAfter sendAfter",
+		"select speechSpeed speechSpeed",
+		"select voice voice",
+		"select workSpeech workSpeech",
+		"textField scribeKey scribeKey",
+		"toggle dictationSend dictationSend",
+		"toggle enabled enabled",
+		"toggle keepTurnAudio keepTurnAudio",
+		"toggle sounds sounds",
+		"toggle speakerBarge speakerBarge",
+	}, testutil.ControlActions(settingsTree(t, v, h)))
 }

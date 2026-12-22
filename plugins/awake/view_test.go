@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	internalsdui "clubmate/internal/sdui"
+	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
 )
 
@@ -48,7 +49,7 @@ func TestSettingsPageOnALaptopAndADesktop(t *testing.T) {
 	assert.NotEmpty(t, laptop.Ends)
 	assert.NotNil(t, find(page, byID("choice-agents")).Children, "the agents radio carries its caption and On battery too")
 	assert.NotNil(t, find(page, byID(actionBattery)))
-	assert.NotNil(t, find(page, byText(lidFootnote)))
+	assert.NotNil(t, find(page, byText(lidOffHint)))
 	assert.Equal(t, false, find(page, byID(actionLid)).Props["value"])
 	assert.NotNil(t, find(page, byText("You")), "the hold lines show in Now")
 
@@ -56,8 +57,8 @@ func TestSettingsPageOnALaptopAndADesktop(t *testing.T) {
 	lid.Lid = true
 	page = settingsPage(lid, 4)
 	assert.Equal(t, true, find(page, byID(actionLid)).Props["value"])
-	assert.NotNil(t, find(page, byText(lidOnFootnote)))
-	assert.Nil(t, find(page, byText(lidFootnote)))
+	assert.NotNil(t, find(page, byText(lidOnHint)))
+	assert.Nil(t, find(page, byText(lidOffHint)))
 
 	desktop := laptop
 	desktop.Laptop, desktop.Mode, desktop.Hours, desktop.On, desktop.Holds, desktop.Ends = false, modeOff, 0, false, nil, ""
@@ -65,6 +66,25 @@ func TestSettingsPageOnALaptopAndADesktop(t *testing.T) {
 	assert.Equal(t, true, find(page, byID("choice-off")).Props["on"])
 	assert.Equal(t, "2", find(page, byID(actionHours)).Props["value"], "the select keeps the last number used")
 	assert.Nil(t, find(page, byID(actionBattery)))
-	assert.Nil(t, find(page, byText(lidFootnote)))
+	assert.Nil(t, find(page, byText(lidOffHint)))
 	assert.Nil(t, find(page, byID(actionLid)))
+}
+
+func TestSettingsKeepEveryControl(t *testing.T) {
+	e := newEnv(t)
+	e.a.mu.Lock()
+	laptop := e.a.k.view()
+	e.a.mu.Unlock()
+	laptop.Laptop = true
+
+	assert.Equal(t, []string{
+		"radio choice-agents choice",
+		"radio choice-hours choice",
+		"radio choice-off choice",
+		"radio choice-on choice",
+		"select hours hours",
+		"toggle battery battery",
+		"toggle display display",
+		"toggle lid lid",
+	}, testutil.ControlActions(settingsPage(laptop, 4)))
 }

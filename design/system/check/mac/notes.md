@@ -32,7 +32,7 @@ Captured 2026-11-01 from `46e46e47` (Debug build, `make app`), one test instance
 | Processes-1280 | 2560×1600 | Kanagawa | All, no row selected |
 | x-Processes-Selected-1280 | 2560×1600 | Kanagawa | Terminal 2's zsh selected, action bar |
 | Processes-640 | 1600×1600 | Latte | All, Terminal 2's zsh selected |
-| Mac-Settings-Remote | 920×1296 | system light (Settings ignores the theme) | `--settings-tab remote --remote-fixture` + `ui present settings` |
+| Mac-Settings-Remote (now the iPhone and iPad page) | 800×600 | system light (Settings ignores the theme) | `--settings-tab remote --remote-fixture` + `ui present settings` |
 | x-Title-Dot-1280 | 2560×1600 | Kanagawa, dark system | blue identity dot in the title pill (`--remote-fixture`) |
 | x-Palette, x-Switcher | 2560×1600 | Kanagawa | `ui present palette / switcher` |
 | x-Worktree-Picker | 772×764 | Kanagawa | popover window only |

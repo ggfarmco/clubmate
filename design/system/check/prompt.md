@@ -55,7 +55,7 @@ Ignore differences caused by seed data (names, counts, text) unless the structur
 | `Triggers-640.png` | Triggers-640 | Graph edge trigger detail (`x-Triggers-1280.png` is the same at full width) |
 | `Graphs-1280.png`, `Graphs-640.png` | Graphs-* | A review-loop run with the Coder waiting |
 | `Processes-1280.png`, `Processes-640.png` | Processes-* | All processes grouped by owner, totals strip |
-| `Mac-Settings-Remote.png` | Mac-Settings-Remote | Settings → Remote with This Mac and its colour |
+| `Mac-Settings-Remote.png` | Mac-Settings-Remote | Settings › iPhone and iPad (the board is the old native form) |
 | `x-Title-Dot-1280.png` | Agents-Mate-1280 (pill only) | The Mac's colour dot in the title pill |
 | `NT-Agents-1280.png`, `NT-Neovim-1280.png`, `NT-Hidden-1280.png`, `NT-Terminals-1280.png`, `NT-Narrow-800.png` | NTF-1…NTF-4 (`design/features/plugin-screens/`) | A session on Agents; the nvim list, the nvim and its chat; the same with the sidebar hidden; a terminal; the nvim at 800 pt, light |
 | `x-Palette.png`, `x-Switcher.png`, `x-Worktree-Picker.png`, `x-Inbox-popover.png`, `x-Approval-Sheet.png` | Components / Patterns | Overlays with no screen board |

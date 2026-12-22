@@ -19,7 +19,7 @@ final class AppModel {
     let launchCache = LaunchCache(url: ClubmatePaths.resolve().state.appending(path: "launch-cache.json"), version: Bundle.main.clubmateVersion)
     private(set) var workspaceStore: WorkspacesStore?
     private(set) var commands: [Command] = []
-    var settingsRequest: SettingsPage?
+    let settingsNavigator = SettingsNavigator(.initial)
     private(set) var settingsOpens = 0
 
     @ObservationIgnored private var openRequests: Task<Void, Never>?
@@ -43,7 +43,7 @@ final class AppModel {
     }
 
     private func showSettings(of plugin: String) {
-        settingsRequest = .plugin(plugin)
+        settingsNavigator.show(SettingsRequest(argument: plugin))
         settingsOpens += 1
     }
 
@@ -206,7 +206,7 @@ final class AppModel {
         settings.ghosttyImportOffered = true
         let alert = NSAlert()
         alert.messageText = "Bring your Ghostty settings into Clubmate?"
-        alert.informativeText = "Clubmate's terminals no longer read \(source.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~")). Import copies your font, keys and other options into Clubmate's own config; colours stay on the Clubmate theme. Settings → Terminals can do it later too."
+        alert.informativeText = "Clubmate's terminals no longer read \(source.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~")). Import copies your font, keys and other options into Clubmate's own config; colours stay on the Clubmate theme. Settings › Code and terminal can do it later too."
         alert.addButton(withTitle: "Import")
         alert.addButton(withTitle: "Not Now")
         NSApp.activate()

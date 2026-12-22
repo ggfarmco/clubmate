@@ -5,7 +5,7 @@ import "context"
 const (
 	plainKey  = "plain.enabled"
 	plainID   = "plain-language"
-	plainHint = "New sessions write and think in ASD-STE100 Simplified Technical English, and Russian in УТР."
+	plainHint = "New sessions use Simplified Technical English and Russian in УТР."
 	plainRule = "Write and think in ASD-STE100 Simplified Technical English; Russian in УТР (упрощённый технический русский)."
 )
 

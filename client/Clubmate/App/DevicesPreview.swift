@@ -118,6 +118,8 @@ struct DevicesPreviewView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @State private var model: RemoteDevicesModel
+    @State private var plugins = SettingsPlugins()
+    @State private var navigator = SettingsNavigator(SettingsRequest(.phone))
 
     init(state: String) {
         self.state = state
@@ -132,10 +134,13 @@ struct DevicesPreviewView: View {
                     openSettings()
                 }
             } else {
-                DevicesSettings(model: model, client: nil, active: true, mac: ThisMacIdentity(model: model, remote: nil, loaded: false)) { _ in }
+                DevicesSettings(model: model, plugins: plugins)
+                    .environment(navigator)
+                    .environment(\.nativeSettings, SettingsNativeFacts.phone(model))
+                    .task { await model.load() }
             }
         }
-        .frame(width: 460, height: 560)
+        .frame(width: SettingsMetrics.window.width - 200, height: SettingsMetrics.window.height)
         .task {
             guard state == "pairing" || state == "expired" || state == "relay-pairing" else { return }
             try? await Task.sleep(for: .milliseconds(300))

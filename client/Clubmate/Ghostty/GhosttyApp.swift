@@ -113,7 +113,7 @@ final class GhosttyApp {
         let url = configURL
         if !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? "# Clubmate's Ghostty config: any Ghostty option (https://ghostty.org/docs/config). Settings → Terminals → Reload applies edits.\n".write(to: url, atomically: true, encoding: .utf8)
+            try? "# Clubmate's Ghostty config: any Ghostty option (https://ghostty.org/docs/config). Settings › Code and terminal › Reload applies edits.\n".write(to: url, atomically: true, encoding: .utf8)
         }
         return url
     }

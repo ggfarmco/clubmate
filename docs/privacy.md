@@ -29,7 +29,7 @@ When you send a report from Report a Problem, the app sends it through your Mac 
 
 ## Data on the phone
 
-The app keeps on your phone: the paired Macs and their access tokens (tokens in the iOS Keychain), copies of lists it showed (so they show when you are offline), queued messages that wait for a connection, and settings. Removing a Mac in the app deletes its data. Deleting the app deletes the files; iOS can keep Keychain items after an app is deleted, so to cut a phone off for good, revoke the device on the Mac (Clubmate Settings › Remote › Revoke…).
+The app keeps on your phone: the paired Macs and their access tokens (tokens in the iOS Keychain), copies of lists it showed (so they show when you are offline), queued messages that wait for a connection, and settings. Removing a Mac in the app deletes its data. Deleting the app deletes the files; iOS can keep Keychain items after an app is deleted, so to cut a phone off for good, revoke the device on the Mac (Clubmate Settings › iPhone and iPad › Revoke…).
 
 ## Permissions
 

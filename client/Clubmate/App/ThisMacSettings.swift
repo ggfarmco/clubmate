@@ -41,8 +41,8 @@ struct ThisMacIdentity: Equatable {
         let cannot = "so the name and colour can't change now."
         if loaded {
             guard let remote else { return "The Remote plugin is not installed, \(cannot)" }
-            if !remote.isEnabled { return "Remote is off, \(cannot) Turn Remote on to change them." }
-            if remote.state == "failed" || remote.state == "backoff" { return "Remote has crashed, \(cannot) Restart it in Remote." }
+            if !remote.isEnabled { return "Remote is off, \(cannot) Turn it on in iPhone and iPad." }
+            if remote.state == "failed" || remote.state == "backoff" { return "Remote has crashed, \(cannot) Restart it in iPhone and iPad." }
             if !remote.healthy { return "Remote is starting, \(cannot)" }
         }
         switch model.phase {
@@ -50,6 +50,26 @@ struct ThisMacIdentity: Equatable {
         case .unavailable(let detail): return "Remote doesn't answer (\(detail)), \(cannot)"
         case .ready: return model.status?.computer == nil ? "Remote sent no name for this Mac, \(cannot)" : nil
         }
+    }
+
+    var nameCaption: String {
+        let system = systemName.isEmpty ? "the macOS computer name" : "“\(systemName)”"
+        return "Shown on your iPhone and iPad and in their notifications." + (name == systemName ? "" : " Empty uses \(system).")
+    }
+
+    var titleBarCaption: String {
+        titleBarColour && !titleDot ? "Show the colour in the workspace pill once a phone has another Mac paired." : "Show the colour in the workspace pill."
+    }
+
+    var colourCaption: String {
+        let others = Theme.identities.compactMap { token -> String? in
+            let names = takenBy(token)
+            guard !names.isEmpty else { return nil }
+            return "\(Theme.identityName(token).lowercased()) is \(names.formatted(.list(type: .and)))"
+        }
+        guard !others.isEmpty else { return colour == nil ? "No colour yet." : "" }
+        let line = others.joined(separator: ", ")
+        return line.prefix(1).uppercased() + line.dropFirst() + " (marked •)."
     }
 
     func takenBy(_ token: String) -> [String] {
@@ -77,6 +97,7 @@ struct ThisMacAvatar: View {
 struct ThisMacSidebarRow: View {
     let mac: ThisMacIdentity
     let selected: Bool
+    var idle = false
     let action: () -> Void
 
     @State private var hovering = false
@@ -100,8 +121,8 @@ struct ThisMacSidebarRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
-            .frame(height: 44)
-            .background(SettingsSelection(selected: selected, hovering: hovering, radius: 6))
+            .frame(height: theme.uiSize * 3.4 + 3)
+            .background(SettingsSelection(selected: selected, hovering: hovering, idle: idle, radius: theme.radius.m))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -110,125 +131,60 @@ struct ThisMacSidebarRow: View {
         .help("\(mac.name) · This Mac")
         .accessibilityLabel("\(mac.name), This Mac")
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-struct ThisMacPointerRow: View {
-    let mac: ThisMacIdentity
-    let open: () -> Void
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        SettingsRow(title: "This Mac", detail: "How the phone and notifications name this Mac.") {
-            HStack(spacing: theme.spacing.m) {
-                MacDot(colour: mac.colour)
-                Text(mac.name)
-                    .foregroundStyle(theme.foreground)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(mac.name)
-            }
-            Button(action: open) {
-                Text("Change in This Mac ›")
-            }
-            .buttonStyle(SettingsButtonStyle(kind: .ghost))
-        }
+        .testNode("settings.sidebar.thisMac", role: "row", label: selected ? "This Mac · selected" : "This Mac")
     }
 }
 
 struct ThisMacSettings: View {
     let mac: ThisMacIdentity
     let model: RemoteDevicesModel
-    let select: (SettingsPage) -> Void
 
+    @State private var name = ""
+    @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(spacing: 0) {
-            SettingsPageHeader(title: mac.name, caption: "This Mac") {
-                Image(systemName: "desktopcomputer")
-                    .foregroundStyle(theme.identity(mac.colour))
-            }
-            SettingsPageBody {
-                SettingsGroup(title: "Name and colour") {
+        SettingsPageView(title: SettingsPage.thisMac.title) {
+            ThisMacPreview(mac: mac)
+            SettingsSurface {
+                NativeSettingRow(.name) {
                     if mac.editable {
-                        ThisMacEditor(mac: mac, model: model)
+                        SettingsTextField(title: "Name", text: $name, prompt: mac.systemName, width: 200, submit: commitName, left: commitName)
+                            .accessibilityIdentifier("remote.name")
+                            .onChange(of: mac.name, initial: true) { name = mac.name }
                     } else {
-                        SettingsRow(title: "Name", detail: mac.blocked ?? "") {
-                            Text(mac.name)
-                                .foregroundStyle(theme.text2)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-                    }
-                    if let error = model.error {
-                        SettingsCaption(error, tone: theme.dangerInk)
-                            .textSelection(.enabled)
+                        Text(mac.name)
+                            .foregroundStyle(theme.text2)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
                 }
-                SettingsGroup(title: "Where it shows") {
-                    ThisMacPreview(mac: mac)
-                }
-                if mac.remoteInstalled {
-                    SettingsGroup(title: "Devices") {
-                        SettingsRow(title: "Pairing", detail: "Pair and remove iPhones and iPads in Remote.") {
-                            Button("Open Remote ›") { select(.plugin(ThisMacIdentity.plugin)) }
-                                .buttonStyle(SettingsButtonStyle(kind: .ghost))
+                NativeSettingRow(.colour) {
+                    HStack(spacing: theme.spacing.xs) {
+                        ForEach(Theme.identities, id: \.self) { token in
+                            Swatch(token: token, selected: token == mac.colour, takenBy: mac.takenBy(token), busy: model.busy) {
+                                Task { await model.setColour(token) }
+                            }
                         }
                     }
+                    .padding(.trailing, -Swatch.ring)
+                }
+                NativeSettingRow(.titleBar) {
+                    SettingsSwitch(title: "Title bar", isOn: mac.titleBarColour) { on in Task { await model.setTitleBarColour(on) } }
+                        .disabled(model.busy)
+                }
+                if let error = model.error {
+                    SettingsCaption(error, tone: theme.dangerInk)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, SettingsMetrics.inset)
+                }
+            }
+            SettingsRows {
+                NativeSettingRow(.notifications) {
+                    SettingsButton(label: "Open System Settings…") { app.notifications.openSystemSettings() }
                 }
             }
         }
-    }
-}
-
-private struct ThisMacEditor: View {
-    let mac: ThisMacIdentity
-    let model: RemoteDevicesModel
-
-    @State private var name = ""
-
-    var body: some View {
-        SettingsRow(title: "Name", detail: nameCaption) {
-            SettingsTextField(title: "Name", text: $name, prompt: mac.systemName, width: 240, commit: commitName)
-                .accessibilityIdentifier("remote.name")
-                .onChange(of: mac.name, initial: true) { name = mac.name }
-        }
-        SettingsRow(title: "Colour", detail: colourCaption) {
-            HStack(spacing: 10) {
-                ForEach(Theme.identities, id: \.self) { token in
-                    Swatch(token: token, selected: token == mac.colour, takenBy: mac.takenBy(token), busy: model.busy) {
-                        Task { await model.setColour(token) }
-                    }
-                }
-            }
-        }
-        SettingsToggle(title: "Title bar", detail: titleBarCaption, isOn: Binding { mac.titleBarColour } set: { [model] on in
-            guard !model.busy else { return }
-            Task { await model.setTitleBarColour(on) }
-        })
-    }
-
-    private var nameCaption: String {
-        let system = mac.systemName.isEmpty ? "the macOS computer name" : "“\(mac.systemName)”"
-        return "Shown on your iPhone and iPad and in their notifications. Empty uses \(system)."
-    }
-
-    private var titleBarCaption: String {
-        mac.titleBarColour && !mac.titleDot ? "Show the colour in the workspace pill once a phone has another Mac paired." : "Show the colour in the workspace pill."
-    }
-
-    private var colourCaption: String {
-        let own = mac.colour.map { "\(Theme.identityName($0))." } ?? "No colour yet."
-        let others = Theme.identities.compactMap { token -> String? in
-            let names = mac.takenBy(token)
-            guard !names.isEmpty else { return nil }
-            return "\(Theme.identityName(token).lowercased()) is \(names.formatted(.list(type: .and)))"
-        }
-        guard !others.isEmpty else { return own }
-        let line = others.joined(separator: ", ")
-        return own + " " + line.prefix(1).uppercased() + line.dropFirst() + " (marked •)."
     }
 
     private func commitName() {
@@ -255,40 +211,55 @@ private struct ThisMacPreview: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        SettingsRow(title: "This Mac") {
-            TitlePill {
-                if mac.titleBarColour { MacDot(colour: mac.colour, dark: colorScheme == .dark) }
-                Text("clubmate")
-                    .lineLimit(1)
-                Text("/").foregroundStyle(theme.faint)
-                Image(systemName: "arrow.triangle.branch").font(theme.uiSmall).foregroundStyle(theme.muted)
-                Text("main").foregroundStyle(theme.foreground)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: SettingsMetrics.inset) {
+                pill
+                notification.frame(minWidth: theme.uiSize * 22, idealWidth: theme.uiSize * 22)
             }
-            .fixedSize()
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Workspace pill preview")
-        }
-        SettingsRow(title: "iPhone, iPad") {
-            HStack(spacing: theme.spacing.m) {
-                MacDot(colour: mac.colour, dark: colorScheme == .dark)
-                Text(mac.name)
-                    .font(theme.strong)
-                    .foregroundStyle(theme.foreground)
-                    .lineLimit(1)
-                    .layoutPriority(1)
-                Text("· clubmate · Run go test ./...?")
-                    .foregroundStyle(theme.text2)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+            VStack(alignment: .leading, spacing: theme.spacing.l) {
+                pill
+                notification
             }
-            .font(theme.ui)
-            .padding(.horizontal, theme.spacing.xl)
-            .frame(height: theme.control + 4)
-            .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.surface2))
-            .overlay(RoundedRectangle(cornerRadius: theme.radius.l).strokeBorder(theme.border, lineWidth: 1))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Notification preview")
         }
+        .padding(.horizontal, SettingsMetrics.inset)
+        .padding(.bottom, theme.spacing.m)
+    }
+
+    private var pill: some View {
+        TitlePill {
+            if mac.titleBarColour { MacDot(colour: mac.colour, dark: colorScheme == .dark) }
+            Text("clubmate")
+                .lineLimit(1)
+            Text("/").foregroundStyle(theme.faint)
+            Image(systemName: "arrow.triangle.branch").font(theme.uiSmall).foregroundStyle(theme.muted)
+            Text("main").foregroundStyle(theme.foreground)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Workspace pill preview")
+    }
+
+    private var notification: some View {
+        HStack(spacing: theme.spacing.m) {
+            MacDot(colour: mac.colour, dark: colorScheme == .dark)
+            Text(mac.name)
+                .font(theme.strong)
+                .foregroundStyle(theme.foreground)
+                .lineLimit(1)
+                .layoutPriority(1)
+            Text("· clubmate · Run go test ./...?")
+                .foregroundStyle(theme.text2)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .font(theme.ui)
+        .padding(.horizontal, theme.spacing.xl)
+        .frame(height: theme.control + theme.spacing.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.surface2))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.l).strokeBorder(theme.border, lineWidth: 1))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Notification preview")
     }
 }
 
@@ -302,6 +273,7 @@ private struct Swatch: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.theme) private var theme
 
+    static let ring: CGFloat = 3
     private static let side: CGFloat = 20
 
     var body: some View {
@@ -316,7 +288,7 @@ private struct Swatch: View {
                             .foregroundStyle(.white)
                     }
                 }
-                .padding(3)
+                .padding(Self.ring)
                 .overlay {
                     if selected { Circle().strokeBorder(colour, lineWidth: 2) }
                 }
@@ -331,6 +303,8 @@ private struct Swatch: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .focusable(false)
+        .settingsControl(token, radius: Self.side, run: choose)
         .disabled(busy)
         .help(help)
         .accessibilityLabel(help)

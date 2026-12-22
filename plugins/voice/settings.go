@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,26 +27,26 @@ const (
 	scribeModelID    = "scribe"
 	scribeV2ModelID  = "scribe-v2"
 	engineScribe     = "scribe"
-	micNote          = "The microphone is open while voice is awake, but only speech leaves the Mac."
 	keySet           = "set"
 	keyNone          = "none"
+	pauseGap         = 8
 )
 
 var (
-	errVoiceOff    = errors.New("voice is off; turn it on in Settings → Voice")
-	errVoiceNoKey  = errors.New("an ElevenLabs voice needs a key; add it in Settings → Voice")
-	errScribeNoKey = errors.New("ElevenLabs Scribe needs a key; add it in Settings → Voice")
+	errVoiceOff    = errors.New("voice is off; turn it on in Settings › Voice")
+	errVoiceNoKey  = errors.New("an ElevenLabs voice needs a key; add it in Settings › Voice")
+	errScribeNoKey = errors.New("ElevenLabs Scribe needs a key; add it in Settings › Voice")
 	errKeyUserOnly = errors.New("only the user sets the ElevenLabs key")
 
 	speechSpeeds = []string{"1", "1.25", "1.5"}
 	sendAfters   = map[string]time.Duration{"0.5": 500 * time.Millisecond, "1": time.Second, "1.5": 1500 * time.Millisecond}
 
 	models = []model{
-		{ID: "nemotron", Title: "Nemotron 0.6B", Detail: "Shows text while you speak · about 0.35 GB of memory", engine: "transcribe", repo: "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf", revision: "53ce288f69326b415aeef030cfcb02a08a8096dd", sha256: "b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c"},
-		{ID: "whisper-turbo", Title: "Whisper large-v3 turbo", Detail: "Most accurate, text comes once a second · about 0.75 GB of memory", engine: "transcribe", repo: "handy-computer/whisper-large-v3-turbo-gguf/whisper-large-v3-turbo-Q8_0.gguf", revision: "18ada752005f5fddef499256f9a458d0b37a203a", sha256: "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220"},
-		{ID: "qwen3-asr", Title: "Qwen3-ASR 1.7B", Detail: "Local, accurate with English terms inside Russian · 2.2 GB download", engine: "transcribe", repo: "handy-computer/Qwen3-ASR-1.7B-gguf/Qwen3-ASR-1.7B-Q8_0.gguf", revision: "0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f", sha256: "9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7"},
-		{ID: scribeModelID, Title: "ElevenLabs Scribe v3", Detail: "Cloud · best with Russian and English in one phrase · audio leaves this Mac", engine: engineScribe, repo: "scribe_v3_live"},
-		{ID: scribeV2ModelID, Title: "ElevenLabs Scribe v2", Detail: "Cloud · the older Scribe, if v3 misbehaves · audio leaves this Mac", engine: engineScribe, repo: "scribe_v2_realtime"},
+		{ID: "nemotron", Title: "Nemotron 0.6B", Detail: "Shows text while you speak. Uses about 0.35 GB of memory.", engine: "transcribe", repo: "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf", revision: "53ce288f69326b415aeef030cfcb02a08a8096dd", sha256: "b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c"},
+		{ID: "whisper-turbo", Title: "Whisper large-v3 turbo", Detail: "Most accurate, text comes once a second. Uses about 0.75 GB of memory.", engine: "transcribe", repo: "handy-computer/whisper-large-v3-turbo-gguf/whisper-large-v3-turbo-Q8_0.gguf", revision: "18ada752005f5fddef499256f9a458d0b37a203a", sha256: "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220"},
+		{ID: "qwen3-asr", Title: "Qwen3-ASR 1.7B", Detail: "Accurate with English terms inside Russian. Runs on this Mac.", Mark: "2.2 GB download", engine: "transcribe", repo: "handy-computer/Qwen3-ASR-1.7B-gguf/Qwen3-ASR-1.7B-Q8_0.gguf", revision: "0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f", sha256: "9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7"},
+		{ID: scribeModelID, Title: "ElevenLabs Scribe v3", Detail: "Best with Russian and English in one phrase. Audio goes to ElevenLabs.", Mark: "cloud", engine: engineScribe, repo: "scribe_v3_live"},
+		{ID: scribeV2ModelID, Title: "ElevenLabs Scribe v2", Detail: "The older Scribe, if v3 misbehaves. Audio goes to ElevenLabs.", Mark: "cloud", engine: engineScribe, repo: "scribe_v2_realtime"},
 	}
 )
 
@@ -53,6 +54,7 @@ type model struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
 	Detail   string `json:"detail"`
+	Mark     string `json:"-"`
 	engine   string
 	repo     string
 	revision string
@@ -80,6 +82,7 @@ type settingsResult struct {
 	settings
 	Models    []model `json:"models"`
 	ScribeKey string  `json:"scribeKey"`
+	Privacy   string  `json:"privacy"`
 }
 
 type settingsArgs struct {
@@ -132,7 +135,8 @@ func result(s settings, key string) settingsResult {
 	if key != "" {
 		state = keySet
 	}
-	return settingsResult{settings: s, Models: models, ScribeKey: state}
+	m, _ := findModel(s.Model)
+	return settingsResult{settings: s, Models: models, ScribeKey: state, Privacy: m.privacy()}
 }
 
 func (v *voice) setSettings(ctx context.Context, args settingsArgs, agent bool) (settingsResult, error) {
@@ -262,25 +266,109 @@ func (v *voice) renderSettings(ctx context.Context, s settings, key string) erro
 	}
 	options := make([]sdui.Option, 0, len(models))
 	for _, m := range models {
-		options = append(options, sdui.Option{Value: m.ID, Label: m.Title + " · " + m.Detail})
+		label := m.Title
+		if m.Mark != "" {
+			label += " · " + m.Mark
+		}
+		options = append(options, sdui.Option{Value: m.ID, Label: label})
 	}
+	chosen, _ := findModel(s.Model)
 	_, err := v.h.Render(ctx, "", settingsSlot, sdui.VStack(
-		sdui.SettingRow("Voice input", "Hold ⌥Space or click the mic in the status bar to talk. Off stops the recognizer and frees its memory.", sdui.WithAction(sdui.Toggle("enabled", s.Enabled), "enabled")),
-		sdui.SettingRow("Model", "", sdui.WithAction(sdui.Select("model", options, s.Model), "model")),
-		sdui.SettingRow("Microphone", "For dictation and the voice mode. The microphone of Bluetooth headphones lowers their sound quality while it is open. A microphone that is not connected is replaced by the system default.", sdui.WithAction(sdui.Select("microphone", microphoneOptions(v.loadMicrophones(ctx), s), s.Microphone), "microphone")),
-		sdui.SettingRow("Send dictation at once", "A dictation into a message field sends the message when you stop talking. Off: the text goes into the field and you send it yourself.", sdui.WithAction(sdui.Toggle("dictationSend", *s.DictationSend), "dictationSend")),
-		sdui.SettingRow("End of phrase", "Automatic: the agent answers after a pause when the phrase sounds finished. ⌥Space only: the phrase goes only when you press ⌥Space.", sdui.WithAction(sdui.Select("endOfPhrase", []sdui.Option{{Value: endOfPhraseAuto, Label: "Automatic"}, {Value: endOfPhraseKey, Label: "⌥Space only"}}, s.EndOfPhrase), "endOfPhrase")),
-		sdui.SettingRow("Send after", "How long a finished phrase waits before it goes to the agent. Speak in this time to go on with the phrase; Esc drops it, ⌥Space sends it at once.", sdui.WithAction(sdui.Select("sendAfter", []sdui.Option{{Value: "0.5", Label: "0.5 s"}, {Value: "1", Label: "1 s"}, {Value: "1.5", Label: "1.5 s"}}, s.SendAfter), "sendAfter")),
-		sdui.SettingRow("Keep turn recordings", "Keeps the audio of each voice-mode turn next to the turn log, to tune the end of phrase. Nothing leaves this Mac.", sdui.WithAction(sdui.Toggle("keepTurnAudio", s.KeepTurnAudio), "keepTurnAudio")),
-		sdui.SettingRow("Agent's voice", "The local voice speaks on this Mac and needs no network. An ElevenLabs voice needs your key below; the text of the spoken answers goes to ElevenLabs.", sdui.WithAction(sdui.Select("voice", v.voiceOptions(s, key), s.Voice), "voice")),
-		sdui.SettingRow("Speech speed", "", sdui.WithAction(sdui.Select("speechSpeed", []sdui.Option{{Value: "1", Label: "1×"}, {Value: "1.25", Label: "1.25×"}, {Value: "1.5", Label: "1.5×"}}, s.SpeechSpeed), "speechSpeed")),
-		sdui.SettingRow("While the agent works", "Says what it does: a short spoken line about what the agent is about to do. Sounds only: just the sent sound and the end of the turn.", sdui.WithAction(sdui.Select("workSpeech", []sdui.Option{{Value: workSpeechSays, Label: "Says what it does"}, {Value: workSpeechSounds, Label: "Sounds only"}}, s.WorkSpeech), "workSpeech")),
-		sdui.SettingRow("Interrupt by voice on speakers", "Turns on the Mac's echo cancellation while the agent speaks through the speakers, so your voice can interrupt it. Turn it off if the agent interrupts itself. ⌥Space always interrupts.", sdui.WithAction(sdui.Toggle("speakerBarge", *s.SpeakerBarge), "speakerBarge")),
-		sdui.SettingRow("Voice mode sounds", "Soft sounds: prompt sent, reply ready, asleep, error. Never played over speech.", sdui.WithAction(sdui.Toggle("sounds", *s.Sounds), "sounds")),
-		sdui.VStack(sdui.Text("Privacy"), sdui.MutedText(micNote)),
-		sdui.SettingRow("ElevenLabs key", "Audio and your dictionary's words are sent to ElevenLabs while Scribe is the model. With an ElevenLabs voice, the text of the spoken answers goes there too. The key needs access to Speech to Text for the model, to Text to Speech and to read voices for the voice.", sdui.WithAction(sdui.WithSecure(sdui.TextField("scribeKey", "", placeholder)), "scribeKey")),
+		sdui.SettingsMain(
+			sdui.SettingRow("Voice input", "Hold ⌥Space or click the mic in the status bar to talk.", sdui.WithAction(sdui.Toggle("enabled", s.Enabled), "enabled")),
+			microphoneRow(v.loadMicrophones(ctx), s),
+			sdui.SettingRow("Agent's voice", s.voiceHint(), sdui.WithAction(sdui.Select("voice", v.voiceOptions(s, key), s.Voice), "voice")),
+			sdui.SettingRow("Speech speed", "", sdui.WithAction(sdui.WithSegmented(sdui.Select("speechSpeed", []sdui.Option{{Value: "1", Label: "1×"}, {Value: "1.25", Label: "1.25×"}, {Value: "1.5", Label: "1.5×"}}, s.SpeechSpeed)), "speechSpeed")),
+		),
+		sdui.SettingsGroup("send", "When to send", s.sendSummary(),
+			sdui.SettingRow("Send dictation at once", s.dictationHint(), sdui.WithAction(sdui.Toggle("dictationSend", *s.DictationSend), "dictationSend")),
+			sdui.SettingRow("End of phrase", s.phraseHint(), sdui.WithAction(sdui.WithSegmented(sdui.Select("endOfPhrase", []sdui.Option{{Value: endOfPhraseAuto, Label: "Automatic"}, {Value: endOfPhraseKey, Label: "⌥Space only"}}, s.EndOfPhrase)), "endOfPhrase")),
+			sdui.SettingRowUnder("Send after", sdui.WithAction(sdui.WithSegmented(sdui.Select("sendAfter", []sdui.Option{{Value: "0.5", Label: "0.5 s"}, {Value: "1", Label: "1 s"}, {Value: "1.5", Label: "1.5 s"}}, s.SendAfter)), "sendAfter"), s.pauseExample()...),
+		),
+		sdui.SettingsGroup("work", "While the agent works", s.workSummary(),
+			sdui.WithKeywords(sdui.SettingRow("Spoken updates", "A short line about what the agent is about to do.", sdui.WithAction(sdui.Select("workSpeech", []sdui.Option{{Value: workSpeechSays, Label: "Says what it does"}, {Value: workSpeechSounds, Label: "Sounds only"}}, s.WorkSpeech), "workSpeech")), "While the agent works"),
+			sdui.SettingRow("Interrupt by voice on speakers", "Turn it off if the agent interrupts itself. ⌥Space always interrupts.", sdui.WithAction(sdui.Toggle("speakerBarge", *s.SpeakerBarge), "speakerBarge")),
+			sdui.SettingRow("Voice mode sounds", "Soft sounds: prompt sent, reply ready, asleep, error.", sdui.WithAction(sdui.Toggle("sounds", *s.Sounds), "sounds")),
+		),
+		sdui.SettingsGroup("recognition", "Recognition and privacy", s.recognitionSummary(chosen),
+			sdui.SettingRow("Model", chosen.Detail, sdui.WithAction(sdui.Select("model", options, s.Model), "model")),
+			sdui.SettingRow("ElevenLabs key", "With Scribe, audio and your dictionary's words go to ElevenLabs. With its voices, the text of spoken answers goes there too. The key needs access to Speech to Text, Text to Speech and to read voices.", sdui.WithAction(sdui.WithSecure(sdui.TextField("scribeKey", "", placeholder)), "scribeKey")),
+			sdui.SettingRow("Keep turn recordings", "To tune the end of phrase. Nothing leaves this Mac.", sdui.WithAction(sdui.Toggle("keepTurnAudio", s.KeepTurnAudio), "keepTurnAudio")),
+			sdui.WithID(sdui.SettingRow("Privacy", chosen.privacy(), sdui.Spacer()), "privacy"),
+		),
 	))
 	return err
+}
+
+func (m model) privacy() string {
+	if m.engine == engineScribe {
+		return "The microphone is open while voice is awake. With " + m.Title + ", your speech goes to ElevenLabs."
+	}
+	return "The microphone is open while voice is awake. With " + m.Title + ", audio stays on this Mac."
+}
+
+func (s settings) voiceHint() string {
+	if s.Voice == "" {
+		return "Speaks on this Mac, without a network."
+	}
+	return "The text of spoken answers goes to ElevenLabs."
+}
+
+func (s settings) dictationHint() string {
+	if *s.DictationSend {
+		return "In a message field, stopping dictation sends the message."
+	}
+	return "The text goes into the message field, and you send it yourself."
+}
+
+func (s settings) phraseHint() string {
+	if s.EndOfPhrase == endOfPhraseKey {
+		return "In voice mode, a phrase goes only when you press ⌥Space."
+	}
+	return "In voice mode, a pause ends a phrase if it sounds complete."
+}
+
+func (s settings) pauseExample() []sdui.Node {
+	if s.EndOfPhrase == endOfPhraseKey {
+		return nil
+	}
+	return []sdui.Node{sdui.WithGap(sdui.HStack(
+		sdui.MutedText("You speak"), sdui.Icon("waveform"),
+		sdui.Icon("arrow.right"), sdui.MutedText(s.SendAfter+" s to go on"),
+		sdui.Icon("arrow.right"), sdui.MutedText("Sent to the agent"),
+	), pauseGap)}
+}
+
+func (s settings) sendSummary() string {
+	dictation, mode := "Dictation waits for you", "Voice mode on ⌥Space"
+	if *s.DictationSend {
+		dictation = "Dictation immediately"
+	}
+	if s.EndOfPhrase != endOfPhraseKey {
+		mode = "Voice mode after " + s.SendAfter + " s"
+	}
+	return dictation + " · " + mode
+}
+
+func (s settings) workSummary() string {
+	var on []string
+	if s.WorkSpeech == workSpeechSays {
+		on = append(on, "Says what it does")
+	}
+	if *s.Sounds {
+		on = append(on, "Sounds on")
+	}
+	if len(on) == 0 && *s.SpeakerBarge {
+		on = append(on, "Interrupt by voice")
+	}
+	return cmp.Or(strings.Join(on, " · "), "Off")
+}
+
+func (s settings) recognitionSummary(m model) string {
+	if s.KeepTurnAudio {
+		return m.Title + " · Recordings saved"
+	}
+	return m.Title + " · No recordings saved"
 }
 
 func (s settings) speech(key string) speechChoice {
