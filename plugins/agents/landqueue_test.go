@@ -271,11 +271,12 @@ func TestLanderIsNotifiedDoneOnlyWhenItNoLongerWaitsInTheQueue(t *testing.T) {
 
 	testutil.Never(t, func() bool { return dones(q.f.notes(t)) > 1 }, 500*time.Millisecond)
 	git(t, q.repo, "checkout", "--", "a.go")
-	testutil.Eventually(t, func() bool { return len(q.queue(t).Entries) == 1 }, wait)
+	q.waitTurn(t, l)
+	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 2 })
 	q.stage(t, "c.go")
 	require.ErrorContains(t, q.land(t, l), "staged changes")
 	endTurn()
-	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 2 })
+	q.f.waitNotes(t, func(n []notePost) bool { return dones(n) == 3 })
 }
 
 func TestLanderLeavingTheQueueWithoutATurnIsNotifiedDone(t *testing.T) {
