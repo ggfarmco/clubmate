@@ -41,6 +41,7 @@ const (
 	envTestGit     = "CLUBMATE_TEST_GIT"
 	noTestRunText  = "no passing test run for this tree: call git_test with path %s%s, then git_land again."
 	flakeText      = "the same test failed twice (%s): fix it when your change breaks it; delete it when it is flaky (it passes and fails on the same code). Do not run it again until it passes."
+	testPausedText = "nothing was tested: %s runs on this Mac, so new test runs wait until it ends. This is not a test failure: call git_test again, it waits on."
 	changedText    = "the worktree changed during the run, so the result says nothing about the tree: call git_test again and do not touch the worktree while it runs."
 )
 
@@ -337,7 +338,10 @@ func (t *testRun) once(ctx context.Context) (any, error) {
 	if reply, err := t.cached(ctx); err != nil || reply != nil {
 		return reply, err
 	}
-	release, started := t.slot(ctx)
+	release, started, err := t.slot(ctx)
+	if err != nil {
+		return nil, err
+	}
 	defer release()
 	began := time.Now()
 	env, end := t.secretsCaller(ctx)
@@ -369,13 +373,17 @@ func (t *testRun) failure(out *testOutput, timedOut bool) error {
 	return errors.New(head + "\n" + out.lastLines())
 }
 
-func (t *testRun) slot(ctx context.Context) (func(), func(int)) {
+func (t *testRun) slot(ctx context.Context) (func(), func(int), error) {
 	var reply struct {
 		Request string `json:"request"`
+		Paused  string `json:"paused"`
 	}
-	if err := t.c.h.RunCommand(ctx, cmdid.AgentsTestSlot, t.c.workspaceID, map[string]string{"label": "git_test " + t.own.Path}, &reply); err != nil || reply.Request == "" {
+	if err := t.c.h.RunCommand(ctx, cmdid.AgentsTestSlot, t.c.workspaceID, map[string]string{"label": "git_test " + t.own.Path}, &reply); err != nil || reply.Request == "" && reply.Paused == "" {
 		logError("test slot", err)
-		return func() {}, func(int) {}
+		return func() {}, func(int) {}, nil
+	}
+	if reply.Paused != "" {
+		return nil, nil, fmt.Errorf(testPausedText, reply.Paused)
 	}
 	started := func(pid int) {
 		logError("test slot pid", t.c.h.RunCommand(ctx, cmdid.AgentsTestSlot, t.c.workspaceID, map[string]any{"request": reply.Request, "pid": pid}, nil))
@@ -385,7 +393,7 @@ func (t *testRun) slot(ctx context.Context) (func(), func(int)) {
 		defer cancel()
 		logError("test slot release", t.c.h.RunCommand(ctx, cmdid.AgentsTestSlot, t.c.workspaceID, map[string]any{"request": reply.Request, "release": true}, nil))
 	}
-	return release, started
+	return release, started, nil
 }
 
 func (t *testRun) secretsCaller(ctx context.Context) ([]string, func()) {

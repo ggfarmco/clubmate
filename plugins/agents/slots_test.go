@@ -3,9 +3,11 @@ package main_test
 import (
 	"cmp"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,7 +31,10 @@ type slotAnswer struct {
 
 type slotsView struct {
 	Enabled bool `json:"enabled"`
-	Kinds   []struct {
+	Paused  *struct {
+		Label string `json:"label"`
+	} `json:"paused"`
+	Kinds []struct {
 		ID      string `json:"id"`
 		InUse   int    `json:"inUse"`
 		Line    string `json:"line"`
@@ -200,7 +205,7 @@ func TestSlotBackgroundCallHoldsUntilTaskEnds(t *testing.T) {
 	session := f.newSession(t, workspace)
 	f.prompt(t, workspace, session, "go")
 	f.waitStatus(t, workspace, session, "running")
-	require.Equal(t, "granted", f.acquire(t, workspace, session, "bg", "make test", "").State)
+	f.acquireUntil(t, workspace, session, "bg", "make test", "", "granted")
 
 	write(t, filepath.Join(dir, "go"), "")
 	endedTurn(t, f, workspace, session)
@@ -464,4 +469,66 @@ func TestTestSlotIsHeldForTheGitPluginUntilReleased(t *testing.T) {
 
 	require.NoError(t, call(map[string]any{"request": held.Request, "release": true}, nil))
 	testutil.Eventually(t, func() bool { return f.slots(t, workspace).Kinds[0].InUse == 0 }, wait)
+}
+
+func (f *fixture) pauseSlots(t *testing.T, workspace string) func() {
+	t.Helper()
+	release := exec.Command("sleep", "600")
+	require.NoError(t, release.Start())
+	end := sync.OnceFunc(func() {
+		_ = release.Process.Kill()
+		_ = release.Wait()
+	})
+	t.Cleanup(end)
+	require.NoError(t, f.run(t, workspace, "agents.slot-pause", map[string]any{"label": "release v1.2.3", "pid": release.Process.Pid}, nil))
+	return end
+}
+
+func TestSlotPauseHoldsNewCommandsWhileItsProcessRuns(t *testing.T) {
+	t.Parallel()
+	env, _ := slotEnv(t)
+	f := startEnv(t, env, slotScript(t.TempDir()))
+	workspace := f.workspace(t, newRepo(t))
+	f.setSlots(t, workspace, true, testKind(2))
+	one := f.runningSlotSession(t, workspace, "tagone", "One")
+	two := f.runningSlotSession(t, workspace, "tagtwo", "Two")
+	f.acquireUntil(t, workspace, one, "tagone-call", "make test", "", "granted")
+	require.ErrorContains(t, f.runCaller(t, workspace, one, "agents.slot-pause", map[string]any{"label": "x", "pid": os.Getpid()}, nil), "only the user")
+
+	end := f.pauseSlots(t, workspace)
+	waiting := f.acquireUntil(t, workspace, two, "tagtwo-call", "make test", "", "wait")
+	assert.Equal(t, slotAnswer{State: "wait", Request: waiting.Request, Kind: "test", Place: 1, Of: 1, Why: "release v1.2.3 runs"}, waiting)
+	assert.Equal(t, 1, f.slots(t, workspace).Kinds[0].InUse)
+
+	require.NoError(t, f.h.Sup.SetEnabled(t.Context(), "agents", false))
+	require.NoError(t, f.h.Sup.SetEnabled(t.Context(), "agents", true))
+	testutil.Eventually(t, func() bool { return f.run(t, workspace, "agents.slots", map[string]any{}, nil) == nil }, restartWait)
+	three := f.runningSlotSession(t, workspace, "tagthree", "Three")
+	waiting = f.acquireUntil(t, workspace, three, "tagthree-call", "make test", "", "wait")
+	require.Equal(t, "release v1.2.3 runs", waiting.Why)
+
+	end()
+	f.acquireUntil(t, workspace, three, "tagthree-call", "make test", waiting.Request, "granted")
+	assert.Nil(t, f.slots(t, workspace).Paused)
+}
+
+func TestSlotPauseLongerThanTheMaxWaitTellsTheCallerToAskAgain(t *testing.T) {
+	t.Parallel()
+	env, _ := slotEnv(t, "CLUBMATE_AGENTS_SLOT_MAXWAIT=500ms")
+	f := startEnv(t, env, slotScript(t.TempDir()))
+	workspace := f.workspace(t, newRepo(t))
+	f.setSlots(t, workspace, true, testKind(1))
+	one := f.runningSlotSession(t, workspace, "tagone", "One")
+	f.pauseSlots(t, workspace)
+
+	denied := f.acquireUntil(t, workspace, one, "tagone-call", "make test", "", "denied")
+	assert.Equal(t, "[Clubmate slots] no test slot in 500ms: release v1.2.3 runs on this Mac, so new heavy commands wait until it ends. Run the command again: it waits on.", denied.Text)
+	var reply struct {
+		Request string `json:"request"`
+		Paused  string `json:"paused"`
+	}
+	require.NoError(t, f.h.PluginCallResult(t, "git", "command.run", map[string]any{"id": "agents.test-slot", "workspaceId": workspace, "args": map[string]any{"label": "git_test /w"}}, &reply))
+	assert.Equal(t, "release v1.2.3", reply.Paused)
+	assert.Empty(t, reply.Request)
+	assert.Empty(t, f.slots(t, workspace).Kinds[0].Waiters)
 }

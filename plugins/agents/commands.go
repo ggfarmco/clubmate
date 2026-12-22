@@ -155,6 +155,7 @@ var (
 		"agents.slot-acquire":         withArgs((*app).slotAcquireCommand),
 		"agents.slots":                withArgs((*app).slotsCommand),
 		"agents.slot-release":         withArgs((*app).slotReleaseCommand),
+		"agents.slot-pause":           withArgs((*app).slotPauseCommand),
 		"agents.test-slot":            withArgs((*app).testSlotCommand),
 		"agents.slot-config":          withArgs((*app).slotConfigCommand),
 		"agents.land-queue-move":      withArgs((*app).landQueueMoveCommand),

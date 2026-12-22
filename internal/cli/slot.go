@@ -142,7 +142,10 @@ type slotsStatus struct {
 	Enabled bool    `json:"enabled"`
 	CPU     float64 `json:"cpu"`
 	MemFree float64 `json:"memFreeGB"`
-	Kinds   []struct {
+	Paused  *struct {
+		Label string `json:"label"`
+	} `json:"paused"`
+	Kinds []struct {
 		ID      string `json:"id"`
 		Line    string `json:"line"`
 		Holders []struct {
@@ -170,6 +173,9 @@ func (a *app) slotStatus(ctx context.Context) error {
 			return
 		}
 		fmt.Fprintf(w, "CPU %.0f %% · %.1f GB free\n", res.CPU, res.MemFree)
+		if res.Paused != nil {
+			fmt.Fprintf(w, "Paused: %s runs, nothing new is granted until it ends.\n", res.Paused.Label)
+		}
 		for _, k := range res.Kinds {
 			fmt.Fprintln(w, k.Line)
 			table(w, func(t *tabwriter.Writer) {

@@ -10,6 +10,10 @@ notify() {
   env -i HOME="$HOME" PATH=/usr/bin:/bin "$CM" notify --workspace "$WS" --kind "$kind" --title "Clubmate release v$VERSION" "$*"
 }
 
+pause_slots() {
+  env -i HOME="$HOME" PATH=/usr/bin:/bin "$CM" command run agents.slot-pause --workspace "$WS" --args "{\"label\":\"$1\",\"pid\":$$}"
+}
+
 use_ship_account() {
   [[ -z "${GH_TOKEN:-}" ]] || return 0
   if GH_TOKEN="$("$GH" auth token --user "$ACCOUNT" 2>/dev/null)" && [[ -n "$GH_TOKEN" ]]; then

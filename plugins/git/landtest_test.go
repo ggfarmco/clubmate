@@ -40,7 +40,12 @@ func agentCommand(t *testing.T, h *testutil.PluginHarness, id, command string, a
 
 func openAgents(t *testing.T, repo string, dirs ...string) (*testutil.PluginHarness, string) {
 	t.Helper()
-	h, id := open(t, repo, append(dirs, testutil.EchoPluginDirAs(t, landAgents))...)
+	return openAgentsAs(t, repo, landAgents, dirs...)
+}
+
+func openAgentsAs(t *testing.T, repo, agents string, dirs ...string) (*testutil.PluginHarness, string) {
+	t.Helper()
+	h, id := open(t, repo, append(dirs, testutil.EchoPluginDirAs(t, agents))...)
 	testutil.Eventually(t, func() bool {
 		return !slices.ContainsFunc(h.Sup.Statuses(), func(s plugin.Status) bool { return s.State != "running" })
 	}, readyWait)
@@ -161,6 +166,17 @@ func TestTestRunHoldsATestSlotUntilTheScriptEnds(t *testing.T) {
 	assert.Positive(t, started.PID)
 	assert.True(t, released.Release)
 	assert.True(t, strings.HasPrefix(string(calls[0]), `{"label":"git_test `))
+}
+
+func TestTestRunDoesNotStartWhileAReleasePausesTheSlots(t *testing.T) {
+	ran := filepath.Join(t.TempDir(), "ran")
+	repo, feat := testedWorktree(t, "touch "+ran+"\n")
+	h, id := openAgentsAs(t, repo, strings.Replace(landAgents, `{"request":"slot1"}`, `{"paused":"release v1.2.3"}`, 1))
+
+	err := agentCommand(t, h, id, "git.test", map[string]string{"path": feat}, nil)
+
+	require.ErrorContains(t, err, "nothing was tested: release v1.2.3 runs on this Mac")
+	assert.NoFileExists(t, ran)
 }
 
 func TestLandTestEnvCarriesTheCallerOfTheAskingSession(t *testing.T) {

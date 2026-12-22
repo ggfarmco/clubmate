@@ -1673,7 +1673,7 @@
         "hook": true,
         "scope": "app",
         "timeout": 40,
-        "description": "Only the slot hook (clubmate slot hook, a PreToolUse hook on Bash in every agent session while Resource limits are on): asks for the resource slots that command needs before the Bash call starts; the caller is the session ($CLUBMATE_AGENT_SESSION). The plugin matches command against each kind's patterns (Settings › Agents › Resource limits); a command that matches more kinds takes them in kind-id order. Returns within 20 s {state, request?, kind?, place?, of?, why?, text?}: none (no kind matches, or slots are off), granted (go on; the slot is freed when the ACP tool call with that id ends, or for a background call when its background task ends), wait (call again with the same request to keep the place in line; why says what it waits for: count, CPU, memory or the settle pause) or denied (no slot in the max wait; text is the reason for the agent). A waiter that does not call again for 45 s leaves the line; a request made under an earlier agent of the session (before a restart) is never granted: its next call is denied and it leaves the line. Docs: docs/agents.md § Resource slots.",
+        "description": "Only the slot hook (clubmate slot hook, a PreToolUse hook on Bash in every agent session while Resource limits are on): asks for the resource slots that command needs before the Bash call starts; the caller is the session ($CLUBMATE_AGENT_SESSION). The plugin matches command against each kind's patterns (Settings › Agents › Resource limits); a command that matches more kinds takes them in kind-id order. Returns within 20 s {state, request?, kind?, place?, of?, why?, text?}: none (no kind matches, or slots are off), granted (go on; the slot is freed when the ACP tool call with that id ends, or for a background call when its background task ends), wait (call again with the same request to keep the place in line; why says what it waits for: count, CPU, memory, the settle pause or a release that runs) or denied (no slot in the max wait; text is the reason for the agent). A waiter that does not call again for 45 s leaves the line; a request made under an earlier agent of the session (before a restart) is never granted: its next call is denied and it leaves the line. Docs: docs/agents.md § Resource slots.",
         "args": {
           "properties": {
             "call": {"type": "string", "description": "The Bash call's tool_use_id."},
@@ -1691,7 +1691,7 @@
         "remote": true,
         "agent": true,
         "readOnly": true,
-        "description": "The resource slots that limit heavy agent commands (tests, simulator boots): {enabled, maxWait (s), cpu (% of all cores, 10 s average), memFreeGB (free + inactive), booted (cm-* simulators), kinds: [{id, label, max, cpu, memFreeGB, settle (s), count (processes | simulators), patterns, inUse, line, holders: [{id, session?, title, command?, pid?, since}], waiters: [{request, session?, title, command?, place, why?, since}]}]}. A kind grants a slot when fewer than max are in use and, unless none is in use, CPU is at or below its cpu, free memory is at or above memFreeGB and its settle pause since the last grant has passed. For count simulators, in use is the larger of its holders and the booted cm-* simulators. Same data as `clubmate slot status`. Non-destructive.",
+        "description": "The resource slots that limit heavy agent commands (tests, simulator boots): {enabled, maxWait (s), cpu (% of all cores, 10 s average), memFreeGB (free + inactive), booted (cm-* simulators), paused? {label, pid, since} (a release runs on this Mac: nothing new is granted until it ends), kinds: [{id, label, max, cpu, memFreeGB, settle (s), count (processes | simulators), patterns, inUse, line, holders: [{id, session?, title, command?, pid?, since}], waiters: [{request, session?, title, command?, place, why?, since}]}]}. A kind grants a slot when fewer than max are in use and, unless none is in use, CPU is at or below its cpu, free memory is at or above memFreeGB and its settle pause since the last grant has passed. For count simulators, in use is the larger of its holders and the booted cm-* simulators. Same data as `clubmate slot status`. Non-destructive.",
         "args": {"properties": {}}
       },
       {
@@ -1707,12 +1707,27 @@
         }
       },
       {
+        "id": "agents.slot-pause",
+        "title": "Pause the resource slots for a release",
+        "hidden": true,
+        "scope": "app",
+        "timeout": 10,
+        "description": "While the process pid runs, no kind grants a new slot, not even its first one: new heavy commands of agents, gate test steps and git_test wait with the reason ‹label› runs; slots in use stay until their commands end. scripts/release/ship-local.sh calls it so that a release on this Mac has the CPU. Ends when the process ends, after 1 hour at most; survives a plugin restart. A label of at most 60 characters and the pid of a running process are needed. Only the user; an agent gets an error. Docs: docs/agents.md § Resource slots.",
+        "args": {
+          "properties": {
+            "label": {"type": "string", "description": "What runs (shown to the waiters), e.g. release v1.2.3."},
+            "pid": {"type": "integer", "description": "The process that the pause lives with."}
+          },
+          "required": ["label", "pid"]
+        }
+      },
+      {
         "id": "agents.test-slot",
         "title": "Hold a test slot for a land test run",
         "hidden": true,
         "scope": "app",
         "timeout": 1500,
-        "description": "Only the git plugin, for git.test: holds a test resource slot for one run of .clubmate/land-test.sh. With no request it waits in the line of the test kind (no limit but the call's own) and returns {request} once granted; with request and pid it ties the slot to that process, so a dead or reused pid frees it, also across a restart; with request and release true it frees the slot (a request it does not know is ignored). Slots off: granted at once. Docs: docs/agents.md § Resource slots.",
+        "description": "Only the git plugin, for git.test: holds a test resource slot for one run of .clubmate/land-test.sh. With no request it waits in the line of the test kind (no limit but the call's own) and returns {request} once granted, or {paused: ‹label›} with no request when a pause (agents.slot-pause) still stands after the max wait, 8 min at most; with request and pid it ties the slot to that process, so a dead or reused pid frees it, also across a restart; with request and release true it frees the slot (a request it does not know is ignored). Slots off: granted at once. Docs: docs/agents.md § Resource slots.",
         "args": {
           "properties": {
             "request": {"type": "string", "description": "The request a first call returned; empty on the first call."},

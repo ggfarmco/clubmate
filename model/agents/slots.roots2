@@ -47,7 +47,7 @@ module Slots "how many heavy commands of agents run at once" in plugins {
   value Asker { session: SessionId?; call: ToolCallId?; agent_since: Time? }
   value Use { session: SessionId?; call: ToolCallId?; task: Text?; process: ProcessId? }
   value Line { kind: SlotKindId; in_use: Count; max: Count; holders: list of SlotHolderId; waiting: Count }
-  value Lines { enabled: Flag; max_wait: Count; cpu: Percent; memory: Count; kinds: list of Line }
+  value Lines "`paused` is what the Mac is busy with" { paused: Text?; enabled: Flag; max_wait: Count; cpu: Percent; memory: Count; kinds: list of Line }
 
   record Settings [one] {
     enabled: Flag [default yes]
@@ -65,7 +65,8 @@ module Slots "how many heavy commands of agents run at once" in plugins {
     settled: Flag = last_grant = none or last_grant + setup.settle * 1 second <= now
     calm: Flag = (setup.cpu = 0 or Mac.cpu <= setup.cpu) and (setup.memory = 0 or Mac.memory >= setup.memory)
     first_is_free: Flag = in_use = 0 "whatever the load of the Mac"
-    free: Flag = first_is_free or in_use < setup.max and calm and settled
+    paused: Flag = count(p in Pause: yes) > 0
+    free: Flag = not paused and (first_is_free or in_use < setup.max and calm and settled)
   }
 
   record Waiter "a request in the line of the first kind it still needs" {
@@ -80,6 +81,12 @@ module Slots "how many heavy commands of agents run at once" in plugins {
     since: Time
     in_line_since: Time "its place; a request goes to the end of the line of its next kind"
     asked_at: Time "its hook asks again and again"
+  }
+
+  record Pause "a release is made on this Mac: nothing new is granted, not even the first slot" {
+    process: ProcessId [key]
+    label: Text
+    since: Time
   }
 
   record Dropped "it stood in line before the plugin started again" { id: SlotRequestId [key] }
@@ -139,7 +146,8 @@ module Slots "how many heavy commands of agents run at once" in plugins {
   }
 
   command slots(): Lines by user, agent {
-    return enabled = Settings.enabled, max_wait = Settings.max_wait, cpu = Mac.cpu, memory = Mac.memory,
+    return paused = first(p in Pause: yes).label, enabled = Settings.enabled, max_wait = Settings.max_wait,
+      cpu = Mac.cpu, memory = Mac.memory,
       kinds = each(k in Kind: Line(kind = k.id, in_use = k.in_use, max = k.setup.max,
         holders = each(h in Holder where kind = k.id: h.id), waiting = count(w in Waiter: w.kind = k.id)))
   }
@@ -149,6 +157,17 @@ module Slots "how many heavy commands of agents run at once" in plugins {
     do grant()
   }
 
+  [decided by owner("a release on this Mac must not wait for the CPU that the agents' tests take")]
+  command slot_pause(label: Text, pid: ProcessId "it ends with this process") by user {
+    ask Machine.still(Use(process = pid)) {
+      on goes on
+      over { reject not_running }
+    }
+    remove Pause of pid if a Pause of pid exists
+    create p: Pause { process = pid; label; since = now }
+  }
+
+  [partial("while a release runs the first call gives up after the max wait, 8 minutes at most, and says so")]
   [partial("the first call answers only when it has the slot; here it answers at once and waits in line")]
   [partial("a request from before the last start of the plugin is refused")]
   command test_slot(
@@ -372,6 +391,12 @@ module Slots "how many heavy commands of agents run at once" in plugins {
           over { remove Holder of h.id }
         }
       }
+      for each p in Pause {
+        ask Machine.still(Use(process = p.process)) {
+          on { remove Pause of p.process if p.since + 1 hour <= now }
+          over { remove Pause of p.process }
+        }
+      }
       let silent = Waiter where waiter.session != none and waiter.asked_at + 45 seconds < now
       for each w in silent {
         for each h in Holder where request = w.id { remove Holder of h.id }
@@ -394,6 +419,7 @@ module Slots "how many heavy commands of agents run at once" in plugins {
   storage waiters stores Waiter
   storage waiter_needs stores Waiter.needs
   storage holders stores Holder
+  storage pauses stores Pause
   memory dropped stores Dropped
   memory mac stores Mac
   memory simulators stores Mac.simulators

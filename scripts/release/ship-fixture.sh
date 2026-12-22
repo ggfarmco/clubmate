@@ -138,7 +138,7 @@ shipped() {
 }
 
 fake_clubmate() {
-  printf '#!/bin/bash\necho "$*" >>"%s/notify.log"\n[[ "$*" == *backlog.list* ]] && cat "%s/backlog.json" 2>/dev/null || true\n' "$STATE" "$STATE" >"$STATE/clubmate"
+  printf '#!/bin/bash\necho "$*" >>"%s/notify.log"\n[[ "$*" == *slot-pause* && -e "%s/old-app" ]] && exit 1\n[[ "$*" == *backlog.list* ]] && cat "%s/backlog.json" 2>/dev/null || true\n' "$STATE" "$STATE" "$STATE" >"$STATE/clubmate"
   chmod +x "$STATE/clubmate"
 }
 

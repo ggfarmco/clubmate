@@ -92,6 +92,7 @@ git push -q --dry-run origin "$SHA:refs/tags/v$VERSION" || stuck "no right to pu
 
 echo "=== $(date) ship-local v$VERSION on $SHA${DRY:+ (dry run)}"
 START=$SECONDS
+pause_slots "release v$VERSION" || echo "agents' tests do not wait for this release: the app cannot pause them"
 LOGS="$LOGS_ROOT/$VERSION"
 mkdir -p "$CACHE" "$LOGS" || stuck "cannot create $CACHE and $LOGS"
 WORK="$(mktemp -d "$CACHE/build.XXXXXX")" || stuck "cannot create a build directory in $CACHE"

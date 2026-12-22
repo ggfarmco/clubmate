@@ -48,12 +48,14 @@ local_setup local-ok "printf '### New\\n- Voice.\\n'"
 local_run --dry-run || fail "the dry run exited $?"
 tag_sha >/dev/null && fail "the dry run pushed the tag v$VERSION"
 grep -qs "^release create" "$STATE/gh.log" && fail "the dry run published v$VERSION"
+grep -q "slot-pause .*\"label\":\"release v$VERSION-dry\",\"pid\":[0-9]" "$STATE/notify.log" || fail "the release did not make the agents' tests wait"
+touch "$STATE/old-app"
 local_run || fail "ship-local.sh exited $?"
 [[ "$(tag_sha)" == "$SHA" ]] || fail "ship-local.sh did not tag $SHA"
 grep -q "^release create v$VERSION dist/Clubmate-$VERSION.dmg dist/appcast.xml dist/a.delta " "$STATE/gh.log" || fail "ship-local.sh did not publish the dmg, the appcast and the delta"
 grep -q "^workflow run" "$STATE/gh.log" && fail "ship-local.sh started a GitHub workflow"
 grep -q -- "--kind done .*v$VERSION published" "$STATE/notify.log" || fail "no done notification from ship-local.sh"
-echo "ok: ship-local.sh publishes the tip of origin/main without GitHub's runners, and a dry run publishes nothing"
+echo "ok: ship-local.sh publishes the tip of origin/main without GitHub's runners, a dry run publishes nothing, and an app that cannot pause the agents' tests does not stop it"
 
 refused() {
   local case="$1"
@@ -73,5 +75,6 @@ done
 for pid in "${PIDS[@]}"; do
   wait "$pid" || exit 1
 done
+grep -q slot-pause "$TMP/local-no-rights/notify.log" && fail "a refused release made the agents' tests wait"
 [[ -e "$TMP/local-no-rights/logs" ]] && fail "ship-local.sh started the build although it may not publish"
 echo "ok: missing rights stop it before the build; a failed test, a dmg without Apple's ticket and a failed publish leave no release and no tag"

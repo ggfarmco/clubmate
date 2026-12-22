@@ -3,13 +3,18 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
+	"time"
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 )
 
-const testSlotKind = "tl"
+const (
+	testSlotKind     = "tl"
+	testSlotPauseMax = 8 * time.Minute
+)
 
 var errTestSlotUnknown = errors.New("no such test slot request")
 
@@ -22,7 +27,12 @@ type testSlotArgs struct {
 
 type testSlotReply struct {
 	Request string `json:"request"`
+	Paused  string `json:"paused,omitempty"`
 }
+
+type testSlotPaused struct{ by string }
+
+func (e testSlotPaused) Error() string { return fmt.Sprintf(slotWhyPause, e.by) }
 
 type testSlotHold struct {
 	started func(int)
@@ -41,7 +51,10 @@ func (a *app) testSlotCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	t := &a.testSlots
 	switch {
 	case args.Request == "":
-		started, release, err := a.acquireStepSlot(ctx, kindTest, args.Label, func(string) {})
+		started, release, err := a.acquireStepSlotUnless(ctx, kindTest, args.Label, func(string) {}, a.testSlotPause)
+		if paused, ok := errors.AsType[testSlotPaused](err); ok {
+			return testSlotReply{Paused: paused.by}, nil
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -72,4 +85,14 @@ func (a *app) testSlotCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		hold.started(args.PID)
 		return nil, nil
 	}
+}
+
+func (a *app) testSlotPause(waited time.Duration) error {
+	b := &a.resources
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if p := b.pausedLocked(); p != nil && waited >= min(b.maxWaitLocked(), testSlotPauseMax) {
+		return testSlotPaused{by: p.Label}
+	}
+	return nil
 }

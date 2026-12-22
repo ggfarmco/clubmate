@@ -77,6 +77,10 @@ const (
 	slotNotRun       = "not run · no %s slot in %s"
 	slotWaitGlyph    = "hourglass"
 	slotWordRunes    = 9
+	slotPauseMax     = time.Hour
+	slotPauseRunes   = 60
+	slotWhyPause     = "%s runs"
+	slotPausedFormat = "[Clubmate slots] no %s slot in %s: %s on this Mac, so new heavy commands wait until it ends. Run the command again: it waits on."
 	slotWaited       = "waited %s of %d"
 	errSlotIDLong    = "An Id has at most 9 characters: a–z, 0–9 or -. Rename it to 9 characters or fewer."
 	slotNobody       = "nobody"
@@ -91,6 +95,7 @@ var (
 	errSlotPattern  = errors.New("a pattern is not a valid regular expression")
 	errSlotWait     = errors.New("max wait is from 1 to 60 minutes")
 	errSlotUnknown  = errors.New("no such slot holder")
+	errSlotPause    = errors.New("a pause needs a label and the pid of a running process")
 
 	slotIDPattern  = regexp.MustCompile(`^[a-z0-9-]+$`)
 	slotDeniedText = regexp.MustCompile(`\[Clubmate slots\] no (\S+) slot in ([^:]+):`)
@@ -165,9 +170,17 @@ type slotWaiter struct {
 	Why      string    `json:"why,omitempty"`
 }
 
+type slotPause struct {
+	Label    string    `json:"label"`
+	PID      int       `json:"pid"`
+	PIDStart time.Time `json:"pidStart"`
+	Since    time.Time `json:"since"`
+}
+
 type slotState struct {
 	Holders   []slotHolder         `json:"holders"`
 	Waiters   []slotWaiter         `json:"waiters"`
+	Pauses    []slotPause          `json:"pauses,omitempty"`
 	LastGrant map[string]time.Time `json:"lastGrant,omitempty"`
 }
 
@@ -217,6 +230,11 @@ type slotReleaseArgs struct {
 	ID string `json:"id"`
 }
 
+type slotPauseArgs struct {
+	Label string `json:"label"`
+	PID   int    `json:"pid"`
+}
+
 type slotConfigArgs struct {
 	Enabled *bool       `json:"enabled"`
 	MaxWait *seconds    `json:"maxWait"`
@@ -255,7 +273,14 @@ type slotsView struct {
 	CPU       float64        `json:"cpu"`
 	MemFreeGB float64        `json:"memFreeGB"`
 	Booted    []string       `json:"booted"`
+	Paused    *slotPauseView `json:"paused,omitempty"`
 	Kinds     []slotKindView `json:"kinds"`
+}
+
+type slotPauseView struct {
+	Label string    `json:"label"`
+	PID   int       `json:"pid"`
+	Since time.Time `json:"since"`
 }
 
 type slotKindView struct {
@@ -420,6 +445,7 @@ func (a *app) adoptSlotState(ctx context.Context, st slotState, found bool, err 
 		b.stale[w.ID] = true
 	}
 	st.Waiters = b.st.Waiters
+	st.Pauses = append(st.Pauses, b.st.Pauses...)
 	b.st = st
 	b.unread = false
 	a.settleSlotsLocked(time.Now())
@@ -503,7 +529,7 @@ func (a *app) saveSlots(ctx context.Context) {
 		return
 	}
 	gen := b.gen
-	st := slotState{Holders: slices.Clone(b.st.Holders), Waiters: slices.Clone(b.st.Waiters), LastGrant: b.st.LastGrant}
+	st := slotState{Holders: slices.Clone(b.st.Holders), Waiters: slices.Clone(b.st.Waiters), Pauses: slices.Clone(b.st.Pauses), LastGrant: b.st.LastGrant}
 	b.mu.Unlock()
 	b.saveMu.Lock()
 	defer b.saveMu.Unlock()
@@ -631,6 +657,9 @@ func (b *slotBoard) grantLocked(now time.Time) bool {
 	for _, k := range b.cfg.Kinds {
 		for {
 			ok, why := grantable(k, b.inUseLocked(k), b.host, now.Sub(b.st.LastGrant[k.ID]))
+			if p := b.pausedLocked(); p != nil {
+				ok, why = false, fmt.Sprintf(slotWhyPause, p.Label)
+			}
 			i := slices.IndexFunc(b.st.Waiters, func(w slotWaiter) bool { return w.Kind == k.ID && (b.live == nil || b.live(w)) })
 			if !ok || i < 0 {
 				for j := range b.st.Waiters {
@@ -656,6 +685,13 @@ func (b *slotBoard) grantLocked(now time.Time) bool {
 		}
 	}
 	return changed
+}
+
+func (b *slotBoard) pausedLocked() *slotPause {
+	if len(b.st.Pauses) == 0 {
+		return nil
+	}
+	return &b.st.Pauses[0]
 }
 
 func (b *slotBoard) dropRequestLocked(request string) {
@@ -686,7 +722,12 @@ func (a *app) settleSlotsLocked(now time.Time) bool {
 		}
 		return false
 	})
-	changed = changed || held != len(b.st.Holders)
+	paused := len(b.st.Pauses)
+	b.st.Pauses = slices.DeleteFunc(b.st.Pauses, func(p slotPause) bool {
+		start, err := proc.StartTime(p.PID)
+		return err != nil || !start.Equal(p.PIDStart) || now.Sub(p.Since) >= slotPauseMax
+	})
+	changed = changed || held != len(b.st.Holders) || paused != len(b.st.Pauses)
 	if b.cfg.Enabled && b.grantLocked(now) {
 		changed = true
 	}
@@ -1043,6 +1084,9 @@ func (a *app) holderTitle(h slotHolder) string {
 func (a *app) deniedTextLocked(w slotWaiter) string {
 	b := &a.resources
 	k, _ := b.cfg.kind(w.Kind)
+	if p := b.pausedLocked(); p != nil {
+		return fmt.Sprintf(slotPausedFormat, k.ID, waitText(b.maxWaitLocked()), fmt.Sprintf(slotWhyPause, p.Label))
+	}
 	var titles []string
 	for _, h := range b.st.Holders {
 		if h.Kind == k.ID {
@@ -1132,16 +1176,21 @@ func (a *app) slotCallEnded(session string, c slotCall) {
 }
 
 func (a *app) acquireStepSlot(ctx context.Context, kind, label string, note func(string)) (func(int), func(), error) {
+	return a.acquireStepSlotUnless(ctx, kind, label, note, func(time.Duration) error { return nil })
+}
+
+func (a *app) acquireStepSlotUnless(ctx context.Context, kind, label string, note func(string), stop func(waited time.Duration) error) (func(int), func(), error) {
 	request := id.New(slotStepKind)
 	w := slotWaiter{ID: request, Step: true, Label: label, Command: label}
 	shown := ""
+	since := time.Now()
 	for {
 		ans := a.acquire(ctx, w, []string{kind})
 		switch ans.State {
 		case slotNone, slotGranted:
 			return a.stepStarted(request), a.stepReleased(request), nil
 		}
-		if err := ctx.Err(); err != nil {
+		if err := cmp.Or(ctx.Err(), stop(time.Since(since))); err != nil {
 			a.stepReleased(request)()
 			return nil, nil, err
 		}
@@ -1379,6 +1428,9 @@ func (a *app) slotsSnapshot() slotsView {
 	if out.Booted == nil {
 		out.Booted = []string{}
 	}
+	if p := b.pausedLocked(); p != nil {
+		out.Paused = &slotPauseView{Label: p.Label, PID: p.PID, Since: p.Since}
+	}
 	for _, k := range b.cfg.Kinds {
 		v := slotKindView{slotKind: k, InUse: b.inUseLocked(k), Holders: []slotHolderView{}, Waiters: []slotWaiterView{}}
 		for _, h := range b.st.Holders {
@@ -1428,6 +1480,29 @@ func (a *app) releaseSlot(ctx context.Context, holder string) error {
 	a.saveSlots(ctx)
 	a.slotsChanged()
 	return nil
+}
+
+func (a *app) slotPauseCommand(ctx context.Context, cmd pluginsdk.CommandRun, args slotPauseArgs) (any, error) {
+	if !a.userWord(cmd) {
+		return nil, errUserOnly
+	}
+	label := clipRunes(oneLine(args.Label), slotPauseRunes)
+	if label == "" || args.PID <= 1 {
+		return nil, errSlotPause
+	}
+	start, err := proc.StartTime(args.PID)
+	if err != nil {
+		return nil, errSlotPause
+	}
+	b := &a.resources
+	b.mu.Lock()
+	b.st.Pauses = append(b.st.Pauses, slotPause{Label: label, PID: args.PID, PIDStart: start, Since: time.Now()})
+	b.grantLocked(time.Now())
+	b.touchLocked()
+	b.mu.Unlock()
+	a.saveSlots(ctx)
+	a.slotsChanged()
+	return nil, nil
 }
 
 func (a *app) slotConfigCommand(ctx context.Context, cmd pluginsdk.CommandRun, args slotConfigArgs) (any, error) {
