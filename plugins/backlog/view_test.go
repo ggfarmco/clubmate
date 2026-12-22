@@ -1,16 +1,23 @@
 package main
 
 import (
+	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/sourcegraph/jsonrpc2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	isdui "clubmate/internal/sdui"
+	"clubmate/internal/testutil"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/shortcuttest"
 )
@@ -128,4 +135,72 @@ func TestSidebarStaysUnderNodeLimitAndKeepsSelected(t *testing.T) {
 	assert.Equal(t, "1000", items[0].Detail)
 	assert.Equal(t, "1000", items[1].Detail)
 	assert.True(t, slices.ContainsFunc(items[1].Children, func(c sdui.TreeItem) bool { return c.ID == "2000" }))
+}
+
+func TestABurstOfAgentEventsRendersTwiceAndShowsTheLastState(t *testing.T) {
+	var turns, reads atomic.Int64
+	var shown, handled atomic.Bool
+	initialised, release := make(chan struct{}), make(chan struct{})
+	core := jsonrpc2.HandlerWithError(func(_ context.Context, _ *jsonrpc2.Conn, req *jsonrpc2.Request) (any, error) {
+		switch req.Method {
+		case "storage.list":
+			return map[string]any{"keys": []string{taskKey("ws_1", 1)}}, nil
+		case "storage.get":
+			return map[string]any{"found": strings.Contains(string(*req.Params), taskKey("ws_1", 1)), "value": Task{ID: 1, Title: "a", Status: statusInProgress, ClaimedBy: "agt_x"}}, nil
+		case "storage.deletePrefix":
+			handled.Store(true)
+		case "command.run":
+			if !strings.Contains(string(*req.Params), "agents.sessions") {
+				return nil, nil
+			}
+			turn := turns.Load()
+			if reads.Add(1) == 1 {
+				<-release
+			}
+			return []map[string]any{{"id": "agt_x", "status": "running", "turns": turn}}, nil
+		case "ui.render":
+			shown.CompareAndSwap(false, strings.Contains(string(*req.Params), "turn 7"))
+		}
+		return nil, nil
+	})
+	coreSide, pluginSide := net.Pipe()
+	conn := jsonrpc2.NewConn(t.Context(), jsonrpc2.NewPlainObjectStream(coreSide), jsonrpc2.AsyncHandler(core))
+	t.Cleanup(func() { conn.Close() })
+	b := &backlog{store: &store{}, ui: map[string]*workspaceUI{}, present: map[string]bool{}}
+	b.setPresent("ws_1", true)
+	b.workspace("ws_1").selected = 1
+	go func() {
+		_ = pluginsdk.RunConn(t.Context(), pluginSide, pluginsdk.Plugin{BusEvent: b.busEvent, Init: func(ctx context.Context, h *pluginsdk.Host) error {
+			defer close(initialised)
+			return b.init(ctx, h)
+		}})
+	}()
+	require.NoError(t, conn.Call(t.Context(), "plugin.initialize", map[string]any{"protocol": 1, "pluginId": "backlog"}, nil))
+	<-initialised
+	send := func(topic, workspace, kind string) {
+		require.NoError(t, conn.Notify(t.Context(), "bus.event", map[string]any{"subscription": "s", "event": map[string]any{"topic": topic, "payload": map[string]any{"workspace": workspace, "session": "agt_x", "kind": kind, "status": "running"}}}))
+	}
+	delivered := func() {
+		handled.Store(false)
+		send("workspace.deleted", "ws_2", "")
+		testutil.Eventually(t, handled.Load, 5*time.Second)
+	}
+
+	send("agents.changed", "ws_1", "status")
+	testutil.Eventually(t, func() bool { return reads.Load() == 1 }, 5*time.Second)
+	turns.Store(7)
+	for range 5 {
+		send("agents.changed", "ws_1", "status")
+	}
+	delivered()
+	close(release)
+	testutil.Eventually(t, shown.Load, 5*time.Second)
+	b.renders.Wait()
+	assert.EqualValues(t, 2, reads.Load())
+
+	send("agents.changed", "ws_1", "usage")
+	send("agents.changed", "ws_1", "links")
+	delivered()
+	b.renders.Wait()
+	assert.EqualValues(t, 2, reads.Load())
 }

@@ -11,6 +11,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/coalesce"
 )
 
 const changedTopic = "backlog.changed"
@@ -32,6 +33,7 @@ type backlog struct {
 	mu      sync.Mutex
 	ui      map[string]*workspaceUI
 	present map[string]bool
+	renders coalesce.Keyed
 }
 
 type changedEvent struct {
@@ -91,7 +93,7 @@ func (b *backlog) agentsEvent(ctx context.Context, ev pluginsdk.Event) {
 	if ev.Topic == agentsapi.TopicReady {
 		b.live.invalidateAll()
 		for _, id := range b.presentIDs() {
-			b.render(ctx, id)
+			b.redraw(ctx, id)
 		}
 		return
 	}
@@ -103,7 +105,7 @@ func (b *backlog) agentsEvent(ctx context.Context, ev pluginsdk.Event) {
 		logError(ev.Topic, err)
 		return
 	}
-	if p.Workspace == "" {
+	if p.Workspace == "" || ev.Topic == agentsapi.TopicChanged && (p.Kind == agentsapi.ChangeUsage || p.Kind == agentsapi.ChangeLinks) {
 		return
 	}
 	b.live.invalidate(p.Workspace)
@@ -114,7 +116,11 @@ func (b *backlog) agentsEvent(ctx context.Context, ev pluginsdk.Event) {
 	case p.Kind == agentsapi.ChangeStatus:
 		b.sessionStatus(ctx, p.Workspace, p.Session, p.Status)
 	}
-	b.render(ctx, p.Workspace)
+	b.redraw(ctx, p.Workspace)
+}
+
+func (b *backlog) redraw(ctx context.Context, workspaceID string) {
+	b.renders.Go(workspaceID, func() { b.render(ctx, workspaceID) })
 }
 
 func (b *backlog) changed(ctx context.Context, workspaceID string, id int, kind string) {

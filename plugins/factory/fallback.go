@@ -75,15 +75,6 @@ func (a *app) substituteWords(ws string, r Request) string {
 	return words + " decided"
 }
 
-func (a *app) deciding(ws string, c Card) (Request, bool) {
-	for _, r := range slices.Backward(a.store.requestsOf(ws, c.ID)) {
-		if r.Verdict == nil && r.Started && !isUserAddress(r.To) {
-			return r, true
-		}
-	}
-	return Request{}, false
-}
-
 func (a *app) substituteLine(ws string, c Card) string {
 	for _, r := range slices.Backward(a.store.requestsOf(ws, c.ID)) {
 		if r.Ran != "" && (r.Verdict == nil || r.Verdict.ByFallback) {

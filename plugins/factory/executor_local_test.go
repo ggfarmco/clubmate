@@ -475,12 +475,6 @@ func TestNoOtherFileCallsAgentsOrGit(t *testing.T) {
 	assert.True(t, slices.Contains(files, "executor_local.go"))
 }
 
-type noSubscriptions struct{}
-
-func (noSubscriptions) Subscribe(context.Context, string, int64) (string, error) {
-	return "", nil
-}
-
 func askedForm(id string, fields ...map[string]any) map[string]any {
 	return map[string]any{"kind": "elicitation", "id": id, "elicitation": map[string]any{"mode": "form", "message": "Land it apart?\n\nThe week resets on 28 December.", "fields": fields}}
 }

@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
@@ -60,9 +63,9 @@ func (f *fakeHost) Render(context.Context, string, string, sdui.Node) (int64, er
 	return 1, nil
 }
 
-func (f *fakeHost) RunCommand(_ context.Context, id, workspaceID string, _ any, out any) error {
-	if id != "agents.sessions" {
-		return fmt.Errorf("unexpected command %s", id)
+func (f *fakeHost) RunCommand(ctx context.Context, id, workspaceID string, _ any, out any) error {
+	if _, ok := ctx.Deadline(); !ok || id != "agents.sessions" {
+		return fmt.Errorf("unexpected command %s, or a read with no deadline", id)
 	}
 	f.mu.Lock()
 	raw, err := json.Marshal(f.sessions[workspaceID])
@@ -164,6 +167,11 @@ func (e *env) run(id string, args any) (json.RawMessage, error) {
 }
 
 func (e *env) agentsChanged(kind, session, status string) {
+	e.deliver(kind, session, status)
+	e.a.seeds.Wait()
+}
+
+func (e *env) deliver(kind, session, status string) {
 	payload, err := json.Marshal(agentsapi.Changed{Workspace: testWorkspace, Session: session, Kind: kind, Status: status})
 	require.NoError(e.t, err)
 	e.a.busEvent(e.t.Context(), pluginsdk.Event{Topic: agentsapi.TopicChanged, Payload: payload})
@@ -257,4 +265,56 @@ func TestRestartKeepsChoiceAndDropsExpiredHolds(t *testing.T) {
 	assert.Equal(t, "Awake +1", v.Text)
 	require.Len(t, v.Holds, 2)
 	assert.Equal(t, "long", v.Holds[1].Title)
+}
+
+func TestABurstDuringAReadReadsOnceMoreAndTheOldReplyLoses(t *testing.T) {
+	e := newEnv(t)
+	_, err := e.run("awake.agents", nil)
+	require.NoError(t, err)
+	session := agentSession{ID: "agt_a", Status: "idle"}
+	e.h.setSessions(session)
+	reads, release := e.holdFirstRead()
+	e.now = e.now.Add(reseedEvery)
+	ticked := make(chan struct{})
+	go func() { defer close(ticked); e.a.tick(t.Context()) }()
+	testutil.Eventually(t, func() bool { return reads.Load() == 1 }, 5*time.Second)
+
+	session.Status, session.Active = "running", true
+	e.h.setSessions(session)
+	for range 5 {
+		e.deliver(agentsapi.ChangeStatus, session.ID, session.Status)
+	}
+	close(release)
+	<-ticked
+	e.a.seeds.Wait()
+
+	assert.EqualValues(t, 2, reads.Load())
+	assert.True(t, e.a.state().On)
+}
+
+func TestAReadInFlightDoesNotBringADeletedWorkspaceBack(t *testing.T) {
+	e := newEnv(t)
+	e.h.setSessions(agentSession{ID: "agt_a", Status: "running", Active: true})
+	reads, release := e.holdFirstRead()
+	e.deliver(agentsapi.ChangeStatus, "agt_a", "running")
+	testutil.Eventually(t, func() bool { return reads.Load() == 1 }, 5*time.Second)
+	e.deliver(agentsapi.ChangeStatus, "agt_a", "running")
+
+	payload, err := json.Marshal(contract.WorkspaceDeleted{Workspace: testWorkspace})
+	require.NoError(t, err)
+	e.a.busEvent(t.Context(), pluginsdk.Event{Topic: contract.TopicWorkspaceDeleted, Payload: payload})
+	close(release)
+	e.a.seeds.Wait()
+
+	assert.NotContains(t, e.a.k.active, testWorkspace)
+}
+
+func (e *env) holdFirstRead() (*atomic.Int32, chan struct{}) {
+	reads, release := &atomic.Int32{}, make(chan struct{})
+	e.h.onRun = func() {
+		if reads.Add(1) == 1 {
+			<-release
+		}
+	}
+	return reads, release
 }

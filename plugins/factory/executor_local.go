@@ -1170,7 +1170,7 @@ func firstLines(s string, n int) string {
 		}
 		idx += i + 1
 	}
-	return s[:idx]
+	return strings.Clone(s[:idx])
 }
 
 type cappedBuffer struct {

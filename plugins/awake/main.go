@@ -18,6 +18,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/coalesce"
 )
 
 const (
@@ -26,6 +27,7 @@ const (
 	holdPrefix   = "ah"
 	tickEvery    = 5 * time.Second
 	reseedEvery  = time.Minute
+	seedTimeout  = 10 * time.Second
 	maxReason    = 80
 
 	keySettings = "settings"
@@ -51,6 +53,8 @@ type awake struct {
 	power  func() power
 	last   string
 	seeded time.Time
+	seeds  coalesce.Keyed
+	gone   sync.Map
 }
 
 type agentSession struct {
@@ -348,12 +352,13 @@ func (a *awake) busEvent(ctx context.Context, ev pluginsdk.Event) {
 			a.k.apply()
 			a.mu.Unlock()
 		}
-		a.seed(ctx, p.Workspace)
+		a.reseed(ctx, p.Workspace)
 	case contract.TopicWorkspaceDeleted:
 		var p contract.WorkspaceDeleted
 		if err := json.Unmarshal(ev.Payload, &p); err != nil || p.Workspace == "" {
 			return
 		}
+		a.gone.Store(p.Workspace, true)
 		a.mu.Lock()
 		a.k.dropWorkspace(p.Workspace)
 		a.k.apply()
@@ -379,7 +384,7 @@ func (a *awake) seedAll(ctx context.Context) {
 	known := make(map[string]bool, len(list))
 	for _, w := range list {
 		known[w.ID] = true
-		a.seed(ctx, w.ID)
+		<-a.reseed(ctx, w.ID)
 	}
 	a.mu.Lock()
 	for ws := range a.k.active {
@@ -391,15 +396,29 @@ func (a *awake) seedAll(ctx context.Context) {
 	a.mu.Unlock()
 }
 
-func (a *awake) seed(ctx context.Context, workspace string) {
+func (a *awake) reseed(ctx context.Context, workspace string) <-chan struct{} {
+	base := context.WithoutCancel(ctx)
+	return a.seeds.Go(workspace, func() {
+		ctx, cancel := context.WithTimeout(base, seedTimeout)
+		defer cancel()
+		if a.seed(ctx, workspace) {
+			a.changed(base)
+		}
+	})
+}
+
+func (a *awake) seed(ctx context.Context, workspace string) bool {
 	var list []agentSession
 	err := a.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &list)
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if _, gone := a.gone.Load(workspace); gone {
+		return false
+	}
 	defer a.k.apply()
 	if err != nil {
 		delete(a.k.active, workspace)
-		return
+		return a.k.started
 	}
 	n := 0
 	open := make(map[string]bool, len(list))
@@ -414,6 +433,7 @@ func (a *awake) seed(ctx context.Context, workspace string) {
 	}
 	a.k.active[workspace] = n
 	a.k.keepSessions(workspace, open)
+	return a.k.started
 }
 
 func (a *awake) uiEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {
