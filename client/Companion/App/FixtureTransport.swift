@@ -203,6 +203,7 @@ actor FixtureServer {
     private var quizAnswered: JSONValue = .null
     private var quizRev = 0
     private var tasks: [[String: JSONValue]] = []
+    private let cursorEpoch = "fx.\(UUID().uuidString.prefix(8))"
     private var taskSeq = 1
     private var taskRevs: [JSONValue: Int] = [:]
     private var renamed = false
@@ -1004,14 +1005,14 @@ actor FixtureServer {
             let paths = Set(sessionDocs[session] ?? [])
             return .object(["docs": .array(docsList.filter { paths.contains($0["path"]?.stringValue ?? "") }), "truncated": .bool(false)])
         case "backlog.list" where args["since"] != nil && workspace == self.workspace:
-            let since = Int(args["since"]?.stringValue?.split(separator: ".").last ?? "") ?? -1
-            let delta = since >= 0
-            let rows = tasks.filter { $0["status"] != .string("archived") && (!delta || (taskRevs[$0["id"] ?? .null] ?? 0) > since) }.map { task in
+            let since = sequence(args["since"])
+            let delta = since != nil
+            let rows = tasks.filter { $0["status"] != .string("archived") && (!delta || (taskRevs[$0["id"] ?? .null] ?? 0) > since ?? 0) }.map { task in
                 var task = task
                 for key in ["descriptionHtml", "ownerState", "lastOwner", "history", "description"] { task[key] = nil }
                 return JSONValue.object(task)
             }
-            var reply: [String: JSONValue] = ["tasks": .array(rows), "removed": .array([]), "cursor": .string("fx.\(taskSeq)"), "delta": .bool(delta)]
+            var reply: [String: JSONValue] = ["tasks": .array(rows), "removed": .array([]), "cursor": .string("\(cursorEpoch).\(taskSeq)"), "delta": .bool(delta)]
             if WaysFixture.on, !WaysFixture.noBoards { reply["boards"] = .bool(true) }
             reply["order"] = .array(tasks.filter { $0["status"] != .string("archived") }.compactMap { $0["id"] })
             return .object(reply)
@@ -1364,8 +1365,13 @@ actor FixtureServer {
     }
 
     private func staleSeen(_ args: JSONValue) -> Bool {
-        guard let seen = args["seen"]?.stringValue, let seq = Int(seen.split(separator: ".").last ?? ""), let id = args["id"] else { return false }
+        guard let seq = sequence(args["seen"]), let id = args["id"] else { return false }
         return (taskRevs[id] ?? 0) > seq
+    }
+
+    private func sequence(_ cursor: JSONValue?) -> Int? {
+        guard let cursor = cursor?.stringValue, cursor.hasPrefix("\(cursorEpoch).") else { return nil }
+        return Int(cursor.dropFirst(cursorEpoch.count + 1))
     }
 
     private func bump(_ id: JSONValue?) {
