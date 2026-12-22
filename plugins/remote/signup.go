@@ -11,17 +11,15 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
 
-	"clubmate/internal/buildinfo"
 	"clubmate/pkg/report"
+	"clubmate/plugins/internal/relayaddr"
 )
 
 const (
-	relayURLEnv            = "CLUBMATE_RELAY_URL"
 	pushRelayModeKey       = "pushRelayMode"
 	pushRelaySignupNextKey = "pushRelaySignupNext"
 	pushRelayBlockedKey    = "pushRelayBlocked"
@@ -75,16 +73,12 @@ func (e *signupError) Error() string {
 	return fmt.Sprintf("relay sign-up: %d %s", e.status, e.msg)
 }
 
-func relayDefault() string {
-	return cmp.Or(os.Getenv(relayURLEnv), buildinfo.RelayURL)
-}
-
 func signupBase() (string, error) {
-	if os.Getenv(relayURLEnv) == "" && os.Getenv(testModeEnv) == "1" {
+	base, err := relayaddr.Base()
+	switch {
+	case errors.Is(err, relayaddr.ErrTestMode):
 		return "", errSignupTestMode
-	}
-	base, ok := httpsBase(relayDefault())
-	if !ok {
+	case err != nil:
 		return "", errRelayNotHTTPS
 	}
 	return base, nil
@@ -154,7 +148,7 @@ func (c *relayClient) view(access bool) relayView {
 	case errors.Is(err, errSignupTestMode):
 		v.Detail = detailTestMode
 	case err != nil:
-		v.URL = cmp.Or(c.url, relayDefault())
+		v.URL = cmp.Or(c.url, relayaddr.Default())
 		v.State, v.Detail = relayStateError, "The relay address is not valid"
 	case c.blocked:
 		v.State, v.Detail = relayStateError, "This Mac is blocked by the relay"

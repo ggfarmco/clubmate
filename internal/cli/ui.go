@@ -313,6 +313,7 @@ func (a *app) uiPresentCmd() *cobra.Command {
 
 func (a *app) uiKeyCmd() *cobra.Command {
 	var workspaceID, focus string
+	var post bool
 	cmd := &cobra.Command{
 		Use:   "key [combo]...",
 		Short: "Send key combos such as opt+return or cmd+n, or hold:cmd+opt and release, to a test-mode app",
@@ -324,6 +325,9 @@ func (a *app) uiKeyCmd() *cobra.Command {
 			if focus != "" {
 				params["focus"] = focus
 			}
+			if post {
+				params["post"] = true
+			}
 			if workspaceID != "" {
 				params["workspaceId"] = workspaceID
 			}
@@ -332,6 +336,7 @@ func (a *app) uiKeyCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&workspaceID, "workspace", "", "workspace id")
 	cmd.Flags().StringVar(&focus, "focus", "", "focus this node (an id from the snapshot layout) first")
+	cmd.Flags().BoolVar(&post, "post", false, "post the keys as real events into the app's event queue")
 	return cmd
 }
 

@@ -297,6 +297,12 @@ func (r *relay) housekeep(now time.Time) {
 	if r.signup != nil {
 		ls = append(ls, r.signup.all()...)
 	}
+	if r.metrics != nil {
+		if err := r.metrics.sweep(now); err != nil {
+			r.log.Printf("sweep metrics: %v", err)
+		}
+		ls = append(ls, r.metricsLimits.all()...)
+	}
 	for _, l := range ls {
 		l.prune(now)
 	}

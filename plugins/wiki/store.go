@@ -108,15 +108,23 @@ func (s *Store) Write(ctx context.Context, req WriteReq) (Page, error) {
 	if err != nil {
 		return Page{}, err
 	}
-	if err := s.writeFile(page, []byte(req.Content)); err != nil {
-		return Page{}, err
-	}
-	sources := cleanSources(req.Worktree, req.Sources)
-	m := Meta{Title: docext.Title(abs), Sources: sources, Blobs: blobsAt(ctx, req.Worktree, sources), WrittenAt: s.now().UTC(), By: authorName(req.By)}
 	metas, err := s.loadMeta()
 	if err != nil {
 		return Page{}, err
 	}
+	if s.reportAt(metas, page) != req.Report {
+		if req.Report == "" {
+			return Page{}, errReport
+		}
+		if _, err := os.Lstat(abs); !errors.Is(err, fs.ErrNotExist) {
+			return Page{}, errTaken
+		}
+	}
+	if err := s.writeFile(page, []byte(req.Content)); err != nil {
+		return Page{}, err
+	}
+	sources := cleanSources(req.Worktree, req.Sources)
+	m := Meta{Title: docext.Title(abs), Sources: sources, Blobs: blobsAt(ctx, req.Worktree, sources), WrittenAt: s.now().UTC(), By: authorName(req.By), Report: req.Report}
 	metas[page] = m
 	summary := strings.TrimSpace(req.Summary)
 	if summary == "" {
@@ -206,16 +214,19 @@ func (s *Store) Delete(ctx context.Context, page, by string) error {
 	if err != nil {
 		return err
 	}
+	metas, err := s.loadMeta()
+	if err != nil {
+		return err
+	}
+	if s.reportAt(metas, page) != "" {
+		return errReport
+	}
 	if err := s.remove(page); errors.Is(err, fs.ErrNotExist) {
 		return errNotFound
 	} else if err != nil {
 		return err
 	}
 	s.pruneDirs(filepath.Dir(abs))
-	metas, err := s.loadMeta()
-	if err != nil {
-		return err
-	}
 	delete(metas, page)
 	return s.commit(ctx, metas, page, authorName(by), "deleted")
 }
@@ -332,6 +343,9 @@ func (s *Store) Restore(ctx context.Context, page, rev, by, summary string) (Pag
 	if err != nil {
 		return Page{}, err
 	}
+	if s.reportAt(metas, page) != "" {
+		return Page{}, errReport
+	}
 	if cur, err := s.readFile(page); err == nil && bytes.Equal(cur, data) {
 		return s.page(page, metas[page]), nil
 	}
@@ -345,6 +359,40 @@ func (s *Store) Restore(ctx context.Context, page, rev, by, summary string) (Pag
 		return Page{}, err
 	}
 	return s.page(page, m), nil
+}
+
+func (s *Store) EndReport(ctx context.Context, page, report string) error {
+	page, err := cleanPage(page)
+	if err != nil {
+		return err
+	}
+	if _, err := s.Sweep(ctx); err != nil {
+		return err
+	}
+	unlock, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	metas, err := s.loadMeta()
+	if err != nil {
+		return err
+	}
+	m, ok := metas[page]
+	if !ok || m.Report != report {
+		return errNotFound
+	}
+	m.Report = ""
+	metas[page] = m
+	return s.commit(ctx, metas, page, appName, "no longer updated")
+}
+
+func (s *Store) IsReport(page string) (bool, error) {
+	metas, err := s.loadMeta()
+	if err != nil {
+		return false, err
+	}
+	return s.reportAt(metas, page) != "", nil
 }
 
 func (s *Store) Sweep(ctx context.Context) ([]string, error) {
@@ -420,6 +468,25 @@ func (s *Store) commit(ctx context.Context, metas map[string]Meta, page, by, sum
 	return err
 }
 
+func (s *Store) reportAt(metas map[string]Meta, page string) string {
+	if m := metas[page]; m.Report != "" {
+		return m.Report
+	}
+	at, err := os.Stat(filepath.Join(s.p.Dir, filepath.FromSlash(page)))
+	if err != nil {
+		return ""
+	}
+	for other, m := range metas {
+		if m.Report == "" {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(s.p.Dir, filepath.FromSlash(other))); err == nil && os.SameFile(at, info) {
+			return m.Report
+		}
+	}
+	return ""
+}
+
 func (s *Store) loadMeta() (map[string]Meta, error) {
 	data, err := os.ReadFile(filepath.Join(s.p.Dir, metaFile))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -488,7 +555,7 @@ func (s *Store) page(page string, m Meta) Page {
 	if title == "" {
 		title = docext.FileTitle(page)
 	}
-	return Page{Path: page, Title: title, Shadow: isShadow(page), Updated: m.WrittenAt, By: m.By, Sources: m.Sources}
+	return Page{Path: page, Title: title, Shadow: isShadow(page), Updated: m.WrittenAt, By: m.By, Sources: m.Sources, Report: m.Report != ""}
 }
 
 func (s *Store) pruneDirs(dir string) {

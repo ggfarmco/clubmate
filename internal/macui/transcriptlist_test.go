@@ -133,6 +133,12 @@ func TestALateSessionViewShowsTheSpinnerAndAShownOneComesBackAtOnce(t *testing.T
 		return w.has(first + "/composer/0")
 	})
 	require.False(t, spinner, "a view shown before came back with a spinner")
+
+	in.quit()
+	times, _ := in.speedDays()
+	content := times["session.switch.content"]
+	require.NotZero(t, content.N(), "the late view has no time")
+	require.Greater(t, content.Quantile(1), 3500.0)
 }
 
 func manyCallsScript(t *testing.T) string {

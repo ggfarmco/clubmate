@@ -214,6 +214,10 @@ func (d Dirs) DiagnosticsDir() string {
 	return filepath.Join(d.State, "diagnostics")
 }
 
+func (d Dirs) SpeedDir() string {
+	return filepath.Join(d.State, "speed")
+}
+
 func (d Dirs) CoreSocket() string {
 	return filepath.Join(d.Runtime, "core.sock")
 }

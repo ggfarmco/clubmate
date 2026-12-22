@@ -369,6 +369,10 @@ func mainView(d mainData) sdui.Node {
 		sdui.WithOverflow(sdui.WithConfirm(sdui.WithVariant(sdui.WithAction(sdui.Button(deleteNode, "Delete", "trash"), "delete"), sdui.VariantDanger), "Delete "+p.Path+"? It stays in the wiki's git history.")),
 	}
 	props := sdui.HeaderProps{Icon: pageIcon(p.Path), Meta: meta(p.Updated, p.By, d.Now)}
+	if p.Report {
+		actions = actions[1 : len(actions)-1]
+		props.Meta = "Updated daily by " + appName + " · " + stamp(p.Updated, d.Now)
+	}
 	if d.Index {
 		props.Icon = folderPageIcon
 	}
@@ -383,7 +387,11 @@ func mainView(d mainData) sdui.Node {
 		}
 		props.Meta = historyMeta(d.History, d.Total)
 		edit := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(editNode, "Edit", "pencil"), "edit"), sdui.VariantSecondary), "e")
-		actions = append([]sdui.Node{back, restore, edit}, actions[2:]...)
+		if p.Report {
+			actions = append([]sdui.Node{back}, actions[1:]...)
+		} else {
+			actions = append([]sdui.Node{back, restore, edit}, actions[2:]...)
+		}
 		header := sdui.WithID(sdui.Header(p.Title+" / History", props, actions...), headerNode)
 		return sdui.VStack(header, historyBody(d))
 	}
@@ -460,6 +468,10 @@ func meta(at time.Time, by string, now time.Time) string {
 	if at.IsZero() {
 		return "by " + by
 	}
+	return "updated " + stamp(at, now) + " by " + by
+}
+
+func stamp(at, now time.Time) string {
 	at, now = at.Local(), now.Local()
 	layout := "Jan 2, 2006 15:04"
 	switch {
@@ -468,5 +480,5 @@ func meta(at time.Time, by string, now time.Time) string {
 	case at.Year() == now.Year():
 		layout = timeLayout
 	}
-	return "updated " + at.Format(layout) + " by " + by
+	return at.Format(layout)
 }

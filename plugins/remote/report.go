@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"clubmate/pkg/report"
+	"clubmate/plugins/internal/relayaddr"
 )
 
 const (
@@ -60,7 +61,7 @@ type reportUploadResult struct {
 }
 
 func newReports(relay *relayClient, kv kvStore, client *http.Client, dir string, now func() time.Time) *reports {
-	return &reports{relay: relay, kv: kv, client: noRedirects(client), dir: dir, now: now}
+	return &reports{relay: relay, kv: kv, client: relayaddr.NoRedirects(client), dir: dir, now: now}
 }
 
 func (r *reports) upload(ctx context.Context, path string) (reportUploadResult, error) {

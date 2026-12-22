@@ -22,6 +22,7 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/internal/tunnelrelay"
 	"clubmate/pkg/report"
+	"clubmate/plugins/internal/relayaddr"
 )
 
 type signupStep struct {
@@ -153,7 +154,7 @@ func newSignupFixture(t *testing.T, steps ...signupStep) (*fixture, *fakeSignup)
 	t.Helper()
 	fs := newFakeSignup(t, steps...)
 	t.Setenv(testModeEnv, "1")
-	t.Setenv(relayURLEnv, fs.srv.URL)
+	t.Setenv(relayaddr.URLEnv, fs.srv.URL)
 	f := newFixture(t)
 	f.srv.relay.dir = t.TempDir()
 	f.srv.relay.first, f.srv.relay.max = 5*time.Millisecond, 20*time.Millisecond

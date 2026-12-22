@@ -176,6 +176,7 @@ final class AppModel {
         windows.terminating()
         notifications.flush()
         launchCache.flush()
+        SpeedRun.end()
     }
 
     static func launchWorkspaceID(_ arguments: [String]) -> String? {
@@ -256,6 +257,10 @@ final class AppModel {
         focus.reveal(workspace, session: session, owner: nil)
     }
 
+    func openPage(_ target: PageTarget) {
+        focus.reveal(target.workspace, session: nil, owner: nil, open: target.open)
+    }
+
     private func touch(_ workspaceID: String) {
         notifications.focusChanged()
         guard let client = supervisor.client else { return }
@@ -329,8 +334,10 @@ final class AppModel {
             throw ClubmateError.coreStartFailed("bundled clubmate CLI not found")
         }
         let paths = ClubmatePaths.resolve()
-        try await CoreLauncher(cliPath: cli, bundledVersion: Bundle.main.clubmateVersion).ensureRunning(paths: paths)
-        let client = try await CoreClient.connect(paths: paths)
+        let client = try await SpeedRun.connecting {
+            let started = try await CoreLauncher(cliPath: cli, bundledVersion: Bundle.main.clubmateVersion).ensureRunning(paths: paths)
+            return (try await CoreClient.connect(paths: paths), started)
+        }
         client.confirmHandler = { [weak self] request, expiry in await self?.approve(request, expiry) ?? false }
         client.reportHandler = { [weak self] request, expiry in await self?.report(request, expiry) ?? .unanswered(request, reason: ReportReply.noWindow) }
         client.browserHandler = { [weak self] call in

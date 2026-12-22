@@ -31,6 +31,7 @@ struct WorkspaceView: View {
             .environment(\.focusRouter, focus)
             .environment(\.paneFocus, session.panes)
             .environment(\.sidebarSide, app.settings.sidebarSide)
+            .environment(\.openPage) { [app] in app.openPage($0) }
             .environment(\.filePicker, FilePicker { [session] target in session.pickFile(target) })
             .environment(\.sduiClientAction, ClientAction(key: "window/\(windowID)") { [app, windowID] action in
                 guard action == SDUIClientAction.pairDevice else { return false }
@@ -223,6 +224,7 @@ private struct WorkspaceWatch: View {
 
     var body: some View {
         Color.clear
+            .onAppear { Speed.launch?.shows { [weak session] in session?.speedContent ?? .gone } }
             .onChange(of: session.store?.focusRequest) { _, request in
                 guard let request, !request.slot.isEmpty else { return }
                 session.closeOverlay()

@@ -66,12 +66,14 @@ public struct KeyRequest: Codable, Equatable, Sendable {
     public let focus: String?
     public let workspaceId: String?
     public let caller: String?
+    public let post: Bool
 
-    public init(keys: [String], focus: String?, workspaceId: String?, caller: String? = nil) {
+    public init(keys: [String], focus: String?, workspaceId: String?, caller: String? = nil, post: Bool = false) {
         self.keys = keys
         self.focus = focus
         self.workspaceId = workspaceId
         self.caller = caller
+        self.post = post
     }
 
     public init(from decoder: Decoder) throws {
@@ -80,6 +82,7 @@ public struct KeyRequest: Codable, Equatable, Sendable {
         focus = try c.decodeIfPresent(String.self, forKey: .focus)
         workspaceId = try c.decodeIfPresent(String.self, forKey: .workspaceId)
         caller = try c.decodeIfPresent(String.self, forKey: .caller)
+        post = try c.decodeIfPresent(Bool.self, forKey: .post) ?? false
     }
 }
 

@@ -160,6 +160,8 @@ public final class WorkspaceUIStore {
     @ObservationIgnored private var screenSending: Task<Void, Never>?
     @ObservationIgnored private var pendingTerminal: JSONValue?
     @ObservationIgnored private var columnPick: ColumnPick?
+    @ObservationIgnored private var speedTarget: SpeedTarget?
+    @ObservationIgnored private var speedFrom = SpeedFrom.pass
     public let launchRecord: LaunchRecord?
 
     public init(
@@ -978,11 +980,67 @@ public final class WorkspaceUIStore {
 
     public func change(_ next: Screens, focus moves: Bool = true, drawer: Bool = false) {
         if next != screens {
+            let before = screens, session = lastSession
             screens = next
             Interactions.mark("screen")
+            measure(from: before, session: session)
         }
         if !drawer { drawerOpen = false }
         if moves { focusPlace() }
+    }
+
+    private enum SpeedFrom {
+        case pass
+        case handed(SpeedInput.Token?, jump: Bool)
+    }
+
+    private struct SpeedTarget: Equatable {
+        let front: String
+        var shown: String?
+    }
+
+    public var showsContent: Bool? {
+        activity.flatMap(viewSlot(of:)).map(hasSlot)
+    }
+
+    private var lastSession: String? {
+        screens.shown[AgentsSection.id].flatMap(ActivityID.sessionID(of:)) ?? AgentsSection.selected(sidebar: slot(AgentsSection.sidebarSlot)?.tree)
+    }
+
+    private func measure(from before: Screens, session: String?) {
+        guard let open = opened(from: before, session: session) else { return }
+        let target = SpeedTarget(front: front, shown: screens.activity)
+        let state: @MainActor () -> SpeedTrace.Content = { [weak self] in
+            guard let self, self.speedTarget == SpeedTarget(front: self.front, shown: self.screens.activity) else { return .gone }
+            return self.showsContent.map { $0 ? .ready : .waiting } ?? .bare
+        }
+        switch speedFrom {
+        case .pass: Speed.begin(open, state: state)
+        case .handed(let token?, _): Speed.begin(open, from: token, state: state)
+        case .handed(nil, _): return
+        }
+        speedTarget = target
+    }
+
+    private func opened(from before: Screens, session: String?) -> SpeedOpen? {
+        if front == AgentsSection.id, let shown = screens.activity.flatMap(ActivityID.sessionID(of:)), shown != session {
+            if pendingSessions.contains(shown) { return .sessionNew }
+            if case .handed(_, jump: true) = speedFrom { return .sessionJump }
+            return .sessionSwitch
+        }
+        let open = SpeedOpen(section: front)
+        return SpeedOpen(section: before.front) == open ? nil : open
+    }
+
+    func measured<Value>(from token: SpeedInput.Token?, jump: Bool = false, _ change: () -> Value) -> Value {
+        speedFrom = .handed(token, jump: jump)
+        defer { speedFrom = .pass }
+        return change()
+    }
+
+    func succeed(_ old: String, by new: String) {
+        screens = ScreenRules.successor(screens, old: old, new: new)
+        if speedTarget?.shown == ActivityID.session(old) { speedTarget?.shown = ActivityID.session(new) }
     }
 
     public func focus(_ place: Place) {
@@ -1128,27 +1186,33 @@ public final class WorkspaceUIStore {
         showNeed(session)
     }
 
-    public func runShowing(_ invocation: CommandInvocation) async -> ClubmateError? {
+    public func runShowing(_ invocation: CommandInvocation, from token: SpeedInput.Token? = nil) async -> ClubmateError? {
         markUser()
         switch await run(invocation) {
         case .failure(let error):
             return error
         case .success(let reply):
-            if let session = reply["session"]?.stringValue, !session.isEmpty {
-                if invocation.id == AgentsSection.needsCommand { showNeed(session) } else { showSession(session) }
-            } else if let card = reply["card"]?.stringValue, !card.isEmpty {
-                showCard(card)
-            } else if let plugin = reply["settings"]?.stringValue, !plugin.isEmpty {
-                openPluginSettings?(plugin)
-            } else if let page = reply["page"]?.stringValue, !page.isEmpty {
-                change(ScreenRules.show(screens, activity: AgentsSection.id + ":page/" + page))
-            }
+            show(reply, of: invocation.id, from: token)
             return nil
         }
     }
 
-    public func runNew(_ invocation: CommandInvocation) async -> ClubmateError? {
-        let opening = openNewSession()
+    func show(_ reply: JSONValue, of command: String, from token: SpeedInput.Token?) {
+        if let session = reply["session"]?.stringValue, !session.isEmpty {
+            measured(from: token, jump: true) {
+                if command == AgentsSection.needsCommand { showNeed(session) } else { showSession(session) }
+            }
+        } else if let card = reply["card"]?.stringValue, !card.isEmpty {
+            measured(from: nil) { showCard(card) }
+        } else if let plugin = reply["settings"]?.stringValue, !plugin.isEmpty {
+            openPluginSettings?(plugin)
+        } else if let page = reply["page"]?.stringValue, !page.isEmpty {
+            measured(from: nil) { change(ScreenRules.show(screens, activity: AgentsSection.id + ":page/" + page)) }
+        }
+    }
+
+    public func runNew(_ invocation: CommandInvocation, from token: SpeedInput.Token? = nil) async -> ClubmateError? {
+        let opening = measured(from: token) { openNewSession() }
         var args = invocation.args.objectValue ?? [:]
         args["session"] = .string(opening.session)
         switch await run(CommandInvocation(id: invocation.id, args: .object(args))) {
@@ -1157,7 +1221,7 @@ public final class WorkspaceUIStore {
             return error
         case .success(let reply):
             if let session = reply["session"]?.stringValue, !session.isEmpty, session != opening.session {
-                screens = ScreenRules.successor(screens, old: opening.session, new: session)
+                succeed(opening.session, by: session)
             }
             opening.done(true)
             return nil
@@ -1241,7 +1305,7 @@ public final class WorkspaceUIStore {
 
     private func successor(_ payload: JSONValue) {
         guard payload["workspace"]?.stringValue == workspaceID, let old = payload["old"]?.stringValue, let new = payload["new"]?.stringValue else { return }
-        screens = ScreenRules.successor(screens, old: old, new: new)
+        succeed(old, by: new)
     }
 
     public func takeOffer(session: String, offer: String, browser: Bool = false) async -> String? {

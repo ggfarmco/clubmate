@@ -53,9 +53,9 @@ final class KeyHintHoldView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil, monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
-            MainActor.assumeIsolated { self?.observe(event) }
-            return event
+        monitor = LocalEvents.monitor([.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+            self?.observe(event)
+            return false
         }
     }
 

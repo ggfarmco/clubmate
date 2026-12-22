@@ -9,17 +9,19 @@ public struct CoreLauncher: Sendable {
         self.bundledVersion = bundledVersion
     }
 
-    public func ensureRunning(paths: ClubmatePaths, wait: Duration = .seconds(15)) async throws {
+    @discardableResult
+    public func ensureRunning(paths: ClubmatePaths, wait: Duration = .seconds(15)) async throws -> Bool {
         do {
             let running = try await ping(paths)
             if let flavor = running.flavor, !flavor.isEmpty, !paths.flavor.isEmpty, flavor != paths.flavor {
                 throw ClubmateError.coreStartFailed("a \(flavor) Clubmate core is running on \(paths.runtime.fileSystemPath); refusing to replace it")
             }
-            if bundledVersion.isEmpty || running.version == bundledVersion { return }
+            if bundledVersion.isEmpty || running.version == bundledVersion { return false }
             try await cli(["core", "stop"], paths: paths)
         } catch ClubmateError.notRunning {}
         try await cli(["core", "start", "--wait", "\(wait.components.seconds * 1000 + wait.components.attoseconds / 1_000_000_000_000_000)ms"], paths: paths)
         _ = try await ping(paths)
+        return true
     }
 
     private func ping(_ paths: ClubmatePaths) async throws -> PingResult {

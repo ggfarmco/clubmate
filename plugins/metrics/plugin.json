@@ -1,0 +1,76 @@
+{
+  "id": "metrics",
+  "name": "Speed",
+  "version": "0.1.0",
+  "icon": "gauge.with.dots.needle.67percent",
+  "protocol": 1,
+  "command": ["metrics"],
+  "contributes": {
+    "views": [
+      {
+        "slot": "metrics.settings"
+      }
+    ],
+    "commands": [
+      {
+        "id": "metrics.report.set",
+        "title": "Turn the speed report on",
+        "hidden": true,
+        "scope": "app",
+        "timeout": 120,
+        "description": "Keep a wiki page that shows how long app starts, screens, sessions, clicks and keys take on this Mac, and what became slower or faster. The page is written once for each closed UTC day of use, after 02:10 UTC. Only the user can turn it on. Fails with an error when the path holds another page.",
+        "args": {
+          "properties": {
+            "path": {"type": "string", "description": "Markdown page inside the workspace's wiki, e.g. speed.md."},
+            "workspace": {"type": "string", "description": "Id or name of the workspace whose wiki holds the page."}
+          },
+          "required": ["path", "workspace"]
+        },
+        "result": {
+          "properties": {
+            "page": {"type": "string", "description": "Page id, <project>/<page>; absent until the first report."},
+            "state": {"type": "string", "description": "One sentence on what happens next."}
+          }
+        }
+      },
+      {
+        "id": "metrics.report.off",
+        "title": "Turn the speed report off",
+        "hidden": true,
+        "scope": "app",
+        "description": "Stop the speed report and its notifications. The page stays in the wiki as an ordinary page. Measuring goes on. Only the user can do it."
+      },
+      {
+        "id": "metrics.consent",
+        "title": "Send speed data",
+        "hidden": true,
+        "scope": "app",
+        "description": "Turn the daily send of speed data to Clubmate's developers on or off. On makes a new random id and sends only days that start after it. Off cancels a send in progress and deletes the id. Only the user can do it, and only a release build sends.",
+        "args": {
+          "properties": {
+            "kind": {"type": "string", "description": "Kind of data: speed."},
+            "on": {"type": "boolean", "description": "True to share, false to stop."}
+          },
+          "required": ["kind", "on"]
+        }
+      },
+      {
+        "id": "metrics.preview",
+        "title": "Preview speed data",
+        "hidden": true,
+        "scope": "app",
+        "description": "The exact document that is sent for a closed UTC day of the last 30, or for the latest one without day. While sharing is off its id is \"example\". Only the user can read it, since the id is the right to replace the document.",
+        "args": {
+          "properties": {
+            "day": {"type": "string", "description": "UTC day, YYYY-MM-DD."}
+          }
+        },
+        "result": {
+          "properties": {
+            "document": {"type": "string", "description": "The body of the request, byte for byte."}
+          }
+        }
+      }
+    ]
+  }
+}

@@ -44,6 +44,8 @@ build:
 	cp plugins/voice/plugin.json bin/plugins/voice/
 	$(GO_BUILD) -o bin/plugins/awake/awake ./plugins/awake
 	cp plugins/awake/plugin.json bin/plugins/awake/
+	$(GO_BUILD) -o bin/plugins/metrics/metrics ./plugins/metrics
+	cp plugins/metrics/plugin.json bin/plugins/metrics/
 	$(GO_BUILD) -o bin/plugins/memory/memory ./plugins/memory
 	cp plugins/memory/plugin.json bin/plugins/memory/
 	$(GO_BUILD) -o bin/plugins/factory/factory ./plugins/factory

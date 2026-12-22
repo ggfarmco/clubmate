@@ -245,6 +245,7 @@ struct ButtonPress {
 
     private func perform() {
         if let text = node.string("copy") { return Clipboard.copy(text) }
+        if let open = dispatch.openPage, let target = PageTarget(node.props["openPage"]) { return open(target) }
         if let action = node.string("clientAction"), client?(action) == true { return }
         if let open { return open() }
         if node.string("opens") == "session", let action = node.string("action"), !HeldKeys.option, let opening = dispatch.opens?() {
@@ -298,10 +299,10 @@ enum Confirmation {
             dismiss.keyEquivalent = "\r"
             alert.window.initialFirstResponder = dismiss
         }
-        let escape = safe ? NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.window === alert.window, event.charactersIgnoringModifiers == "\u{1b}" else { return event }
+        let escape = safe ? LocalEvents.monitor(.keyDown) { event in
+            guard event.window === alert.window, event.charactersIgnoringModifiers == "\u{1b}" else { return false }
             dismiss.performClick(nil)
-            return nil
+            return true
         } : nil
         defer { escape.map(NSEvent.removeMonitor) }
         guard let window = window ?? NSApp.promptWindow else {

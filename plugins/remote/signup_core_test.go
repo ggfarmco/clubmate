@@ -17,6 +17,7 @@ import (
 
 	"clubmate/internal/rpc"
 	"clubmate/internal/testutil"
+	"clubmate/plugins/internal/relayaddr"
 )
 
 const (
@@ -35,7 +36,7 @@ func newRemoteEnv(t *testing.T, relayBase string, seed map[string]any) *remoteEn
 	t.Helper()
 	t.Setenv(listenEnv, "127.0.0.1:0")
 	t.Setenv(testModeEnv, "1")
-	t.Setenv(relayURLEnv, relayBase)
+	t.Setenv(relayaddr.URLEnv, relayBase)
 	h := testutil.NewHarness(t)
 	for k, v := range seed {
 		raw, err := json.Marshal(v)

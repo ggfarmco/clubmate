@@ -151,6 +151,7 @@ const (
 	MemoryTidyCandidates    = "memory.tidy-candidates"
 	MemoryWrite             = "memory.write"
 	RemoteDismissOffer      = "remote.dismiss-offer"
+	RemoteMetricsRead       = "remote.metrics-read"
 	RemoteOffer             = "remote.offer"
 	RemoteReportUpload      = "remote.report-upload"
 	RemoteStatus            = "remote.status"
@@ -191,6 +192,8 @@ const (
 	TriggersPause           = "triggers.pause"
 	TriggersResume          = "triggers.resume"
 	TriggersUpdate          = "triggers.update"
+	WikiEndReport           = "wiki.end-report"
 	WikiRead                = "wiki.read"
 	WikiSearch              = "wiki.search"
+	WikiWriteReport         = "wiki.write-report"
 )

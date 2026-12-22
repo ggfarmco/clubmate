@@ -212,6 +212,21 @@
         }
       },
       {
+        "id": "remote.metrics-read",
+        "title": "Read speed days",
+        "hidden": true,
+        "scope": "app",
+        "timeout": 60,
+        "description": "Dev Mac only: read the speed days that other Macs sent to the relay of the report inbox. Without day it lists the stored days, with day it returns that day's documents. Only the user and the metrics plugin can call it.",
+        "args": {
+          "properties": {
+            "kind": {"type": "string", "description": "Kind of data: speed."},
+            "day": {"type": "string", "description": "UTC day, YYYY-MM-DD."}
+          },
+          "required": ["kind"]
+        }
+      },
+      {
         "id": "remote.reports-fetch",
         "title": "Fetch problem reports",
         "hidden": true,

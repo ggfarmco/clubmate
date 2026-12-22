@@ -337,7 +337,7 @@ func TestSessionCallerCannotPairOrChangeAccess(t *testing.T) {
 	f.pair(t, "phone")
 	f.srv.pairing.issueWithTicket()
 	args := json.RawMessage(`{"enabled":true,"port":1234,"device":"phone","url":"https://relay.example","token":"cmr_x","path":"/nope.zip","on":true}`)
-	ids := []string{"remote.enable", "remote.set-port", "remote.pair", "remote.cancel-pair", "remote.revoke", "remote.set-push-relay", "remote.report-upload", "remote.set-report-inbox", "remote.set-tunnel", "remote.tunnel-rotate", "remote.set-name", "remote.set-colour", "remote.set-title-bar-colour"}
+	ids := []string{"remote.enable", "remote.set-port", "remote.pair", "remote.cancel-pair", "remote.revoke", "remote.set-push-relay", "remote.report-upload", "remote.set-report-inbox", "remote.metrics-read", "remote.set-tunnel", "remote.tunnel-rotate", "remote.set-name", "remote.set-colour", "remote.set-title-bar-colour"}
 
 	for _, id := range ids {
 		for _, cmd := range []pluginsdk.CommandRun{{ID: id, Args: args, Caller: "agt_1"}, {ID: id, Args: args, Agent: true}} {

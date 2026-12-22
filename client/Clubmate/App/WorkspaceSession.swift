@@ -23,7 +23,11 @@ final class WorkspaceSession {
     let deck = SurfaceDeck()
     let panes = PaneFocus()
     let banner = EventBanner()
-    var overlay: WorkspaceOverlay?
+    var overlay: WorkspaceOverlay? {
+        didSet {
+            if overlay == .palette, oldValue != .palette { Speed.begin(.palette) { .bare } }
+        }
+    }
     private(set) var picker: PickerRequest?
     private(set) var filePicker: FilePickerModel?
     var thumbnail: NSImage?
@@ -286,6 +290,11 @@ final class WorkspaceSession {
         store?.selectedSection != nil
     }
 
+    var speedContent: SpeedTrace.Content {
+        guard ready, let store else { return .waiting }
+        return store.showsContent.map { $0 ? .ready : .waiting } ?? .bare
+    }
+
     var launchSections: [LaunchSection] {
         launchRecord?.sections ?? []
     }
@@ -328,15 +337,17 @@ final class WorkspaceSession {
 
     func runNew(_ invocation: CommandInvocation?) {
         guard let invocation, let store else { return }
+        let token = Speed.hand()
         Task {
-            if let error = await store.runNew(invocation) { banner.show(error.message) }
+            if let error = await store.runNew(invocation, from: token) { banner.show(error.message) }
         }
     }
 
     func show(_ invocation: CommandInvocation?) {
         guard let invocation, let store else { return }
+        let token = Speed.hand()
         Task {
-            if let error = await store.runShowing(invocation) { banner.show(error.message) }
+            if let error = await store.runShowing(invocation, from: token) { banner.show(error.message) }
         }
     }
 

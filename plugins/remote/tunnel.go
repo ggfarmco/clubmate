@@ -17,6 +17,7 @@ import (
 
 	"clubmate/internal/tunnelrelay"
 	"clubmate/pkg/tunnel"
+	"clubmate/plugins/internal/relayaddr"
 )
 
 const (
@@ -138,7 +139,7 @@ type macFrame struct {
 }
 
 func newTunnelClient(ctx context.Context, relay *relayClient, kv kvStore, keys keyStore, handler http.Handler, changed func()) *tunnelClient {
-	client := noRedirects(&http.Client{})
+	client := relayaddr.NoRedirects(&http.Client{})
 	tc := &tunnelClient{
 		ctx:          ctx,
 		relay:        relay,

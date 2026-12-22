@@ -25,9 +25,17 @@ Decided in the plugin and sent as `stale`; clients only draw it. A page is stale
 | `wiki.locate` (hidden, remote) | `path` (absolute, may end in `#anchor`), or `home: true` | a path that is a page of one of the workspace's wiki projects: `{id: "<project>/<page>", path (absolute page file), title, anchor?, history?}` (`history: true` when the fragment is `wiki:history`; a page over 4 MiB still answers, titled by its file name); any other path inside the workspace's folders and wikis (a doc, a code file, a page that doesn't exist): `{}`; a relative path or one outside them: `not in workspace`. With `home: true` (`path` ignored): the wiki's home page, `{id, path, title}` of the first project's root `index.md`, else its root `README.md`, else the first page of its tree (agent notes left out); `{}` when the wiki has no page. Opens and selects nothing: the phone uses it to route a link (a page opens in its Wiki stack, `{}` opens the doc) and, on the iPad, to open the home page in the Wiki tab's detail the first time; the Mac's `openDoc` is unchanged |
 | `wiki.write` (agent) | `page`, `content`, `summary`, `sources?` (strings; absolute paths inside the worktree are made relative) | `{page, path}`; creates the project wiki on the first write |
 | `wiki.delete` (agent, destructive) | `page` | `{}` |
+| `wiki.write-report` (hidden, only the `metrics` plugin) | `id?`, `path`, `text`, `summary` | `{id}`: writes a page that belongs to that plugin. With `id` it writes that page, else `path` in the workspace's first project. `another page is already there` when an ordinary page has the path |
+| `wiki.end-report` (hidden, only the `metrics` plugin) | `id` | `{}`: the page stays and becomes an ordinary page |
 | `wiki.history` (hidden, not agent) | `page` | `{changes: [{at, by, summary}]}`, newest first, at most 50 |
 
 The project of a command is the calling agent session's worktree, else the workspace's first git folder (its own checkout, home), else its first folder. Reads never create a wiki (no wiki yet → empty list, `not found`). Errors: `no wiki here`, `bad page path`, `not a page`, `too large`, `not found`. Every write and delete (and a sweep from the poll) publishes `wiki.changed {workspace, page}`.
+
+## Pages a plugin writes
+
+A page with `report: "<plugin id>"` in `.pages.json` belongs to that plugin (today only `metrics`, see [metrics.md](metrics.md)). Nobody else writes, deletes or restores it: not an agent, not the user in the section, not another plugin (`Clubmate writes this page: it cannot be changed or deleted here`). The check is on the file, so another letter case, a symlink or a hard link does not get around it. A hand edit in an editor is committed as usual and keeps the mark; the next report replaces it.
+
+The header reads "Updated daily by Clubmate · <time>". There is no Edit, Delete or Restore this version; History, Copy path and Reveal in Finder stay. The page is not in New to you, and it is the default page only when there is no other. The phone shows the same header, since it comes from the plugin.
 
 ## Section
 

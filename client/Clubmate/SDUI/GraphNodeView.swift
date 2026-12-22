@@ -347,10 +347,7 @@ final class WheelZoomView: NSView {
         super.viewDidMoveToWindow()
         if window == nil { return remove() }
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            let consumed = MainActor.assumeIsolated { self?.deliver(event) == true }
-            return consumed ? nil : event
-        }
+        monitor = LocalEvents.monitor(.scrollWheel) { [weak self] event in self?.deliver(event) == true }
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {

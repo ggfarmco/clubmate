@@ -18,6 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/apns"
+	"clubmate/pkg/metrics"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/report"
 )
 
@@ -96,6 +98,46 @@ func TestRelayCallsDoNotFollowRedirects(t *testing.T) {
 	assert.ErrorContains(t, pushErr, "307")
 	assert.ErrorContains(t, inboxErr, "307")
 	assert.False(t, followed.Load())
+}
+
+func TestMetricsAreReadWithTheInboxToken(t *testing.T) {
+	f := newFixture(t)
+	var refuse atomic.Bool
+	relay := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch {
+		case refuse.Load() || req.Header.Get("Authorization") != "Bearer "+adminToken:
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+		case req.URL.Path == "/v1/metrics/speed":
+			_, _ = w.Write([]byte(`[{"day":"2027-01-03","mark":"m1","installs":5}]`))
+		case req.URL.Path == "/v1/metrics/speed/2027-01-03":
+			_, _ = w.Write([]byte(`[{"mac":"a1","v":1,"os":"27","chip":"m5","rows":[]}]`))
+		}
+	}))
+	t.Cleanup(relay.Close)
+	a := &app{ready: make(chan struct{}), rep: newReports(f.srv.relay, f.kv, relay.Client(), t.TempDir(), f.clock.Now)}
+	close(a.ready)
+	read := func(via, args string) (any, error) {
+		return a.command(t.Context(), nil, pluginsdk.CommandRun{ID: "remote.metrics-read", Args: json.RawMessage(args), Via: via})
+	}
+	_, err := read("metrics", `{"kind":"speed"}`)
+	require.ErrorIs(t, err, errInboxUnset)
+	require.NoError(t, a.rep.setInbox(t.Context(), relay.URL, adminToken))
+
+	days, err := read("metrics", `{"kind":"speed"}`)
+	require.NoError(t, err)
+	assert.Equal(t, metricsReadResult{Days: []metrics.StoredDay{{Day: "2027-01-03", Mark: "m1", Installs: 5}}}, days)
+	documents, err := read("", `{"kind":"speed","day":"2027-01-03"}`)
+	require.NoError(t, err)
+	assert.Equal(t, metricsReadResult{Documents: []metrics.MacDocument{{Mac: "a1", V: 1, OS: "27", Chip: "m5", Rows: []metrics.Row{}}}}, documents)
+
+	_, err = read("cron", `{"kind":"speed"}`)
+	require.ErrorIs(t, err, errUnknownCommand)
+	_, err = read("", `{"kind":"speed","day":"../reports"}`)
+	require.ErrorIs(t, err, errBadMetricsDay)
+	refuse.Store(true)
+	_, err = read("", `{"kind":"speed"}`)
+	require.ErrorContains(t, err, "401")
+	assert.NotContains(t, err.Error(), adminToken)
 }
 
 func (f *fixture) inbox(t *testing.T) (*fakeInbox, *reports) {

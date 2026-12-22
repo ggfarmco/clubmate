@@ -112,20 +112,30 @@ final class WindowRouter {
     }
 
     func activate(_ workspaceID: String, in window: String) {
-        layout.activate(workspaceID, in: window)
+        measured(in: window) { layout.activate(workspaceID, in: window) }
         touchActive(in: window)
     }
 
     func next(in window: String) {
         guard (layout.window(window)?.workspaces.count ?? 0) > 1 else { return }
-        layout.next(in: window)
+        measured(in: window) { layout.next(in: window) }
         touchActive(in: window)
     }
 
     func previous(in window: String) {
         guard (layout.window(window)?.workspaces.count ?? 0) > 1 else { return }
-        layout.previous(in: window)
+        measured(in: window) { layout.previous(in: window) }
         touchActive(in: window)
+    }
+
+    private func measured(in window: String, _ change: () -> Void) {
+        let before = layout.window(window)?.active
+        change()
+        guard let active = layout.window(window)?.active, active != before else { return }
+        Speed.begin(.workspace) { [weak self] in
+            guard let self, self.layout.window(window)?.active == active else { return .gone }
+            return self.sessions.existing(active)?.speedContent ?? .waiting
+        }
     }
 
     func closeWorkspace(_ workspaceID: String, in window: String) {

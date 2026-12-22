@@ -140,6 +140,38 @@
         }
       },
       {
+        "id": "wiki.write-report",
+        "title": "Write a report page",
+        "hidden": true,
+        "description": "Create or replace a page that Clubmate itself keeps up to date. Only the metrics plugin can call it. The page is marked in .pages.json: the user and agents can read it, but Edit, Delete, Restore, wiki.write and wiki.delete refuse it. Fails with another page is already there when the path holds a page without the mark, and leaves that page as it is.",
+        "args": {
+          "properties": {
+            "id": {"type": "string", "description": "<project>/<page> from an earlier reply; without it the page goes to path in the workspace's own wiki."},
+            "path": {"type": "string", "description": "Page path inside the wiki; used only without id."},
+            "text": {"type": "string", "description": "The whole page."},
+            "summary": {"type": "string", "description": "One line on what changed; the commit message."}
+          },
+          "required": ["text", "summary"]
+        },
+        "result": {
+          "properties": {
+            "id": {"type": "string", "description": "Page id in the section's tree: <project>/<page>."}
+          }
+        }
+      },
+      {
+        "id": "wiki.end-report",
+        "title": "Stop updating a report page",
+        "hidden": true,
+        "description": "Take the mark off a page of wiki.write-report, so that it is an ordinary page again. Only the metrics plugin can call it.",
+        "args": {
+          "properties": {
+            "id": {"type": "string", "description": "<project>/<page> of the page."}
+          },
+          "required": ["id"]
+        }
+      },
+      {
         "id": "wiki.delete",
         "title": "Delete wiki page",
         "hidden": true,

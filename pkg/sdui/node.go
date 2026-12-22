@@ -1757,6 +1757,10 @@ func WithCopy(n Node, text string) Node {
 	return withProp(n, "copy", text)
 }
 
+func WithOpenPage(button Node, workspace, section, page string) Node {
+	return withProp(button, "openPage", map[string]any{"workspace": workspace, "section": section, "page": page})
+}
+
 func WithPopover(n Node, form Node) Node {
 	n.Children = []Node{form}
 	return n

@@ -2,7 +2,7 @@
 
 Last updated: 18 December 2026
 
-CLM Companion ("the app") is the iPhone and iPad app of Clubmate, a Mac app. The app shows and controls the Clubmate that runs on your own Mac. This policy tells what data the app sends, where it goes and who can read it.
+CLM Companion ("the app") is the iPhone and iPad app of Clubmate, a Mac app that has [its own page](privacy-mac.md). The app shows and controls the Clubmate that runs on your own Mac. This policy tells what data the app sends, where it goes and who can read it.
 
 ## Summary
 

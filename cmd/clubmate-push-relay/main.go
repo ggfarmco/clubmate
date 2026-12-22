@@ -26,7 +26,7 @@ const (
 )
 
 var (
-	errUsage     = errors.New("usage: clubmate-push-relay [-listen addr -key file -key-id id -team-id id -tokens file -admins file -bans file -reports dir -devices file -tickets file -signup on|off] | token add|rm <name> -tokens file | token ls -tokens file | admin add|rm <name> -admins file | admin ls -admins file | stats -tokens file [-devices file]")
+	errUsage     = errors.New("usage: clubmate-push-relay [-listen addr -key file -key-id id -team-id id -tokens file -admins file -bans file -reports dir -devices file -tickets file -signup on|off -metrics dir -metrics-quota MiB] | token add|rm <name> -tokens file | token ls -tokens file | admin add|rm <name> -admins file | admin ls -admins file | stats -tokens file [-devices file] [-metrics dir]")
 	errNoKey     = errors.New("-key is required")
 	errNoKeyID   = errors.New("-key-id is required unless the key file is named AuthKey_<KEYID>.p8")
 	errNoTeamID  = errors.New("-team-id is required")
@@ -63,6 +63,8 @@ type config struct {
 	devices string
 	tickets string
 	signup  string
+	metrics string
+	quota   int64
 }
 
 type tokenFile struct {
@@ -108,6 +110,8 @@ func serve(args []string) error {
 	fs.StringVar(&cfg.devices, "devices", env("PUSH_RELAY_DEVICES", ""), "device tokens each Mac registered, unset keeps them in memory (PUSH_RELAY_DEVICES)")
 	fs.StringVar(&cfg.tickets, "tickets", env("PUSH_RELAY_TICKETS", ""), "device tickets of the tunnel, default tickets.json next to -devices; unset with no -devices keeps them in memory (PUSH_RELAY_TICKETS)")
 	fs.StringVar(&cfg.signup, "signup", env("PUSH_RELAY_SIGNUP", "on"), "self sign-up of Macs at POST /v1/macs, on or off (PUSH_RELAY_SIGNUP)")
+	fs.StringVar(&cfg.metrics, "metrics", env("PUSH_RELAY_METRICS", ""), "speed days of the Macs that agreed to send them, default metrics/ next to -devices; unset with no -devices turns the routes off (PUSH_RELAY_METRICS)")
+	fs.Int64Var(&cfg.quota, "metrics-quota", metricsQuotaMiB, "most MiB of -metrics on disk")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -120,6 +124,7 @@ func serve(args []string) error {
 	if cfg.tickets == "" && cfg.devices != "" {
 		cfg.tickets = filepath.Join(filepath.Dir(cfg.devices), "tickets.json")
 	}
+	cfg.metrics = metricsDir(cfg.metrics, cfg.devices)
 	client, err := cfg.apnsClient()
 	if err != nil {
 		return err
@@ -173,6 +178,12 @@ func serve(args []string) error {
 	}
 	if cfg.signup == "on" {
 		r.signup = newSignupLimits(time.Now)
+	}
+	if cfg.metrics != "" {
+		if r.metrics, err = openMetrics(cfg.metrics, cfg.quota<<20); err != nil {
+			return err
+		}
+		r.metricsLimits = newMetricsLimits(time.Now)
 	}
 	tun, err := tunnelrelay.New(r.tunnelConfig(cfg.tickets))
 	if err != nil {
@@ -284,6 +295,13 @@ func (c config) apnsClient() (*apns.Client, error) {
 		return nil, errNoTeamID
 	}
 	return apns.NewClient(key, keyID, c.teamID), nil
+}
+
+func metricsDir(dir, devices string) string {
+	if dir != "" || devices == "" {
+		return dir
+	}
+	return filepath.Join(filepath.Dir(devices), "metrics")
 }
 
 func env(key, fallback string) string {

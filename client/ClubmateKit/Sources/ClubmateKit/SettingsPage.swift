@@ -9,13 +9,14 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case awake
     case phone
     case secrets
+    case privacy
     case shortcuts
     case plugins
 
-    public static let topics: [SettingsPage] = [.agents, .voice, .code, .text, .awake, .phone, .secrets, .shortcuts]
+    public static let topics: [SettingsPage] = [.agents, .voice, .code, .text, .awake, .phone, .secrets, .privacy, .shortcuts]
 
     public static func shown(installed: some Collection<String>) -> [SettingsPage] {
-        topics.filter { $0 != .secrets || $0.plugins.allSatisfy(installed.contains) }
+        topics.filter { ![.secrets, .privacy].contains($0) || $0.plugins.allSatisfy(installed.contains) }
     }
 
     public var title: String {
@@ -28,6 +29,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
         case .awake: "Keep Awake"
         case .phone: "iPhone and iPad"
         case .secrets: "Secrets"
+        case .privacy: "Privacy"
         case .shortcuts: "Shortcuts"
         case .plugins: "Plugins"
         }
@@ -43,6 +45,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
         case .awake: "clubmate.gourd"
         case .phone: "iphone"
         case .secrets: "key"
+        case .privacy: "hand.raised"
         case .shortcuts: "command"
         case .plugins: "puzzlepiece.extension"
         }
@@ -64,6 +67,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
         case .awake: ["awake"]
         case .phone: ["remote"]
         case .secrets: ["secrets"]
+        case .privacy: ["metrics"]
         case .thisMac, .text, .shortcuts, .plugins: []
         }
     }
@@ -109,6 +113,7 @@ public struct SettingsRequest: Hashable, Sendable {
         case "code": self.init(.code)
         case "devices", "phone": self.init(.phone)
         case "shortcuts": self.init(.shortcuts)
+        case "privacy": self.init(.privacy)
         case "plugins": self.init(.plugins)
         default:
             if let page = SettingsPage.topic(plugin: argument) {

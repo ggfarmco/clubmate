@@ -142,9 +142,7 @@ final class VoiceHotkeys {
 
     func install() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
-            MainActor.assumeIsolated { self?.handle(event) == true } ? nil : event
-        }
+        monitor = LocalEvents.monitor([.keyDown, .keyUp]) { [weak self] event in self?.handle(event) == true }
         if TestMode.current { TestHarness.shared.voiceKeys = { [weak self] in self?.handle($0) == true } }
     }
 

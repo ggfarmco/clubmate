@@ -15,6 +15,7 @@ const (
 	shadowDir = ".agents"
 	maxPage   = 4 << 20
 	userName  = "you"
+	appName   = "Clubmate"
 )
 
 var (
@@ -23,6 +24,8 @@ var (
 	errNotPage  = errors.New("not a page")
 	errTooLarge = errors.New("too large")
 	errNotFound = errors.New("not found")
+	errReport   = errors.New("Clubmate writes this page: it cannot be changed or deleted here")
+	errTaken    = errors.New("another page is already there")
 )
 
 type Meta struct {
@@ -31,6 +34,7 @@ type Meta struct {
 	Blobs     map[string]string `json:"blobs,omitempty"`
 	WrittenAt time.Time         `json:"writtenAt"`
 	By        string            `json:"by"`
+	Report    string            `json:"report,omitempty"`
 }
 
 type Page struct {
@@ -44,6 +48,7 @@ type Page struct {
 	StaleSource string
 	StaleAt     time.Time
 	StaleMore   int
+	Report      bool
 }
 
 type Change struct {
@@ -62,6 +67,7 @@ type WriteReq struct {
 	By       string
 	Worktree string
 	Sources  []string
+	Report   string
 }
 
 func cleanPage(p string) (string, error) {

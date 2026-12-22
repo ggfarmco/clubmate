@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         AppRun.start()
         if TestMode.current { TestHarness.shared.start() }
+        SpeedRun.start()
         InputLatency.start()
         WindowFrameCleanup.start()
         closeKey.start()
@@ -79,9 +80,9 @@ private final class CloseKeyOwner {
                 MainActor.assumeIsolated { self?.schedule() }
             }
         }
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            MainActor.assumeIsolated { self?.claim(event) }
-            return event
+        _ = LocalEvents.monitor(.keyDown) { [weak self] event in
+            self?.claim(event)
+            return false
         }
         schedule()
     }

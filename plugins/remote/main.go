@@ -55,6 +55,7 @@ var (
 		"remote.set-push-relay":       true,
 		"remote.report-upload":        true,
 		"remote.set-report-inbox":     true,
+		"remote.metrics-read":         true,
 		"remote.set-tunnel":           true,
 		"remote.tunnel-rotate":        true,
 		"remote.dismiss-offer":        true,
@@ -413,6 +414,15 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 			return nil, err
 		}
 		return nil, a.rep.setInbox(ctx, args.URL, args.Token)
+	case "remote.metrics-read":
+		if !readsMetrics(cmd.Via) {
+			return nil, fmt.Errorf("%w: %s", errUnknownCommand, cmd.ID)
+		}
+		var args metricsReadArgs
+		if err := decodeArgs(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return a.rep.readMetrics(ctx, args)
 	case "remote.reports-fetch":
 		return a.rep.fetch(ctx)
 	case "remote.reports-done":
@@ -423,6 +433,10 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return nil, a.rep.done(args.IDs)
 	}
 	return nil, fmt.Errorf("%w: %s", errUnknownCommand, cmd.ID)
+}
+
+func readsMetrics(via string) bool {
+	return via == "" || via == "core" || via == "metrics"
 }
 
 func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {

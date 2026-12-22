@@ -325,7 +325,8 @@ final class ClubmateKitTests: XCTestCase {
     func testLauncherStartsCore() async throws {
         let core = try TestCore.prepare()
         self.core = core
-        try await CoreLauncher(cliPath: core.bin.appending(path: "clubmate")).ensureRunning(paths: core.paths)
+        let started = try await CoreLauncher(cliPath: core.bin.appending(path: "clubmate")).ensureRunning(paths: core.paths)
+        XCTAssertTrue(started)
         let client = try await CoreClient.connect(paths: core.paths)
         let ping = try await client.ping()
         XCTAssertGreaterThan(ping.pid, 0)
@@ -349,7 +350,8 @@ final class ClubmateKitTests: XCTestCase {
         }
         let bundled = BuildInfo.display(version: "new", commit: TestCore.commit)
         let cli = try TestCore.binaries(version: "new").appending(path: "clubmate")
-        try await CoreLauncher(cliPath: cli, bundledVersion: bundled).ensureRunning(paths: core.paths)
+        let replaced = try await CoreLauncher(cliPath: cli, bundledVersion: bundled).ensureRunning(paths: core.paths)
+        XCTAssertTrue(replaced)
         let client = try await CoreClient.connect(paths: core.paths)
         let ping = try await client.ping()
         XCTAssertEqual(ping.version, bundled)
@@ -359,7 +361,8 @@ final class ClubmateKitTests: XCTestCase {
         }
         XCTAssertTrue(sessions.contains { if case .object(let s) = $0 { s["id"] == id } else { false } })
         XCTAssertEqual(kill(pid_t(hostPID), 0), 0)
-        try await CoreLauncher(cliPath: cli, bundledVersion: bundled).ensureRunning(paths: core.paths)
+        let restarted = try await CoreLauncher(cliPath: cli, bundledVersion: bundled).ensureRunning(paths: core.paths)
+        XCTAssertFalse(restarted)
         let again = try await client.ping()
         XCTAssertEqual(again.pid, ping.pid)
         await client.close()

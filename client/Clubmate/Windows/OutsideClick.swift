@@ -30,9 +30,9 @@ final class OutsideClickView: NSView {
         super.viewDidMoveToWindow()
         guard window != nil else { return remove() }
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            MainActor.assumeIsolated { self?.check(event) }
-            return event
+        monitor = LocalEvents.monitor([.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            self?.check(event)
+            return false
         }
     }
 

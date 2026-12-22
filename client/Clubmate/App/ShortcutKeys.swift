@@ -63,9 +63,7 @@ enum MenuExtraKeys {
 
     static func install() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            MainActor.assumeIsolated { fire(event) } ? nil : event
-        }
+        monitor = LocalEvents.monitor(.keyDown, fire)
     }
 
     private static func fire(_ event: NSEvent) -> Bool {

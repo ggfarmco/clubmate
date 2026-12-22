@@ -82,6 +82,7 @@ struct WorkspaceWindow: View {
                 .ignoresSafeArea(.container, edges: .top)
         } else {
             WelcomeView(windowID: windowID)
+                .onChange(of: windowID, initial: true) { if windowID != nil { Speed.launch?.showsNothing() } }
         }
     }
 }

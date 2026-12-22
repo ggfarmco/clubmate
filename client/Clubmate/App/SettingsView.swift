@@ -37,6 +37,7 @@ struct SettingsView: View {
         .foregroundStyle(theme.foreground)
         .tint(theme.accentInk)
         .environment(navigator)
+        .environment(\.openPage) { [app] in app.openPage($0) }
         .environment(\.nativeSettings, facts.state)
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -80,6 +81,7 @@ struct SettingsView: View {
         case .voice: TopicPage(page: .voice, plugins: plugins) { EmptyView() }
         case .awake: TopicPage(page: .awake, plugins: plugins) { EmptyView() }
         case .secrets: TopicPage(page: .secrets, plugins: plugins) { EmptyView() }
+        case .privacy: TopicPage(page: .privacy, plugins: plugins) { EmptyView() }
         case .code: CodeSettings(plugins: plugins)
         case .text: TextSettings(settings: settings, facts: facts)
         case .phone: DevicesSettings(model: app.remoteDevices, plugins: plugins)

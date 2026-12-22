@@ -180,6 +180,15 @@ final class TestHarness {
                 throw TestModeError("\(guarded) is open; keys other than esc are never sent to it")
             }
             let overTerminal = window.firstResponder is TerminalSurfaceView
+            if request.post {
+                guard !overTerminal else { throw TestModeError("a terminal has focus; keys are never posted to terminals") }
+                guard let down = keyEvent(.keyDown, combo, window), let up = keyEvent(.keyUp, combo, window) else { throw TestModeError("cannot build a key event") }
+                NSApp.postEvent(down, atStart: false)
+                NSApp.postEvent(up, atStart: false)
+                routes.append("posted")
+                try await Task.sleep(for: .milliseconds(50))
+                continue
+            }
             InputLatency.began("key \(combo.label)")
             guard let down = keyEvent(.keyDown, combo, window), let up = keyEvent(.keyUp, combo, window) else { throw TestModeError("cannot build a key event") }
             if let voiceKeys, voiceKeys(down) {

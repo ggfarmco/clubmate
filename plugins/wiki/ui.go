@@ -232,12 +232,20 @@ func (w *wiki) looking(ctx context.Context, workspaceID string) bool {
 }
 
 func newest(rows []recentRow) (recentRow, bool) {
+	var report *recentRow
 	for _, r := range rows {
-		if !r.Page.Shadow {
+		switch {
+		case r.Page.Shadow:
+		case !r.Page.Report:
 			return r, true
+		case report == nil:
+			report = &r
 		}
 	}
-	return recentRow{}, false
+	if report == nil {
+		return recentRow{}, false
+	}
+	return *report, true
 }
 
 func findRow(rows []recentRow, id string) (recentRow, bool) {
@@ -471,10 +479,14 @@ func (w *wiki) handle(ctx context.Context, ev pluginsdk.UIEvent) error {
 	case ev.NodeID == newNode:
 		return w.newPage(ctx, ev.WorkspaceID, u)
 	case ev.NodeID == editNode:
-		path, err := w.selectedPath(ctx, ev.WorkspaceID)
+		s, page, err := w.current(ctx, ev.WorkspaceID)
 		if err != nil {
 			return err
 		}
+		if report, err := s.IsReport(page); err != nil || report {
+			return cmp.Or(err, errReport)
+		}
+		path := filepath.Join(s.p.Dir, filepath.FromSlash(page))
 		return w.h.RunCommand(ctx, cmdid.EditorOpen, ev.WorkspaceID, map[string]any{"path": path, "focus": true}, nil)
 	case ev.NodeID == revealNode:
 		path, err := w.selectedPath(ctx, ev.WorkspaceID)

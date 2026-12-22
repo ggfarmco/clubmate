@@ -12,6 +12,7 @@ struct SDUIDispatch: Sendable, Equatable {
     var banner: EventBanner?
     var menuClient: (@MainActor @Sendable (_ action: String, _ item: String) -> Bool)?
     var opens: (@MainActor @Sendable () -> OpeningSession)?
+    var openPage: (@MainActor @Sendable (PageTarget) -> Void)?
 
     nonisolated static func == (lhs: SDUIDispatch, rhs: SDUIDispatch) -> Bool {
         lhs.slot == rhs.slot && lhs.workspaceID == rhs.workspaceID && lhs.banner === rhs.banner
@@ -271,6 +272,7 @@ extension EnvironmentValues {
     }
 
     @Entry var sidebarRowPicked: SidebarRowPick?
+    @Entry var openPage: (@MainActor @Sendable (PageTarget) -> Void)?
     @Entry var openActivity: (@MainActor (String) -> Void)?
     @Entry var sidebarTerminals: SidebarTerminals?
     @Entry var headerDragsWindow = false
@@ -302,6 +304,7 @@ struct SDUIView: View, Equatable {
 
     @Environment(EventBanner.self) private var banner: EventBanner?
     @Environment(\.sduiMenuClientAction) private var menuClient
+    @Environment(\.openPage) private var openPage
     @Environment(\.theme) private var theme
 
     private var topInset: CGFloat {
@@ -310,7 +313,7 @@ struct SDUIView: View, Equatable {
 
     var body: some View {
         let sheet = node.rootSheet
-        let dispatch = SDUIDispatch(slot: slot, workspaceID: workspaceID, sink: send, banner: banner, menuClient: menuClient, opens: opens)
+        let dispatch = SDUIDispatch(slot: slot, workspaceID: workspaceID, sink: send, banner: banner, menuClient: menuClient, opens: opens, openPage: openPage)
         SDUINodeView(node: sheet == nil ? node : node.withoutSheets)
             .padding(.top, topInset)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -82,7 +82,7 @@ func newToYou(all []recentRow, st readState) []recentRow {
 }
 
 func isNew(r recentRow, st readState) bool {
-	if r.Page.Shadow || r.Page.By == userName || r.Page.Updated.IsZero() {
+	if r.Page.Shadow || r.Page.Report || r.Page.By == userName || r.Page.Updated.IsZero() {
 		return false
 	}
 	seen, ok := st.Opened[pageID(r.Project, r.Page.Path)]

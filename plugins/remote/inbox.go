@@ -19,13 +19,16 @@ import (
 	"syscall"
 	"time"
 
+	"clubmate/pkg/metrics"
 	"clubmate/pkg/report"
+	"clubmate/plugins/internal/relayaddr"
 )
 
 const (
 	reportInboxURLKey   = "reportInboxURL"
 	reportInboxTokenKey = "reportInboxToken"
 	reportInboxAfterKey = "reportInboxAfter"
+	metricsPath         = "/v1/metrics"
 	reportsDir          = "reports"
 	rejectedDir         = "rejected"
 	storedFile          = report.StoredName
@@ -42,6 +45,7 @@ const (
 var (
 	errInboxNotHTTPS = errors.New("report inbox url must be https://<host>[:port]")
 	errNoInboxToken  = errors.New("report inbox token is required")
+	errBadMetricsDay = errors.New("day must be YYYY-MM-DD")
 	errInboxUnset    = errors.New("no report inbox set")
 	errUnsafeBundle  = report.ErrBadBundle
 	errUnknownReport = errors.New("no such report")
@@ -52,6 +56,16 @@ var (
 
 type reportsDoneArgs struct {
 	IDs []string `json:"ids"`
+}
+
+type metricsReadArgs struct {
+	Kind string `json:"kind"`
+	Day  string `json:"day"`
+}
+
+type metricsReadResult struct {
+	Days      []metrics.StoredDay   `json:"days,omitempty"`
+	Documents []metrics.MacDocument `json:"documents,omitempty"`
 }
 
 type fetchResult struct {
@@ -85,7 +99,7 @@ func (r *reports) setInbox(ctx context.Context, rawURL, token string) error {
 	if rawURL == "" {
 		token = ""
 	} else {
-		base, ok := httpsBase(rawURL)
+		base, ok := relayaddr.HTTPS(rawURL)
 		if !ok {
 			return errInboxNotHTTPS
 		}
@@ -150,6 +164,49 @@ func (r *reports) fetch(ctx context.Context) (fetchResult, error) {
 		return fetchResult{}, err
 	}
 	return fetchResult{Reports: list, Rejected: rejected}, nil
+}
+
+func (r *reports) readMetrics(ctx context.Context, args metricsReadArgs) (metricsReadResult, error) {
+	if args.Kind != metrics.KindSpeed {
+		return metricsReadResult{}, metrics.ErrUnknownKind
+	}
+	target := metricsPath + "/" + args.Kind
+	if args.Day != "" {
+		if _, err := time.Parse(metrics.DayFormat, args.Day); err != nil {
+			return metricsReadResult{}, errBadMetricsDay
+		}
+		target += "/" + args.Day
+	}
+	base, token, err := r.inboxAddress(ctx)
+	if err != nil {
+		return metricsReadResult{}, err
+	}
+	var raw bytes.Buffer
+	if err := r.inboxDo(ctx, http.MethodGet, base+target, token, &raw); err != nil {
+		return metricsReadResult{}, err
+	}
+	var out metricsReadResult
+	list := any(&out.Days)
+	if args.Day != "" {
+		list = &out.Documents
+	}
+	if err := json.Unmarshal(raw.Bytes(), list); err != nil {
+		return metricsReadResult{}, fmt.Errorf("read the metrics reply: %w", err)
+	}
+	return out, nil
+}
+
+func (r *reports) inboxAddress(ctx context.Context) (base, token string, err error) {
+	r.inboxMu.Lock()
+	defer r.inboxMu.Unlock()
+	if _, err := r.kv.StorageGet(ctx, reportInboxURLKey, &base); err != nil {
+		return "", "", err
+	}
+	if base == "" {
+		return "", "", errInboxUnset
+	}
+	_, err = r.kv.StorageGet(ctx, reportInboxTokenKey, &token)
+	return base, token, err
 }
 
 func (r *reports) done(ids []string) error {

@@ -24,12 +24,9 @@ struct TextNodeView: View {
     var body: some View {
         let text = node.string("text") ?? ""
         if node.string("style") == "block" {
-            Text(text)
-                .font(theme.ui)
-                .foregroundStyle(color)
+            blockText(text)
                 .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, theme.gutter)
+                .padding(.horizontal, max(theme.gutter, theme.spacing.l))
                 .padding(.vertical, theme.spacing.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.background))
@@ -72,6 +69,18 @@ struct TextNodeView: View {
         } else {
             Text(text)
                 .font(font)
+                .foregroundStyle(color)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private func blockText(_ text: String) -> some View {
+        if let lines {
+            ClampedText(text: Text(text), help: "", lines: lines, color: color)
+        } else {
+            Text(text)
+                .font(theme.ui)
                 .foregroundStyle(color)
                 .fixedSize(horizontal: false, vertical: true)
         }

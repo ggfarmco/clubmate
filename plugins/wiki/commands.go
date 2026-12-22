@@ -22,7 +22,10 @@ const (
 	defaultLimit = 20
 	maxLimit     = 100
 	historyLimit = 50
+	reporter     = "metrics"
 )
+
+var errNotReporter = errors.New("only Clubmate's own reports use this command")
 
 type searchArgs struct {
 	Query  string `json:"query"`
@@ -56,6 +59,17 @@ type writeArgs struct {
 	Content string   `json:"content"`
 	Summary string   `json:"summary"`
 	Sources []string `json:"sources"`
+}
+
+type reportArgs struct {
+	ID      string `json:"id"`
+	Path    string `json:"path"`
+	Text    string `json:"text"`
+	Summary string `json:"summary"`
+}
+
+type reportOut struct {
+	ID string `json:"id"`
 }
 
 type hitOut struct {
@@ -131,6 +145,18 @@ func (w *wiki) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 			return nil, err
 		}
 		return w.writeCmd(ctx, cmd, args)
+	case "wiki.write-report":
+		var args reportArgs
+		if err := decode(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return w.writeReportCmd(ctx, cmd, args)
+	case "wiki.end-report":
+		var args reportArgs
+		if err := decode(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return struct{}{}, w.endReportCmd(ctx, cmd, args)
 	case "wiki.delete":
 		var args pageArgs
 		if err := decode(cmd.Args, &args); err != nil {
@@ -349,6 +375,71 @@ func (w *wiki) writeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args writ
 	w.changed(ctx, cmd.WorkspaceID, page.Path)
 	w.renderAll(ctx)
 	return writeOut{Page: page.Path, Path: filepath.Join(p.Dir, filepath.FromSlash(page.Path))}, nil
+}
+
+func (w *wiki) writeReportCmd(ctx context.Context, cmd pluginsdk.CommandRun, args reportArgs) (any, error) {
+	if !byReporter(cmd) {
+		return nil, errNotReporter
+	}
+	p, page, err := w.reportPlace(ctx, cmd, args)
+	if err != nil {
+		return nil, err
+	}
+	written, err := Open(p, w.now).Write(ctx, WriteReq{Page: page, Content: args.Text, Summary: args.Summary, By: appName, Report: cmd.Via})
+	if err != nil {
+		return nil, err
+	}
+	w.changed(ctx, cmd.WorkspaceID, written.Path)
+	w.renderAll(ctx)
+	return reportOut{ID: pageID(p.Name, written.Path)}, nil
+}
+
+func (w *wiki) endReportCmd(ctx context.Context, cmd pluginsdk.CommandRun, args reportArgs) error {
+	if !byReporter(cmd) {
+		return errNotReporter
+	}
+	if args.ID == "" {
+		return errNotFound
+	}
+	p, page, err := w.reportPlace(ctx, cmd, args)
+	if err != nil {
+		return err
+	}
+	if err := Open(p, w.now).EndReport(ctx, page, cmd.Via); err != nil {
+		return err
+	}
+	w.changed(ctx, cmd.WorkspaceID, page)
+	w.renderAll(ctx)
+	return nil
+}
+
+func byReporter(cmd pluginsdk.CommandRun) bool {
+	return cmd.Via == reporter && !cmd.Agent && cmd.Caller == ""
+}
+
+func (w *wiki) reportPlace(ctx context.Context, cmd pluginsdk.CommandRun, args reportArgs) (wikiroot.Project, string, error) {
+	if args.ID == "" {
+		if _, err := cleanPage(args.Path); err != nil {
+			return wikiroot.Project{}, "", err
+		}
+		c, err := w.who(ctx, cmd)
+		if err != nil {
+			return wikiroot.Project{}, "", err
+		}
+		p, err := wikiroot.Ensure(ctx, c.folder)
+		return p, args.Path, err
+	}
+	ws, err := w.h.GetWorkspace(ctx, cmd.WorkspaceID)
+	if err != nil {
+		return wikiroot.Project{}, "", err
+	}
+	name, page, _ := splitID(args.ID)
+	projects := w.projects(ctx, ws)
+	i := slices.IndexFunc(projects, func(p wikiroot.Project) bool { return p.Name == name })
+	if i < 0 {
+		return wikiroot.Project{}, "", errNoWiki
+	}
+	return projects[i], page, nil
 }
 
 func (w *wiki) deleteCmd(ctx context.Context, cmd pluginsdk.CommandRun, args pageArgs) error {

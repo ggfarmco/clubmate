@@ -80,9 +80,9 @@ final class ControlHoldView: NSView {
     private func update() {
         guard active, window != nil else { return remove() }
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] event in
-            MainActor.assumeIsolated { self?.observe(event) }
-            return event
+        monitor = LocalEvents.monitor([.flagsChanged, .keyDown]) { [weak self] event in
+            self?.observe(event)
+            return false
         }
     }
 

@@ -386,7 +386,12 @@ func newReportFixture(t *testing.T) *reportFixture {
 		grace:      minTransfer,
 		now:        clock,
 		log:        log.New(f.logs, "", 0),
+
+		limiter:       newLimiter(pushRate, pushBurst, clock),
+		metricsLimits: newMetricsLimits(clock),
 	}
+	f.relay.metrics, err = openMetrics(filepath.Join(dir, "metrics"), metricsQuotaMiB<<20)
+	require.NoError(t, err)
 	return f
 }
 

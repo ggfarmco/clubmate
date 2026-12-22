@@ -26,6 +26,13 @@ final class SettingsSearchTests: XCTestCase {
       {"type":"stack","props":{"direction":"horizontal"},"children":[{"type":"stack","props":{"direction":"vertical"},"children":[{"type":"text","props":{"text":"Keep awake with the lid closed"}}]},{"type":"toggle","id":"lid","props":{"value":true}}]}]}
     """#
 
+    private static let metrics = #"""
+    {"type":"stack","props":{"direction":"vertical"},"children":[
+      {"type":"stack","props":{"direction":"vertical","section":"main"},"children":[
+        {"type":"stack","props":{"direction":"horizontal","keywords":"telemetry analytics tracking usage diagnostics"},"children":[{"type":"stack","props":{"direction":"vertical"},"children":[{"type":"text","props":{"text":"Send speed data"}}]},{"type":"toggle","id":"share","props":{"value":false}}]}]},
+      {"type":"stack","props":{"direction":"horizontal"},"children":[{"type":"stack","props":{"direction":"vertical"},"children":[{"type":"text","props":{"text":"Speed report"}}]},{"type":"button","id":"open-report","props":{"label":"Open","openPage":{"workspace":"ws_1","section":"wiki","page":"app/speed.md"}}}]}]}
+    """#
+
     private func tree(_ text: String) throws -> SDUINode {
         try JSONDecoder().decode(SDUINode.self, from: Data(text.utf8))
     }
@@ -35,6 +42,7 @@ final class SettingsSearchTests: XCTestCase {
         return try [SettingsSearch.secrets] + SettingsSearch.entries(native: NativeSettingsState(hidden: [.fallbackFont]))
             + SettingsSearch.entries(tree: tree(Self.agents), plugin: "agents", page: .agents)
             + SettingsSearch.entries(tree: tree(Self.awake), plugin: "awake", page: .awake)
+            + SettingsSearch.entries(tree: tree(Self.metrics), plugin: "metrics", page: .privacy)
             + SettingsSearch.entries(shortcuts: ShortcutCatalog.sections(plugins: []), keys: \.defaults)
             + SettingsSearch.entries(plugins: plugins)
     }
@@ -55,6 +63,14 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(awake[1].rows[0].controls.map(\.id), ["hours"])
     }
 
+    func testOpenOfTheReportNamesItsPage() throws {
+        let rows = SettingsTree.sections(try tree(Self.metrics)).flatMap(\.rows)
+        XCTAssertNil(PageTarget(rows[0].controls[0].props["openPage"]))
+        let target = try XCTUnwrap(PageTarget(rows[1].controls[0].props["openPage"]))
+        XCTAssertEqual(target.workspace, "ws_1")
+        XCTAssertEqual(target.open, NotifyOpen(section: "wiki", page: "app/speed.md"))
+    }
+
     func testAQueryFindsTheRowAPersonMeans() throws {
         let entries = try entries()
         let first = [
@@ -62,6 +78,7 @@ final class SettingsSearchTests: XCTestCase {
             "FONT": "native/interfaceFont", "battery": "awake.settings/battery", "lid": "awake.settings/lid",
             "merge": "agents.settings/finish", "palette command": "shortcuts/app.palette",
             "docs": "plugins/docs", "secret": "page/secrets", "keychain": "page/secrets",
+            "telemetry": "metrics.settings/share", "analytics": "metrics.settings/share",
         ]
         for (query, anchor) in first {
             let hits = SettingsSearch.results(query, in: entries).flatMap(\.hits)

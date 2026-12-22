@@ -79,10 +79,7 @@ final class KeyMonitorView: NSView {
         serial = Self.installs
         Self.views.add(self)
         if Self.monitor == nil {
-            Self.monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                let consumed = MainActor.assumeIsolated { Self.ordered(Self.views.allObjects).contains { $0.deliver(event) } }
-                return consumed ? nil : event
-            }
+            Self.monitor = LocalEvents.monitor(.keyDown) { event in Self.ordered(Self.views.allObjects).contains { $0.deliver(event) } }
         }
         if TestMode.current { TestHarness.shared.register(self) }
     }

@@ -18,6 +18,7 @@ Card #9 of the Factory board, the user's words: "Экран настроек х�
 What the build decided, where the boards say nothing:
 
 - Secrets (card #3) is a topic of its own, between iPhone and iPad and Shortcuts, while its plugin is installed: its design (`design/features/secrets/rules.md`) is a whole page with tabs and a list, and an agent's request opens it. The plugin draws that whole page, so it has the plugin's own keys: ⇥ or → goes into its list, ⎋ or ← comes back to the page list.
+- Privacy (card #11) is a topic of its own, between Secrets and Shortcuts, while the `metrics` plugin is installed: one switch, two folds that show what is sent, and the row of the speed report while the report is on (`docs/metrics.md` § Settings › Privacy).
 - A search that is the start of a plugin's name shows the plugin before the shortcuts.
 - The form of a resource limit is a `sheet` at the root of the plugin's tree and is drawn at the end of its group: the core refuses a sheet inside another node.
 - ↩ on a segmented control goes to the next choice; ↑ ↓ change a focused stepper or segmented control.

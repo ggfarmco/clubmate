@@ -14,7 +14,7 @@ start on a schedule, hand work to each other, and land it through the checks you
   <img src=".github/demo.svg" width="880" alt="Demo: an agent needs you, you answer from the phone, a land gate reviews the change, and it lands in main">
 </p>
 
-Free and open source (Apache-2.0) · native SwiftUI and Go, not Electron · no Clubmate account, no tracking by default ·
+Free and open source (Apache-2.0) · native SwiftUI and Go, not Electron · no Clubmate account, [no tracking by default](docs/privacy-mac.md) ·
 signed, notarized, updates itself.
 
 ## Why Clubmate
@@ -200,4 +200,4 @@ Clubmate is young and moves fast: a new build ships most days. Expect rough edge
 
 ## More
 
-[Questions and ideas](https://github.com/ggfarmco/clubmate/discussions) · [Agents](docs/agents.md) · [Agent graphs](docs/agent-graphs.md) · [Wiki](docs/wiki.md) · [Backlog](docs/backlog.md) · [Remote](docs/remote.md) · [Companion privacy](docs/privacy.md) · [Security](SECURITY.md) · [License](LICENSE)
+[Questions and ideas](https://github.com/ggfarmco/clubmate/discussions) · [Agents](docs/agents.md) · [Agent graphs](docs/agent-graphs.md) · [Wiki](docs/wiki.md) · [Backlog](docs/backlog.md) · [Remote](docs/remote.md) · [Speed](docs/metrics.md) · [Privacy on the Mac](docs/privacy-mac.md) · [Companion privacy](docs/privacy.md) · [Security](SECURITY.md) · [License](LICENSE)

@@ -50,6 +50,9 @@ type relay struct {
 
 	signup *signupLimits
 
+	metrics       *metricsStore
+	metricsLimits *metricsLimits
+
 	tunnel http.Handler
 	tun    *tunnelrelay.Relay
 }
@@ -97,6 +100,11 @@ func (r *relay) handler() http.Handler {
 	mux.HandleFunc("GET /v1/reports", r.adminOnly(r.listReports))
 	mux.HandleFunc("GET /v1/reports/{id}/bundle", r.adminOnly(r.reportBundle))
 	mux.HandleFunc("DELETE /v1/reports/{id}", r.adminOnly(r.deleteReport))
+	if r.metrics != nil {
+		mux.HandleFunc("PUT /v1/metrics/{kind}/{day}", r.putMetrics)
+		mux.HandleFunc("GET /v1/metrics/{kind}", r.adminOnly(r.listMetrics))
+		mux.HandleFunc("GET /v1/metrics/{kind}/{day}", r.adminOnly(r.metricsDay))
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
@@ -167,13 +175,17 @@ func (p pushRequest) validate() error {
 }
 
 func (l *limiter) allow(key string) bool {
+	return l.take(key, 1)
+}
+
+func (l *limiter) take(key string, n float64) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	b, ok := l.bucket(key)
-	if !ok || b.tokens < 1 {
+	if !ok || b.tokens < n {
 		return false
 	}
-	b.tokens--
+	b.tokens -= n
 	return true
 }
 
@@ -186,10 +198,14 @@ func (l *limiter) refund(key string) {
 }
 
 func (l *limiter) ready(key string) bool {
+	return l.holds(key, 1)
+}
+
+func (l *limiter) holds(key string, n float64) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	b, ok := l.bucket(key)
-	return ok && b.tokens >= 1
+	return ok && b.tokens >= n
 }
 
 func (l *limiter) prune(now time.Time) {

@@ -6,6 +6,8 @@ The same server also serves the **tunnel routes** of the second Companion ↔ Ma
 
 The same server also takes **problem reports** from any Clubmate install (signed, anonymous or trusted by a Mac token), stores them on disk and hands them only to an admin token — see [Problem reports](#problem-reports).
 
+It also takes **speed days** from the Macs whose user agreed to send them — see [Speed days](#speed-days).
+
 ## Configuration
 
 Flags, each with an environment fallback:
@@ -23,6 +25,8 @@ Flags, each with an environment fallback:
 | `-devices` | `PUSH_RELAY_DEVICES` | – | JSON file of the device tokens each Mac registered (see [Device binding](#device-binding)); unset → kept in memory only, lost on restart |
 | `-signup` | `PUSH_RELAY_SIGNUP` | `on` | self sign-up of Macs at `POST /v1/macs` (see [Self sign-up](#self-sign-up)); `off` → that route answers `404`; `on` with no `-devices` → the relay does not start |
 | `-tickets` | `PUSH_RELAY_TICKETS` | `tickets.json` next to `-devices` | JSON file of the tunnel's device tickets (see [Tunnel relay § Tickets](tunnel-relay.md#tickets)); unset and no `-devices` → kept in memory only, lost on restart |
+| `-metrics` | `PUSH_RELAY_METRICS` | `metrics/` next to `-devices` | directory of the speed days (see [Speed days](#speed-days)); unset and no `-devices` → the routes answer `404` |
+| `-metrics-quota` | – | `512` | most MiB of `-metrics` on disk |
 
 APNs topic is fixed: `com.clubmate.companion`. JWTs (ES256) are reused for 50 minutes.
 
@@ -43,10 +47,10 @@ clubmate-push-relay token ls -tokens <file>           # lists names, a self-sign
 ### Stats
 
 ```
-clubmate-push-relay stats -tokens <file> [-devices <file>]
+clubmate-push-relay stats -tokens <file> [-devices <file>] [-metrics <dir>]
 ```
 
-Reads the two files and prints how many Macs use the relay; it changes nothing and needs no running relay. On the VM: `ssh <vm>.exe.xyz '~/push-relay/clubmate-push-relay stats -tokens ~/push-relay/state/tokens -devices ~/push-relay/state/devices.json'`.
+Reads the files and prints how many Macs use the relay; it changes nothing and needs no running relay. On the VM: `ssh <vm>.exe.xyz '~/push-relay/clubmate-push-relay stats -tokens ~/push-relay/state/tokens -devices ~/push-relay/state/devices.json'`.
 
 | Line | Counts |
 |---|---|
@@ -56,6 +60,7 @@ Reads the two files and prints how many Macs use the relay; it changes nothing a
 | `used in 1 / 7 / 30 days` | live `k-` lines whose `used=` is in that window |
 | `(re)signed up in 7 / 30 days` | live `k-` lines whose `at=` is in that window; a sign-up again with the same key moves `at=`, so this is not a count of new installs (`signup k-… new` in the log is) |
 | `devices N on M Macs` | device tokens of live and hand-made Macs, and how many of them have at least one |
+| `speed days in 1 / 7 / 30 days A / B / C installs, N MiB` | installs with a stored speed day of that window, and the size on disk; `-metrics` defaults to `metrics/` next to `-devices`, and there is no line when the directory is not there |
 
 A self-signed Mac is one install key, so one install, not one person; a Mac shows up only after its companion access was on. `used=` on disk is up to an hour behind the running relay, and so is "live": a Mac used in the last hour can show as expired when its `used=` on disk is over 90 days old, or missing with an `at=` over 7 days old. Expired lines are counted in `self-signed Macs` until the relay removes them (hourly).
 
@@ -201,6 +206,39 @@ A line that doesn't parse keeps the previous bans in force and logs `reload bans
 ### Storage
 
 One directory per report, `<reports>/<id>/bundle.zip` + `meta.json`, both written to temp names and renamed. At start, an `rpt_…` directory without a valid `meta.json` is an interrupted write and is removed; nothing else in the directory is touched. The relay keeps only an index (id, time, size) in memory and reads `meta.json` from disk when listing. The total size on disk (`bundle.zip` plus `meta.json`) is capped at 2 GiB, of which anonymous reports may use at most 1.5 GiB, so the last 0.5 GiB stays free for trusted Macs: a report that would cross its class's cap gets `507` and pushes keep working. Reports nobody fetched are deleted 30 days after they arrived — checked on every report and once an hour.
+
+## Speed days
+
+A Mac whose user turned on "Send speed data" sends one document for each closed UTC day: histograms of how long app starts, screens and keys took ([Speed](metrics.md)). `pkg/metrics.Document` is the format.
+
+### `PUT /v1/metrics/{kind}/{day}` (public)
+
+No signature and no token. `kind` is `speed`; `day` is `YYYY-MM-DD`. The body is at most 512 KiB. The first check that fails answers:
+
+| Check | Answer |
+|---|---|
+| client IP banned | `403` |
+| unknown `kind` | `404` |
+| `day` in the future or more than 31 days old (UTC) | `400` |
+| 60 documents an hour from this IP | `429` |
+| body over 512 KiB | `413` |
+| body did not arrive in time | `408` |
+| not the format: an unknown field, data after the document, a bad id, version, name, level or bucket, no rows or over 4000 | `400` |
+| 10 new ids a day, or 16 MiB a day, from this IP | `429` |
+| storage over `-metrics-quota` | `507` |
+
+Success is `204`. The same id and day again replace the document, so a repeated send changes nothing. The relay does not check the list of names, since the app gets new names each night and the relay is deployed by hand.
+
+A document is written again from its parsed fields, without its id, to `<metrics>/<kind>/<day>/<sha256 of the id>.json`. The id is in no file, reply or log line. The client IP is only in the limiters in memory. A file counts as whole 4 KiB blocks for the quota. The log line is `metrics <kind> <day> <bytes>`. The proxy in front of the relay sees the IP, as for each request.
+
+A day is deleted 90 days after its date, in the hourly sweep. There is no way to delete one Mac's days sooner: only its id leads to them, and a Mac forgets the id when its user turns sharing off.
+
+Anyone can send false documents with made-up ids. So these numbers are never the only reason for a decision or a notification.
+
+### Reading them (admin token only)
+
+- `GET /v1/metrics/{kind}` → `[{day, mark, installs}]`, oldest first; `mark` changes when a document of the day changes.
+- `GET /v1/metrics/{kind}/{day}` → `[]` of `pkg/metrics.MacDocument`: `mac` (the file name, the same for one Mac on each day until its sharing goes off), `v`, `os`, `chip`, `rows`.
 
 ## Deploy on exe.dev
 

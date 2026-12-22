@@ -13,6 +13,7 @@ struct SDUISettingsRows: View {
     @State private var drafts = ComposerDrafts()
     @Environment(EventBanner.self) private var banner: EventBanner?
     @Environment(SettingsNavigator.self) private var navigator
+    @Environment(\.openPage) private var openPage
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -27,7 +28,7 @@ struct SDUISettingsRows: View {
             }
         }
         .environment(\.theme, theme.withoutGutter())
-        .environment(\.sduiDispatch, SDUIDispatch(slot: slot, workspaceID: "", sink: send, banner: banner))
+        .environment(\.sduiDispatch, SDUIDispatch(slot: slot, workspaceID: "", sink: send, banner: banner, openPage: openPage))
         .environment(\.sduiParent, slot)
     }
 

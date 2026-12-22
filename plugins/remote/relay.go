@@ -8,14 +8,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/netip"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"clubmate/pkg/apns"
+	"clubmate/plugins/internal/relayaddr"
 )
 
 const (
@@ -93,13 +92,7 @@ type relayRequest struct {
 }
 
 func newRelayClient(kv kvStore, client *http.Client) *relayClient {
-	return &relayClient{kv: kv, client: noRedirects(client), reportURL: relayDefault(), mode: relayAuto, now: time.Now, first: signupFirst, max: signupMax}
-}
-
-func noRedirects(client *http.Client) *http.Client {
-	strict := *client
-	strict.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &strict
+	return &relayClient{kv: kv, client: relayaddr.NoRedirects(client), reportURL: relayaddr.Default(), mode: relayAuto, now: time.Now, first: signupFirst, max: signupMax}
 }
 
 func (c *relayClient) load(ctx context.Context) error {
@@ -163,7 +156,7 @@ func (c *relayClient) configure(ctx context.Context, rawURL, token string) error
 	if rawURL == "" {
 		token, mode = "", relayOff
 	} else {
-		base, ok := httpsBase(rawURL)
+		base, ok := relayaddr.HTTPS(rawURL)
 		if !ok {
 			return errRelayNotHTTPS
 		}
@@ -312,17 +305,4 @@ func (c *relayClient) send(ctx context.Context, env, deviceToken string, p relay
 		return apns.Reply{}, fmt.Errorf("push relay reply: %w", err)
 	}
 	return reply, nil
-}
-
-func httpsBase(raw string) (string, bool) {
-	u, err := url.Parse(raw)
-	if err != nil || !(u.Scheme == "https" || u.Scheme == "http" && loopbackTestRelay(u.Hostname())) || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
-		return "", false
-	}
-	return strings.TrimSuffix(u.String(), "/"), true
-}
-
-func loopbackTestRelay(host string) bool {
-	ip, err := netip.ParseAddr(host)
-	return os.Getenv(testModeEnv) == "1" && err == nil && ip.IsLoopback()
 }
