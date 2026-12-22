@@ -69,7 +69,9 @@ func TestTheChatOffersWhatIsNextAfterTheAgreement(t *testing.T) {
 		return f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool { return assert.ObjectsAreEqual(keys, nextKeys(n)) })
 	}
 
-	tree := shows(map[string]any{})
+	tree := f.h.WaitSlot(t, workspace, "agents.main", func(n sdui.Node) bool {
+		return len(cardsOf(n, "composer")) > 0 && len(nextKeys(n)) == 0
+	})
 	chip := cardsOf(tree, "composer")[0].Props["chip"]
 	assert.Contains(t, mustJSON(t, chip), `"Discussion only"`)
 	assert.NotContains(t, mustJSON(t, chip), "Ask when done")

@@ -66,6 +66,7 @@ test:
 	go test -race -timeout 20m $$(go list ./... | grep -v /dist/)
 	cd third_party/jsonrpc2 && go test ./...
 	scripts/release/ship-test.sh
+	scripts/release/ship-local-test.sh
 	scripts/disk-cleanup-test.sh
 	scripts/check-private-test.sh
 	scripts/release/deltas-test.sh

@@ -11,7 +11,7 @@ KEEP="${FLAKY_RUNS_KEEP:-50}"
 GH="${SHIP_GH:-gh}"
 CM="${SHIP_CLUBMATE:-/Applications/Clubmate.app/Contents/Resources/bin/clubmate}"
 cm() { env -i HOME="$HOME" PATH=/usr/bin:/bin ${CLUBMATE_AGENT_SESSION:+CLUBMATE_AGENT_SESSION="$CLUBMATE_AGENT_SESSION"} "$CM" --json command run "$1" --workspace "$WS" --args "$2"; }
-RUN="$("$GH" run list -R "$REPO" --workflow ci.yml --event push --status success --limit 50 --json databaseId,headSha -q "map(select(.headSha == \"$SHA\"))[0].databaseId // empty")" || exit 1
+RUN="$("$GH" run list -R "$REPO" --workflow ci.yml --status success --limit 50 --json databaseId,headSha -q "map(select(.headSha == \"$SHA\"))[0].databaseId // empty")" || exit 1
 [[ -n "$RUN" ]] || exit 0
 URL="https://github.com/$REPO/actions/runs/$RUN"
 TESTS=""

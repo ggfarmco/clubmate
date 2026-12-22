@@ -1,16 +1,16 @@
 name: ci
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 0 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}${{ github.event_name == 'push' && github.run_attempt != '1' && format('-rerun-{0}', github.run_id) || '' }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -61,7 +61,7 @@ jobs:
         run: scripts/check-private.sh && scripts/check-private-test.sh
 
       - name: Ship script test
-        run: scripts/release/ship-test.sh
+        run: scripts/release/ship-test.sh && scripts/release/ship-local-test.sh
 
       - name: Delta update test
         run: scripts/release/deltas-test.sh
@@ -77,7 +77,7 @@ jobs:
           scripts/hooks/pretooluse-test.sh
 
       - name: Save Go cache
-        if: github.event_name == 'push'
+        if: github.event_name == 'schedule'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           key: go-go-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
@@ -124,7 +124,7 @@ jobs:
         run: GO_TEST_FILTER="$(scripts/ci/shard-tests.sh plugins/agents ${{ matrix.part }} 3)" scripts/ci/go-test.sh ./plugins/agents/
 
       - name: Save Go cache
-        if: github.event_name == 'push'
+        if: github.event_name == 'schedule'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           key: go-agents-${{ matrix.part }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
@@ -163,7 +163,7 @@ jobs:
         run: scripts/ci/swift-test.sh client/ClubmateProtocol && scripts/ci/swift-test.sh client/ClubmateKit && scripts/ci/swift-test.sh client/ClubmateDocument
 
       - name: Save Go cache
-        if: github.event_name == 'push'
+        if: github.event_name == 'schedule'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           key: go-kit-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
@@ -235,7 +235,7 @@ jobs:
         run: make nvim-test
 
       - name: Save Go cache
-        if: github.event_name == 'push'
+        if: github.event_name == 'schedule'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           key: go-app-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}

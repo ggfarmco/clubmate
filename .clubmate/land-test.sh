@@ -37,6 +37,23 @@ else
 	pkgs=
 fi
 
+if [ "$dirs" != all ]; then
+	readers=$({ git --git-dir="$CLUBMATE_TEST_GIT" grep -noE '"(\.\./)+[^"]+"' "$CLUBMATE_TEST_TREE" -- '*_test.go' || [ $? -eq 1 ]; } | CHANGED="$list" awk -F: '
+		BEGIN { n = split(ENVIRON["CHANGED"], changed, "\n") }
+		{
+			dir = $2; sub(/\/[^\/]*$/, "", dir)
+			path = $0; sub(/^[^"]*"/, "", path); sub(/"$/, "", path); sub(/[*?[].*$/, "", path)
+			at = dir
+			while (sub(/^\.\.\//, "", path)) if (!sub(/\/[^\/]*$/, "", at)) at = ""
+			if (path == "" || dir ~ /^(dist|third_party)\//) next
+			if (at != "") path = at "/" path
+			for (i = 1; i <= n; i++) if (changed[i] != "" && index(changed[i], path) == 1) { print "./" dir; break }
+		}' | sort -u)
+	if [ -n "$readers" ]; then
+		pkgs=$({ printf '%s\n' "$pkgs"; go list -e -f '{{.ImportPath}}' $readers; } | grep . | sort -u)
+	fi
+fi
+
 if [ -n "$pkgs" ]; then
 	echo "go test -race: $(printf '%s\n' "$pkgs" | wc -l | tr -d ' ') packages"
 	go test -race -timeout 14m $pkgs

@@ -22,9 +22,9 @@ done
 
 actionlint -ignore 'label "xcode-27" is unknown' "$DIR"/*.yml
 
-[[ "$(yq -o=json -I=0 '.on | keys' "$RELEASE")" == '["push"]' ]] || fail "release.yml must trigger on push only"
-[[ "$(yq -o=json -I=0 '.on.push | keys' "$RELEASE")" == '["tags"]' ]] || fail "release.yml push trigger must filter tags only"
-[[ "$(yq -o=json -I=0 '.on.push.tags' "$RELEASE")" == '["v*"]' ]] || fail "release.yml must trigger on v* tags"
+[[ "$(yq -o=json -I=0 '.on | keys' "$RELEASE")" == '["workflow_dispatch"]' ]] || fail "release.yml must trigger on workflow_dispatch only: ship-local.sh pushes tags too, and a tag push must not publish"
+[[ "$(yq '[.jobs[].steps[] | .run // ""] | map(select(contains("refs/tags/v*"))) | length' "$RELEASE")" -ge 1 ]] || fail "release.yml must refuse a ref that is not a v* tag"
+[[ "$(yq '.on | has("push")' "$CI")" == false ]] || fail "ci.yml must not run on push: it takes the macOS runners that releases and PRs wait for"
 [[ "$(yq '[.jobs[] | .environment | select(tag == "!!map") |= .name] | all_c(. == "release")' "$RELEASE")" == true ]] || fail "release.yml jobs must use environment release"
 
 step_index() {

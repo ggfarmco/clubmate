@@ -82,48 +82,57 @@ NEW_BUILD="$(plutil -extract CFBundleVersion raw "$NEW_APP/Contents/Info.plist")
 NEW_DIGEST="$(tree_digest "$NEW_APP")"
 BIN="$(sparkle_bin)"
 
-i=0
-for old in "$@"; do
-  i=$((i + 1))
-  mnt="$TMP/old$i"
-  if ! mount_dmg "$old" "$mnt"; then
-    skip "$old: cannot mount"
-    continue
-  fi
-  app="$mnt/Clubmate.app"
+delta() {
+  local i="$1" old="$2" app="$TMP/old$1/Clubmate.app" check="$TMP/check$1/Clubmate.app"
+  local old_build old_version name sparkle size locales="" l
   old_build="$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist" 2>/dev/null || true)"
   old_version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist" 2>/dev/null || true)"
   if [[ ! "$old_build" =~ ^[0-9]+$ || ! "$old_version" =~ ^[0-9A-Za-z.-]+$ ]]; then
     skip "$old: unknown build or version"
-    continue
+    return
   fi
   if ((old_build >= NEW_BUILD)); then
     skip "$old: build $old_build is not older than $NEW_BUILD"
-    continue
+    return
   fi
   name="Clubmate-$old_version-$VERSION.delta"
   if ! "$BIN/BinaryDelta" create "$app" "$NEW_APP" "$OUT/$name"; then
     rm -f "$OUT/$name"
     skip "$name: BinaryDelta create failed"
-    continue
+    return
   fi
   mkdir -p "$TMP/check$i"
-  check="$TMP/check$i/Clubmate.app"
   if ! "$BIN/BinaryDelta" apply "$app" "$check" "$OUT/$name" || [[ "$(tree_digest "$check")" != "$NEW_DIGEST" ]] || ! codesign --verify --strict --deep "$check"; then
     rm -f "$OUT/$name"
     skip "$name: the patched app is not the new app"
-    continue
+    return
   fi
-  rm -rf "$TMP/check$i"
   sparkle="$app/Contents/Frameworks/Sparkle.framework"
   size="$(stat -L -f %z "$sparkle/Sparkle")"
-  locales=""
   for l in "${LOCALES[@]}"; do
     if [[ -d "$sparkle/Resources/$l.lproj" ]]; then
       locales="${locales:+$locales,}$l"
     fi
   done
-  printf '%s\t%s\t%s\t%s\n' "$name" "$old_build" "$size" "$locales" >>"$LIST"
+  printf '%s\t%s\t%s\t%s\n' "$name" "$old_build" "$size" "$locales" >"$TMP/line$i"
   echo "wrote $OUT/$name ($old_build -> $NEW_BUILD, $(stat -f %z "$OUT/$name") bytes)"
+}
+
+i=0
+PIDS=()
+for old in "$@"; do
+  i=$((i + 1))
+  if ! mount_dmg "$old" "$TMP/old$i"; then
+    skip "$old: cannot mount"
+    continue
+  fi
+  delta "$i" "$old" &
+  PIDS+=("$!")
+done
+for pid in ${PIDS[@]+"${PIDS[@]}"}; do
+  wait "$pid"
+done
+for ((n = 1; n <= i; n++)); do
+  [[ ! -f "$TMP/line$n" ]] || cat "$TMP/line$n" >>"$LIST"
 done
 echo "wrote $LIST"

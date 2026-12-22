@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+source "$(dirname "$0")/ship-fixture.sh"
+
+local_setup() {
+  ship_setup "$1" "[]" "$2"
+  cp "$ROOT/scripts/release/ship-local.sh" "$WORK/scripts/release/"
+  mkdir -p "$WORK/scripts/ci" "$WORK/scripts/hooks" "$WORK/third_party/jsonrpc2" "$STATE/bin"
+  echo "module stub" >"$WORK/third_party/jsonrpc2/go.mod"
+  local name
+  for name in ci/swift-test check-private check-private-test release/ship-test release/ship-local-test release/deltas-test ghosttykit-test disk-cleanup-test release/check-workflows hooks/pretooluse-test release/sign; do
+    printf '#!/bin/bash\n' >"$WORK/scripts/$name.sh"
+  done
+  printf '#!/bin/bash\n[[ ! -e "$STATE/tests-fail" ]] || { echo "--- FAIL: TestBroken"; exit 1; }\n[[ -z "${GH_TOKEN:-}" ]] || { echo "tests got the publish token"; exit 1; }\n' >"$WORK/scripts/ci/go-test.sh"
+  printf '#!/bin/bash\nmkdir -p dist; echo "$1" >dist/built\n' >"$WORK/scripts/release/build.sh"
+  printf '#!/bin/bash\ncp dist/built "dist/Clubmate-$2.dmg"\n' >"$WORK/scripts/release/dmg.sh"
+  printf '#!/bin/bash\n[[ -e "$STATE/no-ticket" ]] || touch "$1.ticket"\n' >"$WORK/scripts/release/notarize.sh"
+  printf '#!/bin/bash\nprintf "a.delta\\t1\\t2\\t\\n" >dist/deltas.tsv\n' >"$WORK/scripts/release/deltas.sh"
+  printf '#!/bin/bash\necho "$SPARKLE_KEY_ACCOUNT" >dist/appcast.xml\n' >"$WORK/scripts/release/appcast.sh"
+  printf 'sparkle_bin() { echo "%s/bin"; }\n' "$STATE" >"$WORK/scripts/release/sparkle.sh"
+  printf 'lint-tests lint-colours store-contract nvim-test:\n\t@true\n' >"$WORK/Makefile"
+  printf '#!/bin/bash\necho "  1) ABC \\"Developer ID Application: test\\""\n' >"$STATE/bin/security"
+  printf '#!/bin/bash\n[[ -e "$3.ticket" ]]\n' >"$STATE/bin/xcrun"
+  printf '#!/bin/bash\nexit 0\n' >"$STATE/bin/go"
+  sed -n 's/^PUBLIC_KEY="\(.*\)"$/#!\/bin\/bash\necho "\1"/p' "$ROOT/scripts/release/ship-local.sh" >"$STATE/bin/generate_keys"
+  chmod +x "$WORK"/scripts/*.sh "$WORK"/scripts/*/*.sh "$STATE"/bin/*
+  git -C "$WORK" add .
+  git -C "$WORK" commit -q -m local
+  git -C "$WORK" tag v9.9.8 "$GREEN"
+  git -C "$WORK" push -q origin main v9.9.8
+  SHA="$(git -C "$WORK" rev-parse HEAD)"
+}
+
+local_run() {
+  local status=0
+  PATH="$STATE/bin:$PATH" SHIP_AWAKE=1 SHIP_PATH="$STATE/bin" SHIP_GH="$TMP/gh" SHIP_CLUBMATE="$STATE/clubmate" SHIP_CLAUDE="$STATE/claude" SHIP_POLL_SECONDS=0.1 SHIP_CACHE="$STATE/cache" SHIP_LOGS="$STATE/logs" \
+    "$WORK/scripts/release/ship-local.sh" "$@" ws_test >"$STATE/out" 2>&1 || status=$?
+  compgen -G "$STATE/cache/build.*" >/dev/null && fail "ship-local.sh left its build directory"
+  return "$status"
+}
+
+local_setup local-ok "printf '### New\\n- Voice.\\n'"
+local_run --dry-run || fail "the dry run exited $?"
+tag_sha >/dev/null && fail "the dry run pushed the tag v$VERSION"
+grep -qs "^release create" "$STATE/gh.log" && fail "the dry run published v$VERSION"
+local_run || fail "ship-local.sh exited $?"
+[[ "$(tag_sha)" == "$SHA" ]] || fail "ship-local.sh did not tag $SHA"
+grep -q "^release create v$VERSION dist/Clubmate-$VERSION.dmg dist/appcast.xml dist/a.delta " "$STATE/gh.log" || fail "ship-local.sh did not publish the dmg, the appcast and the delta"
+grep -q "^workflow run" "$STATE/gh.log" && fail "ship-local.sh started a GitHub workflow"
+grep -q -- "--kind done .*v$VERSION published" "$STATE/notify.log" || fail "no done notification from ship-local.sh"
+echo "ok: ship-local.sh publishes the tip of origin/main without GitHub's runners, and a dry run publishes nothing"
+
+for case in "tests-fail:go failed" "no-ticket:app failed" "create-fails:publishing v$VERSION failed; tag deleted"; do
+  local_setup "local-${case%%:*}" "exit 1"
+  touch "$STATE/${case%%:*}"
+  local_run && fail "ship-local.sh succeeded with ${case%%:*}"
+  tag_sha >/dev/null && fail "ship-local.sh left the tag v$VERSION on origin (${case%%:*})"
+  grep -q -- "--kind stuck .*${case#*:}" "$STATE/notify.log" || fail "no stuck notification (${case%%:*})"
+done
+echo "ok: a failed test, a dmg without Apple's ticket and a failed publish leave no release and no tag"

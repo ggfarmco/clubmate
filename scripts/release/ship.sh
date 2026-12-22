@@ -9,19 +9,10 @@ fi
 VERSION="$1"
 SHA="$2"
 WS="$3"
-REPO=ggfarmco/clubmate
-CM="${SHIP_CLUBMATE:-/Applications/Clubmate.app/Contents/Resources/bin/clubmate}"
-GH="${SHIP_GH:-gh}"
 POLL="${SHIP_POLL_SECONDS:-10}"
-ACCOUNT="${SHIP_GH_ACCOUNT:-0xnorimori}"
 export PATH="/opt/homebrew/bin:$PATH"
 cd "$(dirname "$0")/../.." || exit 1
-
-notify() {
-  local kind="$1"
-  shift
-  env -i HOME="$HOME" PATH=/usr/bin:/bin "$CM" notify --workspace "$WS" --kind "$kind" --title "Clubmate release v$VERSION" "$*"
-}
+source scripts/release/common.sh
 
 stuck() {
   echo "STUCK: $*"
@@ -60,7 +51,7 @@ run_of() {
 }
 
 ci_state() {
-  "$GH" run list -R "$REPO" --workflow ci.yml --event push --limit 50 --json databaseId,headSha,status,conclusion -q "map(select(.headSha == \"$SHA\"))[0] | select(.) | \"\\(.databaseId) \\(.status) \\(.conclusion)\""
+  "$GH" run list -R "$REPO" --workflow ci.yml --event schedule --limit 50 --json databaseId,headSha,status,conclusion -q "map(select(.headSha == \"$SHA\"))[0] | select(.) | \"\\(.databaseId) \\(.status) \\(.conclusion)\""
 }
 
 check_ci() {
@@ -75,7 +66,7 @@ check_ci() {
     case "$status $conclusion" in
       " " | pending* | waiting* | requested* | "completed cancelled")
         DISPATCH=1
-        echo "no running ci run on main for $SHA (${status:-none} ${conclusion}); the tag gets its own ci run"
+        echo "no nightly ci run of $SHA (${status:-none} ${conclusion}); the tag gets its own ci run"
         CI_RUN=""
         return
         ;;
@@ -96,14 +87,7 @@ drop_tag() {
 }
 
 echo "=== $(date) ship v$VERSION on $SHA"
-if [[ -z "${GH_TOKEN:-}" ]]; then
-  if GH_TOKEN="$("$GH" auth token --user "$ACCOUNT" 2>/dev/null)" && [[ -n "$GH_TOKEN" ]]; then
-    export GH_TOKEN
-  else
-    unset GH_TOKEN
-    echo "gh has no account $ACCOUNT; using its active account, which may have no right to rerun, start or cancel runs"
-  fi
-fi
+use_ship_account
 check_ci
 [[ -n "$CI_RUN" ]] && echo "ci run $CI_RUN"
 
@@ -123,15 +107,13 @@ if ! git push -q origin "v$VERSION"; then
   stuck "tag push failed; local tag v$VERSION deleted; if origin has v$VERSION anyway, check it with git ls-remote --tags origin v$VERSION"
 fi
 TAGGED=1
-DISPATCH_FAILED=0
-[[ -n "$DISPATCH" ]] && { "$GH" workflow run ci.yml -R "$REPO" --ref "v$VERSION" || DISPATCH_FAILED=1; }
+for workflow in ${DISPATCH:+ci.yml} release.yml; do
+  "$GH" workflow run "$workflow" -R "$REPO" --ref "v$VERSION" && continue
+  drop_tag || stuck "starting $workflow on v$VERSION failed and deleting the tag failed; delete it by hand"
+  stuck "starting $workflow on v$VERSION failed; tag v$VERSION deleted"
+done
 
 RUN="$(run_of "${BEFORE:-0}" "$SHA" --workflow release.yml --branch "v$VERSION")"
-if ((DISPATCH_FAILED)); then
-  [[ -n "$RUN" ]] && { "$GH" run cancel "$RUN" -R "$REPO" || echo "cancelling release run $RUN failed"; }
-  drop_tag || stuck "starting a ci run on v$VERSION failed and deleting the tag failed; check the release run and the tag by hand"
-  stuck "starting a ci run on v$VERSION failed; release run ${RUN:-none} cancelled, tag v$VERSION deleted"
-fi
 [[ -n "$RUN" ]] || stuck "no release run for v$VERSION newer than ${BEFORE:-none}; tag v$VERSION left in place"
 echo "release run $RUN"
 reruns=0

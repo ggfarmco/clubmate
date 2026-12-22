@@ -19,7 +19,7 @@ unacquired() {
 
 ci_rows() {
   local event
-  for event in push workflow_dispatch; do
+  for event in schedule workflow_dispatch; do
     "$GH" run list --workflow ci.yml --event "$event" --limit 50 --json databaseId,headSha,status,conclusion -q "map(select(.headSha == \"$SHA\"))[] | \"\\(.databaseId) \\(.status) \\(.conclusion)\""
   done
 }

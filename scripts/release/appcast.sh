@@ -30,11 +30,12 @@ if [[ -n "$DELTAS" && ! -f "$DELTAS" ]]; then
   echo "error: $DELTAS not found" >&2
   exit 1
 fi
-if [[ -z "${SPARKLE_PRIVATE_KEY:-}" ]]; then
-  echo "error: SPARKLE_PRIVATE_KEY is not set" >&2
+KEY_ACCOUNT="${SPARKLE_KEY_ACCOUNT:-}"
+if [[ -z "${SPARKLE_PRIVATE_KEY:-}" && -z "$KEY_ACCOUNT" ]]; then
+  echo "error: set SPARKLE_PRIVATE_KEY or SPARKLE_KEY_ACCOUNT (a Keychain account)" >&2
   exit 1
 fi
-declare +x PRIVATE_KEY="$SPARKLE_PRIVATE_KEY"
+declare +x PRIVATE_KEY="${SPARKLE_PRIVATE_KEY:-}"
 unset SPARKLE_PRIVATE_KEY
 
 html_escape() {
@@ -53,7 +54,11 @@ notes_html() {
 SIGN_UPDATE="$(sparkle_bin)/sign_update"
 sign() {
   local signature
-  signature="$(printf '%s' "$PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - -p "$1")"
+  if [[ -n "$KEY_ACCOUNT" ]]; then
+    signature="$("$SIGN_UPDATE" --account "$KEY_ACCOUNT" -p "$1")"
+  else
+    signature="$(printf '%s' "$PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - -p "$1")"
+  fi
   if [[ -z "$signature" ]]; then
     echo "error: sign_update produced no signature for $1" >&2
     exit 1
