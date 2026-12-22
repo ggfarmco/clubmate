@@ -345,6 +345,9 @@ func (p *agentProc) Request(ctx context.Context, id, method string, params json.
 	if err := json.Unmarshal(params, &req); err != nil {
 		return nil, &acp.Error{Code: -32602, Message: err.Error()}
 	}
+	if out, refused := s.refuseDiscussed(req); refused {
+		return acp.RequestPermissionResponse{Outcome: out}, nil
+	}
 	if s.holdCall != nil {
 		if out, held := s.holdCall(ctx, p, id, req); held {
 			return acp.RequestPermissionResponse{Outcome: out}, nil
@@ -353,6 +356,9 @@ func (p *agentProc) Request(ctx context.Context, id, method string, params json.
 	if s.snapshot().Night != "" {
 		s.noteRefused()
 		return acp.RequestPermissionResponse{Outcome: nightOutcome(req.Options)}, nil
+	}
+	if out, allowed := s.allowDiscussed(id, req); allowed {
+		return acp.RequestPermissionResponse{Outcome: out}, nil
 	}
 	return acp.RequestPermissionResponse{Outcome: s.requestPermission(ctx, p, id, params)}, nil
 }

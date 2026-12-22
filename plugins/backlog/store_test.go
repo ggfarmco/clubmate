@@ -125,7 +125,7 @@ func TestSinceReadsStorageOnceUntilAWrite(t *testing.T) {
 
 func TestListSinceKeepsCachedOwners(t *testing.T) {
 	s := &store{h: &countingKV{data: map[string][]byte{}}}
-	b := &backlog{store: s}
+	b := &backlog{boards: map[string]*boardState{}, store: s}
 	_, _, err := s.add(t.Context(), "ws", Task{Title: "a", Description: "d"})
 	require.NoError(t, err)
 	_, err = s.snapshot(t.Context(), "ws")
@@ -194,4 +194,18 @@ func TestTrackerSaveFailureKeepsTheWrite(t *testing.T) {
 	got, err := s.since(t.Context(), "ws", before.Cursor)
 	require.NoError(t, err)
 	assert.Equal(t, []any{false, "b"}, []any{got.Delta, got.Tasks[0].Title})
+}
+
+func TestATaskThatIsStartingCannotBeClaimed(t *testing.T) {
+	s := &store{h: &countingKV{data: map[string][]byte{}}}
+	b := &backlog{boards: map[string]*boardState{}, store: s, live: &sessions{}}
+	tk, _, err := s.add(t.Context(), "ws", Task{Title: "a", Status: statusTodo})
+	require.NoError(t, err)
+	_, release, err := s.reserve(t.Context(), "ws", tk.ID, "", func(*Task) error { return nil })
+	require.NoError(t, err)
+	defer release()
+
+	_, err = b.claimCmd(t.Context(), pluginsdk.CommandRun{WorkspaceID: "ws", Agent: true}, commandArgs{ID: tk.ID, Owner: "codex-1"})
+
+	assert.ErrorContains(t, err, "already getting an agent or a card")
 }

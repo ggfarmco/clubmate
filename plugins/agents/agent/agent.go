@@ -127,6 +127,8 @@ type Sandboxed interface{ Sandboxed() }
 
 type StopsOnRefusal interface{ StopsOnRefusal() }
 
+type Discusser interface{ DiscussMode() string }
+
 type Availability interface {
 	Unavailable(env []string) string
 }
@@ -211,7 +213,8 @@ func Can(a Agent) agentsapi.Can {
 	_, context := a.(ContextReader)
 	_, usage := a.(Usage)
 	_, aside := a.(Asides)
-	return agentsapi.Can{CallGates: gates, Slots: slots, Advisor: advisor, Context: context, Usage: usage, Aside: aside, Finish: true}
+	_, discuss := a.(Discusser)
+	return agentsapi.Can{CallGates: gates, Slots: slots, Advisor: advisor, Context: context, Usage: usage, Aside: aside, Discuss: discuss, Finish: true}
 }
 
 func DropEnv(env []string, names ...string) []string {

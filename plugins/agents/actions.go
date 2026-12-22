@@ -492,7 +492,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 }
 
 func userAction(ev pluginsdk.UIEvent) bool {
-	return isFolderAction(ev.Action) || ev.Slot == settingsSlot || ev.Slot == gatesSidebarSlot || ev.Slot == gatesMainSlot || isGateSheetAction(ev.Action) || isOpenAction(ev.Action) || isChatAction(ev) || slices.Contains(userActions, ev.Action)
+	return isFolderAction(ev.Action) || ev.Slot == settingsSlot || ev.Slot == gatesSidebarSlot || ev.Slot == gatesMainSlot || isGateSheetAction(ev.Action) || isOpenAction(ev.Action) || isDiscussAction(ev.Action) || isChatAction(ev) || slices.Contains(userActions, ev.Action)
 }
 
 func itemID(ev pluginsdk.UIEvent) (string, error) {
@@ -524,6 +524,9 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 	}
 	if isReposAction(ev.Action) {
 		return a.reposAct(ctx, ev, s, st, node)
+	}
+	if isDiscussAction(ev.Action) {
+		return a.discussAct(ctx, ev, s, st)
 	}
 	switch ev.Action {
 	case actSend:

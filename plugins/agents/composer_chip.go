@@ -100,7 +100,10 @@ func composerChip(sc screen) []sdui.ComposerChipPart {
 	d := sc.Defaults
 	label := agentLabel(rec.Agent)
 	out := []sdui.ComposerChipPart{{Text: label, Title: agentTitle, Help: agentHelp}}
-	if !rec.isAside() && rec.Mode != "" {
+	switch {
+	case rec.discusses():
+		out = append(out, sdui.ComposerChipPart{Text: discussWord, Title: discussTitle, Help: fmt.Sprintf(discussHelp, rec.Discuss.Task)})
+	case !rec.isAside() && rec.Mode != "":
 		out = append(out, sdui.ComposerChipPart{Text: modeWord(rec.Agent, rec.Mode, v.Modes), Title: modeTitle, Menu: sdui.ChipMenuMode, Help: modeHelp, NonDefault: d.Mode != "" && d.Mode != rec.Mode})
 	}
 	var model, words []string
@@ -193,7 +196,7 @@ func setWord(o acp.SessionConfigOption, cur, stored string) string {
 }
 
 func finishes(rec record) bool {
-	return agent.Can(agentOf(rec)).Finish && rec.ParentSession == ""
+	return agent.Can(agentOf(rec)).Finish && rec.ParentSession == "" && !rec.discusses()
 }
 
 func messaged(sc screen) bool {

@@ -269,11 +269,14 @@ public enum TreeKeys {
 public enum MenuEntryKey: Equatable, Sendable {
     case plain(Character)
     case commandDelete
+    case commandReturn
 
     public init?(_ key: String?) {
         guard let key else { return nil }
         if key == "cmd+delete" {
             self = .commandDelete
+        } else if key == "cmd+return" {
+            self = .commandReturn
         } else if key.count == 1, let first = key.first {
             self = .plain(first)
         } else {

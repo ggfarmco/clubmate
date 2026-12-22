@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
-	"clubmate/pkg/cmdid"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 const devAgent Address = "agent:fa_dev"
@@ -93,10 +93,10 @@ func TestLandedMovesTheCardToDoneAndClosesItsTask(t *testing.T) {
 	testutil.Eventually(t, func() bool { return len(published(e.a, topicCardDone)) == 1 }, waitFor)
 	done := published(e.a, topicCardDone)
 	assert.JSONEq(t, `{"workspace":"w","card":"`+c.ID+`","board":"`+c.Board+`","commit":"abc123def4567890","wontDo":false}`, string(done[0]))
-	testutil.Eventually(t, func() bool { return len(e.host.sentTo(cmdid.BacklogDone)) == 1 }, waitFor)
-	args := e.host.sentTo(cmdid.BacklogDone)[0].Args.(map[string]any)
-	assert.Equal(t, 12, args["id"])
-	assert.Equal(t, "Done on board Dev as #"+itoa(got.Number)+", abc123def", args["note"])
+	sent := e.synced(func(c backlogapi.Card) bool { return c.Ended != "" })
+	assert.Equal(t, 12, sent.Task)
+	assert.Equal(t, backlogapi.WhyDone, sent.Ended)
+	assert.Equal(t, "abc123def", sent.Commit)
 	require.NoError(t, e.a.tl.load(t.Context(), testWS, c.ID))
 	texts := []string{}
 	for _, en := range e.a.tl.list(testWS, c.ID, 0, 10) {

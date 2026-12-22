@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
-	"clubmate/pkg/cmdid"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 func newMorningApp(t *testing.T, clk *clock) (*app, *fakeHost) {
@@ -245,7 +245,8 @@ func TestBrokenActions(t *testing.T) {
 			done := published(a, topicCardDone)
 			require.Len(t, done, 1)
 			assert.Contains(t, string(done[0]), `"wontDo":true`)
-			require.Len(t, host.sentTo(cmdid.BacklogClose), 1)
+			b, _ := a.store.board(testWS, c.Board)
+			assert.Equal(t, backlogapi.WhyWontDo, a.backlogCard(testWS, b, c).Ended)
 		}},
 	}
 	for _, tt := range tests {

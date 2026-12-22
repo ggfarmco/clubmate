@@ -185,6 +185,7 @@ type gateMark struct {
 	State  string     `json:"state"`
 	Round  int        `json:"round,omitempty"`
 	Reason string     `json:"reason,omitempty"`
+	Word   string     `json:"word,omitempty"`
 	Holds  []callMark `json:"holds,omitempty"`
 }
 

@@ -42,10 +42,23 @@ type task struct {
 		Why     string `json:"why"`
 		Failure string `json:"failure"`
 	} `json:"owners"`
-	ClaimedBy       string `json:"claimedBy"`
-	ClaimedFrom     string `json:"claimedFrom"`
-	LastClaimedBy   string `json:"lastClaimedBy"`
-	Note            string `json:"note"`
+	ClaimedBy     string `json:"claimedBy"`
+	ClaimedFrom   string `json:"claimedFrom"`
+	LastClaimedBy string `json:"lastClaimedBy"`
+	Note          string `json:"note"`
+	Card          string `json:"card"`
+	Board         *struct {
+		Card  string `json:"card"`
+		State string `json:"state"`
+	} `json:"board"`
+	Session    string `json:"session"`
+	Next       string `json:"next"`
+	Discussion *struct {
+		Session  string    `json:"session"`
+		Agent    string    `json:"agent"`
+		Updated  time.Time `json:"updated"`
+		NeedsYou bool      `json:"needsYou"`
+	} `json:"discussion"`
 	DescriptionHTML string `json:"descriptionHtml"`
 	Primary         *struct {
 		Action  string `json:"action"`
@@ -216,41 +229,28 @@ func TestCloseAsWontDo(t *testing.T) {
 	assert.Equal(t, "todo", reopened.Status)
 }
 
-func TestReasonClosesOnlyTheTaskItsFormIsDrawnFor(t *testing.T) {
+func TestAFormOpenedFromTheRowBelongsToItsTask(t *testing.T) {
 	e := newEnv(t)
 	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.p}, nil))
 	s, x := e.add("S", nil), e.add("X", nil)
-	e.h.Event(t, e.p, "backlog.sidebar", "tasks", "closeOpen", strconv.Itoa(s.ID))
-	e.h.Event(t, e.p, "backlog.main", "reasonText", "close", "")
-	e.slotHas("backlog.main", `"error":"Reason must not be empty"`)
-	e.h.Event(t, e.p, "backlog.sidebar", "tasks", "closeOpen", strconv.Itoa(x.ID))
+	open := func(id int, want bool) {
+		e.h.WaitSlot(t, e.p, "backlog.main", func(n sdui.Node) bool {
+			_, shown := nodeByID(n, "task-"+strconv.Itoa(id))
+			b, ok := nodeByID(n, "wont-do")
+			return shown && ok && (b.Props["open"] == true) == want
+		})
+	}
+	e.h.Event(t, e.p, "backlog.sidebar", "tasks", "openWay.wont-do", strconv.Itoa(s.ID))
+	open(s.ID, true)
+	e.must(e.user("backlog.reveal", map[string]any{"id": x.ID}))
+	open(x.ID, false)
 	e.must(e.user("backlog.reveal", map[string]any{"id": s.ID}))
-	e.h.WaitSlot(t, e.p, "backlog.main", func(n sdui.Node) bool {
-		_, shown := nodeByID(n, "task-"+strconv.Itoa(s.ID))
-		_, form := nodeByID(n, "reasonText")
-		return shown && !form
-	})
-
-	e.h.Event(t, e.p, "backlog.main", "reasonText", "close", "dup")
-
-	testutil.Never(t, func() bool { return len(e.listIDs(map[string]any{"status": "wont_do"})) > 0 }, 300*time.Millisecond)
-}
-
-func TestReasonFieldClosesWhenTheSelectionMovesAway(t *testing.T) {
-	e := newEnv(t)
-	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.p}, nil))
-	s, x := e.add("S", nil), e.add("X", nil)
-	e.h.Event(t, e.p, "backlog.sidebar", "tasks", "closeOpen", strconv.Itoa(s.ID))
-	e.slotHas("backlog.main", `"id":"reasonText"`)
+	open(s.ID, false)
 
 	e.must(e.user("backlog.reveal", map[string]any{"id": x.ID}))
-	e.must(e.user("backlog.reveal", map[string]any{"id": s.ID}))
+	e.h.Event(t, e.p, "backlog.main", "wont-do-"+strconv.Itoa(s.ID), "wont-do."+strconv.Itoa(s.ID), map[string]any{"reasonText": "dup"})
 
-	e.h.WaitSlot(t, e.p, "backlog.main", func(n sdui.Node) bool {
-		_, shown := nodeByID(n, "task-"+strconv.Itoa(s.ID))
-		_, form := nodeByID(n, "reasonText")
-		return shown && !form
-	})
+	testutil.Eventually(t, func() bool { return slices.Equal(e.listIDs(map[string]any{"status": "wont_do"}), []int{s.ID}) }, 10*time.Second)
 }
 
 func TestClosingAClosedTaskChangesNothing(t *testing.T) {
@@ -415,7 +415,7 @@ func (e env) saveAction(note string) string {
 		field, ok := nodeByID(form, "note")
 		value, _ := field.Props["value"].(string)
 		action, _ = form.Props["action"].(string)
-		return ok && value == note
+		return (ok || note == "") && value == note
 	})
 	return action
 }
@@ -636,16 +636,14 @@ func TestAgentUIEventsDontChangeTasks(t *testing.T) {
 	tk := e.add("Work", map[string]any{"links": []map[string]any{{"kind": "relates", "task": other.ID}}, "attachments": []map[string]string{{"kind": "url", "ref": "https://example.com"}}})
 	e.must(e.agent("agt_live", "backlog.claim", map[string]any{"id": tk.ID}))
 	e.h.Event(t, e.p, "backlog.sidebar", "tasks", "select", strconv.Itoa(tk.ID))
-	e.slotHas("backlog.main", `"id":"takeback"`)
+	e.slotHas("backlog.main", `"id":"take-back"`)
 
-	for _, ev := range []struct {
+	type uiEvent struct {
 		slot, node, action string
 		value              any
-	}{
-		{"backlog.main", "start", "start", nil},
-		{"backlog.main", "takeback", "takeback", nil},
-		{"backlog.main", "release", "release", nil},
-		{"backlog.main", "done", "done", nil},
+	}
+	id := strconv.Itoa(tk.ID)
+	events := []uiEvent{
 		{"backlog.sidebar", "tasks", "status.not-now", strconv.Itoa(tk.ID)},
 		{"backlog.sidebar", "tasks", "priority.high", strconv.Itoa(tk.ID)},
 		{"backlog.main", "edit", "save." + strconv.Itoa(tk.ID), map[string]string{"title": "Changed"}},
@@ -655,8 +653,12 @@ func TestAgentUIEventsDontChangeTasks(t *testing.T) {
 		{"backlog.main", "links", "unlink", strconv.Itoa(other.ID)},
 		{"backlog.main", "attachments", "detach", "0"},
 		{"backlog.main", "attachments", "select", "0"},
-		{"backlog.main", "reasonText", "close", "obsolete"},
-	} {
+		{"backlog.main", "send", "pickBoard." + id, "fb_1"},
+	}
+	for _, way := range []string{"start", "discuss", "send", "open-discussion", "end-discussion", "work-here", "keep", "open-card", "return", "open-session", "take-back", "release", "done", "wont-do", "delete"} {
+		events = append(events, uiEvent{"backlog.main", way, way + "." + id, map[string]string{"reasonText": "obsolete"}}, uiEvent{"backlog.sidebar", "tasks", way, id}, uiEvent{"backlog.sidebar", "tasks", "openWay." + way, id})
+	}
+	for _, ev := range events {
 		params := map[string]any{"workspaceId": e.p, "slot": ev.slot, "nodeId": ev.node, "action": ev.action, "value": ev.value, "agent": true}
 		assert.Error(t, e.h.Client(t).Call(t.Context(), "ui.event", params, nil), ev.action)
 	}

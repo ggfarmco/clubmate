@@ -85,14 +85,14 @@ func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool
 	if gf := rec.GateFor; gf != nil {
 		return []acp.ContentBlock{{Type: "text", Text: gf.policy()}}, policyTold{}
 	}
-	out := []acp.ContentBlock{{Type: "text", Text: a.finishText(ctx, rec)}}
+	out := []acp.ContentBlock{{Type: "text", Text: a.modeText(ctx, rec)}}
 	if len(a.children(rec.ID)) > 0 {
 		out = append(out, acp.ContentBlock{Type: "text", Text: orchestratorText})
 	}
 	if rec.Task != nil {
 		out = append(out, acp.ContentBlock{Type: "text", Text: orchestratorTaskText})
 	}
-	if a.effectiveAFK(rec) {
+	if a.effectiveAFK(rec) && !rec.discusses() {
 		out = append(out, acp.ContentBlock{Type: "text", Text: afkTextFor(rec)})
 	}
 	if !rec.TitleSet && rec.TitleAsks < titleAsksMax {
@@ -117,6 +117,13 @@ func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool
 		out = append(out, acp.ContentBlock{Type: "text", Text: text})
 	}
 	return out, told
+}
+
+func (a *app) modeText(ctx context.Context, rec record) string {
+	if rec.discusses() {
+		return fmt.Sprintf(discussPolicy, rec.Discuss.Task)
+	}
+	return a.finishText(ctx, rec)
 }
 
 func (a *app) finishText(ctx context.Context, rec record) string {

@@ -76,6 +76,9 @@ type puller struct {
 	dots      map[string]int
 	answering map[string]bool
 	fails     map[string]int
+	synced    map[string]syncState
+	epoch     int64
+	seq       int64
 }
 
 func (a *app) startWork() {
@@ -95,6 +98,8 @@ func (a *app) startWork() {
 
 		answering: map[string]bool{},
 		fails:     map[string]int{},
+		synced:    map[string]syncState{},
+		epoch:     time.Now().UnixNano(),
 	}
 }
 
@@ -616,7 +621,9 @@ func (a *app) pass(ctx context.Context, ws string) {
 	if err := a.landPass(ctx, ws); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: land %s: %v\n", ws, err)
 	}
+	a.stopEnded(ctx, ws)
 	a.sendNeeds(ctx, ws)
+	a.sendBacklog(ctx, ws)
 }
 
 func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
@@ -1020,7 +1027,9 @@ func (s *store) pastOfStep(ws, card, step string) (pastRun, bool) {
 
 func (s *store) setPastLocked(ctx context.Context, ws, card string, p pastRun) error {
 	s.mu.RLock()
-	runs := slices.DeleteFunc(slices.Clone(s.state[ws].past[card]), func(old pastRun) bool { return old.Run == p.Run || old.Step == p.Step })
+	runs := slices.DeleteFunc(slices.Clone(s.state[ws].past[card]), func(old pastRun) bool {
+		return old.Run == p.Run || old.Step == p.Step && (old.Ended || old.Agent == p.Agent)
+	})
 	s.mu.RUnlock()
 	runs = append(runs, p)
 	if err := s.h.StorageSet(ctx, pastKey(ws, card), runs); err != nil {

@@ -83,8 +83,24 @@ func TestBacklogNewTaskFromPlusAndCmdN(t *testing.T) {
 	assert.Equal(t, []string{"monitor", "monitor"}, in.key("s", "p"), "s and p open the Status and Priority menus")
 	in.key("e")
 	in.eventually("e edits the description", func() bool { return in.snapshot().main().has("description") })
+	in.eventually("the description takes the keys", func() bool { return keyFocus() == "description" })
+	in.key("d")
+	var task struct {
+		Status      string `json:"status"`
+		Description string `json:"description"`
+	}
+	in.eventually("a letter goes to the end of the text", func() bool {
+		in.json(&task, "command", "run", "backlog.get", "id=1")
+		return task.Description == "Bodyd"
+	})
+	assert.Equal(t, "todo", task.Status)
+	in.key("esc")
+	in.eventually("esc leaves the text", func() bool { return keyFocus() != "description" })
+	in.key("e")
+	in.eventually("e shows the description as a page", func() bool { return !in.snapshot().main().has("description") })
+	in.focusPlugin("backlog", "backlog.sidebar")
 	in.key("cmd+n")
-	in.eventually("cmd+n opens the field again", func() bool { return keyFocus() == "title" })
+	in.eventually("cmd+n in the list opens the field again", func() bool { return keyFocus() == "title" })
 }
 
 func TestBacklogNewTaskTextStaysInBacklogWhenTheSectionSwitches(t *testing.T) {
@@ -208,19 +224,59 @@ func TestBacklogWontDo(t *testing.T) {
 	}
 
 	in.pointer("click", "tasks#1")
-	in.eventually("task 1 shows Won't do", func() bool { return in.snapshot().main().has("closeOpen") })
+	in.eventually("task 1 shows Won't do", func() bool { return in.snapshot().main().has("wont-do") })
 	in.key("w")
 	in.eventually("w opens the reason field with the cursor in it", func() bool { return keyFocus() == "reasonText" })
 	in.key("o", "l", "d", "return")
 	in.eventually("return closes the task with the reason", func() bool { return status("1") == "wont_do Won't do: old" })
-	in.eventually("the field and the button go", func() bool {
-		w := in.snapshot().main()
-		return !w.has("reasonText") && !w.has("closeOpen")
+	in.eventually("the popover and the button go", func() bool {
+		s := in.snapshot()
+		return s.kind("popover") == nil && !s.main().has("wont-do")
 	})
 
 	in.pointer("menu", "tasks#2", "Won't Do…", "--context")
 	in.eventually("the row menu opens the field on that task", func() bool { return keyFocus() == "reasonText" })
-	in.pointer("click", "closeCancel")
-	in.eventually("cancel closes the field", func() bool { return !in.snapshot().main().has("reasonText") })
+	in.pointer("click", "wont-do-2-cancel")
+	in.eventually("cancel closes the popover", func() bool { return in.snapshot().kind("popover") == nil })
 	assert.Equal(t, "todo ", status("2"))
+}
+
+func TestBacklogDiscussFromTheKeys(t *testing.T) {
+	in := start(t, "macui-bdisc", "")
+	in.cm("command", "run", "backlog.add", "title=First", "status=todo")
+	in.focusPlugin("backlog", "backlog.sidebar")
+	in.eventually("the task is listed", func() bool { return in.snapshot().main().has("tasks#1") })
+	in.pointer("click", "tasks#1")
+	in.eventually("the task opens", func() bool { return in.snapshot().main().has("discuss") })
+	discussed := func() string {
+		var tk struct {
+			Status     string `json:"status"`
+			Discussion *struct {
+				Session string `json:"session"`
+			} `json:"discussion"`
+		}
+		in.json(&tk, "command", "run", "backlog.get", "id=1")
+		if tk.Discussion == nil {
+			return tk.Status
+		}
+		return tk.Status + " " + tk.Discussion.Session
+	}
+
+	in.key("t")
+	in.eventually("t opens the form with the cursor in it", func() bool {
+		w := in.snapshot().key()
+		return w != nil && w.Focus == "talkPrompt"
+	})
+	in.key("h", "i", "return")
+	in.eventually("return starts the discussion", func() bool { return strings.HasPrefix(discussed(), "todo agt_") })
+	in.focusPlugin("backlog", "backlog.sidebar")
+	in.eventually("the page offers the discussion", func() bool {
+		w := in.snapshot().main()
+		return w.has("open-discussion") && !w.has("start")
+	})
+	in.key("x")
+	in.eventually("x asks first", func() bool { return in.snapshot().kind("popover") != nil })
+	in.key("return")
+	in.eventually("return ends the discussion", func() bool { return discussed() == "todo" })
+	in.eventually("the page offers an agent again", func() bool { return in.snapshot().main().has("start") })
 }

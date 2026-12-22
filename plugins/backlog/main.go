@@ -22,6 +22,7 @@ type liveness interface {
 	drop(workspaceID string)
 	stale(ctx context.Context, workspaceID, owner string) bool
 	ancestor(ctx context.Context, workspaceID, ancestor, owner string) bool
+	all(ctx context.Context, workspaceID string) (map[string]agentSession, bool)
 	session(ctx context.Context, workspaceID, id string) (agentSession, bool)
 	maybeSession(ctx context.Context, workspaceID, id string) bool
 }
@@ -34,6 +35,8 @@ type backlog struct {
 	ui      map[string]*workspaceUI
 	present map[string]bool
 	renders coalesce.Keyed
+	boards  map[string]*boardState
+	owed    map[string]bool
 }
 
 type changedEvent struct {
@@ -42,8 +45,12 @@ type changedEvent struct {
 	Kind      string `json:"kind"`
 }
 
+func newBacklog() *backlog {
+	return &backlog{store: &store{}, ui: map[string]*workspaceUI{}, present: map[string]bool{}, boards: map[string]*boardState{}, owed: map[string]bool{}}
+}
+
 func main() {
-	b := &backlog{store: &store{}, ui: map[string]*workspaceUI{}, present: map[string]bool{}}
+	b := newBacklog()
 	pluginsdk.Main(pluginsdk.Plugin{Init: b.init, Command: b.command, BusEvent: b.busEvent, UIEvent: b.uiEvent})
 }
 
@@ -55,15 +62,12 @@ func (b *backlog) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err != nil {
 		return err
 	}
-	if _, err = h.Subscribe(ctx, "workspace.*", ready.Seq); err != nil {
-		return err
+	for _, topic := range []string{"workspace.*", "agents.*", "ui.*", pluginChangedTopic} {
+		if _, err = h.Subscribe(ctx, topic, ready.Seq); err != nil {
+			return err
+		}
 	}
-	if _, err = h.Subscribe(ctx, "agents.*", ready.Seq); err != nil {
-		return err
-	}
-	if _, err = h.Subscribe(ctx, "ui.*", ready.Seq); err != nil {
-		return err
-	}
+	go b.reconcileAllTalks(ctx)
 	return b.loadPresence(ctx)
 }
 
@@ -76,6 +80,10 @@ func (b *backlog) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev 
 		b.presenceEvent(ctx, ev)
 		return
 	}
+	if ev.Topic == pluginChangedTopic {
+		b.pluginEvent(ctx, ev)
+		return
+	}
 	if ev.Topic != contract.TopicWorkspaceDeleted {
 		return
 	}
@@ -86,12 +94,16 @@ func (b *backlog) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev 
 	}
 	b.live.drop(p.Workspace)
 	b.dropUI(p.Workspace)
+	b.mu.Lock()
+	delete(b.boards, p.Workspace)
+	b.mu.Unlock()
 	logError("drop "+p.Workspace, b.store.dropWorkspace(ctx, p.Workspace))
 }
 
 func (b *backlog) agentsEvent(ctx context.Context, ev pluginsdk.Event) {
 	if ev.Topic == agentsapi.TopicReady {
 		b.live.invalidateAll()
+		b.reconcileAllTalks(ctx)
 		for _, id := range b.presentIDs() {
 			b.redraw(ctx, id)
 		}
@@ -116,6 +128,9 @@ func (b *backlog) agentsEvent(ctx context.Context, ev pluginsdk.Event) {
 	case p.Kind == agentsapi.ChangeStatus:
 		b.sessionStatus(ctx, p.Workspace, p.Session, p.Status)
 	}
+	if p.Session != "" {
+		b.followTalk(ctx, p.Workspace, p.Session)
+	}
 	b.redraw(ctx, p.Workspace)
 }
 
@@ -124,9 +139,13 @@ func (b *backlog) redraw(ctx context.Context, workspaceID string) {
 }
 
 func (b *backlog) changed(ctx context.Context, workspaceID string, id int, kind string) {
+	b.publishChange(ctx, workspaceID, id, kind)
+	b.render(ctx, workspaceID)
+}
+
+func (b *backlog) publishChange(ctx context.Context, workspaceID string, id int, kind string) {
 	_, err := b.h.Publish(ctx, changedTopic, changedEvent{Workspace: workspaceID, ID: id, Kind: kind})
 	logError("publish "+changedTopic, err)
-	b.render(ctx, workspaceID)
 }
 
 func logError(what string, err error) {

@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 const (
@@ -114,6 +114,11 @@ func moveCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args mov
 		return nil, err
 	}
 	history := a.tl.list(ws, args.Card, 0, a.tl.count(ws, args.Card))
+	if old, _ := a.store.card(ws, args.Card); old.State == stateWontDo {
+		if err := a.mayReopen(ctx, ws, old); err != nil {
+			return nil, err
+		}
+	}
 	now := a.now()
 	var entries []Entry
 	c, _, err := a.store.mutateGate(ctx, ws, args.Card, func(c *Card, put func(Request) Request) error {
@@ -145,8 +150,12 @@ func moveCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args mov
 			c.Marks.SkippedByHand = &Skip{By: userLocal, At: now, Gate: skipped[0]}
 		}
 		a.dropGates(ws, *c, put, now, markMovedByHand)
+		was := final(*c)
 		enter(c, b, args.Step)
 		enterFinalByHand(c, b)
+		if was && !final(*c) {
+			reopened(c, now)
+		}
 		return nil
 	})
 	if err != nil {
@@ -184,20 +193,23 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, fmt.Errorf("invalid_params: priority must be from 0 to %d", maxPriority)
 	}
 	ws := cmd.WorkspaceID
-	wontDo := false
-	c, _, err := a.store.mutateGate(ctx, ws, args.Card, func(c *Card, put func(Request) Request) error {
-		if args.WontDo != nil {
-			switch {
-			case *args.WontDo && c.State == stateDone:
-				return errCardDone
-			case *args.WontDo && c.State != stateWontDo:
-				c.State = stateWontDo
-				c.Ask = ""
-				wontDo = true
-				a.dropGates(ws, *c, put, a.now(), markWontDo)
-			case !*args.WontDo && c.State == stateWontDo:
-				c.State = stateQueued
-			}
+	wontDo := args.WontDo != nil && *args.WontDo
+	back := args.WontDo != nil && !*args.WontDo
+	if old, _ := a.store.card(ws, args.Card); back {
+		if err := a.mayReopen(ctx, ws, old); err != nil {
+			return nil, err
+		}
+	}
+	now := a.now()
+	c, err := a.store.mutateCard(ctx, ws, args.Card, func(c *Card) error {
+		switch {
+		case wontDo && c.State == stateDone:
+			return errCardDone
+		case back && c.State == stateWontDo:
+			c.State = stateQueued
+			reopened(c, now)
+		default:
+			back = false
 		}
 		if args.Title != nil {
 			c.Title = title
@@ -213,13 +225,15 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
-	if wontDo {
-		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: markWontDo}}); err != nil {
+	switch {
+	case wontDo:
+		if err := a.endCard(ctx, ws, c.ID, Ended{Why: backlogapi.WhyWontDo, By: userLocal, At: now}, markWontDo); err != nil {
 			return nil, err
 		}
-		a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board, WontDo: true})
-		if err := a.closeTask(ctx, ws, c, "", true); err != nil {
-			fmt.Fprintf(os.Stderr, "factory: close the backlog task of card #%d: %v\n", c.Number, err)
+		c, _ = a.store.card(ws, c.ID)
+	case back:
+		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: markBroughtBack}}); err != nil {
+			return nil, err
 		}
 	}
 	return a.withColumn(ws, c), nil

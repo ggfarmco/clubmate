@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/delta"
 )
 
@@ -37,6 +38,7 @@ type taskPage struct {
 	Order   []int  `json:"order,omitempty"`
 	Cursor  string `json:"cursor"`
 	Delta   bool   `json:"delta"`
+	Boards  bool   `json:"boards,omitempty"`
 }
 
 var (
@@ -60,6 +62,10 @@ func trackerName(workspaceID string) string {
 
 func seqKey(workspaceID string) string {
 	return "seq/" + workspaceID
+}
+
+func endPrefix(workspaceID string) string {
+	return "end/" + workspaceID + "/"
 }
 
 func (s *store) lock(workspaceID string) func() {
@@ -106,7 +112,7 @@ func (s *store) reserve(ctx context.Context, workspaceID string, id int, seen st
 		return Task{}, nil, err
 	}
 	if _, busy := s.starting.Load(key); busy {
-		return Task{}, nil, fmt.Errorf("task #%d is already getting an agent", id)
+		return Task{}, nil, errBusy(id)
 	}
 	t, err := s.load(ctx, workspaceID, id)
 	if err != nil {
@@ -117,6 +123,42 @@ func (s *store) reserve(ctx context.Context, workspaceID string, id int, seen st
 	}
 	s.starting.Store(key, struct{}{})
 	return t, func() { s.starting.Delete(key) }, nil
+}
+
+func (s *store) busy(workspaceID string, id int) bool {
+	_, busy := s.starting.Load(taskKey(workspaceID, id))
+	return busy
+}
+
+func errBusy(id int) error {
+	return fmt.Errorf("task #%d is already getting an agent or a card; try again in a moment", id)
+}
+
+func (s *store) ends(ctx context.Context, workspaceID string) (map[string]backlogapi.End, error) {
+	keys, err := s.h.StorageList(ctx, endPrefix(workspaceID))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]backlogapi.End, len(keys))
+	for _, key := range keys {
+		var end backlogapi.End
+		ok, err := s.h.StorageGet(ctx, key, &end)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out[end.Card] = end
+		}
+	}
+	return out, nil
+}
+
+func (s *store) setEnd(ctx context.Context, workspaceID string, end backlogapi.End) error {
+	return s.h.StorageSet(ctx, endPrefix(workspaceID)+end.Card, end)
+}
+
+func (s *store) dropEnd(ctx context.Context, workspaceID, card string) error {
+	return s.h.StorageDelete(ctx, endPrefix(workspaceID)+card)
 }
 
 func (s *store) list(ctx context.Context, workspaceID string) ([]Task, error) {
@@ -364,5 +406,5 @@ func (s *store) dropWorkspace(ctx context.Context, workspaceID string) error {
 	defer s.lock(workspaceID)()
 	s.trackers.Delete(workspaceID)
 	s.cached.Delete(workspaceID)
-	return errors.Join(s.h.StorageDeletePrefix(ctx, taskPrefix(workspaceID)), s.h.StorageDelete(ctx, seqKey(workspaceID)), delta.Delete(ctx, s.h, trackerName(workspaceID)))
+	return errors.Join(s.h.StorageDeletePrefix(ctx, taskPrefix(workspaceID)), s.h.StorageDeletePrefix(ctx, endPrefix(workspaceID)), s.h.StorageDelete(ctx, seqKey(workspaceID)), delta.Delete(ctx, s.h, trackerName(workspaceID)))
 }

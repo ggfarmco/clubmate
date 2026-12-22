@@ -661,6 +661,12 @@ func (a *app) sessionParams(ctx context.Context, rec record) (agent.SessionParam
 	if can.CallGates {
 		dir = a.sessionHookDir(ctx, rec)
 	}
+	if dir != "" && rec.Discuss != nil {
+		if err := a.writeDiscussHook(ctx, rec.ID); err != nil {
+			logError("write the discussion hook", err)
+			dir = ""
+		}
+	}
 	if dir != "" && params.Meta != nil {
 		withHookPlugin(params.Meta, dir, toolHookPluginID)
 	}
@@ -1030,6 +1036,11 @@ func (a *app) changeGate(ctx context.Context, gateID string, change func([]gateC
 func (a *app) landGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, args landGateArgs) (any, error) {
 	if cmd.Via != gitPlugin {
 		return nil, errGitOnly
+	}
+	if s := a.session(args.Session); s != nil {
+		if err := s.snapshot().discussRefusal(); err != nil {
+			return landGateResult{State: queueStateRefuse, Text: err.Error()}, nil
+		}
 	}
 	turn, err := a.joinQueue(ctx, cmd.WorkspaceID, args)
 	if refused, ok := errors.AsType[queueRefused](err); ok {

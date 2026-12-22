@@ -188,24 +188,33 @@ func slotCLIBinary() string {
 }
 
 func (a *app) syncToolHooks(ctx context.Context) error {
+	talks := a.discussHookRepos(ctx)
 	a.hookMu.Lock()
 	defer a.hookMu.Unlock()
 	gates, known := a.knownGates(ctx)
-	return a.writeToolHooksLocked(gates, known)
+	return a.writeToolHooksLocked(gates, known, talks)
 }
 
 func (a *app) writeToolHooks(gates []gateConfig) error {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	talks := a.discussHookRepos(ctx)
 	a.hookMu.Lock()
 	defer a.hookMu.Unlock()
-	return a.writeToolHooksLocked(gates, true)
+	return a.writeToolHooksLocked(gates, true, talks)
 }
 
-func (a *app) writeToolHooksLocked(gates []gateConfig, known bool) error {
+func (a *app) writeToolHooksLocked(gates []gateConfig, known bool, talks map[string]hookRepo) error {
 	root := a.toolHooksRoot()
 	bin := toolHookBinary()
 	slot := a.slotHookEntry()
 	wrote := map[string]bool{a.askAllDir(): true, a.slotOnlyDir(): true}
 	errs := []error{writeToolHook(a.askAllDir(), bin, askAllRules, slot), writeSlotHook(a.slotOnlyDir(), slot)}
+	for id, repo := range talks {
+		if s := a.session(id); s != nil {
+			errs = append(errs, a.writeDiscussHookLocked(s.snapshot(), repo, gates, known))
+		}
+	}
 	if !known {
 		return errors.Join(errs...)
 	}
@@ -222,7 +231,7 @@ func (a *app) writeToolHooksLocked(gates []gateConfig, known bool) error {
 		errs = append(errs, err)
 	}
 	for _, e := range entries {
-		if dir := filepath.Join(root, e.Name()); e.IsDir() && !wrote[dir] {
+		if dir := filepath.Join(root, e.Name()); e.IsDir() && !wrote[dir] && !strings.HasPrefix(e.Name(), discussDirPrefix) {
 			errs = append(errs, writeJSON(filepath.Join(dir, toolHookRules), []toolgate.Rule{}))
 		}
 	}
@@ -384,6 +393,9 @@ func hookable(rec record) bool {
 func (a *app) toolHookDir(ctx context.Context, rec record) string {
 	if !hookable(rec) {
 		return ""
+	}
+	if rec.Discuss != nil {
+		return a.discussHookDir(rec)
 	}
 	gates, known := a.knownGates(ctx)
 	memRepos := a.memoryPathRepos(rec.Workspace)
@@ -763,8 +775,12 @@ func (a *app) sweepToolHooks(now time.Time) {
 		keep[toolHookPath(a.toolHooksRoot(), primary)] = true
 	}
 	for _, s := range a.allSessions() {
-		if _, live, dir, _ := s.hookView(); live && dir != "" {
+		rec, live, dir, _ := s.hookView()
+		if live && dir != "" {
 			keep[dir] = true
+		}
+		if rec.Discuss != nil && !rec.closed() {
+			keep[a.discussHookDir(rec)] = true
 		}
 	}
 	a.hookMu.Lock()

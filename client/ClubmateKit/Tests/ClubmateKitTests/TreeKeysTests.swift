@@ -168,6 +168,7 @@ final class TreeKeysTests: XCTestCase {
 
     func testMenuEntryKeys() {
         XCTAssertEqual(MenuEntryKey("cmd+delete"), .commandDelete)
+        XCTAssertEqual(MenuEntryKey("cmd+return"), .commandReturn)
         XCTAssertEqual(MenuEntryKey("c"), .plain("c"))
         XCTAssertNil(MenuEntryKey(nil))
     }

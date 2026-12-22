@@ -310,22 +310,30 @@ func (an asideAnchor) same(other asideAnchor) bool {
 }
 
 func (a *app) enterAsideMode(ctx context.Context, s *session, p *agentProc, agentID string, modes *acp.SessionModeState) error {
-	if modes != nil && modes.CurrentModeID == asideMode {
+	return a.enterMode(ctx, s, p, agentID, modes, asideMode, errNoPlanMode)
+}
+
+func (a *app) enterMode(ctx context.Context, s *session, p *agentProc, agentID string, modes *acp.SessionModeState, mode string, missing error) error {
+	if modes != nil && modes.CurrentModeID == mode {
 		return nil
 	}
-	err := errNoPlanMode
-	if modes != nil && slices.ContainsFunc(modes.AvailableModes, func(m acp.SessionMode) bool { return m.ID == asideMode }) {
-		err = a.sendMode(ctx, s, asideMode)
+	err := missing
+	if modes != nil && slices.ContainsFunc(modes.AvailableModes, func(m acp.SessionMode) bool { return m.ID == mode }) {
+		err = a.sendMode(ctx, s, mode)
 	}
 	if err == nil {
 		return nil
 	}
+	a.dropMode(s, p, agentID)
+	return err
+}
+
+func (a *app) dropMode(s *session, p *agentProc, agentID string) {
 	s.mu.Lock()
 	s.dropProcLocked()
 	s.mu.Unlock()
 	p.unregister(agentID)
 	a.dropAttached(p, agentID)
-	return err
 }
 
 type composerDraft struct {

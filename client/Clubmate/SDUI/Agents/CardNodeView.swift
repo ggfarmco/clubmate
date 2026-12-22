@@ -11,6 +11,7 @@ struct CardNodeView: View {
     @Environment(\.formHeader) private var header
     @Environment(\.sduiPage) private var page
     @Environment(\.sduiGutter) private var gutter
+    @Environment(\.formDocked) private var docked
 
     var body: some View {
         if node.bool("rows") == true {
@@ -39,7 +40,7 @@ struct CardNodeView: View {
         .background(RoundedRectangle(cornerRadius: theme.radius.l).fill(theme.surface2))
         .clipShape(RoundedRectangle(cornerRadius: theme.radius.l))
         .overlay(RoundedRectangle(cornerRadius: theme.radius.l).stroke(theme.border, lineWidth: 1))
-        .padding(.horizontal, inTranscript ? 0 : theme.gutter)
+        .padding(.horizontal, inTranscript ? 0 : docked ? theme.gutter * 2 : theme.gutter)
     }
 
     private var plain: some View {

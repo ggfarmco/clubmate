@@ -458,6 +458,7 @@ const (
 	InsetBar  = "bar"
 	InsetFoot = "foot"
 	InsetPage = "page"
+	InsetHang = "hang"
 )
 
 func WithInset(n Node, inset string) Node {
@@ -1230,6 +1231,13 @@ type HeaderProps struct {
 	Large          bool
 	Keys           string
 	KeysShort      string
+	State          *HeaderState
+}
+
+type HeaderState struct {
+	Place string `json:"place"`
+	Text  string `json:"text,omitempty"`
+	Tone  string `json:"tone,omitempty"`
 }
 
 func Header(title string, p HeaderProps, actions ...Node) Node {
@@ -1263,6 +1271,9 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	}
 	if p.Large {
 		props["large"] = true
+	}
+	if p.State != nil {
+		props["state"] = *p.State
 	}
 	props = withOptional(withOptional(props, "keys", p.Keys), "keysShort", p.KeysShort)
 	props = withOptional(props, "sessionsAction", p.SessionsAction)
@@ -1594,6 +1605,18 @@ func WithHints(n Node, hints string) Node {
 
 func WithOverflow(n Node) Node {
 	return withProp(n, "overflow", true)
+}
+
+func WithSideEnd(n Node) Node {
+	return withProp(n, "side", "end")
+}
+
+func WithHelp(n Node, text string) Node {
+	return withProp(n, "help", text)
+}
+
+func WithPlain(n Node) Node {
+	return withProp(n, "plain", true)
 }
 
 func WithCorner(n Node) Node {

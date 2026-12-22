@@ -11,6 +11,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 const commandTimeout = 10 * time.Second
@@ -80,6 +81,7 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryCardWrite:       withArgs(cardWriteCommand),
 	cmdid.FactoryBoardTalk:       withArgs(boardTalkCommand),
 	cmdid.FactoryCardFromBacklog: withArgs(cardFromBacklogCommand),
+	cmdid.FactoryCardEnd:         withArgs(cardEndCommand),
 	cmdid.FactoryAnswer:          withArgs(answerCommand),
 	cmdid.FactoryAway:            withArgs(awayCommand),
 	cmdid.FactoryRevert:          withArgs(revertCommand),
@@ -116,7 +118,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := a.local.subscribe(ctx, h, ready.Seq); err != nil {
 		return err
 	}
-	for _, topic := range []string{contract.TopicUIScreen, contract.TopicUIOpened, memoryReadyTopic} {
+	for _, topic := range []string{contract.TopicUIScreen, contract.TopicUIOpened, memoryReadyTopic, backlogapi.TopicReady} {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -150,6 +152,12 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 		return
 	}
 	a.spendEvent(ev)
+	if ev.Topic == backlogapi.TopicReady {
+		if ev.Source == backlogSource {
+			a.forgetSync()
+		}
+		return
+	}
 	a.local.busEvent(ctx, ev)
 }
 

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 const (
@@ -18,7 +19,7 @@ const (
 	viaCore     = "core"
 
 	maxTitle = 200
-	maxText  = 20000
+	maxText  = backlogapi.MaxCardText
 )
 
 var (

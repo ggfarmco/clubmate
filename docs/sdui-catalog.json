@@ -77,6 +77,7 @@
         "detailTone",
         "disabled",
         "fill",
+        "help",
         "hint",
         "icon",
         "iconOnly",
@@ -89,6 +90,7 @@
         "pill",
         "rest",
         "shortcut",
+        "side",
         "variant",
         "withForm",
         "yieldsToText"
@@ -531,6 +533,7 @@
         "sessions",
         "sessionsAction",
         "sessionsNew",
+        "state",
         "status",
         "statusTone",
         "title"
@@ -1018,6 +1021,7 @@
         "action",
         "error",
         "options",
+        "plain",
         "segmented",
         "shortcut",
         "value"
@@ -1218,6 +1222,7 @@
         "live",
         "mono",
         "placeholder",
+        "plain",
         "secure",
         "value"
       ],

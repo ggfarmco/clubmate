@@ -9,12 +9,12 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 const (
@@ -99,6 +99,7 @@ type taskView struct {
 	Links           []linkView       `json:"links,omitempty"`
 	Attachments     []attachmentView `json:"attachments,omitempty"`
 	Primary         *primaryView     `json:"primary,omitempty"`
+	Top             *topView         `json:"top,omitempty"`
 	DescriptionHTML string           `json:"descriptionHtml,omitempty"`
 	OwnerState      string           `json:"ownerState,omitempty"`
 	LastOwner       *ownerLine       `json:"lastOwner,omitempty"`
@@ -123,16 +124,18 @@ type agentReply struct {
 	Tags      []string `json:"tags,omitempty"`
 	ClaimedBy string   `json:"claimedBy,omitempty"`
 	Cursor    string   `json:"cursor"`
+	Next      string   `json:"next,omitempty"`
 }
 
 type listRow struct {
-	ID        int       `json:"id"`
-	Title     string    `json:"title"`
-	Status    string    `json:"status"`
-	Priority  string    `json:"priority"`
-	Tags      []string  `json:"tags,omitempty"`
-	ClaimedBy string    `json:"claimedBy,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID         int       `json:"id"`
+	Title      string    `json:"title"`
+	Status     string    `json:"status"`
+	Priority   string    `json:"priority"`
+	Tags       []string  `json:"tags,omitempty"`
+	ClaimedBy  string    `json:"claimedBy,omitempty"`
+	Discussion bool      `json:"discussion,omitempty"`
+	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
 type commandArgs struct {
@@ -154,6 +157,9 @@ type commandArgs struct {
 	Since       *string       `json:"since"`
 	Seen        string        `json:"seen"`
 	Reason      string        `json:"reason"`
+	Board       string        `json:"board"`
+	Agreed      *string       `json:"agreed"`
+	merge       func(string) string
 	keepClaim   bool
 	startOptions
 }
@@ -187,6 +193,13 @@ func (o startOptions) check() error {
 func (b *backlog) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
 	if cmd.WorkspaceID == "" {
 		return nil, errNoWorkspace
+	}
+	if cmd.ID == cmdid.BacklogBoardSync {
+		var args backlogapi.SyncArgs
+		if err := json.Unmarshal(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return b.boardSyncCmd(ctx, cmd, args)
 	}
 	var args commandArgs
 	if len(cmd.Args) > 0 && string(cmd.Args) != "null" {
@@ -223,6 +236,16 @@ func (b *backlog) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.
 			return nil, err
 		}
 		return b.takeBack(ctx, cmd.WorkspaceID, args.ID, args.Seen)
+	case "backlog.send":
+		return b.sendCmd(ctx, cmd, args)
+	case "backlog.return":
+		return b.returnCmd(ctx, cmd, args)
+	case "backlog.discuss":
+		return b.discussCmd(ctx, cmd, args)
+	case "backlog.work-here":
+		return b.workHereCmd(ctx, cmd, args)
+	case "backlog.keep":
+		return b.keepCmd(ctx, cmd, args)
 	case "backlog.reveal":
 		return nil, b.reveal(ctx, cmd.WorkspaceID, args.ID)
 	case "backlog.new":
@@ -275,10 +298,16 @@ func (b *backlog) getCmd(ctx context.Context, cmd pluginsdk.CommandRun, args com
 		return out, nil
 	}
 	owners := b.ownerLabels(ctx, cmd.WorkspaceID, &t)
-	out.Primary = primary(&t, owners[t.ClaimedBy])
+	out.Primary = storePrimary(&t, owners[t.ClaimedBy])
+	top := topOf(&t, owners, b.boardsOf(cmd.WorkspaceID), linked)
 	if out.Primary != nil && out.Primary.Action == actStart {
-		out.Primary.Start = startChoicesFor(&t, linked, b.catalog(ctx, cmd.WorkspaceID))
+		cat := b.catalog(ctx, cmd.WorkspaceID)
+		out.Primary.Start = startChoicesFor(&t, linked, cat)
+		if hasWay(top.Actions, backlogapi.WayDiscuss) {
+			top.Discuss = discussChoicesFor(&t, cat)
+		}
 	}
+	out.Top = &top
 	out.History, out.LastOwner, out.OwnerState = ownerLines(t, owners)
 	all, err := b.store.list(ctx, cmd.WorkspaceID)
 	if err != nil {
@@ -313,10 +342,12 @@ func (b *backlog) listCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 		p, err := b.store.since(ctx, workspaceID, *args.Since)
 		for i := range p.Tasks {
 			p.Tasks[i].Owners = nil
+			p.Tasks[i].Place = p.Tasks[i].place()
 			if args.Slim {
 				p.Tasks[i].Description = ""
 			}
 		}
+		p.Boards = len(b.boardsOf(workspaceID)) > 0
 		return p, err
 	}
 	filter := statusOpen
@@ -340,7 +371,7 @@ func (b *backlog) listCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 			continue
 		}
 		if filter == "" || filter == t.Status || filter == statusOpen && (t.Status == statusIdea || t.Status == statusTodo || t.Status == statusInProgress) {
-			t.Owners = nil
+			t.Owners, t.Place = nil, t.place()
 			if args.Slim {
 				t.Description = ""
 			}
@@ -360,7 +391,7 @@ func (b *backlog) listCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 	if !args.Full && b.agentCaller(ctx, cmd) {
 		rows := make([]listRow, 0, len(tasks))
 		for _, t := range tasks {
-			rows = append(rows, listRow{ID: t.ID, Title: t.Title, Status: t.Status, Priority: t.Priority, Tags: t.Tags, ClaimedBy: t.ClaimedBy, UpdatedAt: t.UpdatedAt})
+			rows = append(rows, listRow{ID: t.ID, Title: t.Title, Status: t.Status, Priority: t.Priority, Tags: t.Tags, ClaimedBy: t.ClaimedBy, Discussion: t.Discussion != nil, UpdatedAt: t.UpdatedAt})
 		}
 		return map[string]any{"tasks": rows}, nil
 	}
@@ -407,7 +438,10 @@ func (b *backlog) addCmd(ctx context.Context, cmd pluginsdk.CommandRun, args com
 
 func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args commandArgs) (any, error) {
 	self, isAgent := creatorOf(cmd)
-	t, cursor, err := b.store.mutate(ctx, cmd.WorkspaceID, args.ID, args.Seen, func(t *Task) error {
+	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, args.Seen, kindUpdated, "", func(t *Task) error {
+		if err := t.checkTalkEdit(self, isAgent, args); err != nil {
+			return err
+		}
 		if args.Title != nil {
 			title, err := cleanTitle(*args.Title)
 			if err != nil {
@@ -416,10 +450,14 @@ func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 			t.Title = title
 		}
 		if args.Description != nil {
-			if err := checkDescription(*args.Description); err != nil {
+			description := *args.Description
+			if args.merge != nil {
+				description = args.merge(description)
+			}
+			if err := checkDescription(description); err != nil {
 				return err
 			}
-			t.Description = *args.Description
+			t.Description = description
 		}
 		if args.Priority != nil {
 			if !validPriority(*args.Priority) {
@@ -433,6 +471,9 @@ func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 		if args.Note != nil {
 			t.Note = *args.Note
 		}
+		if args.Agreed != nil {
+			return b.writeAgreed(cmd.WorkspaceID, t, *args.Agreed)
+		}
 		if args.Status == nil || *args.Status == t.Status || args.keepClaim && t.Status == statusInProgress {
 			return nil
 		}
@@ -444,6 +485,8 @@ func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 			return errStartViaClaim
 		case status == statusWontDo:
 			return errCloseViaClose
+		case isAgent && t.Board != nil:
+			return boardHeld(t)
 		case isAgent && t.Status == statusInProgress && t.ClaimedBy != self:
 			return errForeignStatus
 		}
@@ -456,7 +499,9 @@ func (b *backlog) updateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
-	b.changed(ctx, cmd.WorkspaceID, t.ID, kindUpdated)
+	if t.Discussion != nil && !t.Discussion.Updated.IsZero() {
+		b.setTalk(ctx, cmd.WorkspaceID, t)
+	}
 	return b.reply(ctx, cmd, t, cursor), nil
 }
 
@@ -465,7 +510,21 @@ func (b *backlog) claimCmd(ctx context.Context, cmd pluginsdk.CommandRun, args c
 	if err != nil {
 		return nil, err
 	}
-	t, cursor, err := b.claim(ctx, cmd.WorkspaceID, args.ID, args.Seen, b.ownerMove(ctx, cmd.WorkspaceID, who.Owner, whyClaimed), nil)
+	if who.Session != "" {
+		t, err := b.store.get(ctx, cmd.WorkspaceID, args.ID)
+		if err != nil {
+			return nil, err
+		}
+		if t.Discussion != nil && t.Discussion.Session == who.Session {
+			return b.claimDiscussed(ctx, cmd, args, who.Session)
+		}
+	}
+	t, cursor, err := b.claim(ctx, cmd.WorkspaceID, args.ID, args.Seen, b.ownerMove(ctx, cmd.WorkspaceID, who.Owner, whyClaimed), func(t *Task) error {
+		if b.store.busy(cmd.WorkspaceID, t.ID) {
+			return errBusy(t.ID)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -474,10 +533,11 @@ func (b *backlog) claimCmd(ctx context.Context, cmd pluginsdk.CommandRun, args c
 
 func (b *backlog) claim(ctx context.Context, workspaceID string, id int, seen string, mv OwnerMove, check func(*Task) error) (Task, string, error) {
 	t, cursor, err := b.store.mutate(ctx, workspaceID, id, seen, func(t *Task) error {
-		if check != nil {
-			if err := check(t); err != nil {
-				return err
-			}
+		if err := cmp.Or(boardHeld(t), check(t)); err != nil {
+			return err
+		}
+		if t.Discussion != nil && t.Discussion.Session != mv.Owner {
+			return discussHeld(t)
 		}
 		switch t.Status {
 		case statusIdea, statusTodo:
@@ -494,6 +554,7 @@ func (b *backlog) claim(ctx context.Context, workspaceID string, id int, seen st
 			return fmt.Errorf("task #%d is %s and cannot be claimed; pick another task", t.ID, t.Status)
 		}
 		t.Status = statusInProgress
+		t.Discussion = nil
 		t.ClaimedBy = mv.Owner
 		t.ClaimedAt = time.Now().UTC()
 		t.move(mv)
@@ -521,7 +582,15 @@ func (b *backlog) ownerMove(ctx context.Context, workspaceID, owner, why string)
 }
 
 func (b *backlog) takeBack(ctx context.Context, workspaceID string, id int, seen string) (taskReply, error) {
-	t, cursor, err := b.store.mutate(ctx, workspaceID, id, seen, func(t *Task) error {
+	t, cursor, err := b.change(ctx, workspaceID, id, seen, kindClaimed, "", func(t *Task) error {
+		if t.Board != nil {
+			t.leaveBoard(t.home(), whyReturned)
+			return nil
+		}
+		if t.Discussion != nil {
+			t.Discussion = nil
+			return nil
+		}
 		if t.Status != statusInProgress || t.ClaimedBy == userOwner {
 			return fmt.Errorf("task #%d is not owned by someone else", t.ID)
 		}
@@ -534,7 +603,6 @@ func (b *backlog) takeBack(ctx context.Context, workspaceID string, id int, seen
 	if err != nil {
 		return taskReply{}, err
 	}
-	b.changed(ctx, workspaceID, t.ID, kindClaimed)
 	return taskReply{Task: t, Cursor: cursor}, nil
 }
 
@@ -560,17 +628,10 @@ func (b *backlog) startAgent(ctx context.Context, workspaceID, caller string, id
 	if p := strings.TrimSpace(opts.Prompt); p != "" {
 		body = p
 	}
-	args := map[string]any{"prompt": body + "\n\n" + ownsLine(t.ID), "title": t.Title}
+	args := opts.agentsNewArgs(&t)
+	args["prompt"] = body + "\n\n" + ownsLine(t.ID)
 	if opts.phone {
 		args["background"] = true
-	}
-	for key, value := range map[string]string{"agent": opts.Agent, "model": opts.Model, "effort": opts.Effort, "firstMode": opts.Mode} {
-		if value != "" {
-			args[key] = value
-		}
-	}
-	if opts.Where == whereNew {
-		args["branch"] = branchFor(&t)
 	}
 	var res startResult
 	if err := b.h.RunCommandFor(ctx, caller, cmdid.AgentsNew, workspaceID, args, &res); err != nil {
@@ -587,6 +648,12 @@ func (b *backlog) startAgent(ctx context.Context, workspaceID, caller string, id
 }
 
 func startable(ctx context.Context, live liveness, workspaceID string, t *Task) error {
+	if err := boardHeld(t); err != nil {
+		return err
+	}
+	if err := discussHeld(t); err != nil {
+		return err
+	}
 	switch {
 	case t.Status == statusIdea || t.Status == statusTodo:
 		return nil
@@ -603,6 +670,10 @@ func (b *backlog) sessionStopped(ctx context.Context, workspaceID, session strin
 		return
 	}
 	for _, t := range tasks {
+		if t.Discussion != nil && t.Discussion.Session == session {
+			b.dropTalk(ctx, workspaceID, t.ID, session)
+			continue
+		}
 		if t.Status != statusInProgress || t.ClaimedBy != session {
 			continue
 		}
@@ -667,14 +738,30 @@ func (b *backlog) releaseCmd(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	t, cursor, err := b.store.mutate(ctx, cmd.WorkspaceID, args.ID, args.Seen, func(t *Task) error {
+	if who.Session != "" {
+		reply, handled, err := b.leaveTalk(ctx, cmd, args, who.Session)
+		if handled || err != nil {
+			return reply, err
+		}
+	}
+	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, args.Seen, kindReleased, "", func(t *Task) error {
+		if err := t.heldFrom(who); err != nil {
+			return err
+		}
+		if t.Discussion != nil {
+			t.Discussion = nil
+			if args.Note != nil {
+				t.Note = *args.Note
+			}
+			return nil
+		}
 		if t.Status != statusInProgress {
 			return fmt.Errorf("task #%d is %s: %w", t.ID, t.Status, errNotClaimed)
 		}
 		if !b.mayFinish(ctx, cmd.WorkspaceID, who, t) {
 			return fmt.Errorf("task #%d is in progress by %s: %w", t.ID, t.ClaimedBy, errNotHolder)
 		}
-		status := cmp.Or(t.ClaimedFrom, statusIdea)
+		status := t.home()
 		releaseClaim(t, whyReleased)
 		t.Status = status
 		if args.Note != nil {
@@ -685,7 +772,6 @@ func (b *backlog) releaseCmd(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	b.changed(ctx, cmd.WorkspaceID, t.ID, kindReleased)
 	return b.reply(ctx, cmd, t, cursor), nil
 }
 
@@ -694,7 +780,10 @@ func (b *backlog) doneCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 	if err != nil {
 		return nil, err
 	}
-	t, cursor, err := b.store.mutate(ctx, cmd.WorkspaceID, args.ID, args.Seen, func(t *Task) error {
+	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, args.Seen, kindDone, "", func(t *Task) error {
+		if err := t.heldFrom(who); err != nil {
+			return err
+		}
 		if t.Status == statusInProgress && !b.mayFinish(ctx, cmd.WorkspaceID, who, t) && !b.live.stale(ctx, cmd.WorkspaceID, t.ClaimedBy) {
 			return fmt.Errorf("task #%d is in progress by %s: %w", t.ID, t.ClaimedBy, errNotHolder)
 		}
@@ -710,7 +799,6 @@ func (b *backlog) doneCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 	if err != nil {
 		return nil, err
 	}
-	b.changed(ctx, cmd.WorkspaceID, t.ID, kindDone)
 	return b.reply(ctx, cmd, t, cursor), nil
 }
 
@@ -723,7 +811,10 @@ func (b *backlog) closeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args c
 	if reason == "" {
 		return nil, errNoReason
 	}
-	t, cursor, err := b.store.mutate(ctx, cmd.WorkspaceID, args.ID, args.Seen, func(t *Task) error {
+	t, cursor, err := b.change(ctx, cmd.WorkspaceID, args.ID, args.Seen, kindClosed, reason, func(t *Task) error {
+		if err := t.heldFrom(who); err != nil {
+			return err
+		}
 		if t.Status == statusWontDo {
 			return errUnchanged
 		}
@@ -746,15 +837,11 @@ func (b *backlog) closeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args c
 	if err != nil {
 		return nil, err
 	}
-	b.changed(ctx, cmd.WorkspaceID, t.ID, kindClosed)
 	return b.reply(ctx, cmd, t, cursor), nil
 }
 
 func withReason(note, reason string) string {
-	if note = strings.TrimRightFunc(note, unicode.IsSpace); note == "" {
-		return wontDoPrefix + reason
-	}
-	return note + "\n\n" + wontDoPrefix + reason
+	return withLine(note, wontDoPrefix+reason)
 }
 
 func releaseClaim(t *Task, why string) {
@@ -762,6 +849,7 @@ func releaseClaim(t *Task, why string) {
 	t.ClaimedBy = ""
 	t.ClaimedAt = time.Time{}
 	t.ClaimedFrom = ""
+	t.Board = nil
 	t.move(OwnerMove{Owner: userOwner, Why: why})
 }
 

@@ -1209,6 +1209,9 @@ private struct ItemMenu: ViewModifier {
                         case .commandDelete:
                             Button(entry.label, role: entry.red ? .destructive : nil) { choose(entry) }
                                 .keyboardShortcut(.delete, modifiers: .command)
+                        case .commandReturn:
+                            Button(entry.label, role: entry.red ? .destructive : nil) { choose(entry) }
+                                .keyboardShortcut(.return, modifiers: .command)
                         case nil:
                             Button(entry.label, role: entry.red ? .destructive : nil) { choose(entry) }
                         }

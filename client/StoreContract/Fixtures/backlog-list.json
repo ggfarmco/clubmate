@@ -42,6 +42,49 @@
       "updatedAt": "2026-10-30T09:41:00Z"
     },
     {
+      "id": 7,
+      "title": "Discussed",
+      "status": "todo",
+      "priority": "normal",
+      "discussion": {
+        "session": "agt_new",
+        "agent": "Claude",
+        "at": "2026-10-30T09:41:00Z",
+        "needsYou": true
+      },
+      "place": {
+        "word": "discuss",
+        "needsYou": true
+      },
+      "createdBy": "user",
+      "createdAt": "2026-10-30T09:41:00Z",
+      "updatedAt": "2026-10-30T09:41:00Z"
+    },
+    {
+      "id": 8,
+      "title": "On a board",
+      "status": "in_progress",
+      "priority": "normal",
+      "claimedBy": "Борда · card #3",
+      "claimedAt": "2026-10-30T09:41:00Z",
+      "claimedFrom": "todo",
+      "board": {
+        "board": "fb_1",
+        "title": "Борда",
+        "card": "fc_1",
+        "number": 3,
+        "state": "Developer · working",
+        "working": true,
+        "at": "2026-10-30T09:41:00Z"
+      },
+      "place": {
+        "word": "board"
+      },
+      "createdBy": "user",
+      "createdAt": "2026-10-30T09:41:00Z",
+      "updatedAt": "2026-10-30T09:41:00Z"
+    },
+    {
       "id": 2,
       "title": "Write the docs",
       "status": "idea",
@@ -81,10 +124,13 @@
     1,
     3,
     5,
+    7,
+    8,
     2,
     6,
     4
   ],
   "cursor": "cursor",
-  "delta": false
+  "delta": false,
+  "boards": true
 }

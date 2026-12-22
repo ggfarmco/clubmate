@@ -390,6 +390,30 @@ On the phone (iPhone and iPad). An entry (`kind: "card"`, `home`) is a row in th
 
 `agents.landed`. `agents.land-done` publishes the bus topic `agents.landed {workspace, session, worktree, into, commit, card?}` for every landing; `card` is set when the landing session is a card session.
 
+## Discussion of a backlog task
+
+"Discuss first" on a backlog task ([backlog.md](backlog.md)) starts a session that talks about the task and changes no file until you start the work. Only the backlog plugin starts it (`agents.new {discuss: {task, title}}`), changes it (`agents.discussion-set`) and ends it (`agents.discussion-end`); any other caller gets `invalid_params: only the backlog plugin may start, change or end a discussion`. Claude and Codex can discuss (`can.discuss`). It is an ordinary session with your settings, instructions and hooks, and it survives a restart: the state is on its record.
+
+While the session discusses:
+
+- **Mode.** It runs in the mode in which the agent asks first: Claude `default`, Codex `read-only`. The mode is set again on each start and resume, `agents.mode` is refused, and the worktree's own mode does not change. When the mode cannot be set, the session does not start.
+- **Refused by Clubmate.** File edits (Claude's Edit, Write, MultiEdit and NotebookEdit; each Codex request of kind edit, delete or move), `git_land` and `agents_new`. No permission card shows and no gate review starts; the row in the transcript reads `Refused · discussion only`. Claude reads the reason from its hook and goes on in the same turn. Codex ends its turn on each refusal, so Clubmate sends one follow-up prompt that says that Clubmate wrote it and that it is no permission to start; a second refusal in that turn ends it. Neither posts a notification.
+- **Allowed by Clubmate, without a card.** You did not give this permission yourself: the reads `backlog_get`, `backlog_list`, `wiki_search`, `wiki_list`, `wiki_read`, `memory_search`, `memory_get`, `factory_boards`, `factory_board`, `factory_cards`, `factory_card`, `factory_thread`, `agents_sessions`, `agents_search`, `agents_transcript` and `git_worktrees`; `backlog_add`, `docs_open`, `docs_present`, `agents_ask_doc`, `agents_open_items`, and `backlog_update`, `backlog_claim` and `backlog_release` for the discussion's own task. A [Tool call gate](#gates) that matches such a call still holds it. Each other call asks you as the mode says.
+- **Prompts.** The block `[Clubmate discussion]` stands in place of the finish mode, and AFK mode is off.
+- **Not closed, not handed off.** "Close after" leaves it open and `agents.handoff` is refused, since the result would be lost.
+
+Claude Code runs an edit that an allow rule covers without a request, so a Claude discussion has its own hook folder, `toolhook/discuss-<session id>/` in the plugin's state dir; the hook makes each edit a request. The hook covers the edit tools only: a shell command that one of your own allow rules covers (e.g. `Bash(git push origin main)`) runs in a Claude discussion with no request, as in any session. The plugin writes its `rules.json` from the session's record and the repo's gates, at each start and on each gate change, and keeps the folder while the session is open.
+
+The composer says "Discussion only" in place of the mode, and has no finish mode. The agent, the model and the effort can still be changed.
+
+When the agent wrote what you agreed (`updated`), a card stands above the composer: "#7 is updated", See changes (opens the task in Backlog) and what the Backlog offers next: Start work here ⌥1, Send to board… ⌥2, Keep in backlog ⌥3 (without a board Keep is ⌥2). Send to board… opens the same popover as the task's page. The ways come from the Backlog plugin with their words (`ways`); the card draws only the ones it knows and runs `backlog.work-here`, `backlog.send` or `backlog.keep` as you, so a press from an agent session is refused. While a request waits (a permission, a question, an ask doc) the card is one line, "Choose what's next after this request.", with no buttons, and ⌥1–⌥3 answer the request.
+
+The iPhone and the iPad show the same card above the composer, with Start work here as the wide button; it takes the place of the "Claude is asking" card that is guessed from the last message. While the open items card is open, or while you type on the on-screen keyboard, it is one line with See changes. The session's mode reads "Discussion only" and cannot be changed there.
+
+The work starts with "Start work here" or with the agent's own `backlog_claim` after your word, which the Backlog refuses until the agreed text is on the task: `agents.discussion-end {start: true}` opens the edits, sets the worktree's mode and sends the prompt, also in the middle of a turn and without a new start of the agent. Without `start` the session closes. A session that you open again from Closed is an ordinary one.
+
+The block guards against an accident, not against intent: a shell command that you allowed can still write a file (Codex's sandbox stops that too), and the agent can claim the task without your word.
+
 ## Session keys
 
 Keys from the Claude Design ruling (`design/features/agents-keyboard/rules.md` § Round 2); the list is in `docs/shortcuts.md`. The plugin decides what each key goes to; the Mac and the iPad only send the command.
@@ -647,6 +671,7 @@ The agents plugin is a plain ACP client. What is special to one agent lives in i
 | `context` | The Context pane | yes | no | no |
 | `usage` | Usage and limits | yes | no | no |
 | `aside` | Asides | yes | no | no |
+| `discuss` | [Discussion of a backlog task](#discussion-of-a-backlog-task) (the module names the mode, `DiscussMode`) | yes | yes | no |
 | `finish` | The Finish, Handoff and AFK pickers (prompt blocks are core) | yes | yes | yes |
 
 Claude (`claude`) runs `@agentclientprotocol/claude-agent-acp`, one process per agent, workspace and worktree; the plugin installs the version pinned in `agent/claude` (`Version`) and puts the Agent SDK version pinned there (`SDKVersion`) in place of the one the adapter names, through npm `overrides` in the install folder, so a new Claude model does not wait for an adapter release (a change of either pin installs again; drop the override once the pinned adapter names that SDK or a newer one); the session's environment (`CLUBMATE_AGENT_SESSION`, the land gate's git config) goes in `_meta`. Codex (`codex`) runs `@agentclientprotocol/codex-acp` 2.12.1 (installed on first use, Node 22+, `OPENAI_API_KEY` and `CODEX_API_KEY` dropped) with the user's own `~/.codex`, one process per session: the session's environment is the process environment, and `CODEX_CONFIG` sets it again in `shell_environment_policy.set`, since Codex filters what reaches its shell (a live check on 29 Nov 2026 saw every variable in a Codex shell and the land gate hook refuse a plain `git merge` into gated main). The clubmate MCP server of a Codex session gets `CLUBMATE_AGENT_SESSION` in its own `env`, the system text goes in ACP `systemPrompt` (append) and names `request_user_input` as the ask tool, and the git common dir is an additional directory. Codex signs in with ChatGPT in the browser (see [Status](#status)). Since a Codex process holds its land gate environment from its start, the plugin compares that environment with the one it computes now before each turn of a Codex session; when a gate or the protect list changed, it closes the session in the old process and resumes it (same agent session id) in a new one before it sends the prompt; a turn that runs keeps its process until it ends. The remembered mode and model, effort and other config defaults of a worktree are kept per agent (Claude keeps its old keys, so stored Claude defaults stay), and asides need `can.aside`, so a Codex session offers none even though codex-acp can fork.
@@ -1263,7 +1288,7 @@ An agent in Home can read other workspaces. It gets the workspace ids from `work
 
 ## MCP (Claude Code and other MCP clients)
 
-`clubmate mcp` is a stdio MCP server over the same registry. Every call it makes is an agent call.
+`clubmate mcp` is a stdio MCP server over the same registry. Every call it makes is an agent call. The agents plugin passes it `CLUBMATE_STATE_DIR` and `CLUBMATE_RUNTIME_DIR` when they are not the defaults (a test instance), since Codex starts an MCP server with a clean environment.
 
 Its `initialize` instructions end with "Working in Clubmate" (`internal/mcp/clubmate.md`) and "Tasks across repos" (`internal/mcp/clubmate_repos.md`), both embedded in the binary: split a task, run independent parts as child sessions with `agents_new` and a branch, collect them with `agents_wait`, and use `cron_add` and `triggers_add` instead of polling. Every MCP client that connects gets it, in any project.
 

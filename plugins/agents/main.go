@@ -744,10 +744,13 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		shared.HubPrior, shared.HubMissed = nil, nil
 		shared.DocIndex, shared.NeighboursTold, shared.HubSeen, shared.QueueTold, shared.LandOverlap, shared.Prompts, shared.PromptArms, shared.Routed = nil, nil, nil, nil, nil, nil, nil, false
 		shared.PermAskedAt = nil
+		discussion := shared.discussion()
+		shared.Discuss = nil
 		rec := *shared
 		info := baseInfo(shared, nest)
 		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
 		info.AgentWords = rowAgentWords(rec)
+		info.Discussion = discussion
 		info.NotifyEffective, info.ChildStatus = a.effectiveNotify(rec), children[rec.ID]
 		if s := a.session(rec.ID); s != nil {
 			info.Pending = s.pending()
@@ -759,6 +762,9 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		}
 		if at, ok := a.reminders.at(rec.Workspace, rec.ID); ok && rec.Reminding {
 			info.Activity, info.TurnStartedAt = &toolActivity{Title: reminderActivity(at), At: rec.UpdatedAt}, nil
+		}
+		if discussion != nil {
+			info.ModeLabel = discussWord
 		}
 		if info.ModeLabel == "" {
 			info.ModeLabel = modeWord(rec.Agent, rec.Mode, nil)

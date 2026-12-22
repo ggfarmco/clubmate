@@ -534,7 +534,7 @@
         "title": "Change a card",
         "hidden": true,
         "description": "Change a card's title, text or priority, or mark it won't do. Only the user.",
-        "details": "Changes the given fields: title (1 to 200 characters), text (20000 characters at most), priority (0 to 3). wontDo true sets the state wontDo (the Archive column), adds a timeline mark \"won't do\" and publishes factory.card.done with wontDo true; a done card refuses it with \"the card is done\". wontDo false on a won't-do card sets it queued again. An agent session or a plugin gets \"only the user can change a card\". Returns the card.",
+        "details": "Changes the given fields: title (1 to 200 characters), text (20000 characters at most), priority (0 to 3). wontDo true sets the state wontDo (the Archive column), adds a timeline mark \"won't do\" and publishes factory.card.done with wontDo true; a done card refuses it with \"the card is done\". It also stops every session of the card. wontDo false on a won't-do card sets it queued again at its step and branch, and its backlog task goes back on the board; it is refused when that task is not free (\"backlog task #N is in progress by …: take it back first\", \"backlog task #N is closed: move it to Todo first\"). An agent session or a plugin gets \"only the user can change a card\". Returns the card.",
         "args": {
           "properties": {
             "card": {
@@ -1486,8 +1486,8 @@
         "id": "factory.card-from-backlog",
         "title": "Send a backlog task to a board",
         "hidden": true,
-        "description": "Send a backlog task to a board as a card at its first step. Only the user, from the Backlog (F).",
-        "details": "Reads the task with backlog.get: the card takes its title and description and keeps backlog: N, from \"backlog #N\". The card is queued at the board's first step. A task that already is an open card refuses it (\"backlog task #N is already card #M\"). The task's note gets the line \"Sent to board ‹title› as card #M.\" after its old note. Only the user and the backlog plugin may call it. Returns the card.",
+        "description": "Send a backlog task to a board as a card at its first step. Only the user, from the Backlog.",
+        "details": "Reads the task with backlog.get. The card takes the title and keeps backlog: N, from \"backlog #N\"; it is queued at the board's first step. Its text (20000 characters at most) has the description, the note, the links, the attachments that a card cannot hold (a web link, a path over 300 characters) and the line \"Full task: #N (`backlog_get N`)\", which is always whole. What does not fit is cut with a line that gives the numbers. The other attachments go on the card with their full path. A task that already is an open card refuses it (\"backlog task #N is already card #M\"). Only the user and the backlog plugin may call it. Returns the card with placed, the card as the Backlog stores it.",
         "args": {
           "properties": {
             "task": {
@@ -1502,6 +1502,43 @@
           "required": [
             "task",
             "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.card-end",
+        "title": "End the card of a backlog task",
+        "hidden": true,
+        "description": "End a card because its backlog task left the board. Only the backlog plugin.",
+        "details": "Sets the state wontDo with ended {why, reason, by, at}, drops the open requests and the claim, stops every session of the card (a stop that fails is tried again on each pass, also after a restart), adds a timeline mark and publishes factory.card.done with wontDo true. No retro. A card that ended already, or that the user brought back after at, stays as it is.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "why": {
+              "type": "string",
+              "enum": [
+                "returned",
+                "done",
+                "wont_do",
+                "deleted"
+              ],
+              "description": "What happened to the task."
+            },
+            "reason": {
+              "type": "string",
+              "description": "The user's reason for Won't do."
+            },
+            "at": {
+              "type": "string",
+              "description": "When the user did it, RFC 3339."
+            }
+          },
+          "required": [
+            "card",
+            "why"
           ]
         }
       },

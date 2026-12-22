@@ -12,6 +12,7 @@ import (
 
 type agentSession struct {
 	agentsapi.Session
+	Agent    string         `json:"agent,omitempty"`
 	Run      *agentsapi.Run `json:"run,omitempty"`
 	NeedsYou bool           `json:"needsYou,omitempty"`
 	Turns    int            `json:"turns,omitempty"`
@@ -130,6 +131,10 @@ func (s *sessions) ancestor(ctx context.Context, workspaceID, ancestor, owner st
 		seen[id] = true
 	}
 	return false
+}
+
+func (s *sessions) all(ctx context.Context, workspaceID string) (map[string]agentSession, bool) {
+	return s.lookup(ctx, workspaceID)
 }
 
 func (s *sessions) session(ctx context.Context, workspaceID, id string) (agentSession, bool) {

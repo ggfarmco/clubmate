@@ -34,6 +34,7 @@ type script struct {
 	Steer                 []step                    `json:"steer"`
 	Idle                  bool                      `json:"idle"`
 	FailSetMode           bool                      `json:"failSetMode"`
+	StopOnReject          bool                      `json:"stopOnReject"`
 	Modes                 *acp.SessionModeState     `json:"modes"`
 	Configs               []acp.SessionConfigOption `json:"configs"`
 	Commands              []acp.AvailableCommand    `json:"commands"`
@@ -348,6 +349,16 @@ func (a *agent) permission(ctx context.Context, target string, s step) {
 		return
 	}
 	a.record("permission_response", res)
+	if a.script.StopOnReject && rejected(p.Options, res) {
+		a.cancelled.Store(target, true)
+	}
+}
+
+func rejected(options []acp.PermissionOption, res json.RawMessage) bool {
+	var out acp.RequestPermissionResponse
+	return json.Unmarshal(res, &out) == nil && slices.ContainsFunc(options, func(o acp.PermissionOption) bool {
+		return o.OptionID == out.Outcome.OptionID && strings.HasPrefix(o.Kind, "reject")
+	})
 }
 
 func awaitFile(path string) {

@@ -34,6 +34,9 @@ type fakeHost struct {
 	dots  map[string]int
 	posts []hostPost
 
+	replies map[string]any
+	fails   map[string]error
+
 	memNotes map[string][]Note
 	memOps   map[string]applyReply
 	memDown  bool
@@ -61,6 +64,13 @@ func (h *fakeHost) RunCommand(_ context.Context, id, _ string, args any, out any
 	defer h.mu.Unlock()
 	h.calls = append(h.calls, id)
 	h.sent = append(h.sent, hostCall{ID: id, Args: args})
+	if err := h.fails[id]; err != nil {
+		return err
+	}
+	if reply, ok := h.replies[id]; ok && out != nil {
+		raw, _ := json.Marshal(reply)
+		return json.Unmarshal(raw, out)
+	}
 	if id == cmdid.MemoryNotes || id == cmdid.MemoryApply {
 		res, err := h.memoryCall(id, args.(map[string]any))
 		if err != nil {

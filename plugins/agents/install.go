@@ -104,7 +104,22 @@ func clubmateMCP(workspace string) []acp.McpServer {
 	if info, err := os.Stat(cli); err != nil || info.Mode().Perm()&0o111 == 0 {
 		return []acp.McpServer{}
 	}
-	return []acp.McpServer{{Name: mcpName, Command: cli, Args: []string{"mcp"}, Env: []acp.EnvVariable{{Name: contract.WorkspaceEnv, Value: workspace}}}}
+	return []acp.McpServer{{Name: mcpName, Command: cli, Args: []string{"mcp"}, Env: append([]acp.EnvVariable{{Name: contract.WorkspaceEnv, Value: workspace}}, coreDirs()...)}}
+}
+
+func coreDirs() []acp.EnvVariable {
+	var env []string
+	for _, name := range []string{"CLUBMATE_STATE_DIR", "CLUBMATE_RUNTIME_DIR"} {
+		if dir := os.Getenv(name); dir != "" {
+			env = append(env, name+"="+dir)
+		}
+	}
+	var out []acp.EnvVariable
+	for _, kv := range paths.StripDefaults(env) {
+		name, dir, _ := strings.Cut(kv, "=")
+		out = append(out, acp.EnvVariable{Name: name, Value: dir})
+	}
+	return out
 }
 
 func sessionInput(ag agent.Agent, rec record, advisor string, self selfParts, chrome, plain bool) agent.SessionInput {

@@ -137,6 +137,54 @@ final class BacklogTests: XCTestCase {
         XCTAssertEqual(store.outbox.first?.args, .object(["id": .number(9), "reason": .string("covered by #4")]))
     }
 
+    func testTheWaysComeFromTheMacAndAnUnknownOneIsLeftOut() throws {
+        let task = try JSONDecoder().decode(BacklogTask.self, from: Data(#"""
+        {"id":7,"title":"Retry","status":"in_progress","place":{"word":"board","needsYou":true},"top":{
+          "state":{"place":"Борда · card #9","text":"Designer · asks you","tone":"warning"},
+          "actions":[{"id":"open-card","label":"Open card","primary":true,"card":"fc_9"},{"id":"teleport","label":"Teleport"},{"id":"return","label":"Return to backlog…","confirm":{"title":"Return #7 to Todo?","message":"This closes card #9.","detail":"The branch stays.","button":"Return","danger":true}}],
+          "more":[{"id":"wont-do","label":"Won't do","confirm":{"title":"Won't do #7?","button":"Close","reason":true}}],
+          "discuss":{"agents":[{"value":"claude"}]}}}
+        """#.utf8))
+        let top = try XCTUnwrap(task.top)
+        XCTAssertEqual(task.place, BacklogMark(word: BacklogMark.board, needsYou: true))
+        XCTAssertEqual(top.actions.map(\.kind), [.openCard, .returnToBacklog])
+        XCTAssertEqual(top.way(.openCard)?.card, "fc_9")
+        XCTAssertEqual(top.way(.returnToBacklog)?.plainLabel, "Return to backlog")
+        XCTAssertEqual(top.way(.returnToBacklog)?.confirm?.words, "This closes card #9.\nThe branch stays.")
+        XCTAssertEqual(top.way(.wontDo)?.confirm?.reason, true)
+        XCTAssertNil(top.discuss, "a form this phone can't read is no form")
+
+        let older = try JSONDecoder().decode(BacklogTask.self, from: Data(#"{"id":7,"title":"Retry","status":"todo","primary":{"action":"start","label":"Start agent"}}"#.utf8))
+        XCTAssertNil(older.top)
+        XCTAssertNil(older.place)
+    }
+
+    func testTheWaysThatTheMacSendsDecode() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../StoreContract/Fixtures/backlog-details.json")
+        let tasks = try JSONDecoder().decode([BacklogTask].self, from: Data(contentsOf: file))
+        XCTAssertEqual(tasks.first?.top?.actions.map(\.kind), [.openDiscussion, .endDiscussion])
+        XCTAssertEqual(tasks.first?.top?.way(.openDiscussion)?.session, "agt_new")
+        XCTAssertEqual(tasks.last?.top?.actions.map(\.kind), [.openCard, .returnToBacklog])
+        XCTAssertEqual(tasks.last?.top?.state?.place, "Борда · card #3")
+        XCTAssertEqual(tasks.last?.top?.more.map(\.kind), [.done, .wontDo, .delete])
+    }
+
+    func testAWayIsAWriteThatWaitsWithWhatTheUserSaw() async throws {
+        let runner = SyncRunner([BacklogCommand.list: [#"{"tasks":[{"id":7,"title":"Old","status":"todo"}],"removed":[],"order":[7],"cursor":"e.3","delta":false,"boards":true}"#]])
+        let store = BacklogStore(workspace: "w", runner: runner, queue: ActionQueue(file: nil), computer: "m", queues: { true })
+        await store.refresh()
+        XCTAssertTrue(store.hasBoards)
+
+        try await store.discuss(7, agent: "codex", model: "", prompt: " Which case first? \n")
+        try await store.send(7, to: BacklogBoard(id: "fb_1", title: "Борда"))
+
+        XCTAssertEqual(store.queued(7).map(\.title), ["Discuss #7", "Send #7 to Борда"])
+        XCTAssertEqual(store.queued(7).map(\.seen), ["e.3", "e.3"])
+        XCTAssertEqual(store.queued(7).first?.args, .object(["id": .number(7), "agent": .string("codex"), "prompt": .string("Which case first?")]))
+        XCTAssertEqual(store.queued(7).first?.text, "Which case first?")
+        XCTAssertEqual(store.queued(7).last?.args, .object(["id": .number(7), "board": .string("fb_1")]))
+    }
+
     func testDraftSendsOnlyChangedFieldsAndNeverInProgress() {
         let task = BacklogTask(id: 7, title: "Retry", description: "x", status: .inProgress, priority: .high)
         var draft = BacklogDraft(task)

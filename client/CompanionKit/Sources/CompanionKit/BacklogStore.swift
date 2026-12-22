@@ -16,6 +16,7 @@ public final class BacklogStore {
     public private(set) var error: String?
     public private(set) var syncedAt: Date?
     public private(set) var fetched = false
+    public private(set) var hasBoards = false
     public var newDraft = BacklogDraft()
     public var searchQuery = "" {
         didSet { if searchQuery != oldValue { scheduleSearch() } }
@@ -109,12 +110,16 @@ public final class BacklogStore {
     public func landed(_ landed: Landed) {
         guard landed.item.workspace == workspace, landed.item.command.hasPrefix(Self.prefix) else { return }
         settling.append(landed)
-        if landed.item.command == BacklogCommand.start, let id = landed.item.args?["id"]?.numberValue, let session = landed.result["session"]?.stringValue {
+        if Self.opens(landed.item.command), let id = landed.item.args?["id"]?.numberValue, let session = landed.result["session"]?.stringValue {
             arrival = Arrival(task: Int(id), session: session)
         }
     }
 
     private static let prefix = "backlog."
+
+    private static func opens(_ command: String) -> Bool {
+        command == BacklogCommand.start || command == BacklogCommand.discuss
+    }
 
     private var writes: [QueuedAction] {
         outbox.filter { $0.failure == nil } + settling.map(\.item)
@@ -259,7 +264,7 @@ public final class BacklogStore {
         guard let live = queue.items.first(where: { $0.id == item.id && $0.canResend }) else { return }
         let resent = QueuedAction(computer: live.computer, workspace: live.workspace, command: live.command, args: live.args ?? .object([:]), target: live.target, title: live.title, text: live.text, seen: seen(Int(id)) ?? live.seen)
         guard let result = try await replace(live, { try await submit(resent) }) else { return }
-        if live.command == BacklogCommand.start, let session = result["session"]?.stringValue {
+        if Self.opens(live.command), let session = result["session"]?.stringValue {
             arrival = Arrival(task: Int(id), session: session)
         }
         await refresh()
@@ -286,12 +291,39 @@ public final class BacklogStore {
 
     @discardableResult
     public func start(_ id: Int, agent: String? = nil, model: String? = nil, effort: String? = nil, mode: String? = nil, where place: String? = nil, prompt: String? = nil) async throws -> String? {
-        var args: [String: JSONValue] = [:]
-        for (key, value) in [("agent", agent), ("model", model), ("effort", effort), ("mode", mode), ("where", place), ("prompt", prompt)] {
-            if let value, !value.isEmpty { args[key] = .string(value) }
-        }
+        let args = Self.filled([("agent", agent), ("model", model), ("effort", effort), ("mode", mode), ("where", place), ("prompt", prompt)])
         let result = try await mutate(BacklogCommand.start, id, args, title: "Start an agent on #\(id)", text: prompt.flatMap { $0.isEmpty ? nil : $0 }).result
         return result?["session"]?.stringValue
+    }
+
+    @discardableResult
+    public func discuss(_ id: Int, agent: String? = nil, model: String? = nil, effort: String? = nil, where place: String? = nil, prompt: String? = nil) async throws -> String? {
+        let words = prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let args = Self.filled([("agent", agent), ("model", model), ("effort", effort), ("where", place), ("prompt", words)])
+        let result = try await mutate(BacklogCommand.discuss, id, args, title: "Discuss #\(id)", text: words.isEmpty ? nil : words).result
+        return result?["session"]?.stringValue
+    }
+
+    public func workHere(_ id: Int) async throws {
+        try await mutate(BacklogCommand.workHere, id, title: "Start work on #\(id)")
+    }
+
+    public func keep(_ id: Int) async throws {
+        try await mutate(BacklogCommand.keep, id, title: "End the discussion of #\(id)")
+    }
+
+    public func send(_ id: Int, to board: BacklogBoard) async throws {
+        try await mutate(BacklogCommand.send, id, ["board": .string(board.id)], title: "Send #\(id) to \(board.title)")
+    }
+
+    public func returnToBacklog(_ id: Int) async throws {
+        try await mutate(BacklogCommand.returnToBacklog, id, title: "Return #\(id) to the backlog")
+    }
+
+    private static func filled(_ pairs: [(String, String?)]) -> [String: JSONValue] {
+        pairs.reduce(into: [:]) { args, pair in
+            if let value = pair.1, !value.isEmpty { args[pair.0] = .string(value) }
+        }
     }
 
     public func takeBack(_ id: Int) async throws {
@@ -353,6 +385,7 @@ public final class BacklogStore {
             var open: [JSONValue]?
             if !legacy {
                 let reply = try await runner.command(BacklogCommand.list, workspace: workspace, args: .object(["since": .string(list.cursor ?? ""), "slim": .bool(true)]))
+                hasBoards = reply["boards"]?.boolValue == true
                 if SyncedList<BacklogTask>.synced(reply) {
                     let base = list
                     list = try await offMain.run("list") {

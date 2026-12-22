@@ -182,15 +182,24 @@ public enum SessionDock: Sendable, Equatable {
     case askDock(AskDock)
 }
 
+public struct AgreedCard: Sendable, Equatable {
+    public enum Space: Sendable { case full, title, held }
+
+    public let discussion: SessionDiscussion
+    public let space: Space
+}
+
 public struct SessionScreen: Sendable, Equatable {
     public let rows: [TranscriptRow]
     public let dock: SessionDock?
     public let quizzes: Set<String>
+    public let agreed: AgreedCard?
 
     public init(entries: [TranscriptEntry], session: AgentSession?, request: RequestCard? = nil, repos: ReposCard? = nil, askBar: AskBar? = nil, askDock: AskDock? = nil) {
         let pending = Set(session?.pending ?? [])
+        let agreed = session.flatMap { $0.isClosed ? nil : $0.discussion }.flatMap { $0.updated == nil || $0.ways.isEmpty ? nil : $0 }
         let itemsOpen = session.map { !$0.isClosed && $0.openCount > 0 } == true && entries.contains { if case .openItems(let items) = $0.content { !items.open.isEmpty } else { false } }
-        let asked = itemsOpen ? nil : Self.asked(entries, session: session)
+        let asked = itemsOpen || agreed != nil ? nil : Self.asked(entries, session: session)
         var rows: [TranscriptRow] = []
         var waiting: [PermissionRequest] = []
         var questions: [Elicitation] = []
@@ -290,6 +299,12 @@ public struct SessionScreen: Sendable, Equatable {
         } else {
             dock = nil
         }
+        let space: AgreedCard.Space = switch dock {
+        case nil: .full
+        case .open: .title
+        default: .held
+        }
+        self.agreed = agreed.map { AgreedCard(discussion: $0, space: space) }
     }
 
     static func thoughtTitle(from start: Date?, to end: Date?) -> String {

@@ -19,6 +19,7 @@ import (
 	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/shortcuttest"
 )
 
@@ -54,11 +55,30 @@ func TestOwnerHistoryFallsBack(t *testing.T) {
 	assert.Equal(t, []OwnerMove{{Owner: userOwner, At: created, Why: whyCreated}, {Owner: "agt_a", Why: whyClaimed}, {Owner: userOwner, Why: whyReleased}}, ownerHistory(released))
 }
 
-func TestMainDeleteConfirms(t *testing.T) {
-	del, ok := findNode(mainView(&Task{ID: 7, Title: "a", Status: statusDone, Priority: priorityNormal}, detail{hasTasks: true}), "delete")
-	require.True(t, ok)
-	assert.Equal(t, "Delete task #7?", del.Props["confirm"])
-	assert.Equal(t, sdui.VariantGhost, del.Props["variant"])
+func TestRowMenu(t *testing.T) {
+	words := func(task Task, boards bool) []string {
+		var out []string
+		for _, e := range taskMenu(task, owner{}, boards) {
+			if e.Divider {
+				out = append(out, "—")
+			}
+			out = append(out, strings.TrimSpace(e.Label+" "+e.Key))
+		}
+		return out
+	}
+	todo := Task{ID: 7, Status: statusTodo, Priority: priorityHigh}
+	assert.Equal(t, []string{"Start agent cmd+return", "Discuss first… t", "Send to board… f", "—", "Move to Idea", "Move to Not now", "Mark Done", "Won't Do…", "—", "Priority Normal", "Priority Low", "—", "Delete"}, words(todo, true))
+	card := Task{ID: 7, Status: statusInProgress, Priority: priorityNormal, Board: &BoardCard{Card: "fc_1", Title: "Борда"}}
+	assert.Equal(t, []string{"Open card cmd+return", "Return to backlog… x", "—", "Mark Done…", "Won't Do…", "—", "Priority High", "Priority Low", "—", "Delete…"}, words(card, true))
+}
+
+func TestRowMark(t *testing.T) {
+	task := Task{ID: 7, Status: statusTodo, Discussion: &Discussion{Session: "agt_1"}}
+	assert.Equal(t, "discuss #7", taskItem(task, rowInfo{}).Detail)
+	task.Discussion.NeedsYou = true
+	waits := taskItem(task, rowInfo{})
+	assert.Equal(t, "#7", waits.Detail)
+	assert.Equal(t, toneWarning, waits.Badges[0].Tone)
 }
 
 func TestMainFormAutosaves(t *testing.T) {
@@ -73,12 +93,12 @@ func TestMainFormAutosaves(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "half done", note.Props["value"])
 	var labels []string
-	for _, row := range form.Children[1:] {
+	for _, row := range form.Children[1].Children {
 		if row.Type == "stack" {
 			labels = append(labels, row.Children[0].Props["text"].(string))
 		}
 	}
-	assert.Equal(t, []string{"Status", "Priority", "Tags", "Owner", "Note", "Description"}, labels)
+	assert.Equal(t, []string{"Status", "Priority", "Tags", "Note"}, labels)
 	status, _ := findNode(form, "status")
 	priority, _ := findNode(form, "priority")
 	assert.Equal(t, "s", status.Props["shortcut"])
@@ -91,7 +111,9 @@ func TestMainFormAutosaves(t *testing.T) {
 }
 
 func TestViewShortcutsDeclared(t *testing.T) {
-	shortcuttest.RequireDeclared(t, mainView(&Task{ID: 1, Title: "a", Status: statusTodo, Priority: priorityNormal}, detail{hasTasks: true}))
+	shortcuttest.RequireDeclared(t,
+		mainView(&Task{ID: 1, Title: "a", Status: statusTodo, Priority: priorityNormal, Description: "x"}, detail{hasTasks: true, boards: []backlogapi.Board{{ID: "fb_1"}}}),
+		mainView(&Task{ID: 1, Title: "a", Status: statusTodo, Discussion: &Discussion{Session: "agt_1", Updated: time.Now()}}, detail{hasTasks: true}))
 }
 
 func TestDropRefsStayInsideTheWorktree(t *testing.T) {
@@ -126,7 +148,7 @@ func TestSidebarStaysUnderNodeLimitAndKeepsSelected(t *testing.T) {
 	for i := range 2000 {
 		tasks = append(tasks, Task{ID: i + 1, Title: "Task", Status: []string{statusTodo, statusDone}[i%2], Priority: priorityNormal, ClaimedBy: "agt_a"})
 	}
-	side := sidebarView(tasks, "2000", nil, map[string]int{statusTodo: 9}, 0, "", "task", false)
+	side := sidebarView(tasks, rowInfo{boards: true}, "2000", nil, map[string]int{statusTodo: 9}, 0, "", "task", false)
 	require.NoError(t, isdui.Validate(side))
 	tree, ok := findNode(side, "tasks")
 	require.True(t, ok)
@@ -138,8 +160,8 @@ func TestSidebarStaysUnderNodeLimitAndKeepsSelected(t *testing.T) {
 }
 
 func TestABurstOfAgentEventsRendersTwiceAndShowsTheLastState(t *testing.T) {
-	var turns, reads atomic.Int64
-	var shown, handled atomic.Bool
+	var reads atomic.Int64
+	var asks, shown, handled atomic.Bool
 	initialised, release := make(chan struct{}), make(chan struct{})
 	core := jsonrpc2.HandlerWithError(func(_ context.Context, _ *jsonrpc2.Conn, req *jsonrpc2.Request) (any, error) {
 		switch req.Method {
@@ -153,20 +175,20 @@ func TestABurstOfAgentEventsRendersTwiceAndShowsTheLastState(t *testing.T) {
 			if !strings.Contains(string(*req.Params), "agents.sessions") {
 				return nil, nil
 			}
-			turn := turns.Load()
+			needsYou := asks.Load()
 			if reads.Add(1) == 1 {
 				<-release
 			}
-			return []map[string]any{{"id": "agt_x", "status": "running", "turns": turn}}, nil
+			return []map[string]any{{"id": "agt_x", "status": "running", "needsYou": needsYou}}, nil
 		case "ui.render":
-			shown.CompareAndSwap(false, strings.Contains(string(*req.Params), "turn 7"))
+			shown.CompareAndSwap(false, strings.Contains(string(*req.Params), "asks you"))
 		}
 		return nil, nil
 	})
 	coreSide, pluginSide := net.Pipe()
 	conn := jsonrpc2.NewConn(t.Context(), jsonrpc2.NewPlainObjectStream(coreSide), jsonrpc2.AsyncHandler(core))
 	t.Cleanup(func() { conn.Close() })
-	b := &backlog{store: &store{}, ui: map[string]*workspaceUI{}, present: map[string]bool{}}
+	b := newBacklog()
 	b.setPresent("ws_1", true)
 	b.workspace("ws_1").selected = 1
 	go func() {
@@ -188,7 +210,7 @@ func TestABurstOfAgentEventsRendersTwiceAndShowsTheLastState(t *testing.T) {
 
 	send("agents.changed", "ws_1", "status")
 	testutil.Eventually(t, func() bool { return reads.Load() == 1 }, 5*time.Second)
-	turns.Store(7)
+	asks.Store(true)
 	for range 5 {
 		send("agents.changed", "ws_1", "status")
 	}

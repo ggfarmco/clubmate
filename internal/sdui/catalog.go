@@ -58,7 +58,7 @@ const (
 
 var (
 	actionPattern   = regexp.MustCompile(`^[a-z][a-zA-Z0-9.-]*$`)
-	menuKeyPattern  = regexp.MustCompile(`^([a-z0-9]|cmd\+delete)$`)
+	menuKeyPattern  = regexp.MustCompile(`^([a-z0-9]|cmd\+(delete|return))$`)
 	shortcutPattern = regexp.MustCompile("^((cmd|ctrl|opt|shift)\\+){0,4}(return|tab|space|delete|esc|left|right|down|up|[a-z0-9=\\-\\[\\]';\\\\,/.`])$")
 )
 
@@ -92,8 +92,9 @@ var (
 	diffSigns         = []string{"-", "+", ""}
 	alignments        = []string{"leading", "center", "trailing"}
 	variants          = []string{"primary", "secondary", "ghost", "danger"}
-	insets            = []string{"bar", "foot", "page"}
+	insets            = []string{"bar", "foot", "page", "hang"}
 	settingsSections  = []string{sdui.SectionMain, sdui.SectionGroup}
+	buttonSides       = []string{"end"}
 	clientActions     = []string{"hideChat", "hideSplit", "pairDevice"}
 	buttonOpens       = []string{"session"}
 	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder", "quitNvim"}
@@ -331,12 +332,12 @@ var (
 		},
 		"button": {
 			required:    []string{"label"},
-			props:       map[string]propCheck{"label": isString, "icon": isString, "confirm": isString, "confirmMessage": isString, "action": actionCheck, "variant": oneOf(variants), "disabled": isBool, "shortcut": shortcutCheck, "altShortcut": shortcutCheck, "hint": isString, "loading": isString, "iconOnly": isBool, "keyCap": isBool, "fill": isBool, "clientAction": oneOf(clientActions), "copy": isString, "overflow": isBool, "withForm": isBool, "pill": isBool, "corner": isBool, "detail": isString, "detailTone": oneOf(badgeTones), "open": isBool, "cursorOf": isString, "yieldsToText": isBool, "opens": oneOf(buttonOpens), "rest": isBool},
+			props:       map[string]propCheck{"label": isString, "icon": isString, "confirm": isString, "confirmMessage": isString, "action": actionCheck, "variant": oneOf(variants), "disabled": isBool, "shortcut": shortcutCheck, "altShortcut": shortcutCheck, "hint": isString, "loading": isString, "iconOnly": isBool, "keyCap": isBool, "fill": isBool, "clientAction": oneOf(clientActions), "copy": isString, "overflow": isBool, "withForm": isBool, "pill": isBool, "corner": isBool, "detail": isString, "detailTone": oneOf(badgeTones), "open": isBool, "cursorOf": isString, "yieldsToText": isBool, "opens": oneOf(buttonOpens), "rest": isBool, "side": oneOf(buttonSides), "help": isString},
 			children:    childRule{min: 0, max: 1, only: []string{"form"}},
 			interactive: true,
 		},
 		"textField": {
-			props:       map[string]propCheck{"value": isString, "placeholder": isString, "lines": linesNumber, "error": isString, "action": actionCheck, "live": isBool, "drop": isBool, "mono": isBool, "secure": isBool},
+			props:       map[string]propCheck{"value": isString, "placeholder": isString, "lines": linesNumber, "error": isString, "action": actionCheck, "live": isBool, "drop": isBool, "mono": isBool, "secure": isBool, "plain": isBool},
 			children:    noChildren,
 			interactive: true,
 		},
@@ -349,7 +350,7 @@ var (
 		},
 		"select": {
 			required:    []string{"options"},
-			props:       map[string]propCheck{"options": listOf(optionCheck), "value": isString, "error": isString, "shortcut": shortcutCheck, "segmented": isBool, "action": actionCheck},
+			props:       map[string]propCheck{"options": listOf(optionCheck), "value": isString, "error": isString, "shortcut": shortcutCheck, "segmented": isBool, "action": actionCheck, "plain": isBool},
 			children:    noChildren,
 			interactive: true,
 		},
@@ -379,6 +380,7 @@ var (
 				"context": objectCheck([]string{"fill"}, map[string]propCheck{"fill": countNumber, "tone": oneOf(badgeTones)}),
 				"back":    objectCheck([]string{"id", "label", "action"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "action": actionCheck}),
 				"large":   isBool, "keys": isString, "keysShort": isString,
+				"state": objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "text": isString, "tone": oneOf(badgeTones)}),
 			},
 			children: childRule{min: 0, max: 9, only: []string{"button", "textField", "guide.strip", "tabs"}, once: []string{"textField", "guide.strip", "tabs"}},
 		},

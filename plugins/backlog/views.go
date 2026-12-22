@@ -7,9 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
-	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -73,7 +71,7 @@ func (b *backlog) fromView(w *workspaceUI, ev pluginsdk.UIEvent) pluginsdk.UIEve
 	return ev
 }
 
-func (b *backlog) renderViews(ctx context.Context, w *workspaceUI, workspaceID string, tasks []Task, byID map[int]Task, detailOf func(*Task, int, int) detail, pages map[string]int, rev int) error {
+func (b *backlog) renderViews(ctx context.Context, w *workspaceUI, workspaceID string, tasks []Task, byID map[int]Task, detailOf func(*Task, int, int) detail, rows rowInfo, pages map[string]int, rev int) error {
 	b.mu.Lock()
 	front, behind := slices.Clone(w.views), slices.Clone(w.behind)
 	b.mu.Unlock()
@@ -98,7 +96,7 @@ func (b *backlog) renderViews(ctx context.Context, w *workspaceUI, workspaceID s
 		} else {
 			status := strings.TrimPrefix(local, listLocal)
 			inStatus := slices.DeleteFunc(slices.Clone(tasks), func(t Task) bool { return t.Status != status })
-			node = sidebarView(inStatus, "", map[string]bool{}, pages, rev, "", "", false)
+			node = sidebarView(inStatus, rows, "", map[string]bool{}, pages, rev, "", "", false)
 		}
 		if err := b.push(ctx, w, workspaceID, viewSlot(local), node); err != nil {
 			errs = append(errs, err)
@@ -122,64 +120,4 @@ func (b *backlog) dropViews(ctx context.Context, w *workspaceUI, workspaceID str
 	for _, slot := range gone {
 		logError("drop view", b.h.DropSlot(ctx, workspaceID, slot))
 	}
-}
-
-const (
-	boardNode    = "sendBoard"
-	boardsWait   = 2 * time.Second
-	sendWait     = 10 * time.Second
-	boardKey     = "f"
-	boardPrompt  = "Send to a board…"
-	boardCaption = "Board"
-)
-
-type boardRow struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-}
-
-func (b *backlog) factoryBoards(ctx context.Context, workspaceID string) []boardRow {
-	ctx, cancel := context.WithTimeout(ctx, boardsWait)
-	defer cancel()
-	var rows []boardRow
-	if err := b.h.RunCommand(ctx, cmdid.FactoryBoards, workspaceID, struct{}{}, &rows); err != nil {
-		return nil
-	}
-	return rows
-}
-
-func (b *backlog) sendToBoard(ctx context.Context, workspaceID string, w *workspaceUI, task int, board string) error {
-	if task == 0 || board == "" {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, sendWait)
-	defer cancel()
-	err := b.h.RunCommand(ctx, cmdid.FactoryCardFromBacklog, workspaceID, map[string]any{"task": task, "board": board}, nil)
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	w.fieldRev++
-	if err != nil {
-		w.fieldError = fieldError{task: task, field: boardNode, text: caption(err)}
-		return nil
-	}
-	if w.fieldError.field == boardNode {
-		w.fieldError = fieldError{}
-	}
-	return nil
-}
-
-func boardPicker(t *Task, d detail) (sdui.Node, bool) {
-	if len(d.boards) == 0 || closed(t.Status) {
-		return sdui.Node{}, false
-	}
-	opts := make([]sdui.Option, 0, len(d.boards)+1)
-	opts = append(opts, sdui.Option{Value: "", Label: boardPrompt})
-	for _, row := range d.boards {
-		opts = append(opts, sdui.Option{Value: row.ID, Label: row.Title})
-	}
-	picker := sdui.WithShortcut(sdui.Select(boardNode, opts, ""), boardKey)
-	if err := d.errs[boardNode]; err != "" {
-		picker = sdui.WithError(picker, err)
-	}
-	return sdui.HStack(sdui.MutedText(boardCaption), picker), true
 }

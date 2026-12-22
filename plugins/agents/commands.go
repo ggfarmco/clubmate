@@ -87,6 +87,8 @@ var (
 		"agents.cancel":                withArgs((*app).cancelCommand),
 		"agents.stop-subagent":         withArgs((*app).stopSubagentCommand),
 		"agents.close":                 withSession((*app).closeCommand),
+		"agents.discussion-set":        withArgs((*app).discussSetCommand),
+		"agents.discussion-end":        withArgs((*app).discussEndCommand),
 		"agents.busy":                  withSession((*app).busyCommand),
 		"agents.delete":                withSession((*app).deleteCommand),
 		"agents.discard":               withSession((*app).discardCommand),
@@ -255,6 +257,7 @@ type newArgs struct {
 	Worktree        string               `json:"worktree"`
 	Session         string               `json:"session"`
 	Card            *agentsapi.Card      `json:"card"`
+	Discuss         *discussArgs         `json:"discuss"`
 	review          *reviewSent
 	via             string
 	root            string
@@ -445,6 +448,9 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	}
 	if args.Card != nil && (args.Card.ID == "" || args.Card.Board == "") {
 		return nil, errCardArgs
+	}
+	if err := a.discussAllowed(cmd, args); err != nil {
+		return nil, err
 	}
 	if args.Finish != "" && !a.userWord(cmd) {
 		return nil, errFinishUser

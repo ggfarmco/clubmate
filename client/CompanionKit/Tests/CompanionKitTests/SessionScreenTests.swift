@@ -26,6 +26,27 @@ final class SessionScreenTests: XCTestCase {
         XCTAssertEqual(request.toolCall.intent, "Run the shop tests")
     }
 
+    func testAnAgreementIsOfferedAfterRequestsAndInsteadOfAGuessedQuestion() throws {
+        let transcript = try JSONDecoder.clubmate.decode(AgentTranscript.self, from: fixture("agents-transcript"))
+        func session(_ fields: String, status: String = "idle") throws -> AgentSession {
+            try JSONDecoder.clubmate.decode(AgentSession.self, from: Data(#"""
+            {"id":"agt_1","status":"\#(status)","asks":true,"needsYou":true,"discussion":{"task":7,"title":"Retry","updated":"2026-12-21T18:20:00Z","ways":[{"id":"work-here","label":"Start work here"},{"id":"open-card","label":"Open card"},{"id":"keep","label":"Keep in backlog"}]}\#(fields)}
+            """#.utf8))
+        }
+        let question = [try JSONDecoder.clubmate.decode(TranscriptEntry.self, from: Data(#"{"kind":"agent","id":"1","turn":1,"text":"I updated the task. What is next?"}"#.utf8))]
+
+        let agreed = SessionScreen(entries: question, session: try session(""))
+        XCTAssertNil(agreed.dock)
+        XCTAssertEqual(agreed.agreed?.space, .full)
+        XCTAssertEqual(agreed.agreed?.discussion.ways.map(\.kind), [.workHere, .keep])
+        guard case .agent(_, _, let blocks, _, _, _, _, _, _, _) = agreed.rows.first else { return XCTFail("no message") }
+        XCTAssertEqual(blocks, [.paragraph("I updated the task. What is next?")])
+
+        let held = SessionScreen(entries: transcript.entries, session: try session(#","pending":["permission-3"]"#, status: "waiting"))
+        XCTAssertEqual(held.agreed?.space, .held)
+        XCTAssertNil(SessionScreen(entries: question, session: try session("", status: "closed")).agreed)
+    }
+
     func testAlwaysRuleIsReadFromTheAdaptersLabel() throws {
         let cases: [(kind: String, command: String, name: String, rule: String, session: Bool)] = [
             ("execute", "go test ./...", "Yes, and don't ask again for go test and npm run commands", "Bash(go test:*)\nBash(npm run:*)", false),

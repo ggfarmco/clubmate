@@ -177,7 +177,7 @@ func callBlockOf(en *entry, live map[string]callLive, msg *gateMessage, agent st
 	}
 	b := &callBlock{State: m.State}
 	if m.State == callStateRefd && m.Reason != "" {
-		b.Word = blockRefusedWord
+		b.Word = cmp.Or(m.Word, blockRefusedWord)
 		if len(m.Holds) > 0 {
 			b.Caption = fmt.Sprintf(blockNoTurn, matchesCaption(m.Holds))
 		}

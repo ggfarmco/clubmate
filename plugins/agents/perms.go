@@ -129,9 +129,13 @@ func (s *session) noteRefusalLocked(en *entry, byParent bool) {
 	s.refused = cmp.Or(clipRunes(firstLine(text), summaryRunes), en.ID)
 }
 
-func (s *session) followRefusalLocked() {
-	if s.refused != "" && len(s.queue) == 0 {
+func (s *session) followRefusalLocked(reason string) {
+	switch {
+	case s.refused == "" || len(s.queue) > 0:
+	case !s.rec.discusses():
 		s.enqueueLocked(promptArgs{Text: fmt.Sprintf(refusedFormat, s.refused)})
+	case reason == acp.StopCancelled:
+		s.enqueueLocked(promptArgs{Text: s.rec.discussNote()})
 	}
 }
 

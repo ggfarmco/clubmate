@@ -215,6 +215,11 @@ func (s *session) setStatusLocked(status, errText string) {
 		s.rec.ClosedStatus = ""
 	case !s.rec.closed():
 		s.rec.ClosedStatus = s.rec.Status
+		if s.rec.discusses() {
+			ended := *s.rec.Discuss
+			ended.Lifted, ended.Ways = true, nil
+			s.rec.Discuss = &ended
+		}
 	}
 	s.rec.Status = status
 	if status != statusRunning && status != statusWaiting {

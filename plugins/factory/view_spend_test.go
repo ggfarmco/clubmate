@@ -81,11 +81,12 @@ func TestCardPageShowsWhatRealCardsCost(t *testing.T) {
 func TestThePagesOnlyReadWhatIsStored(t *testing.T) {
 	e, _, b, cards := newRealEnv(t)
 	require.NoError(t, e.a.store.ensure(t.Context(), testWS))
-	before := maps.Clone(e.kv.data)
+	e.a.stopWork()
+	before, calls := maps.Clone(e.kv.data), slices.Clone(e.host.calls)
 	e.page(journalPage(b.ID, journalFilter{}))
 	e.page(cardPage(cards[1].ID))
 	assert.Equal(t, before, e.kv.data)
-	assert.Empty(t, e.host.calls)
+	assert.Equal(t, calls, e.host.calls)
 }
 
 func tableLines(n sdui.Node) []string {

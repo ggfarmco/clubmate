@@ -475,6 +475,7 @@ struct SessionDetailView: View {
                                 withAnimation { answeredElsewhere = 0 }
                             }
                     }
+                    if let agreed = screen.agreed { agreedCard(agreed) }
                     if let session, !session.isClosed, let dock = screen.dock {
                         Group {
                             switch dock {
@@ -586,6 +587,8 @@ struct SessionDetailView: View {
                     }
                 }
                 .animation(.snappy, value: screen.dock)
+                .animation(.snappy, value: screen.agreed)
+                .animation(.snappy, value: navigation.typing)
                 .animation(.snappy, value: store.openedDocs[sessionID])
                 .onChange(of: screen.quizzes) { before, now in
                     for left in before.subtracting(now) { store.setQuizDraft(QuizDraft(), request: left) }
@@ -1087,6 +1090,18 @@ struct SessionDetailView: View {
 
     private func replaceSession(_ session: String) {
         context.navigation.replaceTop(Destination.session(session))
+    }
+
+    @ViewBuilder
+    private func agreedCard(_ card: AgreedCard) -> some View {
+        if let backlog = context.model.backlog(computer: context.connection.computer.id, workspace: store.workspace) {
+            TaskAgreedCard(card: card, folded: composerFocused && context.navigation.typing, context: context, store: backlog) {
+                context.navigation.reach(.task(card.discussion.task), from: context.navigation.origin())
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: 820)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
     }
 
     private func reachSession(_ session: String) {

@@ -27,6 +27,7 @@ func TestAgentEnvDropsCoreAndPluginVars(t *testing.T) {
 	env := agentEnv("prj_1")
 
 	assert.Contains(t, env, "CLUBMATE_RUNTIME_DIR="+custom)
+	assert.Equal(t, []acp.EnvVariable{{Name: "CLUBMATE_RUNTIME_DIR", Value: custom}}, coreDirs())
 	assert.Contains(t, env, contract.WorkspaceEnv+"=prj_1")
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")

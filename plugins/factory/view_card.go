@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 const (
@@ -31,6 +32,7 @@ const (
 	actionEditOpen  = "editOpen"
 	actionGateApply = "gateApply"
 	actionRevert    = "revert"
+	actionBringBack = "bringBack"
 
 	formMove     = "move"
 	formEdit     = "edit"
@@ -145,6 +147,9 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	)
 	if checkRevertable(c) == nil {
 		actions = append(actions, sdui.WithConfirm(sdui.WithAction(sdui.Button(id+"/revert", "Revert…", "arrow.uturn.backward.circle"), actionRevert), "Start a run that reverts this card's commit and lands the revert?"))
+	}
+	if c.State == stateWontDo && c.Backlog > 0 && endedWhy(c) != backlogapi.WhyDeleted {
+		actions = append(actions, sdui.WithAction(sdui.Button(id+"/bringBack", "Bring back", "arrow.uturn.forward"), actionBringBack))
 	}
 	stateText, _ := a.stateLine(b, c)
 	header := sdui.WithInline(sdui.Header(cardTitle(c), sdui.HeaderProps{Meta: b.Title + " · " + stateText, Large: true}, actions...))
@@ -512,6 +517,10 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		return a.gateApply(ctx, ev, c)
 	case actionRevert:
 		out, err := a.run(ctx, ev, cmdid.FactoryRevert, revertArgs{Card: c.ID})
+		return nil, discard(out, err)
+	case actionBringBack:
+		back := false
+		out, err := a.run(ctx, ev, cmdid.FactoryCardSet, cardSetArgs{Card: c.ID, WontDo: &back})
 		return nil, discard(out, err)
 	case actionMoveOpen:
 		a.setForm(ws, id, pageForm{Kind: formMove})

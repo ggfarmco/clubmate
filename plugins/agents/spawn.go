@@ -99,6 +99,12 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		card := *args.Card
 		rec.Card = &card
 	}
+	if args.Discuss != nil {
+		rec.Discuss = &discussInfo{Task: args.Discuss.Task, Title: args.Discuss.Title}
+		if rec.pinnedMode() == "" {
+			return newResult{}, errDiscussAgent
+		}
+	}
 	if args.atSelected && args.Branch == "" {
 		root = a.selectedRoot(ctx, p, workspaceID, root)
 	}
@@ -173,6 +179,9 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	}
 	if rec.AFK && args.AFK != nil && from != "" {
 		rec.AFKBy = cmp.Or(rec.StartedBy, from)
+	}
+	if rec.discusses() {
+		rec.AFK = false
 	}
 	s, err := a.spawn(rec, promptArgs{Text: args.Prompt, From: from, Review: args.review}, ready)
 	if ready != nil && s != nil {

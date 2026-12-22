@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -22,7 +23,8 @@ var (
 )
 
 func TestStoreContractFixtures(t *testing.T) {
-	e := newEnv(t)
+	agents := strings.Replace(agentsManifest, `{"id":"agt_dead","status":"closed"}`, `{"id":"agt_new","agent":"claude","status":"idle","needsYou":true},{"id":"agt_00000000000000a1","agent":"claude","status":"running"}`, 1)
+	e := newBoardEnvWith(t, agents)
 	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.p}, nil))
 	first := e.add("Plan the release", map[string]any{"description": "Steps:\n- build\n- ship", "priority": "high", "tags": []string{"release"}})
 	second := e.add("Write the docs", map[string]any{"status": "idea", "priority": "low"})
@@ -33,11 +35,20 @@ func TestStoreContractFixtures(t *testing.T) {
 		e.must(e.user("backlog.update", map[string]any{"id": e.add("Closed as "+status, nil).ID, "status": status}))
 	}
 	e.must(e.user("backlog.close", map[string]any{"id": e.add("Closed as wont_do", nil).ID, "reason": "superseded"}))
+	talked := e.add("Discussed", nil)
+	e.must(e.user("backlog.discuss", map[string]any{"id": talked.ID}))
+	placed := e.add("On a board", nil)
+	e.sync(1, time.Now(), boardCard(placed.ID))
+	details := make([]json.RawMessage, 2)
+	for i, id := range []int{talked.ID, placed.ID} {
+		require.NoError(t, e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "backlog.get", "workspaceId": e.p, "args": map[string]any{"id": id}}, &details[i]))
+	}
 
 	var list json.RawMessage
 	require.NoError(t, e.h.Client(t).Call(t.Context(), "command.run", map[string]any{"id": "backlog.list", "workspaceId": e.p, "args": map[string]any{"since": ""}}, &list))
 	patterns := map[*regexp.Regexp]string{cursorRe: `"cursor": "cursor"`, workspaceRe: "prj_00000000000000f1"}
 	storecontract.Check(t, "./plugins/backlog", "backlog-list.json", storecontract.Scrub(t, list, patterns))
+	storecontract.Check(t, "./plugins/backlog", "backlog-details.json", storecontract.Scrub(t, mustMarshal(t, details), patterns))
 
 	tree := e.h.WaitSlot(t, e.p, "backlog.sidebar", func(n sdui.Node) bool {
 		raw, err := json.Marshal(n)

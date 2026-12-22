@@ -42,6 +42,7 @@ func (Agent) ToolNames() agent.ToolNames { return agent.ToolNames{Ask: askTool} 
 func (Agent) ProfileShell()              {}
 
 func (Agent) InstallSize() string { return "about 400 MB" }
+func (Agent) DiscussMode() string { return "read-only" }
 
 func (Agent) Installed(stateDir string) bool {
 	return npm.Installed(filepath.Join(stateDir, Dir), npmPackage)

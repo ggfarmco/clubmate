@@ -394,7 +394,7 @@ func (a *app) stateLine(b Board, c Card) (string, string) {
 	case stateDone:
 		return "Done", ""
 	case stateWontDo:
-		return "Won't do", ""
+		return cmp.Or(endStates[endedWhy(c)], "Won't do"), ""
 	}
 	return role + " · " + c.State, ""
 }

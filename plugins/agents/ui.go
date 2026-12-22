@@ -155,7 +155,8 @@ type sessionUI struct {
 	contextReader   *claudectx.Reader
 	contextOff      map[string]string
 
-	tourHidden bool
+	tourHidden   bool
+	discussBoard string
 }
 
 func newUIState() uiState {
@@ -860,6 +861,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		HandoffLimit: a.contextLimit(),
 		Pending:      pending,
 		Anchor:       st.anchor,
+		DiscussBoard: st.discussBoard,
 		AnchorRev:    st.anchorRev,
 		Expanded:     maps.Clone(st.expanded),
 		Repos:        reposScreenData{Kids: kids, Choice: st.repos.clone()},

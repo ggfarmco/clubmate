@@ -81,6 +81,8 @@ func (Agent) Asides()          {}
 func (Agent) Service()         {}
 func (Agent) Reviewer()        {}
 
+func (Agent) DiscussMode() string { return "default" }
+
 func (Agent) Installed(stateDir string) bool {
 	return npm.Installed(filepath.Join(stateDir, Dir), npmPackage)
 }

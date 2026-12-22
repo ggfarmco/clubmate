@@ -1,0 +1,215 @@
+[
+  {
+    "id": 7,
+    "title": "Discussed",
+    "status": "todo",
+    "priority": "normal",
+    "owners": [
+      {
+        "owner": "user",
+        "at": "2026-10-30T09:41:00Z",
+        "why": "created"
+      }
+    ],
+    "discussion": {
+      "session": "agt_new",
+      "agent": "Claude",
+      "at": "2026-10-30T09:41:00Z",
+      "needsYou": true
+    },
+    "createdBy": "user",
+    "createdAt": "2026-10-30T09:41:00Z",
+    "updatedAt": "2026-10-30T09:41:00Z",
+    "primary": {
+      "action": "reveal",
+      "label": "Open discussion",
+      "session": "agt_new"
+    },
+    "top": {
+      "state": {
+        "place": "Discussion",
+        "text": "Claude · asks you",
+        "tone": "warning"
+      },
+      "actions": [
+        {
+          "id": "open-discussion",
+          "label": "Open discussion",
+          "icon": "bubble.left",
+          "key": "cmd+return",
+          "primary": true,
+          "session": "agt_new"
+        },
+        {
+          "id": "end-discussion",
+          "label": "End discussion…",
+          "icon": "xmark",
+          "key": "x",
+          "confirm": {
+            "title": "End the discussion of #7?",
+            "message": "The description is unchanged. The task stays in Todo.",
+            "detail": "The chat stays in Agents, under Closed.",
+            "button": "End discussion"
+          }
+        }
+      ],
+      "more": [
+        {
+          "id": "done",
+          "label": "Done",
+          "icon": "checkmark",
+          "key": "d"
+        },
+        {
+          "id": "wont-do",
+          "label": "Won't do",
+          "icon": "nosign",
+          "key": "w",
+          "confirm": {
+            "title": "Won't do #7?",
+            "message": "This ends the discussion.",
+            "detail": "The chat stays in Agents, under Closed.",
+            "button": "Close",
+            "reason": true
+          }
+        },
+        {
+          "id": "delete",
+          "label": "Delete",
+          "icon": "trash",
+          "key": "cmd+delete",
+          "confirm": {
+            "title": "Delete #7?",
+            "message": "This ends the discussion.",
+            "detail": "The chat stays in Agents, under Closed.",
+            "button": "Delete",
+            "danger": true
+          }
+        }
+      ]
+    },
+    "history": [
+      {
+        "who": "you",
+        "what": "created",
+        "at": "2026-10-30T09:41:00Z"
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "title": "On a board",
+    "status": "in_progress",
+    "priority": "normal",
+    "owners": [
+      {
+        "owner": "user",
+        "at": "2026-10-30T09:41:00Z",
+        "why": "created"
+      },
+      {
+        "owner": "Борда · card #3",
+        "at": "2026-10-30T09:41:00Z",
+        "why": "sent to a board"
+      }
+    ],
+    "claimedBy": "Борда · card #3",
+    "claimedAt": "2026-10-30T09:41:00Z",
+    "claimedFrom": "todo",
+    "board": {
+      "board": "fb_1",
+      "title": "Борда",
+      "card": "fc_1",
+      "number": 3,
+      "state": "Developer · working",
+      "working": true,
+      "at": "2026-10-30T09:41:00Z"
+    },
+    "createdBy": "user",
+    "createdAt": "2026-10-30T09:41:00Z",
+    "updatedAt": "2026-10-30T09:41:00Z",
+    "primary": {
+      "action": "takeback",
+      "label": "Stop card and return to Todo"
+    },
+    "top": {
+      "state": {
+        "place": "Борда · card #3",
+        "text": "Developer · working"
+      },
+      "actions": [
+        {
+          "id": "open-card",
+          "label": "Open card",
+          "icon": "rectangle.split.3x1",
+          "key": "cmd+return",
+          "primary": true,
+          "card": "fc_1"
+        },
+        {
+          "id": "return",
+          "label": "Return to backlog…",
+          "icon": "rectangle.portrait.and.arrow.right",
+          "key": "x",
+          "confirm": {
+            "title": "Return #8 to Todo?",
+            "message": "This stops the agent and closes card #3 on Борда. The task stays open.",
+            "button": "Stop and return",
+            "danger": true
+          }
+        }
+      ],
+      "more": [
+        {
+          "id": "done",
+          "label": "Done",
+          "icon": "checkmark",
+          "key": "d",
+          "confirm": {
+            "title": "Mark #8 done?",
+            "message": "This stops the agent and closes card #3 on Борда.",
+            "button": "Stop and mark done",
+            "danger": true
+          }
+        },
+        {
+          "id": "wont-do",
+          "label": "Won't do",
+          "icon": "nosign",
+          "key": "w",
+          "confirm": {
+            "title": "Won't do #8?",
+            "message": "This stops the agent and closes card #3 on Борда.",
+            "button": "Stop and close",
+            "reason": true,
+            "danger": true
+          }
+        },
+        {
+          "id": "delete",
+          "label": "Delete",
+          "icon": "trash",
+          "key": "cmd+delete",
+          "confirm": {
+            "title": "Delete #8?",
+            "message": "This stops the agent and closes card #3 on Борда. The card stays in the board's journal.",
+            "button": "Stop and delete",
+            "danger": true
+          }
+        }
+      ]
+    },
+    "history": [
+      {
+        "who": "you",
+        "what": "created",
+        "at": "2026-10-30T09:41:00Z"
+      },
+      {
+        "who": "Борда · card #3",
+        "what": "sent to a board",
+        "at": "2026-10-30T09:41:00Z"
+      }
+    ]
+  }
+]

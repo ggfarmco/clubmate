@@ -50,7 +50,7 @@ struct ButtonNodeView: View {
             .onHover { hovering = $0 }
             .keyMonitor(active: combo != nil && (!disabled || press.unanswered) && !popoverShown && ownsKey, overTerminals: combo?.passesTerminals == true && !docked, claims: docked ? claim : nil, handle: press.handle)
             .keyMonitor(active: popoverShown, handle: popoverLink.handle)
-            .help(iconOnly || tagHeight != nil ? tooltip : "")
+            .help(node.string("help") ?? (iconOnly || tagHeight != nil ? tooltip : ""))
             .accessibilityLabel(node.string("label") ?? "")
             .popover(isPresented: $popoverShown, arrowEdge: .bottom) {
                 if let popoverForm {
@@ -88,6 +88,8 @@ struct ButtonNodeView: View {
     }
 
     private var popoverForm: SDUINode? { node.children.first { $0.type == "form" } }
+
+    private var confirms: Bool { popover != nil && node.string("action") == nil }
 
     private var iconOnly: Bool { node.bool("iconOnly") == true && node.string("icon") != nil }
     private var keyCap: Bool { node.bool("keyCap") == true || fullWidth }
@@ -170,7 +172,7 @@ struct ButtonNodeView: View {
         if disabled { return theme.faint }
         switch variant {
         case "primary": return theme.onAccent
-        case "danger": return theme.dangerInk
+        case "danger": return confirms ? theme.onAccent : theme.dangerInk
         case "ghost": return hovering ? theme.foreground : theme.text2
         default: return theme.foreground
         }
@@ -180,6 +182,7 @@ struct ButtonNodeView: View {
         switch variant {
         case "primary": disabled && loading == nil ? theme.selectedIdle : theme.accent
         case "secondary": theme.surface2
+        case "danger" where confirms: disabled ? theme.selectedIdle : theme.danger
         default: .clear
         }
     }
@@ -187,7 +190,7 @@ struct ButtonNodeView: View {
     private var stroke: Color {
         switch variant {
         case "secondary": theme.borderStrong
-        case "danger": theme.toneBorder(theme.dangerInk)
+        case "danger" where !confirms: theme.toneBorder(theme.dangerInk)
         default: .clear
         }
     }
@@ -466,6 +469,9 @@ struct TextFieldNodeView: View {
     @State private var typed = false
     @State private var pending: Task<Void, Never>?
     @State private var targeted = false
+    @State private var hovering = false
+    @State private var caretAtEnd = false
+    @State private var handed = false
     @FocusState private var focused: Bool
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
@@ -483,6 +489,8 @@ struct TextFieldNodeView: View {
 
     private var drops: Bool { node.bool("drop") == true }
 
+    private var plain: Bool { node.bool("plain") == true }
+
     private var secure: Bool { node.bool("secure") == true }
 
     private var searches: Bool { sidebarSlot != nil && node.id == sidebarField && live }
@@ -497,7 +505,11 @@ struct TextFieldNodeView: View {
             .reportsFocus(.field, focused, slot: sidebarSlot.map { node.id == sidebarField ? $0 + SidebarField.suffix : $0 })
             .onFocusPending(router, initial: true) {
                 if let sidebarSlot, node.id == sidebarField, router?.take(sidebarSlot + SidebarField.suffix) == true { focused = true }
-                if let id = node.id, router?.pending?.node != nil, router?.take(sidebarSlot ?? dispatch.slot, node: id) == true { focused = true }
+                if let id = node.id, router?.pending?.node != nil, router?.take(sidebarSlot ?? dispatch.slot, node: id) == true {
+                    caretAtEnd = lines != nil
+                    handed = sidebarSlot == nil && keysRefocus == nil
+                    focused = true
+                }
             }
             .textFieldStyle(.plain)
             .font(node.bool("mono") == true ? theme.ui.monospaced() : theme.ui)
@@ -505,7 +517,9 @@ struct TextFieldNodeView: View {
             .padding(.horizontal, theme.spacing.m)
             .padding(.vertical, lines == nil ? 0 : theme.spacing.s)
             .frame(minWidth: sidebarSlot == nil ? 160 : 0, idealWidth: 160, minHeight: theme.control, alignment: lines == nil ? .center : .topLeading)
-            .fieldChrome(focused: focused || targeted, error: node.string("error"), dashed: drops)
+            .fieldChrome(focused: focused || targeted, error: node.string("error"), dashed: drops, bare: plain && !focused && !targeted && !hovering)
+            .onHover { hovering = $0 }
+            .padding(.leading, plain ? -theme.spacing.m : 0)
             .overlay(alignment: .trailing) {
                 if let treeHold, node.id == sidebarField {
                     HoldPill(hold: treeHold)
@@ -515,8 +529,17 @@ struct TextFieldNodeView: View {
             .modifier(FileDrop(active: drops, targeted: $targeted, drop: drop))
             .onSubmit(submit)
             .modifier(ExitToKeys(refocus: keysRefocus, focused: focused))
+            .keyMonitor(active: focused && handed) { event in
+                guard ExitToKeys.leaves(event) else { return false }
+                focused = false
+                return true
+            }
             .onChange(of: focused) { _, now in
                 if now, node.id == sidebarField { treeHold?.land() }
+                if now, caretAtEnd {
+                    caretAtEnd = false
+                    DispatchQueue.main.async { moveCaretToEnd() }
+                }
                 guard !now else { return }
                 form?.flush()
                 if !typed { sync(node.string("value")) }
@@ -534,6 +557,13 @@ struct TextFieldNodeView: View {
                 guard let id = node.id else { return }
                 form?.values[id] = .string(value)
             }
+    }
+
+    private func moveCaretToEnd() {
+        for window in NSApp.windows {
+            guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor, editor.string == text else { continue }
+            editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
+        }
     }
 
     @ViewBuilder
@@ -778,9 +808,12 @@ struct SelectNodeView: View {
     let node: SDUINode
 
     @State private var value = ""
+    @State private var hovering = false
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
     @Environment(\.theme) private var theme
+
+    private var plain: Bool { node.bool("plain") == true }
 
     @State private var anchor = SelectMenuAnchor()
 
@@ -810,7 +843,9 @@ struct SelectNodeView: View {
         .testMenu("\(node.id ?? "select").menu", options.map { LayoutMenuItem(title: $0.label) })
         .padding(.horizontal, theme.spacing.m)
         .frame(height: theme.control)
-        .fieldChrome(focused: false, error: node.string("error"))
+        .fieldChrome(focused: false, error: node.string("error"), bare: plain && !hovering)
+        .onHover { hovering = $0 }
+        .padding(.leading, plain ? -theme.spacing.m - theme.spacing.xs : 0)
         .onChange(of: node.string("value"), initial: true) { _, current in
             value = node.id.flatMap { form?.draft($0)?.stringValue } ?? current ?? options.first?.value ?? ""
         }
@@ -909,8 +944,8 @@ final class SelectMenuItem: NSMenuItem {
 }
 
 extension View {
-    func fieldChrome(focused: Bool, error: String? = nil, dashed: Bool = false) -> some View {
-        modifier(FieldChrome(focused: focused, error: error.flatMap { $0.isEmpty ? nil : $0 }, dashed: dashed))
+    func fieldChrome(focused: Bool, error: String? = nil, dashed: Bool = false, bare: Bool = false) -> some View {
+        modifier(FieldChrome(focused: focused, error: error.flatMap { $0.isEmpty ? nil : $0 }, dashed: dashed, bare: bare))
     }
 }
 
@@ -918,6 +953,7 @@ private struct FieldChrome: ViewModifier {
     let focused: Bool
     let error: String?
     var dashed = false
+    var bare = false
 
     @Environment(\.theme) private var theme
 
@@ -925,8 +961,8 @@ private struct FieldChrome: ViewModifier {
         let tone = error == nil ? theme.accent : theme.dangerInk
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             content
-                .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.background))
-                .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(focused || error != nil ? tone : theme.borderStrong, style: StrokeStyle(lineWidth: 1, dash: dashed && !focused && error == nil ? [4, 3] : [])))
+                .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(bare ? .clear : theme.background))
+                .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(focused || error != nil ? tone : bare ? .clear : theme.borderStrong, style: StrokeStyle(lineWidth: 1, dash: dashed && !focused && error == nil ? [4, 3] : [])))
                 .background(RoundedRectangle(cornerRadius: theme.radius.m).stroke(focused ? theme.toneBg(tone) : .clear, lineWidth: 6))
             if let error {
                 Text(error)
@@ -971,14 +1007,18 @@ struct ExitToKeys: ViewModifier {
             content
                 .onExitCommand { refocus.take() }
                 .keyMonitor(active: focused) { event in
-                    guard event.keyCode == 53, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return false }
-                    if (event.window?.firstResponder as? NSTextInputClient)?.hasMarkedText() == true { return false }
+                    guard Self.leaves(event) else { return false }
                     refocus.take()
                     return true
                 }
         } else {
             content
         }
+    }
+
+    static func leaves(_ event: NSEvent) -> Bool {
+        guard event.keyCode == 53, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return false }
+        return (event.window?.firstResponder as? NSTextInputClient)?.hasMarkedText() != true
     }
 }
 

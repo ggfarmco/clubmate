@@ -126,6 +126,7 @@ type screen struct {
 	Guide        guideView
 	Suggestion   string
 	NeedsYou     string
+	DiscussBoard string
 	OfferTurn    int
 	Notes        map[int]string
 }
@@ -211,6 +212,9 @@ func mainView(sc screen) sdui.Node {
 		return sdui.VStack(children...)
 	}
 	card, docked := dockedPermission(sc)
+	if next, ok := discussCard(sc, docked || sc.View.AskDock != nil || sc.View.AskBar != nil); ok {
+		children = append(children, next)
+	}
 	if docked {
 		children = append(children, card)
 	}
@@ -606,7 +610,7 @@ func composer(sc screen) sdui.Node {
 		}
 	}
 	modes := modeOptions(v)
-	if rec.isAside() {
+	if rec.isAside() || rec.discusses() {
 		modes = nil
 	}
 	placeholder, hint := composerPlaceholder(sc), ""

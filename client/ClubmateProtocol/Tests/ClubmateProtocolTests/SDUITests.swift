@@ -48,4 +48,18 @@ final class SDUITests: XCTestCase {
         XCTAssertEqual(try item(#"{"id": "agt_p", "label": "P", "open": "session", "keepFolded": true, "hasChildren": true}"#).tap, .open("agt_p", unfold: false))
         XCTAssertEqual(try item(#"{"id": "wt:/r", "label": "r", "icon": "arrow.triangle.branch", "action": true, "hasChildren": true, "expanded": true, "fixed": true}"#).tap, SDUITreeTap.none)
     }
+
+    func testHeaderKeepsTheWaysApartFromTheEnd() throws {
+        let node = try JSONDecoder().decode(SDUINode.self, from: Data(#"""
+        {"type": "header", "props": {"title": "T", "state": {"place": "Discussion", "text": "Claude · asks you", "tone": "warning"}}, "children": [
+          {"type": "button", "id": "start", "props": {"label": "Start"}},
+          {"type": "button", "id": "done", "props": {"label": "Done", "side": "end"}},
+          {"type": "button", "id": "delete", "props": {"label": "Delete", "overflow": true}}]}
+        """#.utf8))
+        XCTAssertEqual(node.headerWays.map(\.id), ["start"])
+        XCTAssertEqual(node.headerEnd.map(\.id), ["done"])
+        XCTAssertEqual(node.headerState?.place, "Discussion")
+        XCTAssertEqual(node.headerState?.tone, "warning")
+        XCTAssertNil(SDUIHeaderState(.object(["text": .string("no place")])))
+    }
 }

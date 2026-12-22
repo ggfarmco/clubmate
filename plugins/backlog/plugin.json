@@ -8,14 +8,17 @@
   ],
   "contributes": {
     "shortcuts": [
-      {"keys": "cmd+return", "action": "Open the Start agent popover on the task while you own it; else open the session or graph run that owns it"},
-      {"keys": "d", "action": "Mark the task done"},
-      {"keys": "w", "action": "Close the task as Won't do: opens the reason field, ↩ in it closes"},
+      {"keys": "cmd+return", "action": "Open the task's main way: the Start agent popover, else the discussion, the board's card, or the session or graph run that owns the task"},
+      {"keys": "t", "action": "Open the Discuss first form: an agent reads the task and asks you, and changes no files"},
+      {"keys": "f", "action": "Open the Send to board form: the task goes to a Factory board as a card"},
+      {"keys": "n", "action": "Start the work in the session of the task's discussion, once its result is in the description"},
+      {"keys": "x", "action": "Take the task back: end its discussion or keep it in the backlog, return it from its board, take it back from its session, or release it"},
+      {"keys": "d", "action": "Mark the task done (asks first while a board works on it)"},
+      {"keys": "w", "action": "Close the task as Won't do: opens the reason form"},
       {"keys": "e", "action": "Edit the task's description, or finish editing it"},
       {"keys": "s", "action": "Open the task's Status menu"},
       {"keys": "p", "action": "Open the task's Priority menu"},
-      {"keys": "f", "action": "Open the task's Board menu: send the task to a Factory board as a card"},
-      {"keys": "cmd+delete", "action": "Delete the task (confirmed)"}
+      {"keys": "cmd+delete", "action": "Delete the task (asks first)"}
     ],
     "sections": [
       {
@@ -56,7 +59,7 @@
         "hidden": true,
         "agent": true,
         "readOnly": true,
-        "description": "List this workspace's backlog tasks ordered by priority, then oldest first (done and wont_do: newest first). Workflow: list status todo, pick the first, claim it, record progress with backlog.update note, finish with backlog.done and a note naming the commit, or backlog.release when you give up. Tasks you find yourself go in as idea; use todo only when the user asked for the task to be done. An agent gets rows {id, title, status, priority, tags, claimedBy, updatedAt}; pass full for whole tasks, or read one with backlog.get.",
+        "description": "List this workspace's backlog tasks ordered by priority, then oldest first (done and wont_do: newest first). Workflow: list status todo, pick the first, claim it, record progress with backlog.update note, finish with backlog.done and a note naming the commit, or backlog.release when you give up. Tasks you find yourself go in as idea; use todo only when the user asked for the task to be done. A task that a board works on is in_progress with claimedBy \"‹board› · card #N\". A row with discussion: true is in a talk between the user and an agent: take the next one. An agent gets rows {id, title, status, priority, tags, claimedBy, discussion, updatedAt}; pass full for whole tasks, or read one with backlog.get.",
         "args": {
           "properties": {
             "since": {
@@ -118,6 +121,10 @@
             "delta": {
               "type": "boolean",
               "description": "With since: true when tasks holds only what changed after the cursor; false when it is the whole backlog."
+            },
+            "boards": {
+              "type": "boolean",
+              "description": "With since: true while the workspace has a board that takes tasks."
             },
             "tasks": {
               "type": "array",
@@ -632,7 +639,7 @@
         "title": "Update backlog task",
         "hidden": true,
         "agent": true,
-        "description": "Change a task's title, description, priority, tags, links, attachments, note or status. Cannot set in_progress (use backlog.claim); moving a task out of in_progress drops its claim. Agents may not change the status of a task claimed by someone else. Delete is not available: use not_now to park a task and backlog.close to close one that won't be done (status wont_do is set only there). An agent gets {id, title, status, priority, tags, claimedBy, cursor}; read the task with backlog.get.",
+        "description": "Change a task's title, description, priority, tags, links, attachments, note or status. Cannot set in_progress (use backlog.claim); moving a task out of in_progress drops its claim. Agents may not change the status of a task claimed by someone else or in a discussion. In a discussion its agent writes the result with agreed, not description. Delete is not available: use not_now to park a task and backlog.close to close one that won't be done (status wont_do is set only there). An agent gets {id, title, status, priority, tags, claimedBy, cursor}; read the task with backlog.get.",
         "args": {
           "properties": {
             "seen": {
@@ -650,6 +657,10 @@
             "description": {
               "type": "string",
               "description": "New description."
+            },
+            "agreed": {
+              "type": "string",
+              "description": "Only for the session that discusses the task: what you and the user agreed, in markdown, short. Goes above the user's description under a dated heading; the user's text stays as it is, and a second agreed replaces the first. Refused when both together are over 32 KiB."
             },
             "priority": {
               "type": "string",
@@ -895,7 +906,7 @@
         "remote": true,
         "title": "Start agent on backlog task",
         "hidden": true,
-        "description": "The user's Start agent: start an agent session on the task (agents.new with the title, description, links and attachments as the prompt) and hand the task to it. Allowed on idea and todo tasks, tasks you own and tasks whose owner session ended; refused while another Start of the same task is still starting its session. Without the optional args it starts Claude in the workspace's first git folder in the worktree's last used mode, as the phone does. From the phone the Mac's selection stays where it is. Not for agents.",
+        "description": "The user's Start agent: start an agent session on the task (agents.new with the title, description, links and attachments as the prompt) and hand the task to it. Allowed on idea and todo tasks, tasks you own and tasks whose owner session ended; refused while another Start of the same task is still starting its session and while the task is in a discussion or on a board. Without the optional args it starts Claude in the workspace's first git folder in the worktree's last used mode, as the phone does. From the phone the Mac's selection stays where it is. Not for agents.",
         "args": {
           "properties": {
             "seen": {
@@ -955,7 +966,7 @@
         "remote": true,
         "title": "Take back backlog task",
         "hidden": true,
-        "description": "The user's Take back: the user becomes the owner of an in-progress task owned by someone else; the task stays in progress. Not for agents.",
+        "description": "The user's Take back: the user becomes the owner of an in-progress task owned by someone else; the task stays in progress. On a task that is on a board it returns the task instead, as backlog.return does, and in a discussion it ends the discussion, as backlog.keep does. Not for agents.",
         "args": {
           "properties": {
             "seen": {
@@ -973,12 +984,281 @@
         }
       },
       {
+        "id": "backlog.send",
+        "remote": true,
+        "title": "Send backlog task to a board",
+        "hidden": true,
+        "description": "The user's Send to board: make a card from the task at the board's first step. The task goes in progress, owned by the card, until the card ends or the user returns it. Not for agents.",
+        "details": "Allowed on an idea, todo or not-now task, a task you own and a task whose owner session ended. A discussion of the task ends and its chat closes. The card gets the title, the description, the note, the links and the attachments (see factory.card-from-backlog). Refused while the task is on a board, while another start or send of it runs, and for an agent session. Returns {card, number, cursor}.",
+        "args": {
+          "properties": {
+            "seen": {
+              "type": "string",
+              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+            },
+            "id": {
+              "type": "integer",
+              "description": "Task number, as in #12."
+            },
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_…."
+            }
+          },
+          "required": [
+            "id",
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "backlog.return",
+        "remote": true,
+        "title": "Return backlog task from its board",
+        "hidden": true,
+        "description": "The user's Return to backlog: take the task off its board. The card ends, its sessions stop and the task gets the status it had before. Not for agents.",
+        "details": "The end of the card is stored before the task changes, so a Factory that is off or does not answer ends the card when it runs again. Refused with \"it is not on a board\" for any other task, and for an agent session. Returns the task with cursor.",
+        "args": {
+          "properties": {
+            "seen": {
+              "type": "string",
+              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+            },
+            "id": {
+              "type": "integer",
+              "description": "Task number, as in #12."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "id": "backlog.discuss",
+        "remote": true,
+        "title": "Discuss backlog task",
+        "hidden": true,
+        "description": "The user's Discuss first: start an agent session that reads the task, asks and proposes, and changes no files. The task keeps its status. Not for agents.",
+        "details": "Allowed on an idea or a todo task that is not on a board and not in a discussion; refused while a start or a send of it runs. The session gets prompt (when given), the title, description, links and attachments, and how to write the result (backlog_update agreed). Clubmate refuses its file edits, git_land and agents_new until the user starts the work. Has no mode arg. From the phone the Mac's selection stays where it is. Returns {session, cursor}.",
+        "args": {
+          "properties": {
+            "seen": {
+              "type": "string",
+              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+            },
+            "id": {
+              "type": "integer",
+              "description": "Task number, as in #12."
+            },
+            "agent": {
+              "type": "string",
+              "enum": [
+                "claude",
+                "codex"
+              ],
+              "description": "Agent to talk to; omit for claude."
+            },
+            "model": {
+              "type": "string",
+              "description": "Model the session starts on (agents.new model), at most 32 characters; omit for the agent's default."
+            },
+            "effort": {
+              "type": "string",
+              "description": "Effort level the session starts with (agents.new effort), at most 32 characters; omit for the agent's default."
+            },
+            "where": {
+              "type": "string",
+              "enum": [
+                "worktree"
+              ],
+              "description": "worktree: run in a new worktree on branch backlog/<id>-<title slug> (the existing branch when it is there); omit for the workspace's first git folder."
+            },
+            "prompt": {
+              "type": "string",
+              "description": "The user's first words, put above the task's text."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "result": {
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Cursor right after this write: pass it as seen for the next write to the same task."
+            },
+            "session": {
+              "type": "string",
+              "description": "The session that discusses the task."
+            }
+          }
+        }
+      },
+      {
+        "id": "backlog.work-here",
+        "remote": true,
+        "title": "Start work in the discussion",
+        "hidden": true,
+        "timeout": 60,
+        "description": "The user's Start work here: the session that discusses the task becomes its owner, its file edits open and it gets the prompt to start. Not for agents: they call backlog_claim after the user's word.",
+        "details": "The task goes in progress first, then the agents plugin opens the edits. If that call fails the reply is the error, the task stays with the session and the Backlog tries again by itself. Refused with \"it is not in a discussion\" for any other task. Returns {session, cursor}.",
+        "args": {
+          "properties": {
+            "seen": {
+              "type": "string",
+              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+            },
+            "id": {
+              "type": "integer",
+              "description": "Task number, as in #12."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "result": {
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Cursor right after this write: pass it as seen for the next write to the same task."
+            },
+            "session": {
+              "type": "string",
+              "description": "The session that now owns the task."
+            }
+          }
+        }
+      },
+      {
+        "id": "backlog.keep",
+        "remote": true,
+        "title": "End the discussion of a backlog task",
+        "hidden": true,
+        "description": "The user's Keep in backlog and End discussion: the task leaves the discussion with its status and text, and the chat closes. Not for agents: they call backlog_release.",
+        "details": "The chat stays in Agents under Closed. Refused with \"it is not in a discussion\" for any other task. Returns the task with cursor.",
+        "args": {
+          "properties": {
+            "seen": {
+              "type": "string",
+              "description": "The cursor of the list this write was made on (the phone sends it). Refused with reason stale when this task changed after it; omit for no check."
+            },
+            "id": {
+              "type": "integer",
+              "description": "Task number, as in #12."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "id": "backlog.board-sync",
+        "title": "Boards and cards from the Factory",
+        "hidden": true,
+        "description": "The Factory tells the Backlog which boards there are and where the cards of its tasks stand. Only the factory plugin.",
+        "details": "The Factory sends the whole list on each change and at least every 30 s. A sync with an older epoch and seq changes nothing. An open card takes its task when the task is free; a card that ended gives its task the end (done, won't do, or its earlier status). Replies {settled: card ids the Factory may stop sending, ends: [{card, why, reason, at}] cards that the user ended from the task}.",
+        "args": {
+          "properties": {
+            "epoch": {
+              "type": "integer",
+              "description": "Start of the Factory process."
+            },
+            "seq": {
+              "type": "integer",
+              "description": "Counts up in one epoch."
+            },
+            "asOf": {
+              "type": "string",
+              "description": "When the Factory read its cards, RFC 3339."
+            },
+            "boards": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "firstStep": {
+                    "type": "string"
+                  }
+                }
+              },
+              "description": "Every board of the workspace with steps; firstStep names the role of its first step."
+            },
+            "cards": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "integer"
+                  },
+                  "board": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "card": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": "integer"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "branch": {
+                    "type": "string"
+                  },
+                  "working": {
+                    "type": "boolean"
+                  },
+                  "needsYou": {
+                    "type": "boolean"
+                  },
+                  "opened": {
+                    "type": "string"
+                  },
+                  "ended": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "commit": {
+                    "type": "string"
+                  }
+                }
+              },
+              "description": "Every open card of a backlog task, and the ended ones that the Backlog did not settle yet (ended: done, wont_do, returned or deleted)."
+            }
+          },
+          "required": [
+            "epoch",
+            "seq",
+            "asOf",
+            "boards",
+            "cards"
+          ]
+        }
+      },
+      {
         "id": "backlog.claim",
         "remote": true,
         "title": "Claim backlog task",
         "hidden": true,
+        "timeout": 60,
         "agent": true,
-        "description": "Take a todo or idea task and mark it in progress under your name. Fails with who holds it when someone else has it; then pick another task. Claiming a task you already hold succeeds. A claim by a closed or deleted agent session is taken over. An agent gets {id, title, status, priority, tags, claimedBy, cursor}; read the task with backlog.get.",
+        "description": "Take a todo or idea task and mark it in progress under your name. Fails with who holds it when someone else has it; then pick another task. Claiming a task you already hold succeeds. A claim by a closed or deleted agent session is taken over. A task on a board is refused: only the user returns it. A task in a discussion is refused, except for the session that discusses it: there, after agreed is written and the user says to start, the claim opens file edits and the reply's next says how to go on. An agent gets {id, title, status, priority, tags, claimedBy, cursor}; read the task with backlog.get.",
         "args": {
           "properties": {
             "seen": {
@@ -1114,6 +1394,10 @@
               "type": "string",
               "description": "Owner while in_progress."
             },
+            "next": {
+              "type": "string",
+              "description": "Only after a claim from a discussion: what to do now and the rules for the work."
+            },
             "claimedAt": {
               "type": "string",
               "description": "When the claim was made, RFC 3339."
@@ -1151,7 +1435,7 @@
         "title": "Release backlog task",
         "hidden": true,
         "agent": true,
-        "description": "Give up an in-progress task: it returns to the status it had before the claim. Allowed for the owner, an ancestor agent session of the owner and the user. An agent gets {id, title, status, priority, tags, claimedBy, cursor}; read the task with backlog.get.",
+        "description": "Give up an in-progress task: it returns to the status it had before the claim. In a discussion it leaves the talk: the task keeps its status and the chat closes after your turn. Allowed for the owner, the session that discusses the task, an ancestor agent session of the owner and the user. An agent gets {id, title, status, priority, tags, claimedBy, cursor}; read the task with backlog.get.",
         "args": {
           "properties": {
             "seen": {

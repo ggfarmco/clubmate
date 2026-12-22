@@ -3,7 +3,6 @@ package main_test
 import (
 	"encoding/json"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 
 	"clubmate/internal/bus"
 	"clubmate/internal/testutil"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 type boardView struct {
@@ -273,7 +273,7 @@ func TestPendingBoardSurvivesARestart(t *testing.T) {
 	assert.Equal(t, 5, on.Board.OutsideWakeCap)
 }
 
-const backlogManifest = `{"id":"backlog","name":"Backlog","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"backlog.get","title":"Get","hidden":true},{"id":"backlog.update","title":"Update","hidden":true}]},"echoResults":{"backlog.get":{"id":12,"title":"Fix the login page","description":"It fails on Safari.","note":"seen twice"},"backlog.update":{}}}`
+const backlogManifest = `{"id":"backlog","name":"Backlog","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"backlog.get","title":"Get","hidden":true},{"id":"backlog.update","title":"Update","hidden":true}]},"echoResults":{"backlog.get":{"id":12,"title":"Fix the login page","description":"It fails on Safari.","note":"seen twice","attachments":[{"kind":"file","ref":"docs/login.md","path":"/repo/docs/login.md"}]},"backlog.update":{}}}`
 
 func TestThreadSurvivesARestart(t *testing.T) {
 	e := newEnv(t)
@@ -303,22 +303,18 @@ func TestBacklogTaskBecomesACardThatKeepsItsNumber(t *testing.T) {
 
 	var c struct {
 		cardView
-		Backlog int `json:"backlog"`
+		Backlog     int             `json:"backlog"`
+		Attachments []any           `json:"attachments"`
+		Placed      backlogapi.Card `json:"placed"`
 	}
 	require.NoError(t, e.call("backlog", e.ws, "factory.card-from-backlog", "", false, map[string]any{"task": 12, "board": b.ID}, &c))
 
 	assert.Equal(t, "Fix the login page", c.Title)
-	assert.Equal(t, "It fails on Safari.", c.Text)
+	assert.Equal(t, "It fails on Safari.\n\nNote on the task:\nseen twice\n\nFull task: #12 (`backlog_get 12`)", c.Text)
+	assert.Equal(t, []any{map[string]any{"kind": "doc", "path": "/repo/docs/login.md", "title": "login.md"}}, c.Attachments)
+	assert.Equal(t, "Analyst · the board is off", c.Placed.State)
 	assert.Equal(t, "analyst", c.Step)
 	assert.Equal(t, 12, c.Backlog)
-	testutil.WaitEvents(t, e.h.Bus, "echo.command", func(events []bus.Event) bool {
-		for _, ev := range events {
-			if strings.Contains(string(ev.Payload), `"backlog.update"`) && strings.Contains(string(ev.Payload), `seen twice\nSent to board Dev as card #1.`) {
-				return true
-			}
-		}
-		return false
-	})
 	err := e.call("backlog", e.ws, "factory.card-from-backlog", "", false, map[string]any{"task": 12, "board": b.ID}, nil)
 	assert.ErrorContains(t, err, "backlog task #12 is already card #1")
 	assert.Error(t, e.agent("agt_7", "factory.card-from-backlog", map[string]any{"task": 12, "board": b.ID}, nil))

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/pkg/cmdid"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 )
@@ -19,10 +18,7 @@ const (
 	defaultBase     = "main"
 	revertSuffix    = "~revert"
 	maxLandRefusals = 2
-	maxCloseTries   = 3
-	taskTimeout     = 5 * time.Second
 	shortCommit     = 9
-	factoryOwner    = "factory"
 
 	markLanded       = "landed "
 	markRefused      = "landing refused: "
@@ -118,8 +114,6 @@ func (a *app) landPass(ctx context.Context, ws string) error {
 			if err := a.requestLanding(ctx, ws, c); err != nil {
 				errs = append(errs, fmt.Errorf("land card #%d: %w", c.Number, err))
 			}
-		case c.State == stateDone && c.Landing.Commit != "" && !c.Landing.TaskClosed && c.Backlog > 0 && c.Landing.CloseTries < maxCloseTries:
-			a.closeLandedTask(ctx, ws, c)
 		}
 	}
 	a.postAway(ctx, ws)
@@ -285,9 +279,19 @@ func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 	now := cmp.Or(ev.At, a.now())
 	var entries []Entry
 	var from string
+	late := false
 	c, _, err := a.store.mutateGate(ctx, ws, ev.Card, func(c *Card, put func(Request) Request) error {
 		entries = nil
-		if c.State == stateDone || c.State == stateWontDo {
+		if late = c.State == stateWontDo; late {
+			if c.Landing != nil && c.Landing.Commit == ev.Commit {
+				return errNoChange
+			}
+			c.Landing, c.Settled = &Landing{Commit: ev.Commit, At: now}, false
+			b, _ := a.store.board(ws, c.Board)
+			entries = []Entry{{Kind: entryMark, By: a.landBy(ws, *c, b), Step: c.Step, Text: markLanded + short(ev.Commit) + markLandedLate, Run: ev.Run}}
+			return nil
+		}
+		if c.State == stateDone {
 			return errNoChange
 		}
 		b, ok := a.store.board(ws, c.Board)
@@ -327,8 +331,10 @@ func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 	if _, err := a.record(ctx, ws, c, entries); err != nil {
 		return err
 	}
+	if late {
+		return nil
+	}
 	a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board, Commit: ev.Commit})
-	a.closeLandedTask(ctx, ws, c)
 	if err := a.startTeamRetro(ctx, ws, c); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: start the retro of card #%d: %v\n", c.Number, err)
 	}
@@ -408,45 +414,6 @@ func (a *app) landBy(ws string, c Card, b Board) Address {
 		}
 	}
 	return userLocal
-}
-
-func (a *app) closeLandedTask(ctx context.Context, ws string, c Card) {
-	err := a.closeTask(ctx, ws, c, c.Landing.Commit, false)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "factory: close the backlog task of card #%d: %v\n", c.Number, err)
-	}
-	_, merr := a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
-		if cur.Landing == nil || cur.Landing.TaskClosed {
-			return errNoChange
-		}
-		if err != nil {
-			cur.Landing.CloseTries++
-			return nil
-		}
-		cur.Landing.TaskClosed = true
-		return nil
-	})
-	if merr != nil && !errors.Is(merr, errNoChange) {
-		fmt.Fprintf(os.Stderr, "factory: save the task mark of card #%d: %v\n", c.Number, merr)
-	}
-}
-
-func (a *app) closeTask(ctx context.Context, ws string, c Card, commit string, wontDo bool) error {
-	if c.Backlog <= 0 || a.host == nil {
-		return nil
-	}
-	title := ""
-	if b, ok := a.store.board(ws, c.Board); ok {
-		title = b.Title
-	}
-	ctx, cancel := context.WithTimeout(ctx, taskTimeout)
-	defer cancel()
-	if wontDo {
-		reason := fmt.Sprintf("Won't do on board %s as #%d", title, c.Number)
-		return a.host.RunCommand(ctx, cmdid.BacklogClose, ws, map[string]any{"id": c.Backlog, "reason": reason, "owner": factoryOwner}, nil)
-	}
-	note := fmt.Sprintf("Done on board %s as #%d, %s", title, c.Number, short(commit))
-	return a.host.RunCommand(ctx, cmdid.BacklogDone, ws, map[string]any{"id": c.Backlog, "note": note, "owner": factoryOwner}, nil)
 }
 
 func developerStep(b Board) (Step, bool) {

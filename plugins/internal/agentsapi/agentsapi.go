@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"clubmate/pkg/id"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 const (
@@ -61,7 +62,15 @@ type Session struct {
 	Trigger       string `json:"trigger,omitempty"`
 	Card          *Card  `json:"card,omitempty"`
 
-	LimitWait *LimitWait `json:"limitWait,omitempty"`
+	LimitWait  *LimitWait  `json:"limitWait,omitempty"`
+	Discussion *Discussion `json:"discussion,omitempty"`
+}
+
+type Discussion struct {
+	Task    int              `json:"task"`
+	Title   string           `json:"title,omitempty"`
+	Updated time.Time        `json:"updated,omitzero"`
+	Ways    []backlogapi.Way `json:"ways,omitempty"`
 }
 
 type LimitWait struct {
@@ -172,6 +181,7 @@ type Can struct {
 	Context   bool `json:"context"`
 	Usage     bool `json:"usage"`
 	Aside     bool `json:"aside"`
+	Discuss   bool `json:"discuss,omitempty"`
 	Finish    bool `json:"finish"`
 }
 

@@ -108,6 +108,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var label: String?
     public var settings: String?
     public var card: SessionCard?
+    public var discussion: SessionDiscussion?
 
     public init(
         id: String, workspace: String = "", worktree: String = "", agent: String = "", agentSessionId: String = "",
@@ -220,7 +221,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case pendingSummary, question, turnStartedAt, needsYou, needsYouSince, activity, failure, reopen, continued, handoffChain, modeLabel, autoClosed, review, asksParent, service, group, paused, pausedUntil, active, kind, run, reviewProgress, openCount, openDecisions, openOffers, openSince, mayAsk, repo, taskRows, taskBadge, archivable, taskFinished, requests, turns, rowDetail
         case limitShare, shareLabel, shareWords, shareDetail, listKey
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
-        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting, home, label, settings, card
+        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting, home, label, settings, card, discussion
         case askDocs, askDocLine, askHoldUntil, askHoldWord, askHeaderWord
         case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older, inboxTarget, inboxWords, rowFolded, listGroupBoard
     }
@@ -341,6 +342,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         label = try optional(.label)
         settings = try optional(.settings)
         card = try? c.decodeIfPresent(SessionCard.self, forKey: .card)
+        discussion = try? c.decodeIfPresent(SessionDiscussion.self, forKey: .discussion)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -451,6 +453,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(label, forKey: .label)
         try c.encodeIfPresent(settings, forKey: .settings)
         try c.encodeIfPresent(card, forKey: .card)
+        try c.encodeIfPresent(discussion, forKey: .discussion)
         if !docsWaiting.isEmpty { try c.encode(docsWaiting.map(WaitingDocJSON.init), forKey: .docsWaiting) }
         try c.encodeIfPresent(heldRound, forKey: .heldRound)
         if older { try c.encode(older, forKey: .older) }

@@ -270,6 +270,19 @@ public struct SDUIListFilter: Sendable, Equatable {
     }
 }
 
+public struct SDUIHeaderState: Sendable, Equatable {
+    public let place: String
+    public let text: String?
+    public let tone: String?
+
+    public init?(_ value: JSONValue) {
+        guard let fields = value.objectValue, let place = fields["place"]?.stringValue, !place.isEmpty else { return nil }
+        self.place = place
+        text = fields["text"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        tone = fields["tone"]?.stringValue
+    }
+}
+
 public struct SDUIMenuEntry: Sendable, Equatable, Identifiable {
     public let action: String
     public let label: String
@@ -289,7 +302,7 @@ public struct SDUIMenuEntry: Sendable, Equatable, Identifiable {
         self.action = action
         self.label = label
         confirm = fields["confirm"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
-        key = fields["key"]?.stringValue.flatMap { $0.count == 1 || $0 == "cmd+delete" ? $0 : nil }
+        key = fields["key"]?.stringValue.flatMap { $0.count == 1 || ["cmd+delete", "cmd+return"].contains($0) ? $0 : nil }
         disabled = fields["disabled"]?.boolValue ?? false
         divider = fields["divider"]?.boolValue ?? false
         destructive = fields["destructive"]?.boolValue ?? false
@@ -1313,6 +1326,18 @@ extension SDUINode {
 
     public var headerBar: [SDUIChild] {
         headerButtons.filter { $0.node.bool("overflow") != true }
+    }
+
+    public var headerEnd: [SDUIChild] {
+        headerBar.filter { $0.node.string("side") == "end" }
+    }
+
+    public var headerWays: [SDUIChild] {
+        headerBar.filter { $0.node.string("side") != "end" }
+    }
+
+    public var headerState: SDUIHeaderState? {
+        props["state"].flatMap(SDUIHeaderState.init)
     }
 
     public func headerOverflow() -> (shown: [SDUIChild], more: [SDUIChild]) {

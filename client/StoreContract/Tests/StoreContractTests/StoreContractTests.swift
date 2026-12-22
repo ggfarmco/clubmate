@@ -64,6 +64,18 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(planned.links.map(\.kind), ["blocks"])
     }
 
+    func testATaskInADiscussionAndOnABoardKeepsOneButtonThatWorks() throws {
+        let rows = try XCTUnwrap(Fixture.json("backlog-details").arrayValue).map { try $0.decode(BacklogTask.self) }
+        let talked = try XCTUnwrap(rows.first?.primary)
+        XCTAssertEqual(talked.action, .reveal)
+        XCTAssertEqual(talked.label, "Open discussion")
+        XCTAssertEqual(talked.session, "agt_new")
+        let placed = try XCTUnwrap(rows.last)
+        XCTAssertEqual(placed.primary?.action, .takeback)
+        XCTAssertEqual(placed.primary?.label, "Stop card and return to Todo")
+        XCTAssertEqual(placed.claimedBy, "Борда · card #3")
+    }
+
     func testVoiceStatesDecode() throws {
         let rows = try XCTUnwrap(Fixture.json("voice-states").arrayValue)
         let states = try rows.map { try $0.decode(VoiceState.self) }

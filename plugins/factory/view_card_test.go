@@ -9,7 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 func timelineRows(t *testing.T, a *app, id string) []sdui.Item {
@@ -59,6 +61,28 @@ func TestCardPageSaysWhyItCameBackAboveTheRouteAndNamesTheTitleOnce(t *testing.T
 	assert.Less(t, strings.Index(page, "sent it back from QA"), strings.Index(page, `"title":"Route"`))
 	assert.Equal(t, 1, strings.Count(page, "#1 card"))
 	assert.NotContains(t, page, "Now in")
+}
+
+func TestBringBackFromTheCardPage(t *testing.T) {
+	e := newScreenEnv(t)
+	c := e.card(e.board(), "dev", "Ship", time.Now())
+	id := cardPage(c.ID)
+	end := func(why string) string {
+		_, err := e.a.store.mutateCard(t.Context(), testWS, c.ID, func(c *Card) error {
+			c.Backlog, c.State, c.Ended = 7, stateWontDo, &Ended{Why: why, By: userLocal, At: time.Now()}
+			return nil
+		})
+		require.NoError(t, err)
+		return treeJSON(t, e.a.pageTree(t.Context(), testWS, id))
+	}
+
+	assert.NotContains(t, end(backlogapi.WhyDeleted), "Bring back")
+	assert.Contains(t, end(backlogapi.WhyReturned), "Bring back")
+	e.host.set(func() { e.host.replies = map[string]any{cmdid.BacklogGet: map[string]any{"status": "todo"}} })
+	_, err := e.event(id, actionBringBack, "")
+	require.NoError(t, err)
+	assert.Equal(t, stateQueued, e.cardNow(c.ID).State)
+	assert.NotContains(t, treeJSON(t, e.a.pageTree(t.Context(), testWS, id)), "Bring back")
 }
 
 func TestPhoneAnswerPassesTheUsersText(t *testing.T) {

@@ -61,6 +61,9 @@ func (a *app) setMode(ctx context.Context, workspaceID string, args modeArgs) er
 	if s.snapshot().isAside() {
 		return errAsideMode
 	}
+	if err := s.snapshot().discussRefusal(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	s.loadLocked()
 	known := slices.ContainsFunc(s.modes, func(m acp.SessionMode) bool { return m.ID == args.Mode })

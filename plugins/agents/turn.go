@@ -68,6 +68,7 @@ type runState struct {
 	answered        bool
 	late            bool
 	refused         string
+	noted           bool
 }
 
 func (a *app) prompt(workspaceID string, args promptArgs) error {
@@ -474,7 +475,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	a.tellFindings(s, cancelled)
 	s.mu.Lock()
 	if err == nil && !cancelled && s.epoch == epoch && !s.rec.closed() {
-		s.followRefusalLocked()
+		s.followRefusalLocked(res.StopReason)
 	}
 	ends := err == nil && !s.rec.closed() && (cancelled || len(s.queue) == 0) && s.rec.Status != statusWaiting && len(s.background) == 0 && !s.late
 	s.mu.Unlock()
@@ -753,6 +754,7 @@ func (s *session) beginTurnLocked() (int, int) {
 	s.steerer = nil
 	s.asked = false
 	s.refused = ""
+	s.noted = s.rec.discusses() && s.sending != nil && s.sending.Text == s.rec.discussNote()
 	s.ending = nil
 	s.answered, s.late = false, false
 	if s.sending == nil || !s.sending.Gate {

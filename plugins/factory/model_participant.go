@@ -142,7 +142,7 @@ func (a *app) startPending(ctx context.Context, ws string) {
 		if !a.needsDecider(ws, r) {
 			continue
 		}
-		a.launchAsync(ws, "decider/"+r.ID, func(ctx context.Context) error {
+		a.launchAsync(ws, deciderKey(r.ID), func(ctx context.Context) error {
 			return a.startDecider(ctx, ws, r)
 		}, func(err error, _ int) {
 			if a.deciderStartFailed(ws, r) >= maxStartFails {
@@ -162,6 +162,10 @@ func (a *app) startPending(ctx context.Context, ws string) {
 			}
 		})
 	}
+}
+
+func deciderKey(request string) string {
+	return "decider/" + request
 }
 
 func (a *app) launchAsync(ws, key string, run func(ctx context.Context) error, fail func(err error, tries int)) {

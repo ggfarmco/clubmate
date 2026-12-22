@@ -189,6 +189,11 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 		if err := a.enterAsideMode(ctx, s, p, res.SessionID, res.Modes); err != nil {
 			return nil, err
 		}
+	} else if rec.discusses() {
+		s.noteDiscussMode(res.Modes)
+		if err := a.enterDiscussMode(ctx, s, p, rec, res.SessionID, hookDir, res.Modes); err != nil {
+			return nil, err
+		}
 	} else {
 		a.applyMode(ctx, s, res.Modes, cmp.Or(rec.StartMode, rec.FirstMode, mode))
 	}
@@ -268,6 +273,10 @@ func (a *app) resumeOn(ctx context.Context, s *session, p *agentProc, rec record
 	if json.Unmarshal(raw, &res) == nil {
 		if rec.isAside() {
 			if err := a.enterAsideMode(ctx, s, p, rec.AgentSessionID, res.Modes); err != nil {
+				return err
+			}
+		} else if rec.discusses() {
+			if err := a.enterDiscussMode(ctx, s, p, rec, rec.AgentSessionID, hookDir, res.Modes); err != nil {
 				return err
 			}
 		} else if rec.Night == "" {

@@ -30,6 +30,11 @@ public enum BacklogCommand {
     public static let close = "backlog.close"
     public static let start = "backlog.start"
     public static let takeBack = "backlog.takeback"
+    public static let discuss = "backlog.discuss"
+    public static let workHere = "backlog.work-here"
+    public static let keep = "backlog.keep"
+    public static let send = "backlog.send"
+    public static let returnToBacklog = "backlog.return"
 }
 
 public enum DocsCommand {

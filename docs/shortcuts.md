@@ -109,7 +109,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | P | Pause or resume the job or trigger | cron, triggers |
 | ⌘⌫ | Delete the job, trigger or task, or Remove run… on an ended run's page in Agents (confirmed) | cron, triggers, backlog, agents |
 | ⌘[ | Back from a run, graph or gate page in the Agents main pane to the session you came from; in an aside, back to its parent (see [Asides](#asides-agents-section)); in a card session, Back to the card (runs `factory.reveal {card}`, which shows the card page on the Factory screen; see [Card sessions](agents.md#card-sessions)) | agents |
-| ⌘↩ | Open the Start agent popover on the task while you own it (↩ in it starts, ⎋ cancels), else open the session or graph run that owns it; on a graph run held at a round cap Continue it, on a stopped graph run that can be continued Continue run, else open the session of the graph node that needs you, else a running step's output (Open ‹Step› output), else the running or start node's session; run the graph of a definition page with its input (↩ in the Input field too); on an untrusted graph Trust… (then Trust in its sheet, where Esc cancels) | backlog, agents |
+| ⌘↩ | The main button of the task: Start agent opens its popover (↩ in it starts, ⎋ cancels); Open session, Open discussion or Open card goes to who has the task, and Send to board… opens its popover on a task that is Not now; on a graph run held at a round cap Continue it, on a stopped graph run that can be continued Continue run, else open the session of the graph node that needs you, else a running step's output (Open ‹Step› output), else the running or start node's session; run the graph of a definition page with its input (↩ in the Input field too); on an untrusted graph Trust… (then Trust in its sheet, where Esc cancels) | backlog, agents |
 | ⌘↩ | Send review: opens the Send sheet for the review tab current in Neovim, also while Neovim has focus (status bar button "Send review") | editor-nvim |
 | ⌘↩ | Open new session, on a session that was handed off (Agents only) | agents |
 | ⌘↩ | Remove the folder, on the Remove folder sheet (⎋ cancels); Close, once the folder left and a worktree stayed | agents |
@@ -135,10 +135,13 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | G | Open the graph run that created the trigger | triggers |
 | ⌘N | Ask an agent to add a trigger (How triggers work; the app menu's ⌘N does the same while the Triggers tree has the keys), ↩ on an event row asks for a trigger on that event | triggers |
 | D | Mark the task done | backlog |
-| W | Close the task as Won't do: opens the "Why it won't be done" field under the task form, ↩ in it closes the task with that reason | backlog |
-| E | Edit the task's description; again (Done editing) shows it as a page | backlog |
+| T | Discuss first…: opens the Discuss popover (what to talk about, the agent); ↩ in it starts the discussion, ⎋ cancels | backlog |
+| N | Start work here: the agent of the discussion starts the work, after a text is agreed | backlog |
+| X | The way back: End discussion… or Keep in backlog in a discussion, Return to backlog… on a board, Take back or Release in progress; it asks first when it closes a session or a card | backlog |
+| W | Close the task as Won't do: opens a popover with the "Why it won't be done" field, ↩ in it closes the task with that reason | backlog |
+| E | Edit the task's description, with the cursor at the end of the text; Esc leaves the text (it is saved), then E again (Done editing) shows it as a page | backlog |
 | S / P | Open the task's Status / Priority menu (a `select` with `shortcut`; ↑↓ ↩ pick, ⎋ closes); no Status menu while the task is In progress | backlog |
-| F | Open the task's Board menu: pick a Factory board to send the task to as a card (`factory.card-from-backlog`); only while the Factory has a board and the task is open | backlog |
+| F | Send to board…: opens the Send popover (the board, what goes with the task); ↩ in it sends the task as a card, ⎋ cancels; only while the Factory has a board | backlog |
 | ⌘N | Ask an agent to add a cron job (How cron works; the app menu's ⌘N does the same while the Cron tree has the keys), ↩ on a schedule row asks for a job on that schedule | cron |
 | E | Edit the cron job; in the form, cancel the edit | cron |
 | ⌘S | Save the cron job's edit form | cron |
@@ -440,6 +443,7 @@ A connect request (`Connect a repo?`), a Land request (`Land ‹repo›?`) or a 
 | ⌥1 ⌥2 ⌥3 | Held turn card ("‹graph› still asks for changes after N rounds" / "‹graph› ended without a verdict"): Accept as done · One more round (Check again on "Couldn't check this turn against its gates") · Stop |
 | ⌥1 ⌥2 ⌥3 | Held tool call card ("‹graph› still asks for changes after N rounds" / "N gates still ask for changes"): Run anyway · One more round · Stop |
 | ⌥1 ⌥2 | Landing queue card ("Land into ‹branch›?"): Land · Not yet |
+| ⌥1 ⌥2 ⌥3 | Card of a discussion ("#7 is updated"): Start work here · Send to board… (opens its popover; only with a board, else ⌥2 is Keep in backlog) · Keep in backlog; not while a request waits, which has these keys then |
 
 ## Agent questions (Agents section or Wiki chat panel)
 

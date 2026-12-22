@@ -49,12 +49,15 @@ type workspaceUI struct {
 	query      string
 	adding     bool
 	linking    int
-	closing    int
+	noting     int
+	open       openWay
+	send       sendPick
 	notes      map[int]*noteState
 	pick       agentpick.Pick
 	pickTask   int
 	views      []string
 	behind     []string
+	guard      *editorGuard
 }
 
 type noteState struct {
@@ -175,8 +178,12 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 	if w.tagFilter != "" && tagCounts(tasks)[w.tagFilter] == 0 {
 		w.tagFilter = ""
 	}
-	selected, collapsed, pages, rev, fieldRev, fieldErr, editing, prompt, filter, query, adding, linking, closing := w.selected, maps.Clone(w.collapsed), maps.Clone(w.pages), w.formRev, w.fieldRev, w.fieldError, w.editing, w.prompt, w.tagFilter, w.query, w.adding, w.linking, w.closing
-	pick, pickTask := w.pick, w.pickTask
+	selected, collapsed, pages, rev, fieldRev, fieldErr, editing, prompt, filter, query, adding, linking, noting := w.selected, maps.Clone(w.collapsed), maps.Clone(w.pages), w.formRev, w.fieldRev, w.fieldError, w.editing, w.prompt, w.tagFilter, w.query, w.adding, w.linking, w.noting
+	pick, pickTask, open, send := w.pick, w.pickTask, w.open, w.send
+	var guard editorGuard
+	if w.guard != nil {
+		guard = *w.guard
+	}
 	b.mu.Unlock()
 	var current *Task
 	byID := make(map[int]Task, len(tasks))
@@ -194,14 +201,17 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 	if current != nil {
 		selectedID = strconv.Itoa(current.ID)
 	}
-	sidebarErr := b.push(ctx, w, workspaceID, sidebarSlot, sidebarView(tasks, selectedID, collapsed, pages, rev, filter, query, adding))
+	boards := b.boardsOf(workspaceID)
+	rows := rowInfo{owners: b.rowOwners(ctx, workspaceID, tasks), boards: len(boards) > 0}
+	sidebarErr := b.push(ctx, w, workspaceID, sidebarSlot, sidebarView(tasks, rows, selectedID, collapsed, pages, rev, filter, query, adding))
 	detailOf := func(current *Task, id, noteVer int) detail {
 		owners := b.ownerLabels(ctx, workspaceID, current)
 		var errs map[string]string
 		if fieldErr.task == id && fieldErr.text != "" {
 			errs = map[string]string{fieldErr.field: fieldErr.text}
 		}
-		d := detail{owners: owners, linked: byID, hasTasks: len(tasks) > 0, errs: errs, editing: current != nil && editing == current.ID, prompt: current != nil && prompt == current.ID, linking: current != nil && linking == current.ID, closing: current != nil && closing == current.ID, noteVer: noteVer, rev: rev + fieldRev}
+		d := detail{owners: owners, linked: byID, hasTasks: len(tasks) > 0, errs: errs, editing: current != nil && editing == current.ID, prompt: current != nil && prompt == current.ID, linking: current != nil && linking == current.ID, noting: current != nil && noting == current.ID, boards: boards, noteVer: noteVer, rev: rev + fieldRev}
+		d.agreed = current != nil && guard.task == current.ID && strings.HasPrefix(current.Description, guard.head)
 		if current != nil {
 			if p := primary(current, owners[current.ClaimedBy]); p != nil && p.Action == actStart {
 				d.cat = b.catalog(ctx, workspaceID)
@@ -209,8 +219,11 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 			if pickTask == current.ID {
 				d.pick = pick
 			}
-			if !closed(current.Status) {
-				d.boards = b.factoryBoards(ctx, workspaceID)
+			if send.task == current.ID {
+				d.board = send.board
+			}
+			if open.task == current.ID {
+				d.open = b.stillOpen(w, open, topOf(current, owners, boards, byID))
 			}
 		}
 		if !d.hasTasks {
@@ -221,7 +234,7 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 		return d
 	}
 	mainErr := b.push(ctx, w, workspaceID, mainSlot, mainView(current, detailOf(current, selected, noteVer)))
-	return errors.Join(sidebarErr, mainErr, b.renderViews(ctx, w, workspaceID, tasks, byID, detailOf, pages, rev))
+	return errors.Join(sidebarErr, mainErr, b.renderViews(ctx, w, workspaceID, tasks, byID, detailOf, rows, pages, rev))
 }
 
 func (b *backlog) push(ctx context.Context, w *workspaceUI, workspaceID, slot string, n sdui.Node) error {
@@ -252,6 +265,9 @@ func (b *backlog) ownerLabels(ctx context.Context, workspaceID string, current *
 			ids[m.Owner] = true
 		}
 		ids[current.ClaimedBy], ids[current.LastClaimedBy], ids[current.CreatedBy] = true, true, true
+		if current.Discussion != nil {
+			ids[current.Discussion.Session] = true
+		}
 		delete(ids, "")
 	}
 	owners := make(map[string]owner, len(ids))
@@ -260,29 +276,54 @@ func (b *backlog) ownerLabels(ctx context.Context, workspaceID string, current *
 			owners[id] = owner{label: ownerLabel(id, "", false)}
 			continue
 		}
-		s, _ := b.live.session(ctx, workspaceID, id)
-		o := owner{session: true, stale: b.live.stale(ctx, workspaceID, id)}
-		title := s.Title
-		if s.Run != nil {
-			o.run, o.runTitle = s.Run.ID, s.Run.Title
-			title = cmp.Or(s.Run.Title+" · "+s.Title, title)
-		}
-		o.label = ownerLabel(id, title, o.stale)
-		if !o.stale {
-			o.state = cmp.Or(sessionStates[s.Status], s.Status)
-			switch failure := s.failure(); {
-			case s.Status == sessionRunning && s.Turns > 0:
-				o.state += fmt.Sprintf(" · turn %d", s.Turns)
-			case failure != "" && failure != sessionError:
-				o.state += " · " + failure
-			}
-			if s.NeedsYou {
-				o.state = "needs you"
-			}
-		}
-		owners[id] = o
+		owners[id] = b.ownerOf(ctx, workspaceID, id)
 	}
 	return owners
+}
+
+func (b *backlog) rowOwners(ctx context.Context, workspaceID string, tasks []Task) map[string]owner {
+	owners := map[string]owner{}
+	for _, t := range tasks {
+		if t.Status == statusInProgress && strings.HasPrefix(t.ClaimedBy, sessionPfx) {
+			owners[t.ClaimedBy] = b.ownerOf(ctx, workspaceID, t.ClaimedBy)
+		}
+	}
+	return owners
+}
+
+func (b *backlog) stillOpen(w *workspaceUI, open openWay, top topView) string {
+	if hasWay(top.Actions, open.way) || hasWay(top.More, open.way) {
+		return open.way
+	}
+	b.closeWay(w, open.task, open.way)
+	return ""
+}
+
+func (b *backlog) ownerOf(ctx context.Context, workspaceID, id string) owner {
+	s, _ := b.live.session(ctx, workspaceID, id)
+	o := owner{session: true, stale: b.live.stale(ctx, workspaceID, id), agent: s.Agent, status: s.Status, needsYou: s.NeedsYou}
+	if failure := s.failure(); failure != sessionError {
+		o.failure = failure
+	}
+	title := s.Title
+	if s.Run != nil {
+		o.run, o.runTitle = s.Run.ID, s.Run.Title
+		title = cmp.Or(s.Run.Title+" · "+s.Title, title)
+	}
+	o.label = ownerLabel(id, title, o.stale)
+	if !o.stale {
+		o.state = cmp.Or(sessionStates[s.Status], s.Status)
+		switch failure := s.failure(); {
+		case s.Status == sessionRunning && s.Turns > 0:
+			o.state += fmt.Sprintf(" · turn %d", s.Turns)
+		case failure != "" && failure != sessionError:
+			o.state += " · " + failure
+		}
+		if s.NeedsYou {
+			o.state = "needs you"
+		}
+	}
+	return o
 }
 
 func (b *backlog) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
@@ -295,7 +336,8 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 	w := b.workspace(ev.WorkspaceID)
 	ev = b.fromView(w, ev)
 	user := pluginsdk.CommandRun{WorkspaceID: ev.WorkspaceID}
-	verb, _ := parseAction(ev.Action)
+	verb, value := parseAction(ev.Action)
+	run, isWay := parseWay(ev.Action)
 	switch {
 	case changesTasks(ev, verb) && (ev.Agent || b.fromSession(ctx, ev.WorkspaceID, ev.Caller)):
 		return fmt.Errorf("%w: %q is the user's; agents use the backlog commands", errUnknownAction, ev.Action)
@@ -337,45 +379,33 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			b.mu.Unlock()
 		}
 		return nil
-	case ev.Slot == mainSlot && ev.Action == actCloseOpen:
-		return b.openClose(ctx, ev.WorkspaceID, w, b.selected(w))
-	case ev.Slot == mainSlot && ev.Action == actCloseShut:
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		w.closing = 0
-		if w.fieldError.field == reasonField {
-			w.fieldError = fieldError{}
+	case ev.Slot == mainSlot && isWay:
+		return b.runWay(ctx, ev, w, run)
+	case ev.Slot == mainSlot && verb == actBoard:
+		var board string
+		if err := json.Unmarshal(ev.Value, &board); err != nil {
+			return fmt.Errorf("%s value: %w", ev.Action, err)
 		}
-		return nil
-	case ev.Slot == mainSlot && ev.NodeID == reasonField:
-		var reason string
-		if err := json.Unmarshal(ev.Value, &reason); err != nil {
-			return fmt.Errorf("%s value: %w", ev.NodeID, err)
-		}
-		id := b.closingTask(w)
-		if id == 0 {
-			return nil
-		}
-		_, err := b.closeCmd(ctx, user, commandArgs{ID: id, Reason: reason})
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		w.fieldError = fieldError{}
+		id, err := strconv.Atoi(value)
 		if err != nil {
-			w.fieldError = fieldError{task: id, field: reasonField, text: caption(err)}
-			return nil
+			return fmt.Errorf("task id %q: %w", value, err)
 		}
-		w.closing = 0
-		w.fieldRev++
-		return nil
-	case ev.Slot == mainSlot && ev.Action == actLinkOpen:
 		b.mu.Lock()
 		defer b.mu.Unlock()
-		if w.linking == w.selected {
-			w.linking = 0
-		} else {
-			w.linking = w.selected
-		}
+		w.send = sendPick{task: id, board: board}
 		return nil
+	case ev.Slot == mainSlot && ev.Action == actNoteOpen:
+		b.mu.Lock()
+		w.noting = w.selected
+		b.mu.Unlock()
+		b.render(ctx, ev.WorkspaceID)
+		return b.h.FocusNode(ctx, ev.WorkspaceID, sectionID, mainSlot, noteField)
+	case ev.Slot == mainSlot && ev.Action == actLinkOpen:
+		if !b.toggle(w, &w.linking) {
+			return nil
+		}
+		b.render(ctx, ev.WorkspaceID)
+		return b.h.FocusNode(ctx, ev.WorkspaceID, sectionID, mainSlot, linkField)
 	case ev.NodeID == "edit":
 		verb, value := parseAction(ev.Action)
 		if verb != "save" {
@@ -386,6 +416,7 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if err != nil {
 			return fmt.Errorf("save task id %q: %w", value, err)
 		}
+		verText, agreed, _ := strings.Cut(verText, ".")
 		ver, _ := strconv.Atoi(verText)
 		var args commandArgs
 		var form struct {
@@ -399,7 +430,15 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return fmt.Errorf("save value: %w", err)
 		}
 		args.ID = id
-		args.Note, args.Owner, args.Tags, args.keepClaim = nil, "", nil, true
+		args.Note, args.Owner, args.Tags, args.Agreed, args.keepClaim = nil, "", nil, nil, true
+		args.merge = func(text string) string { return b.mergeEditor(w, id, agreed != "", text) }
+		if form.Note != nil {
+			b.mu.Lock()
+			if w.selected == id {
+				w.noting = id
+			}
+			b.mu.Unlock()
+		}
 		if form.Note != nil && b.noteToSave(w, id, ver, *form.Note) {
 			args.Note = form.Note
 		}
@@ -494,29 +533,6 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		defer b.mu.Unlock()
 		w.pick, w.pickTask = pick, w.selected
 		return nil
-	case ev.Slot == mainSlot && ev.Action == actStart:
-		var opts startOptions
-		if len(ev.Value) > 0 && string(ev.Value) != "null" {
-			if err := json.Unmarshal(ev.Value, &opts); err != nil {
-				return fmt.Errorf("start value: %w", err)
-			}
-		}
-		selected := b.selected(w)
-		b.mu.Lock()
-		if opts.Agent == "" && w.pickTask == selected {
-			opts.Agent, opts.Model, opts.Effort = w.pick.Agent, w.pick.Model, w.pick.Effort
-		}
-		b.mu.Unlock()
-		if opts.Mode != "" && !slices.ContainsFunc(modeOptions(b.catalog(ctx, ev.WorkspaceID), opts.Agent), func(o sdui.Option) bool { return o.Value == opts.Mode }) {
-			opts.Mode = ""
-		}
-		if _, err := b.startAgent(ctx, ev.WorkspaceID, ev.Caller, selected, "", opts); err != nil {
-			return err
-		}
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		w.prompt, w.pickTask = 0, 0
-		return nil
 	case ev.Slot == mainSlot && ev.Action == actEditPrompt:
 		b.mu.Lock()
 		defer b.mu.Unlock()
@@ -524,21 +540,13 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return nil
 	case ev.Slot == mainSlot && ev.Action == actDescribe:
 		b.mu.Lock()
-		defer b.mu.Unlock()
-		if w.editing == w.selected {
-			w.editing = 0
-		} else {
-			w.editing = w.selected
+		w.guard = nil
+		b.mu.Unlock()
+		if !b.toggle(w, &w.editing) {
+			return nil
 		}
-		return nil
-	case ev.Slot == mainSlot && ev.NodeID == boardNode:
-		var board string
-		if err := json.Unmarshal(ev.Value, &board); err != nil {
-			return fmt.Errorf("%s value: %w", ev.NodeID, err)
-		}
-		return b.sendToBoard(ctx, ev.WorkspaceID, w, b.selected(w), board)
-	case ev.Slot == mainSlot:
-		return b.taskAction(ctx, ev.WorkspaceID, w, ev.Action, b.selected(w))
+		b.render(ctx, ev.WorkspaceID)
+		return b.h.FocusNode(ctx, ev.WorkspaceID, sectionID, mainSlot, descriptionField)
 	case ev.NodeID != "tasks":
 		return fmt.Errorf("%w: %s %q", errUnknownAction, ev.NodeID, ev.Action)
 	}
@@ -576,13 +584,24 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		w.selectTask(id)
 		b.mu.Unlock()
 		return nil
-	case actCloseOpen:
-		return b.openClose(ctx, ev.WorkspaceID, w, id)
 	}
-	return b.taskAction(ctx, ev.WorkspaceID, w, ev.Action, id)
+	switch {
+	case verb == actOpenWay:
+		return b.openWay(ctx, ev.WorkspaceID, w, id, strings.TrimPrefix(ev.Action, actOpenWay+"."))
+	case slices.Contains(wayIDs, ev.Action):
+		ev.Value = nil
+		return b.runWay(ctx, ev, w, wayRun{way: ev.Action, task: id})
+	case verb == "status":
+		_, err = b.updateCmd(ctx, user, commandArgs{ID: id, Status: &value})
+	case verb == "priority":
+		_, err = b.updateCmd(ctx, user, commandArgs{ID: id, Priority: &value})
+	default:
+		err = fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
+	}
+	return err
 }
 
-var taskVerbs = []string{actStart, actTakeBack, "release", "done", "status", "priority", "delete", actDrop, actUnlink, actDetach}
+var taskVerbs = append([]string{actOpenWay, actBoard, "status", "priority", actDrop, actUnlink, actDetach}, wayIDs...)
 
 func (b *backlog) fromSession(ctx context.Context, workspaceID, caller string) bool {
 	if caller == "" {
@@ -593,7 +612,7 @@ func (b *backlog) fromSession(ctx context.Context, workspaceID, caller string) b
 
 func changesTasks(ev pluginsdk.UIEvent, verb string) bool {
 	switch ev.NodeID {
-	case "new", "edit", linkField, attachField, reasonField, boardNode:
+	case "new", "edit", linkField, attachField:
 		return true
 	}
 	return slices.Contains(taskVerbs, verb)
@@ -608,63 +627,6 @@ func (b *backlog) selected(w *workspaceUI) int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return w.selected
-}
-
-func (b *backlog) closingTask(w *workspaceUI) int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if w.closing == w.selected || w.fieldError.field == reasonField && w.fieldError.task == w.selected {
-		return w.selected
-	}
-	return 0
-}
-
-func (b *backlog) taskAction(ctx context.Context, workspaceID string, w *workspaceUI, action string, id int) error {
-	user := pluginsdk.CommandRun{WorkspaceID: workspaceID}
-	args := commandArgs{ID: id}
-	var err error
-	verb, value := parseAction(action)
-	switch verb {
-	case actStart:
-		_, err = b.startAgent(ctx, workspaceID, "", id, "", startOptions{})
-	case actTakeBack:
-		_, err = b.takeBack(ctx, workspaceID, id, "")
-	case "release":
-		_, err = b.releaseCmd(ctx, user, args)
-	case "done":
-		_, err = b.doneCmd(ctx, user, args)
-	case "status":
-		args.Status = &value
-		_, err = b.updateCmd(ctx, user, args)
-	case "priority":
-		args.Priority = &value
-		_, err = b.updateCmd(ctx, user, args)
-	case actReveal, actRevealLast:
-		var t Task
-		if t, err = b.store.get(ctx, workspaceID, id); err != nil {
-			return err
-		}
-		target := t.ClaimedBy
-		if verb == actRevealLast {
-			target = t.LastClaimedBy
-		} else if t.Status != statusInProgress {
-			target = ""
-		}
-		err = b.openOwner(ctx, workspaceID, target)
-	case "delete":
-		if err = b.store.remove(ctx, workspaceID, id); err != nil {
-			return err
-		}
-		b.mu.Lock()
-		if w.selected == id {
-			w.selectTask(0)
-		}
-		b.mu.Unlock()
-		b.changed(ctx, workspaceID, id, kindDeleted)
-	default:
-		err = fmt.Errorf("%w: %q", errUnknownAction, action)
-	}
-	return err
 }
 
 func (b *backlog) addRef(ctx context.Context, workspaceID string, w *workspaceUI, field string, refs []string, err error) error {
@@ -703,18 +665,15 @@ func (b *backlog) addRef(ctx context.Context, workspaceID string, w *workspaceUI
 	return nil
 }
 
-func (b *backlog) openClose(ctx context.Context, workspaceID string, w *workspaceUI, id int) error {
-	if id == 0 {
-		return nil
-	}
+func (b *backlog) toggle(w *workspaceUI, field *int) bool {
 	b.mu.Lock()
-	w.selected, w.closing = id, id
-	if w.fieldError.field == reasonField {
-		w.fieldError = fieldError{}
+	defer b.mu.Unlock()
+	if *field == w.selected {
+		*field = 0
+		return false
 	}
-	b.mu.Unlock()
-	b.render(ctx, workspaceID)
-	return b.h.FocusNode(ctx, workspaceID, sectionID, mainSlot, reasonField)
+	*field = w.selected
+	return true
 }
 
 func (b *backlog) focusNew(ctx context.Context, workspaceID string) error {
@@ -847,8 +806,14 @@ func (b *backlog) reveal(ctx context.Context, workspaceID string, id int) error 
 }
 
 func (w *workspaceUI) selectTask(id int) {
-	if w.closing != id {
-		w.closing = 0
+	if w.open.task != id {
+		w.open = openWay{}
+	}
+	if w.noting != id {
+		w.noting = 0
+	}
+	if w.send.task != id {
+		w.send = sendPick{}
 	}
 	w.selected = id
 }

@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 func TestBacklogTaskViewsRender(t *testing.T) {
@@ -49,25 +49,34 @@ func TestBacklogTaskViewsRender(t *testing.T) {
 	}, 10*time.Second)
 }
 
-const factoryManifest = `{"id":"factory","name":"Factory","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"commands":[{"id":"factory.boards","title":"Boards","hidden":true},{"id":"factory.card-from-backlog","title":"From backlog","hidden":true}]},"echoResults":{"factory.boards":[{"id":"fb_1","title":"Dev board","live":true,"needsYou":0}],"factory.card-from-backlog":{}}}`
-
 func TestBacklogTaskEntersTheBoardAtItsFirstStep(t *testing.T) {
-	e := newEnv(t, testutil.EchoPluginDirAs(t, agentsManifest, factoryManifest))
+	e := newBoardEnv(t)
 	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.p}, nil))
 	tk := e.add("Fix the login page", nil)
+	e.sync(1, time.Now(), []backlogapi.Card{}...)
 	e.h.Event(t, e.p, "backlog.sidebar", "tasks", "select", strconv.Itoa(tk.ID))
+	e.slotHas("backlog.main", `"action":"send.`+strconv.Itoa(tk.ID)+`.fb-1"`)
 
-	picker := e.h.WaitSlot(t, e.p, "backlog.main", func(n sdui.Node) bool {
-		raw, err := json.Marshal(n)
-		return err == nil && strings.Contains(string(raw), `"id":"sendBoard"`) && strings.Contains(string(raw), "Dev board")
-	})
-	raw, err := json.Marshal(picker)
-	require.NoError(t, err)
-	require.Contains(t, string(raw), `"shortcut":"f"`)
-
-	e.h.Event(t, e.p, "backlog.main", "sendBoard", "select", "fb_1")
+	e.h.Event(t, e.p, "backlog.main", "send-"+strconv.Itoa(tk.ID), "send."+strconv.Itoa(tk.ID)+".fb-1", map[string]any{})
 
 	e.waitEchoed("factory.card-from-backlog", `"board":"fb_1"`, `"task":`+strconv.Itoa(tk.ID))
-	params := map[string]any{"workspaceId": e.p, "slot": "backlog.main", "nodeId": "sendBoard", "action": "select", "value": "fb_1", "agent": true}
-	assert.Error(t, e.h.Client(t).Call(t.Context(), "ui.event", params, nil))
+}
+
+func TestAnOpenedFieldTakesTheKeys(t *testing.T) {
+	e := newEnv(t)
+	c := e.h.Client(t)
+	require.NoError(t, c.Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.p}, nil))
+	tk := e.add("work", map[string]any{"description": "text"})
+	e.h.Event(t, e.p, "backlog.sidebar", "tasks", "select", strconv.Itoa(tk.ID))
+	for button, field := range map[string]string{"describe": "description", "linkOpen": "linkText"} {
+		e.h.Event(t, e.p, "backlog.main", button, button, nil)
+		testutil.Eventually(t, func() bool {
+			select {
+			case n := <-c.Notifications():
+				return n.Method == "ui.focus" && strings.Contains(string(n.Params), `"node":"`+field+`"`)
+			default:
+				return false
+			}
+		}, 5*time.Second)
+	}
 }

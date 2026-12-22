@@ -119,6 +119,13 @@ struct TaskListView: View {
     @State private var expanded: Set<BacklogStatus> = []
     @State private var failure: String?
     @State private var closing: BacklogTask?
+    @State private var flow: WayFlow
+
+    init(context: PluginContext, store: BacklogStore) {
+        self.context = context
+        self.store = store
+        _flow = State(initialValue: WayFlow(context: context, store: store))
+    }
 
     var body: some View {
         List(selection: context.navigation.listSelection(.backlog)) {
@@ -165,6 +172,7 @@ struct TaskListView: View {
         .refreshable { await store.refresh() }
         .closeTask($closing, store: store)
         .actionFailure($failure)
+        .wayFlow(flow)
     }
 
     @ViewBuilder
@@ -254,16 +262,22 @@ struct TaskListView: View {
                 .columnRow(selected: selected(task), ring: pinned)
                 .swipeActions(edge: .trailing) {
                     if task.status != .done {
-                        Button("Done", systemImage: "checkmark") { perform { try await store.done(task.id) } }
-                            .tint(Color.success)
+                        Button("Done", systemImage: "checkmark") {
+                            if task.place == nil { perform { try await store.done(task.id) } } else { flow.pick(.done, task.id) }
+                        }
+                        .tint(Color.success)
                     }
                     if !task.status.closed, closes {
-                        Button("Won't do", systemImage: BacklogStatus.wontDo.symbol) { closing = task }
-                            .tint(.gray)
+                        Button("Won't do", systemImage: BacklogStatus.wontDo.symbol) {
+                            if task.place == nil { closing = task } else { flow.pick(.wontDo, task.id) }
+                        }
+                        .tint(.gray)
                     }
                 }
                 .swipeActions(edge: .leading) {
-                    if task.status == .todo || task.status == .idea {
+                    if task.place != nil {
+                        EmptyView()
+                    } else if task.status == .todo || task.status == .idea {
                         Button(agentStart ? "Start agent" : "Start", systemImage: "play.fill") { perform { try await start(task) } }
                             .tint(.accentColor)
                     } else if task.status == .inProgress {
@@ -271,7 +285,7 @@ struct TaskListView: View {
                     }
                 }
                 .contextMenu {
-                    TaskActions(task: task, store: store, agentStart: agentStart, failure: $failure, close: closes ? { closing = $0 } : nil)
+                    TaskActions(task: task, store: store, agentStart: agentStart, discusses: context.connection.supports(BacklogCommand.discuss), failure: $failure, close: closes ? { closing = $0 } : nil) { flow.pick($0, task.id) }
                 }
         }
     }
@@ -301,31 +315,25 @@ struct TaskActions: View {
     let task: BacklogTask
     let store: BacklogStore
     let agentStart: Bool
+    let discusses: Bool
+    var page = false
     @Binding var failure: String?
     var close: ((BacklogTask) -> Void)?
+    let pick: (BacklogWay.Kind) -> Void
 
     var body: some View {
-        if task.status == .todo || task.status == .idea {
-            if agentStart {
-                Button("Start agent", systemImage: "play") { perform { try await store.start(task.id) } }
-            } else {
-                Button("Start", systemImage: "play") { perform { try await store.claim(task.id) } }
-            }
-        }
-        if task.status == .inProgress {
-            Button("Release", systemImage: "arrow.uturn.backward") { perform { try await store.release(task.id) } }
-        }
+        if !page { ways }
         if task.status != .done {
-            Button("Mark Done", systemImage: "checkmark.circle") { perform { try await store.done(task.id) } }
+            Button("Mark Done", systemImage: "checkmark.circle") {
+                if task.place == nil { perform { try await store.done(task.id) } } else { pick(.done) }
+            }
         }
         if !task.status.closed, let close {
-            Button("Won't do…", systemImage: BacklogStatus.wontDo.symbol) { close(task) }
-        }
-        Menu("Move to", systemImage: "arrow.right.circle") {
-            ForEach(BacklogStatus.moveTargets.filter { $0 != task.status }) { status in
-                Button(status.label, systemImage: status.symbol) { perform { try await store.move(task.id, to: status) } }
+            Button("Won't do…", systemImage: BacklogStatus.wontDo.symbol) {
+                if task.place == nil { close(task) } else { pick(.wontDo) }
             }
         }
+        if task.place?.word != BacklogMark.board { moves }
         Menu("Priority", systemImage: "flag") {
             Picker("Priority", selection: Binding(get: { task.priority }, set: { priority in
                 perform { try await store.update(task.id, ["priority": .string(priority.rawValue)]) }
@@ -333,6 +341,45 @@ struct TaskActions: View {
                 ForEach(BacklogPriority.allCases) { priority in
                     Text(priority.label).tag(priority)
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var ways: some View {
+        switch task.place?.word {
+        case BacklogMark.board:
+            if store.hasBoards {
+                Button("Open card", systemImage: "rectangle.split.3x1") { pick(.openCard) }
+            }
+            Button("Return to backlog…", systemImage: "arrow.uturn.backward") { pick(.returnToBacklog) }
+        case BacklogMark.discuss:
+            Button("Open discussion", systemImage: "bubble.left") { pick(.openDiscussion) }
+        default:
+            let open = task.status == .todo || task.status == .idea
+            if open {
+                if agentStart {
+                    Button("Start agent", systemImage: "play") { perform { try await store.start(task.id) } }
+                } else {
+                    Button("Start", systemImage: "play") { perform { try await store.claim(task.id) } }
+                }
+            }
+            if open, discusses {
+                Button("Discuss first…", systemImage: "bubble.left") { pick(.discuss) }
+            }
+            if store.hasBoards, open || task.status == .notNow || task.claimedByUser {
+                Button("Send to board…", systemImage: "rectangle.split.3x1") { pick(.send) }
+            }
+            if task.status == .inProgress {
+                Button("Release", systemImage: "arrow.uturn.backward") { perform { try await store.release(task.id) } }
+            }
+        }
+    }
+
+    private var moves: some View {
+        Menu("Move to", systemImage: "arrow.right.circle") {
+            ForEach(BacklogStatus.moveTargets.filter { $0 != task.status }) { status in
+                Button(status.label, systemImage: status.symbol) { perform { try await store.move(task.id, to: status) } }
             }
         }
     }
@@ -354,7 +401,7 @@ struct TaskRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(PriorityTag(priority: task.priority).text)\(task.title)")
                     .lineLimit(2)
-                Text(subtitle)
+                (mark + Text(subtitle))
                     .font(.subheadline)
                     .foregroundStyle(Color.captionInk)
                     .lineLimit(1)
@@ -367,8 +414,13 @@ struct TaskRow: View {
         .listRowDensity()
     }
 
+    private var mark: Text {
+        guard let place = task.place else { return Text("") }
+        return Text(place.word).foregroundStyle(place.needsYou ? Color.warningInk : Color.captionInk) + Text(" · ")
+    }
+
     private var subtitle: String {
-        let detail = task.status == .inProgress ? owner ?? task.noteLine : task.noteLine
+        let detail = task.place != nil ? nil : task.status == .inProgress ? owner ?? task.noteLine : task.noteLine
         let tail = pinned ? [task.status.label, task.tags.isEmpty ? detail : task.tags.joined(separator: ", ")] : [detail]
         return ((queued ? ["Queued"] : []) + [task.number] + tail.compactMap { $0 }).joined(separator: " · ")
     }
@@ -428,13 +480,29 @@ struct TaskDetailView: View {
     let store: BacklogStore
     let taskID: Int
     @State private var editing = false
-    @State private var starting = false
     @State private var failure: String?
     @State private var closing: BacklogTask?
+    @State private var flow: WayFlow
     @State private var detail: TaskDetail?
     @State private var retries = 0
     @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    init(context: PluginContext, store: BacklogStore, taskID: Int) {
+        self.context = context
+        self.store = store
+        self.taskID = taskID
+        _flow = State(initialValue: WayFlow(context: context, store: store))
+    }
+
+    private var top: BacklogTop? {
+        detail?.task?.top
+    }
+
+    private var offersWays: Bool {
+        context.connection.supports(BacklogCommand.discuss)
+    }
 
     var body: some View {
         Group {
@@ -449,7 +517,9 @@ struct TaskDetailView: View {
                         ToolbarItem(placement: .primaryAction) {
                             Menu("More", systemImage: "ellipsis") {
                                 ShowInButton()
-                                TaskActions(task: task, store: store, agentStart: context.connection.supports(BacklogCommand.start), failure: $failure, close: closes ? { closing = $0 } : nil)
+                                TaskActions(task: task, store: store, agentStart: context.connection.supports(BacklogCommand.start), discusses: offersWays, page: top != nil, failure: $failure, close: closes ? { closing = $0 } : nil) { kind in
+                                    if let full = detail?.task, let way = top?.way(kind) { flow.run(way, full) } else { flow.pick(kind, taskID) }
+                                }
                             }
                             .disabled(!context.connection.canWrite)
                         }
@@ -457,19 +527,6 @@ struct TaskDetailView: View {
                     .sheet(isPresented: $editing) {
                         NavigationStack {
                             TaskEditorView(store: store, connection: context.connection, task: detail?.task ?? task) { _ in editing = false }
-                        }
-                    }
-                    .sheet(isPresented: $starting) {
-                        if let primary = detail?.task?.primary, let options = primary.start {
-                            NavigationStack {
-                                StartAgentView(task: task, summary: primary.summary, options: options) { pick, prompt in
-                                    try await store.start(task.id, agent: pick.agent, model: pick.model, effort: pick.effort, mode: pick.mode, where: pick.place, prompt: prompt)
-                                    starting = false
-                                } cancel: {
-                                    starting = false
-                                }
-                            }
-                            .presentationDetents([.medium, .large])
                         }
                     }
             } else if store.fetched {
@@ -487,6 +544,7 @@ struct TaskDetailView: View {
         .transcriptViewers(key: "task/\(taskID)", store: nil)
         .closeTask($closing, store: store)
         .actionFailure($failure)
+        .wayFlow(flow)
     }
 
     private var closes: Bool {
@@ -514,20 +572,36 @@ struct TaskDetailView: View {
                     Label(task.status.label, systemImage: task.status.symbol)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.captionInk)
-                    PriorityTag(priority: task.priority)
+                    if let glyph = task.priority.glyph {
+                        Text("\(glyph) \(task.priority.label)")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.captionInk)
+                            .accessibilityLabel("\(task.priority.label) priority")
+                    }
                 }
                 Text(task.title)
                     .font(.title2.bold())
                     .textSelection(.enabled)
-                if task.status == .inProgress, let owner = BacklogPlugin.owner(task, context: context) {
-                    Label("In progress by \(([owner] + [detail?.task?.ownerState].compactMap { $0 }).joined(separator: " · "))", systemImage: "person.crop.circle")
-                        .font(.callout)
-                        .foregroundStyle(Color.captionInk)
-                }
-                if let last = detail?.task?.lastOwner, task.status != .inProgress || task.claimedBy != last.session {
-                    lastOwner(last)
+                if top != nil {
+                    if let state = top?.state { TaskStateLine(state: state) }
+                } else if offersWays, detail?.failed != true {
+                    EmptyView()
+                } else {
+                    ownerLines(task)
                 }
                 buttons(task)
+                if !full.tags.isEmpty {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack(alignment: .firstTextBaseline, spacing: 14) {
+                            Text("Tags")
+                            Text(full.tags.joined(separator: ", "))
+                                .foregroundStyle(Color.captionInk)
+                        }
+                        .font(.subheadline)
+                        .accessibilityElement(children: .combine)
+                        Divider()
+                    }
+                }
                 if !task.note.isEmpty {
                     Text(task.note)
                         .font(.callout)
@@ -609,9 +683,21 @@ struct TaskDetailView: View {
             detail = TaskDetail(task: full ?? detail?.task, fresh: full != nil || detail?.fresh == true, failed: full == nil)
         }
         .onChange(of: store.arrival) { _, arrival in
-            guard let arrival, arrival.task == taskID, !starting, !editing else { return }
+            guard let arrival, arrival.task == taskID, flow.sheet == nil, !editing else { return }
             store.arrival = nil
             openSession(arrival.session)
+        }
+    }
+
+    @ViewBuilder
+    private func ownerLines(_ task: BacklogTask) -> some View {
+        if task.status == .inProgress, let owner = BacklogPlugin.owner(task, context: context) {
+            Label("In progress by \(([owner] + [detail?.task?.ownerState].compactMap { $0 }).joined(separator: " · "))", systemImage: "person.crop.circle")
+                .font(.callout)
+                .foregroundStyle(Color.captionInk)
+        }
+        if let last = detail?.task?.lastOwner, task.status != .inProgress || task.claimedBy != last.session {
+            lastOwner(last)
         }
     }
 
@@ -652,7 +738,14 @@ struct TaskDetailView: View {
     @ViewBuilder
     private func buttons(_ task: BacklogTask) -> some View {
         Group {
-            if let primary = detail?.task?.primary, [.todo, .idea, .inProgress].contains(task.status) {
+            if let full = detail?.task, let top = full.top {
+                offered(top, full)
+            } else if offersWays, detail?.failed != true {
+                Color.clear
+                    .frame(height: 52)
+            } else if task.place != nil {
+                EmptyView()
+            } else if let primary = detail?.task?.primary, [.todo, .idea, .inProgress].contains(task.status) {
                 VStack(alignment: .leading, spacing: 8) {
                     primaryButton(primary, task)
                     if primary.action == .start, let summary = primary.summary, !summary.isEmpty {
@@ -673,7 +766,22 @@ struct TaskDetailView: View {
                 legacyButtons(task)
             }
         }
-        .disabled(!context.connection.canWrite)
+        .disabled(top == nil && !context.connection.canWrite)
+    }
+
+    @ViewBuilder
+    private func offered(_ top: BacklogTop, _ task: BacklogTask) -> some View {
+        let writes = context.connection.canWrite
+        VStack(alignment: .leading, spacing: 8) {
+            if !top.actions.isEmpty {
+                TaskWays(top.actions, wide: sizeClass == .regular, writes: writes) { flow.run($0, task) }
+            }
+            if task.status.closed || task.status == .notNow {
+                Button(task.status.closed ? "Reopen" : "Move to Todo", systemImage: task.status.closed ? "arrow.counterclockwise" : "circle") { perform { try await store.move(task.id, to: .todo) } }
+                    .buttonStyle(.glass)
+                    .disabled(!writes)
+            }
+        }
     }
 
     @ViewBuilder
@@ -697,7 +805,7 @@ struct TaskDetailView: View {
         switch primary.action {
         case .start:
             Button(primary.label, systemImage: "play.fill") {
-                if primary.start != nil { starting = true } else { perform { try await store.start(task.id) } }
+                flow.run(BacklogWay(kind: .start, label: primary.label), detail?.task ?? task)
             }
             .buttonStyle(.glassProminent)
         case .reveal:
@@ -721,7 +829,7 @@ struct TaskDetailView: View {
     }
 
     private func openSession(_ session: String) {
-        context.navigation.reach(.session(session), from: context.navigation.origin())
+        flow.open(session)
     }
 
     @ViewBuilder
@@ -920,10 +1028,37 @@ struct StartPick: Equatable {
     var effort = ""
     var mode = ""
     var place = ""
+
+    init(_ options: BacklogStart) {
+        agent = (options.agents.first { $0.blocked == nil } ?? options.agents.first)?.value ?? ""
+        place = options.where.first?.value ?? ""
+    }
+}
+
+struct StartAgentRows: View {
+    let options: BacklogStart
+    var efforts = true
+    @Binding var pick: StartPick
+
+    var body: some View {
+        let agent = options.agents.first { $0.value == pick.agent }
+        Group {
+            StartChoiceRow(title: "Agent", choices: options.agents.map { StartChoice(value: $0.value, label: $0.label, detail: $0.blocked == nil ? $0.word : "can't run here", disabled: $0.blocked != nil) }, footer: options.agents.compactMap(\.blocked), selection: $pick.agent)
+            StartChoiceRow(title: "Model", choices: StartChoice.list(agent?.models), selection: $pick.model)
+            if efforts {
+                StartChoiceRow(title: "Effort", choices: StartChoice.list(agent?.efforts), selection: $pick.effort)
+            }
+        }
+        .onChange(of: pick.agent) {
+            pick.model = ""
+            pick.effort = ""
+            pick.mode = ""
+        }
+    }
 }
 
 struct StartAgentView: View {
-    let task: BacklogTask
+    let number: String
     let summary: String?
     let options: BacklogStart
     let start: @MainActor (StartPick, String?) async throws -> Void
@@ -934,14 +1069,13 @@ struct StartAgentView: View {
     @State private var sending = false
     @State private var failure: String?
 
-    init(task: BacklogTask, summary: String?, options: BacklogStart, start: @escaping @MainActor (StartPick, String?) async throws -> Void, cancel: @escaping () -> Void) {
-        self.task = task
+    init(number: String, summary: String?, options: BacklogStart, start: @escaping @MainActor (StartPick, String?) async throws -> Void, cancel: @escaping () -> Void) {
+        self.number = number
         self.summary = summary
         self.options = options
         self.start = start
         self.cancel = cancel
-        let first = options.agents.first { $0.blocked == nil } ?? options.agents.first
-        _pick = State(initialValue: StartPick(agent: first?.value ?? "", place: options.where.first?.value ?? ""))
+        _pick = State(initialValue: StartPick(options))
         _prompt = State(initialValue: options.prompt)
     }
 
@@ -953,16 +1087,10 @@ struct StartAgentView: View {
         agent.map { $0.modes.isEmpty ? options.modes : $0.modes } ?? options.modes
     }
 
-    private var reasons: [String] {
-        options.agents.compactMap(\.blocked)
-    }
-
     var body: some View {
         Form {
             Section {
-                StartChoiceRow(title: "Agent", choices: options.agents.map { StartChoice(value: $0.value, label: $0.label, detail: $0.blocked == nil ? $0.word : "can't run here", disabled: $0.blocked != nil) }, footer: reasons, selection: $pick.agent)
-                StartChoiceRow(title: "Model", choices: choices(agent?.models), selection: $pick.model)
-                StartChoiceRow(title: "Effort", choices: choices(agent?.efforts), selection: $pick.effort)
+                StartAgentRows(options: options, pick: $pick)
             } header: {
                 Text("Agent")
             } footer: {
@@ -971,8 +1099,8 @@ struct StartAgentView: View {
                 }
             }
             Section {
-                StartChoiceRow(title: "Mode", choices: choices(modes), selection: $pick.mode)
-                StartChoiceRow(title: "Where", choices: choices(options.where), selection: $pick.place)
+                StartChoiceRow(title: "Mode", choices: StartChoice.list(modes), selection: $pick.mode)
+                StartChoiceRow(title: "Where", choices: StartChoice.list(options.where), selection: $pick.place)
                 if editingPrompt {
                     TextField("Prompt", text: $prompt, axis: .vertical)
                         .lineLimit(6...16)
@@ -990,12 +1118,7 @@ struct StartAgentView: View {
                 }
             }
         }
-        .onChange(of: pick.agent) {
-            pick.model = ""
-            pick.effort = ""
-            pick.mode = ""
-        }
-        .navigationTitle("Start agent on \(task.number)")
+        .navigationTitle("Start agent on \(number)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -1013,12 +1136,6 @@ struct StartAgentView: View {
         .actionFailure($failure)
     }
 
-    private func choices(_ options: [BacklogOption]?) -> [StartChoice] {
-        let list = options ?? []
-        guard !list.isEmpty else { return [StartChoice(value: "", label: "Default")] }
-        return list.map { StartChoice(value: $0.value, label: $0.label) }
-    }
-
     private func send() {
         sending = true
         Task {
@@ -1032,16 +1149,22 @@ struct StartAgentView: View {
     }
 }
 
-private struct StartChoice: Identifiable, Equatable {
+struct StartChoice: Identifiable, Equatable {
     let value: String
     let label: String
     var detail: String?
     var disabled = false
 
     var id: String { value }
+
+    static func list(_ options: [BacklogOption]?) -> [StartChoice] {
+        let list = options ?? []
+        guard !list.isEmpty else { return [StartChoice(value: "", label: "Default")] }
+        return list.map { StartChoice(value: $0.value, label: $0.label) }
+    }
 }
 
-private struct StartChoiceRow: View {
+struct StartChoiceRow: View {
     let title: String
     let choices: [StartChoice]
     var footer: [String] = []
@@ -1099,7 +1222,9 @@ private struct StartChoiceList: View {
 }
 
 struct CloseTaskView: View {
-    let task: BacklogTask
+    let number: String
+    let title: String
+    var confirm: BacklogConfirm?
     let close: @MainActor (String) async throws -> Void
     let cancel: () -> Void
     @State private var reason = ""
@@ -1119,11 +1244,11 @@ struct CloseTaskView: View {
                     .focused($focused)
                     .accessibilityIdentifier("wontDoReason")
             } header: {
-                Text("\(task.number) · \(task.title)")
+                Text("\(number) · \(title)")
                     .lineLimit(2)
                     .textCase(nil)
             } footer: {
-                Text("The reason goes into the task's note as “Won't do: …”.")
+                Text([confirm?.words ?? "", "The reason goes into the task's note as “Won't do: …”."].filter { !$0.isEmpty }.joined(separator: "\n"))
             }
         }
         .navigationTitle("Won't Do")
@@ -1136,7 +1261,7 @@ struct CloseTaskView: View {
                 if sending {
                     ProgressView()
                 } else {
-                    Button("Close Task") { send() }
+                    Button(confirm?.danger == true ? confirm?.button ?? "Close Task" : "Close Task") { send() }
                         .disabled(trimmed.isEmpty)
                 }
             }
@@ -1162,7 +1287,7 @@ extension View {
     func closeTask(_ closing: Binding<BacklogTask?>, store: BacklogStore) -> some View {
         sheet(item: closing) { task in
             NavigationStack {
-                CloseTaskView(task: task) { reason in
+                CloseTaskView(number: task.number, title: task.title) { reason in
                     try await store.close(task.id, reason: reason)
                     closing.wrappedValue = nil
                 } cancel: {

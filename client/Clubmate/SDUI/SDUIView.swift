@@ -488,4 +488,5 @@ extension EnvironmentValues {
     @Entry var sduiInsetButtons = false
     @Entry var sduiPage = false
     @Entry var sduiFocusSlot: String?
+    @Entry var sduiHang: CGFloat = 0
 }

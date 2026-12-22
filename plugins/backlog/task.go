@@ -92,6 +92,9 @@ type Task struct {
 	ClaimedAt     time.Time    `json:"claimedAt,omitzero"`
 	ClaimedFrom   string       `json:"claimedFrom,omitempty"`
 	LastClaimedBy string       `json:"lastClaimedBy,omitempty"`
+	Board         *BoardCard   `json:"board,omitempty"`
+	Discussion    *Discussion  `json:"discussion,omitempty"`
+	Place         *placeMark   `json:"place,omitempty"`
 	Note          string       `json:"note,omitempty"`
 	CreatedBy     string       `json:"createdBy"`
 	CreatedAt     time.Time    `json:"createdAt"`
@@ -204,6 +207,14 @@ func (t Task) clone() Task {
 	t.Links = slices.Clone(t.Links)
 	t.Attachments = slices.Clone(t.Attachments)
 	t.Owners = slices.Clone(t.Owners)
+	if t.Board != nil {
+		board := *t.Board
+		t.Board = &board
+	}
+	if t.Discussion != nil {
+		talk := *t.Discussion
+		t.Discussion = &talk
+	}
 	return t
 }
 

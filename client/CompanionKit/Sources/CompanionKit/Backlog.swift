@@ -1,5 +1,7 @@
 import Foundation
 
+import ClubmateProtocol
+
 public enum BacklogStatus: String, Sendable, Codable, CaseIterable, Identifiable {
     case inProgress = "in_progress"
     case todo
@@ -291,6 +293,38 @@ public struct BacklogPrimary: Sendable, Equatable, Decodable {
     }
 }
 
+public struct BacklogTop: Sendable, Equatable, Decodable {
+    public let state: BacklogState?
+    public let actions: [BacklogWay]
+    public let more: [BacklogWay]
+    public let discuss: BacklogStart?
+
+    public init(state: BacklogState? = nil, actions: [BacklogWay] = [], more: [BacklogWay] = [], discuss: BacklogStart? = nil) {
+        self.state = state
+        self.actions = actions
+        self.more = more
+        self.discuss = discuss
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case state, actions, more, discuss
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            state: try? c.decodeIfPresent(BacklogState.self, forKey: .state),
+            actions: BacklogWay.known(try c.decodeIfPresent([JSONValue].self, forKey: .actions)),
+            more: BacklogWay.known(try c.decodeIfPresent([JSONValue].self, forKey: .more)),
+            discuss: try? c.decodeIfPresent(BacklogStart.self, forKey: .discuss)
+        )
+    }
+
+    public func way(_ kind: BacklogWay.Kind) -> BacklogWay? {
+        (actions + more).first { $0.kind == kind }
+    }
+}
+
 public struct BacklogTask: Sendable, Equatable, Identifiable, Decodable {
     public let id: Int
     public let title: String
@@ -311,8 +345,10 @@ public struct BacklogTask: Sendable, Equatable, Identifiable, Decodable {
     public let ownerState: String?
     public let lastOwner: BacklogOwnerEvent?
     public let history: [BacklogOwnerEvent]
+    public let place: BacklogMark?
+    public let top: BacklogTop?
 
-    public init(id: Int, title: String, description: String = "", descriptionHtml: String? = nil, status: BacklogStatus, priority: BacklogPriority = .normal, claimedBy: String? = nil, claimedAt: Date? = nil, note: String = "", tags: [String] = [], createdBy: String = "user", createdAt: Date? = nil, updatedAt: Date? = nil, links: [BacklogLink] = [], attachments: [BacklogAttachment] = [], primary: BacklogPrimary? = nil, ownerState: String? = nil, lastOwner: BacklogOwnerEvent? = nil, history: [BacklogOwnerEvent] = []) {
+    public init(id: Int, title: String, description: String = "", descriptionHtml: String? = nil, status: BacklogStatus, priority: BacklogPriority = .normal, claimedBy: String? = nil, claimedAt: Date? = nil, note: String = "", tags: [String] = [], createdBy: String = "user", createdAt: Date? = nil, updatedAt: Date? = nil, links: [BacklogLink] = [], attachments: [BacklogAttachment] = [], primary: BacklogPrimary? = nil, ownerState: String? = nil, lastOwner: BacklogOwnerEvent? = nil, history: [BacklogOwnerEvent] = [], place: BacklogMark? = nil, top: BacklogTop? = nil) {
         self.id = id
         self.title = title
         self.description = description
@@ -332,10 +368,12 @@ public struct BacklogTask: Sendable, Equatable, Identifiable, Decodable {
         self.ownerState = ownerState
         self.lastOwner = lastOwner
         self.history = history
+        self.place = place
+        self.top = top
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, description, descriptionHtml, status, priority, claimedBy, claimedAt, note, tags, createdBy, createdAt, updatedAt, links, attachments, primary, ownerState, lastOwner, history
+        case id, title, description, descriptionHtml, status, priority, claimedBy, claimedAt, note, tags, createdBy, createdAt, updatedAt, links, attachments, primary, ownerState, lastOwner, history, place, top
     }
 
     public init(from decoder: any Decoder) throws {
@@ -362,7 +400,9 @@ public struct BacklogTask: Sendable, Equatable, Identifiable, Decodable {
             primary: try c.decodeIfPresent(BacklogPrimary.self, forKey: .primary),
             ownerState: try c.decodeIfPresent(String.self, forKey: .ownerState).flatMap { $0.isEmpty ? nil : $0 },
             lastOwner: try c.decodeIfPresent(BacklogOwnerEvent.self, forKey: .lastOwner),
-            history: try c.decodeIfPresent([BacklogOwnerEvent].self, forKey: .history) ?? []
+            history: try c.decodeIfPresent([BacklogOwnerEvent].self, forKey: .history) ?? [],
+            place: try? c.decodeIfPresent(BacklogMark.self, forKey: .place),
+            top: try? c.decodeIfPresent(BacklogTop.self, forKey: .top)
         )
     }
 

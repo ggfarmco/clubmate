@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/backlogapi"
 )
 
 const (
@@ -73,10 +74,14 @@ type fromBacklogArgs struct {
 }
 
 type backlogTask struct {
-	ID          int    `json:"id"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Note        string `json:"note"`
+	backlogapi.Source
+	Status    string `json:"status"`
+	ClaimedBy string `json:"claimedBy"`
+}
+
+type placedCard struct {
+	Card
+	Placed backlogapi.Card `json:"placed"`
 }
 
 type writerRecord struct {
@@ -276,35 +281,34 @@ func cardFromBacklogCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRu
 	if _, ok := a.store.board(ws, args.Board); !ok {
 		return nil, errBoardNotFound
 	}
-	var task backlogTask
-	getCtx, cancel := context.WithTimeout(ctx, backlogTimeout)
-	err := a.host.RunCommand(getCtx, cmdid.BacklogGet, ws, map[string]int{"id": args.Task}, &task)
-	cancel()
+	task, err := a.readTask(ctx, ws, args.Task)
 	if err != nil {
-		return nil, fmt.Errorf("read backlog task #%d: %w", args.Task, err)
+		return nil, err
 	}
 	title := clip(strings.TrimSpace(task.Title), maxTitle)
 	if title == "" {
 		return nil, errTitleNeeded
 	}
-	c, err := a.addBacklogCard(ctx, ws, args, title, clip(task.Description, maxText))
+	text, attachments := cardContent(task)
+	c, err := a.addBacklogCard(ctx, ws, args, Card{Title: title, Text: text, Attachments: attachments})
 	if err != nil {
 		return nil, err
 	}
 	b, _ := a.store.board(ws, c.Board)
-	note := fmt.Sprintf("Sent to board %s as card #%d.", b.Title, c.Number)
-	if strings.TrimSpace(task.Note) != "" {
-		note = task.Note + "\n" + note
-	}
-	setCtx, cancel := context.WithTimeout(ctx, backlogTimeout)
-	defer cancel()
-	if err := a.host.RunCommand(setCtx, cmdid.BacklogUpdate, ws, map[string]any{"id": args.Task, "note": note}, nil); err != nil {
-		fmt.Fprintf(os.Stderr, "factory: note on backlog task #%d: %v\n", args.Task, err)
-	}
-	return a.withColumn(ws, c), nil
+	return placedCard{Card: a.withColumn(ws, c), Placed: a.backlogCard(ws, b, c)}, nil
 }
 
-func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArgs, title, text string) (Card, error) {
+func (a *app) readTask(ctx context.Context, ws string, id int) (backlogTask, error) {
+	ctx, cancel := context.WithTimeout(ctx, backlogTimeout)
+	defer cancel()
+	var task backlogTask
+	if err := a.host.RunCommand(ctx, cmdid.BacklogGet, ws, map[string]int{"id": id}, &task); err != nil {
+		return backlogTask{}, fmt.Errorf("read backlog task #%d: %w", id, err)
+	}
+	return task, nil
+}
+
+func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArgs, content Card) (Card, error) {
 	defer a.store.lock(ws)()
 	b, ok := a.store.board(ws, args.Board)
 	if !ok {
@@ -313,15 +317,14 @@ func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArg
 	if len(b.Steps) == 0 {
 		return Card{}, errNoSteps
 	}
-	for _, c := range a.store.cards(ws, "") {
-		if c.Backlog == args.Task && c.State != stateDone && c.State != stateWontDo {
-			return Card{}, fmt.Errorf("backlog task #%d is already card #%d", args.Task, c.Number)
-		}
+	if c, ok := a.openCardOf(ws, args.Task); ok {
+		return Card{}, fmt.Errorf("backlog task #%d is already card #%d", args.Task, c.Number)
 	}
 	return a.store.addCardLocked(ctx, ws, Card{
 		Board:        b.ID,
-		Title:        title,
-		Text:         text,
+		Title:        content.Title,
+		Text:         content.Text,
+		Attachments:  content.Attachments,
 		Step:         b.Steps[0].ID,
 		State:        stateQueued,
 		Requester:    userLocal,

@@ -45,5 +45,5 @@ func TestWithSessionEnvConfig(t *testing.T) {
 }
 
 func TestCodexCan(t *testing.T) {
-	assert.Equal(t, agentsapi.Can{Finish: true}, agent.Can(New()))
+	assert.Equal(t, agentsapi.Can{Finish: true, Discuss: true}, agent.Can(New()))
 }

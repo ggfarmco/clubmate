@@ -29,6 +29,7 @@
       "context": true,
       "usage": true,
       "aside": true,
+      "discuss": true,
       "finish": true
     },
     "pending": [
@@ -84,6 +85,7 @@
       "context": true,
       "usage": true,
       "aside": true,
+      "discuss": true,
       "finish": true
     },
     "pendingSummary": {
@@ -134,6 +136,7 @@
       "context": true,
       "usage": true,
       "aside": true,
+      "discuss": true,
       "finish": true
     },
     "notifyEffective": "all",

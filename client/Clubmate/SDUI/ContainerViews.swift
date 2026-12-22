@@ -13,6 +13,7 @@ struct StackNodeView: View {
     @Environment(\.sduiGutter) private var gutter
     @Environment(\.sduiInsetButtons) private var insetButtons
     @Environment(\.barNote) private var barNote
+    @Environment(\.sduiHang) private var hang
 
     private var footer: Bool {
         (popover != nil || formSheet) && node.string("direction") == "horizontal" && !node.children.isEmpty && node.children.allSatisfy { $0.type == "button" }
@@ -77,6 +78,11 @@ struct StackNodeView: View {
                 .padding(.horizontal, theme.spacing.xl)
                 .padding(.bottom, theme.spacing.xl)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        case "hang":
+            stack
+                .environment(\.sduiHang, theme.hang)
+                .padding(.leading, theme.hang)
+                .padding(.trailing, theme.gutter)
         default: stack
         }
     }
@@ -106,9 +112,10 @@ struct StackNodeView: View {
                     .frame(width: keyWidth, alignment: .leading)
                 ForEach(node.identifiedChildren.dropFirst()) { child in
                     SDUINodeView(node: child.node).equatable()
-                        .padding(.leading, gutter && child.node.type == "button" && child.id == node.identifiedChildren.dropFirst().first?.id ? theme.gutter : 0)
+                        .padding(.leading, gutter && child.node.type == "button" && Self.filled(child.node) && child.id == node.identifiedChildren.dropFirst().first?.id ? theme.gutter : 0)
                 }
             }
+            .frame(minHeight: hang > 0 ? theme.control : nil)
             .environment(\.formKeyWidth, nil)
         } else if footer {
             HStack(spacing: theme.spacing.m) {
@@ -141,7 +148,7 @@ struct StackNodeView: View {
                 ForEach(node.identifiedChildren) { child in
                     SDUINodeView(node: child.node)
                         .equatable()
-                        .padding(.horizontal, gutter && insetButtons && [nil, "page"].contains(node.string("inset")) && Self.filled(child.node) ? theme.gutter : 0)
+                        .padding(.horizontal, gutter && insetButtons && [nil, "page", "hang"].contains(node.string("inset")) && Self.filled(child.node) ? theme.gutter : 0)
                         .layoutPriority(child.node.bool("dock") == true ? 1 : 0)
                 }
             }

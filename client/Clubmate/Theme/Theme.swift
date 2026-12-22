@@ -115,6 +115,7 @@ struct Theme: Sendable {
     private static let paneGutter: CGFloat = 8
     private(set) var gutter = Self.paneGutter
     let indent: CGFloat = 12
+    var hang: CGFloat { uiSize + spacing.l }
     let spacing = Spacing()
     let radius = Radius()
 

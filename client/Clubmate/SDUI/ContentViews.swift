@@ -206,12 +206,15 @@ struct DiffLinesNodeView: View {
 
 struct DividerNodeView: View {
     @Environment(\.theme) private var theme
+    @Environment(\.sduiHang) private var hang
 
     var body: some View {
         Rectangle()
             .fill(theme.border)
             .frame(height: 1)
             .frame(maxWidth: .infinity)
+            .padding(.leading, hang > 0 ? -hang - theme.gutter : 0)
+            .padding(.trailing, hang > 0 ? -theme.gutter * 2 : 0)
     }
 }
 
@@ -456,10 +459,12 @@ struct HeaderNodeView: View {
     @Environment(\.headerTrailingInset) private var trailingInset
     @Environment(\.headerDragsWindow) private var dragsWindow
     @Environment(\.sduiHeaderPlace) private var place
+    @Environment(\.sduiHang) private var hang
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
 
     private static let inlineCaptionWidth: CGFloat = 640
+    private static let waysCaptionWidth: CGFloat = 480
 
     @ViewBuilder var body: some View {
         if node.bool("compact") != true {
@@ -500,7 +505,7 @@ struct HeaderNodeView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(alignment: .topLeading) { metaProbe }
         .background { if dragsWindow { WindowDragArea() } }
-        .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
+        .overlay(alignment: .bottom) { theme.border.frame(height: 1).padding(.leading, -hang).padding(.trailing, hang > 0 ? -theme.gutter : 0) }
     }
 
     @ViewBuilder
@@ -591,7 +596,7 @@ struct HeaderNodeView: View {
     }
 
     private var metaInline: Bool {
-        width >= Self.inlineCaptionWidth && node.string("status") == nil && metaWidth <= width / 3
+        width >= (node.headerEnd.isEmpty ? Self.inlineCaptionWidth : Self.waysCaptionWidth) && node.string("status") == nil && metaWidth <= width / 3
     }
 
     @ViewBuilder
@@ -617,11 +622,18 @@ struct HeaderNodeView: View {
 
     private var titleFont: Font { large ? theme.page : theme.heading }
 
+    private var iconHang: CGFloat { node.string("icon") == nil ? 0 : hang }
+
     @ViewBuilder
     private var icon: some View {
         if let icon = node.string("icon") {
-            Image(systemName: SymbolName.resolve(icon))
+            let image = Image(systemName: SymbolName.resolve(icon))
                 .foregroundStyle(theme.tone(node.headerStatusTone) ?? theme.muted)
+            if hang > 0 {
+                image.frame(width: hang - theme.spacing.m, alignment: .leading)
+            } else {
+                image
+            }
         }
     }
 
@@ -701,7 +713,10 @@ struct HeaderNodeView: View {
                     .foregroundStyle(theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if node.headerField != nil || !node.headerButtons.isEmpty {
+            stateLine
+            if !node.headerEnd.isEmpty {
+                waysRow
+            } else if node.headerField != nil || !node.headerButtons.isEmpty {
                 Group {
                     if width > 0 && width < 480 {
                         overflowRow
@@ -731,6 +746,69 @@ struct HeaderNodeView: View {
                 }
                 .padding(.leading, plainStart ? -theme.gutter : 0)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var stateLine: some View {
+        if let state = node.headerState {
+            let place = Text(state.place)
+                .font(theme.strong)
+                .foregroundStyle(theme.foreground)
+                .lineLimit(1)
+                .truncationMode(.label)
+            let text = state.text.map {
+                Text($0)
+                    .font(theme.ui)
+                    .foregroundStyle(theme.tone(state.tone) ?? theme.text2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) { place; text }
+                VStack(alignment: .leading, spacing: theme.spacing.xs) { place; text }
+            }
+            .help([state.place, state.text].compactMap { $0 }.joined(separator: " · "))
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var waysRow: some View {
+        let ways = node.headerWays
+        let end = node.headerEnd
+        let menu = node.headerButtons.filter { $0.node.bool("overflow") == true }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: theme.spacing.m) {
+                buttons(ways)
+                Spacer(minLength: theme.spacing.xl)
+                buttons(end)
+                more(menu)
+            }
+            HStack(spacing: theme.spacing.m) {
+                buttons(ways)
+                Spacer(minLength: theme.spacing.m)
+                more(end + menu)
+            }
+            HStack(alignment: .top, spacing: theme.spacing.m) {
+                FlowLayout(spacing: theme.spacing.m) { buttons(ways) }
+                    .layoutPriority(1)
+                Spacer(minLength: 0)
+                more(end + menu)
+            }
+        }
+    }
+
+    private func buttons(_ children: [SDUIChild]) -> some View {
+        ForEach(children) { child in
+            SDUINodeView(node: child.node).equatable()
+                .fixedSize()
+        }
+    }
+
+    @ViewBuilder
+    private func more(_ children: [SDUIChild]) -> some View {
+        if !children.isEmpty {
+            HeaderMoreMenu(id: "\(node.id ?? "header").more", actions: children.map(\.node))
         }
     }
 
@@ -769,6 +847,7 @@ struct HeaderNodeView: View {
             }
             corner
         }
+        .padding(.leading, -iconHang)
         .padding(.trailing, trailingInset)
     }
 
@@ -803,6 +882,7 @@ struct HeaderNodeView: View {
                 .truncationMode(.label)
                 .help(title)
         }
+        .padding(.leading, -iconHang)
     }
 
     private var badges: some View {
@@ -993,8 +1073,28 @@ struct HeaderMoreMenu: View {
     @Environment(FormState.self) private var form: FormState?
     @Environment(\.theme) private var theme
 
+    @State private var shown: String?
+    @State private var popover = SDUIPopover()
+
+    private func form(of node: SDUINode) -> SDUINode? { node.children.first { $0.type == "form" } }
+
+    private var held: String? { actions.first { $0.bool("open") == true && form(of: $0) != nil }?.id }
+
+    private var shownForm: SDUINode? {
+        shown.flatMap { id in actions.first { $0.id == id } }.flatMap(form)
+    }
+
+    private func close() {
+        guard let id = shown else { return }
+        shown = nil
+        guard held == id, let node = actions.first(where: { $0.id == id }) else { return }
+        dispatch(node, .named(node.string("action") ?? id, .object(["open": .bool(false)])))
+    }
+
     var body: some View {
-        let presses = actions.map { ButtonPress(node: $0, dispatch: dispatch, form: form) }
+        let presses = actions.map { node in
+            ButtonPress(node: node, dispatch: dispatch, form: form, open: form(of: node) == nil ? nil : { shown = node.id })
+        }
         Menu {
             ForEach(Array(presses.enumerated()), id: \.offset) { _, press in
                 Button(role: press.node.string("variant") == "danger" ? .destructive : nil, action: press.click) {
@@ -1015,8 +1115,19 @@ struct HeaderMoreMenu: View {
         .help("More actions")
         .background {
             ForEach(Array(presses.enumerated()), id: \.offset) { _, press in
-                Color.clear.keyMonitor(active: press.combo != nil && !press.disabled, overTerminals: press.combo?.passesTerminals == true, handle: press.handle)
+                Color.clear.keyMonitor(active: press.combo != nil && !press.disabled && shownForm == nil, overTerminals: press.combo?.passesTerminals == true, handle: press.handle)
             }
+        }
+        .keyMonitor(active: shownForm != nil, handle: popover.handle)
+        .popover(isPresented: Binding(get: { shownForm != nil }, set: { if !$0 { close() } }), arrowEdge: .bottom) {
+            if let shownForm {
+                SDUIPopoverView(form: shownForm, popover: popover)
+            }
+        }
+        .onAppear { popover.dismiss = close }
+        .onChange(of: held, initial: true) { old, now in
+            popover.dismiss = close
+            if let now { shown = now } else if shown == old { shown = nil }
         }
         .testMenu(id, presses.map { LayoutMenuItem(title: title($0), enabled: !$0.disabled, destructive: $0.node.string("variant") == "danger") })
     }
