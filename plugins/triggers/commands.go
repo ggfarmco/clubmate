@@ -101,7 +101,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 
 func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, error) {
 	var args triggerArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	if args.Name == "" {
@@ -178,7 +178,7 @@ func (a *app) list(cmd pluginsdk.CommandRun) listResult {
 
 func (a *app) update(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, error) {
 	var args triggerArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	return a.registry.Mutate(ctx, cmd, args.ID, func(t *Trigger) error {
@@ -211,7 +211,7 @@ func (a *app) update(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, e
 
 func (a *app) pause(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, error) {
 	var args automation.IDArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	return a.registry.Mutate(ctx, cmd, args.ID, func(t *Trigger) error {
@@ -225,7 +225,7 @@ func (a *app) pause(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, er
 
 func (a *app) resume(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, error) {
 	var args automation.IDArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	return a.registry.Mutate(ctx, cmd, args.ID, func(t *Trigger) error {
@@ -239,7 +239,7 @@ func (a *app) resume(ctx context.Context, cmd pluginsdk.CommandRun) (*Trigger, e
 
 func (a *app) remove(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	var args automation.IDArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return err
 	}
 	if _, err := a.registry.Authorized(ctx, cmd, args.ID); err != nil {
@@ -256,7 +256,7 @@ func (a *app) remove(ctx context.Context, cmd pluginsdk.CommandRun) error {
 
 func (a *app) emit(ctx context.Context, cmd pluginsdk.CommandRun) (emitResult, error) {
 	var args emitArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return emitResult{}, err
 	}
 	if args.Name == "" {

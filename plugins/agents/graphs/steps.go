@@ -323,7 +323,7 @@ func (a *app) continueEdge(ctx context.Context, cmd pluginsdk.CommandRun) error 
 		return err
 	}
 	var args continueArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return err
 	}
 	a.mu.Lock()
@@ -361,7 +361,7 @@ func (a *app) approveStep(ctx context.Context, cmd pluginsdk.CommandRun) error {
 		return err
 	}
 	var args approveArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return err
 	}
 	if !slices.Contains([]string{"once", "always", reasonRejectDecision}, args.Decision) {

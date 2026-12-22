@@ -1,19 +1,13 @@
 package main
 
 import (
-	"bufio"
-	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sync"
-	"sync/atomic"
-	"syscall"
 	"time"
 )
 
@@ -48,24 +42,12 @@ func (v *voice) maxAudio() int {
 }
 
 type procRecognizer struct {
+	engineHost
 	command func() (*exec.Cmd, error)
 	lost    func(id string)
 	idle    time.Duration
-	mu      sync.Mutex
-	proc    *process
 	streams map[string]*stream
-	unload  *time.Timer
 	last    time.Time
-	closed  bool
-}
-
-type process struct {
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	loaded atomic.Bool
-	wmu    sync.Mutex
-	ready  bool
-	queue  [][]byte
 }
 
 type stream struct {
@@ -176,29 +158,11 @@ func (r *procRecognizer) Cancel(id string) {
 	logError("cancel "+id, p.send(idRequest{Op: "cancel", ID: id}))
 }
 
-func (r *procRecognizer) Ready() bool {
-	r.mu.Lock()
-	p := r.proc
-	r.mu.Unlock()
-	return p != nil && p.loaded.Load()
-}
-
 func (r *procRecognizer) warm() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	_, err := r.ensure()
 	return err
-}
-
-func (r *procRecognizer) stop() {
-	r.mu.Lock()
-	r.closed = true
-	p := r.proc
-	if r.unload != nil {
-		r.unload.Stop()
-	}
-	r.mu.Unlock()
-	p.kill()
 }
 
 func (r *procRecognizer) touch() {
@@ -240,19 +204,11 @@ func (r *procRecognizer) ensure() (*process, error) {
 	if err != nil {
 		return nil, err
 	}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
 	cmd.Stderr = os.Stderr
-	if err := cmd.Start(); err != nil {
+	p, stdout, err := startProcess(cmd)
+	if err != nil {
 		return nil, fmt.Errorf("start recognizer: %w", err)
 	}
-	p := &process{cmd: cmd, stdin: stdin}
 	r.proc = p
 	r.touch()
 	go r.read(p, stdout)
@@ -260,17 +216,7 @@ func (r *procRecognizer) ensure() (*process, error) {
 }
 
 func (r *procRecognizer) read(p *process, stdout io.Reader) {
-	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 0, 64<<10), maxEventLine)
-	for sc.Scan() {
-		var ev recognizerEvent
-		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil {
-			logError("recognizer event", err)
-			continue
-		}
-		r.handle(p, ev)
-	}
-	logError("recognizer exited", cmp.Or(sc.Err(), p.cmd.Wait()))
+	_ = readEvents(p, stdout, "recognizer", func(ev recognizerEvent) { r.handle(p, ev) })
 	r.died(p)
 }
 
@@ -350,46 +296,6 @@ func (r *procRecognizer) send(p *process, id string, msg any) error {
 		return fmt.Errorf("%w: %s: %v", errRecognizerStopped, id, err)
 	}
 	return nil
-}
-
-func (p *process) kill() {
-	if p == nil {
-		return
-	}
-	_ = p.stdin.Close()
-	_ = p.cmd.Process.Signal(syscall.SIGTERM)
-}
-
-func (p *process) send(msg any) error {
-	if p == nil {
-		return nil
-	}
-	line, err := json.Marshal(msg)
-	if err != nil {
-		return err
-	}
-	line = append(line, '\n')
-	p.wmu.Lock()
-	defer p.wmu.Unlock()
-	if !p.ready {
-		p.queue = append(p.queue, line)
-		return nil
-	}
-	_, err = p.stdin.Write(line)
-	return err
-}
-
-func (p *process) flush() {
-	p.wmu.Lock()
-	defer p.wmu.Unlock()
-	for _, line := range p.queue {
-		if _, err := p.stdin.Write(line); err != nil {
-			logError("recognizer write", err)
-			break
-		}
-	}
-	p.queue = nil
-	p.ready = true
 }
 
 func (s *stream) resolve(res finalResult) {

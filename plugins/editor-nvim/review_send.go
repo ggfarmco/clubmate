@@ -132,7 +132,7 @@ func (a *app) offerRecipients(ctx context.Context, h reviewHost, id string) (*se
 	return recipients(list, worktree, opener), nil
 }
 
-func cardSheet(card *reviewCard) *sendSheet {
+func cardSheet(card *editorapi.ReviewCard) *sendSheet {
 	sheet := &sendSheet{Default: choicePost}
 	for _, s := range card.BackSteps {
 		sheet.Options = append(sheet.Options, sdui.Option{Value: choiceBack + s.ID, Label: s.Title})
@@ -272,7 +272,7 @@ func (a *app) submitCardSend(ctx context.Context, h reviewHost, ws, node string)
 	args := factoryapi.SendReviewArgs{Card: r.Card.ID, Mode: modePost}
 	switch step, isBack := strings.CutPrefix(choice, choiceBack); {
 	case ok && choice == choicePost:
-	case ok && isBack && slices.ContainsFunc(r.Card.BackSteps, func(s backStep) bool { return s.ID == step }):
+	case ok && isBack && slices.ContainsFunc(r.Card.BackSteps, func(s editorapi.BackStep) bool { return s.ID == step }):
 		args.Mode, args.Step = modeSendBack, step
 	default:
 		a.reviewMu.Unlock()

@@ -18,6 +18,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -56,18 +57,18 @@ type openReviewReq struct {
 	Opener      string
 	OpenerTitle string
 	Quiet       bool
-	Card        *reviewCard
+	Card        *editorapi.ReviewCard
 }
 
 type reviewState struct {
-	Opener         string      `json:"opener,omitempty"`
-	OpenerTitle    string      `json:"openerTitle,omitempty"`
-	Recipient      string      `json:"recipient,omitempty"`
-	RecipientTitle string      `json:"recipientTitle,omitempty"`
-	Sent           int         `json:"sent,omitempty"`
-	Card           *reviewCard `json:"card,omitempty"`
-	Worktree       string      `json:"worktree,omitempty"`
-	At             time.Time   `json:"at,omitzero"`
+	Opener         string                `json:"opener,omitempty"`
+	OpenerTitle    string                `json:"openerTitle,omitempty"`
+	Recipient      string                `json:"recipient,omitempty"`
+	RecipientTitle string                `json:"recipientTitle,omitempty"`
+	Sent           int                   `json:"sent,omitempty"`
+	Card           *editorapi.ReviewCard `json:"card,omitempty"`
+	Worktree       string                `json:"worktree,omitempty"`
+	At             time.Time             `json:"at,omitzero"`
 }
 
 type reviewStateStore interface {

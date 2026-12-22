@@ -1,10 +1,8 @@
 package main
 
 import (
-	"bufio"
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -67,17 +65,14 @@ type speakRequest struct {
 }
 
 type procSpeaker struct {
+	engineHost
 	command func() (*exec.Cmd, error)
 	notify  func()
 	idle    time.Duration
-	mu      sync.Mutex
-	proc    *process
 	streams map[string]*speechBuf
 	held    bool
 	failed  error
 	loading *loadProgress
-	unload  *time.Timer
-	closed  bool
 	speed   float64
 }
 
@@ -210,13 +205,6 @@ func (s *procSpeaker) unloadIdle(p *process) {
 	}
 }
 
-func (s *procSpeaker) Ready() bool {
-	s.mu.Lock()
-	p := s.proc
-	s.mu.Unlock()
-	return p != nil && p.loaded.Load()
-}
-
 func (s *procSpeaker) Failed() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -264,17 +252,6 @@ func (s *procSpeaker) setSpeed(speed float64) {
 	s.speed = speed
 }
 
-func (s *procSpeaker) stop() {
-	s.mu.Lock()
-	s.closed = true
-	p := s.proc
-	if s.unload != nil {
-		s.unload.Stop()
-	}
-	s.mu.Unlock()
-	p.kill()
-}
-
 func (s *procSpeaker) drop(id string) *speechBuf {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -297,38 +274,19 @@ func (s *procSpeaker) ensure() (*process, error) {
 	if err != nil {
 		return nil, err
 	}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
 	tail := &lastLine{w: os.Stderr}
 	cmd.Stderr = tail
-	if err := cmd.Start(); err != nil {
+	p, stdout, err := startProcess(cmd)
+	if err != nil {
 		return nil, fmt.Errorf("start the speech engine: %w", err)
 	}
-	p := &process{cmd: cmd, stdin: stdin}
 	s.proc = p
 	go s.read(p, stdout, tail)
 	return p, nil
 }
 
 func (s *procSpeaker) read(p *process, stdout io.Reader, tail *lastLine) {
-	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 0, 64<<10), maxEventLine)
-	for sc.Scan() {
-		var ev speakerEvent
-		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil {
-			logError("speech engine event", err)
-			continue
-		}
-		s.handle(p, ev)
-	}
-	err := cmp.Or(sc.Err(), p.cmd.Wait())
-	logError("speech engine exited", err)
+	err := readEvents(p, stdout, "speech engine", func(ev speakerEvent) { s.handle(p, ev) })
 	s.died(p, err, tail.text())
 }
 

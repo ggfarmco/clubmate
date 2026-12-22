@@ -164,7 +164,7 @@ func (a *app) resumeRun(ctx context.Context, cmd pluginsdk.CommandRun) (*Run, er
 		return nil, err
 	}
 	var args automation.IDArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	a.mu.Lock()

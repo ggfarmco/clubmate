@@ -183,13 +183,6 @@ func CallerOf(cmd pluginsdk.CommandRun) string {
 	return ""
 }
 
-func Decode(cmd pluginsdk.CommandRun, v any) error {
-	if err := pluginsdk.DecodeArgs(cmd.Args, v); err != nil {
-		return fmt.Errorf("%s args: %w", cmd.ID, err)
-	}
-	return nil
-}
-
 func Sort[P Entry[P]](items []P) {
 	slices.SortFunc(items, func(x, y P) int {
 		a, b := x.Action(), y.Action()

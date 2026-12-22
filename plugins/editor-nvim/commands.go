@@ -42,12 +42,12 @@ var (
 )
 
 type diffviewArgs struct {
-	Cwd     string      `json:"cwd"`
-	Rev     string      `json:"rev"`
-	Base    string      `json:"base"`
-	Session string      `json:"session"`
-	Turn    int         `json:"turn"`
-	Card    *reviewCard `json:"card"`
+	Cwd     string                `json:"cwd"`
+	Rev     string                `json:"rev"`
+	Base    string                `json:"base"`
+	Session string                `json:"session"`
+	Turn    int                   `json:"turn"`
+	Card    *editorapi.ReviewCard `json:"card"`
 }
 
 type reviewShowArgs struct {
@@ -185,7 +185,7 @@ func (a *app) diffview(ctx context.Context, h *pluginsdk.Host, workspaceID strin
 		req.Left = fmt.Sprintf("Before turn %d", args.Turn)
 	}
 	if args.Card != nil {
-		if err := args.Card.check(); err != nil {
+		if err := checkCard(args.Card); err != nil {
 			return err
 		}
 		req.Card = args.Card

@@ -182,7 +182,7 @@ func (r *Registry[P]) Lookup(cmd pluginsdk.CommandRun, id string) (P, error) {
 
 func (r *Registry[P]) Show(cmd pluginsdk.CommandRun) (P, error) {
 	var args IDArgs
-	if err := Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		var zero P
 		return zero, err
 	}

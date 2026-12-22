@@ -144,7 +144,7 @@ func (a *app) list(ctx context.Context, cmd pluginsdk.CommandRun) (listResult, e
 
 func (a *app) start(ctx context.Context, cmd pluginsdk.CommandRun) (*Run, error) {
 	var args runArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	caller := ""
@@ -163,7 +163,7 @@ func (a *app) rerun(ctx context.Context, cmd pluginsdk.CommandRun) (*Run, error)
 		return nil, err
 	}
 	var args automation.IDArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	r, err := a.lookup(cmd.WorkspaceID, args.ID)
@@ -257,7 +257,7 @@ func (a *app) startIn(ctx context.Context, cmd pluginsdk.CommandRun, caller stri
 
 func (a *app) show(ctx context.Context, cmd pluginsdk.CommandRun) (shownRun, error) {
 	var args automation.IDArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return shownRun{}, err
 	}
 	r, err := a.find(cmd.WorkspaceID, args.ID, true)
@@ -315,7 +315,7 @@ func (a *app) show(ctx context.Context, cmd pluginsdk.CommandRun) (shownRun, err
 
 func (a *app) stopRun(ctx context.Context, cmd pluginsdk.CommandRun, forget bool) (*Run, error) {
 	var args automation.IDArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	r, err := a.find(cmd.WorkspaceID, args.ID, true)
@@ -500,7 +500,7 @@ func nodeStatus(s agentsapi.Session, known bool) string {
 
 func (a *app) reveal(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	var args automation.IDArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return err
 	}
 	if _, err := a.lookup(cmd.WorkspaceID, args.ID); err != nil {

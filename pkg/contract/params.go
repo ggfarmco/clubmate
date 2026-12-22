@@ -170,3 +170,9 @@ type FrameAckParams struct {
 	Subscription string `json:"subscription"`
 	Rev          int64  `json:"rev"`
 }
+
+type LegacySeed struct {
+	WorkspaceID string `json:"workspaceId"`
+	Slot        string `json:"slot"`
+	Row         string `json:"row"`
+}

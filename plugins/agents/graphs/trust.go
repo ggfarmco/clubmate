@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
-	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -214,7 +213,7 @@ func (a *app) trustGraph(ctx context.Context, cmd pluginsdk.CommandRun) error {
 		return err
 	}
 	var args trustArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return err
 	}
 	dirs, err := a.graphDirs(ctx, cmd.WorkspaceID, false, "")
@@ -245,7 +244,7 @@ func (a *app) trustGraph(ctx context.Context, cmd pluginsdk.CommandRun) error {
 
 func (a *app) trustedIn(ctx context.Context, cmd pluginsdk.CommandRun) (trustedGraphs, error) {
 	var args trustedArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return trustedGraphs{}, err
 	}
 	dirs := []string{args.Path}

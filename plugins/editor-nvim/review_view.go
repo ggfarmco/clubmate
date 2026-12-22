@@ -1,6 +1,9 @@
 package main
 
-import "clubmate/pkg/sdui"
+import (
+	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/editorapi"
+)
 
 const noReview = "No review open"
 
@@ -17,18 +20,7 @@ func textStyled(text, style string) sdui.Node {
 	return sdui.Node{Type: "text", Props: map[string]any{"text": text, "style": style}}
 }
 
-type reviewCard struct {
-	ID        string     `json:"id"`
-	Board     string     `json:"board"`
-	BackSteps []backStep `json:"backSteps"`
-}
-
-type backStep struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-}
-
-func (c *reviewCard) check() error {
+func checkCard(c *editorapi.ReviewCard) error {
 	if c.ID == "" || c.Board == "" {
 		return errDiffviewCard
 	}

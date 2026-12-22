@@ -6,13 +6,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/factoryapi"
 )
 
 func cardReviewOf(t *testing.T) (*app, *fakeHost, *review) {
 	t.Helper()
 	a, h, r := sendTestReview(t)
-	r.Card = &reviewCard{ID: "fc_1", Board: "fb_1", BackSteps: []backStep{{ID: "dev", Title: "Developer"}, {ID: "analyst", Title: "Analyst"}}}
+	r.Card = &editorapi.ReviewCard{ID: "fc_1", Board: "fb_1", BackSteps: []editorapi.BackStep{{ID: "dev", Title: "Developer"}, {ID: "analyst", Title: "Analyst"}}}
 	return a, h, r
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/plural"
 )
@@ -43,21 +44,10 @@ type reviewSendReply struct {
 	Moved bool  `json:"moved"`
 }
 
-type reviewStep struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-}
-
-type reviewCardRef struct {
-	ID        string       `json:"id"`
-	Board     string       `json:"board"`
-	BackSteps []reviewStep `json:"backSteps"`
-}
-
 type diffviewArgs struct {
-	Cwd  string        `json:"cwd"`
-	Base string        `json:"base"`
-	Card reviewCardRef `json:"card"`
+	Cwd  string               `json:"cwd"`
+	Base string               `json:"base"`
+	Card editorapi.ReviewCard `json:"card"`
 }
 
 func reviewCaller(cmd pluginsdk.CommandRun) bool {
@@ -87,7 +77,7 @@ func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	call := diffviewArgs{
 		Cwd:  tree,
 		Base: cmp.Or(b.Base, reviewBaseDefault),
-		Card: reviewCardRef{ID: c.ID, Board: c.Board, BackSteps: backSteps(b, c.Step)},
+		Card: editorapi.ReviewCard{ID: c.ID, Board: c.Board, BackSteps: backSteps(b, c.Step)},
 	}
 	callCtx, cancel := context.WithTimeout(ctx, reviewOpenTimeout)
 	defer cancel()
@@ -97,7 +87,7 @@ func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	return struct{}{}, nil
 }
 
-func backSteps(b Board, from string) []reviewStep {
+func backSteps(b Board, from string) []editorapi.BackStep {
 	order := routeOrder(b)
 	var steps []Step
 	for _, m := range b.Moves {
@@ -114,9 +104,9 @@ func backSteps(b Board, from string) []reviewStep {
 		}
 		return cmp.Compare(slices.Index(order, y.ID), slices.Index(order, x.ID))
 	})
-	out := make([]reviewStep, len(steps))
+	out := make([]editorapi.BackStep, len(steps))
 	for i, s := range steps {
-		out[i] = reviewStep{ID: s.ID, Title: s.Title}
+		out[i] = editorapi.BackStep{ID: s.ID, Title: s.Title}
 	}
 	return out
 }

@@ -18,3 +18,10 @@ func (c CommandRun) Decode(v any) error {
 	}
 	return nil
 }
+
+func (c CommandRun) DecodeNamed(v any) error {
+	if err := DecodeArgs(c.Args, v); err != nil {
+		return fmt.Errorf("%s args: %w", c.ID, err)
+	}
+	return nil
+}

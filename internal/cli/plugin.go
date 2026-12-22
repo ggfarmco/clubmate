@@ -39,18 +39,7 @@ func (a *app) pluginListCmd() *cobra.Command {
 }
 
 func (a *app) pluginRestartCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "restart <id>",
-		Short: "Stop a plugin and start it again",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			var res struct{}
-			if err := a.call(cmd.Context(), "plugin.restart", map[string]string{"id": args[0]}, &res); err != nil {
-				return err
-			}
-			return a.render(res, func(w io.Writer) { fmt.Fprintln(w, "restarting", args[0]) })
-		},
-	}
+	return a.idCmd("restart <id>", "Stop a plugin and start it again", "plugin.restart", "restarting")
 }
 
 func (a *app) pluginEnableCmd(use string, enabled bool) *cobra.Command {

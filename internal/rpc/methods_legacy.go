@@ -5,13 +5,8 @@ import (
 	"errors"
 
 	"clubmate/internal/sdui"
+	"clubmate/pkg/contract"
 )
-
-type legacySeedParams struct {
-	WorkspaceID string `json:"workspaceId"`
-	Slot        string `json:"slot"`
-	Row         string `json:"row"`
-}
 
 type legacySeedResult struct {
 	Seeded bool `json:"seeded"`
@@ -23,7 +18,7 @@ func (s *Server) legacyMethods() map[string]handlerFunc {
 	}
 }
 
-func (s *Server) uiLegacySeed(ctx context.Context, p legacySeedParams) (legacySeedResult, error) {
+func (s *Server) uiLegacySeed(ctx context.Context, p contract.LegacySeed) (legacySeedResult, error) {
 	caller := CallerFrom(ctx)
 	if !caller.IsPlugin() {
 		return legacySeedResult{}, invalidParams("ui.legacy.seed requires a plugin caller")

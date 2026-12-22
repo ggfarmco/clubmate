@@ -76,7 +76,7 @@ type review struct {
 	Filters        reviewFilters
 	DefaultTitle   string
 	Sheet          *sendSheet
-	Card           *reviewCard
+	Card           *editorapi.ReviewCard
 	metaSent       *reviewMeta
 	seq            int
 	nv             reviewer

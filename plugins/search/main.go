@@ -95,13 +95,13 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 	switch cmd.ID {
 	case "search.files":
 		var args filesArgs
-		if err := decodeArgs(cmd, &args); err != nil {
+		if err := cmd.DecodeNamed(&args); err != nil {
 			return nil, err
 		}
 		return a.searchFiles(ctx, h, cmd.WorkspaceID, args)
 	case "search.workspace":
 		var args workspaceArgs
-		if err := decodeArgs(cmd, &args); err != nil {
+		if err := cmd.DecodeNamed(&args); err != nil {
 			return nil, err
 		}
 		return a.searchWorkspace(ctx, h, cmd.WorkspaceID, args)
@@ -286,13 +286,6 @@ func lookupWorkspace(ctx context.Context, h *pluginsdk.Host, id string) (plugins
 		return pluginsdk.Workspace{}, err
 	}
 	return p, nil
-}
-
-func decodeArgs(cmd pluginsdk.CommandRun, v any) error {
-	if err := pluginsdk.DecodeArgs(cmd.Args, v); err != nil {
-		return fmt.Errorf("%s args: %w", cmd.ID, err)
-	}
-	return nil
 }
 
 func splitLine(query string) (string, int) {

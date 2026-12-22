@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
 
@@ -103,12 +104,6 @@ func persist(ctx context.Context, h *pluginsdk.Host, workspace, id string) error
 	return h.StorageSet(ctx, SelectedKey(workspace), id)
 }
 
-type legacySeed struct {
-	WorkspaceID string `json:"workspaceId"`
-	Slot        string `json:"slot"`
-	Row         string `json:"row"`
-}
-
 func MoveSelections(ctx context.Context, h *pluginsdk.Host, slot string) error {
 	keys, err := h.StorageList(ctx, SelectedKey(""))
 	if err != nil || len(keys) == 0 {
@@ -126,7 +121,7 @@ func MoveSelections(ctx context.Context, h *pluginsdk.Host, slot string) error {
 		workspace := strings.TrimPrefix(key, SelectedKey(""))
 		live := slices.ContainsFunc(workspaces, func(w pluginsdk.Workspace) bool { return w.ID == workspace })
 		if row != "" && live {
-			seed := legacySeed{WorkspaceID: workspace, Slot: slot, Row: row}
+			seed := contract.LegacySeed{WorkspaceID: workspace, Slot: slot, Row: row}
 			if err := h.Call(ctx, "ui.legacy.seed", seed, nil); err != nil {
 				return fmt.Errorf("move the selection of %s: %w", seed.WorkspaceID, err)
 			}

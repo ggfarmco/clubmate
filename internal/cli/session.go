@@ -69,33 +69,11 @@ func (a *app) sessionListCmd() *cobra.Command {
 }
 
 func (a *app) sessionKillCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "kill <id>",
-		Short: "Kill a session's process tree",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			var res struct{}
-			if err := a.call(cmd.Context(), "session.kill", map[string]string{"id": args[0]}, &res); err != nil {
-				return err
-			}
-			return a.render(res, func(w io.Writer) { fmt.Fprintln(w, "killed", args[0]) })
-		},
-	}
+	return a.idCmd("kill <id>", "Kill a session's process tree", "session.kill", "killed")
 }
 
 func (a *app) sessionRemoveCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "remove <id>",
-		Short: "Remove an exited session",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			var res struct{}
-			if err := a.call(cmd.Context(), "session.remove", map[string]string{"id": args[0]}, &res); err != nil {
-				return err
-			}
-			return a.render(res, func(w io.Writer) { fmt.Fprintln(w, "removed", args[0]) })
-		},
-	}
+	return a.idCmd("remove <id>", "Remove an exited session", "session.remove", "removed")
 }
 
 func (a *app) sessionSendCmd() *cobra.Command {

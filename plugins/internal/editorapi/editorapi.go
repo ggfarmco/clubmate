@@ -59,6 +59,17 @@ type ReviewComment struct {
 	Replies   []string `msgpack:"-" json:"replies,omitempty"`
 }
 
+type ReviewCard struct {
+	ID        string     `json:"id"`
+	Board     string     `json:"board"`
+	BackSteps []BackStep `json:"backSteps"`
+}
+
+type BackStep struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
 type SendReviewArgs struct {
 	Session  string          `json:"session"`
 	Worktree string          `json:"worktree"`

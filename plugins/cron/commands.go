@@ -102,7 +102,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 
 func (a *app) add(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error) {
 	var args jobArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	s, next, err := schedule(args, a.now())
@@ -161,7 +161,7 @@ func (a *app) list(cmd pluginsdk.CommandRun) listResult {
 
 func (a *app) update(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error) {
 	var args jobArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	return a.registry.Mutate(ctx, cmd, args.ID, func(j *Job) error {
@@ -191,7 +191,7 @@ func (a *app) update(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error
 
 func (a *app) pause(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error) {
 	var args pauseArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	return a.registry.Mutate(ctx, cmd, args.ID, func(j *Job) error {
@@ -205,7 +205,7 @@ func (a *app) pause(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error)
 
 func (a *app) resume(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error) {
 	var args automation.IDArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
 	return a.registry.Mutate(ctx, cmd, args.ID, func(j *Job) error {
@@ -224,7 +224,7 @@ func (a *app) resume(ctx context.Context, cmd pluginsdk.CommandRun) (*Job, error
 
 func (a *app) runNow(ctx context.Context, cmd pluginsdk.CommandRun) (Run, error) {
 	var args automation.IDArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return Run{}, err
 	}
 	j, err := a.registry.Authorized(ctx, cmd, args.ID)
@@ -243,7 +243,7 @@ func (a *app) runNow(ctx context.Context, cmd pluginsdk.CommandRun) (Run, error)
 
 func (a *app) remove(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	var args automation.IDArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return err
 	}
 	if _, err := a.registry.Authorized(ctx, cmd, args.ID); err != nil {
@@ -266,7 +266,7 @@ func (a *app) remove(ctx context.Context, cmd pluginsdk.CommandRun) error {
 
 func (a *app) jobsIn(ctx context.Context, cmd pluginsdk.CommandRun) (jobsInResult, error) {
 	var args jobsInArgs
-	if err := automation.Decode(cmd, &args); err != nil {
+	if err := cmd.DecodeNamed(&args); err != nil {
 		return jobsInResult{}, err
 	}
 	for i, w := range args.Worktrees {

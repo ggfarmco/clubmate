@@ -88,6 +88,21 @@ func (a *app) call(ctx context.Context, method string, params, result any) error
 	return c.Call(ctx, method, params, result)
 }
 
+func (a *app) idCmd(use, short, method, done string) *cobra.Command {
+	return &cobra.Command{
+		Use:   use,
+		Short: short,
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var res struct{}
+			if err := a.call(cmd.Context(), method, map[string]string{"id": args[0]}, &res); err != nil {
+				return err
+			}
+			return a.render(res, func(w io.Writer) { fmt.Fprintln(w, done, args[0]) })
+		},
+	}
+}
+
 func (a *app) dial(ctx context.Context) (*rpc.Client, error) {
 	dirs, err := paths.Resolve()
 	if err != nil {
