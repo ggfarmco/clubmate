@@ -47,117 +47,164 @@ var pendingKinds = []string{entryPermission, pendingQuestion, pendingConnect, pe
 var notifyPolicies = []string{notifyAll, notifyNeedsInput, notifyMuted}
 
 type record struct {
-	ID             string `json:"id"`
-	Workspace      string `json:"workspace"`
-	Worktree       string `json:"worktree"`
-	Agent          string `json:"agent"`
-	AgentSessionID string `json:"agentSessionId"`
-	ClosedBranch   string `json:"closedBranch,omitempty"`
+	coreSection
 	lineage
-	Run             *agentsapi.Run  `json:"run,omitempty"`
-	Card            *agentsapi.Card `json:"card,omitempty"`
-	CronJob         string          `json:"cronJob,omitempty"`
-	Trigger         string          `json:"trigger,omitempty"`
-	Title           string          `json:"title"`
-	TitleSet        bool            `json:"titleSet,omitempty"`
-	TitleAsks       int             `json:"titleAsks,omitempty"`
-	Status          string          `json:"status"`
-	Mode            string          `json:"mode"`
-	ModeLabel       string          `json:"modeLabel,omitempty"`
-	Turns           int             `json:"turns,omitempty"`
-	Unprompted      bool            `json:"unprompted,omitempty"`
-	Finish          string          `json:"finish,omitempty"`
-	Handoff         string          `json:"handoff,omitempty"`
-	HandoffLanded   string          `json:"handoffLanded,omitempty"`
-	CardLand        bool            `json:"cardLand,omitempty"`
-	HandoffNotes    string          `json:"handoffNotes,omitempty"`
-	AFK             bool            `json:"afk,omitempty"`
-	AFKBy           string          `json:"afkBy,omitempty"`
-	StartedBy       string          `json:"startedBy,omitempty"`
-	Suspended       bool            `json:"suspended,omitempty"`
-	Hooked          bool            `json:"hooked,omitempty"`
-	AutoClosed      bool            `json:"autoClosed,omitempty"`
-	CleanupOnSeen   bool            `json:"cleanupOnSeen,omitempty"`
-	ClosedStatus    string          `json:"closedStatus,omitempty"`
-	Review          bool            `json:"review,omitempty"`
-	AsksParent      bool            `json:"asksParent,omitempty"`
-	PermAskedAt     *time.Time      `json:"permAskedAt,omitempty"`
-	Reminding       bool            `json:"reminding,omitempty"`
-	MayAsk          bool            `json:"mayAsk,omitempty"`
-	Offers          []offerRef      `json:"offerRefs,omitempty"`
-	BrowserUntil    time.Time       `json:"browserUntil,omitzero"`
-	OpenCount       int             `json:"openCount,omitempty"`
-	OpenDecisions   int             `json:"openDecisions,omitempty"`
-	OpenOffers      int             `json:"openOffers,omitempty"`
-	OpenSince       time.Time       `json:"openSince,omitzero"`
-	CreatedAt       time.Time       `json:"createdAt"`
-	UpdatedAt       time.Time       `json:"updatedAt"`
-	Asks            bool            `json:"asks"`
-	Question        string          `json:"question,omitempty"`
-	Notify          string          `json:"notify,omitempty"`
-	Error           string          `json:"error,omitempty"`
-	DisallowedTools []string        `json:"disallowedTools,omitempty"`
-	SystemPrompt    string          `json:"systemPrompt,omitempty"`
-	StartMode       string          `json:"startMode,omitempty"`
-	FirstMode       string          `json:"firstMode,omitempty"`
-	StartModel      string          `json:"startModel,omitempty"`
-	StartEffort     string          `json:"startEffort,omitempty"`
-	ModelID         string          `json:"modelId,omitempty"`
-	ModelName       string          `json:"modelName,omitempty"`
-	EffortName      string          `json:"effortName,omitempty"`
-	Exp             *expTag         `json:"exp,omitempty"`
-	Prompts         *promptVersion  `json:"prompts,omitempty"`
-	PromptArms      promptArms      `json:"promptArms,omitempty"`
-	Routed          bool            `json:"routed,omitempty"`
-	StartNotice     string          `json:"startNotice,omitempty"`
-	Night           string          `json:"night,omitempty"`
-	NightSealed     bool            `json:"nightSealed,omitempty"`
-	Refused         int             `json:"refused,omitempty"`
-	Reads           []string        `json:"reads,omitempty"`
-	Allow           []string        `json:"allow,omitempty"`
-	RepoPath        string          `json:"repoPath,omitempty"`
-	GateFor         *gateFor        `json:"gateFor,omitempty"`
-	GateSince       string          `json:"gateSince,omitempty"`
-	Bases           []string        `json:"bases,omitempty"`
-	GateAt          time.Time       `json:"gateAt,omitzero"`
-	Held            *heldTurn       `json:"held,omitempty"`
-	HeldGate        string          `json:"heldGate,omitempty"`
-	Calls           []*callHold     `json:"calls,omitempty"`
-	Spare           []callSpare     `json:"spare,omitempty"`
-	GatedDocs       []gatedDoc      `json:"gatedDocs,omitempty"`
-	OpenOnSelect    []gatedDoc      `json:"openOnSelect,omitempty"`
-	DocsLater       *docsLater      `json:"docsLater,omitempty"`
-	LimitWait       *limitWait      `json:"limitWait,omitempty"`
-	AuthWait        bool            `json:"authWait,omitempty"`
-	SignIn          string          `json:"signIn,omitempty"`
-	Aside           *asideInfo      `json:"asideInfo,omitempty"`
-	Discuss         *discussInfo    `json:"discuss,omitempty"`
-	ForkedFrom      string          `json:"forkedFrom,omitempty"`
-	ComposerDraft   *composerDraft  `json:"composerDraft,omitempty"`
-	DraftRev        int64           `json:"draftRev,omitempty"`
-	DocIndex        *docIndex       `json:"docIndex,omitempty"`
+	originSection
+	startSection
+	turnQueueSection
+	landingSection
+	gatingSection
+	askingSection
+	askDocsSection
+	sideTalksSection
+	taskLinksSection
+	handoffSection
+	hubSection
 
+	secretCards []*entry
+}
+
+type coreSection struct {
+	ID             string    `json:"id"`
+	Workspace      string    `json:"workspace"`
+	Worktree       string    `json:"worktree"`
+	Agent          string    `json:"agent"`
+	AgentSessionID string    `json:"agentSessionId"`
+	RepoPath       string    `json:"repoPath,omitempty"`
+	ClosedBranch   string    `json:"closedBranch,omitempty"`
+	ClosedStatus   string    `json:"closedStatus,omitempty"`
+	ForkedFrom     string    `json:"forkedFrom,omitempty"`
+	Title          string    `json:"title"`
+	TitleSet       bool      `json:"titleSet,omitempty"`
+	TitleAsks      int       `json:"titleAsks,omitempty"`
+	Status         string    `json:"status"`
+	Mode           string    `json:"mode"`
+	ModeLabel      string    `json:"modeLabel,omitempty"`
+	Turns          int       `json:"turns,omitempty"`
+	Unprompted     bool      `json:"unprompted,omitempty"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+	Error          string    `json:"error,omitempty"`
+	Suspended      bool      `json:"suspended,omitempty"`
+	Notify         string    `json:"notify,omitempty"`
+}
+
+type originSection struct {
+	Run         *agentsapi.Run  `json:"run,omitempty"`
+	Card        *agentsapi.Card `json:"card,omitempty"`
+	CronJob     string          `json:"cronJob,omitempty"`
+	Trigger     string          `json:"trigger,omitempty"`
+	StartedBy   string          `json:"startedBy,omitempty"`
+	Review      bool            `json:"review,omitempty"`
+	Night       string          `json:"night,omitempty"`
+	NightSealed bool            `json:"nightSealed,omitempty"`
+	Exp         *expTag         `json:"exp,omitempty"`
+}
+
+type startSection struct {
+	DisallowedTools []string       `json:"disallowedTools,omitempty"`
+	SystemPrompt    string         `json:"systemPrompt,omitempty"`
+	StartMode       string         `json:"startMode,omitempty"`
+	FirstMode       string         `json:"firstMode,omitempty"`
+	StartModel      string         `json:"startModel,omitempty"`
+	StartEffort     string         `json:"startEffort,omitempty"`
+	ModelID         string         `json:"modelId,omitempty"`
+	ModelName       string         `json:"modelName,omitempty"`
+	EffortName      string         `json:"effortName,omitempty"`
+	Prompts         *promptVersion `json:"prompts,omitempty"`
+	PromptArms      promptArms     `json:"promptArms,omitempty"`
+	Routed          bool           `json:"routed,omitempty"`
+	StartNotice     string         `json:"startNotice,omitempty"`
+	Reads           []string       `json:"reads,omitempty"`
+	Allow           []string       `json:"allow,omitempty"`
+	AuthWait        bool           `json:"authWait,omitempty"`
+	SignIn          string         `json:"signIn,omitempty"`
+	Hooked          bool           `json:"hooked,omitempty"`
+}
+
+type turnQueueSection struct {
+	Queue        []queuedPrompt   `json:"queue,omitempty"`
+	QueueSpilled bool             `json:"queueSpilled,omitempty"`
+	TurnsOwed    []agentsapi.Turn `json:"turnsOwed,omitempty"`
+	LimitWait    *limitWait       `json:"limitWait,omitempty"`
+}
+
+type landingSection struct {
+	LandReviews   []landReview   `json:"landReviews,omitempty"`
+	QueueAsks     []queueAsk     `json:"queueAsks,omitempty"`
+	QueueTold     []string       `json:"queueTold,omitempty"`
+	LandOverlap   []overlapEntry `json:"landOverlap,omitempty"`
+	CardLand      bool           `json:"cardLand,omitempty"`
+	Finish        string         `json:"finish,omitempty"`
+	AutoClosed    bool           `json:"autoClosed,omitempty"`
+	CleanupOnSeen bool           `json:"cleanupOnSeen,omitempty"`
+}
+
+type gatingSection struct {
+	GateFor   *gateFor    `json:"gateFor,omitempty"`
+	GateSince string      `json:"gateSince,omitempty"`
+	GateAt    time.Time   `json:"gateAt,omitzero"`
+	Bases     []string    `json:"bases,omitempty"`
+	Held      *heldTurn   `json:"held,omitempty"`
+	HeldGate  string      `json:"heldGate,omitempty"`
+	Calls     []*callHold `json:"calls,omitempty"`
+	Spare     []callSpare `json:"spare,omitempty"`
+}
+
+type askingSection struct {
+	Asks          bool       `json:"asks"`
+	Question      string     `json:"question,omitempty"`
+	AsksParent    bool       `json:"asksParent,omitempty"`
+	PermAskedAt   *time.Time `json:"permAskedAt,omitempty"`
+	MayAsk        bool       `json:"mayAsk,omitempty"`
+	Reminding     bool       `json:"reminding,omitempty"`
+	OpenCount     int        `json:"openCount,omitempty"`
+	OpenDecisions int        `json:"openDecisions,omitempty"`
+	OpenOffers    int        `json:"openOffers,omitempty"`
+	OpenSince     time.Time  `json:"openSince,omitzero"`
+	Offers        []offerRef `json:"offerRefs,omitempty"`
+	BrowserUntil  time.Time  `json:"browserUntil,omitzero"`
+	Refused       int        `json:"refused,omitempty"`
+	AFK           bool       `json:"afk,omitempty"`
+	AFKBy         string     `json:"afkBy,omitempty"`
+	AfkConnected  []string   `json:"afkConnected,omitempty"`
+}
+
+type askDocsSection struct {
+	AskDocs      []string   `json:"askDocs,omitempty"`
+	HereCards    []string   `json:"hereCards,omitempty"`
+	AskDocLine   string     `json:"askDocLine,omitempty"`
+	AskHoldUntil time.Time  `json:"askHoldUntil,omitzero"`
+	GatedDocs    []gatedDoc `json:"gatedDocs,omitempty"`
+	OpenOnSelect []gatedDoc `json:"openOnSelect,omitempty"`
+	DocsLater    *docsLater `json:"docsLater,omitempty"`
+	DocIndex     *docIndex  `json:"docIndex,omitempty"`
+}
+
+type sideTalksSection struct {
+	Aside         *asideInfo     `json:"asideInfo,omitempty"`
+	Discuss       *discussInfo   `json:"discuss,omitempty"`
+	ComposerDraft *composerDraft `json:"composerDraft,omitempty"`
+	DraftRev      int64          `json:"draftRev,omitempty"`
+}
+
+type taskLinksSection struct {
 	Task            *taskRecord      `json:"task,omitempty"`
 	ConnectRequests []connectRequest `json:"connectRequests,omitempty"`
-	AskDocs         []string         `json:"askDocs,omitempty"`
-	HereCards       []string         `json:"hereCards,omitempty"`
-	AskDocLine      string           `json:"askDocLine,omitempty"`
-	AskHoldUntil    time.Time        `json:"askHoldUntil,omitzero"`
-	LandReviews     []landReview     `json:"landReviews,omitempty"`
-	QueueAsks       []queueAsk       `json:"queueAsks,omitempty"`
-	AfkConnected    []string         `json:"afkConnected,omitempty"`
-	Queue           []queuedPrompt   `json:"queue,omitempty"`
-	TurnsOwed       []agentsapi.Turn `json:"turnsOwed,omitempty"`
-	QueueSpilled    bool             `json:"queueSpilled,omitempty"`
-	NeighboursTold  []string         `json:"neighboursTold,omitempty"`
-	MemoryBlockTurn int              `json:"memoryBlockTurn,omitempty"`
+}
+
+type handoffSection struct {
+	Handoff       string `json:"handoff,omitempty"`
+	HandoffLanded string `json:"handoffLanded,omitempty"`
+	HandoffNotes  string `json:"handoffNotes,omitempty"`
+}
+
+type hubSection struct {
 	HubSeen         map[string]int64 `json:"hubSeen,omitempty"`
 	HubPrior        []string         `json:"hubPrior,omitempty"`
 	HubMissed       []int64          `json:"hubMissed,omitempty"`
-	QueueTold       []string         `json:"queueTold,omitempty"`
-	LandOverlap     []overlapEntry   `json:"landOverlap,omitempty"`
-
-	secretCards []*entry
+	NeighboursTold  []string         `json:"neighboursTold,omitempty"`
+	MemoryBlockTurn int              `json:"memoryBlockTurn,omitempty"`
 }
 
 type sessionInfo struct {

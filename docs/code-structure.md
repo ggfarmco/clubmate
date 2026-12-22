@@ -1,0 +1,118 @@
+# Code structure
+
+Where new code goes, when to extract, and what the checks refuse. `ARCHITECTURE.md` has the layers between packages; this page has the rules inside a plugin.
+
+## Shape
+
+A **module** is a package `plugins/<plugin>/internal/<module>`. It owns its data, its lock and its storage keys. `package main` of a plugin is wiring: it builds the modules and connects them.
+
+- **Decisions** are in `rules*.go`. Such a function takes facts and returns a result. It has no `context.Context`, port, lock, disk, network or clock: `now` is an argument.
+- **Actions** are in all other files. They gather facts, call a decision, store the result, unlock, then tell others.
+- **Ports** are small interfaces in `ports.go`, declared by the module that calls them. A port exists only for disk, network, processes, the clock, `pluginsdk.Host` or another module.
+
+A module never writes the data of another module. It asks through a port, by a named operation (`landing.MarkTold(id)`), never through a general `Edit(func)`. `plugins/<plugin>/MODULES.md` is the map: it names the owner of each file and of each section of stored state. `plugins/agents` has one ([map](../plugins/agents/MODULES.md)). Its session `record` is cut into one struct per owner (`landingSection`), and the JSON stays flat, because stored sessions and store-build phones read it. A package moves out of `package main` when its first code moves or when a feature first needs it. The components that `package main` holds today, structs with their own lock, are a temporary form: make no new ones.
+
+An example, module `parcels`. `rules.go`:
+
+```go
+func advance(q queue, tip string, now time.Time) (queue, bool) {
+	if q.Tip == tip || now.Before(q.RetryAt) {
+		return q, false
+	}
+	return queue{Tip: tip}, true
+}
+```
+
+`ports.go` and `parcels.go`:
+
+```go
+type git interface {
+	Tip(ctx context.Context, branch string) (string, error)
+}
+
+func (m *Module) Check(ctx context.Context) error {
+	tip, err := m.git.Tip(ctx, m.branch)
+	if err != nil {
+		return err
+	}
+	if moved, err := m.move(ctx, tip); err != nil || !moved {
+		return err
+	}
+	return m.notes.Moved(ctx, tip)
+}
+```
+
+`move` holds the module's write lock: it calls `advance` with a copy, stores the result and shows it to readers only after the store succeeds. Git runs before the lock and the note goes out after it. `advance` gets a table test with no fakes.
+
+## When to extract
+
+| Case | Rule | Who checks |
+|---|---|---|
+| A command id, JSON key, storage key prefix, topic, env name or user text | Defined once. | the `cmdid` test, `make lint-copies`; archlint for ids in Swift |
+| A mechanism on the closed list | Only through the shared tool, from the first use. | archlint |
+| A mechanism not on the list | The second module that needs it extracts it and proposes it for the list. | review |
+| The same edit made in two places | The two places become one in the same commit. | review |
+| Looks the same, describes different things | Not merged. The reason goes to `tools/duplint/allow.txt`. | `make lint-copies` |
+| An abstraction with one user | Refused, except a port. | review |
+| A parameter that exists for one caller | The abstraction is wrong: split it back. | review |
+
+**The closed list:** decoding command args; change-and-store under a lock; a ticker loop; a fake Host in tests; a command id as a string in Swift.
+
+## Shared tools
+
+| Mechanism | Tool today | Planned |
+|---|---|---|
+| Command args | `pluginsdk.DecodeArgs`, `CommandRun.Decode`, `CommandRun.DecodeNamed` | `pkg/pluginsdk/command`: one table per plugin with id, typed handler and who may call it, checked against `plugin.json` |
+| Ticker loop | `pluginsdk.Every` | |
+| Change and store | none | `pkg/pluginsdk/state`: `Update(ctx, key, func(*T) error)`, one lock per key |
+| Fake Host in tests | none | `internal/testutil/fakehost` |
+| Command ids in Swift | none | `CommandID.swift`, generated from the manifests |
+| Files, texts, lists | `pkg/files`, `pkg/texts`, `pkg/lists` | |
+
+A new tool replaces old copies: its landing converts at least two users, the rest become backlog tasks. A mechanism whose tool is only planned may be written by hand until the tool lands.
+
+## Tests
+
+- **Decisions:** table tests in the module's package. No Host, no app.
+- **Actions:** the module with fakes of its own ports.
+- **Full start** (core and plugin process), only for these four, each in a file with its name:
+
+| File | For |
+|---|---|
+| `restart_*_test.go` | state that survives a restart |
+| `contract_*_test.go` | a contract between plugins |
+| `protocol_*_test.go` | the agent protocol, with the fake agent |
+| `store_contract*_test.go` | what a store-build phone reads |
+
+When a module moves, its rule tests replace the full-start tests that prove the same rule, and the landing names the removed tests. A test of one of the four cases stays. How to write tests: [testing.md](testing.md).
+
+## What archlint checks
+
+`tools/archlint` (`make lint-structure`, the land test, CI) compares the change with its merge base. "Rise" is more than in the base, per plugin. The first four and `map` need a `MODULES.md`.
+
+- `loose`: a field of `app` or `session`, or a field of `record` outside a section of the map. A rise fails.
+- `locks`: a `sync` or `atomic` field or variable in `package main`. A rise fails; a lock in a module package is free.
+- `outside`: a write to a section from a file of another module. A rise fails.
+- `bag`: a function that takes `*app` or `*session`. It fails when the number rises and is above `tools/archlint/ceiling.txt`. A structure landing lowers the ceiling to its own result plus 40; nothing else changes it.
+- `pure`: a context, port, lock, disk, process, network, clock or `pluginsdk` in `rules*.go`. Any fails.
+- `map`: a file of `package main` or a folder of `internal/` that is not on the map exactly once, or a row that names something gone. Any fails.
+- `starts`: a full-start test outside the four kinds of file. Only reported until the fake Host exists.
+- `mechanics`: a hand-written copy of the closed list. Only reported until the tool of that line exists.
+
+A failure names the place and the way out. For an urgent fix, a line in `tools/archlint/allow.txt` lets a counted number through, with the reason and who said yes.
+
+## Map changes
+
+These need the user's yes **before** the work: a new module (a new row), a port between two modules, a new shared tool, a line in `allow.txt`, a higher ceiling. These do not: the package of a module on the map, a new file in a row, a field in a section of its own module.
+
+archlint prints `map changed: …` for a new row, an allow line or a higher ceiling. The task or the commit message says where the user said yes.
+
+## Weekly run
+
+One session does this once a week:
+1. Read the counts: `go run ./tools/archlint -report`, and the same with `-tree <commit of a week ago>` for the trend.
+2. Read one module in full and compare it with its numbers. A number that fell while the code got worse is a finding.
+3. Write one page for the user, outside the repo: counts and trend, each map change with its yes, what moved, the median time of the structure steps on the board.
+4. Add structure cards to the board: about 30% of the cards, until no section has a write from outside its module **and** fewer than 700 functions take `*app` or `*session`; then 10%. The user can drop a card.
+
+Pick a module that no open card touches, the most often changed first. A structure landing is small and changes no behaviour; a bug found on the way is its own fix.

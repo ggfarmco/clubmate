@@ -11,15 +11,15 @@
     "mode": "default",
     "modeLabel": "Ask before edits",
     "turns": 1,
-    "finish": "ask",
-    "handoff": "context",
     "createdAt": "2026-10-30T09:41:00Z",
     "updatedAt": "2026-10-30T09:41:00Z",
-    "asks": false,
     "modelId": "default",
     "modelName": "Default",
     "effortName": "High",
-    "gateSince": "0123456789abcdef0123456789abcdef01234567"
+    "finish": "ask",
+    "gateSince": "0123456789abcdef0123456789abcdef01234567",
+    "asks": false,
+    "handoff": "context"
   },
   "modes": [
     {

@@ -44,6 +44,8 @@ Each layer imports only the ones below it, and a thing two packages need is defi
 
 `make lint-copies` fails on a function or a wire struct that is written twice.
 
+Inside a plugin, code goes to the module that owns its data: [`docs/code-structure.md`](docs/code-structure.md) has the rules, [`plugins/agents/MODULES.md`](plugins/agents/MODULES.md) the owner of each file of `plugins/agents`.
+
 ## Core (`internal/`)
 | Package | Role |
 |---|---|

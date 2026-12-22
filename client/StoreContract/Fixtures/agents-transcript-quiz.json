@@ -9,11 +9,11 @@
     "status": "idle",
     "mode": "",
     "turns": 2,
-    "finish": "ask",
-    "handoff": "context",
     "createdAt": "2026-10-30T09:41:00Z",
     "updatedAt": "2026-10-30T09:41:00Z",
-    "asks": false
+    "finish": "ask",
+    "asks": false,
+    "handoff": "context"
   },
   "modes": null,
   "configOptions": null,

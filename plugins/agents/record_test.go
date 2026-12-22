@@ -28,11 +28,11 @@ func TestRecordJSONContract(t *testing.T) {
 	require.NotNil(t, rec.PermAskedAt)
 	raw, err := json.Marshal(rec)
 	require.NoError(t, err)
-	assert.Equal(t, want, string(raw))
+	assert.JSONEq(t, want, string(raw))
 
 	info, err := json.Marshal(sessionInfo{record: &record{ID: "agt_2", lineage: lineage{ParentSession: "agt_p"}}, NotifyEffective: notifyAll})
 	require.NoError(t, err)
-	assert.Equal(t, `{"id":"agt_2","workspace":"","worktree":"","agent":"","agentSessionId":"","parentSession":"agt_p","title":"","status":"","mode":"",`+
+	assert.JSONEq(t, `{"id":"agt_2","workspace":"","worktree":"","agent":"","agentSessionId":"","parentSession":"agt_p","title":"","status":"","mode":"",`+
 		`"createdAt":"0001-01-01T00:00:00Z","updatedAt":"0001-01-01T00:00:00Z","asks":false,"notifyEffective":"all","needsYou":false}`, string(info))
 }
 
