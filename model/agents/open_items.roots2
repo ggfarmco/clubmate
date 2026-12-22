@@ -1,0 +1,384 @@
+type ItemNumber "the N of `oi-N`, counted for each session": identifier like Count
+type OfferNumber "the N of `of-N`, counted for each session": identifier like Count
+
+[partial("the queue of open items on the Mac, its keys and the draft of the answer before it is sent")]
+[partial("a night session: its items never go to the backlog, not by hand, by age or when it closes")]
+[partial("a browser handoff that nobody ends stops waiting 15 seconds after its own time limit")]
+[partial("a hint under a reply that seems to ask something in prose, with the button Turn into items")]
+[partial("the look of a card: its icon, its button and where the Mac goes")]
+module OpenItems "what an agent leaves for the user: open items and offers" in plugins {
+  code at "plugins/agents"
+  docs at "docs/agents.md" section "Open items"
+  docs at "docs/agents.md" section "Offer cards"
+
+  value ItemKind "a decision has options, an offer is work the agent would do": decision | offer
+  value ItemState: on_card | answered | refused | in_backlog | handed
+  value Option { label: Text; text: Text "one line about it" }
+  value NewItem {
+    kind: ItemKind
+    header: Text [max 12] "empty for an offer"
+    text: Text "the question of a decision, the label of an offer"
+    details: Text?
+    quote: Text "the sentence of the report it comes from"
+    options: list of Option "a decision has 2 to 4"
+    many: Flag "more than one option may be picked"
+  }
+  value Heard "what the user already said in a message" { item: ItemNumber; answer: Text }
+  value Pick { item: ItemNumber; options: list of Text; other: Text? }
+  value Words { words: Text }
+  value Posted {
+    items: list of ItemNumber "for an item that is not asked again, the number it has"
+    left: list of ItemNumber "all that is on the card now"
+    handed: Flag "they went to the parent session, not to the user"
+  }
+  value Waiting { session: SessionId; items: list of ItemNumber }
+  value Queue { sessions: list of Waiting }
+  value Filed { tasks: list of TaskNumber }
+
+  value OfferState: offered | taken | used | ended | gone
+  value Result: done | no_human
+  value Offered { offer: OfferNumber }
+  value Move { tool: Text?; note: Text? "why it is not possible any more" }
+
+  record Item {
+    session: SessionId [key]
+    number: ItemNumber [key, issued]
+    workspace: WorkspaceId
+    state: ItemState
+    kind: ItemKind
+    header: Text
+    text: Text
+    details: Text?
+    quote: Text
+    options: list of Option
+    many: Flag
+    pick: Pick? "what the user chose on the card"
+    answer: Text?
+    from_message: Flag [default no] "the agent recorded an answer that the user gave in a message"
+    task: TaskNumber?; filed_at: Time?
+    heard: Flag [default no] "a message of the user reached the session after the item was posted"
+    told: Flag [default no] "a turn has begun since, so the agent knows the answer or the No"
+    folded: Flag [default no]
+    at: Time
+    due: Time "the backlog takes it then"
+    unheard: Flag = state in (refused, answered) and not told and not from_message
+    first_open: Flag = number = first(o in Item: o.session = session and o.state = on_card).number
+  }
+
+  record Offer "a card for what an agent may not do itself: move the user's Mac" {
+    session: SessionId [key]
+    number: OfferNumber [key, issued]
+    state: OfferState
+    tool: Text "the name of the tool the agent called, such as `editor_open`"
+    label: Text
+    detail: Text?
+    request: SecretRequestId? "the secret that the agent asks the user to add"
+    reason: Text? "why it is gone"
+    result: Result?
+    seen: Flag [default no] "the user went on past it; the card still works"
+    at: Time
+    waits: Flag = state in (offered, taken)
+  }
+
+  port Wording "the text of a prompt, built from the items it is about" [unbounded, once] {
+    handed(items: list of NewItem): text(words: Text)
+    answers(picks: list of Pick, offers: list of ItemNumber, note: Text?): text(words: Text)
+    refused(session: SessionId): text(words: Text)
+  }
+
+  port Mac "the editor, the terminals and the files that a card points to" [within 10 seconds, once] {
+    still_there(session: SessionId, offer: OfferNumber): there | gone(why: Text)
+    fill(session: SessionId, offer: OfferNumber): done | gone(why: Text) [not undone]
+  }
+
+  command open_items(
+    session: SessionId?,
+    items: list of NewItem,
+    answered: list of Heard,
+    withdraw: list of ItemNumber
+  ): Posted "Post open items" by user, agent {
+    let id = if session != none then session else caller.session
+    reject no_session if id = none
+    reject not_yours if caller.session != none and id != caller.session
+    reject nothing_to_do if count(items) = 0 and count(answered) = 0 and count(withdraw) = 0
+    ask Agents.facts(id) { done(workspace, parent, parent_open, card, closed) goes on }
+    [inherited("a session of a Factory card asks on the card, not here")]
+    reject card_session if card != none and count(items) > 0
+    for each i in items {
+      reject no_quote if i.quote = ""
+      reject no_text if i.text = "" or i.kind = decision and i.header = ""
+      reject bad_options if i.kind = decision and count(i.options) not in (2, 3, 4)
+      reject no_description if any(o in i.options: o.label = "" or o.text = "")
+    }
+    reject closed if closed
+    for each number in withdraw { do must_be_open(id, number) }
+    for each a in answered {
+      do must_be_open(id, a.item)
+      reject named_twice if a.item in withdraw or count(b in answered: b.item = a.item) > 1
+      reject empty_answer if a.answer = ""
+      reject no_message unless (Item of (id, a.item)).heard
+    }
+    for each number in withdraw { remove Item of (id, number) }
+    for each i in Item where session = id and state = on_card {
+      let said = first(a in answered: a.item = i.number)
+      if said != none {
+        set i.answer = said.answer
+        set i.from_message = yes
+        i becomes answered
+      }
+    }
+    if parent_open and parent != none and count(items) > 0 {
+      ask Wording.handed(items) { text(words) goes on }
+      [inherited("a child asks its parent; when the parent takes no prompt, the user is asked")]
+      ask Turns.pass_on(parent, words, id) {
+        done {
+          for each i in items { do post(id, workspace, i, yes) }
+          return items = each(o in Item where session = id and at = now: o.number),
+            left = each(o in Item where session = id and state = on_card: o.number), handed = yes
+        }
+        closed, worktree_gone, child_limit, unavailable goes on
+      }
+    }
+    for each i in items {
+      [inherited("what the user has answered and the agent has not heard yet is not asked again")]
+      do post(id, workspace, i, no) if not any(o in Item: o.session = id and o.unheard and o.text = i.text)
+    }
+    return items = each(o in Item where session = id
+        and (item.at = now or item.unheard and any(i in items: i.text = item.text)): o.number),
+      left = each(o in Item where session = id and state = on_card: o.number), handed = no
+  }
+
+  [partial("a night session undoes its offers; in a closed one a new session does them, decisions are filed")]
+  command open_answer(
+    session: SessionId,
+    answers: list of Pick,
+    offers: list of ItemNumber "do these",
+    note: Text?
+  ) "one prompt with all the answers" by user {
+    reject nothing_to_send if count(answers) = 0 and count(offers) = 0 and note = none
+    for each a in answers {
+      do must_be_open(session, a.item)
+      let item = Item of (session, a.item)
+      reject not_a_decision unless item.kind = decision
+      reject one_option if count(a.options) > 1 and not item.many
+      reject unknown_option unless all(p in a.options: any(o in item.options: o.label = p))
+      reject no_answer if count(a.options) = 0 and a.other = none
+    }
+    for each number in offers {
+      do must_be_open(session, number)
+      reject not_an_offer unless (Item of (session, number)).kind = offer
+    }
+    for each i in Item where i.session = session and state = on_card {
+      set i.pick = first(a in answers: a.item = i.number)
+      i becomes answered if i.number in offers or i.pick != none
+    }
+    ask Wording.answers(answers, offers, note) {
+      text(words) { ask Turns.pass_on(session, words, none) }
+    }
+  }
+
+  command open_later(session: SessionId) "folds them to one line; they stay open" by user {
+    for each i in Item where i.session = session and state = on_card { set i.folded = yes }
+  }
+
+  command open_no(session: SessionId, items: list of ItemNumber "empty: all of them") by user {
+    for each number in items { do must_be_open(session, number) }
+    for each i in Item where i.session = session and state = on_card {
+      i becomes refused if count(items) = 0 or i.number in items
+    }
+  }
+
+  command open_backlog(session: SessionId, items: list of ItemNumber "empty: all of them"): Filed by user {
+    for each number in items { do must_be_open(session, number) }
+    ask Agents.facts(session) { done(night) goes on }
+    reject night if night and any(i in Item: i.session = session and i.state = on_card)
+    for each i in Item where i.session = session and state = on_card {
+      do file(i) if count(items) = 0 or i.number in items
+    }
+    return tasks = each(i in Item where i.session = session and filed_at = now and task != none: i.task)
+  }
+
+  command open_queue(workspace: WorkspaceId): Queue
+      "what waits for the user, the longest wait first" by user {
+    let first_ones = Item where item.workspace = workspace and item.first_open
+    return sessions = each(i in first_ones sorted by at: Waiting(session = i.session,
+      items = each(o in Item where session = i.session and state = on_card: o.number)))
+  }
+
+  command open_convert(session: SessionId) "asks the agent to post its prose as items" by user {
+    ask Agents.facts(session) { done(card) goes on }
+    reject card_session if card != none
+    ask Turns.pass_on(session,
+      "[Clubmate] Your last message leaves questions or offers in prose. Post them with agents_open_items.",
+        none)
+  }
+
+  [partial("shows or hides the queue on the Mac and selects the session that waits longest")]
+  command open_toggle() by user {}
+
+  command user_wrote(session: SessionId) "Turns: a message of the user goes to the session" {
+    for each i in Item where i.session = session and state = on_card { set i.heard = yes }
+    for each o in Offer where o.session = session and tool != "browser_handoff" { set o.seen = yes }
+  }
+
+  command take_refused(session: SessionId): Words
+      "Turns: a turn starts, and its prompt begins with `None of these: …`" {
+    ask Wording.refused(session) {
+      text(words) { return words = words }
+    }
+    for each i in Item where i.session = session and state in (refused, answered) { set i.told = yes }
+  }
+
+  command offer(
+    session: SessionId,
+    tool: Text,
+    label: Text,
+    detail: Text?,
+    request: SecretRequestId? "for `secrets_request`"
+  ): Offered "a plugin did its part and leaves the last step to the user" by user, plugin {
+    reject for_plugins if caller.session != none and caller.plugin = none
+    reject invalid if label = "" or tool not in ("editor_open", "editor_quickfix", "editor_nvim_review",
+      "terminal_new", "ui_focus", "git_worktree_switch", "git_worktree_new", "browser_handoff",
+      "secrets_request")
+    ask Agents.facts(session) { done(closed) goes on }
+    reject closed if closed
+    create o: Offer in offered {
+      session = session
+      tool = tool
+      label = label
+      detail = detail
+      request = request
+      at = now
+    }
+    if tool = "browser_handoff" { ask Agents.card_waits(session, "browser_handoff", yes) }
+    return offer = o.number
+  }
+
+  command offer_take(session: SessionId, offer: OfferNumber): Move by user {
+    reject not_found unless a Offer of (session, offer) exists
+    let o = Offer of (session, offer)
+    if not o.waits {
+      return tool = none
+    } else if o.request != none {
+      ask SecretStore.request_open(o.request) [within 10 seconds, once] {
+        done(gone) goes on
+        no answer { reject unavailable }
+      }
+      if gone != none { do lose(o, gone) } else { o becomes used }
+      return tool = o.tool, note = gone
+    } else {
+      ask Mac.fill(session, offer) [within 30 seconds, once] {
+        done {
+          if o.tool = "browser_handoff" { o becomes taken } else { o becomes used }
+          return tool = o.tool
+        }
+        gone(why) {
+          do lose(o, why)
+          return note = why
+        }
+        no answer { reject unavailable }
+      }
+    }
+  }
+
+  [partial("who calls it: each drawing of the Agents screen, and the topic `terminals.instances`")]
+  command check_offers() "what a card offers may be gone by now" {
+    for each o in Offer where offer.waits and not offer.seen and tool != "browser_handoff" {
+      [inherited("a removed worktree, file or terminal takes its new cards with it")]
+      ask Mac.still_there(o.session, o.number) {
+        there, no answer { change nothing }
+        gone(why) { do lose(o, why) }
+      }
+    }
+  }
+
+  command offer_end(
+    session: SessionId,
+    offer: OfferNumber,
+    result: Result?
+  ) "a browser handoff is over" by user, plugin {
+    reject for_plugins if caller.session != none and caller.plugin = none
+    reject not_found unless a Offer of (session, offer) exists
+    let o = Offer of (session, offer)
+    reject not_found unless o.tool = "browser_handoff"
+    do end_handoff(o, if result = done then done else no_human)
+  }
+
+  [partial("an offer of the tour's map, ask again or go back, goes to the agent as a prompt")]
+  command tour_offer(session: SessionId, concept: Text, offer: Text) by user {}
+
+  block must_be_open(session: SessionId, number: ItemNumber) {
+    reject not_open unless a Item of (session, number) exists
+    reject not_open unless (Item of (session, number)) is on_card
+  }
+
+  block post(session: SessionId, workspace: WorkspaceId, new_one: NewItem, for_parent: Flag) {
+    create i: Item in on_card {
+      session = session
+      workspace = workspace
+      kind = new_one.kind
+      header = new_one.header
+      text = new_one.text
+      details = new_one.details
+      quote = new_one.quote
+      options = new_one.options
+      many = new_one.many
+      at = now
+      due = now + 7 days
+    }
+    i becomes handed if for_parent
+  }
+
+  [partial("the task also holds the quote, the options, the answer and the session it comes from")]
+  block file(i: Item) "it becomes a task of the workspace's backlog" {
+    ask Backlog.add(i.workspace, i.text, description = i.details, tags = (), links = (),
+        attachments = (), status = todo) [within 10 seconds, once] {
+      done(id) {
+        set i.task = id
+        set i.filed_at = now
+        i becomes in_backlog
+      }
+      no answer { reject unavailable }
+    }
+  }
+
+  block lose(o: Offer, why: Text) {
+    set o.reason = why
+    o becomes gone
+  }
+
+  block end_handoff(o: Offer, result: Result) {
+    set o.result = result
+    o becomes ended
+    ask Agents.card_waits(o.session, "browser_handoff", no)
+  }
+
+  [partial("a line in the session then says `2 open items moved to the backlog`")]
+  policy aging "nothing an agent asked is lost" {
+    [inherited("after 7 days on the card, or when its session closes; a failure is tried again")]
+    every 1 minutes {
+      for each i in Item where state = on_card and item.due <= now { do file(i) }
+    }
+  }
+
+  policy sessions {
+    whenever Agents.agents.changed(workspace, session, what, state) happens {
+      if what = deleted {
+        for each i in Item where i.session = session { remove Item of (i.session, i.number) }
+        for each o in Offer where o.session = session { remove Offer of (o.session, o.number) }
+      } else if state = closed {
+        for each i in Item where i.session = session and state = on_card { set i.due = now }
+      }
+    }
+    whenever Turns.agents.turn(workspace, session, turn, state, asks, finished) happens {
+      for each o in Offer where o.session = session and tool = "browser_handoff" and offer.waits {
+        do end_handoff(o, no_human) if finished
+      }
+    }
+  }
+
+  call "agents.{command}"
+  storage open_items_log stores Item
+  storage open_item_options stores Item.options
+  storage offers stores Offer
+}

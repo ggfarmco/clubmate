@@ -1,0 +1,310 @@
+type ProjectKey "one wiki per repo, shared by its worktrees": identifier like Text
+type PagePath
+  "a page inside a project's wiki: .md, .markdown, .mmd, .html or .htm": identifier like Text
+type SourcePath "a file of the repo, from its root": identifier like Text
+
+[partial("the Wiki section: the tree, New to you, the margin column, History's diffs, New page and Edit")]
+[partial("`Restore this version` of History: the old text is committed as `you`; agents may not")]
+module Wiki "the pages that explain a project, read by the user and by agents" in plugins {
+  code at "plugins/wiki", "plugins/internal/wikiroot"
+  docs at "docs/wiki.md"
+
+  value Hit { page: PagePath; title: Text; snippet: Text "the first match in the text, 160 characters" }
+  value Change { at: Time; by: Text; summary: Text }
+  value SourceBlob {
+    path: SourcePath
+    blob: Text "the git blob in the writer's worktree; empty when missing"
+  }
+
+  value Found { hits: list of Hit }
+  [partial("each page also comes with its title, author, last change and `stale`")]
+  value Listed { pages: list of PagePath }
+  value Read {
+    page: PagePath
+    title: Text
+    content: Text
+    sources: list of SourcePath
+    updated: Time
+    by: Text
+    stale: Flag
+    path: FilePath
+  }
+  value Located {
+    id: Text? "<project>/<page>; nothing when the path is not a page"
+    path: FilePath?
+    title: Text?
+    history: Flag? "the path ends in `#wiki:history`"
+  }
+  value Written { page: PagePath; path: FilePath }
+  value History { changes: list of Change "the newest 50" }
+
+  record Page "what `.pages.json` keeps of a page" {
+    project: ProjectKey [key]
+    path: PagePath [key]
+    title: Text "the first heading, else the file name"
+    by: Text "the agent session's title, or `you`"
+    written_at: Time
+    shadow: Flag = unstated "under `.agents/`: the agents' own notes"
+    [decided by agent("stale: the default branch's file differs from what the writer saw, and it changed"
+        "there after the page was written; so a page written before its branch lands is not stale")]
+    stale: Flag = any(s in Source where source.project = project and source.page = path: s.outdated)
+  }
+
+  record Source "a repo file that a page explains" {
+    project: ProjectKey [key]
+    page: PagePath [key]
+    path: SourcePath [key]
+    blob: Text
+    main_blob: Text = unstated "the file on the default branch now"
+    main_touched: Time = unstated "the default branch's last commit on the file"
+    outdated: Flag = blob != main_blob and a Page of (project, page) exists
+      and main_touched > (Page of (project, page)).written_at
+  }
+
+  record Screen [one] {
+    showing: list of WorkspaceId = unstated "the workspaces that show the Wiki section now"
+  }
+
+  event wiki.changed { workspace: WorkspaceId; page: PagePath }
+
+  port Projects "one git repo per project under ~/.clubmate/wiki" [unbounded, once] {
+    [decided by agent("a folder is its wiki's by origin URL first, then by its main checkout's path, so every"
+        "worktree shares one and a moved checkout keeps it")]
+    find(workspace: WorkspaceId,
+      session: SessionId?): found(project: ProjectKey, author: Text) | none | no_folder
+    [inherited("when `agents` does not answer, the page of an agent goes in as `you`, by the first folder")]
+    ensure(workspace: WorkspaceId,
+      session: SessionId?): found(project: ProjectKey, worktree: FolderPath,
+        author: Text) | no_folder
+    locate(workspace: WorkspaceId,
+      path: FilePath): page(project: ProjectKey, page: PagePath) | other | outside
+    [decided by agent("of the first project that has pages: index.md, else README.md, else the first page")]
+    home(workspace: WorkspaceId): page(project: ProjectKey, page: PagePath) | empty
+  }
+
+  port Disk "the page files and the wiki's history; one writer at a time holds its lock" [unbounded, once] {
+    check(page: PagePath): ok | bad_path | not_a_page
+    file(project: ProjectKey, page: PagePath): at(id: Text, path: FilePath, title: Text)
+    read(project: ProjectKey,
+      page: PagePath): content(text: Text) | missing | not_a_page | too_large
+    write(project: ProjectKey, page: PagePath,
+      content: Text): written(path: FilePath, title: Text) | outside | too_large
+    remove(project: ProjectKey, page: PagePath): removed | missing
+    commit(project: ProjectKey, page: PagePath, author: Text, summary: Text): committed [not undone]
+    edited(project: ProjectKey): changed(saved: list of PagePath, deleted: list of PagePath)
+    [inherited("every word must match, any case; the title weighs 3, a heading 2, the body 1")]
+    search(project: ProjectKey, query: Text, shadow: Flag, limit: Count): hits(hits: list of Hit)
+    log(project: ProjectKey, page: PagePath): changes(changes: list of Change)
+  }
+
+  port Code "the git of the writer's worktree" [unbounded, once] {
+    blobs(worktree: FolderPath, sources: list of SourcePath): read(blobs: list of SourceBlob)
+  }
+
+  command search(workspace: WorkspaceId, query: Text "empty finds nothing", shadow: Flag [default no],
+      limit: Count [default 20] "more than 100 gives 100"): Found "Search wiki" by user, agent, plugin {
+    ask Projects.find(workspace, caller.session) {
+      found(project) goes on
+      none { return hits = () }
+      no_folder { reject no_wiki }
+    }
+    do sweep(project, workspace, tell = no)
+    ask Disk.search(project, query, shadow, limit) { hits(hits) { return hits = hits } }
+  }
+
+  command list(workspace: WorkspaceId, shadow: Flag [default no]): Listed
+      "List wiki pages" by user, agent {
+    ask Projects.find(workspace, caller.session) {
+      found(project) goes on
+      none { return pages = () }
+      no_folder { reject no_wiki }
+    }
+    do sweep(project, workspace, tell = no)
+    return pages = each(p in Page where page.project = project
+      and (shadow or not page.shadow): p.path)
+  }
+
+  command read(workspace: WorkspaceId, page: PagePath): Read "Read wiki page" by user, agent {
+    do need_page(page)
+    ask Projects.find(workspace, caller.session) {
+      found(project) goes on
+      none { reject not_found }
+      no_folder { reject no_wiki }
+    }
+    do sweep(project, workspace, tell = no)
+    ask Disk.read(project, page) {
+      content(text) goes on
+      missing { reject not_found }
+      not_a_page { reject not_a_page }
+      too_large { reject too_large }
+    }
+    ask Disk.file(project, page) { at(path, title) goes on }
+    reject not_found unless a Page of (project, page) exists
+    let kept = Page of (project, page)
+    return page = page, title = title, content = text, updated = kept.written_at,
+      sources = each(s in Source where source.project = project and source.page = page: s.path),
+      by = kept.by, stale = kept.stale, path = path
+  }
+
+  command locate(
+    workspace: WorkspaceId,
+    path: FilePath? "may end in `#anchor`",
+    home: Flag [default no],
+    history: Flag = unstated "the path ends in `#wiki:history`"
+  ): Located "Locate a path in the wiki" by user, plugin {
+    if home {
+      ask Projects.home(workspace) {
+        page(project, page) { do answer_page(project, page, no) }
+        empty { return history = no }
+      }
+    } else {
+      reject not_in_workspace if path = none
+      ask Projects.locate(workspace, path) {
+        page(project, page) { do answer_page(project, page, history) }
+        other { return history = no }
+        outside { reject not_in_workspace }
+      }
+    }
+  }
+
+  command write(
+    workspace: WorkspaceId,
+    page: PagePath,
+    content: Text "at most 4 MiB",
+    summary: Text "the commit message; empty means `updated`",
+    sources: list of SourcePath "repo files the page explains"
+  ): Written "Write wiki page" by user, agent {
+    do need_page(page)
+    ask Projects.ensure(workspace, caller.session) {
+      found(project, worktree, author) goes on
+      no_folder { reject no_wiki }
+    }
+    do sweep(project, workspace, tell = no)
+    ask Disk.write(project, page, content) {
+      written(path, title) goes on
+      outside { reject bad_page_path }
+      too_large { reject too_large }
+    }
+    do keep(project, page, title, author)
+    do keep_sources(project, page, worktree, sources)
+    ask Disk.commit(project, page, author, summary)
+    emit wiki.changed(workspace = workspace, page = page)
+    return page = page, path = path
+  }
+
+  [decided by agent("destructive: the user approves an agent's call; the page stays in the history")]
+  command delete(workspace: WorkspaceId, page: PagePath) "Delete wiki page" by user, agent {
+    do need_page(page)
+    ask Projects.find(workspace, caller.session) {
+      found(project, author) goes on
+      none { reject not_found }
+      no_folder { reject no_wiki }
+    }
+    do sweep(project, workspace, tell = no)
+    ask Disk.remove(project, page) {
+      removed goes on
+      missing { reject not_found }
+    }
+    do drop(project, page)
+    ask Disk.commit(project, page, author, "deleted")
+    emit wiki.changed(workspace = workspace, page = page)
+  }
+
+  command history(workspace: WorkspaceId, page: PagePath): History "Wiki page history" by user {
+    ask Projects.find(workspace) {
+      found(project) goes on
+      none { return changes = () }
+      no_folder { reject no_wiki }
+    }
+    do need_page(page)
+    ask Disk.log(project, page) { changes(changes) { return changes = changes } }
+  }
+
+  block need_page(page: PagePath) "no absolute path, `..`, `.git` or link that leaves the folder" {
+    ask Disk.check(page) {
+      ok goes on
+      bad_path { reject bad_page_path }
+      not_a_page { reject not_a_page }
+    }
+  }
+
+  block answer_page(project: ProjectKey, page: PagePath, history: Flag) {
+    ask Disk.file(project, page) {
+      at(id, path, title) { return id = id, path = path, title = title, history = history }
+    }
+  }
+
+  block sweep(project: ProjectKey, workspace: WorkspaceId, tell: Flag)
+      "edits from outside are committed as `you`" {
+    ask Disk.edited(project) { changed(saved, deleted) goes on }
+    for each p in saved {
+      ask Disk.file(project, p) { at(title) goes on }
+      do keep(project, p, title, "you")
+      ask Disk.commit(project, p, "you", "edited")
+      emit wiki.changed(workspace = workspace, page = p) if tell
+    }
+    for each p in deleted {
+      do drop(project, p)
+      ask Disk.commit(project, p, "you", "deleted")
+      emit wiki.changed(workspace = workspace, page = p) if tell
+    }
+  }
+
+  block keep(project: ProjectKey, page: PagePath, title: Text, by: Text) {
+    if a Page of (project, page) exists {
+      let kept = Page of (project, page)
+      set kept.title = title
+      set kept.by = by
+      set kept.written_at = now
+    } else {
+      create entry: Page {
+        project = project
+        path = page
+        title = title
+        by = by
+        written_at = now
+      }
+    }
+  }
+
+  block keep_sources(
+    project: ProjectKey, page: PagePath, worktree: FolderPath, sources: list of SourcePath
+  )
+      "in the place of those of the text before" {
+    do drop_sources(project, page)
+    ask Code.blobs(worktree, sources) { read(blobs) goes on }
+    for each b in blobs {
+      if no Source of (project, page, b.path) exists {
+        create source: Source { project = project; page = page; path = b.path; blob = b.blob }
+      }
+    }
+  }
+
+  block drop(project: ProjectKey, page: PagePath) {
+    do drop_sources(project, page)
+    remove Page of (project, page) if a Page of (project, page) exists
+  }
+
+  block drop_sources(project: ProjectKey, page: PagePath) {
+    for each s in Source where source.project = project and source.page = page {
+      remove Source of (s.project, s.page, s.path)
+    }
+  }
+
+  [inherited("the first look at a wiki only notes its state: edits from before it are saved, but not told")]
+  policy poll "a change on disk is told while a workspace shows the section" {
+    every 3 seconds {
+      for each w in Screen.showing {
+        ask Projects.find(w) {
+          found(project) { do sweep(project, w, tell = yes) }
+          none, no_folder { change nothing }
+        }
+      }
+    }
+  }
+
+  call "wiki.{command}"
+  file pages_json stores Page
+  file page_sources stores Source
+  memory screen stores Screen
+}

@@ -1,0 +1,405 @@
+type OperationId "wt_ and 16 hex digits": identifier like Text
+
+[partial("how lists are read, sorted and cached, and the worktree index with its merged and landed marks")]
+[partial("clone, repo facts, the search for repos, branch deletion and the sweep of old gate trees")]
+[partial("git.changed: it comes when HEAD of a folder of a workspace with an open window moves")]
+[partial("the card an agent's offer shows; the end of an operation after 10 minutes")]
+[partial("a folder whose chosen worktree is gone goes back to its own checkout, and the user is told")]
+module Worktrees "worktrees, branches and repositories of a workspace" in plugins {
+  code at "plugins/git"
+  docs at "docs/git.md", "docs/worktree-hooks.md"
+
+  value OpKind: new_worktree | remove_worktree
+  value OpState: running | done
+
+  value WorktreeRef {
+    repo: FolderPath "the workspace folder"; path: FolderPath
+    top: FolderPath "the main checkout"
+    branch: BranchName? "none when detached"
+    head: CommitId
+    main: Flag "the main checkout, or the worktree of the default branch"
+    on_default: Flag "the default branch is checked out in it"
+    home: Flag "the checkout that holds the workspace folder"
+    locked: Flag
+    unseen: Flag "the folder was added while the user was away, and they have not looked at it"
+  }
+  value WorktreeList { trees: list of WorktreeRef }
+
+  value NewTree {
+    branch: BranchName
+    slug: Text? "names the folder; else the branch does"
+    base: Text? "`default` starts from the default branch"
+    parent: BranchName? "where its landing goes by default"
+    switch: Flag
+  }
+  value Seen "what the user was told a removal would lose" { dirty: Count; secrets: Count; orphans: Count }
+  value BranchBase { base: BranchName?; live: Flag "some worktree has the base checked out" }
+  value Into { into: BranchName }
+  value Started {
+    id: OperationId?
+    offered: Flag "an agent asked for a switch: the user gets a card instead"
+  }
+  value OpStatus "waits up to 1 second for the end" {
+    done: Flag; path: FolderPath?; error: Text?
+    note: Text? "why the base is an old commit"; notice: Text? "what did not run or was not copied"
+  }
+
+  record Base "the branch a branch was started from: where its landing goes by default" {
+    repo: FolderPath [key] "the main checkout"
+    branch: BranchName [key]
+    [decided by owner("a line in git config is written for people and never read, so an agent cannot move its"
+        "own base")]
+    base: BranchName
+  }
+
+  record Operation
+      "a change of worktrees that runs after the call has answered; the last 64 are kept" {
+    id: OperationId [key]
+    workspace: WorkspaceId
+    kind: OpKind
+    tree: WorktreeRef "the worktree it starts from or removes"
+    new: NewTree?
+    session: SessionId? "none when the user started it"
+    by_user: Flag = session = none
+    in_app: Flag "the user started it, not a plugin for them"
+    force: Flag [default no] "discard unsaved editor buffers"
+    sees_cost: Flag [default no] "the user saw all that is lost"
+    discard: Flag [default no] "uncommitted changes too"
+    seen: Seen
+    state: OpState
+    path: FolderPath?; note: Text?; notice: Text?; error: Text?
+  }
+
+  record Busy "one git operation at a time in a workspace" { workspace: WorkspaceId [key] }
+
+  event git.changed { workspace: WorkspaceId }
+  event git.worktree.created {
+    workspace: WorkspaceId; repo: FolderPath; worktree: FolderPath; branch: BranchName
+  }
+  event git.worktree.teardown {
+    workspace: WorkspaceId; repo: FolderPath; worktree: FolderPath; branch: BranchName?
+  }
+  event git.outcome "the end of an operation the user started in the app" {
+    workspace: WorkspaceId
+    operation: OperationId
+    message: Text? "the error or the notice; after unsaved buffers, a question whose yes removes with `force`"
+  }
+
+  port Git "git in the folders of the workspace" [unbounded, once] {
+    worktrees(workspace: WorkspaceId): list(all: WorktreeList)
+    [inherited("with no repo it is the first git folder, with no path the folder's own checkout")]
+    member(workspace: WorkspaceId, repo: FolderPath?,
+      path: FolderPath?): at(tree: WorktreeRef) | not_a_worktree
+    branch_state(repo: FolderPath, branch: BranchName): checked_out | idle | gone
+    repo_of(path: FolderPath): at(repo: FolderPath, branch: BranchName?) | not_a_repo
+    valid(branch: BranchName): ok | bad
+    [inherited("a new worktree stands in .worktrees/ of the main checkout, never behind a link")]
+    folder_for(tree: WorktreeRef, name: Text): free | taken | bad
+    [inherited("with base `default` it fetches origin first; when that fails it starts from the local branch"
+        "and `note` says so. `notice`: files of worktree-include that could not be copied")]
+    add(tree: WorktreeRef,
+      new: NewTree): added(path: FolderPath, existed: Flag, note: Text?,
+        notice: Text?) | failed(why: Text) [not undone]
+    [inherited("secrets: ignored .env, keys and tokens no other worktree holds; orphans: commits on"
+        "no branch; nested: submodules and repos inside")]
+    loss(path: FolderPath): known(dirty: Count, secrets: Count, orphans: Count,
+      nested: Count) | unreadable
+    remove(path: FolderPath, force: Flag): removed | refused(why: Text) [not undone]
+  }
+
+  port Apps "plugins that hold a worktree open: the editor, terminals, agents" [unbounded, once] {
+    [inherited("a plugin that handles git.worktree.removing is an editor; it refuses for unsaved buffers")]
+    removing(workspace: WorkspaceId, path: FolderPath, force: Flag): ok | unsaved(why: Text)
+    vacate(workspace: WorkspaceId, path: FolderPath): told
+    released(workspace: WorkspaceId, path: FolderPath): told
+  }
+
+  command worktrees(workspace: WorkspaceId): WorktreeList by user, agent {
+    ask Git.worktrees(workspace) { list(all) { return trees = all.trees } }
+  }
+
+  [partial("lists the branches no worktree has checked out")]
+  command branches(workspace: WorkspaceId) by user {}
+
+  [decided by owner("an agent never switches a folder: it offers, and the user takes the offer")]
+  command worktree_switch(workspace: WorkspaceId, repo: FolderPath?,
+      path: FolderPath): Started by user, agent {
+    reject busy if caller.session = none and a Busy of workspace exists
+    ask Git.member(workspace, repo, path) {
+      at(tree) goes on
+      not_a_worktree { reject not_a_worktree }
+    }
+    if caller.session = none {
+      ask Workspaces.set_worktree(workspace, tree.repo, path) [within 10 seconds, once] {
+        no answer { reject unavailable }
+      }
+    }
+    return offered = caller.session != none
+  }
+
+  [partial("switches a folder to a branch, unless its changes would be in the way")]
+  command branch_switch(workspace: WorkspaceId, repo: FolderPath?, branch: BranchName) by user {}
+
+  command worktree_new(
+    workspace: WorkspaceId,
+    repo: FolderPath?,
+    branch: BranchName,
+    slug: Text?,
+    base: Text?,
+    from: FolderPath? "the worktree the new one starts from",
+    switch: Flag [default yes]
+  ): Started by user, agent, plugin {
+    do claim(workspace)
+    ask Git.valid(branch) {
+      ok goes on
+      bad { reject invalid }
+    }
+    ask Git.member(workspace, repo, from) {
+      at(tree) goes on
+      not_a_worktree { reject not_a_worktree }
+    }
+    ask Git.folder_for(tree, if slug != none then slug else Text(branch)) {
+      free goes on
+      taken { reject folder_exists }
+      bad { reject invalid }
+    }
+    [inherited("only a branch made `from` a worktree on a feature branch lands back into that one")]
+    let parent = if from != none and base != "default" and not tree.on_default then tree.branch else none
+    create op: Operation in running {
+      id = new OperationId
+      workspace = workspace
+      kind = new_worktree
+      tree = tree
+      new = NewTree(branch = branch, slug = slug, base = base, parent = parent,
+        switch = switch and caller.session = none)
+      session = caller.session
+      in_app = caller.session = none and caller.plugin = none
+      seen = Seen(dirty = 0, secrets = 0, orphans = 0)
+    }
+    return id = op.id, offered = switch and caller.session != none
+  }
+
+  command worktree_op_status(workspace: WorkspaceId, id: OperationId): OpStatus by user, agent {
+    reject unknown_operation unless a Operation of id exists
+    let op = Operation of id
+    reject unknown_operation if op.workspace != workspace
+    return done = op is done, path = op.path, note = op.note, notice = op.notice, error = op.error
+  }
+
+  command worktree_remove(
+    workspace: WorkspaceId,
+    repo: FolderPath?,
+    path: FolderPath,
+    force: Flag [default no],
+    discard: Flag [default no] "discard uncommitted changes",
+    left: Flag [default no] "the folder was taken out of the workspace",
+    seenDirty: Count [default 0],
+    seenSecrets: Count [default 0],
+    seenOrphans: Count [default 0]
+  ): Started by user, agent, plugin {
+    let sees_cost = discard or left
+    reject only_the_app if sees_cost
+      and (caller.plugin != PluginId("agents") or caller.session != none)
+    reject only_the_app if not sees_cost and (seenSecrets > 0 or seenOrphans > 0)
+        and (caller.plugin != none or caller.session != none)
+    do claim(workspace)
+    ask Git.member(workspace, repo, path) {
+      at(tree) goes on
+      not_a_worktree { reject not_a_worktree }
+    }
+    reject main_checkout if tree.main
+    reject folder_checkout if tree.home
+    reject locked if tree.locked
+    reject look_at_it_first if tree.unseen and not sees_cost
+    create op: Operation in running {
+      id = new OperationId
+      workspace = workspace
+      kind = remove_worktree
+      tree = tree
+      session = caller.session
+      in_app = caller.session = none and caller.plugin = none
+      force = force
+      sees_cost = sees_cost
+      discard = discard
+      seen = Seen(dirty = seenDirty, secrets = seenSecrets, orphans = seenOrphans)
+    }
+    return id = op.id, offered = no
+  }
+
+  [partial("answers the terminals that run in a worktree")]
+  command worktree_sessions(workspace: WorkspaceId, path: FolderPath) by user {}
+  [partial("the app's question before a removal: what it would lose and who is still in it")]
+  command worktree_remove_prompt(
+    workspace: WorkspaceId, repo: FolderPath?, path: FolderPath
+  ) by user {}
+
+  [partial("a branch renamed by `git branch -m` keeps the base that its worktree was made with, here and in"
+      "`lands_on`")]
+  command worktree_base(path: FolderPath "any checkout of the repo",
+      branch: BranchName? "else the one checked out there"): BranchBase by plugin {
+    reject forbidden unless caller.plugin = PluginId("agents") and caller.session = none
+    ask Git.repo_of(path) {
+      at(repo, here = branch) goes on
+      not_a_repo { return live = no }
+    }
+    let asked = if branch != none then branch else here
+    if asked != none and a Base of (repo, asked) exists {
+      let base = (Base of (repo, asked)).base
+      ask Git.branch_state(repo, base) {
+        checked_out { return base = base, live = yes }
+        idle, gone { return base = base, live = no }
+      }
+    } else {
+      return live = no
+    }
+  }
+
+  command branch_gone(repo: FolderPath, branch: BranchName) "GitLand: it removed a landed branch" {
+    remove Base of (repo, branch) if a Base of (repo, branch) exists
+  }
+
+  [decided by owner("a branch that may hold its base's unlanded commits never lands on the default branch by"
+      "surprise")]
+  command lands_on(repo: FolderPath, branch: BranchName?, default_branch: BranchName,
+      wanted: BranchName?): Into "GitLand: the branch a change goes to" {
+    if wanted != none {
+      return into = wanted
+    } else if branch != none and a Base of (repo, branch) exists {
+      let base = (Base of (repo, branch)).base
+      ask Git.branch_state(repo, base) {
+        checked_out { return into = base }
+        idle { reject base_checked_out_nowhere }
+        gone { return into = default_branch }
+      }
+    } else {
+      return into = default_branch
+    }
+  }
+
+  [partial("answers if a folder is a repository, its branches and its remote")]
+  command repo_facts(path: FolderPath) by user {}
+  [partial("finds the repositories below a folder, newest first with `dates`")]
+  command repos_in(path: FolderPath, dates: Flag?) by user {}
+  [partial("clones a repository into a folder")]
+  command clone(url: Text, into: Text) by user {}
+  [partial("the worktrees of all workspaces, with their merged and landed marks")]
+  command worktree_index() by user {}
+  [partial("dirty and unpushed state of each path; `proof` also proves that a branch landed")]
+  command worktree_state(paths: list of Text, proof: Flag?) by user {}
+  [partial("the worktrees with commits that are on no remote")]
+  command worktree_unpushed() by user {}
+  [partial("for the agents plugin: deletes a local branch that is still at `tip`")]
+  command branch_delete(repo: FolderPath, branch: BranchName, tip: Text) by plugin {}
+
+  block claim(workspace: WorkspaceId) {
+    reject busy if a Busy of workspace exists
+    create busy: Busy { workspace = workspace }
+  }
+
+  [decided by owner("a setup that fails removes the new worktree and keeps the branch")]
+  block add_tree(op: Operation, new: NewTree)
+      "the files of worktree-include are copied, then the scripts run" {
+    ask Git.add(op.tree, new) {
+      added(path, existed, note, notice) goes on
+      failed(why) { set op.error = why }
+    }
+    set op.note = note
+    if not existed { do keep_base(op.tree.top, new.branch, new.parent) }
+    ask RepoScripts.prepare(op.workspace, op.tree.top, path, op.by_user) {
+      done(failed, skipped) goes on
+    }
+    if failed != none {
+      set op.error = failed
+      ask Git.remove(path, force = yes) { removed, refused { change nothing } }
+    } else {
+      set op.path = path
+      [inherited("both when there are both, one below the other")]
+      set op.notice = if skipped != none then skipped else notice
+      emit git.worktree.created(workspace = op.workspace, repo = op.tree.repo, worktree = path,
+        branch = new.branch)
+      do show_new(op, path) if new.switch
+    }
+  }
+
+  block show_new(op: Operation, path: FolderPath) "if it cannot, the worktree stays; the status has no path" {
+    ask Workspaces.set_worktree(op.workspace, op.tree.repo, path) [within 10 seconds, once] {
+      done { change nothing }
+      invalid, not_found, no answer {
+        set op.error = "the workspace did not switch to it"
+        set op.path = none
+      }
+    }
+  }
+
+  block keep_base(repo: FolderPath, branch: BranchName, parent: BranchName?) {
+    remove Base of (repo, branch) if a Base of (repo, branch) exists
+    if parent != none { create b: Base { repo = repo; branch = branch; base = parent } }
+  }
+
+  block tear_down(op: Operation)
+      "editors stop, the scripts run, git removes the folder, the branch stays" {
+    let path = op.tree.path
+    do look_first(op, again = no)
+    if op.error = none {
+      ask Apps.removing(op.workspace, path, op.force) {
+        ok { do remove_tree(op, path) }
+        unsaved(why) { set op.error = why }
+      }
+      ask Apps.released(op.workspace, path)
+    }
+  }
+
+  block remove_tree(op: Operation, path: FolderPath) {
+    ask Apps.vacate(op.workspace, path)
+    do look_first(op, again = yes)
+    if op.error = none {
+      emit git.worktree.teardown(workspace = op.workspace, repo = op.tree.repo, worktree = path,
+        branch = op.tree.branch)
+      ask RepoScripts.clean_up(op.workspace, op.tree.top, path, op.by_user) {
+        done(notice) goes on
+      }
+      set op.notice = notice
+      ask Git.remove(path, force = op.sees_cost) {
+        removed { change nothing }
+        refused(why) { set op.error = why }
+      }
+    }
+  }
+
+  [decided by owner("nothing is lost that the user did not see: an agent cannot remove a worktree that would"
+      "lose secrets or commits, and nobody but the app one with uncommitted changes")]
+  [inherited("new uncommitted files are found again only when the user saw the cost; else the scripts run,"
+      "and then git refuses to remove the folder")]
+  block look_first(op: Operation, again: Flag) "what goes with the worktree now, against what the user saw" {
+    ask Git.loss(op.tree.path) {
+      known(dirty, secrets, orphans, nested) goes on
+      unreadable { set op.error = "it cannot be read" }
+    }
+    if op.sees_cost and nested > 0 {
+      set op.error = "it holds submodules or repos"
+    } else if secrets > op.seen.secrets or orphans > op.seen.orphans {
+      set op.error = "it would lose secrets or commits"
+    } else if dirty > (if op.discard then op.seen.dirty else 0) and (op.sees_cost or not again) {
+      set op.error = "it has uncommitted changes"
+    }
+  }
+
+  policy background "the work of a call that answered with an operation id" {
+    whenever an Operation where operation is running {
+      let new = operation.new
+      if operation.kind = new_worktree and new != none { do add_tree(operation, new) }
+      if operation.kind = remove_worktree { do tear_down(operation) }
+      operation becomes done
+      remove Busy of operation.workspace if a Busy of operation.workspace exists
+      if operation.in_app {
+        emit git.outcome(workspace = operation.workspace, operation = operation.id,
+          message = if operation.error != none then operation.error else operation.notice)
+      }
+    }
+  }
+
+  call "git.{command}"
+  storage bases stores Base
+  memory operations stores Operation
+  memory busy stores Busy
+}

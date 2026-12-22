@@ -1,0 +1,168 @@
+[partial("traffic: 2 GiB a day for a Mac, 512 MiB when it signed up by itself; over it all is refused")]
+[partial("what runs at one time: 64 calls and 16 streams of a Mac, and the bytes held for it")]
+[partial("the rates: 20 requests a second for a Mac, one `open` a second for a ticket, and more")]
+[partial("how bytes flow: an answer goes on while it comes, an empty line each 25 seconds keeps a stream")]
+module TunnelRelay "the server where a phone and its Mac meet when they share no network" in clients {
+  code at "internal/tunnelrelay"
+  docs at "docs/tunnel-relay.md"
+
+  value Why: device_gone | ticket_revoked | idle | timeout | cut
+  value Kind: call | stream
+  value Connected { stream: RelayStreamId }
+  value Opened { channel: ChannelId; hello: Sealed }
+  value Answered { answer: Sealed }
+
+  record Mac "a Mac that listens" {
+    id: MacId [key]
+    stream: RelayStreamId
+    token: RelayToken [not sent]
+    from: IpAddress
+  }
+
+  [inherited("only the hash of a ticket is kept, here and in the file")]
+  record Ticket "lets one phone reach one Mac" {
+    ticket: RelayTicket [key]
+    mac: MacId
+    until: Time? "only the ticket of a pairing code ends by itself"
+  }
+
+  record Channel "one sealed way; the relay cannot read what goes through" {
+    id: ChannelId [key]
+    mac: MacId
+    ticket: RelayTicket
+    used: Time
+    busy: Flag = unstated "a call or a stream runs on it"
+  }
+
+  [unbounded, once]
+  port Line "the open stream to one Mac, and its answers; `stop` ends one request, `close` a channel" {
+    replaced(stream: RelayStreamId): told
+    open(stream: RelayStreamId, channel: ChannelId,
+      hello: Sealed): answered(reply: Sealed) | gone [not undone]
+    request(stream: RelayStreamId, channel: ChannelId, kind: Kind,
+      sealed: Sealed): answered(reply: Sealed) | unknown_channel | gone [not undone]
+    stop(stream: RelayStreamId, channel: ChannelId, why: Why): told
+    close(stream: RelayStreamId, channel: ChannelId, why: Why): told
+  }
+
+  command connect(
+    token: RelayToken,
+    from: IpAddress = unstated "the address the call comes from"
+  ): Connected "the newest stream of a Mac wins" by clubmate {
+    ask PushRelay.mac_of(token) [unbounded, once] { done(id = mac) goes on }
+    let old = Mac of id
+    reject too_many if old = none and count(Mac) >= 25000
+    reject too_many if (old = none or old.from != from) and count(m in Mac: m.from = from) >= 32
+    if old != none {
+      ask Line.replaced(old.stream)
+      remove Mac of id
+    }
+    let stream = new RelayStreamId
+    create m: Mac { id = id; stream = stream; token = token; from = from }
+    return stream = stream
+  }
+
+  command disconnect(stream: RelayStreamId) "its channels stay: a Mac that comes back goes on" by clubmate {
+    for each m in Mac where mac.stream = stream { remove Mac of m.id }
+  }
+
+  command set_tickets(token: RelayToken, stream: RelayStreamId, phones: list of RelayTicket [max 32],
+      code: RelayTicket?, until: Time?) "the whole set: a ticket that is not in it is void" by clubmate {
+    let mac = first(m in Mac: m.stream = stream and m.token = token)
+    reject not_current if mac = none
+    for each t in Ticket where ticket.until != none and ticket.until <= now { remove Ticket of t.ticket }
+    reject taken if any(t in Ticket: t.mac != mac.id and (t.ticket in phones or t.ticket = code))
+    for each t in Ticket where ticket.mac = mac.id { remove Ticket of t.ticket }
+    for each p in phones {
+      create t: Ticket { ticket = p; mac = mac.id } if no Ticket of p exists
+    }
+    if code != none {
+      create t: Ticket { ticket = code; mac = mac.id; until = until } if no Ticket of code exists
+    }
+    for each c in Channel where channel.mac = mac.id and no Ticket of channel.ticket exists {
+      ask Line.close(stream, c.id, ticket_revoked)
+      remove Channel of c.id
+    }
+  }
+
+  command open(ticket: Ticket, hello: Sealed): Opened "a phone asks for a way to its Mac" by clubmate {
+    reject unknown_ticket if ticket.until != none and ticket.until <= now
+    let mac = Mac of ticket.mac
+    reject mac_away if mac = none
+    reject too_many if count(Channel) >= 100000
+    if count(c in Channel: c.mac = mac.id) >= 32 {
+      let oldest = first(c in Channel sorted by used: c.mac = mac.id and not c.busy)
+      reject too_many if oldest = none
+      do drop(oldest, idle)
+    }
+    let id = new ChannelId
+    ask Line.open(mac.stream, id, hello) [within 10 seconds, once] {
+      answered(reply) goes on
+      gone { reject mac_away }
+      no answer { reject mac_silent }
+    }
+    create c: Channel { id = id; mac = mac.id; ticket = ticket.ticket; used = now }
+    return channel = id, hello = reply
+  }
+
+  [partial("the 130 seconds are for a call; a stream goes on until the phone, the Mac or the channel leaves")]
+  command send(ticket: Ticket, channel: Channel, kind: Kind, sealed: Sealed): Answered by clubmate {
+    reject unknown_ticket if ticket.until != none and ticket.until <= now
+    reject unknown_channel if channel.ticket != ticket.ticket
+    let mac = Mac of channel.mac
+    reject mac_away if mac = none
+    set channel.used = now
+    ask Line.request(mac.stream, channel.id, kind, sealed) [within 130 seconds, once] {
+      answered(reply) { return answer = reply }
+      unknown_channel {
+        remove Channel of channel.id
+        commit
+        reject unknown_channel
+      }
+      gone { reject cut }
+      no answer {
+        ask Line.stop(mac.stream, channel.id, timeout)
+        reject cut
+      }
+    }
+  }
+
+  command close(token: RelayToken, stream: RelayStreamId, id: ChannelId)
+      "the Mac does not know it any more" by clubmate {
+    let mac = first(m in Mac: m.stream = stream and m.token = token)
+    reject not_current if mac = none
+    for each c in Channel where channel.id = id and channel.mac = mac.id { remove Channel of c.id }
+  }
+
+  block drop(c: Channel, why: Why) {
+    let mac = Mac of c.mac
+    if mac != none { ask Line.close(mac.stream, c.id, why) { told { change nothing } } }
+    remove Channel of c.id
+  }
+
+  [partial("the tickets of a Mac that the push relay forgot for not being used go too")]
+  policy tidy "a token that ended ends the stream and the channels too" {
+    every 25 seconds {
+      for each m in Mac {
+        ask PushRelay.mac_of(m.token) [unbounded, once] {
+          not_found, unauthorized {
+            for each c in Channel where channel.mac = m.id { remove Channel of c.id }
+            remove Mac of m.id
+          }
+        }
+      }
+    }
+    whenever a Channel where not channel.busy and channel.used + 10 minutes <= now { do drop(channel, idle) }
+  }
+
+  call "GET /v1/mac/stream" -> connect
+  call "GET /v1/mac/stream ends" -> disconnect
+  call "PUT /v1/mac/tickets" -> set_tickets
+  call "POST /v1/mac/close/{id}" -> close
+  call "POST /v1/d/open" -> open
+  call "POST /v1/d/{kind}" -> send
+
+  memory macs stores Mac
+  memory channels stores Channel
+  file tickets stores Ticket
+}

@@ -1,0 +1,456 @@
+type HookId
+  "off_<hash>, mac:<event>, a trigger's id, or an entry of a settings file": identifier like Text
+type ScriptHash "the sha256 of a script, or `missing` when its file is gone" like Text
+
+[partial("the screen: the form, and the sheet that asks before the hook of a team goes off")]
+[partial("how an entry is found in a settings file, and that a write keeps every other byte of it")]
+[partial("a settings file whose path leads outside its project is not written")]
+module Hooks "the hooks of Claude Code: shown, written, allowed" in plugins {
+  code at "plugins/hooks"
+  docs at "docs/hooks.md", "docs/worktree-hooks.md"
+
+  value Place
+    "a settings file, a script of this Mac, an action": user | project | local | mac | action
+  value Moment: worktree_created | worktree_removing | project_added | session_started | turn_ended | landed
+    | secret_requested | secret_used | secret_denied | secret_leak_seen | secret_changed
+  value HookKind: command | prompt
+  value Action: prompt | new | notify
+  value HookEnd: ok | failed | timed_out | skipped
+
+  value ScriptKey { workspace: WorkspaceId; event: Moment }
+
+  value Entry "a hook as it stands in a settings file" {
+    place: Place
+    project: FolderPath? "else the first folder of the workspace"
+    event: Text
+    matcher: Text?
+    kind: HookKind
+    text: Text
+    timeout: Count "seconds; 0 leaves it to Claude Code"
+    replace: HookId? "the entry this one takes the place of"
+  }
+
+  value Saved {
+    trigger: TriggerId? "an action is a trigger; sent as `id`"
+    path: FilePath?
+  }
+  value Toggled { id: HookId; on: Flag }
+  value Allowed { allowed: Flag }
+  value Ran { ran: Count; failed: Text? }
+  value Answered { ran: Count; failed: Text?; output: Text? "at most 64 KiB; the caller reads the decision" }
+
+  record OffEntry
+      "Claude Code cannot turn one hook off, so its entry leaves the file and waits here" {
+    id: HookId [key]
+    file: FilePath
+    entry: Document "its exact text and its place in the file"
+  }
+
+  record MacScript "one for a workspace and an event; it runs after the repo's own script" {
+    id: ScriptKey [key]
+    text: Text
+    hash: ScriptHash "what the user saved or allowed; a file with another hash does not run"
+    saved_at: Time
+    off: Flag [default no]
+    told: ScriptHash? "the changed file the user was told about"
+    running_in: list of FolderPath "kept in memory only"
+  }
+
+  record LastRun {
+    script: ScriptKey [key]
+    at: Time
+    end: HookEnd
+    tail: Text? "the end of its output, at most 4 KiB"
+  }
+
+  event hooks.ready {}
+
+  port Settings "the settings files of Claude Code" [unbounded, once] {
+    [not undone]
+    write(hook: Entry): written(file: FilePath) | unknown_event | no_folder | not_editable | gone | unreadable
+    cut(hook: HookId): cut(file: FilePath, entry: Document) | gone | unreadable [not undone]
+    put_back(file: FilePath, entry: Document): done | unreadable [not undone]
+  }
+
+  port ScriptFile "local/<workspace>/<event>.sh in the plugin's state folder" [unbounded, once] {
+    read(script: ScriptKey): found(text: Text, hash: ScriptHash) | missing
+    write(script: ScriptKey, text: Text): written(file: FilePath, hash: ScriptHash) [not undone]
+    delete(script: ScriptKey): done [not undone]
+    [not undone]
+    run(script: ScriptKey,
+      dir: FolderPath): ok(tail: Text) | failed(tail: Text) | timed_out(tail: Text "after 8 minutes")
+    answer(script: ScriptKey): ok(output: Text) | failed(why: Text)
+      | timed_out(why: Text "after 5 seconds") [not undone]
+  }
+
+  [partial("opens the New hook form on the screen")]
+  command new() by user {}
+
+  [partial("answers the events of Claude Code and the eleven of Clubmate, each with its hooks; the scripts"
+      "that need trust; and the files and plugins that could not be read")]
+  command list(workspace: WorkspaceId, project: FolderPath?) by user, agent {}
+
+  command save(
+    workspace: WorkspaceId,
+    project: FolderPath?,
+    source: Place "an action is sent as `workspace`",
+    event: Text,
+    matcher: Text? "for an event that takes one",
+    kind: HookKind [default command],
+    text: Text [min 1] "at most 48 KiB for a script, 8000 bytes for an action",
+    timeout: Count [default 0],
+    does: Action? "what an action does; sent as `action`",
+    session: SessionId?,
+    replace: HookId?,
+    club: Moment? = unstated "`event`, when it is one of Clubmate's eleven",
+    trigger: TriggerId? = unstated "`replace`, when it is a trigger",
+    title: Text = unstated "`hook: <event> · <action>`",
+    topic: Pattern = unstated "the bus topic of the event, such as `agents.turn` for turn_ended",
+    runs: CommandId = if does = prompt then CommandId("agents.prompt")
+      else if does = notify then CommandId("notify.post") else CommandId("agents.new"),
+    args: Document = unstated "the text, and for a prompt `session`, else the session the event names"
+  ): Saved by user {
+    if source = mac {
+      reject unknown_event if club = none
+      do save_script(ScriptKey(workspace = workspace, event = club), text)
+    } else if source = action {
+      reject unknown_event if club = none
+      reject invalid if does = none
+      [decided by agent("an action answers nothing, so it cannot decide about a secret")]
+      reject only_a_script if club = secret_requested
+      reject needs_session if does = prompt and session = none
+        and club not in (session_started, turn_ended)
+      do save_action(workspace, trigger, title, topic, runs, args)
+    } else {
+      reject turn_it_on_first if replace != none and a OffEntry of replace exists
+      do save_entry(Entry(place = source, project = project, event = event, matcher = matcher,
+        kind = kind,
+        text = text, timeout = timeout, replace = replace))
+    }
+  }
+
+  command delete(
+    workspace: WorkspaceId,
+    project: FolderPath?,
+    id: HookId,
+    fixed: Flag = unstated "a script of a repo, or one of Clubmate's own hooks",
+    trigger: TriggerId? = unstated "`id`, when it is a trigger",
+    script: ScriptKey? = unstated "the script of this Mac that `mac:<event>` names"
+  ) by user {
+    reject change_it_in_the_repo if fixed
+    if trigger != none {
+      do check_ours(workspace, trigger)
+      ask Triggers.delete(workspace, trigger) [within 8 seconds, once] {
+        no answer { reject triggers_unavailable }
+      }
+    } else if script != none {
+      remove MacScript of script if a MacScript of script exists
+      ask ScriptFile.delete(script)
+    } else if a OffEntry of id exists {
+      remove OffEntry of id
+    } else {
+      ask Settings.cut(id) {
+        cut goes on
+        gone { reject not_found }
+        unreadable { reject unreadable }
+      }
+    }
+  }
+
+  command toggle(
+    workspace: WorkspaceId,
+    project: FolderPath?,
+    id: HookId,
+    fixed: Flag = unstated "a script of a repo, or one of Clubmate's own hooks",
+    trigger: TriggerId? = unstated "`id`, when it is a trigger",
+    script: ScriptKey? = unstated "the script of this Mac that `mac:<event>` names"
+  ): Toggled by user {
+    reject change_it_in_the_repo if fixed
+    if trigger != none {
+      do check_ours(workspace, trigger)
+      do toggle_action(workspace, id, trigger)
+    } else if script != none {
+      reject not_found unless a MacScript of script exists
+      let s = MacScript of script
+      set s.off = not s.off
+      return id = id, on = not s.off
+    } else if a OffEntry of id exists {
+      do turn_on(id)
+    } else {
+      do turn_off(id)
+    }
+  }
+
+  command allow(
+    workspace: WorkspaceId,
+    project: FolderPath? "the scripts in the .clubmate/ of this folder",
+    event: Moment? "or the script of this Mac on this event"
+  ): Allowed by user {
+    reject invalid if project != none and event != none
+    if event != none {
+      do allow_script(ScriptKey(workspace = workspace, event = event))
+    } else {
+      reject invalid if project = none
+      ask RepoScripts.hooks_allow(workspace, project) [within 90 seconds, once] {
+        done(allowed) { return allowed = allowed }
+        no answer { reject unavailable }
+      }
+    }
+  }
+
+  [partial("a folder that is not there is refused, but only when a script would run in it")]
+  command run_local(
+    workspace: WorkspaceId,
+    event: Moment,
+    dir: FolderPath
+  ): Ran "git calls it on each event, after the script of the repo" by plugin {
+    reject only_git unless caller.plugin = PluginId("git") and caller.session = none
+    reject unknown_event if event in (secret_requested, secret_used, secret_denied, secret_leak_seen,
+      secret_changed)
+    let key = ScriptKey(workspace = workspace, event = event)
+    if a MacScript of key exists and not (MacScript of key).off {
+      do run_if_trusted(MacScript of key, dir)
+    } else {
+      return ran = 0
+    }
+  }
+
+  [partial("`input`: the event as JSON for the script, the model names only the secret; `dropEnv`: the"
+      "variables with secrets that the script does not get")]
+  command run_secret(
+    workspace: WorkspaceId,
+    event: Moment,
+    secret: SecretName
+  ): Answered "secrets: before a use, and after each use, refusal, leak and change" by plugin {
+    reject only_secrets unless caller.plugin = PluginId("secrets") and caller.session = none
+    reject unknown_event if event not in (secret_requested, secret_used, secret_denied, secret_leak_seen,
+      secret_changed)
+    let key = ScriptKey(workspace = workspace, event = event)
+    let script = MacScript of key
+    if script = none {
+      return ran = 0
+    } else if script.off {
+      return ran = 0
+    } else {
+      do answer_secret(script)
+    }
+  }
+
+  block save_action(workspace: WorkspaceId, trigger: TriggerId?, title: Text, topic: Pattern,
+      runs: CommandId, args: Document) "an action is a trigger that belongs to no session" {
+    if trigger = none {
+      ask Triggers.add(workspace, title, topic, command = runs, args = args,
+          owner = "none") [within 8 seconds, once] {
+        done(id) { return trigger = id }
+        no answer { reject triggers_unavailable }
+      }
+    } else {
+      do check_ours(workspace, trigger)
+      ask Triggers.update(workspace, trigger, title, topic, command = runs,
+          args = args) [within 8 seconds, once] {
+        done { return trigger = trigger }
+        no answer { reject triggers_unavailable }
+      }
+    }
+  }
+
+  block check_ours(workspace: WorkspaceId, trigger: TriggerId)
+      "the others are changed in Triggers" {
+    ask Triggers.show(workspace, trigger) [within 8 seconds, once] {
+      done(maker) { reject not_made_here unless maker.plugin = PluginId("hooks") }
+      no answer { reject triggers_unavailable }
+    }
+  }
+
+  block toggle_action(workspace: WorkspaceId, id: HookId, trigger: TriggerId) {
+    do check_ours(workspace, trigger)
+    ask Triggers.show(workspace, trigger) [within 8 seconds, once] {
+      done(enabled) goes on
+      no answer { reject triggers_unavailable }
+    }
+    if enabled {
+      ask Triggers.pause(workspace, trigger) [within 8 seconds, once] {
+        no answer { reject triggers_unavailable }
+      }
+    } else {
+      ask Triggers.resume(workspace, trigger) [within 8 seconds, once] {
+        no answer { reject triggers_unavailable }
+      }
+    }
+    return id = id, on = not enabled
+  }
+
+  block save_entry(entry: Entry) {
+    ask Settings.write(entry) {
+      written(file) { return path = file }
+      unknown_event { reject unknown_event }
+      no_folder { reject no_folder }
+      not_editable { reject not_editable }
+      gone { reject not_found }
+      unreadable { reject unreadable }
+    }
+  }
+
+  block turn_off(id: HookId) {
+    ask Settings.cut(id) {
+      cut(file, entry) goes on
+      gone { reject not_found }
+      unreadable { reject unreadable }
+    }
+    create off: OffEntry { id = new HookId; file = file; entry = entry }
+    return id = off.id, on = no
+  }
+
+  block turn_on(id: HookId) {
+    let off = OffEntry of id
+    ask Settings.put_back(off.file, off.entry) {
+      done goes on
+      unreadable { reject unreadable }
+    }
+    remove OffEntry of id
+    return id = id, on = yes
+  }
+
+  block save_script(key: ScriptKey, text: Text) "a save by the user is its own Allow" {
+    ask ScriptFile.write(key, text) { written(file, hash) goes on }
+    if no MacScript of key exists {
+      create added: MacScript {
+        id = key
+        text = text
+        hash = hash
+        saved_at = now
+        running_in = ()
+      }
+    }
+    do trust(MacScript of key, text, hash)
+    return path = file
+  }
+
+  block trust(script: MacScript, text: Text, hash: ScriptHash) {
+    set script.text = text
+    set script.hash = hash
+    set script.saved_at = now
+  }
+
+  block allow_script(key: ScriptKey) {
+    reject not_found unless a MacScript of key exists
+    let script = MacScript of key
+    ask ScriptFile.read(key) {
+      found(text, hash) goes on
+      missing { reject file_is_gone }
+    }
+    if hash = script.hash {
+      return allowed = yes
+    } else {
+      [inherited("with no app open, or with no answer of the user, the call fails and does not answer `no`")]
+      ask Ui.approve(key.workspace, "Run the script of this Mac", CommandId("hooks.allow"),
+          body = text) [unbounded, once] {
+        done {
+          do trust(script, text, hash)
+          return allowed = yes
+        }
+        denied { return allowed = no }
+      }
+    }
+  }
+
+  block run_if_trusted(script: MacScript, dir: FolderPath) {
+    ask ScriptFile.read(script.id) {
+      found(hash) {
+        if hash != script.hash {
+          do changed(script, hash)
+        } else if dir in script.running_in {
+          do ended(script.id, skipped, "the previous run of this script in this folder still runs")
+          return ran = 0
+        } else {
+          do run(script, dir)
+        }
+      }
+      missing { do changed(script, "missing") }
+    }
+  }
+
+  block changed(script: MacScript, hash: ScriptHash)
+      "it does not run; the user hears of each change once and may allow it on the screen" {
+    do ended(script.id, skipped, "the script changed on disk since it was saved")
+    if script.told != hash {
+      ask Notify.post(script.id.workspace, "A script of this Mac did not run: it needs trust",
+          title = "Hook script skipped", quiet = yes) [unbounded, once] {
+        done { set script.told = hash }
+        invalid, not_found, rate_limited { change nothing }
+      }
+    }
+    return ran = 0
+  }
+
+  block run(script: MacScript, dir: FolderPath) {
+    add dir to script.running_in
+    commit
+    ask ScriptFile.run(script.id, dir) {
+      ok(tail) {
+        do ended(script.id, ok, tail)
+        return ran = 1
+      }
+      failed(tail) {
+        do ended(script.id, failed, tail)
+        return ran = 1, failed = tail
+      }
+      timed_out(tail) {
+        do ended(script.id, timed_out, tail)
+        return ran = 1, failed = tail
+      }
+    }
+    remove dir from script.running_in
+  }
+
+  block answer_secret(script: MacScript) {
+    ask ScriptFile.read(script.id) {
+      found(hash) goes on
+      missing { do untrusted(script, "missing") }
+    }
+    if hash != script.hash { do untrusted(script, hash) } else {
+      ask ScriptFile.answer(script.id) {
+        ok(output) {
+          do ended(script.id, ok, "")
+          return ran = 1, output = output
+        }
+        failed(why) {
+          do ended(script.id, failed, why)
+          return ran = 1, failed = why
+        }
+        timed_out(why) {
+          do ended(script.id, timed_out, why)
+          return ran = 1, failed = why
+        }
+      }
+    }
+  }
+
+  block untrusted(script: MacScript, hash: ScriptHash)
+      "for `secret_requested` a changed script is a failure, so the user is asked about the secret" {
+    if script.id.event = secret_requested {
+      do ended(script.id, skipped, "the script changed on disk since it was saved")
+      return ran = 0, failed = "it changed on disk and needs trust"
+    } else {
+      do changed(script, hash)
+    }
+  }
+
+  block ended(script: ScriptKey, end: HookEnd, tail: Text) {
+    remove LastRun of script if a LastRun of script exists
+    create last: LastRun { script = script; at = now; end = end; tail = tail }
+  }
+
+  policy starts {
+    [inherited("nothing hears that a workspace is deleted: its scripts of this Mac and their runs stay")]
+    whenever HooksPlugin starts {
+      for each s in MacScript { set s.running_in = () }
+      emit hooks.ready()
+    }
+  }
+
+  call "hooks.{command}"
+  storage off stores OffEntry
+  storage scripts stores MacScript { running_in: list of FolderPath }
+  storage last_runs stores LastRun
+}

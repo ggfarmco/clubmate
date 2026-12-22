@@ -1,0 +1,398 @@
+type CardRequestId "one gate or question that waits for a verdict or an answer": identifier like Text
+
+[partial("the marks a card shows, and the model that decides in place of one this Mac does not have")]
+module CardGates "where a card waits for a verdict or an answer" in plugins {
+  code at "plugins/factory/gate.go", "plugins/factory/request.go", "plugins/factory/fallback.go",
+      "plugins/factory/gate_apply.go", "plugins/factory/question.go"
+  docs at "docs/factory.md" section "Gates"
+
+  value RequestKind: gate | question
+  value CardVerdict: approve | revise | send_back | ask_more | answer
+
+  value Settled { cards: list of CardId }
+
+  record Request "what a card waits for, from whom, and what came back" {
+    id: CardRequestId [key]
+    workspace: WorkspaceId
+    card: CardId
+    step: StepId
+    kind: RequestKind
+    to: Address "who decides now: first the gate's decider, or the user for a question; then the fallback"
+    to_user: Flag = to.kind = human
+    run: RunId? "a question: the run that asks"
+    asked: RequestId? "the question of the session, none for a question left at the end of a turn"
+    words: Text?
+    fallback: Address? "none: it waits for the user as long as it takes"
+    deadline: Time? "after it the fallback decides"
+    paused_at: Time? "the user asked for more: the fallback waits, and its time stands still"
+    given: CardVerdict?
+    decided: Time?
+    waiting: Flag [default yes]
+    by_fallback: Flag [default no]
+    read: Flag [default no]
+    given_back: Flag [default no] "the user took it back from its fallback"
+    decider_run: RunId?
+    is_settled: Flag = kind = gate and by_fallback and not waiting "a fallback decided it"
+    started: Flag [default no] "its decider's run has started"
+    start_fails: Count [default 0]
+  }
+
+  event gate.waits { card: CardId; step: StepId; decider: Address; deadline: Time? }
+
+  command settled(workspace: WorkspaceId, since: Time?, until: Time?): Settled
+      "the gates a fallback decided in this span, not read yet; of one card only the newest is shown" {
+    return cards = each(r in Request where request.workspace = workspace and request.is_settled
+        and not request.read and not request.given_back
+        and (since = none or (request.decided != none and request.decided >= since))
+        and (until = none or (request.decided != none and request.decided <= until)): r.card)
+  }
+
+  command drop(card: CardId) "the card was moved by hand, given up or landed: nothing is waited for" {
+    for each r in Request where request.card = card and request.waiting and not request.given_back {
+      do shut(r)
+    }
+  }
+
+  command drop_questions(run: RunId) "the run is over: nobody waits for the answer" {
+    for each r in Request where request.run = run and request.waiting { do shut(r) }
+  }
+
+  command answered(run: RunId) "the session has its answer, from the card, the chat or a decider" {
+    for each r in Request where request.run = run and request.waiting and request.kind = question {
+      set r.given = answer
+      do shut(r)
+    }
+  }
+
+  block shut(request: Request) {
+    set request.waiting = no
+    set request.deadline = none
+    set request.decided = now
+  }
+
+  command no_question(card: CardId) {
+    reject asks_more if any(r in Request: r.card = card and r.waiting and r.kind = question)
+  }
+
+  command agent_in_use(agent: TeamAgentId) "refused while an open gate or question waits for the agent" {
+    reject in_use if any(r in Request: r.waiting and (r.to.agent = agent
+        or (r.fallback != none and r.fallback.agent = agent)))
+  }
+
+  command advance(card: CardId, from: StepId, next: StepId)
+      "along the route: a gate stands at the end of its step, the final gate at the start" {
+    ask Cards.read(card) { done(board, workspace, conditions) goes on }
+    ask Boards.read(board) { done(setup) goes on }
+    let at_step = first(s in setup.steps: s.id = from)
+    let way = first(m in setup.moves: m.source = from and m.target = next)
+    reject not_allowed if at_step = none or way = none
+    reject gate_waits if any(r in Request: r.card = card and r.step = from and r.waiting and r.kind = gate
+        and not r.given_back)
+    if way.back {
+      do go_back(card, from, next, way.cap)
+    } else if at_step.gate != none and at_step.gate.decider != none and not at_step.gate.final
+        and (count(at_step.gate.when) = 0 or any(w in at_step.gate.when: w in conditions)) {
+      do open_gate(card, workspace, from, at_step.gate)
+    } else {
+      if at_step.gate != none and at_step.gate.decider != none and not at_step.gate.final {
+        ask Threads.mark(card, "skipped by the Analyst: the card has no condition of this gate")
+      }
+      do forward(card, workspace, next, conditions, setup)
+    }
+  }
+
+  block forward(card: CardId, workspace: WorkspaceId, next: StepId, conditions: list of Text,
+      setup: BoardSetup) "a final gate that nobody decides, or that does not apply, lets the card land" {
+    ask Cards.enter(card, next, back = no)
+    let there = first(s in setup.steps: s.id = next)
+    if there != none and there.gate != none and there.gate.final {
+      if there.gate.decider != none and (count(there.gate.when) = 0
+          or any(w in there.gate.when: w in conditions)) {
+        do open_gate(card, workspace, next, there.gate)
+      } else {
+        ask WayToMain.go(card, gateless = yes)
+      }
+    }
+  }
+
+  block go_back(card: CardId, from: StepId, next: StepId, cap: Count) "no gate stands in a way back" {
+    ask Cards.round(card, from, next, cap) {
+      done { ask Cards.enter(card, next, back = yes) }
+      cap_reached {
+        ask Cards.set_status(card, cap_reached)
+        ask Threads.mark(card, "round cap reached")
+      }
+    }
+  }
+
+  block open_gate(card: CardId, workspace: WorkspaceId, step: StepId, stepgate: StepGate) {
+    if stepgate.decider != none {
+      create added: Request {
+        id = new CardRequestId; workspace = workspace; card = card; step = step; kind = gate
+        to = stepgate.decider
+        fallback = if stepgate.fallback != none then stepgate.fallback.to else none
+        deadline = if stepgate.fallback != none then now + stepgate.fallback.after * 1 minute else none
+      }
+      ask Cards.set_status(card, if added.to_user then waits_for_approval else working)
+      emit gate.waits(card = card, step = step, decider = added.to, deadline = added.deadline)
+      do start_decider(added) unless added.to_user
+    }
+  }
+
+  [partial("what the decider is told: the verdicts it may give, the card, the step's last post, the diff and"
+      "the end of the thread")]
+  block start_decider(request: Request) "waits while the runtime is at its usage limit" {
+    ask Team.runner(request.to) { done(runtime, model, effort) goes on }
+    ask Executor.state_of(runtime, none) {
+      done, installs {
+        set request.decider_run = new RunId if request.decider_run = none
+        let run = request.decider_run
+        if run != none {
+          ask Executor.start(run, request.workspace, request.card, runtime, model, effort, kind = "review",
+              size = "S", title = "Gate decider", brief = "give one verdict with factory.verdict") {
+            done { set request.started = yes }
+            not_started, not_made, no_base_worktree, unavailable {
+              set request.start_fails = request.start_fails + 1
+              if request.start_fails >= 3 { do to_the_user(request, "the decider did not start") }
+            }
+          }
+        }
+      }
+      sign_in, cannot_run { do to_the_user(request, "no fallback ran, it waits for you") }
+      limited { change nothing }
+    }
+  }
+
+  block to_the_user(request: Request, why: Text) "and no fallback decides it any more" {
+    set request.to = Address(kind = human)
+    set request.fallback = none
+    set request.deadline = none
+    set request.decider_run = none
+    set request.started = no
+    if request.kind = gate { ask Cards.set_status(request.card, waits_for_approval) }
+    ask Threads.mark(request.card, why)
+    emit gate.waits(card = request.card, step = request.step, decider = request.to, deadline = none)
+  }
+
+  command open_question(card: CardId, run: RunId, agent: TeamAgentId?, asked: RequestId?, words: Text)
+      "one per run; the agent's own fallback goes before the one of the step's gate" {
+    ask Cards.read(card) { done(board, workspace, step) goes on }
+    ask Boards.read(board) { done(setup) goes on }
+    let known = first(r in Request: r.run = run and r.waiting and r.kind = question)
+    if known != none {
+      set known.asked = asked
+      set known.words = words
+    } else {
+      let at_step = first(s in setup.steps: s.id = step)
+      let of_step = if at_step != none and at_step.gate != none then at_step.gate.fallback else none
+      ask Team.question_fallback(agent) { done(own = to) goes on }
+      let decides = if own != none then own else of_step.to
+      let after = if of_step != none then of_step.after else 60
+      create added: Request {
+        id = new CardRequestId; workspace = workspace; card = card; step = step; kind = question
+        to = Address(kind = human); run = run; asked = asked; words = words; fallback = decides
+        deadline = if decides != none then now + after * 1 minute else none
+      }
+    }
+  }
+
+  command send_back(card: CardId, step: StepId) "a review sends the card back: at a gate it is the verdict" {
+    ask Cards.read(card) { done(board, at = step) goes on }
+    ask Boards.read(board) { done(setup) goes on }
+    let back = first(m in setup.moves: m.source = at and m.target = step and m.back)
+    reject no_back_move if back = none
+    let gate = first(r in Request: r.card = card and r.waiting and r.kind = gate and r.step = at)
+    if gate != none {
+      reject gate_waits unless gate.to_user
+      do decide(gate, send_back, step)
+    } else {
+      do go_back(card, at, step, back.cap)
+    }
+  }
+
+  command gate_answer(card: CardId, verdict: CardVerdict, step: StepId?,
+      notes: Text? [max 20000]) "Answer a gate" by user {
+    reject invalid if verdict = answer or verdict = send_back and step = none
+    reject notes_needed if verdict = ask_more and (notes = none or notes = "")
+    let open_one = first(r in Request: r.card = card and r.waiting and r.kind = gate)
+    reject no_gate if open_one = none
+    if notes != none { ask Threads.note(card, notes) }
+    if verdict = ask_more {
+      do pause(open_one)
+    } else {
+      do decide(open_one, verdict, if step != none then step else open_one.step)
+    }
+  }
+
+  block pause(request: Request) "the fallback waits until somebody answers in the thread" {
+    if request.deadline != none and request.paused_at = none { set request.paused_at = now }
+  }
+
+  command resume(card: CardId) "a post by anyone but the user ends the pause" {
+    for each r in Request where request.card = card and request.waiting and request.paused_at != none {
+      if r.deadline != none and r.paused_at != none { set r.deadline = now + (r.deadline - r.paused_at) }
+      set r.paused_at = none
+    }
+  }
+
+  block decide(request: Request, verdict: CardVerdict, to: StepId) {
+    ask Cards.read(request.card) { done(board, workspace, step, conditions) goes on }
+    ask Boards.read(board) { done(setup) goes on }
+    let at_step = first(s in setup.steps: s.id = request.step)
+    let way = first(m in setup.moves: m.source = request.step and not m.back)
+    let back = first(m in setup.moves: m.source = request.step and m.target = to and m.back)
+    reject no_back_move if verdict = send_back and back = none
+    let old = request.given_back or step != request.step
+    set request.given = verdict
+    do shut(request)
+    ask Threads.verdict_entry(request.card, "the verdict, and by whom")
+    if old {
+      do take_back(request.card, if verdict = send_back then to else request.step) unless verdict = approve
+    } else if verdict = send_back and back != none {
+      do go_back(request.card, request.step, to, back.cap)
+    } else if verdict = revise {
+      do revise_round(request.card, request.step, request.to_user)
+    } else if at_step != none and at_step.gate != none and at_step.gate.final {
+      ask WayToMain.go(request.card, gateless = no)
+    } else {
+      reject not_allowed if way = none
+      do forward(request.card, workspace, way.target, conditions, setup)
+    }
+  }
+
+  block take_back(card: CardId, step: StepId) "a gate given back: the card has gone on, and uses no round" {
+    ask Cards.read(card) { done(at = step) goes on }
+    if at = step {
+      ask Cards.set_status(card, queued)
+    } else {
+      ask Cards.enter(card, step, back = yes)
+    }
+  }
+
+  block revise_round(card: CardId, step: StepId, by_user: Flag)
+      "the same step again; a decider may ask for it three times, the user as often as they like" {
+    if by_user {
+      ask Cards.set_status(card, queued)
+    } else {
+      ask Cards.round(card, step, step, 3) {
+        done { ask Cards.set_status(card, queued) }
+        cap_reached {
+          ask Cards.set_status(card, cap_reached)
+          ask Threads.mark(card, "round cap reached")
+        }
+      }
+    }
+  }
+
+  command verdict(request: Request, verdict: CardVerdict, step: StepId?,
+      notes: Text [max 20000]) "Give a verdict: only the run that was asked for it" by agent {
+    reject invalid if verdict = ask_more or (verdict = answer) != (request.kind = question)
+        or verdict = send_back and step = none
+    reject notes_needed if notes = ""
+    reject decided unless request.waiting
+    reject user_only if request.to_user
+    ask Executor.run_of(caller.session) {
+      done(run) { reject forbidden unless request.decider_run = run }
+    }
+    if verdict = answer {
+      if request.run != none { ask Executor.answer(request.run, request.asked, notes, none) }
+      set request.given = answer
+      do shut(request)
+      ask Threads.verdict_entry(request.card, notes)
+      ask Cards.set_status(request.card, working)
+    } else {
+      ask Threads.note(request.card, notes)
+      do decide(request, verdict, if step != none then step else request.step)
+    }
+  }
+
+  command give_back(card: CardId) "Give a gate back to me: the card stays where it is" by user {
+    let last = first(r in Request: r.card = card and r.is_settled and not r.given_back
+      and not any(o in Request: o.card = card and o.is_settled and not o.given_back and o.decided != none
+        and r.decided != none and o.decided > r.decided))
+    reject nothing_to_give_back if last = none
+    set last.given_back = yes
+    set last.read = yes
+    create again: Request {
+      id = new CardRequestId; workspace = last.workspace; card = card; step = last.step; kind = gate
+      to = Address(kind = human); given_back = yes
+    }
+    ask Threads.mark(card, "given back")
+    emit gate.waits(card = card, step = again.step, decider = again.to, deadline = none)
+  }
+
+  [partial("the answers must fit the fields of the question")]
+  command answer(card: CardId, text: Text? [max 20000], answers: Document?)
+      "Answer a card's question: the card works again when its session goes on" by user {
+    reject invalid if (text = none or text = "") and answers = none
+    ask Cards.read(card) { done(status) goes on }
+    let open_one = first(r in Request: r.card = card and r.waiting and r.kind = question)
+    reject no_question if open_one = none or open_one.run = none or status != asks_you
+    ask Executor.answer(open_one.run, open_one.asked, text, answers)
+  }
+
+  command gate_apply(card: CardId, step: StepId)
+      "Make this gate apply: the card gets the gate's first condition" by user {
+    ask Cards.read(card) { done(board, conditions) goes on }
+    ask Boards.read(board) { done(setup) goes on }
+    let at_step = first(s in setup.steps: s.id = step)
+    reject no_conditional_gate if at_step = none or at_step.gate = none
+        or at_step.gate.decider = none or at_step.gate.final or count(at_step.gate.when) = 0
+    reject applies_already if any(w in at_step.gate.when: w in conditions)
+    ask Cards.add_conditions(card, first 1 of at_step.gate.when)
+    ask Threads.mark(card, "you made this gate apply")
+  }
+
+  command mark_read(card: CardId) "Mark a verdict read, or a landing that no gate decided" by user {
+    let unread = first(r in Request: r.card = card and r.is_settled and not r.read)
+    if unread != none { set unread.read = yes } else { ask WayToMain.mark_read(card) }
+  }
+
+  command hand_over_now(workspace: WorkspaceId)
+      "the user is away: what waits for them goes to its fallback at once" {
+    for each r in Request where request.workspace = workspace and request.waiting and request.to_user
+        and request.deadline != none and request.paused_at = none {
+      do hand_over(r)
+    }
+  }
+
+  block hand_over(request: Request) "a fallback at its usage limit waits for the end of the limit" {
+    if request.fallback != none {
+      ask Team.runner(request.fallback) { done(runtime) goes on }
+      ask Executor.state_of(runtime, none) {
+        done, installs, sign_in, cannot_run {
+          set request.to = request.fallback
+          set request.by_fallback = yes
+          set request.deadline = none
+          emit gate.waits(card = request.card, step = request.step, decider = request.to, deadline = none)
+          do start_decider(request)
+        }
+        limited { change nothing }
+      }
+    }
+  }
+
+  policy fallback_decides {
+    every 30 seconds {
+      for each r in Request where request.waiting and request.deadline != none and request.deadline <= now
+          and request.paused_at = none {
+        do hand_over(r)
+      }
+      for each r in Request where request.waiting and not request.to_user and not request.started {
+        do start_decider(r)
+      }
+    }
+    whenever Executor.run.ended(card, run) happens { do no_verdict(run) }
+    whenever Executor.run.failed(card, run, why) happens { do no_verdict(run) }
+  }
+
+  block no_verdict(run: RunId) "the decider's session is over" {
+    for each r in Request where request.decider_run = run and request.waiting and not request.to_user {
+      do to_the_user(r, "the decider did not answer")
+    }
+  }
+
+  call "factory.{command}"
+
+  storage factory_requests stores Request
+}

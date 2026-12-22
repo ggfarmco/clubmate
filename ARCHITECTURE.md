@@ -137,7 +137,7 @@ The JSON-RPC transport is a fork of `github.com/sourcegraph/jsonrpc2` in `third_
 
 ## Repo layout
 - `design/`: `system/` (the design language, tokens, assets, the nightly check), `features/<slug>/` (the agreed boards and `rules.md` of each feature), `work/<slug>/` (a brief while a design round is open). Renders are not in git: `node scripts/design/boards-page/render.mjs <folder>` builds a folder's boards page into `build/design/`. See `design/README.md`.
-- `model/`: a model of the Go core in the roots language. See `model/README.md`.
+- `model/`: a model of the whole of Clubmate (core, plugins, apps, relays) in the roots language: what each part keeps, who may do what, what happens by itself. See `model/README.md`.
 - `tools/colourgen` writes the colour files from the roles in `design/system/tokens/roles.json` (`make colours`); `tools/colourlint` and `colourgen -check` check them (`make lint-colours`, part of `make test` and `make lint`).
 - `client/ghostty-themes`: the `Clubmate` and `Clubmate Light` Ghostty themes.
 - `client/GhosttyKit.xcframework` is not in git: `scripts/build-ghostty.sh` stages it.

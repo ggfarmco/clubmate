@@ -1,0 +1,467 @@
+type TaskNumber "`#12` of a task": identifier like Count
+type TaskCursor "where a reader stands; a change of a task gives it a new one": identifier like Text
+
+[partial("the sidebar, the board, the task form, the Start popover and the phone's list; there the user also"
+    "deletes a task, and its links go from the others")]
+[partial("search by text, tags and number, and the answer with only what changed since a cursor")]
+module Backlog "the tasks of a workspace, and who works on each" in plugins {
+  code at "plugins/backlog"
+  docs at "docs/backlog.md"
+
+  value TaskState: idea | todo | in_progress | done | not_now | wont_do
+  value Priority: high | normal | low
+  value LinkKind: blocked_by | blocks | relates
+  value FileKind: file | artifact | image | url
+  value OwnerKind: you | agent_session | external
+  value ChangeKind: added | updated | claimed | released | finished | closed
+  value MoveWhy: created | started | claimed | released | finished | taken_back | stopped | wont_be_done
+
+  value Owner "who works on a task" {
+    kind: OwnerKind
+    session: SessionId?
+    name: Text? "an agent that is no session of Clubmate picks a name of its own"
+  }
+
+  value Link "`blocked_by`: this task waits for the other" { kind: LinkKind; task: TaskNumber }
+
+  value Attachment {
+    kind: FileKind
+    ref: Text "a path in the worktree without `..`, or an http address"
+    title: Text?
+  }
+
+  value OwnerMove {
+    owner: Owner
+    at: Time
+    why: MoveWhy
+    failure: Text? "how the session that stopped had failed"
+  }
+
+  value Row {
+    id: TaskNumber; title: Text; status: TaskState; priority: Priority
+    claimed_by: Owner?
+  }
+
+  value Rows { tasks: list of Row "by priority, then number; done ones at the end, newest first" }
+
+  value Brief "the short answer of a write, so that a task does not fill an agent's context" {
+    id: TaskNumber; title: Text; status: TaskState; priority: Priority
+    claimed_by: Owner?
+    cursor: TaskCursor
+  }
+
+  value Full {
+    id: TaskNumber
+    title: Text
+    description: Text?
+    status: TaskState
+    priority: Priority
+    tags: list of Text
+    links: list of Link
+    attachments: list of Attachment
+    note: Text?
+    owners: list of OwnerMove
+  }
+
+  value Launched { session: SessionId }
+
+  record Task {
+    workspace: WorkspaceId [key]
+    number: TaskNumber [key, issued] "`#12` of its workspace, never used again"
+    title: Text
+    description: Text?
+    status: TaskState
+    priority: Priority
+    tags: list of Text [max 10]
+    links: list of Link [max 20, unique by task]
+    attachments: list of Attachment [max 20]
+    note: Text?
+    claimed_by: Owner? "there while the task is in progress"
+    claimed_from: TaskState? "where a release or a stopped session sends the task back"
+    claimed_at: Time?
+    last_claimed_by: Owner?
+    owners: list of OwnerMove "oldest first; the first and the last 99 are kept"
+    created_by: Owner
+    created_at: Time
+    updated_at: Time
+    cursor: TaskCursor
+    is_open: Flag = status in (idea, todo, in_progress)
+    back_to: TaskState = if claimed_from != none then claimed_from else idea
+  }
+
+  event backlog.changed { workspace: WorkspaceId; id: TaskNumber; kind: ChangeKind }
+
+  port AgentList
+    "the command agents.sessions: what became of a session that holds a claim" [within 15 seconds,
+      once] {
+    look(workspace: WorkspaceId, session: SessionId): live | gone | unreachable
+    leads(workspace: WorkspaceId, session: SessionId, of: SessionId): yes | no
+  }
+
+  [partial("shows the New task field")]
+  command new(workspace: WorkspaceId) by user {}
+
+  [partial("shows the task in the section and clears what would hide it")]
+  command reveal(workspace: WorkspaceId, id: TaskNumber) by user {}
+
+  [partial("`tag`, `limit`, `slim`, `full` and `since` change which rows and fields come; with `status` tasks in"
+      "that state, and with `query` and no `status` the matches in every state")]
+  command list(
+    workspace: WorkspaceId,
+    since: TaskCursor?,
+    status: Text? "`open`, the default, is idea, todo and in_progress",
+    limit: Count?, tag: Text?, query: Text?,
+    slim: Flag [default no], full: Flag [default no]
+  ): Rows by user, agent, plugin {
+    return tasks = each(t in Task where t.workspace = workspace and t.is_open: Row(id = t.number,
+      title = t.title, status = t.status, priority = t.priority, claimed_by = t.claimed_by))
+  }
+
+  command get(workspace: WorkspaceId, id: TaskNumber): Full by user, agent, plugin {
+    reject task_not_found unless a Task of (workspace, id) exists
+    let t = Task of (workspace, id)
+    return id = t.number, title = t.title, description = t.description, status = t.status,
+      priority = t.priority,
+      tags = t.tags, links = t.links, attachments = t.attachments, note = t.note, owners = t.owners
+  }
+
+  command add(
+    workspace: WorkspaceId,
+    title: Text [max 200],
+    description: Text? [max 32768],
+    priority: Priority [default normal],
+    tags: list of Text [max 10],
+    links: list of Link [max 20, unique by task],
+    attachments: list of Attachment [max 20],
+    status: TaskState?,
+    who: Owner = unstated "the session that calls, else an agent without a name, else the user"
+  ): Brief by user, agent, plugin {
+    reject title_empty if title = ""
+    reject bad_status if status != none and status not in (idea, todo, not_now)
+    [decided by owner("a find of an agent goes in as an idea, a task of the user as todo")]
+    let usual = if who.kind = you then todo else idea
+    create task: Task {
+      workspace = workspace
+      title = title
+      description = description
+      status = if status != none then status else usual
+      priority = priority
+      tags = tags
+      links = ()
+      attachments = attachments
+      owners = ()
+      created_by = who
+      created_at = now
+      updated_at = now
+      cursor = new TaskCursor
+    }
+    do relink(workspace, task, links)
+    add OwnerMove(owner = Owner(kind = you), at = now, why = created) to task.owners
+    do changed(task, added)
+    do answer(task)
+  }
+
+  block answer(task: Task) {
+    return id = task.number, title = task.title, status = task.status, priority = task.priority,
+      claimed_by = task.claimed_by, cursor = task.cursor
+  }
+
+  block need_fresh(task: Task, seen: TaskCursor?)
+      "refused when the task changed since the caller saw it" {
+    reject stale if seen != none and seen != task.cursor
+  }
+
+  command update(
+    workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
+    title: Text? [max 200],
+    description: Text? [max 32768],
+    priority: Priority?,
+    tags: list of Text? [max 10],
+    links: list of Link? [max 20, unique by task] "replaces the list; `()` clears it",
+    attachments: list of Attachment? [max 20],
+    status: TaskState?,
+    note: Text?,
+    who: Owner = unstated "as in `add`"
+  ): Brief by user, agent, plugin {
+    reject task_not_found unless a Task of (workspace, id) exists
+    let task = Task of (workspace, id)
+    do need_fresh(task, seen)
+    reject title_empty if title = ""
+    set task.title = title if title != none
+    set task.description = description if description != none
+    set task.priority = priority if priority != none
+    set task.tags = tags if tags != none
+    set task.attachments = attachments if attachments != none
+    set task.note = note if note != none
+    do relink(workspace, task, links) if links != none
+    do set_status(task, status, who) if status != none and task.status != status
+    do changed(task, updated)
+    do answer(task)
+  }
+
+  block set_status(task: Task, status: TaskState, who: Owner) {
+    reject claim_instead if status = in_progress
+    reject close_instead if status = wont_do
+    [decided by owner("an agent cannot change the status of a task another agent holds")]
+    reject claimed_by_other if who.kind != you and task.status = in_progress and task.claimed_by != who
+    do release_claim(task, released) if task.status = in_progress
+    set task.status = status
+  }
+
+  [partial("the built prompt has the title, description, links and attachments; `mode` goes to the session")]
+  command start(
+    workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
+    agent: Agents.AgentKind?,
+    model: Text? [max 32], effort: Text? [max 32],
+    mode: Text? [max 32] "a permission mode that the agent has",
+    where: Text? "`worktree`: in a new worktree",
+    prompt: Text? "instead of the one built from the task",
+    full_prompt: Text = unstated "that text, and that the session owns the task and ends with backlog_done",
+    branch: BranchName = unstated "named after the task"
+  ): Launched by user, plugin {
+    reject bad_option if where != none and where != "worktree"
+    reject task_not_found unless a Task of (workspace, id) exists
+    let task = Task of (workspace, id)
+    do need_fresh(task, seen)
+    do need_startable(workspace, task)
+    [open("the task is reserved while the session starts, so a second Start is refused; here one request is"
+        "handled at a time")]
+    let tree = if where != none then branch else none
+    let by_phone = caller.plugin = PluginId("remote")
+    ask Agents.new(workspace, agent, tree, prompt = full_prompt, title = task.title, model = model,
+        effort = effort, background = by_phone) [within 15 seconds, once] {
+      done(session) goes on
+      no answer { reject unavailable }
+    }
+    do take(task, Owner(kind = agent_session, session = session), started)
+    return session = session
+  }
+
+  block need_startable(workspace: WorkspaceId, task: Task)
+      "idea, todo, your own, or one whose session is gone" {
+    reject not_startable if task.status in (done, not_now, wont_do)
+    let holder = task.claimed_by
+    if holder != none and holder.kind != you { do need_gone(workspace, holder) }
+  }
+
+  command takeback(
+    workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber
+  ): Brief by user, plugin {
+    reject task_not_found unless a Task of (workspace, id) exists
+    let task = Task of (workspace, id)
+    do need_fresh(task, seen)
+    reject not_taken if task.status != in_progress or task.claimed_by = Owner(kind = you)
+    do take(task, Owner(kind = you), taken_back)
+    do answer(task)
+  }
+
+  command claim(
+    workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
+    owner: Text?,
+    who: Owner = unstated "the session that calls, else an agent named `owner`, else the user"
+  ): Brief by user, agent, plugin {
+    do need_own_name(who, owner)
+    reject task_not_found unless a Task of (workspace, id) exists
+    let task = Task of (workspace, id)
+    do need_fresh(task, seen)
+    reject not_claimable if task.status in (done, not_now, wont_do)
+    let holder = task.claimed_by
+    if holder != who {
+      do need_gone(workspace, holder) if holder != none
+      do take(task, who, claimed)
+    } else {
+      do changed(task, claimed)
+    }
+    do answer(task)
+  }
+
+  block need_own_name(who: Owner, owner: Text?)
+      "an agent that is no session names itself, and not as a session" {
+    if who.kind = external {
+      reject needs_owner if owner = none
+      reject reserved_name if owner in ("user", "agent")
+    }
+  }
+
+  block take(task: Task, who: Owner, why: MoveWhy) {
+    let before = if task.claimed_by != none then task.claimed_by else Owner(kind = you)
+    add OwnerMove(owner = who, at = now, why = why) to task.owners if who != before
+    if task.status = in_progress {
+      set task.last_claimed_by = task.claimed_by
+    } else {
+      set task.claimed_from = task.status
+    }
+    set task.status = in_progress
+    set task.claimed_by = who
+    set task.claimed_at = now
+    do changed(task, claimed)
+  }
+
+  block need_gone(workspace: WorkspaceId, holder: Owner)
+      "only a session that is closed or deleted loses its claim; an external agent never does" {
+    let session = holder.session
+    reject claimed_by_other if session = none
+    ask AgentList.look(workspace, session) {
+      gone goes on
+      [decided by owner("when the agents plugin cannot be asked, a claim counts as live")]
+      live, unreachable, no answer { reject claimed_by_other }
+    }
+  }
+
+  command release(
+    workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
+    owner: Text?, note: Text?,
+    who: Owner = unstated "as in `claim`"
+  ): Brief by user, agent, plugin {
+    do need_own_name(who, owner)
+    reject task_not_found unless a Task of (workspace, id) exists
+    let task = Task of (workspace, id)
+    do need_fresh(task, seen)
+    reject not_claimed unless task.status = in_progress
+    do need_right(workspace, task, who)
+    let back = task.back_to
+    do release_claim(task, released)
+    set task.status = back
+    set task.note = note if note != none
+    do changed(task, released)
+    do answer(task)
+  }
+
+  block need_right(workspace: WorkspaceId, task: Task, who: Owner)
+      "the owner, a session above it, or the user" {
+    let holder = task.claimed_by
+    if holder != none and who.kind != you and holder != who {
+      let mine = who.session
+      let theirs = holder.session
+      reject not_holder if mine = none or theirs = none
+      ask AgentList.leads(workspace, mine, theirs) {
+        yes goes on
+        no, no answer { reject not_holder }
+      }
+    }
+  }
+
+  command done(
+    workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
+    owner: Text?, note: Text?,
+    who: Owner = unstated "as in `claim`"
+  ): Brief by user, agent, plugin {
+    do need_own_name(who, owner)
+    reject task_not_found unless a Task of (workspace, id) exists
+    let task = Task of (workspace, id)
+    do need_fresh(task, seen)
+    do finish(workspace, task, who, finished) if task.status = in_progress
+    set task.status = done
+    set task.note = note if note != none
+    do changed(task, finished)
+    do answer(task)
+  }
+
+  block finish(workspace: WorkspaceId, task: Task, who: Owner, why: MoveWhy)
+      "anyone may finish a task whose session is gone" {
+    let holder = task.claimed_by
+    if holder != none and holder.session != none {
+      ask AgentList.look(workspace, holder.session) {
+        gone { change nothing }
+        live, unreachable, no answer { do need_right(workspace, task, who) }
+      }
+    } else {
+      do need_right(workspace, task, who)
+    }
+    do release_claim(task, why)
+  }
+
+  command close(
+    workspace: WorkspaceId, seen: TaskCursor?, id: TaskNumber,
+    owner: Text?,
+    reason: Text "why it will not be done",
+    who: Owner = unstated "as in `claim`",
+    joined: Text = unstated "the note, and under it the reason after `Won't do:`"
+  ): Brief by user, agent, plugin {
+    do need_own_name(who, owner)
+    reject no_reason if reason = ""
+    reject task_not_found unless a Task of (workspace, id) exists
+    let task = Task of (workspace, id)
+    do need_fresh(task, seen)
+    reject already_done if task.status = done
+    if task.status != wont_do {
+      do finish(workspace, task, who, wont_be_done) if task.status = in_progress
+      set task.status = wont_do
+      set task.note = joined
+      do changed(task, closed)
+    }
+    do answer(task)
+  }
+
+  block release_claim(task: Task, why: MoveWhy, failure: Text?) "back to the user" {
+    if task.claimed_by != Owner(kind = you) {
+      add OwnerMove(owner = Owner(kind = you), at = now, why = why, failure = failure) to task.owners
+    }
+    set task.last_claimed_by = task.claimed_by
+    set task.claimed_by = none
+    set task.claimed_from = none
+    set task.claimed_at = none
+  }
+
+  block changed(task: Task, kind: ChangeKind) {
+    do stamp(task)
+    emit backlog.changed(workspace = task.workspace, id = task.number, kind = kind)
+  }
+
+  block stamp(task: Task) {
+    set task.cursor = new TaskCursor
+    set task.updated_at = now
+  }
+
+  block relink(workspace: WorkspaceId, task: Task, links: list of Link)
+      "a link stands on both tasks; no event tells of the other one, and it changes only with its link" {
+    reject link_to_itself if any(l in links: l.task = task.number)
+    reject task_not_found unless all(l in links: a Task of (workspace, l.task) exists)
+    let old = task.links
+    for each l in old where link not in links {
+      if a Task of (workspace, l.task) exists {
+        let other = Task of (workspace, l.task)
+        set other.links = other.links where link.task != task.number
+        do stamp(other)
+      }
+    }
+    set task.links = links
+    for each l in links {
+      if l not in old {
+        let other = Task of (workspace, l.task)
+        let back = if l.kind = blocks then blocked_by else if l.kind = blocked_by then blocks else relates
+        add Link(kind = back, task = task.number) to other.links
+        do stamp(other)
+      }
+    }
+  }
+
+  block give_back(workspace: WorkspaceId, session: SessionId) {
+    for each t in Task where t.workspace = workspace and t.status = in_progress {
+      if t.claimed_by = Owner(kind = agent_session, session = session) {
+        let back = t.back_to
+        do release_claim(t, stopped)
+        set t.status = back
+        do changed(t, released)
+      }
+    }
+  }
+
+  [partial("a session in error notes its failure on the move of the task it holds, and a stop keeps it; a"
+      "stop that comes while the plugin is down is missed, and then `need_gone` lets others take the task")]
+  policy claims "a claim does not outlive its session" {
+    whenever Agents.agents.changed(workspace, session, what, state) happens {
+      do give_back(workspace, session) if what = deleted or state = closed
+    }
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each t in Task where t.workspace = workspace { remove Task of (t.workspace, t.number) }
+    }
+  }
+
+  call "backlog.{command}"
+  storage tasks stores Task
+  storage task_tags stores Task.tags
+  storage task_links stores Task.links
+  storage task_attachments stores Task.attachments
+  storage task_owners stores Task.owners
+}

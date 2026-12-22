@@ -1,0 +1,70 @@
+system Clubmate "agents, terminals and editors of one Mac, in one app" follows clubmate_app {
+  use foundation/go, foundation/json, foundation/sqlite, foundation/crossings, foundation/common
+  use types, core, plugins, agents, factory, git, secrets, voice, remote, clients
+
+  person owner
+  ai agent
+
+  caller {
+    conn: ConnId
+    plugin: PluginId?
+    session: SessionId?
+  }
+  actor client is caller.plugin = none
+  actor user is caller.plugin = none and caller.session = none
+  actor agent is caller.session != none
+  actor plugin is caller.plugin != none
+  actor clubmate, os
+
+  speaks Go
+  speaks Json: call, event, log, file, storage
+  speaks Sqlite: table
+
+  outside Mac "the operating system: it brings connections to the socket and tells the core when a process or"
+      "a connection ends" acts as os {
+    calls Clients.accept, Clients.closed, Plugins.exited, Sessions.ended, Sessions.orphaned
+  }
+
+  [inherited("one core per user: a second one ends at once with 'clubmate-core already running'")]
+  [inherited("every process of the same user may connect, and what a caller says of itself is taken as said")]
+  [inherited("a command of a plugin is run through Commands.run of the core; the model writes the ask"
+      "straight to it")]
+  [inherited("each process handles every request in its own thread; the model reads as if one at a time")]
+  [inherited("a method of the core refuses a caller it is not for with `invalid`, not with `forbidden`")]
+  hub Core "clubmate-core: started by the app or the CLI when it does not run" acts as clubmate {
+    code at "cmd/clubmate-core", "internal/rpc", "internal/core"
+    hosts Storage, Workspaces, Clients, Bus, Plugins, Commands, Sessions, Processes, Ui, Notify
+  }
+
+  plugin AwakePlugin acts as clubmate { hosts Awake }
+  plugin AgentsPlugin acts as clubmate { hosts Agents, SessionPicks, Turns, Requests, Limits, Hub, Asides,
+    OpenItems, SecretCards, AskDocs, Tasks,
+    Gates, Landing, Slots, Graphs, GraphRuns, SelfChanges, Endings }
+  plugin FactoryPlugin acts as clubmate { hosts Boards, Team, Cards, Threads,
+    StepRuns, CardGates, WayToMain, Retros, Executor }
+  plugin GitPlugin acts as clubmate { hosts Worktrees, RepoScripts, GitLand }
+  plugin VoicePlugin acts as clubmate { hosts Voice, VoiceAssistant, Conversation, Listening, Speaking,
+    VoiceSettings }
+  plugin RemotePlugin acts as clubmate { hosts Devices, RelayAccount, Push, Tunnel, Reports }
+  plugin BacklogPlugin acts as clubmate { hosts Backlog; runs Backlog }
+  plugin CronPlugin acts as clubmate { hosts Cron, Automation }
+  plugin TriggersPlugin acts as clubmate { hosts Triggers, Automation }
+  plugin SecretsPlugin acts as clubmate { hosts SecretStore, SecretAccess, SecretUses, SecretAudit }
+  plugin HooksPlugin acts as clubmate { hosts Hooks }
+  plugin MemoryPlugin acts as clubmate { hosts Memory }
+  plugin WikiPlugin acts as clubmate { hosts Wiki }
+  plugin DocsPlugin acts as clubmate { hosts Docs }
+  plugin SearchPlugin acts as clubmate { hosts Search }
+  plugin TerminalsPlugin acts as clubmate { hosts Terminals }
+  plugin ProcessesPlugin acts as clubmate { hosts ProcessList }
+  plugin LazygitPlugin acts as clubmate { hosts Lazygit }
+  plugin EditorNvimPlugin acts as clubmate { hosts Nvim }
+  plugin EditorVscodePlugin acts as clubmate { hosts Vscode }
+
+  app MacApp "Clubmate.app" acts as clubmate { hosts MacWindow, MacPalette, MacNotices, MacBrowser, MacVoice }
+  app Companion "the app on the iPhone and the iPad" acts as clubmate { hosts CompanionLink, CompanionScreens, CompanionNotices }
+  app CommandLine "`clubmate` and `cm`" acts as clubmate { hosts Cli, Mcp }
+  host TerminalHost "clubmate-session, one for each terminal session" acts as clubmate { hosts SessionHost }
+  relay PushServer "on the internet" acts as clubmate { hosts PushRelay }
+  relay TunnelServer "on the internet" acts as clubmate { hosts TunnelRelay }
+}

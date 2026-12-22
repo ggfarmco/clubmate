@@ -1,0 +1,404 @@
+type LandRequestId "lr_ and 16 hex digits: the user's `Land X?`": identifier like Text
+type ConnectId "cr_ and 16 hex digits": identifier like Text
+type WishId "one repo of a connect request": identifier like Text
+
+[partial("the card of the repos, the sheets, the words of `next`, and what a phone shows of them")]
+[partial("a child's own order to land goes through its Land gate: Gates and Landing")]
+[partial("the owner of a task or a request is the top open session of the tree; after a handoff, its heir")]
+module Tasks "one change over several repositories, and the repositories of a workspace" in plugins {
+  code at "plugins/agents"
+  docs at "docs/agents.md" section "Repos card"
+  docs at "docs/agents.md" section "Folder list"
+
+  value LandsBy: pr | merge | branch
+  value RepoState: waits | running | asking | failed | ready | on_branch | pr_open | merged | left
+  value Report: ready | failed | on_branch | pr_open | merged
+  value Plan {
+    repo: FolderPath; order: Count "a repo lands after all with a lower number"
+    lands_by: LandsBy; source: Text "where the agent read how this repo lands"
+  }
+  value Reported { state: RepoState; note: Text? "why the report changed nothing" }
+
+  value WishState: pending | cloning | connected | failed | skipped
+  value Choice: connect | skip | other_folder
+  value Wanted { path: FolderPath?; url: Text?; reason: Text; lands_by: LandsBy?; source: Text? }
+  value Decision { wish: WishId; choice: Choice; folder: FolderPath? "of a url: where the clone goes" }
+  value Connect { request: ConnectId? "none: nothing waits for the user"; pending: Flag }
+  value Removed {
+    removed: Flag; last: Flag "a workspace keeps at least one folder"
+    blockers: list of Text "sessions that run, wait or start in the folder, and open tasks"
+    jobs: Count? "enabled cron jobs that run there; none: Cron cannot be read"
+  }
+
+  record Task "one change; its session starts a child for each repo and changes none itself" {
+    owner: SessionId [key]; workspace: WorkspaceId; at: Time
+    slug: BranchName "each child works on feat/<slug> in its repo"
+  }
+
+  record Repo "a repo of a task" {
+    owner: SessionId [key]; path: FolderPath [key]; order: Count; lands_by: LandsBy; source: Text
+    state: RepoState
+    child: SessionId?
+    finished: Flag [default no] "it reported ready, and no new turn has begun since"
+    request: LandRequestId? "the user is asked whether it may land"
+    told_to_land: Flag [default no]; fix_asked: Flag [default no]
+    pr: Text?; tail: Text? "the last lines of what went wrong"
+    landing: Flag = request != none or told_to_land
+    landed: Flag = state in (on_branch, merged)
+    settled: Flag = state in (on_branch, merged, left)
+  }
+
+  record ConnectRequest "waits for the user, with no time limit; gone when its session has the outcome" {
+    id: ConnectId [key]
+    owner: SessionId "it gets the answer, also for a request of its child"
+    workspace: WorkspaceId; at: Time
+  }
+
+  record Wish "a repo of a connect request" {
+    id: WishId [key]; request: ConnectId; workspace: WorkspaceId
+    path: FolderPath?; url: Text?; reason: Text
+    into: FolderPath? "where the clone goes; none: beside the first folder of the workspace"
+    state: WishState; note: Text?
+  }
+
+  port Git "git in the repos of this Mac" [within 60 seconds, once] {
+    repo_of(folder: FolderPath): repo(path: FolderPath) | no_repo
+    [inherited("the last commit of the child, after a fetch; a repo added in AFK mode is not fetched")]
+    in_default_branch(repo: FolderPath, child: SessionId?): landed | not_landed | unknown
+    clone(space: WorkspaceId, url: Text, into: FolderPath?): cloned(path: FolderPath) | failed [not undone]
+  }
+
+  port Work "what of Clubmate uses a folder" [within 10 seconds, once] {
+    in_use(workspace: WorkspaceId, path: FolderPath): uses(blockers: list of Text, jobs: Count?, last: Flag)
+      | not_a_folder
+    pause_jobs(workspace: WorkspaceId, path: FolderPath): paused | failed [not undone]
+    resume_jobs(workspace: WorkspaceId, path: FolderPath): done [not undone]
+  }
+
+  port Wording "a prompt built from what happened" [unbounded, once] {
+    answered(request: ConnectId): text(words: Text)
+    fix(repo: FolderPath, tail: Text?): text(words: Text)
+  }
+
+  [partial("refused in any service session; the first call gives the session the rules of an orchestrator")]
+  command task(slug: BranchName, repos: list of Plan [min 1, unique by repo]) by agent {
+    let me = caller.session
+    reject for_agents if me = none
+    ask Agents.facts(me) { done(workspace, night, parent, parent_open) goes on }
+    reject night if night
+    if parent_open {
+      [inherited("a child knows better than its parent how its own repo lands")]
+      let own = first(r in Repo: r.owner = parent and r.child = me)
+      reject not_your_repo if own = none or count(repos) != 1 or any(p in repos: p.repo != own.path)
+        or not any(t in Task: t.owner = parent and t.slug = slug)
+      for each p in repos {
+        set own.lands_by = p.lands_by; set own.source = p.source
+      }
+    } else {
+      let left_out = Repo where owner = me and not any(p in repos: p.repo = repo.path)
+      reject landing if any(r in left_out: r.landing)
+      for each r in left_out { remove Repo of (r.owner, r.path) }
+      if a Task of me exists {
+        set (Task of me).slug = slug
+      } else {
+        create t: Task { owner = me; workspace = workspace; slug = slug; at = now }
+      }
+      for each p in repos { do declare(me, p) }
+    }
+    do go_on()
+  }
+
+  command task_report(state: Report, pr: Text?, tail: Text?): Reported "a child says where its repo stands"
+      by agent {
+    let me = caller.session
+    let r = first(x in Repo: x.child = me)
+    reject not_a_repo_child if me = none or r = none
+    if r.settled or r is pr_open and state not in (merged, failed) {
+      return state = r.state, note = "this repo is already settled"
+    }
+    reject not_its_turn if state in (on_branch, pr_open) and not r.told_to_land
+    reject not_its_turn if state = merged and not r.told_to_land and not (r is pr_open)
+    set r.pr = pr if pr != none
+    set r.tail = tail if tail != none
+    if state = merged {
+      ask Git.in_default_branch(r.path, me) {
+        landed goes on
+        not_landed, unknown, no answer {
+          return state = r.state, note = "git does not show the change in the default branch"
+        }
+      }
+    }
+    r becomes failed if state = failed and not (r is failed)
+    r becomes merged if state = merged
+    r becomes on_branch if state = on_branch
+    r becomes pr_open if state = pr_open
+    if state = ready and r.request = none { r becomes ready; set r.finished = yes }
+    do go_on()
+    return state = r.state
+  }
+
+  command land_answered(request: LandRequestId, land: Flag) "Landing: the user answered `Land X?`" {
+    let r = first(x in Repo: x.request = request)
+    reject not_found if r = none
+    if land { do tell_to_land(r) } else { r becomes left }
+    do go_on()
+  }
+
+  command repo_leave(session: SessionId, repo: FolderPath) "the repos after it stay held" by user {
+    reject not_found unless a Repo of (session, repo) exists
+    let r = Repo of (session, repo)
+    reject settled if r.settled
+    r becomes left
+    do go_on()
+  }
+
+  command repo_fix(session: SessionId, repo: FolderPath) "once for each failure" by user {
+    reject not_found unless a Repo of (session, repo) exists
+    let r = Repo of (session, repo)
+    reject not_failed unless r is failed
+    if not r.fix_asked {
+      reject no_child if r.child = none
+      ask Wording.fix(repo, r.tail) { text(words) { ask Turns.tell(r.child, words) } }
+      set r.fix_asked = yes
+    }
+  }
+
+  [partial("refused in any service session, and for a url of a git remote helper")]
+  [partial("when the user turns AFK mode on, the folders of this Mac that wait are connected then")]
+  command connect_repo(repos: list of Wanted [min 1]): Connect by agent {
+    let me = caller.session
+    reject for_agents if me = none
+    ask Agents.facts(me) { done(workspace, night, parent, parent_open, afk) goes on }
+    reject night if night
+    for each w in repos {
+      reject path_or_url if (w.path = none) = (w.url = none)
+      if w.path != none {
+        ask Git.repo_of(w.path) { repo goes on; no_repo, no answer { reject not_a_repo } }
+      }
+    }
+    ask Workspaces.get(workspace) [within 10 seconds, once] {
+      done(folders) goes on; no answer { reject unavailable }
+    }
+    let id = new ConnectId
+    for each w in repos {
+      if w.path = none or w.path not in folders {
+        create n: Wish in pending {
+          id = new WishId; request = id; workspace = workspace; path = w.path; url = w.url; reason = w.reason
+        }
+        [inherited("only when the user turned AFK mode on, in the owner itself")]
+        do add_folder(n, w.path, yes) if afk and w.path != none
+      }
+    }
+    for each w in Wish where request = id and state = connected { remove Wish of w.id }
+    let waits = any(w in Wish: w.request = id)
+    let top = if parent_open and parent != none then parent else me
+    if waits { create q: ConnectRequest { id = id; owner = top; workspace = workspace; at = now } }
+    do tell_outcomes()
+    return request = if waits then id else none, pending = waits
+  }
+
+  [partial("refused when it changed since the user saw it, `seen`; the same `key` gets the first result")]
+  command connect_answer(request: ConnectId, answers: list of Decision "a repo left out is skipped",
+      seen: Text?, key: Text?) by user {
+    reject no_folder if any(a in answers: a.choice = other_folder and a.folder = none)
+    let its = Wish where wish.request = request
+    reject answered unless any(w in its: w.state = pending)
+    reject unknown_repo unless all(a in answers: any(w in its: w.id = a.wish))
+    for each a in answers where choice = other_folder {
+      if a.folder != none and any(w in its: w.id = a.wish and w.path != none) {
+        ask Git.repo_of(a.folder) { repo goes on; no_repo, no answer { reject not_a_repo } }
+      }
+    }
+    for each w in Wish where w.request = request and state = pending {
+      let a = first(x in answers: x.wish = w.id)
+      let other = if a != none and a.choice = other_folder then a.folder else none
+      if a = none or a.choice = skip {
+        w becomes skipped
+      } else if w.url != none {
+        [inherited("one yes answers every request of the workspace for the same repo")]
+        for each o in Wish where workspace = w.workspace and url = w.url and state = pending {
+          set o.into = other; o becomes cloning
+        }
+      } else if other != none {
+        do add_folder(w, other, no)
+      } else if w.path != none {
+        do add_folder(w, w.path, no)
+      }
+    }
+    do tell_outcomes()
+  }
+
+  [partial("what the removal would touch: sessions, worktrees, graphs, hooks, rules, cron jobs, tasks")]
+  command folder_impact(workspace: WorkspaceId, path: FolderPath) by user, agent {}
+
+  [inherited("while it goes on, no session may start in the folder")]
+  command folder_remove(workspace: WorkspaceId, path: FolderPath): Removed "from the workspace, not from disk"
+      by user {
+    ask Work.in_use(workspace, path) {
+      uses(blockers, jobs, last) goes on; not_a_folder, no answer { reject not_a_folder }
+    }
+    if last or count(blockers) > 0 { return removed = no, last = last, blockers = blockers, jobs = jobs }
+    reject cron_unreadable if jobs = none
+    ask Work.pause_jobs(workspace, path) { paused goes on; failed, no answer { reject unavailable } }
+    ask Workspaces.remove_folder(workspace, path) [within 10 seconds, once] {
+      done goes on
+      invalid, not_found, no answer {
+        ask Work.resume_jobs(workspace, path) { no answer { change nothing } }
+        reject not_removed
+      }
+    }
+    return removed = yes, last = no, blockers = (), jobs = jobs
+  }
+
+  [partial("opens on the Mac the sheet that asks before a folder goes; worktrees that the user ticks go too")]
+  command folder_sheet(path: FolderPath) by user {}
+  [partial("opens on the Mac the sheet with the repos inside a folder; a new folder opens it once by itself")]
+  command repos_sheet(path: FolderPath) by user {}
+
+  block declare(owner: SessionId, p: Plan) "a repo that is known keeps its state" {
+    if no Repo of (owner, p.repo) exists {
+      create new_one: Repo in waits {
+        owner = owner; path = p.repo; order = p.order; lands_by = p.lands_by; source = p.source
+      }
+    }
+    let r = Repo of (owner, p.repo)
+    set r.order = p.order; set r.lands_by = p.lands_by; set r.source = p.source
+  }
+
+  block go_on() "each finished repo lands when all before it have landed" {
+    for each r in (Repo where state = waits and finished and not repo.landing) sorted by order {
+      let clear = all(b in Repo where owner = r.owner: b.order >= r.order or b.landed)
+      let taken = any(o in Repo: o.path = r.path and o.owner != r.owner and o.landing)
+      ask Agents.facts(r.owner) { done(finish, closed) goes on }
+      if clear and not closed {
+        if r.lands_by = branch {
+          r becomes on_branch
+        } else if not taken and finish = merge {
+          do tell_to_land(r)
+        } else if not taken {
+          r becomes ready; set r.request = new LandRequestId
+        }
+      }
+    }
+    for each t in Task {
+      [inherited("a question to land or a failure waits for the user")]
+      ask Agents.card_waits(t.owner, "task",
+        any(r in Repo: r.owner = t.owner and (r.request != none or r is failed)))
+    }
+  }
+
+  [partial("a repo connected while the user was away gets a pull request at most, whatever its rules say")]
+  block tell_to_land(r: Repo) {
+    ask Git.in_default_branch(r.path, r.child) {
+      landed { r becomes merged }
+      not_landed, unknown, no answer {
+        set r.request = none; set r.told_to_land = yes
+        r becomes running
+        [inherited("a prompt that did not reach the child is sent again at the next change or start")]
+        ask Turns.pass_on(r.child, "[Clubmate] Land this repo now by its own rules, then report it.", none) {
+          done, closed, worktree_gone, child_limit, unavailable { change nothing }
+        } if r.child != none
+      }
+    }
+  }
+
+  block add_folder(w: Wish, folder: FolderPath, by_afk: Flag) {
+    ask Workspaces.add_folder(w.workspace, folder, addedAfk = by_afk) [within 10 seconds, once] {
+      done {
+        w becomes connected
+        for each o in Wish where workspace = w.workspace and state in (pending, cloning) {
+          let same_path = o.path != none and o.path in (folder, w.path)
+          o becomes connected if same_path or o.url != none and o.url = w.url
+        }
+      }
+      invalid, not_found, no answer {
+        set w.note = "the folder could not be added"
+        w becomes failed if not by_afk [inherited("in AFK mode it stays, and the user decides")]
+      }
+    }
+  }
+
+  block tell_outcomes() "when nothing of a request waits, its session gets the outcome" {
+    for each q in ConnectRequest {
+      let its = Wish where request = q.id
+      ask Agents.card_waits(q.owner, "connect", any(w in its: w.state = pending))
+      if not any(w in its: w.state in (pending, cloning)) {
+        ask Wording.answered(q.id) { text(words) { ask Turns.tell(q.owner, words) } }
+        for each w in its { remove Wish of w.id }
+        remove ConnectRequest of q.id
+      }
+    }
+  }
+
+  policy settled "the order to land and the question of it are over" {
+    whenever a Repo becomes ready or on_branch or pr_open or merged or left or failed {
+      set repo.finished = no; set repo.fix_asked = no; set repo.request = none; set repo.told_to_land = no
+    }
+  }
+
+  policy children {
+    whenever Agents.agents.session_started(workspace, session, worktree, parent) happens {
+      if worktree != none and parent != none {
+        ask Git.repo_of(worktree) { repo(path) goes on; no_repo, no answer { reject not_a_repo } }
+        let r = first(o in Repo: o.owner = parent and o.path = path)
+        if r != none and not (r.settled or r is pr_open) { set r.child = session; r becomes running }
+      }
+    }
+    whenever Agents.agents.changed(workspace, session, what, state) happens {
+      for each r in Repo where child = session and not repo.settled and repo.state != pr_open {
+        if what = deleted or state = closed {
+          r becomes left
+        } else if state = failed {
+          r becomes failed unless r is failed
+        } else if state = waiting and r.request = none {
+          r becomes asking
+        } else if state = running and not (r is ready) {
+          set r.finished = no; r becomes running
+        } else if state in (done, idle) and r.told_to_land {
+          do land_turn_over(r)
+        } else if state in (done, idle) and r.request = none and not (r is failed) {
+          r becomes waits
+        }
+      }
+      do go_on()
+    }
+  }
+
+  block land_turn_over(r: Repo) "with no report, git decides" {
+    ask Git.in_default_branch(r.path, r.child) {
+      landed { r becomes merged }
+      not_landed {
+        r becomes failed unless r is failed
+        set r.tail = "the land turn ended with no report"
+      }
+      unknown, no answer { change nothing }
+    }
+  }
+
+  policy pull_requests "nobody reports a merge on the host: git shows it" {
+    every 5 minutes {
+      for each r in Repo where state = pr_open {
+        ask Git.in_default_branch(r.path, r.child) {
+          landed { r becomes merged }; not_landed, unknown, no answer { change nothing }
+        }
+      }
+      do go_on()
+    }
+  }
+
+  policy clones "one at a time in each workspace; after a restart they go on" {
+    whenever a Wish where state = cloning and wish.url != none {
+      ask Git.clone(wish.workspace, wish.url, wish.into) [within 30 minutes, once] {
+        cloned(path) { do add_folder(wish, path, no) }
+        failed, no answer { wish becomes failed }
+      }
+      do tell_outcomes()
+    }
+  }
+
+  call "agents.{command}"
+  storage tasks stores Task
+  storage task_repos stores Repo
+  storage connect_requests stores ConnectRequest
+  storage connect_repos stores Wish
+}

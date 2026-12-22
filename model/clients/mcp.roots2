@@ -1,0 +1,107 @@
+type ToolName "a command id with `.` and `-` as `_`": identifier like Text
+
+[partial("the JSON-RPC of the server, the schema of each tool and the wording of the instructions")]
+[partial("the core's list of commands and capabilities is not in the model; here it is a port's answer")]
+module Mcp "the MCP server through which an agent sees the commands of Clubmate as tools" in clients {
+  code at "internal/mcp"
+
+  value Listing "one command or capability as the core lists it" {
+    command: CommandId
+    name: ToolName
+    fits: Flag "at most 64 letters, digits, `_` or `-`"
+    for_agents: Flag
+    read_only: Flag
+    takes_workspace: Flag "it declares an argument of its own named `workspace`"
+    alias: Flag "an older name: it can be called and is not listed"
+    face: Document = unstated "all that the agent sees of it: name, texts, arguments, flags"
+  }
+
+  record Server "what one agent's server knows of itself" [one] {
+    workspace: WorkspaceId? = unstated "the workspace of the agent's session"
+    from_home: Flag = unstated "that workspace is the user's Home"
+    newest: WorkspaceId? = unstated "the workspace opened last"
+    asked: Flag [default no] "the agent took the list once"
+  }
+
+  record Tool "a command as the agent sees it" {
+    name: ToolName [key]
+    command: CommandId
+    read_only: Flag
+    listed: Flag
+    face: Document
+  }
+
+  port Core "the core, over its socket; a server never starts it" [unbounded, once] {
+    list(): listed(all: list of Listing) | down(core_only: list of Listing)
+  }
+
+  port Client "the agent on the other end of stdin and stdout" [unbounded, once] {
+    list_changed(): told
+  }
+
+  [partial("the answer also holds the guide to the tools, read from the files of Clubmate and the repo")]
+  command initialize() by agent {}
+
+  command list_tools() "`tools/list`" by agent {
+    do relist()
+    set Server.asked = yes
+  }
+
+  command call(tool: ToolName, args: Document?, workspace: WorkspaceId?) "an agent calls a tool" by agent {
+    ask Core.list() {
+      listed(all) { do serve(all) }
+      down { reject no_core }
+    }
+    reject unknown_tool unless a Tool of tool exists
+    let t = Tool of tool
+    if workspace != none and Server.workspace != none and workspace != Server.workspace {
+      [inherited("from Home an agent may read in any workspace; it never writes outside its own")]
+      reject other_workspace unless Server.from_home and t.read_only
+    }
+    let target = if workspace != none then workspace
+      else if Server.workspace != none then Server.workspace
+      else Server.newest
+    ask Commands.run(t.command, target, args, yes, caller.session) [unbounded, once] {}
+  }
+
+  [partial("the call in flight is stopped; what the command already did stays")]
+  command cancelled(request: Text) "`notifications/cancelled`" by agent {}
+
+  block relist() {
+    ask Core.list() {
+      listed(all) { do serve(all) }
+      down(core_only) { do serve(core_only) }
+    }
+  }
+
+  block serve(all: list of Listing) "the first of two with one name stays" {
+    for each t in Tool { remove Tool of t.name }
+    for each l in all where listing.for_agents and listing.fits and not listing.takes_workspace {
+      if no Tool of l.name exists {
+        create t: Tool {
+          name = l.name
+          command = l.command
+          read_only = l.read_only
+          listed = not l.alias
+          face = l.face
+        }
+      }
+    }
+  }
+
+  block relist_and_tell() "the agent hears only of a list that really changed" {
+    let before = each(t in Tool where listed = yes: t.face)
+    do relist()
+    let after = each(t in Tool where listed = yes: t.face)
+    if before != after { ask Client.list_changed() { told { change nothing } } }
+  }
+
+  [partial("several changes within half a second are one; also each time the core is there again")]
+  policy watch {
+    whenever Plugins.plugin.changed(id) happens { do relist_and_tell() if Server.asked }
+    every 1 minute { do relist_and_tell() if Server.asked }
+  }
+
+  memory server stores Server
+  memory tools stores Tool
+}

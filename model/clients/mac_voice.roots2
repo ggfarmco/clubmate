@@ -1,0 +1,493 @@
+[partial("how the views of the voice panel, the voice column and the mic buttons look, and the level meter")]
+[partial("the phrases the voice column lists, and the card about the open microphone of the first turn-on")]
+[partial("Settings → Voice → Sounds off: no sound; the sounds themselves, and the 40 ms fade of a hold")]
+[partial("the keys work only while voice is on in Settings; after 1 s with no sound: Opening the microphone…")]
+[partial("the microphone follows the one chosen in Settings: another one opens again, also after a failure")]
+[partial("with echo cancellation a change of the device ends the phrase, and the mic opens before the speech")]
+[partial("a headset that has just dropped echo cancellation gets 0.3 to 3 s to give its first sound")]
+module MacVoice "the microphone, the panel and the player of the voice on the Mac" in clients {
+  code at "client/Clubmate/App", "client/Clubmate/Windows", "client/ClubmateKit/Sources/ClubmateKit"
+  docs at "docs/voice.md"
+
+  value Ring: sent | reply_ready | asleep | error
+
+  record Front "what the window in front shows" [one] {
+    workspace: WorkspaceId?
+    pointer: Voice.Pointer? "the section, the session in view and the open file"
+    composer: Text? "the message field that has key focus"
+    app_active: Flag [default yes]
+    hears: Flag = any(w in VoiceWindow: w.workspace = workspace and w.active)
+    lends: Flag = Heard.workspace != none and composer = none and not hears
+    talks: WorkspaceId? = if lends then Heard.workspace else workspace
+  }
+
+  record VoiceWindow "the voice of one workspace window" {
+    workspace: WorkspaceId [key]
+    utterance: UtteranceId?
+    conversing: Flag [default no] "the open utterance belongs to the voice mode"
+    target: Text? "the composer that takes a dictation"
+    active: Flag [default no] "the microphone is wanted"
+    visible: Flag [default no] "the voice panel"
+    failure: Text?
+    sends: Flag [default no] "the dictated message goes out at once"
+    answered: Flag [default no] "Yes or No was given; a second one does nothing"
+    pressed_at: Time? "a held ⌥Space whose release may send"
+    phase: Voice.Phase?
+    confirm_shown: Time?
+    ended_at: Time?
+    held_closed: Flag [default no] "the user or a failure closed the mic: the mode does not reopen it"
+    start_failed: Flag [default no] "it closed with no sound: only the next step of the mode reopens it"
+    busy: Flag [default no] "the core still ends the last utterance: the mode tries again at its next change"
+    last_audio: Time? "or when it opened"
+    dictation_waits: Flag = phase = sending and not conversing
+    confirms: Flag = phase = confirm and conversing
+    heard_chunk: Flag [default no]
+    restarts_left: Count [default 3]
+  }
+
+  record Heard "the voice mode as this Mac last read it" [one] {
+    seen: Conversation.Seen?
+    workspace: WorkspaceId? "the window that owns the mode; its keys go there from every window"
+    speech: SpeechId? "the speech that is or was played"
+    paused_speech: Flag [default no]
+  }
+
+  port Microphone "an AVCaptureSession, a new one for each opening" [unbounded, once] {
+    permission(): granted | denied
+    open(echo: Flag): opened | failed(why: Text)
+    close(): done [not undone]
+    connected(): devices(devices: list of VoiceSettings.Device)
+    route(): headphones(echo: Flag) | loudspeaker(echo: Flag)
+    other_app_records(): busy | free
+  }
+
+  port Player "AVAudioEngine and the sounds of the app" [unbounded, once] {
+    play(speech: SpeechId, pcm: Text): done [not undone]
+    hold(): held(position_ms: Count)
+    resume(): done [not undone]
+    stop(): stopped(position_ms: Count) [not undone]
+    ring(kind: Ring): done [not undone]
+  }
+
+  command in_front(workspace: WorkspaceId, pointer: Voice.Pointer, composer: Text?)
+      "the app says what the window in front shows" by clubmate {
+    set Front.workspace = workspace
+    set Front.pointer = pointer
+    set Front.composer = composer
+    if no VoiceWindow of workspace exists { create w: VoiceWindow { workspace = workspace } }
+  }
+
+  [partial("the mic button does the same for its own window; a muted mode it only unmutes")]
+  command press() "⌥Space goes down" by user {
+    let w = VoiceWindow of Front.talks
+    let seen = Heard.seen
+    let heard = if seen = none then off else seen.state
+    ignore if w = none
+    set w.pressed_at = none
+    if w.dictation_waits {
+      do cancel(w)
+    } else if w.active and w.conversing and heard = speaking {
+      do stop_speech()
+    } else if w.active and w.conversing and heard = waiting and Front.composer = none {
+      change nothing
+    } else if w.active and not (w.conversing and heard = waiting) {
+      do finish(w, no)
+    } else if Front.composer = none and Heard.workspace = w.workspace {
+      do mode_key(w) if not w.confirms
+    } else {
+      do cancel(w) if w.active
+      do begin(w, Front.composer)
+      set w.pressed_at = now
+    }
+  }
+
+  command release() "⌥Space goes up: a hold of 600 ms sends, a tap leaves the mic open" by user {
+    let w = first(w in VoiceWindow: w.pressed_at != none)
+    if w != none {
+      if w.pressed_at != none and w.pressed_at + 600 milliseconds <= now { do finish(w, no) }
+      set w.pressed_at = none
+    }
+  }
+
+  command escape() "it skips a speech, or drops the phrase and listens for the next one" by user {
+    let w = VoiceWindow of Heard.workspace
+    let seen = Heard.seen
+    if w != none and seen != none and not w.confirms and not seen.paused {
+      if seen.state = speaking {
+        do stop_speech()
+      } else if w.active and w.conversing and seen.state in (listening, sending) {
+        do cancel(w)
+        do begin(w, none)
+      }
+    }
+  }
+
+  command mute() "⌘D or ⌥⇧M: the microphone closes at once" by user {
+    let seen = Heard.seen
+    let w = VoiceWindow of Heard.workspace
+    if seen != none and w != none {
+      if not seen.muted and w.active and w.conversing {
+        do stop_speech() if seen.cancel_echo and seen.state = speaking
+        set w.held_closed = yes
+        do end_capture(w)
+      }
+      ask Conversation.conversation_mic(muted = not seen.muted) [unbounded, once]
+    }
+  }
+
+  command text_only() "⌥⇧Q" by user {
+    let seen = Heard.seen
+    if seen != none and Heard.workspace != none {
+      ask Conversation.conversation_quiet(quiet = not seen.quiet) [unbounded, once]
+    }
+  }
+
+  command voice_mode()
+      "⌥⇧Space: on for the session in view, off when it is on for it or none is" by user {
+    let seen = Heard.seen
+    let pointer = Front.pointer
+    let session = if pointer = none then none else pointer.session
+    let running = seen != none and seen.on and seen.owner = mac
+    if running and (session = none or seen.session = session) {
+      ask Conversation.conversation_set(on = no) [unbounded, once]
+    } else {
+      reject no_session with "Open an agent session to talk to it by voice" if session = none
+      ask Conversation.conversation_set(Front.workspace, session, yes) [unbounded, once]
+    }
+  }
+
+  command confirm_key(approve: Flag) "↩ or Esc in the panel" by user {
+    let w = VoiceWindow of Front.workspace
+    reject nothing_to_confirm if w = none
+    if w.dictation_waits {
+      do cancel(w) if not approve
+    } else {
+      reject nothing_to_confirm unless w.phase = confirm and not w.answered
+      reject too_soon if approve and w.confirm_shown != none and w.confirm_shown + 600 milliseconds > now
+      do answer(w, approve)
+    }
+  }
+
+  command close() "the × of the panel" by user {
+    let w = VoiceWindow of Front.workspace
+    if w != none {
+      if w.active or w.dictation_waits or (w.phase = thinking and w.sends) {
+        do cancel(w)
+      } else if w.phase = confirm {
+        do answer(w, no)
+      } else { set w.visible = no }
+    }
+  }
+
+  command captured(window: VoiceWindow, pcm: Text) "a piece of audio from the microphone" by clubmate {
+    set window.heard_chunk = yes
+    set window.last_audio = now
+    let utterance = window.utterance
+    if window.active and utterance != none {
+      ask Voice.audio(window.workspace, utterance, pcm, opus = ()) [unbounded, once] {
+        done { change nothing }; unknown_utterance { do end_capture(window) }
+        failed { do fail(window, "recognizer stopped") } [inherited("or another reason, in its own words")]
+      }
+    }
+  }
+
+  command input_changed(window: VoiceWindow, connected: Flag, chosen: Flag,
+      other: Flag "another microphone is wanted now") "the capture stopped; read 0.5 s later" by clubmate {
+    if window.active {
+      if connected and window.restarts_left > 0 and (chosen or not window.heard_chunk) {
+        set window.restarts_left = window.restarts_left - 1
+        do reopen(window)
+      } else if connected {
+        do lost(window)
+      } else if other and (window.conversing or not window.heard_chunk) {
+        do reopen(window)
+      } else if not window.conversing { do lost(window) }
+    }
+  }
+
+  command played_out(speech: SpeechId) "the last sample of a speech is out" by clubmate {
+    ask Speaking.spoken(speech) [unbounded, once]
+  }
+
+  command devices_changed() "at connect, and when a microphone or the output changes" by clubmate {
+    ask Microphone.connected() { devices(found) { ask VoiceSettings.microphones(found) [unbounded, once] } }
+    if Heard.workspace != none { do tell_devices() }
+  }
+
+  command app_activity(active: Flag) "Clubmate becomes active or not" by clubmate {
+    set Front.app_active = active
+    if Heard.workspace != none { ask Conversation.conversation_active(active) [unbounded, once] }
+  }
+
+  block answer(w: VoiceWindow, approve: Flag) {
+    let utterance = w.utterance
+    if utterance != none and not w.answered {
+      set w.answered = yes
+      ask VoiceAssistant.confirm(w.workspace, utterance, approve) [unbounded, once] {
+        done { change nothing }
+        unknown_utterance, nothing_to_confirm { set w.failure = "nothing to confirm" }
+      }
+    }
+  }
+
+  block tell_devices() {
+    ask Microphone.route() {
+      headphones(echo) { ask Conversation.conversation_route(yes, echo) [unbounded, once] }
+      loudspeaker(echo) { ask Conversation.conversation_route(no, echo) [unbounded, once] }
+    }
+    ask Microphone.other_app_records() {
+      busy { ask Conversation.conversation_mic(busy = yes) [unbounded, once] }
+      free { ask Conversation.conversation_mic(busy = no) [unbounded, once] }
+    }
+  }
+
+  block begin(w: VoiceWindow, composer: Text?) "a new utterance: dictation when a composer takes it" {
+    set w.target = composer
+    set w.conversing = composer = none and Heard.workspace = w.workspace
+    set w.failure = none
+    do let_go(w) if w.conversing
+    set w.busy = no
+    set w.utterance = none
+    set w.phase = none
+    set w.ended_at = none
+    set w.heard_chunk = no
+    set w.restarts_left = 3
+    set w.active = yes
+    set w.visible = not w.conversing
+    ask Microphone.permission() {
+      granted goes on
+      denied { do fail(w, "Microphone access is off — System Settings → Privacy → Microphone") }
+    }
+    do reopen(w)
+    let pointer = Front.pointer
+    let mode = if w.conversing then conversation else if composer != none then dictation else assistant
+    if pointer != none {
+      ask Voice.start(w.workspace, pointer, mode = mode) [unbounded, once] {
+        done(utterance, format, busy) goes on
+        no_uv { do fail(w, "voice needs uv (https://docs.astral.sh/uv/)") }
+        voice_off { do fail(w, "voice is off; turn it on in Settings → Voice") }
+        mode_muted { do end_capture(w) }
+        [inherited("each in its own words")]
+        mode_not_on, mode_paused, on_another_device { do fail(w, "voice mode is not on in this workspace") }
+      }
+      set w.utterance = utterance
+      if busy {
+        set w.busy = yes
+        do end_capture(w)
+      }
+    }
+  }
+
+  block reopen(w: VoiceWindow) {
+    ask Microphone.close()
+    let seen = Heard.seen
+    set w.last_audio = now
+    ask Microphone.open(w.conversing and seen != none and seen.cancel_echo) {
+      opened goes on
+      failed(why) { do fail(w, why) }
+    }
+  }
+
+  block finish(w: VoiceWindow, micEnded: Flag) "the user is done, or the microphone is" {
+    if w.active {
+      set w.active = no
+      set w.held_closed = w.conversing
+      ask Microphone.close()
+      let utterance = w.utterance
+      if utterance != none {
+        ask Voice.end(w.workspace, utterance, micEnded) [unbounded, once] {
+          done { change nothing }
+          [inherited("the panel shows the words of the refusal")]
+          unknown_utterance, failed { do fail(w, "recognizer stopped") }
+        }
+      }
+    }
+  }
+
+  block lost(w: VoiceWindow) "what was heard goes out" {
+    set w.start_failed = w.conversing and not w.heard_chunk
+    do finish(w, yes)
+  }
+
+  block cancel(w: VoiceWindow) {
+    set w.held_closed = w.conversing
+    set w.active = no
+    set w.visible = no
+    ask Microphone.close()
+    let utterance = w.utterance
+    if utterance != none {
+      ask Voice.cancel(w.workspace, utterance) [unbounded, once] {
+        done, unknown_utterance { change nothing }
+      }
+    }
+  }
+
+  block fail(w: VoiceWindow, why: Text) {
+    set w.failure = why
+    set w.held_closed = w.conversing
+    set w.start_failed = w.conversing
+    do end_capture(w)
+  }
+
+  block mode_key(w: VoiceWindow) "⌥Space of the voice mode outside a composer" {
+    let seen = Heard.seen
+    if seen != none and not seen.paused {
+      if seen.muted and seen.state != speaking {
+        ask Conversation.conversation_mic(muted = no) [unbounded, once]
+      } else if seen.state = speaking {
+        do stop_speech()
+      } else if seen.state in (waiting, listening, asleep) { do begin(w, none) }
+    }
+  }
+
+  block stop_speech() {
+    let speech = Heard.speech
+    if speech != none {
+      ask Player.stop() {
+        stopped(position_ms) {
+          ask Speaking.spoken(speech, stopped = yes, positionMs = position_ms) [unbounded, once] {
+            done, not_found, on_another_device { change nothing }
+          }
+        }
+      }
+    }
+  }
+
+  policy utterance "the window reads an utterance again at each change of it" {
+    whenever Voice.voice.changed(workspace, utterance) happens {
+      let w = VoiceWindow of workspace
+      let mode = Heard.seen
+      if w != none and w.busy and mode != none and mode.mic { do begin(w, none) }
+      if w != none and w.utterance = utterance {
+        ask Voice.state(workspace, utterance) [unbounded, once] { done(state, text, terminal, send) goes on }
+        if state = confirm and not (w.phase = confirm) {
+          set w.answered = no
+          set w.confirm_shown = now
+          set w.visible = yes
+        }
+        set w.sends = send
+        set w.phase = state
+        set w.ended_at = now if terminal
+        let target = w.target
+        if state = done and target != none and text != none {
+          [open("the text goes into that composer, and is sent when `send`: MacWindow has no command for it")]
+          set w.visible = no
+        }
+        let goes_on = state in (loading, listening) or (w.conversing and state = sending)
+        do end_capture(w) if w.active and not goes_on
+      }
+    }
+  }
+
+  policy mode "the window that owns the voice mode follows it" {
+    whenever Conversation.voice.conversation_changed(workspace) happens {
+      ask Conversation.conversation() [unbounded, once] { done(seen) goes on }
+      let before = Heard.seen
+      let had = Heard.workspace
+      let mine = seen.on and seen.owner = mac and a VoiceWindow of seen.workspace exists
+      set Heard.seen = seen
+      set Heard.workspace = if mine then seen.workspace else none
+      for each other in VoiceWindow where conversing and active and other.workspace != Heard.workspace {
+        do end_capture(other)
+      }
+      let w = VoiceWindow of Heard.workspace
+      if w = none {
+        ask Player.stop() { stopped(position_ms) { change nothing } }
+      } else {
+        if not seen.mic or before = none or before.state != seen.state {
+          do let_go(w)
+        } else if seen.utterance = none and not w.start_failed { set w.held_closed = no }
+        if had != w.workspace {
+          ask Conversation.conversation_active(Front.app_active) [unbounded, once]
+          do tell_devices()
+        }
+        do follow(w, before, seen)
+      }
+    }
+  }
+
+  block let_go(w: VoiceWindow) "the mode may open the microphone again" {
+    set w.held_closed = no
+    set w.start_failed = no
+    set w.busy = no
+  }
+
+  block follow(w: VoiceWindow, before: Conversation.Seen?, seen: Conversation.Seen) {
+    if seen.paused {
+      ask Player.stop() { stopped(position_ms) { change nothing } }
+      set Heard.speech = none
+      if w.active and w.conversing { do end_capture(w) }
+    } else {
+      if before != none and before.on and seen.state != speaking { do ring(before, seen) }
+      do follow_speech(seen.speech, seen.state = speaking, seen.hold)
+      let closed = w.held_closed or w.busy or w.confirms
+      if seen.mic and not w.active and not closed {
+        do begin(w, none)
+      } else if not seen.mic and w.active and w.conversing and seen.state != sending { do end_capture(w) }
+    }
+  }
+
+  block end_capture(w: VoiceWindow) "the microphone closes and nothing is sent" {
+    set w.active = no
+    ask Microphone.close()
+  }
+
+  block ring(before: Conversation.Seen, seen: Conversation.Seen) "a sound for what is new" {
+    if seen.chime > before.chime { ask Player.ring(reply_ready) { done goes on } }
+    if seen.sent > before.sent { ask Player.ring(sent) { done goes on } }
+    if seen.state = asleep and before.state != asleep { ask Player.ring(asleep) { done goes on } }
+    if before.error = none and seen.error != none { ask Player.ring(error) { done goes on } }
+  }
+
+  [partial("the next chunks are read until `done`, as fast as the player takes them")]
+  block follow_speech(speech: SpeechId?, speaking: Flag, hold: Flag) {
+    if speaking and speech != none and speech != Heard.speech {
+      set Heard.speech = speech
+      set Heard.paused_speech = no
+      ask Speaking.speech(speech) [unbounded, once] {
+        done(pcm) goes on; not_found, on_another_device { change nothing }
+      }
+      ask Player.play(speech, pcm)
+    } else if speaking and hold and not Heard.paused_speech {
+      set Heard.paused_speech = yes
+      let playing = Heard.speech
+      if playing != none {
+        ask Player.hold() {
+          held(position_ms) {
+            ask Speaking.spoken(playing, positionMs = position_ms, held = yes) [unbounded, once]
+          }
+        }
+      }
+    } else if speaking and not hold and Heard.paused_speech {
+      set Heard.paused_speech = no
+      ask Player.resume()
+    } else if not speaking {
+      ask Player.stop() { stopped(position_ms) { change nothing } }
+    }
+  }
+
+  policy silence "the microphone gives nothing for 10 s: it is lost" {
+    every 1 second {
+      for each w in VoiceWindow where active and w.last_audio != none
+          and w.last_audio + 10 seconds <= now { do lost(w) }
+    }
+  }
+
+  policy hide "the panel goes 4 s after an utterance is done or cancelled" {
+    every 1 second {
+      for each w in VoiceWindow where visible and w.phase != error and w.ended_at != none
+          and w.ended_at + 4 seconds <= now { set w.visible = no }
+    }
+  }
+
+  key "⌥Space" -> press
+  key "⌥⇧Space" -> voice_mode
+  key "⌘D" -> mute
+  key "⌥⇧M" -> mute
+  key "⌥⇧Q" -> text_only
+  key "Esc" -> escape
+
+  memory voice_front stores Front
+  memory voice_windows stores VoiceWindow
+  memory voice_heard stores Heard
+}

@@ -1,0 +1,176 @@
+[partial("`session`, `process`, `plugin`, `bus`, `ui`, `slot status`, `version`, `debug` and the rest of"
+    "`workspace`: each one call to the core")]
+[partial("`cm agent …` and `cm open file:line`: a `command run` of the agents or the editor plugin")]
+[partial("how answers are printed, `--json`, and the ui tools of test mode")]
+module Cli "`clubmate` and `cm` in a terminal: each word is a call to the core" in clients {
+  code at "internal/cli", "cmd/clubmate"
+
+  record Shell "what the terminal tells every call" [one] {
+    workspace: WorkspaceId? = unstated "`$CLUBMATE_WORKSPACE_ID`"
+    own_session: AnySessionId? = unstated "the agent's session, else the terminal's"
+    only_open: WorkspaceId? = unstated "the workspace that is open, when there is just one"
+    core_up: Flag = unstated "the core answers on its socket"
+    test_mode: Flag = unstated "a core of a test run"
+  }
+
+  record Attach "`session attach`: a terminal shows a session of Clubmate" [one] {
+    session: TerminalId?
+    read: Count [default 0] "output already printed; after a lost connection it is not printed again"
+    exit_code: Count?
+  }
+
+  record Wait "what the Bash hook of an agent holds between two asks for a slot" [one] {
+    request: SlotRequestId?
+    failing_since: Time?
+  }
+
+  port Machine "this Mac, outside the core; a core silent for 15 seconds did not start" [unbounded, once] {
+    spawn_core(): answering | did_not_start
+    launch_app(workspace: WorkspaceId): told
+  }
+
+  command open_folders(folders: list of FolderPath [min 1]) "`clubmate <folder>…`" by user {
+    do ensure_core()
+    ask Workspaces.open(folders) [unbounded, once] {
+      done(id, created, clients) {
+        if clients = 0 and not Shell.test_mode {
+          ask Machine.launch_app(id)
+        }
+      }
+    }
+  }
+
+  [inherited("only `clubmate <folder>`, `cm open <folder>` and `core start` start the core")]
+  block ensure_core() {
+    if not Shell.core_up {
+      ask Machine.spawn_core() {
+        answering { change nothing }
+        did_not_start { reject core_did_not_start }
+      }
+    }
+  }
+
+  command core_status() by user, agent {
+    reject not_running unless Shell.core_up
+  }
+
+  command core_start() "one that runs already is fine" by user { do ensure_core() }
+
+  command core_stop() by user {
+    reject not_running unless Shell.core_up
+    ask Clients.shutdown() [within 20 seconds, once] {
+      no answer { reject still_running }
+    }
+  }
+
+  command run(id: CommandId, workspace: WorkspaceId?, args: Document?, as_agent: Flag [default no])
+      "`command run id key=value…`, values read by the command's schema" by user, agent {
+    let target = if workspace != none then workspace else Shell.workspace
+    ask Commands.run(id, target, args, as_agent, caller.session) [unbounded, once]
+  }
+
+  command notify(message: Text?, title: Text?, kind: Text [default "info"], workspace: WorkspaceId?,
+      session: AnySessionId?, quiet: Flag [default no],
+      piped: Text? = unstated "with the message `-`: stdin, at most 64 KiB") "`cm notify`" by user, agent {
+    let text = if message != none then message else piped
+    let target = if workspace != none then workspace
+      else if Shell.workspace != none then Shell.workspace
+      else Shell.only_open
+    if text = none or text = "" or target = none {
+      [inherited("`--quiet` is for hooks: a hook must not fail its agent when Clubmate is away")]
+      reject nothing_to_post unless quiet
+    } else {
+      do post(target, text, title, kind, session, quiet)
+    }
+  }
+
+  [partial("a message over 1000 characters and a title over 120 are cut")]
+  block post(target: WorkspaceId, text: Text, title: Text?, kind: Text, session: AnySessionId?,
+      quiet: Flag) {
+    let own = if target = Shell.workspace then Shell.own_session else none
+    let from = if session != none then session else own
+    ask Notify.post(target, text, title, kind, from, none, no, no, none) [within 5 seconds, once] {
+      rate_limited { reject rate_limited unless quiet }
+      no answer { reject no_core unless quiet }
+    }
+  }
+
+  [partial("one path that is no folder stops all; a folder the workspace has already is skipped and named")]
+  command add_folders(folders: list of FolderPath [min 1], workspace: WorkspaceId?)
+      "`cm add`" by user, agent {
+    let target = if workspace != none then workspace else Shell.workspace
+    reject no_workspace if target = none
+    for each f in folders {
+      ask Workspaces.add_folder(target, f) [unbounded, once]
+    }
+  }
+
+  command remove_workspace(workspace: WorkspaceId, confirmed: Flag [default no]) "`--yes`" by user {
+    reject confirm_needed unless confirmed
+    ask Workspaces.delete(workspace) [unbounded, once]
+  }
+
+  [partial("a session that ended already: its exit code comes at once; the core need not be up")]
+  command attach(session: TerminalId) by user {
+    set Attach.session = session
+    set Attach.read = 0
+    ask SessionHost.attach(session) [within 2 seconds, once] {
+      known { change nothing }
+      no answer { reject lost }
+    }
+  }
+
+  command keys(text: Text) "what the user types goes to the session" by user {
+    reject detached if Attach.session = none
+    ask SessionHost.type(text) [unbounded, once]
+  }
+
+  command resized(cols: Count, rows: Count) "the terminal window changed its size" by os {
+    ask SessionHost.resize(cols, rows) [unbounded, once]
+  }
+
+  command disconnected() "the connection to the host broke: it attaches again, one time" by os {
+    reject detached if Attach.session = none
+    ask SessionHost.attach(Attach.session) [within 2 seconds, once] {
+      known { change nothing }
+      no answer { reject lost }
+    }
+  }
+
+  command ended(code: Count) "the program of the session left" by os {
+    set Attach.exit_code = code
+    set Attach.session = none
+  }
+
+  command slot_hook(call: ToolCallId?, command: Text, cwd: Text?)
+      "`slot hook`, before each Bash call of an agent: it holds the call until a slot is free" by agent {
+    ask Slots.slot_acquire(call, command, cwd, Wait.request) [within 40 seconds, once] {
+      done(state, asked) {
+        set Wait.failing_since = none
+        set Wait.request = none
+        if state = wait { set Wait.request = asked }
+        if state = denied { reject denied }
+      }
+      no answer {
+        if Wait.failing_since = none { set Wait.failing_since = now }
+      }
+    }
+  }
+
+  [inherited("after 30 s of errors the hook lets the call run: a broken plugin must not stop agents")]
+  policy hooks {
+    every 1 second {
+      if Wait.failing_since != none and Wait.failing_since < now - 30 seconds {
+        set Wait.request = none
+        set Wait.failing_since = none
+      }
+    }
+  }
+
+  [partial("the core collects them; with no core the CLI zips the logs itself and says so")]
+  command diagnostics() "`cm diagnostics`: a zip for a bug report" by user, agent {}
+
+  memory shell stores Shell
+  memory attached stores Attach
+  memory waiting stores Wait
+}

@@ -1,0 +1,169 @@
+[partial("the zip: at most 25 MiB, its entries checked, names that a tool would obey get a `_` in front")]
+[partial("the signature that every report carries, made with the key of this install")]
+module Reports "reports of bugs: this Mac sends its own, and the developer's Mac fetches all" in plugins {
+  code at "plugins/remote", "pkg/report"
+  docs at "docs/remote.md" section "Problem reports"
+  docs at "docs/reports.md"
+
+  value InstallKey { key: SigningKey }
+  value Filed { id: ReportId }
+  value Got "`summary` is marked as data, not orders; so is `text` when not `trusted`" {
+    id: ReportId
+    received: Time
+    trusted: Flag "the relay token was made by the owner"
+    mac: MacId?
+    key: SigningKey
+    path: FolderPath
+    text: Text
+    summary: Text?
+  }
+  value Refused { id: ReportId; why: Text }
+  value Fetched {
+    reports: list of Got
+    unsafe: list of Refused "only those of this call; the code calls it `rejected`"
+  }
+  value PhoneFile { name: Text; data: Document }
+
+  record Install [one] { key: SigningKey? }
+
+  record Inbox "the relay whose reports this Mac takes" [one] {
+    url: WebAddress?
+    token: RelayToken? [not sent]
+    after: ReportId? "the last one taken"
+  }
+
+  record Report "one that was taken; its folder stays when it is done" {
+    id: ReportId [key]
+    received: Time
+    trusted: Flag
+    mac: MacId?
+    key: SigningKey
+    path: FolderPath
+    text: Text
+    summary: Text?
+    handled: Flag [default no] "somebody marked it done"
+  }
+
+  record Rejected "its zip is unsafe: only what the relay says of it was kept" {
+    id: ReportId [key]
+    why: Text
+    at: Time
+  }
+
+  port Disk [unbounded, once] {
+    read(path: FilePath): zip(bundle: Document, text: Text,
+      bytes: Count) | not_absolute | too_large | unreadable
+    unpack(id: ReportId,
+      bundle: Document): at(path: FolderPath) | unsafe(why: Text) | failed(why: Text) [not undone]
+  }
+
+  command install_key(): InstallKey "RelayAccount: the key that names this install; made at the first use" {
+    let key = if Install.key = none then new SigningKey else Install.key
+    set Install.key = key
+    return key = key
+  }
+
+  command report_upload(path: FilePath): Filed "Upload problem report" by user {
+    ask Disk.read(path) {
+      zip(bundle, text, bytes) goes on
+      not_absolute { reject invalid with "report path must be absolute" }
+      too_large { reject too_large with "report is over 25 MiB" }
+      unreadable { reject not_found }
+    }
+    let key = if Install.key = none then new SigningKey else Install.key
+    set Install.key = key
+    commit
+    [inherited("the core masked it: before the zip is made each text and file goes through"
+        "`secrets.mask-text` and `secrets.mask-file`, and a file that cannot be masked stays out")]
+    [inherited("with no relay set it goes to the default one with no token")]
+    ask RelayAccount.target() { done(token) goes on }
+    ask PushRelay.file_report(key, token, text, bundle = bundle,
+      bytes = bytes) [within 2 minutes, once] {
+      done(id) { return id = id }
+      banned { reject banned with "this Mac is blocked from sending reports" }
+      too_many { reject too_many with "too many reports, try again later" }
+      full { reject full with "the report server is full" }
+      no answer { reject relay_unreachable }
+    }
+  }
+
+  [partial("a report written on a phone: runs once for each `request`, as Devices.run does; the core adds"
+    "what it knows of the Mac when `mac` is on, makes the zip and runs report_upload")]
+  command report(
+    token: DeviceToken,
+    request: PhoneCallId,
+    text: Text,
+    app: Text,
+    mac: Flag,
+    files: list of PhoneFile
+  ) by clubmate {}
+
+  command set_report_inbox(url: WebAddress? "empty: no inbox",
+      token: RelayToken?) "Set report inbox" by user {
+    reject no_token if url != none and token = none
+    set Inbox.url = url
+    set Inbox.token = if url = none then none else token
+    set Inbox.after = none
+  }
+
+  [partial("goes on, 100 at a time, until the relay has no more")]
+  command reports_fetch(): Fetched "Fetch problem reports" by user, agent {
+    reject no_inbox if Inbox.url = none or Inbox.token = none
+    ask PushRelay.reports(Inbox.token, Inbox.after) [within 2 minutes, once] {
+      done(reports) goes on
+      not_found { reject refused }
+      no answer { reject relay_unreachable }
+    }
+    for each r in reports {
+      do take(r, Inbox.token)
+      set Inbox.after = r.id
+      commit
+    }
+    return reports = each(r in (Report where not report.handled): Got(id = r.id, received = r.received,
+      trusted = r.trusted, mac = r.mac, key = r.key, path = r.path, text = r.text, summary = r.summary)),
+      unsafe = each(r in (Rejected where at = now): Refused(id = r.id, why = r.why))
+  }
+
+  command reports_done(ids: list of ReportId) "Mark problem reports done" by user, agent {
+    for each id in ids {
+      reject unknown_report unless a Report of id exists
+      set (Report of id).handled = yes
+      commit
+    }
+  }
+
+  block take(r: PushRelay.Summary, token: RelayToken) "the relay's copy goes when this Mac has its own" {
+    do keep(r, token) if no Report of r.id exists and no Rejected of r.id exists
+    ask PushRelay.drop_report(token, r.id) [within 2 minutes, once] { no answer { reject relay_unreachable } }
+  }
+
+  block keep(r: PushRelay.Summary, token: RelayToken) {
+    ask PushRelay.bundle(token, r.id) [within 2 minutes, once] {
+      done(bundle) goes on
+      no answer { reject relay_unreachable }
+    }
+    ask Disk.unpack(r.id, bundle) {
+      at(path) goes on
+      unsafe(why) { create n: Rejected { id = r.id; why = why; at = now } }
+      failed(why) { reject failed with why }
+    }
+    create n: Report {
+      id = r.id
+      received = r.received
+      trusted = r.trusted
+      mac = r.mac
+      key = r.key
+      path = path
+      text = r.text
+      summary = r.summary
+    }
+  }
+
+  call "remote.{command}"
+  call "report" -> report
+
+  storage report_inbox stores Inbox
+  storage reports stores Report
+  storage rejected_reports stores Rejected
+  storage report_key stores Install
+}

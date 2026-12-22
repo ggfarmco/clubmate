@@ -1,0 +1,353 @@
+type TriggerId "tr_ and 16 hex digits": identifier like Text
+
+[partial("the screen, with its Run now, and what a graph run draws from its triggers")]
+[partial("the chain of a run: which session, cron job or trigger led to its event")]
+[partial("the wording of notifications, and what the command of a run answered")]
+[partial("an event held for a session that is then deleted is dropped")]
+module Triggers "commands that run when an event happens" in plugins {
+  code at "plugins/triggers"
+  docs at "docs/triggers.md"
+
+  value Heard "an event of the bus" {
+    topic: Topic
+    seq: Seq
+    payload: Document?
+    emitter: SessionId?
+  }
+
+  value Held "an event that waits until the session it should prompt ends its turn" {
+    session: SessionId
+    heard: Heard
+  }
+
+  record Trigger "when an event like this happens in the workspace, run this command" {
+    id: TriggerId [key]
+    workspace: WorkspaceId
+    name: Text
+    maker: Maker
+    enabled: Flag [default yes]
+    on: Pattern "`agents.turn`, `event.*`, or several with commas"
+    match: Document? "a path into the payload and the value, or list of values, that must be there"
+    command: CommandId
+    args: Document? "`{{payload.<path>}}`, `{{topic}}` and `{{seq}}` are filled from the event"
+    copies: Flag = unstated "the args hold a `{{…}}`"
+    limit: Count [default 0, max 60] "runs a minute before it counts as a loop; 0 is 10"
+    allowed: Count = if limit = 0 then 10 else limit
+    parallel: Flag [default no] "a run may start while the one before still runs"
+    owner: SessionId? "the trigger runs as this session and ends with it"
+    graph_run: Text? "the graph run it is an edge of"
+    graph_title: Text?
+    failures: Count [default 0] "in a row"
+    last_error: Text?
+    runs: list of PastRun [max 100]
+    pauses: list of PausedSpan
+    running: Count [default 0] "kept in memory only, as the two below"
+    started: list of Time "the runs of the last minute"
+    held: Held?
+  }
+
+  event triggers.ready {}
+
+  [decided by agent("nothing outside is asked: the plugin itself reads topics, payloads and args, and no"
+      "expression does")]
+  port Reader "looks into topics and documents" [unbounded, once] {
+    fits(on: Pattern, match: Document?, heard: Heard): fits | apart
+    fill(args: Document?, heard: Heard): filled(args: Document) | missing(why: Text)
+  }
+
+  port GraphNodes "the command agents.graph-show" [unbounded, once] {
+    plays(session: SessionId, run: GraphRunId, node: GraphNodeId): yes | no
+  }
+
+  [partial("starts an agent session that asks the user what should happen when, and adds it")]
+  command new() by user {}
+
+  command add(
+    workspace: WorkspaceId,
+    name: Text,
+    on: Pattern,
+    match: Document?,
+    command: CommandId,
+    args: Document?,
+    limit: Count [default 0],
+    parallel: Flag [default no],
+    owner: Text [default "self"] "`none`: the trigger outlives the session that adds it",
+    run: Text? "only a graph run may say it",
+    runTitle: Text?
+  ): Trigger by user, agent, plugin {
+    reject invalid if name = "" or on = "*"
+    do check(command, args)
+    let mine = caller.session
+    let by_graph = caller.plugin = PluginId("agents")
+    create trigger: Trigger {
+      id = new TriggerId
+      workspace = workspace
+      name = name
+      on = on
+      match = match
+      command = command
+      args = args
+      limit = limit
+      parallel = parallel
+      owner = if owner = "none" then none else mine
+      maker = Maker(session = mine, plugin = if by_graph
+        or mine != none then none else caller.plugin)
+      graph_run = if by_graph then run else none
+      graph_title = if by_graph then runTitle else none
+      runs = ()
+      pauses = ()
+      started = ()
+    }
+  }
+
+  [partial("answers the triggers of the workspace by name, without their runs")]
+  command list(workspace: WorkspaceId) by user, agent, plugin {}
+
+  command show(workspace: WorkspaceId, trigger: Trigger): Trigger by user, agent, plugin {
+    reject not_found if trigger.workspace != workspace
+  }
+
+  command update(
+    workspace: WorkspaceId,
+    trigger: Trigger,
+    name: Text?,
+    on: Pattern?,
+    match: Document? "an empty one drops the filter",
+    command: CommandId?,
+    args: Document?,
+    limit: Count?,
+    parallel: Flag?
+  ): Trigger by user, agent, plugin {
+    do allowed(workspace, trigger)
+    reject invalid if on = "*"
+    set trigger.name = name if name != none
+    set trigger.on = on if on != none
+    set trigger.match = match if match != none
+    set trigger.command = command if command != none
+    set trigger.args = args if args != none
+    do check(trigger.command, trigger.args) if command != none or args != none
+    set trigger.limit = limit if limit != none
+    set trigger.parallel = parallel if parallel != none
+  }
+
+  command pause(workspace: WorkspaceId, trigger: Trigger): Trigger by user, agent, plugin {
+    do allowed(workspace, trigger)
+    if trigger.enabled {
+      set trigger.enabled = no
+      add PausedSpan(from = now) to trigger.pauses
+    }
+  }
+
+  command resume(workspace: WorkspaceId, trigger: Trigger): Trigger by user, agent, plugin {
+    do allowed(workspace, trigger)
+    set trigger.enabled = yes
+    set trigger.failures = 0
+    set trigger.last_error = none
+    for each p in trigger.pauses where to = none {
+      remove p from trigger.pauses
+      add PausedSpan(from = p.from, to = now, reason = p.reason) to trigger.pauses
+    }
+  }
+
+  command delete(workspace: WorkspaceId, trigger: Trigger) by user, agent, plugin {
+    do allowed(workspace, trigger)
+    remove Trigger of trigger.id
+  }
+
+  [partial("answers the topic and the seq of the event")]
+  command emit(
+    workspace: WorkspaceId,
+    name: Text,
+    payload: Document?,
+    cronJob: CronJobId?,
+    topic: Topic = unstated "`event.` and the name",
+    stamped: Document = unstated "the payload with `workspace`, `by` and `cronJob` as this plugin knows them",
+    graph_name: Flag = unstated "the name begins with `graph.`",
+    graph_run: GraphRunId? = unstated "of a name `graph.<run>.<node>`: a node of a graph says how it ended",
+    node: GraphNodeId? = unstated "of the same name",
+    word: Text = unstated "`outcome` of the payload"
+  ) "an event other triggers and graphs wait for" by user, agent, plugin {
+    reject invalid if name = ""
+    reject only_cron if cronJob != none and caller.plugin != PluginId("cron")
+    let reports = caller.session != none and graph_name
+    if reports {
+      reject not_the_reporter if graph_run = none or node = none
+      ask GraphNodes.plays(caller.session, graph_run, node) {
+        yes goes on
+        no { reject not_the_reporter }
+      }
+    }
+    ask Bus.publish(topic, stamped) [unbounded, once]
+    if reports and graph_run != none and node != none {
+      ask GraphRuns.reported(graph_run, node, caller.session, word) [unbounded, once] {
+        done, not_found { change nothing }
+      }
+    }
+  }
+
+  [inherited("an event from before the plugin started, or from while it was down, fires nothing")]
+  command hear(
+    topic: Topic,
+    seq: Seq,
+    source: Text,
+    payload: Document?,
+    genuine: Flag = unstated "the source owns the topic: `plugin:git` owns git.*, `core` owns workspace.*",
+    place: WorkspaceId? = unstated "the workspace the payload names",
+    emitter: SessionId? = unstated "`by` of an event.* topic",
+    turn_of: SessionId? = unstated "the session an `agents.turn` is about: its turn ended, or it waits for an answer"
+  ) "the core sends every event of the bus" by clubmate {
+    ignore unless genuine
+    do release(turn_of) if turn_of != none
+    let heard = Heard(topic = topic, seq = seq, payload = payload, emitter = emitter)
+    for each trigger in Trigger where trigger.enabled and trigger.workspace = place {
+      ask Reader.fits(trigger.on, trigger.match, heard) {
+        fits { do admit(trigger, heard, no) }
+        apart { change nothing }
+      }
+    }
+  }
+
+  block release(session: SessionId)
+      "the events held for it fire again; while it still works they are held once more" {
+    for each trigger in Trigger {
+      let held = trigger.held
+      if held != none and held.session = session and (trigger.running = 0 or not trigger.enabled) {
+        set trigger.held = none
+        do admit(trigger, held.heard, yes) if trigger.enabled
+      }
+    }
+  }
+
+  block allowed(workspace: WorkspaceId, trigger: Trigger) {
+    reject not_found if trigger.workspace != workspace
+    ask Automation.may_change(trigger.owner, trigger.maker)
+  }
+
+  block check(command: CommandId, args: Document?)
+      "never one of cron or triggers, so none feeds itself" {
+    ask Automation.target(command, args) { done(own) goes on }
+    reject cannot_be_run_by_a_trigger if own
+  }
+
+  block admit(trigger: Trigger, heard: Heard, again: Flag) "one run at a time, and no loops" {
+    for each at in trigger.started { remove at from trigger.started if at + 1 minute <= now }
+    if trigger.running > 0 and not trigger.parallel {
+      do skipped(trigger, heard, "previous run still running")
+    } else if count(trigger.started) >= trigger.allowed {
+      set trigger.started = ()
+      do switch_off(trigger, "paused to stop a loop")
+      do failed(trigger, heard, "paused to stop a loop")
+    } else {
+      add now to trigger.started
+      do fire(trigger, heard, again)
+    }
+  }
+
+  block fire(trigger: Trigger, heard: Heard, again: Flag) {
+    set trigger.running = trigger.running + 1
+    commit
+    let copied_from = if trigger.copies then heard.emitter else none
+    ask Automation.guard_event(trigger.workspace, trigger.owner, copied_from) {
+      owner_gone { do skipped(trigger, heard, "owner gone") }
+      owner_unknown { do skipped(trigger, heard, "owner unknown") }
+      stranger { do skipped(trigger, heard, "emitted by another agent session") }
+      done { do send(trigger, heard, again) }
+    }
+    set trigger.running = trigger.running - 1
+  }
+
+  block send(trigger: Trigger, heard: Heard, again: Flag)
+      "an event for a busy session waits for its turn to end" {
+    ask Reader.fill(trigger.args, heard) {
+      filled(args) goes on
+      missing(why) { do failed(trigger, heard, why) }
+    }
+    ask Automation.run(trigger.workspace, trigger.command, args, trigger.owner) {
+      done(end, reason, busy) goes on
+    }
+    [inherited("a session that ended its turn by now gets the event at once")]
+    set trigger.held = Held(session = busy, heard = heard) if busy != none
+    if not again or busy = none {
+      do record(trigger,
+        PastRun(at = now, end = end, reason = reason, topic = heard.topic, seq = heard.seq))
+    }
+  }
+
+  block skipped(trigger: Trigger, heard: Heard, reason: Text) {
+    do record(trigger,
+      PastRun(at = now, end = skipped, reason = reason, topic = heard.topic, seq = heard.seq))
+  }
+
+  block failed(trigger: Trigger, heard: Heard, why: Text) {
+    do record(trigger,
+      PastRun(at = now, end = error, reason = why, topic = heard.topic, seq = heard.seq))
+  }
+
+  block record(trigger: Trigger, run: PastRun)
+      "three errors in a row pause it; a skipped run is no error" {
+    for each old in first 1 of trigger.runs {
+      remove old from trigger.runs if count(trigger.runs) = 100
+    }
+    add run to trigger.runs
+    if run.end = ok {
+      set trigger.failures = 0
+      set trigger.last_error = none
+    }
+    if run.end = error {
+      set trigger.failures = trigger.failures + 1
+      set trigger.last_error = run.reason
+      if trigger.failures >= 3 {
+        do switch_off(trigger, run.reason) if trigger.enabled
+      } else if trigger.owner = none and trigger.graph_run = none and run.reason != "paused to stop a loop" {
+        ask Automation.tell(trigger.workspace, trigger.name, "Trigger failed", "stuck")
+      }
+    }
+  }
+
+  block switch_off(trigger: Trigger, why: Text?) {
+    set trigger.enabled = no
+    add PausedSpan(from = now, reason = why) to trigger.pauses
+    ask Automation.tell(trigger.workspace, "Trigger paused", trigger.name, "stuck")
+  }
+
+  [partial("all owners are looked at again when the agents plugin starts")]
+  policy ends "a trigger goes with its workspace and with its owner" {
+    whenever TriggersPlugin starts {
+      for each trigger in Trigger {
+        set trigger.running = 0
+        set trigger.started = ()
+        set trigger.held = none
+        ask Workspaces.require(trigger.workspace) [unbounded, once] {
+          done goes on
+          not_found { remove Trigger of trigger.id }
+        }
+        ask Automation.guard(trigger.workspace, trigger.owner) {
+          owner_gone { remove Trigger of trigger.id }
+          done, owner_unknown { change nothing }
+        }
+      }
+      emit triggers.ready()
+    }
+    whenever Agents.agents.changed(session) happens {
+      for each trigger in Trigger where owner = session {
+        ask Automation.guard(trigger.workspace, session) {
+          owner_gone { remove Trigger of trigger.id }
+          done, owner_unknown { change nothing }
+        }
+      }
+    }
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each trigger in Trigger where trigger.workspace = workspace {
+        remove Trigger of trigger.id
+      }
+    }
+  }
+
+  call "bus.event" -> hear as clubmate
+  call "triggers.{command}"
+  storage triggers stores Trigger {
+    runs: list of PastRun
+    pauses: list of PausedSpan
+    started: list of Time
+  }
+}

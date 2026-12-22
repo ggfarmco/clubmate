@@ -1,0 +1,157 @@
+type EntryId "one entry of a card's thread": identifier like Text
+
+[partial("the review window itself, and the links of an entry to its run and its step")]
+module Threads "the thread of a card: moves, posts, verdicts, marks and sent reviews" in plugins {
+  code at "plugins/factory/thread.go", "plugins/factory/timeline.go", "plugins/factory/review_send.go"
+  docs at "docs/factory.md" section "Threads"
+
+  value EntryKind: move | post | verdict | mark | retro
+  value ReviewMode: send_back | post
+  value Comment { file: Text; line: Count?; text: Text }
+  value Mention "an @role or an @agent of the board in a post, never the one who posts" {
+    agent: TeamAgentId? "the agent that fills the role"
+    step: StepId? "the first step of the role on the route"
+  }
+  value Listed { entries: list of EntryId; more: Flag }
+  value Posted { entry: EntryId }
+  value Sent { moved: Flag }
+  value Brief { text: Text }
+
+  record Entry {
+    id: EntryId [key]
+    card: CardId
+    at: Time
+    by: SessionId? "none: the user, or the Factory itself"
+    kind: EntryKind
+    text: Text
+    source: StepId? "a move: from this step"
+    target: StepId? "a move: to this step"
+  }
+
+  [partial("the card, its next steps and rounds, the gate conditions, the agent's notes, the wiki pages and"
+      "the end of the thread")]
+  command brief(card: CardId, step: StepId, words: Text = unstated "the step's prompt"): Brief {
+    return text = words
+  }
+
+  command thread(card: CardId, since: EntryId?): Listed
+      "Read a card thread: the oldest 200 entries, or the 200 after one entry" by user, agent {
+    let from = Entry of since
+    reject not_found if since != none and from = none
+    let later = count(e in Entry: e.card = card and (from = none or e.at > from.at))
+    return entries = each(e in first 200 of ((Entry where entry.card = card
+            and (from = none or entry.at > from.at)) sorted by at): e.id),
+        more = later > 200
+  }
+
+  [partial("a post for an agent that is busy or at its usage limit is held and delivered later; the answer also"
+      "says who was woken, who was held and that the cap is reached")]
+  command thread_post(card: CardId, text: Text [max 4000], quiet: Flag [default no],
+      mentions: list of Mention = unstated "each @role and @agent of the board in the text"): Posted
+          "Post to a card thread: only the agents that the text names with an @ are"
+              "woken" by user, agent, plugin {
+    reject invalid if text = ""
+    reject forbidden unless caller.plugin = none or caller.plugin = PluginId("editor-nvim")
+        or caller.plugin = PluginId("remote")
+    reject user_only if quiet and caller.session != none
+    let fresh = new EntryId
+    do add_entry(fresh, card, post, text)
+    if caller.session != none { ask CardGates.resume(card) }
+    if not quiet {
+      for each m in mentions { do wake(card, m, text) }
+    }
+    return entry = fresh
+  }
+
+  block wake(card: CardId, mention: Mention, text: Text)
+      "a session from outside the card wakes agents of it only so many times; its post stays" {
+    if caller.session != none {
+      ask StepRuns.works_on(caller.session, card) {
+        done { do wake_one(card, mention, text) }
+        forbidden {
+          ask Cards.outside_wake(card) {
+            done { do wake_one(card, mention, text) }
+            cap_reached { change nothing }
+          }
+        }
+      }
+    } else {
+      do wake_one(card, mention, text)
+    }
+  }
+
+  block wake_one(card: CardId, mention: Mention, text: Text) {
+    ask StepRuns.wake(card, mention.agent, mention.step, text) {
+      done, busy, not_allowed, gate_waits, unknown_run, unavailable { change nothing }
+    }
+  }
+
+  block add_entry(id: EntryId, card: CardId, kind: EntryKind, text: Text) {
+    if no Entry of id exists {
+      create added: Entry { id = id; card = card; at = now; by = caller.session; kind = kind; text = text }
+    }
+  }
+
+  command note(card: CardId, text: Text) "what a step's session says at its end" {
+    do add_entry(new EntryId, card, post, text)
+  }
+
+  command mark(card: CardId, text: Text) "what the Factory did, written for the reader" {
+    do add_entry(new EntryId, card, mark, text)
+  }
+
+  command retro_line(card: CardId, text: Text) { do add_entry(new EntryId, card, retro, text) }
+
+  command verdict_entry(card: CardId, text: Text) {
+    do add_entry(new EntryId, card, verdict, text)
+  }
+
+  command moved(card: CardId, source: StepId, target: StepId, why: Text?) {
+    create added: Entry {
+      id = new EntryId; card = card; at = now; by = caller.session; kind = move
+      text = if why != none then why else ""; source = source; target = target
+    }
+  }
+
+  [partial("the review also gets the steps the card can be sent back to")]
+  command review_open(workspace: WorkspaceId, card: CardId)
+      "Open review: the card's worktree against the base of its board" by user {
+    ask Cards.read(card) {
+      done(board) goes on
+    }
+    ask Boards.read(board) {
+      done(base) goes on
+    }
+    ask Executor.tree(card) {
+      done(path) goes on
+    }
+    reject no_worktree if path = none
+    ask Nvim.diffview(workspace, path, base = if base != none then Text(base) else "main",
+        card = card) [within 8 seconds, once] {
+      done { change nothing }
+      no answer { reject unavailable }
+    }
+  }
+
+  command review_send(card: CardId, mode: ReviewMode, step: StepId?, comments: list of Comment,
+      text: Text = unstated "one post: each comment with its file and line"): Sent
+          "Send a review: one post, and for send_back the card goes back too" by user, plugin {
+    reject forbidden unless caller.plugin = none or caller.plugin = PluginId("editor-nvim")
+        or caller.plugin = PluginId("remote")
+    reject invalid if mode = send_back and step = none
+    reject invalid if count(comments) = 0 or any(c in comments: c.file = "" or c.text = "")
+    do add_entry(new EntryId, card, post, text)
+    ask Cards.read(card) {
+      done(before = step) goes on
+    }
+    if mode = send_back and step != none { ask CardGates.send_back(card, step) }
+    ask Cards.read(card) {
+      done(after = step) goes on
+    }
+    return moved = before != after
+  }
+
+  call "factory.{command}"
+
+  storage factory_entries stores Entry
+}

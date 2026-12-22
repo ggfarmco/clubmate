@@ -1,0 +1,373 @@
+[partial("posts held for an agent that is busy or at its limit; a started step that moves to the agent's"
+    "fallback model when the limit of its runtime lasts more than 15 minutes; the marks of an install and of"
+    "a fallback model; a card left at work that nothing works on is queued again by the next pull")]
+module StepRuns "the pull of cards: which agent runs which step, and what becomes of the run" in plugins {
+  code at "plugins/factory/pull.go", "plugins/factory/step.go", "plugins/factory/route.go",
+      "plugins/factory/runroute.go"
+  docs at "docs/factory.md" section "Pull loop"
+
+  value Ended "where the card stands now: on the same step while a gate waits" {
+    step: StepId
+    status: CardState
+  }
+  value Ran { run: RunId? }
+  value LastCard { card: CardId? }
+
+  record Claim "the one run that holds a card's step" {
+    card: CardId [key]
+    run: RunId
+    step: StepId
+    agent: TeamAgentId? "none: a model that no team agent is"
+    runtime: Agents.AgentKind
+    model: Text?
+    effort: Text?
+    tries: Count [default 1] "how many runs the step has had"
+    started: Flag [default no]
+    fails: Count [default 0] "starts of this run that failed"
+  }
+
+  record Past "who ended a step of a card, or landed it; one per card and step" {
+    run: RunId [key]
+    card: CardId
+    step: StepId
+    agent: TeamAgentId?
+    runtime: Agents.AgentKind
+    at: Time
+    ended: Flag [default no] "its session is closed; until then the agent can go on in it"
+  }
+
+  event claim.freed "inside the Factory: an agent may take its next card" { card: CardId }
+  event step.wanted "inside the Factory: this card is looked at in its turn" { card: CardId }
+
+  command holds(card: CardId, session: SessionId) "refused unless the session holds the card's step" {
+    ask Executor.run_of(session) {
+      done(run) goes on
+    }
+    reject forbidden unless any(c in Claim: c.card = card and c.run = run)
+  }
+
+  command runs_as(session: SessionId, agent: TeamAgentId)
+      "refused unless the session runs, or ran, a step or a retro of the agent" {
+    ask Executor.run_of(session) {
+      done(run) goes on
+    }
+    reject forbidden if run = none
+    if not any(c in Claim: c.run = run and c.agent = agent) and not any(p in Past: p.run = run
+        and p.agent = agent) {
+      ask Retros.is_retro_of(run, agent)
+    }
+  }
+
+  command works_on(session: SessionId, card: CardId) "refused unless the session is a run of the card" {
+    ask Executor.run_of(session) {
+      done(run, its_card = card) goes on
+    }
+    reject forbidden if run = none or its_card = none or its_card != card
+  }
+
+  command agent_in_use(agent: TeamAgentId) "refused while the agent holds a step" {
+    reject in_use if any(c in Claim: c.agent = agent)
+  }
+
+  command code_run(card: CardId, steps: list of StepId): Ran
+      "the last run of one of these steps whose session is still open" {
+    let open = first(p in Past: p.card = card and p.step in steps and not p.ended
+      and not any(q in Past: q.card = card and q.step in steps and not q.ended and q.at > p.at))
+    return run = open.run
+  }
+
+  command last_card(agent: TeamAgentId): LastCard
+      "of the cards the agent works or worked on, the one that changed last" {
+    ask Cards.latest(each(c in Claim where claim.agent = agent: c.card),
+        each(p in Past where past.agent = agent: p.card)) {
+      done(card) goes on
+    }
+    return card = card
+  }
+
+  command release(card: CardId) "the step's run no longer holds the card, and has not ended the step" {
+    do free(card)
+  }
+
+  command show_last(card: CardId) "the session of the last run opens on the Mac, when there is one" {
+    let claim = Claim of card
+    let last = first(p in Past: p.card = card and not any(q in Past: q.card = card and q.at > p.at))
+    let run = if claim != none then claim.run else if last != none then last.run else none
+    if run != none {
+      ask Executor.show(run) { done, unknown_run, unavailable { change nothing } }
+    }
+  }
+
+  command tell(card: CardId, text: Text) "the run at work on the card gets a word, and the thread keeps it" {
+    let claim = Claim of card
+    if claim != none {
+      ask Threads.note(card, text)
+      ask Executor.deliver(claim.run, text) { done, unknown_run, unavailable { change nothing } }
+    }
+  }
+
+  command now_on(card: CardId, step: StepId) "a draft went to another board: its run goes with it" {
+    let claim = Claim of card
+    if claim != none { set claim.step = step }
+  }
+
+  block free(card: CardId) {
+    if a Claim of card exists {
+      remove Claim of card
+      emit claim.freed(card = card)
+    }
+  }
+
+  command keep(card: CardId, step: StepId, run: RunId, agent: TeamAgentId?, runtime: Agents.AgentKind) {
+    do remember(card, step, run, agent, runtime)
+  }
+
+  block remember(card: CardId, step: StepId, run: RunId, agent: TeamAgentId?,
+      runtime: Agents.AgentKind) {
+    for each key in each(p in Past where past.card = card and past.step = step: p.run) { remove Past of key }
+    if no Past of run exists {
+      create kept: Past {
+        run = run; card = card; step = step; agent = agent; runtime = runtime; at = now
+      }
+    }
+  }
+
+  command wake(card: CardId, agent: TeamAgentId?, step: StepId?, text: Text)
+      "a post names an agent: its open run gets the post, else a card that waits goes to its step" {
+    let claim = Claim of card
+    let before = first(p in Past: p.card = card and p.agent = agent and not p.ended)
+    if claim != none and agent != none and claim.agent = agent {
+      ask Executor.deliver(claim.run, text)
+    } else if agent != none and before != none {
+      ask Executor.deliver(before.run, text)
+    } else if claim = none and step != none {
+      ask Cards.read(card) {
+        done(at = step, status) goes on
+      }
+      reject busy unless status = queued
+      ask CardGates.advance(card, at, step)
+    }
+  }
+
+  command step_done(card: CardId, next: StepId, notes: Text [max 20000],
+      conditions: list of Text? [max 10]): Ended "End a card step: only the run that holds it" by agent {
+    let claim = Claim of card
+    reject no_claim if claim = none
+    ask Executor.run_of(caller.session) {
+      done(run) { reject forbidden unless claim.run = run }
+    }
+    if conditions != none { ask Cards.add_conditions(card, conditions) }
+    if notes != "" { ask Threads.note(card, notes) }
+    do remember(card, claim.step, claim.run, claim.agent, claim.runtime)
+    let from = claim.step
+    do free(card)
+    ask CardGates.advance(card, from, next)
+    ask Cards.read(card) {
+      done(step, status) goes on
+    }
+    return step = step, status = status
+  }
+
+  block pull_one(card: CardId) "start the step of one card that waits" {
+    ask Cards.read(card) {
+      done(board, step, status, draft) goes on
+    }
+    ignore unless status = queued or status = waits_for_limit
+    ignore if a Claim of card exists
+    ask Boards.read(board) {
+      done(workspace, repo, setup, live) goes on
+    }
+    ignore unless live or draft
+    let at_step = first(s in setup.steps: s.id = step)
+    ignore if at_step = none
+    let role = first(r in setup.roles: r.id = at_step.role)
+    ignore if role = none
+    if role.filler != none and role.filler.kind = human {
+      ignore unless status = queued
+      ask WayToMain.not_landing(card) { landing { ignore } }
+      ask Cards.set_status(card, asks_you, "the step is yours: do it, then move the card")
+    } else {
+      ask Team.takers(workspace, setup, role.id, step) {
+        done(takers) goes on
+      }
+      do give(card, at_step, repo, takers)
+    }
+  }
+
+  [partial("when no agent can start: with each one at a usage limit the card waits_for_limit until the last"
+      "limit ends, with one that needs a sign-in it says so, and when none of them can ever run it is"
+      "blocked; a role that nobody has leaves the card queued; an agent at its limit goes on with its"
+      "fallback model; one whose runtime must be installed first comes last")]
+  block give(card: CardId, step: BoardStep, repo: FolderPath?, takers: list of Team.Taker)
+      "first who did this step before, then who did the step it names, then the others" {
+    let before = first(p in Past: p.card = card and p.step = step.id and not p.ended)
+    let same = first(p in Past: p.card = card and p.step = step.same_agent_as)
+    if before != none {
+      for each t in takers where agent = before.agent { do try(card, step, repo, t) }
+    }
+    let same_is_busy = same != none and no Claim of card exists
+      and any(t in takers: t.agent = same.agent and count(c in Claim: c.agent = t.agent) >= t.at_once)
+    if same_is_busy { ask Cards.hold(card, "waits for the agent who did the step before") } else {
+      if same != none { for each t in takers where agent = same.agent { do try(card, step, repo, t) } }
+      for each t in takers { do try(card, step, repo, t) }
+    }
+  }
+
+  block try(card: CardId, step: BoardStep, repo: FolderPath?, taker: Team.Taker) {
+    if count(c in Claim: c.agent = taker.agent) < taker.at_once and no Claim of card exists {
+      ask Executor.state_of(taker.runtime, repo) {
+        done {
+          let open = first(p in Past: p.card = card and p.step = step.id and p.agent = taker.agent
+            and p.runtime = taker.runtime and not p.ended)
+          create claimed: Claim {
+            card = card; run = if open != none then open.run else new RunId; step = step.id
+            agent = taker.agent; runtime = taker.runtime; model = taker.model; effort = taker.effort
+          }
+          ask Cards.set_status(card, working)
+          do launch(claimed)
+        }
+        installs, sign_in, cannot_run, limited { change nothing }
+      }
+    }
+  }
+
+  block launch(claim: Claim)
+      "the first start of a step, its one repeat and a start that failed go the same way" {
+    ask Cards.read(claim.card) {
+      done(board, workspace, branch, number) goes on
+    }
+    ask Boards.read(board) {
+      done(repo, base, setup) goes on
+    }
+    let step = first(s in setup.steps: s.id = claim.step)
+    ignore if step = none
+    ask Threads.brief(claim.card, claim.step) {
+      done(text) goes on
+    }
+    let usual = if step.code then "feature" else "spike"
+    if a Past of claim.run exists {
+      ask Executor.deliver(claim.run, text) {
+        done { set claim.started = yes }
+        unknown_run, unavailable { do start_failed(claim) }
+      }
+    } else {
+      ask Executor.start(claim.run, workspace, claim.card, claim.runtime, claim.model, claim.effort,
+        kind = if step.kind != none then step.kind else usual, size = if step.code then "M" else "S",
+          title = "the card's number and the role", brief = text, repo = repo,
+          branch = if step.code then branch else none, base = base) {
+        done { set claim.started = yes }
+        not_started, not_made, no_base_worktree, unavailable { do start_failed(claim) }
+      }
+    }
+  }
+
+  block launch_again(card: CardId) {
+    let claim = Claim of card
+    if claim != none { do launch(claim) }
+  }
+
+  block start_failed(claim: Claim)
+      "tried again at the next 30 seconds; after three times the card is blocked" {
+    set claim.fails = claim.fails + 1
+    if claim.fails >= 3 { do broke(claim.card, "the step did not start") }
+  }
+
+  policy pull "at once after each change that lets a card start, and each 30 seconds" {
+    every 30 seconds {
+      for each key in each(c in Claim where not claim.started: c.card) { do launch_again(key) }
+      do look_at_all()
+    }
+    whenever Cards.card.queued(card) happens { do look_at_all() }
+    whenever claim.freed(card) happens { do look_at_all() }
+    whenever Boards.board.changed(board) happens { do look_at_all() }
+    whenever Executor.run.limit_over(card, run) happens { do look_at_all() }
+    whenever step.wanted(card) happens { do pull_one(card) }
+  }
+
+  block look_at_all() {
+    ask Cards.waiting_cards() {
+      done(cards) goes on
+    }
+    for each card in cards { emit step.wanted(card = card) }
+  }
+
+  policy follow "what a run tells changes its card" {
+    whenever Executor.run.asks(card, run, request, words) happens {
+      if card != none { do asked(card, run, request, words) }
+    }
+    whenever Executor.run.answered(card, run) happens {
+      ask CardGates.answered(run)
+      if card != none {
+        ask CardGates.no_question(card) {
+          done { do back_to_work(card, asks_you) }
+          asks_more { change nothing }
+        }
+      }
+    }
+    whenever Executor.run.limited(card, run, until) happens {
+      if card != none {
+        ask Cards.read(card) {
+          done(status) { ask Cards.set_status(card, waits_for_limit) if status = working }
+        }
+      }
+    }
+    whenever Executor.run.limit_over(card, run) happens {
+      if card != none { do back_to_work(card, waits_for_limit) }
+    }
+    whenever Executor.run.ended(card, run) happens {
+      for each p in Past where past.run = run { set p.ended = yes }
+      ask CardGates.drop_questions(run)
+      let claim = first(c in Claim: c.run = run)
+      if claim != none and claim.tries < 2 {
+        set claim.tries = claim.tries + 1
+        set claim.run = new RunId
+        set claim.started = no
+        ask Cards.set_status(claim.card, working)
+        do launch(claim)
+      } else if claim != none {
+        do broke(claim.card, "the step ended without a step result")
+      }
+    }
+    whenever Executor.run.failed(card, run, why) happens {
+      let claim = first(c in Claim: c.run = run)
+      if claim != none { do broke(claim.card, why) }
+    }
+  }
+
+  block asked(card: CardId, run: RunId, request: RequestId?, words: Text)
+      "a question of a run that does not hold the card leaves its state as it is" {
+    ask Cards.read(card) {
+      done(status) goes on
+    }
+    ignore if status in (done, wont_do)
+    let claim = Claim of card
+    let past = Past of run
+    let agent = if claim != none and claim.run = run then claim.agent else past.agent
+    ask CardGates.open_question(card, run, agent, request, words)
+    if status in (working, waits_for_limit, asks_you) and (claim = none or claim.run = run) {
+      ask Cards.set_status(card, asks_you, words)
+    }
+  }
+
+  block back_to_work(card: CardId, from: CardState) {
+    ask Cards.read(card) {
+      done(status) goes on
+    }
+    if status = from {
+      ask Cards.set_status(card, if a Claim of card exists or from = asks_you then working else queued)
+    }
+  }
+
+  block broke(card: CardId, why: Text) {
+    let claim = Claim of card
+    if claim != none { ask CardGates.drop_questions(claim.run) }
+    ask Cards.set_status(card, blocked, why = why)
+    ask Threads.mark(card, why)
+    do free(card)
+  }
+
+  call "factory.{command}"
+
+  storage factory_claims stores Claim
+  storage factory_past_runs stores Past
+}

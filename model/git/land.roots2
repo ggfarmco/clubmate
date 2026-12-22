@@ -1,0 +1,446 @@
+type TreeId "a git tree": identifier like Text
+type TestScriptSum "the hash of .clubmate/land-test.sh or land-check.sh": identifier like Text
+type TestName "the name of a failed test, read from the output": identifier like Text
+
+[partial("how the commit message wraps the reviewer's summary, and the neighbours note")]
+[partial("a second git_test for a tree that is tested now waits, and takes the pass of the first")]
+module GitLand "a change lands as one commit, after its tests and the gate" in plugins {
+  code at "plugins/git"
+  docs at "docs/git.md"
+
+  value LandMode: branch | index
+
+  value Place "the worktree a caller names" {
+    folder: FolderPath "the workspace folder"
+    repo: FolderPath "its main checkout"
+    worktree: FolderPath
+    branch: BranchName? "none when detached"
+    default_branch: BranchName
+    main_checkout: Flag
+  }
+
+  value Plan "what a landing would commit, read from git before anything is checked" {
+    target: FolderPath? "the worktree that has `into` checked out"
+    other_case: BranchName? "a branch that differs from `into` only in case"
+    source: BranchName? "none in mode index"
+    head: CommitId?
+    into: BranchName
+    old: CommitId "the tip of `into`"
+    tree: TreeId "what the commit would hold: `into` with the change on top"
+    tested: TreeId "what git_test runs on: the branch as committed, or what is staged"
+    empty: Flag "the change adds nothing to `into`"
+    conflicts: Text?
+  }
+
+  value Landed { into: BranchName }
+  value Tested { ran: Flag; cached: Flag; tree: TreeId?; note: Text? }
+  value TestRuns { runs: list of TestRunId }
+  value GateTree { path: FolderPath?; setup_untrusted: Flag }
+
+  record Receipt "a passing test run; a failure or a timeout is never stored" {
+    repo: FolderPath [key]
+    tree: TreeId [key]
+    script: TestScriptSum [key]
+    at: Time
+    fresh: Flag = at + 14 days > now
+  }
+
+  record Check "the result of land-check.sh for one tree; a timeout is not kept, and all go at 64" {
+    target: FolderPath [key]
+    tree: TreeId [key]
+    script: TestScriptSum [key]
+    failure: Text?
+  }
+
+  record Failure "how often a test failed on one tree; all go at 256" {
+    repo: FolderPath [key]
+    tree: TreeId [key]
+    test: TestName [key]
+    times: Count [default 1]
+  }
+
+  record Kept "a landed worktree an editor held open, to be removed later" {
+    workspace: WorkspaceId [key]
+    path: FolderPath [key]
+    repo: FolderPath "the main checkout"
+    branch: BranchName
+    head: CommitId "the landed tip; a branch that moved keeps both for good"
+    landed_by: SessionId?
+  }
+
+  record OpenTest "a run that goes on now; kept in memory only" { id: TestRunId [key] }
+
+  event git.ready {}
+  event git.landed {
+    workspace: WorkspaceId; repo: FolderPath; branch: BranchName?; into: BranchName; commit: CommitId
+    session: SessionId?
+  }
+
+  port Git "git in the workspace's folders, with the repo's own hooks" [unbounded, once] {
+    place(workspace: WorkspaceId, path: FolderPath): at(here: Place) | not_a_worktree
+    plan(here: Place, into: BranchName, mode: LandMode): planned(what: Plan)
+    [inherited("merge --squash then commit -m; it puts the index back when either fails. A commit-msg hook"
+        "that refuses the summary gets the message alone")]
+    commit(what: Plan, message: Text, summary: Text?): done(commit: CommitId)
+      | moved | staged | differs | refused(why: Text) | hook_changed_files(why: Text) [not undone]
+    [inherited("an agent whose turn runs in the worktree holds it as a terminal does, but not from a landing"
+        "of the user")]
+    holders(workspace: WorkspaceId, path: FolderPath): nobody | editor | terminals | branch_moved
+    [inherited("plain git: teardown.sh and the scripts of the event do not run; git keeps a worktree with"
+        "uncommitted files, and a branch that moved stays")]
+    remove_landed(path: FolderPath, branch: BranchName,
+      head: CommitId): removed | branch_stays | kept(why: Text) [not undone]
+    [inherited("as `worktree_remove` of the app does it, with its scripts and all it looks at first; `moved`:"
+        "the folder is gone or its HEAD left the landed tip, so what is left stays for good")]
+    remove_kept(path: FolderPath, branch: BranchName, head: CommitId,
+      stop_editors: Flag): removed | held | moved [not undone]
+    gate_checkout(repo: FolderPath, gate: Text, key: Text, old: CommitId,
+      tree: Text): made(path: FolderPath, setup_untrusted: Flag) | kept(path: FolderPath)
+      | setup_failed(why: Text) [not undone]
+    remove_gate(repo: FolderPath, gate: Text): removed [not undone]
+  }
+
+  port Scripts "the repo's test scripts, read from the tip of the target, never from the change" {
+    on_tip(what: Plan, name: Text): present(sum: TestScriptSum) | none | too_large
+    [inherited("runs in a copy of the merged tree; the output is cut to its first 20 lines")]
+    check(what: Plan): passed | failed(output: Text) | timed_out(output: Text) [not undone]
+    [inherited("runs in the worktree itself when it has no change to a tracked file, else in a copy; the"
+        "output is cut to its last 30 lines")]
+    test(what: Plan): passed | failed(tests: list of TestName, tail: Text)
+      | timed_out(tests: list of TestName, tail: Text) | changed [not undone]
+  }
+
+  [partial("the answer also carries the commit, the source branch, `removed` and a note")]
+  command land(
+    workspace: WorkspaceId,
+    path: FolderPath,
+    message: Text,
+    into: BranchName? "else the branch's base, else the default branch",
+    mode: LandMode [default branch] "`index` commits what is staged on the target"
+  ): Landed by user, agent {
+    reject message_required if message = ""
+    ask Git.place(workspace, path) {
+      at(here) goes on
+      not_a_worktree { reject not_a_worktree }
+    }
+    ask Worktrees.lands_on(here.repo, if mode = branch then here.branch else none, here.default_branch,
+        into) {
+      done(target = into) goes on
+    }
+    ask Git.plan(here, target, mode) { planned(what) goes on }
+    [inherited("the plan is made again under a lock of the target, after the checks that cost no review")]
+    do need_target(what)
+    do need_change(here, what, mode)
+    reject conflicts with what.conflicts if what.conflicts != none
+    do need_receipt(here, what)
+    do need_compiles(what)
+    do need_own_worktree(here)
+    if what.empty {
+      do clean_up(workspace, here, what)
+    } else if caller.session = none {
+      do commit_change(workspace, here, what, message) [decided by owner("no gate and no queue for the user")]
+    } else {
+      do pass_gate(workspace, here, what, message)
+    }
+    return into = target
+  }
+
+  block need_target(what: Plan) {
+    reject into_other_case with what.other_case if what.other_case != none
+    reject no_target_worktree if what.target = none
+  }
+
+  block need_change(here: Place, what: Plan, mode: LandMode) {
+    reject not_on_target if mode = index and what.target != here.worktree
+    reject nothing_staged if mode = index and what.empty
+    reject detached if mode = branch and here.branch = none
+    reject on_target if mode = branch and here.branch = what.into
+  }
+
+  block need_receipt(here: Place, what: Plan) "an agent lands only what git_test has passed" {
+    if caller.session != none and not what.empty {
+      ask Scripts.on_tip(what, "land-test") [unbounded, once] {
+        present(sum) {
+          reject no_passing_test unless a Receipt of (here.repo, what.tested, sum) exists
+          reject no_passing_test unless (Receipt of (here.repo, what.tested, sum)).fresh
+        }
+        none { change nothing }
+        too_large { reject script_too_large }
+      }
+    }
+  }
+
+  block need_compiles(what: Plan) "land-check.sh runs on the merged tree, so a broken one costs no review" {
+    if not what.empty and what.target != none {
+      ask Scripts.on_tip(what, "land-check") [unbounded, once] {
+        present(sum) { do compile(what, what.target, sum) }
+        none { change nothing }
+        too_large { reject script_too_large }
+      }
+    }
+  }
+
+  block compile(what: Plan, target: FolderPath, sum: TestScriptSum) {
+    if a Check of (target, what.tree, sum) exists {
+      let known = Check of (target, what.tree, sum)
+      reject does_not_compile with known.failure if known.failure != none
+    } else {
+      ask Scripts.check(what) [within 3 minutes, once] {
+        passed {
+          create good: Check { target = target; tree = what.tree; script = sum }
+          commit
+        }
+        failed(output) {
+          create bad: Check { target = target; tree = what.tree; script = sum; failure = output }
+          commit
+          reject does_not_compile with output
+        }
+        timed_out(output) { reject does_not_compile with output }
+        no answer { reject does_not_compile with "timed out" }
+      }
+    }
+  }
+
+  block need_own_worktree(here: Place) "an agent lands only its own worktree or a child's" {
+    if caller.session != none {
+      ask Landing.land_check(caller.session, here.worktree) [within 15 seconds, once] {
+        done goes on
+        no answer { reject agents_unavailable }
+      }
+    }
+  }
+
+  block pass_gate(workspace: WorkspaceId, here: Place, what: Plan, message: Text)
+      "the review, the line of changes that wait for the same branch, and the yes of the user" {
+    ask Landing.land_gate(caller.session, what.target, here.worktree, what.into, what.source, what.head,
+        what.old, what.tree) [within 4 minutes, once] {
+      done(state, place, verdict) goes on
+      no answer { reject agents_unavailable }
+    }
+    [inherited("each refusal is a text that says what to do next: end the turn and wait for a prompt, or fix"
+        "the findings and call git_land again")]
+    if state != approved {
+      reject waits_in_line with place if place != none and place > 1
+      reject waits_for_user if state = user or state = queued
+      reject review_runs if state = pending
+      reject review_asks_changes with verdict.findings if state = changes and verdict != none
+      reject not_accepted_in_line
+    }
+    do commit_change(workspace, here, what, message, if verdict != none then verdict.summary else none)
+  }
+
+  block commit_change(workspace: WorkspaceId, here: Place, what: Plan, message: Text, summary: Text?) {
+    ask Git.commit(what, message, summary) {
+      done(commit) goes on
+      moved { reject target_moved }
+      staged { reject target_has_staged_changes }
+      differs { reject differs_from_reviewed }
+      refused(why) { reject commit_refused with why }
+      hook_changed_files(why) { reject commit_hook_changed_files with why }
+    }
+    if caller.session != none {
+      ask Landing.land_done(caller.session, what.target, here.worktree, what.into, what.source, what.old,
+          what.tree, commit) [within 15 seconds, once] {
+        done, no answer { change nothing }
+      }
+    }
+    emit git.landed(workspace = workspace, repo = here.folder, branch = what.source, into = what.into,
+      commit = commit, session = caller.session)
+    do clean_up(workspace, here, what)
+  }
+
+  [decided by owner("the main checkout and the default branch are never removed")]
+  block clean_up(workspace: WorkspaceId, here: Place, what: Plan) "the worktree and its branch go, unless"
+      "something holds them" {
+    let branch = what.source
+    let head = what.head
+    if branch != none and head != none and branch != here.default_branch and not here.main_checkout {
+      ask Git.holders(workspace, here.worktree) {
+        nobody {
+          ask Git.remove_landed(here.worktree, branch, head) {
+            removed {
+              do close_sessions(here.worktree)
+              ask Worktrees.branch_gone(here.repo, branch)
+            }
+            branch_stays { do close_sessions(here.worktree) }
+            kept { change nothing }
+          }
+        }
+        editor { do keep_for_later(workspace, here, branch, head) }
+        terminals, branch_moved { change nothing }
+      }
+    }
+  }
+
+  block close_sessions(gone: FolderPath) "every other agent session whose folder was in it closes" {
+    ask Agents.stop_root(gone, caller.session) [within 15 seconds, once] {
+      done, unavailable, no answer { change nothing }
+    }
+  }
+
+  block keep_for_later(workspace: WorkspaceId, here: Place, branch: BranchName, head: CommitId) {
+    remove Kept of (workspace, here.worktree) if a Kept of (workspace, here.worktree) exists
+    create k: Kept {
+      workspace = workspace
+      path = here.worktree
+      repo = here.repo
+      branch = branch
+      head = head
+      landed_by = caller.session
+    }
+  }
+
+  command test(workspace: WorkspaceId, path: FolderPath, into: BranchName?,
+      mode: LandMode [default branch]): Tested by user, agent {
+    ask Git.place(workspace, path) {
+      at(here) goes on
+      not_a_worktree { reject not_a_worktree }
+    }
+    ask Worktrees.lands_on(here.repo, if mode = branch then here.branch else none, here.default_branch,
+        into) {
+      done(target = into) goes on
+    }
+    ask Git.plan(here, target, mode) { planned(what) goes on }
+    do need_target(what)
+    ask Scripts.on_tip(what, "land-test") [unbounded, once] {
+      present(sum) goes on
+      none { return ran = no, cached = no, note = "no land-test.sh: git_land needs no test run" }
+      too_large { reject script_too_large }
+    }
+    do need_change(here, what, mode)
+    let passed = Receipt of (here.repo, what.tested, sum)
+    if passed != none and passed.fresh {
+      return ran = no, cached = yes, tree = what.tested
+    } else {
+      do run_tests(workspace, here.repo, what, sum)
+      return ran = yes, cached = no, tree = what.tested
+    }
+  }
+
+  block run_tests(workspace: WorkspaceId, repo: FolderPath, what: Plan, sum: TestScriptSum)
+      "15 minutes for the script" {
+    [inherited("the 25 minutes are for the whole call; when the slot cannot be asked for, the tests run"
+        "without one")]
+    ask Slots.test_slot(label = "git_test") [within 25 minutes, once] {
+      done(request) goes on
+      no answer { reject tests_timed_out }
+    }
+    create t: OpenTest { id = new TestRunId }
+    commit
+    [inherited("the script gets a token, so what it starts may use secrets as this caller; without an answer"
+        "it runs with none")]
+    ask SecretAccess.caller_token(workspace, test, SecretCallerId(t.id), caller.session,
+        unattended = caller.session = none and caller.plugin != none) [within 2 seconds, once] {
+      done, no answer { change nothing }
+    }
+    ask Scripts.test(what) [unbounded, once] {
+      passed {
+        do tests_ended(t.id)
+        do give_back(request)
+        do store_pass(repo, what.tested, sum)
+      }
+      failed(tests, tail), timed_out(tests, tail) {
+        do tests_ended(t.id)
+        do failed_run(repo, what.tested, tests, tail, request)
+      }
+      changed {
+        do tests_ended(t.id)
+        do give_back(request)
+        reject worktree_changed_during_run
+      }
+    }
+  }
+
+  block tests_ended(id: TestRunId) {
+    remove OpenTest of id
+    commit
+    ask SecretAccess.caller_end(SecretCallerId(id)) [within 2 seconds, once] {
+      done, no answer { change nothing }
+    }
+  }
+
+  command test_runs(): TestRuns "secrets: which test runs are callers still" by plugin {
+    reject forbidden unless caller.plugin = PluginId("secrets") and caller.session = none
+    return runs = each(t in OpenTest: t.id)
+  }
+
+  block give_back(request: SlotRequestId?) {
+    ask Slots.test_slot(request, release = yes) [within 10 seconds, once] {
+      done, no answer { change nothing }
+    } if request != none
+  }
+
+  [decided by owner("a test that fails twice on the same tree is fixed or deleted, never run until it passes:"
+      "the refusal says so, and a third run is not stopped")]
+  block failed_run(repo: FolderPath, tree: TreeId, tests: list of TestName, tail: Text,
+      request: SlotRequestId?) {
+    do give_back(request)
+    for each t in tests { do count_failure(repo, tree, t) }
+    commit
+    reject same_test_failed_twice with tail if any(t in tests: (Failure of (repo, tree, t)).times >= 2)
+    reject tests_failed with tail
+  }
+
+  block count_failure(repo: FolderPath, tree: TreeId, test: TestName) {
+    if a Failure of (repo, tree, test) exists {
+      set (Failure of (repo, tree, test)).times = (Failure of (repo, tree, test)).times + 1
+    } else {
+      create f: Failure { repo = repo; tree = tree; test = test }
+    }
+  }
+
+  block store_pass(repo: FolderPath, tree: TreeId, sum: TestScriptSum) {
+    for each r in Receipt where not receipt.fresh { remove Receipt of (r.repo, r.tree, r.script) }
+    remove Receipt of (repo, tree, sum) if a Receipt of (repo, tree, sum) exists
+    create pass: Receipt { repo = repo; tree = tree; script = sum; at = now }
+  }
+
+  [partial("`remove` with a key takes that landing's tree only; setup.sh runs only when already trusted")]
+  command gate_tree(repo: FolderPath, gate: Text, key: Text?, old: CommitId?, tree: Text?,
+      remove: Flag [default no]): GateTree "the worktree a gate's reviewers read" by plugin {
+    reject forbidden unless caller.plugin = PluginId("agents") and caller.session = none
+    if remove {
+      ask Git.remove_gate(repo, gate) { removed { return setup_untrusted = no } }
+    } else {
+      reject invalid if key = none or old = none or tree = none
+      ask Git.gate_checkout(repo, gate, key, old, tree) {
+        made(path, setup_untrusted) { return path = path, setup_untrusted = setup_untrusted }
+        kept(path) { return path = path, setup_untrusted = no }
+        setup_failed(why) { reject setup_failed with why }
+      }
+    }
+  }
+
+  block sweep(only: WorkspaceId?, stop_editors: Flag)
+      "a worktree a landing kept goes once nothing holds it: a terminal, a turn, an editor, uncommitted"
+      "files, or secrets and commits that would be lost" {
+    for each k in Kept where only = none or kept.workspace = only {
+      ask Git.remove_kept(k.path, k.branch, k.head, stop_editors) {
+        removed {
+          ask Worktrees.branch_gone(k.repo, k.branch)
+          remove Kept of (k.workspace, k.path)
+        }
+        moved { remove Kept of (k.workspace, k.path) }
+        held { change nothing }
+      }
+    }
+  }
+
+  policy announce { whenever GitPlugin starts { emit git.ready() } }
+
+  [partial("when the plugin starts, the workspaces that are open then count as opened")]
+  policy later "kept worktrees are looked at when a terminal ends, the workspace opens or the user leaves" {
+    whenever Sessions.session.exited(id) happens { do sweep(none, stop_editors = no) }
+    whenever Sessions.session.killed(id) happens { do sweep(none, stop_editors = no) }
+    whenever Sessions.session.removed(id) happens { do sweep(none, stop_editors = no) }
+    whenever Ui.ui.opened(workspace) happens { do sweep(workspace, stop_editors = no) }
+    whenever Ui.ui.idle(workspace) happens { do sweep(workspace, stop_editors = yes) }
+  }
+
+  call "git.{command}"
+  storage receipts stores Receipt
+  storage kept stores Kept
+  memory checks stores Check
+  memory failures stores Failure
+  memory open_tests stores OpenTest
+}

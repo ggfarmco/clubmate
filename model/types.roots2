@@ -1,0 +1,123 @@
+use foundation/go, foundation/json, foundation/sqlite, foundation/common
+
+type Count "how many" {
+  in Go: int64
+  in Json: number [inherited("counts stay far below 2^53")]
+  in Sqlite: integer
+  at least 0
+}
+type Minutes "a length of time in minutes" like Count
+type Percent "a part of a hundred" like Count
+type Dollars "an amount of money, as the provider states it" like Text
+
+type Name "a name the user reads, trimmed of blanks at both ends" {
+  in Go: string
+  in Json: string
+  in Sqlite: text
+  at least 1
+}
+
+type WorkspaceId "prj_ and 16 hex digits": identifier like Text
+type SessionId "an agent session: agt_ and 16 hex digits": identifier like Text
+type TerminalId "a terminal session: ses_ and 16 hex digits": identifier like Text
+type AnySessionId "an agent session or a terminal session": identifier like Text
+type PluginId "from its manifest: 2 to 32 small letters, digits and -": identifier like Text
+type CommandId "<plugin>.<noun>[.<verb>], or one of the core's own": identifier like Text
+type NotificationId "ntf_ and 16 hex digits": identifier like Text
+type SubscriptionId "a live subscription: sub_ and 16 hex digits": identifier like Text
+type FolderPath "the path of a folder on this Mac": identifier like Text
+type FilePath "the path of a file on this Mac": identifier like Text
+type BranchName "a git branch": identifier like Text
+type CommitId "a git commit": identifier like Text
+
+type DeviceId "a phone or a tablet, as it names itself": identifier like Text
+type PushToken "how Apple finds the app on one phone: hex, at most 200 characters": identifier like Text
+type RelayToken "names one Mac to the relays: cmr_ and random letters": identifier like Text
+type RelayTicket "lets one phone reach one Mac: cmk_ and random letters": identifier like Text
+type ChannelId "one phone's sealed way through the tunnel relay: ch_ and 24 hex digits": identifier like Text
+type RelayStreamId "the open stream of a Mac to the tunnel relay: st_ and 32 hex digits": identifier like Text
+type Sealed "bytes that only the phone and its Mac can open": identifier like Text
+type IpAddress "where a call comes from": identifier like Text
+type WebAddress "https://<host>[:port]": identifier like Text
+type ReportId "rpt_, the time it arrived and 6 hex digits": identifier like Text
+value PushEnvironment "a build of the app from Xcode, or one from a store": development | production
+value PushAddress { token: PushToken; environment: PushEnvironment }
+
+type ConnId "one connection to the core, for as long as it lasts": identifier {
+  in Go: string
+  in Json: unstated "never sent: it is the connection a call arrives on"
+}
+
+type BoardId "a board of the Factory: fb_ and 16 hex digits": identifier like Text
+type CardId "a card of the Factory: fc_ and 16 hex digits": identifier like Text
+type TeamAgentId "an agent of the Factory's team: fa_ and 16 hex digits": identifier like Text
+type TestRunId "one git_test that runs now: tr_ and random letters": identifier like Text
+type StepId "a step of a board: 1 to 40 of A-Z a-z 0-9 - _": identifier like Text
+type RoleId "a role of a board: 1 to 40 of A-Z a-z 0-9 - _": identifier like Text
+type RunId "one run of agent work the Factory started: fs_ and 16 hex digits": identifier like Text
+
+value CardState: queued | working | asks_you | waits_for_approval | waits_for_limit | blocked | cap_reached | done | wont_do
+value ColumnKind: needs_you | backlog | progress | blocked_column | merge | done_column | archive
+value AddressKind: human | teammate | bare_model | outside_session | cron_job | trigger_job
+value Address "who decides or did something" {
+  kind: AddressKind
+  agent: TeamAgentId?
+  ref: Text? "the model as <runtime>/<model>, the session or the job"
+}
+value Fallback { after: Minutes; to: Address }
+value StepGate "stands at the end of a step" {
+  decider: Address?
+  when: list of Text "it applies when the list is empty or the card has one of them"
+  fallback: Fallback?
+  final: Flag "the gate before the way to main"
+}
+value BoardStep {
+  id: StepId
+  title: Name
+  role: RoleId?
+  column: Text "the id of a column"
+  kind: Text?
+  code: Flag
+  gate: StepGate?
+  same_agent_as: StepId?
+}
+value BoardMove "an allowed way from one step to another; a back move has a cap" {
+  source: StepId
+  target: StepId
+  back: Flag
+  cap: Count [max 50]
+}
+value BoardRole {
+  id: RoleId; title: Name
+  filler: Address? "the user or a model, which has the role alone"
+  agents: list of TeamAgentId? "exactly these have the role, an empty list is nobody; none: nobody chose"
+
+  named: list of TeamAgentId = if agents != none then agents else ()
+  by_name: Flag = agents = none and filler = none "each agent with the role in its own list has it"
+}
+value BoardColumn { id: Text; title: Name; kind: ColumnKind }
+value BoardSetup "what the user switches on" {
+  columns: list of BoardColumn [unique by id]
+  steps: list of BoardStep [max 64, unique by id]
+  moves: list of BoardMove [max 256]
+  roles: list of BoardRole [unique by id]
+  automation_on: Flag
+  per_day: Count [max 1000]
+  outside_wake_cap: Count [max 20]
+}
+
+value WorktreeKey "one worktree of a workspace" { workspace: WorkspaceId; root: FolderPath }
+
+type UtteranceId "one thing the user says: vu_ and random letters": identifier like Text
+type SpeechId "one thing Clubmate says aloud: vs_ and random letters": identifier like Text
+
+type SecretName "a capital letter first, then A-Z, 0-9 and _: 2 to 64 characters": identifier like Text
+type SecretAskId "one question to the user about a secret: ask_ and random letters": identifier like Text
+type SecretCallerId "a session, a terminal or a test run that may use secrets": identifier like Text
+type CallerToken "says which caller a program runs for; sealed with a key of the plugin": identifier like Text
+value SecretKind: http | env | ssh | file | signer | reference
+value SecretPolicy: auto | session | each
+value SecretMode: run | proxy | sign | fetch | change | leak
+value SecretDecision: allowed | denied | refused | added | changed | deleted | exported
+value SecretAnswer "`for_session` is sent as `session`": for_session | once | deny | gone
+value LeakSurface: transcript | message | hub

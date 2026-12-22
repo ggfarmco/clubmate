@@ -1,0 +1,253 @@
+[partial("the Settings → Voice view and the events of its controls: they end in `settings_set`")]
+[partial("the titles and pinned files of the models, and the list of ElevenLabs voices read once per key")]
+module VoiceSettings "the microphones, the voices and the words the recogniser must know" in plugins {
+  code at "plugins/voice"
+  docs at "docs/voice.md"
+
+  value SpeechModel: nemotron | whisper_turbo | qwen3_asr | scribe | scribe_v2
+  value EndOfPhrase: auto | key
+  value WorkSpeech: says | sounds
+  value KeyState: set | none_stored
+
+  value Word "a spelling the recogniser gets wrong and the one to write" {
+    from: Text
+    to: Text
+  }
+  value Words { entries: list of Word [max 1000] }
+
+  value Device "a microphone of the Mac" {
+    id: Text "the CoreAudio device UID, the same after a reconnect"
+    name: Text
+    headset: Flag? "a Bluetooth headset"
+    is_default: Flag? "the system default input"
+  }
+
+  value Current "what the voice mode reads of the settings" {
+    enabled: Flag
+    end_of_phrase: EndOfPhrase
+    work_speech: WorkSpeech
+    send_wait_ms: Count "the window in which a finished phrase can be taken back"
+    speaker_barge: Flag
+    microphone: Text?
+    headset: Flag
+  }
+  value Sends { sends: Flag }
+
+  record Settings [one] {
+    enabled: Flag [default no] "off: no recogniser runs, no client shows a mic"
+    model: SpeechModel [default nemotron]
+    end_of_phrase: EndOfPhrase [default auto] "`key`: only ⌥Space ends a phrase of the voice mode"
+    keep_turn_audio: Flag [default no]
+    work_speech: WorkSpeech [default says] "what is said while the agent works"
+    microphone: Text? "a device id; none: the system default"
+    microphone_name: Text?
+    voice: Text? "an ElevenLabs voice; none: the local one"
+    speech_speed: Text [default "1.25"]
+    sounds: Flag [default yes]
+    speaker_barge: Flag [default yes] "the user's voice may stop speech on the speakers"
+    send_after: Text [default "1"] "seconds in which a finished phrase can be taken back"
+    dictation_send: Flag [default yes] "a dictation sends the message, not only types it"
+    key_ahead: Flag [default no] "Secrets has not got the last key yet"
+    scribe_key: KeyState = unstated "whether the Keychain holds a key; the key is never answered"
+  }
+
+  record Connected "the microphones of the Mac, as its app last reported them" [one] {
+    devices: list of Device
+  }
+
+  record Dictionary [one] {
+    saved: Flag [default no] "until the user saves one, the built-in seed is used"
+    entries: list of Word [max 1000]
+  }
+
+  event voice.settings_changed {}
+
+  port Keychain "the login Keychain, through /usr/bin/security" [unbounded, once] {
+    save(key: Text): done | refused(why: Text) [not undone]
+    remove(): done | refused(why: Text) [not undone]
+    read(): key(key: Text?) | refused(why: Text)
+  }
+
+  port Recognisers "the process that turns speech into text, one while voice is on" [unbounded, once] {
+    [inherited("the same model and key change nothing; else the old one stops, and what it was hearing fails")]
+    use(model: SpeechModel): done [not undone]
+    stop(): done [not undone]
+  }
+
+  command microphones(devices: list of Device) "the Mac app reports what is connected" by user {
+    if devices != Connected.devices {
+      set Connected.devices = devices
+      ask Conversation.settings_changed()
+    }
+  }
+
+  command dictionary(): Words by user, plugin {
+    [inherited("the seed holds some twenty Russian spellings of IT words")]
+    if Dictionary.saved {
+      return entries = Dictionary.entries
+    } else {
+      return entries = (Word(from = "ворктри", to = "worktree"),
+        Word(from = "бэклог", to = "backlog"), Word(from = "мерж", to = "merge"),
+        Word(from = "клабмейт", to = "Clubmate"))
+    }
+  }
+
+  command dictionary_set(entries: list of Word) "it replaces the seed for good" by user, plugin {
+    reject invalid if count(entries) > 1000
+    reject invalid if any(w in entries: w.from = "")
+    set Dictionary.saved = yes
+    set Dictionary.entries = entries
+  }
+
+  command settings(): Settings by user, plugin {}
+
+  command settings_set(
+    enabled: Flag?,
+    model: SpeechModel?,
+    endOfPhrase: EndOfPhrase?,
+    keepTurnAudio: Flag?,
+    workSpeech: WorkSpeech?,
+    microphone: Text?,
+    voice: Text?,
+    speechSpeed: Text?,
+    sounds: Flag?,
+    speakerBarge: Flag?,
+    sendAfter: Text?,
+    dictationSend: Flag?,
+    scribeKey: Text? "empty: remove the key"
+  ): Settings by user {
+    let typed = if scribeKey = "" then none_stored else set
+    let keyAfter = if scribeKey = none then Settings.scribe_key else typed
+    reject no_key if model in (scribe, scribe_v2) and keyAfter = none_stored
+    reject invalid if speechSpeed != none and speechSpeed not in ("1", "1.25", "1.5")
+    reject invalid if sendAfter != none and sendAfter not in ("0.5", "1", "1.5")
+    reject no_key if voice != none and voice != "" and keyAfter = none_stored
+    if microphone != none { do pick(microphone) }
+    if scribeKey != none { do store_key(scribeKey) }
+    set Settings.enabled = enabled if enabled != none
+    set Settings.model = model if model != none
+    set Settings.end_of_phrase = endOfPhrase if endOfPhrase != none
+    set Settings.keep_turn_audio = keepTurnAudio if keepTurnAudio != none
+    set Settings.work_speech = workSpeech if workSpeech != none
+    set Settings.voice = if voice = "" then none else voice if voice != none
+    set Settings.speech_speed = speechSpeed if speechSpeed != none
+    set Settings.sounds = sounds if sounds != none
+    set Settings.speaker_barge = speakerBarge if speakerBarge != none
+    set Settings.send_after = sendAfter if sendAfter != none
+    set Settings.dictation_send = dictationSend if dictationSend != none
+    do run_recogniser()
+    ask Conversation.settings_changed()
+    ask Conversation.voice_off() unless Settings.enabled
+    emit voice.settings_changed()
+  }
+
+  command current(): Current "the other modules of the plugin: what is set now" {
+    let used = first(d in Connected.devices: d.id = Settings.microphone
+      or Settings.microphone = none and d.is_default = yes)
+    let chosen = Settings.send_after
+    let send_wait = if chosen = "0.5" then 500 else if chosen = "1.5" then 1500 else 1000
+    return enabled = Settings.enabled, end_of_phrase = Settings.end_of_phrase,
+      work_speech = Settings.work_speech, send_wait_ms = send_wait,
+      speaker_barge = Settings.speaker_barge, microphone = Settings.microphone,
+      headset = used != none and used.headset = yes
+  }
+
+  command dictation_sends(): Sends "Voice: read once when a dictation starts" {
+    return sends = Settings.dictation_send
+  }
+
+  block pick(chosen: Text) "only a connected one, or the one already picked" {
+    if chosen = "" {
+      let system = first(d in Connected.devices: d.is_default = yes)
+      set Settings.microphone = none
+      set Settings.microphone_name = if system != none then system.name else none
+    } else {
+      let found = first(d in Connected.devices: d.id = chosen)
+      reject not_connected if found = none and chosen != Settings.microphone
+      if found != none {
+        set Settings.microphone = found.id
+        set Settings.microphone_name = found.name
+      }
+    }
+  }
+
+  block store_key(key: Text) "without a key Scribe and the ElevenLabs voice are given up" {
+    if key = "" {
+      ask Keychain.remove() {
+        done goes on
+        refused { reject unavailable }
+      }
+      set Settings.model = nemotron if Settings.model in (scribe, scribe_v2)
+      set Settings.voice = none
+    } else {
+      ask Keychain.save(key) {
+        done goes on
+        refused { reject unavailable }
+      }
+    }
+    do share(key)
+  }
+
+  [inherited("only a release build shares the key: as the secret ELEVENLABS_API_KEY, which agents may use too")]
+  block share(key: Text) {
+    set Settings.key_ahead = yes
+    commit
+    if key = "" {
+      ask SecretStore.delete(SecretName("ELEVENLABS_API_KEY")) [within 8 seconds, once] {
+        done { set Settings.key_ahead = no }
+        no answer { change nothing }
+      }
+    } else {
+      [within 8 seconds, once]
+      ask SecretStore.set(SecretName("ELEVENLABS_API_KEY"), kind = env, value = key) {
+        done { set Settings.key_ahead = no }
+        no answer { change nothing }
+      }
+    }
+  }
+
+  [inherited("while Secrets does not answer, the old Keychain item is read; it is asked again after 30"
+      "seconds")]
+  block read_key() "also before a use: the user may have changed the key in Settings → Secrets" {
+    if Settings.key_ahead {
+      ask Keychain.read() {
+        key(key) { do share(if key = none then "" else key) }
+        refused { change nothing }
+      }
+    } else {
+      ask SecretStore.fetch(SecretName("ELEVENLABS_API_KEY")) [within 2 seconds, once] {
+        done goes on
+        no answer { ask Keychain.read() { key, refused { change nothing } } }
+      }
+    }
+  }
+
+  block run_recogniser() {
+    if Settings.enabled {
+      ask Recognisers.use(Settings.model)
+    } else {
+      ask Recognisers.stop()
+    }
+  }
+
+  policy shared {
+    whenever SecretStore.secrets.changed(workspace) happens {
+      if workspace = none {
+        do read_key()
+        do run_recogniser()
+        emit voice.settings_changed()
+      }
+    }
+  }
+
+  policy ready "the model is loaded before the first press" {
+    whenever VoicePlugin starts { do run_recogniser() }
+  }
+
+  call "voice.{command}"
+  storage voice_settings stores Settings
+  storage voice_dictionary stores Dictionary
+  storage voice_microphones stores Connected
+  storage voice_dictionary_words stores Dictionary.entries
+  storage voice_microphone_list stores Connected.devices
+}

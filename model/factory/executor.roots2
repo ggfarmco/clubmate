@@ -1,0 +1,343 @@
+[partial("the diff of a card's branch, the text put around a brief, the link that opens a transcript, and the"
+    "list of cards that need the user, sent to the Agents plugin and, as a number, to the dock")]
+module Executor
+    "the one seam to agent sessions and git: starts a run and tells its end" in plugins {
+  code at "plugins/factory/executor.go", "plugins/factory/executor_local.go"
+  docs at "docs/factory.md" section "Executor"
+
+  value Ran { run: RunId?; card: CardId? }
+  value Runtime { runtime: Agents.AgentKind? }
+  value Treed { path: FolderPath? }
+  value Held "a usage limit belongs to the account, so it holds a whole runtime" {
+    runtime: Agents.AgentKind
+    until: Time
+  }
+  value Question { request: RequestId? "none: the agent asked at the end of its turn"; words: Text }
+
+  record Run "the agent session of one run; kept over a restart" {
+    id: RunId [key]
+    workspace: WorkspaceId
+    session: SessionId?
+    card: CardId?
+    runtime: Agents.AgentKind [default claude]
+    asking: Question? "what it was last seen to ask"
+    limited_until: Time?
+    landing: Flag [default no] "asked to land, and no end of it yet"
+    land_waits: Text? "why its landing was last seen to wait"
+    ended: Flag [default no]
+  }
+
+  record Tree "the worktree of a card's code steps" {
+    card: CardId [key]
+    branch: BranchName
+    path: FolderPath
+  }
+
+  record Limits [one] {
+    held: list of Held [unique by runtime]
+  }
+
+  event run.asks {
+    card: CardId?
+    run: RunId
+    request: RequestId? "none: a question the agent left at the end of its turn"
+    words: Text
+  }
+  event run.answered { card: CardId?; run: RunId }
+  event run.limited { card: CardId?; run: RunId; until: Time }
+  event run.limit_over { card: CardId?; run: RunId }
+  event run.ended { card: CardId?; run: RunId }
+  event run.failed { card: CardId?; run: RunId; why: Text }
+  event run.landed { card: CardId?; run: RunId; commit: CommitId }
+  event run.land_waits { card: CardId?; run: RunId; why: Text }
+  event run.land_refused { card: CardId?; run: RunId }
+
+  port Rows "the row of one session, from agents.sessions" [within 3 seconds, once] {
+    state(session: SessionId): open | closed
+    question(session: SessionId): asks(what: Question) | nothing
+    limit(session: SessionId): until(time: Time) | nothing
+    [inherited("refused: the turn ended with no landing, no line and no review, and it was still so 45"
+        "seconds later; the verdict of a review reaches the row before the agent is told to fix or to land")]
+    landing(session: SessionId): quiet | waits(why: Text) | refused
+    failure(session: SessionId): line(why: Text) | nothing
+  }
+
+  port Models "what agents.models tells of one runtime, cached for 30 seconds" [within 5 seconds, once] {
+    look(runtime: Agents.AgentKind?,
+      repo: FolderPath?): ready | installs | signs_in | hard(why: Text)
+  }
+
+  command state_of(runtime: Agents.AgentKind, repo: FolderPath?) "refused when it cannot start at once" {
+    ask Models.look(runtime, repo) {
+      hard(why) { reject cannot_run with why }
+      signs_in { reject sign_in }
+      installs {
+        reject limited if any(h in Limits.held: h.runtime = runtime and h.until > now)
+        reject installs
+      }
+      ready, no answer { reject limited if any(h in Limits.held: h.runtime = runtime and h.until > now) }
+    }
+  }
+
+  command run_of(session: SessionId): Ran "also a run that ended" {
+    let r = first(x in Run: x.session = session)
+    return run = r.id, card = r.card
+  }
+
+  command first_free(runtimes: list of Agents.AgentKind): Runtime "the first that is not at its limit" {
+    return runtime = first(r in runtimes: not any(h in Limits.held: h.runtime = r and h.until > now))
+  }
+
+  command start(
+    run: RunId,
+    workspace: WorkspaceId,
+    card: CardId?,
+    runtime: Agents.AgentKind?,
+    model: Text?,
+    effort: Text?,
+    kind: Text,
+    size: Text,
+    title: Text,
+    brief: Text,
+    repo: FolderPath?,
+    branch: BranchName? "a code step: it runs in the worktree of its card",
+    base: BranchName?
+  ) {
+    if no Run of run exists {
+      create added: Run {
+        id = run
+        workspace = workspace
+        card = card
+        runtime = if runtime != none then runtime else claude
+      }
+    }
+    let r = Run of run
+    if r.session = none {
+      if card != none and branch != none and no Tree of card exists {
+        do find_tree(card, workspace, repo, branch, base)
+      }
+      let tree = if branch != none then Tree of card else none
+      [open("the code derives the session's id from the run id, so a start that is repeated after a crash"
+          "returns the same session; Agents.new takes no session id")]
+      ask Agents.new(workspace, r.runtime, worktree = tree.path, prompt = brief, title = title,
+          model = model, effort = effort, kind = kind, size = size, background = yes,
+          card = if card != none then Text(card) else none) [within 5 seconds, once] {
+        done(session) { set r.session = session }
+        no answer { reject not_started }
+      }
+    }
+  }
+
+  block find_tree(card: CardId, workspace: WorkspaceId, repo: FolderPath?, branch: BranchName,
+      base: BranchName?) "the worktree that has the branch, or a new one from the worktree of the base" {
+    ask Worktrees.worktrees(workspace) [within 5 seconds, once] {
+      done(trees) goes on
+      no answer { reject unavailable }
+    }
+    let have = first(t in trees: t.branch = branch and (repo = none or t.repo = repo))
+    if have != none {
+      create found: Tree { card = card; branch = branch; path = have.path }
+    } else {
+      let from = first(t in trees: t.branch = base and (repo = none or t.repo = repo))
+      reject no_base_worktree if base != none and from = none
+      do make_tree(card, workspace, repo, branch, from.path)
+    }
+  }
+
+  block make_tree(card: CardId, workspace: WorkspaceId, repo: FolderPath?, branch: BranchName,
+      from: FolderPath?) {
+    ask Worktrees.worktree_new(workspace, repo, branch, from = from, switch = no) [within 5 seconds, once] {
+      done(op) goes on
+      no answer { reject not_made }
+    }
+    reject not_made if op = none
+    ask Worktrees.worktree_op_status(workspace, op) [within 2 minutes, once] {
+      done(finished = done, path) goes on
+      no answer { reject not_made }
+    }
+    reject not_made unless finished and path != none
+    create made: Tree { card = card; branch = branch; path = path }
+  }
+
+  command tree(card: CardId): Treed "the worktree of the card, none before its first code step" {
+    let known = Tree of card
+    return path = known.path
+  }
+
+  command deliver(run: Run, text: Text) {
+    reject unknown_run if run.session = none or run.ended
+    ask Turns.prompt(run.session, text) [within 5 seconds, once] {
+      done goes on
+      no answer { reject unavailable }
+    }
+  }
+
+  [partial("a text alone goes to each question of the form, to the option it names or to Other; a form that"
+      "no text fits is refused")]
+  command answer(run: Run, request: RequestId?, text: Text?, answers: Document?) {
+    reject unknown_run if run.session = none
+    if request = none {
+      reject invalid if text = none
+      ask Turns.answer(run.session, text) [within 5 seconds, once] {
+        done goes on
+        no answer { reject unavailable }
+      }
+    } else {
+      ask Requests.elicitation(run.session, request, accept, answers) [within 5 seconds, once] {
+        done goes on
+        no answer { reject unavailable }
+      }
+    }
+  }
+
+  command land(run: Run, into: BranchName,
+      brief: Text = unstated "run git_test, then git_land into the base branch")
+          "the land queue does not ask the user again: the card has passed its final gate" {
+    reject unknown_run if run.session = none or run.ended
+    ask Turns.prompt(run.session, brief, cardLand = yes) [within 5 seconds, once] {
+      done goes on
+      no answer { reject unavailable }
+    }
+    set run.landing = yes
+    set run.land_waits = none
+  }
+
+  command stop(run: Run) "a run with no session is stopped already" {
+    if run.session != none {
+      ask Agents.close(run.session) [within 5 seconds, once] {
+        done, not_found { change nothing }
+        no answer { reject unavailable }
+      }
+    }
+  }
+
+  command show(run: Run) {
+    reject unknown_run if run.session = none
+    ask SessionPicks.reveal(run.session) [within 5 seconds, once] {
+      done goes on
+      no answer { reject unavailable }
+    }
+  }
+
+  policy watch "a run says only what changed since it was last seen" {
+    whenever Agents.agents.changed(session) happens { do look(session) }
+    whenever Turns.agents.turn(session, state, stopped) happens {
+      do look(session)
+      [inherited("not while the session goes on by itself after the failure")]
+      if state = failed and not stopped { do turn_failed(session) }
+    }
+    whenever Landing.agents.landed(session, commit) happens {
+      let r = first(x in Run: x.session = session and x.card != none)
+      if r != none {
+        set r.landing = no
+        set r.land_waits = none
+        emit run.landed(card = r.card, run = r.id, commit = commit)
+      }
+    }
+  }
+
+  block look(session: SessionId) {
+    let r = first(x in Run: x.session = session and not x.ended)
+    if r != none {
+      ask Rows.state(session) {
+        open {
+          do see_question(r, session)
+          do see_limit(r, session)
+          do see_landing(r, session) if r.landing
+        }
+        closed { do close_run(r) }
+        no answer { change nothing }
+      }
+    }
+  }
+
+  block see_question(r: Run, session: SessionId) {
+    ask Rows.question(session) {
+      asks(what) {
+        if r.asking != what {
+          set r.asking = what
+          emit run.asks(card = r.card, run = r.id, request = what.request, words = what.words)
+        }
+      }
+      nothing {
+        if r.asking != none {
+          set r.asking = none
+          emit run.answered(card = r.card, run = r.id)
+        }
+      }
+      no answer { change nothing }
+    }
+  }
+
+  block see_limit(r: Run, session: SessionId) {
+    ask Rows.limit(session) {
+      until(time) {
+        if r.limited_until != time {
+          set r.limited_until = time
+          do hold(r.runtime, time)
+          emit run.limited(card = r.card, run = r.id, until = time)
+        }
+      }
+      nothing {
+        if r.limited_until != none {
+          set r.limited_until = none
+          set Limits.held = Limits.held where held.runtime != r.runtime
+          emit run.limit_over(card = r.card, run = r.id)
+        }
+      }
+      no answer { change nothing }
+    }
+  }
+
+  block hold(runtime: Agents.AgentKind, until: Time)
+      "only a later limit replaces the one that is kept" {
+    if not any(h in Limits.held: h.runtime = runtime and h.until >= until) {
+      set Limits.held = Limits.held where held.runtime != runtime
+      add Held(runtime = runtime, until = until) to Limits.held
+    }
+  }
+
+  block see_landing(r: Run, session: SessionId) {
+    ask Rows.landing(session) {
+      quiet { set r.land_waits = none }
+      waits(why) {
+        if r.land_waits != why {
+          set r.land_waits = why
+          emit run.land_waits(card = r.card, run = r.id, why = why)
+        }
+      }
+      refused {
+        set r.landing = no
+        emit run.land_refused(card = r.card, run = r.id)
+      }
+      no answer { change nothing }
+    }
+  }
+
+  block turn_failed(session: SessionId) {
+    let r = first(x in Run: x.session = session and not x.ended)
+    if r != none {
+      ask Rows.failure(session) {
+        line(why) { emit run.failed(card = r.card, run = r.id, why = why) }
+        nothing, no answer {
+          emit run.failed(card = r.card, run = r.id, why = "the session failed")
+        }
+      }
+    }
+  }
+
+  block close_run(r: Run) {
+    emit run.failed(card = r.card, run = r.id,
+      why = "the session closed before it landed") if r.landing
+    set r.ended = yes
+    set r.landing = no
+    set r.asking = none
+    set r.limited_until = none
+    emit run.ended(card = r.card, run = r.id)
+  }
+
+  storage runs stores Run
+  storage trees stores Tree
+  storage limits stores Limits
+  storage limit_holds stores Limits.held
+}

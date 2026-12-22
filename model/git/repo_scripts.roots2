@@ -1,0 +1,292 @@
+type RepoScript "a script under .clubmate/ of a repo": identifier like Text
+type RoundId "the scripts of one event, once": identifier like Text
+type FolderSum "the hash of everything in .clubmate/": identifier like Text
+
+[partial("the variables a script gets, and that it runs as the text the user saw, with stdin closed")]
+module RepoScripts
+    "the scripts a repo keeps in .clubmate/, run once the user trusts them" in plugins {
+  code at "plugins/git/hooks.go", "plugins/git/eventhooks.go"
+  docs at "docs/worktree-hooks.md"
+
+  value RunStatus: ok | failed | timed_out | skipped
+  value Prepared { failed: Text?; skipped: Text? "why each script did not run, one below the other" }
+  value Cleaned { notice: Text? "all that failed or did not run, one below the other" }
+  value Allowed { allowed: Flag }
+
+  record Round "the scripts of one event, while they run" {
+    id: RoundId [key]
+    workspace: WorkspaceId
+    repo: FolderPath "the main checkout"
+    source: FolderPath "the folder whose .clubmate/ is read"
+    dir: FolderPath "the folder they run in"
+    event: Hooks.Moment
+    script: RepoScript = unstated ".clubmate/hooks/<event>.sh"
+    by_user: Flag "the user started what the event tells"
+    failed: Text? "the end of the output of the script that failed"
+    skipped: Text? "each reason is added to those before"
+  }
+
+  record Trust "one Allow is for all of .clubmate/, with exactly this content" {
+    repo: FolderPath [key]
+    content: FolderSum [key]
+  }
+
+  record Told "the user heard once that this content needs trust" {
+    repo: FolderPath [key]
+    content: FolderSum [key]
+  }
+
+  record LastRun "shown on the Hooks screen" {
+    repo: FolderPath [key]
+    script: RepoScript [key]
+    at: Time
+    status: RunStatus
+    tail: Text?
+  }
+
+  port Files "the .clubmate/ of a folder" [unbounded, once] {
+    [inherited("unusable: no regular file, a .clubmate/ that is a link, or more than 64 KiB in it")]
+    find(source: FolderPath,
+      script: RepoScript): present(content: FolderSum) | none | unusable(why: Text)
+    show(source: FolderPath): shown(text: Text, content: FolderSum) | empty
+    [inherited("10 minutes are for all the work on one event or worktree; `tail` is the output so far")]
+    run(dir: FolderPath, source: FolderPath,
+      script: RepoScript): ran(tail: Text) | failed(tail: Text)
+      | timed_out(tail: Text) [not undone]
+  }
+
+  port Repos "which main checkout and worktree a folder or a session belongs to" [unbounded, once] {
+    [inherited("in_no_repo too: the worktree of a gate, and a folder deeper in a repo than its workspace folder")]
+    home(workspace: WorkspaceId, path: FolderPath): at(repo: FolderPath,
+      dir: FolderPath) | in_no_repo
+    of_session(workspace: WorkspaceId,
+      session: SessionId): at(repo: FolderPath, dir: FolderPath) | in_no_repo
+  }
+
+  command prepare(workspace: WorkspaceId, repo: FolderPath, tree: FolderPath,
+      by_user: Flag): Prepared "a new worktree: setup.sh, then its event" {
+    create round: Round {
+      id = new RoundId
+      workspace = workspace
+      repo = repo
+      source = tree
+      dir = tree
+      event = worktree_created
+      by_user = by_user
+    }
+    [inherited("setup.sh and teardown.sh open the dialog for an agent too; the script of an event does not")]
+    do run_one(round, RepoScript(".clubmate/setup.sh"), may_ask = yes)
+    if round.failed = none { do run_one(round, round.script, may_ask = by_user) }
+    if round.failed = none { do run_this_mac(round) }
+    let failed = round.failed
+    let skipped = round.skipped
+    remove Round of round.id
+    return failed = failed, skipped = skipped
+  }
+
+  command clean_up(workspace: WorkspaceId, repo: FolderPath, tree: FolderPath,
+      by_user: Flag): Cleaned "a worktree goes: a script that fails stops nothing" {
+    create round: Round {
+      id = new RoundId
+      workspace = workspace
+      repo = repo
+      source = tree
+      dir = tree
+      event = worktree_removing
+      by_user = by_user
+    }
+    do run_one(round, RepoScript(".clubmate/teardown.sh"), may_ask = yes)
+    do run_one(round, round.script, may_ask = by_user)
+    do run_this_mac(round)
+    [inherited("it has both: what failed and what was skipped")]
+    let notice = if round.failed != none then round.failed else round.skipped
+    remove Round of round.id
+    return notice = notice
+  }
+
+  [partial("the trust of each script of the repo and its last run")]
+  command hooks_state(workspace: WorkspaceId, repo: FolderPath) by plugin {}
+
+  command hooks_allow(workspace: WorkspaceId, repo: FolderPath "its folder"): Allowed by user, plugin {
+    ask Repos.home(workspace, repo) {
+      at(top = repo) goes on
+      in_no_repo { reject not_found }
+    }
+    ask Files.show(top) {
+      shown(text, content) goes on
+      empty { reject no_scripts }
+    }
+    ask Ui.approve(workspace, "Allow .clubmate/ scripts", CommandId("git.worktree-hooks"),
+        body = text) [within 75 seconds, once] {
+      done goes on
+      [inherited("only a No of the user; a dialog that times out, or that no app can show, is an error")]
+      denied { return allowed = no }
+      no answer { reject unavailable }
+    }
+    ask Files.show(top) {
+      shown(after = content) { reject changed_meanwhile if after != content }
+      empty { reject changed_meanwhile }
+    }
+    do keep_trust(top, content)
+    return allowed = yes
+  }
+
+  block run_one(round: Round, script: RepoScript, may_ask: Flag) {
+    ask Files.find(round.source, script) {
+      present(content) goes on
+      none { change nothing }
+      unusable(why) { do skip(round, script, why) }
+    }
+    if a Trust of (round.repo, content) exists {
+      do execute(round, script)
+    } else if may_ask {
+      do ask_first(round, script, content)
+    } else {
+      do skip(round, script, "needs trust: allow it on the Hooks screen")
+      do tell_once(round, content)
+    }
+  }
+
+  block ask_first(round: Round, script: RepoScript, content: FolderSum) {
+    ask Files.show(round.source) {
+      shown(text) goes on
+      empty { change nothing }
+    }
+    [inherited("the title names the script: `Run .clubmate/setup.sh`")]
+    ask Ui.approve(round.workspace, "Run the script", CommandId("git.worktree-hooks"),
+        body = text) [within 75 seconds, once] {
+      done goes on
+      [inherited("the note has the reason: `denied by user`, `approval timed out`, `no app to approve`…")]
+      denied { do skip(round, script, "denied by user") }
+      no answer { do skip(round, script, "no answer") }
+    }
+    ask Files.show(round.source) {
+      shown(after = content) goes on
+      empty { do skip(round, script, ".clubmate/ changed while the dialog was open") }
+    }
+    if after = content {
+      do keep_trust(round.repo, content)
+      do execute(round, script)
+    } else {
+      do skip(round, script, ".clubmate/ changed while the dialog was open")
+    }
+  }
+
+  block execute(round: Round, script: RepoScript) {
+    ask Files.run(round.dir, round.source, script) {
+      ran(tail) { do note(round.repo, script, ok, tail) }
+      failed(tail) {
+        do note(round.repo, script, failed, tail)
+        set round.failed = tail
+      }
+      timed_out(tail) {
+        do note(round.repo, script, timed_out, tail)
+        set round.failed = tail
+      }
+    }
+  }
+
+  block run_this_mac(round: Round)
+      "the scripts the user wrote on the Hooks screen, none when Hooks is off" {
+    [inherited("10 minutes, with the script of the repo in them, on an event outside a worktree operation")]
+    ask Hooks.run_local(round.workspace, round.event, round.dir) [within 9 minutes, once] {
+      done(failed) { set round.failed = failed if failed != none }
+      no answer { set round.skipped = "the scripts of this Mac did not run" }
+    }
+  }
+
+  block skip(round: Round, script: RepoScript, why: Text) {
+    do note(round.repo, script, skipped, why)
+    set round.skipped = why
+  }
+
+  block note(repo: FolderPath, script: RepoScript, status: RunStatus, tail: Text) {
+    remove LastRun of (repo, script) if a LastRun of (repo, script) exists
+    create run: LastRun { repo = repo; script = script; at = now; status = status; tail = tail }
+  }
+
+  block keep_trust(repo: FolderPath, content: FolderSum) {
+    create t: Trust { repo = repo; content = content } unless a Trust of (repo, content) exists
+  }
+
+  [decided by owner("a script on an event the user did not start never opens the dialog")]
+  block tell_once(round: Round, content: FolderSum) "one quiet notification for each content" {
+    if no Told of (round.repo, content) exists {
+      ask Notify.post(round.workspace, "A script of the repo did not run: it needs trust",
+          title = "Hook script skipped", quiet = yes) [within 10 seconds, once] {
+        done { create t: Told { repo = round.repo; content = content } }
+        invalid, not_found, rate_limited, no answer { change nothing }
+      }
+    }
+  }
+
+  block after(workspace: WorkspaceId, repo: FolderPath, dir: FolderPath, event: Hooks.Moment,
+      by_user: Flag) "one run at a time for a repo and an event" {
+    let before = first(o in Round: o.repo = repo and o.event = event)
+    if before != none {
+      do note(repo, before.script, skipped, "the previous run on this event still runs")
+    } else {
+      create round: Round {
+        id = new RoundId
+        workspace = workspace
+        repo = repo
+        source = repo
+        dir = dir
+        event = event
+        by_user = by_user
+      }
+      commit
+      do run_one(round, round.script, may_ask = by_user)
+      do run_this_mac(round)
+      do tell_failure(workspace, round.failed) if round.failed != none
+      remove Round of round.id
+    }
+  }
+
+  block tell_failure(workspace: WorkspaceId, why: Text) {
+    ask Notify.post(workspace, why, title = "Hook script failed") [within 10 seconds, once] {
+      done, invalid, not_found, rate_limited, no answer { change nothing }
+    }
+  }
+
+  policy events "the script is read from the main checkout and runs in the worktree of the event" {
+    whenever Workspaces.workspace.folder.added(workspace, path, addedBy) happens {
+      ask Repos.home(workspace, path) {
+        at(repo, dir) goes on
+        in_no_repo { change nothing }
+      }
+      do after(workspace, repo, dir, project_added, by_user = (addedBy = none))
+    }
+    whenever Agents.agents.session_started(workspace, session, by_user) happens {
+      ask Repos.of_session(workspace, session) {
+        at(repo, dir) goes on
+        in_no_repo { change nothing }
+      }
+      do after(workspace, repo, dir, session_started, by_user)
+    }
+    whenever Turns.agents.turn(workspace, session) happens {
+      ask Repos.of_session(workspace, session) {
+        at(repo, dir) goes on
+        in_no_repo { change nothing }
+      }
+      do after(workspace, repo, dir, turn_ended, by_user = no)
+    }
+    whenever GitLand.git.landed(workspace, repo) happens {
+      ask Repos.home(workspace, repo) {
+        at(top = repo, dir) goes on
+        in_no_repo { change nothing }
+      }
+      do after(workspace, top, dir, landed, by_user = no)
+    }
+  }
+
+  policy fresh_start {
+    whenever GitPlugin starts { for each r in Round { remove Round of r.id } }
+  }
+
+  call "git.{command}"
+  storage trust stores Trust
+  storage told stores Told
+  storage runs stores LastRun
+  memory rounds stores Round
+}

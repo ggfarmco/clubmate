@@ -1,0 +1,148 @@
+type GraphName "the name of its file: small letters, digits, - and _": identifier like Text
+type GraphRunId "gr_ and 16 hex digits": identifier like Text
+type GraphNodeId "a node in a graph: small letters, digits, - and _": identifier like Text
+type GraphHash "of steps, routing and limits, not of prompts, roles and models": identifier like Text
+type EdgeNumber "the place of an edge in its file; the first is 0": identifier {
+  in Go: int64
+  in Json: number [inherited("a graph has at most 32 edges")]
+}
+
+value NodeKind: session | shell | call
+value EdgeOn: done | asks | error | outcome
+value ExitWord { code: Count; word: Text }
+
+value GraphNode "one role of the team, or a step Clubmate runs itself" {
+  id: GraphNodeId
+  kind: NodeKind "an agent session; or a step: a shell command, or a command of Clubmate"
+  role: Text
+  text: Text "the brief of the agent, the shell command or the id of the command"
+  args: Document? "of a command of Clubmate"
+  start: Flag "prompted when the run starts"
+  branch: BranchName? "the session works in a new worktree on it"
+  afk: Flag
+  runs_in: GraphNodeId? "a step runs in the worktree of this node; else in the folder of the run"
+  in_main: Flag "a step runs in the main checkout of the repo"
+  seconds: Count "how long a step may take: 600 when the file says nothing, at most 7200"
+  exits: list of ExitWord "what else than pass and fail a step may report, by its exit code"
+  outcomes: list of Text "the words an agent may report"
+  end: list of Text "the outcomes that finish the run"
+  decide: list of Text "the outcomes that are the verdict of a landing: gate graphs only"
+}
+
+value GraphEdge "when `from` ends so, prompt or start `to`" {
+  number: EdgeNumber
+  from: GraphNodeId
+  to: GraphNodeId
+  on: EdgeOn
+  outcome: Text? "with `on` outcome"
+  text: Text "the message; none for a step"
+  max_fires: Count? "after so many rounds the user is asked"
+}
+
+value GraphSpec "a graph as its file says it" {
+  name: GraphName
+  title: Name
+  gate: Flag "only a land gate runs it"
+  max_turns: Count "20 when the file says nothing, at most 200"
+  max_steps: Count "50 when the file says nothing, at most 500"
+  nodes: list of GraphNode [min 1, max 16, unique by id]
+  edges: list of GraphEdge [max 32, unique by number]
+}
+
+[partial("the faults a file is refused for: over 8 agent nodes, no start node, a word no node reports, …")]
+[partial("which agent, model and effort a node runs with; the placeholders of a text, such as {{input}}")]
+[partial("the built-in graphs, and which steps changed since the user last trusted them")]
+module Graphs "graphs of agent steps the user writes once and runs often" in plugins {
+  code at "plugins/agents/graphs/graph.go", "plugins/agents/graphs/trust.go",
+    "plugins/agents/graphs/commands.go"
+  tests at "plugins/agents/graphs/graph_test.go", "plugins/agents/graphs/trust_test.go"
+  docs at "docs/agent-graphs.md" section "Graph file"
+
+  value Origin: project | own | built_in
+
+  value Found "a graph, and where it counts as trusted" {
+    spec: GraphSpec
+    origin: Origin
+    folder: FolderPath "that has its file; else the first folder looked in"
+    repo: FolderPath "the main checkout of the repo of `folder`"
+    hash: GraphHash? "none: it has no steps"
+    script_there: Flag "each script a step names is in the repo"
+  }
+
+  value Row {
+    name: GraphName
+    title: Name
+    origin: Origin
+    hash: GraphHash?
+    trusted: Flag
+  }
+  value Rows { graphs: list of Row }
+  value Names { graphs: list of GraphName }
+
+  record Trust "the user let exactly these steps run in this repo" {
+    repo: FolderPath [key]
+    hash: GraphHash [key]
+    graph: GraphName
+    at: Time
+  }
+
+  port Files "`.clubmate/graphs/`, then `~/.clubmate/graphs/`, then the built-in ones" [unbounded, once] {
+    [inherited("`place` is read when it is given, else the worktree of the session, else each folder of the"
+        "workspace; the main checkout is not looked in from another worktree")]
+    find(workspace: WorkspaceId, name: GraphName, session: SessionId?,
+      place: FolderPath?): found(graph: Found) | none | broken(why: Text)
+    all(workspace: WorkspaceId, session: SessionId?): listed(graphs: list of Found)
+    in_folder(path: FolderPath): listed(graphs: list of Found)
+  }
+
+  [partial("starts a session that asks which roles and hand-offs you want, and writes the file")]
+  command graph_new(workspace: WorkspaceId) by user {}
+
+  [partial("unfolds Graphs in the sidebar of Agents, to pick a graph and run it from its page")]
+  command graph_start() by user {}
+
+  [partial("also a file that is broken, with why, what changed since the last trust, and the runs")]
+  command graph_list(workspace: WorkspaceId): Rows by user, agent {
+    ask Files.all(workspace, caller.session) { listed(graphs) goes on }
+    return graphs = each(g in graphs where not found.spec.gate: Row(name = g.spec.name, title = g.spec.title,
+      origin = g.origin, hash = g.hash, trusted = g.hash = none or a Trust of (g.repo, g.hash) exists))
+  }
+
+  command graph_trust(workspace: WorkspaceId, graph: GraphName,
+      hash: GraphHash? "as the user saw it") by user {
+    ask Files.find(workspace, graph) {
+      found(g) goes on
+      none { reject no_such_graph }
+      broken(why) { reject invalid with why }
+    }
+    reject changed_since_shown if g.hash != none and hash != none and hash != g.hash
+    if g.hash != none and no Trust of (g.repo, g.hash) exists {
+      create t: Trust { repo = g.repo; hash = g.hash; graph = graph; at = now }
+    }
+  }
+
+  command graph_trusted(path: FolderPath): Names "what this folder holds and can run as it is" by user {
+    ask Files.in_folder(path) { listed(graphs) goes on }
+    return graphs = each(g in graphs where found.hash = none
+      or a Trust of (found.repo, found.hash) exists: g.spec.name)
+  }
+
+  [partial("a graph refused as untrusted is counted under Graphs in Agents until the user trusts it")]
+  [decided by owner("a gate asks no trust: it runs only the graph as it was when the user picked it")]
+  command ready(workspace: WorkspaceId, session: SessionId?, place: FolderPath?, name: GraphName): Found
+      "it may run now" {
+    ask Files.find(workspace, name, session, place) {
+      found(g) goes on
+      none { reject no_such_graph }
+      broken(why) { reject invalid with why }
+    }
+    reject only_for_gates if g.spec.gate
+    reject untrusted if g.hash != none and no Trust of (g.repo, g.hash) exists
+    reject no_script if g.origin != project and not g.script_there
+    return spec = g.spec, origin = g.origin, folder = g.folder, repo = g.repo, hash = g.hash,
+      script_there = g.script_there
+  }
+
+  call "agents.{command}"
+  storage trust stores Trust
+}

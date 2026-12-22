@@ -1,0 +1,286 @@
+type TabName "1 to 32 of a-z, 0-9, _ and -": identifier like Text
+type PageRef "[e1], [e2] … of the last snapshot; good until the page changes": identifier like Text
+type HandoffId "one time an agent asks the user to take a page over": identifier like Text
+
+[partial("a terminal has tabs of its own; all callers that are no session share the tabs of `none`")]
+[partial("the page itself: how a snapshot reads it, `blocked`, new windows in the same tab, the find bar")]
+[partial("calls of one tab run one after another; with no Clubmate app that runs, every call is refused")]
+[partial("inside a page, frames and requests to an address of this Mac or its network are blocked too")]
+module MacBrowser "the browser window an agent drives and the user can take over" in clients {
+  code at "client/Clubmate/App/BrowserWindow.swift", "internal/rpc/methods_browser.go",
+    "internal/rpc/browser_guard.go", "client/ClubmateKit/Sources/ClubmateKit/AgentBrowser.swift",
+    "client/ClubmateKit/Sources/ClubmateKit/BrowserTab.swift"
+  docs at "docs/browser.md"
+
+  value Key: enter | escape | tab | arrow_up | arrow_down | arrow_left | arrow_right | backspace
+  value Direction: up | down
+  value Result: done | no_human
+
+  value TabKey "each agent session has its own tabs" {
+    owner: SessionId?
+    name: TabName? "none: the tab `main`"
+  }
+
+  value Page "what every action answers when the page is quiet" {
+    url: Text
+    status: Count "the HTTP status; 0: no answer, or none in 30 s"
+    title: Text
+    blocked: Flag "it looks like a wall against bots; the agent decides whether to hand it over"
+  }
+  value Snapshot { url: Text; title: Text; text: Text "at most 40 000 characters, written by the page" }
+  value Picture { path: FilePath }
+  value Asked { handoff: HandoffId }
+
+  value Move "one thing done to a page" {
+    ref: PageRef?
+    text: Text? "what to type, or the option to select"
+    submit: Flag
+    key: Key?
+    direction: Direction?
+  }
+
+  record Tab "opens at its first call, off the screen" {
+    id: TabKey [key]
+    workspace: WorkspaceId "its cookies and sign-ins are those of all agents of this workspace"
+    url: Text? "where the last call left it"
+  }
+
+  record Handoff "an agent waits for the user on a page" {
+    id: HandoffId [key]
+    tab: TabKey
+    session: SessionId? = tab.owner
+    workspace: WorkspaceId
+    reason: Text "the agent's words, shown as such above the page"
+    offer: OfferNumber? "the card with Take over in the agent's transcript"
+    asked: Time
+    until: Time
+    on_screen: Flag [default no] "the window is in front"
+    turn: Flag = not any(h in Handoff: h.asked < asked) "one at a time; the others wait in line"
+  }
+
+  event browser.handoff_ended { handoff: HandoffId; session: SessionId?; result: Result }
+
+  port Guard "the core looks at an address before each call and after it, for up to 5 s" [unbounded, once] {
+    [decided by owner("no agent reads a page of the user's own Mac or network through the browser")]
+    check(url: Text): allowed | local(why: Text) | not_web | unknown_host
+  }
+
+  port Web "WebKit; each workspace has its own store of cookies and sign-ins" [within 60 seconds, once] {
+    open(tab: TabKey, workspace: WorkspaceId, url: Text): page(page: Page) [not undone]
+    act(tab: TabKey, move: Move): page(page: Page) | no_such_ref | failed(why: Text) [not undone]
+    back(tab: TabKey): page(page: Page) [not undone]
+    read(tab: TabKey): read(url: Text, title: Text, text: Text)
+    picture(tab: TabKey): saved(path: FilePath) | left_the_web [not undone]
+    close(tab: TabKey): done [not undone]
+    forget(workspace: WorkspaceId): done [not undone]
+  }
+
+  port Window "the Agent Browser window" [unbounded, once] {
+    bring(tab: TabKey): done [not undone]
+    hide(): done [not undone]
+  }
+
+  command open(workspace: WorkspaceId, tab: TabName?, url: Text): Page by user, agent {
+    do allow(url)
+    let key = TabKey(owner = caller.session, name = tab)
+    do have(key, workspace)
+    ask Web.open(key, workspace, url) {
+      page(p) goes on
+      no answer { reject page_silent }
+    }
+    do landed(key, p)
+  }
+
+  command snapshot(workspace: WorkspaceId, tab: TabName?): Snapshot by user, agent {
+    let key = TabKey(owner = caller.session, name = tab)
+    do ready(key, workspace)
+    ask Web.read(key) {
+      read(url, title, text) goes on
+      no answer { reject page_silent }
+    }
+    do settled(key, url)
+    return url = url, title = title, text = text
+  }
+
+  command click(workspace: WorkspaceId, tab: TabName?, ref: PageRef): Page by user, agent {
+    do act(workspace, tab, Move(ref = ref, submit = no))
+  }
+
+  command type(workspace: WorkspaceId, tab: TabName?, ref: PageRef, text: Text,
+      submit: Flag [default no]): Page "the text takes the place of the old one" by user, agent {
+    do act(workspace, tab, Move(ref = ref, text = text, submit = submit))
+  }
+
+  command select(workspace: WorkspaceId, tab: TabName?, ref: PageRef,
+      option: Text): Page by user, agent {
+    do act(workspace, tab, Move(ref = ref, text = option, submit = no))
+  }
+
+  command press(workspace: WorkspaceId, tab: TabName?, key: Key): Page by user, agent {
+    do act(workspace, tab, Move(key = key, submit = no))
+  }
+
+  command scroll(workspace: WorkspaceId, tab: TabName?, direction: Direction?,
+      ref: PageRef?): Page by user, agent {
+    do act(workspace, tab, Move(ref = ref, direction = direction, submit = no))
+  }
+
+  command back(workspace: WorkspaceId, tab: TabName?): Page by user, agent {
+    let key = TabKey(owner = caller.session, name = tab)
+    do ready(key, workspace)
+    ask Web.back(key) {
+      page(p) goes on
+      no answer { reject page_silent }
+    }
+    do landed(key, p)
+  }
+
+  command screenshot(workspace: WorkspaceId, tab: TabName?): Picture by user, agent {
+    let key = TabKey(owner = caller.session, name = tab)
+    do ready(key, workspace)
+    ask Web.picture(key) {
+      saved(path) { return path = path }
+      left_the_web { reject local_address }
+      no answer { reject page_silent }
+    }
+  }
+
+  [partial("the agent's call answers only when the handoff ends, with its result; here it answers at once")]
+  command handoff(
+    workspace: WorkspaceId,
+    tab: TabName?,
+    reason: Text,
+    timeout: Count [default 300, min 1, max 600] "seconds"
+  ): Asked "a captcha, a sign-in: the user takes the page over" by user, agent {
+    let key = TabKey(owner = caller.session, name = tab)
+    do ready(key, workspace)
+    ask Notify.post(workspace, reason, title = "Browser needs you", kind = "needs-input") [
+        within 5 seconds, once] {
+      invalid, not_found, rate_limited, no answer { change nothing }
+    }
+    create h: Handoff {
+      id = new HandoffId
+      tab = key
+      workspace = workspace
+      reason = reason
+      asked = now
+      until = now + timeout * 1 second
+    }
+    if caller.session != none {
+      ask OpenItems.offer(caller.session, "browser_handoff", reason) [within 15 seconds, once] {
+        done(offer) { set h.offer = offer }
+        no answer { change nothing }
+      }
+    }
+    do come_forward(h) if h.turn and h.offer = none
+    return handoff = h.id
+  }
+
+  [decided by owner("the window comes forward only on the user's own key; an agent never moves the Mac")]
+  command take_over(session: SessionId) "Take over on the card" by user {
+    let h = first(h in Handoff: h.turn and h.session = session)
+    reject busy with "The browser is busy with another handoff" if h = none
+    do come_forward(h)
+  }
+
+  command finish() "Done, ↩ outside the page, or the window's close button" by user {
+    let h = first(h in Handoff: h.turn)
+    if h != none { do end(h, done) }
+  }
+
+  block have(key: TabKey, workspace: WorkspaceId) {
+    create fresh: Tab { id = key; workspace = workspace } unless a Tab of key exists
+  }
+
+  block ready(key: TabKey, workspace: WorkspaceId) "a tab left on a refused page takes nothing but `open`" {
+    do have(key, workspace)
+    let url = (Tab of key).url
+    if url != none { do allow(url) }
+  }
+
+  block allow(url: Text) {
+    ask Guard.check(url) {
+      allowed { change nothing }
+      local(why) { reject local_address with why }
+      not_web { reject invalid with "only http and https pages can be opened" }
+      unknown_host { reject invalid with "cannot resolve the host" }
+    }
+  }
+
+  block settled(key: TabKey, url: Text) "a page may have moved to an address that is refused" {
+    set (Tab of key).url = url
+    commit
+    do allow(url)
+  }
+
+  block act(workspace: WorkspaceId, tab: TabName?, move: Move) {
+    let key = TabKey(owner = caller.session, name = tab)
+    do ready(key, workspace)
+    ask Web.act(key, move) {
+      page(p) goes on
+      no_such_ref { reject no_such_ref with "take a new browser_snapshot" }
+      failed(why) { reject failed with why }
+      no answer { reject page_silent }
+    }
+    do landed(key, p)
+  }
+
+  block landed(key: TabKey, page: Page) {
+    do settled(key, page.url)
+    return url = page.url, status = page.status, title = page.title, blocked = page.blocked
+  }
+
+  block come_forward(h: Handoff) {
+    set h.on_screen = yes
+    ask Window.bring(h.tab)
+  }
+
+  block end(h: Handoff, result: Result) "the next in line gets the window" {
+    if h.on_screen { ask Window.hide() { done { change nothing } } }
+    if h.session != none and h.offer != none {
+      ask OpenItems.offer_end(h.session, h.offer, if result = done then done else no_human) [
+          within 15 seconds, once] { done, not_found, no answer { change nothing } }
+    }
+    emit browser.handoff_ended(handoff = h.id, session = h.session, result = result)
+    let had_turn = h.turn
+    remove Handoff of h.id
+    let next = first(h in Handoff: h.turn)
+    if had_turn and next != none and next.offer = none { do come_forward(next) }
+  }
+
+  block shut(tab: Tab) "a call that still runs fails with 'tab closed'" {
+    let h = first(h in Handoff: h.tab = tab.id)
+    if h != none { do end(h, no_human) }
+    ask Web.close(tab.id) {
+      done, no answer { change nothing }
+    }
+  }
+
+  policy nobody_came {
+    whenever a Handoff where handoff.until <= now { do end(handoff, no_human) }
+  }
+
+  policy tabs_close "with their session, and with their workspace" {
+    whenever Agents.agents.changed(workspace, session, what, state) happens {
+      if what = deleted or state = closed {
+        for each t in Tab where tab.id.owner = session {
+          do shut(t)
+          remove Tab of t.id
+        }
+      }
+    }
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each t in Tab where t.workspace = workspace {
+        do shut(t)
+        remove Tab of t.id
+      }
+      ask Web.forget(workspace) {
+        done, no answer { change nothing }
+      }
+    }
+  }
+
+  call "browser.{command}"
+  memory tabs stores Tab
+  memory handoffs stores Handoff
+}

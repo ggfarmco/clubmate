@@ -1,0 +1,267 @@
+type NoteId "a line of the inbox": identifier like Text
+
+value RequestKey { session: SessionId; request: RequestId }
+
+[partial("the switcher ⌃⌘W, the usage limits, Keep Awake, and the notice after a crash of the app")]
+[partial("the words of a banner, its icon, the filter of the history, `source` and `macMessage` of a plugin")]
+[partial("a page that a plugin's post opens; a gate that is answered and a turn that ends handle their notes")]
+[partial("the report sheet, one at a time in the window of its workspace: `ui.report`")]
+module MacNotices "what the Mac tells a user who looks elsewhere: banners, the Dock, the inbox" in clients {
+  code at "client/Clubmate/App/Notifications.swift", "client/Clubmate/Windows/InboxView.swift",
+    "client/ClubmateKit/Sources/ClubmateKit/NotificationHub.swift",
+    "client/ClubmateKit/Sources/ClubmateKit/NotificationInbox.swift",
+    "client/ClubmateKit/Sources/ClubmateKit/AgentNotifier.swift",
+    "client/ClubmateKit/Sources/ClubmateKit/AgentApproval.swift"
+  docs at "docs/notifications.md"
+
+  value Policy "what the session, or a parent that is stricter, lets through": all | needs_input | muted
+  value Verdict { approved: Flag; reason: Text? }
+
+  value Row "one pending request that needs the user, as the agents plugin lists them" {
+    id: RequestKey
+    alias: AnySessionId? = unstated "the same session, as a notice names it"
+    question: Flag "else a permission"
+    title: Text
+    since: Time
+    policy: Policy
+  }
+
+  record Note "a line of the history, over all workspaces" {
+    id: NoteId [key]
+    workspace: WorkspaceId
+    session: AnySessionId?
+    agents_own: SessionId? = unstated "the session when it is an agent's or the run of a graph"
+    title: Text?
+    message: Text
+    kind: Text
+    agent: Flag "an agent posted it"
+    request: RequestKey? "set when the Mac made the line itself, from a pending request"
+    at: Time
+    seen: Flag "its workspace was in front since"
+    handled: Flag "clicked, on screen, or out of date"
+  }
+
+  [partial("it goes too when no window holds its workspace any more")]
+  record Waiting "a request of an agent, pinned until it is answered" {
+    id: RequestKey [key]
+    alias: AnySessionId? = unstated "the same session, as a notice names it"
+    workspace: WorkspaceId
+    question: Flag
+    title: Text
+    since: Time
+  }
+
+  record Counts [one] {
+    dock: Count = count(n in Note: not n.seen) "the badge of the Dock icon"
+    bell: Count = count(Waiting) + count(n in Note: not n.handled and n.request = none)
+  }
+
+  record Permission "what macOS lets the app do" [one] {
+    asked: Flag [default no] "at most once in a run of the app"
+    off: Flag [default no] "the inbox says so, with a button to System Settings"
+  }
+
+  port Macos "the notification centre and the alerts of macOS" [unbounded, once] {
+    allowed(): allowed | denied | not_asked
+    ask_user(): allowed | denied [not undone]
+    show(note: NoteId, title: Text?, message: Text, sound: Flag): done [not undone]
+    withdraw(note: NoteId): done [not undone]
+    settings(): done [not undone]
+  }
+
+  port Alert "a sheet on the window in front; Deny has the focus, so a stray space allows nothing" {
+    ask(command: CommandId, sent: Payload): allow | deny | too_long [not undone]
+  }
+
+  port AgentRows "agents.sessions: the plugin decides what needs the user, the Mac only shows it" [
+      within 15 seconds, once] {
+    pending(workspace: WorkspaceId): rows(rows: list of Row, any_session: Flag)
+    policy(workspace: WorkspaceId, session: AnySessionId?): policy(policy: Policy)
+  }
+
+  command toggle_inbox() "opening it marks nothing" by user {}
+
+  command open_note(note: Note) "a click on its line or its banner" by user {
+    set note.seen = yes
+    set note.handled = yes
+    ask MacWindow.reveal(note.workspace, note.session)
+  }
+
+  command open_waiting(waiting: Waiting) "it stays pinned: only an answer unpins it" by user {
+    for each n in Note where request = waiting.id {
+      set n.seen = yes
+      set n.handled = yes
+    }
+    ask MacWindow.reveal(waiting.workspace, waiting.alias)
+  }
+
+  command read_all() by user {
+    for each n in Note {
+      set n.seen = yes
+      set n.handled = yes
+    }
+  }
+
+  command open_settings() by user { ask Macos.settings() { done { change nothing } } }
+
+  [partial("the alert closes by itself when the core takes the call back")]
+  [decided by owner("an agent acts only after the user sees the whole call: what does not fit is refused")]
+  command confirm(command: CommandId, sent: Payload): Verdict "an agent or a plugin asks" by clubmate {
+    ask Alert.ask(command, sent) [within 55 seconds, once] {
+      allow { return approved = yes }
+      deny { return approved = no }
+      too_long { return approved = no, reason = "args too long to display" }
+      no answer { return approved = no, reason = "approval timed out" }
+    }
+  }
+
+  block receive(note: Note, policy: Policy, sound: Flag) "is there a banner" {
+    let asks = note.kind in ("needs-input", "permission", "question")
+    let held = policy = muted or policy = needs_input and not asks
+    [inherited("an older one, heard after a pause or a restart, is listed as unread, also when it is on"
+        "screen")]
+    let old = note.at + 30 seconds < now
+    ask MacWindow.shows(note.workspace, note.session) { done(shown) goes on }
+    set note.seen = held or shown and not old
+    set note.handled = held or shown and not old
+    if not held and not shown and not old { do banner(note, sound) }
+  }
+
+  block banner(note: Note, sound: Flag) {
+    ask Macos.allowed() {
+      allowed {
+        set Permission.off = no
+        ask Macos.show(note.id, note.title, note.message, sound)
+      }
+      denied { set Permission.off = yes }
+      not_asked { set Permission.off = Permission.asked }
+    }
+  }
+
+  block over(note: Note) "answered, or out of date" {
+    set note.seen = yes
+    set note.handled = yes
+    ask Macos.withdraw(note.id)
+  }
+
+  block look(workspace: WorkspaceId) "the requests of a workspace, as its agents plugin says them now" {
+    ask AgentRows.pending(workspace) { rows(rows, any_session) goes on; no answer { change nothing } }
+    for each w in Waiting where w.workspace = workspace {
+      if not any(r in rows: r.id = w.id) { remove Waiting of w.id }
+    }
+    for each n in Note where n.workspace = workspace and not handled {
+      if n.request != none and not any(r in rows: r.id = n.request) { do over(n) }
+    }
+    for each r in rows { do pin(workspace, r) }
+    if any_session and not Permission.asked { do ask_permission() }
+  }
+
+  block pin(workspace: WorkspaceId, r: Row) "not while the user looks; once pinned it stays" {
+    let held = r.policy = muted
+    ask MacWindow.shows(workspace, r.alias) { done(shown) goes on }
+    if not shown and no Waiting of r.id exists {
+      create w: Waiting {
+        id = r.id
+        workspace = workspace
+        question = r.question
+        title = r.title
+        since = r.since
+      }
+    }
+    if not shown and not held and not any(n in Note: n.request = r.id) {
+      create n: Note {
+        id = new NoteId
+        workspace = workspace
+        session = r.alias
+        message = r.title
+        kind = if r.question then "question" else "permission"
+        agent = no
+        request = r.id
+        at = now
+        seen = no
+        handled = no
+      }
+      do receive(n, r.policy, yes)
+    }
+  }
+
+  [open("docs/notifications.md says macOS asks when the first notification is shown")]
+  block ask_permission() "at the first agent session, not at the first banner" {
+    ask Macos.allowed() {
+      not_asked goes on
+      allowed, denied { change nothing }
+    }
+    set Permission.asked = yes
+    ask Macos.ask_user() {
+      allowed { set Permission.off = no }
+      denied { set Permission.off = yes }
+    }
+  }
+
+  [open("docs/notifications.md says a post with `always` skips the policy here too; only the phone reads it")]
+  policy posts "what plugins, agents, scripts and `cm notify` post" {
+    whenever Notify.notify.posted(id, workspace, session, collapse, title, message, kind, agent, quiet,
+        always, request, ts) happens {
+      create n: Note {
+        id = new NoteId
+        workspace = workspace
+        session = session
+        title = title
+        message = message
+        kind = kind
+        agent = agent
+        at = ts
+        seen = no
+        handled = no
+      }
+      [inherited("the Mac made its own line of an agent's request, so the post about it is dropped")]
+      ignore if n.agents_own != none and kind in ("permission", "question") and not agent
+      ask AgentRows.policy(workspace, session) {
+        policy(policy) { do receive(n, policy, not quiet) }
+        no answer { do receive(n, all, not quiet) }
+      }
+    }
+  }
+
+  policy requests {
+    whenever Agents.agents.changed(workspace, session, what) happens {
+      if what = deleted {
+        for each n in Note where n.workspace = workspace and agents_own = session {
+          let asked = n.kind in ("done", "stuck", "needs-input") and not n.agent
+          do over(n) if n.request != none or asked
+        }
+      }
+      do look(workspace) if what in (status, resolved, deleted)
+    }
+    whenever MacWindow.window.left(workspace) happens { do look(workspace) }
+  }
+
+  policy looked "what is on screen is handled" {
+    whenever MacWindow.window.looked(workspace, seen) happens {
+      for each n in Note where n.workspace = workspace {
+        set n.seen = yes
+        if n.session = none or n.session in seen { set n.handled = yes }
+      }
+    }
+  }
+
+  policy keeps "the last 200 of the last 7 days" {
+    whenever a Note where note.at + 7 days <= now { remove Note of note.id }
+    whenever a Note where count(n in Note: n.at > note.at) >= 200 { remove Note of note.id }
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each n in Note where n.workspace = workspace { remove Note of n.id }
+      for each w in Waiting where w.workspace = workspace { remove Waiting of w.id }
+    }
+  }
+
+  key "⇧⌘I" -> toggle_inbox
+  call "ui.confirm" -> confirm
+  view "inbox: a line" -> open_note
+  view "inbox: Waiting for you" -> open_waiting
+  view "inbox: Mark all read" -> read_all
+  view "inbox: macOS notifications are off" -> open_settings
+  file notifications "notifications.json, readable by the user only" stores Note
+  memory waiting stores Waiting
+  memory counts stores Counts
+  memory permission stores Permission
+}

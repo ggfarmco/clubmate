@@ -1,112 +1,85 @@
-module Commands "the commands of the core and of plugins: who may run one, and what an agent must"
-    "get approved first" {
-  core {
-    code at "internal/rpc/methods_ui.go", "internal/rpc/primitives.go",
-      "internal/rpc/caller_scope.go", "internal/rpc/approval.go"
-    tests at "internal/rpc/agent_test.go", "internal/rpc/rpc_test.go",
-      "internal/rpc/broadcast_test.go"
-    docs at "docs/sdui-protocol.md" section "RPC methods"
+[partial("in no module: fs, browser, board, report, diagnostics, debug, testapp, testmode, activities")]
+[partial("command.list and command.capabilities; a capability or an old name may stand for a command's id")]
+[partial("the core's own commands: one of a session or of processes stays in the agent's workspace")]
+[partial("with the agents plugin off nobody checks in which workspace an agent acts")]
+module Commands "the commands of the core and of plugins: who may run one, and what is approved" in core {
+  code at "internal/rpc/methods_ui.go", "internal/rpc/primitives.go", "internal/rpc/caller_scope.go",
+    "internal/rpc/broadcast.go"
+  tests at "internal/rpc/agent_test.go", "internal/rpc/caller_scope_test.go",
+    "internal/rpc/broadcast_test.go", "internal/rpc/session_conn_test.go"
+  docs at "docs/sdui-protocol.md" section "RPC methods"
 
-    record Command {
-      partial: its rows are made when the core starts and never change: the core's own
-        (primitives.go:26-177) and those each manifest contributes, the first of two with one id
-        kept (internal/plugin/manifest.go:164-187, internal/plugin/router.go:113-135); title,
-        description, the schemas of args and result, `hidden`, `remote`, `confirm`, `provides`,
-        `handles` and `timeout`; a capability name, which stands for the command of its provider
-        (router.go:94-101); the reads command.list and command.capabilities, which any connection
-        may ask (methods_ui.go:323-329, :401-413); command.broadcast, which passes a call to every
-        command of an enabled plugin that `handles` a topic, side by side, and answers
-        `plugin_error` with their refusals joined (internal/rpc/broadcast.go:22-53)
-      id: CommandId, key
-      plugin: PluginId, optional
-      agent: Flag
-      destructive: Flag
-      app_wide: Flag
-      inherited: `app_wide` is: needs no workspace. Of the core's own commands the destructive ones
-        are session.kill and session.send, and the ones no agent may run are workspace.worktree.set
-        and diagnostics.collect (primitives.go:46, :58, :93, :104)
+  record Command "from every manifest, at the start; of two with one id the core's own or the first stays" {
+    id: CommandId [key]
+    plugin: PluginId? "none for a command of the core"
+    agent: Flag "agents see it and may run it"
+    hook: Flag "a hook of an agent session may run it too"
+    destructive: Flag "an agent needs the user's approval"
+    read_only: Flag
+    app_wide: Flag "it needs no workspace"
+    timeout: Count [default 15] "seconds"
+    handles: list of Topic "the topics it takes part in"
+  }
+
+  port AgentSessions "the agents plugin, asked where a session lives" [within 2 seconds, once] {
+    place(session: SessionId,
+      workspace: WorkspaceId): inside | in_home | outside | refused | unreachable | garbled
+  }
+
+  [partial("the answer is what the command answered; args that do not fit its schema are `invalid`, and so are"
+      "those that an approval cannot show: more than 10, or one longer than 200 characters")]
+  command run(id: CommandId, workspaceId: WorkspaceId?, args: Document?, agent: Flag [default no],
+      session: SessionId?) by client, plugin {
+    let c = Command of id
+    reject not_found if c = none
+    if c.plugin != none { ask Plugins.must_be_on(c.plugin) { off { reject not_found } } }
+    ask Clients.guard(caller.conn) { done(under_agent = agent, roots) goes on }
+    if under_agent {
+      reject denied with "a call from an agent session must name its session" if session = none
+      ask Processes.must_run(roots, session)
+      reject denied with "only the user may run this" unless c.agent or c.hook
     }
-
-    port Agents "the agents plugin, asked through its command agents.sessions" {
-      has(session: SessionRef,
-        workspace: WorkspaceId): member | stranger | refused | unreachable | garbled
+    let by_agent = agent or (under_agent and c.agent)
+    reject not_found if by_agent and not c.agent [inherited("it looks unknown to an agent")]
+    if not c.app_wide {
+      reject invalid if workspaceId = none
+      ask Workspaces.require(workspaceId)
     }
-
-    method run by client, plugin {
-      partial: the answer, which is whatever the command answered; what a command of the core does
-        once it may run: the core method of its name, for session.kill, session.send and
-        session.read only on a session of the workspace named when an agent asks, else `denied`
-        (primitives.go:227-240, :262-276, methods_ui.go:372-379); for an agent a core command that
-        lists a workspace's things takes the workspace named (methods_ui.go:347-349)
-      open: args that do not fit the command's schema are refused `invalid` once the workspace is
-        found; then, for an agent, args with a key the schema does not declare, at any depth
-        (methods_ui.go:361-370, primitives.go:249-260). A document cannot be looked into
-      takes {
-        id: CommandId
-        workspaceId: WorkspaceId, optional
-        args: Document, optional
-        agent: Flag, default no
-        inherited: `agent` and `session` are what the caller says of itself: agent mode is a
-          cooperative guard, not a security boundary, since any process of the same user can call
-          without it (docs/sdui-protocol.md § RPC methods; docs/agents.md § Approvals)
-        session: SessionRef, optional
-      }
-      reject not_found unless a Command of id exists   // @ internal/rpc/methods_ui.go:336-343
-      let c = Command of id
-      if c.plugin != none {
-        ask Plugins.must_be_on(c.plugin) { off { reject not_found } }
-      }
-      reject not_found if agent and not c.agent   // @ internal/rpc/methods_ui.go:344-346
-      inherited: to an agent a command it may not run looks unknown, not forbidden
-        (methods_ui.go:344-346; docs/sdui-protocol.md § RPC methods: "as if unknown")
-      if not c.app_wide {
-        reject invalid if workspaceId = none   // @ internal/rpc/methods_ui.go:350-360, :434-440
-        ask Workspaces.require(workspaceId)
-      }
-      // @ internal/rpc/caller_scope.go:36-39
-      if agent and session != none and workspaceId != none and caller.plugin = none {
-        open: only a `session` that begins with `agt_` is checked, the check is skipped when no
-          enabled plugin has the command agents.sessions, and a `member` answer is remembered until
-          the core stops (caller_scope.go:37-49, :64); no expression reads the start of a text
-        // @ internal/rpc/approval.go:26, internal/rpc/caller_scope.go:50-52
-        ask Agents.has(session, workspaceId) within 2 seconds, once {
-          member { change nothing }
-          // @ internal/rpc/caller_scope.go:68
-          stranger { reject denied with "agents act only in their own workspace" }
-          refused { reject plugin_error }
-          unreachable { reject plugin_unavailable }
-          garbled { reject internal }   // @ internal/rpc/caller_scope.go:53-61
-          no answer { reject plugin_unavailable }
-          inherited: so a call that could not be checked can be sent again (docs/sdui-protocol.md §
-            RPC methods; internal/rpc/methods_report.go:267-286, internal/rpc/errors.go:152-155)
-        }
-      }
-      if agent and c.destructive {   // @ internal/rpc/methods_ui.go:380-384
-        open: before anyone is asked the args must be showable, else `invalid`: absent or an object
-          of at most 10 fields, each at most 200 characters as shown and no number beyond 2^53, and
-          no args at all for a command that declares none (approval.go:22-25, :211-236); what the
-          user approved is exactly what runs
-        ask Clients.approve(workspaceId, c.id, Payload(args = args))
-      }
-      if c.plugin != none {
-        // @ internal/rpc/methods_ui.go:392-398
-        ask Plugins.call(c.plugin, command_run, Payload(args = args))
-        inherited: the plugin also gets the workspace, `agent`, `session`, the terminal the call
-          came from and, as `via`, the id of the plugin whose connection asked
-          (methods_ui.go:128-136, :392-398)
-      }
+    if by_agent and session != none and workspaceId != none and caller.plugin = none {
+      do must_be_in(workspaceId, session, c.read_only)
     }
-
-    call "command.run" -> run {
-      session from body "caller"
+    if by_agent and c.destructive {
+      ask Clients.approve(if c.app_wide then none else workspaceId, c.id, Payload(args = args))
     }
+    if c.plugin != none { ask Plugins.call(c.plugin, command_run, Payload(args = args)) }
+  }
 
-    memory commands stores Command {
-      id: CommandId, key
-      plugin: PluginId, optional
-      agent: Flag
-      destructive: Flag
-      app_wide: Flag
+  block must_be_in(workspace: WorkspaceId, session: SessionId, read_only: Flag) "or it reads, from Home" {
+    ask AgentSessions.place(session, workspace) {
+      inside goes on
+      in_home { reject denied with "from Home only read tools reach other workspaces" unless read_only }
+      outside { reject denied with "agents act only in their own workspace" }
+      refused { reject plugin_error }
+      garbled { reject internal }
+      unreachable, no answer { reject plugin_unavailable }
     }
   }
+
+  [partial("all are asked side by side, also when one refuses; the refusals come back as one `plugin_error`")]
+  command broadcast(topic: Topic, workspaceId: WorkspaceId, args: Document?)
+      "each may refuse; one that is off is not asked" by client, plugin {
+    ask Workspaces.require(workspaceId)
+    for each c in Command where topic in command.handles {
+      if c.plugin != none {
+        ask Plugins.must_be_on(c.plugin) {
+          done { ask Plugins.call(c.plugin, command_run, Payload(args = args)) }
+          off { change nothing }
+        }
+      }
+    }
+  }
+
+  call "command.{command}"
+  call "command.run" -> run { session from body "caller" }
+  memory commands stores Command { handles: list of Topic }
 }

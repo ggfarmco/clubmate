@@ -1,0 +1,271 @@
+[partial("the words of a push: its title is the Mac's name and the workspace's, its text the notification's")]
+[partial("marks in the event stream: `quiet`, the user is at the Mac; `pushed`, the phone got it before")]
+[partial("a phone's own silence: the Companion decides what it shows")]
+module Push "which notifications go to the phones, and which wait since you are at the Mac" in plugins {
+  code at "plugins/remote/push.go", "plugins/remote/quiet.go", "plugins/remote/presence.go",
+    "plugins/remote/seed.go"
+  docs at "docs/remote.md" section "Real push"
+
+  value Pushed "the policy of the session": everything | only_asking | nothing
+  value Went "stream_open: the app shows it, no push goes": sent | gone | refused | unreachable | stream_open
+  value Told { device: DeviceId; name: Text; outcome: Went }
+  value Sent {
+    summary: Text? "why it was held; for one that went out, a line of what `devices` says"
+    devices: list of Told
+  }
+  value Cleared "a question got its answer elsewhere: the phone takes its notification away" {
+    session: SessionId
+    payload: Document = unstated "a background push with this Mac's id, the session and the request"
+  }
+
+  value Note "a notification, or a free message of kind `info` with no id" {
+    id: NotificationId?
+    workspace: WorkspaceId
+    session: AnySessionId?
+    kind: Text
+    quiet: Flag "with no sound"
+    always: Flag "it passes the session's notification policy"
+    at: Time?
+    asks: Flag = kind in ("needs-input", "permission", "question")
+    ends: Flag = kind in ("done", "stuck")
+    of_work: Flag = unstated "its session is an agent's, a gate's or a graph run's"
+    replaces: Text = unstated "the session when the post collapses by it, else the id"
+    loud: Document = unstated "what Apple gets, with a sound unless `quiet`"
+    silent: Document = unstated "what Apple gets, with no sound and `passive`"
+  }
+
+  value PushTrigger {
+    command: CommandId
+    match: Document = unstated "kind is needs-input, permission, question, stuck or done"
+    args: Document = unstated "`notification` is the whole payload, as text"
+  }
+
+  record Held "a notification that waits, since you were here when it came" {
+    id: NotificationId [key]
+    note: Note
+    at: Time
+    nudged: Flag "pushed once with no sound"
+    next: Time?
+    wait: Count [default 20, max 600] "seconds after a push that failed"
+    over: Flag [default no] "it goes away: pushed, answered or no longer true"
+    due: Flag = not over and (next = none or next <= now)
+    outdated: Flag = at + 24 hours < now
+      or any(o in Held: o.note.replaces = note.replaces and o.at > at)
+  }
+
+  record Decided "were you at the Mac when it came; kept so that every phone and stream says the same" {
+    id: NotificationId [key]
+    at_mac: Flag
+    at: Time
+  }
+
+  [decided by agent("a `for each` cannot gather what it asked, so what became of the last push stands here")]
+  record LastPush { device: DeviceId [key]; name: Text; outcome: Went }
+
+  record Seeding "a workspace that waits for its trigger" { workspace: WorkspaceId [key]; until: Time }
+  record Seeded "it got the trigger once: one the user deletes stays deleted" { workspace: WorkspaceId [key] }
+
+  record Life [one] {
+    started: Time?
+    just_began: Flag = started != none and started + 60 seconds > now
+    told_down: Time? "when the user last heard that the relay does not answer"
+  }
+
+  port AgentSessions "agents.sessions; no answer means: push everything, it needs you" [unbounded, once] {
+    look(note: Note): row(may: Pushed, needs_you: Flag)
+  }
+
+  port Macos "the lock of the screen and the time of the last input" [unbounded, once] {
+    look(since: Time): seen(at_mac: Flag "unlocked, and input in the last 5 minutes", input: Flag)
+  }
+
+  command push(
+    notification: Text? "the payload of `notify.posted` as JSON text",
+    title: Text?,
+    message: Text?,
+    session: SessionId?,
+    note: Note? = unstated "the notification read, or one made of the other three"
+  ): Sent "Push to phone: mostly its trigger calls it" by user, agent, plugin {
+    reject invalid if note = none
+    ask RelayAccount.must_work() {
+      done goes on
+      access_off { return summary = "companion access off", devices = () }
+      no_relay { return summary = "no relay set", devices = () }
+    }
+    ask AgentSessions.look(note) { row(may) goes on }
+    let held = if note.at != none and note.at + 1 hour < now then "held: older than 1h"
+      else if note.always then ""
+      else if may = nothing then "held: session muted"
+      else if may = only_asking and not note.asks then "held: session needs-input only"
+      else ""
+    if held != "" { return summary = held, devices = () } else { do hold_or_send(note) }
+  }
+
+  block hold_or_send(note: Note) {
+    ask Devices.here() { done(in_app, just_left, can_push) goes on }
+    ask Macos.look(now) { seen(at_mac) goes on }
+    let here = at_mac or in_app
+    if not can_push {
+      return summary = "no device with a token", devices = ()
+    } else if note.asks and note.of_work and (here or just_left or Life.just_began) {
+      do hold(note, nudged = no)
+      return summary = "held: you are here", devices = ()
+    } else if note.id != none and not note.asks and here {
+      do hold(note, nudged = no) if note.ends and note.of_work and not in_app
+      return summary = "held: you are here", devices = ()
+    } else {
+      do send_now(note, at_mac)
+      return devices = each(l in LastPush: Told(device = l.device, name = l.name, outcome = l.outcome))
+    }
+  }
+
+  block send_now(note: Note, at_mac: Flag) "silent when you were at the Mac as it came" {
+    let known = first(d in Decided: d.id = note.id)
+    let silent = not note.quiet and (if known = none then at_mac else known.at_mac)
+    if note.id != none and not note.quiet {
+      create d: Decided { id = note.id; at_mac = at_mac; at = now } unless a Decided of note.id exists
+    }
+    do hold(note, nudged = yes) if silent and note.asks and note.of_work
+    do send(note, silent, in_app_too = no)
+  }
+
+  block hold(note: Note, nudged: Flag) {
+    if note.id != none {
+      remove Held of note.id if a Held of note.id exists
+      create h: Held { id = note.id; note = note; at = now; nudged = nudged }
+    }
+  }
+
+  block send(note: Note, silent: Flag, in_app_too: Flag) "10 seconds for all phones together" {
+    for each l in LastPush { remove LastPush of l.device }
+    ask Devices.targets() { done(phones) goes on }
+    for each p in phones {
+      if p.connected and not in_app_too {
+        do became(p, stream_open)
+      } else if p.push != none {
+        ask RelayAccount.pass_on(p.push, alert, note.replaces, if silent then note.silent else note.loud) {
+          done(went) { do became(p, went) }
+        }
+      }
+    }
+    do tell_down(note.workspace) if any(l in LastPush: l.outcome = unreachable)
+  }
+
+  block became(phone: Devices.Target, outcome: Went) {
+    if no LastPush of phone.device exists {
+      create l: LastPush { device = phone.device; name = phone.name; outcome = outcome }
+    }
+  }
+
+  block tell_down(workspace: WorkspaceId) "at most once an hour" {
+    if Life.told_down = none or Life.told_down + 1 hour <= now {
+      set Life.told_down = now
+      ask Notify.post(workspace, "The push relay did not answer", title = "Push relay unreachable",
+        kind = "stuck") [within 10 seconds, once] {
+        invalid, not_found, rate_limited, no answer { change nothing }
+      }
+    }
+  }
+
+  block look_again(h: Held) "you left, or a question waits for 10 minutes: then once with no sound" {
+    let note = h.note
+    ask Devices.here() { done(in_app, just_left, last_opened, can_push) goes on }
+    ask Macos.look(h.at) { seen(at_mac, input) goes on }
+    let here = at_mac or in_app or just_left or Life.just_began
+    ignore if here and (not note.asks or h.nudged or h.at + 10 minutes > now)
+    ask RelayAccount.must_work() {
+      done goes on
+      access_off, no_relay { set h.over = yes }
+    }
+    ask AgentSessions.look(note) { row(may, needs_you) goes on }
+    let muted = not note.always and (may = nothing or may = only_asking and not note.asks)
+    let came_back = input or last_opened != none and last_opened > h.at
+    let over = if note.asks then not needs_you else came_back or h.at + 1 hour < now
+    if muted or over or not can_push {
+      set h.over = yes
+    } else {
+      do send(note, silent = here, in_app_too = note.asks and not here)
+      do settle(h, nudge = here)
+    }
+  }
+
+  block settle(h: Held, nudge: Flag) "it went out: done, or nudged once while you are here; else try again" {
+    let reached = any(l in LastPush: l.outcome = sent or nudge and l.outcome = stream_open)
+    if not reached {
+      set h.next = now + h.wait * 1 second
+      set h.wait = if h.wait >= 300 then 600 else h.wait * 2
+    } else if nudge {
+      set h.nudged = yes
+    } else {
+      set h.over = yes
+    }
+  }
+
+  block clear_phones(cleared: Cleared) {
+    ask RelayAccount.must_work() {
+      done goes on
+      access_off, no_relay { change nothing }
+    }
+    ask Devices.targets() { done(phones) goes on }
+    for each p in phones {
+      if p.push != none and not p.connected {
+        ask RelayAccount.pass_on(p.push, background, none, cleared.payload)
+      }
+    }
+  }
+
+  block seed(workspace: WorkspaceId) {
+    let trigger = PushTrigger(command = CommandId("remote.push"))
+    ask Triggers.add(workspace, "Push to phone", "notify.posted", match = trigger.match,
+      command = trigger.command, args = trigger.args, limit = 60, parallel = yes,
+      owner = "none") [within 15 seconds, once] {
+      done { create d: Seeded { workspace = workspace } unless a Seeded of workspace exists }
+      invalid, no answer { change nothing }
+    }
+  }
+
+  policy waiting {
+    whenever a Held where held.over or held.outdated { remove Held of held.id }
+    every 10 seconds {
+      for each h in Held where held.due { do look_again(h) }
+    }
+    whenever a Decided where decided.at + 1 hour < now { remove Decided of decided.id }
+  }
+
+  policy answered {
+    [open("the event does not say here what was answered; the code ends only what fits it: a permission ends"
+        "a permission, a finished session ends done, stuck and needs-input")]
+    whenever Agents.agents.changed(session, what) happens {
+      if what = resolved {
+        for each h in Held where held.note.session = AnySessionId(session) { set h.over = yes }
+        do clear_phones(Cleared(session = session))
+      }
+    }
+  }
+
+  policy trigger "each workspace gets the trigger `Push to phone` once, tried for 2 minutes" {
+    [open("at the start each workspace that never got it gets it too: Workspaces answers no list here")]
+    whenever RemotePlugin starts { set Life.started = now }
+    whenever Workspaces.workspace.created(workspace) happens {
+      create s: Seeding { workspace = workspace; until = now + 2 minutes } if no Seeding of workspace exists
+    }
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      remove Seeding of workspace if a Seeding of workspace exists
+      remove Seeded of workspace if a Seeded of workspace exists
+    }
+    every 5 seconds {
+      for each s in Seeding {
+        let done_with = s.until < now or a Seeded of s.workspace exists
+        if done_with { remove Seeding of s.workspace } else { do seed(s.workspace) }
+      }
+    }
+  }
+
+  call "remote.{command}"
+  storage quiet stores Held
+  storage quiet_decided stores Decided
+  storage push_trigger stores Seeded
+  memory seeding stores Seeding
+  memory last_push stores LastPush
+  memory life stores Life
+}

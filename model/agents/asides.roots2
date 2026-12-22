@@ -1,0 +1,193 @@
+[partial("the column beside the session on the Mac and the page on the phone where an aside is read")]
+[partial("the first words of an aside, which tell the fork what it is about, and its default title")]
+module Asides "a side question about a session, answered apart from it" in plugins {
+  code at "plugins/agents"
+  docs at "docs/agents.md" section "Asides"
+
+  value AnchorKind "what in the session the user asks about": question | open_item | passage | guide_step
+    | ask_doc
+  value Anchor {
+    kind: AnchorKind
+    ref: Text? "the id of the question, the open item or the message"
+    doc: AskId?
+    question: QuestionId? "which question of a card or a doc with several"
+    option: Text? "the option of a question"
+    quote: Text? "the words of a passage, a guide step or a block of a doc"
+  }
+  value AsideState: ready | thinking | asks_user
+  value SendTo: answer | draft | note | comment | reply | doc_note
+  value Opened { session: SessionId; reopened: Flag }
+
+  record Aside "a fork of the parent's agent in plan mode; no agent sees it" {
+    session: SessionId [key]
+    parent: SessionId
+    anchor: Anchor
+    state: AsideState
+    sent: Flag [default no] "something of it went back to the parent"
+    used: Flag [default no] "a question was asked in it, so the agent did fork"
+    at: Time
+  }
+
+  record Draft "text that waits in a session's composer; the user sends it" {
+    session: SessionId [key]
+    text: Text? "none once the user sent a message"
+    rev: Count [default 1] "it only grows, so a client knows a newer draft"
+  }
+
+  port Fork "the agent's own copy of a session, with all that the parent knows" [within 60 seconds, once] {
+    [inherited("it stays in plan mode, may not end that mode and gets no Clubmate tools")]
+    fork(parent: SessionId, anchor: Anchor): forked(session: SessionId) | cannot | stale [not undone]
+    [inherited("an ordinary session at the top: the parent's mode, all tools, a new title and first words")]
+    release(session: SessionId): done [not undone]
+  }
+
+  port Card "the card of the parent's question or open item, before the user sends it" [
+      within 10 seconds, once] {
+    [inherited("the words go in as the note of a single pick; elsewhere they are left over")]
+    fill(parent: SessionId, anchor: Anchor, option: Text?, words: Text?): done(left_over: Text?) | stale
+      | pick_only | no_such_option [not undone]
+    quote(anchor: Anchor, words: Text): text(words: Text)
+  }
+
+  command aside(session: SessionId, anchor: Anchor): Opened by user {
+    do open(session, anchor)
+  }
+
+  command on_step(session: SessionId, title: Text): Opened "AskDocs: Go deeper on the step of a tour" {
+    do open(session, Anchor(kind = guide_step, quote = title))
+  }
+
+  command aside_summary(session: SessionId) by user {
+    reject not_an_aside unless an Aside of session exists
+    ask Turns.pass_on(session, "Summarize this aside for the main conversation, in at most 5 sentences.",
+      none)
+  }
+
+  [inherited("nothing goes to an agent: the user still presses Send in the parent")]
+  command aside_send(
+    session: SessionId,
+    to: SendTo,
+    text: Text?,
+    close: Flag [default yes]
+  ) "the outcome goes back to where the user asked" by user {
+    reject not_an_aside unless an Aside of session exists
+    let a = Aside of session
+    if to = draft {
+      do draft(a, if text = none then "" else text)
+    } else if to = answer {
+      reject no_question unless a.anchor.kind in (question, open_item, ask_doc)
+      do fill(a, a.anchor.option, text)
+    } else {
+      reject no_question if a.anchor.doc = none
+      [inherited("only the first of these that fits the place in the doc, or `doc_note`")]
+      ask AskDocs.ask_doc_event(a.parent, a.anchor.doc, if to = doc_note then doc_note
+        else if to = note then note else comment, question = a.anchor.question, text = text)
+    }
+    set a.sent = yes
+    ask Agents.delete(session) if close
+  }
+
+  command aside_pick(session: SessionId, value: Text) "an option the aside speaks for" by user {
+    reject not_an_aside unless an Aside of session exists
+    let a = Aside of session
+    reject no_question unless a.anchor.kind in (question, open_item, ask_doc)
+    do fill(a, value, none)
+  }
+
+  command aside_keep(session: SessionId) "goes on as a session of its own" by user {
+    reject not_an_aside unless an Aside of session exists
+    let a = Aside of session
+    reject busy unless a is ready
+    reject no_fork unless a.used
+    ask Fork.release(session) {
+      done { remove Aside of session }
+      no answer { reject unavailable }
+    }
+  }
+
+  command user_wrote(session: SessionId) "Turns: a message of the user goes to the session" {
+    if a Draft of session exists { set (Draft of session).text = none }
+  }
+
+  block open(session: SessionId, anchor: Anchor) "one aside for each place; a second press opens it again" {
+    reject aside_of_aside if an Aside of session exists
+    ask Agents.may_prompt(session, none)
+    let same = first(a in Aside where parent = session: a.anchor = anchor)
+    if same != none {
+      return session = same.session, reopened = yes
+    } else {
+      ask Fork.fork(session, anchor) {
+        forked(copy) goes on
+        [inherited("a closed, a night, a voice or a never prompted session, and an agent that cannot fork")]
+        cannot { reject fork_unsupported }
+        [inherited("the ask doc no longer waits")]
+        stale { reject stale_question }
+        no answer { reject unavailable }
+      }
+      reject fork_unsupported if an Aside of copy exists
+      create a: Aside in ready { session = copy; parent = session; anchor = anchor; at = now }
+      return session = copy, reopened = no
+    }
+  }
+
+  block fill(a: Aside, option: Text?, words: Text?) "the pick stands on the parent's card, not sent" {
+    if a.anchor.doc != none {
+      ask AskDocs.ask_doc_event(a.parent, a.anchor.doc, answer, question = a.anchor.question,
+        option = option)
+      if words != none {
+        ask AskDocs.ask_doc_event(a.parent, a.anchor.doc, note, question = a.anchor.question, text = words)
+      }
+    } else {
+      ask Card.fill(a.parent, a.anchor, option, words) {
+        done(left_over) { do put(a.parent, left_over) if left_over != none }
+        stale { reject stale_question }
+        pick_only { reject pick_only }
+        no_such_option { reject no_such_option }
+        no answer { reject unavailable }
+      }
+    }
+  }
+
+  block draft(a: Aside, words: Text) "the quote and then the words" {
+    ask Card.quote(a.anchor, words) {
+      text(whole) goes on
+      no answer { reject unavailable }
+    }
+    do put(a.parent, whole)
+  }
+
+  block put(session: SessionId, words: Text) "in place of the draft that was there" {
+    if a Draft of session exists {
+      set (Draft of session).text = words
+      set (Draft of session).rev = (Draft of session).rev + 1
+    } else {
+      create d: Draft { session = session; text = words }
+    }
+  }
+
+  policy follow {
+    whenever Agents.agents.changed(workspace, session, what, state) happens {
+      if an Aside of session exists {
+        let a = Aside of session
+        if state = running {
+          a becomes thinking
+          set a.used = yes
+        } else if state = waiting {
+          a becomes asks_user
+        } else {
+          a becomes ready
+        }
+        [inherited("an aside is not kept closed: to close it deletes it")]
+        remove Aside of session if what = deleted or state = closed
+      }
+      if state = closed or what = deleted {
+        for each a in Aside where parent = session { ask Agents.delete(a.session) }
+        remove Draft of session if what = deleted and a Draft of session exists
+      }
+    }
+  }
+
+  call "agents.{command}"
+  storage asides stores Aside
+  storage composer_drafts stores Draft
+}

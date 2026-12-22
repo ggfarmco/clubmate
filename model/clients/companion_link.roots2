@@ -1,0 +1,476 @@
+type PairedMac "a paired Mac: the id that its pairing link carries": identifier like Text
+
+[partial("the sealed handshake and the records of the relay path, and how one request tries each address")]
+[partial("the Connection check, the two logs a report carries, and the made-up Mac of `Try demo`")]
+[partial("a call that the Mac or the relay refuses as not paired ends the link as revoked; a banner after 5 s")]
+[partial("a write that this Mac is too old for waits, with a note; notes that tell how a write ended")]
+[partial("the model has one Mac: which of the paired Macs sent an event is not said")]
+module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps while it cannot" in clients {
+  code at "client/CompanionKit", "client/Companion/App"
+  docs at "docs/remote.md" section "Companion app: path per Mac"
+  docs at "docs/remote.md" section "Phone outbox"
+
+  value PathChoice: auto | tailnet | relay
+  value LinkState: offline | connecting | online | unauthorized
+  value Failure: refused | gave_up | may_have_run
+  value PairingLink "what the QR code on the Mac says" {
+    computer: PairedMac
+    identity: Text "the same id as the Mac says it of itself"
+    name: Text
+    code: PairCode
+    hosts: list of Text "only tailnet addresses and `*.ts.net` names are kept"
+    port: Count
+    until: Time
+    relay_address: WebAddress? "https and a name, never an IP address"
+    key_matches: Flag "the Mac's key in the link fits its key id"
+  }
+
+  record This "this phone or tablet" [one] {
+    id: DeviceId = unstated "a random id, made at the first start and kept"
+    name: Text = unstated "what iOS calls the device"
+    model: Text = unstated "iPhone or iPad"
+    app: Text = unstated "version, build and the features this build reads"
+    push: PushAddress?
+  }
+
+  record Computer "a paired Mac" {
+    id: PairedMac [key]
+    identity: Text "what `remote.identity` names it by"
+    name: Text
+    hosts: list of Text
+    port: Count
+    relay_address: WebAddress?
+    colour: Devices.Colour?
+    choice: PathChoice [default auto]
+    answered: Devices.Path? "the path that last answered; `auto` starts with it"
+    token: DeviceToken [not sent] "kept in the phone's Keychain"
+    ticket: RelayTicket [not sent] "lets this phone reach that Mac through the relay; in the Keychain too"
+    paired_at: Time
+    cursor: Count? "the last event read: the stream goes on from it"
+    others: list of Devices.OtherMac = unstated "the name and colour of each other paired Mac"
+    both: Flag = hosts != () and relay_address != none
+    over_relay: Flag = choice = relay or choice = auto and answered = relay
+    starts_with: Devices.Path = if hosts = () or relay_address != none and over_relay then relay
+      else tailnet
+  }
+
+  record Live "the link to one Mac while the app runs" {
+    mac: PairedMac [key]
+    state: LinkState
+    path: Devices.Path "the path of this try"
+    stream: StreamId?
+    dedupes: Flag = unstated "the Mac's `hello` says it runs a write once; an older Mac does not"
+    online_since: Time?
+    heard: Time? "the last sign of life on the stream; a ping comes each 15 seconds"
+    fresh: Flag = state = online and heard != none and heard + 30 seconds >= now
+    failures: Count [default 0]
+    retry_at: Time?
+    wait: Count = if failures = 0 then 1 else if failures = 1 then 2 else if failures = 2 then 5
+      else if failures = 3 then 10 else 30
+  }
+
+  record Write "a write of the phone that waits for the Mac; kept over a restart of the app" {
+    id: PhoneCallId [key] "the Mac runs it once, however often it goes"
+    mac: PairedMac [index]
+    workspace: WorkspaceId?
+    command: CommandId? "none: a problem report"
+    args: Document?
+    report: Text?
+    files: list of Reports.PhoneFile
+    logs: Flag [default no] "with the logs of the Mac"
+    target: Text "a task, a session, a request: writes to one target go in order"
+    at: Time
+    attempted: Flag [default no]
+    deduped: Flag [default no] "that Mac runs a write once: it may go again"
+    failure: Failure?
+    tries: Count [default 0, max 8]
+    wait: Count [default 30, max 1800]
+    next_try: Time?
+    held: Flag = any(o in Write: o.mac = mac and o.workspace = workspace and o.target = target
+      and o.failure = none and o.at < at)
+    due: Flag = failure = none and (next_try = none or next_try <= now) and not held
+  }
+
+  command pair(link: PairingLink, scanned: Flag,
+      confirmed: Flag [default no]): Computer "scan the code on the Mac, or open the link" by user {
+    reject bad_key if link.relay_address != none and not link.key_matches
+    reject no_host if link.hosts = () and link.relay_address = none
+    reject expired if link.until <= now
+    let known = a Computer of link.computer exists
+    [inherited("a link from outside, or one that replaces a paired Mac, is confirmed on the phone")]
+    reject not_confirmed if not confirmed and (not scanned or known)
+    [inherited("over the tailnet first, for 4 seconds when the link has the relay too, then over the relay")]
+    ask Devices.take_code(link.code, This.id, This.name, This.model) [within 20 seconds, once] {
+      done(token, ticket) goes on
+      no answer { reject may_have_paired }
+    }
+    let old = Computer of link.computer
+    let choice = if old != none then old.choice else auto
+    let cursor = if old != none then old.cursor else none
+    if a Live of link.computer exists { remove Live of link.computer }
+    if a Computer of link.computer exists { remove Computer of link.computer }
+    create c: Computer {
+      id = link.computer
+      identity = link.identity
+      name = link.name
+      hosts = link.hosts
+      port = link.port
+      relay_address = link.relay_address
+      choice = choice
+      cursor = cursor
+      token = token
+      ticket = ticket
+      paired_at = now
+    }
+    do watch(c)
+    do tell_macs(c.id)
+    ask CompanionScreens.paired(c.id)
+  }
+
+  command remove(mac: Computer) "Forget this Mac" by user {
+    ask Devices.set_push_token(mac.token, none) [within 20 seconds, once] {
+      done, not_found, no answer { change nothing }
+    }
+    let id = mac.id
+    ask CompanionNotices.forget(mac.id)
+    ask CompanionScreens.forget(mac.id)
+    for each w in Write where mac = mac.id { remove Write of w.id }
+    if a Live of mac.id exists { remove Live of mac.id }
+    remove Computer of mac.id
+    do tell_macs(id)
+  }
+
+  command set_path(mac: Computer, choice: PathChoice) "Connect through: Auto, Tailscale, Relay" by user {
+    set mac.choice = choice
+    if a Live of mac.id exists {
+      let l = Live of mac.id
+      do restart(mac, l) if l.state != unauthorized and l.path != mac.starts_with
+    }
+  }
+
+  command reconnect(mac: Computer) "a tap on the banner, or Try Again" by user {
+    if a Live of mac.id exists { do wake(mac, Live of mac.id) }
+  }
+
+  command set_colour(mac: Computer, colour: Devices.Colour) by user {
+    ask Devices.set_identity_colour(mac.token, colour) [within 20 seconds, once] {
+      no answer { reject offline }
+    }
+    set mac.colour = colour
+    do tell_macs(mac.id)
+  }
+
+  command set_name(mac: Computer, name: Text [max 40]) by user {
+    ask Devices.set_identity_name(mac.token, name) [within 20 seconds, once] { no answer { reject offline } }
+    set mac.name = name if name != ""
+    do tell_macs(mac.id)
+  }
+
+  command write(mac: Computer, workspace: WorkspaceId?, command: CommandId, args: Document?,
+      target: Text) "it goes to the outbox first; online it leaves at once" by user {
+    create w: Write {
+      id = new PhoneCallId
+      mac = mac.id
+      workspace = workspace
+      command = command
+      args = args
+      files = ()
+      target = target
+      at = now
+    }
+    if a Live of mac.id exists {
+      let l = Live of mac.id
+      do send(mac, w, l.dedupes, first = yes) if l.state = online and not w.held
+    }
+  }
+
+  command send_now(mac: Computer, workspace: WorkspaceId, command: CommandId, args: Document?)
+      "never saved for later: a message with attachments, the answer to a quiz, a step of a tour, merge, ask"
+          "it to fix, leave it unlanded, remove a folder" by user {
+    reject offline unless a Live of mac.id exists and (Live of mac.id).state = online
+    ask Devices.run(mac.token, command, workspace, args, new PhoneCallId) [within 20 seconds, once] {
+      no answer { reject may_have_run }
+    }
+  }
+
+  command undo(write: Write) "Undo, or Dismiss a failed one" by user {
+    reject sent if write.attempted and write.failure = none
+    remove Write of write.id
+  }
+
+  [partial("only a report, and a change of a backlog task that changed on the Mac meanwhile")]
+  command send_again(write: Write) "a failed one goes as a new write" by user {
+    reject not_failed if write.failure = none
+    create w: Write {
+      id = new PhoneCallId
+      mac = write.mac
+      workspace = write.workspace
+      command = write.command
+      args = write.args
+      report = write.report
+      files = write.files
+      logs = write.logs
+      target = write.target
+      at = now
+    }
+    remove Write of write.id
+  }
+
+  command report(mac: Computer, text: Text [min 1], files: list of Reports.PhoneFile,
+      logs: Flag [default yes]) "Report a Problem: it waits in the outbox too, with its files" by user {
+    create w: Write {
+      id = new PhoneCallId
+      mac = mac.id
+      report = text
+      files = files
+      logs = logs
+      target = "report"
+      at = now
+    }
+    if a Live of mac.id exists {
+      let l = Live of mac.id
+      if l.state = online { do flush(mac, l.dedupes) }
+    }
+  }
+
+  command registered(push: PushAddress) "iOS gives the app its push token" by clubmate {
+    ignore if This.push = push
+    set This.push = push
+    for each l in Live where state = online {
+      if a Computer of l.mac exists {
+        ask Devices.set_push_token((Computer of l.mac).token, push) [within 20 seconds, once] {
+          done, not_found, no answer { change nothing }
+        }
+      }
+    }
+  }
+
+  command backgrounded()
+      "after about 30 s of iOS background time; not while the voice mode runs" by clubmate {
+    for each l in Live where state != unauthorized { do close(l) }
+  }
+
+  command foregrounded() "the app opens" by clubmate { do wake_all() }
+  command network_returned() "Wi-Fi and cellular changed" by clubmate { do wake_all() }
+
+  [partial("it reads what was missed, and closes the streams again after 2 quiet seconds, at most 20")]
+  command woken() "iOS gives the app a moment in the background" by clubmate {
+    for each l in Live where state != unauthorized {
+      if a Computer of l.mac exists { do restart(Computer of l.mac, l) }
+    }
+  }
+
+  command stream_read(mac: Computer, seq: Count?) "a ping, or an event with its number" by clubmate {
+    set mac.cursor = seq if seq != none
+    if a Live of mac.id exists {
+      let l = Live of mac.id
+      set l.heard = now
+      set l.failures = 0
+      do flush(mac, l.dedupes) if seq != none and l.state = online
+    }
+  }
+
+  command stream_lost(mac: Computer) by clubmate {
+    if a Live of mac.id exists {
+      let l = Live of mac.id
+      if l.state = online { do offline(mac, l, other = no) }
+    }
+  }
+
+  block watch(c: Computer) {
+    if no Live of c.id exists {
+      create l: Live in offline { mac = c.id; path = c.starts_with; retry_at = now }
+    }
+  }
+
+  block wake(c: Computer, l: Live) "a link that said something in the last 30 seconds stays as it is" {
+    do restart(c, l) if l.state != unauthorized and not l.fresh
+  }
+
+  block wake_all() {
+    for each l in Live { if a Computer of l.mac exists { do wake(Computer of l.mac, l) } }
+  }
+
+  block restart(c: Computer, l: Live) {
+    do close(l)
+    set l.failures = 0
+    set l.path = c.starts_with
+    set l.retry_at = now
+  }
+
+  block tell_macs(but: PairedMac) "each other Mac learns the names and colours of the Macs of this phone" {
+    for each l in Live where state = online and l.mac != but {
+      if a Computer of l.mac exists {
+        let c = Computer of l.mac
+        ask Devices.set_macs(c.token, c.others) [within 20 seconds, once] {
+          done, not_found, no answer { change nothing }
+        }
+      }
+    }
+  }
+
+  block close(l: Live) {
+    if l.stream != none {
+      ask Devices.close_stream(l.stream) [within 20 seconds, once] {
+        done, not_found, no answer { change nothing }
+      }
+    }
+    l becomes offline
+    set l.stream = none
+    set l.retry_at = none
+  }
+
+  block connect(c: Computer, l: Live) "hello, then the event stream; then what waited goes" {
+    let path = l.path
+    l becomes connecting
+    [inherited("4 seconds for each address that is not the last one to try, 20 for the last")]
+    ask Devices.hello(c.token, This.app) [within 20 seconds, once] {
+      done(computer, relay) {
+        set c.name = computer.name if computer.name != none
+        set c.colour = computer.colour if computer.colour != none
+        set c.relay_address = relay if relay != none and c.relay_address != none
+        ask Devices.open_stream(c.token, path, no) [within 45 seconds, once] {
+          done(stream) { do online(c, l, stream) }
+          not_found { do revoked(l) }
+          no answer { do offline(c, l, other = no) }
+        }
+      }
+      not_found { do revoked(l) }
+      no answer { do offline(c, l, other = yes) }
+    }
+  }
+
+  block online(c: Computer, l: Live, stream: StreamId) {
+    l becomes online
+    set l.stream = stream
+    set l.failures = 0
+    set l.online_since = now
+    set l.heard = now
+    set c.answered = l.path
+    ask Devices.set_macs(c.token, c.others) [within 20 seconds, once] {
+      done, not_found, no answer { change nothing }
+    }
+    if This.push != none {
+      ask Devices.set_push_token(c.token, This.push) [within 20 seconds, once] {
+        done, not_found, no answer { change nothing }
+      }
+    }
+    do flush(c, l.dedupes)
+  }
+
+  block offline(c: Computer, l: Live, other: Flag "`hello` got no answer: `auto` tries the other path at once") "then"
+      "1, 2, 5, 10 and 30 seconds between tries" {
+    l becomes offline
+    set l.stream = none
+    if other and c.choice = auto and c.both and l.path = c.starts_with {
+      set l.path = if l.path = tailnet then relay else tailnet
+      set l.retry_at = now
+    } else {
+      set l.path = c.starts_with
+      set l.retry_at = now + l.wait * 1 second
+      set l.failures = l.failures + 1
+    }
+  }
+
+  block revoked(l: Live) "Access revoked: pair again. No other path and no more tries" {
+    l becomes unauthorized
+    set l.stream = none
+    set l.retry_at = none
+  }
+
+  block flush(c: Computer, dedupes: Flag) "what waits for this Mac, in the order it was made" {
+    for each id in each(w in ((Write where mac = c.id) sorted by at): w.id) {
+      if a Write of id exists { do send(c, Write of id, dedupes, first = no) if (Write of id).due }
+    }
+  }
+
+  block send(
+    c: Computer, w: Write, dedupes: Flag, first: Flag "the user looks at it: a refusal is shown at once"
+  ) {
+    if w.attempted and not w.deduped {
+      set w.failure = may_have_run
+    } else {
+      set w.attempted = yes
+      set w.deduped = dedupes
+      commit
+      if w.command != none {
+        ask Devices.run(c.token, w.command, w.workspace, w.args, w.id) [within 20 seconds, once] {
+          done { remove Write of w.id }
+          refused, not_allowed, not_found {
+            if first { remove Write of w.id } else { set w.failure = refused }
+          }
+          unknown { set w.failure = may_have_run }
+          failed { do back_off(w) }
+          no answer { change nothing }
+        }
+      } else if w.report != none {
+        ask Reports.report(c.token, w.id, w.report, This.app, w.logs, w.files) [within 3 minutes, once] {
+          done { remove Write of w.id }
+          no answer { do back_off(w) }
+        }
+      }
+    }
+  }
+
+  block back_off(w: Write) "30 seconds, twice as long each time, at most 30 minutes; 8 tries" {
+    set w.tries = w.tries + 1
+    if w.tries >= 8 { set w.failure = gave_up } else {
+      set w.next_try = now + w.wait * 1 second
+      set w.wait = if w.wait >= 900 then 1800 else w.wait * 2
+    }
+  }
+
+  policy links {
+    whenever Companion starts { for each c in Computer { do watch(c) } }
+    every 1 second {
+      for each l in Live where live.retry_at != none and live.retry_at <= now {
+        set l.retry_at = none
+        if a Computer of l.mac exists { do connect(Computer of l.mac, l) }
+      }
+      for each l in Live where state = online {
+        if a Computer of l.mac exists {
+          let c = Computer of l.mac
+          let late = any(w in Write: w.mac = c.id and w.due and w.next_try != none)
+          if l.heard != none and l.heard + 45 seconds <= now { do offline(c, l, other = no) } else if late {
+            do flush(c, l.dedupes)
+          }
+        }
+      }
+    }
+    whenever Devices.remote.identity(said) happens {
+      for each c in Computer where identity = said.id {
+        set c.name = said.name if said.name != none
+        set c.colour = said.colour if said.colour != none
+        do tell_macs(c.id)
+      }
+    }
+  }
+
+  policy back_to_tailscale "with `auto`, after 10 minutes on the relay" {
+    every 1 minute {
+      for each l in Live where state = online {
+        let c = Computer of l.mac
+        if a Computer of l.mac exists and c.choice = auto and c.both and l.path = relay
+            and l.online_since != none
+            and l.online_since + 10 minutes <= now {
+          set l.online_since = now
+          ask Devices.hello(c.token, This.app) [within 4 seconds, once] {
+            done {
+              set c.answered = tailnet
+              do restart(c, l)
+            }
+            not_found, no answer { change nothing }
+          }
+        }
+      }
+    }
+  }
+
+  memory this_device stores This
+  file computers "computers.json; the token and the ticket are in the Keychain" stores Computer
+  file computer_hosts "computers.json" stores Computer.hosts
+  file outbox "queue.json; the files of a report stand beside it" stores Write {
+    files: list of Reports.PhoneFile
+  }
+  memory live stores Live
+}

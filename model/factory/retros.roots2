@@ -1,0 +1,251 @@
+[partial("the words of the morning list, and the cards that a usage limit stopped in the span")]
+module Retros "what a board learns from its finished cards, and the morning report" in plugins {
+  code at "plugins/factory/retro.go", "plugins/factory/retro_accept.go", "plugins/factory/morning.go"
+  docs at "docs/factory.md" section "Needs you and the morning"
+
+  value AwaySpan { since: Time; until: Time? }
+  value Morning "what the user reads after being away" {
+    away: AwaySpan?
+    waits_for_you: list of CardId
+    broken: list of CardId
+    settled: list of CardId "a fallback decided for the user"
+    landed: list of CardId "with no gate"
+  }
+  value Presence { away: Flag; since: Time? }
+  value BrokenAct: more_rounds | by_hand | to_analyst | give_up
+
+  record Retro "one retro; the team's retro of a done card starts by itself once" {
+    run: RunId [key]
+    card: CardId
+    agent: TeamAgentId? "none: the whole team of the card"
+    auto: Flag
+    started: Flag [default no]
+    start_fails: Count [default 0]
+    applied: Flag [default no]
+    done: Flag [default no]
+    changed: Count [default 0]
+    told: Flag [default no]
+  }
+
+  record Away "one per workspace" {
+    workspace: WorkspaceId [key]
+    on: Flag [default no]
+    since: Time?
+    until: Time?
+    untold: Text? "the notification that is still to be posted"
+  }
+
+  command retro(agent: TeamAgentId?, card: CardId?) "Run a retro" by user {
+    reject invalid if agent = none and card = none
+    if agent != none { ask Team.known(agent) }
+    if card != none { do add_retro(card, agent, no) }
+    if card = none and agent != none {
+      ask StepRuns.last_card(agent) {
+        done(last) goes on
+      }
+      reject no_card if last = none
+      do add_retro(last, agent, no)
+    }
+  }
+
+  command is_retro_of(run: RunId, agent: TeamAgentId) {
+    reject forbidden unless any(r in Retro: r.run = run and r.agent = agent)
+  }
+
+  block add_retro(card: CardId, agent: TeamAgentId?, auto: Flag) {
+    ask Cards.read(card)
+    create asked: Retro { run = new RunId; card = card; agent = agent; auto = auto }
+    do start_retro(asked)
+  }
+
+  [partial("what the run is told: the card, the agents that worked on it and their notes")]
+  block start_retro(retro: Retro)
+      "a short session, on what the agent runs on, or on claude for the team; three failed starts end it" {
+    ask Cards.read(retro.card) {
+      done(workspace, board) goes on
+    }
+    ask Boards.read(board) {
+      done(repo, base) goes on
+    }
+    ask Team.runner(if retro.agent != none then Address(kind = teammate, agent = retro.agent)
+        else Address(kind = bare_model, ref = "claude")) {
+      done(runtime, model, effort) goes on
+    }
+    ask Executor.start(retro.run, workspace, retro.card, runtime, model, effort, kind = "review",
+        size = "S", title = "Retro", brief = "read the card and apply the retro once", repo = repo,
+        base = base) {
+      done { set retro.started = yes }
+      not_started, not_made, no_base_worktree, unavailable {
+        set retro.start_fails = retro.start_fails + 1
+        set retro.done = yes if retro.start_fails >= 3
+      }
+    }
+  }
+
+  [partial("a note to change or remove must exist and belong to the agent of the retro; in a team's retro each"
+      "added note names its agent; refused when an agent would have more than 200 notes")]
+  command retro_apply(card: CardId, agent: TeamAgentId?, team: Flag?, add: list of Text? [max 20],
+      change: list of Text? [max 20], remove: list of Text? [max 20],
+      ops: Document = unstated "the three lists as operations of memory",
+      changed: Count = unstated "the notes that really change: the same text again counts for nothing")
+          "Apply a retro: only the run of the retro, and once" by agent {
+    ask Executor.run_of(caller.session) {
+      done(run) goes on
+    }
+    let retro = first(r in Retro: r.run = run)
+    reject forbidden if retro = none
+    reject already_applied if retro.applied
+    reject mismatch if retro.card != card or (agent != none and retro.agent != agent)
+        or (team = yes and retro.agent != none)
+    ask Memory.apply(ops = ops) [within 2 seconds, once] {
+      done {
+        set retro.applied = yes
+        set retro.done = yes
+        set retro.changed = changed
+        ask Threads.retro_line(card, "what the retro added, changed and removed")
+      }
+      no answer { reject unavailable }
+    }
+  }
+
+  [partial("refused when the agent has no such note, or no retro added or changed it")]
+  command retro_undo(agent: TeamAgentId, note: Text,
+      ops: Document = unstated "an added note is removed, a changed one gets its old text back")
+          "Undo a retro note" by user {
+    ask Memory.apply(ops = ops) [within 2 seconds, once] {
+      done { change nothing }
+      no answer { reject unavailable }
+    }
+  }
+
+  [partial("one note is refused when the agent does not have it, or no retro added or changed it")]
+  command retro_accept(agent: TeamAgentId, note: Text?, all: Flag?,
+      ops: Document = unstated "the notes, no longer marked new") "Mark retro notes read" by user {
+    reject invalid if (note = none) = (all != yes)
+    ask Memory.apply(ops = ops) [within 2 seconds, once] {
+      done { change nothing }
+      no answer { reject unavailable }
+    }
+  }
+
+  command morning(workspace: WorkspaceId): Morning "Morning list" by user {
+    let seen = Away of workspace
+    ask Cards.listed(workspace) {
+      done(waits, broke) goes on
+    }
+    ask CardGates.settled(workspace, seen.since, seen.until) {
+      done(settled) goes on
+    }
+    ask WayToMain.ungated(workspace, seen.since, seen.until) {
+      done(landed) goes on
+    }
+    return away = if seen != none and seen.since != none then AwaySpan(since = seen.since,
+          until = if seen.on then now else seen.until) else none,
+        waits_for_you = waits, broken = broke, settled = settled, landed = landed
+  }
+
+  [partial("the text names both numbers")]
+  command away(workspace: WorkspaceId, on: Flag?): Presence
+      "I'm away: what waits for the user goes to its fallback; without `on` it turns over" by user {
+    if no Away of workspace exists { create fresh: Away { workspace = workspace } }
+    let record = Away of workspace
+    if record != none {
+      let next = if on != none then on else not record.on
+      if next and not record.on {
+        set record.on = yes
+        set record.since = now
+        set record.until = none
+        ask CardGates.hand_over_now(workspace)
+      } else if record.on and not next {
+        set record.on = no
+        set record.until = now
+        ask CardGates.settled(workspace, record.since, now) {
+          done(settled) goes on
+        }
+        ask WayToMain.ungated(workspace, record.since, now) {
+          done(landed) goes on
+        }
+        if count(settled) + count(landed) > 0 {
+          set record.untold = "While you were away: how many were settled, how many landed"
+          do tell_return(record)
+        }
+      }
+    }
+    let after = Away of workspace
+    return away = after.on, since = after.since
+  }
+
+  command broken(card: CardId, act: BrokenAct, rounds: Count? [max 10])
+      "Act on a card that is blocked or past its round cap" by user {
+    ask Cards.read(card) {
+      done(board, status) goes on
+    }
+    reject not_broken unless status in (blocked, cap_reached)
+    if act = more_rounds {
+      ask WayToMain.retry(card)
+      ask Cards.more_rounds(card, if rounds != none and rounds != 0 then rounds else 1)
+      ask Threads.mark(card, "more rounds")
+    }
+    if act = by_hand {
+      ask StepRuns.show_last(card)
+      ask StepRuns.release(card)
+      ask Cards.set_status(card, asks_you, "You took this card by hand: move it when you are done.")
+      ask Threads.mark(card, "taken by hand")
+    }
+    if act = to_analyst {
+      ask Boards.read(board) {
+        done(setup) goes on
+      }
+      let there = first(s in setup.steps: s.id = StepId("analyst") or s.role = RoleId("analyst"))
+      reject no_analyst_step if there = none
+      ask Cards.move(card, there.id, "sent to the Analyst from the morning list")
+    }
+    if act = give_up { ask Cards.give_up_card(card) }
+  }
+
+  policy after_done {
+    whenever Cards.card.done(card, commit, wont_do) happens {
+      if not wont_do and not any(r in Retro: r.card = card and r.auto) { do add_retro(card, none, yes) }
+    }
+    whenever Executor.run.ended(card, run) happens {
+      let retro = Retro of run
+      if retro != none and not retro.done {
+        set retro.done = yes
+        ask Threads.mark(retro.card, "retro ended without changes")
+      }
+    }
+    every 30 seconds {
+      for each r in Retro where not retro.started and not retro.done { do start_retro(r) }
+      for each r in Retro where retro.applied and retro.changed > 0 and not retro.told { do tell(r) }
+      for each a in Away where on { ask CardGates.hand_over_now(a.workspace) }
+      for each a in Away where untold != none { do tell_return(a) }
+    }
+  }
+
+  [partial("the text names the card and how many notes")]
+  block tell(retro: Retro) {
+    ask Cards.read(retro.card) {
+      done(workspace) goes on
+    }
+    ask Notify.post(workspace, "Nothing to do: the agents updated memory notes after a card",
+        title = "Factory") [within 5 seconds, once] {
+      done { set retro.told = yes }
+      no answer { change nothing }
+    }
+  }
+
+  block tell_return(away: Away) "tried again until it is posted" {
+    let words = away.untold
+    if words != none {
+      ask Notify.post(away.workspace, words, title = "Factory") [within 5 seconds, once] {
+        done { set away.untold = none }
+        no answer { change nothing }
+      }
+    }
+  }
+
+  call "factory.{command}"
+
+  storage factory_retros stores Retro
+  storage factory_away stores Away
+}

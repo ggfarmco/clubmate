@@ -1,0 +1,247 @@
+type ActionId "what a key does: a menu command, or `plugin:<plugin>:<its declared key>`": identifier like Text
+type KeyLabel "a key as the app writes it: ⇧⌘D": identifier like Text
+
+[partial("the rows of the palette for editors, folders, worktrees, terminals and Neovims that run")]
+[partial("⌘K with the palette open but without the keys gives it the keys back")]
+[partial("the picker of branches, the keys of a list: ↑ ↓ ⌃J ⌃K wrap around, ↩ chooses, ⎋ closes")]
+[partial("the 700 keys of panes and plugins: docs/shortcuts.md; keys of Neovim belong to Neovim")]
+[partial("the panel of ⌘/, and the warning about a key that the user's Ghostty settings bind too")]
+module MacPalette "the palette, the pickers and the shortcuts of the Mac app" in clients {
+  code at "client/Clubmate/Windows", "client/Clubmate/App",
+    "client/ClubmateKit/Sources/ClubmateKit/CommandPalette.swift",
+    "client/ClubmateKit/Sources/ClubmateKit/FilePicker.swift",
+    "client/ClubmateKit/Sources/ClubmateKit/ShortcutOverrides.swift"
+  docs at "docs/shortcuts.md"
+
+  value Kind: palette | files | docs
+  value Lock "who fixed the key: macOS, every pane of the app, or the agents plugin": macos | standard | app
+
+  value Row {
+    title: Text
+    command: CommandId? "a command of a plugin or of the core"
+    confirm: Text? "what to ask before it runs"
+    screen: Text? "Go to <plugin>"
+    path: FilePath? "a file or a doc"
+  }
+
+  record Overlay "one at a time in a workspace" {
+    workspace: WorkspaceId [key]
+    kind: Kind
+    query: Text [default ""]
+    rows: list of Row [max 200]
+    docs: list of FilePath "asked for once, when the picker of docs opens"
+    indexing: Flag [default no] "the search plugin is not ready: nothing can be chosen yet"
+    failure: Text? "shown in the place of the rows"
+    ask_at: Time? "40 milliseconds after a letter: files are not asked for each one"
+  }
+
+  record Action "made at the start from the menu and from the manifest of each plugin" {
+    id: ActionId [key]
+    title: Text
+    defaults: list of KeyLabel
+    scope: PluginId? "the pane it works in; none: it works everywhere"
+    lock: Lock? "a locked key takes no change"
+    changed: Flag = a Changed of id exists
+    keys: list of KeyLabel = if a Changed of id exists then (Changed of id).keys else defaults
+  }
+
+  record Changed "an action whose keys the user changed; one that is as at first has no entry" {
+    action: ActionId [key]
+    keys: list of KeyLabel [max 2] "none: the action has no key"
+  }
+
+  port Catalog "what the app knows of commands and keys" [unbounded, once] {
+    [inherited("titles that start with the query, then word starts, then its letters in order; the first 12")]
+    ranked(workspace: WorkspaceId, query: Text): rows(rows: list of Row)
+    docs(paths: list of FilePath, query: Text): rows(rows: list of Row)
+    files(paths: list of Text): rows(rows: list of Row)
+    judge(key: KeyLabel, everywhere: Flag): fine | unknown_key | of_macos | of_every_pane | needs_command
+    [inherited("two actions share a key when one works everywhere or both in one pane; a key both had at"
+        "first is no fault")]
+    holder(action: ActionId, key: KeyLabel): held(other: Action) | free
+    holder_of_first(action: ActionId): held(other: Action) | free
+  }
+
+  port Person [unbounded, once] {
+    sure(why: Text): yes | cancelled
+  }
+
+  command toggle_palette(workspace: WorkspaceId) by user {
+    let open = Overlay of workspace
+    if open != none and open.kind = palette {
+      remove Overlay of workspace
+    } else {
+      do open_as(workspace, palette)
+      do fill(Overlay of workspace)
+    }
+  }
+
+  command pick_doc(workspace: WorkspaceId) "Open doc…" by user {
+    do open_as(workspace, docs)
+    ask Docs.list(workspace) [within 20 seconds, once] {
+      done(docs) { set (Overlay of workspace).docs = docs }
+      no answer { set (Overlay of workspace).failure = "The docs plugin did not answer" }
+    }
+    do fill(Overlay of workspace)
+  }
+
+  command pick_file(workspace: WorkspaceId) "a field of a plugin that takes a file opens it" by user {
+    do open_as(workspace, files)
+    do fill(Overlay of workspace)
+  }
+
+  command close(workspace: WorkspaceId) "⎋, or a click beside it" by user {
+    remove Overlay of workspace if a Overlay of workspace exists
+  }
+
+  command write(overlay: Overlay, query: Text) by user {
+    set overlay.query = query
+    do fill(overlay)
+  }
+
+  [partial("a file goes to the field that opened the picker; ↩ first waits for a search that runs")]
+  command choose(overlay: Overlay, row: Row) by user {
+    ignore if overlay.indexing
+    let workspace = overlay.workspace
+    let kind = overlay.kind
+    remove Overlay of workspace
+    commit
+    if row.confirm != none {
+      ask Person.sure(row.confirm) { yes { change nothing }; cancelled { reject cancelled } }
+    }
+    if row.command != none {
+      ask Commands.run(row.command, workspace) [within 20 seconds, once] {
+        done, no answer { change nothing }
+      }
+    }
+    if row.screen != none { ask MacWindow.go_screen(workspace, row.screen) }
+    if row.path != none and kind = docs {
+      ask Docs.open(workspace, row.path) [within 20 seconds, once] { no answer { change nothing } }
+    }
+  }
+
+  command set_key(action: Action, key: KeyLabel, old: KeyLabel? "the one it replaces",
+      take: Flag "take it away from the action that has it") "works at once, in every window" by user {
+    reject fixed if action.lock != none
+    ask Catalog.judge(key, action.scope = none) {
+      fine goes on
+      unknown_key { reject unknown_key }
+      of_macos, of_every_pane { reject taken_by_system }
+      needs_command { reject needs_command with "A key that works everywhere needs ⌘ or ⌃." }
+    }
+    reject already_there if key in action.keys and key != old
+    ask Catalog.holder(action.id, key) {
+      held(other) {
+        if other != none {
+          do may_take(other, take)
+          do take_away(other, key)
+        }
+      }
+      free { change nothing }
+    }
+    if old != none { do take_away(action, old) }
+    reject too_many if count(action.keys) >= 2
+    do give(action, key)
+  }
+
+  command clear_key(action: Action, key: KeyLabel) by user {
+    reject fixed if action.lock != none
+    do take_away(action, key)
+  }
+
+  command reset_key(action: Action, take: Flag) "back to its first keys" by user {
+    ask Catalog.holder_of_first(action.id) {
+      held(other) {
+        if other != none {
+          do may_take(other, take)
+          for each k in action.defaults { do take_away(other, k) if k in other.keys }
+        }
+      }
+      free { change nothing }
+    }
+    remove Changed of action.id if a Changed of action.id exists
+  }
+
+  command reset_all() by user {
+    ignore if count(Changed) = 0
+    ask Person.sure("Reset the changed keys?") { yes { change nothing }; cancelled { reject cancelled } }
+    for each c in Changed { remove Changed of c.action }
+  }
+
+  block open_as(workspace: WorkspaceId, kind: Kind) "in the place of the one that is open" {
+    remove Overlay of workspace if a Overlay of workspace exists
+    create o: Overlay { workspace = workspace; kind = kind; rows = (); docs = () }
+  }
+
+  block fill(overlay: Overlay) {
+    if overlay.kind = palette {
+      ask Catalog.ranked(overlay.workspace, overlay.query) { rows(rows) { set overlay.rows = rows } }
+    } else if overlay.kind = docs {
+      ask Catalog.docs(overlay.docs, overlay.query) { rows(rows) { set overlay.rows = rows } }
+    } else { set overlay.ask_at = now + 40 milliseconds }
+  }
+
+  block may_take(other: Action, take: Flag) "the user sees which action has the key, then says Replace" {
+    reject fixed if other.lock != none
+    reject conflict unless take
+  }
+
+  block own_keys(action: Action) "from its first change an action has a list of its own" {
+    create c: Changed { action = action.id; keys = action.defaults } unless a Changed of action.id exists
+  }
+
+  block give(action: Action, key: KeyLabel) {
+    do own_keys(action)
+    add key to (Changed of action.id).keys
+    do settle(Changed of action.id, action)
+  }
+
+  block take_away(action: Action, key: KeyLabel) {
+    do own_keys(action)
+    remove key from (Changed of action.id).keys
+    do settle(Changed of action.id, action)
+  }
+
+  block settle(c: Changed, action: Action) "the same keys as at first: no change is kept" {
+    if count(c.keys) = count(action.defaults) and all(k in c.keys: k in action.defaults) {
+      remove Changed of action.id
+    }
+  }
+
+  policy files {
+    whenever an Overlay where overlay.ask_at != none and overlay.ask_at <= now {
+      set overlay.ask_at = none
+      set overlay.rows = ()
+      ask Search.files(overlay.workspace, overlay.query) [within 20 seconds, once] {
+        done(paths, truncated, capped, indexing) {
+          set overlay.failure = none
+          set overlay.indexing = indexing
+          if indexing {
+            set overlay.ask_at = now + 500 milliseconds
+          } else {
+            ask Catalog.files(paths) { rows(rows) { set overlay.rows = rows } }
+          }
+        }
+        no answer { set overlay.failure = "The search did not answer" }
+      }
+    }
+  }
+
+  policy goes "another plugin in front, or the keys go elsewhere: an open overlay closes" {
+    whenever MacWindow.window.turned(workspace) happens {
+      remove Overlay of workspace if a Overlay of workspace exists
+    }
+  }
+
+  key "⌘K" -> toggle_palette
+  key "⇧⌘D" -> pick_doc
+  view "the palette and the pickers: a letter" -> write
+  view "the palette and the pickers: ↩ or a click" -> choose
+  view "Settings, Shortcuts: a new key" -> set_key
+  view "Settings, Shortcuts: Remove" -> clear_key
+  view "Settings, Shortcuts: Reset" -> reset_key
+  view "Settings, Shortcuts: Reset All" -> reset_all
+  memory overlays stores Overlay { rows: list of Row; docs: list of FilePath }
+  memory actions stores Action { defaults: list of KeyLabel }
+  file shortcuts "`shortcutOverrides` in the defaults of the app" stores Changed { keys: list of KeyLabel }
+}

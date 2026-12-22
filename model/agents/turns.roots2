@@ -1,0 +1,478 @@
+type PromptId "a prompt that waits in a session's queue": identifier like Text
+type TurnId "a turn": identifier like Text
+
+[partial("the words and tool calls of a turn: each session has an append-only log of them on disk")]
+[partial("what a prompt carries beside its text: attachments, finish mode, AFK, memory, orchestrator rules")]
+[partial("sign in again, the one retry of an internal error, subagents, quizzes and ask docs")]
+[partial("a turn or a tool call that a gate holds is in Gates; what the agent asks the user is in Requests")]
+[partial("a child whose end the parent has already seen through `agents_wait` is not told to it again")]
+module Turns "a prompt, the turn it starts and what follows when it ends" in plugins {
+  code at "plugins/agents"
+  docs at "docs/agents.md"
+
+  value TurnState: running | ended | failed | stopped
+
+  value Sent { turn: Count? "none: it waits or went into the running turn" }
+  value Numbers { turns: list of Count }
+
+  record Conversation {
+    session: SessionId [key]
+    last_turn: Count [default 0] "numbers go on from the highest one, also after a rewind"
+    waits_reset: Flag [default no] "the last turn stopped at a usage limit and goes on after the reset"
+    held: Flag [default no] "a gate holds the end of the last turn back"
+  }
+
+  record Live "what only the running plugin knows: a restart forgets it, the network retry too" {
+    session: SessionId [key]
+    tool_open: Flag [default no] "a tool call of the turn runs, which some agents stop on a new message"
+    background: Count [default 0] "commands the agent left running; the session still counts as running"
+    network_retries: Count [default 0]; retry_at: Time? "the broken turn goes on by itself then"
+  }
+
+  record Turn "one prompt and all that the agent does until it answers" {
+    id: TurnId [key]; session: SessionId; number: Count; state: TurnState
+    from: SessionId? "the agent session that sent the prompt; none: the user or Clubmate"
+    prompt: Text; reply: Text [default ""] "the last words of the agent, cut to 4000 characters"
+    question: Text? "the question or the step for the user that those words end with"
+    started_at: Time; ended_at: Time?; error: Text?
+    checkpoint: CommitId? "the worktree pinned before the prompt, at refs/clubmate/cp/<session>/<turn>"
+    commits: list of CommitId "what the turn added to the branch, each with a git note"
+    rewind_point: Flag [default no]
+  }
+
+  [partial("the user can take one back, or send one at once: the running turn stops for it")]
+  record Queued "a message that waits for the running turn" {
+    id: PromptId [key]; session: SessionId; text: Text; from: SessionId?
+    after_tool: Flag [default no] "it goes into the turn when the open tool call ends"
+    at: Time
+  }
+
+  record Wake "a parent is told that children ended a turn or ask, as soon as it is free" {
+    parent: SessionId [key]; at: Time
+  }
+
+  event agents.turn {
+    workspace: WorkspaceId; session: SessionId; turn: Count
+    state: TurnState "`running`: the agent waits for an answer"
+    asks: Flag; finished: Flag "it ended well and no session below it runs"
+    goes_on: Flag "it failed and goes on by itself: a network retry or the reset of a limit"
+    reply: Text "the last words of the agent, cut to 4000 characters"; stopped: Flag
+  }
+  event agents.progress {
+    workspace: WorkspaceId; session: SessionId; turn: Count
+    tool: Text "the kind of the call, never its title or paths"
+  }
+
+  port AgentRun "the agent's process, over ACP" [within 10 seconds, once] {
+    [not undone]
+    send(session: SessionId, turn: Count, text: Text, before: Text "what Clubmate adds"): taken | gone
+    steer(session: SessionId, text: Text): injected | refused [not undone]
+    interrupt(session: SessionId): done [not undone]
+    rewind(session: SessionId, turn: Count): done | refused(why: Text) [not undone]
+  }
+
+  port Checkpoints "git refs and notes of the worktree" [within 30 seconds, once] {
+    pin(session: SessionId, turn: Count): pinned(sha: CommitId) | failed [not undone]
+    note(session: SessionId, turn: Count): noted(commits: list of CommitId) | failed [not undone]
+  }
+
+  port Failure "what the agent's error says" [unbounded, once] {
+    kind(error: Text): passes | stays [inherited("it passes: the network, an overload or a rate limit")]
+  }
+
+  command first_prompt(session: SessionId, text: Text, from: SessionId?) "Agents: a new session starts" {
+    do start(session, text, from)
+  }
+
+  command go_on(session: SessionId) "Agents: the user resumes a failed session" { do again(session) }
+
+  command handed_off(from: SessionId, to: SessionId) "Agents: the new one hears what was for the old one" {
+    do wake(to) if a Wake of from exists
+    remove Wake of from if a Wake of from exists
+  }
+
+  command prompt(
+    session: SessionId, text: Text, cardLand: Flag?, attachments: Document?
+  ): Sent by user, agent, plugin {
+    ask Agents.facts(session) { done(card) goes on }
+    reject factory_only if cardLand != none and (card = none or caller.plugin != PluginId("factory"))
+    ask Agents.card_lands(session) if cardLand = yes
+    let from_user = caller.session = none
+      and (caller.plugin = none or caller.plugin in (PluginId("remote"), PluginId("voice")))
+    if from_user {
+      ask OpenItems.user_wrote(session)
+      ask AskDocs.user_wrote(session, text)
+      ask Asides.user_wrote(session)
+    }
+    let idle = not any(t in Turn: t.session = session and t.state = running)
+    do take(session, text, caller.session, from_user or caller.session != none)
+    return turn = if idle and a Conversation of session exists
+      then (Conversation of session).last_turn else none
+  }
+
+  command tell(session: SessionId, text: Text) "Clubmate itself writes; a closed one gets none" {
+    ask Agents.facts(session) { done(closed) goes on }
+    ignore if closed
+    do send(session, text, none, no)
+  }
+
+  command pass_on(session: SessionId, text: Text, from: SessionId?)
+      "as `tell`, and the asker hears a refusal" {
+    do take(session, text, from, no)
+  }
+
+  [inherited("to the target it reads as the user's message, though an agent passed it on")]
+  command answer(session: SessionId, text: Text) by agent, plugin {
+    ask Agents.must_be_below(session)
+    do take(session, text, none, caller.session = none and caller.plugin = PluginId("voice"))
+  }
+
+  command cancel(session: SessionId, turn: Count?) by user, agent, plugin {
+    ask Agents.must_be_below(session)
+    let c = Conversation of session
+    reject held_by_gate if caller.session != none and c != none and c.held
+    let t = first(x in Turn: x.session = session and x.state = running)
+    reject stale if turn != none and (t = none or t.number != turn)
+    let l = Live of session
+    let only_background = t = none and l != none and l.background > 0
+    do halt(session)
+    if t != none {
+      ask AgentRun.interrupt(session) { no answer { change nothing } }
+    } else if only_background {
+      let last = first(x in Turn: x.session = session and x.number = c.last_turn)
+      last becomes stopped if last != none
+      do tell_end(last) if last != none
+    } else if c != none and c.held {
+      ask Gates.turn_ends(session, by_user = yes)
+      set c.held = no
+      ask Agents.stopped(session)
+    }
+  }
+
+  command ended(session: SessionId, how: TurnState, reply: Text, question: Text?, error: Text?,
+      background: Count) "the agent's process: the running turn is over" {
+    reject stale unless a Conversation of session exists and a Live of session exists
+    let c = Conversation of session
+    let l = Live of session
+    let t = first(x in Turn: x.session = session and x.state = running)
+    reject stale if t = none
+    if how = failed { t becomes failed } else if how = stopped { t becomes stopped } else { t becomes ended }
+    set t.ended_at = now; set t.reply = reply; set t.question = question; set t.error = error
+    set l.tool_open = no; set l.background = background
+    ask Checkpoints.note(session, c.last_turn) {
+      noted(commits) { set t.commits = commits }; failed, no answer { change nothing }
+    }
+    ask Limits.turn_ended(session, error) { done(waits) goes on }
+    set c.waits_reset = waits
+    do plan_retry(t, l, waits)
+    [inherited("after a failed or a stopped turn the waiting messages stay until the next prompt")]
+    if how = ended and any(q in Queued: q.session = session) {
+      do send_next(session)
+    } else if how = failed {
+      do tell_end(t)
+    } else if background = 0 {
+      do finished(t)
+    }
+  }
+
+  command tool(session: SessionId, open: Flag "a call of the turn runs", tool: Text)
+      "the agent's process: a tool call starts or ends" {
+    reject stale unless a Conversation of session exists and a Live of session exists
+    let c = Conversation of session
+    set (Live of session).tool_open = open
+    if open {
+      ask Agents.facts(session) { done(workspace) goes on }
+      emit agents.progress(workspace = workspace, session = session, turn = c.last_turn, tool = tool)
+    } else {
+      for each q in (Queued where q.session = session and after_tool) sorted by at {
+        do steer(session, q.text, q.from); remove Queued of q.id
+      }
+    }
+  }
+
+  command waits(session: SessionId, for_parent: Flag, kind: Text) "Requests: the agent waits for an answer" {
+    reject stale unless a Conversation of session exists
+    ask Agents.facts(session) { done(workspace, plain, parent, parent_open) goes on }
+    emit agents.turn(workspace = workspace, session = session, turn = (Conversation of session).last_turn,
+      state = running, asks = no, finished = no, goes_on = no, reply = "", stopped = no)
+    if parent_open and plain and parent != none { do wake(parent) }
+    do tell_user(session, kind) if not for_parent
+  }
+
+  command users_now(session: SessionId, kind: Text) "Requests: the user is asked in place of the parent" {
+    do tell_user(session, kind)
+  }
+
+  command background_ended(session: SessionId) "the agent's process: the last background command is over" {
+    reject stale unless a Conversation of session exists and a Live of session exists
+    set (Live of session).background = 0
+    let last = (Conversation of session).last_turn
+    let t = first(x in Turn: x.session = session and x.number = last)
+    do finished(t) if t != none and not (t is running)
+  }
+
+  [partial("an agent session whose message is lost here is told, unless it closes too")]
+  command drop(session: SessionId) "Agents: the session closes" {
+    do halt(session)
+    set (Live of session).retry_at = none if a Live of session exists
+    set (Conversation of session).held = no if a Conversation of session exists
+    for each q in Queued where q.session = session { remove Queued of q.id }
+    let t = first(x in Turn: x.session = session and x.state = running)
+    if t != none {
+      t becomes stopped; set t.ended_at = now
+      ask Agents.facts(session) { done(workspace) goes on }
+      emit agents.turn(workspace = workspace, session = session, turn = t.number, state = stopped, asks = no,
+        finished = no, goes_on = no, reply = t.reply, stopped = yes)
+    }
+  }
+
+  command forget(session: SessionId) "Agents: the session is deleted" {
+    for each t in Turn where t.session = session { remove Turn of t.id }
+    for each q in Queued where q.session = session { remove Queued of q.id }
+    remove Wake of session if a Wake of session exists
+    ask Requests.forget(session)
+    remove Live of session if a Live of session exists
+    remove Conversation of session if a Conversation of session exists
+  }
+
+  [partial("the entries of each turn, `compact`, `since` and `slim`; an agent reads no night session")]
+  command transcript(session: SessionId, fromTurn: Count?, last: Flag?, compact: Flag?, since: Text?,
+      slim: Flag?): Numbers by user, agent, plugin {
+    return turns = each(t in Turn where t.session = session: t.number)
+  }
+
+  [inherited("never its first message, a slash command, or one from before the agent's process started again")]
+  command rewindable(session: SessionId, turn: Count, on: Flag) "the agent's process: it can go back there" {
+    let t = first(x in Turn: x.session = session and x.number = turn)
+    set t.rewind_point = on if t != none
+  }
+
+  [partial("the words of that prompt go back to the composer, and background work of the agent ends")]
+  command rewind(session: SessionId, turn: Count)
+      "the conversation goes back to before that prompt; files and commits stay" by user, plugin {
+    let from = turn
+    let target = first(t in Turn: t.session = session and t.number = from)
+    reject unknown_turn if target = none
+    reject no_point unless target.rewind_point
+    reject working if any(t in Turn: t.session = session and t.state = running)
+    ask AgentRun.rewind(session, turn) [within 60 seconds, once] {
+      done goes on
+      refused(why) { reject agent_refused }
+      no answer { reject unavailable }
+    }
+    for each t in Turn where t.session = session and t.number >= from { remove Turn of t.id }
+  }
+
+  [partial("stops one subagent of the running turn")]
+  command stop_subagent(session: SessionId, subagent: Text, turn: Count?) by user {}
+  [partial("one tool call of the log, in full")]
+  command tool_call(session: SessionId, tool: Text) by user {}
+  [partial("an image that the agent wrote, from the session's folder")]
+  command image(session: SessionId, path: FilePath) by user {}
+  [partial("the files and lines each session changed, from the checkpoints")]
+  command trace(rev: Text?, cwd: Text?) by user, agent {}
+  [partial("which session and turn wrote each line, from the git notes")]
+  command blame(path: FilePath?, commit: CommitId?, cwd: Text?, startLine: Count?, endLine: Count?)
+      by user, agent {}
+  [partial("the review comments of the user go to a session as a prompt")]
+  command send_review(session: SessionId?, worktree: FolderPath, review: Text?, base: Text?, head: Text?,
+      reviewed: Count?, total: Count?, comments: Document, note: Text?, nrev: Text?) by user {}
+
+  block take(session: SessionId, text: Text, from: SessionId?, after_tool: Flag)
+      "a turn starts, or the message goes to the running one" {
+    ask Agents.may_prompt(session, from)
+    do send(session, text, from, after_tool)
+  }
+
+  block send(session: SessionId, text: Text, from: SessionId?, after_tool: Flag) {
+    if not any(t in Turn: t.session = session and t.state = running) {
+      do begin(session, text, from)
+    } else if after_tool and a Live of session exists and (Live of session).tool_open {
+      do enqueue(session, text, from, yes)
+    } else {
+      do steer(session, text, from)
+    }
+  }
+
+  block begin(session: SessionId, text: Text, from: SessionId?) "behind the messages that wait already" {
+    let wait = any(q in Queued: q.session = session)
+    if not wait { do start(session, text, from) } else {
+      do enqueue(session, text, from, no)
+      do send_next(session)
+    }
+  }
+
+  [partial("a worktree that is gone by now ends the turn as done, and the waiting messages are lost")]
+  block start(session: SessionId, text: Text, from: SessionId?) {
+    if no Conversation of session exists { create n: Conversation { session = session } }
+    if no Live of session exists { create n: Live { session = session } }
+    let c = Conversation of session
+    let number = c.last_turn + 1
+    ask Gates.turn_began(session)
+    set c.last_turn = number; set c.held = no; set (Live of session).retry_at = none
+    create t: Turn in running {
+      id = new TurnId; session = session; number = number; from = from; prompt = text
+      commits = (); started_at = now
+    }
+    ask Checkpoints.pin(session, number) {
+      pinned(sha) { set t.checkpoint = sha }; failed, no answer { change nothing }
+    }
+    ask Limits.turn_began(session)
+    ask Agents.turn_began(session, number)
+    ask OpenItems.take_refused(session) { done(words) goes on }
+    ask AgentRun.send(session, number, text, before = words) [within 60 seconds, once] {
+      taken { change nothing }
+      [inherited("the prompt goes back to the front and stays there until the next one")]
+      gone, no answer {
+        t becomes failed; set t.ended_at = now; set t.error = "the agent did not take the prompt"
+        let next = first(q in Queued sorted by at: q.session = session)
+        create back: Queued { id = new PromptId; session = session; text = text; from = from
+          at = if next = none then now else next.at - 1 second }
+        do tell_end(t)
+      }
+    }
+  }
+
+  block steer(session: SessionId, text: Text, from: SessionId?) "into the running turn, else it waits" {
+    ask AgentRun.steer(session, text) {
+      injected { change nothing }; refused, no answer { do enqueue(session, text, from, no) }
+    }
+  }
+
+  block enqueue(session: SessionId, text: Text, from: SessionId?, after_tool: Flag) {
+    create q: Queued { id = new PromptId; session = session; text = text; from = from
+      after_tool = after_tool; at = now }
+  }
+
+  [partial("waiting messages of one sender that stand in a row go as one prompt")]
+  block send_next(session: SessionId) "the oldest one first" {
+    let next = first(q in Queued sorted by at: q.session = session)
+    ignore if next = none
+    let text = next.text; let from = next.from
+    remove Queued of next.id
+    do start(session, text, from)
+  }
+
+  block halt(session: SessionId) "what the agent waits for is cancelled" {
+    set (Live of session).background = 0 if a Live of session exists
+    ask Requests.cancel_all(session)
+  }
+
+  block tell_user(session: SessionId, kind: Text) {
+    ask Agents.facts(session) { done(workspace) goes on }
+    ask Agents.hears_requests(session) { done(told) goes on }
+    do ring(workspace, session, "Waiting for you", kind) if told
+  }
+
+  block again(session: SessionId) {
+    do begin(session, "[Clubmate] Your turn ended with an error. Continue the task.", none)
+  }
+
+  block finished(t: Turn) "nothing of the session runs on: a gate of the user may hold the end back" {
+    ask Gates.turn_ends(t.session, by_user = (t is stopped)) { done(held) goes on }
+    set (Conversation of t.session).held = held if a Conversation of t.session exists
+    do tell_end(t) if not held
+  }
+
+  command released(session: SessionId) "Gates: the held turn may end now" {
+    if a Conversation of session exists {
+      let c = Conversation of session
+      set c.held = no
+      let t = first(x in Turn: x.session = session and x.number = c.last_turn)
+      do tell_end(t) if t != none
+    }
+  }
+
+  block tell_end(t: Turn) {
+    ask Agents.turn_finished(t.session, t is failed, t.question, t.error)
+    ask Agents.facts(t.session) { done(workspace, plain, parent, parent_open, below_runs) goes on }
+    let c = Conversation of t.session
+    let l = Live of t.session
+    let retries = l != none and l.retry_at != none
+    let goes_on = retries or c != none and c.waits_reset
+    [inherited("`agents.turn` is delivered at least once: stored on the session until it is published")]
+    emit agents.turn(workspace = workspace, session = t.session, turn = t.number, state = t.state,
+      asks = t.question != none, finished = t is ended and not below_runs, goes_on = goes_on,
+      reply = t.reply, stopped = t is stopped)
+    if parent_open and plain and parent != none and not goes_on { do wake(parent) }
+    let how = if t is failed then broke else if t.question != none then asks else finished
+    ask Agents.hears_end(t.session, how) { done(told, kind) goes on }
+    do ring(workspace, t.session, "The turn is over", kind) if told and not retries and not (t is stopped)
+    ask Agents.child_ended(t.session) if not (t is failed)
+  }
+
+  block wake(parent: SessionId) {
+    if no Wake of parent exists { create w: Wake { parent = parent; at = now } }
+  }
+
+  [partial("it waits 5 seconds and is dropped when a new turn starts; many in a row become one")]
+  block ring(workspace: WorkspaceId, session: SessionId, message: Text, kind: Text) {
+    [within 10 seconds, once]
+    ask Notify.post(workspace, message, kind = kind, session = AnySessionId(session)) {
+      invalid, not_found, rate_limited, no answer { change nothing }
+    }
+  }
+
+  block plan_retry(t: Turn, l: Live, waits: Flag)
+      "the network, an overload or a rate limit broke the turn: it goes on by itself" {
+    if t is failed and t.error != none and not waits {
+      ask Failure.kind(t.error) { passes { do retry_later(l) }; stays { set l.network_retries = 0 } }
+    } else { set l.network_retries = 0 }
+  }
+
+  block retry_later(l: Live) "with AFK on, under an open parent or above open children; 8 times" {
+    ask Agents.facts(l.session) { done(night, parent_open, orchestrates, afk) goes on }
+    let n = l.network_retries + 1
+    let gives_up = n > 8 or night or not (afk or parent_open or orchestrates)
+    if gives_up { set l.network_retries = 0 } else {
+      set l.network_retries = n
+      set l.retry_at = now + (if n = 1 then 1 minute else if n = 2 then 2 minutes
+        else if n = 3 then 4 minutes else if n = 4 then 8 minutes else 10 minutes)
+    }
+  }
+
+  policy retry {
+    every 10 seconds {
+      for each l in Live where retry_at != none and live.retry_at <= now { do again(l.session) }
+    }
+  }
+
+  [partial("it names each child and what it does; a child that runs again is left out")]
+  policy wake_parents "a parent that works hears of its children when its own turn is over" {
+    every 1 seconds {
+      let free = each(w in Wake where wake.at + 1 second <= now
+        and not any(t in Turn: t.session = wake.parent and t.state = running)
+        and not any(l in Live: l.session = wake.parent and l.background > 0): w.parent)
+      for each parent in free {
+        remove Wake of parent
+        ask Agents.facts(parent) { done(closed) goes on }
+        if not closed {
+          do begin(parent, "[Clubmate] These child sessions ended a turn or ask: names and ids.", none)
+        }
+      }
+    }
+  }
+
+  [partial("a prompt that the agent did not get yet goes out itself in place of this text")]
+  policy recovery {
+    whenever AgentsPlugin starts {
+      for each c in Conversation where not held {
+        ask Agents.facts(c.session) { done(night, works) goes on }
+        for each t in Turn where session = c.session and state = running { t becomes stopped }
+        ask Requests.cancel_all(c.session)
+        if works and not night {
+          do start(c.session,
+            "[Clubmate] Your turn was cut off by a restart; continue from where you stopped.", none)
+        }
+      }
+    }
+  }
+
+  call "agents.{command}"
+  storage conversations stores Conversation
+  memory live stores Live
+  storage turn_log stores Turn
+  storage turn_commits stores Turn.commits
+  storage queue stores Queued
+  memory wakes stores Wake
+}

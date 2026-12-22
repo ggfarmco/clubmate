@@ -1,0 +1,407 @@
+type FactId "mf_ and a ULID, never used again": identifier like Text
+type FactKey "a kebab-case slug of a-z, 0-9 and -" { in Go: string; in Json: string; in Sqlite: text
+  at least 1
+  at most 80
+}
+
+[partial("the text form of a scope: on the wire it is one string, checked and resolved before use")]
+[partial("Claude Code's memory files: their frontmatter, `MEMORY.md`, the names of new files")]
+[partial("the journal of each search, read, write and push, which only `report` reads")]
+[partial("Factory notes: facts of scope `agent:<id>` that only `notes` and `apply` serve")]
+module Memory "what agents remember of a project from one session to the next" in plugins {
+  code at "plugins/memory"
+  docs at "docs/memory.md"
+
+  value EngineName: files | plugin
+  value ScopeKind: user | repo | path | agent
+  value FactType: user | feedback | project | reference | note
+
+  value Scope "`user`, `repo:<path>`, `path:<repo>:<glob>` or `agent:<factory agent id>`" {
+    kind: ScopeKind
+    repo: FolderPath? "the repo's primary worktree: every worktree of it has one scope"
+    glob: Text? "`path`: files of the repo; `*` is inside one segment, `**` any number of segments"
+    agent: Text? "`agent`: whose Factory notes"
+  }
+
+  record Fact "unique by scope and key" {
+    id: FactId [key]
+    scope: Scope
+    key: FactKey
+    type: FactType
+    title: Text [max 200]
+    description: Text [max 1000] "one line: what later sessions see in lists"
+    body: Text
+    session: SessionId? "the agent that wrote it last; none: the user, an import or the Factory"
+    created: Time
+    updated: Time
+    reads: Count [default 0]
+    last_read: Time?
+    pinned: Flag [default no] "linked under `Always:` in MEMORY.md"
+    forgotten: Flag [default no] "a tombstone: the row stays, so an import does not bring it back"
+    forget_reason: Text?
+    previous_body: Text? "the body before its last change"
+    stale: Flag = not pinned and created + 30 days <= now
+      and (last_read = none or last_read + 30 days <= now)
+  }
+
+  record Switch "which memory agent sessions use" [one] {
+    engine: EngineName [default files]
+    since: Time? "the last switch to `plugin`"
+    until: Time? "the last switch back to `files`"
+    path_repos: list of FolderPath = unstated "the repos that have a live `path` fact"
+    told_repos: list of FolderPath "those of the last `memory.changed`; kept in memory only"
+  }
+
+  record Told "told once to a session" { session: SessionId [key]; fact: FactId [key]; at: Time }
+
+  record Daily [one] {
+    tidy_due: list of FolderPath = unstated "repos with candidates and no tidy today, from 04:00, at most 3"
+    import_due: Flag = unstated "no daily import has succeeded yet on this calendar day"
+  }
+
+  record TidySession "started by the tidy" { repo: FolderPath [key]; session: SessionId; started: Time }
+
+  value Hits { facts: list of FactId "best first"; next: Text? "the best hit is 90+ days old" }
+  value Written { fact: FactId?; created: Flag?; duplicates: list of FactId "if any, nothing was written" }
+  value Forgotten { id: FactId }
+  value Full { id: FactId; scope: Scope; key: FactKey; type: FactType; title: Text; description: Text
+    body: Text }
+  value Exported { path: FilePath; note: Text? "why the file did not open" }
+  value EngineState { engine: EngineName; since: Time?; until: Time?; pathRepos: list of FolderPath }
+  value Block { text: Text? "none with `files` or no fact"; ids: list of FactId; tokens: Count }
+  value PathPush { text: Text?; ids: list of FactId }
+  value Pair { a: FactId; b: FactId }
+  value Filter { session: SessionId?; scope: Scope?; type: FactType?; workspace: WorkspaceId? }
+  value Candidates { pairs: list of Pair; stale: list of FactId }
+  value MemoryFile "one `*.md` of a repo's Claude Code memory dir" {
+    scope: Scope; key: FactKey; type: FactType; title: Text; description: Text; body: Text
+    modified: Time; pinned: Flag; bad: Flag "unclosed, not UTF-8 or too large: never cut"
+  }
+
+  event memory.changed { engine: EngineName; since: Time?; until: Time?; pathRepos: list of FolderPath }
+
+  [unbounded, once]
+  port Repos "git's primary worktree of a session or folder, none or one; `full` fills a scope in" {
+    of_session(session: SessionId): repos(primaries: list of FolderPath)
+    of_folder(folder: FolderPath): repos(primaries: list of FolderPath)
+    of_export(filter: Filter): found(primary: FolderPath) | no_repo
+    full(filter: Filter): scope(scope: Scope)
+  }
+
+  [unbounded, once]
+  port Index "the full text of memory.db: title, then description, then body; alike is 60 % of title words" {
+    [inherited("one word of the query is enough, words under 3 letters do not count; a repo brings its paths")]
+    match(query: Text, filter: Filter, limit: Count): hits(ids: list of FactId)
+    like(scope: Scope, title: Text, description: Text): alike(ids: list of FactId)
+    pairs(filter: Filter): found(pairs: list of Pair, readable: list of FactId)
+  }
+
+  [unbounded, once]
+  port Prompt "writes a block: rules never cut, then the rest, most read first, to about 1500 tokens" {
+    block(rules: list of FactId, others: list of FactId): text(text: Text, ids: list of FactId, tokens: Count)
+    [inherited("of the facts whose glob fits one of the files it takes 3: pinned first, then `feedback`")]
+    edited(root: FolderPath, paths: list of Text, ids: list of FactId): text(text: Text, ids: list of FactId)
+  }
+
+  [unbounded, once]
+  port ClaudeFiles "Claude Code's auto memory under ~/.claude, and the export in a repo's git dir" {
+    read(): files(files: list of MemoryFile, repos: list of FolderPath)
+    [decided by agent("a file is changed or added, never deleted, so a forgotten fact keeps its old file; a"
+        "`user` fact goes to every repo that has memory files")]
+    write_back(facts: list of FactId): written | failed [not undone]
+    export(repo: FolderPath, facts: list of FactId): at(path: FilePath)
+  }
+
+  [within 10 seconds, once]
+  port Tidy "the review session that tidies a repo: in the background, told to merge and to forget" {
+    start(primary: FolderPath): started(session: SessionId) | failed
+  }
+
+  command search(query: Text [min 1], scope: Scope?, type: FactType?,
+      limit: Count? "more than 50 gives 50"): Hits "Search memory" by user, agent {
+    do tool_on()
+    do may_use(scope, hide = no) if scope != none
+    let filter = Filter(session = caller.session, scope = scope, type = type)
+    ask Index.match(query, filter, if limit = none then 10 else limit) { hits(ids) goes on }
+    let best = first(i in ids: yes)
+    let old = a Fact of best exists and (Fact of best).updated + 90 days <= now
+    return facts = ids, next = if old then "check the first hit, then memory_write its key" else none
+  }
+
+  command get(id: FactId?, key: FactKey?, scope: Scope?): Full "Read a memory fact" by user, agent {
+    do tool_on()
+    reject invalid if id = none and (key = none or scope = none)
+    let f = first(x in Fact: if id != none then x.id = id else x.key = key and x.scope = scope)
+    reject not_found if f = none
+    do may_use(f.scope, hide = yes)
+    reject not_found if f.forgotten and caller.session != none
+    set f.reads = f.reads + 1
+    set f.last_read = now
+    return id = f.id, scope = f.scope, key = f.key, type = f.type, title = f.title,
+      description = f.description, body = f.body
+  }
+
+  command write(
+    key: FactKey,
+    scope: Scope? "left out: the caller's repo, or `user` without one",
+    type: FactType,
+    title: Text [min 1, max 200],
+    description: Text [min 1, max 1000],
+    body: Text "at most 64 KiB",
+    replace: Flag? "no: add beside a duplicate; yes: only change a key that exists"
+  ): Written "Write a memory fact" by user, agent {
+    do tool_on()
+    reject invalid if type = note
+    ask Repos.full(Filter(session = caller.session, scope = scope)) { scope(full) goes on }
+    do may_use(full, hide = no)
+    reject other_repo if full.kind = agent
+    [inherited("title, description and body are masked each on its own; the model shows the body")]
+    [inherited("with no stored value to mask, or without the Secrets plugin, the text stays as it is")]
+    ask SecretStore.mask_text(body) [within 8 seconds, once] {
+      done(clean = text) goes on
+      no answer { reject could_not_mask_try_again }
+    }
+    let old = first(f in Fact: f.scope = full and f.key = key)
+    if old != none {
+      do rewrite(old, type, title, description, clean, caller.session)
+      return fact = old.id, created = no, duplicates = ()
+    } else {
+      reject no_such_key if replace = yes
+      ask Index.like(full, title, description) { alike(ids) goes on }
+      if replace = none and ids != () {
+        return duplicates = ids
+      } else {
+        create fact: Fact {
+          id = new FactId
+          scope = full
+          key = key
+          type = type
+          title = title
+          description = description
+          body = clean
+          session = caller.session
+          created = now
+          updated = now
+        }
+        do tell_paths(full)
+        return fact = fact.id, created = yes, duplicates = ()
+      }
+    }
+  }
+
+  command forget(id: FactId, reason: Text [min 1, max 500]): Forgotten "Forget a memory fact" by user,
+      agent {
+    do tool_on()
+    let f = Fact of id
+    reject not_found if f = none
+    do may_use(f.scope, hide = yes)
+    set f.forgotten = yes
+    set f.forget_reason = reason
+    set f.updated = now
+    do tell_paths(f.scope)
+    return id = id
+  }
+
+  command export(workspace: WorkspaceId, scope: Scope?): Exported "Export memory" by user, agent {
+    do tool_on()
+    do may_use(scope, hide = no) if scope != none
+    reject other_repo if scope != none and scope.kind = agent
+    let only = scope
+    [inherited("the repo is the one the scope names, else the caller's, else the workspace's first one")]
+    ask Repos.of_export(Filter(session = caller.session, scope = scope, workspace = workspace)) {
+      found(primary) goes on
+      no_repo { reject no_repo }
+    }
+    [decided by agent("agents of that repo can read the file, so it holds only what they may read")]
+    let shown = each(f in Fact where not fact.forgotten and fact.scope.kind != agent
+      and (fact.scope.kind = user or fact.scope.repo = primary)
+      and (only = none or fact.scope = only): f.id)
+    ask ClaudeFiles.export(primary, shown) { at(path) goes on }
+    ask Docs.open(workspace, path, session = caller.session) [within 15 seconds, once] {
+      done { return path = path }
+      invalid, not_found, not_in_workspace, not_a_document, too_large {
+        return path = path, note = "docs_open failed"
+      }
+      no answer { return path = path, note = "docs_open did not answer" }
+    }
+  }
+
+  [partial("the answer: what was imported, kept and skipped")]
+  command import() "Import Claude Code memory" by user { do import_files() }
+
+  command engine(engine: EngineName?): EngineState "Memory engine" by user, plugin {
+    [decided by agent("a plugin may read the switch, only the user may turn it")]
+    reject forbidden if engine != none and caller.plugin != none
+    if engine != none and engine != Switch.engine {
+      if engine = plugin {
+        set Switch.since = now
+        set Switch.until = none
+      } else {
+        let changed = each(f in Fact where Switch.since != none and fact.updated > Switch.since
+          and not fact.forgotten and fact.type != note: f.id)
+        ask ClaudeFiles.write_back(changed) {
+          written goes on
+          failed { reject export_failed }
+        }
+        set Switch.until = now
+      }
+      set Switch.engine = engine
+      do tell()
+    }
+    return engine = Switch.engine, since = Switch.since, until = Switch.until,
+      pathRepos = Switch.path_repos
+  }
+
+  command block(session: SessionId,
+      worktree: FolderPath "empty without one"): Block "Memory block" by plugin {
+    reject forbidden if caller.plugin != PluginId("agents")
+    if Switch.engine = files {
+      return ids = (), tokens = 0
+    } else {
+      ask Repos.of_folder(worktree) { repos(primaries) goes on }
+      let shown = each(f in Fact where not fact.forgotten and fact.scope.kind in (user, repo)
+        and (fact.scope.repo = none or fact.scope.repo in primaries): f.id)
+      let rules = each(f in Fact where fact.id in shown
+        and (fact.type in (feedback, user) or fact.pinned): f.id)
+      let others = each(f in Fact where fact.id in shown and fact.type in (project, reference)
+        and not fact.pinned: f.id)
+      ask Prompt.block(rules, others) { text(text, ids, tokens) goes on }
+      return text = text, ids = ids, tokens = tokens
+    }
+  }
+
+  command paths(session: SessionId, worktree: FolderPath,
+      paths: list of Text "only the first 50 are read"): PathPush "Memory path facts" by plugin {
+    reject forbidden if caller.plugin != PluginId("agents")
+    if Switch.engine = files {
+      return ids = ()
+    } else {
+      ask Repos.of_folder(worktree) { repos(primaries) goes on }
+      let untold = each(f in Fact where not fact.forgotten and fact.scope.kind = path
+        and fact.scope.repo != none and fact.scope.repo in primaries
+        and no Told of (session, fact.id) exists: f.id)
+      ask Prompt.edited(worktree, paths, untold) { text(text, ids) goes on }
+      [decided by agent("marked as told before the reply, so also a lost delivery counts")]
+      for each i in ids {
+        create t: Told { session = session; fact = i; at = now } unless a Told of (session, i) exists
+      }
+      return text = text, ids = ids
+    }
+  }
+
+  command tidy_candidates(): Candidates "Memory tidy candidates" by user, agent {
+    do tool_on()
+    [decided by agent("a session the tidy started is shown each once: a pair comes back after a fact of it"
+        "changes, a stale fact after 30 days")]
+    ask Index.pairs(Filter(session = caller.session)) { found(pairs, readable) goes on }
+    return pairs = pairs, stale = each(f in Fact where fact.id in readable and fact.stale: f.id)
+  }
+
+  [partial("compares agent outcomes and memory use before and after the switch to `plugin`")]
+  command report(since: Text?) "Memory report" by user {}
+
+  [partial("the live notes of Factory agents, and whether the batch of `opId` ran; the Factory only")]
+  command notes(agents: list of Text, opId: Text?) "Factory agent notes" by plugin {}
+
+  [partial("puts and removes notes in one transaction, once per `opId`; at most 200 notes of an agent; each"
+      "text is masked first, as in `write`")]
+  command apply(opId: Text?, ops: Document, meta: Text?) "Apply Factory note changes" by plugin {}
+
+  block tool_on() "with `files` the agent tools stay listed and refuse" {
+    reject engine_files if caller.session != none and Switch.engine = files
+  }
+
+  block may_use(scope: Scope, hide: Flag) "an agent reads and writes `user`, its repo and its paths" {
+    if caller.session != none and scope.kind != user {
+      ask Repos.of_session(caller.session) { repos(primaries) goes on }
+      let own = scope.kind != agent and scope.repo != none and scope.repo in primaries
+      [decided by agent("`get` and `forget` say `not_found`, so another repo's keys never leak")]
+      reject not_found if hide and not own
+      reject other_repo unless own
+    }
+  }
+
+  block tell() {
+    set Switch.told_repos = Switch.path_repos
+    emit memory.changed(engine = Switch.engine, since = Switch.since, until = Switch.until,
+      pathRepos = Switch.path_repos)
+  }
+
+  block tell_paths(scope: Scope) "only when the set of repos with path facts changed" {
+    do tell() if scope.kind = path and Switch.path_repos != Switch.told_repos
+  }
+
+  block rewrite(old: Fact, type: FactType, title: Text, description: Text, body: Text,
+      session: SessionId?) "what changes nothing keeps `updated`" {
+    let same = not old.forgotten and old.type = type and old.title = title
+      and old.description = description and old.body = body
+    if not same {
+      set old.previous_body = old.body if old.body != body
+      set old.type = type
+      set old.title = title
+      set old.description = description
+      set old.body = body
+      set old.session = session
+      set old.forgotten = no
+      set old.forget_reason = none
+      set old.updated = now
+      do tell_paths(old.scope)
+    }
+  }
+
+  block import_files() "a newer database text wins, and a forgotten fact never comes back" {
+    ask ClaudeFiles.read() { files(files) goes on }
+    for each m in files where not memoryFile.bad {
+      let old = first(f in Fact: f.scope = m.scope and f.key = m.key)
+      if old = none {
+        create fact: Fact {
+          id = new FactId
+          scope = m.scope
+          key = m.key
+          type = m.type
+          title = m.title
+          description = m.description
+          body = m.body
+          pinned = m.pinned
+          created = now
+          updated = now
+        }
+        do tell_paths(m.scope)
+      } else if not old.forgotten {
+        do rewrite(old, m.type, m.title, m.description, m.body, none) if old.updated <= m.modified
+        if m.pinned and not old.pinned {
+          set old.pinned = yes
+          set old.updated = now
+        }
+      }
+    }
+  }
+
+  block tidy(repo: FolderPath) {
+    ask Tidy.start(repo) {
+      started(session) goes on
+      failed, no answer { change nothing }
+    }
+    remove TidySession of repo if a TidySession of repo exists
+    create t: TidySession { repo = repo; session = session; started = now }
+  }
+
+  policy announce { whenever MemoryPlugin starts { do tell() } }
+
+  [partial("after a tidy one notification counts the candidates and opens the last session it started")]
+  policy daily "while the engine is `plugin`; the plugin's start looks as well" {
+    every 30 minutes { do import_files() if Switch.engine = plugin and Daily.import_due }
+    [decided by agent("one review session a repo: it merges pairs and forgets only what is wrong")]
+    every 30 minutes {
+      for each r in Daily.tidy_due { do tidy(r) if Switch.engine = plugin }
+    }
+  }
+
+  call "memory.{command}"
+  table facts stores Fact
+  table told stores Told
+  storage switched stores Switch
+  storage last_tidy stores TidySession
+  memory today stores Daily
+  memory told_repos stores Switch.told_repos
+}

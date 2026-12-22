@@ -1,0 +1,178 @@
+[partial("a phone that the relay does not know yet is registered at once, and gets its push at a second try")]
+[partial("each change of the sign-up sends `remote.changed`, so that Settings shows it")]
+[partial("a new Clubmate that comes with another relay address signs up there anew")]
+module RelayAccount "how this Mac gets into the push relay, and what it hands over there" in plugins {
+  code at "plugins/remote/signup.go", "plugins/remote/relay.go"
+  docs at "docs/remote.md" section "Real push"
+  docs at "docs/push-relay.md"
+
+  value Mode "automatic: this Mac signs up by itself": automatic | manual | off
+  value SignUp: idle | signing_up | ready | error
+  value Shown { mode: Mode; url: WebAddress?; state: SignUp; problem: Text? }
+  value Way { url: WebAddress?; token: RelayToken?; problem: Text? "why there is no token" }
+  value Passed { went: Push.Went }
+
+  record Relay "how this Mac reaches the push relay" [one] {
+    allowed: Flag [default no] "phones may connect"
+    mode: Mode [default automatic]
+    url: WebAddress?
+    token: RelayToken? [not sent]
+    blocked: Flag [default no] "the relay shut this Mac out; only an action of the user tries again"
+    refused: Flag [default no] "the relay does not take the token any more"
+    refused_at: Time? "the last time"
+    next_try: Time?
+    wait: Count [default 1, max 60] "minutes before the next sign-up, 20 % more or less"
+    problem: Text?
+    phones_owed: Flag [default yes] "the relay does not know yet which phones this Mac has"
+    needs: Flag = mode = automatic and (token = none or refused)
+    due: Flag = allowed and needs and not blocked
+    signing: SignUp = if blocked or problem != none then error else if due then signing_up else idle
+    state: SignUp = if mode = off then idle else if needs then signing else ready
+  }
+
+  command set_push_relay(auto: Flag?, url: WebAddress? "empty: no relay",
+      token: RelayToken?): Shown "Set push relay" by user {
+    if auto = yes {
+      reject invalid if url != none or token != none
+      do use(automatic) if Relay.mode != automatic
+    } else {
+      reject no_token if url != none and token = none
+      do use(if url = none then off else manual)
+      set Relay.url = url
+      set Relay.token = token if url != none
+    }
+    do try_again()
+    ask Tunnel.relay_changed(signed_up = no)
+    return mode = Relay.mode, url = Relay.url, state = Relay.state, problem = Relay.problem
+  }
+
+  command target(): Way "Tunnel, Reports: the relay of this Mac" {
+    return url = Relay.url, token = Relay.token,
+      problem = if Relay.mode = off then "set the push relay first" else Relay.problem
+  }
+
+  command must_work() "Push: can anything go out" {
+    reject access_off if not Relay.allowed
+    reject no_relay if Relay.url = none
+  }
+
+  command pass_on(push: PushAddress, kind: PushKind, collapse: Text? "it takes the place of the last one",
+      payload: Document): Passed "Push: one push for one phone" {
+    reject no_relay if Relay.token = none
+    do register_phones()
+    ask PushRelay.push(Relay.token, push, kind, collapse, payload) [within 10 seconds, once] {
+      done(status, reason) goes on
+      not_registered {
+        set Relay.phones_owed = yes
+        return went = unreachable
+      }
+      not_found, unauthorized {
+        do renew_token()
+        return went = unreachable
+      }
+      apple_unreachable, no answer { return went = unreachable }
+    }
+    let no_app = status = 410 or reason in ("BadDeviceToken", "Unregistered")
+    ask Devices.drop_push(push) if no_app
+    return went = if status = 200 then sent else if no_app then gone else refused
+  }
+
+  command allow(on: Flag) "Devices: phones may connect, or no longer" {
+    set Relay.allowed = on
+    set Relay.problem = none
+    do try_again() if on
+  }
+
+  command register() "Devices: the phones changed" {
+    set Relay.phones_owed = yes
+    do register_phones()
+  }
+
+  command sign_up_now() "Tunnel: the user turns the relay path on" {
+    if Relay.url = none {
+      do use(automatic) if Relay.mode != automatic
+      do try_again()
+      do sign_up() if Relay.allowed
+      if Relay.allowed and Relay.needs {
+        commit
+        reject sign_up_failed with Relay.problem
+      }
+    }
+  }
+
+  command token_refused(token: RelayToken) "Tunnel: the relay did not take it" {
+    do renew_token() if Relay.token = token
+  }
+
+  block use(mode: Mode) "a relay's address and token are set after it" {
+    set Relay.mode = mode
+    set Relay.url = none
+    set Relay.token = none
+    set Relay.refused = no
+    set Relay.problem = none
+    set Relay.phones_owed = yes
+  }
+
+  block try_again() {
+    set Relay.blocked = no
+    set Relay.next_try = none
+    set Relay.wait = 1
+  }
+
+  [partial("any other refusal is tried again later too, with words of its own as the problem")]
+  block sign_up() {
+    ask Reports.install_key() { done(key) goes on }
+    ask PushRelay.sign_up(key) [within 30 seconds, once] {
+      done(token) goes on
+      banned {
+        set Relay.blocked = yes
+        set Relay.problem = "This Mac is blocked by the relay"
+      }
+      closed { do sign_up_later("The relay takes no new Macs now, trying again later") }
+      no answer { do sign_up_later("Relay unreachable, trying again") }
+    }
+    do use(automatic)
+    set Relay.url = WebAddress("https://clubmate-push.exe.xyz")
+    set Relay.token = token
+    do try_again()
+  }
+
+  [inherited("a relay that answers with Retry-After sets the wait, up to 24 hours")]
+  block sign_up_later(why: Text) {
+    set Relay.problem = why
+    set Relay.next_try = now + Relay.wait * 1 minute
+    set Relay.wait = if Relay.wait >= 30 then 60 else Relay.wait * 2
+  }
+
+  block renew_token() "one sign-up again, at most each 10 minutes" {
+    let recent = Relay.refused_at != none and Relay.refused_at + 10 minutes > now
+    if Relay.mode = automatic and not Relay.refused and not Relay.blocked and not recent {
+      set Relay.refused = yes
+      set Relay.refused_at = now
+      set Relay.next_try = none
+    }
+  }
+
+  block register_phones() "a failure is let go: the next push tries again" {
+    if Relay.token != none and Relay.phones_owed {
+      ask Devices.targets() { done(tokens) goes on }
+      ask PushRelay.set_phones(Relay.token, tokens) [within 5 seconds, once] {
+        done { set Relay.phones_owed = no }
+        not_found, unauthorized { do renew_token() }
+        no answer { change nothing }
+      }
+    }
+  }
+
+  policy sign_in {
+    every 1 second {
+      if Relay.due and (Relay.next_try = none or Relay.next_try <= now) {
+        do sign_up()
+        ask Tunnel.relay_changed(signed_up = yes) if not Relay.needs
+      }
+    }
+  }
+
+  call "remote.{command}"
+  storage push_relay stores Relay
+}

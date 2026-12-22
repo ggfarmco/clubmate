@@ -1,0 +1,398 @@
+[partial("what a card page shows besides the card, attachments, the round of the board a card was last moved"
+    "on, and the words of each mark")]
+[partial("the log of when the step or the state changed, and the times and the picture drawn from it")]
+module Cards "cards: the work that moves over a board, step by step" in plugins {
+  code at "plugins/factory/intake.go", "plugins/factory/move.go", "plugins/factory/analyst.go",
+      "plugins/factory/reveal.go"
+  docs at "docs/factory.md" section "Cards and the route"
+
+  value Listed { cards: list of CardId }
+  value Added { card: CardId }
+  value Latest { card: CardId? }
+  value Waiting "the cards of the morning list" {
+    waits: list of CardId
+    broken: list of CardId
+  }
+  value Loop "how often a card went back over one back move" {
+    source: StepId
+    target: StepId
+    count: Count
+  }
+
+  record Card {
+    id: CardId [key]
+    board: BoardId
+    step: StepId
+    status: CardState
+    workspace: WorkspaceId
+    number: Count "what the user sees as #12"
+    title: Text [max 200]
+    text: Text [max 20000]
+    accept_when: Text?
+    conditions: list of Text [max 10]
+    priority: Count [default 0, max 3]
+    requester: Address
+    from: Text? "the title of the session, the job or the backlog task that sent it"
+    backlog: TaskNumber?
+    draft: Flag [default no]
+    ask: Text? "what it waits for the user to answer"
+    why: Text? "why it is blocked"
+    waits: Text? "why a queued card has not started its step"
+    loops: list of Loop
+    outside_wakes: Count [default 0]
+    turn: Count = (3 - priority) + (if status = waits_for_limit then 4 else 0) "the lowest starts first"
+    since: Time "when it was added; a move does not change it"
+    updated: Time
+    brought_by: Address
+    branch: BranchName = unstated "`factory/<number>-<title>`; its code steps work there"
+    is_open: Flag = not (status in (done, wont_do))
+  }
+
+  record Numbers "card numbers run per workspace" {
+    workspace: WorkspaceId [key]
+    last: Count [default 0]
+  }
+
+  event card.moved { card: CardId; source: StepId; target: StepId; back: Flag }
+  event card.done { card: CardId; commit: CommitId?; wont_do: Flag }
+  event card.queued "inside the Factory: the card may start its step, or land, now" { card: CardId }
+
+  command read(card: Card): Card "for the other parts of the Factory" {}
+
+  command listed(workspace: WorkspaceId): Waiting "the oldest first" {
+    return waits = each(c in ((Card where card.workspace = workspace
+          and card.status in (asks_you, waits_for_approval)) sorted by updated): c.id),
+        broken = each(c in ((Card where card.workspace = workspace
+          and card.status in (blocked, cap_reached)) sorted by updated): c.id)
+  }
+
+  command waiting_cards(): Listed 
+      "priority 3 first, 0 last, the oldest first; then the ones that stand at a usage limit" {
+    let line = (Card where status in (queued, waits_for_limit)) sorted by since
+    return cards = each(c in (line sorted by turn): c.id)
+  }
+
+  command latest(these: list of CardId, those: list of CardId): Latest
+      "of two lists, the card that changed last" {
+    let last = first(c in Card: (c.id in these or c.id in those)
+      and not any(o in Card: (o.id in these or o.id in those) and o.updated > c.updated))
+    return card = last.id
+  }
+
+  [partial("a card from an agent session keeps the session's title as `from`; when it is not read within"
+      "3 seconds the card is added without it")]
+  command card_add(
+    workspace: WorkspaceId,
+    board: BoardId,
+    title: Text [max 200],
+    text: Text? [max 20000],
+    cronJob: Text? "the cron plugin gives it, and must",
+    trigger: Text? "the triggers plugin gives it, and must",
+    from: Text? "only these two plugins give it"
+  ): Added "Add a card" by user, agent, plugin {
+    let by_cron = caller.plugin = PluginId("cron")
+    let by_trigger = caller.plugin = PluginId("triggers")
+    reject forbidden unless caller.plugin = none or by_cron or by_trigger
+      or caller.plugin = PluginId("remote")
+    reject origin_only if (cronJob != none) != by_cron or (trigger != none) != by_trigger
+    reject origin_only if from != none and not by_cron and not by_trigger
+    reject invalid if title = ""
+    ask Boards.read(board) { done(setup) goes on }
+    let first_step = first(s in setup.steps: yes)
+    reject no_steps if first_step = none
+    let by_itself = by_cron or by_trigger or caller.session != none
+    ask Boards.take_intake(board) if by_itself
+    let kind = if by_cron then cron_job else if by_trigger then trigger_job else outside_session
+    let job = if by_cron then cronJob else if by_trigger then trigger else Text(caller.session)
+    let fresh = new CardId
+    do add_card(fresh, workspace, board, first_step.id, title, text)
+    let added = Card of fresh
+    set added.from = from
+    set added.brought_by = Address(kind = kind, ref = job) if by_itself
+    return card = fresh
+  }
+
+  block add_card(
+    id: CardId, workspace: WorkspaceId, board: BoardId, step: StepId, title: Text, text: Text?
+  )
+      "the user is the requester of every card, also of one an agent or a job brought" {
+    if no Numbers of workspace exists { create fresh: Numbers { workspace = workspace } }
+    let numbers = Numbers of workspace
+    set numbers.last = numbers.last + 1
+    create added: Card {
+      id = id
+      board = board
+      step = step
+      status = queued
+      workspace = workspace
+      number = numbers.last
+      title = title
+      text = if text != none then text else ""
+      conditions = ()
+      loops = ()
+      requester = Address(kind = human)
+      brought_by = Address(kind = human)
+      since = now
+      updated = now
+    }
+    emit card.queued(card = id)
+  }
+
+  [partial("the answer also holds its open requests and `limit` entries of its thread, 50 when not said, at"
+      "most 200, that stand before position `before`")]
+  command card(card: Card): Card "Show a card" by user, agent {}
+
+  command cards(workspace: WorkspaceId, board: BoardId?, slim: Flag? "only the number and the title"): Listed
+      "List cards" by user, agent {
+    if board != none { ask Boards.read(board) }
+    return cards = each(c in Card where c.workspace = workspace: c.id) if board = none
+    return cards = each(c in Card where c.workspace = workspace
+      and card.board = board: c.id) unless board = none
+  }
+
+  [partial("each gate on the main route that the move passes by gets the mark `skipped by hand`")]
+  command move(card: Card, step: StepId, why: Text?): Card
+      "Move a card: to any step of its board, also one no move leads to; it uses no round" by user {
+    ask Boards.read(card.board) { done(setup) goes on }
+    let target = first(s in setup.steps: s.id = step)
+    reject unknown_step if target = none
+    reject same_step if card.step = step
+    ask CardGates.drop(card.id)
+    ask StepRuns.release(card.id)
+    do go_to(card, target, setup, any(m in setup.moves: m.source = card.step and m.target = step and m.back),
+      why)
+    if target.gate != none and target.gate.final {
+      ask WayToMain.go(card.id, gateless = no)
+    }
+  }
+
+  command card_set(card: Card, title: Text? [max 200], text: Text? [max 20000],
+    priority: Count? [max 3],
+      wontDo: Flag?): Card "Change a card" by user {
+    reject invalid if title = ""
+    reject card_done if wontDo = yes and card.status = done
+    set card.title = title if title != none
+    set card.text = text if text != none
+    set card.priority = priority if priority != none
+    set card.updated = now
+    do give_up(card) if wontDo = yes and card.status != wont_do
+    if wontDo = no and card.status = wont_do {
+      set card.status = queued
+      emit card.queued(card = card.id)
+    }
+  }
+
+  command give_up_card(card: Card) {
+    do give_up(card)
+  }
+
+  block give_up(card: Card) {
+    set card.status = wont_do
+    set card.ask = none
+    ask CardGates.drop(card.id)
+    ask StepRuns.release(card.id)
+    ask Threads.mark(card.id, "won't do")
+    emit card.done(card = card.id, wont_do = yes)
+    let task = card.backlog
+    if task != none {
+      ask Backlog.close(card.workspace, id = task, owner = "factory",
+          reason = "Won't do on a board") [within 5 seconds, once] {
+        done, no answer { change nothing }
+      }
+    }
+  }
+
+  command idea(
+    workspace: WorkspaceId,
+    text: Text [max 20000],
+    board: BoardId?,
+    talk: Flag "the Analyst talks it through with the user, and the card is a draft until then",
+    title: Text = unstated "the first line of the text, at most 200 characters"
+  ) "New idea" by user {
+    reject invalid if text = ""
+    ask Boards.default_board(workspace, board) { done(chosen = board) goes on }
+    reject no_board if chosen = none
+    ask Boards.read(chosen) { done(setup, analyst) goes on }
+    let first_step = first(s in setup.steps: yes)
+    reject no_steps if first_step = none or analyst = none
+    if talk { ask Team.must_have_taker(workspace, setup, analyst) }
+    let step = if talk then analyst else first_step.id
+    let fresh = new CardId
+    do add_card(fresh, workspace, chosen, step, title, text)
+    let added = Card of fresh
+    set added.draft = talk
+  }
+
+  command card_write(
+    card: Card,
+    title: Text? [max 200],
+    text: Text? [max 20000],
+    acceptWhen: Text?,
+    conditions: list of Text? [max 10],
+    board: BoardId? "only a draft moves to another board",
+    attachments: list of Text? [max 20]
+  ): Card "Write a card: only the run that has a draft, or the card on the Analyst's step" by agent {
+    ask StepRuns.holds(card.id, caller.session)
+    ask Boards.read(card.board) { done(analyst) goes on }
+    reject forbidden unless card.draft or card.step = analyst
+    reject invalid if title = ""
+    if board != none and board != card.board {
+      reject not_a_draft unless card.draft
+      ask Boards.read(board) { done(there = analyst) goes on }
+      reject no_steps if there = none
+      set card.board = board
+      set card.step = there
+      ask StepRuns.now_on(card.id, there)
+    }
+    set card.title = title if title != none
+    set card.text = text if text != none
+    set card.accept_when = acceptWhen if acceptWhen != none
+    set card.conditions = conditions if conditions != none
+    set card.updated = now
+  }
+
+  command card_from_backlog(workspace: WorkspaceId, task: TaskNumber,
+      board: BoardId): Added "Send a backlog task to a board" by user, plugin {
+    reject forbidden unless caller.plugin = none or caller.plugin = PluginId("backlog")
+      or caller.plugin = PluginId("remote")
+    ask Boards.read(board) { done(setup) goes on }
+    ask Backlog.get(workspace, task) [within 5 seconds, once] {
+      done(title, description, note) goes on
+      no answer { reject unavailable }
+    }
+    reject invalid if title = ""
+    let first_step = first(s in setup.steps: yes)
+    reject no_steps if first_step = none
+    reject already_a_card if any(c in Card: c.workspace = workspace and c.backlog = task
+      and c.is_open)
+    let fresh = new CardId
+    do add_card(fresh, workspace, board, first_step.id, title, description)
+    let added = Card of fresh
+    set added.backlog = task
+    let sent = "Sent to a board as a card"
+    [inherited("the note names the board and the number, and stands below the old one")]
+    ask Backlog.update(workspace, id = task, note = sent) [within 5 seconds, once] {
+      done, no answer { change nothing }
+    }
+    return card = fresh
+  }
+
+  command reveal(
+    workspace: WorkspaceId,
+    card: Card? "one of `card` and `page`",
+    page: Text?,
+    section: SectionId = unstated "the Factory's own section",
+    slot: SlotName = unstated "the card's page or the named page"
+  ) "Show a card or a page" by user {
+    reject invalid if (card = none) = (page = none)
+    ask Ui.focus(workspace, section, slot) [within 3 seconds, once] {
+      done goes on
+      no answer { reject unavailable }
+    }
+  }
+
+  command set_status(card: Card, status: CardState, ask: Text?, why: Text?) {
+    set card.status = status
+    set card.ask = ask
+    set card.why = why
+    set card.waits = none
+    set card.updated = now
+    emit card.queued(card = card.id) if status = queued
+  }
+
+  command hold(card: Card, waits: Text) "a queued card says why it has not started" {
+    set card.waits = waits
+  }
+
+  command enter(card: Card, step: StepId, back: Flag, why: Text?) "along the route" {
+    ask Boards.read(card.board) { done(setup) goes on }
+    let target = first(s in setup.steps: s.id = step)
+    reject unknown_step if target = none
+    do go_to(card, target, setup, back, why)
+  }
+
+  block go_to(card: Card, target: BoardStep, setup: BoardSetup, back: Flag, why: Text?) {
+    let finished = any(c in setup.columns: c.id = target.column and c.kind = done_column)
+    emit card.moved(card = card.id, source = card.step, target = target.id, back = back)
+    ask Threads.moved(card.id, card.step, target.id, why)
+    ask WayToMain.forget(card.id)
+    set card.step = target.id
+    set card.status = if finished then done else queued
+    set card.ask = none
+    set card.waits = none
+    set card.draft = no
+    set card.updated = now
+    emit card.queued(card = card.id) unless finished
+    emit card.done(card = card.id, wont_do = no) if finished
+  }
+
+  command add_conditions(card: Card, conditions: list of Text) {
+    for each c in conditions { add c to card.conditions unless c in card.conditions }
+  }
+
+  command round(card: Card, source: StepId, target: StepId, cap: Count)
+      "one more time back over a move" {
+    let known = first(l in card.loops: l.source = source and l.target = target)
+    let used = if known != none then known.count else 0
+    reject cap_reached if used >= cap
+    set card.loops = card.loops where loop.source != source or loop.target != target
+    add Loop(source = source, target = target, count = used + 1) to card.loops
+  }
+
+  command more_rounds(card: Card, rounds: Count) "on each back move of its step that is used up" {
+    ask Boards.read(card.board) { done(setup) goes on }
+    for each m in setup.moves where source = card.step and boardMove.back {
+      let used = first(l in card.loops: l.source = m.source and l.target = m.target)
+      if used != none and used.count >= m.cap {
+        set card.loops = card.loops where loop.source != m.source or loop.target != m.target
+        add Loop(source = m.source, target = m.target,
+          count = if m.cap > rounds then m.cap - rounds else 0) to card.loops
+      }
+    }
+    set card.status = queued
+    set card.why = none
+    emit card.queued(card = card.id)
+  }
+
+  command landed(card: Card, commit: CommitId) "its branch is in the base: it goes on to its last step" {
+    ask Boards.read(card.board) { done(setup) goes on }
+    let way = first(m in setup.moves: m.source = card.step and not m.back)
+    ask Threads.mark(card.id, "landed, with the commit")
+    ask Threads.moved(card.id, card.step, way.target, none) if way != none
+    set card.step = way.target if way != none
+    set card.status = done
+    set card.ask = none
+    set card.why = none
+    set card.updated = now
+    emit card.done(card = card.id, commit = commit, wont_do = no)
+  }
+
+  command outside_wake(card: Card) "a session that does not work on the card wakes an agent of it" {
+    ask Boards.read(card.board) { done(setup) goes on }
+    reject cap_reached if card.outside_wakes >= setup.outside_wake_cap
+    set card.outside_wakes = card.outside_wakes + 1
+  }
+
+  command must_keep(board: BoardId, steps: list of StepId)
+      "a board never switched on drops no step a card is on" {
+    reject card_on_step if any(c in Card: c.board = board and not c.step in steps
+        and c.is_open)
+  }
+
+  command board_changed(board: BoardId, steps: list of StepId) {
+    for each c in Card where c.board = board and not c.step in steps and c.is_open {
+      set c.status = asks_you
+      set c.ask = "The board changed: where does this card go?"
+    }
+    for each c in Card where c.board = board and c.is_open {
+      ask StepRuns.tell(c.id, "the board changed; it holds from your next move")
+    }
+  }
+
+  call "factory.{command}"
+
+  storage factory_cards stores Card
+  storage factory_card_conditions stores Card.conditions
+  storage factory_card_loops stores Card.loops
+  storage factory_card_numbers stores Numbers
+}

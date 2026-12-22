@@ -1,0 +1,236 @@
+[partial("what the pointer resolves to beside the request: workspace, sessions, the view, the task")]
+[partial("the arguments that `run` refuses in a call of an agent")]
+module VoiceAssistant
+    "the Voice session: it answers a session or runs a command, as the user said" in plugins {
+  code at "plugins/voice/assistant.go", "plugins/voice/context.go"
+  docs at "docs/voice.md" section "The Voice session"
+
+  value Confirm "an action that waits for the user's yes: a command, or an option of a permission" {
+    id: Count
+    title: Text
+    command: CommandId?
+    args: Document?
+    session: SessionId?
+    request: RequestId?
+    option: Text?
+  }
+
+  record Errand "what the assistant does with one utterance" {
+    utterance: UtteranceId [key]
+    workspace: WorkspaceId
+    heard: Text?
+    session: SessionId? "the Voice session that has it"
+    offered: RequestId? "the request it was told of"
+    offered_by: SessionId?
+    plan: Text?
+    result: Text?
+    waiting_for: Confirm?
+    confirms: Count [default 0]
+    over: Flag [default no]
+    says_allow: Flag = unstated "heard has allow, approve, разреши… and has no no, не, deny, отклони…"
+  }
+
+  record VoiceSession "one per workspace, titled 'Voice'; it runs with no shell and no file tools" {
+    workspace: WorkspaceId [key]
+    session: SessionId
+    current: Flag = unstated "it still exists, and was started with today's prompt and model"
+  }
+
+  port Options "the kinds of the options of a permission, from the session's transcript" [unbounded, once] {
+    kind(session: SessionId, request: RequestId, option: Text): once | always | refusal | unknown
+  }
+
+  port Manifests "the core's list of commands" [unbounded, once] {
+    [inherited("`dangerous`: marked destructive, or it types into a terminal")]
+    kind(command: CommandId): dangerous | harmless | not_for_agents | answers_a_session | unknown
+  }
+
+  command confirm(workspace: WorkspaceId, utterance: Errand, approve: Flag,
+      confirm: Count? "the question the user saw") by user, plugin {
+    reject unknown_utterance unless utterance.workspace = workspace
+    let pending = utterance.waiting_for
+    reject nothing_to_confirm if pending = none
+    reject confirmation_changed if confirm != none and pending.id != confirm
+    set utterance.waiting_for = none
+    ask Voice.confirmed(utterance.utterance, approve)
+    do carry_out(utterance, pending) if approve
+  }
+
+  command plan(workspace: WorkspaceId, utterance: Errand, summary: Text) by agent {
+    do only_voice_session(utterance, workspace, caller.session)
+    set utterance.plan = summary
+    ask Voice.planned(utterance.utterance)
+  }
+
+  command answer(
+    workspace: WorkspaceId,
+    utterance: Errand,
+    session: SessionId,
+    text: Text?,
+    request: RequestId?,
+    answers: Document?,
+    option: Text?
+  ) "the Voice session answers another session, as the user" by agent {
+    do only_voice_session(utterance, workspace, caller.session)
+    if request != none and option != none {
+      do choose(utterance, session, request, option)
+    } else if request != none and answers != none {
+      ask Requests.elicitation(session, request, accept, answers) [within 15 seconds, once] {
+        done goes on
+        no answer { reject unavailable }
+      }
+    } else {
+      reject empty_answer unless request = none and text != none
+      ask Turns.answer(session, text) [within 15 seconds, once] {
+        done goes on
+        no answer { reject unavailable }
+      }
+    }
+  }
+
+  [open("the call waits up to 60 s and gets the command's own answer; the model splits it in two")]
+  command run(workspace: WorkspaceId, utterance: Errand, command: CommandId, args: Document?, summary: Text)
+      "a dangerous command, after the user's yes" by agent {
+    do only_voice_session(utterance, workspace, caller.session)
+    ask Manifests.kind(command) {
+      dangerous goes on
+      harmless { reject not_dangerous }
+      not_for_agents { reject not_agent_command }
+      answers_a_session { reject answer_instead }
+      unknown { reject unknown_command }
+    }
+    do ask_user(utterance,
+      Confirm(id = utterance.confirms + 1, title = summary, command = command, args = args))
+  }
+
+  command done(workspace: WorkspaceId, utterance: Errand, result: Text) by agent {
+    reject unknown_utterance unless utterance.workspace = workspace
+    reject not_voice_session unless utterance.session = caller.session
+    if not utterance.over {
+      set utterance.result = result
+      set utterance.waiting_for = none
+      ask Voice.spent(utterance.utterance)
+    }
+  }
+
+  command expect(utterance: UtteranceId, workspace: WorkspaceId, session: SessionId? "the one in view")
+      "Voice: what the user sees is read before the user speaks" {
+    create fresh: Errand { utterance = utterance; workspace = workspace } unless a Errand of utterance exists
+    if session != none {
+      ask Requests.waiting_for(session) [within 3 seconds, once] {
+        done(request) goes on
+        no answer { change nothing }
+      }
+      let e = Errand of utterance
+      set e.offered = request
+      set e.offered_by = session
+    }
+  }
+
+  command handle(utterance: Errand, heard: Text) "Voice: the prompt is {utterance, device, heard, context}" {
+    set utterance.heard = heard
+    do find_session(utterance)
+    let session = utterance.session
+    if session != none {
+      [inherited("a Voice session that takes no prompt is replaced once before the utterance fails")]
+      ask Turns.prompt(session, heard) [within 15 seconds, once] {
+        done goes on
+        no answer { ask Voice.failed(utterance.utterance, "the assistant did not answer") }
+      }
+    }
+  }
+
+  command stop(utterance: UtteranceId) "Voice; unless another open utterance uses the same Voice session" {
+    let mine = Errand of utterance
+    let session = if mine != none then mine.session else none
+    if session != none and not any(e in Errand: e.utterance != utterance and not e.over
+        and e.session = session) {
+      ask Turns.cancel(session) [within 10 seconds, once] { no answer { change nothing } }
+    }
+  }
+
+  command over(utterance: UtteranceId) "Voice: the utterance ended" {
+    let e = Errand of utterance
+    if e != none {
+      set e.over = yes
+      set e.waiting_for = none
+    }
+  }
+
+  command forget(utterance: UtteranceId) "Voice" {
+    remove Errand of utterance if a Errand of utterance exists
+  }
+
+  block only_voice_session(e: Errand, workspace: WorkspaceId, session: SessionId?) {
+    reject unknown_utterance unless e.workspace = workspace
+    reject not_voice_session unless e.session = session
+    reject utterance_over if e.over
+  }
+
+  block find_session(e: Errand) {
+    let known = VoiceSession of e.workspace
+    if known != none and known.current {
+      set e.session = known.session
+    } else {
+      [inherited("its mode, system prompt and the tools it is denied are inputs `new` leaves unmodelled")]
+      ask Agents.new(e.workspace, claude, title = "Voice", model = "sonnet", notify = muted,
+          background = yes) [within 15 seconds, once] {
+        done(session) goes on
+        no answer { ask Voice.failed(e.utterance, "the Voice session did not start") }
+      }
+      remove VoiceSession of e.workspace if known != none
+      create v: VoiceSession { workspace = e.workspace; session = session }
+      set e.session = session
+    }
+  }
+
+  block ask_user(e: Errand, wanted: Confirm) {
+    reject confirmation_pending if e.waiting_for != none
+    set e.waiting_for = wanted
+    set e.confirms = wanted.id
+    ask Voice.asks(e.utterance)
+  }
+
+  block choose(e: Errand, session: SessionId, request: RequestId, option: Text)
+      "a yes needs the user's word: said in the phrase about this very request, or given now" {
+    let said = e.offered = request and e.offered_by = session and e.says_allow
+    ask Options.kind(session, request, option) {
+      once { do permit(e, session, request, option, "Allow", said) }
+      always { do permit(e, session, request, option, "Always allow", no) }
+      refusal { do permit(e, session, request, option, "", yes) }
+      unknown { reject unknown_permission }
+    }
+  }
+
+  block permit(e: Errand, session: SessionId, request: RequestId, option: Text, title: Text, sure: Flag) {
+    if sure {
+      do grant(session, request, option)
+    } else {
+      do ask_user(e, Confirm(id = e.confirms + 1, title = title, session = session, request = request,
+        option = option))
+    }
+  }
+
+  block grant(session: SessionId, request: RequestId, option: Text) {
+    ask Requests.permission(session, request, option) [within 15 seconds, once] {
+      done goes on
+      no answer { reject unavailable }
+    }
+  }
+
+  block carry_out(e: Errand, wanted: Confirm) {
+    if wanted.command != none {
+      ask Commands.run(wanted.command, e.workspace, wanted.args, agent = yes,
+          session = e.session) [within 2 minutes, once] {
+        done goes on
+        no answer { reject unavailable }
+      }
+    } else if wanted.session != none and wanted.request != none and wanted.option != none {
+      do grant(wanted.session, wanted.request, wanted.option)
+    }
+  }
+
+  call "voice.{command}"
+  memory voice_errands stores Errand
+  storage voice_sessions stores VoiceSession
+}

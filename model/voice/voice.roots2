@@ -1,0 +1,381 @@
+[partial("audio decoding, the 60 s cut of a phrase (5 min with Scribe), and the words given as a hint")]
+[partial("the recogniser process: the models, the download, and Scribe's connection and its errors")]
+module Voice "the user talks to Clubmate: one utterance, from the press to its end" in plugins {
+  code at "plugins/voice"
+  docs at "docs/voice.md" section "Flow"
+
+  value VoiceMode: assistant | dictation | conversation
+  value Phase: loading | listening | sending | thinking | confirm | done | error | cancelled
+  value Surface: mac | phone
+  value AudioFormat: raw | packets
+  value Lang: ru | auto
+
+  value Pointer "where the user is: ids only, the plugin reads the rest" {
+    device: Surface
+    section: Text
+    session: SessionId?
+    task: Count?
+    file: FilePath?
+    line: Count?
+  }
+
+  value Started { utterance: UtteranceId?; format: AudioFormat?; busy: Flag }
+  value Partial { so_far: Text }
+  value Heard { heard: Text }
+  value Silence { no_sound: Flag }
+
+  record Utterance "kept for 10 minutes after it ends; a restart forgets it" {
+    id: UtteranceId [key]
+    workspace: WorkspaceId
+    mode: VoiceMode
+    state: Phase
+    device: Surface
+    format: AudioFormat
+    so_far: Text [default ""]
+    heard: Text? "what was heard, after the dictionary"
+    text: Text? "a tidied dictation or phrase"
+    failure: Text?
+    send: Flag [default no] "the client sends the dictated message at once"
+    closing: Flag [default no] "no more audio is taken"
+    last_seq: Count [default 0]
+    began_at: Time
+    audio_ms: Count = unstated "how much audio it got"
+    peak: Count = unstated "its loudest sample, of 32768"
+
+    short: Flag = audio_ms < 500
+    terminal: Flag = state in (done, error, cancelled)
+    accepting: Flag = not closing and state in (loading, listening)
+  }
+
+  record Recognition [one] { used_at: Time? }
+
+  event voice.changed { workspace: WorkspaceId; utterance: UtteranceId }
+  event voice.dictated "inside the plugin: the cleanup runs after `end` has answered" {
+    utterance: UtteranceId
+  }
+
+  port Recogniser "speech to text: a local process, or ElevenLabs Scribe" [unbounded, once] {
+    [inherited("a dictation whose Scribe stream breaks goes on with the text it has: that is no `failed`")]
+    open(utterance: UtteranceId, lang: Lang): loading | listening | no_uv | off
+    feed(utterance: UtteranceId, pcm: Text?, opus: list of Text): text(partial: Text,
+      ready: Flag) | failed(why: Text)
+    finish(utterance: UtteranceId): text(final: Text "after the dictionary; empty when it has no word")
+      | failed(why: Text)
+    drop(utterance: UtteranceId): done [not undone]
+    unload(): done [not undone]
+  }
+
+  port Cleaner "Claude Haiku through the user's login, warm since `start`" [within 3 seconds, once] {
+    [inherited("`failed` also when the answer has no words, or is more than twice as long")]
+    tidy(heard: Text): tidied(text: Text) | failed
+  }
+
+  command start(
+    workspace: WorkspaceId,
+    pointer: Pointer,
+    lang: Lang [default ru],
+    mode: VoiceMode [default assistant],
+    format: AudioFormat [default raw],
+    clientGate: Flag [default no] "the phone finds the speech itself"
+  ): Started "a phone's calls come through the `remote` plugin" by user, plugin {
+    if mode = conversation {
+      ask Listening.listen(workspace, pointer.device, format, clientGate) {
+        done(utterance, used = format, busy) goes on
+      }
+      return utterance = utterance, format = used, busy = busy
+    } else {
+      for each open in Utterance where open.accepting {
+        ask Recogniser.drop(open.id)
+        open becomes cancelled
+        do tell(open)
+      }
+      commit
+      let id = new UtteranceId
+      create u: Utterance in loading {
+        id = id
+        workspace = workspace
+        mode = mode
+        device = pointer.device
+        format = format
+        began_at = now
+      }
+      ask Recogniser.open(id, lang) {
+        listening { u becomes listening }
+        loading { change nothing }
+        no_uv { reject no_uv }
+        off { reject voice_off }
+      }
+      if mode = dictation {
+        ask VoiceSettings.dictation_sends() { done(sends) { set u.send = sends } }
+      } else {
+        ask VoiceAssistant.expect(id, workspace, pointer.session)
+      }
+      set Recognition.used_at = now
+      do tell(u)
+      return utterance = id, format = format, busy = no
+    }
+  }
+
+  command open_mic(workspace: WorkspaceId, device: Surface, format: AudioFormat): Started "Listening" {
+    [decided by agent("one utterance at a time on all devices: the mode waits while another is open")]
+    if any(u in Utterance: u.accepting) {
+      return format = format, busy = yes
+    } else {
+      let id = new UtteranceId
+      [inherited("it is `listening` at once when the turn detector is ready or cannot start")]
+      create u: Utterance in loading {
+        id = id
+        workspace = workspace
+        mode = conversation
+        device = device
+        format = format
+        began_at = now
+      }
+      do tell(u)
+      return utterance = id, format = format, busy = no
+    }
+  }
+
+  command audio(
+    workspace: WorkspaceId,
+    utterance: Utterance,
+    pcm: Text? "base64 PCM s16le 16 kHz mono, at most 64 KiB",
+    opus: list of Text "Opus packets, at most 512",
+    seq: Count? "a number that is not above the last one is a repeat",
+    speech: Flag?,
+    silenceMs: Count?
+  ): Partial by user, plugin {
+    reject unknown_utterance unless utterance.workspace = workspace and utterance.accepting
+    if seq != none and seq <= utterance.last_seq {
+      return so_far = utterance.so_far
+    } else {
+      set utterance.last_seq = seq if seq != none
+      commit
+      reject wrong_format if utterance.format = raw and count(opus) > 0
+      reject wrong_format if utterance.format = packets and pcm != none
+      set Recognition.used_at = now
+      if utterance.mode = conversation {
+        ask Listening.heard_audio(utterance.id, pcm, speech, silenceMs) { done(so_far) goes on }
+        do hears(utterance) [inherited("once the turn detector is ready or cannot start")]
+        set utterance.so_far = so_far
+        return so_far = so_far
+      } else {
+        ask Recogniser.feed(utterance.id, pcm, opus) {
+          text(partial, ready) goes on
+          failed(why) { do give_up(utterance, why) }
+        }
+        do hears(utterance) if ready
+        set utterance.so_far = partial
+        return so_far = partial
+      }
+    }
+  }
+
+  command end(workspace: WorkspaceId, utterance: Utterance,
+      micEnded: Flag [default no] "the microphone ended, not the user"): Heard by user, plugin {
+    reject unknown_utterance unless utterance.workspace = workspace and utterance.accepting
+    if utterance.mode = conversation {
+      ask Listening.end_turn(utterance.id, micEnded) { done(said = heard) goes on }
+      return heard = said
+    } else if utterance.short {
+      do unheard(utterance, micEnded)
+      return heard = ""
+    } else {
+      set utterance.closing = yes
+      ask Recogniser.finish(utterance.id) [within 1 minute, once] {
+        text(final) goes on
+        failed(why) { do give_up(utterance, why) }
+        no answer { do give_up(utterance, "the recognizer is still loading") }
+      }
+      if final = "" { do unheard(utterance, micEnded) } else { do take(utterance, final) }
+      return heard = final
+    }
+  }
+
+  command cancel(workspace: WorkspaceId, utterance: Utterance) by user, plugin {
+    reject unknown_utterance unless utterance.workspace = workspace
+    do cancel_one(utterance)
+  }
+
+  command state(workspace: WorkspaceId, utterance: Utterance): Utterance
+      "with the plan, the result and the question that VoiceAssistant keeps" by user, plugin {
+    reject unknown_utterance unless utterance.workspace = workspace
+  }
+
+  command drop(utterance: Utterance) "Conversation, Listening: the open microphone is given up" {
+    do cancel_one(utterance)
+  }
+
+  command failed(utterance: Utterance, why: Text) "Listening, VoiceAssistant" {
+    do fail(utterance, why) unless utterance.terminal
+  }
+
+  command taken(utterance: Utterance, heard: Text) "Listening: the phrase goes out, no more audio is taken" {
+    if not utterance.terminal {
+      set utterance.heard = heard
+      set utterance.closing = yes
+      utterance becomes thinking
+      do tell(utterance)
+    }
+  }
+
+  command nothing_heard(utterance: Utterance, micEnded: Flag): Silence "Listening: ⌥Space with no words" {
+    let no_sound = if utterance.short then micEnded else utterance.peak <= 2
+    do fail_silent(utterance, no_sound)
+    return no_sound = no_sound
+  }
+
+  command to_assistant(utterance: Utterance, heard: Text, session: SessionId) "Listening: it answers a card" {
+    set utterance.heard = heard
+    utterance becomes thinking
+    do tell(utterance)
+    ask VoiceAssistant.expect(utterance.id, utterance.workspace, session)
+    ask VoiceAssistant.handle(utterance.id, heard)
+  }
+
+  command spent(utterance: Utterance, text: Text?) "Listening, VoiceAssistant: it did its work" {
+    if not utterance.terminal {
+      set utterance.text = text
+      utterance becomes done
+      do tell(utterance)
+    }
+  }
+
+  command asks(utterance: Utterance) "VoiceAssistant: an action waits for the user's yes" {
+    utterance becomes confirm
+    do tell(utterance)
+  }
+
+  command confirmed(utterance: Utterance, approve: Flag) "VoiceAssistant" {
+    if approve { utterance becomes thinking } else { utterance becomes cancelled }
+    do tell(utterance)
+  }
+
+  command planned(utterance: Utterance) "VoiceAssistant: its plan is new" { do tell(utterance) }
+
+  block tell(u: Utterance) { emit voice.changed(workspace = u.workspace, utterance = u.id) }
+
+  block take(u: Utterance, heard: Text) "words were heard" {
+    set u.heard = heard
+    if u.mode = dictation {
+      u becomes thinking
+      emit voice.dictated(utterance = u.id)
+    } else {
+      u becomes sending
+    }
+    do tell(u)
+  }
+
+  block cancel_one(u: Utterance) {
+    if not u.terminal {
+      do drop_audio(u)
+      ask VoiceAssistant.stop(u.id) if u.mode != dictation and u.state in (thinking, confirm)
+      u becomes cancelled
+      do tell(u)
+    }
+  }
+
+  block fail(u: Utterance, why: Text) {
+    do drop_audio(u)
+    u becomes error
+    set u.failure = why
+    do tell(u)
+  }
+
+  block give_up(u: Utterance, why: Text) "the caller hears it too" {
+    do fail(u, why)
+    commit
+    reject failed with why
+  }
+
+  block hears(u: Utterance) {
+    if u is loading {
+      u becomes listening
+      do tell(u)
+    }
+  }
+
+  block drop_audio(u: Utterance) {
+    if u.state in (loading, listening) { ask Recogniser.drop(u.id) }
+  }
+
+  block unheard(u: Utterance, micEnded: Flag) "which of the two errors the user reads" {
+    let silent = u.peak <= 2 and (not u.short or u.began_at + 1 second <= now)
+    do fail_silent(u, u.short and micEnded or silent)
+  }
+
+  block fail_silent(u: Utterance, no_sound: Flag) {
+    do fail(u, if no_sound then "No sound from the microphone. Check that it works or choose another one."
+      else "nothing heard")
+  }
+
+  policy route "a phrase for the assistant waits 1 second, in which it can be cancelled" {
+    whenever an Utterance where utterance has been sending for 1 second {
+      utterance becomes thinking
+      do tell(utterance)
+      let heard = utterance.heard
+      if heard != none { ask VoiceAssistant.handle(utterance.id, heard) }
+    }
+  }
+
+  policy tidy "a dictation is cleaned of fillers and repeats; on any failure the raw text goes in" {
+    whenever voice.dictated(id) happens {
+      let u = Utterance of id
+      let heard = u.heard
+      if u != none and u is thinking and heard != none {
+        ask Cleaner.tidy(heard) {
+          tidied(text) { set u.text = text }
+          failed, no answer { set u.text = heard }
+        }
+        u becomes done
+        do tell(u)
+      }
+    }
+  }
+
+  policy limits "nothing waits for ever" {
+    [inherited("the 90 seconds start when the Voice session gets the prompt, and again after a yes")]
+    whenever an Utterance where utterance.mode != dictation and utterance has been thinking for 90 seconds {
+      ask VoiceAssistant.stop(utterance.id)
+      do fail(utterance, "the assistant did not answer")
+    }
+    whenever an Utterance where utterance has been confirm for 60 seconds {
+      utterance becomes cancelled
+      do tell(utterance)
+    }
+  }
+
+  policy unload "an idle recogniser is stopped, which also ends what a client left open" {
+    every 1 minute {
+      let used = Recognition.used_at
+      if used != none and used + 10 minutes <= now {
+        for each u in Utterance where u.accepting { do fail(u, "recognizer stopped") }
+        ask Recogniser.unload()
+        set Recognition.used_at = none
+      }
+    }
+  }
+
+  policy ended "the voice mode and the assistant let go of an utterance that ends" {
+    whenever an Utterance becomes done or error or cancelled {
+      if utterance.mode = conversation { ask Listening.utterance_ended(utterance.id) }
+      ask VoiceAssistant.over(utterance.id)
+    }
+  }
+
+  policy forget {
+    [inherited("nothing removes them on time: they go when the next utterance starts")]
+    whenever an Utterance where utterance has been done for 10 minutes { do discard(utterance) }
+    whenever an Utterance where utterance has been error for 10 minutes { do discard(utterance) }
+    whenever an Utterance where utterance has been cancelled for 10 minutes { do discard(utterance) }
+  }
+
+  block discard(u: Utterance) {
+    ask VoiceAssistant.forget(u.id)
+    remove Utterance of u.id
+  }
+
+  call "voice.{command}"
+  memory voice_utterances stores Utterance
+  memory voice_recognition stores Recognition
+}

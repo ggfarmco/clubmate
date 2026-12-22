@@ -1,0 +1,466 @@
+type LandQueueId "the line of one branch of one repo: a hash of both": identifier like Text
+type LandEntryId "one change in a line: lq_ and 16 hex digits": identifier like Text
+type LandReviewId "the review rounds of one change": identifier like Text
+
+[partial("uncommitted files on the target that a landing changes: their owner commits or drops them")]
+[partial("a review ahead of the turn (a setting, off at first), and the warning before an edit of a file that"
+    "a queued change holds")]
+[partial("a gate test that decides in place of a reviewer; a review that ends without a verdict")]
+[partial("for a repo of a task: `review` tells its session and worktree, an old `tip` is refused")]
+module Landing "how a change of an agent lands: the gate, the queue, the answer of the user" in plugins {
+  code at "plugins/agents/landgate.go", "plugins/agents/landqueue.go", "plugins/agents/landqueue_ask.go"
+  docs at "docs/agents.md" section "Landing queue"
+
+  value AnswerState: approved | changes | pending | user | queued | refused
+  value Answer "git_land commits only after `approved`" {
+    state: AnswerState; place: Count? "in the line"
+    verdict: GateVerdict? "its summary joins the commit message"
+  }
+  value EntryState: waiting | head | asks
+  value Verdict: approved | changes
+  value LandAnswer: merge | more | leave | review
+  value FinishMode: ask | merge
+  value Finish { value: FinishMode }
+  value Line { queue: LandQueueId; into: BranchName; needs_you: Flag; entries: list of LandEntryId }
+  value Lines { queues: list of Line }
+  value Change "what one call of git_land wants to land" {
+    session: SessionId? "none: the user, outside a session"
+    into: BranchName; source: BranchName? "none: what is staged on the target"
+    old: CommitId "the tip of `into`"; tree: TreeId "what `into` would hold"
+  }
+
+  record Default [one] { finish: FinishMode [default ask] "of a new session of the user" }
+
+  record Queue {
+    id: LandQueueId [key]; repo: FolderPath "the main checkout"; into: BranchName
+    target: FolderPath "the worktree that has `into` checked out"; last_place: Count [default 0]
+  }
+
+  record Entry "a change that waits for its turn" {
+    id: LandEntryId [key]; queue: LandQueueId
+    place: Count "only the order counts; `nth` is what the user sees"
+    nth: Count = count(o in Entry: o.queue = queue and o.place <= place)
+    change: Change; worktree: FolderPath?; state: EntryState
+    user_yes: Flag [default no] "to exactly this change"
+    request: LandRequestId?
+    told_at: CommitId? "the tip of `into` when it was last told that it is first"
+  }
+
+  record Review {
+    id: LandReviewId [key]; queue: LandQueueId; change: Change "as last reviewed"
+    gate: GateId; run: GraphRunId?; waits: Flag [default no] "for a verdict"
+    rounds: Count [default 0] "verdicts with changes"
+    extra: Count [default 0] "rounds that the user added"
+    request: LandRequestId?
+    over: Flag [default no] "it landed, or its session or its gate is gone"
+  }
+
+  record Decided "the verdict for one content on one tip; the code drops it after 90 days" {
+    old: CommitId [key]; tree: TreeId [key]; gate: GateId; verdict: GateVerdict; at: Time
+  }
+
+  event agents.landed {
+    workspace: WorkspaceId; session: SessionId; worktree: FolderPath?; into: BranchName; commit: CommitId
+  }
+
+  port Git [unbounded, once] {
+    main_of(target: FolderPath): main(repo: FolderPath) | not_git
+    [inherited("good: only .md files, but for CLAUDE.md and what the code embeds; or the user approved it"
+        "before, and only the tip moved, on files that this change leaves alone")]
+    [inherited("an approval of a reviewer holds when the result is the same tree on the new tip; after a move"
+        "on other files the reviewer confirms it in a short round")]
+    look(target: FolderPath, change: Change): good(by: GateBy) | needs_review
+    [inherited("gone: the target's folder or the branch `into` does not exist any more")]
+    tip(target: FolderPath, into: BranchName): at(commit: CommitId) | gone
+    still(target: FolderPath, change: Change, worktree: FolderPath?): adds | landed_or_empty
+  }
+
+  port Reviewer "a run of a gate's graph: agents that only read, and steps" [unbounded, once] {
+    [inherited("a live run gets the next round and sees only the difference; else a new run starts")]
+    review(gate: GateId, change: Change): runs(run: GraphRunId) | untrusted | failed(why: Text) [not undone]
+    stop(run: GraphRunId): done [not undone]
+    seat(session: SessionId): decides(run: GraphRunId) | takes_part | no_reviewer
+  }
+
+  command land_gate(
+    session: SessionId?, target: FolderPath, worktree: FolderPath?, into: BranchName,
+    source: BranchName? "none: what is staged on the target",
+    head: CommitId? "the tip of `source`", old: CommitId, tree: TreeId
+  ): Answer "git_land, before it commits" by plugin {
+    reject git_only if caller.plugin != PluginId("git")
+    ask Git.main_of(target) {
+      main(repo) goes on; not_git { reject not_a_repo }
+    }
+    if not any(o in Queue: o.repo = repo and o.into = into) {
+      create n: Queue { id = new LandQueueId; repo = repo; target = target; into = into }
+    }
+    let q = first(o in Queue: o.repo = repo and o.into = into)
+    reject invalid if q = none
+    set q.target = target
+    if source = none and any(o in Entry: o.queue = q.id and o.change.source = none and o.worktree = worktree
+        and o.change.session != session) {
+      return state = refused
+    } else {
+      let c = Change(session = session, into = into, source = source, old = old, tree = tree)
+      do join(q, c, worktree)
+      do advance(q, session)
+      commit
+      do answer(q, c)
+    }
+  }
+
+  [partial("refused when another open session has its folder in that worktree, unless the caller or a session"
+      "below it has too; it answers the titles of the sessions whose turn runs there; git only")]
+  command land_check(session: SessionId, worktree: FolderPath) "git_land: who may land it" by plugin {}
+
+  [partial("a landing with no session is told in `agents.landed` too, with an empty one")]
+  command land_done(
+    session: SessionId?, target: FolderPath?, worktree: FolderPath?, into: BranchName?, source: BranchName?,
+    old: CommitId, tree: TreeId, commit: CommitId
+  ) "git_land has committed" by plugin {
+    reject git_only if caller.plugin != PluginId("git")
+    if session != none and into != none {
+      for each r in Review where review.change.session = session and review.change.into = into {
+        set r.over = yes if r.change.source = source
+      }
+      ask Agents.facts(session) { done(workspace) goes on; not_found { change nothing } }
+      emit agents.landed(workspace = workspace, session = session, worktree = worktree, into = into,
+        commit = commit)
+    }
+    for each q in Queue where q.target = target and q.into = into { do advance(q) }
+  }
+
+  [partial("the commits that a yes to this request would land, at most 50")]
+  command land_commits(request: LandRequestId) by user {}
+
+  command land_answer(request: LandRequestId, action: LandAnswer, tip: CommitId?) by user {
+    let e = first(o in Entry: o.request = request)
+    let r = first(o in Review: o.request = request)
+    reject invalid if action = review or e != none and action = more
+    if e != none {
+      let q = Queue of e.queue
+      if action = leave {
+        do leave(e, "[Clubmate] The user said not yet. Do not land; wait for the user.")
+      } else {
+        do close_card(e)
+        set e.user_yes = yes; e becomes head
+        do tell(e.change.session, "[Clubmate] The user said yes. Call git_land again.")
+      }
+      do advance(q) if q != none
+    } else if r != none {
+      do answer_rounds(r, action)
+    } else {
+      ask Gates.gate_answer(request, if action = merge then accept
+        else if action = leave then stop else more) {
+        done { change nothing }
+        already_answered { ask Tasks.land_answered(request, land = (action = merge)) }
+      }
+    }
+  }
+
+  command land_verdict(
+    key: HeldKey? "of a held turn", tree: TreeId? "of a landing", outcome: Verdict,
+    findings: list of Text [default ()], deferred: list of Text [default ()], summary: Text?
+  ) "only the node of a gate's graph that decides" by user, agent {
+    reject not_a_reviewer if caller.session = none
+    ask Reviewer.seat(caller.session) {
+      decides(run) goes on; takes_part { reject not_the_decider }; no_reviewer { reject not_a_reviewer }
+    }
+    reject findings_needed if outcome = changes and count(findings) = 0
+    let verdict = GateVerdict(outcome = if outcome = approved then approved else changes, by = reviewer,
+      summary = summary, findings = findings, deferred = deferred)
+    let r = first(o in Review: o.run = run)
+    if r != none {
+      reject other_tree if tree != r.change.tree
+      let before = first(d in Decided: d.old = r.change.old and d.tree = r.change.tree)
+      reject already_decided if before != none and before.gate = r.gate
+      reject no_review unless r.waits
+      set r.waits = no
+      do keep(r.gate, r.change, r.rounds + 1, verdict)
+      set r.rounds = r.rounds + 1 if outcome = changes
+      do tell(r.change.session, if outcome = changes
+        then "[Clubmate] The gate asks for changes. Fix them, commit, then call git_land."
+        else "[Clubmate] The gate approved your change. Call git_land again.")
+    } else {
+      reject invalid if key = none
+      ask Gates.verdict(run, key, verdict)
+    }
+  }
+
+  command land_queue(): Lines by user, agent {
+    return queues = each(q in Queue: Line(queue = q.id, into = q.into,
+      needs_you = any(e in Entry: e.queue = q.id and e.state = asks),
+      entries = each(e in (Entry where entry.queue = q.id) sorted by place: e.id)))
+  }
+
+  command land_queue_move(queue: Queue, entry: Entry, to: Count [min 1]) by user {
+    reject no_such_place if to > count(o in Entry: o.queue = queue.id)
+    do move(queue, entry, to)
+  }
+
+  command land_queue_skip(queue: Queue, entry: Entry) "one place back" by user {
+    do move(queue, entry, entry.nth + 1) if entry.nth < count(o in Entry: o.queue = queue.id)
+  }
+
+  command land_queue_remove(queue: Queue, entry: Entry) by user {
+    reject not_found if entry.queue != queue.id
+    do leave(entry, "[Clubmate] The user took your change out of the landing queue.")
+    do advance(queue)
+  }
+
+  [partial("one line per ended child or landing, by month and for 90 days: who built, reviewed and fixed, the"
+      "cost, the wait in the queue; an agent sees only its own workspace")]
+  command outcomes(since: Text?, onlyWorkspace: Text?) by user, agent {}
+
+  command finish_default(value: FinishMode?): Finish "with no value it only answers" by user, plugin {
+    reject user_only if value != none
+      and not (caller.plugin = none or caller.plugin in (PluginId("remote"), PluginId("voice")))
+    set Default.finish = value if value != none
+    return value = Default.finish
+  }
+
+  command gate_deleted(gate: GateId) "Gates: its landings are free" {
+    for each r in Review where r.gate = gate { set r.over = yes }
+  }
+
+  block join(q: Queue, c: Change, worktree: FolderPath?)
+      "staged changes stand before branches; a branch stands in one line of its repo" {
+    for each other in Queue where other.id != q.id and other.repo = q.repo and c.source != none
+        and any(e in Entry: e.queue = other.id and e.change.session = c.session
+            and e.change.source = c.source) {
+      for each o in Entry where o.queue = other.id and o.change.session = c.session
+          and o.change.source = c.source { do close_card(o); remove Entry of o.id }
+      do advance(other)
+    }
+    let e = first(o in Entry: o.queue = q.id and o.change.session = c.session and o.change.source = c.source)
+    if e != none {
+      if e.change != c {
+        do close_card(e); set e.user_yes = no
+        e becomes waiting
+      }
+      set e.change = c
+    } else {
+      set q.last_place = q.last_place + 1
+      create n: Entry in waiting {
+        id = new LandEntryId; queue = q.id; place = q.last_place; change = c; worktree = worktree
+      }
+      let behind = first(o in (Entry where entry.queue = q.id) sorted by place: o.change.source != none)
+      do put(n, behind.nth) if c.source = none and behind != none
+    }
+  }
+
+  block answer(q: Queue, c: Change) "what git_land hears: each `return` below answers it" {
+    let e = first(o in Entry: o.queue = q.id and o.change = c)
+    if e = none { return state = queued } else if e.nth > 1 {
+      return state = queued, place = e.nth
+    } else if c.source = none {
+      do check(q, e, c)
+    } else {
+      ask Worktrees.worktree_base(q.repo, c.source) [within 10 seconds, once] {
+        done(base, live) { do check(q, e, c, if live then base else none) }
+        no answer { do check(q, e, c) }
+      }
+    }
+  }
+
+  block check(q: Queue, e: Entry, c: Change, base: BranchName?) "the first in line" {
+    let r = first(o in Review: o.queue = q.id and o.change.session = c.session and o.change.source = c.source)
+    let known = first(d in Decided: d.old = c.old and d.tree = c.tree)
+    [inherited("a paused gate still decides a change that it reviews now, or whose card is open")]
+    ask Gates.for_landing(q.repo, c.into, base,
+        held = if r != none and (r.waits or r.request != none) then r.gate else none) {
+      done(gate, rounds) goes on
+    }
+    let rounds_used = r != none and r.rounds >= rounds + r.extra
+    let verdict = if known != none and (gate = none or known.gate = gate) then known.verdict else none
+    if gate = none or (verdict != none and verdict.outcome = approved) {
+      do may_land(e, verdict)
+    } else if verdict != none and not rounds_used {
+      return state = changes, verdict = verdict
+    } else {
+      ask Git.look(q.target, c) {
+        good(by) {
+          let passed = GateVerdict(outcome = approved, by = by, findings = (), deferred = ())
+          do keep(gate, c, 0, passed)
+          do may_land(e, passed)
+        }
+        needs_review {
+          reject no_session if c.session = none
+          if r = none {
+            create n: Review { id = new LandReviewId; queue = q.id; change = c; gate = gate }
+            do start(n, c)
+          } else if r.request != none or rounds_used {
+            do ask_for_more(r, c)
+          } else {
+            do next_round(r, c, gate)
+          }
+        }
+      }
+    }
+  }
+
+  block may_land(e: Entry, verdict: GateVerdict?) "a session that the user talks to waits for their yes" {
+    let session = e.change.session
+    if session = none or e.user_yes or (verdict != none and verdict.by = user) {
+      return state = approved, verdict = verdict
+    } else {
+      ask Agents.facts(session) { done(lands_alone) goes on }
+      if lands_alone { return state = approved, verdict = verdict } else {
+        do ask_user(e)
+        return state = queued, place = 1
+      }
+    }
+  }
+
+  block ask_user(e: Entry) {
+    if e.request = none {
+      set e.request = new LandRequestId
+      e becomes asks
+      do card(e.change.session, "a landing", yes)
+    }
+  }
+
+  block ask_for_more(r: Review, c: Change) "no round is left: a card asks the user to land, stop or add one" {
+    if r.request = none {
+      set r.request = new LandRequestId; set r.change = c
+      do card(c.session, "a landing review", yes)
+    }
+    return state = user
+  }
+
+  block next_round(r: Review, c: Change, gate: GateId) "a review that runs ends first" {
+    if r.waits { return state = pending } else {
+      set r.gate = gate
+      do start(r, c)
+    }
+  }
+
+  block start(r: Review, c: Change) {
+    ask Reviewer.review(r.gate, c) {
+      runs(run) {
+        set r.run = run; set r.change = c; set r.waits = yes
+        return state = pending
+      }
+      untrusted { return state = user }; failed(why) { reject not_started with why }
+    }
+  }
+
+  block keep(gate: GateId, c: Change, round: Count, verdict: GateVerdict) {
+    remove Decided of (c.old, c.tree) if a Decided of (c.old, c.tree) exists
+    create d: Decided { old = c.old; tree = c.tree; gate = gate; verdict = verdict; at = now }
+    ask Gates.note(gate, c.session, c.into, round, verdict) if c.session != none
+  }
+
+  [partial("a yes counts no more when the target moved on files of this change: the card opens again")]
+  block answer_rounds(r: Review, action: LandAnswer) {
+    let c = r.change
+    let verdict = GateVerdict(outcome = if action = merge then approved else stopped, by = user,
+      findings = (), deferred = ())
+    set r.request = none; do card(c.session, "a landing review", no)
+    set r.extra = r.extra + 1 if action = more
+    do keep(r.gate, c, r.rounds, verdict) if action = merge
+    ask Gates.note(r.gate, c.session, c.into, r.rounds, verdict) if action = leave and c.session != none
+    do tell(c.session,
+      if action = merge then "[Clubmate] The user said to land it: call git_land again."
+      else if action = more then "[Clubmate] The user gives one more round. Fix, then call git_land."
+      else "[Clubmate] The user stopped this landing. Do not land it.")
+  }
+
+  block move(q: Queue, e: Entry, to: Count) {
+    reject not_found if e.queue != q.id
+    do put(e, to)
+    let staged = Entry where entry.queue = q.id and entry.change.source = none
+    reject staged_changes_first if any(o in Entry: o.queue = q.id and o.change.source != none
+      and any(s in staged: s.place > o.place))
+    do advance(q)
+  }
+
+  block put(e: Entry, to: Count) "it takes the place, and the others close up" {
+    let there = first(o in Entry: o.queue = e.queue and o.nth = to)
+    if there != none and there.id != e.id {
+      let place = if e.place < there.place then there.place + 1 else there.place
+      for each o in Entry where queue = e.queue and entry.place >= place { set o.place = o.place + 1 }
+      set e.place = place
+    }
+  }
+
+  block leave(e: Entry, why: Text) {
+    do close_card(e)
+    do tell(e.change.session, why)
+    remove Entry of e.id
+  }
+
+  block close_card(e: Entry) {
+    if e.request != none {
+      set e.request = none
+      do card(e.change.session, "a landing", no)
+    }
+  }
+
+  block tell(session: SessionId?, words: Text) {
+    ask Turns.tell(session, words) { done, not_found { change nothing } } if session != none
+  }
+
+  block card(session: SessionId?, name: Text, shown: Flag) {
+    ask Agents.card_waits(session, name, shown) { done, not_found { change nothing } } if session != none
+  }
+
+  block advance(q: Queue, called_by: SessionId?)
+      "what has landed leaves; the first one is told that it is, and again when the target moved" {
+    ask Git.tip(q.target, q.into) {
+      at(commit) { do settle(q, commit, called_by) }
+      gone {
+        for each e in Entry where queue = q.id {
+          do close_card(e)
+          do tell(e.change.session, "[Clubmate] The branch you wanted to land into, or its folder, is gone.")
+        }
+        for each e in Entry where queue = q.id { remove Entry of e.id }
+      }
+    }
+  }
+
+  block settle(q: Queue, tip: CommitId, called_by: SessionId?) {
+    for each e in Entry where queue = q.id {
+      ask Git.still(q.target, e.change, e.worktree) {
+        adds { change nothing }; landed_or_empty { remove Entry of e.id }
+      }
+    }
+    for each e in Entry where entry.queue = q.id and entry.nth > 1 and entry.state != waiting {
+      do close_card(e); e becomes waiting
+    }
+    let h = first(o in Entry: o.queue = q.id and o.nth = 1)
+    if h != none and (h is waiting or h.told_at = none or h.told_at != tip) {
+      do close_card(h)
+      h becomes head; set h.told_at = tip
+      if called_by = none or h.change.session != called_by {
+        do tell(h.change.session, "[Clubmate] It is your turn to land. Call git_land.")
+      }
+    }
+  }
+
+  [partial("a change of git moves it too; a first one that waits for the user, or is idle for 15 minutes,"
+      "lets a ready one go first")]
+  policy line_moves {
+    every 30 seconds { for each q in Queue { do advance(q) } }
+    whenever a Review where review.over {
+      if review.run != none { ask Reviewer.stop(review.run) { done { change nothing } } }
+      remove Review of review.id
+    }
+    whenever Agents.agents.changed(workspace, session, what, state) happens {
+      if what = deleted or state = closed {
+        for each q in Queue where any(e in Entry: e.queue = q.id and e.change.session = session) {
+          for each e in Entry where e.queue = q.id and e.change.session = session { remove Entry of e.id }
+          do advance(q)
+        }
+        for each r in Review where review.change.session = session { set r.over = yes }
+      }
+    }
+  }
+
+  call "agents.{command}"
+  storage settings stores Default
+  storage queues stores Queue
+  storage entries stores Entry
+  storage reviews stores Review
+  storage verdicts stores Decided
+}

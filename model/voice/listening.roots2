@@ -1,0 +1,296 @@
+[partial("the pre-roll of 0.35 s, and the cut of a long phrase into streams of 25 to 60 s that are joined")]
+[partial("the turn log, and the recordings of turns kept when the user asks")]
+[partial("a mute, text-only or speak phrase after a pause: it is obeyed, and the words before it go out")]
+module Listening "the ear of the voice mode: when a phrase is over, and what is done with it" in plugins {
+  code at "plugins/voice/turn.go", "plugins/voice/turnengine.go", "plugins/voice/live.go",
+    "plugins/voice/conversation.go"
+  docs at "docs/voice.md" section "End of turn"
+
+  value Said "what a phrase asks of the mode itself": stop | cancel | yes_word | mute | quiet | speak | other
+  value Talks { talks: Flag }
+
+  record Gate "how far the open utterance is: only speech goes on to the recogniser" {
+    utterance: UtteranceId [key]
+    client_gate: Flag "the phone finds the speech itself"
+    card: Flag "the session waits on a card"
+    by_key: Flag "only ⌥Space ends a phrase"
+    window_ms: Count "how long a finished phrase can be taken back"
+    opened_at: Time
+    talked: Flag [default no]
+    words: Text [default ""] "so far"
+    silent_ms: Count [default 0] "since the last speech"
+    length_ms: Count [default 0] "since the first speech, with the pauses"
+    complete: Percent? "Smart Turn's score of the phrase; speech after it makes it void"
+    heard: Text? "set when the phrase is over"
+    due: Time? "it goes out then, unless the user speaks on"
+    veto: Flag = unstated "the words end in и, но, and, to…, or are one word that is no short answer"
+
+    sure: Flag = complete != none and complete >= 50 and not veto
+    doubly_open: Flag = veto and complete != none and complete < 50
+    slow: Flag = doubly_open or length_ms > 20000
+    wait_ms: Count = if sure and card then 700 else if sure then 1000 else if slow then 4000 else 2500
+    too_long: Flag = length_ms >= 300000
+    over: Flag = too_long or not by_key and complete != none and silent_ms >= wait_ms
+  }
+
+  port Detector "Silero VAD and Smart Turn, local" [unbounded, once] {
+    [inherited("when it cannot run, all audio is `voice`, so only ⌥Space ends a phrase")]
+    hear(utterance: UtteranceId, pcm: Text?, speech: Flag? "what the phone found",
+      silenceMs: Count?): voice(ms: Count) | silence(ms: Count)
+    score(utterance: UtteranceId): scored(complete: Percent)
+  }
+
+  port Stretches "the recogniser: one stream for each stretch of speech" [unbounded, once] {
+    feed(utterance: UtteranceId, pcm: Text?): text(partial: Text) | failed(why: Text)
+    words(utterance: UtteranceId): text(final: Text) | failed(why: Text)
+    drop(utterance: UtteranceId): done [not undone]
+  }
+
+  port Phrases "fixed ones, matched whole: стоп, отмена, выключи микрофон, text only…" [unbounded, once] {
+    match(text: Text): phrase(said: Said)
+  }
+
+  port Cleaner "Claude Haiku, warm since the utterance opened" [within 3 seconds, once] {
+    [inherited("`failed` also when the answer has no words, or is more than twice as long")]
+    tidy(heard: Text): tidied(text: Text) | failed
+  }
+
+  command listen(workspace: WorkspaceId, device: Voice.Surface, format: Voice.AudioFormat,
+      clientGate: Flag): Voice.Started "Voice: a client opens the microphone of the mode" {
+    ask Conversation.conversation() { done(seen) goes on }
+    reject mode_not_on unless seen.on and seen.workspace = workspace
+    ask Conversation.from_owner(caller.plugin != none)
+    reject gate_for_phone_only if clientGate and device != phone
+    reject mode_paused if seen.paused
+    reject mode_muted if seen.muted
+    ask VoiceSettings.current() { done(end_of_phrase, send_wait_ms) goes on }
+    ask Speaking.waits() { done(waits) goes on }
+    ask Voice.open_mic(workspace, device, format) { done(opened = utterance, busy) goes on }
+    if opened != none {
+      remove Gate of opened if a Gate of opened exists
+      create g: Gate {
+        utterance = opened
+        client_gate = clientGate
+        card = waits
+        by_key = end_of_phrase = key
+        window_ms = send_wait_ms
+        opened_at = now
+      }
+      ask Speaking.stop() if seen.state = speaking and not seen.barge
+      ask Conversation.opened(opened)
+    }
+    return utterance = opened, format = format, busy = busy
+  }
+
+  command heard_audio(utterance: UtteranceId, pcm: Text?, speech: Flag?, silenceMs: Count?): Voice.Partial
+      "Voice: a piece of audio" {
+    let g = Gate of utterance
+    reject unknown_utterance if g = none
+    ask Conversation.conversation() { done(seen) goes on }
+    if not seen.muted and (seen.state != speaking or seen.barge) {
+      ask Detector.hear(utterance, pcm, if g.client_gate then speech else none, silenceMs) {
+        voice(ms) { do voice_heard(g, pcm, ms) }
+        silence(ms) {
+          set g.silent_ms = g.silent_ms + ms
+          set g.length_ms = g.length_ms + ms if g.talked
+        }
+      }
+      do decide_end(utterance)
+    }
+    let left = Gate of utterance
+    return so_far = if left = none then "" else left.words
+  }
+
+  command end_turn(utterance: UtteranceId, micEnded: Flag): Voice.Heard "Voice: ⌥Space, or the mic ended" {
+    let g = Gate of utterance
+    reject unknown_utterance if g = none
+    let ready = g.heard
+    if ready != none {
+      do send(utterance, ready, none)
+      return heard = ready
+    } else {
+      ask Stretches.words(utterance) [within 1 minute, once] {
+        text(final) goes on
+        failed(why) { do give_up(utterance, why) }
+        no answer { do give_up(utterance, "the recognizer is still loading") }
+      }
+      if final = "" {
+        ask Voice.nothing_heard(utterance, micEnded) { done(no_sound) goes on }
+        if no_sound {
+          ask Conversation.failed("No sound from the microphone. Check that it works or choose another one.")
+        }
+      } else {
+        do send(utterance, final, key)
+      }
+      return heard = final
+    }
+  }
+
+  command talking(): Talks "Speaking: does the user speak now" {
+    return talks = any(g in Gate: g.talked)
+  }
+
+  command forget_words() "Speaking: what was heard over a speech was no interruption" {
+    for each g in Gate {
+      ask Stretches.drop(g.utterance)
+      set g.words = ""
+    }
+  }
+
+  command utterance_ended(utterance: UtteranceId) "Voice: an utterance of the mode is over" {
+    remove Gate of utterance if a Gate of utterance exists
+    ask Conversation.let_go(utterance)
+  }
+
+  block voice_heard(g: Gate, pcm: Text?, ms: Count) {
+    set g.heard = none
+    set g.due = none
+    set g.talked = yes
+    set g.silent_ms = 0
+    set g.complete = none
+    set g.length_ms = g.length_ms + ms
+    ask Conversation.user_speaks()
+    ask Stretches.feed(g.utterance, pcm) {
+      text(partial) goes on
+      failed(why) { do give_up(g.utterance, why) }
+    }
+    set g.words = partial
+    ask Phrases.match(partial) { phrase(said) goes on }
+    ask Speaking.voice_over(ms, said in (stop, mute, quiet, speak)) { done(echo) goes on }
+    if echo {
+      ask Stretches.drop(g.utterance)
+      set g.words = ""
+    }
+  }
+
+  block give_up(utterance: UtteranceId, why: Text) "the client hears it too" {
+    ask Voice.failed(utterance, why)
+    commit
+    reject failed with why
+  }
+
+  block decide_end(utterance: UtteranceId) "no spoken send word: the mode decides that a phrase is over" {
+    let g = Gate of utterance
+    if g != none and g.talked and g.heard = none {
+      if g.silent_ms >= 200 and g.complete = none and not g.by_key {
+        ask Detector.score(utterance) { scored(complete) { set g.complete = complete } }
+      }
+      do phrase_over(utterance, if g.too_long then limit else auto) if g.over
+    }
+  }
+
+  block phrase_over(utterance: UtteranceId, end: Conversation.TurnEnd)
+      "it waits in the window, then goes out" {
+    ask Stretches.words(utterance) {
+      text(final) goes on
+      failed(why) { ask Voice.failed(utterance, why) }
+    }
+    ask Phrases.match(final) { phrase(said) goes on }
+    let g = Gate of utterance
+    if g != none and final = "" {
+      set g.talked = no
+      set g.complete = none
+      set g.length_ms = 0
+      set g.opened_at = now
+    } else if g != none and said = mute {
+      ask Conversation.mute()
+    } else if g != none {
+      set g.heard = final
+      set g.due = now + g.window_ms * 1 millisecond
+      ask Conversation.phrase_over(g.due, end)
+    }
+  }
+
+  block send(utterance: UtteranceId, heard: Text, end: Conversation.TurnEnd? "none: it is known already")
+      "it is tidied, then it is an order to the mode or a prompt" {
+    ask Voice.taken(utterance, heard)
+    ask Conversation.phrase_over(none, end)
+    ask Conversation.conversation() { done(seen) goes on }
+    let session = seen.session
+    if session = none { ask Voice.drop(utterance) } else {
+      ask Cleaner.tidy(heard) {
+        tidied(text) { do act_on(utterance, text, session) }
+        failed, no answer { do act_on(utterance, heard, session) }
+      }
+    }
+  }
+
+  block act_on(utterance: UtteranceId, text: Text, session: SessionId) {
+    ask Phrases.match(text) { phrase(said) goes on }
+    ask Conversation.take_stop_question() { done(asked) goes on }
+    if said = other or said = yes_word and not asked {
+      do pass_on(utterance, text, session)
+    } else {
+      ask Voice.spent(utterance)
+      do obey(said, session)
+    }
+  }
+
+  block obey(said: Said, session: SessionId) {
+    if said = yes_word {
+      ask Turns.cancel(session) [within 15 seconds, once] { done, not_found, no answer { change nothing } }
+    } else if said = stop {
+      ask Speaking.stop()
+    } else if said = cancel {
+      ask Conversation.stop_question()
+      ask Speaking.say("Stop the agent?", yes)
+    } else if said = mute {
+      ask Conversation.mute()
+    } else if said = quiet {
+      ask Conversation.be_quiet(yes)
+    } else {
+      ask Conversation.be_quiet(no)
+      ask Speaking.say("OK.", yes)
+    }
+  }
+
+  block pass_on(utterance: UtteranceId, text: Text, session: SessionId) "to a card, or to the agent" {
+    ask Requests.waiting_for(session) [within 15 seconds, once] {
+      done(kind, options) goes on
+      no answer { do prompt(utterance, text, session) }
+    }
+    if kind = permission or count(options) > 0 {
+      ask Voice.to_assistant(utterance, text, session)
+      ask Conversation.let_go(utterance)
+    } else {
+      do prompt(utterance, text, session)
+    }
+  }
+
+  block prompt(utterance: UtteranceId, text: Text, session: SessionId) {
+    [inherited("after an interruption the prompt begins with what the user heard of the speech, and what not")]
+    ask Turns.prompt(session, text) [within 15 seconds, once] {
+      done goes on
+      [inherited("the words are those of the refusal")]
+      closed, not_found, child_limit, worktree_gone, unavailable, no answer {
+        ask Voice.failed(utterance, "the agent did not take the phrase")
+        ask Conversation.failed("the agent did not take the phrase")
+      }
+    }
+    ask Conversation.prompted(text)
+    ask Voice.spent(utterance, text)
+    ask Speaking.acknowledge(text)
+  }
+
+  policy window "the time to take a phrase back is over" {
+    whenever a Gate where gate.due != none and gate.due <= now {
+      let heard = gate.heard
+      set gate.due = none
+      if heard != none { do send(gate.utterance, heard, none) }
+    }
+  }
+
+  policy sleep "2 minutes with no speech while the agent waits for the user" {
+    whenever a Gate where not gate.talked and gate.opened_at + 2 minutes <= now {
+      ask Conversation.conversation() { done(seen) goes on }
+      if seen.working {
+        set gate.opened_at = now
+      } else {
+        ask Voice.drop(gate.utterance)
+        ask Conversation.slept()
+      }
+    }
+  }
+
+  memory voice_gates stores Gate
+}

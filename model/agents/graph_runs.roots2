@@ -1,0 +1,480 @@
+[partial("the texts a node is prompted with; an outcome that comes up to 30 s after its turn; a failed turn"
+    "that goes on by itself, after the network or a limit, which does not stop the run")]
+[partial("a start that fails: the sessions close and no run stays, or a failed first prompt stops the run")]
+[partial("a run of a land gate: how its verdict is taken, its later rounds, its test command")]
+module GraphRuns "one run of a graph: what fires next, and where it waits for you" in plugins {
+  code at "plugins/agents/graphs/run.go", "plugins/agents/graphs/steps.go", "plugins/agents/graphs/moves.go",
+    "plugins/agents/graphs/resume.go", "plugins/agents/graphs/main.go"
+  tests at "plugins/agents/graphs/run_test.go"
+  docs at "docs/agent-graphs.md" section "Running"
+
+  value RunState: running | stopped
+  value Ending: asked | reported | turns_spent | steps_spent | caller_gone | node_failed
+  value MoveState: due | held | queued | waiting | working | open | ended
+  value Decision: once | always | reject
+  value MoveKey { run: GraphRunId; number: Count }
+  value Step { move: MoveKey; folder: FolderPath; node: GraphNode }
+  value Result { on: EdgeOn; word: Text "`pass`, `fail`, or a word of the node"; tail: Text }
+
+  record Run {
+    id: GraphRunId [key]; workspace: WorkspaceId
+    spec: GraphSpec "as the file was at the start: a later edit changes nothing"
+    hash: GraphHash?
+    number: Count "one more than the newest run of the same graph"
+    newest: Flag = not any(r in Run: r.workspace = workspace and r.spec.name = spec.name
+      and r.number > number)
+    input: Text? "the task"
+    folder: FolderPath "where the graph was found; the steps of an agent's run go to that agent's worktree"
+    starter: SessionId? "the agent session that started it"
+    state: RunState
+    ending: Ending?
+    turns: Count [default 0] "ended turns, but for those the user started by writing to a session"
+    moves: Count [default 0]; steps: Count [default 0]
+    started_at: Time; stopped_at: Time?
+    needs_you: Flag = any(m in Move: m.run = id and m.state in (waiting, held))
+  }
+
+  record Seat "who plays a node" { run: GraphRunId [key]; node: GraphNodeId [key]; session: SessionId }
+
+  record Wire {
+    run: GraphRunId [key]; edge: EdgeNumber [key]
+    trigger: TriggerId? "it fires the edge; none: Clubmate does, for a step or a round cap"
+    extra: Count [default 0] "rounds the user added to the cap"
+  }
+
+  record Move "a node was told to go: one turn of its session, or one run of its step" {
+    id: MoveKey [key]; run: GraphRunId = id.run
+    node: GraphNodeId
+    edge: EdgeNumber? "none: a start"
+    state: MoveState
+    result: Result?
+    failed: Flag = result != none and result.on = error
+    passed_on: Flag [default no] "what follows from its end was done"
+    merged: Flag [default no] "another run of the step answered it"
+    newest: Flag = not merged
+      and not any(o in Move: o.run = run and o.node = node and o.id.number > id.number and not o.merged)
+    unfinished: Flag = newest and not passed_on "of a stopped run: a resume goes on from it"
+    allowed_by: Text?
+    at: Time
+  }
+
+  [inherited("the code goes on without it: it is for triggers, on `event.graph.<run>.<node>`, with `outcome`,"
+      "the exit code and the time, also for a step that a stop cuts")]
+  event graph.step.ended {
+    workspace: WorkspaceId; run: GraphRunId; node: GraphNodeId; word: Text; move: MoveKey
+  }
+
+  port Steps "a shell command in a process group of its own, or a command of Clubmate" [unbounded, once] {
+    [inherited("a command of Clubmate asks only if it is destructive, when it runs; a shell command goes by"
+        "Claude Code's rules: `deny`, a suspicious one asks, bypass mode if not forbidden, `ask`, `allow`,"
+        "any other asks; the mode is that of the agent that started the run, else the settings' default")]
+    judge(step: Step): allowed(by: Text) | ask_the_user | denied(rule: Text) | no_folder(why: Text)
+    [inherited("killed after its `seconds`; a process it leaves behind is killed with it; exit 0 is done and"
+        "any other an error, but in a step with outcome edges they are `pass`, `fail` or a word of `exits`")]
+    run(step: Step): exited(result: Result) | broke(why: Text) [not undone]
+    kill(run: GraphRunId): done [not undone]
+    [inherited("a rule in .claude/settings.local.json; not for a command with *, ( or )")]
+    allow_always(step: Step): written | not_the_main_checkout | not_plain [not undone]
+  }
+
+  port Edges "a trigger that prompts `to` when a turn of `from` ends so" [within 30 seconds, once] {
+    connect(run: GraphRunId, edge: EdgeNumber): connected(trigger: TriggerId) | refused [not undone]
+  }
+
+  command graph_run(workspace: WorkspaceId, graph: GraphName, input: Text? [max 16384] "may not hold {{"): Run
+      by user, agent, plugin {
+    do begin(workspace, graph, input, caller.session, none)
+  }
+
+  command graph_rerun(
+    run: Run,
+      place: FolderPath = unstated "the worktree of the run's first node session, else the run's folder"
+  ) "a new run of the graph as it is now, with the same input" by user {
+    reject still_running if run is running
+    do begin(run.workspace, run.spec.name, run.input, none, place)
+  }
+
+  command graph_show(run: Run): Run "with the status of each node" by user, agent {}
+
+  command graph_stop(run: Run, nameless: Flag = unstated "an agent calls that is no session"): Run
+      "turns that run go on, and the sessions stay open" by user, agent {
+    do only_its_own(run, nameless)
+    do stop(run, asked)
+    do need_unhooked(run)
+  }
+
+  command graph_delete(run: Run, nameless: Flag = unstated "as in `graph_stop`") by user, agent {
+    do only_its_own(run, nameless)
+    do stop(run, asked)
+    do need_unhooked(run)
+    do empty(run.id)
+    remove Run of run.id
+  }
+
+  command graph_approve(run: Run, node: GraphNodeId, decision: Decision) by user {
+    reject stopped unless run is running
+    let m = first(o in Move: o.run = run.id and o.node = node and o.state = waiting)
+    let n = first(o in run.spec.nodes: o.id = node)
+    reject not_waiting if m = none or n = none
+    if decision = always {
+      ask Steps.allow_always(Step(move = m.id, folder = run.folder, node = n)) {
+        written goes on
+        not_the_main_checkout, not_plain { reject only_once_here }
+      }
+    }
+    if decision = reject {
+      do fail(run, m, "rejected")
+    } else {
+      set m.allowed_by = "you"
+      m becomes working
+    }
+  }
+
+  command graph_continue(run: Run, edge: EdgeNumber) "one more round of an edge at its cap" by user {
+    reject stopped unless run is running
+    let m = first(o in Move: o.run = run.id and o.edge = edge and o.state = held)
+    reject not_held if m = none or no Wire of (run.id, edge) exists
+    let w = Wire of (run.id, edge)
+    set w.extra = w.extra + 1
+    m becomes due
+  }
+
+  [partial("closed sessions open again; a session or a worktree that is gone refuses it, so does a land"
+      "gate's run; a node whose turn still runs is not prompted again; a word that an agent reported after"
+      "the stop counts now; a prompt that is refused stops the run again")]
+  command graph_resume(run: Run): Run "a stopped run goes on from what failed or was cut" by user {
+    reject still_running if run is running
+    reject finished if run.ending = reported
+    let rest = Move where run = run.id and unfinished = yes
+    reject nothing_to_continue if count(rest) = 0
+    let steps = any(m in rest: any(n in run.spec.nodes: n.id = m.node and n.kind != session))
+    reject budget_spent if run.turns >= run.spec.max_turns or steps and run.steps >= run.spec.max_steps
+    if run.starter != none {
+      ask Agents.facts(run.starter) { done(closed) goes on }
+      reject starter_closed if closed
+    }
+    if run.hash != none {
+      ask Graphs.ready(run.workspace, run.starter, run.folder, run.spec.name) { done(hash) goes on }
+      reject changed_since if hash != run.hash
+    }
+    do unhook(run)
+    do need_unhooked(run)
+    run becomes running
+    set run.ending = none
+    set run.stopped_at = none
+    do connect(run)
+    for each m in Move where m.run = run.id and m.state = open and not m.unfinished { do cut(m, "redone") }
+    for each m in rest {
+      if m is open or m.failed {
+        m becomes due
+      } else {
+        set run.turns = run.turns + 1
+        do follow(run, m)
+      }
+    }
+  }
+
+  [partial("selects the run in Agents and shows its page")]
+  command graph_reveal(run: Run) by user {}
+
+  command reported(run: Run, node: GraphNodeId, session: SessionId, word: Text) "an agent says how it ended" {
+    let n = first(o in run.spec.nodes: o.id = node)
+    ignore if n = none or run is stopped
+    ignore unless any(s in Seat: s.run = run.id and s.node = node and s.session = session)
+    let m = first(o in Move: o.run = run.id and o.node = node and o.state = open)
+    let heard = any(e in run.spec.edges: e.from = node and e.on = outcome and e.outcome = word)
+    set m.passed_on = yes if m != none and heard
+    if word in n.end { do stop(run, reported) } else { do send_on(run, node, outcome, word) }
+  }
+
+  [inherited("the first turn of the new session counts as an answer; the run's triggers follow to it")]
+  command handed_off(from: SessionId, to: SessionId) "Endings: a session goes on in a new one" {
+    for each s in Seat where session = from {
+      let run = Run of s.run
+      let prompted = any(m in Move: m.run = s.run and m.node = s.node and m.state = open)
+      set s.session = to
+      if run != none and run is running and not prompted { do log(run, s.node, yes) }
+    }
+  }
+
+  block begin(
+    workspace: WorkspaceId, graph: GraphName, input: Text?, starter: SessionId?, place: FolderPath?
+  ) {
+    ask Graphs.ready(workspace, starter, place, graph) { done(spec, folder, hash) goes on }
+    let last = first(r in Run: r.workspace = workspace and r.spec.name = graph and r.newest)
+    create run: Run in running {
+      id = new GraphRunId; workspace = workspace; spec = spec; hash = hash; input = input
+      number = if last != none then last.number + 1 else 1
+      folder = folder; starter = starter; started_at = now
+    }
+    for each n in spec.nodes { do fill(run, n) if n.kind = session }
+    do connect(run)
+    for each n in spec.nodes { do log(run, n.id, no) if n.start }
+  }
+
+  block fill(run: Run, n: GraphNode) "each agent node gets a session, idle until it is prompted" {
+    ask Agents.new(run.workspace, branch = n.branch, title = n.role, afk = n.afk, background = yes) {
+      done(session) goes on
+    }
+    reject invalid if a Seat of (run.id, n.id) exists
+    create s: Seat { run = run.id; node = n.id; session = session }
+  }
+
+  block connect(run: Run) "Clubmate itself fires an edge of a step, and one with a cap; a trigger the rest" {
+    for each e in run.spec.edges {
+      if no Wire of (run.id, e.number) exists { create w: Wire { run = run.id; edge = e.number } }
+      if e.max_fires = none and all(n in run.spec.nodes: n.id not in (e.from, e.to) or n.kind = session) {
+        ask Edges.connect(run.id, e.number) {
+          connected(trigger) goes on
+          refused, no answer { reject not_connected }
+        }
+        set (Wire of (run.id, e.number)).trigger = trigger
+      }
+    }
+  }
+
+  block log(run: Run, node: GraphNodeId, prompted: Flag) "a move that no edge fired" {
+    set run.moves = run.moves + 1
+    let id = MoveKey(run = run.id, number = run.moves)
+    reject invalid if a Move of id exists
+    create m: Move in due { id = id; node = node; at = now }
+    m becomes open if prompted
+  }
+
+  block pass(run: Run, e: GraphEdge) {
+    set run.moves = run.moves + 1
+    let id = MoveKey(run = run.id, number = run.moves)
+    let w = Wire of (run.id, e.number)
+    reject invalid if a Move of id exists or w = none
+    create m: Move in due { id = id; node = e.to; edge = e.number; at = now }
+    m becomes open if w.trigger != none
+  }
+
+  block send_on(run: Run, node: GraphNodeId, on: EdgeOn, word: Text) "each edge that fits fires" {
+    for each e in run.spec.edges {
+      do pass(run, e) if e.from = node and e.on = on and (e.outcome = none or e.outcome = word)
+    }
+  }
+
+  block fail(
+    run: Run, m: Move, why: Text
+  ) { do finish(run, m, Result(on = error, word = "error", tail = why)) }
+
+  block finish(run: Run, m: Move, result: Result) "a step ended; `policy steps` goes on from it" {
+    set m.result = result
+    m becomes ended
+    emit graph.step.ended(workspace = run.workspace, run = run.id, node = m.node, word = result.word,
+      move = m.id)
+  }
+
+  block stop(run: Run, why: Ending) {
+    if run is running {
+      run becomes stopped
+      set run.ending = why
+      set run.stopped_at = now
+      for each m in Move where run = run.id and state in (due, held, queued, waiting, working) {
+        do cut(m, "stopped")
+      }
+      ask Gates.run_ended(run.id)
+      ask Steps.kill(run.id)
+    }
+    do unhook(run)
+  }
+
+  block unhook(run: Run) "the triggers of its edges go" {
+    for each w in Wire where run = run.id and trigger != none {
+      if w.trigger != none {
+        ask Triggers.delete(run.workspace, w.trigger) [within 30 seconds, once] {
+          done, not_found { set w.trigger = none }
+          no answer { change nothing }
+        }
+      }
+    }
+  }
+
+  block need_unhooked(run: Run) "the run is stopped all the same; to stop it again tries again" {
+    commit
+    reject triggers_left if any(w in Wire: w.run = run.id and w.trigger != none)
+  }
+
+  block empty(id: GraphRunId) "all that a run leaves, but the run itself" {
+    for each m in Move where run = id { remove Move of m.id }
+    for each s in Seat where run = id { remove Seat of (s.run, s.node) }
+    for each w in Wire where run = id { remove Wire of (w.run, w.edge) }
+  }
+
+  block only_its_own(run: Run, nameless: Flag)
+      "an agent touches only the runs that it or a session below it started" {
+    reject not_yours if nameless
+    if caller.session != none and run.starter != caller.session {
+      reject not_yours if run.starter = none
+      ask Agents.must_be_below(run.starter)
+    }
+  }
+
+  block tell(run: Run, message: Text) {
+    ask Notify.post(run.workspace, message, kind = "permission") [unbounded, once] {
+      invalid, not_found, rate_limited { change nothing }
+    }
+  }
+
+  block deliver(run: Run, n: GraphNode, m: Move) {
+    let s = first(o in Seat: o.run = run.id and o.node = n.id)
+    let step = Step(move = m.id, folder = run.folder, node = n)
+    let e = first(o in run.spec.edges: o.number = m.edge)
+    let rounds = count(o in Move: o.run = run.id and o.edge = m.edge)
+    let extra = sum(w in Wire where w.run = run.id and w.edge = m.edge: w.extra)
+    if e != none and e.max_fires != none and rounds > e.max_fires + extra {
+      m becomes held
+      do tell(run, "An edge reached its limit of rounds")
+    } else if s != none {
+      m becomes open
+      [inherited("sent as the agent that started the run; when refused, the move stays open, nobody is told")]
+      ask Turns.pass_on(s.session, n.text, run.starter) {
+        done, closed, worktree_gone, child_limit, unavailable { change nothing }
+      }
+    } else if any(o in Move: o.run = run.id and o.node = n.id and o.state in (waiting, working)) {
+      m becomes queued
+    } else if run.steps >= run.spec.max_steps {
+      do stop(run, steps_spent)
+    } else {
+      set run.steps = run.steps + 1
+      ask Steps.judge(step) {
+        allowed(by) goes on
+        ask_the_user {
+          m becomes waiting
+          do tell(run, "A graph step wants to run a command")
+        }
+        denied(why), no_folder(why) { do fail(run, m, why) }
+      }
+      set m.allowed_by = by
+      m becomes working
+    }
+  }
+
+  block follow(run: Run, m: Move) "what the end of a turn or a step leads to" {
+    let n = first(o in run.spec.nodes: o.id = m.node)
+    reject invalid if n = none
+    let handled = m.passed_on or not m.failed or any(e in run.spec.edges: e.from = n.id and e.on = error)
+    set m.passed_on = handled
+    if m.result != none and m.result.word in n.end {
+      do stop(run, reported)
+    } else if not handled {
+      let busy = any(o in Move: o.run = run.id and o.state != ended)
+      do stop(run, node_failed) if n.kind != session or not busy
+    } else if m.result != none {
+      do send_on(run, n.id, m.result.on, m.result.word)
+      do send_on(run, n.id, done, "") if m.result.on = outcome
+    }
+    if run is running { do next_queued(run, n) }
+  }
+
+  block next_queued(run: Run, n: GraphNode) "one run of the step answers all that waited for it" {
+    let next = first(o in Move: o.run = run.id and o.node = n.id and o.state = queued)
+    if next != none {
+      for each o in Move where run = run.id and node = n.id and state = queued {
+        set o.merged = yes if o.id != next.id
+        do cut(o, "merged") if o.id != next.id
+      }
+      next becomes due
+    }
+  }
+
+  block cut(m: Move, why: Text) {
+    set m.result = Result(on = error, word = "error", tail = why)
+    m becomes ended
+  }
+
+  block run_step(run: Run, n: GraphNode, m: Move) {
+    ask Steps.run(Step(move = m.id, folder = run.folder, node = n)) {
+      exited(result) { do finish(run, m, result) }
+      broke(why) { do fail(run, m, why) }
+    }
+  }
+
+  block end_turn(
+    run: Run, m: Move, counts: Flag, state: Turns.TurnState, closed: Flag, question: Flag, reply: Text
+  ) "the end of a session that closed fires no edge" {
+    let to_asks = question and any(e in run.spec.edges: e.from = m.node and e.on = asks)
+    let broke = state = failed or closed and run is stopped
+    let on = if broke then error else if to_asks then asks else done
+    set m.result = Result(on = on, word = "", tail = reply)
+    m becomes ended
+    if run is running {
+      set run.turns = run.turns + 1 if counts
+      set m.passed_on = yes if closed
+      do stop(run, turns_spent) if run.turns >= run.spec.max_turns
+      do follow(run, m) if run is running and not closed
+    }
+  }
+
+  policy steps "a run goes on by itself until nothing is due" {
+    whenever a Move where move is due and a Run of move.run exists {
+      let run = Run of move.run
+      for each n in run.spec.nodes { do deliver(run, n, move) if n.id = move.node }
+    }
+    whenever a Move where move is working and a Run of move.run exists {
+      let run = Run of move.run
+      for each n in run.spec.nodes { do run_step(run, n, move) if n.id = move.node }
+    }
+    whenever graph.step.ended(run, move) happens {
+      let of_run = Run of run
+      let m = Move of move
+      if of_run != none and of_run is running and m != none { do follow(of_run, m) }
+    }
+  }
+
+  [inherited("a turn that the user started by writing to the session fires its edges, but does not count")]
+  policy turns "a turn answers the oldest prompt of its node; after the run stopped it waits for a resume" {
+    whenever Turns.agents.turn(workspace, session, turn, state, asks, finished, reply) happens {
+      for each s in Seat where s.session = session {
+        let run = Run of s.run
+        let m = first(o in Move: o.run = s.run and o.node = s.node and o.state = open)
+        if state != running and run != none {
+          ask Agents.facts(session) { done(closed) goes on }
+          do log(run, s.node, yes) if m = none and run is running
+          let open_one = first(o in Move: o.run = s.run and o.node = s.node and o.state = open)
+          if open_one != none { do end_turn(run, open_one, m != none, state, closed, asks, reply) }
+        }
+      }
+    }
+  }
+
+  policy ends {
+    whenever Agents.agents.changed(workspace, session, what, state) happens {
+      if what = deleted or state = closed {
+        for each run in Run where run.starter = session and run.state = running { do stop(run, caller_gone) }
+      }
+    }
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each run in Run where run.workspace = workspace {
+        ask Steps.kill(run.id)
+        do empty(run.id)
+        remove Run of run.id
+      }
+    }
+    whenever AgentsPlugin starts {
+      for each run in Run where run.state = running {
+        ask Steps.kill(run.id)
+        for each m in Move where m.run = run.id and m.state = queued { do cut(m, "interrupted") }
+        for each m in Move where m.run = run.id and m.state in (waiting, working) {
+          do fail(run, m, "interrupted")
+        }
+      }
+    }
+    every 1 hour {
+      for each run in Run where run.stopped_at != none and run.stopped_at + 7 days <= now {
+        do unhook(run)
+        do need_unhooked(run)
+        do empty(run.id)
+        remove Run of run.id
+      }
+    }
+  }
+
+  call "agents.{command}"
+  storage runs stores Run
+  storage seats stores Seat
+  storage wires stores Wire
+  storage moves stores Move
+}

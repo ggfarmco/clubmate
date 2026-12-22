@@ -1,0 +1,123 @@
+value RunEnd: ok | error | skipped
+
+value PastRun "one run of a cron job or of a trigger" {
+  at: Time
+  end: RunEnd
+  reason: Text? "why it was skipped, or its error"
+  topic: Topic? "the event that fired a trigger"
+  seq: Seq?
+}
+
+value PausedSpan {
+  from: Time
+  to: Time? "none while it is still paused"
+  reason: Text? "none when the user or an agent paused it"
+}
+
+value Maker "neither: the user made it" { session: SessionId?; plugin: PluginId? }
+
+[partial("who started it: `agents.new` also gets the job or trigger and its maker, `triggers.emit` the job")]
+[partial("an agent that names no session, as Claude in a plain terminal does, may change nothing")]
+module Automation
+    "what cron jobs and triggers share: a stored command, run as an agent" in plugins {
+  code at "plugins/internal/automation", "plugins/internal/agentcall"
+  docs at "docs/cron.md" section "Firing"
+
+  value Target "`own`: one of `cron.*` or `triggers.*`; `emit`: `triggers.emit`" { own: Flag; emit: Flag }
+  value Ended {
+    end: RunEnd
+    reason: Text?
+    busy: SessionId? "the session it could not prompt now"
+  }
+
+  port CommandList "the core's list of commands with their arguments" [unbounded, once] {
+    find(command: CommandId, args: Document?): fits(own: Flag,
+      emit: Flag) | unknown | not_for_agents
+      | bad_args
+  }
+
+  [unbounded, once]
+  port AgentSessions "the list of the agents plugin; busy: its turn runs or waits for the user" {
+    look(workspace: WorkspaceId, session: SessionId): idle | busy | gone | unreachable
+    [inherited("a session leads itself and every session below it")]
+    leads(session: SessionId, owner: SessionId?, maker: SessionId?): leads | apart | unreachable
+  }
+
+  [decided by agent("it is Commands.run; a port, since an ask of a module cannot read why it was refused")]
+  port Core "runs any command as an agent; a destructive one asks the user first" [unbounded, once] {
+    run(command: CommandId, workspace: WorkspaceId, args: Document?,
+      session: SessionId?): answered | no_app_to_approve | failed(why: Text) [not undone]
+  }
+
+  command target(command: CommandId, args: Document?): Target "is this a command an agent may run" {
+    ask CommandList.find(command, args) {
+      fits(own, emit) { return own = own, emit = emit }
+      unknown { reject unknown_command }
+      not_for_agents { reject not_for_agents }
+      bad_args { reject invalid }
+    }
+  }
+
+  [decided by owner("an agent changes what it or a session below it owns or made, and what a plugin made")]
+  command may_change(owner: SessionId?, maker: Maker) "the user changes everything" {
+    let own = caller.session = owner or caller.session = maker.session
+    if caller.session != none and maker.plugin = none and not own {
+      ask AgentSessions.leads(caller.session, owner, maker.session) {
+        leads goes on
+        apart, unreachable { reject belongs_to_another_session }
+      }
+    }
+  }
+
+  command guard(workspace: WorkspaceId, owner: SessionId?)
+      "runs as its owner, only while that is open" {
+    do need_open(workspace, owner) if owner != none
+  }
+
+  command guard_event(workspace: WorkspaceId, owner: SessionId?, copied_from: SessionId?)
+      "an owned trigger copies fields only from an event of its owner or of a session below it" {
+    do need_open(workspace, owner) if owner != none
+    if owner != none and copied_from != none {
+      ask AgentSessions.leads(owner, copied_from) {
+        leads goes on
+        apart, unreachable { reject stranger }
+      }
+    }
+  }
+
+  block need_open(workspace: WorkspaceId, owner: SessionId) {
+    ask AgentSessions.look(workspace, owner) {
+      idle, busy goes on
+      gone { reject owner_gone }
+      unreachable { reject owner_unknown }
+    }
+  }
+
+  command run(
+    workspace: WorkspaceId,
+    command: CommandId,
+    args: Document?,
+    owner: SessionId?,
+    prompted: SessionId? = unstated "the session that an `agents.prompt` command names in its args"
+  ): Ended {
+    if prompted != none {
+      ask AgentSessions.look(workspace, prompted) {
+        busy { return end = skipped, reason = "busy", busy = prompted }
+        idle, gone, unreachable goes on
+      }
+    }
+    ask Core.run(command, workspace, args, owner) {
+      answered { return end = ok }
+      no_app_to_approve { return end = skipped, reason = "no app" }
+      failed(why) { return end = error, reason = why }
+    }
+  }
+
+  command tell(workspace: WorkspaceId, title: Text, message: Text, kind: Text)
+      "a refused post is lost" {
+    ask Notify.post(workspace, message, title, kind) [unbounded, once] {
+      done goes on
+      invalid, not_found, rate_limited { change nothing }
+    }
+  }
+}

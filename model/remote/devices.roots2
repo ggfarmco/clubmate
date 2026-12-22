@@ -1,0 +1,484 @@
+type DeviceToken "how a paired phone shows who it is: cmt_ and 32 random bytes": identifier like Text
+type PairCode "16 random bytes, in the QR code": identifier like Text
+type PhoneCallId "what a phone gives a call, so that a repeat runs once": identifier like Text
+type StreamId "one open event stream of a phone": identifier like Text
+
+[partial("the list of workspaces, and the screens a plugin draws on the phone: slots, frames and events")]
+[partial("the events a stream carries, and how far back it goes on after a break: 12 hours at most")]
+[partial("what `status` says besides `State`: the relay, the tunnel, words for each, the other Macs")]
+module Devices "the phones and tablets that are paired with this Mac" in plugins {
+  code at "plugins/remote"
+  docs at "docs/remote.md"
+
+  value Colour: blue | magenta | sky | purple | indigo | graphite
+  value Companion: unpaired | offer | dismissed | paired
+  value Path: tailnet | relay
+  value OtherMac { name: Text; colour: Colour }
+  value Identity { id: Text; name: Text?; colour: Colour? }
+  value Shown {
+    id: DeviceId
+    name: Text
+    model: Text
+    paired_at: Time
+    last_seen: Time
+    connected: Flag
+    push: Flag
+  }
+  value Phones { devices: list of Shown }
+  value PairLink { code: PairCode; until: Time; relay: Flag }
+  value Paired { token: DeviceToken; ticket: RelayTicket; computer: Identity }
+  value Target { device: DeviceId; name: Text; push: PushAddress?; connected: Flag }
+  value Targets { phones: list of Target; tokens: list of PushToken = unstated "the push tokens of `phones`" }
+  value Tickets { phones: list of RelayTicket; code: RelayTicket?; until: Time? }
+  value Here { in_app: Flag; just_left: Flag; last_opened: Time?; can_push: Flag }
+  value Hello { computer: Identity; relay: WebAddress? }
+  value Opened { stream: StreamId }
+
+  record Access [one] {
+    enabled: Flag [default no] "phones may connect"
+    port: Count [default 47621, min 1, max 65535]
+    title_bar: Flag [default yes] "the title bar shows a dot in this Mac's colour"
+    offer: Companion [default unpaired] "never `paired`: `State.companion` says that"
+  }
+
+  record Computer "this Mac, as the phones show it" [one] {
+    id: Text = unstated "random letters, made once"
+    name: Text? "none: the name macOS gives it"
+    colour: Colour?
+    identity: Identity = Identity(id = id, name = name, colour = colour)
+  }
+
+  [inherited("of a token, a ticket and a code only the hash is kept, so none can be read again")]
+  record Device "a paired phone or tablet" {
+    id: DeviceId [key]
+    name: Text
+    model: Text
+    paired_at: Time
+    last_seen: Time "of its last call; on disk at most once a minute"
+    token: DeviceToken [not sent]
+    ticket: RelayTicket [not sent]
+    macs: list of OtherMac [max 64]
+    push: PushAddress? [not sent]
+    app: Text? "the version and the build of the app"
+    connected: Flag = any(s in Stream: s.device = id)
+    may_use_relay: Flag = count(d in Device: d.paired_at > paired_at) < 32
+  }
+
+  record Pairing "the one code that is open" [one] {
+    code: PairCode?
+    ticket: RelayTicket?
+    until: Time?
+    wrong: Count [default 0]
+  }
+
+  record Guess "wrong codes from one address" { from: IpAddress [key]; wrong: Count }
+
+  record Stream "a phone that has the app open" {
+    id: StreamId [key]
+    device: DeviceId
+    path: Path
+    probe: Flag "only tries the path"
+  }
+
+  record PhoneCall "a call that ran or runs" {
+    id: PhoneCallId [key]
+    state: PhoneCallState
+    refusal: Text?
+    at: Time
+  }
+
+  value PhoneCallState "lost: it may have run; the Mac stopped, or waited too long": running | done | lost
+
+  record State [one] {
+    listening: list of Text
+    hosts: list of Text
+    problem: Text?
+    opened: Time? "when a phone last opened its stream"
+    left: Time? "when a phone last closed its stream"
+    just_left: Flag = left != none and left + 60 seconds > now
+    free_colour: Colour = unstated "the first that none of its phones' other Macs has, else blue"
+    companion: Companion = if count(d in Device: yes) > 0 then paired else Access.offer
+  }
+
+  event remote.changed {}
+  event remote.identity { computer: Identity }
+
+  port Tailscale "the addresses of this Mac in the user's tailnet" {
+    look(port: Count): up(listening: list of Text, hosts: list of Text) | down(why: Text)
+  }
+
+  command status(): State by user {}
+
+  command enable(enabled: Flag): State by user { do allow(enabled) }
+
+  command set_port(port: Count [min 1, max 65535]): State by user {
+    if port != Access.port {
+      set Access.port = port
+      if Access.enabled {
+        do close_code()
+        do send_tickets()
+        do hang_up()
+        do listen()
+      }
+      emit remote.changed()
+    }
+  }
+
+  command set_colour(colour: Colour): State by user { do paint(colour) }
+  [partial("the name is trimmed; over 128 bytes, or with a hidden character, it is `invalid`")]
+  command set_name(name: Text [max 40]): State by user { do rename(name) }
+
+  command set_title_bar_colour(enabled: Flag): State by user {
+    set Access.title_bar = enabled
+    emit remote.changed()
+  }
+
+  command pair(): PairLink "turns access on and makes a code for one phone" by user {
+    do allow(yes)
+    commit
+    ask Tunnel.route() { done(way = url, taken) goes on }
+    let url = if taken then none else way
+    reject no_address with State.problem if url = none and State.hosts = ()
+    let code = new PairCode
+    let until = now + 5 minutes
+    set Pairing.code = code
+    set Pairing.ticket = new RelayTicket
+    set Pairing.until = until
+    set Pairing.wrong = 0
+    for each g in Guess { remove Guess of g.from }
+    if url != none {
+      ask Tunnel.send_tickets() {
+        relay_failed {
+          if State.hosts = () {
+            do close_code()
+            commit
+            reject relay_failed
+          }
+        }
+      }
+    }
+    return code = code, until = until, relay = url != none
+  }
+
+  command offer(): State "the row under the first finished turn asks to pair a phone" by user {
+    if Access.offer = unpaired {
+      set Access.offer = offer
+      emit remote.changed()
+    }
+  }
+
+  command dismiss_offer(): State by user { do end_offer() }
+
+  command cancel_pair() by user {
+    do close_code()
+    do send_tickets()
+  }
+
+  command devices(): Phones "the last paired first" by user {
+    return devices = each(d in Device: Shown(id = d.id, name = d.name, model = d.model,
+      paired_at = d.paired_at, last_seen = d.last_seen, connected = d.connected, push = d.push != none))
+  }
+
+  command revoke(device: Device) by user {
+    do hang_up_on(device.id)
+    remove Device of device.id
+    do phones_changed()
+  }
+
+  [partial("the code's ticket stays good in the relay until this answer is out")]
+  command take_code(
+    code: PairCode,
+    id: DeviceId,
+    name: Text [max 128],
+    model: Text [max 128],
+    from: IpAddress = unstated "the address the call comes from"
+  ): Paired "a phone read the QR code" by clubmate {
+    reject pairing_failed if any(g in Guess: g.from = from and g.wrong >= 5)
+    reject pairing_failed if Pairing.code = none or Pairing.until = none or Pairing.until <= now
+    if code != Pairing.code {
+      do wrong_code(from)
+      commit
+      reject pairing_failed
+    }
+    let token = new DeviceToken
+    let ticket = new RelayTicket
+    do hang_up_on(id)
+    remove Device of id if a Device of id exists
+    create d: Device {
+      id = id
+      name = name
+      model = model
+      paired_at = now
+      last_seen = now
+      token = token
+      ticket = ticket
+      macs = ()
+    }
+    do close_code()
+    do end_offer()
+    do phones_changed()
+    return token = token, ticket = ticket, computer = Computer.identity
+  }
+
+  [inherited("a token that no paired phone has: `not_found` here and in each call below, 401 in the code")]
+  command hello(token: DeviceToken, device: Device = first(d in Device: d.token = token),
+      app: Text? [max 256]): Hello "a phone is back" by clubmate {
+    set device.last_seen = now
+    set device.app = app
+    ask Tunnel.route() { done(url) goes on }
+    return computer = Computer.identity, relay = url
+  }
+
+  command set_macs(token: DeviceToken, device: Device = first(d in Device: d.token = token),
+      macs: list of OtherMac [max 64]) by clubmate {
+    set device.last_seen = now
+    let before = device.macs
+    set device.macs = macs
+    if Computer.colour = none {
+      set Computer.colour = State.free_colour
+      do tell_who()
+    }
+    emit remote.changed() if macs != before
+  }
+
+  command set_identity_colour(token: DeviceToken, device: Device = first(d in Device: d.token = token),
+      colour: Colour) by clubmate {
+    set device.last_seen = now
+    do paint(colour)
+  }
+
+  command set_identity_name(token: DeviceToken, device: Device = first(d in Device: d.token = token),
+      name: Text [max 40]) by clubmate {
+    set device.last_seen = now
+    do rename(name)
+  }
+
+  [partial("the answer says whether this Mac has a push relay")]
+  command set_push_token(token: DeviceToken, device: Device = first(d in Device: d.token = token),
+      push: PushAddress?) "none: this Mac pushes there no more" by clubmate {
+    set device.last_seen = now
+    for each d in Device where device.push = push { set d.push = none }
+    set device.push = push
+    ask RelayAccount.register()
+  }
+
+  [partial("the answer goes to the phone and to each repeat; a repeat of one that runs waits for it")]
+  [inherited("with a `request` it runs to its end, also when the phone hangs up")]
+  command run(token: DeviceToken, device: Device = first(d in Device: d.token = token), id: CommandId,
+      workspace: WorkspaceId?, args: Document?, request: PhoneCallId? [max 64],
+      allowed: Flag = unstated "its manifest lets a phone run it, and its plugin runs") by clubmate {
+    set device.last_seen = now
+    commit
+    reject not_allowed with "command is not available remotely" unless allowed
+    if request = none {
+      ask Commands.run(id, workspace, args) [within 2 minutes, once] {
+        plugin_error { reject refused }
+        not_found, denied, plugin_unavailable, internal, no answer { reject failed }
+      }
+    } else if a PhoneCall of request exists {
+      do say_again(PhoneCall of request)
+    } else {
+      create c: PhoneCall in running { id = request; at = now }
+      commit
+      ask Commands.run(id, workspace, args) [within 2 minutes, once] {
+        done { c becomes done }
+        plugin_error { do refused(c, "refused") }
+        not_found, denied, plugin_unavailable, internal {
+          remove PhoneCall of c.id
+          commit
+          reject failed
+        }
+        no answer {
+          c becomes lost
+          commit
+          reject unknown with "it may have run"
+        }
+      }
+    }
+  }
+
+  command open_stream(token: DeviceToken, device: Device = first(d in Device: d.token = token), path: Path,
+      probe: Flag [default no]): Opened "a phone has the app open" by clubmate {
+    set device.last_seen = now
+    let first_one = not device.connected
+    for each s in Stream where device = device.id and s.path != path and not s.probe {
+      remove Stream of s.id if not probe
+    }
+    create s: Stream { id = new StreamId; device = device.id; path = path; probe = probe }
+    set State.opened = now if not probe
+    emit remote.changed() if first_one
+    return stream = s.id
+  }
+
+  command close_stream(stream: Stream) by clubmate {
+    set State.left = now if not stream.probe
+    let phone = stream.device
+    remove Stream of stream.id
+    emit remote.changed() unless any(s in Stream: s.device = phone)
+  }
+
+  command targets(): Targets "the phones a push goes to" {
+    return phones = each(d in (Device where push != none): Target(device = d.id, name = d.name, push = d.push,
+      connected = d.connected))
+  }
+
+  command drop_push(push: PushAddress) "Apple says that the app is gone from that phone" {
+    for each d in Device where device.push = push { set d.push = none }
+  }
+
+  command tickets(): Tickets "what the tunnel relay must let in: the newest 32 phones, and an open code" {
+    return phones = each(d in (Device where may_use_relay = yes): d.ticket), code = Pairing.ticket,
+      until = Pairing.until
+  }
+
+  command here(): Here "is the app open on a phone" {
+    return in_app = any(s in Stream: not s.probe), just_left = State.just_left, last_opened = State.opened,
+      can_push = any(d in Device: d.push != none)
+  }
+
+  block allow(on: Flag) {
+    if on != Access.enabled {
+      set Access.enabled = on
+      if on { do listen() } else {
+        set State.listening = ()
+        set State.hosts = ()
+        do hang_up()
+        do close_code()
+      }
+      ask Tunnel.allow(on)
+      ask RelayAccount.allow(on)
+      emit remote.changed()
+    } else if on {
+      do listen()
+    }
+  }
+
+  block listen() "on the addresses of the tailnet only, never on the local network" {
+    let before = State.hosts
+    ask Tailscale.look(Access.port) [within 3 seconds, once] {
+      up(listening, hosts) {
+        set State.listening = listening
+        set State.hosts = hosts
+        set State.problem = none
+      }
+      down(why) {
+        set State.listening = ()
+        set State.hosts = ()
+        set State.problem = why
+      }
+      no answer { change nothing }
+    }
+    emit remote.changed() if State.hosts != before
+  }
+
+  block say_again(c: PhoneCall) "the call came before: it runs once" {
+    reject unknown with "it may have run" if c is lost
+    reject refused with c.refusal if c.refusal != none
+  }
+
+  block refused(c: PhoneCall, why: Text) {
+    set c.refusal = why
+    c becomes done
+    commit
+    reject refused with why
+  }
+
+  block wrong_code(from: IpAddress) "50 wrong codes in all end the code" {
+    if a Guess of from exists {
+      set (Guess of from).wrong = (Guess of from).wrong + 1
+    } else {
+      create g: Guess { from = from; wrong = 1 }
+    }
+    set Pairing.wrong = Pairing.wrong + 1
+    do close_code() if Pairing.wrong >= 50
+  }
+
+  block close_code() {
+    set Pairing.code = none
+    set Pairing.ticket = none
+  }
+
+  block hang_up() {
+    set State.left = now if any(s in Stream: not s.probe)
+    for each s in Stream { remove Stream of s.id }
+  }
+
+  block hang_up_on(device: DeviceId) {
+    set State.left = now if any(s in Stream: s.device = device and not s.probe)
+    for each s in Stream where s.device = device { remove Stream of s.id }
+  }
+
+  block end_offer() {
+    if Access.offer in (unpaired, offer) {
+      set Access.offer = dismissed
+      emit remote.changed()
+    }
+  }
+
+  block phones_changed() "the relays learn which phones this Mac has" {
+    emit remote.changed()
+    ask RelayAccount.register()
+    do send_tickets()
+  }
+
+  block send_tickets() "a failure is let go: the tunnel tries again" {
+    ask Tunnel.send_tickets() { done, relay_failed { change nothing } }
+  }
+
+  block paint(colour: Colour) {
+    if colour != Computer.colour {
+      set Computer.colour = colour
+      do tell_who()
+    }
+  }
+
+  block rename(name: Text) "the name that macOS gives counts as none" {
+    let next = if name = "" then none else name
+    if next != Computer.name {
+      set Computer.name = next
+      do tell_who()
+    }
+  }
+
+  block tell_who() {
+    emit remote.identity(computer = Computer.identity)
+    emit remote.changed()
+  }
+
+  policy upkeep {
+    whenever RemotePlugin starts {
+      for each c in PhoneCall where state = running { c becomes lost }
+      if Access.enabled {
+        do listen()
+        ask Tunnel.allow(yes)
+      }
+    }
+    every 30 seconds { do listen() if Access.enabled }
+    every 6 hours {
+      for each c in PhoneCall where phoneCall.at + 7 days < now { remove PhoneCall of c.id }
+    }
+  }
+
+  call "remote.{command}"
+  call "POST /v1/pair" -> take_code
+  call "hello" -> hello
+  call "macs" -> set_macs
+  call "setIdentityColour" -> set_identity_colour
+  call "setIdentityName" -> set_identity_name
+  call "pushToken" -> set_push_token
+  call "command" -> run
+  call "GET /v1/events" -> open_stream
+  call "GET /v1/events ends" -> close_stream
+
+  storage access stores Access
+  storage computer stores Computer
+  storage paired_devices stores Device { macs: list of OtherMac }
+  storage requests stores PhoneCall
+  memory pairing stores Pairing
+  memory guesses stores Guess
+  memory streams stores Stream
+  memory network stores State {
+    listening: list of Text
+    hosts: list of Text
+  }
+}

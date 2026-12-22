@@ -1,0 +1,216 @@
+module WayToMain "how a finished card's branch gets to the base, and how it is taken back" in plugins {
+  code at "plugins/factory/landing.go"
+  docs at "docs/factory.md" section "Way to main"
+
+  value Listed { cards: list of CardId }
+
+  record Landing "from the moment the card may land; one with a commit is kept" {
+    card: CardId [key]
+    workspace: WorkspaceId
+    gateless: Flag "no gate decided it: the morning list shows it until it is read"
+    read: Flag [default no]
+    asked: Flag [default no]
+    refused: Count [default 0]
+    waits: Text? "why the landing waits"
+    commit: CommitId?
+    at: Time?
+    task_closed: Flag [default no] "its backlog task"
+    close_tries: Count [default 0]
+    revert_run: RunId?
+    reverted: Flag [default no]
+  }
+
+  command go(card: CardId, gateless: Flag) "the final gate is passed: the card's branch may land" {
+    ask Cards.read(card) {
+      done(workspace) goes on
+    }
+    remove Landing of card
+    create added: Landing { card = card; workspace = workspace; gateless = gateless }
+    ask Cards.set_status(card, queued)
+  }
+
+  command forget(card: CardId) "the card goes to another step before it landed" {
+    let landing = Landing of card
+    if landing != none and landing.commit = none { remove Landing of card }
+  }
+
+  command not_landing(card: CardId) { reject landing if a Landing of card exists }
+
+  command retry(card: CardId) "a blocked landing starts again with no refusals" {
+    let landing = Landing of card
+    if landing != none {
+      set landing.refused = 0
+      set landing.asked = no
+      set landing.waits = none
+    }
+  }
+
+  command mark_read(card: CardId) {
+    let landing = Landing of card
+    reject nothing_unread if landing = none or landing.commit = none or landing.read or not landing.gateless
+    set landing.read = yes
+  }
+
+  command ungated(workspace: WorkspaceId, since: Time?, until: Time?): Listed
+      "what landed in this span with no gate, not read yet" {
+    return cards = each(l in Landing where landing.workspace = workspace and landing.gateless
+        and not landing.read and since != none and landing.at != none and landing.at >= since
+        and (until = none or landing.at <= until): l.card)
+  }
+
+  block run_to_land(card: CardId) "the last code run lands its branch; when none is open a new run does it" {
+    ask Cards.read(card) {
+      done(board, workspace, status, branch) goes on
+    }
+    let landing = Landing of card
+    if status = queued and landing != none and not landing.asked and landing.commit = none {
+      ask Boards.read(board) {
+        done(repo, base, setup) goes on
+      }
+      let into = if base != none then base else BranchName("main")
+      ask StepRuns.code_run(card, each(s in setup.steps where boardStep.code: s.id)) {
+        done(run) goes on
+      }
+      if run != none {
+        ask Executor.land(run, into) {
+          done { change nothing }
+          unknown_run {
+            do land_in_new_run(new RunId, card, workspace, setup, repo, branch, into,
+              "Land the branch of this card.", yes)
+          }
+        }
+      } else {
+        do land_in_new_run(new RunId, card, workspace, setup, repo, branch, into,
+          "Land the branch of this card.", yes)
+      }
+      set landing.asked = yes
+      ask Cards.set_status(card, working)
+    }
+  }
+
+  block land_in_new_run(run: RunId, card: CardId, workspace: WorkspaceId, setup: BoardSetup,
+      repo: FolderPath?, branch: BranchName, into: BranchName, brief: Text, keep: Flag)
+          "by an agent of the first code step whose runtime is not at its limit" {
+    let step = first(s in setup.steps: s.code)
+    reject no_code_step if step = none or step.role = none
+    ask Team.takers(workspace, setup, step.role, step.id) {
+      done(takers) goes on
+    }
+    ask Executor.first_free(each(t in takers: t.runtime)) {
+      done(runtime) goes on
+    }
+    let who = first(t in takers: t.runtime = runtime)
+    reject no_developer if who = none
+    ask Executor.start(run, workspace, card, who.runtime, who.model, who.effort,
+      kind = if step.kind != none then step.kind else "feature", size = "M",
+        title = "the card's number and the role", brief = brief, repo = repo, branch = branch, base = into)
+    if keep { ask StepRuns.keep(card, step.id, run, who.agent, who.runtime) }
+    ask Executor.land(run, into)
+  }
+
+  block close_task(landing: Landing) "the card came from the Backlog: its task is done" {
+    ask Cards.read(landing.card) {
+      done(workspace, backlog) goes on
+    }
+    if backlog = none {
+      set landing.task_closed = yes
+    } else {
+      ask Backlog.done(workspace, id = backlog, owner = "factory",
+          note = "Done on a board, with the card and the commit") [within 5 seconds, once] {
+        done { set landing.task_closed = yes }
+        no answer { set landing.close_tries = landing.close_tries + 1 }
+      }
+    }
+  }
+
+  policy land {
+    every 30 seconds {
+      for each l in Landing where not landing.asked and landing.commit = none { do run_to_land(l.card) }
+      for each l in Landing where landing.commit != none and not landing.task_closed
+          and landing.close_tries < 3 {
+        do close_task(l)
+      }
+    }
+    whenever Cards.card.queued(card) happens { do run_to_land(card) }
+    whenever Executor.run.landed(card, run, commit) happens {
+      let revert = first(l in Landing: l.revert_run = run)
+      if revert != none {
+        ask Threads.mark(revert.card, "revert landed")
+      } else if card != none {
+        do landed(card, commit)
+      }
+    }
+    whenever Executor.run.land_waits(card, run, why) happens {
+      let landing = Landing of card
+      if landing != none and landing.asked { set landing.waits = why }
+    }
+    whenever Executor.run.land_refused(card, run) happens {
+      let landing = Landing of card
+      if landing != none and landing.asked {
+        set landing.refused = landing.refused + 1
+        set landing.asked = no
+        set landing.waits = none
+        ask Threads.mark(landing.card, "landing refused")
+        if landing.refused >= 2 {
+          ask Cards.set_status(landing.card, blocked, why = "the landing was refused twice")
+        } else {
+          ask Cards.set_status(landing.card, queued)
+        }
+      }
+    }
+    whenever Executor.run.failed(card, run, why) happens {
+      let landing = Landing of card
+      if landing != none and landing.asked and landing.commit = none {
+        set landing.asked = no
+        ask Threads.mark(landing.card, "the landing failed")
+        ask Cards.set_status(landing.card, blocked, why = why)
+      }
+    }
+  }
+
+  block landed(card: CardId, commit: CommitId)
+      "also a branch the user landed by hand, when its card is on the step of the final gate" {
+    ask Cards.read(card) {
+      done(board, workspace, step, is_open) goes on
+    }
+    ask Boards.read(board) {
+      done(setup) goes on
+    }
+    let at_step = first(s in setup.steps: s.id = step)
+    ignore unless is_open and at_step != none and at_step.gate != none and at_step.gate.final
+    if no Landing of card exists {
+      create found: Landing { card = card; workspace = workspace; gateless = no }
+    }
+    let landing = Landing of card
+    if landing != none {
+      set landing.commit = commit
+      set landing.at = now
+      ask CardGates.drop(card)
+      ask Cards.landed(card, commit)
+      do close_task(landing)
+    }
+  }
+
+  command revert(card: CardId, branch: BranchName = unstated "factory/revert-<number>-<commit>")
+      "Revert a card: a new run reverts its commit in its own worktree and lands that" by user {
+    ask Cards.read(card) {
+      done(board, workspace, status) goes on
+    }
+    let landing = Landing of card
+    reject not_landed if status != done or landing = none or landing.commit = none
+    reject reverted_already if landing.reverted
+    ask Boards.read(board) {
+      done(repo, base, setup) goes on
+    }
+    let into = if base != none then base else BranchName("main")
+    let run = new RunId
+    set landing.reverted = yes
+    set landing.revert_run = run
+    do land_in_new_run(run, card, workspace, setup, repo, branch, into, "Revert the commit of this card.", no)
+    ask Threads.mark(card, "reverted by you")
+  }
+
+  call "factory.{command}"
+
+  storage factory_landings stores Landing
+}

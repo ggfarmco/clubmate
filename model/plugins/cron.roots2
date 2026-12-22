@@ -1,0 +1,310 @@
+type CronJobId "cj_ and 16 hex digits": identifier like Text
+type CronText "five fields: minute, hour, day, month, weekday" like Text
+type ZoneName "a time zone of the IANA list, such as Europe/Berlin" like Text
+type Span "a length of time in seconds" {
+  in Go: int64
+  in Json: unstated "a duration as Go writes it: 90s, 15m, 2h"
+}
+
+[partial("the screen: Duplicate makes a paused copy, and Edit writes through `update`")]
+[partial("the wording of notifications, and what the command of a run answered")]
+[partial("a cron expression that names no later time pauses its job")]
+[partial("the agents plugin hears of each one-shot job that prompts its own owner, and shows it as running")]
+module Cron "commands that run at a time or again and again" in plugins {
+  code at "plugins/cron"
+  docs at "docs/cron.md"
+
+  value Missed: once | skip
+
+  value Wish "a schedule as it is asked for" {
+    cron: CronText?
+    timezone: ZoneName "of `cron`; empty is the zone of this Mac"
+    every: Span? [min 60]
+    at: Time?
+    in: Span? [min 1]
+    repeating: Count = (if cron != none then 1 else 0) + (if every != none then 1 else 0)
+    one_shot: Count = (if at != none then 1 else 0) + (if in != none then 1 else 0)
+  }
+
+  record Job "run this command on this schedule, in one workspace" {
+    id: CronJobId [key]
+    workspace: WorkspaceId
+    name: Text
+    cron: CronText? "one of `cron`, `every` and `at` is there"
+    timezone: ZoneName
+    every: Span?
+    at: Time? "runs once, then the job is gone"
+    command: CommandId
+    args: Document?
+    owner: SessionId? "the job runs as this session and ends with it"
+    maker: Maker
+    missed: Missed "what becomes of a run that is over a minute late"
+    enabled: Flag [default yes]
+    next_run: Time
+    failures: Count [default 0] "in a row"
+    last_error: Text?
+    runs: list of PastRun [max 100]
+    pauses: list of PausedSpan "one that ended before the oldest run is dropped"
+    running: Flag [default no] "kept in memory only"
+  }
+
+  event cron.ready {}
+
+  port Calendar "reads a cron expression by the wall clock of its zone" [unbounded, once] {
+    zone(timezone: ZoneName): known | unknown
+    next(cron: CronText, timezone: ZoneName, after: Time): at(time: Time) | never | unreadable
+  }
+
+  [partial("starts an agent session that asks the user what the job should do and when, and adds it")]
+  command new() by user {}
+
+  command add(
+    workspace: WorkspaceId,
+    name: Text,
+    command: CommandId,
+    args: Document?,
+    cron: CronText?
+      "exactly one of `cron`, `every`, `at` and `in`", timezone: ZoneName [default ""],
+    every: Span?, at: Time?, in: Span?,
+    owner: Text [default "self"] "`none`: the job outlives the session that adds it",
+    missed: Missed?
+  ): Job by user, agent, plugin {
+    let mine = if owner = "none" then none else caller.session
+    create job: Job {
+      id = new CronJobId
+      workspace = workspace
+      name = name
+      command = command
+      args = args
+      owner = mine
+      maker = Maker(session = caller.session,
+        plugin = if caller.session = none then caller.plugin else none)
+      missed = if missed != none then missed else if mine != none then skip else once
+      timezone = timezone
+      next_run = now
+      runs = ()
+      pauses = ()
+    }
+    do schedule(job, Wish(cron = cron, timezone = timezone, every = every, at = at, in = in))
+    do check(command, args)
+  }
+
+  [partial("answers the jobs of the workspace by name, without their runs")]
+  command list(workspace: WorkspaceId) by user, agent, plugin {}
+
+  [partial("answers the jobs that would run in these worktrees, before they are removed")]
+  command jobs_in(workspace: WorkspaceId, worktrees: Document, first: Flag?) by user, plugin {}
+
+  command show(workspace: WorkspaceId, job: Job): Job by user, agent, plugin {
+    reject not_found if job.workspace != workspace
+  }
+
+  command update(
+    workspace: WorkspaceId,
+    job: Job,
+    name: Text?,
+    command: CommandId?,
+    args: Document?,
+    cron: CronText? "any of the five replaces the whole schedule", timezone: ZoneName [default ""],
+    every: Span?, at: Time?, in: Span?,
+    missed: Missed?
+  ): Job by user, agent, plugin {
+    do allowed(workspace, job)
+    set job.name = name if name != none
+    set job.missed = missed if missed != none
+    set job.command = command if command != none
+    set job.args = args if args != none
+    do check(job.command, job.args) if command != none or args != none
+    if cron != none or timezone != "" or every != none or at != none or in != none {
+      do schedule(job, Wish(cron = cron, timezone = timezone, every = every, at = at, in = in))
+    }
+  }
+
+  command pause(workspace: WorkspaceId, job: Job, reason: Text?): Job by user, agent, plugin {
+    do allowed(workspace, job)
+    if job.enabled {
+      set job.enabled = no
+      add PausedSpan(from = now, reason = reason) to job.pauses
+    }
+  }
+
+  command resume(workspace: WorkspaceId, job: Job): Job by user, agent, plugin {
+    do allowed(workspace, job)
+    do plan(job)
+    set job.enabled = yes
+    set job.failures = 0
+    set job.last_error = none
+    for each p in job.pauses where to = none {
+      remove p from job.pauses
+      add PausedSpan(from = p.from, to = now, reason = p.reason) to job.pauses
+    }
+  }
+
+  [partial("answers the run")]
+  command run(workspace: WorkspaceId, job: Job)
+    "now, a paused job too; its schedule stays" by user, agent,
+      plugin {
+    do allowed(workspace, job)
+    if job.running { do skipped(job, "previous run still running") } else { do fire(job) }
+  }
+
+  command delete(workspace: WorkspaceId, job: Job) by user, agent, plugin {
+    do allowed(workspace, job)
+    remove Job of job.id
+  }
+
+  block allowed(workspace: WorkspaceId, job: Job) {
+    reject not_found if job.workspace != workspace
+    ask Automation.may_change(job.owner, job.maker)
+  }
+
+  block check(command: CommandId, args: Document?)
+      "of cron and triggers a job may run only `triggers.emit`" {
+    ask Automation.target(command, args) { done(own, emit) goes on }
+    reject cannot_be_scheduled if own and not emit
+  }
+
+  block schedule(job: Job, wish: Wish) {
+    reject give_exactly_one if wish.repeating + wish.one_shot != 1
+    ask Calendar.zone(wish.timezone) {
+      known goes on
+      unknown { reject invalid }
+    }
+    set job.cron = wish.cron
+    set job.timezone = wish.timezone
+    set job.every = wish.every
+    set job.at = if wish.in != none then now + wish.in * 1 second else wish.at
+    do plan(job)
+  }
+
+  block plan(job: Job) "when it runs next, counted from now" {
+    if job.at != none {
+      reject never_runs if job.at <= now
+      set job.next_run = job.at
+    } else if job.every != none {
+      set job.next_run = now + job.every * 1 second
+    } else if job.cron != none {
+      ask Calendar.next(job.cron, job.timezone, now) {
+        at(time) { set job.next_run = time }
+        never { reject never_runs }
+        unreadable { reject invalid }
+      }
+    }
+  }
+
+  block fire(job: Job) {
+    set job.running = yes
+    commit
+    ask Automation.guard(job.workspace, job.owner) {
+      owner_gone { do skipped(job, "owner gone") }
+      owner_unknown { do skipped(job, "owner unknown") }
+      done { do send(job) }
+    }
+    set job.running = no
+  }
+
+  block send(job: Job) {
+    ask Automation.run(job.workspace, job.command, job.args, job.owner) {
+      done(end, reason) goes on
+    }
+    do record(job, PastRun(at = now, end = end, reason = reason))
+  }
+
+  block skipped(
+    job: Job, reason: Text
+  ) { do record(job, PastRun(at = now, end = skipped, reason = reason)) }
+
+  block record(job: Job, run: PastRun) "three errors in a row pause it; a skipped run is no error" {
+    for each oldest in first 1 of job.runs { remove oldest from job.runs if count(job.runs) = 100 }
+    add run to job.runs
+    if run.end = ok {
+      set job.failures = 0
+      set job.last_error = none
+    }
+    if run.end = error {
+      set job.failures = job.failures + 1
+      set job.last_error = run.reason
+      if job.failures >= 3 {
+        add PausedSpan(from = now, reason = run.reason) to job.pauses if job.enabled
+        set job.enabled = no
+        ask Automation.tell(job.workspace, "Cron job paused", job.name, "stuck")
+      } else if job.owner = none {
+        ask Automation.tell(job.workspace, job.name, "Cron job failed", "stuck")
+      }
+    }
+  }
+
+  policy runs_when_due {
+    [inherited("it also wakes at the next run of the first job, so a run is not 30 seconds late")]
+    every 30 seconds {
+      for each job in Job where enabled and next_run <= now {
+        if job.at = none {
+          do run_again(job)
+        } else if not job.running {
+          do run_once(job)
+          remove Job of job.id if job.next_run <= now
+        }
+      }
+    }
+  }
+
+  block note_missed(job: Job) "the Mac slept, and the job says `skip`" {
+    do skipped(job, "missed")
+    ask Automation.tell(job.workspace, job.name, "missed a run", "info") if job.owner = none
+  }
+
+  [inherited("it leaves the storage before it runs, so a crash in the middle never runs it twice")]
+  block run_once(job: Job)
+      "a run that was skipped is tried again in 30 seconds, any other ends the job" {
+    if job.missed = skip and job.next_run + 1 minute < now {
+      do note_missed(job)
+    } else {
+      do fire(job)
+      set job.next_run = now + 30 seconds if any(r in job.runs: r.at = now and r.end = skipped)
+    }
+  }
+
+  block run_again(job: Job) {
+    let late = job.missed = skip and job.next_run + 1 minute < now
+    do plan(job)
+    if late {
+      do note_missed(job)
+    } else if job.running {
+      do skipped(job, "previous run still running")
+    } else {
+      do fire(job)
+    }
+  }
+
+  [partial("all owners are looked at again when the agents plugin starts")]
+  policy ends "a job goes with its workspace and with its owner" {
+    whenever CronPlugin starts {
+      for each job in Job {
+        set job.running = no
+        ask Workspaces.require(job.workspace) [unbounded, once] {
+          done goes on
+          not_found { remove Job of job.id }
+        }
+        ask Automation.guard(job.workspace, job.owner) {
+          owner_gone { remove Job of job.id }
+          done, owner_unknown { change nothing }
+        }
+      }
+      emit cron.ready()
+    }
+    whenever Agents.agents.changed(session) happens {
+      for each job in Job where owner = session {
+        ask Automation.guard(job.workspace, session) {
+          owner_gone { remove Job of job.id }
+          done, owner_unknown { change nothing }
+        }
+      }
+    }
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each job in Job where job.workspace = workspace { remove Job of job.id }
+    }
+  }
+
+  call "cron.{command}"
+  storage jobs stores Job { runs: list of PastRun; pauses: list of PausedSpan }
+}

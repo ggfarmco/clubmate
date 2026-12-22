@@ -1,0 +1,400 @@
+[partial("the download of the local voice and how far it is; the engines that end by themselves start again")]
+[partial("`rev`, the title of the session, and the sounds a client plays")]
+module Conversation "the voice mode: with which session, on which device, whose turn it is" in plugins {
+  code at "plugins/voice"
+  docs at "docs/voice.md" section "Voice mode"
+
+  value ConvPhase: off | loading | waiting | speaking | listening | sending | asleep
+  value Owner: mac | phone
+  value Asleep: silence | call
+  value TurnEnd: key | auto | limit
+  value OutputRoute: ear | loudspeaker
+
+  value Seen "what a client, Listening and Speaking read of the mode" {
+    on: Flag; workspace: WorkspaceId?; session: SessionId?
+    owner: Owner; muted: Flag; quiet: Flag; paused: Flag; call_quiet: Flag
+    state: ConvPhase; working: Flag; utterance: UtteranceId?; speech: SpeechId?; hold: Flag
+    mic: Flag; barge: Flag; may_echo: Flag; cancel_echo: Flag
+    chime: Count; sent: Count; error: Text?
+  }
+  value Answer { seen: Seen }
+  value Asked { asked: Flag }
+
+  record Mode "the one voice mode of this Mac; stored, so it survives a restart" [one] {
+    workspace: WorkspaceId?
+    session: SessionId? "the agent session the user talks with; none: off"
+    owner: Owner [default mac]
+    phone_id: DeviceId? "which phone owns it"
+    muted: Flag [default no]
+    quiet: Flag [default no] "text only: nothing is spoken"
+    on: Flag = session != none
+  }
+
+  record Live "what the mode does now; a restart forgets it" [one] {
+    state: ConvPhase [default off]
+    utterance: UtteranceId? "the open microphone utterance"
+    working: Flag [default no] "the agent runs a turn"
+    send_at: Time? "a finished phrase goes out then"
+    end: TurnEnd? "what ended the last phrase"
+    asleep_why: Asleep?
+    error: Text?
+    paused: Flag [default no] "Clubmate is not the active app of the Mac that owns the mode"
+    mac_paused: Flag [default no]
+    call_quiet: Flag [default no] "another app is in a call: nothing is spoken"
+    stop_until: Time? "'Stop the agent?' takes a yes until then"
+    turn: Count [default 0]
+    sent: Count [default 0]
+    said: Text? "the last phrase the agent got"
+    chime: Count [default 0] "a rise plays the reply-ready sound"
+    route: OutputRoute?
+    echo: Flag [default no] "echo cancellation runs on the client"
+    headset: Flag [default no] "the microphone is a Bluetooth headset"
+    speaker_barge: Flag [default yes]
+    first_run: Flag [default no] "the card about the open microphone was never shown"
+
+    may_echo: Flag = Mode.owner = mac and route = loudspeaker and not headset "the mic hears the speech"
+    cancel_echo: Flag = may_echo and speaker_barge
+    own_ears: Flag = Mode.owner = phone or route = ear or headset
+    barge: Flag = own_ears or route = loudspeaker and echo and speaker_barge "the voice may stop speech"
+    in_window: Flag = state = sending and send_at != none "the phrase can still be taken back"
+    listens: Flag = state in (waiting, listening) or in_window or state = speaking and barge
+    mic: Flag = listens and not paused and not Mode.muted
+  }
+
+  record MicNote [one] { seen: Flag [default no] }
+
+  event voice.conversation_changed { workspace: WorkspaceId? }
+
+  port Engines "the voice, and the two models that hear speech and its end; local" [unbounded, once] {
+    warm(): ready | failed(why: Text)
+    release(): done [not undone]
+  }
+
+  command conversation(): Answer by user, plugin {
+    ask Speaking.aloud() { done(speech, hold) goes on }
+    return seen = Seen(on = Mode.on, workspace = Mode.workspace, session = Mode.session, owner = Mode.owner,
+      muted = Mode.muted, quiet = Mode.quiet, paused = Live.paused, call_quiet = Live.call_quiet,
+      state = Live.state, working = Live.working, utterance = Live.utterance, speech = speech, hold = hold,
+      mic = Live.mic, barge = Live.barge, may_echo = Live.may_echo, cancel_echo = Live.cancel_echo,
+      chime = Live.chime, sent = Live.sent, error = Live.error)
+  }
+
+  command conversation_set(workspace: WorkspaceId?, session: SessionId?, on: Flag, device: DeviceId?): Live
+      by user, plugin {
+    let by_phone = caller.plugin != none
+    let owner = if by_phone then phone else mac
+    if not on {
+      do turn_off()
+    } else {
+      reject needs_a_session if workspace = none or session = none
+      ask VoiceSettings.current() { done(enabled) goes on }
+      reject voice_off unless enabled
+      reject needs_a_device if by_phone and device = none
+      if Mode.session != session or Mode.workspace != workspace {
+        do turn_off()
+        do turn_on(workspace, session, owner, device)
+      } else if Mode.owner != owner or by_phone and Mode.phone_id != device {
+        do take_over(owner, device)
+      }
+    }
+  }
+
+  command conversation_active(active: Flag): Live "a phone that owns the mode is not paused by it" by user {
+    set Live.mac_paused = not active
+    if Mode.owner = mac and Live.paused = active {
+      set Live.paused = not active
+      if active { do resume() } else { do pause() }
+      do tell()
+    }
+  }
+
+  command conversation_route(headphones: Flag, echo: Flag [default no]): Live by user, plugin {
+    do only_owner(caller.plugin != none)
+    set Live.route = if headphones then ear else loudspeaker
+    set Live.echo = echo and not headphones
+    do tell()
+  }
+
+  command conversation_mic(busy: Flag [default no] "another app records, so it is a call",
+      muted: Flag? "the user's own; then `busy` is not read"): Live by user, plugin {
+    do only_owner(caller.plugin != none)
+    if muted != none {
+      do set_muted(muted)
+    } else if not busy {
+      set Live.call_quiet = no
+    } else if Mode.on {
+      ask Speaking.stop()
+      do close_mic()
+      do fall_asleep(call) unless Live is loading
+    }
+    do tell()
+  }
+
+  command conversation_quiet(quiet: Flag [default no]): Live by user, plugin {
+    do only_owner(caller.plugin != none)
+    do set_quiet(quiet)
+  }
+
+  command from_owner(by_phone: Flag) "Listening, Speaking" { do only_owner(by_phone) }
+
+  command mute() "Listening: the user said so" { do set_muted(yes) }
+
+  command be_quiet(quiet: Flag) "Listening: the user said so" { do set_quiet(quiet) }
+
+  command opened(utterance: UtteranceId) "Listening: the microphone is open" {
+    set Live.utterance = utterance
+    set Live.turn = Live.turn + 1
+    set Live.send_at = none
+    set Live.end = none
+    set Live.asleep_why = none
+    if Live.error = "No sound from the microphone. Check that it works or choose another one." {
+      set Live.error = none
+    }
+    do go_on() unless Live is loading or Live is speaking and Live.barge
+    do tell()
+  }
+
+  command user_speaks() "Listening: speech began, or it went on in the window and took the end back" {
+    if Live is waiting or sending {
+      set Live.send_at = none
+      Live becomes listening
+      do tell()
+    }
+  }
+
+  command phrase_over(send_at: Time? "none: it goes out now", end: TurnEnd?) "Listening" {
+    set Live.send_at = send_at
+    set Live.end = end if end != none
+    Live becomes sending
+    do tell()
+  }
+
+  command let_go(utterance: UtteranceId) "Listening: the utterance is over, or the assistant has it" {
+    if Live.utterance = utterance {
+      set Live.utterance = none
+      set Live.send_at = none
+      do go_on() if Live is listening or sending
+      do tell()
+    }
+  }
+
+  command prompted(phrase: Text) "Listening: the agent took it" {
+    set Live.working = yes
+    set Live.sent = Live.sent + 1
+    set Live.said = phrase
+    do tell()
+  }
+
+  command failed(why: Text) "Listening" {
+    set Live.error = why
+    do tell()
+  }
+
+  command slept() "Listening: 2 minutes with no speech" {
+    if Live is waiting or listening {
+      do fall_asleep(silence)
+      do tell()
+    }
+  }
+
+  command stop_question() "Listening: 'Stop the agent?' is asked" { set Live.stop_until = now + 9 seconds }
+
+  command take_stop_question(): Asked "Listening: any phrase ends the question" {
+    let open = Live.stop_until != none and Live.stop_until > now
+    set Live.stop_until = none
+    return asked = open
+  }
+
+  command speaks(error: Text?) "Speaking: a speech begins" {
+    set Live.error = error
+    Live becomes speaking
+    do close_mic() if not Live.barge
+    do tell()
+  }
+
+  command speech_over(listen: Flag "it was stopped, or it asks for an answer") "Speaking" {
+    set Live.stop_until = now + 5 seconds if Live.stop_until != none and Live.stop_until > now
+    if Live is speaking {
+      if listen { Live becomes listening } else { do go_on() }
+    }
+    do tell()
+  }
+
+  command listens_now(ring: Flag) "Speaking: the user's turn, and nothing is said" {
+    set Live.chime = Live.chime + 1 if ring
+    Live becomes listening if Live.state not in (off, loading)
+    do tell()
+  }
+
+  command ring() "Speaking: a reply is ready and nothing is said" {
+    set Live.chime = Live.chime + 1
+    do tell()
+  }
+
+  command agent_began(talking: Flag "the user speaks now") "Speaking: a sign of work of the agent" {
+    set Live.working = yes
+    Live becomes waiting if Live is listening and not talking
+    do tell()
+  }
+
+  command turn_told(working: Flag "it only waits for its children") "Speaking: a turn of the agent ended" {
+    set Live.working = working
+    Live becomes listening if Live is waiting and not working and not Live.paused
+    do tell()
+  }
+
+  command changed() "Speaking: a speech is held or goes on" { do tell() }
+
+  command settings_changed() "VoiceSettings: the microphone, or interrupting by voice" {
+    do read_settings()
+    do tell()
+  }
+
+  command voice_off() "VoiceSettings: voice input was turned off" { do turn_off() }
+
+  block tell() { emit voice.conversation_changed(workspace = Mode.workspace) }
+
+  block only_owner(by_phone: Flag) "the device that owns the mode; the Mac when it is off" {
+    reject on_another_device if by_phone and not (Mode.on and Mode.owner = phone)
+    reject on_another_device if not by_phone and Mode.on and Mode.owner != mac
+  }
+
+  block go_on() "back to the user's turn, or to waiting while the agent works" {
+    if Live.working { Live becomes waiting } else { Live becomes listening }
+  }
+
+  block fall_asleep(why: Asleep) {
+    set Live.send_at = none
+    set Live.asleep_why = why
+    set Live.call_quiet = yes if why = call
+    Live becomes asleep
+  }
+
+  block close_mic() {
+    let open = Live.utterance
+    if open != none { ask Voice.drop(open) }
+  }
+
+  block belongs_to(owner: Owner, device: DeviceId?) {
+    set Mode.owner = owner
+    set Mode.phone_id = if owner = phone then device else none
+    set Mode.muted = no
+    set Live.paused = Live.mac_paused and owner = mac
+  }
+
+  block turn_on(workspace: WorkspaceId, session: SessionId, owner: Owner, device: DeviceId?) {
+    set Mode.workspace = workspace
+    set Mode.session = session
+    set Mode.quiet = no
+    do belongs_to(owner, device)
+    set Live.first_run = not MicNote.seen
+    set MicNote.seen = yes
+    do read_settings()
+    do warm_up()
+  }
+
+  block turn_off() {
+    if Mode.on {
+      ask Speaking.start_over()
+      do close_mic()
+      set Mode.session = none
+      set Mode.workspace = none
+      set Mode.quiet = no
+      do belongs_to(mac, none)
+      Live becomes off
+      set Live.working = no
+      set Live.call_quiet = no
+      set Live.error = none
+      set Live.asleep_why = none
+      set Live.stop_until = none
+      set Live.sent = 0
+      set Live.said = none
+      ask Engines.release()
+      do tell()
+    }
+  }
+
+  block take_over(owner: Owner, device: DeviceId?) "another device goes on with the same session" {
+    ask Speaking.stop()
+    ask Speaking.drop_kept()
+    do close_mic()
+    do belongs_to(owner, device)
+    set Live.route = none
+    set Live.call_quiet = no
+    set Live.asleep_why = none
+    set Live.stop_until = none
+    do go_on() unless Live is loading
+    do tell()
+  }
+
+  block read_settings() {
+    ask VoiceSettings.current() { done(speaker_barge, headset) goes on }
+    set Live.speaker_barge = speaker_barge
+    set Live.headset = headset
+  }
+
+  [open("warming takes seconds: the phase stays `loading` meanwhile, and audio is not used yet")]
+  block warm_up() "an engine that fails is told as `error`, and the mode goes on" {
+    Live becomes loading
+    set Live.error = none
+    ask Engines.warm() {
+      ready { change nothing }
+      failed(why) { set Live.error = why }
+    }
+    Live becomes waiting
+    do tell()
+  }
+
+  block pause() "a phrase that waits in its window still goes out" {
+    ask Speaking.keep() if Live is speaking
+    do close_mic() if Live.state != sending
+    Live becomes waiting if Live is speaking or listening
+  }
+
+  block resume() {
+    Live becomes listening if Live is waiting and not Live.working
+    ask Speaking.say_kept()
+  }
+
+  block set_muted(muted: Flag) "a mode that is muted does not fall asleep" {
+    if Mode.on and (Mode.muted != muted or not muted and Live is asleep) {
+      set Mode.muted = muted
+      if muted {
+        ask Speaking.go_on_speaking()
+        do close_mic() if Live.state != sending
+      } else if Live is asleep {
+        set Live.asleep_why = none
+        set Live.call_quiet = no if Mode.owner = phone
+        do go_on()
+      }
+      do tell()
+    }
+  }
+
+  block set_quiet(quiet: Flag) {
+    if Mode.on and Mode.quiet != quiet {
+      set Mode.quiet = quiet
+      if quiet {
+        ask Speaking.drop_kept()
+        ask Speaking.stop() if Live is speaking
+        Live becomes listening if Live is speaking
+      }
+      do tell()
+    }
+  }
+
+  policy restart "a mode that was on is on again, and nothing is said again" {
+    whenever VoicePlugin starts {
+      if Mode.on {
+        do read_settings()
+        set Live.speaker_barge = no [inherited("the start does not read this one: a new turn-on does")]
+        do warm_up()
+      }
+    }
+  }
+
+  call "voice.{command}"
+  storage voice_mode stores Mode
+  storage voice_mic_note stores MicNote
+  memory voice_live stores Live
+}

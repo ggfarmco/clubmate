@@ -1,0 +1,199 @@
+[partial("how a doc is drawn, zoom, find, and the ask doc page: the clients and `agents` do that")]
+[partial("the popup's events: a link pushes a doc, Back pops, a file opens in the editor, never for agents")]
+[partial("`since` and `ifNoneMatch` of `list`: only the changes since a cursor, or `unchanged`")]
+module Docs "documents, plans and pages shown beside the work" in plugins {
+  code at "plugins/docs"
+  docs at "docs/docs-viewer.md"
+
+  value Kind: markdown | artifact
+
+  value DocRef "a path as a caller writes it" {
+    workspace: WorkspaceId
+    path: FilePath
+      "relative: to the session's worktree, else to the first folder; `#…` at the end is a heading"
+    session: SessionId?
+  }
+
+  value Shown "what a popup or a card gets" {
+    workspace: WorkspaceId
+    path: FilePath
+    session: SessionId?
+    title: Text?
+  }
+  value DocSet { workspace: WorkspaceId; session: SessionId? "with one, only what it wrote" }
+
+  value Opened {
+    path: FilePath
+    note: Text? "why nothing is on screen yet"
+  }
+  value Read { path: FilePath; title: Text; html: Text; rev: Count; kind: Kind }
+  value Listed {
+    docs: list of FilePath
+      "what agents wrote first, newest first, then the folders' other docs by path"
+    truncated: Flag
+  }
+
+  record Popup "the popup of a workspace" {
+    workspace: WorkspaceId [key]
+    stack: list of FilePath "the doc on screen is the last one; `back` removes it"
+  }
+
+  [partial("a doc that is in no popup and not among the last 16 that clients read is watched no more")]
+  record Watched "a doc in a popup or read by a client: its file is watched" {
+    workspace: WorkspaceId [key]
+    path: FilePath [key]
+    rev: Count [default 1]
+    changed_on_disk: Flag = unstated "the file changed, was removed or came back"
+  }
+
+  event docs.changed { workspace: WorkspaceId; path: FilePath; rev: Count }
+  event docs.opened { workspace: WorkspaceId; session: SessionId?; path: FilePath }
+  event docs.presented { workspace: WorkspaceId; session: SessionId?; path: FilePath; title: Text? }
+
+  port Files "what a workspace may show; `.html` pages run with no network" [unbounded, once] {
+    [decided by agent("in scope, links resolved: the folders, the same folder in other worktrees of their"
+        "repo, uploads of the workspace's sessions and the folders' wikis; a doc whose worktree was removed"
+        "after its branch landed opens as the copy in the main checkout")]
+    resolve(doc: DocRef): found(real: FilePath) | outside | not_a_document | too_large | missing
+    render(path: FilePath): page(title: Text, html: Text, kind: Kind)
+    [decided by agent("at most 2000; a file git ignores comes only when an agent wrote it. When `agents` does"
+        "not answer, the docs of the folders still come, but a list of one session fails")]
+    list(set: DocSet): listed(docs: list of FilePath, truncated: Flag)
+  }
+
+  port Screen "the popup slot of the workspace's windows, drawn and focused" [unbounded, once] {
+    show(workspace: WorkspaceId, path: FilePath): shown
+  }
+
+  command open(workspace: WorkspaceId, path: FilePath, session: SessionId?,
+      gated: Flag? "a replay of a held open"): Opened "Open doc" by user, agent, plugin {
+    reject invalid if gated != none and caller.plugin != PluginId("agents")
+    let by = if session = none then caller.session else session
+    ask Files.resolve(DocRef(workspace = workspace, path = path, session = by)) {
+      found(real) goes on
+      outside { reject not_in_workspace }
+      not_a_document { reject not_a_document }
+      too_large { reject too_large }
+      missing { reject not_found }
+    }
+    let doc = Shown(workspace = workspace, path = real, session = by)
+    if caller.session = none or gated != none {
+      do put_up(doc, tell = gated != none)
+    } else {
+      [decided by agent("a doc of a turn that a gate may hold shows when the turn is released or asks the"
+          "user; one of a session that is not on screen, or while the user types, waits until the user"
+          "selects it")]
+      ask AskDocs.doc_gate(caller.session, path = real, mode = popup) [within 15 seconds, once] {
+        done(queued, unseen) {
+          if queued { do queue(doc, unseen) } else { do put_up(doc, tell = yes) }
+        }
+        [decided by agent("if `agents` cannot answer, the doc shows at once")]
+        unavailable, no answer { do put_up(doc, tell = yes) }
+      }
+    }
+  }
+
+  command present(workspace: WorkspaceId, path: FilePath, title: Text?, session: SessionId?,
+      gated: Flag?): Opened "Present doc" by user, agent, plugin {
+    reject invalid if gated != none and caller.plugin != PluginId("agents")
+    let by = if session = none then caller.session else session
+    ask Files.resolve(DocRef(workspace = workspace, path = path, session = by)) {
+      found(real) goes on
+      outside { reject not_in_workspace }
+      not_a_document { reject not_a_document }
+      too_large { reject too_large }
+      missing { reject not_found }
+    }
+    let doc = Shown(workspace = workspace, path = real, session = by, title = title)
+    if caller.session = none or gated != none {
+      do offer(doc)
+    } else {
+      [within 15 seconds, once]
+      ask AskDocs.doc_gate(caller.session, path = real, mode = card, title = title) {
+        done(queued, unseen) {
+          if queued { do queue(doc, unseen) } else { do offer(doc) }
+        }
+        unavailable, no answer { do offer(doc) }
+      }
+    }
+  }
+
+  command read(workspace: WorkspaceId, path: FilePath): Read "Read doc" by user, plugin {
+    ask Files.resolve(DocRef(workspace = workspace, path = path)) {
+      found(real) goes on
+      outside { reject not_in_workspace }
+      not_a_document { reject not_a_document }
+      too_large { reject too_large }
+      missing { reject not_found }
+    }
+    ask Files.render(real) { page(title, html, kind) goes on }
+    do watch(workspace, real)
+    return path = real, title = title, html = html, rev = (Watched of (workspace, real)).rev,
+      kind = kind
+  }
+
+  command list(workspace: WorkspaceId, session: SessionId?, ifNoneMatch: Text?,
+      since: Text?): Listed "List docs" by user, plugin {
+    ask Files.list(DocSet(workspace = workspace, session = session)) {
+      listed(docs, truncated) { return docs = docs, truncated = truncated }
+    }
+  }
+
+  command close(workspace: WorkspaceId) "Close doc" by user {
+    if a Popup of workspace exists { set (Popup of workspace).stack = () }
+  }
+
+  block queue(doc: Shown, unseen: Flag) {
+    return path = doc.path,
+      note = if unseen then "queued: opens when the user selects your session"
+        else "queued: shown when this turn is reviewed"
+  }
+
+  block put_up(doc: Shown, tell: Flag) "in the place of the docs that were open" {
+    if a Popup of doc.workspace exists {
+      set (Popup of doc.workspace).stack = ()
+    } else {
+      create popup: Popup { workspace = doc.workspace; stack = () }
+    }
+    add doc.path to (Popup of doc.workspace).stack
+    do watch(doc.workspace, doc.path)
+    ask Screen.show(doc.workspace, doc.path)
+    emit docs.opened(workspace = doc.workspace, session = doc.session, path = doc.path) if tell
+    return path = doc.path
+  }
+
+  block offer(doc: Shown) "opens nothing: `agents` puts a card under the agent's reply" {
+    emit docs.presented(workspace = doc.workspace, session = doc.session, path = doc.path,
+      title = doc.title)
+    return path = doc.path
+  }
+
+  block watch(workspace: WorkspaceId, path: FilePath) {
+    if no Watched of (workspace, path) exists {
+      create doc: Watched { workspace = workspace; path = path }
+    }
+  }
+
+  policy live_reload "the popup is drawn again as well; a doc whose file is gone says so" {
+    every 200 milliseconds {
+      for each d in Watched where watched.changed_on_disk {
+        set d.rev = d.rev + 1
+        emit docs.changed(workspace = d.workspace, path = d.path, rev = d.rev)
+      }
+    }
+  }
+
+  policy forget {
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each d in Watched where watched.workspace = workspace {
+        remove Watched of (d.workspace, d.path)
+      }
+      remove Popup of workspace if a Popup of workspace exists
+    }
+  }
+
+  call "docs.{command}"
+  memory popups stores Popup
+  memory stacks stores Popup.stack
+  memory watched stores Watched
+}

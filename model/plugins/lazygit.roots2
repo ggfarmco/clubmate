@@ -1,0 +1,134 @@
+[partial("the words of the section's page: starting, exited with its code, failed, not found in PATH")]
+[partial("the page's Restart button starts the shown one alone; a failed start has the same button")]
+[partial("`busy, try again` when a stop or release cannot get its lazygit within 55 seconds")]
+module Lazygit "lazygit in a terminal, one for each worktree; off until the user turns it on" in plugins {
+  code at "plugins/lazygit", "plugins/internal/tuihost", "plugins/internal/editorroot"
+  tests at "plugins/lazygit/lazygit_test.go", "plugins/internal/tuihost/host_test.go"
+  docs at "docs/tui-plugins.md" section "lazygit"
+
+  record Front "the worktree that the page last showed" {
+    workspace: WorkspaceId [key]
+    root: FolderPath
+  }
+
+  record Lazy "the lazygit of one worktree; after a plugin restart one that still runs is found again" {
+    id: WorktreeKey [key]
+    workspace: WorkspaceId = id.workspace
+    session: TerminalId? "none: not started, or ended"
+    restarted_at: Time? "when it was last started again because it ended"
+    stopped: Flag [default no] "its worktree is being removed: it does not start"
+  }
+
+  port Screens "which worktree the window has in front" {
+    shown(workspace: WorkspaceId): root(dir: FolderPath)
+  }
+
+  port Bin "the user's own lazygit, with the user's own config" {
+    find(): found(command: list of Text) | missing
+  }
+
+  [inherited("the stop marks are held in memory: a plugin restart forgets them")]
+  command restart(workspace: WorkspaceId) "every running one, and starts the shown one" by user {
+    for each key in each(l in Lazy where l.workspace = workspace and session != none: l.id) {
+      do stop(key)
+      do start(key)
+    }
+    do show(workspace)
+  }
+
+  command stop_root(workspace: WorkspaceId, root: FolderPath,
+      force: Flag [default no] "taken and not used: nothing here is unsaved") by user, plugin {
+    let key = WorktreeKey(workspace = workspace, root = root)
+    do ensure(key)
+    do stop(key)
+    set (Lazy of key).stopped = yes
+  }
+
+  command release_root(workspace: WorkspaceId, root: FolderPath) "it may start there again" by user, plugin {
+    let key = WorktreeKey(workspace = workspace, root = root)
+    if a Lazy of key exists {
+      set (Lazy of key).stopped = no
+      ask Screens.shown(workspace) [unbounded, once] {
+        root(dir) { do show(workspace) if dir = root }
+      }
+    }
+  }
+
+  block show(workspace: WorkspaceId) "the shown worktree has a lazygit, started when it has none" {
+    ask Screens.shown(workspace) [unbounded, once] { root(dir) goes on }
+    remove Front of workspace if a Front of workspace exists
+    create f: Front { workspace = workspace; root = dir }
+    let key = WorktreeKey(workspace = workspace, root = dir)
+    do ensure(key)
+    if not (Lazy of key).stopped { do start(key) }
+  }
+
+  block moved(workspace: WorkspaceId) "the same worktree again starts nothing, also when its lazygit ended" {
+    ask Screens.shown(workspace) [unbounded, once] { root(dir) goes on }
+    if any(f in Front: f.workspace = workspace and f.root != dir) { do show(workspace) }
+  }
+
+  block ensure(key: WorktreeKey) {
+    if no Lazy of key exists {
+      create l: Lazy { id = key }
+    }
+  }
+
+  block start(key: WorktreeKey) "a running one is kept" {
+    if a Lazy of key exists and (Lazy of key).session = none {
+      ask Bin.find() [unbounded, once] {
+        found(command) goes on
+        missing { reject not_installed }
+      }
+      ask Sessions.create(key.workspace, command) [within 15 seconds, once] {
+        done(session) goes on
+        no answer { reject internal }
+      }
+      set (Lazy of key).session = session
+    }
+  }
+
+  block stop(key: WorktreeKey) {
+    if a Lazy of key exists and (Lazy of key).session != none {
+      let session = (Lazy of key).session
+      set (Lazy of key).session = none
+      ask Sessions.kill(session) [within 15 seconds, once] {
+        done { change nothing }
+        no answer { reject internal }
+      }
+    }
+  }
+
+  block ended(key: WorktreeKey) "starts again at once; ending again within 10 seconds, it stays ended" {
+    if a Lazy of key exists {
+      set (Lazy of key).session = none
+      if (Lazy of key).restarted_at = none or now >= (Lazy of key).restarted_at + 10 seconds {
+        ask Screens.shown(key.workspace) [unbounded, once] {
+          root(dir) {
+            if dir = key.root {
+              set (Lazy of key).restarted_at = now
+              do start(key)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  policy follow "the shown worktree has its lazygit" {
+    whenever Ui.ui.opened(workspace) happens { do show(workspace) }
+    whenever Ui.ui.screen(workspace) happens { do moved(workspace) }
+    whenever Workspaces.workspace.updated(workspace) happens { do moved(workspace) }
+    whenever Sessions.session.exited(id) happens {
+      for each key in each(l in Lazy where session = id: l.id) { do ended(key) }
+    }
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each key in each(l in Lazy where l.workspace = workspace: l.id) { remove Lazy of key }
+      remove Front of workspace if a Front of workspace exists
+    }
+  }
+
+  call "lazygit.{command}"
+  memory running stores Lazy
+  memory front stores Front
+}

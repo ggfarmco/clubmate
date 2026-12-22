@@ -1,0 +1,242 @@
+[partial("the handshake, the sealing (X25519, AES-256-GCM), padding, packing, counters against repeats")]
+[partial("how the parts of an event stream are sent: in batches, one at a time, at most 32 MiB waiting")]
+[partial("a set of tickets that the relay refuses for its rate goes out again after 1 to 30 seconds")]
+[partial("each change of the stream or of the channels sends `remote.changed`, so that Settings shows it")]
+module Tunnel "how a phone reaches the Mac from another network" in plugins {
+  code at "plugins/remote", "pkg/tunnel"
+  docs at "docs/remote.md" section "Relay path"
+  docs at "docs/tunnel-relay.md"
+
+  value PathState: off | connecting | connected | error
+  value Way { url: WebAddress?; taken: Flag "another Clubmate holds the stream" }
+  value Shown { on: Flag; state: PathState; problem: Text?; channels: Count }
+  value Greeting { hello: Sealed }
+
+  record Choice [one] { on: Flag? "none: never chosen, so the first sign-up turns it on" }
+
+  record Keys "the keys themselves are in the login Keychain" [one] {
+    old_until: Time? "phones that know the old key still get in"
+  }
+
+  record Link "the stream to the relay" [one] {
+    allowed: Flag [default no] "phones may connect"
+    stream: RelayStreamId?
+    since: Time?
+    token: RelayToken? [not sent]
+    problem: Text?
+    replaced: Flag [default no] "another Clubmate with this Mac's token took the stream; no more tries"
+    tickets_owed: Flag [default no]
+    wait: Count [default 1, max 30] "seconds before the next try, 20 % more or less"
+    retry_at: Time?
+    on: Flag = allowed and Choice.on = yes
+    trying: PathState = if problem = none then connecting else error
+    live: PathState = if stream = none then trying else connected
+    state: PathState = if on then live else off
+  }
+
+  record Channel "a phone that came through the relay" {
+    id: ChannelId [key]
+    ticket: RelayTicket
+    used: Time
+    pairing: Flag "opened with the ticket of a code: it takes one request, and only to pair"
+    spent: Flag [default no]
+    busy: Flag = unstated "a request runs on it, or the phone's event stream is open"
+  }
+
+  port Keychain "the login Keychain, through `security`" [within 30 seconds, once] {
+    key(): ready | locked(why: Text) [not undone]
+    [inherited("the old key is written first, so a failure halfway leaves the phones their way in")]
+    rotate(): done | locked(why: Text) [not undone]
+    drop_old(): done | locked(why: Text) [not undone]
+  }
+
+  command set_tunnel(on: Flag): Shown "on: signs up to the push relay when none is set" by user {
+    if on {
+      ask Keychain.key() {
+        ready { change nothing }
+        locked(why) { reject no_key with why }
+        no answer { reject no_key }
+      }
+      ask RelayAccount.sign_up_now()
+    }
+    set Choice.on = on
+    do restart()
+    do show()
+  }
+
+  command tunnel_rotate(): Shown "a new key; the old one works for 7 more days" by user {
+    reject off with "the relay path is off" if Choice.on != yes
+    ask Keychain.rotate() {
+      done { set Keys.old_until = now + 7 days }
+      locked(why) { reject no_key with why }
+      no answer { reject no_key }
+    }
+    do show()
+  }
+
+  command state(): Shown { do show() }
+
+  command route(): Way "Devices: the address a paired phone gets; none: it can only use Tailscale" {
+    ask RelayAccount.target() { done(url) goes on }
+    return url = if Choice.on = yes then url else none, taken = Link.replaced
+  }
+
+  command allow(on: Flag) "Devices: phones may connect, or no longer" {
+    set Link.allowed = on
+    do restart()
+  }
+
+  command relay_changed(signed_up: Flag) "RelayAccount: the relay or this Mac's token is another one" {
+    set Choice.on = yes if signed_up and Choice.on = none
+    do forget_channels()
+    do restart()
+  }
+
+  command send_tickets() "Devices: the phones or the code changed" {
+    if Link.stream != none and Link.token != none {
+      do tickets(Link.token, Link.stream)
+      if Link.tickets_owed {
+        commit
+        reject relay_failed
+      }
+    }
+  }
+
+  command open_channel(
+    channel: ChannelId,
+    ticket: RelayTicket,
+    hello: Sealed,
+    answer: Sealed = unstated "made with the key of this Mac, or with the old one while it lasts"
+  ): Greeting "the relay passes on what a phone says first" by clubmate {
+    ask Devices.tickets() { done(phones, code, until) goes on }
+    let pairing = code != none and ticket = code and until != none and until > now
+    reject unknown_ticket unless pairing or ticket in phones
+    if count(Channel) >= 256 {
+      let oldest = first(c in Channel sorted by used: yes)
+      remove Channel of oldest.id if oldest != none
+    }
+    reject taken if a Channel of channel exists
+    create c: Channel { id = channel; ticket = ticket; used = now; pairing = pairing }
+    return hello = answer
+  }
+
+  [partial("runs it as Devices does one from the tailnet: 80 at a time, a call for 130 seconds at most")]
+  command serve(channel: ChannelId, sealed: Sealed) by clubmate {
+    reject unknown_channel unless a Channel of channel exists
+    let c = Channel of channel
+    reject unauthorized if c.pairing and c.spent
+    set c.used = now
+    set c.spent = yes if c.pairing
+  }
+
+  command closed(channel: ChannelId) "the relay dropped it, and says why" by clubmate {
+    remove Channel of channel if a Channel of channel exists
+  }
+
+  command stream_ended(stream: RelayStreamId, replaced: Flag,
+      why: Text) "also when no byte came for 55 seconds" by clubmate {
+    ignore unless Link.stream = stream
+    set Link.wait = 1 if Link.since != none and Link.since + 60 seconds < now
+    set Link.stream = none
+    if replaced {
+      set Link.replaced = yes
+      set Link.problem = why
+    } else {
+      do try_later(why)
+    }
+  }
+
+  block restart() {
+    do forget_channels() unless Link.on
+    set Link.stream = none
+    set Link.problem = none
+    set Link.replaced = no
+    set Link.wait = 1
+    set Link.retry_at = if Link.on then now else none
+  }
+
+  block connect(token: RelayToken) {
+    ask Keychain.key() {
+      ready goes on
+      locked(why) { do try_later(why) }
+      no answer { do try_later("the relay key cannot be read") }
+    }
+    ask TunnelRelay.connect(token) [within 55 seconds, once] {
+      done(stream) goes on
+      not_found, unauthorized {
+        ask RelayAccount.token_refused(token)
+        do try_later("the push relay refused this Mac's token")
+      }
+      too_many { do try_later("the relay is full") }
+      no answer { do try_later("relay unreachable") }
+    }
+    do tickets(token, stream)
+    if Link.replaced {
+      set Link.problem = "another Clubmate with this Mac's token took over the relay stream"
+    } else if Link.tickets_owed {
+      do try_later("the relay did not take this Mac's phones")
+    } else {
+      set Link.stream = stream
+      set Link.token = token
+      set Link.since = now
+      set Link.problem = none
+    }
+  }
+
+  block tickets(token: RelayToken, stream: RelayStreamId) "the relay lets in only the phones of this set" {
+    set Link.tickets_owed = yes
+    ask Devices.tickets() { done(phones, code, until) goes on }
+    ask TunnelRelay.set_tickets(token, stream, phones, code, until) [within 5 seconds, once] {
+      done { set Link.tickets_owed = no }
+      not_current { set Link.replaced = yes }
+      taken, no answer { change nothing }
+    }
+  }
+
+  block try_later(why: Text) {
+    set Link.problem = why
+    set Link.retry_at = now + Link.wait * 1 second
+    set Link.wait = if Link.wait >= 15 then 30 else Link.wait * 2
+  }
+
+  block forget_channels() { for each c in Channel { remove Channel of c.id } }
+
+  block show() {
+    return on = Choice.on = yes, state = Link.state, problem = Link.problem, channels = count(Channel)
+  }
+
+  policy keep_open {
+    every 1 second {
+      if Link.on and Link.retry_at != none and Link.retry_at <= now {
+        set Link.retry_at = none
+        ask RelayAccount.target() { done(token, problem) goes on }
+        if token = none { set Link.problem = problem } else { do connect(token) }
+      }
+    }
+    every 1 minute {
+      if Link.tickets_owed and Link.stream != none and Link.token != none {
+        do tickets(Link.token, Link.stream)
+      }
+      for each c in Channel where not channel.busy and channel.used + 10 minutes <= now {
+        remove Channel of c.id
+      }
+      if Keys.old_until != none and Keys.old_until <= now {
+        ask Keychain.drop_old() {
+          done { set Keys.old_until = none }
+          locked, no answer { change nothing }
+        }
+      }
+    }
+  }
+
+  call "remote.{command}"
+  call "relay open" -> open_channel
+  call "relay req" -> serve
+  call "relay close" -> closed
+  call "relay stream ends" -> stream_ended
+
+  storage tunnel_on stores Choice
+  storage tunnel_old_until stores Keys
+  memory link stores Link
+  memory channels stores Channel
+}

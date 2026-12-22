@@ -1,0 +1,170 @@
+[partial("a handoff also takes along ask docs, connect requests and the task; it selects the new session on"
+    "the Mac when the user asked for it there, or when the Mac shows the old one")]
+[partial("the plan of an archive: for each repo what goes, what stays and why, which jobs and folders")]
+module Endings "how a session goes on elsewhere and how a task is put away" in plugins {
+  code at "plugins/agents"
+  docs at "docs/agents.md"
+
+  value Successor { session: SessionId }
+  value TaskPlan {
+    seen: Text "changes with anything the user decided on"
+    held: Flag "a session of the task works, or a repo has neither landed, nor a pull request, nor was left"
+  }
+  value Choice "what the user ticked" {
+    path: FolderPath "a worktree of the task, or a folder of the workspace"
+    seen: Text? "the state of the worktree as the plan showed it"
+    anyway: Flag [default no] "also a worktree that the plan keeps, such as one with unsaved work"
+    folder: Flag [default no] "take the whole folder out of the workspace"
+  }
+
+  record HandoffNotes "the session was asked for notes; it is handed off when it has answered" {
+    session: SessionId [key]
+  }
+
+  port Log "Clubmate's own record of a session" [unbounded, once] {
+    [inherited("the task, the last prompt, the last reply and how the last turn ended; then the note, or"
+        "`Pick up where it left off.`; empty when nothing was said and there is no note")]
+    brief(session: SessionId, note: Text?): brief(text: Text)
+    [inherited("the same without the turn of the notes, and with those notes as the note")]
+    brief_with_notes(session: SessionId): brief(text: Text)
+    ending(session: SessionId): ending(
+      when: Agents.HandoffWhen? "none: the option Handoff is off",
+      tokens: Count "of its context",
+      limit: Count? "from Settings: 250 000 at first, 100 000 to 500 000; none: never",
+      did_land: Flag "it landed into the default branch while the option asked for that",
+      child_runs: Flag,
+      kept: Flag "a gate, a tool call, an ask doc, an open item, an aside, a draft or a queue still needs it")
+    [not undone]
+    bundle(session: SessionId, dir: Text): written | turn_running | dir_exists | failed(why: Text)
+  }
+
+  port Folders "the worktrees and branches of a task" [unbounded, once] {
+    plan(session: SessionId, choices: list of Choice): plan(
+      seen: Text,
+      held: Flag,
+      going: list of FolderPath "ticked, as the user saw them, and free to go by the plan or by `anyway`")
+      | no_task | unreadable(why: Text)
+    [inherited("looks again first; also closes the sessions in it that the plan named, and deletes its local"
+        "branch when that is merged and gone from the remote")]
+    remove(path: FolderPath): removed | kept(why: Text) [not undone]
+    leave(session: SessionId, choices: list of Choice "a folder that only this task used"): done [not undone]
+  }
+
+  port Schedules "the cron jobs that run in a worktree" [unbounded, once] {
+    pause(paths: list of FolderPath "all of them, or none"): paused | failed(why: Text) [not undone]
+    resume(path: FolderPath): done [not undone]
+  }
+
+  command handoff(session: SessionId, note: Text?): Successor by user, agent {
+    if caller.session != none {
+      ask Agents.must_be_below(session)
+    }
+    ask Log.brief(session, note) { brief(text) goes on }
+    ask Agents.succeed(session) { done(next) goes on }
+    do take_along(session, next, text, caller.session)
+    return session = next
+  }
+
+  [partial("an aside is not found for an agent either; `dir` is a full path that does not exist yet")]
+  command export(session: SessionId, dir: Text) by user, agent {
+    ask Agents.facts(session) { done(night) goes on }
+    reject not_found if night and caller.session != none and caller.session != session
+    ask Log.bundle(session, dir) {
+      written { change nothing }
+      turn_running { reject running }
+      dir_exists { reject exists }
+      failed(why) { reject failed with why }
+    }
+  }
+
+  [partial("continues an exported session in this workspace: a closed copy of it, and a new session that"
+      "starts with its brief")]
+  command import(dir: Text, branch: BranchName?, note: Text?) by user, agent {}
+
+  command archive_plan(session: SessionId): TaskPlan "what Archive task would do, read now" by user {
+    ask Folders.plan(session, ()) {
+      plan(seen, held) goes on
+      no_task { reject no_task }
+      unreadable(why) { reject unavailable with why }
+    }
+    return seen = seen, held = held
+  }
+
+  [partial("answers what closed, went, stayed and why; the same `key` again answers the first result; a second"
+      "archive of the task at the same time is refused")]
+  command archive(
+    session: SessionId,
+    choices: list of Choice "none: only close the sessions",
+    seen: Text? "of the plan that the user looked at",
+    key: Text?
+  ) "closes the sessions of a task over repositories, and removes only what the choices name" by user {
+    reject only_on_the_mac if caller.plugin != none and any(c in choices: c.anyway or c.folder)
+    ask Folders.plan(session, choices) {
+      plan(current, held, going) goes on
+      no_task { reject no_task }
+      unreadable(why) { reject unavailable with why }
+    }
+    reject plan_changed if seen != none and seen != current
+    reject held if held
+    ask Schedules.pause(going) {
+      paused goes on
+      failed(why) { reject jobs_not_paused with why }
+    }
+    ask Agents.close(session)
+    for each path in going { do remove_one(path) }
+    ask Folders.leave(session, choices)
+  }
+
+  [partial("opens the sheet of Archive task on the Mac")]
+  command archive_sheet(session: SessionId) by user {}
+  [partial("every stale or hand-made worktree, grouped by what its removal costs")]
+  command cleanup_plan(folder: FolderPath?) by user {}
+  [partial("opens the sheet of Clean up worktrees on the Mac")]
+  command cleanup_sheet(folder: FolderPath?) by user {}
+
+  block remove_one(path: FolderPath) "a worktree that stays gets its jobs back" {
+    ask Folders.remove(path) [within 5 minutes, once] {
+      removed { change nothing }
+      kept, no answer { ask Schedules.resume(path) }
+    }
+  }
+
+  block take_along(from: SessionId, to: SessionId, text: Text, by: SessionId?) {
+    ask Hub.handed_off(from, to)
+    ask GraphRuns.handed_off(from, to)
+    if text != "" {
+      ask Turns.first_prompt(to, text, by)
+    }
+  }
+
+  block turn_over(session: SessionId) "first it asks the session for notes, then it hands it off" {
+    ask Log.ending(session) { ending(when, tokens, limit, did_land, child_runs, kept) goes on }
+    let full = when in (context, either) and limit != none and tokens > limit
+    let done = when in (landed, either) and did_land and not child_runs
+    if a HandoffNotes of session exists {
+      if when = none or not kept {
+        remove HandoffNotes of session
+      }
+      if when != none and not kept {
+        ask Log.brief_with_notes(session) { brief(text) goes on }
+        ask Agents.succeed(session) { done(next) goes on }
+        do take_along(session, next, text)
+      }
+    } else if (full or done) and not kept {
+      create n: HandoffNotes { session = session }
+      ask Turns.tell(session,
+        "[Clubmate handoff notes] When this turn ends Clubmate hands this session off to a fresh one.")
+    }
+  }
+
+  policy auto_handoff "a session with a full context, or one that has landed, goes on in a fresh one" {
+    whenever Turns.agents.turn(session, state, finished) happens {
+      if finished and state = ended {
+        do turn_over(session)
+      }
+    }
+  }
+
+  call "agents.{command}"
+  storage handoff_notes stores HandoffNotes
+}

@@ -1,0 +1,168 @@
+[partial("the frames of the socket, and the offsets by which a client skips what it has already read")]
+[partial("the environment of the program: the Clubmate markers, TERM, additions to PATH, open-file limit")]
+[partial("the reports of size that a program may ask the terminal for")]
+module SessionHost "the process that holds one terminal session while the core comes and goes" in clients {
+  code at "internal/sessionhost", "cmd/clubmate-session"
+
+  value Shot "what `session read` gets" {
+    alternate: Flag "a full-screen program: there is no text to give"
+    text: Text "the output that is kept, the last MiB at most"
+  }
+
+  record Held "the one session of this host; its file stays when the host is gone" {
+    session: TerminalId [key]
+    workspace: WorkspaceId
+    owner: PluginId?
+    title: Text
+    command: list of Text
+    folder: FolderPath
+    program: ProcessId "the program; its process group has the same number"
+    started_at: Time
+    exit_code: Count? "none while it runs; with no host either, the core calls the session `lost`"
+    ended_at: Time?
+    output_at: Time? "in the file it may be 10 seconds late"
+    bell_at: Time?
+  }
+
+  record Screen "what the program has drawn, as far as the host follows it" [one] {
+    scrollback: Count [default 262144] "bytes of output that are kept"
+    output: Text = unstated "the last `scrollback` bytes"
+    alternate: Flag = unstated "a full-screen program has the terminal"
+    queries: Text = unstated "what the program asked of a terminal while none was attached"
+    cols: Count [default 80]
+    rows: Count [default 24]
+  }
+
+  record Viewer "a program attached to the socket: an app's terminal, `clubmate attach`, the core" {
+    conn: ConnId [key]
+    repaint: Flag "it came to a full-screen program: its first size makes the program draw again"
+    pending: Count [default 0] "bytes not yet taken"
+    progressed_at: Time
+    full: Flag = pending > 4194304 and pending > 2 * Screen.scrollback
+  }
+
+  port Pty "the program in a pseudo terminal, in a process session of its own" [unbounded, once] {
+    spawn(command: list of Text, folder: FolderPath): spawned(program: ProcessId) | failed
+    write(data: Text): told
+    size(cols: Count, rows: Count): told
+    hang_up(program: ProcessId): told
+  }
+
+  port Socket "the socket of this session, for the user alone" [unbounded, once] {
+    send(to: ConnId, data: Text): told
+    ended(to: ConnId, code: Count): told
+    close(to: ConnId): told
+  }
+
+  command start(session: TerminalId, workspace: WorkspaceId, owner: PluginId?, title: Text,
+      command: list of Text, folder: FolderPath,
+      scrollback: Count [default 262144]) "the core starts a host for each session" by clubmate {
+    reject empty_command if command = ()
+    reject held if a Held of session exists
+    ask Pty.spawn(command, folder) {
+      spawned(program) goes on
+      failed { reject start_failed }
+    }
+    set Screen.scrollback = scrollback
+    create h: Held {
+      session = session
+      workspace = workspace
+      owner = owner
+      title = title
+      command = command
+      folder = folder
+      program = program
+      started_at = now
+    }
+  }
+
+  command attach(held: Held) "what was drawn comes first" by client, clubmate {
+    reject known unless no Viewer of caller.conn exists
+    create v: Viewer {
+      conn = caller.conn
+      repaint = Screen.alternate and held.exit_code = none
+      progressed_at = now
+    }
+    ask Socket.send(v.conn, Screen.output) { told { change nothing } } if not v.repaint
+    if held.exit_code != none {
+      ask Socket.ended(v.conn, held.exit_code)
+      remove Viewer of v.conn
+    }
+  }
+
+  command type(text: Text) "keys go to the program as they are" by client, clubmate {
+    ask Pty.write(text)
+  }
+
+  command resize(cols: Count, rows: Count) by client, clubmate {
+    ignore if cols = 0 or rows = 0
+    reject unknown_client unless a Viewer of caller.conn exists
+    let viewer = Viewer of caller.conn
+    if viewer.repaint {
+      set viewer.repaint = no
+      ask Socket.send(viewer.conn, Screen.queries)
+      [inherited("with the size it has a full-screen program does not draw anew: one row less, then back")]
+      ask Pty.size(cols, rows - 1) { told { change nothing } } if rows > 1 and cols = Screen.cols
+        and rows = Screen.rows
+    }
+    set Screen.cols = cols
+    set Screen.rows = rows
+    ask Pty.size(cols, rows)
+  }
+
+  command snapshot(): Shot "one answer, then that client is closed" by client, clubmate {
+    remove Viewer of caller.conn if a Viewer of caller.conn exists
+    ask Socket.close(caller.conn)
+    return alternate = Screen.alternate, text = if Screen.alternate then "" else Screen.output
+  }
+
+  command closed(viewer: Viewer) "a client went away; the program goes on" by os {
+    remove Viewer of viewer.conn
+  }
+
+  command wrote(held: Held, data: Text, bytes: Count, bell: Flag, status_query: Flag)
+      "the program printed" by os {
+    set held.output_at = now
+    set held.bell_at = now if bell
+    for each v in Viewer {
+      set v.progressed_at = now if v.pending = 0
+      set v.pending = v.pending + bytes
+      ask Socket.send(v.conn, data)
+    }
+    [inherited("`ESC[5n` is answered here only while no terminal is attached to answer it")]
+    ask Pty.write("ESC[0n") { told { change nothing } } if status_query and count(Viewer) = 0
+  }
+
+  command took(viewer: Viewer, bytes: Count) "a client read its share" by os {
+    set viewer.pending = viewer.pending - bytes
+    set viewer.progressed_at = now
+  }
+
+  [partial("the socket is removed and the host process leaves")]
+  command program_ended(held: Held, code: Count) by os {
+    set held.exit_code = code
+    set held.ended_at = now
+    for each v in Viewer {
+      ask Socket.ended(v.conn, code)
+      remove Viewer of v.conn
+    }
+  }
+
+  command terminate(held: Held) "SIGTERM to the host itself; `session kill` signals only the program" by os {
+    ask Pty.hang_up(held.program)
+  }
+
+  policy stuck "a client that takes nothing for 5 s is dropped; until then the program waits for it" {
+    every 1 second {
+      for each v in Viewer where viewer.full and viewer.progressed_at < now - 5 seconds {
+        ask Socket.close(v.conn)
+        remove Viewer of v.conn
+      }
+    }
+  }
+
+  file meta "`sessions/<id>.json`, mode 0600" stores Held
+  file meta_command "`sessions/<id>.json`" stores Held.command
+  memory screen stores Screen
+  memory viewers stores Viewer
+}

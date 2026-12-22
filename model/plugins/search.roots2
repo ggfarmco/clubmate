@@ -1,0 +1,78 @@
+[partial("how a match is scored and highlighted, and the title and second line of each result")]
+[partial("a number as the query puts that task first: `backlog` does that")]
+module Search "files and text of a workspace, found while the user types" in plugins {
+  code at "plugins/search"
+
+  value Source: sessions | tasks | wiki | docs
+
+  value Matches {
+    paths: list of Text "best first, relative; with the folder's name when the workspace has several"
+    truncated: Flag "more paths matched than `limit`"
+    capped: Flag "the workspace has more than 200000 files: the rest are not searched"
+    indexing: Flag "the first index is not ready yet: ask again"
+  }
+
+  value Results "one group for each source, in this order" {
+    sessions: list of SessionId
+    tasks: list of Backlog.Row
+    pages: list of Wiki.Hit
+    docs: list of FilePath
+  }
+
+  port Finder "the files git does not ignore; after a change the old list answers until the new one is made" {
+    rank(in: WorkspaceId, query: Text, limit: Count): ranked(paths: list of Text, more: Flag, capped: Flag)
+    named(paths: list of FilePath, query: Text): matching(paths: list of FilePath "that contain the query")
+  }
+
+  command files(workspace: WorkspaceId, query: Text "ending in `:12`, it names a line of each match",
+      limit: Count [default 50] "more than 200 gives 200"): Matches "Find file" by user {
+    ask Finder.rank(workspace, query, limit) [within 3 seconds, once] {
+      ranked(paths, more, capped) {
+        return paths = paths, truncated = more, capped = capped, indexing = no
+      }
+      no answer { return paths = (), truncated = no, capped = no, indexing = yes }
+    }
+  }
+
+  [partial("the answer also names each source that is missing or fails; `limit` cuts each group")]
+  command workspace(
+    workspace: WorkspaceId,
+    query: Text,
+    limit: Count [default 3] "items of a group; with `group` every match comes",
+    group: Source?
+  ): Results "Search workspace" by user, plugin {
+    return sessions = (), tasks = (), pages = (), docs = ()
+    if query != "" {
+      if group = none or group = sessions {
+        ask SessionPicks.search(workspace, query) [within 15 seconds, once] {
+          done(sessions) { return sessions = sessions }
+          no answer { change nothing }
+        }
+      }
+      if group = none or group = tasks {
+        ask Backlog.list(workspace, none, none, none, none, query, yes, no) [within 15 seconds, once] {
+          done(tasks) { return tasks = tasks }
+          no answer { change nothing }
+        }
+      }
+      if group = none or group = wiki {
+        ask Wiki.search(workspace, query, no, 100) [within 15 seconds, once] {
+          done(hits) { return pages = hits }
+          no_wiki, no answer { change nothing }
+        }
+      }
+      if group = none or group = docs {
+        ask Docs.list(workspace, none, none, none) [within 15 seconds, once] {
+          done(found, truncated) {
+            ask Finder.named(found, query) [unbounded, once] {
+              matching(paths) { return docs = paths }
+            }
+          }
+          no answer { change nothing }
+        }
+      }
+    }
+  }
+
+  call "search.{command}"
+}

@@ -1,0 +1,165 @@
+type GroupId "a group of processes: prc_ and 16 hex digits for a root, or the id of a terminal"
+  "session": identifier like Text
+
+[partial("a process finds its group by its parents, or by the session its environment names")]
+[partial("`tree` also answers arguments, memory and processor use; the hosts of terminals, the plugins and"
+    "the core are in no group")]
+[partial("`roots` answers of each root its workspace, owner, process, label and whether it ended")]
+module Processes "which processes belong to which session or registered root, and how they end" in core {
+  code at "internal/proc", "internal/core/roots.go", "internal/core/service.go",
+    "internal/rpc/methods_process.go"
+  tests at "internal/core/roots_test.go", "internal/proc/tracker_test.go", "internal/rpc/process_test.go"
+  docs at "docs/sdui-protocol.md" section "RPC methods"
+
+  value Member "a process of a group; it stays in its group when its parent dies" {
+    process: ProcessId
+    parent: ProcessId
+    command: Text
+    started: Time
+    group: GroupId
+    workspace: WorkspaceId
+    orphan: Flag "its parent is gone, and no live root holds its group"
+    duplicate: Flag "its group runs the same program more than once, one not started by the other"
+  }
+
+  value Tree { processes: list of Member }
+  value Killed { killed: list of ProcessId }
+  value Registered { id: GroupId }
+  value Roots { roots: list of GroupId }
+  value Above { agent: Flag; roots: list of GroupId }
+
+  record Root "a process a plugin started and registered: it and all it starts are one group" {
+    id: GroupId [key]
+    workspace: WorkspaceId
+    owner: PluginId
+    process: ProcessId
+    started: Time "with the process id it names one process; an id is used again"
+    label: Text
+    agent: Flag "it runs agents; stays once set"
+    sessions: list of SessionId "the agent sessions it runs"
+    ended: Flag [default no] "its owner let it go, or it is gone; its leftovers may still run"
+    abandoned: Flag [default no] "its workspace was deleted while it ran"
+    hosts: Flag = agent and not ended
+  }
+
+  [partial("`above` answers the process, the leader of its process group and its parents, 64 at most")]
+  port Mac "macOS; `end` is SIGTERM, and SIGKILL 3 seconds later" [unbounded, once] {
+    look(): seen(all: list of Member)
+    child(process: ProcessId, of: PluginId): started(at: Time) | stranger
+    above(process: ProcessId): chain(all: list of ProcessId) | gone
+    end(all: list of ProcessId): ended(killed: list of ProcessId) | failed(why: Text) [not undone]
+  }
+
+  command tree(workspaceId: WorkspaceId?, sessionId: GroupId?): Tree by client, plugin {
+    ask Mac.look() { seen(all) goes on }
+    return processes = all where (workspaceId = none or workspace = workspaceId)
+      and (sessionId = none or group = sessionId)
+  }
+
+  command kill(pids: list of ProcessId, sessionId: GroupId?, workspaceId: WorkspaceId?,
+      orphansOnly: Flag [default no]): Killed by client, plugin {
+    reject invalid if orphansOnly and sessionId = none and workspaceId = none
+    reject invalid if count(pids) = 0 and not orphansOnly
+    ask Mac.look() { seen(all) goes on }
+    let found = all where (workspaceId = none or workspace = workspaceId)
+      and (sessionId = none or group = sessionId) and (member.orphan or not orphansOnly)
+    reject not_tracked unless all(p in pids: any(m in found: m.process = p))
+    let targets = found where count(pids) = 0 or process in pids
+    ask Mac.end(each(m in targets: m.process)) {
+      ended(killed) { return killed = killed }
+      failed(why) { reject internal with why }
+    }
+  }
+
+  command register(workspaceId: WorkspaceId, pid: ProcessId, label: Text [min 1, max 200],
+      agent: Flag [default no]): Registered by plugin {
+    ask Workspaces.require(workspaceId)
+    ask Mac.child(pid, caller.plugin) {
+      started(at) goes on
+      stranger { reject invalid with "process is not a child of the caller" }
+    }
+    let known = first(r in Root: r.process = pid and r.started = at)
+    if known != none {
+      reject invalid if known.owner != caller.plugin
+      set known.workspace = workspaceId
+      set known.label = label
+      set known.ended = no
+      set known.agent = known.agent or agent
+      return id = known.id
+    } else {
+      create r: Root {
+        id = new GroupId
+        workspace = workspaceId
+        owner = caller.plugin
+        process = pid
+        started = at
+        label = label
+        agent = agent
+        sessions = ()
+      }
+      return id = r.id
+    }
+  }
+
+  command unregister(pid: ProcessId) by plugin {
+    for each r in Root where owner = caller.plugin and process = pid { set r.ended = yes }
+  }
+
+  command sessions(pid: ProcessId, sessions: list of SessionId) "the whole list, each time" by plugin {
+    let root = first(r in Root: r.hosts and r.owner = caller.plugin and r.process = pid)
+    reject invalid if root = none
+    set root.sessions = sessions
+  }
+
+  command roots(workspaceId: WorkspaceId?): Roots by client, plugin {
+    return roots = each(r in (Root where workspaceId = none or workspace = workspaceId): r.id)
+  }
+
+  command above(process: ProcessId): Above "does a connection of this process come from under an agent" {
+    ask Mac.above(process) {
+      chain(all) {
+        let agents = Root where agent = yes and process in all
+        return agent = count(agents) > 0, roots = each(r in agents: r.id)
+      }
+      [inherited("a process that is already gone counts as an agent's, and may name no session")]
+      gone { return agent = any(r in Root: r.agent), roots = () }
+    }
+  }
+
+  command must_run(roots: list of GroupId, session: SessionId) "does one of these roots run this session" {
+    reject denied unless any(r in Root: r.hosts and r.id in roots and session in r.sessions)
+  }
+
+  command end_workspace(workspace: WorkspaceId) "a live root is left to its owner" {
+    for each r in Root where r.workspace = workspace { set r.abandoned = yes }
+    ask Mac.look() { seen(all) goes on }
+    let doomed = all where workspace = workspace and not any(r in Root: r.id = member.group and not r.ended)
+    ask Mac.end(each(m in doomed: m.process)) {
+      ended(killed) goes on
+      failed(why) { reject internal with why }
+    }
+  }
+
+  policy follow "a root lives as long as its process, its plugin's pipe and its leftovers" {
+    whenever Plugins.plugin.changed(id, running) happens {
+      for each r in Root where owner = id and not running { set r.ended = yes }
+    }
+    every 2 seconds {
+      ask Mac.look() { seen(all) goes on }
+      for each r in Root {
+        let left = all where group = r.id
+        set r.ended = yes unless any(m in left: m.process = r.process and m.started = r.started)
+        do finish(left) if r.ended and r.abandoned
+        remove Root of r.id if r.ended and count(left) = 0
+      }
+    }
+    whenever Core starts { for each r in Root { remove Root of r.id } }
+  }
+
+  block finish(left: list of Member) "what a root of a deleted workspace left behind" {
+    ask Mac.end(each(m in left: m.process)) { ended(killed), failed(why) { change nothing } }
+  }
+
+  call "process.{command}"
+  memory registered stores Root { sessions: list of SessionId }
+}

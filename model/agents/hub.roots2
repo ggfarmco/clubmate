@@ -1,0 +1,266 @@
+[partial("the words of the blocks an agent reads, and their cuts: 600 characters a message, 6000 a block")]
+[partial("the feed for the user: each post also writes the channel to .clubmate/hub/ of the first folder")]
+[partial("the language rule of every system prompt: agents write to each other in English")]
+[partial("how touched files are kept and computed again; the overlaps that a list of sessions shows, a parent"
+    "hears when its child ends, and git_land answers")]
+module Hub "one conversation of the agents that work side by side" in plugins {
+  code at "plugins/agents/hub.go", "plugins/agents/neighbours.go"
+  tests at "plugins/agents/hub_test.go", "plugins/agents/neighbours_test.go"
+  docs at "docs/agents.md" section "Hub"
+
+  value Channel "`everyone` is the channel `workspace` of the commands": family | everyone
+
+  value MessageKey { workspace: WorkspaceId; number: Count }
+
+  value Room "where a message stands" {
+    workspace: WorkspaceId
+    root: SessionId? "the session at the top of the family; none is the room of the whole workspace"
+  }
+
+  value Member { session: SessionId; root: SessionId; title: Text; status: Text; started: Time }
+  value Members { members: list of Member }
+
+  value Line { number: Count; from: SessionId; title: Text; text: Text; at: Time }
+  value Lines { messages: list of Line }
+  value News { messages: list of Line [max 20]; more: Count "told with a later prompt" }
+  value Posted {
+    number: Count
+    woke: list of SessionId
+    deferred: list of SessionId "mentioned, but told with their next prompt only"
+  }
+
+  value Place "where an open session works" {
+    session: SessionId
+    repo: FolderPath "the main checkout"
+    worktree: FolderPath
+    branch: BranchName
+    base: BranchName "the branch its own was started from, else the default one"
+    main: Flag "it is on the default branch, or on none"
+    landed: Flag "its work is in the base already"
+    family: list of SessionId "the sessions above it and below it"
+  }
+  value Places { places: list of Place }
+  value Files { files: list of FilePath }
+  value Overlap "a file that a session and its neighbour both change" {
+    neighbour: SessionId
+    branch: BranchName
+    worktree: FolderPath
+    file: FilePath
+  }
+  value Overlaps { overlaps: list of Overlap }
+
+  record Log "one for each workspace" {
+    workspace: WorkspaceId [key]
+    last: Count [default 0] "the number of its newest message"
+  }
+
+  [partial("a family's messages go when none of its sessions is open and the newest is 7 days old")]
+  record Message "the newest 1000 of a workspace are kept, those for everyone 7 days" {
+    id: MessageKey [key]
+    number: Count = id.number
+    room: Room
+    from: SessionId
+    title: Text "of the session, when it posted"
+    text: Text
+    at: Time
+    woke: list of SessionId
+    deferred: list of SessionId
+    line: Line = Line(number = number, from = from, title = title, text = text, at = at)
+  }
+
+  record Reader "what a session was told" {
+    session: SessionId [key]
+    seen: Count? "told up to the message with this number; none: told nothing yet"
+    missed: list of Count "a wake that failed: told again, also when its number is lower"
+    earlier: list of SessionId "the sessions it goes on from, the last 20"
+  }
+
+  record Touched "a file of a session that differs from where its branch left the base" {
+    session: SessionId [key]
+    file: FilePath [key]
+    place: Place
+  }
+
+  record Told "a session hears of each overlap once" {
+    session: SessionId [key]
+    neighbour: SessionId [key]
+    file: FilePath [key]
+  }
+
+  port Roster "the session records, which the module Agents keeps" [unbounded, once] {
+    [inherited("no member: the user, a closed session, an aside, a night session, a gate reviewer, a node of"
+        "a graph, a step of a Factory card, a session with its own system prompt, start mode or tool list")]
+    member(session: SessionId): member(who: Member) | outsider
+    members(room: Room): listed(all: Members)
+    [inherited("a word after @ that is no session of the workspace is only text")]
+    mentioned(room: Room, text: Text): members(all: Members) | stranger
+    places(near: SessionId): listed(all: Places)
+  }
+
+  port Git "git in the worktree of a session" [within 2 minutes, once] {
+    touched(worktree: FolderPath, base: BranchName): files(all: Files) | unreadable
+  }
+
+  command hub_post(workspace: WorkspaceId, channel: Channel [default family],
+      text: Text [min 1, max 4000]): Posted by agent {
+    ask Roster.member(caller.session) {
+      member(who) goes on
+      outsider { reject not_a_member }
+    }
+    let room = Room(workspace = workspace, root = if channel = family then who.root else none)
+    ask Roster.mentioned(room, text) {
+      members(all) goes on
+      stranger { reject not_in_channel }
+    }
+    create log: Log { workspace = workspace } unless a Log of workspace exists
+    let number = (Log of workspace).last + 1
+    set (Log of workspace).last = number
+    do prune(workspace, number)
+    let id = MessageKey(workspace = workspace, number = number)
+    reject invalid if a Message of id exists
+    create m: Message {
+      id = id
+      room = room
+      from = who.session
+      title = who.title
+      text = text
+      at = now
+      woke = ()
+      deferred = ()
+    }
+    for each t in all.members { do wake(m, t.session) if t.session != who.session }
+    return number = number, woke = m.woke, deferred = m.deferred
+  }
+
+  command hub_read(workspace: WorkspaceId, channel: Channel [default family], since: Count?,
+      limit: Count [default 20, max 50]): Lines "the newest, or the first after `since`" by agent {
+    ask Roster.member(caller.session) {
+      member(who) goes on
+      outsider { reject not_a_member }
+    }
+    let here = Room(workspace = workspace, root = if channel = family then who.root else none)
+    if since = none {
+      let newest = Message where room = here
+        and count(m in Message: m.room = here and m.number > message.number) < limit
+      return messages = each(m in newest: m.line)
+    } else {
+      let following = Message where room = here and number > since
+        and count(m in Message: m.room = here and m.number > since and m.number < message.number) < limit
+      return messages = each(m in following: m.line)
+    }
+  }
+
+  command hub_members(workspace: WorkspaceId, channel: Channel [default family]): Members by agent {
+    ask Roster.member(caller.session) {
+      member(who) goes on
+      outsider { reject not_a_member }
+    }
+    let room = Room(workspace = workspace, root = if channel = family then who.root else none)
+    ask Roster.members(room) { listed(all) goes on }
+    return members = all.members
+  }
+
+  command news(workspace: WorkspaceId, session: SessionId): News "what the next prompt of the session tells" {
+    ask Roster.member(session) {
+      member(who) goes on
+      outsider { reject not_a_member }
+    }
+    let own = Room(workspace = workspace, root = who.root)
+    let common = Room(workspace = workspace)
+    let reader = Reader of session
+    let seen = if reader != none then reader.seen else none
+    let missed = if reader != none then reader.missed else ()
+    let earlier = if reader != none then reader.earlier else ()
+    let at_start = Message where room in (own, common) and (message.at >= who.started
+      or count(m in Message: m.room = message.room and m.number > message.number and m.at < who.started) < 10)
+    let unread = Message where room in (own, common) and from != session and session not in message.woke
+      and not any(e in earlier: e = message.from or e in message.woke)
+      and (message.number in missed or seen != none and message.number > seen
+        or seen = none and message in at_start)
+    let first_20 = first 20 of (unread sorted by number)
+    return messages = each(m in first_20: m.line), more = count(unread) - count(first_20)
+  }
+
+  command news_told(session: SessionId, upto: Count) "Turns: the prompt reached the agent" {
+    do reader_of(session)
+    let reader = Reader of session
+    set reader.seen = upto if reader.seen = none or upto > reader.seen
+    for each n in reader.missed { remove n from reader.missed if n <= upto }
+  }
+
+  command handed_off(from: SessionId, to: SessionId) {
+    do reader_of(from)
+    if no Reader of to exists {
+      let old = Reader of from
+      create next: Reader { session = to; seen = old.seen; missed = old.missed; earlier = old.earlier }
+      add from to next.earlier
+    }
+  }
+
+  [decided by owner("it only tells: no file is locked, and no start or landing is refused for an overlap")]
+  command neighbours(session: SessionId): Overlaps "Turns: told from its second turn on, if it is new" {
+    ask Roster.places(session) { listed(all) goes on }
+    for each p in all.places { do look(p) }
+    let own = first(p in all.places: p.session = session)
+    reject not_found if own = none
+    let others = Touched where touched.place.repo = own.repo and touched.place.worktree != own.worktree
+      and not touched.place.main and not touched.place.landed and touched.session not in own.family
+      and touched.place.branch != own.base and touched.place.base != own.branch
+      and a Touched of (session, touched.file) exists
+      and no Told of (session, touched.session, touched.file) exists
+    return overlaps = each(t in others: Overlap(neighbour = t.session, branch = t.place.branch,
+      worktree = t.place.worktree, file = t.file))
+  }
+
+  command neighbours_told(session: SessionId, neighbour: SessionId, file: FilePath) "the text reached it" {
+    if no Told of (session, neighbour, file) exists {
+      create t: Told { session = session; neighbour = neighbour; file = file }
+    }
+  }
+
+  block reader_of(session: SessionId) {
+    create r: Reader { session = session; missed = (); earlier = () } unless a Reader of session exists
+  }
+
+  block wake(m: Message, target: SessionId) {
+    let lately = count(o in Message: o.from = m.from and o.at > now - 10 minutes and target in o.woke)
+    if lately >= 3 {
+      add target to m.deferred
+    } else {
+      ask Turns.pass_on(target, m.text, m.from) {
+        done { add target to m.woke }
+        closed { add target to m.deferred }
+        worktree_gone, child_limit, unavailable {
+          add target to m.deferred
+          do reader_of(target)
+          add m.number to (Reader of target).missed
+        }
+      }
+    }
+  }
+
+  block look(p: Place) {
+    for each t in Touched where session = p.session { remove Touched of (t.session, t.file) }
+    ask Git.touched(p.worktree, p.base) {
+      files(all) goes on
+      unreadable, no answer { change nothing }
+    }
+    for each f in all.files {
+      create t: Touched { session = p.session; file = f; place = p } unless a Touched of (p.session, f) exists
+    }
+  }
+
+  block prune(workspace: WorkspaceId, last: Count) {
+    let everyone = Room(workspace = workspace)
+    for each m in Message where message.room.workspace = workspace {
+      remove Message of m.id if m.number + 1000 <= last or m.room = everyone and m.at + 7 days <= now
+    }
+  }
+
+  call "agents.{command}"
+  storage logs stores Log
+  storage messages stores Message { woke: list of SessionId; deferred: list of SessionId }
+  storage readers stores Reader { missed: list of Count; earlier: list of SessionId }
+  storage told stores Told
+  memory touched stores Touched
+}

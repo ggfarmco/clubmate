@@ -1,0 +1,233 @@
+[partial("the drawing of the live activity, the banner inside the app and the order of the inbox")]
+[partial("the model has one Mac: `from` of a notice is filled by the phone, no event names the Mac")]
+[partial("the Mac marks a notice that it pushed already: it is listed as unread, with no second alert")]
+[partial("a notice that comes after its question is over, or that the policy holds back, is listed as read")]
+module CompanionNotices "pushes, the live activity and the inbox on the phone" in clients {
+  code at "client/Companion", "client/CompanionLiveActivity"
+
+  value Alerts "what the Mac says an agent session may tell the user": everything | only_asking | nothing
+  value Waiting "what is over; ended: a turn end that is out of date": question | approval | gate | ended
+
+  record Notice "one notification as the phone keeps it" {
+    id: NotificationId [key]
+    from: PairedMac = unstated "the Mac whose stream or push it came on"
+    workspace: WorkspaceId
+    session: AnySessionId?
+    agent: SessionId? = unstated "`session`, when it is an agent session"
+    collapse: AnySessionId? "a newer one with the same takes its place on the lock screen"
+    title: Text?
+    message: Text
+    kind: Text
+    request: Text?
+    at: Time
+    unread: Flag
+    from_agent: Flag "an agent posted it itself"
+    always: Flag
+    alerts: Flag = unstated "needs-input, permission, question, stuck or done: `info` is only listed"
+    on_screen: Flag [default no] "iOS shows it; reading it in the inbox leaves it there"
+  }
+
+  record App "the app on the phone" [one] {
+    in_front: Flag = unstated "iOS says whether it is the app on the screen"
+  }
+
+  record Permission "the user's answer to the iOS question about notifications" [one] {
+    granted: Flag [default no]
+    push: PushAddress?
+  }
+
+  record Activity "the live activity of voice mode on the lock screen" [one] {
+    session: SessionId? "none: no voice mode runs on the phone, and no activity is shown"
+    workspace: WorkspaceId?
+    muted: Flag [default no]
+    paused: Flag [default no] "a call, or the link is lost: no Mute button then"
+    offline_since: Time?
+  }
+
+  port Ios "iOS: it asks the user once about notifications and keeps the answer" [unbounded, once] {
+    ask_permission(): granted | refused
+    register(): registered(push: PushAddress) | refused
+    post(id: NotificationId, title: Text?, message: Text, quietly: Flag): told
+    withdraw(id: NotificationId): told
+    show_activity(session: SessionId, muted: Flag, paused: Flag): told
+    end_activity(): told
+  }
+
+  port Mac "`agents.sessions` of that one session, over the link" {
+    alerts_of(session: AnySessionId): allows(alerts: Alerts)
+  }
+
+  command ask_permission() "after a pairing, and at each launch with a paired Mac" by clubmate {
+    ask Ios.ask_permission() {
+      granted {
+        set Permission.granted = yes
+        ask Ios.register() {
+          registered(push) {
+            set Permission.push = push
+            ask CompanionLink.registered(push)
+          }
+          refused { change nothing }
+        }
+      }
+      refused { set Permission.granted = no }
+    }
+  }
+
+  block keep(id: NotificationId, workspace: WorkspaceId, session: AnySessionId?,
+      collapse: AnySessionId?, title: Text?, message: Text, kind: Text, request: Text?, at: Time,
+      always: Flag, quiet: Flag, from_agent: Flag) "a notification of the Mac arrives" {
+    ignore if a Notice of id exists
+    do trim()
+    create n: Notice {
+      id = id
+      workspace = workspace
+      session = session
+      collapse = collapse
+      title = title
+      message = message
+      kind = kind
+      request = request
+      at = at
+      unread = yes
+      from_agent = from_agent
+      always = always
+    }
+    if always or session = none {
+      do alert(n, quiet)
+    } else {
+      ask Mac.alerts_of(session) [within 20 seconds, once] {
+        allows(allowed) {
+          let asks = kind in ("needs-input", "permission", "question")
+          if allowed = everything or allowed = only_asking and asks {
+            do alert(n, quiet)
+          } else { set n.unread = no }
+        }
+        no answer { do alert(n, quiet) }
+      }
+    }
+  }
+
+  block trim() "the inbox holds 200; the oldest go first" {
+    for each n in Notice where count(o in Notice: o.at > n.at) >= 199 { remove Notice of n.id }
+  }
+
+  block alert(n: Notice, quiet: Flag) "a new one with the same `collapse` replaces the old one" {
+    if n.alerts and n.at > now - 1 hour and not App.in_front and Permission.granted {
+      ask Ios.post(n.id, n.title, n.message, quiet)
+      set n.on_screen = yes
+    }
+  }
+
+  command read(notice: Notice) "opened from the inbox, or Mark as Read" by user { set notice.unread = no }
+
+  command read_all() by user {
+    for each n in Notice where unread = yes { set n.unread = no }
+  }
+
+  command clear() "Clear: the inbox is emptied" by user {
+    for each n in Notice { remove Notice of n.id }
+  }
+
+  block take_down(n: Notice) {
+    if n.on_screen {
+      ask Ios.withdraw(n.id)
+      set n.on_screen = no
+    }
+  }
+
+  command answered(session: SessionId, what: Waiting, request: Text? "of a gate")
+      "`agents.changed` says that something is over" by clubmate {
+    for each n in Notice where n.agent = session {
+      let asks = n.kind in ("question", "needs-input")
+      let of_gate = n.kind = "needs-input" and (request = none or n.request = request)
+      let of_turn = n.kind in ("done", "stuck", "needs-input") and n.request = none
+      let own = n.from_agent or n.always
+      if what = question and asks or what = approval and n.kind = "permission"
+          or what = gate and of_gate or what = ended and of_turn and not own {
+        set n.unread = no
+        do take_down(n)
+      }
+    }
+  }
+
+  command push_resolved(id: NotificationId) "a silent push: it was answered" by os {
+    if a Notice of id exists { do take_down(Notice of id) }
+  }
+
+  [partial("the page of a card or a plugin that a notice names opens from the inbox only")]
+  command tap(notice: Notice) "opens its session, or the inbox; `Try demo` is left first" by user {
+    set notice.on_screen = no
+    if notice.agent != none { ask CompanionScreens.push(Text(notice.agent)) }
+  }
+
+  command forget(mac: PairedMac) "its notices go with the Mac" by clubmate, user {
+    for each n in Notice where from = mac { remove Notice of n.id }
+  }
+
+  [partial("a refused microphone, or a phone that cannot find speech in the sound: no voice mode")]
+  command voice_start(workspace: WorkspaceId, session: SessionId,
+      device: DeviceId = unstated "this phone's own id") "the microphone is asked first" by user {
+    ignore if Activity.session != none
+    set Activity.session = session
+    set Activity.workspace = workspace
+    ask Ios.show_activity(session, no, no)
+    ask Conversation.conversation_set(workspace, session, yes, device) [within 20 seconds, once] {
+      no answer { do end_voice() }
+    }
+  }
+
+  command voice_mute(muted: Flag) "Mute and Unmute, on the lock screen too" by user {
+    reject off if Activity.session = none or Activity.paused
+    set Activity.muted = muted
+    ask Ios.show_activity(Activity.session, muted, no)
+    ask Conversation.conversation_mic(muted = muted) [within 20 seconds, once] {
+      no answer { change nothing }
+    }
+  }
+
+  command voice_stop(device: DeviceId = unstated "this phone's own id") "End" by user {
+    reject off if Activity.session = none
+    ask Conversation.conversation_set(Activity.workspace, none, no, device) [within 20 seconds, once] {
+      no answer { change nothing }
+    }
+    do end_voice()
+  }
+
+  block end_voice() {
+    set Activity.session = none
+    set Activity.workspace = none
+    set Activity.muted = no
+    set Activity.offline_since = none
+    ask Ios.end_activity()
+  }
+
+  policy notices {
+    whenever Notify.notify.posted(id, workspace, session, collapse, title, message, kind, agent,
+        quiet, always, request, ts) happens {
+      do keep(id, workspace, session, collapse, title, message, kind, request, ts, always, quiet, agent)
+    }
+  }
+
+  [partial("it also ends when the Mac or another phone takes the voice mode over")]
+  policy lost_voice "voice mode does not outlive its link" {
+    every 1 second {
+      if Activity.session != none and Activity.offline_since != none
+          and Activity.offline_since < now - 30 seconds {
+        do end_voice()
+        ask Ios.post(new NotificationId, "Voice mode ended", "Tap to continue", no) {
+          told { change nothing }
+        }
+      }
+    }
+  }
+
+  [partial("it reconnects, reads what was missed and leaves after 2 quiet seconds, at most 20")]
+  policy background "iOS wakes the app now and then, at the earliest 15 minutes apart" {
+    every 15 minutes { ask CompanionLink.woken() }
+  }
+
+  memory app stores App
+  memory permission stores Permission
+  memory inbox "a restart of the app empties it" stores Notice
+  memory activity stores Activity
+}

@@ -1,0 +1,195 @@
+[partial("the layout: columns of a tablet, the keyboard, reading mode, the tab bar that hides")]
+[partial("how a node of a plugin's screen is drawn, and the watch that keeps it current on the phone")]
+[partial("what a native screen asks of its plugin; only the transcript copy and the next session are here")]
+[partial("a page whose session or task is gone leaves the open pages, with all pages above it")]
+module CompanionScreens "which screens of the phone are native and which a plugin draws" in clients {
+  code at "client/Companion"
+
+  value Tab: agents | backlog | wiki | more
+  value Place { mac: PairedMac; workspace: WorkspaceId }
+  value PageKey "one tab of one workspace of one Mac" { mac: PairedMac; workspace: WorkspaceId; tab: Tab }
+  value Page { n: Count "1 is the lowest"; page: Text }
+
+  record Offer "what a paired Mac has; until it answers, what it had the last time" {
+    mac: PairedMac [key]
+    home: WorkspaceId? "its Home"
+    agents: Flag
+    backlog: Flag
+    wiki: Flag "the Mac has a wiki section"
+    plugin_screens: Flag "an older Mac has no way to send one: then there is no More"
+  }
+
+  record Here "where the user is" [one] {
+    mac: PairedMac?
+    workspace: WorkspaceId? "none: the workspaces of that Mac are not read yet"
+    tab: Tab [default agents]
+  }
+
+  record Left "the workspace where each Mac was last left" {
+    mac: PairedMac [key]
+    workspace: WorkspaceId
+  }
+
+  record LastTab "each workspace comes back on the tab it was left on" {
+    id: Place [key]
+    tab: Tab
+  }
+
+  record Stack "the open pages of one tab of one workspace; they come back after a restart" {
+    id: PageKey [key]
+    pages: list of Page [unique by n]
+  }
+
+  record Copy "a transcript that the phone keeps to show it at once" {
+    session: AnySessionId [key]
+    mac: PairedMac
+    bytes: Count
+    opened_at: Time
+  }
+
+  record Demo "`Try demo`: a made-up Mac in a folder of its own; a restart ends it too" [one] {
+    on: Flag [default no]
+  }
+
+  command switch_workspace(mac: PairedMac, workspace: WorkspaceId) by user {
+    do go(mac, workspace)
+    if a Left of mac exists {
+      set (Left of mac).workspace = workspace
+    } else {
+      create l: Left { mac = mac; workspace = workspace }
+    }
+  }
+
+  command switch_mac(mac: PairedMac) "its last workspace, else its Home" by user { do go_last(mac) }
+
+  command open_tab(tab: Tab) "a tab of a missing plugin is not shown; with none of them Agents is" by user {
+    reject no_mac if Here.mac = none
+    if a Offer of Here.mac exists {
+      let o = Offer of Here.mac
+      let some = o.agents or o.backlog or o.wiki or o.plugin_screens
+      reject not_offered if tab = agents and some and not o.agents
+      reject not_offered if tab = backlog and not o.backlog
+      reject not_offered if tab = wiki and not o.wiki
+      reject not_offered if tab = more and not o.plugin_screens
+    }
+    do put(tab)
+  }
+
+  block go(mac: PairedMac, workspace: WorkspaceId) {
+    let place = Place(mac = mac, workspace = workspace)
+    set Here.mac = mac
+    set Here.workspace = workspace
+    set Here.tab = if a LastTab of place exists then (LastTab of place).tab else agents
+  }
+
+  block go_last(mac: PairedMac) {
+    let home = if a Offer of mac exists then (Offer of mac).home else none
+    if a Left of mac exists {
+      do go(mac, (Left of mac).workspace)
+    } else if home != none {
+      do go(mac, home)
+    } else {
+      set Here.mac = mac
+      set Here.workspace = none
+      set Here.tab = agents
+    }
+  }
+
+  block put(tab: Tab) {
+    if Here.mac != none and Here.workspace != none {
+      set Here.tab = tab
+      let place = Place(mac = Here.mac, workspace = Here.workspace)
+      if a LastTab of place exists { remove LastTab of place }
+      create l: LastTab { id = place; tab = tab }
+    }
+  }
+
+  command push(page: Text) "a row, a link or a notification opens a page on top" by user {
+    reject nowhere if Here.mac = none or Here.workspace = none
+    let key = PageKey(mac = Here.mac, workspace = Here.workspace, tab = Here.tab)
+    if no Stack of key exists { create s: Stack { id = key; pages = () } }
+    let s = Stack of key
+    add Page(n = count(s.pages) + 1, page = page) to s.pages
+  }
+
+  command back() "the top page goes" by user {
+    reject nowhere if Here.mac = none or Here.workspace = none
+    let key = PageKey(mac = Here.mac, workspace = Here.workspace, tab = Here.tab)
+    reject at_root unless a Stack of key exists
+    let s = Stack of key
+    let top = first(p in s.pages: p.n = count(s.pages))
+    if top != none { remove top from s.pages }
+    if s.pages = () { remove Stack of key }
+  }
+
+  command open_session(session: AnySessionId, bytes: Count) "its copy is shown at once, and renewed"
+      by user {
+    reject nowhere if Here.mac = none
+    if a Copy of session exists {
+      set (Copy of session).opened_at = now
+      set (Copy of session).bytes = bytes
+    } else {
+      create c: Copy { session = session; mac = Here.mac; bytes = bytes; opened_at = now }
+    }
+    do trim()
+  }
+
+  block trim() "at most 40 copies and 64 MiB; the ones opened longest ago go first, the newest stays" {
+    for each c in Copy where any(o in Copy: o.opened_at > c.opened_at)
+        and (count(o in Copy: o.opened_at > c.opened_at) >= 40
+        or sum(o in Copy where o.opened_at >= c.opened_at: o.bytes) > 67108864) {
+      remove Copy of c.session
+    }
+  }
+
+  [decided by owner("a new screen of a plugin is drawn by the plugin, so a store-build phone gets it "
+      "with no update; a screen is native only where a plugin cannot show it")]
+  command tap_row(workspace: WorkspaceId, slot: SlotName, node: Text?, action: Text [min 1],
+      value: Document?) "the user does something in a screen that a plugin draws, under More" by user {
+    ask Ui.event(workspace, slot, node, action, value, no) [within 20 seconds, once] {
+      no answer { reject may_have_run }
+    }
+  }
+
+  [partial("the newest session that waits, one of the same workspace first; the Mac says which wait")]
+  command next_waiting() "the `Needs you` banner; the phone never moves what the Mac shows" by user {
+    reject nowhere if Here.mac = none
+  }
+
+  command paired(mac: PairedMac) "a newly paired Mac opens on Agents, with no page open" by clubmate {
+    do go_last(mac)
+    do put(agents)
+    if Here.workspace != none {
+      let key = PageKey(mac = mac, workspace = Here.workspace, tab = agents)
+      if a Stack of key exists { remove Stack of key }
+    }
+  }
+
+  [partial("its open pages stay in the file, and come back when it is paired again")]
+  command forget(mac: PairedMac) "then the first other Mac opens" by clubmate, user {
+    for each c in Copy where c.mac = mac { remove Copy of c.session }
+    if a Left of mac exists { remove Left of mac }
+    if a Offer of mac exists { remove Offer of mac }
+    let next = first(o in Offer: o.mac != mac)
+    if Here.mac = mac {
+      set Here.mac = none
+      set Here.workspace = none
+      if next != none { do go_last(next.mac) }
+    }
+  }
+
+  command try_demo() "only before any Mac is paired" by user { set Demo.on = yes }
+
+  command leave_demo() "also by a pairing link, a tap on a notification, or Add a Mac" by user {
+    set Demo.on = no
+  }
+
+  file here "UserDefaults `tabStacks`" stores Here
+  file last_tabs "UserDefaults `tabStacks`" stores LastTab
+  file left "UserDefaults `lastWorkspaces`" stores Left
+  file stacks "UserDefaults `tabStacks`" stores Stack
+  file stack_pages "UserDefaults `tabStacks`" stores Stack.pages
+  file copies "Application Support `lists/`" stores Copy
+  file offers "UserDefaults `knownTabs`, and the last `hello`" stores Offer
+  memory demo stores Demo
+}

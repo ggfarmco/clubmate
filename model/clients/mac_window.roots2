@@ -1,0 +1,459 @@
+type WindowId "a window of the app": identifier like Text
+
+[partial("the connection to the core: up to ten tries in a row, then a banner with ⌘R for Retry")]
+[partial("widths, the drawer of a narrow window, the chat as a sheet, the columns of asides and the voice")]
+[partial("the switcher ⌃⌘W, Move to New Window, a window with no workspace; the keys inside a pane")]
+[partial("a refusal of the core or of a plugin, and no answer, show as a banner or an alert")]
+[partial("a key gives `view` and `window` by itself: the workspace and the window that have the focus")]
+module MacWindow "the window of a workspace: its sidebar, its screens, what is selected" in clients {
+  code at "client/Clubmate/Windows", "client/ClubmateKit", "client/Clubmate/App/WindowRouter.swift",
+    "client/Clubmate/App/WorkspaceSession.swift", "client/Clubmate/App/NotificationFocus.swift"
+  docs at "docs/shortcuts.md"
+
+  value Pane: sidebar | main | column
+
+  value Thing "what a plugin has on its screen: a session, a terminal, a Neovim or a page of its own" {
+    plugin: Text
+    name: Text "session:<id>, terminal:<id>, nvim:<folder> or the page's own"
+    session: SessionId?
+    terminal: TerminalId?
+    root: FolderPath? "the worktree it belongs to; for a session with none, the home folder"
+  }
+  value Spot "the pane that has the keys on the screen of a plugin" { plugin: Text; pane: Pane }
+  value Seen { seen: Flag }
+
+  record Window "holds workspaces as tabs; a workspace is in one window only" {
+    id: WindowId [key]
+    workspaces: list of WorkspaceId
+    active: WorkspaceId?
+    in_front: Flag [default no] "the app is active and this window has the focus"
+    used: Time
+    after: WorkspaceId? = unstated "the tab after the active one, in a circle; none: it is alone"
+    before: WorkspaceId? = unstated "the tab before it, in a circle; none: it is alone"
+    beside: WorkspaceId? = unstated "the tab after the active one, else the one before; none: it is alone"
+  }
+
+  [partial("the core keeps it too, as ui.state: the app reads it once when it starts")]
+  record View "a workspace on the Mac: one plugin fills the screen, and each keeps what it showed" {
+    workspace: WorkspaceId [key]
+    front: Text [default "agents"] "the plugin on screen and, when it has a list, in the sidebar"
+    back: Text [default "agents"] "the plugin before, for ⌥⌘T"
+    shown: list of Thing [unique by plugin]
+    spots: list of Spot [unique by plugin] "each screen keeps its own"
+    beside: SessionId?
+      "the session in the chat column of Neovim; the agents plugin keeps one for each worktree"
+    sidebar_hidden: list of Text "plugins"
+    chat_hidden: list of Text "plugins; the wiki starts with its chat hidden"
+    user_at: Time? "the last time the user did something on a plugin's screen, or took an offer"
+
+    thing: Thing? = first(t in shown: t.plugin = front)
+    spot: Spot? = first(s in spots: s.plugin = front)
+    first_pane: Pane = if thing = none then sidebar else main
+    pane: Pane = if spot != none then spot.pane else first_pane
+    has_chat: Flag = unstated "Neovim with one on screen, the wiki, a card of the board; no other screen"
+    root: FolderPath? = unstated "the worktree of that thing, else the folder of the workspace"
+    names: list of Text = unstated "what is on screen: the thing, and the session in the chat column"
+    seen: list of AnySessionId = unstated "the sessions and terminals among them"
+  }
+
+  event window.looked "what the user sees now" { workspace: WorkspaceId; seen: list of AnySessionId }
+  event window.turned "another plugin is in front, or the keys go to a pane" { workspace: WorkspaceId }
+  event window.left "a window or the app lost the focus: once for each open workspace" {
+    workspace: WorkspaceId
+  }
+
+  port Lists "what the plugins publish and the app keeps, so no key waits for them" [unbounded, once] {
+    find(session: AnySessionId): is(thing: Thing, ask_page: Flag "it asks on a page of its own") | gone
+    neovim(root: FolderPath): is(thing: Thing, runs: Flag)
+    [inherited("of several: the one shown last, else a running one, else an ended one; the last used first")]
+    terminal(view: WorkspaceId, root: FolderPath): is(thing: Thing) | none_yet
+    nth(n: Count): plugin(name: Text) | none_there
+  }
+
+  port Person "a question of the app" [unbounded, once] {
+    folders(): chosen(paths: list of FolderPath) | cancelled
+    sure(why: Text): yes | cancelled
+    unsaved(): save | discard | cancelled
+  }
+
+  command open_folder() by user {
+    ask Person.folders() { chosen(paths) goes on; cancelled { change nothing } }
+    ask Workspaces.open(paths) [within 10 seconds, once] {
+      done(id) { do open(id) }
+      no answer { change nothing }
+    }
+  }
+
+  command open_home() by user {
+    ask Workspaces.home() [within 10 seconds, once] { done(id) { do open(id) }; no answer { change nothing } }
+  }
+
+  command show_workspace(workspace: WorkspaceId) "`clubmate <folder>`" by clubmate { do open(workspace) }
+
+  command next_workspace(window: Window) by user { do activate(window, window.after) }
+  command previous_workspace(window: Window) by user { do activate(window, window.before) }
+
+  command close_workspace(window: Window, workspace: WorkspaceId) "all in it runs on" by user {
+    do take_out(window, workspace)
+  }
+
+  command close_window(window: Window) "⇧⌘W: it does not come back at the next start" by user {
+    remove Window of window.id
+  }
+
+  command remove_workspace(workspace: WorkspaceId) "the core never removes Home" by user {
+    do make_sure("Remove the workspace?")
+    ask Workspaces.delete(workspace) [within 60 seconds, once] { no answer { change nothing } }
+  }
+
+  command pick(view: View, n: Count) "⌘1…⌘9; the screen comes back as it was" by user {
+    ask Lists.nth(n) { plugin(name) { do front(view, name) }; none_there { change nothing } }
+  }
+
+  command go_screen(view: View, plugin: Text) "Go to … in the palette" by user { do front(view, plugin) }
+
+  command choose(view: View, thing: Thing, page: Flag) "a row; a page leaves the keys in the list" by user {
+    set view.user_at = now
+    do show(view, thing, if page then sidebar else main)
+  }
+
+  command code(view: View) "⌘J: from a session to the Neovim of its worktree, and back" by user {
+    let thing = view.thing
+    if view.front = "editor-nvim" {
+      if view.beside != none { do show_session(view, view.beside) } else { do front(view, "agents") }
+    } else if view.front in ("agents", "terminals") and thing != none and thing.root != none {
+      do show_neovim(view, thing.root)
+      if thing.session != none { set view.beside = thing.session }
+    } else if view.front = "agents" {
+      reject no_worktree with "No worktree for this page"
+    } else {
+      let last = first(t in view.shown: t.plugin = "editor-nvim")
+      reject no_neovim with "No nvim yet" if last = none or last.root = none
+      do show_neovim(view, last.root)
+    }
+  }
+
+  [partial("a terminal whose shell ended gets a new one: Terminals.restart")]
+  command terminal(view: View, more: Flag "⌥⇧⌘T") "⌥⌘T: that of the worktree, and back" by user {
+    let root = view.root
+    if view.front = "terminals" and not more {
+      do front(view, view.back)
+    } else if root = none {
+      reject no_worktree with "No worktree for this page"
+    } else if more {
+      do start_terminal(view, root)
+    } else {
+      ask Lists.terminal(view.workspace, root) {
+        is(thing) { do show(view, thing, main) }
+        none_yet { do start_terminal(view, root) }
+      }
+    }
+  }
+
+  command acted(view: View) "a click or a key in a plugin's screen" by user { set view.user_at = now }
+  command to_pane(view: View, pane: Pane) "a click, or along the panes" by user { do put(view, pane) }
+
+  command toggle_sidebar(view: View) "of the plugin on screen; each keeps its own" by user {
+    let hidden = view.front in view.sidebar_hidden
+    if hidden { remove view.front from view.sidebar_hidden } else { add view.front to view.sidebar_hidden }
+  }
+
+  command toggle_chat(view: View) "on a screen with no chat column nothing happens" by user {
+    if view.has_chat and view.front in view.chat_hidden {
+      remove view.front from view.chat_hidden
+      do put(view, column)
+    } else if view.has_chat { do hide_chat(view) }
+  }
+
+  [partial("in an aside of a session it hides the aside")]
+  [decided by owner("⌘W never ends a session or a Neovim")]
+  command close_pane(view: View) "⌘W" by user {
+    let thing = view.thing
+    if view.pane = column {
+      do hide_chat(view)
+    } else if view.pane = main and thing != none and thing.terminal != none {
+      do close_terminal(view, thing.terminal)
+    }
+  }
+
+  [partial("in an aside or beside a card it ends the session there; a page of another plugin has its own"
+      "close")]
+  command end(view: View) "⌥⌘⌫: ends what has the keys; in the sidebar nothing" by user {
+    let thing = view.thing
+    if view.pane = column and view.front = "editor-nvim" and view.beside != none {
+      do close_session(view.beside)
+    } else if view.pane = main and thing != none {
+      if thing.session != none { do close_session(thing.session) }
+      if thing.terminal != none { do close_terminal(view, thing.terminal) }
+      if thing.plugin = "editor-nvim" and thing.root != none { do quit_neovim(view, thing.root) }
+    }
+  }
+
+  [partial("with the keys in the sidebar of another plugin it is that plugin's own new: a page, a task")]
+  [partial("the app shows the session before the core has it, and goes back when the core refuses")]
+  command new(view: View) "⌘N: a session in the worktree on screen" by user {
+    let thing = view.thing
+    let root = if thing != none then thing.root else none
+    ask Agents.new(view.workspace, worktree = root) [within 20 seconds, once] {
+      done(session) { do show_session(view, session) }
+      no answer { change nothing }
+    }
+  }
+
+  [partial("the agents plugin says which one; for a run, a card or the open items ⌥O the app shows that page")]
+  command go_session(view: View, session: SessionId) "the next, the previous or the Nth of the list" by user {
+    set view.user_at = now
+    do show_session(view, session)
+  }
+
+  [partial("the agents plugin says which is the next one; a card that needs the user opens in the Factory")]
+  command show_need(view: View, session: SessionId) "the next session that needs the user" by user {
+    set view.user_at = now
+    ask Lists.find(AnySessionId(session)) { is(thing, ask_page) goes on; gone { reject not_found } }
+    do meet(view, thing, ask_page)
+  }
+
+  [partial("then the app shows what the card offered: a Neovim, a terminal or a page")]
+  command take_offer(view: View, session: SessionId, offer: OfferNumber,
+      browser: Flag) "the key of a card on which an agent offers to move the Mac" by user {
+    set view.user_at = now
+    if browser { ask MacBrowser.take_over(session) }
+    ask OpenItems.offer_take(session, offer) [within 20 seconds, once] { no answer { change nothing } }
+  }
+
+  command go_to(window: Window) "a click in it, or the user comes back to the app" by user {
+    set window.in_front = yes
+    set window.used = now
+    let active = window.active
+    if active != none and a View of active exists { do tell(View of active) }
+  }
+
+  command leave(window: Window) "another window or another app comes to the front" by user {
+    set window.in_front = no
+    for each w in Window { for each o in w.workspaces { emit window.left(workspace = o) } }
+  }
+
+  [partial("a pane that comes on screen within 3 seconds takes the keys then")]
+  [decided by owner("background work never pulls the user away from what they look at")]
+  command asked_to_focus(view: View, plugin: Text, thing: Thing?, pane: Pane,
+      direct: Flag "the user did it, here or on a phone") "a plugin wants the keys" by clubmate {
+    if direct { set view.user_at = now }
+    let acts = view.user_at != none and view.user_at + 2 seconds > now
+    [inherited("a Neovim or a terminal by its name comes on screen without the test of the 2 seconds")]
+    let named = thing != none and plugin in ("editor-nvim", "terminals")
+    if (acts or named) and thing != none { do show(view, thing, pane) } else if acts {
+      do front(view, plugin)
+    }
+    if view.front = plugin { do put(view, pane) }
+  }
+
+  command shows(workspace: WorkspaceId, session: AnySessionId?): Seen "does the user see it now" {
+    let looks = any(w in Window: w.in_front and w.active = workspace)
+    let there = if a View of workspace exists then (View of workspace).seen else ()
+    return seen = looks and (session = none or session in there)
+  }
+
+  [partial("a notice of a plugin that names no agent and no terminal opens the screen of that plugin")]
+  command reveal(workspace: WorkspaceId, session: AnySessionId?) "a click on a notice" {
+    do open(workspace)
+    let view = View of workspace
+    if session != none and view != none {
+      ask Lists.find(session) {
+        is(thing, ask_page) { do meet(view, thing, ask_page) }
+        gone { change nothing }
+      }
+    }
+  }
+
+  block open(workspace: WorkspaceId) "where it is open, else as a tab of the window used last" {
+    if no View of workspace exists {
+      create v: View { workspace = workspace; shown = (); spots = (); sidebar_hidden = (); chat_hidden = () }
+      add "wiki" to v.chat_hidden
+    }
+    let holds = first(w in Window: workspace in w.workspaces)
+    let last = first(w in Window: not any(o in Window: o.used > w.used))
+    if holds != none {
+      do activate(holds, workspace)
+    } else if last != none {
+      add workspace to last.workspaces
+      do activate(last, workspace)
+    } else {
+      create fresh: Window { id = new WindowId; workspaces = (); active = workspace; used = now }
+      add workspace to fresh.workspaces
+    }
+  }
+
+  block activate(window: Window, workspace: WorkspaceId?) {
+    if workspace != none {
+      set window.active = workspace
+      set window.used = now
+      ask Workspaces.touch(workspace) [within 10 seconds, once] { no answer { change nothing } }
+      if a View of workspace exists { do tell(View of workspace) }
+    }
+  }
+
+  block take_out(window: Window, workspace: WorkspaceId) {
+    if window.active = workspace { set window.active = window.beside }
+    remove workspace from window.workspaces
+  }
+
+  block front(view: View, plugin: Text) {
+    if view.front != plugin {
+      set view.back = view.front
+      emit window.turned(workspace = view.workspace)
+    }
+    set view.front = plugin
+    if view.pane = sidebar and plugin in view.sidebar_hidden { do put(view, main) }
+    do tell(view)
+  }
+
+  block show(view: View, thing: Thing, pane: Pane) "each thing opens on the screen of its own plugin" {
+    do clear(view, first(t in view.shown: t.plugin = thing.plugin))
+    add thing to view.shown
+    do front(view, thing.plugin)
+    do put(view, pane)
+  }
+
+  block put(view: View, pane: Pane) "the keys go there" {
+    let old = view.spot
+    if old != none { remove old from view.spots }
+    add Spot(plugin = view.front, pane = pane) to view.spots
+    emit window.turned(workspace = view.workspace)
+  }
+
+  block meet(view: View, thing: Thing, ask_page: Flag)
+      "beside the Neovim of its worktree when that is on screen" {
+    let editor = view.thing
+    let here = view.front = "editor-nvim" and editor != none and editor.root = thing.root
+    if here and thing.session != none and not ask_page {
+      set view.beside = thing.session
+      remove "editor-nvim" from view.chat_hidden if "editor-nvim" in view.chat_hidden
+      do put(view, column)
+      do tell(view)
+    } else { do show(view, thing, main) }
+  }
+
+  block clear(view: View, old: Thing?) { if old != none { remove old from view.shown } }
+
+  block tell(view: View) "plugins, notices and the phone read what is on screen" {
+    ask Ui.screen_set(view.workspace, view.names) [unbounded, once]
+    emit window.looked(workspace = view.workspace, seen = view.seen)
+  }
+
+  block show_session(view: View, session: SessionId) {
+    ask Lists.find(AnySessionId(session)) {
+      is(thing) { do show(view, thing, main) }
+      gone { change nothing }
+    }
+  }
+
+  block show_neovim(view: View, root: FolderPath) "one that does not run starts" {
+    ask Lists.neovim(root) { is(thing, runs) goes on }
+    do show(view, thing, main)
+    if not runs {
+      ask Nvim.start(view.workspace, root) [within 20 seconds, once] { no answer { change nothing } }
+    }
+  }
+
+  block start_terminal(view: View, root: FolderPath) {
+    ask Terminals.new(view.workspace, root = root, command = ()) [within 20 seconds, once] {
+      done(id) goes on
+      no answer { change nothing }
+    }
+    ask Lists.find(AnySessionId(id)) { is(thing) { do show(view, thing, main) }; gone { change nothing } }
+  }
+
+  block hide_chat(view: View) {
+    add view.front to view.chat_hidden if view.front not in view.chat_hidden
+    if view.pane = column { do put(view, main) }
+  }
+
+  block make_sure(why: Text) {
+    ask Person.sure(why) { yes { change nothing }; cancelled { reject cancelled } }
+  }
+
+  block close_session(session: SessionId) "one that nobody used is deleted; one that works asks first" {
+    ask Agents.discard(session) [within 20 seconds, once] {
+      done(deleted) { do close_used(session) if not deleted }
+      no answer { do close_used(session) }
+    }
+  }
+
+  block close_used(session: SessionId) {
+    ask Agents.busy(session) [within 20 seconds, once] {
+      done(busy) goes on
+      no answer { reject unavailable }
+    }
+    if busy { do make_sure("It works on something. Close it?") }
+    ask Agents.close(session) [within 20 seconds, once] { no answer { change nothing } }
+  }
+
+  block close_terminal(view: View, terminal: TerminalId) {
+    ask Terminals.busy(view.workspace, terminal) [within 20 seconds, once] {
+      done(busy, process) goes on
+      no answer { reject unavailable }
+    }
+    if busy { do make_sure(process) }
+    ask Terminals.close(view.workspace, terminal) [within 20 seconds, once] {
+      done { do clear(view, first(t in view.shown: t.terminal = terminal)) }
+      no answer { change nothing }
+    }
+  }
+
+  block quit_neovim(view: View, root: FolderPath) "its place on screen stays, with Start" {
+    ask Nvim.close(view.workspace, root) [within 20 seconds, once] {
+      unsaved_buffers {
+        ask Person.unsaved() {
+          save { do quit_with(view, root, yes) }
+          discard { do quit_with(view, root, no) }
+          cancelled { change nothing }
+        }
+      }
+      done, no answer { change nothing }
+    }
+  }
+
+  block quit_with(view: View, root: FolderPath, save: Flag) "saves all files first, or drops the changes" {
+    ask Nvim.close(view.workspace, root, force = not save, save = save) [within 20 seconds, once] {
+      done, no answer { change nothing }
+    }
+  }
+
+  [partial("a plugin that is turned off while on screen gives its place to the first one of the list")]
+  [partial("after a handoff the new session takes the place of the old one")]
+  policy goes "a session that is over leaves its screen empty; the app never jumps to another one" {
+    whenever Agents.agents.changed(workspace, session, what, state) happens {
+      if (what = deleted or state = closed) and a View of workspace exists {
+        let view = View of workspace
+        do clear(view, first(t in view.shown: t.session = session))
+        if view.beside = session { set view.beside = none }
+      }
+    }
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each w in Window where workspace in window.workspaces { do take_out(w, workspace) }
+      remove View of workspace if a View of workspace exists
+    }
+  }
+
+  call "workspace.show, from the core" -> show_workspace
+  key "⌃⌘↓ ⌃⌘↑ ⌃⌘1…⌃⌘9" -> go_session
+  key "⌃⌘J ⌃⇧⌘J" -> show_need
+  key "⌘O" -> open_folder
+  key "⇧⌘H" -> open_home
+  key "⌃⌘→" -> next_workspace
+  key "⌃⌘←" -> previous_workspace
+  key "⇧⌘W" -> close_window
+  key "⌘1…⌘9" -> pick
+  key "⌘J" -> code
+  key "⌥⌘T ⌥⇧⌘T" -> terminal
+  key "⌥⌘← ⌥⌘→" -> to_pane
+  key "⌃⌘S" -> toggle_sidebar
+  key "⌘B" -> toggle_chat
+  key "⌘W" -> close_pane
+  key "⌥⌘⌫" -> end
+  key "⌘N" -> new
+
+  file windows "`windowLayout` in the defaults of the app" stores Window { workspaces: list of WorkspaceId }
+  memory views stores View { shown: list of Thing; spots: list of Spot; sidebar_hidden: list of Text;
+    chat_hidden: list of Text }
+}

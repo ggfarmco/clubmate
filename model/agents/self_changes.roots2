@@ -1,0 +1,238 @@
+[partial("the night itself: when it runs, the digest it reads, its report and the notes for tomorrow")]
+[partial("the memory patches of nights up to 2 Dec 2026, which `self_undo` still takes back")]
+[partial("a short sha stands for a change too; the files as a hand edited them are kept before each night")]
+module SelfChanges "what an agent changed in its own rules, and how the user takes it back" in plugins {
+  code at "plugins/agents/self.go", "plugins/agents/self_apply.go", "plugins/agents/self_undo.go",
+    "plugins/agents/reminders.go"
+  tests at "plugins/agents/self_test.go", "plugins/agents/self_undo_test.go"
+  docs at "docs/agents.md" section "Self-improvement"
+
+  value Kind: edit | revert | memory
+  value Fault: undeclared | unknown_revert | third_edit | other_file | long_prompt | sixth_skill | unsafe_skill
+    | lost_refusal | conflict
+
+  value Declared { change: CommitId }
+  value Listed {
+    change: CommitId
+    kind: Kind
+    summary: Text
+    why: Text?
+    workspace: WorkspaceId
+    at: Time
+    undone: Flag
+  }
+  value Changes { changes: list of Listed }
+  value Dropped { summary: Text; fault: Fault? }
+  value Applied { landed: list of Listed; dropped: list of Dropped }
+  value Refusal "a line of lessons.md that a later night may not remove" {
+    summary: Text
+    from: SessionId? "none: rejected by the user; else undone from this session"
+  }
+  value Due { session: SessionId; at: Time }
+
+  [decided by owner("off until the user turns it on: it spends their limit and changes prompts unasked")]
+  record Settings [one] {
+    enabled: Flag [default no] "while it is off no session gets the self and no night runs"
+  }
+
+  [partial("the rest of lessons.md: guesses of the nights, never sent to a session")]
+  record Self "what every ordinary session gets after the plugin's own text" [one] {
+    prompt: Text? "prompt.md, at most 6 KB"
+    skills: list of Name [max 5] "a skill holds words only: no shell, no substitution, no hooks"
+    refusals: list of Refusal
+  }
+
+  record Change "a commit in the history of the self" {
+    id: CommitId [key]
+    kind: Kind
+    summary: Text
+    why: Text?
+    reverts: CommitId?
+    workspace: WorkspaceId "of the night session that made it"
+    at: Time
+    undone: Flag [default no]
+    listed: Listed = Listed(change = id, kind = kind, summary = summary, why = why, workspace = workspace,
+      at = at, undone = undone)
+  }
+
+  record Sandbox "the copy of the self that a night session works in" {
+    session: SessionId [key]
+    workspace: WorkspaceId
+    folder: FolderPath
+    sealed: Flag [default no] "the session has ended: nothing would apply a new change"
+  }
+
+  record Draft "a change declared in a sandbox" {
+    id: CommitId [key]
+    session: SessionId
+    number: Count
+    summary: Text
+    why: Text?
+    reverts: CommitId?
+    only_lessons: Flag "it changes lessons.md alone"
+    landed: CommitId? "its commit in the self"
+    counts: Flag = landed != none and reverts = none and not only_lessons
+    fault: Fault? "why it was dropped"
+    drop: Dropped = Dropped(summary = summary, fault = fault)
+  }
+
+  record Reminder "a job of the user's cron that will prompt a session; kept while the plugin runs" {
+    session: SessionId [key]
+    workspace: WorkspaceId
+    at: Time
+  }
+
+  port SandboxGit "git beside the sandbox: the folder itself holds no .git" [within 30 seconds, once] {
+    [inherited("with `reverts` it commits only the revert of that change, and lessons.md stays as it is")]
+    commit(folder: FolderPath, reverts: CommitId?): made(id: CommitId, only_lessons: Flag) | nothing
+      | repo_inside | conflict [not undone]
+  }
+
+  port SelfGit "the self is a git repository, self/ in the state of the plugin" [within 30 seconds, once] {
+    [inherited("it checks the change as declared and again as it landed, since a merge can change it")]
+    pick(change: CommitId): landed(id: CommitId) | refused(fault: Fault) [not undone]
+    reverse(change: CommitId): reversed(id: CommitId) | stale | unsafe [not undone]
+    empty(): done [not undone]
+  }
+
+  command self_declare(
+    summary: Text [min 1] "cut to 200 characters",
+    why: Text?,
+    reverts: CommitId?
+  ): Declared by agent {
+    let sandbox = Sandbox of caller.session
+    reject not_a_night_session if sandbox = none
+    reject already_applied if sandbox.sealed
+    reject unknown_change if reverts != none and not any(c in Change: c.id = reverts and c.kind != memory)
+    ask SandboxGit.commit(sandbox.folder, reverts) {
+      made(id, only_lessons) goes on
+      nothing { reject nothing_to_declare }
+      conflict { reject no_longer_applies }
+      repo_inside { reject repo_in_sandbox }
+      no answer { reject timeout }
+    }
+    reject nothing_to_declare if a Draft of id exists
+    create d: Draft {
+      id = id
+      session = sandbox.session
+      number = count(o in Draft: o.session = sandbox.session) + 1
+      summary = summary
+      why = why
+      reverts = reverts
+      only_lessons = only_lessons
+    }
+    return change = id
+  }
+
+  command self_changes(): Changes "the newest 50, in any session" by user, agent {
+    let newest = Change where count(c in Change: c.at > change.at) < 50
+    return changes = each(c in newest: c.listed)
+  }
+
+  command self_undo(change: Change) "it has no deadline" by user, agent {
+    reject night_session if a Sandbox of caller.session exists
+    if not change.undone {
+      ask SelfGit.reverse(change.id) {
+        reversed goes on
+        stale { reject no_longer_applies }
+        unsafe { reject unsafe_skill }
+        no answer { reject timeout }
+      }
+      do mark_undone(change)
+      add Refusal(summary = change.summary, from = caller.session) to Self.refusals
+    }
+  }
+
+  command turn(on: Flag) "off also stops the night that runs" {
+    set Settings.enabled = on
+  }
+
+  command reset() "empties the prompt and the skills; lessons.md and the history stay" {
+    ask SelfGit.empty() {
+      done goes on
+      no answer { reject timeout }
+    }
+    set Self.prompt = none
+    set Self.skills = ()
+  }
+
+  command sandbox(session: SessionId, workspace: WorkspaceId, folder: FolderPath) {
+    reject off unless Settings.enabled
+    reject invalid if a Sandbox of session exists
+    create b: Sandbox { session = session; workspace = workspace; folder = folder }
+  }
+
+  command apply(sandbox: Sandbox): Applied "once the night session has ended without an error" {
+    set sandbox.sealed = yes
+    commit
+    reject off unless Settings.enabled
+    [decided by owner("reverts go first and are not counted; two edits a night")]
+    let mine = Draft where session = sandbox.session
+    for each d in mine sorted by number { do land(d, sandbox) if d.reverts != none }
+    for each d in mine sorted by number { do land(d, sandbox) if d.reverts = none }
+    let landed = Change where any(d in mine: d.landed = change.id)
+    let left = Draft where session = sandbox.session and fault != none
+    return landed = each(c in landed: c.listed), dropped = each(d in left: d.drop)
+  }
+
+  command reminders(workspace: WorkspaceId, reminders: list of Due)
+      "every one-shot job that will prompt a session" by plugin {
+    reject unknown_command if caller.plugin != PluginId("cron")
+    for each r in Reminder where r.workspace = workspace {
+      ask Agents.reminding(r.session, no) if not any(d in reminders: d.session = r.session)
+      remove Reminder of r.session
+    }
+    for each d in reminders where not any(o in reminders: o.session = due.session and o.at < due.at) {
+      if a Reminder of d.session exists {
+        set (Reminder of d.session).at = d.at
+      } else {
+        create r: Reminder { session = d.session; workspace = workspace; at = d.at }
+        ask Agents.reminding(d.session, yes)
+      }
+    }
+  }
+
+  block land(d: Draft, sandbox: Sandbox) {
+    let edits = count(o in Draft: o.session = d.session and o.counts)
+    if d.reverts = none and not d.only_lessons and edits >= 2 {
+      set d.fault = third_edit
+    } else {
+      ask SelfGit.pick(d.id) {
+        landed(id) goes on
+        refused(fault) { set d.fault = fault }
+        [inherited("then the changes after it do not land either")]
+        no answer { set d.fault = conflict }
+      }
+      set d.landed = id
+      if no Change of id exists {
+        create c: Change {
+          id = id
+          kind = if d.reverts = none then edit else revert
+          summary = d.summary
+          why = d.why
+          reverts = d.reverts
+          workspace = sandbox.workspace
+          at = now
+        }
+      }
+      let old = first(c in Change: c.id = d.reverts)
+      do mark_undone(old) if old != none
+    }
+  }
+
+  block mark_undone(c: Change) "undoing a revert brings back what it reverted" {
+    set c.undone = yes
+    let old = first(o in Change: o.id = c.reverts)
+    set old.undone = no if old != none
+  }
+
+  call "agents.{command}"
+  storage settings stores Settings
+  file self "self/" stores Self
+  file skills "self/skills/" stores Self.skills
+  file lessons "self/lessons.md" stores Self.refusals
+  file history "the git history of self/" stores Change
+  storage sandboxes stores Sandbox
+  file drafts "the git history of the sandbox" stores Draft
+  memory due stores Reminder
+}

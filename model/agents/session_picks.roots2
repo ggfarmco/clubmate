@@ -1,0 +1,53 @@
+[partial("this module only names its commands: they move the Mac, search, and set up an agent")]
+module SessionPicks
+    "what the user picks around the sessions: one of the list, a folder, a model, a setup" in plugins {
+  code at "plugins/agents"
+  docs at "docs/agents.md"
+
+  value Listed { sessions: list of SessionId }
+
+  [partial("moves the Mac to a session or one of its turns; an agent is refused")]
+  command reveal(session: SessionId, turn: Count?) by user {}
+  [partial("answers the session so many rows below or above in the sidebar; moves nothing itself")]
+  command step(by: Count) by user {}
+  [partial("selects the session on the Mac")]
+  command select(session: SessionId) by user {}
+  [partial("answers the row with this number, 1 to 9, in the sidebar; moves nothing itself")]
+  command jump(n: Count) by user {}
+  [partial("answers what the user looked at before; refused when that session is closed or gone")]
+  command last() by user {}
+  [partial("answers the next session, run or card that needs the user, oldest need first; refused with none")]
+  command needs(by: Count) by user {}
+  [partial("a plugin replaces all entries that it decides for Needs you; they are kept in memory only")]
+  [partial("an entry that names its question draws that question only on the page of its plugin, not in the"
+      "chat")]
+  command needs_set(home: PluginId, entries: Document?) by plugin {
+    reject own_entries_only if caller.plugin != home
+  }
+  [partial("per workspace: needs you, running, failed and the last activity")]
+  command activity() by user, plugin {}
+  [partial("search of titles and of what was said; an agent gets no night session and no aside of another")]
+  command search(workspace: WorkspaceId, query: Text): Listed by user, agent {}
+  [partial("the next page of sessions that are older than the sidebar shows")]
+  command sessions_older(before: Text?, limit: Count?) by user {}
+  [partial("reads, and with a value sets, whether a new session starts in AFK mode")]
+  command afk_default(on: Flag?) by user {}
+  [partial("the models an agent offers for a new session")]
+  command models(agent: Agents.AgentKind?, root: FolderPath?) by user, agent {}
+  [partial("the folders where a new session can start")]
+  command places(query: Text?, agent: Agents.AgentKind?) by user {}
+  [partial("answers the prompt experiments, and with both inputs switches one on or off")]
+  command prompt_arms(experiment: Text?, on: Flag?) by user {}
+  [partial("answers the models of the model experiment, and with a list sets them")]
+  command model_arms(arms: list of Text?) by user {}
+  [partial("answers whether the agent is installed and signed in; with `check` it looks again")]
+  command setup(check: Flag?) by user {}
+  [partial("opens the page or starts the repair that the setup check shows; refused when it shows none")]
+  command setup_fix() by user {}
+  [partial("the Claude Code hooks that Clubmate installs for itself, for the page of the Hooks plugin")]
+  command builtin_hooks() by plugin {
+    reject hooks_only if caller.plugin != PluginId("hooks")
+  }
+
+  call "agents.{command}"
+}

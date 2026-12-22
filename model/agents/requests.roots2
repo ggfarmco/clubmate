@@ -1,0 +1,170 @@
+type RequestId "permission-N or elicitation-N, one for each session": identifier like Text
+
+[partial("sign in again, quizzes and ask docs; a tool call that a gate holds is in Gates")]
+module Requests "what an agent asks while it works: a permission, or a question to the user" in plugins {
+  code at "plugins/agents"
+  docs at "docs/agents.md"
+
+  value RequestState: pending | answered | cancelled
+  value RequestKind: permission | question
+  value Action: accept | decline | cancel
+  value RequestRef { session: SessionId; request: RequestId }
+  value Waiting { request: RequestId?; kind: RequestKind?; text: Text?; options: list of Text }
+
+  record Request "a permission or a question the agent waits on" {
+    id: RequestRef [key]
+    session: SessionId = id.session
+    state: RequestState
+    kind: RequestKind
+    text: Text
+    options: list of Text
+    only_user: Flag [default no] "no agent may answer it: a Tool call gate marked it, or it is about a secret"
+    secret: Flag [default no] "Secrets asks, not the agent, and gets the answer"
+    parent: SessionId?
+    for_parent: Flag [default no] "the parent session answers it, not the user"
+    at: Time
+  }
+
+  port AgentRun "the agent's process, over ACP" [within 10 seconds, once] {
+    reply(session: SessionId, request: RequestId, option: Text): done [not undone]
+    respond(session: SessionId, request: RequestId, action: Action, answers: Document?): done [not undone]
+  }
+
+  command permission(session: SessionId, request: RequestId, option: Text) by user, agent, plugin {
+    let as_user = caller.session = none
+      and (caller.plugin = none or caller.plugin in (PluginId("remote"), PluginId("voice")))
+    reject not_descendant if caller.session = none and not as_user
+    ask Agents.must_be_below(session)
+    let key = RequestRef(session = session, request = request)
+    reject unknown_request unless a Request of key exists
+    let r = Request of key
+    reject unknown_request unless r is pending and r.kind = permission
+    reject only_the_user if r.only_user and not as_user
+    reject unknown_option unless option in r.options
+    [inherited("the voice may only refuse a secret")]
+    reject only_the_card if r.secret and caller.plugin = PluginId("voice") and option != "deny"
+    r becomes answered
+    if r.secret {
+      ask SecretCards.answered(SecretAskId(request),
+        if option = "deny" then deny else if option = "session" then for_session else once,
+        if caller.plugin = PluginId("remote") then "phone" else "mac")
+    } else {
+      ask AgentRun.reply(session, request, option) { no answer { change nothing } }
+    }
+    do settle(session, request)
+  }
+
+  [partial("an answer that is missing or does not fit the form is refused; the user can also have the"
+      "question asked again, or in an ask doc")]
+  command elicitation(session: SessionId, request: RequestId, action: Action, answers: Document?)
+      by user, agent, plugin {
+    ask Agents.facts(session) { done(card) goes on }
+    [decided by owner("the Factory may answer a question of a card session that it started")]
+    reject not_descendant if caller.session = none and caller.plugin != none
+      and caller.plugin not in (PluginId("remote"), PluginId("voice"))
+      and (card = none or caller.plugin != PluginId("factory"))
+    ask Agents.must_be_below(session)
+    let key = RequestRef(session = session, request = request)
+    reject unknown_request unless a Request of key exists
+    let r = Request of key
+    reject unknown_request unless r is pending and r.kind = question
+    r becomes answered
+    ask AgentRun.respond(session, request, action, answers) { no answer { change nothing } }
+    do settle(session, request)
+  }
+
+  command asked(
+    session: SessionId, request: RequestId, kind: RequestKind, text: Text, options: list of Text,
+    only_user: Flag [default no], link: Flag [default no] "the question opens a page and is no form",
+    secret: Flag [default no]
+  ) "the agent's process: it needs a permission or an answer" {
+    ask Agents.facts(session) { done(night, plain, parent, parent_open, run) goes on }
+    [decided by owner("a night session asks nobody: permissions are refused, questions declined")]
+    if night {
+      do refuse(session, request, kind)
+    } else if no Request of RequestRef(session = session, request = request) exists {
+      create r: Request in pending {
+        id = RequestRef(session = session, request = request)
+        kind = kind
+        text = text
+        options = options
+        only_user = only_user
+        secret = secret
+        parent = parent
+        for_parent = parent_open and plain and not only_user and not link
+          and (kind = question or run = none)
+        at = now
+      }
+      let for_user = any(q in Request: q.session = session and q.state = pending and not q.for_parent)
+      ask Agents.waiting(session, not for_user)
+      ask Turns.waits(session, not for_user, if kind = permission then "permission" else "question")
+    }
+  }
+
+  command withdrawn(session: SessionId, request: RequestId) "the agent's process: it takes the request back" {
+    let r = Request of RequestRef(session = session, request = request)
+    if r != none and r.state = pending {
+      r becomes cancelled
+      ask SecretCards.went(SecretAskId(request)) if r.secret
+      do settle(session, request)
+    }
+  }
+
+  command waiting_for(session: SessionId): Waiting
+      "the voice plugin: what the session waits for, if it does" {
+    let r = first(q in Request: q.session = session and q.state = pending)
+    if r = none { return options = () } else {
+      return request = r.id.request, kind = r.kind, text = r.text, options = r.options
+    }
+  }
+
+  command cancel_all(session: SessionId) "Turns: the turn is stopped, or the session goes" {
+    for each r in Request where r.session = session and state = pending {
+      r becomes cancelled
+      ask SecretCards.went(SecretAskId(r.id.request)) if r.secret
+      do settle(session, r.id.request)
+    }
+  }
+
+  command forget(session: SessionId) "Turns: the session is deleted" {
+    for each r in Request where r.session = session { remove Request of r.id }
+  }
+
+  block settle(session: SessionId, request: RequestId) {
+    let more = any(r in Request: r.session = session and r.state = pending)
+    ask Agents.answered(session, request, more)
+  }
+
+  block refuse(session: SessionId, request: RequestId, kind: RequestKind) {
+    if kind = permission {
+      ask AgentRun.reply(session, request, "reject") { no answer { change nothing } }
+    } else {
+      ask AgentRun.respond(session, request, decline) { no answer { change nothing } }
+    }
+  }
+
+  block to_user(r: Request) "it is the user's now" {
+    set r.for_parent = no
+    ask Agents.waiting(r.session, no)
+    ask Turns.users_now(r.session, "permission") if r.kind = permission
+  }
+
+  policy parent_first {
+    [decided by owner("the parent has 3 minutes for a child's permission, then the user is asked")]
+    whenever a Request where request is pending and request.for_parent and request.kind = permission
+        and request.at + 3 minutes <= now { do to_user(request) }
+    [inherited("after a handoff of the parent the new session answers")]
+    whenever Agents.agents.changed(workspace, session, what, state) happens {
+      if state = closed or what = deleted {
+        for each r in Request where request.parent = session and state = pending and for_parent {
+          ask Agents.facts(r.session) { done(now_under = parent, parent_open) goes on }
+          if parent_open { set r.parent = now_under } else { do to_user(r) }
+        }
+      }
+    }
+  }
+
+  call "agents.{command}"
+  storage requests stores Request
+  storage request_options stores Request.options
+}

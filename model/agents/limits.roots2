@@ -1,0 +1,202 @@
+[partial("each session's share of a window and the past weeks' rates, from the cost the agent reports")]
+[partial("a night: it reads the day's transcripts in a sandbox, writes lessons and a morning report")]
+module Limits "the usage limits of the providers, waiting for a reset, and work at night" in plugins {
+  code at "plugins/agents"
+  docs at "docs/agents.md" section "Self-improvement"
+
+  value WindowName: five_hour | seven_day
+  value WindowStatus: allowed | allowed_warning | rejected
+  value Continued { continued: Count }
+  value Waits { waits: Flag }
+
+  record Window "one usage window of the account, as an agent last reported it" {
+    name: WindowName [key]
+    used: Percent
+    resets_at: Time
+    status: WindowStatus
+    updated_at: Time
+  }
+
+  record Account [one] {
+    id: Text? "another account empties the windows"
+  }
+
+  record Wait "a session that stopped at the limit and goes on after the reset" {
+    session: SessionId [key]
+    workspace: WorkspaceId
+    at: Time "the reset and a margin of 90 seconds"
+    attempts: Count [default 1] "in a row"
+    fired: Flag [default no] "it was told to go on; the next good turn drops the wait"
+    job: CronJobId? "the cron job that calls limit_resume"
+  }
+
+  record Night [one] {
+    last_run: Time?
+  }
+
+  port Clock "the local time of the Mac" [within 1 second, once] {
+    night_window(): inside(since: Time) | outside [inherited("from 04:00 to 08:00")]
+  }
+
+  port ResetText "what the agent's error says of the limit" [unbounded, once] {
+    [inherited("the time that the error names, else the last reset of the full windows")]
+    reset_of(error: Text): at(when: Time) | no_limit
+  }
+
+  port Self "the store of what agents changed in their own rules" [unbounded, once] {
+    enabled(): on | off
+    improve(): done | failed(why: Text) [not undone]
+  }
+
+  [partial("answers the account, its windows, the alert and each session's share")]
+  command usage() by user, agent, plugin {}
+
+  command observed(
+    account: Text,
+    name: WindowName,
+    used: Percent,
+    resets_at: Time,
+    status: WindowStatus
+  ) "the agent's process reports its limit" {
+    if Account.id != none and Account.id != account {
+      for each w in Window { remove Window of w.name }
+    }
+    set Account.id = account
+    if a Window of name exists {
+      set (Window of name).used = used
+      set (Window of name).resets_at = resets_at
+      set (Window of name).status = status
+      set (Window of name).updated_at = now
+    } else {
+      create w: Window { name = name; used = used; resets_at = resets_at; status = status; updated_at = now }
+    }
+  }
+
+  command turn_ended(session: SessionId, error: Text?): Waits "Turns: does it go on after a reset" {
+    if error != none {
+      ask ResetText.reset_of(error) {
+        at(when) { do wait_for(session, when) }
+        no_limit { do stop_waiting(session) }
+      }
+    } else {
+      do stop_waiting(session)
+    }
+    return waits = any(w in Wait: w.session = session and not w.fired)
+  }
+
+  command turn_began(session: SessionId) "Turns: who goes on earlier waits no more" {
+    [inherited("its cron job stays and finds nobody")]
+    remove Wait of session if a Wait of session exists and not (Wait of session).fired
+  }
+
+  command limit_resume(workspace: WorkspaceId, at: Text?): Continued by user, agent, plugin {
+    let due = each(w in Wait where wait.workspace = workspace and not wait.fired
+      and wait.at <= now + 5 seconds: w.session)
+    do go_on(due)
+    return continued = count(w in Wait: w.session in due and w.fired)
+  }
+
+  command limit_cancel(session: SessionId) by user {
+    do stop_waiting(session)
+  }
+
+  [partial("refused while a night runs; it answers before the night is over")]
+  command night_run() by user {
+    do run_night()
+  }
+
+  [partial("tests only: starts a night session by hand")]
+  command night_spawn(dir: Text, kind: Text) by user {}
+
+  block wait_for(session: SessionId, reset: Time) "after 3 waits in a row it gives up" {
+    let before = if a Wait of session exists
+      and (Wait of session).fired then (Wait of session).attempts else 0
+    do stop_waiting(session)
+    ask Agents.facts(session) { done(workspace, night) goes on }
+    if before < 3 and not night and no Wait of session exists {
+      create w: Wait {
+        session = session
+        workspace = workspace
+        at = reset + 90 seconds
+        attempts = before + 1
+      }
+      do schedule(w) if w.at > now + 5 seconds
+    }
+  }
+
+  block schedule(w: Wait) "sessions of one workspace that wait for one time share a job" {
+    let same = first(o in Wait: o.workspace = w.workspace and o.at = w.at and o.job != none)
+    if same != none {
+      set w.job = same.job
+    } else {
+      ask Cron.add(w.workspace, "Continue sessions after the usage limit", CommandId("agents.limit-resume"),
+          at = w.at, owner = "none") [within 10 seconds, once] {
+        done(id) { set w.job = id }
+        no answer { remove Wait of w.session }
+      }
+    }
+  }
+
+  block go_on(due: list of SessionId)
+      "only who still stands at the failure; for the others the wait is over" {
+    for each session in due {
+      ask Agents.facts(session) { done(failed) goes on }
+      if failed {
+        set (Wait of session).fired = yes if a Wait of session exists
+        ask Turns.tell(session,
+          "[Clubmate] Your usage limit has reset. Continue the task from where you stopped.")
+      } else {
+        remove Wait of session if a Wait of session exists
+      }
+    }
+  }
+
+  block stop_waiting(session: SessionId) {
+    if a Wait of session exists {
+      let w = Wait of session
+      let shared = any(o in Wait: o.session != session and o.job = w.job and not o.fired)
+      if w.job != none and not w.fired and not shared {
+        ask Cron.delete(w.workspace, w.job) [within 10 seconds, once] { no answer { change nothing } }
+      }
+      remove Wait of session
+    }
+  }
+
+  block run_night() "one at a time, only when self-improvement is on" {
+    ask Self.enabled() {
+      on goes on
+      off { reject self_off }
+    }
+    set Night.last_run = now
+    ask Self.improve() [within 60 minutes, once] { done, failed, no answer { change nothing } }
+  }
+
+  policy resume {
+    [inherited("its time was over when the turn failed, or passed while Clubmate was off")]
+    whenever a Wait where not wait.fired and wait.job = none and wait.at <= now + 5 seconds {
+      do go_on(each(w in Wait where session = wait.session: w.session))
+    }
+    whenever AgentsPlugin starts {
+      do go_on(each(w in Wait where not fired and wait.at <= now + 5 seconds: w.session))
+      let no_job = each(w in Wait where not fired and job = none and wait.at > now + 5 seconds: w.session)
+      for each session in no_job { do schedule(Wait of session) if a Wait of session exists }
+    }
+  }
+
+  policy nightly {
+    [decided by owner("the night starts at 04:00 and may start late, until 08:00, once a night")]
+    every 1 minutes {
+      ask Clock.night_window() {
+        inside(since) goes on
+        outside, no answer { change nothing }
+      }
+      do run_night() if Night.last_run = none or Night.last_run < since
+    }
+  }
+
+  call "agents.{command}"
+  storage windows stores Window
+  storage account stores Account
+  storage waits stores Wait
+  storage night stores Night
+}

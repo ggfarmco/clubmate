@@ -1,0 +1,245 @@
+[partial("the words and badges of the list and of the exited page, the bell's dot, the idle time")]
+[partial("the list's New goes to the new one; Close and Restart act on the selected one, Restart only if it"
+    "ended")]
+[partial("the activities and the `terminals.instances` topic that the app's lists are drawn from")]
+module Terminals "the terminals the user opens in a workspace, each with an id that lasts" in plugins {
+  code at "plugins/terminals"
+  tests at "plugins/terminals/terminals_test.go", "plugins/terminals/offer_test.go"
+  docs at "docs/sdui-protocol.md"
+
+  value Created { session: TerminalId; id: TerminalId; offered: Flag "an agent got a card for it" }
+  value Busy { busy: Flag; process: Text "the newest process under the shell, empty when none" }
+  value Instance {
+    id: TerminalId
+    title: Name
+    root: FolderPath?
+    session: TerminalId
+    exited: Flag
+    lastUsed: Time?
+    byAgent: Flag
+    knownAs: SecretCallerId? "sent as `caller`"
+  }
+  value Instances { list: list of Instance }
+
+  record Terminal "keeps its id and title when it is restarted; its session is new each time" {
+    session: TerminalId [key]
+    id: TerminalId "the session it started with"
+    workspace: WorkspaceId
+    title: Name
+    root: FolderPath? "the worktree or folder that holds its directory"
+    directory: FolderPath?
+    last_used: Time? "when the user last had it on screen; none for one an agent made"
+    by_agent: Flag [default no]
+    known_as: SecretCallerId? "`tc_…` for the user's own: what runs in it may use secrets as the user"
+    opener: SessionId? "or as the agent session that opened it; with neither it gets no secret"
+    running: Flag [default yes] "a shell that ends stays in the list until the user acts"
+  }
+
+  record Selection "the terminal that the list shows" {
+    workspace: WorkspaceId [key]
+    session: TerminalId
+  }
+
+  port Names "what a new terminal is called and where it belongs" [unbounded, once] {
+    [inherited("no title: `Terminal N`; the root is the git root or a deeper workspace folder")]
+    describe(workspace: WorkspaceId, title: Name?, directory: FolderPath?): as(name: Name, root: FolderPath?)
+  }
+
+  port Screen "the Mac window; `came_on` is yes when the terminal was not on screen before" {
+    show(workspace: WorkspaceId, session: TerminalId): done [not undone]
+    [inherited("a pane, a view behind another and the terminal with the keys all count")]
+    came_on(onScreen: list of Text, session: TerminalId): yes | no
+  }
+
+  port Tree "the process tree of a session" {
+    newest_under_shell(session: TerminalId): found(process: Text) | nothing
+  }
+
+  command new(
+    workspace: WorkspaceId,
+    cwd: FolderPath?,
+    root: FolderPath? "the directory when `cwd` is absent",
+    command: list of Text [min 0] "run in place of the login shell",
+    title: Name?,
+    quiet: Flag [default no] "start it off screen: a plugin's, for an agent with no session"
+  ): Created by user, agent, plugin {
+    reject user_only if count(command) > 0 and caller.session != none
+    let off_screen = quiet or caller.session != none
+    let dir = if cwd != none then cwd else root
+    ask Names.describe(workspace, title, dir) { as(name, belongs) goes on }
+    ask Sessions.create(workspace, command) [within 15 seconds, once] {
+      done(shell) goes on
+      no answer { reject internal }
+    }
+    if no Terminal of shell exists {
+      create t: Terminal {
+        session = shell
+        id = shell
+        workspace = workspace
+        title = name
+        directory = dir
+        root = belongs
+        last_used = if off_screen then none else now
+        by_agent = off_screen
+        known_as = if off_screen then none else new SecretCallerId
+        opener = if off_screen then caller.session else none
+      }
+    }
+    do give_token(Terminal of shell)
+    do bring(workspace, shell) if not off_screen
+    if off_screen and caller.session != none { do offer(caller.session) }
+    return session = shell, id = shell, offered = caller.session != none
+  }
+
+  [decided by owner("a session that is not there is no error")]
+  command close(workspace: WorkspaceId, sessionId: TerminalId? "a session or a terminal's id") by user,
+      agent {
+    let t = first(x in Terminal: x.workspace = workspace and (x.session = sessionId or x.id = sessionId))
+    if t != none {
+      do end(t)
+      do forget(t)
+    }
+  }
+
+  [partial("of a running one it also answers the command that runs in front of its shell")]
+  command instances(workspace: WorkspaceId): Instances by user {
+    return list = each(t in Terminal where t.workspace = workspace: Instance(id = t.id, title = t.title,
+      root = t.root, session = t.session, exited = not t.running, lastUsed = t.last_used,
+      byAgent = t.by_agent, knownAs = t.known_as))
+  }
+
+  command restart(workspace: WorkspaceId, id: TerminalId) "a new login shell, also if it runs" by user {
+    let old = first(x in Terminal: x.workspace = workspace and (x.session = id or x.id = id))
+    reject unknown_terminal if old = none
+    do replace(old)
+  }
+
+  command rename(workspace: WorkspaceId, id: TerminalId, title: Name) by user {
+    let t = first(x in Terminal: x.workspace = workspace and (x.session = id or x.id = id))
+    reject unknown_terminal if t = none
+    set t.title = title
+  }
+
+  command choose(workspace: WorkspaceId, session: TerminalId) "a row of the list" by user {
+    do select(workspace, session)
+  }
+
+  command busy(workspace: WorkspaceId, sessionId: TerminalId?): Busy by user, agent {
+    let t = first(x in Terminal: x.workspace = workspace and (x.session = sessionId or x.id = sessionId))
+    if t = none or not t.running {
+      return busy = no, process = ""
+    } else {
+      ask Tree.newest_under_shell(t.session) [unbounded, once] {
+        found(process) { return busy = yes, process = process }
+        nothing { return busy = no, process = "" }
+      }
+    }
+  }
+
+  [inherited("in the code the token is asked first and goes into the environment of the new shell")]
+  block give_token(t: Terminal) "without an answer the terminal runs with no secrets" {
+    let session_of = t.opener
+    if t.known_as != none {
+      ask SecretAccess.caller_token(t.workspace, terminal, t.known_as, none) [within 2 seconds, once] {
+        done, no answer { change nothing }
+      }
+    } else if session_of != none {
+      ask SecretAccess.caller_token(t.workspace, agent, SecretCallerId(session_of),
+          session_of) [within 2 seconds, once] {
+        done, no answer { change nothing }
+      }
+    }
+  }
+
+  block bring(workspace: WorkspaceId, session: TerminalId) "the user asked, so the Mac goes there" {
+    do select(workspace, session)
+    ask Screen.show(workspace, session) [unbounded, once]
+  }
+
+  block select(workspace: WorkspaceId, session: TerminalId) {
+    remove Selection of workspace if a Selection of workspace exists
+    create s: Selection { workspace = workspace; session = session }
+  }
+
+  block offer(session: SessionId) "the terminal runs even when the card fails" {
+    ask OpenItems.offer(session, "terminal_new", "Show the terminal") [within 15 seconds, once] {
+      done { change nothing }
+      no answer { reject internal with "the terminal runs, but its offer failed" }
+    }
+  }
+
+  block end(t: Terminal) {
+    if t.running {
+      ask Sessions.kill(t.session) [within 15 seconds, once] {
+        done { change nothing }
+        no answer { reject internal }
+      }
+    }
+    ask Sessions.remove(t.session) [within 15 seconds, once] {
+      done { change nothing }
+      no answer { reject internal }
+    }
+  }
+
+  block replace(old: Terminal) "the new shell takes its id, title and place in the list" {
+    let was_selected = any(x in Selection: x.workspace = old.workspace and x.session = old.session)
+    ask Sessions.create(old.workspace, ()) [within 15 seconds, once] {
+      done(shell) goes on
+      no answer { reject internal }
+    }
+    if no Terminal of shell exists {
+      create t: Terminal {
+        session = shell
+        id = old.id
+        workspace = old.workspace
+        title = old.title
+        root = old.root
+        directory = old.directory
+        last_used = old.last_used
+        by_agent = old.by_agent
+        known_as = old.known_as
+        opener = old.opener
+      }
+    }
+    do give_token(Terminal of shell)
+    do select(old.workspace, shell) if was_selected
+    do end(old)
+    remove Terminal of old.session
+  }
+
+  block forget(t: Terminal) "the next in the list is selected in place of a selected one" {
+    let workspace = t.workspace
+    let was_selected = any(x in Selection: x.workspace = workspace and x.session = t.session)
+    remove Terminal of t.session
+    let next = first(x in Terminal: x.workspace = workspace)
+    if was_selected and next != none {
+      do select(workspace, next.session)
+    } else if was_selected { remove Selection of workspace if a Selection of workspace exists }
+  }
+
+  policy follow "what the user looks at and what ends" {
+    whenever Sessions.session.exited(id) happens {
+      if a Terminal of id exists { set (Terminal of id).running = no }
+    }
+    whenever Sessions.session.removed(id) happens {
+      if a Terminal of id exists { do forget(Terminal of id) }
+    }
+    whenever Ui.ui.screen(workspace, onScreen) happens {
+      for each t in Terminal where t.workspace = workspace {
+        ask Screen.came_on(onScreen, t.session) [unbounded, once] {
+          yes { set t.last_used = now }
+          no { change nothing }
+        }
+      }
+    }
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each t in Terminal where t.workspace = workspace { remove Terminal of t.session }
+      remove Selection of workspace if a Selection of workspace exists
+    }
+  }
+
+  call "terminals.{command}"
+  call "ui.event terminals select" -> choose
+  storage terminals stores Terminal
+  storage selection stores Selection
+}

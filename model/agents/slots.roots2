@@ -1,0 +1,400 @@
+type SlotKindId "a kind of heavy command: 1 or more of a-z, 0-9 and -": identifier like Text
+type SlotRequestId "sr_ for a Bash call, tl_ for a run of git_test, and 16 hex digits": identifier like Text
+type SlotHolderId "the request and the kind of a slot in use": identifier like Text
+type ToolCallId "a tool call, as the agent names it": identifier like Text
+type SlotPattern "a regular expression, tried on the whole Bash command": identifier like Text
+
+[partial("the words and the minutes that the Mac and the phone show of a wait, and why it waits")]
+[partial("the hook in each agent session that asks before a Bash call; a new setting rewrites it, and slots"
+    "turned on give it to the sessions that run")]
+[partial("the step of a gate's graph that takes a `test` slot the way git_test does")]
+[partial("a stored line that cannot be read at the start: nothing is granted until it can")]
+module Slots "how many heavy commands of agents run at once" in plugins {
+  code at "plugins/agents/slots.go", "plugins/agents/slots_host.go", "plugins/agents/testslot.go"
+  tests at "plugins/agents/slots_test.go"
+  docs at "docs/agents.md" section "Resource slots"
+
+  setting test_run: list of SlotKindId "what one run of the land test needs: `test`"
+
+  value Counted: processes | simulators
+  value AnswerState: none_needed | granted | wait | denied
+
+  value Answer {
+    state: AnswerState
+    request: SlotRequestId?
+    kind: SlotKindId?
+    place: Count? "1 is next in line"
+    text: Text? "for the agent: why it is denied, and who holds the slots"
+  }
+  value TestSlot { request: SlotRequestId? }
+
+  value KindSetup "a limit of 0 is not checked" {
+    id: SlotKindId
+    label: Text
+    max: Count
+    cpu: Percent "no new slot while the Mac's CPU is above it"
+    memory: Count "no new slot below so many free GB"
+    settle: Count "seconds from one slot to the next"
+    counted: Counted "with `simulators`, the booted ones count if they are more than the holders"
+    patterns: list of SlotPattern
+  }
+  value Setup { enabled: Flag; max_wait: Count "seconds"; kinds: list of KindSetup [unique by id] }
+
+  value Need "what a command asks for" {
+    kinds: list of SlotKindId "in the same order for every command, so two never wait for each other"
+    simulator: Text? "the one it boots"
+  }
+  value Asker { session: SessionId?; call: ToolCallId?; agent_since: Time? }
+  value Use { session: SessionId?; call: ToolCallId?; task: Text?; process: ProcessId? }
+  value Line { kind: SlotKindId; in_use: Count; max: Count; holders: list of SlotHolderId; waiting: Count }
+  value Lines { enabled: Flag; max_wait: Count; cpu: Percent; memory: Count; kinds: list of Line }
+
+  record Settings [one] {
+    enabled: Flag [default yes]
+    max_wait: Count [default 480] "the seconds a Bash call waits at most"
+    changed: Flag [default no] "the user set something once; until then the kinds are the defaults"
+  }
+
+  record Kind {
+    id: SlotKindId [key]
+    setup: KindSetup
+    last_grant: Time?
+    held: Count = count(h in Holder: h.kind = id)
+    booted: Count = if setup.counted = simulators then Mac.agent_simulators else 0
+    in_use: Count = if booted > held then booted else held
+    settled: Flag = last_grant = none or last_grant + setup.settle * 1 second <= now
+    calm: Flag = (setup.cpu = 0 or Mac.cpu <= setup.cpu) and (setup.memory = 0 or Mac.memory >= setup.memory)
+    first_is_free: Flag = in_use = 0 "whatever the load of the Mac"
+    free: Flag = first_is_free or in_use < setup.max and calm and settled
+  }
+
+  record Waiter "a request in the line of the first kind it still needs" {
+    id: SlotRequestId [key]
+    needs: list of SlotKindId
+    kind: SlotKindId? = first(k in needs: yes)
+    session: SessionId? "none: a test run"
+    call: ToolCallId?
+    label: Text "the command, cut to 120 characters, or what runs the tests"
+    simulator: Text?
+    agent_since: Time? "when the agent it joined under started"
+    since: Time
+    in_line_since: Time "its place; a request goes to the end of the line of its next kind"
+    asked_at: Time "its hook asks again and again"
+  }
+
+  record Dropped "it stood in line before the plugin started again" { id: SlotRequestId [key] }
+
+  record Holder {
+    id: SlotHolderId [key]
+    request: SlotRequestId
+    kind: SlotKindId
+    session: SessionId?
+    call: ToolCallId?
+    label: Text
+    task: Text? "the background task the command went on as"
+    process: ProcessId? "the slot is free again when it ends"
+    since: Time
+  }
+
+  record Mac "as last read" [one] {
+    cpu: Percent [default 0] "the average of 10 seconds"
+    memory: Count [default 0] "free GB"
+    simulators: list of Text "the booted ones, also the user's"
+    agent_simulators: Count [default 0] "those that agents made; only they count"
+  }
+
+  port Machine "macOS, and the processes of the agents" [unbounded, once] {
+    load(): read(cpu: Percent, memory: Count, simulators: list of Text, agent_simulators: Count)
+    needs(command: Text): needs(what: Need)
+    default_kinds(): listed(kinds: list of KindSetup)
+    patterns(kinds: list of KindSetup): readable | broken
+    agent(session: SessionId): runs(since: Time) | none
+    [inherited("over: its call, background task, turn, session, agent or process ended")]
+    still(use: Use): on | over
+    shell(session: SessionId, command: Text): found(process: ProcessId) | not_seen
+  }
+
+  [inherited("a call stays open up to 20 seconds for a slot, and the hook then asks again")]
+  [decided by owner("the command is never rewritten, so the user's own allow and deny rules still read it")]
+  command slot_acquire(
+    call: ToolCallId?,
+    command: Text,
+    cwd: Text?,
+    request: SlotRequestId? "from the last answer"
+  ): Answer "before each Bash call of an agent" by agent {
+    if caller.session = none {
+      return state = none_needed
+    } else if not Settings.enabled {
+      return state = if request = none then none_needed else granted, request = request
+    } else if request != none and a Waiter of request exists {
+      do ask_again(Waiter of request)
+    } else if request != none and any(h in Holder: h.request = request) {
+      return state = granted, request = request
+    } else if request != none and a Dropped of request exists {
+      remove Dropped of request
+      return state = denied, request = request, text = "asked before the agent restarted: run it again"
+    } else {
+      do ask_first(if request = none then new SlotRequestId else request, caller.session, call, command)
+    }
+  }
+
+  command slots(): Lines by user, agent {
+    return enabled = Settings.enabled, max_wait = Settings.max_wait, cpu = Mac.cpu, memory = Mac.memory,
+      kinds = each(k in Kind: Line(kind = k.id, in_use = k.in_use, max = k.setup.max,
+        holders = each(h in Holder where kind = k.id: h.id), waiting = count(w in Waiter: w.kind = k.id)))
+  }
+
+  command slot_release(id: Holder) "a slot whose count is stuck; its process runs on" by user {
+    remove Holder of id.id
+    do grant()
+  }
+
+  [partial("the first call answers only when it has the slot; here it answers at once and waits in line")]
+  [partial("a request from before the last start of the plugin is refused")]
+  command test_slot(
+    request: SlotRequestId? "none in the first call",
+    label: Text [default ""],
+    pid: ProcessId? "ties the slot to the process that runs the tests",
+    release: Flag [default no]
+  ): TestSlot "for one run of the repo's land test" by plugin {
+    reject git_only if caller.plugin != PluginId("git")
+    if request = none {
+      let id = new SlotRequestId
+      if Settings.enabled {
+        do join(id, Need(kinds = test_run), Asker(), label)
+      }
+      do grant()
+      return request = id
+    } else if release {
+      do leave(request)
+      do grant()
+    } else {
+      for each h in Holder where holder.request = request { set h.process = pid }
+    }
+  }
+
+  command slot_config(
+    enabled: Flag?,
+    maxWait: Count? "seconds",
+    kinds: list of KindSetup? "replaces the list",
+    reset: SlotKindId? "back to its defaults: `test` or `sim`"
+  ): Setup "with no input it only answers" by user, agent {
+    let changes = enabled != none or maxWait != none or kinds != none or reset != none
+    reject only_the_user if changes and caller.session != none
+    reject invalid if maxWait != none and (maxWait < 60 or maxWait > 3600)
+    set Settings.enabled = enabled if enabled != none
+    set Settings.max_wait = maxWait if maxWait != none
+    set Settings.changed = yes if changes
+    if kinds != none { do replace(kinds) }
+    if reset != none { do put_back(reset) }
+    if not Settings.enabled { for each w in Waiter { remove Waiter of w.id } }
+    do grant()
+    return enabled = Settings.enabled, max_wait = Settings.max_wait, kinds = each(k in Kind: k.setup)
+  }
+
+  command call_ended(
+    session: SessionId,
+    call: ToolCallId,
+    task: Text? "it goes on in the background"
+  ) "the agent's process: a tool call completed or failed" {
+    for each h in Holder where h.session = session and holder.call = call and holder.task = none {
+      if task != none { set h.task = task } else { remove Holder of h.id }
+    }
+    do grant()
+  }
+
+  block ask_first(id: SlotRequestId, session: SessionId, call: ToolCallId?, command: Text) {
+    ask Machine.needs(command) {
+      needs(what) goes on
+    }
+    if count(what.kinds) = 0 {
+      return state = none_needed
+    } else {
+      ask Machine.agent(session) {
+        runs(since) { do join(id, what, Asker(session = session, call = call, agent_since = since), command) }
+        none { do join(id, what, Asker(session = session, call = call), command) }
+      }
+      do grant()
+      do reply(id)
+    }
+  }
+
+  block ask_again(w: Waiter) {
+    let id = w.id
+    set w.asked_at = now
+    if w.session != none {
+      ask Machine.agent(w.session) {
+        runs(since) {
+          if w.agent_since != none and w.agent_since != since {
+            do leave(id)
+            return state = denied, request = id, text = "asked before the agent restarted: run it again"
+          }
+        }
+        none { change nothing }
+      }
+    }
+    do grant()
+    do reply(id)
+  }
+
+  block reply(id: SlotRequestId) {
+    let w = Waiter of id
+    if w = none {
+      return state = granted, request = id
+    } else if w.since + Settings.max_wait * 1 second <= now {
+      let kind = w.kind
+      do leave(id)
+      return state = denied, request = id, kind = kind, text = "no slot in time: run it again later"
+    } else {
+      return state = wait, request = id, kind = w.kind,
+        place = count(o in Waiter: o.kind != none and o.kind = w.kind and o.in_line_since <= w.in_line_since)
+    }
+  }
+
+  block join(id: SlotRequestId, what: Need, asker: Asker, label: Text) {
+    remove Waiter of id if a Waiter of id exists
+    create w: Waiter {
+      id = id
+      needs = what.kinds
+      session = asker.session
+      call = asker.call
+      label = label
+      simulator = what.simulator
+      agent_since = asker.agent_since
+      since = now
+      in_line_since = now
+      asked_at = now
+    }
+  }
+
+  block leave(request: SlotRequestId) "with the slots it already has" {
+    remove Waiter of request if a Waiter of request exists
+    for each h in Holder where holder.request = request { remove Holder of h.id }
+  }
+
+  block grant() "each line moves on in its order while its kind is free" {
+    if Settings.enabled {
+      for each k in Kind {
+        for each w in (Waiter where kind = k.id) sorted by in_line_since { do pass(k, w) }
+      }
+      for each w in Waiter where count(waiter.needs) = 0 { remove Waiter of w.id }
+    }
+  }
+
+  block pass(k: Kind, w: Waiter) {
+    if w.simulator != none and w.simulator in Mac.simulators and k.setup.counted = simulators {
+      do next(w, k.id)
+    } else if k.free {
+      if w.session = none {
+        do hold(k, w)
+      } else {
+        [inherited("a waiter whose agent is gone or new keeps its place and is passed over")]
+        ask Machine.agent(w.session) {
+          runs(since) { do hold(k, w) if w.agent_since = none or w.agent_since = since }
+          none { change nothing }
+        }
+      }
+    }
+  }
+
+  block hold(k: Kind, w: Waiter) {
+    create h: Holder {
+      id = new SlotHolderId
+      request = w.id
+      kind = k.id
+      session = w.session
+      call = w.call
+      label = w.label
+      since = now
+    }
+    set k.last_grant = now
+    do next(w, k.id)
+  }
+
+  block next(w: Waiter, kind: SlotKindId) "it holds this one while it waits for the next" {
+    remove kind from w.needs
+    set w.in_line_since = now
+  }
+
+  block replace(kinds: list of KindSetup) {
+    reject invalid if any(k in kinds: k.max = 0 or k.cpu > 100)
+    ask Machine.patterns(kinds) {
+      readable goes on
+      broken { reject invalid }
+    }
+    for each k in Kind where not any(s in kinds: s.id = kind.id) {
+      for each w in Waiter where k.id in waiter.needs { do next(w, k.id) }
+      remove Kind of k.id
+    }
+    for each s in kinds { do put(s) }
+  }
+
+  block put_back(kind: SlotKindId) {
+    ask Machine.default_kinds() {
+      listed(kinds) goes on
+    }
+    reject no_defaults unless any(s in kinds: s.id = kind)
+    for each s in kinds { do put(s) if s.id = kind }
+  }
+
+  block put(s: KindSetup) {
+    if a Kind of s.id exists {
+      set (Kind of s.id).setup = s
+    } else {
+      create k: Kind { id = s.id; setup = s }
+    }
+  }
+
+  policy keep "a slot never outlives what it was given for" {
+    whenever AgentsPlugin starts {
+      if not Settings.changed {
+        ask Machine.default_kinds() { listed(kinds) { for each s in kinds { do put(s) } } }
+      }
+      for each w in Waiter {
+        if no Dropped of w.id exists { create d: Dropped { id = w.id } }
+        remove Waiter of w.id
+      }
+      for each h in Holder where session = none and process = none { remove Holder of h.id }
+    }
+    every 2 seconds {
+      ask Machine.load() {
+        read(cpu, memory, simulators, agent_simulators) {
+          set Mac.cpu = cpu
+          set Mac.memory = memory
+          set Mac.simulators = simulators
+          set Mac.agent_simulators = agent_simulators
+        }
+      }
+      for each h in Holder where process = none and session != none { do find_process(h, h.session) }
+      for each h in Holder {
+        ask Machine.still(Use(session = h.session, call = h.call, task = h.task, process = h.process)) {
+          on { change nothing }
+          over { remove Holder of h.id }
+        }
+      }
+      let silent = Waiter where waiter.session != none and waiter.asked_at + 45 seconds < now
+      for each w in silent {
+        for each h in Holder where request = w.id { remove Holder of h.id }
+        remove Waiter of w.id
+      }
+      do grant()
+    }
+  }
+
+  block find_process(h: Holder, session: SessionId) {
+    ask Machine.shell(session, h.label) {
+      found(process) { set h.process = process }
+      not_seen { change nothing }
+    }
+  }
+
+  call "agents.{command}"
+  storage config stores Settings
+  storage kinds stores Kind
+  storage waiters stores Waiter
+  storage waiter_needs stores Waiter.needs
+  storage holders stores Holder
+  memory dropped stores Dropped
+  memory mac stores Mac
+  memory simulators stores Mac.simulators
+}

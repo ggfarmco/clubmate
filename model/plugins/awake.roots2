@@ -1,0 +1,177 @@
+type AwakeHoldId "ah_ and 16 hex digits": identifier like Text
+type ProcessId "a process of this Mac": identifier {
+  in Go: int64
+  in Json: number [inherited("process ids stay far below 2^53")]
+}
+
+[partial("the lid: with `lid` on, a held laptop stays awake with its lid closed, on battery down to 10 %")]
+[partial("a guard process gives the lid back to macOS a minute after the plugin has died")]
+[partial("`awake.changed` carries the answer of `state`, and is not sent when that is the same as before")]
+[partial("a change of the power source is seen at once, not only at the next look")]
+[partial("the words of the status bar, the menu and the phone's picker, which `state` also answers")]
+module Awake "keeps the Mac from sleeping: the user's one choice, and the holds agents ask for" in plugins {
+  code at "plugins/awake"
+  docs at "docs/awake.md"
+
+  value Mode: off | timed | agents | on
+
+  record Choice "what the user chose; a new choice replaces it" [one] {
+    mode: Mode [default off]
+    hours: Count [default 1] "the last number of hours used"
+    until: Time? "while `timed`"
+  }
+
+  record Settings [one] {
+    battery: Flag [default no] "`agents` holds on battery too"
+    display: Flag [default no] "the screen stays on too"
+    lid: Flag [default no]
+  }
+
+  record Hold "what an agent asked for; Turn Off never ends it" {
+    id: AwakeHoldId [key]
+    reason: Text
+    until: Time
+    process: ProcessId? "the hold ends with it"
+    session: SessionId? "the hold ends with it"
+    workspace: WorkspaceId
+  }
+
+  record Working "how many agents of a workspace work or wait for the user, as last read" {
+    workspace: WorkspaceId [key]
+    count: Count
+  }
+
+  record State [one] {
+    on_battery: Flag [default no] "as last read"
+    working: Count = sum(w in Working: w.count)
+    by_agents: Flag = Choice.mode = agents and working > 0 and (not on_battery or Settings.battery)
+    awake: Flag = Choice.mode in (timed, on) or by_agents or count(h in Hold: yes) > 0
+    armed: Flag = Choice.mode = agents and not by_agents "chosen, and holds nothing yet"
+  }
+
+  event awake.changed {}
+
+  port Power "macOS: power assertions, the power source, processes" {
+    [inherited("macOS drops the hold when the plugin stops; a start takes it again from what is stored")]
+    hold(display: Flag): done [not undone]
+    free(): done [not undone]
+    source(): battery | mains
+    alive(process: ProcessId): running | gone
+  }
+
+  port Roster "the sessions of a workspace, as the agents plugin lists them" {
+    look(workspace: WorkspaceId): seen(working: Count, open: list of SessionId) | silent
+  }
+
+  command state(): State by user, agent {}
+
+  command set(mode: Mode, hours: Count [default 0]): State by user {
+    reject invalid if mode = timed and hours not in (1, 2, 4, 8, 24)
+    set Choice.mode = mode
+    set Choice.hours = hours if mode = timed
+    set Choice.until = if mode = timed then now + hours * 1 hour else none
+    do apply()
+  }
+
+  command on(): State by user { do choose(on) }
+  command agents(): State by user { do choose(agents) }
+  command off(): State by user { do choose(off) }
+  command toggle(): State by user { do choose(if Choice.mode = off then on else off) }
+
+  command settings_set(battery: Flag?, display: Flag?, lid: Flag?): State by user {
+    set Settings.battery = battery if battery != none
+    set Settings.display = display if display != none
+    set Settings.lid = lid if lid != none
+    do apply()
+  }
+
+  command hold(workspace: WorkspaceId, reason: Text [max 80], minutes: Minutes [default 60],
+      pid: ProcessId?): Hold by user, agent {
+    reject invalid if reason = ""
+    let asked = if minutes = 0 then 60 else minutes
+    if pid != none {
+      ask Power.alive(pid) [unbounded, once] {
+        running { change nothing }
+        gone { reject invalid }
+      }
+    }
+    create hold: Hold {
+      id = new AwakeHoldId
+      reason = reason
+      until = now + (if asked > 720 then 720 else asked) * 1 minute
+      process = pid
+      session = caller.session
+      workspace = workspace
+    }
+    do apply()
+  }
+
+  command release(workspace: WorkspaceId, hold: Hold) "any hold of the workspace, not only one's own" by user,
+      agent {
+    reject not_found if hold.workspace != workspace
+    remove Hold of hold.id
+    do apply()
+  }
+
+  block choose(mode: Mode) {
+    set Choice.mode = mode
+    set Choice.until = none
+    do apply()
+  }
+
+  block apply() "the Mac follows what is stored" {
+    if State.awake {
+      ask Power.hold(Settings.display) [unbounded, once]
+    } else { ask Power.free() [unbounded, once] }
+    emit awake.changed()
+  }
+
+  block look() "the power, the time and the processes" {
+    ask Power.source() [unbounded, once] {
+      battery { set State.on_battery = yes }
+      mains { set State.on_battery = no }
+    }
+    if Choice.until != none and Choice.until <= now { do choose(off) }
+    for each id in each(h in Hold where until <= now: h.id) { remove Hold of id }
+    for each id in each(h in Hold where process != none: h.id) {
+      if a Hold of id exists and (Hold of id).process != none {
+        ask Power.alive((Hold of id).process) [unbounded, once] {
+          running { change nothing }
+          gone { remove Hold of id }
+        }
+      }
+    }
+    do apply()
+  }
+
+  block read(workspace: WorkspaceId) "who works there now; the holds of closed sessions end" {
+    remove Working of workspace if a Working of workspace exists
+    ask Roster.look(workspace) [within 15 seconds, once] {
+      seen(working, open) {
+        create w: Working { workspace = workspace; count = working }
+        for each id in each(h in Hold where hold.workspace = workspace and session != none
+            and not (session in open): h.id) { remove Hold of id }
+      }
+      silent, no answer { change nothing }
+    }
+    do apply()
+  }
+
+  [partial("every workspace is read at the start, when the agents plugin starts, and each minute in `agents`")]
+  policy ends "nothing outlives its time, its process, its session or its workspace" {
+    every 5 seconds { do look() }
+    whenever Agents.agents.changed(workspace) happens { do read(workspace) }
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each id in each(h in Hold where hold.workspace = workspace: h.id) { remove Hold of id }
+      remove Working of workspace if a Working of workspace exists
+      do apply()
+    }
+  }
+
+  call "awake.{command}"
+  storage choice stores Choice
+  storage settings stores Settings
+  storage holds stores Hold
+  memory working stores Working
+  memory mac stores State
+}

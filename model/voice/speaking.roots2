@@ -1,0 +1,286 @@
+[partial("while it works: the agent's own interim words, at most once in 45 s, and a line by the tool after"
+    "20 s")]
+[partial("the words of each prompt to Haiku, how markdown is taken out, and the speed of speech")]
+[partial("the last 4 speeches are kept, so a client can still read one that was replaced")]
+module Speaking "the mouth of the voice mode: what is said aloud, and what stops it" in plugins {
+  code at "plugins/voice/speech.go", "plugins/voice/speaker.go", "plugins/voice/barge.go",
+    "plugins/voice/ack.go", "plugins/voice/conversation.go"
+  docs at "docs/voice.md" section "Live mode"
+
+  value Chunk { pcm: Text; next: Count; done: Flag }
+  value Playing { speech: SpeechId?; hold: Flag }
+  value Waits { waits: Flag }
+  value Echo { echo: Flag "it was the speech itself, not the user" }
+  value Line { text: Text; then_listen: Flag }
+
+  record Speech "one thing to say" {
+    id: SpeechId [key]
+    text: Text
+    then_listen: Flag
+    played_ms: Count [default 0] "how far the client had played it"
+    began_at: Time?
+  }
+
+  record Aloud "a restart forgets it" [one] {
+    speech: SpeechId? "what is said now"
+    held_at: Time? "a voice is heard over it, so it is paused"
+    over_ms: Count [default 0] "how long that voice is"
+    kept: Line? "said when the user comes back to Clubmate"
+    by_voice: Flag [default no] "the last prompt went out by voice"
+  }
+
+  record LastTurn "the last turn of the session that was told; stored" [one] {
+    turn: Count [default 0]
+    waits: Flag [default no] "it waits on a permission or a question"
+  }
+
+  port Speaker "the local model, or the ElevenLabs voice picked" [unbounded, once] {
+    speak(speech: SpeechId, text: Text): started | failed(why: Text) [not undone]
+    read(speech: SpeechId, offset: Count): audio(pcm: Text, next: Count, done: Flag) | failed(why: Text)
+    stop(speech: SpeechId): done [not undone]
+  }
+
+  port Writer "Claude Haiku, a warm process for each use" {
+    summary(reply: Text): said(text: Text) | failed
+    acknowledge(phrase: Text): said(text: Text) | nothing_to_say | failed
+  }
+
+  port Reply "the text of a reply, with no markdown" [unbounded, once] {
+    [inherited("no `lead` when the first paragraph has code, a link, a list or over 450 characters")]
+    lead(reply: Text): lead(text: Text) | no_lead
+    ending(reply: Text): last_paragraph(text: Text "at most 300 characters")
+  }
+
+  command speech(speech: Speech, offset: Count [default 0]): Chunk by user, plugin {
+    ask Conversation.from_owner(caller.plugin != none)
+    set speech.began_at = now if speech.began_at = none and offset = 0
+    ask Speaker.read(speech.id, offset) {
+      audio(pcm, next, done) { return pcm = pcm, next = next, done = done }
+      failed(why) {
+        ask Conversation.failed(why) if Aloud.speech = speech.id
+        return pcm = "", next = offset, done = yes
+      }
+    }
+  }
+
+  command spoken(speech: Speech, stopped: Flag [default no], positionMs: Count?, held: Flag [default no])
+      "it was played to its end, stopped, or paused" by user, plugin {
+    ask Conversation.from_owner(caller.plugin != none)
+    set speech.played_ms = positionMs if positionMs != none
+    if Aloud.speech = speech.id and not held {
+      if stopped { do silence() } else { do clear() }
+      ask Conversation.speech_over(speech.then_listen or stopped)
+    }
+  }
+
+  command aloud(): Playing "Conversation" { return speech = Aloud.speech, hold = Aloud.held_at != none }
+
+  command waits(): Waits "Listening" { return waits = LastTurn.waits }
+
+  command say(text: Text, then_listen: Flag) "Listening" { do say_now(text, then_listen) }
+
+  command stop() "Conversation, Listening" { do silence() }
+
+  command keep() "Conversation: Clubmate is not the active app any more" {
+    let playing = Speech of Aloud.speech
+    set Aloud.kept = Line(text = playing.text, then_listen = playing.then_listen) if playing != none
+    do silence()
+  }
+
+  command say_kept() "Conversation: Clubmate is the active app again" {
+    let kept = Aloud.kept
+    set Aloud.kept = none
+    if kept != none { do say_now(kept.text, kept.then_listen) }
+  }
+
+  command drop_kept() "Conversation" { set Aloud.kept = none }
+
+  command go_on_speaking() "Conversation: the user is muted, so no voice is over the speech" { do unhold() }
+
+  command start_over() "Conversation: the mode is turned off" {
+    do silence()
+    set Aloud.kept = none
+    set Aloud.by_voice = no
+    set LastTurn.turn = 0
+    set LastTurn.waits = no
+  }
+
+  command voice_over(ms: Count, stops: Flag "the words are a phrase that stops speech"): Echo
+      "Listening: a voice is heard; over a speech it pauses it, and stops it if it goes on" {
+    let playing = Speech of Aloud.speech
+    ask Conversation.conversation() { done(seen) goes on }
+    if playing = none or seen.state != speaking {
+      return echo = no
+    } else if stops {
+      do interrupt()
+      return echo = no
+    } else if seen.may_echo and playing.began_at != none and playing.began_at + 1 second > now {
+      return echo = yes [decided by owner("the first second of a speech on speakers may be its own echo")]
+    } else {
+      set Aloud.held_at = now if Aloud.held_at = none
+      set Aloud.over_ms = Aloud.over_ms + ms
+      [inherited("two words of the text so far stop it too")]
+      if Aloud.over_ms >= 500 or seen.may_echo and Aloud.over_ms >= 400 {
+        do interrupt()
+      } else {
+        ask Conversation.changed()
+      }
+      return echo = no
+    }
+  }
+
+  command acknowledge(phrase: Text) "Listening: one sentence of what the agent will now do" {
+    [inherited("Haiku starts on the phrase as it was heard, while the phrase is still tidied")]
+    set Aloud.by_voice = yes
+    ask VoiceSettings.current() { done(work_speech) goes on }
+    ask Conversation.conversation() { done(before = seen) goes on }
+    if work_speech = says and not (before.quiet or before.call_quiet) {
+      ask Writer.acknowledge(phrase) [within 2500 milliseconds, once] {
+        said(text) { do say_if_free(text, before.sent) }
+        nothing_to_say { change nothing }
+        failed, no answer { do say_if_free("On it.", before.sent) }
+      }
+    }
+  }
+
+  block say_if_free(text: Text, sent: Count) "dropped when the agent has answered or the user speaks again" {
+    ask Conversation.conversation() { done(seen) goes on }
+    ask Listening.talking() { done(talks) goes on }
+    if seen.sent = sent and seen.working and not talks and not seen.paused
+        and seen.state in (waiting, listening) {
+      do say_now(text, no)
+    }
+  }
+
+  block tell(text: Text, then_listen: Flag)
+      "what a turn ended with; kept while Clubmate is not the active app" {
+    ask Conversation.conversation() { done(seen) goes on }
+    if seen.paused {
+      set Aloud.kept = Line(text = text, then_listen = then_listen)
+    } else {
+      do say_now(text, then_listen)
+    }
+  }
+
+  block say_now(text: Text, then_listen: Flag) "in the place of what is said now" {
+    ask Conversation.conversation() { done(seen) goes on }
+    if seen.quiet or seen.call_quiet {
+      ask Conversation.listens_now(no) if then_listen
+    } else {
+      do silence()
+      create s: Speech { id = new SpeechId; text = text; then_listen = then_listen }
+      set Aloud.speech = s.id
+      ask Speaker.speak(s.id, text) {
+        started { ask Conversation.speaks() }
+        failed(why) { ask Conversation.speaks(why) }
+      }
+    }
+  }
+
+  block silence() {
+    let playing = Aloud.speech
+    if playing != none { ask Speaker.stop(playing) }
+    do clear()
+  }
+
+  block interrupt() "the user speaks now" {
+    do silence()
+    ask Conversation.speech_over(yes)
+  }
+
+  block clear() {
+    set Aloud.speech = none
+    do unhold()
+  }
+
+  block unhold() {
+    set Aloud.held_at = none
+    set Aloud.over_ms = 0
+  }
+
+  block tell_turn(session: SessionId, waits: Flag, finished: Flag, reply: Text) {
+    ask Conversation.conversation() { done(seen) goes on }
+    let silent = seen.quiet or seen.call_quiet
+    if waits and silent or finished and silent {
+      ask Conversation.listens_now(yes) unless seen.paused
+    } else if waits {
+      do tell_question(session, reply)
+    } else if (finished or Aloud.by_voice) and not silent {
+      do tell_reply(reply)
+    } else {
+      ask Conversation.ring()
+    }
+  }
+
+  block tell_question(session: SessionId, reply: Text)
+      "never summarised; its options follow with their numbers" {
+    ask Requests.waiting_for(session) [within 15 seconds, once] {
+      done(text) goes on
+      no answer { do tell_ending(reply) }
+    }
+    if text != none { do tell(text, yes) } else { do tell_ending(reply) }
+  }
+
+  block tell_ending(reply: Text) {
+    ask Reply.ending(reply) { last_paragraph(text) { do tell(text, yes) } }
+  }
+
+  block tell_reply(reply: Text) "its first paragraph to a user who spoke, else a summary" {
+    let by_voice = Aloud.by_voice
+    set Aloud.by_voice = no
+    ask Reply.lead(reply) {
+      lead(text) { if by_voice { do tell(text, yes) } else { do summarise(reply) } }
+      no_lead { do summarise(reply) }
+    }
+  }
+
+  block summarise(reply: Text) {
+    ask Writer.summary(reply) [within 4 seconds, once] {
+      said(text) { do tell(text, yes) }
+      failed, no answer { do tell_ending(reply) }
+    }
+  }
+
+  policy turns "a turn that ended is told once" {
+    [inherited("the same question of a turn that waits is not told again")]
+    whenever Turns.agents.turn(workspace, session, turn, state, finished, reply, stopped) happens {
+      ask Conversation.conversation() { done(seen) goes on }
+      let told = turn < LastTurn.turn or turn = LastTurn.turn and not LastTurn.waits
+      if seen.session = session and seen.workspace = workspace and not told {
+        ask Listening.talking() { done(talks) goes on }
+        set LastTurn.turn = turn
+        set LastTurn.waits = (state = running)
+        if not stopped and not talks and seen.state != sending {
+          do tell_turn(session, (state = running), finished, reply)
+        }
+        ask Conversation.turn_told(state != running and not finished and not stopped)
+      }
+    }
+  }
+
+  policy progress {
+    whenever Turns.agents.progress(workspace, session, turn) happens {
+      ask Conversation.conversation() { done(seen) goes on }
+      let over = turn < LastTurn.turn or turn = LastTurn.turn and not LastTurn.waits
+      if seen.session = session and seen.workspace = workspace and not over and not seen.working {
+        ask Listening.talking() { done(talks) goes on }
+        ask Conversation.agent_began(talks)
+      }
+    }
+  }
+
+  policy goes_on "a cough or 'ага' over a speech: 2 seconds later it goes on from the same place" {
+    every 100 milliseconds {
+      if Aloud.held_at != none and Aloud.held_at + 2 seconds <= now {
+        do unhold()
+        ask Listening.forget_words()
+        ask Conversation.changed()
+      }
+    }
+  }
+
+  call "voice.{command}"
+  storage voice_last_turn "in the entry of the mode" stores LastTurn
+  memory voice_speeches stores Speech
+  memory voice_aloud stores Aloud
+}

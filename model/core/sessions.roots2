@@ -1,239 +1,131 @@
-module Sessions "terminal sessions: each runs under a clubmate-session host process of its own,"
-    "which outlives the core" {
-  core {
-    code at "internal/session", "internal/core/service.go", "internal/rpc/methods_core.go"
-    tests at "internal/session/manager_test.go", "internal/session/io_test.go",
-      "internal/core/events_test.go", "internal/rpc/rpc_test.go"
-    docs at "docs/sdui-protocol.md" section "RPC methods"
+[partial("session.list; the title, the command, the process ids and the exit code of a session")]
+[partial("the environment a session starts with, and its folder: the first one unless one is sent")]
+module Sessions "terminal sessions: each has a host process of its own, which outlives the core" in core {
+  code at "internal/session", "internal/core/service.go", "internal/rpc/methods_core.go"
+  tests at "internal/session/manager_test.go", "internal/session/io_test.go",
+    "internal/core/events_test.go", "internal/rpc/rpc_test.go"
+  docs at "docs/sdui-protocol.md" section "RPC methods"
 
-    value SessionState: running | exited | lost
-    value Typed { queued: Flag }
-    value Screen {
-      text: Text
-      altScreen: Flag
+  value SessionState: running | exited | lost
+  value Typed { queued: Flag "the program does not read yet and gets the text later" }
+  value Screen { text: Text; altScreen: Flag "a full-screen program: it has no text to show" }
+
+  record Session {
+    id: TerminalId [key]
+    workspace: WorkspaceId
+    owner: PluginId? "the plugin whose pipe asked for it; none for a client"
+    state: SessionState "`lost`: the host died before it wrote an exit code"
+    announced: Flag [default no] "session.exited was sent, or was not due"
+  }
+
+  event session.created { id: TerminalId }
+  event session.exited {
+    id: TerminalId
+    workspace: WorkspaceId
+    owner: PluginId?
+    state: SessionState
+  }
+  event session.killed { id: TerminalId }
+  event session.removed { id: TerminalId }
+
+  [partial("`end`: SIGTERM to all its processes, also to what an ended session left, SIGKILL 3 seconds later")]
+  port Host "the host process of a session, detached from the core and reached over its own socket" {
+    start(session: TerminalId, command: list of Text): running | ended | failed [not undone]
+    type(session: TerminalId, text: Text, enter: Flag): typed | queued | gone [not undone]
+    snapshot(session: TerminalId, bytes: Count, raw: Flag): shown(text: Text) | alternate | gone
+    end(session: TerminalId): exited | lost | still_running [not undone]
+  }
+
+  [partial("while its workspace is being deleted it is `internal`: 'the workspace is being removed'")]
+  [inherited("with no command it is the user's login shell; an agent always gets that")]
+  [inherited("a host that needs more than 3 seconds may still come up, as a session that nobody was told of")]
+  command create(workspaceId: WorkspaceId, command: list of Text): Session by client, plugin {
+    ask Workspaces.require(workspaceId)
+    create s: Session in running { id = new TerminalId; workspace = workspaceId; owner = caller.plugin }
+    ask Host.start(s.id, command) [within 3 seconds, once] {
+      running { change nothing }
+      ended { s becomes exited }
+      failed, no answer { reject internal with "session host did not start" }
     }
+    emit session.created(id = s.id)
+  }
 
-    record Session {
-      partial: title, command, cwd, the process ids, startedAt, exitCode, outputAt and bellAt, all
-        written by the host into sessions/<id>.json and answered by `get`
-        (pkg/contract/session.go:13-32); session.list, which any connection may ask and which
-        answers the sessions of a workspace, of an owner or all, oldest first
-        (internal/session/manager.go:139-168); the environment a session starts with (`env`,
-        `unsetEnv`, `pathAppend`) and its `cwd`, which is the workspace's first folder, or the home
-        directory when it has none, unless one is sent (internal/core/service.go:278-282, :550-559);
-        session.created carries the whole session under `session` and session.exited its `exitCode`
-        too (pkg/contract/event.go:40-50): the model names the id
-      id: SessionId, key
-      workspace: WorkspaceId
-      owner: PluginId, optional
-      inherited: the owner is the plugin whose pipe asked for the session, never a field of the
-        call; a client's session has none (internal/rpc/methods_core.go:197, manager.go:55)
-      state: SessionState
-      inherited: no file holds the state: a session with an exit code is `exited`, one whose host
-        process lives is `running`, any other is `lost` (manager.go:319-346)
-      announced: Flag, default no
-    }
+  command get(session: Session): Session by client, plugin {}
 
-    event session.created { id: SessionId }
-    event session.exited {
-      open: no file under docs/ says what session.created, session.exited or session.killed carry:
-        docs/triggers.md § Filter names session.killed, as an event that names no workspace, and
-        nothing names the other two; docs/sdui-protocol.md § Bus topics lists the core's events
-        without them, and names session.removed only under § Revisions. The model follows the code
-        (internal/core/service.go:290, :314, :332, :353)
-      id: SessionId
-      workspace: WorkspaceId
-      owner: PluginId, optional
-      state: SessionState
-    }
-    event session.killed { id: SessionId }
-    event session.removed { id: SessionId }
+  command kill(session: Session) "one that ended already: ends what it left behind, and tells again"
+      by client, plugin {
+    do stop(session)
+    emit session.killed(id = session.id)
+  }
 
-    port Host "a session's host process, started detached from the core and spoken to over its own"
-        "socket" {
-      start(session: SessionId, command: list of Text): running | ended | failed, not undone
-      inherited: `ended` is a program that was over before the host could be reached
-        (manager.go:286-305)
-      type(session: SessionId, text: Text, enter: Flag): typed | queued | gone, not undone
-      inherited: the text goes first and Enter 50 milliseconds later, as a key of its own; `queued`
-        is a host that has all of it and had not closed 2 seconds later, since its program is not
-        reading: it types it once the program reads, and sending it again would type it twice
-        (internal/session/io.go:19-22, :88-107)
-      snapshot(session: SessionId, bytes: Count, raw: Flag): shown(text: Text) | alternate | gone
-      end(session: SessionId): exited | lost | still_running, not undone
-      inherited: every process of the session gets SIGTERM and, 3 seconds later, SIGKILL; a session
-        still running 5 seconds after that is `still_running` (service.go:24-28, :318-334, :487-508)
-    }
-
-    method create by client, plugin {
-      takes {
-        workspaceId: WorkspaceId
-        command: list of Text
-        inherited: an empty command stands for the user's login shell: `$SHELL -l`, read from the
-          core's environment, or `/bin/zsh -l` when $SHELL is unset or names no executable file
-          (internal/core/service.go:283-285, internal/shellenv/shellenv.go:32-42). The core's own
-          command session.create ("Start a login-shell session") declares the args cwd and title
-          only, so an agent, who may send no other arg, always gets that shell
-          (internal/rpc/primitives.go:81-91, :249-260)
-      }
-      returns Session
-      ask Workspaces.require(workspaceId)   // @ internal/core/service.go:273-277
-      create s: Session in running { id = new SessionId; workspace = workspaceId; owner = caller.plugin }
-      // @ internal/session/manager.go:31, :277-297
-      ask Host.start(s.id, command) within 3 seconds, once {
-        running { change nothing }
-        ended { s becomes exited }
-        failed { reject internal with "session host did not start" }
-        no answer { reject internal with "session host did not start" }
-      }
-      emit session.created(id = s.id)
-    }
-
-    method get by client, plugin {
-      takes {
-        session: Session
-      }
-      returns Session
-      change nothing
-    }
-
-    method kill by client, plugin {
-      takes {
-        session: Session
-      }
-      if session is running {
-        ask Host.end(session.id) within 8 seconds, once {
-          exited { session becomes exited }
-          lost { session becomes lost }
-          // @ internal/core/service.go:503-504, internal/rpc/errors.go:164
-          still_running { reject session_running }
-          no answer { reject session_running }
-        }
-      }
-      emit session.killed(id = session.id)   // @ internal/core/service.go:332
-      inherited: killing a session that already ended is accepted and publishes session.killed
-        again; `watch` below still announces a killed session as exited (service.go:318-334,
-        :346-359)
-    }
-
-    method send by client, plugin {
-      takes {
-        session: Session
-        text: Text
-        enter: Flag, default no
-      }
-      returns Typed
-      // @ internal/session/io.go:152-154, internal/rpc/errors.go:145
-      reject not_found unless session is running
-      // @ internal/session/io.go:22, :53-60
-      ask Host.type(session.id, text, enter) within 10 seconds, once {
-        typed { return queued = no }
-        queued { return queued = yes }
-        gone { reject not_found }
-        // @ internal/session/io.go:29, :78-86
-        no answer { reject internal with "session busy: its program is not reading input; part of the text may have been typed" }
-        inherited: this refusal has no code of its own and goes out as `internal`
-          (errors.go:141-190)
-      }
-    }
-
-    method read by client, plugin {
-      takes {
-        session: Session
-        bytes: Count, default 0, at most 262144
-        inherited: 0 stands for 16384: the answer is the last `bytes` bytes of the session's output
-          (io.go:16-17, :110-113)
-        raw: Flag, default no
-        inherited: without `raw` the text is shown as a terminal shows each line, escape sequences
-          left out (internal/session/plain.go)
-      }
-      returns Screen
-      reject not_found unless session is running
-      // @ internal/session/io.go:23, :119-144
-      ask Host.snapshot(session.id, bytes, raw) within 2 seconds, once {
-        shown(text) { return text = text, altScreen = no }
-        alternate { return text = "", altScreen = yes }
-        gone { reject not_found }
-        // @ internal/session/io.go:28, errors.go:146
-        no answer { reject not_found with "session host cannot be read; restart the session" }
-      }
-    }
-
-    method remove by client, plugin {
-      takes {
-        session: Session
-      }
-      reject session_running if session is running   // @ internal/session/manager.go:221-223
-      do drop(session)
-    }
-
-    block drop(session: Session) {
-      let gone = session.id
-      remove Session of gone   // @ internal/session/manager.go:224-228
-      emit session.removed(id = gone)   // @ internal/core/service.go:314
-    }
-
-    method clear "a workspace is being deleted and its sessions have stopped" {
-      takes {
-        workspace: WorkspaceId
-      }
-      for each s in Session where workspace = workspace {
-        emit session.removed(id = s.id)
-        remove Session of s.id
-      }   // @ internal/core/service.go:254-265
-    }
-
-    method ended "a session's program ended and its host wrote the exit code" by os {
-      takes {
-        session: Session
-      }
-      when session is running { session becomes exited }
-      otherwise { ignore }
-    }
-
-    method orphaned "a session's host process died before it wrote an exit code" by os {
-      takes {
-        session: Session
-      }
-      when session is running { session becomes lost }
-      otherwise { ignore }
-    }
-
-    policy watch {
-      whenever Core starts {
-        open: the core first looks 2 seconds after it starts, not when it starts, so a session that
-          ends in those 2 seconds is never announced either (service.go:350-352, :366,
-          cmd/clubmate-core/main.go:35, :177); a start rule runs before anything else
-        for each s in Session { set s.announced = not (s is running) }
-        inherited: what was announced is kept in memory only: a session that ended while the core
-          was down is never announced
-      }
-      every 2 seconds {
-        // @ internal/core/service.go:336-368
-        for each s in Session where session.announced = no and not (session is running) {
-          set s.announced = yes
-          emit session.exited(id = s.id, workspace = s.workspace, owner = s.owner, state = s.state)
-        }
-      }
-    }
-
-    call "session.create" -> create
-    call "session.get" -> get { session from body "id" }
-    call "session.kill" -> kill { session from body "id" }
-    call "session.send" -> send { session from body "id" }
-    call "session.read" -> read { session from body "id" }
-    call "session.remove" -> remove { session from body "id" }
-
-    file sessions "sessions/<id>.json in the state dir, written by each host" stores Session {
-      id: SessionId, key
-      workspace: WorkspaceId
-      owner: PluginId, optional
-      state: SessionState
-    }
-
-    memory announcements stores Session {
-      id: SessionId, key
-      announced: Flag
+  command send(session: Session, text: Text, enter: Flag [default no]): Typed by client, plugin {
+    reject not_found unless session is running
+    ask Host.type(session.id, text, enter) [within 10 seconds, once] {
+      typed { return queued = no }
+      queued { return queued = yes }
+      gone { reject not_found }
+      no answer { reject internal with "session busy: part of the text may have been typed" }
     }
   }
+
+  command read(session: Session, bytes: Count [default 0, max 262144] "0 stands for 16384",
+      raw: Flag [default no] "with the escape sequences"): Screen by client, plugin {
+    reject not_found unless session is running
+    ask Host.snapshot(session.id, bytes, raw) [within 2 seconds, once] {
+      shown(text) { return text = text, altScreen = no }
+      alternate { return text = "", altScreen = yes }
+      gone { reject not_found }
+      no answer { reject not_found with "session host cannot be read; restart the session" }
+    }
+  }
+
+  command remove(session: Session) by client, plugin {
+    reject session_running if session is running
+    let gone = session.id
+    remove Session of gone
+    emit session.removed(id = gone)
+  }
+
+  command clear(workspace: WorkspaceId) "a workspace is being deleted" {
+    for each s in Session where s.workspace = workspace {
+      do stop(s)
+      emit session.removed(id = s.id)
+      remove Session of s.id
+    }
+  }
+
+  block stop(s: Session) {
+    ask Host.end(s.id) [within 8 seconds, once] {
+      exited { s becomes exited if s is running }
+      lost { s becomes lost if s is running }
+      still_running, no answer { reject session_running }
+    }
+  }
+
+  command ended(session: Session) "its program ended and the host wrote the exit code" by os {
+    session becomes exited if session is running
+  }
+
+  command orphaned(session: Session) "its host process died with no exit code" by os {
+    session becomes lost if session is running
+  }
+
+  policy watch "each end is told once; one that came while the core was down is never told" {
+    whenever Core starts { for each s in Session { set s.announced = not (s is running) } }
+    every 2 seconds {
+      for each s in Session where announced = no and not (session is running) {
+        set s.announced = yes
+        emit session.exited(id = s.id, workspace = s.workspace, owner = s.owner, state = s.state)
+      }
+    }
+  }
+
+  call "session.{command}"
+  call "session.get" -> get { session from body "id" }
+  call "session.kill" -> kill { session from body "id" }
+  call "session.send" -> send { session from body "id" }
+  call "session.read" -> read { session from body "id" }
+  call "session.remove" -> remove { session from body "id" }
+  file sessions "sessions/<id>.json, written by each host" stores Session
+  memory announcements stores Session
 }

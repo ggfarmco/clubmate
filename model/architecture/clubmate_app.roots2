@@ -1,0 +1,42 @@
+architecture clubmate_app "one core process, the plugin processes it starts, and the apps on its socket" {
+  layer core
+  layer plugins
+  layer clients
+
+  may use: plugins -> core
+  may use: clients -> core
+  may use: clients -> plugins
+
+  kind value in core, plugins, clients is value
+  kind record in core, plugins, clients is class
+  kind event in core, plugins, clients is event
+  kind port in core, plugins, clients is port
+
+  kind command in core, plugins, clients is action
+  kind policy in core, plugins, clients is reaction
+
+  kind call in core, plugins, clients is entry
+  kind view in core, plugins, clients is entry
+  kind key in core, plugins, clients is entry
+
+  kind table in core, plugins, clients is store
+  kind storage in plugins is store
+  kind file in core, plugins, clients is store
+  kind memory in core, plugins, clients is store
+  kind log in core is stream
+
+  kind hub is process
+  kind plugin is process
+  kind host is process
+  kind app is process
+  kind relay is process
+
+  relation hosts: from hub, plugin, host, app, relay to module
+  relation runs: from hub, plugin, host, app, relay to policy
+  relation calls: from outside to command
+  relation listens: from outside to log
+
+  rule own_storage: a table is used only by its own module
+
+  freedom internals in every kind "private names, algorithms, locks and data structures inside one element"
+}

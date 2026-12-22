@@ -1,0 +1,88 @@
+[partial("the tree the section draws: groups, columns, sort, filter, folded rows, CPU and memory history")]
+[partial("the group `Clubmate core`: the core's own processes are shown and never killed")]
+[partial("while the core's own group is selected, both kills do nothing")]
+[partial("a selected group that is gone is dropped at the next look, each second while the page is on screen")]
+[partial("Reveal in Finder of the selected process's program")]
+module ProcessList "the process tree of a workspace, and how the user kills what is left over" in plugins {
+  code at "plugins/processes"
+  tests at "plugins/processes/kill_test.go", "plugins/processes/state_test.go",
+    "plugins/processes/processes_test.go"
+  docs at "docs/sdui-protocol.md"
+
+  record Choice "what the user set for a workspace in the Processes view" {
+    workspace: WorkspaceId [key]
+    selected: GroupId? "one session or root; none is all of them"
+    auto_kill: Flag [default no] "kill orphans every 10 seconds, the view open or not"
+  }
+
+  event processes.killed { workspace: WorkspaceId; pids: list of ProcessId }
+
+  port Walk "a walk down a process tree" {
+    below(all: list of Processes.Member, process: ProcessId): found(pids: list of ProcessId) | gone
+  }
+
+  [decided by owner("it takes the orphans of the selected session only, when one is selected")]
+  command kill_orphans(workspace: WorkspaceId) by user, agent {
+    do ensure(workspace)
+    ask Processes.kill((), (Choice of workspace).selected, workspace, yes) [within 15 seconds, once] {
+      done { change nothing }
+      no answer { reject internal }
+    }
+  }
+
+  command kill_selected(workspace: WorkspaceId, process: ProcessId) "with all its children" by user {
+    do ensure(workspace)
+    ask Processes.tree(workspace, (Choice of workspace).selected) [within 15 seconds, once] {
+      done(all) goes on
+      no answer { reject internal }
+    }
+    ask Walk.below(all, process) [unbounded, once] {
+      found(pids) goes on
+      gone { change nothing }
+    }
+    ask Processes.kill(pids, (Choice of workspace).selected, workspace, no) [within 15 seconds, once] {
+      done { change nothing }
+      no answer { reject internal }
+    }
+  }
+
+  command choose_session(workspace: WorkspaceId, group: GroupId?) by user {
+    do ensure(workspace)
+    set (Choice of workspace).selected = group
+  }
+
+  command auto_kill_set(workspace: WorkspaceId, on: Flag) by user {
+    do ensure(workspace)
+    set (Choice of workspace).auto_kill = on
+  }
+
+  block ensure(workspace: WorkspaceId) {
+    if no Choice of workspace exists {
+      create c: Choice { workspace = workspace }
+    }
+  }
+
+  block sweep(workspace: WorkspaceId) "what auto-kill takes: the orphans of every session" {
+    ask Processes.kill((), none, workspace, yes) [within 15 seconds, once] {
+      done(killed) {
+        if count(killed) > 0 { emit processes.killed(workspace = workspace, pids = killed) }
+      }
+      no answer { change nothing }
+    }
+  }
+
+  policy follows "auto-kill, and nothing kept of a deleted workspace" {
+    every 10 seconds {
+      for each w in each(c in Choice where auto_kill = yes: c.workspace) { do sweep(w) }
+    }
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      remove Choice of workspace if a Choice of workspace exists
+    }
+  }
+
+  call "processes.{command}"
+  call "ui.event processes kill" -> kill_selected
+  call "ui.event processes select" -> choose_session
+  call "ui.event processes autokill" -> auto_kill_set
+  storage choices stores Choice
+}

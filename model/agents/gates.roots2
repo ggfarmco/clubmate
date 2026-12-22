@@ -1,0 +1,400 @@
+type GateId "gt_ and 16 hex digits": identifier like Text
+type HeldKey "a hash of the gate, HEAD, the tree and the files the gate looks at": identifier like Text
+
+value GateOutcome: approved | changes | released | stopped | asked_again
+value GateBy: reviewer | check | docs | user | carried | paused | changed | children | same | unmatched
+value GateVerdict {
+  outcome: GateOutcome; by: GateBy; summary: Text?
+  findings: list of Text "what must be fixed"; deferred: list of Text "what may be fixed later"
+}
+
+[partial("a Tool call gate: the call waits inside itself for the verdict, and its rounds end after 24 hours")]
+[partial("what a gate row, a card and the dock say; the landings and the calls that a gate holds now")]
+[partial("a review of a paused gate that a prompt or an error cuts off: that gate still holds the next turn")]
+[partial("an answer that comes while the held session works on: it counts when that turn ends")]
+[partial("the pinned copy of a graph, its test passes and the worktree where its steps run")]
+module Gates "reviews that must pass before a turn is done or a change lands" in plugins {
+  code at "plugins/agents/gates.go", "plugins/agents/turngate.go", "plugins/agents/heldreview.go"
+  docs at "docs/agents.md" section "Gates"
+
+  setting usual_graph: GraphName "of a gate that names none: `opus-review`"
+
+  value Point: land | turn | tool
+  value IntoKind: any_branch | default_branch | base_branch | one_branch | pattern
+  value Into { kind: IntoKind; name: BranchName? "a branch or a glob; letter case does not count" }
+  value Who: top | child | with_afk
+  value How: command | starts | contains | regex
+  value Match "what the gate holds" {
+    point: Point
+    into: Into? "of a landing"
+    sessions: list of Who "of a turn; a session with AFK on is held only with `with_afk`"
+    wrote: list of Text "of a turn: file globs; none: whatever changed"
+    tool: Name?; how: How?; text: Text? "of a tool call, all three"
+  }
+  value GateState: trust | needs_you | on_pause | reviewing | active
+  value HoldState: to_review | untrusted | unread | reviewing | fixing | asks_you
+  value HeldAnswer: accept | more | stop
+  value LandRule { gate: GateId; into: Into? }
+  value TurnRule { gate: GateId; repo: FolderPath; wrote: list of Text }
+  value Entry { session: SessionId?; into: BranchName? "of a landing"; round: Count; verdict: GateVerdict }
+  value Row { gate: GateId; state: GateState }
+  value Rows { gates: list of Row }
+  value History { verdicts: list of Entry }
+  value Added { gate: GateId }
+  value Chosen { gate: GateId?; rounds: Count }
+  value Held { held: Flag }
+
+  record Gate {
+    id: GateId [key]; repo: FolderPath "the main checkout"; match: Match
+    graph: GraphName "who reviews"
+    pin: GraphHash? "the steps that the user trusts"
+    graph_now: GraphHash? "the steps, as last read"
+    rounds: Count [default 2] "after so many verdicts with changes the user decides"
+    test: Text? "one line of shell, for a graph that runs the tests of a landing"
+    paused: Flag [default no]; created_at: Time; verdicts: Count [default 0]
+
+    trusted: Flag = graph_now = pin
+    asks: Flag = any(h in Hold: h.gate = id and h.state = asks_you)
+    reviews: Flag = any(h in Hold: h.gate = id and h.state in (to_review, untrusted, unread, reviewing))
+    shown: GateState = if not trusted then trust else if asks then needs_you
+      else if paused then on_pause else if reviews then reviewing else active
+  }
+
+  record Hold "a turn that is over for its agent and not yet for anybody else" {
+    session: SessionId [key]; state: HoldState; gate: GateId?; key: HeldKey?; run: GraphRunId? "the review"
+    round: Count [default 1]; extra: Count [default 0] "rounds that the user added"
+    retried: Flag [default no] "the review of this round ended once without a verdict"
+    moves: Count [default 0] "how often the files changed during the review of this round"
+    tries: Count [default 0]; next_try: Time? "of a repo that cannot be read"
+    changes: GateVerdict? "the last verdict that asks for changes"; request: LandRequestId?
+    rechoose: Flag [default no] "its gate changed: another may hold it now, or none"
+  }
+
+  record Logged { gate: GateId [key]; number: Count [key]; entry: Entry; at: Time }
+
+  port Worktree "git and the files of a session's worktree" [unbounded, once] {
+    main_of(path: FolderPath): main(checkout: FolderPath) | not_git
+    [inherited("it puts the defaults in, and refuses the fields of another point")]
+    match(wanted: Match): fine(match: Match) | broken(why: Text)
+    [inherited("an exact name first, then the longest glob, base, default and any branch")]
+    fit(repo: FolderPath, into: BranchName, base: BranchName?,
+      rules: list of LandRule): fits(gate: GateId) | no_gate
+    [inherited("of the gates of its repo: one whose globs fit, before one without globs, then the older")]
+    [inherited("what changed since the last approved turn; `unreadable` only before the first key is known")]
+    choose(session: SessionId, rules: list of TurnRule): chosen(gate: GateId,
+      key: HeldKey) | approved_before | nothing_new | no_gate | unreadable
+    key_of(session: SessionId, gate: GateId?): now_at(key: HeldKey) | unreadable
+  }
+
+  port Reviewer "a run of a gate's graph: agents that only read, and steps" [unbounded, once] {
+    graph(repo: FolderPath, name: GraphName): found(hash: GraphHash,
+      lands_only: Flag, uses_test: Flag) | decides_nothing | broken(why: Text)
+    [inherited("a live run of the same steps gets the next round; else a new run starts")]
+    [inherited("a new version of a graph of Clubmate itself is trusted at once")]
+    review(gate: GateId, pin: GraphHash?, session: SessionId,
+      key: HeldKey): runs(run: GraphRunId) | untrusted(now_is: GraphHash?) | failed [not undone]
+    stop(run: GraphRunId): done [not undone]
+  }
+
+  [partial("an agent sees only the gates of its own workspace's repos; the user sees all")]
+  command gates(): Rows by user, agent {
+    return gates = each(g in Gate: Row(gate = g.id, state = g.shown))
+  }
+
+  [partial("the newest first, only those on sessions of the workspace; with them what the gate holds now")]
+  command gate_verdicts(id: Gate, limit: Count [default 50] "at most 100"): History by user, agent {
+    let newest = Logged where logged.gate = id.id and logged.number + limit > id.verdicts
+    return verdicts = each(l in newest: l.entry)
+  }
+
+  [partial("opens the sheet of a new gate")]
+  command gates_new() by user {}
+  [partial("unfolds Gates in the sidebar")]
+  command gates_open() by user {}
+
+  command gate_add(
+    repo: FolderPath "any worktree of it", point: Point [default land], into: Into? "none: any branch",
+    sessions: list of Who? "none: `top` and `with_afk`", wrote: list of Text?,
+    tool: Name? "none: Bash", how: How?, text: Text?,
+    graph: GraphName?, rounds: Count [default 2, min 1], test: Text? [max 500]
+  ): Added by user {
+    ask Worktree.main_of(repo) { main(checkout) goes on; not_git { reject not_a_repo } }
+    let wanted = Match(point = point, into = into, sessions = if sessions != none then sessions else (),
+      wrote = if wrote != none then wrote else (), tool = tool, how = how, text = text)
+    create g: Gate {
+      id = new GateId; repo = checkout; match = wanted; rounds = rounds; test = test; created_at = now
+      graph = if graph != none then graph else usual_graph
+    }
+    do set_match(g, wanted)
+    do trust(g)
+    return gate = g.id
+  }
+
+  [partial("a test that its graph needs cannot be removed")]
+  command gate_update(
+    id: Gate, paused: Flag? "a pause stops new holds; what is held stays held",
+    rounds: Count? [min 1], graph: GraphName?,
+    into: Into?, sessions: list of Who?, wrote: list of Text?, tool: Name?, how: How?, text: Text?,
+    trust: GraphHash? "the steps that the user looked at", test: Text? "an empty one removes it" [max 500]
+  ) by user {
+    let m = id.match
+    let other_graph = graph != none and graph != id.graph
+    set id.paused = paused if paused != none; set id.rounds = rounds if rounds != none
+    set id.test = if test = "" then none else test if test != none
+    set id.graph = graph if graph != none
+    if into != none or sessions != none or wrote != none or tool != none or how != none or text != none {
+      do set_match(id, Match(point = m.point, into = if into != none then into else m.into,
+        sessions = if sessions != none then sessions else m.sessions,
+        wrote = if wrote != none then wrote else m.wrote, tool = if tool != none then tool else m.tool,
+        how = if how != none then how else m.how, text = if text != none then text else m.text))
+    }
+    reject only_landings_run_tests if id.test != none and m.point != land
+    if other_graph or trust != none { do trust(id) }
+    reject changed_since_shown if trust != none and trust != id.pin
+  }
+
+  command gate_delete(id: Gate) by user {
+    for each h in Hold where gate = id.id and state != fixing { set h.rechoose = yes }
+    for each l in Logged where gate = id.id { remove Logged of (l.gate, l.number) }
+    ask Landing.gate_deleted(id.id)
+    remove Gate of id.id
+  }
+
+  command gate_answer(request: LandRequestId, action: HeldAnswer) "the card of a held turn" by user {
+    let h = first(o in Hold: o.request = request)
+    reject already_answered if h = none
+    do take_card_away(h)
+    if action = accept {
+      do release(h, approved, user)
+    } else if action = stop {
+      ask Turns.cancel(h.session)
+    } else if h.changes != none {
+      set h.extra = h.extra + 1; do send_back(h)
+    } else {
+      set h.rechoose = yes if h.key = none
+      do review_again(h) if h.key != none
+    }
+  }
+
+  command reviewed(session: SessionId) "the user looked at what it changed" by user {
+    ask Agents.unreview(session)
+  }
+
+  command turn_ends(session: SessionId, by_user: Flag): Held "Turns: nothing of the session runs on" {
+    let h = first(o in Hold: o.session = session)
+    if h != none {
+      if by_user { do let_go(h, stopped, user) } else { do choose(h) }
+    } else if not by_user and no Hold of session exists {
+      create n: Hold in to_review { session = session }
+      do choose(n)
+    }
+    return held = any(o in Hold: o.session = session)
+  }
+
+  command turn_began(session: SessionId)
+      "Turns: a new turn drops the hold, but for the gate's own prompt to fix" {
+    let h = first(o in Hold: o.session = session)
+    do drop(h) if h != none and h.state != fixing
+  }
+
+  command verdict(run: GraphRunId, key: HeldKey, verdict: GateVerdict) "Landing: the review of a held turn" {
+    let h = first(o in Hold: o.run = run and o.state = reviewing)
+    reject no_review if h = none
+    reject other_key if h.key != key
+    do still_same(h)
+    do write(h.gate, Entry(session = h.session, round = h.round, verdict = verdict))
+    set h.changes = verdict
+    if verdict.outcome = approved { do release(h, approved, reviewer) } else { do take_changes(h) }
+  }
+
+  command run_ended(run: GraphRunId) "GraphRuns: a review ended without a verdict" {
+    for each h in Hold where h.run = run and state = reviewing { set h.run = none; do no_verdict(h) }
+  }
+
+  command for_landing(
+    repo: FolderPath, into: BranchName, base: BranchName? "the branch that the source started from",
+    held: GateId? "a paused gate still decides a landing that it reviews"
+  ): Chosen "Landing: the gate that fits a branch best" {
+    let on = Gate where gate.repo = repo and gate.match.point = land and (not gate.paused or gate.id = held)
+    ask Worktree.fit(repo, into, base, each(g in on: LandRule(gate = g.id, into = g.match.into))) {
+      fits(gate) { return gate = gate, rounds = if a Gate of gate exists then (Gate of gate).rounds else 0 }
+      no_gate { return gate = none, rounds = 0 }
+    }
+  }
+
+  command note(gate: GateId, session: SessionId, into: BranchName, round: Count, verdict: GateVerdict)
+      "Landing: a verdict on a landing" {
+    do write(gate, Entry(session = session, into = into, round = round, verdict = verdict))
+  }
+
+  block set_match(g: Gate, wanted: Match) {
+    ask Worktree.match(wanted) { fine(match) goes on; broken(why) { reject invalid with why } }
+    reject same_match if any(o in Gate: o.id != g.id and o.repo = g.repo and o.match = match)
+    set g.match = match
+    for each h in Hold where gate = g.id and state != fixing { set h.rechoose = yes }
+  }
+
+  block trust(g: Gate) "the steps of its graph, as they are now" {
+    ask Reviewer.graph(g.repo, g.graph) {
+      found(hash, lands_only, uses_test) goes on
+      decides_nothing { reject graph_decides_nothing }; broken(why) { reject invalid with why }
+    }
+    reject graph_only_for_landings if lands_only and g.match.point != land
+    reject only_landings_run_tests if g.test != none and g.match.point != land
+    reject graph_needs_a_test if uses_test and g.test = none
+    set g.graph_now = hash; set g.pin = hash
+    for each h in Hold where gate = g.id and state = untrusted { h becomes to_review }
+  }
+
+  block choose(h: Hold) "which gate holds the turn now, if one does" {
+    set h.rechoose = no
+    ask Agents.facts(h.session) { done(plain, run, parent, afk, below_runs) goes on }
+    let who = if parent = none then top else child
+    let on = Gate where gate.match.point = turn and who in gate.match.sessions
+      and (not afk or with_afk in gate.match.sessions)
+      and (not gate.paused or gate.id = h.gate and h.state != fixing)
+    let on_hold = any(g in Gate: g.id = h.gate and g.paused)
+    if not plain or run != none or count(on) = 0 {
+      do let_go(h, released, if on_hold then paused else changed)
+    } else if below_runs {
+      do let_go(h, released, children)
+    } else {
+      let rules = each(g in on: TurnRule(gate = g.id, repo = g.repo, wrote = g.match.wrote))
+      ask Worktree.choose(h.session, rules) {
+        chosen(gate, key) { do hold_for(h, gate, key) }
+        approved_before { do let_go(h, approved, reviewer) }
+        nothing_new { do let_go(h, released, same) }
+        no_gate { do let_go(h, released, if on_hold then paused else unmatched) }
+        unreadable { do wait_to_read(h) }
+      }
+    }
+  }
+
+  block hold_for(h: Hold, gate: GateId, key: HeldKey) {
+    if h.gate = none or h.gate != gate {
+      do take_card_away(h) if h.request != none
+      set h.gate = gate; set h.extra = 0
+      do review_from(h, key, 1)
+    } else if h is fixing and h.key = key {
+      [inherited("nothing was fixed: the same findings, with no new review")]
+      set h.round = h.round + 1; do take_changes(h)
+    } else if h is fixing {
+      do review_from(h, key, h.round + 1)
+    } else if h.key != key {
+      set h.key = key
+      h becomes to_review unless h is asks_you
+    }
+  }
+
+  block wait_to_read(h: Hold) "three more tries, then the user is asked" {
+    set h.tries = h.tries + 1
+    set h.next_try = now + (if h.tries = 1 then 5 seconds else if h.tries = 2 then 30 seconds else 2 minutes)
+    if h.tries > 3 { do ask_the_user(h) } else { h becomes unread }
+  }
+
+  block review_from(h: Hold, key: HeldKey, round: Count) {
+    set h.key = key; set h.round = round; set h.changes = none; do review_again(h)
+  }
+
+  block review_again(h: Hold) {
+    set h.retried = no; set h.moves = 0; h becomes to_review
+  }
+
+  block no_verdict(h: Hold) "one more review, then the user decides" {
+    if h.retried { do ask_the_user(h) } else { h becomes to_review }
+    set h.retried = yes
+  }
+
+  block still_same(h: Hold) "a verdict on files that changed meanwhile does not count" {
+    ask Worktree.key_of(h.session, h.gate) {
+      now_at(key) {
+        if h.key != key {
+          set h.key = key; set h.moves = h.moves + 1
+          if h.moves >= 3 { do ask_the_user(h) } else { h becomes to_review }
+          commit; reject files_changed
+        }
+      }
+      unreadable { change nothing }
+    }
+  }
+
+  block take_changes(h: Hold) "after the last round the user decides" {
+    let g = Gate of h.gate
+    if g != none and h.round >= g.rounds + h.extra { do ask_the_user(h) } else { do send_back(h) }
+  }
+
+  [partial("the text also names the gate and the round, and lists each finding")]
+  block send_back(h: Hold) "its next finished turn is the next round" {
+    h becomes fixing
+    ask Turns.tell(h.session, "[Clubmate] The gate asks for changes. Fix them.")
+  }
+
+  block ask_the_user(h: Hold) {
+    set h.request = new LandRequestId; h becomes asks_you
+    ask Agents.card_waits(h.session, "a held turn", yes)
+  }
+
+  block take_card_away(h: Hold) {
+    set h.request = none
+    ask Agents.card_waits(h.session, "a held turn", no)
+  }
+
+  block release(h: Hold, outcome: GateOutcome, by: GateBy) "the turn is done now for all who wait for it" {
+    let session = h.session
+    do let_go(h, outcome, by)
+    ask Turns.released(session)
+  }
+
+  block let_go(h: Hold, outcome: GateOutcome, by: GateBy) {
+    if by != reviewer {
+      do write(h.gate, Entry(session = h.session, round = h.round, verdict = GateVerdict(outcome = outcome,
+        by = by, findings = (), deferred = ())))
+    }
+    do drop(h)
+  }
+
+  block drop(h: Hold) {
+    if h.run != none { ask Reviewer.stop(h.run) { done { change nothing } } }
+    do take_card_away(h) if h.request != none
+    remove Hold of h.session
+  }
+
+  block write(gate: GateId?, entry: Entry) "the last 100 verdicts of a gate stay" {
+    let g = Gate of gate
+    if gate != none and g != none {
+      let number = g.verdicts + 1; set g.verdicts = number
+      reject invalid if a Logged of (gate, number) exists
+      create n: Logged { gate = gate; number = number; entry = entry; at = now }
+      for each o in Logged where logged.gate = gate and logged.number + 100 <= number {
+        remove Logged of (o.gate, o.number)
+      }
+    }
+  }
+
+  policy goes_on {
+    whenever a Hold where hold is to_review and hold.key != none and a Gate of hold.gate exists {
+      let g = Gate of hold.gate
+      ask Reviewer.review(g.id, g.pin, hold.session, hold.key) {
+        runs(run) { set hold.run = run; hold becomes reviewing }
+        untrusted(now_is) { set g.graph_now = now_is; hold becomes untrusted }
+        failed { do no_verdict(hold) }
+      }
+    }
+    whenever a Hold where hold.rechoose or hold is unread and hold.next_try != none and hold.next_try <= now {
+      let session = hold.session
+      do choose(hold)
+      if no Hold of session exists { ask Turns.released(session) }
+    }
+    whenever Agents.agents.changed(workspace, session, what, state) happens {
+      let h = first(o in Hold: o.session = session)
+      if what = deleted or state in (closed, failed) { do drop(h) if h != none }
+    }
+    every 30 seconds { for each h in Hold where state = untrusted { h becomes to_review } }
+  }
+
+  call "agents.gates.new" -> gates_new
+  call "agents.{command}"
+  storage gate_list stores Gate
+  storage gate_history stores Logged
+  storage holds stores Hold
+}

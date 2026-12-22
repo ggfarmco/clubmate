@@ -1,0 +1,578 @@
+[partial("what a list draws: rows, groups, order, numbers, words, the dock, gate and graph entries")]
+[partial("a night session, a service session of the voice assistant and a gate reviewer beyond their flags")]
+[partial("asides are in Asides, turns in Turns, handoff, export and archive in Endings, what the user picks"
+    "in SessionPicks")]
+module Agents "the agent sessions: how one starts, what it is, what it waits for" in plugins {
+  code at "plugins/agents"
+  docs at "docs/agents.md"
+
+  value AgentKind: claude | codex | qwen
+  value SessionState: idle | running | waiting | done | failed | closed
+  value SessionKind: plain | aside | night | reviewer | voice
+  value Finish: ask | merge
+  value HandoffWhen: landed | context | either
+  value NotifyPolicy: all | needs_input | muted
+  value Change: created | status | resolved | deleted | review | below | usage
+  value Started { session: SessionId; worktree: FolderPath? }
+  value Renamed { title: Text }
+  value Listed { sessions: list of SessionId }
+  value TurnEnd: finished | asks | broke
+  value Told { told: Flag; kind: Text "of the notification" }
+  value Facts {
+    workspace: WorkspaceId; night: Flag; closed: Flag; failed: Flag; works: Flag "runs or waits"
+    plain: Flag "not an aside, a night, a voice or a reviewer session"
+    parent: SessionId?; parent_open: Flag; handoff_to: SessionId?
+    orchestrates: Flag "has open child sessions"; finish: Finish?
+    below_runs: Flag "a session below it runs, waits or has a reminder due"
+    afk: Flag "its own, or of a session above it"
+    lands_alone: Flag "nobody says yes to its landing"
+    card: Text? "the Factory card it runs a step of"; run: Text? "the graph run it is a node of"
+    hands_off: Flag "goes on in a fresh session by itself when its context is full"
+  }
+  value Busy { busy: Flag }
+  value Discarded { deleted: Flag }
+
+  record Session {
+    id: SessionId [key]; workspace: WorkspaceId; worktree: FolderPath?
+    new_branch: BranchName? "its worktree is still to be made"
+    agent: AgentKind; kind: SessionKind [default plain]
+    title: Text [default ""]; title_set: Flag [default no]
+      "a set title is not replaced by one from the first prompt"
+    parent: SessionId? "the session that started it; of an aside, the session it stands beside"
+    above: list of SessionId "its parent and all above that one; none for an aside, which is no child"
+    started_by: SessionId? "started outside the tree of its starter"
+    handoff_from: SessionId?; handoff_to: SessionId?
+    run: Text? "the graph run it is a node of"; card: Text? "the Factory card it runs a step of"
+    card_lands: Flag [default no] "the Factory told it to land"; cron_job: Text?; trigger: Text?
+
+    state: SessionState; turns: Count [default 0]
+    question: Text? "the question or the step for the user that the last message ends with"
+    error: Text?; finish: Finish?; handoff_when: HandoffWhen?; notify: NotifyPolicy?
+    afk: Flag [default no]; afk_by: SessionId? "who turned AFK on, when not the user"
+    asks_parent: Flag [default no] "the pending request is for the parent, not for the user"
+    user_cards: list of Text "requests of other modules that wait for the user on this session"
+    review: Flag [default no] "ended with changes, not marked reviewed"
+    reminding: Flag [default no] "done, and a one-shot reminder of its own is due"
+    auto_closed: Flag [default no]
+    created_at: Time; updated_at: Time
+
+    under: SessionId? = if kind = aside then none else parent
+    asks: Flag = state = done and question != none
+    pending_for_user: Flag = state = waiting and not asks_parent
+    asks_user: Flag = asks and parent = none and kind != night
+    [inherited("a card session asks through its card; a night and a voice session send no notification")]
+    reaches_user: Flag = card = none and kind not in (night, voice) and (parent = none or kind = aside)
+    tells_done: Flag = reaches_user and kind = plain and run = none and cron_job = none and trigger = none
+    needs_you: Flag = kind = aside and state = waiting
+      or kind != aside and (pending_for_user or asks_user or count(c in user_cards: yes) > 0)
+  }
+
+  event agents.changed {
+    workspace: WorkspaceId; session: SessionId; what: Change; state: SessionState?; request: RequestId?
+  }
+  event agents.successor { workspace: WorkspaceId; old: SessionId; next: SessionId "sent as `new`" }
+  event agents.session_started {
+    workspace: WorkspaceId; session: SessionId; worktree: FolderPath?; parent: SessionId?; by_user: Flag
+  }
+
+  port AgentProcess "the agent's program, one for each worktree, over ACP" [within 10 seconds, once] {
+    open(session: SessionId, agent: AgentKind): opened | failed(why: Text) [not undone]
+    close(session: SessionId): done [not undone]
+    forget(session: SessionId): done [not undone]
+  }
+
+  port Repo "the git folders of the workspace" [within 10 seconds, once] {
+    [inherited("in: `worktree`; with a branch, .worktrees/<branch> of that repo; else that of the parent, for"
+        "the user's own start on the Mac that of the selected session, else the first git folder")]
+    place(workspace: WorkspaceId, agent: AgentKind, parent: SessionId?, worktree: FolderPath?,
+      branch: BranchName?): in(folder: FolderPath) | no_folder | not_git | bad_branch | agent_not_gated
+    [inherited("stranger: its folder is gone, left the workspace or is on another branch now; one that is"
+        "still being made is `there`")]
+    worktree_of(session: SessionId): member | stranger
+    folder_of(session: SessionId): there | gone
+    sessions_in(path: FolderPath): these(sessions: list of SessionId)
+    new_worktree(session: SessionId, branch: BranchName): made | failed(why: Text) [not undone]
+    changed(session: SessionId): changed | same
+    [inherited("of every session below it, at any depth")]
+    children_landed(session: SessionId): landed | not_landed | unknown
+    [inherited("merged: committed work, all in the parent's branch; the worktree is clean and nobody else's")]
+    merged(session: SessionId): merged(path: FolderPath) | not_merged | unknown
+    drop_checkpoints(session: SessionId): done [not undone]
+  }
+
+  port Jobs "the cron jobs and triggers of the Cron and Triggers plugins" [within 10 seconds, once] {
+    owned_by(tree: SessionId "or any session below it"): yes_some | none_of_them | unknown
+  }
+
+  port Screen "the Mac window of the user" [within 10 seconds, once] {
+    select(workspace: WorkspaceId, session: SessionId): done [not undone]
+  }
+
+  [partial("`run`, `runTitle`, `runAfter`, `runNext`, `systemPrompt`, `disallowedTools`, `mode`, `firstMode`,"
+      "`slug`, `base`, `jobBy`, `repo`, `session`; with no `afk`, the user's AFK default for a session that"
+      "no session started")]
+  command new(
+    workspace: WorkspaceId, agent: AgentKind?,
+    branch: BranchName? "run in a new worktree .worktrees/<branch>",
+    worktree: FolderPath? "only the user, the factory or the memory plugin",
+    prompt: Text?, title: Text?, model: Text?, effort: Text?,
+    kind: Text? "what the task is, from an agent", size: Text?,
+    notify: NotifyPolicy?, finish: Finish?, afk: Flag?, background: Flag [default no],
+    card: Text?, cron_job: Text?, trigger: Text?
+  ): Started by user, agent, plugin {
+    let by = caller.session
+    let as_user = by = none
+      and (caller.plugin = none or caller.plugin in (PluginId("remote"), PluginId("voice")))
+    reject origin_only if cron_job != none and caller.plugin != PluginId("cron")
+    reject origin_only if trigger != none and caller.plugin != PluginId("triggers")
+    reject origin_only if card != none and caller.plugin != PluginId("factory")
+    reject user_only if finish != none and not as_user
+    reject user_only if worktree != none and not as_user
+      and (by != none or caller.plugin not in (PluginId("factory"), PluginId("memory")))
+    reject kind_and_size if (kind = none or size = none) and by != none
+    ask Workspaces.require(workspace) [within 10 seconds, once] { no answer { reject unavailable } }
+    let starter = first(o in Session: o.id = by and o.workspace = workspace)
+    let child = starter != none and starter.kind not in (night, voice) and card = none
+    let chosen = if agent != none then agent else if starter != none then starter.agent else claude
+    reject agent_only if chosen = qwen and starter = none
+    ask Repo.place(workspace, chosen, if child then by else none, worktree, branch) {
+      in(folder) goes on
+      no_folder { reject no_folder }; not_git { reject not_git }
+      bad_branch { reject bad_branch }; agent_not_gated { reject agent_not_gated }
+      no answer { reject unavailable }
+    }
+    reject parent_closed if child and starter is closed
+    let busy = Session where under = by and state in (running, waiting)
+    reject child_limit if child and count(busy) >= 8
+    let away = Session where started_by = by and state != closed
+    reject away_limit if not child and by != none and count(away) >= 8
+    ask Landing.finish_default() { done(value) goes on }
+    create s: Session in idle {
+      id = new SessionId; workspace = workspace; worktree = folder; new_branch = branch; agent = chosen
+      title = if title != none then title else ""; title_set = title != none
+      parent = if child then by else none; above = if child then starter.above else ()
+      started_by = if child then none else by; card = card; cron_job = cron_job; trigger = trigger
+      finish = if finish != none then finish else if value = merge then merge else ask
+      handoff_when = context
+      afk = (afk = yes); afk_by = if afk = yes then by else none
+      notify = notify; user_cards = (); created_at = now; updated_at = now
+    }
+    add starter.id to s.above if child
+    emit agents.changed(workspace = workspace, session = s.id, what = created, state = s.state)
+    do started(s) if branch = none
+    let from_away = caller.plugin in (PluginId("remote"), PluginId("cron"), PluginId("triggers"))
+    if not child and card = none and not background and not from_away {
+      ask Screen.select(workspace, s.id) { no answer { change nothing } }
+    }
+    [inherited("the agent gets it when the worktree is there")]
+    ask Turns.first_prompt(s.id, prompt, by) if prompt != none
+    return session = s.id, worktree = s.worktree
+  }
+
+  [partial("`lean`, and with `since` the reply of changed and removed rows; an agent gets no night rows")]
+  command sessions(workspace: WorkspaceId, session: SessionId?, since: Text?,
+      older: Flag [default no]): Listed by user, agent, plugin {
+    let only = session
+    return sessions = each(s in Session where s.workspace = workspace and (only = none or s.id = only): s.id)
+  }
+
+  [partial("the call stays open until one of them stops running, gets a new turn, or the time is up; a"
+      "message that the user queued for the caller also ends it and comes back as `message`")]
+  command wait(sessions: list of SessionId [min 1], timeout: Count [default 120, max 300]): Listed
+      by user, agent { return sessions = sessions }
+
+  command rename(session: SessionId?, title: Text [min 1, max 24]): Renamed by user, agent {
+    let id = if session != none then session else caller.session
+    reject not_found unless a Session of id exists
+    do own_tree(id)
+    let s = Session of id
+    if caller.session = none or caller.session != id or not s.title_set {
+      set s.title = title
+      set s.title_set = yes
+    }
+    return title = s.title
+  }
+
+  [partial("on: each agent at work in the tree that had no AFK is told in its turn")]
+  command afk(session: SessionId?, on: Flag) by user, agent {
+    let id = if session != none then session else caller.session
+    reject not_found unless a Session of id exists
+    do own_tree(id)
+    let s = Session of id
+    [inherited("an agent that turns on what is on already does not take it over from the user")]
+    set s.afk_by = if on then caller.session else none if not (on and s.afk and caller.session != none)
+    set s.afk = on
+  }
+
+  command notify(session: Session, policy: NotifyPolicy) by user, agent {
+    do own_tree(session.id)
+    set session.notify = policy
+  }
+
+  [partial("the permission mode of the agent's process; a night session refuses a change")]
+  command mode(session: Session, mode: Text) by user {}
+
+  [partial("one option of the agent, such as the model or the effort; kept for new sessions of the worktree")]
+  command config(session: Session, id: Text, value: Text) by user {}
+
+  command facts(session: Session): Facts "what other modules of the plugin read of a session" {
+    let up = Session of session.parent
+    let parent_open = session.parent != none and a Session of session.parent exists and up.state != closed
+    let me = session.id
+    let kids = Session where under = me and state != closed
+    let below_runs = any(c in Session: me in c.above and (c.state in (running, waiting) or c.reminding))
+    let afk = session.afk or any(a in Session: a.afk and (a.id = session.parent or a.id in session.above))
+    let lands_alone = session.parent != none or session.kind = reviewer or session.run != none
+      or session.card_lands or session.finish = merge
+    let hands_off = session.handoff_when in (context, either)
+    return workspace = session.workspace, night = session.kind = night, plain = session.kind = plain,
+      parent = session.parent, parent_open = parent_open, orchestrates = count(kids) > 0,
+      below_runs = below_runs, afk = afk, finish = session.finish, lands_alone = lands_alone,
+      card = session.card, run = session.run, closed = session is closed, hands_off = hands_off,
+      failed = session is failed, works = session is running or waiting, handoff_to = session.handoff_to
+  }
+
+  [partial("open items left by the session of a cron job or a trigger are told as done too; the end of a"
+      "session that stands in the landing line, itself or by a child, is told when it leaves the line")]
+  [decided by owner("a child's result is for its parent, so the user gets no notification of it")]
+  command hears_end(session: Session, how: TurnEnd): Told "Turns: is the user told of this end" {
+    let me = session.id
+    let below = any(c in Session: me in c.above and (c.state in (running, waiting) or c.reminding))
+    let cards = session.user_cards
+    let asking = how = asks or any(c in cards: c in ("ask_doc", "connect", "task"))
+    if asking {
+      return told = session.reaches_user and not session.reminding, kind = "needs-input"
+    } else if how = broke {
+      return told = session.reaches_user and session.kind != aside and session.run = none, kind = "stuck"
+    } else {
+      return told = session.tells_done and not session.reminding and not below
+        and count(c in cards: yes) = 0, kind = "done"
+    }
+  }
+
+  command hears_requests(session: Session): Told "Turns: is the user told of a permission or a question" {
+    return told = session.card = none, kind = "permission"
+  }
+
+  command card_lands(session: Session) "Turns: the Factory tells a card session to land" { set session.card_lands = yes }
+
+  command must_be_below(session: Session) "an agent acts only on a session under it, never on itself" {
+    reject not_descendant if caller.session != none and caller.session not in session.above
+  }
+
+  [partial("a child whose turn a gate holds, with nothing at work, does not count for the limit")]
+  command may_prompt(session: Session, from: SessionId?) "a prompt of `from` may go to this session now" {
+    reject closed if session is closed
+    do must_be_there(session)
+    let siblings = Session where under = session.under and state in (running, waiting)
+    reject child_limit if from != none and session.under = from
+      and not (session is running or waiting) and count(siblings) >= 8
+  }
+
+  command turn_began(session: Session, turn: Count) "Turns: a turn started" {
+    set session.turns = turn
+    session becomes running
+    set session.error = none
+    set session.question = none
+    set session.review = no
+    set session.auto_closed = no
+    do moved(session)
+  }
+
+  command turn_finished(session: Session, failed: Flag, question: Text?, error: Text?)
+      "Turns: the last turn ended and nothing of the session runs on" {
+    set session.question = if failed then none else question
+    set session.error = error
+    set session.asks_parent = no
+    if failed { session becomes failed } else {
+      session becomes done
+      do look_for_changes(session)
+      let me = session.id
+      for each c in Session where under = me and state not in (running, waiting, closed) {
+        do close_if_gone(c)
+      }
+    }
+    do moved(session)
+  }
+
+  [partial("not for the child of a task's repo, nor while its folder is not yet seen by the user; open items,"
+      "a waiting message, a terminal or another session in its worktree keep it; its branch goes too")]
+  command child_ended(session: Session)
+      "Turns: a child with its branch merged closes, and its worktree goes" {
+    ignore if session.parent = none or session.kind != plain or session.asks or not (session is done)
+    ignore if any(c in Session: c.under = session.id and c.state != closed)
+    ask Repo.merged(session.id) [within 60 seconds, once] {
+      merged(path) goes on; not_merged, unknown, no answer { change nothing }
+    }
+    do close_one(session)
+    set session.auto_closed = yes
+    ask Worktrees.worktree_remove(session.workspace, path = path) [within 60 seconds, once] {
+      no answer { change nothing }
+    }
+  }
+
+  command stopped(session: Session) "Turns: the user stopped a turn that a gate held" {
+    session becomes idle
+    do moved(session)
+  }
+
+  command waiting(session: Session, for_parent: Flag) "Turns: a permission or a question is pending" {
+    session becomes waiting
+    set session.asks_parent = for_parent
+    do moved(session)
+  }
+
+  command answered(session: Session, request: RequestId, more: Flag "others are pending")
+      "Requests: one is answered or taken back" {
+    if session is waiting and not more {
+      session becomes running
+      set session.asks_parent = no
+    }
+    emit agents.changed(workspace = session.workspace, session = session.id, what = resolved,
+      request = request)
+  }
+
+  command card_waits(session: Session, request: Text, shown: Flag)
+      "another module shows or removes a card that needs the user" {
+    add request to session.user_cards if shown and request not in session.user_cards
+    remove request from session.user_cards if not shown and request in session.user_cards
+    do moved(session)
+  }
+
+  command reminding(session: Session, on: Flag)
+      "SelfChanges: a one-shot reminder is or is not due" { set session.reminding = on }
+
+  command unreview(session: Session) "Gates: the user marked it reviewed" { set session.review = no }
+
+  command close(session: Session) "an aside goes for good" by user {
+    if session.kind = aside { do delete_tree(session) } else { do close_tree(session) }
+  }
+
+  [partial("an aside whose words went to its parent is not busy by its turns; the question to show")]
+  command busy(session: Session): Busy by user, plugin {
+    let me = session.id
+    return busy = session is running or waiting or session.kind = aside and session.turns > 0
+      or any(c in Session: me in c.above and c.state in (running, waiting))
+  }
+
+  command delete(session: Session) by user { do delete_tree(session) }
+
+  [inherited("the Mac runs it first on a close, so that a session nobody used does not stay under Closed")]
+  command discard(session: Session): Discarded by user {
+    let me = session.id
+    let unused = session.turns = 0 and session.parent = none and session.run = none
+      and session.handoff_from = none and session.cron_job = none and session.trigger = none
+      and session.state in (idle, failed) and not any(c in Session: c.under = me)
+    do wipe(session) if unused
+    remove Session of session.id if unused
+    return deleted = unused
+  }
+
+  command resume(session: Session) "a failed one goes on with its task" by user {
+    if session is failed and session.turns > 0 {
+      ask Turns.go_on(session.id)
+    } else {
+      do must_be_there(session) if session is closed
+      do attach(session)
+    }
+  }
+
+  [partial("answers which came back, and which stayed closed and why")]
+  command restore(session: Session) "with all that closed below it" by user {
+    reject handed_off if session.handoff_to != none
+    do must_be_there(session)
+    do attach(session) if session is closed
+    let me = session.id
+    for each c in Session where me in c.above and c.state = closed and c.handoff_to = none {
+      ask Repo.worktree_of(c.id) { member { do attach(c) }; stranger, no answer { change nothing } }
+    }
+  }
+
+  command succeed(session: Session): Started "Endings: a new session takes over and the old one closes" {
+    reject night if session.kind = night
+    reject aside if session.kind = aside
+    reject running if session is running or waiting
+    reject handed_off if session.handoff_to != none
+    let up = Session of session.parent
+    reject parent_closed if session.parent != none and (up = none or up.state = closed)
+    let siblings = Session where under = session.parent and state in (running, waiting)
+    reject child_limit if session.parent != none and count(siblings) >= 8
+    [inherited("the owner of a task over repos keeps the finish mode that it had")]
+    ask Landing.finish_default() { done(value) goes on }
+    create next: Session in idle {
+      id = new SessionId; workspace = session.workspace; worktree = session.worktree; agent = session.agent
+      title = session.title; title_set = session.title_set; notify = session.notify; run = session.run
+      parent = session.parent; above = session.above; started_by = session.started_by
+      handoff_from = session.id; cron_job = session.cron_job; trigger = session.trigger
+      finish = if value = merge then merge else ask; handoff_when = session.handoff_when
+      afk = session.afk; afk_by = session.afk_by; user_cards = (); created_at = now; updated_at = now
+    }
+    do close_one(session) if not (session is closed)
+    set session.handoff_to = next.id
+    let old = session.id
+    for each c in Session where under = old { set c.parent = next.id }
+    for each c in Session where old in c.above {
+      remove old from c.above
+      add next.id to c.above
+    }
+    ask Turns.handed_off(old, next.id)
+    emit agents.changed(workspace = next.workspace, session = next.id, what = created)
+    emit agents.successor(workspace = next.workspace, old = old, next = next.id)
+    do started(next)
+    return session = next.id, worktree = next.worktree
+  }
+
+  [partial("waits up to 4 seconds for the agents' processes to end; a relative path is refused")]
+  command stop_root(path: FolderPath, except: SessionId?) "a worktree goes: its sessions close" by plugin {
+    ask Repo.sessions_in(path) { these(sessions) goes on; no answer { reject unavailable } }
+    for each s in Session where id in sessions and id != except {
+      do close_one(s) if not (s is closed)
+      ask Repo.drop_checkpoints(s.id) { no answer { change nothing } }
+    }
+  }
+
+  block own_tree(id: SessionId) "an agent acts only on itself and on sessions below it" {
+    if caller.session != none and caller.session != id {
+      reject not_descendant unless caller.session in (Session of id).above
+    }
+  }
+
+  block started(s: Session) {
+    let of_job = any(a in Session: (a.id = s.id or a.id in s.above)
+      and (a.cron_job != none or a.trigger != none or a.started_by != none or a.run != none))
+    emit agents.session_started(workspace = s.workspace, session = s.id, worktree = s.worktree,
+      parent = s.parent, by_user = not of_job)
+  }
+
+  block look_for_changes(s: Session) "since its first turn; the user has not seen them yet" {
+    if s.parent = none and s.run = none and s.kind not in (night, voice) and s.finish != merge {
+      ask Repo.changed(s.id) [within 60 seconds, once] {
+        changed { set s.review = yes }; same, no answer { change nothing }
+      }
+    }
+  }
+
+  block close_if_gone(s: Session) {
+    ask Repo.folder_of(s.id) { gone { do close_one(s) }; there, no answer { change nothing } }
+  }
+
+  block moved(s: Session) {
+    set s.updated_at = now
+    emit agents.changed(workspace = s.workspace, session = s.id, what = status, state = s.state)
+  }
+
+  block broke(s: Session, why: Text) {
+    set s.error = why
+    s becomes failed
+    do moved(s)
+  }
+
+  block close_one(s: Session) {
+    s becomes closed
+    set s.user_cards = ()
+    ask Turns.drop(s.id)
+    ask AgentProcess.close(s.id) { no answer { change nothing } }
+    do moved(s)
+  }
+
+  block close_tree(s: Session) "at any depth" {
+    let top = s.id
+    for each c in Session where top in c.above and c.state != closed { do close_one(c) }
+    do close_one(s) if not (s is closed)
+  }
+
+  block delete_tree(s: Session) {
+    let top = s.id
+    for each c in Session where top in c.above { do wipe(c) }
+    do wipe(s)
+    for each c in Session where top in c.above { remove Session of c.id }
+    remove Session of top
+  }
+
+  block wipe(s: Session) "its turns, its agent history and its checkpoint refs go" {
+    do close_one(s)
+    ask AgentProcess.forget(s.id) { no answer { change nothing } }
+    ask Turns.forget(s.id)
+    ask Repo.drop_checkpoints(s.id) { no answer { change nothing } }
+    emit agents.changed(workspace = s.workspace, session = s.id, what = deleted)
+  }
+
+  block must_be_there(s: Session) "a closed session returns only where it was" {
+    ask Repo.worktree_of(s.id) {
+      member goes on; stranger { reject worktree_gone }; no answer { reject unavailable }
+    }
+  }
+
+  block attach(s: Session) {
+    set s.auto_closed = no
+    s becomes idle if s is closed
+    [inherited("without an answer the last list of names to drop is used")]
+    ask SecretStore.env_names(()) [within 2 seconds, once] { done, no answer { change nothing } }
+    ask SecretAccess.caller_token(s.workspace, agent, SecretCallerId(s.id), s.id) [within 2 seconds, once] {
+      done, no answer { change nothing }
+    }
+    ask AgentProcess.open(s.id, s.agent) [within 60 seconds, once] {
+      opened { change nothing }
+      failed(why) { do broke(s, why) }
+      no answer { do broke(s, "the agent did not start") }
+    }
+    do moved(s)
+  }
+
+  policy tidy "finished sessions close and old ones go" {
+    every 1 minutes {
+      [inherited("the time is Settings: 15 minutes to 1 day, or never; one hour when nothing is chosen")]
+      for each s in Session where state = done and session.updated_at + 1 hour <= now { do close_finished(s) }
+    }
+    [inherited("a task over repos that is still open keeps its tree")]
+    whenever a Session where session is closed and session.kind != night
+      and no Session of session.parent exists
+        and session.updated_at + 30 days <= now and not any(c in Session: session.id in c.above
+        and (c.state != closed or c.updated_at + 30 days > now)) { do delete_tree(session) }
+  }
+
+  policy set_up "`new` does not wait for git" {
+    whenever a Session where session.new_branch != none {
+      let branch = session.new_branch
+      set session.new_branch = none
+      ask Repo.new_worktree(session.id, branch) [within 10 minutes, once] {
+        made { do started(session) }
+        failed(why) { do broke(session, why) }
+        no answer { do broke(session, "git did not answer") }
+      }
+    }
+  }
+
+  [partial("open items, an open task, a graph run that goes on, a gate at work, an aside that is not idle or"
+      "done, or a place in the landing line keep it")]
+  block close_finished(s: Session) "nothing runs, waits or is left to land in its tree" {
+    ignore if any(p in Session: p.id = s.parent and p.state != closed)
+    let top = s.id
+    let below = each(c in Session where top in c.above and c.state != closed: c)
+    ignore if s.kind in (aside, night, voice) or s.review or s.needs_you
+    ignore if any(c in below: c.state != done or c.review or c.needs_you or c.updated_at + 1 hour > now)
+    [inherited("a session that owns a cron job or a trigger stays: its job still acts as it")]
+    ask Jobs.owned_by(s.id) { none_of_them goes on; yes_some, unknown, no answer { change nothing } }
+    ask Repo.children_landed(s.id) [within 60 seconds, once] {
+      landed goes on; not_landed, unknown, no answer { change nothing }
+    }
+    for each c in below { set c.auto_closed = yes }
+    do close_tree(s)
+    set s.auto_closed = yes
+  }
+
+  policy workspaces {
+    whenever Workspaces.workspace.deleted(workspace) happens {
+      for each s in Session where s.workspace = workspace { do wipe(s) }
+      for each s in Session where s.workspace = workspace { remove Session of s.id }
+    }
+    whenever Workspaces.workspace.updated(workspace) happens {
+      for each s in Session where s.workspace = workspace and state != closed { do close_if_gone(s) }
+    }
+  }
+
+  call "agents.{command}"
+  storage session_records stores Session
+  storage session_cards stores Session.user_cards
+  storage session_above stores Session.above
+}

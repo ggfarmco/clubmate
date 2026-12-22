@@ -1,0 +1,198 @@
+type MacId "a Mac at the relays: the name its owner gave, or k- and 16 hex digits": identifier like Text
+type UploadId "one report sent": identifier like Text
+type SigningKey "the key pair an install makes once; its public half names the install": identifier like Text
+value PushKind "alert: the user sees it; background: only the app does": alert | background
+
+[partial("the settings the server starts with, `stats`, and how an address behind a proxy is read")]
+[partial("limits against floods: 10 pushes a second for a Mac, 50 new Macs an hour, 5 sign-ups and 10 reports"
+    "an hour from one address")]
+[partial("the form of a push, a zip and a signature: one that does not fit is refused")]
+module PushRelay "the server that hands a Mac's push to Apple, and keeps the reports of bugs" in clients {
+  code at "cmd/clubmate-push-relay", "pkg/apns", "pkg/report"
+  docs at "docs/push-relay.md"
+
+  value Reply { status: Count; reason: Text? }
+  value MacName { mac: MacId; by_itself: Flag }
+  value SignedUp { token: RelayToken; mac: MacId }
+  value Filed { id: ReportId }
+  value Summary {
+    id: ReportId
+    received: Time
+    trusted: Flag
+    mac: MacId?
+    key: SigningKey
+    text: Text
+    summary: Text?
+  }
+  value Bundle { bundle: Document }
+  value Page { reports: list of Summary }
+
+  record Mac "a Mac that may push" {
+    id: MacId [key]
+    token: RelayToken [index, not sent]
+    key: SigningKey? "none: the owner made the token by hand; it never ends"
+    signed_at: Time
+    used: Time?
+    phones: list of PushToken
+    registered: Flag [default no] "until a Mac names its phones it pushes to any phone"
+    banned: Flag = key != none and a BannedKey of key exists
+  }
+
+  record BannedKey "an install the owner shuts out" { key: SigningKey [key] }
+  record BannedAddress { from: IpAddress [key] }
+
+  record Admin "who may read reports" { token: RelayToken [key]; name: Name }
+
+  record Report {
+    id: ReportId [key]
+    received: Time
+    trusted: Flag "sent with a token the owner made; one a Mac got by itself does not count"
+    mac: MacId?
+    key: SigningKey
+    from: IpAddress
+    text: Text
+    summary: Text?
+    bundle: Document
+    bytes: Count
+  }
+
+  record Upload "counted against the limits of the last hour and day" {
+    id: UploadId [key]
+    key: SigningKey
+    mac: MacId? "none: an anonymous one"
+    at: Time
+  }
+
+  port Apple "APNs, with the one key that signs for the app" {
+    send(push: PushAddress, kind: PushKind,
+      payload: Document): answered(status: Count, reason: Text) [not undone]
+  }
+
+  command mac_of(token: RelayToken, mac: Mac = first(m in Mac: m.token = token)): MacName by clubmate {
+    reject unauthorized if mac.banned
+    set mac.used = now
+    return mac = mac.id, by_itself = mac.key != none
+  }
+
+  command push(token: RelayToken, mac: Mac = first(m in Mac: m.token = token), push: PushAddress,
+      kind: PushKind, collapse: Text? [max 64], payload: Document): Reply by clubmate {
+    reject unauthorized if mac.banned
+    reject not_registered if mac.registered and push.token not in mac.phones
+    set mac.used = now
+    ask Apple.send(push, kind, payload) [within 15 seconds, once] {
+      answered(status, reason) { return status = status, reason = reason }
+      no answer { reject apple_unreachable }
+    }
+  }
+
+  command set_phones(token: RelayToken, mac: Mac = first(m in Mac: m.token = token),
+      phones: list of PushToken [max 32]) "the phones this Mac may push to from now on" by clubmate {
+    reject unauthorized if mac.banned
+    set mac.phones = phones
+    set mac.registered = yes
+    set mac.used = now
+  }
+
+  command sign_up(
+    key: SigningKey,
+    from: IpAddress = unstated "the address the call comes from"
+  ): SignedUp "a Mac gets a token by itself" by clubmate {
+    reject banned if a BannedAddress of from exists or a BannedKey of key exists
+    let token = new RelayToken
+    let again = first(m in Mac: m.key = key)
+    if again != none {
+      set again.token = token [inherited("the old token stops at once")]
+      set again.signed_at = now
+      set again.used = none
+      return token = token, mac = again.id
+    } else {
+      reject closed if count(m in Mac: m.key != none) >= 20000
+      create m: Mac {
+        id = new MacId
+        token = token
+        key = key
+        signed_at = now
+        phones = ()
+        registered = yes
+      }
+      return token = token, mac = m.id
+    }
+  }
+
+  command file_report(key: SigningKey, token: RelayToken?, text: Text [min 1, max 20480],
+      summary: Text? [max 20480], bundle: Document, bytes: Count,
+      from: IpAddress = unstated "the address the call comes from"): Filed by clubmate {
+    reject banned if a BannedAddress of from exists or a BannedKey of key exists
+    reject too_large if bytes > 26214400
+    let known = first(m in Mac: m.token = token and m.key = none)
+    let mac = if known = none then none else known.id
+    if mac = none {
+      reject too_many if count(u in Upload: u.key = key and u.mac = none and u.at > now - 1 hour) >= 3
+      reject too_many if count(u in Upload: u.key = key and u.mac = none) >= 10
+      reject too_many if count(u in Upload: u.mac = none) >= 200
+      reject full if sum(r in Report: if r.trusted then 0 else r.bytes) + bytes > 1610612736
+    } else {
+      reject too_many if count(u in Upload: u.mac = mac and u.at > now - 1 hour) >= 30
+    }
+    reject full if sum(r in Report: r.bytes) + bytes > 2147483648
+    create u: Upload { id = new UploadId; key = key; mac = mac; at = now }
+    create r: Report {
+      id = new ReportId
+      received = now
+      trusted = mac != none
+      mac = mac
+      key = key
+      from = from
+      text = text
+      summary = summary
+      bundle = bundle
+      bytes = bytes
+    }
+    return id = r.id
+  }
+
+  command reports(token: RelayToken, admin: Admin = first(a in Admin: a.token = token),
+      after: ReportId?): Page "the next 100, oldest first" by clubmate {
+    let last = first(r in Report: r.id = after)
+    [inherited("in the code the ids sort by time, so a report already taken away marks the place too")]
+    let next = first 100 of ((Report where last = none or report.received > last.received) sorted by received)
+    return reports = each(r in next: Summary(id = r.id, received = r.received, trusted = r.trusted,
+      mac = r.mac, key = r.key, text = r.text, summary = r.summary))
+  }
+
+  command bundle(token: RelayToken, admin: Admin = first(a in Admin: a.token = token),
+      report: Report): Bundle by clubmate {
+    return bundle = report.bundle
+  }
+
+  command drop_report(token: RelayToken, admin: Admin = first(a in Admin: a.token = token),
+      report: ReportId) by clubmate {
+    remove Report of report if a Report of report exists
+  }
+
+  policy forget {
+    whenever a Mac where mac.key != none and mac.used = none and mac.signed_at + 7 days <= now {
+      remove Mac of mac.id
+    }
+    whenever a Mac where mac.key != none and mac.used != none and mac.used + 90 days <= now {
+      remove Mac of mac.id
+    }
+    whenever an Upload where upload.at + 1 day <= now { remove Upload of upload.id }
+    whenever a Report where report.received + 30 days <= now { remove Report of report.id }
+  }
+
+  call "POST /v1/macs" -> sign_up
+  call "PUT /v1/devices" -> set_phones
+  call "POST /v1/push" -> push
+  call "POST /v1/reports" -> file_report
+  call "GET /v1/reports" -> reports
+  call "GET /v1/reports/{report}/bundle" -> bundle
+  call "DELETE /v1/reports/{report}" -> drop_report
+
+  file tokens stores Mac { phones: list of PushToken }
+  file banned_keys stores BannedKey
+  file banned_addresses stores BannedAddress
+  file admins stores Admin
+  file stored_reports stores Report
+  memory uploads stores Upload
+}

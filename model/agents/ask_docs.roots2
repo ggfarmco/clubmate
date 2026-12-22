@@ -1,0 +1,401 @@
+type AskId "`ask-N`": identifier like Text
+type QuizId "`elicitation-N`, from the same row of numbers as an agent's question": identifier like Text
+type QuestionId "a question on an ask doc, as the page names it": identifier like Text
+
+[partial("how the page and the cards are drawn, their keys, and the words of a card in Russian")]
+[partial("a card of AskUserQuestion that the user turns into an ask doc, or the other way")]
+[partial("a handoff: a doc that waits goes on in the new session with the answers so far")]
+[partial("the map of a tour: its concepts, what the user knows of each, and its offers")]
+module AskDocs "documents an agent shows: questions with evidence, quizzes, guides" in plugins {
+  code at "plugins/agents"
+  docs at "docs/agents.md" section "Ask doc"
+  docs at "docs/agents.md" section "Quiz questions"
+  docs at "docs/agents.md" section "Guide steps"
+
+  value DocState: waiting | held | answered | rejected | dismissed | cancelled
+  value AskStatus: pending | declined | withdrawn
+  value Question { id: QuestionId; text: Text; options: list of Text; many: Flag }
+  value EventKind: answer | note | comment | doc_note | send | send_now | undo | reject_doc | reopen
+    | dismiss
+  value Asked { request: AskId?; status: AskStatus; next: Text? "what the agent does now" }
+  value QuizKind: line | range | value_of | words | choice
+  value QuizState: waiting | answered | skipped | cancelled
+  value QuizAction: pick | rate | undo | send | skip | open_file
+  value Confidence: guess | think | sure
+  value Verdict: pending | correct | close | wrong
+  value Excerpt "lines of a file at a commit" { file: FilePath; commit: CommitId?; from: Count; to: Count }
+  value QuizResult { request: QuizId; status: QuizState; verdict: Verdict?; confidence: Confidence? }
+  value StepAction: continue | test_me | show_me | go_deeper | smaller_steps | end_tour
+  value StepMark { n: Count; ended: Flag }
+  value Paths { docs: list of FilePath }
+  value DocMode: popup | card
+  value Gated { queued: Flag; unseen: Flag "it opens when the user selects the session" }
+
+  record Doc "an HTML page with questions; one waits for each session" {
+    id: AskId [key]; session: SessionId; path: FilePath; title: Text; state: DocState; at: Time
+    questions: list of Question; comments: list of Text; note: Text? "for the whole doc"
+    reason: Text? "why the user did not take it"
+    sends_at: Time? "the answers wait 5 seconds for an Undo, at least 2 after a restart"
+    replaced_by: AskId?; needs_user: Flag = state in (waiting, rejected)
+    replies: list of Reply = Reply where reply.doc = id
+  }
+
+  record Reply "the user's draft for one question, saved at each press" {
+    doc: AskId [key]; question: QuestionId [key]; options: list of Text; words: Text?; note: Text?
+    done: Flag = words != none or count(options) > 0
+  }
+
+  record Quiz "a question about the code, asked in a guided reading" {
+    id: QuizId [key]; session: SessionId; state: QuizState; kind: QuizKind; question: Text; concept: Text?
+    excerpt: Excerpt?; lines: list of Count "the right line, or the first and the last of the right range"
+    accept: list of Text; options: list of Text; why: Text?; ref: Text?
+    from: Count?; to: Count?; said: Text? "the option or the words of the user"
+    confidence: Confidence?; verdict: Verdict?; sends_at: Time? "a rated pick waits 2 seconds for an Undo"
+    ask_again: Flag = verdict = wrong and confidence = sure
+  }
+
+  record Tour "a guided reading; its latest step has the controls" {
+    session: SessionId [key]; step: Count; title: Text; check: Flag; ended: Flag [default no]
+  }
+
+  record KeptDoc "it opens when the user selects the session of the agent that wrote it" {
+    session: SessionId [key]; path: FilePath [key]; title: Text?; at: Time
+  }
+
+  port Pages "an .html file up to 4 MiB, read through Docs" [within 60 seconds, once] {
+    read(session: SessionId, path: FilePath): page(title: Text, questions: list of Question) | bad(why: Text)
+    answers(doc: AskId): text(words: Text)
+  }
+
+  port Mac "the user's window, and what the agent wrote" [within 10 seconds, once] {
+    [inherited("shown: the keys go to this session and the user does not type")]
+    on_screen(session: SessionId): shown | elsewhere
+    written(workspace: WorkspaceId, session: SessionId?): docs(paths: list of FilePath)
+  }
+
+  [partial("with `session` and `request` the user, on the phone, reads the page and its answers")]
+  command ask_doc(path: FilePath?, title: Text?, session: SessionId?, request: AskId?,
+      withdraw: AskId?): Asked "one page with all the questions of an agent" by user, agent {
+    let id = caller.session
+    reject no_session if id = none
+    reject only_the_user if session != none
+    if withdraw != none {
+      reject not_found unless a Doc of withdraw exists and (Doc of withdraw).session = id
+      let old = Doc of withdraw
+      reject closed unless old is waiting
+      old becomes cancelled
+      do needs(old)
+      return request = withdraw, status = withdrawn
+    }
+    ask Agents.facts(id) { done(night, parent, afk) goes on }
+    if night or parent != none or afk {
+      [inherited("nobody would read it: a child asks its parent, in AFK mode the agent decides alone")]
+      return status = declined, next = "Decide yourself, or report the questions in your last message."
+    }
+    reject no_path if path = none
+    ask Pages.read(id, path) { page(heading, questions) goes on; bad, no answer { reject bad_page } }
+    create d: Doc in waiting {
+      id = new AskId; session = id; path = path; title = if title != none then title else heading
+      questions = questions; comments = (); at = now
+    }
+    for each old in Doc where session = id and state = waiting and doc.id != d.id { do replace(old, d) }
+    do needs(d)
+    return request = d.id, status = pending, next = "End your turn: the answers come as a prompt."
+  }
+
+  [partial("Change answers opens a copy of an answered doc; `aside`, `next` and `copy` keep nothing here")]
+  [partial("the user may say none of these, and leave the open questions to the agent")]
+  [partial("`kind` and the three after it are sent as one `event`")]
+  [partial("a block of the page has one comment; what an aside sends goes under what stands there")]
+  [partial("while the answers wait, a message of the user waits too; an Undo puts it back in the composer")]
+  command ask_doc_event(session: SessionId, request: AskId, kind: EventKind, question: QuestionId?,
+      option: Text?, text: Text? "own words, a note, a comment, or why the doc was not right") by user {
+    reject not_found unless a Doc of request exists and (Doc of request).session = session
+    let d = Doc of request
+    [inherited("what the user may do in each state of the doc")]
+    reject closed unless kind in (send_now, undo) and d is held or kind = reopen and d is rejected
+      or kind in (answer, note, comment, doc_note, send, reject_doc, dismiss) and d is waiting
+    if kind = send {
+      reject questions_open unless all(q in d.questions: any(r in d.replies: r.question = q.id and r.done))
+      set d.sends_at = now + 5 seconds; d becomes held
+    } else if kind = send_now {
+      do send(d)
+    } else if kind = undo or kind = reopen {
+      set d.sends_at = none; d becomes waiting
+    } else if kind = reject_doc {
+      d becomes rejected
+    } else if kind = dismiss {
+      reject no_reason if text = none
+      ask Turns.pass_on(session, text, none)
+      set d.reason = text; d becomes dismissed
+    } else {
+      do write(d, kind, question, option, text)
+    }
+    do needs(d)
+  }
+
+  [partial("the call stays open until the user answers or `timeout` ends")]
+  [partial("the excerpt is read at its commit, else at HEAD: refused when the file has no such lines")]
+  command quiz(request: QuizId? "a quiz that still waits: wait on", timeout: Count [default 120, max 300],
+      type: QuizKind?, question: Text?, concept: Text?, step: Text?, file: FilePath?, commit: CommitId?,
+      from: Count?, to: Count?, lines: list of Count, accept: list of Text, options: list of Text,
+      why: Text?, ref: Text?): QuizResult by agent {
+    if request != none {
+      do must_be_in(request, caller.session)
+      let q = Quiz of request
+      return request = q.id, status = q.state, verdict = q.verdict, confidence = q.confidence
+    }
+    reject no_question if type = none or question = none
+    reject bad_options if type = choice and count(options) not in (2, 3, 4)
+    let shown = if file != none and from != none and to != none
+      then Excerpt(file = file, commit = commit, from = from, to = to) else none
+    reject needs_excerpt if type in (line, range) and shown = none
+    reject excerpt_too_long if shown != none and (shown.to < shown.from or shown.to > shown.from + 79)
+    reject no_key if type = line and count(lines) = 0 or type = range and count(lines) != 2
+      or type in (value_of, choice) and count(accept) = 0
+    create q: Quiz in waiting {
+      id = new QuizId; session = caller.session; kind = type; question = question; concept = concept
+      excerpt = shown; lines = lines; accept = accept; options = options; why = why; ref = ref
+    }
+    ask Agents.card_waits(q.session, "quiz", yes)
+    return request = q.id, status = q.state
+  }
+
+  [partial("`open_file` opens the file of the excerpt in Neovim")]
+  command quiz_answer(session: SessionId, request: QuizId, action: QuizAction, from: Count?, to: Count?,
+      option: Text?, confidence: Confidence?, text: Text?) by user {
+    do must_be_in(request, session)
+    let q = Quiz of request
+    reject closed unless q is waiting
+    if action = pick {
+      [inherited("lines outside the excerpt are refused too")]
+      reject invalid if q.kind in (value_of, words) or q.kind = choice and option not in q.options
+        or q.kind in (line, range) and from = none
+      set q.from = from
+      set q.to = if to != none then to else from
+      set q.said = option
+      set q.confidence = none; set q.sends_at = none
+    } else if action = rate {
+      set q.confidence = confidence
+      let picked = q.from != none or q.said != none
+      set q.sends_at = now + 2 seconds if picked and q.kind in (line, range, choice)
+    } else if action = undo {
+      set q.confidence = none if q.sends_at != none
+      set q.sends_at = none
+    } else if action = send {
+      reject no_answer if text = none or text = ""
+      reject rate_first if confidence = none and q.confidence = none
+      set q.said = text
+      set q.confidence = confidence if confidence != none
+      do take_answer(q, q.kind != value_of)
+    } else if action = skip {
+      q becomes skipped
+      ask Agents.card_waits(session, "quiz", no)
+    }
+  }
+
+  command quiz_grade(request: QuizId, verdict: Verdict, why: Text?, ref: Text?) "of words" by agent {
+    do must_be_in(request, caller.session)
+    let q = Quiz of request
+    reject invalid if verdict = pending
+    reject not_pending unless q is answered and q.verdict = pending
+    set q.verdict = verdict
+    set q.why = why if why != none
+    set q.ref = ref if ref != none
+  }
+
+  [partial("a concept that the ledger, a tour.json, names has its place there as the number of the step")]
+  command guide_step(end: Flag [default no], title: Text?, check: Flag [default no], concept: Text?,
+      ledger: FilePath?): StepMark by agent {
+    let id = caller.session
+    let before = if a Tour of id exists then (Tour of id).step else 0
+    if end {
+      reject no_step if no Tour of id exists
+      set (Tour of id).ended = yes
+      return n = before, ended = yes
+    }
+    reject no_title if title = none
+    remove Tour of id if a Tour of id exists
+    create t: Tour { session = id; step = before + 1; title = title; check = check }
+    return n = before + 1, ended = no
+  }
+
+  [partial("refused while a question of the session waits, and while a turn runs unless it ends the tour")]
+  [partial("each request has fixed words, in the language of the title")]
+  command step_act(session: SessionId, action: StepAction) by user {
+    reject not_offered unless a Tour of session exists
+    let t = Tour of session
+    reject not_offered if t.ended or (action = continue and t.check)
+    if action = go_deeper {
+      ask Asides.on_step(session, t.title)
+    } else {
+      let words = if action = end_tour then "End the tour: stop here."
+        else "Continue, test me, show me, or smaller steps."
+      ask Turns.pass_on(session, words, none)
+      set t.ended = yes if action = end_tour
+    }
+  }
+
+  command docs(workspace: WorkspaceId, session: SessionId?): Paths "what agents wrote, newest first" by user {
+    ask Mac.written(workspace, session) { docs(paths) goes on; no answer { reject unavailable } }
+    return docs = paths
+  }
+
+  command doc_seen(session: SessionId, path: FilePath) "the user opened a kept doc by hand" by user {
+    for each k in KeptDoc where k.path = path { remove KeptDoc of (k.session, k.path) }
+  }
+
+  [partial("while a Done gate may hold the turn the doc is queued until the turn is released")]
+  command doc_gate(session: SessionId, for: SessionId?, path: FilePath, mode: DocMode, title: Text?): Gated
+      "may a doc of an agent come to the screen now" by plugin {
+    reject only_docs if caller.plugin != PluginId("docs")
+    if mode = card { return queued = no, unseen = no }
+    ask Mac.on_screen(session) {
+      shown { return queued = no, unseen = no }
+      elsewhere goes on [inherited("an agent never takes the screen while the user looks elsewhere")]
+      no answer { reject unavailable }
+    }
+    remove KeptDoc of (session, path) if a KeptDoc of (session, path) exists
+    create k: KeptDoc { session = session; path = path; title = title; at = now }
+    return queued = yes, unseen = yes
+  }
+
+  command user_wrote(session: SessionId, text: Text)
+      "Turns: a message of the user is the reason for the oldest rejected doc" {
+    let d = first(o in ((Doc where session = session and state = rejected) sorted by at): yes)
+    if d != none {
+      set d.reason = text
+      d becomes dismissed
+      do needs(d)
+    }
+  }
+
+  [partial("the older kept docs go to the list in the header of the session")]
+  command selected(session: SessionId) "Agents: the user selected it, so its newest kept doc opens" {
+    let kept = KeptDoc where keptDoc.session = session
+    let newest = first(k in kept: not any(o in kept: o.at > k.at))
+    if newest != none {
+      ask Agents.facts(session) { done(workspace) goes on }
+      ask Docs.open(workspace, newest.path, session = session, gated = yes) [within 10 seconds, once] {
+        done { for each k in KeptDoc where k.session = session { remove KeptDoc of (k.session, k.path) } }
+        [inherited("it opens at the next select; after 5 misses it is dropped")]
+        no answer { change nothing }
+      }
+    }
+  }
+
+  block needs(d: Doc) "its session needs the user while the doc waits" {
+    ask Agents.card_waits(d.session, "ask_doc", any(o in Doc: o.session = d.session and o.needs_user))
+  }
+
+  block replace(old: Doc, by: Doc) "a new doc of the same file keeps what the user wrote" {
+    set old.replaced_by = by.id; old becomes cancelled
+    if old.path = by.path {
+      set by.comments = old.comments; set by.note = old.note
+      for each r in Reply where doc = old.id and any(q in by.questions: q.id = reply.question and
+          any(o in old.questions: o.id = q.id and o.options = q.options and o.many = q.many)) {
+        if no Reply of (by.id, r.question) exists {
+          create n: Reply {
+            doc = by.id; question = r.question; options = r.options; words = r.words; note = r.note
+          }
+        }
+      }
+    }
+  }
+
+  block write(d: Doc, kind: EventKind, question: QuestionId?, option: Text?, text: Text?) {
+    if kind = comment {
+      reject invalid if text = none
+      add text to d.comments
+    } else if kind = doc_note {
+      set d.note = text
+    } else {
+      let q = first(x in d.questions: x.id = question)
+      reject not_found if q = none
+      reject unknown_option if option != none and option not in q.options
+      if no Reply of (d.id, q.id) exists {
+        create n: Reply { doc = d.id; question = q.id; options = () }
+      }
+      let r = Reply of (d.id, q.id)
+      if kind = note {
+        set r.note = text
+      } else if q.many and option in r.options {
+        remove option from r.options
+      } else {
+        set r.options = () if not q.many
+        set r.words = text if option = none or not q.many
+        add option to r.options if option != none
+      }
+    }
+  }
+
+  block must_be_in(request: QuizId, session: SessionId?) {
+    reject not_found unless a Quiz of request exists and (Quiz of request).session = session
+  }
+
+  block send(d: Doc) "one prompt with all the answers; the doc closes" {
+    ask Pages.answers(d.id) {
+      text(words) { ask Turns.pass_on(d.session, words, none) }
+      no answer { reject unavailable }
+    }
+    set d.sends_at = none
+    d becomes answered
+    do needs(d)
+  }
+
+  block take_answer(q: Quiz, by_agent: Flag) "the plugin grades all but words" {
+    set q.sends_at = none
+    q becomes answered
+    if by_agent {
+      set q.verdict = pending
+    } else if q.kind = value_of or q.kind = choice {
+      [inherited("letter case, spaces and the form of a number do not count")]
+      set q.verdict = if q.said in q.accept then correct else wrong
+    } else if q.from != none and q.to != none {
+      let exact = q.from in q.lines and q.to in q.lines and (if q.kind = line then q.from = q.to
+        else all(l in q.lines: l = q.from or l = q.to))
+      let overlaps = any(l in q.lines: q.from <= l and l <= q.to) or q.kind = range
+        and any(l in q.lines: l <= q.from) and any(l in q.lines: q.to <= l)
+      set q.verdict = if exact then correct else if overlaps then close else wrong
+    }
+    ask Agents.card_waits(q.session, "quiz", no)
+  }
+
+  policy holds "the time for an Undo is over" {
+    whenever a Doc where doc is held and doc.sends_at != none and doc.sends_at <= now { do send(doc) }
+    whenever a Quiz where quiz is waiting and quiz.sends_at != none and quiz.sends_at <= now {
+      do take_answer(quiz, no)
+    }
+  }
+
+  policy sessions {
+    whenever Turns.agents.turn(workspace, session, turn, state, asks, finished) happens {
+      for each q in Quiz where q.session = session and state = waiting and finished {
+        q becomes cancelled
+        ask Agents.card_waits(session, "quiz", no)
+      }
+    }
+    whenever Agents.agents.changed(workspace, session, what, state) happens {
+      if state = closed or what = deleted {
+        for each d in Doc where d.session = session and state in (waiting, held) { d becomes cancelled }
+        for each k in KeptDoc where k.session = session { remove KeptDoc of (k.session, k.path) }
+      }
+    }
+    whenever Docs.docs.opened(workspace, session, path) happens {
+      for each k in KeptDoc where k.path = path { remove KeptDoc of (k.session, k.path) }
+    }
+  }
+
+  call "agents.{command}"
+  storage ask_docs stores Doc
+  storage ask_questions stores Doc.questions
+  storage ask_comments stores Doc.comments
+  storage ask_replies stores Reply
+  storage ask_picks stores Reply.options
+  storage quizzes stores Quiz
+  storage quiz_lines stores Quiz.lines
+  storage quiz_accept stores Quiz.accept
+  storage quiz_options stores Quiz.options
+  storage tours stores Tour
+  storage kept_docs stores KeptDoc
+}

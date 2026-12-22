@@ -1,0 +1,317 @@
+[partial("the page of one board")]
+module Boards "boards: the columns, the steps, the allowed moves and what starts by itself" in plugins {
+  code at "plugins/factory/boardedit.go", "plugins/factory/template.go", "plugins/factory/export.go",
+      "plugins/factory/analyst.go"
+  docs at "docs/factory.md" section "Boards and templates"
+
+  value SourceKind: words | assumption
+  value StepSource "why a step is on the board: the user's words, or the writer's assumption" {
+    step: StepId
+    kind: SourceKind
+    words: Text?
+  }
+  value Listed { boards: list of BoardId }
+  value Picked { board: BoardId? }
+  value Problems "what would stop a card on this board" {
+    no_steps: Flag
+    unfilled: list of RoleId "nobody takes the role"
+    ungated: list of StepId "a gate that nobody decides, but for the final one"
+    uncapped: list of BoardMove
+  }
+  value BoardFile "a board as a file, or the text of one" {
+    path: FolderPath?
+    json: Text?
+  }
+
+  record Board {
+    id: BoardId [key]
+    workspace: WorkspaceId
+    title: Name
+    repo: FolderPath? "none: the folder of the workspace"
+    base: BranchName? "none: the default branch"
+    setup: BoardSetup
+    pending: BoardSetup? "a change of a board that was live; switching it on takes it"
+    sources: list of StepSource
+    live: Flag [default no]
+    version: Count [default 0]
+    first_step: StepId? = first(s in setup.steps: yes).id
+    analyst: StepId? = first(s in setup.steps: s.id = StepId("analyst") or s.role = RoleId("analyst")).id
+  }
+
+  record Writer "the run that talks one board through with the user; one per board" {
+    run: RunId [key]
+    board: BoardId? "none: writes a new board"
+    ended: Flag [default no]
+  }
+
+  record Intake "what started cards by itself today" {
+    board: BoardId [key]
+    since: Time "the last local midnight"
+    started: Count [default 0]
+  }
+
+  event board.changed { board: BoardId; live: Flag }
+
+  port Templates "the boards the app ships: development and blank" [within 1 second, once] {
+    read(template: Text): found(title: Name, setup: BoardSetup) | unknown
+  }
+
+  port Documents "a board file inside the workspace folder, or a text" [within 3 seconds, once] {
+    read(file: BoardFile): parsed(title: Name, setup: BoardSetup) | refused(why: Text)
+    write(path: FolderPath, setup: BoardSetup): done | refused(why: Text)
+  }
+
+  port Days "the local calendar" [within 1 second, once] { midnight(): at(time: Time) }
+
+  command default_board(workspace: WorkspaceId, board: BoardId?): Picked
+      "the named board, else the first live one, else the first" {
+    let all = first(b in (Board sorted by title): b.workspace = workspace)
+    let live = first(b in (Board sorted by title): b.workspace = workspace and b.live)
+    return board = if board != none then board else if live != none then live.id else all.id
+  }
+
+  command boards(workspace: WorkspaceId): Listed "List boards" by user, agent {
+    return boards = each(b in Board where b.workspace = workspace: b.id)
+  }
+
+  command board(board: Board): Board "Show a board" by user, agent {}
+
+  command read(board: Board): Board "for the other parts of the Factory" {}
+
+  command board_new(workspace: WorkspaceId, template: Text, title: Name?, repo: FolderPath?,
+      base: BranchName?): Board "New board" by user, agent {
+    if caller.session != none { do writes_new(caller.session) }
+    ask Templates.read(template) {
+      found(name, setup) goes on
+      unknown { reject invalid }
+      no answer { reject unavailable }
+    }
+    create made: Board {
+      id = new BoardId; workspace = workspace; title = if title != none then title else name; repo = repo
+      base = base; setup = setup; sources = ()
+    }
+    for each w in Writer where w.board = none and caller.session != none { set w.board = made.id }
+  }
+
+  command board_write(board: Board, steps: list of BoardStep?, moves: list of BoardMove?,
+      roles: list of BoardRole?, columns: list of BoardColumn?, sources: list of StepSource?,
+      automationOn: Flag?, perDay: Count? [max 1000],
+      outsideWakeCap: Count? [max 20]): Board "Write a board" by user, agent {
+    reject nothing_to_write if steps = none and moves = none and roles = none and columns = none
+        and sources = none and automationOn = none and perDay = none and outsideWakeCap = none
+    reject invalid if perDay = 0
+    let old = if board.pending != none then board.pending else board.setup
+    do take(board, BoardSetup(columns = if columns != none then columns else old.columns,
+      steps = if steps != none then steps else old.steps,
+      moves = if moves != none then moves else old.moves,
+      roles = if roles != none then roles else old.roles,
+      automation_on = if automationOn != none then automationOn else old.automation_on,
+      per_day = if perDay != none then perDay else old.per_day,
+      outside_wake_cap = if outsideWakeCap != none then outsideWakeCap else old.outside_wake_cap))
+    if sources != none { set board.sources = sources }
+  }
+
+  [partial("also: ids, step kinds, gate targets, and that no two moves join the same steps")]
+  block take(board: Board, next: BoardSetup) "a live board keeps the change aside until it is switched on" {
+    reject invalid_board unless any(c in next.columns: c.kind = needs_you)
+        and any(c in next.columns: c.kind = blocked_column) and any(c in next.columns: c.kind = archive)
+    reject unknown_column if any(s in next.steps: not any(c in next.columns: c.id = s.column))
+    reject no_role if any(s in next.steps: s.role = none
+        and not any(c in next.columns: c.id = s.column and c.kind in (done_column, archive)))
+    reject unknown_step if any(m in next.moves: not any(s in next.steps: s.id = m.source)
+        or not any(s in next.steps: s.id = m.target) or m.source = m.target)
+    if board.version = 0 and not board.live {
+      ask Cards.must_keep(board.id, each(s in next.steps: s.id))
+      set board.setup = next
+    } else {
+      set board.pending = next
+    }
+  }
+
+  [partial("the answer also says for each open card: it keeps its step, its next moves change, or its step is"
+      "gone")]
+  command board_on(board: Board): Board
+      "Switch a board on, or take the change of a live board" by user {
+    reject no_change if board.live and board.pending = none
+    if board.pending != none {
+      set board.setup = board.pending
+      set board.pending = none
+      set board.version = board.version + 1
+      ask Cards.board_changed(board.id, each(s in board.setup.steps: s.id))
+    }
+    if board.version = 0 { set board.version = 1 }
+    set board.live = yes
+    emit board.changed(board = board.id, live = yes)
+  }
+
+  command board_off(board: Board): Board "Switch a board off" by user {
+    reject off_already unless board.live
+    set board.live = no
+    emit board.changed(board = board.id, live = no)
+  }
+
+  [partial("also: a step no move reaches, no way to Done, a runtime or a model that cannot be used")]
+  command trial(board: Board): Problems "Check a board, or the change that waits" by user, agent {
+    let setup = if board.pending != none then board.pending else board.setup
+    ask Team.unfilled(board.workspace, setup.roles) {
+      done(roles) goes on
+    }
+    return no_steps = count(setup.steps) = 0,
+        unfilled = roles,
+        ungated = each(s in setup.steps where boardStep.gate != none
+            and boardStep.gate.decider = none and not boardStep.gate.final: s.id),
+        uncapped = each(m in setup.moves where boardMove.back and boardMove.cap = 0: m)
+  }
+
+  [partial("a board from before 21 December 2026 may name one agent as filler, beside those that name the role")]
+  [partial("with the holders that the caller saw in `expect`, refused when somebody changed them since")]
+  command fill(board: Board, role: RoleId, filler: Address? "the user, a model or one agent",
+      agents: list of TeamAgentId?, expect: list of Address?): Board
+          "who has a role, in place of all who had it: one filler, or exactly these agents" by user, agent {
+    reject forbidden if board.live and caller.session != none
+    reject invalid if (filler = none) = (agents = none)
+    reject unknown_role unless any(r in board.setup.roles: r.id = role)
+    if agents != none { for each a in agents { ask Team.known(a) } }
+    if filler = none or filler.agent = none { do give_role(board, role, filler, agents) } else {
+      ask Team.known(filler.agent) { done(one) { do give_role(board, role, none, one) } }
+    }
+  }
+
+  block give_role(board: Board, role: RoleId, filler: Address?, agents: list of TeamAgentId?)
+      "on the board and on its change that waits" {
+    set board.setup = BoardSetup(columns = board.setup.columns, steps = board.setup.steps,
+        moves = board.setup.moves, automation_on = board.setup.automation_on,
+        per_day = board.setup.per_day, outside_wake_cap = board.setup.outside_wake_cap,
+        roles = each(r in board.setup.roles: BoardRole(id = r.id, title = r.title,
+            filler = if r.id = role then filler else r.filler,
+              agents = if r.id = role then agents else r.agents)))
+    let next = board.pending
+    if next != none {
+      set board.pending = BoardSetup(columns = next.columns, steps = next.steps, moves = next.moves,
+          automation_on = next.automation_on, per_day = next.per_day,
+          outside_wake_cap = next.outside_wake_cap,
+          roles = each(r in next.roles: BoardRole(id = r.id, title = r.title,
+              filler = if r.id = role then filler else r.filler,
+                agents = if r.id = role then agents else r.agents)))
+    }
+    emit board.changed(board = board.id, live = board.live)
+  }
+
+  [partial("the file is a .json inside the folders of the workspace, and never replaces a file that is not a"
+      "board")]
+  command export(board: Board, path: FolderPath?): Board "Export a board" by user, agent {
+    if path != none {
+      ask Documents.write(path, board.setup) {
+        done { change nothing }
+        refused(why) { reject refused with why }
+        no answer { reject unavailable }
+      }
+    }
+  }
+
+  [partial("a file is at most 1 MB; an agent reads only inside the folders of the workspace; a role whose"
+      "agent is not here stays empty, and the answer names it")]
+  command import(workspace: WorkspaceId, path: FolderPath?, json: Text?,
+      board: BoardId?): Listed "Import a board" by user, agent {
+    reject forbidden if caller.session != none and board = none
+    reject invalid if (path = none) = (json = none)
+    ask Documents.read(BoardFile(path = path, json = json)) {
+      parsed(title, setup) goes on
+      refused(why) { reject refused with why }
+      no answer { reject unavailable }
+    }
+    if board = none {
+      create made: Board {
+        id = new BoardId; workspace = workspace; title = title; setup = setup; sources = ()
+      }
+    } else {
+      let into = Board of board
+      reject not_found if into = none
+      reject live_board if into.live and caller.session != none
+      do take(into, setup)
+    }
+    return boards = each(b in Board where b.workspace = workspace: b.id)
+  }
+
+  command board_talk(workspace: WorkspaceId, board: BoardId?,
+      text: Text? [max 20000]) "Talk a board through" by user {
+    let writer = first(w in Writer: w.board = board and not w.ended)
+    if writer != none {
+      if text != none { ask Executor.deliver(writer.run, text) }
+    } else {
+      let run = new RunId
+      create opened: Writer { run = run; board = board }
+      ask Executor.start(run, workspace, kind = "spike", size = "S", title = "Board writer",
+          brief = if text != none then text else "Talk a board through")
+    }
+  }
+
+  block writes_new(session: SessionId) "the session is the writer of a board that does not exist yet" {
+    ask Executor.run_of(session) {
+      done(run) { reject forbidden unless any(w in Writer: w.run = run and w.board = none and not w.ended) }
+    }
+  }
+
+  command agent_in_use(agent: TeamAgentId)
+      "a role, a gate or a fallback of a board names it; also in a change that waits" {
+    reject in_use if any(b in Board: any(r in b.setup.roles: agent in r.named)
+        or any(s in b.setup.steps: s.gate != none and ((s.gate.decider != none
+          and s.gate.decider.agent = agent)
+            or (s.gate.fallback != none and s.gate.fallback.to.agent = agent))))
+    reject in_use if any(b in Board: b.pending != none
+      and (any(r in b.pending.roles: agent in r.named) or any(s in b.pending.steps: s.gate != none
+          and ((s.gate.decider != none and s.gate.decider.agent = agent)
+            or (s.gate.fallback != none and s.gate.fallback.to.agent = agent)))))
+  }
+
+  command fills_no_role(workspace: WorkspaceId, agent: TeamAgentId?, names: list of Name, live: Flag)
+      "refused when the agent, or one with these roles, takes a role of a board, or of a live one" {
+    reject fills_role if any(b in Board: b.workspace = workspace and (b.live or not live)
+        and any(r in b.setup.roles: (agent != none and agent in r.named)
+          or r.by_name and (r.title in names or Name(r.id) in names)))
+  }
+
+  command take_intake(board: Board) "a card may start by itself only on a live board, within its day" {
+    reject draft_board unless board.live
+    reject automation_off unless board.setup.automation_on
+    ask Days.midnight() {
+      at(midnight) {
+        if no Intake of board.id exists {
+          create fresh: Intake { board = board.id; since = midnight }
+        }
+        let today = Intake of board.id
+        if today != none {
+          if today.since < midnight {
+            set today.since = midnight
+            set today.started = 0
+          }
+          reject day_full if today.started >= board.setup.per_day
+          set today.started = today.started + 1
+        }
+      }
+      no answer { reject unavailable }
+    }
+  }
+
+  command automation(board: Board, on: Flag?, perDay: Count? [max 1000]): Board "Board automation" by user {
+    reject invalid if perDay = 0
+    set board.setup = BoardSetup(columns = board.setup.columns, steps = board.setup.steps,
+        moves = board.setup.moves, roles = board.setup.roles,
+        outside_wake_cap = board.setup.outside_wake_cap,
+        automation_on = if on != none then on else board.setup.automation_on,
+        per_day = if perDay != none then perDay else board.setup.per_day)
+  }
+
+  policy writer_ends {
+    whenever Executor.run.ended(card, run) happens {
+      for each w in Writer where w.run = run { set w.ended = yes }
+    }
+  }
+
+  call "factory.{command}"
+
+  storage factory_boards stores Board
+  storage factory_sources stores Board.sources
+  storage factory_writers stores Writer
+  storage factory_intakes stores Intake
+}

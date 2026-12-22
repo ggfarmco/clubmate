@@ -1,0 +1,183 @@
+[partial("the check that the runtime and the model can be used, and that a fallback model is on another"
+    "runtime")]
+module Team "the agents of the Factory: who takes which roles, and what each one has learned" in plugins {
+  code at "plugins/factory/agents.go", "plugins/factory/agent_delete.go", "plugins/factory/retro.go"
+  docs at "docs/factory.md" section "Agents"
+
+  value Fallbacks "who takes over a question, and on which model a step goes on past a usage limit" {
+    question: Address?
+    limit: Text?
+  }
+  value Listed { agents: list of TeamAgentId }
+  value Taker "who may take a step, and on what" {
+    agent: TeamAgentId? "none: a model that no team agent is"
+    runtime: Agents.AgentKind
+    model: Text?
+    effort: Text?
+    at_once: Count "cards at one time"
+  }
+  value Takers { takers: list of Taker }
+  value Runner { runtime: Agents.AgentKind; model: Text?; effort: Text? }
+  value Unfilled { roles: list of RoleId }
+  value Known { one: list of TeamAgentId "that agent, as a list" }
+  value Takeover { to: Address? }
+
+  record TeamAgent {
+    id: TeamAgentId [key]
+    workspace: WorkspaceId
+    name: Name
+    roles: list of Name [max 10] "the title or the id of a role of a board, capital letters or small"
+    runtime: Agents.AgentKind? "none: claude"
+    model: Text?
+    effort: Text?
+    instructions: Text?
+    steps: list of StepId [max 64] "none: each step of its roles"
+    cards_at_once: Count [default 1, max 10]
+    knowledge: list of PagePathText [max 20]
+    fallbacks: Fallbacks?
+    runs_on: Agents.AgentKind = if runtime != none then runtime else claude
+  }
+
+  value PagePathText { path: Text }
+
+  command agents(workspace: WorkspaceId): Listed "List the team's agents" by user, agent {
+    return agents = each(a in TeamAgent where teamAgent.workspace = workspace: a.id)
+  }
+
+  command read(agent: TeamAgent): TeamAgent "for the other parts of the Factory" {}
+
+  command known(agent: TeamAgent): Known "refused when no agent has the id" {
+    return one = each(a in TeamAgent where a.id = agent.id: a.id)
+  }
+
+  command takers(workspace: WorkspaceId, setup: BoardSetup, role: RoleId, step: StepId,
+      runtime: Agents.AgentKind = unstated "a model that fills the role: its runtime",
+      model: Text? = unstated "a model that fills the role: its name"): Takers
+          "a model fills a role alone; else its set of agents, or each agent that names the role" {
+    let asked = first(r in setup.roles: r.id = role)
+    reject no_role if asked = none
+    if asked.filler != none and asked.filler.kind = bare_model {
+      return takers = each(r in setup.roles where boardRole.id = role: Taker(runtime = runtime,
+          model = model, at_once = 3))
+    } else {
+      return takers = each(a in TeamAgent where teamAgent.workspace = workspace
+          and (teamAgent.id in asked.named or asked.by_name
+            and (asked.title in teamAgent.roles or Name(role) in teamAgent.roles))
+          and (count(teamAgent.steps) = 0 or step in teamAgent.steps): Taker(agent = a.id,
+          runtime = a.runs_on, model = a.model, effort = a.effort, at_once = a.cards_at_once))
+    }
+  }
+
+  command unfilled(workspace: WorkspaceId, roles: list of BoardRole): Unfilled "roles that nobody takes" {
+    return roles = each(r in roles where boardRole.filler = none
+        and not any(a in TeamAgent: a.workspace = workspace and (a.id in boardRole.named or boardRole.by_name
+          and (boardRole.title in a.roles or Name(boardRole.id) in a.roles))): r.id)
+  }
+
+  command must_have_taker(workspace: WorkspaceId, setup: BoardSetup, step: StepId) {
+    let at_step = first(s in setup.steps: s.id = step)
+    let role = first(r in setup.roles: r.id = at_step.role)
+    reject no_analyst if role = none
+    reject no_analyst unless (role.filler != none and role.filler.kind = bare_model)
+        or any(a in TeamAgent: a.workspace = workspace and (count(a.steps) = 0 or step in a.steps)
+          and (a.id in role.named or role.by_name and (role.title in a.roles or Name(role.id) in a.roles)))
+  }
+
+  command runner(who: Address, runtime: Agents.AgentKind = unstated "of a model: its runtime",
+      model: Text? = unstated "of a model: its name"): Runner "what a decider runs on" {
+    let agent = TeamAgent of who.agent
+    return runtime = if agent != none then agent.runs_on else runtime,
+        model = if agent != none then agent.model else model,
+        effort = if agent != none then agent.effort else none
+  }
+
+  command question_fallback(agent: TeamAgentId?): Takeover {
+    let asks = TeamAgent of agent
+    return to = if asks != none and asks.fallbacks != none then asks.fallbacks.question else none
+  }
+
+  command agent_write(workspace: WorkspaceId, agent: TeamAgent?, name: Name [max 80],
+      roles: list of Name [max 10], runtime: Agents.AgentKind?, model: Text? [max 100],
+      effort: Text? [max 20], instructions: Text? [max 20000], steps: list of StepId?,
+      cardsAtOnce: Count? [max 10], knowledge: list of PagePathText?, fallbacks: Fallbacks?): Listed
+          "Write an agent; what is left out stays as it is" by user, agent {
+    reject invalid if count(roles) = 0 or cardsAtOnce = 0
+    if caller.session != none {
+      let has_some = agent != none and agent.fallbacks != none
+      if fallbacks != none and agent != none { do not_on_a_live_board(workspace, agent.id, agent.roles) }
+      if fallbacks != none { do not_on_a_live_board(workspace, none, roles) }
+      if fallbacks = none and has_some and agent != none {
+        ask Boards.fills_no_role(workspace, agent.id, agent.roles, live = yes) {
+          done { do not_on_a_live_board(workspace, agent.id, roles) }
+          fills_role { change nothing }
+        }
+      }
+    }
+    if agent = none {
+      create made: TeamAgent {
+        id = new TeamAgentId; workspace = workspace; name = name; roles = roles; runtime = runtime
+        model = model; effort = effort; instructions = instructions; fallbacks = fallbacks
+        steps = if steps != none then steps else ()
+        knowledge = if knowledge != none then knowledge else ()
+        cards_at_once = if cardsAtOnce != none then cardsAtOnce else 1
+      }
+    } else {
+      set agent.name = name
+      set agent.roles = roles
+      if runtime != none { set agent.runtime = runtime }
+      if model != none { set agent.model = model }
+      if effort != none { set agent.effort = effort }
+      if instructions != none { set agent.instructions = instructions }
+      if steps != none { set agent.steps = steps }
+      if cardsAtOnce != none { set agent.cards_at_once = cardsAtOnce }
+      if knowledge != none { set agent.knowledge = knowledge }
+      if fallbacks != none { set agent.fallbacks = fallbacks }
+    }
+    return agents = each(a in TeamAgent where teamAgent.workspace = workspace: a.id)
+  }
+
+  block not_on_a_live_board(workspace: WorkspaceId, agent: TeamAgentId?, roles: list of Name)
+      "who decides in the user's place on a live board is for the user to say" {
+    ask Boards.fills_no_role(workspace, agent, roles, live = yes) {
+      fills_role { reject user_only }
+    }
+  }
+
+  [partial("its memory notes are removed with it, by a later pass")]
+  command agent_delete(agent: TeamAgent) "Delete an agent" by user, agent {
+    if caller.session != none {
+      ask Boards.fills_no_role(agent.workspace, agent.id, agent.roles, live = no) {
+        fills_role { reject user_only }
+      }
+    }
+    ask Boards.agent_in_use(agent.id)
+    ask CardGates.agent_in_use(agent.id)
+    ask StepRuns.agent_in_use(agent.id)
+    reject in_use if any(a in TeamAgent: a.id != agent.id and a.fallbacks != none
+        and a.fallbacks.question != none and a.fallbacks.question.agent = agent.id)
+    remove TeamAgent of agent.id
+  }
+
+  [partial("an agent keeps at most 200 notes")]
+  command memory_note(agent: TeamAgent, text: Text? [max 1000], note: Text?, remove: Flag?,
+      change: Document = unstated "the note as operations of memory")
+          "Write a memory note: an agent only adds one of its own, the user also changes and"
+              "removes" by user, agent {
+    if caller.session != none {
+      reject user_only_edits if note != none or remove = yes
+      ask StepRuns.runs_as(caller.session, agent.id)
+    }
+    reject invalid if remove != yes and (text = none or text = "") or remove = yes and note = none
+    ask Memory.apply(ops = change) [within 5 seconds, once] {
+      done { change nothing }
+      no answer { reject unavailable }
+    }
+  }
+
+  call "factory.{command}"
+
+  storage team stores TeamAgent
+  storage team_roles stores TeamAgent.roles
+  storage team_steps stores TeamAgent.steps
+  storage team_knowledge stores TeamAgent.knowledge
+}
