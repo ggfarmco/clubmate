@@ -47,8 +47,8 @@ struct SectionScreen: View {
     @ViewBuilder
     private var content: some View {
         if let item {
-            if section != FactoryPluginInfo.id || PhoneSections.pageReady(item, sidebar: ui.view(sidebar)) {
-                SectionSlot(ui: ui, slot: main, connection: connection, open: opened, replace: replaced)
+            if ![FactoryPluginInfo.id, TimesEntry.section].contains(section) || PhoneSections.pageReady(item, sidebar: ui.view(sidebar)) {
+                subtitled(SectionSlot(ui: ui, slot: main, connection: connection, open: opened, replace: replaced), page: item)
             } else {
                 ProgressView()
                     .accessibilityIdentifier("section.page.loading")
@@ -66,6 +66,16 @@ struct SectionScreen: View {
             ContentUnavailableView("Can't Load \(title)", systemImage: "exclamationmark.triangle", description: Text(failure))
         } else {
             ProgressView()
+        }
+    }
+
+    @ViewBuilder
+    private func subtitled(_ content: some View, page: String) -> some View {
+        if section == TimesEntry.section {
+            content.navigationSubtitle(page == TimesEntry.page ? navigation.workspaceName(nil) : ui.view(sidebar).flatMap { Self.label(of: page, in: $0.tree) } ?? "")
+                .navigationBarTitleDisplayMode(.inline)
+        } else {
+            content
         }
     }
 
@@ -159,14 +169,19 @@ struct SectionSlot: View {
         SDUIContext(slot: slot, send: { nodeId, action, value in
             do {
                 let result = try await ui.send(slot: slot, nodeId: nodeId, action: action, value: value)
-                if let session = result["open"]?["session"]?.stringValue {
-                    navigation.push(.session(session), from: navigation.origin(), in: WorkspaceKey(computer: connection.computer.id, workspace: ui.workspace))
-                } else if let page = result["open"]?["page"]?.stringValue, !page.isEmpty {
-                    if result["open"]?["replace"]?.boolValue == true, let replace {
-                        replace(page)
-                    } else {
-                        open(page)
+                switch SlotOpen(result) {
+                case .page(let page, true) where replace != nil:
+                    replace?(page)
+                case .page(let page, _):
+                    open(page)
+                case let next?:
+                    guard let destination = next.destination else { return }
+                    if case .session(let session, let entry?) = next {
+                        model.agents(computer: connection.computer.id, workspace: ui.workspace, settled: false)?.shownEntry[session] = entry
                     }
+                    navigation.push(destination, from: navigation.origin(), in: WorkspaceKey(computer: connection.computer.id, workspace: ui.workspace))
+                case nil:
+                    break
                 }
             } catch {
                 self.error = (error as? RemoteError)?.message ?? error.localizedDescription

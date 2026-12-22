@@ -18,4 +18,14 @@ final class TableKeysTests: XCTestCase {
         XCTAssertEqual(TableKeys.action(keyCode: 4, plain: true).flatMap { TreeCursor.resolve($0, cursor: "2", in: rows) }, .cursor("1"))
         XCTAssertNil(TableKeys.action(keyCode: 40, plain: false))
     }
+
+    func testARowWithAPreviousPeriodOpensAndClosesInTheView() {
+        let row = SDUITableRow(id: "a", depth: 0, hasChildren: false, expanded: false, muted: false, cells: [.empty], was: [.empty])
+        let next = SDUITableRow(id: "b", depth: 0, hasChildren: false, expanded: false, muted: false, cells: [.empty])
+        XCTAssertEqual(TreeCursor.resolve(.expand, cursor: "a", in: TableKeys.rows([row, next])), .expand("a"))
+        let opened = TableKeys.rows([row, next]) { $0.id == "a" }
+        XCTAssertNil(TreeCursor.resolve(.expand, cursor: "a", in: opened))
+        XCTAssertEqual(TreeCursor.resolve(.collapse, cursor: "a", in: opened), .collapse("a"))
+        XCTAssertNil(TreeCursor.resolve(.expand, cursor: "b", in: opened))
+    }
 }

@@ -102,7 +102,7 @@ struct SDUINodeView: View {
         case .tabs: TabsNode(node: node, context: context)
         case .list: ListNode(node: node, context: context)
         case .tree: TreeNode(node: node, context: context)
-        case .table: TableNode(node: node, context: context)
+        case .table: if node.tableColumnLayout { ColumnTable(node: node, context: context) } else { TableNode(node: node, context: context) }
         case .text: TextNode(node: node)
         case .diffLines: DiffLinesNode(node: node)
         case .badge: BadgeNode(node: node)
@@ -127,7 +127,7 @@ struct SDUINodeView: View {
         case .keys: KeysNode(node: node, context: context)
         case .offer: EmptyView()
         case .board: BoardNode(node: node, context: context)
-        case .route: RouteNode(node: node)
+        case .route: RouteNode(node: node, context: context)
         case .timebar: TimebarNode(node: node)
         case .cardpaths: CardPathsNode(node: node, context: context)
         }
@@ -209,6 +209,7 @@ extension EnvironmentValues {
     @Entry var sduiInset: CGFloat = 16
     @Entry var sduiForm: SDUIFormState?
     @Entry var sduiFormRow = false
+    @Entry var sduiFilterRow = false
     @Entry var sduiRowHeight: CGFloat?
     @Entry var sduiKeysTyping: Binding<Bool>?
 }

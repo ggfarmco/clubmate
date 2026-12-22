@@ -52,6 +52,14 @@ type spendStep struct {
 	Lost     int
 	Silent   []string
 	Children bool
+	Sessions [][]string
+}
+
+func (s spendStep) timesOf(visit int) string {
+	if visit >= len(s.Sessions) || len(s.Sessions[visit]) != 1 {
+		return ""
+	}
+	return timesPage + s.Sessions[visit][0]
 }
 
 type spendAgent struct {
@@ -108,7 +116,7 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 			if id == retroStep {
 				visits = len(p.runs)
 			}
-			steps[id] = &spendStep{ID: id, Group: group, Visits: make([]amount, visits)}
+			steps[id] = &spendStep{ID: id, Group: group, Visits: make([]amount, visits), Sessions: make([][]string, visits)}
 		}
 		return steps[id]
 	}
@@ -127,6 +135,7 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 		for _, piece := range s.Pieces {
 			at := p.place(s, piece.From, piece.At)
 			stepAt(at.Step, s.Group).take(at, piece)
+			stepAt(at.Step, s.Group).hold(at, s)
 			own[at.Step] = own[at.Step] || s.Under != agentsapi.SpendChild
 			agents[by].USD += piece.USD
 			if at.Part != placeAgain && by != ranReviewers && by != ranRetros {
@@ -148,7 +157,9 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 		if live {
 			to = later(now, from)
 		}
-		at := stepAt(p.place(s, from, to).Step, s.Group)
+		place := p.place(s, from, to)
+		at := stepAt(place.Step, s.Group)
+		at.hold(place, s)
 		switch {
 		case !s.Reports:
 			if !slices.Contains(at.Silent, s.Agent) {
@@ -302,6 +313,17 @@ func (s *spendStep) take(at spendPlace, piece agentsapi.SpendPiece) {
 		s.Landing.USD += piece.USD
 	case placeReview:
 		s.Review.USD += piece.USD
+	}
+}
+
+func (s *spendStep) hold(at spendPlace, run spendSession) {
+	if at.Part != placeVisit || run.Parent != "" && run.Under != agentsapi.SpendHandoff {
+		return
+	}
+	for _, id := range []string{run.Parent, run.Session} {
+		if id != "" && !slices.Contains(s.Sessions[at.Visit], id) {
+			s.Sessions[at.Visit] = append(s.Sessions[at.Visit], id)
+		}
 	}
 }
 

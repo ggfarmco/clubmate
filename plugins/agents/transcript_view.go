@@ -259,6 +259,16 @@ func (w *transcriptWindow) resolve(rows []windowRow, anchored bool) (string, int
 	return w.first, landed
 }
 
+func shownRow(rows []windowRow, shown []*entry, key string) string {
+	at := slices.IndexFunc(shown, func(en *entry) bool { return key != "" && entryKey(en) == key })
+	for i := len(rows) - 1; at >= 0 && i >= 0; i-- {
+		if rows[i].at <= at {
+			return rows[i].key
+		}
+	}
+	return key
+}
+
 func rowNodeID(sc screen, shown []*entry, rows []windowRow, from int) string {
 	shas := map[int]string{}
 	for _, t := range sc.View.Turns {

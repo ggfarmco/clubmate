@@ -281,6 +281,55 @@ func TestOldClientKeepsTheTimeAndTextOfARow(t *testing.T) {
 	storecontract.Check(t, "./internal/sdui", "sdui-rows.json", storecontract.Indent(t, raw))
 }
 
+func agentTimeNodes() sdui.Node {
+	longest := sdui.Cell{Text: "18 min 21 s", Action: "timesLongest", Label: "Open", Link: true}
+	return sdui.VStack(
+		sdui.StackWideFrom(900,
+			sdui.TimebarOf("time", sdui.TimebarProps{
+				Title: "Agent time · 151 h 40 min", Span: "Dec 15 01:12 – now", Note: "Sum of 1 611 turns in 670 sessions", Style: sdui.TimebarParts,
+				Rows: []sdui.TimeRow{{Shape: sdui.ShapeWork, Label: "Tools", Value: "≈ 90 h 10 min", Bar: 1, Amount: "59%", Was: "was 61%"}, {Shape: sdui.ShapeUnknown, Label: "Not measured", Value: "1 min", Amount: "0%", Was: "was 0%"}},
+			}),
+			sdui.TimebarOf("tokens", sdui.TimebarProps{
+				Title: "Tokens", Note: "Known for 1 440 of 1 611 turns", Style: sdui.TimebarValues, Heads: []string{"Last 7 days", "Previous 7 days"},
+				Rows: []sdui.TimeRow{{Shape: sdui.ShapeWork, Label: "Written by model", Value: "41 M", Was: "38 M"}, {Shape: sdui.ShapeWork, Label: "Read from cache", Value: "9.1 B", Was: "8.2 B"}},
+			}),
+		),
+		sdui.WithColumnLayout(sdui.Table("tools", []sdui.Column{{ID: "tool", Title: "Tool"}, {ID: "total", Title: "Total", Align: "right", Width: 90}, {ID: "median", Title: "Median", Align: "right", Width: 70, Priority: 1, Under: "total"}, {ID: "longest", Title: "Longest", Align: "right", Width: 90}},
+			[]sdui.TableRow{{ID: "go test", Cells: []sdui.Cell{{Text: "go test"}, {Text: "≈ 21 h"}, {Text: "44 s"}, longest}, Was: []sdui.Cell{{Text: "Previous 7 days"}, {Text: "≈ 19 h"}, {Text: "41 s"}}}}, "", sdui.Sort{Column: "total", Desc: true}), "Last 7 days", "Previous 7 days"),
+		sdui.WithStepTimes(sdui.Route("route", []sdui.RouteStep{{
+			ID: "dev", Label: "Developer: code", State: sdui.StepDone, Time: "1 h 22 min", Times: "times:agt_1",
+			Visits: []sdui.TimeVisit{{Span: "23:52–01:14", Value: "1 h 22 min", Times: "times:agt_1"}},
+		}}), "stepTimes"),
+	)
+}
+
+func TestAgentTimesReachAnOldPhoneWithTheSameNumbers(t *testing.T) {
+	slot, raw := slotTree(t, agentTimeNodes())
+
+	assert.Equal(t, "vertical", slot.Children[0].Props["direction"])
+	assert.Equal(t, []sdui.Item{
+		{ID: "total", Label: "Agent time · 151 h 40 min", Detail: "Dec 15 01:12 – now", Caption: "Sum of 1 611 turns in 670 sessions"},
+		{ID: "bar/1", Label: "Tools", Detail: "≈ 90 h 10 min · 59% · was 61%"},
+		{ID: "bar/2", Label: "Not measured", Detail: "1 min · 0% · was 0%"},
+	}, rowsOf(t, slot.Children[0].Children[0]))
+	assert.Equal(t, []sdui.Item{
+		{ID: "total", Label: "Tokens", Caption: "Known for 1 440 of 1 611 turns"},
+		{ID: "bar/1", Label: "Written by model", Detail: "41 M · 38 M"},
+		{ID: "bar/2", Label: "Read from cache", Detail: "9.1 B · 8.2 B"},
+	}, rowsOf(t, slot.Children[0].Children[1]))
+	storecontract.Check(t, "./internal/sdui", "sdui-agent-times.json", storecontract.Indent(t, raw))
+}
+
+func TestStepTimesNeedAnAction(t *testing.T) {
+	steps := agentTimeNodes().Children[2].Props["steps"].([]sdui.RouteStep)
+	visit := []sdui.RouteStep{{ID: "dev", Label: "Dev", State: sdui.StepDone, Visits: steps[0].Visits}}
+	for name, steps := range map[string][]sdui.RouteStep{"step": steps, "visit": visit} {
+		route := sdui.Route("route", steps)
+		assert.ErrorContains(t, internalsdui.Validate(sdui.VStack(route).ForSlot()), "needs the action of the node", name)
+		assert.NoError(t, internalsdui.Validate(sdui.VStack(sdui.WithStepTimes(route, "stepTimes")).ForSlot()), name)
+	}
+}
+
 func TestSlotChecksTheNewerNodeAsAnyNode(t *testing.T) {
 	route := sdui.Route("route", routeSteps)
 	list := func(newer any) sdui.Node {

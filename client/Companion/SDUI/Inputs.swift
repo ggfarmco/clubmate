@@ -310,6 +310,7 @@ struct SelectNode: View {
     @State private var value = ""
     @Environment(\.sduiForm) private var form
     @Environment(\.sduiFormRow) private var formRow
+    @Environment(\.sduiFilterRow) private var filterRow
     @Environment(\.sduiInset) private var inset
 
     private var options: [SDUIOption] { node.options() }
@@ -326,16 +327,18 @@ struct SelectNode: View {
                     EmptyView()
                 }
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: filterRow ? 5 : 6) {
                     Text(label)
                         .lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.footnote.weight(.semibold))
+                    Image(systemName: filterRow ? "chevron.down" : "chevron.up.chevron.down")
+                        .font(filterRow ? .caption2.weight(.bold) : .footnote.weight(.semibold))
                 }
-                .padding(.horizontal, formRow ? 0 : 14)
+                .font(filterRow ? .footnote.weight(.semibold) : nil)
+                .foregroundStyle(filterRow ? Color.accent : .text)
+                .padding(.horizontal, formRow ? 0 : filterRow ? 12 : 14)
                 .frame(minHeight: 44)
                 .background {
-                    if !formRow { Capsule().fill(Color.surface2) }
+                    if !formRow { Capsule().fill(filterRow ? Color.surface1 : .surface2).padding(.vertical, filterRow ? 4 : 0) }
                 }
                 .overlay {
                     if node.string("error")?.isEmpty == false, !formRow { Capsule().strokeBorder(Color.danger, lineWidth: 1) }

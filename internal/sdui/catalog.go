@@ -149,10 +149,12 @@ var (
 	documentSizes = []string{"fill", "fit"}
 	documentKinds = []string{"markdown", "artifact", "ask"}
 
-	asideStates  = []string{"open", "thinking", "asks", "sent"}
-	columnAligns = []string{"left", "right"}
-	truncates    = []string{"tail", "middle", "head"}
-	cellTones    = []string{"", "ok", "warn", "danger"}
+	asideStates   = []string{"open", "thinking", "asks", "sent"}
+	columnAligns  = []string{"left", "right"}
+	tableLayouts  = []string{"columns"}
+	timebarStyles = []string{sdui.TimebarValues, sdui.TimebarParts}
+	truncates     = []string{"tail", "middle", "head"}
+	cellTones     = []string{"", "ok", "warn", "danger", "muted"}
 
 	anyNumber      = number(func(float64) bool { return true }, "a number")
 	unitNumber     = number(func(n float64) bool { return n >= 0 && n <= 1 }, "a number within 0…1")
@@ -214,14 +216,15 @@ var (
 		"id": uniqueItemID, "label": nonEmptyString, "role": isString, "state": oneOf(sdui.StepStates), "note": isString, "back": isString, "gate": isString,
 		"time": isString, "count": isString, "split": isString, "fold": isString,
 		"parts": maxLen(maxTimeRows, arrayOf(timeLine)), "tail": maxLen(maxTimeRows, arrayOf(timeLine)),
-		"visits": maxLen(maxStepVisits, arrayOf(objectCheck([]string{"span"}, map[string]propCheck{"span": nonEmptyString, "value": isString, "split": isString, "spend": isString, "share": isString}))),
-		"spend":  isString, "share": isString, "usage": isString, "plain": isBool,
+		"visits": maxLen(maxStepVisits, arrayOf(objectCheck([]string{"span"}, map[string]propCheck{"span": nonEmptyString, "value": isString, "split": isString, "spend": isString, "share": isString, "times": stepTimes}))),
+		"spend":  isString, "share": isString, "usage": isString, "plain": isBool, "times": stepTimes,
 	})
 
 	timeLine     = objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "value": isString, "spend": isString, "share": isString})
 	share        = number(func(n float64) bool { return n >= 0 && n <= 1 }, "a number within 0…1")
 	timeSegments = maxLen(maxTimeParts, arrayOf(objectCheck([]string{"from", "to", "shape"}, map[string]propCheck{"from": share, "to": share, "shape": oneOf(sdui.TimeShapes)})))
-	timeRow      = objectCheck([]string{"shape", "label"}, map[string]propCheck{"shape": oneOf(sdui.TimeShapes), "label": nonEmptyString, "value": isString, "detail": isString, "bar": share, "amount": isString})
+	timeRow      = objectCheck([]string{"shape", "label"}, map[string]propCheck{"shape": oneOf(sdui.TimeShapes), "label": nonEmptyString, "value": isString, "detail": isString, "bar": share, "amount": isString, "was": isString})
+	timeHeads    = lenOf(2, arrayOf(isString))
 
 	pathRow   = objectCheck([]string{"id", "label"}, map[string]propCheck{"id": uniqueItemID, "label": nonEmptyString})
 	pathTick  = objectCheck([]string{"at", "label"}, map[string]propCheck{"at": share, "label": nonEmptyString, "main": isBool})
@@ -278,7 +281,7 @@ var (
 	sparkHeight = number(func(n float64) bool { return n >= minSparkHeight && n <= maxSparkHeight }, fmt.Sprintf("a number within %d…%d", minSparkHeight, maxSparkHeight))
 
 	catalog = completeCatalog(map[string]spec{
-		"stack":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "notes": isBool, "twoRows": isBool, "footer": isString, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
+		"stack":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "notes": isBool, "twoRows": isBool, "footer": isString, "wideFrom": positive, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
 		"split":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "aside": isBool}, children: childRule{min: 2, max: 4}},
 		"scroll":  {props: map[string]propCheck{"fit": isBool}, children: childRule{min: 1, max: 1}},
 		"spacer":  {children: noChildren},
@@ -304,11 +307,13 @@ var (
 		"table": {
 			required: []string{"columns", "rows"},
 			props: withWindow(map[string]propCheck{
-				"columns":  maxLen(maxTableColumns, listOf(columnCheck)),
+				"columns":  maxLen(maxTableColumns, listOf(tableColumnCheck)),
 				"rows":     maxLen(maxTableRows, listOf(tableRowCheck)),
 				"selected": isString,
 				"sort":     sortCheck,
 				"action":   actionCheck,
+				"layout":   oneOf(tableLayouts),
+				"heads":    timeHeads,
 			}),
 			children:    noChildren,
 			interactive: true,
@@ -385,7 +390,7 @@ var (
 		},
 		"empty": {
 			required: []string{"text"},
-			props:    map[string]propCheck{"text": isString, "title": isString, "icon": isString, "hint": isString, "note": isString, "noteSection": isString, "center": isBool},
+			props:    map[string]propCheck{"text": isString, "title": isString, "icon": isString, "hint": isString, "note": isString, "noteSection": isString, "center": isBool, "loading": isBool},
 			children: childRule{min: 0, max: 3, only: []string{"button", "flow", "form", "stack"}, once: []string{"button", "flow", "form", "stack"}},
 		},
 
@@ -487,14 +492,15 @@ var (
 		},
 		"route": {
 			required:    []string{"steps"},
-			props:       map[string]propCheck{"title": isString, "columns": maxLen(maxPathColumns, arrayOf(isString)), "steps": maxLen(maxRouteSteps, listOf(routeStep))},
+			props:       map[string]propCheck{"title": isString, "columns": maxLen(maxPathColumns, arrayOf(isString)), "steps": maxLen(maxRouteSteps, listOf(routeStep)), "action": actionCheck},
 			children:    noChildren,
 			interactive: true,
 			check:       swappedCheck,
+			prepare:     func(c *validator, props map[string]any) { c.stepAction = props["action"] != nil },
 		},
 		"timebar": {
 			required:    []string{"title", "segments", "rows"},
-			props:       map[string]propCheck{"title": nonEmptyString, "span": isString, "segments": timeSegments, "rows": maxLen(maxTimeRows, arrayOf(timeRow)), "note": isString, "foot": timeLine},
+			props:       map[string]propCheck{"title": nonEmptyString, "span": isString, "segments": timeSegments, "rows": maxLen(maxTimeRows, arrayOf(timeRow)), "note": isString, "foot": timeLine, "style": oneOf(timebarStyles), "heads": timeHeads},
 			children:    noChildren,
 			interactive: true,
 			check:       swappedCheck,
@@ -580,14 +586,15 @@ var (
 )
 
 type validator struct {
-	screen  bool
-	nodes   int
-	depth   int
-	sparks  int
-	ids     map[string]struct{}
-	itemIDs map[string]struct{}
-	columns []any
-	path    []pathStep
+	screen     bool
+	nodes      int
+	depth      int
+	sparks     int
+	ids        map[string]struct{}
+	itemIDs    map[string]struct{}
+	columns    []any
+	stepAction bool
+	path       []pathStep
 }
 
 func Validate(n sdui.Node) error {
@@ -1045,6 +1052,15 @@ func maxLen(limit int, check propCheck) propCheck {
 	}
 }
 
+func lenOf(count int, check propCheck) propCheck {
+	return func(c *validator, v any) error {
+		if list, ok := v.([]any); ok && len(list) != count {
+			return fmt.Errorf("must have %d entries", count)
+		}
+		return check(c, v)
+	}
+}
+
 func objectCheck(required []string, fields map[string]propCheck) propCheck {
 	return func(c *validator, v any) error {
 		obj, ok := v.(map[string]any)
@@ -1280,7 +1296,7 @@ var (
 	treeAddCheck   = objectCheck([]string{"action", "label"}, map[string]propCheck{"action": isString, "label": isString, "help": isString})
 	treeDockRows   = objectCheck([]string{"id", "label"}, map[string]propCheck{
 		"id": isString, "label": isString, "icon": isString, "detail": isString, "state": isString, "attention": isBool, "expanded": isBool,
-		"rows": listOf(treeItemCheck), "add": treeAddCheck, "cap": countNumber,
+		"rows": listOf(treeItemCheck), "add": treeAddCheck, "cap": countNumber, "open": nonEmptyString, "activity": isString,
 	})
 )
 
@@ -1324,14 +1340,14 @@ func treeItemCheck(c *validator, v any) error {
 var (
 	columnCheck = objectCheck([]string{"id", "title"}, map[string]propCheck{
 		"id": uniqueItemID, "title": isString, "align": oneOf(columnAligns), "width": nonNegative,
-		"truncate": oneOf(truncates), "priority": priorityNumber,
+		"truncate": oneOf(truncates), "priority": priorityNumber, "under": columnID,
 	})
 	tableRowCheck = objectCheck([]string{"id", "cells"}, map[string]propCheck{
-		"id": uniqueItemID, "depth": depthNumber, "hasChildren": isBool, "expanded": isBool, "muted": isBool, "group": isBool, "cells": cellsCheck,
+		"id": uniqueItemID, "depth": depthNumber, "hasChildren": isBool, "expanded": isBool, "muted": isBool, "group": isBool, "cells": cellsCheck, "was": wasCheck,
 	})
-	cellCheck = objectCheck(nil, map[string]propCheck{
+	cellFields = objectCheck(nil, map[string]propCheck{
 		"text": isString, "bar": unitNumber, "tone": oneOf(cellTones), "spark": objectCheck([]string{"values", "max"}, sparkFields), "since": nonNegative,
-		"action": actionCheck, "label": isString,
+		"action": actionCheck, "label": isString, "link": isBool,
 	})
 	sortCheck  = objectCheck([]string{"column"}, map[string]propCheck{"column": columnID, "desc": isBool})
 	cellsArray = arrayOf(cellCheck)
@@ -1343,6 +1359,43 @@ func cellsCheck(c *validator, v any) error {
 		return fmt.Errorf("%d cells for %d columns", len(cells), len(c.columns))
 	}
 	return cellsArray(c, v)
+}
+
+func wasCheck(c *validator, v any) error {
+	cells, _ := v.([]any)
+	if len(cells) > len(c.columns) {
+		return fmt.Errorf("%d cells for %d columns", len(cells), len(c.columns))
+	}
+	return cellsArray(c, v)
+}
+
+func cellCheck(c *validator, v any) error {
+	if err := cellFields(c, v); err != nil {
+		return err
+	}
+	cell, _ := v.(map[string]any)
+	if cell["link"] == true && (cell["action"] == nil || cell["label"] == nil) {
+		return errors.New("link needs an action, and a label for a client that does not know it")
+	}
+	return nil
+}
+
+func tableColumnCheck(c *validator, v any) error {
+	if err := columnCheck(c, v); err != nil {
+		return err
+	}
+	column, _ := v.(map[string]any)
+	if under, ok := column["under"]; ok && under == column["id"] {
+		return errors.New("under names the column itself")
+	}
+	return nil
+}
+
+func stepTimes(c *validator, v any) error {
+	if !c.stepAction {
+		return errors.New("needs the action of the node")
+	}
+	return nonEmptyString(c, v)
 }
 
 func columnID(c *validator, v any) error {

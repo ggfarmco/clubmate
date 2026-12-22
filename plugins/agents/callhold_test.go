@@ -569,6 +569,11 @@ func TestCallRunsOnlyWhenEveryGateApproves(t *testing.T) {
 	testutil.Never(t, func() bool { return len(f.calls(t, "permission_response")) > 0 }, time.Second)
 	f.callVerdict(t, workspace, f.callReviewer(t, workspace, session, origin.ID, ""), "approved")
 	testutil.Eventually(t, func() bool { return f.allowed(t) == 1 }, wait)
+	waits := slices.DeleteFunc(f.logLines(t, session), func(m map[string]json.RawMessage) bool { return string(m["kind"]) != `"call_wait"` })
+	require.Len(t, waits, 1)
+	var noted struct{ Call, For string }
+	require.NoError(t, json.Unmarshal(waits[0]["payload"], &noted))
+	assert.Equal(t, struct{ Call, For string }{Call: "push1", For: "gate"}, noted)
 }
 
 func TestIdenticalParallelCallsNeedTwoVerdicts(t *testing.T) {

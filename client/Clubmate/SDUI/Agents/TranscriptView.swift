@@ -282,7 +282,12 @@ struct TranscriptNodeView: View {
             return
         }
         let key = "\(anchor.id)#\(anchor.rev)"
-        guard store.anchorSeen != key, list?.reveal(anchor.id, .top) == true else { return }
+        guard store.anchorSeen != key else { return }
+        if let group = node.foldedGroup(holding: anchor.id, tools: ToolExpansion.shared.state) {
+            ToolExpansion.shared.toggle(group: group)
+            return
+        }
+        guard list?.reveal(anchor.id, .top) == true else { return }
         store.anchorSeen = key
     }
 }

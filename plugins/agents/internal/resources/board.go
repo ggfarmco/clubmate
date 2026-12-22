@@ -16,6 +16,7 @@ import (
 	"clubmate/internal/proc"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/internal/hostload"
+	"clubmate/plugins/agents/internal/turntimes"
 )
 
 const (
@@ -38,10 +39,10 @@ const (
 	whySettle    = "settle pause, %s of %s"
 	WhyPause     = "%s runs"
 	staleText    = "[Clubmate slots] this slot request was made before the agent restarted, so it is dropped. Run the command again."
-	deniedFormat = "[Clubmate slots] no %s slot in %s: %s. %sRun it again later, or end your turn and tell the user."
+	deniedFormat = turntimes.SlotRefusal + "%s slot in %s: %s. %sRun it again later, or end your turn and tell the user."
 	byFormat     = "%d of %d in use by %s"
 	simFormat    = "Booted simulators: %s; shut one down that you don't use (scripts/sim.sh down <name>). "
-	pausedFormat = "[Clubmate slots] no %s slot in %s: %s on this Mac, so new heavy commands wait until it ends. Run the command again: it waits on."
+	pausedFormat = turntimes.SlotRefusal + "%s slot in %s: %s on this Mac, so new heavy commands wait until it ends. Run the command again: it waits on."
 	nobody       = "nobody"
 )
 
@@ -75,6 +76,7 @@ type Setup struct {
 	Limit    time.Duration
 	Changed  func()
 	Moved    func()
+	Left     func(session, call string, from, to time.Time)
 	Report   func(what string, err error)
 }
 
@@ -140,6 +142,8 @@ type Board struct {
 	sessions Sessions
 	changed  func()
 	moved    func()
+	left     func(session, call string, from, to time.Time)
+	leaving  []goneWait
 	report   func(what string, err error)
 	poll     time.Duration
 	silent   time.Duration
@@ -149,6 +153,13 @@ type Board struct {
 	minutes  string
 	unread   bool
 	whyMoved bool
+}
+
+type goneWait struct {
+	session string
+	call    string
+	from    time.Time
+	to      time.Time
 }
 
 type Answer struct {
@@ -162,7 +173,7 @@ type Answer struct {
 }
 
 func (b *Board) Load(ctx context.Context, setup Setup) {
-	b.store, b.sessions, b.changed, b.moved, b.report = setup.Store, setup.Sessions, setup.Changed, setup.Moved, setup.Report
+	b.store, b.sessions, b.changed, b.moved, b.left, b.report = setup.Store, setup.Sessions, setup.Changed, setup.Moved, setup.Left, setup.Report
 	b.host = hostload.New()
 	b.poll, b.silent, b.tick, b.limit = setup.Poll, setup.Silent, setup.Tick, setup.Limit
 	cfg := defaultConfig(runtime.NumCPU())
@@ -208,6 +219,7 @@ func (b *Board) adopt(ctx context.Context, st state, found bool, err error) {
 	b.stale = map[string]bool{}
 	for _, w := range st.Waiters {
 		b.stale[w.ID] = true
+		b.leaveLocked(w, w.LastPoll)
 	}
 	st.Waiters = b.st.Waiters
 	st.Pauses = append(st.Pauses, b.st.Pauses...)
@@ -250,6 +262,9 @@ func (b *Board) SetConfig(ctx context.Context, cfg Config) (hooksStale, turnedOn
 	before := b.cfg
 	b.cfg, b.res = cfg, res
 	if !cfg.Enabled {
+		for _, w := range b.st.Waiters {
+			b.leaveLocked(w, time.Now())
+		}
 		b.st.Waiters = nil
 	}
 	b.settleLocked(time.Now())
@@ -270,6 +285,7 @@ func (b *Board) touchLocked() {
 }
 
 func (b *Board) save(ctx context.Context) {
+	b.tellLeft()
 	b.mu.Lock()
 	if b.unread {
 		b.mu.Unlock()
@@ -288,6 +304,22 @@ func (b *Board) save(ctx context.Context) {
 		return
 	}
 	b.saved = gen + 1
+}
+
+func (b *Board) tellLeft() {
+	b.mu.Lock()
+	leaving := b.leaving
+	b.leaving = nil
+	b.mu.Unlock()
+	for _, w := range leaving {
+		b.left(w.session, w.call, w.from, w.to)
+	}
+}
+
+func (b *Board) leaveLocked(w Waiter, to time.Time) {
+	if w.Call != "" && w.Session != "" && !w.Step {
+		b.leaving = append(b.leaving, goneWait{session: w.Session, call: w.Call, from: w.Since, to: to})
+	}
 }
 
 func (b *Board) match(command string) []string {
@@ -378,6 +410,7 @@ func (b *Board) placeLocked(request string) (int, int) {
 
 func (b *Board) advanceLocked(i int, now time.Time) {
 	w := b.st.Waiters[i]
+	b.leaveLocked(w, now)
 	b.st.Waiters = slices.Delete(b.st.Waiters, i, i+1)
 	if len(w.Rest) == 0 {
 		return
@@ -459,7 +492,10 @@ func (b *Board) pausedLocked() *pause {
 	return &b.st.Pauses[0]
 }
 
-func (b *Board) dropRequestLocked(request string) {
+func (b *Board) dropRequestLocked(request string, at time.Time) {
+	if i := b.waiterIndex(request); i >= 0 {
+		b.leaveLocked(b.st.Waiters[i], at)
+	}
 	b.st.Waiters = slices.DeleteFunc(b.st.Waiters, func(w Waiter) bool { return w.ID == request })
 	b.st.Holders = slices.DeleteFunc(b.st.Holders, func(h Holder) bool {
 		if h.Request == request {
@@ -474,7 +510,7 @@ func (b *Board) settleLocked(now time.Time) bool {
 	changed := false
 	for _, w := range slices.Clone(b.st.Waiters) {
 		if now.Sub(w.LastPoll) > b.silent {
-			b.dropRequestLocked(w.ID)
+			b.dropRequestLocked(w.ID, w.LastPoll)
 			changed = true
 		}
 	}

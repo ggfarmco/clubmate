@@ -376,6 +376,7 @@ final class WorkspaceSession {
     }
 
     private func run(command id: String) {
+        store?.markUser()
         guard id == NvimRestart.command, let store else { return run(CommandInvocation(id: id)) }
         let name = lookup()?.name ?? workspaceID
         let banner = banner

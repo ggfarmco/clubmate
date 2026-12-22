@@ -42,6 +42,7 @@ type session struct {
 	deleted      bool
 	changed      func(kind string, save bool)
 	turned       func(agentsapi.Turn)
+	timed        func()
 	turnsOwed    []agentsapi.Turn
 	moved        func()
 	idled        func()
@@ -199,9 +200,24 @@ func (s *session) recordTurnLocked(turn int, actor, kind string, payload any) {
 	e := s.envelope(actor, kind, raw)
 	e.Turn = turn
 	s.writeLocked(e)
+	if kind == kindTurnEnd && s.timed != nil {
+		s.timed()
+	}
 	s.askTasksLocked()
 	if err := s.log.LagFirst(); err != nil {
 		s.recordTurnLocked(turn, actorClubmate, kindUpdate, noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: logBehindTitle, Description: fmt.Sprintf(logBehindText, err)})
+	}
+}
+
+func (s *session) noteLocked(kind string, payload any) {
+	s.loadLocked()
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	s.log.Write(envelope{Workspace: s.rec.Workspace, Worktree: s.rec.Worktree, Session: s.rec.ID, ParentSession: s.rec.ParentSession, Turn: s.turn, Actor: actorClubmate, TS: time.Now().UTC(), Kind: kind, Payload: raw})
+	if s.timed != nil && !s.workingLocked() {
+		s.timed()
 	}
 }
 

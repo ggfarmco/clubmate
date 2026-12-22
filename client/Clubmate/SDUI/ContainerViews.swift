@@ -127,6 +127,12 @@ struct StackNodeView: View {
                 }
             }
             .frame(maxWidth: .infinity)
+        } else if let from = node.props["wideFrom"]?.numberValue {
+            WideStack(from: from * theme.uiSize / Theme.baseSize, gap: gap) {
+                ForEach(node.identifiedChildren) { child in
+                    SDUINodeView(node: child.node).equatable()
+                }
+            }
         } else if node.string("direction") == "horizontal", node.bool("twoRows") == true, node.children.count == 2 {
             twoRows
         } else if node.string("direction") == "horizontal" {
@@ -173,6 +179,40 @@ struct StackNodeView: View {
                     .padding(.leading, Self.buttons(second) ? 0 : theme.indent)
             }
         }
+    }
+}
+
+struct WideStack: Layout {
+    static let lead = 1.4
+
+    let from: Double
+    let gap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? from
+        let heights = heights(width, subviews)
+        return CGSize(width: width, height: wide(width) ? heights.max() ?? 0 : heights.reduce(gap * CGFloat(max(subviews.count - 1, 0)), +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var at = bounds.origin
+        let columns = columns(bounds.width, subviews.count)
+        for (index, height) in heights(bounds.width, subviews).enumerated() {
+            subviews[index].place(at: at, proposal: ProposedViewSize(width: columns[index], height: height))
+            if wide(bounds.width) { at.x += columns[index] + gap } else { at.y += height + gap }
+        }
+    }
+
+    private func wide(_ width: CGFloat) -> Bool { width >= from }
+
+    private func columns(_ width: CGFloat, _ count: Int) -> [CGFloat] {
+        guard wide(width), count > 1 else { return Array(repeating: width, count: count) }
+        let unit = (width - gap * CGFloat(count - 1)) / (Self.lead + Double(count - 1))
+        return (0..<count).map { $0 == 0 ? unit * Self.lead : unit }
+    }
+
+    private func heights(_ width: CGFloat, _ subviews: Subviews) -> [CGFloat] {
+        zip(columns(width, subviews.count), subviews).map { $1.sizeThatFits(ProposedViewSize(width: $0, height: nil)).height }
     }
 }
 

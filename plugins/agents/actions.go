@@ -96,7 +96,7 @@ var (
 	errOtherWorktree = errors.New("the session is not in that worktree")
 )
 
-var userActions = []string{actRewind, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput}
+var userActions = []string{actRewind, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput, actTimes}
 
 type textValue struct {
 	Text string `json:"text"`
@@ -147,6 +147,12 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 		if selected, ok := a.shownPage(ev.WorkspaceID); ok {
 			return a.pageEvent(ctx, ev, selected)
 		}
+	}
+	switch ev.Slot {
+	case timesSidebarSlot:
+		return a.timesSidebarEvent(ev)
+	case timesMainSlot:
+		return a.timesEvent(ctx, ev, timesPlace{page: a.phoneTimesPage(ev.WorkspaceID), phone: true})
 	}
 	if (ev.Agent || a.session(ev.Caller) != nil) && userAction(ev) {
 		return nil, errUserAction
@@ -521,6 +527,8 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 			return a.askComposerSend(ctx, ev.WorkspaceID, s, request)
 		}
 		return a.send(ctx, ev.WorkspaceID, s, st, v.Text, attachments)
+	case actTimes:
+		return a.open(ctx, ev.WorkspaceID, timesPrefix+sid)
 	case actAskReopen:
 		return a.askReopenAct(ctx, ev.WorkspaceID, s)
 	case actAskSend:

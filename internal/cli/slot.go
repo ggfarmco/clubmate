@@ -63,6 +63,15 @@ func (a *app) slotCmd() *cobra.Command {
 			return slotHook(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), a.slotAcquire, agentWatch())
 		},
 	}, &cobra.Command{
+		Use:    "ran",
+		Short:  "PostToolUse hook: tell Clubmate how long the tool call ran (reads the hook input on stdin)",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			slotRan(cmd.Context(), cmd.InOrStdin(), a.callRan)
+			return nil
+		},
+	}, &cobra.Command{
 		Use:   "status",
 		Short: "Print who holds and who waits for each resource slot (agents.slots)",
 		Args:  cobra.NoArgs,

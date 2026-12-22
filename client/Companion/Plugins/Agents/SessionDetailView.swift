@@ -57,6 +57,8 @@ struct SessionDetailView: View {
     @State private var askToast: String?
 
     private static let pairedWidth = 520.0
+    private static let entryWait = Duration.seconds(10)
+    private static let entryScrolls = 7
     private static let rowsSpace = "transcript-rows"
 
     private func updateWindow(count: Int, atBottom: Bool) {
@@ -138,6 +140,10 @@ struct SessionDetailView: View {
             if case .askDoc(let doc, _) = navigation.path.last?.destination, doc == sessionID { return }
             guard let next, store.askOnce.take("notice/" + next.id) else { return }
             withAnimation { askToast = next.text }
+        }
+        .task(id: store.shownEntry[sessionID]) {
+            guard let entry = store.shownEntry[sessionID] else { return }
+            await showEntry(entry)
         }
         .onChange(of: store.askFocus, initial: true) { _, id in
             guard id == sessionID else { return }
@@ -645,6 +651,12 @@ struct SessionDetailView: View {
                             }
                         }
                     }
+                    if hasTimes {
+                        Button("Time and Tokens", systemImage: "stopwatch") {
+                            navigation.push(TimesEntry.destination(session: sessionID), from: navigation.origin())
+                        }
+                        .accessibilityIdentifier("session.times")
+                    }
                     if !stopInHeader, session?.isTurnActive == true {
                         Button("Stop…", systemImage: "stop.circle") { confirmingStop = true }
                     }
@@ -985,6 +997,10 @@ struct SessionDetailView: View {
 
     private var hasFactory: Bool {
         context.connection.workspaceUI(store.workspace).sections.contains { $0.id == FactoryPluginInfo.id }
+    }
+
+    private var hasTimes: Bool {
+        context.connection.workspaceUI(store.workspace).sections.contains { $0.id == TimesEntry.section }
     }
 
     private var cardOpener: Opener? {
@@ -1372,6 +1388,29 @@ struct SessionDetailView: View {
         scrolled = true
         let row = TranscriptCursorRows.row(of: id, in: rows) ?? id
         withAnimation(.easeInOut(duration: 0.2)) { position.scrollTo(id: row, anchor: .center) }
+    }
+
+    private func showEntry(_ id: String) async {
+        let deadline = ContinuousClock.now + Self.entryWait
+        while !Task.isCancelled {
+            let rows = SessionScreen(entries: store.entries(sessionID), session: store.session(sessionID), request: store.request(sessionID), repos: store.repos(sessionID)).rows
+            if let row = TranscriptCursorRows.row(of: id, in: rows) {
+                window.show(id, in: rows)
+                if row != id { FoldStore.shared.set(row, true, scope: sessionID) }
+                try? await Task.sleep(for: .milliseconds(100))
+                for _ in 0..<Self.entryScrolls where !Task.isCancelled {
+                    reveal(id, rows: rows)
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard atBottom.value else { break }
+                }
+                return store.shownEntry[sessionID] = nil
+            }
+            guard ContinuousClock.now < deadline else {
+                store.shownEntry[sessionID] = nil
+                return withAnimation { askToast = "This call is no longer in the chat" }
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
     }
 
     private func answerBare(_ characters: String) {

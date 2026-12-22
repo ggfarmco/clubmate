@@ -17,6 +17,11 @@ const (
 	ShapeBack    = "back"
 )
 
+const (
+	TimebarValues = "values"
+	TimebarParts  = "parts"
+)
+
 var (
 	TimeShapes   = []string{ShapeWaited, ShapeWork, ShapePause, ShapeUnknown}
 	LegendShapes = []string{ShapeWaited, ShapeWork, ShapePause, ShapeUnknown, ShapeBack}
@@ -35,6 +40,7 @@ type TimeRow struct {
 	Detail string  `json:"detail,omitempty"`
 	Bar    float64 `json:"bar,omitempty"`
 	Amount string  `json:"amount,omitempty"`
+	Was    string  `json:"was,omitempty"`
 }
 
 type TimeLine struct {
@@ -50,6 +56,7 @@ type TimeVisit struct {
 	Split string `json:"split,omitempty"`
 	Spend string `json:"spend,omitempty"`
 	Share string `json:"share,omitempty"`
+	Times string `json:"times,omitempty"`
 }
 
 type TimebarProps struct {
@@ -59,6 +66,8 @@ type TimebarProps struct {
 	Segments []TimeSegment
 	Rows     []TimeRow
 	Foot     *TimeLine
+	Style    string
+	Heads    []string
 }
 
 func Timebar(id, title, span string, segments []TimeSegment, rows []TimeRow) Node {
@@ -73,6 +82,12 @@ func TimebarOf(id string, p TimebarProps) Node {
 	if p.Foot != nil {
 		props["foot"] = p.Foot
 	}
+	if p.Style != "" {
+		props["style"] = p.Style
+	}
+	if len(p.Heads) > 0 {
+		props["heads"] = p.Heads
+	}
 	return withRows("timebar", id, props, barItems("total", p))
 }
 
@@ -80,8 +95,8 @@ func barItems(first string, p TimebarProps) []Item {
 	items := make([]Item, 0, len(p.Rows)+2)
 	items = append(items, Item{ID: first, Label: p.Title, Detail: p.Span, Caption: p.Note})
 	for i, r := range p.Rows {
-		if r.Bar > 0 {
-			items = append(items, Item{ID: "bar/" + strconv.Itoa(i+1), Label: r.Label, Detail: joinRow(r.Value, r.Amount)})
+		if r.Bar > 0 || r.Was != "" || p.Style == TimebarValues {
+			items = append(items, Item{ID: "bar/" + strconv.Itoa(i+1), Label: r.Label, Detail: joinRow(r.Value, r.Amount, r.Was)})
 			continue
 		}
 		label := r.Label

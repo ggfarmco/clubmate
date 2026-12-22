@@ -16,6 +16,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/internal/limits"
+	"clubmate/plugins/agents/internal/turntimes"
 )
 
 const (
@@ -31,8 +32,8 @@ const (
 	limitMaxAttempts = 3
 	limitLayout      = "15:04"
 	limitDayLayout   = "Mon"
-	limitText        = "[Clubmate] Your usage limit has reset. Continue the task from where you stopped."
-	limitNotice      = "Stopped by the usage limit; continuing at %s"
+	limitText        = turntimes.LimitPrompt + ". Continue the task from where you stopped."
+	limitNotice      = turntimes.LimitNotice + "; continuing at %s"
 	limitGiveUp      = "Stopped by the usage limit again; stopped waiting"
 	limitGiveUpHint  = "send a message to continue"
 	limitNoJob       = "Stopped by the usage limit; could not schedule the continue"

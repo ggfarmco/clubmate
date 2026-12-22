@@ -184,6 +184,18 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(event.value, .string("7d"))
     }
 
+    func testAnOldPhoneReadsTheAgentTimesAndOpensTheLongestCall() throws {
+        let nodes = try JSONDecoder().decode(SDUINode.self, from: Fixture.data("sdui-agent-times")).flattened
+        func rows(_ id: String) throws -> [SDUIItem] { try XCTUnwrap(nodes.first { $0.id == id && $0.type == "list" }).items() }
+        XCTAssertEqual(try rows("time").map(\.detail), ["Dec 15 01:12 – now", "≈ 90 h 10 min · 59% · was 61%", "1 min · 0% · was 0%"])
+        XCTAssertEqual(try rows("tokens").last?.detail, "9.1 B · 8.2 B")
+        let table = try XCTUnwrap(nodes.first { $0.type == "table" })
+        let row = try XCTUnwrap(table.tableRows().first)
+        XCTAssertEqual(row.cells.map(\.text), ["go test", "≈ 21 h", "44 s", "18 min 21 s"])
+        XCTAssertEqual(row.cells.last?.link?.label, "Open")
+        XCTAssertEqual(row.cells.last?.link?.action, "timesLongest")
+    }
+
     func testATranscriptWithAnOfferStillRenders() throws {
         let transcript = try Fixture.json("agents-transcript-offer").decode(AgentTranscript.self)
         XCTAssertEqual(transcript.entries.map(\.entryID), ["of-1", "prompt-1", "agent-1"])

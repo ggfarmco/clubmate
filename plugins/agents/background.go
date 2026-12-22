@@ -75,6 +75,9 @@ func (s *session) startCycleLocked(auth string) {
 
 func (s *session) endCycleLocked() {
 	s.cycle = false
+	if s.timed != nil {
+		s.timed()
+	}
 	s.cycleSignedIn = s.cycleAuth == ""
 	if s.dropping > 0 {
 		s.followOwed = true

@@ -18,7 +18,9 @@ struct Theme: Sendable {
     var fontFamily: String?
     var interfaceFamily = FontFamily.terminal
     var fallbackFamily = ""
-    var uiSize: CGFloat = 12
+    static let baseSize: CGFloat = 12
+
+    var uiSize = baseSize
     var typeStep: CGFloat = 0
     var isDark: Bool
     var backgroundHex: String

@@ -231,7 +231,7 @@ func (a *app) sideColumn(ws, id string, b Board, c Card) []sdui.Node {
 	if len(tm.Visits) > 0 || len(spend.Steps) > 0 {
 		rows = append(rows, spendBar(id, b, c, spend))
 	}
-	route := []sdui.Node{sdui.RouteTable(id+routeSuffix, "Route", spend.columns(), a.routeSteps(ws, b, c, tm, spend))}
+	route := []sdui.Node{sdui.WithStepTimes(sdui.RouteTable(id+routeSuffix, "Route", spend.columns(), a.routeSteps(ws, b, c, tm, spend)), actionStepTimes)}
 	if _, ok := a.skippedGate(ws, b, c); ok {
 		route = append(route, sdui.WithAction(sdui.Button(id+"/gateApply", "Make this gate apply", "checkmark.seal"), actionGateApply))
 	}
@@ -307,6 +307,9 @@ func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendVie
 		stepTime(tm, visits, &step, here && !closed(c.State) || s.Gate != nil && s.Gate.Final)
 		if spent, ok := spend.step(stepID); ok {
 			spend.onStep(&step, spent, visits)
+			if !isGate(s) {
+				spent.linkTimes(&step, len(visits))
+			}
 		}
 		steps = append(steps, step)
 	}

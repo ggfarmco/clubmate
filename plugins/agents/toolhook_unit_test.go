@@ -214,9 +214,13 @@ func TestBuiltinHooksListsGatesHook(t *testing.T) {
 	assert.Equal(t, toolHookTimeout, hooks[0].Timeout)
 	assert.Contains(t, hooks[0].Command, toolHookBin)
 	assert.NotEmpty(t, hooks[0].What)
-	last := hooks[len(hooks)-1]
-	assert.Equal(t, toolHookBatch, last.Event)
-	assert.Contains(t, last.Command, toolHookBatchArg)
+	var after []string
+	for _, h := range hooks[1:] {
+		assert.NotEmpty(t, h.What)
+		after = append(after, h.Event+strings.TrimPrefix(h.Command[strings.LastIndex(h.Command, "/"):], "/"))
+	}
+	assert.Contains(t, hooks[1].Command, toolHookBatchArg)
+	assert.Equal(t, []string{toolHookRan + "clubmate' slot ran || true", toolHookRanBad + "clubmate' slot ran || true"}, after[1:])
 
 	for _, cmd := range []pluginsdk.CommandRun{{ID: "agents.builtin-hooks"}, {ID: "agents.builtin-hooks", Via: hooksPlugin, Agent: true}, {ID: "agents.builtin-hooks", Via: cronPlugin}} {
 		_, err := a.builtinHooksCommand(t.Context(), cmd)

@@ -7,6 +7,10 @@
   "contributes": {
     "shortcuts": [
       {"keys": "cmd+i", "action": "Show the session's context, or back to the transcript"},
+      {"keys": "opt+cmd+i", "action": "Show the time and tokens of the session (••• of its header)", "when": "a session is open in Agents"},
+      {"keys": "t", "action": "Pick the turn to show, or all turns", "when": "Time and tokens of a session is open"},
+      {"keys": "d", "action": "Pick the period: the last 7 or 30 days", "when": "Time and tokens is open"},
+      {"keys": "m", "action": "Pick the model to show, or all models", "when": "Time and tokens is open"},
       {"keys": "cmd+r", "action": "Open the session's review in the Code section", "when": "the session opened or received an open review"},
       {"keys": "opt+1", "action": "Allow the permission request once, pick the question's 1st option, Connect the ticked repos on a connect card, Review… on a Land card, Land anyway on a land review card, Accept as done on a held turn card, or Start work here when a discussion has its result; in Graphs, allow a waiting step once", "when": "a permission request, a question, a connect request, a Land request, a land review or held turn card or a graph step is pending"},
       {"keys": "opt+2", "action": "Always allow… the permission request (asks to confirm), pick the question's 2nd option, pick another folder for the focused repo on a connect card, Merge on a Land card, or One more round on a land review card or a held turn card (Check again when the turn couldn't be checked), or Send to board… when a discussion has its result (Keep in backlog without a board); in Graphs, always allow a waiting step's command (asks first; only when it can be a rule)", "when": "a permission request, a question, a connect request, a Land request, a land review or held turn card or a graph step is pending"},
@@ -27,7 +31,7 @@
       {"keys": "2", "action": "Pick the focused decision's 2nd option, or tick the 2nd offer", "when": "an open items card or the Open queue has focus"},
       {"keys": "3", "action": "Pick the focused decision's 3rd option, or tick the 3rd offer", "when": "an open items card or the Open queue has focus"},
       {"keys": "4", "action": "Pick the focused decision's 4th option, or tick the 4th offer", "when": "an open items card or the Open queue has focus"},
-      {"keys": "a", "action": "Ask aside: then 1–4 (or o) picks the option of the focused decision to ask about, without answering it; ⎋ cancels", "when": "an open items card or the Open queue has focus"},
+      {"keys": "a", "action": "Ask aside: then 1–4 (or o) picks the option of the focused decision to ask about, without answering it; ⎋ cancels; on Time and tokens, pick the agent to show", "when": "an open items card or the Open queue has focus, or Time and tokens is open"},
       {"keys": "x", "action": "Tick the focused offer", "when": "an open items card or the Open queue has focus"},
       {"keys": "o", "action": "Other…: open the focused decision's text field", "when": "an open items card or the Open queue has focus"},
       {"keys": "l", "action": "Later: keep the items open and fold the card", "when": "an open items card or the Open queue has focus"},
@@ -40,7 +44,7 @@
       {"keys": "p", "action": "Pause or resume the gate", "when": "a gate is open in Gates"},
       {"keys": "e", "action": "Edit the gate: into (a Done gate: sessions, wrote), graph, rounds, paused", "when": "a gate is open in Gates"},
       {"keys": "cmd+delete", "action": "Delete the gate (confirmed), or remove the finished run (confirmed)", "when": "a gate is open in Gates, or a finished run in Graphs"},
-      {"keys": "cmd+[", "action": "Back to the session you came from; in an aside, to its parent, scrolled to what it is about; in a card session, Back to the card; in the chat panel, back to the session picker (All sessions)", "when": "a run, graph or gate page, or an aside, or a card session, is open in Agents, or a session is open in the chat panel of Code or Wiki"},
+      {"keys": "cmd+[", "action": "Back to the session you came from; in an aside, to its parent, scrolled to what it is about; in a card session, Back to the card; in the chat panel, back to the session picker (All sessions)", "when": "a run, graph or gate page, a Time and tokens page, or an aside, or a card session, is open in Agents, or a session is open in the chat panel of Code or Wiki"},
       {"keys": "n", "action": "New session from the chat panel: in Code with a review current, one that opens that review and gets its comments", "when": "the chat panel's session picker has focus"},
       {"keys": "cmd+]", "action": "To the session's aside beside it; again steps through its asides", "when": "the session has asides"},
       {"keys": "cmd+shift+\\", "action": "Aside: full page or beside its parent", "when": "an aside is open"},
@@ -48,7 +52,7 @@
       {"keys": "cmd+shift+k", "action": "Aside: keep it as its own session", "when": "an aside is open"},
       {"keys": "cmd+.", "action": "Stop the running turn (the session header's Stop prints it; in an aside beside its parent, the Stop of the column with focus); on a running graph run's page, stop the run (confirmed)", "when": "Agents, a turn runs or a running run is open in Graphs, from any pane, the prompt too"}
     ],
-    "sections": [{"id": "agents", "title": "Agents", "icon": "sparkles", "order": 25, "opensFirst": true, "slots": ["sheet", "aside", "folders"], "views": true}, {"id": "agents.graphs", "title": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "order": 37, "rail": false}, {"id": "agents.gates", "title": "Gates", "icon": "checkmark.shield", "order": 38, "rail": false}],
+    "sections": [{"id": "agents", "title": "Agents", "icon": "sparkles", "order": 25, "opensFirst": true, "slots": ["sheet", "aside", "folders"], "views": true}, {"id": "agents.graphs", "title": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "order": 37, "rail": false}, {"id": "agents.gates", "title": "Gates", "icon": "checkmark.shield", "order": 38, "rail": false}, {"id": "agents.times", "title": "Time and tokens", "icon": "stopwatch", "order": 39, "rail": false}],
     "views": [{"slot": "editor-nvim.chat"}, {"slot": "wiki.chat"}, {"slot": "factory.chat"}, {"slot": "agents.settings"}],
     "commands": [
       {
@@ -486,6 +490,26 @@
         }
       },
       {
+        "id": "agents.times",
+        "readOnly": true,
+        "title": "Time and tokens of agents",
+        "hidden": true,
+        "remote": true,
+        "agent": true,
+        "timeout": 15,
+        "description": "Where the time and tokens of agents went, and which tools are the slowest: one session (session), one turn of it (turn), or the whole workspace for 7 or 30 days with a comparison to the days before. Call it when the user asks why a turn or a session was slow, what a tool costs in time, or where the tokens go; read the numbers from it, never estimate them from the transcript. Times are in ms. It never has a command's arguments or a path. Each field: clubmate command describe agents.times",
+        "details": "Where the time and tokens of agents went. With session: the whole session, or one turn of it; a turn that still runs counts up to now. Without: every session of the workspace, also deleted ones, for days (7 or 30), and prev, the same number of days before. Kept 90 days. All times are in ms.\n\nReply: {from, to, turns, sessions, total, parts, estimated, exactCalls, estimatedCalls, limit?, tools, inner?, innerCalls?, tokens?, known, knownWas?, cut?, cutTurns?, prev?, first?, session?, turn?, days?, agents?, models?, pending?, reading?}.\n- total is the length of the turns; parts splits it with nothing counted twice (parts at zero are left out): tools (at least one tool ran), model (the rest: the model thinks and writes, also a tool's input), user (waited for the user's answer), slot and gate (waited for a resource slot or a gate), child (agents_wait), checks (between a call's input and its result when no tool ran: hooks and approval checks), unknown (not measured).\n- limit: waited for the usage limit to reset, beside total.\n- tools, longest total first: {name, calls, estimated?, total?, median?, p95? (from 20 calls), longest?: {session?, turn?, call?, ms, estimated?}, wait?, failed, unfinished?, background?, notMeasured?, neverRan?, tokens?, was?, why?}. Two calls side by side count their full time each here, and once in parts. Agent is a subagent, from its start to its end; background counts the calls that ran on while the agent worked, and that work is not in tools of parts. A shell command is under its own name (go test, git push), the heaviest known one of the line; an unknown one is other. estimated calls come from the session's log and not from the tool: they start at the end of the input and can hold short waits, so treat them as about (≈); exact calls come from the agent's own clock. A tool with no total was not measured (some agents tell no times): that is not zero. notMeasured also counts calls whose answer was lost; neverRan counts calls that were stopped or refused before they ran. Neither gives time to total, median, p95 or longest. tokens is an estimate of what the results put into the context. git_test, git_land and graph steps wait inside their call, so their time holds the wait for a slot, the landing queue and the review.\n- inner: tools that subagents ran inside a call, not part of tools or parts.\n- tokens: {n (requests), out, fresh (read for the first time), reread (from the cache), sub? (written plus read for the first time, of subagents), subre? (reread of subagents), adv? (written plus read for the first time, of the advisor)}, from the agent's own log; known is how many of the turns have them. No tokens: the agent tells none.\n- cut: turns with no end (the agent or Clubmate stopped); they end at their last event. cutTurns: their numbers, only with session.\n- prev: {ready, from, to?, turns?, total?, parts?, tokens?, differs?, why?}. ready false: no earlier period yet, from says when. differs names the parts that were measured in another way before (tools, checks, queue = slot and gate) and must not be compared; a tool with why has the same reason and its was has no times.\n- agents, models: what the filters agent and model take.\n- pending true: the numbers are not complete yet (reading {read, of}: older sessions are read for the first time), those of prev too; call again later.\n\nRefused: days other than 7 or 30, turn without session or below 1, days, agent or model with session, an unknown session, a turn with no time. A hidden session (night, aside) is refused to agents; its time stays in the sums and its id is left out of longest. Docs: docs/agents.md § Time and tokens.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session id; omit for the whole workspace."},
+            "turn": {"type": "integer", "description": "One turn of the session, from 1."},
+            "days": {"type": "integer", "enum": [7, 30], "description": "Without a session: the last 7 (default) or 30 days."},
+            "agent": {"type": "string", "description": "Without a session: only this agent (claude, codex, qwen)."},
+            "model": {"type": "string", "description": "Without a session: only this model, as models of the reply names it."}
+          }
+        }
+      },
+      {
         "id": "agents.export",
         "title": "Export agent session",
         "hidden": true,
@@ -719,6 +743,17 @@
         }
       },
       {
+        "id": "agents.times-open",
+        "title": "Time and tokens",
+        "description": "Open the page Time and tokens in the Agents section: of the workspace, or of one session. Only the user or a plugin can run it; an agent session is refused and reads agents_times instead.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session id; omit for the whole workspace."},
+            "turn": {"type": "integer", "description": "Open at this turn of the session (from 1)."}
+          }
+        }
+      },
+      {
         "id": "agents.reveal",
         "title": "Show agent session",
         "hidden": true,
@@ -726,7 +761,8 @@
         "args": {
           "properties": {
             "session": {"type": "string", "description": "Session id."},
-            "turn": {"type": "integer", "description": "Scroll the transcript to this turn (1-based) and keep it there until the session starts a new turn."}
+            "turn": {"type": "integer", "description": "Scroll the transcript to this turn (1-based) and keep it there until the session starts a new turn."},
+            "call": {"type": "string", "description": "Scroll the transcript to this tool call and open the group it is in; refused when the call is no longer in the chat."}
           },
           "required": ["session"]
         }
@@ -1664,6 +1700,22 @@
             "entry": {"type": "string", "description": "Entry id (lq_…)."}
           },
           "required": ["queue", "entry"]
+        }
+      },
+      {
+        "id": "agents.call-ran",
+        "title": "Note how long a tool call ran",
+        "hidden": true,
+        "hook": true,
+        "scope": "app",
+        "timeout": 5,
+        "description": "Only the background hook after a tool call (clubmate slot ran, an async PostToolUse and PostToolUseFailure hook in every agent session that has Clubmate's tool hooks): writes how long the call ran to the session's log, for the times page. The caller is the session ($CLUBMATE_AGENT_SESSION); a call with no caller session is refused. It takes the id and the time and nothing else of the hook input. Refused, with no line written: a call the session does not have, a second note of one call, ms below 0 or longer than the call was open. Docs: docs/agents.md § Time and tokens.",
+        "args": {
+          "properties": {
+            "call": {"type": "string", "description": "The call's tool_use_id."},
+            "ms": {"type": "integer", "description": "How long the tool ran, in ms (the hook's duration_ms)."}
+          },
+          "required": ["call", "ms"]
         }
       },
       {

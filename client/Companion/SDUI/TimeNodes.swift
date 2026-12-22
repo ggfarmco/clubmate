@@ -11,41 +11,50 @@ struct TimebarNode: View {
     var body: some View {
         let rows = node.timeRows(), segments = node.timeSegments()
         VStack(alignment: .leading, spacing: 10) {
-            HeadPair {
-                Text(node.string("title") ?? "").font(.headline).foregroundStyle(Color.text)
-            } trailing: {
-                Text(node.string("span") ?? "").font(.footnote).foregroundStyle(Color.captionInk)
+            if node.timeValues {
+                TimeValues(node: node, rows: rows)
+            } else {
+                lines(rows, segments)
             }
-            if !segments.isEmpty {
-                Canvas { context, size in
-                    for segment in segments {
-                        let from = size.width * segment.from, to = size.width * segment.to
-                        TimeInk.draw(segment.shape, in: CGRect(x: from, y: 0, width: max(to - from, 1), height: size.height), context: &context)
-                    }
-                }
-                .frame(height: 8)
-                .accessibilityHidden(true)
-            }
-            if let note = node.string("note"), !note.isEmpty { SmallLine(text: note) }
-            if rows.contains(where: { $0.bar != nil }) { TimeBars(rows: rows) }
-            ForEach(Array(rows.filter { $0.bar == nil }.enumerated()), id: \.offset) { _, row in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    TimeGlyph(shape: row.shape)
-                    VStack(alignment: .leading, spacing: 2) {
-                        TimePair(label: row.label, value: row.value, font: .subheadline, ink: .text)
-                        if let detail = row.detail {
-                            Text(detail).font(.footnote).foregroundStyle(Color.captionInk)
-                        }
-                    }
-                }
-                .accessibilityElement(children: .combine)
-            }
-            if let foot = node.timeFoot() { SmallLine(text: foot.words) }
+            if let foot = node.timeFoot(), !node.timeValues { SmallLine(text: foot.words) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, inset)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sdui.timebar")
+    }
+
+    @ViewBuilder
+    private func lines(_ rows: [SDUITimeRow], _ segments: [SDUITimeSegment]) -> some View {
+        HeadPair {
+            Text(node.string("title") ?? "").font(.headline).foregroundStyle(Color.text)
+        } trailing: {
+            Text(node.string("span") ?? "").font(.footnote).foregroundStyle(Color.captionInk)
+        }
+        if !segments.isEmpty {
+            Canvas { context, size in
+                for segment in segments {
+                    let from = size.width * segment.from, to = size.width * segment.to
+                    TimeInk.draw(segment.shape, in: CGRect(x: from, y: 0, width: max(to - from, 1), height: size.height), context: &context)
+                }
+            }
+            .frame(height: 8)
+            .accessibilityHidden(true)
+        }
+        if let note = node.string("note"), !note.isEmpty { SmallLine(text: note) }
+        if node.timeParts { TimeParts(rows: rows) } else if rows.contains(where: { $0.bar != nil }) { TimeBars(rows: rows) }
+        ForEach(Array((node.timeParts ? [] : rows.filter { $0.bar == nil }).enumerated()), id: \.offset) { _, row in
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                TimeGlyph(shape: row.shape)
+                VStack(alignment: .leading, spacing: 2) {
+                    TimePair(label: row.label, value: row.value, font: .subheadline, ink: .text)
+                    if let detail = row.detail {
+                        Text(detail).font(.footnote).foregroundStyle(Color.captionInk)
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 
@@ -125,6 +134,218 @@ struct TimeBars: View {
     }
 }
 
+struct TimeParts: View {
+    let rows: [SDUITimeRow]
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                Group {
+                    if typeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 4) {
+                            FlowLayout(spacing: 10) {
+                                label(row)
+                                value(row)
+                                share(row)
+                            }
+                            ShareBar(share: row.bar ?? 0)
+                        }
+                    } else if sizeClass == .regular {
+                        HStack(spacing: 12) {
+                            Widest(texts: texts(\.label), text: row.label, alignment: .leading).foregroundStyle(Color.text)
+                            ShareBar(share: row.bar ?? 0).frame(minWidth: 24)
+                            Widest(texts: texts(\.value), text: row.value ?? "").fontWeight(.semibold).foregroundStyle(Color.text)
+                            Widest(texts: texts(\.amount), text: row.amount ?? "").foregroundStyle(Color.text)
+                            if !texts(\.was).isEmpty {
+                                Widest(texts: texts(\.was), text: row.was ?? "").font(.footnote).foregroundStyle(Color.captionInk)
+                            }
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                label(row)
+                                Spacer(minLength: 0)
+                                value(row).fixedSize()
+                            }
+                            HStack(spacing: 12) {
+                                ShareBar(share: row.bar ?? 0)
+                                ZStack(alignment: .trailing) {
+                                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in share(row).hidden() }
+                                    share(row)
+                                }
+                                .fixedSize()
+                            }
+                        }
+                    }
+                }
+                .font(.subheadline)
+                .monospacedDigit()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.words)
+            }
+        }
+    }
+
+    private func texts(_ field: (SDUITimeRow) -> String?) -> [String] { Array(Set(rows.compactMap(field))) }
+    private func label(_ row: SDUITimeRow) -> some View { Text(row.label).foregroundStyle(Color.text) }
+    private func value(_ row: SDUITimeRow) -> some View { Text(row.value ?? "").fontWeight(.semibold).foregroundStyle(Color.text) }
+
+    private func share(_ row: SDUITimeRow) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(row.amount ?? "").foregroundStyle(Color.text)
+            if let was = row.was { Text(was).foregroundStyle(Color.captionInk) }
+        }
+        .font(.footnote)
+        .lineLimit(1)
+    }
+}
+
+struct TimeValues: View {
+    static let main = 3
+
+    let node: SDUINode
+    let rows: [SDUITimeRow]
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var views: SDUITimeViews { .shared }
+    private var key: String { (node.id ?? "") + "/values" }
+    private var folds: Bool { rows.count > Self.main }
+    private var open: Bool { folds && views.isOpen(key) }
+    private var side: String { [node.string("span"), folds ? node.string("note") : nil].compactMap(\.self).first { !$0.isEmpty } ?? "" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if folds {
+                Button { withAnimation(.easeInOut(duration: 0.2)) { views.toggle(key) } } label: { head.contentShape(.rect) }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(open ? "open" : "folded")
+                    .accessibilityIdentifier("sdui.timebar.values")
+            } else {
+                head
+            }
+            if open {
+                table
+            } else if rows.isEmpty {
+                if let note = node.string("note") { SmallLine(text: note) }
+            } else {
+                numbers
+            }
+            if open || !folds, let foot = node.timeFoot() { SmallLine(text: foot.words) }
+        }
+    }
+
+    private var head: some View {
+        HeadPair {
+            Text(node.string("title") ?? "").font(.headline).foregroundStyle(Color.text)
+        } trailing: {
+            HStack(spacing: 6) {
+                if !open { Text(side).monospacedDigit() }
+                if folds {
+                    Image(systemName: "chevron.right")
+                        .fontWeight(.semibold)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.captionInk)
+        }
+        .frame(minHeight: folds ? 44 : nil)
+    }
+
+    private var numbers: some View {
+        let first = Array(rows.prefix(Self.main).enumerated())
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                ForEach(first, id: \.offset) { index, row in
+                    if index > 0 { Spacer(minLength: 0) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.label).font(.footnote).foregroundStyle(Color.captionInk)
+                        Text(row.value ?? "").font(.headline.monospacedDigit()).foregroundStyle(Color.text)
+                    }
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .frame(maxWidth: 420)
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(first, id: \.offset) { _, row in TimePair(label: row.label, value: row.value, font: .subheadline, ink: .text) }
+            }
+        }
+    }
+
+    private var table: some View {
+        let before = rows.contains { $0.was != nil }, heads = node.timeHeads().prefix(before ? 2 : 1)
+        return Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in ValueLines(label: row.label, values: zip(heads, [row.value, row.was]).map { ($0, $1 ?? "") }) }
+                }
+            } else {
+                ValueGrid(heads: Array(heads), rows: rows.map { ($0.label, before ? [$0.value ?? "", $0.was ?? ""] : [$0.value ?? ""]) })
+            }
+        }
+    }
+}
+
+struct ValueGrid: View {
+    let heads: [String]
+    let rows: [(label: String, values: [String])]
+
+    var body: some View {
+        Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 8) {
+            if !heads.isEmpty {
+                GridRow {
+                    Color.clear.frame(height: 1).gridCellUnsizedAxes(.vertical)
+                    ForEach(heads, id: \.self) { Text($0).fixedSize() }
+                }
+                .font(.footnote)
+                .foregroundStyle(Color.captionInk)
+            }
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                GridRow(alignment: .firstTextBaseline) {
+                    Text(row.label)
+                        .foregroundStyle(Color.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ForEach(Array(row.values.enumerated()), id: \.offset) { index, value in
+                        Text(value)
+                            .font(index == 0 ? .subheadline : .footnote)
+                            .foregroundStyle(index == 0 ? Color.text : .captionInk)
+                            .fixedSize()
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.subheadline)
+        .monospacedDigit()
+    }
+}
+
+struct ValueLines: View {
+    let label: String
+    let values: [(head: String, value: String)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).foregroundStyle(Color.text)
+            ForEach(Array(values.filter { !$0.value.isEmpty }.enumerated()), id: \.offset) { _, value in
+                FlowLayout(spacing: 8) {
+                    if !value.head.isEmpty { Text(value.head).foregroundStyle(Color.captionInk) }
+                    Text(value.value).foregroundStyle(Color.text)
+                }
+            }
+        }
+        .font(.subheadline)
+        .monospacedDigit()
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct NumbersWrap: DynamicProperty {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -140,11 +361,12 @@ struct NumberColumns: View {
     let columns: SDUIRouteColumns
     let texts: [String?]
     let level: Level
+    let times: String?
 
     private var wrap = NumbersWrap()
 
-    init(columns: SDUIRouteColumns, texts: [String?], level: Level) {
-        (self.columns, self.texts, self.level) = (columns, texts, level)
+    init(columns: SDUIRouteColumns, texts: [String?], level: Level, times: String? = nil) {
+        (self.columns, self.texts, self.level, self.times) = (columns, texts, level, times)
     }
 
     var body: some View {
@@ -155,7 +377,7 @@ struct NumberColumns: View {
                 ZStack(alignment: .trailing) {
                     Text(columns.heads[column]).font(.footnote).hidden()
                     ForEach(columns.texts[column], id: \.self) { Text($0).font(.subheadline.weight(.semibold)).hidden() }
-                    Text(texts.indices.contains(column) ? texts[column] ?? "" : "")
+                    StepTime(text: texts.indices.contains(column) ? texts[column] ?? "" : "", times: column == 0 ? times : nil)
                         .font(level != .step ? .footnote : strong(column) ? .subheadline.weight(.semibold) : .subheadline)
                         .foregroundStyle(ink(column))
                 }
@@ -175,6 +397,7 @@ struct NumberLine: View {
     let texts: [String?]
     let columns: SDUIRouteColumns?
     var level = NumberColumns.Level.part
+    var times: String?
     var wrap = NumbersWrap()
 
     var body: some View {
@@ -186,12 +409,12 @@ struct NumberLine: View {
                     .foregroundStyle(level == .part ? Color.captionInk : .text)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                NumberColumns(columns: columns, texts: texts, level: level)
+                NumberColumns(columns: columns, texts: texts, level: level, times: times)
             }
             .padding(.top, level == .tail ? 2 : 0)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: times == nil ? .combine : .contain)
         } else {
-            TimePair(label: label, value: texts.first ?? nil)
+            TimePair(label: label, value: texts.first ?? nil, times: times)
         }
     }
 }
@@ -219,6 +442,7 @@ struct HeadPair<Leading: View, Trailing: View>: View {
 struct TimePair: View {
     let label: String
     let value: String?
+    var times: String?
     var font: Font = .footnote
     var ink = Color.captionInk
 
@@ -229,7 +453,7 @@ struct TimePair: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if let value {
-                Text(value)
+                StepTime(text: value, times: times)
                     .fontWeight(ink == .text ? .semibold : .regular)
                     .foregroundStyle(ink)
                     .lineLimit(1)
@@ -237,7 +461,7 @@ struct TimePair: View {
             }
         }
         .font(font.monospacedDigit())
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: times == nil ? .combine : .contain)
     }
 }
 

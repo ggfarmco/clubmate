@@ -10,7 +10,7 @@ final class TimeNodeTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("StoreContract/Fixtures/\(fixture).json")
         let root = try JSONDecoder().decode(SDUINode.self, from: Data(contentsOf: url))
-        return try XCTUnwrap(root.children.first { $0.id == id }).newest
+        return try XCTUnwrap((root.children + root.children.flatMap(\.children)).first { $0.id == id }).newest
     }
 
     private func paths(_ cards: [String]) throws -> SDUICardPaths {
@@ -53,6 +53,45 @@ final class TimeNodeTests: XCTestCase {
         XCTAssertEqual(paths.side(of: nil)?.row(1)?.count, "1 run")
         XCTAssertEqual(paths.side(of: SDUIPathPick(card: "fc_2", visit: 0))?.title, "Share of #2")
         XCTAssertEqual(paths.cards.first?.visits.first?.detail, "23:52–01:14 · 1 h 22 min · $33.8 · 40%")
+    }
+
+    func testTheAgentTimesCarryThePreviousPeriodAndTheLinks() throws {
+        let time = try node("time", of: "sdui-agent-times")
+        XCTAssertEqual(time.timeRows().map(\.was), ["was 61%", "was 0%"])
+        XCTAssertFalse(time.timeValues)
+        let tokens = try node("tokens", of: "sdui-agent-times")
+        XCTAssertTrue(tokens.timeValues)
+        XCTAssertEqual(tokens.timeHeads(), ["Last 7 days", "Previous 7 days"])
+
+        let tools = try node("tools", of: "sdui-agent-times")
+        XCTAssertTrue(tools.tableColumnLayout)
+        XCTAssertEqual(tools.columns().map(\.under), [nil, nil, "total", nil])
+        let row = try XCTUnwrap(tools.tableRows().first)
+        XCTAssertEqual(row.cells.map(\.textLink), [false, false, false, true])
+        XCTAssertEqual(row.before?.cells.map(\.text), ["Previous 7 days", "≈ 19 h", "41 s"])
+        XCTAssertEqual(row.before?.cell(3), .empty)
+
+        let step = try XCTUnwrap(node("route", of: "sdui-agent-times").routeSteps().first)
+        XCTAssertEqual([step.times, step.visits.first?.times], ["times:agt_1", "times:agt_1"])
+    }
+
+    func testAColumnUnderAnotherNamesItsValue() {
+        let calls = SDUIColumn(id: "calls", title: "Calls", align: .right, width: 60, under: "tool")
+        XCTAssertEqual(calls.underText("1 668", first: true), "1 668 calls")
+        XCTAssertEqual(calls.underText("1", first: true), "1 call")
+        XCTAssertEqual(calls.underText("1 234 · 56 timed", first: true), "1 234 calls · 56 timed")
+        XCTAssertEqual(SDUIColumn(id: "median", title: "Median", align: .right, width: 60, under: "total").underText("13 s", first: false), "Median 13 s")
+        XCTAssertEqual(calls.underText("", first: true), "")
+    }
+
+    func testATreeWithoutTheAgentTimeFieldsReadsAsBefore() throws {
+        XCTAssertEqual(try node("spend", of: "sdui-spend").timeRows().map(\.was), [nil])
+        XCTAssertFalse(try XCTUnwrap(node("route").routeSteps().first).links)
+        let json = #"{"type":"table","id":"t","props":{"columns":[{"id":"a","title":"A"}],"rows":[{"id":"1","cells":[{"text":"x","action":"go","label":"Open"}]}]}}"#
+        let table = try JSONDecoder().decode(SDUINode.self, from: Data(json.utf8))
+        XCTAssertFalse(table.tableColumnLayout)
+        XCTAssertNil(table.tableRows().first?.before)
+        XCTAssertEqual(table.tableRows().first?.cells.first?.textLink, false)
     }
 
     func testAShapeOrStateOfANewerPluginStillDraws() throws {

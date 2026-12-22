@@ -49,6 +49,7 @@ type RouteStep struct {
 	Usage string     `json:"usage,omitempty"`
 	Plain bool       `json:"plain,omitempty"`
 	Tail  []TimeLine `json:"tail,omitempty"`
+	Times string     `json:"times,omitempty"`
 }
 
 func Route(id string, steps []RouteStep) Node {
@@ -66,6 +67,10 @@ func RouteTable(id, title string, columns []string, steps []RouteStep) Node {
 		n.Props["columns"] = columns
 	}
 	return n
+}
+
+func WithStepTimes(n Node, action string) Node {
+	return withProp(n, "action", action)
 }
 
 func routeRows(steps []RouteStep) []Item {

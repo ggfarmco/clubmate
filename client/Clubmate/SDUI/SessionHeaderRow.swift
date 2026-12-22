@@ -400,14 +400,14 @@ private struct ContextRing: View {
             .testNode("header.details", role: "button", label: "Session details")
             .onChange(of: shown) { _, now in tagHold?(now) }
             .popover(isPresented: $shown, arrowEdge: .bottom) {
-                SessionDetailsPopover(details: details, context: context, contextButton: contextButton)
+                SessionDetailsPopover(details: details, context: context, buttons: ["context", "times"].compactMap(popoverButton))
                     .environment(\.theme, theme)
             }
         }
     }
 
-    private var contextButton: SDUINode? {
-        guard let button = node.headerButtons.first(where: { $0.node.string("action") == "context" })?.node else { return nil }
+    private func popoverButton(_ action: String) -> SDUINode? {
+        guard let button = node.headerButtons.first(where: { $0.node.string("action") == action })?.node else { return nil }
         var props = button.props
         if let key = props.removeValue(forKey: "shortcut") {
             props["hint"] = key
@@ -432,7 +432,7 @@ private struct ContextRing: View {
 private struct SessionDetailsPopover: View {
     let details: [SDUIHeaderDetail]
     let context: SDUIHeaderContext?
-    let contextButton: SDUINode?
+    let buttons: [SDUINode]
 
     @Environment(\.theme) private var theme
 
@@ -452,16 +452,13 @@ private struct SessionDetailsPopover: View {
                     .font(theme.ui)
                 }
             }
-            if let contextButton {
-                theme.border.frame(height: 1)
+            if !buttons.isEmpty {
                 HStack(spacing: theme.spacing.m) {
-                    SDUINodeView(node: contextButton)
-                        .equatable()
-                        .fixedSize()
-                    Spacer(minLength: theme.spacing.xl)
-                    Text("read-only")
-                        .font(theme.uiSmall)
-                        .foregroundStyle(theme.faint)
+                    ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
+                        SDUINodeView(node: button)
+                            .equatable()
+                            .fixedSize()
+                    }
                 }
             }
         }

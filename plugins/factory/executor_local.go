@@ -425,6 +425,13 @@ func (e *localExecutor) OpenSession(ctx context.Context, run string, phone bool)
 	return nil, e.call(ctx, cmdid.AgentsReveal, rec.Workspace, map[string]string{"session": rec.Session}, nil)
 }
 
+func (e *localExecutor) OpenTimes(ctx context.Context, ws, session string, phone bool) (any, error) {
+	if phone {
+		return map[string]any{"open": map[string]string{"section": cmdid.AgentsTimes, "page": timesPage + session}}, nil
+	}
+	return nil, e.call(ctx, cmdid.AgentsTimesOpen, ws, map[string]string{"session": session}, nil)
+}
+
 func (e *localExecutor) RunOf(session string) (string, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

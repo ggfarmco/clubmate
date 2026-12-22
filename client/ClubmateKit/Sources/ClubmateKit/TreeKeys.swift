@@ -29,7 +29,9 @@ public struct TreeRow: Equatable, Sendable {
 public enum TreeCursor {
     public static func rows(_ items: [SDUITreeItem], dock: [SDUITreeDock] = []) -> [TreeRow] {
         rows(items, depth: 0, parent: nil, top: true) + dock.flatMap { section in
-            [TreeRow(id: section.id, depth: 0, parent: nil, hasChildren: true, expanded: section.expanded, docked: true)]
+            section.open != nil
+                ? [TreeRow(id: section.id, depth: 0, parent: nil, hasChildren: false, expanded: false, opens: true, docked: true)]
+                : [TreeRow(id: section.id, depth: 0, parent: nil, hasChildren: true, expanded: section.expanded, docked: true)]
                 + (section.expanded ? rows(section.rows, depth: 1, parent: section.id) : [])
         }
     }

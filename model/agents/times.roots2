@@ -1,0 +1,61 @@
+type TurnTimesId "the session and the number of the turn": identifier like Text
+
+[partial("how a log becomes the row of a turn: which part a second counts to, and the name of a shell command")]
+[partial("the pages of a session and of a workspace; they draw the answer of `times` and nothing else")]
+[partial("the tokens of a turn, from Claude's own log; the rows of a day in a file of its own")]
+module Times
+    "where the time and tokens of agents went: a row for each turn, and one report of them" in plugins {
+  code at "plugins/agents"
+  docs at "docs/agents.md" section "Time and tokens"
+
+  record Row "one turn; it holds names, times and counts, never an argument, a path or a title" {
+    id: TurnTimesId [key]
+    session: SessionId
+    turn: Count
+    workspace: WorkspaceId
+    ended_at: Time
+  }
+
+  record Unread "a session whose log has more than its rows tell" {
+    session: SessionId [key]
+  }
+
+  port Logs "the log of a session" [unbounded, once] {
+    read(session: SessionId): turns(rows: list of Row) | gone
+    [inherited("one line that no client shows")]
+    ran(session: SessionId, call: Text, ms: Count): noted | unknown
+  }
+
+  [partial("answers the total, its parts, the tools with the slowest first, the tokens, and the period before")]
+  command times(session: SessionId?, turn: Count?, days: Count?, agent: Text?, model: Text?) by user, agent {
+    reject invalid if days not in (none, 7, 30)
+    reject invalid if turn != none and session = none
+    reject invalid if session != none and (days != none or agent != none or model != none)
+  }
+
+  [partial("opens the page of the workspace or of a session on the Mac; an agent is refused")]
+  command times_open(session: SessionId?, turn: Count?) by user, plugin {}
+
+  command call_ran(call: Text, ms: Count) "the hook after a tool call tells its run time" by agent {
+    ask Logs.ran(caller.session, call, ms) {
+      noted { change nothing }
+      unknown { reject no_call }
+    }
+  }
+
+  policy read_ended_turns "a page never reads a log itself" {
+    whenever Turns.agents.turn(session, finished) happens {
+      if finished {
+        create u: Unread { session } unless an Unread of session exists
+      }
+    }
+  }
+
+  policy keep_rows "the rows outlive the session and its log" {
+    whenever a Row where row.ended_at + 90 days <= now { remove Row of row.id }
+  }
+
+  call "agents.{command}"
+  storage turn_times stores Row
+  storage unread_logs stores Unread
+}

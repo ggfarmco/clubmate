@@ -1,0 +1,36 @@
+import ClubmateProtocol
+
+public enum SlotOpen: Equatable, Sendable {
+    case session(String, entry: String?)
+    case section(String, page: String)
+    case page(String, replace: Bool)
+
+    public init?(_ reply: JSONValue) {
+        guard let open = reply["open"] else { return nil }
+        func text(_ key: String) -> String? { open[key]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
+        if let session = text("session") {
+            self = .session(session, entry: text("entry"))
+        } else if let page = text("page") {
+            self = text("section").map { .section($0, page: page) } ?? .page(page, replace: open["replace"]?.boolValue == true)
+        } else {
+            return nil
+        }
+    }
+
+    public var destination: Destination? {
+        switch self {
+        case .session(let id, _): .session(id)
+        case .section(let id, let page): .section(id: id, item: page)
+        case .page: nil
+        }
+    }
+}
+
+public enum TimesEntry {
+    public static let section = "agents.times"
+    public static let page = "times"
+
+    public static func destination(session: String?) -> Destination {
+        .section(id: section, item: session.map { page + ":" + $0 } ?? page)
+    }
+}

@@ -320,15 +320,24 @@ func (l *Log) Close() {
 	}
 }
 
-func (l *Log) Remove() error {
+func (l *Log) MoveTo(path string) error {
+	l.retire()
+	return os.Rename(l.path, path)
+}
+
+func (l *Log) retire() {
 	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.flushLocked()
 	l.removed = true
 	if l.file != nil {
 		l.file.Close()
 		l.file = nil
 	}
-	l.mu.Unlock()
+}
+
+func (l *Log) Remove() error {
+	l.retire()
 	if err := os.Remove(l.path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

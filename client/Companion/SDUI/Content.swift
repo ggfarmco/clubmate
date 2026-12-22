@@ -515,7 +515,12 @@ struct EmptyNode: View {
         let text = node.string("text") ?? ""
         let title = node.string("title")
         ContentUnavailableView {
-            if let icon = node.string("icon") {
+            if node.bool("loading") == true {
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text(title ?? text)
+                }
+            } else if let icon = node.string("icon") {
                 Label(title ?? text, systemImage: icon)
             } else {
                 Text(title ?? text)

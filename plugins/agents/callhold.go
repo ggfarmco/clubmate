@@ -18,6 +18,7 @@ import (
 	"clubmate/pkg/files"
 	"clubmate/pkg/id"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/turntimes"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/landgate"
 	"clubmate/plugins/internal/toolgate"
@@ -249,6 +250,7 @@ type clearedCall struct {
 }
 
 func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request string, req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool) {
+	entered := time.Now()
 	rec := s.snapshot()
 	dir := a.toolHookDir(ctx, rec)
 	if dir == "" {
@@ -310,6 +312,7 @@ func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request st
 		}
 		answer = callCancelled
 	}
+	s.noteWait(c.id, turntimes.WaitGate, entered, time.Now())
 	if answer == callHandOn {
 		return acp.PermissionOutcome{}, false
 	}

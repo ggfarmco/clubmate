@@ -30,6 +30,7 @@ public struct SDUITimeRow: Sendable, Equatable {
     public let detail: String?
     public let bar: Double?
     public let amount: String?
+    public let was: String?
 
     init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let label = fields["label"]?.stringValue else { return nil }
@@ -39,7 +40,10 @@ public struct SDUITimeRow: Sendable, Equatable {
         detail = fields.text("detail")
         bar = fields["bar"]?.numberValue
         amount = fields.text("amount")
+        was = fields.text("was")
     }
+
+    public var words: String { [label, value, amount, was].compactMap(\.self).joined(separator: SDUIItem.separator) }
 }
 
 public struct SDUITimeLine: Sendable, Equatable {
@@ -65,6 +69,7 @@ public struct SDUITimeVisit: Sendable, Equatable {
     public let split: String?
     public let spend: String?
     public let share: String?
+    public let times: String?
 
     init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let span = fields["span"]?.stringValue else { return nil }
@@ -73,6 +78,7 @@ public struct SDUITimeVisit: Sendable, Equatable {
         split = fields.text("split")
         spend = fields.text("spend")
         share = fields.text("share")
+        times = fields.text("times")
     }
 }
 
@@ -441,6 +447,9 @@ public struct SDUICardPaths: Sendable, Equatable {
 public extension SDUINode {
     func timeSegments() -> [SDUITimeSegment] { props["segments"]?.arrayValue?.compactMap(SDUITimeSegment.init) ?? [] }
     func timeRows() -> [SDUITimeRow] { props["rows"]?.arrayValue?.compactMap(SDUITimeRow.init) ?? [] }
+    var timeValues: Bool { string("style") == "values" }
+    var timeParts: Bool { string("style") == "parts" }
+    func timeHeads() -> [String] { props["heads"]?.arrayValue?.compactMap(\.stringValue) ?? [] }
     func timeFoot() -> SDUITimeLine? { props["foot"].flatMap(SDUITimeLine.init) }
     func routeColumns() -> SDUIRouteColumns? { SDUIRouteColumns(heads: props["columns"]?.arrayValue?.compactMap(\.stringValue) ?? [], steps: routeSteps()) }
     func cardPaths() -> SDUICardPaths { SDUICardPaths(props) }

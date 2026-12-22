@@ -73,6 +73,7 @@ func (a *app) activitiesOf(ctx context.Context, workspaceID string) []contract.A
 		out = append(out, contract.Activity{ID: pageActivityID(id), Kind: contract.ActivityPage, Title: title, Glyph: glyph, State: state, Word: wordPage})
 	}
 	page(openPage, openPageTitle, openPageGlyph, contract.StateRunning)
+	page(timesPageID, timesTitle, timesIcon, contract.StateRunning)
 	for _, r := range a.graphs.Runs(workspaceID) {
 		state := contract.StateDone
 		if r.Status == graphRunning {

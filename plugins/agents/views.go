@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -66,6 +67,9 @@ func keysSubject(ui contract.UIScreen) (string, bool) {
 
 func (a *app) treeSelection(workspaceID, selected string) string {
 	id, queue := keysSubject(a.shownScreen(workspaceID))
+	if sid, ok := strings.CutPrefix(cmp.Or(id, selected), timesPrefix); ok && a.session(sid) != nil {
+		return sid
+	}
 	if id == "" || queue || !pageID(id) && a.session(askOwner(id)) == nil {
 		return selected
 	}
@@ -100,6 +104,8 @@ func (a *app) renderView(ctx context.Context, p *workspaceUI, workspace pluginsd
 		q := a.openQueueScreen(workspace.ID, f.rows, a.queueCurrent(workspace.ID, f.selected))
 		q.Now = time.Now()
 		node = openQueueView(q)
+	case timesPageOf(id):
+		node = a.timesNode(workspace, timesPlace{page: id})
 	default:
 		node = a.pageView(ctx, workspace.ID, id, "", f.infos)
 	}

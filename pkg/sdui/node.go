@@ -174,6 +174,8 @@ type TreeDock struct {
 	Rows      []TreeItem `json:"rows,omitempty"`
 	Add       *TreeAdd   `json:"add,omitempty"`
 	Cap       int        `json:"cap,omitempty"`
+	Open      string     `json:"open,omitempty"`
+	Activity  string     `json:"activity,omitempty"`
 }
 
 type TreeAdd struct {
@@ -194,6 +196,7 @@ type Column struct {
 	Width    float64 `json:"width,omitempty"`
 	Truncate string  `json:"truncate,omitempty"`
 	Priority int     `json:"priority,omitempty"`
+	Under    string  `json:"under,omitempty"`
 }
 
 type TableRow struct {
@@ -204,6 +207,7 @@ type TableRow struct {
 	Muted       bool   `json:"muted,omitempty"`
 	Group       bool   `json:"group,omitempty"`
 	Cells       []Cell `json:"cells"`
+	Was         []Cell `json:"was,omitempty"`
 }
 
 type Cell struct {
@@ -214,6 +218,7 @@ type Cell struct {
 	Since  int64    `json:"since,omitempty"`
 	Action string   `json:"action,omitempty"`
 	Label  string   `json:"label,omitempty"`
+	Link   bool     `json:"link,omitempty"`
 }
 
 type Spark struct {
@@ -445,6 +450,10 @@ func VStack(children ...Node) Node {
 
 const AlignCenter = "center"
 
+func StackWideFrom(width int, children ...Node) Node {
+	return withProp(VStack(children...), "wideFrom", width)
+}
+
 func WithAlign(n Node, align string) Node {
 	return withProp(n, "align", align)
 }
@@ -593,6 +602,14 @@ func Table(id string, columns []Column, rows []TableRow, selected string, sort S
 		props["sort"] = sort
 	}
 	return Node{Type: "table", ID: id, Props: props}
+}
+
+func WithColumnLayout(table Node, heads ...string) Node {
+	table = withProp(table, "layout", "columns")
+	if len(heads) == 0 {
+		return table
+	}
+	return withProp(table, "heads", heads)
 }
 
 func Sparkline(id string, values []float64, maxValue float64) Node {
@@ -1297,6 +1314,7 @@ type EmptyProps struct {
 	NoteSection string
 	Action      *Node
 	Center      bool
+	Loading     bool
 }
 
 func EmptyState(text string, p EmptyProps) Node {
@@ -1304,6 +1322,9 @@ func EmptyState(text string, p EmptyProps) Node {
 	props = withOptional(withOptional(props, "note", p.Note), "noteSection", p.NoteSection)
 	if p.Center {
 		props["center"] = true
+	}
+	if p.Loading {
+		props["loading"] = true
 	}
 	n := Node{Type: "empty", Props: props}
 	if p.Action != nil {

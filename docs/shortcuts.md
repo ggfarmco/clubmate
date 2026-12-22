@@ -108,7 +108,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘R | Run the cron job or trigger now | cron, triggers |
 | P | Pause or resume the job or trigger | cron, triggers |
 | ⌘⌫ | Delete the job, trigger or task, or Remove run… on an ended run's page in Agents (confirmed) | cron, triggers, backlog, agents |
-| ⌘[ | Back from a run, graph or gate page in the Agents main pane to the session you came from; in an aside, back to its parent (see [Asides](#asides-agents-section)); in a card session, Back to the card (runs `factory.reveal {card}`, which shows the card page on the Factory screen; see [Card sessions](agents.md#card-sessions)) | agents |
+| ⌘[ | Back from a run, graph, gate or Time and tokens page in the Agents main pane to the session you came from; in an aside, back to its parent (see [Asides](#asides-agents-section)); in a card session, Back to the card (runs `factory.reveal {card}`, which shows the card page on the Factory screen; see [Card sessions](agents.md#card-sessions)) | agents |
 | ⌘↩ | The main button of the task: Start agent opens its popover (↩ in it starts, ⎋ cancels); Open session, Open discussion or Open card goes to who has the task, and Send to board… opens its popover on a task that is Not now; on a graph run held at a round cap Continue it, on a stopped graph run that can be continued Continue run, else open the session of the graph node that needs you, else a running step's output (Open ‹Step› output), else the running or start node's session; run the graph of a definition page with its input (↩ in the Input field too); on an untrusted graph Trust… (then Trust in its sheet, where Esc cancels) | backlog, agents |
 | ⌘↩ | Send review: opens the Send sheet for the review tab current in Neovim, also while Neovim has focus (status bar button "Send review") | editor-nvim |
 | ⌘↩ | Open new session, on a session that was handed off (Agents only) | agents |
@@ -150,6 +150,10 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ↩ | Edit the task title (title focused); while editing ↩ saves it, Esc cancels | backlog |
 | @ | In the empty Attachments field: pick a file to attach | backlog |
 | ⌘I | Show the session's context, or back to the transcript; in the chat panel (no header button there) the key cap at the end of the composer's chip row while it has chips, or the dashed "Transcript ⌘I" chip while the detail shows and there are no chips; with no chips and no detail there is no control and ⌘I does nothing (user ruling 2 Dec 2026), while the panel shows a Claude session and no text field outside the panel has focus | agents, `SDUI/ComposerView.swift` |
+| ⌥⌘I | Show the session's time and tokens (••• of its header and the popover of its context ring print it); ⌘[ goes back to the session | agents |
+| T | On a session's Time and tokens page: open the menu of turns | agents |
+| D / A / M | On the workspace's Time and tokens page: open the menu of days, agents or models. As for every bare key, a text field with the focus takes the letter, and an open menu takes it as its own | agents |
+| ↩ | On a row of the tools table: open the chat at the longest call of that tool | agents, `SDUI/CollectionViews.swift` |
 | ⌘R | Open the session's review on the Neovim screen (while it opened or received an open review; the header's Open review, printed also on that review's card in the transcript) | agents |
 | ⇧K | Kill the selected process and its children (confirmed) | processes |
 | ⌘N | New hook on the picked event (the app menu's ⌘N does the same while the Hooks tree has the keys, `hooks.new`) | hooks |

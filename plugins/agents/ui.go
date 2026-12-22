@@ -126,6 +126,8 @@ type workspaceUI struct {
 	beside      map[string]string
 	focusNode   asideFocus
 	askFocus    askFocusAt
+	times       map[timesPlace]timesState
+	timesPage   string
 }
 
 type sessionUI struct {
@@ -470,6 +472,7 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	}
 	f := &listFrame{selected: selected, queue: queue, all: all, children: children, rows: rows, infos: infos}
 	logError("render gates", a.renderGates(ctx, p, workspace, slots))
+	logError("render times", a.renderTimes(ctx, p, workspace, slots))
 	errs = append(errs, a.renderPanes(ctx, p, workspace, slots, f))
 	if err := joinErrs(errs); err != nil {
 		return err
@@ -506,6 +509,8 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 			q := a.openQueueScreen(workspaceID, f.rows, a.queueCurrent(workspaceID, selected))
 			q.Now = time.Now()
 			main = openQueueView(q)
+		} else if timesPageOf(selected) {
+			main = a.timesNode(workspace, timesPlace{page: selected})
 		} else if pageID(selected) {
 			a.uiMu.Lock()
 			back := p.back
@@ -581,7 +586,7 @@ func (a *app) asideOnScreen(workspaceID string) bool {
 }
 
 func (a *app) slots() []string {
-	slots := []string{sidebarSlot, mainSlot, asideSlot, sheetSlot, foldersSlot, gatesSidebarSlot, gatesMainSlot}
+	slots := []string{sidebarSlot, mainSlot, asideSlot, sheetSlot, foldersSlot, gatesSidebarSlot, gatesMainSlot, timesSidebarSlot, timesMainSlot}
 	if a.codePanel {
 		slots = append(slots, codeSlot)
 	}
@@ -620,6 +625,9 @@ func (a *app) shownSlots(workspaceID string) []string {
 	}
 	if shown(gatesSection) {
 		slots = append(slots, gatesSidebarSlot, gatesMainSlot)
+	}
+	if section == timesSection || slices.Contains(watched, timesSection) || screen.ShowsPage(timesSection) {
+		slots = append(slots, timesSidebarSlot, timesMainSlot)
 	}
 	if a.codePanel && (shown(editorSection) || screen.HasPrefix(contract.ScreenNvim)) {
 		slots = append(slots, codeSlot)
@@ -906,6 +914,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	shown := gateUnderCalls(openItemsLast(v.Entries))
 	sc.Notes = turnNotes(v)
 	rows := windowRows(sc, shown, sc.Notes)
+	st.window.reveal = shownRow(rows, shown, st.window.reveal)
 	first, landed := st.window.resolve(rows, st.anchor != "")
 	sc.WindowFirst = first
 	if landed >= 0 {
@@ -943,7 +952,7 @@ func (a *app) relatives(v transcriptView) (string, map[string]string) {
 }
 
 func (a *app) push(ctx context.Context, p *workspaceUI, workspaceID, slot string, n sdui.Node) error {
-	raw, err := json.Marshal(n)
+	raw, err := json.Marshal(n.ForSlot())
 	if err != nil {
 		return err
 	}

@@ -19,4 +19,20 @@ final class TranscriptWindowTests: XCTestCase {
         XCTAssertFalse(TranscriptWindow.atBottom(offset: 8100, insetTop: 184, container: 573, content: 9022))
         XCTAssertTrue(TranscriptWindow.atBottom(offset: -733, insetTop: 733, container: 573, content: 24))
     }
+
+    func testShowingAnOldRowDrawsFromAboveIt() throws {
+        let rows = try rows(300)
+        var window = TranscriptWindow()
+        window.update(count: rows.count, atBottom: true)
+
+        window.show(rows[290].id, in: rows)
+        XCTAssertLessThanOrEqual(window.drawn(rows), 290)
+        XCTAssertEqual(window.skip(rows), 240)
+
+        window.show(rows[20].id, in: rows)
+        XCTAssertLessThan(window.drawn(rows), 20)
+        XCTAssertGreaterThan(window.drawn(rows), 0)
+        window.update(count: rows.count, atBottom: false)
+        XCTAssertLessThan(window.drawn(rows), 20)
+    }
 }

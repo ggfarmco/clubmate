@@ -118,8 +118,8 @@ func TestCardPageShowsTheTimeOfRealCards(t *testing.T) {
 	}, stepLines(nodeByID(t, e.page(one), one+routeSuffix).Props["steps"].([]sdui.RouteStep)))
 
 	steps := nodeByID(t, e.page(two), two+routeSuffix).Props["steps"].([]sdui.RouteStep)
-	assert.Equal(t, sdui.TimeVisit{Span: "23:52–01:14", Value: "1 h 22 min", Spend: "33.8", Share: "40%"}, steps[7].Visits[0])
-	assert.Equal(t, sdui.TimeVisit{Span: "01:56:06 – 01:56:31", Value: "less than 1 min", Spend: "0.4", Share: "<1%"}, steps[8].Visits[2])
+	assert.Equal(t, sdui.TimeVisit{Span: "23:52–01:14", Value: "1 h 22 min", Spend: "33.8", Share: "40%", Times: "times:agt_07"}, steps[7].Visits[0])
+	assert.Equal(t, sdui.TimeVisit{Span: "01:56:06 – 01:56:31", Value: "less than 1 min", Spend: "0.4", Share: "<1%", Times: "times:agt_16"}, steps[8].Visits[2])
 
 	bar = nodeByID(t, e.page(three), three+timeSuffix)
 	assert.Equal(t, "Dec 21 11:10 – now 18:04", bar.Props["span"])

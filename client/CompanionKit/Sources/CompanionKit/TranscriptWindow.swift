@@ -55,6 +55,16 @@ public struct TranscriptWindow: Sendable, Equatable {
         draw(rows, from: skip(rows))
     }
 
+    public mutating func show(_ id: String, in rows: [TranscriptRow]) {
+        guard let row = TranscriptCursorRows.row(of: id, in: rows), let index = rows.firstIndex(where: { $0.id == row }) else { return }
+        if index < skip(rows) {
+            hidden = max(0, index - Self.opening)
+            drawnUpTo = rows.count
+        }
+        guard index < drawn(rows) else { return }
+        draw(rows, from: Self.edge(rows, at: max(skip(rows), index - Self.opening), floor: skip(rows)))
+    }
+
     private mutating func draw(_ rows: [TranscriptRow], from index: Int) {
         drawnFrom = rows[index].id
         drawnAt = index

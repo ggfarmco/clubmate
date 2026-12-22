@@ -87,6 +87,7 @@ type app struct {
 	usage        limits.Tracker
 	branches     repocache.Branches
 	baseCache    baseCache
+	times        *timesKeeper
 	unlandedMu   sync.Mutex
 	unlandedSeen map[string]unlandedVerdict
 	texts        textsearch.Index
@@ -243,6 +244,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		return errNoStateDir
 	}
 	a.secureOutcomes()
+	a.times = newTimesKeeper(a)
 	a.notes = newNotifier(h, a.stateDir)
 	a.notes.above = a.ancestors
 	a.catalog = newCatalog(a.stateDir)
@@ -440,6 +442,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	}
 	go a.suspendIdleLoop(envDelay(suspendAfterEnv, suspendAfter))
 	go a.closeDoneLoop()
+	go a.times.run()
 	go a.deleteOldLoop(envDelay(deleteAfterEnv, deleteAfter))
 	go a.pruneVerdictsLoop(envDelay(verdictKeepEnv, verdictKeep))
 	go a.prCheckLoop(envDelay(prCheckEnv, prCheckEvery))
@@ -606,6 +609,9 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 		a.notes.turn(s, t)
 	}
 	s.idled = func() { a.settleBackground(s) }
+	if a.times != nil {
+		s.timed = func() { a.times.ended(rec.ID) }
+	}
 	s.costed = func() {
 		if !s.snapshot().isAside() {
 			a.journalSession(s)

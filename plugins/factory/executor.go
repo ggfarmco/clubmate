@@ -36,6 +36,9 @@ const (
 
 	actionRevealSession = "revealSession"
 	actionOpenSession   = "openSession"
+	actionStepTimes     = "stepTimes"
+
+	timesPage = "times:"
 )
 
 var ErrNotReady = errors.New("not ready")
@@ -47,6 +50,7 @@ type Executor interface {
 	Answer(ctx context.Context, run, request string, reply Reply) error
 	TranscriptLink(run string) (Link, bool)
 	OpenSession(ctx context.Context, run string, phone bool) (any, error)
+	OpenTimes(ctx context.Context, ws, session string, phone bool) (any, error)
 	Diff(ctx context.Context, card string) (DiffStat, error)
 	Changed(ctx context.Context, card string) (tip string, files []string, err error)
 	Capacity(runtime string) CapacityState

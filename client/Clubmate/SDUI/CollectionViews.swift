@@ -705,6 +705,13 @@ struct TreeNodeView: View {
     }
 
     private func select(_ id: String) {
+        if let page = dock.first(where: { $0.id == id }), let open = page.open {
+            selected = open
+            origin = id
+            dispatch(node, .select(open))
+            rowPicked?(open, page.activity)
+            return
+        }
         let item = rows.first(where: { $0.id == id })?.item ?? dock.flatMap(\.rows).first(where: { $0.id == id })
         let target = item?.target ?? id
         if item?.action != true { selected = target; origin = id } else if item?.hasChildren == false { activated = id }

@@ -186,4 +186,11 @@ extension SDUINode {
         flush()
         return items
     }
+
+    public func foldedGroup(holding id: String, tools: ToolExpansionState) -> [String]? {
+        for case let .actions(_, cards, false) in transcriptItems(tools: tools) where cards.contains(where: { $0.id == id }) {
+            return cards.map(\.id)
+        }
+        return nil
+    }
 }

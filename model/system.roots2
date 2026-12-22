@@ -37,8 +37,8 @@ system Clubmate "agents, terminals and editors of one Mac, in one app" follows c
   }
 
   plugin AwakePlugin acts as clubmate { hosts Awake }
-  plugin AgentsPlugin acts as clubmate { hosts Agents, SessionPicks, Turns, Requests, Limits, Hub, Asides,
-    OpenItems, SecretCards, AskDocs, Tasks,
+  plugin AgentsPlugin acts as clubmate { hosts Agents, SessionPicks, Turns, Times, Requests, Limits, Hub,
+    Asides, OpenItems, SecretCards, AskDocs, Tasks,
     Gates, Landing, Slots, Graphs, GraphRuns, SelfChanges, Endings }
   plugin FactoryPlugin acts as clubmate { hosts Boards, Team, Cards, Threads,
     StepRuns, CardGates, WayToMain, Retros, Executor }

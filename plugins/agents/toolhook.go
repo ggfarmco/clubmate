@@ -42,6 +42,8 @@ const (
 	toolHookMessages = toolgate.MessagesDir
 	toolHookEvent    = "PreToolUse"
 	toolHookBatch    = "PostToolBatch"
+	toolHookRan      = "PostToolUse"
+	toolHookRanBad   = "PostToolUseFailure"
 	toolHookBatchArg = toolgate.BatchArg
 	toolHookMatcher  = ".*"
 	toolHookTimeout  = 10
@@ -52,6 +54,7 @@ const (
 	toolHookSlots    = "slots"
 	slotHookCLI      = "clubmate"
 	slotHookArgs     = " slot hook || true"
+	ranHookArgs      = " slot ran || true"
 	slotHookMatcher  = "Bash"
 	slotHookGrace    = 60 * time.Second
 	toolHookPollEnv  = "CLUBMATE_AGENTS_HOOK_POLL"
@@ -150,6 +153,7 @@ type hookCommand struct {
 	Command   string `json:"command"`
 	Timeout   int    `json:"timeout"`
 	OnFailure string `json:"onFailure,omitempty"`
+	Async     bool   `json:"async,omitempty"`
 }
 
 func (a *app) toolHooksRoot() string {
@@ -260,15 +264,21 @@ func toolHookGroups(bin, dir string, slot *hookCommand) map[string][]hookMatcher
 	if slot != nil {
 		pre = append(pre, hookMatcher{Matcher: slotHookMatcher, Hooks: []hookCommand{*slot}})
 	}
-	return map[string][]hookMatcher{
-		toolHookEvent: pre,
-		toolHookBatch: {{Matcher: toolHookMatcher, Hooks: []hookCommand{batch}}},
-	}
+	groups := ranHookGroups()
+	groups[toolHookEvent] = pre
+	groups[toolHookBatch] = []hookMatcher{{Matcher: toolHookMatcher, Hooks: []hookCommand{batch}}}
+	return groups
+}
+
+func ranHookGroups() map[string][]hookMatcher {
+	ran := []hookMatcher{{Matcher: toolHookMatcher, Hooks: []hookCommand{{Type: "command", Command: shellQuote(slotCLIBinary()) + ranHookArgs, Timeout: toolHookTimeout, Async: true}}}}
+	return map[string][]hookMatcher{toolHookRan: ran, toolHookRanBad: ran}
 }
 
 func writeSlotHook(dir string, slot *hookCommand) error {
 	hooks := map[string][]hookMatcher{}
 	if slot != nil {
+		hooks = ranHookGroups()
 		hooks[toolHookEvent] = []hookMatcher{{Matcher: slotHookMatcher, Hooks: []hookCommand{*slot}}}
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -995,7 +1005,9 @@ var builtinHookWhat = map[string][]string{
 		"Asks or blocks a tool call that a Clubmate gate matches",
 		"Holds a Bash command until a resource slot is free",
 	},
-	toolHookBatch: {"Tells the agent what a gate found, and which queued landing changes its files, after a batch of tool calls"},
+	toolHookBatch:  {"Tells the agent what a gate found, and which queued landing changes its files, after a batch of tool calls"},
+	toolHookRan:    {"Tells Clubmate how long a tool call ran, in the background"},
+	toolHookRanBad: {"Tells Clubmate how long a failed tool call ran, in the background"},
 }
 
 func (a *app) builtinHooksCommand(_ context.Context, cmd pluginsdk.CommandRun) (any, error) {
@@ -1005,7 +1017,7 @@ func (a *app) builtinHooksCommand(_ context.Context, cmd pluginsdk.CommandRun) (
 	dir := toolHookPath(a.toolHooksRoot(), "<project>")
 	groups := toolHookGroups(toolHookBinary(), dir, a.slotHookEntry())
 	out := []agentsapi.BuiltinHook{}
-	for _, event := range []string{toolHookEvent, toolHookBatch} {
+	for _, event := range []string{toolHookEvent, toolHookBatch, toolHookRan, toolHookRanBad} {
 		for i, g := range groups[event] {
 			for _, h := range g.Hooks {
 				out = append(out, agentsapi.BuiltinHook{Event: event, Matcher: g.Matcher, Command: h.Command, Timeout: h.Timeout, What: builtinHookWhat[event][i]})

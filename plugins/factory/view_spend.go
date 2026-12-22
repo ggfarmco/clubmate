@@ -287,6 +287,17 @@ func (v spendView) onStep(step *sdui.RouteStep, s spendStep, visits []timeVisit)
 	step.Parts = v.mergeParts(step.Parts, s)
 }
 
+func (s spendStep) linkTimes(step *sdui.RouteStep, visits int) {
+	if visits == 1 {
+		step.Times = s.timesOf(0)
+		return
+	}
+	early := max(visits-stepVisits, 0)
+	for i := early; i < visits; i++ {
+		step.Visits[i-early+min(early, 1)].Times = s.timesOf(i)
+	}
+}
+
 func sumOf(parts []amount) amount {
 	var out amount
 	for _, a := range parts {

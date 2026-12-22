@@ -6,6 +6,7 @@ struct RouteNodeView: View {
     let node: SDUINode
 
     @Environment(\.theme) private var theme
+    @Environment(\.sduiDispatch) private var dispatch
 
     private var id: String { node.id ?? "" }
     private var views: SDUITimeViews { .shared }
@@ -28,6 +29,7 @@ struct RouteNodeView: View {
             if open { steps(widths) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.stepTimes, node.string("action").map { action in StepTimes { dispatch(node, .named(action, .string($0))) } })
     }
 
     private var widths: [CGFloat] {
@@ -49,6 +51,33 @@ struct RouteNodeView: View {
                         .testRow(key, label: label, selected: views.isOpen(key))
                 }
             }
+        }
+    }
+}
+
+struct StepTimes: Equatable {
+    let open: @MainActor (String) -> Void
+
+    nonisolated static func == (_: StepTimes, _: StepTimes) -> Bool { true }
+}
+
+extension EnvironmentValues {
+    @Entry var stepTimes: StepTimes?
+}
+
+private struct StepTime: View {
+    let text: String
+    let times: String?
+    var ink: Color?
+
+    @Environment(\.stepTimes) private var opener
+
+    var body: some View {
+        if let times, let opener, !text.isEmpty {
+            TextLink(text: text, ink: ink) { opener.open(times) }
+                .accessibilityLabel("\(text), time and tokens")
+        } else {
+            Text(text)
         }
     }
 }
@@ -191,7 +220,7 @@ private struct RouteStepRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: step.visits.isEmpty ? .ignore : .contain)
+        .accessibilityElement(children: step.visits.isEmpty && step.times == nil ? .ignore : .contain)
         .accessibilityLabel(step.spoken)
     }
 
@@ -209,7 +238,7 @@ private struct RouteStepRow: View {
                 head
                 if let time = step.time {
                     Spacer(minLength: 0)
-                    Text(time).font(theme.strong).foregroundStyle(theme.foreground).lineLimit(1).fixedSize()
+                    StepTime(text: time, times: step.times).font(theme.strong).foregroundStyle(theme.foreground).lineLimit(1).fixedSize()
                 }
             }
         } else if step.time == nil, step.spend == nil {
@@ -237,7 +266,7 @@ private struct RouteStepRow: View {
     }
 
     private var numbers: some View {
-        RouteNumbers(widths: widths, texts: [step.time, step.spend, step.share], level: .step)
+        RouteNumbers(widths: widths, texts: [step.time, step.spend, step.share], level: .step, times: step.times)
     }
 
     @ViewBuilder
@@ -273,7 +302,7 @@ private struct RouteStepRow: View {
         let left = step.visits.count - limit
         return VStack(alignment: .leading, spacing: theme.spacing.xs) {
             ForEach(Array(step.visits.prefix(limit).enumerated()), id: \.offset) { _, visit in
-                TimePair(label: visit.span, texts: [visit.value, visit.spend, visit.share], widths: widths)
+                TimePair(label: visit.span, texts: [visit.value, visit.spend, visit.share], widths: widths, times: visit.times)
                 if let split = visit.split {
                     under(split).padding(.leading, theme.spacing.xl)
                 }
@@ -321,11 +350,12 @@ private struct TimePair: View {
     let texts: [String?]
     let widths: [CGFloat]
     var level = RouteNumbers.Level.part
+    var times: String?
 
     @Environment(\.theme) private var theme
 
     private var numbers: some View {
-        RouteNumbers(widths: widths, texts: texts, level: level)
+        RouteNumbers(widths: widths, texts: texts, level: level, times: times)
     }
 
     private var k: CGFloat { theme.uiSize / 12 }
@@ -336,7 +366,7 @@ private struct TimePair: View {
                 HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
                     Text(label).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    if let value = texts.first ?? nil { Text(value).lineLimit(1).fixedSize() }
+                    if let value = texts.first ?? nil { StepTime(text: value, times: times, ink: theme.muted).lineLimit(1).fixedSize() }
                 }
             } else {
                 ViewThatFits(in: .horizontal) {
@@ -371,13 +401,14 @@ private struct RouteNumbers: View {
     let widths: [CGFloat]
     let texts: [String?]
     let level: Level
+    var times: String?
 
     @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.spacing.xl) {
             ForEach(Array(widths.enumerated()), id: \.offset) { column, width in
-                Text(texts.indices.contains(column) ? texts[column] ?? "" : "")
+                StepTime(text: texts.indices.contains(column) ? texts[column] ?? "" : "", times: column == 0 ? times : nil, ink: ink(column))
                     .font(level != .step ? theme.uiSmall : strong(column) ? theme.strong : theme.ui)
                     .foregroundStyle(ink(column))
                     .lineLimit(1)

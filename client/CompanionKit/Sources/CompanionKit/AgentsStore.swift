@@ -85,6 +85,7 @@ public final class AgentsStore {
     public private(set) var askPages: [AskDocKey: AskDocPage] = [:]
     @ObservationIgnored public var askOnce = AskOnce()
     public var askFocus: String?
+    public var shownEntry: [String: String] = [:]
     public private(set) var askErrors: [AskDocKey: String] = [:]
     public private(set) var summaryAsked: [String: Int] = [:]
     @ObservationIgnored private var appliedPrefills: [String: AsidePrefill] = [:]

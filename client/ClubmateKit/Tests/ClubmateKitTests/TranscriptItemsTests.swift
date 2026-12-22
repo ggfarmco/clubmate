@@ -19,4 +19,16 @@ final class TranscriptItemsTests: XCTestCase {
         let summary = ToolActionsSummary(run.map(\.node))
         XCTAssertEqual([summary.text, "\(summary.failed)"], ["2 actions: from the plugin", "1"])
     }
+
+    func testAnAnchorInAFoldedGroupNamesTheGroupToOpen() {
+        let cards = ["t1", "t2"].map { SDUINode(type: "toolCard", id: "s/" + $0, props: ["kind": .string("read")]) }
+        let alone = SDUINode(type: "toolCard", id: "s/t3", props: ["kind": .string("read"), "standalone": .bool(true)])
+        let transcript = SDUINode(type: "transcript", children: cards + [alone])
+        var tools = ToolExpansionState()
+
+        XCTAssertEqual(transcript.foldedGroup(holding: "s/t2", tools: tools), ["s/t1", "s/t2"])
+        XCTAssertNil(transcript.foldedGroup(holding: "s/t3", tools: tools))
+        tools.toggle(group: ["s/t1", "s/t2"])
+        XCTAssertNil(transcript.foldedGroup(holding: "s/t2", tools: tools))
+    }
 }

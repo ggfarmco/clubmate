@@ -258,7 +258,7 @@ public struct RunEndRow: Sendable, Equatable, Identifiable {
 }
 
 public enum RunRows {
-    private static let sections = ["gates": "agents.gates", "graphs": "agents.graphs"]
+    private static let sections = ["gates": "agents.gates", "graphs": "agents.graphs", "times": TimesEntry.section]
 
     public static func sessions(_ rows: [JSONValue], runs: [AgentRunRow]?) -> [AgentSession] {
         guard let runs else { return rows.compactMap { try? $0.decode(AgentSession.self) } }

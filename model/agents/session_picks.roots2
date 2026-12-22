@@ -6,8 +6,8 @@ module SessionPicks
 
   value Listed { sessions: list of SessionId }
 
-  [partial("moves the Mac to a session or one of its turns; an agent is refused")]
-  command reveal(session: SessionId, turn: Count?) by user {}
+  [partial("moves the Mac to a session, one of its turns or one of its tool calls; an agent is refused")]
+  command reveal(session: SessionId, turn: Count?, call: Text?) by user {}
   [partial("answers the session so many rows below or above in the sidebar; moves nothing itself")]
   command step(by: Count) by user {}
   [partial("selects the session on the Mac")]

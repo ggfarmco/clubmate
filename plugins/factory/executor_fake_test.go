@@ -141,6 +141,13 @@ func (f *fakeExecutor) OpenSession(_ context.Context, run string, _ bool) (any, 
 	return nil, nil
 }
 
+func (f *fakeExecutor) OpenTimes(_ context.Context, _, session string, _ bool) (any, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Opens = append(f.Opens, timesPage+session)
+	return nil, nil
+}
+
 func (f *fakeExecutor) Diff(_ context.Context, card string) (DiffStat, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

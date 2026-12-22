@@ -179,6 +179,7 @@ public struct SDUIRouteStep: Sendable, Equatable, Identifiable {
     public let usage: String?
     public let plain: Bool
     public let tail: [SDUITimeLine]
+    public let times: String?
 
     public init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
@@ -201,7 +202,10 @@ public struct SDUIRouteStep: Sendable, Equatable, Identifiable {
         usage = text("usage")
         plain = fields["plain"]?.boolValue ?? false
         tail = fields["tail"]?.arrayValue?.compactMap(SDUITimeLine.init) ?? []
+        times = text("times")
     }
+
+    public var links: Bool { times != nil || visits.contains { $0.times != nil } }
 
     public func tail(open: Bool) -> [SDUITimeLine] { visits.isEmpty || open ? tail : [] }
 
@@ -472,6 +476,8 @@ public struct SDUITreeDock: Sendable, Equatable, Identifiable {
     public let depths: [String: Int]
     public let add: Add?
     public let cap: Int
+    public let open: String?
+    public let activity: String?
 
     public init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
@@ -482,6 +488,8 @@ public struct SDUITreeDock: Sendable, Equatable, Identifiable {
         state = fields["state"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         attention = fields["attention"]?.boolValue ?? false
         expanded = fields["expanded"]?.boolValue ?? false
+        open = fields["open"]?.stringValue
+        activity = fields["activity"]?.stringValue
         var flat: [SDUITreeItem] = []
         var depths: [String: Int] = [:]
         func walk(_ values: [JSONValue], _ depth: Int) {
@@ -820,14 +828,16 @@ public struct SDUIColumn: Sendable, Equatable, Identifiable {
     public let width: Double?
     public let truncate: SDUITruncate
     public let priority: Int
+    public let under: String?
 
-    public init(id: String, title: String, align: Align, width: Double?, truncate: SDUITruncate = .tail, priority: Int = 0) {
+    public init(id: String, title: String, align: Align, width: Double?, truncate: SDUITruncate = .tail, priority: Int = 0, under: String? = nil) {
         self.id = id
         self.title = title
         self.align = align
         self.width = width
         self.truncate = truncate
         self.priority = priority
+        self.under = under
     }
 
     public init?(_ value: JSONValue) {
@@ -839,12 +849,21 @@ public struct SDUIColumn: Sendable, Equatable, Identifiable {
             align: fields["align"]?.stringValue.flatMap(Align.init) ?? .left,
             width: width > 0 ? width : nil,
             truncate: fields["truncate"]?.stringValue.flatMap(SDUITruncate.init) ?? .tail,
-            priority: max(Int(fields["priority"]?.numberValue ?? 0), 0)
+            priority: max(Int(fields["priority"]?.numberValue ?? 0), 0),
+            under: fields["under"]?.stringValue
         )
     }
 
     public func scaled(_ factor: Double) -> SDUIColumn {
-        SDUIColumn(id: id, title: title, align: align, width: width.map { $0 * factor }, truncate: truncate, priority: priority)
+        SDUIColumn(id: id, title: title, align: align, width: width.map { $0 * factor }, truncate: truncate, priority: priority, under: under)
+    }
+
+    public func underText(_ text: String, first: Bool) -> String {
+        guard !text.isEmpty else { return "" }
+        guard first else { return title + " " + text }
+        let parts = text.split(separator: SDUIItem.separator, maxSplits: 1).map(String.init)
+        let word = title.lowercased()
+        return ([parts[0] + " " + (parts[0] == "1" && word.hasSuffix("s") ? String(word.dropLast()) : word)] + parts.dropFirst()).joined(separator: SDUIItem.separator)
     }
 
     public static func visible(_ columns: [SDUIColumn], width: Double, gutter: Double) -> [Int] {
@@ -893,15 +912,21 @@ public struct SDUICell: Sendable, Equatable {
     public let spark: SDUISpark?
     public let since: Date?
     public let link: Link?
+    public let textLink: Bool
 
-    public init(text: String, bar: Double?, tone: String?, spark: SDUISpark?, since: Date? = nil, link: Link? = nil) {
+    public init(text: String, bar: Double?, tone: String?, spark: SDUISpark?, since: Date? = nil, link: Link? = nil, textLink: Bool = false) {
         self.text = text
         self.bar = bar
         self.tone = tone
         self.spark = spark
         self.since = since
         self.link = link
+        self.textLink = textLink && link != nil
     }
+
+    public static let empty = SDUICell(text: "", bar: nil, tone: nil, spark: nil)
+
+    public var quiet: Bool { tone == "muted" }
 
     public static func elapsed(since start: Date, now: Date) -> String {
         let interval = now.timeIntervalSince(start)
@@ -923,7 +948,8 @@ public struct SDUICell: Sendable, Equatable {
             link: fields["action"]?.stringValue.flatMap { action in
                 guard let label = fields["label"]?.stringValue, !action.isEmpty, !label.isEmpty else { return nil }
                 return Link(action: action, label: label)
-            }
+            },
+            textLink: fields["link"]?.boolValue ?? false
         )
     }
 }
@@ -936,8 +962,9 @@ public struct SDUITableRow: Sendable, Equatable, Identifiable {
     public let muted: Bool
     public let group: Bool
     public let cells: [SDUICell]
+    public let was: [SDUICell]
 
-    public init(id: String, depth: Int, hasChildren: Bool, expanded: Bool, muted: Bool, group: Bool = false, cells: [SDUICell]) {
+    public init(id: String, depth: Int, hasChildren: Bool, expanded: Bool, muted: Bool, group: Bool = false, cells: [SDUICell], was: [SDUICell] = []) {
         self.id = id
         self.depth = depth
         self.hasChildren = hasChildren
@@ -945,6 +972,13 @@ public struct SDUITableRow: Sendable, Equatable, Identifiable {
         self.muted = muted
         self.group = group
         self.cells = cells
+        self.was = was
+    }
+
+    public func cell(_ index: Int) -> SDUICell { cells.indices.contains(index) ? cells[index] : .empty }
+
+    public var before: SDUITableRow? {
+        was.isEmpty ? nil : SDUITableRow(id: id + "/was", depth: depth + 1, hasChildren: false, expanded: false, muted: true, cells: was)
     }
 
     public init?(_ value: JSONValue) {
@@ -956,7 +990,8 @@ public struct SDUITableRow: Sendable, Equatable, Identifiable {
             expanded: fields["expanded"]?.boolValue ?? false,
             muted: fields["muted"]?.boolValue ?? false,
             group: fields["group"]?.boolValue ?? false,
-            cells: fields["cells"]?.arrayValue?.map(SDUICell.init) ?? []
+            cells: fields["cells"]?.arrayValue?.map(SDUICell.init) ?? [],
+            was: fields["was"]?.arrayValue?.map(SDUICell.init) ?? []
         )
     }
 }
@@ -1186,6 +1221,8 @@ extension SDUINode {
     public func tableRows() -> [SDUITableRow] {
         props["rows"]?.arrayValue?.compactMap(SDUITableRow.init) ?? []
     }
+
+    public var tableColumnLayout: Bool { string("layout") == "columns" }
 
     public func tableSort() -> SDUISort? {
         guard let fields = props["sort"]?.objectValue, let column = fields["column"]?.stringValue, !column.isEmpty else { return nil }

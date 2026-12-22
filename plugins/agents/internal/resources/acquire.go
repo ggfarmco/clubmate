@@ -54,7 +54,7 @@ func (b *Board) Acquire(ctx context.Context, w Waiter, kinds []string) Answer {
 	for {
 		now = time.Now()
 		if !b.cfg.Enabled {
-			b.dropRequestLocked(request)
+			b.dropRequestLocked(request, now)
 			b.touchLocked()
 			b.mu.Unlock()
 			b.save(ctx)
@@ -63,7 +63,7 @@ func (b *Board) Acquire(ctx context.Context, w Waiter, kinds []string) Answer {
 		i := b.waiterIndex(request)
 		if i >= 0 {
 			if old := b.st.Waiters[i]; !old.Agent.IsZero() && !old.Agent.Equal(b.sessions.Attached(old.Session)) {
-				b.dropRequestLocked(request)
+				b.dropRequestLocked(request, old.LastPoll)
 				b.touchLocked()
 				b.mu.Unlock()
 				b.save(ctx)
@@ -89,7 +89,7 @@ func (b *Board) Acquire(ctx context.Context, w Waiter, kinds []string) Answer {
 		limit := b.maxWaitLocked()
 		if !cur.Step && now.Sub(cur.Since) >= limit {
 			text := b.deniedTextLocked(cur)
-			b.dropRequestLocked(request)
+			b.dropRequestLocked(request, now)
 			b.touchLocked()
 			b.mu.Unlock()
 			b.save(ctx)
@@ -236,7 +236,7 @@ func (b *Board) stepReleased(request string) func() {
 	return func() {
 		once.Do(func() {
 			b.mu.Lock()
-			b.dropRequestLocked(request)
+			b.dropRequestLocked(request, time.Now())
 			b.grantLocked(time.Now())
 			b.touchLocked()
 			b.mu.Unlock()

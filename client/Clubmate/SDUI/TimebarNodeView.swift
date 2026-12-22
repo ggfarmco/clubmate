@@ -22,9 +22,11 @@ struct TimebarNodeView: View {
                     .frame(height: 8 * k)
                     .accessibilityHidden(true)
             }
-            if let note = node.string("note"), !note.isEmpty { SmallLine(text: note) }
-            if rows.contains(where: { $0.bar != nil }) {
-                TimeBars(id: node.id ?? "", rows: rows)
+            if let note = node.string("note"), !note.isEmpty, !node.timeValues || rows.isEmpty { SmallLine(text: note) }
+            if node.timeValues {
+                TimeValues(id: node.id ?? "", rows: rows, heads: node.timeHeads())
+            } else if rows.contains(where: { $0.bar != nil }) {
+                TimeBars(id: node.id ?? "", rows: rows, parts: node.timeParts)
             } else {
                 VStack(alignment: .leading, spacing: theme.spacing.s) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
@@ -92,13 +94,15 @@ struct ShareBar: View {
 struct TimeBars: View {
     let id: String
     let rows: [SDUITimeRow]
+    var parts = false
 
     @Environment(\.theme) private var theme
 
     var body: some View {
         let labels = PathText.width(rows.map(\.label), theme: theme)
-        let values = PathText.width(rows.compactMap(\.value), theme: theme)
+        let values = PathText.width(rows.compactMap(\.value), theme: theme, bold: parts)
         let amounts = PathText.width(rows.compactMap(\.amount), theme: theme)
+        let was = PathText.width(rows.compactMap(\.was), theme: theme)
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 HStack(spacing: theme.spacing.xl) {
@@ -106,17 +110,69 @@ struct TimeBars: View {
                         .frame(width: labels, alignment: .leading)
                     ShareBar(share: row.bar ?? 0)
                     if values > 0 {
-                        Text(row.value ?? "").foregroundStyle(theme.foreground).frame(width: values, alignment: .trailing)
+                        Text(row.value ?? "").font(parts ? theme.strong : theme.ui).foregroundStyle(theme.foreground).frame(width: values, alignment: .trailing)
                     }
-                    Text(row.amount ?? "").foregroundStyle(values > 0 ? theme.muted : theme.foreground).frame(width: amounts, alignment: .trailing)
+                    Text(row.amount ?? "").foregroundStyle(values > 0 && !parts ? theme.muted : theme.foreground).frame(width: amounts, alignment: .trailing)
+                    if was > 0 {
+                        Text(row.was ?? "").foregroundStyle(theme.muted).frame(width: was, alignment: .trailing)
+                    }
                 }
                 .font(theme.ui)
                 .lineLimit(1)
                 .frame(minHeight: theme.pill)
                 .accessibilityElement(children: .combine)
-                .testRow("\(id)/\(index)", label: [row.label, row.value, row.amount].compactMap(\.self).joined(separator: SDUIItem.separator), selected: false)
+                .testRow("\(id)/\(index)", label: row.words, selected: false)
             }
         }
+    }
+}
+
+struct TimeValues: View {
+    static let main = 3
+
+    let id: String
+    let rows: [SDUITimeRow]
+    let heads: [String]
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let before = rows.contains { $0.was != nil }
+        let values = width(rows.compactMap(\.value), heads.first)
+        let was = before ? width(rows.compactMap(\.was), heads.dropFirst().first) : 0
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
+            if !heads.isEmpty {
+                line("", heads.first, before ? heads.dropFirst().first : nil, values: values, was: was)
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+            }
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                let quiet = row.shape == .unknown
+                line(row.label, row.value, row.was, values: values, was: was, label: quiet ? theme.muted : theme.text2, value: quiet ? theme.muted : theme.foreground)
+                    .font(quiet ? theme.uiSmall : theme.ui)
+                    .frame(minHeight: theme.pill)
+                    .padding(.top, index == Self.main ? theme.spacing.m : 0)
+                    .testRow("\(id)/\(index)", label: row.words, selected: false)
+            }
+        }
+    }
+
+    private func line(_ label: String, _ value: String?, _ before: String?, values: CGFloat, was: CGFloat, label ink: Color? = nil, value strong: Color? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.xxl) {
+            Text(label).foregroundStyle(ink ?? theme.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true).help(label)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(value ?? "").foregroundStyle(strong ?? theme.muted).fixedSize()
+                .frame(width: values, alignment: .trailing)
+            if was > 0 {
+                Text(before ?? "").foregroundStyle(theme.muted).fixedSize()
+                    .frame(width: was, alignment: .trailing)
+            }
+        }
+        .monospacedDigit()
+    }
+
+    private func width(_ texts: [String], _ head: String?) -> CGFloat {
+        max(PathText.width(texts, theme: theme), PathText.width([head ?? ""], theme: theme, small: true))
     }
 }
 

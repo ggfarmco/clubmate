@@ -606,7 +606,7 @@ struct TableNode: View {
                     .padding(.horizontal, inset + 4)
             }
             RowGroup(sections: Self.sections(rows), selected: selected) { id in
-                if let row = byID[id] { groupRow(row) }
+                if let row = byID[id] { TableGroupRow(node: node, row: row, context: context) }
             } row: { id in
                 if let row = byID[id] { dataRow(row, columns: columns) }
             }
@@ -616,7 +616,7 @@ struct TableNode: View {
         }
     }
 
-    private static func sections(_ rows: [SDUITableRow]) -> [RowSection] {
+    static func sections(_ rows: [SDUITableRow]) -> [RowSection] {
         var sections: [RowSection] = []
         var current = ""
         var ids: [String] = []
@@ -638,16 +638,7 @@ struct TableNode: View {
         let current = columns.first { $0.id == sort?.column }
         return Menu {
             ForEach(columns) { column in
-                Button {
-                    let next = SDUISort.next(clicking: column, current: sort)
-                    context.run { await $0.fire(node, .sort(column: next.column, desc: next.desc)) }
-                } label: {
-                    if column.id == sort?.column {
-                        Label(column.title, systemImage: sort?.desc == true ? "arrow.down" : "arrow.up")
-                    } else {
-                        Text(column.title)
-                    }
-                }
+                TableSortButton(node: node, column: column, sort: sort, context: context)
             }
         } label: {
             Label(current.map { "Sorted by \($0.title)" } ?? "Sort", systemImage: "arrow.up.arrow.down")
@@ -655,28 +646,6 @@ struct TableNode: View {
                 .frame(minHeight: 32)
         }
         .tint(Color.captionInk)
-    }
-
-    private func groupRow(_ row: SDUITableRow) -> some View {
-        Button {
-            context.run { await $0.fire(node, row.expanded ? .collapse(row.id) : .expand(row.id)) }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .rotationEffect(.degrees(row.expanded ? 90 : 0))
-                Text(row.cells.first?.text ?? "")
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(Color.captionInk)
-            .textCase(nil)
-            .padding(.leading, CGFloat(row.depth) * 12)
-            .frame(minHeight: 36)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
     }
 
     private func dataRow(_ row: SDUITableRow, columns: [SDUIColumn]) -> some View {
@@ -739,6 +708,54 @@ struct TableNode: View {
         }
         .padding(.leading, CGFloat(row.depth) * 12)
         .opacity(row.muted ? 0.6 : 1)
+    }
+}
+
+struct TableSortButton: View {
+    let node: SDUINode
+    let column: SDUIColumn
+    let sort: SDUISort?
+    let context: SDUIContext
+
+    var body: some View {
+        Button {
+            let next = SDUISort.next(clicking: column, current: sort)
+            context.run { await $0.fire(node, .sort(column: next.column, desc: next.desc)) }
+        } label: {
+            if column.id == sort?.column {
+                Label(column.title, systemImage: sort?.desc == true ? "arrow.down" : "arrow.up")
+            } else {
+                Text(column.title)
+            }
+        }
+    }
+}
+
+struct TableGroupRow: View {
+    let node: SDUINode
+    let row: SDUITableRow
+    let context: SDUIContext
+
+    var body: some View {
+        Button {
+            context.run { await $0.fire(node, row.expanded ? .collapse(row.id) : .expand(row.id)) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .rotationEffect(.degrees(row.expanded ? 90 : 0))
+                Text(row.cells.first?.text ?? "")
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.captionInk)
+            .textCase(nil)
+            .padding(.leading, CGFloat(row.depth) * 12)
+            .frame(minHeight: 36)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }
 

@@ -210,6 +210,10 @@ func TestTableValidation(t *testing.T) {
 		{"spark too long", sdui.Table("t", columns, []sdui.TableRow{row("a", nil, &sdui.Spark{Values: make([]float64, 901), Max: 1})}, "", sdui.Sort{}), false},
 		{"spark zero max", sdui.Table("t", columns, []sdui.TableRow{row("a", nil, &sdui.Spark{Values: []float64{1}})}, "", sdui.Sort{}), false},
 		{"too many spark values", sdui.Table("t", columns, rows(112, 112), "", sdui.Sort{}), false},
+		{"more previous cells than columns", sdui.Table("t", columns[:1], []sdui.TableRow{{ID: "a", Cells: make([]sdui.Cell, 1), Was: make([]sdui.Cell, 2)}}, "", sdui.Sort{}), false},
+		{"under an unknown column", sdui.Table("t", []sdui.Column{{ID: "a", Title: "A", Under: "b"}}, nil, "", sdui.Sort{}), false},
+		{"under itself", sdui.Table("t", []sdui.Column{{ID: "a", Title: "A", Under: "a"}}, nil, "", sdui.Sort{}), false},
+		{"a text link with no action", sdui.Table("t", columns[:1], []sdui.TableRow{{ID: "a", Cells: []sdui.Cell{{Text: "a", Link: true}}}}, "", sdui.Sort{}), false},
 		{"sparkline", sdui.Sparkline("", []float64{1, 2}, 4), true},
 		{"sparkline height out of range", sdui.SparklineSized("", []float64{1, 2}, 4, 201), false},
 	}

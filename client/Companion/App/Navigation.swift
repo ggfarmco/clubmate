@@ -327,6 +327,7 @@ final class AppNavigation {
             sectionItem = tag
             return setPath([StackEntry(.section(id: GateEntry.section, item: nil))], tab: tab)
         }
+        if tab == .agents, tag == TimesEntry.section { return setPath([StackEntry(TimesEntry.destination(session: nil))], tab: tab) }
         setPath([StackEntry(Self.destination(tag, tab: tab))], tab: tab)
     }
 

@@ -166,6 +166,7 @@ type entry struct {
 
 	Elicitation *elicitation             `json:"elicitation,omitempty"`
 	Secret      string                   `json:"-"`
+	Ran         bool                     `json:"-"`
 	Response    *acp.ElicitationResponse `json:"response,omitempty"`
 	AskedDoc    *askedDocMark            `json:"askedDoc,omitempty"`
 	Completed   bool                     `json:"completed,omitempty"`

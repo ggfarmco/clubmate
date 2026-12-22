@@ -13,6 +13,7 @@ const (
 	dockService = "service"
 	dockGates   = "gates"
 	dockGraphs  = "graphs"
+	dockTimes   = "times"
 	gatesIcon   = "checkmark.shield"
 	graphsIcon  = "point.3.connected.trianglepath.dotted"
 )
@@ -107,7 +108,7 @@ func dockRows(service []sessionInfo, gates gateCount, defs []graphs.Definition) 
 	if len(waiting) > 0 {
 		graph.State, graph.Which, graph.Attention = strconv.Itoa(len(waiting))+" to trust", onlyOne(waiting), true
 	}
-	return []agentsapi.DockRow{svc, gate, graph}
+	return []agentsapi.DockRow{svc, gate, graph, {ID: dockTimes, Label: timesTitle, Icon: timesIcon}}
 }
 
 func countRow(id, label, icon string, n int) agentsapi.DockRow {

@@ -20,7 +20,7 @@ struct TableNodeView: View {
         let all = node.columns().map { $0.scaled(Double(theme.uiSize / 12)) }
         let columns = SDUIColumn.visible(all, width: Double(width - 2 * theme.gutter), gutter: Double(theme.gutter)).map { (index: $0, column: all[$0]) }
         let rows = node.tableRows()
-        let tree = rows.contains { $0.hasChildren || $0.depth > 0 }
+        let tree = rows.contains { $0.hasChildren || $0.depth > 0 || !$0.was.isEmpty }
         LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
             Section {
                 ForEach(rows) { row in
@@ -31,17 +31,21 @@ struct TableNodeView: View {
                         .id(row.id)
                     } else {
                         tableRow(row, columns: columns, tree: tree)
+                        if let before = row.before, opened(row) {
+                            TableRowView(row: before, columns: columns, tree: tree, selected: false, active: false, still: true) {} toggle: { _ in } follow: { _ in }
+                                .id(before.id)
+                        }
                     }
                 }
             } header: {
-                TableHeader(columns: columns.map(\.column), sort: sort) { column in
+                TableHeader(columns: columns.map(\.column), tree: tree && node.tableColumnLayout, sort: sort) { column in
                     let next = SDUISort.next(clicking: column, current: sort)
                     sort = next
                     dispatch(node, .sort(column: next.column, desc: next.desc))
                 }
             }
         }
-        .disclosureAnimation(Set(rows.filter(\.expanded).map(\.id)))
+        .disclosureAnimation(Set(rows.filter { $0.expanded || opened($0) }.map(\.id)))
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .focusable()
         .focusEffectDisabled()
@@ -63,15 +67,29 @@ struct TableNodeView: View {
     }
 
     private func tableRow(_ row: SDUITableRow, columns: [(index: Int, column: SDUIColumn)], tree: Bool) -> some View {
-        TableRowView(row: row, columns: columns, tree: tree, selected: row.id == selected, active: focused) {
+        TableRowView(row: row, columns: columns, tree: tree, selected: row.id == selected, active: focused, opened: opened(row)) {
             focused = true
             select(row.id)
         } toggle: { expanded in
-            dispatch(node, expanded ? .collapse(row.id) : .expand(row.id))
+            fold(row.id, expand: !expanded)
         } follow: { link in
             dispatch(node, .named(link.action, .string(row.id)))
         }
         .id(row.id)
+    }
+
+    private func beforeKey(_ id: String) -> String { "\(node.id ?? "")/was/\(id)" }
+
+    private func opened(_ row: SDUITableRow) -> Bool {
+        !row.was.isEmpty && SDUITimeViews.shared.isOpen(beforeKey(row.id))
+    }
+
+    private func fold(_ id: String, expand: Bool) {
+        guard let row = node.tableRows().first(where: { $0.id == id }), !row.was.isEmpty else {
+            dispatch(node, expand ? .expand(id) : .collapse(id))
+            return
+        }
+        if opened(row) != expand { SDUITimeViews.shared.toggle(beforeKey(id)) }
     }
 
     private func select(_ id: String) {
@@ -88,15 +106,15 @@ struct TableNodeView: View {
         }
         guard let action = TableKeys.action(keyCode: event.keyCode, plain: plain) else { return false }
         let all = node.tableRows()
-        let rows = TableKeys.rows(all)
+        let rows = TableKeys.rows(all, opened: opened)
         switch TreeCursor.resolve(action, cursor: selected, in: rows) {
         case .cursor(let id):
             let up = (rows.firstIndex { $0.id == id } ?? 0) < (rows.firstIndex { $0.id == selected } ?? 0)
             let index = all.firstIndex { $0.id == id } ?? 0
             scroll?.scrollTo(up ? all[max(index - 1, 0)].id : id)
             select(id)
-        case .expand(let id): dispatch(node, .expand(id))
-        case .collapse(let id): dispatch(node, .collapse(id))
+        case .expand(let id): fold(id, expand: true)
+        case .collapse(let id): fold(id, expand: false)
         case .select, .openPage, .remove, .focusMain, .cycleTabs, nil: break
         }
         return true
@@ -134,6 +152,7 @@ private struct TableGroupRow: View {
 
 private struct TableHeader: View {
     let columns: [SDUIColumn]
+    let tree: Bool
     let sort: SDUISort?
     let tap: (SDUIColumn) -> Void
 
@@ -153,6 +172,7 @@ private struct TableHeader: View {
                         }
                     }
                     .foregroundStyle(active ? theme.foreground : theme.muted)
+                    .padding(.leading, tree && column.id == columns.first?.id ? theme.indent : 0)
                     .tableColumn(column)
                     .contentShape(Rectangle())
                 }
@@ -173,6 +193,8 @@ private struct TableRowView: View {
     let tree: Bool
     let selected: Bool
     let active: Bool
+    var opened = false
+    var still = false
     let select: () -> Void
     let toggle: (Bool) -> Void
     let follow: (SDUICell.Link) -> Void
@@ -183,14 +205,18 @@ private struct TableRowView: View {
     var body: some View {
         HStack(spacing: theme.gutter) {
             ForEach(Array(columns.enumerated()), id: \.element.column.id) { position, entry in
-                let cell = entry.index < row.cells.count ? row.cells[entry.index] : SDUICell(text: "", bar: nil, tone: nil, spark: nil)
+                let cell = row.cell(entry.index)
                 HStack(spacing: 0) {
                     if position == 0 && tree {
-                        Disclosure(hasChildren: row.hasChildren, expanded: row.expanded, toggle: toggle)
+                        Disclosure(hasChildren: row.hasChildren || !row.was.isEmpty, expanded: row.expanded || opened, toggle: toggle)
                             .padding(.leading, CGFloat(row.depth) * theme.indent)
                     }
-                    TableCellView(cell: cell, truncate: entry.column.truncate, muted: row.muted)
-                    if let link = cell.link {
+                    if cell.textLink, let link = cell.link {
+                        TextLink(text: cell.text, action: { follow(link) })
+                    } else {
+                        TableCellView(cell: cell, truncate: entry.column.truncate, muted: row.muted || cell.quiet)
+                    }
+                    if let link = cell.link, !cell.textLink {
                         Spacer(minLength: theme.spacing.m)
                         CellLink(label: link.label) { follow(link) }
                     }
@@ -215,12 +241,34 @@ private struct TableRowView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
-        .onHover { hovering = $0 }
+        .onHover { hovering = $0 && !still }
     }
 
     private var background: Color {
         if selected { return active ? theme.selected : theme.selectedIdle }
         return hovering ? theme.hover : .clear
+    }
+}
+
+struct TextLink: View {
+    let text: String
+    var ink: Color?
+    let action: () -> Void
+
+    @State private var hovering = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            Text(text)
+                .underline(color: hovering ? theme.accentInk : theme.muted)
+                .foregroundStyle(hovering ? theme.accentInk : ink ?? theme.foreground)
+                .lineLimit(1)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
     }
 }
 

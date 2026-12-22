@@ -374,6 +374,9 @@ func header(sc screen) sdui.Node {
 	if b, ok := contextButton(sc); ok && sc.Code == nil {
 		buttons = append(buttons, b)
 	}
+	if sc.Code == nil && !rec.isAside() && rec.ImportedFrom == "" {
+		buttons = append(buttons, timesButton(sid))
+	}
 	if display == statusReview {
 		buttons = append(buttons, sdui.WithAction(sdui.Button(sid+"/"+reviewedNode, reviewedLabel, "checkmark"), actReviewed))
 	}

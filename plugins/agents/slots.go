@@ -18,6 +18,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/internal/resources"
+	"clubmate/plugins/agents/internal/turntimes"
 )
 
 const (
@@ -85,8 +86,15 @@ func (a *app) loadSlots(ctx context.Context) {
 		Limit:    envDelay(slotMaxWaitEnv, 0),
 		Changed:  a.slotsChanged,
 		Moved:    func() { a.refreshSettings(context.Background()) },
+		Left:     a.noteSlotWait,
 		Report:   logError,
 	})
+}
+
+func (a *app) noteSlotWait(session, call string, from, to time.Time) {
+	if s := a.session(session); s != nil {
+		s.noteWait(call, turntimes.WaitSlot, from, to)
+	}
 }
 
 type slotSessions struct{ a *app }

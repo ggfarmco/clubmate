@@ -30,7 +30,8 @@ struct TreeDockView: View {
 
     private func header(_ section: SDUITreeDock) -> some View {
         HStack(spacing: 0) {
-            ItemRow(item: item(section), selected: false, active: active, cursor: cursor == section.id, tone: nil, note: section.state.map { ItemNote(text: $0, attention: section.attention) }, reserveTrailing: section.add == nil ? addColumn : 0, action: { toggle(section.id) }) {
+            let page = section.open
+            ItemRow(item: item(section), selected: page != nil && page == selected, active: active, cursor: cursor == section.id, tone: nil, note: section.state.map { ItemNote(text: $0, attention: section.attention) }, reserveTrailing: section.add == nil ? addColumn : 0, action: { page == nil ? toggle(section.id) : open(section.id) }) {
                 Button { toggle(section.id) } label: {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 8, weight: .semibold))
@@ -41,6 +42,9 @@ struct TreeDockView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(section.expanded ? "Fold \(section.label)" : "Unfold \(section.label)")
+                .opacity(page == nil ? 1 : 0)
+                .disabled(page != nil)
+                .accessibilityHidden(page != nil)
             }
             if let action = section.add {
                 Button { add(section) } label: {

@@ -137,15 +137,24 @@ func TestSyncToolHooksWritesPluginAndRules(t *testing.T) {
 			Command   string  `json:"command"`
 			Timeout   int     `json:"timeout"`
 			OnFailure *string `json:"onFailure"`
+			Async     bool    `json:"async"`
 		} `json:"hooks"`
 	}
 	var hooks struct {
 		Hooks struct {
 			PreToolUse    []hookEntry `json:"PreToolUse"`
 			PostToolBatch []hookEntry `json:"PostToolBatch"`
+			Ran           []hookEntry `json:"PostToolUse"`
+			RanBad        []hookEntry `json:"PostToolUseFailure"`
 		} `json:"hooks"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(read("hooks/hooks.json")), &hooks))
+	for _, ran := range [][]hookEntry{hooks.Hooks.Ran, hooks.Hooks.RanBad} {
+		require.Len(t, ran, 1)
+		assert.Equal(t, ".*", ran[0].Matcher)
+		assert.True(t, ran[0].Hooks[0].Async)
+		assert.True(t, strings.HasSuffix(ran[0].Hooks[0].Command, "clubmate' slot ran || true"), ran[0].Hooks[0].Command)
+	}
 	require.Len(t, hooks.Hooks.PreToolUse, 1)
 	require.Len(t, hooks.Hooks.PostToolBatch, 1)
 	entry, batch := hooks.Hooks.PreToolUse[0], hooks.Hooks.PostToolBatch[0]

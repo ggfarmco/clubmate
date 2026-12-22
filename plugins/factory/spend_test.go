@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -194,6 +195,42 @@ func TestSpendStandsWhereTheWorkWasDone(t *testing.T) {
 			assert.Equal(t, 3, a.Visits)
 		}
 	}
+}
+
+func TestStepTimeOpensItsSession(t *testing.T) {
+	c := newSpendCase()
+	dev := spendOn("one", "dev", 0, spendPiece(1, 29, 10), spendPiece(41, 45, 4), spendPiece(75, 95, 3), spendPiece(150, 160, 2))
+	child := under("one", agentsapi.SpendChild, spendOn("child", "dev", 10, spendPiece(10, 20, 1)))
+	next := under("one", agentsapi.SpendHandoff, spendOn("next", "dev", 46, spendPiece(46, 55, 7)))
+	codex := spendOn("silent", "qa", 31)
+	codex.Agent, codex.Reports, codex.Missing = runtimeCodex, false, true
+	links := func(v spendView, id string) []string {
+		s, _ := v.step(id)
+		visits := c.times.of(id)
+		step := sdui.RouteStep{Visits: make([]sdui.TimeVisit, len(visits))}
+		s.linkTimes(&step, len(visits))
+		out := []string{step.Times}
+		for _, visit := range step.Visits {
+			out = append(out, visit.Times)
+		}
+		return out
+	}
+
+	v := c.of(dev, child, codex)
+	assert.Equal(t, []string{"", "times:one", "times:one"}, links(v, "dev"), "a child does not count, two visits have no link on the step")
+	assert.Equal(t, []string{"", "times:silent", ""}, links(v, "qa"), "a visit that no session worked in")
+	assert.Equal(t, []string{"", "times:one", ""}, links(c.of(dev, next), "dev"), "a session that was handed off")
+	assert.Equal(t, []string{"", "", "times:one"}, links(c.of(dev, spendOn("two", "dev", 5, spendPiece(5, 9, 1))), "dev"), "two sessions")
+
+	many := newSpendCase()
+	many.times.Visits = nil
+	for i := range stepVisits + 2 {
+		many.times.Visits = append(many.times.Visits, timeVisit{Step: "dev", From: spendMinute(i), To: spendMinute(i + 1)})
+	}
+	s, _ := many.of(spendOn("one", "dev", 0, spendPiece(0, 1, 1), spendPiece(2, 3, 1))).step("dev")
+	step := sdui.RouteStep{Visits: visitLines(many.times.Visits, false)}
+	s.linkTimes(&step, len(many.times.Visits))
+	assert.Equal(t, []string{"", "times:one", ""}, []string{step.Visits[0].Times, step.Visits[1].Times, step.Visits[2].Times}, "a sum of early visits")
 }
 
 func TestOnlyTheRunsAskedToLandStandInMerge(t *testing.T) {

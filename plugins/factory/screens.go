@@ -703,6 +703,8 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 	switch ev.Action {
 	case actionRevealSession, actionOpenSession:
 		return a.openSession(ctx, ev, mac)
+	case actionStepTimes:
+		return a.openTimes(ctx, ev, mac)
 	case actionOpen:
 		if kind, _ := pageOf(id); kind == kindHowto {
 			break
@@ -785,6 +787,21 @@ func (a *app) openSession(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (
 		return nil, err
 	}
 	return a.exec.OpenSession(ctx, run, !mac || ev.Action == actionOpenSession)
+}
+
+func (a *app) openTimes(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (any, error) {
+	if ev.Agent || ev.Caller != "" {
+		return nil, errUserOnlyOpen
+	}
+	page, err := stringValue(ev.Value)
+	if err != nil {
+		return nil, err
+	}
+	session, ok := strings.CutPrefix(page, timesPage)
+	if !ok || session == "" {
+		return nil, errUnknownRun
+	}
+	return a.exec.OpenTimes(ctx, ev.WorkspaceID, session, !mac)
 }
 
 func (a *app) show(ctx context.Context, ws, target string, mac bool) (any, error) {

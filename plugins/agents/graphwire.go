@@ -194,7 +194,7 @@ func (a *app) deadPage(ctx context.Context, workspace, id string) bool {
 }
 
 func pageID(id string) bool {
-	return strings.HasPrefix(id, runPrefix) || strings.HasPrefix(id, graphPrefix) || strings.HasPrefix(id, gatePrefix) || strings.HasPrefix(id, askPrefix) || id == dockGraphHelp || id == dockGateHelp
+	return strings.HasPrefix(id, runPrefix) || strings.HasPrefix(id, graphPrefix) || strings.HasPrefix(id, gatePrefix) || strings.HasPrefix(id, askPrefix) || timesPageOf(id) || id == dockGraphHelp || id == dockGateHelp
 }
 
 func (a *app) selectPage(ctx context.Context, workspace, id string) error {
@@ -297,6 +297,9 @@ func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []
 func (a *app) pageEvent(ctx context.Context, ev pluginsdk.UIEvent, selected string) (any, error) {
 	if strings.HasPrefix(selected, askPrefix) {
 		return a.askPageEvent(ctx, ev)
+	}
+	if timesPageOf(selected) {
+		return a.timesEvent(ctx, ev, timesPlace{page: selected})
 	}
 	if strings.HasPrefix(selected, gatePrefix) || selected == dockGateHelp {
 		ev.Slot = gatesMainSlot

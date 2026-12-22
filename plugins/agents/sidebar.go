@@ -205,6 +205,9 @@ func (plus sidebarPlus) treeDock(service []sdui.TreeItem, query string, sessions
 	matched := false
 	for _, d := range plus.dock {
 		section := sdui.TreeDock{ID: d.ID, Label: d.Label, Icon: d.Icon, Detail: d.Detail, State: d.State, Attention: d.Attention, Rows: rows[d.ID], Add: add[d.ID], Cap: dockCap, Expanded: d.ID == plus.open}
+		if d.ID == dockTimes {
+			section.Open, section.Activity, section.Expanded = timesPageID, pageActivityID(timesPageID), false
+		}
 		if query != "" {
 			section.Rows = dockMatches(section.Rows, strings.ToLower(query))
 			section.Expanded = len(section.Rows) > 0 && !matched

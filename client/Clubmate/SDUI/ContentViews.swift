@@ -1144,7 +1144,10 @@ struct EmptyNodeView: View {
 
     var body: some View {
         VStack(alignment: center ? .center : .leading, spacing: theme.spacing.m) {
-            if let icon = node.string("icon") {
+            if node.bool("loading") == true {
+                ProgressView()
+                    .controlSize(.small)
+            } else if let icon = node.string("icon") {
                 Image(systemName: SymbolName.resolve(icon))
                     .font(.system(size: 16))
                     .foregroundStyle(theme.muted)

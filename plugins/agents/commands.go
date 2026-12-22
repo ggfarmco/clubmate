@@ -154,6 +154,9 @@ var (
 		"agents.outcomes":              withArgs((*app).outcomesCommand),
 
 		"agents.land-queue":           withArgs((*app).landQueueCommand),
+		"agents.times":                withArgs((*app).timesCommand),
+		"agents.times-open":           withArgs((*app).timesOpenCommand),
+		"agents.call-ran":             withArgs((*app).callRanCommand),
 		"agents.slot-acquire":         withArgs((*app).slotAcquireCommand),
 		"agents.slots":                withArgs((*app).slotsCommand),
 		"agents.slot-release":         withArgs((*app).slotReleaseCommand),
@@ -207,6 +210,7 @@ type sessionsArgs struct {
 type revealArgs struct {
 	Session string `json:"session"`
 	Turn    int    `json:"turn"`
+	Call    string `json:"call"`
 }
 
 type stepArgs struct {
@@ -924,7 +928,11 @@ func (a *app) revealCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
-	if args.Turn > 0 {
+	if args.Call != "" {
+		if err := a.anchorCall(cmd.WorkspaceID, s, args.Call); err != nil {
+			return nil, err
+		}
+	} else if args.Turn > 0 {
 		if err := a.anchorTurn(cmd.WorkspaceID, s, args.Turn); err != nil {
 			return nil, err
 		}

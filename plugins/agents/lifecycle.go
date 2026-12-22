@@ -221,11 +221,23 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 
 func (a *app) deleteSession(ctx context.Context, s *session, remote bool) error {
 	a.closeSession(ctx, s, remote)
+	s.log.Flush()
+	target, timed := a.times.keepLog(s.snapshot(), s.log.Size())
 	s.mu.Lock()
 	s.deleted = true
 	rec := s.rec
-	err := s.log.Remove()
+	moved := timed && s.log.MoveTo(target) == nil
+	var err error
+	if !moved {
+		err = s.log.Remove()
+	}
 	s.mu.Unlock()
+	switch {
+	case moved:
+		a.times.deleted(rec.ID)
+	case timed:
+		a.times.dropLog(rec.ID)
+	}
 	a.texts.Forget(logPath(a.stateDir, rec.ID))
 	a.usage.Fold(rec.ID, spendParent(rec))
 	err = errors.Join(err, a.dropUploads(rec.ID), a.dropHome(rec))

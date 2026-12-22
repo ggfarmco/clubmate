@@ -305,6 +305,7 @@
         "center",
         "hint",
         "icon",
+        "loading",
         "note",
         "noteSection",
         "text",
@@ -330,6 +331,7 @@
         ]
       },
       "bind": {
+        "loading": "string",
         "note": "string",
         "text": "string",
         "title": "string"
@@ -810,6 +812,7 @@
     "route": {
       "version": 1,
       "props": [
+        "action",
         "columns",
         "steps",
         "title"
@@ -958,7 +961,8 @@
         "section",
         "summary",
         "title",
-        "twoRows"
+        "twoRows",
+        "wideFrom"
       ],
       "required": [
         "direction"
@@ -991,6 +995,8 @@
         "columns",
         "hasAfter",
         "hasBefore",
+        "heads",
+        "layout",
         "more",
         "rows",
         "selected",
@@ -1084,10 +1090,12 @@
       "version": 1,
       "props": [
         "foot",
+        "heads",
         "note",
         "rows",
         "segments",
         "span",
+        "style",
         "title"
       ],
       "required": [

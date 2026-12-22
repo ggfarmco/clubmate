@@ -1,0 +1,234 @@
+{
+  "type": "stack",
+  "props": {
+    "direction": "vertical"
+  },
+  "children": [
+    {
+      "type": "stack",
+      "props": {
+        "direction": "vertical",
+        "wideFrom": 900
+      },
+      "children": [
+        {
+          "type": "list",
+          "id": "time",
+          "props": {
+            "items": [
+              {
+                "id": "total",
+                "label": "Agent time · 151 h 40 min",
+                "detail": "Dec 15 01:12 – now",
+                "caption": "Sum of 1 611 turns in 670 sessions"
+              },
+              {
+                "id": "bar/1",
+                "label": "Tools",
+                "detail": "≈ 90 h 10 min · 59% · was 61%"
+              },
+              {
+                "id": "bar/2",
+                "label": "Not measured",
+                "detail": "1 min · 0% · was 0%"
+              }
+            ],
+            "newer": {
+              "type": "timebar",
+              "props": {
+                "note": "Sum of 1 611 turns in 670 sessions",
+                "rows": [
+                  {
+                    "shape": "work",
+                    "label": "Tools",
+                    "value": "≈ 90 h 10 min",
+                    "bar": 1,
+                    "amount": "59%",
+                    "was": "was 61%"
+                  },
+                  {
+                    "shape": "unknown",
+                    "label": "Not measured",
+                    "value": "1 min",
+                    "amount": "0%",
+                    "was": "was 0%"
+                  }
+                ],
+                "segments": [],
+                "span": "Dec 15 01:12 – now",
+                "style": "parts",
+                "title": "Agent time · 151 h 40 min"
+              }
+            }
+          }
+        },
+        {
+          "type": "list",
+          "id": "tokens",
+          "props": {
+            "items": [
+              {
+                "id": "total",
+                "label": "Tokens",
+                "caption": "Known for 1 440 of 1 611 turns"
+              },
+              {
+                "id": "bar/1",
+                "label": "Written by model",
+                "detail": "41 M · 38 M"
+              },
+              {
+                "id": "bar/2",
+                "label": "Read from cache",
+                "detail": "9.1 B · 8.2 B"
+              }
+            ],
+            "newer": {
+              "type": "timebar",
+              "props": {
+                "heads": [
+                  "Last 7 days",
+                  "Previous 7 days"
+                ],
+                "note": "Known for 1 440 of 1 611 turns",
+                "rows": [
+                  {
+                    "shape": "work",
+                    "label": "Written by model",
+                    "value": "41 M",
+                    "was": "38 M"
+                  },
+                  {
+                    "shape": "work",
+                    "label": "Read from cache",
+                    "value": "9.1 B",
+                    "was": "8.2 B"
+                  }
+                ],
+                "segments": [],
+                "span": "",
+                "style": "values",
+                "title": "Tokens"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "id": "tools",
+      "props": {
+        "columns": [
+          {
+            "id": "tool",
+            "title": "Tool"
+          },
+          {
+            "id": "total",
+            "title": "Total",
+            "align": "right",
+            "width": 90
+          },
+          {
+            "id": "median",
+            "title": "Median",
+            "align": "right",
+            "width": 70,
+            "priority": 1,
+            "under": "total"
+          },
+          {
+            "id": "longest",
+            "title": "Longest",
+            "align": "right",
+            "width": 90
+          }
+        ],
+        "heads": [
+          "Last 7 days",
+          "Previous 7 days"
+        ],
+        "layout": "columns",
+        "rows": [
+          {
+            "id": "go test",
+            "cells": [
+              {
+                "text": "go test"
+              },
+              {
+                "text": "≈ 21 h"
+              },
+              {
+                "text": "44 s"
+              },
+              {
+                "text": "18 min 21 s",
+                "action": "timesLongest",
+                "label": "Open",
+                "link": true
+              }
+            ],
+            "was": [
+              {
+                "text": "Previous 7 days"
+              },
+              {
+                "text": "≈ 19 h"
+              },
+              {
+                "text": "41 s"
+              }
+            ]
+          }
+        ],
+        "sort": {
+          "column": "total",
+          "desc": true
+        }
+      }
+    },
+    {
+      "type": "list",
+      "id": "route",
+      "props": {
+        "items": [
+          {
+            "id": "dev",
+            "label": "Developer: code",
+            "detail": "1 h 22 min",
+            "icon": "checkmark.circle"
+          },
+          {
+            "id": "dev/visit/1",
+            "label": "Visit 1 · 23:52–01:14",
+            "detail": "1 h 22 min"
+          }
+        ],
+        "newer": {
+          "type": "route",
+          "props": {
+            "action": "stepTimes",
+            "steps": [
+              {
+                "id": "dev",
+                "label": "Developer: code",
+                "state": "done",
+                "time": "1 h 22 min",
+                "visits": [
+                  {
+                    "span": "23:52–01:14",
+                    "value": "1 h 22 min",
+                    "times": "times:agt_1"
+                  }
+                ],
+                "times": "times:agt_1"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

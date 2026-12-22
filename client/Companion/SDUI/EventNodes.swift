@@ -83,6 +83,7 @@ private extension String {
 
 struct RouteNode: View {
     let node: SDUINode
+    let context: SDUIContext
     @Environment(\.sduiInset) private var inset
 
     private var id: String { node.id ?? "" }
@@ -118,8 +119,51 @@ struct RouteNode: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, inset)
+        .environment(\.stepTimes, node.string("action").map { action in StepTimes { times in context.run { await $0.fire(node, .named(action, .string(times))) } } })
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sdui.route")
+    }
+}
+
+struct StepTimes {
+    let open: @MainActor (String) -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var stepTimes: StepTimes?
+}
+
+struct StepTime: View {
+    let text: String
+    let times: String?
+
+    @Environment(\.stepTimes) private var opener
+
+    var body: some View {
+        if let times, let opener, !text.isEmpty {
+            LinkText(text: text) { opener.open(times) }
+                .accessibilityLabel("\(text), time and tokens")
+        } else {
+            Text(text)
+        }
+    }
+}
+
+struct LinkText: View {
+    static let reach: CGFloat = 13
+
+    let text: String
+    let press: () -> Void
+
+    var body: some View {
+        Button(action: press) {
+            Text(text)
+                .underline()
+                .padding(.vertical, Self.reach)
+                .contentShape(.rect)
+                .padding(.vertical, -Self.reach)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -190,14 +234,14 @@ private struct RouteStepRow: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .accessibilityElement(children: step.visits.isEmpty ? .ignore : .contain)
+        .accessibilityElement(children: step.visits.isEmpty && step.times == nil ? .ignore : .contain)
         .accessibilityLabel(step.spoken)
     }
 
     @ViewBuilder
     private var top: some View {
         if let columns, step.time != nil || step.spend != nil {
-            let numbers = NumberColumns(columns: columns, texts: [step.time, step.spend, step.share], level: .step)
+            let numbers = NumberColumns(columns: columns, texts: [step.time, step.spend, step.share], level: .step, times: step.times)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     head.frame(minWidth: 90, idealWidth: 90, maxWidth: .infinity, alignment: .leading)
@@ -213,7 +257,7 @@ private struct RouteStepRow: View {
                 head
                 if let time = step.time {
                     Spacer(minLength: 0)
-                    Text(time)
+                    StepTime(text: time, times: step.times)
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(Color.text)
                         .lineLimit(1)
@@ -259,7 +303,7 @@ private struct RouteStepRow: View {
         let limit = views.limit(id), left = step.visits.count - limit
         return VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(step.visits.prefix(limit).enumerated()), id: \.offset) { _, visit in
-                NumberLine(label: visit.span, texts: [visit.value, visit.spend, visit.share], columns: columns)
+                NumberLine(label: visit.span, texts: [visit.value, visit.spend, visit.share], columns: columns, times: visit.times)
                 if let split = visit.split { under(split).padding(.leading, 12) }
             }
             if left > 0 {
