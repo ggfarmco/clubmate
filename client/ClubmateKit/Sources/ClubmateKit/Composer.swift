@@ -214,8 +214,6 @@ public final class ComposerDrafts {
     private var forms: [String: FormState] = [:]
     private var leftForms: [String: LeftForm] = [:]
     private var connectCards: [String: ConnectCardModel] = [:]
-    private var quizCards: [String: QuizCardModel] = [:]
-    private var unrated: Set<String> = []
     public private(set) var focused: String?
     public var typingChanged: (() -> Void)?
 
@@ -261,21 +259,6 @@ public final class ComposerDrafts {
         let model = ConnectCardModel()
         connectCards[id] = model
         return model
-    }
-
-    public func quizCard(for id: String) -> QuizCardModel {
-        if let model = quizCards[id] { return model }
-        let model = QuizCardModel()
-        quizCards[id] = model
-        return model
-    }
-
-    public func quiz(session: String, needsRating: Bool) {
-        if needsRating { unrated.insert(session) } else { unrated.remove(session) }
-    }
-
-    public func quizNeedsRating(session: String) -> Bool {
-        unrated.contains(session)
     }
 
     public func type(_ text: String, session: String) -> Bool {

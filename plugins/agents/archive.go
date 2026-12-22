@@ -638,6 +638,9 @@ func (a *app) restoreAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) 
 }
 
 func restoreRefused(ctx context.Context, w pluginsdk.Workspace, rec record) error {
+	if gone(rec) {
+		return errors.New(goneText(rec))
+	}
 	if rec.Worktree == "" {
 		return nil
 	}

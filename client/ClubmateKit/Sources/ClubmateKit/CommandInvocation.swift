@@ -72,7 +72,6 @@ public enum AgentsSection {
     public static let stepCommand = "agents.step"
     public static let jumpCommand = "agents.jump"
     public static let lastCommand = "agents.last"
-    public static let selectCommand = "agents.select"
     public static let offerTakeCommand = "agents.offer-take"
     public static let needsCommand = "agents.needs"
     public static let openToggleCommand = "agents.open-toggle"
@@ -80,7 +79,6 @@ public enum AgentsSection {
     public static let asideSlot = "agents.aside"
     public static let successorTopic = "agents.successor"
     public static let asideHideAction = "asideHide"
-    public static let tourPanelAction = "tourPanel"
     public static let mainSlot = "agents.main"
     public static let sessionViewPrefix = "agents.view/session/"
     static let trees = ["sessions", "searchResults"]
@@ -102,7 +100,6 @@ public enum AgentsSection {
 
     public static func hideAside(_ tree: SDUINode?, workspace: String) -> UIEvent? {
         guard let tree, showsAside(tree) else { return nil }
-        if GuideTour.isTour(tree) { return tree.id.map { UIEvent(workspaceId: workspace, slot: asideSlot, nodeId: $0, action: tourPanelAction) } }
         guard let session = shownSession(tree) else { return nil }
         return UIEvent(workspaceId: workspace, slot: asideSlot, nodeId: session + "/" + asideHideAction, action: asideHideAction)
     }

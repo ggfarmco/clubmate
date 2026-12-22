@@ -34,6 +34,9 @@ const (
 	fieldBoolean = "boolean"
 
 	maxEarlyCompletions = 64
+
+	removedQuizMode = "quiz"
+	kindRemovedStep = "step"
 )
 
 var (
@@ -55,7 +58,6 @@ type elicitation struct {
 	NeedsAnswer   bool          `json:"needsAnswer,omitempty"`
 	Labels        *elicitLabels `json:"labels,omitempty"`
 	AskDoc        *askDocAction `json:"askDoc,omitempty"`
-	Quiz          *quizSpec     `json:"-"`
 }
 
 type elicitField struct {
@@ -128,7 +130,7 @@ type enumOption struct {
 
 func (p *agentProc) elicit(ctx context.Context, request string, params json.RawMessage) acp.ElicitationResponse {
 	var req acp.CreateElicitationRequest
-	if json.Unmarshal(params, &req) != nil || req.SessionID == "" || req.Mode == elicitQuiz {
+	if json.Unmarshal(params, &req) != nil || req.SessionID == "" {
 		return acp.ElicitationResponse{Action: acp.ElicitationCancel}
 	}
 	if _, err := parseElicitation(params); err != nil {
@@ -204,7 +206,7 @@ func (s *session) requestElicitation(ctx context.Context, request string, params
 			}
 			return acp.ElicitationResponse{Action: acp.ElicitationDecline}
 		}
-		if el.Quiz == nil && s.boardCard != nil && s.boardCard(*el) {
+		if s.boardCard != nil && s.boardCard(*el) {
 			return acp.ElicitationResponse{Action: acp.ElicitationDecline}
 		}
 	}
@@ -259,9 +261,6 @@ func (s *session) respondLocked(id string, resp acp.ElicitationResponse) error {
 	i, found := s.index[key(entryElicitation, id)]
 	if !ok || perm.elicit == nil || !found {
 		return errNotAnElicitation
-	}
-	if el := s.entries[i].Elicitation; el != nil && el.Quiz != nil && resp.Action == acp.ElicitationAccept {
-		return errQuizAccept
 	}
 	out, err := checkResponse(s.entries[i].Elicitation, resp)
 	if err != nil {
@@ -345,11 +344,25 @@ func (s *session) applyElicitation(e envelope) {
 	if json.Unmarshal(e.Payload, &p) != nil {
 		return
 	}
-	el, err := parseElicitation(p.Params)
+	el, err := replayedElicitation(p.Params)
 	if err != nil {
 		return
 	}
 	s.upsert(entryElicitation, p.ID, e.Turn).Elicitation = el
+}
+
+func replayedElicitation(params json.RawMessage) (*elicitation, error) {
+	var req acp.CreateElicitationRequest
+	if err := json.Unmarshal(params, &req); err != nil {
+		return nil, err
+	}
+	if req.Mode != removedQuizMode {
+		return parseElicitation(params)
+	}
+	el := &elicitation{Mode: acp.ElicitationForm, Message: req.Message}
+	l := labelsFor(*el)
+	el.Labels = &l
+	return el, nil
 }
 
 func (s *session) applyElicitationAnswer(e envelope) {
@@ -387,17 +400,6 @@ func parseElicitation(params json.RawMessage) (*elicitation, error) {
 			return nil, errUnsafeURL
 		}
 		el.URL, el.ElicitationID = req.URL, req.ElicitationID
-		return el, nil
-	case elicitQuiz:
-		var q struct {
-			Quiz *quizSpec `json:"quiz"`
-		}
-		if err := json.Unmarshal(params, &q); err != nil || q.Quiz == nil {
-			return nil, fmt.Errorf("%w: quiz without a spec", errUnsupportedForm)
-		}
-		el.Quiz = q.Quiz
-		l := labelsFor(*el)
-		el.Labels = &l
 		return el, nil
 	case acp.ElicitationForm:
 		fields, err := schemaFields(req.RequestedSchema)

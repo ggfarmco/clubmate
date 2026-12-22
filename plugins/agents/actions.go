@@ -94,7 +94,7 @@ var (
 	errOtherWorktree = errors.New("the session is not in that worktree")
 )
 
-var userActions = []string{actRewind, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actQuizPick, actQuizRate, actQuizUndo, actQuizSkip, actQuizOpen, actStepAct, actTourOffer, actTourPanel, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput}
+var userActions = []string{actRewind, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput}
 
 type textValue struct {
 	Text string `json:"text"`
@@ -534,10 +534,6 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		if err := decode(ev.Value, &v); err != nil {
 			return err
 		}
-		if a.continuesOnEmpty(s, st, v.Text) {
-			_, err := a.actOnStep(ctx, ev.WorkspaceID, s, sdui.StepContinue, true)
-			return err
-		}
 		attachments := a.panelAttachments(ctx, ev, s.snapshot())
 		if request := s.askSendRequest(len(attachments)); request != "" && strings.TrimSpace(v.Text) == "" {
 			return a.askComposerSend(ctx, ev.WorkspaceID, s, request)
@@ -609,7 +605,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 			}
 			s = kid
 		}
-		return s.answer(v.Request, v.Option, false, deviceOf(ev.Device != ""))
+		return s.answer(v.Request, v.Option, deviceOf(ev.Device != ""))
 	case actConnectAnswer:
 		var v connectAnswerArgs
 		if err := decode(ev.Value, &v); err != nil {
@@ -624,14 +620,6 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		return a.landAct(ctx, ev.WorkspaceID, v)
 	case actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitDoc, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere:
 		return a.elicitAct(ctx, ev, s, node)
-	case actStepAct, actTourOffer, actTourPanel:
-		return a.guideAct(ctx, ev, s, st)
-	case actQuizPick, actQuizRate, actQuizUndo, actQuizSkip, actQuizOpen:
-		act, err := quizUIAct(ev, s)
-		if err != nil {
-			return err
-		}
-		return a.actOnQuiz(ctx, ev.WorkspaceID, s, act)
 	case actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actAsideForked:
 		return a.asideAct(ctx, ev, s)
 	case actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey:
@@ -874,11 +862,7 @@ func (a *app) send(ctx context.Context, workspaceID string, s *session, st *sess
 	open := st.open.args(sid, items)
 	a.uiMu.Unlock()
 	var err error
-	if quiz := s.pendingQuiz(); quiz != "" && len(atts) > 0 {
-		return errQuizAttached
-	} else if quiz != "" {
-		err = s.quizAct(quizAct{Request: quiz, Action: quizSend, Text: text})
-	} else if open.picked() > 0 {
+	if open.picked() > 0 {
 		open.Note = text
 		_, err = a.answerOpen(ctx, s, workspaceID, open, atts)
 	} else {

@@ -75,7 +75,6 @@ public final class AgentsStore {
     private var outgoing: [String: [Outgoing]] = [:]
     private var elicitationDrafts: [String: [String: ElicitationDraft]] = [:]
     private var openDrafts: [String: OpenDraft] = [:]
-    private var quizDrafts: [String: QuizDraft] = [:]
     private var connectDrafts: [String: ConnectDraft] = [:]
     private var reposFolds: [String: ReposFold] = [:]
     public private(set) var archivePlans: [String: ArchivePlan] = [:]
@@ -686,7 +685,7 @@ public final class AgentsStore {
         await coalesced("run/" + id) { [weak self] in
             guard let self, let runner else { return }
             do {
-                let run = try await runner.command(GraphCommand.id(GraphCommand.show, supports: runner.supports), workspace: workspace, args: .object(["id": .string(id)]), as: GraphRun.self)
+                let run = try await runner.command(GraphCommand.show, workspace: workspace, args: .object(["id": .string(id)]), as: GraphRun.self)
                 if runs[id] != run { runs[id] = run }
                 runErrors[id] = nil
             } catch {
@@ -697,12 +696,12 @@ public final class AgentsStore {
     }
 
     public func approve(run id: String, node: String, decision: String) async throws {
-        try await submit(graphCommand(GraphCommand.approve), ["id": .string(id), "node": .string(node), "decision": .string(decision)], target: "run/" + id, title: "Answer \(node)")
+        try await submit(GraphCommand.approve, ["id": .string(id), "node": .string(node), "decision": .string(decision)], target: "run/" + id, title: "Answer \(node)")
         await refreshRun(id)
     }
 
     public func continueRun(_ id: String, edge: Int) async throws {
-        try await submit(graphCommand(GraphCommand.continue), ["id": .string(id), "edge": .number(Double(edge))], target: "run/" + id, title: "Continue the run")
+        try await submit(GraphCommand.continue, ["id": .string(id), "edge": .number(Double(edge))], target: "run/" + id, title: "Continue the run")
         await refreshRun(id)
     }
 
@@ -720,12 +719,8 @@ public final class AgentsStore {
     }
 
     public func stopRun(_ id: String) async throws {
-        try await submit(graphCommand(GraphCommand.stop), ["id": .string(id)], target: "run/" + id, title: "Stop the run")
+        try await submit(GraphCommand.stop, ["id": .string(id)], target: "run/" + id, title: "Stop the run")
         await refreshRun(id)
-    }
-
-    private func graphCommand(_ command: String) -> String {
-        GraphCommand.id(command, supports: { runner?.supports($0) ?? false })
     }
 
     private func refreshRun(_ id: String) async {
@@ -926,33 +921,6 @@ public final class AgentsStore {
         try await submit("agents.elicitation", args, target: "request/" + request, title: "Answer the question", text: answers.map(\.value).joined(separator: "\n").nilIfEmpty)
         setElicitationDraft(ElicitationDraft(), session: session, request: request)
         await refreshSession(session)
-    }
-
-    public func quiz(_ session: String, request: String, _ action: QuizAction) async throws {
-        try await submit(QuizCommand.answer, action.args(session: session, request: request), target: "request/" + request, title: "Answer the question", keeps: false)
-        if case .send = action { setQuizDraft(QuizDraft(), request: request) }
-        await refreshSession(session)
-    }
-
-    public func stepAct(_ session: String, action: StepControls.Action) async throws -> String? {
-        let reply = try await submit(GuideCommand.stepAct, ["session": .string(session), "action": .string(action.id)], target: "steps/" + session, title: action.label, keeps: false)
-        let aside = reply?["aside"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
-        if aside != nil { await refresh() }
-        await refreshSession(session)
-        return aside
-    }
-
-    public func tourOffer(_ session: String, concept: String, offer: TourMap.Chip) async throws {
-        try await submit(GuideCommand.tourOffer, ["session": .string(session), "concept": .string(concept), "offer": .string(offer.id)], target: "tour/" + session + "/" + concept, title: offer.label, keeps: false)
-        await refreshSession(session)
-    }
-
-    public func quizDraft(_ request: String) -> QuizDraft {
-        quizDrafts[request] ?? QuizDraft()
-    }
-
-    public func setQuizDraft(_ draft: QuizDraft, request: String) {
-        quizDrafts[request] = draft == QuizDraft() ? nil : draft
     }
 
     public func request(_ session: String) -> RequestCard? {

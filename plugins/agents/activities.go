@@ -24,7 +24,7 @@ const (
 	pageLocal     = "page/"
 )
 
-var agentModels = map[string]string{"claude": "claude", "codex": "openai", "gemini": "gemini", "qwen": "qwen"}
+var agentModels = map[string]string{"claude": "claude", "codex": "openai", "gemini": "gemini"}
 
 func sessionActivityID(sid string) string {
 	return contract.ActivityID(sectionID, sessionLocal+sid)

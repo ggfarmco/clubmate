@@ -19,6 +19,7 @@ const (
 	routeHard     = "hard"
 	routeSignIn   = "signIn"
 	whyNoRunnable = "no agent of %s can run here: %s"
+	whyNoRuntime  = "this Mac does not have it"
 	markInstall   = "%s takes this step; Clubmate first installs its own %s adapter (%s)"
 	installWord   = "install · "
 	markFallback  = "%s takes this step on %s: %s is limited"
@@ -147,6 +148,9 @@ func noRunnableWhy(role Role, hard []string) string {
 func runtimeInfo(infos []RuntimeInfo, runtime string) RuntimeInfo {
 	if i := slices.IndexFunc(infos, func(r RuntimeInfo) bool { return r.Name == runtime }); i >= 0 {
 		return infos[i]
+	}
+	if len(infos) > 0 {
+		return RuntimeInfo{Name: runtime, State: runtimeHard, Why: whyNoRuntime}
 	}
 	return RuntimeInfo{Name: runtime, State: runtimeReady}
 }

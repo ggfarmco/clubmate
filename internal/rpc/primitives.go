@@ -90,7 +90,7 @@ var primitives = browserPrimitives(map[string]primitive{
 		params:         withWorkspace,
 	},
 	"session.kill": {
-		cmd: destructive(coreCommand("session.kill", "Kill Session", "Kill a session's process group. A login-shell terminal of the Terminals section, Neovim and lazygit start again at once in a new session; terminals.close removes a terminal for good.", &schema.Object{
+		cmd: destructive(coreCommand("session.kill", "Kill Session", "Kill a session's process group. A login-shell terminal of the Terminals section and Neovim start again at once in a new session; terminals.close removes a terminal for good.", &schema.Object{
 			Properties: map[string]schema.Prop{
 				"id": {Type: "string", Description: "Session id."},
 			},

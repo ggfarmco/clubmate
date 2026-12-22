@@ -98,16 +98,15 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 	id, workspace, root := rec.Agent, rec.Workspace, rec.Worktree
 	ag, ok := agent.Get(id)
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", errUnknownAgent, id)
+		return nil, agent.Unknown(id)
 	}
 	env := a.processEnv(ctx, ag, rec)
-	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, rec.StartModel, env, a.droppedFor(ag), a.installingFor(ag.ID()))
+	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.droppedFor(ag), a.installingFor(ag.ID()))
 	if err != nil {
 		return nil, err
 	}
 	p, err := startProc(l, id, root, a.procExited, a.usage.observe)
 	if err != nil {
-		l.done()
 		return nil, err
 	}
 	p.sessionEnv = env
@@ -190,7 +189,6 @@ func (a *app) syncHosts(p *agentProc) {
 }
 
 func (a *app) procExited(p *agentProc, reason string) {
-	p.launch.done()
 	a.groups.remove(p.pgid)
 	a.mu.Lock()
 	delete(a.live, p)

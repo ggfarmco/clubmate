@@ -196,12 +196,6 @@ public enum AppShortcuts {
         ShortcutGroup(id: "questions", title: "Agent questions", shortcuts: [
             Shortcut("questions.send", ["return"], "Send the form", when: "Text field of the question"),
         ]),
-        ShortcutGroup(id: "vscode", title: "VS Code", shortcuts: [
-            Shortcut("vscode.keys", ["cmd+w", "cmd+n", "cmd+o", "cmd+p", "cmd+shift+p"], "Go to VS Code: close, new, open, quick open, palette", when: "VS Code focused"),
-            Shortcut("vscode.palette", ["cmd+k"], "Stays the Command Palette", when: "VS Code focused"),
-            Shortcut("vscode.chat", ["cmd+b"], "Stays Toggle Chat, which does nothing in VS Code", when: "VS Code focused"),
-            Shortcut("vscode.scratch", ["cmd+j"], "Stays Session and its nvim", when: "VS Code focused"),
-        ]),
     ]
 }
 

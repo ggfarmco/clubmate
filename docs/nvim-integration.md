@@ -1,8 +1,18 @@
 # nvim integration
 
-Neovim is the `editor-nvim` plugin and its Neovim section, a terminal app hosted through `plugins/internal/tuihost` (see [Terminal apps as plugins](tui-plugins.md)); VS Code is a separate plugin with its own section, off by default (see [VS Code integration](vscode-integration.md)). Either can be turned off in Settings; with both on, Settings › Code and terminal › Default editor picks which one `editor.open` uses. `editor.open` takes an optional `focus: true` that also shows the Neovim of the file's worktree, only when the user calls it: an agent's call never moves the Mac.
+Neovim is the `editor-nvim` plugin and its Neovim section, a terminal app hosted through `plugins/internal/tuihost` (see [Terminal apps as plugins](tui-plugins.md)). It can be turned off in Settings (see [Editors setting](#editors-setting)). `editor.open` takes an optional `focus: true` that also shows the Neovim of the file's worktree, only when the user calls it: an agent's call never moves the Mac.
 
 Clubmate always starts its bundled Neovim with its own distribution: lazy.nvim, snacks (picker, input, notifications), which-key, blink.cmp, treesitter, gitsigns, neo-tree, lualine, LSP configs, dap/neotest and the `0xnorimori/diffview.nvim` fork with `nrev`. It never reads or writes `~/.config/nvim` or `~/.local/share/nvim`; the only access is an existence check for the import offer.
+
+## Editors setting
+
+Neovim is on for every new install, and the first start asks nothing about an editor. Settings › Code and terminal has the Neovim switch, the Neovim config row (shown while Neovim is on and its config is not imported; Import… starts the import in the front workspace, see [Import your nvim config](#import-your-nvim-config)) and one caption for the state. The palette has the same switch as "Turn on Neovim" or "Turn off Neovim", and "Open Settings › Code and terminal". A switch has no confirmation: it is one switch back.
+
+The core decides what this means once: `editor.state` (clients and plugins) returns `{enabled, review, nvimImport, importRow, caption, commands}`. `review` is `diffview` while Neovim is on, else `hidden`. `nvimImport` (`unasked`, `imported`, `declined`) is read from editor-nvim's storage. `importRow` says whether Settings shows the Neovim config row, `caption` is the line under the group, `commands` the palette entries. The Mac renders these fields and decides nothing; it reloads them on `plugin.changed` and `editor-nvim.import`.
+
+With Neovim off there is no editor page, and the agents plugin hides Full diff and Open in nvim; edit cards keep their inline diff.
+
+VS Code and lazygit were plugins until December 2026. A Mac that had only VS Code on has no editor page until Neovim is turned on; nothing turns it on by itself. An `editor-vscode` or `lazygit` folder in the plugins folder is skipped, and the data in `plugin-data/` stays on the disk.
 
 ## One Neovim per worktree
 

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"slices"
 )
 
 const (
@@ -12,8 +11,6 @@ const (
 	reviewDiffview     = "diffview"
 	reviewHidden       = "hidden"
 )
-
-var editorPlugins = []string{"editor-nvim", "editor-vscode"}
 
 type editorState struct {
 	Review string `json:"review"`
@@ -51,7 +48,7 @@ func (a *app) pluginChanged(payload json.RawMessage) {
 		go a.loadCompanion(context.Background())
 		return
 	}
-	if !slices.Contains(editorPlugins, p.ID) {
+	if p.ID != editorPlugin {
 		return
 	}
 	go func() {

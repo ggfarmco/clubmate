@@ -102,7 +102,7 @@ func TestSecretsRunMasksOtherValuesBeforeItCuts(t *testing.T) {
 func TestSecretsRunRefuses(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	f := e.broker(`echo started`)
+	e.broker(`echo started`)
 	e.set("GH_TOKEN", "ghp_dummy_value_0123456789")
 	good := map[string]any{"secrets": []string{"GH_TOKEN"}, "command": []string{argvGH}}
 
@@ -122,13 +122,6 @@ func TestSecretsRunRefuses(t *testing.T) {
 	e.h.mu.Unlock()
 	_, err = e.runTool(good)
 	require.ErrorIs(t, err, errNoStart, "no program runs as the user when the core does not know it")
-
-	f = e.broker(`echo started`)
-	f.mu.Lock()
-	f.lineages[agt1] = secretsapi.Lineage{Workspace: testWorkspace, Chain: []string{agt1}, Sandboxed: true}
-	f.mu.Unlock()
-	_, err = e.runTool(good)
-	require.ErrorIs(t, err, errSandboxed)
 }
 
 func TestTheEndOfARunIsRecordedAlsoAfterARestart(t *testing.T) {

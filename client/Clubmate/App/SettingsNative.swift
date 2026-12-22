@@ -45,11 +45,6 @@ struct SettingsNativeFacts {
             state.hidden.formUnion([.neovim, .neovimImport])
         }
         if GhosttyConfigReader.systemConfig == nil { state.hidden.insert(.ghosttyImport) }
-        if let editors = plugins.editors, editors.enabled.count > 1 {
-            state.values[.defaultEditor] = editors.enabled.first { $0.plugin == editors.default }?.name
-        } else {
-            state.hidden.insert(.defaultEditor)
-        }
     }
 
     @MainActor

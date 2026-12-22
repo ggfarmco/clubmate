@@ -171,7 +171,7 @@ func (s *session) rowOfEntryLocked(en *entry, tools map[string]bool) bool {
 		return en.Gate == nil || !tools[en.Gate.Call]
 	case entryAgent:
 		return strings.TrimSpace(en.Text) != "" || len(en.Images) > 0
-	case entryThought, entryPlan, entryNotice, entryCompaction, entryStep, entryAskDoc, entryOffer:
+	case entryThought, entryPlan, entryNotice, entryCompaction, entryAskDoc, entryOffer:
 		return true
 	case entryPermission:
 		return en.Outcome != nil || s.perms[en.ID] == nil

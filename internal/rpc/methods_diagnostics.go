@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"slices"
 	"time"
 
@@ -14,7 +13,6 @@ import (
 	"clubmate/internal/sdui"
 	"clubmate/internal/session"
 	"clubmate/internal/workspace"
-	sdk "clubmate/pkg/sdui"
 )
 
 const (
@@ -201,38 +199,11 @@ func (s *Server) diagnosticsSessions(ctx context.Context, only string) ([]diagno
 }
 
 func redactViews(views []sdui.SlotView) []sdui.SlotView {
-	out := make([]sdui.SlotView, 0, len(views))
-	for _, v := range views {
-		if v.Owner == secretsPlugin {
-			v.Tree = nil
-			out = append(out, v)
-			continue
+	out := append([]sdui.SlotView{}, views...)
+	for i := range out {
+		if out[i].Owner == secretsPlugin {
+			out[i].Tree = nil
 		}
-		var n sdk.Node
-		err := json.Unmarshal(v.Tree, &n)
-		if err == nil {
-			redactNode(&n)
-			v.Tree, err = json.Marshal(n)
-		}
-		if err != nil {
-			v.Tree = nil
-		}
-		out = append(out, v)
 	}
 	return out
-}
-
-func redactNode(n *sdk.Node) {
-	if raw, ok := n.Props["url"].(string); ok && n.Type == "webview" {
-		u, err := url.Parse(raw)
-		if err != nil {
-			delete(n.Props, "url")
-		} else {
-			u.RawQuery, u.Fragment, u.RawFragment = "", "", ""
-			n.Props["url"] = u.String()
-		}
-	}
-	for i := range n.Children {
-		redactNode(&n.Children[i])
-	}
 }

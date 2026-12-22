@@ -158,14 +158,6 @@ public final class CoreClient {
         let _: NoParams = try await connection.call("plugin.set-enabled", EnabledParams(id: id, enabled: enabled), timeout: .seconds(60))
     }
 
-    public func capabilityProviders(name: String) async throws -> CapabilityProviders {
-        try await connection.call("capability.providers", CapabilityParams(name: name))
-    }
-
-    public func capabilitySetDefault(name: String, plugin: String) async throws {
-        let _: NoParams = try await connection.call("capability.set-default", CapabilityDefaultParams(name: name, plugin: plugin))
-    }
-
     public func editorState() async throws -> EditorState {
         try await connection.call("editor.state", NoParams())
     }
@@ -359,15 +351,6 @@ private struct IDParams: Encodable, Sendable {
 private struct EnabledParams: Encodable, Sendable {
     let id: String
     let enabled: Bool
-}
-
-private struct CapabilityParams: Encodable, Sendable {
-    let name: String
-}
-
-private struct CapabilityDefaultParams: Encodable, Sendable {
-    let name: String
-    let plugin: String
 }
 
 private struct FoldersParams: Encodable, Sendable {

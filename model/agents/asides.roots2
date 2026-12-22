@@ -4,15 +4,14 @@ module Asides "a side question about a session, answered apart from it" in plugi
   code at "plugins/agents"
   docs at "docs/agents.md" section "Asides"
 
-  value AnchorKind "what in the session the user asks about": question | open_item | passage | guide_step
-    | ask_doc
+  value AnchorKind "what in the session the user asks about": question | open_item | passage | ask_doc
   value Anchor {
     kind: AnchorKind
     ref: Text? "the id of the question, the open item or the message"
     doc: AskId?
     question: QuestionId? "which question of a card or a doc with several"
     option: Text? "the option of a question"
-    quote: Text? "the words of a passage, a guide step or a block of a doc"
+    quote: Text? "the words of a passage or a block of a doc"
   }
   value AsideState: ready | thinking | asks_user
   value SendTo: answer | draft | note | comment | reply | doc_note
@@ -51,10 +50,6 @@ module Asides "a side question about a session, answered apart from it" in plugi
 
   command aside(session: SessionId, anchor: Anchor): Opened by user {
     do open(session, anchor)
-  }
-
-  command on_step(session: SessionId, title: Text): Opened "AskDocs: Go deeper on the step of a tour" {
-    do open(session, Anchor(kind = guide_step, quote = title))
   }
 
   command aside_summary(session: SessionId) by user {

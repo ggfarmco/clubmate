@@ -84,20 +84,3 @@ public struct PluginStatus: Decodable, Sendable, Equatable, Identifiable {
         enabled ?? true
     }
 }
-
-public struct CapabilityProviders: Decodable, Sendable, Equatable {
-    public var `default`: String
-    public let providers: [Provider]
-
-    public struct Provider: Decodable, Sendable, Equatable, Identifiable {
-        public let plugin: String
-        public let name: String
-        public let enabled: Bool
-
-        public var id: String { plugin }
-    }
-
-    public var enabled: [Provider] {
-        providers.filter(\.enabled)
-    }
-}

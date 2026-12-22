@@ -25,7 +25,6 @@ const (
 
 	runtimeClaude = "claude"
 	runtimeCodex  = "codex"
-	runtimeQwen   = "qwen"
 
 	whereLocal = "local"
 

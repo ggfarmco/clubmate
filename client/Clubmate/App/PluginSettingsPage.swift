@@ -12,7 +12,6 @@ final class SettingsPlugins {
     private(set) var error: String?
     private(set) var restarting: Set<String> = []
     private(set) var switching: [String: Bool] = [:]
-    private(set) var editors: CapabilityProviders?
     private(set) var store: WorkspaceUIStore?
 
     @ObservationIgnored private var client: CoreClient?
@@ -51,8 +50,6 @@ final class SettingsPlugins {
             await load(client)
         }
     }
-
-    static let editorCapability = "editor.open"
 
     func isEnabled(_ plugin: PluginStatus) -> Bool {
         switching[plugin.id] ?? plugin.isEnabled
@@ -101,20 +98,6 @@ final class SettingsPlugins {
         }
     }
 
-    func setDefaultEditor(_ plugin: String) async -> String? {
-        guard let client else { return "Not connected to the core" }
-        let previous = editors
-        editors?.default = plugin
-        do {
-            try await client.capabilitySetDefault(name: Self.editorCapability, plugin: plugin)
-            await load(client)
-            return nil
-        } catch {
-            editors = previous
-            return error.localizedDescription
-        }
-    }
-
     func restart(_ id: String) async -> String? {
         guard let client else { return "Not connected to the core" }
         restarting.insert(id)
@@ -132,8 +115,6 @@ final class SettingsPlugins {
         do {
             let plugins = try await client.pluginList()
             if plugins != list { list = plugins }
-            let editors = try? await client.capabilityProviders(name: Self.editorCapability)
-            if editors != self.editors { self.editors = editors }
             if error != nil { error = nil }
         } catch {
             self.error = error.localizedDescription

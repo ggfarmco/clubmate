@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -150,7 +149,6 @@ func (a *app) modelsCommand(ctx context.Context, run pluginsdk.CommandRun, args 
 			args.Root = root
 		}
 	}
-	args.agents = run.Agent || run.Caller != ""
 	return a.agentList(ctx, args)
 }
 
@@ -198,7 +196,7 @@ func (a *app) agentList(ctx context.Context, args catalogArgs) (catalogResult, e
 	ids := agent.IDs()
 	if args.Agent != "" {
 		if _, ok := agent.Get(args.Agent); !ok {
-			return catalogResult{}, fmt.Errorf("%w: %s", errUnknownAgent, args.Agent)
+			return catalogResult{}, agent.Unknown(args.Agent)
 		}
 		ids = []string{args.Agent}
 	}
@@ -211,9 +209,6 @@ func (a *app) agentList(ctx context.Context, args catalogArgs) (catalogResult, e
 	}
 	out := catalogResult{Agents: make([]catalogEntry, 0, len(bases))}
 	for _, b := range bases {
-		if args.Agent == "" && !args.agents && agentOnly(b.entry.Agent) {
-			continue
-		}
 		out.Agents = append(out.Agents, a.liveEntry(b))
 	}
 	return out, nil
@@ -255,9 +250,6 @@ func (a *app) liveEntry(b agentBase) catalogEntry {
 		if s, sized := agentByID(e.Agent).(agent.Sized); sized {
 			e.Word += " · " + s.InstallSize()
 		}
-	}
-	if e.Blocked == "" {
-		e.Blocked = unavailable(e.Agent)
 	}
 	if e.Blocked != "" {
 		e.Word = blockedWord
@@ -314,20 +306,4 @@ func rowAgentWords(rec record) string {
 		model = ""
 	}
 	return strings.Join(nonEmpty(agentLabel(agentOf(rec).ID()), model, rec.EffortName), " · ")
-}
-
-func agentOnly(id string) bool {
-	ag, ok := agent.Get(id)
-	if !ok {
-		return false
-	}
-	_, only := ag.(agent.AgentOnly)
-	return only
-}
-
-func unavailable(id string) string {
-	if av, ok := agentByID(id).(agent.Availability); ok {
-		return av.Unavailable(os.Environ())
-	}
-	return ""
 }

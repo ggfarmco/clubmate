@@ -305,7 +305,7 @@ struct SDUIView: View, Equatable {
     @Environment(\.theme) private var theme
 
     private var topInset: CGFloat {
-        slot.hasSuffix(".main") && !["surface", "webview"].contains(node.type) && node.leadingHeader?.bool("compact") != true ? theme.gutter : 0
+        slot.hasSuffix(".main") && node.type != "surface" && node.leadingHeader?.bool("compact") != true ? theme.gutter : 0
     }
 
     var body: some View {
@@ -402,16 +402,10 @@ struct SDUINodeView: View, Equatable {
         case "toolOffer": ToolOfferCard(node: node)
         case "request.connectRepo": ConnectRepoCardView(node: node)
         case "request.land": LandRequestCardView(node: node)
-        case "request.quiz": QuizCardView(node: node)
-        case "guide.step": GuideStepRowView(node: node)
-        case "guide.steps": GuideStepsView(node: node)
-        case "guide.tour": TourPaneView(node: node)
-        case "guide.strip": GuideStripView(node: node)
         case "repos": ReposCardView(node: node)
         case "impact": ImpactNodeView(node: node)
         case "composer": ComposerNodeView(node: node)
         case "surface": SurfaceHost(sessionID: node.string("sessionId") ?? "")
-        case "webview": WebViewHost(key: node.string("key") ?? "", url: node.string("url").flatMap(URL.init(string:)), rev: node.props["rev"]?.numberValue.flatMap { Int(exactly: $0) } ?? 0)
         case "empty": EmptyNodeView(node: node)
         case "header": HeaderNodeView(node: node)
         case "crumb": CrumbNodeView(node: node)
@@ -461,9 +455,9 @@ enum SDUIGutter {
         switch node.type {
         case "stack", "split", "scroll", "spacer", "form", "sheet", "card", "keys":
             false
-        case "list", "tree", "table", "header", "crumb", "empty", "graph", "lanes", "runstrip", "board", "composer", "surface", "webview":
+        case "list", "tree", "table", "header", "crumb", "empty", "graph", "lanes", "runstrip", "board", "composer", "surface":
             false
-        case "transcript", "message", "plan", "toolCard", "permissionCard", "offer", "toolOffer", "request.connectRepo", "request.land", "request.quiz", "repos", "guide.step", "guide.steps", "guide.tour", "guide.strip":
+        case "transcript", "message", "plan", "toolCard", "permissionCard", "offer", "toolOffer", "request.connectRepo", "request.land", "repos":
             false
         case "button", "progress", "radio":
             false

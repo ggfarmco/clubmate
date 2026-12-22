@@ -1,6 +1,6 @@
 # Terminal apps as plugins
 
-A terminal (TUI) app such as Neovim runs in a Clubmate terminal session and shows in its own section. `plugins/internal/tuihost` holds what every such plugin needs; editor-nvim and lazygit are built on it, and `plugins/internal/tuihost/testdata/tuidemo` is the smallest one (it hosts `cat`).
+A terminal (TUI) app such as Neovim runs in a Clubmate terminal session and shows in its own section. `plugins/internal/tuihost` holds what every such plugin needs; editor-nvim is built on it, and `plugins/internal/tuihost/testdata/tuidemo` is the smallest one (it hosts `cat`).
 
 ## What tuihost does
 
@@ -41,7 +41,3 @@ A terminal (TUI) app such as Neovim runs in a Clubmate terminal session and show
 | `<id>.code-root` | optional; `"provides": ["editor.code-root"]` only for an editor |
 
 The section's main view is the slot `<id>.main` the plugin passes as `MainSlot`. See `testdata/tuidemo/plugin.json` and `plugins/editor-nvim/plugin.json`.
-
-## lazygit
-
-`plugins/lazygit` hosts the `lazygit` found in `PATH` (Clubmate does not bundle it) in the lazygit section, one per workspace worktree, in the worktree's root. It is off by default: turn it on in Settings › Plugins. Without `lazygit` in `PATH` the section reads `lazygit not found in PATH`. Quitting lazygit (`q`) starts it again at once; quitting it again within 10 s shows "lazygit exited (code 0)" with Restart. It reads your own lazygit config. Its commands are `lazygit.restart`, and `lazygit.stop-root` and `lazygit.release-root` for worktree removal; none is agent-visible. The phone does not list the section (terminal-only, like Neovim).

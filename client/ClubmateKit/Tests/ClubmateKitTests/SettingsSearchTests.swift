@@ -31,7 +31,7 @@ final class SettingsSearchTests: XCTestCase {
     }
 
     private func entries() throws -> [SettingsSearchEntry] {
-        let plugins = try JSONDecoder().decode([PluginStatus].self, from: Data(#"[{"id":"remote","state":"running","pid":1,"restarts":0,"lastError":"","manifest":{"name":"Remote","version":"1","contributes":{"sections":[],"commands":[]}}},{"id":"secrets","state":"running","pid":1,"restarts":0,"lastError":"","manifest":{"name":"Secrets","version":"1","contributes":{"sections":[],"commands":[]}}},{"id":"editor-vscode","state":"disabled","pid":0,"restarts":0,"lastError":"","manifest":{"name":"VS Code","version":"1","contributes":{"sections":[],"commands":[]}}}]"#.utf8))
+        let plugins = try JSONDecoder().decode([PluginStatus].self, from: Data(#"[{"id":"remote","state":"running","pid":1,"restarts":0,"lastError":"","manifest":{"name":"Remote","version":"1","contributes":{"sections":[],"commands":[]}}},{"id":"secrets","state":"running","pid":1,"restarts":0,"lastError":"","manifest":{"name":"Secrets","version":"1","contributes":{"sections":[],"commands":[]}}},{"id":"docs","state":"disabled","pid":0,"restarts":0,"lastError":"","manifest":{"name":"Docs","version":"1","contributes":{"sections":[],"commands":[]}}}]"#.utf8))
         return try [SettingsSearch.secrets] + SettingsSearch.entries(native: NativeSettingsState(hidden: [.fallbackFont]))
             + SettingsSearch.entries(tree: tree(Self.agents), plugin: "agents", page: .agents)
             + SettingsSearch.entries(tree: tree(Self.awake), plugin: "awake", page: .awake)
@@ -61,7 +61,7 @@ final class SettingsSearchTests: XCTestCase {
             "pair": "native/pairDevice", "remote": "native/pairDevice", "close finished sessions": "agents.settings/close-after",
             "FONT": "native/interfaceFont", "battery": "awake.settings/battery", "lid": "awake.settings/lid",
             "merge": "agents.settings/finish", "palette command": "shortcuts/app.palette",
-            "vs code": "plugins/editor-vscode", "secret": "page/secrets", "keychain": "page/secrets",
+            "docs": "plugins/docs", "secret": "page/secrets", "keychain": "page/secrets",
         ]
         for (query, anchor) in first {
             let hits = SettingsSearch.results(query, in: entries).flatMap(\.hits)

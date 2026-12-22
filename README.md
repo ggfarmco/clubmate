@@ -190,8 +190,7 @@ Agent graphs and land gates are in the use cases above.
 - git, for worktrees, checkpoints and the wiki
 - [Companion](https://apps.apple.com/app/clm-companion/id6840999124): iPhone or iPad on iOS 27, with Tailscale or the relay
 
-Neovim is built in and on; turn on VS Code, or turn both off,
-in Settings › Code and terminal.
+Neovim is built in and on; turn it off in Settings › Code and terminal.
 
 ## Status
 

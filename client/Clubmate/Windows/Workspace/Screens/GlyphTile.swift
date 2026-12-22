@@ -16,7 +16,6 @@ struct GlyphTile: View {
     static let size: CGFloat = 20
     static let smallSize: CGFloat = 16
     static let overlap: CGFloat = 5
-    static let smallOverlap: CGFloat = 4
     static let dot: CGFloat = 7
 
     private var key: String? {
@@ -123,7 +122,6 @@ enum TileMark: Equatable {
         switch name {
         case "openai": "O"
         case "gemini": "G"
-        case "qwen": "Q"
         default: "C"
         }
     }

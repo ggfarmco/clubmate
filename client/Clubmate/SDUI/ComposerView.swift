@@ -389,7 +389,6 @@ struct ComposerNodeView: View {
             HStack(spacing: theme.gutter) {
                 settings.fixedSize()
                 tools
-                hint
                 Spacer(minLength: theme.gutter)
                 actions
             }
@@ -397,7 +396,6 @@ struct ComposerNodeView: View {
                 settings
                 HStack(spacing: theme.gutter) {
                     tools
-                    hint
                     Spacer(minLength: theme.gutter)
                     actions
                 }
@@ -457,17 +455,6 @@ struct ComposerNodeView: View {
         }
     }
 
-    @ViewBuilder private var hint: some View {
-        if !disabled, let hint = node.string("hint"), !hint.isEmpty {
-            Text(hint)
-                .font(theme.uiSmall)
-                .foregroundStyle(theme.muted)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(hint)
-        }
-    }
-
     @ViewBuilder private var actions: some View {
         CardButton(label: sendLabel, icon: "paperplane.fill", tone: node.bool("docked") == true ? .plain : .primary, disabled: disabled || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
             if case .send(let text) = model.handle(.send) { send(text) }
@@ -498,10 +485,6 @@ struct ComposerNodeView: View {
     }
 
     private func send(_ text: String) {
-        if let id = node.id, drafts.quizNeedsRating(session: ComposerDrafts.session(of: id)), let focusSlot {
-            router?.request(focusSlot + AgentsKeys.cardSuffix)
-            return
-        }
         let session = ComposerFocus.session(of: node.id)
         let drafts = drafts
         let id = node.id ?? ""

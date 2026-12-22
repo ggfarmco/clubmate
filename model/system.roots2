@@ -57,9 +57,7 @@ system Clubmate "agents, terminals and editors of one Mac, in one app" follows c
   plugin SearchPlugin acts as clubmate { hosts Search }
   plugin TerminalsPlugin acts as clubmate { hosts Terminals }
   plugin ProcessesPlugin acts as clubmate { hosts ProcessList }
-  plugin LazygitPlugin acts as clubmate { hosts Lazygit }
   plugin EditorNvimPlugin acts as clubmate { hosts Nvim }
-  plugin EditorVscodePlugin acts as clubmate { hosts Vscode }
 
   app MacApp "Clubmate.app" acts as clubmate { hosts MacWindow, MacPalette, MacNotices, MacBrowser, MacVoice }
   app Companion "the app on the iPhone and the iPad" acts as clubmate { hosts CompanionLink, CompanionScreens, CompanionNotices }

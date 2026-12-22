@@ -304,9 +304,6 @@ module OpenItems "what an agent leaves for the user: open items and offers" in p
     do end_handoff(o, if result = done then done else no_human)
   }
 
-  [partial("an offer of the tour's map, ask again or go back, goes to the agent as a prompt")]
-  command tour_offer(session: SessionId, concept: Text, offer: Text) by user {}
-
   block must_be_open(session: SessionId, number: ItemNumber) {
     reject not_open unless a Item of (session, number) exists
     reject not_open unless (Item of (session, number)) is on_card

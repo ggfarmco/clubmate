@@ -28,7 +28,7 @@ func SearchPath(coreExe string, dirs paths.Dirs) []string {
 	return []string{filepath.Join(filepath.Dir(coreExe), "plugins"), dirs.PluginsDir()}
 }
 
-var retiredIDs = []string{"graphs"}
+var retiredIDs = []string{"graphs", "editor-vscode", "lazygit"}
 
 func Discover(searchPath []string) ([]Manifest, []error) {
 	var (

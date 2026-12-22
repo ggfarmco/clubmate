@@ -64,24 +64,8 @@ func Event(action string) Action {
 	return Action{Do: DoEvent, Action: action}
 }
 
-func SetState(key string, value any) Action {
-	return Action{Do: DoSet, State: key, Value: value}
-}
-
-func ToggleState(key string) Action {
-	return Action{Do: DoToggle, State: key}
-}
-
 func Push(route string, params map[string]any, title any) Action {
 	return Action{Do: DoPush, Route: route, Params: params, Title: title}
-}
-
-func Pop() Action {
-	return Action{Do: DoPop}
-}
-
-func Native(kind string, then Action) Action {
-	return Action{Do: DoNative, Kind: kind, Then: &then}
 }
 
 func Seq(steps ...Action) Action {

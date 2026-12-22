@@ -214,29 +214,6 @@ private struct DockSlot: View {
     }
 }
 
-private struct DockButton: View {
-    let icon: String
-    let help: String
-    let action: () -> Void
-
-    @State private var hovering = false
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 13))
-                .foregroundStyle(hovering ? theme.foreground : theme.muted)
-                .frame(width: 26, height: 28)
-                .background(RoundedRectangle(cornerRadius: theme.radius.s).fill(hovering ? theme.hover : .clear))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(help)
-    }
-}
-
 private struct DigitCap: View {
     let digit: Int
 

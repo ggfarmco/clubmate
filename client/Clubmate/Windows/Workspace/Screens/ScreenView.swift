@@ -133,7 +133,6 @@ private struct MainPane: View {
                         .id(activity)
                 }
             }
-            .environment(\.guidePaneShown, store.asideShown && GuideTour.isTour(store.slot(AgentsSection.asideSlot)?.tree))
             .environment(\.chatColumnShown, store.chatShown)
             .testNode("screen.main", role: keyed ? "pane focused" : "pane", label: activity ?? "empty")
     }

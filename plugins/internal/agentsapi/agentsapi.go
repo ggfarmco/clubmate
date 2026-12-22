@@ -298,5 +298,5 @@ func FullID(s string) bool {
 }
 
 func AgentIDs() []string {
-	return []string{"claude", "codex", "qwen"}
+	return []string{"claude", "codex"}
 }

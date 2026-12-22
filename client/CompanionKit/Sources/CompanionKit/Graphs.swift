@@ -9,12 +9,6 @@ public enum GraphCommand {
     public static let stop = "agents.graph-stop"
     public static let rerun = "agents.graph-rerun"
     public static let resume = "agents.graph-resume"
-
-    private static let before = [show: "graphs.show", approve: "graphs.approve", `continue`: "graphs.continue", stop: "graphs.stop"]
-
-    public static func id(_ command: String, supports: (String) -> Bool) -> String {
-        supports(command) ? command : before[command] ?? command
-    }
 }
 
 public struct GraphRun: Decodable, Sendable, Equatable, Identifiable {

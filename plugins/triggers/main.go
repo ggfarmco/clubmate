@@ -98,10 +98,6 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.mu.Lock()
 	for _, t := range triggers {
 		a.triggers[t.ID] = t
-		if to, ok := automation.RenameCommand(t.Command); ok {
-			t.Command = to
-			logError(st.Save(ctx, t))
-		}
 	}
 	a.mu.Unlock()
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)

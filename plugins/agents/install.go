@@ -1,8 +1,8 @@
 package main
 
 import (
+	"cmp"
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,43 +21,46 @@ import (
 
 const (
 	agentClaude     = claude.ID
+	agentQwen       = "qwen"
 	probeTimeout    = 15 * time.Second
 	loginWaitDelay  = time.Second
 	mcpName         = "clubmate"
 	agentSessionEnv = "CLUBMATE_AGENT_SESSION"
 )
 
-var (
-	errUnknownAgent = errors.New("unknown agent")
-	commandEnv      = agent.CommandEnv(agentClaude)
-)
+var commandEnv = agent.CommandEnv(agentClaude)
 
 func agentOf(rec record) agent.Agent {
 	return agentByID(rec.Agent)
 }
 
 func agentByID(id string) agent.Agent {
-	if ag, ok := agent.Get(id); ok {
+	if ag, ok := agent.Get(cmp.Or(id, agentClaude)); ok {
 		return ag
 	}
-	ag, _ := agent.Get(agentClaude)
-	return ag
+	return agent.Gone(id)
 }
 
-func launcherFor(ctx context.Context, stateDir string, ag agent.Agent, workspace, root, model string, sessionEnv map[string]string, drop []string, installing func(bool)) (launch, error) {
+func gone(rec record) bool {
+	_, ok := agent.Get(cmp.Or(rec.Agent, agentClaude))
+	return !ok
+}
+
+func goneText(rec record) string {
+	return agentLabel(rec.Agent) + " is no longer in Clubmate. This session stays read-only."
+}
+
+func launcherFor(ctx context.Context, stateDir string, ag agent.Agent, workspace, root string, sessionEnv map[string]string, drop []string, installing func(bool)) (launch, error) {
 	cmd := os.Getenv(agent.CommandEnv(ag.ID()))
 	mcp := []acp.McpServer{}
 	if cmd == "" {
 		mcp = clubmateMCP(workspace)
 	}
-	if _, ok := ag.(agent.ModelAtLaunch); !ok {
-		model = ""
-	}
-	l, err := ag.Launch(ctx, agent.LaunchInput{StateDir: stateDir, Workspace: workspace, Root: root, Command: cmd, MCP: len(mcp) > 0, Env: agentEnv(workspace, drop...), SessionEnv: sessionEnv, Model: model, Installing: installing})
+	l, err := ag.Launch(ctx, agent.LaunchInput{StateDir: stateDir, Workspace: workspace, Root: root, Command: cmd, MCP: len(mcp) > 0, Env: agentEnv(workspace, drop...), SessionEnv: sessionEnv, Installing: installing})
 	if err != nil {
 		return launch{}, err
 	}
-	return launch{argv: l.Argv, env: l.Env, mcp: mcp, registered: l.Registered, release: l.Release}, nil
+	return launch{argv: l.Argv, env: l.Env, mcp: mcp, registered: l.Registered}, nil
 }
 
 var droppedEnv = []string{contract.WorkspaceEnv, "CLUBMATE_PLUGIN_ID", "CLUBMATE_PLUGIN_STATE_DIR", "CLUBMATE_PLUGIN_RUNTIME_DIR", "CLUBMATE_FLAVOR", "CLUBMATE_RESOURCES", contract.SecretsCallerEnv, contract.SecretsURLEnv}

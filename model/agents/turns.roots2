@@ -3,7 +3,7 @@ type TurnId "a turn": identifier like Text
 
 [partial("the words and tool calls of a turn: each session has an append-only log of them on disk")]
 [partial("what a prompt carries beside its text: attachments, finish mode, AFK, memory, orchestrator rules")]
-[partial("sign in again, the one retry of an internal error, subagents, quizzes and ask docs")]
+[partial("sign in again, the one retry of an internal error, subagents and ask docs")]
 [partial("a turn or a tool call that a gate holds is in Gates; what the agent asks the user is in Requests")]
 [partial("a child whose end the parent has already seen through `agents_wait` is not told to it again")]
 module Turns "a prompt, the turn it starts and what follows when it ends" in plugins {

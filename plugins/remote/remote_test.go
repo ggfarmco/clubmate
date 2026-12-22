@@ -411,17 +411,17 @@ func TestHelloRecordsThePhoneAppAcrossARestartAndABadOneReadsAsUnknown(t *testin
 
 func TestRemoteHelloListsAliases(t *testing.T) {
 	f := newFixture(t)
-	f.backend.commands = []commandInfo{{ID: "agents.graph-show", Aliases: []string{"graphs.show"}, Remote: true, Running: true}}
+	f.backend.commands = []commandInfo{{ID: "alpha.say", Aliases: []string{"beta.say"}, Remote: true, Running: true}}
 	token := f.pair(t, "phone")
 
 	_, hello := f.call(t, token, "hello", nil)
-	_, old := f.call(t, token, "command", map[string]any{"id": "graphs.show", "workspace": "prj_1"})
+	_, old := f.call(t, token, "command", map[string]any{"id": "beta.say", "workspace": "prj_1"})
 
 	var got struct {
 		Commands []string `json:"commands"`
 	}
 	require.NoError(t, json.Unmarshal(hello.Result, &got))
-	assert.Equal(t, []string{"agents.graph-show", "graphs.show"}, got.Commands)
+	assert.Equal(t, []string{"alpha.say", "beta.say"}, got.Commands)
 	assert.Nil(t, old.Error)
 }
 

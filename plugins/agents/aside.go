@@ -75,7 +75,6 @@ type asideAnchor struct {
 	Question    string `json:"question,omitempty"`
 	Message     string `json:"message,omitempty"`
 	Quote       string `json:"quote,omitempty"`
-	Step        string `json:"step,omitempty"`
 	AskDoc      string `json:"askDoc,omitempty"`
 	AskQ        string `json:"askQ,omitempty"`
 	Block       string `json:"block,omitempty"`
@@ -205,8 +204,6 @@ func anchorOf(pairs []keyValue) asideAnchor {
 			an.Message = kv.Value
 		case "quote":
 			an.Quote = kv.Value
-		case "step":
-			an.Step = kv.Value
 		case "askDoc":
 			an.AskDoc = kv.Value
 		case "askQ":
@@ -236,8 +233,8 @@ func asideLabel(an asideAnchor) string {
 	if an.AskDoc != "" && an.Option == "" && an.Quote == "" {
 		return asidePrefix + an.Label
 	}
-	if an.Option != "" || an.Step != "" {
-		return asidePrefix + cmp.Or(an.Option, an.Quote)
+	if an.Option != "" {
+		return asidePrefix + an.Option
 	}
 	return asidePrefix + "“" + clipRunes(strings.Join(strings.Fields(an.Quote), " "), asideQuoteRunes) + "”"
 }
@@ -271,8 +268,6 @@ func asideSeed(an asideAnchor) string {
 	}
 	subject := fmt.Sprintf(asidePassage, an.Quote)
 	switch {
-	case an.Step != "":
-		subject = fmt.Sprintf(asideStepText, an.Quote)
 	case an.Option != "" && an.Question != "":
 		subject = fmt.Sprintf(asideOptionText, an.Option, an.Question)
 	case an.Option != "":

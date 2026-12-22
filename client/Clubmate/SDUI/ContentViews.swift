@@ -833,11 +833,6 @@ struct HeaderNodeView: View {
             if large, metaInline { lineMeta }
             Spacer(minLength: 0)
             if !large, metaInline { lineMeta }
-            if let strip = node.headerStrip {
-                SDUINodeView(node: strip.node)
-                    .equatable()
-                    .fixedSize()
-            }
             if session {
                 if let pill = node.headerPill {
                     HeaderPillView(node: pill.node)

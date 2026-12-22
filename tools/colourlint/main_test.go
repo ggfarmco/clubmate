@@ -7,7 +7,7 @@ import (
 
 const (
 	repo        = "../.."
-	allowedHits = 88
+	allowedHits = 75
 	rawSwift    = "client/Companion/App/Raw.swift"
 	rawLine     = "let ground = Color(.systemGroupedBackground)\n"
 )

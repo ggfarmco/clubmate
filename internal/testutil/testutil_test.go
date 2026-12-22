@@ -8,8 +8,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"clubmate/internal/paths"
 )
 
 func TestPruneBinCacheDropsEntriesOfRemovedRoots(t *testing.T) {
@@ -28,16 +26,4 @@ func TestPruneBinCacheDropsEntriesOfRemovedRoots(t *testing.T) {
 	assert.NoDirExists(t, gone)
 	assert.DirExists(t, live)
 	assert.DirExists(t, empty)
-}
-
-func TestATestDirOthersCanWriteIsRefused(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "cq")
-	require.NoError(t, err)
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	require.NoError(t, os.Chmod(dir, 0o777))
-	t.Setenv(TestDirEnv, dir)
-
-	_, err = binCacheDir()
-
-	assert.ErrorIs(t, err, paths.ErrInsecureRuntimeDir)
 }

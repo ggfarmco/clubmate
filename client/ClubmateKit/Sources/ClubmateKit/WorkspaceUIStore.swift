@@ -1352,7 +1352,6 @@ public final class WorkspaceUIStore {
         guard asideShown, let activity else { return [] }
         if let owner = ActivityID.askSession(of: activity) { return ["ask:\(owner)"] }
         guard let session = ActivityID.sessionID(of: activity) else { return [] }
-        if GuideTour.isTour(slot(AgentsSection.asideSlot)?.tree) { return ["tour:\(session)"] }
         return ["aside:\(session)"]
     }
 

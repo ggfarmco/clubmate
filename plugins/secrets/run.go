@@ -50,7 +50,6 @@ var (
 	errDotenvMode   = errors.New("dotenv: use fifo or file, and only with a profile")
 	errOtherCaller  = errors.New("the caller token belongs to another session: use the one of your own shell")
 	errAgentSession = errors.New("only an agent session may run this command; in a terminal use cm secrets run")
-	errSandboxed    = errors.New("this agent works in a sandbox, which this tool would leave: run cm secrets run in your shell")
 	errNoCLI        = errors.New("the clubmate command is not in this build")
 	errNoStart      = errors.New("Clubmate could not start the program, try again")
 	errRunTimeout   = fmt.Errorf("timeout: use 1 to %d seconds", maxRunSeconds)
@@ -389,9 +388,6 @@ func (p *plugin) runCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, err
 	lin, err := p.lineage(ctx, cmd.Caller)
 	if err != nil {
 		return nil, err
-	}
-	if lin.Sandboxed {
-		return nil, errSandboxed
 	}
 	env, dir, err := p.sessionEnv(ctx, cmd.Caller, lin.Workspace)
 	if err != nil {

@@ -185,7 +185,7 @@ module CompanionLink "how a phone or a tablet reaches the Mac and what it keeps 
   }
 
   command send_now(mac: Computer, workspace: WorkspaceId, command: CommandId, args: Document?)
-      "never saved for later: a message with attachments, the answer to a quiz, a step of a tour, merge, ask"
+      "never saved for later: a message with attachments, merge, ask"
           "it to fix, leave it unlanded, remove a folder" by user {
     reject offline unless a Live of mac.id exists and (Live of mac.id).state = online
     ask Devices.run(mac.token, command, workspace, args, new PhoneCallId) [within 20 seconds, once] {

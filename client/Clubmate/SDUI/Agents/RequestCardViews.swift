@@ -8,7 +8,7 @@ let cardSettle = Duration.milliseconds(150)
 @MainActor
 func cardMayTakeKeys(_ drafts: ComposerDrafts?, node: SDUINode) -> Bool {
     guard let responder = NSApp.promptWindow?.firstResponder else { return false }
-    if responder is TerminalSurfaceView || CodeWebView.owns(responder) { return false }
+    if responder is TerminalSurfaceView { return false }
     return !(responder is NSText) || drafts?.focusedEmpty(session: ComposerDrafts.session(of: node.id ?? "")) == true
 }
 

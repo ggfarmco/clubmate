@@ -45,20 +45,6 @@ const (
 
 type Expr string
 
-type WireExpr json.RawMessage
-
-func (w WireExpr) MarshalJSON() ([]byte, error) {
-	if len(w) == 0 {
-		return []byte("null"), nil
-	}
-	return w, nil
-}
-
-func (w *WireExpr) UnmarshalJSON(data []byte) error {
-	*w = append((*w)[:0], data...)
-	return nil
-}
-
 func X(src string) map[string]Expr {
 	return map[string]Expr{"$": Expr(src)}
 }

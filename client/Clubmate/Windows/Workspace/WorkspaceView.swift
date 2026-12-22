@@ -28,7 +28,6 @@ struct WorkspaceView: View {
             .slotPopup(session)
             .background { VisibleSlotsWatch(store: session.store) { [app] in app.notifications.focusChanged() } }
             .environment(\.surfaceDeck, session.deck)
-            .environment(\.webViewDeck, session.webDeck)
             .environment(\.focusRouter, focus)
             .environment(\.paneFocus, session.panes)
             .environment(\.sidebarSide, app.settings.sidebarSide)
@@ -161,7 +160,7 @@ struct WorkspaceView: View {
     }
 
     private func runEditor(_ id: String) {
-        let switches: [String: (String, Bool)] = ["vscode-on": (EditorState.vscode, true), "vscode-off": (EditorState.vscode, false), "nvim-on": (EditorState.neovim, true), "nvim-off": (EditorState.neovim, false)]
+        let switches: [String: (String, Bool)] = ["nvim-on": (EditorState.neovim, true), "nvim-off": (EditorState.neovim, false)]
         guard let (plugin, on) = switches[id] else {
             app.settingsNavigator.show(.neovim)
             openSettings()

@@ -22,7 +22,7 @@ func TestStoreContractHello(t *testing.T) {
 	f.srv.identity.comp = computer{ID: "cmp_00000000000000a1", Name: "Studio", Colour: "blue", Model: modelLaptop}
 	f.backend.commands = []commandInfo{
 		{ID: "agents.sessions", Remote: true, Running: true},
-		{ID: "agents.graph-show", Aliases: []string{"graphs.show"}, Remote: true, Running: true},
+		{ID: "agents.graph-show", Remote: true, Running: true},
 		{ID: "backlog.list", Remote: true, Running: true},
 	}
 	token := f.pair(t, "phone")

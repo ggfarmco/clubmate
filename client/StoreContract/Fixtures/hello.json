@@ -10,7 +10,6 @@
     "commands": [
       "agents.sessions",
       "agents.graph-show",
-      "graphs.show",
       "backlog.list"
     ],
     "topics": [

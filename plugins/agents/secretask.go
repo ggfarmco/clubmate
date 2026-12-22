@@ -13,7 +13,6 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/graphs"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -109,8 +108,7 @@ func (a *app) lineageCommand(_ context.Context, cmd pluginsdk.CommandRun, args s
 }
 
 func (a *app) lineageOf(rec record) secretsapi.Lineage {
-	_, sandboxed := agentOf(rec).(agent.Sandboxed)
-	out := secretsapi.Lineage{Workspace: rec.Workspace, Sandboxed: sandboxed, Titles: map[string]string{}}
+	out := secretsapi.Lineage{Workspace: rec.Workspace, Titles: map[string]string{}}
 	chain := a.above(rec, false)
 	for _, r := range chain {
 		out.Chain = append(out.Chain, r.ID)

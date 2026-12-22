@@ -231,7 +231,7 @@ func (a *app) askInDoc(s *session, id string, content map[string]any) error {
 		return errNotAnElicitation
 	}
 	el := s.entries[i].Elicitation
-	if el.Mode != acp.ElicitationForm || el.Quiz != nil || el.AskDoc == nil {
+	if el.Mode != acp.ElicitationForm || el.AskDoc == nil {
 		s.mu.Unlock()
 		return errAskDocForm
 	}

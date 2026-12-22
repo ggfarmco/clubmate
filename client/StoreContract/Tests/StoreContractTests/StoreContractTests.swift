@@ -12,7 +12,7 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(hello.computer.name, "Studio")
         XCTAssertEqual(hello.computer.model, "laptop")
         XCTAssertEqual(hello.version, "1.2.3")
-        XCTAssertEqual(hello.commands, ["agents.sessions", "agents.graph-show", "graphs.show", "backlog.list"])
+        XCTAssertEqual(hello.commands, ["agents.sessions", "agents.graph-show", "backlog.list"])
         XCTAssertTrue(hello.topics.contains(Topic.notifyPosted))
         XCTAssertTrue(hello.ui && hello.requests && hello.reports && hello.rename)
         let tunnel = try XCTUnwrap(hello.tunnel)
@@ -189,6 +189,17 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(transcript.entries.map(\.entryID), ["of-1", "prompt-1", "agent-1"])
         XCTAssertEqual(transcript.entries.last?.content, .agent("I can show it."))
         try Enums.check("enums-transcript-entry-kind", TranscriptEntryKind.self)
+    }
+
+    func testAnOldQuizReadsAsAQuestion() throws {
+        let transcript = try Fixture.json("agents-transcript-quiz").decode(AgentTranscript.self)
+        let questions = transcript.entries.compactMap { entry -> Elicitation? in
+            if case .elicitation(let question) = entry.content { question } else { nil }
+        }
+        XCTAssertEqual(questions.map(\.request.mode), ["form", "form"])
+        XCTAssertEqual(questions.map(\.request.message), ["Why does the limiter check for less than 1?", "Where does the bucket grow?"])
+        XCTAssertEqual(questions.map { $0.response?.action }, ["accept", nil])
+        XCTAssertEqual(questions.map(\.request.fields.isEmpty), [true, true])
     }
 
     func testAnOldPhoneAnswersASecretCard() throws {

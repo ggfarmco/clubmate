@@ -75,8 +75,6 @@ type transcriptState struct {
 
 	subagents map[string]*subagent
 
-	guide guideState
-
 	askDocs []*askDocState
 
 	openState
@@ -102,8 +100,6 @@ type transcriptView struct {
 	OptionAsides []optionAsideView       `json:"optionAsides,omitempty"`
 	Pinned       *sdui.Node              `json:"pinned,omitempty"`
 	AsidePanel   *asidePanel             `json:"asidePanel,omitempty"`
-	Steps        *sdui.StepControlsProps `json:"steps,omitempty"`
-	Tour         *sdui.TourMapProps      `json:"tour,omitempty"`
 	Chip         []sdui.ComposerChipPart `json:"chip,omitempty"`
 	AskBar       *askBarView             `json:"askBar,omitempty"`
 	AskDock      *askDockView            `json:"askDock,omitempty"`
@@ -167,12 +163,7 @@ type entry struct {
 	AFK       *afkCard                   `json:"afk,omitempty"`
 
 	Elicitation *elicitation             `json:"elicitation,omitempty"`
-	QuizState   *quizState               `json:"-"`
 	Secret      string                   `json:"-"`
-	Grade       *quizGrade               `json:"-"`
-	Quiz        *sdui.QuizProps          `json:"quiz,omitempty"`
-	Mark        *stepMark                `json:"-"`
-	Step        *sdui.GuideStepProps     `json:"step,omitempty"`
 	Response    *acp.ElicitationResponse `json:"response,omitempty"`
 	AskedDoc    *askedDocMark            `json:"askedDoc,omitempty"`
 	Completed   bool                     `json:"completed,omitempty"`
@@ -855,16 +846,13 @@ func (s *session) apply(e envelope) {
 		s.applyBoardBounce(e)
 	case kindElicitationReopen:
 		s.applyElicitationReopen(e)
-	case kindQuizState:
-		s.applyQuizState(e)
-	case kindQuizGrade:
-		s.applyQuizGrade(e)
-	case kindStep:
-		s.applyStep(e)
-	case kindStepPressed:
-		s.applyStepPressed(e)
-	case kindStepEnded:
-		s.applyStepEnded(e)
+	case kindRemovedStep:
+		var p struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(e.Payload, &p) == nil && p.ID != "" {
+			s.nextID++
+		}
 	case kindAskDoc:
 		s.applyAskDoc(e)
 	case kindAskPicked:

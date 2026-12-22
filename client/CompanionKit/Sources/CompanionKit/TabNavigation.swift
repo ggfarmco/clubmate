@@ -192,11 +192,6 @@ public struct TabStacks: Equatable, Sendable {
         workspace == self.workspace ? nil : workspace
     }
 
-    public func backControl(at index: Int) -> BackControl? {
-        guard let current, path(for: current).indices.contains(index) else { return nil }
-        return BackControl(path(for: current)[index])
-    }
-
     public func sectionLine(at index: Int, workspace name: String) -> String? {
         guard let current, path(for: current).indices.contains(index) else { return nil }
         let destination = path(for: current)[index].destination

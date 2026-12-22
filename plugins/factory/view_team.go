@@ -299,7 +299,7 @@ func (a *app) runtimeFields(ws, base, runtime, model, effort string) []sdui.Node
 		info = infos[i]
 	} else {
 		runtimes = append(runtimes, sdui.Option{Value: runtime, Label: titleCase(runtime) + " · not on this Mac"})
-		info = RuntimeInfo{Name: runtime, Why: "this Mac does not have it"}
+		info = RuntimeInfo{Name: runtime, Why: whyNoRuntime}
 	}
 	models := []sdui.Option{{Value: "", Label: defaultLabel(info.Default)}}
 	models = append(models, valueOptions(info.Models, model)...)

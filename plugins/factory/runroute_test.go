@@ -52,6 +52,22 @@ func TestAgentThatCannotRunHereIsSkippedAndAloneBlocksTheCardAtOnce(t *testing.T
 	testutil.Never(t, func() bool { return len(e.fx.Started()) > 1 }, quietTime)
 }
 
+func TestCardForAnUnknownRuntimeIsBlocked(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.board()
+	ag := e.agent(agentWriteArgs{Name: "Old dev", Roles: []string{"Developer"}, Runtime: new(runtimeCodex)})
+	ag.Runtime = "gone"
+	_, err := e.a.store.putAgent(t.Context(), testWS, ag, false)
+	require.NoError(t, err)
+	c := e.card(b, "dev", "card", time.Now())
+
+	e.pull()
+
+	why := "no agent of Developer can run here: Old dev runs on gone: this Mac does not have it"
+	assert.Equal(t, []string{stateBlocked, why}, []string{e.cardNow(c.ID).State, e.cardNow(c.ID).Why})
+	testutil.Never(t, func() bool { return len(e.fx.Started()) > 0 }, quietTime)
+}
+
 func TestCardWaitsForASignInAndIsTakenAfterIt(t *testing.T) {
 	e := newPullEnv(t)
 	b := e.board()

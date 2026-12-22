@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/agents/agent/qwen"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -141,6 +142,18 @@ func (a *app) noteBranch(ctx context.Context, s *session) {
 }
 
 func (a *app) closeSession(ctx context.Context, s *session, remove bool) *agentProc {
+	return a.closeSessionAs(ctx, s, actorUser, remove)
+}
+
+func (a *app) closeGone(ctx context.Context, left []*session) {
+	for _, s := range left {
+		closing, cancel := context.WithTimeout(ctx, callTimeout)
+		a.closeSessionAs(closing, s, actorClubmate, false)
+		cancel()
+	}
+}
+
+func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remove bool) *agentProc {
 	a.noteBranch(ctx, s)
 	s.mu.Lock()
 	p, agentID, running, rec := s.proc, s.rec.AgentSessionID, s.running, s.rec
@@ -153,7 +166,7 @@ func (a *app) closeSession(ctx context.Context, s *session, remove bool) *agentP
 	s.cancelPermissionsLocked()
 	dropped, spares := s.endCallsLocked(true)
 	if !s.rec.closed() {
-		s.recordLocked(actorUser, kindClose, acp.SessionRequest{SessionID: agentID})
+		s.recordLocked(actor, kindClose, acp.SessionRequest{SessionID: agentID})
 		s.cancelAskDocsLocked()
 		s.setStatusLocked(statusClosed, "")
 	}
@@ -206,7 +219,7 @@ func (a *app) closeSession(ctx context.Context, s *session, remove bool) *agentP
 }
 
 func (a *app) deleteSession(ctx context.Context, s *session, remote bool) error {
-	p := a.closeSession(ctx, s, remote)
+	a.closeSession(ctx, s, remote)
 	s.mu.Lock()
 	s.deleted = true
 	rec := s.rec
@@ -214,7 +227,7 @@ func (a *app) deleteSession(ctx context.Context, s *session, remote bool) error 
 	s.mu.Unlock()
 	a.texts.forget(logPath(a.stateDir, rec.ID))
 	a.usage.fold(rec.ID, spendParent(rec))
-	err = errors.Join(err, a.dropUploads(rec.ID), a.dropHome(rec, p))
+	err = errors.Join(err, a.dropUploads(rec.ID), a.dropHome(rec))
 	a.mu.Lock()
 	delete(a.sessions, rec.ID)
 	delete(a.dropped, rec.ID)
@@ -231,14 +244,11 @@ func (a *app) deleteSession(ctx context.Context, s *session, remote bool) error 
 	return errors.Join(err, a.deleteRefs(refsCtx, rec))
 }
 
-func (a *app) dropHome(rec record, p *agentProc) error {
-	if rec.Agent != qwen.ID {
+func (a *app) dropHome(rec record) error {
+	if rec.Agent != agentQwen || !agentsapi.Valid(rec.ID) {
 		return nil
 	}
-	if p != nil {
-		p.shutdown()
-	}
-	return qwen.RemoveHome(a.stateDir, rec.ID)
+	return os.RemoveAll(filepath.Join(a.stateDir, "qwen-code", "homes", rec.ID))
 }
 
 func (a *app) deleteRefs(ctx context.Context, rec record) error {

@@ -1,6 +1,6 @@
 type RequestId "permission-N or elicitation-N, one for each session": identifier like Text
 
-[partial("sign in again, quizzes and ask docs; a tool call that a gate holds is in Gates")]
+[partial("sign in again and ask docs; a tool call that a gate holds is in Gates")]
 module Requests "what an agent asks while it works: a permission, or a question to the user" in plugins {
   code at "plugins/agents"
   docs at "docs/agents.md"

@@ -39,7 +39,6 @@ const (
 	factoryHome      = "factory"
 	threadBlock      = "[Clubmate factory thread]"
 	landText         = "[Clubmate factory] The final gate passed: run git_test, then git_land into %s."
-	qwenWhy          = "only a child session may run Qwen today"
 	entryElicitation = "elicitation"
 	entryAgent       = "agent"
 	pendingQuestion  = "question"
@@ -73,7 +72,6 @@ var (
 )
 
 var (
-	childOnly    = []string{runtimeQwen}
 	spendChanges = []string{agentsapi.ChangeCreated, agentsapi.ChangeStatus, agentsapi.ChangeDeleted, agentsapi.ChangeUsage}
 	agentStates  = map[string]string{
 		agentSignIn:       runtimeSignIn,
@@ -1177,9 +1175,6 @@ func runtimesOf(reply modelsReply) []RuntimeInfo {
 			case a.State != "" && a.State != agentReady:
 				info.Usable, info.State, info.Why = false, cmp.Or(agentStates[a.State], runtimeReady), cmp.Or(a.Word, a.State)
 			}
-		}
-		if slices.Contains(childOnly, name) {
-			info.Usable, info.State, info.Why = false, runtimeHard, qwenWhy
 		}
 		infos = append(infos, info)
 	}

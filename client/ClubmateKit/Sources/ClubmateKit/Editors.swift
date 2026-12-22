@@ -15,7 +15,6 @@ public struct EditorCommand: Codable, Hashable, Sendable {
 
 public struct EditorState: Codable, Hashable, Sendable {
     public static let neovim = "editor-nvim"
-    public static let vscode = "editor-vscode"
     public static let importCommand = "editor-nvim.import-config"
     public static let importTopic = "editor-nvim.import"
 

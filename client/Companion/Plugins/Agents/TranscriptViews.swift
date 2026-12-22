@@ -129,8 +129,6 @@ struct EntryView: View {
             CompactionView(compaction: compaction)
         case .openItems(let items):
             OpenClosedRow(items: items)
-        case .step(let step):
-            StepHeaderRow(step: step)
         case .askDoc(let doc):
             AskDocEntryView(entry: doc)
         case .offer(let offer):
@@ -1943,13 +1941,10 @@ extension EnvironmentValues {
 
 struct AskedRow: View {
     let question: Elicitation
-    @Environment(\.quizAction) private var quizAction
     @Environment(\.askedDocAction) private var askedDocAction
 
     var body: some View {
-        if let quiz = question.quiz {
-            QuizRecord(quiz: quiz, act: quizAction.map { act in { act(quiz.request, $0) } })
-        } else if let asked = question.askedDoc {
+        if let asked = question.askedDoc {
             AskedDocRecord(asked: asked, act: askedDocAction.map { act in { act(question.id, $0) } })
         } else {
             summary

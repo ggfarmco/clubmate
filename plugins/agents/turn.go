@@ -36,8 +36,6 @@ const (
 	retryFormat   = "[Clubmate] Your previous reply ended with an error (%s). Continue the task from where you stopped."
 	fromFormat    = "[From Clubmate agent session \"%s\" (%s), not from the user]\n\n"
 	fromUnknown   = "[From another agent session, not from the user]\n\n"
-
-	refusedFormat = "[Clubmate] The parent refused this call. That does not end the task: go on another way, and end with the report.\nRefused call: %s"
 )
 
 type runState struct {
@@ -51,7 +49,6 @@ type runState struct {
 	prior           string
 	started         time.Time
 	perms           map[string]*pendingPermission
-	quizzes         map[string]*quizRun
 	calls           []*heldCall
 	refusals        []callRefusal
 	owed            []owedFindings
@@ -495,7 +492,6 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		s.recordLocked(actorClubmate, kindCommits, commitsPayload{Turn: turn, Commits: commits})
 	}
 	s.running = false
-	s.cancelQuizzesLocked()
 	s.followedUpLocked()
 	edited := s.edited
 	var next promptArgs

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -158,6 +157,7 @@ var (
 	anyNumber      = number(func(float64) bool { return true }, "a number")
 	unitNumber     = number(func(n float64) bool { return n >= 0 && n <= 1 }, "a number within 0…1")
 	nonNegative    = number(func(n float64) bool { return n >= 0 }, "a non-negative number")
+	lineNumber     = number(func(n float64) bool { return n >= 1 && n == math.Trunc(n) }, "a line number")
 	positive       = number(func(n float64) bool { return n > 0 }, "a positive number")
 	linesNumber    = number(func(n float64) bool { return n >= minLines && n <= maxLines && n == math.Trunc(n) }, fmt.Sprintf("an integer within %d…%d", minLines, maxLines))
 	textLines      = number(func(n float64) bool { return n >= 1 && n <= maxLines && n == math.Trunc(n) }, fmt.Sprintf("an integer within 1…%d", maxLines))
@@ -363,7 +363,6 @@ var (
 		"form":    {props: map[string]propCheck{"action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys))}, children: anyChildren, interactive: true},
 		"keys":    {required: []string{"keys"}, props: map[string]propCheck{"keys": arrayOf(isString), "pane": isBool, "action": actionCheck, "hints": isString}, children: childRule{min: 1, max: 1}, interactive: true},
 		"surface": {required: []string{"sessionId"}, props: map[string]propCheck{"sessionId": sessionIDCheck}, children: noChildren},
-		"webview": {required: []string{"key", "url"}, props: map[string]propCheck{"key": isString, "url": loopbackURL, "rev": countNumber}, children: noChildren},
 		"header": {
 			required: []string{"title"},
 			props: map[string]propCheck{
@@ -382,7 +381,7 @@ var (
 				"large":   isBool, "keys": isString, "keysShort": isString,
 				"state": objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "text": isString, "tone": oneOf(badgeTones)}),
 			},
-			children: childRule{min: 0, max: 9, only: []string{"button", "textField", "guide.strip", "tabs"}, once: []string{"textField", "guide.strip", "tabs"}},
+			children: childRule{min: 0, max: 9, only: []string{"button", "textField", "tabs"}, once: []string{"textField", "tabs"}},
 		},
 		"empty": {
 			required: []string{"text"},
@@ -446,30 +445,6 @@ var (
 			children:    noChildren,
 			interactive: true,
 		},
-		"request.quiz": {
-			required: []string{"request", "type", "state", "title", "question"},
-			props: map[string]propCheck{
-				"request": isString, "type": oneOf(quizTypes), "state": oneOf(quizStates), "title": isString, "question": isString, "step": isString, "hint": isString, "concept": isString,
-				"excerpt": quizExcerptCheck, "options": arrayOf(quizOptionCheck), "confidence": quizConfidenceCheck, "reveal": quizRevealCheck, "labels": quizLabelsCheck, "dock": isBool, "action": actionCheck,
-			},
-			children:    noChildren,
-			interactive: true,
-		},
-		"guide.step": {
-			required: []string{"step", "label"},
-			props:    map[string]propCheck{"step": isString, "label": isString, "node": isString},
-			children: noChildren,
-		},
-		"guide.steps": {
-			required: []string{"session", "step", "actions"},
-			props: map[string]propCheck{
-				"session": isString, "step": isString, "actions": arrayOf(stepActionCheck), "pressed": oneOf(stepActions), "aside": stepAsideCheck, "action": actionCheck,
-			},
-			children:    noChildren,
-			interactive: true,
-		},
-		"guide.tour":  tourSpec,
-		"guide.strip": tourSpec,
 		"request.land": {
 			required: []string{"request", "title", "name", "options"},
 			props: map[string]propCheck{
@@ -593,7 +568,7 @@ var (
 		},
 		"composer": {
 			props: map[string]propCheck{
-				"placeholder": isString, "hint": isString, "agent": isString, "modes": listOf(optionCheck), "mode": isString, "pickers": listOf(pickerCheck), "chip": listOf(chipPartCheck),
+				"placeholder": isString, "agent": isString, "modes": listOf(optionCheck), "mode": isString, "pickers": listOf(pickerCheck), "chip": listOf(chipPartCheck),
 				"commands": listOf(commandCheck), "attach": listOf(oneOf(attachSources)), "attachments": attachmentsCheck, "running": isBool, "steers": isBool, "docked": isBool, "disabled": isBool, "context": isString, "suggestion": isString, "continue": isString, "sendLabel": isString, "caption": isString,
 				"lead":  objectCheck([]string{"text", "action"}, map[string]propCheck{"text": isString, "action": actionCheck, "help": isString}),
 				"draft": objectCheck([]string{"text", "rev"}, map[string]propCheck{"text": isString, "rev": countNumber}),
@@ -1024,18 +999,6 @@ func sessionIDCheck(_ *validator, v any) error {
 	return nil
 }
 
-func loopbackURL(_ *validator, v any) error {
-	s, ok := v.(string)
-	if !ok {
-		return errors.New("must be a string")
-	}
-	u, err := url.Parse(s)
-	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" {
-		return errors.New("must be an http://127.0.0.1:<port> URL")
-	}
-	return nil
-}
-
 func number(valid func(float64) bool, rule string) propCheck {
 	return func(_ *validator, v any) error {
 		n, ok := v.(float64)
@@ -1261,86 +1224,6 @@ func connectRepoCheck(c *validator, v any) error {
 	return objectCheck([]string{"key", "name"}, map[string]propCheck{
 		"key": isString, "name": isString, "path": isString, "remote": isString, "state": isString, "warn": isBool, "clone": isBool,
 		"reason": isString, "landsBy": isString, "source": isString, "brings": isString, "trust": isString, "folded": isBool,
-	})(c, v)
-}
-
-var (
-	quizTypes    = []string{"line", "range", "value", "text", "choice"}
-	quizStates   = []string{"asking", "sending", "checking", "answered", "skipped", "cancelled"}
-	quizPicks    = []string{"line", "range", "none"}
-	quizVerdicts = []string{"correct", "close", "wrong", "pending"}
-	lineNumber   = number(func(n float64) bool { return n >= 1 && n == math.Trunc(n) }, "a line number")
-)
-
-func quizExcerptCheck(c *validator, v any) error {
-	return objectCheck([]string{"file", "commit", "rows", "pick", "span"}, map[string]propCheck{
-		"file": isString, "span": isString, "commit": isString, "rows": arrayOf(quizRowCheck), "pick": oneOf(quizPicks), "picked": arrayOf(lineNumber), "cursor": lineNumber,
-		"open": objectCheck([]string{"label"}, map[string]propCheck{"label": isString, "shortcut": shortcutCheck}),
-	})(c, v)
-}
-
-func quizRowCheck(c *validator, v any) error {
-	if obj, ok := v.(map[string]any); ok && obj["fold"] != nil {
-		return objectCheck([]string{"fold"}, map[string]propCheck{"fold": isString})(c, v)
-	}
-	return objectCheck([]string{"n", "text"}, map[string]propCheck{"n": lineNumber, "text": isString, "tone": oneOf(badgeTones), "label": isString})(c, v)
-}
-
-func quizOptionCheck(c *validator, v any) error {
-	return objectCheck([]string{"value", "label", "key"}, map[string]propCheck{"value": isString, "label": isString, "key": isString, "on": isBool})(c, v)
-}
-
-func quizConfidenceCheck(c *validator, v any) error {
-	level := objectCheck([]string{"value", "label", "key"}, map[string]propCheck{"value": isString, "label": isString, "key": isString})
-	return objectCheck([]string{"label", "levels", "enabled", "sends", "holdMs"}, map[string]propCheck{
-		"label": isString, "levels": arrayOf(level), "value": isString, "enabled": isBool, "needsRating": isBool, "sends": isBool, "holdMs": nonNegative, "hint": isString,
-	})(c, v)
-}
-
-func quizRevealCheck(c *validator, v any) error {
-	return objectCheck([]string{"verdict", "label", "yours"}, map[string]propCheck{
-		"verdict": oneOf(quizVerdicts), "label": isString, "yours": isString, "confidence": isString, "answer": isString, "why": isString, "ref": isString, "flag": oneOf([]string{"sure_wrong"}), "note": isString,
-	})(c, v)
-}
-
-func quizLabelsCheck(c *validator, v any) error {
-	return objectCheck([]string{"skip", "undo", "sending", "fold", "answerHint", "you", "answer", "allLines", "secondsLeft", "sayIt", "openOnMac", "line", "range"}, map[string]propCheck{
-		"skip": isString, "undo": isString, "sending": isString, "fold": isString, "answerHint": isString, "you": isString, "answer": isString, "allLines": isString, "secondsLeft": isString, "sayIt": isString, "openOnMac": isString, "line": isString, "range": isString,
-	})(c, v)
-}
-
-var (
-	stepActions = []string{"continue", "test_me", "show_me", "go_deeper", "smaller_steps", "end"}
-	tourStates  = []string{"known", "shaky", "missed", "current", "not_yet"}
-	tourOffers  = []string{"ask_again", "go_back"}
-	tourSpec    = spec{
-		required: []string{"session", "title", "step", "of", "stepLabel", "summary", "counts", "concepts", "legend", "shown"},
-		props: map[string]propCheck{
-			"session": isString, "title": isString, "step": nonNegative, "of": nonNegative, "stepLabel": isString, "summary": isString, "current": isString,
-			"counts":   objectCheck([]string{"known", "shaky", "missed", "notYet"}, map[string]propCheck{"known": nonNegative, "shaky": nonNegative, "missed": nonNegative, "notYet": nonNegative}),
-			"concepts": arrayOf(tourConceptCheck), "edges": arrayOf(objectCheck([]string{"from", "to"}, map[string]propCheck{"from": isString, "to": isString, "branch": isBool})),
-			"legend": arrayOf(objectCheck([]string{"state", "label"}, map[string]propCheck{"state": oneOf(tourStates), "label": isString})),
-			"shown":  isBool, "shortcut": shortcutCheck, "action": actionCheck, "end": stepActionCheck,
-		},
-		children:    noChildren,
-		interactive: true,
-	}
-)
-
-func stepActionCheck(c *validator, v any) error {
-	return objectCheck([]string{"id", "label", "enabled"}, map[string]propCheck{"id": oneOf(stepActions), "label": isString, "enabled": isBool, "primary": isBool, "shortcut": shortcutCheck})(c, v)
-}
-
-func stepAsideCheck(c *validator, v any) error {
-	return objectCheck([]string{"step", "title", "open"}, map[string]propCheck{"step": isString, "title": isString, "open": isBool, "session": isString})(c, v)
-}
-
-func tourConceptCheck(c *validator, v any) error {
-	ref := objectCheck([]string{"id", "label"}, map[string]propCheck{"id": isString, "label": isString})
-	offer := objectCheck([]string{"id", "label"}, map[string]propCheck{"id": oneOf(tourOffers), "label": isString})
-	return objectCheck([]string{"id", "label", "state", "stateLabel", "step", "stepLabel", "depth"}, map[string]propCheck{
-		"id": isString, "label": isString, "state": oneOf(tourStates), "stateLabel": isString, "step": nonNegative, "stepLabel": isString, "depth": nonNegative,
-		"note": isString, "links": arrayOf(ref), "offers": arrayOf(offer),
 	})(c, v)
 }
 

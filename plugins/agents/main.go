@@ -240,17 +240,11 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.notes = newNotifier(h, a.stateDir)
 	a.notes.above = a.ancestors
 	a.catalog = newCatalog(a.stateDir)
-	for _, id := range agent.IDs() {
-		if s, ok := agentByID(id).(agent.Starter); ok {
-			s.Start(a.stateDir)
-		}
-	}
 	a.sendHold = envDelay(sendHoldEnv, 0)
 	a.attachHold = envDelay(attachHoldEnv, 0)
 	a.rechecks = recheckDelays(envDelay(recheckEnv, 0))
 	a.trustPoll = envDelay(trustPollEnv, trustPollDefault)
 	a.takeHold = envDelay(takeHoldEnv, 0)
-	quizHold = envDelay(quizHoldEnv, quizHold)
 	askHold = askHoldFromEnv()
 	a.closeGate = os.Getenv(closeGateEnv)
 	a.roundAfter = envDelay(roundResetEnv, roundReset)
@@ -289,6 +283,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		return err
 	}
 	cut := map[*session]string{}
+	var left []*session
 	for _, rec := range recs {
 		if !busy(rec.Status) {
 			rec.Held = nil
@@ -329,6 +324,12 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		waitsAlone := !rec.closed() && len(rec.HereCards) > 0 && a.restoreHere(s)
 		if !rec.AskHoldUntil.IsZero() {
 			a.askRearm(s)
+		}
+		if gone(rec) {
+			if !rec.closed() {
+				left = append(left, s)
+			}
+			continue
 		}
 		if stale || waitsAlone {
 			a.notes.mark(s, changeStatus, true)
@@ -440,7 +441,10 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	go a.roundResetLoop(a.roundAfter)
 	a.settleAllGatedDocs()
 	go a.openAllOnSelect()
-	go a.continueCutOff(cut)
+	go func() {
+		a.closeGone(context.WithoutCancel(ctx), left)
+		a.continueCutOff(cut)
+	}()
 	go a.ensureSelf(context.WithoutCancel(ctx))
 	go a.nightLoop()
 	a.renderAll(ctx)
@@ -797,7 +801,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 			failure.Actions = labelSignIn(failureActions(rec.ID, needsAuth, cannotResume, rec.LimitWait.pausing()), label)
 			info.Failure = &failure
 		}
-		if rec.closed() && rec.HandoffTo == "" {
+		if rec.closed() && rec.HandoffTo == "" && !gone(rec) {
 			a.uiMu.Lock()
 			_, cannotResume := a.recoveryLocked(rec)
 			a.uiMu.Unlock()

@@ -123,7 +123,6 @@ type screen struct {
 	ForkedFrom   string
 	Beside       bool
 	BesideDoc    bool
-	Guide        guideView
 	Suggestion   string
 	NeedsYou     string
 	DiscussBoard string
@@ -198,6 +197,9 @@ func mainView(sc screen) sdui.Node {
 	if sc.Continued != nil {
 		children = append(children, continuedFooter(sid, *sc.Continued, sc.Code != nil))
 		return sdui.VStack(children...)
+	}
+	if rec.closed() && gone(rec) {
+		return sdui.VStack(append(children, sdui.MutedText(goneText(rec)))...)
 	}
 	if rec.closed() {
 		reopen := failureButton(sid, reopenAction(sid, sc.Continue, ownsTask(rec)))
@@ -371,9 +373,6 @@ func header(sc screen) sdui.Node {
 	}
 	if b, ok := contextButton(sc); ok && sc.Code == nil {
 		buttons = append(buttons, b)
-	}
-	if t := sc.Guide.tour; t != nil && sc.Code == nil && !rec.isAside() {
-		buttons = append(buttons, sdui.WithAction(sdui.TourStrip(sid+"/"+stripNode, *t), actTourOffer))
 	}
 	if display == statusReview {
 		buttons = append(buttons, sdui.WithAction(sdui.Button(sid+"/"+reviewedNode, reviewedLabel, "checkmark"), actReviewed))
@@ -613,13 +612,8 @@ func composer(sc screen) sdui.Node {
 	if rec.isAside() || rec.discusses() {
 		modes = nil
 	}
-	placeholder, hint := composerPlaceholder(sc), ""
-	if w, ok := dockedQuiz(sc); ok {
-		placeholder, hint = w.Labels.SayIt, w.Labels.AnswerHint
-	}
 	props := sdui.ComposerProps{
-		Placeholder: placeholder,
-		Hint:        hint,
+		Placeholder: composerPlaceholder(sc),
 		Agent:       agentLabel(rec.Agent),
 		Modes:       modes,
 		Mode:        rec.Mode,
@@ -634,7 +628,7 @@ func composer(sc screen) sdui.Node {
 		Context:     contextLabel,
 		Draft:       composerDraftNode(rec.ComposerDraft),
 		Suggestion:  sc.Suggestion,
-		Continue:    cmp.Or(continueLabel(sc), askContinue(sc)),
+		Continue:    askContinue(sc),
 	}
 	askComposerProps(&props, sc.View.AskComposer)
 	return sdui.Composer(sc.Composer, props)
@@ -798,10 +792,7 @@ func turnActive(rec record) bool {
 }
 
 func agentLabel(id string) string {
-	if ag, ok := agent.Get(id); ok {
-		return ag.Label()
-	}
-	return id
+	return agentByID(id).Label()
 }
 
 func firstCheckpoint(turns []turnInfo) turnInfo {

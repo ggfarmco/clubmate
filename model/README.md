@@ -1,7 +1,7 @@
 # Clubmate in roots
 
 One model of the whole of Clubmate in the [roots](../../roots) language: what each part keeps, what it lets whom do,
-what happens by itself, and what each part leaves out. Read it like code: a module is a file of 100 to 400 lines, seventeen are longer, up to 650.
+what happens by itself, and what each part leaves out. Read it like code: a module is a file of 100 to 400 lines, sixteen are longer, up to 650.
 
 ## Read it
 

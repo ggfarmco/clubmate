@@ -210,7 +210,6 @@
         "disabled",
         "docked",
         "draft",
-        "hint",
         "lead",
         "mode",
         "modes",
@@ -392,126 +391,6 @@
       },
       "interactive": true
     },
-    "guide.step": {
-      "version": 1,
-      "props": [
-        "label",
-        "node",
-        "step"
-      ],
-      "required": [
-        "label",
-        "step"
-      ],
-      "children": {
-        "min": 0,
-        "max": 0
-      },
-      "bind": {
-        "label": "string"
-      }
-    },
-    "guide.steps": {
-      "version": 1,
-      "props": [
-        "action",
-        "actions",
-        "aside",
-        "pressed",
-        "session",
-        "step"
-      ],
-      "required": [
-        "actions",
-        "session",
-        "step"
-      ],
-      "children": {
-        "min": 0,
-        "max": 0
-      },
-      "interactive": true
-    },
-    "guide.strip": {
-      "version": 1,
-      "props": [
-        "action",
-        "concepts",
-        "counts",
-        "current",
-        "edges",
-        "end",
-        "legend",
-        "of",
-        "session",
-        "shortcut",
-        "shown",
-        "step",
-        "stepLabel",
-        "summary",
-        "title"
-      ],
-      "required": [
-        "concepts",
-        "counts",
-        "legend",
-        "of",
-        "session",
-        "shown",
-        "step",
-        "stepLabel",
-        "summary",
-        "title"
-      ],
-      "children": {
-        "min": 0,
-        "max": 0
-      },
-      "interactive": true,
-      "bind": {
-        "title": "string"
-      }
-    },
-    "guide.tour": {
-      "version": 1,
-      "props": [
-        "action",
-        "concepts",
-        "counts",
-        "current",
-        "edges",
-        "end",
-        "legend",
-        "of",
-        "session",
-        "shortcut",
-        "shown",
-        "step",
-        "stepLabel",
-        "summary",
-        "title"
-      ],
-      "required": [
-        "concepts",
-        "counts",
-        "legend",
-        "of",
-        "session",
-        "shown",
-        "step",
-        "stepLabel",
-        "summary",
-        "title"
-      ],
-      "children": {
-        "min": 0,
-        "max": 0
-      },
-      "interactive": true,
-      "bind": {
-        "title": "string"
-      }
-    },
     "header": {
       "version": 1,
       "props": [
@@ -547,12 +426,10 @@
         "only": [
           "button",
           "textField",
-          "guide.strip",
           "tabs"
         ],
         "once": [
           "textField",
-          "guide.strip",
           "tabs"
         ]
       },
@@ -926,41 +803,6 @@
       "bind": {
         "caption": "string",
         "detail": "string",
-        "title": "string"
-      }
-    },
-    "request.quiz": {
-      "version": 1,
-      "props": [
-        "action",
-        "concept",
-        "confidence",
-        "dock",
-        "excerpt",
-        "hint",
-        "labels",
-        "options",
-        "question",
-        "request",
-        "reveal",
-        "state",
-        "step",
-        "title",
-        "type"
-      ],
-      "required": [
-        "question",
-        "request",
-        "state",
-        "title",
-        "type"
-      ],
-      "children": {
-        "min": 0,
-        "max": 0
-      },
-      "interactive": true,
-      "bind": {
         "title": "string"
       }
     },
@@ -1389,22 +1231,6 @@
       "interactive": true,
       "bind": {
         "selected": "string"
-      }
-    },
-    "webview": {
-      "version": 1,
-      "props": [
-        "key",
-        "rev",
-        "url"
-      ],
-      "required": [
-        "key",
-        "url"
-      ],
-      "children": {
-        "min": 0,
-        "max": 0
       }
     }
   },

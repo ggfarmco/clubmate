@@ -1,6 +1,9 @@
 package sdui
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type Node struct {
 	Type     string            `json:"type"`
@@ -402,7 +405,6 @@ type ComposerChipPart struct {
 
 type ComposerProps struct {
 	Placeholder string
-	Hint        string
 	Agent       string
 	Modes       []Option
 	Mode        string
@@ -1151,14 +1153,6 @@ func Surface(sessionID string) Node {
 	return Node{Type: "surface", Props: map[string]any{"sessionId": sessionID}}
 }
 
-func WebView(key, url string, rev int) Node {
-	props := map[string]any{"key": key, "url": url}
-	if rev != 0 {
-		props["rev"] = rev
-	}
-	return Node{Type: "webview", Props: props}
-}
-
 func Empty(text string) Node {
 	return Node{Type: "empty", Props: map[string]any{"text": text}}
 }
@@ -1495,7 +1489,6 @@ func LandRequestCard(id, request string, p LandRequestProps) Node {
 
 func Composer(id string, p ComposerProps) Node {
 	props := withOptional(map[string]any{}, "placeholder", p.Placeholder)
-	props = withOptional(props, "hint", p.Hint)
 	props = withOptional(props, "agent", p.Agent)
 	props = withOptional(props, "mode", p.Mode)
 	if len(p.Modes) > 0 {
@@ -1701,6 +1694,18 @@ type ToolOfferProps struct {
 
 func ToolOffer(id string, p ToolOfferProps) Node {
 	return Node{Type: "toolOffer", ID: id, Props: propsOf(p)}
+}
+
+func propsOf(p any) map[string]any {
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return nil
+	}
+	var props map[string]any
+	if err := json.Unmarshal(raw, &props); err != nil {
+		return nil
+	}
+	return props
 }
 
 func Offer(id, text, icon string, actions ...Node) Node {

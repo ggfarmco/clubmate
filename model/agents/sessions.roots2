@@ -2,11 +2,12 @@
 [partial("a night session, a service session of the voice assistant and a gate reviewer beyond their flags")]
 [partial("asides are in Asides, turns in Turns, handoff, export and archive in Endings, what the user picks"
     "in SessionPicks")]
+[partial("a session of an agent that Clubmate no longer has: it is closed at the start and only read")]
 module Agents "the agent sessions: how one starts, what it is, what it waits for" in plugins {
   code at "plugins/agents"
   docs at "docs/agents.md"
 
-  value AgentKind: claude | codex | qwen
+  value AgentKind: claude | codex
   value SessionState: idle | running | waiting | done | failed | closed
   value SessionKind: plain | aside | night | reviewer | voice
   value Finish: ask | merge
@@ -140,7 +141,6 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
     let starter = first(o in Session: o.id = by and o.workspace = workspace)
     let child = starter != none and starter.kind not in (night, voice) and card = none
     let chosen = if agent != none then agent else if starter != none then starter.agent else claude
-    reject agent_only if chosen = qwen and starter = none
     ask Repo.place(workspace, chosen, if child then by else none, worktree, branch) {
       in(folder) goes on
       no_folder { reject no_folder }; not_git { reject not_git }

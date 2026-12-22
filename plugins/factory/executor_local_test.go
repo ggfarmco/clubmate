@@ -458,7 +458,7 @@ func TestCodexStepReachesTheFactoryTools(t *testing.T) {
 	assert.Equal(t, "fs_codex", got)
 }
 
-func TestRuntimesListClaudeAndCodexAndHoldQwen(t *testing.T) {
+func TestRuntimesListClaudeAndCodex(t *testing.T) {
 	h := newFakeAgentsHost()
 	h.models = map[string]any{"agents": []map[string]any{
 		{"agent": "claude", "state": "ready", "default": "opus", "models": []map[string]string{{"value": "opus"}, {"value": "sonnet"}}, "efforts": []map[string]string{{"value": "low"}, {"value": "high"}}},
@@ -476,7 +476,6 @@ func TestRuntimesListClaudeAndCodexAndHoldQwen(t *testing.T) {
 	infos := byName(e.Runtimes(t.Context(), execWS, ""))
 	assert.Equal(t, RuntimeInfo{Name: "claude", Models: []string{"opus", "sonnet"}, Efforts: []string{"low", "high"}, Default: "opus", Usable: true, State: runtimeReady}, infos["claude"])
 	assert.True(t, infos["codex"].Usable)
-	assert.Equal(t, RuntimeInfo{Name: "qwen", State: runtimeHard, Why: "only a child session may run Qwen today"}, infos["qwen"])
 	assert.Len(t, h.called(cmdid.AgentsModels), 1)
 	e.Runtimes(t.Context(), execWS, "")
 	assert.Len(t, h.called(cmdid.AgentsModels), 1)

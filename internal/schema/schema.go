@@ -25,6 +25,8 @@ type Prop struct {
 	AgentHidden bool            `json:"agentHidden,omitempty"`
 }
 
+const refusedRunes = 60
+
 var scalars = []string{"string", "integer", "number", "boolean"}
 
 func Check(o *Object) error {
@@ -197,9 +199,19 @@ func (p Prop) validate(path string, raw json.RawMessage) error {
 	}
 	if len(p.Enum) > 0 && !slices.Contains(p.Enum, v) {
 		enum, _ := json.Marshal(p.Enum)
-		return fmt.Errorf("%s: want one of %s", path, enum)
+		return fmt.Errorf("%s: want one of %s, got %s", path, enum, refused(v))
 	}
 	return nil
+}
+
+func refused(v any) []byte {
+	if s, ok := v.(string); ok {
+		if r := []rune(s); len(r) > refusedRunes {
+			v = string(r[:refusedRunes]) + "…"
+		}
+	}
+	raw, _ := json.Marshal(v)
+	return raw
 }
 
 func decode(typ string, raw json.RawMessage) (any, bool) {

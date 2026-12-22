@@ -94,7 +94,6 @@ struct SessionHeaderRow: View {
                 HeaderPillView(node: pill.node)
             }
             if fold.badges { badges(all: fold.allBadges) }
-            strip
             ContextRing(node: node, percent: fold.percent, shown: $detailsShown)
             let shown = Array(tagActions.prefix(fold.inline))
             let more = Array(tagActions.dropFirst(fold.inline)) + forcedMore
@@ -162,7 +161,6 @@ struct SessionHeaderRow: View {
 
     @ViewBuilder
     private func trailing(_ fold: Fold) -> some View {
-        strip
         if let docs = node.headerDocs, !docs.items.isEmpty {
             LaterDocsChip(docs: docs)
         }
@@ -188,15 +186,6 @@ struct SessionHeaderRow: View {
         }
         if let corner = node.headerCorner {
             SDUINodeView(node: corner.node)
-                .equatable()
-                .fixedSize()
-        }
-    }
-
-    @ViewBuilder
-    private var strip: some View {
-        if let strip = node.headerStrip {
-            SDUINodeView(node: strip.node)
                 .equatable()
                 .fixedSize()
         }

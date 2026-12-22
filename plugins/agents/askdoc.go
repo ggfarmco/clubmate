@@ -726,7 +726,7 @@ func (s *session) cardChain() bool {
 	s.loadLocked()
 	var now, before int
 	for _, en := range s.entries {
-		if en.Kind != entryElicitation || en.Elicitation == nil || en.Elicitation.Quiz != nil {
+		if en.Kind != entryElicitation || en.Elicitation == nil {
 			continue
 		}
 		switch en.Turn {

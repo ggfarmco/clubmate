@@ -2,6 +2,7 @@ package schema_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -33,7 +34,8 @@ func TestSchemaValidate(t *testing.T) {
 		{name: "null args", schema: s, raw: `null`, err: "args.path: required"},
 		{name: "wrong type", schema: s, raw: `{"path":"/a","line":"3"}`, err: "args.line: want integer"},
 		{name: "fraction is not integer", schema: s, raw: `{"path":"/a","line":1.5}`, err: "args.line: want integer"},
-		{name: "enum mismatch", schema: s, raw: `{"path":"/a","side":"up"}`, err: `args.side: want one of ["left","right"]`},
+		{name: "enum mismatch", schema: s, raw: `{"path":"/a","side":"up"}`, err: `args.side: want one of ["left","right"], got "up"`},
+		{name: "long enum value is cut", schema: s, raw: `{"path":"/a","side":"` + strings.Repeat("я", 61) + `"}`, err: `args.side: want one of ["left","right"], got "` + strings.Repeat("я", 60) + `…"`},
 		{name: "array items typed", schema: s, raw: `{"path":"/a","paths":["x",1]}`, err: "args.paths[1]: want string"},
 		{name: "not an object", schema: s, raw: `[1]`, err: "args: want object"},
 		{name: "object item typed", schema: s, raw: `{"path":"/a","items":[{"path":"/b","line":"2"}]}`, err: "args.items[0].line: want integer"},

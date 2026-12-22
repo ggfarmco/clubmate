@@ -9,18 +9,13 @@ import (
 
 	"clubmate/internal/kv"
 	"clubmate/internal/rpc"
-	"clubmate/pkg/cmdid"
 )
 
 const (
 	prefsNamespace = "core"
 	enabledPrefix  = "plugin.enabled."
 	defaultPrefix  = "capability.default."
-	editorMigrated = "migrated.editor-vscode"
 	nvimPlugin     = "editor-nvim"
-	vscodePlugin   = "editor-vscode"
-	settingsKey    = "settings"
-	vscodePortKey  = "vscode.port"
 )
 
 type Control struct {
@@ -33,9 +28,6 @@ type Control struct {
 
 func NewControl(ctx context.Context, store *kv.Store, manifests []Manifest) (*Control, error) {
 	c := &Control{store: store, enabled: map[string]bool{}}
-	if err := c.migrateEditor(ctx); err != nil {
-		return nil, err
-	}
 	for _, m := range manifests {
 		on, err := c.loadEnabled(ctx, m)
 		if err != nil {
@@ -110,51 +102,6 @@ func (c *Control) loadEnabled(ctx context.Context, m Manifest) (bool, error) {
 		return false, fmt.Errorf("load enabled %s: %w", m.ID, err)
 	}
 	return on, nil
-}
-
-func (c *Control) migrateEditor(ctx context.Context) error {
-	var done bool
-	if _, err := c.get(ctx, prefsNamespace, editorMigrated, &done); err != nil || done {
-		return err
-	}
-	var old struct {
-		Editor         string `json:"editor"`
-		VSCodeAccepted bool   `json:"vscodeAccepted"`
-	}
-	if _, err := c.get(ctx, nvimPlugin, settingsKey, &old); err != nil {
-		return fmt.Errorf("migrate editor: %w", err)
-	}
-	if old.Editor == "vscode" {
-		if err := c.set(ctx, prefsNamespace, enabledPrefix+vscodePlugin, true); err != nil {
-			return err
-		}
-		if err := c.set(ctx, prefsNamespace, defaultPrefix+cmdid.EditorOpen, vscodePlugin); err != nil {
-			return err
-		}
-	}
-	if old.VSCodeAccepted {
-		if err := c.copyMissing(ctx, vscodePlugin, settingsKey, json.RawMessage(`{"accepted":true}`)); err != nil {
-			return err
-		}
-	}
-	port, ok, err := c.store.Get(ctx, nvimPlugin, vscodePortKey)
-	if err != nil {
-		return err
-	}
-	if ok {
-		if err := c.copyMissing(ctx, vscodePlugin, vscodePortKey, port); err != nil {
-			return err
-		}
-	}
-	return c.set(ctx, prefsNamespace, editorMigrated, true)
-}
-
-func (c *Control) copyMissing(ctx context.Context, namespace, key string, value json.RawMessage) error {
-	_, exists, err := c.store.Get(ctx, namespace, key)
-	if err != nil || exists {
-		return err
-	}
-	return c.store.Set(ctx, namespace, key, value)
 }
 
 func (c *Control) get(ctx context.Context, namespace, key string, v any) (bool, error) {

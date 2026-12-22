@@ -26,6 +26,19 @@ final class SessionScreenTests: XCTestCase {
         XCTAssertEqual(request.toolCall.intent, "Run the shop tests")
     }
 
+    func testPendingElicitationOfAnUnknownModeIsAnsweredOnTheMac() throws {
+        func screen(_ mode: String, pending: String) throws -> SessionScreen {
+            let entry = #"{"kind":"elicitation","id":"elicitation-1","turn":1,"elicitation":{"mode":"\#(mode)","message":"Which line locks?","needsAnswer":true,"fields":[]}}"#
+            let session = #"{"id":"s","title":"t","status":"waiting","pending":[\#(pending)]}"#
+            return SessionScreen(entries: [try JSONDecoder.clubmate.decode(TranscriptEntry.self, from: Data(entry.utf8))], session: try JSONDecoder.clubmate.decode(AgentSession.self, from: Data(session.utf8)))
+        }
+        guard case .onMac("Which line locks?") = try screen("quiz", pending: #""elicitation-1""#).dock else { return XCTFail("the dock shows a form") }
+        for mode in ["", "form", "url"] {
+            guard case .elicitation = try screen(mode, pending: #""elicitation-1""#).dock else { return XCTFail("mode \(mode)") }
+        }
+        guard case .asked = try screen("quiz", pending: "").rows.first else { return XCTFail("an answered question left the transcript") }
+    }
+
     func testAnAgreementIsOfferedAfterRequestsAndInsteadOfAGuessedQuestion() throws {
         let transcript = try JSONDecoder.clubmate.decode(AgentTranscript.self, from: fixture("agents-transcript"))
         func session(_ fields: String, status: String = "idle") throws -> AgentSession {

@@ -1,10 +1,7 @@
 package plugin_test
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -12,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/kv"
 	"clubmate/internal/plugin"
 	"clubmate/internal/rpc"
 	internalsdui "clubmate/internal/sdui"
@@ -86,27 +82,23 @@ func TestDisabledPluginIsHiddenUntilEnabled(t *testing.T) {
 	assert.False(t, reloaded.StartEnabled(manifests[1]))
 }
 
-func TestControlMigratesVSCodeChoice(t *testing.T) {
-	store, err := kv.Open(filepath.Join(t.TempDir(), "plugins.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	ctx := context.Background()
-	require.NoError(t, store.Set(ctx, "editor-nvim", "settings", json.RawMessage(`{"editor":"vscode","vscodeAccepted":true}`)))
-	require.NoError(t, store.Set(ctx, "editor-nvim", "vscode.port", json.RawMessage(`41234`)))
-	off := false
-	vscode := plugin.Manifest{ID: "editor-vscode", EnabledByDefault: &off}
+func TestEditorStateFollowsNeovimOnly(t *testing.T) {
+	h := testutil.NewHarness(t)
+	h.Start(t, testutil.EchoPluginDirAs(t, `{"id":"editor-nvim","name":"Neovim","version":"0.1.0","protocol":1,"command":["echo"],"enabledByDefault":false}`))
+	c := h.Client(t)
+	state := func() rpc.EditorState {
+		var out rpc.EditorState
+		require.NoError(t, c.Call(t.Context(), "editor.state", struct{}{}, &out))
+		return out
+	}
+	settings := rpc.EditorCommand{ID: "settings", Title: "Open Settings › Code and terminal", Detail: "Settings"}
 
-	control, err := plugin.NewControl(ctx, store, []plugin.Manifest{vscode})
-	require.NoError(t, err)
+	off := state()
+	assert.Equal(t, []any{[]string{}, "hidden", "Neovim is off: no editor page. Full diff and Open in editor are hidden; edit cards keep their inline diff."}, []any{off.Enabled, off.Review, off.Caption})
+	assert.Equal(t, []rpc.EditorCommand{{ID: "nvim-on", Title: "Turn on Neovim", Detail: "Editors"}, settings}, off.Commands)
 
-	assert.True(t, control.StartEnabled(vscode))
-	def, _, err := store.Get(ctx, "core", "capability.default.editor.open")
-	require.NoError(t, err)
-	assert.JSONEq(t, `"editor-vscode"`, string(def))
-	accepted, _, err := store.Get(ctx, "editor-vscode", "settings")
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"accepted":true}`, string(accepted))
-	port, _, err := store.Get(ctx, "editor-vscode", "vscode.port")
-	require.NoError(t, err)
-	assert.JSONEq(t, `41234`, string(port))
+	require.NoError(t, c.Call(t.Context(), "plugin.set-enabled", map[string]any{"id": "editor-nvim", "enabled": true}, nil))
+	on := state()
+	assert.Equal(t, []any{[]string{"editor-nvim"}, "diffview"}, []any{on.Enabled, on.Review})
+	assert.Equal(t, []rpc.EditorCommand{{ID: "nvim-off", Title: "Turn off Neovim", Detail: "Editors"}, settings}, on.Commands)
 }

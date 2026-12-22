@@ -39,6 +39,9 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	if s.snapshot().isAside() {
 		return nil, errAsideHandoff
 	}
+	if rec := s.snapshot(); gone(rec) {
+		return nil, errors.New(goneText(rec))
+	}
 	if s.snapshot().discusses() {
 		return nil, errDiscussHandoff
 	}

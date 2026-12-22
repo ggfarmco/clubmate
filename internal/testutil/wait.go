@@ -25,7 +25,7 @@ const (
 func NeedPS(t testing.TB) {
 	t.Helper()
 	if err := exec.Command("/bin/ps", "-p", strconv.Itoa(os.Getpid())).Run(); errors.Is(err, os.ErrPermission) {
-		t.Skip("this sandbox forbids /bin/ps (setuid), as the sandbox of a qwen child does, and this test needs it")
+		t.Skip("this sandbox forbids /bin/ps (setuid), and this test needs it")
 	}
 }
 

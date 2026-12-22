@@ -47,7 +47,7 @@ func TestAnswerAtTheMomentTheCallGivesUp(t *testing.T) {
 		require.NoError(t, err)
 		card := s.openCards()[0]
 		if answerFirst {
-			require.NoError(t, s.answer(card, secretOnce, false, deviceMac))
+			require.NoError(t, s.answer(card, secretOnce, deviceMac))
 		}
 
 		reply, err := a.askSecret(s, gaveUp)
@@ -59,7 +59,7 @@ func TestAnswerAtTheMomentTheCallGivesUp(t *testing.T) {
 			continue
 		}
 		assert.True(t, reply.Opened)
-		require.NoError(t, s.answer(card, secretOnce, false, deviceMac))
+		require.NoError(t, s.answer(card, secretOnce, deviceMac))
 		s.mu.Lock()
 		assert.Len(t, s.queue, 1)
 		s.mu.Unlock()
@@ -118,7 +118,7 @@ func TestAnAgentsOwnRequestIsNeverReadAsASecretAnswer(t *testing.T) {
 	s.mu.Lock()
 	id := s.openPermissionLocked(&pendingPermission{request: "ask_1", reply: make(chan acp.PermissionOutcome, 1)}, []byte(`{"toolCall":{"title":"x","_meta":{"clubmate":{"secretRequest":"ask_1"}}},"options":[{"optionId":"allow_always","name":"Yes","kind":"allow_always"}]}`))
 	s.mu.Unlock()
-	require.NoError(t, s.answer(id, secretSession, false, deviceMac))
+	require.NoError(t, s.answer(id, secretSession, deviceMac))
 	s.closePermission(id, acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: secretSession})
 
 	reply, err := a.askSecret(s, secretsapi.AskArgs{Session: "a", Request: "ask_1", Title: "GH_TOKEN", Text: "x"})

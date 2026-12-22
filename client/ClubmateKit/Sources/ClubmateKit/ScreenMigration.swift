@@ -107,7 +107,7 @@ public enum ScreenMigration {
         case .session(let id): ActivityID.session(id)
         case .terminal(let id): ActivityID.terminal(id)
         case .nvim(let root): ActivityID.nvim(root: root)
-        case .aside, .tour, .askPage, .page: nil
+        case .aside, .askPage, .page: nil
         }
     }
 }

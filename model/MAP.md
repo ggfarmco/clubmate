@@ -31,10 +31,10 @@
 | [Requests](agents/requests.roots2) | what an agent asks while it works: a permission, or a question to the user | 1 | 7 | Agents (answered, facts, must_be_below, waiting); SecretCards (answered, went); Turns (users_now, waits) | `Agents.agents.changed` | — |
 | [Limits](agents/limits.roots2) | the usage limits of the providers, waiting for a reset, and work at night | 4 | 9 | Agents (facts); Cron (add, delete); Turns (tell) | — | — |
 | [Hub](agents/hub.roots2) | one conversation of the agents that work side by side | 5 | 8 | Turns (pass_on) | — | — |
-| [Asides](agents/asides.roots2) | a side question about a session, answered apart from it | 2 | 7 | Agents (delete, may_prompt); AskDocs (ask_doc_event); Turns (pass_on) | `Agents.agents.changed` | — |
-| [OpenItems](agents/open_items.roots2) | what an agent leaves for the user: open items and offers | 2 | 15 | Agents (card_waits, facts); Backlog (add); SecretStore (request_open); Turns (pass_on) | `Agents.agents.changed`, `Turns.agents.turn` | — |
+| [Asides](agents/asides.roots2) | a side question about a session, answered apart from it | 2 | 6 | Agents (delete, may_prompt); AskDocs (ask_doc_event); Turns (pass_on) | `Agents.agents.changed` | — |
+| [OpenItems](agents/open_items.roots2) | what an agent leaves for the user: open items and offers | 2 | 14 | Agents (card_waits, facts); Backlog (add); SecretStore (request_open); Turns (pass_on) | `Agents.agents.changed`, `Turns.agents.turn` | — |
 | [SecretCards](agents/secret_cards.roots2) | the agents' part of a secret: who a session is, and the card that asks the user | 2 | 7 | Agents (facts); Requests (asked, withdrawn); SecretAudit (leak_seen); SecretStore (mask_values); Turns (pass_on) | `SecretStore.secrets.changed`, `SecretStore.secrets.ready` | `agents.secret_answer` |
-| [AskDocs](agents/ask_docs.roots2) | documents an agent shows: questions with evidence, quizzes, guides | 5 | 12 | Agents (card_waits, facts); Asides (on_step); Docs (open); Turns (pass_on) | `Agents.agents.changed`, `Docs.docs.opened`, `Turns.agents.turn` | — |
+| [AskDocs](agents/ask_docs.roots2) | documents an agent shows: pages, also with questions and their evidence | 3 | 7 | Agents (card_waits, facts); Docs (open); Turns (pass_on) | `Agents.agents.changed`, `Docs.docs.opened` | — |
 | [Tasks](agents/tasks.roots2) | one change over several repositories, and the repositories of a workspace | 4 | 11 | Agents (card_waits, facts); Turns (pass_on, tell); Workspaces (add_folder, get, remove_folder) | `Agents.agents.changed`, `Agents.agents.session_started` | — |
 | [Gates](agents/gates.roots2) | reviews that must pass before a turn is done or a change lands | 3 | 15 | Agents (card_waits, facts, unreview); Landing (gate_deleted); Turns (cancel, released, tell) | `Agents.agents.changed` | — |
 | [Landing](agents/landing.roots2) | how a change of an agent lands: the gate, the queue, the answer of the user | 5 | 13 | Agents (card_waits, facts); Gates (for_landing, gate_answer, note, verdict); Tasks (land_answered); Turns (tell); Worktrees (worktree_base) | `Agents.agents.changed` | `agents.landed` |
@@ -158,23 +158,11 @@
 |---|---|---|---|---|---|---|
 | [ProcessList](plugins/processes.roots2) | the process tree of a workspace, and how the user kills what is left over | 1 | 4 | Processes (kill, tree) | `Workspaces.workspace.deleted` | `processes.killed` |
 
-## plugin LazygitPlugin
-
-| Module | What it is | Classes | Actions | Asks | Listens to | Emits |
-|---|---|---|---|---|---|---|
-| [Lazygit](plugins/lazygit.roots2) | lazygit in a terminal, one for each worktree; off until the user turns it on | 2 | 3 | Sessions (create, kill) | `Sessions.session.exited`, `Ui.ui.opened`, `Ui.ui.screen`, `Workspaces.workspace.deleted`, `Workspaces.workspace.updated` | — |
-
 ## plugin EditorNvimPlugin
 
 | Module | What it is | Classes | Actions | Asks | Listens to | Emits |
 |---|---|---|---|---|---|---|
 | [Nvim](plugins/editor_nvim.roots2) | Neovim as the editor of a workspace: one per worktree, started only when needed | 2 | 21 | OpenItems (offer); Sessions (create, kill); Threads (review_send); Turns (send_review) | `Sessions.session.exited`, `Workspaces.workspace.deleted` | `editor_nvim.closed`, `editor_nvim.instances`, `editor_nvim.review` |
-
-## plugin EditorVscodePlugin
-
-| Module | What it is | Classes | Actions | Asks | Listens to | Emits |
-|---|---|---|---|---|---|---|
-| [Vscode](plugins/editor_vscode.roots2) | VS Code as the editor of a workspace: one local server, a web page per root | 4 | 10 | OpenItems (offer); Terminals (new) | `Ui.ui.opened`, `Workspaces.workspace.deleted` | — |
 
 ## app MacApp: Clubmate.app
 

@@ -1006,7 +1006,7 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 		confirm = fmt.Sprintf(deleteTree, descendants)
 	}
 	var menu []sdui.MenuEntry
-	if !turnActive(rec) && rec.HandoffTo == "" {
+	if !turnActive(rec) && rec.HandoffTo == "" && !gone(rec) {
 		menu = append(menu, sdui.MenuEntry{Action: actHandoff, Label: "Hand Off to New Session"})
 	}
 	for _, n := range notifyMenu {

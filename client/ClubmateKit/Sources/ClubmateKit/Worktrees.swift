@@ -84,8 +84,8 @@ public final class WorktreeModel {
     public static let codeRootCommand = "editor.code-root"
     public static let changedTopic = "git.changed"
     public static let outcomeTopic = "git.outcome"
-    static let rootTopics = ["editor-nvim.root", "editor-vscode.root"]
-    static let topics = (["git.*"] + rootTopics).joined(separator: ",")
+    static let rootTopic = "editor-nvim.root"
+    static let topics = "git.*," + rootTopic
     static let source = "plugin:git"
     static let maxBranchRows = 200
     public static let defaultRetryDelays: [Duration] = [.milliseconds(250), .milliseconds(500), .seconds(1), .seconds(2), .seconds(4)]
@@ -269,7 +269,7 @@ public final class WorktreeModel {
 
     public static func follow(_ client: CoreClient, received: @escaping @MainActor (BusEvent) async -> Void) async {
         guard let events = try? await client.busEvents(pattern: topics) else { return }
-        for await event in events where !event.workspace.isEmpty && ([changedTopic, outcomeTopic] + rootTopics).contains(event.topic) {
+        for await event in events where !event.workspace.isEmpty && [changedTopic, outcomeTopic, rootTopic].contains(event.topic) {
             await received(event)
         }
     }

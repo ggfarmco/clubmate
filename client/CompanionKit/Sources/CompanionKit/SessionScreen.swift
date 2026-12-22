@@ -171,7 +171,6 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
 public enum SessionDock: Sendable, Equatable {
     case permission(PermissionRequest, more: Int)
     case elicitation(Elicitation)
-    case quiz(Quiz)
     case question(String)
     case onMac(String)
     case connect(ConnectCard)
@@ -192,7 +191,6 @@ public struct AgreedCard: Sendable, Equatable {
 public struct SessionScreen: Sendable, Equatable {
     public let rows: [TranscriptRow]
     public let dock: SessionDock?
-    public let quizzes: Set<String>
     public let agreed: AgreedCard?
 
     public init(entries: [TranscriptEntry], session: AgentSession?, request: RequestCard? = nil, repos: ReposCard? = nil, askBar: AskBar? = nil, askDock: AskDock? = nil) {
@@ -203,7 +201,7 @@ public struct SessionScreen: Sendable, Equatable {
         var rows: [TranscriptRow] = []
         var waiting: [PermissionRequest] = []
         var questions: [Elicitation] = []
-        var quizzes: [Quiz] = []
+        var unknown: String?
         var opens: [OpenItems] = []
         let calls = Set(entries.compactMap { entry in entry.toolCall.flatMap { $0.hidden ? nil : entry.entryID } })
         var under: [String: [TranscriptEntry]] = [:]
@@ -253,10 +251,12 @@ public struct SessionScreen: Sendable, Equatable {
                     rows.append(.answered(request))
                 }
             case .elicitation(let question):
-                if let quiz = question.quiz {
-                    if quiz.dock { quizzes.append(quiz) } else { rows.append(.asked(question)) }
-                } else if pending.contains(question.id) {
-                    questions.append(question)
+                if pending.contains(question.id) {
+                    if ["", "form", "url"].contains(question.request.mode) {
+                        questions.append(question)
+                    } else {
+                        unknown = unknown ?? question.request.message
+                    }
                 } else {
                     rows.append(.asked(question))
                 }
@@ -273,13 +273,12 @@ public struct SessionScreen: Sendable, Equatable {
             }
         }
         self.rows = rows
-        self.quizzes = Set(quizzes.map(\.request))
         if let first = waiting.first {
             dock = .permission(first, more: waiting.count - 1)
-        } else if let quiz = quizzes.first {
-            dock = .quiz(quiz)
         } else if let question = questions.first {
             dock = .elicitation(question)
+        } else if let unknown {
+            dock = .onMac(unknown)
         } else if case .connect(let card) = request {
             dock = .connect(card)
         } else if case .land(let card) = request {

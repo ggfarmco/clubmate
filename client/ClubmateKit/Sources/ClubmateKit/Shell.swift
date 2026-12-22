@@ -3,7 +3,6 @@ import Foundation
 public enum SplitContent: Codable, Hashable, Sendable {
     case session(String)
     case aside(parent: String)
-    case tour(parent: String)
     case askPage(parent: String)
     case terminal(String)
     case nvim(root: String)
@@ -19,7 +18,7 @@ public enum SplitContent: Codable, Hashable, Sendable {
 
     public var parent: String? {
         switch self {
-        case .aside(let parent), .tour(let parent), .askPage(let parent): parent
+        case .aside(let parent), .askPage(let parent): parent
         default: nil
         }
     }
@@ -28,7 +27,6 @@ public enum SplitContent: Codable, Hashable, Sendable {
         switch self {
         case .session(let id): ShellItem.session(id)
         case .aside(let parent): "aside:\(parent)"
-        case .tour(let parent): "tour:\(parent)"
         case .askPage(let parent): "ask:\(parent)"
         case .terminal(let id): "terminal:\(id)"
         case .nvim(let root): "nvim:\(root)"
@@ -45,7 +43,6 @@ public enum SplitContent: Codable, Hashable, Sendable {
         switch self {
         case .session: "session"
         case .aside: "aside"
-        case .tour: "tour"
         case .askPage: "askPage"
         case .terminal: "terminal"
         case .nvim: "nvim"
@@ -55,7 +52,7 @@ public enum SplitContent: Codable, Hashable, Sendable {
 
     private var id: String {
         switch self {
-        case .session(let id), .aside(let id), .tour(let id), .askPage(let id), .terminal(let id), .nvim(let id), .page(let id): id
+        case .session(let id), .aside(let id), .askPage(let id), .terminal(let id), .nvim(let id), .page(let id): id
         }
     }
 
@@ -65,7 +62,6 @@ public enum SplitContent: Codable, Hashable, Sendable {
         switch try container.decode(String.self, forKey: .kind) {
         case "session": self = .session(id)
         case "aside": self = .aside(parent: id)
-        case "tour": self = .tour(parent: id)
         case "askPage": self = .askPage(parent: id)
         case "terminal": self = .terminal(id)
         case "nvim": self = .nvim(root: id)
@@ -101,10 +97,6 @@ public struct DockState: Codable, Hashable, Sendable {
         let kept = order.filter(known.contains)
         return DockState(order: kept + plugins.filter { !kept.contains($0) }, more: more.intersection(known))
     }
-}
-
-public enum ShellNote {
-    public static let noWorktreeText = "No worktree for this page"
 }
 
 public enum ShellNew: Equatable, Sendable {

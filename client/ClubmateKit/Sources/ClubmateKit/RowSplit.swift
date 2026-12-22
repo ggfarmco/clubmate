@@ -3,7 +3,6 @@ import Foundation
 public enum RowSplit {
     public static let mirrorPrefix = "mirror:"
     public static let worktreePrefix = "wt:"
-    public static let nvimMark = "nvim"
     public static let nvimStartCommand = "editor-nvim.start"
     public static let terminalsMark = "terminals"
 

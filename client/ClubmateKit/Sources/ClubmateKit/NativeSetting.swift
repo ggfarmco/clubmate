@@ -11,7 +11,6 @@ public enum NativeSetting: String, CaseIterable, Sendable {
     case neovimImport
     case terminalConfig
     case ghosttyImport
-    case defaultEditor
     case sidebarSide
     case interfaceFont
     case fallbackFont
@@ -33,7 +32,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         switch self {
         case .name, .colour, .titleBar, .notifications: .thisMac
         case .claudeConnection, .claudeHooks: .agents
-        case .neovim, .neovimImport, .terminalConfig, .ghosttyImport, .defaultEditor: .code
+        case .neovim, .neovimImport, .terminalConfig, .ghosttyImport: .code
         case .sidebarSide, .interfaceFont, .fallbackFont, .terminalsFont, .anotherPlugin, .resetFonts, .spelling: .text
         case .allowDevices, .pairDevice, .pairedDevices, .relay, .relayKey: .phone
         }
@@ -61,7 +60,6 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .neovimImport: "Neovim config"
         case .terminalConfig: "Terminal config file"
         case .ghosttyImport: "Import from Ghostty"
-        case .defaultEditor: "Default editor"
         case .sidebarSide: "Sidebar side"
         case .interfaceFont: "Interface font"
         case .fallbackFont: "Fallback"
@@ -85,7 +83,6 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .neovimImport: "Brings your keys and plugins in. An agent does it in a session you can watch."
         case .terminalConfig: "Clubmate’s own Ghostty config; ~/.config/ghostty is not read."
         case .ghosttyImport: "Copies ~/.config/ghostty/config, except its theme and colours."
-        case .defaultEditor: "Files you open from a chat, a link or the palette open here."
         case .terminalsFont: "Terminals, Neovim, code and diffs."
         case .spelling: "Words autocorrect never replaces. Ignore Spelling in a field’s menu adds a word here."
         case .pairDevice: "Shows a code to scan with Clubmate on your iPhone or iPad."

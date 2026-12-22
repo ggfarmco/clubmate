@@ -505,7 +505,7 @@ func usable(infos []RuntimeInfo, runtime string) (string, bool) {
 	i := slices.IndexFunc(infos, func(r RuntimeInfo) bool { return r.Name == runtime })
 	switch {
 	case i < 0:
-		return "this Mac does not have it", false
+		return whyNoRuntime, false
 	case !infos[i].Usable:
 		return cmp.Or(infos[i].Why, "it is not usable"), false
 	}

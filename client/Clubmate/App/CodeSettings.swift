@@ -28,11 +28,6 @@ struct CodeSettings: View {
                 NativeSettingRow(.ghosttyImport) {
                     SettingsButton(label: GhosttyApp.shared.imported ? "Import Again" : "Import", safe: false, action: importGhostty)
                 }
-                if let editors = plugins.editors {
-                    NativeSettingRow(.defaultEditor) {
-                        SettingsPicker(title: "Default editor", selection: editors.default, options: editors.enabled.map { ($0.plugin, $0.name) }, set: setDefault)
-                    }
-                }
             }
             ForEach(own.filter { $0.declaresSettings && $0.isEnabled }) { PluginSlot(page: .code, plugin: $0, plugins: plugins) }
             SettingsLinks(links: [.setting("textformat", "Terminals font", .terminalsFont), .shortcuts("Neovim shortcuts", matching: "neovim")])
@@ -57,12 +52,6 @@ struct CodeSettings: View {
         Task { [plugins, app, banner] in
             if let error = await plugins.setEnabled(EditorState.neovim, on) { banner?.show(error) }
             await app.editors.load()
-        }
-    }
-
-    private func setDefault(_ plugin: String) {
-        Task { [plugins, banner] in
-            if let error = await plugins.setDefaultEditor(plugin) { banner?.show(error) }
         }
     }
 

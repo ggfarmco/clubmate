@@ -37,9 +37,6 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 	if el == nil {
 		return sdui.Node{}
 	}
-	if el.Quiz != nil {
-		return quizCardNode(sc, en)
-	}
 	if en.AskedDoc != nil && (en.Response != nil || !sc.Pending[en.ID]) {
 		return askedRecordNode(elicitationNode(sc.View.Session.ID, en.ID), en.AskedDoc)
 	}
@@ -86,7 +83,7 @@ func onCardText(l elicitLabels, agent string) string {
 
 func asksWithDocs(en *entry) bool {
 	el := en.Elicitation
-	return en.Kind == entryElicitation && el != nil && el.Quiz == nil && el.Mode != acp.ElicitationURL && en.Response == nil
+	return en.Kind == entryElicitation && el != nil && el.Mode != acp.ElicitationURL && en.Response == nil
 }
 
 func askDocButtons(id, open string, docs []sdui.DocCard) []sdui.Node {

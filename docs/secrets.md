@@ -80,7 +80,7 @@ A process that uses a secret shows whose it is with a signed token in `CLUBMATE_
 - A token works only while its caller is open: a closed session, an exited terminal or an ended test run is refused. The plugin keeps the lists of open callers in memory and follows the bus; for a caller it does not know it asks once, for at most 3 s, and no answer is a refusal with "try again".
 - A token stays good over a restart of the plugin and of Clubmate. An open `git_test` run is dropped when git says that it does not go on.
 - A session, a terminal and a plugin never inherit the token of the terminal that Clubmate was started from.
-- A process that starts while the plugin gives no answer (2 s) has no token, so it cannot use a secret until it starts again. A running Codex or Qwen session gets the token at its next turn.
+- A process that starts while the plugin gives no answer (2 s) has no token, so it cannot use a secret until it starts again. A running Codex session gets the token at its next turn.
 
 ## Policy and grants
 
@@ -150,7 +150,6 @@ curl "$CLUBMATE_SECRETS_URL/c/$CLUBMATE_SECRETS_CALLER/GH_TOKEN/repos/o/r/pulls?
 - **Redirects** go to the caller and are not followed. A client that follows one leaves the proxy, so it has no token there.
 - **Compressed replies** are refused with 502, since they cannot be masked. The proxy asks for an uncompressed one. WebSocket and other upgrades are refused.
 - **The port** is stored and taken again at each start, so open sessions keep a working URL. When another program has it, the plugin takes a new one; then a session that is open needs a restart. Until then its caller token goes to the program that has the port now; the token names the session and holds no value, and the program would have to run on this Mac.
-- **In a sandboxed shell (Qwen)** the proxy is the only way to a remote host, with the base URL and the rule of the secret. `cm secrets run` works there only for a program that needs no remote network.
 
 ## Run broker
 
@@ -169,7 +168,6 @@ curl "$CLUBMATE_SECRETS_URL/c/$CLUBMATE_SECRETS_CALLER/GH_TOKEN/repos/o/r/pulls?
 - Only common options work; each other option is refused, since it can send the key to another host or run a local command: `-A`, `-F`, `-S`, `-I`, `-o ProxyCommand`, `git -c`, `--recurse-submodules` and more (lists in `plugins/secrets/sshoptions.go`). The remote shell of rsync must be `ssh` with plain options and no quotes.
 - The run drops the `GIT_*` and `RSYNC_*` variables of the shell, sets `GIT_SSH_COMMAND` and `RSYNC_RSH` to `/usr/bin/ssh` and turns submodule recursion off, so the settings of the repository cannot change the ssh command.
 - The hosts are compared as the command writes them, so an alias of `~/.ssh/config` needs its own entry, and what that file sets for the host still counts. The hooks of the repository run with the key too, and `sftp` is left out, since its commands can start a local shell.
-- In a sandboxed shell (Qwen) it does not work: the sandbox refuses the socket of the agent.
 
 **Files.** The program gets the path of a copy (0600) in a private folder of the temp dir (0700). The copy goes away when the run ends. The plugin stores the path of the folder before it is made, and removes the folder of a run that was killed at its next run or start. A program that goes on in the background loses the file at the end of the run.
 
@@ -179,7 +177,6 @@ curl "$CLUBMATE_SECRETS_URL/c/$CLUBMATE_SECRETS_CALLER/GH_TOKEN/repos/o/r/pulls?
 - Clubmate counts the program as a process of the agent, so it cannot run a command that is only for the user. When Clubmate cannot mark it, it does not start.
 - `output` holds at most 64 KiB, the first and the last half. The program is stopped after `timeout` (1 to 600 s, default 120).
 - The user's Bash rules and the resource slots do not see it. A heavy build uses `cm secrets run` in the shell.
-- A sandboxed session (Qwen) is refused, since the program would run outside the sandbox; it uses `cm secrets run` in its shell.
 
 **Limits.** The program writes to a pipe, not to a terminal, so it may print without colours or ask no questions. In an interactive terminal it stays in the process group of `cm`, so it can read the keyboard and ⌃C reaches it.
 

@@ -38,7 +38,6 @@ type LaunchInput struct {
 	MCP        bool
 	Env        []string
 	SessionEnv map[string]string
-	Model      string
 	Installing func(bool)
 }
 
@@ -46,7 +45,6 @@ type Launch struct {
 	Argv       []string
 	Env        []string
 	Registered bool
-	Release    func()
 }
 
 type Auth struct {
@@ -117,25 +115,7 @@ type Service interface{ Service() }
 
 type Reviewer interface{ Reviewer() }
 
-type AgentOnly interface{ AgentOnly() }
-
-type ModelAtLaunch interface{ ModelAtLaunch() }
-
-type OwnTurns interface{ OwnTurns() (start, end string) }
-
-type Sandboxed interface{ Sandboxed() }
-
-type StopsOnRefusal interface{ StopsOnRefusal() }
-
 type Discusser interface{ DiscussMode() string }
-
-type Availability interface {
-	Unavailable(env []string) string
-}
-
-type Starter interface {
-	Start(stateDir string)
-}
 
 type ModeLabeler interface {
 	ModeLabels() map[string]string

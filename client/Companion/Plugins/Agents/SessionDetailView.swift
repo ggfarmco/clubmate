@@ -18,7 +18,6 @@ struct SessionDetailView: View {
     @State private var attachments: [ComposerAttachment] = []
     @State private var sending = false
     @State private var sent = 0
-    @State private var rateFirst = 0
     @State private var failure: String?
     @State private var answeredElsewhere = 0
     @State private var position = ScrollPosition(edge: .bottom)
@@ -56,13 +55,9 @@ struct SessionDetailView: View {
     @State private var sendingBack: SendBackStart?
     @State private var closeQuestion: String?
     @State private var foldingOpen = false
-    @State private var showingTour = false
-    @State private var stepping: String?
-    @State private var columnWidth = 0.0
     @State private var askToast: String?
 
     private static let pairedWidth = 520.0
-    private static let tourPaneWidth = 960.0
     private static let rowsSpace = "transcript-rows"
 
     private func updateWindow(count: Int, atBottom: Bool) {
@@ -102,19 +97,7 @@ struct SessionDetailView: View {
         let session = store.session(sessionID)
         let transcript = store.transcripts[sessionID]
         let blocked = context.connection.blocked
-        HStack(spacing: 0) {
-            DeferredView { screen }
-            if tourPane, let tour = transcript?.tour {
-                Divider()
-                TourPane(tour: tour, blocked: blocked != nil) { concept, chip in await tourOffer(concept, chip) }
-            }
-        }
-        .onGeometryChange(for: Double.self) { $0.size.width } action: { columnWidth = $0 }
-        .sheet(isPresented: $showingTour) {
-            if let tour = transcript?.tour {
-                TourSheet(tour: tour, blocked: blocked != nil) { concept, chip in await tourOffer(concept, chip) }
-            }
-        }
+        DeferredView { screen }
         .sheet(item: asideSheet, onDismiss: asideSheetDismissed) { item in
             NavigationStack {
                 SessionDetailView(context: context, store: store, sessionID: item.id, role: .asideSheet)
@@ -210,11 +193,11 @@ struct SessionDetailView: View {
         let anchor = growing ?? (drawn < rows.count ? rows[drawn].id : nil)
         let cardTyping = typingInCard(screen)
         let echoes = entries.count { $0.isOutgoing }
-        let keySend: (() -> Void)? = cardTyping ? nil : { if !openNextKey(), !continueStep() { send() } }
+        let keySend: (() -> Void)? = cardTyping ? nil : { if !openNextKey() { send() } }
         let keyStop = stopKey(session)
         let keyPanes = paneKeys(session, hasMessages: !entries.isEmpty, cardTyping: cardTyping)
         let answerDocked = switch screen.dock {
-        case .permission, .docked, .elicitation, .quiz, .connect, .land: true
+        case .permission, .docked, .elicitation, .connect, .land: true
         case .open(let card): !closing && (!folded(card) || store.openDraft(sessionID).unfolded)
         default: false
         }
@@ -260,10 +243,6 @@ struct SessionDetailView: View {
                     if let session, !session.isClosed, !session.docsWaiting.isEmpty, context.connection.supports(DocsCommand.read) {
                         WaitingDocs(cards: session.docsWaiting) { card in openWaiting(card) }
                             .id("docs.waiting")
-                    }
-                    if let steps = transcript?.steps, session?.isClosed != true {
-                        StepControlsRow(steps: steps, wide: stopInHeader, blocked: blocked != nil, busy: stepping) { action in await stepAct(action, steps: steps) }
-                            .id("guide.steps")
                     }
                     if let repos {
                         ReposCardView(card: repos, fold: store.reposFold(sessionID), blocked: blocked) {
@@ -498,16 +477,6 @@ struct SessionDetailView: View {
                                 }
                                 .environment(\.openDoc, docOpener)
                                 .id(question.id)
-                            case .quiz(let quiz):
-                                QuizCard(quiz: quiz, draft: Binding(get: { store.quizDraft(quiz.request) }, set: { store.setQuizDraft($0, request: quiz.request) }), wide: horizontalSizeClass == .regular, blocked: blocked, composerEmpty: draft.isEmpty) { action in
-                                    try await store.quiz(sessionID, request: quiz.request, action)
-                                } words: {
-                                    composerFocused = true
-                                } type: { typed in
-                                    draft += typed
-                                    composerFocused = true
-                                }
-                                .id(quiz.request)
                             case .question(let question):
                                 QuestionCard(question: question, agentName: session.agentName, subagent: session.parentSession != nil)
                             case .onMac(let text):
@@ -574,14 +543,6 @@ struct SessionDetailView: View {
                             keepAside()
                         }
                     }
-                    if case .quiz(let quiz) = screen.dock, let confidence = quiz.confidence, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        QuizRating(label: confidence.label, levels: confidence.levels, value: confidence.sends ? store.quizDraft(quiz.request).rating : confidence.value ?? store.quizDraft(quiz.request).rating, nudge: rateFirst) { value in
-                            var quizDraft = store.quizDraft(quiz.request)
-                            quizDraft.rating = value
-                            store.setQuizDraft(quizDraft, request: quiz.request)
-                            if !confidence.sends { perform { try await store.quiz(sessionID, request: quiz.request, .rate(value)) } }
-                        }
-                    }
                     if let session {
                         composer(session, screen: screen, blocked: blocked, answerDocked: answerDocked, hidden: cardTyping, escape: keyPanes?.escape, go: keyPanes?.go)
                     }
@@ -590,14 +551,10 @@ struct SessionDetailView: View {
                 .animation(.snappy, value: screen.agreed)
                 .animation(.snappy, value: navigation.typing)
                 .animation(.snappy, value: store.openedDocs[sessionID])
-                .onChange(of: screen.quizzes) { before, now in
-                    for left in before.subtracting(now) { store.setQuizDraft(QuizDraft(), request: left) }
-                }
                 .voiceDock()
             }
         }
         .environment(\.asideEntry, asideEntry(session, blocked: blocked))
-        .environment(\.quizAction, blocked == nil ? { request, action in perform { try await store.quiz(sessionID, request: request, action) } } : nil)
         .environment(\.askedDocAction, blocked == nil ? { request, action in perform { try await store.respond(sessionID, request: request, action: action) } } : nil)
         .navigationTitle(session?.displayTitle ?? "Session")
         .toolbarTitleDisplayMode(.inline)
@@ -611,29 +568,14 @@ struct SessionDetailView: View {
                         PadHeader(title: session.displayTitle) {
                             TimelineView(.periodic(from: .now, by: SessionHeader.tick(session))) { timeline in
                                 SessionHeader.subtitle(session, mac: context.model.tag(context.connection.computer.id), mode: true, now: timeline.date)
-                                    + (transcript?.tour.map { Text(" · " + $0.stepLabel).foregroundStyle(Color.captionInk) } ?? Text(""))
                             }
                         }
                     }
                     .sharedBackgroundVisibility(.hidden)
                 } else {
                     ToolbarItem(placement: .principal) {
-                        if let tour = transcript?.tour {
-                            Button { showingTour = true } label: {
-                                SessionHeader(session: session, mac: context.model.tag(context.connection.computer.id), step: tour.stepLabel)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityHint("Shows the reading tour")
-                            .accessibilityIdentifier("guide.header")
-                        } else {
-                            SessionHeader(session: session, mac: context.model.tag(context.connection.computer.id))
-                        }
+                        SessionHeader(session: session, mac: context.model.tag(context.connection.computer.id))
                     }
-                }
-            }
-            if stopInHeader, !tourPane, let tour = transcript?.tour {
-                ToolbarItem(placement: .primaryAction) {
-                    TourStrip(tour: tour, blocked: blocked != nil) { concept, chip in await tourOffer(concept, chip) }
                 }
             }
             if stopInHeader, session?.isTurnActive == true {
@@ -1216,7 +1158,7 @@ struct SessionDetailView: View {
             blocked: answerDocked || !failureButtons.isEmpty || reviewable ? nil : context.connection.queueNote ?? blocked,
             sending: sending,
             wide: stopInHeader,
-            hint: answersGoWith(screen) ? "Your answers go with it" : quizPlaceholder(screen),
+            hint: answersGoWith(screen) ? "Your answers go with it" : nil,
             ask: store.transcripts[sessionID]?.askComposer,
             askChipClose: { request in perform { try await store.askOp(AskDocKey(session: sessionID, request: request), "reopen") } },
             trailing: session.isAside ? "Plan" : nil,
@@ -1482,10 +1424,6 @@ struct SessionDetailView: View {
         }
     }
 
-    private var tourPane: Bool {
-        mode == .plain && stopInHeader && columnWidth >= Self.tourPaneWidth
-    }
-
     private var opensNext: Bool {
         store.session(sessionID).map { $0.isClosed && continued($0)?.session != nil } ?? false
     }
@@ -1496,70 +1434,12 @@ struct SessionDetailView: View {
         return true
     }
 
-    private func continueStep() -> Bool {
-        guard draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, attachments.isEmpty, context.connection.blocked == nil, stepping == nil,
-              let steps = store.transcripts[sessionID]?.steps, let action = steps.actions.first(where: { $0.primary && $0.enabled }) else { return false }
-        Task { await stepAct(action, steps: steps) }
-        return true
-    }
-
-    private func stepAct(_ action: StepControls.Action, steps: StepControls) async {
-        guard stepping == nil else { return }
-        stepping = action.id
-        defer { stepping = nil }
-        if let aside = steps.openAside(action) {
-            store.asidePresentation[sessionID] = .sheet(aside)
-            return
-        }
-        do {
-            if let aside = try await store.stepAct(sessionID, action: action) {
-                store.asidePresentation[sessionID] = .sheet(aside)
-            }
-        } catch {
-            failure = Self.message(error)
-        }
-    }
-
-    private func tourOffer(_ concept: TourMap.Concept, _ chip: TourMap.Chip) async {
-        do {
-            try await store.tourOffer(sessionID, concept: concept.id, offer: chip)
-        } catch {
-            failure = Self.message(error)
-        }
-        showingTour = false
-    }
-
-    private func quizPlaceholder(_ screen: SessionScreen) -> String? {
-        if case .quiz(let quiz) = screen.dock { quiz.labels.sayIt } else { nil }
-    }
-
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let attached = attachments
         guard !text.isEmpty || !attached.isEmpty else { return }
         let typed = draft
         let screen = SessionScreen(entries: store.entries(sessionID), session: store.session(sessionID), request: store.request(sessionID), repos: store.repos(sessionID), askBar: store.transcripts[sessionID]?.askBar, askDock: store.transcripts[sessionID]?.askDock)
-        if case .quiz(let quiz) = screen.dock, attached.isEmpty {
-            let local = store.quizDraft(quiz.request).rating
-            guard quiz.confidence?.needsRating != true || local != nil else {
-                rateFirst += 1
-                return
-            }
-            let rating = local ?? quiz.confidence?.value
-            sending = true
-            draft = ""
-            Task {
-                do {
-                    try await store.quiz(sessionID, request: quiz.request, .send(text: text, confidence: rating))
-                    sent += 1
-                } catch {
-                    if draft.isEmpty { draft = typed }
-                    failure = Self.message(error)
-                }
-                sending = false
-            }
-            return
-        }
         var answering: [OpenItem]?
         if answersGoWith(screen), case .open(let card) = screen.dock { answering = card.items }
         sending = true
@@ -1709,7 +1589,6 @@ private struct WholeWidth: Layout {
 struct SessionHeader: View {
     let session: AgentSession
     var mac: MacTag?
-    var step: String?
 
     var body: some View {
         VStack(spacing: 1) {
@@ -1717,7 +1596,7 @@ struct SessionHeader: View {
                 .font(.headline)
                 .lineLimit(1)
             TimelineView(.periodic(from: .now, by: Self.tick(session))) { timeline in
-                (Self.subtitle(session, mac: mac, now: timeline.date) + (step.map { Text(" · " + $0).foregroundStyle(Color.captionInk) } ?? Text("")))
+                Self.subtitle(session, mac: mac, now: timeline.date)
                     .font(.footnote)
                     .lineLimit(1)
             }

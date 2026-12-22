@@ -1,0 +1,263 @@
+{
+  "session": {
+    "id": "agt_0000000000000001",
+    "workspace": "prj_00000000000000f1",
+    "worktree": "/Users/me/src/shop",
+    "agent": "claude",
+    "agentSessionId": "claude-session-1",
+    "title": "Teach me the limiter",
+    "status": "idle",
+    "mode": "",
+    "turns": 2,
+    "finish": "ask",
+    "handoff": "context",
+    "createdAt": "2026-10-30T09:41:00Z",
+    "updatedAt": "2026-10-30T09:41:00Z",
+    "asks": false
+  },
+  "modes": null,
+  "configOptions": null,
+  "commands": null,
+  "turns": [
+    {
+      "turn": 1,
+      "checkpointSha": "0123456789abcdef0123456789abcdef01234567",
+      "stopReason": "end_turn",
+      "ended": true
+    },
+    {
+      "turn": 2,
+      "checkpointSha": "0123456789abcdef0123456789abcdef01234567",
+      "stopReason": "end_turn",
+      "ended": true
+    }
+  ],
+  "entries": [
+    {
+      "kind": "user",
+      "id": "prompt-1",
+      "turn": 1,
+      "text": "Teach me the limiter",
+      "content": [
+        {
+          "type": "text",
+          "text": "Teach me the limiter"
+        }
+      ],
+      "at": "2026-10-30T09:41:00Z"
+    },
+    {
+      "kind": "agent",
+      "id": "agent-1",
+      "turn": 1,
+      "text": "Teach me the limiter",
+      "at": "2026-10-30T09:41:00Z"
+    },
+    {
+      "kind": "elicitation",
+      "id": "elicitation-2",
+      "turn": 1,
+      "elicitation": {
+        "mode": "form",
+        "message": "Why does the limiter check for less than 1?",
+        "labels": {
+          "other": "Other…",
+          "answer": "Your answer",
+          "send": "Send",
+          "skip": "Skip",
+          "skipHint": "Skip answers “none of these” and ends the turn",
+          "skipHintShort": "Skip ends the turn",
+          "next": "Next",
+          "back": "Back",
+          "skipped": "Skipped",
+          "cancelled": "Cancelled",
+          "answered": "Answered",
+          "open": "Open",
+          "askDoc": "Ask in a doc",
+          "askDocHelp": "Claude asks these {n} again in a doc, with the diff and the numbers.",
+          "askDocHelpOne": "Claude asks this again in a doc, with the diff and the numbers.",
+          "askDocHelpAnswered": "Your answer to {title} goes with it",
+          "askDocHelpAnsweredMany": "Your answers to {title} go with it",
+          "asked": "Asked for a doc",
+          "answersGoOne": "{n} answer goes with it",
+          "answersGoFew": "{n} answers go with it",
+          "answersGoMany": "{n} answers go with it",
+          "writing": "Claude is writing the doc",
+          "noDoc": "No doc came · Claude ended its turn without one",
+          "askAgain": "Ask again",
+          "answerHere": "Answer here",
+          "answeringHere": "Answering here"
+        }
+      },
+      "response": {
+        "action": "accept",
+        "content": {
+          "confidence": "sure",
+          "option": "float"
+        }
+      },
+      "at": "2026-10-30T09:41:00Z",
+      "answeredAt": "2026-10-30T09:41:00Z"
+    },
+    {
+      "kind": "user",
+      "id": "prompt-2",
+      "turn": 2,
+      "text": "Show me: reveal the answer of this step.",
+      "content": [
+        {
+          "type": "text",
+          "text": "Show me: reveal the answer of this step."
+        }
+      ],
+      "at": "2026-10-30T09:41:00Z"
+    },
+    {
+      "kind": "agent",
+      "id": "agent-4",
+      "turn": 2,
+      "text": "Show me: reveal the answer of this step.",
+      "at": "2026-10-30T09:41:00Z"
+    },
+    {
+      "kind": "elicitation",
+      "id": "elicitation-6",
+      "turn": 2,
+      "elicitation": {
+        "mode": "form",
+        "message": "Where does the bucket grow?",
+        "labels": {
+          "other": "Other…",
+          "answer": "Your answer",
+          "send": "Send",
+          "skip": "Skip",
+          "skipHint": "Skip answers “none of these” and ends the turn",
+          "skipHintShort": "Skip ends the turn",
+          "next": "Next",
+          "back": "Back",
+          "skipped": "Skipped",
+          "cancelled": "Cancelled",
+          "answered": "Answered",
+          "open": "Open",
+          "askDoc": "Ask in a doc",
+          "askDocHelp": "Claude asks these {n} again in a doc, with the diff and the numbers.",
+          "askDocHelpOne": "Claude asks this again in a doc, with the diff and the numbers.",
+          "askDocHelpAnswered": "Your answer to {title} goes with it",
+          "askDocHelpAnsweredMany": "Your answers to {title} go with it",
+          "asked": "Asked for a doc",
+          "answersGoOne": "{n} answer goes with it",
+          "answersGoFew": "{n} answers go with it",
+          "answersGoMany": "{n} answers go with it",
+          "writing": "Claude is writing the doc",
+          "noDoc": "No doc came · Claude ended its turn without one",
+          "askAgain": "Ask again",
+          "answerHere": "Answer here",
+          "answeringHere": "Answering here"
+        }
+      },
+      "at": "2026-10-30T09:41:00Z"
+    }
+  ],
+  "cursor": "20:6:epoch:key",
+  "headerRev": "rev",
+  "chip": [
+    {
+      "text": "Claude",
+      "title": "Agent",
+      "help": "Chosen when the session started. Another agent: + ⌄ › New session with (⌃⌘N)"
+    },
+    {
+      "text": "Ask when done",
+      "title": "Finish",
+      "menu": "finish",
+      "help": "What the agent does once the task is done"
+    }
+  ],
+  "pickers": [
+    {
+      "id": "advisor",
+      "title": "Advisor",
+      "help": "Advisor model for new sessions in this worktree",
+      "value": "",
+      "options": [
+        {
+          "value": "",
+          "label": "Default"
+        },
+        {
+          "value": "fable",
+          "label": "Fable"
+        },
+        {
+          "value": "opus",
+          "label": "Opus"
+        },
+        {
+          "value": "sonnet",
+          "label": "Sonnet"
+        }
+      ],
+      "section": "finish"
+    },
+    {
+      "id": "finish",
+      "title": "Finish",
+      "help": "What the agent does once the task is done",
+      "value": "ask",
+      "options": [
+        {
+          "value": "ask",
+          "label": "Ask"
+        },
+        {
+          "value": "merge",
+          "label": "Merge to main"
+        }
+      ],
+      "section": "finish"
+    },
+    {
+      "id": "handoff",
+      "title": "Handoff",
+      "help": "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running, or once its context is over 250k",
+      "value": "context",
+      "options": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "landed",
+          "label": "After landing"
+        },
+        {
+          "value": "context",
+          "label": "Over 250k"
+        },
+        {
+          "value": "either",
+          "label": "Either"
+        }
+      ],
+      "section": "finish"
+    },
+    {
+      "id": "afk",
+      "title": "AFK",
+      "help": "Away mode: the agent works without asking you and reports when done; child sessions follow it",
+      "value": "false",
+      "options": [
+        {
+          "value": "true",
+          "label": "On"
+        },
+        {
+          "value": "false",
+          "label": "Off"
+        }
+      ],
+      "toggle": true,
+      "section": "finish"
+    }
+  ]
+}

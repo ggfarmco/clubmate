@@ -1,11 +1,9 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -13,7 +11,6 @@ import (
 	"time"
 
 	"clubmate/plugins/agents/acp"
-	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -96,7 +93,7 @@ func (s *session) closePermission(id string, out acp.PermissionOutcome) {
 	}
 }
 
-func (s *session) answer(id, option string, byParent bool, device string) error {
+func (s *session) answer(id, option, device string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	perm, ok := s.perms[id]
@@ -104,12 +101,8 @@ func (s *session) answer(id, option string, byParent bool, device string) error 
 		return errUnknownRequest
 	}
 	en := s.entries[s.index[key(entryPermission, id)]]
-	i := slices.IndexFunc(en.Options, func(o acp.PermissionOption) bool { return o.OptionID == option })
-	if i < 0 {
+	if !slices.ContainsFunc(en.Options, func(o acp.PermissionOption) bool { return o.OptionID == option }) {
 		return errUnknownOption
-	}
-	if strings.HasPrefix(en.Options[i].Kind, rejectPrefix) {
-		s.noteRefusalLocked(en, byParent)
 	}
 	if perm.secret != nil {
 		s.answerSecretLocked(perm, option, device)
@@ -120,21 +113,8 @@ func (s *session) answer(id, option string, byParent bool, device string) error 
 	return nil
 }
 
-func (s *session) noteRefusalLocked(en *entry, byParent bool) {
-	s.refused = ""
-	if _, stops := agentOf(s.rec).(agent.StopsOnRefusal); !stops || !byParent {
-		return
-	}
-	_, text := callSummary(en)
-	s.refused = cmp.Or(clipRunes(firstLine(text), summaryRunes), en.ID)
-}
-
 func (s *session) followRefusalLocked(reason string) {
-	switch {
-	case s.refused == "" || len(s.queue) > 0:
-	case !s.rec.discusses():
-		s.enqueueLocked(promptArgs{Text: fmt.Sprintf(refusedFormat, s.refused)})
-	case reason == acp.StopCancelled:
+	if s.refused != "" && len(s.queue) == 0 && reason == acp.StopCancelled {
 		s.enqueueLocked(promptArgs{Text: s.rec.discussNote()})
 	}
 }

@@ -130,10 +130,8 @@ private struct TranscriptRowChrome: ViewModifier {
             .environment(\.treeHold, outer.treeHold)
             .environment(\.railKeys, outer.railKeys)
             .environment(\.filePicker, outer.filePicker)
-            .environment(\.webViewDeck, outer.webViewDeck)
             .environment(\.surfaceDeck, outer.surfaceDeck)
             .environment(\.voice, outer.voice)
-            .environment(\.guidePaneShown, outer.guidePaneShown)
             .environment(\.chatColumnShown, outer.chatColumnShown)
             .environment(\.barNote, outer.barNote)
     }

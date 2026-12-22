@@ -104,7 +104,6 @@ type Lineage struct {
 	Workspace string   `json:"workspace"`
 	Chain     []string `json:"chain"`
 	Job       string   `json:"job,omitempty"`
-	Sandboxed bool     `json:"sandboxed,omitempty"`
 
 	Titles map[string]string `json:"titles,omitempty"`
 }

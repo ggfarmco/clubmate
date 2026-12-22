@@ -205,9 +205,6 @@ func transcript(sc screen) sdui.Node {
 	if card, ok := reposCard(sc); ok {
 		nodes = append(nodes, card)
 	}
-	if p := sc.Guide.steps; p != nil {
-		nodes = append(nodes, sdui.WithAction(sdui.StepControls(sid+"/"+stepsNode, *p), actStepAct))
-	}
 	if v.Session.isAside() && hidden == 0 {
 		nodes = slices.Insert(nodes, 0, forkedBlock(v.Session))
 	}
@@ -332,8 +329,6 @@ func entryShape(sc screen, shown []*entry, i int) (show, tool bool) {
 	case entryAskDoc:
 		_, ok := askEntryNode(sc.View.Session.ID, en.AskDoc)
 		return ok, false
-	case entryStep:
-		return en.Step != nil, false
 	case entryPlan:
 		var p planUpdate
 		return json.Unmarshal(en.Plan, &p) == nil, false
@@ -661,8 +656,6 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 		return askEntryNode(sid, en.AskDoc)
 	case entryOffer:
 		return offerEntryNode(sc, en)
-	case entryStep:
-		return stepEntryNode(sid, en)
 	case entryCompaction:
 		return compactionCard(sid+"/compaction/"+en.ID, en), true
 	case entryNotice:

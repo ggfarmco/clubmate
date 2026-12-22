@@ -25,7 +25,7 @@ public enum PaneKind: String, Codable, Sendable {
     }
 
     private static let decisive: [String: PaneKind] = [
-        "list": .list, "tree": .list, "transcript": .transcript, "table": .table, "surface": .terminal, "webview": .terminal,
+        "list": .list, "tree": .list, "transcript": .transcript, "table": .table, "surface": .terminal,
     ]
     private static let containers: Set<String> = ["stack", "split", "scroll", "tabs", "card"]
 }

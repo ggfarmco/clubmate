@@ -155,7 +155,6 @@ type sessionUI struct {
 	contextReader   *claudectx.Reader
 	contextOff      map[string]string
 
-	tourHidden   bool
 	discussBoard string
 }
 
@@ -542,8 +541,6 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 					aside = mainView(sc)
 					onScreen[id] = a.asideOnScreen(workspaceID)
 				}
-			} else if view := rendered[subject]; view != nil && view.screen.Guide.tour != nil && view.screen.Guide.tour.Shown {
-				aside = sdui.WithAction(sdui.TourMap(view.screen.View.Session.ID+"/"+tourNode, *view.screen.Guide.tour), actTourOffer)
 			}
 		}
 		errs = append(errs, a.push(ctx, p, workspaceID, asideSlot, aside))
@@ -642,7 +639,7 @@ func (a *app) shownSlots(workspaceID string) []string {
 }
 
 var (
-	sessionItems    = []string{contract.ScreenSession, "aside:", "tour:", "ask:"}
+	sessionItems    = []string{contract.ScreenSession, "aside:", "ask:"}
 	asideSplitItems = []string{"aside:", "ask:"}
 )
 
@@ -826,10 +823,6 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	gateReview := a.reviewHead(ctx, v.Session)
 	held := a.heldBlockOf(ctx, v.Session)
 	calls := a.callLives(v.Session)
-	a.uiMu.Lock()
-	tourHidden := st.tourHidden
-	a.uiMu.Unlock()
-	guide := a.guideViewOf(s, tourHidden)
 	sendBack := a.sendBackScreen(workspaceID, s, v)
 	closeAsk := ""
 	if v.Session.isAside() {
@@ -906,7 +899,6 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		Held:         held,
 		Calls:        calls,
 		Slot:         slotOnly(a.slotView(v.Session.ID)),
-		Guide:        guide,
 		SendBack:     sendBack,
 		CloseAsk:     closeAsk,
 		AsideCount:   asideCount,

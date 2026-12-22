@@ -24,12 +24,12 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 | ⌘O | Open Folder… | `ClubmateApp.swift` |
 | ⇧⌘H | Open Home in this window (File › Open Recent, item 1; also the Home row on Welcome and Open Home in ⌘K; ↩ on Welcome no longer opens Home, it opens the row under the cursor, which starts on Open folder…) | `ClubmateApp.swift` |
 | ⇧⌘D | Open Doc…: fuzzy picker over `docs.list` (agent-written docs first), ↩ opens the doc in the popup | `ClubmateApp.swift` |
-| ⌘W | By where the keys are. The chat column (Neovim, Wiki): hides it, as ⌘B. An aside, the Tour or the context beside a session: hides it (⌘] shows an aside again). A terminal: closes it, asking first while it runs a process. A session, an nvim, a page and the sidebar: nothing. A window with no workspace closes; the popup and VS Code have their own rows | `ClubmateApp.swift` (`CloseKeyOwner`), `App/WorkspaceSession.swift` (`closeKey`) |
+| ⌘W | By where the keys are. The chat column (Neovim, Wiki): hides it, as ⌘B. An aside or the context beside a session: hides it (⌘] shows an aside again). A terminal: closes it, asking first while it runs a process. A session, an nvim, a page and the sidebar: nothing. A window with no workspace closes; the popup has its own row | `ClubmateApp.swift` (`CloseKeyOwner`), `App/WorkspaceSession.swift` (`closeKey`) |
 | ⌥⌘⌫ | Ends the thing with the keys; the menu entry is named by kind. Close Session: the agent session with its child sessions (asking first while a turn runs or waits, `agents.busy`); one that never got a prompt is deleted. In the chat column on Neovim the column then shows the session list of the worktree. Quit nvim: stops the nvim on screen (`editor-nvim.close`); with unsaved buffers it asks first: Save All and Quit · Discard · Cancel. Its row goes to "Not started" and the main area shows "nvim is not running · ↩ Start", also after `:qa`; a crash shows "nvim exited · ↩ Restart". Close Terminal: the terminal (asking first while it runs a process). A page has nothing to end (a page with its own session runs its plugin's close). ⌘K has "Quit nvim" and "Close Terminal" for each running one. With focus anywhere in an aside beside its session (its prompt, a message, a card), that aside (Close without sending? when something is unsent) | `ClubmateApp.swift`, `App/WorkspaceSession.swift` (`Ending`), `ClubmateKit/CommandInvocation.swift` (`AgentsSection`) |
 | ⌘K | Command Palette | `ClubmateApp.swift` |
 | ↩ | While a pane with no process has the keys: Start on "nvim is not running", Restart on "nvim exited" and Restart on a terminal's "exited". The button prints ↩ and is filled with the accent while the key works; a click works from anywhere | `Windows/Workspace/TerminalPane.swift` (`PaneStateView`) |
 | ⌘B | Toggle Chat, the chat column at the right, on Neovim (shown at first) and Wiki (per workspace). Showing it puts the keys in it, hiding it gives them back to the main area. On Neovim the column is beside the nvim while the nvim keeps 600 pt (from a 1280 pt window with the sidebar shown, 1016 pt with it hidden); in a narrower window it slides over the nvim, which keeps its size. Nothing on the other screens | `ClubmateApp.swift`, `ClubmateKit/WorkspaceUIStore.swift` (`toggleChat`), `ClubmateKit/ScreenRules.swift` (`column`) |
-| ⌃⌘S | Toggle Sidebar (the tree); a shown or hidden state per plugin: each screen comes back with its sidebar as it was left there (stored per workspace as `sidebarHidden`, a map of plugin id to hidden; the older one flag for the window is read once as the flag of the picked plugin); with the drawer open in a window of 1000 pt or more it docks the drawer; the same as the hide button in the sidebar header and the show button in the top-left corner (the window buttons and this button show there while the pointer is in the corner); the dock row stays on screen in every state (`design/features/dock-hidden/rules.md`); in a window narrower than 1000 pt (`SidebarDrawer.narrowBelow`) the tree is a drawer over the main area instead (closed at first, not stored; ⌃⌘S opens it and focuses the tree, ⌃⌘S, Esc from the tree or the empty search field, opening a row, + New and ⌘J close it; a dock click or ⌘1…⌘9 while it is open switches the screen and leaves it open with the new tree, on the plugin in front it closes it; ⌃⌘S and Esc give the keys back to the pane in front, and below 1000 pt opening a row gives them to the pane it shows; in a wider window with the sidebar hidden, going to the tree or its field by key opens it as a drawer, ⌃⌘S docks it, and a switch to a plugin whose sidebar is shown closes it); it never touches the chat panel (in Wiki it ends the one-time ⌘B hint), and VS Code and lazygit have no sidebar | `ClubmateApp.swift`, `WorkspaceUIStore.swift` |
+| ⌃⌘S | Toggle Sidebar (the tree); a shown or hidden state per plugin: each screen comes back with its sidebar as it was left there (stored per workspace as `sidebarHidden`, a map of plugin id to hidden; the older one flag for the window is read once as the flag of the picked plugin); with the drawer open in a window of 1000 pt or more it docks the drawer; the same as the hide button in the sidebar header and the show button in the top-left corner (the window buttons and this button show there while the pointer is in the corner); the dock row stays on screen in every state (`design/features/dock-hidden/rules.md`); in a window narrower than 1000 pt (`SidebarDrawer.narrowBelow`) the tree is a drawer over the main area instead (closed at first, not stored; ⌃⌘S opens it and focuses the tree, ⌃⌘S, Esc from the tree or the empty search field, opening a row, + New and ⌘J close it; a dock click or ⌘1…⌘9 while it is open switches the screen and leaves it open with the new tree, on the plugin in front it closes it; ⌃⌘S and Esc give the keys back to the pane in front, and below 1000 pt opening a row gives them to the pane it shows; in a wider window with the sidebar hidden, going to the tree or its field by key opens it as a drawer, ⌃⌘S docks it, and a switch to a plugin whose sidebar is shown closes it); it never touches the chat panel (in Wiki it ends the one-time ⌘B hint) | `ClubmateApp.swift`, `WorkspaceUIStore.swift` |
 | ⌘= (⌘+), ⌘-, ⌘0 | Font size up, down, reset where focus is: in a terminal or nvim (or with nothing focused) the terminal font for all terminals; in the agent chat (composer) the chat font, shared by every chat; in another pane (e.g. the Backlog sidebar) that plugin's font, both its sidebar and its main pane. The terminal font is Settings › Text and layout › Terminals font, the chat font and a plugin's font are rows of Plugin fonts on the same page; a plugin follows Interface font until zoomed or set there, ⌘0 puts it back (Every plugin on the interface font › Reset puts them all back); sizes are kept across restarts. While the popup shows a doc and has focus it zooms the doc instead, see below | `ClubmateApp.swift`, `WorkspaceLayout.swift`, `WorkspacePanes.swift` (`ClubmateKit/PaneFocus.swift`, `AppSettings.swift`) |
 | ⌘1…⌘9 | Go to the Nth plugin in the dock order, the plugins in More counted too, so the key does not change with the sidebar's width (by default Agents ⌘1, Factory ⌘2, Neovim ⌘3, Terminals ⌘4, Backlog ⌘5 first; a dock order you saved keeps its keys and gets Factory at its end; Dock menu; the order is the saved dock order, else this default with the other plugins in the old `sectionOrder` order, `WorkspaceUIStore.dockPlugins`; `DockModel`). It switches the whole screen, the sidebar and the main area, and the screen comes back as you left it, with the keys where they were there; on the first visit they are in its tree. While the sidebar is hidden (⌃⌘S) it stays hidden and the keys go to the main area. A dock click does the same, and the dock is on screen also while the sidebar is hidden or a drawer. Hold ⌘ for ½ s to see the digits on the dock slots; a slot's tooltip gives its key (`Windows/Dock.swift`, `Windows/Workspace/KeyHints.swift`). Graphs and Gates are not in the dock: they are docked at the bottom of the Agents sidebar (see § Trees) | `ClubmateApp.swift`, `ClubmateKit/ScreenRules.swift` (`pick`), `ClubmateKit/ShellRules.swift` |
 | ⇧⌘W | Close the window | `ClubmateApp.swift` |
@@ -454,46 +454,11 @@ A pending question (AskUserQuestion or an MCP form) is docked above the composer
 | ⌥1 ⌥2 ⌥3 ⌥4 ⌥5 ⌥6 ⌥7 ⌥8 ⌥9 | Answer with that option (printed on each option row) when the question has a single list of options; the answer is sent at once, with whatever is typed in Other as a note. The key after the last option picks "Other…": it opens the field and sends nothing |
 | ↩ | In a text field of the question (e.g. "Other"): send the form |
 | ⌘↩ | Send the form (printed on Send), also from an empty composer, when something is answered ([Needs an answer](agents.md#needs-an-answer)); until then it does nothing. A composer with text sends its message instead. Not on a card a pick already answers (one question, no Other), and not while a terminal or Neovim has focus |
-| ⌥D | Ask in a doc: the header button of the card (a card of a top-level session with a choice question) ends the card and sends the same questions to Claude as one ask doc ([Question card as a doc](agents.md#question-card-as-a-doc)). Works with no answer, also while the composer has focus (it does not type ∂); the answers given so far go with it. At a narrow card the button shows its glyph only. ⌥D asks in a doc only while a question card waits; Go deeper (⌥D in the guide steps) works only while no question is open |
+| ⌥D | Ask in a doc: the header button of the card (a card of a top-level session with a choice question) ends the card and sends the same questions to Claude as one ask doc ([Question card as a doc](agents.md#question-card-as-a-doc)). Works with no answer, also while the composer has focus (it does not type ∂); the answers given so far go with it. At a narrow card the button shows its glyph only. Only while a question card waits |
 
 The ⌥D row is the card's `headerAction` (`plugins/agents/elicit_view.go`), drawn and keyed by `SDUI/Agents/FormHeaderActionView.swift`.
 
 ⎋ stays Stop the running turn and answers nothing; Skip has no key. With 2+ questions the rows have no keys: click them, or Tab to a row and press Space. Defined by the `choice` option `shortcut` props and Send's `shortcut` in `plugins/agents/elicit_view.go`, ranked in `SDUI/KeyMonitor.swift` (`KeyClaim`).
-
-## Quiz questions (Agents section, guided code reading)
-
-A quiz question ([agents § Quiz questions](agents.md#quiz-questions)) is docked above the composer and takes the keys while it has focus (it takes focus when it comes, unless the composer has text). Same keys on the iPad with a keyboard.
-
-| Keys | Action |
-|---|---|
-| ↑ ↓ | Move the cursor line in the excerpt |
-| ⇧↑ ⇧↓ | Make the pick a range from the cursor (also a drag over the lines) |
-| ↩ | Pick the cursor line or range (also a click); a pick never sends |
-| 1 2 3 | Rate guess · think so · sure. On a line, range or choice question the rating sends after a 2 s hold; on a text or value question it only rates |
-| a b c d | Pick that option of a choice question |
-| ⌘Z | During the 2 s hold: take the answer back to the pick (the card's Undo) |
-| ⌘↩ | In the composer: send the typed words as the answer (needs a rating; with none the focus goes to the chips) |
-| ⌥G | Open in nvim: the excerpt's file at the cursor line. ⌘O stays Open Folder…, and gf needs the transcript's focus, while letters typed on the card go to the composer |
-| ⌥Q | Fold the card to its bar and back |
-
-Other letters typed while the card has focus go to the composer, which is the question's Other. Skip has no key. Defined by the `request.quiz` node in `plugins/agents/quiz_view.go`, handled in `SDUI/Agents/QuizCardView.swift` (iPad: `client/Companion/Plugins/Agents/QuizViews.swift`).
-
-## Guide steps and concept map (Agents section, guided code reading)
-
-The step controls sit under the latest step of a guide session ([agents § Guide steps](agents.md#guide-steps)) and hide while a question is open; a key works only while its control shows and is enabled. Same keys on the iPad with a keyboard.
-
-| Keys | Action |
-|---|---|
-| ⌥T | I know this · test me |
-| ⌥S | Show me |
-| ⌥D | Go deeper: open the step's aside (⌘[ goes back to the session, as in every aside). Works only while no question is open; while a question card waits, ⌥D asks in a doc ([Agent questions](#agent-questions-agents-section-or-wiki-chat-panel)) |
-| ⌥M | Smaller steps |
-| ⌘↩ | Continue, only on a step without a check and only while the composer is empty; with text ⌘↩ sends the message |
-| ⇧⌘M | Show or hide the Tour pane (the concept map, [agents § Concept map](agents.md#concept-map)) |
-| ↑ ↓ | Move the selected concept in the map's tree (pane or popover) |
-| ↩ | Show the selected concept's offers (Ask again, Back to step N) |
-
-Defined by the `guide.steps` and `guide.strip` nodes in `plugins/agents/guide.go` and `view.go`, handled in `SDUI/Agents/GuideViews.swift` (iPhone and iPad: `client/Companion/Plugins/Agents/GuideViews.swift`).
 
 ## Repos card (Agents section)
 
@@ -529,7 +494,7 @@ The page is the shared document web view (`client/ClubmateDocument/Sources/Clubm
 | Keys | Action | Where defined |
 |---|---|---|
 | ⌘[ | Back to the session's transcript (the page's Back to the session; also when an aside is beside the page, whose header then has no ⌘[ of its own) | `plugins/agents/askdoc_page.go` |
-| ⌥Q | On the page: back to the transcript (the second key of the page's Back, button prop `altShortcut`). In the transcript while a doc waits: open the doc (Open on the bar docked above the composer); while a permission, question or quiz card is docked above that bar, the bar has no ⌥Q, so the card keeps it | same |
+| ⌥Q | On the page: back to the transcript (the second key of the page's Back, button prop `altShortcut`). In the transcript while a doc waits: open the doc (Open on the bar docked above the composer); while a permission or question card is docked above that bar, the bar has no ⌥Q, so the card keeps it | same |
 | ↩, ⌘↩ | In the composer while a doc waits and the composer is empty: Send answers (the composer's Continue); with open questions it opens the page at the first open question with "↑ N left" and sends nothing. With text, ↩ and ⌘↩ send it to Claude as a prompt; the doc keeps waiting | `plugins/agents/actions.go`, `askdoc_page.go` |
 | ⌘Z | In the session while the answers are held for 5 s after Send: Undo (the bar above the composer); the doc opens again with every pick, comment and note. While a text field holds text, ⌘Z edits the text and the Undo button still undoes the send | `plugins/agents/askdoc_page.go` (`askDockNode`, button prop `yieldsToText`) |
 | ⌥N | In the session while the held or sent bar shows Next waiting: open that session | same |
@@ -581,7 +546,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 |---|---|
 | ⌥1 ⌥2 ⌥3 | The pending permission card's keys from the agents plugin (`shortcut` in its `card`): ⌥1 Allow once, ⌥2 opens the Always allow confirm sheet (nothing is stored until its Always allow button), ⌥3 Reject; Always reject in ••• has no key |
 | ⌘↩ | Send the composer's message (Session menu) |
-| ⌥D | Ask in a doc: the "Ask in a doc" capsule in the docked question card's header (`elicitation.askDoc`, `TranscriptViews.swift`), also while the composer has focus; the answers picked so far and the composer's text go with it. Only while a question card waits (the guide step's Go deeper keeps ⌥D otherwise); on the iPhone the same action is the round doc button |
+| ⌥D | Ask in a doc: the "Ask in a doc" capsule in the docked question card's header (`elicitation.askDoc`, `TranscriptViews.swift`), also while the composer has focus; the answers picked so far and the composer's text go with it. Only while a question card waits; on the iPhone the same action is the round doc button |
 | ⌥X | On an ask doc page that waits: Not this approach (the "Not this approach… ⌥X" capsule in the detail bar, from the page state's `reject`; `AskDocViews.swift`). On the iPhone it is the first row of ••• and has no key |
 | ⌘Z | In a session while an ask doc's send is held and the composer is empty: Undo (the hold bar's Undo, `askDock` held; `AskDocViews.swift`) |
 | ⌥N | In a session while the held or sent bar shows Next: open that session |
@@ -647,17 +612,6 @@ The picker keys act only while the picker has focus, so they never reach Neovim,
 | N | New session | `plugins/agents/chat_panel.go` |
 | / | Focus the filter field; ⎋ clears it | `SDUI/CollectionViews.swift` |
 | ⌘[ | In the chat after the pick: All sessions, back to the picker | `plugins/agents/chat_panel.go` |
-
-## VS Code (VS Code section)
-
-While a VS Code page (a `webview` node) has focus, these keys go to it instead of the app menu. Every other app menu key stays with Clubmate, as over nvim and terminals; keys the menu doesn't use reach VS Code.
-
-| Keys | Action | Where defined |
-|---|---|---|
-| ⌘W, ⌘N, ⌘O, ⌘P, ⇧⌘P | Go to VS Code (close editor, new file, open, quick open, command palette) | `WebViewHost.swift` (`CodeWebView`) |
-| ⌘K | Stays the Command Palette, so VS Code's ⌘K chords don't work | `ClubmateApp.swift` |
-| ⌘B | Stays Toggle Chat (VS Code has no chat column, so it does nothing), so VS Code's sidebar toggle is shadowed | `ClubmateApp.swift` |
-| ⌘J | Stays Session and Its nvim; use ⌃` for VS Code's panel | `ClubmateApp.swift` |
 
 ## nvim (Clubmate distribution, leader `,`)
 
@@ -741,6 +695,6 @@ Paths are relative to `nvim-distro/`.
 - The status bar does not name the pane or print its keys: "⌘/ keys" at its right opens the card that does. A note ("⎋ left the prompt · ⌘. stops", "No session open · ↩ open · ⌘N new") shows at its left for 4 s.
 - Esc means two things: in Agents it steps out of a pane and ⌘. stops the turn; in the Wiki chat panel Esc still stops the turn. Consider the Agents model there too.
 
-- ⌘W does different things by focus: it hides the chat column and an aside, closes a terminal, a popup and a window without a workspace, goes to VS Code, and does nothing in a session, an nvim, a page and the sidebar
+- ⌘W does different things by focus: it hides the chat column and an aside, closes a terminal, a popup and a window without a workspace, and does nothing in a session, an nvim, a page and the sidebar
 - ↩ and o in a tree differ only on items with children (↩ toggles, o selects). Consider merging them.
 - nvim: `gr` (rename) waits for `timeoutlen` before firing, because nvim 0.12's built-in `grn`/`grr`/`gri`/`gra` start with it.

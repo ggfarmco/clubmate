@@ -12,9 +12,9 @@ import (
 
 func TestOpenOfferOfAnotherEditorMovesToItsPage(t *testing.T) {
 	rec := record{ID: "agt_1", Worktree: "/repo"}
-	card := offerCard{Tool: contract.OfferOpen, args: contract.OfferArgs{Root: "/repo", Path: "/repo/a.go", Section: "editor-vscode", Slot: "editor-vscode.main"}}
+	card := offerCard{Tool: contract.OfferOpen, args: contract.OfferArgs{Root: "/repo", Path: "/repo/a.go", Section: "other-editor", Slot: "other-editor.main"}}
 
-	assert.Equal(t, &offerMove{Kind: movePlace, Section: "editor-vscode", Slot: "editor-vscode.main"}, moveFor(rec, card))
+	assert.Equal(t, &offerMove{Kind: movePlace, Section: "other-editor", Slot: "other-editor.main"}, moveFor(rec, card))
 
 	card.args.Section, card.args.Slot = "", ""
 	assert.Equal(t, &offerMove{Kind: moveScratch, Root: "/repo", Session: "agt_1"}, moveFor(rec, card))

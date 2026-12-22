@@ -655,7 +655,7 @@ func nodeAgent(id string, gate bool) error {
 	}
 	a, ok := agent.Get(id)
 	if !ok {
-		return fmt.Errorf("agent: unknown agent %q, use one of %s", id, strings.Join(agent.IDs(), ", "))
+		return fmt.Errorf("agent: %w", agent.Unknown(id))
 	}
 	if _, reviews := a.(agent.Reviewer); gate && !reviews {
 		return fmt.Errorf("%s can't review a landing yet", a.Label())
