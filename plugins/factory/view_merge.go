@@ -329,10 +329,10 @@ func ruleForm(id string, d mergeDraft, mac bool) sdui.Node {
 		path, hint = sdui.WithError(path, d.PathErr), nil
 	}
 	add := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/add", "Add", ""), actionRuleAdd), sdui.VariantPrimary), "cmd+return"))
-	return sdui.Form(id+"/"+d.ruleField("form"),
+	return sdui.WithAction(sdui.Form(id+"/"+d.ruleField("form"),
 		section(sdui.MutedText("Name"), name),
 		section(append([]sdui.Node{sdui.MutedText("Files it changes (optional)"), path}, hint...)...),
-		sdui.HStack(add, cancelButton(id, mac)))
+		sdui.HStack(add, cancelButton(id, mac))), actionRuleAdd)
 }
 
 func (d mergeDraft) ruleField(name string) string {

@@ -464,7 +464,7 @@ func (a *app) changeForm(id string) sdui.Node {
 	field := sdui.WithLines(sdui.TextField(id+"/form/text", "", "What should change? (optional)"), 4)
 	send := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/send", writerOpenLabel, "bubble.left"), actionChangeSend), sdui.VariantPrimary), "cmd+return"))
 	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
-	return sdui.Form(id+"/form", sdui.StrongText("Change the board"), sdui.MutedText("The Board writer changes the board with you in its session, where you can paste screenshots and pictures. On a live board its change waits for you to switch it on."), field, sdui.HStack(send, cancel))
+	return sdui.WithAction(sdui.Form(id+"/form", sdui.StrongText("Change the board"), sdui.MutedText("The Board writer changes the board with you in its session, where you can paste screenshots and pictures. On a live board its change waits for you to switch it on."), field, sdui.HStack(send, cancel)), actionChangeSend)
 }
 
 func (a *app) newBoardView(ws, id string) sdui.Node {
@@ -474,7 +474,7 @@ func (a *app) newBoardView(ws, id string) sdui.Node {
 	if f := a.form(ws, id); f.Kind == formResult {
 		body = append(body, resultNode(id, f))
 	}
-	body = append(body, sdui.Form(id+"/form", sdui.MutedText("The Board writer is an agent session. Talk with it there: paste screenshots, pictures or files. It asks how your work goes and writes the board as you answer. Text here is optional: it goes in as your first message."), field, send))
+	body = append(body, sdui.WithAction(sdui.Form(id+"/form", sdui.MutedText("The Board writer is an agent session. Talk with it there: paste screenshots, pictures or files. It asks how your work goes and writes the board as you answer. Text here is optional: it goes in as your first message."), field, send), actionChangeSend))
 	return pageKeys(id, []string{"esc"}, newBoardKeyLine, sdui.VStack(body...))
 }
 

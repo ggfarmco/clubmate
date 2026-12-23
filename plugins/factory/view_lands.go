@@ -36,6 +36,7 @@ type branchPick struct {
 type branchField struct {
 	id     string
 	action string
+	typed  string
 	board  string
 	empty  string
 	quiet  bool
@@ -77,6 +78,9 @@ func (f branchField) node(p branchPick) sdui.Node {
 	var n sdui.Node
 	if p.Typing {
 		n = sdui.TextField(f.id+typedSuffix, p.Value, f.board)
+		if f.typed != "" {
+			n = sdui.WithAction(n, f.typed)
+		}
 	} else {
 		options := []sdui.Option{{Value: f.empty, Label: f.board}}
 		names := slices.Clone(f.rows)

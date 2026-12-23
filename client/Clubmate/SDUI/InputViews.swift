@@ -554,6 +554,8 @@ struct TextFieldNodeView: View {
         node.props["lines"]?.numberValue.flatMap { Int(exactly: $0) }.flatMap { $0 >= 2 ? min($0, 50) : nil }
     }
 
+    private var addsLine: Bool { lines != nil && (desk != nil || form?.actionless == true && node.string("action") == nil) }
+
     var body: some View {
         field
             .focused($focused)
@@ -585,6 +587,7 @@ struct TextFieldNodeView: View {
             .modifier(FileDrop(active: drops, targeted: $targeted, drop: drop))
             .onSubmit(submit)
             .modifier(ExitToKeys(refocus: keysRefocus, focused: focused))
+            .keyMonitor(active: focused && addsLine, handle: addLine)
             .keyMonitor(active: focused && handed) { event in
                 guard ExitToKeys.leaves(event) else { return false }
                 focused = false
@@ -683,7 +686,7 @@ struct TextFieldNodeView: View {
 
     private func submit() {
         pending?.cancel()
-        if desk != nil, lines != nil { return addLine() }
+        guard !addsLine else { return }
         guard let form, node.string("action") == nil else {
             dispatch(node, .submit(.string(text)))
             if secure { sync(nil) }
@@ -692,9 +695,11 @@ struct TextFieldNodeView: View {
         form.submit()
     }
 
-    private func addLine() {
-        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isFieldEditor else { return }
+    private func addLine(_ event: NSEvent) -> Bool {
+        guard event.keyCode == 36 || event.keyCode == 76, event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+              let editor = event.window?.firstResponder as? NSTextView, editor.isFieldEditor, !editor.hasMarkedText() else { return false }
         editor.insertNewlineIgnoringFieldEditor(nil)
+        return true
     }
 
     private func pickFile() {

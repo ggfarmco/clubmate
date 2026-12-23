@@ -198,6 +198,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ↩ / Esc | In History: open the picked card / drop the pick (Esc without a pick goes back to the board) | client (`cardpaths` node) |
 | F | Show only the moves in the card's timeline, or all of it again; on the Journal, show the posts and retros, or hide them again | factory |
 | T | Write to the card's thread: opens the thread form and moves the focus to its field (Esc folds it and keeps the text) | factory |
+| ↩, ⌥↩ | In a field of a Factory form: send the form, as its main button does (post to the thread, save, move, send back); new line. On New card or idea and on Ask or revise, which have two ways to send, ↩ is a new line too and ⌘↩ sends | factory |
 | ⇧@ | Mention a role or an agent in the card's thread: opens the thread form as T does | factory |
 | N | Next question of a card page that asks several, after a check list or in Other (a pick in a radio list moves on by itself) | client (`button` `next`) |
 | ↩ | On a card page at a gate: open the gate page to approve | factory |

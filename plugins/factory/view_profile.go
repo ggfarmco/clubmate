@@ -350,7 +350,7 @@ func (a *app) profileForm(ws, id string, ag Agent, f pageForm) sdui.Node {
 			labeled("Fallbacks", sdui.TextField(id+"/form/fallbacks", fallbackFields(ag), "question=model:fable")),
 		)
 		save := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/save", "Save", ""), actionSave), sdui.VariantPrimary), "cmd+return"))
-		return sdui.Form(id+"/form", append(fields, sdui.HStack(save, cancel))...)
+		return sdui.WithAction(sdui.Form(id+"/form", append(fields, sdui.HStack(save, cancel))...), actionSave)
 	case formNote:
 		text := ""
 		notes, _ := a.profileNotes(ag)
@@ -359,7 +359,7 @@ func (a *app) profileForm(ws, id string, ag Agent, f pageForm) sdui.Node {
 		}
 		field := sdui.WithLines(sdui.TextField(id+"/form/text", text, "Note"), 4)
 		save := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/save", "Save", ""), actionNoteSave), sdui.VariantPrimary), "cmd+return"))
-		return sdui.Form(id+"/form", field, sdui.HStack(save, cancel))
+		return sdui.WithAction(sdui.Form(id+"/form", field, sdui.HStack(save, cancel)), actionNoteSave)
 	case formResult:
 		return resultNode(id, f)
 	}

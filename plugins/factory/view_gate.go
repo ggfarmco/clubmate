@@ -415,7 +415,7 @@ func (a *app) gateForm(id string, b Board, s Step, f pageForm) sdui.Node {
 	pick := cmp.Or(f.Step, firstID(items))
 	list := sdui.WithAction(sdui.List(id+"/form/steps", items, "").WithFocus(pick), actionBackStep)
 	send := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/send", "Send back", ""), actionSendBack), sdui.VariantPrimary), "cmd+return"))
-	return sdui.Form(id+"/form", sdui.StrongText("Send back to…"), list, notes, sdui.HStack(send, cancel))
+	return sdui.WithAction(sdui.Form(id+"/form", sdui.StrongText("Send back to…"), list, notes, sdui.HStack(send, cancel)), actionSendBack)
 }
 
 func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, mac bool) (any, error) {

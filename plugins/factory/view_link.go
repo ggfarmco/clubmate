@@ -92,7 +92,7 @@ func (a *app) linkView(ctx context.Context, ws, id string, mac bool) sdui.Node {
 			form = append(form, sdui.WithTone(sdui.Text(f.Error), toneDanger))
 		}
 		form = append(form, sdui.HStack(f.asks(sdui.WithForm(primary(sdui.WithAction(sdui.Button(id+"/form/go", press, ""), actionLinkGo)))), shut, cancel))
-		body = append(body, sdui.WithNeedsAny(pageForms(id, form), []string{name}))
+		body = append(body, sdui.WithNeedsAny(sdui.WithAction(pageForms(id, form), actionLinkGo), []string{name}))
 	}
 	return pageKeys(id, []string{sdui.KeyEsc}, linkKeyLine, sdui.VStack(header, pageBody(body...)))
 }

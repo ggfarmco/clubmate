@@ -53,6 +53,7 @@ func (a *app) ideaView(ws, id string) sdui.Node {
 		children = append(children, sdui.WithAction(sdui.Select(id+"/form/board", options, b.ID), actionIdeaBoard))
 	}
 	if field, show := a.cardField(ws, id, b); show || f.Branch != (branchPick{}) {
+		field.typed = actionBranch
 		children = append(children, field.row(f.Branch))
 	}
 	talk := sdui.WithForm(sdui.WithAction(sdui.Button(id+"/form/talk", "Talk it through with the Analyst", "bubble.left"), actionTalk))

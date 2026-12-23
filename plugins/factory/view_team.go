@@ -269,7 +269,7 @@ func (a *app) newAgentForm(ws, id string, r Role, f pageForm) sdui.Node {
 	)
 	made := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/make", "Make", ""), actionMake), sdui.VariantPrimary), "cmd+return"))
 	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
-	return sdui.Form(id+"/form", append(fields, sdui.HStack(made, cancel))...)
+	return sdui.WithAction(sdui.Form(id+"/form", append(fields, sdui.HStack(made, cancel))...), actionMake)
 }
 
 func resultNode(id string, f pageForm) sdui.Node {

@@ -186,7 +186,7 @@ func (a *app) branchesForm(ws, id string, b Board, f pageForm, mac bool) sdui.No
 	if !mac {
 		header := sdui.Header(branchesTitle, sdui.HeaderProps{Meta: b.Title, Large: true})
 		fields := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetPage)
-		return sdui.Form(id+"/form", sdui.Scroll(sdui.VStack(header, fields)), sdui.Divider(), sdui.WithInset(foot, sdui.InsetPage))
+		return sdui.WithAction(sdui.Form(id+"/form", sdui.Scroll(sdui.VStack(header, fields)), sdui.Divider(), sdui.WithInset(foot, sdui.InsetPage)), actionApply)
 	}
 	shut := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/close", "Close", "xmark"), actionCloseForm), sdui.VariantGhost))
 	aside := sdui.WithInset(sdui.WithGap(sdui.VStack(

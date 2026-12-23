@@ -332,10 +332,10 @@ func postForm(id string, asks, mac bool) sdui.Node {
 	field := sdui.WithLines(sdui.TextField(id+"/post/text", "", postLabel), 2)
 	send := sdui.WithForm(sdui.WithAction(sdui.Button(id+"/post/send", "Post to thread", ""), actionPost))
 	if !mac {
-		return sdui.Form(id+"/post", sdui.MutedText("Goes to the card's thread. "+note), field, send)
+		return sdui.WithAction(sdui.Form(id+"/post", sdui.MutedText("Goes to the card's thread. "+note), field, send), actionPost)
 	}
 	send = sdui.WithShortcut(sdui.WithVariant(send, sdui.VariantPrimary), sendKey)
-	return sdui.WithFolded(sdui.Form(id+"/post", field, sdui.HStack(send)), sdui.FormFold{Label: postLabel, Key: "t", Title: "Thread", Note: note, Close: "Close"})
+	return sdui.WithFolded(sdui.WithAction(sdui.Form(id+"/post", field, sdui.HStack(send)), actionPost), sdui.FormFold{Label: postLabel, Key: "t", Title: "Thread", Note: note, Close: "Close"})
 }
 
 type sideSums struct {
@@ -599,7 +599,7 @@ func (a *app) cardForm(ws, id string, b Board, c Card, f pageForm) sdui.Node {
 		if warn, ok := a.stopWarning(ws, b, c, pick); ok {
 			rows = append(rows, warn)
 		}
-		return sdui.Form(id+"/form", append(rows, why, sdui.WithGap(sdui.HStack(move, cancel), buttonGap))...)
+		return sdui.WithAction(sdui.Form(id+"/form", append(rows, why, sdui.WithGap(sdui.HStack(move, cancel), buttonGap))...), actionMove)
 	case formStop:
 		stop := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/stop", "Stop and close", ""), actionStopClose), sdui.VariantPrimary)
 		return sdui.Form(id+"/form", sdui.StrongText("Stop work on #"+cardNo(c)+"?"), sdui.WithGap(sdui.HStack(sdui.WithVariant(cancel, sdui.VariantGhost), stop), buttonGap))
@@ -614,7 +614,7 @@ func (a *app) cardForm(ws, id string, b Board, c Card, f pageForm) sdui.Node {
 		if f.BranchFirst {
 			rows = append(a.editRows(ws, id, b, c, f.Branch), title, text)
 		}
-		return sdui.Form(id+"/form", append(rows, sdui.WithGap(sdui.HStack(save, cancel), buttonGap))...)
+		return sdui.WithAction(sdui.Form(id+"/form", append(rows, sdui.WithGap(sdui.HStack(save, cancel), buttonGap))...), actionSave)
 	case formPriority:
 		items := []sdui.Item{{ID: "0", Label: "No priority"}, {ID: "1", Label: "Low"}, {ID: "2", Label: "Normal"}, {ID: "3", Label: "High"}}
 		list := sdui.WithAction(sdui.List(id+"/form/priority", items, "").WithFocus(strconv.Itoa(c.Priority)), actionPriority)

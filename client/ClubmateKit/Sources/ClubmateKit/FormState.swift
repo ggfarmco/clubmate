@@ -16,6 +16,7 @@ public final class FormState {
     public var others: [String: String] = [:]
     public var multis: Set<String> = []
     public var folds = false
+    public var actionless = false
     public var unfolded = false
     public private(set) var focusedField: String?
     @ObservationIgnored public internal(set) var key: String?

@@ -631,6 +631,9 @@ struct FormNodeView: View {
         .onChange(of: UIForm.multiIDs(in: node), initial: true) { _, ids in
             state.multis = ids
         }
+        .onChange(of: node.string("action") == nil, initial: true) { _, on in
+            state.actionless = on
+        }
         .onChange(of: fold != nil, initial: true) { _, folds in
             state.folds = folds
         }
@@ -691,6 +694,7 @@ struct FormNodeView: View {
         state.sent()
         dispatch(node, .submit(values ?? UIForm.collect(state.values, in: node))) { [state] ok in
             state.answered(ok)
+            if ok, !state.autosave { state.posted() }
         }
     }
 }
