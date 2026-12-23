@@ -4,6 +4,7 @@ type SendReviewArgs struct {
 	Card     string          `json:"card"`
 	Mode     string          `json:"mode"`
 	Step     string          `json:"step,omitempty"`
+	From     string          `json:"from,omitempty"`
 	Comments []ReviewComment `json:"comments"`
 }
 

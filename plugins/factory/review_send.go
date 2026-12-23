@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/factoryapi"
@@ -18,6 +19,7 @@ import (
 )
 
 const (
+	reviewLead         = "Review: "
 	reviewModeSendBack = "sendBack"
 	reviewModePost     = "post"
 
@@ -74,11 +76,11 @@ func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if _, err := os.Stat(tree); err != nil {
 		return nil, errNoWorktree
 	}
-	call := diffviewArgs{
-		Cwd:  tree,
-		Base: diffBase(b, c),
-		Card: editorapi.ReviewCard{ID: c.ID, Board: liveBoard(c.Board), BackSteps: backSteps(b, c.Step)},
+	card, err := a.reviewCard(ctx, ws, b, c)
+	if err != nil {
+		return nil, err
 	}
+	call := diffviewArgs{Cwd: tree, Base: diffBase(b, c), Card: card}
 	callCtx, cancel := context.WithTimeout(ctx, reviewOpenTimeout)
 	defer cancel()
 	if err := a.host.RunCommand(callCtx, cmdid.EditorNvimDiffview, ws, call, nil); err != nil {
@@ -87,28 +89,32 @@ func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	return struct{}{}, nil
 }
 
-func backSteps(b Board, from string) []editorapi.BackStep {
-	order := routeOrder(b)
-	var steps []Step
-	for _, m := range b.Moves {
-		if s, ok := stepOf(b, m.To); ok && m.From == from && m.Back {
-			steps = append(steps, s)
-		}
+func reviewCardCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardArgs) (any, error) {
+	if !reviewCaller(cmd) {
+		return nil, errUserOnlyReview
 	}
-	slices.SortStableFunc(steps, func(x, y Step) int {
-		if x.Code != y.Code {
-			if x.Code {
-				return -1
-			}
-			return 1
-		}
-		return cmp.Compare(slices.Index(order, y.ID), slices.Index(order, x.ID))
-	})
-	out := make([]editorapi.BackStep, len(steps))
-	for i, s := range steps {
-		out[i] = editorapi.BackStep{ID: s.ID, Title: s.Title}
+	c, ok := a.store.card(cmd.WorkspaceID, args.Card)
+	if !ok {
+		return nil, errCardNotFound
 	}
-	return out
+	b, ok := a.store.board(cmd.WorkspaceID, c.Board)
+	if !ok {
+		return nil, errBoardNotFound
+	}
+	return a.reviewCard(ctx, cmd.WorkspaceID, b, c)
+}
+
+func (a *app) reviewCard(ctx context.Context, ws string, b Board, c Card) (editorapi.ReviewCard, error) {
+	if err := a.tl.load(ctx, ws, c.ID); err != nil {
+		return editorapi.ReviewCard{}, err
+	}
+	_, atGate := a.userGate(ws, c)
+	places := a.returnsOf(ws, b, c, c.Step, atGate)
+	s, _ := stepOf(b, c.Step)
+	return editorapi.ReviewCard{
+		ID: c.ID, Board: liveBoard(c.Board), Number: c.Number, Step: c.Step, StepTitle: titleOf(s),
+		BackSteps: lists.NonNil(places.Main), Earlier: places.Earlier,
+	}, nil
 }
 
 func reviewSendCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args factoryapi.SendReviewArgs) (any, error) {
@@ -125,11 +131,11 @@ func reviewSendCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, errCardNotFound
 	}
 	if args.Mode == reviewModePost {
-		stored, err := a.record(ctx, ws, c, []Entry{{Kind: entryPost, By: userLocal, Step: c.Step, Text: text}})
+		entry, err := a.quietPost(ctx, ws, c, text)
 		if err != nil {
 			return nil, err
 		}
-		return reviewSendReply{Entry: stored[0]}, nil
+		return reviewSendReply{Entry: entry}, nil
 	}
 	return a.reviewSendBack(ctx, ws, c, args, text)
 }
@@ -139,9 +145,6 @@ func (a *app) reviewSendBack(ctx context.Context, ws string, c Card, args factor
 	if !ok {
 		return nil, errBoardNotFound
 	}
-	if m, ok := allowed(b, c.Step, args.Step); !ok || !m.Back {
-		return nil, fmt.Errorf("the board has no back move %s → %s", c.Step, args.Step)
-	}
 	if r, waits := a.waitingGate(ws, c); waits {
 		if !isUserAddress(r.To) {
 			return nil, errGateWaits
@@ -149,17 +152,48 @@ func (a *app) reviewSendBack(ctx context.Context, ws string, c Card, args factor
 		return a.reviewAtGate(ctx, ws, c, args, text)
 	}
 	why := fmt.Sprintf("%d %s", len(args.Comments), plural.Word(len(args.Comments), "review comment", "review comments"))
-	_, stored, err := a.advanceWith(ctx, ws, c.ID, args.Step, userLocal, why, func(cur *Card) ([]Entry, error) {
-		return []Entry{{Kind: entryPost, By: userLocal, Step: cur.Step, Text: text}}, nil
+	var entries []Entry
+	c, _, err := a.store.mutateGate(ctx, ws, c.ID, func(cur *Card, _ func(Request) Request) error {
+		if err := stillAt(b, *cur, args.From); err != nil {
+			return err
+		}
+		if _, waits := a.waitingGate(ws, *cur); waits {
+			return errGateWaits
+		}
+		if !mayReturn(b, cur.Step, args.Step, false, nil) {
+			return errNoReturn(cur.Step, args.Step)
+		}
+		entries = []Entry{{Kind: entryPost, By: userLocal, Step: cur.Step, Text: text}}
+		for _, e := range returnCard(cur, b, args.Step, userLocal) {
+			e.Why = why
+			entries = append(entries, e)
+		}
+		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	stored, err := a.finish(ctx, ws, c, entries)
 	if err != nil {
 		return nil, err
 	}
 	return reviewReply(stored), nil
 }
 
+func stillAt(b Board, c Card, from string) error {
+	if from == "" || from == c.Step {
+		return nil
+	}
+	s, _ := stepOf(b, c.Step)
+	return fmt.Errorf("#%d moved to %s. Choose the step again.", c.Number, cmp.Or(titleOf(s), c.Step))
+}
+
 func (a *app) reviewAtGate(ctx context.Context, ws string, c Card, args factoryapi.SendReviewArgs, text string) (any, error) {
+	b, _ := a.store.board(ws, c.Board)
 	pick := func(cur Card) (Request, error) {
+		if err := stillAt(b, cur, args.From); err != nil {
+			return Request{}, err
+		}
 		if r, ok := a.waitingGate(ws, cur); ok && isUserAddress(r.To) {
 			return r, nil
 		}
@@ -204,7 +238,7 @@ func checkReview(args factoryapi.SendReviewArgs) (string, error) {
 		lines = append(lines, "- "+where+": "+strings.TrimSpace(c.Text))
 	}
 	n := len(args.Comments)
-	text := fmt.Sprintf("Review: %d %s\n%s", n, plural.Word(n, "comment", "comments"), strings.Join(lines, "\n"))
+	text := fmt.Sprintf(reviewLead+"%d %s\n%s", n, plural.Word(n, "comment", "comments"), strings.Join(lines, "\n"))
 	if len([]rune(text)) > maxText {
 		return "", errReviewLong
 	}

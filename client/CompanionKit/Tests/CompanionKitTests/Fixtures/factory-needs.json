@@ -21,7 +21,7 @@
       "title": "#3 Spend on the board: what a card cost and each of its steps",
       "kind": "gate",
       "page": "gate:fb_0000000000000003:merge?card=fc_0000000000000005",
-      "question": "Merge into main?",
+      "question": "Replied · Merge into main?",
       "waits": "fr_0000000000000006"
     },
     {
@@ -168,7 +168,7 @@
         {
           "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005",
           "label": "#3 Spend on the board: what a card cost and each of its steps",
-          "detail": "Merge into main?",
+          "detail": "Replied · Merge into main?",
           "icon": "checkmark.seal",
           "since": "2026-12-22T09:43:00Z"
         },
@@ -594,11 +594,12 @@
         "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/keys",
         "props": {
           "action": "key",
-          "hints": "A approve · Q ask or revise · B send back · Esc back · V open the first document · R open review · ⌘N new card or idea",
+          "hints": "A approve · Q ask · B send back · Esc back · ⇧Q ask about your comment · V open the first document · R open review · ⌘N new card or idea",
           "keys": [
             "a",
             "q",
             "b",
+            "shift+q",
             "v",
             "r",
             "cmd+n",
@@ -772,7 +773,7 @@
                     "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/askOpen",
                     "props": {
                       "action": "askOpen",
-                      "label": "Ask or revise…",
+                      "label": "Ask…",
                       "shortcut": "q",
                       "variant": "secondary"
                     }
@@ -782,7 +783,7 @@
                     "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/backOpen",
                     "props": {
                       "action": "backOpen",
-                      "label": "Send back to…",
+                      "label": "Send back…",
                       "shortcut": "b",
                       "variant": "secondary"
                     }
@@ -1002,7 +1003,7 @@
                                 "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/askOpen",
                                 "props": {
                                   "action": "askOpen",
-                                  "label": "Ask or revise…",
+                                  "label": "Ask…",
                                   "variant": "secondary"
                                 }
                               }
@@ -1020,7 +1021,7 @@
                                 "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/backOpen",
                                 "props": {
                                   "action": "backOpen",
-                                  "label": "Send back to…",
+                                  "label": "Send back…",
                                   "variant": "secondary"
                                 }
                               },
@@ -1053,11 +1054,12 @@
         "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/keys",
         "props": {
           "action": "key",
-          "hints": "A approve · Q ask or revise · Esc back · V open the first document · R open review · ⌘N new card or idea",
+          "hints": "A approve · Q ask · B send back · Esc back · ⇧Q ask about your comment · V open the first document · R open review · ⌘N new card or idea",
           "keys": [
             "a",
             "q",
             "b",
+            "shift+q",
             "v",
             "r",
             "cmd+n",
@@ -1091,6 +1093,107 @@
                   "direction": "vertical"
                 },
                 "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 12
+                    },
+                    "children": [
+                      {
+                        "type": "divider"
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 12
+                        },
+                        "children": [
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "vertical",
+                              "gap": 4
+                            },
+                            "children": [
+                              {
+                                "type": "stack",
+                                "props": {
+                                  "direction": "horizontal"
+                                },
+                                "children": [
+                                  {
+                                    "type": "text",
+                                    "props": {
+                                      "style": "strong",
+                                      "text": "You"
+                                    }
+                                  },
+                                  {
+                                    "type": "spacer"
+                                  },
+                                  {
+                                    "type": "text",
+                                    "props": {
+                                      "style": "muted",
+                                      "text": "09:41"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "markdown",
+                                "props": {
+                                  "text": "Why does the badge count cards, not dollars?"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "vertical",
+                              "gap": 4
+                            },
+                            "children": [
+                              {
+                                "type": "stack",
+                                "props": {
+                                  "direction": "horizontal"
+                                },
+                                "children": [
+                                  {
+                                    "type": "text",
+                                    "props": {
+                                      "style": "strong",
+                                      "text": "Archie"
+                                    }
+                                  },
+                                  {
+                                    "type": "spacer"
+                                  },
+                                  {
+                                    "type": "text",
+                                    "props": {
+                                      "style": "muted",
+                                      "text": "09:41"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "markdown",
+                                "props": {
+                                  "text": "A count is one number for each board. The dollars stand on the page of the card."
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
                   {
                     "type": "stack",
                     "props": {
@@ -1182,8 +1285,18 @@
                     "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/askOpen",
                     "props": {
                       "action": "askOpen",
-                      "label": "Ask or revise…",
+                      "label": "Ask…",
                       "shortcut": "q",
+                      "variant": "secondary"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/backOpen",
+                    "props": {
+                      "action": "backOpen",
+                      "label": "Send back…",
+                      "shortcut": "b",
                       "variant": "secondary"
                     }
                   }
@@ -1246,6 +1359,107 @@
                             "props": {
                               "text": "Only you decide. The card waits until you answer."
                             }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 12
+                        },
+                        "children": [
+                          {
+                            "type": "divider"
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "vertical",
+                              "gap": 12
+                            },
+                            "children": [
+                              {
+                                "type": "stack",
+                                "props": {
+                                  "direction": "vertical",
+                                  "gap": 4
+                                },
+                                "children": [
+                                  {
+                                    "type": "stack",
+                                    "props": {
+                                      "direction": "horizontal"
+                                    },
+                                    "children": [
+                                      {
+                                        "type": "text",
+                                        "props": {
+                                          "style": "strong",
+                                          "text": "You"
+                                        }
+                                      },
+                                      {
+                                        "type": "spacer"
+                                      },
+                                      {
+                                        "type": "text",
+                                        "props": {
+                                          "style": "muted",
+                                          "text": "09:41"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "markdown",
+                                    "props": {
+                                      "text": "Why does the badge count cards, not dollars?"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "stack",
+                                "props": {
+                                  "direction": "vertical",
+                                  "gap": 4
+                                },
+                                "children": [
+                                  {
+                                    "type": "stack",
+                                    "props": {
+                                      "direction": "horizontal"
+                                    },
+                                    "children": [
+                                      {
+                                        "type": "text",
+                                        "props": {
+                                          "style": "strong",
+                                          "text": "Archie"
+                                        }
+                                      },
+                                      {
+                                        "type": "spacer"
+                                      },
+                                      {
+                                        "type": "text",
+                                        "props": {
+                                          "style": "muted",
+                                          "text": "09:41"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "markdown",
+                                    "props": {
+                                      "text": "A count is one number for each board. The dollars stand on the page of the card."
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
                           }
                         ]
                       },
@@ -1330,13 +1544,6 @@
                     },
                     "children": [
                       {
-                        "type": "text",
-                        "props": {
-                          "style": "muted",
-                          "text": "Approving lands the card in main."
-                        }
-                      },
-                      {
                         "type": "stack",
                         "props": {
                           "direction": "horizontal",
@@ -1366,7 +1573,7 @@
                                 "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/askOpen",
                                 "props": {
                                   "action": "askOpen",
-                                  "label": "Ask or revise…",
+                                  "label": "Ask…",
                                   "variant": "secondary"
                                 }
                               }
@@ -1379,6 +1586,15 @@
                               "gap": 8
                             },
                             "children": [
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/backOpen",
+                                "props": {
+                                  "action": "backOpen",
+                                  "label": "Send back…",
+                                  "variant": "secondary"
+                                }
+                              },
                               {
                                 "type": "button",
                                 "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/review",
@@ -1853,33 +2069,19 @@
         "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/keys",
         "props": {
           "action": "key",
-          "hints": "A approve · Q ask or revise · B send back · Esc back · V open the first document · R open review · ⌘N new card or idea",
+          "hints": "A approve · Q ask · B send back · Esc back · ⇧Q ask about your comment · V open the first document · R open review · ⌘N new card or idea",
           "keys": [
-            "a",
-            "q",
-            "b",
-            "v",
-            "r",
-            "cmd+n",
             "cmd+[",
             "esc"
           ],
           "newer": {
             "type": "decision",
             "props": {
-              "cancel": {
-                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/cancel",
-                "label": "Cancel",
-                "action": "closeForm"
-              },
               "count": "Dev",
               "crumb": "#2 Settings screen that people understand",
               "heading": "Move to Merge?",
               "icon": "checkmark.seal",
               "key": "fr_0000000000000004",
-              "needsAny": [
-                "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes"
-              ],
               "notice": "Fable decides at 09:41",
               "open": {
                 "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/card",
@@ -1892,7 +2094,15 @@
               "since": "2026-12-22T09:42:00Z",
               "title": "#2",
               "tone": "warning",
-              "typing": true
+              "needsAny": [
+                "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes"
+              ],
+              "typing": true,
+              "cancel": {
+                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/cancel",
+                "label": "Cancel",
+                "action": "closeForm"
+              }
             },
             "children": [
               {
@@ -2028,7 +2238,14 @@
                     "type": "text",
                     "props": {
                       "style": "strong",
-                      "text": "Ask or revise"
+                      "text": "Ask"
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "props": {
+                      "style": "muted",
+                      "text": "Goes to Archie, or to the agent you @. #2 stays at Architect."
                     }
                   },
                   {
@@ -2036,7 +2253,7 @@
                     "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes",
                     "props": {
                       "lines": 6,
-                      "placeholder": "Notes"
+                      "placeholder": "Ask Archie, or @ another agent"
                     }
                   },
                   {
@@ -2044,21 +2261,7 @@
                     "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/ask/fr_0000000000000004",
                     "props": {
                       "action": "ask",
-                      "detail": "the gate stays open",
                       "label": "Ask",
-                      "sending": "Sending…",
-                      "shortcut": "opt+return",
-                      "variant": "secondary",
-                      "withForm": true
-                    }
-                  },
-                  {
-                    "type": "button",
-                    "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/revise/fr_0000000000000004",
-                    "props": {
-                      "action": "revise",
-                      "detail": "new round with your notes",
-                      "label": "Revise",
                       "sending": "Sending…",
                       "shortcut": "cmd+return",
                       "variant": "primary",
@@ -2250,20 +2453,26 @@
                     "children": [
                       {
                         "type": "form",
-                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/fr_0000000000000004",
+                        "props": {
+                          "action": "ask",
+                          "needsAny": [
+                            "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes"
+                          ]
+                        },
                         "children": [
                           {
                             "type": "text",
                             "props": {
                               "style": "strong",
-                              "text": "Ask or revise"
+                              "text": "Ask"
                             }
                           },
                           {
                             "type": "text",
                             "props": {
                               "style": "muted",
-                              "text": "Revise: the Architect reworks with your notes. Ask: the time stops while your question is open."
+                              "text": "Goes to Archie, or to the agent you @. #2 stays at Architect."
                             }
                           },
                           {
@@ -2282,22 +2491,12 @@
                             "children": [
                               {
                                 "type": "button",
-                                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/revise/fr_0000000000000004",
-                                "props": {
-                                  "action": "revise",
-                                  "label": "Revise",
-                                  "shortcut": "cmd+return",
-                                  "variant": "primary",
-                                  "withForm": true
-                                }
-                              },
-                              {
-                                "type": "button",
                                 "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/ask/fr_0000000000000004",
                                 "props": {
                                   "action": "ask",
-                                  "label": "Ask in the thread",
-                                  "shortcut": "opt+return",
+                                  "label": "Ask",
+                                  "shortcut": "cmd+return",
+                                  "variant": "primary",
                                   "withForm": true
                                 }
                               },
@@ -2306,7 +2505,8 @@
                                 "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/cancel",
                                 "props": {
                                   "action": "closeForm",
-                                  "label": "Cancel"
+                                  "label": "Cancel",
+                                  "variant": "ghost"
                                 }
                               }
                             ]
@@ -2329,33 +2529,19 @@
         "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/keys",
         "props": {
           "action": "key",
-          "hints": "A approve · Q ask or revise · B send back · Esc back · V open the first document · R open review · ⌘N new card or idea",
+          "hints": "A approve · Q ask · B send back · Esc back · ⇧Q ask about your comment · V open the first document · R open review · ⌘N new card or idea",
           "keys": [
-            "a",
-            "q",
-            "b",
-            "v",
-            "r",
-            "cmd+n",
             "cmd+[",
             "esc"
           ],
           "newer": {
             "type": "decision",
             "props": {
-              "cancel": {
-                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/cancel",
-                "label": "Cancel",
-                "action": "closeForm"
-              },
               "count": "Dev",
               "crumb": "#2 Settings screen that people understand",
               "heading": "Move to Merge?",
               "icon": "checkmark.seal",
               "key": "fr_0000000000000004",
-              "needsAny": [
-                "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes"
-              ],
               "notice": "Fable decides at 09:41",
               "open": {
                 "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/card",
@@ -2368,7 +2554,15 @@
               "since": "2026-12-22T09:42:00Z",
               "title": "#2",
               "tone": "warning",
-              "typing": true
+              "needsAny": [
+                "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes"
+              ],
+              "typing": true,
+              "cancel": {
+                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/cancel",
+                "label": "Cancel",
+                "action": "closeForm"
+              }
             },
             "children": [
               {
@@ -2504,7 +2698,31 @@
                     "type": "text",
                     "props": {
                       "style": "strong",
-                      "text": "Send back to Analyst"
+                      "text": "Send back to"
+                    }
+                  },
+                  {
+                    "type": "choice",
+                    "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/steps/0",
+                    "props": {
+                      "action": "backStep",
+                      "foldTyping": "Change step…",
+                      "options": [
+                        {
+                          "value": "architect",
+                          "label": "Architect · Archie",
+                          "description": "You decide at Architect",
+                          "shortcut": "opt+1",
+                          "on": true
+                        },
+                        {
+                          "value": "analyst",
+                          "label": "Analyst",
+                          "description": "Architect → you decide",
+                          "shortcut": "opt+2"
+                        }
+                      ],
+                      "style": "radio"
                     }
                   },
                   {
@@ -2520,7 +2738,7 @@
                     "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/send/fr_0000000000000004",
                     "props": {
                       "action": "sendBack",
-                      "label": "Send back",
+                      "label": "Send back to Architect",
                       "sending": "Sending…",
                       "shortcut": "cmd+return",
                       "variant": "primary",
@@ -2712,27 +2930,43 @@
                     "children": [
                       {
                         "type": "form",
-                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/fr_0000000000000004",
+                        "props": {
+                          "action": "sendBack",
+                          "needsAny": [
+                            "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes"
+                          ]
+                        },
                         "children": [
                           {
                             "type": "text",
                             "props": {
                               "style": "strong",
-                              "text": "Send back to…"
+                              "text": "Send back to"
                             }
                           },
                           {
-                            "type": "list",
-                            "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/steps",
+                            "type": "choice",
+                            "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/steps/0",
                             "props": {
                               "action": "backStep",
-                              "focus": "analyst",
-                              "items": [
+                              "foldTyping": "Change step…",
+                              "options": [
                                 {
-                                  "id": "analyst",
-                                  "label": "Analyst"
+                                  "value": "architect",
+                                  "label": "Architect · Archie",
+                                  "description": "You decide at Architect",
+                                  "shortcut": "opt+1",
+                                  "on": true
+                                },
+                                {
+                                  "value": "analyst",
+                                  "label": "Analyst",
+                                  "description": "Architect → you decide",
+                                  "shortcut": "opt+2"
                                 }
-                              ]
+                              ],
+                              "style": "radio"
                             }
                           },
                           {
@@ -2754,7 +2988,7 @@
                                 "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/send/fr_0000000000000004",
                                 "props": {
                                   "action": "sendBack",
-                                  "label": "Send back",
+                                  "label": "Send back to Architect",
                                   "shortcut": "cmd+return",
                                   "variant": "primary",
                                   "withForm": true
@@ -2765,7 +2999,8 @@
                                 "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/cancel",
                                 "props": {
                                   "action": "closeForm",
-                                  "label": "Cancel"
+                                  "label": "Cancel",
+                                  "variant": "ghost"
                                 }
                               }
                             ]
@@ -2788,11 +3023,12 @@
         "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/keys",
         "props": {
           "action": "key",
-          "hints": "A approve · Q ask or revise · B send back · Esc back · V open the first document · R open review · ⌘N new card or idea",
+          "hints": "A approve · Q ask · B send back · Esc back · ⇧Q ask about your comment · V open the first document · R open review · ⌘N new card or idea",
           "keys": [
             "a",
             "q",
             "b",
+            "shift+q",
             "v",
             "r",
             "cmd+n",
@@ -2958,6 +3194,1180 @@
                     "props": {
                       "text": "No card waits at this gate"
                     }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "page": "gate:fb_0000000000000003:merge?card=fc_0000000000000005#ask",
+      "tree": {
+        "type": "keys",
+        "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/keys",
+        "props": {
+          "action": "key",
+          "hints": "A approve · Q ask · B send back · Esc back · ⇧Q ask about your comment · V open the first document · R open review · ⌘N new card or idea",
+          "keys": [
+            "cmd+[",
+            "esc"
+          ],
+          "newer": {
+            "type": "decision",
+            "props": {
+              "count": "Dev",
+              "crumb": "#3 Spend on the board: what a card cost and each of its steps",
+              "heading": "Merge into main?",
+              "icon": "checkmark.seal",
+              "key": "fr_0000000000000006",
+              "open": {
+                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/card",
+                "label": "Open the card",
+                "action": "gateCard",
+                "key": "cmd+opt+o"
+              },
+              "page": true,
+              "place": "Only you decide",
+              "since": "2026-12-22T09:43:00Z",
+              "title": "#3",
+              "tone": "warning",
+              "needsAny": [
+                "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/notes"
+              ],
+              "typing": true,
+              "cancel": {
+                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/cancel",
+                "label": "Cancel",
+                "action": "closeForm"
+              }
+            },
+            "children": [
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 12
+                    },
+                    "children": [
+                      {
+                        "type": "divider"
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 12
+                        },
+                        "children": [
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "vertical",
+                              "gap": 4
+                            },
+                            "children": [
+                              {
+                                "type": "stack",
+                                "props": {
+                                  "direction": "horizontal"
+                                },
+                                "children": [
+                                  {
+                                    "type": "text",
+                                    "props": {
+                                      "style": "strong",
+                                      "text": "You"
+                                    }
+                                  },
+                                  {
+                                    "type": "spacer"
+                                  },
+                                  {
+                                    "type": "text",
+                                    "props": {
+                                      "style": "muted",
+                                      "text": "09:41"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "markdown",
+                                "props": {
+                                  "text": "Why does the badge count cards, not dollars?"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "vertical",
+                              "gap": 4
+                            },
+                            "children": [
+                              {
+                                "type": "stack",
+                                "props": {
+                                  "direction": "horizontal"
+                                },
+                                "children": [
+                                  {
+                                    "type": "text",
+                                    "props": {
+                                      "style": "strong",
+                                      "text": "Archie"
+                                    }
+                                  },
+                                  {
+                                    "type": "spacer"
+                                  },
+                                  {
+                                    "type": "text",
+                                    "props": {
+                                      "style": "muted",
+                                      "text": "09:41"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "markdown",
+                                "props": {
+                                  "text": "A count is one number for each board. The dollars stand on the page of the card."
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 0
+                    },
+                    "children": [
+                      {
+                        "type": "button",
+                        "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/review",
+                        "props": {
+                          "action": "review",
+                          "detail": "reading the diff… · on your Mac",
+                          "fill": true,
+                          "icon": "arrow.triangle.branch",
+                          "label": "Review changes"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "Thread"
+                        }
+                      },
+                      {
+                        "type": "list",
+                        "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/thread",
+                        "props": {
+                          "action": "entry",
+                          "items": [
+                            {
+                              "id": "day:fe_0000000000000009",
+                              "label": "Today · Dec 22",
+                              "section": true
+                            },
+                            {
+                              "id": "fe_0000000000000009",
+                              "label": "You · approved",
+                              "detail": "09:41 · at Architect",
+                              "icon": "checkmark.seal",
+                              "disabled": true,
+                              "lead": "09:41",
+                              "strong": true
+                            },
+                            {
+                              "id": "fe_000000000000000a",
+                              "label": "You · moved it",
+                              "detail": "09:41 · Architect → Requester",
+                              "icon": "arrow.right",
+                              "disabled": true,
+                              "lead": "09:41"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                },
+                "children": [
+                  {
+                    "type": "text",
+                    "props": {
+                      "style": "strong",
+                      "text": "Ask"
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "props": {
+                      "style": "muted",
+                      "text": "Goes to Archie, or to the agent you @. #3 stays at Architect."
+                    }
+                  },
+                  {
+                    "type": "textField",
+                    "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/notes",
+                    "props": {
+                      "lines": 6,
+                      "placeholder": "Ask Archie, or @ another agent"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/ask/fr_0000000000000006",
+                    "props": {
+                      "action": "ask",
+                      "label": "Ask",
+                      "sending": "Sending…",
+                      "shortcut": "cmd+return",
+                      "variant": "primary",
+                      "withForm": true
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                }
+              }
+            ]
+          },
+          "pane": true
+        },
+        "children": [
+          {
+            "type": "stack",
+            "props": {
+              "direction": "vertical"
+            },
+            "children": [
+              {
+                "type": "header",
+                "props": {
+                  "inline": true,
+                  "large": true,
+                  "meta": "Dev · 1 wait",
+                  "title": "Requester gate"
+                }
+              },
+              {
+                "type": "scroll",
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 20,
+                      "inset": "page"
+                    },
+                    "children": [
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "lines": 3,
+                              "style": "title",
+                              "text": "#3 Spend on the board: what a card cost and each of its steps"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "Only you decide. The card waits until you answer."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 12
+                        },
+                        "children": [
+                          {
+                            "type": "divider"
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "vertical",
+                              "gap": 12
+                            },
+                            "children": [
+                              {
+                                "type": "stack",
+                                "props": {
+                                  "direction": "vertical",
+                                  "gap": 4
+                                },
+                                "children": [
+                                  {
+                                    "type": "stack",
+                                    "props": {
+                                      "direction": "horizontal"
+                                    },
+                                    "children": [
+                                      {
+                                        "type": "text",
+                                        "props": {
+                                          "style": "strong",
+                                          "text": "You"
+                                        }
+                                      },
+                                      {
+                                        "type": "spacer"
+                                      },
+                                      {
+                                        "type": "text",
+                                        "props": {
+                                          "style": "muted",
+                                          "text": "09:41"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "markdown",
+                                    "props": {
+                                      "text": "Why does the badge count cards, not dollars?"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "stack",
+                                "props": {
+                                  "direction": "vertical",
+                                  "gap": 4
+                                },
+                                "children": [
+                                  {
+                                    "type": "stack",
+                                    "props": {
+                                      "direction": "horizontal"
+                                    },
+                                    "children": [
+                                      {
+                                        "type": "text",
+                                        "props": {
+                                          "style": "strong",
+                                          "text": "Archie"
+                                        }
+                                      },
+                                      {
+                                        "type": "spacer"
+                                      },
+                                      {
+                                        "type": "text",
+                                        "props": {
+                                          "style": "muted",
+                                          "text": "09:41"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "markdown",
+                                    "props": {
+                                      "text": "A count is one number for each board. The dollars stand on the page of the card."
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "card",
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Diff · not read yet"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Thread"
+                            }
+                          },
+                          {
+                            "type": "list",
+                            "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/thread",
+                            "props": {
+                              "action": "entry",
+                              "items": [
+                                {
+                                  "id": "day:fe_0000000000000009",
+                                  "label": "Today · Dec 22",
+                                  "section": true
+                                },
+                                {
+                                  "id": "fe_0000000000000009",
+                                  "label": "You · approved",
+                                  "detail": "09:41 · at Architect",
+                                  "icon": "checkmark.seal",
+                                  "disabled": true,
+                                  "lead": "09:41",
+                                  "strong": true
+                                },
+                                {
+                                  "id": "fe_000000000000000a",
+                                  "label": "You · moved it",
+                                  "detail": "09:41 · Architect → Requester",
+                                  "icon": "arrow.right",
+                                  "disabled": true,
+                                  "lead": "09:41"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "divider"
+                  },
+                  {
+                    "type": "scroll",
+                    "props": {
+                      "fit": true
+                    },
+                    "children": [
+                      {
+                        "type": "form",
+                        "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/fr_0000000000000006",
+                        "props": {
+                          "action": "ask",
+                          "needsAny": [
+                            "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/notes"
+                          ]
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Ask"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Goes to Archie, or to the agent you @. #3 stays at Architect."
+                            }
+                          },
+                          {
+                            "type": "textField",
+                            "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/notes",
+                            "props": {
+                              "lines": 4,
+                              "placeholder": "Notes"
+                            }
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "horizontal"
+                            },
+                            "children": [
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/ask/fr_0000000000000006",
+                                "props": {
+                                  "action": "ask",
+                                  "label": "Ask",
+                                  "shortcut": "cmd+return",
+                                  "variant": "primary",
+                                  "withForm": true
+                                }
+                              },
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/cancel",
+                                "props": {
+                                  "action": "closeForm",
+                                  "label": "Cancel",
+                                  "variant": "ghost"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "page": "gate:fb_0000000000000003:merge?card=fc_0000000000000005#back",
+      "tree": {
+        "type": "keys",
+        "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/keys",
+        "props": {
+          "action": "key",
+          "hints": "A approve · Q ask · B send back · Esc back · ⇧Q ask about your comment · V open the first document · R open review · ⌘N new card or idea",
+          "keys": [
+            "cmd+[",
+            "esc"
+          ],
+          "newer": {
+            "type": "decision",
+            "props": {
+              "count": "Dev",
+              "crumb": "#3 Spend on the board: what a card cost and each of its steps",
+              "heading": "Merge into main?",
+              "icon": "checkmark.seal",
+              "key": "fr_0000000000000006",
+              "open": {
+                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/card",
+                "label": "Open the card",
+                "action": "gateCard",
+                "key": "cmd+opt+o"
+              },
+              "page": true,
+              "place": "Only you decide",
+              "since": "2026-12-22T09:43:00Z",
+              "title": "#3",
+              "tone": "warning",
+              "needsAny": [
+                "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/notes"
+              ],
+              "typing": true,
+              "cancel": {
+                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/cancel",
+                "label": "Cancel",
+                "action": "closeForm"
+              }
+            },
+            "children": [
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 12
+                    },
+                    "children": [
+                      {
+                        "type": "divider"
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 12
+                        },
+                        "children": [
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "vertical",
+                              "gap": 4
+                            },
+                            "children": [
+                              {
+                                "type": "stack",
+                                "props": {
+                                  "direction": "horizontal"
+                                },
+                                "children": [
+                                  {
+                                    "type": "text",
+                                    "props": {
+                                      "style": "strong",
+                                      "text": "You"
+                                    }
+                                  },
+                                  {
+                                    "type": "spacer"
+                                  },
+                                  {
+                                    "type": "text",
+                                    "props": {
+                                      "style": "muted",
+                                      "text": "09:41"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "markdown",
+                                "props": {
+                                  "text": "Why does the badge count cards, not dollars?"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "vertical",
+                              "gap": 4
+                            },
+                            "children": [
+                              {
+                                "type": "stack",
+                                "props": {
+                                  "direction": "horizontal"
+                                },
+                                "children": [
+                                  {
+                                    "type": "text",
+                                    "props": {
+                                      "style": "strong",
+                                      "text": "Archie"
+                                    }
+                                  },
+                                  {
+                                    "type": "spacer"
+                                  },
+                                  {
+                                    "type": "text",
+                                    "props": {
+                                      "style": "muted",
+                                      "text": "09:41"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "markdown",
+                                "props": {
+                                  "text": "A count is one number for each board. The dollars stand on the page of the card."
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 0
+                    },
+                    "children": [
+                      {
+                        "type": "button",
+                        "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/review",
+                        "props": {
+                          "action": "review",
+                          "detail": "reading the diff… · on your Mac",
+                          "fill": true,
+                          "icon": "arrow.triangle.branch",
+                          "label": "Review changes"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "Thread"
+                        }
+                      },
+                      {
+                        "type": "list",
+                        "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/thread",
+                        "props": {
+                          "action": "entry",
+                          "items": [
+                            {
+                              "id": "day:fe_0000000000000009",
+                              "label": "Today · Dec 22",
+                              "section": true
+                            },
+                            {
+                              "id": "fe_0000000000000009",
+                              "label": "You · approved",
+                              "detail": "09:41 · at Architect",
+                              "icon": "checkmark.seal",
+                              "disabled": true,
+                              "lead": "09:41",
+                              "strong": true
+                            },
+                            {
+                              "id": "fe_000000000000000a",
+                              "label": "You · moved it",
+                              "detail": "09:41 · Architect → Requester",
+                              "icon": "arrow.right",
+                              "disabled": true,
+                              "lead": "09:41"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                },
+                "children": [
+                  {
+                    "type": "text",
+                    "props": {
+                      "style": "strong",
+                      "text": "Send back to"
+                    }
+                  },
+                  {
+                    "type": "choice",
+                    "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/steps/0",
+                    "props": {
+                      "action": "backStep",
+                      "foldTyping": "Change step…",
+                      "options": [
+                        {
+                          "value": "architect",
+                          "label": "Architect · Archie",
+                          "description": "You decide at Requester",
+                          "shortcut": "opt+1",
+                          "on": true
+                        },
+                        {
+                          "value": "analyst",
+                          "label": "Analyst",
+                          "description": "Architect → you decide",
+                          "shortcut": "opt+2"
+                        }
+                      ],
+                      "style": "radio"
+                    }
+                  },
+                  {
+                    "type": "textField",
+                    "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/notes",
+                    "props": {
+                      "lines": 6,
+                      "placeholder": "Notes"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/send/fr_0000000000000006",
+                    "props": {
+                      "action": "sendBack",
+                      "label": "Send back to Architect",
+                      "sending": "Sending…",
+                      "shortcut": "cmd+return",
+                      "variant": "primary",
+                      "withForm": true
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                }
+              }
+            ]
+          },
+          "pane": true
+        },
+        "children": [
+          {
+            "type": "stack",
+            "props": {
+              "direction": "vertical"
+            },
+            "children": [
+              {
+                "type": "header",
+                "props": {
+                  "inline": true,
+                  "large": true,
+                  "meta": "Dev · 1 wait",
+                  "title": "Requester gate"
+                }
+              },
+              {
+                "type": "scroll",
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 20,
+                      "inset": "page"
+                    },
+                    "children": [
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "lines": 3,
+                              "style": "title",
+                              "text": "#3 Spend on the board: what a card cost and each of its steps"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "Only you decide. The card waits until you answer."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 12
+                        },
+                        "children": [
+                          {
+                            "type": "divider"
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "vertical",
+                              "gap": 12
+                            },
+                            "children": [
+                              {
+                                "type": "stack",
+                                "props": {
+                                  "direction": "vertical",
+                                  "gap": 4
+                                },
+                                "children": [
+                                  {
+                                    "type": "stack",
+                                    "props": {
+                                      "direction": "horizontal"
+                                    },
+                                    "children": [
+                                      {
+                                        "type": "text",
+                                        "props": {
+                                          "style": "strong",
+                                          "text": "You"
+                                        }
+                                      },
+                                      {
+                                        "type": "spacer"
+                                      },
+                                      {
+                                        "type": "text",
+                                        "props": {
+                                          "style": "muted",
+                                          "text": "09:41"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "markdown",
+                                    "props": {
+                                      "text": "Why does the badge count cards, not dollars?"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "stack",
+                                "props": {
+                                  "direction": "vertical",
+                                  "gap": 4
+                                },
+                                "children": [
+                                  {
+                                    "type": "stack",
+                                    "props": {
+                                      "direction": "horizontal"
+                                    },
+                                    "children": [
+                                      {
+                                        "type": "text",
+                                        "props": {
+                                          "style": "strong",
+                                          "text": "Archie"
+                                        }
+                                      },
+                                      {
+                                        "type": "spacer"
+                                      },
+                                      {
+                                        "type": "text",
+                                        "props": {
+                                          "style": "muted",
+                                          "text": "09:41"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "markdown",
+                                    "props": {
+                                      "text": "A count is one number for each board. The dollars stand on the page of the card."
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "card",
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Diff · not read yet"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Thread"
+                            }
+                          },
+                          {
+                            "type": "list",
+                            "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/thread",
+                            "props": {
+                              "action": "entry",
+                              "items": [
+                                {
+                                  "id": "day:fe_0000000000000009",
+                                  "label": "Today · Dec 22",
+                                  "section": true
+                                },
+                                {
+                                  "id": "fe_0000000000000009",
+                                  "label": "You · approved",
+                                  "detail": "09:41 · at Architect",
+                                  "icon": "checkmark.seal",
+                                  "disabled": true,
+                                  "lead": "09:41",
+                                  "strong": true
+                                },
+                                {
+                                  "id": "fe_000000000000000a",
+                                  "label": "You · moved it",
+                                  "detail": "09:41 · Architect → Requester",
+                                  "icon": "arrow.right",
+                                  "disabled": true,
+                                  "lead": "09:41"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "divider"
+                  },
+                  {
+                    "type": "scroll",
+                    "props": {
+                      "fit": true
+                    },
+                    "children": [
+                      {
+                        "type": "form",
+                        "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/fr_0000000000000006",
+                        "props": {
+                          "action": "sendBack",
+                          "needsAny": [
+                            "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/notes"
+                          ]
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Send back to"
+                            }
+                          },
+                          {
+                            "type": "choice",
+                            "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/steps/0",
+                            "props": {
+                              "action": "backStep",
+                              "foldTyping": "Change step…",
+                              "options": [
+                                {
+                                  "value": "architect",
+                                  "label": "Architect · Archie",
+                                  "description": "You decide at Requester",
+                                  "shortcut": "opt+1",
+                                  "on": true
+                                },
+                                {
+                                  "value": "analyst",
+                                  "label": "Analyst",
+                                  "description": "Architect → you decide",
+                                  "shortcut": "opt+2"
+                                }
+                              ],
+                              "style": "radio"
+                            }
+                          },
+                          {
+                            "type": "textField",
+                            "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/notes",
+                            "props": {
+                              "lines": 4,
+                              "placeholder": "Notes"
+                            }
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "horizontal"
+                            },
+                            "children": [
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/send/fr_0000000000000006",
+                                "props": {
+                                  "action": "sendBack",
+                                  "label": "Send back to Architect",
+                                  "shortcut": "cmd+return",
+                                  "variant": "primary",
+                                  "withForm": true
+                                }
+                              },
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/form/cancel",
+                                "props": {
+                                  "action": "closeForm",
+                                  "label": "Cancel",
+                                  "variant": "ghost"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
                   }
                 ]
               }

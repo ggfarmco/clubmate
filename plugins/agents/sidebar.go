@@ -57,6 +57,7 @@ const (
 	docWord     = "▤ doc"
 	docWaitLine = "▤ wants to show %s"
 	clockForm   = "15:04"
+	dayToday    = "today"
 
 	statusAsks       = "asks"
 	statusAsksParent = "asksParent"

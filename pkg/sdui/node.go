@@ -25,30 +25,31 @@ type When struct {
 }
 
 type Item struct {
-	ID       string      `json:"id"`
-	Label    string      `json:"label"`
-	Detail   string      `json:"detail,omitempty"`
-	Icon     string      `json:"icon,omitempty"`
-	Badge    string      `json:"badge,omitempty"`
-	Tone     string      `json:"tone,omitempty"`
-	Menu     []MenuEntry `json:"menu,omitempty"`
-	Truncate string      `json:"truncate,omitempty"`
-	Shortcut string      `json:"shortcut,omitempty"`
-	Caption  string      `json:"caption,omitempty"`
-	Section  bool        `json:"section,omitempty"`
-	Disabled bool        `json:"disabled,omitempty"`
-	Faint    bool        `json:"faint,omitempty"`
-	Footer   string      `json:"footer,omitempty"`
-	Activity string      `json:"activity,omitempty"`
-	HiddenOn string      `json:"hiddenOn,omitempty"`
-	Dot      string      `json:"dot,omitempty"`
-	Lead     string      `json:"lead,omitempty"`
-	Excerpt  string      `json:"excerpt,omitempty"`
-	Strong   bool        `json:"strong,omitempty"`
-	Cells    []ItemCell  `json:"cells,omitempty"`
-	Under    bool        `json:"under,omitempty"`
-	Grid     *ItemGrid   `json:"grid,omitempty"`
-	Avatar   *Avatar     `json:"avatar,omitempty"`
+	ID          string      `json:"id"`
+	Label       string      `json:"label"`
+	Detail      string      `json:"detail,omitempty"`
+	Icon        string      `json:"icon,omitempty"`
+	Badge       string      `json:"badge,omitempty"`
+	Tone        string      `json:"tone,omitempty"`
+	Menu        []MenuEntry `json:"menu,omitempty"`
+	Truncate    string      `json:"truncate,omitempty"`
+	Shortcut    string      `json:"shortcut,omitempty"`
+	Caption     string      `json:"caption,omitempty"`
+	Section     bool        `json:"section,omitempty"`
+	Disabled    bool        `json:"disabled,omitempty"`
+	Faint       bool        `json:"faint,omitempty"`
+	Footer      string      `json:"footer,omitempty"`
+	Activity    string      `json:"activity,omitempty"`
+	HiddenOn    string      `json:"hiddenOn,omitempty"`
+	Dot         string      `json:"dot,omitempty"`
+	Lead        string      `json:"lead,omitempty"`
+	Excerpt     string      `json:"excerpt,omitempty"`
+	ExcerptTone string      `json:"excerptTone,omitempty"`
+	Strong      bool        `json:"strong,omitempty"`
+	Cells       []ItemCell  `json:"cells,omitempty"`
+	Under       bool        `json:"under,omitempty"`
+	Grid        *ItemGrid   `json:"grid,omitempty"`
+	Avatar      *Avatar     `json:"avatar,omitempty"`
 }
 
 type Avatar struct {
@@ -498,6 +499,7 @@ const (
 	InsetPage    = "page"
 	InsetHang    = "hang"
 	InsetReading = "reading"
+	InsetEvent   = "event"
 )
 
 func WithInset(n Node, inset string) Node {
@@ -1172,6 +1174,7 @@ type ChoiceOption struct {
 	Hint        string       `json:"hint,omitempty"`
 	On          bool         `json:"on,omitempty"`
 	Aside       *ChoiceAside `json:"aside,omitempty"`
+	More        bool         `json:"more,omitempty"`
 }
 
 type ChoiceAside struct {
@@ -1205,6 +1208,7 @@ type ChoiceProps struct {
 	Open        bool
 	Pinned      bool
 	Change      string
+	FoldTyping  string
 	Options     []ChoiceOption
 	Other       *ChoiceOther
 }
@@ -1220,6 +1224,7 @@ func Choice(id string, p ChoiceProps) Node {
 	withOptional(props, "openAction", p.OpenAction)
 	withOptional(props, "asideAction", p.AsideAction)
 	withOptional(props, "change", p.Change)
+	withOptional(props, "foldTyping", p.FoldTyping)
 	if p.Number > 0 {
 		props["number"] = p.Number
 	}

@@ -111,6 +111,10 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 		if a.closingRow(&row, b, e, who) {
 			break
 		}
+		if strings.HasPrefix(e.Text, unansweredMark) {
+			row.Label, row.Detail = who+keySeparator+e.Text, e.Why
+			break
+		}
 		if isDocMark(e.Text) {
 			row.Label, row.Strong = who+" "+e.Text, true
 			break

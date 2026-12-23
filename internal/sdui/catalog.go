@@ -104,7 +104,7 @@ var (
 	diffSigns         = []string{"-", "+", ""}
 	alignments        = []string{"leading", "center", "trailing", "top"}
 	variants          = []string{"primary", "secondary", "ghost", "danger"}
-	insets            = []string{"bar", "foot", "page", "hang", "reading", sdui.InsetQuote, sdui.InsetIcon, sdui.InsetRule}
+	insets            = []string{"bar", "foot", "page", "hang", "reading", sdui.InsetEvent, sdui.InsetQuote, sdui.InsetIcon, sdui.InsetRule}
 	settingsSections  = []string{sdui.SectionMain, sdui.SectionGroup}
 	buttonSides       = []string{"end"}
 	clientActions     = []string{"hideChat", "toggleChat", "showChat", "hideSplit", "pairDevice"}
@@ -125,7 +125,7 @@ var (
 		"id": uniqueItemID, "label": isString, "detail": isString, "icon": isString, "badge": isString, "menu": listOf(menuEntryCheck),
 		"truncate": oneOf(truncates), "tone": oneOf(badgeTones), "shortcut": shortcutCheck, "caption": isString, "section": isBool,
 		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "hiddenOn": nonEmptyString, "dot": oneOf(badgeTones),
-		"lead": isString, "excerpt": isString, "strong": isBool, "under": isBool,
+		"lead": isString, "excerpt": isString, "excerptTone": oneOf(badgeTones), "strong": isBool, "under": isBool,
 		"cells":  maxLen(maxItemCells, listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "tone": oneOf(badgeTones)}))),
 		"grid":   gridCheck,
 		"avatar": objectCheck([]string{"text"}, map[string]propCheck{"text": nonEmptyString, "colour": oneOf(avatarColours)}),
@@ -418,7 +418,7 @@ var (
 		},
 		"choice": {
 			required:    []string{"style", "options"},
-			props:       map[string]propCheck{"style": oneOf(choiceStyles), "title": isString, "text": isString, "quote": isString, "note": isString, "summary": isString, "cursor": isString, "openAction": actionCheck, "asideAction": actionCheck, "change": isString, "number": countNumber, "open": isBool, "pinned": isBool, "options": listOf(choiceOptionCheck), "other": choiceOtherCheck, "action": actionCheck},
+			props:       map[string]propCheck{"style": oneOf(choiceStyles), "title": isString, "text": isString, "quote": isString, "note": isString, "summary": isString, "cursor": isString, "openAction": actionCheck, "asideAction": actionCheck, "change": isString, "foldTyping": isString, "number": countNumber, "open": isBool, "pinned": isBool, "options": listOf(choiceOptionCheck), "other": choiceOtherCheck, "action": actionCheck},
 			children:    noChildren,
 			interactive: true,
 		},
@@ -1351,7 +1351,7 @@ func optionCheck(c *validator, v any) error {
 }
 
 func choiceOptionCheck(c *validator, v any) error {
-	return objectCheck([]string{"value", "label"}, map[string]propCheck{"value": isString, "label": isString, "description": isString, "shortcut": shortcutCheck, "hint": isString, "on": isBool, "aside": choiceAsideCheck})(c, v)
+	return objectCheck([]string{"value", "label"}, map[string]propCheck{"value": isString, "label": isString, "description": isString, "shortcut": shortcutCheck, "hint": isString, "on": isBool, "aside": choiceAsideCheck, "more": isBool})(c, v)
 }
 
 func choiceAsideCheck(c *validator, v any) error {

@@ -36,6 +36,7 @@ type Entry struct {
 
 	ByFallback bool   `json:"byFallback,omitempty"`
 	Ran        string `json:"ran,omitempty"`
+	Aside      bool   `json:"aside,omitempty"`
 	Council    string `json:"council,omitempty"`
 	Role       string `json:"role,omitempty"`
 	Word       string `json:"word,omitempty"`

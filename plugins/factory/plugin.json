@@ -199,7 +199,7 @@
       },
       {
         "keys": "q",
-        "action": "Ask or revise the card at the gate",
+        "action": "Ask an agent about the card at the gate",
         "when": "a gate page has the keys"
       },
       {
@@ -214,13 +214,13 @@
       },
       {
         "keys": "cmd+return",
-        "action": "Revise, send back, move or save in the open form of a Factory page",
+        "action": "Ask, send back, move or save in the open form of a Factory page",
         "when": "a form is open on a Factory page"
       },
       {
-        "keys": "opt+return",
-        "action": "Ask in the thread",
-        "when": "the Ask or revise form of a gate page is open"
+        "keys": "shift+q",
+        "action": "Ask an agent about your comment, or the same agent again",
+        "when": "a card or gate page that shows the button Ask… or Ask again has the keys"
       },
       {
         "keys": "g",
@@ -478,12 +478,31 @@
         }
       },
       {
+        "id": "factory.review-card",
+        "title": "Read a card for its review",
+        "hidden": true,
+        "readOnly": true,
+        "description": "Read the steps a card can go back to now, for the Send sheet of a review in Neovim. Only the user, or editor-nvim as the user's action.",
+        "details": "Returns {id, board, number, step, stepTitle, backSteps, earlier?}. backSteps and earlier are {id, title, worker?, route?, rounds?}, as in factory.decision; earlier has the older steps of a final gate. step is the card's step now: pass it as from to factory.review-send. An agent session, or a plugin other than editor-nvim, gets \"only the user reviews a card\". Writes nothing.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            }
+          },
+          "required": [
+            "card"
+          ]
+        }
+      },
+      {
         "id": "factory.review-open",
         "timeout": 30,
         "title": "Open review",
         "hidden": true,
         "description": "Open a review in Neovim of the card's worktree against the branch the card lands in. Only the user.",
-        "details": "Opens the review of the card's worktree in that worktree's Neovim, against the branch that the card lands in (its own base, else the board's, else main), by calling editor-nvim.diffview as the user's action. It passes card as a JSON object, {id, board, backSteps: [{id, title}]}, which is not declared in the args of editor-nvim.diffview because a manifest arg cannot be an object: backSteps are the steps the board lets the card move back to from its current step, code steps first, then the newest step first. The review's Send then offers \"Send back to ‹step› with N comments\" for each back step and \"Post to the thread, wake nobody\", and never lists sessions; it calls factory.review-send. Only the local executor has a worktree: a card with none on this Mac, or whose worktree is gone, gets \"No worktree on this Mac\" and the card page hides the button. The agents plugin opens it for the user from its decision flow, with request (the gate request or the capId shown there). An agent session or another plugin gets \"only the user reviews a card\". Returns {}.",
+        "details": "Opens the review of the card's worktree in that worktree's Neovim, against the branch that the card lands in (its own base, else the board's, else main), by calling editor-nvim.diffview as the user's action. It passes card as a JSON object, the reply of factory.review-card, which is not declared in the args of editor-nvim.diffview because a manifest arg cannot be an object. The review's Send then shows the steps the card can go back to, each with its agent and its route, \"Send back with N comments\" and \"Post to thread\", and never lists sessions; it calls factory.review-send. Only the local executor has a worktree: a card with none on this Mac, or whose worktree is gone, gets \"No worktree on this Mac\" and the card page hides the button. The agents plugin opens it for the user from its decision flow, with request (the gate request or the capId shown there). An agent session or another plugin gets \"only the user reviews a card\". Returns {}.",
         "args": {
           "properties": {
             "card": {
@@ -507,7 +526,7 @@
         "title": "Send a review",
         "hidden": true,
         "description": "Send the comments of a review in Neovim to a card: back to a step, or into the thread. Only the user, or editor-nvim as the user's action.",
-        "details": "mode sendBack posts the comments as one thread entry (kind post, by user:local, the card's current step; \"Review: N comments\" and one line \"- file:line: text\" for each comment) and records the back move to step in the same write: the timeline gets the post, then the move (back true, why \"N review comments\"), the card goes to step with state queued, the loop count of the move grows and its round cap applies (a card past the cap gets the mark \"round cap reached\" and stays, moved false). The step must be a back move that the board allows from the card's current step, else \"the board has no back move qa → security\". A card that waits at a gate of the user is decided as factory.gate-answer with verdict sendBack does it, and the comments are the verdict's notes (the thread entry is then the verdict entry); a card that waits at a gate of a decider gets \"this card waits at its gate: the decider answers first\". mode post posts the comments as one entry and nothing else: it moves no card, changes no state, delivers nothing to a run and wakes nobody. comments is an array of {file, line, text}; each needs a file and a text, and together they take at most 20000 characters. An agent session, or a plugin other than editor-nvim, gets \"only the user reviews a card\". Returns {entry, moved}: entry is the first thread entry written, moved is true when the card changed step.",
+        "details": "mode sendBack posts the comments as one thread entry (kind post, by user:local, the card's current step; \"Review: N comments\" and one line \"- file:line: text\" for each comment) and records the back move to step in the same write: the timeline gets the post, then the move (back true, why \"N review comments\"), the card goes to step with state queued and the loop count of the move grows; no round cap stops the user. The step must be one of the steps of factory.review-card, else \"the card can not go back from qa to security\". With from, a card that left that step fails with \"#12 moved to Merge. Choose the step again.\" and nothing is written. A card that waits at a gate of the user is decided as factory.gate-answer with verdict sendBack does it, and the comments are the verdict's notes (the thread entry is then the verdict entry); a card that waits at a gate of a decider gets \"this card waits at its gate: the decider answers first\". mode post posts the comments as one entry and nothing else: it moves no card, changes no state, delivers nothing to a run and wakes nobody. comments is an array of {file, line, text}; each needs a file and a text, and together they take at most 20000 characters. An agent session, or a plugin other than editor-nvim, gets \"only the user reviews a card\". Returns {entry, moved}: entry is the first thread entry written, moved is true when the card changed step.",
         "args": {
           "properties": {
             "card": {
@@ -520,11 +539,15 @@
                 "sendBack",
                 "post"
               ],
-              "description": "sendBack records a back move with the comments; post only posts them."
+              "description": "sendBack returns the card to step with the comments; post only posts them."
             },
             "step": {
               "type": "string",
               "description": "Step id to send the card back to; required for sendBack."
+            },
+            "from": {
+              "type": "string",
+              "description": "The step the sheet showed the card at; the call fails when the card left it."
             },
             "comments": {
               "type": "array",
@@ -1299,7 +1322,7 @@
         "hidden": true,
         "readOnly": true,
         "description": "What the user must see to answer one gate request or one round-cap stop of a card. For the decision flow of the agents plugin.",
-        "details": "request is a gate request (fr_…) or the capId of a card past its round cap. Returns {kind: gate|givenBack|cap, who, step, next?, into?, end?, rounds?, timed?, why?, note?, docs?, review?, diff?, diffPending?, summary?, summaryBy?, backSteps?, choices?}. next is the step the card moves to on approve (for givenBack: the step the card stands at); into is the branch of a final gate. end {shown, heading?, approve?, lines?, reading?} comes with a final gate: shown is the mark for factory.gate-answer, and on a board that opens pull requests heading, approve and lines say what an approval does and reading is true while the access to the repo is still read. timed is true when somebody else decides if the user does not answer; why is the line that says why the request waits for the user (the words of the wait). diffPending is true while the diff is still read. A request that no longer waits returns {kind, decided: true, verdict?, decidedBy?}. Only the user, or the agents plugin for the user with request; others get \"only the user reads a decision here\". Writes nothing.",
+        "details": "request is a gate request (fr_…) or the capId of a card past its round cap. Returns {kind: gate|givenBack|cap, who, step, next?, into?, end?, rounds?, timed?, why?, note?, docs?, review?, diff?, diffPending?, summary?, summaryBy?, backSteps?, earlier?, choices?, paused?, talk?, ask?, askRuns?}. backSteps and earlier are the steps to send the card back to, {id, title, worker?, route?, rounds?}: worker is the agent that takes the card there, route the words of how it comes back, rounds a line when the rounds of that move are used up (the user can still send it back); earlier has the older steps of a final gate. paused is true while the timer waits for an answer. talk is the last return of the card and the questions of the user at this gate with their answers, {at, by, text, back?, post?, line?, tone?, ask?, again?}: line says who got the question, ask is true when the user can ask an agent about it, again is the run to ask once more. ask {line, hint?, pick?} is the form of a question: line says who gets it, hint is the words of the empty field, and pick has the sessions to choose from when no agent brought the card to the gate. askRuns are all the sessions of the card that can answer, {run, name, note?}. next is the step the card moves to on approve (for givenBack: the step the card stands at); into is the branch of a final gate. end {shown, heading?, approve?, lines?, reading?} comes with a final gate: shown is the mark for factory.gate-answer, and on a board that opens pull requests heading, approve and lines say what an approval does and reading is true while the access to the repo is still read. timed is true when somebody else decides if the user does not answer; why is the line that says why the request waits for the user (the words of the wait). diffPending is true while the diff is still read. A request that no longer waits returns {kind, decided: true, verdict?, decidedBy?}. Only the user, or the agents plugin for the user with request; others get \"only the user reads a decision here\". Writes nothing.",
         "args": {
           "properties": {
             "card": {
@@ -1397,7 +1420,7 @@
         "title": "Answer a gate",
         "hidden": true,
         "description": "Answer the gate a card waits at: approve, revise, sendBack or ask. Only the user.",
-        "details": "Answers the card's open gate request (the one at the card's step first, else a gate given back). approve moves the card on along the step's main move. revise keeps the step and sets the card queued (the user's revise has no round cap); the notes go to the thread for the same step's agent. sendBack moves the card to step, which must be one of the board's back moves from the gate step (else \"the board has no back move ‹gate› → ‹step›\"); the move counts against its round cap. ask needs notes: it posts them in the thread and pauses the fallback timer (paused, pausedLeft); the same text within 10 s is posted once. On a board that ends its cards with a pull request, approve at the final gate asks the developer's session to open it (factory_pr_open); shown is the mark of what the page showed (how the card ends, the repo, the account, the base), and when one of them is different now the call fails with \"what your approval does changed after the page showed it: look at the card again\". On a gate that was given back and whose card has moved on, approve only closes the request, and revise or sendBack move the card back. A verdict with notes puts them in the thread. With request, only that gate request is answered: an unknown one fails with \"request not found\", a decided one with \"this request is already decided\" (the same verdict, step and notes again return the first result and write nothing), and a request of another card, a question, or a gate of a step the card has left with \"this card does not wait at a gate\"; it never falls to another gate of the card. A card with no open gate fails with \"this card does not wait at a gate\". The agents plugin passes the user's answer from its decision flow, only with request. An agent session or another plugin gets \"only the user answers a gate here; a decider run answers with factory_verdict\". Returns {card, request, entries}.",
+        "details": "Answers the card's open gate request (the one at the card's step first, else a gate given back). approve moves the card on along the step's main move. revise keeps the step and sets the card queued; the notes go to the thread for the same step's agent. At a final gate where no agent works, revise moves the card to the last code step. sendBack moves the card to step: a back move of the board from the gate step, the gate's own step when an agent works there (the same as revise), and at the final gate also the last code step and each step of the main path where an agent worked on the card, with or without a back move on the board; another step fails with \"the card can not go back from ‹gate› to ‹step›\". The user's return counts as a round but no round cap stops it. ask needs notes: it posts them in the thread, wakes one agent and pauses the fallback timer (paused, pausedLeft); the card stays at the gate. The agent is run (a session of the card, as in askRuns of factory.decision; another one fails with \"invalid_params: run is not a session of this card that can answer\"), else each agent the notes name with @, else the agent that brought the card to the gate; with none of them the notes stay in the thread. The same text at the same gate within 10 s is posted once. The timer goes on with the time that was left when each asked agent has answered in the thread; a post of another agent does not start it. On a board that ends its cards with a pull request, approve at the final gate asks the developer's session to open it (factory_pr_open); shown is the mark of what the page showed (how the card ends, the repo, the account, the base), and when one of them is different now the call fails with \"what your approval does changed after the page showed it: look at the card again\". On a gate that was given back and whose card has moved on, approve only closes the request, and revise or sendBack move the card back. A verdict with notes puts them in the thread. With request, only that gate request is answered: an unknown one fails with \"request not found\", a decided one with \"this request is already decided\" (the same verdict, step and notes again return the first result and write nothing), and a request of another card, a question, or a gate of a step the card has left with \"this card does not wait at a gate\"; it never falls to another gate of the card. A card with no open gate fails with \"this card does not wait at a gate\". The agents plugin passes the user's answer from its decision flow, only with request. An agent session or another plugin gets \"only the user answers a gate here; a decider run answers with factory_verdict\". Returns {card, request, entries}.",
         "args": {
           "properties": {
             "card": {
@@ -1425,6 +1448,10 @@
             "notes": {
               "type": "string",
               "description": "Notes for the thread; required for ask."
+            },
+            "run": {
+              "type": "string",
+              "description": "For ask: the session of the card that gets the question, as in fs_…; default the agents the notes name, else the one that brought the card."
             },
             "request": {
               "type": "string",
@@ -2156,8 +2183,8 @@
         "title": "Post to a card thread",
         "hidden": true,
         "agent": true,
-        "description": "Post to a card's thread. An @-mention of a role or an agent of the card (@QA, @Developer, @<agent name>) wakes its run on the card, also when its session was closed; a post with no @ wakes nobody. From a session outside the card the wakes are capped per card. Returns {entry, woke, held, queued, capReached}.",
-        "details": "Appends a post to the card's thread (text 1 to 4000 characters). by is user:local for the user, agent:<id> when your session is a run of this card, else session:<your session> with from set to your session's title. Each @role (the role's id or title) or @<agent name> of the board, any case, wakes that filler: when it has a run open on the card the text goes to that run (woke); when it has none, the card is queued for that role's step, only when the card waits (state queued, no run on it) and the board allows the move (queued names the step); else, when its last run on the card has ended, that session is opened again and gets the text (woke), and the card does not move; else the post stays and wakes nobody. A post with no @ wakes nobody. You never wake yourself. From a session outside the card each woken filler counts 1 against the board's outside wake cap per card (default 3): past it the post is stored and wakes nobody (capReached true). A filler whose runtime is at its usage limit gets the wake later (held), and so does one that works on other cards and answers another mention now: a busy agent answers one mention at a time. The Factory delivers it when it is free. When a woken filler cannot answer (its session cannot be opened, fails, closes before it posts, or does not post for 15 minutes), the thread gets a mark that says why, and your run is woken when it is still the card's current run; so after woke or held you can end your turn and wait. A woken run outside its own step answers in the thread only: factory_step_done and factory_card_write refuse it. over makes the post the reason why a part of a card is over 3000 lines of code: 400 characters at most, only from the run that lands the part and only while the part is over the limit, else \"over is only for the developer who lands a part of a card that is over the limit\" and nothing is posted. A post by anyone but the user resumes a gate's fallback timer that the user's ask paused. An expert of a council or a vote that is still open is refused with \"the experts do not talk to each other before all are done: give your opinion with factory_opinion\". Plugins other than editor-nvim are refused. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
+        "description": "Post to a card's thread. An @-mention of a role or an agent of the card (@QA, @Developer, @<agent name>) wakes its run on the card, also when its session was closed; a post of an agent with no @ wakes nobody. From a session outside the card the wakes are capped per card. Returns {entry, woke, held, queued, capReached}.",
+        "details": "Appends a post to the card's thread (text 1 to 4000 characters). by is user:local for the user, agent:<id> when your session is a run of this card, else session:<your session> with from set to your session's title. Each @role (the role's id or title) or @<agent name> of the board, any case, wakes that filler: when it has a run open on the card the text goes to that run (woke); when it has none, the card is queued for that role's step, only when the card waits (state queued, no run on it) and the board allows the move (queued names the step); else, when its last run on the card has ended, that session is opened again and gets the text (woke), and the card does not move; else the post stays and wakes nobody. A post of an agent with no @ wakes nobody. A post of the user on a card that waits at the user's gate goes to the agents it names, else to the agent that brought the card there; the card stays at the gate and the fallback timer stops until that agent answers. A post of the user on any other card with no @ wakes nobody: the prompt of the next step has it. You never wake yourself. From a session outside the card each woken filler counts 1 against the board's outside wake cap per card (default 3): past it the post is stored and wakes nobody (capReached true). A filler whose runtime is at its usage limit gets the wake later (held), and so does one that works on other cards and answers another mention now: a busy agent answers one mention at a time. The Factory delivers it when it is free. When a woken filler cannot answer (its session cannot be opened, fails, closes before it posts, or does not post for 15 minutes), the thread gets a mark that says why, and your run is woken when it is still the card's current run; so after woke or held you can end your turn and wait. A woken run outside its own step answers in the thread only: factory_step_done and factory_card_write refuse it. over makes the post the reason why a part of a card is over 3000 lines of code: 400 characters at most, only from the run that lands the part and only while the part is over the limit, else \"over is only for the developer who lands a part of a card that is over the limit\" and nothing is posted. The answer of the asked agent starts a gate's fallback timer again that the user's question paused; a post of another agent does not. An expert of a council or a vote that is still open is refused with \"the experts do not talk to each other before all are done: give your opinion with factory_opinion\". Plugins other than editor-nvim are refused. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "card": {
@@ -2181,6 +2208,40 @@
           "required": [
             "card",
             "text"
+          ]
+        }
+      },
+      {
+        "id": "factory.thread-ask",
+        "timeout": 30,
+        "title": "Ask an agent about a comment",
+        "hidden": true,
+        "description": "Give a comment of the user in a card's thread to one agent of the card, or to the same agent again. Only the user.",
+        "details": "Sends the post that is already in the thread to run; it writes no new entry and moves no card. post must be a post of the user on this card, else \"invalid_params: post is not a post of the user on this card\". run is a session that works or worked on the card (askRuns of factory.decision), else \"invalid_params: run is not a session of this card that can answer\"; a closed session is opened again. At a gate of the user the fallback timer stops until that agent answers. While the same agent still has the same post to answer, a second call sends nothing. A closed card gets \"this card is closed: nobody works on it\". The agents plugin passes the user's press from its decision flow, only with request. An agent session or another plugin gets \"only the user asks an agent about a post\". Returns {entry, woke, held, capReached} as factory.thread-post does; held is an agent at its usage limit or busy with another card.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "post": {
+              "type": "string",
+              "description": "The entry id of the user's post, as in fe_…."
+            },
+            "run": {
+              "type": "string",
+              "description": "The session of the card that gets it, as in fs_…."
+            },
+            "request": {
+              "type": "string",
+              "agentHidden": true,
+              "description": "The gate request shown in the decision flow."
+            }
+          },
+          "required": [
+            "card",
+            "post",
+            "run"
           ]
         }
       },

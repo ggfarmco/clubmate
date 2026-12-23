@@ -36,6 +36,8 @@ const (
 	actFlowAgain  = "flowAgain"
 	actFlowItems  = "flowItems"
 	actFlowOther  = "flowOther"
+	actFlowBack   = "flowBack"
+	actFlowWhole  = "flowWhole"
 
 	flowPageNode   = "/page"
 	flowLaterNode  = "/later"
@@ -51,6 +53,8 @@ const (
 	flowTextNode   = "/text"
 	flowStepsNode  = "/steps"
 	flowReposNode  = "/repos"
+	flowRunsNode   = "/runs"
+	flowWholeNode  = "/whole/"
 	flowOtherNode  = decideLead + "other/"
 
 	flowTitle      = "Needs you"
@@ -60,7 +64,6 @@ const (
 	flowLaterKey   = "cmd+opt+l"
 	flowOpenKey    = "cmd+opt+o"
 	flowSendKey    = "cmd+return"
-	flowAskKey     = "opt+return"
 	flowNextKey    = "return"
 	flowPlaceGap   = " · "
 
@@ -72,8 +75,12 @@ const (
 	flowCommitsMax = 6
 	flowOthersMax  = 2
 
+	flowAskWord     = "Ask"
+	flowAgainOption = "again"
+
 	flowFormAsk  = "ask"
 	flowFormBack = "back"
+	flowFormElse = "else"
 	flowGonePart = "gone"
 
 	flowIconAsk     = "questionmark.bubble"
@@ -969,7 +976,7 @@ func (v *flowView) gate() {
 		return
 	}
 	wait := e.Wait
-	if d.Timed {
+	if d.Timed || d.Paused {
 		v.head.Notice, wait = e.Wait, ""
 	}
 	if e.Card != nil {
@@ -1000,6 +1007,7 @@ func (v *flowView) gate() {
 			v.body = append(v.body, line)
 		}
 	}
+	v.body = append(v.body, v.talk(d.Talk)...)
 	var rows []sdui.Node
 	for i, doc := range d.Docs {
 		rows = append(rows, v.row(flowDocNode+strconv.Itoa(i), doc.Title, doc.Rel, askDocIcon, actFlowDoc, docKey(i)))
@@ -1042,12 +1050,12 @@ func (v *flowView) gateActions(d agentsapi.Decision, e needEntry) {
 	case v.step.Kind == flowCap:
 		v.capActions(d)
 	case v.pass.Form == flowFormAsk:
-		v.typing, v.needs = true, []string{v.lead + flowTextNode}
-		revise := under(v.formButton("revise", "Revise", flowSendKey, sdui.VariantPrimary), cmp.Or(d.Who, "The agent")+" reworks this step.")
-		ask := under(v.formButton("ask", "Ask in the thread", flowAskKey, sdui.VariantSecondary), cardNumber(e)+" keeps waiting and moves to the end.")
-		v.actions = []sdui.Node{flowForm(sdui.StrongText("Ask or revise"), v.field(""), flowSends(revise, ask, v.cancel()))}
+		v.ask(d)
+	case v.pass.Form == flowFormElse && len(d.AskRuns) > 0:
+		ask := v.formButton("else", flowAskWord, flowSendKey, sdui.VariantPrimary)
+		v.actions = []sdui.Node{flowForm(agentsapi.AskTitle(flowAskedAgain(d.Talk)), agentsapi.RunChoice(v.lead+flowRunsNode, d.AskRuns), flowSends(ask, v.cancel()))}
 	case v.pass.Form == flowFormBack && len(d.BackSteps) > 0:
-		v.sendBack(d.BackSteps)
+		v.sendBack(d)
 	default:
 		option, label := flowOptionNode+verdictApprove, "Approve "+cardNumber(e)
 		if d.End != nil {
@@ -1055,37 +1063,52 @@ func (v *flowView) gateActions(d agentsapi.Decision, e needEntry) {
 		}
 		approve := v.button(option, label, actFlowOption, "a", sdui.VariantPrimary)
 		approve.Props["icon"] = flowIconDone
-		v.actions = []sdui.Node{approve, v.button(flowFormNode+flowFormAsk, "Ask or revise…", actFlowForm, "q", sdui.VariantSecondary)}
+		v.actions = []sdui.Node{approve, v.button(flowFormNode+flowFormAsk, "Ask…", actFlowForm, "q", sdui.VariantSecondary)}
 		if len(d.BackSteps) > 0 {
-			v.actions = append(v.actions, v.button(flowFormNode+flowFormBack, "Send back to…", actFlowForm, "b", sdui.VariantSecondary))
+			v.actions = append(v.actions, v.button(flowFormNode+flowFormBack, "Send back…", actFlowForm, "b", sdui.VariantSecondary))
 		}
 	}
 }
 
-func (v *flowView) sendBack(steps []agentsapi.DecisionStep) {
+func flowAskedAgain(talk []agentsapi.DecisionTalk) string {
+	i := max(0, slices.IndexFunc(talk, func(t agentsapi.DecisionTalk) bool { return t.Ask }))
+	return talk[i].Again
+}
+
+func (v *flowView) ask(d agentsapi.Decision) {
 	v.typing, v.needs = true, []string{v.lead + flowTextNode}
-	title := sdui.StrongText("Send back")
-	var list []sdui.Node
-	to := "The agent"
-	if len(steps) == 1 {
-		to = steps[0].Title
-		title = sdui.StrongText("Send back to " + to)
-	} else {
-		p := sdui.ChoiceProps{Style: "radio", Options: make([]sdui.ChoiceOption, 0, len(steps))}
-		picked := cmp.Or(v.pass.Back, steps[0].ID)
-		for i, s := range steps {
-			p.Options = append(p.Options, sdui.ChoiceOption{Value: s.ID, Label: s.Title, On: s.ID == picked, Shortcut: pickKey(i)})
-			if s.ID == picked {
-				to = s.Title
+	v.actions = []sdui.Node{flowForm(append(d.Ask.Rows(v.lead+flowRunsNode, ""), v.field(d.Ask.Hint), flowSends(v.formButton("ask", flowAskWord, flowSendKey, sdui.VariantPrimary), v.cancel()))...)}
+}
+
+func (v *flowView) sendBack(d agentsapi.Decision) {
+	v.typing, v.needs = true, []string{v.lead + flowTextNode}
+	list, picked := flowReturns(v.lead, d, v.pass).Node()
+	v.actions = []sdui.Node{flowForm(sdui.StrongText("Send back to"), list, v.field(""), flowSends(v.formButton("back", picked.SendBack(), flowSendKey, sdui.VariantPrimary), v.cancel()))}
+}
+
+func flowReturns(lead string, d agentsapi.Decision, p asking.Pass) agentsapi.ReturnList {
+	return agentsapi.ReturnList{ID: lead + flowStepsNode, Places: d.BackSteps, Earlier: d.Earlier, Level: p.More, Picked: p.Back, Action: actFlowBack}
+}
+
+func (v *flowView) talk(talk []agentsapi.DecisionTalk) []sdui.Node {
+	if len(talk) == 0 {
+		return nil
+	}
+	return []sdui.Node{agentsapi.TalkBlock(talk, agentsapi.TalkLook{
+		Narrow: v.id.Client == flowPhone,
+		Whole:  v.pass.Whole,
+		At:     func(at time.Time) string { return strings.TrimPrefix(dayTime(at, v.now), dayToday+", ") },
+		All: func(i int) sdui.Node {
+			return v.button(flowWholeNode+strconv.Itoa(i), "Show all", actFlowWhole, "", sdui.VariantGhost)
+		},
+		Ask: func(string) agentsapi.AskLook {
+			return agentsapi.AskLook{
+				Again: agentsapi.AskButton{ID: v.lead + flowOptionNode + flowAgainOption, Action: actFlowOption},
+				Other: agentsapi.AskButton{ID: v.lead + flowFormNode + flowFormElse, Action: actFlowForm},
+				Key:   sdui.WithShortcut,
 			}
-		}
-		list = append(list, sdui.Choice(v.lead+flowStepsNode, p))
-	}
-	send := under(v.formButton("back", "Send back", flowSendKey, sdui.VariantPrimary), to+" gets the card and your note.")
-	if len(steps) > 1 {
-		send = under(v.formButton("back", "Send back", flowSendKey, sdui.VariantPrimary), "The picked step gets the card and your note.")
-	}
-	v.actions = []sdui.Node{flowForm(append(append([]sdui.Node{title}, list...), v.field(""), flowSends(send, v.cancel()))...)}
+		},
+	})}
 }
 
 func (v *flowView) formButton(what, label, combo, variant string) sdui.Node {
@@ -1243,7 +1266,7 @@ func dayTime(t, now time.Time) string {
 	t, now = t.Local(), now.Local()
 	day := t.Format("Jan 2")
 	if t.YearDay() == now.YearDay() && t.Year() == now.Year() {
-		day = "today"
+		day = dayToday
 	}
 	return day + ", " + t.Format(clockForm)
 }

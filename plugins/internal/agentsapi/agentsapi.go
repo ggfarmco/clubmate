@@ -207,6 +207,9 @@ type NeedEntry struct {
 	FactoryRequest string `json:"factoryRequest,omitempty"`
 	Wait           string `json:"wait,omitempty"`
 
+	Answered time.Time `json:"answered,omitzero"`
+	Reply    string    `json:"reply,omitempty"`
+
 	Doc  string `json:"doc,omitempty"`
 	Held bool   `json:"held,omitempty"`
 
@@ -249,7 +252,36 @@ type Decision struct {
 	SummaryBy   string         `json:"summaryBy,omitempty"`
 	Summary     string         `json:"summary,omitempty"`
 	BackSteps   []DecisionStep `json:"backSteps,omitempty"`
+	Earlier     []DecisionStep `json:"earlier,omitempty"`
 	Choices     []string       `json:"choices,omitempty"`
+	Paused      bool           `json:"paused,omitempty"`
+	Talk        []DecisionTalk `json:"talk,omitempty"`
+	Ask         DecisionAsk    `json:"ask,omitzero"`
+	AskRuns     []DecisionRun  `json:"askRuns,omitempty"`
+}
+
+type DecisionAsk struct {
+	Line string        `json:"line"`
+	Hint string        `json:"hint,omitempty"`
+	Pick []DecisionRun `json:"pick,omitempty"`
+}
+
+type DecisionTalk struct {
+	At    time.Time `json:"at"`
+	By    string    `json:"by"`
+	Text  string    `json:"text"`
+	Back  bool      `json:"back,omitempty"`
+	Post  string    `json:"post,omitempty"`
+	Line  string    `json:"line,omitempty"`
+	Tone  string    `json:"tone,omitempty"`
+	Ask   bool      `json:"ask,omitempty"`
+	Again string    `json:"again,omitempty"`
+}
+
+type DecisionRun struct {
+	Run  string `json:"run"`
+	Name string `json:"name"`
+	Note string `json:"note,omitempty"`
 }
 
 type DecisionEnd struct {
@@ -272,8 +304,11 @@ type DecisionDoc struct {
 }
 
 type DecisionStep struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Worker string `json:"worker,omitempty"`
+	Route  string `json:"route,omitempty"`
+	Rounds string `json:"rounds,omitempty"`
 }
 
 type NeedsSet struct {

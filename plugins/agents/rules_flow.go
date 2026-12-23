@@ -43,6 +43,7 @@ type flowAsked struct {
 	NoSession   error
 	Decision    agentsapi.Decision
 	DecisionErr error
+	Pass        asking.Pass
 }
 
 type flowPlan struct {
@@ -268,8 +269,12 @@ func planRun(ev flowEvent) flowPlan {
 	return flowPlan{Out: flowOutcome{Done: "You continued " + runTitle(n)}, Run: &flowCall[any]{Command: graphCommandPrefix + "continue", Args: args}}
 }
 
-func (ev flowEvent) sendsBack() bool {
-	return ev.step.Kind == flowGate && ev.Action == actFlowAnswer && ev.part == "/send/back"
+func (ev flowEvent) asksAgain() bool {
+	return ev.Action == actFlowOption && ev.option() == flowAgainOption || ev.Action == actFlowAnswer && ev.part == "/send/else"
+}
+
+func (ev flowEvent) readsDecision() bool {
+	return ev.step.Kind == flowGate && (ev.asksAgain() || ev.Action == actFlowAnswer && ev.part == "/send/back")
 }
 
 func planGate(ev flowEvent, f flowAsked) (flowPlan, error) {
@@ -283,6 +288,15 @@ func planGate(ev flowEvent, f flowAsked) (flowPlan, error) {
 		if shown != "" {
 			args["shown"] = shown
 		}
+	case ev.asksAgain():
+		if f.DecisionErr != nil {
+			return flowPlan{}, f.DecisionErr
+		}
+		asked, err := ev.askedPost(f.Decision)
+		if err != nil {
+			return flowPlan{}, err
+		}
+		return flowPlan{Out: flowOutcome{Done: "You asked about " + number, Later: true}, Factory: &flowCall[string]{Command: cmdid.FactoryThreadAsk, Args: asked}}, nil
 	case ev.Action == actFlowAnswer:
 		text, err := ev.text()
 		if err != nil {
@@ -292,16 +306,18 @@ func planGate(ev flowEvent, f flowAsked) (flowPlan, error) {
 		switch strings.TrimPrefix(ev.part, "/send/") {
 		case "ask":
 			args["verdict"], out = verdictAsk, flowOutcome{Done: "You asked about " + number, Later: true}
+			if args["run"], err = ev.pickedRun(); err != nil {
+				return flowPlan{}, err
+			}
 		case "back":
-			args["verdict"], out.Done = verdictSendBack, "You sent "+number+" back"
 			if f.DecisionErr != nil {
 				return flowPlan{}, f.DecisionErr
 			}
-			if args["step"], err = backStep(ev, f.Decision.BackSteps); err != nil {
+			to, err := ev.backStep(f.Decision, f.Pass)
+			if err != nil {
 				return flowPlan{}, err
 			}
-		case "revise":
-			args["verdict"], out.Done = verdictRevise, "You asked to revise "+number
+			args["verdict"], args["step"], out.Done = verdictSendBack, to.ID, "You sent "+number+" back to "+to.Title
 		default:
 			return flowPlan{}, errFlowAnswer
 		}
@@ -311,19 +327,40 @@ func planGate(ev flowEvent, f flowAsked) (flowPlan, error) {
 	return flowPlan{Out: out, Factory: &flowCall[string]{Command: cmdid.FactoryGateAnswer, Args: args, Closes: !out.Later}}, nil
 }
 
-func backStep(ev flowEvent, steps []agentsapi.DecisionStep) (string, error) {
+func (ev flowEvent) pickedRun() (string, error) {
+	values, err := ev.values()
+	run, _ := values[ev.lead()+flowRunsNode].(string)
+	return run, err
+}
+
+func (ev flowEvent) backStep(d agentsapi.Decision, p asking.Pass) (agentsapi.DecisionStep, error) {
 	values, err := ev.values()
 	if err != nil {
-		return "", err
+		return agentsapi.DecisionStep{}, err
 	}
-	picked, _ := values[ev.lead()+flowStepsNode].(string)
-	if picked == "" && len(steps) == 1 {
-		picked = steps[0].ID
+	to, ok := flowReturns(ev.lead(), d, p).Of(values)
+	if !ok {
+		return agentsapi.DecisionStep{}, errFlowAnswer
 	}
-	if !slices.ContainsFunc(steps, func(s agentsapi.DecisionStep) bool { return s.ID == picked }) {
-		return "", errFlowAnswer
+	return to, nil
+}
+
+func (ev flowEvent) askedPost(d agentsapi.Decision) (map[string]string, error) {
+	i := slices.IndexFunc(d.Talk, func(t agentsapi.DecisionTalk) bool { return t.Ask })
+	if i < 0 {
+		return nil, errFlowAnswer
 	}
-	return picked, nil
+	run := d.Talk[i].Again
+	if ev.Action == actFlowAnswer {
+		var err error
+		if run, err = ev.pickedRun(); err != nil {
+			return nil, err
+		}
+	}
+	if run == "" {
+		return nil, errFlowAnswer
+	}
+	return map[string]string{"card": ev.step.Entry.ID, "request": ev.step.Request, "post": d.Talk[i].Post, "run": run}, nil
 }
 
 func planCap(ev flowEvent) (flowPlan, error) {

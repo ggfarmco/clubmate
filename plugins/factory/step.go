@@ -75,6 +75,7 @@ type stepWork struct {
 	prompt string
 	place  Place
 	pages  []Page
+	told   comments
 }
 
 func (a *app) stepWork(ctx context.Context, ws string, c Card, b Board, step Step, ag Agent, cl claim) (stepWork, error) {
@@ -90,18 +91,23 @@ func (a *app) stepWork(ctx context.Context, ws string, c Card, b Board, step Ste
 	if err != nil {
 		return stepWork{}, err
 	}
-	experts := councilSections(c, a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)))
+	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
+	var unread comments
+	if !c.Draft {
+		unread = unreadPosts(entries, a.store.deliveriesOf(ws, c.ID), commentChars)
+	}
+	experts := councilSections(c, entries)
 	if swarm != "" && experts != "" {
 		experts = "\n" + experts
 	}
-	prompt := stepPrompt(c, b, step, ag, cl.BoardTexts, a.promptNotes(ctx, ws, ag.ID), a.tl.list(ws, c.ID, 0, tailEntries), pages, place, swarm+experts)
+	prompt := stepPrompt(c, b, step, ag, cl.BoardTexts, a.promptNotes(ctx, ws, ag.ID), entries, unread, pages, place, swarm+experts)
 	if c.Draft {
 		prompt = draftPrompt(c, prompt)
 	}
 	if cl.Moved {
 		prompt += movedLine + "\n"
 	}
-	return stepWork{prompt: prompt, place: place, pages: pages}, nil
+	return stepWork{prompt: prompt, place: place, pages: pages, told: unread}, nil
 }
 
 func (a *app) keepBoardTexts(ctx context.Context, ws string, b Board, step Step, cl claim) {
@@ -110,17 +116,17 @@ func (a *app) keepBoardTexts(ctx context.Context, ws string, b Board, step Step,
 	}
 }
 
-func (a *app) startStep(ctx context.Context, ws string, c Card, b Board, step Step, ag Agent, cl claim) error {
+func (a *app) startStep(ctx context.Context, ws string, c Card, b Board, step Step, ag Agent, cl claim) (comments, error) {
 	work, err := a.stepWork(ctx, ws, c, b, step, ag, cl)
 	if err != nil {
-		return err
+		return comments{}, err
 	}
 	if err := a.still(ctx, ws, b.ID); err != nil {
-		return err
+		return comments{}, err
 	}
 	a.keepBoardTexts(ctx, ws, b, step, cl)
 	if cl.Reuse {
-		return a.exec.Deliver(ctx, Delivery{Card: c.ID, Run: cl.Run, Text: work.prompt, Wake: true})
+		return work.told, a.exec.Deliver(ctx, Delivery{Card: c.ID, Run: cl.Run, Text: work.prompt, Wake: true})
 	}
 	s := StepStart{
 		Workspace: ws,
@@ -148,7 +154,7 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, b Board, step St
 		s.onBranch(b, c)
 	}
 	_, err = a.exec.StartStep(ctx, s)
-	return err
+	return work.told, err
 }
 
 func (s *StepStart) onBranch(b Board, c Card) {
@@ -263,7 +269,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		return nil, err
 	}
 	turn := a.exec.Turn(run)
-	developer, _ := developerStep(b)
+	developer, _ := lastCodeStep(b)
 	writes := c.Step == developer.ID
 	if err := args.checkResult(writes); err != nil {
 		return nil, err
@@ -314,7 +320,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		if writes {
 			c.ResultRun = resultRun
 		}
-		c.Kept = nil
+		c.Kept, c.StepEndedRun = nil, run
 		var entries []Entry
 		if post != "" {
 			entries = append(entries, Entry{Kind: entryPost, By: cur.Agent, Step: c.Step, Text: post, Run: run})
@@ -339,7 +345,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	a.dropAnswered(ctx, ws, args.Card, run)
+	a.endedAsk(ctx, ws, args.Card, run)
 	if told != "" {
 		a.tellParent(ctx, ws, done, cl.Agent, told)
 	}
@@ -398,7 +404,7 @@ func (a *app) putResult(ctx context.Context, run string, words ResultWords) (str
 	return run, nil
 }
 
-func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, entries []Entry, pages []Page, place Place, swarm string) string {
+func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, entries []Entry, unread comments, pages []Page, place Place, swarm string) string {
 	var p strings.Builder
 	line := func(format string, args ...any) {
 		fmt.Fprintf(&p, format, args...)
@@ -488,7 +494,17 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 			line("- %s", l)
 		}
 	}
-	if tail := threadTail(entries); len(tail) > 0 {
+	if len(unread.In)+len(unread.Left) > 0 {
+		line("")
+		line("## Comments of the user that no agent got (oldest first)")
+		for _, e := range unread.In {
+			line("- %s", entryLine(e))
+		}
+		if n := len(unread.Left); n > 0 {
+			line("%s did not fit: read them with factory_card {card: %q}.", countWord(n, "comment"), c.ID)
+		}
+	}
+	if tail := threadTail(unread.without(entries)); len(tail) > 0 {
 		line("")
 		line("## Thread (oldest first)")
 		for _, e := range tail {
@@ -502,7 +518,7 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 		line("The user decides the gate after this step and reads your notes there: write the notes of factory_step_done in the language of the card's text.")
 	}
 	line("When the user should look at a document (.html, .md or .mmd), write its full path in the notes: the gate page then shows it as a row that opens it.")
-	if developer, ok := developerStep(b); ok && step.ID == developer.ID && c.Part == nil {
+	if developer, ok := lastCodeStep(b); ok && step.ID == developer.ID && c.Part == nil {
 		line("%s", resultPrompt)
 	}
 	line("End your step with factory_step_done {card: %q, next: \"<one of the next steps>\", notes: \"<what you did and why>\"}.", c.ID)

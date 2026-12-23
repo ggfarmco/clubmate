@@ -260,6 +260,7 @@ type Card struct {
 	ResultRun    string         `json:"resultRun,omitempty"`
 	PR           *PullRequest   `json:"pr,omitempty"`
 	RevertPR     *PullRequest   `json:"revertPR,omitempty"`
+	StepEndedRun string         `json:"stepEndedRun,omitempty"`
 
 	held    *hold
 	council *council

@@ -103,9 +103,9 @@ Opened with ↩. Left: the transcript (the card's session) or the thread; right:
 
 ## Gates
 
-**Gate page (c1).** From a Needs you card. The rule on top (`decides: you · applies when the card changes the architecture · if you are away or silent 60 min: Fable (model)`), every card at this gate, then the picked card: text, the Architect's summary, the diff and the sketch, the thread. Actions: Approve (A), Ask or revise… (Q), Send back to… (B).
-- **Ask or revise sheet:** a notes field; Revise (⌘↩: the same step's agent reworks with the notes) or Ask in the thread (⌥↩). The fallback timer stops while a question is open: `42 min left, paused`.
-- **Send back sheet:** pick a step (only the allowed back moves; j k), notes, Send back (⌘↩). Esc closes either sheet.
+**Gate page (c1).** From a Needs you card. The rule on top (`decides: you · applies when the card changes the architecture · if you are away or silent 60 min: Fable (model)`), every card at this gate, then the picked card: text, the Architect's summary, the diff and the sketch, the thread. Actions: Approve (A), Ask… (Q), Send back… (B).
+- **Ask:** the line says who gets the question; Ask (⌘↩) sends it and the card stays. The fallback timer stops until the agent answers: `Timer paused · 42 min left, then Opus decides`. Another pass by the same step is a return to that step (card #39).
+- **Send back:** pick a step (⌥1–⌥9; each shows the agent and the route back), a note, Send back to ‹step› (⌘↩). From the final gate also the last code step and earlier steps. Esc closes either form.
 
 **Settled by the fallback (c2).** The card carries `decided for you`; the gate row reads `Fable (model) approved at 04:20 · you were away`. Actions: Give it back to me (G), Mark read (M).
 
@@ -157,7 +157,7 @@ F on a task: send it to a board (pick the board; it enters at the board's first 
 
 - g1 first screen: Needs you (the question, then who decides and when), Stuck (count), Decided for you · landed (count), the limit line, boards in one line each. No key letters on phone rows.
 - Stuck opens its list with the four choices; Decided for you opens a list with Give it back to me, Mark read, See the diff, then revert.
-- A gate: the rule, the summary, Approve, Ask or revise, Send back.
+- A gate: the rule, the summary, Approve, Ask, Send back.
 - New idea by voice: the dictated text goes to the Analyst as a draft card.
 - What I brought: my ideas and where each stands.
 
@@ -170,7 +170,7 @@ Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while
 | Board | j k card · h l column (rails open on focus) · ↩ open · Esc back · / filter · ⌘N new card or idea (⌘↩ adds it as it is) · ⇧W workflow · ⇧T the team · I Needs you across boards · [ ] previous / next board · ⇧A I'm away |
 | Card | D done · E edit · S move to a step (past a gate too) · P priority · W won't do · T thread · F moves only · @ mention · Tab transcript ↔ side column · Y make a skipped gate apply, O open in Agents (side column only) |
 | Card with parts | j k part · ↩ open the part or the finished parts · ⌘↩ try the picked blocked part again; on the page of a part: ⌘↩ try again · W leave it out |
-| Gate | A approve · Q ask or revise · B send back to… · sheets: ⌘↩ revise or send back, ⌥↩ ask in the thread, j k pick a step, Esc close |
+| Gate | A approve · Q ask · B send back · ⇧Q ask again · forms: ⌘↩ ask or send back, ⌥1–⌥9 pick a step, Esc close |
 | Morning list (now While you were away in Agents, without M: ⇧M marks all read) | G give it back to me · M mark read · Stuck: ⌥1 more rounds, ⌥2 take it by hand, ⌥3 to the Analyst, W won't do |
 | Workflow | j k step · Tab its moves · ↩ change who does it · Esc clear, then the board · ⇧Z full screen · T trial card · C change (asks the Board writer) · ⌘↩ switch it on · ⇧E export |
 | Team | j k move · ↩ open the role's form or the agent, or assign · C change who has the role · N new agent; form of a role: j k, ↩ check, ⌘↩ apply, Esc cancel |

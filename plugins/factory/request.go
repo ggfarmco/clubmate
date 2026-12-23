@@ -58,12 +58,7 @@ type Request struct {
 	StartFails    int           `json:"startFails,omitempty"`
 	NoFallback    string        `json:"noFallback,omitempty"`
 	Past          *PastDecision `json:"past,omitempty"`
-	Asked         *Asked        `json:"asked,omitempty"`
-}
-
-type Asked struct {
-	Text string    `json:"text"`
-	At   time.Time `json:"at"`
+	WaitsOn       []string      `json:"waitsOn,omitempty"`
 }
 
 type AskedDoc struct {
@@ -487,6 +482,7 @@ func (r Request) clone() Request {
 		v := *r.Verdict
 		r.Verdict = &v
 	}
+	r.WaitsOn = slices.Clone(r.WaitsOn)
 	if r.Past != nil {
 		past := *r.Past
 		r.Past = &past
@@ -494,10 +490,6 @@ func (r Request) clone() Request {
 	if r.Doc != nil {
 		doc := *r.Doc
 		r.Doc = &doc
-	}
-	if r.Asked != nil {
-		asked := *r.Asked
-		r.Asked = &asked
 	}
 	return r
 }

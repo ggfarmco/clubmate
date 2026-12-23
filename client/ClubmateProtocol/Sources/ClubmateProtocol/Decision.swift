@@ -87,18 +87,23 @@ public struct DecisionForm: Sendable, Equatable {
     }
 
     public let title: String?
+    public let leads: [String]
     public let fields: [SDUINode]
     public let sends: [Send]
 
     public init?(_ actions: SDUINode) {
         guard !actions.children.allSatisfy({ $0.type == "button" }) else { return nil }
         var title: String?
+        var leads: [String] = []
         var fields: [SDUINode] = []
         var sends: [Send] = []
         func visit(_ node: SDUINode) {
             if UIForm.fieldTypes.contains(node.type) { return fields.append(node) }
             if node.type == "button" { return sends.append(Send(button: node, caption: nil)) }
-            if node.type == "text", title == nil, node.string("style") == "strong" { title = node.string("text") }
+            if node.type == "text", let text = node.string("text") {
+                if title == nil, node.string("style") == "strong" { title = text } else { leads.append(text) }
+                return
+            }
             if node.children.count == 2, node.children[0].type == "button", node.children[1].type == "text" {
                 return sends.append(Send(button: node.children[0], caption: node.children[1].string("text")))
             }
@@ -106,11 +111,12 @@ public struct DecisionForm: Sendable, Equatable {
         }
         actions.children.forEach(visit)
         self.title = title
+        self.leads = leads
         self.fields = fields
         self.sends = sends
     }
 
-    public var oneLine: Bool { fields.count == 1 && fields[0].type == "textField" && sends.count == 1 && sends[0].caption == nil }
+    public var oneLine: Bool { leads.isEmpty && fields.count == 1 && fields[0].type == "textField" && sends.count == 1 && sends[0].caption == nil }
 }
 
 public struct FormCounter: Sendable, Equatable {

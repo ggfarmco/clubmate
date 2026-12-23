@@ -4,6 +4,8 @@ import SwiftUI
 import ClubmateKit
 
 struct EventRow: View {
+    static let iconWidth: CGFloat = 16
+
     let item: SDUIItem
     let leadWidth: CGFloat?
     let selected: Bool
@@ -27,14 +29,14 @@ struct EventRow: View {
             if let icon = item.icon, !icon.isEmpty {
                 Image(systemName: SymbolName.resolve(icon))
                     .foregroundStyle(theme.tone(item.tone) ?? (item.strong ? theme.foreground : theme.faint))
-                    .frame(width: 16)
+                    .frame(width: Self.iconWidth)
             }
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
                 line
                     .fixedSize(horizontal: false, vertical: true)
                 if let excerpt = item.excerpt {
                     Text(excerpt)
-                        .foregroundStyle(item.faint ? theme.faint : theme.text2)
+                        .foregroundStyle(item.faint ? theme.faint : item.excerptTone == "neutral" ? theme.muted : theme.tone(item.excerptTone) ?? theme.text2)
                         .lineLimit(2)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
@@ -67,7 +69,7 @@ struct EventRow: View {
     static func leadWidth(_ items: [SDUIItem], theme: Theme) -> CGFloat? {
         guard let longest = items.compactMap(\.lead).max(by: { $0.count < $1.count }) else { return nil }
         let text = (longest as NSString).size(withAttributes: [.font: theme.nsFont(size: theme.uiSize - 1, bold: false)]).width
-        return max(theme.uiSize * 3, text.rounded(.up) + 1)
+        return max(theme.eventLead, text.rounded(.up) + 1)
     }
 }
 

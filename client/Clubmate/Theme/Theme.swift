@@ -121,6 +121,8 @@ struct Theme: Sendable {
     let indent: CGFloat = 12
     var hang: CGFloat { uiSize + spacing.l }
     var iconColumn: CGFloat { uiSize + spacing.xs + spacing.l }
+    var eventLead: CGFloat { uiSize * 3 }
+    var eventColumn: CGFloat { eventLead + spacing.l + EventRow.iconWidth + spacing.l }
     let spacing = Spacing()
     let radius = Radius()
 

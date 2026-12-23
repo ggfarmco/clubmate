@@ -55,7 +55,7 @@ struct EventLabel: View {
                 if let excerpt = item.excerpt {
                     Text(excerpt.textGlyphs)
                         .font(.footnote)
-                        .foregroundStyle(item.faint ? Color.captionInk : Color.text)
+                        .foregroundStyle(item.faint || item.excerptTone == "neutral" ? Color.captionInk : Color.tone(item.excerptTone) ?? Color.text)
                         .lineLimit(2)
                         .padding(.top, 2)
                 }

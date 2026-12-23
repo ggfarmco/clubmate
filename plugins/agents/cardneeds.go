@@ -286,7 +286,7 @@ func cardNeedChanges(workspace string, prev, next []needEntry) []agentsapi.Chang
 
 func asksAnew(p, n needEntry) bool {
 	sameEnd := p.Deadline == nil && n.Deadline == nil || p.Deadline != nil && n.Deadline != nil && p.Deadline.Equal(*n.Deadline)
-	return !sameEnd || p.FactoryRequest != n.FactoryRequest || p.Page != n.Page || p.Question != n.Question || p.DeadlineBy != n.DeadlineBy || p.Title != n.Title
+	return !sameEnd || p.FactoryRequest != n.FactoryRequest || p.Page != n.Page || p.Question != n.Question || p.Reply != n.Reply || p.DeadlineBy != n.DeadlineBy || p.Title != n.Title
 }
 
 func (a *app) cardPush(workspace, home string, e needEntry) {

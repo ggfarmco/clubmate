@@ -23,7 +23,6 @@ const (
 	flowPanelClose = "close"
 
 	verdictApprove  = "approve"
-	verdictRevise   = "revise"
 	verdictSendBack = "sendBack"
 	verdictAsk      = "ask"
 
@@ -144,10 +143,15 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 	}
 	switch ev.Action {
 	case actFlowLater:
-		a.flows.PutOff(id, st.Key)
+		a.flows.PutOff(id, st.Key, st.mark())
 		return nil, nil
 	case actFlowForm:
 		a.flows.ShowForm(id, st.Key, strings.TrimPrefix(fe.part, flowFormNode))
+		return nil, nil
+	case actFlowBack:
+		return nil, fe.pickBack(&a.flows)
+	case actFlowWhole:
+		a.flows.ShowWhole(id, st.Key)
 		return nil, nil
 	case actFlowRead:
 		a.flows.StaleRead(asking.ReadKey{Workspace: id.Workspace, Step: st.Key})
@@ -177,7 +181,7 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 }
 
 func flowMoves(action string) bool {
-	return slices.Contains([]string{actFlowNext, actFlowLater, actFlowForm, actFlowRead}, action)
+	return slices.Contains([]string{actFlowNext, actFlowLater, actFlowForm, actFlowRead, actFlowBack, actFlowWhole}, action)
 }
 
 func (a *app) flowAnswer(ctx context.Context, ev flowEvent) (any, error) {
@@ -189,7 +193,8 @@ func (a *app) flowAnswer(ctx context.Context, ev flowEvent) (any, error) {
 				f.Session = s.flowSession(ev.step)
 			}
 		}
-		if ev.sendsBack() {
+		if ev.readsDecision() {
+			f.Pass = a.flows.Pass(ev.id)
 			f.Decision, f.DecisionErr = decisionOf(ctx, a.host, ev.id.Workspace, ev.step.Entry.ID, ev.step.Request)
 		}
 		plan, err := planFlow(ev, f)
@@ -259,6 +264,7 @@ func flowClaimed(ctx context.Context, flows *asking.Flows, ev flowEvent, answer 
 		flows.StaleRead(asking.ReadKey{Workspace: ev.id.Workspace, Step: ev.step.Key})
 	}
 	result := out.result(err)
+	result.Mark = ev.step.mark()
 	flows.Finish(ev.id, ev.step.Key, result)
 	if result.Err != "" || result.Elsewhere {
 		return flowReply{Kept: true}, nil
@@ -295,6 +301,21 @@ func (ev flowEvent) text() (string, error) {
 		return "", errFlowNoText
 	}
 	return text, nil
+}
+
+func (ev flowEvent) pickBack(flows *asking.Flows) error {
+	values, err := ev.values()
+	if err != nil {
+		return err
+	}
+	switch step, _ := values[ev.NodeID].(string); step {
+	case "":
+	case agentsapi.ReturnMore:
+		flows.ShowMore(ev.id, ev.step.Key)
+	default:
+		flows.PickBack(ev.id, ev.step.Key, step)
+	}
+	return nil
 }
 
 func (a *app) tellFactory(ctx context.Context, ev flowEvent, call flowCall[string]) error {
@@ -369,7 +390,7 @@ func (a *app) flowOpenItem(ctx context.Context, ev flowEvent) error {
 		}
 	}
 	if ev.Action == actOpenLater || combo == "l" {
-		a.flows.PutOff(ev.id, ev.step.Key)
+		a.flows.PutOff(ev.id, ev.step.Key, ev.step.mark())
 		return nil
 	}
 	picked := func() int {

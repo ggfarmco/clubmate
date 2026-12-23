@@ -123,6 +123,7 @@ type scope struct {
 type pageForm struct {
 	Kind    string
 	Step    string
+	Level   int
 	At      string
 	Runtime string
 	Lines   []string
@@ -1025,6 +1026,12 @@ func (a *app) display(ctx context.Context, ws, target string) error {
 }
 
 func (a *app) answerFocus(ws, target string) string {
+	if kind, _ := pageOf(target); kind == kindGate {
+		if form := a.form(ws, target).Kind; form == formAsk || form == formBack {
+			return target + notesNode
+		}
+		return ""
+	}
 	id, ok := strings.CutPrefix(target, cardPagePrefix)
 	if !ok {
 		return ""

@@ -23,7 +23,7 @@ const (
 
 	boardChangedText = "Board changed: %s; applies from your next move"
 	mentionWhy       = "@-mention in the thread"
-	unansweredText   = "did not answer the mention: %s"
+	unansweredMark   = "did not answer the mention: "
 	whyNoPost        = "its session closed before it posted"
 	whyRunGone       = "its run on this card is gone"
 
@@ -74,6 +74,7 @@ type heldWake struct {
 	Text  string    `json:"text"`
 	At    time.Time `json:"at"`
 
+	Post    string     `json:"post,omitempty"`
 	Mention bool       `json:"mention,omitempty"`
 	From    string     `json:"from,omitempty"`
 	Sent    *time.Time `json:"sent,omitempty"`
@@ -91,6 +92,10 @@ type wakeTarget struct {
 	agent Address
 	run   string
 	step  string
+}
+
+func (p pastRun) target() wakeTarget {
+	return wakeTarget{agent: p.Agent, run: p.Run, step: p.Step}
 }
 
 func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args threadPostArgs) (any, error) {
@@ -122,17 +127,18 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 			return nil, err
 		}
 	}
-	var targets []wakeTarget
-	if !args.Quiet {
-		targets = a.mentions(ws, c, b, args.Text, p.by)
+	if user {
+		return a.postByUser(ctx, ws, c, b, args)
 	}
-	entry, err := a.tl.append(ctx, ws, c.ID, Entry{Kind: entryPost, By: p.by, From: p.from, Step: c.Step, Text: args.Text, Run: p.run})
+	targets := a.mentions(ws, c, b, args.Text, p.by)
+	cl, held := a.store.claim(ws, c.ID)
+	aside := p.run != "" && (!held || cl.Run != p.run)
+	entry, err := a.tl.append(ctx, ws, c.ID, Entry{Kind: entryPost, By: p.by, From: p.from, Step: c.Step, Text: args.Text, Run: p.run, Aside: aside})
 	if err != nil {
 		return nil, err
 	}
-	a.resumeAsked(ctx, ws, c.ID, p.by)
-	a.dropAnswered(ctx, ws, c.ID, p.run)
-	reply := threadPostReply{Entry: entry, Woke: []Address{}, Held: []Address{}}
+	a.answeredBy(ctx, ws, c.ID, p.run)
+	reply := newPostReply(entry)
 	if p.outside && len(targets) > 0 {
 		taken, err := a.takeOutsideWakes(ctx, ws, c.ID, len(targets))
 		if err != nil {
@@ -141,27 +147,16 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		reply.CapReached = taken < len(targets)
 		targets = targets[:taken]
 	}
-	text := wakeText(c, p, args.Text)
-	for _, t := range targets {
-		if t.run == "" {
-			if _, _, err := a.advance(ctx, ws, c.ID, t.step, p.by, mentionWhy); err != nil {
-				fmt.Fprintf(os.Stderr, "factory: queue card %s for %s: %v\n", c.ID, t.step, err)
-				continue
-			}
-			reply.Queued = t.step
-			continue
-		}
-		delivered, err := a.deliverOrHold(ctx, ws, heldWake{Card: c.ID, Run: t.run, Agent: t.agent, Text: text, Mention: true, From: p.run})
-		switch {
-		case err != nil:
-			return nil, err
-		case delivered:
-			reply.Woke = append(reply.Woke, t.agent)
-		default:
-			reply.Held = append(reply.Held, t.agent)
-		}
+	reply.Queued = a.queueFor(ctx, ws, c.ID, targets, p.by)
+	wakes, err := a.holdWakes(ctx, ws, c, p, args.Text, "", targets)
+	if err != nil {
+		return nil, err
 	}
-	return reply, nil
+	return reply, a.tryWakes(ctx, ws, wakes, reply)
+}
+
+func newPostReply(entry Entry) *threadPostReply {
+	return &threadPostReply{Entry: entry, Woke: []Address{}, Held: []Address{}}
 }
 
 func threadCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args threadArgs) (any, error) {
@@ -204,6 +199,13 @@ func (a *app) tellBoardChange(ctx context.Context, ws string, b Board, changes [
 }
 
 func (a *app) deliverHeld(ctx context.Context, ws string) {
+	for _, r := range a.store.allRequests(ws) {
+		if r.Paused && len(r.WaitsOn) > 0 && r.Verdict == nil {
+			if ctx, ok := a.cardAction(ctx, ws, r.Card); ok {
+				a.timersGoOn(ctx, ws, r.Card, false)
+			}
+		}
+	}
 	for _, w := range a.store.wakeList(ws) {
 		if ctx, ok := a.cardAction(ctx, ws, w.Card); ok {
 			a.passWake(ctx, ws, w)
@@ -217,7 +219,7 @@ func (a *app) passWake(ctx context.Context, ws string, w heldWake) {
 	}
 	defer a.waking.Delete(w.ID)
 	w, ok := a.store.wake(ws, w.ID)
-	if !ok {
+	if !ok || a.closedAsk(ctx, ws, w) {
 		return
 	}
 	open := a.runOpen(ws, w.Card, w.Run)
@@ -304,7 +306,7 @@ func (a *app) mentions(ws string, c Card, b Board, text string, by Address) []wa
 	}
 	pick := func(agent Address, step string, his func(pastRun) bool) {
 		if i := slices.IndexFunc(open, his); i >= 0 {
-			add(wakeTarget{agent: open[i].Agent, run: open[i].Run, step: open[i].Step})
+			add(open[i].target())
 			return
 		}
 		if step != "" && a.queueable(ws, c, b, step) {
@@ -312,7 +314,7 @@ func (a *app) mentions(ws string, c Card, b Board, text string, by Address) []wa
 			return
 		}
 		if i := slices.IndexFunc(ended, his); i >= 0 {
-			add(wakeTarget{agent: ended[i].Agent, run: ended[i].Run, step: ended[i].Step})
+			add(ended[i].target())
 		}
 	}
 	for _, r := range b.Roles {
@@ -410,15 +412,11 @@ func (a *app) deliverOrHold(ctx context.Context, ws string, w heldWake) (bool, e
 	}
 	keep, cancel := context.WithTimeout(context.WithoutCancel(ctx), commandTimeout)
 	defer cancel()
-	stored := w.ID != ""
-	if !stored {
-		w.ID, w.At = id.New("fw"), a.now()
-	}
 	delivered, err := a.deliverWake(ctx, keep, ws, w)
 	switch {
 	case delivered:
 		return true, nil
-	case err == nil && stored && w.Failing == nil:
+	case err == nil && w.Failing == nil:
 		return false, nil
 	case err == nil:
 		w.Failing = nil
@@ -430,7 +428,7 @@ func (a *app) deliverOrHold(ctx context.Context, ws string, w heldWake) (bool, e
 		return false, a.store.putWake(keep, ws, w)
 	}
 	if w.Mention && a.now().Sub(*w.Failing) >= reopenTime {
-		a.unanswered(keep, ws, w, err.Error())
+		a.unanswered(keep, ws, w, notSent(err))
 	}
 	return false, nil
 }
@@ -454,15 +452,25 @@ func (a *app) deliverWake(ctx, keep context.Context, ws string, w heldWake) (boo
 			return false, nil
 		}
 	}
+	if _, closing := a.sending.LoadOrStore(w.ID, true); closing {
+		return false, nil
+	}
+	defer a.sending.Delete(w.ID)
+	if _, ok := a.store.wake(ws, w.ID); !ok {
+		return false, nil
+	}
 	if err := a.send(ctx, ws, w); err != nil {
+		if _, ok := a.store.wake(ws, w.ID); !ok {
+			a.notHanded(keep, ws, w, notSent(err))
+			return false, nil
+		}
 		return false, err
 	}
 	if !beside || !w.Mention {
-		a.dropWake(keep, ws, w)
+		a.settleWake(keep, ws, w, gotHanded, "", true)
 		return true, nil
 	}
-	w.Sent, w.Failing = new(a.now()), nil
-	if err := a.store.putWake(keep, ws, w); err != nil {
+	if err := a.store.sentWake(keep, ws, w, a.now()); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: keep the sent wake %s: %v\n", w.ID, err)
 	}
 	return true, nil
@@ -473,7 +481,7 @@ func (a *app) send(ctx context.Context, ws string, w heldWake) error {
 	defer cancel()
 	if !a.runOpen(ws, w.Card, w.Run) {
 		if err := a.exec.Reopen(ctx, w.Run); err != nil {
-			return fmt.Errorf("reopen its session: %w", err)
+			return fmt.Errorf(reopenWhy+": %w", err)
 		}
 		if err := a.store.reopenPast(ctx, ws, w.Card, w.Run, true); err != nil {
 			return err
@@ -491,6 +499,12 @@ func (a *app) answerFree(ws string, w heldWake) bool {
 	if !known {
 		return true
 	}
+	load, answers := a.answerLoads(ws, w)
+	c, _ := a.store.card(ws, w.Card)
+	return mayAnswer(ag, load[w.Agent], answers[w.Agent], c.Board)
+}
+
+func (a *app) answerLoads(ws string, w heldWake) (loads, loads) {
 	load, answers := a.store.openClaims(ws), loads{}
 	runs := map[string]bool{}
 	for _, o := range a.store.wakeList(ws) {
@@ -502,8 +516,7 @@ func (a *app) answerFree(ws string, w heldWake) bool {
 		load.add(w.Agent, c.Board, o.Card)
 		answers.add(w.Agent, c.Board, o.Card)
 	}
-	c, _ := a.store.card(ws, w.Card)
-	return mayAnswer(ag, load[w.Agent], answers[w.Agent], c.Board)
+	return load, answers
 }
 
 func (a *app) wakeRuntime(ws string, w heldWake) string {
@@ -518,10 +531,10 @@ func (a *app) wakeRuntime(ws string, w heldWake) string {
 func (a *app) unanswered(ctx context.Context, ws string, w heldWake, why string) {
 	c, ok := a.store.card(ws, w.Card)
 	if !ok || closed(c.State) {
-		a.dropWake(ctx, ws, w)
+		a.closeWake(ctx, ws, w)
 		return
 	}
-	text := fmt.Sprintf(unansweredText, why)
+	text := unansweredMark + why
 	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: w.Agent, Step: c.Step, Text: text}}); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: mark an unanswered mention on card %s: %v\n", c.ID, err)
 		return
@@ -533,44 +546,14 @@ func (a *app) unanswered(ctx context.Context, ws string, w heldWake, why string)
 		}
 		a.poke(ws)
 	}
-	a.dropWake(ctx, ws, w)
+	a.settleWake(ctx, ws, w, gotFailed, why, w.Sent != nil)
 }
 
-func (a *app) dropAnswered(ctx context.Context, ws, card, run string) {
-	for _, w := range a.store.wakeList(ws) {
-		if run != "" && w.Sent != nil && w.Card == card && w.Run == run {
-			a.dropWake(ctx, ws, w)
-		}
+func notSent(err error) string {
+	if why := err.Error(); strings.HasPrefix(why, reopenWhy) {
+		return why
 	}
-}
-
-func (a *app) resumeAsked(ctx context.Context, ws, card string, by Address) {
-	if by == userLocal {
-		return
-	}
-	now := a.now()
-	_, _, err := a.store.mutateGate(ctx, ws, card, func(c *Card, put func(Request) Request) error {
-		resumed := false
-		for _, r := range a.store.requestsOf(ws, c.ID) {
-			if r.Kind != requestGate || r.Verdict != nil || !r.Paused {
-				continue
-			}
-			if r.Fallback != nil {
-				deadline := now.Add(r.PausedLeft)
-				r.Deadline = &deadline
-			}
-			r.Paused, r.PausedLeft = false, 0
-			put(r)
-			resumed = true
-		}
-		if !resumed {
-			return errNoChange
-		}
-		return nil
-	})
-	if err != nil && !errors.Is(err, errNoChange) {
-		fmt.Fprintf(os.Stderr, "factory: resume the gate timer of card %s: %v\n", card, err)
-	}
+	return notSentWhy + ": " + err.Error()
 }
 
 func (a *app) dropWake(ctx context.Context, ws string, w heldWake) {
@@ -688,13 +671,29 @@ func (s *store) putWake(ctx context.Context, ws string, w heldWake) error {
 		return err
 	}
 	defer s.lock(ws)()
+	return s.putWakeLocked(ctx, ws, w)
+}
+
+func (s *store) putWakeLocked(ctx context.Context, ws string, w heldWake) error {
 	if err := s.h.StorageSet(ctx, wakeKey(ws, w.Card, w.ID), w); err != nil {
 		return err
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.state[ws].wakes[w.ID] = w
+	s.mu.Unlock()
+	if w.Post != "" {
+		s.touched(ws, w.Card, "")
+	}
 	return nil
+}
+
+func (s *store) sentWake(ctx context.Context, ws string, w heldWake, at time.Time) error {
+	defer s.lock(ws)()
+	if _, ok := s.wake(ws, w.ID); !ok {
+		return nil
+	}
+	w.Sent, w.Failing = &at, nil
+	return s.putWakeLocked(ctx, ws, w)
 }
 
 func (s *store) dropWake(ctx context.Context, ws string, w heldWake) error {

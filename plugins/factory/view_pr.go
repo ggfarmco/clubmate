@@ -445,7 +445,7 @@ func checkPRButton(id string) sdui.Node {
 }
 
 func backPRButton(id string, b Board, primary bool) sdui.Node {
-	to, _ := developerStep(b)
+	to, _ := lastCodeStep(b)
 	variant := sdui.VariantSecondary
 	if primary {
 		variant = sdui.VariantPrimary

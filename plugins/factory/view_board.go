@@ -96,7 +96,7 @@ func (a *app) phoneRows(ws string, needs []Need, items []sdui.Item) []sdui.Phone
 func phoneNeed(n Need) sdui.PhoneItem {
 	row := sdui.PhoneItem{ID: n.Page, Label: n.Question, Detail: n.Title, Icon: needIcon(n.Kind), Since: &n.Since}
 	if agentsapi.NeedTitleFirst(n.Kind) {
-		row.Label, row.Detail = n.Title, n.Question
+		row.Label, row.Detail = n.Title, agentsapi.WithReply(n.Reply, n.Question)
 	}
 	if n.Deadline != nil {
 		row.Deadline = &sdui.PhoneDeadline{At: *n.Deadline, By: n.DeadlineBy}
@@ -129,7 +129,7 @@ func (a *app) needRows(ws string, needs []Need) []sdui.Item {
 		if word == labelApprove {
 			word = labelApproveShort
 		}
-		rows = append(rows, sdui.Item{ID: target, Label: n.Title, Detail: word, Caption: a.needCaption(ws, c, n.Label), Icon: icon, Tone: "warning", Activity: pageActivity(target)})
+		rows = append(rows, sdui.Item{ID: target, Label: n.Title, Detail: word, Caption: a.needCaption(ws, c, n.Reply, n.Label), Icon: icon, Tone: "warning", Activity: pageActivity(target)})
 	}
 	return rows
 }
@@ -156,9 +156,9 @@ func (a *app) needAction(ws string, c Card) (word, icon string) {
 	return labelOpen, "exclamationmark.circle"
 }
 
-func (a *app) needCaption(ws string, c Card, board string) string {
+func (a *app) needCaption(ws string, c Card, reply, board string) string {
 	words, _ := a.cardWords(ws, c)
-	return strings.Join(slices.DeleteFunc([]string{words.Badge, board}, func(s string) bool { return s == "" }), keySeparator)
+	return strings.Join(slices.DeleteFunc([]string{upperFirst(reply), words.Badge, board}, func(s string) bool { return s == "" }), keySeparator)
 }
 
 func (a *app) boardNeedCount(ws string, cards []Card, board string) int {

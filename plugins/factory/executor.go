@@ -256,6 +256,9 @@ type Need struct {
 	Doc     string
 	Held    bool
 
+	Answered time.Time
+	Reply    string
+
 	Page       string
 	Question   string
 	Deadline   *time.Time

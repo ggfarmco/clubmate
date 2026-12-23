@@ -447,8 +447,10 @@ func (a *app) reviewUIEvent(ctx context.Context, h reviewHost, ev pluginsdk.UIEv
 	switch ev.Action {
 	case "sendReview":
 		return a.submitSend(ctx, h, ev.WorkspaceID, ev.Value)
-	case "sendCard":
-		return a.submitCardSend(ctx, h, ev.WorkspaceID, ev.NodeID)
+	case actionSendCard:
+		return a.submitCardSend(ctx, h, ev.WorkspaceID, ev.NodeID, ev.Value)
+	case actionCardStep:
+		return a.pickCardStep(ctx, h, ev.WorkspaceID, ev.Value)
 	case "cancel":
 		return a.closeSendSheet(ctx, h, ev.WorkspaceID)
 	case "layout":

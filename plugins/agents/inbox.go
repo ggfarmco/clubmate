@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -40,6 +41,7 @@ type inboxEntry struct {
 	Card   bool
 	Label  string
 	Words  string
+	Reply  string
 	Point  string
 	Open   bool
 	Own    bool
@@ -114,7 +116,7 @@ func inboxEntries(infos []sessionInfo) []inboxEntry {
 		case entry.Gate:
 			entry.Label, entry.Words, entry.Point = info.Title, info.RowDetail, info.gatePoint
 		case entry.Card:
-			entry.Label, entry.Words = info.Title, cardWords(info.PendingSummary.Text)
+			entry.Label, entry.Words, entry.Reply = info.Title, cardWords(info.PendingSummary.Text), replyLine(*info.entry)
 		case entry.Open:
 		case info.browserWaits():
 			entry.Words = handoffRowWord
@@ -382,5 +384,13 @@ func cardInboxItem(entry inboxEntry) sdui.TreeItem {
 		Tone:     toneWarning,
 		Action:   true,
 		Help:     entry.Words,
+		Caption:  entry.Reply,
 	}
+}
+
+func replyLine(e needEntry) string {
+	if e.Reply == "" {
+		return ""
+	}
+	return agentsapi.WithReply(e.Reply, e.Wait)
 }

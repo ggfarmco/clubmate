@@ -171,6 +171,7 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, check ca
 		a.dropGates(ws, *c, put, now, markMovedByHand)
 		was := final(*c)
 		enter(c, b, args.Step)
+		c.StepEndedRun = movedByHandRun
 		enterFinalByHand(c, b)
 		if c.Landing.asksPR() {
 			a.bind(ws, b, c)
@@ -187,6 +188,7 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, check ca
 	if err != nil {
 		return nil, err
 	}
+	a.closeAsks(ctx, ws, c.ID)
 	if c.State == stateDone {
 		a.cardDone(ctx, ws, c, "", "", false)
 	}
@@ -336,7 +338,7 @@ func (a *app) withColumn(ws string, c Card) Card {
 
 func enter(c *Card, b Board, to string) {
 	c.Step = to
-	if developer, ok := developerStep(b); ok && to == developer.ID {
+	if developer, ok := lastCodeStep(b); ok && to == developer.ID {
 		c.ResultRun = ""
 	}
 	c.State = stateQueued

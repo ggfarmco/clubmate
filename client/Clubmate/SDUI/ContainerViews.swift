@@ -106,6 +106,11 @@ struct StackNodeView: View {
                 .environment(\.sduiHang, theme.hang)
                 .padding(.leading, theme.hang)
                 .padding(.trailing, theme.gutter)
+        case "event":
+            stack
+                .environment(\.sduiGutter, false)
+                .padding(.leading, theme.gutter + theme.eventColumn)
+                .padding(.trailing, theme.gutter)
         default: stack
         }
     }
@@ -615,6 +620,7 @@ struct FormNodeView: View {
         .environment(\.formNarrow, width <= ChoiceNodeView.foldWidth)
         .environment(\.formCompact, width <= Self.compactWidth)
         .environment(\.formAccordion, node.bool("accordion") == true || width <= ChoiceNodeView.foldWidth)
+        .font(theme.ui)
         .padding(.vertical, page || node.bool("pinned") == true ? 0 : theme.spacing.l)
         .frame(maxWidth: .infinity, maxHeight: page ? .infinity : nil, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -756,15 +762,14 @@ private struct FormFoldHead: View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             theme.border.frame(height: 1)
             if open {
-                HStack(spacing: theme.spacing.xl) {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.xl) {
                     Text(fold.title ?? fold.label)
                         .font(theme.strong)
                         .foregroundStyle(theme.foreground)
                         .fixedSize()
                     Text(fold.note ?? "")
                         .foregroundStyle(theme.muted)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     row(fold.close ?? "", key: KeyCombo("esc")?.label, press: close)
                         .fixedSize()

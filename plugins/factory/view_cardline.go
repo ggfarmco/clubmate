@@ -152,6 +152,8 @@ func (a *app) cardLineKeys(ws, page, ref string) string {
 	switch form := a.form(ws, page).Kind; {
 	case form == formStop:
 		return stopKeyLine
+	case form == formAskRun:
+		return askRunKeyLine
 	case form == formWithout:
 		return withoutLine
 	case !ok || form != "":

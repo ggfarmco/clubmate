@@ -71,8 +71,11 @@ func (a *app) gateDecision(ctx context.Context, ws string, b Board, c Card, r Re
 	if s.Gate != nil && s.Gate.Final && !r.GivenBack {
 		d.Into, d.End = landsIn(c, b), a.decisionEnd(ws, b, c)
 	}
-	for _, back := range backSteps(b, r.Step) {
-		d.BackSteps = append(d.BackSteps, agentsapi.DecisionStep(back))
+	places := a.returnsOf(ws, b, c, r.Step, true)
+	d.BackSteps, d.Earlier = places.Main, places.Earlier
+	d.Paused, d.Talk, d.Ask, d.AskRuns = r.Paused, a.decisionTalk(ws, b, c, r), a.askOf(ws, b, c, r), a.askRuns(ws, b, c)
+	if d.Paused {
+		d.Why = ""
 	}
 	return d
 }

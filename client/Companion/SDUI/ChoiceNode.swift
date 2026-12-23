@@ -26,6 +26,17 @@ struct ChoiceNode: View {
     private var title: String? { node.string("title").flatMap { $0.isEmpty ? nil : $0 } }
     private var otherText: String? { other.flatMap { form.values[$0.id]?.stringValue } }
 
+    private var typingFold: String? {
+        guard !PadLayout.on(sizeClass), desk?.typingIn != nil, options.count > 1 else { return nil }
+        return node.string("foldTyping")
+    }
+
+    private var shownOptions: [SDUIChoiceOption] {
+        guard typingFold != nil else { return options }
+        let picks = form.picks(node)
+        return options.filter { picks.contains($0.value) }
+    }
+
     private var answer: String? {
         let picks = form.picks(node)
         var labels = options.filter { picks.contains($0.value) }.map(\.label)
@@ -107,9 +118,17 @@ struct ChoiceNode: View {
                     .foregroundStyle(Color.captionInk)
             }
             VStack(spacing: 0) {
-                ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
+                ForEach(Array(shownOptions.enumerated()), id: \.element.id) { index, option in
                     if index > 0 { line }
-                    row(option.label, option.description, key: option.shortcut ?? option.hint, on: form.picks(node).contains(option.value)) { form.pick(option.value, in: node) }
+                    if option.more {
+                        link(option.label, key: option.shortcut) { form.pick(option.value, in: node) }
+                    } else {
+                        row(option.label, option.description, key: option.shortcut ?? option.hint, on: form.picks(node).contains(option.value)) { form.pick(option.value, in: node) }
+                    }
+                }
+                if let typingFold {
+                    if !shownOptions.isEmpty { line }
+                    link(typingFold, key: nil) { desk?.typingIn.map { desk?.focus($0, false) } }
                 }
                 if let other {
                     if !options.isEmpty { line }
@@ -139,6 +158,25 @@ struct ChoiceNode: View {
 
     private var line: some View {
         Divider().padding(.horizontal, 16)
+    }
+
+    private func link(_ label: String, key: String?, press: @escaping () -> Void) -> some View {
+        Button(action: press) {
+            HStack(spacing: 12) {
+                Text(label)
+                    .foregroundStyle(Color.accent)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if PadLayout.on(sizeClass), let key {
+                    Text(KeyCombo(key)?.label ?? key)
+                        .font(.footnote)
+                        .foregroundStyle(Color.captionInk)
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private func row(_ label: String, _ description: String?, key: String?, on: Bool, press: @escaping () -> Void) -> some View {

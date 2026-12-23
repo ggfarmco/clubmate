@@ -95,7 +95,7 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 	switch {
 	case r.Paused:
 		left := waitText(r.PausedLeft)
-		return waitWords{Badge: "Paused · " + left + " left", Line: who + a.voice(" waits until your question is answered. Then you have ", " waits until a question of %[1]s is answered. Then %[1]s has ") + left + " left."}
+		return waitWords{Badge: "Paused · " + left + " left", Page: "Timer paused · " + left + " left, then " + who + " decides", Line: who + a.voice(" waits until your question is answered. Then you have ", " waits until a question of %[1]s is answered. Then %[1]s has ") + left + " left."}
 	case r.WaitsForLimit && r.LimitBack == nil:
 		return waitWords{Badge: who + " decides after its limit", Line: "If " + a.noAnswer() + ", " + who + " decides when its usage limit resets.", Timed: true}
 	case r.WaitsForLimit:

@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -42,7 +43,7 @@ const (
 	cardTextLines = 6
 	repeatedTitle = 80
 	postLabel     = "Write to thread…"
-	postLines     = 12
+	postLinesMax  = 12
 )
 
 var (
@@ -52,13 +53,13 @@ var (
 	errAnswerText         = fmt.Errorf("invalid_params: text must be 1 to %d characters", maxText)
 )
 
-var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "r", "o", "y", keyPR, "cmd+n", "cmd+[", "esc"}
+var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "r", "o", "y", agentsapi.AskKey, keyPR, "cmd+n", "cmd+[", "esc"}
 
 const (
 	cardKeyLine   = "T thread · S move · E edit · Esc back"
 	threadKeyLine = "⌘↩ post to thread · Esc close thread"
 	gateKey       = "return"
-	cardKeyHints  = "T thread · @ mention · S move to a step · E edit · P priority · D done · W won't do · F moves only · R open review · O open in Agents · Y make this gate apply · ⌘N new card or idea · Esc back"
+	cardKeyHints  = "T thread · @ mention · ⇧Q ask about your comment · S move to a step · E edit · P priority · D done · W won't do · F moves only · R open review · O open in Agents · Y make this gate apply · ⌘N new card or idea · Esc back"
 )
 
 type answerArgs struct {
@@ -214,13 +215,15 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	case isStuck && !isPart:
 		body = append(body, a.stuckBranchNode(id, b, c, stuck, f.Kind != "", mac))
 	}
-	var foot []sdui.Node
-	if f.Kind == formWithout {
-		if mac {
-			foot = append(foot, sdui.Divider())
-		}
-		foot = append(foot, a.cardForm(ws, id, b, c, f))
-	} else if f.Kind != "" {
+	foot := []sdui.Node{postForm(id, a.postNote(ws, b, c), mac)}
+	switch f.Kind {
+	case "":
+	case formAskRun:
+		keys = gateFormKeys
+		foot = []sdui.Node{a.askRunForm(ws, id, b, c, f.Step, "", mac)}
+	case formWithout:
+		foot = append([]sdui.Node{a.cardForm(ws, id, b, c, f)}, foot...)
+	default:
 		body = append(body, a.cardForm(ws, id, b, c, f))
 	}
 	if n, ok := a.decidedNode(ws, id, b, c); ok {
@@ -238,7 +241,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 			own, ownHints = parts.keys(f.Kind), partsHints
 		}
 	}
-	if mac && len(own) > 0 {
+	if mac && len(own) > 0 && f.Kind != formAskRun {
 		keys, hints = append(own, keys...), ownHints+hints
 	}
 	side, sums := a.sideColumn(ws, id, b, c)
@@ -252,7 +255,9 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		body = append(body, a.partFacts(ws, parent, c)...)
 	}
 	body = append(body, a.timelineNode(ws, id, b, c, before, moves, op.shown()))
-	foot = append(foot, postForm(id, a.asksNow(ws, c), mac))
+	if mac && (f.Kind == formAskRun || f.Kind == formWithout) {
+		foot = append([]sdui.Node{sdui.Divider()}, foot...)
+	}
 	header := a.cardHeader(ws, id, b, c, suggested, mac)
 	inset := func(rows []sdui.Node) sdui.Node {
 		return sdui.WithInset(sdui.WithGap(sdui.VStack(rows...), sectionGap), sdui.InsetPage)
@@ -349,15 +354,19 @@ func (a *app) askedNode(c Card, q Request) sdui.Node {
 	return sdui.Markdown(cmp.Or(ask, a.voice("This step waits for you", "This step waits for %s")))
 }
 
-func postForm(id string, asks, mac bool) sdui.Node {
-	note := "Use @ to notify an agent."
-	if asks {
+func (a *app) postNote(ws string, b Board, c Card) string {
+	note := a.postHolder(ws, b, c)
+	if c.State == stateAsksYou {
 		note += " This does not answer the question."
 	}
+	return note
+}
+
+func postForm(id, note string, mac bool) sdui.Node {
 	field := sdui.WithLines(sdui.TextField(id+"/post/text", "", postLabel), 2)
 	send := sdui.WithForm(sdui.WithAction(sdui.Button(id+"/post/send", "Post to thread", ""), actionPost))
 	if !mac {
-		return sdui.WithAction(sdui.Form(id+"/post", sdui.MutedText("Goes to the card's thread. "+note), field, send), actionPost)
+		return sdui.WithAction(sdui.Form(id+"/post", sdui.MutedText(note), field, send), actionPost)
 	}
 	send = sdui.WithShortcut(sdui.WithVariant(send, sdui.VariantPrimary), sendKey)
 	return sdui.WithFolded(sdui.WithAction(sdui.Form(id+"/post", field, sdui.HStack(send)), actionPost), sdui.FormFold{Label: postLabel, Key: "t", Title: "Thread", Note: note, Close: "Close"})
@@ -517,28 +526,6 @@ func stepAndRole(b Board, s Step) (step, role string) {
 	return s.Title, role
 }
 
-func (a *app) returnNode(ws string, b Board, c Card) (sdui.Node, bool) {
-	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
-	for _, e := range slices.Backward(entries) {
-		if e.Kind != entryMove || e.To != c.Step {
-			continue
-		}
-		if !e.Back {
-			return sdui.Node{}, false
-		}
-		head := "Why it is here · " + e.At.In(time.Local).Format(entryLayout)
-		if n, limit := roundsInto(b, c, c.Step); n > 0 && limit > 0 {
-			head += fmt.Sprintf(" · round %d of %d", n, limit)
-		}
-		line := fmt.Sprintf("**%s sent it back from %s**", a.entryWho(ws, e), stepName(b, e.From))
-		if e.Why != "" {
-			line += ": " + e.Why
-		}
-		return sdui.Card("", "", sdui.MutedText(head), sdui.Markdown(line)), true
-	}
-	return sdui.Node{}, false
-}
-
 func roundsInto(b Board, c Card, step string) (int, int) {
 	rounds, limit := 0, 0
 	for _, m := range b.Moves {
@@ -577,21 +564,17 @@ func (a *app) timelineNode(ws, id string, b Board, c Card, before int, moves boo
 		if len(items) == 0 {
 			return
 		}
-		listID := id + "/timeline"
-		if lists > 0 {
-			listID += "/" + strconv.Itoa(lists)
-		}
+		nodes = append(nodes, sdui.WithAction(sdui.List(listOf(id+"/timeline", lists), items, ""), actionEntry))
 		lists++
-		nodes = append(nodes, sdui.WithAction(sdui.List(listID, items, ""), actionEntry))
 		items = nil
 	}
 	if start > 0 {
 		earlier := cardPage(c.ID + "?before=" + strconv.Itoa(start))
 		items = append(items, sdui.Item{ID: earlier, Label: "Show earlier", Icon: "arrow.up", Activity: pageActivity(earlier)})
 	}
-	day := ""
-	for _, e := range entries {
-		if moves && e.Kind != entryMove || quietEntry(e) {
+	day, lines := "", a.postLines(ws, id, b, c)
+	for i, e := range entries {
+		if moves && e.Kind != entryMove || quietEntry(e) || !moves && i > 0 && returnPair(entries[i-1], e) {
 			continue
 		}
 		if s := a.daySection(e); s.Label != day {
@@ -607,13 +590,26 @@ func (a *app) timelineNode(ws, id string, b Board, c Card, before int, moves boo
 			items = append(items, row)
 			continue
 		}
+		long := false
 		if len([]rune(e.Text)) <= timelinePostLen && !blockMark.MatchString(e.Text) {
-			items = append(items, wholePost(row, e.Text))
-			continue
+			row = wholePost(row, e.Text)
+		} else {
+			long = true
+			row = wholePost(row, "")
 		}
-		items = append(items, wholePost(row, ""))
-		flush()
-		nodes = append(nodes, sdui.WithLines(sdui.Markdown(e.Text), postLines))
+		line, told := lines.of(e)
+		if told {
+			row = line.under(row)
+		}
+		items = append(items, row)
+		if long {
+			flush()
+			nodes = append(nodes, sdui.WithLines(sdui.Markdown(e.Text), postLinesMax))
+		}
+		if n, ok := lines.buttons(id, e, line); ok {
+			flush()
+			nodes = append(nodes, n)
+		}
 	}
 	flush()
 	if len(nodes) == 1 {
@@ -666,6 +662,21 @@ func (a *app) cardForm(ws, id string, b Board, c Card, f pageForm) sdui.Node {
 		return sdui.Form(id+"/form", sdui.StrongText("Priority"), list, cancel)
 	}
 	return sdui.Empty("")
+}
+
+func listOf(id string, n int) string {
+	if n == 0 {
+		return id
+	}
+	return id + "/" + strconv.Itoa(n)
+}
+
+func (a *app) toggleEntry(ws, id, entry string) {
+	next := entry
+	if a.form(ws, id+entryKey).Step == entry {
+		next = ""
+	}
+	a.setForm(ws, id+entryKey, pageForm{Kind: formPick, Step: next})
 }
 
 func firstID(items []sdui.Item) string {
@@ -721,6 +732,10 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			a.toggleSaid(ws, id, council)
 			return nil, nil
 		}
+		if e, ok := a.postOf(ws, c.ID, value); ok && isUserAddress(e.By) {
+			a.toggleEntry(ws, id, value)
+			return nil, nil
+		}
 		return a.openEntry(ctx, ev, c, value, mac)
 	case actionPost:
 		out, err := a.run(ctx, ev, cmdid.FactoryThreadPost, threadPostArgs{Card: c.ID, Text: fields[id+"/post/text"]})
@@ -757,6 +772,9 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		return nil, discard(out, err)
 	case actionGateApply:
 		return a.gateApply(ctx, ev, c)
+	case actionAskAgain, actionAskOther, actionAskRun:
+		b, _ := a.store.board(ws, c.Board)
+		return a.askAct(ctx, ev, id, b, c, "")
 	case actionRevert:
 		out, err := a.run(ctx, ev, cmdid.FactoryRevert, revertArgs{Card: c.ID})
 		return nil, discard(out, err)
@@ -944,10 +962,13 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		return a.show(ctx, ws, a.cardTarget(ws, c.ID), mac)
 	case "y":
 		return a.gateApply(ctx, ev, c)
+	case agentsapi.AskKey:
+		b, _ := a.store.board(ws, c.Board)
+		return a.askKey(ctx, ev, id, b, c, "")
 	case "cmd+n":
 		return a.show(ctx, ws, pageIdea, mac)
 	case "esc", "cmd+[":
-		if combo == "esc" && a.form(ws, id).Kind == formStop {
+		if kind := a.form(ws, id).Kind; combo == "esc" && (kind == formStop || kind == formAskRun) {
 			a.setForm(ws, id, pageForm{})
 			return nil, nil
 		}

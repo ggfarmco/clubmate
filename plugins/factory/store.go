@@ -81,6 +81,7 @@ type workspaceState struct {
 	opinions map[string]opinion
 	retros   map[string]Retro
 	wakes    map[string]heldWake
+	sent     map[string]map[string]delivery
 	away     Away
 	stood    map[string]stood
 	shares   map[string]boardShare
@@ -335,6 +336,7 @@ func emptyState() *workspaceState {
 		opinions: map[string]opinion{},
 		retros:   map[string]Retro{},
 		wakes:    map[string]heldWake{},
+		sent:     map[string]map[string]delivery{},
 		stood:    map[string]stood{},
 		shares:   map[string]boardShare{},
 	}
@@ -391,6 +393,9 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 	}
 	if err := loadEach(ctx, s.h, wakePrefix(ws), func(w heldWake) { st.wakes[w.ID] = w }); err != nil {
 		return nil, fmt.Errorf("held wakes: %w", err)
+	}
+	if err := loadEach(ctx, s.h, deliveryPrefix(ws, ""), st.keepDelivery); err != nil {
+		return nil, fmt.Errorf("deliveries: %w", err)
 	}
 	if err := s.loadOpinions(ctx, ws, st); err != nil {
 		return nil, fmt.Errorf("opinions: %w", err)

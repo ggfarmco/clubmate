@@ -110,8 +110,7 @@ struct NeedsFixture {
         case "approve": return decided(node, "Approved")
         case "ask": form = nil
         case "gateCard": return .object(["open": .object(["page": .string("card:" + (needs.first { $0.page == selected }?.id ?? ""))])])
-        case "revise": return decided(node, "Sent for a new round")
-        case "sendBack": return decided(node, "Sent back to Analyst")
+        case "sendBack": return decided(node, node.contains(":merge") ? "Sent back to Architect" : "Sent for another pass")
         case "open": return params["value"]?.stringValue.map { .object(["open": .object(["page": .string($0)])]) }
         default: break
         }

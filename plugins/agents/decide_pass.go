@@ -98,7 +98,7 @@ func (a *app) flowNow(id asking.FlowID) (asking.Pass, flowStep, flowLists) {
 		turn, current := a.flows.Turn(id)
 		infos := a.infos(id.Workspace)
 		l := flowLists{infos: infos, steps: flowSteps(infos, current), items: openSteps(infos)}
-		if p, fresh := a.flows.Settle(id, turn, stepKeys(l.steps), stepKeys(l.items)); fresh {
+		if p, fresh := a.flows.Settle(id, turn, stepKeys(l.steps), stepKeys(l.items), stepMarks(l.steps)); fresh {
 			return p, l.step(p), l
 		}
 	}
@@ -110,6 +110,23 @@ func stepKeys(steps []flowStep) []string {
 		keys = append(keys, st.Key)
 	}
 	return keys
+}
+
+func stepMarks(steps []flowStep) asking.Marks {
+	marks := asking.Marks{}
+	for _, st := range steps {
+		if mark := st.mark(); !mark.IsZero() {
+			marks[st.Key] = mark
+		}
+	}
+	return marks
+}
+
+func (st flowStep) mark() time.Time {
+	if st.Entry == nil {
+		return time.Time{}
+	}
+	return st.Entry.Answered
 }
 
 func (l flowLists) step(p asking.Pass) flowStep {

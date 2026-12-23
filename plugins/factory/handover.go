@@ -25,14 +25,16 @@ var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f",
 
 func handoverPosts(b Board, entries []Entry, run string) []Entry {
 	final, _ := finalStep(b)
-	code, _ := developerStep(b)
+	code, _ := lastCodeStep(b)
 	between := stepsBetween(b, code.ID, final.ID)
 	last := map[string]int{}
 	own, refused, verdict := -1, -1, -1
 	for i, e := range entries {
 		switch {
 		case e.Kind == entryPost && e.Run != "":
-			last[e.Step] = i
+			if !e.Aside {
+				last[e.Step] = i
+			}
 			if e.Run == run {
 				own = i
 			}
@@ -57,7 +59,7 @@ func handoverPosts(b Board, entries []Entry, run string) []Entry {
 		if e.Kind == entryPost {
 			at, ok := last[e.Step]
 			lastOfStep := e.Run != "" && ok && at == i && (slices.Contains(steps, e.Step) || !checked && e.Step == code.ID)
-			take = lastOfStep || e.Run == "" && i > developed || own >= 0 && i > own
+			take = lastOfStep || (e.Run == "" || e.Aside) && i > developed || own >= 0 && i > own
 		}
 		if take {
 			out = append(out, e)

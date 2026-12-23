@@ -62,7 +62,11 @@ struct DecisionFoot: View {
     let failed: String?
     let context: SDUIContext
     let pad: Bool
+    let room: Double
 
+    private static let askedPart = 0.4
+
+    @State private var askedHeight = 0.0
     @Environment(\.dynamicTypeSize) private var size
     @Environment(AppNavigation.self) private var navigation: AppNavigation?
 
@@ -94,9 +98,15 @@ struct DecisionFoot: View {
                             .contentShape(.rect)
                     }
                 }
-                ForEach(Array(form.fields.enumerated()), id: \.offset) { _, field in
-                    SDUINodeView(node: field, context: context)
+                if !form.leads.isEmpty || form.fields.contains(where: { !typed($0) }) {
+                    ScrollView {
+                        asked(form)
+                            .onGeometryChange(for: Double.self) { $0.size.height } action: { askedHeight = $0 }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(height: min(askedHeight, room * Self.askedPart))
                 }
+                fields(form.fields.filter(typed))
                 row(form.sends.map(\.button))
             } else if pad {
                 row(buttons)
@@ -107,6 +117,26 @@ struct DecisionFoot: View {
         }
         .environment(\.sduiWideButtons, true)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+
+    private func typed(_ field: SDUINode) -> Bool { field.type == "textField" }
+
+    private func asked(_ form: DecisionForm) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(form.leads.enumerated()), id: \.offset) { _, lead in
+                Text(lead)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.captionInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            fields(form.fields.filter { !typed($0) })
+        }
+    }
+
+    private func fields(_ fields: [SDUINode]) -> some View {
+        ForEach(Array(fields.enumerated()), id: \.offset) { _, field in
+            SDUINodeView(node: field, context: context)
+        }
     }
 
     @ViewBuilder

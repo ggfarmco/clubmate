@@ -564,7 +564,11 @@ func deciderPrompt(in deciderInput) string {
 		line("## Gate at the end of step %q", cmp.Or(step.Title, step.ID))
 		line("The agent of this step finished its work. Decide if the card may go on.")
 		line("- approve: the card moves on along the board's main route.")
-		line("- revise: the same agent works again with your notes (at most %d rounds from a decider, then the card waits for the user).", reviseCap)
+		again := "the same agent works again"
+		if to, err := reviseStep(in.Board, step.ID); err == nil && to != step.ID {
+			again = "the card goes back to " + to
+		}
+		line("- revise: %s with your notes (at most %d rounds from a decider, then the card waits for the user).", again, reviseCap)
 		if back := backStepIDs(in.Board, step.ID); len(back) > 0 {
 			line("- sendBack: the card goes to one of these steps: %s.", strings.Join(back, ", "))
 		}
@@ -653,17 +657,19 @@ func fromTeam(by Address) bool {
 	return kind != addrSession && !isHuman(by)
 }
 
+func (e Entry) teamResult() bool { return e.Kind == entryPost && !e.Aside && fromTeam(e.By) }
+
 func stepNoteOf(entries []Entry, step string) (stepNote, bool) {
 	users := ""
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
-		if e.Kind != entryPost || e.Step != step || e.Text == "" {
+		if e.Step != step || e.Text == "" {
 			continue
 		}
-		if fromTeam(e.By) {
+		if e.teamResult() {
 			return stepNote{Text: clip(e.Text, threadChars)}, true
 		}
-		if isHuman(e.By) {
+		if e.Kind == entryPost && !e.Aside && isHuman(e.By) {
 			users = cmp.Or(users, e.Text)
 		}
 	}
@@ -679,7 +685,7 @@ func stepNoteOf(entries []Entry, step string) (stepNote, bool) {
 	}
 	for i := arrived - 1; i >= 0; i-- {
 		e := entries[i]
-		if e.Kind == entryPost && e.Text != "" && fromTeam(e.By) {
+		if e.teamResult() && e.Text != "" {
 			return stepNote{Text: clip(e.Text, threadChars), From: e.Step}, true
 		}
 	}

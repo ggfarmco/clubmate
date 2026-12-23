@@ -90,7 +90,7 @@ func (a *app) sendPRBack(ctx context.Context, ws, card string) (Card, error) {
 		if c.State != statePullRequest && c.State != statePRClosed && !stuckOnPR(*c) {
 			return errNoPRToSend
 		}
-		to, ok := developerStep(b)
+		to, ok := lastCodeStep(b)
 		if !ok {
 			return errNoCodeStep
 		}

@@ -245,7 +245,7 @@ struct ChoiceNodeView: View {
 
     @ViewBuilder private var rows: some View {
         ForEach(options) { option in
-            ChoiceRow(probe: option.value, label: option.label, description: option.description, shortcut: option.shortcut, hint: option.hint, radio: radio, on: picked.contains(option.value), inline: !narrow, cursor: keysFocused && node.string("cursor") == option.value, tabStop: !serverOpens, aside: option.aside, ask: ask(option.value), askKey: serverOpens ? "A" : nil) { pick(option.value) }
+            ChoiceRow(probe: option.value, label: option.label, description: option.description, more: option.more, shortcut: option.shortcut, hint: option.hint, radio: radio, on: picked.contains(option.value), inline: !narrow, cursor: keysFocused && node.string("cursor") == option.value, tabStop: !serverOpens, aside: option.aside, ask: ask(option.value), askKey: serverOpens ? "A" : nil) { pick(option.value) }
         }
         if let other {
             VStack(alignment: .leading, spacing: 1) {
@@ -375,6 +375,10 @@ struct ChoiceNodeView: View {
 
     private func pick(_ option: String) {
         keysRefocus?.take()
+        if let id = node.id, options.contains(where: { $0.more && $0.value == option }) {
+            dispatch(node, .submit(.object((form?.values ?? [:]).merging([id: .string(option)]) { $1 })))
+            return
+        }
         if radio {
             picked = [option]
             if !picksAtOnce { otherOn = false }
@@ -422,6 +426,7 @@ private struct ChoiceRow: View {
     let probe: String
     let label: String
     let description: String?
+    var more = false
     let shortcut: String?
     var hint: String?
     let radio: Bool
@@ -456,6 +461,7 @@ private struct ChoiceRow: View {
         ChoicePressable(radius: reading ? 0 : theme.radius.s, fill: on && fills && desk == nil ? theme.selected : nil, bleed: reading ? theme.spacing.l : 0, selected: on, combo: combo, tabStop: tabStop, probe: probe, press: press) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                 ChoiceMark(radio: radio, on: on)
+                    .opacity(more ? 0 : 1)
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
                 text
                     .fixedSize(horizontal: false, vertical: true)
@@ -530,7 +536,7 @@ private struct ChoiceRow: View {
                 }
             }
         } else {
-            Text(label).foregroundStyle(theme.foreground)
+            Text(label).foregroundStyle(more ? theme.text2 : theme.foreground)
         }
     }
 }

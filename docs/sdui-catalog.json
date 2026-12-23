@@ -198,6 +198,7 @@
         "asideAction",
         "change",
         "cursor",
+        "foldTyping",
         "note",
         "number",
         "open",

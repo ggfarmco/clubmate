@@ -141,6 +141,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let dot: String?
     public let lead: String?
     public let excerpt: String?
+    public let excerptTone: String?
     public let strong: Bool
     public let cells: [SDUIItemCell]
     public let under: Bool
@@ -164,6 +165,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         self.label = label
         lead = fields["lead"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         excerpt = fields["excerpt"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        excerptTone = fields["excerptTone"]?.stringValue
         strong = fields["strong"]?.boolValue ?? false
         cells = fields["cells"]?.arrayValue?.compactMap(SDUIItemCell.init) ?? []
         under = fields["under"]?.boolValue ?? false
@@ -798,6 +800,7 @@ public struct SDUIChoiceOption: Sendable, Equatable, Identifiable {
     public let hint: String?
     public let on: Bool
     public let aside: SDUIChoiceAside?
+    public let more: Bool
 
     public var id: String { value }
 
@@ -810,6 +813,7 @@ public struct SDUIChoiceOption: Sendable, Equatable, Identifiable {
         hint = fields["hint"]?.stringValue
         on = fields["on"]?.boolValue ?? false
         aside = fields["aside"].flatMap(SDUIChoiceAside.init)
+        more = fields["more"]?.boolValue ?? false
     }
 }
 

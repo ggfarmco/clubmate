@@ -1,5 +1,7 @@
 package editorapi
 
+import "clubmate/plugins/internal/agentsapi"
+
 const (
 	TopicFile   = "editor-nvim.file"
 	TopicReview = "editor-nvim.review"
@@ -60,14 +62,13 @@ type ReviewComment struct {
 }
 
 type ReviewCard struct {
-	ID        string     `json:"id"`
-	Board     string     `json:"board"`
-	BackSteps []BackStep `json:"backSteps"`
-}
-
-type BackStep struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
+	ID        string                   `json:"id"`
+	Board     string                   `json:"board"`
+	Number    int                      `json:"number,omitempty"`
+	Step      string                   `json:"step,omitempty"`
+	StepTitle string                   `json:"stepTitle,omitempty"`
+	BackSteps []agentsapi.DecisionStep `json:"backSteps"`
+	Earlier   []agentsapi.DecisionStep `json:"earlier,omitempty"`
 }
 
 type SendReviewArgs struct {

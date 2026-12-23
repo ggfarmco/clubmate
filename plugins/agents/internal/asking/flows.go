@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"time"
 )
 
 const storePrefix = "flow/"
@@ -133,24 +134,24 @@ func (f *Flows) OpenElsewhere(workspace string) []string {
 	return out
 }
 
-func (f *Flows) Settle(id FlowID, turn int, steps, items []string) (Pass, bool) {
+func (f *Flows) Settle(id FlowID, turn int, steps, items []string, marks Marks) (Pass, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	fresh := true
 	p := f.editLocked(id, func(p *Pass) {
 		if fresh = p.turn == turn; fresh {
-			p.settle(steps, items, f.busy[id])
+			p.settle(steps, items, marks, f.busy[id])
 		}
 	})
 	return p, fresh
 }
 
 func (f *Flows) Again(id FlowID) {
-	f.editStep(id, "", func(p *Pass) { p.Later = nil })
+	f.editStep(id, "", func(p *Pass) { p.Later, p.Seen = nil, nil })
 }
 
 func (f *Flows) OpenItems(id FlowID) {
-	f.editStep(id, "", func(p *Pass) { p.Items, p.Known, p.Later, p.Last = true, nil, nil, "" })
+	f.editStep(id, "", func(p *Pass) { p.Items, p.Known, p.Later, p.Seen, p.Last = true, nil, nil, nil, "" })
 }
 
 func (f *Flows) Next(id FlowID, key string) {
@@ -161,12 +162,24 @@ func (f *Flows) Next(id FlowID, key string) {
 	})
 }
 
-func (f *Flows) PutOff(id FlowID, key string) {
-	f.editStep(id, key, func(p *Pass) { p.putOff(key) })
+func (f *Flows) PutOff(id FlowID, key string, mark time.Time) {
+	f.editStep(id, key, func(p *Pass) { p.putOff(key, mark) })
 }
 
 func (f *Flows) ShowForm(id FlowID, key, form string) {
 	f.editStep(id, key, func(p *Pass) { p.Form, p.Err = form, "" })
+}
+
+func (f *Flows) PickBack(id FlowID, key, step string) {
+	f.editStep(id, key, func(p *Pass) { p.Back = step })
+}
+
+func (f *Flows) ShowMore(id FlowID, key string) {
+	f.editStep(id, key, func(p *Pass) { p.More++ })
+}
+
+func (f *Flows) ShowWhole(id FlowID, key string) {
+	f.editStep(id, key, func(p *Pass) { p.Whole = true })
 }
 
 func (f *Flows) Remember(id FlowID, key string, shown Shown) {

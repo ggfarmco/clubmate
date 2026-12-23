@@ -33,6 +33,7 @@ type app struct {
 	store   *store
 	tl      *timeline
 	now     func() time.Time
+	loaded  time.Time
 	runOf   func(ctx context.Context, ws, session string) (string, bool)
 	folders func(ctx context.Context, ws string) []string
 	docDirs func(ctx context.Context, ws string) []string
@@ -53,6 +54,8 @@ type app struct {
 	landing sync.Map
 	waking  sync.Map
 	unsized sync.Map
+	sending sync.Map
+	posting sync.Map
 	asking  sync.Map
 	writers sync.Mutex
 
@@ -95,6 +98,7 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryAgentDelete:   withArgs(agentDeleteCommand),
 	cmdid.FactoryFill:          withArgs(fillCommand),
 	cmdid.FactoryStepDone:      withArgs(stepDoneCommand),
+	cmdid.FactoryReviewCard:    withArgs(reviewCardCommand),
 	cmdid.FactoryOpinion:       withArgs(opinionCommand),
 	cmdid.FactoryCouncilSkip:   withArgs(councilSkipCommand),
 	cmdid.FactoryReviewOpen:    withArgs(reviewOpenCommand),
@@ -108,6 +112,7 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryRetroAccept:   withArgs(retroAcceptCommand),
 
 	cmdid.FactoryThreadPost:      withArgs(threadPostCommand),
+	cmdid.FactoryThreadAsk:       withArgs(threadAskCommand),
 	cmdid.FactoryThread:          withArgs(threadCommand),
 	cmdid.FactoryIdea:            withArgs(ideaCommand),
 	cmdid.FactoryPlaces:          withArgs(placesCommand),
@@ -141,7 +146,7 @@ var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryRe
 var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.FactoryRevert: revertLimit}
 
 func main() {
-	a := &app{now: time.Now}
+	a := &app{now: time.Now, loaded: time.Now()}
 	pluginsdk.Main(pluginsdk.Plugin{Init: a.init, Command: a.command, BusEvent: a.busEvent, UIEvent: a.uiEvent, Shutdown: a.shutdown})
 }
 

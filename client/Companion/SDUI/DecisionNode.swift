@@ -109,6 +109,7 @@ struct DecisionPage: View {
 
     @State private var seconds = 0
     @State private var viewHeight = 0.0
+    @State private var room = 0.0
     @State private var bodyHeight = 0.0
     @State private var offset = 0.0
     @State private var position = ScrollPosition()
@@ -151,6 +152,7 @@ struct DecisionPage: View {
     var body: some View {
         page
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: Double.self) { $0.size.height } action: { room = $0 }
             .environment(\.sduiInset, 0)
             .environment(\.sduiInScroll, true)
             .modifier(DecisionKeys(on: pad, listens: !typing && decision.askDoc == nil, settled: desk?.takes == true, commands: commands, press: press))
@@ -358,7 +360,7 @@ struct DecisionPage: View {
     private var foot: some View {
         VStack(spacing: 0) {
             Divider()
-            DecisionFoot(decision: decision, buttons: buttons, failed: failed, context: context, pad: pad)
+            DecisionFoot(decision: decision, buttons: buttons, failed: failed, context: context, pad: pad, room: room)
                 .allowsHitTesting(takes)
                 .opacity(takes ? 1 : Self.palePart)
                 .frame(maxWidth: Self.columnWidth)
@@ -619,6 +621,11 @@ private struct DecisionFormView: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 if !stacked, let title = form.title { Text(title).font(.headline) }
+                ForEach(Array(form.leads.enumerated()), id: \.offset) { _, lead in
+                    Text(lead)
+                        .foregroundStyle(Color.captionInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 ForEach(Array(form.fields.enumerated()), id: \.offset) { _, field in
                     SDUINodeView(node: field, context: context)
                 }

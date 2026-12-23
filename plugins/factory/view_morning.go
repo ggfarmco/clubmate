@@ -137,7 +137,7 @@ func (a *app) morningItem(ws string, r morningRow) sdui.Item {
 		item.Icon, item.Tone = "exclamationmark.circle", "warning"
 		item.Caption, item.Badge = l.Text, labelOpen
 		if c, ok := a.store.card(ws, l.Card); ok && l.Part == "" {
-			item.Caption = a.needCaption(ws, c, "")
+			item.Caption = a.needCaption(ws, c, "", "")
 			item.Badge, item.Icon = a.needAction(ws, c)
 		}
 	case groupBroken:

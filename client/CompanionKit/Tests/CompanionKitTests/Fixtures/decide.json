@@ -1,4 +1,249 @@
 {
+ "again": {
+  "type": "form",
+  "id": "decide/1uo1guveatkkk",
+  "children": [
+   {
+    "type": "decision",
+    "id": "decide/1uo1guveatkkk/page",
+    "props": {
+     "back": "Agents",
+     "count": "1 request left",
+     "crumb": "#12 Dark mode for the checkout form",
+     "heading": "Move to “Developer: plan”?",
+     "icon": "checkmark.seal",
+     "key": "1uo1guveatkkk",
+     "later": {
+      "action": "flowLater",
+      "id": "decide/1uo1guveatkkk/later",
+      "key": "cmd+opt+l",
+      "label": "Later"
+     },
+     "open": {
+      "action": "flowOpen",
+      "id": "decide/1uo1guveatkkk/open",
+      "key": "cmd+opt+o",
+      "label": "Open card"
+     },
+     "place": "Shop · Architect · Only you decide · waits 5 min",
+     "row": "fc_00000000000000c1",
+     "title": "Needs you",
+     "tone": "warning"
+    },
+    "children": [
+     {
+      "type": "stack",
+      "props": {
+       "direction": "vertical"
+      },
+      "children": [
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 12
+        },
+        "children": [
+         {
+          "type": "divider"
+         },
+         {
+          "type": "stack",
+          "props": {
+           "direction": "vertical",
+           "gap": 12
+          },
+          "children": [
+           {
+            "type": "stack",
+            "props": {
+             "direction": "vertical",
+             "gap": 4
+            },
+            "children": [
+             {
+              "type": "stack",
+              "props": {
+               "direction": "horizontal"
+              },
+              "children": [
+               {
+                "type": "text",
+                "props": {
+                 "style": "strong",
+                 "text": "You"
+                }
+               },
+               {
+                "type": "spacer"
+               },
+               {
+                "type": "text",
+                "props": {
+                 "style": "muted",
+                 "text": "14:30"
+                }
+               }
+              ]
+             },
+             {
+              "type": "markdown",
+              "props": {
+               "text": "Does the provider sheet turn dark too?"
+              }
+             },
+             {
+              "type": "text",
+              "props": {
+               "text": "Archie couldn’t reply. The session didn’t open.",
+               "tone": "danger"
+              }
+             },
+             {
+              "type": "stack",
+              "props": {
+               "direction": "horizontal",
+               "gap": 8
+              },
+              "children": [
+               {
+                "type": "button",
+                "id": "decide/1uo1guveatkkk/option/again",
+                "props": {
+                 "action": "flowOption",
+                 "label": "Ask again",
+                 "shortcut": "shift+q",
+                 "variant": "secondary"
+                }
+               },
+               {
+                "type": "button",
+                "id": "decide/1uo1guveatkkk/form/else",
+                "props": {
+                 "action": "flowForm",
+                 "label": "Ask someone else…",
+                 "variant": "ghost"
+                }
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 0
+        },
+        "children": [
+         {
+          "type": "divider"
+         },
+         {
+          "type": "button",
+          "id": "decide/1uo1guveatkkk/doc/0",
+          "props": {
+           "action": "flowDoc",
+           "detail": "docs/checkout-retries.md",
+           "fill": true,
+           "icon": "doc.text",
+           "label": "Checkout retries",
+           "shortcut": "v"
+          }
+         },
+         {
+          "type": "divider"
+         },
+         {
+          "type": "button",
+          "id": "decide/1uo1guveatkkk/review",
+          "props": {
+           "action": "flowReview",
+           "detail": "49 files · +3392 −485 · on your Mac",
+           "disabled": true,
+           "fill": true,
+           "icon": "arrow.triangle.branch",
+           "label": "Review changes"
+          }
+         },
+         {
+          "type": "divider"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "props": {
+         "style": "muted",
+         "text": "Architect"
+        }
+       },
+       {
+        "type": "markdown",
+        "props": {
+         "text": "The form will follow the system appearance.\n\nThe payment provider controls the colours in its own sheet."
+        }
+       }
+      ]
+     },
+     {
+      "type": "stack",
+      "props": {
+       "direction": "horizontal"
+      },
+      "children": [
+       {
+        "type": "button",
+        "id": "decide/1uo1guveatkkk/option/approve",
+        "props": {
+         "action": "flowOption",
+         "icon": "checkmark",
+         "label": "Approve #12",
+         "shortcut": "a",
+         "variant": "primary"
+        }
+       },
+       {
+        "type": "button",
+        "id": "decide/1uo1guveatkkk/form/ask",
+        "props": {
+         "action": "flowForm",
+         "label": "Ask…",
+         "shortcut": "q",
+         "variant": "secondary"
+        }
+       },
+       {
+        "type": "button",
+        "id": "decide/1uo1guveatkkk/form/back",
+        "props": {
+         "action": "flowForm",
+         "label": "Send back…",
+         "shortcut": "b",
+         "variant": "secondary"
+        }
+       }
+      ]
+     },
+     {
+      "type": "stack",
+      "props": {
+       "direction": "horizontal"
+      },
+      "children": [
+       {
+        "type": "spacer"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
  "ask": {
   "type": "form",
   "id": "decide/1uo1guveatkkk",
@@ -14,9 +259,9 @@
     "props": {
      "back": "Agents",
      "cancel": {
+      "action": "flowForm",
       "id": "decide/1uo1guveatkkk/form/",
-      "label": "Cancel",
-      "action": "flowForm"
+      "label": "Cancel"
      },
      "count": "1 request left",
      "crumb": "#12 Dark mode for the checkout form",
@@ -24,16 +269,16 @@
      "icon": "checkmark.seal",
      "key": "1uo1guveatkkk",
      "later": {
-      "id": "decide/1uo1guveatkkk/later",
-      "label": "Later",
       "action": "flowLater",
-      "key": "cmd+opt+l"
+      "id": "decide/1uo1guveatkkk/later",
+      "key": "cmd+opt+l",
+      "label": "Later"
      },
      "open": {
-      "id": "decide/1uo1guveatkkk/open",
-      "label": "Open card",
       "action": "flowOpen",
-      "key": "cmd+opt+o"
+      "id": "decide/1uo1guveatkkk/open",
+      "key": "cmd+opt+o",
+      "label": "Open card"
      },
      "place": "Shop · Architect · Only you decide · waits 5 min",
      "row": "fc_00000000000000c1",
@@ -122,14 +367,22 @@
           "type": "text",
           "props": {
            "style": "strong",
-           "text": "Ask or revise"
+           "text": "Ask"
+          }
+         },
+         {
+          "type": "text",
+          "props": {
+           "style": "muted",
+           "text": "Goes to Archie, or to the agent you @. #12 stays at Architect."
           }
          },
          {
           "type": "textField",
           "id": "decide/1uo1guveatkkk/text",
           "props": {
-           "lines": 6
+           "lines": 6,
+           "placeholder": "Ask Archie, or @ another agent"
           }
          },
          {
@@ -141,58 +394,15 @@
           },
           "children": [
            {
-            "type": "stack",
+            "type": "button",
+            "id": "decide/1uo1guveatkkk/send/ask",
             "props": {
-             "direction": "vertical",
-             "gap": 4
-            },
-            "children": [
-             {
-              "type": "button",
-              "id": "decide/1uo1guveatkkk/send/revise",
-              "props": {
-               "action": "flowAnswer",
-               "label": "Revise",
-               "shortcut": "cmd+return",
-               "variant": "primary",
-               "withForm": true
-              }
-             },
-             {
-              "type": "text",
-              "props": {
-               "style": "muted",
-               "text": "Architect reworks this step."
-              }
-             }
-            ]
-           },
-           {
-            "type": "stack",
-            "props": {
-             "direction": "vertical",
-             "gap": 4
-            },
-            "children": [
-             {
-              "type": "button",
-              "id": "decide/1uo1guveatkkk/send/ask",
-              "props": {
-               "action": "flowAnswer",
-               "label": "Ask in the thread",
-               "shortcut": "opt+return",
-               "variant": "secondary",
-               "withForm": true
-              }
-             },
-             {
-              "type": "text",
-              "props": {
-               "style": "muted",
-               "text": "#12 keeps waiting and moves to the end."
-              }
-             }
-            ]
+             "action": "flowAnswer",
+             "label": "Ask",
+             "shortcut": "cmd+return",
+             "variant": "primary",
+             "withForm": true
+            }
            },
            {
             "type": "spacer"
@@ -308,9 +518,9 @@
     "props": {
      "back": "Agents",
      "cancel": {
+      "action": "flowForm",
       "id": "decide/1uo1guveatkkk/form/",
-      "label": "Cancel",
-      "action": "flowForm"
+      "label": "Cancel"
      },
      "count": "1 request left",
      "crumb": "#12 Dark mode for the checkout form",
@@ -318,16 +528,16 @@
      "icon": "checkmark.seal",
      "key": "1uo1guveatkkk",
      "later": {
-      "id": "decide/1uo1guveatkkk/later",
-      "label": "Later",
       "action": "flowLater",
-      "key": "cmd+opt+l"
+      "id": "decide/1uo1guveatkkk/later",
+      "key": "cmd+opt+l",
+      "label": "Later"
      },
      "open": {
-      "id": "decide/1uo1guveatkkk/open",
-      "label": "Open card",
       "action": "flowOpen",
-      "key": "cmd+opt+o"
+      "id": "decide/1uo1guveatkkk/open",
+      "key": "cmd+opt+o",
+      "label": "Open card"
      },
      "place": "Shop · Architect · Only you decide · waits 5 min",
      "row": "fc_00000000000000c1",
@@ -416,24 +626,34 @@
           "type": "text",
           "props": {
            "style": "strong",
-           "text": "Send back"
+           "text": "Send back to"
           }
          },
          {
           "type": "choice",
-          "id": "decide/1uo1guveatkkk/steps",
+          "id": "decide/1uo1guveatkkk/steps/0",
           "props": {
+           "action": "flowBack",
+           "foldTyping": "Change step…",
            "options": [
             {
-             "value": "idea",
-             "label": "Idea",
+             "description": "You decide at Architect",
+             "label": "Architect · Archie",
+             "on": true,
              "shortcut": "opt+1",
-             "on": true
+             "value": "architect"
             },
             {
-             "value": "design",
-             "label": "Design",
-             "shortcut": "opt+2"
+             "description": "Architect → you decide",
+             "label": "Design · Dee",
+             "shortcut": "opt+2",
+             "value": "design"
+            },
+            {
+             "description": "Design → Architect → you decide",
+             "label": "Idea · Ana",
+             "shortcut": "opt+3",
+             "value": "idea"
             }
            ],
            "style": "radio"
@@ -455,31 +675,15 @@
           },
           "children": [
            {
-            "type": "stack",
+            "type": "button",
+            "id": "decide/1uo1guveatkkk/send/back",
             "props": {
-             "direction": "vertical",
-             "gap": 4
-            },
-            "children": [
-             {
-              "type": "button",
-              "id": "decide/1uo1guveatkkk/send/back",
-              "props": {
-               "action": "flowAnswer",
-               "label": "Send back",
-               "shortcut": "cmd+return",
-               "variant": "primary",
-               "withForm": true
-              }
-             },
-             {
-              "type": "text",
-              "props": {
-               "style": "muted",
-               "text": "The picked step gets the card and your note."
-              }
-             }
-            ]
+             "action": "flowAnswer",
+             "label": "Send back to Architect",
+             "shortcut": "cmd+return",
+             "variant": "primary",
+             "withForm": true
+            }
            },
            {
             "type": "spacer"
@@ -683,6 +887,203 @@
    }
   ]
  },
+ "else": {
+  "type": "form",
+  "id": "decide/1uo1guveatkkk",
+  "children": [
+   {
+    "type": "decision",
+    "id": "decide/1uo1guveatkkk/page",
+    "props": {
+     "back": "Agents",
+     "cancel": {
+      "action": "flowForm",
+      "id": "decide/1uo1guveatkkk/form/",
+      "label": "Cancel"
+     },
+     "count": "1 request left",
+     "crumb": "#12 Dark mode for the checkout form",
+     "heading": "Move to “Developer: plan”?",
+     "icon": "checkmark.seal",
+     "key": "1uo1guveatkkk",
+     "later": {
+      "action": "flowLater",
+      "id": "decide/1uo1guveatkkk/later",
+      "key": "cmd+opt+l",
+      "label": "Later"
+     },
+     "open": {
+      "action": "flowOpen",
+      "id": "decide/1uo1guveatkkk/open",
+      "key": "cmd+opt+o",
+      "label": "Open card"
+     },
+     "place": "Shop · Architect · Only you decide · waits 5 min",
+     "row": "fc_00000000000000c1",
+     "title": "Needs you",
+     "tone": "warning",
+     "typing": true
+    },
+    "children": [
+     {
+      "type": "stack",
+      "props": {
+       "direction": "vertical"
+      },
+      "children": [
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 0
+        },
+        "children": [
+         {
+          "type": "divider"
+         },
+         {
+          "type": "button",
+          "id": "decide/1uo1guveatkkk/doc/0",
+          "props": {
+           "action": "flowDoc",
+           "detail": "docs/checkout-retries.md",
+           "fill": true,
+           "icon": "doc.text",
+           "label": "Checkout retries",
+           "shortcut": "v"
+          }
+         },
+         {
+          "type": "divider"
+         },
+         {
+          "type": "button",
+          "id": "decide/1uo1guveatkkk/review",
+          "props": {
+           "action": "flowReview",
+           "detail": "49 files · +3392 −485 · on your Mac",
+           "disabled": true,
+           "fill": true,
+           "icon": "arrow.triangle.branch",
+           "label": "Review changes"
+          }
+         },
+         {
+          "type": "divider"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "props": {
+         "style": "muted",
+         "text": "Architect"
+        }
+       },
+       {
+        "type": "markdown",
+        "props": {
+         "text": "The form will follow the system appearance.\n\nThe payment provider controls the colours in its own sheet."
+        }
+       }
+      ]
+     },
+     {
+      "type": "stack",
+      "props": {
+       "direction": "horizontal"
+      },
+      "children": [
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 12
+        },
+        "children": [
+         {
+          "type": "text",
+          "props": {
+           "style": "strong",
+           "text": "Ask someone else"
+          }
+         },
+         {
+          "type": "choice",
+          "id": "decide/1uo1guveatkkk/runs",
+          "props": {
+           "foldTyping": "Change agent…",
+           "options": [
+            {
+             "description": "Finished at 14:15",
+             "label": "Archie",
+             "on": true,
+             "shortcut": "opt+1",
+             "value": "fs_1"
+            },
+            {
+             "description": "Finished at 13:40",
+             "label": "Dee",
+             "shortcut": "opt+2",
+             "value": "fs_2"
+            }
+           ],
+           "style": "radio"
+          }
+         },
+         {
+          "type": "stack",
+          "props": {
+           "align": "top",
+           "direction": "horizontal",
+           "gap": 12
+          },
+          "children": [
+           {
+            "type": "button",
+            "id": "decide/1uo1guveatkkk/send/else",
+            "props": {
+             "action": "flowAnswer",
+             "label": "Ask",
+             "shortcut": "cmd+return",
+             "variant": "primary",
+             "withForm": true
+            }
+           },
+           {
+            "type": "spacer"
+           },
+           {
+            "type": "button",
+            "id": "decide/1uo1guveatkkk/form/",
+            "props": {
+             "action": "flowForm",
+             "hint": "esc",
+             "label": "Cancel",
+             "variant": "ghost"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "stack",
+      "props": {
+       "direction": "horizontal"
+      },
+      "children": [
+       {
+        "type": "spacer"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
  "elsewhere": {
   "type": "form",
   "id": "decide/1uo1guveatkkk",
@@ -855,16 +1256,16 @@
      "icon": "checkmark.seal",
      "key": "1uo1guveatkkk",
      "later": {
-      "id": "decide/1uo1guveatkkk/later",
-      "label": "Later",
       "action": "flowLater",
-      "key": "cmd+opt+l"
+      "id": "decide/1uo1guveatkkk/later",
+      "key": "cmd+opt+l",
+      "label": "Later"
      },
      "open": {
-      "id": "decide/1uo1guveatkkk/open",
-      "label": "Open card",
       "action": "flowOpen",
-      "key": "cmd+opt+o"
+      "id": "decide/1uo1guveatkkk/open",
+      "key": "cmd+opt+o",
+      "label": "Open card"
      },
      "place": "Shop · Architect · Only you decide · waits 5 min",
      "row": "fc_00000000000000c1",
@@ -878,6 +1279,107 @@
        "direction": "vertical"
       },
       "children": [
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 12
+        },
+        "children": [
+         {
+          "type": "divider"
+         },
+         {
+          "type": "stack",
+          "props": {
+           "direction": "vertical",
+           "gap": 12
+          },
+          "children": [
+           {
+            "type": "stack",
+            "props": {
+             "direction": "vertical",
+             "gap": 4
+            },
+            "children": [
+             {
+              "type": "stack",
+              "props": {
+               "direction": "horizontal"
+              },
+              "children": [
+               {
+                "type": "text",
+                "props": {
+                 "style": "strong",
+                 "text": "You"
+                }
+               },
+               {
+                "type": "spacer"
+               },
+               {
+                "type": "text",
+                "props": {
+                 "style": "muted",
+                 "text": "14:30"
+                }
+               }
+              ]
+             },
+             {
+              "type": "markdown",
+              "props": {
+               "text": "Does the provider sheet turn dark too?"
+              }
+             }
+            ]
+           },
+           {
+            "type": "stack",
+            "props": {
+             "direction": "vertical",
+             "gap": 4
+            },
+            "children": [
+             {
+              "type": "stack",
+              "props": {
+               "direction": "horizontal"
+              },
+              "children": [
+               {
+                "type": "text",
+                "props": {
+                 "style": "strong",
+                 "text": "Archie"
+                }
+               },
+               {
+                "type": "spacer"
+               },
+               {
+                "type": "text",
+                "props": {
+                 "style": "muted",
+                 "text": "14:42"
+                }
+               }
+              ]
+             },
+             {
+              "type": "markdown",
+              "props": {
+               "text": "Yes. The provider follows the system setting, so nothing changes in our code."
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
        {
         "type": "stack",
         "props": {
@@ -957,7 +1459,7 @@
         "id": "decide/1uo1guveatkkk/form/ask",
         "props": {
          "action": "flowForm",
-         "label": "Ask or revise…",
+         "label": "Ask…",
          "shortcut": "q",
          "variant": "secondary"
         }
@@ -967,7 +1469,7 @@
         "id": "decide/1uo1guveatkkk/form/back",
         "props": {
          "action": "flowForm",
-         "label": "Send back to…",
+         "label": "Send back…",
          "shortcut": "b",
          "variant": "secondary"
         }
@@ -1295,7 +1797,7 @@
         "id": "decide/1uo1guveatkkk/form/ask",
         "props": {
          "action": "flowForm",
-         "label": "Ask or revise…",
+         "label": "Ask…",
          "shortcut": "q",
          "variant": "secondary"
         }
@@ -1305,7 +1807,7 @@
         "id": "decide/1uo1guveatkkk/form/back",
         "props": {
          "action": "flowForm",
-         "label": "Send back to…",
+         "label": "Send back…",
          "shortcut": "b",
          "variant": "secondary"
         }
@@ -1967,6 +2469,223 @@
          "label": "Send",
          "shortcut": "cmd+return",
          "variant": "primary"
+        }
+       }
+      ]
+     },
+     {
+      "type": "stack",
+      "props": {
+       "direction": "horizontal"
+      },
+      "children": [
+       {
+        "type": "spacer"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "wait": {
+  "type": "form",
+  "id": "decide/1uo1guveatkkk",
+  "children": [
+   {
+    "type": "decision",
+    "id": "decide/1uo1guveatkkk/page",
+    "props": {
+     "back": "Agents",
+     "count": "1 request left",
+     "crumb": "#12 Dark mode for the checkout form",
+     "heading": "Move to “Developer: plan”?",
+     "icon": "checkmark.seal",
+     "key": "1uo1guveatkkk",
+     "later": {
+      "action": "flowLater",
+      "id": "decide/1uo1guveatkkk/later",
+      "key": "cmd+opt+l",
+      "label": "Later"
+     },
+     "open": {
+      "action": "flowOpen",
+      "id": "decide/1uo1guveatkkk/open",
+      "key": "cmd+opt+o",
+      "label": "Open card"
+     },
+     "place": "Shop · Architect · Only you decide · waits 5 min",
+     "row": "fc_00000000000000c1",
+     "title": "Needs you",
+     "tone": "warning"
+    },
+    "children": [
+     {
+      "type": "stack",
+      "props": {
+       "direction": "vertical"
+      },
+      "children": [
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 12
+        },
+        "children": [
+         {
+          "type": "divider"
+         },
+         {
+          "type": "stack",
+          "props": {
+           "direction": "vertical",
+           "gap": 12
+          },
+          "children": [
+           {
+            "type": "stack",
+            "props": {
+             "direction": "vertical",
+             "gap": 4
+            },
+            "children": [
+             {
+              "type": "stack",
+              "props": {
+               "direction": "horizontal"
+              },
+              "children": [
+               {
+                "type": "text",
+                "props": {
+                 "style": "strong",
+                 "text": "You"
+                }
+               },
+               {
+                "type": "spacer"
+               },
+               {
+                "type": "text",
+                "props": {
+                 "style": "muted",
+                 "text": "14:30"
+                }
+               }
+              ]
+             },
+             {
+              "type": "markdown",
+              "props": {
+               "text": "Does the provider sheet turn dark too?"
+              }
+             },
+             {
+              "type": "text",
+              "props": {
+               "style": "muted",
+               "text": "Waiting for Archie · busy with #19"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "stack",
+        "props": {
+         "direction": "vertical",
+         "gap": 0
+        },
+        "children": [
+         {
+          "type": "divider"
+         },
+         {
+          "type": "button",
+          "id": "decide/1uo1guveatkkk/doc/0",
+          "props": {
+           "action": "flowDoc",
+           "detail": "docs/checkout-retries.md",
+           "fill": true,
+           "icon": "doc.text",
+           "label": "Checkout retries",
+           "shortcut": "v"
+          }
+         },
+         {
+          "type": "divider"
+         },
+         {
+          "type": "button",
+          "id": "decide/1uo1guveatkkk/review",
+          "props": {
+           "action": "flowReview",
+           "detail": "49 files · +3392 −485 · on your Mac",
+           "disabled": true,
+           "fill": true,
+           "icon": "arrow.triangle.branch",
+           "label": "Review changes"
+          }
+         },
+         {
+          "type": "divider"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "props": {
+         "style": "muted",
+         "text": "Architect"
+        }
+       },
+       {
+        "type": "markdown",
+        "props": {
+         "text": "The form will follow the system appearance.\n\nThe payment provider controls the colours in its own sheet."
+        }
+       }
+      ]
+     },
+     {
+      "type": "stack",
+      "props": {
+       "direction": "horizontal"
+      },
+      "children": [
+       {
+        "type": "button",
+        "id": "decide/1uo1guveatkkk/option/approve",
+        "props": {
+         "action": "flowOption",
+         "icon": "checkmark",
+         "label": "Approve #12",
+         "shortcut": "a",
+         "variant": "primary"
+        }
+       },
+       {
+        "type": "button",
+        "id": "decide/1uo1guveatkkk/form/ask",
+        "props": {
+         "action": "flowForm",
+         "label": "Ask…",
+         "shortcut": "q",
+         "variant": "secondary"
+        }
+       },
+       {
+        "type": "button",
+        "id": "decide/1uo1guveatkkk/form/back",
+        "props": {
+         "action": "flowForm",
+         "label": "Send back…",
+         "shortcut": "b",
+         "variant": "secondary"
         }
        }
       ]

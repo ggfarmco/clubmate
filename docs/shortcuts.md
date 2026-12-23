@@ -200,7 +200,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ↩ / Esc | In History: open the picked card / drop the pick (Esc without a pick goes back to the board) | client (`cardpaths` node) |
 | F | Show only the moves in the card's timeline, or all of it again; on the Journal, show the posts and retros, or hide them again | factory |
 | T | Write to the card's thread: opens the thread form and moves the focus to its field (Esc folds it and keeps the text) | factory |
-| ↩, ⌥↩ | In a field of a Factory form: send the form, as its main button does (post to the thread, save, move, send back); new line. On New card or idea and on Ask or revise, which have two ways to send, ↩ is a new line too and ⌘↩ sends | factory |
+| ↩, ⌥↩ | In a field of a Factory form: send the form, as its main button does (post to the thread, save, move, send back); new line. On New card or idea, which has two ways to send, ↩ is a new line too and ⌘↩ sends | factory |
 | ⇧@ | Mention a role or an agent in the card's thread: opens the thread form as T does | factory |
 | N | Next question of a card page that asks several, after a check list or in Other (a pick in a radio list moves on by itself) | client (`button` `next`) |
 | ↩ | On a card page at a gate: open the gate page to approve | factory |
@@ -217,11 +217,12 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | Y | Make the gate that the Analyst skipped apply to the card (`factory.gate-apply`; card page, only while the route has such a gate): the gate opens each time the card next leaves that step | factory |
 | R | Open the card's review in Neovim (card or gate page, only while the card has a worktree); New role, which opens the Board writer's session to add a role (team page) | factory |
 | A | Approve the card at the gate | factory |
-| Q | Ask or revise the card at the gate: opens the form | factory |
+| Q | Ask an agent about the card at the gate: opens the form | factory |
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |
 | V | Open the first document of the card at the gate (gate page, only when the page lists documents); on a card page while the experts vote: open the gate to decide it yourself | factory |
-| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on a card page that asks you, with no form open, send your answers, or post to the thread while its form has the caret (not while the session beside the card has the keys; a question with one list has no ⌘↩, ⌥N answers it); on the team page it applies the form of a role or its instructions, makes the invitation link, copies it, or lets the person in whose code matches; on Open a team link: connect or ask to join; on Move to a server: move the board; with no form open, try a blocked part again (the page of the part; on a card with parts, the part under the cursor), or ask the experts again when none of them gave an opinion; on Workflow it switches the board on, or applies the merge settings or the branches and adds a rule while their form is open; on a card that did not start or land because of its branch, with no form open, press the main button of that block; in the New idea form it adds the card as it is | factory |
-| ⌥↩ | Ask in the thread, in the Ask or revise form of a gate page | factory |
+| ⌘↩ | Ask, send back, move or save in the open form of a Factory page (Cancel closes the form); on a card page that asks you, with no form open, send your answers, or post to the thread while its form has the caret (not while the session beside the card has the keys; a question with one list has no ⌘↩, ⌥N answers it); on the team page it applies the form of a role or its instructions, makes the invitation link, copies it, or lets the person in whose code matches; on Open a team link: connect or ask to join; on Move to a server: move the board; with no form open, try a blocked part again (the page of the part; on a card with parts, the part under the cursor), or ask the experts again when none of them gave an opinion; on Workflow it switches the board on, or applies the merge settings or the branches and adds a rule while their form is open; on a card that did not start or land because of its branch, with no form open, press the main button of that block; in the New idea form it adds the card as it is | factory |
+| ⇧Q | Ask an agent about your comment: Ask again, or Ask… when no agent got it (card and gate page, only while the page shows the button) | factory |
+| ⌥1–⌥9 | Pick that step in the Send back form of a gate page, or that agent in the list of an Ask form (gate and card page) | factory |
 | G | Take back what a fallback decided for you (`factory.give-back`), on the card's page while its approved merge has not landed yet; in the form of a role on the team page: who decides after the step, chosen as with X | factory |
 | ⌥D | On a card page that asks you a question with options: Ask in a doc (also while a field of the question has the caret; not while the session beside the card has the keys) | factory |
 | ⌥Q | On a card page or in the preview of Needs you, while a doc of the card waits: Open the doc; on the page of that doc: Back to the card, as ⌘[ | factory |
@@ -275,9 +276,9 @@ A key acts only on the step that is on the screen: for 0.4 s after a new step co
 | Keys | Action |
 |---|---|
 | ⌥1…⌥9 | Press that button (permission, landing, sign-in link, round cap, graph step), or pick that option of the question. With one question and one pick to make, the pick sends the answer; ⌥ and the number of Other opens its field |
-| A, Q, B | On a card's gate: Approve, Ask or revise…, Send back to… |
-| ⌥↩, ⌘↩ | In Ask or revise…: Ask (the card keeps waiting), Revise |
-| ⌘↩ | Send the answers, the text or the send-back |
+| A, Q, B | On a card's gate: Approve, Ask…, Send back… |
+| ⇧Q | On a card's gate, when nobody answered your question: Ask again, or Ask… |
+| ⌘↩ | Send the answers, the text, the question or the send-back; in Send back ⌥1–⌥9 picks the step |
 | ↩ | Press the marked button on a page with nothing to answer (Next, Review it now, open items, another workspace); in a field with several lines a new line |
 | ↑ ↓ | Open the question above or below in a form with several questions; move the mark between the rows of the last page; elsewhere scroll |
 | ⌥⌘L | Later: put this request at the end; nothing is answered |
@@ -663,7 +664,9 @@ The review's file panel is the diffview fork's, inside nvim; its keys are in the
 | Keys | Action | Where defined |
 |---|---|---|
 | ⌘↩ | Send review: opens the Send sheet for the review in Neovim's current tab (the status bar button "Send review"; also while Neovim has focus, since ⌘↩ never reaches it; only while the review has open comments) | `plugins/editor-nvim/view.go`, `plugins/editor-nvim/review_send.go` |
-| ⌘↩ | In the Send sheet: send the open comments to the chosen session | `plugins/editor-nvim/review_send.go`, `SDUI/FormSheet.swift` |
+| ⌘↩ | In the Send sheet: send the open comments to the chosen session; on a card's review: Send back with the comments | `plugins/editor-nvim/review_send.go`, `SDUI/FormSheet.swift` |
+| ⌥↩ | In the Send sheet of a card's review: Post to thread (the card stays, no agent is notified) | `plugins/editor-nvim/review_send.go` |
+| ⌥1–⌥9 | In the Send sheet of a card's review: pick the step to send the card back to | `plugins/editor-nvim/review_send.go` |
 | ⎋ | In the Send sheet: cancel | `SDUI/FormSheet.swift` |
 
 ## Chat column session picker (Neovim and Wiki, the picker has focus)

@@ -1,6 +1,10 @@
 package asking
 
-import "slices"
+import (
+	"maps"
+	"slices"
+	"time"
+)
 
 const (
 	pageEnd    = "end"
@@ -13,17 +17,22 @@ type Pass struct {
 	Current  string   `json:"current,omitempty"`
 	Known    []string `json:"known,omitempty"`
 	Later    []string `json:"later,omitempty"`
+	Seen     Marks    `json:"seen,omitempty"`
 	Answered int      `json:"answered,omitempty"`
 	Last     string   `json:"last,omitempty"`
 	Items    bool     `json:"items,omitempty"`
 	Form     string   `json:"form,omitempty"`
 	Back     string   `json:"back,omitempty"`
+	More     int      `json:"more,omitempty"`
+	Whole    bool     `json:"whole,omitempty"`
 	Err      string   `json:"err,omitempty"`
 	Gone     bool     `json:"gone,omitempty"`
 	Shown    Shown    `json:"shown,omitzero"`
 
 	turn int
 }
+
+type Marks map[string]time.Time
 
 type Shown struct {
 	Kind    string   `json:"kind,omitempty"`
@@ -39,6 +48,7 @@ type Shown struct {
 
 type Result struct {
 	Done      string
+	Mark      time.Time
 	Later     bool
 	Stay      bool
 	Elsewhere bool
@@ -57,11 +67,11 @@ func (p *Pass) Page() string {
 
 func (p *Pass) clone() Pass {
 	c := *p
-	c.Known, c.Later = slices.Clone(p.Known), slices.Clone(p.Later)
+	c.Known, c.Later, c.Seen = slices.Clone(p.Known), slices.Clone(p.Later), maps.Clone(p.Seen)
 	return c
 }
 
-func (p *Pass) settle(steps, items []string, busy string) {
+func (p *Pass) settle(steps, items []string, marks Marks, busy string) {
 	if p.Items && p.Current == "" && (len(steps) > 0 || len(items) == 0) {
 		p.Items = false
 	}
@@ -76,7 +86,8 @@ func (p *Pass) settle(steps, items []string, busy string) {
 			p.Known = append(p.Known, key)
 		}
 	}
-	p.Later = slices.DeleteFunc(p.Later, gone)
+	p.Later = slices.DeleteFunc(p.Later, func(key string) bool { return gone(key) || marks[key].After(p.Seen[key]) })
+	maps.DeleteFunc(p.Seen, func(key string, _ time.Time) bool { return !slices.Contains(p.Later, key) })
 	if p.Current != "" {
 		p.Gone = gone(p.Current) && busy != p.Current
 		return
@@ -88,7 +99,7 @@ func (p *Pass) settle(steps, items []string, busy string) {
 	}
 	if p.Items {
 		p.Items = false
-		p.settle(steps, items, busy)
+		p.settle(steps, items, marks, busy)
 	}
 }
 
@@ -96,10 +107,16 @@ func (p *Pass) moveTo(key string) {
 	if key == "" {
 		p.turn++
 	}
-	p.Current, p.Form, p.Back, p.Err, p.Gone, p.Shown = key, "", "", "", false, Shown{}
+	p.Current, p.Form, p.Back, p.More, p.Whole, p.Err, p.Gone, p.Shown = key, "", "", 0, false, "", false, Shown{}
 }
 
-func (p *Pass) putOff(key string) {
+func (p *Pass) putOff(key string, mark time.Time) {
+	if !mark.IsZero() {
+		if p.Seen == nil {
+			p.Seen = Marks{}
+		}
+		p.Seen[key] = mark
+	}
 	p.Later = append(slices.DeleteFunc(p.Later, func(k string) bool { return k == key }), key)
 	p.moveTo("")
 }
@@ -114,7 +131,7 @@ func (p *Pass) finish(key string, r Result) {
 		p.Err = ""
 	case r.Later:
 		p.Last = r.Done
-		p.putOff(key)
+		p.putOff(key, r.Mark)
 	default:
 		p.Answered++
 		p.Last = r.Done

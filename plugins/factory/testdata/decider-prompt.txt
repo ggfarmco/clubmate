@@ -4,7 +4,7 @@ You are Fable (model). You do not work on the card: you decide one request about
 ## Gate at the end of step "Merge"
 The agent of this step finished its work. Decide if the card may go on.
 - approve: the card moves on along the board's main route.
-- revise: the same agent works again with your notes (at most 3 rounds from a decider, then the card waits for the user).
+- revise: the card goes back to dev with your notes (at most 3 rounds from a decider, then the card waits for the user).
 
 ## Card #3: Add a login
 A login page

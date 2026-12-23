@@ -357,8 +357,8 @@ func (a *app) sessionRun(ws string, c Card) (string, bool) {
 func (a *app) resultNode(ws string, b Board, c Card, step string) (sdui.Node, bool) {
 	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
 	for _, e := range slices.Backward(entries) {
-		if e.Kind == entryPost && e.Step == step && e.Text != "" {
-			return section(sdui.WithGap(headingNote("Result", stepName(b, step)+keySeparator+clockOrDate(e.At, a.now())), lineGap), sdui.WithLines(sdui.Markdown(clip(e.Text, threadChars)), postLines)), true
+		if e.teamResult() && e.Step == step && e.Text != "" {
+			return section(sdui.WithGap(headingNote("Result", stepName(b, step)+keySeparator+clockOrDate(e.At, a.now())), lineGap), sdui.WithLines(sdui.Markdown(clip(e.Text, threadChars)), postLinesMax)), true
 		}
 	}
 	return sdui.Node{}, false

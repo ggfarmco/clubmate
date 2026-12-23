@@ -324,7 +324,7 @@ func (a *app) codeRun(ws string, c Card, b Board) (string, bool) {
 }
 
 func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, s codeStart) (string, error) {
-	step, ok := developerStep(b)
+	step, ok := lastCodeStep(b)
 	if !ok {
 		return "", errNoCodeStep
 	}

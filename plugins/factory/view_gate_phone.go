@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"slices"
 	"strconv"
 
 	"clubmate/pkg/sdui"
@@ -12,12 +11,8 @@ import (
 )
 
 const (
-	gateNotes = "/form/notes"
-	gateSteps = "/form/steps"
-
 	noteLines  = 6
 	openKey    = "cmd+opt+o"
-	askGateKey = "opt+return"
 	onYourMac  = "on your Mac"
 	readsDiff  = "reading the diff…"
 	sendsWords = "Sending…"
@@ -85,8 +80,10 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 		d.Summary = ""
 	}
 	votes, opinions := a.opinionsOf(ws, id, b, c, false).split()
-	body := gateBody(id, d)
-	body = slices.Insert(body, min(1, len(body)), votes...)
+	if n, ok := a.gateTalk(ws, id, b, c, r, false); ok {
+		votes = append([]sdui.Node{n}, votes...)
+	}
+	body := gateBody(id, d, votes...)
 	if ok {
 		body = append(body, section(result...))
 	}
@@ -98,10 +95,10 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 	if len(cards) > 1 {
 		body = append(body, section(sdui.MutedText(fmt.Sprintf("%d at this gate · oldest first", len(cards))), a.gateQueue(ws, id, b, s, cards, gatePage(b.ID, s.ID, c.ID))))
 	}
-	return sdui.DecisionPage(older.ID, p, older, sdui.VStack(body...), sdui.HStack(a.gateButtons(ws, id, c, r, d, voteAsk(b, s, c), &p)...))
+	return sdui.DecisionPage(older.ID, p, older, sdui.VStack(body...), sdui.HStack(a.gateButtons(ws, id, b, c, r, d, &p)...))
 }
 
-func gateBody(id string, d agentsapi.Decision) []sdui.Node {
+func gateBody(id string, d agentsapi.Decision, said ...sdui.Node) []sdui.Node {
 	var body []sdui.Node
 	if d.Why != "" {
 		body = append(body, sdui.Text(d.Why))
@@ -115,6 +112,7 @@ func gateBody(id string, d agentsapi.Decision) []sdui.Node {
 			body = append(body, line)
 		}
 	}
+	body = append(body, said...)
 	var rows []sdui.Node
 	row := func(node, label, detail, icon, action string) {
 		rows = append(rows, sdui.WithDetail(sdui.WithFill(sdui.WithAction(sdui.Button(id+node, label, icon), action)), detail))
@@ -144,49 +142,43 @@ func gateBody(id string, d agentsapi.Decision) []sdui.Node {
 	return body
 }
 
-func (a *app) gateButtons(ws, id string, c Card, r Request, d agentsapi.Decision, against string, p *sdui.DecisionProps) []sdui.Node {
+func (a *app) gateButtons(ws, id string, b Board, c Card, r Request, d agentsapi.Decision, p *sdui.DecisionProps) []sdui.Node {
 	button := func(node, label, action, key, variant string) sdui.Node {
 		return sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+node, label, ""), action), variant), key)
 	}
+	send := func(node, label, action string) sdui.Node {
+		return sdui.WithSending(sdui.WithForm(button("/form/"+node+"/"+r.ID, label, action, sendKey, sdui.VariantPrimary)), sendsWords)
+	}
+	form := func(types bool, rows ...sdui.Node) []sdui.Node {
+		p.Cancel = &sdui.DecisionLink{ID: id + "/form/cancel", Label: "Cancel", Action: actionCloseForm}
+		if types {
+			p.Typing, p.NeedsAny = true, []string{id + notesNode}
+		}
+		return rows
+	}
+	notes := func(hint string) sdui.Node {
+		return sdui.WithLines(sdui.TextField(id+notesNode, "", cmp.Or(hint, "Notes")), noteLines)
+	}
 	f := a.form(ws, id)
-	if f.Kind == "" || f.Kind == formBack && len(d.BackSteps) == 0 {
-		approve, yes := "Approve #"+cardNo(c), actionApprove
-		if d.End != nil {
-			approve, yes = cmp.Or(d.End.Approve, approve), approveShown+d.End.Shown
-		}
-		out := []sdui.Node{
-			sdui.WithSending(button("/approve/"+r.ID, approve, yes, "a", sdui.VariantPrimary), "Approving…"),
-			button("/askOpen", "Ask or revise…", actionAskOpen, "q", sdui.VariantSecondary),
-		}
-		if len(d.BackSteps) > 0 {
-			out = append(out, button("/backOpen", "Send back to…", actionBackOpen, "b", sdui.VariantSecondary))
-		}
-		return out
+	switch {
+	case f.Kind == formAsk:
+		return form(true, append(d.Ask.Rows(id+runsNode, ""), notes(d.Ask.Hint), send("ask", "Ask", actionAsk))...)
+	case f.Kind == formAskRun && len(d.AskRuns) > 0:
+		return form(false, append(a.askRunHead(ws, b, c, f.Step), agentsapi.RunChoice(id+runsNode, d.AskRuns), send("askRun", "Ask", actionAskRun))...)
+	case f.Kind == formBack && len(d.BackSteps) > 0:
+		rows, label := a.returnRows(ws, id, b, c, r)
+		return form(true, append(rows, notes(""), send("send", label, actionSendBack))...)
 	}
-	p.Typing, p.NeedsAny = true, []string{id + gateNotes}
-	p.Cancel = &sdui.DecisionLink{ID: id + "/form/cancel", Label: "Cancel", Action: actionCloseForm}
-	send := func(node, label, action, key, variant string) sdui.Node {
-		return sdui.WithSending(sdui.WithForm(button("/form/"+node+"/"+r.ID, label, action, key, variant)), sendsWords)
+	approve, yes := "Approve #"+cardNo(c), actionApprove
+	if d.End != nil {
+		approve, yes = cmp.Or(d.End.Approve, approve), approveShown+d.End.Shown
 	}
-	notes := sdui.WithLines(sdui.TextField(id+gateNotes, "", "Notes"), noteLines)
-	if f.Kind == formAsk {
-		out := []sdui.Node{sdui.StrongText("Ask or revise"), notes}
-		if against != "" {
-			out = append(out, sdui.MutedText(against))
-		}
-		return append(out,
-			sdui.WithDetail(send("ask", "Ask", actionAsk, askGateKey, sdui.VariantSecondary), "the gate stays open"),
-			sdui.WithDetail(send("revise", "Revise", actionRevise, sendKey, sdui.VariantPrimary), "new round with your notes"),
-		)
+	out := []sdui.Node{
+		sdui.WithSending(button("/approve/"+r.ID, approve, yes, "a", sdui.VariantPrimary), "Approving…"),
+		button("/askOpen", "Ask…", actionAskOpen, "q", sdui.VariantSecondary),
 	}
-	back := send("send", "Send back", actionSendBack, sendKey, sdui.VariantPrimary)
-	if len(d.BackSteps) == 1 {
-		return []sdui.Node{sdui.StrongText("Send back to " + d.BackSteps[0].Title), notes, back}
+	if len(d.BackSteps) > 0 {
+		out = append(out, button("/backOpen", "Send back…", actionBackOpen, "b", sdui.VariantSecondary))
 	}
-	steps := sdui.ChoiceProps{Style: "radio", Options: make([]sdui.ChoiceOption, 0, len(d.BackSteps))}
-	on := max(0, slices.IndexFunc(d.BackSteps, func(st agentsapi.DecisionStep) bool { return st.ID == f.Step }))
-	for i, st := range d.BackSteps {
-		steps.Options = append(steps.Options, sdui.ChoiceOption{Value: st.ID, Label: st.Title, On: i == on})
-	}
-	return []sdui.Node{sdui.StrongText("Send back to…"), sdui.Choice(id+gateSteps, steps), notes, back}
+	return out
 }

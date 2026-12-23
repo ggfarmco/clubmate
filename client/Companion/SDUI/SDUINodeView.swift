@@ -260,6 +260,10 @@ final class SDUIFormState {
 
     func pick(_ option: String, in choice: SDUINode) {
         guard let id = choice.id else { return }
+        if choice.choiceOptions().contains(where: { $0.more && $0.value == option }) {
+            context?.run { [values] in await $0.fire(choice, .submit(.object(values.merging([id: .string(option)]) { $1 }))) }
+            return
+        }
         var seed = ChoiceSeed(picks: picks(choice), other: choice.choiceOther().flatMap { values[$0.id]?.stringValue })
         let radio = choice.string("style") == "radio"
         if radio {

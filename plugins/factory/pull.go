@@ -541,9 +541,9 @@ func (a *app) launch(ws string, cl claim) {
 	go func() {
 		defer pl.wg.Done()
 		ctx, cancel := context.WithTimeout(pl.bg, startTimeout)
-		err := a.startClaim(ctx, ws, cl)
+		told, err := a.startClaim(ctx, ws, cl)
 		cancel()
-		a.afterStart(ws, cl, err)
+		a.afterStart(ws, cl, told, err)
 		pl.mu.Lock()
 		delete(pl.starting, cl.Run)
 		pl.mu.Unlock()
@@ -551,14 +551,14 @@ func (a *app) launch(ws string, cl claim) {
 	}()
 }
 
-func (a *app) startClaim(ctx context.Context, ws string, cl claim) error {
+func (a *app) startClaim(ctx context.Context, ws string, cl claim) (comments, error) {
 	c, ok := a.store.card(ws, cl.Card)
 	if !ok {
-		return errCardNotFound
+		return comments{}, errCardNotFound
 	}
 	b, step, ag, err := a.claimed(ws, c, cl)
 	if err != nil {
-		return err
+		return comments{}, err
 	}
 	return a.startStep(ctx, ws, c, b, step, ag, cl)
 }
@@ -579,7 +579,7 @@ func (a *app) claimed(ws string, c Card, cl claim) (Board, Step, Agent, error) {
 	return b, step, ag, nil
 }
 
-func (a *app) afterStart(ws string, cl claim, err error) {
+func (a *app) afterStart(ws string, cl claim, told comments, err error) {
 	ctx, cancel := context.WithTimeout(withAction(context.WithoutCancel(a.pl.bg)), writeTimeout)
 	defer cancel()
 	if stopped := a.stillCard(ctx, ws, cl.Card); stopped != nil {
@@ -588,6 +588,7 @@ func (a *app) afterStart(ws string, cl claim, err error) {
 	}
 	if err == nil {
 		a.store.updateClaim(ctx, ws, cl.Card, cl.Run, func(cl *claim) { cl.Started, cl.Fails = true, 0 })
+		a.markTold(ctx, ws, cl, told)
 		if board, ok := a.boardOf(ws, cl.Card); ok {
 			a.prs.baseBack(boardRef(ws, liveBoard(board)))
 		}

@@ -119,7 +119,8 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	stepTitle := cmp.Or(step.Title, c.Step)
 	reqs := a.store.requestsOf(ws, c.ID)
 	since := c.Updated
-	var what, run, request, waits, wait string
+	var what, run, request, waits, wait, reply string
+	var answered time.Time
 	var doc *AskedDoc
 	kind := agentsapi.DecideYours
 	seated, expert := a.expertAsks(ws, c)
@@ -144,6 +145,9 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		what = "the " + stepTitle + " gate waits for your verdict"
 		if r, ok := a.waitingGate(ws, c); ok {
 			since, kind, waits, wait = r.Created, agentsapi.DecideGate, r.ID, a.waitWords(ws, b, c, r).onPage()
+			if answered, reply = a.answeredAt(ws, r); reply != "" {
+				what = reply + keySeparator + what
+			}
 		}
 	case c.State == statePRClosed && c.PR != nil:
 		what, since = prName(*c.PR)+" was closed without a merge: send the card back or close it", c.PR.EndedAt
@@ -185,6 +189,9 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		Kind:    kind,
 		Waits:   waits,
 		Wait:    wait,
+
+		Answered: answered,
+		Reply:    titleCase(reply),
 
 		Page:     a.cardTarget(ws, c.ID),
 		Question: a.needQuestion(ws, b, c, reqs, kind, what),

@@ -567,7 +567,7 @@ func opinionCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
-	a.dropAnswered(ctx, ws, args.Card, run)
+	a.endedAsk(ctx, ws, args.Card, run)
 	return reply, nil
 }
 

@@ -23,8 +23,6 @@ const (
 
 	reviseKey = ">revise"
 	reviseCap = 3
-
-	askTwice = 10 * time.Second
 )
 
 var (
@@ -52,6 +50,7 @@ type gateAnswerArgs struct {
 	Step    string `json:"step"`
 	Notes   string `json:"notes"`
 	Shown   string `json:"shown,omitempty"`
+	Run     string `json:"run"`
 }
 
 type verdictArgs struct {
@@ -155,7 +154,7 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return Request{}, errNoOpenGate
 	}
 	if args.Verdict == answerAsk {
-		return a.ask(ctx, ws, args.Card, pick, args.Notes)
+		return a.ask(ctx, ws, args.Card, pick, args.Notes, args.Run)
 	}
 	verdict := func(Request) Verdict {
 		return Verdict{Kind: args.Verdict, To: args.Step, Notes: args.Notes, By: userLocal, At: a.now()}
@@ -178,8 +177,11 @@ func (a *app) answeredSo(ws string, args gateAnswerArgs) bool {
 	if !ok || r.Verdict == nil {
 		return false
 	}
+	c, _ := a.store.card(ws, r.Card)
+	b, _ := a.store.board(ws, c.Board)
+	same := Verdict{Kind: args.Verdict, To: args.Step}.ownStep(b, r.Step)
 	v := r.Verdict
-	return isUserAddress(v.By) && v.Kind == args.Verdict && v.To == args.Step && v.Notes == args.Notes
+	return isUserAddress(v.By) && v.Kind == same.Kind && v.To == same.To && v.Notes == args.Notes
 }
 
 func (a *app) standing(ws, card, request string) (gateReply, error) {
@@ -255,6 +257,10 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 	var decided Request
 	var opened *Request
 	kept := false
+	if err := a.tl.load(ctx, ws, cardID); err != nil {
+		return gateReply{}, err
+	}
+	been := stepsBeen(a.tl.list(ws, cardID, 0, a.tl.count(ws, cardID)))
 	if c, ok := a.store.card(ws, cardID); ok {
 		if b, ok := a.store.board(ws, c.Board); ok && onFinal(b, c) {
 			a.nameRepo(ctx, ws, b, c)
@@ -273,7 +279,7 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 		v := verdict(r)
 		step, state := c.Step, c.State
 		here := r.Kind == requestGate && !r.GivenBack && r.Step == c.Step && onFinal(b, *c)
-		if entries, err = applyVerdict(c, b, &r, v); err != nil {
+		if entries, err = applyVerdict(c, b, &r, v, been); err != nil {
 			return err
 		}
 		if l := c.Landing; here && v.Kind == verdictApprove && l != nil && l.Go && !l.Asked && l.Ends == endsPR {
@@ -305,6 +311,7 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 	if kept {
 		return gateReply{Card: a.withColumn(ws, c), Request: decided, Entries: stored}, a.tellReturned(ctx, ws, c, *opened, markOnlyYouOpen)
 	}
+	a.closeAsks(ctx, ws, c.ID)
 	if opened != nil {
 		a.emitGateWaits(ctx, ws, *opened)
 		a.pokeRisk(ws, c)
@@ -312,57 +319,30 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 	return gateReply{Card: a.withColumn(ws, c), Request: decided, Entries: stored}, nil
 }
 
-func (a *app) ask(ctx context.Context, ws, cardID string, pick func(Card) (Request, error), notes string) (gateReply, error) {
-	now := a.now()
-	var asked Request
-	c, _, err := a.store.mutateGate(ctx, ws, cardID, func(c *Card, put func(Request) Request) error {
-		r, err := pick(*c)
-		if err != nil {
-			return err
-		}
-		if r.Asked != nil && r.Asked.Text == notes && now.Sub(r.Asked.At) < askTwice {
-			asked = r
-			return errSameAnswer
-		}
-		if r.Deadline != nil {
-			r.PausedLeft = max(0, r.Deadline.Sub(now))
-			r.Deadline = nil
-			r.Paused = true
-		}
-		r.Asked = &Asked{Text: notes, At: now}
-		asked = put(r)
-		return nil
-	})
-	if errors.Is(err, errSameAnswer) {
-		return a.standing(ws, cardID, asked.ID)
+func (a *app) ask(ctx context.Context, ws, cardID string, pick func(Card) (Request, error), notes, run string) (gateReply, error) {
+	c, ok := a.store.card(ws, cardID)
+	if !ok {
+		return gateReply{}, errCardNotFound
 	}
+	b, ok := a.store.board(ws, c.Board)
+	if !ok {
+		return gateReply{}, errBoardNotFound
+	}
+	r, err := pick(c)
 	if err != nil {
 		return gateReply{}, err
 	}
-	stored, err := a.record(ctx, ws, c, []Entry{{Kind: entryPost, By: userLocal, Step: asked.Step, Text: notes}})
+	reply, err := a.postAtGate(ctx, ws, c, b, r, notes, run, true)
 	if err != nil {
-		a.forgetAsked(ctx, ws, cardID, asked)
 		return gateReply{}, err
 	}
-	return gateReply{Card: a.withColumn(ws, c), Request: asked, Entries: stored}, nil
+	c, _ = a.store.card(ws, cardID)
+	r, _ = a.store.request(ws, r.ID)
+	return gateReply{Card: a.withColumn(ws, c), Request: r, Entries: []Entry{reply.Entry}}, nil
 }
 
-func (a *app) forgetAsked(ctx context.Context, ws, card string, asked Request) {
-	_, _, err := a.store.mutateGate(ctx, ws, card, func(_ *Card, put func(Request) Request) error {
-		r, ok := a.store.request(ws, asked.ID)
-		if !ok || r.Asked == nil || *r.Asked != *asked.Asked {
-			return errRequestNotFound
-		}
-		r.Asked = nil
-		put(r)
-		return nil
-	})
-	if err != nil {
-		logUI("forget a question that was not posted", err)
-	}
-}
-
-func applyVerdict(c *Card, b Board, r *Request, v Verdict) ([]Entry, error) {
+func applyVerdict(c *Card, b Board, r *Request, v Verdict, been []string) ([]Entry, error) {
+	v = v.ownStep(b, r.Step)
 	entries := []Entry{{Kind: entryVerdict, By: v.By, Step: r.Step, Text: v.Kind, To: v.To, Why: v.Notes, ByFallback: v.ByFallback, Ran: v.Ran}}
 	if r.Kind == requestQuestion {
 		if v.Kind != verdictAnswer {
@@ -375,12 +355,13 @@ func applyVerdict(c *Card, b Board, r *Request, v Verdict) ([]Entry, error) {
 		return entries, nil
 	}
 	waiting := !r.GivenBack && c.Step == r.Step
+	byUser := isUserAddress(v.By) && !v.ByFallback
 	if c.ballot != nil && c.ballot.Request == r.ID {
 		c.ballot.stop()
 	}
 	switch v.Kind {
 	case verdictApprove:
-		if waiting && approveFinal(c, b, r.Step, isUserAddress(v.By) && !v.ByFallback) {
+		if waiting && approveFinal(c, b, r.Step, byUser) {
 			break
 		}
 		if waiting {
@@ -396,6 +377,17 @@ func applyVerdict(c *Card, b Board, r *Request, v Verdict) ([]Entry, error) {
 			entries = append(entries, e)
 		}
 	case verdictRevise:
+		to, err := reviseStep(b, r.Step)
+		if err != nil {
+			return nil, err
+		}
+		if to != r.Step {
+			entries[0].To = to
+		}
+		if byUser && waiting {
+			entries = append(entries, returnCard(c, b, to, v.By)...)
+			break
+		}
 		if !isUserAddress(v.By) {
 			if c.Loops[r.Step+reviseKey] >= reviseCap {
 				c.State = stateCapReached
@@ -407,10 +399,21 @@ func applyVerdict(c *Card, b Board, r *Request, v Verdict) ([]Entry, error) {
 			}
 			c.Loops[r.Step+reviseKey]++
 		}
-		entries = append(entries, backTo(c, b, r.Step, v.By)...)
+		entries = append(entries, backTo(c, b, to, v.By)...)
 	case verdictSendBack:
+		if byUser {
+			if !mayReturn(b, r.Step, v.To, true, been) {
+				return nil, errNoReturn(r.Step, v.To)
+			}
+			if waiting {
+				entries = append(entries, returnCard(c, b, v.To, v.By)...)
+				break
+			}
+			entries = append(entries, backTo(c, b, v.To, v.By)...)
+			break
+		}
 		if m, ok := allowed(b, r.Step, v.To); !ok || !m.Back {
-			return nil, fmt.Errorf("the board has no back move %s → %s", r.Step, v.To)
+			return nil, errNoReturn(r.Step, v.To)
 		}
 		if !waiting {
 			entries = append(entries, backTo(c, b, v.To, v.By)...)
@@ -429,6 +432,13 @@ func applyVerdict(c *Card, b Board, r *Request, v Verdict) ([]Entry, error) {
 		c.Marks.DecidedForYou = true
 	}
 	return entries, nil
+}
+
+func (v Verdict) ownStep(b Board, step string) Verdict {
+	if to, err := reviseStep(b, step); err == nil && to == step && v.Kind == verdictSendBack && v.To == step {
+		v.Kind, v.To = verdictRevise, ""
+	}
+	return v
 }
 
 func backTo(c *Card, b Board, step string, by Address) []Entry {

@@ -173,7 +173,7 @@ func needWordsOf(info sessionInfo) string {
 	case info.Kind == kindGate:
 		return info.RowDetail
 	case info.Kind == kindCard && info.entry.Question != "":
-		return info.entry.Question
+		return agentsapi.WithReply(info.entry.Reply, info.entry.Question)
 	case info.Kind == kindCard:
 		return texts.Headline(cardWords(info.entry.Text), info.Title, 0)
 	case info.PendingSummary == nil && info.browserWaits():
