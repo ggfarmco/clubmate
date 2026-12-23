@@ -53,9 +53,8 @@ type catalogEntry struct {
 }
 
 type catalogArgs struct {
-	Agent  string `json:"agent"`
-	Root   string `json:"root"`
-	agents bool
+	Agent string `json:"agent"`
+	Root  string `json:"root"`
 }
 
 type catalogResult struct {

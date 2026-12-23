@@ -40,7 +40,6 @@ type launch struct {
 	env        []string
 	mcp        []acp.McpServer
 	registered bool
-	release    func()
 }
 
 type agentProc struct {

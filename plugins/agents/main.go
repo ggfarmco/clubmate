@@ -393,6 +393,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		return err
 	}
 	go a.envDrop.refreshStoredNames()
+	go func() { logError("remove the Qwen caches", dropQwenCaches(a.stateDir)) }()
 	time.AfterFunc(masking.Grace, a.masks.Settle)
 	go a.masks.Refresh(a.host, logError)
 	if _, err := h.Subscribe(ctx, memoryChangedTopic, ready.Seq); err != nil {

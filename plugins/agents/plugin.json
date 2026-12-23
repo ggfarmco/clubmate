@@ -518,7 +518,7 @@
             "session": {"type": "string", "description": "Session id; omit for the whole workspace."},
             "turn": {"type": "integer", "description": "One turn of the session, from 1."},
             "days": {"type": "integer", "enum": [7, 30], "description": "Without a session: the last 7 (default) or 30 days."},
-            "agent": {"type": "string", "description": "Without a session: only this agent (claude, codex, qwen)."},
+            "agent": {"type": "string", "description": "Without a session: only this agent (claude, codex)."},
             "model": {"type": "string", "description": "Without a session: only this model, as models of the reply names it."}
           }
         }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"runtime"
@@ -292,7 +293,7 @@ func (b *Board) save(ctx context.Context) {
 		return
 	}
 	gen := b.gen
-	st := state{Holders: slices.Clone(b.st.Holders), Waiters: slices.Clone(b.st.Waiters), Pauses: slices.Clone(b.st.Pauses), LastGrant: b.st.LastGrant}
+	st := state{Holders: slices.Clone(b.st.Holders), Waiters: slices.Clone(b.st.Waiters), Pauses: slices.Clone(b.st.Pauses), LastGrant: maps.Clone(b.st.LastGrant)}
 	b.mu.Unlock()
 	b.saveMu.Lock()
 	defer b.saveMu.Unlock()

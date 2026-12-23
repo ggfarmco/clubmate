@@ -3,6 +3,8 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,6 +32,27 @@ const (
 )
 
 var commandEnv = agent.CommandEnv(agentClaude)
+
+func dropQwenCaches(stateDir string) error {
+	dir := filepath.Join(stateDir, "qwen-code")
+	if info, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	var errs []error
+	for _, name := range []string{"gocache", "node_modules"} {
+		path := filepath.Join(dir, name)
+		switch info, err := os.Lstat(path); {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			errs = append(errs, err)
+		case info.IsDir():
+			errs = append(errs, os.RemoveAll(path))
+		}
+	}
+	return errors.Join(errs...)
+}
 
 func agentOf(rec record) agent.Agent {
 	return agentByID(rec.Agent)

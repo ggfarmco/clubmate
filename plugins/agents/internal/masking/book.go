@@ -30,6 +30,7 @@ type Book struct {
 	set    atomic.Pointer[secretmask.Masker]
 	grace  context.Context
 	settle context.CancelFunc
+	again  *time.Timer
 }
 
 func (b *Book) Open() {
@@ -47,6 +48,9 @@ func (b *Book) Settle() { b.settle() }
 func (b *Book) Refresh(host Host, report func(what string, err error)) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.again != nil {
+		b.again.Stop()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), fetchWait)
 	defer cancel()
 	again := func() { b.Refresh(host, report) }
@@ -57,13 +61,13 @@ func (b *Book) Refresh(host Host, report func(what string, err error)) {
 		}
 		if !pluginsdk.Down(err) {
 			report("read the values to mask", err)
-			time.AfterFunc(retry, again)
+			b.again = time.AfterFunc(retry, again)
 		}
 		return
 	}
 	b.keepLocked(reply)
 	if reply.Partly {
-		time.AfterFunc(retry, again)
+		b.again = time.AfterFunc(retry, again)
 		return
 	}
 	b.settle()

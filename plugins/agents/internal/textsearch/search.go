@@ -92,6 +92,7 @@ type indexedLog struct {
 	texts  []indexedText
 	tail   strings.Builder
 	grown  bool
+	shared int
 }
 
 type indexedText struct {
@@ -256,6 +257,7 @@ func (l *indexedLog) extend(path string) (bool, error) {
 		return true, err
 	}
 	r := bufio.NewReader(f)
+	l.shared = len(l.texts)
 	for {
 		line, err := r.ReadBytes('\n')
 		if err != nil {
@@ -328,6 +330,9 @@ func (l *indexedLog) append(kind string, turn int, id, text string) {
 func (l *indexedLog) finish() {
 	if !l.grown {
 		return
+	}
+	if len(l.texts) == l.shared {
+		l.texts = slices.Clone(l.texts)
 	}
 	last := &l.texts[len(l.texts)-1]
 	last.text = plainText(l.tail.String())

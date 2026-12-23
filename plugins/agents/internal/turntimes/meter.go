@@ -308,9 +308,7 @@ func (m *Meter) Trim() {
 	if i := slices.IndexFunc(m.turns, (*turn).awaited); i >= 0 {
 		cut = min(cut, max(i, len(m.turns)-waitedTurns))
 	}
-	if cut <= 0 {
-		return
-	}
+	cut = max(cut, 0)
 	gone := map[*turn]bool{}
 	for _, t := range m.turns[:cut] {
 		gone[t] = true
