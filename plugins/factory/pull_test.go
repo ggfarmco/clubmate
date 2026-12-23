@@ -189,9 +189,9 @@ func (e *pullEnv) start() *app {
 func (e *pullEnv) board() Board {
 	board := developmentBoard()
 	board.Title = "Dev"
-	b, err := e.a.store.addBoard(e.t.Context(), testWS, board)
+	b, err := e.a.store.addBoard(e.t.Context(), testWS, board, Editor{By: userLocal})
 	require.NoError(e.t, err)
-	b, err = e.a.store.mutateBoard(e.t.Context(), testWS, b.ID, func(b *Board) error {
+	b, err = e.a.store.mutateBoard(e.t.Context(), testWS, b.ID, Editor{By: userLocal}, func(b *Board) error {
 		b.Live, b.Version = true, 1
 		return nil
 	})

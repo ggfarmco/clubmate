@@ -225,12 +225,18 @@ func (s *session) permissionSummary() *pendingSummary {
 			return summary
 		}
 	}
+	if asks := s.rec.openAsks(); len(asks) > 0 {
+		return asks[0].summary()
+	}
 	return nil
 }
 
 func (s *session) requestSummary(kind, id string) *pendingSummary {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if ask, ok := s.rec.openAsk(id); ok {
+		return ask.summary()
+	}
 	i, ok := s.index[key(kind, id)]
 	if !ok {
 		return nil
@@ -259,6 +265,9 @@ func (s *session) pendingIDs() map[string]bool {
 	out := make(map[string]bool, len(s.perms))
 	for id := range s.perms {
 		out[id] = true
+	}
+	for _, ask := range s.rec.openAsks() {
+		out[ask.Entry] = true
 	}
 	return out
 }

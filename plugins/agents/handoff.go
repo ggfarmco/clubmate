@@ -69,6 +69,7 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	s.mu.Unlock()
 	s.changed(changeUpdate, true)
 	next.takeAskDocs(moved)
+	a.moveAsks(ctx, s, next)
 	if old.Task != nil {
 		a.saveNow(ctx, next)
 		a.saveNow(ctx, s)

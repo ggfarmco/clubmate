@@ -61,16 +61,6 @@ func boardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, er
 }
 
 func boardNewCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args boardNewArgs) (any, error) {
-	ws := cmd.WorkspaceID
-	var writer writerRecord
-	byWriter := false
-	if !isUser(cmd) {
-		var key string
-		key, writer, byWriter = a.writerOf(ctx, cmd)
-		if !byWriter || key != writerNew {
-			return nil, errUserOnlyBoardNew
-		}
-	}
 	b, ok := newBoardFromTemplate(args.Template)
 	if !ok {
 		return nil, fmt.Errorf("invalid_params: template must be %s or %s", templateDevelopment, templateBlank)
@@ -84,14 +74,29 @@ func boardNewCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	}
 	b.Repo = strings.TrimSpace(args.Repo)
 	b.Base = strings.TrimSpace(args.Base)
-	b, err := a.store.addBoard(ctx, ws, b)
-	if err != nil {
-		return nil, err
+	b, asked, err := a.createBoard(ctx, cmd, b, nil)
+	if err != nil || asked != nil {
+		return asked, err
 	}
-	if byWriter {
-		a.bindWriter(ctx, ws, writer, b.ID)
+	return a.boardAnswer(cmd, Board{}, b), nil
+}
+
+func (a *app) createBoard(ctx context.Context, cmd pluginsdk.CommandRun, b Board, unknown []string) (made Board, asked any, err error) {
+	if !agentCall(cmd) && !isUser(cmd) {
+		return Board{}, nil, errUserOnlyBoardNew
 	}
-	return b, nil
+	ws := cmd.WorkspaceID
+	key, writer, byWriter := a.writerOf(ctx, cmd)
+	byWriter = byWriter && key == writerNew
+	if agentCall(cmd) && !byWriter {
+		asked, err = a.askNew(ctx, cmd, b, unknown)
+		return Board{}, asked, err
+	}
+	made, err = a.store.addBoard(ctx, ws, b, a.editorOf(cmd))
+	if err == nil && byWriter {
+		a.bindWriter(ctx, ws, writer.Run, made.ID)
+	}
+	return made, nil, err
 }
 
 func boardCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun, args boardArgs) (any, error) {
@@ -129,6 +134,8 @@ func cardCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args car
 type cardsArgs struct {
 	Board string `json:"board"`
 	Slim  bool   `json:"slim"`
+	Full  bool   `json:"full"`
+	After string `json:"after"`
 }
 
 type slimCard struct {
@@ -156,6 +163,9 @@ func cardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun, args card
 	}
 	for i := range cards {
 		cards[i] = a.withColumn(cmd.WorkspaceID, cards[i])
+	}
+	if agentCall(cmd) {
+		return cardRows(cards, args.After, args.Full, cardsBudget)
 	}
 	return cards, nil
 }

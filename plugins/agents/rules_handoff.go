@@ -57,6 +57,8 @@ func heirOf(old record, chain, model, effort string) record {
 	next.Finish, next.Handoff, next.Notify = old.Finish, old.Handoff, old.Notify
 	next.AFK, next.AFKBy, next.AfkConnected = old.AFK, old.AFKBy, slices.Clone(old.AfkConnected)
 
+	next.AskDeclined = slices.Clone(old.AskDeclined)
+
 	next.Bases = slices.Clone(old.Bases)
 	next.GateSince, next.GateAt = old.GateSince, old.GateAt
 

@@ -166,6 +166,7 @@ type entry struct {
 
 	Elicitation *elicitation             `json:"elicitation,omitempty"`
 	Secret      string                   `json:"-"`
+	Ask         string                   `json:"-"`
 	Ran         bool                     `json:"-"`
 	Response    *acp.ElicitationResponse `json:"response,omitempty"`
 	AskedDoc    *askedDocMark            `json:"askedDoc,omitempty"`
@@ -304,6 +305,7 @@ type permissionPayload struct {
 	ID        string          `json:"id"`
 	RequestID string          `json:"requestId"`
 	Secret    string          `json:"secret,omitempty"`
+	Ask       string          `json:"ask,omitempty"`
 	Params    json.RawMessage `json:"params"`
 }
 
@@ -821,7 +823,7 @@ func (s *session) apply(e envelope) {
 		var req acp.RequestPermissionRequest
 		if json.Unmarshal(e.Payload, &p) == nil && json.Unmarshal(p.Params, &req) == nil {
 			en := s.upsert(entryPermission, p.ID, e.Turn)
-			en.ToolCall, en.Options, en.Secret = req.ToolCall, req.Options, p.Secret
+			en.ToolCall, en.Options, en.Secret, en.Ask = req.ToolCall, req.Options, p.Secret, p.Ask
 			if sub := s.subagents[req.SessionID]; sub != nil {
 				en.Subagent = sub.name()
 			}

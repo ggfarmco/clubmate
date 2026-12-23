@@ -144,12 +144,18 @@ func (s *store) cards(ws, board string) []Card {
 	return out
 }
 
-func (s *store) addBoard(ctx context.Context, ws string, b Board) (Board, error) {
+func (s *store) addBoard(ctx context.Context, ws string, b Board, by Editor) (Board, error) {
 	if err := s.ensure(ctx, ws); err != nil {
 		return Board{}, err
 	}
 	defer s.lock(ws)()
-	b.ID = id.New("fb")
+	if b.ID == "" {
+		b.ID = id.New("fb")
+	}
+	if stored, ok := s.board(ws, b.ID); ok {
+		return stored, nil
+	}
+	b.Edit, b.Edited = 1, &by
 	if err := s.h.StorageSet(ctx, boardKey(ws, b.ID), b); err != nil {
 		return Board{}, err
 	}
@@ -160,7 +166,7 @@ func (s *store) addBoard(ctx context.Context, ws string, b Board) (Board, error)
 	return b.clone(), nil
 }
 
-func (s *store) mutateBoard(ctx context.Context, ws, id string, fn func(*Board) error) (Board, error) {
+func (s *store) mutateBoard(ctx context.Context, ws, id string, by Editor, fn func(*Board) error) (Board, error) {
 	if err := s.mayWrite(ctx, ws, id); err != nil {
 		return Board{}, err
 	}
@@ -169,21 +175,15 @@ func (s *store) mutateBoard(ctx context.Context, ws, id string, fn func(*Board) 
 	if !ok {
 		return Board{}, errBoardNotFound
 	}
+	before := b.clone()
 	if err := fn(&b); err != nil {
 		return Board{}, err
 	}
-	b.ID = id
-	if err := s.h.StorageSet(ctx, boardKey(ws, id), b); err != nil {
-		return Board{}, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.state[ws].boards[id] = b.clone()
-	s.touched(ws, "", id)
-	return b, nil
+	err := s.putBoardLocked(ctx, ws, before, &b, by)
+	return b, err
 }
 
-func (s *store) mutateBoardCards(ctx context.Context, ws, id string, fn func(*Board, []Card) ([]Card, error)) (Board, []Card, error) {
+func (s *store) mutateBoardCards(ctx context.Context, ws, id string, by Editor, fn func(*Board, []Card) ([]Card, error)) (Board, []Card, error) {
 	if err := s.mayWrite(ctx, ws, id); err != nil {
 		return Board{}, nil, err
 	}
@@ -192,18 +192,14 @@ func (s *store) mutateBoardCards(ctx context.Context, ws, id string, fn func(*Bo
 	if !ok {
 		return Board{}, nil, errBoardNotFound
 	}
+	before := b.clone()
 	changed, err := fn(&b, s.cards(ws, id))
 	if err != nil {
 		return Board{}, nil, err
 	}
-	b.ID = id
-	if err := s.h.StorageSet(ctx, boardKey(ws, id), b); err != nil {
+	if err := s.putBoardLocked(ctx, ws, before, &b, by); err != nil {
 		return Board{}, nil, err
 	}
-	s.mu.Lock()
-	s.state[ws].boards[id] = b.clone()
-	s.mu.Unlock()
-	s.touched(ws, "", id)
 	var errs []error
 	stored := make([]Card, 0, len(changed))
 	for _, c := range changed {
@@ -216,6 +212,21 @@ func (s *store) mutateBoardCards(ctx context.Context, ws, id string, fn func(*Bo
 		stored = append(stored, c)
 	}
 	return b, stored, errors.Join(errs...)
+}
+
+func (s *store) putBoardLocked(ctx context.Context, ws string, before Board, b *Board, by Editor) error {
+	if !settle(before, b, by) {
+		return nil
+	}
+	if err := s.h.StorageSet(ctx, boardKey(ws, b.ID), b); err != nil {
+		*b = Board{}
+		return err
+	}
+	s.mu.Lock()
+	s.state[ws].boards[b.ID] = b.clone()
+	s.mu.Unlock()
+	s.touched(ws, "", b.ID)
+	return nil
 }
 
 func (s *store) mutateCard(ctx context.Context, ws, id string, fn func(*Card) error) (Card, error) {

@@ -863,6 +863,40 @@
         }
       },
       {
+        "id": "agents.plugin-ask",
+        "title": "Ask the user for a plugin",
+        "hidden": true,
+        "scope": "workspace",
+        "description": "Only the factory plugin: opens a permission card on a session, stored with the session. Only the user can answer it.",
+        "details": "Reply {state, answer?, why?, session, agent}. state: waiting (the card is open), answered (answer is the id of the option), gone (the session closed or a newer request of the kind came first), refused (no card, why says it). The same request gives the present state and opens no second card, so a call after a restart is safe. A new request of the same kind closes the open card of that kind. Refused for a session that is gone or closed, a child, an aside, a gate reviewer, a service session, a session of a cron job, a trigger, a graph run or a night run or of a Factory card (its own or an ancestor's), and after a \"no\" to the same kind until the user writes in the session. After a handoff the card is on the new session, and session and agent name it. The answer also goes out as agents.plugin-answer {workspace, session, agent, request, option}, with no option when the request is gone; it stays readable until agents.plugin-ask-withdraw. See docs/agents.md § Cards of the factory plugin.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "The asking session."},
+            "request": {"type": "string", "description": "The plugin's own id of the request."},
+            "kind": {"type": "string", "description": "What it asks for: one open card per kind, and a no holds for the kind."},
+            "title": {"type": "string", "description": "The question."},
+            "text": {"type": "string", "description": "The lines of the card. A phone shows the first 3 and a button for the rest."},
+            "caption": {"type": "string", "description": "One short sentence."},
+            "options": {"type": "array", "description": "The buttons, at least two.", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "kind": {"type": "string", "enum": ["allow_once", "reject_once"]}}}}
+          },
+          "required": ["session", "request", "kind", "title", "text", "options"]
+        }
+      },
+      {
+        "id": "agents.plugin-ask-withdraw",
+        "title": "Withdraw a card of a plugin",
+        "hidden": true,
+        "scope": "workspace",
+        "description": "Only the factory plugin: closes the card of a request when it is open and forgets the request and its answer. An unknown request is fine.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "The asking session."},
+            "request": {"type": "string", "description": "The plugin's own id of the request."}
+          },
+          "required": ["session", "request"]
+        }
+      },
+      {
         "id": "agents.secret-ask",
         "title": "Ask the user to allow a secret",
         "hidden": true,

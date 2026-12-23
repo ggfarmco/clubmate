@@ -639,6 +639,7 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 			a.sendNeeds(ctx, ws)
 			a.sendNews(ctx, ws)
 		}
+		a.resumeAsks()
 		return
 	}
 	if ev.Kind == execNewsRead {
@@ -646,8 +647,17 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 		a.sendNews(ctx, ev.Workspace)
 		return
 	}
-	if ev.Workspace != "" && ev.Card == "" && ev.Kind == execEnded {
-		a.writerEnded(ctx, ev.Workspace, ev.Run)
+	if ev.Kind == execAskAnswered {
+		a.settleSoon(ev.Workspace, ev.Request)
+		return
+	}
+	if ev.Workspace != "" && ev.Card == "" {
+		switch ev.Kind {
+		case execEnded:
+			a.writerEnded(ctx, ev.Workspace, ev.Run)
+		case execMoved:
+			a.moveWriter(ctx, ev.Workspace, ev.Run, ev.To)
+		}
 	}
 	if ev.Workspace == "" || ev.Card == "" {
 		return

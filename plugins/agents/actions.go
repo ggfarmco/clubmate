@@ -598,6 +598,9 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 			}
 			s = kid
 		}
+		if found, err := a.answerPluginAsk(ctx, s, v.Request, v.Option); found {
+			return err
+		}
 		return s.answer(v.Request, v.Option, deviceOf(ev.Device != ""))
 	case actConnectAnswer:
 		var v connectAnswerArgs
@@ -854,6 +857,7 @@ func (a *app) send(ctx context.Context, workspaceID string, s *session, st *sess
 	a.uiMu.Lock()
 	open := st.open.args(sid, items)
 	a.uiMu.Unlock()
+	s.userSpoke()
 	var err error
 	if open.picked() > 0 {
 		open.Note = text

@@ -56,7 +56,7 @@ func mergeSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 			return nil, err
 		}
 	}
-	b, err := a.store.mutateBoard(ctx, ws, args.Board, func(b *Board) error {
+	b, err := a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(cmd), func(b *Board) error {
 		s, ok := finalStep(*b)
 		switch {
 		case !ok:

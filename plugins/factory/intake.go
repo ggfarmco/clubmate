@@ -31,7 +31,7 @@ var (
 	errTitleNeeded      = errors.New("invalid_params: title is required")
 	errTitleLong        = fmt.Errorf("invalid_params: title is longer than %d characters", maxTitle)
 	errTextLong         = fmt.Errorf("invalid_params: text is longer than %d characters", maxText)
-	errUserOnlyBoardNew = errors.New("only the user can create a board")
+	errUserOnlyBoardNew = errors.New("only the user can create a board; an agent session of Clubmate asks them with factory_board_new")
 	errUserOnlySetting  = errors.New("only the user can change a board's automation settings")
 )
 
@@ -143,12 +143,10 @@ func automationCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, fmt.Errorf("invalid_params: perDay must be from 1 to %d", maxPerDay)
 	}
 	ws := cmd.WorkspaceID
-	b, err := a.store.mutateBoard(ctx, ws, args.Board, func(b *Board) error {
-		if args.On != nil {
-			b.Automation.On = *args.On
-		}
-		if args.PerDay != nil {
-			b.Automation.PerDay = *args.PerDay
+	b, err := a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(cmd), func(b *Board) error {
+		args.set(b)
+		if b.Pending != nil {
+			args.set(b.Pending)
 		}
 		return nil
 	})
@@ -160,6 +158,15 @@ func automationCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, err
 	}
 	return map[string]any{"on": b.Automation.On, "perDay": b.Automation.PerDay, "today": today}, nil
+}
+
+func (args automationArgs) set(b *Board) {
+	if args.On != nil {
+		b.Automation.On = *args.On
+	}
+	if args.PerDay != nil {
+		b.Automation.PerDay = *args.PerDay
+	}
 }
 
 func origin(cmd pluginsdk.CommandRun, args cardAddArgs) (by Address, automation bool, err error) {

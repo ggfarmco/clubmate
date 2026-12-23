@@ -420,6 +420,21 @@
   "afkConnected": [
     "AfkConnected"
   ],
+  "pluginAsks": [
+    {
+      "entry": "Entry",
+      "request": "Request",
+      "plugin": "Plugin",
+      "kind": "Kind",
+      "title": "Title",
+      "at": "2026-01-02T03:04:05Z",
+      "answer": "Answer",
+      "gone": true
+    }
+  ],
+  "askDeclined": [
+    "AskDeclined"
+  ],
   "lastEnd": {
     "turn": 25,
     "status": "Status",

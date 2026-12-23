@@ -84,7 +84,17 @@ func (noExecutor) OpenAway(context.Context, string) error { return errWatchOnly 
 func (noExecutor) SetNews(context.Context, string, News) ([]agentsapi.NewsRead, error) {
 	return nil, errWatchOnly
 }
-func (noExecutor) RunOf(string) (string, bool)                    { return "", false }
+func (noExecutor) RunOf(string) (string, bool) { return "", false }
+func (noExecutor) Adopt(context.Context, string, string, string) (string, error) {
+	return "", errWatchOnly
+}
+
+func (noExecutor) AskUser(context.Context, string, agentsapi.PluginAskArgs) (agentsapi.PluginAskReply, error) {
+	return agentsapi.PluginAskReply{}, errWatchOnly
+}
+func (noExecutor) ForgetAsk(context.Context, string, string, string) error { return errWatchOnly }
+func (noExecutor) Prompt(context.Context, string, string, string) error    { return errWatchOnly }
+
 func (noExecutor) SetNeeds(context.Context, string, []Need) error { return errWatchOnly }
 
 func newViewer(main *app, lk link, bodies []boardwire.Body) (*app, error) {

@@ -25,7 +25,7 @@ func writeFile(t *testing.T, path, text string) string {
 func TestATeamServerNeverGetsTheNameOfAnotherBoard(t *testing.T) {
 	a := newTestApp(t)
 	shared, private := a.testBoard(t), a.testBoard(t)
-	private, err := a.store.mutateBoard(t.Context(), testWS, private.ID, func(b *Board) error { b.Title = "Checkout"; return nil })
+	private, err := a.store.mutateBoard(t.Context(), testWS, private.ID, Editor{By: userLocal}, func(b *Board) error { b.Title = "Checkout"; return nil })
 	require.NoError(t, err)
 	held := a.testCard(t, private, "dev", stateWorking)
 	require.NoError(t, a.store.setClaimLocked(t.Context(), testWS, claim{Card: held.ID, Step: "dev", Agent: "agent:fa_1", Run: "fs_1"}))

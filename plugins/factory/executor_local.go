@@ -20,6 +20,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
+	"clubmate/pkg/id"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -65,6 +66,7 @@ const (
 
 var (
 	errUnknownRun   = errors.New("unknown run")
+	errCardSession  = errors.New("this session works on a card")
 	errNoBase       = errors.New("the base branch has no worktree")
 	errWorktreeGone = errors.New("its worktree is gone")
 	errReadSlow     = errors.New("git did not answer in time")
@@ -618,7 +620,7 @@ type subscriber interface {
 }
 
 func (e *localExecutor) subscribe(ctx context.Context, s subscriber, after int64) error {
-	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicTurn, agentsapi.TopicLanded, agentsapi.TopicReady} {
+	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicTurn, agentsapi.TopicLanded, agentsapi.TopicReady, agentsapi.TopicSuccessor, agentsapi.TopicPluginAnswer} {
 		if _, err := s.Subscribe(ctx, topic, after); err != nil {
 			return err
 		}
@@ -653,6 +655,16 @@ func (e *localExecutor) busEvent(ctx context.Context, ev contract.Event) {
 		var l agentsapi.Landed
 		if json.Unmarshal(ev.Payload, &l) == nil {
 			e.landed(ctx, l)
+		}
+	case agentsapi.TopicSuccessor:
+		var s agentsapi.Successor
+		if json.Unmarshal(ev.Payload, &s) == nil {
+			e.succeeded(ctx, s)
+		}
+	case agentsapi.TopicPluginAnswer:
+		var answer agentsapi.PluginAnswer
+		if json.Unmarshal(ev.Payload, &answer) == nil {
+			e.emit(ExecEvent{Kind: execAskAnswered, Workspace: answer.Workspace, Request: answer.Request})
 		}
 	case agentsapi.TopicReady:
 		e.emit(ExecEvent{Kind: execReady})
@@ -696,6 +708,59 @@ func (e *localExecutor) landed(ctx context.Context, l agentsapi.Landed) {
 	}
 	e.emit(ExecEvent{Kind: execLanded, Workspace: l.Workspace, Card: l.Card.ID, Run: run, Commit: l.Commit})
 	e.diffLater(l.Card.ID)
+}
+
+func (e *localExecutor) Adopt(ctx context.Context, ws, session, runtime string) (string, error) {
+	lock := e.lock("adopt:" + session)
+	lock.Lock()
+	defer lock.Unlock()
+	if run, ok := e.RunOf(session); ok {
+		rec, _ := e.recordOf(run)
+		if rec.Card != "" {
+			return "", fmt.Errorf("%w: %s", errCardSession, session)
+		}
+		if !rec.Ended && !rec.Gone {
+			return run, nil
+		}
+	}
+	run := id.New("fs")
+	rec := runRecord{Workspace: ws, Session: session, Runtime: cmp.Or(runtime, runtimeClaude), Started: true}
+	if err := e.h.StorageSet(ctx, execRunKey(ws, run), rec); err != nil {
+		return "", fmt.Errorf("save run: %w", err)
+	}
+	e.addRun(run, rec)
+	return run, nil
+}
+
+func (e *localExecutor) AskUser(ctx context.Context, ws string, ask agentsapi.PluginAskArgs) (agentsapi.PluginAskReply, error) {
+	var reply agentsapi.PluginAskReply
+	err := e.call(ctx, cmdid.AgentsPluginAsk, ws, ask, &reply)
+	return reply, err
+}
+
+func (e *localExecutor) ForgetAsk(ctx context.Context, ws, session, request string) error {
+	return e.call(ctx, cmdid.AgentsPluginAskWithdraw, ws, agentsapi.PluginAskWithdraw{Session: session, Request: request}, nil)
+}
+
+func (e *localExecutor) Prompt(ctx context.Context, ws, session, text string) error {
+	return e.call(ctx, cmdid.AgentsPrompt, ws, map[string]string{"session": session, "text": promptBlock + "\n" + text}, nil)
+}
+
+func (e *localExecutor) succeeded(ctx context.Context, s agentsapi.Successor) {
+	run, ok := e.RunOf(s.Old)
+	if !ok {
+		return
+	}
+	rec, _ := e.recordOf(run)
+	if rec.Card != "" {
+		return
+	}
+	next, err := e.Adopt(ctx, rec.Workspace, s.New, rec.Runtime)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "factory: follow the handoff of session %s: %v\n", s.Old, err)
+		return
+	}
+	e.emit(ExecEvent{Kind: execMoved, Workspace: rec.Workspace, Run: run, To: next})
 }
 
 func (e *localExecutor) resync(ctx context.Context) {
@@ -1125,7 +1190,7 @@ func (e *localExecutor) diffOnce(card string) {
 
 func (e *localExecutor) sessionTitle(ctx context.Context, ws, session string) string {
 	var list []agentsapi.Session
-	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, ws, struct{}{}, &list); err != nil {
+	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, ws, map[string]string{"session": session}, &list); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: title of session %s: %v\n", session, err)
 		return ""
 	}
@@ -1160,7 +1225,9 @@ func (e *localExecutor) addRun(run string, rec runRecord) {
 		return
 	}
 	e.runs[run] = &runState{runRecord: rec}
-	e.bySession[rec.Session] = run
+	if last, ok := e.runs[e.bySession[rec.Session]]; !ok || last.Ended || last.Gone {
+		e.bySession[rec.Session] = run
+	}
 }
 
 func (e *localExecutor) update(run string, fn func(*runState)) runRecord {

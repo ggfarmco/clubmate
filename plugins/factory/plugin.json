@@ -254,8 +254,8 @@
         "title": "New board",
         "hidden": true,
         "agent": true,
-        "description": "Make a board from a template. Only the user, and the Board writer run that the user started for a new board.",
-        "details": "Makes a draft board (live false, version 0) from a template: development (7 columns, the steps analyst, architect, dev, qa, security, merge and done, back moves with caps, an architect gate with a 60 minute fallback to model:fable) or blank (the columns only). The Board writer run that the user started without a board may call it too (the Factory knows that run by the session's run, through the executor); that run is then the Board writer of the new board. Any other agent session, a cron job or a trigger gets \"only the user can create a board\". Returns the board.",
+        "description": "Make a board from a template. From an agent session it only asks: the user gets a card in this session and Clubmate prompts you with the answer, so end your turn. After yes the draft is there, you get its id and edit, and you are its Board writer: writes to the draft need no more questions. After no, do not ask again until the user writes. Agree on name, repo and base with the user first.",
+        "details": "Makes a draft board (live false, version 0) from a template: development (7 columns, the steps analyst, architect, dev, qa, security, merge and done, back moves with caps, an architect gate with a 60 minute fallback to model:fable) or blank (the columns only). For the user, and for the Board writer run that the user started for a new board, it makes the board at once; that run is then its Board writer and gets {board, title, edit, state, changes: [text]}; the user gets the board. Any other agent session gets {status: \"pending\", next}: nothing is made, and the user gets a card in that session with the name, the repository, the base branch, the steps, moves and roles. The card has no deadline and survives a restart; a second question for a new board from the same session takes the place of the first. After yes the board is made exactly once and the session gets a prompt with its id, its edit and the board commands; it is the Board writer of that board, also after a handoff. After no nothing is made, and the next call of that session fails with no card until the user writes in the session. Refused with no card: a child session (\"tell the session that started you to ask the user\"), a session of a Factory card, a cron job, a trigger or a graph run and their children, an agent outside a Clubmate session. A plugin gets \"only the user can create a board; an agent session of Clubmate asks them with factory_board_new\".",
         "args": {
           "properties": {
             "template": {
@@ -291,7 +291,7 @@
         "agent": true,
         "readOnly": true,
         "description": "Show one board: columns, steps, moves, gates, roles and the automation setting.",
-        "details": "Returns the whole board: {id, title, template, repo, base, columns, steps (each with role, column, kind, code, gate {decider, when, fallback {after, to}, final}, sameAgentAs: the step whose agent this step waits for), moves ({from, to, back, cap}), roles, live, version, pending, source, automation {on, perDay}, outsideWakeCap}. An unknown id fails with \"board not found\".",
+        "details": "Returns the whole board: {id, title, template, repo, base, columns, steps (each with role, column, kind, code, gate {decider, when, fallback {after, to}, final}, sameAgentAs: the step whose agent this step waits for), moves ({from, to, back, cap}), roles, live, version, pending, source, automation {on, perDay}, outsideWakeCap, edit (the number of the last change, for factory_board_write; 0 on a board not changed since Clubmate counts edits), edited {by, at} (who made that change: user:local or session:<agt id>), pendingBy (the authors of the pending change)}. An unknown id fails with \"board not found\".",
         "args": {
           "properties": {
             "board": {
@@ -354,7 +354,7 @@
         "title": "Board automation",
         "hidden": true,
         "description": "Let a board accept cards from automation or not, and set its daily cap. Only the user.",
-        "details": "Sets whether the board takes cards from automation (on) and how many it takes a day (perDay, 1 to 1000; local midnight starts a new day). Only the user: anyone else gets \"only the user can change a board's automation settings\". With neither arg it only reports. Returns {on, perDay, today}, where today is the count of automation cards taken today.",
+        "details": "Sets whether the board takes cards from automation (on) and how many it takes a day (perDay, 1 to 1000; local midnight starts a new day). Only the user: anyone else gets \"only the user can change a board's automation settings\". With neither arg it only reports. A pending change of the board gets the same setting, so a later switch-on keeps it. Returns {on, perDay, today}, where today is the count of automation cards taken today.",
         "args": {
           "properties": {
             "board": {
@@ -409,8 +409,8 @@
         "hidden": true,
         "agent": true,
         "readOnly": true,
-        "description": "List the cards of this workspace, or of one board, by number.",
-        "details": "Returns the cards (the fields of factory_card's card, waits included) sorted by number, each with its column. With board only that board's cards; an unknown board fails with \"board not found\". With slim each card is only {id, number, title}.",
+        "description": "List the cards of this workspace, or of one board, by number: {cards: [{id, number, title, step, state, column}], total, next}. full adds the texts.",
+        "details": "An agent session gets {cards, total, next}: at most 24,000 characters, each card as {id, number, title, step, state, column}, or with full as the whole card; when next is there, more cards follow: call again with after set to it. The user and plugins get the plain list of cards (the fields of factory_card's card, waits included) sorted by number, each with its column. With board only that board's cards; an unknown board fails with \"board not found\". With slim each card is only {id, number, title}.",
         "args": {
           "properties": {
             "board": {
@@ -420,6 +420,14 @@
             "slim": {
               "type": "boolean",
               "description": "Only id, number and title of each card."
+            },
+            "full": {
+              "type": "boolean",
+              "description": "Each card with its text and all fields, in pages."
+            },
+            "after": {
+              "type": "string",
+              "description": "The next of the reply before."
             }
           }
         }
@@ -566,8 +574,8 @@
         "title": "Write a board",
         "hidden": true,
         "agent": true,
-        "description": "Write a board's setup as the Board writer: steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap, risk (cards that wait only for the user at merge). Each list you give replaces that whole list. A draft board changes at once; a live board keeps the change as pending until the user switches it on. Check it with factory_trial. Returns the board.",
-        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted), moves [{from, to, back, cap}], roles [{id, title, filler, agents}] (agents is the exact set of agent ids, [] for nobody; give filler or agents, not both; a role with neither keeps who has it now, matched by its id, and so does a role that repeats its stored filler; another filler agent:<id> puts only that agent on the role; a role whose id you change is a new role: it has no set, so the agents with that role in their profile have it, also one the user took off), columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay, outsideWakeCap and risk [{path, label}] (a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate; at most 50 rules, a label of 1 to 40 characters, a path inside the repository where * and ? stay in one folder, ** crosses folders and a folder holds all below it; propose it only when the user asked for it). A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". Returns the board with pending. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
+        "description": "Write a board's setup as the Board writer: steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap, risk (cards that wait only for the user at merge). Each list you give replaces that whole list. edit is the number from factory_board; refused when the board changed since. A draft board changes at once; a live board keeps the change as pending until the user switches it on (ask with factory_board_on). Returns {board, edit, state, changes}. factory_rules tells how a board works.",
+        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted), moves [{from, to, back, cap}], roles [{id, title, filler, agents}] (agents is the exact set of agent ids, [] for nobody; give filler or agents, not both; a role with neither keeps who has it now, matched by its id, and so does a role that repeats its stored filler; another filler agent:<id> puts only that agent on the role; a role whose id you change is a new role: it has no set, so the agents with that role in their profile have it, also one the user took off), columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay, outsideWakeCap and risk [{path, label}] (a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate; at most 50 rules, a label of 1 to 40 characters, a path inside the repository where * and ? stay in one folder, ** crosses folders and a folder holds all below it; propose it only when the user asked for it). A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. edit is the number that factory_board returned: an agent session has to give it (\"invalid_params: give edit, …\" without it), and when the board changed since, the call fails with \"this board changed since edit 12: session “…” (agt_…) changed it at 23 Dec 14:02; it is at edit 14 now. Read it with factory_board and try again\" and changes nothing. Each write that changes something adds 1 to edit; a write that changes nothing does not. When the pending change becomes equal to the live board, it goes away by itself. factory_board_withdraw takes it back. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". An agent session gets {board, title, edit, state (draft, live, pending or off), changes: [text]}: changes lists what the call changed or, with a pending change, all that a switch-on would change; read the whole board with factory_board. The user gets the board. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "board": {
@@ -778,6 +786,10 @@
                   "label"
                 ]
               }
+            },
+            "edit": {
+              "type": "integer",
+              "description": "The board's edit number, as factory_board returned it."
             }
           },
           "required": [
@@ -790,13 +802,42 @@
         "timeout": 30,
         "title": "Switch a board on",
         "hidden": true,
-        "description": "Switch a draft board on, or apply the pending change of a live board. Only the user.",
-        "details": "A draft board becomes live with version 1. A board switched off with factory.board-off becomes live again with the same version, or takes its pending change as a live board does. A live board with a pending change takes it (version + 1). Returns {board, impact: [{card, number, now, after, kind}]} for each card that is not done or won't do: kind keeps (its step and its moves stay), nextMoveChanges (its step stays, the moves from it change) or stepRemoved (its step is gone; after is empty). A card with stepRemoved gets state asksYou and ask \"The board changed: where does this card go?\". A card ends its step under the old rules and keeps boardVersion until its next move, which uses the new moves. Publishes factory.board.changed. A live board with no pending change fails with \"this board is live and has no pending change\". An agent session or a plugin gets \"only the user can switch a board on\".",
+        "agent": true,
+        "description": "Ask the user to switch on a draft board, or the pending change of a live board. An agent never switches it on itself: give edit, the number from factory_board; the user gets a card with all changes and the cards they touch, and Clubmate prompts you with the answer, so end your turn. Yes switches on exactly that edit; when the board changed first, nothing is switched on. With problems (see factory_trial) you get status notReady with the list and the user is not asked.",
+        "details": "A draft board becomes live with version 1. A board switched off with factory.board-off becomes live again with the same version, or takes its pending change as a live board does. A live board with a pending change takes it (version + 1). Returns {board, impact: [{card, number, now, after, kind}]} for each card that is not done or won't do: kind keeps (its step and its moves stay), nextMoveChanges (its step stays, the moves from it change) or stepRemoved (its step is gone; after is empty). A card with stepRemoved gets state asksYou and ask \"The board changed: where does this card go?\". A card ends its step under the old rules and keeps boardVersion until its next move, which uses the new moves. Publishes factory.board.changed. edit, when given, is the edit the user saw: when the board changed since, nothing is switched on and the call fails with who changed it and when. A live board with no pending change fails with \"this board is live and has no pending change\". An agent session has to give edit and gets {status, next, items}. status pending: the user has a card in that session with the board, the edit, each change and each card the switch-on touches; it has no deadline and survives a restart. After yes the Factory switches on exactly that edit and prompts the session with the version; when the board changed since or is not ready any more, nothing is switched on and the prompt says why. After no the next call of that session fails with no card until the user writes in the session. status notReady: items [{step, problem}] says what to fix first; the user sees no card. The sessions that factory_board_new refuses are refused here too. A plugin gets \"only the user can switch a board on; an agent session of Clubmate asks them with factory_board_on\".",
         "args": {
           "properties": {
             "board": {
               "type": "string",
               "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "edit": {
+              "type": "integer",
+              "description": "The edit the user saw; refused when the board changed since."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.board-withdraw",
+        "timeout": 30,
+        "title": "Withdraw a pending change",
+        "hidden": true,
+        "agent": true,
+        "description": "Take back the pending change of a board, so that the live board has nothing to switch on. An agent session takes back only a change that it wrote alone. edit is the number from factory_board.",
+        "details": "Removes the board's pending change; the live board stays as it is. The user withdraws any change. An agent session gives edit (see factory_board_write) and withdraws only when it is the one author of the change (pendingBy of factory_board); else the call fails with \"the pending change also holds edits of session “…” (agt_…): only the user can withdraw it\". A change stored before Clubmate counted edits has an unknown author, so only the user withdraws it. With no pending change: \"this board has no pending change\". A plugin gets \"only the user and agent sessions write a board\". An agent session gets {board, title, edit, state (draft, live, pending or off), changes: [text]}: changes lists what the call changed or, with a pending change, all that a switch-on would change; read the whole board with factory_board. The user gets the board.",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_…."
+            },
+            "edit": {
+              "type": "integer",
+              "description": "The board's edit number, as factory_board returned it."
             }
           },
           "required": [
@@ -917,6 +958,27 @@
         }
       },
       {
+        "id": "factory.rules",
+        "title": "Factory rules",
+        "hidden": true,
+        "agent": true,
+        "readOnly": true,
+        "description": "How a Factory board works: where a step works (with code and without), base and branch, gates, the final gate and the landing, back moves and limits, how a card ends. Call it before you set up or explain a board. With topic it gives a whole section.",
+        "details": "Without args returns {text, topics}: the rules in short and the names of the sections. With topic (a name of that list, in any case) returns the whole section of the Factory document as {text}; a section over 20,000 characters comes in parts: {text, part, parts}, and part asks for the next one. An unknown topic fails with the list of topics. The text is the one of this version of Clubmate. Read-only.",
+        "args": {
+          "properties": {
+            "topic": {
+              "type": "string",
+              "description": "A section, as Gates."
+            },
+            "part": {
+              "type": "integer",
+              "description": "Part of a long section, from 1."
+            }
+          }
+        }
+      },
+      {
         "id": "factory.export",
         "timeout": 30,
         "title": "Export a board",
@@ -946,8 +1008,8 @@
         "title": "Import a board",
         "hidden": true,
         "agent": true,
-        "description": "Import a board's setup from a JSON file or text (made by factory_export). Without board it makes a draft board. With board it replaces that board's setup. The user, or an agent on a draft board only.",
-        "details": "Reads a board file ({factory: 1, board: {…}}, see factory_export) from path or from json (give one of them). It checks the setup with the rules of factory_board_write and the call fails with invalid_params if a rule breaks (for example a move to a step the board does not have); nothing is stored then. Without board it makes a new draft board (title from the file) and only the user can do it; an agent session gets \"an agent session imports only into a draft board: give the board id of a draft\". With board it replaces the steps, moves, roles, columns, sources, automation, outsideWakeCap and risk (none in the file: an empty list) of that board as factory_board_write does: a draft changes at once, a live board keeps the setup as pending until the user switches it on. An agent session can import only into a draft board, and a path it gives must be inside a workspace folder; for a live board it gets \"an agent session cannot import into a live board: only the user can\". An agent:<name> that names no agent of this workspace leaves that role, decider or fallback unfilled, and a name in agents that names none is left out of the set: when no agent of the set is known, nobody has the role. A role is stored as the file says it. The reply lists the unknown names. Returns {board, unknownAgents}.",
+        "description": "Import a board's setup from a JSON file or text (made by factory_export). With board it replaces that board's setup; an agent does this on a draft board only and gives edit, the number from factory_board. Without board it makes a new draft board; from an agent session it only asks the user with a card, as factory_board_new does: end your turn, Clubmate prompts you with the answer.",
+        "details": "Reads a board file ({factory: 1, board: {…}}, see factory_export) from path or from json (give one of them). It checks the setup with the rules of factory_board_write and the call fails with invalid_params if a rule breaks (for example a move to a step the board does not have); nothing is stored then. Without board it makes a new draft board (title from the file): for the user at once; an agent session gets {status: \"pending\", next}, the user gets the same card as for factory_board_new, which also lists the names that the team does not have, and the same sessions are refused with no card. With board it replaces the steps, moves, roles, columns, sources, automation, outsideWakeCap and risk (none in the file: an empty list) of that board as factory_board_write does: a draft changes at once, a live board keeps the setup as pending until the user switches it on. With board, an agent session can import only into a draft board. A path that an agent session gives must be inside a workspace folder; for a live board it gets \"an agent session cannot import into a live board: only the user can\". With board, edit works as in factory_board_write: an agent session has to give it, and a board that changed since refuses the import. An agent:<name> that names no agent of this workspace leaves that role, decider or fallback unfilled, and a name in agents that names none is left out of the set: when no agent of the set is known, nobody has the role. A role is stored as the file says it. The reply lists the unknown names. An agent session gets {board, title, edit, state (draft, live, pending or off), changes: [text], unknownAgents}: changes lists what the call changed or, with a pending change, all that a switch-on would change; read the whole board with factory_board. The user gets the board. For the user the reply is {board, unknownAgents}.",
         "args": {
           "properties": {
             "path": {
@@ -961,6 +1023,10 @@
             "board": {
               "type": "string",
               "description": "Board id of a draft or live board to replace the setup of; omit it to make a new draft board."
+            },
+            "edit": {
+              "type": "integer",
+              "description": "The board's edit number, as factory_board returned it."
             }
           }
         }
@@ -1268,8 +1334,8 @@
         "title": "Fill a board role",
         "hidden": true,
         "agent": true,
-        "description": "Set who has a role of a board; it replaces who has it now. filler gives it to one: user:local, agent:<id> or model:<runtime>/<model>. agents gives it to exactly these agents, [] to nobody. On a live board only the user may; an agent session may on a draft board. Returns the board.",
-        "details": "Sets who has the role on the board and on its pending change, and replaces who had it. Give filler or agents, not both. agents is the exact set of agent ids (fa_…); [] leaves the role unassigned, and its cards wait. filler agent:<id> is the same as agents [<id>]. After this the role holds exactly this set: an agent with the role in its profile is not on it unless the set names it, and no profile changes. When the role holds the same set already, nothing is written. A card in work stays with the worker that has it; the next card goes to the new one. The filler is user:local, agent:<fa id> (the agent must exist) or model:<runtime>/<model> (the runtime and the model must be listed; model:fable means model:claude/fable). A live board refuses an agent session with \"only the user fills a role of a live board\"; a plugin gets \"only the user and agent sessions change the team\". A model filler takes the role's steps itself: a bare session on that runtime and model (no instructions, memory or retro), at most 3 cards at once. A user:local filler takes no step run: a queued card on its step gets asksYou (\"the <step> step is yours: do it, then move the card\") and shows in Needs you. expect (the Team page passes it) is the list of addresses the caller saw on the role; when others have it now the call fails with \"the role changed in the meantime: now … has it\" and writes nothing. Refusals: board not found; the board has no such role; agent not found; an agent named twice. A change wakes the pull loop. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
+        "description": "Set who has a role of a board; it replaces who has it now. filler gives it to one: user:local, agent:<id> or model:<runtime>/<model>. agents gives it to exactly these agents, [] to nobody. On a live board only the user may; an agent session may on a draft board. Returns {board, edit, state, changes}.",
+        "details": "Sets who has the role on the board and on its pending change, and replaces who had it. Give filler or agents, not both. agents is the exact set of agent ids (fa_…); [] leaves the role unassigned, and its cards wait. filler agent:<id> is the same as agents [<id>]. After this the role holds exactly this set: an agent with the role in its profile is not on it unless the set names it, and no profile changes. When the role holds the same set already, nothing is written. A card in work stays with the worker that has it; the next card goes to the new one. The filler is user:local, agent:<fa id> (the agent must exist) or model:<runtime>/<model> (the runtime and the model must be listed; model:fable means model:claude/fable). On a board that was live and is off now, an agent session's change goes to pending, as a write does. A live board refuses an agent session with \"only the user fills a role of a live board\"; a plugin gets \"only the user and agent sessions change the team\". A model filler takes the role's steps itself: a bare session on that runtime and model (no instructions, memory or retro), at most 3 cards at once. A user:local filler takes no step run: a queued card on its step gets asksYou (\"the <step> step is yours: do it, then move the card\") and shows in Needs you. expect (the Team page passes it) is the list of addresses the caller saw on the role; when others have it now the call fails with \"the role changed in the meantime: now … has it\" and writes nothing. edit is optional: when given and the board changed since, the call fails as in factory_board_write. Refusals: board not found; the board has no such role; agent not found; an agent named twice. A change wakes the pull loop. An agent session gets {board, title, edit, state (draft, live, pending or off), changes: [text]}: changes lists what the call changed or, with a pending change, all that a switch-on would change; read the whole board with factory_board. The user gets the board. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "board": {
@@ -1298,6 +1364,10 @@
               },
               "agentHidden": true,
               "description": "Addresses of who the caller saw on the role; refused when it is not so any more."
+            },
+            "edit": {
+              "type": "integer",
+              "description": "Optional: refused when the board is not at this edit any more."
             }
           },
           "required": [

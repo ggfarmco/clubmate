@@ -24,6 +24,8 @@ const (
 	execReady       = "ready"
 	execNewsRead    = "newsRead"
 	execDiff        = "diff"
+	execMoved       = "moved"
+	execAskAnswered = "askAnswered"
 
 	runtimeClaude = "claude"
 	runtimeCodex  = "codex"
@@ -62,6 +64,10 @@ type Executor interface {
 	Tell(ctx context.Context, run string)
 	Events() <-chan ExecEvent
 	RunOf(session string) (string, bool)
+	Adopt(ctx context.Context, ws, session, runtime string) (string, error)
+	AskUser(ctx context.Context, ws string, ask agentsapi.PluginAskArgs) (agentsapi.PluginAskReply, error)
+	ForgetAsk(ctx context.Context, ws, session, request string) error
+	Prompt(ctx context.Context, ws, session, text string) error
 	SetNeeds(ctx context.Context, ws string, needs []Need) error
 	OpenAway(ctx context.Context, ws string) error
 	SetNews(ctx context.Context, ws string, news News) ([]agentsapi.NewsRead, error)
@@ -105,6 +111,7 @@ type ExecEvent struct {
 	Workspace string
 	Card      string
 	Run       string
+	To        string
 	Request   string
 	Text      string
 	Commit    string

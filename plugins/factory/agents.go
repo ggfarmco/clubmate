@@ -94,6 +94,7 @@ type fillArgs struct {
 	Filler Address    `json:"filler,omitempty"`
 	Agents *[]string  `json:"agents,omitempty"`
 	Expect *[]Address `json:"expect,omitempty"`
+	Edit   *int       `json:"edit,omitempty"`
 }
 
 func agentsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, error) {
@@ -176,11 +177,23 @@ func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fil
 	if err := checkAgentSet(want); err != nil {
 		return nil, err
 	}
-	stored, err := a.store.mutateBoard(ctx, ws, args.Board, func(b *Board) error {
+	var before Board
+	stored, err := a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(cmd), func(b *Board) error {
+		before = b.clone()
+		if args.Edit != nil {
+			if err := sameEdit(*b, *args.Edit); err != nil {
+				return err
+			}
+		}
 		if b.Live && !isUser(cmd) {
 			return errFillLiveBoard
 		}
-		role, ok := roleOf(*b, args.Role)
+		waits := !isUser(cmd) && b.Version > 0
+		target := *b
+		if waits {
+			target = switchTarget(*b)
+		}
+		role, ok := roleOf(target, args.Role)
 		if !ok {
 			return errRoleNotFound
 		}
@@ -190,7 +203,7 @@ func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fil
 			}
 		}
 		same := role.filledLike(want)
-		if b.Pending != nil {
+		if b.Pending != nil && !waits {
 			pending, ok := roleOf(*b.Pending, args.Role)
 			same = same && (!ok || pending.filledLike(want))
 		}
@@ -200,6 +213,13 @@ func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fil
 		if now := a.workers(ws, role); args.Expect != nil && !lists.SameMembers(now, *args.Expect) {
 			return fmt.Errorf("%w: now %s", errRoleChanged, a.workerNames(ws, now))
 		}
+		if waits {
+			next := target.clone()
+			next.Pending = nil
+			setRole(next.Roles, args.Role, want)
+			b.PendingBy, b.Pending = withAuthor(*b, a.editorOf(cmd)), &next
+			return nil
+		}
 		setRole(b.Roles, args.Role, want)
 		if b.Pending != nil {
 			setRole(b.Pending.Roles, args.Role, want)
@@ -208,13 +228,13 @@ func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fil
 	})
 	if errors.Is(err, errNoChange) {
 		b, _ = a.store.board(ws, args.Board)
-		return b, nil
+		return a.boardAnswer(cmd, b, b), nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, a.editError(ctx, cmd, err)
 	}
 	a.poke(ws)
-	return stored, nil
+	return a.boardAnswer(cmd, before, stored), nil
 }
 
 func (args fillArgs) role() Role {

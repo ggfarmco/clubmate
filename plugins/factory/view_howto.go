@@ -3,10 +3,12 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"clubmate/pkg/cmdid"
@@ -27,7 +29,9 @@ const (
 	boardNew     = "new"
 	exportSuffix = ".factory.json"
 	routeSuffix  = "/route"
-	outDone      = "done"
+
+	switchOnSuffix = "/on/"
+	outDone        = "done"
 
 	maxRouteNodes = 16
 	maxRouteEdges = 32
@@ -41,11 +45,16 @@ const (
 	assumedHint     = "A dashed step is my assumption, not from your words"
 	routeTooBigText = "This route is too big to draw: each step with who takes it and where it goes."
 	checkLabel      = "Check the change"
+	notSwitchedOn   = "Not switched on"
+	lookAgainText   = "Nothing was switched on. This page shows the board as it is now: look at it and switch it on again."
 	switchedOffText = "The board is off: no new step starts, and the steps that run now finish. The Board writer may change it; ⌘↩ switches it on again."
 )
 
 var (
+	errOldPage = errors.New("this page is old: open Workflow again and switch the board on there")
+
 	howtoKeys    = []string{"t", "c", "m", "shift+e", "shift+b", "shift+t", "shift+w", "shift+j", "esc", "cmd+n"}
+	changeIcons  = map[string]string{changeAdd: "plus", changeDrop: "minus", changeSet: "pencil"}
 	slugReplacer = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
@@ -165,7 +174,7 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 		if b.Live {
 			label = switchOnChange
 		}
-		on := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/on", label, "power"), actionSwitchOn), sdui.VariantPrimary)
+		on := sdui.WithVariant(sdui.WithAction(sdui.Button(id+switchOnSuffix+strconv.Itoa(b.Edit), label, "power"), actionSwitchOn), sdui.VariantPrimary)
 		if f.Kind != formChange && !open {
 			on = sdui.WithShortcut(on, "cmd+return")
 		}
@@ -422,29 +431,15 @@ func routeList(id string, nodes []sdui.GraphNode) sdui.Node {
 
 func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 	next := *b.Pending
-	before, after := stepNames(b, routeOrder(b)), stepNames(next, routeOrder(next))
+	merge, shown := a.mergeChange(ws, b)
 	var changes []ruleRow
-	for _, s := range next.Steps {
-		if !hasStep(b, s.ID) {
-			text, assumed := sourceLine(next, s.ID)
-			changes = append(changes, ruleRow{item: sdui.Item{ID: "add:" + s.ID, Label: "Step added", Detail: after[s.ID], Caption: text, Icon: "plus"}, assumption: assumed})
+	onlyMerge := true
+	for i, c := range boardChanges(b, next, a.namesOf(ws)) {
+		if shown[c.merge] {
+			continue
 		}
-	}
-	for _, s := range b.Steps {
-		if !hasStep(next, s.ID) {
-			changes = append(changes, ruleRow{item: sdui.Item{ID: "drop:" + s.ID, Label: "Step removed", Detail: before[s.ID], Icon: "minus"}, assumption: true})
-		}
-	}
-	for _, m := range next.Moves {
-		if !slices.Contains(b.Moves, m) {
-			text, assumed := sourceLine(next, m.From+">"+m.To)
-			changes = append(changes, ruleRow{item: sdui.Item{ID: "addmove:" + m.From + ">" + m.To, Label: "Move added", Detail: after[m.From] + " → " + after[m.To], Caption: text, Icon: "plus"}, assumption: assumed})
-		}
-	}
-	for _, m := range b.Moves {
-		if !slices.Contains(next.Moves, m) {
-			changes = append(changes, ruleRow{item: sdui.Item{ID: "dropmove:" + m.From + ">" + m.To, Label: "Move removed", Detail: before[m.From] + " → " + before[m.To], Icon: "minus"}, assumption: true})
-		}
+		onlyMerge = false
+		changes = append(changes, changeRow(next, c, i))
 	}
 	items := make([]sdui.Item, 0, len(changes))
 	for _, r := range orderRules(changes) {
@@ -452,13 +447,11 @@ func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 		items = append(items, r.item)
 	}
 	nodes := []sdui.Node{sdui.Markdown(a.voice("**This change waits until you switch it on**", "**This change waits until %s switches it on**"))}
-	nodes = append(nodes, a.mergeChange(ws, b)...)
-	if onlyMergeChanged(b, next) {
+	nodes = append(nodes, merge...)
+	if onlyMerge {
 		return sdui.Card("warning", "", append(nodes, last...)...)
 	}
-	if len(items) > 0 {
-		nodes = append(nodes, sdui.List(b.ID+"/changes", items, ""))
-	}
+	nodes = append(nodes, sdui.List(b.ID+"/changes", items, ""))
 	nodes = append(nodes, sdui.MutedText("Each card ends its current step under the old rules; its next move uses the new ones."))
 	var cards []sdui.Item
 	for _, i := range impact(b, next, a.store.cards(ws, b.ID)) {
@@ -474,10 +467,18 @@ func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 	return sdui.Card("warning", "exclamationmark.triangle", append(nodes, last...)...)
 }
 
+func changeRow(next Board, c boardChange, i int) ruleRow {
+	row := ruleRow{item: sdui.Item{ID: c.Kind + ":" + c.Key + ":" + strconv.Itoa(i), Label: c.Label, Detail: c.Detail, Icon: changeIcons[c.Kind]}, assumption: true}
+	if c.Source != "" {
+		row.item.Caption, row.assumption = sourceLine(next, c.Source)
+	}
+	return row
+}
+
 func impactText(b Board, i Impact) string {
 	name := i.Now
 	if s, ok := stepOf(b, i.Now); ok {
-		name = roleTitle(b, s)
+		name = plainName(roleTitle(b, s))
 	}
 	switch i.Kind {
 	case impactStepRemoved:
@@ -613,11 +614,26 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		}
 		a.setForm(ws, id, pageForm{Kind: formResult, Step: "Export", Lines: []string{line}})
 	case actionSwitchOn:
-		out, err := a.run(ctx, ev, cmdid.FactoryBoardOn, boardArgs{Board: b.ID})
+		if ev.Agent || ev.Caller != "" {
+			return nil, errUserOnlyBoardOn
+		}
+		edit, err := strconv.Atoi(strings.TrimPrefix(ev.NodeID, id+switchOnSuffix))
+		if err != nil {
+			return nil, errOldPage
+		}
+		out, err := a.run(ctx, ev, cmdid.FactoryBoardOn, boardEditArgs{Board: b.ID, Edit: &edit})
+		if stale, ok := errors.AsType[staleEdit](err); ok {
+			a.setForm(ws, id, pageForm{Kind: formResult, Step: notSwitchedOn, Lines: []string{upperFirst(stale.Error()) + ". " + lookAgainText}})
+			return nil, nil
+		}
 		if err != nil {
 			return nil, err
 		}
-		a.setForm(ws, id, pageForm{Kind: formResult, Step: "Switched on", Lines: switchOnLines(b, out)})
+		reply, ok := out.(boardOnReply)
+		if !ok {
+			return nil, fmt.Errorf("switch on the board: unexpected reply %T", out)
+		}
+		a.setForm(ws, id, pageForm{Kind: formResult, Step: "Switched on", Lines: switchOnLines(b, reply)})
 	case actionSwitchOff:
 		if _, err := a.run(ctx, ev, cmdid.FactoryBoardOff, boardArgs{Board: b.ID}); err != nil {
 			return nil, err
@@ -684,8 +700,7 @@ func trialLines(b Board, out any) []string {
 	return lines
 }
 
-func switchOnLines(b Board, out any) []string {
-	reply, _ := out.(boardOnReply)
+func switchOnLines(b Board, reply boardOnReply) []string {
 	lines := []string{fmt.Sprintf("The board is live, version %d.", reply.Board.Version)}
 	for _, i := range reply.Impact {
 		lines = append(lines, fmt.Sprintf("#%d: %s", i.Number, impactText(b, i)))

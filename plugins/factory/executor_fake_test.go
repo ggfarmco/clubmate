@@ -248,6 +248,21 @@ func (f *fakeExecutor) RunOf(session string) (string, bool) {
 	return run, ok
 }
 
+func (f *fakeExecutor) Adopt(_ context.Context, _, session, _ string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Callers[session] = "fs_" + session
+	return f.Callers[session], nil
+}
+
+func (f *fakeExecutor) AskUser(context.Context, string, agentsapi.PluginAskArgs) (agentsapi.PluginAskReply, error) {
+	return agentsapi.PluginAskReply{State: agentsapi.AskWaiting}, nil
+}
+
+func (f *fakeExecutor) ForgetAsk(context.Context, string, string, string) error { return nil }
+
+func (f *fakeExecutor) Prompt(context.Context, string, string, string) error { return nil }
+
 func (f *fakeExecutor) SetNeeds(_ context.Context, ws string, needs []Need) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -32,7 +32,6 @@ var (
 	errImportSource    = errors.New("invalid_params: give json or path, not both and not neither")
 	errImportVersion   = fmt.Errorf("invalid_params: the file is not a Factory board file: \"factory\" must be %d", fileVersion)
 	errImportTooBig    = fmt.Errorf("invalid_params: the file is longer than %d bytes", maxImportBytes)
-	errAgentImport     = errors.New("an agent session imports only into a draft board: give the board id of a draft")
 	errAgentImportLive = errors.New("an agent session cannot import into a live board: only the user can")
 	errNoFolder        = errors.New("invalid_params: the workspace has no folder: give an absolute path")
 	errOutsideFolders  = errors.New("the path is outside the workspace folders")
@@ -55,6 +54,7 @@ type importArgs struct {
 	Path  string `json:"path"`
 	JSON  string `json:"json"`
 	Board string `json:"board"`
+	Edit  *int   `json:"edit"`
 }
 
 type importReply struct {
@@ -153,9 +153,6 @@ func importCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args i
 		return nil, errPluginBoard
 	}
 	user := isUser(cmd)
-	if !user && args.Board == "" {
-		return nil, errAgentImport
-	}
 	if (args.Path == "") == (args.JSON == "") {
 		return nil, errImportSource
 	}
@@ -177,12 +174,16 @@ func importCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args i
 	if err != nil {
 		return nil, err
 	}
-	var b Board
+	var before, b Board
 	if args.Board != "" {
-		write.Board = args.Board
-		b, err = a.writeBoard(ctx, ws, write, steps, !user)
+		write.Board, write.Edit = args.Board, args.Edit
+		before, b, err = a.writeBoard(ctx, cmd, write, steps, !user)
 	} else {
-		b, err = a.importDraft(ctx, ws, write, steps, file.Board.Title)
+		var asked any
+		b, asked, err = a.importDraft(ctx, cmd, write, steps, file.Board.Title, res.unknown)
+		if asked != nil {
+			return asked, err
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -191,7 +192,7 @@ func importCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args i
 	if unknown == nil {
 		unknown = []string{}
 	}
-	return importReply{Board: b, UnknownAgents: unknown}, nil
+	return importReply{Board: b, UnknownAgents: unknown}.forAgent(a.boardAnswer(cmd, before, b)), nil
 }
 
 func exportBoard(b Board, refs []Agent) boardFile {
@@ -372,18 +373,18 @@ func (r *resolver) agent(name string) (string, bool) {
 	return id, ok
 }
 
-func (a *app) importDraft(ctx context.Context, ws string, args boardWriteArgs, steps []Step, title string) (Board, error) {
+func (a *app) importDraft(ctx context.Context, cmd pluginsdk.CommandRun, args boardWriteArgs, steps []Step, title string, unknown []string) (made Board, asked any, err error) {
 	b := blankBoard()
 	b.Template = templateImported
 	b.Title = cmp.Or(strings.TrimSpace(title), importedTitle)
 	if len([]rune(b.Title)) > maxTitle {
-		return Board{}, errTitleLong
+		return Board{}, nil, errTitleLong
 	}
 	args.apply(&b, steps)
 	if err := checkBoard(b); err != nil {
-		return Board{}, err
+		return Board{}, nil, err
 	}
-	return a.store.addBoard(ctx, ws, b)
+	return a.createBoard(ctx, cmd, b, unknown)
 }
 
 func (a *app) importBytes(ctx context.Context, ws string, args importArgs, user bool) ([]byte, error) {

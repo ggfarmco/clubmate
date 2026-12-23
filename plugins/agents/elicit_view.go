@@ -142,6 +142,7 @@ func (a *app) elicitAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, n
 	if err := decode(ev.Value, &values); err != nil {
 		return err
 	}
+	s.userSpoke()
 	return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationAccept, Content: formContent(elicitationNode(s.snapshot().ID, id), el, values)})
 }
 

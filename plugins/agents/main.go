@@ -851,6 +851,9 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 			info.Pending = append(info.Pending, rec.connectIDs()...)
 			info.PendingSummary = rec.connectSummary()
 		}
+		for _, ask := range rec.openAsks() {
+			info.Pending = append(info.Pending, ask.Entry)
+		}
 		if !rec.AskHoldUntil.IsZero() {
 			info.AskHoldWord = askHoldWord
 		}

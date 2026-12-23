@@ -214,13 +214,20 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(questions.map(\.request.fields.isEmpty), [true, true])
     }
 
-    func testAnOldPhoneAnswersASecretCard() throws {
+    func testAnOldPhoneAnswersASecretAndABoardCard() throws {
         let transcript = try Fixture.json("agents-transcript-secret").decode(AgentTranscript.self)
         guard case .permission(let request)? = transcript.entries.last?.content else { return XCTFail("no permission entry") }
         XCTAssertNil(request.outcome)
         XCTAssertEqual(request.options.map(\.optionId), ["allow_once", "allow_always", "reject_once"])
         XCTAssertEqual(request.toolCall.command, "GH_TOKEN → gh pr list")
         XCTAssertEqual(request.alwaysConfirm("allow_always")?.forSession, true)
+
+        let board = try Fixture.json("agents-transcript-plugin-ask").decode(AgentTranscript.self)
+        guard case .permission(let question)? = board.entries.last?.content else { return XCTFail("no board question") }
+        XCTAssertNil(question.outcome)
+        XCTAssertEqual(question.options.map(\.optionId), ["create", "no"])
+        XCTAssertEqual(question.toolCall.command?.split(separator: "\n").count, 5)
+        XCTAssertNil(question.alwaysConfirm("create"))
     }
 
     func testEveryStrictEnumValueTheMacSendsDecodes() throws {

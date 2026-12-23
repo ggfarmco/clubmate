@@ -153,23 +153,25 @@ type gatingSection struct {
 }
 
 type askingSection struct {
-	Asks          bool       `json:"asks"`
-	Question      string     `json:"question,omitempty"`
-	AsksParent    bool       `json:"asksParent,omitempty"`
-	PermAskedAt   *time.Time `json:"permAskedAt,omitempty"`
-	MayAsk        bool       `json:"mayAsk,omitempty"`
-	Reminding     bool       `json:"reminding,omitempty"`
-	OpenCount     int        `json:"openCount,omitempty"`
-	OpenDecisions int        `json:"openDecisions,omitempty"`
-	OpenOffers    int        `json:"openOffers,omitempty"`
-	OpenSince     time.Time  `json:"openSince,omitzero"`
-	Offers        []offerRef `json:"offerRefs,omitempty"`
-	BrowserUntil  time.Time  `json:"browserUntil,omitzero"`
-	Refused       int        `json:"refused,omitempty"`
-	AFK           bool       `json:"afk,omitempty"`
-	AFKBy         string     `json:"afkBy,omitempty"`
-	AfkConnected  []string   `json:"afkConnected,omitempty"`
-	LastEnd       *turnMark  `json:"lastEnd,omitempty"`
+	Asks          bool        `json:"asks"`
+	Question      string      `json:"question,omitempty"`
+	AsksParent    bool        `json:"asksParent,omitempty"`
+	PermAskedAt   *time.Time  `json:"permAskedAt,omitempty"`
+	MayAsk        bool        `json:"mayAsk,omitempty"`
+	Reminding     bool        `json:"reminding,omitempty"`
+	OpenCount     int         `json:"openCount,omitempty"`
+	OpenDecisions int         `json:"openDecisions,omitempty"`
+	OpenOffers    int         `json:"openOffers,omitempty"`
+	OpenSince     time.Time   `json:"openSince,omitzero"`
+	Offers        []offerRef  `json:"offerRefs,omitempty"`
+	BrowserUntil  time.Time   `json:"browserUntil,omitzero"`
+	Refused       int         `json:"refused,omitempty"`
+	AFK           bool        `json:"afk,omitempty"`
+	AFKBy         string      `json:"afkBy,omitempty"`
+	AfkConnected  []string    `json:"afkConnected,omitempty"`
+	PluginAsks    []pluginAsk `json:"pluginAsks,omitempty"`
+	AskDeclined   []string    `json:"askDeclined,omitempty"`
+	LastEnd       *turnMark   `json:"lastEnd,omitempty"`
 }
 
 type askDocsSection struct {

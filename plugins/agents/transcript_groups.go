@@ -174,7 +174,8 @@ func (s *session) rowOfEntryLocked(en *entry, tools map[string]bool) bool {
 	case entryThought, entryPlan, entryNotice, entryCompaction, entryAskDoc, entryOffer:
 		return true
 	case entryPermission:
-		return en.Outcome != nil || s.perms[en.ID] == nil
+		_, asked := s.rec.openAsk(en.ID)
+		return en.Outcome != nil || s.perms[en.ID] == nil && !asked
 	case entryElicitation:
 		return en.Response != nil || s.perms[en.ID] == nil
 	case entryOpenItems:

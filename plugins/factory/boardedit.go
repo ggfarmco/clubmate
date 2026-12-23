@@ -27,7 +27,7 @@ const (
 )
 
 var (
-	errUserOnlyBoardOn = errors.New("only the user can switch a board on")
+	errUserOnlyBoardOn = errors.New("only the user can switch a board on; an agent session of Clubmate asks them with factory_board_on")
 	errUserOnlyOff     = errors.New("only the user can switch a board off")
 	errBoardOff        = errors.New("this board is off already")
 	errPluginBoard     = errors.New("only the user and agent sessions write a board")
@@ -63,6 +63,7 @@ type boardWriteArgs struct {
 	PerDay         *int         `json:"perDay"`
 	OutsideWakeCap *int         `json:"outsideWakeCap"`
 	Risk           *[]RiskRule  `json:"risk"`
+	Edit           *int         `json:"edit"`
 
 	literalRoles bool
 }
@@ -86,6 +87,11 @@ type sourceArg struct {
 	Item  string `json:"item"`
 	Kind  string `json:"kind"`
 	Words string `json:"words"`
+}
+
+type boardEditArgs struct {
+	Board string `json:"board"`
+	Edit  *int   `json:"edit,omitempty"`
 }
 
 type boardOnReply struct {
@@ -112,11 +118,20 @@ func boardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if err != nil {
 		return nil, err
 	}
-	return a.writeBoard(ctx, cmd.WorkspaceID, args, steps, false)
+	before, after, err := a.writeBoard(ctx, cmd, args, steps, false)
+	if err != nil {
+		return nil, err
+	}
+	return a.boardAnswer(cmd, before, after), nil
 }
 
-func (a *app) writeBoard(ctx context.Context, ws string, args boardWriteArgs, steps []Step, draftOnly bool) (Board, error) {
-	return a.store.mutateBoard(ctx, ws, args.Board, func(b *Board) error {
+func (a *app) writeBoard(ctx context.Context, cmd pluginsdk.CommandRun, args boardWriteArgs, steps []Step, draftOnly bool) (before, after Board, err error) {
+	ws, by := cmd.WorkspaceID, a.editorOf(cmd)
+	after, err = a.store.mutateBoard(ctx, ws, args.Board, by, func(b *Board) error {
+		before = b.clone()
+		if err := checkEdit(*b, cmd, args.Edit); err != nil {
+			return err
+		}
 		if draftOnly && b.Live {
 			return errAgentImportLive
 		}
@@ -125,6 +140,7 @@ func (a *app) writeBoard(ctx context.Context, ws string, args boardWriteArgs, st
 			next = b.Pending.clone()
 		}
 		next.Pending = nil
+		was := next.clone()
 		args.apply(&next, steps)
 		if err := checkBoard(next); err != nil {
 			return err
@@ -134,6 +150,9 @@ func (a *app) writeBoard(ctx context.Context, ws string, args boardWriteArgs, st
 		}
 		if b.Live || b.Version > 0 {
 			next.ID, next.Live, next.Version = b.ID, false, b.Version
+			if !sameSetup(was, next) {
+				b.PendingBy = withAuthor(*b, by)
+			}
 			b.Pending = &next
 			return nil
 		}
@@ -143,15 +162,78 @@ func (a *app) writeBoard(ctx context.Context, ws string, args boardWriteArgs, st
 		*b = next
 		return nil
 	})
+	return before, after, a.editError(ctx, cmd, err)
 }
 
-func boardOnCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args boardArgs) (any, error) {
+func boardWithdrawCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args boardEditArgs) (any, error) {
+	if !agentCall(cmd) && !isUser(cmd) {
+		return nil, errPluginBoard
+	}
+	by := a.editorOf(cmd)
+	var before Board
+	b, err := a.store.mutateBoard(ctx, cmd.WorkspaceID, args.Board, by, func(b *Board) error {
+		before = b.clone()
+		if err := checkEdit(*b, cmd, args.Edit); err != nil {
+			return err
+		}
+		if b.Pending == nil {
+			return errNoPendingYet
+		}
+		if agentCall(cmd) {
+			if err := ownPending(*b, by.By); err != nil {
+				return err
+			}
+		}
+		b.Pending = nil
+		return nil
+	})
+	if err != nil {
+		return nil, a.editError(ctx, cmd, err)
+	}
+	return a.boardAnswer(cmd, before, b), nil
+}
+
+func ownPending(b Board, by Address) error {
+	if len(b.PendingBy) == 0 {
+		return &foreignPending{By: authorUnknown}
+	}
+	for _, author := range b.PendingBy {
+		if author.By != by {
+			return &foreignPending{By: author.By}
+		}
+	}
+	return nil
+}
+
+func boardOnCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args boardEditArgs) (any, error) {
+	if agentCall(cmd) {
+		return a.askOn(ctx, cmd, args)
+	}
 	if !isUser(cmd) {
 		return nil, errUserOnlyBoardOn
 	}
-	ws := cmd.WorkspaceID
+	b, changes, err := a.switchOn(ctx, cmd.WorkspaceID, args.Board, a.editorOf(cmd), args.Edit, "")
+	if err != nil {
+		return nil, a.editError(ctx, cmd, err)
+	}
+	if changes == nil {
+		changes = []Impact{}
+	}
+	return boardOnReply{Board: b, Impact: changes}, nil
+}
+
+func (a *app) switchOn(ctx context.Context, ws, board string, by Editor, edit *int, onAsk string) (Board, []Impact, error) {
 	var changes []Impact
-	b, asked, err := a.store.mutateBoardCards(ctx, ws, args.Board, func(b *Board, cards []Card) ([]Card, error) {
+	b, asked, err := a.store.mutateBoardCards(ctx, ws, board, by, func(b *Board, cards []Card) ([]Card, error) {
+		if onAsk != "" && b.OnAsk == onAsk {
+			return nil, errAskDone
+		}
+		if edit != nil {
+			if err := sameEdit(*b, *edit); err != nil {
+				return nil, err
+			}
+		}
+		b.OnAsk = onAsk
 		if b.Pending == nil {
 			if b.Live {
 				return nil, errNoPending
@@ -162,9 +244,7 @@ func boardOnCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		b.Live = true
 		next := b.Pending.clone()
 		changes = impact(*b, next, cards)
-		b.Columns, b.Steps, b.Moves, b.Roles = next.Columns, next.Steps, next.Moves, next.Roles
-		b.Source, b.Automation, b.OutsideWakeCap = next.Source, next.Automation, next.OutsideWakeCap
-		b.Risk = next.Risk
+		applyPending(b, next)
 		b.Pending = nil
 		b.Version++
 		var asked []Card
@@ -178,28 +258,25 @@ func boardOnCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return asked, nil
 	})
 	if b.ID == "" {
-		return nil, err
+		return Board{}, nil, err
 	}
 	for _, c := range asked {
 		a.dropClosing(ctx, ws, c.ID, askBoardChanged)
 	}
 	a.emit(ctx, topicBoardChanged, BoardChanged{Workspace: ws, Board: b.ID, Version: b.Version, Live: b.Live})
 	if err != nil {
-		return nil, err
+		return b, nil, err
 	}
 	a.tellBoardChange(ctx, ws, b, changes)
 	a.pokeSettle(ws)
-	if changes == nil {
-		changes = []Impact{}
-	}
-	return boardOnReply{Board: b, Impact: changes}, nil
+	return b, changes, nil
 }
 
 func boardOffCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args boardArgs) (any, error) {
 	if !isUser(cmd) {
 		return nil, errUserOnlyOff
 	}
-	b, err := a.store.mutateBoard(ctx, cmd.WorkspaceID, args.Board, func(b *Board) error {
+	b, err := a.store.mutateBoard(ctx, cmd.WorkspaceID, args.Board, a.editorOf(cmd), func(b *Board) error {
 		if !b.Live {
 			return errBoardOff
 		}
@@ -240,7 +317,7 @@ func impact(old, next Board, cards []Card) []Impact {
 		case !hasStep(next, c.Step):
 			i.After = ""
 			i.Kind = impactStepRemoved
-		case !slices.Equal(movesFrom(old, c.Step), movesFrom(next, c.Step)):
+		case !slices.Equal(movesFrom(old, c.Step), movesFrom(next, c.Step)) || !sameMain(old, next, c.Step):
 			i.Kind = impactNextMoveChanges
 		}
 		out = append(out, i)
@@ -525,6 +602,12 @@ func (r Role) over(b Board) Role {
 	exact := exactRole(r.Filler)
 	r.Filler, r.Agents = exact.Filler, exact.Agents
 	return r
+}
+
+func sameMain(old, next Board, step string) bool {
+	was, _ := mainNext(old, step)
+	now, _ := mainNext(next, step)
+	return was == now
 }
 
 func movesFrom(b Board, step string) []Move {

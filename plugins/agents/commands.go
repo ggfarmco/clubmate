@@ -169,6 +169,8 @@ var (
 		"agents.land-queue-skip":      withArgs((*app).landQueueSkipCommand),
 		"agents.land-queue-remove":    withArgs((*app).landQueueRemoveCommand),
 		"agents.needs-set":            withArgs((*app).needsSetCommand),
+		cmdid.AgentsPluginAsk:         withArgs((*app).pluginAskCommand),
+		cmdid.AgentsPluginAskWithdraw: withArgs((*app).pluginAskWithdrawCommand),
 		"agents.news-set":             withArgs((*app).newsSetCommand),
 		cmdid.AgentsSecretAsk:         partArgs(secretPart, (*secretAsks).secretAskCommand),
 		cmdid.AgentsSecretAskWithdraw: partArgs(secretPart, (*secretAsks).secretWithdrawCommand),
@@ -551,6 +553,9 @@ func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 			a.saveNow(ctx, s)
 		}
 	}
+	if a.userWrote(cmd) {
+		s.userSpoke()
+	}
 	before := s.currentTurn()
 	var res promptResult
 	if s.maskPrompt(&args, promptSurface(args)) {
@@ -572,12 +577,21 @@ func (a *app) answerCommand(_ context.Context, cmd pluginsdk.CommandRun, args an
 	if a.bySession(cmd) && !a.descendantOf(args.Session, cmd.Caller) {
 		return nil, errNotDescendant
 	}
+	if s, err := a.lookup(cmd.WorkspaceID, args.Session); err == nil && a.userWrote(cmd) {
+		s.userSpoke()
+	}
 	return nil, a.prompt(cmd.WorkspaceID, promptArgs{Session: args.Session, Text: args.Text, User: a.userWord(cmd)})
 }
 
-func (a *app) permissionCommand(_ context.Context, cmd pluginsdk.CommandRun, args agentsapi.PermissionArgs) (any, error) {
+func (a *app) permissionCommand(ctx context.Context, cmd pluginsdk.CommandRun, args agentsapi.PermissionArgs) (any, error) {
 	s, err := a.lookup(cmd.WorkspaceID, args.Session)
 	if err != nil {
+		return nil, err
+	}
+	if _, ok := s.snapshot().openAsk(args.Request); ok && !mayAnswerAsk(cmd.Via, cmd.Agent, cmd.Caller) {
+		return nil, errAskOnCard
+	}
+	if found, err := a.answerPluginAsk(ctx, s, args.Request, args.Option); found {
 		return nil, err
 	}
 	if !asUser(cmd) && (cmd.Caller == "" || !a.descendantOf(args.Session, cmd.Caller)) {

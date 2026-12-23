@@ -184,6 +184,9 @@ func (a *app) elicitationCommand(_ context.Context, cmd pluginsdk.CommandRun, ar
 		}
 		return nil, a.askInDoc(s, args.Request, answersContent(el, args.Answers))
 	}
+	if mayAnswerAsk(cmd.Via, cmd.Agent, cmd.Caller) && args.Action == acp.ElicitationAccept {
+		s.userSpoke()
+	}
 	return nil, s.respond(args.Request, acp.ElicitationResponse{Action: args.Action, Content: answersContent(el, args.Answers)})
 }
 

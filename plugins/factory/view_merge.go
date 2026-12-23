@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -464,33 +463,25 @@ func mergeChanged(live, next Board) bool {
 	return ok && still && (was.Gate.Decider != will.Gate.Decider || !mergeOf(live).clean().equal(mergeOf(next).clean()))
 }
 
-func onlyMergeChanged(live, next Board) bool {
-	if !mergeChanged(live, next) {
-		return false
-	}
-	same := next.clone()
-	mergeOf(live).set(&same)
-	x, y := live.clone(), same
-	x.Pending, y.Pending = nil, nil
-	return reflect.DeepEqual(x.Steps, y.Steps) && reflect.DeepEqual(x.Moves, y.Moves) && reflect.DeepEqual(x.Roles, y.Roles) && reflect.DeepEqual(x.Columns, y.Columns)
-}
-
-func (a *app) mergeChange(ws string, live Board) []sdui.Node {
+func (a *app) mergeChange(ws string, live Board) (nodes []sdui.Node, shown map[mergePart]bool) {
 	next := *live.Pending
 	if !mergeChanged(live, next) {
-		return nil
+		return nil, nil
 	}
+	shown = map[mergePart]bool{}
 	was, _ := a.mergeAtOf(live)
 	will, _ := a.mergeAtOf(next)
 	now, then := mergeOf(live), mergeOf(next)
 	var out []sdui.Node
 	if x, y := a.decidesText(ws, live, was), a.decidesText(ws, next, will); x != y {
+		shown[mergeDecides] = true
 		out = append(out, nowThen(headingAnswer+" at "+was.Name, x, y))
 	}
 	if x, y := keepsText(was, now), keepsText(will, then); !slices.Equal(now.Risk, then.Risk) || x != y && (was.Yours || will.Yours) {
 		if x == y {
 			x, y = ruleList(now.Risk), ruleList(then.Risk)
 		}
+		shown[mergeKeeps] = x != y
 		out = append(out, nowThen(headingAlways, x, y))
 	}
 	if will.Yours {
@@ -498,7 +489,7 @@ func (a *app) mergeChange(ws string, live Board) []sdui.Node {
 			out = append(out, sdui.Text(line))
 		}
 	}
-	return out
+	return out, shown
 }
 
 func keptText(rules []RiskRule) string {

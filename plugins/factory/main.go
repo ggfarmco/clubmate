@@ -48,6 +48,8 @@ type app struct {
 	answers sync.Map
 	landing sync.Map
 	waking  sync.Map
+	asking  sync.Map
+	writers sync.Mutex
 
 	workspaces func(ctx context.Context) ([]contract.Workspace, error)
 	riskWait   time.Duration
@@ -59,40 +61,42 @@ type app struct {
 type commandFunc func(a *app, ctx context.Context, cmd pluginsdk.CommandRun) (any, error)
 
 var commands = map[string]commandFunc{
-	cmdid.FactoryBoards:      typed(boardsCommand),
-	cmdid.FactoryBoardNew:    withArgs(boardNewCommand),
-	cmdid.FactoryBoard:       withArgs(boardCommand),
-	cmdid.FactoryCardAdd:     withArgs(cardAddCommand),
-	cmdid.FactoryAutomation:  withArgs(automationCommand),
-	cmdid.FactoryCard:        withArgs(cardCommand),
-	cmdid.FactoryCards:       withArgs(cardsCommand),
-	cmdid.FactoryNames:       namesCommand,
-	cmdid.FactoryMove:        withArgs(moveCommand),
-	cmdid.FactoryCardSet:     withArgs(cardSetCommand),
-	cmdid.FactoryCloseAnswer: withArgs(closeAnswerCommand),
-	cmdid.FactoryBoardWrite:  withArgs(boardWriteCommand),
-	cmdid.FactoryBoardOn:     withArgs(boardOnCommand),
-	cmdid.FactoryBoardOff:    withArgs(boardOffCommand),
-	cmdid.FactoryTrial:       withArgs(trialCommand),
-	cmdid.FactoryGateAnswer:  withArgs(gateAnswerCommand),
-	cmdid.FactoryVerdict:     withArgs(verdictCommand),
-	cmdid.FactoryGiveBack:    withArgs(giveBackCommand),
-	cmdid.FactoryMarkRead:    withArgs(markReadCommand),
-	cmdid.FactoryExport:      withArgs(exportCommand),
-	cmdid.FactoryImport:      withArgs(importCommand),
-	cmdid.FactoryAgents:      typed(agentsCommand),
-	cmdid.FactoryAgentWrite:  withArgs(agentWriteCommand),
-	cmdid.FactoryAgentDelete: withArgs(agentDeleteCommand),
-	cmdid.FactoryFill:        withArgs(fillCommand),
-	cmdid.FactoryStepDone:    withArgs(stepDoneCommand),
-	cmdid.FactoryReviewOpen:  withArgs(reviewOpenCommand),
-	cmdid.FactoryReviewSend:  withArgs(reviewSendCommand),
-	cmdid.FactoryMemoryNote:  withArgs(memoryNoteCommand),
-	cmdid.FactoryReveal:      withArgs(revealCommand),
-	cmdid.FactoryRetro:       withArgs(retroCommand),
-	cmdid.FactoryRetroApply:  withArgs(retroApplyCommand),
-	cmdid.FactoryRetroUndo:   withArgs(retroUndoCommand),
-	cmdid.FactoryRetroAccept: withArgs(retroAcceptCommand),
+	cmdid.FactoryBoards:        typed(boardsCommand),
+	cmdid.FactoryBoardNew:      withArgs(boardNewCommand),
+	cmdid.FactoryBoard:         withArgs(boardCommand),
+	cmdid.FactoryCardAdd:       withArgs(cardAddCommand),
+	cmdid.FactoryAutomation:    withArgs(automationCommand),
+	cmdid.FactoryCard:          withArgs(cardCommand),
+	cmdid.FactoryCards:         withArgs(cardsCommand),
+	cmdid.FactoryNames:         namesCommand,
+	cmdid.FactoryMove:          withArgs(moveCommand),
+	cmdid.FactoryCardSet:       withArgs(cardSetCommand),
+	cmdid.FactoryCloseAnswer:   withArgs(closeAnswerCommand),
+	cmdid.FactoryBoardWrite:    withArgs(boardWriteCommand),
+	cmdid.FactoryBoardOn:       withArgs(boardOnCommand),
+	cmdid.FactoryBoardWithdraw: withArgs(boardWithdrawCommand),
+	cmdid.FactoryBoardOff:      withArgs(boardOffCommand),
+	cmdid.FactoryTrial:         withArgs(trialCommand),
+	cmdid.FactoryGateAnswer:    withArgs(gateAnswerCommand),
+	cmdid.FactoryVerdict:       withArgs(verdictCommand),
+	cmdid.FactoryGiveBack:      withArgs(giveBackCommand),
+	cmdid.FactoryMarkRead:      withArgs(markReadCommand),
+	cmdid.FactoryExport:        withArgs(exportCommand),
+	cmdid.FactoryImport:        withArgs(importCommand),
+	cmdid.FactoryAgents:        typed(agentsCommand),
+	cmdid.FactoryAgentWrite:    withArgs(agentWriteCommand),
+	cmdid.FactoryAgentDelete:   withArgs(agentDeleteCommand),
+	cmdid.FactoryFill:          withArgs(fillCommand),
+	cmdid.FactoryStepDone:      withArgs(stepDoneCommand),
+	cmdid.FactoryReviewOpen:    withArgs(reviewOpenCommand),
+	cmdid.FactoryReviewSend:    withArgs(reviewSendCommand),
+	cmdid.FactoryMemoryNote:    withArgs(memoryNoteCommand),
+	cmdid.FactoryReveal:        withArgs(revealCommand),
+	cmdid.FactoryRules:         withArgs(rulesCommand),
+	cmdid.FactoryRetro:         withArgs(retroCommand),
+	cmdid.FactoryRetroApply:    withArgs(retroApplyCommand),
+	cmdid.FactoryRetroUndo:     withArgs(retroUndoCommand),
+	cmdid.FactoryRetroAccept:   withArgs(retroAcceptCommand),
 
 	cmdid.FactoryThreadPost:      withArgs(threadPostCommand),
 	cmdid.FactoryThread:          withArgs(threadCommand),
@@ -114,7 +118,7 @@ var commands = map[string]commandFunc{
 	cmdGateApply:                 withArgs(gateApplyCommand),
 }
 
-var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryMorning, cmdid.FactoryNames, cmdid.FactoryPlaces}
+var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryMorning, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules}
 
 func main() {
 	a := &app{now: time.Now}
@@ -154,6 +158,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	h.Screen(routePage, a.pageScreen)
 	h.OnClose(routePage, a.pageClosed)
 	a.startLoop()
+	a.resumeAsks()
 	return nil
 }
 

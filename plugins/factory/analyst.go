@@ -401,10 +401,14 @@ func (a *app) writerOf(ctx context.Context, cmd pluginsdk.CommandRun) (string, w
 	return "", writerRecord{}, false
 }
 
-func (a *app) bindWriter(ctx context.Context, ws string, rec writerRecord, board string) {
-	rec.Board = board
-	if err := a.store.h.StorageSet(ctx, writerKey(ws, board), rec); err != nil {
+func (a *app) bindWriter(ctx context.Context, ws, run, board string) {
+	a.writers.Lock()
+	defer a.writers.Unlock()
+	if err := a.store.h.StorageSet(ctx, writerKey(ws, board), writerRecord{Run: run, Board: board, At: a.now()}); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: bind the Board writer to %s: %v\n", board, err)
+		return
+	}
+	if rec, ok, err := a.writer(ctx, ws, writerNew); err != nil || !ok || rec.Run != run {
 		return
 	}
 	if err := a.store.h.StorageDelete(ctx, writerKey(ws, writerNew)); err != nil {
@@ -413,6 +417,16 @@ func (a *app) bindWriter(ctx context.Context, ws string, rec writerRecord, board
 }
 
 func (a *app) writerEnded(ctx context.Context, ws, run string) {
+	a.editWriters(ctx, ws, run, func(rec *writerRecord) { rec.Ended = true })
+}
+
+func (a *app) moveWriter(ctx context.Context, ws, run, to string) {
+	a.editWriters(ctx, ws, run, func(rec *writerRecord) { rec.Run, rec.Ended = to, false })
+}
+
+func (a *app) editWriters(ctx context.Context, ws, run string, edit func(*writerRecord)) {
+	a.writers.Lock()
+	defer a.writers.Unlock()
 	keys, err := a.store.h.StorageList(ctx, writerKey(ws, ""))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "factory: list Board writers: %v\n", err)
@@ -420,12 +434,12 @@ func (a *app) writerEnded(ctx context.Context, ws, run string) {
 	}
 	for _, key := range keys {
 		var rec writerRecord
-		if ok, err := a.store.h.StorageGet(ctx, key, &rec); err != nil || !ok || rec.Run != run || rec.Ended {
+		if ok, err := a.store.h.StorageGet(ctx, key, &rec); err != nil || !ok || rec.Run != run {
 			continue
 		}
-		rec.Ended = true
+		edit(&rec)
 		if err := a.store.h.StorageSet(ctx, key, rec); err != nil {
-			fmt.Fprintf(os.Stderr, "factory: end the Board writer run %s: %v\n", run, err)
+			fmt.Fprintf(os.Stderr, "factory: save the Board writer run %s: %v\n", run, err)
 		}
 	}
 }
@@ -507,14 +521,7 @@ func writerPrompt(b Board, text string) string {
 		line("The board is %q (%s), made from the template %s. Read it with factory_board {board: %q}.", b.Title, b.ID, b.Template, b.ID)
 	}
 	line("")
-	line("## Board commands")
-	line("- factory_board_write {board, steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap}: each list you give replaces the old one. A step has id, title, role, column, kind, code and its gate (gateDecider, gateWhen, gateAfter, gateTo, gateFinal).")
-	line("- factory_fill {board, role, filler}: user:local, agent:<id> or model:<runtime>/<model>; it replaces who has the role. For several agents give agents, a list of ids, in place of filler.")
-	line("- factory_agents and factory_agent_write: the team.")
-	line("- factory_trial {board}: what is not ready yet.")
-	line("- factory_import {json, board}: a whole board file at once.")
-	line("")
-	line("Record where each step, move and gate comes from in sources: kind %q with the user's own words, or kind %q when you assumed it. The item is the step id for a step, <from>><to> for a move and gate:<step> for a gate; an item with no source reads as an assumption. The user reads them on Workflow, assumptions first. On a live board your changes wait as pending; only the user switches them on.", sourceWords, sourceAssumption)
+	line("%s", writerGuide())
 	line("")
 	line("## The user")
 	line("The user talks with you in this session and may paste screenshots, pictures or files; read them as part of what they say.")
@@ -524,6 +531,21 @@ func writerPrompt(b Board, text string) string {
 		line("%s", text)
 	}
 	return p.String()
+}
+
+func writerGuide() string {
+	return fmt.Sprintf(`## Board commands
+- factory_rules {topic}: how a board works: steps with and without code, base and branch, gates, the landing, back moves, how a card ends. Read it with no topic before you propose steps; do not guess.
+- factory_board {board}: the board and its edit number.
+- factory_board_write {board, edit, steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap}: each list you give replaces the old one. A step has id, title, role, column, kind, code and its gate (gateDecider, gateWhen, gateAfter, gateTo, gateFinal). edit is the number you read; when someone changed the board since, the write is refused: read the board again and write on top of their change.
+- factory_fill {board, role, filler}: user:local, agent:<id> or model:<runtime>/<model>; it replaces who has the role. For several agents give agents, a list of ids, in place of filler.
+- factory_agents and factory_agent_write: the team.
+- factory_trial {board}: what is not ready yet.
+- factory_board_on {board, edit}: asks the user to switch on exactly this edit; they see the changes on a card and you get the answer as a prompt. Ask when the user agrees with the board.
+- factory_import {json, board, edit}: a whole board file at once.
+- factory_board_withdraw {board, edit}: takes back your own pending change of a live board.
+
+Record where each step, move and gate comes from in sources: kind %q with the user's own words, or kind %q when you assumed it. The item is the step id for a step, <from>><to> for a move and gate:<step> for a gate; an item with no source reads as an assumption. The user reads them on Workflow, assumptions first. On a live board your changes wait as pending until the user switches them on.`, sourceWords, sourceAssumption)
 }
 
 func writerKey(ws, key string) string {

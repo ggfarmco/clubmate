@@ -38,7 +38,7 @@ func agentCmd(args any) pluginsdk.CommandRun {
 }
 
 func (a *app) testBoard(t *testing.T) Board {
-	b, err := a.store.addBoard(t.Context(), testWS, developmentBoard())
+	b, err := a.store.addBoard(t.Context(), testWS, developmentBoard(), Editor{By: userLocal})
 	require.NoError(t, err)
 	return b
 }

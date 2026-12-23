@@ -903,6 +903,10 @@ func permissionContentOf(rec record, en *entry, workspace string) *permissionCon
 	if en.Secret != "" {
 		c.Options, c.Secret = secretOptions(rec, en, f.Title), true
 	}
+	if en.Ask != "" {
+		c.Text, c.Title, c.Options = f.Title, f.Title, askOptions(en)
+		c.Caption, _ = f.RawInput[askCaptionKey].(string)
+	}
 	if command, ok := f.RawInput["command"].(string); ok && strings.TrimSpace(command) != "" {
 		c.Command = strings.TrimSpace(command)
 	}

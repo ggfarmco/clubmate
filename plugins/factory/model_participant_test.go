@@ -49,7 +49,7 @@ func (e *pullEnv) tick() {
 func TestCodexModelDeciderRunsOnCodex(t *testing.T) {
 	e, clk := newClockEnv(t)
 	b := e.a.testBoard(t)
-	_, err := e.a.store.mutateBoard(t.Context(), testWS, b.ID, func(b *Board) error {
+	_, err := e.a.store.mutateBoard(t.Context(), testWS, b.ID, Editor{By: userLocal}, func(b *Board) error {
 		b.Steps[1].Gate.Fallback.To = "model:codex/gpt-5.5"
 		return nil
 	})

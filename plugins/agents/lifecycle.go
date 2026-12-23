@@ -190,6 +190,11 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 			logError("delete aside", a.deleteSession(ctx, x, true))
 		}
 	}
+	if !a.handingOff(rec.ID) {
+		if gone := s.endPluginAsks(); len(gone) > 0 {
+			a.asksClosed(ctx, s, gone)
+		}
+	}
 	a.wakeOpenAging()
 	a.gateTurnEnded(s, false)
 	a.landerClosed(ctx, s)

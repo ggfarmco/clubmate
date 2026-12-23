@@ -112,6 +112,15 @@ type Board struct {
 	Automation     Automation        `json:"automation"`
 	OutsideWakeCap int               `json:"outsideWakeCap"`
 	Risk           []RiskRule        `json:"risk,omitempty"`
+	Edit           int               `json:"edit"`
+	Edited         *Editor           `json:"edited,omitempty"`
+	PendingBy      []Editor          `json:"pendingBy,omitempty"`
+	OnAsk          string            `json:"onAsk,omitempty"`
+}
+
+type Editor struct {
+	By Address   `json:"by"`
+	At time.Time `json:"at,omitzero"`
 }
 
 type Automation struct {
@@ -291,6 +300,11 @@ func (b Board) clone() Board {
 	}
 	b.Source = maps.Clone(b.Source)
 	b.Risk = slices.Clone(b.Risk)
+	b.PendingBy = slices.Clone(b.PendingBy)
+	if b.Edited != nil {
+		edited := *b.Edited
+		b.Edited = &edited
+	}
 	if b.Pending != nil {
 		pending := b.Pending.clone()
 		b.Pending = &pending
