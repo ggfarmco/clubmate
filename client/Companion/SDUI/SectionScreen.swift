@@ -12,7 +12,6 @@ struct SectionScreen: View {
     @Environment(\.tabShown) private var tabShown
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var ui: WorkspaceUI
-    @State private var owner = UUID()
 
     init(connection: ComputerConnection, workspace: String, section: String, item: String? = nil, tabRoot: Bool = false) {
         self.section = section
@@ -22,11 +21,7 @@ struct SectionScreen: View {
         _ui = State(initialValue: connection.workspaceUI(workspace))
     }
 
-    private var top: Bool {
-        guard let item else { return false }
-        return navigation.path(ownerTab ?? navigation.tab).last?.destination == .section(id: section, item: item)
-    }
-
+    private var page: SDUIPageSource { SDUIPageSource(ui: ui, section: section, item: item) }
     private var sidebar: String { "\(section).sidebar" }
     private var main: String { "\(section).main" }
 
@@ -42,8 +37,8 @@ struct SectionScreen: View {
                 if path.last?.destination == .section(id: section, item: nil), !sections.contains(where: { $0.id == section }) { navigation.setPath(Array(path.dropLast()), tab: tab) }
             }
             .task(id: ui.view(main) != nil && ui.view(sidebar) != nil && tabShown) { await openItem() }
-            .modifier(TabShownWatch(ui: ui, slots: [sidebar, main], owner: owner))
-            .task(id: "\(top && tabShown)|\(PhoneSections.selected(in: ui.view(sidebar)) ?? "")") { await follow() }
+            .environment(\.sduiPageSource, page)
+            .modifier(PageFollow(page: page))
     }
 
     @ViewBuilder
@@ -112,11 +107,6 @@ struct SectionScreen: View {
         navigation.setPath(path + [StackEntry(.section(id: section, item: item))], tab: tab)
     }
 
-    private func follow() async {
-        guard top, tabShown, let item else { return }
-        await ui.select(item, in: sidebar)
-    }
-
     private static func label(of id: String, in node: SDUINode) -> String? {
         func find(_ items: [SDUITreeItem]) -> String? {
             items.lazy.compactMap { $0.target == id ? $0.item.label : find($0.children) }.first
@@ -131,6 +121,37 @@ struct SectionScreen: View {
 
     private var title: String {
         ui.sections.first { $0.id == section }?.title ?? section
+    }
+}
+
+struct SDUIPageSource {
+    let ui: WorkspaceUI
+    let section: String
+    let item: String?
+
+    var sidebar: String { "\(section).sidebar" }
+    var main: String { "\(section).main" }
+}
+
+struct PageFollow: ViewModifier {
+    let page: SDUIPageSource
+    @State private var owner = UUID()
+    @Environment(AppNavigation.self) private var navigation
+    @Environment(\.ownerTab) private var ownerTab
+    @Environment(\.tabShown) private var tabShown
+
+    private var top: Bool {
+        guard let item = page.item else { return false }
+        return navigation.path(ownerTab ?? navigation.tab).last?.destination == .section(id: page.section, item: item)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(TabShownWatch(ui: page.ui, slots: [page.sidebar, page.main], owner: owner))
+            .task(id: "\(top && tabShown)|\(PhoneSections.selected(in: page.ui.view(page.sidebar)) ?? "")") {
+                guard top, tabShown, let item = page.item else { return }
+                await page.ui.select(item, in: page.sidebar)
+            }
     }
 }
 

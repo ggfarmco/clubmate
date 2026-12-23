@@ -84,6 +84,7 @@ type Executor interface {
 	Tell(ctx context.Context, run string)
 	Events() <-chan ExecEvent
 	RunOf(session string) (string, bool)
+	LiveLine(run string) string
 	Adopt(ctx context.Context, ws, session, runtime string) (string, error)
 	AskUser(ctx context.Context, ws string, ask agentsapi.PluginAskArgs) (agentsapi.PluginAskReply, error)
 	ForgetAsk(ctx context.Context, ws, session, request string) error

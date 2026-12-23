@@ -33,6 +33,16 @@ func lineNode(id string, w lineWords, mac bool) sdui.Node {
 	return sdui.WithGap(sdui.HStack(append(children, sdui.Spacer(), button)...), lineGap)
 }
 
+func withPhrase(line sdui.Node, phrase string, mac bool) sdui.Node {
+	switch {
+	case phrase == "":
+		return line
+	case mac:
+		return sdui.WithGap(sdui.VStack(line, sdui.Text(phrase)), lineGap)
+	}
+	return sdui.WithGap(sdui.VStack(line, sdui.MutedText(phrase)), lineGap)
+}
+
 func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 	in := lineInput{State: c.State, Why: c.Why, Waits: c.Waits, Remote: a.watches(), Now: a.now()}
 	if a.forOther() {

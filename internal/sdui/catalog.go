@@ -285,7 +285,7 @@ var (
 	boardCard  = objectCheck([]string{"id", "title", "state"}, map[string]propCheck{
 		"id": uniqueItemID, "number": countNumber, "title": nonEmptyString, "state": isString, "tone": oneOf(boardTones), "fallback": boardChip,
 		"who": isString, "doing": isString, "place": isString, "help": isString,
-		"marks": arrayOf(isString), "dots": arrayOf(oneOf(boardDots)), "group": isString, "activity": isString, "note": isString,
+		"marks": arrayOf(isString), "dots": arrayOf(oneOf(boardDots)), "group": isString, "activity": isString, "note": isString, "live": isBool,
 	})
 	pausedSpan = objectCheck([]string{"from"}, map[string]propCheck{"from": timeString, "to": timeString})
 	graphMove  = objectCheck([]string{"node", "cause", "tooltip"}, map[string]propCheck{

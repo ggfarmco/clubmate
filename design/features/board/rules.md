@@ -47,7 +47,7 @@ Source: `r7/rulings.md`, `r7/designer-reply-final.md`. The built text is in `doc
 - A card is its title (two lines at most) with `#id`, its state and at most one extra line; its height does not depend on the number of steps of the board.
   - **State.** `Role · state` in one line, with the place at the right; when they do not fit, the role with the place, then the state on the next line. A state with a reason (stuck, queued for somebody) has the full width, two lines at most, no place and no extra line. An error stands first in its reason (`Stuck · You've hit your individual spend limit`), without the words of the program around it.
   - **Place.** The main route only: dots for 2 to 8 steps, `Step 8/14` from 9; nothing on a branch, on a board of one step, for Done and Won't do.
-  - **One extra line,** the first there is: the marks, the Mac it runs on, who brought it. The rest stands in the tooltip and on the card page.
+  - **One extra line,** the first there is: what the agent says it does now, the marks, the Mac it runs on, who brought it. The rest stands in the tooltip and on the card page.
   - The tooltip and VoiceOver have everything in full. The phone and the iPad draw the same lines, with no place, and have no limits at the accessibility text sizes.
 
 **Card line states** (the plugin sends the state; the client never derives it):

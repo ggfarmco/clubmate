@@ -304,6 +304,7 @@ final class SDUIFormState {
 
 extension EnvironmentValues {
     @Entry var sduiInScroll = false
+    @Entry var sduiPageSource: SDUIPageSource?
     @Entry var sduiFramed = false
     @Entry var sduiInset: CGFloat = 16
     @Entry var sduiFlush = false

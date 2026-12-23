@@ -276,6 +276,8 @@ func (f *fakeExecutor) RunOf(session string) (string, bool) {
 	return run, ok
 }
 
+func (f *fakeExecutor) LiveLine(string) string { return "" }
+
 func (f *fakeExecutor) Adopt(_ context.Context, _, session, _ string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

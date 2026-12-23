@@ -165,7 +165,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	closing, suggested := a.closingOf(ws, c.ID)
 	suggested = suggested && c.State == stateAsksYou
 	line := firstLine(a.lineOf(ws, b, c))
-	body := []sdui.Node{lineNode(id, line, mac)}
+	body := []sdui.Node{withPhrase(lineNode(id, line, mac), a.liveLine(ws, c), mac)}
 	keys, hints := cardKeysOf(c, suggested), cardHintsOf(c, suggested)
 	parent, isPart := a.parentOf(ws, c)
 	if isPart {

@@ -113,6 +113,7 @@ func (noExecutor) OpenAway(context.Context, string) error { return errWatchOnly 
 func (noExecutor) SetNews(context.Context, string, News) ([]agentsapi.NewsRead, error) {
 	return nil, errWatchOnly
 }
+func (noExecutor) LiveLine(string) string      { return "" }
 func (noExecutor) RunOf(string) (string, bool) { return "", false }
 func (noExecutor) Adopt(context.Context, string, string, string) (string, error) {
 	return "", errWatchOnly

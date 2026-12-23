@@ -1038,6 +1038,7 @@ type BoardCard struct {
 	Group    string         `json:"group,omitempty"`
 	Activity string         `json:"activity,omitempty"`
 	Note     string         `json:"note,omitempty"`
+	Live     bool           `json:"live,omitempty"`
 }
 
 type BoardGroup struct {

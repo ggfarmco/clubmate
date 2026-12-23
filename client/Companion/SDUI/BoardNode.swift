@@ -7,6 +7,7 @@ struct BoardNode: View {
     let context: SDUIContext
     @State private var opened: String?
     @Environment(\.sduiInset) private var inset
+    @Environment(\.sduiPageSource) private var page
 
     var body: some View {
         let board = node.board() ?? SDUIBoard(columns: [])
@@ -41,15 +42,29 @@ struct BoardNode: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sdui.board.columns")
         .navigationDestination(item: $opened) { id in
-            BoardColumnScreen(node: node, columnID: id, context: context)
+            BoardColumnScreen(opened: node, columnID: id, context: context, page: page)
         }
     }
 }
 
 private struct BoardColumnScreen: View {
-    let node: SDUINode
+    let opened: SDUINode
     let columnID: String
     let context: SDUIContext
+    let page: SDUIPageSource?
+    @State private var last: SDUINode?
+
+    private var live: SDUINode? {
+        guard let tree = page?.ui.view(context.slot)?.tree else { return nil }
+        return Self.board(opened.id, in: tree)
+    }
+
+    private var node: SDUINode { live ?? last ?? opened }
+
+    private static func board(_ id: String?, in node: SDUINode) -> SDUINode? {
+        if node.type == SDUIKind.board.rawValue, node.id == id { return node }
+        return node.children.lazy.compactMap { board(id, in: $0) }.first
+    }
 
     private struct BoardSection: Identifiable {
         let id: String
@@ -57,9 +72,18 @@ private struct BoardColumnScreen: View {
         let cards: [SDUIBoardCard]
     }
 
+    @ViewBuilder
     var body: some View {
+        if let page {
+            list.modifier(PageFollow(page: page))
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
         let column = node.board()?.columns.first { $0.id == columnID }
-        List {
+        return List {
             if let column {
                 if let note = column.note {
                     let tone = Color.tone(column.noteTone == .neutral ? nil : column.noteTone.rawValue)
@@ -104,6 +128,9 @@ private struct BoardColumnScreen: View {
         .columnList()
         .navigationTitle(column?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: live, initial: true) { _, live in
+            if let live { last = live }
+        }
     }
 
     private func sections(_ column: SDUIBoardColumn) -> [BoardSection] {
@@ -191,7 +218,11 @@ private struct BoardCardRow: View {
                         Text(card.marks.joined(separator: " · "))
                     }
                     if let note = card.note {
-                        Text(note).lineLimit(large ? nil : 2)
+                        if card.live {
+                            live(note)
+                        } else {
+                            Text(note).lineLimit(large ? nil : 2)
+                        }
                     }
                 }
                 .font(.footnote)
@@ -202,6 +233,24 @@ private struct BoardCardRow: View {
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.spoken())
+    }
+
+    @ViewBuilder
+    private func live(_ phrase: String) -> some View {
+        Group {
+            if large {
+                Text(phrase)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    ZStack(alignment: .leading) {
+                        Text(verbatim: String(repeating: "n", count: 80)).lineLimit(1).hidden()
+                        Text(phrase).lineLimit(2)
+                    }
+                    Text(phrase).lineLimit(2, reservesSpace: true)
+                }
+            }
+        }
+        .foregroundStyle(Color.primary)
     }
 
     @ViewBuilder

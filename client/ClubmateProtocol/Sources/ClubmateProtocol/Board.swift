@@ -91,8 +91,9 @@ public struct SDUIBoardCard: Sendable, Equatable, Identifiable {
     public let group: String?
     public let activity: String?
     public let note: String?
+    public let live: Bool
 
-    public init(id: String, number: Int? = nil, title: String, state: String, who: String? = nil, doing: String? = nil, place: String? = nil, help: String? = nil, tone: Tone = .neutral, fallback: SDUIBoardFallback? = nil, marks: [String] = [], dots: [Dot] = [], group: String? = nil, activity: String? = nil, note: String? = nil) {
+    public init(id: String, number: Int? = nil, title: String, state: String, who: String? = nil, doing: String? = nil, place: String? = nil, help: String? = nil, tone: Tone = .neutral, fallback: SDUIBoardFallback? = nil, marks: [String] = [], dots: [Dot] = [], group: String? = nil, activity: String? = nil, note: String? = nil, live: Bool = false) {
         self.id = id
         self.number = number
         self.title = title
@@ -108,6 +109,7 @@ public struct SDUIBoardCard: Sendable, Equatable, Identifiable {
         self.group = group
         self.activity = activity
         self.note = note
+        self.live = live
     }
 
     public var parts: (who: String, doing: String)? {
@@ -207,7 +209,8 @@ extension SDUIBoardCard {
             dots: fields["dots"]?.arrayValue?.compactMap { $0.stringValue.flatMap(Dot.init(rawValue:)) } ?? [],
             group: fields["group"]?.stringValue,
             activity: filled("activity"),
-            note: filled("note")
+            note: filled("note"),
+            live: fields["live"]?.boolValue ?? false
         )
     }
 }

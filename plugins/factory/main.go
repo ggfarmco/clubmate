@@ -138,6 +138,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.h = h
 	a.pub = h
 	a.local = newLocalExecutor(h, a.now)
+	a.local.onLine = a.lineMoved
 	a.titles = a.local
 	a.reviewTree = a.local.Worktree
 	a.wire(a.local, h)

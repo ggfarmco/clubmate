@@ -111,14 +111,16 @@ func tileReason(why string) string {
 	return cmp.Or(rest, why)
 }
 
-func tileExtra(reason string, marks []string, notes ...string) ([]string, string) {
-	if reason != "" {
-		return nil, ""
+func tileExtra(reason, phrase string, marks []string, notes ...string) (shown []string, note string, live bool) {
+	switch {
+	case reason != "":
+		return nil, "", false
+	case phrase != "":
+		return nil, phrase, true
+	case len(marks) > 0:
+		return marks, "", false
 	}
-	if len(marks) > 0 {
-		return marks, ""
-	}
-	return nil, cmp.Or(notes...)
+	return nil, cmp.Or(notes...), false
 }
 
 func stepLine(b Board, c Card) string {

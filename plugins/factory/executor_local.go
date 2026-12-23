@@ -62,6 +62,7 @@ const (
 	acceptAction     = "accept"
 
 	statusRunning   = "running"
+	statusWaiting   = "waiting"
 	statusIdle      = "idle"
 	statusDone      = "done"
 	gateReviewing   = "reviewing"
@@ -136,6 +137,7 @@ type runState struct {
 	limit  *time.Time
 	queued string
 	ended  time.Time
+	live   liveLine
 
 	turn     int
 	retrying bool
@@ -164,6 +166,7 @@ type localExecutor struct {
 	now         func() time.Time
 	git         gitRunner
 	refuseGrace time.Duration
+	onLine      func(ws, card, run string, gone bool)
 	closeRetry  time.Duration
 
 	mu         sync.Mutex
@@ -792,7 +795,7 @@ type subscriber interface {
 }
 
 func (e *localExecutor) subscribe(ctx context.Context, s subscriber, after int64) error {
-	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicTurn, agentsapi.TopicLanded, topicGitLanded, agentsapi.TopicReady, agentsapi.TopicSuccessor, agentsapi.TopicPluginAnswer} {
+	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicTurn, agentsapi.TopicProgress, agentsapi.TopicLanded, topicGitLanded, agentsapi.TopicReady, agentsapi.TopicSuccessor, agentsapi.TopicPluginAnswer} {
 		if _, err := s.Subscribe(ctx, topic, after); err != nil {
 			return err
 		}
@@ -825,12 +828,19 @@ func (e *localExecutor) busEvent(ctx context.Context, ev contract.Event) {
 			e.emit(ExecEvent{Kind: execNewsRead, Workspace: c.Workspace})
 			return
 		}
+		e.statusLine(c)
 		e.refresh(ctx, c.Session)
 	case agentsapi.TopicTurn:
 		var t agentsapi.Turn
 		if json.Unmarshal(ev.Payload, &t) == nil {
+			e.turnLine(t)
 			e.refresh(ctx, t.Session)
 			e.failed(ctx, t)
+		}
+	case agentsapi.TopicProgress:
+		var p agentsapi.Progress
+		if json.Unmarshal(ev.Payload, &p) == nil {
+			e.heard(p)
 		}
 	case agentsapi.TopicLanded, topicGitLanded:
 		if landing, ok := e.landingOf(ev); ok {
@@ -850,6 +860,68 @@ func (e *localExecutor) busEvent(ctx context.Context, ev contract.Event) {
 		e.emit(ExecEvent{Kind: execReady})
 		e.resync(ctx)
 	}
+}
+
+func (e *localExecutor) heard(p agentsapi.Progress) {
+	if p.Text == "" {
+		return
+	}
+	run, ok := e.RunOf(p.Session)
+	if !ok {
+		return
+	}
+	phrase := livePhrase(p.Text)
+	e.moveLine(run, func(l liveLine) liveLine { return l.heard(p.Turn, phrase) })
+}
+
+func (e *localExecutor) turnLine(t agentsapi.Turn) {
+	run, ok := e.RunOf(t.Session)
+	if !ok {
+		return
+	}
+	e.moveLine(run, func(l liveLine) liveLine {
+		switch t.Status {
+		case statusWaiting:
+			return l.waits(t.Turn)
+		case statusRunning:
+			return l.goesOn(t.Turn)
+		}
+		return l.ended(t.Turn)
+	})
+}
+
+func (e *localExecutor) statusLine(c agentsapi.Changed) {
+	run, ok := e.RunOf(c.Session)
+	if !ok || c.Status == "" {
+		return
+	}
+	e.moveLine(run, func(l liveLine) liveLine { return l.follows(c.Status == statusRunning) })
+}
+
+func (e *localExecutor) moveLine(run string, fn func(liveLine) liveLine) {
+	var moved, gone bool
+	rec := e.update(run, func(st *runState) {
+		next := fn(st.live)
+		moved, gone = next.Text != st.live.Text, next.Text == ""
+		st.live = next
+	})
+	if moved && e.onLine != nil {
+		e.onLine(rec.Workspace, rec.Card, run, gone)
+	}
+}
+
+func (e *localExecutor) lineOf(run string) liveLine {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	st, ok := e.runs[run]
+	if !ok {
+		return liveLine{}
+	}
+	return st.live
+}
+
+func (e *localExecutor) LiveLine(run string) string {
+	return e.lineOf(run).Text
 }
 
 func spendTouched(ev contract.Event) (ws string, all bool) {
@@ -1071,6 +1143,7 @@ func (e *localExecutor) refresh(ctx context.Context, session string) (open bool)
 	lock.Lock()
 	defer lock.Unlock()
 	rec, _ = e.recordOf(run)
+	line := e.lineOf(run)
 	var rows []agentsapi.Session
 	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, rec.Workspace, map[string]string{"session": session}, &rows); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: read session %s: %v\n", session, err)
@@ -1094,6 +1167,16 @@ func (e *localExecutor) refresh(ctx context.Context, session string) (open bool)
 		return false
 	}
 	e.update(run, func(st *runState) { st.turn = row.Turns })
+	works := row.Status == statusRunning && (row.LimitWait == nil || !row.LimitWait.At.After(e.now()))
+	e.moveLine(run, func(l liveLine) liveLine {
+		switch {
+		case l != line:
+			return l
+		case works:
+			return l.worksIn(row.Turns)
+		}
+		return l.waits(0)
+	})
 	e.askEvents(ctx, run, row)
 	e.limitEvents(ctx, run, row)
 	e.landEvents(ctx, run, row)
@@ -1123,6 +1206,7 @@ func (e *localExecutor) failed(ctx context.Context, t agentsapi.Turn) {
 }
 
 func (e *localExecutor) end(ctx context.Context, run string, gone bool) {
+	e.moveLine(run, func(l liveLine) liveLine { return l.waits(0) })
 	var landing bool
 	rec := e.update(run, func(st *runState) {
 		landing = st.Landing

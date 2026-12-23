@@ -91,6 +91,7 @@ type pagesUI struct {
 	hist   history
 	minute time.Time
 	front  string
+	lines  map[string]*boardLines
 	shown  map[string]string
 	ends   map[string]gateSeen
 	cursor map[string]string
@@ -112,6 +113,7 @@ type scope struct {
 	clock  bool
 	cards  map[string]bool
 	boards map[string]bool
+	lines  map[string]string
 }
 
 type pageForm struct {
@@ -148,7 +150,7 @@ func newScreenUI() *screenUI {
 func (u *screenUI) pages(ws string) *pagesUI {
 	p := u.ws[ws]
 	if p == nil {
-		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]string{}, ends: map[string]gateSeen{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, unfolded: map[string]bool{}}
+		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]string{}, ends: map[string]gateSeen{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, unfolded: map[string]bool{}}
 		u.ws[ws] = p
 	}
 	return p
@@ -457,20 +459,31 @@ func addKey(m map[string]bool, key string) map[string]bool {
 
 func (a *app) renderLoop() {
 	defer a.pl.wg.Done()
+	due := time.NewTimer(0)
+	defer due.Stop()
 	for {
 		select {
 		case <-a.pl.bg.Done():
 			return
 		case <-a.ui.wake:
+		case <-due.C:
 		}
+		var next time.Duration
 		a.ui.mu.Lock()
 		var dirty []string
 		for ws, p := range a.ui.ws {
-			if p.dirty.all || p.dirty.clock || len(p.dirty.cards) > 0 || len(p.dirty.boards) > 0 {
+			if wait := p.linesDue(a.now()); wait > 0 && (next == 0 || wait < next) {
+				next = wait
+			}
+			if len(p.dirty.lines) > 0 || p.dirty.all || p.dirty.clock || len(p.dirty.cards) > 0 || len(p.dirty.boards) > 0 {
 				dirty = append(dirty, ws)
 			}
 		}
 		a.ui.mu.Unlock()
+		due.Stop()
+		if next > 0 {
+			due.Reset(next)
+		}
 		slices.Sort(dirty)
 		for _, ws := range dirty {
 			a.flush(a.pl.bg, ws)
@@ -497,6 +510,9 @@ func (a *app) flush(ctx context.Context, ws string) {
 			}
 		}
 	}
+	a.ui.mu.Lock()
+	sc.lines = p.linesDrawn(sc, a.now())
+	a.ui.mu.Unlock()
 	covers := func(id string) bool {
 		parent, part := a.parentOfPage(ws, id)
 		return sc.covers(id) || part && sc.cards[parent.ID] || sc.clock && a.showsClock(ws, id)
@@ -543,10 +559,12 @@ func (s scope) covers(id string) bool {
 	base, _ := pageQuery(ref)
 	switch kind {
 	case kindCard:
-		return s.cards[base]
+		return s.cards[base] || s.lines[base] != ""
 	case kindMove:
 		return s.boards[base] || base == boardNew && len(s.boards) > 0
-	case kindBoard, kindTeam, kindHowto, kindJournal, kindServer:
+	case kindBoard:
+		return s.boards[base] || slices.Contains(slices.Collect(maps.Values(s.lines)), base)
+	case kindTeam, kindHowto, kindJournal, kindServer:
 		return s.boards[base]
 	case kindGate:
 		board, _, _ := strings.Cut(base, ":")

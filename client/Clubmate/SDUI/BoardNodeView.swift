@@ -324,8 +324,8 @@ private struct BoardCardView: View {
                     if let note = card.note {
                         Text(note)
                             .font(theme.uiSmall)
-                            .foregroundStyle(theme.muted)
-                            .lineLimit(2)
+                            .foregroundStyle(card.live ? theme.text2 : theme.muted)
+                            .lineLimit(2, reservesSpace: card.live)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
