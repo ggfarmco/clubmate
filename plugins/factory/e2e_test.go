@@ -119,6 +119,10 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	require.NoError(t, f.h.Sup.Restart("agents"))
 	f.waitMore("agents.ready", readyBefore)
 	f.waitOnlyCardNeedsYou(card)
+	stopped := f.events("factory.ready")
+	require.NoError(t, f.h.Sup.Restart("factory"))
+	f.waitMore("factory.ready", stopped)
+	f.waitOnlyCardNeedsYou(card)
 
 	require.NoError(t, f.user("factory.away", map[string]any{"on": true}, nil))
 	decider := f.nextSession(card, "architect")
@@ -192,6 +196,9 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 		require.NoError(t, json.Unmarshal(ev.Payload, &p))
 		assert.NotContains(t, cardSessions, p.Session, "a card session posted %s", ev.Payload)
 	}
+	assert.Len(t, withRequest(posted, "card:"+card), 1, "a restart posted the waiting gate again")
+	withdrawn := testutil.WaitEvents(t, f.h.Bus, "agents.changed", func(events []bus.Event) bool { return len(resolvedOnly(withRequest(events, "card:"+card))) > 0 })
+	assert.Len(t, resolvedOnly(withRequest(withdrawn, "card:"+card)), 1, "a restart withdrew the notification of a waiting gate")
 	factoryPosts := fromFactory(posted)
 	require.Len(t, factoryPosts, 1)
 	var row struct {
@@ -223,6 +230,18 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 
 	f.waitPage("card:"+card, "2 visits")
 	f.waitPage("journal:"+b.ID, "sent it back")
+}
+
+func withRequest(events []bus.Event, request string) []bus.Event {
+	return slices.DeleteFunc(slices.Clone(events), func(ev bus.Event) bool {
+		return !strings.Contains(string(ev.Payload), `"request":"`+request+`"`)
+	})
+}
+
+func resolvedOnly(events []bus.Event) []bus.Event {
+	return slices.DeleteFunc(slices.Clone(events), func(ev bus.Event) bool {
+		return !strings.Contains(string(ev.Payload), `"kind":"resolved"`)
+	})
 }
 
 const fakeForge = `#!/bin/bash

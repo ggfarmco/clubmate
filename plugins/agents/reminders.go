@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -20,14 +21,16 @@ type reminder struct {
 
 type remindersArgs struct {
 	Reminders []reminder `json:"reminders"`
+	Repeats   []string   `json:"repeats"`
 }
 
 type reminders struct {
-	mu   sync.Mutex
-	byWS map[string]map[string]time.Time
+	mu      sync.Mutex
+	byWS    map[string]map[string]time.Time
+	repeats map[string][]string
 }
 
-func (r *reminders) set(workspace string, list []reminder) []string {
+func (r *reminders) set(workspace string, list []reminder, repeats []string) []string {
 	next := map[string]time.Time{}
 	for _, m := range list {
 		if at, ok := next[m.Session]; !ok || m.At.Before(at) {
@@ -38,7 +41,9 @@ func (r *reminders) set(workspace string, list []reminder) []string {
 	defer r.mu.Unlock()
 	if r.byWS == nil {
 		r.byWS = map[string]map[string]time.Time{}
+		r.repeats = map[string][]string{}
 	}
+	r.repeats[workspace] = repeats
 	prev := r.byWS[workspace]
 	r.byWS[workspace] = next
 	var flipped []string
@@ -62,6 +67,12 @@ func (r *reminders) at(workspace, session string) (time.Time, bool) {
 	return at, ok
 }
 
+func (r *reminders) repeating(workspace, session string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Contains(r.repeats[workspace], session)
+}
+
 func (r *reminders) present(rec record) record {
 	if rec.Status != statusDone {
 		return rec
@@ -80,7 +91,7 @@ func (a *app) remindersCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if cmd.Agent || cmd.Via != cronPlugin {
 		return nil, fmt.Errorf("%w: %s", errUnknownCmd, cmd.ID)
 	}
-	flipped := a.reminders.set(cmd.WorkspaceID, args.Reminders)
+	flipped := a.reminders.set(cmd.WorkspaceID, args.Reminders, args.Repeats)
 	if a.host == nil {
 		return nil, nil
 	}

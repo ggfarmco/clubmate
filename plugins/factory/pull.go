@@ -846,6 +846,12 @@ func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
 		}
 		return
 	}
+	if ev.Kind == execAskGone {
+		if a.quiet(ctx, ev) {
+			a.pass(ctx, ev.Workspace)
+		}
+		return
+	}
 	if a.dropsEvent(ev) || a.seatEvent(ctx, ev) {
 		a.pass(ctx, ev.Workspace)
 		return

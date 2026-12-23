@@ -37,7 +37,7 @@ type app struct {
 	jobs          map[string]*Job
 	inFlight      map[string]bool
 	drafts        map[string]draft
-	sentReminders map[string][]reminder
+	sentReminders map[string]remindersArgs
 	sentNews      map[string][]agentsapi.NewsEntry
 	runs          sync.WaitGroup
 	runRows       automation.Runs
@@ -63,7 +63,7 @@ func newApp() *app {
 		jobs:          map[string]*Job{},
 		inFlight:      map[string]bool{},
 		drafts:        map[string]draft{},
-		sentReminders: map[string][]reminder{},
+		sentReminders: map[string]remindersArgs{},
 		sentNews:      map[string][]agentsapi.NewsEntry{},
 		ready:         make(chan struct{}),
 		poke:          make(chan struct{}, 1),
@@ -164,7 +164,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 
 func (a *app) forgetWorkspaceReminders(payload json.RawMessage) {
 	var p contract.WorkspaceDeleted
-	if json.Unmarshal(payload, &p) != nil || len(a.reminders(p.Workspace)) > 0 {
+	if json.Unmarshal(payload, &p) != nil || !a.reminders(p.Workspace).empty() {
 		return
 	}
 	a.mu.Lock()

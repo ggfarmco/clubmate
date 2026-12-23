@@ -143,6 +143,7 @@ type runState struct {
 	runRecord
 	asking string
 	quiet  bool
+	heard  bool
 	read   bool
 	limit  *time.Time
 	queued string
@@ -1292,9 +1293,10 @@ func (e *localExecutor) askEvents(ctx context.Context, run string, row agentsapi
 	}
 	quiet := key == "" && row.Status == statusDone
 	var prev string
-	var read, told bool
+	var read, told, heard bool
 	rec := e.update(run, func(st *runState) {
 		prev, st.asking = st.asking, key
+		heard, st.heard = st.heard, st.heard || key != "" || row.Status == statusRunning
 		told, st.quiet = st.quiet, quiet
 		st.read = st.read && key == prev
 		read = st.read
@@ -1316,6 +1318,8 @@ func (e *localExecutor) askEvents(ctx context.Context, run string, row agentsapi
 		e.emit(ExecEvent{Kind: execAnswered, Workspace: rec.Workspace, Card: rec.Card, Run: run})
 	case quiet && !told:
 		e.emit(ExecEvent{Kind: execQuiet, Workspace: rec.Workspace, Card: rec.Card, Run: run, Turn: row.Turns})
+	case key == "" && !heard && row.Status == statusRunning:
+		e.emit(ExecEvent{Kind: execAskGone, Workspace: rec.Workspace, Card: rec.Card, Run: run})
 	}
 }
 

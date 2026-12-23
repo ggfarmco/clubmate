@@ -42,7 +42,8 @@ const (
 	shutdownFlush    = 1500 * time.Millisecond
 	shutdownFlushEnv = "CLUBMATE_AGENTS_SHUTDOWN_FLUSH"
 
-	postedKey = "notify/posted-ends"
+	postedKey      = "notify/posted-ends"
+	postedCardsKey = "notify/posted-cards"
 
 	doneOpenFormat   = "Done · %d open"
 	listedOpenFormat = "%s · %d open"
@@ -70,6 +71,8 @@ type notifier struct {
 	ends   []ending
 	endq   endQueue
 	posted map[string]string
+	lists  []cardList
+	shown  map[string]postedCard
 	timer  *time.Timer
 	wake   chan struct{}
 	hold   time.Duration
@@ -92,6 +95,7 @@ type turnOut struct {
 type cardPost struct {
 	post  notifyPost
 	still func() bool
+	card  *postedCard
 }
 
 type ending struct {
@@ -194,12 +198,19 @@ func (n *notifier) requested(s *session, kind, request string) {
 }
 
 func (n *notifier) carded(p notifyPost) {
-	n.cardedIf(p, nil)
+	n.cardedIf(cardPost{post: p})
 }
 
-func (n *notifier) cardedIf(p notifyPost, still func() bool) {
+func (n *notifier) cardedIf(p cardPost) {
 	n.mu.Lock()
-	n.cards = append(n.cards, cardPost{post: p, still: still})
+	n.cards = append(n.cards, p)
+	n.mu.Unlock()
+	n.poke()
+}
+
+func (n *notifier) cardsListed(l cardList) {
+	n.mu.Lock()
+	n.lists = append(n.lists, l)
 	n.mu.Unlock()
 	n.poke()
 }
@@ -288,8 +299,8 @@ func (n *notifier) flush(ctx context.Context) error {
 
 func (n *notifier) batch() {
 	n.mu.Lock()
-	order, saves, outs, asks, cards, pubs, ends := n.order, n.saves, n.outs, n.asks, n.cards, n.pubs, n.ends
-	n.order, n.seen, n.saves, n.outs, n.asks, n.cards, n.pubs, n.ends = nil, map[change]bool{}, map[*session]bool{}, nil, nil, nil, nil, nil
+	order, saves, outs, asks, cards, pubs, lists, ends := n.order, n.saves, n.outs, n.asks, n.cards, n.pubs, n.lists, n.ends
+	n.order, n.seen, n.saves, n.outs, n.asks, n.cards, n.pubs, n.lists, n.ends = nil, map[change]bool{}, map[*session]bool{}, nil, nil, nil, nil, nil, nil
 	n.mu.Unlock()
 	if len(saves) > 0 && n.hold > 0 {
 		t := time.NewTimer(n.hold)
@@ -335,16 +346,12 @@ func (n *notifier) batch() {
 	for _, c := range asks {
 		n.notify(ctx, c)
 	}
-	for _, c := range cards {
-		if c.still == nil || c.still() {
-			n.post(ctx, c.post)
-		}
-	}
 	for _, c := range pubs {
 		if _, err := n.host.Publish(ctx, agentsapi.TopicChanged, c); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: publish:", err)
 		}
 	}
+	n.postCards(ctx, cards, pubs, lists)
 	posts, wait := n.endq.take(now)
 	for _, p := range posts {
 		n.post(ctx, p)
@@ -434,10 +441,74 @@ func (n *notifier) notify(ctx context.Context, c change) {
 	n.post(ctx, notifyPost{WorkspaceID: rec.Workspace, Session: rec.ID, Collapse: rec.ID, Title: rec.Title, Message: message, Kind: kind})
 }
 
-func (n *notifier) post(ctx context.Context, req notifyPost) {
-	if err := n.host.Call(ctx, "notify.post", req, nil); err != nil {
+func (n *notifier) post(ctx context.Context, req notifyPost) bool {
+	err := n.host.Call(ctx, "notify.post", req, nil)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: notify:", err)
 	}
+	return err == nil
+}
+
+func (n *notifier) postCards(ctx context.Context, cards []cardPost, pubs []agentsapi.Changed, lists []cardList) {
+	if len(cards)+len(pubs)+len(lists) == 0 {
+		return
+	}
+	shown := n.shownCards(ctx)
+	save := false
+	for _, c := range pubs {
+		if _, ok := shown[c.Session]; ok {
+			delete(shown, c.Session)
+			save = true
+		}
+	}
+	for _, l := range lists {
+		for id, request := range l.moved {
+			if p, ok := shown[id]; ok {
+				p.Request = request
+				shown[id] = p
+				save = true
+			}
+		}
+		for _, id := range l.gone(shown) {
+			if l.listed != nil && l.listed(id) {
+				continue
+			}
+			if _, err := n.host.Publish(ctx, agentsapi.TopicChanged, cardResolved(l.workspace, id)); err != nil {
+				fmt.Fprintln(os.Stderr, "agents: publish:", err)
+				continue
+			}
+			delete(shown, id)
+			save = true
+		}
+	}
+	for _, c := range cards {
+		if c.still != nil && !c.still() || c.card != nil && c.card.shownIn(shown, c.post.Session) {
+			continue
+		}
+		if n.post(ctx, c.post) && c.card != nil {
+			shown[c.post.Session] = *c.card
+			save = true
+		}
+	}
+	if !save || n.shown == nil {
+		return
+	}
+	if err := n.kv.StorageSet(ctx, postedCardsKey, shown); err != nil {
+		fmt.Fprintln(os.Stderr, "agents: save posted cards:", err)
+	}
+}
+
+func (n *notifier) shownCards(ctx context.Context) map[string]postedCard {
+	if n.shown != nil {
+		return n.shown
+	}
+	shown := map[string]postedCard{}
+	if _, err := n.kv.StorageGet(ctx, postedCardsKey, &shown); err != nil {
+		fmt.Fprintln(os.Stderr, "agents: load posted cards:", err)
+		return map[string]postedCard{}
+	}
+	n.shown = shown
+	return shown
 }
 
 func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
@@ -460,6 +531,12 @@ func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
 		return
 	}
 	if rec.Card != nil || rec.ParentSession != "" && !rec.isAside() || rec.isAside() && kind != notifyAsks || rec.restricted() || rec.Run != nil && kind != notifyAsks || rec.silentDone(kind) || kind == notifyDone && a.activeBelow(rec.Workspace, rec.ID) {
+		return
+	}
+	s.mu.RLock()
+	woken := !s.asked && ownWake(s.entries, t.Turn, rec.ID)
+	s.mu.RUnlock()
+	if kind == notifyDone && rec.OpenCount == 0 && woken && a.reminders.repeating(rec.Workspace, rec.ID) {
 		return
 	}
 	a.notes.ended(ending{workspace: rec.Workspace, session: rec.ID, title: rec.Title, kind: kind, policy: a.effectiveNotify(rec), open: rec.OpenCount, quiet: kind == notifyDone && (rec.OpenCount > 0 || s.askedInTurn())})

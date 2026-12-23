@@ -37,12 +37,13 @@ func (a *app) pluginChanged(payload json.RawMessage) {
 	var p struct {
 		ID      string `json:"id"`
 		Running bool   `json:"running"`
+		Enabled bool   `json:"enabled"`
 	}
 	if json.Unmarshal(payload, &p) != nil {
 		return
 	}
 	if !p.Running {
-		go a.dropHomeNeeds(context.Background(), p.ID)
+		go a.dropHomeNeeds(context.Background(), p.ID, !p.Enabled)
 		go a.dropHomeNews(context.Background(), p.ID)
 	}
 	if p.ID == remotePlugin {

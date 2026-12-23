@@ -21,18 +21,33 @@ type reminder struct {
 
 type remindersArgs struct {
 	Reminders []reminder `json:"reminders"`
+	Repeats   []string   `json:"repeats"`
 }
 
-func (a *app) reminders(workspace string) []reminder {
+func (r remindersArgs) empty() bool {
+	return len(r.Reminders)+len(r.Repeats) == 0
+}
+
+func (r remindersArgs) equal(o remindersArgs) bool {
+	return slices.Equal(r.Reminders, o.Reminders) && slices.Equal(r.Repeats, o.Repeats)
+}
+
+func (a *app) reminders(workspace string) remindersArgs {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	out := []reminder{}
+	out := remindersArgs{Reminders: []reminder{}, Repeats: []string{}}
 	for _, j := range a.jobs {
-		if j.Workspace == workspace && j.Enabled && j.Schedule.OneShot() && j.Owner != "" && promptTarget(j) == j.Owner {
-			out = append(out, reminder{Session: j.Owner, At: j.Schedule.At})
+		if j.Workspace != workspace || !j.Enabled || j.Owner == "" || promptTarget(j) != j.Owner {
+			continue
+		}
+		if j.Schedule.OneShot() {
+			out.Reminders = append(out.Reminders, reminder{Session: j.Owner, At: j.Schedule.At})
+		} else {
+			out.Repeats = append(out.Repeats, j.Owner)
 		}
 	}
-	slices.SortFunc(out, func(x, y reminder) int { return cmp.Or(x.At.Compare(y.At), cmp.Compare(x.Session, y.Session)) })
+	slices.Sort(out.Repeats)
+	slices.SortFunc(out.Reminders, func(x, y reminder) int { return cmp.Or(x.At.Compare(y.At), cmp.Compare(x.Session, y.Session)) })
 	return out
 }
 
@@ -41,10 +56,10 @@ func (a *app) feedReminders(ctx context.Context, workspace string) {
 	a.mu.Lock()
 	prev, sent := a.sentReminders[workspace]
 	a.mu.Unlock()
-	if sent && slices.Equal(prev, list) || !sent && len(list) == 0 {
+	if sent && prev.equal(list) || !sent && list.empty() {
 		return
 	}
-	args, err := json.Marshal(remindersArgs{Reminders: list})
+	args, err := json.Marshal(list)
 	if err == nil {
 		_, err = a.runCommand(ctx, automation.CommandRequest{ID: remindersCommand, WorkspaceID: workspace, Args: args})
 	}
@@ -59,7 +74,7 @@ func (a *app) feedReminders(ctx context.Context, workspace string) {
 
 func (a *app) forgetSent() {
 	a.mu.Lock()
-	a.sentReminders = map[string][]reminder{}
+	a.sentReminders = map[string]remindersArgs{}
 	a.sentNews = map[string][]agentsapi.NewsEntry{}
 	a.mu.Unlock()
 }

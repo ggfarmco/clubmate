@@ -271,12 +271,16 @@ func (a *app) forgetWorkspace(workspaceID string) {
 	a.uiMu.Unlock()
 	a.reminders.mu.Lock()
 	delete(a.reminders.byWS, workspaceID)
+	delete(a.reminders.repeats, workspaceID)
 	a.reminders.mu.Unlock()
 	a.runNeeds.mu.Lock()
 	delete(a.runNeeds.byWS, workspaceID)
 	delete(a.runNeeds.answered, workspaceID)
 	a.runNeeds.mu.Unlock()
 	a.cardNeeds.forget(workspaceID)
+	if a.notes != nil {
+		a.notes.cardsListed(cardList{workspace: workspaceID})
+	}
 	a.flows.Forget(workspaceID)
 	a.tools.forget(workspaceID)
 	if p != nil {

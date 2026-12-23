@@ -223,16 +223,21 @@ func (a *app) setCardNeeds(ctx context.Context, workspace, home string, entries 
 		}
 	}
 	old, kept := a.cardNeeds.set(workspace, home, entries)
-	a.cardNeedsChanged(ctx, workspace, old, kept)
+	a.cardNeedsChanged(ctx, workspace, home, old, kept, true)
+	if a.notes != nil {
+		l := listOfCards(workspace, home, old, kept)
+		l.listed = func(card string) bool { return a.cardNeeds.listed(workspace, card) }
+		a.notes.cardsListed(l)
+	}
 }
 
 func (a *app) cardNeedAnswered(ctx context.Context, workspace, home string, key cardKey) {
 	if taken := a.cardNeeds.take(workspace, home, key); len(taken) > 0 {
-		a.cardNeedsChanged(ctx, workspace, taken, nil)
+		a.cardNeedsChanged(ctx, workspace, home, taken, nil, true)
 	}
 }
 
-func (a *app) cardNeedsChanged(ctx context.Context, workspace string, prev, next []needEntry) {
+func (a *app) cardNeedsChanged(ctx context.Context, workspace, home string, prev, next []needEntry, withdraw bool) {
 	for _, e := range cardNeedChanges(workspace, prev, next) {
 		if a.host == nil {
 			break
@@ -245,11 +250,11 @@ func (a *app) cardNeedsChanged(ctx context.Context, workspace string, prev, next
 		if slices.ContainsFunc(prev, func(p needEntry) bool { return p.ID == e.ID }) {
 			continue
 		}
-		a.cardPush(workspace, e)
+		a.cardPush(workspace, home, e)
 	}
 	for _, e := range prev {
-		if a.notes != nil && !slices.ContainsFunc(next, func(n needEntry) bool { return n.ID == e.ID }) {
-			a.notes.withdrawn(agentsapi.Changed{Workspace: workspace, Session: e.ID, Kind: agentsapi.ChangeResolved, Request: cardRequest + e.ID, RequestKind: agentsapi.RequestGate})
+		if withdraw && a.notes != nil && !slices.ContainsFunc(next, func(n needEntry) bool { return n.ID == e.ID }) {
+			a.notes.withdrawn(cardResolved(workspace, e.ID))
 		}
 	}
 	a.flows.StaleReads(workspace)
@@ -269,22 +274,22 @@ func cardNeedChanges(workspace string, prev, next []needEntry) []agentsapi.Chang
 	return out
 }
 
-func (a *app) cardPush(workspace string, e needEntry) {
+func (a *app) cardPush(workspace, home string, e needEntry) {
 	if a.notes == nil {
 		return
 	}
 	still := func() bool { return a.cardNeeds.listed(workspace, e.ID) }
 	post := notifyPost{WorkspaceID: workspace, Session: e.ID, Collapse: e.ID, Title: e.Title, Message: cmp.Or(e.Text, e.Title), Kind: notifyAsks, Request: cardRequest + e.ID, Source: cmp.Or(e.Label, factoryWord), MacMessage: cmp.Or(cardWords(e.Text), e.Title)}
-	a.notes.cardedIf(post, still)
+	a.notes.cardedIf(cardPost{post: post, still: still, card: &postedCard{Workspace: workspace, Home: home, Request: e.FactoryRequest}})
 }
 
 func cardWords(text string) string {
 	return strings.TrimPrefix(text, storeLead)
 }
 
-func (a *app) dropHomeNeeds(ctx context.Context, home string) {
+func (a *app) dropHomeNeeds(ctx context.Context, home string, off bool) {
 	for ws, prev := range a.cardNeeds.dropHome(home) {
-		a.cardNeedsChanged(ctx, ws, prev, nil)
+		a.cardNeedsChanged(ctx, ws, home, prev, nil, off)
 	}
 }
 

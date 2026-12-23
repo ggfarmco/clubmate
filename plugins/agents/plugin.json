@@ -1202,12 +1202,13 @@
         "id": "agents.reminders",
         "title": "Set sessions' pending reminders",
         "hidden": true,
-        "description": "The cron plugin's list of this workspace's one-shot jobs (at, in) that prompt the session that owns them; a done session with one shows as running in agents.sessions. Only the cron plugin may call it.",
+        "description": "The cron plugin's list of this workspace's one-shot jobs (at, in) that prompt the session that owns them; a done session with one shows as running in agents.sessions. repeats names the sessions that own a repeating job that prompts them; a turn that such a job started posts no \"Finished\". Only the cron plugin may call it.",
         "args": {
           "properties": {
             "reminders": {"type": "array", "description": "Pending reminders: {session, at}.", "items": {"type": "object", "properties": {
               "session": {"type": "string"}, "at": {"type": "string"}
-            }}}
+            }}},
+            "repeats": {"type": "array", "description": "Sessions with an enabled repeating job that prompts them.", "items": {"type": "string"}}
           }
         }
       },

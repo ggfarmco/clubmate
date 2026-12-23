@@ -627,49 +627,30 @@ func (r applied) removedText() string {
 }
 
 func (a *app) postRetros(ctx context.Context, ws string) {
-	for _, batch := range a.unpostedRetros(ws) {
-		first := batch[0]
-		if _, ok := a.cardAction(ctx, ws, first.Card); !ok {
+	for _, r := range a.store.retroList(ws) {
+		if !r.unposted() {
 			continue
 		}
-		a.launchAsync(ws, "retro-post/"+first.Run, func(ctx context.Context) error {
-			return a.postRetro(ctx, ws, first.Run)
+		if _, ok := a.cardAction(ctx, ws, r.Card); !ok {
+			continue
+		}
+		a.launchAsync(ws, "retro-post/"+r.Run, func(ctx context.Context) error {
+			return a.postRetro(ctx, ws, r.Run)
 		}, func(error, int) {})
 	}
 }
 
-func (a *app) unpostedRetros(ws string) [][]Retro {
-	var keys []string
-	batches := map[string][]Retro{}
-	for _, r := range a.store.retroList(ws) {
-		key := r.Run
-		if r.Auto {
-			key = r.Card
-		}
-		if _, ok := batches[key]; !ok {
-			keys = append(keys, key)
-		}
-		batches[key] = append(batches[key], r)
-	}
-	var out [][]Retro
-	for _, key := range keys {
-		batch := batches[key]
-		open := slices.ContainsFunc(batch, func(r Retro) bool { return !r.Done })
-		posted := slices.ContainsFunc(batch, func(r Retro) bool { return r.Posted })
-		if !open && !posted && changedNotes(batch) > 0 {
-			out = append(out, batch)
-		}
-	}
-	return out
+func (r Retro) unposted() bool {
+	return !r.Auto && r.Done && !r.Posted && r.Changed > 0
 }
 
 func (a *app) postRetro(ctx context.Context, ws, run string) error {
-	batches := a.unpostedRetros(ws)
-	i := slices.IndexFunc(batches, func(b []Retro) bool { return b[0].Run == run })
+	retros := a.store.retroList(ws)
+	i := slices.IndexFunc(retros, func(r Retro) bool { return r.Run == run && r.unposted() })
 	if i < 0 {
 		return nil
 	}
-	c, ok := a.store.card(ws, batches[i][0].Card)
+	c, ok := a.store.card(ws, retros[i].Card)
 	if !ok {
 		return nil
 	}
@@ -679,7 +660,7 @@ func (a *app) postRetro(ctx context.Context, ws, run string) error {
 		WorkspaceID: ws,
 		Title:       notifyTitle,
 		Kind:        notifyKind,
-		Message:     retroMessage(c, changedNotes(batches[i])),
+		Message:     retroMessage(c, retros[i].Changed),
 		Open:        &contract.NotificationOpen{Section: factorySection, Page: cardPage(c.ID)},
 	}
 	if err := a.host.Call(postCtx, notifyPostMethod, req, nil); err != nil {
@@ -687,14 +668,6 @@ func (a *app) postRetro(ctx context.Context, ws, run string) error {
 	}
 	_, err := a.store.updateRetro(ctx, ws, run, func(r *Retro) { r.Posted = true })
 	return err
-}
-
-func changedNotes(batch []Retro) int {
-	n := 0
-	for _, r := range batch {
-		n += r.Changed
-	}
-	return n
 }
 
 func retroMessage(c Card, n int) string {

@@ -14,6 +14,7 @@ const (
 	execAsks        = "asks"
 	execAnswered    = "answered"
 	execQuiet       = "quiet"
+	execAskGone     = "askGone"
 	execLimit       = "limit"
 	execLimitOver   = "limitOver"
 	execEnded       = "ended"
