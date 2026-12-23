@@ -13,9 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -32,29 +30,30 @@ const (
 	landTestScript = ".clubmate/land-test.sh"
 	secretsPlugin  = "secrets"
 	landTestPrefix = "land-test/"
+	landFailPrefix = "land-fail/"
 	landTestKeep   = 14 * 24 * time.Hour
 	landTestLines  = 30
 	landTestTail   = 16 << 10
-	landTestFlakes = 256
 	envTestBase    = "CLUBMATE_TEST_BASE"
 	envTestTree    = "CLUBMATE_TEST_TREE"
 	envTestGit     = "CLUBMATE_TEST_GIT"
 	noTestRunText  = "no passing test run for this tree: call git_test with path %s%s, then git_land again."
 	flakeText      = "the same test failed twice (%s): fix it when your change breaks it; delete it when it is flaky (it passes and fails on the same code). Do not run it again until it passes."
 	testPausedText = "nothing was tested: %s runs on this Mac, so new test runs wait until it ends. This is not a test failure: call git_test again, it waits on."
+	redChangedText = " The worktree changed during the run, so the failure may come from that change."
 	changedText    = "the worktree changed during the run, so the result says nothing about the tree: call git_test again and do not touch the worktree while it runs."
 )
 
-var (
-	landTestTimeout = 15 * time.Minute
-	failedTest      = regexp.MustCompile(`^\s*--- FAIL: (\S+)`)
-)
+var landTestTimeout = 15 * time.Minute
 
 type testReceipt struct {
-	Repo   string    `json:"repo"`
-	Tree   string    `json:"tree"`
-	Script string    `json:"script"`
-	At     time.Time `json:"at"`
+	Repo      string    `json:"repo"`
+	Tree      string    `json:"tree"`
+	Script    string    `json:"script"`
+	Base      string    `json:"base,omitempty"`
+	Copied    bool      `json:"copy,omitempty"`
+	Untracked bool      `json:"untracked,omitempty"`
+	At        time.Time `json:"at"`
 }
 
 type testReply struct {
@@ -93,33 +92,11 @@ func (o *openTests) list() []string {
 	return slices.Sorted(maps.Keys(o.ids))
 }
 
-type testFlakes struct {
-	mu    sync.Mutex
-	count map[string]int
-}
-
-func (t *testFlakes) add(repo, tree string, names []string) []string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.count == nil || len(t.count) >= landTestFlakes {
-		t.count = map[string]int{}
-	}
-	var twice []string
-	for _, name := range names {
-		key := repo + "\x00" + tree + "\x00" + name
-		t.count[key]++
-		if t.count[key] >= 2 {
-			twice = append(twice, name)
-		}
-	}
-	return twice
-}
-
 type testOutput struct {
-	mu    sync.Mutex
-	tail  []byte
-	line  []byte
-	names map[string]bool
+	mu   sync.Mutex
+	tail []byte
+	line []byte
+	log  testLog
 }
 
 func (o *testOutput) Write(p []byte) (int, error) {
@@ -135,39 +112,28 @@ func (o *testOutput) Write(p []byte) (int, error) {
 		if i < 0 {
 			break
 		}
-		if m := failedTest.FindSubmatch(o.line[:i]); m != nil {
-			if o.names == nil {
-				o.names = map[string]bool{}
-			}
-			o.names[string(m[1])] = true
-		}
+		o.log.add(string(o.line[:i]))
 		o.line = o.line[i+1:]
 	}
 	if len(o.line) > landTestTail {
-		o.line = slices.Clone(o.line[len(o.line)-landTestTail:])
+		o.line = slices.Clone(o.line[:landTestTail])
 	}
 	return len(p), nil
 }
 
-func (o *testOutput) failed() []string {
+func (o *testOutput) end() (*testLog, string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	names := make([]string, 0, len(o.names))
-	for name := range o.names {
-		names = append(names, name)
+	if len(o.line) > 0 {
+		o.log.add(string(o.line))
+		o.line = nil
 	}
-	slices.Sort(names)
-	return names
-}
-
-func (o *testOutput) lastLines() string {
-	o.mu.Lock()
-	defer o.mu.Unlock()
+	o.log.finish()
 	lines := strings.Split(strings.TrimSpace(strings.ToValidUTF8(string(o.tail), "")), "\n")
 	if len(lines) > landTestLines {
 		lines = append([]string{"…"}, lines[len(lines)-landTestLines:]...)
 	}
-	return strings.Join(lines, "\n")
+	return &o.log, strings.Join(lines, "\n")
 }
 
 func scriptSum(script []byte) string {
@@ -187,18 +153,9 @@ func (a *app) hasReceipt(ctx context.Context, c call, repo, tree, script string)
 	if err != nil {
 		return false, err
 	}
-	suffix := "-" + receiptKey(repo, tree, script)
-	oldest := time.Now().Add(-landTestKeep).Unix()
-	for _, key := range keys {
-		name, ok := strings.CutSuffix(strings.TrimPrefix(key, landTestPrefix), suffix)
-		if !ok {
-			continue
-		}
-		if at, err := strconv.ParseInt(name, 10, 64); err == nil && at >= oldest {
-			return true, nil
-		}
-	}
-	return false, nil
+	passes, _ := runKeys(landTestPrefix, keys, time.Now())
+	id := receiptKey(repo, tree, script)
+	return slices.ContainsFunc(passes, func(pass runKey) bool { return pass.id == id }), nil
 }
 
 func (a *app) putReceipt(ctx context.Context, c call, r testReceipt) error {
@@ -211,14 +168,15 @@ func (a *app) putReceipt(ctx context.Context, c call, r testReceipt) error {
 	if err != nil {
 		return err
 	}
-	oldest := time.Now().Add(-landTestKeep).Unix()
-	for _, key := range keys {
-		name, _, _ := strings.Cut(strings.TrimPrefix(key, landTestPrefix), "-")
-		if at, err := strconv.ParseInt(name, 10, 64); err != nil || at < oldest {
-			logError("drop "+key, c.h.StorageDelete(ctx, key))
-		}
-	}
+	_, old := runKeys(landTestPrefix, keys, time.Now())
+	dropKeys(ctx, c, old)
 	return nil
+}
+
+func dropKeys(ctx context.Context, c call, keys []string) {
+	for _, key := range keys {
+		logError("drop "+key, c.h.StorageDelete(ctx, key))
+	}
 }
 
 func (a *app) checkLandReceipt(ctx context.Context, c call, p *landPlan) error {
@@ -320,6 +278,15 @@ type testRun struct {
 	env    []string
 }
 
+type testResult struct {
+	failed    *testOutput
+	timedOut  bool
+	copied    bool
+	untracked bool
+	changed   bool
+	at        time.Time
+}
+
 func (t *testRun) cached(ctx context.Context) (*testReply, error) {
 	ok, err := t.a.hasReceipt(ctx, t.c, t.repo, t.tree, t.sum)
 	if err != nil || !ok {
@@ -329,48 +296,118 @@ func (t *testRun) cached(ctx context.Context) (*testReply, error) {
 }
 
 func (t *testRun) once(ctx context.Context) (any, error) {
+	reply, res, err := t.alone(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if reply == nil {
+		return nil, t.failure(ctx, res)
+	}
+	return reply, nil
+}
+
+func (t *testRun) alone(ctx context.Context) (*testReply, testResult, error) {
 	if reply, err := t.cached(ctx); err != nil || reply != nil {
-		return reply, err
+		return reply, testResult{}, err
 	}
 	lock := t.a.testRuns.of(receiptKey(t.repo, t.tree, t.sum))
 	lock.Lock()
 	defer lock.Unlock()
 	if reply, err := t.cached(ctx); err != nil || reply != nil {
-		return reply, err
+		return reply, testResult{}, err
 	}
 	release, started, err := t.slot(ctx)
 	if err != nil {
-		return nil, err
+		return nil, testResult{}, err
 	}
 	defer release()
 	began := time.Now()
 	env, end := t.secretsCaller(ctx)
 	defer end()
 	t.env = env
-	failed, timedOut, err := t.run(ctx, started)
-	if err != nil {
-		return nil, err
+	res, err := t.run(ctx, started)
+	res.at = time.Now()
+	if err != nil || res.failed != nil {
+		return nil, res, err
 	}
-	if failed != nil {
-		return nil, t.failure(failed, timedOut)
+	receipt := testReceipt{Repo: t.repo, Tree: t.tree, Script: t.sum, Base: t.base, Copied: res.copied, Untracked: res.untracked, At: res.at}
+	if err := t.a.putReceipt(ctx, t.c, receipt); err != nil {
+		return nil, res, err
 	}
-	if err := t.a.putReceipt(ctx, t.c, testReceipt{Repo: t.repo, Tree: t.tree, Script: t.sum, At: time.Now()}); err != nil {
-		return nil, err
-	}
-	return testReply{Ran: true, Tree: t.tree, Seconds: int(time.Since(began).Seconds())}, nil
+	return &testReply{Ran: true, Tree: t.tree, Seconds: int(time.Since(began).Seconds())}, res, nil
 }
 
-func (t *testRun) failure(out *testOutput, timedOut bool) error {
+func (t *testRun) failure(ctx context.Context, res testResult) error {
 	head := fmt.Sprintf("%s failed on tree %s.", landTestScript, shortRev(t.tree))
-	if timedOut {
+	if res.timedOut {
 		head = fmt.Sprintf("%s timed out after %s on tree %s.", landTestScript, landTestTimeout, shortRev(t.tree))
 	}
-	if twice := t.a.testFlakes.add(t.repo, t.tree, out.failed()); len(twice) > 0 {
-		head += " " + fmt.Sprintf(flakeText, strings.Join(twice, ", "))
+	log, last := res.failed.end()
+	if names := log.summary(); names != "" {
+		head += " " + names
+	}
+	if res.changed {
+		head += redChangedText
+	}
+	twice, flaky := t.history(ctx, log, res)
+	if len(twice) > 0 {
+		head += " " + fmt.Sprintf(flakeText, limitedNames(twice, 0))
 	} else {
 		head += " Fix it and call git_test again."
 	}
-	return errors.New(head + "\n" + out.lastLines())
+	return errors.New(failureText(head+flakyLines(flaky), log, last, res.timedOut))
+}
+
+func (t *testRun) history(ctx context.Context, log *testLog, res testResult) ([]string, []flakyTest) {
+	if len(log.tests) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageWait)
+	defer cancel()
+	fails, passes, old, err := t.readHistory(ctx, res.at)
+	logError("read the test history", err)
+	if !res.changed {
+		record := failRecord{Repo: t.repo, Tree: t.tree, Script: t.sum, Base: t.base, Copied: res.copied, Untracked: res.untracked, At: res.at, TopTests: log.topTests, Tests: log.tests}
+		key := fmt.Sprintf("%s%d-%s-%s", landFailPrefix, res.at.Unix(), receiptKey(t.repo, t.tree, t.sum), rand.Text())
+		logError("store the failed test run", t.c.h.StorageSet(ctx, key, record))
+	}
+	dropKeys(ctx, t.c, old)
+	return failedBefore(t.repo, t.tree, log.tests, fails), flakyTests(t.repo, log.tests, fails, passes, res.at)
+}
+
+func (t *testRun) readHistory(ctx context.Context, now time.Time) ([]failRecord, []testReceipt, []string, error) {
+	failList, err := t.c.h.StorageList(ctx, landFailPrefix)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	passList, err := t.c.h.StorageList(ctx, landTestPrefix)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	allFails, old := runKeys(landFailPrefix, failList, now)
+	allPasses, _ := runKeys(landTestPrefix, passList, now)
+	failKeys, passKeys := historyKeys(allFails, allPasses, receiptKey(t.repo, t.tree, t.sum))
+	fails, err := readAll[failRecord](ctx, t.c, failKeys)
+	if err != nil {
+		return nil, nil, old, err
+	}
+	passes, err := readAll[testReceipt](ctx, t.c, passKeys)
+	return fails, passes, old, err
+}
+
+func readAll[T any](ctx context.Context, c call, keys []string) ([]T, error) {
+	list := make([]T, 0, len(keys))
+	for _, key := range keys {
+		var v T
+		found, err := c.h.StorageGet(ctx, key, &v)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			list = append(list, v)
+		}
+	}
+	return list, nil
 }
 
 func (t *testRun) slot(ctx context.Context) (func(), func(int), error) {
@@ -410,36 +447,50 @@ func (t *testRun) secretsCaller(ctx context.Context) ([]string, func()) {
 	}
 }
 
-func (t *testRun) inPlace(ctx context.Context) bool {
-	if t.mode != landModeBranch {
-		return false
+func (t *testRun) worktree(ctx context.Context) (bool, bool) {
+	out, err := run(ctx, t.own.Path, "status", "--porcelain", "--untracked-files=normal")
+	if err != nil {
+		return false, false
 	}
-	out, err := run(ctx, t.own.Path, "status", "--porcelain", "--untracked-files=no")
-	return err == nil && len(bytes.TrimSpace(out)) == 0
+	clean, untracked := true, false
+	for line := range strings.Lines(string(out)) {
+		if strings.HasPrefix(line, "?? ") {
+			untracked = true
+		} else {
+			clean = false
+		}
+	}
+	return clean, untracked
 }
 
-func (t *testRun) unchanged(ctx context.Context) bool {
+func (t *testRun) unchanged(ctx context.Context) (bool, bool) {
 	tree, err := revParse(ctx, t.own.Path, "HEAD^{tree}")
-	return err == nil && tree == t.tree && t.inPlace(ctx)
+	clean, untracked := t.worktree(ctx)
+	return err == nil && tree == t.tree && clean, untracked
 }
 
-func (t *testRun) run(ctx context.Context, started func(int)) (*testOutput, bool, error) {
+func (t *testRun) run(ctx context.Context, started func(int)) (testResult, error) {
 	dir := t.own.Path
-	inPlace := t.inPlace(ctx)
+	inPlace, untracked := false, false
+	if t.mode == landModeBranch {
+		inPlace, untracked = t.worktree(ctx)
+	}
+	res := testResult{copied: !inPlace, untracked: inPlace && untracked}
 	if !inPlace {
 		src, cleanup, err := exportTree(ctx, t.own.Path, t.tree)
 		if err != nil {
-			return nil, false, err
+			return res, err
 		}
 		defer cleanup()
 		dir = src
 	}
 	common, err := run(ctx, t.own.Path, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
-		return nil, false, err
+		return res, err
 	}
 	env := append(hookrun.Env(os.Environ(), nil), envTestBase+"="+t.base, envTestTree+"="+t.tree, envTestGit+"="+strings.TrimSpace(string(common)))
 	env = append(env, t.env...)
+	outer := context.WithoutCancel(ctx)
 	ctx, cancel := context.WithTimeout(ctx, landTestTimeout)
 	defer cancel()
 	out := &testOutput{}
@@ -450,20 +501,24 @@ func (t *testRun) run(ctx context.Context, started func(int)) (*testOutput, bool
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = hookrun.WaitDelay
 	if err := cmd.Start(); err != nil {
-		return nil, false, err
+		return res, err
 	}
 	started(cmd.Process.Pid)
 	err = cmd.Wait()
-	if parent := ctx.Err(); errors.Is(parent, context.DeadlineExceeded) {
-		return out, true, nil
-	} else if parent != nil {
-		return nil, false, parent
+	switch parent := ctx.Err(); {
+	case errors.Is(parent, context.DeadlineExceeded):
+		res.failed, res.timedOut = out, true
+	case parent != nil:
+		return res, parent
+	case err != nil && !errors.Is(err, exec.ErrWaitDelay):
+		res.failed = out
 	}
-	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
-		return out, false, nil
+	if inPlace {
+		same, untracked := t.unchanged(outer)
+		res.changed, res.untracked = !same, res.untracked || untracked
 	}
-	if inPlace && !t.unchanged(context.WithoutCancel(ctx)) {
-		return nil, false, errors.New(changedText)
+	if res.changed && res.failed == nil {
+		return res, errors.New(changedText)
 	}
-	return nil, false, nil
+	return res, nil
 }

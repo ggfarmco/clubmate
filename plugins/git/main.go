@@ -18,7 +18,6 @@ type app struct {
 	lands      landLocks
 	landChecks landChecks
 	testRuns   landLocks
-	testFlakes testFlakes
 	openTests  openTests
 	bases      baseImport
 	gateTreeMu sync.Mutex
