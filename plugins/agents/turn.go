@@ -19,6 +19,7 @@ import (
 	"clubmate/pkg/files"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/landgate"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -45,7 +46,6 @@ type runState struct {
 	running         bool
 	cycle           bool
 	cycleAuth       string
-	cycleSignedIn   bool
 	background      map[string]bool
 	cancelRequested bool
 	prior           string
@@ -561,8 +561,8 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 		}
 	} else {
 		a.resetNetRetry(rec.ID)
-		if !closed && !cancelled && !superseded {
-			a.continueSignedIn(rec.Agent)
+		if !closed && !cancelled && !superseded && runtime.TurnProves(args.Text) {
+			a.loginWorks(agentOf(rec).ID())
 		}
 	}
 	a.limitWait.settleLimitWait(s, limit)

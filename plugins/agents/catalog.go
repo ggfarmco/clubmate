@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -286,14 +287,14 @@ func (a *app) agentInstalled(id string) bool {
 
 func (a *app) signInWaits(agentID string) bool {
 	for _, s := range a.allSessions() {
-		rec := s.snapshot()
-		if rec.Agent != agentID || rec.closed() {
+		id, facts := s.signInFacts(agentID)
+		if id == "" {
 			continue
 		}
 		a.uiMu.Lock()
-		_, waits := a.auth[rec.ID]
+		_, facts.Asked = a.auth[id]
 		a.uiMu.Unlock()
-		if waits || rec.SignIn != "" {
+		if runtime.Waits(facts) {
 			return true
 		}
 	}

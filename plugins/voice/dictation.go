@@ -103,7 +103,7 @@ func startStreamCleaner(prompt, tag string) cleaner {
 	if err != nil {
 		return &claudeCleaner{err: err}
 	}
-	cmd := claudecli.Command(context.Background(), claude, claudecli.Haiku, prompt, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+	cmd := claudecli.Command(context.Background(), []string{claude}, claudecli.Haiku, prompt, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
 	c := newClaudeCleaner(cmd)
 	c.tag = tag
 	return c

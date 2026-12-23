@@ -14,6 +14,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/runtime"
 )
 
 const (
@@ -110,32 +111,77 @@ func (a *app) cycleSignedOut(s *session) bool {
 	return true
 }
 
-func (a *app) continueSignedIn(agentID string) map[string]bool {
-	resumed := map[string]bool{}
-	for _, s := range a.allSessions() {
-		s.mu.Lock()
-		wait := s.rec.AuthWait && !s.running && (agentID == "" || s.rec.Agent == agentID)
-		due := wait && s.rec.Status == statusError && !s.rec.closed() && !s.deleted
-		if wait {
-			s.rec.AuthWait = false
-		}
-		id := s.rec.ID
-		s.mu.Unlock()
-		if !wait {
-			continue
-		}
+func (a *app) loginWorks(agentID string) {
+	changed, resume := a.clearSignIn(agentID)
+	for _, s := range changed {
 		s.changed(changeStatus, true)
-		if !due {
+	}
+	for _, s := range resume {
+		a.resume(s)
+	}
+	if len(changed) > 0 {
+		a.kickAll()
+	}
+}
+
+func (a *app) clearSignIn(agentID string) (changed, resume []*session) {
+	ids := map[*session]string{}
+	for _, s := range a.allSessions() {
+		if id, facts := s.signInFacts(agentID); id != "" && !facts.Closed {
+			ids[s] = id
+		}
+	}
+	asked := map[*session]bool{}
+	a.uiMu.Lock()
+	for s, id := range ids {
+		_, asked[s] = a.auth[id]
+		delete(a.auth, id)
+	}
+	a.uiMu.Unlock()
+	for s := range ids {
+		s.mu.Lock()
+		facts := s.signInLocked()
+		facts.Asked = asked[s]
+		if !facts.Asked && !facts.SignIn && !facts.AuthWait {
+			s.mu.Unlock()
 			continue
 		}
-		a.uiMu.Lock()
-		delete(a.auth, id)
-		a.agentsChanged()
-		a.uiMu.Unlock()
-		a.resume(s)
-		resumed[id] = true
+		if facts.Failed && !facts.AuthWait {
+			s.loadLocked()
+			facts.TurnFailed = s.failedTurn != ""
+		}
+		s.rec.AuthWait, s.rec.SignIn = false, ""
+		s.mu.Unlock()
+		changed = append(changed, s)
+		if runtime.Resumes(facts) {
+			resume = append(resume, s)
+		}
 	}
-	return resumed
+	a.signedIn(agentID)
+	if len(changed) > 0 {
+		a.agentsChanged()
+	}
+	return changed, resume
+}
+
+func (s *session) signInFacts(agentID string) (string, runtime.Session) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if agentByID(s.rec.Agent).ID() != agentID {
+		return "", runtime.Session{}
+	}
+	return s.rec.ID, s.signInLocked()
+}
+
+func (s *session) signInLocked() runtime.Session {
+	return runtime.Session{
+		SignIn:   s.rec.SignIn != "",
+		AuthWait: s.rec.AuthWait,
+		Failed:   s.rec.Status == statusError && !s.running,
+		Running:  s.rec.Status == statusRunning,
+		Night:    s.rec.Night != "",
+		Closed:   s.rec.Status == statusClosed || s.deleted,
+	}
 }
 
 func (a *app) needsAuth(sid string, p *agentProc) error {
@@ -208,21 +254,7 @@ func (a *app) runBrowserSignIn(ctx context.Context, cancel context.CancelFunc, r
 		a.kickAll()
 		return
 	}
-	resumed := a.continueSignedIn(rec.Agent)
-	for _, s := range a.allSessions() {
-		r := s.snapshot()
-		if r.Agent != rec.Agent || resumed[r.ID] {
-			continue
-		}
-		a.uiMu.Lock()
-		_, waits := a.auth[r.ID]
-		delete(a.auth, r.ID)
-		a.agentsChanged()
-		a.uiMu.Unlock()
-		if waits || r.SignIn != "" {
-			a.resume(s)
-		}
-	}
+	a.loginWorks(agentOf(rec).ID())
 	a.kickAll()
 }
 
@@ -311,9 +343,9 @@ func (a *app) signInExited(ctx context.Context, ev pluginsdk.Event) {
 		return
 	}
 	a.removeTerminal(ctx, p.ID, false)
+	a.setupChecks.login.Reset()
 	a.setupChecks.recheckSetup()
-	resumed := a.continueSignedIn("")
-	if s := a.session(sid); s != nil && !resumed[sid] {
+	if s := a.session(sid); s != nil {
 		a.resume(s)
 	}
 }

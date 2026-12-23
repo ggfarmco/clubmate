@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"clubmate/pkg/cmdid"
@@ -21,6 +20,8 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent/claude"
 	"clubmate/plugins/agents/agent/npm"
+	"clubmate/plugins/agents/internal/runtime"
+	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -35,6 +36,9 @@ const (
 	setupEnv     = "CLUBMATE_AGENTS_SETUP"
 	setupFixEnv  = "CLUBMATE_AGENTS_SETUP_FIX"
 	setupFixKey  = "setup/fixes"
+	loginCLIEnv  = "CLUBMATE_AGENTS_LOGIN_CLI"
+	loginEnv     = "CLUBMATE_AGENTS_LOGIN_EVERY"
+	loginEvery   = time.Minute
 	retryFile    = "claude-acp.retry"
 	retryFirst   = time.Minute
 	retryMax     = 6 * time.Hour
@@ -82,6 +86,8 @@ type setupChecksCore interface {
 	installingFor(agentID string) func(bool)
 	kickAll()
 	userWord(cmd pluginsdk.CommandRun) bool
+	signInWaits(agentID string) bool
+	loginWorks(agentID string)
 }
 
 type setupChecks struct {
@@ -89,6 +95,7 @@ type setupChecks struct {
 	stateDir string
 	host     *pluginsdk.Host
 	setup    setupCheck
+	login    *runtime.LoginWatch
 }
 
 type setupFound struct {
@@ -111,13 +118,14 @@ type setupState struct {
 	Title  string     `json:"title,omitempty"`
 	Detail string     `json:"detail,omitempty"`
 	path   string
+	cli    []string
 }
 
 type setupProbe struct {
 	node    func(ctx context.Context) (path, version string)
 	brew    func() string
 	install func(ctx context.Context, node string) (string, error)
-	login   func(ctx context.Context, node, script string) (in, known bool)
+	login   func(ctx context.Context, cli []string) runtime.Login
 	git     func(ctx context.Context) (string, bool)
 }
 
@@ -143,9 +151,10 @@ func (p setupProbe) run(ctx context.Context) setupState {
 		return p.nodeState(setupNodeOld, st)
 	}
 	if script, err := p.install(ctx, node); err == nil {
-		if in, known := p.login(ctx, node, script); known && !in {
+		st.cli = []string{node, script, "--cli"}
+		if login := p.login(ctx, st.cli); login.Known && !login.In {
 			st.State, st.Title = setupSignedOut, signInRow
-			st.Fix = &setupFix{Label: signInAction, Run: "claude auth login", argv: []string{node, script, "--cli", "auth", "login"}, tab: signInTab}
+			st.Fix = &setupFix{Label: signInAction, Run: "claude auth login", argv: append(slices.Clip(st.cli), "auth", "login"), tab: signInTab}
 			return st
 		}
 	} else if !errors.Is(err, errInstallWait) {
@@ -273,7 +282,7 @@ func realSetupProbe(stateDir string, installing func(bool)) *setupProbe {
 			defer cancel()
 			return claude.Install(ictx, stateDir, npm.WithPathDir(claude.Env(agentEnv("")), filepath.Dir(node)), note)
 		}),
-		login: loginStatus,
+		login: func(ctx context.Context, cli []string) runtime.Login { return loginCLI(cli).Status(ctx) },
 		git:   gitVersion,
 	}
 }
@@ -313,26 +322,26 @@ func findBrew() string {
 	return ""
 }
 
-func loginStatus(ctx context.Context, node, script string) (bool, bool) {
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, node, script, "--cli", "auth", "status", "--json")
-	cmd.Env = npm.WithPathDir(claude.Env(agentEnv("")), filepath.Dir(node))
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = loginWaitDelay
-	out, _ := cmd.Output()
-	return parseLogin(out)
+func loginCLI(argv []string) runtime.CLI {
+	return runtime.CLI{Argv: argv, Env: npm.WithPathDir(claude.Env(agentEnv("")), filepath.Dir(argv[0]))}
 }
 
-func parseLogin(out []byte) (bool, bool) {
-	var status struct {
-		LoggedIn *bool `json:"loggedIn"`
+func watchedCLI(argv []string) runtime.CLI {
+	if own := os.Getenv(loginCLIEnv); own != "" {
+		return loginCLI([]string{own})
 	}
-	if json.Unmarshal(out, &status) != nil || status.LoggedIn == nil {
-		return false, false
+	if len(argv) == 0 || claudecli.Offline() {
+		return runtime.CLI{}
 	}
-	return *status.LoggedIn, true
+	return loginCLI(argv)
+}
+
+func (sc *setupChecks) SignInWaits() bool {
+	return sc.core.signInWaits(claude.ID)
+}
+
+func (sc *setupChecks) LoginWorks() {
+	sc.core.loginWorks(claude.ID)
 }
 
 func gitVersion(ctx context.Context) (string, bool) {
@@ -397,6 +406,7 @@ func (sc *setupChecks) recheckSetup() {
 			c.again = false
 			c.running = again
 			c.mu.Unlock()
+			sc.login.Use(watchedCLI(st.cli))
 			if changed {
 				sc.setupChanged(st)
 			}
@@ -537,6 +547,7 @@ func (sc *setupChecks) setupFixExited(ev pluginsdk.Event) {
 	sc.setup.mu.Unlock()
 	if ours {
 		sc.storeSetupFixes(context.Background())
+		sc.login.Reset()
 		sc.recheckSetup()
 	}
 }

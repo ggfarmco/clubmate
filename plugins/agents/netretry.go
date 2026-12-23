@@ -58,7 +58,7 @@ func (a *app) continuesAfter(s *session, err error, stopped bool, limit limitPla
 		return false
 	}
 	rec := s.snapshot()
-	if limit.wait != nil || rec.AuthWait {
+	if limit.wait != nil || needsSignIn(err) && rec.Night == "" {
 		return true
 	}
 	f, ok := classifyFailure(err)

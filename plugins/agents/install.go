@@ -26,7 +26,6 @@ const (
 	agentClaude     = claude.ID
 	agentQwen       = "qwen"
 	probeTimeout    = 15 * time.Second
-	loginWaitDelay  = time.Second
 	mcpName         = "clubmate"
 	agentSessionEnv = "CLUBMATE_AGENT_SESSION"
 )

@@ -453,6 +453,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		fmt.Fprintln(os.Stderr, "agents: load setup fixes:", err)
 	}
 	a.setupChecks.recheckSetup()
+	go a.setupChecks.login.Run(a.quit, envDelay(loginEnv, loginEvery))
 	a.resumeClones()
 	go a.landingAtStart()
 	go a.readAsksAgain()

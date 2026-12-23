@@ -78,7 +78,6 @@ func (s *session) endCycleLocked() {
 	if s.timed != nil {
 		s.timed()
 	}
-	s.cycleSignedIn = s.cycleAuth == ""
 	if s.dropping > 0 {
 		s.followOwed = true
 	} else {
@@ -278,11 +277,4 @@ func (a *app) settleBackground(s *session) {
 	}
 	a.finishTurn(s)
 	a.retryAfterCycle(s)
-	s.mu.Lock()
-	signedIn := s.cycleSignedIn
-	s.cycleSignedIn = false
-	s.mu.Unlock()
-	if signedIn {
-		a.continueSignedIn(s.snapshot().Agent)
-	}
 }

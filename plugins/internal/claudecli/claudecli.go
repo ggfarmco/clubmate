@@ -28,8 +28,12 @@ const (
 
 var ErrMissing = errors.New("claude CLI not found")
 
+func Offline() bool {
+	return os.Getenv(testModeEnv) == "1" && os.Getenv(testClaudeEnv) != "1" && pluginsdk.Flavor() != "release"
+}
+
 func Find() (string, error) {
-	if os.Getenv(testModeEnv) == "1" && os.Getenv(testClaudeEnv) != "1" && pluginsdk.Flavor() != "release" {
+	if Offline() {
 		return "", ErrMissing
 	}
 	if path, err := exec.LookPath("claude"); err == nil {
@@ -47,9 +51,9 @@ func Find() (string, error) {
 	return "", ErrMissing
 }
 
-func Command(ctx context.Context, claude, model, system string, extra ...string) *exec.Cmd {
-	args := append([]string{"-p", "--model", model, "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", system}, extra...)
-	cmd := exec.CommandContext(ctx, claude, args...)
+func Command(ctx context.Context, cli []string, model, system string, extra ...string) *exec.Cmd {
+	args := slices.Concat(cli[1:], []string{"-p", "--model", model, "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", system}, extra)
+	cmd := exec.CommandContext(ctx, cli[0], args...)
 	cmd.Dir = workDir()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
@@ -73,7 +77,7 @@ func Ask(ctx context.Context, model, system, input string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cmd := Command(ctx, claude, model, system, "--output-format", "text")
+	cmd := Command(ctx, []string{claude}, model, system, "--output-format", "text")
 	cmd.Stdin = strings.NewReader(input)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
