@@ -366,7 +366,7 @@ func (a *app) answerClosed(ctx context.Context, s *session, picks openPicks, not
 		if _, err := os.Stat(root); err != nil {
 			root = ""
 		}
-		res, err := a.newSession(ctx, a.host, rec.Workspace, "", newArgs{Prompt: picks.doText(note), Worktree: root})
+		res, err := a.newSession(ctx, a.host, rec.Workspace, "", newArgs{Prompt: picks.doText(note), Worktree: root, byUser: true})
 		if err != nil {
 			return nil, err
 		}

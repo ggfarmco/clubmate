@@ -14,6 +14,7 @@ import (
 type Deps struct {
 	Host       *pluginsdk.Host
 	StateDir   string
+	Ask        func(ctx context.Context, system, input string) (string, error)
 	Sessions   func(ctx context.Context, workspace string) ([]agentsapi.Session, error)
 	Needs      func(ctx context.Context, workspace string, needs []agentsapi.RunNeed)
 	ShowRun    func(ctx context.Context, workspace, run string) error
@@ -37,6 +38,9 @@ type Engine struct {
 func New(d Deps) *Engine {
 	a := newApp()
 	a.host, a.stateDir, a.sessions, a.needs, a.pruneAfter = d.Host, d.StateDir, d.Sessions, d.Needs, d.PruneAfter
+	if d.Ask != nil {
+		a.summarize = d.Ask
+	}
 	if d.ShowRun != nil {
 		a.showRun = d.ShowRun
 	}

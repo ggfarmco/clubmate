@@ -107,6 +107,17 @@ The user, after round 3: "еще бы тут в списке можно было
 
 Not drawn: the vendor marks themselves. The designer would not draw the Anthropic, OpenAI or Google marks; the boards show a hatched slot sized for the official file. The build drops in the files from the brand kits. Fill-ins: Gemini CLI, OpenCode, the extra registry agent, the short names `6as`, `62sol`.
 
+## Ruling of 23 Dec 2026: agents in Settings, a start without Claude
+
+Card #43 of the Factory board; the user approved the frames. It replaces "Claude is always the default agent" and the Claude Code section of Settings › Agents.
+
+1. Settings › Agents starts with "New sessions start with": one radio row per agent, its state in one line, at most one repair button at the right. No "Not connected", no "Connect Claude Code": Clubmate's own sessions never needed it.
+2. The marked agent starts by ⌘N, + and from the phone. Cron jobs, triggers, graph nodes, gate reviews and Voice mode stay with Claude, and their forms show it.
+3. A new user picks on the first screen: "Start with Claude or Codex". Codex starts with no Claude login. Mac, iPhone and iPad show the same screens.
+4. ⌘N with Codex in a repo with Tool call gates opens a page that says why and offers Claude there.
+
+How the build differs from the frames: Cancel on that page has no ⎋ (the app keeps ⎋ for itself); the note of a session that installs its agent names the account in full ("with a ChatGPT account"); the phone says "your Mac" where the frame has the name of the Mac; the phone has no Node and git buttons.
+
 ## Deviations and checks (agent's notes)
 
 - **⌃⌘N is free**: no `ctrl+cmd+n` in `client/ClubmateKit/Sources/ClubmateKit/Shortcuts.swift` or `docs/shortcuts.md` (29 Nov). The designer's fallback ⇧⌘N is taken (New Home Terminal): do not use it.

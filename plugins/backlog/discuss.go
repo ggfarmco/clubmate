@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -84,6 +85,11 @@ func (b *backlog) discussCmd(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
+	if cmd.Caller == "" {
+		if named := b.withAgent(ctx, ws, opts); talkAgent(named.Agent) {
+			opts = named
+		}
+	}
 	run := opts.agentsNewArgs(&t)
 	run["prompt"] = discussPrompt(t, linked, opts.Prompt)
 	run["discuss"] = map[string]any{"task": t.ID, "title": t.Title}
@@ -98,7 +104,7 @@ func (b *backlog) discussCmd(ctx context.Context, cmd pluginsdk.CommandRun, args
 		return nil, errNoSession
 	}
 	b.live.invalidate(ws)
-	agent := b.catalog(ctx, ws).Agent(opts.Agent).Label
+	agent := b.catalog(ctx, ws).Agent(cmp.Or(opts.Agent, agentClaude)).Label
 	t, cursor, err := b.change(ctx, ws, t.ID, "", kindUpdated, "", func(t *Task) error {
 		if err := discussable(t); err != nil {
 			return err

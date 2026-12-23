@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -270,7 +271,7 @@ func worktreesView(d pickerData, st pickerState) sdui.Node {
 func pickerFooter(key string, e catalogEntry, reason, use, useLabel, gitErr string, startable bool) sdui.Node {
 	word := e.Word
 	field := sdui.WithCursorOf(sdui.WithVariant(sdui.WithAction(sdui.Button(pickerField+key, e.Label, "chevron.down"), actPickAgent), sdui.VariantSecondary), pickerList)
-	field = withDetail(field, word, e.Blocked == "" && e.State == catalogFailed)
+	field = withDetail(field, word, e.Blocked == "" && e.State == string(runtime.StateSignInFailed))
 	start := sdui.WithCursorOf(sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(pickerStartID+key, pickerStartLabel, ""), actPickStart), sdui.VariantPrimary), "return"), pickerList)
 	if !startable {
 		start = sdui.WithDisabled(start)
@@ -360,7 +361,7 @@ func (a *app) pickerAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	case actNewWith:
 		switch {
 		case v.Open == nil:
-			return a.startIn(ctx, ws, newArgs{})
+			return a.startIn(ctx, ws, newArgs{byUser: ev.ByUser(pluginsdk.ViaRemote), via: ev.Via})
 		case *v.Open:
 			a.openPicker(ws, a.selectedWorktree(ctx, ws))
 		default:
@@ -461,7 +462,10 @@ func (a *app) startIn(ctx context.Context, ws string, args newArgs) error {
 	args.atSelected = args.Worktree == "" && args.root == ""
 	res, err := a.newSession(ctx, a.host, ws, "", args)
 	if err != nil {
-		return err
+		if err := a.refuseStart(ctx, ws, args, err); err != nil {
+			return err
+		}
+		return errStartKept
 	}
 	if err := a.selectSession(ctx, ws, res.Session); err != nil {
 		return err

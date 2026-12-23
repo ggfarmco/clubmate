@@ -16,11 +16,6 @@ struct SettingsNativeFacts {
         code(&state)
         text(&state)
         Self.phone(app.remoteDevices, &state)
-        state.captions[.claudeHooks] = "Merge into ~/.claude/settings.json; needs the “\(ClaudeCodeSettings.tool)” command and jq."
-        if case .other(let command) = app.claude.phase {
-            state.captions[.claudeConnection] = "\(app.claude.serverName) runs \(command.isEmpty ? "another command" : command)."
-        }
-        if app.claude.phase == .missing { state.hidden.formUnion([.claudeConnection, .claudeHooks]) }
         return state
     }
 

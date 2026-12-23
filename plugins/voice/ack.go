@@ -25,10 +25,6 @@ type ackMark struct {
 	key  string
 }
 
-func startAcker() cleaner {
-	return startStreamCleaner(ackPrompt, "request")
-}
-
 type ackJob struct {
 	done chan struct{}
 	text string

@@ -273,12 +273,18 @@ type newArgs struct {
 	Card            *agentsapi.Card      `json:"card"`
 	Handoff         string               `json:"handoff"`
 	Discuss         *discussArgs         `json:"discuss"`
+	UserStart       bool                 `json:"userStart"`
 	review          *reviewSent
 	via             string
 	root            string
 	atSelected      bool
+	byUser          bool
 	gate            *gateFor
 	startedBy       string
+}
+
+func (n newArgs) tuned() bool {
+	return n.Model != "" || n.Effort != "" || n.Mode != "" || n.FirstMode != ""
 }
 
 type newResult struct {
@@ -481,10 +487,17 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 		return nil, errKindSize
 	}
 	args.via = cmd.Via
+	args.byUser = cmd.ByUser(pluginsdk.ViaRemote) || args.UserStart && !cmd.Agent && cmd.Caller == ""
 	args.atSelected = args.Worktree == "" && !restricted && args.Run == "" && !args.Background && cmd.Via == "" && a.userWord(cmd)
 	res, err := a.newSession(ctx, a.host, cmd.WorkspaceID, origin(cmd), args)
 	if err != nil {
-		return nil, err
+		if args.Session == "" {
+			return nil, err
+		}
+		if err := a.refuseStart(ctx, cmd.WorkspaceID, args, err); err != nil {
+			return nil, err
+		}
+		return keptReply{Kept: true, Page: startPage}, nil
 	}
 	selected := res.parent == "" && args.Run == "" && args.Card == nil && !restricted && !fromAway(cmd) && !args.Background
 	if selected {

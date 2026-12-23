@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,29 +18,26 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
+	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent/claude"
 	"clubmate/plugins/agents/agent/npm"
+	"clubmate/plugins/agents/internal/procgroups"
 	"clubmate/plugins/agents/internal/runtime"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/claudecli"
+	"clubmate/plugins/internal/coalesce"
+	"clubmate/plugins/internal/environ"
 )
 
 const (
-	setupChecking    = "checking"
-	setupOK          = "ok"
-	setupNodeMissing = "node_missing"
-	setupNodeOld     = "node_old"
-	setupSignedOut   = "signed_out"
-	setupGitMissing  = "git_missing"
-
-	setupTopic   = "agents.setup.changed"
 	setupEnv     = "CLUBMATE_AGENTS_SETUP"
 	setupFixEnv  = "CLUBMATE_AGENTS_SETUP_FIX"
 	setupFixKey  = "setup/fixes"
 	loginCLIEnv  = "CLUBMATE_AGENTS_LOGIN_CLI"
 	loginEnv     = "CLUBMATE_AGENTS_LOGIN_EVERY"
 	loginEvery   = time.Minute
-	retryFile    = "claude-acp.retry"
+	retrySuffix  = "-acp.retry"
 	retryFirst   = time.Minute
 	retryMax     = 6 * time.Hour
 	actSetupFix  = "setupFix"
@@ -50,27 +48,15 @@ const (
 	xcodeSelect  = "/usr/bin/xcode-select"
 	systemGit    = "/usr/bin/git"
 
-	nodeTitle      = "Node 22+ is required to run Claude"
+	nodeTitle      = "Agents need Node 22 or later"
 	nodeNotFound   = "Node not found"
-	nodeNeedText   = "Claude runs through claude-agent-acp, which needs Node 22 or later."
 	nodeAction     = "Install Node…"
-	nodeBrewHint   = "Runs brew install node@22 in a terminal tab. Checked again when it finishes."
-	nodeURLHint    = "Opens nodejs.org. Checked again when you come back."
-	signInRow      = "Sign in to Claude to start agents"
-	signInEmpty    = "Sign in to Claude"
-	signInText     = "Clubmate runs Claude Code on this Mac with your Claude login. This Mac isn't signed in yet."
+	signInTitleRow = "Sign in to Claude"
 	signInAction   = "Sign in…"
-	signInHint     = "Opens Claude's sign-in in your browser. Checked again when you come back."
 	gitTitle       = "git is needed for worktrees and checkpoints"
 	gitDetail      = "git not found"
-	gitText        = "Agents still run, but turns aren't checkpointed and the wiki stays off."
 	gitAction      = "Install…"
-	gitHint        = "Installs the Xcode Command Line Tools (xcode-select --install)."
-	checkingText   = "Getting Claude ready…"
-	firstRunTitle  = "Start your first agent"
-	firstRunText   = "Each agent can work in its own worktree, and every turn saves a git checkpoint you can go back to."
 	installNodeTab = "Install Node"
-	signInTab      = "Sign in to Claude"
 	installGitTab  = "Install git"
 )
 
@@ -83,8 +69,9 @@ var (
 )
 
 type setupChecksCore interface {
-	installingFor(agentID string) func(bool)
-	kickAll()
+	agentsMoved()
+	picked(agentID string) bool
+	choiceOpen() bool
 	userWord(cmd pluginsdk.CommandRun) bool
 	signInWaits(agentID string) bool
 	loginWorks(agentID string)
@@ -94,7 +81,11 @@ type setupChecks struct {
 	core     setupChecksCore
 	stateDir string
 	host     *pluginsdk.Host
+	groups   *procgroups.Groups
 	setup    setupCheck
+	runs     coalesce.Keyed
+	work     runtime.Work
+	claude   claudecli.Finder
 	login    *runtime.LoginWatch
 }
 
@@ -112,13 +103,24 @@ type setupFix struct {
 }
 
 type setupState struct {
-	State  string     `json:"state"`
-	Found  setupFound `json:"found"`
-	Fix    *setupFix  `json:"fix,omitempty"`
-	Title  string     `json:"title,omitempty"`
-	Detail string     `json:"detail,omitempty"`
-	path   string
-	cli    []string
+	checked    bool
+	node       string
+	nodePath   string
+	found      setupFound
+	nodeFix    *setupFix
+	gitMissing bool
+	gitFix     *setupFix
+	login      runtime.Login
+	cli        []string
+}
+
+type setupView struct {
+	State  string                `json:"state"`
+	Found  setupFound            `json:"found"`
+	Fix    *setupFix             `json:"fix,omitempty"`
+	Title  string                `json:"title,omitempty"`
+	Detail string                `json:"detail,omitempty"`
+	Claude agentsapi.SetupClaude `json:"claude"`
 }
 
 type setupProbe struct {
@@ -133,76 +135,91 @@ type setupCheck struct {
 	mu      sync.Mutex
 	storeMu sync.Mutex
 	state   setupState
-	running bool
-	again   bool
+	sent    setupView
 	fixes   map[string]bool
 	probe   *setupProbe
 }
 
 func (p setupProbe) run(ctx context.Context) setupState {
-	var st setupState
+	st := setupState{checked: true}
 	node, version := p.node(ctx)
-	st.Found.Node = version
+	st.nodePath, st.found.Node = node, version
 	switch {
 	case node == "":
-		return p.nodeState(setupNodeMissing, st)
+		st.node = runtime.SetupNodeMissing
 	case npm.Major(version) < claude.MinNode:
-		st.path = node
-		return p.nodeState(setupNodeOld, st)
+		st.node = runtime.SetupNodeOld
+	default:
+		st.cli, st.login = p.claude(ctx, node)
 	}
-	if script, err := p.install(ctx, node); err == nil {
-		st.cli = []string{node, script, "--cli"}
-		if login := p.login(ctx, st.cli); login.Known && !login.In {
-			st.State, st.Title = setupSignedOut, signInRow
-			st.Fix = &setupFix{Label: signInAction, Run: "claude auth login", argv: append(slices.Clip(st.cli), "auth", "login"), tab: signInTab}
-			return st
-		}
-	} else if !errors.Is(err, errInstallWait) {
-		fmt.Fprintln(os.Stderr, "agents: preinstall:", err)
+	if st.node != "" {
+		st.nodeFix = p.installNode()
 	}
 	git, ok := p.git(ctx)
-	st.Found.Git = git
+	st.found.Git = git
 	if !ok {
-		st.State, st.Title, st.Detail = setupGitMissing, gitTitle, gitDetail
-		st.Fix = &setupFix{Label: gitAction, Run: "xcode-select --install", argv: []string{xcodeSelect, "--install"}, tab: installGitTab}
-		return st
+		st.gitMissing, st.gitFix = true, installGit([]string{xcodeSelect, "--install"})
 	}
-	st.State = setupOK
 	return st
 }
 
-func (p setupProbe) nodeState(state string, st setupState) setupState {
-	st.State, st.Title, st.Detail = state, nodeTitle, nodeNotFound
-	if state == setupNodeOld {
-		st.Detail = "found " + shortVersion(st.Found.Node)
+func (p setupProbe) claude(ctx context.Context, node string) ([]string, runtime.Login) {
+	script, err := p.install(ctx, node)
+	if err != nil {
+		if !errors.Is(err, errInstallWait) {
+			fmt.Fprintln(os.Stderr, "agents: preinstall:", err)
+		}
+		return nil, runtime.Login{}
 	}
+	cli := []string{node, script, "--cli"}
+	return cli, p.login(ctx, cli)
+}
+
+func (p setupProbe) installNode() *setupFix {
 	if brew := p.brew(); brew != "" {
-		st.Fix = &setupFix{Label: nodeAction, Run: "brew install " + nodeFormula, argv: []string{brew, "install", nodeFormula}, tab: installNodeTab}
-	} else {
-		st.Fix = &setupFix{Label: nodeAction, URL: nodeURL}
+		return &setupFix{Label: nodeAction, Run: "brew install " + nodeFormula, argv: []string{brew, "install", nodeFormula}, tab: installNodeTab}
 	}
-	return st
+	return &setupFix{Label: nodeAction, URL: nodeURL}
+}
+
+func installGit(argv []string) *setupFix {
+	return &setupFix{Label: gitAction, Run: "xcode-select --install", argv: argv, tab: installGitTab}
+}
+
+func (st setupState) view(state string, claudeCLI agentsapi.SetupClaude) setupView {
+	v := setupView{State: state, Found: st.found, Claude: claudeCLI}
+	switch state {
+	case runtime.SetupNodeMissing, runtime.SetupNodeOld:
+		v.Title, v.Detail, v.Fix = nodeTitle, nodeNotFound, st.nodeFix
+		if state == runtime.SetupNodeOld {
+			v.Detail = "found " + shortVersion(st.found.Node)
+		}
+	case runtime.SetupSignedOut:
+		v.Title, v.Fix = signInTitleRow, &setupFix{Label: signInAction, Run: "claude auth login"}
+	case runtime.SetupGitMissing:
+		v.Title, v.Detail, v.Fix = gitTitle, gitDetail, st.gitFix
+	}
+	return v
+}
+
+func (st setupState) signedOut() bool {
+	return st.login.Known && !st.login.In
 }
 
 func forcedSetup(p setupProbe, state string) setupState {
-	st := setupState{State: state, Found: setupFound{Node: "22.11.0", Git: "2.47.1"}}
+	st := setupState{checked: state != runtime.SetupChecking, found: setupFound{Node: "22.11.0", Git: "2.47.1"}, login: runtime.Login{Known: true, In: true}}
 	switch state {
-	case setupNodeMissing:
-		st.Found = setupFound{}
-		st = p.nodeState(state, st)
-	case setupNodeOld:
-		st.Found.Node, st.path = "18.19.0", "/usr/local/bin/node"
-		st = p.nodeState(state, st)
-	case setupSignedOut:
-		st.Title = signInRow
-		st.Fix = &setupFix{Label: signInAction, Run: "claude auth login", tab: signInTab}
-	case setupGitMissing:
-		st.Found.Git = ""
-		st.Title, st.Detail = gitTitle, gitDetail
-		st.Fix = &setupFix{Label: gitAction, Run: "xcode-select --install", tab: installGitTab}
+	case runtime.SetupNodeMissing:
+		st.node, st.found, st.nodeFix = state, setupFound{}, p.installNode()
+	case runtime.SetupNodeOld:
+		st.node, st.found.Node, st.nodePath, st.nodeFix = state, "18.19.0", "/usr/local/bin/node", p.installNode()
+	case runtime.SetupSignedOut:
+		st.login, st.cli = runtime.Login{Known: true}, forcedFixArgv()
+	case runtime.SetupGitMissing:
+		st.gitMissing, st.found.Git, st.gitFix = true, "", installGit(forcedFixArgv())
 	}
-	if st.Fix != nil && st.Fix.URL == "" {
-		st.Fix.argv = forcedFixArgv()
+	if st.nodeFix != nil && st.nodeFix.URL == "" {
+		st.nodeFix.argv = forcedFixArgv()
 	}
 	return st
 }
@@ -227,8 +244,9 @@ func forcedState() string {
 }
 
 type installRetry struct {
-	At    time.Time     `json:"at"`
-	Delay time.Duration `json:"delay"`
+	At     time.Time     `json:"at"`
+	Delay  time.Duration `json:"delay"`
+	Reason string        `json:"reason,omitempty"`
 }
 
 type installBackoff struct {
@@ -244,62 +262,65 @@ func (b installBackoff) load() installRetry {
 	return r
 }
 
-func (b installBackoff) guard(install func(ctx context.Context, node string, banner bool) (string, error)) func(context.Context, string) (string, error) {
-	return func(ctx context.Context, node string) (string, error) {
-		r := b.load()
-		if b.now().Before(r.At) {
-			return "", errInstallWait
-		}
-		script, err := install(ctx, node, r.Delay == 0)
-		if err != nil {
-			delay := min(max(r.Delay*4, retryFirst), retryMax)
-			if data, merr := json.Marshal(installRetry{At: b.now().Add(delay), Delay: delay}); merr == nil {
-				if werr := os.WriteFile(b.path, data, 0o600); werr != nil {
-					fmt.Fprintln(os.Stderr, "agents: store install retry:", werr)
-				}
-			}
-			return "", err
-		}
-		if r.Delay != 0 {
-			if rerr := os.Remove(b.path); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
-				fmt.Fprintln(os.Stderr, "agents: clear install retry:", rerr)
-			}
-		}
-		return script, nil
+func (b installBackoff) fail(reason string) {
+	delay := min(max(b.load().Delay*4, retryFirst), retryMax)
+	data, err := json.Marshal(installRetry{At: b.now().Add(delay), Delay: delay, Reason: reason})
+	if err == nil {
+		err = files.Save(b.path, data)
+	}
+	logError("store install retry", err)
+}
+
+func (b installBackoff) clear() {
+	if err := os.Remove(b.path); !errors.Is(err, os.ErrNotExist) {
+		logError("clear install retry", err)
 	}
 }
 
-func realSetupProbe(stateDir string, installing func(bool)) *setupProbe {
+func (sc *setupChecks) backoff(agentID string) installBackoff {
+	return installBackoff{path: filepath.Join(sc.stateDir, agentID+retrySuffix), now: time.Now}
+}
+
+func (sc *setupChecks) realProbe() *setupProbe {
 	return &setupProbe{
-		node: lookupNode,
-		brew: findBrew,
-		install: installBackoff{path: filepath.Join(stateDir, retryFile), now: time.Now}.guard(func(ctx context.Context, node string, banner bool) (string, error) {
-			note := installing
-			if !banner {
-				note = func(bool) {}
-			}
-			ictx, cancel := context.WithTimeout(ctx, npm.InstallTimeout)
-			defer cancel()
-			return claude.Install(ictx, stateDir, npm.WithPathDir(claude.Env(agentEnv("")), filepath.Dir(node)), note)
-		}),
-		login: func(ctx context.Context, cli []string) runtime.Login { return loginCLI(cli).Status(ctx) },
-		git:   gitVersion,
+		node:    lookupNode,
+		brew:    findBrew,
+		install: sc.preinstall,
+		login:   func(ctx context.Context, cli []string) runtime.Login { return loginCLI(cli).Status(ctx) },
+		git:     gitVersion,
 	}
+}
+
+func (sc *setupChecks) preinstall(ctx context.Context, node string) (string, error) {
+	b := sc.backoff(claude.ID)
+	r := b.load()
+	if b.now().Before(r.At) {
+		return "", errInstallWait
+	}
+	note := func(bool) {}
+	if r.Delay == 0 {
+		note = sc.installingFor(claude.ID)
+	}
+	ictx, cancel := context.WithTimeout(ctx, npm.InstallTimeout)
+	defer cancel()
+	script, err := claude.Install(ictx, sc.stateDir, environ.WithPathDir(claude.Env(agentEnv("")), filepath.Dir(node)), note)
+	sc.installEnded(claude.ID, err)
+	return script, err
 }
 
 func (sc *setupChecks) runSetupProbe(ctx context.Context) setupState {
 	p := sc.setup.probe
 	if p == nil {
-		p = realSetupProbe(sc.stateDir, sc.core.installingFor(claude.ID))
+		p = sc.realProbe()
 	}
 	if forced := forcedState(); forced != "" {
 		return forcedSetup(*p, forced)
 	}
 	if os.Getenv(commandEnv) != "" {
 		git, ok := p.git(ctx)
-		st := setupState{State: setupOK, Found: setupFound{Git: git}}
+		st := setupState{checked: true, found: setupFound{Git: git}}
 		if !ok {
-			return forcedSetup(*p, setupGitMissing)
+			st.gitMissing, st.gitFix = true, installGit(forcedFixArgv())
 		}
 		return st
 	}
@@ -323,21 +344,11 @@ func findBrew() string {
 }
 
 func loginCLI(argv []string) runtime.CLI {
-	return runtime.CLI{Argv: argv, Env: npm.WithPathDir(claude.Env(agentEnv("")), filepath.Dir(argv[0]))}
-}
-
-func watchedCLI(argv []string) runtime.CLI {
-	if own := os.Getenv(loginCLIEnv); own != "" {
-		return loginCLI([]string{own})
-	}
-	if len(argv) == 0 || claudecli.Offline() {
-		return runtime.CLI{}
-	}
-	return loginCLI(argv)
+	return runtime.CLI{Argv: argv, Env: environ.WithPathDir(claude.Env(agentEnv("")), filepath.Dir(argv[0]))}
 }
 
 func (sc *setupChecks) SignInWaits() bool {
-	return sc.core.signInWaits(claude.ID)
+	return sc.core.signInWaits(claude.ID) || sc.setupState().signedOut() && sc.core.picked(claude.ID)
 }
 
 func (sc *setupChecks) LoginWorks() {
@@ -380,61 +391,78 @@ func shortVersion(v string) string {
 func (sc *setupChecks) setupState() setupState {
 	sc.setup.mu.Lock()
 	defer sc.setup.mu.Unlock()
-	if sc.setup.state.State == "" {
-		return setupState{State: setupChecking}
-	}
 	return sc.setup.state
 }
 
-func (sc *setupChecks) recheckSetup() {
-	c := &sc.setup
-	c.mu.Lock()
-	if c.running {
-		c.again = true
-		c.mu.Unlock()
-		return
-	}
-	c.running = true
-	c.mu.Unlock()
-	go func() {
-		for {
-			st := sc.runSetupProbe(context.Background())
-			c.mu.Lock()
-			changed := !reflect.DeepEqual(c.state, st)
-			c.state = st
-			again := c.again
-			c.again = false
-			c.running = again
-			c.mu.Unlock()
-			sc.login.Use(watchedCLI(st.cli))
-			if changed {
-				sc.setupChanged(st)
-			}
-			if !again {
-				return
-			}
-		}
-	}()
+func (sc *setupChecks) setupFacts() runtime.SetupFacts {
+	st := sc.setupState()
+	return runtime.SetupFacts{Checked: st.checked, Node: st.node, GitMissing: st.gitMissing, SignedOut: st.signedOut(), Picked: sc.core.picked(claude.ID), ChoiceOpen: sc.core.choiceOpen()}
 }
 
-func (sc *setupChecks) setupChanged(st setupState) {
-	if sc.host != nil {
-		if _, err := sc.host.Publish(context.Background(), setupTopic, st); err != nil {
-			fmt.Fprintln(os.Stderr, "agents: publish setup:", err)
-		}
+func (sc *setupChecks) setupView() setupView {
+	st := sc.setupState()
+	return st.view(sc.setupFacts().State(), sc.claudeCLI(st))
+}
+
+func (sc *setupChecks) claudeCLI(st setupState) agentsapi.SetupClaude {
+	switch {
+	case st.signedOut() || sc.core.signInWaits(claude.ID):
+		return agentsapi.SetupClaude{Blocked: agentsapi.ClaudeSignIn}
+	case st.node != "" || st.checked && len(st.cli) == 0 && sc.work.Facts(claude.ID).InstallFailed != "":
+		return agentsapi.SetupClaude{Blocked: agentsapi.ClaudeOther}
 	}
-	sc.core.kickAll()
+	return agentsapi.SetupClaude{CLI: st.cli}
+}
+
+func (sc *setupChecks) recheckSetup() <-chan struct{} {
+	return sc.runs.Go("probe", func() {
+		st := sc.runSetupProbe(context.Background())
+		sc.setup.mu.Lock()
+		sc.setup.state = st
+		sc.setup.mu.Unlock()
+		sc.login.Use(sc.watchedCLI(st.cli))
+		sc.changed()
+	})
+}
+
+func (sc *setupChecks) changed() {
+	sc.core.agentsMoved()
+	sc.runs.Go("publish", sc.publish)
+}
+
+func (sc *setupChecks) publish() {
+	v := sc.setupView()
+	sc.claude.SetOwn(v.Claude.CLI)
+	sc.setup.mu.Lock()
+	same := reflect.DeepEqual(sc.setup.sent, v)
+	sc.setup.mu.Unlock()
+	if same {
+		return
+	}
+	event := v
+	event.Claude.CLI = nil
+	if _, err := sc.host.Publish(context.Background(), agentsapi.TopicSetup, event); err != nil {
+		fmt.Fprintln(os.Stderr, "agents: publish setup:", err)
+		return
+	}
+	sc.setup.mu.Lock()
+	sc.setup.sent = v
+	sc.setup.mu.Unlock()
 }
 
 type setupArgs struct {
 	Check bool `json:"check"`
 }
 
-func (sc *setupChecks) setupCommand(_ context.Context, _ pluginsdk.CommandRun, args setupArgs) (any, error) {
+func (sc *setupChecks) setupCommand(_ context.Context, cmd pluginsdk.CommandRun, args setupArgs) (any, error) {
 	if args.Check {
 		sc.recheckSetup()
 	}
-	return sc.setupState(), nil
+	v := sc.setupView()
+	if cmd.Via == pluginsdk.ViaRemote {
+		v.Claude.CLI = nil
+	}
+	return v, nil
 }
 
 func (sc *setupChecks) setupFixCommand(ctx context.Context, cmd pluginsdk.CommandRun, _ struct{}) (any, error) {
@@ -445,7 +473,19 @@ func (sc *setupChecks) setupFixCommand(ctx context.Context, cmd pluginsdk.Comman
 }
 
 func (sc *setupChecks) runSetupFix(ctx context.Context, workspaceID string) error {
-	fix := sc.setupState().Fix
+	v := sc.setupView()
+	if v.State == runtime.SetupSignedOut {
+		return sc.signInClaude()
+	}
+	return sc.runFix(ctx, workspaceID, v.Fix)
+}
+
+func (sc *setupChecks) runShownFix(ctx context.Context, workspaceID string) error {
+	st := sc.setupState()
+	return sc.runFix(ctx, workspaceID, cmp.Or(st.nodeFix, st.gitFix))
+}
+
+func (sc *setupChecks) runFix(ctx context.Context, workspaceID string, fix *setupFix) error {
 	if fix == nil {
 		return errNoFixShown
 	}
@@ -547,7 +587,6 @@ func (sc *setupChecks) setupFixExited(ev pluginsdk.Event) {
 	sc.setup.mu.Unlock()
 	if ours {
 		sc.storeSetupFixes(context.Background())
-		sc.login.Reset()
 		sc.recheckSetup()
 	}
 }

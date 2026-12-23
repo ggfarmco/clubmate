@@ -50,6 +50,7 @@ const (
 	AgentsSessionEnv        = "agents.session-env"
 	AgentsSessions          = "agents.sessions"
 	AgentsCallRan           = "agents.call-ran"
+	AgentsSetup             = "agents.setup"
 	AgentsSlotAcquire       = "agents.slot-acquire"
 	AgentsSlots             = "agents.slots"
 	AgentsSpend             = "agents.spend"

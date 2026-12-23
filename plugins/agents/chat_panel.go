@@ -513,7 +513,7 @@ func (a *app) chatAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return a.setChatState(ctx, ev.WorkspaceID, cc.Key, func(e *chatEntry) { e.Session, e.Picking = id, false })
 	}
 	rev := a.panelReview(ev.WorkspaceID, cc)
-	start := newArgs{}
+	start := newArgs{byUser: ev.ByUser(pluginsdk.ViaRemote)}
 	if !cc.wiki() {
 		start.root = cc.Root
 	}

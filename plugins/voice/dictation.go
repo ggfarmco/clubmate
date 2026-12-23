@@ -94,16 +94,12 @@ func plausible(heard, text string) bool {
 	return strings.IndexFunc(text, isWordRune) >= 0 && n <= maxCleanGrow*len([]rune(heard))
 }
 
-func startCleaner(d dictionary) cleaner {
-	return startStreamCleaner(cleanPrompt(d), "")
-}
-
-func startStreamCleaner(prompt, tag string) cleaner {
-	claude, err := claudecli.Find()
+func startStreamCleaner(finder *claudecli.Finder, prompt, tag string) cleaner {
+	claude, err := finder.Find()
 	if err != nil {
 		return &claudeCleaner{err: err}
 	}
-	cmd := claudecli.Command(context.Background(), []string{claude}, claudecli.Haiku, prompt, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+	cmd := claude.Command(context.Background(), claudecli.Haiku, prompt, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
 	c := newClaudeCleaner(cmd)
 	c.tag = tag
 	return c
@@ -164,7 +160,7 @@ func (c *claudeCleaner) Close() {
 		if c.cmd == nil || c.cmd.Process == nil {
 			return
 		}
-		_ = c.cmd.Process.Kill()
+		_ = c.cmd.Cancel()
 		go func() { _ = c.cmd.Wait() }()
 	})
 }

@@ -140,6 +140,13 @@ public final class WorkspaceUI {
         sections.contains { $0.id == AgentsPluginInfo.id && $0.slots.contains(Self.decideLocal) }
     }
 
+    public nonisolated static let startSlot = AgentsPluginInfo.id + ".start"
+
+    public var startScreen: SDUINode? {
+        guard let tree = views[Self.startSlot]?.tree, tree.string("title")?.isEmpty == false else { return nil }
+        return tree
+    }
+
     public func decide(_ on: Bool, request: String? = nil) {
         passRequest = on ? request ?? passRequest : nil
         guard wantsPass != on || request != nil else { return }

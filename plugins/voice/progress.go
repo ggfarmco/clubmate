@@ -37,10 +37,6 @@ type progressState struct {
 	quiet  stopper
 }
 
-func startProgressor() cleaner {
-	return startStreamCleaner(progressPrompt, "message")
-}
-
 func (v *voice) progressEvent(ev json.RawMessage) {
 	var p agentsapi.Progress
 	if err := json.Unmarshal(ev, &p); err != nil {

@@ -61,7 +61,7 @@ func (a *app) sendReviewCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 		a.kick(cmd.WorkspaceID)
 		return editorapi.SendReviewResult{Session: sid}, nil
 	}
-	res, err := a.newSession(ctx, a.host, cmd.WorkspaceID, "", newArgs{Prompt: text, Worktree: args.Worktree, review: sent})
+	res, err := a.newSession(ctx, a.host, cmd.WorkspaceID, "", newArgs{Prompt: text, Worktree: args.Worktree, review: sent, byUser: cmd.Caller == ""})
 	if err != nil {
 		return nil, err
 	}

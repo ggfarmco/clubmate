@@ -81,7 +81,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case "triggers.emit":
 		return a.emit(ctx, cmd)
 	case "triggers.new":
-		return nil, a.askAgent(ctx, cmd.WorkspaceID, "")
+		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.ByUser(pluginsdk.ViaRemote))
 	}
 	defer a.registry.Flush(ctx)
 	switch cmd.ID {

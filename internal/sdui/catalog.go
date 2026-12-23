@@ -450,7 +450,7 @@ var (
 		},
 		"empty": {
 			required: []string{"text"},
-			props:    map[string]propCheck{"text": isString, "title": isString, "icon": isString, "hint": isString, "note": isString, "noteSection": isString, "center": isBool, "loading": isBool},
+			props:    map[string]propCheck{"text": isString, "title": isString, "icon": isString, "hint": isString, "note": isString, "noteTone": oneOf(badgeTones), "noteSection": isString, "center": isBool, "loading": isBool},
 			children: childRule{min: 0, max: 3, only: []string{"button", "flow", "form", "stack"}, once: []string{"button", "flow", "form", "stack"}},
 		},
 

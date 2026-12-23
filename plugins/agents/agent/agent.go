@@ -142,6 +142,17 @@ type ProfileShell interface{ ProfileShell() }
 
 type Installer interface {
 	Installed(stateDir string) bool
+	Install(ctx context.Context, in InstallInput) (Launch, error)
+}
+
+type InstallInput struct {
+	StateDir   string
+	Env        []string
+	Installing func(bool)
+}
+
+type Accounter interface {
+	Account() string
 }
 
 type Sized interface {

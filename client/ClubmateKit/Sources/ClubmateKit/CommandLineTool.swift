@@ -17,6 +17,10 @@ public struct CommandLineTool: Sendable, Equatable {
         target = resources.appending(path: "bin/clubmate").path(percentEncoded: false)
     }
 
+    public static func bundleFlavor() -> String {
+        Bundle.main.object(forInfoDictionaryKey: "ClubmateFlavor") as? String ?? "dev"
+    }
+
     public static func name(flavor: String) -> String {
         flavor == "release" ? "cm" : "cm-dev"
     }

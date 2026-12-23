@@ -16,6 +16,7 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/gitrepo"
@@ -411,13 +412,11 @@ func (a *app) newWorktree(ctx context.Context, workspaceID string, args worktree
 }
 
 func (a *app) startAgent(workspaceID, from string, args newArgs) (agent.Agent, error) {
-	id := args.Agent
-	if id == "" {
-		id = agentClaude
-		if caller, err := a.lookup(workspaceID, from); err == nil {
-			id = caller.snapshot().Agent
-		}
+	start := runtime.Start{Agent: args.Agent, Pick: a.pick(), ByUser: args.byUser && !args.tuned()}
+	if caller, err := a.lookup(workspaceID, from); err == nil {
+		start.Caller = caller.snapshot().Agent
 	}
+	id := start.ID(agentClaude, agent.IDs())
 	ag, ok := agent.Get(id)
 	if !ok {
 		return nil, agent.Unknown(id)
@@ -449,7 +448,9 @@ func serviceAgents() []string {
 }
 
 type toolGatedError struct {
+	agent string
 	label string
+	root  string
 }
 
 func (e toolGatedError) Error() string {
@@ -464,12 +465,16 @@ func (a *app) toolGatesAllow(ctx context.Context, ag agent.Agent, root string) e
 	if err != nil {
 		return err
 	}
+	return a.toolGated(ctx, ag, root, gates)
+}
+
+func (a *app) toolGated(ctx context.Context, ag agent.Agent, root string, gates []gateConfig) error {
 	repos := toolGatedRepos(gates)
-	if len(repos) == 0 {
+	if agent.Can(ag).CallGates || len(repos) == 0 {
 		return nil
 	}
 	if primary := a.folders.PrimaryOf(ctx, root); primary != "" && slices.Contains(repos, primary) {
-		return toolGatedError{label: ag.Label()}
+		return toolGatedError{agent: ag.ID(), label: ag.Label(), root: root}
 	}
 	return nil
 }

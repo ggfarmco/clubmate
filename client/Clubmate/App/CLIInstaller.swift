@@ -9,7 +9,7 @@ enum CLIInstaller {
 
     static func install() {
         guard let resources = Bundle.main.resourceURL else { return }
-        let tool = CommandLineTool(flavor: ClaudeConnector.bundleFlavor(), resources: resources)
+        let tool = CommandLineTool(flavor: CommandLineTool.bundleFlavor(), resources: resources)
         Task {
             switch tool.state() {
             case .installed:

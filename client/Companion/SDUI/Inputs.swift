@@ -116,6 +116,7 @@ struct SDUIButtonLabel: View {
     var fill = false
     var key: String?
     var detail: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var foreground: Color {
         switch variant {
@@ -160,7 +161,7 @@ struct SDUIButtonLabel: View {
                     }
                 } else {
                     Text(loading ?? label)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 }
                 if let key {
                     Text(key)
@@ -173,9 +174,13 @@ struct SDUIButtonLabel: View {
             .padding(.horizontal, background == .clear ? 4 : 18)
             .padding(.vertical, detail == nil ? 0 : 6)
             .frame(maxWidth: fill ? .infinity : nil, minHeight: 44)
-            .background(background, in: .capsule)
-            .contentShape(.capsule)
+            .background(background, in: shape)
+            .contentShape(shape)
         }
+    }
+
+    private var shape: AnyShape {
+        typeSize.isAccessibilitySize ? AnyShape(.rect(cornerRadius: 22)) : AnyShape(.capsule)
     }
 }
 

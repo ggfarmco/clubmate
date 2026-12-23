@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"clubmate/plugins/internal/environ"
 )
 
 const (
@@ -49,6 +51,29 @@ type VersionError struct {
 
 func (e VersionError) Error() string {
 	return fmt.Sprintf("Node %d+ is required to run %s (found %s)", e.Min, e.Label, e.Found)
+}
+
+type InstallError struct {
+	err error
+}
+
+func (e InstallError) Error() string { return e.err.Error() }
+
+func (e InstallError) Unwrap() error { return e.err }
+
+func Setup(ctx context.Context, min int, prefix string, p Package, env []string, installing func(bool)) (argv, runEnv []string, err error) {
+	node, err := Node(ctx, min, p.Label)
+	if err != nil {
+		return nil, nil, err
+	}
+	env = environ.WithPathDir(env, filepath.Dir(node))
+	ctx, cancel := context.WithTimeout(ctx, InstallTimeout)
+	defer cancel()
+	script, err := Install(ctx, prefix, p, env, installing)
+	if err != nil {
+		return nil, nil, err
+	}
+	return []string{node, script}, env, nil
 }
 
 func Node(ctx context.Context, min int, label string) (string, error) {
@@ -126,7 +151,7 @@ func Install(ctx context.Context, prefix string, p Package, env []string, instal
 		err := reinstall(ctx, prefix, p, env)
 		installing(false)
 		if err != nil {
-			return "", err
+			return "", InstallError{err: err}
 		}
 	}
 	manifest, err := readPackage(pkgDir)
@@ -243,16 +268,4 @@ func (m packageManifest) bin(name string) string {
 		}
 	}
 	return ""
-}
-
-func WithPathDir(env []string, dir string) []string {
-	i := slices.IndexFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "PATH=") })
-	if i < 0 {
-		return append(env, "PATH="+dir)
-	}
-	if slices.Contains(strings.Split(strings.TrimPrefix(env[i], "PATH="), ":"), dir) {
-		return env
-	}
-	env[i] = "PATH=" + dir + ":" + strings.TrimPrefix(env[i], "PATH=")
-	return env
 }

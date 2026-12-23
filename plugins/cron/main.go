@@ -186,7 +186,7 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 			return nil, automation.AskFromRow(ctx, ev, a.askAgent)
 		}
 		if ev.NodeID == automation.AskID {
-			return nil, a.askAgent(ctx, ev.WorkspaceID, "")
+			return nil, a.askAgent(ctx, ev.WorkspaceID, "", ev.ByUser(pluginsdk.ViaRemote))
 		}
 		if _, strip := automation.ActionTarget(ev.NodeID, stripNode); ev.NodeID == automation.HistoryID || strip {
 			if ev.Action == actShowLog {

@@ -10,14 +10,17 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/environ"
 )
 
 const (
 	Haiku     = "claude-haiku-5-5"
+	APIKeyEnv = "ANTHROPIC_API_KEY"
 	waitDelay = 3 * time.Second
 
 	testModeEnv   = "CLUBMATE_TEST_MODE"
@@ -27,6 +30,54 @@ const (
 )
 
 var ErrMissing = errors.New("claude CLI not found")
+
+type Finder struct {
+	own atomic.Pointer[[]string]
+}
+
+type CLI struct {
+	argv []string
+	own  bool
+}
+
+func (f *Finder) SetOwn(argv []string) {
+	f.own.Store(&argv)
+}
+
+func (f *Finder) Find() (CLI, error) {
+	path, err := Find()
+	if err == nil {
+		return CLI{argv: []string{path}}, nil
+	}
+	if argv := f.own.Load(); argv != nil && len(*argv) > 0 && !Offline() {
+		return CLI{argv: *argv, own: true}, nil
+	}
+	return CLI{}, err
+}
+
+func (f *Finder) Ask(ctx context.Context, model, system, input string) (string, error) {
+	cli, err := f.Find()
+	if err != nil {
+		return "", err
+	}
+	cmd := cli.Command(ctx, model, system, "--output-format", "text")
+	cmd.Stdin = strings.NewReader(input)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("claude: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func (c CLI) Command(ctx context.Context, model, system string, extra ...string) *exec.Cmd {
+	cmd := Command(ctx, c.argv, model, system, extra...)
+	if c.own {
+		cmd.Env = environ.WithPathDir(environ.Drop(cmd.Env, APIKeyEnv), filepath.Dir(c.argv[0]))
+	}
+	return cmd
+}
 
 func Offline() bool {
 	return os.Getenv(testModeEnv) == "1" && os.Getenv(testClaudeEnv) != "1" && pluginsdk.Flavor() != "release"
@@ -38,6 +89,9 @@ func Find() (string, error) {
 	}
 	if path, err := exec.LookPath("claude"); err == nil {
 		return path, nil
+	}
+	if os.Getenv(testModeEnv) == "1" && pluginsdk.Flavor() != "release" {
+		return "", ErrMissing
 	}
 	var paths []string
 	if home, err := os.UserHomeDir(); err == nil {
@@ -70,22 +124,6 @@ func workDir() string {
 		return os.TempDir()
 	}
 	return dir
-}
-
-func Ask(ctx context.Context, model, system, input string) (string, error) {
-	claude, err := Find()
-	if err != nil {
-		return "", err
-	}
-	cmd := Command(ctx, []string{claude}, model, system, "--output-format", "text")
-	cmd.Stdin = strings.NewReader(input)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("claude: %w: %s", err, strings.TrimSpace(stderr.String()))
-	}
-	return strings.TrimSpace(string(out)), nil
 }
 
 func ConfigDir() string {

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -223,9 +222,11 @@ func (a *app) setFinishDefault(ctx context.Context, value string) error {
 }
 
 func (a *app) refreshSettings(ctx context.Context) {
-	if err := a.renderSettings(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, "agents: render settings:", err)
-	}
+	awaitRun(ctx, a.settingsMoved())
+}
+
+func (a *app) settingsMoved() <-chan struct{} {
+	return a.setupChecks.runs.Go("settings", func() { logError("render settings", a.renderSettings(context.Background())) })
 }
 
 func (a *app) renderSettings(ctx context.Context) error {
@@ -251,6 +252,7 @@ func (a *app) renderSettings(ctx context.Context) error {
 	}
 	slots := a.resources.Snapshot()
 	page := []sdui.Node{
+		agentsSection(a.setupChecks.setupState(), a.agentRows()),
 		sdui.SettingsMain(
 			sdui.SettingRow("When a task is done", finishHint, sdui.WithAction(sdui.WithSegmented(sdui.Select(finishID, options, finish)), finishID)),
 			sdui.SettingRow("Close finished sessions after", closeAfterHint, sdui.WithAction(sdui.Select(closeAfterID, closeOptions, closeValue), closeAfterID)),
@@ -300,6 +302,8 @@ func limitsSummary(v resources.View) string {
 
 func (a *app) settingsEvent(ctx context.Context, ev pluginsdk.UIEvent) error {
 	switch ev.Action {
+	case agentPickID, agentFixID, actSetupFix:
+		return a.agentSettingsEvent(ctx, ev)
 	case finishID:
 		var value string
 		if err := json.Unmarshal(ev.Value, &value); err != nil {

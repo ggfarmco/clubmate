@@ -19,6 +19,7 @@ import (
 	"clubmate/plugins/agents/internal/resources"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -34,6 +35,7 @@ const (
 func (a *app) newGraphs(h *pluginsdk.Host) *graphs.Engine {
 	return graphs.New(graphs.Deps{
 		Host:       h,
+		Ask:        a.askClaude,
 		StateDir:   filepath.Join(a.stateDir, "graphs"),
 		Sessions:   a.graphSessions,
 		Needs:      a.setRunNeeds,
@@ -47,6 +49,10 @@ func (a *app) newGraphs(h *pluginsdk.Host) *graphs.Engine {
 			return a.resources.AcquireStep(ctx, resources.KindTest, "", label, note)
 		},
 	})
+}
+
+func (a *app) askClaude(ctx context.Context, system, input string) (string, error) {
+	return a.setupChecks.claude.Ask(ctx, claudecli.Haiku, system, input)
 }
 
 func (a *app) startGraphs(ctx context.Context, after int64) {
@@ -195,7 +201,7 @@ func (a *app) deadPage(ctx context.Context, workspace, id string) bool {
 }
 
 func pageID(id string) bool {
-	return strings.HasPrefix(id, runPrefix) || strings.HasPrefix(id, graphPrefix) || strings.HasPrefix(id, gatePrefix) || strings.HasPrefix(id, askPrefix) || timesPageOf(id) || id == awayPageID || id == dockGraphHelp || id == dockGateHelp
+	return strings.HasPrefix(id, runPrefix) || strings.HasPrefix(id, graphPrefix) || strings.HasPrefix(id, gatePrefix) || strings.HasPrefix(id, askPrefix) || timesPageOf(id) || id == awayPageID || id == dockGraphHelp || id == dockGateHelp || id == startPage
 }
 
 func (a *app) selectPage(ctx context.Context, workspace, id string) error {
@@ -248,6 +254,9 @@ func (a *app) showRun(ctx context.Context, workspace, run string) error {
 func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []sessionInfo, crumbRow func(...sdui.Node) sdui.Node) sdui.Node {
 	if strings.HasPrefix(id, askPrefix) {
 		return a.askPage(ctx, workspace, id, infos)
+	}
+	if id == startPage {
+		return a.startPageView(ctx, workspace)
 	}
 	if id == awayPageID {
 		return a.awayPageOf(workspace, false, back, infos).view()

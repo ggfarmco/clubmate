@@ -16,6 +16,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/internal/agentpick"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -110,7 +111,7 @@ func (a *app) catalog(ctx context.Context, workspace string) agentpick.Catalog {
 	}
 	cat, err := agentpick.Fetch(ctx, func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
 		return a.runCommand(ctx, automation.CommandRequest{ID: agentpick.Command, WorkspaceID: workspace, Args: args})
-	}, root)
+	}, root, agentsapi.ModelsForJob)
 	logError(err)
 	return cat
 }

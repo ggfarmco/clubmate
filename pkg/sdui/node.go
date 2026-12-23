@@ -1543,6 +1543,7 @@ type EmptyProps struct {
 	Icon        string
 	Hint        string
 	Note        string
+	NoteTone    string
 	NoteSection string
 	Action      *Node
 	Center      bool
@@ -1551,7 +1552,7 @@ type EmptyProps struct {
 
 func EmptyState(text string, p EmptyProps) Node {
 	props := withOptional(withOptional(withOptional(map[string]any{"text": text}, "title", p.Title), "icon", p.Icon), "hint", p.Hint)
-	props = withOptional(withOptional(props, "note", p.Note), "noteSection", p.NoteSection)
+	props = withOptional(withOptional(withOptional(props, "note", p.Note), "noteTone", p.NoteTone), "noteSection", p.NoteSection)
 	if p.Center {
 		props["center"] = true
 	}

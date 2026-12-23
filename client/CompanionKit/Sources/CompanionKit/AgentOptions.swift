@@ -135,18 +135,20 @@ public struct AgentChoice: Decodable, Sendable, Hashable, Identifiable {
     public let word: String?
     public let isDefault: Bool
     public let blocked: String?
+    public let note: String?
 
     public var id: String { agent }
 
-    public init(agent: String, label: String, word: String? = nil, isDefault: Bool = false, blocked: String? = nil) {
+    public init(agent: String, label: String, word: String? = nil, isDefault: Bool = false, blocked: String? = nil, note: String? = nil) {
         self.agent = agent
         self.label = label
         self.word = word
         self.isDefault = isDefault
         self.blocked = blocked
+        self.note = note
     }
 
-    enum CodingKeys: String, CodingKey { case agent, label, word, isDefault, blocked }
+    enum CodingKeys: String, CodingKey { case agent, label, word, isDefault, blocked, note }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -155,7 +157,8 @@ public struct AgentChoice: Decodable, Sendable, Hashable, Identifiable {
             label: try c.decode(String.self, forKey: .label),
             word: try c.decodeIfPresent(String.self, forKey: .word),
             isDefault: try c.decodeIfPresent(Bool.self, forKey: .isDefault) ?? false,
-            blocked: try c.decodeIfPresent(String.self, forKey: .blocked)
+            blocked: try c.decodeIfPresent(String.self, forKey: .blocked),
+            note: try c.decodeIfPresent(String.self, forKey: .note)
         )
     }
 }

@@ -131,6 +131,6 @@ func askPrompt(id string) string {
 	return fmt.Sprintf(askPart, graphParts[i].phrase, graphParts[i].field) + askRest
 }
 
-func (a *app) askAgent(ctx context.Context, workspace, id string) error {
-	return agentcall.Ask(ctx, a.host, workspace, askTitle, askPrompt(id))
+func (a *app) askAgent(ctx context.Context, workspace, id string, byUser bool) error {
+	return agentcall.Ask(ctx, a.host, workspace, askTitle, askPrompt(id), byUser)
 }

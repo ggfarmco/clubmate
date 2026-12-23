@@ -17,6 +17,7 @@ import (
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/agent/npm"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/claudecli"
 	"clubmate/plugins/internal/environ"
 )
 
@@ -28,7 +29,7 @@ const (
 	SDKVersion    = "0.3.355"
 	Bin           = "claude-agent-acp"
 	Dir           = "claude-acp"
-	APIKeyEnv     = "ANTHROPIC_API_KEY"
+	APIKeyEnv     = claudecli.APIKeyEnv
 	MinNode       = 22
 	label         = "Claude"
 	chromeFlag    = "chrome"
@@ -84,6 +85,8 @@ func (Agent) Reviewer()        {}
 
 func (Agent) DiscussMode() string { return "default" }
 
+func (Agent) Account() string { return "your Claude account" }
+
 func (Agent) Installed(stateDir string) bool {
 	return npm.Installed(filepath.Join(stateDir, Dir), npmPackage)
 }
@@ -105,18 +108,22 @@ func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, er
 	if in.Command != "" {
 		return agent.Launch{Argv: []string{in.Command}, Env: env}, nil
 	}
-	node, err := npm.Node(ctx, MinNode, label)
+	l, err := install(ctx, agent.InstallInput{StateDir: in.StateDir, Env: env, Installing: in.Installing})
 	if err != nil {
 		return agent.Launch{}, err
 	}
-	env = npm.WithPathDir(env, filepath.Dir(node))
-	ictx, cancel := context.WithTimeout(ctx, npm.InstallTimeout)
-	defer cancel()
-	script, err := Install(ictx, in.StateDir, env, in.Installing)
-	if err != nil {
-		return agent.Launch{}, err
-	}
-	return agent.Launch{Argv: []string{node, script}, Env: env, Registered: in.MCP && registered(ctx, in.Root, env)}, nil
+	l.Registered = in.MCP && registered(ctx, in.Root, l.Env)
+	return l, nil
+}
+
+func (Agent) Install(ctx context.Context, in agent.InstallInput) (agent.Launch, error) {
+	in.Env = Env(in.Env)
+	return install(ctx, in)
+}
+
+func install(ctx context.Context, in agent.InstallInput) (agent.Launch, error) {
+	argv, env, err := npm.Setup(ctx, MinNode, filepath.Join(in.StateDir, Dir), npmPackage, in.Env, in.Installing)
+	return agent.Launch{Argv: argv, Env: env}, err
 }
 
 func registered(ctx context.Context, root string, env []string) bool {

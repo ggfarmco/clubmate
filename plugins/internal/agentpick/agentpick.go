@@ -12,6 +12,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -69,11 +70,15 @@ func Load(ctx context.Context, workspace string, workspaces func(context.Context
 	}
 	return Fetch(ctx, func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
 		return run(ctx, automation.CommandRequest{ID: Command, WorkspaceID: workspace, Args: args})
-	}, root)
+	}, root, agentsapi.ModelsForJob)
 }
 
-func Fetch(ctx context.Context, call Call, root string) (Catalog, error) {
-	args, err := json.Marshal(map[string]string{"root": root})
+func Fetch(ctx context.Context, call Call, root, starts string) (Catalog, error) {
+	fields := map[string]string{"root": root}
+	if starts != "" {
+		fields["for"] = starts
+	}
+	args, err := json.Marshal(fields)
 	if err != nil {
 		return Catalog{}, err
 	}
@@ -249,13 +254,19 @@ func form(id string, c Catalog, p Pick, panel Panel) sdui.Node {
 		agentCol = append(agentCol, r)
 	}
 	model, effort := normal(p.Model), normal(p.Effort)
+	tuned := func(next Pick) Pick {
+		if next.Model != "" || next.Effort != "" {
+			next.Agent = picked.Agent
+		}
+		return next
+	}
 	modelCol := []sdui.Node{sdui.MutedText("Model")}
 	for i, o := range withDefault(picked.Models) {
-		modelCol = append(modelCol, radio("m", i, o.Label, normal(o.Value) == model, Pick{Agent: p.Agent, Model: normal(o.Value), Effort: effort}))
+		modelCol = append(modelCol, radio("m", i, o.Label, normal(o.Value) == model, tuned(Pick{Agent: p.Agent, Model: normal(o.Value), Effort: effort})))
 	}
 	effortCol := []sdui.Node{sdui.MutedText("Effort")}
 	for i, o := range withDefault(picked.Efforts) {
-		effortCol = append(effortCol, radio("e", i, o.Label, normal(o.Value) == effort, Pick{Agent: p.Agent, Model: model, Effort: normal(o.Value)}))
+		effortCol = append(effortCol, radio("e", i, o.Label, normal(o.Value) == effort, tuned(Pick{Agent: p.Agent, Model: model, Effort: normal(o.Value)})))
 	}
 	note := "Models and efforts as " + picked.Label + " reported them in its latest session."
 	if len(picked.Models) == 0 && len(picked.Efforts) == 0 {

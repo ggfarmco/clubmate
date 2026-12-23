@@ -616,6 +616,9 @@ func (b *backlog) takeBack(ctx context.Context, workspaceID string, id int, seen
 }
 
 func (b *backlog) startAgent(ctx context.Context, workspaceID, caller string, id int, seen string, opts startOptions) (startResult, error) {
+	if caller == "" {
+		opts = b.withAgent(ctx, workspaceID, opts)
+	}
 	if err := opts.check(); err != nil {
 		return startResult{}, err
 	}
@@ -940,7 +943,17 @@ func (b *backlog) fetchCatalog(ctx context.Context, workspaceID string) (agentpi
 		var raw json.RawMessage
 		err := b.h.RunCommand(ctx, agentpick.Command, workspaceID, args, &raw)
 		return raw, err
-	}, b.root(ctx, workspaceID))
+	}, b.root(ctx, workspaceID), "")
+}
+
+func (b *backlog) withAgent(ctx context.Context, workspaceID string, o startOptions) startOptions {
+	if o.Agent != "" {
+		return o
+	}
+	if first := b.catalog(ctx, workspaceID).Agent(""); first.Default {
+		o.Agent = first.Agent
+	}
+	return o
 }
 
 func (b *backlog) checkMode(ctx context.Context, workspaceID string, o startOptions) error {

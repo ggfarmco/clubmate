@@ -68,7 +68,7 @@ func HelpParam[P Entry[P]](items []P, id string) P {
 	return items[i]
 }
 
-func AskFromRow(ctx context.Context, ev pluginsdk.UIEvent, ask func(ctx context.Context, workspace, what string) error) error {
+func AskFromRow(ctx context.Context, ev pluginsdk.UIEvent, ask func(ctx context.Context, workspace, what string, byUser bool) error) error {
 	if ev.Action != ActAsk {
 		return nil
 	}
@@ -76,5 +76,5 @@ func AskFromRow(ctx context.Context, ev pluginsdk.UIEvent, ask func(ctx context.
 	if err := json.Unmarshal(ev.Value, &what); err != nil {
 		return fmt.Errorf("%s value: %w", ev.Action, err)
 	}
-	return ask(ctx, ev.WorkspaceID, what)
+	return ask(ctx, ev.WorkspaceID, what, ev.ByUser(pluginsdk.ViaRemote))
 }

@@ -231,7 +231,8 @@ func stampStderr() func() {
 
 func main() {
 	flush := stampStderr()
-	a := &app{loaded: make(chan struct{}), quit: make(chan struct{}), openWake: make(chan struct{}, 1), watchdog: newWatchdog(), reviews: newReviewBoard(), registry: newRegistry(), uiState: newUIState(), classify: classify}
+	a := &app{loaded: make(chan struct{}), quit: make(chan struct{}), openWake: make(chan struct{}, 1), watchdog: newWatchdog(), reviews: newReviewBoard(), registry: newRegistry(), uiState: newUIState()}
+	a.classify = a.setupChecks.classify
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGTERM)
 	err := pluginsdk.Run(pluginsdk.Plugin{Init: a.init, UIEvent: a.uiEvent, Command: a.command, BusEvent: a.busEvent, BusClosed: a.busClosed, Shutdown: a.shutdown})
 	a.stopAll()
@@ -467,14 +468,13 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := a.setupChecks.loadSetupFixes(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: load setup fixes:", err)
 	}
+	a.setupChecks.loadInstallFailures()
 	a.setupChecks.recheckSetup()
 	go a.setupChecks.login.Run(a.quit, envDelay(loginEnv, loginEvery))
 	a.resumeClones()
 	go a.landingAtStart()
 	go a.readAsksAgain()
-	if err := a.renderSettings(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, "agents: render settings:", err)
-	}
+	a.refreshSettings(ctx)
 	go a.suspendIdleLoop(envDelay(suspendAfterEnv, suspendAfter))
 	go a.closeDoneLoop()
 	go a.times.run()

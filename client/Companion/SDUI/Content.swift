@@ -536,6 +536,7 @@ private struct HeaderTitleField: View {
 struct EmptyNode: View {
     let node: SDUINode
     let context: SDUIContext
+    @ScaledMetric private var columnWidth: CGFloat = 240
 
     var body: some View {
         let text = node.string("text") ?? ""
@@ -564,10 +565,12 @@ struct EmptyNode: View {
             VStack(spacing: 12) {
                 SDUIChildren(node: node, context: context)
                     .environment(\.sduiInset, 0)
+                    .environment(\.sduiInScroll, true)
+                    .frame(maxWidth: node.children.first?.string("direction") == "vertical" ? columnWidth : nil)
                 if let note = node.string("note"), !note.isEmpty {
                     Text(note)
                         .font(.footnote)
-                        .foregroundStyle(Color.captionInk)
+                        .foregroundStyle(Color.tone(node.string("noteTone")) ?? Color.captionInk)
                         .multilineTextAlignment(.center)
                 }
             }

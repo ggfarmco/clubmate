@@ -683,10 +683,8 @@ type ownerLine struct {
 }
 
 func startChoicesFor(t *Task, linked map[int]Task, cat agentpick.Catalog) *startChoices {
-	agents := cat.Agents
-	if len(agents) == 0 {
-		agents = []agentpick.Agent{cat.Agent("")}
-	}
+	first := cat.Agent("")
+	agents := append([]agentpick.Agent{first}, slices.DeleteFunc(slices.Clone(cat.Agents), func(a agentpick.Agent) bool { return a.Agent == first.Agent })...)
 	out := &startChoices{Agents: make([]startAgent, 0, len(agents)), Modes: modeOptions(cat, ""), Where: whereOptions(t), Prompt: startBody(*t, linked), Owns: sessionOwnsLine(t)}
 	for _, a := range agents {
 		out.Agents = append(out.Agents, startAgent{Value: a.Agent, Label: a.Label, Word: a.Word, Blocked: a.Blocked, Models: withDefault(a.Models), Efforts: withDefault(a.Efforts), Modes: modeOptions(cat, a.Agent)})

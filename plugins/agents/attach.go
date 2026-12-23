@@ -137,7 +137,7 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 	if rec.AgentSessionID != "" && (prompted || rec.Aside != nil) {
 		err := a.resumeOn(ctx, s, p, rec, extra)
 		if err == nil {
-			a.signedIn(rec.Agent)
+			a.setupChecks.signedIn(rec.Agent)
 		}
 		return p, err
 	}
@@ -167,7 +167,7 @@ func (a *app) attachAgent(s *session) (*agentProc, error) {
 		return nil, fmt.Errorf("%s: bad response %s", method, raw)
 	}
 	a.catalog.note(rec.Agent, res.Modes, res.ConfigOptions)
-	a.signedIn(rec.Agent)
+	a.setupChecks.signedIn(rec.Agent)
 	registered := p.register(res.SessionID, s)
 	a.agentsChanged()
 	if !registered {

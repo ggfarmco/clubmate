@@ -20,24 +20,10 @@ import (
 )
 
 const (
-	catalogFile       = "catalog.json"
-	catalogReady      = "ready"
-	catalogSignIn     = "sign in"
-	catalogSigningIn  = "signing in"
-	catalogFailed     = "failed"
-	catalogInstalling = "installing"
-	catalogNotRunning = "not installed"
-	installWord       = "install"
-	defaultAgentWord  = "default"
-	defaultModel      = "default"
+	catalogFile      = "catalog.json"
+	defaultAgentWord = "default"
+	defaultModel     = "default"
 )
-
-var stateWords = map[string]string{
-	catalogSignIn:     "sign in",
-	catalogSigningIn:  "signing in…",
-	catalogFailed:     "sign-in failed",
-	catalogInstalling: "installing…",
-}
 
 type catalogEntry struct {
 	Agent   string             `json:"agent"`
@@ -51,11 +37,13 @@ type catalogEntry struct {
 	Failure string             `json:"failure,omitempty"`
 	First   bool               `json:"isDefault,omitempty"`
 	Blocked string             `json:"blocked,omitempty"`
+	Note    string             `json:"note,omitempty"`
 }
 
 type catalogArgs struct {
 	Agent string `json:"agent"`
 	Root  string `json:"root"`
+	For   string `json:"for"`
 }
 
 type catalogResult struct {
@@ -165,7 +153,8 @@ type agentsCached struct {
 
 type agentBase struct {
 	entry     catalogEntry
-	ready     bool
+	installed bool
+	ran       bool
 	transient bool
 }
 
@@ -191,6 +180,11 @@ func (c *agentsCache) get(root string, gen [2]uint64, build func() []agentBase) 
 
 func (a *app) agentsChanged() {
 	a.agentsGen.Add(1)
+	select {
+	case <-a.loaded:
+		a.settingsMoved()
+	default:
+	}
 }
 
 func (a *app) agentList(ctx context.Context, args catalogArgs) (catalogResult, error) {
@@ -208,9 +202,13 @@ func (a *app) agentList(ctx context.Context, args catalogArgs) (catalogResult, e
 	} else {
 		bases = build()
 	}
+	first := a.pick()
+	if args.For == agentsapi.ModelsForJob {
+		first = agentClaude
+	}
 	out := catalogResult{Agents: make([]catalogEntry, 0, len(bases))}
 	for _, b := range bases {
-		out.Agents = append(out.Agents, a.liveEntry(b))
+		out.Agents = append(out.Agents, a.liveEntry(b, first))
 	}
 	return out, nil
 }
@@ -223,7 +221,7 @@ func (a *app) agentBases(ctx context.Context, ids []string, root string) []agent
 			e = catalogEntry{Agent: id, Models: []agentsapi.Option{}, Efforts: []agentsapi.Option{}, Modes: []agentsapi.Option{}}
 		}
 		ag := agentByID(id)
-		e.Label, e.First = ag.Label(), id == agent.Default()
+		e.Label = ag.Label()
 		var transient bool
 		if root != "" {
 			var gated toolGatedError
@@ -234,47 +232,25 @@ func (a *app) agentBases(ctx context.Context, ids []string, root string) []agent
 				e.Blocked, transient = ag.Label()+" can't run here now: Clubmate could not read this repo's Tool call gates", true
 			}
 		}
-		out = append(out, agentBase{entry: e, ready: ran || a.agentInstalled(id), transient: transient})
+		out = append(out, agentBase{entry: e, installed: a.agentInstalled(id), ran: ran, transient: transient})
 	}
 	return out
 }
 
-func (a *app) liveEntry(b agentBase) catalogEntry {
+func (a *app) liveEntry(b agentBase, first string) catalogEntry {
 	e := b.entry
-	e.State, e.Failure = a.agentState(e.Agent, b.ready)
-	e.Word = stateWords[e.State]
+	e.First = e.Agent == first
+	facts := a.agentFacts(e.Agent, b.installed, b.ran)
+	state := facts.State()
+	e.State, e.Failure, e.Word = string(state.Listed()), facts.Failure(), state.Word(installSize(e.Agent))
 	if e.Word == "" && e.First {
 		e.Word = defaultAgentWord
 	}
-	if e.State == catalogNotRunning {
-		e.Word = installWord
-		if s, sized := agentByID(e.Agent).(agent.Sized); sized {
-			e.Word += " · " + s.InstallSize()
-		}
-	}
+	e.Note = state.PhoneNote(e.Label, installSize(e.Agent), e.Failure)
 	if e.Blocked != "" {
-		e.Word = blockedWord
+		e.Word, e.Note = blockedWord, ""
 	}
 	return e
-}
-
-func (a *app) agentState(id string, ready bool) (string, string) {
-	a.uiMu.Lock()
-	installing, browsing, failure := a.installing[id], a.browserAuth[id] != nil, a.signInFailed[id]
-	a.uiMu.Unlock()
-	switch {
-	case installing:
-		return catalogInstalling, ""
-	case browsing:
-		return catalogSigningIn, ""
-	case failure != "":
-		return catalogFailed, failure
-	case a.signInWaits(id):
-		return catalogSignIn, ""
-	case ready:
-		return catalogReady, ""
-	}
-	return catalogNotRunning, ""
 }
 
 func (a *app) agentInstalled(id string) bool {
@@ -291,10 +267,7 @@ func (a *app) signInWaits(agentID string) bool {
 		if id == "" {
 			continue
 		}
-		a.uiMu.Lock()
-		_, facts.Asked = a.auth[id]
-		a.uiMu.Unlock()
-		if runtime.Waits(facts) {
+		if runtime.Waits(a.asked(id, facts)) {
 			return true
 		}
 	}

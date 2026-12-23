@@ -14,28 +14,51 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
+	"clubmate/plugins/agents/internal/runtime"
 )
 
 const (
-	pickSession      = "Start an agent session with + New"
-	homePickTitle    = "Start a session about anything"
-	pickIcon         = "sparkles"
-	setupIcon        = "exclamationmark.circle"
-	signInIcon       = "key"
-	setupButtonGap   = 8
-	homePickText     = "Agents in Home can read every workspace's backlog, sessions and wiki, and never change them. Try \"What waits for me today?\""
-	newSessionNode   = "main/new"
-	newSessionText   = "New session"
-	starterPrefix    = "starter/"
-	starterNote      = "It sees the file and selection you're on. Ask anything, or start from one of these."
-	commandRunes     = 300
-	waitingBadge     = "waiting for you"
-	installingNote   = "Installing %s adapter…"
-	signInFailedWord = "Sign-in failed"
-	queuedNote       = "Queued, sent when the turn ends"
-	heldNote         = "Queued, not sent"
-	afterToolNote    = "After the tool call"
-	queuePrefix      = "queue/"
+	pickSession     = "Start an agent session with + New"
+	homePickTitle   = "Start a session about anything"
+	pickIcon        = "sparkles"
+	setupIcon       = "exclamationmark.circle"
+	signInIcon      = "key"
+	refusedIcon     = "checkmark.shield"
+	setupButtonGap  = 8
+	phoneButtonGap  = 10
+	homePickText    = "Agents in Home can read every workspace's backlog, sessions and wiki, and never change them. Try \"What waits for me today?\""
+	nodeBrewHint    = "Runs brew install node@22 in a terminal tab. Checked again when it finishes."
+	nodeURLHint     = "Opens nodejs.org. Checked again when you come back."
+	signInText      = "Claude is signed out on %s. Sessions that stopped for this go on after you sign in."
+	signInHint      = "Opens in your browser."
+	signInHintPhone = "Sign-in opens in the browser on your Mac."
+	waitTitle       = "Finish signing in to Claude"
+	waitText        = "The sign-in page is open in your browser. This screen goes on by itself when you’re done."
+	waitTitlePhone  = "Finish on your Mac"
+	waitTextPhone   = "Claude’s sign-in page is open in the browser on your Mac. This screen goes on by itself when you’re done."
+	gatedTitle      = "Sign in to Claude to work in this repo"
+	gatedText       = "This repo has Tool call gates: they check each command before it runs. %s can’t be checked yet, so it can’t run here."
+	choiceNote      = "⌘N starts the one you pick. Change it in Settings › Agents."
+	gitText         = "Agents still run, but turns aren't checkpointed and the wiki stays off."
+	nodeHintPhone   = "Install it on your Mac. This screen goes on by itself then."
+	gitHintPhone    = "Install git on your Mac to turn them on."
+	gitHint         = "Installs the Xcode Command Line Tools (xcode-select --install)."
+	firstRunTitle   = "Start your first agent"
+	firstRunText    = "Each agent can work in its own worktree, and every turn saves a git checkpoint you can go back to."
+	firstNode       = "main/first/"
+	firstSignIn     = "signIn"
+	firstCancel     = "cancel"
+	firstStart      = "start"
+	newSessionNode  = "main/new"
+	newSessionText  = "New session"
+	starterPrefix   = "starter/"
+	starterNote     = "It sees the file and selection you're on. Ask anything, or start from one of these."
+	commandRunes    = 300
+	waitingBadge    = "waiting for you"
+	queuedNote      = "Queued, sent when the turn ends"
+	heldNote        = "Queued, not sent"
+	afterToolNote   = "After the tool call"
+	queuePrefix     = "queue/"
 
 	advisorHelp = "Advisor model for new sessions in this worktree"
 	finishHelp  = "What the agent does once the task is done"
@@ -171,7 +194,7 @@ func mainView(sc screen) sdui.Node {
 	}
 	children = append(children, header(sc))
 	if sc.Installing {
-		children = append(children, sdui.MutedText(fmt.Sprintf(installingNote, agentLabel(rec.Agent))))
+		children = append(children, sdui.MutedText(installingNote(rec.Agent)))
 	}
 	if sc.NodeProblem != "" && rec.Status == statusError {
 		return sdui.VStack(append(children, sdui.Empty(sc.NodeProblem))...)
@@ -185,7 +208,7 @@ func mainView(sc screen) sdui.Node {
 		return sdui.VStack(children...)
 	}
 	if sc.SignInFailed != "" && sc.NeedsAuth && rec.Status == statusError {
-		children = append(children, sdui.WithTone(sdui.Text(signInFailedWord+": "+sc.SignInFailed), toneDanger))
+		children = append(children, sdui.WithTone(sdui.Text(runtime.SignInFailedLead+" "+sc.SignInFailed), toneDanger))
 	}
 	if sc.Pinned != nil {
 		children = append(children, *sc.Pinned)
@@ -240,65 +263,198 @@ func mainView(sc screen) sdui.Node {
 	return sdui.VStack(append(children, composer(sc))...)
 }
 
-func pickSessionView(home bool, setup setupState, first bool) sdui.Node {
-	add := sdui.WithShortcut(sdui.WithVariant(sdui.WithOpens(sdui.WithAction(sdui.Button(newSessionNode, newSessionText, "plus"), actNew), sdui.OpensSession), sdui.VariantPrimary), "cmd+n")
-	if n, ok := setupEmpty(setup, add); ok {
-		return n
+type firstScreen struct {
+	Home     bool
+	Phone    bool
+	Setup    setupState
+	Facts    runtime.FirstFacts
+	Claude   runtime.AgentFacts
+	Pick     string
+	PickNow  runtime.AgentFacts
+	Other    string
+	OtherNow runtime.AgentFacts
+}
+
+func (f firstScreen) node() sdui.Node {
+	add := f.newSession()
+	switch f.Facts.Screen() {
+	case runtime.FirstNode:
+		return f.nodeScreen()
+	case runtime.FirstWaiting:
+		return f.waiting()
+	case runtime.FirstGated:
+		return f.gated()
+	case runtime.FirstChoice:
+		return f.choice()
+	case runtime.FirstSignIn:
+		note, tone := f.signInNote(f.where(signInHint, signInHintPhone))
+		return f.empty(signInIcon, signInTitleRow, fmt.Sprintf(signInText, f.where("this Mac", "your Mac")), note, tone, firstButton(firstSignIn, signInAction, sdui.VariantPrimary))
+	case runtime.FirstGit:
+		if f.Phone {
+			return f.empty(setupIcon, gitTitle, gitText, gitHintPhone, "", add)
+		}
+		return f.empty(setupIcon, gitTitle, gitText, gitHint, "", add, setupButton(f.Setup.gitFix, sdui.VariantSecondary))
+	case runtime.FirstStart:
+		if !f.Home {
+			note, tone := f.startNote()
+			return f.empty(pickIcon, firstRunTitle, firstRunText, note, tone, add)
+		}
 	}
-	if home {
+	if f.Phone {
+		return sdui.Empty("")
+	}
+	if f.Home {
 		return sdui.EmptyState(homePickText, sdui.EmptyProps{Title: homePickTitle, Icon: pickIcon, Action: &add, Center: true})
-	}
-	if first {
-		return sdui.EmptyState(firstRunText, sdui.EmptyProps{Title: firstRunTitle, Icon: pickIcon, Action: &add, Note: setupCaption(setup)})
 	}
 	return sdui.EmptyState(pickSession, sdui.EmptyProps{Icon: pickIcon, Action: &add, Center: true})
 }
 
-func setupEmpty(st setupState, add sdui.Node) (sdui.Node, bool) {
-	var p sdui.EmptyProps
-	text := ""
-	p.Icon = setupIcon
-	switch st.State {
-	case setupNodeMissing, setupNodeOld:
-		p.Title, text, p.Note = nodeTitle, nodeNeedText, nodeBrewHint
-		if st.State == setupNodeOld {
-			text = "Found Node " + shortVersion(st.Found.Node) + " at " + st.path + ". " + nodeNeedText
-		}
-		if st.Fix != nil && st.Fix.URL != "" {
-			p.Note = nodeURLHint
-		}
-	case setupSignedOut:
-		p.Title, text, p.Note, p.Icon = signInEmpty, signInText, signInHint, signInIcon
-	case setupGitMissing:
-		p.Title, text, p.Note = gitTitle, gitText, gitHint
-	default:
-		return sdui.Node{}, false
+func (f firstScreen) newSession() sdui.Node {
+	if f.Phone {
+		return sdui.WithVariant(sdui.WithAction(sdui.Button(newSessionNode, "New Session", "plus"), actNew), sdui.VariantPrimary)
 	}
-	if st.Fix != nil {
-		fix := sdui.WithVariant(sdui.WithAction(sdui.Button(setupFixNode, st.Fix.Label, ""), actSetupFix), sdui.VariantPrimary)
-		if st.State == setupGitMissing {
-			fix = sdui.WithGap(sdui.HStack(add, sdui.WithVariant(sdui.WithAction(sdui.Button(setupFixNode, st.Fix.Label, ""), actSetupFix), sdui.VariantSecondary)), setupButtonGap)
-		}
-		p.Action = &fix
-	}
-	return sdui.EmptyState(text, p), true
+	return sdui.WithShortcut(sdui.WithVariant(sdui.WithOpens(sdui.WithAction(sdui.Button(newSessionNode, newSessionText, "plus"), actNew), sdui.OpensSession), sdui.VariantPrimary), "cmd+n")
 }
 
-func setupCaption(st setupState) string {
-	switch st.State {
-	case setupChecking:
-		return checkingText
-	case setupOK:
-		parts := []string{"Claude Code"}
-		if st.Found.Node != "" {
-			parts = append(parts, "Node "+shortVersion(st.Found.Node))
-		}
-		if st.Found.Git != "" {
-			parts = append(parts, "git "+shortVersion(st.Found.Git))
-		}
-		return strings.Join(parts, " · ")
+func (f firstScreen) empty(icon, title, text, note, tone string, buttons ...sdui.Node) sdui.Node {
+	if !f.Phone || len(buttons) < 2 {
+		return emptyScreen(icon, title, text, note, tone, buttons...)
 	}
-	return ""
+	for i, b := range buttons {
+		buttons[i] = sdui.WithFill(b)
+	}
+	return emptyScreen(icon, title, text, note, tone, sdui.WithGap(sdui.VStack(buttons...), phoneButtonGap))
+}
+
+func (f firstScreen) where(mac, phone string) string {
+	if f.Phone {
+		return phone
+	}
+	return mac
+}
+
+func (f firstScreen) nodeScreen() sdui.Node {
+	labels := make([]string, 0, len(agent.IDs()))
+	for _, id := range agent.IDs() {
+		labels = append(labels, agentLabel(id))
+	}
+	text := strings.Join(labels, " and ") + " both run on Node. "
+	if f.Setup.node == runtime.SetupNodeOld {
+		text += "Found Node " + shortVersion(f.Setup.found.Node) + " at " + f.Setup.nodePath + "."
+	} else {
+		text += f.where("This Mac", "Your Mac") + " doesn’t have it yet."
+	}
+	if f.Phone {
+		return f.empty(setupIcon, nodeTitle, text, nodeHintPhone, "")
+	}
+	note := nodeBrewHint
+	if f.Setup.nodeFix != nil && f.Setup.nodeFix.URL != "" {
+		note = nodeURLHint
+	}
+	return f.empty(setupIcon, nodeTitle, text, note, "", setupButton(f.Setup.nodeFix, sdui.VariantPrimary))
+}
+
+func (f firstScreen) waiting() sdui.Node {
+	buttons := []sdui.Node{firstButton(firstCancel, "Cancel", sdui.VariantSecondary)}
+	if f.Facts.Offers() {
+		buttons = append(buttons, f.startOther(sdui.VariantGhost))
+	}
+	if f.Phone {
+		return f.empty(signInIcon, waitTitlePhone, waitTextPhone, "", "", buttons...)
+	}
+	return f.empty(signInIcon, waitTitle, waitText, "", "", buttons...)
+}
+
+func (f firstScreen) gated() sdui.Node {
+	other := agentLabel(f.Other)
+	note, tone := f.signInNote("In your other repos you can start with " + other + ".")
+	return f.empty(refusedIcon, gatedTitle, fmt.Sprintf(gatedText, other), note, tone, firstButton(firstSignIn, signInAction, sdui.VariantPrimary))
+}
+
+func (f firstScreen) choice() sdui.Node {
+	note, tone := f.signInNote(f.where(choiceNote, signInHintPhone))
+	text := needsLine(agentClaude, f.Claude, f.Phone) + " " + needsLine(f.Other, f.OtherNow, f.Phone)
+	return f.empty(pickIcon, "Start with "+agentLabel(agentClaude)+" or "+agentLabel(f.Other), text, note, tone,
+		firstButton(firstSignIn, "Sign in to "+agentLabel(agentClaude)+"…", sdui.VariantSecondary), f.startOther(sdui.VariantSecondary))
+}
+
+func installingNote(agentID string) string {
+	line := strings.Join(nonEmpty("Installing "+agentLabel(agentID), installSize(agentID)), ", ") + "."
+	if ag, ok := agentByID(agentID).(agent.Accounter); ok {
+		line += " It may then ask you to sign in with " + ag.Account() + "."
+	}
+	return line
+}
+
+func needsLine(agentID string, facts runtime.AgentFacts, phone bool) string {
+	line := agentLabel(agentID) + " needs "
+	if ag, ok := agentByID(agentID).(agent.Accounter); ok {
+		line += ag.Account()
+	}
+	if size := installSize(agentID); size != "" && !facts.Installed {
+		line += " and " + size
+		if phone {
+			return line + " on your Mac."
+		}
+		return line + " to install."
+	}
+	return line + "."
+}
+
+func (f firstScreen) startOther(variant string) sdui.Node {
+	return sdui.WithOpens(firstButton(firstStart+"/"+f.Other, "Start with "+agentLabel(f.Other), variant), sdui.OpensSession)
+}
+
+func (f firstScreen) signInNote(note string) (string, string) {
+	if f.Claude.SignInFailed != "" {
+		return runtime.SignInFailedLead + " " + f.Claude.SignInFailed, runtime.ToneDanger
+	}
+	return note, ""
+}
+
+func (f firstScreen) startNote() (string, string) {
+	label, size := agentLabel(f.Pick), installSize(f.Pick)
+	switch f.PickNow.State() {
+	case runtime.StateInstallFailed:
+		return runtime.InstallFailedNote(label, f.PickNow.InstallFailed), runtime.ToneDanger
+	case runtime.StateChecking:
+		return "Getting " + label + " ready…", ""
+	case runtime.StateAbsent, runtime.StateInstalling:
+		return strings.Join(nonEmpty(label+" · "+f.where("installs with this session", "installs on your Mac first"), size), ", "), ""
+	}
+	parts := []string{label}
+	if f.Setup.found.Node != "" {
+		parts = append(parts, "Node "+shortVersion(f.Setup.found.Node))
+	}
+	if f.Setup.found.Git != "" {
+		parts = append(parts, "git "+shortVersion(f.Setup.found.Git))
+	}
+	return strings.Join(parts, " · "), ""
+}
+
+func firstButton(what, label, variant string) sdui.Node {
+	return sdui.WithVariant(sdui.WithAction(sdui.Button(firstNode+what, label, ""), actFirst), variant)
+}
+
+func setupButton(fix *setupFix, variant string) sdui.Node {
+	if fix == nil {
+		return sdui.Node{}
+	}
+	return sdui.WithVariant(sdui.WithAction(sdui.Button(setupFixNode, fix.Label, ""), actSetupFix), variant)
+}
+
+func emptyScreen(icon, title, text, note, tone string, buttons ...sdui.Node) sdui.Node {
+	p := sdui.EmptyProps{Title: title, Icon: icon, Note: note, NoteTone: tone}
+	buttons = slices.DeleteFunc(buttons, func(n sdui.Node) bool { return n.Type == "" })
+	switch len(buttons) {
+	case 0:
+	case 1:
+		p.Action = &buttons[0]
+	default:
+		row := sdui.WithGap(sdui.HStack(buttons...), setupButtonGap)
+		p.Action = &row
+	}
+	return sdui.EmptyState(text, p)
 }
 
 func codeView(recs []record, sc screen, panel codePanel) sdui.Node {

@@ -37,6 +37,7 @@ type voice struct {
 	recMu      sync.Mutex
 	rec        recognizer
 	applied    *appliedSettings
+	claude     claudeState
 	keys       keychain.Store
 	scribeURL  string
 	elevenURL  string
@@ -81,7 +82,12 @@ func scribeEndpoint() string {
 }
 
 func newVoice() *voice {
-	return &voice{keys: newKeyStore(), scribeURL: scribeEndpoint(), elevenURL: elevenEndpoint(), asr: asrCommand, cleaner: startCleaner, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{state: ConversationState{Phase: convOff}, turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}, summarizer: startSummarizer, progressor: startProgressor, acker: startAcker}
+	v := &voice{keys: newKeyStore(), scribeURL: scribeEndpoint(), elevenURL: elevenEndpoint(), asr: asrCommand, rec: offRecognizer{}, now: time.Now, after: afterFunc, utterances: map[string]*utterance{}, conv: &convState{state: ConversationState{Phase: convOff}, turns: make(chan agentsapi.Turn, 64), progress: make(chan agentsapi.Progress, 64)}}
+	v.cleaner = func(d dictionary) cleaner { return startStreamCleaner(&v.claude.finder, cleanPrompt(d), "") }
+	v.summarizer = func() cleaner { return startStreamCleaner(&v.claude.finder, speechPrompt, "reply") }
+	v.progressor = func() cleaner { return startStreamCleaner(&v.claude.finder, progressPrompt, "message") }
+	v.acker = func() cleaner { return startStreamCleaner(&v.claude.finder, ackPrompt, "request") }
+	return v
 }
 
 func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
@@ -103,8 +109,14 @@ func (v *voice) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err = h.Subscribe(ctx, agentsapi.TopicProgress, ready.Seq); err != nil {
 		return err
 	}
-	_, err = h.Subscribe(ctx, secretsapi.TopicChanged, ready.Seq)
-	return err
+	if _, err = h.Subscribe(ctx, secretsapi.TopicChanged, ready.Seq); err != nil {
+		return err
+	}
+	if _, err = h.Subscribe(ctx, agentsapi.TopicSetup+","+agentsapi.TopicReady, ready.Seq); err != nil {
+		return err
+	}
+	v.claudeMoved()
+	return nil
 }
 
 func (v *voice) busEvent(_ context.Context, _ *pluginsdk.Host, _ string, ev pluginsdk.Event) {
@@ -113,6 +125,8 @@ func (v *voice) busEvent(_ context.Context, _ *pluginsdk.Host, _ string, ev plug
 		v.conversationEvent(ev.Payload)
 	case agentsapi.TopicProgress:
 		v.progressEvent(ev.Payload)
+	case agentsapi.TopicSetup, agentsapi.TopicReady:
+		v.claudeMoved()
 	case secretsapi.TopicChanged:
 		if !secretsapi.ForHooks(ev.Payload) {
 			go v.secretsChanged()

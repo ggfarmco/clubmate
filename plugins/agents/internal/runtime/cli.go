@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"os/exec"
 	"slices"
@@ -27,9 +28,20 @@ type CLI struct {
 func (c CLI) Status(ctx context.Context) Login {
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, c.Argv[0], append(slices.Clone(c.Argv[1:]), "auth", "status", "--json")...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	return ParseLogin(c.output(ctx, cmd))
+	out, _ := c.run(ctx, c.auth(ctx, "status", "--json"), nil)
+	return ParseLogin(out)
+}
+
+func (c CLI) Login(ctx context.Context, groups groups) (string, error) {
+	cmd := c.auth(ctx, "login")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	_, err := c.run(ctx, cmd, groups)
+	return stderr.String(), err
+}
+
+func (c CLI) auth(ctx context.Context, args ...string) *exec.Cmd {
+	return exec.CommandContext(ctx, c.Argv[0], slices.Concat(c.Argv[1:], []string{"auth"}, args)...)
 }
 
 func (c CLI) Ping(ctx context.Context, limits []string) bool {
@@ -37,16 +49,27 @@ func (c CLI) Ping(ctx context.Context, limits []string) bool {
 	defer cancel()
 	cmd := claudecli.Command(ctx, c.Argv, claudecli.Haiku, pingSystem, "--output-format", "json")
 	cmd.Stdin = strings.NewReader(pingPrompt)
-	return Proves(c.output(ctx, cmd), limits)
+	out, _ := c.run(ctx, cmd, nil)
+	return Proves(out, limits)
 }
 
-func (c CLI) output(ctx context.Context, cmd *exec.Cmd) []byte {
-	cmd.Env = c.Env
+func (c CLI) run(ctx context.Context, cmd *exec.Cmd, groups groups) ([]byte, error) {
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Env = &out, c.Env
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
 	cmd.WaitDelay = killDelay
-	out, _ := cmd.Output()
-	if ctx.Err() != nil && cmd.Process != nil {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	if err := cmd.Start(); err != nil {
+		return nil, err
 	}
-	return out
+	pgid := cmd.Process.Pid
+	if groups != nil {
+		groups.Add(pgid)
+		defer groups.Remove(pgid)
+	}
+	err := cmd.Wait()
+	if ctx.Err() != nil {
+		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	}
+	return out.Bytes(), err
 }

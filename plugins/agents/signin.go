@@ -157,7 +157,7 @@ func (a *app) clearSignIn(agentID string) (changed, resume []*session) {
 			resume = append(resume, s)
 		}
 	}
-	a.signedIn(agentID)
+	a.setupChecks.signedIn(agentID)
 	if len(changed) > 0 {
 		a.agentsChanged()
 	}
@@ -222,40 +222,26 @@ func (u *uiState) signInLabelLocked(rec record) string {
 	return ""
 }
 
-func (a *app) browserSignIn(workspaceID string, rec record, method string) error {
-	a.uiMu.Lock()
-	if a.browserAuth[rec.Agent] != nil {
-		a.uiMu.Unlock()
-		return nil
+func (a *app) browserSignIn(rec record, method string) error {
+	if ctx, cancel, ok := a.setupChecks.openSignIn(agentOf(rec).ID()); ok {
+		go a.runBrowserSignIn(ctx, cancel, rec, method)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), browserSignInTimeout)
-	a.browserAuth[rec.Agent] = cancel
-	delete(a.signInFailed, rec.Agent)
-	a.agentsChanged()
-	a.uiMu.Unlock()
-	a.kickAll()
-	go a.runBrowserSignIn(ctx, cancel, rec, method)
 	return nil
 }
 
 func (a *app) runBrowserSignIn(ctx context.Context, cancel context.CancelFunc, rec record, method string) {
 	err := a.authenticate(ctx, rec, method)
-	canceled := errors.Is(ctx.Err(), context.Canceled)
+	end := runtime.EndSignIn(ctx.Err(), err)
 	cancel()
-	a.uiMu.Lock()
-	delete(a.browserAuth, rec.Agent)
-	if err != nil && !canceled {
-		a.signInFailed[rec.Agent] = agentMessage(err)
-	}
-	a.agentsChanged()
-	a.uiMu.Unlock()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: browser sign-in:", err)
-		a.kickAll()
-		return
+		end.Output = agentMessage(err)
 	}
-	a.loginWorks(agentOf(rec).ID())
-	a.kickAll()
+	a.setupChecks.work.SignInEnded(agentOf(rec).ID(), end.Failure())
+	if err == nil {
+		a.loginWorks(agentOf(rec).ID())
+	}
+	a.setupChecks.changed()
 }
 
 func (a *app) authenticate(ctx context.Context, rec record, method string) error {
@@ -265,15 +251,6 @@ func (a *app) authenticate(ctx context.Context, rec record, method string) error
 	}
 	defer a.attachEnded(p)
 	return p.conn.Call(acp.WithCancelRequest(ctx), acp.MethodAuthenticate, acp.AuthenticateRequest{MethodID: method}, nil)
-}
-
-func (u *uiState) cancelBrowserSignIn(agentID string) {
-	u.uiMu.Lock()
-	cancel := u.browserAuth[agentID]
-	u.uiMu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
 }
 
 func (a *app) kickAll() {
@@ -298,7 +275,7 @@ func (a *app) signIn(ctx context.Context, workspaceID string, s *session, st *se
 		return errNoSignIn
 	}
 	if cmd.method != "" {
-		return a.browserSignIn(workspaceID, rec, cmd.method)
+		return a.browserSignIn(rec, cmd.method)
 	}
 	if running != "" {
 		return nil
@@ -393,16 +370,5 @@ func (a *app) removeTerminal(ctx context.Context, id string, running bool) {
 	}
 	if err := a.host.RemoveSession(ctx, id); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: remove sign-in terminal:", err)
-	}
-}
-
-func (a *app) signedIn(agentID string) {
-	a.uiMu.Lock()
-	_, failed := a.signInFailed[agentID]
-	delete(a.signInFailed, agentID)
-	a.uiMu.Unlock()
-	if failed {
-		a.agentsChanged()
-		a.kickAll()
 	}
 }

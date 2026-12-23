@@ -20,6 +20,7 @@ import (
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
+	"clubmate/plugins/internal/claudecli"
 )
 
 const (
@@ -174,7 +175,7 @@ func newApp() *app {
 	a.background = func(f func()) { go f() }
 	a.publish = a.publishEvent
 	a.selectTrig = a.selectTrigger
-	a.summarize = askHaiku
+	a.summarize = func(context.Context, string, string) (string, error) { return "", claudecli.ErrMissing }
 	a.summarizing = map[string]bool{}
 	a.onSubscribed = func() {}
 	a.showRun = func(context.Context, string, string) error { return nil }
@@ -303,7 +304,7 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 			return nil, automation.AskFromRow(ctx, ev, a.askAgent)
 		}
 		if ev.NodeID == automation.AskID {
-			return nil, a.askAgent(ctx, ev.WorkspaceID, "")
+			return nil, a.askAgent(ctx, ev.WorkspaceID, "", ev.ByUser(pluginsdk.ViaRemote))
 		}
 		if owner, ok := agentpick.Target(ev.NodeID); ok && ev.Action == agentpick.Action {
 			if ev.Agent || a.fromSession(ctx, ev.WorkspaceID, ev.Caller) {

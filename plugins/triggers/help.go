@@ -149,6 +149,6 @@ func askPrompt(topic string) string {
 	return fmt.Sprintf(askEvent, k.phrase, on) + askRest
 }
 
-func (a *app) askAgent(ctx context.Context, workspace, topic string) error {
-	return agentcall.Ask(ctx, a.host, workspace, askTitle, askPrompt(topic))
+func (a *app) askAgent(ctx context.Context, workspace, topic string, byUser bool) error {
+	return agentcall.Ask(ctx, a.host, workspace, askTitle, askPrompt(topic), byUser)
 }

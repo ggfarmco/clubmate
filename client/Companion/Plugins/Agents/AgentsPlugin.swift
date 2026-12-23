@@ -92,13 +92,22 @@ struct AgentsEmptyDetail: View {
         let workspace = context.shownWorkspace
         let waiting = workspace.map { context.model.waitingCount(computer: computer, workspace: $0.id) } ?? 0
         let oldest = workspace.flatMap { workspace in context.model.needsYou().first { $0.computer == computer && $0.workspace.id == workspace.id } }
+        if let workspace, oldest == nil {
+            AgentStart(context: context, workspace: workspace.id) { native(workspace: workspace.id, waiting: waiting, oldest: nil) }
+                .id(workspace.id)
+        } else {
+            native(workspace: workspace?.id, waiting: waiting, oldest: oldest?.session.id)
+        }
+    }
+
+    private func native(workspace: String?, waiting: Int, oldest: String?) -> some View {
         ContentUnavailableView {
             Label("No Session Selected", systemImage: "sparkles")
         } description: {
             Text(waiting == 0 ? "Pick a session to read its transcript and reply." : waiting == 1 ? "1 session needs you." : "\(waiting) sessions need you.")
         } actions: {
             if let oldest {
-                Button("Open the oldest waiting") { context.navigation.select(oldest.session.id, tab: .agents) }
+                Button("Open the oldest waiting") { context.navigation.select(oldest, tab: .agents) }
                     .buttonStyle(.glassProminent)
             } else {
                 Button("New session") { AgentsPlugin.startNew(context, picking: .session) }
@@ -169,6 +178,7 @@ struct SessionListView: View {
                 if store.searching {
                     found
                 } else {
+                    if !wide, store.loaded, nothing { start }
                     sections
                 }
             }
@@ -192,15 +202,12 @@ struct SessionListView: View {
                 } else {
                     ProgressView()
                 }
-            } else if store.sessions.isEmpty, !store.olderShown {
-                ContentUnavailableView {
-                    Label("No Agent Sessions", systemImage: "sparkles")
-                } description: {
-                    Text(store.error ?? "Start a session and follow it from here.")
-                } actions: {
-                    Button("New Session", systemImage: "plus") { AgentsPlugin.startNew(context, picking: .session) }
-                        .buttonStyle(.glassProminent)
-                        .disabled(!context.connection.canWrite)
+            } else if wide, nothing {
+                if context.connection.workspaceUI(store.workspace).startScreen != nil {
+                    Text("No Agent Sessions")
+                        .foregroundStyle(Color.captionInk)
+                } else {
+                    empty
                 }
             }
         }
@@ -229,6 +236,35 @@ struct SessionListView: View {
             guard let arrived else { return }
             store.arrived = nil
             context.navigation.land(arrived)
+        }
+    }
+
+    private var nothing: Bool {
+        store.sessions.isEmpty && !store.olderShown
+    }
+
+    private var start: some View {
+        Section {
+            AgentStart(context: context, workspace: store.workspace) { empty }
+                .id(store.workspace)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+                .selectionDisabled()
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .bareRow()
+        }
+    }
+
+    private var empty: some View {
+        ContentUnavailableView {
+            Label("No Agent Sessions", systemImage: "sparkles")
+        } description: {
+            Text(store.error ?? "Start a session and follow it from here.")
+        } actions: {
+            Button("New Session", systemImage: "plus") { AgentsPlugin.startNew(context, picking: .session) }
+                .buttonStyle(.glassProminent)
+                .disabled(!context.connection.canWrite)
         }
     }
 

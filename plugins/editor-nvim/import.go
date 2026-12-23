@@ -35,6 +35,7 @@ var (
 type agentsNewArgs struct {
 	Prompt string `json:"prompt"`
 	Title  string `json:"title"`
+	ByUser bool   `json:"userStart"`
 }
 
 type agentsNewResult struct {
@@ -70,13 +71,13 @@ func nvimGuide() string {
 	return filepath.Join(pluginsdk.ResourcesDir(), "nvim-distro", "skill", "SKILL.md")
 }
 
-func (a *app) importConfig(ctx context.Context, h *pluginsdk.Host, workspaceID string) (agentsNewResult, error) {
+func (a *app) importConfig(ctx context.Context, h *pluginsdk.Host, workspaceID string, byUser bool) (agentsNewResult, error) {
 	source := importSource()
 	if source == "" {
 		return agentsNewResult{}, errImportSource
 	}
 	var out agentsNewResult
-	args := agentsNewArgs{Prompt: importPrompt(source, userLayer(), nvimGuide()), Title: importTitle}
+	args := agentsNewArgs{Prompt: importPrompt(source, userLayer(), nvimGuide()), Title: importTitle, ByUser: byUser}
 	if err := h.RunCommand(ctx, cmdid.AgentsNew, workspaceID, args, &out); err != nil {
 		return agentsNewResult{}, err
 	}
@@ -90,7 +91,7 @@ func (a *app) importConfig(ctx context.Context, h *pluginsdk.Host, workspaceID s
 }
 
 func (a *app) importFromEditor(h *pluginsdk.Host, e *editor) {
-	_, err := a.importConfig(context.Background(), h, e.ID)
+	_, err := a.importConfig(context.Background(), h, e.ID, true)
 	if err == nil {
 		return
 	}

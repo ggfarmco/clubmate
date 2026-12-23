@@ -28,10 +28,6 @@ const (
 
 var failLine = regexp.MustCompile(`(?m)^.*(--- FAIL|^FAIL|panic:|Error:|error:).*$`)
 
-func askHaiku(ctx context.Context, system, input string) (string, error) {
-	return claudecli.Ask(ctx, claudecli.Haiku, system, input)
-}
-
 func (a *app) queueSummary(runID string, move int, system string, input func(ctx context.Context) (string, error)) {
 	key := runID + "/" + strconv.Itoa(move)
 	a.mu.Lock()

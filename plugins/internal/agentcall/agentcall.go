@@ -144,11 +144,11 @@ func ValidateTarget(ctx context.Context, h *pluginsdk.Host, command, args string
 	return cmds[i].ID, raw, nil
 }
 
-func Ask(ctx context.Context, h *pluginsdk.Host, workspace, title, prompt string) error {
+func Ask(ctx context.Context, h *pluginsdk.Host, workspace, title, prompt string, byUser bool) error {
 	var res struct {
 		Session string `json:"session"`
 	}
-	if err := h.RunCommand(ctx, cmdid.AgentsNew, workspace, map[string]string{"prompt": prompt, "title": title}, &res); err != nil {
+	if err := h.RunCommand(ctx, cmdid.AgentsNew, workspace, map[string]any{"prompt": prompt, "title": title, "userStart": byUser}, &res); err != nil {
 		return err
 	}
 	if res.Session == "" {

@@ -71,7 +71,7 @@ firstRun   nvimImport unasked | imported | declined
 | Setup node_missing | row / empty title · detail · action | Node 22+ is required to run Claude · Node not found · Install Node… |
 | | empty text · hint | Claude runs through claude-agent-acp, which needs Node 22 or later. · Runs brew install node@22 in a terminal tab. Checked again when it finishes. |
 | Setup node_old | detail · text | found 18.19 · Found Node 18.19 at /usr/local/bin/node. Claude runs through claude-agent-acp, which needs Node 22 or later. |
-| Setup signed_out | Welcome row | Sign in to Claude to start agents · Sign in… |
+| Setup signed_out (since 23 Dec 2026 only with Claude picked and the first agent chosen; words and screens in `design/features/codex-agent/rules.md`, `docs/agents.md` § Setup check) | Welcome row | Sign in to Claude to start agents · Sign in… |
 | | empty title · text | Sign in to Claude · Clubmate runs Claude Code on this Mac with your Claude login. This Mac isn't signed in yet. |
 | | action · hint | Sign in… · Opens Claude's sign-in in your browser. Checked again when you come back. |
 | Setup git_missing | title · action | git is needed for worktrees and checkpoints · Install… |

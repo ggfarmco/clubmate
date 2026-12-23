@@ -78,7 +78,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case "agents.graph-reveal":
 		return nil, a.reveal(ctx, cmd)
 	case "agents.graph-new":
-		return nil, a.askAgent(ctx, cmd.WorkspaceID, "")
+		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.ByUser(pluginsdk.ViaRemote))
 	case "agents.graph-approve":
 		return nil, a.approveStep(ctx, cmd)
 	case "agents.graph-continue":

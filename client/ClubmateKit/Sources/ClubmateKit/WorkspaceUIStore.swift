@@ -1290,7 +1290,7 @@ public final class WorkspaceUIStore {
         } else if let plugin = reply["settings"]?.stringValue, !plugin.isEmpty {
             openPluginSettings?(plugin)
         } else if let page = reply["page"]?.stringValue, !page.isEmpty {
-            measured(from: nil) { change(ScreenRules.show(screens, activity: AgentsSection.id + ":page/" + page)) }
+            measured(from: nil) { showPage(page) }
         }
     }
 
@@ -1306,7 +1306,11 @@ public final class WorkspaceUIStore {
             if let session = reply["session"]?.stringValue, !session.isEmpty, session != opening.session {
                 succeed(opening.session, by: session)
             }
-            opening.done(true)
+            let waiting = activity == ActivityID.session(opening.session)
+            opening.done(reply["kept"]?.boolValue != true)
+            if waiting, let page = reply["page"]?.stringValue, !page.isEmpty {
+                showPage(page)
+            }
             return nil
         }
     }
@@ -1336,8 +1340,12 @@ public final class WorkspaceUIStore {
         if AgentsSection.isSession(id) {
             showSession(id)
         } else if ["run:", "graph:", "gate:"].contains(where: id.hasPrefix) {
-            change(ScreenRules.show(screens, activity: AgentsSection.id + ":page/" + id))
+            showPage(id)
         }
+    }
+
+    private func showPage(_ page: String) {
+        change(ScreenRules.show(screens, activity: AgentsSection.id + ":page/" + page))
     }
 
     public func show(_ activity: String) {

@@ -3,6 +3,11 @@ import SwiftUI
 
 import CompanionKit
 
+struct ComposerInstead {
+    let label: String
+    let run: () -> Void
+}
+
 struct ComposerView: View {
     @Binding var draft: String
     let dictation: String
@@ -11,6 +16,8 @@ struct ComposerView: View {
     let session: AgentSession?
     let enabled: Bool
     var blocked: String? = nil
+    var note: String? = nil
+    var instead: ComposerInstead? = nil
     var canSend = true
     let sending: Bool
     var wide = false
@@ -33,6 +40,7 @@ struct ComposerView: View {
     @State private var caret = ComposerCaret()
     @Environment(VoiceSession.self) private var voice
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var attachedBytes: Int {
         attachments.reduce(0) { $0 + $1.bytes }
@@ -91,6 +99,11 @@ struct ComposerView: View {
             .disabled(!enabled || blocked != nil)
             .opacity(!enabled || blocked != nil ? 0.5 : 1)
         }
+    }
+
+    private func captionRow(@ViewBuilder _ content: () -> some View) -> some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        return layout { content() }
     }
 
     private func continuedCaption(_ next: HandoffNext) -> some View {
@@ -214,12 +227,24 @@ struct ComposerView: View {
                     if let suggestion = session?.suggestion, draft.isEmpty, attachments.isEmpty, blocked == nil {
                         SuggestedPrompt(text: suggestion) { draft = suggestion }
                     }
-                    if let caption = blocked ?? sizeCaption ?? ask?.caption ?? session?.composerCaption {
-                        Text(caption)
-                            .font(.caption)
-                            .foregroundStyle(Color.captionInk)
-                            .lineLimit(ask?.caption == nil ? 1 : 2)
-                            .padding(.leading, 4)
+                    if let caption = blocked ?? sizeCaption ?? ask?.caption ?? session?.composerCaption ?? note {
+                        captionRow {
+                            Text(caption)
+                                .font(.caption)
+                                .foregroundStyle(Color.captionInk)
+                                .lineLimit(ask?.caption == nil && blocked == nil && note == nil ? 1 : typeSize.isAccessibilitySize ? 5 : 2)
+                                .frame(maxWidth: instead == nil ? nil : .infinity, alignment: .leading)
+                                .accessibilityIdentifier("composer.caption")
+                            if let instead {
+                                Button(instead.label, action: instead.run)
+                                    .font(.subheadline.weight(.semibold))
+                                    .buttonStyle(.borderless)
+                                    .tint(Color.accent)
+                                    .contentShape(.rect.inset(by: -12))
+                                    .accessibilityIdentifier("composer.instead")
+                            }
+                        }
+                        .padding(.horizontal, 4)
                     }
                 }
             }

@@ -89,6 +89,6 @@ func askPrompt(kind string) string {
 	return fmt.Sprintf(askKind, kinds[i].phrase, kinds[i].field) + askRest
 }
 
-func (a *app) askAgent(ctx context.Context, workspace, kind string) error {
-	return agentcall.Ask(ctx, a.host, workspace, askTitle, askPrompt(kind))
+func (a *app) askAgent(ctx context.Context, workspace, kind string, byUser bool) error {
+	return agentcall.Ask(ctx, a.host, workspace, askTitle, askPrompt(kind), byUser)
 }

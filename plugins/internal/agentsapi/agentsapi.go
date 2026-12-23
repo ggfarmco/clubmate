@@ -21,6 +21,13 @@ const (
 
 	TopicSessionStarted = "agents.session.started"
 
+	TopicSetup = "agents.setup.changed"
+
+	ModelsForJob = "job"
+
+	ClaudeSignIn = "signIn"
+	ClaudeOther  = "other"
+
 	ChangeCreated  = "created"
 	ChangeStatus   = "status"
 	ChangeDeleted  = "deleted"
@@ -38,6 +45,11 @@ const (
 
 	StatusClosed = "closed"
 )
+
+type SetupClaude struct {
+	CLI     []string `json:"cli,omitempty"`
+	Blocked string   `json:"blocked,omitempty"`
+}
 
 type Mode struct {
 	ID    string

@@ -115,7 +115,7 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		}
 		return nil, a.checktime(cmd.WorkspaceID)
 	case "import-config":
-		return a.importConfig(ctx, h, cmd.WorkspaceID)
+		return a.importConfig(ctx, h, cmd.WorkspaceID, cmd.ByUser(pluginsdk.ViaRemote))
 	}
 	e, err := a.host.Active(ctx, h, cmd.WorkspaceID)
 	if e == nil || err != nil {

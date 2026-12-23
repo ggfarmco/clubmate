@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -24,7 +25,8 @@ type placeResult struct {
 }
 
 func (a *app) placeCommand(ctx context.Context, cmd pluginsdk.CommandRun, args placeArgs) (any, error) {
-	out := placeResult{Agent: agentClaude, AgentLabel: agentLabel(agentClaude)}
+	pick := a.pick()
+	out := placeResult{Agent: pick, AgentLabel: agentLabel(pick)}
 	p, root, err := workspaceRoot(ctx, a.host, cmd.WorkspaceID)
 	switch {
 	case errors.Is(err, errNoFolder):
@@ -38,5 +40,10 @@ func (a *app) placeCommand(ctx context.Context, cmd pluginsdk.CommandRun, args p
 		root = a.selectedRoot(ctx, p, cmd.WorkspaceID, root)
 	}
 	out.Worktree, out.Label = root, cmp.Or(gitrepo.BranchAt(ctx, root), filepath.Base(root))
+	if ag, ok := agent.Get(pick); ok {
+		if err := a.toolGated(ctx, ag, root, a.gatesOrLast(ctx)); err != nil {
+			out.Blocked = err.Error()
+		}
+	}
 	return out, nil
 }

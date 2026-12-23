@@ -23,6 +23,7 @@ import (
 	"clubmate/plugins/agents/internal/claudectx"
 	"clubmate/plugins/agents/internal/limits"
 	"clubmate/plugins/agents/internal/repocache"
+	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
@@ -60,10 +61,7 @@ type uiState struct {
 	reposChecked   map[string]bool
 	auth           map[string]authCommand
 	signIns        map[string]string
-	browserAuth    map[string]context.CancelFunc
 	nodeProblem    string
-	installing     map[string]bool
-	signInFailed   map[string]string
 	resumable      map[string]bool
 	forks          map[string]bool
 	steers         map[string]bool
@@ -100,6 +98,7 @@ type workspaceUI struct {
 	collapsed   map[string]bool
 	folds       bool
 	picker      pickerState
+	refused     refusedNew
 	sessions    map[string]*sessionUI
 	focusAfter  string
 	focusFor    string
@@ -168,7 +167,7 @@ type sessionUI struct {
 
 func newUIState() uiState {
 	return uiState{
-		ui: map[string]*workspaceUI{}, goneWorkspaces: map[string]bool{}, reposChecked: map[string]bool{}, auth: map[string]authCommand{}, signIns: map[string]string{}, browserAuth: map[string]context.CancelFunc{}, installing: map[string]bool{}, signInFailed: map[string]string{},
+		ui: map[string]*workspaceUI{}, goneWorkspaces: map[string]bool{}, reposChecked: map[string]bool{}, auth: map[string]authCommand{}, signIns: map[string]string{},
 		resumable: map[string]bool{}, forks: map[string]bool{}, steers: map[string]bool{}, noResume: map[string]bool{}, advisors: map[string]string{},
 		present: map[string]bool{}, sections: map[string]string{}, watched: map[string][]string{}, screens: map[string]contract.UIScreen{}, editorFiles: map[string]map[string]editorapi.File{},
 		currentReviews: map[string]map[string]string{}, wikiPages: map[string]wikiapi.Page{},
@@ -536,7 +535,7 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 		}
 	}
 	if slices.Contains(slots, mainSlot) {
-		main := pickSessionView(workspace.Home, a.setupChecks.setupState(), len(f.all) == 0 && a.firstSteps.emptyFirst())
+		main := a.firstScreen(ctx, workspace, len(f.all) == 0, false).node()
 		if queue {
 			q := a.openQueueScreen(workspaceID, f.rows, a.queueCurrent(workspaceID, selected))
 			q.Now = time.Now()
@@ -586,6 +585,9 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 		if page, ok := a.flowPage(ctx, workspace, flowPhone); ok {
 			errs = append(errs, a.push(ctx, p, workspaceID, decideSlot, page))
 		}
+	}
+	if slices.Contains(slots, startSlot) {
+		errs = append(errs, a.push(ctx, p, workspaceID, startSlot, a.firstScreen(ctx, workspace, len(f.all) == 0, true).node()))
 	}
 	if slices.Contains(slots, factoryChatSlot) {
 		sid, err := a.renderFactoryChat(ctx, p, workspace, f)
@@ -638,7 +640,7 @@ func (a *app) slots() []string {
 	if a.factoryPanel {
 		slots = append(slots, factoryChatSlot)
 	}
-	return append(slots, decideSlot)
+	return append(slots, decideSlot, startSlot)
 }
 
 func (a *app) shownSlots(workspaceID string) []string {
@@ -685,6 +687,9 @@ func (a *app) shownSlots(workspaceID string) []string {
 	}
 	if a.flows.Pass(asking.FlowID{Workspace: workspaceID, Client: flowPhone}).Open && slices.Contains(watched, sectionID) {
 		slots = append(slots, decideSlot)
+	}
+	if slices.Contains(watched, sectionID) {
+		slots = append(slots, startSlot)
 	}
 	return slots
 }
@@ -900,6 +905,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		forked = cmp.Or(f.snapshot().Title, "New session")
 	}
 	share := a.usage.SessionShare(a.spendTree().Of(sid))
+	work := a.setupChecks.work.Facts(agentOf(v.Session).ID())
 	weekResets := a.usage.Snapshot().Windows[limits.SevenDay].ResetsAt
 	queueLine := a.queueLine(sid)
 	linked := linkedWorktree(v.Session.Worktree)
@@ -929,14 +935,14 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		Steers:       a.steers[v.Session.Agent],
 		NeedsAuth:    needsAuth,
 		SignInLabel:  a.signInLabelLocked(v.Session),
-		Browsing:     a.browserAuth[v.Session.Agent] != nil,
-		SignInFailed: a.signInFailed[v.Session.Agent],
+		Browsing:     work.SignIn != runtime.SignInNone,
+		SignInFailed: work.SignInFailed,
 		Continue:     cannotResume,
 		Continued:    continued,
 		Chain:        a.handoffChain(v.Session),
 		SignIn:       st.signIn,
 		NodeProblem:  a.nodeProblem,
-		Installing:   a.installing[v.Session.Agent] && detached && !v.Session.closed(),
+		Installing:   work.Installing && detached && !v.Session.closed(),
 		EditorReview: a.editorReviewMode(),
 		Advisor:      advisor,
 		Branch:       row.Branch,
@@ -1233,25 +1239,6 @@ func (u *uiState) setNoResume(sid string, on bool) {
 		return
 	}
 	delete(u.noResume, sid)
-}
-
-func (a *app) installingFor(agentID string) func(bool) {
-	return func(on bool) { a.setInstalling(agentID, on) }
-}
-
-func (a *app) setInstalling(agentID string, on bool) {
-	a.uiMu.Lock()
-	if on {
-		a.installing[agentID] = true
-	} else {
-		delete(a.installing, agentID)
-	}
-	a.agentsChanged()
-	workspaces := slices.Collect(maps.Keys(a.ui))
-	a.uiMu.Unlock()
-	for _, id := range workspaces {
-		a.kick(id)
-	}
 }
 
 func (u *uiState) setNodeProblem(err error) {

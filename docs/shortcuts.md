@@ -19,7 +19,7 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 
 | Keys | Action | Where defined |
 |---|---|---|
-| ⌘N | New: a session with the default agent on the Agents screen, in the worktree of what is on screen (a session, an nvim, a terminal), else in home; while the keys are in another plugin's tree, that plugin's "new" (a terminal in Terminals; in Backlog it opens the New task field above the list and focuses it, like the sidebar header's +, in Triggers and Cron it starts an agent session that asks you for a trigger or a cron job and adds it) | `ClubmateApp.swift`, `ClubmateKit/ShellRules.swift` |
+| ⌘N | New: a session with the agent picked in Settings › Agents on the Agents screen, in the worktree of what is on screen (a session, an nvim, a terminal), else in home; while the keys are in another plugin's tree, that plugin's "new" (a terminal in Terminals; in Backlog it opens the New task field above the list and focuses it, like the sidebar header's +, in Triggers and Cron it starts an agent session that asks you for a trigger or a cron job and adds it) | `ClubmateApp.swift`, `ClubmateKit/ShellRules.swift` |
 | ⌥⌘N | Capture: the field for any thought over the screen (a card, a task or a session, `docs/capture.md`); again closes it, and gives the keys back when they are elsewhere. With the Capture plugin off a line says so. A menu key | `ClubmateApp.swift`, `Windows/Workspace/CaptureView.swift` |
 | ⇧⌘N | New Home Terminal | `ClubmateApp.swift` |
 | ⌘O | Open Folder… | `ClubmateApp.swift` |
@@ -87,7 +87,7 @@ A menu key with ⌘ and ⌥ (⌥⌘N, ⌥⌘T, ⌥⌘A, also a rebound one) work
 | ⌘F | Search the settings: the field at the top of the sidebar takes the keyboard with the last query selected |
 | ↑ ↓ | In the page list: the page above, below. In the search field: the result above, below. On a row: the row above, below. On a focused stepper or segmented control: its value |
 | ⇥ ⇧⇥, → ← | The next, previous control of the page. The first ⇥ (or →) goes from the page list into the page |
-| ↩, Space | Use the control that has the ring; in the search field ↩ opens the result. On a row where the search has just landed ↩ uses the row's first control and the row prints ↩; a row whose control cuts something off, asks to confirm or starts work at once (Allow companion devices, relay, Neovim, a plugin's switch, Reset, an import, Connect Claude Code) prints none and needs ⇥ first |
+| ↩, Space | Use the control that has the ring; in the search field ↩ opens the result. On a row where the search has just landed ↩ uses the row's first control and the row prints ↩; a row whose control cuts something off, asks to confirm or starts work at once (Allow companion devices, relay, Neovim, a plugin's switch, Reset, an agent's Install or Sign in…, an import) prints none and needs ⇥ first |
 | ⎋ | One step back: close the resource limit form, clear the search, or leave the row for the page list |
 | On Secrets | The plugin draws this page (it is there while the plugin is installed). ⇥ or → goes from the page list into its list: ↑ ↓ (j k) choose, ↩ opens, / filters. ⎋ or ← comes back to the page list. Its buttons take ⇥ only with Keyboard navigation on in System Settings |
 
@@ -116,6 +116,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘↩ | The main button of the task: Start agent opens its popover (↩ in it starts, ⎋ cancels); Open session, Open discussion or Open card goes to who has the task, and Send to board… opens its popover on a task that is Not now; on a graph run held at a round cap Continue it, on a stopped graph run that can be continued Continue run, else open the session of the graph node that needs you, else a running step's output (Open ‹Step› output), else the running or start node's session; run the graph of a definition page with its input (↩ in the Input field too); on an untrusted graph Trust… (then Trust in its sheet, where Esc cancels) | backlog, agents |
 | ⌘↩ | Send review: opens the Send sheet for the review tab current in Neovim, also while Neovim has focus (status bar button "Send review") | editor-nvim |
 | ⌘↩ | Open new session, on a session that was handed off (Agents only) | agents |
+| ⌘↩ | Start with Claude instead (Sign in… while Claude is signed out), on the page that says why the picked agent can't start in this repo; Cancel has no key | agents |
 | ⌘↩ | Remove the folder, on the Remove folder sheet (⎋ cancels); Close, once the folder left and a worktree stayed | agents |
 | ⌘↩ | Archive the task, on the Archive sheet (⎋ cancels); Close, once something stayed | agents |
 | ⌘↩ | Remove what is ticked, on the Clean up worktrees sheet (⎋ cancels); Close, once something stayed | agents |

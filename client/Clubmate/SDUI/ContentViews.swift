@@ -1250,7 +1250,7 @@ struct EmptyNodeView: View {
             if let note {
                 Text(note)
                     .font(theme.uiSmall)
-                    .foregroundStyle(theme.muted)
+                    .foregroundStyle(theme.tone(node.string("noteTone")) ?? theme.muted)
                     .multilineTextAlignment(center ? .center : .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }

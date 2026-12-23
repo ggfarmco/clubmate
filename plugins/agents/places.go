@@ -117,7 +117,7 @@ func (a *app) places(ctx context.Context, workspaceID string, args placesArgs) (
 		if slices.Contains(gated, repo.primary) {
 			repo.Gated = true
 			words = append(words, placesGated)
-			repo.Reason, repo.Use, repo.UseLabel = gateRefusal(cmp.Or(args.Agent, agent.Default()), repo.Name)
+			repo.Reason, repo.Use, repo.UseLabel = gateRefusal(cmp.Or(args.Agent, a.pick()), repo.Name)
 		}
 		if len(words) > 0 {
 			repo.Label += placesJoin + strings.Join(words, placesJoin)

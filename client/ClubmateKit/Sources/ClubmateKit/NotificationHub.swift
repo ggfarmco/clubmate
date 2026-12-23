@@ -237,38 +237,6 @@ public struct NotificationHub: Sendable {
     }
 }
 
-public enum ClaudeHooks {
-    public static func snippet(command: String) -> String {
-        """
-        {
-          "hooks": {
-            "Notification": [
-              {
-                "hooks": [
-                  {
-                    "type": "command",
-                    "command": "[ -n \\"$CLUBMATE_AGENT_SESSION\\" ] || jq -r '.message // empty' | \(command) notify --quiet --kind needs-input --title Claude -"
-                  }
-                ]
-              }
-            ],
-            "Stop": [
-              {
-                "hooks": [
-                  {
-                    "type": "command",
-                    "command": "[ -n \\"$CLUBMATE_AGENT_SESSION\\" ] || \(command) notify --quiet --kind done --title Claude Finished"
-                  }
-                ]
-              }
-            ]
-          }
-        }
-
-        """
-    }
-}
-
 extension SDUINode {
     func showsSurface(_ session: String) -> Bool {
         if type == "surface", string("sessionId") == session { return true }

@@ -101,7 +101,8 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 		return nil, agent.Unknown(id)
 	}
 	env := a.processEnv(ctx, ag, rec)
-	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.envDrop.droppedFor(ag), a.installingFor(ag.ID()))
+	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.envDrop.droppedFor(ag), a.setupChecks.installingFor(ag.ID()))
+	a.setupChecks.launched(ag.ID(), err)
 	if err != nil {
 		return nil, err
 	}
@@ -308,6 +309,7 @@ func (a *app) stopAll() {
 		a.mu.Lock()
 		a.closing = true
 		close(a.quit)
+		a.setupChecks.work.Stop()
 		procs := make([]*agentProc, 0, len(a.live))
 		for p := range a.live {
 			procs = append(procs, p)

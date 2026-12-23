@@ -26,11 +26,11 @@ func kindFromReply(reply string) string {
 	return ""
 }
 
-func classify(ctx context.Context, prompt string) (string, error) {
+func (sc *setupChecks) classify(ctx context.Context, prompt string) (string, error) {
 	if runes := []rune(prompt); len(runes) > routeRunes {
 		prompt = string(runes[:routeRunes])
 	}
-	reply, err := claudecli.Ask(ctx, claudecli.Haiku, routeSystem, "<prompt>"+prompt+"</prompt>")
+	reply, err := sc.claude.Ask(ctx, claudecli.Haiku, routeSystem, "<prompt>"+prompt+"</prompt>")
 	if err != nil {
 		return "", err
 	}

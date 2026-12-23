@@ -5,8 +5,6 @@ public enum NativeSetting: String, CaseIterable, Sendable {
     case colour
     case titleBar
     case notifications
-    case claudeConnection
-    case claudeHooks
     case neovim
     case neovimImport
     case terminalConfig
@@ -31,7 +29,6 @@ public enum NativeSetting: String, CaseIterable, Sendable {
     public var page: SettingsPage {
         switch self {
         case .name, .colour, .titleBar, .notifications: .thisMac
-        case .claudeConnection, .claudeHooks: .agents
         case .neovim, .neovimImport, .terminalConfig, .ghosttyImport: .code
         case .sidebarSide, .interfaceFont, .fallbackFont, .terminalsFont, .anotherPlugin, .resetFonts, .spelling: .text
         case .allowDevices, .pairDevice, .pairedDevices, .relay, .relayKey: .phone
@@ -40,7 +37,6 @@ public enum NativeSetting: String, CaseIterable, Sendable {
 
     public var group: String? {
         switch self {
-        case .claudeConnection, .claudeHooks: "Claude Code"
         case .anotherPlugin, .resetFonts: Self.pluginFonts
         case .spelling: "Typing"
         case .relay, .relayKey: "Relay"
@@ -54,8 +50,6 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .colour: "Colour"
         case .titleBar: "Title bar"
         case .notifications: "Notifications"
-        case .claudeConnection: "Connection"
-        case .claudeHooks: "Notification hooks"
         case .neovim: "Neovim"
         case .neovimImport: "Neovim config"
         case .terminalConfig: "Terminal config file"
@@ -96,7 +90,6 @@ public enum NativeSetting: String, CaseIterable, Sendable {
         case .name: ["computer name"]
         case .colour: ["color", "identity"]
         case .titleBar: ["workspace pill"]
-        case .claudeHooks: ["copy hooks", "settings.json"]
         case .neovim: ["nvim", "editor", "editors"]
         case .neovimImport: ["nvim import"]
         case .terminalConfig: ["ghostty config", "reload"]
@@ -116,7 +109,7 @@ public enum NativeSetting: String, CaseIterable, Sendable {
 
     public var safe: Bool {
         switch self {
-        case .claudeConnection, .neovim, .neovimImport, .ghosttyImport, .allowDevices, .relay, .relayKey, .resetFonts: false
+        case .neovim, .neovimImport, .ghosttyImport, .allowDevices, .relay, .relayKey, .resetFonts: false
         default: true
         }
     }

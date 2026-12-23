@@ -53,10 +53,6 @@ var (
 	english = wording{permission: "Permission request", options: "Options", choice: "%d — %s"}
 )
 
-func startSummarizer() cleaner {
-	return startStreamCleaner(speechPrompt, "reply")
-}
-
 func (v *voice) spokenText(ctx context.Context, workspace string, t agentsapi.Turn, sum cleaner) (string, bool) {
 	switch {
 	case t.Stopped:

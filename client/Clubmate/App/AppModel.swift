@@ -15,7 +15,6 @@ final class AppModel {
     let supervisor: ConnectionSupervisor
     let updates: Updates
     let settings = AppSettings(defaults: TestMode.defaults)
-    let claude = ClaudeIntegration()
     let editors = EditorsModel()
     let reports = ReportModel()
     let launchCache = LaunchCache(url: ClubmatePaths.resolve().state.appending(path: "launch-cache.json"), version: Bundle.main.clubmateVersion)

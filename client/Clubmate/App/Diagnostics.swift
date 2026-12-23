@@ -8,7 +8,7 @@ import ClubmateKit
 extension AppModel {
     func collectDiagnostics() {
         guard let client = supervisor.client else {
-            let tool = CommandLineTool.name(flavor: ClaudeConnector.bundleFlavor())
+            let tool = CommandLineTool.name(flavor: CommandLineTool.bundleFlavor())
             return AppAlert.warning("Clubmate is not connected to its core. Run “\(tool) diagnostics” in a terminal to collect its logs.")
         }
         let (workspaceID, window) = windows.keyWorkspace

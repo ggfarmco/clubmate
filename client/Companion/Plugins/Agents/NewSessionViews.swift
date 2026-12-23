@@ -36,8 +36,17 @@ struct NewSessionView: View {
         return chosen?.blocked.map { NewSessionRefusal(reason: $0, use: nil, useLabel: nil) }
     }
 
+    private var instead: ComposerInstead? {
+        guard let refusal, let use = refusal.use, let label = refusal.useLabel else { return nil }
+        return ComposerInstead(label: "Use \(label)") { agent = use }
+    }
+
     var body: some View {
-        ContentUnavailableView("New Session", systemImage: "sparkles", description: Text("Describe the task and attach photos, videos or files. The session starts when you send."))
+        ViewThatFits(in: .vertical) {
+            ContentUnavailableView("New Session", systemImage: "sparkles", description: Text("Describe the task and attach photos, videos or files. The session starts when you send."))
+                .fixedSize(horizontal: false, vertical: true)
+            Color.clear
+        }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)
             .onTapGesture { if composerFocused { composerFocused = false } }
@@ -50,6 +59,8 @@ struct NewSessionView: View {
                     session: nil,
                     enabled: context.connection.canWrite,
                     blocked: refusal?.reason,
+                    note: chosen?.note,
+                    instead: instead,
                     canSend: refusal == nil,
                     sending: sending,
                     send: send

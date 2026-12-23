@@ -44,6 +44,7 @@ type firstSteps struct {
 }
 
 type firstRunHints struct {
+	ChoiceOpen bool   `json:"choiceOpen,omitempty"`
 	EmptyFirst bool   `json:"emptyFirst,omitempty"`
 	Session    string `json:"session,omitempty"`
 	NeedsYou   string `json:"needsYou,omitempty"`
@@ -83,6 +84,7 @@ func (f *firstRun) load(ctx context.Context, kv hintStore, existing bool) error 
 		return nil
 	}
 	if !existing {
+		f.hints = firstRunHints{ChoiceOpen: true}
 		return nil
 	}
 	f.hints = spentHints()
@@ -143,7 +145,16 @@ func (fs *firstSteps) firstPermission(sid, request string) {
 	})
 }
 
+func (fs *firstSteps) choiceMade() {
+	fs.firstRun.claim(func(h *firstRunHints) bool {
+		made := h.ChoiceOpen
+		h.ChoiceOpen = false
+		return made
+	})
+}
+
 func (fs *firstSteps) firstTurnDone(s *session, turn int) {
+	fs.choiceMade()
 	rec := s.snapshot()
 	if !fs.firstRun.phoneDue(rec.ID) {
 		return

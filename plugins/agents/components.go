@@ -12,7 +12,7 @@ func (a *app) wire() {
 	a.envDrop = envDrop{host: a.host, stateDir: a.stateDir}
 	a.memory = memoryHooks{core: a, host: a.host, notes: a.notes}
 	a.limitWait = limitWaits{core: a, usage: &a.usage, host: a.host}
-	a.setupChecks = setupChecks{core: a, stateDir: a.stateDir, host: a.host, login: runtime.NewLoginWatch(&a.setupChecks, usageLimitPrefixes)}
+	a.setupChecks = setupChecks{core: a, stateDir: a.stateDir, host: a.host, groups: a.groups, login: runtime.NewLoginWatch(&a.setupChecks, usageLimitPrefixes)}
 	a.firstSteps = firstSteps{core: a, host: a.host}
 	a.secretAsks = secretAsks{core: a, graphs: a.graphs, host: a.host}
 	a.grants = hub.NewGrants(a.host)

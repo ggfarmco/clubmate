@@ -275,7 +275,7 @@ func (v *voice) renderSettings(ctx context.Context, s settings, key string) erro
 	chosen, _ := findModel(s.Model)
 	_, err := v.h.Render(ctx, "", settingsSlot, sdui.VStack(
 		sdui.SettingsMain(
-			sdui.SettingRow("Voice input", "Hold ⌥Space or click the mic in the status bar to talk.", sdui.WithAction(sdui.Toggle("enabled", s.Enabled), "enabled")),
+			sdui.SettingRow("Voice input", strings.Join(slices.DeleteFunc([]string{voiceInputHint, v.claude.note()}, func(s string) bool { return s == "" }), "\n"), sdui.WithAction(sdui.Toggle("enabled", s.Enabled), "enabled")),
 			microphoneRow(v.loadMicrophones(ctx), s),
 			sdui.SettingRow("Agent's voice", s.voiceHint(), sdui.WithAction(sdui.Select("voice", v.voiceOptions(s, key), s.Voice), "voice")),
 			sdui.SettingRow("Speech speed", "", sdui.WithAction(sdui.WithSegmented(sdui.Select("speechSpeed", []sdui.Option{{Value: "1", Label: "1×"}, {Value: "1.25", Label: "1.25×"}, {Value: "1.5", Label: "1.5×"}}, s.SpeechSpeed)), "speechSpeed")),

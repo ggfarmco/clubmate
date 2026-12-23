@@ -56,9 +56,7 @@ struct SettingsView: View {
         }
         .task(id: SettingsFollowKey(client: app.supervisor.client.map(ObjectIdentifier.init), active: appearsActive)) {
             guard appearsActive else { return }
-            async let devices: Void = app.remoteDevices.load()
-            async let claude: Void = app.claude.refresh()
-            _ = await (devices, claude)
+            await app.remoteDevices.load()
         }
     }
 
@@ -77,7 +75,7 @@ struct SettingsView: View {
     @ViewBuilder private func page(_ facts: SettingsNativeFacts) -> some View {
         switch navigator.page {
         case .thisMac: ThisMacSettings(mac: thisMac, model: app.remoteDevices)
-        case .agents: TopicPage(page: .agents, plugins: plugins) { ClaudeCodeSettings() }
+        case .agents: TopicPage(page: .agents, plugins: plugins) { EmptyView() }
         case .voice: TopicPage(page: .voice, plugins: plugins) { EmptyView() }
         case .awake: TopicPage(page: .awake, plugins: plugins) { EmptyView() }
         case .secrets: TopicPage(page: .secrets, plugins: plugins) { EmptyView() }

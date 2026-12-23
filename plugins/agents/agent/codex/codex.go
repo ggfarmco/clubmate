@@ -43,6 +43,7 @@ func (Agent) ToolNames() agent.ToolNames { return agent.ToolNames{Ask: askTool} 
 func (Agent) ProfileShell()              {}
 
 func (Agent) InstallSize() string { return "about 400 MB" }
+func (Agent) Account() string     { return "a ChatGPT account" }
 func (Agent) DiscussMode() string { return "read-only" }
 
 func (Agent) Installed(stateDir string) bool {
@@ -61,18 +62,17 @@ func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, er
 	if in.Command != "" {
 		return agent.Launch{Argv: []string{in.Command}, Env: env}, nil
 	}
-	node, err := npm.Node(ctx, MinNode, label)
-	if err != nil {
-		return agent.Launch{}, err
-	}
-	env = npm.WithPathDir(env, filepath.Dir(node))
-	ictx, cancel := context.WithTimeout(ctx, npm.InstallTimeout)
-	defer cancel()
-	script, err := npm.Install(ictx, filepath.Join(in.StateDir, Dir), npmPackage, env, in.Installing)
-	if err != nil {
-		return agent.Launch{}, err
-	}
-	return agent.Launch{Argv: []string{node, script}, Env: env}, nil
+	return install(ctx, agent.InstallInput{StateDir: in.StateDir, Env: env, Installing: in.Installing})
+}
+
+func (Agent) Install(ctx context.Context, in agent.InstallInput) (agent.Launch, error) {
+	in.Env = environ.Drop(in.Env, dropped...)
+	return install(ctx, in)
+}
+
+func install(ctx context.Context, in agent.InstallInput) (agent.Launch, error) {
+	argv, env, err := npm.Setup(ctx, MinNode, filepath.Join(in.StateDir, Dir), npmPackage, in.Env, in.Installing)
+	return agent.Launch{Argv: argv, Env: env}, err
 }
 
 func withSessionEnv(env []string, set map[string]string) ([]string, error) {

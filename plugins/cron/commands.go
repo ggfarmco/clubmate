@@ -80,7 +80,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	case "cron.show":
 		return a.registry.Show(cmd)
 	case "cron.new":
-		return nil, a.askAgent(ctx, cmd.WorkspaceID, "")
+		return nil, a.askAgent(ctx, cmd.WorkspaceID, "", cmd.ByUser(pluginsdk.ViaRemote))
 	}
 	defer a.registry.Flush(ctx)
 	switch cmd.ID {

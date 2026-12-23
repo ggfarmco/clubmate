@@ -67,6 +67,8 @@ const (
 	actOpenLaterDoc    = "openLaterDoc"
 	actAskSend         = "askSend"
 	actSignIn          = "signIn"
+	actFirst           = "first"
+	actRefused         = "refusedStart"
 	actSignInCancel    = "signInCancel"
 	actUnqueue         = "unqueue"
 	actSendQueued      = "sendQueued"
@@ -96,7 +98,7 @@ var (
 	errOtherWorktree = errors.New("the session is not in that worktree")
 )
 
-var userActions = []string{actRewind, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput, actTimes}
+var userActions = []string{actRewind, actPickSelect, actPickStart, actPickCreate, actPickKey, actSend, actAsidePick, actAsideAsk, actAsideQuote, actAsideFull, actAsideBeside, actAsideParent, actAsideNext, actAsideKeep, actAsideClose, actAsideHide, actSendBackOpen, actSendBackDraft, actSendBackFrom, actSendBackSend, actSendBackCancel, actSendBackKey, actPermission, actElicitation, actElicitPick, actElicitDecline, actElicitOpen, actElicitAskDoc, actElicitAskAgain, actElicitAnswerHere, actMode, actConfig, actDelete, actOpenKey, actOpenSendAll, actConnectAnswer, actLandAnswer, actFolderRemove, actFolderTick, actFolderCancel, actFolderConfirm, actRepoFix, actRepoLeave, actArchive, actArchiveTick, actArchiveFolder, actArchiveCancel, actArchiveConfirm, actArchiveClose, actRestore, actCleanupTick, actCleanupGroup, actCleanupShow, actCleanupFilter, actCleanupFolder, actCleanupCancel, actCleanupConfirm, actRemoveRun, actGateDelete, actNewGate, actNewGraph, actPhoneNotNow, actSetupFix, actFirst, actRefused, actJump, actLast, actNeeds, actQueueUp, actQueueDown, actQueueSkip, actQueueRemove, actOpenLaterDoc, actAsk, actAskSend, actAskOpen, actAskOp, actAskReopen, actOpenLocation, actOpenOutput, actTimes}
 
 type textValue struct {
 	Text string `json:"text"`
@@ -146,10 +148,10 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 	if ev.Slot == awayMainSlot {
 		return a.awayEvent(ctx, ev, true)
 	}
-	if kind, id, ok := parseViewSlot(ev.Slot); ok && kind == contract.ActivityPage && id != openPage && ev.Action != actBack {
+	if kind, id, ok := parseViewSlot(ev.Slot); ok && kind == contract.ActivityPage && id != openPage && ev.Action != actBack && !startAction(ev.Action) {
 		return a.pageEvent(ctx, ev, id)
 	}
-	if ev.Slot == mainSlot && ev.Action != actBack {
+	if ev.Slot == mainSlot && ev.Action != actBack && !startAction(ev.Action) {
 		if selected, ok := a.shownPage(ev.WorkspaceID); ok {
 			return a.pageEvent(ctx, ev, selected)
 		}
@@ -163,6 +165,9 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 	if (ev.Agent || a.session(ev.Caller) != nil) && userAction(ev) {
 		return nil, errUserAction
 	}
+	if ev.Slot == startSlot {
+		return a.phoneStartEvent(ctx, ev)
+	}
 	if ev.Slot == settingsSlot {
 		return nil, a.settingsEvent(ctx, ev)
 	}
@@ -175,6 +180,9 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 		}
 	}
 	err := a.act(ctx, ev)
+	if errors.Is(err, errStartKept) {
+		return keptReply{Kept: true}, nil
+	}
 	if a.focusDue(ev) {
 		if rerr := a.render(ctx, ev.WorkspaceID); err == nil {
 			err = rerr
@@ -265,21 +273,24 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 	case actPhoneNotNow:
 		return a.firstSteps.phoneNotNow(ctx, ev.Caller)
 	case actSetupFix:
-		return a.setupChecks.runSetupFix(ctx, ev.WorkspaceID)
+		return a.setupChecks.runShownFix(ctx, ev.WorkspaceID)
+	case actFirst:
+		return a.firstAct(ctx, ev)
+	case actRefused:
+		return a.refusedAct(ctx, ev)
 	case actNew:
 		if ev.Held(modifierOption) {
 			a.openPicker(ev.WorkspaceID, "")
 			return nil
 		}
-		var opened struct {
-			Session string `json:"session"`
-		}
-		if len(ev.Value) > 0 && !ev.Agent && a.session(ev.Caller) == nil {
-			if err := json.Unmarshal(ev.Value, &opened); err != nil {
-				return fmt.Errorf("new session value: %w", err)
+		args := newArgs{byUser: ev.ByUser(pluginsdk.ViaRemote), via: ev.Via}
+		if args.byUser {
+			var err error
+			if args.Session, err = openedSession(ev); err != nil {
+				return err
 			}
 		}
-		return a.startIn(ctx, ev.WorkspaceID, newArgs{Session: opened.Session})
+		return a.startIn(ctx, ev.WorkspaceID, args)
 	case actOpenGraphs:
 		sid, _, _ := strings.Cut(ev.NodeID, "/")
 		s, err := a.lookup(ev.WorkspaceID, sid)
@@ -483,6 +494,10 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return err
 	}
 	return a.sessionAct(ctx, ev, s, rest)
+}
+
+func startAction(action string) bool {
+	return action == actFirst || action == actRefused || action == actNew || action == actSetupFix
 }
 
 func userAction(ev pluginsdk.UIEvent) bool {
@@ -792,7 +807,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 	case actSignIn:
 		return a.signIn(ctx, ev.WorkspaceID, s, st)
 	case actSignInCancel:
-		a.cancelBrowserSignIn(s.snapshot().Agent)
+		a.setupChecks.work.CancelSignIn(agentOf(s.snapshot()).ID())
 		return nil
 	case actUnqueue:
 		id, ok := strings.CutPrefix(node, queuePrefix)
