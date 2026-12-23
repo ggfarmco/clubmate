@@ -108,6 +108,9 @@ func (d *sharedDoc) read(images []string, who scrubber) error {
 	if err != nil {
 		return err
 	}
+	if err := boardwire.CheckPlace(place); err != nil {
+		return err
+	}
 	d.Wire.Place, d.Wire.SHA256, d.Wire.Size = place, file.SHA256, file.Size
 	d.Files = []sharedFile{file}
 	for _, img := range images {
@@ -119,7 +122,7 @@ func (d *sharedDoc) read(images []string, who scrubber) error {
 			continue
 		}
 		place, err := filepath.Rel(base, img)
-		if err != nil {
+		if err != nil || boardwire.CheckPlace(place) != nil {
 			continue
 		}
 		d.Files = append(d.Files, pic)

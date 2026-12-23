@@ -136,7 +136,7 @@ func checkForm(r Record) error {
 	return nil
 }
 
-func checkPlace(place string) error {
+func CheckPlace(place string) error {
 	if !filepath.IsLocal(place) || strings.Contains(place, `\`) {
 		return fmt.Errorf("document place %q is not inside the board", place)
 	}

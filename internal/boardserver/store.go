@@ -21,6 +21,8 @@ const (
 )
 
 var (
+	errLogBusy = fmt.Errorf("a read holds the log of the database: %w", syscall.EBUSY)
+
 	//go:embed schema.sql
 	schemaV1 string
 
@@ -69,8 +71,14 @@ func (st *store) write(ctx context.Context, fn func(*tx) error) error {
 }
 
 func (st *store) forget(ctx context.Context) error {
-	_, err := st.writer.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
-	return err
+	var busy, frames, moved int
+	if err := st.writer.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &frames, &moved); err != nil {
+		return err
+	}
+	if busy != 0 {
+		return errLogBusy
+	}
+	return nil
 }
 
 func (st *store) close() error {

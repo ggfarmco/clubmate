@@ -55,6 +55,9 @@ func (s *Server) join(ctx context.Context, address, token string, args boardwire
 		out     *boardwire.JoinReply
 		refused error
 	)
+	if err := s.store.read(ctx, func(t *tx) error { return checkTries(t, address, s.cfg.Now()) }); err != nil {
+		return nil, err
+	}
 	err := s.store.write(ctx, func(t *tx) error {
 		now := s.cfg.Now()
 		inv, err := findInvite(t, address, args, now)
@@ -340,17 +343,24 @@ func (v *visit) peopleChanged() error {
 	return v.exec(`UPDATE boards SET people_no = people_no + 1 WHERE id = ?`, v.board.id)
 }
 
-func findInvite(t *tx, address string, args boardwire.JoinArgs, now time.Time) (*invite, error) {
+func checkTries(t *tx, address string, now time.Time) error {
 	var n int
 	err := t.row(`SELECT n FROM tries WHERE address = ? AND hour = ?`, address, hourOf(now)).Scan(&n)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
+		return err
 	}
 	if n >= triesAnHour {
-		return nil, refuse(boardwire.CodeTooManyTries, "Too many wrong links from this address. Try again in an hour.")
+		return refuse(boardwire.CodeTooManyTries, "Too many wrong links from this address. Try again in an hour.")
+	}
+	return nil
+}
+
+func findInvite(t *tx, address string, args boardwire.JoinArgs, now time.Time) (*invite, error) {
+	if err := checkTries(t, address, now); err != nil {
+		return nil, err
 	}
 	var i invite
-	err = t.row(`SELECT id, board, level, expires, used_at != 0, cancelled_at != 0 FROM invites WHERE code_hash = ? AND (board = '') = ?`, hashText(args.Code), args.Host).
+	err := t.row(`SELECT id, board, level, expires, used_at != 0, cancelled_at != 0 FROM invites WHERE code_hash = ? AND (board = '') = ?`, hashText(args.Code), args.Host).
 		Scan(&i.id, &i.board, &i.level, &i.expires, &i.used, &i.cancelled)
 	if errors.Is(err, sql.ErrNoRows) {
 		if err := t.exec(`INSERT INTO tries(address, hour, n) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1`, address, hourOf(now)); err != nil {

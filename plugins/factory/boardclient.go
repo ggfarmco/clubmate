@@ -35,7 +35,8 @@ const (
 	maxReply     = 16 << 20
 	maxEventLine = 64 << 10
 
-	errorBody = 64 << 10
+	errorBody     = 64 << 10
+	mostRedirects = 10
 )
 
 var (
@@ -73,6 +74,9 @@ func newBoardClient(server string, token []byte) (*boardClient, error) {
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if req.URL.Host != via[0].URL.Host || req.URL.Scheme != via[0].URL.Scheme {
 					return errors.New("the team server sends to another address")
+				}
+				if len(via) >= mostRedirects {
+					return errors.New("the team server redirects too many times")
 				}
 				return nil
 			},

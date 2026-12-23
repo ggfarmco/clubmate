@@ -414,7 +414,10 @@ func (a *app) takeChanges(ctx context.Context, client *boardClient, w *watched) 
 	}
 	changed := false
 	var got boardwire.ChangesReply
-	for {
+	for page := 1; ; page++ {
+		if page > mostChangePages {
+			return errBoardBroken
+		}
 		got = boardwire.ChangesReply{}
 		if err := client.call(ctx, boardwire.MethodChanges, lk.Board, boardwire.ChangesArgs{Since: seq}, &got); err != nil {
 			return err
@@ -423,7 +426,11 @@ func (a *app) takeChanges(ctx context.Context, client *boardClient, w *watched) 
 			return a.endLink(ctx, w, linkRetired, got.StateAt)
 		}
 		if got.Reset {
+			if page > 1 {
+				return errBoardBroken
+			}
 			clear(records)
+			seq = 0
 		}
 		changed = changed || got.Reset || len(got.Put)+len(got.Delete) > 0
 		for _, key := range got.Delete {
@@ -441,7 +448,7 @@ func (a *app) takeChanges(ctx context.Context, client *boardClient, w *watched) 
 			w.mu.Unlock()
 			return errBoardTooLarge
 		}
-		stuck := got.More && got.Seq <= seq && !got.Reset
+		stuck := got.More && got.Seq <= seq
 		seq = got.Seq
 		if !got.More || stuck {
 			break
@@ -470,6 +477,8 @@ func (a *app) takeChanges(ctx context.Context, client *boardClient, w *watched) 
 	a.keep(w, false)
 	return err
 }
+
+const mostChangePages = 32 * boardwire.MaxPublish / boardwire.MaxRequest
 
 func tooLarge(records map[string]boardwire.Record) bool {
 	total, cards := 0, 0

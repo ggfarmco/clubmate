@@ -155,7 +155,10 @@ func (s *Server) DeleteBoard(ctx context.Context, board string) error {
 		return err
 	}
 	s.hub.wake()
-	return errors.Join(s.unlink(ctx, board, gone), s.store.forget(ctx))
+	if err := s.store.forget(ctx); err != nil {
+		s.cfg.Log.Printf("the log of the database was not emptied: %s %s", board, cause(err))
+	}
+	return s.unlink(ctx, board, gone)
 }
 
 func (s *Server) sweepLoop(ctx context.Context) {
@@ -196,5 +199,5 @@ func (s *Server) sweep(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return s.sweepFiles(ctx, old)
+	return errors.Join(s.sweepFiles(ctx, old), s.store.forget(ctx))
 }

@@ -320,12 +320,12 @@ func (d StepDocs) envelope() (Envelope, error) {
 		if doc.SHA256 == "" {
 			continue
 		}
-		if err := checkPlace(doc.Place); err != nil {
+		if err := CheckPlace(doc.Place); err != nil {
 			return Envelope{}, err
 		}
 		e.name(doc.SHA256)
 		for _, img := range doc.Images {
-			if err := checkPlace(img.Place); err != nil {
+			if err := CheckPlace(img.Place); err != nil {
 				return Envelope{}, err
 			}
 			e.name(img.SHA256)
