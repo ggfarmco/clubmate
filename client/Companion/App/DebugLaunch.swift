@@ -126,6 +126,26 @@ enum DebugLaunch {
                 withTransaction(\.disablesAnimations, true) { navigation.push(.doc(path: path, anchor: nil), in: WorkspaceKey(computer: computer.id, workspace: workspace)) }
             }
         }
+        await reportReady(model: model)
+    }
+
+    private static func reportReady(model: CompanionModel) async {
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: "ready") != nil else { return }
+        if defaults.object(forKey: "offline") == nil, let computer = model.computers.first {
+            while model.connection(computer.id)?.state != .online || model.connection(computer.id)?.workspaces.isEmpty != false {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        while FixtureTransport.idle < .seconds(1.5) {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        markReady()
+    }
+
+    static func markReady() {
+        guard let path = UserDefaults.standard.string(forKey: "ready") else { return }
+        try? Data().write(to: URL(filePath: path))
     }
 
     private static func navigate(model: CompanionModel, navigation: AppNavigation) async {

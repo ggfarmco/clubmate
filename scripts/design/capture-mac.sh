@@ -2,21 +2,36 @@ APP="$TREE/build/DerivedData/Build/Products/Debug/Clubmate Dev.app"
 TDIR="/tmp/clubmate-test-$NAME"
 FAKE="$DIR/fakeagent"
 FAKE_SCRIPT="$DIR/fakeagent-script.json"
+EXPECT=""
 
 tapp() {
   env -i HOME="$HOME" USER="$USER" LOGNAME="${LOGNAME:-$USER}" PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin" TMPDIR="${TMPDIR:-/tmp}" \
-    CLUBMATE_AGENTS_COMMAND="$FAKE" FAKEAGENT_SCRIPT="$FAKE_SCRIPT" "$TREE/scripts/test-app.sh" "$@"
+    TEST_APP_CLAUDE_DIR="$DIR/raw/claude" CLUBMATE_AGENTS_COMMAND="$FAKE" FAKEAGENT_SCRIPT="$FAKE_SCRIPT" "$TREE/scripts/test-app.sh" "$@"
 }
 
 cm() {
   tapp cm "$NAME" -- "$@"
 }
 
+cm_as() {
+  local session="$1"
+  shift
+  env -i HOME="$HOME" PATH="/usr/bin:/bin:/usr/sbin:/sbin" CLUBMATE_TEST_MODE=1 CLUBMATE_AGENT_SESSION="$session" CLUBMATE_WORKSPACE_ID="$(ws)" \
+    CLUBMATE_STATE_DIR="$TDIR/state" CLUBMATE_RUNTIME_DIR="$TDIR/run" "$(cat "$TDIR/cli")" "$@"
+}
+
 ws() {
   cat "$TDIR/workspace"
 }
 
+open_view() {
+  EXPECT="$1:$2"
+  cm command run ui.focus section="$1" slot="$1.view/$2" >/dev/null
+  sleep 2
+}
+
 focus_plugin() {
+  EXPECT="$1:"
   cm command run ui.focus section="$1" ${2:+slot="$2"} >/dev/null
   sleep "${3:-1.5}"
 }
@@ -27,7 +42,7 @@ select_in() {
 }
 
 snap() {
-  local board="$1" size="${2:-1280x800}" kind="${3:-window}" out="$DIR/raw/$1" png
+  local board="$1" size="${2:-1280x800}" kind="${3:-window}" out="$DIR/raw/$1" png main
   rm -rf "$out"
   mkdir -p "$out"
   if ! cm --json ui snapshot --workspace "$(ws)" --size "$size" --out "$out" > "$out/result.json" 2> "$out/err"; then
@@ -38,6 +53,10 @@ snap() {
     png="$(jq -r '[.windows[] | select(.kind != "window") | .png] | last // empty' "$out/result.json")"
   else
     png="$(jq -r --arg k "$kind" '[.windows[] | select(.kind == $k) | .png] | last // empty' "$out/result.json")"
+  fi
+  if [[ "$kind" == window && -n "$EXPECT" ]]; then
+    main="$(jq -r '[.. | objects | select(.id? == "screen.main") | .label] | first // empty' "${png%.png}.json")"
+    [[ "$main" == "$EXPECT"* ]] || { skip "$board" "the app shows $main, not $EXPECT"; return 1; }
   fi
   if [[ -z "$png" || ! -f "$png" ]]; then
     skip "$board" "no $kind window in the snapshot ($(jq -r '[.windows[].kind] | join(",")' "$out/result.json"))"
@@ -126,6 +145,7 @@ click() {
 }
 
 press() {
+  EXPECT=""
   cm ui key "$@" --workspace "$(ws)" >/dev/null
   sleep 1.5
 }
@@ -154,7 +174,7 @@ present_snap() {
 }
 
 pass_dark() {
-  any_wanted Agents-1280 Mac-AlwaysAllow x-Failed-Session-1280 Backlog-1280 Cron-1280 x-Triggers-1280 Graphs-1280 Processes-1280 x-Palette x-Switcher x-Inbox-popover x-Worktree-Picker || return 0
+  any_wanted Agents-1280 Mac-AlwaysAllow x-Failed-Session-1280 Backlog-1280 Cron-1280 x-Triggers-1280 Graphs-1280 Processes-1280 x-Palette x-Switcher x-Inbox-popover || return 0
   relaunch "Kanagawa Wave" -AppleInterfaceStyle Dark || return 1
   if any_wanted Agents-1280 Mac-AlwaysAllow; then
     agents_card
@@ -188,7 +208,7 @@ pass_dark() {
     snap x-Triggers-1280
   fi
   if wanted Graphs-1280; then
-    focus_plugin agents.graphs
+    open_view agents page/graph:review-loop
     snap Graphs-1280
   fi
   if wanted Processes-1280; then
@@ -199,7 +219,6 @@ pass_dark() {
   wanted x-Palette && present_snap palette x-Palette window
   wanted x-Switcher && present_snap switcher x-Switcher window
   wanted x-Inbox-popover && present_snap inbox x-Inbox-popover other
-  wanted x-Worktree-Picker && present_snap worktree x-Worktree-Picker other
   return 0
 }
 
@@ -258,7 +277,7 @@ pass_light() {
     snap Triggers-640 640x800
   fi
   if wanted Graphs-640; then
-    focus_plugin agents.graphs
+    open_view agents page/graph:review-loop
     snap Graphs-640 640x800
   fi
   if wanted Processes-640; then
@@ -274,24 +293,182 @@ pass_light() {
   return 0
 }
 
+boards_of() {
+  jq -r --arg s "$1" '.shots[] | select(.device == "mac" and .screen == $s) | .id' "$CATALOG"
+}
+
+settings_page() {
+  local board="$1" page="$2"
+  wanted "$board" || return 0
+  cm ui click "settings.sidebar.$page" --workspace "$(ws)" >/dev/null 2>&1
+  sleep 1.5
+  snap "$board" 1280x800 settings
+}
+
 pass_settings() {
-  local png
-  any_wanted Mac-Settings-Remote x-Title-Dot-1280 || return 0
-  relaunch "Kanagawa Wave" -NSRequiresAquaSystemAppearance YES --settings-tab remote --remote-fixture || return 1
+  any_wanted Mac-Settings-Remote x-Title-Dot-1280 $(boards_of Settings) || return 0
+  relaunch "Kanagawa Wave" -NSRequiresAquaSystemAppearance YES --settings-tab phone --remote-fixture || return 1
   focus_plugin agents
   cm ui present settings --workspace "$(ws)" >/dev/null
   sleep 2
-  wanted Mac-Settings-Remote && snap Mac-Settings-Remote 1280x800 settings
-  if wanted x-Title-Dot-1280; then
-    png="$(jq -r '[.windows[] | select(.kind == "window") | .png] | last // empty' "$DIR/raw/Mac-Settings-Remote/result.json" 2>/dev/null)"
-    if [[ -n "$png" && -f "$png" ]]; then
-      cp "$png" "$SHOTS/x-Title-Dot-1280.png"
-      shot x-Title-Dot-1280 "$SHOTS/x-Title-Dot-1280.png"
-    else
-      snap x-Title-Dot-1280
-    fi
-  fi
+  settings_page Mac-Settings-Remote phone
+  settings_page Settings-This-Mac thisMac
+  settings_page Settings-Agents agents
+  settings_page Settings-Voice voice
+  settings_page Settings-Code code
+  settings_page Settings-Text text
+  settings_page Settings-Awake awake
+  settings_page Settings-Secrets secrets
+  settings_page Settings-Privacy privacy
+  settings_page Settings-Shortcuts shortcuts
+  settings_page Settings-Plugins plugins
   cm ui present settings --hide --workspace "$(ws)" >/dev/null 2>&1
+  if wanted x-Title-Dot-1280; then
+    relaunch "Kanagawa Wave" -AppleInterfaceStyle Dark --remote-fixture || return 1
+    focus_plugin agents agents.sidebar
+    snap x-Title-Dot-1280
+  fi
+  return 0
+}
+
+factory_page() {
+  local board="$1" page="$2" size="${3:-1280x800}"
+  wanted "$board" || return 0
+  cm command run factory.reveal page="$page" >/dev/null || { skip "$board" "factory.reveal $page failed"; return 0; }
+  open_view factory "page/$page"
+  snap "$board" "$size"
+}
+
+seed_factory() {
+  local repo="$DIR/raw/shop" id name role title step steps session
+  rm -rf "$repo"
+  git init -q -b main "$repo" && git -C "$repo" -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m "Start" || return 1
+  cm workspace add-folder "$(ws)" "$repo" >/dev/null || return 1
+  FACTORY="$(cm --json command run factory.board-new template=development title="Web shop" repo="$repo" base=main | json_field .id)"
+  [[ -n "$FACTORY" ]] || return 1
+  while IFS='|' read -r name role; do
+    id="$(cm --json command run factory.agent-write --args "{\"name\":\"$name\",\"roles\":[\"$role\"]}" | json_field .id)"
+    [[ -n "$id" ]] || return 1
+    cm command run factory.fill board="$FACTORY" role="$(tr A-Z a-z <<<"$role")" filler="agent:$id" >/dev/null || return 1
+    [[ "$role" == Developer ]] && FACTORY_AGENT="$id"
+  done <<EOF
+Ana|Analyst
+Archie|Architect
+Devi|Developer
+Sam|Security
+EOF
+  cm command run factory.fill board="$FACTORY" role=qa filler=user:local >/dev/null || return 1
+  steps="$(cm --json command run factory.board board="$FACTORY" | jq -c '{board: .id, steps: [.steps[] | {id, title, role, column, kind, code}
+    + (if .id == "architect" then {gateDecider: "user:local", gateWhen: ["architecture"], gateAfter: "60m", gateTo: "model:fable"} elif .id == "merge" then {gateDecider: "user:local", gateFinal: true} else {} end)
+    | with_entries(select(.value != null))]}')"
+  cm command run factory.board-write --args "$steps" >/dev/null || return 1
+  while IFS='|' read -r title step; do
+    id="$(cm --json command run factory.card-add board="$FACTORY" title="$title" text="$title. Keep the change small and cover it with a test." | json_field .id)"
+    [[ -n "$id" ]] || return 1
+    [[ "$step" == analyst ]] || cm command run factory.move card="$id" step="$step" >/dev/null || return 1
+    [[ "$step" == security ]] && FACTORY_CARD="$id"
+  done <<EOF
+Gift cards at the checkout|analyst
+Search shows sold-out items|architect
+Remember the delivery address|dev
+Retry a failed card payment|dev
+Order history on the phone|qa
+Limit the login attempts|security
+Faster product pages|done
+Fix the VAT line on the invoice|done
+EOF
+  cm command run factory.board-on board="$FACTORY" >/dev/null || return 1
+  for _ in $(seq 1 30); do
+    session="$(cm --json command run agents.sessions | jq -r --arg card "$FACTORY_CARD" '[.. | objects | select(.card?.id? == $card and .card.step == "security") | .id] | first // empty')"
+    [[ -n "$session" ]] && cm_as "$session" command run factory.step-done card="$FACTORY_CARD" next=merge notes="Five wrong passwords lock the login for ten minutes. The tests cover the lock and the reset." >/dev/null 2>&1 && break
+    sleep 1
+  done
+  sleep 3
+  [[ -n "$FACTORY_AGENT" && -n "$FACTORY_CARD" ]]
+}
+
+pass_factory() {
+  any_wanted $(boards_of Factory) || return 0
+  relaunch "Kanagawa Wave" -AppleInterfaceStyle Dark || return 1
+  seed_factory || return 1
+  factory_page Factory-Needs needs
+  factory_page Factory-Board "board:$FACTORY"
+  factory_page Factory-Card "card:$FACTORY_CARD"
+  factory_page Factory-Gate "gate:$FACTORY:merge"
+  factory_page Factory-Team "team:$FACTORY"
+  factory_page Factory-Workflow "howto:$FACTORY"
+  factory_page Factory-Journal "journal:$FACTORY"
+  factory_page Factory-Agent "agent:$FACTORY_AGENT"
+  factory_page Factory-Idea idea
+  factory_page Factory-Mine mine
+  if any_wanted Factory-Board-Light Factory-Board-Narrow Factory-Card-Narrow; then
+    relaunch "Catppuccin Latte" -NSRequiresAquaSystemAppearance YES || return 1
+    factory_page Factory-Board-Light "board:$FACTORY"
+    factory_page Factory-Board-Narrow "board:$FACTORY" 800x800
+    factory_page Factory-Card-Narrow "card:$FACTORY_CARD" 800x800
+  fi
+  return 0
+}
+
+seed_plugins() {
+  local page title
+  while IFS='|' read -r page title; do
+    cm command run wiki.write page="$page" summary=seed content="# $title
+
+One worker lands at a time. The queue holds the rest in the order they asked.
+
+## Steps
+
+1. Run the tests in the worktree.
+2. Ask for the landing with one commit message.
+3. Read the verdict of the gate.
+
+| State | What it means |
+| --- | --- |
+| waiting | another landing runs |
+| landed | the commit is in main |
+
+> A landing that fails leaves main as it was.
+" >/dev/null || return 1
+  done <<EOF
+guides/deploy.md|How a deploy goes
+guides/on-call.md|On call
+decisions/one-landing-queue.md|One landing queue
+EOF
+  mkdir -p "$DIR/raw/claude"
+  cat > "$DIR/raw/claude/settings.json" <<'EOF'
+{"hooks": {
+  "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "./scripts/check-command.sh", "timeout": 10}]}],
+  "PostToolUse": [{"matcher": "Edit|Write", "hooks": [{"type": "command", "command": "gofmt -w ."}]}],
+  "Stop": [{"hooks": [{"type": "prompt", "prompt": "Did the tests run after the last change?"}]}]
+}}
+EOF
+}
+
+pass_plugins() {
+  any_wanted Wiki-1280 Hooks-1280 || return 0
+  relaunch "Kanagawa Wave" -AppleInterfaceStyle Dark || return 1
+  seed_plugins || return 1
+  if wanted Wiki-1280; then
+    focus_plugin wiki wiki.sidebar 2.5
+    open_view wiki "page/$(basename "$(main_checkout)")/guides/deploy.md"
+    snap Wiki-1280
+  fi
+  if wanted Hooks-1280; then
+    focus_plugin hooks "" 2.5
+    snap Hooks-1280
+  fi
+  return 0
+}
+
+pass_elements() {
+  local board
+  EXPECT=""
+  for board in $(boards_of Elements); do
+    wanted "$board" || continue
+    relaunch "Kanagawa Wave" -NSTreatUnknownArgumentsAsOpen NO -AppleInterfaceStyle Dark --sdui-gallery --sdui-gallery-only "${board#E-}" || { skip "$board" "relaunch failed"; continue; }
+    snap "$board" 1000x760
+  done
   return 0
 }
 
@@ -324,10 +501,10 @@ capture_mac() {
   trap stop_instance EXIT
   tapp start "$NAME" "$APP" >> "$LOGS/test-app.log" 2>&1 || { mac_fail "test instance $NAME did not start: $(tail -1 "$LOGS/test-app.log")"; return 1; }
   seed >> "$LOGS/seed.log" 2>&1 || { mac_fail "seeding failed: $(tail -1 "$LOGS/seed.log")"; return 1; }
-  pass_dark || { mac_fail "dark pass"; return 1; }
-  pass_light || { mac_fail "light pass"; return 1; }
-  pass_settings || { mac_fail "settings pass"; return 1; }
-  pass_screens || { mac_fail "screens pass"; return 1; }
+  local pass
+  for pass in pass_dark pass_light pass_settings pass_screens pass_plugins pass_factory pass_elements; do
+    "$pass" || echo "$pass failed: its other shots are skipped"
+  done
   stop_instance
   trap - EXIT
   local b

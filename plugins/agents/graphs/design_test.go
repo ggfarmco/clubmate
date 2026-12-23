@@ -1,6 +1,7 @@
 package graphs
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -149,4 +150,46 @@ func TestDesignCleanup(t *testing.T) {
 	assert.DirExists(t, dirtyTree)
 	assert.Contains(t, out, "uncommitted changes")
 	assert.Equal(t, "design/dirty\nmain", r.git("branch", "--format=%(refname:short)"))
+}
+
+func TestDesignRegistryKeepsShotsAndKnowsWhichAreStale(t *testing.T) {
+	r := newDesignRepo(t)
+	publish := func(at string, shots ...string) (string, int) {
+		r.t.Helper()
+		taken := map[string]string{}
+		for _, id := range shots {
+			taken[id] = id + ".png"
+			r.write(".worktrees/design-check/gr-t1/shots/"+id+".png", id+at)
+		}
+		manifest, err := json.Marshal(map[string]any{"head": r.git("rev-parse", "HEAD"), "capturedAt": at, "shots": taken})
+		require.NoError(t, err)
+		r.write(".worktrees/design-check/gr-t1/manifest.json", string(manifest))
+		return r.script("registry.py", nil, "publish", r.runDir())
+	}
+	get := func(id string) (string, int) { return r.script("registry.py", nil, "get", id) }
+	picture := filepath.Join(r.dir, "build", "design-registry", "Cron-1280.png")
+
+	_, code := publish("2026-11-04T03:00:00Z", "Cron-1280", "Backlog-1280")
+	require.Zero(t, code)
+	_, code = publish("2026-11-05T03:00:00Z", "Backlog-1280")
+	require.Zero(t, code)
+	out, code := get("Cron-1280")
+	assert.Zero(t, code, out)
+	assert.FileExists(t, picture)
+
+	r.commit("plugins/cron/view.go", "feat(cron): a new row")
+	out, code = get("Cron-1280")
+	assert.Equal(t, 4, code)
+	assert.Contains(t, out, "plugins/cron/view.go")
+	_, code = get("Backlog-1280")
+	assert.Zero(t, code)
+
+	r.git("checkout", "-q", "--detach")
+	r.commit("plugins/cron/view.go", "wip")
+	unlanded := r.git("rev-parse", "HEAD")
+	r.git("checkout", "-q", "main")
+	r.write(".worktrees/design-check/gr-t1/manifest.json", `{"head":"`+unlanded+`","capturedAt":"2026-11-06T03:00:00Z","shots":{"Cron-1280":"x"}}`)
+	out, code = r.script("registry.py", nil, "publish", r.runDir())
+	assert.NotZero(t, code)
+	assert.Contains(t, out, "only shots of landed code")
 }

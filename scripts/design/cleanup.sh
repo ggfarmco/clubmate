@@ -69,7 +69,7 @@ for dir in "$ROOT"/*/; do
     [[ -x "$tapp" ]] || tapp="$MAIN/scripts/test-app.sh"
     act "$tapp" stop "$name" || echo "could not stop test instance $name"
   fi
-  for udid in $(xcrun simctl list devices 2>/dev/null | grep " cm-design-$key (" | grep -oE '[0-9A-F-]{36}'); do
+  for udid in $(xcrun simctl list devices 2>/dev/null | grep -E " cm-design-$key(-ipad)? \(" | grep -oE '[0-9A-F-]{36}'); do
     act xcrun simctl shutdown "$udid" 2>/dev/null
     act xcrun simctl delete "$udid" && echo "deleted simulator cm-design-$key"
   done

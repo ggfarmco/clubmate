@@ -96,6 +96,7 @@ struct CompanionApp: App {
             #if DEBUG
             if let gallery = DebugLaunch.gallery {
                 SDUIGalleryScreen(focus: gallery)
+                    .task { DebugLaunch.markReady() }
             } else if UserDefaults.standard.bool(forKey: "accentProbe") {
                 AccentProbeScreen()
             } else if UserDefaults.standard.bool(forKey: "perfBare") {

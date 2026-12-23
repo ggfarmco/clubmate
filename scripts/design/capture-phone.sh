@@ -6,24 +6,20 @@ fail() {
   exit 1
 }
 
+. "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+
 board() {
-  local name="$1" base="${1%-Light}" look=dark
-  [[ "$name" == "$base" ]] || look=light
-  case "$name" in
-    C-Macs | C-Macs-Light) echo "$look 22 -macs 3 -open sidebar" ;;
-    C-Workspace | C-Workspace-Light) echo "$look 9 -macs 3 -open agents" ;;
-    C-Permission | C-Permission-Light) echo "$look 9 -macs 3 -open agents/agt_0000000000000001" ;;
-    C-Question | C-Question-Light) echo "$look 9 -macs 3 -open agents/agt_0000000000000002" ;;
-    C-Inbox | C-Inbox-Light) echo "$look 9 -macs 3 -open inbox" ;;
-    C-MacInfo | C-MacInfo-Light) echo "$look 9 -macs 3 -open mac" ;;
-    C-Backlog | C-Backlog-Light) echo "$look 9 -macs 3 -open backlog" ;;
-    C-Offline) echo "dark 28 -offline 4 -open sidebar" ;;
-    C-iPad) echo "ipad" ;;
-    *) return 1 ;;
-  esac
+  jq -er --arg id "$1" '.shots[] | select(.id == $id and .device != "mac") | "\(.device) \(.look) \(.wait // 2) \(.args)"' "$CATALOG"
 }
 
-IPAD_SKIP="skipped C-iPad needs a UI-test rotation (judge the committed design/system/check/companion/C-iPad.png)"
+limited() {
+  perl -e 'alarm shift; exec @ARGV or exit 127' "$@"
+}
+
+simctl() {
+  limited 120 xcrun simctl "$@"
+}
+
 PAIR='clubmate://pair?v=1&c=ABCDEF&h=100.101.1.2&p=47622&id=mac-mock&n=Mac%20Studio&e=4000000000'
 
 TREE="" OUT="" SIM="" BUILD=1 DRY=0
@@ -55,22 +51,9 @@ done
 
 if [[ "$DRY" -eq 1 ]]; then
   for b in "${BOARDS[@]}"; do
-    read -r look wait extra <<<"$(board "$b")"
-    if [[ "$look" == ipad ]]; then
-      echo "$IPAD_SKIP"
-    else
-      echo "would $b $look ${wait}s $extra"
-    fi
+    read -r device look wait extra <<<"$(board "$b")"
+    echo "would $b $device $look ${wait}s $extra"
   done
-  exit 0
-fi
-
-SHOTS=0
-for b in "${BOARDS[@]}"; do
-  [[ "$b" == C-iPad ]] || SHOTS=$((SHOTS + 1))
-done
-if [[ "$SHOTS" -eq 0 ]]; then
-  echo "$IPAD_SKIP"
   exit 0
 fi
 
@@ -92,33 +75,67 @@ BUNDLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plis
 UDID=""
 cleanup() {
   [[ -n "$UDID" ]] || return 0
-  xcrun simctl shutdown "$UDID" >/dev/null 2>&1
-  xcrun simctl delete "$UDID" >/dev/null 2>&1
+  simctl shutdown "$UDID" >/dev/null 2>&1
+  simctl delete "$UDID" >/dev/null 2>&1
 }
-trap cleanup EXIT
-trap 'exit 1' INT TERM
 
-"$(dirname "$0")/../sim.sh" reap >&2
-UDID="$(xcrun simctl list devices | grep -F " $SIM ("| grep -oE '[0-9A-F-]{36}' | head -1)"
-if [[ -z "$UDID" ]]; then
-  UDID="$(xcrun simctl create "$SIM" "iPhone 18 Pro" 2>/dev/null)" || { UDID=""; fail "cannot create simulator $SIM"; }
-fi
-xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || fail "simulator $SIM did not boot"
-xcrun simctl status_bar "$UDID" override --time 9:41 >/dev/null 2>&1 || fail "status bar override on $SIM failed"
+simulator() {
+  local name="$1" model="$2"
+  UDID="$(simctl list devices | grep -F " $name (" | grep -oE '[0-9A-F-]{36}' | head -1)"
+  [[ -n "$UDID" ]] || UDID="$(simctl create "$name" "$model" 2>/dev/null)" || { UDID=""; echo "cannot create simulator $name"; return 1; }
+  limited 600 xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || { echo "simulator $name did not boot"; return 1; }
+  simctl status_bar "$UDID" override --time 9:41 >/dev/null 2>&1 || { echo "status bar override on $name failed"; return 1; }
+}
 
-for b in "${BOARDS[@]}"; do
-  read -r look wait extra <<<"$(board "$b")"
-  if [[ "$look" == ipad ]]; then
-    echo "$IPAD_SKIP"
-    continue
-  fi
-  read -r -a args <<<"$extra"
-  xcrun simctl ui "$UDID" appearance "$look" >/dev/null 2>&1 || fail "$b: setting $look appearance failed"
-  xcrun simctl uninstall "$UDID" "$BUNDLE" >/dev/null 2>&1
-  xcrun simctl install "$UDID" "$APP" >/dev/null 2>&1 || fail "$b: installing $APP failed"
-  xcrun simctl launch "$UDID" "$BUNDLE" -fixtures "$FIXTURES" -autoConfirmPairing YES -pair "$PAIR" "${args[@]}" >/dev/null 2>&1 || fail "$b: launching $BUNDLE failed"
+take() {
+  local b="$1" look="$2" wait="$3" ready="$OUT/$1.ready"
+  shift 3
+  simctl ui "$UDID" appearance "$look" >/dev/null 2>&1 || { echo "setting $look appearance failed"; return 1; }
+  simctl uninstall "$UDID" "$BUNDLE" >/dev/null 2>&1
+  simctl install "$UDID" "$APP" >/dev/null 2>&1 || { echo "installing $APP failed"; return 1; }
+  rm -f "$ready"
+  simctl launch "$UDID" "$BUNDLE" -fixtures "$FIXTURES" -autoConfirmPairing YES -pair "$PAIR" -ready "$ready" "$@" >/dev/null 2>&1 || { echo "launching $BUNDLE failed"; return 1; }
+  for _ in $(seq 1 300); do
+    [[ -e "$ready" ]] && break
+    sleep 0.2
+  done
+  [[ -e "$ready" ]] || { echo "the app was not ready in 60 s"; return 1; }
+  rm -f "$ready"
   sleep "$wait"
-  xcrun simctl io "$UDID" screenshot "$OUT/$b.png" >/dev/null 2>&1 || fail "$b: screenshot failed"
-  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1
-  echo "shot $b $OUT/$b.png"
-done
+  simctl io "$UDID" screenshot "$OUT/$b.png" >/dev/null 2>&1 || { echo "screenshot failed"; return 1; }
+  simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1
+  return 0
+}
+
+capture_device() {
+  local kind="$1" name="$2" model="$3" b device look wait extra why ready=0
+  local args
+  trap cleanup EXIT
+  trap 'exit 1' INT TERM
+  for b in "${BOARDS[@]}"; do
+    read -r device look wait extra <<<"$(board "$b")"
+    [[ "$device" == "$kind" ]] || continue
+    if [[ "$ready" == 0 ]]; then
+      simulator "$name" "$model" > "$OUT/$kind.err" || { ready=no; }
+      [[ "$ready" == no ]] || ready=1
+    fi
+    if [[ "$ready" == no ]]; then
+      echo "skipped $b $(cat "$OUT/$kind.err")"
+      continue
+    fi
+    read -r -a args <<<"$extra"
+    if why="$(take "$b" "$look" "$wait" "${args[@]}")"; then
+      echo "shot $b $OUT/$b.png"
+    else
+      echo "skipped $b $why"
+    fi
+  done
+  rm -f "$OUT/$kind.err"
+}
+
+limited 60 xcrun simctl list devices >/dev/null 2>&1 || fail "the simulator service does not answer"
+"$(dirname "$0")/../sim.sh" reap >&2
+(capture_device iphone "$SIM" "iPhone 18 Pro"; exit) &
+(capture_device ipad "$SIM-ipad" "iPad Pro 11-inch (M5)"; exit) &
+trap 'kill $(jobs -p) 2>/dev/null; wait; exit 1' INT TERM
+wait

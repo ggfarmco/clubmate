@@ -153,7 +153,7 @@ The JSON-RPC transport is a fork of `github.com/sourcegraph/jsonrpc2` in `third_
 - **Overrides:** `CLUBMATE_STATE_DIR` and `CLUBMATE_RUNTIME_DIR`.
 
 ## Repo layout
-- `design/`: `system/` (the design language, tokens, assets, the nightly check), `features/<slug>/` (the agreed boards and `rules.md` of each feature), `work/<slug>/` (a brief while a design round is open). Renders are not in git: `node scripts/design/boards-page/render.mjs <folder>` builds a folder's boards page into `build/design/`. See `design/README.md`.
+- `design/`: `system/` (the design language, tokens, assets, the nightly check), `registry/catalog.json` (the list of ready screenshots of every screen, state and element; `scripts/design/registry.py` serves and refreshes them from `build/design-registry/`), `features/<slug>/` (the agreed boards and `rules.md` of each feature), `work/<slug>/` (a brief while a design round is open). Renders are not in git: `node scripts/design/boards-page/render.mjs <folder>` builds a folder's boards page into `build/design/`. See `design/README.md`.
 - `model/`: a model of the whole of Clubmate (core, plugins, apps, relays) in the roots language: what each part keeps, who may do what, what happens by itself. See `model/README.md`.
 - `tools/duplint` fails on Go functions and wire structs that are written twice (`make lint-copies`).
 - `tools/colourgen` writes the colour files from the roles in `design/system/tokens/roles.json` (`make colours`); `tools/colourlint` and `colourgen -check` check them (`make lint-colours`, part of `make test` and `make lint`).

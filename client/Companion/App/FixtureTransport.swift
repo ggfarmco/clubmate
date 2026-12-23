@@ -15,6 +15,11 @@ final class FixtureTransport: HTTPTransport {
     private static let signposter = OSSignposter(subsystem: "com.clubmate.companion.perf", category: .pointsOfInterest)
     private static let log = Logger(subsystem: "com.clubmate.companion.perf", category: "request")
     private let offlineHosts = Mutex<[String: ContinuousClock.Instant]>([:])
+    private static let traffic = Mutex<(open: Int, last: ContinuousClock.Instant)>((0, .now))
+
+    static var idle: Duration {
+        traffic.withLock { $0.open > 0 ? .zero : .now - $0.last }
+    }
     #if DEBUG
     private let channels = Mutex<(opened: Int, open: [String: (TunnelChannel, FixtureServer)])>((0, [:]))
     #endif
@@ -45,7 +50,9 @@ final class FixtureTransport: HTTPTransport {
         let name = Self.describe(request)
         let state = Self.signposter.beginInterval("request", id: Self.signposter.makeSignpostID(), "\(name, privacy: .public)")
         Self.log.info("begin \(name, privacy: .public)")
+        Self.traffic.withLock { $0.open += 1 }
         defer {
+            Self.traffic.withLock { $0 = ($0.open - 1, .now) }
             Self.signposter.endInterval("request", state)
             Self.log.info("end \(name, privacy: .public)")
         }

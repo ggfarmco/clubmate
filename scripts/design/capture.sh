@@ -36,29 +36,6 @@ INPUT="${CLUBMATE_GRAPH_INPUT:-}"
 REV="$(git rev-parse --verify -q "${DESIGN_CHECK_REV:-HEAD}^{commit}")" || fail "no revision ${DESIGN_CHECK_REV:-HEAD}"
 strip_clubmate_env
 
-boards_for() {
-  case "$1" in
-    client/Clubmate/Theme/*|pkg/sdui/*|client/ClubmateProtocol/*|client/ClubmateShared/*|client/ClubmateDocument/*) echo ALL ;;
-    client/Companion/*|client/CompanionKit/*) echo PHONE ;;
-    client/Clubmate/SDUI/Agents/*|plugins/agents/view*.go) echo Agents-1280 Agents-640 Mac-AlwaysAllow x-Failed-Session-1280 ;;
-    client/Clubmate/Windows/CommandPaletteView.swift) echo x-Palette ;;
-    client/Clubmate/Windows/FuzzyPickerView.swift) echo x-Palette x-Worktree-Picker ;;
-    client/Clubmate/Windows/SwitcherGrid.swift) echo x-Switcher ;;
-    client/Clubmate/Windows/InboxView.swift) echo x-Inbox-popover ;;
-    client/Clubmate/App/Settings*) echo Mac-Settings-Remote ;;
-    client/Clubmate/Windows/Workspace/*|client/Clubmate/Windows/Dock.swift|client/ClubmateKit/Sources/ClubmateKit/Screen*|client/ClubmateKit/Sources/ClubmateKit/Shell*|client/ClubmateKit/Sources/ClubmateKit/Dock*) echo NT-Agents-1280 NT-Neovim-1280 NT-Hidden-1280 NT-Terminals-1280 NT-Narrow-800 ;;
-    client/Clubmate/*|client/ClubmateKit/*) echo MAC ;;
-    plugins/backlog/view*.go) echo Backlog-1280 Backlog-640 ;;
-    plugins/cron/view*.go) echo Cron-1280 ;;
-    plugins/triggers/view*.go) echo Triggers-640 x-Triggers-1280 ;;
-    plugins/agents/graphs/view*.go) echo Graphs-1280 Graphs-640 ;;
-    plugins/processes/view*.go) echo Processes-1280 Processes-640 ;;
-    plugins/editor-nvim/view*.go|plugins/editor-nvim/sidebar.go) echo NT-Neovim-1280 ;;
-    plugins/remote/view*.go) echo Mac-Settings-Remote x-Title-Dot-1280 ;;
-    plugins/*/view*.go) echo MAC ;;
-  esac
-}
-
 last_head() {
   local m h
   for m in $(ls -r "$NOTES"/design-check/*/manifest.json 2>/dev/null); do
@@ -76,7 +53,7 @@ last_report_date() {
 }
 
 plan() {
-  local day mode since="" base range files f b all=0 picked=""
+  local day mode since="" base range files b all=0 picked=""
   day="$(date -j -f %F "$(today)" +%u 2>/dev/null)" || fail "DESIGN_CHECK_TODAY '$(today)' is not YYYY-MM-DD"
   if [[ "$INPUT" == "all" ]]; then
     mode="all (input)"
@@ -100,22 +77,10 @@ plan() {
   mkdir -p "$DIR" || fail "cannot create $DIR"
   echo "mode: $mode"
   echo "range: $range"
-  if [[ "$all" == 0 ]]; then
-    for f in $files; do
-      b="$(boards_for "$f")"
-      [[ -n "$b" ]] || continue
-      echo "changed: $f -> $b"
-      picked="$picked $b"
-    done
-    case " $picked " in
-      *" ALL "*) all=1 ;;
-    esac
-  fi
   if [[ "$all" == 1 ]]; then
     picked="$MAC_BOARDS $PHONE_BOARDS"
   else
-    case " $picked " in *" MAC "*) picked="$picked $MAC_BOARDS" ;; esac
-    case " $picked " in *" PHONE "*) picked="$picked $PHONE_BOARDS" ;; esac
+    picked="$(printf '%s\n' "$files" | "$HERE/registry.py" boards --explain | tr '\n' ' ')" || fail "registry.py boards failed"
   fi
   : > "$DIR/boards"
   for b in $MAC_BOARDS $PHONE_BOARDS; do
@@ -225,6 +190,7 @@ write_manifest() {
     'def tsv: split("\n") | map(select(length > 0) | split("\t") | {key: .[0], value: .[1]}) | from_entries;
      {run: $run, head: $head, base: $base, capturedAt: $at, dir: $dir, tree: $tree, shots: ($shots | tsv), skipped: ($skipped | tsv)}' \
     > "$DIR/manifest.json"
+  "$HERE/registry.py" publish "$DIR" || echo "the shots did not go into the registry"
 }
 
 . "$HERE/capture-mac.sh"
@@ -232,6 +198,7 @@ write_manifest() {
 STATUS=0
 if [[ -n "$MAC" ]]; then
   capture_mac || STATUS=1
+  [[ -z "$PHONE" ]] || write_manifest
 fi
 if [[ -n "$PHONE" ]]; then
   if "$HERE/capture-phone.sh" --tree "$TREE" --out "$SHOTS" --sim "$SIM" $PHONE > "$LOGS/phone.out" 2> "$LOGS/phone.err"; then

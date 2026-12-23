@@ -121,6 +121,7 @@ launch() {
   local passthrough=()
   for v in $(env | grep -o '^CLUBMATE_AGENTS_[A-Z_]*\|^CLUBMATE_VOICE_[A-Z_]*\|^HF_HOME\|^UV_CACHE_DIR\|^FAKEAGENT_[A-Z_]*\|^CLUBMATE_TEST_START_HOLD\|^CLUBMATE_TEST_SLOT_HOLD\|^CLUBMATE_TEST_PROBES\|^CLUBMATE_TEST_SPEED_COST\|^CLUBMATE_RELAY_URL' || true); do passthrough+=(--env "$v=${!v}"); done
   [[ -n "${TEST_APP_REMOTE_LISTEN:-}" ]] && passthrough+=(--env "CLUBMATE_REMOTE_LISTEN=$TEST_APP_REMOTE_LISTEN")
+  [[ -n "${TEST_APP_CLAUDE_DIR:-}" ]] && passthrough+=(--env "CLAUDE_CONFIG_DIR=$TEST_APP_CLAUDE_DIR")
   env -i HOME="$HOME" USER="$USER" LOGNAME="${LOGNAME:-$USER}" PATH="/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="${TMPDIR:-/tmp}" \
     open -n -g -j --stdout "$dir/app.log" --stderr "$dir/app.log" "${envs[@]}" ${passthrough[@]+"${passthrough[@]}"} "$app" --args -ApplePersistenceIgnoreState YES "$@"
 }
@@ -181,7 +182,9 @@ relaunch() {
   echo "$pid" > "$dir/app.pid"
   wait_ui "$dir"
   wait_app "$dir"
-  open_workspace "$dir"
+  if [[ " $* " != *" --sdui-gallery "* ]]; then
+    open_workspace "$dir"
+  fi
   echo "relaunched $name: app pid $old -> $pid"
 }
 

@@ -76,6 +76,7 @@ Compact, Zed/Ghostty feel; width is the scarce resource. Collapsed by default, e
 1. `make app` prints `BUILD SUCCEEDED`. View code that was not compiled is not done.
 2. Stress inputs: 80+ items, the longest realistic name or path, an empty list, interface font +4.
 3. Look at it in an invisible test instance; it never takes focus or covers the user's windows, and other agents' instances don't interfere:
+   - The picture of a screen as it is on main (before, neighbours, the same element elsewhere): `scripts/design/registry.py list <words>` and `get <id>`, no app start.
    - Start, snapshot, drive, keys, pointer, automated checks and tool cards: `references/visual-check.md`. `scripts/test-app.sh stop` afterwards.
    Never use `screencapture`.
 4. Put the snapshot next to the screen's mockup and the node specs in `references/design-language.md`; the report names every place it still differs and why (e.g. "action keys wait for the `button` shortcut prop").

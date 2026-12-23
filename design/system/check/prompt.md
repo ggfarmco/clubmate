@@ -21,7 +21,7 @@ Ignore differences caused by seed data (names, counts, text) unless the structur
 
 - Mac: invisible test instance at 2×, seeded with a fake agent, backlog, cron, triggers, a graph run and terminals. Details per file in `mac/notes.md`.
 - Phone: iPhone 18 Pro simulator, fixtures, status bar 9:41, dark and light. Details in `companion/notes.md`.
-- iPhone and iPad (`C-iPad`). Duo/Fold aren't tested yet and are out of scope.
+- iPhone and iPad (`Pad-*`, portrait: `simctl` cannot rotate). Duo/Fold aren't tested yet and are out of scope.
 - Mac themes match the boards: `*-1280` in Kanagawa Wave (dark), `*-640` in Catppuccin Latte (light). The window can't go under 800pt, so every `*-640.png` is really **800pt wide** (1600×1600 px): the sidebar stays and the 640 layout without a sidebar never shows. `Agents-Mate-1280` is not captured (the Mate theme is only a fallback when Ghostty gives no palette). Settings, the approval sheet and popovers follow the system appearance, not the theme.
 - The phone shots are iPhone 18 Pro at 402×874pt (3×), not the boards' 393×852 (2×).
 - Window chrome: traffic lights are grey because the test window is never key; ignore that.
@@ -58,13 +58,12 @@ Ignore differences caused by seed data (names, counts, text) unless the structur
 | `Mac-Settings-Remote.png` | Mac-Settings-Remote | Settings › iPhone and iPad (the board is the old native form) |
 | `x-Title-Dot-1280.png` | Agents-Mate-1280 (pill only) | The Mac's colour dot in the title pill |
 | `NT-Agents-1280.png`, `NT-Neovim-1280.png`, `NT-Hidden-1280.png`, `NT-Terminals-1280.png`, `NT-Narrow-800.png` | NTF-1…NTF-4 (`design/features/plugin-screens/`) | A session on Agents; the nvim list, the nvim and its chat; the same with the sidebar hidden; a terminal; the nvim at 800 pt, light |
-| `x-Palette.png`, `x-Switcher.png`, `x-Worktree-Picker.png`, `x-Inbox-popover.png`, `x-Approval-Sheet.png` | Components / Patterns | Overlays with no screen board |
+| `x-Palette.png`, `x-Switcher.png`, `x-Inbox-popover.png`, `x-Approval-Sheet.png` | Components / Patterns | Overlays with no screen board |
 
 ### Phone (`companion/`, boards in `design/system/companion/png/`)
 
 | File | Board | Shows |
 |---|---|---|
-| `C-Macs.png`, `C-Macs-Light.png` | C-Macs* | Three paired Macs (one going offline), Needs you on top |
 | `C-Workspace.png`, `C-Workspace-Light.png` | C-Workspace* | A workspace's sessions with the Agents / Backlog control |
 | `C-Permission.png`, `C-Permission-Light.png` | C-Permission* | Session with a docked permission request |
 | `C-Question.png`, `C-Question-Light.png` | C-Question* | A child session asking a question |
