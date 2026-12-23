@@ -5,7 +5,7 @@
   "nodes": [
     {"id": "start", "role": "Start", "start": true, "afk": true, "model": "haiku", "effort": "low", "prompt": "Reply with the single word ok. Call no tools."},
     {"id": "clean", "role": "Cleanup", "run": "scripts/disk-cleanup.sh", "in": "main", "timeout": 1800, "exits": {"3": "low"}, "end": ["pass"]},
-    {"id": "alert", "role": "Alert", "command": "notify.post", "args": {"kind": "stuck", "title": "Мало места на диске", "message": "Очистка диска прошла, но свободно меньше 40 ГБ (или скрипт упал). Подробности в запуске графа disk-cleanup."}, "end": ["done"]}
+    {"id": "alert", "role": "Alert", "command": "notify.post", "args": {"kind": "stuck", "title": "Low disk space", "message": "The disk cleanup ran, but less than 40 GB is free (or the script failed). Details are in the run of the graph disk-cleanup."}, "end": ["done"]}
   ],
   "edges": [
     {"from": "start", "to": "clean", "on": "done"},

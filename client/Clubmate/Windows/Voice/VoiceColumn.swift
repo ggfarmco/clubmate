@@ -183,7 +183,7 @@ private struct VoiceStage: View {
         if voice.active, voice.dictating {
             line(voice.state?.send == true ? "Dictating into the message field · sent when you stop" : "Dictating into the message field · the agent does not hear it", ink: theme.text2)
         } else if conversation.confirmsCancel {
-            line("Stop the agent? Say «да» / yes", ink: theme.text2)
+            line(VoiceConversation.cancelQuestion, ink: theme.text2)
         } else {
             switch face {
             case .off: line("Voice is off", ink: theme.muted)
@@ -251,16 +251,16 @@ private struct VoiceStage: View {
     }
 
     static func keys(_ face: VoiceFace, confirming: Bool, barge: Bool = true) -> [KeyHint] {
-        if confirming { return [KeyHint(key: nil, text: "«да» / yes stops it, silence cancels")] }
+        if confirming { return [KeyHint(key: nil, text: "“yes” stops it, silence cancels")] }
         switch face {
         case .asleep: return [KeyHint(key: "⌥Space", text: "wake"), KeyHint(key: nil, text: "or the microphone in the status bar")]
         case .listening: return [KeyHint(key: "⌥⇧Space", text: "turn voice off")]
         case .hearing: return [KeyHint(key: "⌥Space", text: "send now"), KeyHint(key: "Esc", text: "drop")]
         case .undo: return [KeyHint(key: "⌥Space", text: "send now"), KeyHint(key: "Esc", text: "drop"), KeyHint(key: nil, text: "keep talking to add")]
-        case .working: return [KeyHint(key: nil, text: "Speak to add"), KeyHint(key: nil, text: "«стоп» / stop"), KeyHint(key: nil, text: "«отмена» / cancel")]
+        case .working: return [KeyHint(key: nil, text: "Speak to add"), KeyHint(key: nil, text: "“stop”"), KeyHint(key: nil, text: "“cancel”")]
         case .speaking: return barge ? [KeyHint(key: "⌥Space", text: "stop")] : [KeyHint(key: "⌥Space", text: "interrupt")]
         case .paused: return [KeyHint(key: nil, text: "Come back to Clubmate to continue")]
-        case .interrupted: return [KeyHint(key: nil, text: "A cough or «ага»: speech continues")]
+        case .interrupted: return [KeyHint(key: nil, text: "A cough or “uh-huh”: speech continues")]
         case .onPhone: return [KeyHint(key: "⌥⇧Space", text: "take it back to this Mac")]
         case .muted: return [KeyHint(key: "⌥⇧Space", text: "turn voice off")]
         case .off, .loading, .sending, .error: return []

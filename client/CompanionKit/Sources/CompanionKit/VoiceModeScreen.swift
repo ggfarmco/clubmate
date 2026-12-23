@@ -96,7 +96,7 @@ public struct VoiceModeScreen: Equatable, Sendable {
     }
 
     static func line(_ face: Face, conversation: VoiceConversation?, partial: String, failure: String?) -> String {
-        if conversation?.confirmsCancel == true { return "Stop the agent? Say «да» / yes" }
+        if conversation?.confirmsCancel == true { return VoiceConversation.cancelQuestion }
         switch face {
         case .loading: return conversation?.loading.map { "Downloading the voice, once · \($0.line)" } ?? "Starting the speech models"
         case .listening: return conversation?.quiet == true ? "Speak · answers stay in the chat" : "Speak"

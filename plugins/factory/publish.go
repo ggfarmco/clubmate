@@ -340,9 +340,6 @@ func wireQuestion(q *Question) *boardwire.Question {
 		return nil
 	}
 	out := &boardwire.Question{Text: q.Text, Elsewhere: q.Elsewhere}
-	if q.Labels != nil {
-		out.Labels = &boardwire.QuestionLabels{Other: q.Labels.Other, Answer: q.Labels.Answer, Send: q.Labels.Send}
-	}
 	for _, f := range q.Fields {
 		field := boardwire.QuestionField{Key: f.Key, Kind: f.Kind, Title: f.Title, Text: f.Text, Other: f.Other}
 		for _, opt := range f.Options {

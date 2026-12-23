@@ -29,8 +29,7 @@ const (
 	textLines         = 4
 	questionGap       = 10
 	elicitSendKey     = "cmd+return"
-	onCardEnglish     = "%s asks you: answer on the card"
-	onCardRussian     = "%s спрашивает: ответьте на карточке"
+	onCardText        = "%s asks you: answer on the card"
 	docOnCard         = "Open the doc on the card"
 )
 
@@ -51,21 +50,20 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 		decline := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decline", "Decline", ""), actElicitDecline), "ghost")
 		return sdui.Form(id, sdui.Card(cardTone, "person.badge.key.fill", sdui.Text(el.Message), sdui.MutedText(el.URL), sdui.HStack(open, decline)))
 	}
-	l := el.labels()
 	if sc.OnCard == en.ID {
-		return sdui.Card(cardTone, "questionmark.bubble.fill", sdui.Text(onCardText(l, agentLabel(sc.View.Session.Agent))))
+		return sdui.Card(cardTone, "questionmark.bubble.fill", sdui.Text(fmt.Sprintf(onCardText, agentLabel(sc.View.Session.Agent))))
 	}
 	children := []sdui.Node{sdui.Text(el.Message)}
-	if docs := askDocButtons(id, cmp.Or(l.Open, labelsEnglish.Open), en.AskDocs); len(docs) > 0 {
+	if docs := askDocButtons(id, en.AskDocs); len(docs) > 0 {
 		children = append(children, sdui.WithGap(sdui.VStack(docs...), questionGap/2))
 	}
-	children = append(children, sdui.FitScroll(sdui.WithGap(sdui.VStack(fieldNodes(id, el.Fields, l, sc.Prefills[en.ID], sc.Asides, en.ID)...), questionGap)))
-	submit := sdui.WithVariant(sdui.Button(id+"/submit", l.Send, ""), "primary")
+	children = append(children, sdui.FitScroll(sdui.WithGap(sdui.VStack(fieldNodes(id, el.Fields, sc.Prefills[en.ID], sc.Asides, en.ID)...), questionGap)))
+	submit := sdui.WithVariant(sdui.Button(id+"/submit", formLabels.Send, ""), "primary")
 	if !answersOnPick(el.Fields) {
 		submit = sdui.WithShortcut(submit, elicitSendKey)
 	}
-	skip := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decline", l.Skip, ""), actElicitDecline), "ghost")
-	children = append(children, sdui.HStack(submit, skip, sdui.WithShort(sdui.MutedText(l.SkipHint), l.SkipHintShort)))
+	skip := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/decline", formLabels.Skip, ""), actElicitDecline), "ghost")
+	children = append(children, sdui.HStack(submit, skip, sdui.WithShort(sdui.MutedText(formLabels.SkipHint), formLabels.SkipHintShort)))
 	form := sdui.WithAction(sdui.Form(id, sdui.Card(cardTone, "questionmark.bubble.fill", children...)), actElicitation)
 	if el.NeedsAnswer {
 		form = sdui.WithNeedsAny(form, fieldIDs(id, el.Fields))
@@ -76,22 +74,15 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 	return sdui.WithDock(form)
 }
 
-func onCardText(l elicitLabels, agent string) string {
-	if l.Send == labelsRussian.Send {
-		return fmt.Sprintf(onCardRussian, agent)
-	}
-	return fmt.Sprintf(onCardEnglish, agent)
-}
-
 func asksWithDocs(en *entry) bool {
 	el := en.Elicitation
 	return en.Kind == entryElicitation && el != nil && el.Mode != acp.ElicitationURL && en.Response == nil
 }
 
-func askDocButtons(id, open string, docs []sdui.DocCard) []sdui.Node {
+func askDocButtons(id string, docs []sdui.DocCard) []sdui.Node {
 	nodes := make([]sdui.Node, 0, len(docs))
 	for i, d := range docs {
-		b := sdui.WithAction(sdui.Button(id+askDocNode+strconv.Itoa(i), open+" "+d.Title, docIcon(d.Kind)), actElicitDoc)
+		b := sdui.WithAction(sdui.Button(id+askDocNode+strconv.Itoa(i), formLabels.Open+" "+d.Title, docIcon(d.Kind)), actElicitDoc)
 		nodes = append(nodes, sdui.WithVariant(b, sdui.VariantSecondary))
 	}
 	return nodes
@@ -154,15 +145,14 @@ func docked(sc screen) bool {
 
 func elicitationOutcome(en *entry) string {
 	el, resp := en.Elicitation, en.Response
-	l := el.labels()
 	switch {
 	case resp == nil || resp.Action == acp.ElicitationCancel:
-		return l.Cancelled
+		return formLabels.Cancelled
 	case resp.Action == acp.ElicitationDecline:
 		if el.Mode == acp.ElicitationURL {
 			return "Declined"
 		}
-		return l.Skipped
+		return formLabels.Skipped
 	case el.Mode == acp.ElicitationURL && en.Completed:
 		return "Done"
 	case el.Mode == acp.ElicitationURL:
@@ -175,7 +165,7 @@ func elicitationOutcome(en *entry) string {
 		}
 	}
 	if len(parts) == 0 {
-		return l.Answered
+		return formLabels.Answered
 	}
 	return strings.Join(parts, " · ")
 }
@@ -222,7 +212,7 @@ func needsAnswer(fields []elicitField) bool {
 	})
 }
 
-func fieldNodes(id string, fields []elicitField, l elicitLabels, prefill map[int]elicitPrefill, asides optionAsides, entry string) []sdui.Node {
+func fieldNodes(id string, fields []elicitField, prefill map[int]elicitPrefill, asides optionAsides, entry string) []sdui.Node {
 	questions := 0
 	for _, f := range fields {
 		if isChoice(f) {
@@ -236,7 +226,7 @@ func fieldNodes(id string, fields []elicitField, l elicitLabels, prefill map[int
 		switch {
 		case isChoice(f):
 			number++
-			p := choiceProps(f, otherField(id, fields, f, l), i == single)
+			p := choiceProps(f, otherField(id, fields, f), i == single)
 			if pf, ok := prefill[i]; ok {
 				markPrefill(&p, pf)
 			}
@@ -265,12 +255,12 @@ func isCustom(fields []elicitField, f elicitField) bool {
 	return ok && f.Type == fieldText && slices.ContainsFunc(fields, func(q elicitField) bool { return q.Key == base && isChoice(q) })
 }
 
-func otherField(id string, fields []elicitField, f elicitField, l elicitLabels) *sdui.ChoiceOther {
+func otherField(id string, fields []elicitField, f elicitField) *sdui.ChoiceOther {
 	i := slices.IndexFunc(fields, func(c elicitField) bool { return c.Key == f.Key+customSuffix && c.Type == fieldText })
 	if i < 0 {
 		return nil
 	}
-	return &sdui.ChoiceOther{ID: fieldNode(id, i), Label: l.Other, Placeholder: l.Answer}
+	return &sdui.ChoiceOther{ID: fieldNode(id, i), Label: formLabels.Other, Placeholder: formLabels.Answer}
 }
 
 func choiceProps(f elicitField, other *sdui.ChoiceOther, keys bool) sdui.ChoiceProps {

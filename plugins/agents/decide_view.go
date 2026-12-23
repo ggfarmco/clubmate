@@ -97,7 +97,7 @@ const (
 	flowIconReview  = "arrow.triangle.branch"
 	flowIconSpace   = "folder"
 
-	flowChangeWord = "change"
+	flowPickedWord = "{n} picked"
 	flowReviewWord = "Review changes"
 	flowOnMac      = "on your Mac"
 
@@ -663,22 +663,21 @@ func (v *flowView) question() {
 		}
 		return
 	}
-	l, w := el.labels(), agentsapi.AskWordsOf(el.labels().Send)
 	fields := slices.DeleteFunc(slices.Clone(el.Fields), func(f elicitField) bool { return isCustom(el.Fields, f) })
 	v.submit, v.needs = actFlowAnswer, fieldIDs(v.lead, el.Fields)
 	message := agentsapi.AskLead(el.Message, fieldsAsk(fields))
 	single := len(fields) == 1 && isChoice(fields[0])
 	switch {
 	case len(fields) > 1:
-		v.head.Heading = w.Questions(len(fields))
+		v.head.Heading = counted(len(fields), "question")
 	case single:
 		ask := cmp.Or(fields[0].Description, fields[0].label())
-		v.head.Heading = cmp.Or(fields[0].Title, shortOr(ask, w.Asks))
+		v.head.Heading = cmp.Or(fields[0].Title, shortOr(ask, agentsapi.AskHeading))
 		if message == ask {
 			message = ""
 		}
 	default:
-		v.head.Heading = shortOr(message, w.Asks)
+		v.head.Heading = shortOr(message, agentsapi.AskHeading)
 		message = longOnly(message)
 	}
 	if message != "" && message != v.head.Heading {
@@ -702,7 +701,7 @@ func (v *flowView) question() {
 			continue
 		}
 		number++
-		p := choiceProps(f, otherField(v.lead, el.Fields, f, l), true)
+		p := choiceProps(f, otherField(v.lead, el.Fields, f), true)
 		if pf, ok := v.Session.Prefill[i]; ok {
 			markPrefill(&p, pf)
 		}
@@ -712,7 +711,7 @@ func (v *flowView) question() {
 				p.Text = ""
 			}
 		} else {
-			p.Number, p.Open, p.Change = number, number == 1, w.Change
+			p.Number, p.Open, p.Change = number, number == 1, agentsapi.AskChange
 		}
 		c := sdui.Choice(fid, p)
 		if single && f.Type == fieldChoice {
@@ -721,18 +720,18 @@ func (v *flowView) question() {
 		rows = append(rows, c)
 	}
 	v.body = append(v.body, sdui.WithGap(sdui.VStack(rows...), 0))
-	send := v.send(l.Send)
+	send := v.send(formLabels.Send)
 	switch {
 	case single && fields[0].Type == fieldChoice:
-		other := otherField(v.lead, el.Fields, fields[0], l)
+		other := otherField(v.lead, el.Fields, fields[0])
 		if other == nil {
 			return
 		}
 		send = sdui.WithShowsWith(send, other.ID)
 	case single:
-		v.counter = &sdui.FormCounter{Fields: v.needs, Picked: w.Picked}
+		v.counter = &sdui.FormCounter{Fields: v.needs, Picked: flowPickedWord}
 	case len(fields) > 1:
-		v.counter = &sdui.FormCounter{Fields: v.questionIDs(el.Fields), Send: w.SendSome}
+		v.counter = &sdui.FormCounter{Fields: v.questionIDs(el.Fields), Send: agentsapi.AskSendSome}
 	}
 	v.actions = []sdui.Node{send}
 }
@@ -776,7 +775,7 @@ func (v *flowView) askWhy(d *askDocState, rec record) {
 	v.typing, v.submit = true, actFlowAnswer
 	v.needs = []string{v.lead + flowTextNode}
 	reopen := v.button(flowOptionNode+askdoc.OpReopen, askReopenWord, actFlowOption, "", sdui.VariantSecondary)
-	v.actions = []sdui.Node{flowForm(v.field(labelsEnglish.Answer), sdui.WithGap(sdui.HStack(v.send(labelsEnglish.Send), reopen), flowButtonGap))}
+	v.actions = []sdui.Node{flowForm(v.field(formLabels.Answer), sdui.WithGap(sdui.HStack(v.send(formLabels.Send), reopen), flowButtonGap))}
 }
 
 func (v *flowView) connect() {
@@ -886,11 +885,7 @@ func (v *flowView) textQuestion() {
 	}
 	v.typing, v.submit = true, actFlowAnswer
 	v.needs = []string{v.lead + flowTextNode}
-	labels := labelsEnglish
-	if agentsapi.MostlyCyrillic(rec.Question) {
-		labels = labelsRussian
-	}
-	v.actions = []sdui.Node{flowForm(v.field(labels.Answer), v.send(labels.Send))}
+	v.actions = []sdui.Node{flowForm(v.field(formLabels.Answer), v.send(formLabels.Send))}
 }
 
 func (v *flowView) field(placeholder string) sdui.Node {
@@ -1179,7 +1174,7 @@ func (v *flowView) openItems() {
 	v.head.Icon, v.head.Tone = flowIconItems, ""
 	rows := openRows(sid, data, draft, draft.current(data.Items))
 	for i := range rows {
-		rows[i].Props["change"] = flowChangeWord
+		rows[i].Props["change"] = agentsapi.AskChange
 	}
 	v.body = []sdui.Node{sdui.WithGap(sdui.VStack(rows...), 0)}
 	picked, all := draft.args(sid, data.Items).picked(), len(data.Items)

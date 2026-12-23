@@ -39,7 +39,6 @@ const (
 	askAgainNode   = "askagain"
 	answerHereNode = "answerhere"
 	askedRunning   = "accent"
-	askCountToken  = "{n}"
 
 	askedWriting = "writing"
 	askedLanded  = "doc"
@@ -143,19 +142,15 @@ func askDocActionOf(el *elicitation) *askDocAction {
 	if questions == 0 {
 		return nil
 	}
-	l := el.labels()
-	help := cmp.Or(l.AskDocHelp, labelsEnglish.AskDocHelp)
-	if questions == 1 {
-		help = cmp.Or(l.AskDocHelpOne, labelsEnglish.AskDocHelpOne)
-	}
+	w := agentsapi.AskDocButtonWords(questions)
 	return &askDocAction{
 		ID:           "askdoc",
-		Label:        cmp.Or(l.AskDoc, labelsEnglish.AskDoc),
+		Label:        w.Label,
 		Glyph:        askDocGlyph,
 		Key:          askDocKey,
-		Help:         strings.ReplaceAll(help, askCountToken, strconv.Itoa(questions)),
-		HelpAnswered: cmp.Or(l.AskDocHelpAnswered, labelsEnglish.AskDocHelpAnswered),
-		HelpMany:     cmp.Or(l.AskDocHelpAnsweredMany, labelsEnglish.AskDocHelpAnsweredMany),
+		Help:         w.Help,
+		HelpAnswered: w.HelpAnswered,
+		HelpMany:     w.HelpMany,
 	}
 }
 
@@ -450,8 +445,7 @@ func (s *session) askedMarkLocked(en *entry) *askedDocMark {
 		return nil
 	}
 	p := asked.presses[len(asked.presses)-1]
-	l := en.Elicitation.labels()
-	m := &askedDocMark{Answered: len(p.Picks), Line: askedLine(texts.FirstLine(en.Elicitation.Message), l, len(p.Picks))}
+	m := &askedDocMark{Answered: len(p.Picks), Line: askedLine(texts.FirstLine(en.Elicitation.Message), len(p.Picks))}
 	facts := s.askedFacts(en, p)
 	facts.Here = asked.reopened != "" && s.perms[asked.reopened] != nil
 	facts.Working = s.workingLocked()
@@ -460,13 +454,13 @@ func (s *session) askedMarkLocked(en *entry) *askedDocMark {
 	case askedLanded:
 		m.Doc = s.docAfter(p).Request
 	case askedHere:
-		m.Waiting = cmp.Or(l.AnsweringHere, labelsEnglish.AnsweringHere)
+		m.Waiting = formLabels.AnsweringHere
 	case askedWriting:
-		m.Waiting, m.Since = cmp.Or(l.Writing, labelsEnglish.Writing), p.At.UnixMilli()
+		m.Waiting, m.Since = formLabels.Writing, p.At.UnixMilli()
 	case askedNone:
-		m.Missing = cmp.Or(l.NoDoc, labelsEnglish.NoDoc)
-		m.AskAgain = cmp.Or(l.AskAgain, labelsEnglish.AskAgain)
-		m.AnswerHere = cmp.Or(l.AnswerHere, labelsEnglish.AnswerHere)
+		m.Missing = formLabels.NoDoc
+		m.AskAgain = formLabels.AskAgain
+		m.AnswerHere = formLabels.AnswerHere
 	}
 	return m
 }
@@ -483,38 +477,27 @@ func (t *transcriptState) askedFacts(en *entry, p elicitationPress) askedFacts {
 	}
 }
 
-func askWaitWords(el elicitation, p elicitationPress) agentsapi.AskWaitWords {
-	l := el.labels()
+func askWaitWords(p elicitationPress) agentsapi.AskWaitWords {
 	w := agentsapi.AskWaitWords{
 		Open:       askCardOpen,
-		Missing:    cmp.Or(l.NoDoc, labelsEnglish.NoDoc),
-		AskAgain:   cmp.Or(l.AskAgain, labelsEnglish.AskAgain),
-		AnswerHere: cmp.Or(l.AnswerHere, labelsEnglish.AnswerHere),
-		Line:       askedLine(agentsapi.AskWordsOf(l.Send).Questions(p.Questions), l, len(p.Picks)),
+		Missing:    formLabels.NoDoc,
+		AskAgain:   formLabels.AskAgain,
+		AnswerHere: formLabels.AnswerHere,
+		Line:       askedLine(counted(p.Questions, "question"), len(p.Picks)),
 	}
 	if len(p.Picks) > 0 {
-		w.Saved = cmp.Or(l.Saved, labelsEnglish.Saved)
+		w.Saved = formLabels.Saved
 	}
 	return w
 }
 
-func askedLine(what string, l elicitLabels, answers int) string {
-	line := cmp.Or(l.Asked, labelsEnglish.Asked) + " · " + what
+func askedLine(what string, answers int) string {
+	line := formLabels.Asked + " · " + what
 	if answers == 0 {
 		return line
 	}
-	return line + " · " + strings.ReplaceAll(answersGoWord(l, answers), askCountToken, strconv.Itoa(answers))
-}
-
-func answersGoWord(l elicitLabels, n int) string {
-	one, few, many := cmp.Or(l.AnswersGoOne, labelsEnglish.AnswersGoOne), cmp.Or(l.AnswersGoFew, labelsEnglish.AnswersGoFew), cmp.Or(l.AnswersGoMany, labelsEnglish.AnswersGoMany)
-	switch {
-	case n%10 == 1 && n%100 != 11:
-		return one
-	case n%10 >= 2 && n%10 <= 4 && (n%100 < 12 || n%100 > 14):
-		return few
-	}
-	return many
+	with := plural(answers, formLabels.AnswersGoOne, formLabels.AnswersGoMany)
+	return line + " · " + strings.ReplaceAll(with, agentsapi.AskCountToken, strconv.Itoa(answers))
 }
 
 func sameAsked(a, b *askedDocMark) bool {

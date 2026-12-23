@@ -165,7 +165,7 @@ func (s *session) askWait() *agentsapi.AskWait {
 	if en == nil || s.rec.AskPress == nil {
 		return nil
 	}
-	w := &agentsapi.AskWait{Request: en.ID, Questions: p.Questions, Answered: len(p.Picks), Since: p.At, Words: askWaitWords(*en.Elicitation, *p)}
+	w := &agentsapi.AskWait{Request: en.ID, Questions: p.Questions, Answered: len(p.Picks), Since: p.At, Words: askWaitWords(*p)}
 	switch {
 	case s.rec.askNoDoc():
 		w.State = agentsapi.AskWaitNone

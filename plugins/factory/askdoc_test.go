@@ -118,7 +118,7 @@ func TestAskDocOnTheCardPage(t *testing.T) {
 		}
 		return e.a.uiEvent(t.Context(), nil, ev)
 	}
-	form := &Question{Text: "Two things", AskDoc: &AskDocButton{Label: "Ask in a doc", Key: "opt+d"}, Fields: []QuestionField{
+	form := &Question{Text: "Two things", AskDoc: &AskDocButton{Key: "opt+d"}, Fields: []QuestionField{
 		{Key: "a", Kind: questionChoice, Title: "A", Options: []QuestionOption{{Value: "x", Label: "X"}, {Value: "y", Label: "Y"}}, Other: "a_custom"},
 		{Key: "b", Kind: questionChoice, Title: "B", Options: []QuestionOption{{Value: "z", Label: "Z"}}},
 	}}

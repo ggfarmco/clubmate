@@ -219,6 +219,8 @@ public struct VoiceConversation: Decodable, Sendable, Equatable {
 
     public var confirmsCancel: Bool { confirm == "cancel" }
 
+    public static let cancelQuestion = "Stop the agent? Say “yes”"
+
     public var undoWindow: Bool { phase == .sending && sendAt != nil }
 
     public var undoSeconds: Double {

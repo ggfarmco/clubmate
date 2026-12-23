@@ -351,10 +351,7 @@ func replayedElicitation(params json.RawMessage) (*elicitation, error) {
 	if req.Mode != removedQuizMode {
 		return parseElicitation(params)
 	}
-	el := &elicitation{Mode: acp.ElicitationForm, Message: req.Message}
-	l := labelsFor(*el)
-	el.Labels = &l
-	return el, nil
+	return &elicitation{Mode: acp.ElicitationForm, Message: req.Message, Labels: sentLabels()}, nil
 }
 
 func (s *session) applyElicitationAnswer(e envelope) {
@@ -398,9 +395,7 @@ func parseElicitation(params json.RawMessage) (*elicitation, error) {
 		if err != nil {
 			return nil, err
 		}
-		el.Fields, el.NeedsAnswer = fields, needsAnswer(fields)
-		l := labelsFor(*el)
-		el.Labels = &l
+		el.Fields, el.NeedsAnswer, el.Labels = fields, needsAnswer(fields), sentLabels()
 		el.AskDoc = askDocActionOf(el)
 		return el, nil
 	}

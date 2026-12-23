@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/plural"
 )
 
 const (
@@ -34,6 +35,9 @@ const (
 	headingRunes = 80
 	headingLines = 3
 	askGap       = 12
+
+	multiNote = "pick any"
+	savedNote = "your answer"
 )
 
 var errAnswerFields = errors.New("invalid_params: answers must name fields of the open question, each with a value")
@@ -42,17 +46,12 @@ type Question struct {
 	Text      string          `json:"text"`
 	Fields    []QuestionField `json:"fields,omitempty"`
 	Elsewhere bool            `json:"elsewhere,omitempty"`
-	Labels    *QuestionLabels `json:"labels,omitempty"`
 	AskDoc    *AskDocButton   `json:"askDoc,omitempty"`
 }
 
 type AskDocButton struct {
-	Label        string `json:"label"`
-	Glyph        string `json:"glyph,omitempty"`
-	Key          string `json:"key,omitempty"`
-	Help         string `json:"help,omitempty"`
-	HelpAnswered string `json:"helpAnswered,omitempty"`
-	HelpMany     string `json:"helpAnsweredMany,omitempty"`
+	Glyph string `json:"glyph,omitempty"`
+	Key   string `json:"key,omitempty"`
 }
 
 type QuestionField struct {
@@ -70,12 +69,6 @@ type QuestionOption struct {
 	Value       string `json:"value"`
 	Label       string `json:"label"`
 	Description string `json:"description,omitempty"`
-}
-
-type QuestionLabels struct {
-	Other  string `json:"other,omitempty"`
-	Answer string `json:"answer,omitempty"`
-	Send   string `json:"send,omitempty"`
 }
 
 type FieldAnswer struct {
@@ -104,10 +97,9 @@ type cardPrefill struct {
 }
 
 type elicitationForm struct {
-	Message string          `json:"message"`
-	URL     string          `json:"url"`
-	Labels  *QuestionLabels `json:"labels"`
-	AskDoc  *AskDocButton   `json:"askDoc"`
+	Message string        `json:"message"`
+	URL     string        `json:"url"`
+	AskDoc  *AskDocButton `json:"askDoc"`
 	Fields  []struct {
 		Key         string           `json:"key"`
 		Type        string           `json:"type"`
@@ -118,7 +110,7 @@ type elicitationForm struct {
 }
 
 func (f elicitationForm) question() *Question {
-	q := &Question{Text: f.Message, Labels: f.Labels, Elsewhere: f.URL != ""}
+	q := &Question{Text: f.Message, Elsewhere: f.URL != ""}
 	index := map[string]int{}
 	for _, field := range f.Fields {
 		if base, ok := strings.CutSuffix(field.Key, otherSuffix); ok && field.Type == questionText {
@@ -135,7 +127,7 @@ func (f elicitationForm) question() *Question {
 		index[field.Key] = len(q.Fields)
 		q.Fields = append(q.Fields, QuestionField{Key: field.Key, Kind: field.Type, Title: field.Title, Text: field.Description, Options: field.Options})
 	}
-	if !q.Elsewhere && f.AskDoc != nil && f.AskDoc.Label != "" {
+	if !q.Elsewhere && f.AskDoc != nil {
 		q.AskDoc = f.AskDoc
 	}
 	return q
@@ -218,7 +210,7 @@ func (q Question) markdown() string {
 		saved := f.saved()
 		switch {
 		case len(q.Fields) > 1 && saved != "":
-			parts = append(parts, fmt.Sprintf("**%d. %s**\n%s · %s", i+1, cmp.Or(f.Title, f.Text, f.Key), saved, q.words().Yours))
+			parts = append(parts, fmt.Sprintf("**%d. %s**\n%s · %s", i+1, cmp.Or(f.Title, f.Text, f.Key), saved, savedNote))
 			continue
 		case len(q.Fields) > 1 && f.Title != "" && f.Text != "":
 			parts = append(parts, fmt.Sprintf("**%d. %s**", i+1, f.Title), f.Text)
@@ -242,23 +234,14 @@ func (q Question) markdown() string {
 	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), "\n\n")
 }
 
-func (q *Question) labels() QuestionLabels {
-	l := QuestionLabels{}
-	if q != nil && q.Labels != nil {
-		l = *q.Labels
+func (q Question) choices() int {
+	n := 0
+	for _, f := range q.Fields {
+		if f.Kind == questionChoice || f.Kind == questionMulti {
+			n++
+		}
 	}
-	w := q.words()
-	return QuestionLabels{Other: cmp.Or(l.Other, w.Other), Answer: cmp.Or(l.Answer, w.Answer), Send: cmp.Or(l.Send, w.Send)}
-}
-
-func (q *Question) words() agentsapi.AskWords {
-	switch {
-	case q == nil:
-		return agentsapi.AskWordsIn(false)
-	case q.Labels != nil && q.Labels.Send != "":
-		return agentsapi.AskWordsOf(q.Labels.Send)
-	}
-	return agentsapi.AskWordsIn(agentsapi.MostlyCyrillic(q.Text))
+	return n
 }
 
 func (f QuestionField) saved() string {
@@ -316,7 +299,7 @@ func (v questionView) node() sdui.Node {
 	heading, body := v.words()
 	ask := []sdui.Node{sdui.WithLines(sdui.TitleText(heading), headingLines)}
 	if v.doc && !v.mac {
-		ask = append(ask, sdui.HStack(sdui.WithVariant(sdui.WithAction(sdui.Button(v.id+askDocSuffix, v.form.AskDoc.Label, docIcon), actionAskInDoc), sdui.VariantSecondary)))
+		ask = append(ask, sdui.HStack(sdui.WithVariant(sdui.WithAction(sdui.Button(v.id+askDocSuffix, agentsapi.AskInDoc, docIcon), actionAskInDoc), sdui.VariantSecondary)))
 	}
 	ask = append(ask, body...)
 	fields, ids := v.fields()
@@ -335,11 +318,11 @@ func (v questionView) node() sdui.Node {
 		return node
 	}
 	if v.several() {
-		node = sdui.WithCounter(sdui.WithAccordion(node), sdui.FormCounter{Fields: v.questions(), Send: v.form.words().SendSome})
+		node = sdui.WithCounter(sdui.WithAccordion(node), sdui.FormCounter{Fields: v.questions(), Send: agentsapi.AskSendSome})
 	}
 	if v.doc {
-		d := v.form.AskDoc
-		h := sdui.HeaderAction{ID: v.id + askDocSuffix, Label: d.Label, Glyph: cmp.Or(d.Glyph, docIcon), Help: d.Help, HelpAnswered: d.HelpAnswered, HelpMany: d.HelpMany, Action: actionAskInDoc}
+		d, w := v.form.AskDoc, agentsapi.AskDocButtonWords(v.form.choices())
+		h := sdui.HeaderAction{ID: v.id + askDocSuffix, Label: w.Label, Glyph: cmp.Or(d.Glyph, docIcon), Help: w.Help, HelpAnswered: w.HelpAnswered, HelpMany: w.HelpMany, Action: actionAskInDoc}
 		if v.keys {
 			h.Key = d.Key
 		}
@@ -386,7 +369,6 @@ func (v questionView) questions() []string {
 }
 
 func (v questionView) words() (string, []sdui.Node) {
-	w := v.form.words()
 	if v.typed() {
 		text := cmp.Or(v.ask, "The step asks you")
 		if v.form != nil {
@@ -394,7 +376,7 @@ func (v questionView) words() (string, []sdui.Node) {
 		}
 		heading := shortLine(v.ask)
 		if heading == "" || strings.TrimSpace(text) == heading {
-			heading, text = cmp.Or(shortLine(text), w.Asks), longText(text)
+			heading, text = cmp.Or(shortLine(text), agentsapi.AskHeading), longText(text)
 		}
 		return heading, askText(text)
 	}
@@ -404,17 +386,17 @@ func (v questionView) words() (string, []sdui.Node) {
 		if v.inFlow() {
 			body = askText(v.form.markdown())
 		}
-		return w.Questions(len(v.form.Fields)), body
+		return plural.N(len(v.form.Fields), "question"), body
 	}
 	if v.form.Elsewhere || v.inFlow() {
 		form := *v.form
 		if shortLine(lead) != "" {
 			form.Text = ""
 		}
-		return cmp.Or(shortLine(lead), w.Asks), askText(form.markdown())
+		return cmp.Or(shortLine(lead), agentsapi.AskHeading), askText(form.markdown())
 	}
 	f := v.form.Fields[0]
-	heading := cmp.Or(f.Title, shortLine(f.Text), w.Asks)
+	heading := cmp.Or(f.Title, shortLine(f.Text), agentsapi.AskHeading)
 	if lead == heading || lead == f.Text {
 		lead = ""
 	}
@@ -453,7 +435,6 @@ func (v questionView) tapped() bool {
 }
 
 func (v questionView) buttons(ids []string) []sdui.Node {
-	w := v.form.words()
 	if len(ids) == 0 {
 		switch {
 		case v.tapped() || !v.linked:
@@ -461,9 +442,9 @@ func (v questionView) buttons(ids []string) []sdui.Node {
 		case v.mac:
 			return []sdui.Node{sdui.WithClientAction(sdui.WithVariant(sdui.WithAction(sdui.Button(v.id+"/agents", lineOpen, ""), actionAgents), sdui.VariantPrimary), sdui.ClientShowChat)}
 		}
-		return []sdui.Node{sdui.WithVariant(sdui.WithAction(sdui.Button(v.id+"/decide", w.Reply, ""), actionDecide), sdui.VariantPrimary)}
+		return []sdui.Node{sdui.WithVariant(sdui.WithAction(sdui.Button(v.id+"/decide", labelAnswer, ""), actionDecide), sdui.VariantPrimary)}
 	}
-	send := sdui.WithVariant(sdui.Button(v.id+"/send", v.form.labels().Send, ""), sdui.VariantPrimary)
+	send := sdui.WithVariant(sdui.Button(v.id+"/send", agentsapi.AskSend, ""), sdui.VariantPrimary)
 	if v.keys {
 		send = sdui.WithShortcut(send, sendKey)
 	}
@@ -476,7 +457,7 @@ func (v questionView) buttons(ids []string) []sdui.Node {
 	if !v.several() {
 		return []sdui.Node{send}
 	}
-	next := sdui.WithNext(sdui.Button(v.id+"/next", w.Next, ""))
+	next := sdui.WithNext(sdui.Button(v.id+"/next", agentsapi.AskNext, ""))
 	if v.keys {
 		next = sdui.WithShortcut(next, nextKey)
 	}
@@ -484,26 +465,25 @@ func (v questionView) buttons(ids []string) []sdui.Node {
 }
 
 func (v questionView) fields() ([]sdui.Node, []string) {
-	l, w := v.form.labels(), v.form.words()
 	text := func(node, holder string) sdui.Node {
 		return sdui.WithLines(sdui.TextField(node, "", holder), answerLines)
 	}
 	switch {
 	case v.typed():
-		return []sdui.Node{text(answerText(v.id), l.Answer)}, []string{answerText(v.id)}
+		return []sdui.Node{text(answerText(v.id), agentsapi.AskAnswer)}, []string{answerText(v.id)}
 	case v.form.Elsewhere || v.inFlow():
 		return nil, nil
 	case !v.mac:
-		return v.tapRows(l, text)
+		return v.tapRows(text)
 	}
 	var nodes []sdui.Node
 	var ids []string
 	for i, f := range v.form.Fields {
 		node := answerField(v.id, i)
 		if f.Kind == questionText {
-			field := text(node, l.Answer)
+			field := text(node, agentsapi.AskAnswer)
 			if v.several() {
-				field = sdui.WithGap(sdui.VStack(sdui.Text(cmp.Or(f.heading(), l.Answer)), field), answerGap/2)
+				field = sdui.WithGap(sdui.VStack(sdui.Text(cmp.Or(f.heading(), agentsapi.AskAnswer)), field), answerGap/2)
 			}
 			nodes, ids = append(nodes, field), append(ids, node)
 			continue
@@ -513,10 +493,10 @@ func (v questionView) fields() ([]sdui.Node, []string) {
 			p.Title, p.Text = "", f.Title
 		}
 		if f.Kind == questionMulti {
-			p.Style, p.Note = "check", w.Multi
+			p.Style, p.Note = "check", multiNote
 		}
 		if v.several() {
-			p.Number, p.Open, p.Change = i+1, i == 0, w.Change
+			p.Number, p.Open, p.Change = i+1, i == 0, agentsapi.AskChange
 		} else {
 			p.Title, p.Text, p.Note = "", "", ""
 		}
@@ -527,7 +507,7 @@ func (v questionView) fields() ([]sdui.Node, []string) {
 			ids = append(ids, node)
 		}
 		if f.Other != "" {
-			p.Other = &sdui.ChoiceOther{ID: otherField(v.id, i), Label: l.Other, Placeholder: l.Answer, Shortcut: v.optionKey(len(f.Options)), On: f.Note != "", Value: f.Note}
+			p.Other = &sdui.ChoiceOther{ID: otherField(v.id, i), Label: agentsapi.AskOther, Placeholder: agentsapi.AskAnswer, Shortcut: v.optionKey(len(f.Options)), On: f.Note != "", Value: f.Note}
 			ids = append(ids, p.Other.ID)
 		}
 		choice := sdui.Choice(node, p)
@@ -546,7 +526,7 @@ func (v questionView) optionKey(i int) string {
 	return "opt+" + strconv.Itoa(i+1)
 }
 
-func (v questionView) tapRows(l QuestionLabels, text func(node, holder string) sdui.Node) ([]sdui.Node, []string) {
+func (v questionView) tapRows(text func(node, holder string) sdui.Node) ([]sdui.Node, []string) {
 	f, _ := v.form.onlyChoice()
 	nodes := make([]sdui.Node, 0, len(f.Options)+1)
 	for i, o := range f.Options {
@@ -564,7 +544,7 @@ func (v questionView) tapRows(l QuestionLabels, text func(node, holder string) s
 		return nodes, nil
 	}
 	other := otherField(v.id, 0)
-	return append(nodes, text(other, l.Other)), []string{other}
+	return append(nodes, text(other, agentsapi.AskOther)), []string{other}
 }
 
 func (q *Question) formAnswers(form string, raw json.RawMessage) []FieldAnswer {

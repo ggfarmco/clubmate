@@ -261,7 +261,6 @@ type Question struct {
 	Text      string          `json:"text"`
 	Fields    []QuestionField `json:"fields,omitempty"`
 	Elsewhere bool            `json:"elsewhere,omitempty"`
-	Labels    *QuestionLabels `json:"labels,omitempty"`
 }
 
 type QuestionField struct {
@@ -277,12 +276,6 @@ type QuestionOption struct {
 	Value       string `json:"value"`
 	Label       string `json:"label"`
 	Description string `json:"description,omitempty"`
-}
-
-type QuestionLabels struct {
-	Other  string `json:"other,omitempty"`
-	Answer string `json:"answer,omitempty"`
-	Send   string `json:"send,omitempty"`
 }
 
 type Agent struct {

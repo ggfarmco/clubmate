@@ -1,7 +1,7 @@
 type AskId "`ask-N`": identifier like Text
 type QuestionId "a question on an ask doc, as the page names it": identifier like Text
 
-[partial("how the page and the cards are drawn, their keys, and the words of a card in Russian")]
+[partial("how the page and the cards are drawn, and their keys")]
 [partial("a card of AskUserQuestion that the user turns into an ask doc, or the other way")]
 [partial("a handoff: a doc that waits goes on in the new session with the answers so far")]
 module AskDocs "documents an agent shows: pages, also with questions and their evidence" in plugins {

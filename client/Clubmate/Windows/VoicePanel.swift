@@ -207,7 +207,7 @@ private struct ConversationPanel: View {
             header
             content
             if conversation.confirmsCancel {
-                Text("Stop the agent? Say «да» / yes")
+                Text(VoiceConversation.cancelQuestion)
                     .foregroundStyle(theme.text2)
                     .lineLimit(1)
             }
