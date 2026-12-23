@@ -70,6 +70,7 @@ public struct SDUITimeVisit: Sendable, Equatable {
     public let spend: String?
     public let share: String?
     public let times: String?
+    public let opens: SDUIStepSessions
 
     init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let span = fields["span"]?.stringValue else { return nil }
@@ -79,7 +80,50 @@ public struct SDUITimeVisit: Sendable, Equatable {
         spend = fields.text("spend")
         share = fields.text("share")
         times = fields.text("times")
+        opens = SDUIStepSessions(fields)
     }
+}
+
+public struct SDUIStepLink: Sendable, Equatable {
+    public let open: String?
+    public let selected: Bool
+    public let help: String?
+
+    init(_ fields: [String: JSONValue]) {
+        open = fields.text("open")
+        selected = fields["selected"]?.boolValue ?? false
+        help = fields.text("help")
+    }
+}
+
+public struct SDUIStepSession: Sendable, Equatable {
+    public let label: String
+    public let link: SDUIStepLink
+
+    init?(_ value: JSONValue) {
+        guard let fields = value.objectValue, let label = fields["label"]?.stringValue else { return nil }
+        self.label = label
+        link = SDUIStepLink(fields)
+    }
+}
+
+public struct SDUIStepSessions: Sendable, Equatable {
+    public let link: SDUIStepLink
+    public let sessions: [SDUIStepSession]
+
+    init(_ fields: [String: JSONValue]) {
+        link = SDUIStepLink(fields)
+        sessions = fields["sessions"]?.arrayValue?.compactMap(SDUIStepSession.init) ?? []
+    }
+
+    public init(link: SDUIStepLink) {
+        self.link = link
+        sessions = []
+    }
+
+    public var several: Bool { !sessions.isEmpty }
+    public var any: Bool { link.open != nil || several }
+    public var selected: Bool { link.selected || sessions.contains { $0.link.selected } }
 }
 
 public struct SDUIPathVisit: Sendable, Equatable {
@@ -503,6 +547,7 @@ public enum SDUIRouteRow: Sendable, Equatable, Identifiable {
     public init() {}
 
     public func isOpen(_ key: String, default initial: Bool = false) -> Bool { toggled[key] ?? initial }
+    public func open(_ key: String) { toggled[key] = true }
     public func toggle(_ key: String, default initial: Bool = false) { toggled[key] = !isOpen(key, default: initial) }
 
     public func limit(_ key: String) -> Int { limits[key] ?? Self.visitPage }

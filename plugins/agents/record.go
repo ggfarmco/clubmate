@@ -97,6 +97,7 @@ type originSection struct {
 	Card        *agentsapi.Card `json:"card,omitempty"`
 	CronJob     string          `json:"cronJob,omitempty"`
 	Trigger     string          `json:"trigger,omitempty"`
+	Job         *jobMark        `json:"job,omitempty"`
 	StartedBy   string          `json:"startedBy,omitempty"`
 	Review      bool            `json:"review,omitempty"`
 	Night       string          `json:"night,omitempty"`
@@ -309,6 +310,9 @@ type sessionInfo struct {
 	RowFolded       *string               `json:"rowFolded,omitempty"`
 	ListOpen        int                   `json:"listOpen,omitempty"`
 	Older           bool                  `json:"older,omitempty"`
+	ClosedRow       string                `json:"closedRow,omitempty"`
+	ClosedLabel     string                `json:"closedLabel,omitempty"`
+	ClosedTime      string                `json:"closedTime,omitempty"`
 	InboxKey        string                `json:"inboxKey,omitempty"`
 	InboxTarget     string                `json:"inboxTarget,omitempty"`
 	InboxWords      string                `json:"inboxWords,omitempty"`

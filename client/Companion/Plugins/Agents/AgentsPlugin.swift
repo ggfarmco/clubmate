@@ -240,7 +240,7 @@ struct SessionListView: View {
     }
 
     private var nothing: Bool {
-        store.sessions.isEmpty && !store.olderShown
+        store.sessions.isEmpty && !store.closedShown
     }
 
     private var start: some View {
@@ -281,7 +281,7 @@ struct SessionListView: View {
             ForEach(store.searchResults ?? []) { result in
                 Group {
                     if let session = store.session(result.session) {
-                        SessionRow(session: session, chevron: true)
+                        SessionRow(session: session, chevron: true, words: !session.isClosed)
                     } else {
                         FoundSessionRow(result: result)
                     }
@@ -317,17 +317,10 @@ struct SessionListView: View {
             let open = store.unfoldedSections.contains(section.id)
             Section(isExpanded: Binding(get: { open }, set: { _ in })) {
                 rows(shown.rows)
-                if section.kind == .older {
-                    OlderPageRow(loading: store.olderLoading, error: store.olderError, more: store.olderMore, left: store.olderLeft) {
-                        Task { await store.loadOlder() }
-                    }
-                }
+                closedLines(shown.lines)
             } header: {
                 Button {
-                    Motion.disclose {
-                        if store.unfoldedSections.remove(section.id) == nil { store.unfoldedSections.insert(section.id) }
-                    }
-                    if section.kind == .older, !open { Task { await store.openOlder() } }
+                    Motion.disclose { store.toggleSection(section.id) }
                 } label: {
                     HStack {
                         Text("\(section.title(now: .now) ?? "") · \(section.count)")
@@ -471,6 +464,16 @@ struct SessionListView: View {
         context.navigation.select(AgentsPluginInfo.openQueue, tab: .agents)
     }
 
+    private func closedLines(_ lines: [ClosedLine]) -> some View {
+        ForEach(lines) { line in
+            ClosedLineRow(store: store, line: line)
+                .listRowDensity()
+                .modifier(ClosedLineSelection(line: line, picked: picked))
+                .onAppear { store.visibleRows.insert(line.id) }
+                .onDisappear { store.visibleRows.remove(line.id) }
+        }
+    }
+
     private func rows(_ rows: [ListRow]) -> some View {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
             let item = row.item
@@ -515,54 +518,6 @@ private struct ListOnScreen: ViewModifier {
     private var onScreen: Bool {
         guard phase != .background, navigation.listTab == .agents else { return false }
         return navigation.layout == .compact ? navigation.path(.agents).isEmpty : navigation.listShown(.agents, shown: true)
-    }
-}
-
-struct OlderPageRow: View {
-    let loading: Bool
-    let error: String?
-    let more: Bool
-    let left: Int
-    let load: () -> Void
-
-    var body: some View {
-        Group {
-            if loading {
-                ProgressView()
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .accessibilityIdentifier("older.loading")
-            } else if let error {
-                HStack(spacing: 12) {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(Color.dangerInk)
-                        .lineLimit(2)
-                    Spacer(minLength: 0)
-                    Button("Retry", action: load)
-                        .buttonStyle(.borderless)
-                        .tint(.accentColor)
-                        .fontWeight(.semibold)
-                        .accessibilityIdentifier("older.retry")
-                }
-                .frame(minHeight: 44)
-            } else if more {
-                Button(action: load) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "chevron.down")
-                            .font(.caption.weight(.semibold))
-                        Text(left > AgentsTree.olderPage ? "Show \(AgentsTree.olderPage) more · \(left) left" : left > 0 ? "Show \(left) more" : "Show more")
-                    }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tint)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("older.more")
-            }
-        }
-        .listRowDensity()
-        .selectionDisabled()
     }
 }
 

@@ -618,6 +618,7 @@ public final class WorkspaceUIStore {
     public func hideChat() {
         guard chatShown else { return }
         let held = place == .column
+        leaveVisit()
         chatHintShown = false
         if columnFits { setChatHidden(front, true) } else { sheetOpen = false }
         if held { focus(.main) }
@@ -626,7 +627,7 @@ public final class WorkspaceUIStore {
     @discardableResult
     public func toggleChat() -> Task<Void, Never>? {
         guard !chatShown else {
-            hideChat()
+            if !leaveVisit() { hideChat() }
             return nil
         }
         return showChat()
@@ -635,6 +636,7 @@ public final class WorkspaceUIStore {
     @discardableResult
     public func showChat() -> Task<Void, Never>? {
         guard let slot = chatSlot else { return nil }
+        leaveVisit()
         revealChat(front)
         chatHintShown = front == ChatHint.section && chatHint.show()
         if front == FactorySection.id {
@@ -1229,7 +1231,14 @@ public final class WorkspaceUIStore {
     }
 
     public func showCard(_ card: String) {
-        change(ScreenRules.show(screens, activity: FactorySection.id + ":page/card:" + card))
+        change(ScreenRules.show(screens, activity: RecentThings.cardPrefix + card))
+    }
+
+    @discardableResult
+    private func leaveVisit() -> Bool {
+        guard let activity, CardVisit.shown(in: activity) else { return false }
+        change(ScreenRules.show(screens, activity: CardVisit.without(activity), at: place), focus: false)
+        return true
     }
 
     public func showPage(_ open: NotifyOpen) {
@@ -1431,7 +1440,10 @@ public final class WorkspaceUIStore {
         guard let target = SectionHosting.resolve(section, slot: slot.isEmpty ? "\(section).main" : slot, in: allSections) else { return }
         let request = FocusRequest(slot: target.slot, serial: 0, field: field, node: node)
         let chat = ChatColumn.section(ofSlot: target.slot)
-        if userActed, let next = bringing(target, chat: chat != nil) { change(next, focus: false) }
+        if userActed, let next = bringing(target, chat: chat != nil) {
+            change(next, focus: false)
+            if activity.map(CardVisit.shown) == true { revealChat(front) }
+        }
         if chat == FactorySection.id, chat == front, !chatShown {
             if userActed { claim(FocusRequest(slot: "\(front).main", serial: 0), at: .main) }
             return

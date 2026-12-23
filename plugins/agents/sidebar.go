@@ -3,9 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -26,12 +24,9 @@ const (
 	pausedKey    = "paused:"
 	pausedTitle  = "Paused until %s"
 	pausedIcon   = "pause.circle"
-	moreID       = groupPrefix + "more:closed"
 	olderKey     = "older:"
-	olderMoreID  = groupPrefix + "more:older"
 	olderTitle   = "Older"
 	olderIcon    = "clock.arrow.circlepath"
-	closedShown  = 3
 	closedBatch  = 25
 	closedMore   = "Show %d more"
 	closedLeft   = "Show %d more · %d left"
@@ -136,7 +131,6 @@ type sessionRow struct {
 	Landing    *landingView
 	Group      string
 	Until      int64
-	Older      bool
 	Owner      *queueOwned
 	AgentWords string
 }
@@ -148,19 +142,12 @@ type sidebarPlus struct {
 	gates  []sdui.TreeItem
 	graphs []sdui.TreeItem
 	open   string
-	older  olderSide
+	closed closedSide
 	away   *awayEntry
 
 	inboxMore map[string]bool
 	tools     *rowTools
 	label     func(worktree, branch string) string
-}
-
-type olderSide struct {
-	count int
-	left  int
-	mixed bool
-	rank  map[string]int
 }
 
 const (
@@ -247,7 +234,7 @@ type notifyChoice struct {
 	label  string
 }
 
-func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, search sidebarSearch, closedExtra int, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
+func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, now time.Time, home string, worktreeOrder map[string]string, search sidebarSearch, plus sidebarPlus, inbox []inboxEntry) sdui.Node {
 	label := plus.label
 	if label == nil {
 		label = spaceFolders{}.label
@@ -280,25 +267,19 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		}
 		return sdui.WithTreeDock(tree, plus.treeDock(service, search.query, sessions))
 	}
-	emptied := plus.emptiedRuns()
 	var top []sdui.TreeItem
 	if search.query == "" {
 		top = markActivities(append(inboxGroups(inbox, nil, nil, collapsed, plus.inboxMore, now, nil), plus.awayItems()...), nil)
 	}
 	dockOnly := func(nodes ...sdui.Node) sdui.Node {
-		groups := top
-		if len(emptied) > 0 {
-			folded, ok := collapsed[closedKey]
-			group := groupItem(closedKey, "Closed", statusIcons[statusClosed], emptied, ok && !folded)
-			group.Detail = strconv.Itoa(len(emptied))
-			groups = append(groups, group)
-		}
+		groups := append(top, sideOf(closedIndex{Groups: withEmptied(nil, plus.runs)}, collapsed, nil, "").items(closedDraw{})...)
 		if len(plus.dock) > 0 || len(groups) > 0 {
 			nodes = append(nodes, docked(sdui.Tree(sessionsTree, groups, selected)))
 		}
 		return sdui.VStack(nodes...)
 	}
-	if !slices.ContainsFunc(rows, func(row sessionRow) bool { return row.Nest == nil || row.Nest.Shown }) {
+	hasClosed := slices.ContainsFunc(plus.closed.groups, func(g sideGroup) bool { return len(g.Rows) > 0 })
+	if !hasClosed && !slices.ContainsFunc(rows, func(row sessionRow) bool { return row.Nest == nil || row.Nest.Shown }) {
 		nodes := head(sdui.Spacer())
 		if len(top) == 0 {
 			nodes = append(nodes, sdui.Empty(noSessions))
@@ -322,17 +303,15 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		open     []sessionRow
 	}
 	var order []string
-	var closed, older, runRoots []sessionRow
+	var runRoots []sessionRow
+	closed := map[string]sessionRow{}
 	var resets []int64
 	paused := map[int64][]sessionRow{}
 	buckets := map[string]*bucket{}
 	for _, row := range roots {
 		switch {
-		case row.Older:
-			older = append(older, row)
-			continue
 		case row.Rec.closed():
-			closed = append(closed, row)
+			closed[row.Rec.ID] = row
 			continue
 		case row.Rec.restricted():
 			continue
@@ -393,21 +372,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 	}
 	mirrors = append(mirrors, plus.awayItems()...)
 	groups = append(append(mirrors, pausedGroups(resets, paused, kids, collapsed, now, oldest)...), groups...)
-	if len(closed) > 0 || len(emptied) > 0 {
-		folded, ok := collapsed[closedKey]
-		items := closedItems(closed, selected, closedShown+closedExtra, kids, collapsed, now, oldest)
-		group := groupItem(closedKey, "Closed", statusIcons[statusClosed], append(items, emptied...), ok && !folded)
-		group.Detail = strconv.Itoa(len(closed) + len(emptied))
-		groups = append(groups, group)
-	}
-	if len(older) > 0 {
-		slices.SortStableFunc(older, func(x, y sessionRow) int { return cmp.Compare(plus.older.at(x.Rec.ID), plus.older.at(y.Rec.ID)) })
-		folded, ok := collapsed[olderKey]
-		items := pageItems(older, plus.older.left, plus.older.mixed, olderKey, olderMoreID, kids, collapsed, now, oldest)
-		group := groupItem(olderKey, olderTitle, olderIcon, items, ok && !folded)
-		group.Detail = strconv.Itoa(plus.older.count)
-		groups = append(groups, group)
-	}
+	groups = append(groups, plus.closed.items(closedDraw{rows: closed, kids: kids, collapsed: collapsed, oldest: oldest, now: now})...)
 	pointHome(groups, asksHome(inbox))
 	groups = markActivities(groups, sessions)
 	uniqueItemIDs(groups, map[string]int{})
@@ -466,16 +431,6 @@ func (plus sidebarPlus) awayItems() []sdui.TreeItem {
 		item.Tone = "danger"
 	}
 	return []sdui.TreeItem{item}
-}
-
-func (plus sidebarPlus) emptiedRuns() []sdui.TreeItem {
-	var out []sdui.TreeItem
-	for _, r := range plus.runs {
-		if len(r.Sessions) == 0 {
-			out = append(out, sdui.TreeItem{ID: runPrefix + r.ID, Label: cmp.Or(r.Title, graphRun), Icon: graphIcon, Help: r.Detail, Faint: true, Open: openRun, Menu: runMenu(r)})
-		}
-	}
-	return out
 }
 
 func uniqueItemIDs(items []sdui.TreeItem, seen map[string]int) {
@@ -542,81 +497,6 @@ func foldKey(id string) string {
 func runOf(id string) string {
 	run, _, _ := strings.Cut(strings.TrimPrefix(id, runPrefix), "@")
 	return run
-}
-
-func closedItems(rows []sessionRow, selected string, limit int, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, oldest map[string]time.Time) []sdui.TreeItem {
-	slices.SortStableFunc(rows, func(x, y sessionRow) int { return y.Rec.UpdatedAt.Compare(x.Rec.UpdatedAt) })
-	shown := rows[:min(len(rows), limit)]
-	if i := slices.IndexFunc(rows, func(row sessionRow) bool { return row.Rec.ID == selected }); i >= limit {
-		shown = append(slices.Clone(shown), rows[i])
-	}
-	worktrees := map[string]bool{}
-	for _, row := range rows {
-		worktrees[row.Rec.Worktree] = true
-	}
-	return pageItems(shown, len(rows)-len(shown), len(worktrees) > 1, closedKey, moreID, kids, collapsed, now, oldest)
-}
-
-func olderSidebar(units []olderUnit, selected string, limit int) (olderSide, map[string]bool) {
-	side := olderSide{count: len(units), rank: make(map[string]int, min(len(units), limit+1))}
-	show := map[string]bool{}
-	worktrees := map[string]bool{}
-	pick := -1
-	for i, u := range units {
-		for _, info := range u.rows {
-			if info.ID == u.root {
-				worktrees[info.Worktree] = true
-			}
-			if info.ID == selected && i >= limit {
-				pick = i
-			}
-		}
-	}
-	add := func(i int) {
-		side.rank[units[i].root] = i
-		for _, info := range units[i].rows {
-			show[info.ID] = true
-		}
-	}
-	for i := range min(limit, len(units)) {
-		add(i)
-	}
-	if pick >= 0 {
-		add(pick)
-	}
-	side.left = len(units) - len(side.rank)
-	side.mixed = len(worktrees) > 1
-	return side, show
-}
-
-func (side olderSide) at(id string) int {
-	if r, ok := side.rank[id]; ok {
-		return r
-	}
-	return math.MaxInt
-}
-
-func pageItems(shown []sessionRow, left int, mixed bool, scope, more string, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, oldest map[string]time.Time) []sdui.TreeItem {
-	items := runItems(shown, scope, kids, collapsed, now, map[string]bool{}, oldest)
-	if mixed {
-		short := map[string]string{}
-		for _, row := range shown {
-			short[row.Rec.ID] = path.Base(cmp.Or(row.Branch, row.Rec.Worktree))
-		}
-		for i := range items {
-			if name, ok := short[items[i].ID]; ok {
-				items[i].Detail = name
-			}
-		}
-	}
-	if left > 0 {
-		label := fmt.Sprintf(closedMore, left)
-		if left > closedBatch {
-			label = fmt.Sprintf(closedLeft, closedBatch, left)
-		}
-		items = append(items, sdui.TreeItem{ID: more, Label: label, Faint: true, Action: true})
-	}
-	return items
 }
 
 func searchResults(search sidebarSearch, selected string, now time.Time, numbered map[string]bool) sdui.Node {

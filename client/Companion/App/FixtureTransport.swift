@@ -204,7 +204,10 @@ actor FixtureServer {
 
     private var sessions: [[String: JSONValue]] = []
     private var agentModels: JSONValue = .null
-    private lazy var olderRows: [[String: JSONValue]] = Self.olderRows(sessions.first)
+    private lazy var olderRows: [[String: JSONValue]] = closed?.rows ?? Self.olderRows(sessions.first)
+    private lazy var closed: ClosedFixture? = ClosedFixture.on ? sessions.first.map { template in
+        ClosedFixture { Self.listKeyed(Self.session(template, id: $0, title: $1, status: "closed", ago: $2 * 3_600)) }
+    } : nil
     private var others: [[String: JSONValue]] = []
     private var transcripts: [String: [String: JSONValue]] = [:]
     private var askFlow = AskDocFixture.Flow()
@@ -742,6 +745,10 @@ actor FixtureServer {
             return LandQueueFixture.transcript(session) ?? .null
         case "agents.sessions" where LandReviewFixture.on && workspace == self.workspace && args["session"] == nil:
             return .object(["sessions": .array(Self.treeKeyed(sessions.map(Self.listKeyed)).map(JSONValue.object)), "removed": .array([]), "cursor": .string("fx.land"), "dock": .array(LandReviewFixture.dock)])
+        case "agents.sessions" where closed != nil && workspace == self.workspace && args["session"] == nil:
+            return closed?.sync(["removed": .array([]), "cursor": .string("fx.closed")], open: Self.treeKeyed(sessions.map(Self.withAsideState).map(Self.listKeyed))) ?? .null
+        case AgentCommand.sessionsOlder where closed != nil && workspace == self.workspace:
+            return closed?.page(args) ?? .null
         case "agents.sessions" where OlderFixture.on && workspace == self.workspace && args["since"] == .string("fx.older"):
             return .object(["sessions": .array([]), "removed": .array([]), "cursor": .string("fx.older"), "delta": .bool(true), "olderCount": .number(Double(olderRows.count))])
         case "agents.sessions" where OlderFixture.on && workspace == self.workspace && args["session"] == nil:
@@ -2455,7 +2462,7 @@ enum ResultFixture {
 }
 
 enum OlderFixture {
-    static var on: Bool { FixtureFlags.bool(forKey: "olderFixture") }
+    static var on: Bool { ClosedFixture.on || FixtureFlags.bool(forKey: "olderFixture") }
     static let count = 32
     static let page = 30
 }

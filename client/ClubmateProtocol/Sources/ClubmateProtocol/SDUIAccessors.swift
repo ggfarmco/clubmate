@@ -222,10 +222,12 @@ public struct SDUIRouteStep: Sendable, Equatable, Identifiable {
     public let times: String?
     public let tag: String?
     public let marks: SDUIStepMarks
+    public let opens: SDUIStepSessions
 
     public init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
         let text = fields.text
+        opens = SDUIStepSessions(fields)
         self.id = id
         self.label = label
         role = text("role")
@@ -250,6 +252,9 @@ public struct SDUIRouteStep: Sendable, Equatable, Identifiable {
     }
 
     public var links: Bool { times != nil || visits.contains { $0.times != nil } }
+    public var acts: Bool { !visits.isEmpty || times != nil || opens.any }
+    public var visitSelected: Bool { visits.contains { $0.opens.selected } }
+    public var selected: Bool { opens.selected || visitSelected }
 
     public func tail(open: Bool) -> [SDUITimeLine] { visits.isEmpty || open ? tail : [] }
 
@@ -1166,6 +1171,11 @@ extension SDUINode {
 
     public func routeSteps() -> [SDUIRouteStep] {
         props["steps"]?.arrayValue?.compactMap(SDUIRouteStep.init) ?? []
+    }
+
+    public var showsStepSession: Bool {
+        let node = newest
+        return node.type == "route" && node.routeSteps().contains(where: \.selected) || node.children.contains(where: \.showsStepSession)
     }
 
     public var headerBack: SDUIHeaderBack? { SDUIHeaderBack(props["back"]) }

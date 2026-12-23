@@ -10,7 +10,6 @@ import (
 )
 
 const (
-	cardPagePrefix = "card:"
 	viewSlotPrefix = "factory.view/page/"
 	focusTimeout   = 3 * time.Second
 )
@@ -37,10 +36,10 @@ func revealCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	case (args.Card == "") == (args.Page == ""):
 		return nil, errRevealTarget
 	case args.Card != "":
-		page = cardPagePrefix + args.Card
+		page = cardPage(args.Card)
 		if _, ok := a.store.card(cmd.WorkspaceID, args.Card); !ok {
 			page = a.cardTarget(cmd.WorkspaceID, args.Card)
-			if page == cardPagePrefix+args.Card && a.linkOfCard(cmd.WorkspaceID, args.Card) == nil && !a.people.wasClosed(args.Card) {
+			if page == cardPage(args.Card) && a.linkOfCard(cmd.WorkspaceID, args.Card) == nil && !a.people.wasClosed(args.Card) {
 				return nil, errCardNotFound
 			}
 		}

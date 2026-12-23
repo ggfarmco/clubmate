@@ -9,6 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
+
+	"clubmate/plugins/internal/agentsapi"
 )
 
 func TestALatePressNeverAnswersTheNextQuestion(t *testing.T) {
@@ -36,4 +39,20 @@ func TestALatePressNeverAnswersTheNextQuestion(t *testing.T) {
 	require.ErrorIs(t, press(first), errStaleAnswer)
 	assert.Empty(t, e.fx.Answers)
 	require.NoError(t, press(second))
+}
+
+func TestAStepThatEndedWithNoResultOpensItsSession(t *testing.T) {
+	a := newTestApp(t)
+	b := a.testBoard(t)
+	at := func(minute int) time.Time { return time.Date(2026, 12, 23, 10, minute, 0, 0, time.UTC) }
+	tm := cardTime{Visits: []timeVisit{{Step: "dev", From: at(0), To: at(10)}, {Step: "dev", From: at(20), To: at(30)}}}
+	ran := func(id string, from int, pieces ...agentsapi.SpendPiece) spendSession {
+		return spendSession{SpendSession: agentsapi.SpendSession{Session: id, Step: "dev", Reports: true, CreatedAt: at(from), Closed: true, Pieces: pieces}, By: devAgent}
+	}
+	spend := cardSpend(b, Card{}, tm, []spendSession{ran("agt_silent", 1), ran("agt_worked", 21, agentsapi.SpendPiece{From: at(21), At: at(29), USD: 1})}, nil, nil, at(40))
+
+	step := sdui.RouteStep{Visits: make([]sdui.TimeVisit, 2)}
+	sessionLinks{shown: "agt_silent"}.linkSessions(&step, spend.heldIn(tm.of("dev")))
+	assert.Equal(t, sdui.StepLink{Open: "agt_silent", Selected: true}, step.Visits[0].StepLink)
+	assert.Equal(t, sdui.StepLink{Open: "agt_worked"}, step.Visits[1].StepLink)
 }

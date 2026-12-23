@@ -131,6 +131,10 @@ struct SessionDetailView: View {
             Button("Close", role: .destructive) { perform { try await closeAside() } }
         }
         .task(id: sessionID) {
+            guard role == .plain, (ownerTab ?? navigation.tab) == .agents else { return }
+            await store.reveal(sessionID)
+        }
+        .task(id: sessionID) {
             guard role != .plain else { return }
             store.watch(sessionID)
             defer { store.unwatch(sessionID) }

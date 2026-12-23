@@ -59,6 +59,10 @@
   },
   "cronJob": "CronJob",
   "trigger": "Trigger",
+  "job": {
+    "kind": "Kind",
+    "name": "Name"
+  },
   "startedBy": "StartedBy",
   "review": true,
   "night": "Night",

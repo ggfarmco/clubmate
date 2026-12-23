@@ -312,14 +312,13 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if card, ok := strings.CutPrefix(id, cardItemPrefix); ok {
 			return a.revealCard(ctx, ev.WorkspaceID, card)
 		}
-		if id == moreID || id == olderMoreID {
+		if key, ok := strings.CutPrefix(id, moreRowsID); ok {
 			p := a.workspaceState(ev.WorkspaceID)
 			a.uiMu.Lock()
-			if id == moreID {
-				p.closed += closedBatch
-			} else {
-				p.older += closedBatch
+			if p.more == nil {
+				p.more = map[string]int{}
 			}
+			p.more[key] += closedBatch
 			a.uiMu.Unlock()
 			return nil
 		}
@@ -431,14 +430,10 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if key == inboxNeedsKey {
 			return nil
 		}
-		if (key == closedKey || key == olderKey) && ev.Action == actCollapse {
+		if ev.Action == actCollapse {
 			p := a.workspaceState(ev.WorkspaceID)
 			a.uiMu.Lock()
-			if key == closedKey {
-				p.closed = 0
-			} else {
-				p.older = 0
-			}
+			delete(p.more, key)
 			a.uiMu.Unlock()
 		}
 		return a.setCollapsed(ctx, ev.WorkspaceID, map[string]bool{key: ev.Action == actCollapse})

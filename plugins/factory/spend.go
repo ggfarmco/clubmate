@@ -35,6 +35,8 @@ type spendPlace struct {
 	Visit int
 }
 
+func (at spendPlace) linked() bool { return at.Part == placeVisit || at.Part == placeLanding }
+
 type seatTurns struct{ Running, Lost int }
 
 type spendStep struct {
@@ -56,6 +58,7 @@ type spendStep struct {
 	Silent   []string
 	Children bool
 	Sessions [][]string
+	Held     [][]spendSession
 }
 
 func (s spendStep) timesOf(visit int) string {
@@ -119,7 +122,7 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 			if id == retroStep {
 				visits = len(p.runs)
 			}
-			steps[id] = &spendStep{ID: id, Group: group, Visits: make([]amount, visits), Sessions: make([][]string, visits)}
+			steps[id] = &spendStep{ID: id, Group: group, Visits: make([]amount, visits), Sessions: make([][]string, visits), Held: make([][]spendSession, visits)}
 		}
 		return steps[id]
 	}
@@ -129,16 +132,23 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 	view := spendView{Weekly: true}
 	for _, s := range sessions {
 		by := p.ranBy(s)
+		if s.Under == agentsapi.SpendHandoff && by != ranRetros {
+			s.By = by
+		}
 		if agents[by] == nil {
 			agents[by], seen[by] = &spendAgent{By: by}, map[spendPlace]bool{}
 		}
 		if by == ranReviewers && s.Under == agentsapi.SpendGate || by == ranRetros && s.Parent == "" {
 			seen[by][spendPlace{Step: s.Session}] = true
 		}
+		if at := p.place(s, s.CreatedAt, s.CreatedAt); at.linked() && s.rooted() {
+			stepAt(at.Step, s.Group).keep(at, s)
+		}
 		for _, piece := range s.Pieces {
 			at := p.place(s, piece.From, piece.At)
 			stepAt(at.Step, s.Group).take(at, piece)
 			stepAt(at.Step, s.Group).hold(at, s)
+			stepAt(at.Step, s.Group).keep(at, s)
 			own[at.Step] = own[at.Step] || s.Under != agentsapi.SpendChild
 			agents[by].USD += piece.USD
 			if at.Part != placeAgain && by != ranReviewers && by != ranRetros {
@@ -163,6 +173,7 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 		place := p.place(s, from, to)
 		at := stepAt(place.Step, s.Group)
 		at.hold(place, s)
+		at.keep(place, s)
 		switch {
 		case !s.Reports:
 			if !slices.Contains(at.Silent, s.Agent) {
@@ -326,7 +337,7 @@ func (s *spendStep) take(at spendPlace, piece agentsapi.SpendPiece) {
 }
 
 func (s *spendStep) hold(at spendPlace, run spendSession) {
-	if at.Part != placeVisit || run.Parent != "" && run.Under != agentsapi.SpendHandoff {
+	if at.Part != placeVisit || !run.rooted() {
 		return
 	}
 	for _, id := range []string{run.Parent, run.Session} {
@@ -334,6 +345,17 @@ func (s *spendStep) hold(at spendPlace, run spendSession) {
 			s.Sessions[at.Visit] = append(s.Sessions[at.Visit], id)
 		}
 	}
+}
+
+func (s *spendStep) keep(at spendPlace, run spendSession) {
+	if !at.linked() || !run.rooted() || slices.ContainsFunc(s.Held[at.Visit], func(h spendSession) bool { return h.Session == run.Session }) {
+		return
+	}
+	s.Held[at.Visit] = append(s.Held[at.Visit], run)
+}
+
+func (s spendSession) rooted() bool {
+	return s.Parent == "" || s.Under == agentsapi.SpendHandoff
 }
 
 func rateAt(weeks []agentsapi.SpendWeek, at time.Time) (float64, bool) {

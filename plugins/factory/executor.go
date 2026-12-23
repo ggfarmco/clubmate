@@ -45,6 +45,7 @@ const (
 	actionRevealSession = "revealSession"
 	actionOpenSession   = "openSession"
 	actionStepTimes     = "stepTimes"
+	actionStepOpen      = "stepOpen"
 
 	timesPage = "times:"
 )

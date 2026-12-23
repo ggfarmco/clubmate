@@ -234,7 +234,8 @@ func BenchmarkRenderLargeWorkspace(b *testing.B) {
 	})
 	b.Run("sessions", func(b *testing.B) {
 		frame(b, func() error {
-			a.graphState(b.Context(), "w", a.listInfos(b.Context(), "w", pluginsdk.Workspace{}, repo, nil), nil)
+			infos, _ := a.listInfos(b.Context(), "w", pluginsdk.Workspace{}, repo, nil)
+			a.graphState(b.Context(), "w", infos, nil)
 			return nil
 		})
 	})

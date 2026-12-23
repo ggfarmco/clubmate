@@ -30,6 +30,7 @@ struct RouteNodeView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .environment(\.stepTimes, node.string("action").map { action in StepTimes { dispatch(node, .named(action, .string($0))) } })
+        .environment(\.stepOpens, node.string("open").map { action in StepTimes { dispatch(node, .named(action, .string($0))) } })
     }
 
     private var widths: [CGFloat] {
@@ -63,6 +64,100 @@ struct StepTimes: Equatable {
 
 extension EnvironmentValues {
     @Entry var stepTimes: StepTimes?
+    @Entry var stepOpens: StepTimes?
+    @Entry var openMark: OpenMark?
+}
+
+struct OpenMark: Equatable {
+    let open: @MainActor () -> Void
+
+    nonisolated static func == (_: OpenMark, _: OpenMark) -> Bool { true }
+}
+
+private struct OpenMarked: ViewModifier {
+    @Environment(\.openMark) private var mark
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .leading) {
+            if let mark {
+                Button(action: mark.open) {
+                    Text("Open").font(theme.uiSmall).underline().foregroundStyle(theme.accentInk)
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .fixedSize()
+                .padding(.horizontal, theme.spacing.l)
+                .background { theme.background.overlay(theme.hover) }
+                .frame(width: 0, alignment: .trailing)
+            }
+        }
+    }
+}
+
+private struct OpenRow: ViewModifier {
+    let opens: SDUIStepSessions
+    var unfold: (() -> Void)?
+
+    @State private var hovering = false
+    @Environment(\.stepOpens) private var opener
+    @Environment(\.theme) private var theme
+
+    private var open: (@MainActor () -> Void)? {
+        guard let opener, let session = opens.link.open else { return nil }
+        return { opener.open(session) }
+    }
+
+    private var press: (@MainActor () -> Void)? {
+        if let unfold { return { Motion.disclose(unfold) } }
+        return open
+    }
+
+    func body(content: Content) -> some View {
+        if let press {
+            content
+                .environment(\.openMark, hovering && unfold == nil && !opens.link.selected ? OpenMark(open: press) : nil)
+                .background {
+                    RoundedRectangle(cornerRadius: theme.radius.s)
+                        .fill(opens.link.selected ? theme.selected : hovering ? theme.hover : .clear)
+                        .padding(.horizontal, -theme.spacing.m)
+                        .padding(.vertical, -theme.spacing.xs / 2)
+                }
+                .contentShape(Rectangle().inset(by: -theme.spacing.xs / 2))
+                .onHover { hovering = $0 }
+                .onTapGesture(perform: press)
+                .accessibilityAction(named: unfold == nil ? "Open session" : "Show sessions", press)
+        } else if let help = opens.link.help {
+            content.help(help)
+        } else {
+            content
+        }
+    }
+}
+
+private struct StepSessionRows: View {
+    let sessions: [SDUIStepSession]
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            ForEach(Array(sessions.enumerated()), id: \.offset) { _, session in
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                    Text(session.label)
+                        .lineLimit(1)
+                        .truncationMode(.label)
+                    Spacer(minLength: 0)
+                    Color.clear.frame(width: 1, height: 1).modifier(OpenMarked())
+                }
+                .font(theme.uiSmall)
+                .foregroundStyle(theme.muted)
+                .modifier(OpenRow(opens: SDUIStepSessions(link: session.link)))
+                .testRow(session.link.open ?? session.label, label: session.label, selected: session.link.selected)
+            }
+        }
+        .padding(.leading, theme.spacing.xl)
+    }
 }
 
 private struct StepTime: View {
@@ -191,7 +286,15 @@ private struct RouteStepRow: View {
     private var k: CGFloat { theme.uiSize / 12 }
     private var views: SDUITimeViews { .shared }
     private var timed: Bool { step.time != nil }
-    private var visitsOpen: Bool { views.isOpen(id) }
+    private var visitsOpen: Bool { views.isOpen(id, default: step.visitSelected) }
+    private var unfold: (() -> Void)? {
+        if step.visits.contains(where: \.opens.any) { return toggleVisits }
+        return step.opens.several ? { toggle(id + "/sessions", step.opens) } : nil
+    }
+
+    private func toggleVisits() { views.toggle(id, default: step.visitSelected) }
+    private func toggle(_ key: String, _ opens: SDUIStepSessions) { views.toggle(key, default: opens.selected) }
+    private func shows(_ key: String, _ opens: SDUIStepSessions) -> Bool { opens.several && views.isOpen(key, default: opens.selected) }
 
     var body: some View {
         HStack(alignment: .top, spacing: theme.spacing.m) {
@@ -201,7 +304,10 @@ private struct RouteStepRow: View {
                 RouteRail(state: step.state, first: first, last: last)
             }
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                top.padding(.vertical, inset)
+                top
+                    .modifier(OpenRow(opens: step.opens, unfold: unfold))
+                    .padding(.vertical, inset)
+                if shows(id + "/sessions", step.opens) { StepSessionRows(sessions: step.opens.sessions) }
                 if visitsOpen { visits }
                 ForEach(Array(step.tail(open: visitsOpen).enumerated()), id: \.offset) { _, line in
                     TimePair(label: line.label, texts: [line.value, line.spend, line.share], widths: widths, level: step.visits.isEmpty ? .part : .tail)
@@ -220,7 +326,7 @@ private struct RouteStepRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: step.visits.isEmpty && step.times == nil ? .ignore : .contain)
+        .accessibilityElement(children: step.acts ? .contain : .ignore)
         .accessibilityLabel(step.spoken)
     }
 
@@ -238,7 +344,7 @@ private struct RouteStepRow: View {
                 head
                 if let time = step.time {
                     Spacer(minLength: 0)
-                    StepTime(text: time, times: step.times).font(theme.strong).foregroundStyle(theme.foreground).lineLimit(1).fixedSize()
+                    StepTime(text: time, times: step.times).font(theme.strong).foregroundStyle(theme.foreground).lineLimit(1).fixedSize().modifier(OpenMarked())
                 }
             }
         } else if step.time == nil, step.spend == nil {
@@ -292,17 +398,21 @@ private struct RouteStepRow: View {
         if step.visits.isEmpty {
             Text(count).font(theme.uiSmall).foregroundStyle(theme.muted).lineLimit(1).fixedSize()
         } else {
-            FoldLink(text: count, open: visitsOpen) { views.toggle(id) }
+            FoldLink(text: count, open: visitsOpen) { toggleVisits() }
                 .testRow(id + "/visits", label: count, selected: visitsOpen)
         }
     }
 
     private var visits: some View {
-        let limit = views.limit(id)
+        let limit = max(views.limit(id), (step.visits.firstIndex { $0.opens.selected } ?? -1) + 1)
         let left = step.visits.count - limit
         return VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            ForEach(Array(step.visits.prefix(limit).enumerated()), id: \.offset) { _, visit in
+            ForEach(Array(step.visits.prefix(limit).enumerated()), id: \.offset) { index, visit in
+                let key = "\(id)/visit/\(index)"
                 TimePair(label: visit.span, texts: [visit.value, visit.spend, visit.share], widths: widths, times: visit.times)
+                    .modifier(OpenRow(opens: visit.opens, unfold: visit.opens.several ? { toggle(key, visit.opens) } : nil))
+                    .testRow(key, label: visit.span, selected: visit.opens.selected)
+                if shows(key, visit.opens) { StepSessionRows(sessions: visit.opens.sessions) }
                 if let split = visit.split {
                     under(split).padding(.leading, theme.spacing.xl)
                 }
@@ -366,7 +476,7 @@ private struct TimePair: View {
                 HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
                     Text(label).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    if let value = texts.first ?? nil { StepTime(text: value, times: times, ink: theme.muted).lineLimit(1).fixedSize() }
+                    if let value = texts.first ?? nil { StepTime(text: value, times: times, ink: theme.muted).lineLimit(1).fixedSize().modifier(OpenMarked()) }
                 }
             } else {
                 ViewThatFits(in: .horizontal) {
@@ -416,6 +526,7 @@ private struct RouteNumbers: View {
             }
         }
         .fixedSize()
+        .modifier(OpenMarked())
     }
 
     private func strong(_ column: Int) -> Bool { column != 1 || widths.count < 3 }

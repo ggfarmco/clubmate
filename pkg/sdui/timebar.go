@@ -58,6 +58,7 @@ type TimeVisit struct {
 	Spend string `json:"spend,omitempty"`
 	Share string `json:"share,omitempty"`
 	Times string `json:"times,omitempty"`
+	StepSessions
 }
 
 type TimebarProps struct {

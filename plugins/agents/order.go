@@ -194,10 +194,10 @@ func (a *app) workspaceHome(ctx context.Context, workspaceID string) (pluginsdk.
 	return workspace, home, err
 }
 
-func sidebarWindow(recs []record, older map[string]bool) []record {
+func sidebarWindow(recs []record, exempt map[string]bool) []record {
 	drop := -maxSidebarRows
-	for _, rec := range recs {
-		if !older[rec.ID] {
+	for i := range recs {
+		if _, ok := exempt[recs[i].ID]; !ok {
 			drop++
 		}
 	}
@@ -205,27 +205,26 @@ func sidebarWindow(recs []record, older map[string]bool) []record {
 		return recs
 	}
 	out := make([]record, 0, len(recs)-drop)
-	for _, rec := range recs {
-		if !older[rec.ID] && drop > 0 {
+	for i := range recs {
+		if _, ok := exempt[recs[i].ID]; !ok && drop > 0 {
 			drop--
 			continue
 		}
-		out = append(out, rec)
+		out = append(out, recs[i])
 	}
 	return out
 }
 
-func shownRecords(recs []record, older, show map[string]bool) []record {
-	hidden := func(id string) bool { return older[id] && !show[id] }
+func shownRecords(recs []record, hide map[string]bool) []record {
 	n := 0
 	for i := range recs {
-		if !hidden(recs[i].ID) {
+		if !hide[recs[i].ID] {
 			n++
 		}
 	}
 	out := make([]record, 0, n)
 	for i := range recs {
-		if !hidden(recs[i].ID) {
+		if !hide[recs[i].ID] {
 			out = append(out, recs[i])
 		}
 	}

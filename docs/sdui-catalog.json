@@ -924,6 +924,7 @@
       "props": [
         "action",
         "columns",
+        "open",
         "steps",
         "summary",
         "title",

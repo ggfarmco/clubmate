@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -115,7 +116,7 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 	base, q := pageQuery(ref)
 	switch kind {
 	case kindCard:
-		if c, ok := a.store.card(ws, base); ok && a.form(ws, id).Kind == formEdit {
+		if c, ok := a.store.card(ws, base); ok && a.form(ws, cardNodes(ref)).Kind == formEdit {
 			if b, ok := a.store.board(ws, c.Board); ok {
 				a.warmBranches(ctx, ws, b.Repo)
 			}
@@ -180,7 +181,8 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if !ok {
 		return sdui.Empty(textGone)
 	}
-	id := cardPage(ref)
+	id := cardNodes(ref)
+	_, shown := factoryapi.CardOf(cardPage(ref))
 	before, _ := strconv.Atoi(q.Get("before"))
 	moves := q.Get("moves") != ""
 	f := a.form(ws, id)
@@ -189,7 +191,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	wait, _, asksInDoc := a.docOnCard(ws, c)
 	op := a.opinionsOf(ws, id, b, c, mac)
 	line := firstLine(a.lineOf(ws, b, c))
-	body := []sdui.Node{withPhrase(lineNode(id, line, mac, op.lineActs(id, c, mac && f.Kind == "")...), a.liveLine(ws, c), mac)}
+	body := []sdui.Node{withPhrase(lineNode(id, line, mac, a.showsPast(ws, b, c, shown), op.lineActs(id, c, mac && f.Kind == "")...), a.liveLine(ws, c), mac)}
 	if n, ok := a.waitsNode(ws, id, c, mac); ok {
 		body = append(body, n)
 	}
@@ -246,7 +248,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if mac && len(own) > 0 && f.Kind != formAskRun {
 		keys, hints = append(own, keys...), ownHints+hints
 	}
-	side, sums := a.sideColumn(ws, id, b, c)
+	side, sums := a.sideColumn(ws, id, shown, b, c)
 	if mac {
 		body = append(body, sdui.AsideFold(id+"/side", "Route, time and spend", sums.Time, sums.Spend))
 	} else {
@@ -256,7 +258,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if isPart {
 		body = append(body, a.partFacts(ws, parent, c)...)
 	}
-	body = append(body, a.timelineNode(ws, id, b, c, before, moves, op.shown()))
+	body = append(body, a.timelineNode(ws, id, shown, b, c, before, moves, op.shown()))
 	if mac && (f.Kind == formAskRun || f.Kind == formWithout) {
 		foot = append([]sdui.Node{sdui.Divider()}, foot...)
 	}
@@ -325,6 +327,15 @@ func (a *app) currentRun(ws string, c Card) (string, bool) {
 	return cl.Run, linked
 }
 
+func (a *app) opens(ws string, b Board, c Card, session string) bool {
+	return session != "" && slices.ContainsFunc(a.spendSessions(ws, b, c), func(s spendSession) bool { return s.Session == session && !s.Gone })
+}
+
+func (a *app) showsPast(ws string, b Board, c Card, session string) bool {
+	now, ok := a.exec.CardSession(c.ID)
+	return a.opens(ws, b, c, session) && !(ok && now.Session == session)
+}
+
 func (a *app) hasWorktree(card string) bool {
 	if a.reviewTree == nil {
 		return false
@@ -379,10 +390,10 @@ type sideSums struct {
 	Spend string
 }
 
-func (a *app) sideColumn(ws, id string, b Board, c Card) ([]sdui.Node, sideSums) {
+func (a *app) sideColumn(ws, id, shown string, b Board, c Card) ([]sdui.Node, sideSums) {
 	tm := a.timesOf(ws, b, c)
 	spend := a.spendOf(ws, b, c, tm)
-	route := []sdui.Node{sdui.WithStepTimes(sdui.RouteTable(id+routeSuffix, "Route", spend.columns(), a.routeSteps(ws, b, c, tm, spend)), actionStepTimes)}
+	route := []sdui.Node{sdui.WithStepOpen(sdui.WithStepTimes(sdui.RouteTable(id+routeSuffix, "Route", spend.columns(), a.routeSteps(ws, shown, b, c, tm, spend)), actionStepTimes), actionStepOpen)}
 	if _, ok := a.skippedGate(ws, b, c); ok {
 		route = append(route, sdui.WithAction(sdui.Button(id+"/gateApply", "Make this gate apply", "checkmark.seal"), actionGateApply))
 	}
@@ -413,7 +424,8 @@ func textRows(c Card) []sdui.Node {
 	return rows
 }
 
-func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendView) []sdui.RouteStep {
+func (a *app) routeSteps(ws, shown string, b Board, c Card, tm cardTime, spend spendView) []sdui.RouteStep {
+	links := sessionLinks{shown: shown, dated: tm.dated(), name: func(by Address) string { return a.whoName(ws, by) }}
 	order := routeOrder(b)
 	dots := routeDots(b, c)
 	skipped := a.skippedByAnalyst(ws, c)
@@ -501,12 +513,14 @@ func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendVie
 				}
 			}
 		}
+		links.linkSessions(&step, spend.heldIn(visits))
 		steps = append(steps, step)
 	}
 	spent, some := spend.removed(b)
 	if gone := tm.removed(b); some || len(gone) > 0 {
 		step := sdui.RouteStep{ID: removedSteps, Label: removedLabel, State: sdui.StepDone}
 		a.waiter().stepTime(tm, gone, &step, false)
+		links.linkSessions(&step, spend.heldIn(gone))
 		step.Usage = spent.usage()
 		if spent.USD > 0 {
 			step.Spend, step.Share = spent.money(), spend.shareOf(spent.amount)
@@ -514,7 +528,7 @@ func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendVie
 		steps = append(steps, step)
 	}
 	foldUnvisited(steps)
-	if row, ok := spend.retroRow(tm, c.State == stateDone); ok {
+	if row, ok := spend.retroRow(tm, c.State == stateDone, links); ok {
 		steps = append(steps, row)
 	}
 	return steps
@@ -548,7 +562,7 @@ func (a *app) skippedByAnalyst(ws string, c Card) map[string]string {
 	return out
 }
 
-func (a *app) timelineNode(ws, id string, b Board, c Card, before int, moves bool, shown []string) sdui.Node {
+func (a *app) timelineNode(ws, id, shown string, b Board, c Card, before int, moves bool, councils []string) sdui.Node {
 	entries := a.tl.list(ws, c.ID, before, timelineChunk)
 	start := a.tl.count(ws, c.ID)
 	if before > 0 {
@@ -571,7 +585,7 @@ func (a *app) timelineNode(ws, id string, b Board, c Card, before int, moves boo
 		items = nil
 	}
 	if start > 0 {
-		earlier := cardPage(c.ID + "?before=" + strconv.Itoa(start))
+		earlier := factoryapi.WithSession(cardPage(c.ID)+"?before="+strconv.Itoa(start), shown)
 		items = append(items, sdui.Item{ID: earlier, Label: "Show earlier", Icon: "arrow.up", Activity: pageActivity(earlier)})
 	}
 	day, lines := "", a.postLines(ws, id, b, c)
@@ -584,7 +598,7 @@ func (a *app) timelineNode(ws, id string, b Board, c Card, before int, moves boo
 			items = append(items, s)
 		}
 		if councilMark(e) {
-			items = append(items, a.councilRows(ws, id, b, c, e, shown)...)
+			items = append(items, a.councilRows(ws, id, b, c, e, councils)...)
 			continue
 		}
 		row := a.eventRow(ws, b, e)
@@ -891,6 +905,7 @@ func (a *app) closeAfter(ws, id string, err error) error {
 
 func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, q map[string][]string, combo string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
+	page, _ := eventPage(ev)
 	if out, handled, err := a.opinionsKey(ctx, ev, id, c, combo, mac); handled {
 		return out, err
 	}
@@ -910,10 +925,11 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		if len(q["moves"]) == 0 {
 			target += "?moves=1"
 		}
-		return a.show(ctx, ws, target, mac)
+		_, shown := factoryapi.CardOf(page)
+		return a.show(ctx, ws, factoryapi.WithSession(target, shown), mac)
 	case "t", "shift+2":
 		if mac && a.uiHost != nil {
-			return nil, a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(id), id+"/post/text")
+			return nil, a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(page), id+"/post/text")
 		}
 		return nil, nil
 	case "d":

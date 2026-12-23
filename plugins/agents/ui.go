@@ -93,8 +93,7 @@ type workspaceUI struct {
 	selected    string
 	queue       bool
 	query       string
-	closed      int
-	older       int
+	more        map[string]int
 	restored    bool
 	collapsed   map[string]bool
 	folds       bool
@@ -419,32 +418,31 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	groups := groupKeys(all, home)
 	infos := a.infosOf(workspaceID, all)
 	runs := a.graphs.Runs(workspaceID)
-	a.setOlderIn(infos, workspaceID, runs)
-	older := map[string]bool{}
+	index := a.closedIndex(workspaceID, sessionRecords(infos), runs)
+	setOlder(infos, index.Older)
 	children := map[string]string{}
 	for i := range infos {
-		if infos[i].Older {
-			older[infos[i].ID] = true
-		}
 		if infos[i].ChildStatus != "" {
 			children[infos[i].ID] = infos[i].ChildStatus
 		}
 	}
-	recs := sidebarWindow(all, older)
-	selected, err := a.resolveSelected(ctx, workspaceID, recs)
+	selected, err := a.resolveSelected(ctx, workspaceID, all)
 	if err != nil {
 		return err
 	}
-	a.uiMu.Lock()
-	olderExtra := p.older
-	a.uiMu.Unlock()
+	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
+		return err
+	}
 	treeSel := a.treeSelection(workspaceID, selected)
-	side, show := olderSidebar(olderUnitsOf(infos), askOwner(treeSel), closedShown+olderExtra)
-	recs = shownRecords(recs, older, show)
+	graphs := a.graphState(ctx, workspaceID, infos, runs)
+	index.Groups = withEmptied(index.Groups, graphs.runs)
+	a.uiMu.Lock()
+	side := sideOf(index, p.collapsed, p.more, askOwner(treeSel))
+	a.uiMu.Unlock()
+	recs := sidebarWindow(shownRecords(all, side.hide), side.hide)
 	rows := make([]sessionRow, 0, len(recs))
 	needs := a.runNeeds.byRun(workspaceID)
-	graphs := a.graphState(ctx, workspaceID, infos, runs)
-	index := infoIndex(infos)
+	infoAt := infoIndex(infos)
 	runRows := make(map[string]*agentsapi.RunRow, len(graphs.runs))
 	for i := range graphs.runs {
 		runRows[graphs.runs[i].ID] = &graphs.runs[i]
@@ -453,12 +451,11 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	for _, rec := range recs {
 		row := a.sessionRow(ctx, rec, children[rec.ID])
 		row.CloseAsk = a.closeAsk(rec, kids).Message
-		if i, ok := index[rec.ID]; ok {
+		if i, ok := infoAt[rec.ID]; ok {
 			info := &infos[i]
 			if info.PausedUntil != nil {
 				row.Group, row.Until = info.Group, *info.PausedUntil
 			}
-			row.Older = info.Older
 			row.Owner = info.QueueOwner
 		}
 		row.attachNeeds(needs, nest)
@@ -469,9 +466,6 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 		if turnActive(rec) {
 			p.tick.arm()
 		}
-	}
-	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
-		return err
 	}
 	took := time.Since(began)
 	defer func() {
@@ -487,14 +481,13 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	collapsed := maps.Clone(p.collapsed)
 	queue := p.queue
 	search := sidebarSearch{query: p.query}
-	closedExtra := p.closed
 	dock := p.dock
 	a.uiMu.Unlock()
 	if search.query != "" {
 		search.results = a.search(workspaceID, search.query)
 	}
 	plus := graphs.plus(dock, collapsed)
-	plus.older = side
+	plus.closed = side
 	plus.away = awayEntryOf(a.news.View(workspaceID))
 	tools := a.rowTools(workspace)
 	plus.tools = &tools
@@ -505,7 +498,7 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 		return joinErrs(append(errs, err))
 	}
 	plus.picker = a.pickerButton(ctx, workspaceID)
-	errs = append(errs, a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, askOwner(treeSel), collapsed, time.Now(), home, groups, search, closedExtra, plus, inboxOf(infos))))
+	errs = append(errs, a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, askOwner(treeSel), collapsed, time.Now(), home, groups, search, plus, inboxOf(infos))))
 	if ctx.Err() != nil {
 		return joinErrs(errs)
 	}
@@ -1106,8 +1099,8 @@ func (a *app) selectSession(ctx context.Context, workspaceID, sid string) error 
 		a.openOnSelect(s)
 	}
 	open := map[string]bool{}
-	if a.older(workspaceID, sid) {
-		open[olderKey] = false
+	for _, key := range a.closedIndex(workspaceID, recordRefs(a.list(workspaceID)), nil).opens(sid) {
+		open[key] = false
 	}
 	seen := map[string]bool{sid: true}
 	for s := a.session(sid); s != nil; {
@@ -1143,11 +1136,6 @@ func (a *app) selectSession(ctx context.Context, workspaceID, sid string) error 
 		}
 	}
 	return a.setCollapsed(ctx, workspaceID, open)
-}
-
-func (a *app) older(workspaceID, sid string) bool {
-	_, ok := a.olderShown(workspaceID, a.list(workspaceID))[sid]
-	return ok
 }
 
 func (a *app) reveal(ctx context.Context, workspaceID, sid string) error {

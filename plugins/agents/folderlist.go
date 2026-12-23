@@ -143,7 +143,7 @@ func (s spaceFolders) uses(rows []sessionRow, order map[string]string) []folderU
 	owners := map[string]int{}
 	roots, _ := sidebarTree(rows)
 	for _, row := range roots {
-		if row.Older || row.Rec.closed() || row.Rec.restricted() {
+		if row.Rec.closed() || row.Rec.restricted() {
 			continue
 		}
 		wt := row.Rec.Worktree

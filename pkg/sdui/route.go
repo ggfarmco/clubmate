@@ -53,6 +53,23 @@ type RouteStep struct {
 
 	Tag string `json:"tag,omitempty"`
 	StepMarks
+	StepSessions
+}
+
+type StepLink struct {
+	Open     string `json:"open,omitempty"`
+	Selected bool   `json:"selected,omitempty"`
+	Help     string `json:"help,omitempty"`
+}
+
+type StepSession struct {
+	Label string `json:"label"`
+	StepLink
+}
+
+type StepSessions struct {
+	StepLink
+	Sessions []StepSession `json:"sessions,omitempty"`
 }
 
 func Route(id string, steps []RouteStep) Node {
@@ -74,6 +91,10 @@ func RouteTable(id, title string, columns []string, steps []RouteStep) Node {
 
 func WithStepTimes(n Node, action string) Node {
 	return withProp(n, "action", action)
+}
+
+func WithStepOpen(n Node, action string) Node {
+	return withProp(n, "open", action)
 }
 
 func routeRows(steps []RouteStep) []Item {

@@ -19,6 +19,7 @@ const (
 	OriginCronJob       = "cronJob"
 	OriginTrigger       = "trigger"
 	JobByField          = "jobBy"
+	JobNameField        = "jobName"
 	OwnerNone           = "none"
 	PluginCreatorPrefix = "plugin:"
 	UnknownAgent        = "unknown"
@@ -139,6 +140,7 @@ func (x Executor) withOrigin(act Action) (json.RawMessage, error) {
 	fields[x.Origin], _ = json.Marshal(act.ID)
 	if act.Command == agentNew {
 		fields[JobByField], _ = json.Marshal(act.CreatedBy)
+		fields[JobNameField], _ = json.Marshal(act.Name)
 	}
 	return json.Marshal(fields)
 }

@@ -48,12 +48,14 @@ const (
 
 	maxRouteSteps = 66
 	maxStepVisits = 101
-	maxTimeRows   = 8
-	maxTimeParts  = 1000
-	maxPathCards  = 8
-	maxPathVisits = 301
-	maxPathMarks  = 64
-	maxShots      = 12
+
+	maxStepSessions = 100
+	maxTimeRows     = 8
+	maxTimeParts    = 1000
+	maxPathCards    = 8
+	maxPathVisits   = 301
+	maxPathMarks    = 64
+	maxShots        = 12
 
 	maxPartRows    = 24
 	maxPartActs    = 4
@@ -243,12 +245,14 @@ var (
 	stripRun    = objectCheck([]string{"at", "status"}, map[string]propCheck{
 		"at": timeString, "status": oneOf(runStatuses), "tooltip": isString, "ref": nonEmptyString,
 	})
+	stepRuns  = maxLen(maxStepSessions, arrayOf(objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "open": stepOpen, "selected": isBool, "help": isString})))
 	routeStep = objectCheck([]string{"id", "label", "state"}, withMarks(map[string]propCheck{
 		"id": uniqueItemID, "label": nonEmptyString, "role": isString, "state": oneOf(sdui.StepStates), "note": isString, "back": isString, "gate": isString,
 		"time": isString, "count": isString, "split": isString, "fold": isString,
 		"parts": maxLen(maxTimeRows, arrayOf(timeLine)), "tail": maxLen(maxTimeRows, arrayOf(timeLine)),
-		"visits": maxLen(maxStepVisits, arrayOf(objectCheck([]string{"span"}, map[string]propCheck{"span": nonEmptyString, "value": isString, "split": isString, "spend": isString, "share": isString, "times": stepTimes}))),
+		"visits": maxLen(maxStepVisits, arrayOf(objectCheck([]string{"span"}, map[string]propCheck{"span": nonEmptyString, "value": isString, "split": isString, "spend": isString, "share": isString, "times": stepTimes, "open": stepOpen, "selected": isBool, "help": isString, "sessions": stepRuns}))),
 		"spend":  isString, "share": isString, "usage": isString, "plain": isBool, "times": stepTimes, "tag": isString,
+		"open": stepOpen, "selected": isBool, "help": isString, "sessions": stepRuns,
 	}))
 
 	partActs   = maxLen(maxPartActs, listOf(objectCheck([]string{"id", "label"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "confirm": isString, "message": isString, "variant": oneOf(variants), "icon": isString, "key": isString})))
@@ -553,11 +557,13 @@ var (
 		},
 		"route": {
 			required:    []string{"steps"},
-			props:       map[string]propCheck{"title": isString, "columns": maxLen(maxPathColumns, arrayOf(isString)), "steps": maxLen(maxRouteSteps, listOf(routeStep)), "action": actionCheck, "summary": isString, "trays": stepTrays},
+			props:       map[string]propCheck{"title": isString, "columns": maxLen(maxPathColumns, arrayOf(isString)), "steps": maxLen(maxRouteSteps, listOf(routeStep)), "action": actionCheck, "open": actionCheck, "summary": isString, "trays": stepTrays},
 			children:    noChildren,
 			interactive: true,
 			check:       swappedCheck,
-			prepare:     func(c *validator, props map[string]any) { c.stepAction = props["action"] != nil },
+			prepare: func(c *validator, props map[string]any) {
+				c.stepAction, c.stepOpens = props["action"] != nil, props["open"] != nil
+			},
 		},
 		"timebar": {
 			required:    []string{"title", "segments", "rows"},
@@ -674,6 +680,7 @@ type validator struct {
 	itemIDs    map[string]struct{}
 	columns    []any
 	stepAction bool
+	stepOpens  bool
 	path       []pathStep
 }
 
@@ -1562,6 +1569,13 @@ func tableColumnCheck(c *validator, v any) error {
 func stepTimes(c *validator, v any) error {
 	if !c.stepAction {
 		return errors.New("needs the action of the node")
+	}
+	return nonEmptyString(c, v)
+}
+
+func stepOpen(c *validator, v any) error {
+	if !c.stepOpens {
+		return errors.New("needs the open action of the node")
 	}
 	return nonEmptyString(c, v)
 }

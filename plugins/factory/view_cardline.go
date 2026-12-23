@@ -6,11 +6,12 @@ import (
 	"strings"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 const lineGap = 8
 
-func lineNode(id string, w lineWords, mac bool, acts ...sdui.Node) sdui.Node {
+func lineNode(id string, w lineWords, mac, past bool, acts ...sdui.Node) sdui.Node {
 	if !mac && w.Stacked {
 		words := []sdui.Node{sdui.StrongText(w.Text), sdui.MutedText(w.Detail)}
 		if w.Button != "" {
@@ -48,6 +49,8 @@ func lineNode(id string, w lineWords, mac bool, acts ...sdui.Node) sdui.Node {
 	button := sdui.WithHint(sdui.WithAction(sdui.Button(id+"/session", w.Button, ""), actionAgents), "cmd+b")
 	if w.Primary {
 		button = sdui.WithVariant(sdui.WithClientAction(button, sdui.ClientShowChat), sdui.VariantPrimary)
+	} else if past {
+		button = sdui.WithClientAction(button, sdui.ClientToggleChat)
 	} else {
 		button = sdui.WithShownLabel(sdui.WithClientAction(button, sdui.ClientToggleChat), lineHide)
 	}
@@ -149,6 +152,7 @@ func lineStep(b Board, id string) (step, role string) {
 func (a *app) cardLineKeys(ws, page, ref string) string {
 	base, q := pageQuery(ref)
 	c, ok := a.store.card(ws, base)
+	page = factoryapi.WithSession(page, "")
 	switch form := a.form(ws, page).Kind; {
 	case form == formStop:
 		return stopKeyLine

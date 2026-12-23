@@ -91,6 +91,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var inboxWords: String?
     public var rowFolded: String?
     public var listGroupBoard = false
+    public var closedRow: String?
+    public var closedLabel: String?
+    public var closedTime: String?
     public var callHeld = false
     public var slotWaits = false
     public var rowGlyph: String?
@@ -223,7 +226,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
         case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting, home, label, settings, card, discussion
         case askDocs, askDocLine, askHoldUntil, askHoldWord, askHeaderWord
-        case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older, inboxTarget, inboxWords, rowFolded, listGroupBoard
+        case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older, inboxTarget, inboxWords, rowFolded, listGroupBoard, closedRow, closedLabel, closedTime
     }
 
     public init(from decoder: any Decoder) throws {
@@ -325,6 +328,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         inboxWords = try optional(.inboxWords)
         rowFolded = try? c.decodeIfPresent(String.self, forKey: .rowFolded)
         listGroupBoard = try flag(.listGroupBoard)
+        closedRow = try optional(.closedRow)
+        closedLabel = try optional(.closedLabel)
+        closedTime = try optional(.closedTime)
         callHeld = try flag(.callHeld)
         slotWaits = try flag(.slotWaits)
         rowGlyph = try optional(.rowGlyph)
@@ -438,6 +444,9 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(inboxWords, forKey: .inboxWords)
         try c.encodeIfPresent(rowFolded, forKey: .rowFolded)
         if listGroupBoard { try c.encode(listGroupBoard, forKey: .listGroupBoard) }
+        try c.encodeIfPresent(closedRow, forKey: .closedRow)
+        try c.encodeIfPresent(closedLabel, forKey: .closedLabel)
+        try c.encodeIfPresent(closedTime, forKey: .closedTime)
         if hidden { try c.encode(hidden, forKey: .hidden) }
         try c.encodeIfPresent(rowUnder, forKey: .rowUnder)
         try c.encodeIfPresent(gateRound, forKey: .gateRound)

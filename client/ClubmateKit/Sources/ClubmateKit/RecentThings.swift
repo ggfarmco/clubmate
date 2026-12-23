@@ -50,7 +50,7 @@ public struct RecentThings: Equatable, Sendable {
         if activity.hasPrefix(gatePrefix), let card = activity.range(of: "?card=") {
             return cardPrefix + activity[card.upperBound...]
         }
-        return PaletteKind(activity: activity) == nil ? nil : activity
+        return PaletteKind(activity: activity) == nil ? nil : CardVisit.without(activity)
     }
 
     public mutating func stamp(_ thing: RecentThing) {
@@ -87,5 +87,5 @@ public struct RecentThings: Equatable, Sendable {
     }
 
     private static let gatePrefix = "factory:page/gate:"
-    static let cardPrefix = "factory:page/card:"
+    static let cardPrefix = FactorySection.id + ":" + CardVisit.page
 }

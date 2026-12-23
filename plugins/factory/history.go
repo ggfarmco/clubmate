@@ -256,9 +256,11 @@ func (a *app) arriveFront(ws, id string) {
 		return
 	}
 	p.front = id
-	if p.hist.index(id) < 0 {
-		p.hist.pages = pages
+	if i := p.hist.index(id); i >= 0 {
+		p.hist.pages[i] = id
+		return
 	}
+	p.hist.pages = pages
 }
 
 func (a *app) back(ws, page string) (target, name string) {

@@ -16,6 +16,7 @@ import (
 	"clubmate/pkg/lists"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -696,8 +697,12 @@ func (a *app) focusNode(ctx context.Context, ws, id, node string) error {
 	if a.uiHost == nil {
 		return nil
 	}
-	a.renderView(ctx, ws, id)
-	return a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(id), id+"/"+node)
+	page := id
+	if from, _ := ctx.Value(originKey{}).(string); factoryapi.WithSession(from, "") == id {
+		page = from
+	}
+	a.renderView(ctx, ws, page)
+	return a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(page), id+"/"+node)
 }
 
 func (a *app) makeAgent(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, b Board, mac bool) (any, error) {

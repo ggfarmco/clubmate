@@ -18,6 +18,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -473,24 +474,20 @@ func (a *app) factoryUser(cmd pluginsdk.CommandRun, s *session) bool {
 	return a.factoryCard(cmd, s) && cmd.Caller == ""
 }
 
-const (
-	pagePrefix     = "page/"
-	cardPagePrefix = pagePrefix + cardRequest
-)
-
-func cardOnScreen(screen contract.UIScreen) string {
+func cardOnScreen(screen contract.UIScreen) (card, session string) {
 	for _, local := range screen.ViewLocals(factorySection) {
-		if id, ok := strings.CutPrefix(local, cardPagePrefix); ok {
-			id, _, _ = strings.Cut(id, "?")
-			return id
+		if page, ok := strings.CutPrefix(local, pageLocal); ok {
+			if card, session = factoryapi.CardOf(page); card != "" {
+				return card, session
+			}
 		}
 	}
-	return ""
+	return "", ""
 }
 
 func docOnScreen(screen contract.UIScreen) (card, request string) {
 	for _, local := range screen.ViewLocals(factorySection) {
-		if card, _, request, ok := agentsapi.CutAskDocPage(strings.TrimPrefix(local, pagePrefix)); ok {
+		if card, _, request, ok := agentsapi.CutAskDocPage(strings.TrimPrefix(local, pageLocal)); ok {
 			return card, request
 		}
 	}
@@ -547,12 +544,12 @@ func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace p
 			return sc.View.Session.ID, a.push(ctx, p, workspace.ID, factoryChatSlot, mainView(sc))
 		}
 	}
-	card := cardOnScreen(shown)
-	if a.cardNeeds.hidesChat(workspace.ID, card) {
-		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(""))
-	}
+	card, named := cardOnScreen(shown)
 	var s *session
-	info, ok := shownCardSession(f.infos, card)
+	info, ok := namedCardSession(f.infos, card, named)
+	if !ok && !a.cardNeeds.hidesChat(workspace.ID, card) {
+		info, ok = shownCardSession(f.infos, card)
+	}
 	if ok {
 		s = a.session(info.ID)
 	}

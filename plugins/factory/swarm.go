@@ -18,10 +18,6 @@ func partBoardID(live, parent string) string {
 	return live + partMark + parent
 }
 
-func partID(parent string, n int) string {
-	return parent + "." + strconv.Itoa(n)
-}
-
 func liveBoard(id string) string {
 	live, _, _ := strings.Cut(id, partMark)
 	return live

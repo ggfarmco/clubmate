@@ -1,6 +1,7 @@
 package agentsapi
 
 import (
+	"strconv"
 	"time"
 
 	"clubmate/pkg/id"
@@ -190,6 +191,14 @@ type Card struct {
 	Step       string `json:"step,omitempty"`
 	StepTitle  string `json:"stepTitle,omitempty"`
 	Expert     bool   `json:"expert,omitempty"`
+}
+
+func PartID(card string, n int) string {
+	return card + "." + strconv.Itoa(n)
+}
+
+func (c Card) WorksOn(card string) bool {
+	return c.ID == card || c.Part > 0 && c.ID == PartID(card, c.Part)
 }
 
 type NeedEntry struct {
@@ -497,6 +506,23 @@ type RunRow struct {
 
 	ListGroupKey   string `json:"listGroupKey,omitempty"`
 	ListGroupLabel string `json:"listGroupLabel,omitempty"`
+}
+
+type ClosedGroup struct {
+	Key   string      `json:"key"`
+	Kind  string      `json:"kind"`
+	Label string      `json:"label"`
+	Count int         `json:"count"`
+	Rows  []ClosedRow `json:"rows,omitempty"`
+	Runs  []string    `json:"runs,omitempty"`
+}
+
+type ClosedRow struct {
+	Key     string    `json:"key"`
+	Label   string    `json:"label"`
+	Count   int       `json:"count"`
+	Graph   bool      `json:"graph,omitempty"`
+	Changed time.Time `json:"changed"`
 }
 
 type DockRow struct {

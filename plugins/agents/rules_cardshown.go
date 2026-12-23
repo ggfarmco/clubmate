@@ -2,6 +2,25 @@ package main
 
 import "cmp"
 
+func namedCardSession(infos []sessionInfo, card, named string) (sessionInfo, bool) {
+	byID := map[string]*record{}
+	at := -1
+	for i, info := range infos {
+		if info.Kind != "" {
+			continue
+		}
+		byID[info.ID] = info.record
+		if info.ID == named {
+			at = i
+		}
+	}
+	if at < 0 {
+		return sessionInfo{}, false
+	}
+	kind, mark := closedGroupOf(infos[at].record, byID)
+	return infos[at], kind == closedBoard && mark.Card.WorksOn(card)
+}
+
 func shownCardSession(infos []sessionInfo, card string) (sessionInfo, bool) {
 	var shown *sessionInfo
 	for i := range infos {

@@ -8,7 +8,7 @@ The user's pain: the Agents list jumps whenever something updates, and on the ph
 
 1. Inside a group, rows go by start time, oldest first; the session id breaks ties. Activity (`updatedAt`) never orders anything.
 2. A new session goes last under its parent: its worktree group, or the session that started it. Children follow the same rule.
-3. Groups: the workspace's home (`main`) first, then the other worktrees by the start of their earliest session, closed sessions included, so a group keeps its place when its first session closes. Closed and Service stay folded at the end.
+3. Groups: the workspace's home (`main`) first, then the other worktrees by the start of their earliest session, closed sessions included, so a group keeps its place when its first session closes. The closed groups (row 9) and Service stay folded at the end.
 4. A state change never moves a row in the tree: only its glyph, tint and right-hand detail change.
 5. A Needs you inbox sits on top of the tree: a copy (mirror) of each top-level session that needs you, longest waiting first; Open follows the same way when it has rows. The session keeps its row in its worktree too. The inbox is hidden when empty.
 6. Nothing the user can see moves on its own: a change that would move a visible row waits, a pill names what waits ("1 needs you · 1 new" on the phone, "2 to show" on the Mac), and the queue lands when the user looks away or asks.
@@ -38,7 +38,7 @@ Each landing is strictly better than today on its own; an inbox never ships on a
 | 6 | State never moves a row; counts update in place | plugin | c | 1 (Mac), 3 (phone) |
 | 7 | Needs you inbox on top, longest waiting first; Open after it when it has rows; hidden when empty | plugin | c | 2 |
 | 8 | Mirror row points at its session; selection, keyboard and the Needs you filter treat both as one | SDUI | b | 2 |
-| 9 | Closed and Service unchanged | — | — | — |
+| 9 | Service unchanged. Closed and Older hold only the sessions you started; closed sessions of cards stand in `Closed · ‹board›` by card number, those of graphs, cron jobs, triggers and hooks in `Closed · graphs & cron` by name, so a session that closes there moves no other row (card #42, 22 Dec 2026; `docs/agents.md` § Closed groups) | plugin, phone | a, c | card #42 |
 | 10 | In-place detail words ("Wants to run git fetch", "Waiting for 1 child", "Done · now") | plugin | c | 1–2 |
 | 11–13 | Phone renders the plugin's tree; worktree headers; chips from the plugin's filter definitions | phone | a, c | 3 |
 | 14–16 | Hold gate: a change that would move a visible row waits; off-screen changes land at once with scroll anchoring; restyles land at once; pill with counts from the queued diff; when the queue lands (phone: list reappears, app foreground, pull, pill tap; Mac: pointer off 0.5 s, pill click, keyboard focus) | Mac, phone | a | 2, 3 |

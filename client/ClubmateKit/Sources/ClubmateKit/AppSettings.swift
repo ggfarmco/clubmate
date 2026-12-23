@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 
+import ClubmateProtocol
+
 public enum SidebarSide: String, Sendable, CaseIterable {
     case left
     case right
@@ -62,6 +64,19 @@ public enum FactorySection {
         let room = main - gap - readingMin
         return room < ChatColumn.defaultWidth ? nil : ChatColumn.width(saved: saved, limit: room)
     }
+}
+
+public enum CardVisit {
+    static let page = "page/" + CardEntry.page
+    private static let session = "session="
+
+    public static func without(_ id: String) -> String {
+        guard id.contains(page), let mark = id.firstIndex(of: "?") else { return id }
+        let left = id[id.index(after: mark)...].split(separator: "&").filter { !$0.hasPrefix(session) }
+        return id[..<mark] + (left.isEmpty ? "" : "?" + left.joined(separator: "&"))
+    }
+
+    public static func shown(in id: String) -> Bool { without(id) != id }
 }
 
 public enum ChatColumn {

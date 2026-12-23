@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,11 +21,15 @@ const (
 	olderCursorSep = "."
 )
 
-var errOlderCursor = errors.New("invalid_params: before is not a cursor from agents.sessions-older")
+var (
+	errOlderCursor = errors.New("invalid_params: before is not a cursor from agents.sessions-older")
+	errClosedRow   = errors.New("invalid_params: row is not a key from closedGroups in agents.sessions")
+)
 
 type sessionsOlderArgs struct {
 	Before string `json:"before"`
 	Limit  int    `json:"limit"`
+	Row    string `json:"row"`
 }
 
 type olderReply struct {
@@ -35,13 +38,14 @@ type olderReply struct {
 	Count    int           `json:"count"`
 }
 
-type olderUnit struct {
-	root   string
-	newest time.Time
-	rows   []*sessionInfo
-}
-
 func (a *app) sessionsOlderCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionsOlderArgs) (any, error) {
+	if args.Row != "" && !closedRowKey(args.Row) {
+		return nil, errClosedRow
+	}
+	after, err := parseOlderCursor(args.Before)
+	if err != nil {
+		return nil, err
+	}
 	w, home, err := a.workspaceHome(ctx, cmd.WorkspaceID)
 	if err != nil && !errors.Is(err, errNoFolder) {
 		return nil, fmt.Errorf("sessions-older: workspace home: %w", err)
@@ -50,57 +54,54 @@ func (a *app) sessionsOlderCommand(ctx context.Context, cmd pluginsdk.CommandRun
 	if args.Limit > 0 {
 		limit = min(args.Limit, olderPageMax)
 	}
-	infos := visibleInfos(cmd, a.listInfos(ctx, cmd.WorkspaceID, w, home, nil))
-	rows, next, count, err := olderPage(infos, args.Before, limit)
-	if err != nil {
-		return nil, err
+	infos, index := a.listInfos(ctx, cmd.WorkspaceID, w, home, nil)
+	row := index.OldAll
+	if args.Row != "" {
+		row = index.row(args.Row)
+		setClosedRows(infos, index)
 	}
-	return olderReply{Sessions: rows, Next: next, Count: count}, nil
+	return olderPage(row, visibleInfos(cmd, infos), after, limit), nil
 }
 
-func setOlder(infos []sessionInfo, cutoff time.Time, liveRuns map[string]bool) {
-	recs := make([]*record, 0, len(infos))
+func closedRowKey(key string) bool {
+	return key == olderKey || strings.HasPrefix(key, cardRowPrefix) || strings.HasPrefix(key, jobRowPrefix)
+}
+
+func setOlder(infos []sessionInfo, older map[string]string) {
 	for i := range infos {
-		if infos[i].Kind == "" {
-			recs = append(recs, infos[i].record)
-		}
-	}
-	units := olderUnits(recs, cutoff, liveRuns)
-	for i := range infos {
-		if root, ok := units[infos[i].ID]; ok && infos[i].Kind == "" {
+		if root, ok := older[infos[i].ID]; ok && infos[i].Kind == "" {
 			infos[i].Older, infos[i].olderRoot = true, root
 		}
 	}
 }
 
-func olderPage(infos []sessionInfo, before string, limit int) ([]sessionInfo, string, int, error) {
-	after, err := parseOlderCursor(before)
-	if err != nil {
-		return nil, "", 0, err
-	}
-	units := olderUnitsOf(infos)
+func olderPage(row closedRow, infos []sessionInfo, after closedEntry, limit int) olderReply {
+	at := infoIndex(infos)
+	entries := slices.DeleteFunc(slices.Clone(row.Entries), func(e closedEntry) bool {
+		return !slices.ContainsFunc(e.Units, func(u *closedUnit) bool { _, ok := at[u.Root.ID]; return ok })
+	})
 	start := 0
-	if before != "" {
-		start = len(units)
-		for i, u := range units {
-			if compareOlder(u, after) > 0 {
-				start = i
-				break
+	if after.ID != "" {
+		start = len(entries)
+		if i := slices.IndexFunc(entries, func(e closedEntry) bool { return row.compare(e, after) > 0 }); i >= 0 {
+			start = i
+		}
+	}
+	end := min(start+limit, len(entries))
+	out := olderReply{Sessions: []sessionInfo{}, Count: len(entries)}
+	for _, e := range entries[start:end] {
+		for _, u := range e.Units {
+			for _, id := range u.IDs {
+				if i, ok := at[id]; ok {
+					out.Sessions = append(out.Sessions, infos[i])
+				}
 			}
 		}
 	}
-	end := min(start+limit, len(units))
-	rows := []sessionInfo{}
-	for _, u := range units[start:end] {
-		for _, info := range u.rows {
-			rows = append(rows, *info)
-		}
+	if end < len(entries) {
+		out.Next = entries[end-1].cursor()
 	}
-	next := ""
-	if end < len(units) {
-		next = units[end-1].cursor()
-	}
-	return rows, next, len(units), nil
+	return out
 }
 
 func olderCount(cmd pluginsdk.CommandRun, infos []sessionInfo) int {
@@ -114,43 +115,34 @@ func olderCount(cmd pluginsdk.CommandRun, infos []sessionInfo) int {
 	return n
 }
 
-func (a *app) olderInputs(workspaceID string, runs []graphs.RunSnapshot) (time.Time, map[string]bool, bool) {
-	if a.olderAfter <= 0 {
-		return time.Time{}, nil, false
+func (a *app) closedIndex(workspaceID string, recs []*record, runs []graphs.RunSnapshot) closedIndex {
+	f := closedFacts{Recs: recs, Now: time.Now()}
+	if a.olderAfter > 0 {
+		if runs == nil {
+			runs = a.graphs.Runs(workspaceID)
+		}
+		f.Cutoff, f.Live = f.Now.Add(-a.olderAfter), liveRunIDs(runs)
 	}
-	if runs == nil {
-		runs = a.graphs.Runs(workspaceID)
-	}
-	return time.Now().Add(-a.olderAfter), liveRunIDs(runs), true
+	return indexClosed(f)
 }
 
-func (a *app) setOlderIn(infos []sessionInfo, workspaceID string, runs []graphs.RunSnapshot) {
-	if cutoff, live, ok := a.olderInputs(workspaceID, runs); ok {
-		setOlder(infos, cutoff, live)
-	}
-}
-
-func (a *app) olderShown(workspaceID string, recs []record) map[string]string {
-	cutoff, live, ok := a.olderInputs(workspaceID, nil)
-	if !ok {
-		return nil
-	}
-	return shownUnits(recs, cutoff, live)
-}
-
-func shownUnits(recs []record, cutoff time.Time, live map[string]bool) map[string]string {
-	units := olderUnits(recordRefs(recs), cutoff, live)
-	nest := reviewNests(recs)
-	for id, root := range units {
-		if n, ok := nest[root]; ok && !n.Shown {
-			delete(units, id)
+func olderUnits(recs []*record, roots map[string]string, cutoff time.Time, liveRuns map[string]bool) map[string]string {
+	fresh := map[string]bool{}
+	for _, rec := range recs {
+		if !rec.expired(cutoff) || rec.OpenCount > 0 || liveRuns[runID(*rec)] {
+			fresh[roots[rec.ID]] = true
 		}
 	}
-	return units
+	out := map[string]string{}
+	for id, root := range roots {
+		if !fresh[root] {
+			out[id] = root
+		}
+	}
+	return out
 }
 
-func olderUnits(recs []*record, cutoff time.Time, liveRuns map[string]bool) map[string]string {
-	byID := recordsByID(recs)
+func unitRoots(recs []*record, byID map[string]*record) map[string]string {
 	roots := make(map[string]string, len(recs))
 	var path []string
 	for _, rec := range recs {
@@ -177,19 +169,7 @@ func olderUnits(recs []*record, cutoff time.Time, liveRuns map[string]bool) map[
 			roots[id] = root
 		}
 	}
-	fresh := map[string]bool{}
-	for _, rec := range recs {
-		if !rec.expired(cutoff) || rec.OpenCount > 0 || liveRuns[runID(*rec)] {
-			fresh[roots[rec.ID]] = true
-		}
-	}
-	out := map[string]string{}
-	for id, root := range roots {
-		if !fresh[root] {
-			out[id] = root
-		}
-	}
-	return out
+	return roots
 }
 
 func unitParent(rec *record, byID map[string]*record) (*record, bool) {
@@ -227,48 +207,18 @@ func liveRunIDs(runs []graphs.RunSnapshot) map[string]bool {
 	return out
 }
 
-func olderUnitsOf(infos []sessionInfo) []olderUnit {
-	index := map[string]int{}
-	var units []olderUnit
-	for k := range infos {
-		info := &infos[k]
-		if !info.Older {
-			continue
-		}
-		i, ok := index[info.olderRoot]
-		if !ok {
-			i = len(units)
-			index[info.olderRoot] = i
-			units = append(units, olderUnit{root: info.olderRoot})
-		}
-		units[i].rows = append(units[i].rows, info)
-		if info.UpdatedAt.After(units[i].newest) {
-			units[i].newest = info.UpdatedAt
-		}
-	}
-	units = slices.DeleteFunc(units, func(u olderUnit) bool {
-		return !slices.ContainsFunc(u.rows, func(info *sessionInfo) bool { return info.ID == u.root && !info.Hidden })
-	})
-	slices.SortFunc(units, compareOlder)
-	return units
+func (e closedEntry) cursor() string {
+	return strconv.FormatInt(e.At.UnixNano(), 10) + olderCursorSep + e.ID
 }
 
-func compareOlder(x, y olderUnit) int {
-	return cmp.Or(y.newest.Compare(x.newest), strings.Compare(y.root, x.root))
-}
-
-func (u olderUnit) cursor() string {
-	return strconv.FormatInt(u.newest.UnixNano(), 10) + olderCursorSep + u.root
-}
-
-func parseOlderCursor(s string) (olderUnit, error) {
+func parseOlderCursor(s string) (closedEntry, error) {
 	if s == "" {
-		return olderUnit{}, nil
+		return closedEntry{}, nil
 	}
-	nanos, root, ok := strings.Cut(s, olderCursorSep)
+	nanos, id, ok := strings.Cut(s, olderCursorSep)
 	n, err := strconv.ParseInt(nanos, 10, 64)
-	if !ok || err != nil || root == "" {
-		return olderUnit{}, errOlderCursor
+	if !ok || err != nil || id == "" {
+		return closedEntry{}, errOlderCursor
 	}
-	return olderUnit{root: root, newest: time.Unix(0, n)}, nil
+	return closedEntry{ID: id, At: time.Unix(0, n)}, nil
 }

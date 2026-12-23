@@ -5,6 +5,7 @@ import ClubmateProtocol
 public struct ShownSection: Sendable, Equatable, Identifiable {
     public let section: ListSection
     public let rows: [ListRow]
+    public var lines: [ClosedLine] = []
 
     public var id: String { section.id }
 }
@@ -21,30 +22,38 @@ struct ActedOn {
 
 extension AgentsStore {
     public var treeMode: Bool {
-        AgentsTree.supported(sessions) || olderShown
-    }
-
-    var olderRows: [AgentSession] {
-        departed + older.filter { row in !departed.contains { $0.id == row.id } }
+        AgentsTree.supported(sessions) || closedShown
     }
 
     public var shownSections: [ShownSection] {
         let latest = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
-        return AgentsTree.sections(hold.shown ?? sessions, older: olderRows, olderCount: olderShown ? olderCount : 0).map { section in
-            ShownSection(section: section, rows: section.rows(expanded: expanded, folded: foldedTasks, unfolded: unfoldedSections).map { $0.restyled(latest) })
+        return AgentsTree.sections(hold.shown?.sessions ?? sessions, closed: pageable(hold.shown?.closed ?? closed), rows: closedRows).map { section in
+            ShownSection(
+                section: section,
+                rows: section.rows(expanded: expanded, folded: foldedTasks, unfolded: unfoldedSections).map { $0.restyled(latest) },
+                lines: section.lines(expanded: expanded, folded: foldedTasks, unfolded: unfoldedSections)
+            )
         }
     }
 
+    private var content: ListContent {
+        ListContent(sessions: sessions, closed: closed)
+    }
+
+    private func land() {
+        hold.land(content)
+        syncClosedRows()
+    }
+
     public func landList() {
-        if hold.held || hold.shown != sessions { hold.land(sessions) }
-        pruneDeparted()
+        if hold.held || hold.shown != content { land() }
     }
 
     @discardableResult
     func landAwaited() -> Bool {
         guard let awaited, sessions.contains(where: { $0.id == awaited }) else { return false }
         self.awaited = nil
-        hold.land(sessions)
+        land()
         return true
     }
 
@@ -91,19 +100,19 @@ extension AgentsStore {
             changed = true
             if let row { actedOn[id]?.row = row } else { actedOn[id] = nil }
         }
-        if changed { hold.land(sessions) }
+        if changed { land() }
         return changed
     }
 
     func offerList() {
         if landAwaited() || landActed() { return }
-        guard treeMode, fetched else { return hold.land(sessions) }
-        let older = olderRows
-        let olderCount = olderShown ? olderCount : 0
-        hold.offer(sessions, layout: { [expanded, foldedTasks, unfoldedSections] sessions in
-            let sections = AgentsTree.sections(sessions, older: older, olderCount: olderCount)
+        guard treeMode, fetched else { return land() }
+        let rows = closedRows
+        hold.offer(content, layout: { [expanded, foldedTasks, unfoldedSections] content in
+            let sections = AgentsTree.sections(content.sessions, closed: pageable(content.closed), rows: rows)
             return (sections, AgentsTree.layout(sections, expanded: expanded, folded: foldedTasks, unfolded: unfoldedSections))
         }, visible: visibleRows, onScreen: listOnScreen)
+        if !hold.held { syncClosedRows() }
     }
 }
 

@@ -16,6 +16,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -391,7 +392,7 @@ func (a *app) plannedParts(ws, id string, b Board, c Card, q url.Values, mac boo
 	parts := make([]Card, 0, len(c.Split.Plan))
 	ids := map[string]string{}
 	for i, p := range c.Split.Plan {
-		ids[p.Key] = partID(c.ID, i+1)
+		ids[p.Key] = agentsapi.PartID(c.ID, i+1)
 		plans[ids[p.Key]] = p
 	}
 	for i, p := range c.Split.Plan {
@@ -740,7 +741,8 @@ func (a *app) partsAct(ctx context.Context, ev pluginsdk.UIEvent, id string, c C
 		if mac {
 			a.moveCursor(ws, cardPage(c.ID), func(string) string { return row })
 		}
-		return a.openPart(ctx, ws, id, v, row, mac)
+		page, _ := eventPage(ev)
+		return a.openPart(ctx, ws, page, v, row, mac)
 	}
 	var press struct {
 		Part string `json:"part"`
@@ -797,7 +799,8 @@ func (a *app) partsKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c C
 	switch combo {
 	case "return":
 		a.moveCursor(ws, cardPage(c.ID), func(string) string { return v.at })
-		out, err = a.openPart(ctx, ws, id, v, v.at, mac)
+		page, _ := eventPage(ev)
+		out, err = a.openPart(ctx, ws, page, v, v.at, mac)
 	case "cmd+return":
 		err = a.tryAgain(ctx, ev, v.rows[v.at])
 	default:

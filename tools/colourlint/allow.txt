@@ -26,7 +26,7 @@ client/Companion/App/RootView.swift	.accentColor	accent use from before Color.ac
 client/Companion/App/VoiceButton.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/App/VoicePanel.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
 client/Companion/App/WorkspaceCapsule.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
-client/Companion/Plugins/Agents/AgentsPlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	6
+client/Companion/Plugins/Agents/AgentsPlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	5
 client/Companion/Plugins/Agents/AsideViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	4
 client/Companion/Plugins/Agents/RunDetailView.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/Plugins/Agents/SessionBars.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2

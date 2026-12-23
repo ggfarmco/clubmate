@@ -26,6 +26,10 @@ const (
 	textNoShare    = "Weekly share not recorded"
 	textNotCounted = "current turn not counted yet"
 
+	textSessionDeleted = "Session deleted"
+
+	linkedSessions = 100
+
 	leastPercent = 0.005
 	leastBar     = 0.01
 )
@@ -326,6 +330,74 @@ func (s spendStep) linkTimes(step *sdui.RouteStep, visits int) {
 	}
 }
 
+type sessionLinks struct {
+	shown string
+	dated bool
+	name  func(Address) string
+}
+
+func (l sessionLinks) link(s spendSession) sdui.StepLink {
+	if s.Gone {
+		return sdui.StepLink{Help: textSessionDeleted}
+	}
+	return sdui.StepLink{Open: s.Session, Selected: s.Session == l.shown}
+}
+
+func (l sessionLinks) of(visits ...[]spendSession) sdui.StepSessions {
+	var held []spendSession
+	for _, s := range slices.Concat(visits...) {
+		if !slices.ContainsFunc(held, func(h spendSession) bool { return h.Session == s.Session }) {
+			held = append(held, s)
+		}
+	}
+	if len(held) == 1 {
+		return sdui.StepSessions{StepLink: l.link(held[0])}
+	}
+	var out sdui.StepSessions
+	for _, s := range held[max(len(held)-linkedSessions, 0):] {
+		started := s.CreatedAt.In(time.Local).Format(clockLayout)
+		if l.dated {
+			started = s.CreatedAt.In(time.Local).Format(entryLayout)
+		}
+		name, gone := "", ""
+		if s.By != "" {
+			name = l.name(s.By)
+		}
+		if s.Gone {
+			gone = textSessionDeleted
+		}
+		out.Sessions = append(out.Sessions, sdui.StepSession{Label: joinRow(name, started, gone), StepLink: l.link(s)})
+	}
+	return out
+}
+
+func (l sessionLinks) linkSessions(step *sdui.RouteStep, held [][]spendSession) {
+	if len(held) == 1 {
+		step.StepSessions = l.of(held[0])
+		return
+	}
+	early := max(len(held)-stepVisits, 0)
+	if early > 0 {
+		step.Visits[0].StepSessions = l.of(held[:early]...)
+	}
+	for i, visit := range held[early:] {
+		step.Visits[i+min(early, 1)].StepSessions = l.of(visit)
+	}
+}
+
+func (v spendView) heldIn(visits []timeVisit) [][]spendSession {
+	out := make([][]spendSession, len(visits))
+	seen := map[string]int{}
+	for i, visit := range visits {
+		at := seen[visit.Step]
+		seen[visit.Step]++
+		if s, ok := v.step(visit.Step); ok && at < len(s.Held) {
+			out[i] = s.Held[at]
+		}
+	}
+	return out
+}
+
 func sumOf(parts []amount) amount {
 	var out amount
 	for _, a := range parts {
@@ -390,7 +462,7 @@ func (v spendView) removed(b Board) (spendStep, bool) {
 	return out, found
 }
 
-func (v spendView) retroRow(tm cardTime, done bool) (sdui.RouteStep, bool) {
+func (v spendView) retroRow(tm cardTime, done bool, links sessionLinks) (sdui.RouteStep, bool) {
 	s, ok := v.step(retroStep)
 	if !ok || s.USD <= 0 && s.usage() == "" {
 		return sdui.RouteStep{}, false
@@ -403,17 +475,18 @@ func (v spendView) retroRow(tm cardTime, done bool) (sdui.RouteStep, bool) {
 		row.Split = "After Done · excluded from time"
 	}
 	if s.Runs < 2 {
+		row.StepSessions = links.of(s.Held...)
 		return row, true
 	}
-	runs, spans := s.Visits, s.Spans
+	runs, spans, held := s.Visits, s.Spans, s.Held
 	if early := len(runs) - stepVisits; early > 0 {
 		sum := sumOf(runs[:early])
-		row.Visits = append(row.Visits, sdui.TimeVisit{Span: countNoun(early, "earlier run"), Spend: sum.money(), Share: v.shareOf(sum)})
-		runs, spans = runs[early:], spans[early:]
+		row.Visits = append(row.Visits, sdui.TimeVisit{Span: countNoun(early, "earlier run"), Spend: sum.money(), Share: v.shareOf(sum), StepSessions: links.of(held[:early]...)})
+		runs, spans, held = runs[early:], spans[early:], held[early:]
 	}
 	for i, a := range runs {
 		if a.USD > 0 {
-			row.Visits = append(row.Visits, sdui.TimeVisit{Span: clockSpan(spans[i].From, spans[i].To, tm.dated()), Spend: a.money(), Share: v.shareOf(a)})
+			row.Visits = append(row.Visits, sdui.TimeVisit{Span: clockSpan(spans[i].From, spans[i].To, tm.dated()), Spend: a.money(), Share: v.shareOf(a), StepSessions: links.of(held[i])})
 		}
 	}
 	return row, true

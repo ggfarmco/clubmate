@@ -21,6 +21,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -207,16 +208,15 @@ func isNeeds(id string) bool {
 }
 
 func pageQuery(ref string) (string, url.Values) {
-	base, query, _ := strings.Cut(ref, "?")
-	values, err := url.ParseQuery(query)
-	if err != nil {
-		values = url.Values{}
-	}
-	return base, values
+	return factoryapi.SplitPage(ref)
 }
 
 func cardPage(card string) string {
 	return kindCard + ":" + card
+}
+
+func cardNodes(ref string) string {
+	return factoryapi.WithSession(cardPage(ref), "")
 }
 
 func boardPage(board string) string {
@@ -873,6 +873,8 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		return a.openSession(ctx, ev, mac)
 	case actionStepTimes:
 		return a.openTimes(ctx, ev, mac)
+	case actionStepOpen:
+		return a.openStep(ctx, ev, id, mac)
 	case actionOpen:
 		if kind, _ := pageOf(id); kind == kindHowto {
 			break
@@ -936,7 +938,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		if b, f, ok := a.joinCardForm(ev.WorkspaceID, id, base); ok {
 			return a.joinCardAct(ctx, ev, id, b, f, mac)
 		}
-		return a.cardAct(ctx, ev, id, ref, mac)
+		return a.cardAct(ctx, ev, cardNodes(ref), ref, mac)
 	case kindGate:
 		return a.gateAct(ctx, ev, id, ref, mac)
 	case kindJournal:
@@ -987,6 +989,26 @@ func (a *app) openTimes(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (an
 	return a.exec.OpenTimes(ctx, ev.WorkspaceID, session, !mac)
 }
 
+func (a *app) openStep(ctx context.Context, ev pluginsdk.UIEvent, page string, mac bool) (any, error) {
+	if ev.Agent || ev.Caller != "" {
+		return nil, errUserOnlyOpen
+	}
+	session, err := stringValue(ev.Value)
+	if err != nil {
+		return nil, err
+	}
+	card, _ := factoryapi.CardOf(page)
+	c, _ := a.store.card(ev.WorkspaceID, card)
+	b, _ := a.store.board(ev.WorkspaceID, c.Board)
+	if !a.opens(ev.WorkspaceID, b, c, session) {
+		return nil, errUnknownRun
+	}
+	if !mac {
+		return map[string]any{"open": map[string]string{"session": session}}, nil
+	}
+	return a.show(ctx, ev.WorkspaceID, factoryapi.WithSession(page, session), mac)
+}
+
 func (a *app) show(ctx context.Context, ws, target string, mac bool) (any, error) {
 	a = a.root()
 	a.openAnew(ws, target)
@@ -1021,16 +1043,16 @@ func (a *app) answerFocus(ws, target string) string {
 		}
 		return ""
 	}
-	id, ok := strings.CutPrefix(target, cardPagePrefix)
-	if !ok {
+	card, _ := factoryapi.CardOf(target)
+	if card == "" {
 		return ""
 	}
-	c, _ := a.store.card(ws, id)
+	c, _ := a.store.card(ws, card)
 	q, asks := a.cardQuestion(ws, c.ID)
 	if !asks || q.ExecRequest != "" && !q.onCard() {
 		return ""
 	}
-	return questionView{id: answerForm(target, q.asked()), form: q.Form}.typesFirst()
+	return questionView{id: answerForm(factoryapi.WithSession(target, ""), q.asked()), form: q.Form}.typesFirst()
 }
 
 func (a *app) run(ctx context.Context, ev pluginsdk.UIEvent, command string, args any) (any, error) {

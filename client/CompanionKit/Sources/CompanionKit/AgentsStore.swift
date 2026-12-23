@@ -40,16 +40,10 @@ public final class AgentsStore {
     @ObservationIgnored public var visibleRows: Set<String> = []
     @ObservationIgnored public var listOnScreen = false
     public private(set) var dock: [AgentDockRow] = []
-    public private(set) var olderCount = 0
-    public private(set) var older: [AgentSession] = []
-    public private(set) var olderNext: String?
-    public private(set) var olderLoading = false
-    public private(set) var olderError: String?
-    private var olderLoaded = false
-    private(set) var departed: [AgentSession] = []
-    @ObservationIgnored private var olderGeneration = 0
-    @ObservationIgnored private var olderSeen = 0
-    private var olderPages = 0
+    public private(set) var closed = ClosedGroups()
+    public internal(set) var closedRows = ClosedRows()
+    @ObservationIgnored var olderTouched = false
+    @ObservationIgnored var revealing: String?
     public private(set) var transcripts: [String: AgentTranscript] = [:]
     public private(set) var loaded = false
     public private(set) var error: String?
@@ -108,7 +102,7 @@ public final class AgentsStore {
     public static let listFresh: TimeInterval = 10
     public static let refreshMark: Duration = .milliseconds(300)
 
-    @ObservationIgnored private weak var runner: (any CommandRunner)?
+    @ObservationIgnored private(set) weak var runner: (any CommandRunner)?
     @ObservationIgnored private let shelf = ImageShelf()
     @ObservationIgnored public let queue: ActionQueue?
     @ObservationIgnored private let computer: String
@@ -166,8 +160,7 @@ public final class AgentsStore {
         let saved = value.saved
         runRows = saved.runs
         dock = saved.dock
-        olderCount = saved.olderCount
-        olderSeen = saved.olderCount
+        closed = saved.closed
         list = saved.list
         syncedAt = saved.at
         loaded = true
@@ -185,9 +178,10 @@ public final class AgentsStore {
         let runs: [AgentRunRow]?
         let dock: [AgentDockRow]?
         let listed: [AgentSession]
+        let closed: ClosedGroups
     }
 
-    nonisolated private static func listing(_ reply: JSONValue, list: AgentSessionList, runs: [AgentRunRow]?) throws -> Listing {
+    nonisolated private static func listing(_ reply: JSONValue, list: AgentSessionList, runs: [AgentRunRow]?, closed: ClosedGroups) throws -> Listing {
         var list = list
         var runs = runs
         var dock: [AgentDockRow]?
@@ -198,7 +192,7 @@ public final class AgentsStore {
             runs = nil
         }
         if let rows = reply.arrayValue { try list.replace(rows) } else { try list.apply(reply) }
-        return Listing(list: list, runs: runs, dock: dock, listed: runs == nil ? list.items : RunRows.sessions(list.rows, runs: runs))
+        return Listing(list: list, runs: runs, dock: dock, listed: runs == nil ? list.items : RunRows.sessions(list.rows, runs: runs), closed: try closed.applying(reply))
     }
 
     public func ageLine(now: Date = .now) -> String? {
@@ -221,7 +215,7 @@ public final class AgentsStore {
         let list: AgentSessionList
         let runs: [AgentRunRow]
         let dock: [AgentDockRow]
-        let olderCount: Int
+        let closed: ClosedGroups
         let at: Date
     }
 
@@ -238,7 +232,7 @@ public final class AgentsStore {
     }
 
     public func session(_ id: String) -> AgentSession? {
-        listed.first { $0.id == id } ?? older.first { $0.id == id } ?? transcripts[id]?.session
+        listed.first { $0.id == id } ?? closedRows.session(id) ?? transcripts[id]?.session
     }
 
     public func entries(_ session: String) -> [TranscriptEntry] {
@@ -444,101 +438,32 @@ public final class AgentsStore {
             var rev: Int
             repeat {
                 rev = listRev
-                let (base, runs) = (list, runRows)
-                next = try await offMain.run("sessions") { try Self.listing(reply, list: base, runs: runs) }
+                let (base, runs, groups) = (list, runRows, closed)
+                next = try await offMain.run("sessions") { try Self.listing(reply, list: base, runs: runs, closed: groups) }
             } while rev != listRev
             let before = Set(list.items.map(\.id))
             list = next.list
             runRows = next.runs
             if let rows = next.dock { dock = rows }
+            let removed = Set(reply["removed"]?.arrayValue?.compactMap(\.stringValue) ?? [])
+            touchOlder(removed: removed, listed: before, full: reply["delta"]?.boolValue != true)
+            closed = next.closed
             listed = next.listed
             listRev += 1
             let ids = Set(list.items.map(\.id))
             dropCached(before.subtracting(ids))
-            let count = reply["olderCount"]?.numberValue.map { Int($0) } ?? 0
-            let removed = Set(reply["removed"]?.arrayValue?.compactMap(\.stringValue) ?? [])
-            let full = reply["delta"]?.boolValue != true
-            let hit = !removed.isDisjoint(with: before) || older.contains { removed.contains($0.id) }
-            olderCount = count
-            if full || hit || count != olderSeen { resetOlder(listed: ids) }
-            olderSeen = count
-            pruneDeparted()
             error = nil
             fetched = true
             syncedAt = .now
             saves.request { [weak self] in
                 guard let self, let at = self.syncedAt else { return }
-                self.cache.store(Snapshot(list: self.list, runs: self.runRows ?? [], dock: self.dock, olderCount: self.olderSeen, at: at), self.cacheKey)
+                self.cache.store(Snapshot(list: self.list, runs: self.runRows ?? [], dock: self.dock, closed: self.closed, at: at), self.cacheKey)
             }
         } catch {
             self.error = Self.message(error)
         }
         loaded = true
         if shown == AgentsPluginInfo.openQueue { await loadOpenQueue() }
-    }
-
-    public var olderShown: Bool {
-        olderCount > 0 && runner?.supports(AgentCommand.sessionsOlder) == true
-    }
-
-    public var olderMore: Bool {
-        !olderLoaded || olderNext != nil
-    }
-
-    public var olderLeft: Int {
-        guard olderLoaded else { return olderCount }
-        return olderNext == nil ? 0 : max(olderCount - olderPages * AgentsTree.olderPage, 0)
-    }
-
-    public func openOlder() async {
-        guard !olderLoaded else { return }
-        await loadOlder()
-    }
-
-    public func loadOlder() async {
-        guard let runner, !olderLoading, olderMore else { return }
-        olderLoading = true
-        olderError = nil
-        defer { olderLoading = false }
-        while true {
-            let generation = olderGeneration
-            var args: [String: JSONValue] = ["limit": .number(Double(AgentsTree.olderPage))]
-            if let olderNext { args["before"] = .string(olderNext) }
-            do {
-                let reply = try await runner.command(AgentCommand.sessionsOlder, workspace: workspace, args: .object(args))
-                guard generation == olderGeneration else { continue }
-                let rows = try (reply["sessions"]?.arrayValue ?? []).map { try $0.decode(AgentSession.self) }
-                let known = Set(older.map(\.id))
-                older += rows.filter { !known.contains($0.id) }
-                olderNext = reply["next"]?.stringValue
-                if let count = reply["count"]?.numberValue { olderCount = Int(count) }
-                olderLoaded = true
-                olderPages += 1
-            } catch {
-                guard generation == olderGeneration else { continue }
-                olderError = Self.message(error)
-            }
-            return
-        }
-    }
-
-    private func resetOlder(listed: Set<String>) {
-        let back = older.filter { listed.contains($0.id) }
-        departed = departed.filter { old in !back.contains { $0.id == old.id } } + back
-        older = []
-        olderNext = nil
-        olderLoaded = false
-        olderPages = 0
-        olderError = nil
-        olderGeneration += 1
-        if olderShown, unfoldedSections.contains(ListSection.olderID) { Task { await loadOlder() } }
-    }
-
-    func pruneDeparted() {
-        guard !departed.isEmpty else { return }
-        let shown = Set((hold.shown ?? sessions).map(\.id))
-        let listed = Set(list.items.map(\.id))
-        departed.removeAll { shown.contains($0.id) || !listed.contains($0.id) }
     }
 
     public var searching: Bool {
@@ -841,10 +766,10 @@ public final class AgentsStore {
             try list.replace(fetched, for: id)
             return relist()
         }
-        if let i = older.firstIndex(where: { $0.id == id }) { older[i] = row }
+        updateClosed(row)
     }
 
-    private func sessionRows(_ session: String) async throws -> [JSONValue] {
+    func sessionRows(_ session: String) async throws -> [JSONValue] {
         await awaitCache()
         guard let runner, let rows = try await runner.command(AgentCommand.sessions, workspace: workspace, args: .object(["session": .string(session)])).arrayValue else { throw RemoteError.badResponse }
         return rows
@@ -1418,7 +1343,7 @@ public final class AgentsStore {
 
     private func refreshSession(_ session: String) async {
         await refresh()
-        if older.contains(where: { $0.id == session }), let rows = try? await sessionRows(session) { try? place(rows, for: session) }
+        if closedRows.session(session) != nil, let rows = try? await sessionRows(session) { try? place(rows, for: session) }
         if watched[session] != nil { await loadTranscript(session, incremental: true) }
     }
 

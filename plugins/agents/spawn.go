@@ -71,6 +71,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	agentID := ag.ID()
 	args.Title, _ = a.masks.Text(args.Title)
 	args.RunTitle, _ = a.masks.Text(args.RunTitle)
+	args.JobName, _ = a.masks.Text(args.JobName)
 	p, root, err := workspaceRoot(ctx, h, workspaceID)
 	if err != nil {
 		return newResult{}, err
@@ -88,7 +89,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	if err != nil {
 		return newResult{}, err
 	}
-	rec := record{ID: sid, Workspace: workspaceID, Agent: agentID, Title: titleOf(args.Title), TitleSet: args.Title != "", Notify: storedNotify(args.Notify), DisallowedTools: args.DisallowedTools, SystemPrompt: args.SystemPrompt, StartMode: args.Mode, FirstMode: args.FirstMode, StartModel: model, StartEffort: args.Effort, Exp: exp, CronJob: args.CronJob, Trigger: args.Trigger}
+	rec := record{ID: sid, Workspace: workspaceID, Agent: agentID, Title: titleOf(args.Title), TitleSet: args.Title != "", Notify: storedNotify(args.Notify), DisallowedTools: args.DisallowedTools, SystemPrompt: args.SystemPrompt, StartMode: args.Mode, FirstMode: args.FirstMode, StartModel: model, StartEffort: args.Effort, Exp: exp, CronJob: args.CronJob, Trigger: args.Trigger, Job: args.job()}
 	if args.gate != nil {
 		rec.GateFor, rec.DisallowedTools = args.gate, gateReviewerDenied
 	}
@@ -198,6 +199,18 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		res.Text = text
 	}
 	return res, nil
+}
+
+func (n newArgs) job() *jobMark {
+	switch {
+	case n.CronJob != "" && n.JobName != "":
+		return &jobMark{Kind: jobCron, Name: n.JobName}
+	case n.Trigger != "" && n.JobName != "":
+		return &jobMark{Kind: jobTrigger, Name: n.JobName}
+	case n.via == memoryPlugin && n.Title != "":
+		return &jobMark{Kind: jobMemory, Name: n.Title}
+	}
+	return nil
 }
 
 func (a *app) agentStarter(from string, args newArgs) string {

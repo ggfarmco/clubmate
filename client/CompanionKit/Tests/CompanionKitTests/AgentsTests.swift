@@ -251,9 +251,69 @@ final class ScriptedRunner: CommandRunner {
 }
 
 @MainActor
-final class AgentsOlderTests: XCTestCase {
-    private static let full = #"{"sessions":[{"id":"a","status":"done"}],"removed":[],"cursor":"e.1","olderCount":3}"#
+final class ClosedRunner: CommandRunner {
+    var sync: String
+    var page = ""
+    var held = false
+    private(set) var rows: [String?] = []
 
+    init(_ sync: String) { self.sync = sync }
+
+    func command(_ id: String, workspace: String?, args: JSONValue?) async throws -> JSONValue {
+        if id == AgentCommand.sessionsOlder { rows.append(args?["row"]?.stringValue) }
+        while held, id == AgentCommand.sessionsOlder { try await Task.sleep(for: .milliseconds(5)) }
+        return try JSONDecoder().decode(JSONValue.self, from: Data((id == AgentCommand.sessionsOlder ? page : sync).utf8))
+    }
+}
+
+@MainActor
+final class AgentsClosedTests: XCTestCase {
+    private static let sessions = #""sessions":[{"id":"mine","title":"Mine","status":"closed","closedRow":"closed:","closedLabel":"Mine"},{"id":"dev","title":"Dev 7","status":"closed","closedRow":"card:b/7","closedLabel":"Dev"}],"removed":[],"olderCount":2"#
+
+    private func grouped(_ cards: Int) -> String {
+        #"{\#(Self.sessions),"cursor":"e.\#(cards)","closedKeys":["closed:","older:","closed:board:b"],"closedGroups":[{"key":"closed:","kind":"closed","label":"Closed","count":1},{"key":"older:","kind":"older","label":"Older","count":2},{"key":"closed:board:b","kind":"board","label":"Closed · Shop","count":\#(cards),"rows":[{"key":"card:b/7","label":"Cart","count":\#(cards),"changed":"t"}]}]}"#
+    }
+
+    private static func shown(_ store: AgentsStore) -> [String] {
+        store.shownSections.flatMap { section in
+            ["\(section.section.title ?? "") \(section.section.count)"] + section.rows.map(\.session) + section.lines.map { line in
+                switch line.content {
+                case .fold(let label, _, let count, _): "\(label) \(count)"
+                case .session(_, let label, _, _): label ?? ""
+                case .more(let left, _): "more \(left)"
+                case .loading: "loading"
+                case .failed(let error): error
+                }
+            }
+        }
+    }
+
+    func testClosedHoldsYourSessionsAndACardRowKeepsItsRowsUntilTheNewOnesCome() async throws {
+        let runner = ClosedRunner(grouped(1))
+        let store = AgentsStore(workspace: "w", runner: runner)
+        await store.refresh()
+        for key in ["closed:", "closed:board:b", "card:b/7"] { store.toggleSection(key) }
+        runner.page = #"{"sessions":[{"id":"dev","status":"closed","closedRow":"card:b/7","closedLabel":"Dev"}],"count":1}"#
+        XCTAssertEqual(Self.shown(store), ["Closed 1", "Mine", "Older 2", "Closed · Shop 1", "Cart 1", "loading"])
+        try await waitUntilAsync { await Self.shown(store).last == "Dev" }
+
+        runner.sync = grouped(2)
+        runner.page = #"{"sessions":[{"id":"dev","status":"closed","closedRow":"card:b/7","closedLabel":"Dev"},{"id":"qa","status":"closed","closedRow":"card:b/7","closedLabel":"QA"}],"count":2}"#
+        runner.held = true
+        await store.refresh()
+        XCTAssertEqual(Self.shown(store).suffix(2), ["Cart 2", "Dev"])
+        runner.held = false
+        try await waitUntilAsync { await Self.shown(store).last == "QA" }
+        XCTAssertEqual(runner.rows, ["card:b/7", "card:b/7"])
+    }
+
+    func testAnOlderMacKeepsOneClosedAndOneOlder() async throws {
+        let runner = ClosedRunner("{\(Self.sessions),\"cursor\":\"e.1\"}")
+        let store = AgentsStore(workspace: "w", runner: runner)
+        await store.refresh()
+        store.unfoldedSections = ["closed"]
+        XCTAssertEqual(Self.shown(store), ["Closed 2", "dev", "mine", "Older 2"])
+    }
 }
 
 @MainActor

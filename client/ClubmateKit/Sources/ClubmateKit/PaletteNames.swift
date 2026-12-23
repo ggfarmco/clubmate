@@ -8,7 +8,7 @@ extension PaletteKind {
         switch ActivityID.plugin(of: activity) {
         case "agents" where local.hasPrefix("session/"): self = .session
         case "backlog" where local.hasPrefix("task/"): self = .task
-        case "factory" where local.hasPrefix("page/card:"): self = .card
+        case "factory" where local.hasPrefix(CardVisit.page): self = .card
         case "wiki" where local.hasPrefix("page/"): self = .wiki
         case "docs" where local.hasPrefix(PaletteThing.fileLocal): self = .doc
         default: return nil

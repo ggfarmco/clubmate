@@ -264,6 +264,7 @@ type newArgs struct {
 	CronJob         string               `json:"cronJob"`
 	Trigger         string               `json:"trigger"`
 	JobBy           string               `json:"jobBy"`
+	JobName         string               `json:"jobName"`
 	Repo            string               `json:"repo"`
 	Slug            string               `json:"slug"`
 	Base            string               `json:"base"`
@@ -459,7 +460,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 		return nil, errVoiceOnly
 	}
 	fromFactory := cmd.Via == factoryPlugin && !cmd.Agent
-	if args.CronJob != "" && cmd.Via != cronPlugin || args.Trigger != "" && cmd.Via != triggerPlugin || (args.Card != nil || args.Handoff != "") && !fromFactory {
+	if args.CronJob != "" && cmd.Via != cronPlugin || args.Trigger != "" && cmd.Via != triggerPlugin || args.JobName != "" && args.CronJob == "" && args.Trigger == "" || (args.Card != nil || args.Handoff != "") && !fromFactory {
 		return nil, errOriginOnly
 	}
 	if args.Card != nil && (args.Card.ID == "" || args.Card.Board == "") {
@@ -649,13 +650,20 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if args.Since != nil {
 		runs = a.graphs.Runs(cmd.WorkspaceID)
 	}
-	infos := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs)
+	infos, index := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs)
 	if args.Since == nil {
+		if args.Session != "" && !cmd.Agent {
+			setClosedRows(infos, index)
+		}
 		return onlyCard(onlySession(visibleInfos(cmd, infos), args.Session), args.Card), nil
 	}
 	st := a.graphState(ctx, cmd.WorkspaceID, infos, runs)
 	count := olderCount(cmd, infos)
-	page := a.sessionsPage(ctx, cmd.WorkspaceID, infos, st, *args.Since, args.Lean, args.Older || args.Session != "")
+	setClosedRows(infos, index)
+	page := a.sessionsPage(ctx, cmd.WorkspaceID, infos, closedWire(withEmptied(index.Groups, st.runs)), st, *args.Since, args.Lean, args.Older || args.Session != "")
+	if cmd.Agent {
+		page.withoutClosed()
+	}
 	page.Sessions = onlyCard(onlySession(visibleInfos(cmd, page.Sessions), args.Session), args.Card)
 	page.OlderCount = count
 	if args.Session != "" {
@@ -664,19 +672,20 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	return page, nil
 }
 
-func (a *app) listInfos(ctx context.Context, workspaceID string, w pluginsdk.Workspace, home string, runs []graphs.RunSnapshot) []sessionInfo {
+func (a *app) listInfos(ctx context.Context, workspaceID string, w pluginsdk.Workspace, home string, runs []graphs.RunSnapshot) ([]sessionInfo, closedIndex) {
 	infos := a.infos(workspaceID)
+	index := a.closedIndex(workspaceID, sessionRecords(infos), runs)
 	setOrder(infos, home)
 	setListRows(infos, a.runNeeds.byRun(workspaceID))
 	folders := a.spaceFolders(ctx, w)
 	setGroupLabels(infos, func(worktree string) string {
 		return folders.label(worktree, repocache.Label(a.branches.Name(ctx, workspaceID, worktree)))
 	})
-	a.setOlderIn(infos, workspaceID, runs)
+	setOlder(infos, index.Older)
 	a.setOverlaps(workspaceID, infos)
 	setNeedsRanks(infos)
 	setCardShown(infos)
-	return infos
+	return infos, index
 }
 
 func onlyCard(infos []sessionInfo, card string) []sessionInfo {
@@ -1032,9 +1041,10 @@ func (a *app) searchCommand(_ context.Context, cmd pluginsdk.CommandRun, args se
 	all := a.list(cmd.WorkspaceID)
 	recs := slices.DeleteFunc(slices.Clone(all), func(rec record) bool { return hiddenFrom(cmd, rec) })
 	out := slices.Clone(a.searchIn(recs, args.Query))
-	older := a.olderShown(cmd.WorkspaceID, all)
+	index := a.closedIndex(cmd.WorkspaceID, recordRefs(all), nil)
 	for i, r := range out {
-		_, out[i].Older = older[r.Session]
+		_, old := index.Older[r.Session]
+		out[i].Older = old && index.unitOf(r.Session) != nil
 	}
 	return out, nil
 }

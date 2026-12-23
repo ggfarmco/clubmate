@@ -442,9 +442,10 @@ struct AsideFoldView: View {
 
     var body: some View {
         if let content, let id = node.id {
-            let open = SDUITimeViews.shared.isOpen(id)
+            let holds = content.showsStepSession
+            let open = SDUITimeViews.shared.isOpen(id, default: holds)
             VStack(alignment: .leading, spacing: theme.spacing.xl) {
-                Button { Motion.disclose { SDUITimeViews.shared.toggle(id) } } label: {
+                Button { Motion.disclose { SDUITimeViews.shared.toggle(id, default: holds) } } label: {
                     HStack(spacing: theme.spacing.m) {
                         Image(systemName: open ? "chevron.down" : "chevron.right")
                             .font(theme.uiSmall)
@@ -479,6 +480,7 @@ struct AsideFoldView: View {
                         .environment(\.sduiFoldedContent, true)
                 }
             }
+            .onChange(of: holds, initial: true) { if holds { SDUITimeViews.shared.open(id) } }
         }
     }
 }
@@ -577,7 +579,7 @@ struct FormNodeView: View {
 
     private var gap: CGFloat { reading && fold == nil && node.bool("pinned") != true ? theme.spacing.l : theme.gutter }
 
-    private var key: String? { node.id.map { dispatch.slot + "|" + $0 } }
+    private var key: String? { node.id.map { CardVisit.without(dispatch.slot) + "|" + $0 } }
 
     private var page: Bool { node.children.first?.type == "decision" }
 

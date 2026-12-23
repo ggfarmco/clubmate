@@ -10,7 +10,7 @@ public struct ListSection: Sendable, Equatable, Identifiable {
         case worktree(String)
         case runs
         case closed
-        case older
+        case closedGroup(String)
         case service
     }
 
@@ -18,15 +18,24 @@ public struct ListSection: Sendable, Equatable, Identifiable {
     public let title: String?
     public let nodes: [SessionNode]
     public let count: Int
+    let closed: ClosedBody?
 
-    public static let olderID = "older"
     public static let inboxPrefix = "inbox"
 
-    public init(kind: Kind, title: String?, nodes: [SessionNode], count: Int? = nil) {
+    public init(kind: Kind, title: String?, nodes: [SessionNode]) {
         self.kind = kind
         self.title = title
         self.nodes = nodes
-        self.count = count ?? nodes.count
+        count = nodes.count
+        closed = nil
+    }
+
+    init(_ body: ClosedBody) {
+        kind = .closedGroup(body.group.key)
+        title = body.group.label
+        nodes = []
+        count = body.group.count
+        closed = body
     }
 
     public var id: String {
@@ -37,7 +46,7 @@ public struct ListSection: Sendable, Equatable, Identifiable {
         case .worktree(let key): "wt:" + key
         case .runs: "runs"
         case .closed: "closed"
-        case .older: Self.olderID
+        case .closedGroup(let key): key
         case .service: "service"
         }
     }
@@ -47,7 +56,7 @@ public struct ListSection: Sendable, Equatable, Identifiable {
     }
 
     public var folds: Bool {
-        kind == .closed || kind == .older || kind == .service
+        kind == .closed || kind == .service || closed != nil
     }
 
     public var worktree: String? {
@@ -69,6 +78,11 @@ public struct ListSection: Sendable, Equatable, Identifiable {
             }
         }
         return nodes.flatMap { $0.rows(expanded: expanded, folded: folded) }.map { ListRow(section: id, item: $0, place: nil) }
+    }
+
+    public func lines(expanded: Set<String>, folded: Set<String>, unfolded: Set<String>) -> [ClosedLine] {
+        guard unfolded.contains(id) else { return [] }
+        return closed?.lines(expanded: expanded, folded: folded, unfolded: unfolded) ?? []
     }
 }
 
@@ -101,7 +115,7 @@ public enum AgentsTree {
         return sessions.contains { $0.inboxKey != nil } || !sessions.contains { $0.parentSession == nil && ($0.group == .needsInput || $0.group == .open) }
     }
 
-    public static func sections(_ sessions: [AgentSession], older: [AgentSession] = [], olderCount: Int = 0) -> [ListSection] {
+    public static func sections(_ sessions: [AgentSession], closed closedGroups: ClosedGroups = ClosedGroups(), rows: ClosedRows = ClosedRows()) -> [ListSection] {
         let all = AgentSession.trees(sessions)
         var out: [ListSection] = []
         let inbox = all.flatMap(\.inboxed).sorted(by: SessionNode.inboxFirst)
@@ -110,12 +124,19 @@ public enum AgentsTree {
         if !needs.isEmpty { out.append(ListSection(kind: .needsYou, title: "Needs you", nodes: needs)) }
         if !open.isEmpty { out.append(ListSection(kind: .open, title: "Open", nodes: open)) }
         var closed: [SessionNode] = []
+        var emptied: [SessionNode] = []
+        let emptiedRuns = Set(closedGroups.groups.flatMap { $0.runs ?? [] })
         var service: [SessionNode] = []
         var paused: [Date?: [SessionNode]] = [:]
         var groups: [String: [SessionNode]] = [:]
-        for root in all {
+        for listed in all {
+            if emptiedRuns.contains(listed.id) {
+                emptied.append(listed)
+                continue
+            }
+            let root = listed.session.isRun ? listed.withoutClosedSteps : listed
             if root.session.isClosed {
-                closed.append(root)
+                if root.children.count == listed.children.count || !root.children.isEmpty { closed.append(root) }
             } else if root.session.service {
                 service.append(root)
             } else if root.session.inboxOnly {
@@ -136,11 +157,11 @@ public enum AgentsTree {
             out.append(ListSection(kind: .worktree(key), title: lone ? nil : nodes[0].groupLabel, nodes: nodes))
         }
         if !runs.isEmpty { out.append(ListSection(kind: .runs, title: runs[0].session.listGroupLabel ?? runsTitle, nodes: runs)) }
-        if !closed.isEmpty { out.append(ListSection(kind: .closed, title: SessionGroup.closed.title, nodes: closed.sorted(by: SessionNode.newerFirst))) }
-        if olderCount > 0 {
-            let listed = Set(sessions.map(\.id))
-            let rows = older.filter { !$0.hidden && !listed.contains($0.id) }
-            out.append(ListSection(kind: .older, title: Self.olderTitle, nodes: AgentSession.trees(rows), count: olderCount))
+        if !closedGroups.sent, !closed.isEmpty { out.append(ListSection(kind: .closed, title: SessionGroup.closed.title, nodes: closed.sorted(by: SessionNode.newerFirst))) }
+        let latest = closedGroups.groups.isEmpty ? [:] : Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        for group in closedGroups.groups {
+            let own = group.kind == .closed ? closed.filter { $0.session.closedRow ?? group.key == group.key }.sorted(by: SessionNode.closedLater) : []
+            out.append(ListSection(ClosedBody(group: group, sent: closedGroups.sent, own: own, emptied: group.runs == nil ? [] : emptied, rows: rows, latest: latest)))
         }
         if !service.isEmpty { out.append(ListSection(kind: .service, title: SessionGroup.service.title, nodes: service.sorted(by: SessionNode.newerFirst))) }
         return out
@@ -148,7 +169,9 @@ public enum AgentsTree {
 
     public static func layout(_ sections: [ListSection], expanded: Set<String>, folded: Set<String>, unfolded: Set<String>) -> [LayoutEntry] {
         sections.flatMap { section in
-            [LayoutEntry(id: "#" + section.id, session: nil)] + section.rows(expanded: expanded, folded: folded, unfolded: unfolded).map { LayoutEntry(id: $0.id, session: $0.session) }
+            [LayoutEntry(id: "#" + section.id, session: nil)]
+                + section.rows(expanded: expanded, folded: folded, unfolded: unfolded).map { LayoutEntry(id: $0.id, session: $0.session) }
+                + section.lines(expanded: expanded, folded: folded, unfolded: unfolded).map { LayoutEntry(id: $0.id, session: $0.session) }
         }
     }
 
@@ -195,8 +218,16 @@ extension SessionNode {
         (session.inboxKey == nil ? [] : [self]) + children.flatMap(\.inboxed)
     }
 
+    var withoutClosedSteps: SessionNode {
+        SessionNode(session: session, children: children.filter { $0.session.closedRow == nil }, group: group, updatedAt: updatedAt, needsYouAt: needsYouAt)
+    }
+
     func restyled(_ latest: [String: AgentSession]) -> SessionNode {
         SessionNode(session: latest[id] ?? session, children: children.map { $0.restyled(latest) }, group: group, updatedAt: updatedAt, needsYouAt: needsYouAt)
+    }
+
+    static func closedLater(_ a: SessionNode, _ b: SessionNode) -> Bool {
+        a.updatedAt != b.updatedAt ? a.updatedAt > b.updatedAt : a.id > b.id
     }
 
     static func listedFirst(_ a: SessionNode, _ b: SessionNode) -> Bool {
@@ -215,25 +246,30 @@ extension SessionNode {
     }
 }
 
+public struct ListContent: Sendable, Equatable {
+    public var sessions: [AgentSession]
+    public var closed = ClosedGroups()
+}
+
 public struct ListHold: Sendable, Equatable {
-    public private(set) var shown: [AgentSession]?
+    public private(set) var shown: ListContent?
     public private(set) var pill: String?
 
     public init() {}
 
     public var held: Bool { pill != nil }
 
-    public mutating func offer(_ latest: [AgentSession], layout: ([AgentSession]) -> (sections: [ListSection], entries: [LayoutEntry]), visible: Set<String>, onScreen: Bool) {
+    public mutating func offer(_ latest: ListContent, layout: (ListContent) -> (sections: [ListSection], entries: [LayoutEntry]), visible: Set<String>, onScreen: Bool) {
         guard let shown, onScreen else { return land(latest) }
         let before = layout(shown)
         let after = layout(latest)
         if before.entries == after.entries { return land(latest) }
         let first = before.entries.indices.first { $0 >= after.entries.count || before.entries[$0] != after.entries[$0] } ?? before.entries.count
         guard let last = before.entries.lastIndex(where: { visible.contains($0.id) }), first <= last else { return land(latest) }
-        pill = Self.pill(before: before, after: after, known: Set(shown.map(\.id)))
+        pill = Self.pill(before: before, after: after, known: Set(shown.sessions.map(\.id)))
     }
 
-    public mutating func land(_ latest: [AgentSession]) {
+    public mutating func land(_ latest: ListContent) {
         shown = latest
         pill = nil
     }

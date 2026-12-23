@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/backlogapi"
 )
 
@@ -176,7 +177,7 @@ func (s *store) makeParts(ctx context.Context, ws, id string, from branchFrom) e
 	if !c.Split.Made {
 		ids := map[string]string{}
 		for i, p := range c.Split.Plan {
-			ids[p.Key] = partID(c.ID, i+1)
+			ids[p.Key] = agentsapi.PartID(c.ID, i+1)
 		}
 		for i, p := range c.Split.Plan {
 			part := Card{

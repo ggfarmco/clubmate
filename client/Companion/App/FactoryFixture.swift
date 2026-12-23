@@ -64,6 +64,7 @@ enum FactoryFixture {
         case "teamRow" where value == "fill:dev": return open(role, replace: false)
         case "apply": return open(team, replace: true)
         case "partOpen" where value == "p9": return open(part, replace: false)
+        case "stepOpen": return .object(["open": .object(["session": .string(working)])])
         default: return nil
         }
     }
