@@ -146,19 +146,20 @@ final class StoreContractTests: XCTestCase {
         XCTAssertTrue(nodes.contains { $0.id == "search" && $0.type == "textField" })
     }
 
-    func testAnOldPhoneDoesNotListAPhoneSection() throws {
+    func testOnlyANewPhoneListsAPhoneSection() throws {
         let sections = try JSONDecoder().decode([SectionInfo].self, from: Fixture.data("ui-sections"))
         XCTAssertTrue(sections.contains { $0.id == "secrets.audit" })
         let more = PhoneSections.more(sections).map(\.id)
         XCTAssertTrue(more.contains("cron"))
-        XCTAssertFalse(more.contains("secrets.audit"))
+        XCTAssertEqual(more.contains("secrets.audit"), try Fixture.build() >= 1977)
     }
 
-    func testAnOldPhoneReadsEventRowsAndTheRoute() throws {
+    func testAPhoneReadsEventRowsAndAnOldOneTheRouteAsAList() throws {
         let nodes = try JSONDecoder().decode(SDUINode.self, from: Fixture.data("sdui-rows")).flattened
         let rows = try XCTUnwrap(nodes.first { $0.id == "journal" }).items()
-        XCTAssertEqual(rows.map(\.detail), ["23:45 · Developer → QA", "23:48", "d"])
-        XCTAssertEqual(rows.map(\.caption), [nil, "Проект для #2075: часть 1", nil])
+        let old = try Fixture.build() < 1977
+        XCTAssertEqual(rows.map(\.detail), old ? ["23:45 · Developer → QA", "23:48", "d"] : ["Developer → QA", nil, "d"])
+        XCTAssertEqual(rows.map(\.caption), old ? [nil, "Проект для #2075: часть 1", nil] : [nil, nil, nil])
         let route = try XCTUnwrap(nodes.first { $0.id == "route" })
         XCTAssertEqual(route.type, "list")
         XCTAssertEqual(route.items().map(\.label), ["Analyst", "Architect", "Developer", "QA", "Merge · Requester"])
@@ -242,13 +243,13 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(questions.map(\.request.fields.isEmpty), [true, true])
     }
 
-    func testAnOldPhoneAnswersASecretAndABoardCard() throws {
+    func testAPhoneAnswersASecretAndABoardCard() throws {
         let transcript = try Fixture.json("agents-transcript-secret").decode(AgentTranscript.self)
         guard case .permission(let request)? = transcript.entries.last?.content else { return XCTFail("no permission entry") }
         XCTAssertNil(request.outcome)
         XCTAssertEqual(request.options.map(\.optionId), ["allow_once", "allow_always", "reject_once"])
         XCTAssertEqual(request.toolCall.command, "GH_TOKEN → gh pr list")
-        XCTAssertEqual(request.alwaysConfirm("allow_always")?.forSession, true)
+        XCTAssertEqual(request.alwaysConfirm("allow_always")?.forSession, try Fixture.build() < 1977)
 
         let board = try Fixture.json("agents-transcript-plugin-ask").decode(AgentTranscript.self)
         guard case .permission(let question)? = board.entries.last?.content else { return XCTFail("no board question") }
@@ -295,6 +296,10 @@ enum Fixture {
 
     static func json(_ name: String) throws -> JSONValue {
         try JSONDecoder().decode(JSONValue.self, from: data(name))
+    }
+
+    static func build() throws -> Int {
+        try Int(XCTUnwrap(json("build")["build"]?.numberValue))
     }
 
     static func gaps(_ name: String) -> Set<String> {
