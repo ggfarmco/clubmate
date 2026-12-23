@@ -65,7 +65,7 @@ for s in $SUITES; do
     go) suite go 'go test $(go list ./... | grep -v -e /dist/ -e /.worktrees/)' ;;
     jsonrpc2) suite jsonrpc2 'cd third_party/jsonrpc2 && go test ./...' ;;
     app) suite app 'make app' ;;
-    kit) suite kit '(cd client/ClubmateProtocol && swift test) && cd client/ClubmateKit && swift test --skip testRestartUnderTrafficKeepsReceivingUpdates' ;;
+    kit) suite kit '(cd client/ClubmateProtocol && swift test) && cd client/ClubmateKit && swift test' ;;
     companion-kit) suite companion-kit 'cd client/CompanionKit && swift test' ;;
     companion) suite companion 'make companion' ;;
   esac

@@ -88,10 +88,6 @@ func ModelLabel(id string) string {
 	return name
 }
 
-func (t Tool) calls() int {
-	return len(t.Exact) + len(t.Estimated) + t.NotMeasured + t.NeverRan
-}
-
 func (p *Parts) add(o Parts) {
 	p.Tools += o.Tools
 	p.User += o.User

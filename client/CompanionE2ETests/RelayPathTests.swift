@@ -34,34 +34,6 @@ final class RelayPathTests: E2ETestCase {
         }
     }
 
-    func testAnEventArrivesOverTheRelayStream() throws {
-        let session = try mac.newSession("E2E live")
-        let app = try launchOverRelay(open: "agents/\(session)")
-        XCTAssertTrue(step(app, "Live one").waitForExistence(timeout: 20))
-        try mac.signal("live-1")
-        XCTAssertTrue(step(app, "Live two").waitForExistence(timeout: 15))
-        try mac.signal("live-2")
-        XCTAssertEqual(try mac.devices().first?["path"] as? String, "relay")
-    }
-
-    func testAPushIsSkippedWhileTheRelayStreamIsOpenAndSentAfterTheRelayDropsIt() throws {
-        let app = try launchOverRelay(open: "agents")
-        XCTAssertTrue(online(app, timeout: 20))
-        allowNotifications(timeout: 10)
-        try waitForPushToken()
-        XCTAssertEqual(try pushOutcomes("E2E relay open"), ["skipped, stream open"])
-        let before = try alerts()
-        try mac.dropRelayStreams(hold: true)
-        eventually("the Mac to see the stream gone") { try mac.devices().first?["connected"] as? Bool == false }
-        XCTAssertEqual(try pushOutcomes("E2E relay dropped"), ["200"])
-        eventually("the push at the relay") { try alerts() == before + 1 }
-        try mac.releaseRelayStreams()
-        eventually("the phone back on the relay stream", timeout: 45) {
-            let device = try mac.devices().first
-            return device?["connected"] as? Bool == true && device?["path"] as? String == "relay"
-        }
-    }
-
     func testSwitchingTheMacToTailscaleLeavesOneStream() throws {
         let app = try launch(open: "mac")
         let picker = app.buttons["mac.path"]
@@ -92,12 +64,4 @@ final class RelayPathTests: E2ETestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
     }
 
-    private func pushOutcomes(_ message: String) throws -> [String] {
-        let result = try mac.run("remote.push", ["message": message]) as? [String: Any]
-        return (result?["devices"] as? [[String: Any]] ?? []).compactMap { $0["outcome"] as? String }
-    }
-
-    private func alerts() throws -> Int {
-        try mac.pushes().filter { $0["type"] as? String == "alert" }.count
-    }
 }

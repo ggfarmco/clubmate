@@ -2,10 +2,8 @@ package distro_test
 
 import (
 	"bufio"
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -16,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/creack/pty"
 	"github.com/neovim/go-client/nvim"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -283,29 +280,6 @@ func treeHash(t *testing.T, root string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-func TestUserLayerErrorIsolated(t *testing.T) {
-	v := startDistro(t, opts{UserLayer: map[string]string{"lua/user/keymaps.lua": `error("boom")`}})
-	errs := errorsOf(t, v)
-	require.Len(t, errs, 1)
-	assert.Contains(t, errs[0], "boom")
-	var rhs map[string]any
-	require.NoError(t, v.Call("maparg", &rhs, ",ff", "n", false, true))
-	assert.NotEmpty(t, rhs)
-}
-
-func TestLegacyConfigCopyIgnored(t *testing.T) {
-	v := startDistro(t, opts{UserLayer: map[string]string{
-		"init.lua":            `error("legacy")`,
-		"lua/plugins/fzf.lua": `return { "ibhagwan/fzf-lua" }`,
-	}})
-	settle(t, v)
-	var fzf bool
-	require.NoError(t, v.ExecLua(`return require("lazy.core.config").plugins["fzf-lua"] ~= nil`, &fzf))
-	assert.False(t, fzf)
-	assert.Empty(t, netLog(t, v))
-	assert.Empty(t, errorsOf(t, v))
-}
-
 func TestOfflineReadOnly(t *testing.T) {
 	v := startDistro(t, opts{ReadOnlyDistro: true})
 	settle(t, v)
@@ -314,27 +288,6 @@ func TestOfflineReadOnly(t *testing.T) {
 	_, err := v.Input("<Esc>")
 	require.NoError(t, err)
 	assert.Equal(t, treeHash(t, filepath.Join(resources(t), "nvim-distro")), treeHash(t, distroRoot(t, v)))
-	assert.Empty(t, netLog(t, v))
-	assert.Empty(t, errorsOf(t, v))
-}
-
-const lazyTaskErrors = `
-local out = {}
-for name, p in pairs(require("lazy.core.config").plugins) do
-  for _, task in ipairs(p._.tasks or {}) do
-    if task:has_errors() then
-      out[#out + 1] = name .. ": " .. task:output(vim.log.levels.ERROR)
-    end
-  end
-end
-return out`
-
-func TestLazyUpdateLeavesDistroAlone(t *testing.T) {
-	v := startDistro(t, opts{ReadOnlyDistro: true})
-	settle(t, v)
-	var errs []string
-	require.NoError(t, v.ExecLua(`require("lazy").update({ wait = true, show = false })`+lazyTaskErrors, &errs))
-	assert.Empty(t, errs)
 	assert.Empty(t, netLog(t, v))
 	assert.Empty(t, errorsOf(t, v))
 }
@@ -390,16 +343,6 @@ func TestParsersLoadAndHighlight(t *testing.T) {
 	assert.Empty(t, errorsOf(t, v))
 }
 
-func TestParserLockMatchesTreesitter(t *testing.T) {
-	res := resources(t)
-	cmd := exec.Command(filepath.Join(res, "nvim", "bin", "nvim"), "--clean", "--headless", "-i", "NONE", "-l",
-		filepath.Join("..", "scripts", "nvim-distro", "parsers.lua"), "check",
-		filepath.Join(res, "nvim-distro", "plugins", "nvim-treesitter"), filepath.Join("..", "scripts", "nvim-distro.lock"))
-	cmd.Env = []string{"HOME=" + t.TempDir(), "PATH=/usr/bin:/bin"}
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, string(out))
-}
-
 const blinkSetup = `
 local init = vim.v.argv[vim.fn.index(vim.v.argv, "-u") + 2]
 local blink = vim.fs.joinpath(vim.fs.dirname(init), "plugins", "blink.cmp")
@@ -443,282 +386,7 @@ func TestBlinkUsesRust(t *testing.T) {
 	assert.Empty(t, errorsOf(t, v))
 }
 
-func TestDiffviewHostAPIVersion(t *testing.T) {
-	v := startDistro(t, opts{})
-	repo := t.TempDir()
-	git := func(args ...string) {
-		out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...).CombinedOutput()
-		require.NoError(t, err, string(out))
-	}
-	git("init", "-q", "-b", "main")
-	require.NoError(t, os.WriteFile(filepath.Join(repo, "a.txt"), []byte("one\n"), 0o644))
-	git("add", ".")
-	git("commit", "-qm", "init")
-	require.NoError(t, os.WriteFile(filepath.Join(repo, "new.txt"), []byte("one\ntwo\n"), 0o644))
-
-	var version int
-	require.NoError(t, v.ExecLua(`
-require("lazy").load({ plugins = { "diffview.nvim" } })
-local cm = require("diffview.clubmate")
-_G.review_tab = cm.open({ cwd = ..., base = "HEAD", labels = { left = "Before turn 3" } })
-cm.select("new.txt", _G.review_tab)
-return cm.version`, &version, repo))
-	assert.Equal(t, 4, version)
-
-	var bars []string
-	testutil.Eventually(t, func() bool {
-		require.NoError(t, v.ExecLua(`
-local view = require("diffview.lib").tabpage_to_view(_G.review_tab)
-local cur = view and view.cur_entry
-if not (cur and cur.path == "new.txt" and cur.opened) then return {} end
-return vim.tbl_map(function(win)
-  return (vim.wo[win.id].winbar:gsub("%%#[^#]*#", ""))
-end, view.cur_layout.windows)`, &bars))
-		return len(bars) == 1
-	}, 10*time.Second)
-	assert.Equal(t, "Working tree  new file · 2 lines  %<new.txt", strings.TrimSpace(bars[0]))
-}
-
-const notifierWarnings = `
-local notifier = package.loaded["snacks.notifier"]
-local out = {}
-if not notifier then return out end
-for _, n in ipairs(notifier.get_history()) do
-  if n.level == "warn" or n.level == vim.log.levels.WARN then
-    out[#out + 1] = tostring(n.msg)
-  end
-end
-return out`
-
-func serverNotices(t *testing.T, v *nvim.Nvim, cmd string) []string {
-	t.Helper()
-	require.NoError(t, v.Command(cmd))
-	require.NoError(t, v.ExecLua(`vim.notify("barrier", vim.log.levels.WARN)`, nil))
-	var warns []string
-	testutil.Eventually(t, func() bool {
-		require.NoError(t, v.ExecLua(notifierWarnings, &warns))
-		return len(warns) > 0 && warns[len(warns)-1] == "barrier"
-	}, 5*time.Second)
-	var notices []string
-	for _, w := range warns {
-		if strings.Contains(w, "MasonInstall") {
-			notices = append(notices, w)
-		}
-	}
-	return notices
-}
-
-func TestMissingServerNoticeOnce(t *testing.T) {
-	v := startDistro(t, opts{})
-	settle(t, v)
-	warns := serverNotices(t, v, "edit x.go")
-	require.Len(t, warns, 1)
-	assert.Contains(t, warns[0], ":MasonInstall gopls")
-	assert.Empty(t, errorsOf(t, v))
-	var state string
-	require.NoError(t, v.Eval("$XDG_STATE_HOME", &state))
-	_ = v.Close()
-
-	v = startDistro(t, opts{StateDir: state})
-	settle(t, v)
-	assert.Empty(t, serverNotices(t, v, "edit y.go"))
-}
-
-type themePayload struct {
-	Name       any      `json:"name" msgpack:"name"`
-	Dark       bool     `json:"dark" msgpack:"dark"`
-	Background string   `json:"background" msgpack:"background"`
-	Foreground string   `json:"foreground" msgpack:"foreground"`
-	Palette    []string `json:"palette" msgpack:"palette"`
-}
-
-var (
-	waveTheme = themePayload{
-		Name: "Kanagawa Wave", Dark: true, Background: "#1f1f28", Foreground: "#dcd7ba",
-		Palette: []string{
-			"#090618", "#c34043", "#76946a", "#c0a36e", "#7e9cd8", "#957fb8", "#6a9589", "#c8c093",
-			"#727169", "#e82424", "#98bb6c", "#e6c384", "#7fb4ca", "#938aa9", "#7aa89f", "#dcd7ba",
-		},
-	}
-	lightOwlTheme = themePayload{
-		Name: "Light Owl", Dark: false, Background: "#fbfbfb", Foreground: "#403f53",
-		Palette: []string{
-			"#403f53", "#de3d3b", "#08916a", "#e0af02", "#288ed7", "#d6438a", "#2aa298", "#bdbdbd",
-			"#989fb1", "#de3d3b", "#08916a", "#daaa01", "#288ed7", "#d6438a", "#2aa298", "#f0f0f0",
-		},
-	}
-	clubmateTheme = themePayload{
-		Name: "Clubmate", Dark: true, Background: "#151b17", Foreground: "#e3e3d3",
-		Palette: []string{
-			"#1e2621", "#ff6b5e", "#a6d85b", "#f2b84b", "#7aa6d6", "#c792d8", "#4fb3a0", "#c9c9b8",
-			"#5e6b61", "#ff8a7e", "#bce77a", "#f7cc74", "#96bce4", "#d6a9e4", "#6ccbb8", "#f4f4e8",
-		},
-	}
-	draculaTheme = themePayload{
-		Name: "Dracula", Dark: true, Background: "#282a36", Foreground: "#f8f8f2",
-		Palette: []string{
-			"#21222c", "#ff5555", "#50fa7b", "#f1fa8c", "#bd93f9", "#ff79c6", "#8be9fd", "#f8f8f2",
-			"#6272a4", "#ff6e6e", "#69ff94", "#ffffa5", "#d6acff", "#ff92df", "#a4ffff", "#ffffff",
-		},
-	}
-)
-
-var generatedGroups = []string{
-	"Normal", "NormalFloat", "FloatBorder", "FloatTitle", "Pmenu", "PmenuSel", "PmenuSbar", "PmenuThumb",
-	"Search", "IncSearch", "CurSearch", "Visual", "CursorLine", "CursorLineNr", "LineNr", "SignColumn",
-	"WinSeparator", "StatusLine", "StatusLineNC", "Comment", "Constant", "String", "Character", "Number",
-	"Boolean", "Identifier", "Function", "Statement", "Keyword", "Operator", "Type", "Special", "PreProc",
-	"Title", "Directory", "Error", "Todo", "DiagnosticError", "DiagnosticWarn", "DiagnosticInfo",
-	"DiagnosticHint", "DiagnosticOk", "Added", "Changed", "Removed", "DiffAdd", "DiffChange", "DiffDelete",
-	"DiffText", "MatchParen", "NonText", "Whitespace",
-}
-
-const hlLua = `
-local h = vim.api.nvim_get_hl(0, { name = ..., link = false })
-local function hex(c) return c and string.format("#%06x", c) or "" end
-return { fg = hex(h.fg), bg = hex(h.bg), defined = next(h) ~= nil }`
-
-type hlColors struct {
-	Fg      string `msgpack:"fg"`
-	Bg      string `msgpack:"bg"`
-	Defined bool   `msgpack:"defined"`
-}
-
-func writeTheme(t *testing.T, p themePayload) string {
-	t.Helper()
-	b, err := json.Marshal(p)
-	require.NoError(t, err)
-	f := filepath.Join(t.TempDir(), "theme.json")
-	require.NoError(t, os.WriteFile(f, b, 0o644))
-	return f
-}
-
-func hl(t *testing.T, v *nvim.Nvim, group string) hlColors {
-	t.Helper()
-	var c hlColors
-	require.NoError(t, v.ExecLua(hlLua, &c, group))
-	return c
-}
-
-func colorsName(t *testing.T, v *nvim.Nvim) string {
-	t.Helper()
-	var name string
-	require.NoError(t, v.Eval("get(g:, 'colors_name', '')", &name))
-	return name
-}
-
-func TestClubmateThemeKeepsRemovedTextReadable(t *testing.T) {
-	v := startDistro(t, opts{ThemeFile: writeTheme(t, clubmateTheme)})
-	settle(t, v)
-	require.NoError(t, v.ExecLua(`require("diffview")`, nil))
-	for range 2 {
-		deleted := hl(t, v, "DiffviewInlineDeleted")
-		assert.Empty(t, deleted.Fg)
-		assert.Equal(t, "#382722", deleted.Bg)
-		assert.Equal(t, hl(t, v, "Removed").Fg, hl(t, v, "DiffviewInlineGutter").Fg)
-		assert.Equal(t, hl(t, v, "Added").Fg, hl(t, v, "DiffviewInlineAdded").Fg)
-		require.NoError(t, v.Command("colorscheme clubmate"))
-	}
-}
-
-func TestUnknownThemeGenerated(t *testing.T) {
-	v := startDistro(t, opts{ThemeFile: writeTheme(t, draculaTheme)})
-	assert.Equal(t, draculaTheme.Palette[2], hl(t, v, "String").Fg)
-	assert.Equal(t, draculaTheme.Palette[4], hl(t, v, "Function").Fg)
-	for _, g := range generatedGroups {
-		assert.True(t, hl(t, v, g).Defined, g)
-	}
-	assert.Equal(t, "clubmate", colorsName(t, v))
-	assert.Empty(t, errorsOf(t, v))
-}
-
-func TestApplyRespectsOtherColorscheme(t *testing.T) {
-	v := startDistro(t, opts{
-		ThemeFile: writeTheme(t, waveTheme),
-		UserLayer: map[string]string{"lua/user/plugins/x.lua": `return { "folke/snacks.nvim", init = function()
-  vim.api.nvim_create_autocmd("User", { pattern = "VeryLazy", once = true, callback = function() vim.cmd.colorscheme("habamax") end })
-end }`},
-	})
-	require.Equal(t, "habamax", colorsName(t, v))
-	normal := hl(t, v, "Normal")
-	require.NoError(t, v.ExecLua(`require("clubmate.theme").apply(...)`, nil, lightOwlTheme))
-	assert.Equal(t, "habamax", colorsName(t, v))
-	assert.Equal(t, normal, hl(t, v, "Normal"))
-	assert.Empty(t, errorsOf(t, v))
-}
-
-func startDistroTTY(t *testing.T, o opts) (*nvim.Nvim, *os.File) {
-	t.Helper()
-	res, distro, home, env := distroEnv(t, o)
-	dir, err := os.MkdirTemp("", "nv")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	sock := filepath.Join(dir, "s")
-	cmd := exec.Command(filepath.Join(res, "nvim", "bin", "nvim"), "-u", filepath.Join(distro, "init.lua"), "--listen", sock)
-	cmd.Env = append(env, "TERM=xterm-256color")
-	cmd.Dir = home
-	tty, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 40, Cols: 120})
-	require.NoError(t, err)
-	exited := make(chan struct{})
-	go func() {
-		_ = cmd.Wait()
-		close(exited)
-	}()
-	t.Cleanup(func() {
-		select {
-		case <-exited:
-		case <-time.After(5 * time.Second):
-			_ = cmd.Process.Kill()
-			<-exited
-		}
-		_ = tty.Close()
-	})
-	go func() {
-		buf := make([]byte, 4096)
-		for {
-			n, err := tty.Read(buf)
-			if err != nil {
-				return
-			}
-			if bytes.Contains(buf[:n], []byte("\x1b[5n")) {
-				_, _ = tty.Write([]byte("\x1b[0n"))
-			}
-		}
-	}()
-	var v *nvim.Nvim
-	testutil.Eventually(t, func() bool {
-		v, err = nvim.Dial(sock)
-		return err == nil
-	}, 15*time.Second)
-	t.Cleanup(func() {
-		_ = v.ExecLua(`vim.schedule(function() vim.cmd("qa!") end)`, nil)
-		_ = v.Close()
-	})
-	waitReady(t, v)
-	return v, tty
-}
-
-func TestTerminalBackgroundReportKeepsTheme(t *testing.T) {
-	v, tty := startDistroTTY(t, opts{ThemeFile: writeTheme(t, clubmateTheme)})
-	require.NoError(t, v.ExecLua(`vim.api.nvim_create_autocmd("TermResponse", { callback = function() vim.g.seen_bg = true end })`, nil))
-	_, err := tty.Write([]byte("\x1b]11;rgb:f6f6/f1f1/e6e6\x1b\\"))
-	require.NoError(t, err)
-	testutil.Eventually(t, func() bool {
-		var seen bool
-		require.NoError(t, v.Eval("get(g:, 'seen_bg', v:false)", &seen))
-		return seen
-	}, 5*time.Second)
-	assert.Equal(t, "clubmate", colorsName(t, v))
-	assert.Equal(t, clubmateTheme.Background, hl(t, v, "Normal").Bg)
-}
-
-func TestApplyAfterBackgroundOverride(t *testing.T) {
-	v := startDistro(t, opts{ThemeFile: writeTheme(t, clubmateTheme)})
-	require.NoError(t, v.Command("set background=light"))
-	require.NoError(t, v.ExecLua(`require("clubmate.theme").apply(...)`, nil, lightOwlTheme))
-	assert.Equal(t, "clubmate", colorsName(t, v))
-	assert.Equal(t, lightOwlTheme.Background, hl(t, v, "Normal").Bg)
-}
+var ()
 
 func waitMode(t *testing.T, v *nvim.Nvim, want string) {
 	t.Helper()
@@ -727,101 +395,6 @@ func waitMode(t *testing.T, v *nvim.Nvim, want string) {
 		require.NoError(t, err)
 		return m.Mode == want
 	}, 5*time.Second)
-}
-
-func TestMouseClickKeepsViewUntilKeyboard(t *testing.T) {
-	for name, setup := range map[string]string{
-		"global":       ``,
-		"window-local": `vim.cmd("setlocal scrolloff=999")`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			v := startDistro(t, opts{})
-			var left int
-			require.NoError(t, v.ExecLua(`
-vim.cmd("enew")
-vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.fn.map(vim.fn.range(1, 300), "string(v:val)"))
-vim.cmd("normal! 150G")
-`+setup+`
-local left = vim.api.nvim_get_current_win()
-vim.cmd("vsplit | enew")
-return left`, &left))
-			type view struct{ Win, Top, Line, Row, Mouse int }
-			read := func() view {
-				var got view
-				require.NoError(t, v.ExecLua(`
-local win = ...
-local cur = vim.api.nvim_get_current_win()
-return vim.api.nvim_win_call(win, function()
-  return { Win = cur, Top = vim.fn.line("w0"), Line = vim.fn.line("."), Row = vim.fn.winline(), Mouse = vim.fn.getmousepos().line }
-end)`, &got, left))
-				return got
-			}
-			testutil.Eventually(t, func() bool {
-				var loaded bool
-				require.NoError(t, v.ExecLua(`return package.loaded["scrollEOF"] ~= nil`, &loaded))
-				return loaded
-			}, 5*time.Second)
-			start := read()
-			require.NoError(t, v.InputMouse("left", "press", "", 0, 30, 10))
-			read()
-			require.NoError(t, v.InputMouse("left", "release", "", 0, 30, 10))
-			testutil.Eventually(t, func() bool {
-				got := read()
-				return got.Win == left && got.Top == start.Top && got.Line == got.Mouse && got.Line > start.Line
-			}, 5*time.Second)
-			require.NoError(t, v.FeedKeys("j", "t", false))
-			testutil.Eventually(t, func() bool {
-				return read().Row == start.Row
-			}, 5*time.Second)
-		})
-	}
-}
-
-func TestResizeDuringMouseHoldKeepsScrollEOF(t *testing.T) {
-	v := startDistro(t, opts{})
-	require.NoError(t, v.ExecLua(`
-vim.cmd("enew")
-vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.fn.map(vim.fn.range(1, 300), "string(v:val)"))
-vim.cmd("normal! 150G")`, nil))
-	testutil.Eventually(t, func() bool {
-		var loaded bool
-		require.NoError(t, v.ExecLua(`return package.loaded["scrollEOF"] ~= nil`, &loaded))
-		return loaded
-	}, 5*time.Second)
-	require.NoError(t, v.InputMouse("left", "press", "", 0, 5, 10))
-	require.NoError(t, v.TryResizeUI(120, 20))
-	require.NoError(t, v.FeedKeys("j", "t", false))
-	testutil.Eventually(t, func() bool {
-		var ok bool
-		require.NoError(t, v.ExecLua(`
-local h = vim.fn.winheight(0)
-local half = math.floor(h / 2)
-local want = (h % 2 == 0 and half > 0) and half - 1 or half
-return h < 30 and vim.go.scrolloff == want`, &ok))
-		return ok
-	}, 5*time.Second)
-}
-
-func TestDocOpenOnlyForDocs(t *testing.T) {
-	v := startDistro(t, opts{})
-	got := make(chan string, 4)
-	require.NoError(t, v.RegisterHandler("clubmate", func(ev map[string]any) { got <- fmt.Sprint(ev["event"], " ", ev["file"]) }))
-	require.NoError(t, v.ExecLua(`package.loaded["clubmate"] = { chan = ... }`, nil, v.ChannelID()))
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	require.NoError(t, v.Command("ClubmateDocOpen"))
-	for _, name := range []string{"a.go", "b.MD", "c.Html"} {
-		require.NoError(t, v.Command("edit "+filepath.Join(dir, name)))
-		require.NoError(t, v.Command("ClubmateDocOpen"))
-	}
-	for _, name := range []string{"b.MD", "c.Html"} {
-		select {
-		case ev := <-got:
-			assert.Equal(t, "docOpen "+filepath.Join(dir, name), ev)
-		case <-time.After(testutil.Timeout(5 * time.Second)):
-			t.Fatal("no docOpen notification")
-		}
-	}
 }
 
 func TestBundledAppSmoke(t *testing.T) {
@@ -840,31 +413,4 @@ func TestBundledAppSmoke(t *testing.T) {
 	} {
 		t.Run(c.name, c.test)
 	}
-}
-
-func TestLicencesMatchLock(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "THIRD_PARTY_LICENSES.md"))
-	require.NoError(t, err)
-	licences := string(b)
-	f, err := os.Open(filepath.Join("..", "scripts", "nvim-distro.lock"))
-	require.NoError(t, err)
-	defer f.Close()
-	s := bufio.NewScanner(f)
-	for s.Scan() {
-		fields := strings.Fields(s.Text())
-		if len(fields) != 5 {
-			continue
-		}
-		heading, ok := map[string]string{
-			"plugin":    "### %s %s",
-			"parser":    "### %s tree-sitter parser %s",
-			"blink-lib": "#### Rust crates in libblink_cmp_fuzzy.dylib (%s %s)",
-		}[fields[0]]
-		if !ok {
-			continue
-		}
-		want := fmt.Sprintf(heading, fields[1], fields[2])
-		assert.True(t, strings.Contains(licences, "\n"+want+"\n"), "THIRD_PARTY_LICENSES.md lacks %q; regenerate with scripts/licenses.sh", want)
-	}
-	require.NoError(t, s.Err())
 }

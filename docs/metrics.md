@@ -64,7 +64,7 @@ An agent, another plugin and a call that names a session are refused, as for eac
 
 ### When it names a change
 
-`plugins/metrics/rule.go`; `TestFalseAlerts` holds its limits.
+The rule is in `plugins/metrics/rule.go`.
 
 - It compares the last 3 days of use with the 7 before them, and with the days 28 to 35 back, inside one load level. The median needs 50 samples in each window, the slowest 5% needs 200. Nothing is named before day 31. A new session can take up to 7 days for its 50 samples.
 - A change must reach 20% and 10 ms, and five times the usual variation of this Mac.

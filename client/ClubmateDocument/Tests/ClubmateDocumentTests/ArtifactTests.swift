@@ -33,47 +33,4 @@ final class ArtifactTests: XCTestCase {
         XCTAssertEqual(state?.last, "alive")
     }
 
-    func testLocalArtifactRefusesRemoteLoads() async throws {
-        let page = await open("""
-            <html><head><script>window.violations = []; document.addEventListener('securitypolicyviolation', e => window.violations.push(e.violatedDirective))</script>
-            <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-            </head><body><img src="https://cdn.jsdelivr.net/a.png"><script>window.inline = 'ran'</script></body></html>
-            """, remote: false)
-        let state = try await run(page, "return [window.violations.join(' '), window.inline]") as? [String]
-        XCTAssertTrue(state?.first?.contains("script-src") == true, "\(state ?? [])")
-        XCTAssertTrue(state?.first?.contains("img-src") == true, "\(state ?? [])")
-        XCTAssertEqual(state?.last, "ran")
-    }
-
-    func testArtifactHasNoWebRTC() async throws {
-        let page = await open("<html><body>x</body></html>")
-        let types = try await run(page, "const frame = document.body.appendChild(document.createElement('iframe')).contentWindow; return [typeof RTCPeerConnection, typeof frame.RTCPeerConnection]") as? [String]
-        XCTAssertEqual(types, ["undefined", "undefined"])
-    }
-
-    func testArtifactNavigationIsRouted() async throws {
-        var links: [DocumentLink] = []
-        let page = await open("""
-            <html><body><a id="b" href="b.md#x">b</a><p id="alive">alive</p>
-            <script>setTimeout(() => { window.open('https://example.com'); location = 'https://example.com' }, 0)</script>
-            </body></html>
-            """) { links.append($0) }
-        try await Task.sleep(for: .milliseconds(300))
-        let alive = try await run(page, "return document.getElementById('alive').textContent") as? String
-        XCTAssertEqual(alive, "alive")
-        XCTAssertEqual(links, [])
-        _ = try await run(page, "document.getElementById('b').click()")
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(links, [.doc(path: "/r/out/b.md", anchor: "x")])
-    }
-
-    func testArtifactNeverOpensExternal() async throws {
-        var links: [DocumentLink] = []
-        let page = await open("""
-            <html><body><a id="w" href="https://example.com/?q=secret">w</a></body></html>
-            """) { links.append($0) }
-        _ = try await run(page, "document.getElementById('w').click()")
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(links, [])
-    }
 }

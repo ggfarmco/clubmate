@@ -5,8 +5,6 @@
 [partial("Reveal in Finder of the selected process's program")]
 module ProcessList "the process tree of a workspace, and how the user kills what is left over" in plugins {
   code at "plugins/processes"
-  tests at "plugins/processes/kill_test.go", "plugins/processes/state_test.go",
-    "plugins/processes/processes_test.go"
   docs at "docs/sdui-protocol.md"
 
   record Choice "what the user set for a workspace in the Processes view" {

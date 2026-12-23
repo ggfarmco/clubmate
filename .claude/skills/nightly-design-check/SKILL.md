@@ -71,7 +71,7 @@ Not a divergence: what `design/system/check/prompt.md` §3 decides and §4 alrea
 
 ## Tests and Revert (steps)
 
-`tests.sh` tests what landed, in `RUN/tree` checked out at `MAIN`'s `HEAD` (else in `MAIN`): `go test` with every `CLUBMATE_*` unset (without `dist/` and `.worktrees/`) and `third_party/jsonrpc2`; `make app` when a landed commit touches `client/`; the ClubmateProtocol and ClubmateKit swift tests (without `testRestartUnderTrafficKeepsReceivingUpdates`, red on `main` already), CompanionKit's and `make companion` when it touches those. Log in `RUN/tests.log`. Red or not finished → `revert.sh` reverts exactly the commits in `RUN/merged`, newest first.
+`tests.sh` tests what landed, in `RUN/tree` checked out at `MAIN`'s `HEAD` (else in `MAIN`): `go test` with every `CLUBMATE_*` unset (without `dist/` and `.worktrees/`) and `third_party/jsonrpc2`; `make app` when a landed commit touches `client/`; the ClubmateProtocol and ClubmateKit swift tests, CompanionKit's and `make companion` when it touches those. Log in `RUN/tests.log`. Red or not finished → `revert.sh` reverts exactly the commits in `RUN/merged`, newest first.
 
 ## Report (graph node)
 

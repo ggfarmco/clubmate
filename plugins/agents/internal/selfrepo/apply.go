@@ -80,8 +80,6 @@ var (
 		"-c", "core.autocrlf=false",
 	}
 
-	errNotNight    = errors.New("only a night session may declare changes")
-	errNoSummary   = errors.New("a change needs a summary")
 	errNoChange    = errors.New("nothing to declare")
 	errBadReverts  = errors.New("reverts must name a change in the self's history")
 	errSandboxRepo = errors.New("a git repository in the sandbox")

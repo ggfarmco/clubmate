@@ -126,12 +126,6 @@ func (f *fakeHost) Call(_ context.Context, method string, params, _ any) error {
 	return nil
 }
 
-func (f *fakeHost) noted() []map[string]any {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.notes)
-}
-
 func (f *fakeHost) Subscribe(context.Context, string, int64) (string, error) { return "sub", nil }
 
 func (f *fakeHost) Render(ctx context.Context, workspace, slot string, n sdui.Node) (int64, error) {
@@ -192,18 +186,6 @@ func (f *fakeHost) SetAgentProcessSessions(_ context.Context, _ int, sessions []
 	defer f.mu.Unlock()
 	f.hosted = append(f.hosted, sessions...)
 	return nil
-}
-
-func (f *fakeHost) topics(topic string) []json.RawMessage {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []json.RawMessage
-	for _, e := range f.events {
-		if e.Topic == topic {
-			out = append(out, e.Payload)
-		}
-	}
-	return out
 }
 
 func (f *fakeHost) on(id string, fn func(string, json.RawMessage) (any, error)) {
@@ -271,12 +253,6 @@ func (m *memValues) remove(_ context.Context, name string) error {
 	return nil
 }
 
-func (m *memValues) names() []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return slices.Sorted(maps.Keys(m.items))
-}
-
 type testEnv struct {
 	t      *testing.T
 	h      *fakeHost
@@ -336,11 +312,6 @@ func (e *testEnv) run(cmd pluginsdk.CommandRun, args, out any) error {
 func (e *testEnv) user(id string, args, out any) error {
 	e.t.Helper()
 	return e.run(pluginsdk.CommandRun{ID: id}, args, out)
-}
-
-func (e *testEnv) agent(id, session string, args, out any) error {
-	e.t.Helper()
-	return e.run(pluginsdk.CommandRun{ID: id, Agent: true, Caller: session}, args, out)
 }
 
 func (e *testEnv) set(name, value string, more ...map[string]any) {

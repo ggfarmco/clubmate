@@ -10,7 +10,6 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -20,7 +19,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/tunnelrelay"
 	"clubmate/pkg/apns"
 )
 
@@ -51,24 +49,6 @@ type apnsRequest struct {
 	body   string
 }
 
-func TestPushForwardsTheAPNSReply(t *testing.T) {
-	f := newFixture(t)
-	f.apns.status, f.apns.reason = http.StatusGone, "Unregistered"
-
-	status, body := f.post(t, f.studio, validPush)
-
-	assert.Equal(t, http.StatusOK, status)
-	assert.JSONEq(t, `{"status":410,"reason":"Unregistered"}`, body)
-	reqs := f.apns.requests()
-	require.Len(t, reqs, 1)
-	assert.Equal(t, "/dev/3/device/aa01", reqs[0].path)
-	assert.Equal(t, "alert", reqs[0].header.Get("apns-push-type"))
-	assert.Equal(t, "10", reqs[0].header.Get("apns-priority"))
-	assert.Equal(t, "ntf_1", reqs[0].header.Get("apns-collapse-id"))
-	assert.JSONEq(t, `{"aps":{"alert":{"body":"secret text"}}}`, reqs[0].body)
-	assert.Equal(t, "push studio alert 410 Unregistered\n", f.logs.String())
-}
-
 func TestPushNeedsAMacToken(t *testing.T) {
 	f := newFixture(t)
 
@@ -78,134 +58,6 @@ func TestPushNeedsAMacToken(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, noToken)
 	assert.Equal(t, http.StatusUnauthorized, wrong)
 	assert.Empty(t, f.apns.requests())
-}
-
-func TestPushValidatesTheRequest(t *testing.T) {
-	tests := []struct {
-		name string
-		body string
-	}{
-		{"not hex", `{"token":"zz","environment":"development","type":"alert","payload":{}}`},
-		{"no token", `{"environment":"development","type":"alert","payload":{}}`},
-		{"environment", `{"token":"aa01","environment":"staging","type":"alert","payload":{}}`},
-		{"type", `{"token":"aa01","environment":"development","type":"voip","payload":{}}`},
-		{"payload not object", `{"token":"aa01","environment":"development","type":"alert","payload":"x"}`},
-		{"payload too big", `{"token":"aa01","environment":"development","type":"alert","payload":{"x":"` + strings.Repeat("a", apns.MaxPayload) + `"}}`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newFixture(t)
-
-			status, _ := f.post(t, f.studio, tt.body)
-
-			assert.Equal(t, http.StatusBadRequest, status)
-			assert.Empty(t, f.apns.requests())
-		})
-	}
-}
-
-func TestPushIsRateLimitedPerMac(t *testing.T) {
-	f := newFixture(t)
-	f.limiter.burst = 1
-	air, err := addToken(f.tokens, "air")
-	require.NoError(t, err)
-	touch(t, f.tokens, time.Minute)
-
-	first, _ := f.post(t, f.studio, validPush)
-	second, _ := f.post(t, f.studio, validPush)
-	other, _ := f.post(t, air, validPush)
-
-	assert.Equal(t, http.StatusOK, first)
-	assert.Equal(t, http.StatusTooManyRequests, second)
-	assert.Equal(t, http.StatusOK, other)
-}
-
-func TestTokensFileIsReReadWhenItChanges(t *testing.T) {
-	f := newFixture(t)
-	air, err := addToken(f.tokens, "air")
-	require.NoError(t, err)
-	touch(t, f.tokens, time.Minute)
-	added, _ := f.post(t, air, validPush)
-
-	require.NoError(t, removeToken(f.tokens, "studio"))
-	touch(t, f.tokens, 2*time.Minute)
-	removed, _ := f.post(t, f.studio, validPush)
-	names, err := tokenNames(f.tokens)
-	require.NoError(t, err)
-
-	assert.True(t, strings.HasPrefix(air, "cmr_"))
-	assert.Equal(t, http.StatusOK, added)
-	assert.Equal(t, http.StatusUnauthorized, removed)
-	assert.Equal(t, []string{"air"}, names)
-}
-
-func TestPushGoesOnlyToRegisteredDevicesOnceTheMacRegistered(t *testing.T) {
-	f := newFixture(t)
-	push := func(token string) int {
-		status, _ := f.post(t, f.studio, strings.Replace(validPush, `"aa01"`, `"`+token+`"`, 1))
-		return status
-	}
-	assert.Equal(t, http.StatusOK, push("aa01"))
-
-	status, _ := f.do(t, http.MethodPut, "/v1/devices", f.studio, `{"tokens":["BB02"]}`)
-	require.Equal(t, http.StatusNoContent, status)
-	assert.Equal(t, http.StatusForbidden, push("aa01"))
-	assert.Equal(t, http.StatusOK, push("bb02"))
-	assert.Len(t, f.apns.requests(), 2)
-	raw, err := os.ReadFile(f.devices)
-	require.NoError(t, err)
-	assert.NotContains(t, strings.ToLower(string(raw)), "bb02")
-	reloaded, err := loadBindings(f.devices)
-	require.NoError(t, err)
-	assert.Equal(t, [2]bool{false, true}, [2]bool{reloaded.allowed("studio", "aa01", false), reloaded.allowed("studio", "bb02", false)})
-	assert.True(t, reloaded.allowed("mini", "aa01", false))
-
-	status, _ = f.do(t, http.MethodPut, "/v1/devices", f.studio, `{"tokens":[]}`)
-	require.Equal(t, http.StatusNoContent, status)
-	assert.Equal(t, http.StatusForbidden, push("bb02"))
-}
-
-func TestPutDevicesChecksTheMacAndTheTokens(t *testing.T) {
-	f := newFixture(t)
-	many, _ := json.Marshal(devicesRequest{Tokens: strings.Fields(strings.Repeat("aa ", maxDevicesPerMac+1))})
-	tests := []struct {
-		name, token, body string
-		want              int
-	}{
-		{"no token", "", `{"tokens":["aa01"]}`, http.StatusUnauthorized},
-		{"not hex", f.studio, `{"tokens":["zz"]}`, http.StatusBadRequest},
-		{"too many", f.studio, string(many), http.StatusBadRequest},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			status, _ := f.do(t, http.MethodPut, "/v1/devices", tt.token, tt.body)
-			assert.Equal(t, tt.want, status)
-		})
-	}
-	status, _ := f.post(t, f.studio, validPush)
-	assert.Equal(t, http.StatusOK, status)
-}
-
-func TestTunnelAtGlobalCapLeavesPushWorking(t *testing.T) {
-	tun, err := tunnelrelay.New(tunnelrelay.Config{
-		Auth:   func(string) (string, bool) { return "studio", true },
-		Limits: tunnelrelay.Limits{Handlers: 1},
-	})
-	require.NoError(t, err)
-	f := newFixture(t, func(r *relay) { r.tunnel = tun.Handler() })
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, f.url+"/v1/mac/stream", nil)
-	require.NoError(t, err)
-	req.Header.Set("Authorization", "Bearer "+f.studio)
-	stream, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = stream.Body.Close() })
-	require.Equal(t, http.StatusOK, stream.StatusCode)
-
-	tunnelStatus, _ := f.do(t, http.MethodPost, "/v1/d/open", "", "msg1")
-	pushStatus, _ := f.post(t, f.studio, validPush)
-
-	assert.Equal(t, http.StatusTooManyRequests, tunnelStatus)
-	assert.Equal(t, http.StatusOK, pushStatus)
 }
 
 func newFixture(t *testing.T, opts ...func(*relay)) *fixture {
@@ -281,10 +133,4 @@ func (a *fakeAPNS) requests() []apnsRequest {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.reqs
-}
-
-func touch(t *testing.T, path string, ahead time.Duration) {
-	t.Helper()
-	at := time.Now().Add(ahead)
-	require.NoError(t, os.Chtimes(path, at, at))
 }

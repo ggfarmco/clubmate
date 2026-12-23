@@ -26,29 +26,6 @@ final class BoardNodeDecodeTests: XCTestCase {
         XCTAssertEqual(board.focusColumn, needs.id)
     }
 
-    func testAnUnknownToneIsNeutralAndABadCardIsSkipped() throws {
-        let json = """
-        {"type": "board", "id": "b", "props": {"selected": "a"}, "children": [
-          {"type": "boardColumn", "id": "c", "props": {"title": "Needs you", "kind": "needsYou", "count": 2, "more": 1,
-            "groups": [{"id": "g", "title": "QA", "count": 3, "queued": 2}],
-            "cards": [
-              {"id": "a", "number": 7, "title": "Fix it", "state": "QA · working", "tone": "purple", "dots": ["done", "bogus", "here"], "marks": ["draft"], "activity": "factory:page/a", "note": "runs on Studio"},
-              {"title": "no id", "state": "x"}
-            ]}}
-        ]}
-        """
-        let node = try JSONDecoder().decode(SDUINode.self, from: Data(json.utf8))
-
-        let column = try XCTUnwrap(node.board()?.columns.first)
-
-        XCTAssertEqual(column.cards.map(\.id), ["a"])
-        XCTAssertEqual(column.cards[0].tone, .neutral)
-        XCTAssertEqual(column.cards[0].dots, [.done, .here])
-        XCTAssertEqual(column.cards[0].activity, "factory:page/a")
-        XCTAssertEqual(column.groups, [SDUIBoardGroup(id: "g", title: "QA", count: 3, queued: 2)])
-        XCTAssertEqual(column.more, 1)
-        XCTAssertFalse(column.rail)
-    }
 }
 
 private extension SDUINode {

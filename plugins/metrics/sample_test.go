@@ -5,7 +5,6 @@ import (
 	"maps"
 	"math"
 	"slices"
-	"strings"
 	"time"
 
 	"clubmate/pkg/metrics"
@@ -179,16 +178,4 @@ func (s sample) startsOf(d int, updated bool, version string) []metrics.Row {
 		rows = append(rows, metrics.Row{Version: version, Action: action, Level: 2, Buckets: times[action]})
 	}
 	return rows
-}
-
-func (s sample) useDays() []useDay {
-	var days []useDay
-	for _, f := range s.files() {
-		days = append(days, newUseDay(f))
-	}
-	return days
-}
-
-func plain(text string) string {
-	return strings.ReplaceAll(text, space, " ")
 }

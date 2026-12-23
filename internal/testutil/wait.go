@@ -1,10 +1,7 @@
 package testutil
 
 import (
-	"errors"
 	"os"
-	"os/exec"
-	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -22,13 +19,6 @@ const (
 	repeatEvery      = time.Second
 )
 
-func NeedPS(t testing.TB) {
-	t.Helper()
-	if err := exec.Command("/bin/ps", "-p", strconv.Itoa(os.Getpid())).Run(); errors.Is(err, os.ErrPermission) {
-		t.Skip("this sandbox forbids /bin/ps (setuid), and this test needs it")
-	}
-}
-
 var timeScale = parseScale(os.Getenv("TEST_TIMEOUT_SCALE"))
 
 func parseScale(s string) float64 {
@@ -40,11 +30,6 @@ func parseScale(s string) float64 {
 
 func Timeout(d time.Duration) time.Duration {
 	return time.Duration(float64(d) * timeScale)
-}
-
-func Goroutines() string {
-	buf := make([]byte, 1<<20)
-	return string(buf[:runtime.Stack(buf, true)])
 }
 
 func Eventually(t *testing.T, cond func() bool, timeout time.Duration) {

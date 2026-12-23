@@ -34,7 +34,6 @@ var (
 
 	errUndoStale  = errors.New("this change no longer applies cleanly")
 	errUndoUnsafe = errors.New("this undo would leave an unsafe skill")
-	errNightUndo  = errors.New("a night session can't undo a change")
 	errNoPatch    = errors.New("no memory patch in this change")
 )
 

@@ -42,7 +42,6 @@ jobs:
           restore-keys: |
             go-stress-${{ hashFiles('go.mod', 'go.sum') }}-
             go-stress-
-            go-agents-
             go-go-
           path: |
             ~/Library/Caches/go-build

@@ -5,8 +5,7 @@
 module Commands "the commands of the core and of plugins: who may run one, and what is approved" in core {
   code at "internal/rpc/methods_ui.go", "internal/rpc/primitives.go", "internal/rpc/caller_scope.go",
     "internal/rpc/broadcast.go"
-  tests at "internal/rpc/agent_test.go", "internal/rpc/caller_scope_test.go",
-    "internal/rpc/broadcast_test.go", "internal/rpc/session_conn_test.go"
+  tests at "internal/rpc/agent_test.go", "internal/rpc/session_conn_test.go"
   docs at "docs/sdui-protocol.md" section "RPC methods"
 
   record Command "from every manifest, at the start; of two with one id the core's own or the first stays" {

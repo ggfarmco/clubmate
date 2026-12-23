@@ -4,7 +4,6 @@
 module SelfChanges "what an agent changed in its own rules, and how the user takes it back" in plugins {
   code at "plugins/agents/self.go", "plugins/agents/self_apply.go", "plugins/agents/internal/selfrepo",
     "plugins/agents/reminders.go"
-  tests at "plugins/agents/self_flow_test.go", "plugins/agents/internal/selfrepo"
   docs at "docs/agents.md" section "Self-improvement"
 
   value Kind: edit | revert | memory

@@ -109,7 +109,6 @@ var (
 	attachIcons  = map[string]string{attachFile: "doc", attachImage: "photo", attachArtifact: "square.on.square", attachURL: "link"}
 	attachWords  = map[string]string{attachFile: "worktree", attachImage: "image", attachArtifact: "artifact", attachURL: "link"}
 	moveLabels   = map[string]string{whyCreated: "created", whyStarted: "Start agent", whyClaimed: "claimed", whyReleased: "released", whyDone: "done", whyTakenBack: "taken back", whyStopped: "stopped", whyWontDo: "won't do", whySent: "sent to a board", whyReturned: "returned"}
-	sinceWords   = map[string]string{whyCreated: "created it", whyStarted: "started", whyClaimed: "claimed it", whyReleased: "released", whyDone: "done", whyTakenBack: "taken back", whyStopped: "stopped", whyWontDo: "won't do", whySent: "sent to a board", whyReturned: "returned"}
 	attachCounts = map[string][2]string{attachFile: {"1 file", "%d files"}, attachImage: {"1 image", "%d images"}, attachArtifact: {"1 artifact", "%d artifacts"}, attachURL: {"1 URL", "%d URLs"}}
 )
 

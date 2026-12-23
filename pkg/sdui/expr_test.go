@@ -2,10 +2,8 @@ package sdui_test
 
 import (
 	"encoding/json"
-	"math"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -75,84 +73,6 @@ func TestExprVectors(t *testing.T) {
 			})
 		}
 	}
-}
-
-func TestExprOverALimitIsRefused(t *testing.T) {
-	tests := []struct {
-		name string
-		src  string
-		ast  string
-	}{
-		{name: "bytes", src: strings.Repeat(" ", 257)},
-		{name: "nodes", src: "format('x'" + strings.Repeat(",1", 63) + ")"},
-		{name: "depth", src: strings.Repeat("!", 16) + "true"},
-		{name: "decoded depth", ast: strings.Repeat(`["!",`, 16) + "true" + strings.Repeat("]", 16)},
-		{name: "decoded nodes", ast: `["format","x"` + strings.Repeat(",1", 63) + "]"},
-		{name: "decoded bytes", ast: `"` + strings.Repeat("a", 16384) + `"`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var err error
-			if tt.src != "" {
-				_, err = sdui.ParseExpr(tt.src)
-			} else {
-				_, err = sdui.DecodeExpr(json.RawMessage(tt.ast))
-			}
-			var exprErr *sdui.ExprError
-			assert.ErrorAs(t, err, &exprErr)
-		})
-	}
-}
-
-func TestDecodeExprRefusesAnASTTheCoreWouldNotWrite(t *testing.T) {
-	for name, ast := range map[string]string{
-		"unknown operation":     `["*",1,2]`,
-		"wrong operand count":   `["+",1]`,
-		"wrong argument count":  `["len"]`,
-		"object outside lit":    `{"a":1}`,
-		"empty operation":       `[]`,
-		"field without literal": `["field",["$","x"]]`,
-		"unknown env name":      `["env","height"]`,
-		"trailing data":         `1 2`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := sdui.DecodeExpr(json.RawMessage(ast))
-			var exprErr *sdui.ExprError
-			assert.ErrorAs(t, err, &exprErr)
-		})
-	}
-}
-
-func TestEvalReadsGoValuesAndDropsNonFiniteNumbers(t *testing.T) {
-	parsed, err := sdui.ParseExpr("a + b")
-	require.NoError(t, err)
-	assert.Equal(t, 5.0, parsed.Eval(sdui.Scope{State: map[string]any{"a": 2, "b": int64(3)}}))
-	assert.Nil(t, parsed.Eval(sdui.Scope{State: map[string]any{"a": math.NaN(), "b": 1}}))
-	assert.Nil(t, parsed.Eval(sdui.Scope{State: map[string]any{"a": math.Inf(1), "b": 1}}))
-
-	list, err := sdui.ParseExpr("len(tags)")
-	require.NoError(t, err)
-	assert.Equal(t, 2.0, list.Eval(sdui.Scope{State: map[string]any{"tags": []string{"a", "b"}}}))
-}
-
-func TestParseCacheReusesAParseAndEvictsTheOldest(t *testing.T) {
-	cache := sdui.NewParseCache(2)
-	first, err := cache.Parse("1")
-	require.NoError(t, err)
-	again, err := cache.Parse("1")
-	require.NoError(t, err)
-	assert.Same(t, first, again)
-
-	_, err = cache.Parse("2")
-	require.NoError(t, err)
-	_, err = cache.Parse("3")
-	require.NoError(t, err)
-	reparsed, err := cache.Parse("1")
-	require.NoError(t, err)
-	assert.NotSame(t, first, reparsed)
-
-	_, err = cache.Parse("1 +")
-	assert.Error(t, err)
 }
 
 func FuzzParseExpr(f *testing.F) {

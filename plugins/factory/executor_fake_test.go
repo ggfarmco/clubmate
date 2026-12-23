@@ -65,12 +65,6 @@ func (f *fakeExecutor) Tell(_ context.Context, run string) {
 	f.Tells = append(f.Tells, run)
 }
 
-func (f *fakeExecutor) told() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]string(nil), f.Tells...)
-}
-
 func (f *fakeExecutor) Opened() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -189,12 +183,6 @@ func (f *fakeExecutor) Changed(ctx context.Context, card string) (string, []stri
 		return "", nil, err
 	}
 	return tip, files, nil
-}
-
-func (f *fakeExecutor) changedCalls() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.ChangedCalls
 }
 
 func (f *fakeExecutor) Capacity(runtime string) CapacityState {

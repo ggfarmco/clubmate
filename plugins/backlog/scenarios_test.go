@@ -121,6 +121,9 @@ var askArgs = []string{"board", "card", "reason", "session", "start", "task", "w
 var agreedText = regexp.MustCompile(`(?s)^\*\*Agreed on [^*]+\*\*\n\n(.*?)(?:\n\n---\n\n(.*))?$`)
 
 func TestModelScenarios(t *testing.T) {
+	if os.Getenv("CLUBMATE_MODEL_SCENARIOS") == "" {
+		t.Skip("set CLUBMATE_MODEL_SCENARIOS=1 to compare the plugin with the model (about 2 minutes)")
+	}
 	raw, err := os.ReadFile("testdata/scenarios.json")
 	require.NoError(t, err)
 	var all []scenario

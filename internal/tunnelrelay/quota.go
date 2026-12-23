@@ -260,13 +260,6 @@ func (q *quota) charge(mac string, n int64) {
 	}
 }
 
-func (q *quota) used(mac string) int64 {
-	now := q.now()
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	return q.macLocked(mac, now).bytes
-}
-
 func (q *quota) dailyLocked(m *macQuota) int64 {
 	if m.self {
 		return q.lim.SelfBytesPerDay
@@ -508,12 +501,6 @@ func (b *budget) give(mac string, n int64) {
 	} else {
 		delete(b.byMac, mac)
 	}
-}
-
-func (b *budget) total() int64 {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.used
 }
 
 func (f fit) refusal() refusal {

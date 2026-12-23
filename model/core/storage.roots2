@@ -6,7 +6,6 @@ value EntryKey { plugin: PluginId; key: StorageKey }
 [partial("the entries of `core` itself: which plugins are on, the default plugin of each capability")]
 module Storage "each plugin's own keys and JSON values, in plugins.db" in core {
   code at "internal/kv/kv.go", "internal/rpc/methods_storage.go"
-  tests at "internal/kv/kv_test.go"
 
   value Found { found: Flag; value: Document? }
 

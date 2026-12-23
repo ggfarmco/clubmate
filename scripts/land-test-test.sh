@@ -46,4 +46,19 @@ if grep -qx clubmate/plugins/agents "$tmp/ran"; then
 	fail "a change of plugins/wiki runs plugins/agents, whose tests never start it"
 fi
 
+added() {
+	local blob tree
+	rm -f "$tmp/index"
+	GIT_INDEX_FILE="$tmp/index" git read-tree "$base"
+	blob=$({ echo "package x"; for i in $(seq "$1"); do echo "func TestX$i(t *testing.T) {}"; done; } | git hash-object -w --stdin)
+	GIT_INDEX_FILE="$tmp/index" git update-index --add --cacheinfo "100644,$blob,internal/id/x_test.go"
+	tree=$(GIT_INDEX_FILE="$tmp/index" git write-tree)
+	PATH="$tmp/bin:$PATH" CLUBMATE_TEST_BASE="$base" CLUBMATE_TEST_TREE="$tree" CLUBMATE_TEST_GIT="$git_dir" \
+		bash "$script" >/dev/null 2>&1
+}
+added 3 || fail "a change that adds 3 tests is refused"
+if added 4; then
+	fail "a change that adds 4 tests passes"
+fi
+
 echo "land-test-test: ok"

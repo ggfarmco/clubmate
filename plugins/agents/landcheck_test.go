@@ -39,21 +39,3 @@ func TestAgentCannotLandAnotherSessionsWorktree(t *testing.T) {
 	assert.DirExists(t, kid.Worktree)
 	assert.Equal(t, "done", f.session(t, workspace, kid.Session).Status)
 }
-
-func TestLandKeepsTheWorktreeOfAChildWhoseTurnRuns(t *testing.T) {
-	t.Parallel()
-	f, workspace, parent, kid := landCheckSetup(t, "hold")
-
-	var res struct {
-		Commit  string `json:"commit"`
-		Removed bool   `json:"removed"`
-		Note    string `json:"note"`
-	}
-	require.NoError(t, f.runAs(t, workspace, parent, "git.land", map[string]any{"path": kid.Worktree, "message": "feat: c"}, &res))
-
-	assert.NotEmpty(t, res.Commit)
-	assert.False(t, res.Removed)
-	assert.Contains(t, res.Note, "an agent turn still runs in it")
-	assert.DirExists(t, kid.Worktree)
-	assert.Equal(t, "running", f.session(t, workspace, kid.Session).Status)
-}

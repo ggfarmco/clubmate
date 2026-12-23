@@ -7,7 +7,7 @@ type ReviewId "rv_ and 8 hex digits, the same for one worktree, base and head": 
 [partial("a running Neovim on screen asks, once ever, whether to import `~/.config/nvim`")]
 module Nvim "Neovim as the editor of a workspace: one per worktree, started only when needed" in plugins {
   code at "plugins/editor-nvim", "plugins/internal/tuihost", "plugins/internal/editorroot"
-  tests at "plugins/editor-nvim/editor_test.go", "plugins/editor-nvim/review_test.go"
+  tests at "plugins/editor-nvim/editor_test.go"
   docs at "docs/nvim-integration.md"
 
   value Phase: not_started | starting | running | exited

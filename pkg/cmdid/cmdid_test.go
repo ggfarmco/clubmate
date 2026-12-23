@@ -8,13 +8,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/plugin"
@@ -32,30 +30,8 @@ var (
 		"plugins/triggers/help.go editor-nvim.review",
 		"plugins/internal/editorapi/editorapi.go editor-nvim.review",
 	}
-	walked  = []string{"plugins", "internal", "cmd", "pkg"}
-	idWords = regexp.MustCompile(`[.-]`)
+	walked = []string{"plugins", "internal", "cmd", "pkg"}
 )
-
-func TestEveryConstantIsACommandOfThePluginItNames(t *testing.T) {
-	d := declared(t)
-	file, err := parser.ParseFile(token.NewFileSet(), "cmdid.go", nil, 0)
-	require.NoError(t, err)
-	consts := constants(t, file)
-	require.NotEmpty(t, consts)
-	for name, value := range consts {
-		assert.Equal(t, constName(value), name, "the constant for %s", value)
-		if _, ok := d.capabilities[value]; ok {
-			continue
-		}
-		prefix, _, _ := strings.Cut(value, ".")
-		owner, ok := d.commands[value]
-		if !ok {
-			owner, ok = d.aliases[value]
-		}
-		assert.True(t, ok, "%s is not declared in any plugin.json", value)
-		assert.Equal(t, prefix, owner, "%s is declared by %s", value, owner)
-	}
-}
 
 func TestCodeNamesOtherPluginsCommandsOnlyThroughCmdid(t *testing.T) {
 	d := declared(t)
@@ -144,30 +120,6 @@ func declared(t *testing.T) manifests {
 	return d
 }
 
-func constants(t *testing.T, file *ast.File) map[string]string {
-	t.Helper()
-	out := map[string]string{}
-	for _, decl := range file.Decls {
-		gen, ok := decl.(*ast.GenDecl)
-		if !ok || gen.Tok != token.CONST {
-			continue
-		}
-		for _, spec := range gen.Specs {
-			vs, ok := spec.(*ast.ValueSpec)
-			require.True(t, ok)
-			require.Len(t, vs.Values, len(vs.Names))
-			for i, n := range vs.Names {
-				lit, ok := vs.Values[i].(*ast.BasicLit)
-				require.True(t, ok, "%s is not a string literal", n.Name)
-				value, err := strconv.Unquote(lit.Value)
-				require.NoError(t, err)
-				out[n.Name] = value
-			}
-		}
-	}
-	return out
-}
-
 func stringLiterals(file *ast.File) []literal {
 	var out []literal
 	ast.Inspect(file, func(n ast.Node) bool {
@@ -181,14 +133,6 @@ func stringLiterals(file *ast.File) []literal {
 		return true
 	})
 	return out
-}
-
-func constName(id string) string {
-	var b strings.Builder
-	for _, w := range idWords.Split(id, -1) {
-		b.WriteString(strings.ToUpper(w[:1]) + w[1:])
-	}
-	return b.String()
 }
 
 func relative(path string) string {

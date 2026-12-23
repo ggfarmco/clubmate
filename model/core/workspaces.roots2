@@ -5,7 +5,7 @@ value FolderKey { workspace: WorkspaceId; path: FolderPath }
 module Workspaces "workspaces, their folders and the worktree each folder shows, in clubmate.db" in core {
   code at "internal/workspace/store.go", "internal/core/service.go", "internal/core/home.go",
     "internal/rpc/methods_core.go"
-  tests at "internal/workspace/store_test.go", "internal/core/service_test.go", "internal/core/home_test.go"
+  tests at "internal/workspace/store_test.go", "internal/core/service_test.go"
   docs at "docs/sdui-protocol.md" section "Bus topics"
 
   value Opened { id: WorkspaceId; created: Flag "`home` leaves it out"; clients: Count }

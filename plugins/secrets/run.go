@@ -31,8 +31,6 @@ import (
 const (
 	runPrefix = "run/"
 
-	agentSessionEnv = "CLUBMATE_AGENT_SESSION"
-
 	defaultRunSeconds = 120
 	maxRunSeconds     = 600
 	runSlack          = 15 * time.Second

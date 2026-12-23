@@ -686,10 +686,6 @@ func retroMessage(c Card, n int) string {
 	return fmt.Sprintf("Nothing to do: the agents updated %d memory %s after card %s", n, notes, cardTitle(c))
 }
 
-func (a *app) transcriptAction(run string) (sdui.Action, string) {
-	return a.transcriptActionFor(run, false)
-}
-
 func (a *app) transcriptActionFor(run string, phone bool) (sdui.Action, string) {
 	link, ok := a.exec.TranscriptLink(run)
 	switch {

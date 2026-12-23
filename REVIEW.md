@@ -17,6 +17,10 @@ What a land review checks in this repo, after the correctness of the change. The
 - What `make lint` finds: copies, colours, locks and state outside their module.
 - Style, naming, wording, and tests you would add.
 
+## Tests
+
+Read each test that the diff adds against [docs/testing.md](docs/testing.md) § Which tests stay. A new test that does not have to stay is a P1, with its file and line: it only helped to write the code, another test shows the same behaviour, or its failure is one that no user would miss. A missing test is never a finding.
+
 ## Blocking questions
 
 A yes to one of these is a P1, with its file and line.

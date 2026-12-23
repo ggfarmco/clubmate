@@ -3,15 +3,12 @@ package testutil
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -29,7 +26,6 @@ import (
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/internal/session"
 	"clubmate/internal/workspace"
-	"clubmate/pkg/contract"
 	"clubmate/pkg/sdui"
 )
 
@@ -189,68 +185,6 @@ func (h *PluginHarness) SlotNode(t *testing.T, workspaceID, slot string, cond fu
 	return sdui.Node{}, false
 }
 
-func (h *PluginHarness) WaitActivities(t *testing.T, workspaceID, plugin string, timeout time.Duration, cond func([]contract.Activity) bool) []contract.Activity {
-	t.Helper()
-	var got []contract.Activity
-	reached := Poll(func() bool {
-		var lists []contract.Activities
-		if h.Client(t).Call(t.Context(), "activities.list", map[string]any{"workspace": workspaceID}, &lists) != nil {
-			return false
-		}
-		got = nil
-		for _, l := range lists {
-			if l.Plugin == plugin {
-				got = l.List
-			}
-		}
-		return cond(got)
-	}, timeout)
-	require.True(t, reached, "activities of %s never matched: %+v", plugin, got)
-	return got
-}
-
-func FindActivity(list []contract.Activity, id string) (contract.Activity, bool) {
-	for _, a := range list {
-		if a.ID == id {
-			return a, true
-		}
-	}
-	return contract.Activity{}, false
-}
-
-func (h *PluginHarness) OpenScreen(t *testing.T, workspaceID, route string, params sdui.Params) *internalsdui.ScreenSub {
-	t.Helper()
-	def, ok := h.Routes.Def(route)
-	require.True(t, ok, "unknown screen %q", route)
-	require.NoError(t, def.CheckParams(params))
-	sub, _ := h.Screens.Open(internalsdui.NewScreenKey(workspaceID, route, params), internalsdui.OpenOpts{
-		Owner: def.Plugin,
-		Env:   sdui.Env{Idiom: "desktop", Width: "regular", Input: "pointer"},
-	})
-	t.Cleanup(sub.Close)
-	return sub
-}
-
-func (h *PluginHarness) WaitScreen(t *testing.T, sub *internalsdui.ScreenSub, cond func(internalsdui.Frame) bool) internalsdui.Frame {
-	t.Helper()
-	deadline := time.After(Timeout(harnessWait))
-	for {
-		select {
-		case <-sub.Ready():
-		case <-deadline:
-			require.FailNow(t, "no screen frame met the condition")
-		}
-		frame, ok := sub.Take()
-		if !ok {
-			continue
-		}
-		sub.Ack(frame.Rev)
-		if cond(frame) {
-			return frame
-		}
-	}
-}
-
 func (h *PluginHarness) Event(t *testing.T, workspaceID, slot, nodeID, action string, value any) {
 	t.Helper()
 	raw, err := json.Marshal(value)
@@ -264,14 +198,6 @@ func (h *PluginHarness) GetSession(t *testing.T, id string) session.Session {
 	s, err := h.Svc.GetSession(t.Context(), id)
 	require.NoError(t, err)
 	return s
-}
-
-func (h *PluginHarness) WaitSessionGone(t *testing.T, id string) {
-	t.Helper()
-	Eventually(t, func() bool {
-		_, err := h.Svc.GetSession(t.Context(), id)
-		return errors.Is(err, session.ErrNotFound)
-	}, harnessWait)
 }
 
 func (h *PluginHarness) reportFailure(t *testing.T) {
@@ -312,30 +238,3 @@ func (b *SyncBuffer) String() string {
 }
 
 func (noopHandler) Handle(context.Context, *jsonrpc2.Conn, *jsonrpc2.Request) {}
-
-func (h *PluginHarness) FailKVDeletes(t *testing.T, plugin, prefix string) (heal func()) {
-	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+h.KVPath+"?_pragma=busy_timeout(5000)")
-	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
-	quote := func(v string) string { return "'" + strings.ReplaceAll(v, "'", "''") + "'" }
-	name := fmt.Sprintf("fail_deletes_%d", time.Now().UnixNano())
-	_, err = db.Exec(fmt.Sprintf(`CREATE TRIGGER %s BEFORE DELETE ON kv WHEN old.plugin = %s AND substr(old.key, 1, %d) = %s BEGIN SELECT RAISE(ABORT, 'delete fault'); END`, name, quote(plugin), len(prefix), quote(prefix)))
-	require.NoError(t, err)
-	return func() {
-		_, err := db.Exec("DROP TRIGGER " + name)
-		require.NoError(t, err)
-	}
-}
-
-func (h *PluginHarness) FailKVReads(t *testing.T, plugin, prefix string) (heal func()) {
-	t.Helper()
-	heal = h.KV.FailReads(plugin, prefix)
-	t.Cleanup(heal)
-	return heal
-}
-
-func (h *PluginHarness) OnKVRead(t *testing.T, plugin, prefix string, fn func() error) {
-	t.Helper()
-	t.Cleanup(h.KV.OnRead(plugin, prefix, fn))
-}

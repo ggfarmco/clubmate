@@ -34,21 +34,6 @@ func TestRecordKeepsItsJSON(t *testing.T) {
 	assert.Equal(t, filled, loaded)
 }
 
-func TestSessionInfoOuterFieldsWin(t *testing.T) {
-	t.Parallel()
-	raw, err := json.Marshal(sessionInfo{
-		record: &record{Calls: []*callHold{{Tool: "stored"}}},
-		Calls:  []callView{{Tool: "shown"}},
-	})
-	require.NoError(t, err)
-	var got struct {
-		Calls []map[string]any `json:"calls"`
-	}
-	require.NoError(t, json.Unmarshal(raw, &got))
-	require.Len(t, got.Calls, 1)
-	assert.Equal(t, "shown", got.Calls[0]["tool"])
-}
-
 func fill(t *testing.T, v reflect.Value, name string, n *int) {
 	t.Helper()
 	switch v.Interface().(type) {

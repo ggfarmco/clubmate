@@ -57,10 +57,6 @@ func (s statusFacts) worst() string {
 	return ""
 }
 
-func tooOld(err error) bool {
-	return errors.Is(err, errOldClient) || errors.Is(err, errOldServer)
-}
-
 func troubleWords(err error, host string) string {
 	if refusal, ok := errors.AsType[*boardwire.Error](err); ok {
 		return askWords(refusal, host)

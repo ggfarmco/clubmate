@@ -69,10 +69,6 @@ type Verdict struct {
 	Ran        string    `json:"ran,omitempty"`
 }
 
-func (a *app) dueRequests(ctx context.Context, ws string, now time.Time, away, limited bool) ([]Request, error) {
-	return a.dueRequestsBy(ctx, ws, now, away, func(Address) bool { return limited }, nil)
-}
-
 func (a *app) dueRequestsBy(ctx context.Context, ws string, now time.Time, away bool, limited func(Address) bool, tips map[string]string) ([]Request, error) {
 	due, err := a.handOver(ctx, ws, now, away, limited, tips)
 	for _, r := range due {

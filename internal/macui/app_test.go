@@ -313,10 +313,6 @@ func (w *window) hasPrefix(prefix string) bool {
 	return w.find(func(e element) bool { return strings.HasPrefix(e.ID, prefix) }) != nil
 }
 
-func (w *window) label(role, label string) *element {
-	return w.find(func(e element) bool { return e.Role == role && e.Label == label })
-}
-
 type sduiNode struct {
 	ID       string         `json:"id"`
 	Type     string         `json:"type"`
@@ -348,21 +344,6 @@ func (n *sduiNode) find(id string) *sduiNode {
 		}
 	}
 	return nil
-}
-
-func (in *instance) settled(id string) {
-	in.t.Helper()
-	var last *rect
-	in.eventually(id+" stops moving", func() bool {
-		e := in.snapshot().main().node(id)
-		if e == nil {
-			last = nil
-			return false
-		}
-		still := last != nil && *last == e.Frame
-		last = &e.Frame
-		return still
-	})
 }
 
 func (in *instance) selected(id string) bool {

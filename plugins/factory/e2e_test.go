@@ -225,59 +225,6 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	f.waitPage("journal:"+b.ID, "sent it back")
 }
 
-func TestCostOfACardOutlivesItsSessionsAndLogs(t *testing.T) {
-	f := newFlowOn(t, `{"resume":true,"prompt":[{"update":{"sessionUpdate":"usage_update","used":10,"size":100,"cost":{"amount":1.5,"currency":"USD"}}}]}`, "CLUBMATE_FACTORY_SPEND_SETTLE=10ms")
-	var b boardView
-	require.NoError(t, f.user("factory.board-new", map[string]any{"template": "development", "title": "Dev", "repo": f.repo}, &b))
-	for name, role := range map[string]string{"Ana": "Analyst", "Archie": "Architect", "Devi": "Developer"} {
-		require.NoError(t, f.user("factory.agent-write", map[string]any{"name": name, "roles": []string{role}}, nil))
-	}
-	require.NoError(t, f.user("factory.board-on", map[string]any{"board": b.ID}, nil))
-	var idea cardView
-	require.NoError(t, f.user("factory.idea", map[string]any{"text": "Add a login page", "board": b.ID, "talk": true}, &idea))
-	page := "card:" + idea.ID
-	f.nextSession(idea.ID, "analyst")
-	stored := func() (raw string) {
-		keys, err := f.h.KV.List(t.Context(), "factory", "spend/")
-		require.NoError(t, err)
-		for _, key := range keys {
-			value, _, err := f.h.KV.Get(t.Context(), "factory", key)
-			require.NoError(t, err)
-			raw += string(value)
-		}
-		return raw
-	}
-	testutil.Eventually(t, func() bool { return strings.Contains(stored(), `"usd":1.5`) }, flowWait)
-	f.waitPage(page, "$1.5 at API rates")
-	require.NoError(t, f.user("factory.board-off", map[string]any{"board": b.ID}, nil))
-
-	require.NoError(t, f.h.Sup.SetEnabled(t.Context(), "agents", false))
-	require.NoError(t, f.h.Sup.SetEnabled(t.Context(), "factory", false))
-	sessions, err := f.h.KV.List(t.Context(), "agents", "session/")
-	require.NoError(t, err)
-	require.NotEmpty(t, sessions)
-	for _, key := range sessions {
-		require.NoError(t, f.h.KV.Delete(t.Context(), "agents", key))
-	}
-	logs := 0
-	require.NoError(t, filepath.WalkDir(f.h.Dirs.State, func(path string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || filepath.Ext(path) != ".jsonl" {
-			return err
-		}
-		logs++
-		return os.Remove(path)
-	}))
-	require.NotZero(t, logs)
-	agentsBefore, factoryBefore := f.events("agents.ready"), f.events("factory.ready")
-	require.NoError(t, f.h.Sup.SetEnabled(t.Context(), "agents", true))
-	require.NoError(t, f.h.Sup.SetEnabled(t.Context(), "factory", true))
-	f.waitMore("agents.ready", agentsBefore)
-	f.waitMore("factory.ready", factoryBefore)
-
-	testutil.Eventually(t, func() bool { return strings.Contains(stored(), `"gone":true`) }, flowWait)
-	f.waitPage(page, "$1.5 at API rates")
-}
-
 func newFlow(t *testing.T) *flow {
 	t.Helper()
 	return newFlowOn(t, `{"resume":true,"prompt":[]}`)

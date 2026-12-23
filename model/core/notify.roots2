@@ -3,7 +3,6 @@
 [partial("a terminal session that is not there is `not_found`, and one of another workspace `invalid`")]
 module Notify "notifications: a post is checked, counted against a budget and published" in core {
   code at "internal/notify/notify.go", "internal/rpc/methods_notify.go"
-  tests at "internal/notify/notify_test.go", "internal/rpc/notify_test.go"
   docs at "docs/notifications.md"
 
   value Budget: plugins | others

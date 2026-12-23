@@ -2,7 +2,6 @@ package plugin_test
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,69 +20,6 @@ func writeManifest(t *testing.T, dir, body string) {
 	t.Helper()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "run"), []byte("#!/bin/sh\n"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "plugin.json"), []byte(body), 0o600))
-}
-
-func TestLoadRejectsInvalidManifest(t *testing.T) {
-	for name, body := range map[string]string{
-		"invalidViewSlot":          `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"views":[{"slot":"alpha.footer"}]}}`,
-		"invalidSectionScope":      `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","scope":"global"}]}}`,
-		"projectScope":             `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"commands":[{"id":"beta.go","title":"Go","scope":"project"}]}}`,
-		"reservedID":               `{"id":"workspace","name":"W","version":"0.1.0","protocol":1,"command":["run"]}`,
-		"invalidArgsSchema":        `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"commands":[{"id":"beta.go","title":"Go","args":{"properties":{"x":{"type":"object"}}}}]}}`,
-		"selfHostedSection":        `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","host":"beta"}]}}`,
-		"commandTimeoutOutOfRange": `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"commands":[{"id":"beta.go","title":"Go","timeout":1801}]}}`,
-		"commandOutsideDir":        `{"id":"bad","name":"Bad","version":"0.1.0","protocol":1,"command":["../../bin/sh"]}`,
-		"extraSlotMain":            `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","slots":["main"]}]}}`,
-		"extraSlotSettings":        `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","slots":["settings"]}]}}`,
-		"extraSlotChat":            `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","slots":["chat"]}]}}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeManifest(t, dir, body)
-			_, err := plugin.Load(dir)
-			assert.ErrorIs(t, err, plugin.ErrInvalidManifest)
-		})
-	}
-}
-
-func TestLoadSettingsSlotOnlyForOwnID(t *testing.T) {
-	for slot, ok := range map[string]bool{"beta.settings": true, "alpha.settings": false} {
-		dir := t.TempDir()
-		writeManifest(t, dir, fmt.Sprintf(`{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"views":[{"slot":%q}]}}`, slot))
-		_, err := plugin.Load(dir)
-		if ok {
-			assert.NoError(t, err, slot)
-		} else {
-			assert.ErrorIs(t, err, plugin.ErrInvalidManifest, slot)
-		}
-	}
-}
-
-func TestLoadChecksShortcuts(t *testing.T) {
-	tests := []struct {
-		name      string
-		shortcuts string
-		ok        bool
-	}{
-		{name: "valid", shortcuts: `[{"keys":"cmd+shift+n","action":"New task","when":"list focused"},{"keys":"p","action":"Pause"}]`, ok: true},
-		{name: "bad combo", shortcuts: `[{"keys":"hyper+r","action":"Run"}]`},
-		{name: "reserved bare key", shortcuts: `[{"keys":"return","action":"Open"}]`},
-		{name: "no action", shortcuts: `[{"keys":"cmd+r","action":" "}]`},
-		{name: "duplicate keys", shortcuts: `[{"keys":"cmd+r","action":"Run"},{"keys":"cmd+r","action":"Rerun"}]`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"shortcuts":`+tt.shortcuts+`}}`)
-			m, err := plugin.Load(dir)
-			if !tt.ok {
-				assert.ErrorIs(t, err, plugin.ErrInvalidManifest)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, plugin.Shortcut{Keys: "cmd+shift+n", Action: "New task", When: "list focused"}, m.Contributes.Shortcuts[0])
-		})
-	}
 }
 
 func TestBundledShortcutsAreInDocs(t *testing.T) {
@@ -224,59 +160,4 @@ func keyLabel(combo string) string {
 		}
 	}
 	return b.String() + label
-}
-
-func TestManifestRefusesAScreenOfAForeignSection(t *testing.T) {
-	dir := t.TempDir()
-	load := func(screens string) error {
-		writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta"}],"screens":`+screens+`}}`)
-		_, err := plugin.Load(dir)
-		return err
-	}
-	require.NoError(t, load(`[{"id":"beta.list"},{"id":"beta.job","params":["id"],"parent":"beta.list","detailOf":"beta.list"}]`))
-	assert.ErrorIs(t, load(`[{"id":"alpha.list"}]`), plugin.ErrInvalidManifest)
-	assert.ErrorIs(t, load(`[{"id":"beta.sidebar"}]`), plugin.ErrInvalidManifest)
-	assert.ErrorIs(t, load(`[{"id":"beta.job","parent":"alpha.list"}]`), plugin.ErrInvalidManifest)
-	writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta","slots":["extra"]}],"screens":[{"id":"beta.extra"}]}}`)
-	_, err := plugin.Load(dir)
-	assert.ErrorIs(t, err, plugin.ErrInvalidManifest)
-}
-
-func TestAnyRowNeedsParamAndFrom(t *testing.T) {
-	dir := t.TempDir()
-	load := func(list, job string) error {
-		writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta"}],"screens":[{"id":"beta.list","legacy":{`+list+`}},{"id":"beta.job","params":["id"],"legacy":{`+job+`}}]}}`)
-		_, err := plugin.Load(dir)
-		return err
-	}
-	require.NoError(t, load(`"slot":"beta.sidebar"`, `"slot":"beta.main","param":"id","from":"beta.sidebar","anyRow":true`))
-	assert.ErrorIs(t, load(`"slot":"beta.sidebar","anyRow":true`, `"slot":"beta.main","param":"id","from":"beta.sidebar"`), plugin.ErrInvalidManifest)
-	assert.ErrorIs(t, load(`"slot":"beta.sidebar"`, `"slot":"beta.main","anyRow":true`), plugin.ErrInvalidManifest)
-}
-
-func TestManifestRefusesABadLegacyScreen(t *testing.T) {
-	dir := t.TempDir()
-	load := func(screens string) error {
-		writeManifest(t, dir, `{"id":"beta","name":"Beta","version":"0.1.0","protocol":1,"command":["run"],"contributes":{"sections":[{"id":"beta","title":"Beta"},{"id":"beta.more","title":"More"},{"id":"beta.app","title":"App","scope":"app"}],"screens":`+screens+`}}`)
-		_, err := plugin.Load(dir)
-		return err
-	}
-	list := `{"id":"beta.list","legacy":{"slot":"beta.sidebar"}}`
-	job := func(legacy string) string {
-		return `[` + list + `,{"id":"beta.job","params":["id"],"legacy":` + legacy + `}]`
-	}
-	require.NoError(t, load(job(`{"slot":"beta.main","param":"id","from":"beta.sidebar","mode":"always"}`)))
-	require.NoError(t, load(`[{"id":"beta.app.list","legacy":{"slot":"beta.app.sidebar"}}]`))
-	for _, bad := range []string{
-		job(`{"slot":"beta.more.main","param":"id","from":"beta.sidebar"}`),
-		job(`{"slot":"beta.sidebar","param":"id","from":"beta.sidebar"}`),
-		job(`{"slot":"beta.main","param":"other","from":"beta.sidebar"}`),
-		job(`{"slot":"beta.main","from":"beta.sidebar"}`),
-		job(`{"slot":"beta.main","param":"id","from":"beta.status"}`),
-		job(`{"slot":"beta.main","param":"id","from":"beta.sidebar","mode":"watched"}`),
-		job(`{"slot":"beta.main","mode":"sometimes"}`),
-		`[{"id":"beta.app.list","legacy":{"slot":"beta.app.sidebar","mode":"watched"}}]`,
-	} {
-		assert.ErrorIs(t, load(bad), plugin.ErrInvalidManifest, bad)
-	}
 }

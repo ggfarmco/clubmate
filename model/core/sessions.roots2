@@ -2,8 +2,7 @@
 [partial("the environment a session starts with, and its folder: the first one unless one is sent")]
 module Sessions "terminal sessions: each has a host process of its own, which outlives the core" in core {
   code at "internal/session", "internal/core/service.go", "internal/rpc/methods_core.go"
-  tests at "internal/session/manager_test.go", "internal/session/io_test.go",
-    "internal/core/events_test.go", "internal/rpc/rpc_test.go"
+  tests at "internal/session/manager_test.go", "internal/rpc/rpc_test.go"
   docs at "docs/sdui-protocol.md" section "RPC methods"
 
   value SessionState: running | exited | lost

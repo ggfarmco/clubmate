@@ -8,7 +8,6 @@ type GroupId "a group of processes: prc_ and 16 hex digits for a root, or the id
 module Processes "which processes belong to which session or registered root, and how they end" in core {
   code at "internal/proc", "internal/core/roots.go", "internal/core/service.go",
     "internal/rpc/methods_process.go"
-  tests at "internal/core/roots_test.go", "internal/proc/tracker_test.go", "internal/rpc/process_test.go"
   docs at "docs/sdui-protocol.md" section "RPC methods"
 
   value Member "a process of a group; it stays in its group when its parent dies" {

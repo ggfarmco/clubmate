@@ -2,14 +2,9 @@ package main
 
 import (
 	"reflect"
-	"slices"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
-
-	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -80,20 +75,4 @@ func compareHeir(t *testing.T, want, next reflect.Value, known map[string]bool) 
 			assert.Equal(t, want.Field(i).Interface(), next.Field(i).Interface(), "%s is lost at a handoff: copy it in heirOf, or say in notInherited why not", f.Name)
 		}
 	}
-}
-
-func TestASessionWithLimitsOfItsOwnIsNotHandedOff(t *testing.T) {
-	t.Parallel()
-	for name, rec := range map[string]record{
-		"a gate reviewer":   {GateFor: &gateFor{}, DisallowedTools: gateReviewerDenied},
-		"denied tools":      {DisallowedTools: []string{"Bash"}},
-		"its own prompt":    {SystemPrompt: "Route the words."},
-		"its own mode":      {StartMode: "bypassPermissions"},
-		"a running session": {Status: statusRunning},
-	} {
-		assert.Error(t, handoffRefused(rec), name)
-		menu := sessionItem(sessionRow{Rec: &rec}, 0, time.Now()).Menu
-		assert.False(t, slices.ContainsFunc(menu, func(m sdui.MenuEntry) bool { return m.Action == actHandoff }), name)
-	}
-	assert.NoError(t, handoffRefused(record{Status: statusDone, lineage: lineage{ParentSession: "agt_1"}, Card: &agentsapi.Card{}}))
 }

@@ -87,31 +87,6 @@ func (l *brokenLink) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	panic(http.ErrAbortHandler)
 }
 
-func (l *brokenLink) hold(method string) (release func()) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	ch := make(chan struct{})
-	l.held[method] = ch
-	return sync.OnceFunc(func() {
-		l.mu.Lock()
-		delete(l.held, method)
-		l.mu.Unlock()
-		close(ch)
-	})
-}
-
-func (l *brokenLink) count(method string) int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	n := 0
-	for _, m := range l.calls {
-		if m == method {
-			n++
-		}
-	}
-	return n
-}
-
 func (k *memKV) copy() *memKV {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -252,12 +227,6 @@ func (e *teamEnv) quiet(fx *fakeExecutor) {
 		require.Empty(e.t, f.Answers)
 		require.Empty(e.t, f.Stops)
 	})
-}
-
-func (f *fakeExecutor) busy() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.Starts)+len(f.Delivers)+len(f.Reopens)+len(f.Lands)+len(f.Answers)+len(f.Stops) > 0
 }
 
 type dyingKV struct {

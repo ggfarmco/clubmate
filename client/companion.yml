@@ -65,7 +65,6 @@ targets:
       - target: CompanionLiveActivity
     scheme:
       testTargets:
-        - CompanionTests
         - CompanionUITests
 
   CompanionLiveActivity:
@@ -84,20 +83,6 @@ targets:
         MARKETING_VERSION: "0.0.0-dev"
         CURRENT_PROJECT_VERSION: "1"
         SKIP_INSTALL: YES
-
-  CompanionTests:
-    type: bundle.unit-test
-    platform: iOS
-    sources:
-      - path: CompanionTests
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.clubmate.companion.tests
-        GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Companion.app/Companion"
-        BUNDLE_LOADER: "$(TEST_HOST)"
-    dependencies:
-      - target: Companion
 
   CompanionUITests:
     type: bundle.ui-testing

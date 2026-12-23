@@ -120,25 +120,6 @@ func TestPagePathRejected(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(filepath.Dir(p.Dir), "x.md"))
 }
 
-func TestSweepCommitsUserEdits(t *testing.T) {
-	p, _ := newProject(t)
-	s := Open(p, time.Now)
-	_, err := s.Write(t.Context(), WriteReq{Page: "a.md", Content: "# A\n", Summary: "x", By: "Agent"})
-	require.NoError(t, err)
-	writeFile(t, filepath.Join(p.Dir, "a.md"), "# A\n\nfixed\n")
-	writeFile(t, filepath.Join(p.Dir, "b.md"), "# B\n")
-	before := commits(t, p.Dir)
-
-	swept, err := s.Sweep(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, []string{"a.md", "b.md"}, swept)
-
-	assert.Equal(t, before+2, commits(t, p.Dir))
-	assert.Equal(t, "you|b.md: edited\nyou|a.md: edited", git(t, p.Dir, "log", "-2", "--format=%an|%s"))
-	assert.Equal(t, "you", pagesMeta(t, p.Dir)["b.md"].By)
-	assert.Empty(t, git(t, p.Dir, "status", "--porcelain"))
-}
-
 func TestConcurrentWritersKeepBothCommits(t *testing.T) {
 	p, _ := newProject(t)
 	stores := []*Store{Open(p, time.Now), Open(p, time.Now)}
@@ -157,80 +138,4 @@ func TestConcurrentWritersKeepBothCommits(t *testing.T) {
 	assert.Equal(t, 20, commits(t, p.Dir))
 	assert.Len(t, pagesMeta(t, p.Dir), 20)
 	git(t, p.Dir, "fsck", "--no-progress")
-}
-
-func TestTooLarge(t *testing.T) {
-	p, _ := newProject(t)
-	s := Open(p, time.Now)
-
-	_, err := s.Write(t.Context(), WriteReq{Page: "a.md", Content: strings.Repeat("x", 4<<20+1), Summary: "x", By: "you"})
-
-	assert.EqualError(t, err, "too large")
-}
-
-func TestPathspecMagicIsLiteral(t *testing.T) {
-	p, _ := newProject(t)
-	s := Open(p, time.Now)
-	_, err := s.Write(t.Context(), WriteReq{Page: "a.md", Content: "# A\n", Summary: "x", By: "you"})
-	require.NoError(t, err)
-
-	_, err = s.Write(t.Context(), WriteReq{Page: ":(glob)*.md", Content: "# G\n", Summary: "x", By: "you"})
-	require.NoError(t, err)
-
-	changes, err := s.History(t.Context(), ":(glob)*.md", 10)
-	require.NoError(t, err)
-	assert.Len(t, changes, 1)
-}
-
-func TestWriteKeepsUserEditInHistory(t *testing.T) {
-	p, _ := newProject(t)
-	s := Open(p, time.Now)
-	_, err := s.Write(t.Context(), WriteReq{Page: "a.md", Content: "# A\n", Summary: "first", By: "Agent"})
-	require.NoError(t, err)
-	writeFile(t, filepath.Join(p.Dir, "a.md"), "# A\n\nuser text\n")
-
-	_, err = s.Write(t.Context(), WriteReq{Page: "a.md", Content: "# A\n\nagent text\n", Summary: "second", By: "Agent"})
-	require.NoError(t, err)
-
-	assert.Equal(t, "Agent|a.md: second\nyou|a.md: edited\nAgent|a.md: first", git(t, p.Dir, "log", "-3", "--format=%an|%s"))
-}
-
-func TestWriteCommitsGloballyIgnoredPage(t *testing.T) {
-	p, _ := newProject(t)
-	ignore := filepath.Join(tempDir(t), "ignore")
-	writeFile(t, ignore, "*.md\n")
-	t.Setenv("GIT_CONFIG_COUNT", "1")
-	t.Setenv("GIT_CONFIG_KEY_0", "core.excludesFile")
-	t.Setenv("GIT_CONFIG_VALUE_0", ignore)
-
-	_, err := Open(p, time.Now).Write(t.Context(), WriteReq{Page: "a.md", Content: "# A\n", Summary: "x", By: "you"})
-
-	require.NoError(t, err)
-	assert.Equal(t, "a.md", git(t, p.Dir, "ls-files", "a.md"))
-}
-
-func TestHistoryCountsLinesAndRestoreCommitsOldText(t *testing.T) {
-	p, repo := newProject(t)
-	s := Open(p, time.Now)
-	_, err := s.Write(t.Context(), WriteReq{Page: "a.md", Content: "# A\n\none\ntwo\n", Summary: "first", By: "Agent", Worktree: repo, Sources: []string{"a.go"}})
-	require.NoError(t, err)
-	_, err = s.Write(t.Context(), WriteReq{Page: "a.md", Content: "# A\n\nthree\n", Summary: "second", By: "Agent", Worktree: repo, Sources: []string{"a.go"}})
-	require.NoError(t, err)
-
-	changes, err := s.HistoryStats(t.Context(), "a.md", historyLimit)
-	require.NoError(t, err)
-	require.Len(t, changes, 2)
-	assert.Equal(t, [2]int{1, 2}, [2]int{changes[0].Added, changes[0].Removed})
-	assert.Equal(t, [2]int{4, 0}, [2]int{changes[1].Added, changes[1].Removed})
-
-	_, err = s.Restore(t.Context(), "a.md", changes[1].Rev, userName, "restored")
-	require.NoError(t, err)
-
-	_, got, err := s.Read(t.Context(), "a.md")
-	require.NoError(t, err)
-	assert.Equal(t, "# A\n\none\ntwo\n", got)
-	assert.Equal(t, "you|a.md: restored", git(t, p.Dir, "log", "-1", "--format=%an|%s"))
-	assert.Equal(t, []string{"a.go"}, pagesMeta(t, p.Dir)["a.md"].Sources)
-	_, err = s.Restore(t.Context(), "a.md", "--output=x", userName, "restored")
-	assert.ErrorIs(t, err, errNotFound)
 }

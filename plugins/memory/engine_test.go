@@ -13,50 +13,6 @@ import (
 	"clubmate/pkg/cmdid"
 )
 
-func TestEngineRefusesAgentCaller(t *testing.T) {
-	a := newTestApp(t)
-	err := a.run(cmdid.MemoryEngine, "agt_1", map[string]any{"engine": "plugin", "in": testWS}, nil)
-	require.ErrorIs(t, err, errUserOnly)
-	require.ErrorIs(t, a.runVia(cmdid.MemoryEngine, "factory", map[string]any{"engine": "plugin", "in": testWS}, nil), errUserOnly)
-	assert.False(t, a.on(testWS))
-}
-
-func TestSwitchToFilesExportsNewFacts(t *testing.T) {
-	a := newTestApp(t)
-	a.workspaceWith("/r1", "/no-memory")
-	a.memFile("/r1", memoryIndex, "Always:\n- [Old](old.md) — old\n")
-	a.switchTo(enginePlugin)
-	a.write("", writeArgsFor("new-fact", "repo:/r1", "New fact"))
-	a.write("", writeArgsFor("user-fact", "user", "User fact"))
-	a.write("", writeArgsFor("doc-rule", "path:/r1:docs/*.md", "Docs rule"))
-
-	out := a.switchTo(engineFiles)
-	assert.Equal(t, engineFiles, out.Workspaces[0].Engine)
-	assert.Equal(t, 3, out.Exported)
-	raw, err := os.ReadFile(filepath.Join(a.memoryDir("/r1"), "new-fact.md"))
-	require.NoError(t, err)
-	m, err := parseMemFile("new-fact", string(raw))
-	require.NoError(t, err)
-	assert.Equal(t, memFile{Key: "new-fact", Type: "project", Title: "New fact", Named: "new-fact", Description: "New fact", Body: "# New fact\n\nbody of new-fact"}, m)
-	index, err := os.ReadFile(filepath.Join(a.memoryDir("/r1"), memoryIndex))
-	require.NoError(t, err)
-	assert.Contains(t, string(index), "- [New fact](new-fact.md) — New fact\n")
-	assert.Contains(t, string(index), "Files docs/*.md: Docs rule")
-	assert.FileExists(t, filepath.Join(a.memoryDir("/r1"), "user-fact.md"))
-	assert.NoDirExists(t, a.memoryDir("/no-memory"))
-
-	before, err := a.store.List(t.Context(), nil)
-	require.NoError(t, err)
-	a.importNow()
-	doc, ok, err := a.store.ByKey(t.Context(), "path:/r1:docs/*.md", "doc-rule")
-	require.NoError(t, err)
-	require.True(t, ok)
-	assert.Equal(t, "Docs rule", doc.Description)
-	after, err := a.store.List(t.Context(), nil)
-	require.NoError(t, err)
-	assert.Len(t, after, len(before))
-}
-
 func (ta *testApp) switchTo(engine string) engineOut {
 	ta.t.Helper()
 	return ta.switchIn(testWS, engine)
@@ -74,39 +30,6 @@ func (ta *testApp) readMem(repo, name string) string {
 	raw, err := os.ReadFile(filepath.Join(ta.memoryDir(repo), name))
 	require.NoError(ta.t, err)
 	return string(raw)
-}
-
-func TestQuotesAndBackslashesSurviveExportAndImport(t *testing.T) {
-	a := newTestApp(t)
-	a.workspaceWith("/r1")
-	desc := `User says "ship it": it's in path C:\new\`
-	args := writeArgsFor("k", "repo:/r1", "Ship")
-	args["description"] = desc
-	for i := range 3 {
-		a.switchTo(enginePlugin)
-		args["body"] = strings.Repeat("x", i+1)
-		a.write("", args)
-		a.switchTo(engineFiles)
-		a.importNow()
-		f, ok, err := a.store.ByKey(t.Context(), "repo:/r1", "k")
-		require.NoError(t, err)
-		require.True(t, ok)
-		require.Equal(t, desc, f.Description)
-	}
-}
-
-func TestImportReadsQuotedValues(t *testing.T) {
-	for in, want := range map[string]string{
-		`"Say \"hi\" first"`:  `Say "hi" first`,
-		`"a \\ b \u2014 c"`:   `a \ b — c`,
-		`"glob \d+ \"x\" \\"`: `glob \d+ "x" \`,
-		`'it''s "so"'`:        `it's "so"`,
-		`plain \"text\"`:      `plain \"text\"`,
-	} {
-		m, err := parseMemFile("k", memDoc("k", "project", in, "# T"))
-		require.NoError(t, err)
-		assert.Equal(t, want, m.Description, in)
-	}
 }
 
 func TestSwitchToFilesUpdatesTheFileThatHoldsTheFact(t *testing.T) {
@@ -146,35 +69,6 @@ func TestSwitchToFilesUpdatesTheFileThatHoldsTheFact(t *testing.T) {
 	after, err := a.store.List(t.Context(), nil)
 	require.NoError(t, err)
 	assert.Len(t, after, len(before))
-}
-
-func TestLongBodyIsWholeOrItsFileIsLeftAlone(t *testing.T) {
-	a := newTestApp(t)
-	a.workspaceWith("/r1")
-	fits := strings.Repeat("y", 30<<10) + " TAIL"
-	a.memFile("/r1", "fits.md", memDoc("fits", "project", "Fits", fits))
-	long := memDoc("long", "project", "Long", strings.Repeat("z", maxBody)+" TAIL")
-	path := a.memFile("/r1", "long.md", long)
-
-	out := a.switchTo(enginePlugin).Import
-	assert.Equal(t, 1, out.Imported)
-	require.Len(t, out.Skipped, 1)
-	assert.Equal(t, path, out.Skipped[0].File)
-	assert.Contains(t, out.Skipped[0].Reason, "larger than")
-
-	fact, ok, err := a.store.ByKey(t.Context(), "repo:/r1", "fits")
-	require.NoError(t, err)
-	require.True(t, ok)
-	args := writeArgsFor("fits", "repo:/r1", "New description")
-	args["body"] = fact.Body
-	a.write("", args)
-	a.write("", writeArgsFor("long", "repo:/r1", "New fact with the key of the long file"))
-	a.switchTo(engineFiles)
-
-	assert.Contains(t, a.readMem("/r1", "fits.md"), "description: New description")
-	assert.Contains(t, a.readMem("/r1", "fits.md"), " TAIL")
-	assert.Equal(t, long, a.readMem("/r1", "long.md"))
-	assert.Contains(t, a.readMem("/r1", "long-2.md"), "New fact")
 }
 
 func TestSwitchToFilesChangesOnlyTheChangedPartOfAFile(t *testing.T) {

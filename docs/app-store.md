@@ -74,7 +74,7 @@ Required: one iPhone set and one iPad 13-inch set (the app supports iPad). On Ap
 
 The five shots of each set are in `scripts/companion-release/screenshots/` (`iphone/` 1206 × 2622 portrait, `ipad/` 2752 × 2064 landscape): agents list with a session that needs you, a transcript with a permission request, backlog, a doc, Mac details. They are made in the simulator from the demo mode by `AppStoreShotsUITests`, not by hand, without the demo banner (the Debug launch argument `-storeShots` hides it); `scripts/companion-release/screenshots/README.md` has the command that makes them again. `make companion-store ASC_CMD=apply` uploads them; a size that is no App Store size stops the tool before it writes. "Claude" is not visible in them (guideline 5.2).
 
-In the demo, documents load nothing from the network: an HTML artifact gets a local-only content security policy when `\.demoMode` is true (`ArtifactScheme.localPolicy`), and a markdown doc always has `img-src data:` and no remote script or connection in its page template (tests `testLocalArtifactRefusesRemoteLoads`, `testMarkdownDocumentCannotLoadRemoteImagesScriptsOrConnections`).
+In the demo, documents load nothing from the network: an HTML artifact gets a local-only content security policy when `\.demoMode` is true (`ArtifactScheme.localPolicy`), and a markdown doc always has `img-src data:` and no remote script or connection in its page template.
 
 ## Metadata
 

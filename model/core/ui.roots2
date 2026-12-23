@@ -9,8 +9,7 @@ type SlotName "<section>.sidebar, .main, .status, .chat or a name the section de
 module Ui "what plugins show, who watches it, what the user does there, what a window remembers" in core {
   code at "internal/sdui", "internal/rpc/methods_ui.go", "internal/rpc/methods_uistate.go",
     "internal/rpc/presence.go", "internal/rpc/offer.go", "internal/workspace/uistate.go"
-  tests at "internal/sdui/store_test.go", "internal/rpc/ui_views_test.go",
-    "internal/rpc/ui_focus_test.go", "internal/rpc/uistate_test.go"
+  tests at "internal/sdui/store_test.go", "internal/rpc/ui_views_test.go"
   docs at "docs/sdui-protocol.md" section "Slots"
 
   value SlotKey { workspace: WorkspaceId?; slot: SlotName }

@@ -912,14 +912,6 @@ func logLine(line string) {
 	sink(line)
 }
 
-func setLogSink(sink func(string)) func(string) {
-	logMu.Lock()
-	defer logMu.Unlock()
-	prev := logSink
-	logSink = sink
-	return prev
-}
-
 func logValue(v string) string {
 	if v == "" {
 		return "-"

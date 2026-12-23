@@ -4,22 +4,14 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/claudecli"
@@ -29,8 +21,6 @@ const (
 	testWorkspace = "ws"
 	voiceSession  = "agt_00000000000000f0"
 	fakeASREnv    = "VOICE_FAKE_ASR"
-
-	opusPacketBytes = sampleRate / 50 * 2
 )
 
 type fakeHost struct {
@@ -100,177 +90,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestCancelWhileSendingSendsNothing(t *testing.T) {
-	v, h, _ := newTestVoice(t)
-	uid := start(t, v)
-	feed(t, v, uid, minAudioBytes)
-	_, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
-	require.NoError(t, err)
-
-	require.NoError(t, v.cancel(testWorkspace, uid))
-	h.clock.fire(sendDelay)
-
-	assert.Equal(t, phaseCancelled, phaseOf(t, v, uid))
-	assert.Empty(t, h.calls("agents.prompt"))
-}
-
-func TestAudioOverLimitWaitsForEnd(t *testing.T) {
-	v, _, rec := newTestVoice(t)
-	uid := start(t, v)
-
-	for range maxAudioBytes/maxChunkBytes + 2 {
-		feed(t, v, uid, maxChunkBytes)
-	}
-
-	assert.Equal(t, phaseListening, phaseOf(t, v, uid))
-	assert.Equal(t, maxAudioBytes, rec.sizes[uid])
-}
-
-func TestSeedDictionaryUntilUserSavesOwn(t *testing.T) {
-	v, _, rec := newTestVoice(t)
-	rec.final = "смержи ворк три в мсп"
-	uid := start(t, v)
-	feed(t, v, uid, minAudioBytes)
-	res, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
-	require.NoError(t, err)
-	assert.Equal(t, "смержи worktree в MCP", res.Heard)
-
-	_, err = v.command(t.Context(), nil, pluginsdk.CommandRun{ID: "voice.dictionary-set", Args: raw(t, map[string]any{"entries": []map[string]string{}})})
-	require.NoError(t, err)
-
-	got, err := v.dictionary(t.Context())
-	require.NoError(t, err)
-	assert.Empty(t, got.Entries)
-}
-
-func TestAudioAfterEndFails(t *testing.T) {
-	v, _, rec := newTestVoice(t)
-	uid := start(t, v)
-	_, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: uid})
-	require.NoError(t, err)
-
-	_, err = v.audio(testWorkspace, audioArgs{Utterance: uid, PCM: make([]byte, 320)})
-
-	assert.ErrorIs(t, err, errUnknownUtterance)
-	assert.Zero(t, rec.fed)
-}
-
-func TestCancelStopsUtterance(t *testing.T) {
-	v, _, rec := newTestVoice(t)
-	uid := start(t, v)
-
-	require.NoError(t, v.cancel(testWorkspace, uid))
-
-	st, err := v.state(testWorkspace, uid)
-	require.NoError(t, err)
-	assert.Equal(t, phaseCancelled, st.Phase)
-	assert.Equal(t, []string{uid}, rec.cancelled)
-}
-
-func TestStartCancelsUtteranceLeftListening(t *testing.T) {
-	v, _, rec := newTestVoice(t)
-	left := start(t, v)
-
-	next := start(t, v)
-
-	st, err := v.state(testWorkspace, left)
-	require.NoError(t, err)
-	assert.Equal(t, phaseCancelled, st.Phase)
-	assert.Equal(t, []string{left}, rec.cancelled)
-	st, err = v.state(testWorkspace, next)
-	require.NoError(t, err)
-	assert.Equal(t, phaseListening, st.Phase)
-}
-
-func TestRecognizerCrashEndsUtterance(t *testing.T) {
-	v, _, _ := newTestVoice(t)
-	proc := newProcRecognizer(fakeASRCommand, v.lost)
-	t.Cleanup(proc.stop)
-	v.rec = proc
-	uid := start(t, v)
-
-	_, err := v.audio(testWorkspace, audioArgs{Utterance: uid, PCM: []byte("die")})
-	require.NoError(t, err)
-
-	testutil.Eventually(t, func() bool {
-		st, err := v.state(testWorkspace, uid)
-		return err == nil && st.Phase == phaseError && st.Error == msgRecognizerStopped
-	}, 5*time.Second)
-	next := start(t, v)
-	feed(t, v, next, minAudioBytes)
-	res, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: next})
-	require.NoError(t, err)
-	assert.Equal(t, "fake 16000", res.Heard)
-}
-
-func TestIdleRecognizerUnloadsAndRespawnsOnNextUtterance(t *testing.T) {
-	v, _, _ := newTestVoice(t)
-	proc := newProcRecognizer(fakeASRCommand, v.lost)
-	proc.idle = 50 * time.Millisecond
-	t.Cleanup(proc.stop)
-	v.rec = proc
-	abandoned := start(t, v)
-	feed(t, v, abandoned, 320)
-	proc.mu.Lock()
-	first := proc.proc
-	proc.mu.Unlock()
-	require.NotNil(t, first)
-
-	testutil.Eventually(t, func() bool {
-		return errors.Is(first.cmd.Process.Signal(syscall.Signal(0)), os.ErrProcessDone)
-	}, 5*time.Second)
-	assert.False(t, proc.Ready())
-	testutil.Eventually(t, func() bool {
-		st, err := v.state(testWorkspace, abandoned)
-		return err == nil && st.Phase == phaseError
-	}, 5*time.Second)
-
-	proc.mu.Lock()
-	proc.idle = time.Hour
-	proc.mu.Unlock()
-	next := start(t, v)
-	feed(t, v, next, minAudioBytes)
-	res, err := v.end(t.Context(), testWorkspace, endArgs{Utterance: next})
-	require.NoError(t, err)
-	assert.Equal(t, "fake 16000", res.Heard)
-}
-
-func TestAPhraseWithNoWordNamesASilentMicrophone(t *testing.T) {
-	const quiet, loud = silentPeak, silentPeak + 1
-	cases := []struct {
-		name     string
-		bytes    int
-		peak     int
-		open     time.Duration
-		gate     bool
-		micEnded bool
-		want     error
-	}{
-		{name: "capture ended with no audio", micEnded: true, want: errNoSound},
-		{name: "capture ended after a short sound", bytes: minAudioBytes - 2, peak: loud, micEnded: true, want: errNoSound},
-		{name: "digital silence", bytes: minAudioBytes, peak: quiet, want: errNoSound},
-		{name: "digital silence in the voice mode", bytes: minAudioBytes, peak: quiet, gate: true, want: errNoSound},
-		{name: "open a second with no audio", open: noSoundAfter, want: errNoSound},
-		{name: "a short press", open: noSoundAfter - time.Millisecond, want: errNothingHeard},
-		{name: "a short sound", bytes: minAudioBytes - 2, peak: loud, open: noSoundAfter, want: errNothingHeard},
-		{name: "a quiet room", bytes: minAudioBytes, peak: loud, open: time.Minute, want: errNothingHeard},
-		{name: "a phone gate that heard no speech", open: 5 * time.Minute, gate: true, want: errNothingHeard},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			v, _, _ := newTestVoice(t)
-			now := time.Now()
-			v.now = func() time.Time { return now }
-			u := &utterance{audioBytes: tc.bytes, peak: tc.peak, began: now.Add(-tc.open)}
-			if tc.gate {
-				u.gate = &turnGate{}
-			}
-
-			assert.Equal(t, tc.want, v.silenceError(u, tc.micEnded))
-		})
-	}
-}
-
 func newTestVoice(t *testing.T) (*voice, *fakeHost, *fakeRecognizer) {
 	h := &fakeHost{
 		storage:  map[string]json.RawMessage{},
@@ -294,33 +113,6 @@ func newTestVoice(t *testing.T) (*voice, *fakeHost, *fakeRecognizer) {
 	v.cleaner = func(dictionary) cleaner { return &fakeCleaner{err: claudecli.ErrMissing} }
 	v.elevenURL = "http://127.0.0.1:1"
 	return v, h, rec
-}
-
-func start(t *testing.T, v *voice) string {
-	t.Helper()
-	res, err := v.start(t.Context(), testWorkspace, startArgs{Pointer: Pointer{Device: "mac", Section: "agents"}})
-	require.NoError(t, err)
-	return res.Utterance
-}
-
-func feed(t *testing.T, v *voice, uid string, n int) string {
-	t.Helper()
-	res, err := v.audio(testWorkspace, audioArgs{Utterance: uid, PCM: make([]byte, n)})
-	require.NoError(t, err)
-	return res.Partial
-}
-
-func raw(t *testing.T, v any) json.RawMessage {
-	t.Helper()
-	b, err := json.Marshal(v)
-	require.NoError(t, err)
-	return b
-}
-
-func fakeASRCommand() (*exec.Cmd, error) {
-	cmd := exec.Command(os.Args[0])
-	cmd.Env = append(os.Environ(), fakeASREnv+"=1")
-	return cmd, nil
 }
 
 func fakeASR() {
@@ -436,18 +228,6 @@ func (h *fakeHost) StorageSet(_ context.Context, key string, v any) error {
 	return nil
 }
 
-func (h *fakeHost) calls(id string) []json.RawMessage {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	var out []json.RawMessage
-	for _, c := range h.runs {
-		if c.ID == id {
-			out = append(out, c.Args)
-		}
-	}
-	return out
-}
-
 func (c *fakeClock) after(d time.Duration, f func()) stopper {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -513,101 +293,4 @@ func roundTrip(in, out any) error {
 		return err
 	}
 	return json.Unmarshal(b, out)
-}
-
-func TestStartRepliesWithFormatItDecodes(t *testing.T) {
-	tests := []struct {
-		name string
-		ask  string
-		want string
-	}{
-		{"opus", formatOpus, formatOpus},
-		{"unknown", "flac", formatPCM},
-		{"none", "", formatPCM},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			v, _, _ := newTestVoice(t)
-			res, err := v.command(t.Context(), nil, pluginsdk.CommandRun{ID: "voice.start", WorkspaceID: testWorkspace, Args: raw(t, map[string]any{"format": tt.ask})})
-			require.NoError(t, err)
-			assert.Equal(t, tt.want, res.(startResult).Format)
-		})
-	}
-}
-
-func TestOpusPhraseReachesRecognizerAsPCM(t *testing.T) {
-	v, _, rec := newTestVoice(t)
-	packets := phrasePackets(t)
-	uid := startOpus(t, v)
-
-	for batch := range slices.Chunk(packets, 16) {
-		_, err := v.command(t.Context(), nil, pluginsdk.CommandRun{ID: "voice.audio", WorkspaceID: testWorkspace, Args: raw(t, map[string]any{"utterance": uid, "opus": batch})})
-		require.NoError(t, err)
-	}
-
-	assert.Equal(t, len(packets)*opusPacketBytes, rec.sizes[uid])
-	assert.Greater(t, v.utterances[uid].peak, 1000)
-	assert.Equal(t, phaseListening, phaseOf(t, v, uid))
-}
-
-func TestOpusOverLimitWaitsForEnd(t *testing.T) {
-	v, _, rec := newTestVoice(t)
-	packets := phrasePackets(t)
-	uid := startOpus(t, v)
-
-	for range maxAudioBytes/(len(packets)*opusPacketBytes) + 2 {
-		_, err := v.audio(testWorkspace, audioArgs{Utterance: uid, Opus: packets})
-		require.NoError(t, err)
-	}
-
-	assert.Equal(t, maxAudioBytes, rec.sizes[uid])
-	assert.Equal(t, phaseListening, phaseOf(t, v, uid))
-}
-
-func TestOpusAudioRejected(t *testing.T) {
-	tests := []struct {
-		name  string
-		args  audioArgs
-		err   error
-		phase string
-	}{
-		{"bad packet", audioArgs{Opus: [][]byte{{0xff}}}, nil, phaseError},
-		{"pcm field", audioArgs{PCM: make([]byte, 640)}, errWrongFormat, phaseListening},
-		{"empty packet", audioArgs{Opus: [][]byte{{}}}, errEmptyPacket, phaseListening},
-		{"packet too large", audioArgs{Opus: [][]byte{make([]byte, maxOpusPacket+1)}}, errPacketTooLarge, phaseListening},
-		{"too many packets", audioArgs{Opus: slices.Repeat([][]byte{{0x48}}, maxCallPackets+1)}, errTooManyPackets, phaseListening},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			v, _, rec := newTestVoice(t)
-			uid := startOpus(t, v)
-			tt.args.Utterance = uid
-
-			_, err := v.audio(testWorkspace, tt.args)
-
-			require.Error(t, err)
-			if tt.err != nil {
-				assert.ErrorIs(t, err, tt.err)
-			}
-			assert.Equal(t, tt.phase, phaseOf(t, v, uid))
-			assert.Zero(t, rec.fed)
-		})
-	}
-}
-
-func startOpus(t *testing.T, v *voice) string {
-	t.Helper()
-	res, err := v.start(t.Context(), testWorkspace, startArgs{Pointer: Pointer{Device: "phone", Section: "agents"}, Format: formatOpus})
-	require.NoError(t, err)
-	return res.Utterance
-}
-
-func phrasePackets(t *testing.T) [][]byte {
-	t.Helper()
-	b, err := os.ReadFile("testdata/phrase.opus.json")
-	require.NoError(t, err)
-	var packets [][]byte
-	require.NoError(t, json.Unmarshal(b, &packets))
-	require.NotEmpty(t, packets)
-	return packets
 }

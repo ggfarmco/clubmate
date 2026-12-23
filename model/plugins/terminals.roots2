@@ -4,7 +4,7 @@
 [partial("the activities and the `terminals.instances` topic that the app's lists are drawn from")]
 module Terminals "the terminals the user opens in a workspace, each with an id that lasts" in plugins {
   code at "plugins/terminals"
-  tests at "plugins/terminals/terminals_test.go", "plugins/terminals/offer_test.go"
+  tests at "plugins/terminals/terminals_test.go"
   docs at "docs/sdui-protocol.md"
 
   value Created { session: TerminalId; id: TerminalId; offered: Flag "an agent got a card for it" }

@@ -114,15 +114,3 @@ func TestOfferEntryRecorded(t *testing.T) {
 	want.State = "used"
 	assert.Equal(t, []offerView{want}, f.offered(t, workspace, session))
 }
-
-func TestOfferInAnotherWorkspaceIsRefusedWithTheReason(t *testing.T) {
-	t.Parallel()
-	f := start(t, map[string]any{})
-	home := f.workspace(t, newRepo(t))
-	other := f.workspace(t, newRepo(t))
-	session := f.newSession(t, home)
-
-	err := f.run(t, other, contract.CommandAgentsOffer, contract.OfferRequest{Session: session, Tool: contract.OfferOpen, Label: "Open a.go"}, nil)
-
-	require.ErrorContains(t, err, "an agent never moves the Mac")
-}

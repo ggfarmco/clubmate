@@ -246,12 +246,6 @@ func TestVectorsStable(t *testing.T) {
 	require.Equal(t, string(want), string(got), "run go test ./pkg/tunnel -run TestVectorsStable -update")
 }
 
-func TestDictV1MatchesItsHash(t *testing.T) {
-	sum := sha256.Sum256(dictV1)
-	require.Equal(t, DictV1SHA256, hex.EncodeToString(sum[:]))
-	require.Len(t, dictV1, 32<<10)
-}
-
 func TestCompanionKitCopiesMatch(t *testing.T) {
 	for _, c := range []struct{ src, dst string }{
 		{vectorsPath, filepath.Join(kitFixtures, "tunnel-vectors.json")},

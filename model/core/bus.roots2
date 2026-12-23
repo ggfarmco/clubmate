@@ -13,7 +13,7 @@ type Seq "the number of an event in the log; the first is 1" {
 [partial("bus.head: the seq of the newest and of the oldest event that is kept")]
 module Bus "the durable event log in bus.db: who may publish, cursors and live subscriptions" in core {
   code at "internal/bus", "internal/rpc/methods_bus.go", "internal/rpc/subscriptions.go"
-  tests at "internal/bus/bus_test.go", "internal/bus/topic_test.go", "internal/rpc/bus_test.go"
+  tests at "internal/bus/bus_test.go", "internal/rpc/bus_test.go"
   docs at "docs/sdui-protocol.md" section "Bus topics"
 
   value CursorKey { plugin: PluginId?; consumer: Consumer }

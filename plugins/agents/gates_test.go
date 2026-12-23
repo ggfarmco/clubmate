@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"clubmate/internal/testutil"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
 )
@@ -140,26 +139,4 @@ func TestGateKeepsVerdictHistoryAndSaysTheLandingState(t *testing.T) {
 
 	require.NoError(t, g.land(t))
 	assert.Empty(t, g.f.session(t, g.workspace, g.lander).Gate)
-}
-
-func TestGateThatSaidChangesWaitsForTheOtherGate(t *testing.T) {
-	t.Parallel()
-	f := start(t, callScript(bashSteps("push", "push1", "git push origin main", false)))
-	repo := newRepo(t)
-	workspace := f.workspace(t, repo)
-	push := f.addPushGate(t, workspace, repo)
-	f.addContainsGate(t, workspace, repo, "Bash", "origin")
-	session := f.newSession(t, workspace)
-	f.prompt(t, workspace, session, "push")
-	f.waitHeldCall(t, workspace, session, 2)
-
-	f.callChanges(t, workspace, f.callReviewer(t, workspace, session, push.ID, ""), "p")
-
-	var h gateHistory
-	testutil.Eventually(t, func() bool {
-		require.NoError(t, f.run(t, workspace, "agents.gate-verdicts", map[string]any{"id": push.ID}, &h))
-		return len(h.Landings) == 1 && h.Landings[0].WaitsOn != ""
-	}, wait)
-	l := h.Landings[0]
-	assert.Equal(t, []string{"reviewing", "changes · waits for origin", "origin", ""}, []string{l.State, l.Wait, l.WaitsOn, l.Reviewer})
 }

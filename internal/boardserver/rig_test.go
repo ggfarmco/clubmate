@@ -64,8 +64,6 @@ func (r *rig) stop() {
 	r.web.Close()
 }
 
-func (r *rig) wait(d time.Duration) { r.later.Add(int64(d)) }
-
 func (r *rig) send(ctx context.Context, verb, path, token string, body io.Reader) *http.Response {
 	req, err := http.NewRequestWithContext(ctx, verb, r.web.URL+path, body)
 	require.NoError(r.t, err)
@@ -270,17 +268,4 @@ func codeOf(failed *boardwire.Error) string {
 		return ""
 	}
 	return failed.Code
-}
-
-func texts(t *testing.T, out boardwire.ChangesReply) []string {
-	var list []string
-	for _, rec := range out.Put {
-		require.NoError(t, rec.Check())
-		body, err := rec.Decode()
-		require.NoError(t, err)
-		if e, ok := body.(boardwire.Entry); ok {
-			list = append(list, e.Text)
-		}
-	}
-	return list
 }

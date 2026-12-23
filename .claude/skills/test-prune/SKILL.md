@@ -5,9 +5,9 @@ description: Use when asked which Clubmate tests are unneeded, redundant, slow o
 
 # Test prune
 
-A test earns its place when it names a failure that a user would suffer and that no cheaper test shows. Coverage, test count and "it never failed" are signals. They never prove that a test is unneeded.
+The rule is in `docs/testing.md` § Which tests stay (the user, 22 Dec 2026): tests are scaffolding, deleted before the landing, and a test stays only when it pins a behaviour that a user would miss or caught a real break. That section wins over a line below that keeps more.
 
-The audit only reports. It deletes nothing. Deletion is a later change that the user approves, one commit whose message names the last sha that still holds the removed tests, so a test can come back when a bug gets past the suite (`git grep -n <symbol> <sha> -- '*_test.go'`).
+The default for a test with no catch and no Keep rule is: delete. The deletion is one commit whose message names the last sha that still holds the removed tests, so a test can come back when a bug gets past the suite (`git grep -n <symbol> <sha> -- '*_test.go'`).
 
 The whole-repo audit of 11 Dec 2026 is in clubmate-notes `research/test-prune/` (one report per part, `triggers.md` is a short model). Read the part you touch before you audit it again. The cleanup of 11 Dec removed the tests its strict recount (`<part>-strict.tsv`) marked cut; `46887846c` is the last commit that holds them.
 
@@ -57,7 +57,7 @@ A move adds a test: the old test goes only after the new one turns red on the sa
 
 ## Keep: the failure matters
 
-- Lost or replayed work: plugin state that survives a plugin and a core restart (`CLAUDE.md` requires one such test). This wins over a `test-followed` history.
+- Lost or replayed work: plugin state that survives a plugin and a core restart (one test for each piece of state, not one for each command). This wins over a `test-followed` history.
 - Compatibility with peers that ship apart: a phone on an App Store build (`make store-contract`, `docs/remote.md` § Compatibility with store builds), the relay, a session host that outlives an app update, files an older build wrote. A decode test counts only when Go writes or checks its fixture, or the fixture is a stored older shape. Event-stream frames to the phone stay until fixtures cover them.
 - A user-only check that refuses a call from an agent session, and any other crossed security boundary. A refusal that depends on the caller route (cm, a plugin relay, `via: remote`) stays in the harness, because only the core sets the caller.
 - A security table where each row is a different bypass (URL guards, parsers of agent or network input, archive checks, abuse limits and slow readers on a public endpoint): keep every row.
@@ -104,7 +104,7 @@ A move adds a test: the old test goes only after the new one turns red on the sa
 | "The coverage candidates are the list." | On `plugins/triggers` the 8 lowest-coverage tests gave 3 cuts; reading all 33 gave 11 cuts, 5 trims and 5 merges or moves. |
 | "No test went red, so the candidate is redundant." | The mutation may not build, may be off the path, or the code may be dead. Check the build and the path first. |
 | "The other file keeps a copy of this test." | Readers of two files each cut "because the other keeps it". Check that the cover is kept. |
-| "It never failed, so it is useless." | Most guards never fire. Judge the failure it names. |
+| "It failed often, so it is useful." | On 22 Dec 2026, 1,249 tests had failed at least once in a month of logs and 52 of them had caught a real break. The rest were load, test-first work, mutation checks, broken manifests and intended changes. `failures.py` sees only Bash runs with an `Edit` between them: it misses `git_test`, saved outputs and edits by a script, so read the episode before you count it. |
 | "It is the only test that catches this mutation, so keep it." | `TestNoTriggersShowGhostFlow` (cut 11 Dec) was the only guard of the empty-page ghost flag, but that is a look, not a failure a user suffers. The rules decide. |
 | "It is flaky, so run it again until it passes." | The user ruled on 21 Dec 2026: a test that passes and fails on the same code is deleted, not rerun (`docs/git.md` § git.test). Read the failure first: when the product is at fault, fix the product and keep the test. The commit names the last sha that holds a deleted test, and what stays unguarded goes to the backlog. |
 | "`alone_s` is what the cut saves." | A test run alone pays the plugin build; in the package run it costs 3–10× less. Use `seconds`. |

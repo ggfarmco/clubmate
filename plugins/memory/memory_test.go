@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -155,12 +154,6 @@ func (f *fakeHost) ListWorkspaces(context.Context) ([]pluginsdk.Workspace, error
 	return slices.Clone(f.workspaces), f.listErr
 }
 
-func (f *fakeHost) setHandle(handle func(id, ws string, args any) (any, error)) {
-	f.mu.Lock()
-	f.handle = handle
-	f.mu.Unlock()
-}
-
 func (f *fakeHost) setWorktree(session, wt string) {
 	f.setSession(testWS, session, wt)
 }
@@ -175,18 +168,6 @@ func (f *fakeHost) setWorkspaces(err error, list ...pluginsdk.Workspace) {
 	f.mu.Lock()
 	f.workspaces, f.listErr = list, err
 	f.mu.Unlock()
-}
-
-func (f *fakeHost) commandCalls(id string) int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	n := 0
-	for _, c := range f.calls {
-		if c == id {
-			n++
-		}
-	}
-	return n
 }
 
 type testApp struct {
@@ -216,19 +197,8 @@ func startTestApp(t *testing.T, h *fakeHost, path string) *testApp {
 	return &testApp{app: a, h: h, path: path, t: t}
 }
 
-func (ta *testApp) restart() *testApp {
-	ta.t.Helper()
-	ta.stop()
-	require.NoError(ta.t, ta.store.Close())
-	return startTestApp(ta.t, ta.h, ta.path)
-}
-
 func (ta *testApp) run(id, caller string, args any, out any) error {
 	return ta.runCmd(pluginsdk.CommandRun{ID: id, WorkspaceID: testWS, Agent: caller != "", Caller: caller}, args, out)
-}
-
-func (ta *testApp) runVia(id, via string, args any, out any) error {
-	return ta.runCmd(pluginsdk.CommandRun{ID: id, Via: via}, args, out)
 }
 
 func (ta *testApp) runCmd(cmd pluginsdk.CommandRun, args any, out any) error {
@@ -262,32 +232,6 @@ func (ta *testApp) search(caller, query string) []hitOut {
 	var out searchOut
 	require.NoError(ta.t, ta.run(cmdid.MemorySearch, caller, map[string]any{"query": query}, &out))
 	return out.Hits
-}
-
-func keys(hits []hitOut) []string {
-	out := make([]string, 0, len(hits))
-	for _, h := range hits {
-		out = append(out, h.Key)
-	}
-	return out
-}
-
-func git(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	out, err := testutil.Spawn("git", append([]string{"-C", dir}, args...)...)
-	require.NoError(t, err, string(out))
-	return strings.TrimSpace(string(out))
-}
-
-func newRepo(t *testing.T) string {
-	t.Helper()
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	git(t, dir, "init", "-q", "-b", "main")
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o600))
-	git(t, dir, "add", ".")
-	git(t, dir, "commit", "-q", "-m", "init")
-	return dir
 }
 
 func (ta *testApp) memFile(repo, name, content string) string {

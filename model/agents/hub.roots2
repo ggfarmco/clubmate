@@ -5,7 +5,6 @@
     "hears when its child ends, and git_land answers")]
 module Hub "one conversation of the agents that work side by side" in plugins {
   code at "plugins/agents/hub.go", "plugins/agents/neighbours.go"
-  tests at "plugins/agents/hub_test.go", "plugins/agents/neighbours_test.go"
   docs at "docs/agents.md" section "Hub"
 
   value Channel "`everyone` is the channel `workspace` of the commands": family | everyone

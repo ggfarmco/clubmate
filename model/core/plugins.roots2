@@ -8,8 +8,7 @@ value Payload "the args of a call as they were sent, if any were" { args: Docume
 module Plugins "plugin processes: how a dead or silent one comes back, and the calls passed to them" in core {
   code at "internal/plugin/supervisor.go", "internal/plugin/router.go",
     "internal/plugin/control.go", "internal/rpc/methods_plugin.go"
-  tests at "internal/plugin/supervisor_test.go", "internal/plugin/router_test.go",
-    "internal/plugin/control_test.go"
+  tests at "internal/plugin/supervisor_test.go"
   docs at "docs/sdui-protocol.md" section "RPC methods"
 
   value PluginState: starting | running | backoff | failed | stopped | disabled

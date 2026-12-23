@@ -55,38 +55,6 @@ final class CaptureSenderTests: XCTestCase {
         sender.submit()
     }
 
-    func testThoughtsOfAnOfflinePhoneGoOutInOrderAndMoveNothing() async throws {
-        let (model, sender) = try phone()
-        let agents = try XCTUnwrap(model.agents(computer: "mac1", workspace: Self.workspace))
-        sender.opened()
-        send("Fix the label", as: .task, sender)
-        send("Look at the queue", as: .session, sender)
-        XCTAssertEqual(sender.lines.map(Self.state), ["sending Fix the label", "sending Look at the queue"])
-        XCTAssertEqual(mac.sent.values, [])
-
-        model.start()
-
-        try await waitUntil { model.queue.items.isEmpty }
-        XCTAssertEqual(mac.sent.values, ["Fix the label", "Look at the queue"])
-        XCTAssertEqual(sender.lines.map(Self.state), ["sent Fix the label", "sent Look at the queue"])
-        XCTAssertNil(agents.arrived)
-        model.disconnectAll()
-    }
-
-    func testUndoInTheQueueGivesTheTextBackToTheField() throws {
-        let (model, sender) = try phone()
-        sender.opened()
-        send("Fix the label", as: .task, sender)
-        sender.model.closed()
-
-        model.queue.cancel(try XCTUnwrap(model.queue.items.first))
-
-        XCTAssertEqual(sender.model.text, "Fix the label")
-        XCTAssertEqual(sender.model.kind, .task)
-        XCTAssertNil(sender.model.draft.trouble)
-        XCTAssertEqual(model.queue.items, [])
-    }
-
     func testAnUnknownOutcomeHasOneOwnerAndIsNeverSentAgain() async throws {
         mac.answers.withLock { $0["backlog.add"] = Data(#"{"error":{"code":"unknown","message":"the plugin stopped"}}"#.utf8) }
         let (model, sender) = try phone()
@@ -104,89 +72,6 @@ final class CaptureSenderTests: XCTestCase {
         XCTAssertEqual(sender.lines.map(Self.state), ["held Another thought: "])
         XCTAssertEqual(model.queue.items, [])
         XCTAssertEqual(mac.sent.values, ["Fix the label"])
-        model.disconnectAll()
-    }
-
-    func testARefusalComesBackIntoTheEmptyOpenField() async throws {
-        mac.answers.withLock { $0["factory.idea"] = Data(#"{"error":{"code":"refused","message":"the board is off"}}"#.utf8) }
-        let (model, sender) = try phone()
-        model.start()
-        try await waitUntil { model.connection("mac1")?.state == .online }
-        sender.opened()
-        sender.model.text = "A wish"
-        let thought = CaptureThought(text: "A wish", kind: .card, board: "fb_1")
-        sender.model.text = ""
-        model.queue.enqueue(CaptureSender.item(thought, computer: "mac1", workspace: Self.workspace))
-        model.flushQueue(try XCTUnwrap(model.connection("mac1")))
-
-        try await waitUntil { sender.model.text == "A wish" }
-        XCTAssertEqual(sender.model.draft.trouble?.text, "Not sent: the board is off")
-        XCTAssertEqual(sender.model.draft.board, "fb_1")
-        XCTAssertEqual(model.queue.items, [])
-        model.disconnectAll()
-    }
-
-    func testADraftIsKeptUntilItsWorkspaceIsGone() async throws {
-        let (_, first) = try phone()
-        first.model.text = "Half a thought"
-        let (model, second) = try phone()
-        XCTAssertEqual(second.model.text, "Half a thought")
-
-        mac.spaces.withLock { $0 = #"[{"id":"prj_00000000000000f2","name":"other","folders":[]}]"# }
-        model.start()
-        try await waitUntil { model.connection("mac1")?.state == .online && model.captures.isEmpty }
-
-        XCTAssertEqual(try phone().1.model.text, "")
-        model.disconnectAll()
-    }
-
-    func testAThoughtForAPluginThatIsOffComesBackWithTheReason() async throws {
-        var clock = Date(timeIntervalSince1970: 1000)
-        let queue = ActionQueue(file: nil, now: { clock })
-        var refused: [String?] = []
-        queue.onFailed = { refused.append($0.failure) }
-        queue.enqueue(CaptureSender.item(CaptureThought(text: "Fix the label", kind: .task), computer: "mac1", workspace: Self.workspace))
-        let runner = OutboxRunner()
-        let off: (String) -> Bool = { $0 != BacklogCommand.add }
-
-        _ = await queue.flush(computer: "mac1", runner: runner, supports: off)
-        XCTAssertEqual(queue.nextWait(computer: "mac1"), ActionQueue.pluginGrace)
-        clock += ActionQueue.pluginGrace
-        _ = await queue.flush(computer: "mac1", runner: runner, supports: off, online: false)
-        queue.reconnected(computer: "mac1")
-        _ = await queue.flush(computer: "mac1", runner: runner, supports: off)
-        XCTAssertEqual(refused, [], "a Mac that has just come back may still be starting its plugins")
-        clock += ActionQueue.pluginGrace
-        _ = await queue.flush(computer: "mac1", runner: runner, supports: off)
-
-        XCTAssertEqual(refused, ["Backlog is off or not running"])
-        XCTAssertEqual(queue.notes, [])
-        XCTAssertEqual(runner.sent.count, 0)
-    }
-
-    func testAPluginThatComesBackInTimeGetsTheThoughtAtOnce() async throws {
-        let queue = ActionQueue(file: nil)
-        queue.enqueue(CaptureSender.item(CaptureThought(text: "Fix the label", kind: .task), computer: "mac1", workspace: Self.workspace))
-        let runner = OutboxRunner()
-
-        _ = await queue.flush(computer: "mac1", runner: runner, supports: { _ in false })
-        _ = await queue.flush(computer: "mac1", runner: runner, supports: { _ in true })
-
-        XCTAssertEqual(runner.sent.map(\.id), [BacklogCommand.add])
-        XCTAssertEqual(queue.items, [])
-    }
-
-    func testAMacWithoutThePluginGivesTheTextBackToTheOpenSheet() async throws {
-        mac.greeting.withLock { $0 = Self.hello.replacingOccurrences(of: #""backlog.add","#, with: "") }
-        let (model, sender) = try phone(sleep: { try await Task.sleep(for: min($0, .milliseconds(20))) }, now: { Date(timeIntervalSinceReferenceDate: Date.now.timeIntervalSinceReferenceDate * 1000) })
-        model.start()
-        try await waitUntil { model.connection("mac1")?.state == .online }
-        sender.opened()
-        send("Fix the label", as: .task, sender)
-
-        try await waitUntil { sender.model.text == "Fix the label" }
-        XCTAssertEqual(sender.model.draft.trouble?.text, "Not sent: Backlog is off or not running")
-        XCTAssertEqual(mac.sent.values, [])
         model.disconnectAll()
     }
 

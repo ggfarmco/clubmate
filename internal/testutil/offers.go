@@ -10,13 +10,6 @@ import (
 	"clubmate/pkg/contract"
 )
 
-const offerAgents = `{"id":"agents","name":"Agents","version":"0.1.0","protocol":1,"command":["echo"],"contributes":{"sections":[{"id":"agents","title":"Agents","icon":"sparkles","order":25}],"commands":[{"id":"agents.sessions","title":"Sessions","hidden":true,"agent":true},{"id":"agents.offer","title":"Offer","hidden":true},{"id":"agents.offer-end","title":"End offer","hidden":true}]},"echoResults":{"agents.sessions":[{"id":"agt_0123456789abcdef","title":"Coder"}],"agents.offer":{"offer":"of-1"},"agents.offer-end":null}}`
-
-func OfferAgentsDir(t *testing.T) string {
-	t.Helper()
-	return EchoPluginDirAs(t, offerAgents)
-}
-
 func EchoCalls[T any](t *testing.T, h *PluginHarness, id string, n int) []T {
 	t.Helper()
 	var out []T

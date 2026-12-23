@@ -82,13 +82,6 @@ type stream struct {
 	reason  string
 }
 
-type wireEvent struct {
-	Seq       int64           `json:"seq"`
-	Topic     string          `json:"topic"`
-	Workspace string          `json:"workspace"`
-	Payload   json.RawMessage `json:"payload"`
-}
-
 func newHub(changed func()) *hub {
 	return &hub{changed: changed, now: time.Now, closed: map[string]time.Time{}, streams: map[*stream]struct{}{}, spaces: map[string]*space{}, subs: map[string]screenSlot{}}
 }

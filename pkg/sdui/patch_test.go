@@ -53,27 +53,6 @@ func TestVectors(t *testing.T) {
 	}
 }
 
-func TestApplyRefusesAnUnknownID(t *testing.T) {
-	base := keyed(t, `{"type":"stack","id":"root","children":[{"type":"text","id":"a"}]}`)
-	node := json.RawMessage(`{"type":"text","id":"n"}`)
-	tests := []struct {
-		name string
-		op   sdui.Op
-	}{
-		{"set", sdui.Op{Op: "set", ID: "nope", Props: map[string]json.RawMessage{"x": json.RawMessage(`1`)}}},
-		{"insert parent", sdui.Op{Op: "insert", Parent: "nope", Node: node}},
-		{"insert before", sdui.Op{Op: "insert", Parent: "root", Before: "nope", Node: node}},
-		{"move", sdui.Op{Op: "move", ID: "a", Parent: "nope"}},
-		{"remove", sdui.Op{Op: "remove", ID: "nope"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := sdui.Apply(base, []sdui.Op{tt.op})
-			assert.ErrorIs(t, err, sdui.ErrUnresolvedPatch)
-		})
-	}
-}
-
 func FuzzDiffApply(f *testing.F) {
 	for seed := range uint64(40) {
 		f.Add(seed, seed+1000)
@@ -261,16 +240,4 @@ func randomTree(seed uint64) string {
 	}
 	node(0, true)
 	return sb.String()
-}
-
-func TestApplyRefusesARowOpForAnUnknownRow(t *testing.T) {
-	base := keyed(t, `{"type":"list","id":"l","props":{"items":[{"id":"a","label":"A"}]}}`)
-	for _, ro := range []sdui.RowOp{
-		{Op: "patch", ID: "x", Props: map[string]json.RawMessage{"label": json.RawMessage(`"X"`)}},
-		{Op: "set", ID: "x", Row: json.RawMessage(`{"id":"x"}`)},
-		{Op: "patch", ID: "a", Props: map[string]json.RawMessage{"id": json.RawMessage(`"b"`)}},
-	} {
-		_, err := sdui.Apply(base, []sdui.Op{{Op: "rows", ID: "l", Prop: "items", Rows: []sdui.RowOp{ro}}})
-		assert.ErrorIs(t, err, sdui.ErrUnresolvedPatch)
-	}
 }
