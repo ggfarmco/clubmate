@@ -45,15 +45,8 @@ func (a *app) cardOf(rec record) *agentsapi.Card {
 }
 
 type runsHere struct {
-	Here  bool   `json:"here"`
-	Mac   string `json:"mac"`
-	Known *bool  `json:"known"`
-}
-
-type shownCard struct {
-	id     string
-	asked  bool
-	theirs bool
+	Here bool   `json:"here"`
+	Mac  string `json:"mac"`
 }
 
 func (a *app) askFactory(workspace, card string) (runsHere, error) {
@@ -62,29 +55,6 @@ func (a *app) askFactory(workspace, card string) (runsHere, error) {
 	var out runsHere
 	err := a.host.RunCommand(ctx, cmdid.FactoryRunsHere, workspace, map[string]string{"card": card}, &out)
 	return out, err
-}
-
-func (a *app) mayHaveSession(p *workspaceUI, workspace, card string) bool {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	if p.shownCard.id != card {
-		p.shownCard = shownCard{id: card}
-		go a.askWhose(p, workspace, card)
-	}
-	return p.shownCard.asked && !p.shownCard.theirs
-}
-
-func (a *app) askWhose(p *workspaceUI, workspace, card string) {
-	out, err := a.askFactory(workspace, card)
-	a.uiMu.Lock()
-	still := p.shownCard.id == card
-	if still {
-		p.shownCard.asked, p.shownCard.theirs = true, err == nil && out.Known != nil && !*out.Known
-	}
-	a.uiMu.Unlock()
-	if still {
-		a.kick(workspace)
-	}
 }
 
 func (a *app) cardRuns(s *session) cardPlace {

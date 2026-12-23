@@ -24,6 +24,7 @@ const (
 	execReady       = "ready"
 	execNewsRead    = "newsRead"
 	execDiff        = "diff"
+	execSession     = "session"
 	execResult      = "result"
 	execMoved       = "moved"
 	execAskAnswered = "askAnswered"
@@ -75,6 +76,9 @@ type Executor interface {
 	Undo(ctx context.Context, at PRPlace, p PullRequest) (Undo, error)
 	DropBranch(ctx context.Context, at PRPlace, p PullRequest) (*LeftWork, error)
 	Stop(ctx context.Context, run string) error
+	CloseDone(ctx context.Context, run string) (bool, error)
+	CardSession(card string) (CardSession, bool)
+	Turn(run string) int
 	Tell(ctx context.Context, run string)
 	Events() <-chan ExecEvent
 	RunOf(session string) (string, bool)
@@ -133,11 +137,26 @@ type ExecEvent struct {
 	At        time.Time
 	Until     *time.Time
 	Form      *Question
+	Turn      int
 }
 
 type Run struct {
 	ID    string `json:"id"`
 	Where string `json:"where"`
+}
+
+type CardSession struct {
+	Run     string
+	Session string
+	Status  string
+	Needs   bool
+	Kind    string
+	Text    string
+	Subject string
+	Since   time.Time
+	More    int
+	Failure string
+	Limit   time.Time
 }
 
 type Link struct {

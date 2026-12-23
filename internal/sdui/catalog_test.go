@@ -38,6 +38,7 @@ func TestValidate(t *testing.T) {
 		{"unknown prop", sdui.Node{Type: "text", Props: map[string]any{"text": "a", "color": "red"}}, false},
 		{"missing prop", sdui.Node{Type: "list", ID: "l"}, false},
 		{"bad enum", sdui.Badge("x", "pink"), false},
+		{"a card page", sdui.VStack(sdui.Header("#1 A", sdui.HeaderProps{TitleLines: 2, Keys: "N next", KeysIn: &sdui.HeaderKeysIn{Form: "post", Keys: "esc"}}), sdui.WithAsideColumn(sdui.Split("horizontal", sdui.WithInset(sdui.VStack(sdui.WithShownLabel(sdui.WithClientAction(sdui.Button("line", "Show session", ""), sdui.ClientToggleChat), "Hide session"), sdui.WithPinned(sdui.Form("ask", sdui.HStack(sdui.WithNext(sdui.Button("next", "Next", ""))))), sdui.AsideFold("route", "Route", "3 h", "$2"), sdui.WithFolded(sdui.Form("post"), sdui.FormFold{Label: "Write to thread…", Key: "t", Title: "Thread", Close: "Close"})), sdui.InsetReading), sdui.Text("route")))), true},
 		{"split needs two children", sdui.Split("vertical", sdui.Text("a")), false},
 		{"scroll needs one child", sdui.Node{Type: "scroll"}, false},
 		{"unknown item field", sdui.Node{Type: "list", ID: "l", Props: map[string]any{"items": []any{map[string]any{"id": "a", "label": "A", "x": 1}}}}, false},

@@ -11,7 +11,7 @@ struct ChoiceNodeView: View {
     static let otherOption = "Other"
 
     private static let numberSize: CGFloat = 18
-    private static let accentBar: CGFloat = 2
+    static let accentBar: CGFloat = 2
     private static let quoteBar: CGFloat = 2
     private static let otherLines = 6
 
@@ -34,8 +34,10 @@ struct ChoiceNodeView: View {
     @Environment(\.transcriptReveal) private var transcriptReveal
     @Environment(\.scrollProxy) private var scroll
     @Environment(\.decisionDesk) private var desk
+    @Environment(\.sduiReading) private var reading
     @Environment(\.theme) private var theme
 
+    private var paged: Bool { desk != nil || reading }
     private var radio: Bool { node.string("style") == "radio" }
     private var options: [SDUIChoiceOption] { node.choiceOptions() }
     private var other: SDUIChoiceOther? { node.choiceOther() }
@@ -75,16 +77,16 @@ struct ChoiceNodeView: View {
         Group {
             if node.bool("pinned") == true {
                 PinnedStrip(node: node, options: options, picked: picked) { pick($0) }
-            } else if folded, let change { changeRow(change) } else if folded { foldedRow } else if desk != nil { page } else { unfolded }
+            } else if folded, let change { changeRow(change) } else if folded { foldedRow } else if paged { page } else { unfolded }
         }
         .id(node.id)
         .onChange(of: current) { _, now in
-            guard now, serverOpens || desk != nil, let id = node.id else { return }
+            guard now, serverOpens || paged, let id = node.id else { return }
             scroll?.scrollTo(id)
             transcriptReveal?.show(id)
         }
         .onChange(of: current, initial: true) { _, now in
-            if now, desk != nil { form?.openChoice = node.id }
+            if now, paged { form?.openChoice = node.id }
         }
         .onChange(of: options, initial: true) { restore() }
         .onChange(of: otherText) { _, text in
@@ -128,6 +130,10 @@ struct ChoiceNodeView: View {
                         .underline(color: theme.borderStrong)
                         .foregroundStyle(theme.text2)
                         .fixedSize()
+                } else if reading {
+                    Image(systemName: "chevron.down")
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
                 }
             }
             .frame(height: theme.control + theme.spacing.xl)
@@ -156,11 +162,12 @@ struct ChoiceNodeView: View {
                     .foregroundStyle(theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: theme.spacing.l) { rows }
+            VStack(alignment: .leading, spacing: reading ? theme.spacing.xs : theme.spacing.l) { rows }
                 .allowsHitTesting(desk?.takes != false)
         }
         .padding(.vertical, change == nil ? 0 : theme.spacing.xxl)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { if reading, change != nil, !followsFolded { theme.border.frame(height: 1) } }
     }
 
     private var pageTitle: String {
@@ -242,8 +249,8 @@ struct ChoiceNodeView: View {
         }
         if let other {
             VStack(alignment: .leading, spacing: 1) {
-                ChoiceRow(probe: "other", label: other.label, description: nil, shortcut: other.shortcut, hint: other.hint, radio: radio, on: otherOn, inline: !narrow, tabStop: !serverOpens, aside: other.aside, ask: other.aside == nil ? nil : ask(Self.otherOption), press: toggleOther)
-                if otherOn, desk != nil {
+                ChoiceRow(probe: "other", label: other.label, description: nil, shortcut: other.shortcut, hint: other.hint, radio: radio, on: otherOn, inline: !narrow, fills: !(otherOn && paged), tabStop: !serverOpens, aside: other.aside, ask: other.aside == nil ? nil : ask(Self.otherOption), press: toggleOther)
+                if otherOn, paged {
                     otherField(other)
                         .padding(.leading, theme.spacing.xl + ChoiceMark.size + theme.spacing.m)
                         .padding([.trailing, .bottom], theme.spacing.xl)
@@ -251,8 +258,8 @@ struct ChoiceNodeView: View {
                     otherField(other)
                 }
             }
-            .background { if otherOn, desk != nil { theme.selected } }
-            .overlay(alignment: .leading) { if otherOn, desk != nil { theme.accent.frame(width: Self.accentBar) } }
+            .background { if otherOn, paged { theme.selected.padding(.horizontal, reading ? -theme.spacing.l : 0) } }
+            .overlay(alignment: .leading) { if otherOn, paged { theme.accent.frame(width: Self.accentBar).offset(x: reading ? -theme.spacing.l : 0) } }
         }
     }
 
@@ -303,9 +310,11 @@ struct ChoiceNodeView: View {
                 Task { @MainActor in scroll?.scrollTo(other.id) }
             }
             .onSubmit {
-                form?.submit()
+                if reading, let next = form?.next { form?.openChoice = next } else { form?.submit() }
                 keysRefocus?.take()
             }
+            .onChange(of: otherFocused) { _, now in form?.focus(other.id, now) }
+            .onDisappear { form?.focus(other.id, false) }
             .modifier(ExitToKeys(refocus: keysRefocus, focused: otherFocused))
             .onAppear {
                 guard focusOther else { return }
@@ -418,6 +427,7 @@ private struct ChoiceRow: View {
     let radio: Bool
     let on: Bool
     let inline: Bool
+    var fills = true
     var cursor = false
     var tabStop = true
     var aside: SDUIChoiceAside?
@@ -427,16 +437,23 @@ private struct ChoiceRow: View {
 
     @State private var hovering = false
     @Environment(\.decisionDesk) private var desk
+    @Environment(\.sduiReading) private var reading
+    @Environment(\.composerDrafts) private var drafts
+    @Environment(\.chatKeys) private var chatKeys
+    @Environment(FormState.self) private var form: FormState?
     @Environment(\.theme) private var theme
+
+    private var paged: Bool { desk != nil || reading }
 
     private static let inlineGap = "   "
 
-    private var combo: KeyCombo? { shortcut.flatMap(KeyCombo.init) }
+    private var quiet: Bool { reading && chatKeys?.held == true || drafts?.formTyping.elsewhere(than: form?.key) == true }
+    private var combo: KeyCombo? { quiet ? nil : shortcut.flatMap(KeyCombo.init) }
 
     private var showsAsk: Bool { ask != nil && aside == nil && (hovering || cursor) }
 
     var body: some View {
-        ChoicePressable(radius: theme.radius.s, fill: on && desk == nil ? theme.selected : nil, selected: on, combo: combo, tabStop: tabStop, probe: probe, press: press) {
+        ChoicePressable(radius: reading ? 0 : theme.radius.s, fill: on && fills && desk == nil ? theme.selected : nil, bleed: reading ? theme.spacing.l : 0, selected: on, combo: combo, tabStop: tabStop, probe: probe, press: press) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                 ChoiceMark(radio: radio, on: on)
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
@@ -446,7 +463,7 @@ private struct ChoiceRow: View {
                 if aside != nil || showsAsk {
                     asideControl.hidden()
                 }
-                if let key, desk != nil {
+                if let key, paged {
                     KeyCapLabel(label: key)
                 } else if let key {
                     Text(key)
@@ -454,13 +471,16 @@ private struct ChoiceRow: View {
                         .foregroundStyle(theme.faint)
                 }
             }
-            .padding(.vertical, desk != nil ? theme.spacing.l : inline ? theme.spacing.xs : theme.spacing.s)
-            .padding(.horizontal, desk != nil ? theme.spacing.xl : theme.spacing.m)
+            .padding(.vertical, paged ? theme.spacing.l : inline ? theme.spacing.xs : theme.spacing.s)
+            .padding(.horizontal, desk != nil ? theme.spacing.xl : reading ? 0 : theme.spacing.m)
             .overlay {
                 if cursor {
                     RoundedRectangle(cornerRadius: theme.radius.s).stroke(theme.accent, lineWidth: theme.focusRing)
                 }
             }
+        }
+        .overlay(alignment: .leading) {
+            if on, fills, reading { theme.accent.frame(width: ChoiceNodeView.accentBar).offset(x: -theme.spacing.l) }
         }
         .overlay(alignment: .trailing) {
             if aside != nil || showsAsk {
@@ -499,10 +519,10 @@ private struct ChoiceRow: View {
     @ViewBuilder
     private var text: some View {
         if let description, !description.isEmpty {
-            if inline, desk == nil {
+            if inline, !paged {
                 Text("\(Text(label).foregroundStyle(theme.foreground))\(Self.inlineGap)\(Text(description).font(theme.uiSmall).foregroundStyle(theme.muted))")
             } else {
-                VStack(alignment: .leading, spacing: desk == nil ? 0 : theme.spacing.xs) {
+                VStack(alignment: .leading, spacing: paged ? theme.spacing.xs : 0) {
                     Text(label).foregroundStyle(theme.foreground)
                     Text(description)
                         .font(theme.uiSmall)
@@ -557,6 +577,7 @@ private struct ChoiceMark: View {
 private struct ChoicePressable<Label: View>: View {
     let radius: CGFloat
     var fill: Color?
+    var bleed: CGFloat = 0
     var selected = false
     var combo: KeyCombo?
     var tabStop = true
@@ -578,7 +599,7 @@ private struct ChoicePressable<Label: View>: View {
         Button(action: act) {
             label()
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: radius).fill(fill ?? (hovering ? theme.hover : .clear)))
+                .background(RoundedRectangle(cornerRadius: radius).fill(fill ?? (hovering ? theme.hover : .clear)).padding(.horizontal, -bleed))
                 .overlay {
                     if keyboardFocus {
                         RoundedRectangle(cornerRadius: radius)
@@ -601,7 +622,7 @@ private struct ChoicePressable<Label: View>: View {
         .onHover { hovering = $0 }
         .keyMonitor(active: combo != nil, overTerminals: combo?.passesTerminals == true) { event in
             guard combo?.fires(on: event) == true, desk?.leavesToSidebar(combo) != true else { return false }
-            act()
+            if !event.isARepeat { act() }
             return true
         }
         .testRow(probe, label: probe, selected: selected, focused: keyboardFocus, hovered: hovering)

@@ -62,6 +62,7 @@ const (
 	landRefusedText = "the session ended its turn without landing"
 	landClosedText  = "the session closed before it landed"
 	landRefuseGrace = 45 * time.Second
+	closeRetryAfter = 30 * time.Second
 
 	agentReady        = "ready"
 	agentSignIn       = "sign in"
@@ -126,6 +127,9 @@ type runState struct {
 	limit  *time.Time
 	queued string
 	ended  time.Time
+
+	turn     int
+	retrying bool
 }
 
 type cardRecord struct {
@@ -150,12 +154,14 @@ type localExecutor struct {
 	now         func() time.Time
 	git         gitRunner
 	refuseGrace time.Duration
+	closeRetry  time.Duration
 
 	mu         sync.Mutex
 	runs       map[string]*runState
 	bySession  map[string]string
 	cards      map[string]cardRecord
 	diffs      map[string]DiffStat
+	sessions   map[string]CardSession
 	results    map[string]resultEntry
 	bases      map[string]string
 	refreshing map[string]bool
@@ -185,10 +191,12 @@ func newLocalExecutor(h localHost, now func() time.Time) *localExecutor {
 		now:         now,
 		git:         runGit,
 		refuseGrace: landRefuseGrace,
+		closeRetry:  closeRetryAfter,
 		runs:        map[string]*runState{},
 		bySession:   map[string]string{},
 		cards:       map[string]cardRecord{},
 		diffs:       map[string]DiffStat{},
+		sessions:    map[string]CardSession{},
 		results:     map[string]resultEntry{},
 		bases:       map[string]string{},
 		refreshing:  map[string]bool{},
@@ -420,6 +428,108 @@ func (e *localExecutor) Stop(ctx context.Context, run string) error {
 		return err
 	}
 	return nil
+}
+
+func (e *localExecutor) CloseDone(ctx context.Context, run string) (bool, error) {
+	rec, ok := e.recordOf(run)
+	if !ok {
+		return true, nil
+	}
+	var reply agentsapi.CloseReply
+	err := e.call(ctx, cmdid.AgentsClose, rec.Workspace, agentsapi.CloseArgs{Session: rec.Session, IfDone: true}, &reply)
+	if err != nil && strings.Contains(err.Error(), noSessionText) {
+		return true, nil
+	}
+	if reply.Closed {
+		return true, err
+	}
+	var again bool
+	e.update(run, func(st *runState) {
+		again, st.retrying = !st.retrying, true
+		st.asking, st.read = "", false
+	})
+	if again {
+		e.after(e.closeRetry, func() {
+			e.update(run, func(st *runState) { st.retrying = false })
+			e.refresh(e.ctx, rec.Session)
+		})
+	}
+	return false, err
+}
+
+func (e *localExecutor) Turn(run string) int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if st, ok := e.runs[run]; ok {
+		return st.turn
+	}
+	return 0
+}
+
+func (e *localExecutor) CardSession(card string) (CardSession, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s, ok := e.sessions[card]
+	return s, ok
+}
+
+func (e *localExecutor) sessionLater(ws, card string) {
+	if card == "" {
+		return
+	}
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		e.oneAtATime("session:"+card, func() { e.readSession(ws, card) })
+	}()
+}
+
+func (e *localExecutor) readSession(ws, card string) {
+	var rows []agentsapi.Session
+	if err := e.callWithin(e.ctx, sessionLookupTimeout, cmdid.AgentsSessions, ws, map[string]string{"card": card}, &rows); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: read the sessions of card %s: %v\n", card, err)
+		return
+	}
+	next, ok := cardSessionOf(rows)
+	e.mu.Lock()
+	next.Run = e.bySession[next.Session]
+	prev := e.sessions[card]
+	if ok {
+		e.sessions[card] = next
+	} else {
+		delete(e.sessions, card)
+	}
+	e.mu.Unlock()
+	if next != prev {
+		e.emit(ExecEvent{Kind: execSession, Workspace: ws, Card: card})
+	}
+}
+
+func cardSessionOf(rows []agentsapi.Session) (CardSession, bool) {
+	i := slices.IndexFunc(rows, func(r agentsapi.Session) bool { return r.CardShown })
+	if i < 0 {
+		return CardSession{}, false
+	}
+	row := rows[i]
+	out := CardSession{Session: row.ID, Status: row.Status, Needs: row.NeedsYou, More: -1}
+	for _, r := range rows {
+		if r.Status != agentsapi.StatusClosed {
+			out.More++
+		}
+	}
+	if row.NeedsYouSince != nil {
+		out.Since = row.NeedsYouSince.UTC()
+	}
+	if row.PendingSummary != nil {
+		out.Kind, out.Text, out.Subject = row.PendingSummary.Kind, row.PendingSummary.Text, row.PendingSummary.Subject
+	}
+	if row.Failure != nil {
+		out.Failure = row.Failure.Line
+	}
+	if row.LimitWait != nil {
+		out.Limit = row.LimitWait.At.UTC()
+	}
+	return out, true
 }
 
 func (e *localExecutor) TranscriptLink(run string) (Link, bool) {
@@ -868,10 +978,12 @@ func (e *localExecutor) refresh(ctx context.Context, session string) (open bool)
 	if !ok {
 		return false
 	}
+	rec, _ := e.recordOf(run)
+	e.sessionLater(rec.Workspace, rec.Card)
 	lock := e.lock("run:" + run)
 	lock.Lock()
 	defer lock.Unlock()
-	rec, _ := e.recordOf(run)
+	rec, _ = e.recordOf(run)
 	var rows []agentsapi.Session
 	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, rec.Workspace, map[string]string{"session": session}, &rows); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: read session %s: %v\n", session, err)
@@ -894,6 +1006,7 @@ func (e *localExecutor) refresh(ctx context.Context, session string) (open bool)
 		}
 		return false
 	}
+	e.update(run, func(st *runState) { st.turn = row.Turns })
 	e.askEvents(ctx, run, row)
 	e.limitEvents(ctx, run, row)
 	e.landEvents(ctx, run, row)
@@ -970,11 +1083,11 @@ func (e *localExecutor) askEvents(ctx context.Context, run string, row agentsapi
 	}
 	switch {
 	case key != "" && (key != prev || form != nil):
-		e.emit(ExecEvent{Kind: execAsks, Workspace: rec.Workspace, Card: rec.Card, Run: run, Request: request, Text: text, Form: form})
+		e.emit(ExecEvent{Kind: execAsks, Workspace: rec.Workspace, Card: rec.Card, Run: run, Request: request, Text: text, Form: form, Turn: row.Turns})
 	case key == "" && prev != "":
 		e.emit(ExecEvent{Kind: execAnswered, Workspace: rec.Workspace, Card: rec.Card, Run: run})
 	case quiet && !told:
-		e.emit(ExecEvent{Kind: execQuiet, Workspace: rec.Workspace, Card: rec.Card, Run: run})
+		e.emit(ExecEvent{Kind: execQuiet, Workspace: rec.Workspace, Card: rec.Card, Run: run, Turn: row.Turns})
 	}
 }
 
@@ -1179,13 +1292,17 @@ func (e *localExecutor) awaitOp(ctx context.Context, ws, id string) (string, err
 }
 
 func (e *localExecutor) refreshAfter(session string, d time.Duration) {
+	e.after(d, func() { e.refresh(e.ctx, session) })
+}
+
+func (e *localExecutor) after(d time.Duration, fn func()) {
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
 		select {
 		case <-e.stop:
 		case <-time.After(d):
-			e.refresh(e.ctx, session)
+			fn()
 		}
 	}()
 }

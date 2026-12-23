@@ -1992,7 +1992,7 @@
         "title": "Answer a card's question",
         "hidden": true,
         "description": "Answer the question a card's step asks you, with your own text. Only the user.",
-        "details": "Sends the user's answer to the open question of the card's step (the card is asksYou): text, unchanged, or answers for the fields of the question (form of the card's open request in factory.card). One of the two is needed. A text on a question with options picks the option it names word for word, else it is the Other text. The executor delivers it to the step's run; the card goes back to working when the run reports the answer. A card that asks nothing now gets \"this card asks nothing now\". text is 1 to 20000 characters. An answer that names no field or option of the question is refused, and a question that no text fits says to answer in its session. An agent session or a plugin gets \"only the user answers a card's question\". Returns {request}: the id of the question.",
+        "details": "Sends the user's answer to the open question of the card's step (the card is asksYou): text, unchanged, or answers for the fields of the question (form of the card's open request in factory.card). One of the two is needed. A text on a question with options picks the option it names word for word, else it is the Other text. The executor delivers it to the step's run; the card goes back to working when the run reports the answer. A card that asks nothing now gets \"this card asks nothing now\". text is 1 to 20000 characters. An answer that names no field or option of the question is refused, and a question that no text fits says to answer in its session. With asked, an answer for a question that is answered or replaced gets an error that starts with \"stale:\", and nothing is sent. An agent session or a plugin gets \"only the user answers a card's question\". Returns {request}: the id of the question.",
         "args": {
           "properties": {
             "card": {
@@ -2002,6 +2002,10 @@
             "text": {
               "type": "string",
               "description": "Your answer."
+            },
+            "asked": {
+              "type": "string",
+              "description": "The question that was on the screen, as the card page names it. Another question that is open now is refused."
             },
             "answers": {
               "type": "array",

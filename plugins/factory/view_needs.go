@@ -85,7 +85,7 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 			body = append(body, sdui.MutedText(sub))
 		}
 		text := n.Text
-		if q, ok := openQuestion(a.store.requestsOf(ws, c.ID), ""); ok && q.Form != nil && c.State == stateAsksYou {
+		if q, ok := a.cardQuestion(ws, c.ID); ok && q.Form != nil && c.State == stateAsksYou {
 			text = q.Form.markdown()
 		}
 		if text != "" {

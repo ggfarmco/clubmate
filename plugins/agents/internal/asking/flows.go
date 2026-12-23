@@ -100,6 +100,10 @@ func (f *Flows) Start(id FlowID, from string) {
 	f.edit(id, func(p *Pass) { *p = Pass{Open: true, From: from, turn: p.turn + 1} })
 }
 
+func (f *Flows) StartAt(id FlowID, key string) {
+	f.edit(id, func(p *Pass) { *p = Pass{Open: true, Current: key, turn: p.turn + 1} })
+}
+
 func (f *Flows) End(id FlowID) {
 	f.edit(id, func(p *Pass) { *p = Pass{turn: p.turn + 1} })
 	f.KeepReads(id.Workspace)

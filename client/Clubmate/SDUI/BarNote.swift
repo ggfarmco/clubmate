@@ -10,6 +10,8 @@ struct BarNote {
 
 enum SDUIClientAction {
     static let hideChat = "hideChat"
+    static let toggleChat = "toggleChat"
+    static let showChat = "showChat"
     static let hideSplit = "hideSplit"
     static let pairDevice = "pairDevice"
     static let switchBranch = "switchBranch"

@@ -211,6 +211,7 @@ type sessionArgs struct {
 
 type sessionsArgs struct {
 	Session string  `json:"session"`
+	Card    string  `json:"card"`
 	Since   *string `json:"since"`
 	Lean    bool    `json:"lean"`
 	Older   bool    `json:"older"`
@@ -633,12 +634,12 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	}
 	infos := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs)
 	if args.Since == nil {
-		return onlySession(visibleInfos(cmd, infos), args.Session), nil
+		return onlyCard(onlySession(visibleInfos(cmd, infos), args.Session), args.Card), nil
 	}
 	st := a.graphState(ctx, cmd.WorkspaceID, infos, runs)
 	count := olderCount(cmd, infos)
 	page := a.sessionsPage(ctx, cmd.WorkspaceID, infos, st, *args.Since, args.Lean, args.Older || args.Session != "")
-	page.Sessions = onlySession(visibleInfos(cmd, page.Sessions), args.Session)
+	page.Sessions = onlyCard(onlySession(visibleInfos(cmd, page.Sessions), args.Session), args.Card)
 	page.OlderCount = count
 	if args.Session != "" {
 		page.Removed = slices.DeleteFunc(page.Removed, func(id string) bool { return id != args.Session })
@@ -657,7 +658,15 @@ func (a *app) listInfos(ctx context.Context, workspaceID string, w pluginsdk.Wor
 	a.setOlderIn(infos, workspaceID, runs)
 	a.setOverlaps(workspaceID, infos)
 	setNeedsRanks(infos)
+	setCardShown(infos)
 	return infos
+}
+
+func onlyCard(infos []sessionInfo, card string) []sessionInfo {
+	if card == "" {
+		return infos
+	}
+	return slices.DeleteFunc(infos, func(info sessionInfo) bool { return info.Kind != "" || info.Card == nil || info.Card.ID != card })
 }
 
 func onlySession(infos []sessionInfo, id string) []sessionInfo {
@@ -903,7 +912,14 @@ func (a *app) stopSubagentCommand(_ context.Context, cmd pluginsdk.CommandRun, a
 	return nil, s.stopSubagent(args.Subagent, args.Turn)
 }
 
-func (a *app) closeCommand(ctx context.Context, _ pluginsdk.CommandRun, s *session) (any, error) {
+func (a *app) closeCommand(ctx context.Context, cmd pluginsdk.CommandRun, s *session) (any, error) {
+	var args agentsapi.CloseArgs
+	if err := cmd.Decode(&args); err != nil {
+		return nil, err
+	}
+	if args.IfDone {
+		return agentsapi.CloseReply{Closed: a.closeIfDone(ctx, s)}, nil
+	}
 	a.closeTree(ctx, s)
 	return nil, nil
 }

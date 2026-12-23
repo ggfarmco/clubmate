@@ -59,6 +59,33 @@
             {"value": "cron", "label": "Cron failures"}
           ]}}
         ]},
+        {"type": "split", "props": {"direction": "horizontal", "asideColumn": true}, "children": [
+          {"type": "stack", "props": {"direction": "vertical", "inset": "reading", "gap": 20}, "children": [
+            {"type": "form", "id": "gallery-page-form", "props": {"accordion": true, "pinned": true, "counter": {"fields": ["gallery-page-form/f/0", "gallery-page-form/f/1"], "send": "Send {n} of {all}"}}, "children": [
+              {"type": "stack", "props": {"direction": "vertical", "gap": 12}, "children": [
+                {"type": "text", "props": {"text": "2 questions", "style": "title"}},
+                {"type": "choice", "id": "gallery-page-form/f/0", "props": {"style": "check", "title": "Backlog", "text": "Which groups become tasks?", "note": "pick any", "number": 1, "open": true, "change": "Change", "other": {"id": "gallery-page-form/o/0", "label": "Other…", "placeholder": "Your answer"}, "options": [
+                  {"value": "fixes", "label": "Short fixes", "description": "One task"},
+                  {"value": "speed", "label": "Speed of the lists", "description": "Two tasks"}
+                ]}},
+                {"type": "choice", "id": "gallery-page-form/f/1", "props": {"style": "radio", "title": "When", "text": "When do we merge?", "number": 2, "change": "Change", "options": [
+                  {"value": "now", "label": "Now"},
+                  {"value": "later", "label": "After the check"}
+                ]}}
+              ]},
+              {"type": "stack", "props": {"direction": "horizontal", "gap": 8}, "children": [
+                {"type": "button", "id": "gallery-page-form/next", "props": {"label": "Next", "next": true}},
+                {"type": "button", "id": "gallery-page-form/send", "props": {"label": "Send", "variant": "primary"}}
+              ]}
+            ]},
+            {"type": "asideFold", "id": "gallery-page-side", "props": {"label": "Route, time and spend", "value": "14 h 58 min", "note": "$85.2 at API rates"}},
+            {"type": "form", "id": "gallery-page-post", "props": {"folded": {"label": "Write to thread…", "key": "t", "title": "Thread", "note": "Use @ to notify an agent.", "close": "Close"}}, "children": [
+              {"type": "textField", "id": "gallery-page-post/text", "props": {"placeholder": "Write to thread…", "lines": 2}},
+              {"type": "button", "id": "gallery-page-post/send", "props": {"label": "Post to thread", "variant": "primary", "withForm": true, "action": "post"}}
+            ]}
+          ]},
+          {"type": "scroll", "children": [{"type": "text", "props": {"text": "The route"}}]}
+        ]},
         {"type": "form", "id": "gallery-needs-any", "props": {"needsAny": ["gallery-needs-choice", "gallery-needs-other"]}, "children": [
           {"type": "choice", "id": "gallery-needs-choice", "props": {"style": "check", "text": "Send waits for an answer", "other": {"id": "gallery-needs-other", "label": "Other…", "placeholder": "Your answer"}, "options": [
             {"value": "cron", "label": "Cron failures"}

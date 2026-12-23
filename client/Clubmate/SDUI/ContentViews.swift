@@ -16,6 +16,7 @@ enum SymbolName {
 struct TextNodeView: View {
     let node: SDUINode
 
+    @Environment(\.sduiReading) private var reading
     @Environment(\.decisionDesk) private var desk
     @Environment(\.theme) private var theme
 
@@ -35,7 +36,7 @@ struct TextNodeView: View {
                 .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(theme.border, lineWidth: 1))
         } else if node.string("style") == "title" {
             Text(text)
-                .font(theme.title)
+                .font(reading ? theme.heading : theme.title)
                 .foregroundStyle(theme.foreground)
                 .lineLimit(lines ?? 1)
                 .truncationMode(.label)
@@ -492,6 +493,7 @@ struct HeaderNodeView: View {
     @Environment(\.sduiHang) private var hang
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
+    @Environment(\.composerDrafts) private var drafts
 
     private static let inlineCaptionWidth: CGFloat = 640
     private static let waysCaptionWidth: CGFloat = 480
@@ -516,6 +518,8 @@ struct HeaderNodeView: View {
                 if compact {
                     SessionHeaderRow(node: node)
                         .padding(.trailing, trailingInset)
+                } else if node.props["titleLines"] != nil {
+                    lined(title)
                 } else if let tabs = node.headerTabs {
                     tabbed(title, tabs.node)
                 } else if node.headerField != nil || node.bool("inline") == true {
@@ -540,11 +544,12 @@ struct HeaderNodeView: View {
 
     @ViewBuilder
     private var keyLine: some View {
-        if let keys = node.string("keys") {
+        if let keys = keysIn ?? node.string("keys") {
+            let short = keysIn ?? node.string("keysShort") ?? keys
             ViewThatFits(in: .horizontal) {
                 Text(keys).fixedSize()
-                Text(node.string("keysShort") ?? keys).fixedSize()
-                Text(node.string("keysShort") ?? keys)
+                Text(short).fixedSize()
+                Text(short)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -552,6 +557,31 @@ struct HeaderNodeView: View {
             .foregroundStyle(theme.muted)
             .help(keys)
         }
+    }
+
+    private var keysIn: String? {
+        guard let other = node.props["keysIn"], let form = other["form"]?.stringValue, drafts?.formTyping.form == dispatch.slot + "|" + form else { return nil }
+        return other["keys"]?.stringValue
+    }
+
+    private func lined(_ title: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.xl) {
+            back
+            Text(title)
+                .font(titleFont)
+                .foregroundStyle(theme.foreground)
+                .lineLimit(node.props["titleLines"]?.numberValue.flatMap { Int(exactly: $0) } ?? 2)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: CGFloat(FactorySection.readingMax), alignment: .leading)
+                .help(title)
+            Spacer(minLength: 0)
+            HStack(spacing: theme.spacing.m) {
+                bar
+                more(node.headerButtons.filter { $0.node.bool("overflow") == true })
+            }
+        }
+        .padding(.trailing, trailingInset)
     }
 
     private func tabbed(_ title: String, _ tabs: SDUINode) -> some View {

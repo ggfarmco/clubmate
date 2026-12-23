@@ -34,6 +34,8 @@ const (
 	waitsForBase   = "waits for the network: a new card starts from the newest code on origin"
 )
 
+const everyTurnTalks = -1
+
 var errNoChange = errors.New("no change")
 
 type claim struct {
@@ -63,6 +65,7 @@ type pastRun struct {
 	Agent   Address `json:"agent"`
 	Ended   bool    `json:"ended,omitempty"`
 	Runtime string  `json:"runtime,omitempty"`
+	Turn    int     `json:"turn,omitempty"`
 }
 
 type puller struct {
@@ -712,14 +715,31 @@ func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
 		}
 		return
 	}
-	if ev.Kind == execQuiet && !a.quiet(ctx, ev) {
+	if ev.Kind == execSession {
+		if c, ok := a.store.card(ev.Workspace, ev.Card); ok {
+			a.touch(ev.Workspace, c.ID, c.Board)
+		}
+		a.sendNeeds(ctx, ev.Workspace)
 		return
+	}
+	if ev.Kind == execQuiet {
+		a.finishedTurn(ctx, ev)
+		if !a.quiet(ctx, ev) {
+			return
+		}
 	}
 	var err error
 	switch ev.Kind {
 	case execStarted:
 		a.store.updateClaim(ctx, ev.Workspace, ev.Card, ev.Run, func(cl *claim) { cl.Started = true })
 	case execAsks:
+		if ev.Request == "" && a.finishedTurn(ctx, ev) {
+			a.quiet(ctx, ev)
+			if p, _ := a.store.pastRun(ev.Workspace, ev.Card, ev.Run); !p.Ended {
+				_, err = a.exec.CloseDone(ctx, ev.Run)
+			}
+			break
+		}
 		err = a.asks(ctx, ev)
 	case execAnswered:
 		err = a.answered(ctx, ev)
@@ -781,6 +801,27 @@ func (a *app) asks(ctx context.Context, ev ExecEvent) error {
 		return nil
 	})
 	return err
+}
+
+func (a *app) finishedTurn(ctx context.Context, ev ExecEvent) bool {
+	if cl, held := a.store.claim(ev.Workspace, ev.Card); held && cl.Run == ev.Run {
+		return false
+	}
+	c, _ := a.store.card(ev.Workspace, ev.Card)
+	p, ok := a.store.pastRun(ev.Workspace, ev.Card, ev.Run)
+	switch {
+	case !ok:
+		return false
+	case p.Turn != 0:
+		return ev.Turn <= p.Turn
+	case c.Landing != nil:
+		return false
+	}
+	err := a.store.updatePast(ctx, ev.Workspace, ev.Card, ev.Run, func(p *pastRun) { p.Turn = ev.Turn })
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "factory: save the last turn of run %s: %v\n", ev.Run, err)
+	}
+	return true
 }
 
 func (a *app) answered(ctx context.Context, ev ExecEvent) error {
@@ -946,6 +987,16 @@ func openQuestion(reqs []Request, run string) (Request, bool) {
 		}
 	}
 	return Request{}, false
+}
+
+func (a *app) cardQuestion(ws, card string) (Request, bool) {
+	reqs := a.store.requestsOf(ws, card)
+	if s, ok := a.exec.CardSession(card); ok && s.Run != "" {
+		if q, ok := openQuestion(reqs, s.Run); ok {
+			return q, true
+		}
+	}
+	return openQuestion(reqs, "")
 }
 
 func queued(cards []Card) []Card {
@@ -1135,6 +1186,14 @@ func (s *store) pastOfStep(ws, card, step string) (pastRun, bool) {
 	return pastRun{}, false
 }
 
+func (s *store) pastRun(ws, card, run string) (pastRun, bool) {
+	runs := s.pastRuns(ws, card)
+	if i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Run == run }); i >= 0 {
+		return runs[i], true
+	}
+	return pastRun{}, false
+}
+
 func (s *store) setPastLocked(ctx context.Context, ws, card string, p pastRun) error {
 	s.mu.RLock()
 	runs := slices.DeleteFunc(slices.Clone(s.state[ws].past[card]), func(old pastRun) bool {
@@ -1152,23 +1211,26 @@ func (s *store) setPastLocked(ctx context.Context, ws, card string, p pastRun) e
 }
 
 func (s *store) endPast(ctx context.Context, ws, card, run string) error {
-	return s.setEnded(ctx, ws, card, run, true)
+	return s.updatePast(ctx, ws, card, run, func(p *pastRun) { p.Ended = true })
 }
 
 func (s *store) reopenPast(ctx context.Context, ws, card, run string) error {
-	return s.setEnded(ctx, ws, card, run, false)
+	return s.updatePast(ctx, ws, card, run, func(p *pastRun) { p.Ended = false })
 }
 
-func (s *store) setEnded(ctx context.Context, ws, card, run string, ended bool) error {
+func (s *store) updatePast(ctx context.Context, ws, card, run string, fn func(*pastRun)) error {
 	defer s.lock(ws)()
 	s.mu.RLock()
 	runs := slices.Clone(s.state[ws].past[card])
 	s.mu.RUnlock()
 	i := slices.IndexFunc(runs, func(p pastRun) bool { return p.Run == run })
-	if i < 0 || runs[i].Ended == ended {
+	if i < 0 {
 		return nil
 	}
-	runs[i].Ended = ended
+	before := runs[i]
+	if fn(&runs[i]); runs[i] == before {
+		return nil
+	}
 	if err := s.h.StorageSet(ctx, pastKey(ws, card), runs); err != nil {
 		return err
 	}

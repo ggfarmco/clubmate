@@ -55,14 +55,12 @@ public enum SidebarDrawer {
 
 public enum FactorySection {
     public static let id = "factory"
-    public static let cardMinWidth: Double = 320
-    public static let cardMaxWidth: Double = 540
-    public static let cardShare: Double = 0.4
+    public static let readingMin: Double = 560
+    public static let readingMax: Double = 720
 
-    public static func cardWidth(main: Double, gap: Double, saved: Double?) -> Double {
-        let room = max(cardMinWidth, main - gap - ChatColumn.minWidth)
-        guard let saved else { return min(max((cardShare * main).rounded(), cardMinWidth), cardMaxWidth, room) }
-        return min(max(saved, cardMinWidth), room)
+    public static func sideWidth(main: Double, gap: Double, saved: Double?) -> Double? {
+        let room = main - gap - readingMin
+        return room < ChatColumn.defaultWidth ? nil : ChatColumn.width(saved: saved, limit: room)
     }
 }
 
@@ -72,7 +70,7 @@ public enum ChatColumn {
     public static let defaultWidth: Double = 392
 
     public static func hiddenAtFirst(_ section: String) -> Bool {
-        section != CodeSection.id && section != FactorySection.id
+        section != CodeSection.id
     }
 
     public static func hides(_ section: String, tree: SDUINode?) -> Bool {

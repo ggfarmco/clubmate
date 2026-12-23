@@ -34,6 +34,7 @@ public final class WorkspaceUI {
     @ObservationIgnored private var settling: [String: Settling] = [:]
     @ObservationIgnored private var looping: [String: Int] = [:]
     @ObservationIgnored private var wantsPass = false
+    @ObservationIgnored private var passRequest: String?
     @ObservationIgnored private var pass: Task<Void, Never>?
     @ObservationIgnored private var naps: [UUID: Task<Void, Never>] = [:]
 
@@ -120,8 +121,9 @@ public final class WorkspaceUI {
         sections.contains { $0.id == AgentsPluginInfo.id && $0.slots.contains(Self.decideLocal) }
     }
 
-    public func decide(_ on: Bool) {
-        guard wantsPass != on else { return }
+    public func decide(_ on: Bool, request: String? = nil) {
+        passRequest = on ? request ?? passRequest : nil
+        guard wantsPass != on || request != nil else { return }
         wantsPass = on
         if !on { deciding = false }
         pass = Task { [weak self, before = pass] in
@@ -133,7 +135,9 @@ public final class WorkspaceUI {
     private func tellPass(_ on: Bool) async {
         var wait = Self.firstRetry
         while wantsPass == on {
-            if (try? await send(slot: Self.decideSlot, nodeId: "panel", action: on ? "open" : "close", value: nil)) != nil {
+            let request = passRequest
+            if (try? await send(slot: Self.decideSlot, nodeId: "panel", action: on ? "open" : "close", value: request.map { .object(["request": .string($0)]) })) != nil {
+                if passRequest == request { passRequest = nil }
                 if wantsPass == on { deciding = on }
                 return
             }

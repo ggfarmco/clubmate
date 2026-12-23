@@ -92,6 +92,23 @@ func flowSteps(infos []sessionInfo, current string) []flowStep {
 	return out
 }
 
+func cardStepKey(steps []flowStep, request string) string {
+	if request == "" {
+		return ""
+	}
+	key := ""
+	for _, st := range steps {
+		switch {
+		case st.Entry == nil || st.Entry.FactoryRequest != request:
+		case st.Entry.Request == "" || st.Request == st.Entry.Request || st.Request == request:
+			return st.Key
+		case key == "":
+			key = st.Key
+		}
+	}
+	return key
+}
+
 func (st flowStep) treeRow() string {
 	switch {
 	case st.Entry != nil:

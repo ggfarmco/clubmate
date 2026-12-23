@@ -25,6 +25,10 @@ struct ButtonNodeView: View {
     @Environment(\.tagButtonHeight) private var tagHeight
     @Environment(\.sduiFlush) private var flush
     @Environment(\.decisionDesk) private var desk
+    @Environment(\.chatColumnShown) private var chatShown
+    @Environment(\.sduiReading) private var reading
+    @Environment(\.chatKeys) private var chatKeys
+    @Environment(\.composerDrafts) private var drafts
 
     private static let stopCombo = KeyCombo("cmd+.")
 
@@ -34,18 +38,26 @@ struct ButtonNodeView: View {
         return keysFocused
     }
 
-    private var variant: String? { partial == nil ? node.string("variant") : "secondary" }
+    private var leads: Bool { node.bool("next") == true }
+    private var typing: Bool { form?.focusedField != nil }
+    private var quiet: Bool { reading && (chatKeys?.held == true || leads && !keysFocused) || (form.map { drafts?.formTyping.elsewhere(than: $0.key) == true || $0.folds && $0.focusedField == nil } ?? false) }
+
+    private var variant: String? {
+        if leads { return form?.openChoice.map { form?.answered($0) == true } == true ? "primary" : "secondary" }
+        return partial == nil ? node.string("variant") : "secondary"
+    }
     private var disabled: Bool { press.disabled }
     private var loading: String? { press.loading ?? press.saving }
     private var combo: KeyCombo? { press.combo }
 
     private var hidden: Bool {
+        if leads { return form?.next == nil }
         guard let field = node.string("showsWith") else { return false }
         return form?.values[field] == nil
     }
 
-    private var partial: String? { node.string("action") == nil ? form?.sendLabel : nil }
-    private var title: String { partial ?? node.string("label") ?? "" }
+    private var partial: String? { node.string("action") == nil && !leads ? form?.sendLabel : nil }
+    private var title: String { partial ?? (chatShown ? node.string("shownLabel") : nil) ?? node.string("label") ?? "" }
 
     private var row: Bool { desk != nil && fullWidth }
     private var marked: Bool { row && desk?.mark == node.id }
@@ -70,7 +82,7 @@ struct ButtonNodeView: View {
                 return .handled
             }
             .onHover { hovering = $0 }
-            .keyMonitor(active: combo != nil && (!disabled || press.unanswered) && !popoverShown && ownsKey, overTerminals: combo?.passesTerminals == true && !docked, claims: docked ? claim : nil, handle: press.handle)
+            .keyMonitor(active: combo != nil && (!disabled || press.unanswered) && !popoverShown && ownsKey && !quiet, overTerminals: combo?.passesTerminals == true && !docked, claims: docked || typing ? claim : nil, handle: press.handle)
             .keyMonitor(active: popoverShown, handle: popoverLink.handle)
             .help(node.string("help") ?? (iconOnly || tagHeight != nil ? tooltip : ""))
             .accessibilityLabel(node.string("label") ?? "")
@@ -106,7 +118,7 @@ struct ButtonNodeView: View {
     }
 
     private func claim(_ event: NSEvent) -> KeyClaim? {
-        combo?.fires(on: event) == true ? .docked : nil
+        combo?.fires(on: event) == true ? typing ? .typed : .docked : nil
     }
 
     private var popoverForm: SDUINode? { node.children.first { $0.type == "form" } }
@@ -192,7 +204,9 @@ struct ButtonNodeView: View {
         ButtonPress(node: node, dispatch: dispatch, form: form, open: openPopover, dismiss: popover?.dismiss, client: clientAction, picker: popover, desk: desk)
     }
 
-    private var keyLabel: String? { desk?.rows.contains(node.id ?? "") == true && desk?.mark != nil ? (marked ? KeyCombo("return")?.label : combo?.label) : combo?.label ?? node.string("hint").flatMap(KeyCombo.init)?.label ?? (popover == nil ? nil : SDUIPopover.keyLabel(node)) ?? keyHint }
+    private var keyLabel: String? { quiet && form?.folds != true ? nil : keyWord }
+
+    private var keyWord: String? { desk?.rows.contains(node.id ?? "") == true && desk?.mark != nil ? (marked ? KeyCombo("return")?.label : combo?.label) : combo?.label ?? node.string("hint").flatMap(KeyCombo.init)?.label ?? (popover == nil ? nil : SDUIPopover.keyLabel(node)) ?? keyHint }
 
     private var foreground: Color {
         if loading != nil { return variant == "primary" ? theme.onAccent : theme.text2 }
@@ -252,7 +266,7 @@ struct ButtonPress {
     }
     var combo: KeyCombo? { combos.first }
     var loading: String? { node.string("loading").flatMap { $0.isEmpty ? nil : $0 } }
-    var unanswered: Bool { form?.unanswered == true && (node.string("action") == nil || node.bool("withForm") == true) }
+    var unanswered: Bool { form?.unanswered == true && node.bool("next") != true && (node.string("action") == nil || node.bool("withForm") == true) }
     var disabled: Bool { node.bool("disabled") == true || loading != nil || unanswered }
     var saving: String? { form?.saving == true && node.string("action") == nil ? UIFormSave.verb : nil }
 
@@ -283,12 +297,17 @@ struct ButtonPress {
         if let dismiss, node.string("action") == SDUIPopover.dismissAction { return dismiss() }
         if node.string("cursorOf") != nil, let picker { return dispatch(node, .named(node.string("action") ?? node.id ?? "", picker.cursorValue)) }
         guard let form else { return dispatch(node, .click) }
+        if node.bool("next") == true {
+            form.openChoice = form.next ?? form.openChoice
+            return
+        }
         if node.string("action") == nil { return form.submit() }
         guard node.bool("withForm") == true else { return dispatch(node, .click) }
         dispatch(node, .submit(.object(form.values))) { ok in
             guard ok, !form.autosave else { return }
             form.sent()
             form.answered()
+            form.posted()
         }
     }
 }
@@ -577,6 +596,7 @@ struct TextFieldNodeView: View {
                     caretAtEnd = false
                     DispatchQueue.main.async { moveCaretToEnd() }
                 }
+                if let id = node.id { form?.focus(id, now) }
                 guard !now else { return }
                 form?.flush()
                 if !typed { sync(node.string("value")) }
@@ -593,6 +613,9 @@ struct TextFieldNodeView: View {
                 }
                 guard let id = node.id else { return }
                 form?.values[id] = .string(value)
+            }
+            .onDisappear {
+                if let id = node.id { form?.focus(id, false) }
             }
     }
 

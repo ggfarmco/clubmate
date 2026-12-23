@@ -1,6 +1,10 @@
 package main
 
-import "unicode"
+import (
+	"slices"
+
+	"clubmate/plugins/internal/agentsapi"
+)
 
 type elicitLabels struct {
 	Other         string `json:"other"`
@@ -111,23 +115,12 @@ func labelsFor(el elicitation) elicitLabels {
 			texts = append(texts, o.Label, o.Description)
 		}
 	}
-	if mostlyCyrillic(texts...) {
+	if agentsapi.MostlyCyrillic(texts...) {
 		return labelsRussian
 	}
 	return labelsEnglish
 }
 
-func mostlyCyrillic(texts ...string) bool {
-	var cyrillic, latin int
-	for _, s := range texts {
-		for _, r := range s {
-			switch {
-			case unicode.Is(unicode.Cyrillic, r):
-				cyrillic++
-			case unicode.Is(unicode.Latin, r):
-				latin++
-			}
-		}
-	}
-	return cyrillic > latin
+func fieldsAsk(fields []elicitField) bool {
+	return !slices.ContainsFunc(fields, func(f elicitField) bool { return f.Description == "" })
 }

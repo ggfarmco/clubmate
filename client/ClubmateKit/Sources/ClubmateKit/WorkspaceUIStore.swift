@@ -128,10 +128,10 @@ public final class WorkspaceUIStore {
             cacheLayout()
         }
     }
-    public var factoryCardWidth: Double? {
+    public var factoryChatWidth: Double? {
         didSet {
-            guard !restoring, factoryCardWidth != oldValue, let factoryCardWidth else { return }
-            updateState("factoryCardWidth", .number(factoryCardWidth))
+            guard !restoring, factoryChatWidth != oldValue, let factoryChatWidth else { return }
+            updateState("factoryChatWidth", .number(factoryChatWidth))
             cacheLayout()
         }
     }
@@ -605,6 +605,16 @@ public final class WorkspaceUIStore {
         return AgentsSection.shownSession(slot(ChatColumn.slot(for: CodeSection.id))?.tree)
     }
 
+    public var chatHoldsKeys: Bool {
+        place == .column && chatSlot != nil
+    }
+
+    public func fitColumn(_ fits: Bool, resized: Bool) {
+        let held = resized && front == FactorySection.id && chatHoldsKeys
+        columnFits = fits
+        if held, !fits { sheetOpen = true }
+    }
+
     public func hideChat() {
         guard chatShown else { return }
         let held = place == .column
@@ -615,13 +625,22 @@ public final class WorkspaceUIStore {
 
     @discardableResult
     public func toggleChat() -> Task<Void, Never>? {
-        guard let slot = chatSlot else { return nil }
         guard !chatShown else {
             hideChat()
             return nil
         }
+        return showChat()
+    }
+
+    @discardableResult
+    public func showChat() -> Task<Void, Never>? {
+        guard let slot = chatSlot else { return nil }
         revealChat(front)
         chatHintShown = front == ChatHint.section && chatHint.show()
+        if front == FactorySection.id {
+            focus(.column)
+            return nil
+        }
         screens.place = .column
         return openChat(slot, ["focus": .bool(true)])
     }
@@ -950,7 +969,7 @@ public final class WorkspaceUIStore {
             record.chatHidden = chatHidden
             record.sidebarWidth = sidebarWidth
             record.chatWidth = chatWidth
-            record.factoryCardWidth = factoryCardWidth
+            record.factoryChatWidth = factoryChatWidth
             record.screens = screens
             record.dock = dock
         }
@@ -968,7 +987,7 @@ public final class WorkspaceUIStore {
         hiddenSidebars = Self.hiddenSidebars(saved["sidebarHidden"], picked: screens.tree)
         chatHidden = saved["chatHidden"]?.objectValue?.compactMapValues(\.boolValue) ?? [:]
         chatWidth = saved["chatWidth"]?.numberValue
-        factoryCardWidth = saved["factoryCardWidth"]?.numberValue
+        factoryChatWidth = saved["factoryChatWidth"]?.numberValue
         asideWidth = saved["asideWidth"]?.numberValue
         restoreRecents(from: saved)
         restoring = false
@@ -1351,7 +1370,7 @@ public final class WorkspaceUIStore {
 
     public func walk(_ delta: Int, side: SidebarSide = .left) {
         let sidebar = SectionSidebar.shows(screens.tree, in: sections)
-        guard let target = ScreenRules.step(place, by: delta, sidebar: sidebar, column: columnSlot != nil, side: side, leading: columnSlot.map(ScreenRules.edge(of:)) == .leading) else { return }
+        guard let target = ScreenRules.step(place, by: delta, sidebar: sidebar, column: columnSlot != nil, side: side) else { return }
         drawerOpen = false
         focus(target)
     }
@@ -1405,6 +1424,10 @@ public final class WorkspaceUIStore {
         let request = FocusRequest(slot: target.slot, serial: 0, field: field, node: node)
         let chat = ChatColumn.section(ofSlot: target.slot)
         if userActed, let next = bringing(target, chat: chat != nil) { change(next, focus: false) }
+        if chat == FactorySection.id, chat == front, !chatShown {
+            if userActed { claim(FocusRequest(slot: "\(front).main", serial: 0), at: .main) }
+            return
+        }
         if let chat, chat == front { revealChat(chat) }
         let column = chat == front || front == AgentsSection.id && target.slot == AgentsSection.asideSlot
         guard let place = column ? .column : place(of: target.slot) else {

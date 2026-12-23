@@ -477,10 +477,11 @@ func WithGap(n Node, gap int) Node {
 }
 
 const (
-	InsetBar  = "bar"
-	InsetFoot = "foot"
-	InsetPage = "page"
-	InsetHang = "hang"
+	InsetBar     = "bar"
+	InsetFoot    = "foot"
+	InsetPage    = "page"
+	InsetHang    = "hang"
+	InsetReading = "reading"
 )
 
 func WithInset(n Node, inset string) Node {
@@ -509,6 +510,14 @@ func Split(direction string, children ...Node) Node {
 
 func WithAside(n Node) Node {
 	return withProp(n, "aside", true)
+}
+
+func WithAsideColumn(split Node) Node {
+	return withProp(WithAside(split), "asideColumn", true)
+}
+
+func AsideFold(id, label, value, note string) Node {
+	return Node{Type: "asideFold", ID: id, Props: withOptional(withOptional(map[string]any{"label": label}, "value", value), "note", note)}
 }
 
 func Scroll(child Node) Node {
@@ -1207,6 +1216,26 @@ func WithShowsWith(button Node, field string) Node {
 	return withProp(button, "showsWith", field)
 }
 
+func WithNext(button Node) Node {
+	return withProp(button, "next", true)
+}
+
+func WithPinned(form Node) Node {
+	return withProp(form, "pinned", true)
+}
+
+type FormFold struct {
+	Label string `json:"label"`
+	Key   string `json:"key,omitempty"`
+	Title string `json:"title,omitempty"`
+	Note  string `json:"note,omitempty"`
+	Close string `json:"close,omitempty"`
+}
+
+func WithFolded(form Node, f FormFold) Node {
+	return withProp(form, "folded", f)
+}
+
 type DecisionLink struct {
 	ID     string `json:"id"`
 	Label  string `json:"label"`
@@ -1362,6 +1391,13 @@ type HeaderProps struct {
 	Keys           string
 	KeysShort      string
 	State          *HeaderState
+	TitleLines     int
+	KeysIn         *HeaderKeysIn
+}
+
+type HeaderKeysIn struct {
+	Form string `json:"form"`
+	Keys string `json:"keys"`
 }
 
 type HeaderState struct {
@@ -1404,6 +1440,12 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	}
 	if p.State != nil {
 		props["state"] = *p.State
+	}
+	if p.TitleLines > 0 {
+		props["titleLines"] = p.TitleLines
+	}
+	if p.KeysIn != nil {
+		props["keysIn"] = *p.KeysIn
 	}
 	props = withOptional(withOptional(props, "keys", p.Keys), "keysShort", p.KeysShort)
 	props = withOptional(props, "sessionsAction", p.SessionsAction)
@@ -1863,8 +1905,17 @@ func WithOpens(n Node, kind string) Node {
 	return withProp(n, "opens", kind)
 }
 
+const (
+	ClientToggleChat = "toggleChat"
+	ClientShowChat   = "showChat"
+)
+
 func WithClientAction(n Node, action string) Node {
 	return withProp(n, "clientAction", action)
+}
+
+func WithShownLabel(button Node, label string) Node {
+	return withProp(button, "shownLabel", label)
 }
 
 func WithDisabled(n Node) Node {

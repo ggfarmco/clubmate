@@ -21,6 +21,7 @@ const (
 	closeAfterEnv     = "CLUBMATE_AGENTS_CLOSE_AFTER"
 	closeGateEnv      = "CLUBMATE_AGENTS_CLOSE_GATE"
 	closeGatePoll     = 20 * time.Millisecond
+	jobOwnersLimit    = 3 * time.Second
 )
 
 type ownedJob struct {
@@ -63,7 +64,7 @@ func (a *app) closeDone(after time.Duration) {
 		rec := root.snapshot()
 		tree := a.subtree(root)
 		if slices.ContainsFunc(tree, func(s *session) bool {
-			return !s.settled(after, s == root && rec.Run != nil) || a.gateBusy(ctx, s.snapshot())
+			return !s.settled(after, s == root && rec.Run != nil, false) || a.gateBusy(ctx, s.snapshot())
 		}) || !a.asidesSettled(tree, after) {
 			continue
 		}
@@ -79,7 +80,7 @@ func (a *app) closeDone(after time.Duration) {
 		if _, ok := owners[workspace]; !ok {
 			owners[workspace] = a.jobOwners(ctx, workspace)
 		}
-		if owned := owners[workspace]; owned == nil || slices.ContainsFunc(tree, func(s *session) bool { return owned[s.snapshot().ID] }) {
+		if ownsJob(owners[workspace], tree) {
 			continue
 		}
 		if slices.ContainsFunc(tree, func(s *session) bool { return a.inLandQueue(s.snapshot().ID) || a.unlanded(ctx, s.snapshot()) }) {
@@ -138,6 +139,10 @@ func (a *app) jobOwners(ctx context.Context, workspace string) map[string]bool {
 	return owned
 }
 
+func ownsJob(owned map[string]bool, tree []*session) bool {
+	return owned == nil || slices.ContainsFunc(tree, func(s *session) bool { return owned[s.snapshot().ID] })
+}
+
 func (a *app) orphanLocked(rec record) bool {
 	if rec.ParentSession == "" {
 		return true
@@ -150,15 +155,38 @@ func (a *app) runningRuns(workspace string) map[string]bool {
 	return a.graphs.Running(workspace)
 }
 
-func (s *session) settled(after time.Duration, idleOK bool) bool {
+func (a *app) closeIfDone(ctx context.Context, root *session) bool {
+	const now = time.Nanosecond
+	tree := a.subtree(root)
+	busy := func(s *session) bool {
+		rec := s.snapshot()
+		return !s.settled(now, false, true) || a.gateBusy(ctx, rec) || a.inLandQueue(rec.ID) || a.unlanded(ctx, rec)
+	}
+	if slices.ContainsFunc(tree, busy) || !a.asidesSettled(tree, now) {
+		return false
+	}
+	jobsCtx, cancel := context.WithTimeout(ctx, jobOwnersLimit)
+	defer cancel()
+	if ownsJob(a.jobOwners(jobsCtx, root.snapshot().Workspace), tree) {
+		return false
+	}
+	for _, s := range tree {
+		if !s.snapshot().closed() && !a.closeUnlessBusy(ctx, s, true, false, now) && s == root {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *session) settled(after time.Duration, idleOK, evenAsking bool) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.rec.closed() || (s.rec.Status == statusDone || idleOK && s.rec.Status == statusIdle) && !s.rec.Review && s.rec.OpenCount == 0 && !s.rec.connectWaits() && !s.rec.askWaits() && !s.rec.askDocWaits() && !s.rec.gateWaits() && !s.rec.taskOpen() && !s.rec.discusses() && s.idleLocked(after) && (s.rec.ParentSession != "" || !s.asksLocked())
+	return s.rec.closed() || (s.rec.Status == statusDone || idleOK && s.rec.Status == statusIdle) && !s.rec.Review && s.rec.OpenCount == 0 && !s.rec.connectWaits() && !s.rec.askWaits() && !s.rec.askDocWaits() && !s.rec.gateWaits() && !s.rec.taskOpen() && !s.rec.discusses() && s.idleLocked(after) && (evenAsking || s.rec.ParentSession != "" || !s.asksLocked())
 }
 
 func (a *app) asidesSettled(tree []*session, after time.Duration) bool {
 	for _, s := range tree {
-		if slices.ContainsFunc(a.asides(s.snapshot().ID), func(x *session) bool { return !x.settled(after, true) }) {
+		if slices.ContainsFunc(a.asides(s.snapshot().ID), func(x *session) bool { return !x.settled(after, true, false) }) {
 			return false
 		}
 	}

@@ -74,7 +74,7 @@ func (a *app) flowEvent(ctx context.Context, ev pluginsdk.UIEvent, client string
 		return nil, err
 	}
 	if client == flowPhone && ev.NodeID == flowPanel {
-		return nil, a.flowPanel(ctx, id, ev.Action)
+		return nil, a.flowPanel(ctx, id, ev.Action, ev.Value)
 	}
 	reply, err := a.flowAct(ctx, id, ev)
 	if rerr := a.render(ctx, ev.WorkspaceID); err == nil {
@@ -83,10 +83,18 @@ func (a *app) flowEvent(ctx context.Context, ev pluginsdk.UIEvent, client string
 	return reply, err
 }
 
-func (a *app) flowPanel(ctx context.Context, id asking.FlowID, action string) error {
+func (a *app) flowPanel(ctx context.Context, id asking.FlowID, action string, value json.RawMessage) error {
 	switch action {
 	case flowPanelOpen:
-		a.flows.Start(id, "")
+		var at struct {
+			Request string `json:"request"`
+		}
+		if len(value) > 0 {
+			if err := json.Unmarshal(value, &at); err != nil {
+				return err
+			}
+		}
+		a.flows.StartAt(id, cardStepKey(flowSteps(a.infos(id.Workspace), ""), at.Request))
 		return a.render(ctx, id.Workspace)
 	case flowPanelClose:
 		a.flows.End(id)

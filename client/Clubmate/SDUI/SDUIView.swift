@@ -369,6 +369,7 @@ struct SDUINodeView: View, Equatable {
         switch node.type {
         case "stack": StackNodeView(node: node)
         case "split": SplitNodeView(node: node)
+        case "asideFold": AsideFoldView(node: node)
         case "scroll": ScrollNodeView(node: node)
         case "tabs": TabsNodeView(node: node)
         case "list": OwnScroll { ListNodeView(node: node) }
@@ -460,7 +461,7 @@ struct SDUIChildren: View {
 enum SDUIGutter {
     static func pads(_ node: SDUINode) -> Bool {
         switch node.type {
-        case "stack", "split", "scroll", "spacer", "form", "sheet", "card", "keys", "decision":
+        case "stack", "split", "scroll", "asideFold", "spacer", "form", "sheet", "card", "keys", "decision":
             false
         case "list", "tree", "table", "header", "crumb", "empty", "graph", "lanes", "runstrip", "board", "composer", "surface":
             false

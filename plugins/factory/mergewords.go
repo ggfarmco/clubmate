@@ -259,7 +259,7 @@ func waitText(d time.Duration) string {
 
 func (a *app) decidedNode(ws, id string, b Board, c Card) (sdui.Node, bool) {
 	open := func() sdui.Node {
-		return sdui.HStack(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/toGate", labelApprove, "checkmark.seal"), actionToGate), sdui.VariantPrimary))
+		return sdui.HStack(sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/toGate", labelApprove, "checkmark.seal"), actionToGate), sdui.VariantPrimary), gateKey))
 	}
 	past := func(r Request, icon, then string, button sdui.Node) sdui.Node {
 		nodes := []sdui.Node{sdui.Markdown(fmt.Sprintf("**%s approved the merge for %s at %s.** %s", a.shortName(ws, r.Verdict.By), a.whom(), whenText(r.Verdict.At, a.now()), then))}
@@ -278,14 +278,17 @@ func (a *app) decidedNode(ws, id string, b Board, c Card) (sdui.Node, bool) {
 	if !ok || r.Kind != requestGate || c.State != stateWaitsForApproval {
 		return sdui.Node{}, false
 	}
-	icon, nodes := "checkmark.seal", []sdui.Node{sdui.Text(a.waitWords(ws, b, c, r).Line)}
+	nodes := []sdui.Node{sdui.TitleText(gateHeading(b, c))}
+	if a.watches() {
+		nodes = []sdui.Node{sdui.Text(a.waitWords(ws, b, c, r).Line)}
+	}
 	switch {
 	case r.NoFallback == noFallbackTakenBack:
-		icon, nodes = "arrow.uturn.backward", []sdui.Node{sdui.Markdown(fmt.Sprintf("**%s took it back at %s.** The landing stopped. %s now.", upperFirst(a.whom()), whenText(r.Created, a.now()), a.voice("Only you decide", "Only %s decides")))}
+		nodes = append(nodes, sdui.Markdown(fmt.Sprintf("**%s took it back at %s.** The landing stopped. %s now.", upperFirst(a.whom()), whenText(r.Created, a.now()), a.onlyDecide())))
 	case r.stopped():
-		icon, nodes = "checkmark.shield", []sdui.Node{sdui.Markdown("**The landing stopped.** " + a.stoppedText(ws, b, c, r))}
+		nodes = append(nodes, sdui.Markdown("**The landing stopped.** "+a.stoppedText(ws, b, c, r)))
 	}
-	return sdui.Card(a.alert(toneWarning), icon, append(nodes, open())...), true
+	return sdui.WithGap(sdui.VStack(append(nodes, open())...), answerGap), true
 }
 
 func (a *app) stoppedText(ws string, b Board, c Card, r Request) string {

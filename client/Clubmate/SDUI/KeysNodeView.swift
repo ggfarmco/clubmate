@@ -11,6 +11,7 @@ struct KeysNodeView: View {
     @Environment(\.paneFocusOwner) private var focusOwner
     @Environment(\.focusRouter) private var router
     @Environment(\.sduiDispatch) private var dispatch
+    @Environment(\.chatKeys) private var chatKeys
 
     private static let repeating: Set<String> = ["up", "down", "j", "k"]
 
@@ -41,6 +42,7 @@ struct KeysNodeView: View {
     }
 
     private func handle(_ event: NSEvent) -> Bool {
+        guard chatKeys?.held != true else { return false }
         guard let key = combos.first(where: { $0.combo.fires(on: event, overMenu: true) }) else {
             guard CardPathsKeys.folds(event, slot: dispatch.slot), let id = CardPathsKeys.id(in: node) else { return false }
             Motion.disclose { SDUITimeViews.shared.toggle(id, default: true) }

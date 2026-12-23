@@ -183,6 +183,11 @@ struct SectionSlot: View {
             do {
                 let result = try await ui.send(slot: slot, nodeId: nodeId, action: action, value: value)
                 if let place = result["open"], place.objectValue != nil, opens?(place) == true { return }
+                if let request = result["open"]?["decide"]?["request"]?.stringValue, ui.offersDecide {
+                    ui.decide(true, request: request)
+                    navigation.openDecide()
+                    return
+                }
                 switch SlotOpen(result) {
                 case .page(let page, true) where replace != nil:
                     replace?(page)

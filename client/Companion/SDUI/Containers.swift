@@ -290,6 +290,7 @@ struct FormNode: View {
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     .environment(\.sduiInset, 0)
                     .environment(\.sduiFormRow, true)
                     .background(Color.surface1, in: .rect(cornerRadius: 22))

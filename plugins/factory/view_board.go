@@ -582,7 +582,7 @@ func (a *app) waitingRequest(ws string, c Card) (Request, bool) {
 		if r, ok := openClose(reqs); ok {
 			return r, true
 		}
-		return openQuestion(reqs, "")
+		return a.cardQuestion(ws, c.ID)
 	case stateWaitsForApproval:
 		return a.openGateOf(ws, c)
 	}

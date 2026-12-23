@@ -124,7 +124,7 @@ var commands = map[string]commandFunc{
 	cmdGateApply:                 withArgs(gateApplyCommand),
 }
 
-var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryMorning, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules}
+var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryMorning, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision}
 
 var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.FactoryRevert: revertLimit}
 

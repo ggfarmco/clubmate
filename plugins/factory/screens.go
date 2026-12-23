@@ -321,7 +321,7 @@ func (a *app) boardKeyLine(ws, id string) string {
 	switch kind {
 	case kindCard:
 		card, _ := pageQuery(ref)
-		return a.cardKeyText(ws, card, a.cardLine(ws, id, card))
+		return a.cardKeyText(ws, card, a.cardLineKeys(ws, id, card))
 	case kindGate:
 		return a.gateLine(ws, ref)
 	case kindJournal:
@@ -952,7 +952,23 @@ func (a *app) display(ctx context.Context, ws, target string) error {
 	}
 	a.renderView(ctx, ws, target)
 	a.renderHome(ctx, ws)
+	if field := a.answerFocus(ws, target); field != "" {
+		return a.uiHost.FocusNode(ctx, ws, factorySection, viewSlot(target), field)
+	}
 	return a.uiHost.Focus(ctx, ws, factorySection, viewSlot(target))
+}
+
+func (a *app) answerFocus(ws, target string) string {
+	id, ok := strings.CutPrefix(target, cardPagePrefix)
+	if !ok {
+		return ""
+	}
+	c, _ := a.store.card(ws, id)
+	q, asks := a.cardQuestion(ws, c.ID)
+	if !asks || q.ExecRequest != "" && !q.onCard() {
+		return ""
+	}
+	return questionView{id: answerForm(target, q.asked()), form: q.Form}.typesFirst()
 }
 
 func (a *app) run(ctx context.Context, ev pluginsdk.UIEvent, command string, args any) (any, error) {

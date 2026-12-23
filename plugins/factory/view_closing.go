@@ -30,8 +30,6 @@ const (
 	wordKept        = "Kept"
 	wordBroughtBack = "Brought back"
 
-	closingNoteHolder = "Thread only, not your answer"
-
 	closingKeyLine = "W close · B keep and restart · Esc back"
 	closedKeyLine  = "B bring back · T thread · Esc back"
 	endedKeyLine   = "T thread · S move · Esc back"
@@ -326,20 +324,4 @@ func cardHintsOf(c Card, suggested bool) string {
 		return strings.Replace(cardKeyHints, won+keySeparator, "", 1)
 	}
 	return cardKeyHints
-}
-
-func (a *app) cardLine(ws, id, card string) string {
-	c, _ := a.store.card(ws, card)
-	_, closing := a.closingOf(ws, card)
-	switch {
-	case a.form(ws, id).Kind == formStop:
-		return stopKeyLine
-	case closing && c.State == stateAsksYou:
-		return closingKeyLine
-	case mayBringBack(c):
-		return closedKeyLine
-	case closed(c.State):
-		return endedKeyLine
-	}
-	return cardKeyLine
 }

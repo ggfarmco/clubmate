@@ -58,6 +58,9 @@ func revealCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	ctx, cancel := context.WithTimeout(ctx, focusTimeout)
 	defer cancel()
 	params := map[string]string{"workspaceId": cmd.WorkspaceID, "section": factorySection, "slot": viewSlotPrefix + page}
+	if field := a.answerFocus(cmd.WorkspaceID, page); field != "" {
+		params["node"] = field
+	}
 	return nil, a.host.Call(ctx, "ui.focus", params, nil)
 }
 

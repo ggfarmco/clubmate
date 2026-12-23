@@ -245,6 +245,7 @@ type sessionInfo struct {
 	NeedsYouSince   *time.Time            `json:"needsYouSince,omitempty"`
 	Numbered        bool                  `json:"numbered,omitempty"`
 	NeedsRank       int                   `json:"needsRank,omitempty"`
+	CardShown       bool                  `json:"cardShown,omitempty"`
 	Activity        *toolActivity         `json:"activity,omitempty"`
 	ChildStatus     string                `json:"childStatus,omitempty"`
 	Failure         *sessionFailure       `json:"failure,omitempty"`

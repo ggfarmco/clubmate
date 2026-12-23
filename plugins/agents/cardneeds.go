@@ -411,10 +411,7 @@ func (a *app) factoryCard(cmd pluginsdk.CommandRun, s *session) bool {
 	return cmd.Via == factoryPlugin && !cmd.Agent && s.snapshot().Card != nil
 }
 
-const (
-	cardPagePrefix = "page/" + cardRequest
-	noCardSession  = "No session on this card yet"
-)
+const cardPagePrefix = "page/" + cardRequest
 
 func cardOnScreen(screen contract.UIScreen) string {
 	for _, local := range screen.ViewLocals(factorySection) {
@@ -434,49 +431,21 @@ func (n *cardNeeds) asking(workspace, card string) needEntry {
 	return needEntry{}
 }
 
-func shownCardSession(recs []record, card, asking string) (record, bool) {
-	var shown record
-	found := false
-	for _, rec := range recs {
-		if rec.closed() || rec.isAside() || rec.Card == nil || rec.Card.ID != card {
-			continue
-		}
-		if rec.ID == asking {
-			return rec, true
-		}
-		asks, shownAsks := needsYou(rec), needsYou(shown)
-		if !found || asks && !shownAsks || asks == shownAsks && rec.UpdatedAt.After(shown.UpdatedAt) {
-			shown, found = rec, true
-		}
-	}
-	return shown, found
-}
-
-func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, all []record, children map[string]string) (string, error) {
+func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, f *listFrame) (string, error) {
 	card := cardOnScreen(a.shownScreen(workspace.ID))
-	if card == "" {
-		a.uiMu.Lock()
-		p.shownCard = shownCard{}
-		a.uiMu.Unlock()
+	var s *session
+	info, ok := shownCardSession(f.infos, card)
+	if ok {
+		s = a.session(info.ID)
+	}
+	if s == nil {
 		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(""))
 	}
 	entry := a.cardNeeds.asking(workspace.ID, card)
-	rec, ok := shownCardSession(all, card, entry.Session)
-	var s *session
-	if ok {
-		s = a.session(rec.ID)
-	}
-	if s == nil {
-		text := ""
-		if a.mayHaveSession(p, workspace.ID, card) {
-			text = noCardSession
-		}
-		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(text))
-	}
-	sc := a.screen(ctx, workspace.ID, s, children[rec.ID])
+	sc := a.screen(ctx, workspace.ID, s, f.children[info.ID])
 	sc.Workspace, sc.Folders = workspace.Name, workspace
-	if entry.Session == rec.ID {
+	if entry.Session == info.ID {
 		sc.OnCard = entry.Request
 	}
-	return rec.ID, a.push(ctx, p, workspace.ID, factoryChatSlot, codeView(all, sc, codePanel{}))
+	return info.ID, a.push(ctx, p, workspace.ID, factoryChatSlot, codeView(f.all, sc, codePanel{}))
 }

@@ -4,11 +4,14 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"hash/fnv"
 	"slices"
 	"strconv"
 	"strings"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -20,13 +23,15 @@ const (
 	otherSuffix    = "_custom"
 
 	actionAnswerPick = "answerPick"
+	actionDecide     = "decide"
 
-	messageLines     = 6
-	answerGap        = 10
-	defaultOther     = "Other…"
-	defaultAnswer    = "Your answer"
-	defaultSend      = "Send"
-	threadNoteHolder = "Write to the thread; this does not answer the question"
+	messageLines = 24
+	nextKey      = "n"
+	answerGap    = 10
+	answerLines  = 8
+	headingRunes = 80
+	headingLines = 3
+	askGap       = 12
 )
 
 var errAnswerFields = errors.New("invalid_params: answers must name fields of the open question, each with a value")
@@ -153,11 +158,20 @@ func (f QuestionField) heading() string {
 	return cmp.Or(f.Text, f.Title)
 }
 
+func (q Question) lead() string {
+	return agentsapi.AskLead(q.Text, !slices.ContainsFunc(q.Fields, func(f QuestionField) bool { return f.Text == "" }))
+}
+
 func (q Question) markdown() string {
-	parts := []string{q.Text}
-	for _, f := range q.Fields {
-		if len(q.Fields) > 1 || f.Text != "" {
-			parts = append(parts, "**"+cmp.Or(f.heading(), f.Key)+"**")
+	parts := []string{q.lead()}
+	for i, f := range q.Fields {
+		switch {
+		case len(q.Fields) > 1 && f.Title != "" && f.Text != "":
+			parts = append(parts, fmt.Sprintf("**%d. %s**", i+1, f.Title), f.Text)
+		case len(q.Fields) > 1:
+			parts = append(parts, fmt.Sprintf("**%d. %s**", i+1, cmp.Or(f.heading(), f.Key)))
+		case f.Text != "":
+			parts = append(parts, "**"+f.Text+"**")
 		}
 		lines := make([]string, 0, len(f.Options))
 		for _, o := range f.Options {
@@ -179,7 +193,18 @@ func (q *Question) labels() QuestionLabels {
 	if q != nil && q.Labels != nil {
 		l = *q.Labels
 	}
-	return QuestionLabels{Other: cmp.Or(l.Other, defaultOther), Answer: cmp.Or(l.Answer, defaultAnswer), Send: cmp.Or(l.Send, defaultSend)}
+	w := q.words()
+	return QuestionLabels{Other: cmp.Or(l.Other, w.Other), Answer: cmp.Or(l.Answer, w.Answer), Send: cmp.Or(l.Send, w.Send)}
+}
+
+func (q *Question) words() agentsapi.AskWords {
+	switch {
+	case q == nil:
+		return agentsapi.AskWordsIn(false)
+	case q.Labels != nil && q.Labels.Send != "":
+		return agentsapi.AskWordsOf(q.Labels.Send)
+	}
+	return agentsapi.AskWordsIn(agentsapi.MostlyCyrillic(q.Text))
 }
 
 func (q *Question) onlyChoice() (QuestionField, bool) {
@@ -208,8 +233,6 @@ func answerText(form string) string {
 type questionView struct {
 	id     string
 	rows   string
-	who    string
-	clock  string
 	ask    string
 	form   *Question
 	linked bool
@@ -218,55 +241,126 @@ type questionView struct {
 }
 
 func (v questionView) node() sdui.Node {
-	head := sdui.StrongText(v.who + " waits for your answer")
-	if v.clock != "" {
-		head = sdui.VStack(head, sdui.MutedText(v.clock))
-	}
-	children := append([]sdui.Node{head}, v.words()...)
+	heading, body := v.words()
+	ask := append([]sdui.Node{sdui.WithLines(sdui.TitleText(heading), headingLines)}, body...)
 	fields, ids := v.fields()
-	children = append(children, fields...)
-	var buttons []sdui.Node
-	if len(ids) > 0 {
-		send := sdui.WithVariant(sdui.Button(v.id+"/send", v.form.labels().Send, "paperplane"), sdui.VariantPrimary)
-		if v.keys {
-			send = sdui.WithShortcut(send, sendKey)
-		}
-		buttons = append(buttons, send)
+	if len(fields) > 0 {
+		ask = append(ask, sdui.WithGap(sdui.VStack(fields...), v.fieldGap()))
 	}
-	if v.linked {
-		variant := sdui.VariantGhost
-		if len(ids) == 0 {
-			variant = sdui.VariantPrimary
-		}
-		buttons = append(buttons, sdui.WithVariant(sdui.WithAction(sdui.Button(v.id+"/agents", "Open in Agents", "sparkles"), actionAgents), variant))
+	children := []sdui.Node{sdui.WithGap(sdui.VStack(ask...), askGap)}
+	if buttons := v.buttons(ids); len(buttons) > 0 {
+		children = append(children, sdui.WithGap(sdui.HStack(buttons...), buttonGap))
 	}
-	if len(buttons) > 0 {
-		children = append(children, sdui.HStack(buttons...))
-	}
-	node := sdui.WithAction(sdui.Form(v.id, sdui.Card("warning", "questionmark.bubble", children...)), actionAnswer)
-	if v.keys {
-		node = sdui.WithDock(node)
-	}
+	node := sdui.WithAction(sdui.Form(v.id, children...), actionAnswer)
 	if len(ids) > 0 {
 		node = sdui.WithNeedsAny(node, ids)
 	}
-	return node
+	if !v.mac {
+		return node
+	}
+	if v.several() {
+		node = sdui.WithCounter(sdui.WithAccordion(node), sdui.FormCounter{Fields: v.questions(), Send: v.form.words().SendSome})
+	}
+	return sdui.WithPinned(node)
 }
 
-func (v questionView) words() []sdui.Node {
-	ask := cmp.Or(v.ask, "The step asks you")
-	switch {
-	case v.form == nil:
-		return []sdui.Node{sdui.Markdown(ask)}
-	case len(v.form.Fields) == 0 && !v.form.Elsewhere:
-		if strings.TrimSpace(v.form.Text) == strings.TrimSpace(ask) {
-			return []sdui.Node{sdui.Markdown(ask)}
-		}
-		return []sdui.Node{sdui.Markdown("**" + ask + "**"), sdui.WithLines(sdui.Markdown(v.form.Text), messageLines)}
-	case v.form.Elsewhere || !v.mac && !v.tapped():
-		return []sdui.Node{sdui.Markdown(v.form.markdown())}
+func (v questionView) fieldGap() int {
+	if v.mac {
+		return 0
 	}
-	return []sdui.Node{sdui.Markdown(v.form.Text)}
+	return answerGap
+}
+
+func (v questionView) several() bool {
+	return v.form != nil && !v.form.Elsewhere && len(v.form.Fields) > 1
+}
+
+func (v questionView) typed() bool {
+	return v.form == nil || len(v.form.Fields) == 0 && !v.form.Elsewhere
+}
+
+func (v questionView) typesFirst() string {
+	switch {
+	case v.typed():
+		return answerText(v.id)
+	case !v.form.Elsewhere && v.form.Fields[0].Kind == questionText:
+		return answerField(v.id, 0)
+	}
+	return ""
+}
+
+func (v questionView) inFlow() bool {
+	return !v.mac && !v.typed() && !v.tapped()
+}
+
+func (v questionView) questions() []string {
+	ids := make([]string, len(v.form.Fields))
+	for i := range ids {
+		ids[i] = answerField(v.id, i)
+	}
+	return ids
+}
+
+func (v questionView) words() (string, []sdui.Node) {
+	w := v.form.words()
+	if v.typed() {
+		text := cmp.Or(v.ask, "The step asks you")
+		if v.form != nil {
+			text = cmp.Or(v.form.Text, text)
+		}
+		heading := shortLine(v.ask)
+		if heading == "" || strings.TrimSpace(text) == heading {
+			heading, text = cmp.Or(shortLine(text), w.Asks), longText(text)
+		}
+		return heading, askText(text)
+	}
+	lead := v.form.lead()
+	if v.several() {
+		body := askText(lead)
+		if v.inFlow() {
+			body = askText(v.form.markdown())
+		}
+		return w.Questions(len(v.form.Fields)), body
+	}
+	if v.form.Elsewhere || v.inFlow() {
+		form := *v.form
+		if shortLine(lead) != "" {
+			form.Text = ""
+		}
+		return cmp.Or(shortLine(lead), w.Asks), askText(form.markdown())
+	}
+	f := v.form.Fields[0]
+	heading := cmp.Or(f.Title, shortLine(f.Text), w.Asks)
+	if lead == heading || lead == f.Text {
+		lead = ""
+	}
+	body := askText(lead)
+	if f.Text != heading {
+		body = append(body, askText(f.Text)...)
+	}
+	return heading, body
+}
+
+func askText(text string) []sdui.Node {
+	if text == "" {
+		return nil
+	}
+	return []sdui.Node{sdui.WithLines(sdui.Markdown(text), messageLines)}
+}
+
+func shortLine(text string) string {
+	text = strings.TrimSpace(text)
+	if len([]rune(text)) > headingRunes || strings.Contains(text, "\n") {
+		return ""
+	}
+	return text
+}
+
+func longText(text string) string {
+	if shortLine(text) != "" {
+		return ""
+	}
+	return strings.TrimSpace(text)
 }
 
 func (v questionView) tapped() bool {
@@ -274,13 +368,46 @@ func (v questionView) tapped() bool {
 	return ok
 }
 
+func (v questionView) buttons(ids []string) []sdui.Node {
+	w := v.form.words()
+	if len(ids) == 0 {
+		switch {
+		case v.tapped() || !v.linked:
+			return nil
+		case v.mac:
+			return []sdui.Node{sdui.WithClientAction(sdui.WithVariant(sdui.WithAction(sdui.Button(v.id+"/agents", lineOpen, ""), actionAgents), sdui.VariantPrimary), sdui.ClientShowChat)}
+		}
+		return []sdui.Node{sdui.WithVariant(sdui.WithAction(sdui.Button(v.id+"/decide", w.Reply, ""), actionDecide), sdui.VariantPrimary)}
+	}
+	send := sdui.WithVariant(sdui.Button(v.id+"/send", v.form.labels().Send, ""), sdui.VariantPrimary)
+	if v.keys {
+		send = sdui.WithShortcut(send, sendKey)
+	}
+	if !v.mac {
+		return []sdui.Node{send}
+	}
+	if v.tapped() {
+		return []sdui.Node{sdui.WithShowsWith(send, otherField(v.id, 0))}
+	}
+	if !v.several() {
+		return []sdui.Node{send}
+	}
+	next := sdui.WithNext(sdui.Button(v.id+"/next", w.Next, ""))
+	if v.keys {
+		next = sdui.WithShortcut(next, nextKey)
+	}
+	return []sdui.Node{next, send}
+}
+
 func (v questionView) fields() ([]sdui.Node, []string) {
-	l := v.form.labels()
-	text := func(node, holder string) sdui.Node { return sdui.WithLines(sdui.TextField(node, "", holder), 3) }
+	l, w := v.form.labels(), v.form.words()
+	text := func(node, holder string) sdui.Node {
+		return sdui.WithLines(sdui.TextField(node, "", holder), answerLines)
+	}
 	switch {
-	case v.form == nil || len(v.form.Fields) == 0 && !v.form.Elsewhere:
+	case v.typed():
 		return []sdui.Node{text(answerText(v.id), l.Answer)}, []string{answerText(v.id)}
-	case v.form.Elsewhere || !v.mac && !v.tapped():
+	case v.form.Elsewhere || v.inFlow():
 		return nil, nil
 	case !v.mac:
 		return v.tapRows(l, text)
@@ -289,9 +416,12 @@ func (v questionView) fields() ([]sdui.Node, []string) {
 	var ids []string
 	for i, f := range v.form.Fields {
 		node := answerField(v.id, i)
-		ids = append(ids, node)
 		if f.Kind == questionText {
-			nodes = append(nodes, sdui.WithGap(sdui.VStack(sdui.Text(cmp.Or(f.heading(), l.Answer)), text(node, l.Answer)), answerGap/2))
+			field := text(node, l.Answer)
+			if v.several() {
+				field = sdui.WithGap(sdui.VStack(sdui.Text(cmp.Or(f.heading(), l.Answer)), field), answerGap/2)
+			}
+			nodes, ids = append(nodes, field), append(ids, node)
 			continue
 		}
 		p := sdui.ChoiceProps{Style: "radio", Title: f.Title, Text: f.Text}
@@ -299,25 +429,34 @@ func (v questionView) fields() ([]sdui.Node, []string) {
 			p.Title, p.Text = "", f.Title
 		}
 		if f.Kind == questionMulti {
-			p.Style = "check"
+			p.Style, p.Note = "check", w.Multi
 		}
-		if len(v.form.Fields) > 1 {
-			p.Number, p.Open = i+1, i == 0
+		if v.several() {
+			p.Number, p.Open, p.Change = i+1, i == 0, w.Change
+		} else {
+			p.Title, p.Text, p.Note = "", "", ""
 		}
 		for j, o := range f.Options {
 			p.Options = append(p.Options, sdui.ChoiceOption{Value: o.Value, Label: o.Label, Description: o.Description, Shortcut: v.optionKey(j)})
+		}
+		if !v.tapped() {
+			ids = append(ids, node)
 		}
 		if f.Other != "" {
 			p.Other = &sdui.ChoiceOther{ID: otherField(v.id, i), Label: l.Other, Placeholder: l.Answer, Shortcut: v.optionKey(len(f.Options))}
 			ids = append(ids, p.Other.ID)
 		}
-		nodes = append(nodes, sdui.Choice(node, p))
+		choice := sdui.Choice(node, p)
+		if v.tapped() {
+			choice = sdui.WithAction(choice, actionAnswerPick)
+		}
+		nodes = append(nodes, choice)
 	}
 	return nodes, ids
 }
 
 func (v questionView) optionKey(i int) string {
-	if !v.keys || !v.tapped() || i >= maxOptionKeys {
+	if !v.keys || i >= maxOptionKeys {
 		return ""
 	}
 	return "opt+" + strconv.Itoa(i+1)
@@ -372,8 +511,26 @@ func (r Request) onCard() bool {
 	return r.ExecRequest != "" && r.Form != nil && !r.Form.Elsewhere && len(r.Form.Fields) > 0
 }
 
+func (r Request) asked() string {
+	h := fnv.New32a()
+	h.Write([]byte(cmp.Or(r.ExecRequest, r.Ask)))
+	return fmt.Sprintf("%s-%08x", r.ID, h.Sum32())
+}
+
 func (r Request) rowPrefix() string {
-	return r.ID + "/"
+	return r.asked() + "/"
+}
+
+func (r Request) pickOne(form string, raw json.RawMessage) ([]FieldAnswer, error) {
+	if row, err := stringValue(raw); err == nil {
+		return r.pickAnswer(row)
+	}
+	f, ok := r.Form.onlyChoice()
+	i := slices.IndexFunc(r.Form.formAnswers(form, raw), func(a FieldAnswer) bool { return a.Key == f.Key })
+	if !ok || i < 0 {
+		return nil, errNoCardQuestion
+	}
+	return r.Form.formAnswers(form, raw)[i : i+1], nil
 }
 
 func (r Request) pickAnswer(row string) ([]FieldAnswer, error) {

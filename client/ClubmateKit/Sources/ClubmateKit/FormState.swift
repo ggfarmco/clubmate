@@ -14,6 +14,11 @@ public final class FormState {
     public var questions: [String] = []
     public var counter: FormCounter?
     public var others: [String: String] = [:]
+    public var multis: Set<String> = []
+    public var folds = false
+    public var unfolded = false
+    public private(set) var focusedField: String?
+    @ObservationIgnored public internal(set) var key: String?
     public private(set) var submissions = 0
     public private(set) var save = UIFormSave()
     @ObservationIgnored public var autosave = false
@@ -54,7 +59,26 @@ public final class FormState {
 
     public func question(after id: String) -> String? {
         guard let index = questions.firstIndex(of: id) else { return nil }
-        return questions[(index + 1)...].first { !UIForm.holds(values[$0]) }
+        return questions[(index + 1)...].first { !answered($0) }
+    }
+
+    public func answered(_ question: String) -> Bool {
+        UIForm.holds(values[question]) || UIForm.holds(others[question].flatMap { values[$0] })
+    }
+
+    public var next: String? {
+        guard let openChoice, multis.contains(openChoice) || others[openChoice].flatMap({ values[$0] }) != nil else { return nil }
+        return question(after: openChoice) ?? questions.first { $0 != openChoice && !answered($0) }
+    }
+
+    public func focus(_ field: String, _ on: Bool) {
+        if on { focusedField = field } else if focusedField == field { focusedField = nil }
+    }
+
+    public func posted() {
+        guard folds else { return }
+        values = [:]
+        unfolded = false
     }
 
     public func touch(_ id: String) {

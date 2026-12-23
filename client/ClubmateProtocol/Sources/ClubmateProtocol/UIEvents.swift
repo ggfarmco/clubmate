@@ -97,6 +97,18 @@ public enum UIForm {
         return ids
     }
 
+    public static func multiIDs(in form: SDUINode) -> Set<String> {
+        var ids: Set<String> = []
+        func visit(_ children: [SDUINode]) {
+            for child in children where child.type != "form" {
+                if child.type == "choice", child.string("style") == "check", let id = child.id { ids.insert(id) }
+                visit(child.children)
+            }
+        }
+        visit(form.children)
+        return ids
+    }
+
     public static func holds(_ value: JSONValue?) -> Bool {
         switch value {
         case nil, .null?: false

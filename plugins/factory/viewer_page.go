@@ -31,7 +31,7 @@ var (
 		"↩ open the card", "Esc board", "⇧Z full screen", "↩ open a card of the queue",
 	}
 
-	plainNodes  = []string{"text", "markdown", "badge", "divider", "spacer", "empty", "icon"}
+	plainNodes  = []string{"text", "markdown", "badge", "divider", "spacer", "empty", "icon", "asideFold"}
 	groupNodes  = []string{"stack", "scroll", "split", "card", "header", "keys"}
 	pickedNodes = []string{"list", "tabs", "board", "route", "timebar", "cardpaths", "graph", "select", "button"}
 )

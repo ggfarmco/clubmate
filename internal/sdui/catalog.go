@@ -92,10 +92,10 @@ var (
 	diffSigns         = []string{"-", "+", ""}
 	alignments        = []string{"leading", "center", "trailing", "top"}
 	variants          = []string{"primary", "secondary", "ghost", "danger"}
-	insets            = []string{"bar", "foot", "page", "hang", sdui.InsetQuote, sdui.InsetIcon, sdui.InsetRule}
+	insets            = []string{"bar", "foot", "page", "hang", "reading", sdui.InsetQuote, sdui.InsetIcon, sdui.InsetRule}
 	settingsSections  = []string{sdui.SectionMain, sdui.SectionGroup}
 	buttonSides       = []string{"end"}
-	clientActions     = []string{"hideChat", "hideSplit", "pairDevice"}
+	clientActions     = []string{"hideChat", "toggleChat", "showChat", "hideSplit", "pairDevice"}
 	buttonOpens       = []string{"session"}
 	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder", "quitNvim"}
 	toggleStyles      = []string{"switch", "checkbox"}
@@ -299,11 +299,12 @@ var (
 	}
 
 	catalog = completeCatalog(map[string]spec{
-		"stack":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "notes": isBool, "twoRows": isBool, "wrap": isBool, "labelled": isBool, "action": actionCheck, "footer": isString, "wideFrom": positive, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
-		"split":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "aside": isBool}, children: childRule{min: 2, max: 4}},
-		"scroll":  {props: map[string]propCheck{"fit": isBool}, children: childRule{min: 1, max: 1}},
-		"spacer":  {children: noChildren},
-		"divider": {children: noChildren},
+		"stack":     {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "notes": isBool, "twoRows": isBool, "wrap": isBool, "labelled": isBool, "action": actionCheck, "footer": isString, "wideFrom": positive, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
+		"split":     {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "aside": isBool, "asideColumn": isBool}, children: childRule{min: 2, max: 4}},
+		"asideFold": {required: []string{"label"}, props: map[string]propCheck{"label": nonEmptyString, "value": isString, "note": isString}, children: noChildren, interactive: true},
+		"scroll":    {props: map[string]propCheck{"fit": isBool}, children: childRule{min: 1, max: 1}},
+		"spacer":    {children: noChildren},
+		"divider":   {children: noChildren},
 		"tabs": {
 			required:    []string{"items", "selected"},
 			props:       map[string]propCheck{"items": listOf(itemCheck), "selected": isString, "segmented": isBool, "action": actionCheck},
@@ -355,7 +356,7 @@ var (
 		},
 		"button": {
 			required:    []string{"label"},
-			props:       map[string]propCheck{"label": isString, "icon": isString, "confirm": isString, "confirmMessage": isString, "action": actionCheck, "variant": oneOf(variants), "disabled": isBool, "shortcut": shortcutCheck, "altShortcut": shortcutCheck, "hint": isString, "loading": isString, "iconOnly": isBool, "keyCap": isBool, "fill": isBool, "clientAction": oneOf(clientActions), "copy": isString, "overflow": isBool, "withForm": isBool, "pill": isBool, "corner": isBool, "detail": isString, "detailTone": oneOf(badgeTones), "open": isBool, "cursorOf": isString, "yieldsToText": isBool, "opens": oneOf(buttonOpens), "openPage": openPageCheck, "rest": isBool, "side": oneOf(buttonSides), "help": isString, "showsWith": nonEmptyString},
+			props:       map[string]propCheck{"label": isString, "icon": isString, "confirm": isString, "confirmMessage": isString, "action": actionCheck, "variant": oneOf(variants), "disabled": isBool, "shortcut": shortcutCheck, "altShortcut": shortcutCheck, "hint": isString, "loading": isString, "iconOnly": isBool, "keyCap": isBool, "fill": isBool, "clientAction": oneOf(clientActions), "copy": isString, "overflow": isBool, "withForm": isBool, "pill": isBool, "corner": isBool, "detail": isString, "detailTone": oneOf(badgeTones), "open": isBool, "cursorOf": isString, "yieldsToText": isBool, "opens": oneOf(buttonOpens), "openPage": openPageCheck, "rest": isBool, "side": oneOf(buttonSides), "help": isString, "showsWith": nonEmptyString, "next": isBool, "shownLabel": nonEmptyString},
 			children:    childRule{min: 0, max: 1, only: []string{"form"}},
 			interactive: true,
 		},
@@ -383,7 +384,7 @@ var (
 			children:    noChildren,
 			interactive: true,
 		},
-		"form":     {props: map[string]propCheck{"action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys)), "counter": objectCheck([]string{"fields"}, map[string]propCheck{"fields": arrayOf(isString), "send": isString, "picked": isString})}, children: anyChildren, interactive: true},
+		"form":     {props: map[string]propCheck{"action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys)), "counter": objectCheck([]string{"fields"}, map[string]propCheck{"fields": arrayOf(isString), "send": isString, "picked": isString}), "pinned": isBool, "folded": objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "key": shortcutCheck, "title": isString, "note": isString, "close": isString})}, children: anyChildren, interactive: true},
 		"decision": decisionSpec,
 		"keys":     {required: []string{"keys"}, props: map[string]propCheck{"keys": arrayOf(isString), "pane": isBool, "action": actionCheck, "hints": isString}, children: childRule{min: 1, max: 1}, interactive: true},
 		"surface":  {required: []string{"sessionId"}, props: map[string]propCheck{"sessionId": sessionIDCheck}, children: noChildren},
@@ -402,8 +403,9 @@ var (
 				}),
 				"context": objectCheck([]string{"fill"}, map[string]propCheck{"fill": countNumber, "tone": oneOf(badgeTones)}),
 				"back":    objectCheck([]string{"id", "label", "action"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "action": actionCheck}),
-				"large":   isBool, "keys": isString, "keysShort": isString,
-				"state": objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "text": isString, "tone": oneOf(badgeTones)}),
+				"large":   isBool, "keys": isString, "keysShort": isString, "titleLines": positive,
+				"keysIn": objectCheck([]string{"form", "keys"}, map[string]propCheck{"form": nonEmptyString, "keys": isString}),
+				"state":  objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "text": isString, "tone": oneOf(badgeTones)}),
 			},
 			children: childRule{min: 0, max: 9, only: []string{"button", "textField", "tabs"}, once: []string{"textField", "tabs"}},
 		},

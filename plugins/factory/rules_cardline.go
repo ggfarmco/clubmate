@@ -1,0 +1,189 @@
+package main
+
+import (
+	"cmp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	lineShow   = "Show session"
+	lineHide   = "Hide session"
+	lineReview = "Review in session"
+	lineOpen   = "Open session"
+
+	needPermission = "permission"
+	needAskDoc     = "askDoc"
+	needConnect    = "connect"
+	needLand       = "land"
+	needTaskFailed = "failed"
+
+	noOpenSession = "No open session"
+	landingWord   = "Merge"
+)
+
+type lineInput struct {
+	State  string
+	Step   string
+	Role   string
+	Why    string
+	Waits  string
+	Wait   string
+	Mac    string
+	Commit string
+	Whom   string
+	Remote bool
+	Since  time.Time
+	Back   time.Time
+	Now    time.Time
+
+	Session *CardSession
+	PR      *stateWords
+	Closing bool
+}
+
+type lineWords struct {
+	Icon    string
+	Tone    string
+	Text    string
+	Detail  string
+	Button  string
+	Primary bool
+}
+
+func firstLine(in lineInput) lineWords {
+	w := in.words()
+	switch {
+	case in.Session == nil || in.Mac != "":
+		w.Button, w.Primary = "", false
+	case w.Button == "":
+		w.Button = lineShow
+	}
+	return w
+}
+
+func (in lineInput) words() lineWords {
+	s := in.Session
+	if in.Mac != "" {
+		s = nil
+	}
+	switch {
+	case s != nil && s.Needs:
+		return in.needs(*s)
+	case s != nil && s.Failure != "" && (in.State == stateWorking || in.State == stateBlocked):
+		return lineWords{Icon: "exclamationmark.triangle", Tone: "danger", Text: joinRow(in.Step, "session failed"), Detail: s.Failure}
+	case s != nil && s.Limit.After(in.Now) && in.State == stateWorking:
+		in.State, in.Back = stateWaitsForLimit, s.Limit
+	}
+	if in.PR != nil {
+		return in.pullRequest(*in.PR)
+	}
+	whom := cmp.Or(in.Whom, "you")
+	switch in.State {
+	case stateQueued:
+		return lineWords{Icon: "clock", Text: joinRow(in.Step, "queued"), Detail: joinRow(in.Waits, in.elsewhere(noOpenSession))}
+	case stateWorking:
+		return lineWords{Icon: "play.circle", Text: joinRow(in.Step, "working"), Detail: cmp.Or(in.elsewhere(""), joinRow(in.since(in.Since), in.more()))}
+	case stateAsksYou:
+		asks := "asks " + whom
+		if in.Closing {
+			asks = "suggests closing"
+		}
+		return lineWords{Icon: "questionmark.bubble", Tone: "warning", Text: joinRow(in.Role, asks), Detail: joinRow(in.since(in.Since), in.Wait, in.elsewhere(""))}
+	case stateWaitsForApproval:
+		return lineWords{Icon: "checkmark.seal", Tone: "warning", Text: joinRow(in.Step, in.approval()), Detail: joinRow(in.since(in.Since), in.Wait)}
+	case stateWaitsForLimit:
+		w := lineWords{Icon: "clock", Text: joinRow(in.Step, "at usage limit")}
+		if !in.Back.IsZero() {
+			w.Detail = "Resumes at " + whenText(in.Back, in.Now)
+		}
+		return w
+	case stateBlocked:
+		return lineWords{Icon: "exclamationmark.triangle", Tone: "danger", Text: joinRow(in.Step, "stuck"), Detail: cmp.Or(in.Why, "no reason given")}
+	case stateCapReached:
+		return lineWords{Icon: "exclamationmark.triangle", Tone: "danger", Text: joinRow(in.Step, "out of rounds"), Detail: in.Why}
+	case stateDone:
+		w := lineWords{Icon: "checkmark", Tone: "success", Text: "Done"}
+		if in.Commit != "" {
+			w.Detail = "Landed " + short(in.Commit)
+		}
+		if s == nil && !in.Remote {
+			w.Detail = joinRow(w.Detail, "sessions closed")
+		}
+		return w
+	}
+	return lineWords{Icon: "minus.circle", Text: in.Why}
+}
+
+func (in lineInput) pullRequest(w stateWords) lineWords {
+	line := lineWords{Icon: iconPR, Tone: w.Tone, Text: w.line()}
+	switch why, stuck := strings.CutPrefix(w.Reason, stuckWords("")); {
+	case stuck:
+		line.Icon, line.Text, line.Detail = "exclamationmark.triangle", joinRow(in.Step, "stuck"), why
+	case w.Plain != "":
+		line.Icon = "minus.circle"
+	case w.Who != "":
+		line.Icon, line.Detail = "play.circle", in.elsewhere("")
+	}
+	return line
+}
+
+func (in lineInput) needs(s CardSession) lineWords {
+	since := in.since(s.Since)
+	w := lineWords{Tone: "warning", Detail: since, Button: lineReview, Primary: true}
+	switch s.Kind {
+	case pendingQuestion:
+		w.Icon, w.Text, w.Button, w.Primary = "questionmark.bubble", joinRow(in.Role, "asks you"), lineShow, false
+		w.Detail = joinRow(since, in.Wait)
+	case needPermission:
+		w.Icon, w.Text = "exclamationmark.circle", joinRow(in.Step, "needs permission")
+	case needAskDoc:
+		what := "a document waits for you"
+		if strings.IndexFunc(s.Subject, func(r rune) bool { return r >= '0' && r <= '9' }) == 0 {
+			what = s.Subject + " in a document"
+		}
+		w.Icon, w.Text, w.Button = "doc.text", joinRow(in.Role, what), lineOpen
+	case needConnect:
+		w.Icon, w.Text = "book.closed", joinRow(in.Role, "connect a repository?")
+	case needLand, needTaskFailed:
+		w.Icon, w.Text = "arrow.down.to.line", joinRow(landingWord, "landing needs your decision")
+	default:
+		w.Icon, w.Text = "exclamationmark.circle", joinRow(in.Step, "needs you")
+	}
+	return w
+}
+
+func (in lineInput) approval() string {
+	if in.Whom == "" {
+		return "waits for your approval"
+	}
+	return "waits for " + in.Whom
+}
+
+func (in lineInput) since(at time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	return "since " + whenText(at, in.Now)
+}
+
+func (in lineInput) elsewhere(none string) string {
+	switch {
+	case in.Mac != "":
+		return "Session on " + in.Mac
+	case in.Session == nil && !in.Remote:
+		return none
+	}
+	return ""
+}
+
+func (in lineInput) more() string {
+	switch {
+	case in.Session == nil || in.Session.More <= 0:
+		return ""
+	case in.Session.More == 1:
+		return "1 more session in Agents"
+	}
+	return strconv.Itoa(in.Session.More) + " more sessions in Agents"
+}

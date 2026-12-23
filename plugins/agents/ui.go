@@ -120,7 +120,6 @@ type workspaceUI struct {
 	previous    string
 	pageJump    settingsJump
 	prevSet     bool
-	shownCard   shownCard
 	askLeftMu   sync.Mutex
 	askLeft     map[string]string
 	askLeftSet  bool
@@ -572,7 +571,7 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 		}
 	}
 	if slices.Contains(slots, factoryChatSlot) {
-		sid, err := a.renderFactoryChat(ctx, p, workspace, f.all, f.children)
+		sid, err := a.renderFactoryChat(ctx, p, workspace, f)
 		if err != nil {
 			errs = append(errs, err)
 		} else if sid != "" {

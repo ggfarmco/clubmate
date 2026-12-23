@@ -84,6 +84,12 @@ func (f *fakeExecutor) Tell(_ context.Context, run string) {
 	f.Tells = append(f.Tells, run)
 }
 
+func (f *fakeExecutor) CloseDone(context.Context, string) (bool, error) { return true, nil }
+
+func (f *fakeExecutor) CardSession(string) (CardSession, bool) { return CardSession{}, false }
+
+func (f *fakeExecutor) Turn(string) int { return 0 }
+
 func (f *fakeExecutor) Opened() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

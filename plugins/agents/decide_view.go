@@ -561,22 +561,22 @@ func (v *flowView) question() {
 		}
 		return
 	}
-	l, w := el.labels(), flowWordsFor(el)
+	l, w := el.labels(), agentsapi.AskWordsOf(el.labels().Send)
 	fields := slices.DeleteFunc(slices.Clone(el.Fields), func(f elicitField) bool { return isCustom(el.Fields, f) })
 	v.submit, v.needs = actFlowAnswer, fieldIDs(v.lead, el.Fields)
-	message := strings.TrimSpace(el.Message)
+	message := agentsapi.AskLead(el.Message, fieldsAsk(fields))
 	single := len(fields) == 1 && isChoice(fields[0])
 	switch {
 	case len(fields) > 1:
-		v.head.Heading = w.questions(len(fields))
+		v.head.Heading = w.Questions(len(fields))
 	case single:
 		ask := cmp.Or(fields[0].Description, fields[0].label())
-		v.head.Heading = cmp.Or(fields[0].Title, shortOr(ask, w.asks))
+		v.head.Heading = cmp.Or(fields[0].Title, shortOr(ask, w.Asks))
 		if message == ask {
 			message = ""
 		}
 	default:
-		v.head.Heading = shortOr(message, w.asks)
+		v.head.Heading = shortOr(message, w.Asks)
 		message = longOnly(message)
 	}
 	if message != "" && message != v.head.Heading {
@@ -611,7 +611,7 @@ func (v *flowView) question() {
 				p.Text = ""
 			}
 		} else {
-			p.Number, p.Open, p.Change = number, number == 1, w.change
+			p.Number, p.Open, p.Change = number, number == 1, w.Change
 		}
 		c := sdui.Choice(fid, p)
 		if single && f.Type == fieldChoice {
@@ -629,9 +629,9 @@ func (v *flowView) question() {
 		}
 		send = sdui.WithShowsWith(send, other.ID)
 	case single:
-		v.counter = &sdui.FormCounter{Fields: v.needs, Picked: w.picked}
+		v.counter = &sdui.FormCounter{Fields: v.needs, Picked: w.Picked}
 	case len(fields) > 1:
-		v.counter = &sdui.FormCounter{Fields: v.questionIDs(el.Fields), Send: w.sendSome}
+		v.counter = &sdui.FormCounter{Fields: v.questionIDs(el.Fields), Send: w.SendSome}
 	}
 	v.actions = []sdui.Node{send}
 }
@@ -791,7 +791,7 @@ func (v *flowView) textQuestion() {
 	v.typing, v.submit = true, actFlowAnswer
 	v.needs = []string{v.lead + flowTextNode}
 	labels := labelsEnglish
-	if mostlyCyrillic(rec.Question) {
+	if agentsapi.MostlyCyrillic(rec.Question) {
 		labels = labelsRussian
 	}
 	v.actions = []sdui.Node{flowForm(v.field(labels.Answer), v.send(labels.Send))}
@@ -1111,36 +1111,6 @@ func (v *flowView) openItems() {
 		form = sdui.WithAccordion(sdui.WithAction(sdui.WithAutosave(form), actOpenDraft))
 		return sdui.WithPaneFocus(sdui.WithAction(sdui.Keys(openKeysID(sid), keys, form), actOpenKey))
 	}
-}
-
-type flowWords struct {
-	asks     string
-	change   string
-	sendSome string
-	picked   string
-	russian  bool
-}
-
-func flowWordsFor(el elicitation) flowWords {
-	if el.labels().Send == labelsRussian.Send {
-		return flowWords{asks: "Вопрос", change: "изменить", sendSome: "Отправить {n} из {all}", picked: "Выбрано {n}", russian: true}
-	}
-	return flowWords{asks: "A question", change: flowChangeWord, sendSome: "Send {n} of {all}", picked: "{n} picked"}
-}
-
-func (w flowWords) questions(n int) string {
-	if !w.russian {
-		return counted(n, "question")
-	}
-	word := "вопросов"
-	switch {
-	case n%100 >= 11 && n%100 <= 14:
-	case n%10 == 1:
-		word = "вопрос"
-	case n%10 >= 2 && n%10 <= 4:
-		word = "вопроса"
-	}
-	return strconv.Itoa(n) + " " + word
 }
 
 func docKey(i int) string {

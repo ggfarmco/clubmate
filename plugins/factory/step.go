@@ -146,6 +146,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if _, ok := allowed(b, c.Step, args.Next); !ok && reason == "" {
 		return nil, ErrNotAllowed
 	}
+	turn := a.exec.Turn(run)
 	developer, _ := developerStep(b)
 	writes := c.Step == developer.ID
 	if err := args.checkResult(writes); err != nil {
@@ -172,7 +173,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 				c.Conditions = append(c.Conditions, cond)
 			}
 		}
-		if err := a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: run, Step: c.Step, Agent: cur.Agent, Runtime: cur.Runtime}); err != nil {
+		if err := a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: run, Step: c.Step, Agent: cur.Agent, Runtime: cur.Runtime, Turn: turn}); err != nil {
 			return nil, err
 		}
 		if err := a.store.dropClaimLocked(ctx, ws, c.ID); err != nil {

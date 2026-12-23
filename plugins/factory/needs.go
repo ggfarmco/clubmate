@@ -96,7 +96,8 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		what, since = closing.Ask, closing.Created
 	case c.State == stateAsksYou:
 		what = cmp.Or(c.Ask, "the "+stepTitle+" step asks you")
-		if q, ok := openQuestion(reqs, ""); ok {
+		if q, ok := a.cardQuestion(ws, c.ID); ok {
+			what = cmp.Or(q.Ask, what)
 			run, since, kind, waits = q.Run, q.Created, agentsapi.DecideQuestion, q.ID
 			if q.onCard() {
 				request = q.ExecRequest
@@ -121,7 +122,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 			kind, waits, wait = agentsapi.DecideGivenBack, r.ID, a.waitWords(ws, b, c, r).onPage()
 			break
 		}
-		q, ok := openQuestion(reqs, "")
+		q, ok := a.cardQuestion(ws, c.ID)
 		if !ok {
 			return Need{}, false
 		}

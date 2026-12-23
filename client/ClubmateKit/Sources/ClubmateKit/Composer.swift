@@ -205,6 +205,21 @@ public final class ComposerModel {
 }
 
 @MainActor
+@Observable
+public final class FormTyping {
+    public private(set) var form: String?
+
+    public func focus(_ form: String, _ on: Bool) {
+        if on { self.form = form } else if self.form == form { self.form = nil }
+    }
+
+    public func elsewhere(than key: String?) -> Bool {
+        guard let form, let key, form != key else { return false }
+        return form.prefix { $0 != "|" } == key.prefix { $0 != "|" }
+    }
+}
+
+@MainActor
 public final class ComposerDrafts {
     private var models: [String: ComposerModel] = [:]
     private struct LeftForm {
@@ -234,6 +249,8 @@ public final class ComposerDrafts {
             focused = nil
         }
     }
+
+    public let formTyping = FormTyping()
 
     public private(set) var confirming: Set<String> = []
 
@@ -272,6 +289,7 @@ public final class ComposerDrafts {
     public func form(for id: String) -> FormState {
         if let form = forms[id] { return form }
         let form = leftForms.removeValue(forKey: id)?.form ?? FormState()
+        form.key = id
         forms[id] = form
         return form
     }

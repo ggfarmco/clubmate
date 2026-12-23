@@ -85,6 +85,15 @@ struct StackNodeView: View {
                 .environment(\.sduiPage, true)
                 .padding(.vertical, theme.spacing.xl)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        case "reading":
+            stack
+                .environment(\.sduiReading, true)
+                .environment(\.sduiGutter, false)
+                .environment(\.theme, theme.withoutGutter())
+                .font(theme.ui)
+                .frame(maxWidth: CGFloat(FactorySection.readingMax), alignment: .leading)
+                .padding(.horizontal, theme.spacing.section)
+                .frame(maxWidth: .infinity)
         case "foot":
             stack
                 .environment(\.sduiGutter, false)
@@ -366,9 +375,27 @@ struct SplitNodeView: View {
     let node: SDUINode
 
     @Environment(\.theme) private var theme
+    @Environment(\.asideColumn) private var asideColumn
 
     var body: some View {
-        if node.bool("aside") == true, node.string("direction") != "vertical" {
+        if node.bool("asideColumn") == true, node.children.count == 2 {
+            let children = node.identifiedChildren
+            HStack(spacing: 0) {
+                SDUINodeView(node: children[0].node)
+                    .equatable()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .environment(\.foldedAside, asideColumn == nil ? children[1].node : nil)
+                if let asideColumn {
+                    theme.border.frame(width: 1)
+                    SDUINodeView(node: children[1].node)
+                        .equatable()
+                        .padding(.horizontal, theme.spacing.l)
+                        .frame(width: asideColumn - 1, alignment: .topLeading)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .clipped()
+                }
+            }
+        } else if node.bool("aside") == true, node.string("direction") != "vertical" {
             GeometryReader { geo in
                 let width = min(max(geo.size.width * 0.27, theme.uiSize * 18), theme.uiSize * 30)
                 let children = node.identifiedChildren
@@ -394,6 +421,59 @@ struct SplitNodeView: View {
             SDUINodeView(node: child.node)
                 .equatable()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+}
+
+struct AsideFoldView: View {
+    let node: SDUINode
+
+    @Environment(\.foldedAside) private var aside
+    @Environment(\.theme) private var theme
+
+    private var content: SDUINode? {
+        aside.flatMap { $0.type == "scroll" ? $0.children.first : $0 }
+    }
+
+    var body: some View {
+        if let content, let id = node.id {
+            let open = SDUITimeViews.shared.isOpen(id)
+            VStack(alignment: .leading, spacing: theme.spacing.xl) {
+                Button { Motion.disclose { SDUITimeViews.shared.toggle(id) } } label: {
+                    HStack(spacing: theme.spacing.m) {
+                        Image(systemName: open ? "chevron.down" : "chevron.right")
+                            .font(theme.uiSmall)
+                            .foregroundStyle(theme.muted)
+                        Text(node.string("label") ?? "")
+                            .font(theme.strong)
+                            .foregroundStyle(theme.foreground)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: theme.spacing.l)
+                        if let value = node.string("value") {
+                            Text(value)
+                                .foregroundStyle(theme.text2)
+                                .fixedSize()
+                        }
+                        if let note = node.string("note") {
+                            Text(note)
+                                .foregroundStyle(theme.muted)
+                                .fixedSize()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: theme.control + theme.spacing.xl, alignment: .leading)
+                    .overlay(alignment: .top) { theme.border.frame(height: 1) }
+                    .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                if open {
+                    SDUINodeView(node: content)
+                        .equatable()
+                        .environment(\.sduiFoldedContent, true)
+                }
+            }
         }
     }
 }
@@ -476,13 +556,21 @@ struct FormNodeView: View {
     @Environment(\.theme) private var theme
     @Environment(\.sduiPopover) private var popover
     @Environment(\.sduiGutter) private var gutter
+    @Environment(\.sduiReading) private var reading
     @Environment(\.sduiInsetButtons) private var insetButtons
     @Environment(\.formSheet) private var formSheet
+
+    @Environment(\.focusRouter) private var router
+    @Environment(\.keysRefocus) private var keysRefocus
 
     @State private var width: CGFloat = 0
     @State private var mount = UUID()
 
     private static let compactWidth: CGFloat = 640
+
+    private var fold: FormFold? { FormFold(node.props["folded"]) }
+
+    private var gap: CGFloat { reading && fold == nil && node.bool("pinned") != true ? theme.spacing.l : theme.gutter }
 
     private var key: String? { node.id.map { dispatch.slot + "|" + $0 } }
 
@@ -491,12 +579,23 @@ struct FormNodeView: View {
     private var state: FormState { key.flatMap { drafts?.form(for: $0) } ?? local }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.gutter) {
+        VStack(alignment: .leading, spacing: gap) {
             let children = node.identifiedChildren
             if formSheet {
                 let pinned = node.actionRow == nil ? 0 : 1
                 SheetScroll { rows(Array(children.dropLast(pinned))) }
                 rows(Array(children.suffix(pinned)))
+            } else if let fold {
+                FormFoldHead(fold: fold, draft: draft, open: state.unfolded) { unfold() } close: { state.unfolded = false }
+                if state.unfolded {
+                    VStack(alignment: .leading, spacing: theme.spacing.l) { rows(children) }
+                        .padding(.top, theme.spacing.m)
+                        .environment(\.keysRefocus, KeysRefocus { [state] in state.unfolded = false })
+                }
+            } else if node.bool("pinned") == true, node.actionRow != nil {
+                rows(Array(children.dropLast()))
+                rows(Array(children.suffix(1)))
+                    .modifier(PinnedRow())
             } else {
                 rows(children)
             }
@@ -507,7 +606,7 @@ struct FormNodeView: View {
         .environment(\.formNarrow, width <= ChoiceNodeView.foldWidth)
         .environment(\.formCompact, width <= Self.compactWidth)
         .environment(\.formAccordion, node.bool("accordion") == true || width <= ChoiceNodeView.foldWidth)
-        .padding(.vertical, page ? 0 : theme.spacing.l)
+        .padding(.vertical, page || node.bool("pinned") == true ? 0 : theme.spacing.l)
         .frame(maxWidth: .infinity, maxHeight: page ? .infinity : nil, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .environment(state)
@@ -529,6 +628,22 @@ struct FormNodeView: View {
         .onChange(of: UIForm.otherIDs(in: node), initial: true) { _, ids in
             state.others = ids
         }
+        .onChange(of: UIForm.multiIDs(in: node), initial: true) { _, ids in
+            state.multis = ids
+        }
+        .onChange(of: fold != nil, initial: true) { _, folds in
+            state.folds = folds
+        }
+        .onChange(of: state.unfolded) { _, open in
+            if fold != nil, !open { keysRefocus?.take() }
+        }
+        .onChange(of: state.focusedField != nil) { _, on in
+            if let key { drafts?.formTyping.focus(key, on) }
+        }
+        .onFocusPending(router, initial: true) {
+            guard fold != nil, !state.unfolded, let target = router?.pending, target.slot == dispatch.slot, let field = target.node, UIForm.fieldIDs(in: node).contains(field) else { return }
+            state.unfolded = true
+        }
         .onChange(of: state.submissions) {
             guard state.sends(mount) else { return }
             send()
@@ -541,7 +656,10 @@ struct FormNodeView: View {
         .onDisappear {
             if state.dirty, state.sends(mount) { send() }
             state.unmount(mount)
-            if let key { drafts?.left(form: key) }
+            if let key {
+                drafts?.left(form: key)
+                drafts?.formTyping.focus(key, false)
+            }
         }
         .onChange(of: UIForm.fieldIDs(in: node)) { old, ids in
             if state.dirty, state.sends(mount), !old.isSubset(of: ids) {
@@ -549,6 +667,15 @@ struct FormNodeView: View {
             }
             if !page { state.values = state.values.filter { ids.contains($0.key) } }
         }
+    }
+
+    private var draft: String? {
+        UIForm.fieldIDs(in: node).sorted().lazy.compactMap { state.draft($0)?.stringValue }.first { !$0.isEmpty }
+    }
+
+    private func unfold() {
+        state.unfolded = true
+        if let field = UIForm.fieldIDs(in: node).sorted().first { router?.request(dispatch.slot, node: field) }
     }
 
     private func rows(_ children: [SDUIChild]) -> some View {
@@ -565,6 +692,105 @@ struct FormNodeView: View {
         dispatch(node, .submit(values ?? UIForm.collect(state.values, in: node))) { [state] ok in
             state.answered(ok)
         }
+    }
+}
+
+struct FormFold: Equatable {
+    let label: String
+    let key: String?
+    let title: String?
+    let note: String?
+    let close: String?
+
+    init?(_ value: JSONValue?) {
+        guard let label = value?["label"]?.stringValue else { return nil }
+        self.label = label
+        key = value?["key"]?.stringValue
+        title = value?["title"]?.stringValue
+        note = value?["note"]?.stringValue
+        close = value?["close"]?.stringValue
+    }
+}
+
+private struct FormFoldHead: View {
+    let fold: FormFold
+    let draft: String?
+    let open: Bool
+    let unfold: () -> Void
+    let close: () -> Void
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.m) {
+            theme.border.frame(height: 1)
+            if open {
+                HStack(spacing: theme.spacing.xl) {
+                    Text(fold.title ?? fold.label)
+                        .font(theme.strong)
+                        .foregroundStyle(theme.foreground)
+                        .fixedSize()
+                    Text(fold.note ?? "")
+                        .foregroundStyle(theme.muted)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                    row(fold.close ?? "", key: KeyCombo("esc")?.label, press: close)
+                        .fixedSize()
+                }
+                .frame(minHeight: theme.control)
+            } else {
+                row(draft ?? fold.label, key: fold.key.flatMap(KeyCombo.init)?.label, icon: "pencil", press: unfold)
+            }
+        }
+    }
+
+    private func row(_ label: String, key: String?, icon: String? = nil, press: @escaping () -> Void) -> some View {
+        Button(action: press) {
+            HStack(spacing: theme.spacing.m) {
+                if let icon { Image(systemName: icon) }
+                Text(label)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if let key {
+                    Text(key)
+                        .font(theme.uiSmall)
+                        .foregroundStyle(theme.muted)
+                }
+            }
+            .foregroundStyle(theme.text2)
+            .frame(maxWidth: open ? nil : .infinity, minHeight: theme.control, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+    }
+}
+
+private struct PinnedRow: ViewModifier {
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, theme.spacing.xl)
+            .padding(.bottom, theme.spacing.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.background)
+            .overlay {
+                VStack(spacing: 0) {
+                    theme.border.frame(height: 1)
+                    Spacer(minLength: 0)
+                }
+                .visualEffect { effect, proxy in effect.opacity(Self.lift(proxy) < 0 ? 1 : 0) }
+                .allowsHitTesting(false)
+            }
+            .visualEffect { effect, proxy in effect.offset(y: Self.lift(proxy)) }
+            .zIndex(1)
+    }
+
+    nonisolated private static func lift(_ proxy: GeometryProxy) -> CGFloat {
+        guard let visible = proxy.bounds(of: .scrollView(axis: .vertical)) else { return 0 }
+        return min(0, visible.maxY - proxy.size.height)
     }
 }
 
@@ -617,6 +843,10 @@ extension EnvironmentValues {
         set { self[FormAccordionKey.self] = newValue }
     }
 
+    @Entry var asideColumn: CGFloat?
+    @Entry var foldedAside: SDUINode?
+    @Entry var sduiFoldedContent = false
+    @Entry var sduiReading = false
     @Entry var formDocked = false
     @Entry var formCompact = false
 }

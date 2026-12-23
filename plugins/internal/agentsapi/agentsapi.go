@@ -72,7 +72,9 @@ type Session struct {
 	Kind            string      `json:"kind,omitempty"`
 	Run             *Run        `json:"run,omitempty"`
 	Turns           int         `json:"turns,omitempty"`
+	CreatedAt       time.Time   `json:"createdAt,omitzero"`
 	UpdatedAt       time.Time   `json:"updatedAt,omitzero"`
+	CardShown       bool        `json:"cardShown,omitempty"`
 	Active          bool        `json:"active,omitempty"`
 	Service         bool        `json:"service,omitempty"`
 	Asks            bool        `json:"asks,omitempty"`
@@ -88,8 +90,19 @@ type Session struct {
 }
 
 type Pending struct {
-	Kind string `json:"kind"`
-	Text string `json:"text"`
+	Kind    string    `json:"kind"`
+	Text    string    `json:"text"`
+	Subject string    `json:"subject,omitempty"`
+	At      time.Time `json:"at,omitzero"`
+}
+
+type CloseArgs struct {
+	Session string `json:"session"`
+	IfDone  bool   `json:"ifDone,omitempty"`
+}
+
+type CloseReply struct {
+	Closed bool `json:"closed"`
 }
 
 type Failure struct {

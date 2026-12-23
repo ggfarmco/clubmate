@@ -83,6 +83,9 @@ func (noExecutor) Result(context.Context, string) (sdui.Node, error) {
 func (noExecutor) Land(context.Context, string, string, string) error { return errWatchOnly }
 func (noExecutor) Stop(context.Context, string) error                 { return errWatchOnly }
 func (noExecutor) Tell(context.Context, string)                       {}
+func (noExecutor) CloseDone(context.Context, string) (bool, error)    { return false, errWatchOnly }
+func (noExecutor) CardSession(string) (CardSession, bool)             { return CardSession{}, false }
+func (noExecutor) Turn(string) int                                    { return 0 }
 func (noExecutor) Events() <-chan ExecEvent                           { return nil }
 func (noExecutor) Changed(context.Context, string, string) (string, []string, error) {
 	return "", nil, errWatchOnly

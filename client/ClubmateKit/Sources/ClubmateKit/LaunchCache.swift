@@ -62,7 +62,7 @@ public struct LaunchRecord: Codable, Equatable, Sendable {
     public var chatHidden: [String: Bool] = [:]
     public var sidebarWidth: Double?
     public var chatWidth: Double?
-    public var factoryCardWidth: Double?
+    public var factoryChatWidth: Double?
     public var screens: Screens?
     public var dock: DockState?
 

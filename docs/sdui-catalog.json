@@ -1,5 +1,26 @@
 {
   "types": {
+    "asideFold": {
+      "version": 1,
+      "props": [
+        "label",
+        "note",
+        "value"
+      ],
+      "required": [
+        "label"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true,
+      "bind": {
+        "label": "string",
+        "note": "string",
+        "value": "string"
+      }
+    },
     "badge": {
       "version": 1,
       "props": [
@@ -87,6 +108,7 @@
         "keyCap",
         "label",
         "loading",
+        "next",
         "open",
         "openPage",
         "opens",
@@ -94,6 +116,7 @@
         "pill",
         "rest",
         "shortcut",
+        "shownLabel",
         "showsWith",
         "side",
         "variant",
@@ -410,9 +433,11 @@
         "autosave",
         "counter",
         "dock",
+        "folded",
         "headerAction",
         "keys",
         "needsAny",
+        "pinned",
         "sheet"
       ],
       "children": {
@@ -457,6 +482,7 @@
         "icon",
         "inline",
         "keys",
+        "keysIn",
         "keysShort",
         "large",
         "meta",
@@ -467,7 +493,8 @@
         "state",
         "status",
         "statusTone",
-        "title"
+        "title",
+        "titleLines"
       ],
       "required": [
         "title"
@@ -1003,6 +1030,7 @@
       "version": 1,
       "props": [
         "aside",
+        "asideColumn",
         "direction"
       ],
       "required": [

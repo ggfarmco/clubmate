@@ -11,6 +11,7 @@ struct ScreenView: View {
     @Environment(\.sduiClientAction) private var outer
     @Environment(\.voice) private var voice
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.focusRouter) private var router
     @Environment(AppModel.self) private var app
 
     static let space = "screen"
@@ -20,21 +21,16 @@ struct ScreenView: View {
             let width = geo.size.width
             let voiceColumn = voiceShown(width)
             let column = voiceColumn ? nil : store.columnSlot
-            let fit = voiceColumn ? ColumnFit.beside(ScreenRules.voiceColumnWidth) : column.map { ScreenRules.column($0, width: Double(width), gap: Double(gap), aside: store.asideWidth, chat: store.chatWidth, card: store.factoryCardWidth, doc: store.askDocShown) }
-            let leading = column.map { ScreenRules.edge(of: $0) == .leading } ?? false
+            let fit = voiceColumn ? ColumnFit.beside(ScreenRules.voiceColumnWidth) : column.map { ScreenRules.column($0, width: Double(width), gap: Double(gap), aside: store.asideWidth, chat: store.chatWidth, factory: store.factoryChatWidth, doc: store.askDocShown) }
             let layout = fit == .below ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(spacing: 0))
             ZStack(alignment: .trailing) {
                 layout {
-                    if leading, let column, let fit, !sheet(fit) {
-                        ColumnPane(store: store, slot: column, fit: fit, width: width, leading: true)
-                            .id(column)
-                    }
                     if fit != .alone {
                         MainPane(store: store, width: main(width, fit))
                     }
                     if voiceColumn, let voice, let conversation = voice.conversation {
                         VoiceColumnPane(voice: voice, conversation: conversation, need: need(conversation), openNeed: { [store] row in store.showNeedsRow(row.id) }, openSettings: showVoiceSettings)
-                    } else if !leading, let column, let fit, !sheet(fit) {
+                    } else if let column, let fit, !sheet(fit) {
                         ColumnPane(store: store, slot: column, fit: fit, width: width)
                             .id(column)
                     }
@@ -51,7 +47,10 @@ struct ScreenView: View {
             .clipShape(RoundedRectangle(cornerRadius: theme.radius.xl, style: .continuous))
             .animation(Motion.disclosure, value: store.sheetOpen)
             .coordinateSpace(.named(Self.space))
-            .onChange(of: fits(width), initial: true) { [store] _, fits in store.columnFits = fits }
+            .onChange(of: ColumnRoom(front: store.front, fits: fits(width)), initial: true) { [store] old, room in
+                store.fitColumn(room.fits, resized: old.front == room.front && old.fits != room.fits)
+            }
+            .onChange(of: columnHold) { _, hold in keepKeys(hold) }
             .onChange(of: store.asideShown) { [store] _, shown in
                 if !shown, store.askDocShown, store.screens.place == .column { store.focus(.main) }
             }
@@ -61,11 +60,23 @@ struct ScreenView: View {
             switch action {
             case SDUIClientAction.hideSplit: store.hideAside()
             case SDUIClientAction.hideChat: store.hideChat()
+            case SDUIClientAction.toggleChat: store.toggleChat()
+            case SDUIClientAction.showChat: store.showChat()
             case SDUIClientAction.closeDecision: store.leaveDecisions()
             default: return outer?(action) ?? false
             }
             return true
         })
+    }
+
+    private var columnHold: ColumnHold? {
+        guard store.front == FactorySection.id, let slot = store.columnSlot else { return nil }
+        return ColumnHold(session: AgentsSection.shownSession(store.slot(slot)?.tree), beside: store.columnFits)
+    }
+
+    private func keepKeys(_ hold: ColumnHold?) {
+        guard hold != nil, store.screens.place == .column, app.sessions.existing(store.workspaceID)?.overlay == nil else { return }
+        router?.request(ChatColumn.slot(for: FactorySection.id))
     }
 
     private func voiceShown(_ width: CGFloat) -> Bool {
@@ -96,6 +107,28 @@ struct ScreenView: View {
     }
 }
 
+private struct ColumnRoom: Equatable {
+    let front: String
+    let fits: Bool
+}
+
+private struct ColumnHold: Equatable {
+    let session: String?
+    let beside: Bool
+}
+
+struct ChatKeys: Equatable {
+    let store: WorkspaceUIStore
+
+    @MainActor var held: Bool { store.chatHoldsKeys }
+
+    nonisolated static func == (lhs: ChatKeys, rhs: ChatKeys) -> Bool { lhs.store === rhs.store }
+}
+
+extension EnvironmentValues {
+    @Entry var chatKeys: ChatKeys?
+}
+
 private struct PaneEdge: ViewModifier {
     let keyed: Bool
 
@@ -119,6 +152,12 @@ private struct MainPane: View {
     let width: CGFloat
 
     @State private var tagWidth: CGFloat = 0
+    @Environment(\.paneGap) private var gap
+
+    private var asideColumn: CGFloat? {
+        guard !store.chatShown, let side = FactorySection.sideWidth(main: Double(width), gap: Double(gap), saved: store.factoryChatWidth) else { return nil }
+        return CGFloat(side) + gap
+    }
 
     var body: some View {
         let activity = store.activity
@@ -135,6 +174,8 @@ private struct MainPane: View {
                 }
             }
             .environment(\.chatColumnShown, store.chatShown)
+            .environment(\.chatKeys, ChatKeys(store: store))
+            .environment(\.asideColumn, asideColumn)
             .testNode("screen.main", role: keyed ? "pane focused" : "pane", label: activity ?? "empty")
     }
 
@@ -194,7 +235,6 @@ private struct ColumnPane: View {
     let slot: String
     let fit: ColumnFit
     let width: CGFloat
-    var leading = false
 
     @State private var tagWidth: CGFloat = 0
     @State private var dragStart: CGFloat?
@@ -220,7 +260,7 @@ private struct ColumnPane: View {
         let keyed = store.place == .column
         let header = TagHeader(slot: slot, in: store)
         HStack(spacing: 0) {
-            if side != nil, !leading { handle }
+            if side != nil { handle }
             pane(hoisted: header != nil)
                 .environment(\.headerTrailingInset, header == nil ? 0 : tagWidth + NameTag.inset)
                 .frame(width: side)
@@ -232,7 +272,6 @@ private struct ColumnPane: View {
                     }
                 }
                 .testNode("screen.column", role: keyed ? "pane focused" : "pane", label: slot)
-            if side != nil, leading { handle }
         }
     }
 
@@ -273,15 +312,14 @@ private struct ColumnPane: View {
             .onChanged { drag in
                 let start = dragStart ?? side ?? 0
                 dragStart = start
-                let next = factory
-                    ? ScreenRules.column(slot, width: Double(width), gap: Double(gap), card: Double(width - gap - start - drag.translation.width))
-                    : ScreenRules.column(slot, width: Double(width), gap: Double(gap), aside: Double(start - drag.translation.width), doc: store.askDocShown)
+                let wanted = Double(start - drag.translation.width)
+                let next = ScreenRules.column(slot, width: Double(width), gap: Double(gap), aside: wanted, factory: wanted, doc: store.askDocShown)
                 guard case .beside(let column) = next else { return }
                 dragWidth = CGFloat(column)
             }
             .onEnded { [store, factory, width, gap] _ in
                 if let dragWidth {
-                    if factory { store.factoryCardWidth = Double(width - gap - dragWidth) } else { store.asideWidth = Double(dragWidth) }
+                    if factory { store.factoryChatWidth = Double(dragWidth) } else { store.asideWidth = Double(dragWidth) }
                 }
                 dragStart = nil
                 dragWidth = nil
