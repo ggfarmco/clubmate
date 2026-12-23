@@ -30,7 +30,7 @@ func blankBoard() Board {
 			{ID: columnNeedsYou, Title: "Needs you", Kind: columnNeedsYou},
 			{ID: columnBacklog, Title: "Backlog", Kind: columnBacklog},
 			{ID: columnProgress, Title: "In progress", Kind: columnProgress},
-			{ID: columnBlocked, Title: wordStuck, Kind: columnBlocked},
+			{ID: columnBlocked, Title: titleBlocked, Kind: columnBlocked},
 			{ID: columnMerge, Title: "Waiting for merge", Kind: columnMerge},
 			{ID: columnDone, Title: "Done", Kind: columnDone},
 			{ID: columnArchive, Title: "Archive", Kind: columnArchive},

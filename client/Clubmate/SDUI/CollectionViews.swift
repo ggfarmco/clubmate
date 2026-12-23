@@ -180,6 +180,8 @@ struct ListNodeView: View {
 
     private var picking: Bool { node.string("focus") != nil }
 
+    private var formList: Bool { picking && popover == nil && sidebarSlot == nil && keysHandle != nil }
+
     private var starting: Bool {
         rowPicked != nil && rows.contains { $0.activity.map { ActivityID.kind(of: $0) != .page } == true }
     }
@@ -292,6 +294,10 @@ struct ListNodeView: View {
         .onChange(of: query) { clampCursor() }
         .onChange(of: rows.map(\.id)) { clampCursor() }
         .onFocusPending(router, initial: true) {
+            if picking, sidebarSlot == nil, let id = node.id, router?.pending?.node != nil, router?.take(dispatch.slot, node: id) == true {
+                focused = true
+                return
+            }
             guard let routedSlot, router?.take(routedSlot) == true else { return }
             if starting { cursor = selected ?? rows.first?.id }
             focused = true
@@ -363,8 +369,12 @@ struct ListNodeView: View {
                     return .handled
                 }
                 .onKeyPress(.escape) {
-                    guard !query.isEmpty else { return .ignored }
-                    query = ""
+                    guard query.isEmpty else {
+                        query = ""
+                        return .handled
+                    }
+                    guard formList else { return .ignored }
+                    focused = true
                     return .handled
                 }
             if !query.isEmpty {
@@ -420,6 +430,8 @@ struct ListNodeView: View {
         case .open where picking || starting:
             guard let cursor else { return true }
             select(cursor)
+        case .escape where formList && keysHandle?(event) == true:
+            break
         case .open, .focusMain, .escape:
             router?.requestMain(from: routedSlot ?? dispatch.slot)
         default:

@@ -516,8 +516,13 @@ func (a *app) flush(ctx context.Context, ws string) {
 	shown := append(slices.Clone(p.views), p.behind...)
 	phone := slices.Sorted(maps.Keys(p.phone))
 	a.ui.mu.Unlock()
-	if a.waitsChanged(ws, sc.cards) {
+	linked, ended := a.waitLinks(ws, sc.cards)
+	if ended || a.waitsChanged(ws, sc.cards) {
 		a.poke(ws)
+	}
+	for _, c := range linked {
+		sc.cards = addKey(sc.cards, c.ID)
+		a.touchFeeds(ws, c.ID, liveBoard(c.Board))
 	}
 	if a.uiHost == nil {
 		return

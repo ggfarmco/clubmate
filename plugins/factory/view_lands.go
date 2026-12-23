@@ -237,11 +237,15 @@ func (a *app) landNote(b Board, c Card) string {
 }
 
 func approveText(b Board, c Card) string {
+	once := onceDone(b, c)
 	text := "Approving lands the card in " + landsIn(c, b)
 	if ownTarget(c, b) {
 		text += ", not " + baseOf(b)
+		if once != "" {
+			text += ","
+		}
 	}
-	return text + "."
+	return text + once + "."
 }
 
 func (a *app) stuckBranchNode(id string, b Board, c Card, s Stuck, formOpen, mac bool) sdui.Node {

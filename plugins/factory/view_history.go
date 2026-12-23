@@ -565,6 +565,8 @@ func progressWords(c Card, step string) string {
 		return wordStuck + keySeparator + step
 	case c.State == stateWaitsForLimit:
 		return "Waits for the limit" + keySeparator + step
+	case c.State == stateWaitsForCard:
+		return leadWaitsCard + anotherCard + keySeparator + step
 	case c.Landing != nil && c.Landing.Go && (c.State == stateQueued || c.State == stateWorking):
 		return "Landing" + keySeparator + step
 	case c.State == stateQueued:

@@ -601,6 +601,29 @@ func (e *localExecutor) Turn(run string) int {
 	return 0
 }
 
+func (e *localExecutor) TurnOver(ctx context.Context, run string) (bool, error) {
+	rec, ok := e.recordOf(run)
+	if !ok || !rec.Started {
+		return true, nil
+	}
+	if rec.Ended {
+		e.Tell(ctx, run)
+		return false, nil
+	}
+	row, at, err := e.current(ctx, run)
+	switch {
+	case err != nil:
+		return false, err
+	case at == followWait:
+		return false, nil
+	case at == followEnd || row.ID == "" || row.Closed():
+		e.Tell(ctx, run)
+		return false, nil
+	}
+	limited := row.LimitWait != nil && row.LimitWait.At.After(e.now())
+	return (turnEnded(row) || row.Status == statusError) && len(row.Pending) == 0 && row.AskWait == nil && !limited, nil
+}
+
 func (e *localExecutor) CardSession(card string) (CardSession, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

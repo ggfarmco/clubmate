@@ -299,9 +299,13 @@ func oneOrMany(n int, one, many string) string {
 	return many
 }
 
-func (a *app) decidedNode(ws, id string, b Board, c Card) (sdui.Node, bool) {
+func (a *app) decidedNode(ws, id string, b Board, c Card, free bool) (sdui.Node, bool) {
 	open := func() sdui.Node {
-		return sdui.HStack(sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/toGate", labelApprove, "checkmark.seal"), actionToGate), sdui.VariantPrimary), gateKey))
+		button := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/toGate", labelApprove, "checkmark.seal"), actionToGate), sdui.VariantPrimary)
+		if free {
+			button = sdui.WithHint(button, gateKey)
+		}
+		return sdui.HStack(button)
 	}
 	past := func(r Request, icon, then string, button sdui.Node) sdui.Node {
 		nodes := []sdui.Node{sdui.Markdown(fmt.Sprintf("**%s approved the merge for %s at %s.** %s", a.shortName(ws, r.Verdict.By), a.whom(), whenText(r.Verdict.At, a.now()), then))}

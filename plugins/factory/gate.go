@@ -427,6 +427,9 @@ func applyVerdict(c *Card, b Board, r *Request, v Verdict, been []string) ([]Ent
 	default:
 		return nil, errGateVerdict
 	}
+	if g := c.YesGone; g != nil && byUser && waiting && v.Kind != verdictApprove && g.From == r.Step {
+		c.YesGone = nil
+	}
 	r.Verdict = &v
 	if v.ByFallback {
 		c.Marks.DecidedForYou = true

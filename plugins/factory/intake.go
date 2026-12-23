@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
@@ -43,6 +44,8 @@ type cardAddArgs struct {
 	Trigger string `json:"trigger"`
 	From    string `json:"from"`
 	Base    string `json:"base"`
+
+	After []addAfter `json:"after"`
 }
 
 type automationArgs struct {
@@ -52,6 +55,12 @@ type automationArgs struct {
 }
 
 const maxPerDay = 1000
+
+type cardAdded struct {
+	Card
+	Text string   `json:"text"`
+	Done []string `json:"done,omitempty"`
+}
 
 func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardAddArgs) (any, error) {
 	by, automation, err := origin(cmd, args)
@@ -83,7 +92,13 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err := a.store.mayWrite(ctx, ws, args.Board); err != nil {
 		return nil, err
 	}
-	defer a.store.lock(ws)()
+	who := waitCaller{By: by, User: isUserAddress(by)}
+	asks, err := a.afterAsks(ws, args.After, who)
+	if err != nil {
+		return nil, err
+	}
+	unlock := sync.OnceFunc(a.store.lock(ws))
+	defer unlock()
 	b, ok := a.store.board(ws, args.Board)
 	if !ok {
 		return nil, errBoardNotFound
@@ -98,7 +113,7 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 			return nil, err
 		}
 	}
-	c, err := a.store.addCardLocked(ctx, ws, Card{
+	card := Card{
 		Board:        b.ID,
 		Title:        title,
 		Text:         args.Text,
@@ -110,7 +125,12 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		From:         from,
 		BoardVersion: b.Version,
 		Since:        a.now(),
-	})
+	}
+	done, err := a.recordAfter(ws, &card, b, who, asks)
+	if err != nil {
+		return nil, err
+	}
+	c, err := a.store.addCardLocked(ctx, ws, card)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +139,13 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 			fmt.Fprintf(os.Stderr, "factory: store the automation count of %s: %v\n", b.ID, err)
 		}
 	}
-	return c, nil
+	unlock()
+	if len(asks) == 0 {
+		return c, nil
+	}
+	a.tellWaits(ctx, ws, c, b, by, c.After)
+	reply := a.waitReply(ws, c, b, who, done)
+	return cardAdded{Card: c, Text: reply.Text, Done: reply.Done}, nil
 }
 
 func (a *app) checkAutomation(ctx context.Context, ws string, b Board, day string) (int, error) {

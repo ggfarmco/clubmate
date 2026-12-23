@@ -12,7 +12,7 @@ import (
 const (
 	whyOutOfRounds = "out of rounds"
 	wordStuck      = "Stuck"
-	oldStuckTitle  = "Blocked"
+	titleBlocked   = "Blocked"
 	maxTileReason  = 60
 	minRouteDots   = 2
 	maxRouteDots   = 8
@@ -90,8 +90,8 @@ func groupNames(b Board, column string) map[string]string {
 }
 
 func columnTitle(c Column) string {
-	if c.Kind == columnBlocked && c.Title == oldStuckTitle {
-		return wordStuck
+	if c.Kind == columnBlocked && c.Title == wordStuck {
+		return titleBlocked
 	}
 	return c.Title
 }

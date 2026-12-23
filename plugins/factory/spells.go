@@ -42,11 +42,12 @@ func (s *store) log(ws, card string) []spell {
 	return slices.Clone(st.logs[card])
 }
 
-func (s *store) putCardLocked(ctx context.Context, ws string, c Card, at time.Time, puts []Request) error {
-	c.CapID = capIDOf(c)
-	c.Stopped = s.stoppedAt(ws, c, at)
-	log := nextLog(s.log(ws, c.ID), c, s.requestsWith(ws, c.ID, puts), at)
-	if err := s.h.StorageSet(ctx, cardKey(ws, c.ID), storedCard{Card: c, Log: log, Council: c.council, Ballot: c.ballot}); err != nil {
+func (s *store) putCardLocked(ctx context.Context, ws string, c *Card, at time.Time, puts []Request) error {
+	s.settleWaitLocked(ctx, ws, c, at)
+	c.CapID = capIDOf(*c)
+	c.Stopped = s.stoppedAt(ws, *c, at)
+	log := nextLog(s.log(ws, c.ID), *c, s.requestsWith(ws, c.ID, puts), at)
+	if err := s.h.StorageSet(ctx, cardKey(ws, c.ID), storedCard{Card: *c, Log: log, Council: c.council, Ballot: c.ballot}); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -85,7 +86,7 @@ func (s *store) logHandOverLocked(ctx context.Context, ws string, changed []Requ
 		if len(nextLog(log, c, s.requestsWith(ws, c.ID, changed), at)) == len(log) {
 			continue
 		}
-		if err := s.putCardLocked(ctx, ws, c, at, changed); err != nil {
+		if err := s.putCardLocked(ctx, ws, &c, at, changed); err != nil {
 			return err
 		}
 	}
@@ -109,7 +110,7 @@ func (s *store) startLogs(ctx context.Context, ws string) error {
 		if !ok || len(s.log(ws, card)) > 0 || closed(c.State) {
 			continue
 		}
-		if err := s.putCardLocked(ctx, ws, c, s.now(), nil); err != nil {
+		if err := s.putCardLocked(ctx, ws, &c, s.now(), nil); err != nil {
 			errs = append(errs, fmt.Errorf("card #%d: %w", c.Number, err))
 			continue
 		}

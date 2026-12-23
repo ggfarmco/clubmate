@@ -121,6 +121,18 @@ type Card struct {
 	Log          []Spell        `json:"log,omitempty"`
 	PR           *PullRequest   `json:"pr,omitempty"`
 	RevertPR     *PullRequest   `json:"revertPR,omitempty"`
+
+	Held           bool   `json:"held,omitempty"`
+	After          []Wait `json:"after,omitempty"`
+	WaitsOutside   int    `json:"waitsOutside,omitempty"`
+	AwaitedOutside int    `json:"awaitedOutside,omitempty"`
+}
+
+type Wait struct {
+	Card   string    `json:"card"`
+	Number int       `json:"number"`
+	Step   string    `json:"step"`
+	At     time.Time `json:"at"`
 }
 
 type Marks struct {
@@ -196,6 +208,7 @@ type Spell struct {
 	At    time.Time `json:"at"`
 	Step  string    `json:"step"`
 	State string    `json:"state"`
+	Held  bool      `json:"held,omitempty"`
 }
 
 type Entry struct {

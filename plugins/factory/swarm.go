@@ -128,13 +128,18 @@ type swarm struct {
 	Parts                   []Card
 	Total, Done, Left, Work int
 	Column, Text, Tone      string
-	Asks, Bad               *Card
+	Asks, Bad, Waiting      *Card
+	Calm                    bool
+	Held, GoOn              int
+	Waits                   []CardWait
 }
 
-func (a *app) swarmOf(ws string, b Board, parent Card) swarm {
+func (a *app) partsNow(ws string, b Board, parent Card) swarm {
 	s := swarm{Parts: a.store.partsOf(ws, parent.ID)}
 	var open []Card
-	stuck := map[string]bool{}
+	stuck, calm := map[string]bool{}, map[string]bool{}
+	held := parent.holding(b)
+	s.Waits = held
 	for _, p := range s.Parts {
 		if p.Part.over() {
 			s.Left++
@@ -157,14 +162,35 @@ func (a *app) swarmOf(ws string, b Board, parent Card) swarm {
 			}
 			stuck[p.ID] = true
 		}
+		if p.State == stateWaitsForCard && s.Waiting == nil {
+			s.Waiting = &p
+		}
+		if p.State == stateWaitsForCard || p.Part.Started.IsZero() && len(held) > 0 {
+			calm[p.ID] = true
+			s.Waits = append(s.Waits, p.holding(partBoard(b, parent))...)
+		}
 		open = append(open, p)
 	}
 	for range open {
 		for _, p := range open {
 			stuck[p.ID] = stuck[p.ID] || slices.ContainsFunc(p.Part.After, func(id string) bool { return stuck[id] })
+			calm[p.ID] = calm[p.ID] || slices.ContainsFunc(p.Part.After, func(id string) bool { return calm[id] })
 		}
 	}
-	moves := slices.ContainsFunc(open, func(p Card) bool { return !stuck[p.ID] })
+	for _, p := range open {
+		if calm[p.ID] {
+			s.Held++
+		}
+		if !calm[p.ID] && !stuck[p.ID] {
+			s.GoOn++
+		}
+	}
+	s.Calm = parent.State == stateParts && s.Asks == nil && s.Bad == nil && s.Held > 0 && s.GoOn == 0
+	return s
+}
+
+func (a *app) swarmOf(ws string, b Board, parent Card) swarm {
+	s := a.partsNow(ws, b, parent)
 	count := strconv.Itoa(s.Done) + " of " + strconv.Itoa(s.Total) + " parts"
 	if s.Total == 0 {
 		count = "all parts left out"
@@ -177,7 +203,16 @@ func (a *app) swarmOf(ws string, b Board, parent Card) swarm {
 		s.Column, s.Text, s.Tone = columnOf(b, columnNeedsYou), cardNo(*s.Asks)+" asks you"+keySeparator+count, toneWarning
 	case s.Bad != nil:
 		s.Text, s.Tone = cardNo(*s.Bad)+" stuck"+keySeparator+count, "danger"
-		if !moves {
+		if s.GoOn == 0 {
+			s.Column = columnOf(b, columnBlocked)
+		}
+	case s.Held > 0:
+		if text := waitTile(a.waitSpots(ws, b, s.Waits), false, s.GoOn, false); text != "" {
+			s.Text = text
+		} else if s.Waiting != nil {
+			s.Text = a.turnWords(ws, *s.Waiting)
+		}
+		if s.Calm {
 			s.Column = columnOf(b, columnBlocked)
 		}
 	case s.Work > 0:
@@ -195,7 +230,15 @@ func (s swarm) badText() string {
 }
 
 func (a *app) stuckCard(ws string, b Board, c Card) bool {
-	return stopped(c.State) || c.State == stateParts && a.columnFor(ws, c, b) == columnOf(b, columnBlocked)
+	if c.State != stateParts {
+		return stopped(c.State)
+	}
+	s := a.swarmOf(ws, b, c)
+	return !s.Calm && s.Column == columnOf(b, columnBlocked)
+}
+
+func (a *app) waitsForCard(ws string, b Board, c Card) bool {
+	return c.State == stateWaitsForCard || c.State == stateParts && a.swarmOf(ws, b, c).Calm
 }
 
 func (a *app) assemblyWord(ws string, parent Card) string {

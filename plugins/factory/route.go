@@ -93,7 +93,7 @@ func cardColumn(c Card, b Board) string {
 		return columnOf(b, columnArchive)
 	case needsYou(c.State):
 		return columnOf(b, columnNeedsYou)
-	case c.State == stateBlocked:
+	case c.State == stateBlocked, c.State == stateWaitsForCard:
 		return columnOf(b, columnBlocked)
 	}
 	if s, ok := stepOf(b, c.Step); ok {

@@ -111,6 +111,7 @@ func (noExecutor) Tell(context.Context, string)                       {}
 func (noExecutor) CloseDone(context.Context, string) (bool, error)    { return false, errWatchOnly }
 func (noExecutor) CardSession(string) (CardSession, bool)             { return CardSession{}, false }
 func (noExecutor) Turn(string) int                                    { return 0 }
+func (noExecutor) TurnOver(context.Context, string) (bool, error)     { return false, errWatchOnly }
 func (noExecutor) Events() <-chan ExecEvent                           { return nil }
 func (noExecutor) Changed(context.Context, string, string) (string, []string, error) {
 	return "", nil, errWatchOnly
@@ -384,10 +385,23 @@ func (l lens) toCard(in boardwire.Card) (Card, bool) {
 	}
 	out.PR, out.RevertPR = l.toPR(in.PR), l.toPR(in.RevertPR)
 	out.held = l.hold(in.Hold)
+	l.waits(in, &out)
 	for _, at := range in.Attachments {
 		out.Attachments = append(out.Attachments, Attachment{Kind: at.Kind, Title: l.title(at.Title)})
 	}
 	return out, true
+}
+
+func (l lens) waits(in boardwire.Card, out *Card) {
+	if in.Held {
+		out.State = stateWaitsForCard
+	}
+	for _, w := range in.After[:min(len(in.After), maxCardWaits)] {
+		if id.Valid("fc", w.Card) {
+			out.After = append(out.After, CardWait{Card: w.Card, No: w.Number, Step: w.Step, At: l.at(w.At)})
+		}
+	}
+	out.waitsOut, out.awaitedOut = min(max(in.WaitsOutside, 0), maxCardWaits), min(max(in.AwaitedOutside, 0), mostViewCards)
 }
 
 func (l lens) toPR(in *boardwire.PullRequest) *PullRequest {
@@ -424,7 +438,11 @@ func (l lens) hold(in *boardwire.Hold) *hold {
 func (l lens) toLog(in []boardwire.Spell) []spell {
 	out := make([]spell, 0, len(in))
 	for _, s := range in {
-		out = append(out, spell{At: l.at(s.At), Step: s.Step, State: s.State})
+		state := s.State
+		if s.Held {
+			state = stateWaitsForCard
+		}
+		out = append(out, spell{At: l.at(s.At), Step: s.Step, State: state})
 	}
 	return out
 }

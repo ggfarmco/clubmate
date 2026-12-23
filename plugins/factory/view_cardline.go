@@ -125,6 +125,9 @@ func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 	if words, ok := a.prWords(b, c); ok {
 		in.PR = &words
 	}
+	if in.Parts == nil || in.Parts.Tone == "" {
+		in.Held = a.heldLine(ws, b, c, in.Step)
+	}
 	if r, ok := a.waitingRequest(ws, c); ok {
 		in.Since, in.Closing = r.Created, r.Kind == requestClose
 		if w := a.waitWords(ws, b, c, r); w.Timed || r.Kind == requestGate {
@@ -153,7 +156,11 @@ func (a *app) cardLineKeys(ws, page, ref string) string {
 	base, q := pageQuery(ref)
 	c, ok := a.store.card(ws, base)
 	page = factoryapi.WithSession(page, "")
-	switch form := a.form(ws, page).Kind; {
+	switch form := a.waitForm(ws, page, c, q).Kind; {
+	case form == formWaits || form == formWait && a.waitForm(ws, page, c, q).At != "":
+		return saveKeyLine
+	case form == formWait:
+		return pickKeyLine
 	case form == formStop:
 		return stopKeyLine
 	case form == formAskRun:

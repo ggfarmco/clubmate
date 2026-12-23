@@ -479,6 +479,7 @@ func (a *app) deliverWake(ctx, keep context.Context, ws string, w heldWake) (boo
 func (a *app) send(ctx context.Context, ws string, w heldWake) error {
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
+	rested := a.rests(ws, w.Card, w.Run)
 	if !a.runOpen(ws, w.Card, w.Run) {
 		if err := a.exec.Reopen(ctx, w.Run); err != nil {
 			return fmt.Errorf(reopenWhy+": %w", err)
@@ -490,7 +491,16 @@ func (a *app) send(ctx context.Context, ws string, w heldWake) error {
 			return err
 		}
 	}
-	return a.exec.Deliver(ctx, Delivery{Card: w.Card, Run: w.Run, Text: w.Text, Wake: true})
+	if rested {
+		if err := a.store.updatePast(ctx, ws, w.Card, w.Run, func(p *pastRun) { p.Over = false }); err != nil {
+			return err
+		}
+	}
+	err := a.exec.Deliver(ctx, Delivery{Card: w.Card, Run: w.Run, Text: w.Text, Wake: true})
+	if err != nil && rested {
+		return errors.Join(err, a.turnIsOver(context.WithoutCancel(ctx), ws, w.Card, w.Run))
+	}
+	return err
 }
 
 func (a *app) answerFree(ws string, w heldWake) bool {

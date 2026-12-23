@@ -408,7 +408,7 @@ func (s *store) mutateGate(ctx context.Context, ws, cardID string, fn func(c *Ca
 	}
 	c.ID = cardID
 	c.Updated = s.now()
-	if err := s.putCardLocked(ctx, ws, c, c.Updated, puts); err != nil {
+	if err := s.putCardLocked(ctx, ws, &c, c.Updated, puts); err != nil {
 		s.restoreRequests(ctx, ws, puts)
 		return Card{}, nil, err
 	}

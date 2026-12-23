@@ -442,7 +442,10 @@ func (a *app) boardNode(ws string, b Board, cards []Card) sdui.Node {
 			bc.Note, bc.NoteTone = a.unreadLine(in)
 		case columnDone:
 			bc.Rail = true
-		case columnBlocked, columnBacklog:
+		case columnBlocked:
+			bc.Rail = len(in) == 0
+			bc.Groups, in = a.blockedColumn(ws, b, in)
+		case columnBacklog:
 			bc.Rail = len(in) == 0
 		case columnProgress:
 			bc.Groups = stepGroups(b, col.ID, in)
@@ -455,6 +458,9 @@ func (a *app) boardNode(ws string, b Board, cards []Card) sdui.Node {
 			card := a.boardCard(ws, b, c, col.Kind == columnProgress)
 			if col.Kind == columnMerge && len(bc.Groups) > 0 {
 				card.Group = mergeGroup(c)
+			}
+			if col.Kind == columnBlocked && len(bc.Groups) > 0 {
+				card.Group = a.blockedGroup(ws, b, c)
 			}
 			bc.Cards = append(bc.Cards, card)
 		}
@@ -606,6 +612,8 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 			return stateWords{Who: role, Doing: "waits for the limit · back " + c.LimitBack.In(time.Local).Format(clockLayout)}
 		}
 		return stateWords{Who: role, Doing: "waits for the limit"}
+	case stateWaitsForCard:
+		return stateWords{Reason: a.waitTileOf(ws, b, c)}
 	case stateBlocked:
 		return stuck(cmp.Or(c.Why, "no reason given"), toneDanger)
 	case stateCapReached:

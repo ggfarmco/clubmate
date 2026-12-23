@@ -46,6 +46,7 @@ type lineInput struct {
 	Doc     *agentsapi.AskWait
 	PR      *stateWords
 	Parts   *stateWords
+	Held    *lineWords
 	Council *lineWords
 	Vote    string
 	Closing bool
@@ -94,6 +95,9 @@ func (in lineInput) words() lineWords {
 		return lineWords{Icon: "exclamationmark.triangle", Tone: "danger", Text: joinRow(in.Step, "session failed"), Detail: s.Failure}
 	case s != nil && s.Limit.After(in.Now) && in.State == stateWorking:
 		in.State, in.Back = stateWaitsForLimit, s.Limit
+	}
+	if in.Held != nil {
+		return *in.Held
 	}
 	if in.PR != nil {
 		return in.pullRequest(*in.PR)
@@ -159,6 +163,9 @@ func (in lineInput) pullRequest(w stateWords) lineWords {
 
 func (in lineInput) parts(w stateWords) lineWords {
 	line := lineWords{Icon: "play.circle", Tone: w.Tone, Text: w.line()}
+	if strings.HasPrefix(line.Text, leadWaitsCard) {
+		line.Icon = "clock"
+	}
 	switch w.Tone {
 	case toneWarning:
 		line.Icon = "questionmark.bubble"

@@ -255,6 +255,7 @@ type Decision struct {
 	Why         string         `json:"why,omitempty"`
 	Note        string         `json:"note,omitempty"`
 	Docs        []DecisionDoc  `json:"docs,omitempty"`
+	Waits       []DecisionCard `json:"waits,omitempty"`
 	Review      bool           `json:"review,omitempty"`
 	Diff        string         `json:"diff,omitempty"`
 	DiffPending bool           `json:"diffPending,omitempty"`
@@ -310,6 +311,13 @@ type DecisionDoc struct {
 	Path  string `json:"path"`
 	Title string `json:"title"`
 	Rel   string `json:"rel,omitempty"`
+}
+
+type DecisionCard struct {
+	Card  string `json:"card"`
+	Title string `json:"title"`
+	Text  string `json:"text"`
+	Icon  string `json:"icon"`
 }
 
 type DecisionStep struct {

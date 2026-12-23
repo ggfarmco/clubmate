@@ -86,6 +86,7 @@ const (
 	stateWontDo           = "wontDo"
 	stateParts            = "parts"
 	stateCouncil          = "council"
+	stateWaitsForCard     = "waitsForCard"
 )
 
 const (
@@ -260,11 +261,38 @@ type Card struct {
 	ResultRun    string         `json:"resultRun,omitempty"`
 	PR           *PullRequest   `json:"pr,omitempty"`
 	RevertPR     *PullRequest   `json:"revertPR,omitempty"`
+	After        []CardWait     `json:"after,omitempty"`
+	YesGone      *YesGone       `json:"yesGone,omitempty"`
 	StepEndedRun string         `json:"stepEndedRun,omitempty"`
 
 	held    *hold
 	council *council
 	ballot  *council
+
+	waitsOut, awaitedOut int
+}
+
+type CardWait struct {
+	Card  string    `json:"card"`
+	No    int       `json:"no"`
+	Step  string    `json:"step"`
+	Why   string    `json:"why,omitempty"`
+	By    Address   `json:"by"`
+	At    time.Time `json:"at"`
+	End   string    `json:"end,omitempty"`
+	EndAt time.Time `json:"endAt,omitzero"`
+	EndBy Address   `json:"endBy,omitempty"`
+	Told  string    `json:"told,omitempty"`
+}
+
+type YesGone struct {
+	Yes  time.Time `json:"yes"`
+	At   time.Time `json:"at"`
+	From string    `json:"from"`
+	To   string    `json:"to"`
+	Card string    `json:"card"`
+	No   int       `json:"no"`
+	Why  string    `json:"why"`
 }
 
 type Split struct {
@@ -507,6 +535,11 @@ func (m *Committee) clone() *Committee {
 
 func (c Card) clone() Card {
 	c.WaitsFor = cloneBusy(c.WaitsFor)
+	c.After = slices.Clone(c.After)
+	if c.YesGone != nil {
+		gone := *c.YesGone
+		c.YesGone = &gone
+	}
 	c.SkipExperts = slices.Clone(c.SkipExperts)
 	c.council, c.ballot = c.council.clone(), c.ballot.clone()
 	c.Conditions = slices.Clone(c.Conditions)

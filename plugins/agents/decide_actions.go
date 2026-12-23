@@ -166,6 +166,19 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 			d, _, _ = a.readDecision(id.Workspace, st)
 		}
 		return openFlowDoc(ctx, a.host, fe, asked, d.Docs)
+	case actFlowCard:
+		if st.Entry == nil {
+			return nil, asking.ErrStale
+		}
+		d, _, _ := a.readDecision(id.Workspace, st)
+		card, err := flowWaitCard(fe.part, d.Waits)
+		switch {
+		case err != nil:
+			return nil, err
+		case id.Client == flowPhone:
+			return flowReply{Open: flowOpens{Card: card}}, nil
+		}
+		return nil, a.revealCard(ctx, id.Workspace, card)
 	case actFlowReview:
 		if err := reviewRefused(fe); err != nil {
 			return nil, err

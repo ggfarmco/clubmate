@@ -15,6 +15,7 @@ const (
 	partBlocked = "blocked"
 	partParts   = "parts"
 	partPull    = "pullRequest"
+	partCard    = "card"
 )
 
 type cardTime struct {
@@ -171,6 +172,8 @@ func partOf(state string) string {
 		return partBlocked
 	case stateParts:
 		return partParts
+	case stateWaitsForCard:
+		return partCard
 	}
 	return partUnknown
 }

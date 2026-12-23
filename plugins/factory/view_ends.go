@@ -126,7 +126,7 @@ func (a *app) endsEffect(ws string, b Board, m mergeAt, d mergeDraft) []string {
 	var wait, passed, back, open, stuck, still []Card
 	for _, c := range a.store.cards(ws, b.ID) {
 		l := c.Landing
-		asked := l != nil && l.Go && (c.State == stateQueued || c.State == stateWorking)
+		asked := l != nil && l.Go && (c.State == stateQueued || c.State == stateWorking || c.State == stateWaitsForCard)
 		switch {
 		case closed(c.State):
 		case prIsOpen(c.PR):
@@ -233,28 +233,33 @@ func (a *app) gateFoot(ws string, b Board, s Step, c Card) (string, []sdui.Node)
 
 func (a *app) endLines(ws string, b Board, c Card) (approve string, lines []agentsapi.DecisionLine) {
 	if endsOf(b, c) != endsPR {
-		return "Approve #" + strconv.Itoa(c.Number), []agentsapi.DecisionLine{{Text: approveText(b, c)}}
+		return "Approve #" + strconv.Itoa(c.Number), a.waitLines(ws, b, c, []agentsapi.DecisionLine{{Text: approveText(b, c)}})
 	}
 	w := a.boardWords(ws, b)
 	if prIsOpen(c.PR) {
 		name := prName(*c.PR)
-		return "Approve and update " + name, append([]agentsapi.DecisionLine{{Text: "Approving pushes the new commits to " + name + c.PR.words().in(". No second pull request opens.")}}, a.heldLines(b, c, w)...)
+		return "Approve and update " + name, append(a.waitLines(ws, b, c, []agentsapi.DecisionLine{{Text: "Approving pushes the new commits to " + name + onceDone(b, c) + c.PR.words().in(". No second pull request opens.")}}), a.heldLines(b, c, w)...)
 	}
-	st, _ := a.prs.repo(boardRef(ws, b.ID))
-	to := cmp.Or(st.access.Path, w.Host)
-	text := "Approving pushes " + cmp.Or(c.Branch, "the branch") + " to " + to + w.in(" and opens a pull request into ") + prBase(b, c)
-	if st.access.Account != "" {
-		text += " as " + st.access.Account
-	}
-	text += "."
+	text := "Approving pushes " + a.pushText(ws, b, c) + onceDone(b, c) + "."
 	if by := a.landBy(ws, c, b); !isUserAddress(by) {
 		text += " " + upperFirst(a.shortName(ws, by)) + " writes its title and text."
 	}
-	lines = append(lines, agentsapi.DecisionLine{Text: text})
+	lines = a.waitLines(ws, b, c, []agentsapi.DecisionLine{{Text: text}})
+	st, _ := a.prs.repo(boardRef(ws, b.ID))
 	if st.fail != nil && (mustAct(st.fail.Kind) || st.fail.Kind == failOtherHost) {
 		lines = append([]agentsapi.DecisionLine{{Text: upperFirstWord(*st.fail) + ". An approved card gets stuck until you fix it.", Tone: toneWarning}}, lines...)
 	}
 	return "Approve and open " + w.Short, append(lines, a.heldLines(b, c, w)...)
+}
+
+func (a *app) pushText(ws string, b Board, c Card) string {
+	st, _ := a.prs.repo(boardRef(ws, b.ID))
+	w := a.boardWords(ws, b)
+	text := cmp.Or(c.Branch, "the branch") + " to " + cmp.Or(st.access.Path, w.Host) + w.in(" and opens a pull request into ") + prBase(b, c)
+	if st.access.Account != "" {
+		text += " as " + st.access.Account
+	}
+	return text
 }
 
 func (a *app) heldLines(b Board, c Card, w prWords) []agentsapi.DecisionLine {

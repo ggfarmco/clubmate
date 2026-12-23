@@ -29,20 +29,15 @@ func (a *app) cardsChoiceOf(ws string, ag Agent) cardsChoice {
 	return c
 }
 
-func (a *app) waitsNode(ws, id string, c Card, mac bool) (sdui.Node, bool) {
+func (a *app) waitsNode(ws, id string, c Card, whole, mac bool) (sdui.Node, bool) {
 	if c.State != stateQueued || len(c.WaitsFor) == 0 {
 		return sdui.Node{}, false
 	}
 	var items []sdui.Item
-	more := 0
 	for _, ag := range c.WaitsFor {
 		for _, held := range ag.Cards {
 			busy, ok := a.store.card(ws, held.Card)
 			if !ok {
-				continue
-			}
-			if len(items) == maxWaitRows {
-				more++
 				continue
 			}
 			who := ""
@@ -52,10 +47,7 @@ func (a *app) waitsNode(ws, id string, c Card, mac bool) (sdui.Node, bool) {
 			items = append(items, a.waitRow(ws, busy, held, who, mac))
 		}
 	}
-	rows := []sdui.Node{sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/waits", items, ""), actionOpen))}
-	if more > 0 {
-		rows = append(rows, sdui.MutedText("and "+countNoun(more, "more card")))
-	}
+	rows := []sdui.Node{moreCards(id+"/waits", items, c.ID, allBusy, whole, mac)}
 	if _, ref, err := ParseAddress(string(c.WaitsFor[0].Agent)); err == nil && !a.watches() {
 		ag, known := a.store.agent(ws, ref)
 		choice := a.cardsChoiceOf(ws, ag)

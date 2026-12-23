@@ -312,6 +312,9 @@ func (a *app) returnNode(ws string, b Board, c Card) (sdui.Node, bool) {
 	if !ok {
 		return sdui.Node{}, false
 	}
+	if g := c.YesGone; g != nil && g.To == c.Step && back.From == g.From && slices.Contains(back.Entry.Cards, g.Card) {
+		return a.yesGoneNode(ws, b, *g, back.Entry.At), true
+	}
 	head := "Why it is here · " + back.Entry.At.In(time.Local).Format(entryLayout)
 	if n, limit := roundsInto(b, c, c.Step); n > 0 && limit > 0 {
 		head += fmt.Sprintf(" · round %d of %d", n, limit)

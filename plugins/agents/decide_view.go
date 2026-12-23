@@ -32,6 +32,7 @@ const (
 	actFlowForm   = "flowForm"
 	actFlowDoc    = "flowDoc"
 	actFlowReview = "flowReview"
+	actFlowCard   = "flowCard"
 	actFlowRead   = "flowRead"
 	actFlowAgain  = "flowAgain"
 	actFlowItems  = "flowItems"
@@ -49,6 +50,7 @@ const (
 	flowFormNode   = "/form/"
 	flowOptionNode = "/option/"
 	flowDocNode    = "/doc/"
+	flowCardNode   = "/card/"
 	flowTipPart    = "/tip/"
 	flowTextNode   = "/text"
 	flowStepsNode  = "/steps"
@@ -1021,6 +1023,13 @@ func (v *flowView) gate() {
 	v.body = append(v.body, nonEmptyText(d.Note)...)
 	if d.Summary != "" {
 		v.body = append(v.body, sdui.MutedText(d.SummaryBy), sdui.Markdown(d.Summary))
+	}
+	if len(d.Waits) > 0 {
+		cards := make([]sdui.Node, 0, len(d.Waits))
+		for i, c := range d.Waits {
+			cards = append(cards, v.row(flowCardNode+strconv.Itoa(i), c.Title, c.Text, c.Icon, actFlowCard, ""))
+		}
+		v.body = append(append(v.body, sdui.MutedText("Waits for")), ruled(cards)...)
 	}
 	v.gateActions(d, e)
 }

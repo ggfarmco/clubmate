@@ -43,6 +43,7 @@ func (w waiter) words() []kindWords {
 		{kind: partWaited, label: w.waited(), split: "waited for " + string(w)},
 		{kind: partPull, label: labelTime, split: "pull request open"},
 		{kind: partLimit, label: "Waited for the limit", split: "waited for the limit"},
+		{kind: partCard, label: labelCardWait, split: "waited for another card"},
 		{kind: partBlocked, label: wordStuck, split: "stuck"},
 		{kind: partQueued, label: "In line", split: "in line"},
 		{kind: partUnknown, label: labelNotSplit, split: "not recorded separately"},
@@ -128,6 +129,7 @@ func (w waiter) barRows(tm cardTime) []sdui.TimeRow {
 	add(sdui.ShapeWaited, w.waited(), sums[partWaited], "")
 	add(sdui.ShapeWork, "Work", sums[partWork], tm.Note)
 	add(sdui.ShapePause, labelTime, sums[partPull], "")
+	add(sdui.ShapePause, labelCardWait, sums[partCard], "")
 	pauses := timeSums{partLimit: sums[partLimit], partBlocked: sums[partBlocked], partQueued: sums[partQueued]}
 	add(sdui.ShapePause, "Other pauses", pauses.total(), strings.Join(w.splitWords(pauses), keySeparator))
 	since := ""

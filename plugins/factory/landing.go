@@ -267,6 +267,7 @@ func (a *app) requestLanding(ctx, reads context.Context, ws string, c Card) erro
 		}
 		cur.Landing.Asked = true
 		cur.State = stateWorking
+		cur.tellWaits(b, run)
 		if !slices.Contains(cur.LandRuns, run) {
 			cur.LandRuns = append(cur.LandRuns, run)
 		}
@@ -282,14 +283,18 @@ func (a *app) landRun(ctx context.Context, ws string, c Card, b Board, into stri
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return "", err
 	}
+	facts := a.waitFacts(ws, c, b, "")
 	if run, ok := a.codeRun(ws, c, b); ok {
-		err := a.exec.Land(ctx, run, into, a.handover(ctx, ws, b, c, run))
+		err := a.unparkLanding(ctx, ws, c.ID, run)
+		if err == nil {
+			err = a.exec.Land(ctx, run, into, sections(facts, a.handover(ctx, ws, b, c, run), landWaitRule(b, c)))
+		}
 		if err == nil || !errors.Is(err, errUnknownRun) {
 			return run, err
 		}
 	}
 	run, err := a.startCodeRun(ctx, ws, c, b, codeStart{Key: c.ID, Branch: c.Branch, Remember: true, Prompt: func(ag Agent) string {
-		return sections(landPrompt(c, into), a.landerMemory(ctx, ws, ag), cmp.Or(a.handover(ctx, ws, b, c, ""), fmt.Sprintf(threadPointer, c.ID)))
+		return sections(landPrompt(c, into), facts, landWaitRule(b, c), a.landerMemory(ctx, ws, ag), cmp.Or(a.handover(ctx, ws, b, c, ""), fmt.Sprintf(threadPointer, c.ID)))
 	}})
 	if err != nil {
 		return "", err
@@ -315,7 +320,7 @@ func landers(c Card, entries []Entry) map[string]bool {
 
 func (a *app) codeRun(ws string, c Card, b Board) (string, bool) {
 	for _, p := range slices.Backward(a.store.stepRuns(ws, c.ID)) {
-		if landerStep(b, c, p.Step) && !p.Ended {
+		if landerStep(b, c, p.Step) && p.mayGoOn() {
 			return p.Run, true
 		}
 	}
@@ -414,7 +419,8 @@ func approveFinal(c *Card, b Board, step string, byUser bool) bool {
 		return false
 	}
 	c.Landing = &Landing{Go: true, ByUser: byUser, Ends: endsOf(b, *c)}
-	c.State = stateQueued
+	c.State, c.YesGone = stateQueued, nil
+	c.settleLost(b)
 	c.Ask = ""
 	return true
 }

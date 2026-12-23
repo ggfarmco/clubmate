@@ -56,13 +56,13 @@ var (
 	errAnswerText         = fmt.Errorf("invalid_params: text must be 1 to %d characters", maxText)
 )
 
-var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "r", "o", "y", agentsapi.AskKey, keyPR, "cmd+n", "cmd+[", "esc"}
+var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "r", "o", "y", keyWait, agentsapi.AskKey, keyPR, "cmd+n", "cmd+[", "esc"}
 
 const (
 	cardKeyLine   = "T thread · S move · E edit · Esc back"
 	threadKeyLine = "⌘↩ post to thread · Esc close thread"
 	gateKey       = "return"
-	cardKeyHints  = "T thread · @ mention · ⇧Q ask about your comment · S move to a step · E edit · P priority · D done · W won't do · F moves only · R open review · O open in Agents · Y make this gate apply · ⌘N new card or idea · Esc back"
+	cardKeyHints  = "T thread · @ mention · ⇧Q ask about your comment · S move to a step · E edit · P priority · D done · W won't do · F moves only · R open review · O open in Agents · Y make this gate apply · H wait for a card · ⌘N new card or idea · Esc back"
 )
 
 type answerArgs struct {
@@ -185,14 +185,25 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	_, shown := factoryapi.CardOf(cardPage(ref))
 	before, _ := strconv.Atoi(q.Get("before"))
 	moves := q.Get("moves") != ""
-	f := a.form(ws, id)
+	f := a.waitForm(ws, id, c, q)
+	if !mac && isWaitForm(f.Kind) && a.mayWait(c) {
+		return a.waitFormView(ws, id, b, c, f)
+	}
 	closing, suggested := a.closingOf(ws, c.ID)
 	suggested = suggested && c.State == stateAsksYou
 	wait, _, asksInDoc := a.docOnCard(ws, c)
 	op := a.opinionsOf(ws, id, b, c, mac)
 	line := firstLine(a.lineOf(ws, b, c))
 	body := []sdui.Node{withPhrase(lineNode(id, line, mac, a.showsPast(ws, b, c, shown), op.lineActs(id, c, mac && f.Kind == "")...), a.liveLine(ws, c), mac)}
-	if n, ok := a.waitsNode(ws, id, c, mac); ok {
+	if n, ok := a.waitsNode(ws, id, c, q.Get(queryAll) == allBusy, mac); ok {
+		body = append(body, n)
+	}
+	if isWaitForm(f.Kind) {
+		body = append(body, a.waitFormNode(ws, id, b, c, f, mac))
+	} else {
+		body = append(body, a.cardWaits(ws, id, b, c, mac)...)
+	}
+	if n, ok := a.awaitedNode(ws, id, c, q.Get(queryAll) == allWaiters, mac); ok {
 		body = append(body, n)
 	}
 	if n, ok := a.landsLine(b, c); ok {
@@ -227,10 +238,11 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		foot = []sdui.Node{a.askRunForm(ws, id, b, c, f.Step, "", mac)}
 	case formWithout:
 		foot = append([]sdui.Node{a.cardForm(ws, id, b, c, f)}, foot...)
+	case formWait, formWaits:
 	default:
 		body = append(body, a.cardForm(ws, id, b, c, f))
 	}
-	if n, ok := a.decidedNode(ws, id, b, c); ok {
+	if n, ok := a.decidedNode(ws, id, b, c, f.Kind == ""); ok && c.State != stateWaitsForCard {
 		body = append(body, n)
 	}
 	body = append(body, a.prNodes(ws, id, b, c)...)
@@ -273,7 +285,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if line.Button != "" {
 		hints = "⌘B show or hide the session" + keySeparator + hints
 	}
-	if _, ok := a.waitingGate(ws, c); ok && c.State == stateWaitsForApproval {
+	if _, ok := a.waitingGate(ws, c); ok && c.State == stateWaitsForApproval && f.Kind == "" {
 		keys = append(slices.Clone(keys), gateKey)
 	}
 	reading := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetReading)
@@ -302,6 +314,9 @@ func (a *app) cardHeader(ws, id string, b Board, c Card, suggested, mac bool) sd
 		actions = append(actions, sdui.WithAction(sdui.Button(id+"/wontDo", "Won't do", iconClose), actionWontDo))
 	}
 	actions = append(actions, sdui.WithAction(sdui.Button(id+"/editOpen", "Edit", "pencil"), actionEditOpen))
+	if a.mayWait(c) {
+		actions = append(actions, sdui.WithOverflow(sdui.WithHint(sdui.WithAction(sdui.Button(id+"/waitOpen", labelWait, "clock"), actionWaitOpen), keyWait)))
+	}
 	_, forYou := a.landedForYou(ws, b, c)
 	if !isPart && checkRevertable(c) == nil && !forYou {
 		actions = append(actions, a.revertButton(ws, id, b, c))
@@ -465,6 +480,8 @@ func (a *app) routeSteps(ws, shown string, b Board, c Card, tm cardTime, spend s
 				step.State, notes[0] = sdui.StepWaits, expertAsking+a.voice(" waits for you", " waits for %s")
 			case a.asksNow(ws, c) || c.State == stateWaitsForApproval || c.State == statePRClosed:
 				step.State, notes[0] = sdui.StepWaits, a.voice("needs you", "waits for %s")
+			case c.State == stateWaitsForCard:
+				notes[0] = a.heldNote(b, c)
 			case c.State == statePullRequest && c.PR != nil:
 				notes[0] = prName(*c.PR) + " is open"
 			case needsYou(c.State):
@@ -709,6 +726,9 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	}
 	if isDocAction(ev.Action) {
 		return a.docCardAct(ctx, ev, id, c, mac)
+	}
+	if out, handled, err := a.waitAct(ctx, ev, id, c, q, mac); handled {
+		return out, err
 	}
 	fields := fieldsValue(ev.Value)
 	switch ev.Action {
@@ -966,6 +986,10 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		return nil, a.openEdit(ctx, ws, id, c, false, mac)
 	case "p":
 		a.setForm(ws, id, pageForm{Kind: formPriority})
+	case keyWait:
+		if mac {
+			return a.openWaitForm(ctx, ws, id, c, mac)
+		}
 	case "r":
 		out, err := a.run(ctx, ev, cmdid.FactoryReviewOpen, cardArgs{Card: c.ID})
 		return nil, discard(out, err)
@@ -993,7 +1017,7 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		}
 		if combo == "esc" && a.form(ws, id).Kind != "" {
 			a.setForm(ws, id, pageForm{})
-			return nil, nil
+			return nil, a.focusKeys(ctx, ws, id)
 		}
 		return a.goBack(ctx, ws, id)
 	}

@@ -293,6 +293,9 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	}
 	votes, opinions := a.opinionsOf(ws, id, b, picked, mac).split()
 	body := []sdui.Node{section(head...)}
+	if n, ok := a.changedNode(picked, s.ID); ok {
+		body = append(body, n)
+	}
 	if n, ok := a.gateTalk(ws, id, b, picked, r, mac); ok {
 		body = append(body, n)
 	}
@@ -313,6 +316,9 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	}
 	if len(summary) > 0 {
 		body = append(body, sdui.Card("", "", summary...))
+	}
+	if n, ok := a.gateWaits(ws, id, b, picked, mac); ok {
+		body = append(body, n)
 	}
 	body = append(body, a.threadTail(ws, id, b, picked, sdui.StrongText("Thread")))
 	approve, foot := a.gateFoot(ws, b, s, picked)

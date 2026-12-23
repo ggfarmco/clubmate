@@ -74,6 +74,7 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryBoardNew:      withArgs(boardNewCommand),
 	cmdid.FactoryBoard:         withArgs(boardCommand),
 	cmdid.FactoryCardAdd:       withArgs(cardAddCommand),
+	cmdid.FactoryCardWait:      withArgs(cardWaitCommand),
 	cmdid.FactoryAutomation:    withArgs(automationCommand),
 	cmdid.FactoryCard:          withArgs(cardCommand),
 	cmdid.FactoryCards:         withArgs(cardsCommand),

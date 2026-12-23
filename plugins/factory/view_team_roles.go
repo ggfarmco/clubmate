@@ -419,6 +419,8 @@ func (a *app) cardNow(c Card, previous bool) sdui.GridNow {
 			now.Detail = "back " + c.LimitBack.Local().Format(clockLayout)
 		}
 		return now
+	case stateWaitsForCard:
+		return sdui.GridNow{Text: number + " waits for another card", Icon: "clock", Tone: "neutral"}
 	case stateBlocked:
 		return sdui.GridNow{Text: number + " stuck", Detail: cmp.Or(c.Why, "no reason given"), Icon: iconAlert, Tone: toneDanger}
 	case statePullRequest, statePRClosed:

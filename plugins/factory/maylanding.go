@@ -25,6 +25,7 @@ const (
 	mayLandPR        = "Card #%s ends with a pull request, so nothing was committed to the base. Do not call git_land again: call factory_pr_open."
 	mayLandOther     = "Another session works on card #%s now. Nothing was committed. Do not call git_land again: end your turn."
 	mayLandNoRun     = "Clubmate could not read yet which session works on card #%s, so nothing was committed. Call git_land again in this turn; if it says this again, end your turn and say so."
+	mayLandWaits     = "Card #%s waits for %s. Nothing was committed. Do not call git_land again: end your turn, and Clubmate prompts you in this session when it goes on."
 	mayLandRevert    = "The user did not ask to revert card #%s. Nothing was committed. End your turn."
 )
 
@@ -85,7 +86,9 @@ func mayLandCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 			return errNoChange
 		case c.State == stateDone || c.State == stateWontDo:
 			return no(mayLandDone)
-		case !onFinal(b, *c) || c.Landing == nil || !c.Landing.Go:
+		case len(c.holding(b)) > 0:
+			return no(mayLandWaits, numbersOf(c.holding(b)))
+		case !approved(b, *c):
 			return no(mayLandNotPassed)
 		case c.Landing.Ends == endsPR:
 			return no(mayLandPR)
@@ -155,7 +158,9 @@ func (a *app) mayLandPart(ctx context.Context, ws string, part Card, into string
 		return no(mayLandDone, cardNo(part))
 	case parent.State != stateParts:
 		return no(mayLandStopped, cardNo(parent))
-	case !onFinal(b, part) || part.Landing == nil || !part.Landing.Go:
+	case len(part.holding(b)) > 0:
+		return no(mayLandWaits, cardNo(part), numbersOf(part.holding(b)))
+	case !approved(b, part):
 		return no(mayLandNotPassed, cardNo(part))
 	case into != parent.Branch:
 		return no(mayLandPlace, cardNo(part), parent.Branch)

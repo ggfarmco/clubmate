@@ -210,7 +210,7 @@ func (s *store) mutateBoardCards(ctx context.Context, ws, id string, by Editor, 
 	stored := make([]Card, 0, len(changed))
 	for _, c := range changed {
 		c.Updated = s.now()
-		if err := s.putCardLocked(ctx, ws, c, c.Updated, nil); err != nil {
+		if err := s.putCardLocked(ctx, ws, &c, c.Updated, nil); err != nil {
 			errs = append(errs, fmt.Errorf("card #%d: %w", c.Number, err))
 			continue
 		}
@@ -249,7 +249,7 @@ func (s *store) mutateCard(ctx context.Context, ws, id string, fn func(*Card) er
 	}
 	c.ID = id
 	c.Updated = s.now()
-	if err := s.putCardLocked(ctx, ws, c, c.Updated, nil); err != nil {
+	if err := s.putCardLocked(ctx, ws, &c, c.Updated, nil); err != nil {
 		return Card{}, err
 	}
 	s.touched(ws, id, "")
@@ -291,7 +291,7 @@ func (s *store) addCardLocked(ctx context.Context, ws string, c Card) (Card, err
 		c.Since = s.now()
 	}
 	c.Updated = c.Since
-	if err := s.putCardLocked(ctx, ws, c, c.Updated, nil); err != nil {
+	if err := s.putCardLocked(ctx, ws, &c, c.Updated, nil); err != nil {
 		return Card{}, err
 	}
 	s.touched(ws, c.ID, "")

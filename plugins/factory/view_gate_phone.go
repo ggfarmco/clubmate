@@ -87,6 +87,9 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 	if ok {
 		body = append(body, section(result...))
 	}
+	if n, ok := a.gateWaits(ws, id, b, c, false); ok {
+		body = append(body, n)
+	}
 	body = append(body, opinions...)
 	if c.Text != "" {
 		body = append(body, section(sdui.MutedText("The card"), foldedText(c)))

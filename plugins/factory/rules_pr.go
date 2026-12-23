@@ -56,6 +56,7 @@ type cardEnd struct {
 	Repo    string
 	Account string
 	Base    string
+	Lost    string
 }
 
 type prStep struct {
@@ -66,7 +67,11 @@ type prStep struct {
 }
 
 func (e cardEnd) mark() string {
-	sum := sha256.Sum256([]byte(strings.Join([]string{endsWord(e.Ends), e.Repo, e.Account, e.Base}, "\n")))
+	parts := []string{endsWord(e.Ends), e.Repo, e.Account, e.Base}
+	if e.Lost != "" {
+		parts = append(parts, e.Lost)
+	}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
 	return hex.EncodeToString(sum[:6])
 }
 

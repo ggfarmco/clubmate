@@ -138,7 +138,7 @@ func (a *app) inParts(ws string, b Board, c Card) (note, step string) {
 }
 
 func partsSpan(from, to time.Time, parts []cardTime) []timePart {
-	order := []string{partWork, partWaited, partLimit, partBlocked, partQueued}
+	order := []string{partWork, partWaited, partLimit, partBlocked, partCard, partQueued}
 	cuts := []time.Time{from, to}
 	var spans []timePart
 	for _, t := range parts {

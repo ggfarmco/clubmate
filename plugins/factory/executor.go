@@ -92,6 +92,7 @@ type Executor interface {
 	CloseDone(ctx context.Context, run string) (bool, error)
 	CardSession(card string) (CardSession, bool)
 	Turn(run string) int
+	TurnOver(ctx context.Context, run string) (bool, error)
 	Tell(ctx context.Context, run string)
 	Events() <-chan ExecEvent
 	RunOf(session string) (string, bool)

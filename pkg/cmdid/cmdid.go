@@ -113,6 +113,7 @@ const (
 	FactoryBroken           = "factory.broken"
 	FactoryCard             = "factory.card"
 	FactoryCardAdd          = "factory.card-add"
+	FactoryCardWait         = "factory.card-wait"
 	FactoryCardEnd          = "factory.card-end"
 	FactoryCardFromBacklog  = "factory.card-from-backlog"
 	FactoryCardSet          = "factory.card-set"

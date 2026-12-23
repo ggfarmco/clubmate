@@ -391,6 +391,14 @@ func flowDocPath(ev flowEvent, asked []sdui.DocCard, decided []agentsapi.Decisio
 	return path, nil
 }
 
+func flowWaitCard(part string, waits []agentsapi.DecisionCard) (string, error) {
+	i, err := strconv.Atoi(strings.TrimPrefix(part, flowCardNode))
+	if err != nil || i < 0 || i >= len(waits) {
+		return "", asking.ErrStale
+	}
+	return waits[i].Card, nil
+}
+
 func reviewRefused(ev flowEvent) error {
 	switch {
 	case ev.id.Client == flowPhone:

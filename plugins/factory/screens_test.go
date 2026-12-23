@@ -132,6 +132,18 @@ func (e *screenEnv) allPages() []sdui.Node {
 		e.a.setForm(testWS, team, f)
 		out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, team, true))
 	}
+	_, err = e.a.store.mutateCard(e.t.Context(), testWS, last.ID, func(l *Card) error {
+		l.After = []CardWait{{Card: c.ID, No: c.Number, Step: l.Step, By: userLocal, Why: "It needs the table."}}
+		return nil
+	})
+	require.NoError(e.t, err)
+	for _, kind := range []string{"", formWait, formWaits} {
+		page := cardPage(last.ID)
+		if kind != "" {
+			page = waitFormPage(last.ID, kind)
+		}
+		out = append(out, e.a.pageTree(e.t.Context(), testWS, page), e.a.pageTreeFor(e.t.Context(), testWS, page, true))
+	}
 	for _, kind := range []string{formMerge, formRule} {
 		f := newMergeForm(b)
 		f.Kind = kind

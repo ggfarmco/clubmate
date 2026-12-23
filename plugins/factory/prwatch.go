@@ -550,7 +550,7 @@ func (a *app) accessNow(ctx context.Context, ws string, b Board, c Card) (PRAcce
 }
 
 func (a *app) endOf(ws string, b Board, c Card) cardEnd {
-	out := cardEnd{Ends: endsOf(b, c)}
+	out := cardEnd{Ends: endsOf(b, c), Lost: numbersOf(c.lostWaits(b))}
 	if out.Ends == endsPR {
 		st, _ := a.prs.repo(boardRef(ws, b.ID))
 		out.Repo, out.Account, out.Base = st.access.repo(), st.access.Account, prBase(b, c)

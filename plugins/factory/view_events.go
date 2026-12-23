@@ -55,6 +55,12 @@ func (a *app) entryWho(ws string, e Entry) string {
 	return cmp.Or(who, "An agent")
 }
 
+var userWaitMarks = strings.NewReplacer("no longer waits for ", "took away the wait for ", "waits for #", "set it to wait for #")
+
+func waitMark(e Entry) bool {
+	return len(e.Cards) > 0 || strings.HasPrefix(e.Text, "waits for #") || strings.HasPrefix(e.Text, "#") && strings.Contains(e.Text, " for this card")
+}
+
 func landingMark(text string) bool {
 	return prMarked(text) || strings.HasPrefix(text, markLanded) || strings.HasPrefix(text, markRefused) || strings.HasPrefix(text, markRevertLanded) || text == markReverted
 }
@@ -81,6 +87,9 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 		row.Detail = why(stepName(b, e.From) + " → " + stepName(b, e.To))
 		if e.Back {
 			row.Label, row.Strong, row.Tone = who+" · sent it back", true, "warning"
+		}
+		if e.Back && len(e.Cards) > 0 {
+			row.Label = "Sent back"
 		}
 	case entryVerdict:
 		row.Label, row.Strong = who+" · "+verdictWord(e.Text), true
@@ -117,6 +126,17 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 		}
 		if isDocMark(e.Text) {
 			row.Label, row.Strong = who+" "+e.Text, true
+			break
+		}
+		if waitMark(e) {
+			text := e.Text
+			if isUserAddress(e.By) {
+				text = userWaitMarks.Replace(text)
+			}
+			row.Label, row.Excerpt = who+keySeparator+text, clip(excerptLines(e.Why), clippedPostChars)
+			if strings.HasPrefix(e.Text, "#") {
+				row.Label = e.Text
+			}
 			break
 		}
 		row.Label, row.Detail, row.Strong = strings.TrimPrefix(stepName(b, e.Step)+" · "+a.markWords(e.Text), " · "), e.Why, landingMark(e.Text)
@@ -165,6 +185,9 @@ func entryIcon(e Entry) string {
 	case entryMark:
 		if prMarked(e.Text) {
 			return iconPR
+		}
+		if waitMark(e) {
+			return "clock"
 		}
 		return markIcon(e.Text)
 	case entryOpinion, entryVote:

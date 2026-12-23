@@ -76,6 +76,8 @@ type pastRun struct {
 	Seat    string  `json:"seat,omitempty"`
 	Woken   bool    `json:"woken,omitempty"`
 	Turn    int     `json:"turn,omitempty"`
+	Parked  bool    `json:"parked,omitempty"`
+	Over    bool    `json:"over,omitempty"`
 
 	BoardTexts bool `json:"boardTexts,omitempty"`
 }
@@ -97,6 +99,8 @@ type puller struct {
 	sent      map[string]string
 	news      map[string]string
 	dots      map[string]int
+	turns     map[string]time.Time
+	opening   map[string]time.Time
 	answering map[string]bool
 	fails     map[string]int
 	synced    map[string]syncState
@@ -120,6 +124,8 @@ func (a *app) startWork() {
 		sent:     map[string]string{},
 		news:     map[string]string{},
 		dots:     map[string]int{},
+		turns:    map[string]time.Time{},
+		opening:  map[string]time.Time{},
 
 		answering: map[string]bool{},
 		fails:     map[string]int{},
@@ -170,7 +176,7 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 	if err := a.store.ensure(ctx, ws); err != nil {
 		return err
 	}
-	errs := []error{a.swarmPass(ctx, ws), a.requeueOrphans(ctx, ws), a.councilPass(ctx, ws)}
+	errs := []error{a.waitPass(ctx, ws), a.swarmPass(ctx, ws), a.requeueOrphans(ctx, ws), a.councilPass(ctx, ws)}
 	for _, cl := range a.store.claimList(ws) {
 		ctx, ok := a.cardAction(ctx, ws, cl.Card)
 		switch {
@@ -388,6 +394,9 @@ func (a *app) candidates(ws string, b Board, c Card, step Step, role Role, open 
 }
 
 func (a *app) sameAgent(ws string, b Board, c Card, step Step) (Address, Step) {
+	if p, ok := a.store.parkedRun(ws, c.ID, step.ID); ok {
+		return p.Agent, step
+	}
 	if step.SameAgentAs == "" {
 		return "", Step{}
 	}
@@ -450,6 +459,8 @@ func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, 
 		}
 		if past, ok := a.store.pastOpen(ws, c.ID, step.ID, addr); ok && cmp.Or(past.Runtime, ag.Runtime, defaultRuntime) == r.Runtime {
 			cl.Run, cl.Reuse, cl.BoardTexts = past.Run, true, past.BoardTexts
+		} else if err := a.store.forgetParkedLocked(ctx, ws, c.ID, step.ID); err != nil {
+			return err
 		}
 		if err := a.nameBranch(ws, c, step, from); err != nil {
 			return err
@@ -588,6 +599,7 @@ func (a *app) afterStart(ws string, cl claim, told comments, err error) {
 	}
 	if err == nil {
 		a.store.updateClaim(ctx, ws, cl.Card, cl.Run, func(cl *claim) { cl.Started, cl.Fails = true, 0 })
+		a.toldWaits(ctx, ws, cl.Card, cl.Run)
 		a.markTold(ctx, ws, cl, told)
 		if board, ok := a.boardOf(ws, cl.Card); ok {
 			a.prs.baseBack(boardRef(ws, liveBoard(board)))
@@ -608,6 +620,15 @@ func (a *app) afterStart(ws string, cl claim, told comments, err error) {
 	a.pl.mu.Lock()
 	a.pl.failed[cl.Run] = a.now()
 	a.pl.mu.Unlock()
+	if p, ok := a.store.pastRun(ws, cl.Card, cl.Run); ok && p.Parked {
+		switch {
+		case errors.Is(err, errUnknownRun), a.opensLong(cl.Run), !errors.Is(err, errHandingOff) && cl.Fails+1 >= maxStartFails:
+			a.startFresh(ctx, ws, cl)
+			return
+		case errors.Is(err, errHandingOff):
+			return
+		}
+	}
 	var fails int
 	a.store.updateClaim(ctx, ws, cl.Card, cl.Run, func(cl *claim) {
 		cl.Fails++
@@ -870,6 +891,10 @@ func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
 		a.sendNeeds(ctx, ev.Workspace)
 		return
 	}
+	if a.parkedTurn(ctx, ev) {
+		a.pass(ctx, ev.Workspace)
+		return
+	}
 	if ev.Kind == execQuiet {
 		a.finishedTurn(ctx, ev)
 		if !a.quiet(ctx, ev) {
@@ -918,8 +943,11 @@ func (a *app) asksOrEnds(ctx context.Context, ev ExecEvent) error {
 	if p, _ := a.store.pastRun(ev.Workspace, ev.Card, ev.Run); p.Ended {
 		return nil
 	}
-	_, err := a.exec.CloseDone(ctx, ev.Run)
-	return err
+	closed, err := a.exec.CloseDone(ctx, ev.Run)
+	if err != nil || closed {
+		return err
+	}
+	return a.turnIsOver(ctx, ev.Workspace, ev.Card, ev.Run)
 }
 
 func (a *app) asks(ctx context.Context, ev ExecEvent) error {
@@ -928,6 +956,9 @@ func (a *app) asks(ctx context.Context, ev ExecEvent) error {
 			return errNoChange
 		}
 		cl, held := a.store.claim(ev.Workspace, c.ID)
+		if held && cl.Run == ev.Run && cl.Reuse && !cl.Started && ev.Request == "" && ev.Doc == nil {
+			return errNoChange
+		}
 		_, seated := a.seatOfRun(ev.Workspace, c.ID, ev.Run)
 		_, closing := a.closingOf(ev.Workspace, c.ID)
 		own := !seated && !closing && c.atWork() == nil && (c.State == stateWorking || c.State == stateWaitsForLimit || c.State == stateAsksYou) && (!held || cl.Run == ev.Run)
@@ -1089,6 +1120,9 @@ func (a *app) ended(ctx context.Context, ev ExecEvent) {
 	}
 	if cl.Moving {
 		a.swapMoved(ctx, ws, ev.Card, ev.Run)
+		return
+	}
+	if a.parkEnded(ctx, ws, ev) {
 		return
 	}
 	if cl.Tries >= maxTries {
@@ -1390,7 +1424,7 @@ func (s *store) pastOpen(ws, card, step string, agent Address) (pastRun, bool) {
 		return pastRun{}, false
 	}
 	for _, p := range slices.Backward(st.past[card]) {
-		if p.Seat == "" && p.Step == step && !p.Ended && (agent == "" || p.Agent == agent) {
+		if p.Seat == "" && p.Step == step && p.mayGoOn() && (agent == "" || p.Agent == agent) {
 			return p, true
 		}
 	}
@@ -1423,7 +1457,7 @@ func (s *store) pastRun(ws, card, run string) (pastRun, bool) {
 func (s *store) setPastLocked(ctx context.Context, ws, card string, p pastRun) error {
 	s.mu.RLock()
 	runs := slices.DeleteFunc(slices.Clone(s.state[ws].past[card]), func(old pastRun) bool {
-		return old.Run == p.Run || p.Seat == "" && old.Seat == "" && old.Step == p.Step && (old.Ended || old.Agent == p.Agent)
+		return old.Run == p.Run || p.Seat == "" && old.Seat == "" && old.Step == p.Step && !old.Parked && (old.Ended || old.Agent == p.Agent)
 	})
 	s.mu.RUnlock()
 	runs = append(runs, p)

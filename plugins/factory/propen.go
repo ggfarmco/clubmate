@@ -145,6 +145,8 @@ func (a *app) prAskOf(ws, card, run string) (prAsk, error) {
 		ask.open.Base, ask.open.Origin, ask.open.Account = c.PR.Base, c.PR.Repo, l.RevertBy
 	case l.Run != run:
 		return prAsk{}, errPRAgentOnly
+	case l.asksPR() && c.State == stateWaitsForCard:
+		return prAsk{}, waitsOpen(c, b)
 	case !l.asksPR() || c.State != stateWorking && c.State != stateQueued:
 		return prAsk{}, errPRNoYes
 	default:
@@ -294,7 +296,7 @@ func (a *app) keepPR(ctx context.Context, ask prAsk, got PROpened) (taken bool, 
 		b, _ := a.store.board(ask.ws, c.Board)
 		by = a.landBy(ask.ws, *c, b)
 		l := c.Landing
-		taken = !l.asksPR() || l.Run != ask.run || c.State != stateWorking && c.State != stateQueued
+		taken = !l.asksPR() || l.Run != ask.run || !slices.Contains([]string{stateWorking, stateQueued, stateWaitsForCard}, c.State)
 		if taken {
 			if c.State == stateWaitsForApproval {
 				c.Landing = nil
@@ -450,9 +452,14 @@ func (a *app) askPR(ctx context.Context, ws, card string) error {
 		a.prs.pause(fail.Host, a.now())
 		return a.waitPR(ctx, ws, c.ID, fail)
 	}
-	text := prPrompt(c, b)
+	text := sections(a.waitFacts(ws, c, b, ""), prPrompt(c, b), landWaitRule(b, c))
 	run, ok := a.codeRun(ws, c, b)
 	if ok {
+		if err = a.unparkLanding(ctx, ws, c.ID, run); err != nil && !errors.Is(err, errUnknownRun) {
+			return err
+		}
+	}
+	if ok && err == nil {
 		if err = a.markAsked(ctx, ws, c.ID, run); err != nil {
 			return ignoreNoChange(err)
 		}
@@ -539,6 +546,9 @@ func (a *app) markAsked(ctx context.Context, ws, card, run string) error {
 		}
 		c.Landing.Asked, c.Landing.Run, c.Landing.Waits, c.Landing.Fail = true, run, "", nil
 		c.State = stateWorking
+		if b, ok := a.store.board(ws, c.Board); ok {
+			c.tellWaits(b, run)
+		}
 		if !slices.Contains(c.LandRuns, run) {
 			c.LandRuns = append(slices.Clone(c.LandRuns), run)
 		}

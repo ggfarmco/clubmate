@@ -190,7 +190,7 @@ func (s *store) makeParts(ctx context.Context, ws, id string, from branchFrom) e
 			}
 			takeBranch(&part, partBoard(b, c), branchName(b, part, taken))
 			taken = append(taken, part.Branch)
-			if err := s.putCardLocked(ctx, ws, part, now, nil); err != nil {
+			if err := s.putCardLocked(ctx, ws, &part, now, nil); err != nil {
 				return err
 			}
 			s.touched(ws, part.ID, "")
@@ -207,7 +207,7 @@ func (s *store) makeParts(ctx context.Context, ws, id string, from branchFrom) e
 	c.Split = &Split{Made: true}
 	c.State, c.Updated = stateParts, now
 	c.noWait()
-	if err := s.putCardLocked(ctx, ws, c, now, nil); err != nil {
+	if err := s.putCardLocked(ctx, ws, &c, now, nil); err != nil {
 		return err
 	}
 	s.touched(ws, c.ID, "")
@@ -217,7 +217,7 @@ func (s *store) makeParts(ctx context.Context, ws, id string, from branchFrom) e
 func (a *app) haltPart(ctx context.Context, ws string, part Card) error {
 	cl, held := a.store.claim(ws, part.ID)
 	open := slices.ContainsFunc(a.store.pastRuns(ws, part.ID), func(p pastRun) bool { return !p.Ended })
-	quiet := part.State == stateQueued || part.State == stateBlocked || part.State == stateCapReached
+	quiet := part.State == stateQueued || part.State == stateWaitsForCard || part.State == stateBlocked || part.State == stateCapReached
 	if !held && !open && quiet {
 		return nil
 	}
@@ -278,7 +278,7 @@ func landsNext(p Card) bool {
 
 func (a *app) partReady(ws string, part Card) bool {
 	parent, ok := a.parentOf(ws, part)
-	if !ok || parent.State != stateParts || partClosed(part) {
+	if !ok || parent.State != stateParts || partClosed(part) || len(a.partHeld(ws, parent, part)) > 0 {
 		return false
 	}
 	works, open := 0, 0
@@ -292,7 +292,7 @@ func (a *app) partReady(ws string, part Card) bool {
 		if a.partWorks(ws, p) || landsNext(p) {
 			works++
 		}
-		if !p.Part.Started.IsZero() && !partClosed(p) && p.State != stateBlocked && p.State != stateCapReached {
+		if !p.Part.Started.IsZero() && !partClosed(p) && !stopped(p.State) && p.State != stateWaitsForCard {
 			open++
 		}
 	}

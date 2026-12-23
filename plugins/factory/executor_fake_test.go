@@ -37,6 +37,10 @@ type fakeExecutor struct {
 	Callers   map[string]string
 	Tells     []string
 
+	Turns     map[string]int
+	TurnsOver map[string]bool
+	StaysOpen bool
+
 	Tips         map[string]string
 	Files        map[string][]string
 	ChangedErr   error
@@ -103,7 +107,7 @@ func (f *fakeExecutor) CloseDone(_ context.Context, run string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Closes = append(f.Closes, run)
-	return true, nil
+	return !f.StaysOpen, nil
 }
 
 func (f *fakeExecutor) Closed() []string {
@@ -123,7 +127,17 @@ func (f *fakeExecutor) SetWait(run, state string) {
 
 func (f *fakeExecutor) CardSession(string) (CardSession, bool) { return CardSession{}, false }
 
-func (f *fakeExecutor) Turn(string) int { return 0 }
+func (f *fakeExecutor) Turn(run string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Turns[run]
+}
+
+func (f *fakeExecutor) TurnOver(_ context.Context, run string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.TurnsOver[run], nil
+}
 
 func (f *fakeExecutor) Opened() []string {
 	f.mu.Lock()

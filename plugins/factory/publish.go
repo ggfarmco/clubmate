@@ -14,6 +14,9 @@ const (
 	addrPerson = "person"
 
 	commitChars = 9
+
+	markHiddenWait = "a wait between this card and a card on another board changed"
+	whyHiddenWait  = "A card on another board that this card waited for did not land. The approval no longer counts."
 )
 
 type outgoing struct {
@@ -109,6 +112,7 @@ func (a *app) cardDrafts(ctx context.Context, out outgoing, card string) (drafts
 	if c.State == stateCouncil {
 		wire.Waits = a.councilLineIn(out.ws, c, busyOutside)
 	}
+	a.wireWaits(out, b, c, &wire)
 	if cl, ok := a.store.claim(out.ws, card); ok {
 		wire.Agent = out.address(cl.Agent)
 	}
@@ -117,7 +121,7 @@ func (a *app) cardDrafts(ctx context.Context, out outgoing, card string) (drafts
 	}
 	all.add(wire)
 	for i, e := range a.tl.list(out.ws, card, 0, a.tl.count(out.ws, card)) {
-		all.add(out.wireEntry(card, i, e))
+		all.add(out.wireEntry(card, i, a.maskEntry(out, e)))
 	}
 	for _, r := range a.store.requestsOf(out.ws, card) {
 		all.add(out.wireRequest(r))
@@ -173,7 +177,7 @@ func (a *app) agentDrafts(out outgoing) ([]boardwire.Body, error) {
 		note(c.Requester)
 		note(c.BroughtBy)
 		for _, e := range a.tl.list(out.ws, c.ID, 0, a.tl.count(out.ws, c.ID)) {
-			note(e.By)
+			note(a.maskEntry(out, e).By)
 		}
 		for _, r := range a.store.requestsOf(out.ws, c.ID) {
 			note(r.From)
@@ -245,8 +249,11 @@ func (o outgoing) wireFallback(f *Fallback) *boardwire.Fallback {
 }
 
 func wireState(state string) string {
-	if state == stateParts {
+	switch state {
+	case stateParts:
 		return stateWorking
+	case stateWaitsForCard:
+		return stateQueued
 	}
 	return state
 }
@@ -274,9 +281,58 @@ func (o outgoing) wireCard(c Card, log []spell) boardwire.Card {
 		out.Attachments = append(out.Attachments, boardwire.Attachment{Kind: at.Kind, Title: at.Title})
 	}
 	for _, s := range log {
-		out.Log = append(out.Log, boardwire.Spell{At: s.At, Step: s.Step, State: wireState(s.State)})
+		out.Log = append(out.Log, boardwire.Spell{At: s.At, Step: s.Step, State: wireState(s.State), Held: s.State == stateWaitsForCard})
 	}
 	return out
+}
+
+func (a *app) offBoard(out outgoing, card string) bool {
+	on, ok := a.store.card(out.ws, card)
+	return !ok || !onBoard(Board{ID: out.board}, on)
+}
+
+func (a *app) wireWaits(out outgoing, b Board, c Card, wire *boardwire.Card) {
+	if closed(c.State) {
+		return
+	}
+	for _, w := range c.openWaits() {
+		if !a.offBoard(out, w.Card) {
+			wire.After = append(wire.After, boardwire.Wait{Card: w.Card, Number: w.No, Step: w.Step, At: w.At})
+		} else if holds(b, w, c.Step) {
+			wire.WaitsOutside++
+		}
+	}
+	for _, w := range a.awaitedBy(out.ws, c) {
+		if a.offBoard(out, w.Card.ID) {
+			wire.AwaitedOutside++
+		}
+	}
+	wire.Held = a.waitsForCard(out.ws, b, c)
+	held := c.holding(b)
+	switch {
+	case !wire.Held:
+	case len(held) == 0:
+		wire.Waits = goesOnSoon
+	case wire.WaitsOutside > 0:
+		wire.Waits = leadWaitsFor + hiddenCards(len(held))
+	default:
+		wire.Waits = leadWaitsFor + waitNames(held)
+	}
+}
+
+func (a *app) maskEntry(out outgoing, e Entry) Entry {
+	if !slices.ContainsFunc(e.Cards, func(card string) bool { return a.offBoard(out, card) }) {
+		return e
+	}
+	if e.Kind == entryMove {
+		e.Why = whyHiddenWait
+		return e
+	}
+	e.Text, e.Why = markHiddenWait, ""
+	if !isUserAddress(e.By) {
+		e.By = ""
+	}
+	return e
 }
 
 func wirePR(p *PullRequest) *boardwire.PullRequest {

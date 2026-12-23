@@ -107,6 +107,9 @@ func (a *app) stepWork(ctx context.Context, ws string, c Card, b Board, step Ste
 	if cl.Moved {
 		prompt += movedLine + "\n"
 	}
+	if facts := a.waitFacts(ws, c, b, cl.Run); facts != "" {
+		prompt += "\n" + facts + "\n"
+	}
 	return stepWork{prompt: prompt, place: place, pages: pages, told: unread}, nil
 }
 
@@ -126,6 +129,9 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, b Board, step St
 	}
 	a.keepBoardTexts(ctx, ws, b, step, cl)
 	if cl.Reuse {
+		if err := a.unpark(ctx, ws, c.ID, cl.Run); err != nil {
+			return comments{}, err
+		}
 		return work.told, a.exec.Deliver(ctx, Delivery{Card: c.ID, Run: cl.Run, Text: work.prompt, Wake: true})
 	}
 	s := StepStart{
@@ -247,6 +253,9 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 			return nil, errGiveOpinion
 		}
 	}
+	if ok && a.parked(ws, args.Card, run) {
+		return nil, a.parkedStep(ws, args.Card)
+	}
 	if !ok || !held || cl.Run != run {
 		return nil, errNotStepRun
 	}
@@ -297,6 +306,9 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	}
 	var told string
 	leave := func(c *Card) ([]Entry, error) {
+		if a.parked(ws, c.ID, run) {
+			return nil, a.parkedStep(ws, c.ID)
+		}
 		cur, ok := a.store.claim(ws, c.ID)
 		if !ok || cur.Run != run || cur.Step != c.Step {
 			return nil, errNotStepRun
@@ -520,6 +532,12 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 	line("When the user should look at a document (.html, .md or .mmd), write its full path in the notes: the gate page then shows it as a row that opens it.")
 	if developer, ok := lastCodeStep(b); ok && step.ID == developer.ID && c.Part == nil {
 		line("%s", resultPrompt)
+	}
+	if c.Part == nil && step.ID == analystStep(b).ID {
+		line(waitRuleAnalyst)
+	}
+	if !prIsOpen(c.PR) {
+		line("%s", waitRule(b, c, step))
 	}
 	line("End your step with factory_step_done {card: %q, next: \"<one of the next steps>\", notes: \"<what you did and why>\"}.", c.ID)
 	if c.Part != nil {

@@ -269,6 +269,8 @@ func (a *app) newsNow(ws string, b Board, c Card) string {
 		return step + " waits for you"
 	case stateWaitsForLimit:
 		return step + " waits for the limit"
+	case stateWaitsForCard:
+		return step + " waits for another card"
 	}
 	return ""
 }

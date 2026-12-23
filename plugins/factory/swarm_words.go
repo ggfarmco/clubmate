@@ -54,12 +54,20 @@ func (a *app) wordOf(ws string, parent, part Card, now time.Time) partWord {
 			text += keySeparator + "back " + clockOrDate(*part.LimitBack, now)
 		}
 		return partWord{wordWait, text}
+	case part.State == stateWaitsForCard:
+		if names := waitNames(part.holding(b)); names != "" {
+			return partWord{wordWait, leadWaitsCard + names}
+		}
+		return partWord{wordWait, a.turnWords(ws, part)}
 	case step.Gate != nil && part.Landing != nil && part.Landing.Asked:
 		return partWord{wordWork, title + keySeparator + awayDuration(minutesBetween(since, now))}
 	case step.Gate != nil:
 		return partWord{wordWait, title + keySeparator + inLine}
 	case held:
 		return partWord{wordWork, title + keySeparator + a.whoName(ws, cl.Agent) + keySeparator + awayDuration(minutesBetween(cl.At, now))}
+	}
+	if names := waitNames(a.partHeld(ws, parent, part)); names != "" {
+		return partWord{wordWait, leadWaitsCard + names}
 	}
 	if waits := a.waitsFor(ws, part); len(waits) > 0 {
 		return partWord{wordWait, "Waits for " + texts.And(waits)}
@@ -68,6 +76,14 @@ func (a *app) wordOf(ws string, parent, part Card, now time.Time) partWord {
 		return partWord{wordWait, title + keySeparator + inLine}
 	}
 	return partWord{wordWait, "Ready, waits for a free place"}
+}
+
+func (a *app) partHeld(ws string, parent, part Card) []CardWait {
+	if !part.Part.Started.IsZero() {
+		return nil
+	}
+	b, _ := a.store.board(ws, parent.Board)
+	return parent.holding(b)
 }
 
 func (a *app) waitsFor(ws string, part Card) []string {

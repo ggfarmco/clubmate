@@ -71,6 +71,10 @@ func (a *app) gateDecision(ctx context.Context, ws string, b Board, c Card, r Re
 	if s.Gate != nil && s.Gate.Final && !r.GivenBack {
 		d.Into, d.End = landsIn(c, b), a.decisionEnd(ws, b, c)
 	}
+	d.Waits = a.decisionWaits(ws, b, c)
+	if g := c.YesGone; g != nil && g.From == r.Step {
+		d.Note = strings.TrimSpace(d.Note + "\n\n" + a.sinceYes(*g) + ": " + g.Why)
+	}
 	places := a.returnsOf(ws, b, c, r.Step, true)
 	d.BackSteps, d.Earlier = places.Main, places.Earlier
 	d.Paused, d.Talk, d.Ask, d.AskRuns = r.Paused, a.decisionTalk(ws, b, c, r), a.askOf(ws, b, c, r), a.askRuns(ws, b, c)
@@ -84,6 +88,9 @@ func (a *app) decisionEnd(ws string, b Board, c Card) *agentsapi.DecisionEnd {
 	end := a.endOf(ws, b, c)
 	out := &agentsapi.DecisionEnd{Shown: end.mark()}
 	if end.Ends != endsPR {
+		if len(c.holding(b))+len(a.lostWaits(b, c))+len(a.awaitedBy(ws, c)) > 0 {
+			out.Approve, out.Lines = a.endLines(ws, b, c)
+		}
 		return out
 	}
 	a.lookAtRepo(ws, b, &c)
