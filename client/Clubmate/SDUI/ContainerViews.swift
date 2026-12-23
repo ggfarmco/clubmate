@@ -292,7 +292,9 @@ private struct FlushStack: View {
                 .padding(.leading, theme.spacing.xl)
                 .overlay(alignment: .leading) { theme.borderStrong.frame(width: 2) }
         case "icon":
-            stack.padding(.leading, theme.iconColumn)
+            stack
+                .environment(\.sduiUnderRow, true)
+                .padding(.leading, theme.iconColumn)
         default:
             stack
         }
@@ -722,6 +724,7 @@ struct FormNodeView: View {
                 .equatable()
                 .padding(.horizontal, gutter && insetButtons && StackNodeView.filled(child.node) ? theme.gutter : 0)
                 .layoutPriority(child.node.bool("dock") == true ? 1 : 0)
+                .layoutValue(key: Shrinks.self, value: child.node.type == "scroll" && child.node.bool("fit") == true)
         }
     }
 
@@ -836,20 +839,58 @@ private struct SheetScroll<Content: View>: View {
     @ViewBuilder let content: Content
 
     @State private var height: CGFloat = 0
+    @Environment(\.formSheetRoom) private var room
     @Environment(\.theme) private var theme
+
+    private var limit: CGFloat { max(min(SheetNodeView.maxBodyHeight, room - theme.rowHeight * 5), theme.rowHeight * 5) }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: theme.gutter) { content }
+                ShrinkingColumn(spacing: theme.gutter, limit: limit - theme.spacing.xs * 2, least: theme.rowHeight * 5) { content }
                     .padding(.vertical, theme.spacing.xs)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
-            .frame(height: min(max(height, 1), SheetNodeView.maxBodyHeight))
+            .frame(height: min(max(height, 1), limit))
             .clipped()
             .environment(\.scrollProxy, proxy)
         }
+    }
+}
+
+private struct Shrinks: LayoutValueKey {
+    static let defaultValue = false
+}
+
+private struct ShrinkingColumn: Layout {
+    let spacing: CGFloat
+    let limit: CGFloat
+    let least: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = sizes(proposal.width, subviews)
+        return CGSize(width: proposal.width ?? sizes.map(\.width).max() ?? 0, height: total(sizes))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (view, size) in zip(subviews, sizes(bounds.width, subviews)) {
+            view.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: size.height))
+            y += size.height + spacing
+        }
+    }
+
+    private func sizes(_ width: CGFloat?, _ subviews: Subviews) -> [CGSize] {
+        var sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+        guard let at = subviews.firstIndex(where: { $0[Shrinks.self] }), total(sizes) > limit else { return sizes }
+        let full = sizes[at].height
+        sizes[at].height = max(full - (total(sizes) - limit), min(full, least))
+        return sizes
+    }
+
+    private func total(_ sizes: [CGSize]) -> CGFloat {
+        sizes.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(sizes.count - 1, 0))
     }
 }
 

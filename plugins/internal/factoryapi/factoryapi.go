@@ -6,12 +6,16 @@ type SendReviewArgs struct {
 	Step     string          `json:"step,omitempty"`
 	From     string          `json:"from,omitempty"`
 	Comments []ReviewComment `json:"comments"`
+	Key      string          `json:"key,omitempty"`
 }
 
 type ReviewComment struct {
-	File string `json:"file"`
-	Line int    `json:"line"`
-	Text string `json:"text"`
+	File     string `json:"file"`
+	Line     int    `json:"line"`
+	Text     string `json:"text"`
+	View     string `json:"view,omitempty"`
+	LineText string `json:"lineText,omitempty"`
+	Old      bool   `json:"old,omitempty"`
 }
 
 type Presence struct {

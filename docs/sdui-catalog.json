@@ -607,6 +607,7 @@
         "hasAfter",
         "hasBefore",
         "items",
+        "keyCursor",
         "marked",
         "more",
         "phoneItems",

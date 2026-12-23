@@ -104,7 +104,7 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 		if e.To != "" {
 			text += " → " + stepName(b, e.To)
 		}
-		row.Detail = why(text)
+		row.Detail = plain(why(text))
 	case entryOpinion, entryVote:
 		title := e.Role
 		if r, ok := roleOf(b, e.Role); ok {

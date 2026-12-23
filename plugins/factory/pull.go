@@ -113,6 +113,7 @@ func (a *app) startWork() {
 	a.notes = newNoteCache()
 	a.spends = newSpendReader()
 	a.prs = newPRs()
+	a.reviews = newReviewReads()
 	a.pl = &puller{
 		bg:       bg,
 		cancel:   cancel,
@@ -147,6 +148,7 @@ func (a *app) stopWork() {
 	}
 	a.pl.cancel()
 	a.pl.wg.Wait()
+	a.reviews.jobs.Wait()
 }
 
 func (a *app) poke(ws string) {
@@ -864,6 +866,9 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 }
 
 func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
+	if slices.Contains(codeKinds, ev.Kind) {
+		a.renewReviews(func(rd reviewRead) bool { return rd.ws == ev.Workspace && rd.card == ev.Card })
+	}
 	if ev.Kind == execDiff || ev.Kind == execResult || ev.Kind == execDoc {
 		if c, ok := a.store.card(ev.Workspace, ev.Card); ok {
 			a.touch(ev.Workspace, c.ID, c.Board)

@@ -32,15 +32,15 @@ What the bundled diffview can do, where each part lives, and how a fork change r
 | nrev comments (SQLite `review.db`), threads of replies | `,rc` add, `,rr` reply, `,rl` list, `]a/[a`, `,rx` resolve, `,rd` delete, `,re` copy all | `lua/nrev/init.lua`, Go CLI `nrev/` |
 | Live refresh | watches `review.db` and the worktree | `scene/views/diff/diff_view.lua`, `lua/nrev/diffview.lua` |
 
-`nrev` CLI: `add|list|reply|resolve|reopen|delete|reviewed|prune`, flags `--db --file --rev --side --type --text --note --author --status --json --md`. Agents add comments with `nrev add` and answer one with `nrev reply <id> --text` (author `agent` by default; nvim passes `--author user`, which reopens a resolved comment and turns its resolution into an agent reply). `list --json` carries `replies` (omitted when none).
+`nrev` CLI: `add|list|reply|resolve|reopen|delete|reviewed|sent|files|prune`, flags `--db --file --rev --side --type --text --note --author --status --scope --json --md`. `--scope` (an opaque string, `add` and `list`) says to which review of the worktree a comment belongs; a review draws and counts only its own. `sent <id>@<updatedAt>… --to <name>` (ids before the flag) closes open comments that did not change since; reopen and a user reply clear it. `files --json --base <rev> [--head <rev>] [--scope <s>]` lists the changed files with category, content id, reviewed and stale; the panel of a host review and `editor-nvim.review-progress` count from it, so a change of `classify.lua` goes into `nrev/internal/files/kind.go` too (`nrev_files_spec.lua` compares them). Agents add comments with `nrev add` and answer one with `nrev reply <id> --text` (author `agent` by default; nvim passes `--author user`, which reopens a resolved comment and turns its resolution into an agent reply). `list --json` carries `replies` (omitted when none).
 
-## Host API (`require("diffview.clubmate")`, `version = 4`)
+## Host API (`require("diffview.clubmate")`, `version = 5`)
 
-`open(opts)` `info` `entries` `comments` `select(path)` `set_reviewed(path, want)` `toggle_reviewed` `next_unreviewed(dir)` `set_excludes(globs)` `set_meta(tab, {subtitle, base, changes, recipient, sent})` `filters` `set_filter(name, shown)` `set_panel(visible)` `set_layout(layout)` `close` `reviews()` `subscribe(chan)`; the tab is an optional last argument (first for `set_meta`); calls return errors instead of echoing. Caller: `plugins/editor-nvim/review_lua.go`; a fork older than v4 is refused. Behaviour of the Code-section review: `docs/nvim-integration.md` § Review changes.
+`open(opts)` (`scope` for one of several reviews of a worktree) `info` `entries` `comments` `select(path)` `set_reviewed(path, want)` `toggle_reviewed` `next_unreviewed(dir)` `set_excludes(globs)` `set_meta(tab, {subtitle, base, changes, recipient, sent, title, about, tab, card, others})` `filters` `set_filter(name, shown)` `set_panel(visible)` `set_layout(layout)` `close` `reviews()` `subscribe(chan)`; the tab is an optional last argument (first for `set_meta`); calls return errors instead of echoing. Caller: `plugins/editor-nvim/review_lua.go`; a fork older than v4 is refused, and one older than v5 for a review with a scope. Behaviour of the Code-section review: `docs/nvim-integration.md` § Review changes.
 
 ## Distro wiring
 
-`nvim-distro/lua/clubmate/plugins/git.lua`: keys `,dv ,dm ,dM ,dh ,dq`, `q`/`e`/`s`/`r` overrides, panel on the right, `listing_style = "tree"`, generated-filter extras, winbar labels, `require("nrev").setup`. Every key is in `docs/shortcuts.md`.
+`nvim-distro/lua/clubmate/plugins/git.lua`: keys `,dv ,dm ,dM ,dh ,dq`, `q`/`e`/`s`/`r` overrides, panel on the right, `listing_style = "tree"`, winbar labels, `require("nrev").setup`. Every key is in `docs/shortcuts.md`.
 
 ## Landing a fork change
 

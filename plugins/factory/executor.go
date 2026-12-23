@@ -72,6 +72,7 @@ type Executor interface {
 	OpenBase(ctx context.Context, ws, repo, base string) (Place, error)
 	Diff(ctx context.Context, card, base string) (DiffStat, error)
 	Changed(ctx context.Context, card, base string) (tip string, files []string, err error)
+	ReviewBases(ctx context.Context, card, base string, commits []string) (ReviewBases, error)
 	PutResult(ctx context.Context, run string, words ResultWords) error
 	Result(ctx context.Context, run string) (sdui.Node, error)
 	Capacity(runtime string) CapacityState
@@ -106,6 +107,16 @@ type Executor interface {
 	SetNeeds(ctx context.Context, ws string, needs []Need, noChat []string) error
 	SetStops(ctx context.Context, ws string, stops []agentsapi.CardStop) error
 	SetNews(ctx context.Context, ws string, news News) ([]agentsapi.NewsRead, error)
+}
+
+type ReviewBases struct {
+	Whole    string
+	Order    []string
+	Parents  map[string]string
+	Carried  string
+	After    bool
+	FromBase bool
+	Outside  int
 }
 
 type CardRef = agentsapi.Card

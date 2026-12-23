@@ -33,22 +33,14 @@ var (
 	errUnknownCommand = errors.New("unknown command")
 	errUserOnly       = errors.New("command is user-only")
 	errDiffviewCwd    = errors.New("diffview: cwd must be absolute")
-	errDiffviewRev    = errors.New("diffview: rev must be a commit sha")
+	errDiffviewRev    = errors.New("diffview: rev and head must be commit shas")
+	errDiffviewScope  = errors.New("diffview: head needs a scope, and a scope needs an id, a rev and a card")
 	errDiffviewBase   = errors.New("diffview: pass a commit sha as rev or a branch as base")
 	errDiffviewCard   = errors.New("diffview: card needs an id and a board")
 	errChecktimeRoot  = errors.New("checktime: root must be absolute")
 	errNoSelection    = errors.New("no selection")
 	shaPattern        = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 )
-
-type diffviewArgs struct {
-	Cwd     string                `json:"cwd"`
-	Rev     string                `json:"rev"`
-	Base    string                `json:"base"`
-	Session string                `json:"session"`
-	Turn    int                   `json:"turn"`
-	Card    *editorapi.ReviewCard `json:"card"`
-}
 
 type reviewShowArgs struct {
 	ID string `json:"id"`
@@ -93,13 +85,15 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 		if agentCall(cmd) {
 			return nil, errUserOnly
 		}
-		var args diffviewArgs
+		var args editorapi.DiffviewArgs
 		if err := json.Unmarshal(cmd.Args, &args); err != nil {
 			return nil, fmt.Errorf("diffview args: %w", err)
 		}
 		return struct{}{}, a.diffview(ctx, h, cmd.WorkspaceID, args)
 	case "review":
 		return a.reviewCommand(ctx, h, cmd)
+	case "review-progress":
+		return a.progressCommand(ctx, cmd)
 	case "review-show":
 		if agentCall(cmd) {
 			return nil, errUserOnly
@@ -160,35 +154,23 @@ func (a *app) open(ctx context.Context, h *pluginsdk.Host, workspaceID string, a
 	return nil
 }
 
-func (a *app) diffview(ctx context.Context, h *pluginsdk.Host, workspaceID string, args diffviewArgs) error {
-	if !filepath.IsAbs(args.Cwd) {
-		return errDiffviewCwd
+func (a *app) diffview(ctx context.Context, h *pluginsdk.Host, workspaceID string, args editorapi.DiffviewArgs) error {
+	if err := checkDiffview(args); err != nil {
+		return err
 	}
-	if (args.Rev == "") == (args.Base == "") || (args.Base != "" && !revPattern.MatchString(args.Base)) {
-		return errDiffviewBase
-	}
-	if args.Rev != "" && !shaPattern.MatchString(args.Rev) {
-		return errDiffviewRev
-	}
-	cwd := filepath.Clean(args.Cwd)
-	if top, ok := gitrepo.RepoRoot(cwd); ok {
-		cwd = gitrepo.Canonical(top)
-	}
-	req := openReviewReq{Key: reviewKey{Worktree: cwd, Base: args.Rev}, BaseRev: args.Rev}
-	if args.Base != "" {
+	cwd := worktreeOf(args.Cwd)
+	req := openReviewReq{Key: reviewKey{Worktree: cwd, Base: args.Rev, Head: args.Head}, BaseRev: args.Rev, Card: args.Card, Scope: args.Scope}
+	switch {
+	case args.Scope != nil:
+		req.Key.Scope, req.Left = args.Scope.ID, args.Scope.Left
+	case args.Base != "":
 		rev, left, err := reviewBase(ctx, cwd, args.Base, "")
 		if err != nil {
 			return err
 		}
-		req = openReviewReq{Key: reviewKey{Worktree: cwd, Base: args.Base}, BaseRev: rev, Left: left}
-	} else if args.Turn > 0 {
+		req.Key.Base, req.BaseRev, req.Left = args.Base, rev, left
+	case args.Turn > 0:
 		req.Left = fmt.Sprintf("Before turn %d", args.Turn)
-	}
-	if args.Card != nil {
-		if err := checkCard(args.Card); err != nil {
-			return err
-		}
-		req.Card = args.Card
 	}
 	if args.Session != "" {
 		s := a.agentSession(ctx, h, workspaceID, args.Session)
@@ -196,6 +178,33 @@ func (a *app) diffview(ctx context.Context, h *pluginsdk.Host, workspaceID strin
 	}
 	_, err := a.openReview(ctx, h, workspaceID, req)
 	return err
+}
+
+func checkDiffview(args editorapi.DiffviewArgs) error {
+	if !filepath.IsAbs(args.Cwd) {
+		return errDiffviewCwd
+	}
+	if (args.Rev == "") == (args.Base == "") || (args.Base != "" && !revPattern.MatchString(args.Base)) {
+		return errDiffviewBase
+	}
+	if args.Rev != "" && !shaPattern.MatchString(args.Rev) || args.Head != "" && !shaPattern.MatchString(args.Head) {
+		return errDiffviewRev
+	}
+	if (args.Head != "" || args.Scope != nil) && (args.Rev == "" || args.Scope == nil || args.Scope.ID == "" || args.Card == nil) {
+		return errDiffviewScope
+	}
+	if args.Card != nil {
+		return checkCard(args.Card)
+	}
+	return nil
+}
+
+func worktreeOf(cwd string) string {
+	cwd = filepath.Clean(cwd)
+	if top, ok := gitrepo.RepoRoot(cwd); ok {
+		return gitrepo.Canonical(top)
+	}
+	return cwd
 }
 
 func (a *app) checktime(workspaceID string) error {

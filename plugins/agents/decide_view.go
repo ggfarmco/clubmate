@@ -32,6 +32,7 @@ const (
 	actFlowForm   = "flowForm"
 	actFlowDoc    = "flowDoc"
 	actFlowReview = "flowReview"
+	actFlowView   = "flowReviewView"
 	actFlowCard   = "flowCard"
 	actFlowRead   = "flowRead"
 	actFlowAgain  = "flowAgain"
@@ -46,6 +47,7 @@ const (
 	flowNextNode   = "/next"
 	flowCopyNode   = "/copy"
 	flowReviewNode = "/review"
+	flowViewNode   = "/review/"
 	flowReadNode   = "/read"
 	flowFormNode   = "/form/"
 	flowOptionNode = "/option/"
@@ -83,6 +85,7 @@ const (
 	flowFormAsk  = "ask"
 	flowFormBack = "back"
 	flowFormElse = "else"
+	flowFormList = "review"
 	flowGonePart = "gone"
 
 	flowIconAsk     = "questionmark.bubble"
@@ -586,6 +589,27 @@ func (v *flowView) review(diff string) sdui.Node {
 	return sdui.WithDisabled(v.row(flowReviewNode, flowReviewWord, strings.Join(nonEmpty(diff, flowOnMac), flowPlaceGap), flowIconReview, actFlowReview, ""))
 }
 
+func (v *flowView) reviews(diff string, list *agentsapi.ReviewList) sdui.Node {
+	row := v.review(diff)
+	if list == nil || v.id.Client == flowPhone || v.pass.Form != flowFormList {
+		return row
+	}
+	v.head.Cancel = &sdui.DecisionLink{ID: v.lead + flowFormNode, Label: agentsapi.LabelHideReviews, Action: actFlowForm}
+	views := make([]sdui.Node, 0, len(list.Rows))
+	for _, r := range list.Rows {
+		view := v.row(flowViewNode+r.View, r.Name, r.Detail, r.Icon, actFlowView, "")
+		if r.Picked {
+			view = v.enter(view)
+		}
+		views = append(views, view)
+	}
+	nodes := []sdui.Node{row, sdui.WithInset(sdui.WithGap(sdui.VStack(views...), 0), sdui.InsetIcon)}
+	for _, line := range nonEmpty(list.Outside, list.Foot) {
+		nodes = append(nodes, sdui.WithInset(sdui.VStack(sdui.MutedText(line)), sdui.InsetIcon))
+	}
+	return sdui.WithGap(sdui.VStack(nodes...), 0)
+}
+
 func ruled(rows []sdui.Node) []sdui.Node {
 	if len(rows) == 0 {
 		return nil
@@ -1017,7 +1041,7 @@ func (v *flowView) gate() {
 				diff = "Diff isn't ready"
 			}
 		}
-		rows = append(rows, v.review(diff))
+		rows = append(rows, v.reviews(diff, d.Reviews))
 	}
 	v.body = append(v.body, ruled(rows)...)
 	v.body = append(v.body, nonEmptyText(d.Note)...)

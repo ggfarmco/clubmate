@@ -316,6 +316,9 @@ func (a *app) partsNode(ws, id string, b Board, c Card, q url.Values, mac bool) 
 		v.rows[p.ID], v.kinds[p.ID] = p, words[p.ID].Kind
 		closedParts[p.ID] = p.State == stateDone && !p.Part.over()
 	}
+	if a.form(ws, id).Kind == formReview {
+		v.picks = nil
+	}
 	if mac && !props.Folded {
 		v.at = partStop(v.picks, a.cursor(ws, cardPage(c.ID)), closedParts)
 		props.Selected = v.at
@@ -540,7 +543,7 @@ func (v partsView) line() string {
 func (a *app) partKeyLine(ws string, part Card) string {
 	parent, _ := a.parentOf(ws, part)
 	switch {
-	case !stuckPart(parent, part) && a.hasWorktree(part.ID):
+	case !stuckPart(parent, part) && a.reviewable(ws, part):
 		return "T thread · R review · Esc back"
 	case !stuckPart(parent, part):
 		return "T thread · Esc back"

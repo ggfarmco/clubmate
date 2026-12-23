@@ -87,7 +87,7 @@ func (a *app) askOnce(ctx context.Context, ws string, c Card, post Entry, to wak
 
 func (a *app) postByUser(ctx context.Context, ws string, c Card, b Board, args threadPostArgs) (any, error) {
 	if args.Quiet {
-		entry, err := a.quietPost(ctx, ws, c, args.Text)
+		entry, err := a.quietPost(ctx, ws, c, args.Text, "")
 		if err != nil {
 			return nil, err
 		}
@@ -105,9 +105,9 @@ func (a *app) postByUser(ctx context.Context, ws string, c Card, b Board, args t
 	return reply, nil
 }
 
-func (a *app) quietPost(ctx context.Context, ws string, c Card, text string) (Entry, error) {
+func (a *app) quietPost(ctx context.Context, ws string, c Card, text, send string) (Entry, error) {
 	_, atGate := a.userGate(ws, c)
-	reply, err := a.postAndWake(ctx, ws, c, Entry{Step: c.Step, Text: text, Aside: atGate}, nil, "", false)
+	reply, err := a.postAndWake(ctx, ws, c, Entry{Step: c.Step, Text: text, Aside: atGate, Send: send}, nil, "", false)
 	if err != nil {
 		return Entry{}, err
 	}

@@ -96,6 +96,9 @@ func (a *app) gateLine(ws, ref string) string {
 	if ok && !goesBack(b, s) {
 		line = strings.Replace(line, " · B send back", "", 1)
 	}
+	if a.form(ws, id).Kind == formReview {
+		return reviewKeyLead + strings.Replace(line, "Esc back", "Esc close", 1)
+	}
 	if v := a.gateVoters(ws, id, b, picked, true); len(v.picks) > 0 {
 		return "j k voter · ↩ open · " + line
 	}
@@ -224,6 +227,7 @@ func (a *app) gateTree(ctx context.Context, ws, ref string, mac bool) sdui.Node 
 	if (leftCard != "" || picked.ID == "") && a.form(ws, id).Kind != "" {
 		a.setForm(ws, id, pageForm{})
 	}
+	a.dropReview(ws, id, picked)
 	keys, hints := gateKeys, a.gateHints(b, s)
 	page := func(nodes ...sdui.Node) sdui.Node {
 		return pageKeys(id, keys, hints, sdui.VStack(append([]sdui.Node{header}, nodes...)...))
@@ -241,13 +245,14 @@ func (a *app) gateTree(ctx context.Context, ws, ref string, mac bool) sdui.Node 
 		r, _ := a.openGateOf(ws, picked)
 		a.noteShown(ws, id, picked.ID, r.ID)
 		voters := a.gateVoters(ws, id, b, picked, mac)
-		switch form := a.form(ws, id).Kind; {
-		case form != "":
+		switch {
+		case a.form(ws, id).fills():
 			keys = gateFormKeys
 		case mac && len(voters.keys("")) > 0:
 			own := slices.DeleteFunc(voters.keys(""), func(combo string) bool { return combo == keyOpenDoc })
 			keys, hints = append(own, gateKeys...), voterHint+hints
 		}
+		keys, hints = a.keysForReview(ws, id, picked, keys, hints, mac)
 		content, bar := a.gatePicked(ctx, ws, id, b, s, picked, r, mac)
 		decision, actions = append(decision, content...), []sdui.Node{bar}
 	}
@@ -306,7 +311,7 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 		if n, ok := a.resultNode(ws, b, picked, s.ID); ok && len(votes) > 0 {
 			body, summary = append(body, n), nil
 		}
-		if !a.watches() && (len(votes) == 0 || a.hasWorktree(picked.ID)) {
+		if !a.watches() && (len(votes) == 0 || a.reviewable(ws, picked)) {
 			summary = append(summary, sdui.MutedText("Diff · "+a.diffLine(ctx, b, picked)))
 		}
 	}
@@ -338,8 +343,8 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	if goesBack(b, s) {
 		more = append(more, sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/backOpen", "Send back…", ""), actionBackOpen), sdui.VariantSecondary))
 	}
-	if a.hasWorktree(picked.ID) {
-		more = append(more, sdui.WithAction(sdui.Button(id+"/review", "Open review", "doc.text.magnifyingglass"), actionReview))
+	if a.reviewable(ws, picked) {
+		more = append(more, reviewButton(id, "Open review", mac && a.form(ws, id).Kind == formReview))
 	}
 	row := primary
 	if len(more) > 0 {
@@ -347,13 +352,17 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	}
 	if f := a.form(ws, id); f.Kind == formWithout {
 		return body, sdui.VStack(sdui.Divider(), a.withoutForm(id, b, picked, f.Step))
-	} else if f.Kind != "" {
+	} else if f.fills() {
 		return body, sdui.VStack(sdui.Divider(), sdui.FitScroll(a.gateForm(ws, id, b, picked, r, f, mac)))
 	}
 	if len(votes) > 0 && !isFinal(s) {
 		foot = append(foot, sdui.MutedText("Approving takes the result as it is. The card goes to "+nextName(b, s)+"."))
 	}
-	return body, sdui.VStack(sdui.Divider(), sdui.WithInset(sdui.WithGap(sdui.VStack(append(foot, row)...), buttonGap), sdui.InsetPage))
+	bar := []sdui.Node{sdui.Divider()}
+	if list, ok := a.reviewShown(ws, id, picked); ok && mac {
+		bar = append(bar, sdui.FitScroll(sdui.WithInset(sdui.VStack(list.node(id)), sdui.InsetPage)))
+	}
+	return body, sdui.VStack(append(bar, sdui.WithInset(sdui.WithGap(sdui.VStack(append(foot, row)...), buttonGap), sdui.InsetPage))...)
 }
 
 func gateCount(cards []Card) string {
@@ -599,8 +608,11 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		if err != nil {
 			return nil, err
 		}
-		if a.form(ws, id).Kind != "" && !slices.Contains(gateFormKeys, combo) {
+		if a.form(ws, id).fills() && !slices.Contains(gateFormKeys, combo) {
 			return nil, nil
+		}
+		if handled, err := a.reviewListKey(ctx, ev, id, picked, combo, mac); handled {
+			return nil, err
 		}
 		switch combo {
 		case "a":
@@ -609,7 +621,7 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			action = actionAskOpen
 		case "b":
 			action = actionBackOpen
-		case "r":
+		case reviewKey:
 			action = actionReview
 		case keyOpenDoc:
 			if left {
@@ -764,8 +776,12 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		if picked.ID == "" {
 			return nil, errNoOpenGate
 		}
-		_, err := a.run(ctx, ev, cmdid.FactoryReviewOpen, cardArgs{Card: picked.ID})
-		return nil, err
+		return nil, a.toggleReview(ctx, ev, id, picked, mac)
+	case actionReviewPick:
+		if left {
+			return nil, errGateLeft
+		}
+		return nil, a.pickReview(ctx, ev, id, picked)
 	default:
 		return nil, errors.New("unknown action " + action)
 	}

@@ -180,6 +180,8 @@ struct ListNodeView: View {
 
     private var picking: Bool { node.string("focus") != nil }
 
+    private var pageCursor: Bool { node.bool("keyCursor") == true }
+
     private var formList: Bool { picking && popover == nil && sidebarSlot == nil && keysHandle != nil }
 
     private var starting: Bool {
@@ -272,7 +274,7 @@ struct ListNodeView: View {
                     }
                 }
             })
-            .focusable()
+            .focusable(!pageCursor)
             .focusEffectDisabled()
             .focused($focused)
             .keyMonitor(active: focused, handle: handle)
@@ -284,7 +286,9 @@ struct ListNodeView: View {
             if let value { scroll?.scrollTo(value, anchor: .center) }
         }
         .onChange(of: node.string("focus"), initial: true) { _, value in
-            if let value { cursor = value }
+            guard let value else { return }
+            cursor = value
+            if pageCursor { scroll?.scrollTo(value) }
         }
         .onChange(of: node.string("query"), initial: true) { _, value in
             if let value { query = value }
@@ -294,6 +298,7 @@ struct ListNodeView: View {
         .onChange(of: query) { clampCursor() }
         .onChange(of: rows.map(\.id)) { clampCursor() }
         .onFocusPending(router, initial: true) {
+            guard !pageCursor else { return }
             if picking, sidebarSlot == nil, let id = node.id, router?.pending?.node != nil, router?.take(dispatch.slot, node: id) == true {
                 focused = true
                 return
@@ -330,19 +335,20 @@ struct ListNodeView: View {
     private func listRow(_ item: SDUIItem, leadWidth: CGFloat?, ruled: Bool) -> some View {
         let current: Bool = picking ? item.id == cursor : item.id == selected || item.id == marked
         let outlined = starting && focused && item.id == cursor
-        let cap: String? = picking && focused && item.id == cursor && !item.disabled ? "↩" : nil
+        let active = focused || pageCursor
+        let cap: String? = picking && active && item.id == cursor && !item.disabled ? "↩" : nil
         let press = {
-            focused = true
+            if !pageCursor { focused = true }
             cursor = item.id
             select(item.id)
         }
         return Group {
             if !item.cells.isEmpty {
-                CellsRow(item: item, ruled: ruled, selected: current, active: focused, cursor: outlined, keyCap: cap != nil, action: press)
+                CellsRow(item: item, ruled: ruled, selected: current, active: active, cursor: outlined, keyCap: cap != nil, action: press)
             } else if item.isEvent {
-                EventRow(item: item, leadWidth: leadWidth, selected: current, active: focused, cursor: outlined, keyCap: cap != nil, action: press)
+                EventRow(item: item, leadWidth: leadWidth, selected: current, active: active, cursor: outlined, keyCap: cap != nil, action: press)
             } else {
-                ItemRow(item: item, selected: current, active: focused, cursor: outlined, faint: item.faint, tone: item.tone, keyCap: cap, badgeTone: item.tone, action: press) {
+                ItemRow(item: item, selected: current, active: active, cursor: outlined, faint: item.faint, tone: item.tone, keyCap: cap, badgeTone: item.tone, action: press) {
                     EmptyView()
                 }
             }

@@ -116,6 +116,9 @@ func (noExecutor) Events() <-chan ExecEvent                           { return n
 func (noExecutor) Changed(context.Context, string, string) (string, []string, error) {
 	return "", nil, errWatchOnly
 }
+func (noExecutor) ReviewBases(context.Context, string, string, []string) (ReviewBases, error) {
+	return ReviewBases{}, errWatchOnly
+}
 func (noExecutor) Asked(string) bool                                 { return true }
 func (noExecutor) AskPR(context.Context, string, string) error       { return errWatchOnly }
 func (noExecutor) Access(context.Context, PRPlace) (PRAccess, error) { return PRAccess{}, errWatchOnly }

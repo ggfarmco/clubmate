@@ -42,6 +42,7 @@ type Entry struct {
 	Word       string `json:"word,omitempty"`
 
 	Cards []string `json:"cards,omitempty"`
+	Send  string   `json:"send,omitempty"`
 }
 
 type JournalRef struct {

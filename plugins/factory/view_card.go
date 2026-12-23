@@ -182,10 +182,14 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		return sdui.Empty(textGone)
 	}
 	id := cardNodes(ref)
+	a.dropReview(ws, id, c)
 	_, shown := factoryapi.CardOf(cardPage(ref))
 	before, _ := strconv.Atoi(q.Get("before"))
 	moves := q.Get("moves") != ""
 	f := a.waitForm(ws, id, c, q)
+	if !mac && f.Kind == formReview {
+		f = pageForm{}
+	}
 	if !mac && isWaitForm(f.Kind) && a.mayWait(c) {
 		return a.waitFormView(ws, id, b, c, f)
 	}
@@ -239,6 +243,10 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	case formWithout:
 		foot = append([]sdui.Node{a.cardForm(ws, id, b, c, f)}, foot...)
 	case formWait, formWaits:
+	case formReview:
+		if list, ok := a.reviewShown(ws, id, c); ok {
+			body = append(body, list.node(id))
+		}
 	default:
 		body = append(body, a.cardForm(ws, id, b, c, f))
 	}
@@ -257,8 +265,11 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 			own, ownHints = parts.keys(f.Kind), partsHints
 		}
 	}
-	if mac && len(own) > 0 && f.Kind != formAskRun {
+	if mac && len(own) > 0 && f.Kind != formAskRun && f.Kind != formReview {
 		keys, hints = append(own, keys...), ownHints+hints
+	}
+	if f.Kind != formAskRun {
+		keys, hints = a.keysForReview(ws, id, c, keys, hints, mac)
 	}
 	side, sums := a.sideColumn(ws, id, shown, b, c)
 	if mac {
@@ -304,8 +315,8 @@ func (a *app) cardHeader(ws, id string, b Board, c Card, suggested, mac bool) sd
 		meta = "Part of #" + cardNo(parent)
 		own = meta
 	}
-	if a.hasWorktree(c.ID) {
-		actions = append(actions, sdui.WithAction(sdui.Button(id+"/review", "Review", "doc.text.magnifyingglass"), actionReview))
+	if a.reviewable(ws, c) {
+		actions = append(actions, reviewButton(id, "Review", mac && a.form(ws, id).Kind == formReview))
 	}
 	if !isPart {
 		actions = append(actions, sdui.WithAction(sdui.Button(id+"/moveOpen", "Move…", "arrow.right"), actionMoveOpen))
@@ -802,8 +813,9 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	case actionAgents:
 		return a.openCardSession(ctx, ev, c, mac)
 	case actionReview:
-		out, err := a.run(ctx, ev, cmdid.FactoryReviewOpen, cardArgs{Card: c.ID})
-		return nil, discard(out, err)
+		return nil, a.toggleReview(ctx, ev, id, c, mac)
+	case actionReviewPick:
+		return nil, a.pickReview(ctx, ev, id, c)
 	case actionGateApply:
 		return a.gateApply(ctx, ev, c)
 	case actionAskAgain, actionAskOther, actionAskRun:
@@ -924,6 +936,9 @@ func (a *app) closeAfter(ws, id string, err error) error {
 func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, q map[string][]string, combo string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
 	page, _ := eventPage(ev)
+	if handled, err := a.reviewListKey(ctx, ev, id, c, combo, mac); handled {
+		return nil, err
+	}
 	if out, handled, err := a.opinionsKey(ctx, ev, id, c, combo, mac); handled {
 		return out, err
 	}
@@ -990,9 +1005,8 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		if mac {
 			return a.openWaitForm(ctx, ws, id, c, mac)
 		}
-	case "r":
-		out, err := a.run(ctx, ev, cmdid.FactoryReviewOpen, cardArgs{Card: c.ID})
-		return nil, discard(out, err)
+	case reviewKey:
+		return nil, a.toggleReview(ctx, ev, id, c, mac)
 	case "o":
 		return a.openCardSession(ctx, ev, c, mac)
 	case gateKey:

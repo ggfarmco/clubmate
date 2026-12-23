@@ -186,11 +186,27 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 		if st.Kind == flowLand {
 			return nil, a.landAct(ctx, id.Workspace, landAnswerArgs{Request: st.Request, Action: landActionReview})
 		}
-		return nil, a.host.RunCommand(ctx, cmdid.FactoryReviewOpen, id.Workspace, map[string]string{"card": st.Entry.ID, "request": st.Request}, nil)
+		if d, _, _ := a.readDecision(id.Workspace, st); id.Client != flowPhone && d.Reviews != nil {
+			a.flows.ToggleForm(id, st.Key, flowFormList)
+			return nil, nil
+		}
+		return nil, a.openCardReview(ctx, id.Workspace, st, "")
+	case actFlowView:
+		if err := reviewRefused(fe); err != nil {
+			return nil, err
+		}
+		if st.Entry == nil {
+			return nil, asking.ErrStale
+		}
+		return nil, a.openCardReview(ctx, id.Workspace, st, strings.TrimPrefix(fe.part, flowViewNode))
 	case actFlowAnswer, actFlowPick, actFlowOption, actFlowReject:
 		return a.flowAnswer(ctx, fe)
 	}
 	return nil, fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
+}
+
+func (a *app) openCardReview(ctx context.Context, workspace string, st flowStep, view string) error {
+	return a.host.RunCommand(ctx, cmdid.FactoryReviewOpen, workspace, map[string]string{"card": st.Entry.ID, "view": view, "request": st.Request}, nil)
 }
 
 func flowMoves(action string) bool {

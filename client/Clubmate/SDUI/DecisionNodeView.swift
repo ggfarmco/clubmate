@@ -126,8 +126,8 @@ private struct DecisionPage: View {
             desk.rows = rows
             if desk.mark.map(rows.contains) != true { desk.mark = decision.enter }
         }
-        .onChange(of: decision.enter) { _, enter in
-            if desk.rows.isEmpty { desk.mark = enter }
+        .onChange(of: decision.enter) { last, enter in
+            if desk.rows.isEmpty || desk.mark == last { desk.mark = enter }
         }
         .task {
             try? await Task.sleep(for: DecisionGuard.hold)

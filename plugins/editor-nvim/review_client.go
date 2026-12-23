@@ -5,9 +5,16 @@ import (
 	"time"
 
 	"github.com/neovim/go-client/nvim"
+
+	"clubmate/plugins/internal/editorapi"
 )
 
-const reviewOpenTimeout = 15 * time.Second
+const (
+	reviewOpenTimeout = 15 * time.Second
+
+	hostAPI      = 4
+	scopeHostAPI = 5
+)
 
 var errNoReviewTab = errors.New("diffview returned no review tab")
 
@@ -24,10 +31,11 @@ type reviewer interface {
 }
 
 type reviewTabHost struct {
-	ID       string `msgpack:"id"`
-	Worktree string `msgpack:"worktree"`
-	Base     string `msgpack:"base"`
-	Head     string `msgpack:"head"`
+	ID       string           `msgpack:"id"`
+	Worktree string           `msgpack:"worktree"`
+	Base     string           `msgpack:"base"`
+	Head     string           `msgpack:"head"`
+	Scope    *editorapi.Scope `msgpack:"scope"`
 }
 
 type reviewTab struct {
@@ -54,6 +62,11 @@ type reviewMeta struct {
 	Changes   string `msgpack:"changes"`
 	Recipient string `msgpack:"recipient"`
 	Sent      int    `msgpack:"sent"`
+	Card      string `msgpack:"card"`
+	Title     string `msgpack:"title"`
+	Tab       string `msgpack:"tab"`
+
+	About []string `msgpack:"about"`
 }
 
 type reviewOpenArgs struct {
@@ -96,8 +109,12 @@ type luaResult[T any] struct {
 }
 
 func reviewCall[T any](c *client, timeout time.Duration, name string, args ...any) (T, error) {
+	return reviewCallAt[T](c, timeout, hostAPI, name, args...)
+}
+
+func reviewCallAt[T any](c *client, timeout time.Duration, need int, name string, args ...any) (T, error) {
 	var res luaResult[T]
-	err := c.callWithin(timeout, func(v *nvim.Nvim) error { return v.ExecLua(reviewCallLua, &res, name, args) })
+	err := c.callWithin(timeout, func(v *nvim.Nvim) error { return v.ExecLua(reviewCallLua, &res, need, name, args) })
 	if err != nil {
 		return res.Value, err
 	}
@@ -134,13 +151,26 @@ func (c *client) reviewOpen(o reviewOpenArgs) (int, error) {
 		opts["excludes"] = o.Excludes
 	}
 	if o.Host.ID != "" {
-		opts["host"] = map[string]string{"id": o.Host.ID, "worktree": o.Host.Worktree, "base": o.Host.Base, "head": o.Host.Head}
+		opts["host"] = o.Host.table()
 	}
-	tab, err := reviewCall[int](c, reviewOpenTimeout, "open", opts)
+	need := hostAPI
+	if o.Host.Scope != nil {
+		opts["scope"] = o.Host.Scope.ID
+		need = scopeHostAPI
+	}
+	tab, err := reviewCallAt[int](c, reviewOpenTimeout, need, "open", opts)
 	if err == nil && tab == 0 {
 		err = errNoReviewTab
 	}
 	return tab, err
+}
+
+func (h reviewTabHost) table() map[string]any {
+	out := map[string]any{"id": h.ID, "worktree": h.Worktree, "base": h.Base, "head": h.Head}
+	if h.Scope != nil {
+		out["scope"] = h.Scope
+	}
+	return out
 }
 
 func (c *client) reviewInfo(tab int) (reviewInfo, error) {

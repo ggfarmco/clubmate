@@ -1,12 +1,16 @@
 package main
 
-const reviewCallLua = `local name, args = ...
+const reviewCallLua = `local need, name, args = ...
 local m = package.loaded["clubmate"]
 local okl, lazy = pcall(require, "lazy")
 if okl then pcall(lazy.load, { plugins = { "diffview.nvim" } }) end
 local ok, cm = pcall(require, "diffview.clubmate")
-if not ok or type(cm) ~= "table" or (cm.version or 0) < 4 then
+local version = ok and type(cm) == "table" and cm.version or 0
+if version < 4 then
   return { ok = false, err = "diffview host API v4 is not available" }
+end
+if version < need then
+  return { ok = false, err = "Restart Neovim to review a part" }
 end
 if type(m) == "table" and m.chan and m.review_chan ~= m.chan then
   cm.subscribe(m.chan)

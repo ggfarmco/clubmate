@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"clubmate/pkg/contract"
@@ -29,6 +30,7 @@ const (
 	reviewDB      = "review.db"
 	reviewDBDelay = 150 * time.Millisecond
 	nrevTimeout   = 2 * time.Second
+	nrevWaitDelay = time.Second
 )
 
 var (
@@ -36,7 +38,7 @@ var (
 	errBadLayout     = errors.New("layout must be inline or split")
 )
 
-type reviewKey struct{ Worktree, Base, Head string }
+type reviewKey struct{ Worktree, Base, Head, Scope string }
 
 type commentReader func(worktree string) ([]editorapi.ReviewComment, error)
 
@@ -51,6 +53,9 @@ type nrevComment struct {
 	Status    string         `json:"status"`
 	LineText  string         `json:"line_text"`
 	Replies   []commentReply `json:"replies"`
+	Rev       string         `json:"rev"`
+	Scope     string         `json:"scope"`
+	UpdatedAt string         `json:"updated_at"`
 }
 
 type commentReply struct {
@@ -73,6 +78,9 @@ type review struct {
 	Branch         string
 	Entries        []reviewEntry
 	Comments       []editorapi.ReviewComment
+	All            []editorapi.ReviewComment
+	Held           heldComments
+	Scope          *editorapi.Scope
 	Filters        reviewFilters
 	DefaultTitle   string
 	Sheet          *sendSheet
@@ -88,11 +96,16 @@ type reviewHost interface {
 	Publish(ctx context.Context, topic string, payload any) (pluginsdk.Event, error)
 	StorageGet(ctx context.Context, key string, out any) (bool, error)
 	StorageSet(ctx context.Context, key string, v any) error
+	StorageDelete(ctx context.Context, key string) error
 	RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error
 }
 
 func reviewID(k reviewKey) string {
-	sum := sha256.Sum256([]byte(k.Worktree + "\x00" + k.Base + "\x00" + k.Head))
+	name := k.Worktree + "\x00" + k.Base + "\x00" + k.Head
+	if k.Scope != "" {
+		name = k.Worktree + "\x00\x00\x00" + k.Scope
+	}
+	sum := sha256.Sum256([]byte(name))
 	return fmt.Sprintf("rv_%x", sum[:reviewIDBytes])
 }
 
@@ -103,25 +116,21 @@ func newReview(ws, root string, key reviewKey, tab int, nv reviewer, read commen
 		Key:          key,
 		Root:         root,
 		Tab:          tab,
-		Filters:      reviewFilters{Code: reviewFilter{Shown: true}, Reviewed: reviewFilter{Shown: true}},
+		Filters:      defaultFilters(),
 		nv:           nv,
 		readComments: read,
 	}
 }
 
+func defaultFilters() reviewFilters {
+	return reviewFilters{Code: reviewFilter{Shown: true}, Reviewed: reviewFilter{Shown: true}}
+}
+
 func nrevComments(nrev string) commentReader {
 	return func(worktree string) ([]editorapi.ReviewComment, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), nrevTimeout)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, nrev, "list", "--json", "--status", "all")
-		cmd.Dir = worktree
-		out, err := cmd.Output()
+		out, err := runNrev(context.Background(), nrev, worktree, nrevTimeout, "list", "--json", "--status", "all")
 		if err != nil {
-			var exit *exec.ExitError
-			if errors.As(err, &exit) && len(exit.Stderr) > 0 {
-				return nil, fmt.Errorf("nrev list: %w: %s", err, strings.TrimSpace(string(exit.Stderr)))
-			}
-			return nil, fmt.Errorf("nrev list: %w", err)
+			return nil, err
 		}
 		var rows []nrevComment
 		if err := json.Unmarshal(out, &rows); err != nil {
@@ -129,13 +138,34 @@ func nrevComments(nrev string) commentReader {
 		}
 		list := make([]editorapi.ReviewComment, len(rows))
 		for i, c := range rows {
-			list[i] = editorapi.ReviewComment{ID: c.ID, File: c.File, Side: c.Side, LineStart: c.LineStart, LineEnd: c.LineEnd, Type: c.Type, Text: c.Text, Status: c.Status, LineText: c.LineText}
+			list[i] = editorapi.ReviewComment{
+				ID: c.ID, File: c.File, Side: c.Side, LineStart: c.LineStart, LineEnd: c.LineEnd, Type: c.Type, Text: c.Text, Status: c.Status, LineText: c.LineText,
+				Rev: c.Rev, Scope: c.Scope, UpdatedAt: c.UpdatedAt,
+			}
 			for _, r := range c.Replies {
 				list[i].Replies = append(list[i].Replies, r.Author+": "+r.Text)
 			}
 		}
 		return list, nil
 	}
+}
+
+func runNrev(ctx context.Context, nrev, worktree string, timeout time.Duration, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, nrev, args...)
+	cmd.Dir = worktree
+	cmd.WaitDelay = nrevWaitDelay
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	out, err := cmd.Output()
+	if err == nil {
+		return out, nil
+	}
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && len(exit.Stderr) > 0 {
+		return nil, fmt.Errorf("nrev %s: %w: %s", args[0], err, strings.TrimSpace(string(exit.Stderr)))
+	}
+	return nil, fmt.Errorf("nrev %s: %w", args[0], err)
 }
 
 func (r *review) categoryShown(e reviewEntry) bool {
@@ -174,13 +204,14 @@ func (r *review) progress() (int, int) {
 }
 
 func (r *review) openComments() []editorapi.ReviewComment {
-	var out []editorapi.ReviewComment
-	for _, c := range r.Comments {
-		if c.Status == "open" {
-			out = append(out, c)
-		}
+	return stillOpen(r.Comments, r.Held)
+}
+
+func (r *review) sendable() []editorapi.ReviewComment {
+	if r.Card == nil {
+		return r.openComments()
 	}
-	return out
+	return stillOpen(r.All, r.Held)
 }
 
 func (r *review) payload(closed bool) editorapi.Review {
@@ -192,7 +223,7 @@ func (r *review) payload(closed bool) editorapi.Review {
 	return editorapi.Review{
 		WorkspaceID: r.Workspace, ID: r.ID, Worktree: r.Key.Worktree, Base: r.Key.Base, Head: r.Key.Head,
 		Opener: r.Opener, Recipient: r.Recipient, Reviewed: done, Total: total, Open: len(r.openComments()), Sent: r.Sent, Closed: closed,
-		Comments: states,
+		Comments: states, Scope: r.Key.Scope,
 	}
 }
 
@@ -212,7 +243,8 @@ func (r *review) refresh(comments bool) error {
 		if err != nil {
 			return err
 		}
-		r.Comments = list
+		r.All = list
+		r.Comments = slices.DeleteFunc(slices.Clone(list), func(c editorapi.ReviewComment) bool { return c.Scope != r.Key.Scope })
 	}
 	return nil
 }
@@ -425,7 +457,7 @@ func (a *app) reviewStatus(ws, root string, tab int) (bool, int) {
 	if r == nil {
 		return false, 0
 	}
-	return true, len(r.openComments())
+	return true, len(r.sendable())
 }
 
 func (a *app) dropReviewsOf(ctx context.Context, h reviewHost, nv reviewer) {

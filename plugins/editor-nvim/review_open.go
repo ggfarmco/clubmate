@@ -58,6 +58,7 @@ type openReviewReq struct {
 	OpenerTitle string
 	Quiet       bool
 	Card        *editorapi.ReviewCard
+	Scope       *editorapi.Scope
 }
 
 type reviewState struct {
@@ -67,6 +68,7 @@ type reviewState struct {
 	RecipientTitle string                `json:"recipientTitle,omitempty"`
 	Sent           int                   `json:"sent,omitempty"`
 	Card           *editorapi.ReviewCard `json:"card,omitempty"`
+	Scope          *editorapi.Scope      `json:"scope,omitempty"`
 	Worktree       string                `json:"worktree,omitempty"`
 	At             time.Time             `json:"at,omitzero"`
 }
@@ -217,7 +219,7 @@ func (a *app) startReview(ctx context.Context, h reviewHost, ws, root string, nv
 }
 
 func (a *app) openReviewLocked(ctx context.Context, h reviewHost, ws, root string, nv reviewer, req openReviewReq) (*review, error) {
-	if r, ok := a.reviews[reviewID(req.Key)]; ok && r.Workspace == ws {
+	if r, ok := a.reviews[reviewID(req.Key)]; ok && r.Workspace == ws && r.Key == req.Key {
 		if err := r.nv.reviewFocus(r.Tab); err == nil {
 			r.setOpener(req)
 			if err := r.refresh(true); err != nil {
@@ -236,7 +238,12 @@ func (a *app) openReviewLocked(ctx context.Context, h reviewHost, ws, root strin
 		a.removeReviewLocked(ctx, h, r)
 		a.renderReviewsLocked(ctx, h, r.Workspace)
 	}
-	if r := a.adoptOpenLocked(ctx, h, ws, root, nv, reviewID(req.Key)); r != nil {
+	if r := a.adoptOpenLocked(ctx, h, ws, root, nv, reviewID(req.Key)); r != nil && r.Key != req.Key {
+		if err := nv.reviewClose(r.Tab); err != nil {
+			logError("review renew", err)
+		}
+		a.removeReviewLocked(ctx, h, r)
+	} else if r != nil {
 		if err := nv.reviewFocus(r.Tab); err != nil {
 			logError("review focus", err)
 		}
@@ -247,12 +254,12 @@ func (a *app) openReviewLocked(ctx context.Context, h reviewHost, ws, root strin
 	}
 	tab, err := nv.reviewOpen(reviewOpenArgs{
 		Cwd: req.Key.Worktree, Base: req.BaseRev, Head: req.Key.Head, Left: req.Left,
-		Host: reviewTabHost{ID: reviewID(req.Key), Worktree: req.Key.Worktree, Base: req.Key.Base, Head: req.Key.Head},
+		Right: req.right(), Host: reviewTabHost{ID: reviewID(req.Key), Worktree: req.Key.Worktree, Base: req.Key.Base, Head: req.Key.Head, Scope: req.Scope},
 	})
 	if err != nil {
 		return nil, err
 	}
-	r := a.trackReviewLocked(ctx, h, ws, root, req.Key, tab, nv)
+	r := a.trackReviewLocked(ctx, h, ws, root, req.Key, req.Scope, tab, nv)
 	r.setOpener(req)
 	if layout := a.reviewLayouts[ws]; layout != "" {
 		if err := nv.reviewLayout(tab, layout); err != nil {
@@ -264,8 +271,9 @@ func (a *app) openReviewLocked(ctx context.Context, h reviewHost, ws, root strin
 	return r, nil
 }
 
-func (a *app) trackReviewLocked(ctx context.Context, h reviewHost, ws, root string, key reviewKey, tab int, nv reviewer) *review {
+func (a *app) trackReviewLocked(ctx context.Context, h reviewHost, ws, root string, key reviewKey, scope *editorapi.Scope, tab int, nv reviewer) *review {
 	r := newReview(ws, root, key, tab, nv, a.readComments)
+	r.Scope, r.Held = scope, a.held[key.Worktree]
 	var err error
 	if r.Info, err = nv.reviewInfo(tab); err != nil {
 		logError("review info", err)
@@ -307,6 +315,9 @@ func (a *app) adoptLocked(ctx context.Context, h reviewHost, ws, root string, nv
 	var adopted []*review
 	for _, t := range tabs {
 		key := reviewKey{Worktree: t.Host.Worktree, Base: t.Host.Base, Head: t.Host.Head}
+		if t.Host.Scope != nil {
+			key.Scope = t.Host.Scope.ID
+		}
 		if t.Host.ID == "" || t.Host.ID != reviewID(key) || (only != "" && t.Host.ID != only) {
 			continue
 		}
@@ -321,7 +332,7 @@ func (a *app) adoptLocked(ctx context.Context, h reviewHost, ws, root string, nv
 		if _, ok := a.reviewLayouts[ws]; !ok && (t.Layout == layoutInline || t.Layout == layoutSplit) {
 			a.reviewLayouts[ws] = t.Layout
 		}
-		r := a.trackReviewLocked(ctx, h, ws, root, key, t.Tab, nv)
+		r := a.trackReviewLocked(ctx, h, ws, root, key, t.Host.Scope, t.Tab, nv)
 		a.reviewChangedLocked(ctx, h, r)
 		adopted = append(adopted, r)
 	}
@@ -335,6 +346,16 @@ func (r *review) setOpener(req openReviewReq) {
 	if req.Card != nil || req.Opener != "" {
 		r.Card = req.Card
 	}
+	if req.Scope != nil {
+		r.Scope = req.Scope
+	}
+}
+
+func (r openReviewReq) right() string {
+	if r.Scope == nil {
+		return ""
+	}
+	return r.Scope.Right
 }
 
 func (a *app) restoreReview(ctx context.Context, h reviewHost, r *review) {
@@ -347,10 +368,13 @@ func (a *app) restoreReview(ctx context.Context, h reviewHost, r *review) {
 		return
 	}
 	r.Opener, r.OpenerTitle, r.Recipient, r.RecipientTitle, r.Sent, r.Card = st.Opener, st.OpenerTitle, st.Recipient, st.RecipientTitle, st.Sent, st.Card
+	if r.Scope == nil && r.Key.Scope != "" {
+		r.Scope = st.Scope
+	}
 }
 
 func (a *app) persistReview(ctx context.Context, h reviewHost, r *review) {
-	st := reviewState{Opener: r.Opener, OpenerTitle: r.OpenerTitle, Recipient: r.Recipient, RecipientTitle: r.RecipientTitle, Sent: r.Sent, Card: r.Card, Worktree: r.Key.Worktree, At: time.Now()}
+	st := reviewState{Opener: r.Opener, OpenerTitle: r.OpenerTitle, Recipient: r.Recipient, RecipientTitle: r.RecipientTitle, Sent: r.Sent, Card: r.Card, Scope: r.Scope, Worktree: r.Key.Worktree, At: time.Now()}
 	if err := h.StorageSet(ctx, reviewStorePrefix+r.ID, st); err != nil {
 		logError("persist review", err)
 	}

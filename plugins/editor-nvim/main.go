@@ -53,6 +53,9 @@ type app struct {
 	reviewDBMu       sync.Mutex
 	reviewDBPending  map[string]bool
 	reviewDBDelay    time.Duration
+	held             map[string]heldComments
+	sendTurns        map[string]chan struct{}
+	sentAt           map[string]time.Time
 	nrev             string
 	readComments     commentReader
 	sheetSeq         int64
@@ -68,6 +71,9 @@ func main() {
 		currentSent:     map[string]editorapi.CurrentReview{},
 		reviewWatched:   map[*client]bool{},
 		reviewDBDelay:   reviewDBDelay,
+		held:            map[string]heldComments{},
+		sendTurns:       map[string]chan struct{}{},
+		sentAt:          map[string]time.Time{},
 	}
 	a.host = tuihost.New(a.spec())
 	a.heads = editorroot.NewHeads(a.host.IsDeleted)
@@ -97,6 +103,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	}
 	go a.publishAllActivities(context.WithoutCancel(ctx), h)
 	go a.pruneReviews(ctx, h, time.Now())
+	go a.pruneSends(ctx, h, time.Now())
 	return nil
 }
 

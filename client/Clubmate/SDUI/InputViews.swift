@@ -24,6 +24,7 @@ struct ButtonNodeView: View {
     @Environment(\.keysFocused) private var keysFocused
     @Environment(\.tagButtonHeight) private var tagHeight
     @Environment(\.sduiFlush) private var flush
+    @Environment(\.sduiUnderRow) private var underRow
     @Environment(\.decisionDesk) private var desk
     @Environment(\.chatColumnShown) private var chatShown
     @Environment(\.sduiReading) private var reading
@@ -149,7 +150,7 @@ struct ButtonNodeView: View {
         .font(tagHeight == nil ? theme.ui : theme.uiSmall)
         .foregroundStyle(foreground)
         .padding(.horizontal, square || flat ? 0 : iconOnly ? theme.spacing.s : tagHeight == nil ? (variant == nil ? theme : theme.withGutter()).gutter : 7)
-        .frame(width: square ? height : nil, height: row ? height + theme.spacing.xl : height)
+        .frame(width: square ? height : nil, height: row && !underRow ? height + theme.spacing.xl : height)
         .frame(maxWidth: fullWidth ? .infinity : nil)
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(fill))
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering && !disabled ? theme.hover : .clear).padding(.horizontal, flat ? -theme.spacing.s : 0))
@@ -180,14 +181,16 @@ struct ButtonNodeView: View {
                 Text(title)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                if row, underRow { Spacer(minLength: theme.spacing.m) }
                 if let detail = node.string("detail"), node.bool("pill") != true {
                     Text(detail)
                         .font(theme.uiSmall)
                         .foregroundStyle(node.string("detailTone").flatMap { theme.tone($0) } ?? theme.muted)
                         .lineLimit(1)
+                        .layoutPriority(row && underRow ? 1 : 0)
                 }
             }
-            if fullWidth {
+            if fullWidth, !(row && underRow) {
                 Spacer(minLength: 0)
             }
             if let keyLabel, keyCap {

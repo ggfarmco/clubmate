@@ -2101,10 +2101,14 @@ func (e *localExecutor) diffOnce(card string) {
 }
 
 func sinceBase(base, tip string) string {
+	return baseRef(base) + "..." + tip
+}
+
+func baseRef(base string) string {
 	if name, ok := strings.CutPrefix(base, originPrefix); ok {
-		return "refs/remotes/" + originPrefix + name + "..." + tip
+		return "refs/remotes/" + originPrefix + name
 	}
-	return "refs/heads/" + cmp.Or(base, defaultBase) + "..." + tip
+	return "refs/heads/" + cmp.Or(base, defaultBase)
 }
 
 func (e *localExecutor) sessionTitle(ctx context.Context, ws, session string) string {

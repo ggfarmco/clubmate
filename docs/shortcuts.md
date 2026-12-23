@@ -217,7 +217,10 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | X | Continue without the expert under the cursor: opens the question, ⌘↩ answers it (card or gate page, only while the experts are awaited); in the form of a role on the team page: the experts of the step under the cursor, else of the step that opened the form | factory |
 | O | Open the card's session in Agents; on a card or gate page with opinions or votes, the session of the expert under the cursor | factory |
 | Y | Make the gate that the Analyst skipped apply to the card (`factory.gate-apply`; card page, only while the route has such a gate): the gate opens each time the card next leaves that step | factory |
-| R | Open the card's review in Neovim (card or gate page, only while the card has a worktree); New role, which opens the Board writer's session to add a role (team page) | factory |
+| R | Open the card's review in Neovim (card or gate page, only while the card's worktree folder exists); on a card with landed parts: show or hide the list of its reviews; on the page of a landed part: the review of that part. New role, which opens the Board writer's session to add a role (team page) | factory |
+| j / k, ↓ / ↑ | While the list of a card's reviews is open: next / previous review (card and gate page) | factory |
+| ↩ | While the list of a card's reviews is open: open the picked review in Neovim; the list stays (card and gate page) | factory |
+| Esc | Close the list of a card's reviews (card and gate page) | factory |
 | A | Approve the card at the gate | factory |
 | Q | Ask an agent about the card at the gate: opens the form | factory |
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |
@@ -278,6 +281,7 @@ A key acts only on the step that is on the screen: for 0.4 s after a new step co
 | ⌥1…⌥9 | Press that button (permission, landing, sign-in link, round cap, graph step), or pick that option of the question. With one question and one pick to make, the pick sends the answer; ⌥ and the number of Other opens its field |
 | A, Q, B | On a card's gate: Approve, Ask…, Send back… |
 | ⇧Q | On a card's gate, when nobody answered your question: Ask again, or Ask… |
+| R | On a card's gate, when parts of the card landed: show or hide the list of its reviews; ↑ ↓ choose one, ↩ opens it in Neovim. Else: Review changes, the review of the card |
 | ⌘↩ | Send the answers, the text, the question or the send-back; in Send back ⌥1–⌥9 picks the step |
 | ↩ | Press the marked button on a page with nothing to answer (Next, Review it now, open items, another workspace); in a field with several lines a new line |
 | ↑ ↓ | Open the question above or below in a form with several questions; move the mark between the rows of the last page; elsewhere scroll |
@@ -664,7 +668,7 @@ The review's file panel is the diffview fork's, inside nvim; its keys are in the
 | Keys | Action | Where defined |
 |---|---|---|
 | ⌘↩ | Send review: opens the Send sheet for the review in Neovim's current tab (the status bar button "Send review"; also while Neovim has focus, since ⌘↩ never reaches it; only while the review has open comments) | `plugins/editor-nvim/view.go`, `plugins/editor-nvim/review_send.go` |
-| ⌘↩ | In the Send sheet: send the open comments to the chosen session; on a card's review: Send back with the comments | `plugins/editor-nvim/review_send.go`, `SDUI/FormSheet.swift` |
+| ⌘↩ | In the Send sheet: send the open comments to the chosen session; on a card's review: Send back with the open comments of all reviews of the card | `plugins/editor-nvim/review_send.go`, `SDUI/FormSheet.swift` |
 | ⌥↩ | In the Send sheet of a card's review: Post to thread (the card stays, no agent is notified) | `plugins/editor-nvim/review_send.go` |
 | ⌥1–⌥9 | In the Send sheet of a card's review: pick the step to send the card back to | `plugins/editor-nvim/review_send.go` |
 | ⎋ | In the Send sheet: cancel | `SDUI/FormSheet.swift` |

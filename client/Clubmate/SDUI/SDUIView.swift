@@ -494,5 +494,6 @@ extension EnvironmentValues {
     @Entry var sduiFocusSlot: String?
     @Entry var sduiHang: CGFloat = 0
     @Entry var sduiFlush = false
+    @Entry var sduiUnderRow = false
     @Entry var sduiQuote = false
 }

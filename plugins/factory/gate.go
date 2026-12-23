@@ -343,7 +343,7 @@ func (a *app) ask(ctx context.Context, ws, cardID string, pick func(Card) (Reque
 
 func applyVerdict(c *Card, b Board, r *Request, v Verdict, been []string) ([]Entry, error) {
 	v = v.ownStep(b, r.Step)
-	entries := []Entry{{Kind: entryVerdict, By: v.By, Step: r.Step, Text: v.Kind, To: v.To, Why: v.Notes, ByFallback: v.ByFallback, Ran: v.Ran}}
+	entries := []Entry{{Kind: entryVerdict, By: v.By, Step: r.Step, Text: v.Kind, To: v.To, Why: v.Notes, ByFallback: v.ByFallback, Ran: v.Ran, Send: v.Send}}
 	if r.Kind == requestQuestion {
 		if v.Kind != verdictAnswer {
 			return nil, errQuestionVerdict

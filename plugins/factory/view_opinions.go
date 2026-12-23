@@ -111,6 +111,9 @@ func (a *app) opinionsOf(ws, id string, b Board, c Card, mac bool) opinionsView 
 		} else if q, ok := a.cardQuestion(ws, c.ID); ok && a.asksNow(ws, c) {
 			v.send = questionKeys(q)
 		}
+		if a.form(ws, id).Kind == formReview {
+			v.picks = nil
+		}
 		v.at = partStop(v.picks, cmp.Or(a.cursor(ws, id), v.asks), nil)
 		if s := v.k.seat(v.at); s != nil {
 			v.row = *s

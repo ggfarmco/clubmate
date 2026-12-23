@@ -126,13 +126,6 @@ type reviewValue struct {
 	Turn int `json:"turn"`
 }
 
-type diffviewArgs struct {
-	Cwd     string `json:"cwd"`
-	Rev     string `json:"rev,omitempty"`
-	Session string `json:"session"`
-	Turn    int    `json:"turn,omitempty"`
-}
-
 func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {
 	select {
 	case <-a.loaded:
@@ -941,7 +934,7 @@ func (a *app) review(ctx context.Context, workspaceID string, s *session, turn i
 	if i < 0 {
 		return errNoCheckpoint
 	}
-	args := diffviewArgs{Cwd: v.Session.Worktree, Rev: v.Turns[i].CheckpointSha, Session: v.Session.ID, Turn: turn}
+	args := editorapi.DiffviewArgs{Cwd: v.Session.Worktree, Rev: v.Turns[i].CheckpointSha, Session: v.Session.ID, Turn: turn}
 	return a.host.RunCommand(ctx, diffviewCmd, workspaceID, args, nil)
 }
 

@@ -77,6 +77,7 @@ type Verdict struct {
 	At         time.Time `json:"at"`
 	ByFallback bool      `json:"byFallback,omitempty"`
 	Ran        string    `json:"ran,omitempty"`
+	Send       string    `json:"send,omitempty"`
 }
 
 func (a *app) dueRequestsBy(ctx context.Context, ws string, now time.Time, limited func(Address) bool, tips map[string]string) ([]Request, error) {

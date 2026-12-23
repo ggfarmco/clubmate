@@ -1,0 +1,163 @@
+package main
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
+)
+
+const (
+	actionReviewPick = "reviewPick"
+
+	reviewKey      = "r"
+	reviewSuffix   = "/review"
+	reviewWholeRow = "whole"
+	reviewKeyHint  = "R open review"
+	reviewKeyLead  = "j k move · ↩ open · "
+	reviewKeyLine  = reviewKeyLead + "Esc close"
+)
+
+var reviewKeys = []string{"j", "k", "down", "up", "return"}
+
+type reviewShown struct {
+	list *agentsapi.ReviewList
+	at   int
+}
+
+func (a *app) reviewShown(ws, id string, c Card) (reviewShown, bool) {
+	f := a.form(ws, id)
+	if f.Kind != formReview || f.About != c.ID {
+		return reviewShown{}, false
+	}
+	list := a.reviewListOf(ws, c)
+	if list == nil {
+		return reviewShown{}, false
+	}
+	return reviewShown{list: list, at: reviewRowAt(list.Rows, f.Cursor)}, true
+}
+
+func (a *app) dropReview(ws, id string, c Card) {
+	if a.form(ws, id).Kind != formReview {
+		return
+	}
+	if _, ok := a.reviewShown(ws, id, c); !ok {
+		a.setForm(ws, id, pageForm{})
+	}
+}
+
+func (s reviewShown) node(id string) sdui.Node {
+	items := make([]sdui.Item, len(s.list.Rows))
+	for i, r := range s.list.Rows {
+		items[i] = sdui.Item{ID: reviewRowID(r), Label: r.Name, Detail: r.Detail, Icon: r.Icon}
+	}
+	rows := sdui.WithAction(sdui.List(id+reviewSuffix+"/rows", items, "").WithFocus(items[s.at].ID).WithKeyCursor(), actionReviewPick)
+	nodes := []sdui.Node{sdui.StrongText("Review"), rows}
+	for _, line := range []string{s.list.Outside, s.list.Foot} {
+		if line != "" {
+			nodes = append(nodes, sdui.MutedText(line))
+		}
+	}
+	return section(nodes...)
+}
+
+func reviewButton(id, label string, open bool) sdui.Node {
+	if open {
+		label = agentsapi.LabelHideReviews
+	}
+	return sdui.WithAction(sdui.Button(id+reviewSuffix, label, "doc.text.magnifyingglass"), actionReview)
+}
+
+func (a *app) keysForReview(ws, id string, c Card, keys []string, hints string, mac bool) ([]string, string) {
+	if !a.reviewable(ws, c) {
+		keys = slices.DeleteFunc(slices.Clone(keys), func(combo string) bool { return combo == reviewKey })
+		return keys, strings.Replace(hints, reviewKeyHint+keySeparator, "", 1)
+	}
+	if _, ok := a.reviewShown(ws, id, c); ok && mac {
+		return append(slices.Clone(reviewKeys), keys...), reviewKeyLead + strings.Replace(hints, reviewKeyHint, "R "+strings.ToLower(agentsapi.LabelHideReviews), 1)
+	}
+	return keys, hints
+}
+
+func (a *app) toggleReview(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, mac bool) error {
+	ws := ev.WorkspaceID
+	if _, ok := a.reviewShown(ws, id, c); ok && mac {
+		a.setForm(ws, id, pageForm{})
+		return a.focusKeys(ctx, ws, id)
+	}
+	if mac && a.reviewListOf(ws, c) != nil {
+		a.setForm(ws, id, pageForm{Kind: formReview, About: c.ID})
+		a.readReviews(ws, c.ID)
+		return a.focusKeys(ctx, ws, id)
+	}
+	return a.openReview(ctx, ev, c, "")
+}
+
+func (a *app) openReview(ctx context.Context, ev pluginsdk.UIEvent, c Card, view string) error {
+	return discard(a.run(ctx, ev, cmdid.FactoryReviewOpen, reviewOpenArgs{Card: c.ID, View: view}))
+}
+
+func (a *app) pickReview(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card) error {
+	row, err := stringValue(ev.Value)
+	if err != nil {
+		return err
+	}
+	s, ok := a.reviewShown(ev.WorkspaceID, id, c)
+	if !ok {
+		return nil
+	}
+	i := slices.IndexFunc(s.list.Rows, func(r agentsapi.ReviewRow) bool { return reviewRowID(r) == row })
+	if i < 0 {
+		return errNoView
+	}
+	a.moveReview(ev.WorkspaceID, id, func(string) string { return row })
+	return a.openReview(ctx, ev, c, s.list.Rows[i].View)
+}
+
+func (a *app) reviewListKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, combo string, mac bool) (bool, error) {
+	if !mac || !slices.Contains(reviewKeys, combo) {
+		return false, nil
+	}
+	s, ok := a.reviewShown(ev.WorkspaceID, id, c)
+	if !ok {
+		return false, nil
+	}
+	rows, step := s.list.Rows, 1
+	switch combo {
+	case "return":
+		a.moveReview(ev.WorkspaceID, id, func(string) string { return reviewRowID(rows[s.at]) })
+		return true, a.openReview(ctx, ev, c, rows[s.at].View)
+	case "k", "up":
+		step = -1
+	}
+	a.moveReview(ev.WorkspaceID, id, func(at string) string {
+		return reviewRowID(rows[min(max(reviewRowAt(rows, at)+step, 0), len(rows)-1)])
+	})
+	return true, nil
+}
+
+func (a *app) moveReview(ws, id string, move func(at string) string) {
+	a.editForm(ws, id, func(f *pageForm) {
+		if f.Kind == formReview {
+			f.Cursor = move(f.Cursor)
+		}
+	})
+}
+
+func reviewRowAt(rows []agentsapi.ReviewRow, cursor string) int {
+	if i := slices.IndexFunc(rows, func(r agentsapi.ReviewRow) bool { return reviewRowID(r) == cursor }); i >= 0 {
+		return i
+	}
+	return max(slices.IndexFunc(rows, func(r agentsapi.ReviewRow) bool { return r.Picked }), 0)
+}
+
+func reviewRowID(r agentsapi.ReviewRow) string {
+	if r.View == "" {
+		return reviewWholeRow
+	}
+	return r.View
+}

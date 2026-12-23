@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -30,6 +29,8 @@ const (
 var (
 	errUserOnlyReview = errors.New("only the user reviews a card")
 	errNoWorktree     = errors.New("No worktree on this Mac")
+	errNoView         = errors.New("invalid_params: view must be a landed part of the card or assembly")
+	errNothingAfter   = errors.New("Nothing was written after the parts")
 	errReviewMode     = fmt.Errorf("invalid_params: mode must be %s or %s", reviewModeSendBack, reviewModePost)
 	errReviewNoStep   = errors.New("invalid_params: sendBack needs step")
 	errReviewNoText   = errors.New("invalid_params: comments need at least one comment with a file and a text")
@@ -38,18 +39,13 @@ var (
 
 type reviewOpenArgs struct {
 	Card    string `json:"card"`
+	View    string `json:"view,omitempty"`
 	Request string `json:"request,omitempty"`
 }
 
 type reviewSendReply struct {
 	Entry Entry `json:"entry"`
 	Moved bool  `json:"moved"`
-}
-
-type diffviewArgs struct {
-	Cwd  string               `json:"cwd"`
-	Base string               `json:"base"`
-	Card editorapi.ReviewCard `json:"card"`
 }
 
 func reviewCaller(cmd pluginsdk.CommandRun) bool {
@@ -69,18 +65,22 @@ func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if !ok {
 		return nil, errBoardNotFound
 	}
-	tree, ok := a.reviewTree(c.ID)
+	tree, parent, own, ok := a.reviewPlace(ws, c)
 	if !ok {
 		return nil, errNoWorktree
 	}
-	if _, err := os.Stat(tree); err != nil {
-		return nil, errNoWorktree
+	view := cmp.Or(args.View, own)
+	call := editorapi.DiffviewArgs{Cwd: tree, Base: diffBase(b, parent)}
+	if view != "" {
+		if err := a.aimAt(ctx, ws, b, parent, view, &call); err != nil {
+			return nil, err
+		}
 	}
-	card, err := a.reviewCard(ctx, ws, b, c)
+	card, err := a.reviewCard(ctx, ws, b, parent)
 	if err != nil {
 		return nil, err
 	}
-	call := diffviewArgs{Cwd: tree, Base: diffBase(b, c), Card: card}
+	call.Card = &card
 	callCtx, cancel := context.WithTimeout(ctx, reviewOpenTimeout)
 	defer cancel()
 	if err := a.host.RunCommand(callCtx, cmdid.EditorNvimDiffview, ws, call, nil); err != nil {
@@ -89,11 +89,34 @@ func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	return struct{}{}, nil
 }
 
-func reviewCardCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardArgs) (any, error) {
+func (a *app) aimAt(ctx context.Context, ws string, b Board, c Card, view string, call *editorapi.DiffviewArgs) error {
+	landed := landedParts(a.store.partsOf(ws, c.ID), nil)
+	if len(landed) == 0 || view != viewAssembly && !slices.ContainsFunc(landed, func(p Card) bool { return p.ID == view }) {
+		return errNoView
+	}
+	bases, landed, err := a.basesOf(ctx, b, c, landed)
+	if err != nil {
+		return err
+	}
+	if view == viewAssembly && !assembled(c.Split, bases) {
+		return errNothingAfter
+	}
+	views := reviewViews(landed, true, nil)
+	at := slices.IndexFunc(views, func(v reviewView) bool { return v.ID == view })
+	call.Base = ""
+	call.Rev, call.Head = views[at].sides(bases)
+	call.Scope = scopeOf(c, landed, at-1, landsIn(c, b), bases.FromBase)
+	return nil
+}
+
+func reviewCardCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args editorapi.ReviewCardArgs) (any, error) {
 	if !reviewCaller(cmd) {
 		return nil, errUserOnlyReview
 	}
 	c, ok := a.store.card(cmd.WorkspaceID, args.Card)
+	if !ok && args.Send != "" {
+		return editorapi.ReviewCard{ID: args.Card}, nil
+	}
 	if !ok {
 		return nil, errCardNotFound
 	}
@@ -101,7 +124,17 @@ func reviewCardCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if !ok {
 		return nil, errBoardNotFound
 	}
-	return a.reviewCard(ctx, cmd.WorkspaceID, b, c)
+	out, err := a.reviewCard(ctx, cmd.WorkspaceID, b, c)
+	if err != nil {
+		return nil, err
+	}
+	out.Sent = args.Send != "" && a.sendKnown(cmd.WorkspaceID, c.ID, args.Send)
+	return out, nil
+}
+
+func (a *app) sendKnown(ws, card, key string) bool {
+	entries := a.tl.list(ws, card, 0, a.tl.count(ws, card))
+	return slices.ContainsFunc(entries, func(e Entry) bool { return e.Send == key })
 }
 
 func (a *app) reviewCard(ctx context.Context, ws string, b Board, c Card) (editorapi.ReviewCard, error) {
@@ -113,16 +146,24 @@ func (a *app) reviewCard(ctx context.Context, ws string, b Board, c Card) (edito
 	s, _ := stepOf(b, c.Step)
 	return editorapi.ReviewCard{
 		ID: c.ID, Board: liveBoard(c.Board), Number: c.Number, Step: c.Step, StepTitle: titleOf(s),
-		BackSteps: lists.NonNil(places.Main), Earlier: places.Earlier,
+		BackSteps: lists.NonNil(places.Main), Earlier: places.Earlier, Views: a.namedViews(ws, c),
 	}, nil
+}
+
+func (a *app) namedViews(ws string, c Card) []editorapi.ReviewView {
+	_, rd := a.reviewViewsOf(ws, c)
+	var out []editorapi.ReviewView
+	for _, v := range reviewViews(landedParts(a.store.partsOf(ws, c.ID), rd.bases.Order), true, nil) {
+		out = append(out, editorapi.ReviewView{ID: v.ID, Name: v.Name, Commit: v.Commit})
+	}
+	return out
 }
 
 func reviewSendCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args factoryapi.SendReviewArgs) (any, error) {
 	if !reviewCaller(cmd) {
 		return nil, errUserOnlyReview
 	}
-	text, err := checkReview(args)
-	if err != nil {
+	if err := checkReview(args); err != nil {
 		return nil, err
 	}
 	ws := cmd.WorkspaceID
@@ -130,8 +171,12 @@ func reviewSendCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if !ok {
 		return nil, errCardNotFound
 	}
+	text, err := reviewText(args.Comments, a.namedViews(ws, c))
+	if err != nil {
+		return nil, err
+	}
 	if args.Mode == reviewModePost {
-		entry, err := a.quietPost(ctx, ws, c, text)
+		entry, err := a.quietPost(ctx, ws, c, text, args.Key)
 		if err != nil {
 			return nil, err
 		}
@@ -163,7 +208,7 @@ func (a *app) reviewSendBack(ctx context.Context, ws string, c Card, args factor
 		if !mayReturn(b, cur.Step, args.Step, false, nil) {
 			return errNoReturn(cur.Step, args.Step)
 		}
-		entries = []Entry{{Kind: entryPost, By: userLocal, Step: cur.Step, Text: text}}
+		entries = []Entry{{Kind: entryPost, By: userLocal, Step: cur.Step, Text: text, Send: args.Key}}
 		for _, e := range returnCard(cur, b, args.Step, userLocal) {
 			e.Why = why
 			entries = append(entries, e)
@@ -200,7 +245,7 @@ func (a *app) reviewAtGate(ctx context.Context, ws string, c Card, args factorya
 		return Request{}, errNoOpenGate
 	}
 	verdict := func(Request) Verdict {
-		return Verdict{Kind: verdictSendBack, To: args.Step, Notes: text, By: userLocal, At: a.now()}
+		return Verdict{Kind: verdictSendBack, To: args.Step, Notes: text, By: userLocal, At: a.now(), Send: args.Key}
 	}
 	reply, err := a.settle(ctx, ws, c.ID, pick, verdict)
 	if err != nil {
@@ -217,30 +262,18 @@ func reviewReply(stored []Entry) reviewSendReply {
 	return reply
 }
 
-func checkReview(args factoryapi.SendReviewArgs) (string, error) {
+func checkReview(args factoryapi.SendReviewArgs) error {
 	switch {
 	case args.Mode != reviewModeSendBack && args.Mode != reviewModePost:
-		return "", errReviewMode
+		return errReviewMode
 	case args.Mode == reviewModeSendBack && args.Step == "":
-		return "", errReviewNoStep
+		return errReviewNoStep
 	case len(args.Comments) == 0:
-		return "", errReviewNoText
+		return errReviewNoText
+	case slices.ContainsFunc(args.Comments, func(c factoryapi.ReviewComment) bool {
+		return strings.TrimSpace(c.File) == "" || strings.TrimSpace(c.Text) == ""
+	}):
+		return errReviewNoText
 	}
-	var lines []string
-	for _, c := range args.Comments {
-		if strings.TrimSpace(c.File) == "" || strings.TrimSpace(c.Text) == "" {
-			return "", errReviewNoText
-		}
-		where := c.File
-		if c.Line > 0 {
-			where = fmt.Sprintf("%s:%d", c.File, c.Line)
-		}
-		lines = append(lines, "- "+where+": "+strings.TrimSpace(c.Text))
-	}
-	n := len(args.Comments)
-	text := fmt.Sprintf(reviewLead+"%d %s\n%s", n, plural.Word(n, "comment", "comments"), strings.Join(lines, "\n"))
-	if len([]rune(text)) > maxText {
-		return "", errReviewLong
-	}
-	return text, nil
+	return nil
 }

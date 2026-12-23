@@ -270,6 +270,23 @@ type Decision struct {
 	Talk        []DecisionTalk `json:"talk,omitempty"`
 	Ask         DecisionAsk    `json:"ask,omitzero"`
 	AskRuns     []DecisionRun  `json:"askRuns,omitempty"`
+	Reviews     *ReviewList    `json:"reviews,omitempty"`
+}
+
+const LabelHideReviews = "Hide list"
+
+type ReviewList struct {
+	Rows    []ReviewRow `json:"rows"`
+	Outside string      `json:"outside,omitempty"`
+	Foot    string      `json:"foot,omitempty"`
+}
+
+type ReviewRow struct {
+	View   string `json:"view"`
+	Name   string `json:"name"`
+	Detail string `json:"detail,omitempty"`
+	Icon   string `json:"icon"`
+	Picked bool   `json:"picked,omitempty"`
 }
 
 type DecisionAsk struct {

@@ -568,6 +568,10 @@ func (n Node) WithFocus(id string) Node {
 	return withProp(n, "focus", id)
 }
 
+func (n Node) WithKeyCursor() Node {
+	return withProp(n, "keyCursor", true)
+}
+
 func (n Node) WithMarked(id string) Node {
 	if id == "" {
 		return n

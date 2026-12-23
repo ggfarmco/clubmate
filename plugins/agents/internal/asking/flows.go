@@ -170,6 +170,15 @@ func (f *Flows) ShowForm(id FlowID, key, form string) {
 	f.editStep(id, key, func(p *Pass) { p.Form, p.Err = form, "" })
 }
 
+func (f *Flows) ToggleForm(id FlowID, key, form string) {
+	f.editStep(id, key, func(p *Pass) {
+		if p.Form == form {
+			form = ""
+		}
+		p.Form, p.Err = form, ""
+	})
+}
+
 func (f *Flows) PickBack(id FlowID, key, step string) {
 	f.editStep(id, key, func(p *Pass) { p.Back = step })
 }

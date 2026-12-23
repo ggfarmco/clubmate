@@ -264,6 +264,10 @@ func (f *fakeExecutor) Diff(_ context.Context, card, _ string) (DiffStat, error)
 	return d, nil
 }
 
+func (f *fakeExecutor) ReviewBases(context.Context, string, string, []string) (ReviewBases, error) {
+	return ReviewBases{}, ErrNotReady
+}
+
 func (f *fakeExecutor) Changed(ctx context.Context, card, _ string) (string, []string, error) {
 	f.mu.Lock()
 	f.ChangedCalls++

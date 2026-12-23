@@ -16,6 +16,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/backlogapi"
+	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/secretsapi"
 )
 
@@ -45,6 +46,7 @@ type app struct {
 	people  *rosters
 	links   *links
 	prs     *prs
+	reviews *reviewReads
 	papers  *papers
 	guest   *watching
 	notes   *noteCache
@@ -171,7 +173,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := a.local.subscribe(ctx, h, ready.Seq); err != nil {
 		return err
 	}
-	for _, topic := range []string{contract.TopicUIScreen, contract.TopicUIOpened, contract.TopicWorkspaceDeleted, memoryReadyTopic, backlogapi.TopicReady, secretsapi.TopicChanged} {
+	for _, topic := range []string{contract.TopicUIScreen, contract.TopicUIOpened, contract.TopicWorkspaceDeleted, memoryReadyTopic, backlogapi.TopicReady, secretsapi.TopicChanged, editorapi.TopicReview} {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -223,6 +225,10 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 		if ev.Source == memorySource {
 			a.memoryReady()
 		}
+		return
+	}
+	if ev.Topic == editorapi.TopicReview {
+		a.noteReview(ev)
 		return
 	}
 	if ev.Topic == secretsapi.TopicChanged {

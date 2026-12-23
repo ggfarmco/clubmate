@@ -66,6 +66,10 @@ func StagedTree(ctx context.Context, root string) (string, error) {
 }
 
 func CommitTree(ctx context.Context, repo, tree, parent string, messages ...string) (string, error) {
+	return commitTree(ctx, repo, Identity, tree, parent, messages...)
+}
+
+func commitTree(ctx context.Context, repo string, env []string, tree, parent string, messages ...string) (string, error) {
 	args := []string{"commit-tree", tree}
 	for _, m := range messages {
 		args = append(args, "-m", m)
@@ -73,7 +77,7 @@ func CommitTree(ctx context.Context, repo, tree, parent string, messages ...stri
 	if parent != "" {
 		args = append(args, "-p", parent)
 	}
-	return output(ctx, repo, Identity, args...)
+	return output(ctx, repo, env, args...)
 }
 
 func UpdateRef(ctx context.Context, repo, ref, commit string) error {

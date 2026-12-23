@@ -545,13 +545,18 @@
         "title": "Read a card for its review",
         "hidden": true,
         "readOnly": true,
-        "description": "Read the steps a card can go back to now, for the Send sheet of a review in Neovim. Only the user, or editor-nvim as the user's action.",
-        "details": "Returns {id, board, number, step, stepTitle, backSteps, earlier?}. backSteps and earlier are {id, title, worker?, route?, rounds?}, as in factory.decision; earlier has the older steps of a final gate. step is the card's step now: pass it as from to factory.review-send. An agent session, or a plugin other than editor-nvim, gets \"only the user reviews a card\". Writes nothing.",
+        "description": "Read the steps a card can go back to now and the names of its reviews, for the Send sheet of a review in Neovim. Only the user, or editor-nvim as the user's action.",
+        "details": "Returns {id, board, number, step, stepTitle, backSteps, earlier?, views?, sent?}. views is on a card with landed parts: {id, name, commit?} for the whole card (id empty), for each landed part in the order of landing (id is the part's card id, commit the commit it landed as) and for the changes after the parts (id assembly). With send, the key of a factory.review-send, sent is true when the thread of the card has the entry of that send, and a card that is gone gets {id} instead of an error, so a send whose reply was lost is never sent twice. backSteps and earlier are {id, title, worker?, route?, rounds?}, as in factory.decision; earlier has the older steps of a final gate. step is the card's step now: pass it as from to factory.review-send. An agent session, or a plugin other than editor-nvim, gets \"only the user reviews a card\". Writes nothing.",
         "args": {
           "properties": {
             "card": {
               "type": "string",
               "description": "Card id, as in fc_…."
+            },
+            "send": {
+              "type": "string",
+              "agentHidden": true,
+              "description": "Key of a factory.review-send; sent in the reply says if it arrived."
             }
           },
           "required": [
@@ -564,13 +569,17 @@
         "timeout": 30,
         "title": "Open review",
         "hidden": true,
-        "description": "Open a review in Neovim of the card's worktree against the branch the card lands in. Only the user.",
-        "details": "Opens the review of the card's worktree in that worktree's Neovim, against the branch that the card lands in (its own base, else the board's, else main), by calling editor-nvim.diffview as the user's action. It passes card as a JSON object, the reply of factory.review-card, which is not declared in the args of editor-nvim.diffview because a manifest arg cannot be an object. The review's Send then shows the steps the card can go back to, each with its agent and its route, \"Send back with N comments\" and \"Post to thread\", and never lists sessions; it calls factory.review-send. Only the local executor has a worktree: a card with none on this Mac, or whose worktree is gone, gets \"No worktree on this Mac\" and the card page hides the button. The agents plugin opens it for the user from its decision flow, with request (the gate request or the capId shown there). An agent session or another plugin gets \"only the user reviews a card\". Returns {}.",
+        "description": "Open a review in Neovim of the card's worktree against the branch the card lands in, or of one landed part, or of what was written after the parts. Only the user.",
+        "details": "Opens the review of the card's worktree in that worktree's Neovim, against the branch that the card lands in (its own base, else the board's, else main), by calling editor-nvim.diffview as the user's action. It passes card as a JSON object, the reply of factory.review-card, which is not declared in the args of editor-nvim.diffview because a manifest arg cannot be an object. view picks one review of a card with landed parts: the card id of a landed part (its commit against the commit before it, read-only) or assembly (the working tree without the parts and without what came from the base branch); empty is the whole card, and on a landed part that part, opened in the worktree of its card. For a view it passes rev, head and scope {id, title, about, tab, left, right} in place of base. Another view gets \"invalid_params: view must be a landed part of the card or assembly\", and assembly while a part is open or with nothing after the parts gets \"Nothing was written after the parts\". The review's Send then shows the steps the card can go back to, each with its agent and its route, \"Send back with N comments\" and \"Post to thread\", and never lists sessions; it calls factory.review-send. Only the local executor has a worktree: a card with none on this Mac, or whose worktree is gone, gets \"No worktree on this Mac\" and the card page hides the button. The agents plugin opens it for the user from its decision flow, with request (the gate request or the capId shown there). An agent session or another plugin gets \"only the user reviews a card\". Returns {}.",
         "args": {
           "properties": {
             "card": {
               "type": "string",
               "description": "Card id, as in fc_…."
+            },
+            "view": {
+              "type": "string",
+              "description": "Card id of a landed part, or assembly; empty for the whole card."
             },
             "request": {
               "type": "string",
@@ -589,7 +598,7 @@
         "title": "Send a review",
         "hidden": true,
         "description": "Send the comments of a review in Neovim to a card: back to a step, or into the thread. Only the user, or editor-nvim as the user's action.",
-        "details": "mode sendBack posts the comments as one thread entry (kind post, by user:local, the card's current step; \"Review: N comments\" and one line \"- file:line: text\" for each comment) and records the back move to step in the same write: the timeline gets the post, then the move (back true, why \"N review comments\"), the card goes to step with state queued and the loop count of the move grows; no round cap stops the user. The step must be one of the steps of factory.review-card, else \"the card can not go back from qa to security\". With from, a card that left that step fails with \"#12 moved to Merge. Choose the step again.\" and nothing is written. A card that waits at a gate of the user is decided as factory.gate-answer with verdict sendBack does it, and the comments are the verdict's notes (the thread entry is then the verdict entry); a card that waits at a gate of a decider gets \"this card waits at its gate: the decider answers first\". mode post posts the comments as one entry and nothing else: it moves no card, changes no state, delivers nothing to a run and wakes nobody. comments is an array of {file, line, text}; each needs a file and a text, and together they take at most 20000 characters. An agent session, or a plugin other than editor-nvim, gets \"only the user reviews a card\". Returns {entry, moved}: entry is the first thread entry written, moved is true when the card changed step.",
+        "details": "mode sendBack posts the comments as one thread entry (kind post, by user:local, the card's current step; \"Review: N comments\", then for each comment \"- file:line\", \"(old version)\" when old, the text of the line as code, and the comment on the next lines; on a card with landed parts the comments stand under the name of their review, with the commit of the part) and records the back move to step in the same write: the timeline gets the post, then the move (back true, why \"N review comments\"), the card goes to step with state queued and the loop count of the move grows; no round cap stops the user. The step must be one of the steps of factory.review-card, else \"the card can not go back from qa to security\". With from, a card that left that step fails with \"#12 moved to Merge. Choose the step again.\" and nothing is written. A card that waits at a gate of the user is decided as factory.gate-answer with verdict sendBack does it, and the comments are the verdict's notes (the thread entry is then the verdict entry); a card that waits at a gate of a decider gets \"this card waits at its gate: the decider answers first\". mode post posts the comments as one entry and nothing else: it moves no card, changes no state, delivers nothing to a run and wakes nobody. comments is an array of {file, line, text, view?, lineText?, old?}; each needs a file and a text. The entry takes at most 20000 characters: a longer one leaves out the text of the lines, and one that is still longer is refused. key is stored with the entry as send, and factory.review-card with send finds it. An agent session, or a plugin other than editor-nvim, gets \"only the user reviews a card\". Returns {entry, moved}: entry is the first thread entry written, moved is true when the card changed step.",
         "args": {
           "properties": {
             "card": {
@@ -612,6 +621,11 @@
               "type": "string",
               "description": "The step the sheet showed the card at; the call fails when the card left it."
             },
+            "key": {
+              "type": "string",
+              "agentHidden": true,
+              "description": "Key of this send, stored with the entry."
+            },
             "comments": {
               "type": "array",
               "description": "The review comments, at least one.",
@@ -629,6 +643,18 @@
                   "text": {
                     "type": "string",
                     "description": "The comment."
+                  },
+                  "view": {
+                    "type": "string",
+                    "description": "The review of the comment: id of one of the views of factory.review-card; empty for the whole card."
+                  },
+                  "lineText": {
+                    "type": "string",
+                    "description": "Text of the line."
+                  },
+                  "old": {
+                    "type": "boolean",
+                    "description": "The line is on the old side."
                   }
                 }
               }

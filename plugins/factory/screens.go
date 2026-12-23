@@ -156,6 +156,10 @@ type pageForm struct {
 	Branches    branchesDraft
 }
 
+func (f pageForm) fills() bool {
+	return f.Kind != "" && f.Kind != formReview
+}
+
 func newScreenUI() *screenUI {
 	return &screenUI{ws: map[string]*pagesUI{}, wake: make(chan struct{}, 1)}
 }

@@ -167,6 +167,8 @@ func (a *app) cardLineKeys(ws, page, ref string) string {
 		return askRunKeyLine
 	case form == formWithout:
 		return withoutLine
+	case form == formReview:
+		return reviewKeyLine
 	case !ok || form != "":
 		return cardKeyLine
 	case c.Part != nil:
