@@ -153,9 +153,11 @@ final class TestHarness {
         let steps = try request.keys.map { key in
             if key == "release" { return KeyStep.hold([]) }
             if key.hasPrefix("hold:") { return .hold(try modifiers(String(key.dropFirst("hold:".count)))) }
+            let again = key.hasPrefix(Self.again)
+            let key = again ? String(key.dropFirst(Self.again.count)) : key
             let russian = key.hasPrefix(Self.russian)
-            guard let combo = KeyCombo(russian ? String(key.dropFirst(Self.russian.count)) : key) else { throw TestModeError("unknown key \(key); use [ru:][cmd+][ctrl+][opt+][shift+]<a-z, 0-9, punctuation, return, tab, space, delete, esc, up, down, left, right>, hold:<modifiers> or release") }
-            return .press(combo, russian: russian)
+            guard let combo = KeyCombo(russian ? String(key.dropFirst(Self.russian.count)) : key) else { throw TestModeError("unknown key \(key); use [repeat:][ru:][cmd+][ctrl+][opt+][shift+]<a-z, 0-9, punctuation, return, tab, space, delete, esc, up, down, left, right>, hold:<modifiers> or release") }
+            return .press(combo, russian: russian, again: again)
         }
         TestKeyWindow.announce()
         var window = try request.focus.map(focus)
@@ -167,10 +169,10 @@ final class TestHarness {
             if request.focus == nil || window?.isVisible != true { window = TestKeyWindow.current }
             guard let window else { throw TestModeError("no window to send keys to") }
             let combo: KeyCombo
-            let russian: Bool
+            let russian, again: Bool
             switch step {
-            case .press(let pressed, let layout):
-                (combo, russian) = (pressed, layout)
+            case .press(let pressed, let layout, let held):
+                (combo, russian, again) = (pressed, layout, held)
             case .hold(let flags):
                 guard let event = NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55) else { throw TestModeError("cannot build a flags event") }
                 NSApp.postEvent(event, atStart: false)
@@ -192,7 +194,7 @@ final class TestHarness {
                 continue
             }
             InputLatency.began("key \(combo.label)")
-            guard let down = keyEvent(.keyDown, combo, window, russian), let up = keyEvent(.keyUp, combo, window, russian) else { throw TestModeError("cannot build a key event") }
+            guard let down = keyEvent(.keyDown, combo, window, russian, again: again), let up = keyEvent(.keyUp, combo, window, russian) else { throw TestModeError("cannot build a key event") }
             if let voiceKeys, voiceKeys(down) {
                 _ = voiceKeys(up)
                 routes.append("voice")
@@ -212,7 +214,7 @@ final class TestHarness {
                 routes.append("alert")
             } else {
                 window.sendEvent(down)
-                window.sendEvent(up)
+                if !again { window.sendEvent(up) }
                 routes.append("responder \(window.firstResponder.map { String(describing: type(of: $0)).prefix { $0 != "<" } } ?? "none")")
             }
             try await Task.sleep(for: .milliseconds(50))
@@ -221,10 +223,11 @@ final class TestHarness {
     }
 
     private enum KeyStep {
-        case press(KeyCombo, russian: Bool)
+        case press(KeyCombo, russian: Bool, again: Bool)
         case hold(NSEvent.ModifierFlags)
     }
 
+    private static let again = "repeat:"
     private static let russian = "ru:"
     private static let russianLetters = Dictionary(uniqueKeysWithValues: zip("qwertyuiopasdfghjklzxcvbnm", "йцукенгшщзфывапролдячсмить"))
 
@@ -236,7 +239,7 @@ final class TestHarness {
         }
     }
 
-    private func keyEvent(_ type: NSEvent.EventType, _ combo: KeyCombo, _ window: NSWindow, _ russian: Bool) -> NSEvent? {
+    private func keyEvent(_ type: NSEvent.EventType, _ combo: KeyCombo, _ window: NSWindow, _ russian: Bool, again: Bool = false) -> NSEvent? {
         var flags: NSEvent.ModifierFlags = []
         if combo.command { flags.insert(.command) }
         if combo.control { flags.insert(.control) }
@@ -244,7 +247,7 @@ final class TestHarness {
         if combo.shift { flags.insert(.shift) }
         let typed = { (text: String) in russian ? String(text.map { Self.russianLetters[$0] ?? $0 }) : text }
         if (123...126).contains(combo.keyCode) { flags.formUnion([.function, .numericPad]) }
-        return NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: typed(combo.characters), charactersIgnoringModifiers: typed(combo.charactersIgnoringModifiers), isARepeat: false, keyCode: combo.keyCode)
+        return NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: typed(combo.characters), charactersIgnoringModifiers: typed(combo.charactersIgnoringModifiers), isARepeat: again, keyCode: combo.keyCode)
     }
 
     private func menuKey(_ event: NSEvent, targeted: Bool = false) -> String? {

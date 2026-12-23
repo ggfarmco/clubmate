@@ -26,6 +26,20 @@ struct ButtonNode: View {
     @Environment(\.sduiForm) private var form
     @Environment(\.sduiInset) private var inset
     @Environment(\.sduiRowHeight) private var panelRows
+    @Environment(\.sduiWideButtons) private var wide
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(DecisionDesk.self) private var desk: DecisionDesk?
+
+    private var hidden: Bool {
+        node.string("showsWith").map { form?.values[$0] == nil } == true
+    }
+
+    private var partial: String? { node.string("action") == nil ? form?.sendLabel : nil }
+
+    private var key: String? {
+        guard desk != nil, PadLayout.on(sizeClass) else { return nil }
+        return (node.string("shortcut") ?? node.string("hint")).map { (KeyCombo($0)?.label ?? $0).textGlyphs }
+    }
 
     private var loading: String? {
         if let verb = node.string("loading"), !verb.isEmpty { return verb }
@@ -34,21 +48,33 @@ struct ButtonNode: View {
     }
 
     private var disabled: Bool {
-        node.bool("disabled") == true || node.string("loading")?.isEmpty == false
+        node.bool("disabled") == true || node.string("loading")?.isEmpty == false || form?.unanswered == true && (node.string("action") == nil || node.bool("withForm") == true)
     }
 
     var body: some View {
-        if node.string("clientAction") == nil {
-            button
+        if node.string("clientAction") == nil, !hidden {
+            if row, disabled {
+                DecisionRow(node: node, marked: false)
+            } else {
+                button
+            }
         }
     }
 
+    private var row: Bool { desk != nil && node.bool("fill") == true }
+    private var plain: Bool { partial != nil || desk != nil && (disabled || node.string("variant") == "ghost") }
+
     private var button: some View {
-        let label = node.string("label") ?? ""
-        return Button {
-            if node.confirmation() != nil { confirming = true } else { press() }
-        } label: {
-            SDUIButtonLabel(label: label, icon: node.string("icon"), variant: node.string("variant"), iconOnly: node.bool("iconOnly") == true && node.string("icon") != nil, loading: loading, fill: node.bool("fill") == true)
+        let label = partial ?? node.string("label") ?? ""
+        return Button(action: tap) {
+            if row {
+                DecisionRow(node: node, marked: desk?.mark == node.id)
+            } else {
+                SDUIButtonLabel(label: label, icon: desk == nil ? node.string("icon") : nil, variant: plain ? "secondary" : node.string("variant"), iconOnly: node.bool("iconOnly") == true && node.string("icon") != nil, loading: loading, fill: node.bool("fill") == true || wide, key: key)
+            }
+        }
+        .onChange(of: desk?.pressed) { _, press in
+            if let press, press.id == node.id, !disabled { tap() }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, panelRows == nil ? 0 : inset)
@@ -64,6 +90,10 @@ struct ButtonNode: View {
         }
     }
 
+    private func tap() {
+        if node.confirmation() != nil { confirming = true } else { press() }
+    }
+
     private func press() {
         if node.string("copy") != nil { pressed += 1 }
         SDUIPress.run(node, context: context, form: form)
@@ -77,6 +107,7 @@ struct SDUIButtonLabel: View {
     let iconOnly: Bool
     let loading: String?
     var fill = false
+    var key: String?
 
     private var foreground: Color {
         switch variant {
@@ -111,6 +142,11 @@ struct SDUIButtonLabel: View {
                 }
                 Text(loading ?? label)
                     .lineLimit(1)
+                if let key {
+                    Text(key)
+                        .font(.footnote)
+                        .opacity(0.7)
+                }
             }
             .font(variant == "primary" ? .headline : .body.weight(.medium))
             .foregroundStyle(foreground)
@@ -185,6 +221,7 @@ struct TextFieldNode: View {
     @Environment(\.sduiForm) private var form
     @Environment(\.sduiFormRow) private var formRow
     @Environment(\.sduiInset) private var inset
+    @Environment(DecisionDesk.self) private var desk: DecisionDesk?
 
     private static let liveDelay = Duration.milliseconds(250)
 
@@ -213,7 +250,11 @@ struct TextFieldNode: View {
                     if !formRow { RoundedRectangle(cornerRadius: 12).fill(Color.surface2) }
                 }
                 .overlay {
-                    if error != nil, !formRow { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.danger, lineWidth: 1) }
+                    if error != nil, !formRow {
+                        RoundedRectangle(cornerRadius: 12).strokeBorder(Color.danger, lineWidth: 1)
+                    } else if desk != nil, focused, !formRow {
+                        RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 1)
+                    }
                 }
             if let error {
                 Text(error)
@@ -222,7 +263,11 @@ struct TextFieldNode: View {
             }
         }
         .padding(.horizontal, inset)
+        .onChange(of: desk?.asksFocus) { _, ask in
+            if let ask, ask.id == node.id { focused = ask.on }
+        }
         .onChange(of: focused) { _, now in
+            desk?.typing(node.id, now)
             if !now { form?.flush() }
             if live { liveFocus?.focused = now }
         }
@@ -231,10 +276,10 @@ struct TextFieldNode: View {
         }
         .onChange(of: node.string("value"), initial: true) { _, value in
             if form?.autosave == true || live, focused { return }
-            text = value ?? ""
+            text = form?.draft(node.id) ?? value ?? ""
         }
         .onChange(of: text, initial: true) { _, value in
-            guard let id = node.id else { return }
+            guard let id = node.id, form?.draft(id) == nil else { return }
             form?.values[id] = .string(value)
         }
     }
@@ -253,7 +298,8 @@ struct TextFieldNode: View {
         Binding(get: { text }, set: { value in
             guard value != text else { return }
             text = value
-            form?.typed()
+            if let id = node.id { form?.values[id] = .string(value) }
+            form?.typed(node.id)
             if live { schedule(value) }
         })
     }
@@ -284,7 +330,7 @@ struct ToggleNode: View {
     var body: some View {
         Toggle("", isOn: Binding(get: { isOn }, set: change))
             .labelsHidden()
-            .tint(.accentColor)
+            .tint(Color.accent)
             .fixedSize()
             .disabled(node.bool("disabled") == true)
             .accessibilityIdentifier(node.id ?? "toggle")

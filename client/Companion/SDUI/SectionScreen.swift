@@ -143,6 +143,9 @@ struct SectionSlot: View {
     var replace: ((String) -> Void)?
     var list = false
     var viewers = true
+    var allows: ((String) -> Bool)?
+    var step: (() -> String)?
+    var opens: ((JSONValue) -> Bool)?
     @Environment(AppNavigation.self) private var navigation
     @Environment(CompanionModel.self) private var model
     @State private var error: String?
@@ -175,8 +178,11 @@ struct SectionSlot: View {
 
     private var context: SDUIContext {
         SDUIContext(slot: slot, send: { nodeId, action, value in
+            guard allows?(nodeId) != false else { return }
+            let asked = step?()
             do {
                 let result = try await ui.send(slot: slot, nodeId: nodeId, action: action, value: value)
+                if let place = result["open"], place.objectValue != nil, opens?(place) == true { return }
                 switch SlotOpen(result) {
                 case .page(let page, true) where replace != nil:
                     replace?(page)
@@ -193,6 +199,10 @@ struct SectionSlot: View {
                     break
                 }
             } catch {
+                if let step {
+                    try? await Task.sleep(for: DecisionGuard.hold)
+                    guard step() == asked else { return }
+                }
                 self.error = (error as? RemoteError)?.message ?? error.localizedDescription
             }
         }, open: open, openLink: linkOpener)

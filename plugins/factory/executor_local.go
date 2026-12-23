@@ -525,7 +525,7 @@ func slowRead(ctx context.Context, err error) error {
 func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need) error {
 	entries := make([]agentsapi.NeedEntry, 0, len(needs))
 	for _, n := range needs {
-		entry := agentsapi.NeedEntry{ID: n.ID, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since}
+		entry := agentsapi.NeedEntry{ID: n.ID, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since, Kind: n.Kind, FactoryRequest: n.Waits, Wait: n.Wait}
 		if card := agentsapi.Card(n.Card); card.ID != "" {
 			entry.Card = &card
 		}

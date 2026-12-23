@@ -19,19 +19,40 @@ const (
 type runNeed = agentsapi.RunNeed
 
 type runNeeds struct {
-	mu   sync.Mutex
-	byWS map[string][]runNeed
+	mu       sync.Mutex
+	byWS     map[string][]runNeed
+	answered map[string]map[runKey]bool
 }
 
-func (n *runNeeds) set(workspace string, needs []runNeed) []runNeed {
+type runKey struct {
+	run     string
+	request string
+	move    int
+}
+
+func keyOfRun(n runNeed) runKey {
+	return runKey{run: n.Run, request: n.Request, move: n.Move}
+}
+
+func (n *runNeeds) set(workspace string, needs []runNeed) (prev, kept []runNeed) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.byWS == nil {
 		n.byWS = map[string][]runNeed{}
 	}
-	prev := n.byWS[workspace]
-	n.byWS[workspace] = slices.Clone(needs)
-	return prev
+	prev = n.byWS[workspace]
+	kept, n.answered = withoutAnswered(needs, workspace, n.answered, keyOfRun)
+	n.byWS[workspace] = slices.Clone(kept)
+	return prev, kept
+}
+
+func (n *runNeeds) take(workspace string, key runKey) []runNeed {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	var taken []runNeed
+	n.byWS[workspace], taken = takeAnswered(n.byWS[workspace], func(need runNeed) bool { return keyOfRun(need) == key })
+	n.answered = rememberAnswered(n.answered, workspace, key, taken)
+	return taken
 }
 
 func (n *runNeeds) list(workspace string) []runNeed {
@@ -61,7 +82,17 @@ func (n *runNeeds) byRun(workspace string) map[string]runNeed {
 }
 
 func (a *app) setRunNeeds(ctx context.Context, workspace string, needs []runNeed) {
-	prev := a.runNeeds.set(workspace, needs)
+	prev, needs := a.runNeeds.set(workspace, needs)
+	a.runNeedsChanged(ctx, workspace, prev, needs)
+}
+
+func (a *app) runNeedAnswered(ctx context.Context, workspace string, key runKey) {
+	if taken := a.runNeeds.take(workspace, key); len(taken) > 0 {
+		a.runNeedsChanged(ctx, workspace, taken, nil)
+	}
+}
+
+func (a *app) runNeedsChanged(ctx context.Context, workspace string, prev, needs []runNeed) {
 	for _, c := range runNeedChanges(workspace, prev, needs) {
 		if a.host == nil {
 			break
@@ -72,6 +103,7 @@ func (a *app) setRunNeeds(ctx context.Context, workspace string, needs []runNeed
 	}
 	if a.host != nil {
 		a.workspaceState(workspace).kick()
+		a.flowNeedsMoved(workspace)
 	}
 }
 
@@ -115,6 +147,7 @@ func runInfo(workspace string, n runNeed) sessionInfo {
 		NeedsYouSince:   &since,
 		Group:           groupNeedsYou,
 		NotifyEffective: notifyAll,
+		need:            &n,
 	}
 }
 

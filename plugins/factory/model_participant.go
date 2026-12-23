@@ -620,11 +620,27 @@ type stepNote struct {
 	From string
 }
 
+func fromTeam(by Address) bool {
+	kind, _, _ := ParseAddress(string(by))
+	return kind != addrSession && !isHuman(by)
+}
+
 func stepNoteOf(entries []Entry, step string) (stepNote, bool) {
+	users := ""
 	for i := len(entries) - 1; i >= 0; i-- {
-		if e := entries[i]; e.Kind == entryPost && e.Step == step && e.Text != "" {
+		e := entries[i]
+		if e.Kind != entryPost || e.Step != step || e.Text == "" {
+			continue
+		}
+		if fromTeam(e.By) {
 			return stepNote{Text: clip(e.Text, threadChars)}, true
 		}
+		if isHuman(e.By) {
+			users = cmp.Or(users, e.Text)
+		}
+	}
+	if users != "" {
+		return stepNote{Text: clip(users, threadChars)}, true
 	}
 	arrived := -1
 	for i := len(entries) - 1; i >= 0; i-- {
@@ -635,7 +651,7 @@ func stepNoteOf(entries []Entry, step string) (stepNote, bool) {
 	}
 	for i := arrived - 1; i >= 0; i-- {
 		e := entries[i]
-		if kind, _, _ := ParseAddress(string(e.By)); e.Kind == entryPost && e.Text != "" && kind != addrUser {
+		if e.Kind == entryPost && e.Text != "" && fromTeam(e.By) {
 			return stepNote{Text: clip(e.Text, threadChars), From: e.Step}, true
 		}
 	}

@@ -250,13 +250,13 @@ func (s *session) setStatusLocked(status, errText string) {
 	s.rec.AutoClosed = false
 	s.rec.Review = false
 	s.rec.Error = errText
-	s.rec.Question = ""
-	s.rec.MayAsk = false
+	s.rec.dropQuestion()
 	if status == statusDone {
-		s.rec.Question = lastQuestion(s.entries, slices.ContainsFunc(s.opens, hasOpen))
+		if text := lastQuestion(s.entries, slices.ContainsFunc(s.opens, hasOpen)); text != "" {
+			s.rec.askInText(text, questionID(s.turn, s.entries))
+		}
 		s.rec.MayAsk = s.mayAskLocked()
 	}
-	s.rec.Asks = s.rec.Question != ""
 	s.rec.UpdatedAt = time.Now().UTC()
 }
 

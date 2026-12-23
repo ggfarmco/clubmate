@@ -19,6 +19,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/agent/npm"
+	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/agents/internal/claudectx"
 	"clubmate/plugins/agents/internal/limits"
 	"clubmate/plugins/agents/internal/repocache"
@@ -210,6 +211,7 @@ func (a *app) kick(workspaceID string) {
 		p := a.workspaceState(workspaceID)
 		p.kick()
 		p.activities.kick()
+		a.flowNeedsMoved(workspaceID)
 	}
 }
 
@@ -252,8 +254,10 @@ func (a *app) forgetWorkspace(workspaceID string) {
 	a.reminders.mu.Unlock()
 	a.runNeeds.mu.Lock()
 	delete(a.runNeeds.byWS, workspaceID)
+	delete(a.runNeeds.answered, workspaceID)
 	a.runNeeds.mu.Unlock()
 	a.cardNeeds.forget(workspaceID)
+	a.flows.Forget(workspaceID)
 	a.tools.forget(workspaceID)
 	if p != nil {
 		p.throttle.stop()
@@ -553,6 +557,11 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 		errs = append(errs, a.push(ctx, p, workspaceID, asideSlot, aside))
 	}
 	a.dropViews(ctx, p, workspaceID, ui)
+	if slices.Contains(slots, decideSlot) {
+		if page, ok := a.flowPage(ctx, workspace, flowPhone); ok {
+			errs = append(errs, a.push(ctx, p, workspaceID, decideSlot, page))
+		}
+	}
 	if slices.Contains(slots, factoryChatSlot) {
 		sid, err := a.renderFactoryChat(ctx, p, workspace, f.all, f.children)
 		if err != nil {
@@ -603,7 +612,7 @@ func (a *app) slots() []string {
 	if a.factoryPanel {
 		slots = append(slots, factoryChatSlot)
 	}
-	return slots
+	return append(slots, decideSlot)
 }
 
 func (a *app) shownSlots(workspaceID string) []string {
@@ -647,6 +656,9 @@ func (a *app) shownSlots(workspaceID string) []string {
 	}
 	if a.factoryPanel && shown(factorySection) {
 		slots = append(slots, factoryChatSlot)
+	}
+	if a.flows.Pass(asking.FlowID{Workspace: workspaceID, Client: flowPhone}).Open && slices.Contains(watched, sectionID) {
+		slots = append(slots, decideSlot)
 	}
 	return slots
 }
@@ -733,6 +745,9 @@ func (a *app) setScreen(screen contract.UIScreen) (string, bool) {
 	from, to := keysTarget(old), keysTarget(screen)
 	a.screens[screen.Workspace] = screen
 	views := !slices.Equal(old.Views, screen.Views)
+	if flowKept(old) && !flowKept(screen) {
+		a.flows.End(asking.FlowID{Workspace: screen.Workspace, Client: flowMac})
+	}
 	if from == "" || to == "" || from == to {
 		return "", views
 	}

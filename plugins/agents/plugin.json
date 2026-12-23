@@ -56,7 +56,7 @@
       {"keys": "w", "action": "Won't do… (asks to confirm)", "when": "a blocked card is picked on While you were away"},
       {"keys": "cmd+.", "action": "Stop the running turn (the session header's Stop prints it; in an aside beside its parent, the Stop of the column with focus); on a running graph run's page, stop the run (confirmed)", "when": "Agents, a turn runs or a running run is open in Graphs, from any pane, the prompt too"}
     ],
-    "sections": [{"id": "agents", "title": "Agents", "icon": "sparkles", "order": 25, "opensFirst": true, "slots": ["sheet", "aside", "folders"], "views": true}, {"id": "agents.graphs", "title": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "order": 37, "rail": false}, {"id": "agents.gates", "title": "Gates", "icon": "checkmark.shield", "order": 38, "rail": false}, {"id": "agents.times", "title": "Time and tokens", "icon": "stopwatch", "order": 39, "rail": false}, {"id": "agents.away", "title": "While you were away", "icon": "sun.horizon", "order": 40, "rail": false}],
+    "sections": [{"id": "agents", "title": "Agents", "icon": "sparkles", "order": 25, "opensFirst": true, "slots": ["sheet", "aside", "folders", "decide"], "views": true}, {"id": "agents.graphs", "title": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "order": 37, "rail": false}, {"id": "agents.gates", "title": "Gates", "icon": "checkmark.shield", "order": 38, "rail": false}, {"id": "agents.times", "title": "Time and tokens", "icon": "stopwatch", "order": 39, "rail": false}, {"id": "agents.away", "title": "While you were away", "icon": "sun.horizon", "order": 40, "rail": false}],
     "views": [{"slot": "editor-nvim.chat"}, {"slot": "wiki.chat"}, {"slot": "factory.chat"}, {"slot": "agents.settings"}],
     "commands": [
       {
@@ -844,6 +844,17 @@
         }
       },
       {
+        "id": "agents.decide",
+        "title": "Answer what needs you, one by one",
+        "hidden": true,
+        "description": "Begin the decision flow of the workspace and reply {page: \"decide\"}; it selects and focuses nothing, the Mac shows the page. Called while the flow is on the screen, it keeps the current step. Only the user can run it: an agent session and a call from another plugin get \"only the user answers here\". The app's ⌥⌘J, a click on the Needs you header of the Agents sidebar and on \"N need you\" in the status line run it.",
+        "args": {
+          "properties": {
+            "from": {"type": "string", "agentHidden": true, "description": "The name of the screen the user comes from; the page shows it on its back button."}
+          }
+        }
+      },
+      {
         "id": "agents.last",
         "title": "Last agent session",
         "hidden": true,
@@ -958,7 +969,7 @@
         "title": "Set a plugin's entries in the Needs you list",
         "hidden": true,
         "description": "Only the plugin named in home (cmd.Via must equal home): replaces the entries that plugin shows in the Needs you list of the workspace. Not for agents.",
-        "details": "Only the plugin named in home may call it (\"invalid_params: only the plugin named in home may set its needs entries\"). Replaces the whole list of that home in the call's workspace: entries [{id, title, label?, text, since?, session?, request?, card?: {board, boardTitle?, id, number?, title?}, settings?}]. settings (the id in home, never with a card) makes an entry that opens that plugin's page in Settings on the Mac in place of a card. id is unique in the call; title is what the row says (\"#12 Add a login\"), label the group word (the board), text what waits, since when it began (kept from the earlier call when omitted), session the asking agent session, which then sits under the entry with the row word \"↑ asks\" and is not counted again; request the id of that session's question when the home plugin's own page shows the whole question, so the chat beside that page does not repeat it. Every entry is a row of agents.sessions with kind \"card\", home, label, needsYou, needsYouSince, group \"needsYou\", pendingSummary {kind question, text} and card, in the status line count, in agents.needs, in the bell's Waiting for you pin and in the phone list; the Agents dot counts only rows without home. Each added entry posts one needs-input notification, held and escalated as for a session and withdrawn when the entry leaves. The list is kept in memory: the plugin sends it again on its start and on each agents.ready; the entries of a home go when that plugin stops (plugin.changed running false).",
+        "details": "Only the plugin named in home may call it (\"invalid_params: only the plugin named in home may set its needs entries\"). Replaces the whole list of that home in the call's workspace: entries [{id, title, label?, text, since?, session?, request?, card?: {board, boardTitle?, id, number?, title?}, settings?, kind?, factoryRequest?, wait?}]. kind (gate, givenBack, cap, question or yours), factoryRequest (the id of what waits) and wait (who decides and when, in the words of the board) are for the decision flow, which answers that request. settings (the id in home, never with a card) makes an entry that opens that plugin's page in Settings on the Mac in place of a card. id is unique in the call; title is what the row says (\"#12 Add a login\"), label the group word (the board), text what waits, since when it began (kept from the earlier call when omitted), session the asking agent session, which then sits under the entry with the row word \"↑ asks\" and is not counted again; request the id of that session's question when the home plugin's own page shows the whole question, so the chat beside that page does not repeat it. Every entry is a row of agents.sessions with kind \"card\", home, label, needsYou, needsYouSince, group \"needsYou\", pendingSummary {kind question, text} and card, in the status line count, in agents.needs, in the bell's Waiting for you pin and in the phone list; the Agents dot counts only rows without home. Each added entry posts one needs-input notification, held and escalated as for a session and withdrawn when the entry leaves. The list is kept in memory: the plugin sends it again on its start and on each agents.ready; the entries of a home go when that plugin stops (plugin.changed running false).",
         "args": {
           "properties": {
             "home": {"type": "string", "description": "The calling plugin's id."},
@@ -2433,7 +2444,8 @@
           "properties": {
             "id": {"type": "string", "description": "Run id (gr_…)."},
             "node": {"type": "string", "description": "Id of the waiting step node."},
-            "decision": {"type": "string", "enum": ["once", "always", "reject"], "description": "once, always or reject."}
+            "decision": {"type": "string", "enum": ["once", "always", "reject"], "description": "once, always or reject."},
+            "move": {"type": "integer", "agentHidden": true, "description": "The move of the waiting step, as the run's need names it (0 is valid). Then only that pass of the step is answered: another pass, a step that does not wait, a stopped or an unknown run gets \"this step is already answered\". Without it the node's waiting pass is answered."}
           },
           "required": ["id", "node", "decision"]
         }
@@ -2447,7 +2459,8 @@
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Run id (gr_…)."},
-            "edge": {"type": "integer", "description": "Index of the held edge in the graph's edges."}
+            "edge": {"type": "integer", "description": "Index of the held edge in the graph's edges."},
+            "move": {"type": "integer", "agentHidden": true, "description": "The move the edge is held at, as the run's need names it (0 is valid). Then only that hold is answered, else \"this step is already answered\"."}
           },
           "required": ["id", "edge"]
         }

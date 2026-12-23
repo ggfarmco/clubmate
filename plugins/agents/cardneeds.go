@@ -45,11 +45,25 @@ type homeNeed struct {
 }
 
 type cardNeeds struct {
-	mu   sync.Mutex
-	byWS map[string]map[string][]needEntry
+	mu       sync.Mutex
+	byWS     map[string]map[string][]needEntry
+	answered map[string]map[cardKey]bool
 }
 
-func (n *cardNeeds) set(workspace, home string, entries []needEntry) []needEntry {
+func homeKey(workspace, home string) string {
+	return workspace + "/" + home
+}
+
+type cardKey struct {
+	Card    string
+	Request string
+}
+
+func keyOfCard(e needEntry) cardKey {
+	return cardKey{Card: e.ID, Request: e.FactoryRequest}
+}
+
+func (n *cardNeeds) set(workspace, home string, entries []needEntry) (prev, kept []needEntry) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.byWS == nil {
@@ -58,13 +72,30 @@ func (n *cardNeeds) set(workspace, home string, entries []needEntry) []needEntry
 	if n.byWS[workspace] == nil {
 		n.byWS[workspace] = map[string][]needEntry{}
 	}
-	prev := n.byWS[workspace][home]
+	prev = n.byWS[workspace][home]
+	kept, n.answered = withoutAnswered(entries, homeKey(workspace, home), n.answered, keyOfCard)
+	n.putLocked(workspace, home, kept)
+	return prev, kept
+}
+
+func (n *cardNeeds) putLocked(workspace, home string, entries []needEntry) {
 	if len(entries) == 0 {
 		delete(n.byWS[workspace], home)
-	} else {
-		n.byWS[workspace][home] = slices.Clone(entries)
+		return
 	}
-	return prev
+	n.byWS[workspace][home] = slices.Clone(entries)
+}
+
+func (n *cardNeeds) take(workspace, home string, key cardKey) []needEntry {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.byWS[workspace] == nil || key.Request == "" {
+		return nil
+	}
+	left, taken := takeAnswered(n.byWS[workspace][home], func(e needEntry) bool { return keyOfCard(e) == key })
+	n.answered = rememberAnswered(n.answered, homeKey(workspace, home), key, taken)
+	n.putLocked(workspace, home, left)
+	return taken
 }
 
 func (n *cardNeeds) list(workspace string) []homeNeed {
@@ -121,6 +152,7 @@ func (n *cardNeeds) forget(workspace string) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	delete(n.byWS, workspace)
+	maps.DeleteFunc(n.answered, func(list string, _ map[cardKey]bool) bool { return strings.HasPrefix(list, workspace+"/") })
 }
 
 func (a *app) needsSetCommand(ctx context.Context, cmd pluginsdk.CommandRun, args agentsapi.NeedsSet) (any, error) {
@@ -157,8 +189,14 @@ func (a *app) setCardNeeds(ctx context.Context, workspace, home string, entries 
 			entries[i].Since = prev[j].Entry.Since
 		}
 	}
-	old := a.cardNeeds.set(workspace, home, entries)
-	a.cardNeedsChanged(ctx, workspace, old, entries)
+	old, kept := a.cardNeeds.set(workspace, home, entries)
+	a.cardNeedsChanged(ctx, workspace, old, kept)
+}
+
+func (a *app) cardNeedAnswered(ctx context.Context, workspace, home string, key cardKey) {
+	if taken := a.cardNeeds.take(workspace, home, key); len(taken) > 0 {
+		a.cardNeedsChanged(ctx, workspace, taken, nil)
+	}
 }
 
 func (a *app) cardNeedsChanged(ctx context.Context, workspace string, prev, next []needEntry) {
@@ -177,12 +215,14 @@ func (a *app) cardNeedsChanged(ctx context.Context, workspace string, prev, next
 		a.cardPush(workspace, e)
 	}
 	for _, e := range prev {
-		if !slices.ContainsFunc(next, func(n needEntry) bool { return n.ID == e.ID }) {
+		if a.notes != nil && !slices.ContainsFunc(next, func(n needEntry) bool { return n.ID == e.ID }) {
 			a.notes.withdrawn(agentsapi.Changed{Workspace: workspace, Session: e.ID, Kind: agentsapi.ChangeResolved, Request: cardRequest + e.ID, RequestKind: agentsapi.RequestGate})
 		}
 	}
+	a.flows.StaleReads(workspace)
 	if a.host != nil {
 		a.workspaceState(workspace).kick()
+		a.flowNeedsMoved(workspace)
 	}
 }
 
@@ -242,6 +282,7 @@ func cardInfo(workspace string, h homeNeed) sessionInfo {
 		Group:           groupNeedsYou,
 		NotifyEffective: notifyAll,
 		askedBy:         e.Session,
+		entry:           &e,
 	}
 }
 

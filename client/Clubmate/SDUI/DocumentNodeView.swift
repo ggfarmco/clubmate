@@ -20,6 +20,7 @@ struct DocumentNodeView: View {
     @Environment(\.documentFind) private var find
     @Environment(\.chatColumnShown) private var chatShown
     @Environment(\.focusRouter) private var router
+    @Environment(\.decisionDesk) private var desk
     @State private var ask = DocumentAsk()
 
     private var kind: DocumentKind {
@@ -62,11 +63,14 @@ struct DocumentNodeView: View {
         }
         .onAppear {
             guard asks else { return }
-            ask.takeFocus()
+            takeFocus()
             moveToAnchor(key)
         }
         .onFocusPending(router, initial: true) {
-            if asks, router?.take(dispatch.slot) == true { ask.takeFocus() }
+            if asks, router?.take(dispatch.slot) == true { takeFocus() }
+        }
+        .onChange(of: desk?.takes) {
+            if asks { takeFocus() }
         }
         .onChange(of: AskAnchor(node)) {
             if asks { moveToAnchor(key) }
@@ -83,6 +87,10 @@ struct DocumentNodeView: View {
                     .padding(.top, theme.spacing.s)
             }
         }
+    }
+
+    private func takeFocus() {
+        if desk?.takes != false { ask.takeFocus() }
     }
 
     private func moveToAnchor(_ key: String) {

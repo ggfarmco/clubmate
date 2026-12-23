@@ -125,6 +125,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let faint: Bool
     public let footer: String?
     public let activity: String?
+    public let hiddenOn: String?
     public let dot: String?
     public let lead: String?
     public let excerpt: String?
@@ -137,6 +138,11 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public static let separator = " · "
 
     public var spoken: String { [label, detail, caption].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ") }
+
+    public static func visible(_ items: [SDUIItem], on page: String?) -> [SDUIItem] {
+        guard let page else { return items }
+        return items.filter { $0.hiddenOn != page }
+    }
 
     public var isEvent: Bool { lead != nil || excerpt != nil || strong || under }
 
@@ -163,6 +169,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         disabled = fields["disabled"]?.boolValue ?? false
         faint = fields["faint"]?.boolValue ?? false
         activity = fields["activity"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        hiddenOn = fields["hiddenOn"]?.stringValue
         footer = fields["footer"]?.stringValue
         dot = fields["dot"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
     }

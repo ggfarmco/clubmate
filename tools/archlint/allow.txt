@@ -1,0 +1,1 @@
+bag plugins/agents 30 # the merge of the decision flow (card #17, 1793) with main (1803) gives 1855 over the ceiling of 1825; backlog #2380 takes them off; yes: the user, question card in the landing session of card #17, 23 Dec 2026

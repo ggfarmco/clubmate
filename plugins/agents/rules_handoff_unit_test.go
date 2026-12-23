@@ -25,7 +25,7 @@ var notInherited = map[string]string{
 	"Routed": ofTalk, "Refused": ofTalk, "HandoffLanded": ofTalk, "HandoffNotes": ofTalk, "LandOverlap": ofTalk, "GatedDocs": ofTalk,
 	"OpenOnSelect": ofTalk, "DocsLater": ofTalk, "Review": ofTalk, "LastEnd": ofTalk,
 	"Status": ofMoment, "ClosedBranch": ofMoment, "ClosedStatus": ofMoment, "AutoClosed": ofMoment, "CleanupOnSeen": ofMoment, "Error": ofMoment,
-	"Asks": ofMoment, "Question": ofMoment, "MayAsk": ofMoment, "AsksParent": ofMoment, "PermAskedAt": ofMoment, "Reminding": ofMoment,
+	"Asks": ofMoment, "Question": ofMoment, "QuestionID": ofMoment, "MayAsk": ofMoment, "AsksParent": ofMoment, "PermAskedAt": ofMoment, "Reminding": ofMoment,
 	"BrowserUntil": ofMoment, "Offers": ofMoment, "Spare": ofMoment, "TurnsOwed": ofMoment, "QueueSpilled": ofMoment, "HereCards": ofMoment,
 	"QueueAsks": ofMoment, "secretCards": ofMoment,
 	"AgentSessionID": ofProcess, "Mode": ofProcess, "ModeLabel": ofProcess, "ModelID": ofProcess, "ModelName": ofProcess, "EffortName": ofProcess,

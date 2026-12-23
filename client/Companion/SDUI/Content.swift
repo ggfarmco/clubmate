@@ -68,6 +68,7 @@ struct TextNode: View {
     let node: SDUINode
     @State private var expanded = false
     @Environment(\.sduiInset) private var inset
+    @Environment(DecisionDesk.self) private var desk: DecisionDesk?
 
     private var text: String { node.string("text") ?? "" }
 
@@ -102,9 +103,9 @@ struct TextNode: View {
                 .lineLimit(expanded ? nil : lines)
                 .truncationMode(.tail)
                 .textSelection(.enabled)
-                .padding(node.string("style") == "block" ? 10 : 0)
+                .padding(node.string("style") == "block" ? desk == nil ? 10 : 16 : 0)
                 .frame(maxWidth: node.string("style") == "block" ? .infinity : nil, alignment: .leading)
-                .background(node.string("style") == "block" ? Color.raisedGround : .clear, in: .rect(cornerRadius: 8))
+                .background(node.string("style") == "block" ? desk == nil ? Color.raisedGround : .surface1 : .clear, in: .rect(cornerRadius: desk == nil ? 8 : 22))
             if clamped {
                 Button(expanded ? "Show less" : "Show all") { Motion.disclose { expanded.toggle() } }
                     .font(.footnote.weight(.semibold))
@@ -498,7 +499,7 @@ private struct HeaderTitleField: View {
         TextField("Title", text: Binding(get: { text }, set: { value in
             text = value.split(whereSeparator: \.isNewline).joined(separator: " ")
             form.values[field] = .string(text)
-            form.typed()
+            form.typed(nil)
             if value.contains(where: \.isNewline) {
                 focused = false
                 if !form.autosave { form.submit() }

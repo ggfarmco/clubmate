@@ -34,10 +34,11 @@ public enum Destination: Hashable, Codable, Sendable {
     case section(id: String, item: String?)
     case macDetails(computer: String)
     case askDoc(session: String, request: String)
+    case decide
 
     public var tab: CompanionTab? {
         switch self {
-        case .session, .run, .askDoc: .agents
+        case .session, .run, .askDoc, .decide: .agents
         case .task: .backlog
         case .wikiPage: .wiki
         case .section, .macDetails: .more

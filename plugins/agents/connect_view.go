@@ -155,8 +155,13 @@ func ownRequestCard(sc screen) (sdui.Node, bool) {
 
 func connectCard(sc screen, req connectRequest) sdui.Node {
 	rec := sc.View.Session
+	repos := req.pending()
+	return sdui.WithDock(sdui.ConnectRepoCard(rec.ID+"/"+connectHeadNode+"/"+req.ID, req.ID, connectProps(sc, req, repos)))
+}
+
+func connectProps(sc screen, req connectRequest, repos []connectRepo) sdui.ConnectRepoProps {
+	rec := sc.View.Session
 	agent := agentLabel(rec.Agent)
-	repos := slices.DeleteFunc(slices.Clone(req.Repos), func(r connectRepo) bool { return r.State != repoPending })
 	single := len(repos) == 1
 	p := sdui.ConnectRepoProps{Title: fmt.Sprintf(connectTitleMany, len(repos)), Caption: fmt.Sprintf(connectCaptionMany, agent), Connect: connectLabel, Seen: req.seen()}
 	if single {
@@ -181,7 +186,7 @@ func connectCard(sc screen, req connectRequest) sdui.Node {
 		p.Hint = connectHint
 		p.Declined = connectSkippedLine + p.Declined
 	}
-	return sdui.WithDock(sdui.ConnectRepoCard(rec.ID+"/"+connectHeadNode+"/"+req.ID, req.ID, p))
+	return p
 }
 
 func connectRow(r connectRepo, single bool, now time.Time) sdui.ConnectRepoRow {
@@ -315,6 +320,11 @@ func declinedLine(rec record, repos []connectRepo, agent string) string {
 }
 
 func landCard(rec record, i int) sdui.Node {
+	r := rec.Task.Repos[i]
+	return sdui.WithDock(sdui.LandRequestCard(rec.ID+"/"+landHeadNode+"/"+r.Request, r.Request, landProps(rec, i)))
+}
+
+func landProps(rec record, i int) sdui.LandRequestProps {
 	task := rec.Task
 	r := task.Repos[i]
 	var before, after []string
@@ -327,7 +337,7 @@ func landCard(rec record, i int) sdui.Node {
 			after = append(after, other.Name)
 		}
 	}
-	return sdui.WithDock(sdui.LandRequestCard(rec.ID+"/"+landHeadNode+"/"+r.Request, r.Request, sdui.LandRequestProps{
+	return sdui.LandRequestProps{
 		Title:   fmt.Sprintf(landOneFormat, r.Name),
 		Caption: fmt.Sprintf(landCaptionFormat, i+1, len(task.Repos)),
 		Name:    r.Name,
@@ -340,7 +350,29 @@ func landCard(rec record, i int) sdui.Node {
 			{ID: landActionMerge, Label: landMergeLabel, Shortcut: "opt+2", Short: landMergeShort},
 			{ID: landActionLeave, Label: landLeaveLabel, Kind: "reject_once", Shortcut: "opt+3", Short: landLeaveShort},
 		},
-	}))
+	}
+}
+
+func landPropsOf(rec record, request string) (sdui.LandRequestProps, bool) {
+	if rec.heldWaits() && rec.Held.Request == request {
+		return heldProps(rec, *rec.Held), true
+	}
+	if i := slices.IndexFunc(rec.LandReviews, func(st landReview) bool { return st.Request == request }); i >= 0 {
+		return gateProps(rec.LandReviews[i]), true
+	}
+	if slices.Contains(rec.callRequests(), request) {
+		return callProps(rec, request), true
+	}
+	if i := slices.IndexFunc(rec.QueueAsks, func(qa queueAsk) bool { return qa.Request == request }); i >= 0 {
+		return queueAskProps(rec.QueueAsks[i]), true
+	}
+	if rec.Task == nil {
+		return sdui.LandRequestProps{}, false
+	}
+	if i := slices.IndexFunc(rec.Task.Repos, func(r taskRepo) bool { return r.Request == request }); i >= 0 {
+		return landProps(rec, i), true
+	}
+	return sdui.LandRequestProps{}, false
 }
 
 func (r taskRepo) landLine() string {

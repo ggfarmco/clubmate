@@ -466,12 +466,17 @@
         "title": "Open review",
         "hidden": true,
         "description": "Open a review in Neovim of the card's worktree against the board's base. Only the user.",
-        "details": "Opens the review of the card's worktree in that worktree's Neovim, against the board's base branch (main when the board has none), by calling editor-nvim.diffview as the user's action. It passes card as a JSON object, {id, board, backSteps: [{id, title}]}, which is not declared in the args of editor-nvim.diffview because a manifest arg cannot be an object: backSteps are the steps the board lets the card move back to from its current step, code steps first, then the newest step first. The review's Send then offers \"Send back to ‹step› with N comments\" for each back step and \"Post to the thread, wake nobody\", and never lists sessions; it calls factory.review-send. Only the local executor has a worktree: a card with none on this Mac, or whose worktree is gone, gets \"No worktree on this Mac\" and the card page hides the button. An agent session or a plugin gets \"only the user reviews a card\". Returns {}.",
+        "details": "Opens the review of the card's worktree in that worktree's Neovim, against the board's base branch (main when the board has none), by calling editor-nvim.diffview as the user's action. It passes card as a JSON object, {id, board, backSteps: [{id, title}]}, which is not declared in the args of editor-nvim.diffview because a manifest arg cannot be an object: backSteps are the steps the board lets the card move back to from its current step, code steps first, then the newest step first. The review's Send then offers \"Send back to ‹step› with N comments\" for each back step and \"Post to the thread, wake nobody\", and never lists sessions; it calls factory.review-send. Only the local executor has a worktree: a card with none on this Mac, or whose worktree is gone, gets \"No worktree on this Mac\" and the card page hides the button. The agents plugin opens it for the user from its decision flow, with request (the gate request or the capId shown there). An agent session or another plugin gets \"only the user reviews a card\". Returns {}.",
         "args": {
           "properties": {
             "card": {
               "type": "string",
               "description": "Card id, as in fc_…."
+            },
+            "request": {
+              "type": "string",
+              "agentHidden": true,
+              "description": "The request shown in the decision flow."
             }
           },
           "required": [
@@ -958,6 +963,30 @@
         }
       },
       {
+        "id": "factory.decision",
+        "title": "Read a decision",
+        "hidden": true,
+        "readOnly": true,
+        "description": "What the user must see to answer one gate request or one round-cap stop of a card. For the decision flow of the agents plugin.",
+        "details": "request is a gate request (fr_…) or the capId of a card past its round cap. Returns {kind: gate|givenBack|cap, who, step, next?, into?, rounds?, timed?, why?, note?, docs?, review?, diff?, diffPending?, summary?, summaryBy?, backSteps?, choices?}. next is the step the card moves to on approve (for givenBack: the step the card stands at); into is the branch of a final gate. timed is true when somebody else decides if the user does not answer; why is the line that says why the request waits for the user (the words of the wait). diffPending is true while the diff is still read. A request that no longer waits returns {kind, decided: true, verdict?, decidedBy?}. Only the user, or the agents plugin for the user with request; others get \"only the user reads a decision here\". Writes nothing.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "request": {
+              "type": "string",
+              "description": "The gate request id or the card's capId."
+            }
+          },
+          "required": [
+            "card",
+            "request"
+          ]
+        }
+      },
+      {
         "id": "factory.rules",
         "title": "Factory rules",
         "hidden": true,
@@ -1037,7 +1066,7 @@
         "title": "Answer a gate",
         "hidden": true,
         "description": "Answer the gate a card waits at: approve, revise, sendBack or ask. Only the user.",
-        "details": "Answers the card's open gate request (the one at the card's step first, else a gate given back). approve moves the card on along the step's main move. revise keeps the step and sets the card queued (the user's revise has no round cap); the notes go to the thread for the same step's agent. sendBack moves the card to step, which must be one of the board's back moves from the gate step (else \"the board has no back move ‹gate› → ‹step›\"); the move counts against its round cap. ask needs notes: it posts them in the thread and pauses the fallback timer (paused, pausedLeft). On a gate that was given back and whose card has moved on, approve only closes the request, and revise or sendBack move the card back. A verdict with notes puts them in the thread. A card with no open gate fails with \"this card does not wait at a gate\". An agent session or a plugin gets \"only the user answers a gate here; a decider run answers with factory_verdict\". Returns {card, request, entries}.",
+        "details": "Answers the card's open gate request (the one at the card's step first, else a gate given back). approve moves the card on along the step's main move. revise keeps the step and sets the card queued (the user's revise has no round cap); the notes go to the thread for the same step's agent. sendBack moves the card to step, which must be one of the board's back moves from the gate step (else \"the board has no back move ‹gate› → ‹step›\"); the move counts against its round cap. ask needs notes: it posts them in the thread and pauses the fallback timer (paused, pausedLeft). On a gate that was given back and whose card has moved on, approve only closes the request, and revise or sendBack move the card back. A verdict with notes puts them in the thread. With request, only that gate request is answered: an unknown one fails with \"request not found\", a decided one with \"this request is already decided\", and a request of another card, a question, or a gate of a step the card has left with \"this card does not wait at a gate\"; it never falls to another gate of the card. A card with no open gate fails with \"this card does not wait at a gate\". The agents plugin passes the user's answer from its decision flow, only with request. An agent session or another plugin gets \"only the user answers a gate here; a decider run answers with factory_verdict\". Returns {card, request, entries}.",
         "args": {
           "properties": {
             "card": {
@@ -1061,6 +1090,11 @@
             "notes": {
               "type": "string",
               "description": "Notes for the thread; required for ask."
+            },
+            "request": {
+              "type": "string",
+              "agentHidden": true,
+              "description": "The gate request the answer is for, as in fr_…."
             }
           },
           "required": [
@@ -1910,7 +1944,7 @@
         "title": "Act on a broken card",
         "hidden": true,
         "description": "Act on a blocked card or a card past its round cap: moreRounds, byHand, toAnalyst or wontDo. Only the user.",
-        "details": "The card must be blocked or past its round cap, else \"only a stuck card has these actions (blocked, or past its round cap)\". act moreRounds gives the card rounds more (default 1, at most 10) on each back move of its step that reached its cap, clears the block and queues the step again; a blocked landing starts again with its refusal count at zero. act byHand opens the card's last run for the user, ends the step's claim and sets the state asksYou, which stays until the user moves the card. act toAnalyst moves the card to the board's analyst step. act wontDo sets the state wontDo, closes the card's Backlog task as won't do and publishes factory.card.done with wontDo true. An agent session or a plugin gets \"only the user can act on a broken card\". Returns the card (moreRounds, byHand), the move (toAnalyst) or the card (wontDo).",
+        "details": "The card must be blocked or past its round cap, else \"only a stuck card has these actions (blocked, or past its round cap)\". act moreRounds gives the card rounds more (default 1, at most 10) on each back move of its step that reached its cap, clears the block and queues the step again; a blocked landing starts again with its refusal count at zero. act byHand opens the card's last run for the user, ends the step's claim and sets the state asksYou, which stays until the user moves the card. act toAnalyst moves the card to the board's analyst step. act wontDo sets the state wontDo, closes the card's Backlog task as won't do and publishes factory.card.done with wontDo true. With request (the capId of a card past its round cap) the act counts only for that stop, else \"this stop is already decided\" and nothing changes; byHand then opens no session. The agents plugin passes the user's choice from its decision flow, only with request. An agent session or another plugin gets \"only the user can act on a broken card\". Returns the card (moreRounds, byHand), the move (toAnalyst) or the card (wontDo).",
         "args": {
           "properties": {
             "card": {
@@ -1930,6 +1964,11 @@
             "rounds": {
               "type": "integer",
               "description": "For moreRounds: how many rounds to give, 1 to 10; default 1."
+            },
+            "request": {
+              "type": "string",
+              "agentHidden": true,
+              "description": "The stop the act is for: the card's capId."
             }
           },
           "required": [

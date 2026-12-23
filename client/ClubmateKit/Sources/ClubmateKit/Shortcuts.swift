@@ -77,6 +77,7 @@ public enum AppShortcuts {
     public static let lastSession = Shortcut("app.last-session", ["ctrl+tab"], "Last agent session, and back", when: "Agents pane focused")
     public static let nextNeeds = Shortcut("app.next-needs", ["ctrl+cmd+j"], "Next agent session that needs you, oldest first")
     public static let previousNeeds = Shortcut("app.previous-needs", ["ctrl+cmd+shift+j"], "Previous agent session that needs you")
+    public static let decide = Shortcut("app.decide", ["cmd+opt+j"], "Answer what needs you, one by one")
     public static let openItems = Shortcut("app.open-items", ["opt+o"], "Show or hide the open items queue")
     public static let workspaceSwitcher = Shortcut("app.workspace-switcher", ["ctrl+cmd+w"], "Workspace switcher")
     public static let notifications = Shortcut("app.notifications", ["cmd+shift+i"], "Notifications")
@@ -96,7 +97,7 @@ public enum AppShortcuts {
     public static let groups: [ShortcutGroup] = [
         ShortcutGroup(id: "app", title: "App and windows", shortcuts: [
             new, capture, newHomeTerminal, openFolder, openHome, openDoc, close, closeWindow, closeSession, palette, toggleChat, toggleSidebar,
-            fontIncrease, fontDecrease, fontReset, dockSlot, scratch, terminal, secondTerminal, paneLeft, paneRight, keys, nextWorkspace, previousWorkspace, nextSession, previousSession, jumpSession, lastSession, nextNeeds, previousNeeds, openItems, workspaceSwitcher, notifications, keepAwake, retry, showLog,
+            fontIncrease, fontDecrease, fontReset, dockSlot, scratch, terminal, secondTerminal, paneLeft, paneRight, keys, nextWorkspace, previousWorkspace, nextSession, previousSession, jumpSession, lastSession, nextNeeds, previousNeeds, decide, openItems, workspaceSwitcher, notifications, keepAwake, retry, showLog,
             Shortcut("voice.talk", ["opt+space"], "Voice: hold to talk, release to send", when: "While voice is on"),
             Shortcut("voice.conversation", ["opt+shift+space"], "Voice mode: turn on for the agent session in view, or off", when: "While voice is on"),
             Shortcut("voice.conversation-mute", ["cmd+d", "opt+shift+m"], "Voice mode: mute or unmute the microphone", when: "Voice mode on this Mac"),

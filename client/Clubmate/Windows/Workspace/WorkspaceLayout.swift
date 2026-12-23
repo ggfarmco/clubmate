@@ -199,7 +199,6 @@ private struct BottomBand: View {
                 whichKey: panes?.whichKey, note: panes?.note, mode: panes?.mode,
                 name: showSidebar == nil || store.sidebarSlot != nil ? nil : name,
                 bell: store.sidebarSlot == nil,
-                needs: needsShown ? StatusLine.needs(sidebar: store.slot(AgentsSection.sidebarSlot)?.tree) : [],
                 needsCount: needsShown ? needYou : 0,
                 newFolders: app.newFolders(store.workspaceID).map { URL(fileURLWithPath: $0.path).lastPathComponent },
                 showFolders: { [panes] in panes?.foldersShown = true },
@@ -213,8 +212,8 @@ private struct BottomBand: View {
                 openSettings()
             } openSession: { [app, store] session, workspace in
                 app.revealSession(session, in: workspace.isEmpty ? store.workspaceID : workspace)
-            } showNeed: { [store] row in
-                store.showNeedsRow(row.id)
+            } decide: { [store] in
+                store.decide()
             } keys: { [panes] in
                 panes?.keysShown.toggle()
             } slot: {

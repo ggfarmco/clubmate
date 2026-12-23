@@ -41,7 +41,7 @@ public struct FormHeaderAction: Equatable, Sendable {
         var titles: [String] = []
         func visit(_ children: [SDUINode]) {
             for child in children where child.type != "form" {
-                if child.type == "choice", child.string("text") != nil, let id = child.id, let title = child.string("title") ?? child.string("text"), FormState.holds(values[id]) || child.choiceOther().map({ FormState.holds(values[$0.id]) }) == true {
+                if child.type == "choice", child.string("text") != nil, let id = child.id, let title = child.string("title") ?? child.string("text"), UIForm.holds(values[id]) || child.choiceOther().map({ UIForm.holds(values[$0.id]) }) == true {
                     titles.append(title)
                 }
                 visit(child.children)

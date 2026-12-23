@@ -140,6 +140,9 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 	if graphsSlot(ev.Slot) {
 		return a.graphs.UIEvent(ctx, ev)
 	}
+	if ev.Slot == decideSlot {
+		return a.flowEvent(ctx, ev, flowPhone)
+	}
 	if ev.Slot == awayMainSlot {
 		return a.awayEvent(ctx, ev, true)
 	}

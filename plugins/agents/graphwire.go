@@ -299,6 +299,9 @@ func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []
 }
 
 func (a *app) pageEvent(ctx context.Context, ev pluginsdk.UIEvent, selected string) (any, error) {
+	if selected == decidePage {
+		return a.flowEvent(ctx, ev, flowMac)
+	}
 	if strings.HasPrefix(selected, askPrefix) {
 		return a.askPageEvent(ctx, ev)
 	}

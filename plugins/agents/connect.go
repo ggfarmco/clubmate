@@ -732,6 +732,10 @@ func (r connectRequest) seen() string {
 	return strconv.FormatUint(h.Sum64(), 36)
 }
 
+func (r connectRequest) pending() []connectRepo {
+	return slices.DeleteFunc(slices.Clone(r.Repos), func(repo connectRepo) bool { return repo.State != repoPending })
+}
+
 func (r connectRequest) waits() bool {
 	return slices.ContainsFunc(r.Repos, func(repo connectRepo) bool { return repo.State == repoPending })
 }

@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 
+import ClubmateProtocol
+
 @MainActor
 @Observable
 public final class FormState {
@@ -10,12 +12,16 @@ public final class FormState {
     public var openChoice: String?
     public var needsAny: [String] = []
     public var questions: [String] = []
+    public var counter: FormCounter?
+    public var others: [String: String] = [:]
     public private(set) var submissions = 0
     public private(set) var save = UIFormSave()
     @ObservationIgnored public var autosave = false
+    @ObservationIgnored public var keeps = false
     @ObservationIgnored public var seeds: [String: ChoiceSeed] = [:]
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var touched: Set<String> = []
+    @ObservationIgnored private var sending: Set<String> = []
     @ObservationIgnored private var mounts: [UUID] = []
 
     public init() {}
@@ -40,25 +46,20 @@ public final class FormState {
     public var unsent: Bool { !touched.isEmpty }
 
     public var unanswered: Bool {
-        !needsAny.isEmpty && !needsAny.contains { Self.holds(values[$0]) }
+        !needsAny.isEmpty && !needsAny.contains { UIForm.holds(values[$0]) }
     }
 
-    nonisolated static func holds(_ value: JSONValue?) -> Bool {
-        switch value {
-        case nil, .null?: false
-        case .string(let text)?: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .array(let items)?: !items.isEmpty
-        default: true
-        }
-    }
+    public var sendLabel: String? { counter?.sendLabel(values, others: others) }
+    public var pickedLabel: String? { counter?.pickedLabel(values) }
 
     public func question(after id: String) -> String? {
         guard let index = questions.firstIndex(of: id) else { return nil }
-        return questions[(index + 1)...].first { !Self.holds(values[$0]) }
+        return questions[(index + 1)...].first { !UIForm.holds(values[$0]) }
     }
 
     public func touch(_ id: String) {
         touched.insert(id)
+        sending.remove(id)
     }
 
     public func draft(_ id: String) -> JSONValue? {
@@ -91,11 +92,18 @@ public final class FormState {
     public func sent() {
         pending?.cancel()
         pending = nil
-        touched.removeAll()
+        sending = touched
+        if !keeps { touched.removeAll() }
         save.sent()
     }
 
-    public func answered() {
+    public func answered(_ ok: Bool = true) {
+        if keeps {
+            if ok { touched.subtract(sending) }
+        } else if !ok {
+            touched.formUnion(sending)
+        }
+        sending.removeAll()
         save.answered()
     }
 }

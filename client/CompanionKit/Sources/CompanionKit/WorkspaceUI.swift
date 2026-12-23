@@ -16,6 +16,7 @@ public final class WorkspaceUI {
     public private(set) var updating: Set<String> = []
     public private(set) var missing: Set<String> = []
     public private(set) var absent: Set<String> = []
+    public private(set) var deciding = false
     private var views: [String: SlotView] = [:]
 
     @ObservationIgnored private weak var connection: ComputerConnection?
@@ -32,6 +33,8 @@ public final class WorkspaceUI {
     @ObservationIgnored private var starts: [String: Int] = [:]
     @ObservationIgnored private var settling: [String: Settling] = [:]
     @ObservationIgnored private var looping: [String: Int] = [:]
+    @ObservationIgnored private var wantsPass = false
+    @ObservationIgnored private var pass: Task<Void, Never>?
     @ObservationIgnored private var naps: [UUID: Task<Void, Never>] = [:]
 
     private struct Settling {
@@ -108,6 +111,35 @@ public final class WorkspaceUI {
 
     public func openChat(section: String) async throws {
         _ = try await send(slot: Self.chatSlot(section), nodeId: "panel", action: "open", value: nil)
+    }
+
+    public nonisolated static let decideLocal = "decide"
+    public nonisolated static let decideSlot = AgentsPluginInfo.id + "." + decideLocal
+
+    public var offersDecide: Bool {
+        sections.contains { $0.id == AgentsPluginInfo.id && $0.slots.contains(Self.decideLocal) }
+    }
+
+    public func decide(_ on: Bool) {
+        guard wantsPass != on else { return }
+        wantsPass = on
+        if !on { deciding = false }
+        pass = Task { [weak self, before = pass] in
+            await before?.value
+            await self?.tellPass(on)
+        }
+    }
+
+    private func tellPass(_ on: Bool) async {
+        var wait = Self.firstRetry
+        while wantsPass == on {
+            if (try? await send(slot: Self.decideSlot, nodeId: "panel", action: on ? "open" : "close", value: nil)) != nil {
+                if wantsPass == on { deciding = on }
+                return
+            }
+            guard on, await nap(wait) else { return }
+            wait = min(wait * 2, Self.longestRetry)
+        }
     }
 
     public func send(slot: String, nodeId: String, action: String, value: JSONValue?) async throws -> JSONValue {

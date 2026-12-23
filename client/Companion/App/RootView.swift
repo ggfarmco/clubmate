@@ -45,6 +45,11 @@ struct RootView: View {
             tabsUI = key.flatMap { model.connection($0.key.computer)?.workspaceUI($0.key.workspace) }
             tabsUI?.show([], owner: Self.tabsOwner)
         }
+        .onChange(of: decides, initial: true) { old, new in
+            for (source, on) in [(old, false), (new, true)] where old != new || on {
+                source.flatMap { model.connection($0.key.computer)?.workspaceUI($0.key.workspace) }?.decide(on)
+            }
+        }
         .onChange(of: navigation.liveTabs(model), initial: true) { _, live in
             if let live { navigation.remember(live) }
         }
@@ -90,6 +95,10 @@ struct RootView: View {
 
     private var tabsSource: TabsSource? {
         navigation.workspaceKey.flatMap { key in model.connection(key.computer).map { TabsSource(key: key, connection: $0.instance) } }
+    }
+
+    private var decides: TabsSource? {
+        navigation.decidesIn.flatMap { key in model.connection(key.computer).map { TabsSource(key: key, connection: $0.instance) } }
     }
 
     private var workspaceIDs: [[String]] {

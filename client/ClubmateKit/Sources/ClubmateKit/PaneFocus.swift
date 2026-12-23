@@ -96,6 +96,12 @@ public final class PaneFocus {
     }
 
     private static let fieldSuffix = ".field"
+    private static let sidebarSuffix = ".sidebar"
+
+    public var inSidebar: Bool {
+        guard pane != nil, let slot else { return false }
+        return slot.hasSuffix(Self.sidebarSuffix) || slot.hasSuffix(Self.sidebarSuffix + Self.fieldSuffix)
+    }
 
     public func report(_ pane: FocusedPane, from id: String, slot: String? = nil, focused: Bool) {
         if focused {

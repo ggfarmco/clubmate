@@ -11,15 +11,17 @@ final class SessionRegistry {
     private let workspace: @MainActor (String) -> Workspace?
     private let takeOverBrowser: @MainActor (String) -> Bool
     private let openPluginSettings: @MainActor (String) -> Void
+    private let decideIn: @MainActor (String) -> Void
     private let voiceSounds: @MainActor () -> Bool
     private var sessions: [String: WorkspaceSession] = [:]
 
-    init(supervisor: ConnectionSupervisor, settings: AppSettings, launchCache: LaunchCache, takeOverBrowser: @escaping @MainActor (String) -> Bool = { _ in false }, openPluginSettings: @escaping @MainActor (String) -> Void = { _ in }, voiceSounds: @escaping @MainActor () -> Bool = { true }, workspace: @escaping @MainActor (String) -> Workspace?) {
+    init(supervisor: ConnectionSupervisor, settings: AppSettings, launchCache: LaunchCache, takeOverBrowser: @escaping @MainActor (String) -> Bool = { _ in false }, openPluginSettings: @escaping @MainActor (String) -> Void = { _ in }, decideIn: @escaping @MainActor (String) -> Void = { _ in }, voiceSounds: @escaping @MainActor () -> Bool = { true }, workspace: @escaping @MainActor (String) -> Workspace?) {
         self.supervisor = supervisor
         self.settings = settings
         self.launchCache = launchCache
         self.takeOverBrowser = takeOverBrowser
         self.openPluginSettings = openPluginSettings
+        self.decideIn = decideIn
         self.voiceSounds = voiceSounds
         self.workspace = workspace
     }
@@ -63,6 +65,7 @@ final class SessionRegistry {
         guard let store = session.adopt(client, settings, launchCache) else { return }
         store.takeOverBrowser = takeOverBrowser
         store.openPluginSettings = openPluginSettings
+        store.decideIn = decideIn
         supervisor.attach(store)
         Task { await session.voice.loadConversation(connect: true) }
     }

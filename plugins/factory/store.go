@@ -344,6 +344,9 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 		if ok, err := s.h.StorageGet(ctx, key, &c); err != nil || !ok {
 			return nil, fmt.Errorf("read %s: %w", key, err)
 		}
+		if c.State == stateCapReached && c.CapID == "" {
+			c.CapID = capBefore
+		}
 		st.cards[c.ID] = c.Card
 		if len(c.Log) > 0 {
 			st.logs[c.ID] = c.Log

@@ -3,6 +3,7 @@ package graphs
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -16,6 +17,8 @@ const (
 	needStep = "step"
 	needCap  = "cap"
 )
+
+var ErrStepAnswered = errors.New("this step is already answered")
 
 type runNeed = agentsapi.RunNeed
 
@@ -37,19 +40,19 @@ func (r *Run) need() *runNeed {
 		}
 	}
 	title := cmp.Or(r.Title, r.Graph)
-	for _, m := range r.Moves {
+	for i, m := range r.Moves {
 		if m.Step == nil || m.Step.Status != stepWaiting {
 			continue
 		}
 		role := roleOf(r, m.Node)
-		pick(runNeed{Run: r.ID, Title: title, Number: r.Number, Kind: needStep, Request: "step-" + m.Node, Node: m.Node, Role: role, Text: role + " wants to run " + m.Step.Command, Command: m.Step.Command, Since: m.Step.WaitingAt})
+		pick(runNeed{Run: r.ID, Title: title, Number: r.Number, Kind: needStep, Request: "step-" + m.Node, Node: m.Node, Role: role, Text: role + " wants to run " + m.Step.Command, Command: m.Step.Command, Since: m.Step.WaitingAt, Move: i})
 	}
 	for _, h := range r.Held {
 		if r.Spec == nil || h.Edge >= len(r.Spec.Edges) {
 			continue
 		}
 		e := r.Spec.Edges[h.Edge]
-		pick(runNeed{Run: r.ID, Title: title, Number: r.Number, Kind: needCap, Request: "cap-" + strconv.Itoa(h.Edge), Node: e.From, Edge: h.Edge, Text: capText(r, h.Edge), Since: h.At})
+		pick(runNeed{Run: r.ID, Title: title, Number: r.Number, Kind: needCap, Request: "cap-" + strconv.Itoa(h.Edge), Node: e.From, Edge: h.Edge, Text: capText(r, h.Edge), Since: h.At, Move: h.Move})
 	}
 	return best
 }
@@ -75,6 +78,10 @@ func pendingOf(p pendingStep) *pendingInfo {
 	return info
 }
 
+func mainScope(main string) string {
+	return "in the main checkout (" + main + ")"
+}
+
 func (a *app) feedNeeds(ctx context.Context, workspace string) {
 	needs := []runNeed{}
 	a.mu.Lock()
@@ -83,6 +90,10 @@ func (a *app) feedNeeds(ctx context.Context, workspace string) {
 			continue
 		}
 		if n := r.need(); n != nil {
+			if p, ok := a.pending[n.Run+"/"+n.Node]; ok && n.Kind == needStep && p.move == n.Move {
+				info := pendingOf(p)
+				n.Rule, n.Scope = info.Rule, mainScope(info.Main)
+			}
 			needs = append(needs, *n)
 		}
 	}

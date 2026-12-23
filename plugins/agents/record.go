@@ -155,6 +155,7 @@ type gatingSection struct {
 type askingSection struct {
 	Asks          bool        `json:"asks"`
 	Question      string      `json:"question,omitempty"`
+	QuestionID    string      `json:"questionId,omitempty"`
 	AsksParent    bool        `json:"asksParent,omitempty"`
 	PermAskedAt   *time.Time  `json:"permAskedAt,omitempty"`
 	MayAsk        bool        `json:"mayAsk,omitempty"`
@@ -295,6 +296,8 @@ type sessionInfo struct {
 	inbox           inboxEntry
 	askedBy         string
 	underCard       bool
+	entry           *needEntry
+	need            *runNeed
 	gatePoint       string
 	olderRoot       string
 }

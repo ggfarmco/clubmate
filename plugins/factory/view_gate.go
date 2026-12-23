@@ -329,6 +329,10 @@ func (a *app) diffLine(ctx context.Context, card string) string {
 	case err != nil:
 		return "not read yet"
 	}
+	return diffWords(d)
+}
+
+func diffWords(d DiffStat) string {
 	return fmt.Sprintf("%s · +%d −%d", countNoun(d.Files, "file"), d.Added, d.Removed)
 }
 

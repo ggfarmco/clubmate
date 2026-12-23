@@ -104,10 +104,13 @@ func moveCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args mov
 	if !isUser(cmd) {
 		return nil, ErrPastGate
 	}
+	return a.moveByHand(ctx, cmd.WorkspaceID, args, nil)
+}
+
+func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, check cardCheck) (any, error) {
 	if len([]rune(args.Why)) > maxText {
 		return nil, fmt.Errorf("invalid_params: why is longer than %d characters", maxText)
 	}
-	ws := cmd.WorkspaceID
 	if _, ok := a.store.card(ws, args.Card); !ok {
 		return nil, errCardNotFound
 	}
@@ -123,6 +126,9 @@ func moveCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args mov
 	now := a.now()
 	var entries []Entry
 	c, _, err := a.store.mutateGate(ctx, ws, args.Card, func(c *Card, put func(Request) Request) error {
+		if err := check.run(*c); err != nil {
+			return err
+		}
 		b, ok := a.store.board(ws, c.Board)
 		if !ok {
 			return errBoardNotFound
@@ -232,7 +238,7 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	}
 	switch {
 	case wontDo:
-		if err := a.endCard(ctx, ws, c.ID, Ended{Why: backlogapi.WhyWontDo, By: userLocal, At: now}, markWontDo); err != nil {
+		if err := a.endCard(ctx, ws, c.ID, Ended{Why: backlogapi.WhyWontDo, By: userLocal, At: now}, markWontDo, nil); err != nil {
 			return nil, err
 		}
 		c, _ = a.store.card(ws, c.ID)

@@ -147,14 +147,18 @@ func heldAction(landAction string) string {
 }
 
 func heldCard(rec record, h heldTurn) sdui.Node {
+	return roundsCard(rec, h.Request, heldProps(rec, h))
+}
+
+func heldProps(rec record, h heldTurn) sdui.LandRequestProps {
 	if h.Unread {
-		return unreadCard(rec, h)
+		return unreadProps(rec, h)
 	}
 	rule := heldRuleRerun
 	if h.Last == gateChanges {
 		rule = heldRuleChanges
 	}
-	return roundsCard(rec, h.Request, heldAcceptLabel, gateMoreLabel, sdui.LandRequestProps{
+	return roundsProps(heldAcceptLabel, gateMoreLabel, sdui.LandRequestProps{
 		Title:    heldCardTitle(h),
 		Caption:  heldCaption(h),
 		Name:     cmp.Or(rec.Title, h.Name),
@@ -164,7 +168,7 @@ func heldCard(rec record, h heldTurn) sdui.Node {
 	})
 }
 
-func unreadCard(rec record, h heldTurn) sdui.Node {
+func unreadProps(rec record, h heldTurn) sdui.LandRequestProps {
 	what := heldUnreadGates
 	if h.ReadRepo != "" {
 		what = fmt.Sprintf(heldUnreadRepo, h.ReadRepo)
@@ -181,7 +185,7 @@ func unreadCard(rec record, h heldTurn) sdui.Node {
 	if len(tried) > 0 {
 		caption = strings.Join(nonEmpty(caption, fmt.Sprintf(heldTriedFormat, strings.Join(tried, ", "))), " · ")
 	}
-	return roundsCard(rec, h.Request, heldAcceptLabel, heldCheckLabel, sdui.LandRequestProps{
+	return roundsProps(heldAcceptLabel, heldCheckLabel, sdui.LandRequestProps{
 		Title:    heldCardTitle(h),
 		Caption:  caption,
 		Name:     cmp.Or(rec.Title, h.Name),
@@ -238,12 +242,16 @@ func (r record) callRequests() []string {
 }
 
 func callCard(rec record, request string) sdui.Node {
+	return roundsCard(rec, request, callProps(rec, request))
+}
+
+func callProps(rec record, request string) sdui.LandRequestProps {
 	holds := rec.cardHolds(request)
 	rule := callRuleRerun
 	if slices.ContainsFunc(holds, func(c *callHold) bool { return c.Hold.Last == gateChanges }) {
 		rule = callRuleChanges
 	}
-	return roundsCard(rec, request, callRunLabel, gateMoreLabel, sdui.LandRequestProps{
+	return roundsProps(callRunLabel, gateMoreLabel, sdui.LandRequestProps{
 		Title:    callCardTitle(holds),
 		Caption:  callCaption(holds),
 		Name:     rec.Title,

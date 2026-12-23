@@ -633,7 +633,7 @@ func askNextOf(rec record, infos []sessionInfo) *askNextDoc {
 		}
 		line := info.AskDocLine
 		if line == "" && info.PendingSummary != nil {
-			line = clipRunes(info.PendingSummary.Text, askQuoteRunes)
+			line = clipRunes(cardWords(info.PendingSummary.Text), askQuoteRunes)
 		}
 		title := cmp.Or(texts.FirstLine(info.Title), "New session")
 		label := "→ " + title

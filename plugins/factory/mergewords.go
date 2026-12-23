@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -36,6 +37,12 @@ func (r Request) decided() *PastDecision {
 type waitWords struct {
 	Badge string
 	Line  string
+	Page  string
+	Timed bool
+}
+
+func (w waitWords) onPage() string {
+	return cmp.Or(w.Page, w.Badge)
 }
 
 func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
@@ -49,7 +56,7 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 	}
 	if !isHuman(r.To) {
 		who := a.shortName(ws, r.To)
-		return waitWords{Badge: who + " is deciding", Line: who + " is deciding now."}
+		return waitWords{Badge: who + " is deciding", Line: who + " is deciding now.", Timed: true}
 	}
 	var h hold
 	if onFinal(b, c) {
@@ -57,23 +64,23 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 	}
 	switch {
 	case h.Kind == holdLabel:
-		return waitWords{Badge: a.onlyFor(strings.Join(markLabels(h.Marks), ", ")), Line: a.lineOnly() + a.labelWhy(h.Marks, past, r)}
+		return a.only(a.lineOnly()+a.labelWhy(h.Marks, past, r), strings.Join(markLabels(h.Marks), ", "))
 	case r.GivenBack || r.NoFallback == noFallbackTakenBack:
 		line := a.voice("You took the decision back.", "%s took the decision back.")
 		if had {
 			line = fmt.Sprintf("%s %s at %s and %s took it back.", past, pastVerb(r.Past.Kind), whenText(r.Past.At, now), a.whom())
 		}
-		return waitWords{Badge: a.onlyFor("taken back"), Line: a.lineOnly() + line}
+		return a.only(a.lineOnly()+line, "taken back")
 	case r.NoFallback == noFallbackFailed && had:
-		return waitWords{Badge: a.onlyFor(past + " failed"), Line: a.lineOnly() + past + " could not decide; the thread says why."}
+		return a.only(a.lineOnly()+past+" could not decide; the thread says why.", past+" failed")
 	case h.Kind == holdUnread:
-		return waitWords{Badge: a.onlyFor("files not read"), Line: a.lineOnly() + "Clubmate can't read which files the card changes: " + unreadWhy(h.Err) + "."}
+		return a.only(a.lineOnly()+"Clubmate can't read which files the card changes: "+unreadWhy(h.Err)+".", "files not read")
 	case r.Fallback == nil && r.Kind == requestQuestion:
 		return waitWords{Badge: a.asksOwner(b, r.Step), Line: a.lineNobody()}
 	case r.Fallback == nil:
-		return waitWords{Badge: a.badgeOnly(), Line: a.lineNobody()}
+		return a.only(a.lineNobody())
 	case h.Kind == holdReading:
-		return waitWords{Badge: a.onlyFor("reading files"), Line: a.voice("Only you decide", "Only %s decides") + " until Clubmate has read which files the card changes."}
+		return a.only(a.onlyDecide()+" until Clubmate has read which files the card changes.", "reading files")
 	}
 	who := a.shortName(ws, r.Fallback.To)
 	switch {
@@ -81,19 +88,20 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 		left := waitText(r.PausedLeft)
 		return waitWords{Badge: "Paused · " + left + " left", Line: who + a.voice(" waits until your question is answered. Then you have ", " waits until a question of %[1]s is answered. Then %[1]s has ") + left + " left."}
 	case r.WaitsForLimit && r.LimitBack == nil:
-		return waitWords{Badge: who + " decides after its limit", Line: "If " + a.noAnswer() + ", " + who + " decides when its usage limit resets."}
+		return waitWords{Badge: who + " decides after its limit", Line: "If " + a.noAnswer() + ", " + who + " decides when its usage limit resets.", Timed: true}
 	case r.WaitsForLimit:
 		at := whenText(*r.LimitBack, now)
-		return waitWords{Badge: who + " decides " + at, Line: "If " + a.noAnswer() + ", " + who + " decides after " + at + ", when its usage limit resets."}
+		return waitWords{Badge: who + " decides " + onTime(*r.LimitBack, now), Line: "If " + a.noAnswer() + ", " + who + " decides after " + at + ", when its usage limit resets.", Timed: true}
 	case r.Deadline == nil:
-		return waitWords{Badge: a.badgeOnly(), Line: a.lineNobody()}
+		return a.only(a.lineNobody())
 	}
 	at := whenText(*r.Deadline, now)
 	line := "If " + a.noAnswer() + " by " + at + ", " + who
+	badge := who + " decides " + onTime(*r.Deadline, now)
 	if r.Kind == requestQuestion {
-		return waitWords{Badge: who + " decides " + at, Line: line + " answers for " + a.whom() + "."}
+		return waitWords{Badge: badge, Line: line + " answers for " + a.whom() + ".", Timed: true}
 	}
-	return waitWords{Badge: who + " decides " + at, Line: line + " approves the card or sends it back."}
+	return waitWords{Badge: badge, Line: line + " approves the card or sends it back.", Timed: true}
 }
 
 func (a *app) cardWords(ws string, c Card) (waitWords, bool) {
@@ -105,7 +113,7 @@ func (a *app) cardWords(ws string, c Card) (waitWords, bool) {
 	case c.State == stateAsksYou:
 		return waitWords{Badge: a.asksOwner(b, c.Step)}, false
 	}
-	return waitWords{Badge: a.badgeOnly()}, false
+	return a.only(""), false
 }
 
 func (a *app) asksOwner(b Board, step string) string {
@@ -113,11 +121,14 @@ func (a *app) asksOwner(b Board, step string) string {
 	return roleTitle(b, s) + " asks " + a.whom()
 }
 
-func (a *app) badgeOnly() string { return "Only " + a.whom() }
+func (a *app) only(line string, why ...string) waitWords {
+	say := func(who string) string { return strings.Join(append([]string{who}, why...), keySeparator) }
+	return waitWords{Badge: say("Only " + a.whom()), Line: line, Page: say(a.onlyDecide())}
+}
 
-func (a *app) onlyFor(why string) string { return a.badgeOnly() + keySeparator + why }
+func (a *app) onlyDecide() string { return a.voice("Only you decide", "Only %s decides") }
 
-func (a *app) lineOnly() string { return a.voice("Only you decide. ", "Only %s decides. ") }
+func (a *app) lineOnly() string { return a.onlyDecide() + ". " }
 
 func (a *app) lineNobody() string {
 	return a.lineOnly() + a.voice("The card waits until you answer.", "The card waits until %s answers.")
@@ -209,10 +220,22 @@ func (a *app) shortName(ws string, to Address) string {
 
 func whenText(at, now time.Time) string {
 	layout := clockLayout
-	if d := at.Sub(now); d > dateAhead || d < -dateAhead {
+	if anotherDay(at, now) {
 		layout = whenLayout
 	}
 	return at.In(time.Local).Format(layout)
+}
+
+func onTime(at, now time.Time) string {
+	layout := "at " + clockLayout
+	if anotherDay(at, now) {
+		layout = "on Jan 2 at " + clockLayout
+	}
+	return at.In(time.Local).Format(layout)
+}
+
+func anotherDay(at, now time.Time) bool {
+	return at.Sub(now).Abs() > dateAhead
 }
 
 func waitText(d time.Duration) string {

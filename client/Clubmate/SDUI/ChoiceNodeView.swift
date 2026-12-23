@@ -33,6 +33,7 @@ struct ChoiceNodeView: View {
     @Environment(\.keysRefocus) private var keysRefocus
     @Environment(\.transcriptReveal) private var transcriptReveal
     @Environment(\.scrollProxy) private var scroll
+    @Environment(\.decisionDesk) private var desk
     @Environment(\.theme) private var theme
 
     private var radio: Bool { node.string("style") == "radio" }
@@ -48,7 +49,14 @@ struct ChoiceNodeView: View {
         return openChoice == node.id
     }
 
-    private var folded: Bool { accordion && form != nil && question != nil && !current && (form?.questions.count ?? 0) > 1 }
+    private var change: String? { node.string("change") }
+
+    private var folded: Bool { (accordion || change != nil) && form != nil && question != nil && !current && (form?.questions.count ?? 0) > 1 }
+
+    private var followsFolded: Bool {
+        guard let form, let id = node.id, let at = form.questions.firstIndex(of: id), at > 0 else { return false }
+        return form.questions[at - 1] != form.openChoice
+    }
 
     private var answer: String? {
         var labels = options.filter { picked.contains($0.value) }.map(\.label)
@@ -67,13 +75,16 @@ struct ChoiceNodeView: View {
         Group {
             if node.bool("pinned") == true {
                 PinnedStrip(node: node, options: options, picked: picked) { pick($0) }
-            } else if folded { foldedRow } else { unfolded }
+            } else if folded, let change { changeRow(change) } else if folded { foldedRow } else if desk != nil { page } else { unfolded }
         }
         .id(node.id)
         .onChange(of: current) { _, now in
-            guard now, serverOpens, let id = node.id else { return }
+            guard now, serverOpens || desk != nil, let id = node.id else { return }
             scroll?.scrollTo(id)
             transcriptReveal?.show(id)
+        }
+        .onChange(of: current, initial: true) { _, now in
+            if now, desk != nil { form?.openChoice = node.id }
         }
         .onChange(of: options, initial: true) { restore() }
         .onChange(of: otherText) { _, text in
@@ -88,6 +99,81 @@ struct ChoiceNodeView: View {
                 focusOther = true
                 otherFocused = otherOn
             }
+        }
+    }
+
+    private func changeRow(_ change: String) -> some View {
+        ChoicePressable(radius: 0, probe: "question", press: open) {
+            HStack(spacing: theme.spacing.l) {
+                if answer == nil {
+                    numberMark
+                } else {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(theme.successInk)
+                        .frame(width: Self.numberSize)
+                }
+                if let title = node.string("title"), !title.isEmpty {
+                    Text(title)
+                        .foregroundStyle(theme.muted)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                Text(answer ?? node.string("summary") ?? question ?? "")
+                    .foregroundStyle(theme.foreground)
+                    .lineLimit(1)
+                    .truncationMode(.label)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if answer != nil {
+                    Text(change)
+                        .underline(color: theme.borderStrong)
+                        .foregroundStyle(theme.text2)
+                        .fixedSize()
+                }
+            }
+            .frame(height: theme.control + theme.spacing.xl)
+        }
+        .overlay(alignment: .top) { if !followsFolded { theme.border.frame(height: 1).offset(y: -1) } }
+        .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
+        .help(question ?? "")
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xl) {
+            if question != nil {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                    numberMark
+                    Text("\(Text(pageTitle).font(theme.strong))\(note)")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let question, pageTitle != question {
+                    Text(question)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let quote = node.string("quote") {
+                Text(quote)
+                    .foregroundStyle(theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: theme.spacing.l) { rows }
+                .allowsHitTesting(desk?.takes != false)
+        }
+        .padding(.vertical, change == nil ? 0 : theme.spacing.xxl)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var pageTitle: String {
+        node.string("title").flatMap { $0.isEmpty ? nil : $0 } ?? question ?? ""
+    }
+
+    @ViewBuilder private var numberMark: some View {
+        if let number {
+            Text("\(number)")
+                .font(theme.uiSmall)
+                .foregroundStyle(theme.text2)
+                .frame(width: Self.numberSize, height: Self.numberSize)
+                .overlay(Circle().stroke(theme.borderStrong, lineWidth: 1))
         }
     }
 
@@ -135,15 +221,7 @@ struct ChoiceNodeView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, Self.numberSize + theme.spacing.m)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                ForEach(options) { option in
-                    ChoiceRow(probe: option.value, label: option.label, description: option.description, shortcut: option.shortcut, hint: option.hint, radio: radio, on: picked.contains(option.value), inline: !narrow, cursor: keysFocused && node.string("cursor") == option.value, tabStop: !serverOpens, aside: option.aside, ask: ask(option.value), askKey: serverOpens ? "A" : nil) { pick(option.value) }
-                }
-                if let other {
-                    ChoiceRow(probe: "other", label: other.label, description: nil, shortcut: other.shortcut, hint: other.hint, radio: radio, on: otherOn, inline: !narrow, tabStop: !serverOpens, aside: other.aside, ask: other.aside == nil ? nil : ask(Self.otherOption), press: toggleOther)
-                    if otherOn { otherField(other) }
-                }
-            }
+            VStack(alignment: .leading, spacing: 1) { rows }
             .padding(.leading, number == nil ? 0 : Self.numberSize)
         }
         .padding(.leading, number == nil ? 0 : theme.spacing.m)
@@ -155,6 +233,26 @@ struct ChoiceNodeView: View {
             if number != nil, current {
                 Rectangle().fill(theme.accent).frame(width: Self.accentBar)
             }
+        }
+    }
+
+    @ViewBuilder private var rows: some View {
+        ForEach(options) { option in
+            ChoiceRow(probe: option.value, label: option.label, description: option.description, shortcut: option.shortcut, hint: option.hint, radio: radio, on: picked.contains(option.value), inline: !narrow, cursor: keysFocused && node.string("cursor") == option.value, tabStop: !serverOpens, aside: option.aside, ask: ask(option.value), askKey: serverOpens ? "A" : nil) { pick(option.value) }
+        }
+        if let other {
+            VStack(alignment: .leading, spacing: 1) {
+                ChoiceRow(probe: "other", label: other.label, description: nil, shortcut: other.shortcut, hint: other.hint, radio: radio, on: otherOn, inline: !narrow, tabStop: !serverOpens, aside: other.aside, ask: other.aside == nil ? nil : ask(Self.otherOption), press: toggleOther)
+                if otherOn, desk != nil {
+                    otherField(other)
+                        .padding(.leading, theme.spacing.xl + ChoiceMark.size + theme.spacing.m)
+                        .padding([.trailing, .bottom], theme.spacing.xl)
+                } else if otherOn {
+                    otherField(other)
+                }
+            }
+            .background { if otherOn, desk != nil { theme.selected } }
+            .overlay(alignment: .leading) { if otherOn, desk != nil { theme.accent.frame(width: Self.accentBar) } }
         }
     }
 
@@ -189,6 +287,7 @@ struct ChoiceNodeView: View {
             .lineLimit(1...Self.otherLines)
             .wrappingFieldHint(other.placeholder ?? "", shown: otherText.isEmpty) { otherFocused = true }
             .focused($otherFocused)
+            .modifier(DecisionField(id: other.id, focused: $otherFocused))
             .textFieldStyle(.plain)
             .font(theme.ui)
             .foregroundStyle(theme.foreground)
@@ -327,6 +426,7 @@ private struct ChoiceRow: View {
     let press: () -> Void
 
     @State private var hovering = false
+    @Environment(\.decisionDesk) private var desk
     @Environment(\.theme) private var theme
 
     private static let inlineGap = "   "
@@ -336,7 +436,7 @@ private struct ChoiceRow: View {
     private var showsAsk: Bool { ask != nil && aside == nil && (hovering || cursor) }
 
     var body: some View {
-        ChoicePressable(radius: theme.radius.s, fill: on ? theme.selected : nil, combo: combo, tabStop: tabStop, probe: probe, press: press) {
+        ChoicePressable(radius: theme.radius.s, fill: on && desk == nil ? theme.selected : nil, selected: on, combo: combo, tabStop: tabStop, probe: probe, press: press) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
                 ChoiceMark(radio: radio, on: on)
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
@@ -346,14 +446,16 @@ private struct ChoiceRow: View {
                 if aside != nil || showsAsk {
                     asideControl.hidden()
                 }
-                if let key = combo?.label ?? hint {
+                if let key, desk != nil {
+                    KeyCapLabel(label: key)
+                } else if let key {
                     Text(key)
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.faint)
                 }
             }
-            .padding(.vertical, inline ? theme.spacing.xs : theme.spacing.s)
-            .padding(.horizontal, theme.spacing.m)
+            .padding(.vertical, desk != nil ? theme.spacing.l : inline ? theme.spacing.xs : theme.spacing.s)
+            .padding(.horizontal, desk != nil ? theme.spacing.xl : theme.spacing.m)
             .overlay {
                 if cursor {
                     RoundedRectangle(cornerRadius: theme.radius.s).stroke(theme.accent, lineWidth: theme.focusRing)
@@ -376,8 +478,10 @@ private struct ChoiceRow: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
+    private var key: String? { combo?.label ?? hint }
+
     private var keyWidth: CGFloat {
-        guard let key = combo?.label ?? hint else { return 0 }
+        guard let key else { return 0 }
         return CGFloat(key.count) * 7 + theme.spacing.m
     }
 
@@ -395,10 +499,10 @@ private struct ChoiceRow: View {
     @ViewBuilder
     private var text: some View {
         if let description, !description.isEmpty {
-            if inline {
+            if inline, desk == nil {
                 Text("\(Text(label).foregroundStyle(theme.foreground))\(Self.inlineGap)\(Text(description).font(theme.uiSmall).foregroundStyle(theme.muted))")
             } else {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: desk == nil ? 0 : theme.spacing.xs) {
                     Text(label).foregroundStyle(theme.foreground)
                     Text(description)
                         .font(theme.uiSmall)
@@ -417,7 +521,7 @@ private struct ChoiceMark: View {
 
     @Environment(\.theme) private var theme
 
-    private static let size: CGFloat = 13
+    static let size: CGFloat = 13
     private static let line: CGFloat = 1.5
     private static let dotInset: CGFloat = 3.5
     private static let tickSize: CGFloat = 8
@@ -453,6 +557,7 @@ private struct ChoiceMark: View {
 private struct ChoicePressable<Label: View>: View {
     let radius: CGFloat
     var fill: Color?
+    var selected = false
     var combo: KeyCombo?
     var tabStop = true
     var probe = ""
@@ -462,10 +567,15 @@ private struct ChoicePressable<Label: View>: View {
     @State private var hovering = false
     @State private var keyboardFocus = false
     @FocusState private var focused: Bool
+    @Environment(\.decisionDesk) private var desk
     @Environment(\.theme) private var theme
 
+    private func act() {
+        if desk?.takes != false { press() }
+    }
+
     var body: some View {
-        Button(action: press) {
+        Button(action: act) {
             label()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: radius).fill(fill ?? (hovering ? theme.hover : .clear)))
@@ -485,16 +595,16 @@ private struct ChoicePressable<Label: View>: View {
             keyboardFocus = now && !ButtonNodeView.mouseEvents.contains(NSApp.currentEvent?.type ?? .keyDown)
         }
         .onKeyPress(keys: [.space, .return]) { _ in
-            press()
+            act()
             return .handled
         }
         .onHover { hovering = $0 }
         .keyMonitor(active: combo != nil, overTerminals: combo?.passesTerminals == true) { event in
-            guard combo?.fires(on: event) == true else { return false }
-            press()
+            guard combo?.fires(on: event) == true, desk?.leavesToSidebar(combo) != true else { return false }
+            act()
             return true
         }
-        .testRow(probe, label: probe, selected: fill != nil, focused: keyboardFocus, hovered: hovering)
+        .testRow(probe, label: probe, selected: selected, focused: keyboardFocus, hovered: hovering)
     }
 }
 

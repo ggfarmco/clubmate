@@ -36,7 +36,7 @@ Source: `r7/rulings.md`, `r7/designer-reply-final.md`. The built text is in `doc
 
 ## The Factory screen (Mac, its own dock slot)
 
-**Sidebar.** Filter cards (`/`) · New card or idea… (⌘N) · Needs you · all boards (count) · Boards (one row each, with its Needs you count) · New board… (talk it through) · You: "I'm away · starts the fallbacks now". No agents in the sidebar (user ruling: "very strange").
+**Sidebar.** Filter cards (`/`) · New card or idea… (⌘N) · Needs you · all boards (count) · Boards (one row each, with its Needs you count) · New board… (talk it through) · You: "I'm away · starts the fallbacks now". No agents in the sidebar (user ruling: "very strange"). While the page Needs you · all boards is shown, the sidebar keeps its count and leaves out the rows of the cards (the user, 22 Dec 2026).
 
 **Board header.** The board name; "Workflow" (⇧W); the team line: "Team" is a link (⇧T), then each role with its state, e.g. `Analyst asks you · Architect waits for your approval · Developer ×2 · QA 1 working, 2 queued · Security working`.
 
@@ -145,7 +145,7 @@ Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while
 | Profile | E edit · N add a note · ↩ edit a note · U undo a new note · R run a retro now · Esc back |
 | Backlog | F send the task to a board |
 | Agents | ⌘[ back to the card (on a card session's page; local executor only) |
-| Everywhere | ⌘K › I'm away · ⌃⌘J next that needs you: one queue of sessions and cards, oldest first; a card opens on the Factory · ⌘/ all keys |
+| Everywhere | ⌘K › I'm away · ⌥⌘J the decision flow: gates, stops and questions of cards among the other requests · ⌃⌘J next that needs you: one queue of sessions and cards, oldest first; a card opens on the Factory · ⌘/ all keys |
 
 Notes for the builder: D E S P W keep Backlog's meanings on a card. ⌥1–⌥3 on a Broken row follow the card-option pattern of Agents' cards. ⇧A is only in the Factory: elsewhere it would type "A". Every key goes into `docs/shortcuts.md` in the commit that binds it (a Factory section, the Backlog F row, the Agents ⌘[ row, the ⌃⌘J row).
 
@@ -185,7 +185,7 @@ The Factory plugin decides every meaning below once (CLAUDE.md: needs you and gr
 | board check: items with `source` (fromYourWords text, or assumption), `trial` result, live-change impact per card | Workflow |
 | agent: profile fields, memory notes (date, source, `new`), retro result | profile, notification |
 | session `card` (board, card id, title, step) in `agents.sessions`, from the local executor | the chip on the Agents row, the header, "Back to the card" |
-| Needs you entries: a card as an entry with no session, its home plugin | the one list: status line, popover, ⌃⌘J, bell pin, phone, push escalation, the Factory's dock dot |
+| Needs you entries: a card as an entry with no session, its home plugin | the one list: status line, decision flow, ⌃⌘J, bell pin, phone, push escalation, the Factory's dock dot |
 
 A store-build phone must keep working: add fields and SDUI nodes, never rename or remove (`docs/remote.md` § Compatibility with store builds).
 

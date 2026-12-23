@@ -82,18 +82,22 @@ public enum ScreenRules {
 
     public static func gone(_ screens: Screens, _ activity: String) -> Screens {
         let plugin = ActivityID.plugin(of: activity)
-        guard screens.shown[plugin] == activity else { return screens }
-        var next = screens
-        next.shown[plugin] = nil
-        if plugin != AgentsSection.id { next.places[plugin] = nil }
-        return next
+        return screens.map { screens in
+            guard screens.shown[plugin] == activity else { return screens }
+            var next = screens
+            next.shown[plugin] = nil
+            if plugin != AgentsSection.id { next.places[plugin] = nil }
+            return next
+        }
     }
 
     public static func successor(_ screens: Screens, old: String, new: String) -> Screens {
-        guard screens.shown[AgentsSection.id] == ActivityID.session(old) else { return screens }
-        var next = screens
-        next.shown[AgentsSection.id] = ActivityID.session(new)
-        return next
+        screens.map { screens in
+            guard screens.shown[AgentsSection.id] == ActivityID.session(old) else { return screens }
+            var next = screens
+            next.shown[AgentsSection.id] = ActivityID.session(new)
+            return next
+        }
     }
 
     public static func views(of screens: Screens, chat: String? = nil) -> (front: [String], behind: [String], keys: String?) {

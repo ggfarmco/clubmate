@@ -47,7 +47,7 @@ enum SDUIKind: String {
     case stack, split, scroll, spacer, divider, tabs, list, tree, table, sparkline, progress, text, badge, icon, markdown, document, diffLines
     case button, textField, toggle, select, form, surface, header, empty, card
     case transcript, message, plan, toolCard, permissionCard, composer, keys, offer
-    case board, route, timebar, cardpaths
+    case board, route, timebar, cardpaths, decision, choice
 }
 
 struct SDUINodeView: View {
@@ -130,6 +130,8 @@ struct SDUINodeView: View {
         case .route: RouteNode(node: node, context: context)
         case .timebar: TimebarNode(node: node)
         case .cardpaths: CardPathsNode(node: node, context: context)
+        case .decision: DecisionNode(node: node, context: context)
+        case .choice: ChoiceNode(node: node, context: context)
         }
     }
 }
@@ -151,14 +153,26 @@ final class SDUIFormState {
     static let typingDelay = Duration.milliseconds(600)
 
     var values: [String: JSONValue] = [:]
+    var openChoice: String?
     private(set) var save = UIFormSave()
+    private(set) var needsAny: [String] = []
+    private(set) var counter: FormCounter?
+    private(set) var others: [String: String] = [:]
+    private(set) var questions: [String] = []
     @ObservationIgnored private(set) var autosave = false
+    @ObservationIgnored private var accordion = false
+    @ObservationIgnored private var keeps = false
+    @ObservationIgnored private var seeds: [String: ChoiceSeed] = [:]
+    @ObservationIgnored private var touched: Set<String> = []
     @ObservationIgnored private var node = SDUINode(type: "form")
     @ObservationIgnored private var context: SDUIContext?
     @ObservationIgnored private var pending: Task<Void, Never>?
 
     var saving: Bool { save.saving && autosave }
     var collected: JSONValue { UIForm.collect(values, in: node) }
+    var unanswered: Bool { !needsAny.isEmpty && !needsAny.contains { UIForm.holds(values[$0]) } }
+    var sendLabel: String? { counter?.sendLabel(values, others: others) }
+    var pickedLabel: String? { counter?.pickedLabel(values) }
 
     func update(_ node: SDUINode, context: SDUIContext) {
         let ids = UIForm.fieldIDs(in: node)
@@ -168,13 +182,25 @@ final class SDUIFormState {
             let previous = self.node
             context.run { await $0.fire(previous, .submit(gone)) }
         }
-        values = values.filter { ids.contains($0.key) }
+        keeps = Decision.find(in: node) != nil
+        if !keeps { values = values.filter { ids.contains($0.key) } }
         self.node = node
         self.context = context
         autosave = node.bool("autosave") == true
+        accordion = node.bool("accordion") == true
+        needsAny = node.props["needsAny"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        counter = FormCounter(node.props["counter"])
+        others = UIForm.otherIDs(in: node)
+        questions = UIForm.questionIDs(in: node)
     }
 
-    func typed() {
+    func draft(_ id: String?) -> String? {
+        guard keeps, let id, touched.contains(id) else { return nil }
+        return values[id]?.stringValue
+    }
+
+    func typed(_ id: String?) {
+        if let id { touched.insert(id) }
         guard autosave else { return }
         save.edited()
         pending?.cancel()
@@ -186,6 +212,7 @@ final class SDUIFormState {
     }
 
     func submit() {
+        guard !unanswered else { return }
         Task { await send() }
     }
 
@@ -198,8 +225,78 @@ final class SDUIFormState {
         pending?.cancel()
         pending = nil
         save.sent()
+        if autosave { touched.removeAll() }
         await context.fire(node, .submit(UIForm.collect(values, in: node)))
         save.answered()
+    }
+
+    func picks(_ choice: SDUINode) -> [String] {
+        switch choice.id.flatMap({ values[$0] }) {
+        case .string(let value)?: [value]
+        case .array(let items)?: items.compactMap(\.stringValue)
+        default: []
+        }
+    }
+
+    func restore(_ choice: SDUINode) {
+        guard let id = choice.id else { return }
+        let other = choice.choiceOther()?.id
+        let server = ChoiceSeed(choice)
+        let local = touched.contains(id) ? ChoiceSeed(picks: picks(choice), other: other.flatMap { values[$0]?.stringValue }) : nil
+        let chosen = ChoiceSeed.resolve(draft: local, server: server, seen: seeds[id])
+        seeds[id] = server
+        store(chosen, in: choice)
+    }
+
+    func pick(_ option: String, in choice: SDUINode) {
+        guard let id = choice.id else { return }
+        var seed = ChoiceSeed(picks: picks(choice), other: choice.choiceOther().flatMap { values[$0.id]?.stringValue })
+        let radio = choice.string("style") == "radio"
+        if radio {
+            seed = ChoiceSeed(picks: [option], other: nil)
+        } else if seed.picks.contains(option) {
+            seed.picks.removeAll { $0 == option }
+        } else {
+            seed.picks.append(option)
+        }
+        commit(seed, in: choice)
+        if choice.string("action") != nil {
+            context?.run { [values] in await $0.fire(choice, .submit(.object(values))) }
+        } else if radio, accordion, choice.string("openAction") == nil, let index = questions.firstIndex(of: id) {
+            openChoice = questions[(index + 1)...].first { !UIForm.holds(values[$0]) } ?? openChoice
+        }
+    }
+
+    func toggleOther(in choice: SDUINode) {
+        guard let other = choice.choiceOther() else { return }
+        let radio = choice.string("style") == "radio"
+        let on = values[other.id] != nil
+        commit(ChoiceSeed(picks: radio ? [] : picks(choice), other: on && !radio ? nil : values[other.id]?.stringValue ?? ""), in: choice)
+    }
+
+    func open(_ choice: SDUINode) {
+        guard let id = choice.id else { return }
+        if let action = choice.string("openAction") {
+            context?.run { await $0.fire(choice, .named(action, .string(id))) }
+        } else {
+            openChoice = id
+        }
+    }
+
+    private func commit(_ seed: ChoiceSeed, in choice: SDUINode) {
+        store(seed, in: choice)
+        touched.formUnion([choice.id, choice.choiceOther()?.id].compactMap(\.self))
+        if choice.string("openAction") == nil { openChoice = choice.id }
+        if autosave {
+            save.edited()
+            submit()
+        }
+    }
+
+    private func store(_ seed: ChoiceSeed, in choice: SDUINode) {
+        guard let id = choice.id else { return }
+        values[id] = choice.string("style") == "radio" ? seed.picks.first.map(JSONValue.string) : .array(seed.picks.map(JSONValue.string))
+        if let other = choice.choiceOther() { values[other.id] = seed.other.map(JSONValue.string) }
     }
 }
 
@@ -212,4 +309,6 @@ extension EnvironmentValues {
     @Entry var sduiFilterRow = false
     @Entry var sduiRowHeight: CGFloat?
     @Entry var sduiKeysTyping: Binding<Bool>?
+    @Entry var sduiKeys: SDUINode?
+    @Entry var sduiWideButtons = false
 }

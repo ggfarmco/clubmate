@@ -256,6 +256,7 @@ enum DebugLaunch {
         case ("doc", let path?): return .doc(path: path, anchor: nil)
         case ("section", let id?): return .section(id: id, item: nil)
         case ("inbox", nil): return .inbox
+        case ("decide", nil): return .decide
         case ("mac", nil): return computer.map { .macDetails(computer: $0) }
         default: return nil
         }

@@ -49,6 +49,7 @@ const (
 	askChangedAt    = "changed %s"
 	askWriteWhy     = "write why"
 	askWhyLead      = "Not this approach:"
+	askWhyPart      = "why/"
 	askDockHeld     = "Sending your answers in %d s"
 	askDockSent     = "Sent · Claude has your answers"
 	askDockReason   = "Doc closed · Claude waits for your reason"

@@ -220,6 +220,7 @@ actor FixtureServer {
     private var subscribers: [AsyncThrowingStream<Data, any Error>.Continuation] = []
     private var uiSections: JSONValue = .array([])
     private var uiViews: [String: (rev: Int, tree: JSONValue)] = [:]
+    private var decide: DecideFixture?
     private var wikiSelected = WikiFixture.pages[0].id
     private var wikiQuery = ""
     private var factoryDrifted = false
@@ -502,6 +503,10 @@ actor FixtureServer {
                 uiViews[slot] = (1, tree)
             }
         }
+        if DecideFixture.on {
+            uiSections = .array((uiSections.arrayValue ?? []).map(DecideFixture.section))
+            decide = DecideFixture(decode("decide.json").objectValue ?? [:])
+        }
         if FactoryFixture.on {
             uiSections = .array((uiSections.arrayValue ?? []) + [FactoryFixture.section])
             uiViews[FactoryFixture.sidebar] = (1, FactoryFixture.sidebarTree(selected: FactoryFixture.needs))
@@ -598,6 +603,12 @@ actor FixtureServer {
             return (200, Self.json(["result": .array(found)]))
         case "uiWatch":
             return (200, Self.json(["result": .null]))
+        case "uiEvent" where params["slot"]?.stringValue == DecideFixture.slot && decide != nil:
+            guard let reply = decide?.answer(params) else {
+                return (200, Self.json(["error": .object(["code": .string("internal"), "message": .string("this request is not on the screen any more")])]))
+            }
+            decided(params)
+            return (200, Self.json(["result": reply]))
         case "uiEvent":
             if GateTrustFixture.on, params["action"]?.stringValue == "gateTrust" { trustGate() }
             if FactoryFixture.on, params["slot"]?.stringValue == FactoryFixture.sidebar, params["action"]?.stringValue == "select", let page = FactoryFixture.page(params["value"]?.stringValue) {
@@ -1794,6 +1805,17 @@ actor FixtureServer {
         }
         if let children = fields["children"]?.arrayValue { fields["children"] = .array(children.map { selecting(item, in: $0) }) }
         return .object(fields)
+    }
+
+    private func decided(_ params: JSONValue) {
+        replace(DecideFixture.slot, decide?.tree ?? .null)
+        if DecideFixture.delay > 0, params["action"]?.stringValue == "open" {
+            Task {
+                try? await Task.sleep(for: .seconds(DecideFixture.delay))
+                decide?.next()
+                replace(DecideFixture.slot, decide?.tree ?? .null)
+            }
+        }
     }
 
     private func replace(_ slot: String, _ tree: JSONValue) {

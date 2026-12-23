@@ -101,7 +101,7 @@ func closeAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, a
 	switch args.Answer {
 	case verdictClose:
 		end := Ended{Why: backlogapi.WhyWontDo, Reason: note, By: userLocal, At: a.now()}
-		err = a.endCardBy(ctx, ws, c.ID, args.Request, end, markWontDo)
+		err = a.endCardBy(ctx, ws, c.ID, args.Request, end, markWontDo, nil)
 	case verdictKeep:
 		err = a.keepCard(ctx, ws, c.ID, args.Request, note)
 	default:

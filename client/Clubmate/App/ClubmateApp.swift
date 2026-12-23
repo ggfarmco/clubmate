@@ -289,6 +289,9 @@ private struct WorkspaceCommands: Commands {
             Button("Previous Session That Needs You") { show { AgentsSection.needs(-1, commands: $1) } }
                 .keyboardShortcut(AppShortcuts.previousNeeds)
                 .disabled(!canJumpSession)
+            Button("Answer What Needs You") { show { AgentsSection.decide(commands: $1) } }
+                .keyboardShortcut(AppShortcuts.decide)
+                .disabled(!canJumpSession)
             Button("Open Items Queue") { show { AgentsSection.openToggle(commands: $1) } }
                 .keyboardShortcut(AppShortcuts.openItems)
                 .disabled(!canJumpSession)

@@ -77,7 +77,7 @@ struct EventLabel: View {
     }
 }
 
-private extension String {
+extension String {
     var textGlyphs: String { replacing("↩", with: "↩\u{FE0E}") }
 }
 

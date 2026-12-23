@@ -26,7 +26,7 @@ struct SDUIDispatch: Sendable, Equatable {
             if case .failure(let error) = result {
                 banner?.show(error.message)
             }
-            if case .success = result { done?(true) } else { done?(false) }
+            if case .success(let reply) = result { done?(reply["kept"]?.boolValue != true) } else { done?(false) }
         }
     }
 
@@ -114,9 +114,11 @@ struct SidebarRowPick: Equatable {
         if let plugin { store.pickRow(row, in: plugin, activity: activity, step: step) }
     }
 
+    @MainActor var page: String? { plugin.flatMap { store.screens.shown[$0] } }
+
     @MainActor
     func shown(in items: [SDUIItem]) -> String? {
-        guard let plugin, let activity = store.screens.shown[plugin] else { return nil }
+        guard let activity = page else { return nil }
         return items.first { $0.activity == activity }?.id
     }
 }
@@ -392,7 +394,8 @@ struct SDUINodeView: View, Equatable {
         case "select": SelectNodeView(node: node)
         case "choice": ChoiceNodeView(node: node)
         case "form" where node.bool("sheet") == true: FormSheetHost(node: node)
-        case "form": FormNodeView(node: node)
+        case "form": FormNodeView(node: node).id(node.id)
+        case "decision": DecisionNodeView(node: node)
         case "keys": KeysNodeView(node: node)
         case "transcript": TranscriptNodeView(node: node)
         case "message": MessageNodeView(node: node).equatable()
@@ -456,7 +459,7 @@ struct SDUIChildren: View {
 enum SDUIGutter {
     static func pads(_ node: SDUINode) -> Bool {
         switch node.type {
-        case "stack", "split", "scroll", "spacer", "form", "sheet", "card", "keys":
+        case "stack", "split", "scroll", "spacer", "form", "sheet", "card", "keys", "decision":
             false
         case "list", "tree", "table", "header", "crumb", "empty", "graph", "lanes", "runstrip", "board", "composer", "surface":
             false

@@ -662,8 +662,17 @@ public final class WorkspaceUIStore {
     public func send(_ event: UIEvent) async -> Result<JSONValue, ClubmateError> {
         markUser()
         let reply = await result { try await self.client.uiEvent(event) }
-        if case .success(let value) = reply, let plugin = value["open"]?["settings"]?.stringValue, !plugin.isEmpty { openPluginSettings?(plugin) }
+        if case .success(let value) = reply { follow(value) }
         return reply
+    }
+
+    private func follow(_ reply: JSONValue) {
+        if let plugin = reply["open"]?["settings"]?.stringValue, !plugin.isEmpty { openPluginSettings?(plugin) }
+        if reply["open"]?["page"]?.stringValue == AgentsSection.decideLocal, let workspace = reply["open"]?["workspace"]?.stringValue, !workspace.isEmpty { decideIn?(workspace) }
+        guard let session = reply["take"]?["session"]?.stringValue, let offer = reply["take"]?["offer"]?.stringValue else { return }
+        Task { [weak self] in
+            if let note = await self?.takeOffer(session: session, offer: offer, browser: true) { self?.onNote?(note) }
+        }
     }
 
     public func events(_ pattern: String) async -> AsyncStream<BusEvent>? {
@@ -745,6 +754,7 @@ public final class WorkspaceUIStore {
 
     @ObservationIgnored public var takeOverBrowser: (@MainActor (String) -> Bool)?
     @ObservationIgnored public var openPluginSettings: (@MainActor (String) -> Void)?
+    @ObservationIgnored public var decideIn: (@MainActor (String) -> Void)?
 
     func focus(slot: String, node: String? = nil, field: Bool = false) {
         focusSerial += 1
@@ -1130,6 +1140,7 @@ public final class WorkspaceUIStore {
     }
 
     public func pickRow(_ row: String, in plugin: String, activity: String? = nil, step: Bool = false) {
+        if activity == AgentsSection.decidePage { return decide() }
         let target = activity ?? (plugin == AgentsSection.id && AgentsSection.isSession(row) ? ActivityID.session(row) : ActivityID.main(plugin))
         let moves = ActivityID.kind(of: target) != .page || narrow && !row.hasPrefix(SidebarDrawer.groupPrefix)
         change(ScreenRules.show(screens, activity: target, at: moves ? .main : place), focus: moves, drawer: !moves, records: !step)
@@ -1206,6 +1217,29 @@ public final class WorkspaceUIStore {
         change(ScreenRules.show(screens, activity: open.activity))
     }
 
+    public func decide() {
+        Task { [weak self] in
+            if let error = await self?.openDecisions() { self?.onNote?(error.message) }
+        }
+    }
+
+    public func openDecisions() async -> ClubmateError? {
+        markUser()
+        let from = screens.deciding ? "" : activity.map(title(of:)) ?? ""
+        switch await run(CommandInvocation(id: AgentsSection.decideCommand, args: .object(["from": .string(from)]))) {
+        case .failure(let error): return error
+        case .success: change(screens.decide(seen: activity))
+        }
+        return nil
+    }
+
+    public func leaveDecisions() {
+        guard screens.deciding else { return }
+        markUser()
+        guard let held = screens.decided() else { return change(ScreenRules.gone(screens, AgentsSection.decidePage)) }
+        change(held)
+    }
+
     public func showNeedsRow(_ row: String) {
         guard let session = RowSplit.session(row) else {
             send(select: row)
@@ -1215,6 +1249,7 @@ public final class WorkspaceUIStore {
     }
 
     public func runShowing(_ invocation: CommandInvocation, from token: SpeedInput.Token? = nil) async -> ClubmateError? {
+        if invocation.id == AgentsSection.decideCommand { return await openDecisions() }
         markUser()
         switch await run(invocation) {
         case .failure(let error):

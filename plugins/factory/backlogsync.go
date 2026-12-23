@@ -106,7 +106,7 @@ func (a *app) sendBacklog(ctx context.Context, ws string) {
 		if !ok {
 			continue
 		}
-		if err := a.endCard(ctx, ws, end.Card, Ended{Why: end.Why, Reason: end.Reason, By: userLocal, At: end.At, Backlog: true}, endMarks[end.Why]); err != nil {
+		if err := a.endCard(ctx, ws, end.Card, Ended{Why: end.Why, Reason: end.Reason, By: userLocal, At: end.At, Backlog: true}, endMarks[end.Why], nil); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: end card %s: %v\n", end.Card, err)
 		}
 	}
@@ -208,15 +208,18 @@ func cardEndCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if endMarks[args.Why] == "" {
 		return nil, errEndWhy
 	}
-	return nil, a.endCard(ctx, cmd.WorkspaceID, args.Card, Ended{Why: args.Why, Reason: args.Reason, By: userLocal, At: cmp.Or(args.At, a.now()), Backlog: true}, endMarks[args.Why])
+	return nil, a.endCard(ctx, cmd.WorkspaceID, args.Card, Ended{Why: args.Why, Reason: args.Reason, By: userLocal, At: cmp.Or(args.At, a.now()), Backlog: true}, endMarks[args.Why], nil)
 }
 
-func (a *app) endCard(ctx context.Context, ws, id string, end Ended, mark string) error {
-	return a.endCardBy(ctx, ws, id, "", end, mark)
+func (a *app) endCard(ctx context.Context, ws, id string, end Ended, mark string, check cardCheck) error {
+	return a.endCardBy(ctx, ws, id, "", end, mark, check)
 }
 
-func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, mark string) error {
+func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, mark string, check cardCheck) error {
 	c, _, err := a.store.mutateGate(ctx, ws, id, func(c *Card, put func(Request) Request) error {
+		if err := check.run(*c); err != nil {
+			return err
+		}
 		if final(*c) || c.Opened.After(end.At) {
 			return errNoChange
 		}

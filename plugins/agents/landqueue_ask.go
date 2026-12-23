@@ -273,7 +273,11 @@ func (r record) queueAskMessage(request string) string {
 }
 
 func queueAskCard(rec record, qa queueAsk) sdui.Node {
-	return sdui.WithDock(sdui.LandRequestCard(rec.ID+"/"+queueAskNode+"/"+qa.Request, qa.Request, sdui.LandRequestProps{
+	return sdui.WithDock(sdui.LandRequestCard(rec.ID+"/"+queueAskNode+"/"+qa.Request, qa.Request, queueAskProps(qa)))
+}
+
+func queueAskProps(qa queueAsk) sdui.LandRequestProps {
+	return sdui.LandRequestProps{
 		Title:  fmt.Sprintf(queueAskTitle, qa.Into),
 		Name:   cmp.Or(qa.Source, qa.Into),
 		Detail: qa.Detail,
@@ -281,5 +285,5 @@ func queueAskCard(rec record, qa queueAsk) sdui.Node {
 			{ID: landActionMerge, Label: queueAskLand, Kind: "allow_once", Shortcut: "opt+1", Short: queueAskLand},
 			{ID: landActionLeave, Label: queueAskNotYet, Kind: "reject_once", Shortcut: "opt+2", Short: queueAskNotYet},
 		},
-	}))
+	}
 }

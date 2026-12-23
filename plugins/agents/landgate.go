@@ -2237,7 +2237,11 @@ func (a *app) logUngatedMain(rec record, commits []string) {
 }
 
 func gateCard(rec record, st landReview) sdui.Node {
-	return roundsCard(rec, st.Request, gateLandLabel, gateMoreLabel, sdui.LandRequestProps{
+	return roundsCard(rec, st.Request, gateProps(st))
+}
+
+func gateProps(st landReview) sdui.LandRequestProps {
+	return roundsProps(gateLandLabel, gateMoreLabel, sdui.LandRequestProps{
 		Title:    gateCardTitle(st),
 		Caption:  gateCaption(st),
 		Name:     cmp.Or(st.Source, st.Into),
@@ -2247,14 +2251,18 @@ func gateCard(rec record, st landReview) sdui.Node {
 	})
 }
 
-func roundsCard(rec record, request, pass, more string, p sdui.LandRequestProps) sdui.Node {
+func roundsCard(rec record, request string, p sdui.LandRequestProps) sdui.Node {
+	return sdui.WithDock(sdui.LandRequestCard(rec.ID+"/"+gateCardNode+"/"+request, request, p))
+}
+
+func roundsProps(pass, more string, p sdui.LandRequestProps) sdui.LandRequestProps {
 	p.Gate = true
 	p.Options = []sdui.PermissionOption{
 		{ID: landActionMerge, Label: pass, Kind: "allow_once", Shortcut: "opt+1", Short: passShorts[pass]},
 		{ID: landActionMore, Label: more, Shortcut: "opt+2", Short: moreShorts[more]},
 		{ID: landActionLeave, Label: gateStopLabel, Kind: "reject_once", Shortcut: "opt+3", Short: gateStopShort, Tone: toneDanger},
 	}
-	return sdui.WithDock(sdui.LandRequestCard(rec.ID+"/"+gateCardNode+"/"+request, request, p))
+	return p
 }
 
 func gateCardTitle(st landReview) string {

@@ -45,6 +45,11 @@ struct NotificationFocus {
         }
     }
 
+    func decide(in workspace: String) {
+        windows.open(workspace)
+        Task { [sessions] in await Self.connected(workspace, in: sessions)?.decide() }
+    }
+
     func open(_ workspace: String) async -> Bool {
         windows.open(workspace)
         return await Self.connected(workspace, in: sessions) != nil

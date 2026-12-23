@@ -14,8 +14,8 @@ enum KeyClaim: Int {
 }
 
 extension View {
-    func keyMonitor(active: Bool, overTerminals: Bool = false, fallback: Bool = false, claims: (@MainActor (NSEvent) -> KeyClaim?)? = nil, handle: @escaping @MainActor (NSEvent) -> Bool) -> some View {
-        background(KeyMonitor(active: active, overTerminals: overTerminals, fallback: fallback, claims: claims, handle: handle))
+    func keyMonitor(active: Bool, overTerminals: Bool = false, fallback: Bool = false, gate: Bool = false, claims: (@MainActor (NSEvent) -> KeyClaim?)? = nil, handle: @escaping @MainActor (NSEvent) -> Bool) -> some View {
+        background(KeyMonitor(active: active, overTerminals: overTerminals, fallback: fallback, gate: gate, claims: claims, handle: handle))
     }
 }
 
@@ -23,6 +23,7 @@ private struct KeyMonitor: NSViewRepresentable {
     let active: Bool
     let overTerminals: Bool
     let fallback: Bool
+    let gate: Bool
     let claims: (@MainActor (NSEvent) -> KeyClaim?)?
     let handle: @MainActor (NSEvent) -> Bool
 
@@ -34,6 +35,7 @@ private struct KeyMonitor: NSViewRepresentable {
         view.handle = handle
         view.overTerminals = overTerminals
         view.fallback = fallback
+        view.gate = gate
         view.claims = claims
         view.active = active && !context.environment.paneCovered
     }
@@ -43,6 +45,7 @@ final class KeyMonitorView: NSView {
     var handle: (@MainActor (NSEvent) -> Bool)?
     var overTerminals = false
     var fallback = false
+    var gate = false
     var claims: (@MainActor (NSEvent) -> KeyClaim?)?
     var active = false {
         didSet { update() }
@@ -57,8 +60,10 @@ final class KeyMonitorView: NSView {
     private static var installs = 0
 
     static func ordered(_ views: [KeyMonitorView]) -> [KeyMonitorView] {
-        views.sorted { ($0.fallback ? 1 : 0, $0.serial) < ($1.fallback ? 1 : 0, $1.serial) }
+        views.sorted { ($0.turn, $0.serial) < ($1.turn, $1.serial) }
     }
+
+    private var turn: Int { gate ? -1 : fallback ? 1 : 0 }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
@@ -86,6 +91,7 @@ final class KeyMonitorView: NSView {
 
     func deliver(_ event: NSEvent) -> Bool {
         guard accepts(event) else { return false }
+        if gate { return handle?(event) == true }
         let own = rank(of: event)
         if Self.claimers.allObjects.contains(where: { $0.rank(of: event) > own && $0.accepts(event) }) { return false }
         return handle?(event) == true

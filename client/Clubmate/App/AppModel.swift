@@ -40,7 +40,7 @@ final class AppModel {
     @ObservationIgnored private var presence: [String: WorkspacePresence] = [:]
     @ObservationIgnored private var publishedTheme: (client: ObjectIdentifier, event: ThemeEvent)?
 
-    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }, openPluginSettings: { [weak self] plugin in self?.showSettings(of: plugin) }, voiceSounds: { [weak self] in self?.voiceSettings.sounds ?? true }) { [weak self] id in
+    @ObservationIgnored private(set) lazy var sessions: SessionRegistry = SessionRegistry(supervisor: supervisor, settings: settings, launchCache: launchCache, takeOverBrowser: { [weak self] owner in self?.takeOverBrowser(owner) ?? false }, openPluginSettings: { [weak self] plugin in self?.showSettings(of: plugin) }, decideIn: { [weak self] workspace in self?.focus.decide(in: workspace) }, voiceSounds: { [weak self] in self?.voiceSettings.sounds ?? true }) { [weak self] id in
         self?.workspace(id)
     }
 

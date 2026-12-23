@@ -91,6 +91,7 @@
         "pill",
         "rest",
         "shortcut",
+        "showsWith",
         "side",
         "variant",
         "withForm",
@@ -168,6 +169,7 @@
       "props": [
         "action",
         "asideAction",
+        "change",
         "cursor",
         "note",
         "number",
@@ -253,6 +255,48 @@
       },
       "bind": {
         "note": "string"
+      }
+    },
+    "decision": {
+      "version": 1,
+      "props": [
+        "askDoc",
+        "back",
+        "cancel",
+        "count",
+        "crumb",
+        "enter",
+        "error",
+        "fill",
+        "gone",
+        "heading",
+        "icon",
+        "key",
+        "later",
+        "notice",
+        "open",
+        "place",
+        "row",
+        "title",
+        "tone",
+        "typing"
+      ],
+      "required": [
+        "key",
+        "title"
+      ],
+      "children": {
+        "min": 3,
+        "max": 3,
+        "only": [
+          "stack"
+        ]
+      },
+      "interactive": true,
+      "bind": {
+        "error": "string",
+        "title": "string",
+        "tone": "string"
       }
     },
     "diffLines": {
@@ -361,6 +405,7 @@
         "accordion",
         "action",
         "autosave",
+        "counter",
         "dock",
         "headerAction",
         "keys",

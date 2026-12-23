@@ -214,6 +214,7 @@ type Card struct {
 	Where        string         `json:"where,omitempty"`
 	Landing      *Landing       `json:"landing,omitempty"`
 	LandRuns     []string       `json:"landRuns,omitempty"`
+	CapID        string         `json:"capId,omitempty"`
 	Risk         *CardRisk      `json:"risk,omitempty"`
 
 	held *hold

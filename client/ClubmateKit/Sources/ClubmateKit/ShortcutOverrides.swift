@@ -71,7 +71,7 @@ public enum ShortcutCatalog {
         (AppShortcuts.nextWorkspace, nil), (AppShortcuts.previousWorkspace, nil),
         (AppShortcuts.terminal, nil), (AppShortcuts.secondTerminal, nil), (AppShortcuts.paneLeft, nil), (AppShortcuts.paneRight, nil), (AppShortcuts.keys, nil),
         (AppShortcuts.nextSession, nil), (AppShortcuts.previousSession, nil),
-        (AppShortcuts.nextNeeds, nil), (AppShortcuts.previousNeeds, nil), (AppShortcuts.openItems, nil),
+        (AppShortcuts.nextNeeds, nil), (AppShortcuts.previousNeeds, nil), (AppShortcuts.decide, nil), (AppShortcuts.openItems, nil),
         (AppShortcuts.workspaceSwitcher, nil), (AppShortcuts.notifications, nil), (AppShortcuts.keepAwake, nil),
     ]
 

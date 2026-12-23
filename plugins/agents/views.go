@@ -67,6 +67,9 @@ func keysSubject(ui contract.UIScreen) (string, bool) {
 
 func (a *app) treeSelection(workspaceID, selected string) string {
 	id, queue := keysSubject(a.shownScreen(workspaceID))
+	if id == decidePage {
+		return a.flowRow(workspaceID)
+	}
 	if sid, ok := strings.CutPrefix(cmp.Or(id, selected), timesPrefix); ok && a.session(sid) != nil {
 		return sid
 	}
@@ -104,6 +107,12 @@ func (a *app) renderView(ctx context.Context, p *workspaceUI, workspace pluginsd
 		q := a.openQueueScreen(workspace.ID, f.rows, a.queueCurrent(workspace.ID, f.selected))
 		q.Now = time.Now()
 		node = openQueueView(q)
+	case id == decidePage:
+		page, ok := a.flowPage(ctx, workspace, flowMac)
+		if !ok {
+			return nil
+		}
+		node = page
 	case timesPageOf(id):
 		node = a.timesNode(workspace, timesPlace{page: id})
 	default:

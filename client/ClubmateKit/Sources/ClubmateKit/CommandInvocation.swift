@@ -74,6 +74,9 @@ public enum AgentsSection {
     public static let lastCommand = "agents.last"
     public static let offerTakeCommand = "agents.offer-take"
     public static let needsCommand = "agents.needs"
+    public static let decideCommand = "agents.decide"
+    public static let decideLocal = "decide"
+    public static let decidePage = id + ":page/" + decideLocal
     public static let awayCommand = "agents.away-open"
     public static let awayActivity = "agents:page/away"
     public static let openToggleCommand = "agents.open-toggle"
@@ -178,6 +181,11 @@ public enum AgentsSection {
     public static func needs(_ by: Int, commands: [Command]) -> CommandInvocation? {
         guard commands.contains(where: { $0.id == needsCommand }) else { return nil }
         return CommandInvocation(id: needsCommand, args: .object(["by": .number(Double(by))]))
+    }
+
+    public static func decide(commands: [Command]) -> CommandInvocation? {
+        guard commands.contains(where: { $0.id == decideCommand }) else { return nil }
+        return CommandInvocation(id: decideCommand, args: .object([:]))
     }
 
     public static func openToggle(commands: [Command]) -> CommandInvocation? {

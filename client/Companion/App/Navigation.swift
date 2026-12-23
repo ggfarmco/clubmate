@@ -70,6 +70,7 @@ final class AppNavigation {
     @ObservationIgnored private let persists: Bool
     @ObservationIgnored private let defaults: UserDefaults
     var sectionItem: String?
+    var decideRow: String?
     private(set) var voiceDocks: [VoiceDockFrame] = []
     private(set) var searchRequests = 0
     var typing = false
@@ -175,7 +176,7 @@ final class AppNavigation {
 
     func hidesTabBar(_ tab: CompanionTab) -> Bool {
         let path = path(tab)
-        return path.contains { $0.destination.isSession } || path.last.map { $0 == readingEntry } == true
+        return path.contains { $0.destination.isSession || $0.destination == .decide } || path.last.map { $0 == readingEntry } == true
     }
 
     func reading(_ active: Bool, _ entry: StackEntry) {
@@ -235,6 +236,8 @@ final class AppNavigation {
             return URL(filePath: path).deletingPathExtension().lastPathComponent
         case .askDoc(let session, let request):
             return key.flatMap { model?.agents(computer: $0.computer, workspace: $0.workspace, settled: false)?.askPages[AskDocKey(session: session, request: request)]?.title } ?? "Ask doc"
+        case .decide:
+            return Self.decideTitle
         case .inbox:
             return "Inbox"
         case .section(let id, _):
@@ -310,6 +313,10 @@ final class AppNavigation {
         box(tab).first.flatMap { Self.tag($0.destination) }
     }
 
+    func listed(_ tab: CompanionTab) -> String? {
+        tab == .agents && path(tab).contains { $0.destination == .decide } ? decideRow : selected(tab)
+    }
+
     func selection(_ tab: CompanionTab) -> Binding<String?> {
         Binding(get: { self.selected(tab) }, set: { self.select($0, tab: tab) })
     }
@@ -367,6 +374,18 @@ final class AppNavigation {
             listOver = false
         }
         stacks.tab = tab
+    }
+
+    static let decideTitle = "Needs you"
+
+    var decidesIn: WorkspaceKey? {
+        CompanionTab.allCases.contains { path($0).contains { $0.destination == .decide } } ? workspaceKey : nil
+    }
+
+    func openDecide() {
+        readingView = false
+        guard let index = path.firstIndex(where: { $0.destination == .decide }) else { return push(.decide) }
+        setPath(Array(path.prefix(index + 1)), tab: listTab)
     }
 
     func openFactoryPage(_ page: String) {

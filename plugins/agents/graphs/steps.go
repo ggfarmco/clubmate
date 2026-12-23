@@ -93,6 +93,7 @@ type approveArgs struct {
 	ID       string `json:"id"`
 	Node     string `json:"node"`
 	Decision string `json:"decision"`
+	Move     *int   `json:"move,omitempty"`
 }
 
 type notifyArgs struct {
@@ -112,6 +113,14 @@ type HeldEdge struct {
 type continueArgs struct {
 	ID   string `json:"id"`
 	Edge int    `json:"edge"`
+	Move *int   `json:"move,omitempty"`
+}
+
+func answeredOr(move *int, err error) error {
+	if move != nil {
+		return ErrStepAnswered
+	}
+	return err
 }
 
 type delivery struct {
@@ -330,16 +339,16 @@ func (a *app) continueEdge(ctx context.Context, cmd pluginsdk.CommandRun) error 
 	r := a.runs[args.ID]
 	if r == nil || r.Workspace != cmd.WorkspaceID {
 		a.mu.Unlock()
-		return unknownRun(args.ID)
+		return answeredOr(args.Move, unknownRun(args.ID))
 	}
 	if r.Status != statusRunning {
 		a.mu.Unlock()
-		return errors.New("run is stopped")
+		return answeredOr(args.Move, errors.New("run is stopped"))
 	}
-	i := slices.IndexFunc(r.Held, func(h HeldEdge) bool { return h.Edge == args.Edge })
+	i := slices.IndexFunc(r.Held, func(h HeldEdge) bool { return h.Edge == args.Edge && (args.Move == nil || h.Move == *args.Move) })
 	if i < 0 {
 		a.mu.Unlock()
-		return fmt.Errorf("edge %d is not held", args.Edge)
+		return answeredOr(args.Move, fmt.Errorf("edge %d is not held", args.Edge))
 	}
 	h := r.Held[i]
 	r.Held = slices.Delete(r.Held, i, i+1)
@@ -371,17 +380,17 @@ func (a *app) approveStep(ctx context.Context, cmd pluginsdk.CommandRun) error {
 	r := a.runs[args.ID]
 	if r == nil || r.Workspace != cmd.WorkspaceID {
 		a.mu.Unlock()
-		return unknownRun(args.ID)
+		return answeredOr(args.Move, unknownRun(args.ID))
 	}
 	if r.Status != statusRunning {
 		a.mu.Unlock()
-		return errors.New("run is stopped")
+		return answeredOr(args.Move, errors.New("run is stopped"))
 	}
 	key := args.ID + "/" + args.Node
 	p, ok := a.pending[key]
-	if !ok {
+	if !ok || args.Move != nil && p.move != *args.Move {
 		a.mu.Unlock()
-		return fmt.Errorf("node %s is not waiting", args.Node)
+		return answeredOr(args.Move, fmt.Errorf("node %s is not waiting", args.Node))
 	}
 	if args.Decision == "always" && !p.spec.inMain() {
 		a.mu.Unlock()

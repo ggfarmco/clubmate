@@ -127,7 +127,7 @@ private struct ScrollsUnlessNested: ViewModifier {
     @Environment(\.sduiInScroll) private var inScroll
     @Environment(\.sduiFramed) private var framed
 
-    private static let scrolling: Set<String> = ["scroll", "split", "list", "tree", "table", "transcript"]
+    private static let scrolling: Set<String> = ["scroll", "split", "list", "tree", "table", "transcript", "decision"]
 
     private static func scrollsItself(_ node: SDUINode) -> Bool {
         if scrolling.contains(node.newest.type) { return true }
@@ -240,8 +240,11 @@ struct CardNode: View {
 struct FormNode: View {
     let node: SDUINode
     let context: SDUIContext
-    @State private var state = SDUIFormState()
+    @State private var own = SDUIFormState()
     @Environment(\.sduiInset) private var inset
+    @Environment(DecisionDesk.self) private var desk: DecisionDesk?
+
+    private var state: SDUIFormState { desk?.form(node.id) ?? own }
 
     private struct Chunk: Identifiable {
         let id: String

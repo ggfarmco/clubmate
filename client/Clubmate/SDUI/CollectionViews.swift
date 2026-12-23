@@ -193,12 +193,17 @@ struct ListNodeView: View {
     }
 
     private var filter: SDUIListFilter? {
-        guard let filter = node.listFilter(), filter.shown(rows: node.items().filter { !$0.section }.count) else { return nil }
+        guard let filter = node.listFilter(), filter.shown(rows: items.filter { !$0.section }.count) else { return nil }
         return filter
     }
 
+    private var items: [SDUIItem] {
+        let all = node.items()
+        guard let rowPicked, all.contains(where: { $0.hiddenOn != nil }) else { return all }
+        return SDUIItem.visible(all, on: rowPicked.page ?? all.first { $0.id == node.string("marked") }?.activity)
+    }
+
     private var shownItems: [SDUIItem] {
-        let items = node.items()
         guard filter != nil, !query.trimmingCharacters(in: .whitespaces).isEmpty else { return items }
         var shown: [SDUIItem] = []
         var heading: SDUIItem?
@@ -363,7 +368,7 @@ struct ListNodeView: View {
                     return .handled
                 }
             if !query.isEmpty {
-                Text("\(rows.count) of \(node.items().filter { !$0.section }.count)")
+                Text("\(rows.count) of \(items.filter { !$0.section }.count)")
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
                     .monospacedDigit()
@@ -700,7 +705,10 @@ struct TreeNodeView: View {
         if row.section {
             SectionLabel(item: row.item, spaced: !row.first, cursor: cursor) {
                 arrive(at: row.id)
-                guard !row.item.fixed else { return }
+                guard !row.item.fixed else {
+                    if row.item.item.activity != nil { rowPicked?(row.id, row.item.item.activity) }
+                    return
+                }
                 dispatch(node, row.item.expanded ? .collapse(row.id) : .expand(row.id))
             }
         } else {
@@ -880,7 +888,7 @@ private struct SectionLabel: View {
             Text(item.item.label)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .help(item.item.label)
+                .help(item.help ?? item.item.label)
             if !item.expanded {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 8, weight: .semibold))

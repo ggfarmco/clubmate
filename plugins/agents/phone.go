@@ -135,17 +135,21 @@ func (a *app) landCommitsCommand(ctx context.Context, cmd pluginsdk.CommandRun, 
 	if !a.userWord(cmd) {
 		return nil, errLandUser
 	}
-	if out, ok, err := a.gateCommits(ctx, cmd.WorkspaceID, args.Request); ok || err != nil {
+	return a.landCommits(ctx, cmd.WorkspaceID, args.Request)
+}
+
+func (a *app) landCommits(ctx context.Context, workspaceID, request string) (landCommitsResult, error) {
+	if out, ok, err := a.gateCommits(ctx, workspaceID, request); ok || err != nil {
 		return out, err
 	}
-	if out, ok, err := a.queueAskCommits(ctx, cmd.WorkspaceID, args.Request); ok || err != nil {
+	if out, ok, err := a.queueAskCommits(ctx, workspaceID, request); ok || err != nil {
 		return out, err
 	}
 	a.landMu.Lock()
-	_, task, i, ok := a.findLand(cmd.WorkspaceID, args.Request)
+	_, task, i, ok := a.findLand(workspaceID, request)
 	a.landMu.Unlock()
 	if !ok {
-		return nil, errLandStale
+		return landCommitsResult{}, errLandStale
 	}
 	r := task.Repos[i]
 	tip := a.liveTip(ctx, r)
@@ -157,7 +161,7 @@ func (a *app) landCommitsCommand(ctx context.Context, cmd pluginsdk.CommandRun, 
 	top := repoTop(r.Path)
 	commits, err := logCommits(ctx, top, revs)
 	if err != nil {
-		return nil, err
+		return landCommitsResult{}, err
 	}
 	out.Commits = commits
 	if n, err := countCommits(ctx, top, revs); err == nil {

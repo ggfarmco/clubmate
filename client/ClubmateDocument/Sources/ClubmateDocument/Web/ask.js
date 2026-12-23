@@ -251,6 +251,7 @@
         if (event.isComposing) return;
         if (event.key === 'Enter' && !event.shiftKey) {
           event.preventDefault();
+          if (event.repeat) return;
           commit(key, true);
         } else if (event.key === 'Escape') {
           event.preventDefault();
@@ -811,9 +812,10 @@
     const cmd = event.metaKey || event.ctrlKey;
     if (cmd && event.key === 'Enter') {
       event.preventDefault();
-      send();
+      if (!event.repeat) send();
       return;
     }
+    if (event.repeat && !['j', 'k'].includes(event.key)) return;
     if (cmd && event.key === '\\') {
       event.preventDefault();
       if (ro()) return;
@@ -1242,7 +1244,7 @@
         closeSheet();
       } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        submit();
+        if (!event.repeat) submit();
       }
     });
     sheet.replaceChildren(h('div', 'panel',

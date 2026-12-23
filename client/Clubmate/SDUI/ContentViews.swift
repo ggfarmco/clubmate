@@ -16,6 +16,7 @@ enum SymbolName {
 struct TextNodeView: View {
     let node: SDUINode
 
+    @Environment(\.decisionDesk) private var desk
     @Environment(\.theme) private var theme
 
     private var lines: Int? {
@@ -30,7 +31,7 @@ struct TextNodeView: View {
                 .padding(.horizontal, max(theme.gutter, theme.spacing.l))
                 .padding(.vertical, theme.spacing.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(theme.background))
+                .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(desk == nil ? theme.background : theme.surface2))
                 .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(theme.border, lineWidth: 1))
         } else if node.string("style") == "title" {
             Text(text)
@@ -369,18 +370,21 @@ struct IconNodeView: View {
 struct MarkdownNodeView: View {
     let node: SDUINode
 
+    @Environment(\.decisionDesk) private var desk
     @Environment(\.theme) private var theme
+
+    private var ink: Color { desk == nil ? theme.foreground : theme.text2 }
 
     var body: some View {
         let source = node.string("text") ?? ""
         let text = Text(theme.inlineMarkdown(source))
         Group {
             if let lines = node.props["lines"]?.numberValue.flatMap({ Int(exactly: $0) }) {
-                ClampedText(text: text, help: source, lines: min(max(lines, 1), 50), color: theme.foreground)
+                ClampedText(text: text, help: source, lines: min(max(lines, 1), 50), color: ink)
             } else {
                 text
                     .font(theme.ui)
-                    .foregroundStyle(theme.foreground)
+                    .foregroundStyle(ink)
             }
         }
         .safeLinks()

@@ -1,0 +1,154 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"hash/fnv"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/internal/asking"
+)
+
+const (
+	decidePage = "decide"
+	decideSlot = "agents.decide"
+	decideLead = "decide/"
+
+	flowMac   = "mac"
+	flowPhone = "phone"
+
+	flowAnswerLimit = 10 * time.Second
+
+	coreCaller = "core"
+)
+
+var errFlowUser = errors.New("only the user answers here")
+
+type flowLists struct {
+	infos []sessionInfo
+	steps []flowStep
+	items []flowStep
+}
+
+type decideArgs struct {
+	From string `json:"from"`
+}
+
+type decideResult struct {
+	Page string `json:"page"`
+}
+
+func (a *app) decideCommand(ctx context.Context, cmd pluginsdk.CommandRun, args decideArgs) (any, error) {
+	if cmd.Agent || cmd.Caller != "" || cmd.Via != "" && cmd.Via != coreCaller {
+		return nil, errFlowUser
+	}
+	id := asking.FlowID{Workspace: cmd.WorkspaceID, Client: flowMac}
+	if err := a.flows.Load(ctx, a.saved(), id); err != nil {
+		return nil, err
+	}
+	if !flowOnScreen(a.shownScreen(cmd.WorkspaceID)) {
+		a.flows.Start(id, args.From)
+		a.kick(cmd.WorkspaceID)
+	}
+	return decideResult{Page: decidePage}, nil
+}
+
+func flowUser(ev pluginsdk.UIEvent) bool {
+	return !ev.Agent && ev.Caller == "" && (ev.Via == "" || ev.Via == remotePlugin || ev.Via == coreCaller)
+}
+
+func flowOnScreen(ui contract.UIScreen) bool {
+	return slices.Contains(ui.ViewLocals(sectionID), pageLocal+decidePage)
+}
+
+func flowKept(ui contract.UIScreen) bool {
+	return flowOnScreen(ui) || slices.Contains(ui.ViewLocalsBehind(sectionID), pageLocal+decidePage)
+}
+
+func flowHash(key string) string {
+	h := fnv.New64a()
+	h.Write([]byte(key))
+	return strconv.FormatUint(h.Sum64(), 36)
+}
+
+func flowNode(key string) string {
+	return decideLead + flowHash(key)
+}
+
+func (a *app) flowRow(workspace string) string {
+	id := asking.FlowID{Workspace: workspace, Client: flowMac}
+	if !a.flows.Pass(id).Open {
+		return ""
+	}
+	_, st, _ := a.flowNow(id)
+	return st.treeRow()
+}
+
+func (a *app) flowNeedsMoved(workspace string) {
+	for _, ws := range a.flows.OpenElsewhere(workspace) {
+		a.workspaceState(ws).kick()
+	}
+}
+
+func (a *app) flowNow(id asking.FlowID) (asking.Pass, flowStep, flowLists) {
+	for {
+		turn, current := a.flows.Turn(id)
+		infos := a.infos(id.Workspace)
+		l := flowLists{infos: infos, steps: flowSteps(infos, current), items: openSteps(infos)}
+		if p, fresh := a.flows.Settle(id, turn, stepKeys(l.steps), stepKeys(l.items)); fresh {
+			return p, l.step(p), l
+		}
+	}
+}
+
+func stepKeys(steps []flowStep) []string {
+	keys := make([]string, 0, len(steps))
+	for _, st := range steps {
+		keys = append(keys, st.Key)
+	}
+	return keys
+}
+
+func (l flowLists) step(p asking.Pass) flowStep {
+	list := l.steps
+	if p.Items {
+		list = l.items
+	}
+	i := slices.IndexFunc(list, func(st flowStep) bool { return st.Key == p.Current })
+	if i < 0 {
+		return flowStep{}
+	}
+	return list[i]
+}
+
+type flowOutcome struct {
+	Done  string
+	Later bool
+	Stay  bool
+}
+
+func (out flowOutcome) result(err error) asking.Result {
+	switch {
+	case err == nil:
+		return asking.Result{Done: out.Done, Later: out.Later, Stay: out.Stay}
+	case flowElsewhere(err):
+		return asking.Result{Elsewhere: true}
+	}
+	return asking.Result{Err: flowReason(err)}
+}
+
+func flowReason(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "no reply in 10 s, so it is not clear if your answer arrived."
+	}
+	text := strings.TrimSpace(err.Error())
+	if text == "" {
+		return "Clubmate did not say why."
+	}
+	return strings.TrimSuffix(text, ".") + "."
+}

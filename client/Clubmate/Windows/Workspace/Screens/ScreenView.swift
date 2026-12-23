@@ -61,6 +61,7 @@ struct ScreenView: View {
             switch action {
             case SDUIClientAction.hideSplit: store.hideAside()
             case SDUIClientAction.hideChat: store.hideChat()
+            case SDUIClientAction.closeDecision: store.leaveDecisions()
             default: return outer?(action) ?? false
             }
             return true

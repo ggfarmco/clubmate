@@ -603,6 +603,7 @@ struct AskDocPageView: View {
     let store: AgentsStore
     let session: String
     let request: String
+    var close: ((String) async throws -> Void)?
     @State private var ask = DocumentAsk()
     @State private var urgent = false
     @State private var sheetAside: AsideItem?
@@ -622,6 +623,7 @@ struct AskDocPageView: View {
     private var page: AskDocPage? { store.askPages[key] }
     private var destination: Destination { .askDoc(session: session, request: request) }
     private var pad: Bool { PadLayout.on(sizeClass) }
+    private var inFlow: Bool { close != nil }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -638,9 +640,7 @@ struct AskDocPageView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: columnAside)
-        .navigationTitle(page?.title ?? "")
-        .toolbarTitleDisplayMode(.inline)
-        .toolbar(removing: .title)
+        .modifier(AskDocTitle(title: page?.title ?? "", shown: !inFlow))
         .toolbar {
             if pad, let reject = page?.state.reject {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -662,18 +662,18 @@ struct AskDocPageView: View {
                     .accessibilityIdentifier("askdoc.reject")
                 }
             }
-            if page != nil, !chip {
+            if page != nil, !chip, !inFlow {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Find", systemImage: "magnifyingglass") { find.show() }
                 }
             }
-            if let state = page?.state, chip || state.nextAside != nil || !state.menuItems.isEmpty || state.change != nil {
+            if let state = page?.state, chip || inFlow || state.nextAside != nil || !state.menuItems.isEmpty || state.change != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("More", systemImage: "ellipsis") {
                         ForEach(state.firstMenuItems, id: \.op) { item in
                             Button(item.label, systemImage: "xmark.circle") { ask.menu(item.op) }
                         }
-                        if chip {
+                        if chip || inFlow {
                             Button("Find in Page", systemImage: "magnifyingglass") { find.show() }
                         }
                         if let aside = state.nextAside {
@@ -694,6 +694,7 @@ struct AskDocPageView: View {
         .background {
             Button("Back to the Session") { navigation.pop() }
                 .keyboardShortcut("q", modifiers: .option)
+                .disabled(inFlow)
                 .opacity(0)
                 .accessibilityHidden(true)
         }
@@ -793,7 +794,7 @@ struct AskDocPageView: View {
                             }
                     }
                     if !navigation.typing, let footer = page.state.footer {
-                        AskAnswerBar(footer: footer, urgent: urgent, wide: pad, busy: inFlight > 0, next: next, send: send, skip: { post(AskEvent.json(["op": "skipRest"])) }, nextSession: openNext, back: { navigation.pop() }, change: page.state.change, cancel: cancelChange)
+                        AskAnswerBar(footer: footer, urgent: urgent, wide: pad, busy: inFlight > 0, next: next, send: send, skip: { post(AskEvent.json(["op": "skipRest"])) }, nextSession: openNext, back: { if !inFlow { navigation.pop() } }, change: page.state.change, cancel: cancelChange)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
@@ -829,7 +830,7 @@ struct AskDocPageView: View {
     }
 
     private func openNext() {
-        guard let id = page?.state.footer?.sent?.next?.session else { return }
+        guard !inFlow, let id = page?.state.footer?.sent?.next?.session else { return }
         navigation.openSession(id)
     }
 
@@ -841,7 +842,7 @@ struct AskDocPageView: View {
         case "openFile":
             break
         case "back":
-            navigation.pop()
+            if !inFlow { navigation.pop() }
         case "next":
             openNext()
         case "asideOpen":
@@ -865,9 +866,15 @@ struct AskDocPageView: View {
         ask.post(json) {
             defer { inFlight -= 1 }
             do {
-                try await store.askEvent(key, json)
-                leaveAfter(AskEvent.op(json))
+                if let close, DecisionAskDoc.closes(AskEvent.op(json)) {
+                    try await close(json)
+                } else {
+                    try await store.askEvent(key, json)
+                    leaveAfter(AskEvent.op(json))
+                }
                 return true
+            } catch is CancellationError {
+                return false
             } catch {
                 failure = (error as? RemoteError)?.message ?? error.localizedDescription
                 await store.loadAskDoc(key)
@@ -878,13 +885,13 @@ struct AskDocPageView: View {
 
     private func leaveAfter(_ op: String?) {
         let held = store.askPages[key]?.state.held == true || store.transcripts[session]?.askDock?.request == request
-        guard op == "reject" || op == "cancelChange" || op == "send" && held, navigation.path.last?.destination == destination else { return }
+        guard !inFlow, op == "reject" || op == "cancelChange" || op == "send" && held, navigation.path.last?.destination == destination else { return }
         if op == "reject" { store.askFocus = session }
         navigation.pop()
     }
 
     private func show(aside id: String) {
-        if navigation.askColumnFits {
+        if navigation.askColumnFits, !inFlow {
             navigation.askAside = AskAsideSpot(doc: destination, aside: id)
         } else {
             sheetAside = AsideItem(id: id)
@@ -899,6 +906,22 @@ struct AskDocPageView: View {
             openURL(url)
         case .file, .anchor, .ignore:
             break
+        }
+    }
+}
+
+private struct AskDocTitle: ViewModifier {
+    let title: String
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        if shown {
+            content
+                .navigationTitle(title)
+                .toolbarTitleDisplayMode(.inline)
+                .toolbar(removing: .title)
+        } else {
+            content
         }
     }
 }

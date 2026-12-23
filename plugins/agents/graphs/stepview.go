@@ -104,7 +104,7 @@ func approvalCard(r *Run, n *runNeed, p *pendingInfo, home string) sdui.Node {
 	role := roleOf(r, n.Node)
 	options := []sdui.PermissionOption{{ID: optOnce, Label: "Allow once", Kind: "allow_once", Shortcut: "opt+1"}}
 	if p != nil && p.Rule != "" {
-		options = append(options, sdui.PermissionOption{ID: optAlways, Label: "Always allow…", Kind: "allow_always", Shortcut: "opt+2", Rule: p.Rule, Scope: "in the main checkout (" + p.Main + ")"})
+		options = append(options, sdui.PermissionOption{ID: optAlways, Label: "Always allow…", Kind: "allow_always", Shortcut: "opt+2", Rule: p.Rule, Scope: mainScope(p.Main)})
 	}
 	options = append(options, sdui.PermissionOption{ID: reasonRejectDecision, Label: "Reject", Kind: "reject_once", Shortcut: "opt+3"})
 	card := sdui.WithAction(sdui.PermissionCard(r.ID+"/"+actApprove, n.Node, sdui.PermissionCardProps{

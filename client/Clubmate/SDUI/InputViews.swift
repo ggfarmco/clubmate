@@ -23,6 +23,7 @@ struct ButtonNodeView: View {
     @Environment(\.keysHandle) private var keysHandle
     @Environment(\.keysFocused) private var keysFocused
     @Environment(\.tagButtonHeight) private var tagHeight
+    @Environment(\.decisionDesk) private var desk
 
     private static let stopCombo = KeyCombo("cmd+.")
 
@@ -32,12 +33,27 @@ struct ButtonNodeView: View {
         return keysFocused
     }
 
-    private var variant: String? { node.string("variant") }
+    private var variant: String? { partial == nil ? node.string("variant") : "secondary" }
     private var disabled: Bool { press.disabled }
     private var loading: String? { press.loading ?? press.saving }
     private var combo: KeyCombo? { press.combo }
 
+    private var hidden: Bool {
+        guard let field = node.string("showsWith") else { return false }
+        return form?.values[field] == nil
+    }
+
+    private var partial: String? { node.string("action") == nil ? form?.sendLabel : nil }
+    private var title: String { partial ?? node.string("label") ?? "" }
+
+    private var row: Bool { desk != nil && fullWidth }
+    private var marked: Bool { row && desk?.mark == node.id }
+
     var body: some View {
+        if !hidden { button }
+    }
+
+    private var button: some View {
         Button(action: press.click) { chrome }
             .buttonStyle(.plain)
             .disabled(disabled && loading == nil)
@@ -46,6 +62,7 @@ struct ButtonNodeView: View {
             .focused($focused)
             .onChange(of: focused) { _, now in
                 keyboardFocus = now && !Self.mouseEvents.contains(NSApp.currentEvent?.type ?? .keyDown)
+                if keyboardFocus, desk?.rows.contains(node.id ?? "") == true { desk?.mark = node.id }
             }
             .onKeyPress(keys: [.space, .return]) { _ in
                 press.click()
@@ -118,7 +135,7 @@ struct ButtonNodeView: View {
         .font(tagHeight == nil ? theme.ui : theme.uiSmall)
         .foregroundStyle(foreground)
         .padding(.horizontal, square ? 0 : iconOnly ? theme.spacing.s : tagHeight == nil ? (variant == nil ? theme : theme.withGutter()).gutter : 7)
-        .frame(width: square ? height : nil, height: height)
+        .frame(width: square ? height : nil, height: row ? height + theme.spacing.xl : height)
         .frame(maxWidth: fullWidth ? .infinity : nil)
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(fill))
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering && !disabled ? theme.hover : .clear))
@@ -130,7 +147,11 @@ struct ButtonNodeView: View {
                     .padding(-Self.ringGap)
             }
         }
+        .overlay(alignment: .leading) {
+            if marked { theme.accent.frame(width: Self.ringGap) }
+        }
         .contentShape(Rectangle())
+        .padding(.horizontal, row ? -theme.gutter : 0)
     }
 
     static let ringGap: CGFloat = 2
@@ -142,7 +163,7 @@ struct ButtonNodeView: View {
                 Image(systemName: SymbolName.resolve(icon))
             }
             if !iconOnly {
-                Text(node.string("label") ?? "")
+                Text(title)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if let detail = node.string("detail"), node.bool("pill") != true {
@@ -166,10 +187,10 @@ struct ButtonNodeView: View {
     }
 
     private var press: ButtonPress {
-        ButtonPress(node: node, dispatch: dispatch, form: form, open: openPopover, dismiss: popover?.dismiss, client: clientAction, picker: popover)
+        ButtonPress(node: node, dispatch: dispatch, form: form, open: openPopover, dismiss: popover?.dismiss, client: clientAction, picker: popover, desk: desk)
     }
 
-    private var keyLabel: String? { combo?.label ?? node.string("hint").flatMap(KeyCombo.init)?.label ?? (popover == nil ? nil : SDUIPopover.keyLabel(node)) ?? keyHint }
+    private var keyLabel: String? { desk?.rows.contains(node.id ?? "") == true && desk?.mark != nil ? (marked ? KeyCombo("return")?.label : combo?.label) : combo?.label ?? node.string("hint").flatMap(KeyCombo.init)?.label ?? (popover == nil ? nil : SDUIPopover.keyLabel(node)) ?? keyHint }
 
     private var foreground: Color {
         if loading != nil { return variant == "primary" ? theme.onAccent : theme.text2 }
@@ -184,6 +205,7 @@ struct ButtonNodeView: View {
 
     private var fill: Color {
         switch variant {
+        case _ where marked: theme.selected
         case "primary": disabled && loading == nil ? theme.selectedIdle : theme.accent
         case "secondary": theme.surface2
         case "danger" where confirms: disabled ? theme.selectedIdle : theme.danger
@@ -221,6 +243,7 @@ struct ButtonPress {
     var dismiss: (() -> Void)?
     var client: ClientAction?
     var picker: SDUIPopover?
+    var desk: DecisionDesk?
 
     var combos: [KeyCombo] {
         ShortcutOverrides.shared.combos(node.string("shortcut"), slot: dispatch.slot) + ShortcutOverrides.shared.combos(node.string("altShortcut"), slot: dispatch.slot)
@@ -233,14 +256,14 @@ struct ButtonPress {
 
     func handle(_ event: NSEvent) -> Bool {
         let yields = node.bool("yieldsToText") == true
-        guard combos.contains(where: { $0.fires(on: event, overUndo: yields) }) else { return false }
+        guard let combo = combos.first(where: { $0.fires(on: event, overUndo: yields) }), desk?.leavesToSidebar(combo) != true else { return false }
         if yields, let text = event.window?.firstResponder as? NSText, !text.string.isEmpty { return false }
         click()
         return true
     }
 
     func click() {
-        guard !disabled else { return }
+        guard !disabled, desk?.takes != false else { return }
         guard let message = node.confirmation() else { return perform() }
         Task {
             if await Confirmation.ask(message, detail: node.confirmMessage() ?? "", action: node.confirmActionTitle()) { perform() }
@@ -259,7 +282,12 @@ struct ButtonPress {
         if node.string("cursorOf") != nil, let picker { return dispatch(node, .named(node.string("action") ?? node.id ?? "", picker.cursorValue)) }
         guard let form else { return dispatch(node, .click) }
         if node.string("action") == nil { return form.submit() }
-        dispatch(node, node.bool("withForm") == true ? .submit(.object(form.values)) : .click)
+        guard node.bool("withForm") == true else { return dispatch(node, .click) }
+        dispatch(node, .submit(.object(form.values))) { ok in
+            guard ok, !form.autosave else { return }
+            form.sent()
+            form.answered()
+        }
     }
 }
 
@@ -487,6 +515,7 @@ struct TextFieldNodeView: View {
     @Environment(\.filePicker) private var filePicker
     @Environment(\.keysRefocus) private var keysRefocus
     @Environment(\.treeHold) private var treeHold
+    @Environment(\.decisionDesk) private var desk
 
     private static let liveDelay: Duration = .milliseconds(250)
 
@@ -516,6 +545,7 @@ struct TextFieldNodeView: View {
                     focused = true
                 }
             }
+            .modifier(DecisionField(id: node.id ?? "", focused: $focused))
             .textFieldStyle(.plain)
             .font(node.bool("mono") == true ? theme.ui.monospaced() : theme.ui)
             .foregroundStyle(theme.foreground)
@@ -628,12 +658,18 @@ struct TextFieldNodeView: View {
 
     private func submit() {
         pending?.cancel()
+        if desk != nil, lines != nil { return addLine() }
         guard let form, node.string("action") == nil else {
             dispatch(node, .submit(.string(text)))
             if secure { sync(nil) }
             return
         }
         form.submit()
+    }
+
+    private func addLine() {
+        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isFieldEditor else { return }
+        editor.insertNewlineIgnoringFieldEditor(nil)
     }
 
     private func pickFile() {
@@ -1099,5 +1135,23 @@ private struct WrappingHintLayout: Layout {
         for subview in subviews {
             subview.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
         }
+    }
+}
+
+struct DecisionField: ViewModifier {
+    let id: String
+    var focused: FocusState<Bool>.Binding
+
+    @Environment(\.decisionDesk) private var desk
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: focused.wrappedValue) { _, now in desk?.typing(id, now) }
+            .onDisappear { desk?.typing(id, false) }
+            .background(Color.clear.onChange(of: desk?.field, initial: true) { _, field in
+                guard field == id else { return }
+                desk?.field = nil
+                focused.wrappedValue = true
+            })
     }
 }

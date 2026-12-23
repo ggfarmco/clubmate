@@ -39,7 +39,10 @@ func (a *app) homeTree(ws string) sdui.Node {
 		{ID: pageIdea, Label: "New card or idea…", Icon: "plus", Activity: pageActivity(pageIdea)},
 		{ID: pageNeeds, Label: "Needs you · all boards", Detail: countText(len(needs)), Icon: "tray", Tone: needsTone(len(needs)), Activity: pageActivity(pageNeeds)},
 	}
-	items = append(items, a.needRows(ws, needs)...)
+	for _, row := range a.needRows(ws, needs) {
+		row.HiddenOn = pageActivity(pageNeeds)
+		items = append(items, row)
+	}
 	items = append(items, a.blockedRows(ws)...)
 	items = append(items, a.awayRow(ws))
 	items = append(items, sdui.Item{ID: pageMine, Label: "My ideas", Detail: countText(len(a.myIdeas(ws))), Icon: "lightbulb", Activity: pageActivity(pageMine)})

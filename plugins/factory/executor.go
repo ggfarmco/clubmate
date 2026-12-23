@@ -164,4 +164,7 @@ type Need struct {
 	Card  CardRef
 
 	Request string
+	Kind    string
+	Waits   string
+	Wait    string
 }

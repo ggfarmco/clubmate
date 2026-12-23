@@ -28,6 +28,10 @@ struct AgentsPlugin: CompanionPluginUI {
             guard context.connection.state != .unauthorized, let store = Self.store(context) else { return makeEmptyDetail(context: context) }
             return AnyView(AskDocPageView(context: context, store: store, session: session, request: request).id(destination))
         }
+        if destination == .decide {
+            guard context.connection.state != .unauthorized, let store = Self.store(context), let workspace = context.shownWorkspace else { return makeEmptyDetail(context: context) }
+            return AnyView(DecisionScreen(context: context, store: store, workspace: workspace.id).id(workspace.id))
+        }
         let selection: String
         var item: String?
         switch destination {
@@ -233,7 +237,7 @@ struct SessionListView: View {
     }
 
     private var picked: String? {
-        wide ? context.navigation.selected(.agents) : nil
+        wide ? context.navigation.listed(.agents) : nil
     }
 
     private var found: some View {

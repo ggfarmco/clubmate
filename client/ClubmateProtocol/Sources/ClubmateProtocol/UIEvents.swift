@@ -65,6 +65,7 @@ public enum UIForm {
                 if fieldTypes.contains(child.type), let id = child.id { ids.insert(id) }
                 if child.type == "choice", let other = child.choiceOther() { ids.insert(other.id) }
                 if child.type == "header", let field = child.string("field"), !field.isEmpty { ids.insert(field) }
+                if child.type == "decision", let gone = DecisionGone(child.props["gone"]) { ids.formUnion(gone.fields) }
                 visit(child.children)
             }
         }
@@ -82,6 +83,27 @@ public enum UIForm {
         }
         visit(form.children)
         return ids
+    }
+
+    public static func otherIDs(in form: SDUINode) -> [String: String] {
+        var ids: [String: String] = [:]
+        func visit(_ children: [SDUINode]) {
+            for child in children where child.type != "form" {
+                if child.type == "choice", let id = child.id, let other = child.choiceOther() { ids[id] = other.id }
+                visit(child.children)
+            }
+        }
+        visit(form.children)
+        return ids
+    }
+
+    public static func holds(_ value: JSONValue?) -> Bool {
+        switch value {
+        case nil, .null?: false
+        case .string(let text)?: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .array(let items)?: !items.isEmpty
+        default: true
+        }
     }
 
     public static func collect(_ values: [String: JSONValue], in form: SDUINode) -> JSONValue {

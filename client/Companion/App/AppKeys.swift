@@ -53,6 +53,10 @@ struct AppCommands: Commands {
                 .keyboardShortcut("i", modifiers: [.command, .shift])
                 .disabled(!state.hasComputer)
             Divider()
+            if state.canDecide {
+                Button("Answer What Needs You") { navigation.openDecide() }
+                    .keyboardShortcut("j", modifiers: [.option, .command])
+            }
             Button("Next Session") { jump { SessionJumps.step(SessionJumps.shown($0.shownSections).map(\.id), from: navigation.selected(.agents), by: 1) } }
                 .keyboardShortcut(.downArrow, modifiers: [.control, .command])
                 .disabled(!state.hasComputer)
@@ -121,6 +125,11 @@ extension AppNavigation {
     func agentsStore(_ model: CompanionModel) -> AgentsStore? {
         guard let computer, let connection = model.connection(computer), let workspace = workspace(for: connection) else { return nil }
         return model.agents(computer: computer, workspace: workspace.id, settled: false)
+    }
+
+    func canDecide(_ model: CompanionModel) -> Bool {
+        guard let key = workspaceKey, let connection = model.connection(key.computer), connection.supportsUI else { return false }
+        return connection.workspaceUI(key.workspace).offersDecide
     }
 
     func stepOut() {

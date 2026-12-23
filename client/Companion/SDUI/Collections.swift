@@ -455,6 +455,7 @@ struct KeysNode: View {
     let node: SDUINode
     let context: SDUIContext
     @State private var typing = false
+    @Environment(DecisionDesk.self) private var desk: DecisionDesk?
 
     private var keys: Set<Character> {
         Set((node.props["keys"]?.arrayValue ?? []).compactMap { $0.stringValue?.first })
@@ -463,8 +464,9 @@ struct KeysNode: View {
     var body: some View {
         SDUIChildren(node: node, context: context)
             .environment(\.sduiKeysTyping, $typing)
+            .environment(\.sduiKeys, node)
             .onKeyPress(characters: CharacterSet(charactersIn: String(keys)), phases: .down) { press in
-                guard !typing, let action = node.string("action"), press.characters.first.map(keys.contains) == true else { return .ignored }
+                guard !typing, desk == nil, let action = node.string("action"), press.characters.first.map(keys.contains) == true else { return .ignored }
                 context.run { await $0.fire(node, .named(action, .null)) }
                 return .handled
             }

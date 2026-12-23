@@ -40,6 +40,7 @@ type Item struct {
 	Faint    bool        `json:"faint,omitempty"`
 	Footer   string      `json:"footer,omitempty"`
 	Activity string      `json:"activity,omitempty"`
+	HiddenOn string      `json:"hiddenOn,omitempty"`
 	Dot      string      `json:"dot,omitempty"`
 	Lead     string      `json:"lead,omitempty"`
 	Excerpt  string      `json:"excerpt,omitempty"`
@@ -1148,6 +1149,7 @@ type ChoiceProps struct {
 	Number      int
 	Open        bool
 	Pinned      bool
+	Change      string
 	Options     []ChoiceOption
 	Other       *ChoiceOther
 }
@@ -1162,6 +1164,7 @@ func Choice(id string, p ChoiceProps) Node {
 	withOptional(props, "cursor", p.Cursor)
 	withOptional(props, "openAction", p.OpenAction)
 	withOptional(props, "asideAction", p.AsideAction)
+	withOptional(props, "change", p.Change)
 	if p.Number > 0 {
 		props["number"] = p.Number
 	}
@@ -1179,6 +1182,90 @@ func Choice(id string, p ChoiceProps) Node {
 
 func Form(id string, children ...Node) Node {
 	return Node{Type: "form", ID: id, Children: children}
+}
+
+type FormCounter struct {
+	Fields []string `json:"fields"`
+	Send   string   `json:"send,omitempty"`
+	Picked string   `json:"picked,omitempty"`
+}
+
+func WithCounter(form Node, c FormCounter) Node {
+	return withProp(form, "counter", c)
+}
+
+func WithShowsWith(button Node, field string) Node {
+	return withProp(button, "showsWith", field)
+}
+
+type DecisionLink struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Action string `json:"action"`
+	Key    string `json:"key,omitempty"`
+}
+
+type DecisionGone struct {
+	ID     string   `json:"id"`
+	Action string   `json:"action"`
+	After  int      `json:"after"`
+	Fields []string `json:"fields,omitempty"`
+}
+
+type DecisionProps struct {
+	Key     string
+	Title   string
+	Count   string
+	Back    string
+	Typing  bool
+	Enter   string
+	Cancel  *DecisionLink
+	Later   *DecisionLink
+	Open    *DecisionLink
+	Icon    string
+	Tone    string
+	Place   string
+	Crumb   string
+	Heading string
+	Notice  string
+	Error   string
+	Fill    bool
+	Gone    *DecisionGone
+	Row     string
+	AskDoc  *DecisionAskDoc
+}
+
+type DecisionAskDoc struct {
+	ID      string `json:"id"`
+	Session string `json:"session"`
+	Request string `json:"request"`
+}
+
+func Decision(id string, p DecisionProps, body, actions, foot Node) Node {
+	props := map[string]any{"key": p.Key, "title": p.Title}
+	for name, value := range map[string]string{
+		"count": p.Count, "back": p.Back, "enter": p.Enter, "icon": p.Icon, "tone": p.Tone, "place": p.Place,
+		"crumb": p.Crumb, "heading": p.Heading, "notice": p.Notice, "error": p.Error, "row": p.Row,
+	} {
+		withOptional(props, name, value)
+	}
+	for name, link := range map[string]*DecisionLink{"cancel": p.Cancel, "later": p.Later, "open": p.Open} {
+		if link != nil {
+			props[name] = *link
+		}
+	}
+	for name, on := range map[string]bool{"typing": p.Typing, "fill": p.Fill} {
+		if on {
+			props[name] = true
+		}
+	}
+	if p.Gone != nil {
+		props["gone"] = *p.Gone
+	}
+	if p.AskDoc != nil {
+		props["askDoc"] = *p.AskDoc
+	}
+	return Node{Type: "decision", ID: id, Props: props, Children: []Node{body, actions, foot}}
 }
 
 func Keys(id string, keys []string, child Node) Node {
@@ -1628,16 +1715,16 @@ func WithCountdown(n Node, until time.Time, total time.Duration) Node {
 	return withProp(n, "countdown", map[string]any{"until": until.UnixMilli(), "total": total.Milliseconds()})
 }
 
-func WithDetail(n Node, detail string) Node {
-	return withProp(n, "detail", detail)
-}
-
 func WithPill(n Node, detail, tone string) Node {
 	n = withProp(n, "pill", true)
 	if detail == "" {
 		return n
 	}
 	return withProp(withProp(n, "detail", detail), "detailTone", tone)
+}
+
+func WithDetail(n Node, detail string) Node {
+	return withProp(n, "detail", detail)
 }
 
 func WithHints(n Node, hints string) Node {

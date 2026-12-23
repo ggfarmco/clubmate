@@ -42,6 +42,7 @@ var (
 
 type gateAnswerArgs struct {
 	Card    string `json:"card"`
+	Request string `json:"request,omitempty"`
 	Verdict string `json:"verdict"`
 	Step    string `json:"step"`
 	Notes   string `json:"notes"`
@@ -127,7 +128,7 @@ func (a *app) advanceWith(ctx context.Context, ws, cardID, to string, by Address
 }
 
 func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args gateAnswerArgs) (any, error) {
-	if !isUser(cmd) {
+	if !isRelayedUser(cmd, args.Request) {
 		return nil, errUserOnlyAnswer
 	}
 	if err := checkAnswer(args.Verdict, args.Step, args.Notes, []string{verdictApprove, verdictRevise, verdictSendBack, answerAsk}); err != nil {
@@ -135,6 +136,9 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	}
 	ws := cmd.WorkspaceID
 	pick := func(c Card) (Request, error) {
+		if args.Request != "" {
+			return a.gateByID(ws, c, args.Request)
+		}
 		if r, ok := a.openGateOf(ws, c); ok {
 			return r, nil
 		}
@@ -365,6 +369,21 @@ func (a *app) dropGates(ws string, c Card, put func(Request) Request, now time.T
 func (a *app) waitingGate(ws string, c Card) (Request, bool) {
 	r, ok := a.openGateOf(ws, c)
 	return r, ok && !r.GivenBack && r.Step == c.Step
+}
+
+func (a *app) gateByID(ws string, c Card, id string) (Request, error) {
+	r, ok := a.store.request(ws, id)
+	switch {
+	case !ok:
+		return Request{}, errRequestNotFound
+	case r.Card != c.ID || r.Kind != requestGate:
+		return Request{}, errNoOpenGate
+	case r.Verdict != nil:
+		return Request{}, errRequestDecided
+	case !r.GivenBack && r.Step != c.Step:
+		return Request{}, errNoOpenGate
+	}
+	return r, nil
 }
 
 func (a *app) openGateOf(ws string, c Card) (Request, bool) {

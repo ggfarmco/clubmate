@@ -160,7 +160,7 @@ func (a *app) stepDocs(ctx context.Context, ws string, c Card, step string) []sh
 		out = append(out, d)
 	}
 	entries := slices.DeleteFunc(slices.Clone(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))), func(e Entry) bool {
-		return e.Kind == entryPost && isHuman(e.By)
+		return e.Kind == entryPost && !fromTeam(e.By)
 	})
 	if note, ok := stepNoteOf(entries, step); ok {
 		from := cmp.Or(note.From, step)

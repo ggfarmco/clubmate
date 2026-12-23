@@ -1,12 +1,15 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"time"
+
+	"clubmate/pkg/id"
 )
 
 const (
@@ -38,6 +41,7 @@ func (s *store) log(ws, card string) []spell {
 }
 
 func (s *store) putCardLocked(ctx context.Context, ws string, c Card, at time.Time, puts []Request) error {
+	c.CapID = capIDOf(c)
 	c.Stopped = s.stoppedAt(ws, c, at)
 	log := nextLog(s.log(ws, c.ID), c, s.requestsWith(ws, c.ID, puts), at)
 	if err := s.h.StorageSet(ctx, cardKey(ws, c.ID), storedCard{Card: c, Log: log}); err != nil {
@@ -48,6 +52,13 @@ func (s *store) putCardLocked(ctx context.Context, ws string, c Card, at time.Ti
 	s.state[ws].cards[c.ID] = c.clone()
 	s.state[ws].logs[c.ID] = log
 	return nil
+}
+
+func capIDOf(c Card) string {
+	if c.State != stateCapReached {
+		return ""
+	}
+	return cmp.Or(c.CapID, id.New("fcap"))
 }
 
 func (s *store) stoppedAt(ws string, c Card, at time.Time) time.Time {

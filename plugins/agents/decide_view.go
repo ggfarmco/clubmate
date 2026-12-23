@@ -1,0 +1,1198 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"clubmate/pkg/contract"
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
+	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/askdoc"
+	"clubmate/plugins/agents/internal/asking"
+	"clubmate/plugins/internal/agentsapi"
+)
+
+const (
+	actFlowAnswer = "flowAnswer"
+	actFlowPick   = "flowPick"
+	actFlowOption = "flowOption"
+	actFlowReject = "flowReject"
+	actFlowLater  = "flowLater"
+	actFlowOpen   = "flowOpen"
+	actFlowNext   = "flowNext"
+	actFlowForm   = "flowForm"
+	actFlowDoc    = "flowDoc"
+	actFlowReview = "flowReview"
+	actFlowRead   = "flowRead"
+	actFlowAgain  = "flowAgain"
+	actFlowItems  = "flowItems"
+	actFlowOther  = "flowOther"
+
+	flowPageNode   = "/page"
+	flowLaterNode  = "/later"
+	flowOpenNode   = "/open"
+	flowNextNode   = "/next"
+	flowCopyNode   = "/copy"
+	flowReviewNode = "/review"
+	flowReadNode   = "/read"
+	flowFormNode   = "/form/"
+	flowOptionNode = "/option/"
+	flowDocNode    = "/doc/"
+	flowTipPart    = "/tip/"
+	flowTextNode   = "/text"
+	flowStepsNode  = "/steps"
+	flowReposNode  = "/repos"
+	flowOtherNode  = decideLead + "other/"
+
+	flowTitle      = "Needs you"
+	flowItemsTitle = "Open items"
+	flowBackWord   = "Back"
+	flowCancelKey  = "esc"
+	flowLaterKey   = "cmd+opt+l"
+	flowOpenKey    = "cmd+opt+o"
+	flowSendKey    = "cmd+return"
+	flowAskKey     = "opt+return"
+	flowNextKey    = "return"
+	flowPlaceGap   = " · "
+
+	flowShortText  = 120
+	flowFormGap    = 12
+	flowButtonGap  = 8
+	flowNoteLines  = 6
+	flowGoneAfter  = 2
+	flowCommitsMax = 6
+	flowOthersMax  = 2
+
+	flowFormAsk  = "ask"
+	flowFormBack = "back"
+	flowGonePart = "gone"
+
+	flowIconAsk     = "questionmark.bubble"
+	flowIconAllow   = "exclamationmark.circle"
+	flowIconGate    = "checkmark.seal"
+	flowIconCap     = "exclamationmark.triangle"
+	flowIconLand    = "arrow.down.to.line"
+	flowIconRepo    = "folder.badge.plus"
+	flowIconBrowser = "globe"
+	flowIconItems   = "list.bullet"
+	flowIconOther   = "person.crop.circle"
+	flowIconDone    = "checkmark"
+	flowIconLater   = "clock"
+	flowIconReview  = "arrow.triangle.branch"
+	flowIconSpace   = "folder"
+
+	flowChangeWord = "change"
+	flowReviewWord = "Review changes"
+	flowOnMac      = "on your Mac"
+
+	flowNotSent     = "Not sent: %s"
+	flowTextKept    = " Your text is still here."
+	flowElsewhereIs = "Answered elsewhere: %s"
+	flowElsewhereNo = "Answered elsewhere"
+	flowClosedWord  = "This request is closed"
+
+	flowTrustQuestion = "%s changed: trust the new version?"
+	flowBrowserText   = "The agent waits in its browser window. Take over, do this step there, then click Done."
+	flowBrowserPhone  = "This step is on your Mac. The agent waits there in its browser window."
+	flowOnlyMac       = "This step is on your Mac."
+	flowBrowserLeft   = "%s left, then the agent goes on without you"
+
+	flowAlwaysTitle = "Always allow this command?"
+	flowAlwaysText  = "%s\n\nMatching commands will run without asking %s, until you remove the rule from the allow list."
+	flowAlwaysPlain = "Always allow?"
+)
+
+type flowView struct {
+	app    *app
+	id     asking.FlowID
+	ws     pluginsdk.Workspace
+	infos  []sessionInfo
+	pass   asking.Pass
+	step   flowStep
+	lead   string
+	now    time.Time
+	others []otherSpace
+
+	head    sdui.DecisionProps
+	place   []string
+	opens   string
+	body    []sdui.Node
+	actions []sdui.Node
+	submit  string
+	needs   []string
+	typed   []string
+	counter *sdui.FormCounter
+	typing  bool
+	still   bool
+	wrap    func(sdui.Node) sdui.Node
+}
+
+func (a *app) flowPage(ctx context.Context, ws pluginsdk.Workspace, client string) (sdui.Node, bool) {
+	id := asking.FlowID{Workspace: ws.ID, Client: client}
+	if err := a.flows.Load(ctx, a.saved(), id); err != nil {
+		return sdui.Empty(err.Error()), true
+	}
+	p, st, l := a.flowNow(id)
+	a.flows.KeepReads(ws.ID)
+	a.workspaceState(ws.ID).tick.arm()
+	v := &flowView{app: a, id: id, ws: ws, infos: l.infos, pass: p, step: st, lead: flowNode(p.Page()), now: time.Now(), others: a.flowOthers(ws.ID)}
+	v.head = sdui.DecisionProps{Key: flowHash(p.Page()), Title: flowTitle, Back: cmp.Or(p.From, flowBackWord), Tone: toneWarning}
+	switch {
+	case p.Current == "":
+		v.rest(l.steps, l.items)
+	case p.Gone:
+		v.count(l.steps, l.items)
+		v.gone()
+	case st.Key == "":
+		return sdui.Node{}, false
+	default:
+		v.count(l.steps, l.items)
+		v.fill(ctx)
+		v.remember()
+	}
+	return v.node(), true
+}
+
+func (v *flowView) count(steps, items []flowStep) {
+	if v.pass.Items {
+		v.head.Title, v.head.Count = flowItemsTitle, counted(len(items), "session")+" left"
+		return
+	}
+	if len(steps) > 0 {
+		v.head.Count = counted(len(steps), "request") + " left"
+	}
+}
+
+func (v *flowView) fill(ctx context.Context) {
+	st := v.step
+	if st.Entry != nil {
+		v.cardPlace(*st.Entry)
+	}
+	switch st.Kind {
+	case flowPermission:
+		v.permission()
+	case flowQuestion:
+		v.question()
+	case flowAskDoc:
+		v.askDoc(ctx)
+	case flowConnect:
+		v.connect()
+	case flowLand:
+		v.land()
+	case flowText:
+		v.textQuestion()
+	case flowBrowser:
+		v.browser()
+	case flowRun:
+		v.run()
+	case flowTrust:
+		v.trust(ctx)
+	case flowGate, flowCap:
+		v.gate()
+	case flowOpenItems:
+		v.openItems()
+	default:
+		v.elsewhereOnly()
+	}
+	if st.Session != "" && st.Entry == nil {
+		v.sessionPlace(ctx)
+	}
+	v.head.Later = &sdui.DecisionLink{ID: v.lead + flowLaterNode, Label: "Later", Action: actFlowLater, Key: flowLaterKey}
+	if v.id.Client != flowPhone || st.Entry == nil || st.Entry.Settings == "" {
+		v.head.Open = &sdui.DecisionLink{ID: v.lead + flowOpenNode, Label: v.openWord(), Action: actFlowOpen, Key: flowOpenKey}
+	}
+	if v.pass.Err != "" {
+		v.head.Error = fmt.Sprintf(flowNotSent, v.pass.Err)
+		if v.typing || len(v.needs) > 0 {
+			v.head.Error += flowTextKept
+		}
+	}
+}
+
+func (v *flowView) remember() {
+	st := v.step
+	shown := asking.Shown{Kind: st.Kind, Session: st.Session, Request: st.Request, Icon: v.head.Icon, Place: strings.Join(v.place, flowPlaceGap), Crumb: cmp.Or(v.head.Crumb, v.head.Heading), Opens: v.opens, Fields: v.textFields()}
+	if st.Entry != nil {
+		shown.Card = st.Entry.ID
+	}
+	v.app.flows.Remember(v.id, st.Key, shown)
+}
+
+func (v *flowView) textFields() []string {
+	if v.step.Kind == flowQuestion {
+		return v.typed
+	}
+	return []string{v.lead + flowTextNode}
+}
+
+func (v *flowView) cardPlace(e needEntry) {
+	v.head.Crumb, v.opens = e.Title, opensOf(e)
+	v.place = nonEmpty(e.Label)
+	if e.Card != nil {
+		v.place = nonEmpty(cmp.Or(e.Card.BoardTitle, e.Label), cmp.Or(e.Card.Role, e.Card.StepTitle))
+	}
+}
+
+func opensOf(e needEntry) string {
+	if e.Card == nil && e.Settings == "" {
+		return flowJoin
+	}
+	return flowCard
+}
+
+func (v *flowView) sessionPlace(ctx context.Context) {
+	s := v.app.session(v.step.Session)
+	if s == nil {
+		return
+	}
+	rec := s.snapshot()
+	title := cmp.Or(texts.FirstLine(rec.Title), "New session")
+	v.place = nonEmpty(v.app.branchOf(ctx, rec))
+	if v.step.Kind == flowOpenItems {
+		v.head.Heading = title
+		return
+	}
+	v.head.Crumb = title
+}
+
+func (v *flowView) openWord() string {
+	switch {
+	case v.step.Entry != nil && v.step.Entry.Settings != "":
+		return "Open settings"
+	case v.step.Kind == flowRun:
+		return "Open run"
+	case v.step.Kind == flowTrust:
+		return "Open gate"
+	case v.opensCard():
+		return "Open " + opensOf(*v.step.Entry)
+	}
+	return "Open session"
+}
+
+func (v *flowView) opensCard() bool {
+	return v.step.Entry != nil && (v.step.Session == "" || !slices.Contains([]string{flowPermission, flowAskDoc}, v.step.Kind))
+}
+
+func (v *flowView) node() sdui.Node {
+	h := v.head
+	h.Typing = v.typing
+	if v.id.Client == flowPhone && v.step.Key != "" {
+		h.Row = v.step.Row.ID
+	}
+	place := v.place
+	if v.step.Kind == flowOpenItems && !v.pass.Gone {
+		if !v.step.Since.IsZero() {
+			place = append(place, dayTime(v.step.Since, v.now))
+		}
+		place = append(place, "no agent waits")
+	} else if !v.still && !v.step.Since.IsZero() {
+		place = append(place, waitWords(v.now.Sub(v.step.Since)))
+	}
+	h.Place = strings.Join(nonEmpty(place...), flowPlaceGap)
+	n := sdui.Form(v.lead, sdui.Decision(v.lead+flowPageNode, h, sdui.VStack(v.body...), sdui.HStack(v.actions...), v.foot()))
+	if v.submit != "" {
+		n = sdui.WithAction(n, v.submit)
+	}
+	if len(v.needs) > 0 {
+		n = sdui.WithNeedsAny(n, v.needs)
+	}
+	if v.counter != nil {
+		n = sdui.WithCounter(n, *v.counter)
+		if v.counter.Send != "" {
+			n = sdui.WithAccordion(n)
+		}
+	}
+	if v.wrap != nil {
+		n = v.wrap(n)
+	}
+	return n
+}
+
+func (v *flowView) foot() sdui.Node {
+	var row []sdui.Node
+	if v.pass.Last != "" && v.pass.Current != "" && !v.pass.Gone {
+		row = append(row, sdui.Icon(flowIconDone), sdui.WithLines(sdui.MutedText(v.pass.Last), 1))
+	}
+	row = append(row, sdui.Spacer())
+	if v.pass.Current != "" || len(v.pass.Later) > 0 {
+		for _, o := range v.others[:min(len(v.others), flowOthersMax)] {
+			row = append(row, otherLink(o, fmt.Sprintf("%d waiting in %s", o.Waits, o.Name)))
+		}
+	}
+	return sdui.HStack(row...)
+}
+
+func otherLink(o otherSpace, label string) sdui.Node {
+	return sdui.WithVariant(sdui.WithAction(sdui.Button(flowOtherNode+o.Workspace, label, ""), actFlowOther), sdui.VariantGhost)
+}
+
+func (v *flowView) rest(steps, items []flowStep) {
+	v.still = true
+	v.head.Tone = ""
+	if n := len(v.pass.Later); n > 0 {
+		v.head.Icon, v.head.Heading = flowIconLater, "You put off "+counted(n, "request")
+		if v.pass.Items {
+			v.head.Heading = "You put off " + counted(n, "session")
+		}
+		v.body = []sdui.Node{sdui.Text(plural(n, "It still waits for you.", "They still wait for you."))}
+		v.actions = []sdui.Node{v.enter(v.button("/again", plural(n, "Review it now", "Review them now"), actFlowAgain, "", sdui.VariantPrimary))}
+		return
+	}
+	v.head.Icon, v.head.Heading = flowIconDone, "Nothing waits for you in "+v.ws.Name
+	if v.pass.Answered > 0 {
+		v.body = append(v.body, sdui.Text("You answered "+counted(v.pass.Answered, "request")+"."))
+	}
+	var rows []sdui.Node
+	if len(items) > 0 {
+		open := 0
+		for _, st := range items {
+			open += st.Row.OpenCount
+		}
+		label := counted(open, "open item") + " in " + counted(len(items), "session")
+		row := sdui.WithDetail(sdui.WithAction(sdui.Button(v.lead+"/items", label, flowIconItems), actFlowItems), "no agent waits for them")
+		rows = append(rows, sdui.WithFill(row))
+	}
+	for _, o := range v.others {
+		row := sdui.WithDetail(sdui.WithAction(sdui.Button(flowOtherNode+o.Workspace, o.Name, flowIconSpace), actFlowOther), strconv.Itoa(o.Waits)+" waiting")
+		rows = append(rows, sdui.WithFill(row))
+	}
+	if len(rows) > 0 {
+		rows[0] = v.enter(rows[0])
+	}
+	v.body = append(v.body, ruled(rows)...)
+}
+
+func (v *flowView) gone() {
+	sh := v.pass.Shown
+	v.still = true
+	v.head.Icon, v.head.Tone, v.head.Crumb, v.place, v.opens = sh.Icon, "", sh.Crumb, nonEmpty(sh.Place), sh.Opens
+	v.head.Heading = v.app.flowGoneWords(v.ws.ID, v.pass.Current, sh)
+	v.head.Gone = &sdui.DecisionGone{ID: v.lead + flowNextNode, Action: actFlowNext, After: flowGoneAfter, Fields: sh.Fields}
+	if sh.Session != "" || sh.Card != "" {
+		v.head.Open = &sdui.DecisionLink{ID: v.lead + flowOpenNode, Label: "Open " + cmp.Or(sh.Opens, "session"), Action: actFlowOpen, Key: flowOpenKey}
+	}
+	v.actions = []sdui.Node{v.enter(v.button(flowNextNode, "Next", actFlowNext, "", sdui.VariantSecondary))}
+}
+
+func (a *app) flowGoneWords(workspace, current string, sh asking.Shown) string {
+	answer := ""
+	switch sh.Kind {
+	case flowPermission, flowQuestion:
+		s := a.session(sh.Session)
+		if s == nil || s.snapshot().closed() {
+			return flowClosedWord
+		}
+		kind := entryPermission
+		if sh.Kind == flowQuestion {
+			kind = entryElicitation
+		}
+		if en, ok := s.flowEntry(kind, sh.Request); ok {
+			answer = answeredWords(s.snapshot(), en)
+		}
+	case flowGate:
+		key := asking.ReadKey{Workspace: workspace, Step: current, Part: flowGonePart}
+		value, _ := a.readFlow(key, func(ctx context.Context) (any, bool, error) {
+			d, err := a.decision(ctx, workspace, sh.Card, sh.Request)
+			return d, false, err
+		})
+		if d, ok := value.(agentsapi.Decision); ok {
+			if !d.Decided {
+				return flowClosedWord
+			}
+			answer = strings.Join(nonEmpty(d.Verdict, d.DecidedBy), flowPlaceGap)
+		}
+	}
+	if answer == "" {
+		return flowElsewhereNo
+	}
+	return fmt.Sprintf(flowElsewhereIs, answer)
+}
+
+func answeredWords(rec record, en entry) string {
+	if en.Kind == entryElicitation {
+		if en.Response == nil {
+			return ""
+		}
+		return elicitationOutcome(&en)
+	}
+	if en.Outcome == nil || en.Outcome.Outcome != acp.OutcomeSelected {
+		return ""
+	}
+	for _, o := range permissionContentOf(rec, &en, "").Options {
+		if o.ID == en.Outcome.OptionID {
+			return strings.TrimSuffix(o.Label, "…")
+		}
+	}
+	return ""
+}
+
+func (s *session) flowEntry(kind, id string) (entry, bool) {
+	defer s.lockLoaded()()
+	i, ok := s.index[key(kind, id)]
+	if !ok {
+		return entry{}, false
+	}
+	return *s.entries[i], true
+}
+
+func (v *flowView) button(node, label, action, combo, variant string) sdui.Node {
+	b := sdui.WithVariant(sdui.WithAction(sdui.Button(v.lead+node, label, ""), action), variant)
+	if combo == "" {
+		return b
+	}
+	return sdui.WithShortcut(b, combo)
+}
+
+func (v *flowView) enter(b sdui.Node) sdui.Node {
+	v.head.Enter = b.ID
+	return sdui.WithHint(b, flowNextKey)
+}
+
+func (v *flowView) send(label string) sdui.Node {
+	return sdui.WithShortcut(sdui.WithVariant(sdui.Button(v.lead+"/send", label, ""), sdui.VariantPrimary), flowSendKey)
+}
+
+func (v *flowView) row(node, label, detail, icon, action, combo string) sdui.Node {
+	b := sdui.WithFill(sdui.WithAction(sdui.Button(v.lead+node, label, icon), action))
+	if detail != "" {
+		b = sdui.WithDetail(b, detail)
+	}
+	if combo == "" {
+		return b
+	}
+	return sdui.WithShortcut(b, combo)
+}
+
+func (v *flowView) review(diff string) sdui.Node {
+	if v.id.Client != flowPhone {
+		return v.row(flowReviewNode, flowReviewWord, diff, flowIconReview, actFlowReview, "r")
+	}
+	return sdui.WithDisabled(v.row(flowReviewNode, flowReviewWord, strings.Join(nonEmpty(diff, flowOnMac), flowPlaceGap), flowIconReview, actFlowReview, ""))
+}
+
+func ruled(rows []sdui.Node) []sdui.Node {
+	if len(rows) == 0 {
+		return nil
+	}
+	out := []sdui.Node{sdui.Divider()}
+	for _, row := range rows {
+		out = append(out, row, sdui.Divider())
+	}
+	return []sdui.Node{sdui.WithGap(sdui.VStack(out...), 0)}
+}
+
+func (v *flowView) options(options []sdui.PermissionOption, confirm string) {
+	n := 0
+	for _, o := range options {
+		if o.Menu {
+			continue
+		}
+		n++
+		variant := sdui.VariantSecondary
+		switch {
+		case strings.HasPrefix(o.Kind, rejectPrefix) && v.step.Kind == flowPermission:
+			variant = sdui.VariantDanger
+		case n == 1:
+			variant = sdui.VariantPrimary
+		}
+		b := v.button(flowOptionNode+o.ID, o.Label, actFlowOption, "opt+"+strconv.Itoa(n), variant)
+		switch {
+		case o.ConfirmTitle != "":
+			b = sdui.WithConfirmMessage(b, o.ConfirmTitle, o.ConfirmText)
+		case o.Kind == "allow_always" && o.Rule != "":
+			where := cmp.Or(o.Scope, "in "+o.Workspace)
+			b = sdui.WithConfirmMessage(b, flowAlwaysTitle, fmt.Sprintf(flowAlwaysText, o.Rule, where))
+		case o.Kind == "allow_always":
+			b = sdui.WithConfirmMessage(b, flowAlwaysPlain, o.Label)
+		case strings.HasPrefix(o.Kind, rejectPrefix) && confirm != "":
+			b = sdui.WithConfirm(b, confirm)
+		}
+		v.actions = append(v.actions, b)
+	}
+}
+
+func (v *flowView) permission() {
+	s := v.app.session(v.step.Session)
+	en, ok := s.flowEntry(entryPermission, v.step.Request)
+	if !ok {
+		v.elsewhereOnly()
+		return
+	}
+	c := permissionContentOf(s.snapshot(), &en, v.ws.Name)
+	v.head.Icon, v.head.Heading = flowIconAllow, c.Title
+	switch {
+	case c.Command != "":
+		v.body = append(v.body, sdui.BlockText(c.Command))
+	case c.Title != c.Text:
+		v.body = append(v.body, sdui.Text(c.Text))
+	}
+	if c.Caption != "" {
+		v.body = append(v.body, sdui.Text(c.Caption))
+	}
+	v.options(c.Options, "")
+}
+
+func (v *flowView) question() {
+	s := v.app.session(v.step.Session)
+	en, ok := s.flowEntry(entryElicitation, v.step.Request)
+	if !ok || en.Elicitation == nil {
+		v.elsewhereOnly()
+		return
+	}
+	el := *en.Elicitation
+	v.head.Icon = flowIconAsk
+	if el.Mode == acp.ElicitationURL {
+		v.head.Heading = shortOr(el.Message, "Sign in in the browser?")
+		v.body = nonEmptyText(longOnly(el.Message), el.URL)
+		v.actions = []sdui.Node{
+			v.button(flowOptionNode+acp.ElicitationAccept, "Open in browser", actFlowOption, "opt+1", sdui.VariantPrimary),
+			v.button(flowOptionNode+acp.ElicitationDecline, "Decline", actFlowOption, "opt+2", sdui.VariantSecondary),
+		}
+		if v.id.Client == flowPhone {
+			v.body, v.actions = append(v.body, sdui.Text(flowOnlyMac)), v.actions[1:]
+		}
+		return
+	}
+	l, w := el.labels(), flowWordsFor(el)
+	fields := slices.DeleteFunc(slices.Clone(el.Fields), func(f elicitField) bool { return isCustom(el.Fields, f) })
+	v.submit, v.needs = actFlowAnswer, fieldIDs(v.lead, el.Fields)
+	message := strings.TrimSpace(el.Message)
+	single := len(fields) == 1 && isChoice(fields[0])
+	switch {
+	case len(fields) > 1:
+		v.head.Heading = w.questions(len(fields))
+	case single:
+		ask := cmp.Or(fields[0].Description, fields[0].label())
+		v.head.Heading = cmp.Or(fields[0].Title, shortOr(ask, w.asks))
+		if message == ask {
+			message = ""
+		}
+	default:
+		v.head.Heading = shortOr(message, w.asks)
+		message = longOnly(message)
+	}
+	if message != "" && message != v.head.Heading {
+		v.body = append(v.body, sdui.Text(message))
+	}
+	for i, d := range en.AskDocs {
+		v.body = append(v.body, ruled([]sdui.Node{v.row(flowDocNode+strconv.Itoa(i), d.Title, "", docIcon(d.Kind), actFlowDoc, docKey(i))})...)
+	}
+	prefill := s.prefillsFor()[v.step.Request]
+	number := 0
+	var rows []sdui.Node
+	for i, f := range el.Fields {
+		if isCustom(el.Fields, f) {
+			v.typed = append(v.typed, fieldNode(v.lead, i))
+			continue
+		}
+		fid := fieldNode(v.lead, i)
+		if !isChoice(f) {
+			v.typed = append(v.typed, fid)
+			v.typing = true
+			rows = append(rows, fieldRow(fid, f))
+			continue
+		}
+		number++
+		p := choiceProps(f, otherField(v.lead, el.Fields, f, l), true)
+		if pf, ok := prefill[i]; ok {
+			markPrefill(&p, pf)
+		}
+		if single {
+			p.Title = ""
+			if p.Text == v.head.Heading {
+				p.Text = ""
+			}
+		} else {
+			p.Number, p.Open, p.Change = number, number == 1, w.change
+		}
+		c := sdui.Choice(fid, p)
+		if single && f.Type == fieldChoice {
+			c = sdui.WithAction(c, actFlowPick)
+		}
+		rows = append(rows, c)
+	}
+	v.body = append(v.body, sdui.WithGap(sdui.VStack(rows...), 0))
+	send := v.send(l.Send)
+	switch {
+	case single && fields[0].Type == fieldChoice:
+		other := otherField(v.lead, el.Fields, fields[0], l)
+		if other == nil {
+			return
+		}
+		send = sdui.WithShowsWith(send, other.ID)
+	case single:
+		v.counter = &sdui.FormCounter{Fields: v.needs, Picked: w.picked}
+	case len(fields) > 1:
+		v.counter = &sdui.FormCounter{Fields: v.questionIDs(el.Fields), Send: w.sendSome}
+	}
+	v.actions = []sdui.Node{send}
+}
+
+func (v *flowView) questionIDs(fields []elicitField) []string {
+	var ids []string
+	for i, f := range fields {
+		if !isCustom(fields, f) {
+			ids = append(ids, fieldNode(v.lead, i))
+		}
+	}
+	return ids
+}
+
+func (v *flowView) askDoc(ctx context.Context) {
+	s := v.app.session(v.step.Session)
+	if d := s.askRejected(); d != nil && d.Request == v.step.Request {
+		v.askWhy(d, s.snapshot())
+		return
+	}
+	doc, d, err := v.app.askDocument(ctx, v.ws.ID, askNodeID(v.step.Session, v.step.Request), v.infos)
+	if err != nil {
+		v.body = []sdui.Node{sdui.Text(err.Error())}
+		return
+	}
+	v.head.Icon, v.head.Fill, v.typing = flowIconAsk, true, true
+	if v.head.Crumb == "" {
+		v.head.Crumb = d.Title
+	}
+	if v.id.Client == flowPhone {
+		v.head.AskDoc = &sdui.DecisionAskDoc{ID: doc.ID, Session: v.step.Session, Request: v.step.Request}
+		return
+	}
+	v.body = []sdui.Node{doc}
+}
+
+func (v *flowView) askWhy(d *askDocState, rec record) {
+	v.head.Icon, v.head.Heading = flowIconAsk, "Why not this approach?"
+	if v.head.Crumb == "" {
+		v.head.Crumb = d.Title
+	}
+	v.body = []sdui.Node{sdui.Text("Your answers were not sent. " + agentLabel(rec.Agent) + " waits for your reason.")}
+	v.typing, v.submit = true, actFlowAnswer
+	v.needs = []string{v.lead + flowTextNode}
+	reopen := v.button(flowOptionNode+askdoc.OpReopen, askReopenWord, actFlowOption, "", sdui.VariantSecondary)
+	v.actions = []sdui.Node{flowForm(v.field(labelsEnglish.Answer), sdui.WithGap(sdui.HStack(v.send(labelsEnglish.Send), reopen), flowButtonGap))}
+}
+
+func (v *flowView) connect() {
+	s := v.app.session(v.step.Session)
+	rec := s.snapshot()
+	i := slices.IndexFunc(rec.ConnectRequests, func(r connectRequest) bool { return r.ID == v.step.Request })
+	if i < 0 {
+		v.elsewhereOnly()
+		return
+	}
+	req := rec.ConnectRequests[i]
+	repos := req.pending()
+	p := connectProps(screen{View: transcriptView{Session: rec}, Workspace: v.ws.Name, Folders: v.ws, Now: v.now}, req, repos)
+	v.head.Icon, v.head.Heading = flowIconRepo, p.Title
+	v.body = nonEmptyText(p.Caption)
+	if len(repos) == 1 {
+		row := p.Repos[0]
+		v.body = append(v.body, sdui.StrongText(row.Name), sdui.MutedText(strings.Join(nonEmpty(row.Path, row.State), flowPlaceGap)))
+		v.body = append(v.body, nonEmptyText(row.Reason, row.Brings, row.LandsBy)...)
+		for _, e := range p.Effects {
+			v.body = append(v.body, sdui.MutedText(e.Text))
+		}
+	} else {
+		c := sdui.ChoiceProps{Style: "check"}
+		for i, row := range p.Repos {
+			c.Options = append(c.Options, sdui.ChoiceOption{Value: row.Key, Label: row.Name, Description: strings.Join(nonEmpty(row.Reason, row.Path, row.State), flowPlaceGap), On: true, Shortcut: pickKey(i)})
+		}
+		v.body = append(v.body, sdui.Choice(v.lead+flowReposNode, c))
+		v.body = append(v.body, nonEmptyText(p.Effect, p.Hint)...)
+	}
+	v.body = append(v.body, nonEmptyText(p.Declined)...)
+	v.submit = actFlowAnswer
+	connect, skip := v.send(p.Connect), v.button("/skip/"+req.seen(), "Don't connect", actFlowReject, "", sdui.VariantSecondary)
+	connect.ID = v.lead + "/send/" + req.seen()
+	if len(repos) == 1 {
+		connect, skip = sdui.WithShortcut(connect, "opt+1"), sdui.WithShortcut(skip, "opt+2")
+	}
+	v.actions = []sdui.Node{sdui.WithForm(sdui.WithAction(connect, actFlowAnswer)), skip}
+}
+
+func (v *flowView) land() {
+	s := v.app.session(v.step.Session)
+	rec := s.snapshot()
+	p, ok := landPropsOf(rec, v.step.Request)
+	if !ok {
+		v.elsewhereOnly()
+		return
+	}
+	v.head.Icon, v.head.Heading = flowIconLand, p.Title
+	if p.Question != "" {
+		v.head.Heading = p.Question
+		v.body = append(v.body, sdui.Text(p.Title))
+	}
+	read, ready, err := v.app.readLand(v.ws.ID, v.step)
+	detail := p.Detail
+	if ready {
+		detail = cmp.Or(read.Detail, p.Detail)
+	}
+	v.body = append(v.body, nonEmptyText(p.Caption, detail)...)
+	if ready {
+		v.body = append(v.body, commitLines(read)...)
+	}
+	v.body = append(v.body, nonEmptyText(p.Rule, p.Hint)...)
+	if slices.ContainsFunc(p.Options, func(o sdui.PermissionOption) bool { return o.ID == landActionReview }) {
+		v.body = append(v.body, ruled([]sdui.Node{v.review("")})...)
+	}
+	if err != nil && !ready {
+		v.readFailed("Couldn't read the commits.")
+	}
+	v.options(slices.DeleteFunc(slices.Clone(p.Options), func(o sdui.PermissionOption) bool { return o.ID == landActionReview }), p.Confirm)
+	for i, b := range v.actions {
+		if b.ID != v.lead+flowOptionNode+landActionMerge {
+			continue
+		}
+		if !ready {
+			v.actions[i] = sdui.WithDisabled(b)
+			continue
+		}
+		v.actions[i].ID += flowTipPart + read.Tip
+	}
+}
+
+func commitLines(read landCommitsResult) []sdui.Node {
+	var out []sdui.Node
+	for _, c := range read.Commits[:min(len(read.Commits), flowCommitsMax)] {
+		out = append(out, sdui.WithLines(sdui.MutedText(c.Title), 1))
+	}
+	if more := read.More + len(read.Commits) - len(out); more > 0 && len(out) > 0 {
+		out = append(out, sdui.MutedText(counted(more, "more commit")))
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return []sdui.Node{sdui.WithGap(sdui.VStack(out...), 2)}
+}
+
+func (v *flowView) readFailed(text string) {
+	v.body = append(v.body, sdui.HStack(sdui.WithTone(sdui.Text(text), toneDanger), v.button(flowReadNode, "Try again", actFlowRead, "", sdui.VariantSecondary)))
+}
+
+func (v *flowView) textQuestion() {
+	s := v.app.session(v.step.Session)
+	rec := s.snapshot()
+	v.head.Icon = flowIconAsk
+	v.head.Heading = shortOr(rec.Question, agentLabel(rec.Agent)+" asks you")
+	if text := strings.TrimSpace(s.lastReply()); text != "" && text != v.head.Heading {
+		v.body = []sdui.Node{sdui.Markdown(text)}
+	} else if longOnly(rec.Question) != "" {
+		v.body = []sdui.Node{sdui.Text(rec.Question)}
+	}
+	v.typing, v.submit = true, actFlowAnswer
+	v.needs = []string{v.lead + flowTextNode}
+	labels := labelsEnglish
+	if mostlyCyrillic(rec.Question) {
+		labels = labelsRussian
+	}
+	v.actions = []sdui.Node{flowForm(v.field(labels.Answer), v.send(labels.Send))}
+}
+
+func (v *flowView) field(placeholder string) sdui.Node {
+	return sdui.WithLines(sdui.TextField(v.lead+flowTextNode, "", placeholder), flowNoteLines)
+}
+
+func (v *flowView) browser() {
+	s := v.app.session(v.step.Session)
+	card, _ := s.browserOffer()
+	v.head.Icon, v.head.Heading = flowIconBrowser, cmp.Or(card.Label, "The agent waits in its browser")
+	if v.id.Client == flowPhone {
+		v.browserLeft(card)
+		v.body = nonEmptyText(card.Detail, flowBrowserPhone)
+		return
+	}
+	if card.State == offerTaken {
+		v.body = nonEmptyText(card.Detail, handoffTaken+": "+handoffTakenDetail+".")
+		return
+	}
+	v.browserLeft(card)
+	v.body = nonEmptyText(card.Detail, flowBrowserText)
+	v.actions = []sdui.Node{v.button(flowOptionNode+"take", "Take over", actFlowOption, "opt+1", sdui.VariantPrimary)}
+}
+
+func (v *flowView) browserLeft(card offerCard) {
+	if left := card.Until.Sub(v.now); card.State == offerOffered && left > 0 {
+		v.head.Notice = fmt.Sprintf(flowBrowserLeft, spanText(left))
+	}
+}
+
+func (s *session) browserOffer() (offerCard, string) {
+	defer s.lockLoaded()()
+	for _, en := range slices.Backward(s.offers) {
+		if en.Offer.Tool == contract.OfferBrowser && en.Offer.waits() {
+			return *en.Offer, en.ID
+		}
+	}
+	return offerCard{}, ""
+}
+
+func (v *flowView) run() {
+	n := v.step.Need
+	v.head.Icon, v.head.Crumb = flowIconAllow, runTitle(*n)
+	v.place = nonEmpty("Graphs", n.Role)
+	if n.Kind != needStep {
+		v.head.Heading = "One more round?"
+		v.body = nonEmptyText(n.Text)
+		v.actions = []sdui.Node{v.button(flowOptionNode+"continue", "Continue", actFlowOption, "opt+1", sdui.VariantPrimary)}
+		return
+	}
+	v.head.Heading = permTitles[toolExecute]
+	v.body = []sdui.Node{sdui.BlockText(n.Command)}
+	options := []sdui.PermissionOption{{ID: "once", Label: optionLabels["allow_once"], Kind: "allow_once"}}
+	if n.Rule != "" {
+		options = append(options, sdui.PermissionOption{ID: "always", Label: optionLabels["allow_always"], Kind: "allow_always", Rule: n.Rule, Scope: n.Scope})
+	}
+	v.options(append(options, sdui.PermissionOption{ID: "reject", Label: optionLabels["reject_once"], Kind: "reject_once"}), "")
+}
+
+func runTitle(n runNeed) string {
+	if n.Number > 0 {
+		return n.Title + " #" + strconv.Itoa(n.Number)
+	}
+	return n.Title
+}
+
+func (v *flowView) trust(ctx context.Context) {
+	graph := "The graph"
+	if g := v.app.gateByID(ctx, v.step.Request); g != nil {
+		graph = cmp.Or(g.Graph, graph)
+	}
+	v.head.Icon, v.head.Heading = flowIconGate, fmt.Sprintf(flowTrustQuestion, graph)
+	v.place = nonEmpty("Land gates", v.step.Row.Title)
+	v.body = []sdui.Node{sdui.Text(heldTrustText(v.step.Row.gatePoint))}
+	v.actions = []sdui.Node{v.button(flowOptionNode+"open", "Review graph changes", actFlowOpen, "opt+1", sdui.VariantPrimary)}
+}
+
+func heldTrustText(point string) string {
+	if point == gatePointTurn || point == gatePointTool {
+		return trustText(point)
+	}
+	return gateTrustNothing
+}
+
+func (v *flowView) gate() {
+	v.head.Icon = flowIconGate
+	e := *v.step.Entry
+	d, ready, err := v.app.readDecision(v.ws.ID, v.step)
+	if !ready {
+		v.head.Heading = flowGateWords(e)
+		if err != nil {
+			v.readFailed(flowReadFailed)
+		}
+		return
+	}
+	wait := e.Wait
+	if d.Timed {
+		v.head.Notice, wait = e.Wait, ""
+	}
+	if e.Card != nil {
+		v.place = nonEmpty(cmp.Or(e.Card.BoardTitle, e.Label), cmp.Or(d.Who, e.Card.StepTitle), wait)
+	}
+	switch {
+	case v.step.Kind == flowCap:
+		v.head.Icon = flowIconCap
+		v.head.Heading = fmt.Sprintf("%s sent it back %s. What next?", cmp.Or(d.Who, d.Step), counted(d.Rounds, "time"))
+	case d.Kind == agentsapi.DecideGivenBack:
+		v.head.Heading = "Keep the card at “" + d.Next + "”?"
+	case d.Into != "":
+		v.head.Heading = "Merge into " + d.Into + "?"
+	case d.Next != "":
+		v.head.Heading = "Move to “" + d.Next + "”?"
+	default:
+		v.head.Heading = flowGateWords(e)
+	}
+	v.body = append(v.body, nonEmptyText(d.Why)...)
+	var rows []sdui.Node
+	for i, doc := range d.Docs {
+		rows = append(rows, v.row(flowDocNode+strconv.Itoa(i), doc.Title, doc.Rel, askDocIcon, actFlowDoc, docKey(i)))
+	}
+	if d.Review {
+		diff := d.Diff
+		if d.DiffPending {
+			diff = "reading the diff…"
+			if v.app.flows.GaveUp(asking.ReadKey{Workspace: v.ws.ID, Step: v.step.Key}) {
+				diff = "Diff isn't ready"
+			}
+		}
+		rows = append(rows, v.review(diff))
+	}
+	v.body = append(v.body, ruled(rows)...)
+	v.body = append(v.body, nonEmptyText(d.Note)...)
+	if d.Summary != "" {
+		v.body = append(v.body, sdui.MutedText(d.SummaryBy), sdui.Markdown(d.Summary))
+	}
+	v.gateActions(d, e)
+}
+
+func flowGateWords(e needEntry) string {
+	step := e.Text
+	if e.Card != nil {
+		step = cmp.Or(e.Card.StepTitle, e.Card.Step)
+	}
+	return "Approve “" + step + "”?"
+}
+
+func cardNumber(e needEntry) string {
+	if e.Card == nil || e.Card.Number == 0 {
+		return e.Title
+	}
+	return "#" + strconv.Itoa(e.Card.Number)
+}
+
+func (v *flowView) gateActions(d agentsapi.Decision, e needEntry) {
+	switch {
+	case v.step.Kind == flowCap:
+		v.capActions(d)
+	case v.pass.Form == flowFormAsk:
+		v.typing, v.needs = true, []string{v.lead + flowTextNode}
+		revise := under(v.formButton("revise", "Revise", flowSendKey, sdui.VariantPrimary), cmp.Or(d.Who, "The agent")+" reworks this step.")
+		ask := under(v.formButton("ask", "Ask in the thread", flowAskKey, sdui.VariantSecondary), cardNumber(e)+" keeps waiting and moves to the end.")
+		v.actions = []sdui.Node{flowForm(sdui.StrongText("Ask or revise"), v.field(""), flowSends(revise, ask, v.cancel()))}
+	case v.pass.Form == flowFormBack && len(d.BackSteps) > 0:
+		v.sendBack(d.BackSteps)
+	default:
+		approve := v.button(flowOptionNode+"approve", "Approve "+cardNumber(e), actFlowOption, "a", sdui.VariantPrimary)
+		approve.Props["icon"] = flowIconDone
+		v.actions = []sdui.Node{approve, v.button(flowFormNode+flowFormAsk, "Ask or revise…", actFlowForm, "q", sdui.VariantSecondary)}
+		if len(d.BackSteps) > 0 {
+			v.actions = append(v.actions, v.button(flowFormNode+flowFormBack, "Send back to…", actFlowForm, "b", sdui.VariantSecondary))
+		}
+	}
+}
+
+func (v *flowView) sendBack(steps []agentsapi.DecisionStep) {
+	v.typing, v.needs = true, []string{v.lead + flowTextNode}
+	title := sdui.StrongText("Send back")
+	var list []sdui.Node
+	to := "The agent"
+	if len(steps) == 1 {
+		to = steps[0].Title
+		title = sdui.StrongText("Send back to " + to)
+	} else {
+		p := sdui.ChoiceProps{Style: "radio", Options: make([]sdui.ChoiceOption, 0, len(steps))}
+		picked := cmp.Or(v.pass.Back, steps[0].ID)
+		for i, s := range steps {
+			p.Options = append(p.Options, sdui.ChoiceOption{Value: s.ID, Label: s.Title, On: s.ID == picked, Shortcut: pickKey(i)})
+			if s.ID == picked {
+				to = s.Title
+			}
+		}
+		list = append(list, sdui.Choice(v.lead+flowStepsNode, p))
+	}
+	send := under(v.formButton("back", "Send back", flowSendKey, sdui.VariantPrimary), to+" gets the card and your note.")
+	if len(steps) > 1 {
+		send = under(v.formButton("back", "Send back", flowSendKey, sdui.VariantPrimary), "The picked step gets the card and your note.")
+	}
+	v.actions = []sdui.Node{flowForm(append(append([]sdui.Node{title}, list...), v.field(""), flowSends(send, v.cancel()))...)}
+}
+
+func (v *flowView) formButton(what, label, combo, variant string) sdui.Node {
+	return sdui.WithForm(v.button("/send/"+what, label, actFlowAnswer, combo, variant))
+}
+
+func (v *flowView) cancel() sdui.Node {
+	v.head.Cancel = &sdui.DecisionLink{ID: v.lead + flowFormNode, Label: "Cancel", Action: actFlowForm}
+	return sdui.WithHint(v.button(flowFormNode, "Cancel", actFlowForm, "", sdui.VariantGhost), flowCancelKey)
+}
+
+func flowForm(rows ...sdui.Node) sdui.Node {
+	return sdui.WithGap(sdui.VStack(rows...), flowFormGap)
+}
+
+func flowSends(buttons ...sdui.Node) sdui.Node {
+	last := len(buttons) - 1
+	return sdui.WithAlign(sdui.WithGap(sdui.HStack(append(buttons[:last:last], sdui.Spacer(), buttons[last])...), flowFormGap), "top")
+}
+
+func under(button sdui.Node, text string) sdui.Node {
+	return sdui.WithGap(sdui.VStack(button, sdui.MutedText(text)), 4)
+}
+
+var capWords = map[string]string{"moreRounds": "More rounds", "byHand": "Take it by hand", "toAnalyst": "To the Analyst", "wontDo": "Won’t do"}
+
+func (v *flowView) capActions(d agentsapi.Decision) {
+	n := 0
+	for _, act := range d.Choices {
+		combo, variant := "w", sdui.VariantGhost
+		if act != "wontDo" {
+			n++
+			combo, variant = "opt+"+strconv.Itoa(n), sdui.VariantSecondary
+		}
+		if n == 1 && act != "wontDo" {
+			variant = sdui.VariantPrimary
+		}
+		v.actions = append(v.actions, v.button(flowOptionNode+act, cmp.Or(capWords[act], act), actFlowOption, combo, variant))
+	}
+}
+
+func (v *flowView) elsewhereOnly() {
+	v.head.Icon = flowIconOther
+	st := v.step
+	text := st.Row.RowDetail
+	v.head.Heading = "This waits for you"
+	if st.Entry == nil && st.Row.PendingSummary != nil && st.Row.PendingSummary.Text != "" {
+		v.head.Heading = st.Row.PendingSummary.Text
+	}
+	if st.Entry != nil {
+		v.head.Icon, text = flowIconAsk, cardWords(st.Entry.Text)
+		if v.opens == flowJoin {
+			v.head.Heading, v.head.Crumb = v.head.Crumb, ""
+		} else if short := shortOr(text, ""); short != "" {
+			v.head.Heading, text = upperFirst(short), ""
+		}
+	}
+	v.body = nonEmptyText(text)
+	if st.Entry != nil && st.Entry.Settings != "" && v.id.Client == flowPhone {
+		v.body = append(v.body, sdui.Text(flowOnlyMac))
+		return
+	}
+	v.actions = []sdui.Node{v.button(flowOptionNode+"open", v.openWord(), actFlowOpen, "opt+1", sdui.VariantPrimary)}
+}
+
+func (v *flowView) openItems() {
+	sid := v.step.Session
+	s := v.app.session(sid)
+	data := s.openCard()
+	state := v.app.sessionState(v.ws.ID, sid)
+	v.app.uiMu.Lock()
+	state.open.prune(data.Items)
+	draft := state.open.clone()
+	v.app.uiMu.Unlock()
+	v.head.Icon, v.head.Tone = flowIconItems, ""
+	rows := openRows(sid, data, draft, draft.current(data.Items))
+	for i := range rows {
+		rows[i].Props["change"] = flowChangeWord
+	}
+	v.body = []sdui.Node{sdui.WithGap(sdui.VStack(rows...), 0)}
+	picked, all := draft.args(sid, data.Items).picked(), len(data.Items)
+	id := openFormNode(sid)
+	send := sdui.WithHint(sdui.WithVariant(sdui.WithForm(sdui.WithAction(sdui.Button(id+"/send", "Send "+counted(picked, "answer"), ""), actOpenSend)), sdui.VariantPrimary), flowSendKey)
+	if picked == 0 {
+		send.Props["label"] = "Send answers"
+		send = sdui.WithDisabled(send)
+	}
+	toBacklog, toAll := "To backlog", "No"
+	if all > 1 {
+		toBacklog, toAll = fmt.Sprintf("All %d to backlog", all), fmt.Sprintf("No to all %d", all)
+	}
+	backlog := sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/backlog", toBacklog, ""), actOpenBacklog), sdui.VariantGhost), openBacklogKey)
+	no := sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/no", toAll, ""), actOpenNoAll), sdui.VariantGhost), "shift+delete")
+	keys := slices.DeleteFunc(slices.Clone(openSessionKeys), func(k string) bool { return k == openAsideKey || data.Night && k == openBacklogKey })
+	v.actions = []sdui.Node{send, backlog, no}
+	if data.Night {
+		v.actions = []sdui.Node{send, no}
+	}
+	v.wrap = func(form sdui.Node) sdui.Node {
+		form.ID = id
+		form = sdui.WithAccordion(sdui.WithAction(sdui.WithAutosave(form), actOpenDraft))
+		return sdui.WithPaneFocus(sdui.WithAction(sdui.Keys(openKeysID(sid), keys, form), actOpenKey))
+	}
+}
+
+type flowWords struct {
+	asks     string
+	change   string
+	sendSome string
+	picked   string
+	russian  bool
+}
+
+func flowWordsFor(el elicitation) flowWords {
+	if el.labels().Send == labelsRussian.Send {
+		return flowWords{asks: "Вопрос", change: "изменить", sendSome: "Отправить {n} из {all}", picked: "Выбрано {n}", russian: true}
+	}
+	return flowWords{asks: "A question", change: flowChangeWord, sendSome: "Send {n} of {all}", picked: "{n} picked"}
+}
+
+func (w flowWords) questions(n int) string {
+	if !w.russian {
+		return counted(n, "question")
+	}
+	word := "вопросов"
+	switch {
+	case n%100 >= 11 && n%100 <= 14:
+	case n%10 == 1:
+		word = "вопрос"
+	case n%10 >= 2 && n%10 <= 4:
+		word = "вопроса"
+	}
+	return strconv.Itoa(n) + " " + word
+}
+
+func docKey(i int) string {
+	switch {
+	case i == 0:
+		return "v"
+	case i < maxOptionShortcut:
+		return strconv.Itoa(i + 1)
+	}
+	return ""
+}
+
+func pickKey(i int) string {
+	return optionKey(true, i)
+}
+
+func shortOr(text, long string) string {
+	text = strings.TrimSpace(text)
+	if text == "" || utf8.RuneCountInString(text) > flowShortText || strings.Contains(text, "\n") {
+		return long
+	}
+	return text
+}
+
+func longOnly(text string) string {
+	if shortOr(text, "") != "" {
+		return ""
+	}
+	return strings.TrimSpace(text)
+}
+
+func nonEmptyText(texts ...string) []sdui.Node {
+	var out []sdui.Node
+	for _, text := range texts {
+		if text != "" {
+			out = append(out, sdui.Text(text))
+		}
+	}
+	return out
+}
+
+func waitWords(d time.Duration) string {
+	return "waits " + spanText(d)
+}
+
+func spanText(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "under 1 min"
+	case d < time.Hour:
+		return strconv.Itoa(int(d/time.Minute)) + " min"
+	case d < 24*time.Hour:
+		return strconv.Itoa(int(d/time.Hour)) + " h"
+	}
+	return counted(int(d/(24*time.Hour)), "day")
+}
+
+func dayTime(t, now time.Time) string {
+	t, now = t.Local(), now.Local()
+	day := t.Format("Jan 2")
+	if t.YearDay() == now.YearDay() && t.Year() == now.Year() {
+		day = "today"
+	}
+	return day + ", " + t.Format(clockForm)
+}
+
+func upperFirst(text string) string {
+	r, size := utf8.DecodeRuneInString(text)
+	return strings.ToUpper(string(r)) + text[size:]
+}

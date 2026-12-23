@@ -35,6 +35,7 @@ const (
 var (
 	commandTable = map[string]commandFunc{
 		"agents.new":                   withArgs((*app).newCommand),
+		cmdid.AgentsDecide:             withArgs((*app).decideCommand),
 		"agents.aside":                 withArgs((*app).asideCommand),
 		"agents.aside-summary":         withArgs((*app).asideSummaryCommand),
 		"agents.aside-send":            withArgs((*app).asideSendCommand),
@@ -301,6 +302,7 @@ type promptArgs struct {
 	User        bool         `json:"-"`
 	AskHold     string       `json:"-"`
 	Lead        string       `json:"-"`
+	question    string
 }
 
 type attachment struct {

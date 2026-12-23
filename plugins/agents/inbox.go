@@ -25,6 +25,7 @@ const (
 	inboxFoldWord  = "Show 4"
 	inboxStoreKey  = "inbox/"
 	inboxNeedsWord = "Needs you"
+	inboxNeedsHelp = "Answer them one by one ⌥⌘J"
 	inboxNeeds     = "0"
 	inboxOpen      = "1"
 	mirrorWhere    = 8
@@ -279,6 +280,8 @@ func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]ses
 	group := groupItem(inboxNeedsKey, inboxNeedsWord, "", capInbox(inboxNeedsKey, needs, more), true)
 	group.Detail = strconv.Itoa(len(needs))
 	group.Fixed = true
+	group.Activity = sectionID + ":" + pageLocal + decidePage
+	group.Help = inboxNeedsHelp
 	group.Block = &sdui.TreeBlock{Tone: toneWarning, Fill: true}
 	group.DetailTone = toneWarning
 	return []sdui.TreeItem{group}
@@ -372,11 +375,12 @@ func gateInboxItem(entry inboxEntry) sdui.TreeItem {
 
 func cardInboxItem(entry inboxEntry) sdui.TreeItem {
 	return sdui.TreeItem{
-		ID:     mirrorPrefix + cardItemPrefix + entry.ID,
-		Label:  entry.Label,
-		Icon:   cardIcon,
-		Tone:   toneWarning,
-		Action: true,
-		Help:   entry.Words,
+		ID:       mirrorPrefix + cardItemPrefix + entry.ID,
+		MirrorOf: cardItemPrefix + entry.ID,
+		Label:    entry.Label,
+		Icon:     cardIcon,
+		Tone:     toneWarning,
+		Action:   true,
+		Help:     entry.Words,
 	}
 }

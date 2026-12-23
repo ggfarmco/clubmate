@@ -143,7 +143,7 @@ struct StackNodeView: View {
             twoRows
         } else if node.string("direction") == "horizontal" {
             let edge = edgeButton
-            HStack(alignment: .center, spacing: gap) {
+            HStack(alignment: node.string("align") == "top" ? .top : .center, spacing: gap) {
                 ForEach(node.identifiedChildren) { child in
                     if child.node.type == "spacer" {
                         Spacer(minLength: 0)
@@ -368,6 +368,8 @@ struct FormNodeView: View {
 
     private var key: String? { node.id.map { dispatch.slot + "|" + $0 } }
 
+    private var page: Bool { node.children.first?.type == "decision" }
+
     private var state: FormState { key.flatMap { drafts?.form(for: $0) } ?? local }
 
     var body: some View {
@@ -387,18 +389,27 @@ struct FormNodeView: View {
         .environment(\.formNarrow, width <= ChoiceNodeView.foldWidth)
         .environment(\.formCompact, width <= Self.compactWidth)
         .environment(\.formAccordion, node.bool("accordion") == true || width <= ChoiceNodeView.foldWidth)
-        .padding(.vertical, theme.spacing.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, page ? 0 : theme.spacing.l)
+        .frame(maxWidth: .infinity, maxHeight: page ? .infinity : nil, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .environment(state)
         .onChange(of: node.bool("autosave") == true, initial: true) { _, on in
             state.autosave = on
+        }
+        .onChange(of: Decision.find(in: node) != nil, initial: true) { _, on in
+            state.keeps = on
         }
         .onChange(of: node.props["needsAny"]?.arrayValue?.compactMap(\.stringValue) ?? [], initial: true) { _, ids in
             state.needsAny = ids
         }
         .onChange(of: UIForm.questionIDs(in: node), initial: true) { _, ids in
             state.questions = ids
+        }
+        .onChange(of: FormCounter(node.props["counter"]), initial: true) { _, counter in
+            state.counter = counter
+        }
+        .onChange(of: UIForm.otherIDs(in: node), initial: true) { _, ids in
+            state.others = ids
         }
         .onChange(of: state.submissions) {
             guard state.sends(mount) else { return }
@@ -418,7 +429,7 @@ struct FormNodeView: View {
             if state.dirty, state.sends(mount), !old.isSubset(of: ids) {
                 send(.object(state.values.filter { old.contains($0.key) }))
             }
-            state.values = state.values.filter { ids.contains($0.key) }
+            if !page { state.values = state.values.filter { ids.contains($0.key) } }
         }
     }
 
@@ -433,8 +444,8 @@ struct FormNodeView: View {
 
     private func send(_ values: JSONValue? = nil) {
         state.sent()
-        dispatch(node, .submit(values ?? UIForm.collect(state.values, in: node))) { [state] _ in
-            state.answered()
+        dispatch(node, .submit(values ?? UIForm.collect(state.values, in: node))) { [state] ok in
+            state.answered(ok)
         }
     }
 }

@@ -106,7 +106,7 @@ The SG boards are new. SF-1…SF-6 were edited in place on the same day: the old
 - **Gone:** TREE / READ / TYPE, the core dot, the agent counts.
 - **Left part.** First the name of what is on screen, while no sidebar is on screen; else empty when all works. In order of priority: which-key line (until the next key); a note for 4 s ("Now: ‹title›", "No worktree for this page", "↓ 3 new · G", "Nothing runs here", "Copied as Markdown"); one problem with at most one action. A problem follows the name. A note covers both.
 - **Problems, worst first:** core stopped (Retry ⌘R); core reconnecting (Retry now) or still starting (Show log ⌘L); a plugin stopped (Restart, no key); disk nearly full (no action).
-- **"N need you":** a click or ⌘K opens a small list above it, plugin order, 40 pt rows; the keys go there; j k move, ↩ shows, ⎋ gives the keys back.
+- **"N need you":** a click opens the decision flow (⌥⌘J): what waits, one request at a time, in the whole window; ⎋ goes back to the screen it was opened from (the user, 22 Dec 2026; it replaces the small list above the status line).
 - **No room:** in this order: usage keeps only "5h 42%"; Pair iPhone becomes an icon; Awake becomes an icon; usage goes; Pair iPhone goes; "⌘/ keys" becomes "⌘/"; the name is cut at its end, down to 96 pt; "2 need you" becomes "2"; the name goes (`StatusRoom` in ClubmateKit). The dock, pane slot, bell, mic, Awake and ⌘K never go.
 
 ## Scratch screen (SG-3, SF-2)

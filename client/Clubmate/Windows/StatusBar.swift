@@ -25,7 +25,6 @@ struct StatusBar<Slot: View>: View {
     var mode: String?
     var name: StatusName?
     var bell = false
-    var needs: [NeedsRow] = []
     var needsCount = 0
     var newFolders: [String] = []
     var showFolders: () -> Void = {}
@@ -35,13 +34,12 @@ struct StatusBar<Slot: View>: View {
     let retry: () -> Void
     let awakeSettings: () -> Void
     let openSession: (_ session: String, _ workspace: String) -> Void
-    let showNeed: (NeedsRow) -> Void
+    let decide: () -> Void
     let keys: () -> Void
     @ViewBuilder let slot: Slot
 
     @State private var width: CGFloat = 0
     @State private var reconnectShown = false
-    @State private var needsOpen = false
     @Environment(\.theme) private var theme
 
     private static var spacing: CGFloat { 14 }
@@ -152,7 +150,7 @@ struct StatusBar<Slot: View>: View {
     }
 
     private func needsButton(_ room: StatusRoom) -> some View {
-        Button { needsOpen.toggle() } label: {
+        Button(action: decide) {
             HStack(spacing: theme.spacing.s) {
                 Image(systemName: "exclamationmark.circle")
                 Text(StatusLine.needs(needsCount, room: room))
@@ -163,18 +161,9 @@ struct StatusBar<Slot: View>: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .help("Sessions that need you")
+        .help("Answer them one by one ⌥⌘J")
         .accessibilityLabel(StatusLine.needsLabel(needsCount))
         .testNode("statusbar.needs", role: "button", label: StatusLine.needsLabel(needsCount))
-        .popover(isPresented: $needsOpen, arrowEdge: .top) {
-            NeedsList(rows: needs, count: needsCount) { row in
-                needsOpen = false
-                showNeed(row)
-            } close: {
-                needsOpen = false
-            }
-            .environment(\.theme, theme)
-        }
     }
 
     private func right(_ room: StatusRoom) -> some View {
@@ -190,7 +179,7 @@ struct StatusBar<Slot: View>: View {
                 }
                 .fixedSize()
             }
-            if !needs.isEmpty || needsCount > 0 {
+            if needsCount > 0 {
                 needsButton(room)
             }
             if bell {
@@ -280,124 +269,6 @@ private struct StatusAction: View {
         .buttonStyle(.plain)
         .foregroundStyle(theme.foreground)
         .fixedSize()
-    }
-}
-
-private struct NeedsList: View {
-    let rows: [NeedsRow]
-    let count: Int
-    let show: (NeedsRow) -> Void
-    let close: () -> Void
-
-    @State private var cursor = 0
-    @Environment(\.theme) private var theme
-
-    private static let rowHeight: CGFloat = 40
-    private static let width: CGFloat = 320
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Needs you")
-                    .foregroundStyle(theme.muted)
-                Spacer(minLength: 0)
-                Text("\(count)")
-                    .foregroundStyle(theme.warningInk)
-                    .monospacedDigit()
-            }
-            .font(theme.uiSmall)
-            .padding(.horizontal, theme.gutter)
-            .frame(height: 24)
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        Button { show(row) } label: {
-                            NeedsRowView(row: row, cursor: index == cursor)
-                        }
-                        .buttonStyle(.plain)
-                        .id(row.id)
-                        .testRow(row.id, label: row.title, selected: false, focused: index == cursor)
-                    }
-                }
-            }
-            .frame(height: Self.rowHeight * CGFloat(min(max(rows.count, 1), 6)))
-            .clipped()
-            .overlay {
-                if rows.isEmpty {
-                    Text("Nobody waits")
-                        .font(theme.uiSmall)
-                        .foregroundStyle(theme.muted)
-                }
-            }
-            theme.border.frame(height: 1)
-            Text("j k move · ↩ show · ⎋ close")
-                .font(theme.uiSmall)
-                .foregroundStyle(theme.faint)
-                .padding(.horizontal, theme.gutter)
-                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
-        }
-        .frame(width: Self.width)
-        .background(theme.surface3, ignoresSafeAreaEdges: [])
-        .environment(\.sduiParent, "needs.list")
-        .testNode("needs.list", role: "list")
-        .keyMonitor(active: true, handle: handle)
-        .background(PopoverKeyWindow())
-    }
-
-    private func handle(_ event: NSEvent) -> Bool {
-        switch event.keyCode {
-        case 53: close()
-        case 36, 76: if rows.indices.contains(cursor) { show(rows[cursor]) }
-        case 125: cursor = min(cursor + 1, max(rows.count - 1, 0))
-        case 126: cursor = max(cursor - 1, 0)
-        default:
-            switch event.charactersIgnoringModifiers {
-            case "j": cursor = min(cursor + 1, max(rows.count - 1, 0))
-            case "k": cursor = max(cursor - 1, 0)
-            default: return false
-            }
-        }
-        return true
-    }
-}
-
-private struct NeedsRowView: View {
-    let row: NeedsRow
-    let cursor: Bool
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(alignment: .top, spacing: theme.spacing.m) {
-            Image(systemName: "exclamationmark.circle")
-                .foregroundStyle(theme.warningInk)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.title)
-                    .foregroundStyle(theme.foreground)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if let detail = row.detail {
-                    Text(detail)
-                        .foregroundStyle(theme.muted)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .font(theme.uiSmall)
-        .padding(.horizontal, theme.gutter)
-        .padding(.vertical, theme.spacing.s)
-        .frame(height: 40)
-        .overlay {
-            if cursor {
-                RoundedRectangle(cornerRadius: theme.radius.s)
-                    .strokeBorder(theme.accent, lineWidth: theme.focusRing)
-                    .padding(2)
-            }
-        }
-        .contentShape(Rectangle())
-        .help(row.title)
     }
 }
 

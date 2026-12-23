@@ -8,6 +8,8 @@ import (
 	"os"
 	"slices"
 	"time"
+
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -86,7 +88,8 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	stepTitle := cmp.Or(step.Title, c.Step)
 	reqs := a.store.requestsOf(ws, c.ID)
 	since := c.Updated
-	var what, run, request string
+	var what, run, request, waits, wait string
+	kind := agentsapi.DecideYours
 	closing, suggested := openClose(reqs)
 	switch {
 	case suggested && c.State == stateAsksYou:
@@ -94,7 +97,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	case c.State == stateAsksYou:
 		what = cmp.Or(c.Ask, "the "+stepTitle+" step asks you")
 		if q, ok := openQuestion(reqs, ""); ok {
-			run, since = q.Run, q.Created
+			run, since, kind, waits = q.Run, q.Created, agentsapi.DecideQuestion, q.ID
 			if q.onCard() {
 				request = q.ExecRequest
 			}
@@ -102,14 +105,16 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	case c.State == stateWaitsForApproval:
 		what = "the " + stepTitle + " gate waits for your verdict"
 		if r, ok := a.waitingGate(ws, c); ok {
-			since = r.Created
+			since, kind, waits, wait = r.Created, agentsapi.DecideGate, r.ID, a.waitWords(ws, b, c, r).onPage()
 		}
 	case c.State == stateCapReached:
+		kind, waits = agentsapi.DecideCap, c.CapID
 		what = "the round cap of " + stepTitle + " is reached: pick the next step"
 	default:
 		if r, ok := givenBack(reqs); ok {
 			gate, _ := stepOf(b, r.Step)
 			what, since = "the "+cmp.Or(gate.Title, r.Step)+" gate is given back to you", r.Created
+			kind, waits, wait = agentsapi.DecideGivenBack, r.ID, a.waitWords(ws, b, c, r).onPage()
 			break
 		}
 		q, ok := openQuestion(reqs, "")
@@ -117,6 +122,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 			return Need{}, false
 		}
 		what, since, run = cmp.Or(q.Ask, "a session of this card asks you"), q.Created, q.Run
+		kind, waits = agentsapi.DecideQuestion, q.ID
 	}
 	if _, local := a.exec.TranscriptLink(run); !suggested && (run == "" || !local) {
 		what = onTheMac + what
@@ -131,6 +137,9 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		Card:  cardRef(c, b, step),
 
 		Request: request,
+		Kind:    kind,
+		Waits:   waits,
+		Wait:    wait,
 	}, true
 }
 

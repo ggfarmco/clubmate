@@ -112,14 +112,26 @@ func (a *app) askPageDead(workspace, id string) bool {
 }
 
 func (a *app) askPage(ctx context.Context, workspace, id string, infos []sessionInfo) sdui.Node {
+	doc, d, err := a.askDocument(ctx, workspace, id, infos)
+	if err != nil {
+		return sdui.Empty(err.Error())
+	}
+	s := a.session(askOwner(id))
+	leaf := strings.Join(append([]string{askCrumbLeaf}, askWhich(d, askMany(s.askAll()))...), " · ")
+	crumb := strings.Join([]string{"Agents", cmp.Or(texts.FirstLine(s.snapshot().Title), "New session"), leaf}, " / ")
+	back := sdui.WithAltShortcut(sdui.WithShortcut(sdui.WithAction(sdui.Button(backNode, askBackLabel, "chevron.left"), actBack), askBackKey), askToggleKey)
+	return sdui.VStack(sdui.HStack(back, sdui.MutedText(crumb), sdui.Spacer()), doc)
+}
+
+func (a *app) askDocument(ctx context.Context, workspace, id string, infos []sessionInfo) (sdui.Node, *askDocState, error) {
 	sid, request, ok := parseAskNode(id)
 	s := a.session(sid)
 	if !ok || s == nil {
-		return sdui.Empty(errAskNoDoc.Error())
+		return sdui.Node{}, nil, errAskNoDoc
 	}
 	d, err := s.askSnapshot(request)
 	if err != nil {
-		return sdui.Empty(err.Error())
+		return sdui.Node{}, nil, err
 	}
 	state := a.askStateOf(ctx, s, d, infos)
 	if ui := s.askUIView(); ui.Notice != nil && ui.Notice.Request == d.Request && time.Since(ui.At) < askNoticeShown {
@@ -127,14 +139,10 @@ func (a *app) askPage(ctx context.Context, workspace, id string, infos []session
 	}
 	raw, err := json.Marshal(state)
 	if err != nil {
-		return sdui.Empty(err.Error())
+		return sdui.Node{}, nil, err
 	}
-	leaf := strings.Join(append([]string{askCrumbLeaf}, askWhich(d, askMany(s.askAll()))...), " · ")
-	crumb := strings.Join([]string{"Agents", cmp.Or(texts.FirstLine(s.snapshot().Title), "New session"), leaf}, " / ")
-	back := sdui.WithAltShortcut(sdui.WithShortcut(sdui.WithAction(sdui.Button(backNode, askBackLabel, "chevron.left"), actBack), askBackKey), askToggleKey)
 	focus := a.askFocusOf(workspace, id)
-	doc := sdui.Document(id, sdui.DocumentProps{HTML: d.Doc.Body, Path: cmp.Or(d.Path, id), Size: sdui.SizeFill, Kind: sdui.DocumentAsk, Ask: string(raw), Action: actAsk, Anchor: focus.block, AnchorRev: focus.rev})
-	return sdui.VStack(sdui.HStack(back, sdui.MutedText(crumb), sdui.Spacer()), doc)
+	return sdui.Document(id, sdui.DocumentProps{HTML: d.Doc.Body, Path: cmp.Or(d.Path, id), Size: sdui.SizeFill, Kind: sdui.DocumentAsk, Ask: string(raw), Action: actAsk, Anchor: focus.block, AnchorRev: focus.rev}), d, nil
 }
 
 func (a *app) askPageEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) {

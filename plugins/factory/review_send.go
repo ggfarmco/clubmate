@@ -36,7 +36,8 @@ var (
 )
 
 type reviewOpenArgs struct {
-	Card string `json:"card"`
+	Card    string `json:"card"`
+	Request string `json:"request,omitempty"`
 }
 
 type reviewSendReply struct {
@@ -55,7 +56,7 @@ func reviewCaller(cmd pluginsdk.CommandRun) bool {
 }
 
 func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args reviewOpenArgs) (any, error) {
-	if !isUser(cmd) {
+	if !isRelayedUser(cmd, args.Request) {
 		return nil, errUserOnlyReview
 	}
 	ws := cmd.WorkspaceID

@@ -19,6 +19,7 @@ struct MenuState: Equatable {
     var shownTabs: [CompanionTab] = []
     var hasComputer = false
     var tabHasSearch = false
+    var canDecide = false
     var keys: SessionKeyActions?
 
     var enabled: Set<String> {
@@ -32,6 +33,7 @@ struct MenuState: Equatable {
         if canGoBack { items.insert("back") }
         if hasComputer { items.insert("inbox") }
         if tabHasSearch { items.insert("search") }
+        if canDecide { items.insert("decide") }
         items.formUnion(shownTabs.map { "tab." + $0.rawValue })
         if let keys {
             for arrow in [PaneArrow.left, .right, .up, .down] where keys.pane(arrow) != nil { items.insert("pane.\(arrow)") }
@@ -130,6 +132,7 @@ struct MenuFeed: View {
             shownTabs: CompanionTab.keyed.filter { navigation.shows($0, model) },
             hasComputer: navigation.computer != nil,
             tabHasSearch: navigation.tabHasSearch,
+            canDecide: navigation.canDecide(model),
             keys: board.keys.keys(for: navigation.listTab, top: navigation.path.last)
         )
     }

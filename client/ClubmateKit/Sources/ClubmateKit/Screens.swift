@@ -14,6 +14,7 @@ public struct Screens: Codable, Equatable, Sendable {
     public var shown: [String: String]
     public var places: [String: Place]
     public var back: String?
+    public private(set) var before: [Screens]?
 
     public init(front: String = "", tree: String? = nil, shown: [String: String] = [:], places: [String: Place] = [:], back: String? = nil) {
         self.front = front
@@ -21,6 +22,29 @@ public struct Screens: Codable, Equatable, Sendable {
         self.shown = shown
         self.places = places
         self.back = back
+    }
+
+    public var deciding: Bool { activity == AgentsSection.decidePage }
+
+    public func decide(seen: String? = nil) -> Screens {
+        guard !deciding else { return self }
+        var next = ScreenRules.show(self, activity: AgentsSection.decidePage)
+        var held = self
+        held.before = nil
+        if held.activity == nil, let seen, ActivityID.sessionID(of: seen) != nil { held.shown[held.front] = seen }
+        next.before = [held]
+        return next
+    }
+
+    public func decided() -> Screens? {
+        guard deciding, let held = before?.first else { return nil }
+        return held
+    }
+
+    public func map(_ change: (Screens) -> Screens) -> Screens {
+        var next = change(self)
+        next.before = before?.map(change)
+        return next
     }
 
     public var activity: String? {

@@ -197,6 +197,10 @@ func origin(cmd pluginsdk.CommandRun, args cardAddArgs) (by Address, automation 
 	return userLocal, false, nil
 }
 
+func isRelayedUser(cmd pluginsdk.CommandRun, request string) bool {
+	return isUser(cmd) || cmd.Via == viaAgents && cmd.Caller == "" && !cmd.Agent && request != ""
+}
+
 func isUser(cmd pluginsdk.CommandRun) bool {
 	return cmd.ByUser(pluginsdk.ViaRemote)
 }

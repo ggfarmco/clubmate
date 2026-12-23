@@ -19,6 +19,7 @@ import (
 	"clubmate/pkg/files"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/runtime"
 	"clubmate/plugins/internal/landgate"
 	"clubmate/plugins/internal/secretsapi"
@@ -75,6 +76,9 @@ func (a *app) prompt(workspaceID string, args promptArgs) error {
 	if err != nil {
 		return err
 	}
+	if args.question != "" && !s.takesQuestion(args.question) {
+		return errQuestionAnswered
+	}
 	if s.worktreeGone() {
 		return errWorktreeRemoved
 	}
@@ -83,6 +87,9 @@ func (a *app) prompt(workspaceID string, args promptArgs) error {
 	}
 	if err := a.refuseLeaving(s.snapshot().Worktree); err != nil {
 		return err
+	}
+	if args.question != "" {
+		return a.answerAsked(s, args)
 	}
 	s.maskPrompt(&args, promptSurface(args))
 	a.askIntercept(s, &args)
@@ -142,6 +149,69 @@ func (a *app) submit(s *session, args *promptArgs) error {
 	}
 	a.runQueuedLocked(s)
 	return nil
+}
+
+func (a *app) answerAsked(s *session, args promptArgs) error {
+	s.masks.Wait()
+	s.maskPrompt(&args, promptSurface(args))
+	unlock, err := a.lockAsideParent(s)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	unlock()
+	s.loadLocked()
+	if err := s.takesAnswerLocked(args.question); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	if lead, ok := s.askTakeRejectLocked(args.Text); ok {
+		args.Lead = lead
+	}
+	dropped := s.resetRoundsLocked(time.Time{})
+	s.enqueueLocked(args)
+	next, _ := s.dequeueLocked()
+	turn, epoch := s.beginTurnLocked()
+	s.mu.Unlock()
+	s.changed(changeStatus, true)
+	a.roundsDropped(dropped)
+	go a.runTurn(s, turn, epoch, next)
+	return nil
+}
+
+func (s *session) takesAnswerLocked(question string) error {
+	_, held := s.askDocs.Held()
+	switch {
+	case s.rec.closed():
+		return errClosed
+	case !s.takesQuestionLocked(question):
+		return errQuestionAnswered
+	case s.running && strings.HasPrefix(question, askWhyPart):
+		return errQuestionBusy
+	case s.running:
+		return errQuestionAnswered
+	case held:
+		return errQuestionHeld
+	}
+	s.requeueSendingLocked()
+	if s.steeringLocked() || len(s.queue) > 0 && s.queue[0].AskHold != "" {
+		return errQuestionBusy
+	}
+	return nil
+}
+
+func (s *session) takesQuestion(question string) bool {
+	defer s.lockLoaded()()
+	return s.takesQuestionLocked(question)
+}
+
+func (s *session) takesQuestionLocked(question string) bool {
+	request, why := strings.CutPrefix(question, askWhyPart)
+	if !why {
+		return s.rec.askedID() == question
+	}
+	_, d := s.askDocs.Find(request)
+	return d != nil && d.State == askdoc.Rejected
 }
 
 func (a *app) steered(s *session, args promptArgs) bool {
@@ -650,7 +720,7 @@ func (a *app) dropGoneTurn(s *session, epoch int) {
 	s.refuseCallsLocked()
 	s.ending = nil
 	s.setStatusLocked(statusDone, "")
-	s.rec.Question, s.rec.MayAsk, s.rec.Asks = "", false, false
+	s.rec.dropQuestion()
 	ended := s.turnLocked()
 	s.mu.Unlock()
 	s.notice(notSentGone, errWorktreeRemoved.Error())

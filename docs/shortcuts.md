@@ -40,8 +40,9 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 | ⌃⌘→, ⌃⌘← | Next, previous workspace | `ClubmateApp.swift` |
 | ⌃⌘↓, ⌃⌘↑ | On any screen: next, previous session, the row below or above the selected one among the rows the sidebar shows (search and folded groups apply), wrapping around; the plugin replies `{session}` and selects nothing (`agents.step`); the Mac opens it as a click on its row, on Agents with the keys in its prompt, and the step goes on from the session on screen there | `ClubmateApp.swift`, `ClubmateKit/CommandInvocation.swift` (`AgentsSection`), `plugins/agents/sidebar.go` (`stepSession`) |
 | ⌃⌘1…⌃⌘9 | On any screen: open the Nth numbered row of the sidebar: the first nine top-level sessions and graph runs it shows (search and folded groups apply), never asides, graph steps, reviewer rows or inbox copies; a session is opened as a click on its row (the plugin replies `{session}`), a run opens its page (`agents.jump`). Hold ⌃ for ½ s in Agents to see the digits on the rows (Window › Go to Session) | `ClubmateApp.swift`, `ClubmateKit/CommandInvocation.swift` (`AgentsSection`), `plugins/agents/jump.go`, `Windows/Workspace/AgentsSessionKeys.swift` |
+| ⌥⌘J | On any screen: Answer What Needs You, the decision flow of the workspace: what waits for you, one request at a time, in the whole window (Go menu; also "Answer what needs you, one by one" in ⌘K, a click on the Needs you header of the Agents sidebar and on "N need you" in the status line). ⎋ returns to the screen, the selection and the pane it was opened from. Its keys: [Decision flow](#decision-flow-the-page-of-j) | `ClubmateApp.swift`, `ClubmateKit/Screens.swift`, `plugins/agents/decide_pass.go` |
 | ⌥O | On any screen: show or hide the open items queue in the main pane (`agents.open-toggle`, Window › Open Items Queue) | `ClubmateApp.swift`, `plugins/agents/open_actions.go` |
-| ⌃⌘J, ⌃⇧⌘J | On any screen: next, previous session that needs you, oldest first (asides, graph steps and runs included), wrapping around; the plugin replies `{session}` and the Mac opens it on Agents with the keys in its prompt. For a Factory card entry the reply is `{card, board}` and the Mac shows the card's page on the Factory screen (the activity `factory:page/card:<id>`, with the card's session in the column beside it). With Neovim in front, a session of the worktree on screen opens in the chat column instead (one that waits on an ask page still goes to Agents). A "Needs you" row, "N need you" in the status line and a notification open a session the same way; "nothing needs you" when none waits (`agents.needs`) | `ClubmateApp.swift`, `plugins/agents/jump.go` |
+| ⌃⌘J, ⌃⇧⌘J | On any screen: next, previous session that needs you, oldest first (asides, graph steps and runs included), wrapping around; the plugin replies `{session}` and the Mac opens it on Agents with the keys in its prompt. For a Factory card entry the reply is `{card, board}` and the Mac shows the card's page on the Factory screen (the activity `factory:page/card:<id>`, with the card's session in the column beside it). With Neovim in front, a session of the worktree on screen opens in the chat column instead (one that waits on an ask page still goes to Agents). A "Needs you" row and a notification open a session the same way; "nothing needs you" when none waits (`agents.needs`) | `ClubmateApp.swift`, `plugins/agents/jump.go` |
 | ⌃⇥ | In Agents, with focus in any Agents pane (the prompt too): the last session, and back with a second ⌃⇥; "no previous session" when it is closed or gone (`agents.last`). Not a menu key: in terminals, nvim and text fields of other sections ⌃⇥ keeps its own meaning | `Windows/Workspace/AgentsSessionKeys.swift`, `plugins/agents/jump.go` |
 | Esc, ⌃[ | In Agents (sessions tree, transcript, prompt, cards, aside): step out, prompt → transcript → tree → the prompt you left (an aside's transcript steps to its parent's transcript first; a session with no messages skips its transcript). The step to the tree happens only while the tree is on screen (shown, or the drawer open); with the tree hidden or a closed drawer Esc stays, and it never opens the drawer (⌃⌘S and ⌥⌘← do). In an nvim or a terminal Esc stays theirs. Open things close first (a menu, the palette, a sheet, the / command list, the Always allow confirm, text in the tree's search field). Agents always takes Esc, also where there is nothing to step out of (the status bar then says why, e.g. "No session open · ↩ open · ⌘N new"), so Esc never reaches the window and never ends full screen there; ⌃⌘F, Globe F or the green button do. Other sections keep their Esc | `SDUI/Agents/AgentsFocus.swift`, `SDUI/KeyMonitor.swift` (a fallback monitor that runs after all others), `ClubmateKit/AgentsKeys.swift` |
 | ⌥⌘←, ⌥⌘→ | Go to the pane at that side: the sidebar (the drawer while it is hidden or below 1000 pt), the main area, the chat column or the aside. Menu keys, so they work from a terminal and nvim too; in Agents the row below takes them first | `ClubmateApp.swift`, `ClubmateKit/WorkspaceUIStore.swift` (`walk`), `ClubmateKit/ScreenRules.swift` (`step`) |
@@ -249,13 +250,24 @@ Pickers are the fuzzy lists: the branch picker, opened by Switch branch… in th
 | ↩, ⌃L | Run, open, or choose |
 | Esc | Close |
 
-## "N need you" popover (status bar)
+## Decision flow (the page of ⌥⌘J)
+
+A key acts only on the step that is on the screen: for 0.4 s after a new step comes no key answers, and a key that is held down never does ([agents § Decision flow](agents.md#decision-flow)). A key with ⌥ or ⌘ also works while a field has the keyboard; a bare one then types.
 
 | Keys | Action |
 |---|---|
-| j k, ↑ ↓ | Move the cursor |
-| ↩ | Show the session |
-| Esc | Close |
+| ⌥1…⌥9 | Press that button (permission, landing, sign-in link, round cap, graph step), or pick that option of the question. With one question and one pick to make, the pick sends the answer; ⌥ and the number of Other opens its field |
+| A, Q, B | On a card's gate: Approve, Ask or revise…, Send back to… |
+| ⌥↩, ⌘↩ | In Ask or revise…: Ask (the card keeps waiting), Revise |
+| ⌘↩ | Send the answers, the text or the send-back |
+| ↩ | Press the marked button on a page with nothing to answer (Next, Review it now, open items, another workspace); in a field with several lines a new line |
+| ↑ ↓ | Open the question above or below in a form with several questions; move the mark between the rows of the last page; elsewhere scroll |
+| ⌥⌘L | Later: put this request at the end; nothing is answered |
+| ⌥⌘O | Open the session, card, run or gate of the request, and leave the flow |
+| ⎋ | Close the open form of a gate, its words stay; else leave the flow. In a field: ⌘[ leaves the flow |
+| ⌘[ | Leave the flow |
+
+A step that is an ask doc takes the keys of the [ask doc page](#ask-doc-page-agents-main-pane-the-web-view-has-focus); ⌥⌘L, ⌥⌘O and ⌘[ work there too. Defined in `plugins/agents/decide_view.go`, `client/ClubmateProtocol` (`Decision`) and `client/Clubmate/SDUI/DecisionNodeView.swift`; on the iPad in `client/Companion/SDUI/DecisionKeys.swift`.
 
 ## Folder list (the folder icon in the dock)
 
@@ -615,6 +627,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⌃⌘↓, ⌃⌘↑ | Next, previous session among the rows the Agents list shows (asides and steps included, inbox copies skipped), wrapping around (Go menu) |
 | ⌃⌘1…⌃⌘9 | The Nth row of the Agents list that `agents.sessions` marks `numbered` (top-level sessions and graph runs), in the order shown, inbox copies skipped (Go menu) |
 | ⌃⌘J, ⌃⇧⌘J | Next, previous session that needs you, in the plugin's `needsRank` order, oldest first (Go menu) |
+| ⌥⌘J | iPad: Answer What Needs You, the [decision flow](#decision-flow-the-page-of-j) of the workspace with the same keys (Go menu); absent with a Mac that has no flow |
 | ⌃⇥ | The last session opened in this window, and back; a closed one drops out (Go menu) |
 | ⌘N | The current tab's create action: New Session on Agents, New Task on Backlog; nothing on Wiki and More (File menu) |
 | ⌥Q | A session with a waiting ask doc: open the doc (the Open button of the bar above the composer, `AskDocViews.swift`); a docked card hides the bar, so a question card's ⌥Q never meets it |

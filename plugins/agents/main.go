@@ -22,6 +22,7 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/agents/internal/imaging"
 	"clubmate/plugins/agents/internal/limits"
 	"clubmate/plugins/agents/internal/masking"
@@ -53,6 +54,10 @@ var (
 	errNoSession  = errors.New("unknown agent session")
 	errNoTurn     = errors.New("the session has no such turn")
 	errClosed     = errors.New("the session is closed")
+
+	errQuestionAnswered = errors.New("this question is already answered")
+	errQuestionHeld     = errors.New("your answers to the ask doc are about to go: send this after them, or take them back")
+	errQuestionBusy     = errors.New("another message is on its way to this session: send again in a moment")
 
 	errWorktreeRemoved = errors.New("This session's worktree was removed (landed or deleted).")
 )
@@ -106,6 +111,7 @@ type app struct {
 	runNeeds    runNeeds
 	cardNeeds   cardNeeds
 	trustNeeds  trustNeeds
+	flows       asking.Flows
 	graphs      *graphs.Engine
 	runSigsMu   sync.Mutex
 	runSigs     map[string]map[string]string

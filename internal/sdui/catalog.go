@@ -89,7 +89,7 @@ var (
 	directions        = []string{"vertical", "horizontal"}
 	textStyles        = []string{"body", "muted", "title", "strong", "mono", "block"}
 	diffSigns         = []string{"-", "+", ""}
-	alignments        = []string{"leading", "center", "trailing"}
+	alignments        = []string{"leading", "center", "trailing", "top"}
 	variants          = []string{"primary", "secondary", "ghost", "danger"}
 	insets            = []string{"bar", "foot", "page", "hang"}
 	settingsSections  = []string{sdui.SectionMain, sdui.SectionGroup}
@@ -111,7 +111,7 @@ var (
 	itemFields = map[string]propCheck{
 		"id": uniqueItemID, "label": isString, "detail": isString, "icon": isString, "badge": isString, "menu": listOf(menuEntryCheck),
 		"truncate": oneOf(truncates), "tone": oneOf(badgeTones), "shortcut": shortcutCheck, "caption": isString, "section": isBool,
-		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "dot": oneOf(badgeTones),
+		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "hiddenOn": nonEmptyString, "dot": oneOf(badgeTones),
 		"lead": isString, "excerpt": isString, "strong": isBool, "under": isBool,
 		"cells":  maxLen(maxItemCells, listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "tone": oneOf(badgeTones)}))),
 		"grid":   gridCheck,
@@ -283,6 +283,19 @@ var (
 	sparkFields = map[string]propCheck{"values": sparkValues, "max": positive}
 	sparkHeight = number(func(n float64) bool { return n >= minSparkHeight && n <= maxSparkHeight }, fmt.Sprintf("a number within %d…%d", minSparkHeight, maxSparkHeight))
 
+	decisionLink = objectCheck([]string{"id", "label", "action"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "action": actionCheck, "key": shortcutCheck})
+	decisionSpec = spec{
+		required: []string{"key", "title"},
+		props: map[string]propCheck{
+			"key": nonEmptyString, "title": nonEmptyString, "count": isString, "back": isString, "typing": isBool, "enter": nonEmptyString, "cancel": decisionLink, "later": decisionLink, "open": decisionLink,
+			"icon": isString, "tone": oneOf(badgeTones), "place": isString, "crumb": isString, "heading": isString, "notice": isString, "error": isString, "fill": isBool,
+			"gone": objectCheck([]string{"id", "action", "after"}, map[string]propCheck{"id": nonEmptyString, "action": actionCheck, "after": countNumber, "fields": arrayOf(isString)}),
+			"row":  nonEmptyString, "askDoc": objectCheck([]string{"id", "session", "request"}, map[string]propCheck{"id": nonEmptyString, "session": nonEmptyString, "request": nonEmptyString}),
+		},
+		children:    childRule{min: 3, max: 3, only: []string{"stack"}},
+		interactive: true,
+	}
+
 	catalog = completeCatalog(map[string]spec{
 		"stack":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "notes": isBool, "twoRows": isBool, "footer": isString, "wideFrom": positive, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
 		"split":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "aside": isBool}, children: childRule{min: 2, max: 4}},
@@ -340,7 +353,7 @@ var (
 		},
 		"button": {
 			required:    []string{"label"},
-			props:       map[string]propCheck{"label": isString, "icon": isString, "confirm": isString, "confirmMessage": isString, "action": actionCheck, "variant": oneOf(variants), "disabled": isBool, "shortcut": shortcutCheck, "altShortcut": shortcutCheck, "hint": isString, "loading": isString, "iconOnly": isBool, "keyCap": isBool, "fill": isBool, "clientAction": oneOf(clientActions), "copy": isString, "overflow": isBool, "withForm": isBool, "pill": isBool, "corner": isBool, "detail": isString, "detailTone": oneOf(badgeTones), "open": isBool, "cursorOf": isString, "yieldsToText": isBool, "opens": oneOf(buttonOpens), "openPage": openPageCheck, "rest": isBool, "side": oneOf(buttonSides), "help": isString},
+			props:       map[string]propCheck{"label": isString, "icon": isString, "confirm": isString, "confirmMessage": isString, "action": actionCheck, "variant": oneOf(variants), "disabled": isBool, "shortcut": shortcutCheck, "altShortcut": shortcutCheck, "hint": isString, "loading": isString, "iconOnly": isBool, "keyCap": isBool, "fill": isBool, "clientAction": oneOf(clientActions), "copy": isString, "overflow": isBool, "withForm": isBool, "pill": isBool, "corner": isBool, "detail": isString, "detailTone": oneOf(badgeTones), "open": isBool, "cursorOf": isString, "yieldsToText": isBool, "opens": oneOf(buttonOpens), "openPage": openPageCheck, "rest": isBool, "side": oneOf(buttonSides), "help": isString, "showsWith": nonEmptyString},
 			children:    childRule{min: 0, max: 1, only: []string{"form"}},
 			interactive: true,
 		},
@@ -364,13 +377,14 @@ var (
 		},
 		"choice": {
 			required:    []string{"style", "options"},
-			props:       map[string]propCheck{"style": oneOf(choiceStyles), "title": isString, "text": isString, "quote": isString, "note": isString, "summary": isString, "cursor": isString, "openAction": actionCheck, "asideAction": actionCheck, "number": countNumber, "open": isBool, "pinned": isBool, "options": listOf(choiceOptionCheck), "other": choiceOtherCheck, "action": actionCheck},
+			props:       map[string]propCheck{"style": oneOf(choiceStyles), "title": isString, "text": isString, "quote": isString, "note": isString, "summary": isString, "cursor": isString, "openAction": actionCheck, "asideAction": actionCheck, "change": isString, "number": countNumber, "open": isBool, "pinned": isBool, "options": listOf(choiceOptionCheck), "other": choiceOtherCheck, "action": actionCheck},
 			children:    noChildren,
 			interactive: true,
 		},
-		"form":    {props: map[string]propCheck{"action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys))}, children: anyChildren, interactive: true},
-		"keys":    {required: []string{"keys"}, props: map[string]propCheck{"keys": arrayOf(isString), "pane": isBool, "action": actionCheck, "hints": isString}, children: childRule{min: 1, max: 1}, interactive: true},
-		"surface": {required: []string{"sessionId"}, props: map[string]propCheck{"sessionId": sessionIDCheck}, children: noChildren},
+		"form":     {props: map[string]propCheck{"action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys)), "counter": objectCheck([]string{"fields"}, map[string]propCheck{"fields": arrayOf(isString), "send": isString, "picked": isString})}, children: anyChildren, interactive: true},
+		"decision": decisionSpec,
+		"keys":     {required: []string{"keys"}, props: map[string]propCheck{"keys": arrayOf(isString), "pane": isBool, "action": actionCheck, "hints": isString}, children: childRule{min: 1, max: 1}, interactive: true},
+		"surface":  {required: []string{"sessionId"}, props: map[string]propCheck{"sessionId": sessionIDCheck}, children: noChildren},
 		"header": {
 			required: []string{"title"},
 			props: map[string]propCheck{

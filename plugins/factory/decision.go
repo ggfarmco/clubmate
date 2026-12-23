@@ -1,0 +1,128 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+
+	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentsapi"
+)
+
+var errUserOnlyDecision = errors.New("only the user reads a decision here")
+
+type decisionArgs struct {
+	Card    string `json:"card"`
+	Request string `json:"request"`
+}
+
+func decisionCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args decisionArgs) (any, error) {
+	if !isRelayedUser(cmd, args.Request) {
+		return nil, errUserOnlyDecision
+	}
+	ws := cmd.WorkspaceID
+	c, ok := a.store.card(ws, args.Card)
+	if !ok {
+		return nil, errCardNotFound
+	}
+	b, ok := a.store.board(ws, c.Board)
+	if !ok {
+		return nil, errBoardNotFound
+	}
+	if err := a.tl.load(ctx, ws, c.ID); err != nil {
+		return nil, err
+	}
+	r, ok := a.store.request(ws, args.Request)
+	switch {
+	case !ok && c.CapID == args.Request && c.State == stateCapReached:
+		return a.capDecision(ctx, ws, b, c), nil
+	case !ok:
+		return agentsapi.Decision{Kind: agentsapi.DecideCap, Decided: true}, nil
+	case r.Card != c.ID || r.Kind != requestGate:
+		return nil, errNoOpenGate
+	case r.Verdict != nil:
+		return a.decidedGate(ws, r), nil
+	case !r.GivenBack && r.Step != c.Step:
+		return agentsapi.Decision{Kind: agentsapi.DecideGate, Decided: true}, nil
+	}
+	return a.gateDecision(ctx, ws, b, c, r), nil
+}
+
+func (a *app) gateDecision(ctx context.Context, ws string, b Board, c Card, r Request) agentsapi.Decision {
+	s, _ := stepOf(b, r.Step)
+	d := a.stepContent(ctx, ws, b, c, r.Step)
+	d.Kind = agentsapi.DecideGate
+	words := a.waitWords(ws, b, c, r)
+	d.Timed = words.Timed
+	if !d.Timed && words.Line != a.lineNobody() {
+		d.Why = words.Line
+	}
+	if r.GivenBack {
+		at, _ := stepOf(b, c.Step)
+		d.Kind, d.Next = agentsapi.DecideGivenBack, cmp.Or(at.Title, c.Step)
+	} else if next, ok := mainNext(b, r.Step); ok {
+		n, _ := stepOf(b, next)
+		d.Next = cmp.Or(n.Title, next)
+	}
+	if s.Gate != nil && s.Gate.Final && !r.GivenBack {
+		d.Into = cmp.Or(b.Base, reviewBaseDefault)
+	}
+	for _, back := range backSteps(b, r.Step) {
+		d.BackSteps = append(d.BackSteps, agentsapi.DecisionStep(back))
+	}
+	return d
+}
+
+func (a *app) capDecision(ctx context.Context, ws string, b Board, c Card) agentsapi.Decision {
+	d := a.stepContent(ctx, ws, b, c, c.Step)
+	d.Kind, d.Rounds = agentsapi.DecideCap, reviseCap
+	for _, m := range b.Moves {
+		if n := c.Loops[m.From+">"+m.To]; m.Back && m.From == c.Step && n >= m.Cap {
+			d.Rounds = n
+			break
+		}
+	}
+	for _, act := range []string{actMoreRounds, actByHand, actToAnalyst, actWontDo} {
+		if _, ok := backToAnalyst(b); act == actToAnalyst && !ok {
+			continue
+		}
+		d.Choices = append(d.Choices, act)
+	}
+	return d
+}
+
+func (a *app) stepContent(ctx context.Context, ws string, b Board, c Card, step string) agentsapi.Decision {
+	s, _ := stepOf(b, step)
+	d := agentsapi.Decision{Who: roleTitle(b, s), Step: cmp.Or(s.Title, step), Note: a.substituteLine(ws, c), Review: a.hasWorktree(c.ID)}
+	if note, ok := a.stepSummary(ws, c, step); ok {
+		d.Summary, d.SummaryBy = note.Text, d.Who
+		if from, ok := stepOf(b, note.From); ok && note.From != "" {
+			d.SummaryBy = roleTitle(b, from)
+		}
+	}
+	for _, doc := range a.stepDocs(ctx, ws, c, step) {
+		d.Docs = append(d.Docs, agentsapi.DecisionDoc{Path: doc.Path, Title: doc.Title, Rel: doc.Rel})
+	}
+	if !d.Review {
+		return d
+	}
+	stat, err := a.exec.Diff(ctx, c.ID)
+	if err != nil {
+		d.DiffPending = errors.Is(err, ErrNotReady)
+		return d
+	}
+	d.Diff = diffWords(stat)
+	return d
+}
+
+func (a *app) decidedGate(ws string, r Request) agentsapi.Decision {
+	d := agentsapi.Decision{Kind: agentsapi.DecideGate, Decided: true}
+	if r.Verdict.Kind == verdictDropped {
+		return d
+	}
+	d.Verdict = map[string]string{verdictApprove: "Approve", verdictRevise: "Revise", verdictSendBack: "Send back"}[r.Verdict.Kind]
+	if !a.isOwner(r.Verdict.By) {
+		d.DecidedBy = a.whoName(ws, r.Verdict.By)
+	}
+	return d
+}

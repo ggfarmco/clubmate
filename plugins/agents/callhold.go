@@ -1007,6 +1007,16 @@ func (a *app) resetStale(s *session, now time.Time) {
 
 func (a *app) resetRounds(s *session, before time.Time) {
 	s.mu.Lock()
+	dropped := s.resetRoundsLocked(before)
+	s.mu.Unlock()
+	if len(dropped) == 0 {
+		return
+	}
+	s.changed(changeStatus, true)
+	a.roundsDropped(dropped)
+}
+
+func (s *session) resetRoundsLocked(before time.Time) []*callHold {
 	var dropped []*callHold
 	for _, c := range s.rec.Calls {
 		if c.Call == "" && c.Hold.Request == "" && c.Hold.Last == gateChanges && (before.IsZero() || c.Seen.Before(before)) {
@@ -1014,8 +1024,7 @@ func (a *app) resetRounds(s *session, before time.Time) {
 		}
 	}
 	if len(dropped) == 0 || s.rec.closed() {
-		s.mu.Unlock()
-		return
+		return nil
 	}
 	s.rec.Calls = slices.DeleteFunc(slices.Clone(s.rec.Calls), func(c *callHold) bool { return slices.Contains(dropped, c) })
 	s.rec.UpdatedAt = time.Now().UTC()
@@ -1023,8 +1032,13 @@ func (a *app) resetRounds(s *session, before time.Time) {
 		delete(s.gateMsgs, c.Sent)
 		s.dropSentLocked(c.Sent)
 	}
-	s.mu.Unlock()
-	s.changed(changeStatus, true)
+	return dropped
+}
+
+func (a *app) roundsDropped(dropped []*callHold) {
+	if len(dropped) == 0 {
+		return
+	}
 	holds := make([]heldTurn, 0, len(dropped))
 	for _, c := range dropped {
 		dropFindings(c.Hook, c.Sent)

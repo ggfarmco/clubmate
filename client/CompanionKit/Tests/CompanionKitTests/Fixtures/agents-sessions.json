@@ -75,6 +75,7 @@
     "finish": "ask",
     "asks": true,
     "question": "Should I add retries to the charge step?",
+    "questionId": "1-agent-1",
     "handoff": "context",
     "agentLabel": "Claude",
     "agentWords": "Claude · High",

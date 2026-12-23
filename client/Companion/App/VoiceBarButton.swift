@@ -24,7 +24,7 @@ extension Destination {
 
     var hasOwnMic: Bool {
         switch self {
-        case .session: return true
+        case .session, .decide: return true
         case .section(let id, _) where id == AgentsPluginInfo.newSession: return true
         default: return floatsMic
         }

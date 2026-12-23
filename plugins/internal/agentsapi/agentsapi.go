@@ -139,6 +139,52 @@ type NeedEntry struct {
 	Request  string    `json:"request,omitempty"`
 	Card     *Card     `json:"card,omitempty"`
 	Settings string    `json:"settings,omitempty"`
+
+	Kind           string `json:"kind,omitempty"`
+	FactoryRequest string `json:"factoryRequest,omitempty"`
+	Wait           string `json:"wait,omitempty"`
+}
+
+const (
+	DecideGate      = "gate"
+	DecideGivenBack = "givenBack"
+	DecideCap       = "cap"
+	DecideQuestion  = "question"
+	DecideYours     = "yours"
+)
+
+type Decision struct {
+	Kind        string         `json:"kind"`
+	Decided     bool           `json:"decided,omitempty"`
+	Verdict     string         `json:"verdict,omitempty"`
+	DecidedBy   string         `json:"decidedBy,omitempty"`
+	Who         string         `json:"who,omitempty"`
+	Step        string         `json:"step,omitempty"`
+	Next        string         `json:"next,omitempty"`
+	Into        string         `json:"into,omitempty"`
+	Rounds      int            `json:"rounds,omitempty"`
+	Timed       bool           `json:"timed,omitempty"`
+	Why         string         `json:"why,omitempty"`
+	Note        string         `json:"note,omitempty"`
+	Docs        []DecisionDoc  `json:"docs,omitempty"`
+	Review      bool           `json:"review,omitempty"`
+	Diff        string         `json:"diff,omitempty"`
+	DiffPending bool           `json:"diffPending,omitempty"`
+	SummaryBy   string         `json:"summaryBy,omitempty"`
+	Summary     string         `json:"summary,omitempty"`
+	BackSteps   []DecisionStep `json:"backSteps,omitempty"`
+	Choices     []string       `json:"choices,omitempty"`
+}
+
+type DecisionDoc struct {
+	Path  string `json:"path"`
+	Title string `json:"title"`
+	Rel   string `json:"rel,omitempty"`
+}
+
+type DecisionStep struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
 type NeedsSet struct {
@@ -310,6 +356,9 @@ type RunNeed struct {
 	Text    string    `json:"text"`
 	Command string    `json:"command,omitempty"`
 	Since   time.Time `json:"since"`
+	Move    int       `json:"move,omitempty"`
+	Rule    string    `json:"rule,omitempty"`
+	Scope   string    `json:"scope,omitempty"`
 }
 
 type RunRow struct {
