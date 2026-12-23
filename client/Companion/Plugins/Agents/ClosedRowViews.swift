@@ -9,11 +9,11 @@ struct ClosedLineRow: View {
 
     var body: some View {
         switch line.content {
-        case .fold(let label, let icon, let count, let open):
+        case .fold(let label, let icon, let count, let words, let open):
             Button {
                 Motion.disclose { store.toggleSection(line.key) }
             } label: {
-                fold(label: label, icon: icon, count: count, open: open)
+                fold(label: label, icon: icon, count: count, words: words, open: open)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("fold." + line.key)
@@ -68,7 +68,7 @@ struct ClosedLineRow: View {
         }
     }
 
-    private func fold(label: String, icon: ClosedLine.Icon, count: Int, open: Bool) -> some View {
+    private func fold(label: String, icon: ClosedLine.Icon, count: Int, words: String?, open: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: icon.symbol)
                 .font(.system(size: line.size * 0.5, weight: .medium))
@@ -76,10 +76,17 @@ struct ClosedLineRow: View {
                 .frame(width: line.size, height: line.size)
                 .background(Color.chipFill, in: .circle)
                 .accessibilityHidden(true)
-            Text(label)
-                .foregroundStyle(line.depth > 0 ? Color.captionInk : .primary)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                    .foregroundStyle(line.depth > 0 ? Color.captionInk : .primary)
+                    .lineLimit(2)
+                if let words {
+                    Text(words)
+                        .font(.footnote)
+                        .foregroundStyle(Color.warningInk)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 Text("\(count)")
                     .monospacedDigit()

@@ -111,13 +111,17 @@ func (p awayPage) folded(id string, open bool) bool {
 }
 
 func (p awayPage) picked(items []sdui.TreeItem) string {
-	if slices.Contains(awayStops(items), p.Pick) {
+	stops := awayStops(items)
+	if slices.Contains(stops, p.Pick) {
 		return p.Pick
 	}
 	for _, group := range [][]news.Item{p.View.Away.Broken, p.View.Away.Decided} {
-		if len(group) > 0 {
+		if len(group) > 0 && slices.Contains(stops, group[0].ID) {
 			return group[0].ID
 		}
+	}
+	if len(stops) > 0 && p.hasBar() {
+		return stops[0]
 	}
 	return ""
 }
@@ -125,7 +129,7 @@ func (p awayPage) picked(items []sdui.TreeItem) string {
 func awayStops(items []sdui.TreeItem) []string {
 	var out []string
 	for _, it := range items {
-		if it.ID != awayQuietID && !it.Fixed {
+		if it.ID != awayQuietID {
 			out = append(out, it.ID)
 		}
 		if it.Expanded {
@@ -145,18 +149,6 @@ func awayParent(items []sdui.TreeItem, id string) string {
 		}
 	}
 	return ""
-}
-
-func awayItem(items []sdui.TreeItem, id string) (sdui.TreeItem, bool) {
-	for _, it := range items {
-		if it.ID == id {
-			return it, true
-		}
-		if found, ok := awayItem(it.Children, id); ok {
-			return found, true
-		}
-	}
-	return sdui.TreeItem{}, false
 }
 
 func (p awayPage) view() sdui.Node {
@@ -257,14 +249,24 @@ func (p awayPage) items() []sdui.TreeItem {
 	}
 	out = append(out, p.sections()...)
 	out = append(out, p.folds()...)
-	if len(p.Others) > 0 {
+	return append(out, p.others()...)
+}
+
+func (p awayPage) others() []sdui.TreeItem {
+	if len(p.Others) == 0 {
+		return nil
+	}
+	return []sdui.TreeItem{p.section("away/others", "Other workspaces", len(p.Others), func() []sdui.TreeItem {
 		rows := make([]sdui.TreeItem, 0, len(p.Others))
 		for _, o := range p.Others {
-			rows = append(rows, sdui.TreeItem{ID: awayOtherID + o.Workspace, Label: o.Name, Detail: o.Words})
+			row := sdui.TreeItem{ID: awayOtherID + o.Workspace, Label: o.Name, Detail: o.Words}
+			if p.Phone {
+				row.Detail, row.Caption = "", o.Words
+			}
+			rows = append(rows, row)
 		}
-		out = append(out, awaySectionItem("away/others", "Other workspaces", "", rows))
-	}
-	return out
+		return rows
+	})}
 }
 
 func (p awayPage) stuck() (sdui.TreeItem, bool) {
@@ -284,21 +286,23 @@ func (p awayPage) stuck() (sdui.TreeItem, bool) {
 	return sdui.TreeItem{ID: awayStuckID, Label: label, Detail: "Factory", DetailTone: askToneNeutral, Icon: "exclamationmark.triangle", Tone: "danger"}, true
 }
 
-func awaySectionItem(id, label, detail string, rows []sdui.TreeItem) sdui.TreeItem {
-	return sdui.TreeItem{ID: id, Label: label, Detail: detail, Action: true, HasChildren: true, Expanded: true, Fixed: true, Children: rows}
+func (p awayPage) section(id, label string, count int, rows func() []sdui.TreeItem) sdui.TreeItem {
+	it := p.group(id, label, count, true, rows)
+	it.Action = true
+	return it
 }
 
 func (p awayPage) sections() []sdui.TreeItem {
 	var out []sdui.TreeItem
 	part := p.View.Away
-	add := func(id, label string, items []news.Item, rows []sdui.TreeItem) {
+	add := func(id, label string, items []news.Item, rows func(items []news.Item) []sdui.TreeItem) {
 		if len(items) > 0 {
-			out = append(out, awaySectionItem("away/"+id, label, strconv.Itoa(len(items)), rows))
+			out = append(out, p.section("away/"+id, label, len(items), func() []sdui.TreeItem { return rows(items) }))
 		}
 	}
-	add(news.GroupBroken, "Stuck", part.Broken, p.rows(part.Broken))
-	add(news.GroupDecided, "Decided without you", part.Decided, p.rows(part.Decided))
-	add(news.GroupLanded, "Landed in main", part.Landed, p.byDay(news.GroupLanded, part.Landed))
+	add(news.GroupBroken, "Stuck", part.Broken, p.rows)
+	add(news.GroupDecided, "Decided without you", part.Decided, p.rows)
+	add(news.GroupLanded, "Landed in main", part.Landed, func(items []news.Item) []sdui.TreeItem { return p.byDay(news.GroupLanded, items) })
 	return out
 }
 
@@ -490,7 +494,7 @@ func (p awayPage) bar(items []sdui.TreeItem, pick string) sdui.Node {
 		if row.Group == news.GroupDecided && row.Open.Kind == news.OpenCard && len(acts) == 0 {
 			hint = awayRevert
 		}
-	} else if it, ok := awayItem(items, pick); ok {
+	} else if it, ok := treeItem(items, pick); ok {
 		name = it.Label
 		switch {
 		case it.HasChildren && it.Expanded:
@@ -545,12 +549,8 @@ func (p awayPage) phoneView() sdui.Node {
 		block("stuck", []sdui.TreeItem{it})
 	}
 	body = append(body, p.lines()...)
-	head := func(it sdui.TreeItem) {
-		body = append(body, sdui.List("away/head:"+it.ID, []sdui.Item{{ID: it.ID, Label: it.Label, Detail: it.Detail, Section: true}}, ""))
-	}
 	for _, sec := range p.sections() {
-		head(sec)
-		block(sec.ID, sec.Children)
+		block(sec.ID, []sdui.TreeItem{sec})
 	}
 	folds := p.folds()
 	for i := range folds {
@@ -559,13 +559,8 @@ func (p awayPage) phoneView() sdui.Node {
 	if len(folds) > 0 {
 		block("folds", folds)
 	}
-	if len(p.Others) > 0 {
-		rows := make([]sdui.TreeItem, 0, len(p.Others))
-		for _, o := range p.Others {
-			rows = append(rows, sdui.TreeItem{ID: awayOtherID + o.Workspace, Label: o.Name, Caption: o.Words})
-		}
-		head(sdui.TreeItem{ID: "away/others", Label: "Other workspaces"})
-		block("others", rows)
+	if others := p.others(); len(others) > 0 {
+		block("others", others)
 	}
 	body = append(body, p.notes()...)
 	if b, ok := p.markButton(); ok {

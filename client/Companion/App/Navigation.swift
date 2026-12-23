@@ -90,6 +90,7 @@ final class AppNavigation {
     var windowWidth = 0.0
     var askAside: AskAsideSpot?
     var askAsideRequest: AskAsideSpot?
+    @ObservationIgnored private var unfolding: String?
     private(set) var chatShown = false
     @ObservationIgnored private var chatOpenPending = false
     var lastWiki: [WorkspaceKey: StackEntry] = [:]
@@ -120,7 +121,7 @@ final class AppNavigation {
         paths[tab] ?? TabPath()
     }
 
-    private static var restores: Bool {
+    static var restores: Bool {
         #if DEBUG
         let defaults = UserDefaults.standard
         return defaults.string(forKey: "fixtures") == nil || defaults.bool(forKey: "restoreStacks")
@@ -220,6 +221,18 @@ final class AppNavigation {
     func setPath(_ entries: [StackEntry], tab: CompanionTab) {
         guard let workspace = stacks.workspace else { return }
         stacks.setPath(entries, for: StackKey(workspace, tab: tab))
+        asksUnfold(nil)
+    }
+
+    func asksUnfold(_ destination: Destination?) {
+        guard case .session(let id)? = destination else { return unfolding = nil }
+        unfolding = id
+    }
+
+    func takeUnfold(_ session: String) -> Bool {
+        guard unfolding == session else { return false }
+        unfolding = nil
+        return true
     }
 
     func workspace(_ computer: String) -> String? {
@@ -229,17 +242,20 @@ final class AppNavigation {
     func push(_ destination: Destination, from origin: Origin? = nil, in workspace: WorkspaceKey? = nil) {
         adoptListTab()
         stacks.push(destination, from: origin, in: workspace)
+        asksUnfold(destination)
     }
 
     func replaceTop(_ destination: Destination, in workspace: WorkspaceKey? = nil) {
         adoptListTab()
         guard !path.isEmpty else { return push(destination, in: workspace) }
         if path.last?.destination != destination { stacks.replaceTop(destination, in: workspace) }
+        asksUnfold(nil)
     }
 
     func reach(_ destination: Destination, from origin: Origin? = nil) {
         guard path.dropLast().last?.destination == destination else { return push(destination, from: origin) }
         pop()
+        asksUnfold(destination)
     }
 
     func origin(kind: Origin.Kind = .page) -> Origin {
@@ -384,6 +400,7 @@ final class AppNavigation {
     func pop() {
         adoptListTab()
         stacks.pop()
+        asksUnfold(nil)
     }
 
     private func adoptListTab() {
@@ -404,6 +421,7 @@ final class AppNavigation {
     func openSession(_ id: String) {
         if tab != .agents { switchTab(.agents) }
         select(id, tab: .agents)
+        asksUnfold(path.last?.destination)
     }
 
     func switchTab(_ tab: CompanionTab) {
@@ -646,6 +664,7 @@ final class AppNavigation {
     private func reset(_ tab: CompanionTab, _ destination: Destination?, from origin: Origin? = nil) {
         switchTab(tab)
         setPath(destination.map { [StackEntry($0, origin: origin)] } ?? [], tab: tab)
+        asksUnfold(destination)
     }
 
     func land(_ session: String) {

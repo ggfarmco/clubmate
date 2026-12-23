@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
@@ -27,15 +28,81 @@ type sessionsPage struct {
 
 	ClosedGroups []agentsapi.ClosedGroup `json:"closedGroups,omitempty"`
 	ClosedKeys   []string                `json:"closedKeys,omitzero"`
+	Groups       []agentsapi.ListGroup   `json:"groups,omitzero"`
 }
 
-func closedWire(groups []closedGroup) []agentsapi.ClosedGroup {
+type listTree struct {
+	roots []sessionRow
+	kids  map[string][]sessionRow
+}
+
+func (t listTree) setRuns(runs []agentsapi.RunRow) {
+	steps := map[string][]sessionRow{}
+	for _, rows := range t.all() {
+		for _, row := range rows {
+			if run := runID(*row.Rec); run != "" {
+				steps[run] = append(steps[run], row)
+			}
+		}
+	}
+	byRun := runsByID(runs)
+	for i := range t.roots {
+		t.roots[i].RunRow = byRun[runID(*t.roots[i].Rec)]
+	}
+	for i := range runs {
+		n := waitsIn(steps[runs[i].ID], t.kids)
+		runs[i].Needs, runs[i].Words = n, needsWords(n)
+	}
+}
+
+func (t listTree) all() [][]sessionRow {
+	return append(slices.Collect(maps.Values(t.kids)), t.roots)
+}
+
+func (t listTree) groups(infos []sessionInfo) []agentsapi.ListGroup {
+	at := infoIndex(infos)
+	rows := map[agentsapi.ListGroup][]sessionRow{}
+	for _, row := range t.roots {
+		if row.Rec.closed() || row.Rec.restricted() {
+			continue
+		}
+		info := infos[at[row.Rec.ID]]
+		row.pausedAs(info)
+		key, fold := row.listGroup()
+		switch fold {
+		case pausedKey:
+		case runsGroupKey:
+			key = runsListGroup
+		default:
+			key = info.ListGroupKey
+		}
+		g := agentsapi.ListGroup{Key: key, Fold: fold}
+		rows[g] = append(rows[g], row)
+	}
+	out := make([]agentsapi.ListGroup, 0, len(rows))
+	for g, in := range rows {
+		g.Needs = waitsIn(in, t.kids)
+		g.Words = needsWords(g.Needs)
+		out = append(out, g)
+	}
+	slices.SortFunc(out, func(x, y agentsapi.ListGroup) int { return strings.Compare(x.Key, y.Key) })
+	return out
+}
+
+func (t listTree) closedWire(groups []closedGroup) []agentsapi.ClosedGroup {
+	draw := closedDraw{rows: make(map[string]sessionRow, len(t.roots))}
+	for _, row := range t.roots {
+		draw.rows[row.Rec.ID] = row
+	}
 	out := make([]agentsapi.ClosedGroup, 0, len(groups))
 	for _, g := range groups {
-		group := agentsapi.ClosedGroup{Key: g.Key, Kind: g.Kind, Label: g.Label, Count: g.Count}
+		group := agentsapi.ClosedGroup{Key: g.Key, Kind: g.Kind, Label: g.Label, Count: g.Count, Needs: waitsIn(draw.roots(g.Rows...), t.kids)}
+		group.Words = needsWords(group.Needs)
 		if g.Kind == closedBoard || g.Kind == closedJobs {
 			for _, r := range g.Rows {
-				group.Rows = append(group.Rows, agentsapi.ClosedRow{Key: r.Key, Label: r.Label, Count: r.Count, Graph: r.Graph, Changed: r.Changed})
+				row := agentsapi.ClosedRow{Key: r.Key, Label: r.Label, Count: r.Count, Graph: r.Graph, Changed: r.Changed, Needs: waitsIn(draw.roots(r), t.kids)}
+				row.Words = needsWords(row.Needs)
+				group.Rows = append(group.Rows, row)
 			}
 		}
 		for _, r := range g.Runs {

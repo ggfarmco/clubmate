@@ -165,6 +165,12 @@ type TreeItem struct {
 	Offer       string        `json:"offer,omitempty"`
 	Thin        bool          `json:"thin,omitempty"`
 	Activity    string        `json:"activity,omitempty"`
+	Waits       *TreeWaits    `json:"waits,omitempty"`
+}
+
+type TreeWaits struct {
+	Count int    `json:"count"`
+	Text  string `json:"text"`
 }
 
 type TreeBlock struct {
@@ -619,6 +625,11 @@ func Tree(id string, items []TreeItem, selected string) Node {
 
 func WithTreeHold(n Node, key string) Node {
 	n.Props["hold"] = key
+	return n
+}
+
+func WithSelectedIn(n Node, row string) Node {
+	n.Props = withOptional(n.Props, "selectedIn", row)
 	return n
 }
 

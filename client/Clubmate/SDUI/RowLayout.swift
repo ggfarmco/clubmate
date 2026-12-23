@@ -2,6 +2,20 @@ import SwiftUI
 
 import ClubmateKit
 
+enum RowPart: Equatable {
+    case plain
+    case mark(resting: Bool)
+    case words
+    case short
+    case total
+
+    var isMark: Bool { self == .mark(resting: true) || self == .mark(resting: false) }
+}
+
+struct RowPartKey: LayoutValueKey {
+    static let defaultValue = RowPart.plain
+}
+
 struct RowLayout: Layout {
     let hasDetail: Bool
     let lead: CGFloat
@@ -21,6 +35,7 @@ struct RowLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let first = subviews.first else { return }
+        guard subviews.allSatisfy({ $0[RowPartKey.self] == .plain }) else { return placeParts(in: bounds, subviews: subviews) }
         let all = parts(subviews.map { $0.sizeThatFits(.unspecified).width })
         let folds = !RowFit.badgesFit(available: bounds.width, label: all.label, badges: trailing(all), detail: all.detail, gap: gap(all), keptLabel: keptLabel, keptDetail: keptDetail)
         let fold = all.badges.indices.map { folds && foldable.indices.contains($0) && foldable[$0] }
@@ -42,6 +57,39 @@ struct RowLayout: Layout {
             badge.place(at: CGPoint(x: x, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(size))
             x -= size.width + spacing
         }
+    }
+
+    private func placeParts(in bounds: CGRect, subviews: Subviews) {
+        let plain = subviews.filter { $0[RowPartKey.self] == .plain }
+        let marks = subviews.filter { $0[RowPartKey.self].isMark }
+        let words = subviews.first { $0[RowPartKey.self] == .words }
+        let short = subviews.first { $0[RowPartKey.self] == .short }
+        let total = subviews.first { $0[RowPartKey.self] == .total }
+        guard let label = plain.first else { return }
+        let badges = Array(plain.dropFirst())
+        let width = label.sizeThatFits(.unspecified).width
+        let resting = taken(marks.filter { $0[RowPartKey.self] == .mark(resting: true) })
+        let fit = { (badges: [LayoutSubview]) in
+            RowFit.waits(available: bounds.width - resting - taken(badges), label: width, keptLabel: keptLabel, words: words?.sizeThatFits(.unspecified).width ?? 0, short: short?.sizeThatFits(.unspecified).width ?? 0, total: total?.sizeThatFits(.unspecified).width, gap: spacing)
+        }
+        let lasting = badges.indices.filter { !foldable.indices.contains($0) || !foldable[$0] }.map { badges[$0] }
+        let folds = fit(badges).short
+        let form = fit(folds ? lasting : badges)
+        let shown = (folds ? lasting : badges) + marks + [words == nil || form.short ? short : words, words != nil && !form.total ? nil : total].compactMap(\.self)
+        var x = bounds.maxX
+        for part in shown.reversed() {
+            let size = part.sizeThatFits(.unspecified)
+            part.place(at: CGPoint(x: x, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(size))
+            x -= size.width + spacing
+        }
+        label.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: max(0, min(width, x - bounds.minX)), height: bounds.height))
+        for part in subviews where part != label && !shown.contains(part) {
+            part.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .zero)
+        }
+    }
+
+    private func taken(_ parts: [LayoutSubview]) -> CGFloat {
+        parts.reduce(0) { $0 + $1.sizeThatFits(.unspecified).width + spacing }
     }
 
     private struct Parts {

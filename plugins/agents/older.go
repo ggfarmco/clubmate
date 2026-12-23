@@ -54,7 +54,7 @@ func (a *app) sessionsOlderCommand(ctx context.Context, cmd pluginsdk.CommandRun
 	if args.Limit > 0 {
 		limit = min(args.Limit, olderPageMax)
 	}
-	infos, index := a.listInfos(ctx, cmd.WorkspaceID, w, home, nil)
+	infos, index, _ := a.listInfos(ctx, cmd.WorkspaceID, w, home, nil)
 	row := index.OldAll
 	if args.Row != "" {
 		row = index.row(args.Row)

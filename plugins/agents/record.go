@@ -310,6 +310,7 @@ type sessionInfo struct {
 	RowTone         string                `json:"rowTone,omitempty"`
 	RowGlyph        string                `json:"rowGlyph,omitempty"`
 	RowFolded       *string               `json:"rowFolded,omitempty"`
+	RowFoldedTone   string                `json:"rowFoldedTone,omitempty"`
 	ListOpen        int                   `json:"listOpen,omitempty"`
 	Older           bool                  `json:"older,omitempty"`
 	ClosedRow       string                `json:"closedRow,omitempty"`

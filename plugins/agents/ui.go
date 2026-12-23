@@ -24,7 +24,6 @@ import (
 	"clubmate/plugins/agents/internal/limits"
 	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/agents/internal/runtime"
-	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiapi"
@@ -443,24 +442,19 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	rows := make([]sessionRow, 0, len(recs))
 	needs := a.runNeeds.byRun(workspaceID)
 	infoAt := infoIndex(infos)
-	runRows := make(map[string]*agentsapi.RunRow, len(graphs.runs))
-	for i := range graphs.runs {
-		runRows[graphs.runs[i].ID] = &graphs.runs[i]
-	}
+	byRun := runsByID(graphs.runs)
 	nest := reviewNests(recs)
 	for _, rec := range recs {
 		row := a.sessionRow(ctx, rec, children[rec.ID])
 		row.CloseAsk = a.closeAsk(rec, kids).Message
 		if i, ok := infoAt[rec.ID]; ok {
 			info := &infos[i]
-			if info.PausedUntil != nil {
-				row.Group, row.Until = info.Group, *info.PausedUntil
-			}
+			row.pausedAs(*info)
 			row.Owner = info.QueueOwner
 		}
 		row.attachNeeds(needs, nest)
 		if rec.Run != nil {
-			row.RunRow = runRows[rec.Run.ID]
+			row.RunRow = byRun[rec.Run.ID]
 		}
 		rows = append(rows, row)
 		if turnActive(rec) {
@@ -488,6 +482,7 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	}
 	plus := graphs.plus(dock, collapsed)
 	plus.closed = side
+	plus.over = func(id string) []foldStep { return foldFactsOf(infos, graphs.runs, index).over(id) }
 	plus.away = awayEntryOf(a.news.View(workspaceID))
 	tools := a.rowTools(workspace)
 	plus.tools = &tools
@@ -1098,48 +1093,38 @@ func (a *app) selectSession(ctx context.Context, workspaceID, sid string) error 
 	if s := a.session(sid); s != nil {
 		a.openOnSelect(s)
 	}
-	open := map[string]bool{}
-	for _, key := range a.closedIndex(workspaceID, recordRefs(a.list(workspaceID)), nil).opens(sid) {
-		open[key] = false
+	s := a.session(sid)
+	if s == nil {
+		return nil
 	}
-	seen := map[string]bool{sid: true}
-	for s := a.session(sid); s != nil; {
-		rec := s.snapshot()
-		if rec.Run != nil {
-			open[expandPrefix+runPrefix+rec.Run.ID] = false
-		}
-		parent := rec.ParentSession
-		if rec.isAside() {
-			open[asidesKey+parent] = false
-		}
-		if parent == "" && rec.restricted() && !rec.closed() {
-			a.uiMu.Lock()
-			p.dock = dockService
-			a.uiMu.Unlock()
-		}
-		if parent == "" || seen[parent] {
-			break
-		}
-		seen[parent] = true
-		open[expandPrefix+parent] = false
-		s = a.session(parent)
+	top := s.snapshot()
+	for rec := range a.ancestry(top) {
+		top = rec
 	}
-	if s := a.session(sid); s != nil && s.snapshot().taskFinished() {
-		if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
-			return err
-		}
+	if top.restricted() && !top.closed() {
 		a.uiMu.Lock()
-		once := p.collapsed[finishedKey+sid]
+		p.dock = dockService
 		a.uiMu.Unlock()
-		if !once {
-			open[finishedKey+sid], open[expandPrefix+sid] = true, true
-		}
 	}
-	return a.setCollapsed(ctx, workspaceID, open)
+	if !s.snapshot().taskFinished() {
+		return nil
+	}
+	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
+		return err
+	}
+	a.uiMu.Lock()
+	once := p.collapsed[finishedKey+sid]
+	a.uiMu.Unlock()
+	if once {
+		return nil
+	}
+	return a.setCollapsed(ctx, workspaceID, map[string]bool{finishedKey + sid: true, expandPrefix + sid: true})
 }
 
-func (a *app) reveal(ctx context.Context, workspaceID, sid string) error {
-	if err := a.selectSession(ctx, workspaceID, sid); err != nil {
+type sessionPick func(ctx context.Context, workspaceID, sid string) error
+
+func (a *app) reveal(ctx context.Context, workspaceID, sid string, pick sessionPick) error {
+	if err := pick(ctx, workspaceID, sid); err != nil {
 		return err
 	}
 	a.setSection(workspaceID, sectionID)

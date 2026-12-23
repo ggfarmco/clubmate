@@ -242,7 +242,7 @@ func (a *app) askOpAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		if next == nil {
 			return errAskNoNext
 		}
-		return a.reveal(ctx, ev.WorkspaceID, next.Session)
+		return a.reveal(ctx, ev.WorkspaceID, next.Session, a.selectSession)
 	}
 	if op == askdoc.OpChange {
 		copyID, err := a.askChange(s, request)

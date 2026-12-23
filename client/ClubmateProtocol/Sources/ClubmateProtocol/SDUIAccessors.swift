@@ -396,6 +396,7 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
     public let marks: [SDUIRowMark]
     public let offer: String?
     public let thin: Bool
+    public let waits: SDUITreeWaits?
 
     public var id: String { item.id }
 
@@ -406,6 +407,8 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
     public var opensPage: Bool { mirrorOf != nil || open != nil }
 
     public var foldable: Bool { hasChildren && !fixed }
+
+    public var runs: Bool { heading && item.activity != nil }
 
     public var tap: SDUITreeTap {
         guard hasChildren else { return .select(target) }
@@ -452,6 +455,18 @@ public struct SDUITreeItem: Sendable, Equatable, Identifiable {
         marks = fields["marks"]?.arrayValue?.compactMap(SDUIRowMark.init) ?? []
         offer = fields["offer"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         thin = fields["thin"]?.boolValue ?? false
+        waits = fields["waits"].flatMap(SDUITreeWaits.init)
+    }
+}
+
+public struct SDUITreeWaits: Sendable, Equatable {
+    public let count: Int
+    public let text: String
+
+    public init?(_ json: JSONValue) {
+        guard let fields = json.objectValue, let count = fields["count"]?.numberValue, let text = fields["text"]?.stringValue else { return nil }
+        self.count = Int(count)
+        self.text = text
     }
 }
 

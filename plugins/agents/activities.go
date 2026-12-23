@@ -126,6 +126,8 @@ func itemActivity(item sdui.TreeItem, sessions map[string]bool) string {
 		return sessionActivityID(id)
 	case strings.HasPrefix(id, runPrefix), strings.HasPrefix(id, graphPrefix), strings.HasPrefix(id, gatePrefix), id == awayPageID:
 		return pageActivityID(id)
+	case id == groupPrefix+inboxNeedsKey:
+		return pageActivityID(decidePage)
 	}
 	return ""
 }

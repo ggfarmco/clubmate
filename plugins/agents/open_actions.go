@@ -189,7 +189,7 @@ func (a *app) showOpenSession(ctx context.Context, workspaceID, sid string) erro
 	a.uiMu.Lock()
 	p.queue = false
 	a.uiMu.Unlock()
-	if err := a.selectSession(ctx, workspaceID, sid); err != nil {
+	if err := a.openSession(ctx, workspaceID, sid); err != nil {
 		return err
 	}
 	a.focusNext(workspaceID, focusComposer, sid)

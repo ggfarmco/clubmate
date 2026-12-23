@@ -350,7 +350,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return err
 		}
 		a.leaveQueue(ev.WorkspaceID, id)
-		return a.selectSession(ctx, ev.WorkspaceID, id)
+		return a.openSession(ctx, ev.WorkspaceID, id)
 	case actSearch:
 		var query string
 		if err := json.Unmarshal(ev.Value, &query); err != nil {
@@ -427,9 +427,6 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return nil
 		}
 		key := foldKey(id)
-		if key == inboxNeedsKey {
-			return nil
-		}
 		if ev.Action == actCollapse {
 			p := a.workspaceState(ev.WorkspaceID)
 			a.uiMu.Lock()
@@ -719,7 +716,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		if h := a.session(holder); h == nil || h.snapshot().Workspace != ev.WorkspaceID {
 			return fmt.Errorf("%w: %q", errNoSession, holder)
 		}
-		return a.selectSession(ctx, ev.WorkspaceID, holder)
+		return a.openSession(ctx, ev.WorkspaceID, holder)
 	case actOpenDoc:
 		var path string
 		if err := decode(ev.Value, &path); err != nil {
@@ -845,7 +842,7 @@ func (a *app) show(ctx context.Context, ev pluginsdk.UIEvent, sid string) error 
 	if chatSlot(ev.Slot) {
 		return a.bindChat(ctx, ev.WorkspaceID, ev.Slot, sid)
 	}
-	return a.selectSession(ctx, ev.WorkspaceID, sid)
+	return a.openSession(ctx, ev.WorkspaceID, sid)
 }
 
 func (a *app) handoffAndSelect(ctx context.Context, ev pluginsdk.UIEvent, s *session) error {
@@ -853,7 +850,10 @@ func (a *app) handoffAndSelect(ctx context.Context, ev pluginsdk.UIEvent, s *ses
 	if err != nil {
 		return err
 	}
-	return a.show(ctx, ev, next.snapshot().ID)
+	if chatSlot(ev.Slot) {
+		return a.bindChat(ctx, ev.WorkspaceID, ev.Slot, next.snapshot().ID)
+	}
+	return a.selectSession(ctx, ev.WorkspaceID, next.snapshot().ID)
 }
 
 func (u *uiState) addAttachment(st *sessionUI, att attachment) {

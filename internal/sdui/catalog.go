@@ -361,7 +361,7 @@ var (
 		},
 		"tree": {
 			required:    []string{"items"},
-			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "selected": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString, "inboxCap": countNumber, "pickLocal": isBool, "pageKeys": isBool}),
+			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "selected": isString, "selectedIn": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString, "inboxCap": countNumber, "pickLocal": isBool, "pageKeys": isBool}),
 			children:    noChildren,
 			interactive: true,
 		},
@@ -1466,6 +1466,7 @@ func isScalar(v any) bool {
 var (
 	treeOpens      = []string{"session", "run", "graph", "gate", "page"}
 	rowMarkStates  = []string{sdui.MarkQuiet, sdui.MarkFull, sdui.MarkFront, sdui.MarkKeys, sdui.MarkStart}
+	treeWaitsCheck = objectCheck([]string{"count", "text"}, map[string]propCheck{"count": countNumber, "text": nonEmptyString})
 	treeBlockCheck = objectCheck([]string{"tone"}, map[string]propCheck{"tone": oneOf(badgeTones), "fill": isBool})
 	rowMarkCheck   = objectCheck([]string{"id", "icon", "action", "label"}, map[string]propCheck{"id": isString, "icon": isString, "text": isString, "state": oneOf(rowMarkStates), "action": isString, "label": isString})
 	treeAddCheck   = objectCheck([]string{"action", "label"}, map[string]propCheck{"action": isString, "label": isString, "help": isString})
@@ -1499,7 +1500,8 @@ func treeItemCheck(c *validator, v any) error {
 		"badges": listOf(headerBadgeCheck), "changes": changesCheck, "detailTone": oneOf(detailTones), "detailFaint": isBool,
 		"labelIcon": isString, "pinned": isBool, "open": oneOf(treeOpens), "mirrorOf": isString, "keepFolded": isBool, "fixed": isBool, "help": isString,
 		"number": rowNumber, "place": isString, "trail": isString, "add": treeAddCheck, "caption": isString, "block": treeBlockCheck, "marks": listOf(rowMarkCheck), "offer": isString, "thin": isBool,
-		"mark": objectCheck([]string{"monogram", "label"}, map[string]propCheck{"monogram": isString, "label": isString}),
+		"mark":  objectCheck([]string{"monogram", "label"}, map[string]propCheck{"monogram": isString, "label": isString}),
+		"waits": treeWaitsCheck,
 	}
 	for k, f := range itemFields {
 		if k == "section" || k == "disabled" || k == "footer" {

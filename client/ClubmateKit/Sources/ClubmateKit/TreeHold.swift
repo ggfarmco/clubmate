@@ -5,6 +5,7 @@ public struct TreeHeld: Equatable, Sendable {
 
 public enum TreeHoldMerge {
     private static let structure = ["children", "expanded", "hasChildren", "pinned"]
+    private static let counts = ["detail", "waits"]
 
     public static func merge(shown: SDUINode, incoming: SDUINode) -> TreeHeld {
         var fresh: [String: [String: JSONValue]] = [:]
@@ -31,7 +32,13 @@ public enum TreeHoldMerge {
         guard let old = item.objectValue, let id = old["id"]?.stringValue else { return item }
         var out = fresh[id] ?? old
         for key in structure { out[key] = old[key] }
-        if old["action"]?.boolValue == true, old["hasChildren"]?.boolValue == true { out["detail"] = old["detail"] }
+        if old["action"]?.boolValue == true, old["hasChildren"]?.boolValue == true {
+            if old["expanded"]?.boolValue == true {
+                out["detail"] = old["detail"]
+            } else if fresh[id] == nil {
+                for key in counts { out[key] = nil }
+            }
+        }
         if let children = old["children"]?.arrayValue { out["children"] = .array(children.map { keep($0, fresh: fresh) }) }
         return .object(out)
     }
@@ -74,7 +81,7 @@ public struct TreeGate: Sendable, Equatable {
             return false
         }
         let held = TreeHoldMerge.merge(shown: base, incoming: node)
-        if let selected = node.string("selected"), !selected.isEmpty, selected != before, !TreeHoldMerge.shows(selected, in: held.node) {
+        if let selected = node.string("selected"), !selected.isEmpty, selected != before, ![selected, node.string("selectedIn") ?? ""].contains(where: { TreeHoldMerge.shows($0, in: held.node) }) {
             return true
         }
         pending = held.pending

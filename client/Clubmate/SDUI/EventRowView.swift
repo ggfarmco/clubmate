@@ -155,6 +155,7 @@ struct RowChrome: ViewModifier {
     let selected: Bool
     let active: Bool
     let cursor: Bool
+    var inside = false
     @Binding var hovering: Bool
     let action: () -> Void
 
@@ -176,6 +177,7 @@ struct RowChrome: ViewModifier {
 
     private var background: Color {
         if selected { return active ? theme.selected : theme.selectedIdle }
+        if inside { return theme.selectedIdle }
         return hovering ? theme.hover : .clear
     }
 }

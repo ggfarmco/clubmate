@@ -746,13 +746,15 @@ actor FixtureServer {
         case "agents.sessions" where LandReviewFixture.on && workspace == self.workspace && args["session"] == nil:
             return .object(["sessions": .array(Self.treeKeyed(sessions.map(Self.listKeyed)).map(JSONValue.object)), "removed": .array([]), "cursor": .string("fx.land"), "dock": .array(LandReviewFixture.dock)])
         case "agents.sessions" where closed != nil && workspace == self.workspace && args["session"] == nil:
-            return closed?.sync(["removed": .array([]), "cursor": .string("fx.closed")], open: Self.treeKeyed(sessions.map(Self.withAsideState).map(Self.listKeyed))) ?? .null
+            let open = Self.treeKeyed(sessions.map(Self.withAsideState).map(Self.listKeyed))
+            return closed?.sync(["removed": .array([]), "cursor": .string("fx.closed"), "groups": Self.listGroups(open)], open: open) ?? .null
         case AgentCommand.sessionsOlder where closed != nil && workspace == self.workspace:
             return closed?.page(args) ?? .null
         case "agents.sessions" where OlderFixture.on && workspace == self.workspace && args["since"] == .string("fx.older"):
-            return .object(["sessions": .array([]), "removed": .array([]), "cursor": .string("fx.older"), "delta": .bool(true), "olderCount": .number(Double(olderRows.count))])
+            return .object(["sessions": .array([]), "removed": .array([]), "cursor": .string("fx.older"), "delta": .bool(true), "groups": Self.listGroups(Self.treeKeyed(sessions.map(Self.listKeyed))), "olderCount": .number(Double(olderRows.count))])
         case "agents.sessions" where OlderFixture.on && workspace == self.workspace && args["session"] == nil:
-            return .object(["sessions": .array(Self.treeKeyed(sessions.map(Self.withAsideState).map(Self.listKeyed)).map(JSONValue.object)), "removed": .array([]), "cursor": .string("fx.older"), "olderCount": .number(Double(olderRows.count))])
+            let rows = Self.treeKeyed(sessions.map(Self.withAsideState).map(Self.listKeyed))
+            return .object(["sessions": .array(rows.map(JSONValue.object)), "removed": .array([]), "cursor": .string("fx.older"), "groups": Self.listGroups(rows), "olderCount": .number(Double(olderRows.count))])
         case "agents.sessions" where OlderFixture.on && workspace == self.workspace && olderRows.contains(where: { $0["id"] == args["session"] }):
             return .array(olderRows.filter { $0["id"] == args["session"] }.map(Self.listKeyed).map(JSONValue.object))
         case AgentCommand.sessionsOlder:
@@ -2322,7 +2324,11 @@ actor FixtureServer {
         let count = rows.count { $0["needsYou"] == .bool(true) }
         guard count > 0 else { return .string("") }
         if parent["needsYou"] == .bool(true) { return .string("\(AgentSession.asksWord) · \(count) below") }
-        return .string(count == 1 ? "1 needs you" : "\(count) need you")
+        return .string(needWords(count))
+    }
+
+    private static func needWords(_ count: Int) -> String {
+        count == 1 ? "1 needs you" : "\(count) need you"
     }
 
     private static func treeKeyed(_ list: [[String: JSONValue]]) -> [[String: JSONValue]] {
@@ -2368,6 +2374,20 @@ actor FixtureServer {
             }
             return fields
         }
+    }
+
+    private static func listGroups(_ rows: [[String: JSONValue]]) -> JSONValue {
+        let open = rows.filter { $0["status"] != .string("closed") && $0["listGroupKey"]?.stringValue != nil }
+        let groups = Dictionary(grouping: open) { $0["listGroupKey"]?.stringValue ?? "" }
+        return .array(groups.sorted { $0.key < $1.key }.map { key, rows in
+            let needs = rows.count { $0["needsYou"] == .bool(true) }
+            var group: [String: JSONValue] = ["key": .string(key), "fold": rows[0]["worktree"] ?? .string(homeWorktree)]
+            if needs > 0 {
+                group["needs"] = .number(Double(needs))
+                group["words"] = .string(needWords(needs))
+            }
+            return .object(group)
+        })
     }
 
     private static func listKeyed(_ fields: [String: JSONValue]) -> [String: JSONValue] {

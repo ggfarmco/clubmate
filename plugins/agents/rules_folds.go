@@ -1,0 +1,318 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
+)
+
+const (
+	waitsOne  = "1 needs you"
+	waitsMany = "%d need you"
+)
+
+type waitTally struct {
+	kids map[string][]sessionRow
+	rows map[string]bool
+	asks map[runKey]bool
+}
+
+func waitsIn(rows []sessionRow, kids map[string][]sessionRow) int {
+	t := waitTally{kids: kids, rows: map[string]bool{}, asks: map[runKey]bool{}}
+	return t.sum(rows)
+}
+
+func waitsBelow(row sessionRow, kids map[string][]sessionRow) int {
+	t := waitTally{kids: kids, rows: map[string]bool{row.Rec.ID: true}, asks: map[runKey]bool{}}
+	return t.sum(kids[row.Rec.ID]) + t.ask(row.GateAsk)
+}
+
+func (t waitTally) sum(rows []sessionRow) int {
+	n := 0
+	for _, row := range rows {
+		if t.rows[row.Rec.ID] {
+			continue
+		}
+		t.rows[row.Rec.ID] = true
+		n += ownWaits(*row.Rec) + failedRepos(*row.Rec) + t.ask(row.RunNeed) + t.ask(row.GateAsk) + t.sum(t.kids[row.Rec.ID])
+	}
+	return n
+}
+
+func (t waitTally) ask(n *runNeed) int {
+	if n == nil || t.asks[keyOfRun(*n)] {
+		return 0
+	}
+	t.asks[keyOfRun(*n)] = true
+	return 1
+}
+
+func ownWaits(rec record) int {
+	if len(rec.repoEntries()) == 0 {
+		return boolInt(needsYou(rec))
+	}
+	n := 0
+	if rec.Status == statusWaiting && !rec.AsksParent {
+		n++
+	}
+	if rec.connectWaits() {
+		n += len(rec.pendingRepos())
+	}
+	if rec.Task != nil && !rec.closed() {
+		for _, r := range rec.Task.Repos {
+			n += boolInt(r.Request != "")
+		}
+	}
+	return max(n, boolInt(needsYouItself(rec)))
+}
+
+func failedRepos(rec record) int {
+	if rec.Task == nil || rec.closed() {
+		return 0
+	}
+	n := 0
+	for _, r := range rec.Task.Repos {
+		n += boolInt(r.Request == "" && r.State == landFailed)
+	}
+	return n
+}
+
+func needsWords(n int) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return waitsOne
+	}
+	return fmt.Sprintf(waitsMany, n)
+}
+
+func treeWaits(n int) *sdui.TreeWaits {
+	if n == 0 {
+		return nil
+	}
+	return &sdui.TreeWaits{Count: n, Text: needsWords(n)}
+}
+
+func foldedWaits(row sessionRow, kids map[string][]sessionRow) *sdui.TreeWaits {
+	rec := *row.Rec
+	below := waitsBelow(row, kids)
+	own := ownWaits(rec)
+	switch {
+	case len(rec.repoEntries()) > 0:
+		return treeWaits(repoWaits(rec, below))
+	case below == 0:
+		return nil
+	case own == 0:
+		return treeWaits(below)
+	}
+	word := asksWord
+	if askHeaderWord(rec) == askHeaderWhy {
+		word = askWriteWhy
+	}
+	return &sdui.TreeWaits{Count: own + below, Text: fmt.Sprintf(foldedBelow, word, below)}
+}
+
+func foldedLine(row sessionRow, kids map[string][]sessionRow) (words, tone string) {
+	if waits := foldedWaits(row, kids); waits != nil {
+		return waits.Text, ""
+	}
+	return failedLine(*row.Rec, 0)
+}
+
+func failedLine(rec record, waits int) (words, tone string) {
+	failed := failedRepos(rec)
+	if waits > 0 || failed == 0 {
+		return "", ""
+	}
+	return fmt.Sprintf(taskFailedFormat, failed), toneDanger
+}
+
+func repoWaits(rec record, below int) int {
+	n := ownWaits(rec) + below
+	if n > 0 {
+		n += failedRepos(rec)
+	}
+	return n
+}
+
+type foldStep struct {
+	Row  string
+	Key  string
+	Open bool
+}
+
+type foldFacts struct {
+	Closed closedIndex
+	rows   map[string]sessionRow
+	up     map[string]string
+	kids   map[string][]sessionRow
+	runs   map[string]string
+	under  map[string]string
+}
+
+func foldFactsOf(infos []sessionInfo, runs []agentsapi.RunRow, closed closedIndex) foldFacts {
+	nest := nestsOf(sessionRecords(infos))
+	byRun := runsByID(runs)
+	f := foldFacts{Closed: closed, rows: make(map[string]sessionRow, len(infos)), up: map[string]string{}, runs: map[string]string{}, under: map[string]string{}}
+	rows := make([]sessionRow, 0, len(infos))
+	for i := range infos {
+		if infos[i].Kind != "" {
+			if infos[i].Kind == kindRun && infos[i].RowUnder != "" {
+				f.under[infos[i].ID] = infos[i].RowUnder
+			}
+			continue
+		}
+		row := sessionRow{Rec: infos[i].record, RunRow: byRun[runID(*infos[i].record)]}
+		row.pausedAs(infos[i])
+		if n, ok := nest[row.Rec.ID]; ok {
+			row.Nest = &n
+		}
+		rows = append(rows, row)
+		f.rows[row.Rec.ID] = row
+	}
+	roots, kids := sidebarTree(rows)
+	f.kids = kids
+	for parent, rows := range kids {
+		for _, row := range rows {
+			f.up[row.Rec.ID] = parent
+			f.step(row)
+		}
+	}
+	for _, row := range roots {
+		f.step(row)
+	}
+	return f
+}
+
+func (f foldFacts) step(row sessionRow) {
+	run := runID(*row.Rec)
+	if _, ok := f.runs[run]; run != "" && (!ok || !row.Rec.closed()) {
+		f.runs[run] = row.Rec.ID
+	}
+}
+
+func (row *sessionRow) pausedAs(info sessionInfo) {
+	if info.PausedUntil != nil {
+		row.Group, row.Until = info.Group, *info.PausedUntil
+	}
+}
+
+func (row sessionRow) listGroup() (key, fold string) {
+	switch {
+	case row.Group == groupPaused:
+		return pausedKey + strconv.FormatInt(row.Until, 10), pausedKey
+	case row.RunRow != nil && row.RunRow.ListGroupKey == runsListGroup:
+		return runsGroupKey, runsGroupKey
+	}
+	group := groupOf(row.Rec)
+	return group, group
+}
+
+func (f foldFacts) over(id string) []foldStep {
+	page := strings.HasPrefix(id, runPrefix)
+	if lander, ok := f.under[runOf(id)]; page && ok {
+		return append(f.over(lander), f.parent(lander))
+	}
+	if page {
+		id = f.runs[runOf(id)]
+	}
+	row, ok := f.rows[id]
+	if !ok {
+		return nil
+	}
+	var steps []foldStep
+	seen := map[string]bool{}
+	for {
+		rec := row.Rec
+		seen[rec.ID] = true
+		if rec.Run != nil && !page {
+			steps = append(steps, foldStep{Row: runPrefix + rec.Run.ID, Key: expandPrefix + runPrefix + rec.Run.ID})
+		}
+		page = false
+		parent, nested := f.up[rec.ID]
+		if !nested || seen[parent] {
+			break
+		}
+		if rec.isAside() && f.asides(parent) >= asidesFoldAt {
+			steps = append(steps, foldStep{Row: groupPrefix + asidesKey + parent, Key: asidesKey + parent})
+		}
+		row = f.rows[parent]
+		steps = append(steps, f.parent(parent))
+	}
+	slices.Reverse(steps)
+	return append(f.group(row), steps...)
+}
+
+func (f foldFacts) parent(id string) foldStep {
+	row, ok := f.rows[id]
+	return foldStep{Row: id, Key: expandPrefix + id, Open: ok && len(row.Rec.repoEntries()) > 0 && !row.Rec.closed()}
+}
+
+func (f foldFacts) asides(parent string) int {
+	n := 0
+	for _, kid := range f.kids[parent] {
+		n += boolInt(kid.Rec.isAside())
+	}
+	return n
+}
+
+func (f foldFacts) group(row sessionRow) []foldStep {
+	rec := row.Rec
+	switch {
+	case rec.closed():
+		var out []foldStep
+		for _, key := range f.Closed.opens(rec.ID) {
+			if !strings.HasPrefix(key, expandPrefix) {
+				out = append(out, foldStep{Row: groupPrefix + key, Key: key})
+			}
+		}
+		return out
+	case rec.restricted():
+		return nil
+	}
+	key, fold := row.listGroup()
+	return []foldStep{{Row: groupPrefix + key, Key: fold, Open: true}}
+}
+
+func unfolds(steps []foldStep, collapsed map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for _, step := range steps {
+		folded, stored := collapsed[step.Key]
+		if folded || !stored && !step.Open {
+			out[step.Key] = false
+		}
+	}
+	return out
+}
+
+func foldedOver(items []sdui.TreeItem, steps []foldStep) string {
+	for _, step := range steps {
+		if item, ok := treeItem(items, step.Row); ok && item.HasChildren && !item.Expanded {
+			return item.ID
+		}
+	}
+	return ""
+}
+
+func treeItem(items []sdui.TreeItem, id string) (sdui.TreeItem, bool) {
+	for _, item := range items {
+		if item.ID == id {
+			return item, true
+		}
+		if found, ok := treeItem(item.Children, id); ok {
+			return found, true
+		}
+	}
+	return sdui.TreeItem{}, false
+}
+
+func showsRow(items []sdui.TreeItem, id string) bool {
+	return slices.ContainsFunc(items, func(item sdui.TreeItem) bool {
+		return item.ID == id || item.MirrorOf == id || showsRow(item.Children, id)
+	})
+}

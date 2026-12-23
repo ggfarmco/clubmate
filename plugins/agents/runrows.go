@@ -106,6 +106,14 @@ func runRow(r graphs.RunSnapshot, infos map[string]sessionInfo) agentsapi.RunRow
 	return row
 }
 
+func runsByID(runs []agentsapi.RunRow) map[string]*agentsapi.RunRow {
+	out := make(map[string]*agentsapi.RunRow, len(runs))
+	for i := range runs {
+		out[runs[i].ID] = &runs[i]
+	}
+	return out
+}
+
 func stepAtTop(info sessionInfo, infos map[string]sessionInfo) bool {
 	_, listed := infos[info.ParentSession]
 	return (info.ParentSession == "" || !listed) && info.NestUnder == "" && info.Aside == nil

@@ -115,7 +115,7 @@ extension AgentSession {
     public func listLine(now: Date, mirror: Bool, words: Bool = true, place: String? = nil, waitingChildren: Int = 0, waitingAsides: Int = 0, folded: Bool = false) -> SessionStateLine? {
         if let hold = askHoldLine(now: now) { return hold }
         if folded, words, !mirror, let rowFolded = rowFolded?.nilIfEmpty {
-            return SessionStateLine(text: rowFolded, tone: .needsYou)
+            return SessionStateLine(text: rowFolded, tone: rowFoldedTone.map(SessionStateLine.Tone.init(word:)) ?? .needsYou)
         }
         if folded, words, !mirror, rowFolded == nil, !needsYou, waitingChildren > 0 {
             return SessionStateLine(text: waitingChildren == 1 ? "1 needs you" : "\(waitingChildren) need you", tone: .needsYou)
@@ -256,10 +256,6 @@ extension SessionNode {
         return session.taskRows.filter { row in row.session.map { id in !children.contains { $0.id == id } } ?? true }
     }
 
-    private func pinned(_ row: RepoRow?) -> Bool {
-        row?.tone == "warning" || row?.tone == "danger"
-    }
-
     var openTask: Bool {
         !session.isClosed && !session.taskRows.isEmpty
     }
@@ -267,11 +263,11 @@ extension SessionNode {
     private func rows(depth: Int, expanded: Set<String>, folded: Set<String>, row: RepoRow?) -> [SessionRowItem] {
         let open = expanded.contains(id) || openTask && !folded.contains(id)
         let repoRow = { (kid: SessionNode) in session.taskRows.first { $0.session == kid.id } }
-        let shown = open ? children : children.filter { pinned(repoRow($0)) }
+        let shown = open ? children : []
         let nested = shown.flatMap { kid in kid.rows(depth: depth + 1, expanded: expanded, folded: folded, row: repoRow(kid)) }
-        let repos = unstarted.filter { open || pinned($0) }.map { SessionRowItem(node: self, depth: depth + 1, expanded: false, hidden: 0, repo: $0) }
+        let repos = (open ? unstarted : []).map { SessionRowItem(node: self, depth: depth + 1, expanded: false, hidden: 0, repo: $0) }
         let total = descendants + unstarted.count
-        let hidden = open ? 0 : total - repos.count - shown.reduce(0) { $0 + 1 + $1.descendants }
+        let hidden = open ? 0 : total
         return [SessionRowItem(node: self, depth: depth, expanded: open, hidden: hidden, taskRow: row)] + nested + repos
     }
 }

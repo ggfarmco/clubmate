@@ -18,6 +18,7 @@ import (
 const (
 	inboxPrefix    = "inbox:"
 	inboxNeedsKey  = inboxPrefix + "needs"
+	inboxFoldKey   = inboxPrefix + "needs-you"
 	inboxMoreKey   = inboxPrefix + "more:"
 	mirrorPrefix   = "mirror:"
 	inboxCap       = 4
@@ -285,10 +286,8 @@ func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]ses
 	if len(needs) == 0 {
 		return nil
 	}
-	group := groupItem(inboxNeedsKey, inboxNeedsWord, "", capInbox(inboxNeedsKey, needs, more), true)
+	group := groupItem(inboxNeedsKey, inboxNeedsWord, "", capInbox(inboxNeedsKey, needs, more), !collapsed[inboxFoldKey])
 	group.Detail = strconv.Itoa(len(needs))
-	group.Fixed = true
-	group.Activity = sectionID + ":" + pageLocal + decidePage
 	group.Help = inboxNeedsHelp
 	group.Block = &sdui.TreeBlock{Tone: toneWarning, Fill: true}
 	group.DetailTone = toneWarning
@@ -319,7 +318,7 @@ func mirrorBranch(row sessionRow) string {
 func mirrorItem(item sdui.TreeItem, branch string, entry inboxEntry, now time.Time) sdui.TreeItem {
 	item.MirrorOf = cmp.Or(entry.Target, item.ID)
 	item.ID = mirrorPrefix + item.ID
-	item.Children, item.HasChildren, item.Expanded, item.Pinned = nil, false, false, false
+	item.Children, item.HasChildren, item.Expanded, item.Waits = nil, false, false, nil
 	item.Help = strings.Join(nonEmpty(branch, timeHelp(entry.Since, now)), " · ")
 	item.Caption = entry.Words
 	item.Detail, item.DetailFaint, item.DetailTone = "", false, ""

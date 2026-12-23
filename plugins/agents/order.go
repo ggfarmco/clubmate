@@ -127,7 +127,7 @@ func sessionRecords(infos []sessionInfo) []*record {
 	return out
 }
 
-func setListRows(infos []sessionInfo, needs map[string]runNeed) {
+func setListRows(infos []sessionInfo, needs map[string]runNeed) listTree {
 	recs := sessionRecords(infos)
 	nest := nestsOf(recs)
 	rows := make([]sessionRow, 0, len(recs))
@@ -159,9 +159,13 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 	}
 	roots, kids := sidebarTree(rows)
 	for _, row := range rows {
-		if len(kids[row.Rec.ID]) > 0 {
-			words := foldedWords(row, kids)
-			infos[index[row.Rec.ID]].RowFolded = &words
+		info := &infos[index[row.Rec.ID]]
+		if row.Rec.Task != nil {
+			info.TaskSummary = repoSummary(*row.Rec, waitsBelow(row, kids))
+		}
+		if len(kids[row.Rec.ID]) > 0 || len(row.Rec.repoEntries()) > 0 {
+			words, tone := foldedLine(row, kids)
+			info.RowFolded, info.RowFoldedTone = &words, tone
 		}
 	}
 	for id := range numberedSet(roots) {
@@ -178,6 +182,7 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) {
 			infos[index[row.Rec.ID]].ListOpen = row.Open
 		}
 	}
+	return listTree{roots: roots, kids: kids}
 }
 
 func (a *app) home(ctx context.Context, workspaceID string) (string, error) {

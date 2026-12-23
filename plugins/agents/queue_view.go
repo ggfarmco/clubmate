@@ -337,7 +337,7 @@ func (a *app) openQueueItem(ctx context.Context, workspaceID, qid, eid string) e
 	q, e, ok := a.queueEntryRow(qid, eid)
 	if ok && e.Session != "" {
 		if s := a.session(e.Session); s != nil && s.snapshot().Workspace == workspaceID {
-			return a.selectSession(ctx, workspaceID, e.Session)
+			return a.openSession(ctx, workspaceID, e.Session)
 		}
 	}
 	if q.ID == "" {

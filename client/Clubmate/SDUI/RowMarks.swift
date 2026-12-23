@@ -13,22 +13,21 @@ struct RowMarks: View {
     @Environment(\.sidebarTerminals) private var terminals
 
     var body: some View {
-        HStack(spacing: theme.spacing.s) {
-            ForEach(marks) { mark in
-                if mark.state != .start || reveal {
-                    if mark.id == RowSplit.terminalsMark, let terminals, let root = RowSplit.worktree(row) {
-                        chip(mark)
-                            .popover(isPresented: listShown(terminals.store, root), arrowEdge: .trailing) {
-                                TerminalList(terminals: terminals, root: root)
-                                    .environment(\.theme, theme)
-                            }
-                    } else {
-                        chip(mark)
-                    }
+        ForEach(marks.filter { $0.state != .start || reveal }) { mark in
+            Group {
+                if mark.id == RowSplit.terminalsMark, let terminals, let root = RowSplit.worktree(row) {
+                    chip(mark)
+                        .popover(isPresented: listShown(terminals.store, root), arrowEdge: .trailing) {
+                            TerminalList(terminals: terminals, root: root)
+                                .environment(\.theme, theme)
+                        }
+                } else {
+                    chip(mark)
                 }
             }
+            .fixedSize()
+            .layoutValue(key: RowPartKey.self, value: .mark(resting: mark.state != .start))
         }
-        .fixedSize()
     }
 
     private func listShown(_ store: WorkspaceUIStore, _ root: String) -> Binding<Bool> {

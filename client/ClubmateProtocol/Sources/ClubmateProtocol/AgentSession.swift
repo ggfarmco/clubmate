@@ -90,6 +90,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var inboxTarget: String?
     public var inboxWords: String?
     public var rowFolded: String?
+    public var rowFoldedTone: String?
     public var listGroupBoard = false
     public var closedRow: String?
     public var closedLabel: String?
@@ -226,7 +227,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
         case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting, home, label, settings, card, discussion
         case askDocs, askDocLine, askHoldUntil, askHoldWord, askHeaderWord
-        case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older, inboxTarget, inboxWords, rowFolded, listGroupBoard, closedRow, closedLabel, closedTime
+        case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older, inboxTarget, inboxWords, rowFolded, rowFoldedTone, listGroupBoard, closedRow, closedLabel, closedTime
     }
 
     public init(from decoder: any Decoder) throws {
@@ -327,6 +328,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         inboxTarget = try optional(.inboxTarget)
         inboxWords = try optional(.inboxWords)
         rowFolded = try? c.decodeIfPresent(String.self, forKey: .rowFolded)
+        rowFoldedTone = try? c.decodeIfPresent(String.self, forKey: .rowFoldedTone)
         listGroupBoard = try flag(.listGroupBoard)
         closedRow = try optional(.closedRow)
         closedLabel = try optional(.closedLabel)
@@ -443,6 +445,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(inboxTarget, forKey: .inboxTarget)
         try c.encodeIfPresent(inboxWords, forKey: .inboxWords)
         try c.encodeIfPresent(rowFolded, forKey: .rowFolded)
+        try c.encodeIfPresent(rowFoldedTone, forKey: .rowFoldedTone)
         if listGroupBoard { try c.encode(listGroupBoard, forKey: .listGroupBoard) }
         try c.encodeIfPresent(closedRow, forKey: .closedRow)
         try c.encodeIfPresent(closedLabel, forKey: .closedLabel)

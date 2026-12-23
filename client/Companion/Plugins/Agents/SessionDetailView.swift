@@ -132,7 +132,7 @@ struct SessionDetailView: View {
         }
         .task(id: sessionID) {
             guard role == .plain, (ownerTab ?? navigation.tab) == .agents else { return }
-            await store.reveal(sessionID)
+            await store.reveal(sessionID, unfolds: context.navigation.takeUnfold(sessionID))
         }
         .task(id: sessionID) {
             guard role != .plain else { return }

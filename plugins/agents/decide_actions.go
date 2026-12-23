@@ -472,7 +472,7 @@ func (a *app) flowReveal(ctx context.Context, ev flowEvent, p asking.Pass) (any,
 	case to.Card != "":
 		return nil, a.revealCard(ctx, workspace, to.Card)
 	case to.Session != "":
-		return nil, a.reveal(ctx, workspace, to.Session)
+		return nil, a.reveal(ctx, workspace, to.Session, a.openSession)
 	}
 	if err := a.open(ctx, workspace, to.Page); err != nil {
 		return nil, err

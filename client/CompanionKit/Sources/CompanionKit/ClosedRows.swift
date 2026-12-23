@@ -21,6 +21,7 @@ public struct ClosedGroup: Codable, Sendable, Equatable, Identifiable {
         public let count: Int
         public var graph: Bool?
         public var changed: String?
+        public var words: String?
 
         public var id: String { key }
     }
@@ -31,6 +32,7 @@ public struct ClosedGroup: Codable, Sendable, Equatable, Identifiable {
     public let count: Int
     public var rows: [Row]?
     public var runs: [String]?
+    public var words: String?
 
     public var id: String { key }
 
@@ -188,7 +190,7 @@ public struct ClosedLine: Sendable, Equatable, Identifiable {
     }
 
     public enum Content: Sendable, Equatable {
-        case fold(label: String, icon: Icon, count: Int, open: Bool)
+        case fold(label: String, icon: Icon, count: Int, words: String?, open: Bool)
         case session(SessionRowItem, label: String?, time: String?, step: Bool)
         case more(left: Int, batch: Int)
         case loading
@@ -238,14 +240,7 @@ struct ClosedBody: Sendable, Equatable {
     let rows: ClosedRows
     let latest: [String: AgentSession]
 
-    private struct Folds {
-        let expanded: Set<String>
-        let folded: Set<String>
-        let unfolded: Set<String>
-    }
-
-    func lines(expanded: Set<String>, folded: Set<String>, unfolded: Set<String>) -> [ClosedLine] {
-        let folds = Folds(expanded: expanded, folded: folded, unfolded: unfolded)
+    func lines(_ folds: ListFolds, words: [String: String]) -> [ClosedLine] {
         switch group.kind {
         case .closed:
             let shown = ClosedRows.first(.closed, sent: sent) + (rows.more[group.key] ?? 0)
@@ -257,14 +252,14 @@ struct ClosedBody: Sendable, Equatable {
             let first = group.kind == .board ? ClosedRows.cards + (rows.more[group.key] ?? 0) : all.count
             let shown = all.prefix(first) + all.dropFirst(first).filter { $0.key == rows.picked?.row }
             return shown.flatMap { row in
-                let open = unfolded.contains(row.key)
+                let open = folds.unfolded.contains(row.key)
                 let icon: ClosedLine.Icon = group.kind == .board ? .card : row.graph == true ? .graph : .job
-                return [ClosedLine(key: row.key, id: row.key, depth: 0, content: .fold(label: row.label, icon: icon, count: row.count, open: open))] + (open ? page(row.key, depth: 1, folds: folds) : [])
+                return [ClosedLine(key: row.key, id: row.key, depth: 0, content: .fold(label: row.label, icon: icon, count: row.count, words: open ? nil : words[row.key], open: open))] + (open ? page(row.key, depth: 1, folds: folds) : [])
             } + more(all.count - shown.count, key: group.key, depth: 0) + emptied.map { line($0, key: group.key, depth: 0) }
         }
     }
 
-    private func page(_ key: String, depth: Int, folds: Folds) -> [ClosedLine] {
+    private func page(_ key: String, depth: Int, folds: ListFolds) -> [ClosedLine] {
         guard let page = rows.pages[key] else { return [status(.loading, key: key, depth: depth)] }
         let entries = ClosedEntry.list(nodes(page.rows, key: key), kind: group.kind)
         var out = cut(entries, shown: page.wanted, total: page.wanted == .max ? 0 : page.total ?? 0, key: key, depth: depth, folds: folds)
@@ -281,7 +276,7 @@ struct ClosedBody: Sendable, Equatable {
         }.map { $0.restyled(latest) }
     }
 
-    private func cut(_ entries: [ClosedEntry], shown: Int, total: Int, key: String, depth: Int, folds: Folds) -> [ClosedLine] {
+    private func cut(_ entries: [ClosedEntry], shown: Int, total: Int, key: String, depth: Int, folds: ListFolds) -> [ClosedLine] {
         var list = Array(entries.prefix(shown))
         if let picked = rows.picked, picked.row == key, !list.contains(where: { $0.nodes.contains { $0.id == picked.id } }) {
             let late = entries.dropFirst(shown) + ClosedEntry.list(nodes(picked.rows, key: key), kind: group.kind)
@@ -290,14 +285,14 @@ struct ClosedBody: Sendable, Equatable {
         return list.flatMap { lines($0, key: key, depth: depth, folds: folds) } + more(total - list.count, key: key, depth: depth)
     }
 
-    private func lines(_ entry: ClosedEntry, key: String, depth: Int, folds: Folds) -> [ClosedLine] {
+    private func lines(_ entry: ClosedEntry, key: String, depth: Int, folds: ListFolds) -> [ClosedLine] {
         guard let heading = entry.heading else { return entry.nodes.flatMap { sessions($0, key: key, depth: depth, folds: folds) } }
         let open = folds.unfolded.contains(entry.id)
-        return [ClosedLine(key: entry.id, id: entry.id, depth: depth, content: .fold(label: heading, icon: .graph, count: entry.nodes.count, open: open))]
+        return [ClosedLine(key: entry.id, id: entry.id, depth: depth, content: .fold(label: heading, icon: .graph, count: entry.nodes.count, words: nil, open: open))]
             + (open ? entry.nodes.flatMap { sessions($0, key: key, depth: depth + 1, folds: folds, timed: false) } : [])
     }
 
-    private func sessions(_ node: SessionNode, key: String, depth: Int, folds: Folds, timed: Bool = true) -> [ClosedLine] {
+    private func sessions(_ node: SessionNode, key: String, depth: Int, folds: ListFolds, timed: Bool = true) -> [ClosedLine] {
         node.rows(expanded: folds.expanded, folded: folds.folded).map { item in
             let root = item.depth == 0
             return ClosedLine(key: key, id: key + "/" + item.id, depth: depth + item.depth, content: .session(item, label: root ? node.session.closedLabel : nil, time: root && timed ? node.session.closedTime : nil, step: group.kind == .board))

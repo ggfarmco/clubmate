@@ -97,7 +97,7 @@ func (p awayPage) selects(items []sdui.TreeItem, id string) (awayMove, error) {
 	if row, ok := strings.CutPrefix(id, awayOpenID); ok {
 		return p.opensRow(row)
 	}
-	item, ok := awayItem(items, id)
+	item, ok := treeItem(items, id)
 	if !ok {
 		return awayMove{}, errAwayGone
 	}
@@ -108,7 +108,7 @@ func (p awayPage) selects(items []sdui.TreeItem, id string) (awayMove, error) {
 }
 
 func (p awayPage) goes(items []sdui.TreeItem, id string) (awayMove, error) {
-	item, ok := awayItem(items, id)
+	item, ok := treeItem(items, id)
 	if !ok {
 		return awayMove{}, errAwayGone
 	}
@@ -150,7 +150,7 @@ func (p awayPage) presses(items []sdui.TreeItem, combo string) (awayMove, error)
 			return p.goes(items, pick)
 		}
 	case "right", "left":
-		item, ok := awayItem(items, pick)
+		item, ok := treeItem(items, pick)
 		if !ok {
 			break
 		}

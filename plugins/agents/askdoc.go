@@ -440,7 +440,7 @@ func (a *app) askAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 		}
 		return a.host.FocusNode(ctx, ev.WorkspaceID, sectionID, asideSlot, aside+"/composer")
 	case askdoc.OpSend, askdoc.OpReject, askdoc.OpCancelChange:
-		return a.reveal(ctx, ev.WorkspaceID, session)
+		return a.reveal(ctx, ev.WorkspaceID, session, a.selectSession)
 	case askdoc.OpBack, askdoc.OpNext:
 		if _, _, view := parseViewSlot(ev.Slot); !view {
 			return nil

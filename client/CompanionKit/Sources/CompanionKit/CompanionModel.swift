@@ -21,6 +21,7 @@ public final class CompanionModel {
     @ObservationIgnored private let transport: any HTTPTransport
     @ObservationIgnored private var wentBackground = false
     @ObservationIgnored let cursors: UserDefaults?
+    @ObservationIgnored let folds: UserDefaults?
     @ObservationIgnored let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let bannerGrace: Duration
     @ObservationIgnored private var agents: [String: AgentsStore] = [:]
@@ -34,7 +35,7 @@ public final class CompanionModel {
     @ObservationIgnored private var retrying: [String: Task<Void, Never>] = [:]
     @ObservationIgnored public private(set) var pushToken: PushToken?
 
-    public init(store: ComputerStore, transport: any HTTPTransport, device: DeviceIdentity, policy: HostPolicy = .tailnet, cursors: UserDefaults? = nil, queueFile: URL? = nil, reportsDir: URL? = nil, listsDir: URL? = nil, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, bannerGrace: Duration = ComputerConnection.bannerGrace, now: @escaping @MainActor () -> Date = { Date.now }) {
+    public init(store: ComputerStore, transport: any HTTPTransport, device: DeviceIdentity, policy: HostPolicy = .tailnet, cursors: UserDefaults? = nil, folds: UserDefaults? = nil, queueFile: URL? = nil, reportsDir: URL? = nil, listsDir: URL? = nil, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, bannerGrace: Duration = ComputerConnection.bannerGrace, now: @escaping @MainActor () -> Date = { Date.now }) {
         self.bannerGrace = bannerGrace
         queue = ActionQueue(file: queueFile, reports: reportsDir, now: now)
         lists = ListCache(dir: listsDir)
@@ -44,6 +45,7 @@ public final class CompanionModel {
         self.device = device
         self.policy = policy
         self.cursors = cursors
+        self.folds = folds
         self.sleep = sleep
         computers = store.computers
         for computer in computers {
@@ -147,6 +149,7 @@ public final class CompanionModel {
         lists.forget(computer: id)
         Task { [transcripts] in await transcripts.forget(computer: id) }
         cursors?.removeObject(forKey: Self.cursorKey(id))
+        FoldList.forget(prefix: AgentsStore.foldsKey(computer: id), in: folds)
         try store.remove(id)
         computers = store.computers
         inbox.remove(computer: id)
@@ -226,7 +229,7 @@ public final class CompanionModel {
         let key = computer + "|" + workspace
         if let existing = agents[key] { return existing }
         guard let connection = connections[computer] else { return nil }
-        let store = AgentsStore(workspace: workspace, runner: connection, queue: queue, computer: computer, cache: lists, transcriptCache: transcripts, queues: { [weak connection] in connection?.queues ?? false }, retry: { [weak self, weak connection] in
+        let store = AgentsStore(workspace: workspace, runner: connection, queue: queue, computer: computer, cache: lists, transcriptCache: transcripts, defaults: folds, queues: { [weak connection] in connection?.queues ?? false }, retry: { [weak self, weak connection] in
             if let self, let connection { self.flushQueue(connection) }
         })
         agents[key] = store

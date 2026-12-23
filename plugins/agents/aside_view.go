@@ -202,7 +202,7 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 		if a.session(rec.ForkedFrom) == nil {
 			return nil
 		}
-		return a.selectSession(ctx, ev.WorkspaceID, rec.ForkedFrom)
+		return a.openSession(ctx, ev.WorkspaceID, rec.ForkedFrom)
 	}
 	if !rec.isAside() {
 		return nil
@@ -211,7 +211,7 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 	switch ev.Action {
 	case actAsideFull:
 		a.setBeside(ev.WorkspaceID, parent, "")
-		if err := a.selectSession(ctx, ev.WorkspaceID, rec.ID); err != nil {
+		if err := a.openSession(ctx, ev.WorkspaceID, rec.ID); err != nil {
 			return err
 		}
 		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(rec.ID), rec.ID+"/composer")
@@ -229,7 +229,7 @@ func (a *app) asideAct(ctx context.Context, ev pluginsdk.UIEvent, s *session) er
 			return err
 		}
 		a.setBeside(ev.WorkspaceID, parent, "")
-		if err := a.selectSession(ctx, ev.WorkspaceID, rec.ID); err != nil {
+		if err := a.openSession(ctx, ev.WorkspaceID, rec.ID); err != nil {
 			return err
 		}
 		a.focusAfterNode(ev.WorkspaceID, sessionViewSlot(rec.ID), rec.ID+"/composer")

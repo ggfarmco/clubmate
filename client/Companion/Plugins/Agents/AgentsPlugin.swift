@@ -154,7 +154,7 @@ struct SessionListView: View {
     @State private var unfolded: Set<SessionGroup> = []
 
     var body: some View {
-        List(selection: context.navigation.listSelection(.agents)) {
+        List(selection: selection) {
             TabListRows {
                 ListHeader(context: context)
                 OfflineRow(connection: context.connection)
@@ -239,6 +239,14 @@ struct SessionListView: View {
         }
     }
 
+    private var selection: Binding<String?> {
+        let list = context.navigation.listSelection(.agents)
+        return Binding(get: { list.wrappedValue }, set: { tag in
+            list.wrappedValue = tag
+            if store.searching { context.navigation.asksUnfold(context.navigation.path(.agents).last?.destination) }
+        })
+    }
+
     private var nothing: Bool {
         store.sessions.isEmpty && !store.closedShown
     }
@@ -307,61 +315,43 @@ struct SessionListView: View {
     @ViewBuilder
     private var tree: some View {
         let shown = store.shownSections
-        ForEach(shown) { listSection($0) }
+        ForEach(shown) { listSection($0, last: $0.id == shown.last?.id) }
     }
 
     @ViewBuilder
-    private func listSection(_ shown: CompanionKit.ShownSection) -> some View {
+    private func listSection(_ shown: CompanionKit.ShownSection, last: Bool) -> some View {
         let section = shown.section
-        if section.folds {
-            let open = store.unfoldedSections.contains(section.id)
-            Section(isExpanded: Binding(get: { open }, set: { _ in })) {
+        if let title = section.title(now: .now) {
+            Section(isExpanded: Binding(get: { shown.open }, set: { _ in })) {
                 rows(shown.rows)
                 closedLines(shown.lines)
             } header: {
-                Button {
-                    Motion.disclose { store.toggleSection(section.id) }
-                } label: {
-                    HStack {
-                        Text("\(section.title(now: .now) ?? "") · \(section.count)")
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .rotationEffect(.degrees(open ? 90 : 0))
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-            }
-        } else if let title = section.title(now: .now) {
-            Section {
-                rows(shown.rows)
-            } header: {
-                HStack(spacing: 10) {
-                    Text(title)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer()
+                FoldHeader(id: section.id, title: title, count: section.kind == .open ? store.sessions.listedOpen : section.count, warns: section.kind == .needsYou, words: shown.words, open: shown.open) {
+                    Motion.disclose { store.toggle(section) }
+                } action: {
                     if section.kind == .open, context.connection.supports(OpenCommand.queue) {
                         Button("Answer all", action: answerAll)
                             .buttonStyle(.borderless)
                             .tint(.accentColor)
                             .fontWeight(.semibold)
+                            .fixedSize()
                             .contentShape(.rect.inset(by: -12))
-                    }
-                    Text("\(section.kind == .open ? store.sessions.listedOpen : section.nodes.count)")
-                    if let worktree = section.worktree, context.connection.supports(AgentsStore.placesCommand) {
+                    } else if let worktree = section.worktree, context.connection.supports(AgentsStore.placesCommand) {
                         Button("New session in \(title)", systemImage: "plus") { AgentsPlugin.openNew(context, in: worktree) }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
                             .tint(.accentColor)
                             .fontWeight(.semibold)
-                            .frame(minWidth: 22, minHeight: 22)
+                            .frame(minWidth: FoldHeaderMetrics.action, minHeight: FoldHeaderMetrics.action)
                             .contentShape(.rect.inset(by: -11))
                             .disabled(!context.connection.canWrite)
                             .accessibilityIdentifier("section.add." + title)
+                    } else if shown.words != nil, !wide || section.fold != ListFolds.paused {
+                        Color.clear.frame(width: FoldHeaderMetrics.action, height: 1)
                     }
                 }
             }
+            .listSectionSpacing(shown.open || last ? .default : .custom(FoldHeaderMetrics.gap))
         } else {
             Section {
                 rows(shown.rows)
@@ -372,7 +362,7 @@ struct SessionListView: View {
     @ViewBuilder
     private var stateSections: some View {
         ForEach(store.groups) { group in
-            let items = group.sessions.flatMap { $0.rows(expanded: store.expanded, folded: store.foldedTasks) }.map { ListRow(section: group.id, item: $0, place: nil) }
+            let items = group.sessions.flatMap { $0.rows(expanded: store.expanded, folded: store.foldedRows) }.map { ListRow(section: group.id, item: $0, place: nil) }
             let count = group.sessions.count
             if group.group.folds {
                 let open = unfolded.contains(group.group)
@@ -499,6 +489,88 @@ struct SessionListView: View {
             .accessibilityIdentifier(row.section.hasPrefix("inbox") ? "inbox." + item.id : "row." + item.id)
             .onAppear { store.visibleRows.insert(row.id) }
             .onDisappear { store.visibleRows.remove(row.id) }
+        }
+    }
+}
+
+enum FoldHeaderMetrics {
+    static let action: CGFloat = 22
+    static let gap: CGFloat = 0
+}
+
+private struct FoldHeader<Action: View>: View {
+    let id: String
+    let title: String
+    let count: Int
+    let warns: Bool
+    let words: String?
+    let open: Bool
+    let fold: () -> Void
+    @ViewBuilder let action: () -> Action
+
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: fold) {
+                label
+                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                    .contentShape(.rect.inset(by: -8))
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([title, "\(count)", words].compactMap(\.self).joined(separator: ", "))
+            .accessibilityValue(open ? "Expanded" : "Collapsed")
+            .accessibilityAddTraits([.isButton, .isHeader])
+            .accessibilityIdentifier("section." + id)
+            action()
+            Button(action: fold) {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .contentShape(.rect.inset(by: -14))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private var label: some View {
+        if size.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) {
+                name
+                note
+            }
+        } else {
+            HStack(spacing: 10) {
+                name
+                Spacer(minLength: 0)
+                note
+            }
+        }
+    }
+
+    private var name: some View {
+        HStack(spacing: 0) {
+            Text(title)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            (Text(" · ") + Text("\(count)").foregroundStyle(warns ? AnyShapeStyle(Color.warningInk) : AnyShapeStyle(.foreground)))
+                .monospacedDigit()
+                .fixedSize()
+        }
+    }
+
+    @ViewBuilder
+    private var note: some View {
+        if let words {
+            Text(words)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.warningInk)
+                .lineLimit(1)
+                .fixedSize()
         }
     }
 }

@@ -650,7 +650,7 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if args.Since != nil {
 		runs = a.graphs.Runs(cmd.WorkspaceID)
 	}
-	infos, index := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs)
+	infos, index, tree := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs)
 	if args.Since == nil {
 		if args.Session != "" && !cmd.Agent {
 			setClosedRows(infos, index)
@@ -660,23 +660,28 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	st := a.graphState(ctx, cmd.WorkspaceID, infos, runs)
 	count := olderCount(cmd, infos)
 	setClosedRows(infos, index)
-	page := a.sessionsPage(ctx, cmd.WorkspaceID, infos, closedWire(withEmptied(index.Groups, st.runs)), st, *args.Since, args.Lean, args.Older || args.Session != "")
+	tree.setRuns(st.runs)
+	groups := tree.groups(infos)
+	page := a.sessionsPage(ctx, cmd.WorkspaceID, infos, tree.closedWire(withEmptied(index.Groups, st.runs)), st, *args.Since, args.Lean, args.Older || args.Session != "")
 	if cmd.Agent {
 		page.withoutClosed()
 	}
 	page.Sessions = onlyCard(onlySession(visibleInfos(cmd, page.Sessions), args.Session), args.Card)
 	page.OlderCount = count
+	if !cmd.Agent {
+		page.Groups = groups
+	}
 	if args.Session != "" {
 		page.Removed = slices.DeleteFunc(page.Removed, func(id string) bool { return id != args.Session })
 	}
 	return page, nil
 }
 
-func (a *app) listInfos(ctx context.Context, workspaceID string, w pluginsdk.Workspace, home string, runs []graphs.RunSnapshot) ([]sessionInfo, closedIndex) {
+func (a *app) listInfos(ctx context.Context, workspaceID string, w pluginsdk.Workspace, home string, runs []graphs.RunSnapshot) ([]sessionInfo, closedIndex, listTree) {
 	infos := a.infos(workspaceID)
 	index := a.closedIndex(workspaceID, sessionRecords(infos), runs)
 	setOrder(infos, home)
-	setListRows(infos, a.runNeeds.byRun(workspaceID))
+	tree := setListRows(infos, a.runNeeds.byRun(workspaceID))
 	folders := a.spaceFolders(ctx, w)
 	setGroupLabels(infos, func(worktree string) string {
 		return folders.label(worktree, repocache.Label(a.branches.Name(ctx, workspaceID, worktree)))
@@ -685,7 +690,7 @@ func (a *app) listInfos(ctx context.Context, workspaceID string, w pluginsdk.Wor
 	a.setOverlaps(workspaceID, infos)
 	setNeedsRanks(infos)
 	setCardShown(infos)
-	return infos, index
+	return infos, index, tree
 }
 
 func onlyCard(infos []sessionInfo, card string) []sessionInfo {
@@ -1004,17 +1009,14 @@ func (a *app) revealCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 			return nil, err
 		}
 	}
-	return nil, a.reveal(ctx, cmd.WorkspaceID, s.snapshot().ID)
+	return nil, a.reveal(ctx, cmd.WorkspaceID, s.snapshot().ID, a.openSession)
 }
 
 func (a *app) stepCommand(ctx context.Context, cmd pluginsdk.CommandRun, args stepArgs) (any, error) {
 	if a.bySession(cmd) {
 		return nil, errUserAction
 	}
-	p := a.workspaceState(cmd.WorkspaceID)
-	p.render.Lock()
-	raw := p.sent[sidebarSlot]
-	p.render.Unlock()
+	raw := a.workspaceState(cmd.WorkspaceID).sentSidebar()
 	return navTarget{Session: stepSession(raw, args.By, a.keysSession(cmd.WorkspaceID))}, nil
 }
 

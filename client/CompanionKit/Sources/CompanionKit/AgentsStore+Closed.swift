@@ -37,17 +37,20 @@ extension AgentsStore {
         await fillClosed(key)
     }
 
-    public func reveal(_ id: String) async {
+    public func reveal(_ id: String, unfolds: Bool = false) async {
         revealing = id
-        await Task { await unfold(to: id) }.value
+        await Task { await unfold(to: id, unfolds: unfolds) }.value
     }
 
-    private func unfold(to id: String) async {
+    private func unfold(to id: String, unfolds: Bool) async {
         if !fetched { await refresh() }
+        if unfolds, revealing == id { unfoldRows(over: id) }
         guard closed.sent, let root = await closedRoot(id), revealing == id, root.isClosed, let key = root.closedRow, let group = closed.group(of: key) else { return }
         closedRows.picked = ClosedRows.Picked(id: root.id, row: key)
-        unfoldedSections.formUnion([group.key, key])
-        if group.kind == .jobs, root.closedTime != nil, let run = root.run?.id { unfoldedSections.insert(ClosedRows.runPrefix + run) }
+        if unfolds {
+            unfoldedSections.formUnion([group.key, key])
+            if group.kind == .jobs, root.closedTime != nil, let run = root.run?.id { unfoldedSections.insert(ClosedRows.runPrefix + run) }
+        }
         guard group.kind != .closed else { return }
         await fillClosed(key)
         guard closedRows.pages[key]?.rows.contains(where: { $0.id == root.id }) != true, let rows = await entry(of: root, in: key, kind: group.kind) else { return }

@@ -193,7 +193,7 @@ func (a *app) awayGo(ctx context.Context, ws string, move awayMove) error {
 	if _, err := a.lookup(ws, it.Open.Ref); err != nil {
 		return err
 	}
-	return a.reveal(ctx, ws, it.Open.Ref)
+	return a.reveal(ctx, ws, it.Open.Ref, a.openSession)
 }
 
 func (a *app) openWaits(ctx context.Context, ws string, phone bool) (any, error) {
@@ -216,7 +216,7 @@ func (a *app) openWaits(ctx context.Context, ws string, phone bool) (any, error)
 	case first.Run:
 		return nil, a.showRun(ctx, ws, first.ID)
 	}
-	return nil, a.reveal(ctx, ws, cmp.Or(first.Target, first.ID))
+	return nil, a.reveal(ctx, ws, cmp.Or(first.Target, first.ID), a.selectSession)
 }
 
 func (a *app) awayOpenCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {

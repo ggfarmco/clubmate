@@ -511,7 +511,7 @@ func (a *app) openReviewer(ctx context.Context, workspaceID, reviewer, from stri
 	a.uiMu.Lock()
 	p.reviewFrom = reviewTrail{Reviewer: reviewer, From: from}
 	a.uiMu.Unlock()
-	if err := a.selectSession(ctx, workspaceID, reviewer); err != nil {
+	if err := a.openSession(ctx, workspaceID, reviewer); err != nil {
 		return err
 	}
 	a.setSection(workspaceID, sectionID)

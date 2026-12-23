@@ -649,7 +649,7 @@ struct TreeNodeView: View {
     }
 
     private func treeRow(_ row: Row, columns: Columns, primary: String?) -> some View {
-        itemRow(row, columns: columns, selected: row.item.target == selected, soft: row.id != primary, cursor: node.pageKeys ? row.section && keysFocused && row.id == selected : focused && row.id == cursor) {
+        itemRow(row, columns: columns, selected: row.item.target == selected, soft: row.id != primary, inside: row.id == node.string("selectedIn"), cursor: node.pageKeys ? row.section && keysFocused && row.id == selected : focused && row.id == cursor) {
             arrive(at: row.id)
             switch row.item.tap {
             case .fold(let expand): dispatch(node, expand ? .expand(row.id) : .collapse(row.id))
@@ -713,19 +713,18 @@ struct TreeNodeView: View {
     }
 
     @ViewBuilder
-    private func itemRow(_ row: Row, columns: Columns, selected: Bool, soft: Bool = false, cursor: Bool, action: @escaping () -> Void) -> some View {
+    private func itemRow(_ row: Row, columns: Columns, selected: Bool, soft: Bool = false, inside: Bool = false, cursor: Bool, action: @escaping () -> Void) -> some View {
         if row.section {
             SectionLabel(item: row.item, spaced: !row.first, cursor: cursor) {
                 arrive(at: row.id)
-                guard !row.item.fixed else {
-                    if row.item.item.activity != nil { rowPicked?(row.id, row.item.item.activity) }
-                    return
-                }
-                dispatch(node, row.item.expanded ? .collapse(row.id) : .expand(row.id))
+                rowPicked?(row.id, row.item.item.activity)
+            } fold: {
+                arrive(at: row.id)
+                if row.item.foldable { dispatch(node, row.item.expanded ? .collapse(row.id) : .expand(row.id)) }
             }
         } else {
             let digit = leader || rowNumbers.shown ? row.item.number.map(String.init) : nil
-            ItemRow(item: row.item.item, selected: selected, active: active && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, marks: row.item.marks, thin: row.item.thin, markTap: { mark in
+            ItemRow(item: row.item.item, selected: selected, active: active && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, marks: row.item.marks, waits: row.item.expanded ? nil : row.item.waits, inside: inside, thin: row.item.thin, markTap: { mark in
                 dispatch(node, .named(mark.action, .string(row.id)))
             }, menuAnchor: cursor ? menuAnchor : nil, reserveIcon: columns.icon, keyCap: digit, wordEms: TreeWords.ems, action: action) {
                 Disclosure(hasChildren: row.item.foldable, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
@@ -742,7 +741,8 @@ struct TreeNodeView: View {
     private func rowID(_ selected: String) -> String {
         let rows = rows
         if rows.contains(where: { $0.id == selected }) { return selected }
-        return rows.first(where: { $0.item.target == selected })?.id ?? selected
+        if let copy = rows.first(where: { $0.item.target == selected }) { return copy.id }
+        return rows.first(where: { $0.id == node.string("selectedIn") })?.id ?? selected
     }
 
     private func select(_ id: String) {
@@ -755,6 +755,10 @@ struct TreeNodeView: View {
         }
         let item = rows.first(where: { $0.id == id })?.item ?? dock.flatMap(\.rows).first(where: { $0.id == id })
         let target = item?.target ?? id
+        if let item, item.runs {
+            rowPicked?(id, item.item.activity)
+            return
+        }
         guard !node.pageKeys else {
             dispatch(node, .select(target))
             return
@@ -890,18 +894,26 @@ private struct SectionLabel: View {
     let item: SDUITreeItem
     let spaced: Bool
     let cursor: Bool
-    let toggle: () -> Void
+    let open: () -> Void
+    let fold: () -> Void
 
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
+    private var leads: Bool { item.runs && item.foldable }
+
+    private var tap: () -> Void { item.runs ? open : fold }
+
     var body: some View {
-        HStack(spacing: theme.spacing.s) {
+        HStack(spacing: leads ? theme.spacing.m : theme.spacing.s) {
+            if leads {
+                Disclosure(hasChildren: true, expanded: item.expanded) { _ in fold() }
+            }
             Text(item.item.label)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(item.help ?? item.item.label)
-            if !item.expanded {
+            if !item.expanded, !leads {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 8, weight: .semibold))
             }
@@ -916,18 +928,19 @@ private struct SectionLabel: View {
         }
         .font(theme.uiSmall)
         .foregroundStyle(hovering ? theme.text2 : theme.muted)
-        .padding(.horizontal, theme.gutter)
+        .padding(.leading, leads ? theme.gutter - theme.spacing.s : theme.gutter)
+        .padding(.trailing, theme.gutter)
         .frame(height: theme.rowHeight)
         .overlay {
             if cursor { Rectangle().strokeBorder(theme.accent, lineWidth: theme.focusRing) }
         }
         .padding(.top, spaced ? theme.spacing.m : 0)
         .contentShape(Rectangle())
-        .onTapGesture(perform: toggle)
+        .onTapGesture(perform: tap)
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityAction(named: item.expanded ? "Collapse" : "Expand", toggle)
+        .accessibilityAction(named: item.expanded ? "Collapse" : "Expand", fold)
         .testRow(item.id, label: item.item.label, selected: false, focused: cursor, hovered: hovering)
     }
 }
@@ -1017,6 +1030,8 @@ struct ItemRow<Leading: View>: View {
     var help: String?
     var offer: String?
     var marks: [SDUIRowMark] = []
+    var waits: SDUITreeWaits?
+    var inside = false
     var thin = false
     var markTap: (SDUIRowMark) -> Void = { _ in }
     var menuAnchor: RowMenuAnchor?
@@ -1071,7 +1086,7 @@ struct ItemRow<Leading: View>: View {
                 AgentTile(mark: mark)
                     .padding(.leading, theme.spacing.s - theme.spacing.m)
             }
-            RowLayout(hasDetail: item.detail != nil && !detailHidden && marks.isEmpty, lead: labelIcon == nil ? theme.gutter + theme.spacing.m * 2 : theme.spacing.l, spacing: theme.spacing.m, keptLabel: keptLabel, keptDetail: keptDetail, foldable: badges.map { ($0.tone ?? "").isEmpty }) {
+            RowLayout(hasDetail: item.detail != nil && !detailHidden && !parted, lead: labelIcon == nil ? theme.gutter + theme.spacing.m * 2 : theme.spacing.l, spacing: theme.spacing.m, keptLabel: keptLabel, keptDetail: keptDetail, foldable: badges.map { ($0.tone ?? "").isEmpty }) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: theme.spacing.s) {
                         Text(item.label)
@@ -1107,7 +1122,21 @@ struct ItemRow<Leading: View>: View {
                         Color.clear.frame(width: 0, height: 0)
                     }
                 }
-                if let detail = item.detail, !detailHidden, marks.isEmpty {
+                RowMarks(row: item.id, marks: marks, reveal: hovering || selected || cursor, tap: markTap)
+                if let waits {
+                    RowWaits(waits: waits, total: item.detail)
+                }
+                if let detail = item.detail, !detailHidden, parted {
+                    RowPartText(part: .total) {
+                        Text(detail)
+                            .font(theme.uiSmall)
+                            .monospacedDigit()
+                            .foregroundStyle(detailInk)
+                            .lineLimit(1)
+                            .frame(minWidth: theme.typeSize, alignment: .trailing)
+                    }
+                }
+                if let detail = item.detail, !detailHidden, !parted {
                     Text(detail)
                         .font(theme.uiSmall)
                         .foregroundStyle(detailInk)
@@ -1135,16 +1164,6 @@ struct ItemRow<Leading: View>: View {
             VoiceRowMark(rowID: item.id)
             if let offer {
                 OfferRowMark(row: item.id, help: offer)
-            }
-            if !marks.isEmpty {
-                RowMarks(row: item.id, marks: marks, reveal: hovering || selected || cursor, tap: markTap)
-                if let detail = item.detail, !detailHidden {
-                    Text(detail)
-                        .font(theme.uiSmall)
-                        .foregroundStyle(detailInk)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
             }
             if let badge = item.badge {
                 BadgeLabel(text: badge, tone: theme.tone(badgeTone) ?? theme.accentInk)
@@ -1174,8 +1193,10 @@ struct ItemRow<Leading: View>: View {
         .frame(height: thin ? theme.rowHeightThin : item.caption == nil ? theme.rowHeight : theme.rowHeight2)
         .background(alignment: .leading) { guides }
         .background { if let menuAnchor { RowMenuAnchorView(anchor: menuAnchor) } }
-        .modifier(RowChrome(selected: selected, active: active, cursor: cursor, hovering: $hovering, action: action))
+        .modifier(RowChrome(selected: selected, active: active, cursor: cursor, inside: inside, hovering: $hovering, action: action))
     }
+
+    private var parted: Bool { !marks.isEmpty || waits != nil }
 
     private var detailInk: Color {
         if detailFaint { return theme.faint }
@@ -1193,6 +1214,54 @@ struct ItemRow<Leading: View>: View {
                 .frame(width: 1)
                 .offset(x: theme.gutter + CGFloat(level) * theme.indent + theme.indent / 2)
         }
+    }
+}
+
+private struct RowPartText<Content: View>: View {
+    let part: RowPart
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            content()
+                .fixedSize()
+            Color.clear.frame(width: 0, height: 0)
+        }
+        .layoutValue(key: RowPartKey.self, value: part)
+    }
+}
+
+private struct RowWaits: View {
+    let waits: SDUITreeWaits
+    let total: String?
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        RowPartText(part: .words) {
+            Text(waits.text)
+                .font(theme.uiSmall)
+                .foregroundStyle(theme.warningInk)
+                .lineLimit(1)
+                .help(help)
+        }
+        RowPartText(part: .short) {
+            HStack(spacing: 2) {
+                Image(systemName: "exclamationmark.circle")
+                Text(String(waits.count))
+                    .monospacedDigit()
+            }
+            .font(theme.uiSmall)
+            .foregroundStyle(theme.warningInk)
+            .help(help)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(waits.text)
+        }
+    }
+
+    private var help: String {
+        guard let total, !total.isEmpty else { return waits.text }
+        return "\(waits.text) · \(total) in all"
     }
 }
 

@@ -144,6 +144,7 @@ type sidebarPlus struct {
 	open   string
 	closed closedSide
 	away   *awayEntry
+	over   func(id string) []foldStep
 
 	inboxMore map[string]bool
 	tools     *rowTools
@@ -315,17 +316,19 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 			continue
 		case row.Rec.restricted():
 			continue
-		case row.Group == groupPaused:
+		}
+		wt, fold := row.listGroup()
+		switch fold {
+		case pausedKey:
 			if _, ok := paused[row.Until]; !ok {
 				resets = append(resets, row.Until)
 			}
 			paused[row.Until] = append(paused[row.Until], row)
 			continue
-		case row.RunRow != nil && row.RunRow.ListGroupKey == runsListGroup:
+		case runsGroupKey:
 			runRoots = append(runRoots, row)
 			continue
 		}
-		wt := groupOf(row.Rec)
 		b, ok := buckets[wt]
 		if !ok {
 			b = &bucket{label: label(wt, row.Branch), detached: row.Detached}
@@ -343,17 +346,15 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 	for _, wt := range order {
 		b := buckets[wt]
 		children := runItems(b.open, wt, kids, collapsed, now, map[string]bool{}, oldest)
-		if len(order) == 1 && wt == home && len(mirrors) == 0 && len(runRoots) == 0 {
+		if _, folded := collapsed[wt]; !folded && len(order) == 1 && wt == home && len(mirrors) == 0 && len(runRoots) == 0 {
 			groups = children
 			break
 		}
-		needs := anyNeeds(b.open, oldest)
 		icon := "arrow.triangle.branch"
 		if b.board {
 			icon = boardIcon
 		}
-		group := groupItem(wt, b.label, icon, children, !collapsed[wt] || needs)
-		group.Fixed = needs
+		group := withWaits(groupItem(wt, b.label, icon, children, !collapsed[wt]), b.open, kids)
 		group.Truncate = "middle"
 		group.Faint = b.detached
 		group.Detail = strconv.Itoa(len(b.open))
@@ -364,20 +365,29 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 	}
 	if len(runRoots) > 0 {
 		children := runItems(runRoots, runsGroupKey, kids, collapsed, now, map[string]bool{}, oldest)
-		needs := anyNeeds(runRoots, oldest)
-		group := groupItem(runsGroupKey, runsTitle, graphIcon, children, !collapsed[runsGroupKey] || needs)
-		group.Fixed = needs
+		group := withWaits(groupItem(runsGroupKey, runsTitle, graphIcon, children, !collapsed[runsGroupKey]), runRoots, kids)
 		group.Detail = strconv.Itoa(len(children))
 		groups = append(groups, group)
 	}
 	mirrors = append(mirrors, plus.awayItems()...)
 	groups = append(append(mirrors, pausedGroups(resets, paused, kids, collapsed, now, oldest)...), groups...)
 	groups = append(groups, plus.closed.items(closedDraw{rows: closed, kids: kids, collapsed: collapsed, oldest: oldest, now: now})...)
-	pointHome(groups, asksHome(inbox))
+	pointHome(groups, asksHome(inbox), failedHome(rows))
 	groups = markActivities(groups, sessions)
 	uniqueItemIDs(groups, map[string]int{})
 	numberRows(groups, numbered)
-	return sdui.VStack(append(head(field), docked(sdui.WithInboxCap(sdui.WithTreeHold(sdui.Tree(sessionsTree, groups, selected), sessionsTree), inboxCap)))...)
+	tree := sdui.WithSelectedIn(sdui.Tree(sessionsTree, groups, selected), plus.selectedIn(groups, selected))
+	return sdui.VStack(append(head(field), docked(sdui.WithInboxCap(sdui.WithTreeHold(tree, sessionsTree), inboxCap)))...)
+}
+
+func (plus sidebarPlus) selectedIn(items []sdui.TreeItem, selected string) string {
+	if plus.over == nil || selected == "" {
+		return ""
+	}
+	if _, home := treeItem(items, selected); home {
+		return ""
+	}
+	return foldedOver(items, plus.over(selected))
 }
 
 const dupMark = "@dup"
@@ -403,23 +413,31 @@ func asksHome(inbox []inboxEntry) map[string]bool {
 	return out
 }
 
-func pointHome(items []sdui.TreeItem, asks map[string]bool) {
+func failedHome(rows []sessionRow) map[string]bool {
+	out := map[string]bool{}
+	for _, row := range rows {
+		if failedRepos(*row.Rec) > 0 {
+			out[row.Rec.ID] = true
+		}
+	}
+	return out
+}
+
+func pointHome(items []sdui.TreeItem, asks, failed map[string]bool) {
 	for i := range items {
 		switch {
 		case !asks[items[i].ID]:
-		case foldsNeeds(items[i]):
-			if strings.HasPrefix(items[i].Detail, asksWord) {
+		case items[i].Waits != nil:
+			if strings.HasPrefix(items[i].Waits.Text, asksWord) || strings.HasPrefix(items[i].ID, runPrefix) {
 				items[i].Tone = ""
 			}
+		case failed[items[i].ID] && !items[i].Expanded:
+			items[i].Tone = ""
 		default:
 			items[i].Detail, items[i].DetailTone, items[i].DetailFaint, items[i].Tone = asksWord, "", false, ""
 		}
-		pointHome(items[i].Children, asks)
+		pointHome(items[i].Children, asks, failed)
 	}
-}
-
-func foldsNeeds(item sdui.TreeItem) bool {
-	return !item.Expanded && item.DetailTone == statusTones[statusWaiting] && (item.Detail == repoNeedsOne || strings.HasSuffix(item.Detail, " need you") || strings.HasPrefix(item.Detail, asksWord+" · "))
 }
 
 func (plus sidebarPlus) awayItems() []sdui.TreeItem {
@@ -472,19 +490,22 @@ func pausedGroups(resets []int64, paused map[int64][]sessionRow, kids map[string
 	slices.Sort(resets)
 	out := make([]sdui.TreeItem, 0, len(resets))
 	for _, until := range resets {
-		key := pausedKey + strconv.FormatInt(until, 10)
 		rows := paused[until]
-		group := groupItem(key, fmt.Sprintf(pausedTitle, limitClock(time.Unix(until, 0), now)), pausedIcon, runItems(rows, key, kids, collapsed, now, map[string]bool{}, oldest), !collapsed[pausedKey])
-		group.Detail = strconv.Itoa(len(rows))
-		out = append(out, group)
+		key, fold := rows[0].listGroup()
+		group := groupItem(key, fmt.Sprintf(pausedTitle, limitClock(time.Unix(until, 0), now)), pausedIcon, runItems(rows, key, kids, collapsed, now, map[string]bool{}, oldest), !collapsed[fold])
+		group.Detail, group.Truncate = strconv.Itoa(len(rows)), "middle"
+		out = append(out, withWaits(group, rows, kids))
 	}
 	return out
 }
 
 func foldKey(id string) string {
 	if wt, ok := strings.CutPrefix(id, groupPrefix); ok {
-		if strings.HasPrefix(wt, pausedKey) {
+		switch {
+		case strings.HasPrefix(wt, pausedKey):
 			return pausedKey
+		case wt == inboxNeedsKey:
+			return inboxFoldKey
 		}
 		return wt
 	}
@@ -521,20 +542,54 @@ func searchResults(search sidebarSearch, selected string, now time.Time, numbere
 }
 
 func stepSession(sidebar []byte, by int, from string) string {
-	items, selected, ok := sentTree(sidebar)
+	sent, ok := sentTree(sidebar)
 	if by == 0 || !ok {
 		return ""
 	}
-	selected = cmp.Or(from, selected)
-	ids := shownSessions(items)
+	selected := cmp.Or(from, sent.selected)
+	ids := shownSessions(sent.items)
 	if len(ids) == 0 {
 		return ""
 	}
 	at := slices.Index(ids, selected)
-	if at < 0 && by < 0 {
+	switch {
+	case at >= 0:
+	case selected == sent.selected && sent.selectedIn != "":
+		at = hiddenPlace(sent, ids, by)
+	case by < 0:
 		at = 0
 	}
 	return ids[((at+by)%len(ids)+len(ids))%len(ids)]
+}
+
+func hiddenPlace(sent listSent, ids []string, by int) int {
+	at := slices.Index(ids, sent.selectedIn) + 1
+	if at == 0 {
+		at = len(shownSessions(rowsBefore(sent.items, sent.selectedIn)))
+	}
+	if by > 0 {
+		at--
+	}
+	return at
+}
+
+func rowsBefore(items []sdui.TreeItem, id string) []sdui.TreeItem {
+	before, _ := cutTree(items, id)
+	return before
+}
+
+func cutTree(items []sdui.TreeItem, id string) ([]sdui.TreeItem, bool) {
+	for i, item := range items {
+		if item.ID == id {
+			return items[:i], true
+		}
+		if children, found := cutTree(item.Children, id); found {
+			out := slices.Clone(items[:i+1])
+			out[i].Children = children
+			return out, true
+		}
+	}
+	return items, false
 }
 
 func findTree(n sdui.Node) (sdui.Node, bool) {
@@ -660,10 +715,6 @@ func boolInt(b bool) int {
 	return 0
 }
 
-func anyNeeds(rows []sessionRow, oldest map[string]time.Time) bool {
-	return slices.ContainsFunc(rows, func(row sessionRow) bool { return !oldest[row.Rec.ID].IsZero() })
-}
-
 func nestedItem(row sessionRow, kids map[string][]sessionRow, collapsed map[string]bool, now time.Time, path map[string]bool, oldest map[string]time.Time) sdui.TreeItem {
 	path[row.Rec.ID] = true
 	defer delete(path, row.Rec.ID)
@@ -686,7 +737,7 @@ func nestedItem(row sessionRow, kids map[string][]sessionRow, collapsed map[stri
 	}
 	if entries := row.Rec.repoEntries(); len(entries) > 0 {
 		item = taskParent(item, row, entries, children, kids, collapsed, now, path, oldest)
-		if len(asides) > 0 && (item.Expanded || anyNeeds(asides, oldest)) {
+		if len(asides) > 0 && item.Expanded {
 			item.Children = append(item.Children, asideItems(row.Rec.ID, asides, kids, collapsed, now, path, oldest)...)
 		}
 		return item
@@ -699,8 +750,8 @@ func nestedItem(row sessionRow, kids map[string][]sessionRow, collapsed map[stri
 	folded, ok := collapsed[expandPrefix+row.Rec.ID]
 	item.Expanded = ok && !folded
 	if !item.Expanded {
-		if words := foldedWords(row, kids); words != "" {
-			item.Detail, item.DetailTone, item.DetailFaint = words, statusTones[statusWaiting], false
+		if item.Waits = foldedWaits(row, kids); item.Waits != nil {
+			item.Detail, item.DetailTone, item.DetailFaint = "", "", false
 		}
 		return item
 	}
@@ -709,57 +760,6 @@ func nestedItem(row sessionRow, kids map[string][]sessionRow, collapsed map[stri
 		item.Children = append([]sdui.TreeItem{ask}, item.Children...)
 	}
 	return item
-}
-
-func foldedWords(row sessionRow, kids map[string][]sessionRow) string {
-	rec := *row.Rec
-	if len(rec.repoEntries()) > 0 {
-		if rec.closed() {
-			return ""
-		}
-		var recs []*record
-		for _, kid := range kids[rec.ID] {
-			if !kid.Rec.isAside() {
-				recs = append(recs, kid.Rec)
-			}
-		}
-		if summary, urgent := repoSummary(rec, recs); urgent {
-			return summary
-		}
-		return ""
-	}
-	n := needsBelow(rec.ID, kids, map[string]bool{})
-	switch {
-	case n == 0:
-		return ""
-	case !needsYou(rec):
-		return foldedNeeds(n)
-	case askHeaderWord(rec) == askHeaderWhy:
-		return fmt.Sprintf(foldedBelow, askWriteWhy, n)
-	}
-	return fmt.Sprintf(foldedBelow, asksWord, n)
-}
-
-func needsBelow(id string, kids map[string][]sessionRow, seen map[string]bool) int {
-	seen[id] = true
-	n := 0
-	for _, kid := range kids[id] {
-		if seen[kid.Rec.ID] {
-			continue
-		}
-		if needsYou(*kid.Rec) || kid.RunNeed != nil || kid.GateAsk != nil {
-			n++
-		}
-		n += needsBelow(kid.Rec.ID, kids, seen)
-	}
-	return n
-}
-
-func foldedNeeds(n int) string {
-	if n == 1 {
-		return repoNeedsOne
-	}
-	return fmt.Sprintf(repoNeedsMany, n)
 }
 
 func gateAskItem(row sessionRow) (sdui.TreeItem, bool) {
@@ -782,13 +782,8 @@ func asideItems(parent string, rows []sessionRow, kids map[string][]sessionRow, 
 	}
 	key := asidesKey + parent
 	folded, ok := collapsed[key]
-	needs := anyNeeds(rows, oldest)
-	group := groupItem(key, fmt.Sprintf(asidesLabel, len(items)), asideIcon, items, ok && !folded || needs)
-	group.Fixed = needs
-	if needs {
-		group.DetailTone = statusTones[statusWaiting]
-	}
-	return []sdui.TreeItem{group}
+	group := groupItem(key, fmt.Sprintf(asidesLabel, len(items)), asideIcon, items, ok && !folded)
+	return []sdui.TreeItem{withWaits(group, rows, kids)}
 }
 
 func asideItem(item sdui.TreeItem, rec record) sdui.TreeItem {
@@ -838,8 +833,7 @@ func runItems(rows []sessionRow, scope string, kids map[string][]sessionRow, col
 		}
 		folded, ok := collapsed[expandPrefix+runPrefix+e.run.ID]
 		run := sdui.TreeItem{ID: runPrefix + e.run.ID, Label: cmp.Or(e.run.Title, graphRun), Icon: graphIcon, HasChildren: true, Open: openRun}
-		run.Fixed = anyNeeds(e.rows, oldest)
-		run.Expanded = ok && !folded || run.Fixed
+		run.Expanded = ok && !folded
 		if run.Expanded {
 			run.Children = nodes
 		}
@@ -855,6 +849,9 @@ func runItems(rows []sessionRow, scope string, kids map[string][]sessionRow, col
 			}
 		} else if n := e.rows[0].RunNeed; n != nil {
 			run.Help, run.Tone = n.Text, statusTones[statusWaiting]
+		}
+		if run = withWaits(run, e.rows, kids); run.Waits != nil {
+			run.Detail = ""
 		}
 		items = append(items, run)
 	}
@@ -891,6 +888,13 @@ func groupItem(key, label, icon string, children []sdui.TreeItem, expanded bool)
 	item := sdui.TreeItem{ID: groupPrefix + key, Label: label, Icon: icon, Action: true, HasChildren: true, Expanded: expanded}
 	if expanded {
 		item.Children = children
+	}
+	return item
+}
+
+func withWaits(item sdui.TreeItem, rows []sessionRow, kids map[string][]sessionRow) sdui.TreeItem {
+	if !item.Expanded {
+		item.Waits = treeWaits(waitsIn(rows, kids))
 	}
 	return item
 }
@@ -1102,10 +1106,14 @@ func displayStatus(rec record, children string) string {
 }
 
 func needsYou(rec record) bool {
+	return needsYouItself(rec) || !rec.isAside() && rec.taskWaits()
+}
+
+func needsYouItself(rec record) bool {
 	if rec.isAside() {
 		return asideState(rec) == asideAsks
 	}
-	return rec.Status == statusWaiting && !rec.AsksParent || rec.Status == statusDone && rec.Asks && rec.ParentSession == "" && rec.Night == "" || rec.connectWaits() || rec.askWaits() || rec.askDocWaits() || rec.askNoDoc() || rec.taskWaits() || rec.gateWaits() || rec.browserWaits()
+	return rec.Status == statusWaiting && !rec.AsksParent || rec.Status == statusDone && rec.Asks && rec.ParentSession == "" && rec.Night == "" || rec.connectWaits() || rec.askWaits() || rec.askDocWaits() || rec.askNoDoc() || rec.gateWaits() || rec.browserWaits()
 }
 
 func activity(row sessionRow, now time.Time) string {

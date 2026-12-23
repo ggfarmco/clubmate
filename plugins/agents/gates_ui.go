@@ -336,7 +336,7 @@ func (a *app) openGateSession(ctx context.Context, workspaceID, sid string) erro
 	if _, err := a.lookup(workspaceID, sid); err != nil {
 		return err
 	}
-	if err := a.selectSession(ctx, workspaceID, sid); err != nil {
+	if err := a.openSession(ctx, workspaceID, sid); err != nil {
 		return err
 	}
 	a.setSection(workspaceID, sectionID)

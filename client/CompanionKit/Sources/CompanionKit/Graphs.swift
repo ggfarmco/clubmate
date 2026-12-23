@@ -232,6 +232,7 @@ public struct AgentRunRow: Codable, Sendable, Equatable, Identifiable {
     public let numbered: Bool?
     public let listGroupKey: String?
     public let listGroupLabel: String?
+    public var words: String?
 }
 
 public struct AgentDockRow: Codable, Sendable, Equatable, Identifiable {
@@ -317,6 +318,7 @@ public enum RunRows {
     }
 
     private static func listGroup(_ run: AgentRunRow, into fields: inout [String: JSONValue]) {
+        if let words = run.words { fields["rowFolded"] = .string(words) }
         guard let key = run.listGroupKey else { return }
         fields["listGroupKey"] = .string(key)
         if let label = run.listGroupLabel { fields["listGroupLabel"] = .string(label) }

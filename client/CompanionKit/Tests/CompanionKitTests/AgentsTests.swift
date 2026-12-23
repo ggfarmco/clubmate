@@ -278,7 +278,7 @@ final class AgentsClosedTests: XCTestCase {
         store.shownSections.flatMap { section in
             ["\(section.section.title ?? "") \(section.section.count)"] + section.rows.map(\.session) + section.lines.map { line in
                 switch line.content {
-                case .fold(let label, _, let count, _): "\(label) \(count)"
+                case .fold(let label, _, let count, _, _): "\(label) \(count)"
                 case .session(_, let label, _, _): label ?? ""
                 case .more(let left, _): "more \(left)"
                 case .loading: "loading"
@@ -313,6 +313,41 @@ final class AgentsClosedTests: XCTestCase {
         await store.refresh()
         store.unfoldedSections = ["closed"]
         XCTAssertEqual(Self.shown(store), ["Closed 2", "dev", "mine", "Older 2"])
+    }
+}
+
+@MainActor
+final class ListFoldTests: XCTestCase {
+    private func reply(_ needs: Int, _ rows: [String]) -> String {
+        let words = needs == 1 ? "1 needs you" : "\(needs) need you"
+        return "{\"cursor\":\"e.\(rows.count)\",\"sessions\":[" + rows.joined(separator: ",") + "],\"groups\":[{\"key\":\"0\",\"fold\":\"/shop\"},{\"key\":\"1 cart\",\"fold\":\"/shop/cart\",\"needs\":\(needs),\"words\":\"" + words + "\"}]}"
+    }
+
+    private func row(_ id: String, _ key: String, asks: Bool = false, parent: String? = nil) -> String {
+        let inbox = asks ? ",\"needsYou\":true,\"group\":\"needsYou\",\"inboxKey\":\"0 " + id + "\"" : ""
+        return "{\"id\":\"" + id + "\",\"status\":\"done\",\"worktree\":\"/w\",\"listGroupKey\":\"" + key + "\",\"listGroupLabel\":\"" + key + "\"" + inbox + (parent.map { ",\"parentSession\":\"" + $0 + "\"" } ?? "") + "}"
+    }
+
+    func testAFoldedGroupStaysFoldedForANewQuestionAndANewStartAndOpensForALink() async throws {
+        let suite = "folds." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let runner = ClosedRunner(reply(1, [row("home", "0"), row("ask", "1 cart", asks: true), row("quiet", "1 cart"), row("deep", "1 cart", parent: "quiet")]))
+        let store = AgentsStore(workspace: "w", runner: runner, computer: "m", defaults: defaults)
+        await store.refresh()
+        let cart = { (store: AgentsStore) in try XCTUnwrap(store.shownSections.first { $0.id == "wt:1 cart" }) }
+        store.toggle(try cart(store).section)
+        XCTAssertEqual(try cart(store).words, "1 needs you")
+
+        runner.sync = reply(2, [row("home", "0"), row("ask", "1 cart", asks: true), row("quiet", "1 cart", asks: true), row("deep", "1 cart", parent: "quiet")])
+        let next = AgentsStore(workspace: "w", runner: runner, computer: "m", defaults: defaults)
+        await next.refresh()
+        await next.reveal("deep")
+        XCTAssertEqual(try cart(next).rows, [])
+        XCTAssertEqual(try cart(next).words, "2 need you")
+
+        await next.reveal("deep", unfolds: true)
+        XCTAssertEqual(try cart(next).rows.map(\.session), ["ask", "quiet", "deep"])
     }
 }
 

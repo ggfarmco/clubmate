@@ -18,12 +18,14 @@ public struct ListSection: Sendable, Equatable, Identifiable {
     public let title: String?
     public let nodes: [SessionNode]
     public let count: Int
+    public let fold: String
     let closed: ClosedBody?
 
     public static let inboxPrefix = "inbox"
 
-    public init(kind: Kind, title: String?, nodes: [SessionNode]) {
+    public init(kind: Kind, title: String?, nodes: [SessionNode], fold: String = "") {
         self.kind = kind
+        self.fold = fold
         self.title = title
         self.nodes = nodes
         count = nodes.count
@@ -32,6 +34,7 @@ public struct ListSection: Sendable, Equatable, Identifiable {
 
     init(_ body: ClosedBody) {
         kind = .closedGroup(body.group.key)
+        fold = ""
         title = body.group.label
         nodes = []
         count = body.group.count
@@ -55,8 +58,21 @@ public struct ListSection: Sendable, Equatable, Identifiable {
         kind == .needsYou || kind == .open
     }
 
-    public var folds: Bool {
+    public var startsFolded: Bool {
         kind == .closed || kind == .service || closed != nil
+    }
+
+    var groupKey: String? {
+        switch kind {
+        case .worktree(let key): key
+        case .runs: AgentsTree.runsGroup
+        case .paused(let until): ListFolds.paused + String(until.map { Int($0.timeIntervalSince1970) } ?? 0)
+        default: nil
+        }
+    }
+
+    func path(to id: String) -> [String]? {
+        nodes.lazy.compactMap { $0.path(to: id) }.first
     }
 
     public var worktree: String? {
@@ -69,20 +85,20 @@ public struct ListSection: Sendable, Equatable, Identifiable {
         return "Paused until \(LimitWindow.clock(until, now: now, calendar: calendar))"
     }
 
-    public func rows(expanded: Set<String>, folded: Set<String>, unfolded: Set<String>) -> [ListRow] {
-        if folds, !unfolded.contains(id) { return [] }
+    public func rows(_ folds: ListFolds) -> [ListRow] {
+        guard folds.open(self) else { return [] }
         if mirrors {
             return nodes.flatMap { node in
                 [ListRow(section: id, item: SessionRowItem(node: node, depth: 0, expanded: false, hidden: 0), place: node.place)]
                     + (node.session.isCardEntry ? node.children.map { ListRow(section: id, item: SessionRowItem(node: $0, depth: 1, expanded: false, hidden: 0), place: nil) } : [])
             }
         }
-        return nodes.flatMap { $0.rows(expanded: expanded, folded: folded) }.map { ListRow(section: id, item: $0, place: nil) }
+        return nodes.flatMap { $0.rows(expanded: folds.expanded, folded: folds.folded) }.map { ListRow(section: id, item: $0, place: nil) }
     }
 
-    public func lines(expanded: Set<String>, folded: Set<String>, unfolded: Set<String>) -> [ClosedLine] {
-        guard unfolded.contains(id) else { return [] }
-        return closed?.lines(expanded: expanded, folded: folded, unfolded: unfolded) ?? []
+    public func lines(_ folds: ListFolds, words: [String: String] = [:]) -> [ClosedLine] {
+        guard folds.open(self) else { return [] }
+        return closed?.lines(folds, words: words) ?? []
     }
 }
 
@@ -115,14 +131,14 @@ public enum AgentsTree {
         return sessions.contains { $0.inboxKey != nil } || !sessions.contains { $0.parentSession == nil && ($0.group == .needsInput || $0.group == .open) }
     }
 
-    public static func sections(_ sessions: [AgentSession], closed closedGroups: ClosedGroups = ClosedGroups(), rows: ClosedRows = ClosedRows()) -> [ListSection] {
+    public static func sections(_ sessions: [AgentSession], closed closedGroups: ClosedGroups = ClosedGroups(), rows: ClosedRows = ClosedRows(), groups sent: [ListGroup] = [], headed: Set<String> = []) -> [ListSection] {
         let all = AgentSession.trees(sessions)
         var out: [ListSection] = []
         let inbox = all.flatMap(\.inboxed).sorted(by: SessionNode.inboxFirst)
         let needs = inbox.filter(\.session.inNeedsYou)
         let open = inbox.filter { !$0.session.inNeedsYou }
-        if !needs.isEmpty { out.append(ListSection(kind: .needsYou, title: "Needs you", nodes: needs)) }
-        if !open.isEmpty { out.append(ListSection(kind: .open, title: "Open", nodes: open)) }
+        if !needs.isEmpty { out.append(ListSection(kind: .needsYou, title: "Needs you", nodes: needs, fold: ListFolds.needsYou)) }
+        if !open.isEmpty { out.append(ListSection(kind: .open, title: "Open", nodes: open, fold: ListFolds.open)) }
         var closed: [SessionNode] = []
         var emptied: [SessionNode] = []
         let emptiedRuns = Set(closedGroups.groups.flatMap { $0.runs ?? [] })
@@ -148,15 +164,16 @@ public enum AgentsTree {
             }
         }
         for until in paused.keys.sorted(by: { ($0 ?? .distantFuture) < ($1 ?? .distantFuture) }) {
-            out.append(ListSection(kind: .paused(until), title: "Paused", nodes: (paused[until] ?? []).sorted(by: SessionNode.listedFirst)))
+            out.append(ListSection(kind: .paused(until), title: "Paused", nodes: (paused[until] ?? []).sorted(by: SessionNode.listedFirst), fold: ListFolds.paused))
         }
         let runs = (groups.removeValue(forKey: runsGroup) ?? []).sorted(by: SessionNode.listedFirst)
         let worktrees = groups.map { key, nodes in (key: key, nodes: nodes.sorted(by: SessionNode.listedFirst)) }.sorted { $0.key < $1.key }
         for (key, nodes) in worktrees {
-            let lone = worktrees.count == 1 && key == homeGroup && runs.isEmpty && !out.contains(where: \.mirrors)
-            out.append(ListSection(kind: .worktree(key), title: lone ? nil : nodes[0].groupLabel, nodes: nodes))
+            let fold = sent.first { $0.key == key }?.fold ?? nodes.lazy.compactMap(\.foldKey).first ?? key
+            let lone = !headed.contains(fold) && worktrees.count == 1 && key == homeGroup && runs.isEmpty && !out.contains(where: \.mirrors)
+            out.append(ListSection(kind: .worktree(key), title: lone ? nil : nodes[0].groupLabel, nodes: nodes, fold: fold))
         }
-        if !runs.isEmpty { out.append(ListSection(kind: .runs, title: runs[0].session.listGroupLabel ?? runsTitle, nodes: runs)) }
+        if !runs.isEmpty { out.append(ListSection(kind: .runs, title: runs[0].session.listGroupLabel ?? runsTitle, nodes: runs, fold: ListFolds.runs)) }
         if !closedGroups.sent, !closed.isEmpty { out.append(ListSection(kind: .closed, title: SessionGroup.closed.title, nodes: closed.sorted(by: SessionNode.newerFirst))) }
         let latest = closedGroups.groups.isEmpty ? [:] : Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         for group in closedGroups.groups {
@@ -167,11 +184,11 @@ public enum AgentsTree {
         return out
     }
 
-    public static func layout(_ sections: [ListSection], expanded: Set<String>, folded: Set<String>, unfolded: Set<String>) -> [LayoutEntry] {
+    public static func layout(_ sections: [ListSection], folds: ListFolds) -> [LayoutEntry] {
         sections.flatMap { section in
             [LayoutEntry(id: "#" + section.id, session: nil)]
-                + section.rows(expanded: expanded, folded: folded, unfolded: unfolded).map { LayoutEntry(id: $0.id, session: $0.session) }
-                + section.lines(expanded: expanded, folded: folded, unfolded: unfolded).map { LayoutEntry(id: $0.id, session: $0.session) }
+                + section.rows(folds).map { LayoutEntry(id: $0.id, session: $0.session) }
+                + section.lines(folds).map { LayoutEntry(id: $0.id, session: $0.session) }
         }
     }
 
@@ -203,6 +220,17 @@ extension SessionNode {
 
     private var groupLabelIfSent: String? {
         session.listGroupLabel ?? children.lazy.compactMap(\.groupLabelIfSent).first
+    }
+
+    var foldKey: String? {
+        if session.listGroupBoard, let board = session.card?.board { return ListFolds.board + board }
+        if !session.isRun, let worktree = session.worktree.nilIfEmpty { return worktree }
+        return children.lazy.compactMap(\.foldKey).first
+    }
+
+    func path(to id: String) -> [String]? {
+        if self.id == id { return [] }
+        return children.lazy.compactMap { $0.path(to: id) }.first.map { [self.id] + $0 }
     }
 
     var place: String? {

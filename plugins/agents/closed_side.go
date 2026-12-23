@@ -124,13 +124,13 @@ func (side closedSide) items(d closedDraw) []sdui.TreeItem {
 			}
 			row := groupItem(r.Key, r.Label, closedRowIcon(g.Kind, r.Graph), d.entries(r), r.open)
 			row.Detail = strconv.Itoa(r.Count)
-			children = append(children, row)
+			children = append(children, withWaits(row, d.roots(r.closedRow), d.kids))
 		}
 		children = append(children, moreItem(g.Key, g.left)...)
 		children = append(children, emptiedItems(g.Runs)...)
 		group := groupItem(g.Key, g.Label, closedGroupIcon(g.Kind), children, g.open)
 		group.Detail, group.Help = strconv.Itoa(g.Count), g.Help
-		out = append(out, group)
+		out = append(out, withWaits(group, d.roots(g.Rows...), d.kids))
 	}
 	return out
 }
@@ -199,19 +199,35 @@ func (d closedDraw) entries(r sideRow) []sdui.TreeItem {
 	return append(out, moreItem(r.Key, r.left)...)
 }
 
-func (d closedDraw) run(e closedEntry) sdui.TreeItem {
+func (d closedDraw) roots(in ...closedRow) []sessionRow {
+	var out []sessionRow
+	for _, r := range in {
+		for _, e := range r.Entries {
+			out = append(out, d.units(e)...)
+		}
+	}
+	return out
+}
+
+func (d closedDraw) units(e closedEntry) []sessionRow {
 	var rows []sessionRow
 	for _, u := range e.Units {
 		if row, ok := d.rows[u.Root.ID]; ok {
 			rows = append(rows, row)
 		}
 	}
+	return rows
+}
+
+func (d closedDraw) run(e closedEntry) sdui.TreeItem {
+	rows := d.units(e)
 	id := runPrefix + e.ID
 	folded, ok := d.collapsed[expandPrefix+id]
 	run := sdui.TreeItem{ID: id, Label: e.Time, Icon: graphIcon, Detail: strconv.Itoa(len(e.Units)), HasChildren: true, Expanded: ok && !folded, Open: openRun, Help: runActivity(rows, d.now)}
 	if len(rows) > 0 && rows[0].RunRow != nil {
 		run.Help, run.Menu = rows[0].RunRow.Detail, runMenu(*rows[0].RunRow)
 	}
+	run = withWaits(run, rows, d.kids)
 	if run.Expanded {
 		for _, u := range e.Units {
 			if row, ok := d.rows[u.Root.ID]; ok {

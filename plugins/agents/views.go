@@ -284,3 +284,11 @@ func (u *uiState) keysSession(workspaceID string) string {
 	}
 	return id
 }
+
+func (u *uiState) keysRun(workspaceID string) string {
+	id, _ := strings.CutPrefix(u.shownScreen(workspaceID).KeysLocal(sectionID), pageLocal)
+	if !strings.HasPrefix(id, runPrefix) {
+		return ""
+	}
+	return runPrefix + runOf(id)
+}

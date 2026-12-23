@@ -1366,6 +1366,7 @@
         "pageKeys",
         "pickLocal",
         "selected",
+        "selectedIn",
         "total",
         "windowed"
       ],

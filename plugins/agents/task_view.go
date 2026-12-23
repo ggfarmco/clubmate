@@ -38,9 +38,7 @@ const (
 	wordPROpen   = "PR open"
 	wordLeft     = "left"
 
-	repoNeedsOne  = "1 needs you"
-	repoNeedsMany = "%d need you"
-	repoOne       = "1 repo"
+	repoOne = "1 repo"
 
 	afkRowTitle    = "Connected **%s** while you were away"
 	afkPROpened    = "opened a PR, didn't merge"
@@ -119,43 +117,20 @@ func (r record) taskFinished() bool {
 	return r.Task != nil && !r.closed() && !r.Task.open() && !r.taskWaits() && !turnActive(r)
 }
 
-func repoSummary(rec record, kids []*record) (string, bool) {
-	need := 0
-	for _, kid := range kids {
-		if needsYou(*kid) {
-			need++
-		}
-	}
-	if rec.Status == statusWaiting && !rec.AsksParent {
-		need++
-	}
-	if rec.connectWaits() {
-		need += len(rec.pendingRepos())
-	}
-	failed := 0
-	if rec.Task != nil {
-		for _, r := range rec.Task.Repos {
-			switch {
-			case r.Request != "":
-				need++
-			case r.State == landFailed:
-				failed++
-			}
-		}
-	}
+func repoSummary(rec record, below int) string {
+	waits := repoWaits(rec, below)
+	failed, _ := failedLine(rec, waits)
 	switch {
-	case need == 1 && failed == 0:
-		return repoNeedsOne, true
-	case need > 0:
-		return fmt.Sprintf(repoNeedsMany, need+failed), true
-	case failed > 0:
-		return fmt.Sprintf(taskFailedFormat, failed), true
+	case waits > 0:
+		return needsWords(waits)
+	case failed != "":
+		return failed
 	case rec.Task == nil:
-		return "", false
+		return ""
 	case len(rec.Task.Repos) == 1:
-		return repoOne, false
+		return repoOne
 	}
-	return fmt.Sprintf(taskReposFormat, len(rec.Task.Repos)), false
+	return fmt.Sprintf(taskReposFormat, len(rec.Task.Repos))
 }
 
 func lookOf(e repoEntry, kid *sessionRow, now time.Time) repoLook {
@@ -218,23 +193,27 @@ func taskParent(item sdui.TreeItem, row sessionRow, entries []repoEntry, childre
 	folded, ok := collapsed[expandPrefix+rec.ID]
 	item.HasChildren = true
 	item.Expanded = ok && !folded || !ok && !rec.closed()
-	item.Children = repoItems(rec, entries, children, kids, collapsed, now, path, oldest)
-	if !item.Expanded {
-		item.Children = slices.DeleteFunc(item.Children, func(kid sdui.TreeItem) bool { return !kid.Pinned })
+	if item.Expanded {
+		item.Children = repoItems(rec, entries, children, kids, collapsed, now, path, oldest)
 	}
 	if rec.closed() {
 		return item
 	}
-	recs := make([]*record, 0, len(children))
-	for i := range children {
-		recs = append(recs, children[i].Rec)
+	below := waitsBelow(row, kids)
+	waits, summary := repoWaits(rec, below), repoSummary(rec, below)
+	if waits > 0 && !item.Expanded {
+		item.Waits, summary = treeWaits(waits), ""
 	}
-	summary, urgent := repoSummary(rec, recs)
-	if summary != "" {
-		item.Detail, item.DetailFaint = strings.Join(nonEmpty(summary, afkDetail(rec), notifyLabels[row.Notify]), " · "), false
+	if summary != "" || item.Waits != nil {
+		item.Detail, item.DetailTone, item.DetailFaint = strings.Join(nonEmpty(summary, afkDetail(rec), notifyLabels[row.Notify]), " · "), "", false
 	}
-	if urgent {
-		item.DetailTone = statusTones[statusWaiting]
+	switch failed, tone := failedLine(rec, waits); {
+	case failed != "":
+		item.DetailTone = tone
+	case waits > 0:
+		if item.Waits == nil {
+			item.DetailTone = statusTones[statusWaiting]
+		}
 		if rec.Status != statusError {
 			item.Icon, item.Tone = statusIcons[statusWaiting], statusTones[statusWaiting]
 		}
@@ -254,24 +233,18 @@ func repoItems(rec record, entries []repoEntry, children []sessionRow, kids map[
 		if found, ok := byID[e.repo.Session]; ok {
 			kid = &found
 			item = nestedItem(found, kids, collapsed, now, path, oldest)
-			item.Pinned = !oldest[found.Rec.ID].IsZero()
 			delete(byID, found.Rec.ID)
 		}
 		look := lookOf(e, kid, now)
 		item.Label, item.LabelIcon, item.Icon, item.Tone = e.repo.Name, repoIcon, look.icon, look.tone
 		item.Detail, item.DetailTone, item.DetailFaint = look.word, "", false
-		item.Pinned = item.Pinned || look.tone == statusTones[statusWaiting] || look.tone == statusTones[statusError]
 		items = append(items, item)
 	}
 	rest := slices.DeleteFunc(slices.Clone(children), func(kid sessionRow) bool {
 		_, ok := byID[kid.Rec.ID]
 		return !ok
 	})
-	others := runItems(rest, rec.ID, kids, collapsed, now, path, oldest)
-	for i := range others {
-		others[i].Pinned = !oldest[others[i].ID].IsZero()
-	}
-	return append(items, others...)
+	return append(items, runItems(rest, rec.ID, kids, collapsed, now, path, oldest)...)
 }
 
 func (a *app) repoCrumb(s *session) *repoCrumb {

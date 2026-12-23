@@ -9,8 +9,9 @@ public struct TreeRow: Equatable, Sendable {
     public let selects: Bool
     public let heading: Bool
     public let fixed: Bool
+    public let runs: Bool
 
-    public init(id: String, depth: Int, parent: String?, hasChildren: Bool, expanded: Bool, opens: Bool = false, docked: Bool = false, selects: Bool = false, heading: Bool = false, fixed: Bool = false) {
+    public init(id: String, depth: Int, parent: String?, hasChildren: Bool, expanded: Bool, opens: Bool = false, docked: Bool = false, selects: Bool = false, heading: Bool = false, fixed: Bool = false, runs: Bool = false) {
         self.id = id
         self.depth = depth
         self.parent = parent
@@ -21,6 +22,7 @@ public struct TreeRow: Equatable, Sendable {
         self.selects = selects
         self.heading = heading
         self.fixed = fixed
+        self.runs = runs
     }
 
     var skipped: Bool { heading && expanded }
@@ -74,7 +76,7 @@ public enum TreeCursor {
             guard let index else { return nil }
             let row = rows[index]
             if row.opens { return .openPage(row.id) }
-            guard row.hasChildren, !row.selects else { return .select(row.id) }
+            guard row.hasChildren, !row.selects, !row.runs else { return .select(row.id) }
             guard !row.fixed else { return nil }
             return row.expanded ? .collapse(row.id) : .expand(row.id)
         case .remove:
@@ -143,7 +145,7 @@ public enum TreeCursor {
     private static func rows(_ items: [SDUITreeItem], depth: Int, parent: String?, top: Bool = true) -> [TreeRow] {
         items.flatMap { item in
             let heading = top && item.heading
-            let row = TreeRow(id: item.id, depth: depth, parent: parent, hasChildren: item.hasChildren, expanded: item.expanded, opens: item.open != nil, selects: item.mirrorOf != nil, heading: heading, fixed: item.fixed)
+            let row = TreeRow(id: item.id, depth: depth, parent: parent, hasChildren: item.hasChildren, expanded: item.expanded, opens: item.open != nil, selects: item.mirrorOf != nil, heading: heading, fixed: item.fixed, runs: item.runs)
             return [row] + rows(item.shownChildren, depth: depth + 1, parent: item.id, top: heading)
         }
     }

@@ -514,6 +514,15 @@ type RunRow struct {
 
 	ListGroupKey   string `json:"listGroupKey,omitempty"`
 	ListGroupLabel string `json:"listGroupLabel,omitempty"`
+	Needs          int    `json:"needs,omitempty"`
+	Words          string `json:"words,omitempty"`
+}
+
+type ListGroup struct {
+	Key   string `json:"key"`
+	Fold  string `json:"fold"`
+	Needs int    `json:"needs,omitempty"`
+	Words string `json:"words,omitempty"`
 }
 
 type ClosedGroup struct {
@@ -523,6 +532,8 @@ type ClosedGroup struct {
 	Count int         `json:"count"`
 	Rows  []ClosedRow `json:"rows,omitempty"`
 	Runs  []string    `json:"runs,omitempty"`
+	Needs int         `json:"needs,omitempty"`
+	Words string      `json:"words,omitempty"`
 }
 
 type ClosedRow struct {
@@ -531,6 +542,8 @@ type ClosedRow struct {
 	Count   int       `json:"count"`
 	Graph   bool      `json:"graph,omitempty"`
 	Changed time.Time `json:"changed"`
+	Needs   int       `json:"needs,omitempty"`
+	Words   string    `json:"words,omitempty"`
 }
 
 type DockRow struct {

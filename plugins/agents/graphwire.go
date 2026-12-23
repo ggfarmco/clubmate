@@ -208,6 +208,7 @@ func (a *app) selectPage(ctx context.Context, workspace, id string) error {
 	if strings.HasPrefix(id, runPrefix) {
 		id = runPrefix + runOf(id)
 	}
+	row := id
 	if run, ok := strings.CutPrefix(id, runPrefix); ok {
 		if gate, pick, ok := a.gateRunLanding(workspace, run); ok {
 			p := a.workspaceState(workspace)
@@ -234,7 +235,10 @@ func (a *app) selectPage(ctx context.Context, workspace, id string) error {
 		p.back = p.selected
 	}
 	a.uiMu.Unlock()
-	return a.selectSession(ctx, workspace, id)
+	if err := a.selectSession(ctx, workspace, id); err != nil {
+		return err
+	}
+	return a.unfoldOver(ctx, workspace, row)
 }
 
 const (

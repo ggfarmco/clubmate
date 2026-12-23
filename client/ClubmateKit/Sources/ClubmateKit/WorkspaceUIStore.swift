@@ -1300,6 +1300,7 @@ public final class WorkspaceUIStore {
             openPluginSettings?(plugin)
         } else if let page = reply["page"]?.stringValue, !page.isEmpty {
             measured(from: nil) { showPage(page) }
+            if command == AgentsSection.needsCommand { send(select: page) }
         }
     }
 

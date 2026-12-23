@@ -73,25 +73,39 @@ func numberRows(items []sdui.TreeItem, numbered map[string]bool) {
 	walk(items)
 }
 
-func sentTree(sidebar []byte) ([]sdui.TreeItem, string, bool) {
+type listSent struct {
+	tree       string
+	items      []sdui.TreeItem
+	selected   string
+	selectedIn string
+}
+
+func (p *workspaceUI) sentSidebar() []byte {
+	p.render.Lock()
+	defer p.render.Unlock()
+	return p.sent[sidebarSlot]
+}
+
+func sentTree(sidebar []byte) (listSent, bool) {
 	var root sdui.Node
 	if json.Unmarshal(sidebar, &root) != nil {
-		return nil, "", false
+		return listSent{}, false
 	}
 	tree, ok := findTree(root)
 	if !ok {
-		return nil, "", false
+		return listSent{}, false
 	}
 	raw, err := json.Marshal(tree.Props["items"])
 	if err != nil {
-		return nil, "", false
+		return listSent{}, false
 	}
-	var items []sdui.TreeItem
-	if json.Unmarshal(raw, &items) != nil {
-		return nil, "", false
+	sent := listSent{tree: tree.ID}
+	if json.Unmarshal(raw, &sent.items) != nil {
+		return listSent{}, false
 	}
-	selected, _ := tree.Props["selected"].(string)
-	return items, selected, true
+	sent.selected, _ = tree.Props["selected"].(string)
+	sent.selectedIn, _ = tree.Props["selectedIn"].(string)
+	return sent, true
 }
 
 func numberedRow(items []sdui.TreeItem, n int) string {
@@ -196,7 +210,7 @@ func (a *app) selectCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
-	if err := a.selectSession(ctx, cmd.WorkspaceID, s.snapshot().ID); err != nil {
+	if err := a.openSession(ctx, cmd.WorkspaceID, s.snapshot().ID); err != nil {
 		return nil, err
 	}
 	return nil, a.render(ctx, cmd.WorkspaceID)
@@ -231,15 +245,11 @@ func (a *app) jumpEvent(ctx context.Context, ev pluginsdk.UIEvent) (any, error) 
 }
 
 func (a *app) jump(workspaceID string, n int) navTarget {
-	p := a.workspaceState(workspaceID)
-	p.render.Lock()
-	raw := p.sent[sidebarSlot]
-	p.render.Unlock()
-	items, _, ok := sentTree(raw)
+	sent, ok := sentTree(a.workspaceState(workspaceID).sentSidebar())
 	if !ok || n < 1 || n > maxNumbered {
 		return navTarget{}
 	}
-	return targetOf(numberedRow(items, n))
+	return targetOf(numberedRow(sent.items, n))
 }
 
 func (a *app) nextNeeds(workspaceID string, by int) (navTarget, error) {
@@ -248,7 +258,7 @@ func (a *app) nextNeeds(workspaceID string, by int) (navTarget, error) {
 	selected := p.selected
 	a.uiMu.Unlock()
 	infos := a.infos(workspaceID)
-	from := cmp.Or(a.keysSession(workspaceID), a.shownCardEntry(workspaceID, infos), selected)
+	from := cmp.Or(a.keysSession(workspaceID), a.keysRun(workspaceID), a.shownCardEntry(workspaceID, infos), selected)
 	at := from
 	a.uiMu.Lock()
 	if p.pageJump.entry != "" && p.pageJump.from == from {
@@ -351,9 +361,38 @@ func (a *app) remember(ctx context.Context, workspaceID, sid string) error {
 	return a.saved().Set(previousKey+workspaceID, old)
 }
 
+func listShows(sidebar []byte, id string) bool {
+	sent, ok := sentTree(sidebar)
+	return ok && sent.tree == sessionsTree && showsRow(sent.items, id)
+}
+
+func (a *app) openSession(ctx context.Context, workspaceID, id string) error {
+	if err := a.selectSession(ctx, workspaceID, id); err != nil {
+		return err
+	}
+	return a.unfoldOver(ctx, workspaceID, id)
+}
+
+func (a *app) unfoldOver(ctx context.Context, workspaceID, id string) error {
+	p := a.workspaceState(workspaceID)
+	if listShows(p.sentSidebar(), askOwner(id)) {
+		return nil
+	}
+	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
+		return err
+	}
+	infos := a.infos(workspaceID)
+	runs := a.graphs.Runs(workspaceID)
+	facts := foldFactsOf(infos, runRows(runs, stepInfos(runs, infos)), a.closedIndex(workspaceID, sessionRecords(infos), runs))
+	a.uiMu.Lock()
+	open := unfolds(facts.over(askOwner(id)), p.collapsed)
+	a.uiMu.Unlock()
+	return a.setCollapsed(ctx, workspaceID, open)
+}
+
 func (a *app) open(ctx context.Context, workspaceID, id string) error {
 	if !pageID(id) {
-		return a.reveal(ctx, workspaceID, id)
+		return a.reveal(ctx, workspaceID, id, a.openSession)
 	}
 	a.setSection(workspaceID, sectionID)
 	if err := a.selectPage(ctx, workspaceID, id); err != nil {

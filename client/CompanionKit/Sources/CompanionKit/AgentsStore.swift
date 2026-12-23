@@ -41,6 +41,9 @@ public final class AgentsStore {
     @ObservationIgnored public var listOnScreen = false
     public private(set) var dock: [AgentDockRow] = []
     public private(set) var closed = ClosedGroups()
+    private(set) var listGroups: [ListGroup] = []
+    var folds: FoldList
+    var headed: Set<String> = []
     public internal(set) var closedRows = ClosedRows()
     @ObservationIgnored var olderTouched = false
     @ObservationIgnored var revealing: String?
@@ -75,7 +78,6 @@ public final class AgentsStore {
     public private(set) var archivePlans: [String: ArchivePlan] = [:]
     public var landLater: Set<String> = []
     public private(set) var closingOpen: Set<String> = []
-    public private(set) var foldedTasks: Set<String> = []
     public var asidePresentation: [String: AsidePresentation] = [:]
     public private(set) var askPages: [AskDocKey: AskDocPage] = [:]
     @ObservationIgnored public var askOnce = AskOnce()
@@ -131,11 +133,12 @@ public final class AgentsStore {
     @ObservationIgnored private var choicesRoot: String?
     @ObservationIgnored private var placesAgent: String?
 
-    public init(workspace: String, runner: any CommandRunner, queue: ActionQueue? = nil, computer: String = "", cache: ListCache = ListCache(dir: nil), transcriptCache: TranscriptCache? = nil, queues: @escaping @MainActor () -> Bool = { false }, retry: @escaping @MainActor () -> Void = {}, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+    public init(workspace: String, runner: any CommandRunner, queue: ActionQueue? = nil, computer: String = "", cache: ListCache = ListCache(dir: nil), transcriptCache: TranscriptCache? = nil, defaults: UserDefaults? = nil, queues: @escaping @MainActor () -> Bool = { false }, retry: @escaping @MainActor () -> Void = {}, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.workspace = workspace
         self.runner = runner
         self.queue = queue
         self.computer = computer
+        folds = FoldList(key: Self.foldsKey(computer: computer) + workspace, defaults: defaults)
         self.cache = cache
         self.transcriptCache = transcriptCache
         self.queues = queues
@@ -145,6 +148,10 @@ public final class AgentsStore {
             saved.build == Snapshot.build ? Cached(saved: saved, listed: RunRows.sessions(saved.list.rows, runs: saved.runs)) : nil
         })
         if cached.pending { Task { [weak self] in await self?.awaitCache() } }
+    }
+
+    static func foldsKey(computer: String) -> String {
+        "listFolds/" + computer + "/"
     }
 
     public func settle() {
@@ -161,6 +168,7 @@ public final class AgentsStore {
         runRows = saved.runs
         dock = saved.dock
         closed = saved.closed
+        listGroups = saved.groups ?? []
         list = saved.list
         syncedAt = saved.at
         loaded = true
@@ -179,6 +187,7 @@ public final class AgentsStore {
         let dock: [AgentDockRow]?
         let listed: [AgentSession]
         let closed: ClosedGroups
+        let groups: [ListGroup]
     }
 
     nonisolated private static func listing(_ reply: JSONValue, list: AgentSessionList, runs: [AgentRunRow]?, closed: ClosedGroups) throws -> Listing {
@@ -192,7 +201,7 @@ public final class AgentsStore {
             runs = nil
         }
         if let rows = reply.arrayValue { try list.replace(rows) } else { try list.apply(reply) }
-        return Listing(list: list, runs: runs, dock: dock, listed: runs == nil ? list.items : RunRows.sessions(list.rows, runs: runs), closed: try closed.applying(reply))
+        return Listing(list: list, runs: runs, dock: dock, listed: runs == nil ? list.items : RunRows.sessions(list.rows, runs: runs), closed: try closed.applying(reply), groups: ListGroup.sent(reply) ?? [])
     }
 
     public func ageLine(now: Date = .now) -> String? {
@@ -216,6 +225,7 @@ public final class AgentsStore {
         let runs: [AgentRunRow]
         let dock: [AgentDockRow]
         let closed: ClosedGroups
+        var groups: [ListGroup]?
         let at: Date
     }
 
@@ -448,6 +458,7 @@ public final class AgentsStore {
             let removed = Set(reply["removed"]?.arrayValue?.compactMap(\.stringValue) ?? [])
             touchOlder(removed: removed, listed: before, full: reply["delta"]?.boolValue != true)
             closed = next.closed
+            listGroups = next.groups
             listed = next.listed
             listRev += 1
             let ids = Set(list.items.map(\.id))
@@ -457,7 +468,7 @@ public final class AgentsStore {
             syncedAt = .now
             saves.request { [weak self] in
                 guard let self, let at = self.syncedAt else { return }
-                self.cache.store(Snapshot(list: self.list, runs: self.runRows ?? [], dock: self.dock, closed: self.closed, at: at), self.cacheKey)
+                self.cache.store(Snapshot(list: self.list, runs: self.runRows ?? [], dock: self.dock, closed: self.closed, groups: self.listGroups, at: at), self.cacheKey)
             }
         } catch {
             self.error = Self.message(error)
@@ -992,9 +1003,9 @@ public final class AgentsStore {
     public func toggleTree(_ item: SessionRowItem) {
         if item.expanded {
             expanded.remove(item.id)
-            foldedTasks.insert(item.id)
+            fold(true, row: item.id)
         } else {
-            foldedTasks.remove(item.id)
+            fold(false, row: item.id)
             expanded.insert(item.id)
         }
     }
@@ -1002,7 +1013,7 @@ public final class AgentsStore {
     public func opened(_ session: String) {
         guard self.session(session)?.taskFinished == true, foldedOnce.insert(session).inserted else { return }
         expanded.remove(session)
-        foldedTasks.insert(session)
+        fold(true, row: session)
     }
 
     public func askInDoc(_ session: String, question: Elicitation, composer: String) async throws {

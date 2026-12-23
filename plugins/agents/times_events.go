@@ -179,7 +179,7 @@ func (a *app) openLongest(ctx context.Context, workspace string, place timesPlac
 	if err := a.anchorCall(workspace, s, longest.Call); err != nil {
 		return nil, err
 	}
-	return nil, a.reveal(ctx, workspace, longest.Session)
+	return nil, a.reveal(ctx, workspace, longest.Session, a.openSession)
 }
 
 func (a *app) anchorCall(workspace string, s *session, call string) error {

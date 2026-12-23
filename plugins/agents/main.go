@@ -897,9 +897,6 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		if rec.RepoPath != "" {
 			info.Repo = filepath.Base(rec.RepoPath)
 		}
-		if rec.Task != nil {
-			info.TaskSummary, _ = repoSummary(rec, kids[rec.ID])
-		}
 		info.withTask(kids[rec.ID])
 		if req := dockedBelow(rec, kids); req != "" {
 			info.Requests = append(info.Requests, req)
