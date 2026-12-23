@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -370,19 +371,33 @@ func mainRoute(b Board) []string {
 	}
 	seen := map[string]bool{}
 	out := make([]string, 0, len(b.Steps))
-	for step := b.Steps[0].ID; step != "" && !seen[step]; {
+	for step := b.Steps[0].ID; step != ""; {
 		seen[step] = true
 		out = append(out, step)
-		next := ""
-		for _, m := range b.Moves {
-			if m.From == step && !m.Back {
-				next = m.To
-				break
-			}
-		}
-		step = next
+		step = nextOnRoute(b, step, seen)
 	}
 	return out
+}
+
+func nextOnRoute(b Board, step string, seen map[string]bool) string {
+	if s, _ := stepOf(b, step); isGate(s) {
+		next, _ := mainNext(b, step)
+		if seen[next] {
+			return ""
+		}
+		return next
+	}
+	end := ""
+	for _, m := range b.Moves {
+		if m.From != step || m.Back || seen[m.To] {
+			continue
+		}
+		if s, ok := stepOf(b, m.To); !ok || !endStep(b, s) {
+			return m.To
+		}
+		end = cmp.Or(end, m.To)
+	}
+	return end
 }
 
 func routeOrder(b Board) []string {

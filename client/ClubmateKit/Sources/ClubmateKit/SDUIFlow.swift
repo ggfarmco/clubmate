@@ -58,8 +58,9 @@ public struct SDUIFlow: Sendable, Equatable {
         public let timeout: Int
         public let tag: String?
         public let outs: [Out]
+        public let marks: SDUIStepMarks
 
-        public init(id: String, label: String, state: String, tone: String? = nil, icon: String? = nil, attention: Bool = false, pending: Bool = false, ghost: Bool = false, start: Bool = false, tooltip: String? = nil, kind: String? = nil, kindLabel: String? = nil, detail: String? = nil, command: String? = nil, since: Date? = nil, timeout: Int = 0, tag: String? = nil, outs: [Out]) {
+        public init(id: String, label: String, state: String, tone: String? = nil, icon: String? = nil, attention: Bool = false, pending: Bool = false, ghost: Bool = false, start: Bool = false, tooltip: String? = nil, kind: String? = nil, kindLabel: String? = nil, detail: String? = nil, command: String? = nil, since: Date? = nil, timeout: Int = 0, tag: String? = nil, outs: [Out], marks: SDUIStepMarks = SDUIStepMarks()) {
             self.id = id
             self.label = label
             self.state = state
@@ -78,6 +79,7 @@ public struct SDUIFlow: Sendable, Equatable {
             self.timeout = timeout
             self.tag = tag
             self.outs = outs
+            self.marks = marks
         }
 
         public var isStep: Bool { kind == "check" || kind == "action" }
@@ -102,7 +104,8 @@ public struct SDUIFlow: Sendable, Equatable {
                 since: SDUIRunstrip.date(fields["since"]),
                 timeout: max(0, SDUIFlow.int(fields["timeout"]) ?? 0),
                 tag: fields["tag"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 },
-                outs: fields["outs"]?.arrayValue?.compactMap(Out.init) ?? []
+                outs: fields["outs"]?.arrayValue?.compactMap(Out.init) ?? [],
+                marks: SDUIStepMarks(value)
             )
         }
     }

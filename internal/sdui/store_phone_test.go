@@ -2,6 +2,7 @@ package sdui_test
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -91,6 +92,13 @@ func TestTimeNodesFallBackToRowsWithTheSameNumbers(t *testing.T) {
 	var old sdui.Node
 	require.NoError(t, json.Unmarshal(internalsdui.ForEnv(compiledTree(t, timeNodes()), sdui.Env{}, caps).JSONWithoutAutoIDs(), &old))
 	slot, raw := slotTree(t, timeNodes())
+
+	marked := slices.Clone(timedSteps)
+	for i := range marked {
+		marked[i].Tag = "new"
+		marked[i].StepMarks = sdui.StepMarks{No: 1, Short: "Nora", Vacant: true, Decides: "only you", Also: "also to step 2", Counts: "back: 1 in", Pick: &sdui.StepPick{Who: "Nora"}}
+	}
+	assert.Equal(t, sdui.Route("r", timedSteps).Fallback, sdui.WithRoutePlan(sdui.Route("r", marked), "1 step", []sdui.StepTray{{Steps: []string{"dev"}}}).Fallback)
 
 	for name, tree := range map[string]sdui.Node{"client without the nodes": old, "slot": slot} {
 		assert.Equal(t, []sdui.Item{

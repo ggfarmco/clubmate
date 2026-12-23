@@ -93,7 +93,7 @@ struct RouteNode: View {
         let title = node.string("title")
         let open = title == nil || views.isOpen(id, default: true)
         let rows = open ? node.routeRows { views.isOpen($0) } : []
-        let columns = node.routeColumns(), dots = rows.count { !$0.plain }
+        let columns = node.routeColumns()
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 HeadPair {
@@ -105,16 +105,10 @@ struct RouteNode: View {
                     }
                 }
             }
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                let first = index == 0, last = index == dots - 1
-                switch row {
-                case .step(let step):
-                    RouteStepRow(id: "\(id)/\(step.id)", step: step, columns: columns, first: first, last: last)
-                case .fold(let key, let label):
-                    RouteRow(state: .unvisited, first: first, last: last) {
-                        FoldLink(text: label, open: views.isOpen(key)) { views.toggle(key) }
-                    }
-                }
+            if open, let plan = node.routePlan() {
+                RoutePlan(id: id, summary: node.string("summary"), rows: plan)
+            } else {
+                steps(rows, columns: columns)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -122,6 +116,21 @@ struct RouteNode: View {
         .environment(\.stepTimes, node.string("action").map { action in StepTimes { times in context.run { await $0.fire(node, .named(action, .string(times))) } } })
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sdui.route")
+    }
+
+    private func steps(_ rows: [SDUIRouteRow], columns: SDUIRouteColumns?) -> some View {
+        let dots = rows.count { !$0.plain }
+        return ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            let first = index == 0, last = index == dots - 1
+            switch row {
+            case .step(let step):
+                RouteStepRow(id: "\(id)/\(step.id)", step: step, columns: columns, first: first, last: last)
+            case .fold(let key, let label):
+                RouteRow(state: .unvisited, first: first, last: last) {
+                    FoldLink(text: label, open: views.isOpen(key)) { views.toggle(key) }
+                }
+            }
+        }
     }
 }
 
@@ -167,11 +176,12 @@ struct LinkText: View {
     }
 }
 
-private struct RouteRow<Content: View>: View {
+struct RouteRow<Content: View>: View {
     let state: SDUIRouteStep.State
     let first: Bool
     let last: Bool
     var plain = false
+    var gate = false
     @ViewBuilder let content: Content
     @ScaledMetric(relativeTo: .subheadline) private var line: CGFloat = 20
 
@@ -182,7 +192,7 @@ private struct RouteRow<Content: View>: View {
                     (first ? Color.clear : Color.border).frame(width: 1, height: line / 2)
                     (last ? Color.clear : Color.border).frame(width: 1).frame(maxHeight: .infinity)
                 }
-                RouteDot(state: state)
+                RouteDot(state: state, gate: gate)
                     .frame(height: line)
             }
             .frame(width: 20)
@@ -320,8 +330,9 @@ private struct RouteStepRow: View {
     }
 }
 
-private struct RouteDot: View {
+struct RouteDot: View {
     let state: SDUIRouteStep.State
+    var gate = false
 
     var body: some View {
         mark
@@ -346,6 +357,8 @@ private struct RouteDot: View {
             Circle().fill(Color.warning)
         case .blocked:
             Circle().fill(Color.danger)
+        case .ahead where gate:
+            Rectangle().strokeBorder(Color.text, lineWidth: 1.5).scaleEffect(0.88).rotationEffect(.degrees(45))
         case .ahead:
             Circle().strokeBorder(Color.faint, lineWidth: 1.5)
         }

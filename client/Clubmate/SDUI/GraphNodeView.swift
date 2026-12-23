@@ -21,6 +21,27 @@ import ClubmateKit
         state.fit(id)
     }
 
+    func present(_ key: GraphKey, _ steps: [String]) { state.present(key, steps) }
+
+    func pick(_ key: GraphKey, _ step: String?) { state.pick(key, step) }
+
+    func setMove(_ key: GraphKey, _ index: Int?) { state.setMove(key, index) }
+
+    func keep(_ key: GraphKey) { state.keep(key) }
+
+    func escape(_ key: GraphKey) -> Bool { state.escape(key) }
+
+    func moved(from old: String, to slot: String, in workspace: String) {
+        state.left(slot: old, for: slot, in: workspace)
+        state.shown(slot: slot, in: workspace)
+    }
+
+    func pick(_ header: SDUIPageHeader?, _ dispatch: SDUIDispatch) -> SDUIHeaderPick? {
+        header?.pick.flatMap { state.picked(GraphKey($0.node, dispatch)) == nil ? nil : $0 }
+    }
+
+    func hints(_ header: SDUIPageHeader?, _ dispatch: SDUIDispatch) -> String? { pick(header, dispatch)?.hints }
+
     func toggleHistory(_ id: String, default initial: Bool = false) {
         Motion.disclose { state.toggleHistory(id, default: initial) }
     }

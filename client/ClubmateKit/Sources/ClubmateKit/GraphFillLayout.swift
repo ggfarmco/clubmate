@@ -37,7 +37,7 @@ public struct GraphFillLayout: Sendable {
 
     public var order: [String] { rows.enumerated().flatMap { $0.offset % 2 == 0 ? $0.element : $0.element.reversed() } }
 
-    public init(flow: SDUIFlow, pane: CGSize, metrics m: GraphFillMetrics = GraphFillMetrics()) {
+    public init(flow: SDUIFlow, pane: CGSize, rest: CGSize? = nil, metrics m: GraphFillMetrics = GraphFillMetrics()) {
         let chain = GraphLayout(flow: flow, metrics: GraphMetrics()).layers.flatMap { $0 }
         let index = Dictionary(uniqueKeysWithValues: chain.enumerated().map { ($0.element, $0.offset) })
         let links = flow.edges.enumerated().compactMap { i, edge -> Link? in
@@ -55,9 +55,10 @@ public struct GraphFillLayout: Sendable {
         }
 
         let grids = stride(from: chain.count, to: 0, by: -1).map { Grid(count: chain.count, columns: $0, links: links, metrics: m) }
-        let readable = min(1, grids.map { $0.scale(in: pane) }.max() ?? 1)
-        let fewest = grids.first { $0.scale(in: pane) >= readable * Self.fewerRows } ?? grids[0]
-        let grid = grids.first { $0.rows > fewest.rows && $0.scale(in: pane) >= fewest.scale(in: pane) * Self.fillsMore } ?? fewest
+        let rest = rest ?? pane
+        let readable = min(1, grids.map { $0.scale(in: rest) }.max() ?? 1)
+        let fewest = grids.first { $0.scale(in: rest) >= readable * Self.fewerRows } ?? grids[0]
+        let grid = grids.first { $0.rows > fewest.rows && $0.scale(in: rest) >= fewest.scale(in: rest) * Self.fillsMore } ?? fewest
         scale = max(grid.scale(in: pane), Self.scaleRange.lowerBound)
         let room = CGSize(width: pane.width / scale, height: pane.height / scale)
         let gap = grid.columns > 1 ? Self.stretch(m.gap, by: (room.width - grid.least.width) / CGFloat(grid.columns - 1)) : 0
@@ -85,7 +86,7 @@ public struct GraphFillLayout: Sendable {
         var spans: [(edge: Int, run: [CGPoint])] = []
         for link in links.sorted(by: { (rect($0.to).midX, $0.edge) < (rect($1.to).midX, $1.edge) }) {
             let from = rect(link.from), to = rect(link.to)
-            let kind: GraphRoute.Kind = link.back ? .back : link.to == link.from + 1 ? .forward : .skip
+            let kind: GraphRoute.Kind = flow.edges[link.edge].state == .never ? .back : link.to == link.from + 1 ? .forward : .skip
             switch grid.shape(link) {
             case .hop:
                 let right = to.midX > from.midX
@@ -179,8 +180,6 @@ public struct GraphFillLayout: Sendable {
         let edge: Int
         let from: Int
         let to: Int
-
-        var back: Bool { to < from }
     }
 
     private enum Shape {

@@ -30,10 +30,17 @@ const (
 	minLines          = 2
 	maxLines          = 50
 
-	maxGraphNodes = 16
+	maxGraphNodes = 64
 	maxFlowCards  = 8
-	maxGraphEdges = 32
+	maxGraphEdges = 256
+	maxFlowEdges  = 32
 	maxGraphMoves = 1000
+
+	maxStepTrays      = 64
+	maxPickGroups     = 4
+	maxOverviewGroups = 8
+	maxStepRefs       = 256
+	maxPickLines      = 4
 
 	maxFlowMarkers = 8
 	maxLaneActors  = 8
@@ -184,11 +191,22 @@ var (
 	graphOut    = objectCheck([]string{"id", "label", "state"}, map[string]propCheck{
 		"id": nonEmptyString, "label": isString, "count": countNumber, "state": oneOf(graphStates), "end": isBool,
 	})
-	graphNode = objectCheck([]string{"id", "label", "state", "outs"}, map[string]propCheck{
+	stepRef   = objectCheck(nil, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "note": isString, "detail": isString})
+	stepGroup = objectCheck([]string{"title"}, map[string]propCheck{
+		"kind": oneOf(sdui.StepGroupKinds), "title": nonEmptyString, "note": isString, "steps": maxLen(maxStepRefs, arrayOf(stepRef)),
+	})
+	stepPick = objectCheck([]string{"who"}, map[string]propCheck{
+		"who": isString, "lines": maxLen(maxPickLines, arrayOf(isString)), "open": isString, "groups": maxLen(maxPickGroups, arrayOf(stepGroup)),
+	})
+	stepTrays = maxLen(maxStepTrays, arrayOf(objectCheck([]string{"steps"}, map[string]propCheck{
+		"steps": maxLen(maxGraphNodes, arrayOf(nonEmptyString)), "from": nonEmptyString, "to": nonEmptyString, "also": isString, "title": isString, "note": isString,
+	})))
+	graphPath = objectCheck([]string{"main"}, map[string]propCheck{"main": maxLen(maxGraphNodes, arrayOf(nonEmptyString)), "trays": stepTrays})
+	graphNode = objectCheck([]string{"id", "label", "state", "outs"}, withMarks(map[string]propCheck{
 		"id": uniqueItemID, "label": isString, "state": isString, "tone": oneOf(badgeTones), "icon": isString,
 		"attention": isBool, "pending": isBool, "start": isBool, "tooltip": isString, "outs": listOf(graphOut),
 		"kind": oneOf(graphKinds), "kindLabel": isString, "detail": isString, "command": isString, "since": timeString, "timeout": countNumber, "tag": isString,
-	})
+	}))
 	graphEdge = objectCheck([]string{"from", "out", "to", "state"}, map[string]propCheck{
 		"from": nonEmptyString, "out": nonEmptyString, "to": nonEmptyString, "state": oneOf(edgeStates), "ref": nonEmptyString, "tooltip": isString, "label": isString,
 	})
@@ -221,13 +239,13 @@ var (
 	stripRun    = objectCheck([]string{"at", "status"}, map[string]propCheck{
 		"at": timeString, "status": oneOf(runStatuses), "tooltip": isString, "ref": nonEmptyString,
 	})
-	routeStep = objectCheck([]string{"id", "label", "state"}, map[string]propCheck{
+	routeStep = objectCheck([]string{"id", "label", "state"}, withMarks(map[string]propCheck{
 		"id": uniqueItemID, "label": nonEmptyString, "role": isString, "state": oneOf(sdui.StepStates), "note": isString, "back": isString, "gate": isString,
 		"time": isString, "count": isString, "split": isString, "fold": isString,
 		"parts": maxLen(maxTimeRows, arrayOf(timeLine)), "tail": maxLen(maxTimeRows, arrayOf(timeLine)),
 		"visits": maxLen(maxStepVisits, arrayOf(objectCheck([]string{"span"}, map[string]propCheck{"span": nonEmptyString, "value": isString, "split": isString, "spend": isString, "share": isString, "times": stepTimes}))),
-		"spend":  isString, "share": isString, "usage": isString, "plain": isBool, "times": stepTimes,
-	})
+		"spend":  isString, "share": isString, "usage": isString, "plain": isBool, "times": stepTimes, "tag": isString,
+	}))
 
 	partActs   = maxLen(maxPartActs, listOf(objectCheck([]string{"id", "label"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "confirm": isString, "message": isString, "variant": oneOf(variants), "icon": isString, "key": isString})))
 	partFields = map[string]propCheck{
@@ -418,6 +436,7 @@ var (
 				"back":    objectCheck([]string{"id", "label", "action"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "action": actionCheck}),
 				"large":   isBool, "keys": isString, "keysShort": isString, "titleLines": positive,
 				"keysIn": objectCheck([]string{"form", "keys"}, map[string]propCheck{"form": nonEmptyString, "keys": isString}),
+				"pick":   objectCheck([]string{"node", "hints", "keys"}, map[string]propCheck{"node": nonEmptyString, "hints": isString, "keys": isString, "keysShort": isString}),
 				"state":  objectCheck([]string{"place"}, map[string]propCheck{"place": nonEmptyString, "text": isString, "tone": oneOf(badgeTones)}),
 			},
 			children: childRule{min: 0, max: 9, only: []string{"button", "textField", "tabs"}, once: []string{"textField", "tabs"}},
@@ -520,13 +539,14 @@ var (
 				"reached": isBool,
 				"static":  isBool,
 				"fill":    isBool, "full": isBool, "fullBack": isString,
+				"path": graphPath, "overview": maxLen(maxOverviewGroups, arrayOf(stepGroup)), "foot": maxLen(maxPickLines, arrayOf(isString)),
 			},
 			children:    childRule{min: 0, max: 3},
 			interactive: true,
 		},
 		"route": {
 			required:    []string{"steps"},
-			props:       map[string]propCheck{"title": isString, "columns": maxLen(maxPathColumns, arrayOf(isString)), "steps": maxLen(maxRouteSteps, listOf(routeStep)), "action": actionCheck},
+			props:       map[string]propCheck{"title": isString, "columns": maxLen(maxPathColumns, arrayOf(isString)), "steps": maxLen(maxRouteSteps, listOf(routeStep)), "action": actionCheck, "summary": isString, "trays": stepTrays},
 			children:    noChildren,
 			interactive: true,
 			check:       swappedCheck,
@@ -578,7 +598,7 @@ var (
 			props: map[string]propCheck{
 				"cards":   maxLen(maxFlowCards, listOf(flowCard)),
 				"markers": maxLen(maxFlowMarkers, listOf(flowMarker)),
-				"edges":   maxLen(maxGraphEdges, listOf(flowEdge)),
+				"edges":   maxLen(maxFlowEdges, listOf(flowEdge)),
 			},
 			children:    noChildren,
 			interactive: true,
@@ -1067,6 +1087,12 @@ func number(valid func(float64) bool, rule string) propCheck {
 		}
 		return nil
 	}
+}
+
+func withMarks(fields map[string]propCheck) map[string]propCheck {
+	marks := map[string]propCheck{"no": countNumber, "short": isString, "vacant": isBool, "decides": isString, "also": isString, "counts": isString, "pick": stepPick}
+	maps.Copy(fields, marks)
+	return fields
 }
 
 func listOf(item propCheck) propCheck {

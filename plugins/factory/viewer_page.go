@@ -28,7 +28,7 @@ var (
 	watchedHints   = []string{
 		"j k h l move", "↩ open", "I needs you", "j/k card", "h/l column", "I Needs you", "⇧W workflow", "⇧T team", "⇧J journal",
 		"F moves only", "Esc back", "V open document", "V open the first document", "F show posts", "F hide posts", "H history",
-		"↩ open the card", "Esc board", "⇧Z full screen", "↩ open a card of the queue",
+		"↩ open the card", "Esc board", stepKeys, "⇧Z full screen", "↩ open a card of the queue",
 	}
 
 	plainNodes  = []string{"text", "markdown", "badge", "divider", "spacer", "empty", "icon", "asideFold"}
@@ -241,7 +241,7 @@ func prunePicked(n sdui.Node, action string, allowed bool) (sdui.Node, bool) {
 	case "button":
 		return n, allowed && action != ""
 	case "graph":
-		return n, n.Props["static"] == true
+		return readOnlyRoute(n), true
 	case "tabs", "select":
 		return n, allowed && action != ""
 	}
@@ -249,6 +249,28 @@ func prunePicked(n sdui.Node, action string, allowed bool) (sdui.Node, bool) {
 		delete(n.Props, "action")
 	}
 	return n, true
+}
+
+func readOnlyRoute(n sdui.Node) sdui.Node {
+	n.Props["static"] = true
+	nodes, _ := n.Props["nodes"].([]sdui.GraphNode)
+	kept := slices.Clone(nodes)
+	for i, step := range kept {
+		if step.Pick != nil {
+			pick := *step.Pick
+			pick.Open = ""
+			kept[i].Pick = &pick
+		}
+	}
+	n.Props["nodes"] = kept
+	children := make([]sdui.Node, 0, len(n.Children))
+	for _, c := range n.Children {
+		if child, ok := prune(c); ok {
+			children = append(children, child)
+		}
+	}
+	n.Children = children
+	return n
 }
 
 func pruneGroup(n sdui.Node, allowed bool) (sdui.Node, bool) {
@@ -263,6 +285,9 @@ func pruneGroup(n sdui.Node, allowed bool) (sdui.Node, bool) {
 	n.Children = children
 	switch n.Type {
 	case "header":
+		if pick, ok := n.Props["pick"].(sdui.HeaderPick); ok {
+			n.Props["pick"] = pickLine(strings.TrimSuffix(pick.Node, routeSuffix), false)
+		}
 		return n, true
 	case "keys":
 		keys, _ := n.Props["keys"].([]string)

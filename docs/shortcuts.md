@@ -175,7 +175,9 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘[ , Esc | Back on a card, gate or profile page: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
 | T | Check the change: run a trial card along the route (Workflow page, only for a draft or a pending change) | factory |
 | C | Ask the Board writer to change the board (Workflow page) | factory |
-| ↩ / click | On a step of the route graph (Workflow page): open the team page with the form of the step's role; on the final step, the merge settings | factory |
+| click, j / k, ↓ ↑ → ← | On the picture of the route (Workflow page, full screen too): pick a step, the next one, the previous one, in the order of the route. The picture shows its moves and the column or the strip beside it names them | factory |
+| Tab / ⇧Tab | With a step picked: mark its next / previous move; with none picked: pick the first / last step (Workflow page) | factory |
+| ↩ | With a step picked (Workflow page): Change who does it, the team page with the form of the step's role; on the final step Change who decides, the merge settings; with a move marked: pick the step at its other end | factory |
 | M | Merge settings: whether a card lands or opens a pull request, who decides at the final step without you, after how long, and which cards always wait for you (Workflow page, only when the board has a final step); the form opens with the keyboard on the first choice: ↓ ↑ move, ↩ chooses, ⇥ goes to the next control; Esc closes the form, or Add a rule in it | factory |
 | J / K, ↓ / ↑ | Next / previous person, invitation, role, agent or Assign agent (team page); next / previous choice while the form of a role is open | factory |
 | ↩ | Open what the cursor is on (team page): a person, an invitation or a request to join opens its form, a role opens its form, an agent its profile, Assign agent puts the agent on the role; in the form of a role: check or uncheck the choice | factory |
@@ -186,7 +188,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | E / R | Edit the agent; run a retro now (profile page) | factory |
 | U | Undo the first new or changed retro note (profile page) | factory |
 | M | Mark all new and changed retro notes read (profile page) | factory |
-| Esc | On the New agent form of a role: back to the form of that role. On a card, Workflow, the team, a profile, a gate, the Journal and New idea: close the open form, else go back (the board from Workflow, the team and the Journal, the team from a profile, Needs you from New idea, the page a gate page was opened from: Needs you or the board) | factory |
+| Esc | On the New agent form of a role: back to the form of that role. On Workflow with a step picked: drop the marked move, then the pick, then leave the full screen. On a card, Workflow, the team, a profile, a gate, the Journal and New idea: close the open form, else go back (the board from Workflow, the team and the Journal, the team from a profile, Needs you from New idea, the page a gate page was opened from: Needs you or the board) | factory |
 | ↩ | Open the card of the Journal line the cursor is on; a retro line opens its transcript | factory |
 | Esc | Back from a card page with no open form to the page it was opened from (the board, Needs you, a gate or the Journal; the card's board when there is none) | factory |
 | H | Open or close History, the picture of how the cards went through the steps (Journal). The state stays until the app quits | factory |
@@ -361,7 +363,7 @@ Focus moving to the Agents main pane on a run or graph page focuses the diagram 
 | ⇧Z | Show the diagram on the whole window, and leave it again (only on a page that offers Full screen beside the zoom buttons); Esc also leaves it |
 | Pinch, ⌘/⌃+wheel | Zoom the diagram |
 
-Keys with ⌘, ⌃ or ⌥ pass through. The zoom level and History stay per run (and the zoom per graph) until the app quits. Defined in `SDUI/GraphNodeView.swift` (`ClubmateKit/GraphViewState.swift`) and `SDUI/GraphFillView.swift` (a diagram that fills its pane: 0 and Fit fit it both ways, 60…125%).
+Keys with ⌘, ⌃ or ⌥ pass through. The zoom level and History stay per run (and the zoom per graph) until the app quits. Defined in `SDUI/GraphNodeView.swift` (`ClubmateKit/GraphViewState.swift`) and `SDUI/GraphFillView.swift` (a diagram that fills its pane: 0 and Fit fit it both ways; its cards are picked, not focused, with the keys of the Workflow page above).
 
 The boards' "Open in Triggers ⌘7" is not bound: ⌘7 is the 7th plugin of the dock; ↩ on the selected edge opens it.
 

@@ -774,6 +774,7 @@ type GraphNode struct {
 	Timeout   int        `json:"timeout,omitempty"`
 	Tag       string     `json:"tag,omitempty"`
 	Outs      []GraphOut `json:"outs"`
+	StepMarks
 }
 
 type GraphOut struct {
@@ -819,6 +820,9 @@ type GraphProps struct {
 	Fill     bool
 	Full     bool
 	FullBack string
+	Path     *GraphPath
+	Overview []StepGroup
+	Foot     []string
 }
 
 func Graph(id string, p GraphProps, children ...Node) Node {
@@ -833,6 +837,15 @@ func Graph(id string, p GraphProps, children ...Node) Node {
 	}
 	if p.Reached {
 		props["reached"] = true
+	}
+	if p.Path != nil {
+		props["path"] = *p.Path
+	}
+	if len(p.Overview) > 0 {
+		props["overview"] = p.Overview
+	}
+	if len(p.Foot) > 0 {
+		props["foot"] = p.Foot
 	}
 	for name, on := range map[string]bool{"static": p.Static, "fill": p.Fill, "full": p.Full} {
 		if on {
@@ -1392,6 +1405,7 @@ type HeaderProps struct {
 	Keys           string
 	KeysShort      string
 	State          *HeaderState
+	Pick           *HeaderPick
 	TitleLines     int
 	KeysIn         *HeaderKeysIn
 }
@@ -1441,6 +1455,9 @@ func Header(title string, p HeaderProps, actions ...Node) Node {
 	}
 	if p.State != nil {
 		props["state"] = *p.State
+	}
+	if p.Pick != nil {
+		props["pick"] = *p.Pick
 	}
 	if p.TitleLines > 0 {
 		props["titleLines"] = p.TitleLines

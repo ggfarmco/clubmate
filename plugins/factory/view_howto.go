@@ -33,17 +33,14 @@ const (
 	switchOnSuffix = "/on/"
 	outDone        = "done"
 
-	maxRouteNodes = 16
-	maxRouteEdges = 32
-	tagNew        = "new"
+	tagNew = "new"
 )
 
 const (
 	newBoardKeyLine = "⌘↩ open the Board writer · Esc back"
 	writerOpenLabel = "Open the Board writer"
-	routeHint       = "Click a step to fill its role"
+	routeHint       = "Click a step to see its moves · hover for its rules"
 	assumedHint     = "A dashed step is my assumption, not from your words"
-	routeTooBigText = "This route is too big to draw: each step with who takes it and where it goes."
 	textWaitsOn     = "**This change waits until you switch it on**"
 	checkLabel      = "Check the change"
 	notSwitchedOn   = "Not switched on"
@@ -75,11 +72,11 @@ func sourceLine(b Board, key string) (string, bool) {
 	}
 	switch {
 	case ok && src.Kind == sourceWords && src.Words != "":
-		return "from your words: " + src.Words, false
+		return wordsPrefix + src.Words, false
 	case !ok && b.Template != "":
 		return "", false
 	}
-	return "my assumption", true
+	return wordsAssumed, true
 }
 
 func orderRules(rows []ruleRow) []ruleRow {
@@ -114,7 +111,7 @@ func howtoKeyLine(b Board, form string) string {
 	case formRule:
 		return ruleKeyLine
 	}
-	var parts []string
+	parts := []string{stepKeys}
 	if checkable(b) {
 		parts = append(parts, "T check the change")
 	}
@@ -192,36 +189,48 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	case formResult:
 		above = append(above, resultNode(id, f))
 	}
+	picks := f.Kind == ""
+	route := a.routeOf(ws, id, b, rules, mac, picks)
+	var waits []sdui.Node
 	if b.Pending != nil {
-		above = append(above, a.liveChangeNode(ws, b, change...))
+		waits = append(waits, a.liveChangeNode(ws, b, change...))
 	}
 	if n, ok := a.suggestNode(ws, id, b); ok && !open {
-		above = append(above, n)
+		waits = append(waits, n)
 	}
-	route, assumed := a.routeGraph(ws, id, b, rules, mac)
+	if mac && picks && route.big {
+		route.node.Children = waits
+	} else {
+		above = append(above, waits...)
+	}
 	hint := routeHint
-	if m, ok := a.mergeAtOf(b); ok {
-		hint += ", or " + m.Name + " to change who decides"
-	}
-	hint += " · hover for its rules"
-	if assumed {
+	if route.assumed {
 		hint += " · " + assumedHint
 	}
-	if a.watches() {
-		hint = "Hover a step for its rules"
-	}
-	notes := []sdui.Node{sdui.MutedText(a.automationLine(ws, rules) + " · " + wakeCapLine(rules))}
+	notes := []string{a.automationLine(ws, rules) + " · " + wakeCapLine(rules)}
 	if a.watches() {
 		notes = nil
 	}
 	if mac {
-		notes = append([]sdui.Node{sdui.MutedText(hint)}, notes...)
+		notes = append([]string{hint}, notes...)
 	}
+	beside := open || len(above) > 0
 	foot := sdui.VStack()
-	if len(notes) > 0 {
-		foot = sdui.VStack(sdui.Divider(), sdui.WithInset(sdui.WithGap(sdui.VStack(notes...), 4), sdui.InsetPage))
+	switch {
+	case mac && !beside:
+		route.node.Props["foot"] = notes
+	case len(notes) > 0:
+		lines := make([]sdui.Node, 0, len(notes))
+		for _, line := range notes {
+			lines = append(lines, sdui.MutedText(line))
+		}
+		foot = sdui.VStack(sdui.Divider(), sdui.WithInset(sdui.WithGap(sdui.VStack(lines...), 4), sdui.InsetPage))
 	}
-	head := []sdui.Node{boardHeader(b, meta, actions...), boardViews(b, id)}
+	header := boardHeader(b, meta, actions...)
+	if mac && picks {
+		header.Props["pick"] = pickLine(id, !a.watches())
+	}
+	head := []sdui.Node{header, boardViews(b, id)}
 	if block, ok := a.mergeBlock(ws, id, b, open, mac); ok {
 		if mac {
 			head = append(head, block)
@@ -231,19 +240,17 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	}
 	hints := howtoKeyLine(b, f.Kind)
 	if !mac {
-		body := sdui.WithGap(sdui.VStack(append(above, route, foot)...), 12)
+		body := sdui.WithGap(sdui.VStack(append(above, route.node, foot)...), 12)
 		return pageKeys(id, howtoKeys, hints, sdui.VStack(append(head, sdui.Scroll(body))...))
 	}
-	if route.Type != "graph" {
-		route = sdui.Scroll(route)
-	}
+	shown := route.node
 	switch {
 	case open:
-		route = sdui.WithAside(sdui.Split("horizontal", route, a.mergeForm(ws, id, b, f, mac)))
-	case len(above) > 0:
-		route = sdui.WithAside(sdui.Split("horizontal", route, sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(above...), 12), sdui.InsetPage))))
+		shown = sdui.WithAside(sdui.Split("horizontal", shown, a.mergeForm(ws, id, b, f, mac)))
+	case beside:
+		shown = sdui.WithAside(sdui.Split("horizontal", shown, sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(above...), 12), sdui.InsetPage))))
 	}
-	return pageKeys(id, howtoKeys, hints, sdui.VStack(append(head, route, foot)...))
+	return pageKeys(id, howtoKeys, hints, sdui.VStack(append(head, shown, foot)...))
 }
 
 func wakeCapLine(b Board) string {
@@ -292,145 +299,66 @@ func (a *app) stepFiller(ws string, b Board, s Step) string {
 	}
 	who, _ := a.fillerNames(ws, b, r)
 	if len(who) == 0 {
-		return "nobody yet"
+		return textNobody
 	}
 	return strings.Join(who, ", ")
 }
 
-func (a *app) routeGraph(ws, id string, live, b Board, mac bool) (sdui.Node, bool) {
-	order := routeOrder(b)
-	names := stepNames(b, order)
-	ends := map[string]bool{}
-	for _, s := range b.Steps {
-		if endStep(b, s) {
-			ends[s.ID] = true
-		}
-	}
-	var nodes []sdui.GraphNode
-	var edges []sdui.GraphEdge
-	anyAssumed := false
-	notOn := live.Pending != nil && mergeChanged(live, b)
-	for i, sid := range order {
-		s, _ := stepOf(b, sid)
-		if ends[sid] {
+func newStepOf(old, next Board, m Move) string {
+	for _, id := range []string{m.To, m.From} {
+		if hasStep(old, id) {
 			continue
 		}
-		text, assumed := sourceLine(b, s.ID)
-		anyAssumed = anyAssumed || assumed
-		who := a.stepFiller(ws, b, s)
-		tips := []string{names[sid] + " · " + who}
-		node := sdui.GraphNode{ID: s.ID, Label: names[sid], Detail: who, Start: i == 0, Pending: assumed}
-		if isGate(s) {
-			node.Kind, node.KindLabel = sdui.KindCheck, "gate"+keySeparator+a.gateWords(ws, b, s)
-			gateText, gateAssumed := sourceLine(b, "gate:"+s.ID)
-			tips = append(tips, "gate · "+a.ruleLine(ws, b, s))
-			if gateText != "" && gateText != text {
-				tips = append(tips, "gate "+gateText)
-			}
-			anyAssumed = anyAssumed || gateAssumed
-			node.Pending = node.Pending || gateAssumed
+		text, _ := sourceLine(next, m.From+">"+m.To)
+		if step, _ := sourceLine(next, id); text == "" || text == step {
+			return id
 		}
-		if text != "" {
-			tips = append(tips, text)
-		}
-		if live.Pending != nil && !hasStep(live, s.ID) {
-			node.Tag = tagNew
-		}
-		if notOn && isFinal(s) && node.Tag == "" {
-			node.Tag = tagNotOn
-		}
-		for _, m := range b.Moves {
-			if m.From != s.ID {
-				continue
-			}
-			out := sdui.GraphOut{ID: m.To, Label: "→ " + names[m.To], State: sdui.EdgePlain}
-			if ends[m.To] {
-				out = sdui.GraphOut{ID: outDone, Label: strings.ToLower(names[m.To]), State: sdui.EdgePlain, End: true}
-				node.Outs = append(node.Outs, out)
-				continue
-			}
-			edge := sdui.GraphEdge{From: s.ID, Out: m.To, To: m.To, State: sdui.EdgePlain}
-			moveText, _ := sourceLine(b, m.From+">"+m.To)
-			tip := names[m.From] + " → " + names[m.To]
-			if m.Back {
-				out.Label = "↩ " + names[m.To]
-				out.State, edge.State = sdui.EdgeNever, sdui.EdgeNever
-				tip = names[m.From] + " sends back to " + names[m.To]
-				if m.Cap > 0 {
-					out.Label += fmt.Sprintf(" · cap %d", m.Cap)
-					edge.Label = fmt.Sprintf("back · cap %d", m.Cap)
-					tip += fmt.Sprintf(" · up to %d rounds", m.Cap)
-				}
-			}
-			if moveText != "" {
-				tip += " · " + moveText
-			}
-			edge.Tooltip = tip
-			node.Outs = append(node.Outs, out)
-			edges = append(edges, edge)
-		}
-		node.Tooltip = strings.Join(tips, "\n")
-		nodes = append(nodes, node)
 	}
-	if !mac {
-		return a.routeWithBacks(ws, id, b, nodes), anyAssumed
-	}
-	if len(nodes) > maxRouteNodes || len(edges) > maxRouteEdges {
-		return routeList(id, nodes), anyAssumed
-	}
-	return sdui.Graph(id+routeSuffix, sdui.GraphProps{Nodes: nodes, Edges: edges, Static: a.watches(), Fill: true, Full: true, FullBack: nameHowto}), anyAssumed
+	return ""
 }
 
-func (a *app) routeWithBacks(ws, id string, b Board, nodes []sdui.GraphNode) sdui.Node {
-	steps := make([]sdui.RouteStep, 0, len(nodes))
-	for _, n := range nodes {
-		s, _ := stepOf(b, n.ID)
-		step := sdui.RouteStep{ID: n.ID, Label: n.Label, Note: n.Detail, State: sdui.StepAhead}
-		if isGate(s) {
-			step.Gate = a.gateBrief(ws, b, s)
-			if n.Tag == tagNotOn {
-				step.Gate += keySeparator + tagNotOn
-			}
+func goneStepOf(next Board, m Move) string {
+	for _, id := range []string{m.To, m.From} {
+		if !hasStep(next, id) {
+			return id
 		}
-		var backs []string
-		for _, m := range b.Moves {
-			if m.From != n.ID || !m.Back {
-				continue
-			}
-			back := "↩ back to " + stepName(b, m.To)
-			if m.Cap > 0 {
-				back += fmt.Sprintf(", cap %d", m.Cap)
-			}
-			backs = append(backs, back)
-		}
-		step.Back = strings.Join(backs, keySeparator)
-		steps = append(steps, step)
 	}
-	return sdui.Route(id+routeSuffix, steps)
+	return ""
 }
 
-func (a *app) gateBrief(ws string, b Board, s Step) string {
-	parts := []string{"gate"}
-	if len(s.Gate.When) > 0 {
-		parts = append(parts, "only on "+strings.Join(s.Gate.When, " or ")+" changes")
-	}
-	return strings.Join(append(parts, a.gateWords(ws, b, s)), keySeparator)
-}
-
-func routeList(id string, nodes []sdui.GraphNode) sdui.Node {
-	items := make([]sdui.Item, 0, len(nodes))
-	for _, n := range nodes {
-		outs := make([]string, 0, len(n.Outs))
-		for _, o := range n.Outs {
-			outs = append(outs, o.Label)
+func foldStepMoves(old, next Board, changes []boardChange) []boardChange {
+	folded, moves := map[string]bool{}, map[string]int{}
+	fold := func(kind, step string, m Move) {
+		if step != "" {
+			folded[kind+moveKey(m)] = true
+			moves[kind+step]++
 		}
-		label := n.Label
-		if n.KindLabel != "" {
-			label += " · " + n.KindLabel
-		}
-		items = append(items, sdui.Item{ID: n.ID, Label: label, Caption: strings.Join(append([]string{n.Detail}, outs...), " · "), Icon: "arrow.right.circle"})
 	}
-	return sdui.VStack(sdui.MutedText(routeTooBigText), sdui.WithAction(sdui.List(id+routeSuffix, items, ""), actionOpen))
+	for _, m := range next.Moves {
+		fold(changeAdd, newStepOf(old, next, m), m)
+	}
+	for _, m := range old.Moves {
+		fold(changeDrop, goneStepOf(next, m), m)
+	}
+	route := workflowOf(next)
+	out := make([]boardChange, 0, len(changes))
+	for _, c := range changes {
+		if folded[c.Kind+c.Key] {
+			continue
+		}
+		isStep := c.Kind == changeAdd && hasStep(next, c.Key) || c.Kind == changeDrop && hasStep(old, c.Key)
+		if name, rest, _ := strings.Cut(c.Detail, keySeparator); isStep {
+			if n := route.number(c.Key); route.Big && n > 0 {
+				name = strconv.Itoa(n) + " " + name
+			}
+			if n := moves[c.Kind+c.Key]; n > 0 {
+				name += ", with " + countNoun(n, "move")
+			}
+			c.Detail = name + keySeparator + rest
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
@@ -438,7 +366,7 @@ func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 	merge, shown := a.mergeChange(ws, b)
 	var changes []ruleRow
 	onlyMerge := true
-	for i, c := range boardChanges(b, next, a.namesOf(ws)) {
+	for i, c := range foldStepMoves(b, next, boardChanges(b, next, a.namesOf(ws))) {
 		if shown[c.merge] {
 			continue
 		}
@@ -475,6 +403,9 @@ func changeRow(next Board, c boardChange, i int) ruleRow {
 	row := ruleRow{item: sdui.Item{ID: c.Kind + ":" + c.Key + ":" + strconv.Itoa(i), Label: c.Label, Detail: c.Detail, Icon: changeIcons[c.Kind]}, assumption: true}
 	if c.Source != "" {
 		row.item.Caption, row.assumption = sourceLine(next, c.Source)
+		if row.assumption {
+			row.item.Detail, row.item.Caption = c.Detail+keySeparator+row.item.Caption, ""
+		}
 	}
 	return row
 }

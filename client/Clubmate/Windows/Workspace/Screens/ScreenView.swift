@@ -176,6 +176,7 @@ private struct MainPane: View {
             .environment(\.chatColumnShown, store.chatShown)
             .environment(\.chatKeys, ChatKeys(store: store))
             .environment(\.asideColumn, asideColumn)
+            .onChange(of: store.mainFocus) { old, slot in GraphViews.shared.moved(from: old, to: slot, in: store.workspaceID) }
             .testNode("screen.main", role: keyed ? "pane focused" : "pane", label: activity ?? "empty")
     }
 

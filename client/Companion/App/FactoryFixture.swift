@@ -27,6 +27,11 @@ enum FactoryFixture {
 
     static let section = JSONValue.object(["id": .string(FactoryPluginInfo.id), "title": .string("Factory"), "icon": .string("building.2"), "order": .number(36), "scope": .string("workspace"), "autoNew": .bool(false), "plugin": .string(FactoryPluginInfo.id)])
 
+    private static var workflowTree: JSONValue? {
+        guard let path = FixtureFlags.string(forKey: "factoryWorkflow"), let data = try? Data(contentsOf: URL(filePath: path)) else { return nil }
+        return try? JSONDecoder().decode(JSONValue.self, from: data)["tree"]
+    }
+
     static func owns(_ id: String?) -> Bool {
         id == entry || id == asking
     }
@@ -108,6 +113,7 @@ enum FactoryFixture {
                 node("button", "apply", ["label": .string("Apply changes"), "action": .string("apply"), "variant": .string("primary"), "fill": .bool(true)]),
             ])
         case workflow:
+            if let tree = workflowTree { return tree }
             return Self.page("Product board", [views(workflow), node("text", nil, ["text": .string("Workflow page")])])
         case board:
             let cardRow = JSONValue.object(["id": .string(entry), "number": .number(12), "title": .string("Add a login"), "state": .string("Architect · waits for you"), "tone": .string("warning"), "activity": .string("factory:page/" + card)])

@@ -206,6 +206,8 @@ public struct SDUIRouteStep: Sendable, Equatable, Identifiable {
     public let plain: Bool
     public let tail: [SDUITimeLine]
     public let times: String?
+    public let tag: String?
+    public let marks: SDUIStepMarks
 
     public init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, let label = fields["label"]?.stringValue else { return nil }
@@ -229,6 +231,8 @@ public struct SDUIRouteStep: Sendable, Equatable, Identifiable {
         plain = fields["plain"]?.boolValue ?? false
         tail = fields["tail"]?.arrayValue?.compactMap(SDUITimeLine.init) ?? []
         times = text("times")
+        tag = text("tag")
+        marks = SDUIStepMarks(value)
     }
 
     public var links: Bool { times != nil || visits.contains { $0.times != nil } }
@@ -236,6 +240,10 @@ public struct SDUIRouteStep: Sendable, Equatable, Identifiable {
     public func tail(open: Bool) -> [SDUITimeLine] { visits.isEmpty || open ? tail : [] }
 
     public var name: String { [label, role].compactMap(\.self).joined(separator: SDUIItem.separator) }
+
+    public var spokenPlan: String {
+        [marks.no.map { "Step \($0)" }, label, tag, marks.short ?? note, marks.decides.map { "gate, " + $0 } ?? gate, marks.counts, marks.also, marks.pick == nil ? back : nil].compactMap(\.self).joined(separator: ", ")
+    }
 
     public var spoken: String { ([name, plain ? nil : state == .unvisited ? "not visited" : state.rawValue, time, spend.map { "$" + $0 }, share, count, note, split, usage] + parts.map(\.words) + [back, gate]).compactMap(\.self).joined(separator: ", ") }
 }

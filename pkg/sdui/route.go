@@ -50,6 +50,9 @@ type RouteStep struct {
 	Plain bool       `json:"plain,omitempty"`
 	Tail  []TimeLine `json:"tail,omitempty"`
 	Times string     `json:"times,omitempty"`
+
+	Tag string `json:"tag,omitempty"`
+	StepMarks
 }
 
 func Route(id string, steps []RouteStep) Node {

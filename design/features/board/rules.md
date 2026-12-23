@@ -104,6 +104,10 @@ A board is set up by talking to the Board writer (a normal session, "New board�
 - every step, move and gate marked `from your words: …` or `my assumption`, assumptions first;
 - T runs a trial card along the route; C asks the Board writer to change it; ⌘↩ switches the board on.
 - 15 back moves read as groups: each step counts the moves that come back into it.
+- **A big board** (more than 16 steps or 32 moves; card #34, approved 22 Dec) draws only the main path, numbered, with the side steps in trays under it. From a gate the path goes where an approval sends the card. The other moves are words (`also to step 7`, `back: 7 in, 1 out`). All lines at once would tangle.
+- **A click picks a step, on every board**: the picture shows its moves, the column (big board) or the strip under the picture (small board, narrow window) names them, the rest fades, no card moves. The form of the role is on ↩ and on Change who does it.
+- A small board with nothing picked looks as before.
+- **The phone** has the same path as a list: a tap on a step of a big board opens its moves in place, and the steps beside the path are one row that opens. A step says who does it without the runtime, and other steps by their titles.
 
 **A change to a live board (e4).** Before switch-on: what changes, assumptions first, and what happens to each card on the board now. After: each card ends its current step under the old rules, its next move uses the new ones; the agent on the card gets a thread message `Board changed: Security step added after QA for every fix; applies from your next move` (the user's note: through the messaging hub); a card whose step was removed goes to Needs you and asks where to go.
 
@@ -141,7 +145,7 @@ Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while
 | Card with parts | j k part · ↩ open the part or the finished parts · ⌘↩ try the picked blocked part again; on the page of a part: ⌘↩ try again · W leave it out |
 | Gate | A approve · Q ask or revise · B send back to… · sheets: ⌘↩ revise or send back, ⌥↩ ask in the thread, j k pick a step, Esc close |
 | Morning list (now While you were away in Agents, without M: ⇧M marks all read) | G give it back to me · M mark read · Blocked or out of rounds: ⌥1 more rounds, ⌥2 take it by hand, ⌥3 to the Analyst, W won't do |
-| Workflow | h l step · j k item · ↩ open a rule · T trial card · C change (asks the Board writer) · ⌘↩ switch it on · ⇧E export |
+| Workflow | j k step · Tab its moves · ↩ change who does it · Esc clear, then the board · ⇧Z full screen · T trial card · C change (asks the Board writer) · ⌘↩ switch it on · ⇧E export |
 | Team | j k move · ↩ open the role's form or the agent, or assign · C change who has the role · N new agent; form of a role: j k, ↩ check, ⌘↩ apply, Esc cancel |
 | Profile | E edit · N add a note · ↩ edit a note · U undo a new note · R run a retro now · Esc back |
 | Backlog | F send the task to a board |

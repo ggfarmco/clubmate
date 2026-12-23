@@ -64,14 +64,24 @@ public struct SDUIGraph: Sendable, Equatable {
     public let moves: [Move]
     public let reached: Bool
     public let isStatic: Bool
+    public let path: SDUIGraphPath?
+    public let overview: [SDUIStepGroup]
+    public let foot: [String]
 
-    public init(nodes: [Node], edges: [Edge], moves: [Move] = [], reached: Bool = false, isStatic: Bool = false) {
+    public init(nodes: [Node], edges: [Edge], moves: [Move] = [], reached: Bool = false, isStatic: Bool = false, path: SDUIGraphPath? = nil, overview: [SDUIStepGroup] = [], foot: [String] = []) {
+        self.path = path
+        self.overview = overview
+        self.foot = foot
         self.isStatic = isStatic
         self.nodes = nodes
         self.edges = edges
         self.moves = moves
         self.reached = reached
     }
+
+    public var pickable: [String] { nodes.filter { $0.marks.pick != nil }.map(\.id) }
+
+    public func node(_ id: String) -> Node? { nodes.first { $0.id == id } }
 
     public var flow: SDUIFlow {
         SDUIFlow(cards: nodes, edges: edges.filter { $0.out != nil }, reached: reached)
@@ -95,7 +105,10 @@ extension SDUINode {
             edges: props["edges"]?.arrayValue?.compactMap(SDUIGraph.Edge.init) ?? [],
             moves: moves.enumerated().map { SDUIGraph.Move($0.element, index: $0.offset) },
             reached: bool("reached") ?? false,
-            isStatic: bool("static") ?? false
+            isStatic: bool("static") ?? false,
+            path: SDUIGraphPath(props["path"]),
+            overview: stepGroups("overview"),
+            foot: props["foot"]?.arrayValue?.compactMap(\.stringValue) ?? []
         )
     }
 }

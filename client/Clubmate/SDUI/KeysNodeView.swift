@@ -11,6 +11,7 @@ struct KeysNodeView: View {
     @Environment(\.paneFocusOwner) private var focusOwner
     @Environment(\.focusRouter) private var router
     @Environment(\.sduiDispatch) private var dispatch
+    @Environment(\.sduiPageHeader) private var header
     @Environment(\.chatKeys) private var chatKeys
 
     private static let repeating: Set<String> = ["up", "down", "j", "k"]
@@ -32,7 +33,7 @@ struct KeysNodeView: View {
             .focused($focused)
             .background(Color.clear.contentShape(Rectangle()).onTapGesture { focused = true })
             .keyMonitor(active: focused, handle: handle)
-            .reportsFocus(node.string("hints").map(FocusedPane.keys) ?? .openItems, focused)
+            .reportsFocus((GraphViews.shared.hints(header, dispatch) ?? node.string("hints")).map(FocusedPane.keys) ?? .openItems, focused)
             .onChange(of: paneFocused, initial: true) { _, value in
                 if value, node.bool("pane") == true, focusOwner == nil || focusOwner == node.id { focused = true }
             }
@@ -48,6 +49,7 @@ struct KeysNodeView: View {
             Motion.disclose { SDUITimeViews.shared.toggle(id, default: true) }
             return true
         }
+        if key.name == "esc", let pick = GraphViews.shared.pick(header, dispatch), GraphViews.shared.escape(GraphKey(pick.node, dispatch)) { return true }
         if !event.isARepeat || Self.repeating.contains(key.name) {
             dispatch(node, .submit(.string(key.name)))
         }

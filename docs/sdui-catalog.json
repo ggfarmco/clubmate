@@ -451,10 +451,13 @@
       "props": [
         "edges",
         "fill",
+        "foot",
         "full",
         "fullBack",
         "moves",
         "nodes",
+        "overview",
+        "path",
         "reached",
         "static"
       ],
@@ -486,6 +489,7 @@
         "keysShort",
         "large",
         "meta",
+        "pick",
         "segments",
         "sessions",
         "sessionsAction",
@@ -916,7 +920,9 @@
         "action",
         "columns",
         "steps",
-        "title"
+        "summary",
+        "title",
+        "trays"
       ],
       "required": [
         "steps"

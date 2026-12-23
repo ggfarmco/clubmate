@@ -544,8 +544,9 @@ struct HeaderNodeView: View {
 
     @ViewBuilder
     private var keyLine: some View {
-        if let keys = keysIn ?? node.string("keys") {
-            let short = keysIn ?? node.string("keysShort") ?? keys
+        let pick = GraphViews.shared.pick(SDUIPageHeader(node), dispatch)
+        if let keys = keysIn ?? pick?.keys ?? node.string("keys") {
+            let short = keysIn ?? (pick == nil ? node.string("keysShort") : pick?.keysShort) ?? keys
             ViewThatFits(in: .horizontal) {
                 Text(keys).fixedSize()
                 Text(short).fixedSize()
