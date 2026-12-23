@@ -685,7 +685,7 @@ func (a *app) doneTail(s *session, ended agentsapi.Turn, cancelled bool) {
 		a.notifyEnd(s, ended)
 	}
 	a.markReview(s)
-	a.noteResult(s)
+	a.recordFacts(s, true)
 	a.gateTurnEnded(s, !cancelled)
 	a.cleanupChild(s)
 	a.closeVanishedChildren(s)

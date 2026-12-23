@@ -291,12 +291,12 @@ func dockedBelow(rec record, kids map[string][]*record) string {
 	return request
 }
 
-func (a *app) ancestors(s *session) []*session {
+func (r *registry) ancestors(s *session) []*session {
 	var out []*session
 	seen := map[string]bool{}
 	for rec := s.snapshot(); rec.ParentSession != "" && !seen[rec.ParentSession]; {
 		seen[rec.ParentSession] = true
-		up := a.session(rec.ParentSession)
+		up := r.session(rec.ParentSession)
 		if up == nil {
 			break
 		}

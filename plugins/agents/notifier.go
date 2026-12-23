@@ -453,7 +453,7 @@ func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
 		kind = notifyAsks
 	}
 	rec := s.snapshot()
-	if kind == notifyDone && (rec.askWaits() || rec.gateWaits() || a.queueWaits(rec.ID) || a.childWaits(rec.ID)) {
+	if kind == notifyDone && (rec.askWaits() || rec.gateWaits() || a.queues.waits(rec.ID) || a.childWaits(rec.ID)) {
 		return
 	}
 	if _, reminded := a.reminders.at(rec.Workspace, rec.ID); reminded && kind != notifyStuck {

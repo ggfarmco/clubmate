@@ -120,8 +120,7 @@ func (w *watchdog) waitingLocked(caller, id string) bool {
 	return slices.ContainsFunc(w.waits[caller], func(r *waitReg) bool { return slices.Contains(r.ids, id) })
 }
 
-func (a *app) beginHandoff(from string) {
-	w := &a.watchdog
+func (w *watchdog) beginHandoff(from string) {
 	w.mu.Lock()
 	w.handing[from] = true
 	w.mu.Unlock()
@@ -184,17 +183,17 @@ func (a *app) flushWake(id string) {
 	}
 	parent := a.session(id)
 	if parent == nil {
-		a.dropWakes(id)
+		a.watchdog.dropWakes(id)
 		return
 	}
 	rec, _, running := parent.progress()
 	switch {
 	case rec.closed() && rec.HandoffTo != "":
-		a.giveWakes(rec.HandoffTo, a.takeWakes(id))
+		a.giveWakes(rec.HandoffTo, a.watchdog.takeWakes(id))
 		return
 	case rec.closed():
-		if !a.handingOff(id) {
-			a.dropWakes(id)
+		if !a.watchdog.handingOff(id) {
+			a.watchdog.dropWakes(id)
 		}
 		return
 	case running || busy(rec.Status) && !parent.heldIdle():
@@ -254,8 +253,7 @@ func (a *app) flushWake(id string) {
 	w.mu.Unlock()
 }
 
-func (a *app) takeWakes(id string) map[string]string {
-	w := &a.watchdog
+func (w *watchdog) takeWakes(id string) map[string]string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	taken := w.pending[id]
@@ -281,8 +279,7 @@ func (a *app) giveWakes(id string, wakes map[string]string) {
 	a.scheduleWake(id)
 }
 
-func (a *app) closingTree(root string) func() {
-	w := &a.watchdog
+func (w *watchdog) closingTree(root string) func() {
 	w.mu.Lock()
 	w.closing[root] = true
 	w.mu.Unlock()
@@ -293,22 +290,19 @@ func (a *app) closingTree(root string) func() {
 	}
 }
 
-func (a *app) closingRoots() []string {
-	w := &a.watchdog
+func (w *watchdog) closingRoots() []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return slices.Collect(maps.Keys(w.closing))
 }
 
-func (a *app) handingOff(id string) bool {
-	w := &a.watchdog
+func (w *watchdog) handingOff(id string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.handing[id]
 }
 
-func (a *app) dropWakes(id string) {
-	w := &a.watchdog
+func (w *watchdog) dropWakes(id string) {
 	w.mu.Lock()
 	delete(w.pending, id)
 	w.mu.Unlock()

@@ -45,22 +45,22 @@ func (a *app) handoffInfo(info *sessionInfo, rec record) {
 	info.HandoffChain = a.handoffChain(*info.record)
 }
 
-func (a *app) chainOf(rec record) string {
+func (r *registry) chainOf(rec record) string {
 	if rec.Chain != "" || rec.HandoffFrom == "" && rec.HandoffTo == "" {
 		return rec.Chain
 	}
 	head, seen := rec.ID, map[string]bool{rec.ID: true}
 	for prev := rec.HandoffFrom; prev != "" && !seen[prev] && len(seen) < continuedHops; {
 		seen[prev], head = true, prev
-		s := a.session(prev)
+		s := r.session(prev)
 		if s == nil {
 			break
 		}
-		r := s.snapshot()
-		if r.Chain != "" {
-			return r.Chain
+		up := s.snapshot()
+		if up.Chain != "" {
+			return up.Chain
 		}
-		prev = r.HandoffFrom
+		prev = up.HandoffFrom
 	}
 	return head
 }

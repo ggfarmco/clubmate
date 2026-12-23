@@ -1759,7 +1759,7 @@ func (a *app) callBranch(ctx context.Context, workspace, dir string) (string, st
 		return "", ""
 	}
 	from := ""
-	if b, _ := a.worktreeBase(ctx, workspace, dir, branch); b.Base != "" && b.Base != branch {
+	if b, _ := worktreeBaseOf(ctx, a.host, workspace, dir, branch); b.Base != "" && b.Base != branch {
 		from = b.Base
 	} else if def, err := gitrepo.DefaultBranch(ctx, dir); err == nil && def != branch {
 		from = def

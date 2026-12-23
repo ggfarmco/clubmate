@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -16,16 +17,10 @@ func (a *app) readFlow(key asking.ReadKey, load asking.Load) (any, error) {
 	return a.flows.Read(key, load, func() { a.workspaceState(key.Workspace).kick() })
 }
 
-func (a *app) staleRead(key asking.ReadKey) {
-	if a.flows.StaleRead(key) {
-		a.workspaceState(key.Workspace).kick()
-	}
-}
-
 func (a *app) readDecision(workspace string, st flowStep) (agentsapi.Decision, bool, error) {
 	card, request := st.Entry.ID, st.Request
 	value, err := a.readFlow(asking.ReadKey{Workspace: workspace, Step: st.Key}, func(ctx context.Context) (any, bool, error) {
-		d, err := a.decision(ctx, workspace, card, request)
+		d, err := decisionOf(ctx, a.host, workspace, card, request)
 		if err == nil && d.Decided {
 			a.cardNeedAnswered(ctx, workspace, st.Home, cardKey{Card: card, Request: request})
 		}
@@ -35,19 +30,10 @@ func (a *app) readDecision(workspace string, st flowStep) (agentsapi.Decision, b
 	return d, ok, err
 }
 
-func (a *app) decision(ctx context.Context, workspace, card, request string) (agentsapi.Decision, error) {
+func decisionOf(ctx context.Context, h *pluginsdk.Host, workspace, card, request string) (agentsapi.Decision, error) {
 	var d agentsapi.Decision
-	err := a.host.RunCommand(ctx, cmdid.FactoryDecision, workspace, map[string]string{"card": card, "request": request}, &d)
+	err := h.RunCommand(ctx, cmdid.FactoryDecision, workspace, map[string]string{"card": card, "request": request}, &d)
 	return d, err
-}
-
-func (a *app) readLand(workspace string, st flowStep) (landCommitsResult, bool, error) {
-	value, err := a.readFlow(asking.ReadKey{Workspace: workspace, Step: st.Key}, func(ctx context.Context) (any, bool, error) {
-		out, err := a.landCommits(ctx, workspace, st.Request)
-		return out, false, err
-	})
-	out, ok := value.(landCommitsResult)
-	return out, ok, err
 }
 
 type otherSpace struct {

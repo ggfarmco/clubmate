@@ -115,10 +115,10 @@ func (a *app) liveProc(s *session) (*agentProc, string, error) {
 	return p, s.snapshot().AgentSessionID, nil
 }
 
-func (a *app) resumes(id string) bool {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	return !a.noResume[id]
+func (u *uiState) resumes(id string) bool {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
+	return !u.noResume[id]
 }
 
 func (s *session) idleLocked(after time.Duration) bool {

@@ -109,13 +109,21 @@ func (a *app) resultCommand(_ context.Context, cmd pluginsdk.CommandRun, args re
 	if err != nil {
 		return nil, err
 	}
-	s, err := a.resultTarget(cmd, args.Session)
+	id, err := resultSession(cmd, args.Session)
 	if err != nil {
 		return nil, err
 	}
-	defer s.results.HoldWords()()
+	s, err := a.lookup(cmd.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
 	rec := s.snapshot()
-	dir := a.shotsDir(rec.ID)
+	if err := resultRefused(rec, a.factoryCard(cmd, s)); err != nil {
+		return nil, err
+	}
+	defer s.results.HoldWords()()
+	rec = s.snapshot()
+	dir := shotsPath(a.stateDir, rec.ID)
 	shots, err := readShots(rec.Worktree, dir, args.Shots)
 	if err != nil {
 		return nil, err
@@ -131,11 +139,11 @@ func (a *app) resultCommand(_ context.Context, cmd pluginsdk.CommandRun, args re
 		}
 		words.Shots = append(words.Shots, shot)
 	}
-	turn, err := s.recordResult(words)
+	turn, kept, err := s.recordResult(words)
 	if err != nil {
 		return nil, errors.Join(err, removeAll(made))
 	}
-	s.dropOldShots(dir)
+	dropOldShots(dir, kept)
 	s.changed(changeUpdate, true)
 	return resultReply{Turn: turn}, nil
 }
@@ -146,7 +154,7 @@ func (a *app) resultGetCommand(ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, err
 	}
 	a.refreshResult(ctx, s)
-	v, ok := s.newestResult()
+	v, ok := s.resultState("").view(s.snapshot().ID)
 	if !ok {
 		return resultGetReply{}, nil
 	}
@@ -221,41 +229,38 @@ func shortItems(name string, items []string) ([]string, error) {
 	return out, nil
 }
 
-func (a *app) resultTarget(cmd pluginsdk.CommandRun, session string) (*session, error) {
+func resultSession(cmd pluginsdk.CommandRun, session string) (string, error) {
 	switch {
 	case !cmd.Agent:
+		return session, nil
 	case cmd.Caller == "":
-		return nil, errResultAgent
+		return "", errResultAgent
 	case session != "" && session != cmd.Caller:
-		return nil, errResultOwn
-	default:
-		session = cmd.Caller
+		return "", errResultOwn
 	}
-	s, err := a.lookup(cmd.WorkspaceID, session)
-	if err != nil {
-		return nil, err
-	}
-	rec := s.snapshot()
-	board := a.factoryCard(cmd, s)
+	return cmd.Caller, nil
+}
+
+func resultRefused(rec record, board bool) error {
 	switch {
 	case rec.closed() && !board:
-		return nil, errClosed
+		return errClosed
 	case rec.ParentSession != "" && !rec.isAside() && rec.Run == nil && rec.GateFor == nil:
-		return nil, errResultChild
+		return errResultChild
 	case !mayHaveResult(rec):
-		return nil, errResultNone
+		return errResultNone
 	case rec.Card != nil && !board:
-		return nil, errResultCard
+		return errResultCard
 	}
-	return s, nil
+	return nil
 }
 
-func (a *app) shotsDir(session string) string {
-	return filepath.Join(a.stateDir, uploadsDir, session, shotsDir)
+func shotsPath(stateDir, session string) string {
+	return filepath.Join(stateDir, uploadsDir, session, shotsDir)
 }
 
-func (a *app) ownsShot(session, path string) bool {
-	base, err := filepath.EvalSymlinks(a.shotsDir(session))
+func ownsShot(dir, path string) bool {
+	base, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return false
 	}
@@ -316,33 +321,29 @@ func storedShot(f shotFile, source string) sdui.ImageRef {
 	return ref
 }
 
-func (s *session) recordResult(words transcript.Words) (int, error) {
+func (s *session) recordResult(words transcript.Words) (turn int, shots []string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	turn := s.turn
 	switch {
 	case s.deleted:
-		return 0, errClosed
-	case turn == 0:
-		return 0, errResultNoTurn
+		return 0, nil, errClosed
+	case s.turn == 0:
+		return 0, nil, errResultNoTurn
 	}
-	s.recordTurnLocked(turn, actorClubmate, kindResult, words)
-	return turn, nil
+	s.recordTurnLocked(s.turn, actorClubmate, kindResult, words)
+	return s.turn, s.work.ShotFiles(), nil
 }
 
-func (s *session) dropOldShots(dir string) {
+func dropOldShots(dir string, keep []string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
-	s.mu.Lock()
-	s.loadLocked()
 	kept := map[string]bool{}
-	for _, path := range s.work.ShotFiles() {
+	for _, path := range keep {
 		kept[filepath.Base(path)] = true
 	}
-	s.mu.Unlock()
 	for _, e := range entries {
 		if !kept[e.Name()] {
 			_ = os.Remove(filepath.Join(dir, e.Name()))

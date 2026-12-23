@@ -237,10 +237,23 @@ func (a *app) kickStream(workspaceID, sid string) {
 	p.kickStream()
 }
 
-func (a *app) goneWorkspace(workspaceID string) bool {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	return a.goneWorkspaces[workspaceID]
+func (u *uiState) goneWorkspace(workspaceID string) bool {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
+	return u.goneWorkspaces[workspaceID]
+}
+
+func (u *uiState) presentSpaces(names map[string]string) map[string]string {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
+	maps.DeleteFunc(names, func(id, _ string) bool { return u.goneWorkspaces[id] })
+	return names
+}
+
+func (u *uiState) openSpaces() []string {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
+	return slices.Collect(maps.Keys(u.ui))
 }
 
 func (a *app) forgetWorkspace(workspaceID string) {
@@ -302,8 +315,8 @@ func (a *app) renderLogged(workspaceID string) {
 	a.renderFailed(a.workspaceState(workspaceID), a.render(context.Background(), workspaceID))
 }
 
-func (a *app) renderBudget() time.Duration {
-	return cmp.Or(a.renderFor, renderTimeout)
+func (u *uiState) renderBudget() time.Duration {
+	return cmp.Or(u.renderFor, renderTimeout)
 }
 
 func joinErrs(errs []error) error {
@@ -471,7 +484,7 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	}
 	plus := graphs.plus(dock, collapsed)
 	plus.older = side
-	plus.away = a.awayEntry(workspaceID)
+	plus.away = awayEntryOf(a.news.View(workspaceID))
 	tools := a.rowTools(workspace)
 	plus.tools = &tools
 	folders := a.spaceFolders(ctx, workspace)
@@ -603,10 +616,10 @@ func (a *app) sessionScreen(ctx context.Context, workspace pluginsdk.Workspace, 
 	return sc
 }
 
-func (a *app) asideOnScreen(workspaceID string) bool {
-	a.uiMu.Lock()
-	screen := a.screens[workspaceID]
-	a.uiMu.Unlock()
+func (u *uiState) asideOnScreen(workspaceID string) bool {
+	u.uiMu.Lock()
+	screen := u.screens[workspaceID]
+	u.uiMu.Unlock()
 	return !screen.Known() || slices.ContainsFunc(asideSplitItems, screen.HasPrefix)
 }
 
@@ -741,7 +754,7 @@ func (a *app) setPresent(ctx context.Context, workspaceID string, on bool) error
 	if err == nil {
 		a.sections[workspaceID] = screen.Section
 		a.screens[workspaceID] = screen
-		opened = a.openedLocked(workspaceID, screen)
+		opened = a.ui[workspaceID].openedLocked(a.saved(), workspaceID, screen)
 	}
 	a.uiMu.Unlock()
 	a.sessionsOpened(opened)
@@ -760,7 +773,7 @@ func (a *app) setScreen(screen contract.UIScreen) (string, bool, []string) {
 	old := a.screens[screen.Workspace]
 	from, to := keysTarget(old), keysTarget(screen)
 	a.screens[screen.Workspace] = screen
-	opened := a.openedLocked(screen.Workspace, screen)
+	opened := a.ui[screen.Workspace].openedLocked(a.saved(), screen.Workspace, screen)
 	views := !slices.Equal(old.Views, screen.Views)
 	if flowKept(old) && !flowKept(screen) {
 		a.flows.End(asking.FlowID{Workspace: screen.Workspace, Client: flowMac})
@@ -771,45 +784,45 @@ func (a *app) setScreen(screen contract.UIScreen) (string, bool, []string) {
 	return from, views, opened
 }
 
-func (a *app) setWatched(workspaceID string, sections []string) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	if a.goneWorkspaces[workspaceID] {
+func (u *uiState) setWatched(workspaceID string, sections []string) {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
+	if u.goneWorkspaces[workspaceID] {
 		return
 	}
 	if len(sections) == 0 {
-		delete(a.watched, workspaceID)
+		delete(u.watched, workspaceID)
 		return
 	}
-	a.watched[workspaceID] = sections
+	u.watched[workspaceID] = sections
 }
 
-func (a *app) setSection(workspaceID, section string) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	if !a.goneWorkspaces[workspaceID] {
-		a.sections[workspaceID] = section
+func (u *uiState) setSection(workspaceID, section string) {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
+	if !u.goneWorkspaces[workspaceID] {
+		u.sections[workspaceID] = section
 	}
 }
 
-func (a *app) setEditorFile(f editorapi.File) bool {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
+func (u *uiState) setEditorFile(f editorapi.File) bool {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
 	root := gitrepo.Canonical(f.Root)
-	if a.goneWorkspaces[f.Workspace] || a.editorFiles[f.Workspace][root] == f {
+	if u.goneWorkspaces[f.Workspace] || u.editorFiles[f.Workspace][root] == f {
 		return false
 	}
-	if a.editorFiles[f.Workspace] == nil {
-		a.editorFiles[f.Workspace] = map[string]editorapi.File{}
+	if u.editorFiles[f.Workspace] == nil {
+		u.editorFiles[f.Workspace] = map[string]editorapi.File{}
 	}
-	a.editorFiles[f.Workspace][root] = f
+	u.editorFiles[f.Workspace][root] = f
 	return true
 }
 
-func (a *app) editorFile(workspaceID, root string) string {
-	a.uiMu.Lock()
-	f := a.editorFiles[workspaceID][gitrepo.Canonical(root)]
-	a.uiMu.Unlock()
+func (u *uiState) editorFile(workspaceID, root string) string {
+	u.uiMu.Lock()
+	f := u.editorFiles[workspaceID][gitrepo.Canonical(root)]
+	u.uiMu.Unlock()
 	return f.Path
 }
 
@@ -1200,22 +1213,22 @@ func (a *app) setCollapsed(ctx context.Context, workspaceID string, keys map[str
 	return a.saved().Set(collapsedKey+workspaceID, collapsed)
 }
 
-func (a *app) recoveryLocked(rec record) (needsAuth, onlyHandoff bool) {
-	_, needsAuth = a.auth[rec.ID]
+func (u *uiState) recoveryLocked(rec record) (needsAuth, onlyHandoff bool) {
+	_, needsAuth = u.auth[rec.ID]
 	needsAuth = needsAuth || rec.SignIn != ""
-	resumable, known := a.resumable[rec.Agent]
-	cannotResume := rec.AgentSessionID != "" && (a.noResume[rec.ID] || known && !resumable)
+	resumable, known := u.resumable[rec.Agent]
+	cannotResume := rec.AgentSessionID != "" && (u.noResume[rec.ID] || known && !resumable)
 	return needsAuth, cannotResume && handoffRefused(rec) == nil
 }
 
-func (a *app) setNoResume(sid string, on bool) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
+func (u *uiState) setNoResume(sid string, on bool) {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
 	if on {
-		a.noResume[sid] = true
+		u.noResume[sid] = true
 		return
 	}
-	delete(a.noResume, sid)
+	delete(u.noResume, sid)
 }
 
 func (a *app) installingFor(agentID string) func(bool) {
@@ -1237,15 +1250,15 @@ func (a *app) setInstalling(agentID string, on bool) {
 	}
 }
 
-func (a *app) setNodeProblem(err error) {
+func (u *uiState) setNodeProblem(err error) {
 	text := ""
 	var nv npm.VersionError
 	if errors.As(err, &nv) {
 		text = nv.Error()
 	}
-	a.uiMu.Lock()
-	a.nodeProblem = text
-	a.uiMu.Unlock()
+	u.uiMu.Lock()
+	u.nodeProblem = text
+	u.uiMu.Unlock()
 }
 
 func (a *app) sidebarAgents(ctx context.Context, root string) []catalogEntry {

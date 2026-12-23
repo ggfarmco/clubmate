@@ -63,7 +63,7 @@ func (a *app) closeAsk(rec record, kids map[string][]*record) busyResult {
 }
 
 func (a *app) closeTree(ctx context.Context, s *session) {
-	defer a.closingTree(s.snapshot().ID)()
+	defer a.watchdog.closingTree(s.snapshot().ID)()
 	seen := map[string]bool{}
 	var walk func(*session)
 	walk = func(x *session) {
@@ -106,7 +106,7 @@ func (a *app) unused(s *session) bool {
 }
 
 func (a *app) deleteTree(ctx context.Context, s *session) error {
-	defer a.closingTree(s.snapshot().ID)()
+	defer a.watchdog.closingTree(s.snapshot().ID)()
 	seen := map[string]bool{}
 	var walk func(*session) error
 	walk = func(x *session) error {
@@ -190,7 +190,7 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 			logError("delete aside", a.deleteSession(ctx, x, true))
 		}
 	}
-	if !a.handingOff(rec.ID) {
+	if !a.watchdog.handingOff(rec.ID) {
 		if gone := s.endPluginAsks(); len(gone) > 0 {
 			a.asksClosed(ctx, s, gone)
 		}
@@ -199,7 +199,7 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 	a.gateTurnEnded(s, false)
 	a.landerClosed(ctx, s)
 	reason := droppedClosed
-	if a.handingOff(rec.ID) {
+	if a.watchdog.handingOff(rec.ID) {
 		reason = droppedHanded
 	}
 	a.tellDropped(rec, lost, reason)

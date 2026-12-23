@@ -275,8 +275,8 @@ func (a *app) nextNeeds(workspaceID string, by int) (navTarget, error) {
 	return targetOf(next), nil
 }
 
-func (a *app) shownCardEntry(workspaceID string, infos []sessionInfo) string {
-	card := cardOnScreen(a.shownScreen(workspaceID))
+func (u *uiState) shownCardEntry(workspaceID string, infos []sessionInfo) string {
+	card := cardOnScreen(u.shownScreen(workspaceID))
 	if card == "" {
 		return ""
 	}

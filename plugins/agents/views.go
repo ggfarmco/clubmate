@@ -12,6 +12,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/asking"
 )
 
 const viewPrefix = "agents.view/"
@@ -68,7 +69,12 @@ func keysSubject(ui contract.UIScreen) (string, bool) {
 func (a *app) treeSelection(workspaceID, selected string) string {
 	id, queue := keysSubject(a.shownScreen(workspaceID))
 	if id == decidePage {
-		return a.flowRow(workspaceID)
+		flow := asking.FlowID{Workspace: workspaceID, Client: flowMac}
+		if !a.flows.Pass(flow).Open {
+			return ""
+		}
+		_, st, _ := a.flowNow(flow)
+		return st.treeRow()
 	}
 	if sid, ok := strings.CutPrefix(cmp.Or(id, selected), timesPrefix); ok && a.session(sid) != nil {
 		return sid
@@ -189,7 +195,7 @@ func (a *app) foldLeft(ctx context.Context, p *workspaceUI, workspace pluginsdk.
 		if s == nil || s.snapshot().Workspace != workspace.ID || !s.settleFold(f.children[id], true) {
 			continue
 		}
-		a.saveFold(s)
+		go s.changed(changeUpdate, true)
 		if !s.resultState(f.children[id]).Folded {
 			continue
 		}
@@ -270,8 +276,8 @@ func (a *app) rememberKeys(workspaceID, from string) {
 	}
 }
 
-func (a *app) keysSession(workspaceID string) string {
-	local := a.shownScreen(workspaceID).KeysLocal(sectionID)
+func (u *uiState) keysSession(workspaceID string) string {
+	local := u.shownScreen(workspaceID).KeysLocal(sectionID)
 	id, _ := strings.CutPrefix(local, sessionLocal)
 	if id == local {
 		return ""

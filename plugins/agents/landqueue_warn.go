@@ -27,20 +27,20 @@ type editedCall struct {
 	dir   string
 }
 
-func (a *app) queuedRepo(primary string) bool {
+func (l *landQueues) hasRepo(primary string) bool {
 	if primary == "" {
 		return false
 	}
-	return slices.ContainsFunc(a.queueList(), func(q landQueue) bool { return q.Repo == primary })
+	return slices.ContainsFunc(l.all(), func(q landQueue) bool { return q.Repo == primary })
 }
 
-func (a *app) queuedAny() bool {
-	return a.queues.live.Load()
+func (l *landQueues) any() bool {
+	return l.live.Load()
 }
 
-func (a *app) queuedRepos() []string {
+func (l *landQueues) repos() []string {
 	var repos []string
-	for _, q := range a.queueList() {
+	for _, q := range l.all() {
 		if q.Repo != "" && !slices.Contains(repos, q.Repo) {
 			repos = append(repos, q.Repo)
 		}
@@ -103,7 +103,7 @@ func editTargets(tool map[string]json.RawMessage) []string {
 }
 
 func (a *app) warnEdit(s *session, c editedCall) {
-	if !a.queuedAny() || c.dir == "" {
+	if !a.queues.any() || c.dir == "" {
 		return
 	}
 	ctx := context.Background()
@@ -126,11 +126,11 @@ func (a *app) warnEdit(s *session, c editedCall) {
 		logError("write a queue note", err)
 		return
 	}
-	a.markQueueTold(ctx, s, a.queueList(), keys)
+	a.markQueueTold(ctx, s, a.queues.all(), keys)
 }
 
 func (a *app) queuedFileNotes(_ context.Context, rec record, files []string) ([]string, []string) {
-	queues := a.queueList()
+	queues := a.queues.all()
 	if len(queues) == 0 || len(files) == 0 {
 		return nil, nil
 	}

@@ -728,7 +728,9 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		a.uiMu.Unlock()
 		return nil
 	case actResultShow, actResultHide, actResultFold:
-		a.foldResult(st, s, ev.Action == actResultShow || ev.Action == actResultFold && node == resultPageNode)
+		open := ev.Action == actResultShow || ev.Action == actResultFold && node == resultPageNode
+		a.foldResult(st, open)
+		s.showTranscript(open, true)
 		return nil
 	case actResultMore:
 		a.toggleResult(st, resultMore)
@@ -844,9 +846,9 @@ func (a *app) handoffAndSelect(ctx context.Context, ev pluginsdk.UIEvent, s *ses
 	return a.show(ctx, ev, next.snapshot().ID)
 }
 
-func (a *app) addAttachment(st *sessionUI, att attachment) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
+func (u *uiState) addAttachment(st *sessionUI, att attachment) {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
 	st.nextID++
 	st.attachments = append(st.attachments, pendingAttachment{ID: "a" + strconv.Itoa(st.nextID), attachment: att})
 }

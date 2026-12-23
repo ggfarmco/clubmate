@@ -223,7 +223,7 @@ func (a *app) writeToolHooksLocked(gates []gateConfig, known bool, talks map[str
 	if !known {
 		return errors.Join(errs...)
 	}
-	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queuedRepos(), a.memory.memoryHookRepos()) {
+	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queues.repos(), a.memory.memoryHookRepos()) {
 		dir := toolHookPath(root, primary)
 		if wrote[dir] {
 			continue
@@ -410,11 +410,11 @@ func (a *app) toolHookDir(ctx context.Context, rec record) string {
 	}
 	gates, known := a.knownGates(ctx)
 	memRepos := a.memory.memoryPathRepos(rec.Workspace)
-	if known && len(toolGatedRepos(gates)) == 0 && !a.queuedAny() && len(memRepos) == 0 {
+	if known && len(toolGatedRepos(gates)) == 0 && !a.queues.any() && len(memRepos) == 0 {
 		return ""
 	}
 	primary, err := a.hookPrimary(ctx, rec.Worktree)
-	ownRepo := err == nil && (a.queuedRepo(primary) || slices.Contains(memRepos, primary))
+	ownRepo := err == nil && (a.queues.hasRepo(primary) || slices.Contains(memRepos, primary))
 	if known && len(toolGatedRepos(gates)) == 0 && !ownRepo {
 		return ""
 	}
@@ -519,7 +519,7 @@ func (a *app) needsHook(ctx context.Context, s *session) bool {
 	if slots && have != "" && !s.slotHooked() {
 		return true
 	}
-	if last := a.lastGates.Load(); !slots && last != nil && len(toolGatedRepos(*last)) == 0 && have != a.askAllDir() && !a.queuedAny() {
+	if last := a.lastGates.Load(); !slots && last != nil && len(toolGatedRepos(*last)) == 0 && have != a.askAllDir() && !a.queues.any() {
 		return false
 	}
 	want := a.sessionHookDir(ctx, rec)
@@ -782,7 +782,7 @@ func (a *app) sweepToolHooks(now time.Time) {
 		return
 	}
 	keep := map[string]bool{a.askAllDir(): true, a.slotOnlyDir(): true}
-	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queuedRepos(), a.memory.memoryHookRepos()) {
+	for _, primary := range slices.Concat(toolGatedRepos(gates), a.queues.repos(), a.memory.memoryHookRepos()) {
 		keep[toolHookPath(a.toolHooksRoot(), primary)] = true
 	}
 	for _, s := range a.allSessions() {

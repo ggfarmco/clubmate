@@ -1,0 +1,403 @@
+package main
+
+import (
+	"cmp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"clubmate/pkg/cmdid"
+	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
+	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/askdoc"
+	"clubmate/plugins/agents/internal/asking"
+	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentsapi"
+)
+
+type flowSession struct {
+	Rec      record
+	Entry    *entry
+	Prefill  map[int]elicitPrefill
+	Pending  bool
+	Offer    offerCard
+	OfferID  string
+	Reply    string
+	Rejected *askDocState
+}
+
+func (s flowSession) docs() []sdui.DocCard {
+	if s.Entry == nil {
+		return nil
+	}
+	return s.Entry.AskDocs
+}
+
+func (s flowSession) rejected(request string) bool {
+	return s.Rejected != nil && s.Rejected.Request == request
+}
+
+type flowAsked struct {
+	Session     flowSession
+	NoSession   error
+	Decision    agentsapi.Decision
+	DecisionErr error
+}
+
+type flowPlan struct {
+	Out     flowOutcome
+	Reply   any
+	Choose  *flowChoice
+	Open    string
+	Respond *acp.ElicitationResponse
+	Connect *connectAnswerArgs
+	Land    *landAnswerArgs
+	Prompt  *promptArgs
+	Reopen  bool
+	Run     *flowCall[any]
+	Factory *flowCall[string]
+}
+
+type flowChoice struct {
+	Option string
+	Asked  flowOutcome
+}
+
+type flowCall[T any] struct {
+	Command string
+	Args    map[string]T
+	Closes  bool
+}
+
+type flowOpening struct {
+	Reply   any
+	Card    string
+	Page    string
+	Session string
+}
+
+func planFlow(ev flowEvent, f flowAsked) (flowPlan, error) {
+	st := ev.step
+	switch st.Kind {
+	case flowRun:
+		return planRun(ev), nil
+	case flowGate:
+		return planGate(ev, f)
+	case flowCap:
+		return planCap(ev)
+	case flowText:
+		text, err := ev.text()
+		return flowPlan{
+			Out:    flowOutcome{Done: "You answered " + flowName(st) + ": " + clipRunes(texts.FirstLine(text), summaryRunes)},
+			Prompt: &promptArgs{Text: text, question: st.Request},
+		}, cmp.Or(err, f.NoSession)
+	case flowAskDoc:
+		return planWhy(ev, f)
+	case flowBrowser:
+		if ev.id.Client == flowPhone {
+			return flowPlan{}, errFlowMac
+		}
+	case flowPermission, flowQuestion, flowConnect, flowLand:
+	default:
+		return flowPlan{}, errFlowAnswer
+	}
+	if f.NoSession != nil {
+		return flowPlan{}, f.NoSession
+	}
+	switch st.Kind {
+	case flowPermission:
+		return planPermission(ev, f.Session)
+	case flowQuestion:
+		return planForm(ev, f.Session)
+	case flowConnect:
+		return planRepos(ev, f.Session.Rec)
+	case flowLand:
+		return planLanding(ev, f.Session.Rec)
+	}
+	if f.Session.OfferID == "" {
+		return flowPlan{}, errFlowElsewhere
+	}
+	return flowPlan{Out: flowOutcome{Stay: true}, Reply: flowReply{Take: &offerTakeArgs{Session: st.Session, Offer: f.Session.OfferID}}}, nil
+}
+
+func flowName(st flowStep) string {
+	if st.Entry != nil {
+		return cardNumber(*st.Entry)
+	}
+	return clipRunes(texts.FirstLine(st.Row.Title), summaryRunes)
+}
+
+func planPermission(ev flowEvent, s flowSession) (flowPlan, error) {
+	if s.Entry == nil {
+		return flowPlan{}, errUnknownRequest
+	}
+	c := permissionContentOf(s.Rec, s.Entry, "")
+	what := texts.FirstLine(c.Command)
+	if what == "" {
+		what = c.Text
+	}
+	plan := flowPlan{Out: flowOutcome{Done: "You rejected: " + what}, Choose: &flowChoice{Option: ev.option()}}
+	if len(c.Options) == 0 {
+		return plan, nil
+	}
+	i := slices.IndexFunc(c.Options, func(o sdui.PermissionOption) bool { return o.ID == ev.option() })
+	plan.Choose.Asked = flowOutcome{Done: "You answered: " + c.Options[max(i, 0)].Label}
+	done := map[string]string{"allow_once": "You allowed once: ", "allow_always": "You always allow: "}
+	for _, o := range c.Options {
+		switch {
+		case o.ID != ev.option() || strings.HasPrefix(o.Kind, rejectPrefix):
+		case done[o.Kind] != "":
+			plan.Out.Done = done[o.Kind] + what
+			return plan, nil
+		default:
+			plan.Out.Done = "You answered: " + o.Label
+			return plan, nil
+		}
+	}
+	return plan, nil
+}
+
+func planForm(ev flowEvent, s flowSession) (flowPlan, error) {
+	if s.Entry == nil || s.Entry.Elicitation == nil {
+		return flowPlan{}, errNotAnElicitation
+	}
+	el, to := *s.Entry.Elicitation, flowName(ev.step)
+	if el.Mode == acp.ElicitationURL {
+		switch {
+		case ev.option() == acp.ElicitationDecline:
+			return flowPlan{Out: flowOutcome{Done: "You declined: " + to}, Respond: &acp.ElicitationResponse{Action: acp.ElicitationDecline}}, nil
+		case ev.id.Client == flowPhone:
+			return flowPlan{}, errFlowMac
+		case !s.Pending:
+			return flowPlan{}, errNotAnElicitation
+		}
+		return flowPlan{Out: flowOutcome{Done: "You opened the browser for " + to}, Open: el.URL, Respond: &acp.ElicitationResponse{Action: acp.ElicitationAccept}}, nil
+	}
+	values, err := ev.values()
+	if err != nil {
+		return flowPlan{}, err
+	}
+	resp := acp.ElicitationResponse{Action: acp.ElicitationAccept, Content: formContent(ev.lead(), el, values)}
+	answered := 0
+	for _, f := range el.Fields {
+		if !isCustom(el.Fields, f) && (answerText(f, resp.Content[f.Key]) != "" || answerText(f, resp.Content[f.Key+customSuffix]) != "") {
+			answered++
+		}
+	}
+	done := "You sent " + counted(answered, "answer") + " to " + to
+	if answered <= 1 {
+		done = "You answered " + to + ": " + elicitationOutcome(&entry{Elicitation: &el, Response: &resp})
+	}
+	return flowPlan{Out: flowOutcome{Done: done}, Respond: &resp}, nil
+}
+
+func planRepos(ev flowEvent, rec record) (flowPlan, error) {
+	i := slices.IndexFunc(rec.ConnectRequests, func(r connectRequest) bool { return r.ID == ev.step.Request })
+	if i < 0 {
+		return flowPlan{}, errConnectStale
+	}
+	repos := rec.ConnectRequests[i].pending()
+	_, seen, _ := strings.Cut(strings.TrimPrefix(ev.part, "/"), "/")
+	picked := make([]string, 0, len(repos))
+	if ev.Action == actFlowAnswer {
+		for _, r := range repos {
+			picked = append(picked, r.key())
+		}
+	}
+	if ev.Action == actFlowAnswer && len(repos) > 1 {
+		values, err := ev.values()
+		if err != nil {
+			return flowPlan{}, err
+		}
+		raw, _ := values[ev.lead()+flowReposNode].([]any)
+		picked = stringValues(raw)
+	}
+	args := connectAnswerArgs{Request: ev.step.Request, Seen: seen}
+	for _, r := range repos {
+		action := answerSkip
+		if slices.Contains(picked, r.key()) {
+			action = answerConnect
+		}
+		args.Answers = append(args.Answers, repoAnswer{Path: r.key(), Action: action})
+	}
+	done := "You connected " + counted(len(picked), "repo")
+	if len(picked) == 0 {
+		done = "You connected no repo"
+	}
+	return flowPlan{Out: flowOutcome{Done: done}, Connect: &args}, nil
+}
+
+func planLanding(ev flowEvent, rec record) (flowPlan, error) {
+	p, ok := landPropsOf(rec, ev.step.Request)
+	if !ok {
+		return flowPlan{}, errLandStale
+	}
+	action, tip, _ := strings.Cut(ev.option(), flowTipPart)
+	i := slices.IndexFunc(p.Options, func(o sdui.PermissionOption) bool { return o.ID == action })
+	if i < 0 || action == landActionReview {
+		return flowPlan{}, errFlowAnswer
+	}
+	name := clipRunes(texts.FirstLine(p.Name), summaryRunes)
+	done := strings.TrimSuffix(p.Options[i].Label, "…") + ": " + name
+	if action == landActionMerge && !p.Gate {
+		done = "You landed " + name
+	}
+	return flowPlan{Out: flowOutcome{Done: done}, Land: &landAnswerArgs{Request: ev.step.Request, Action: action, Tip: tip}}, nil
+}
+
+func planWhy(ev flowEvent, f flowAsked) (flowPlan, error) {
+	if ev.option() == askdoc.OpReopen {
+		return flowPlan{Out: flowOutcome{Stay: true}, Reopen: true}, f.NoSession
+	}
+	text, err := ev.text()
+	return flowPlan{
+		Out:    flowOutcome{Done: "You sent your reason to " + flowName(ev.step)},
+		Prompt: &promptArgs{Text: text, question: askWhyPart + ev.step.Request},
+	}, cmp.Or(err, f.NoSession)
+}
+
+func planRun(ev flowEvent) flowPlan {
+	n := *ev.step.Need
+	if n.Kind == needStep {
+		done := map[string]string{"once": "You allowed once: ", "always": "You always allow: ", "reject": "You rejected: "}[ev.option()] + texts.FirstLine(n.Command)
+		args := map[string]any{"id": n.Run, "node": n.Node, "decision": ev.option(), "move": n.Move}
+		return flowPlan{Out: flowOutcome{Done: done}, Run: &flowCall[any]{Command: graphCommandPrefix + "approve", Args: args}}
+	}
+	args := map[string]any{"id": n.Run, "edge": n.Edge, "move": n.Move}
+	return flowPlan{Out: flowOutcome{Done: "You continued " + runTitle(n)}, Run: &flowCall[any]{Command: graphCommandPrefix + "continue", Args: args}}
+}
+
+func (ev flowEvent) sendsBack() bool {
+	return ev.step.Kind == flowGate && ev.Action == actFlowAnswer && ev.part == "/send/back"
+}
+
+func planGate(ev flowEvent, f flowAsked) (flowPlan, error) {
+	e := *ev.step.Entry
+	number := cardNumber(e)
+	args := map[string]string{"card": e.ID, "request": ev.step.Request, "verdict": verdictApprove}
+	out := flowOutcome{Done: "You approved " + number}
+	option, shown, _ := strings.Cut(ev.option(), approveShownMark)
+	switch {
+	case ev.Action == actFlowOption && option == verdictApprove:
+		if shown != "" {
+			args["shown"] = shown
+		}
+	case ev.Action == actFlowAnswer:
+		text, err := ev.text()
+		if err != nil {
+			return flowPlan{}, err
+		}
+		args["notes"] = text
+		switch strings.TrimPrefix(ev.part, "/send/") {
+		case "ask":
+			args["verdict"], out = verdictAsk, flowOutcome{Done: "You asked about " + number, Later: true}
+		case "back":
+			args["verdict"], out.Done = verdictSendBack, "You sent "+number+" back"
+			if f.DecisionErr != nil {
+				return flowPlan{}, f.DecisionErr
+			}
+			if args["step"], err = backStep(ev, f.Decision.BackSteps); err != nil {
+				return flowPlan{}, err
+			}
+		case "revise":
+			args["verdict"], out.Done = verdictRevise, "You asked to revise "+number
+		default:
+			return flowPlan{}, errFlowAnswer
+		}
+	default:
+		return flowPlan{}, errFlowAnswer
+	}
+	return flowPlan{Out: out, Factory: &flowCall[string]{Command: cmdid.FactoryGateAnswer, Args: args, Closes: !out.Later}}, nil
+}
+
+func backStep(ev flowEvent, steps []agentsapi.DecisionStep) (string, error) {
+	values, err := ev.values()
+	if err != nil {
+		return "", err
+	}
+	picked, _ := values[ev.lead()+flowStepsNode].(string)
+	if picked == "" && len(steps) == 1 {
+		picked = steps[0].ID
+	}
+	if !slices.ContainsFunc(steps, func(s agentsapi.DecisionStep) bool { return s.ID == picked }) {
+		return "", errFlowAnswer
+	}
+	return picked, nil
+}
+
+func planCap(ev flowEvent) (flowPlan, error) {
+	e := *ev.step.Entry
+	done, ok := map[string]string{
+		"moreRounds": "You gave more rounds to ", "byHand": "You took by hand: ", "toAnalyst": "To the Analyst: ", "wontDo": "Won’t do: ",
+	}[ev.option()]
+	if !ok {
+		return flowPlan{}, errFlowAnswer
+	}
+	args := map[string]string{"card": e.ID, "request": ev.step.Request, "act": ev.option()}
+	return flowPlan{Out: flowOutcome{Done: done + cardNumber(e)}, Factory: &flowCall[string]{Command: cmdid.FactoryBroken, Args: args, Closes: true}}, nil
+}
+
+func flowDocPath(ev flowEvent, asked []sdui.DocCard, decided []agentsapi.DecisionDoc) (string, error) {
+	index, err := strconv.Atoi(strings.TrimPrefix(ev.part, flowDocNode))
+	path := ""
+	switch {
+	case err != nil || index < 0:
+	case ev.step.Kind == flowQuestion && index < len(asked):
+		path = asked[index].Path
+	case ev.step.Kind != flowQuestion && index < len(decided):
+		path = decided[index].Path
+	}
+	if path == "" {
+		return "", asking.ErrStale
+	}
+	return path, nil
+}
+
+func reviewRefused(ev flowEvent) error {
+	switch {
+	case ev.id.Client == flowPhone:
+		return errFlowMac
+	case ev.step.Kind != flowLand && ev.step.Entry == nil:
+		return errFlowAnswer
+	}
+	return nil
+}
+
+func flowTarget(st flowStep, shown asking.Shown, phone bool) (flowOpening, error) {
+	if st.Key == "" {
+		st.Session = shown.Session
+		if shown.Card != "" && shown.Opens != "" {
+			st.Entry = &needEntry{ID: shown.Card}
+		}
+	}
+	page := ""
+	switch {
+	case st.Entry != nil && st.Entry.Settings != "" && phone:
+		return flowOpening{}, errFlowMac
+	case st.Entry != nil && st.Entry.Settings != "":
+		return flowOpening{Reply: flowReply{Open: flowOpens{Settings: st.Entry.Settings}}}, nil
+	case st.opensCard() && phone:
+		return flowOpening{Reply: flowReply{Open: flowOpens{Card: st.Entry.ID}}}, nil
+	case st.opensCard():
+		return flowOpening{Card: st.Entry.ID}, nil
+	case st.Kind == flowRun:
+		page = runPrefix + st.Need.Run
+	case st.Kind == flowTrust:
+		page = gatePrefix + st.Request
+	case st.Session == "":
+		return flowOpening{}, asking.ErrStale
+	case phone:
+		return flowOpening{Reply: agentcall.Open(st.Session, 0)}, nil
+	default:
+		return flowOpening{Session: st.Session}, nil
+	}
+	if phone {
+		return flowOpening{Reply: flowReply{Open: flowOpens{Page: page}}}, nil
+	}
+	return flowOpening{Page: page}, nil
+}
+
+func (st flowStep) opensCard() bool {
+	return st.Entry != nil && (st.Session == "" || !slices.Contains([]string{flowPermission, flowAskDoc}, st.Kind))
+}

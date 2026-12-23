@@ -491,7 +491,7 @@ func (a *app) landingGate(ctx context.Context, workspace, lander, target, into, 
 	def, _ := gitrepo.DefaultBranch(ctx, target)
 	base, unread := "", false
 	if source != "" {
-		b, err := a.worktreeBase(ctx, workspace, target, source)
+		b, err := worktreeBaseOf(ctx, a.host, workspace, target, source)
 		unread = err != nil
 		if b.Live {
 			base = b.Base
@@ -636,7 +636,7 @@ func (a *app) gateEnv(ctx context.Context, rec record) map[string]string {
 	for _, ref := range exact {
 		protect = appendNew(protect, ref)
 	}
-	return landgate.SessionEnv(os.Environ(), a.hooksDir(), common, a.protectList(rec, protect, bases), glob, a.verdictsDir(), queue)
+	return landgate.SessionEnv(os.Environ(), a.hooksDir(), common, a.baseCache.protectList(rec.ID, protect, bases), glob, a.verdictsDir(), queue)
 }
 
 func (a *app) sessionParams(ctx context.Context, rec record) (agent.SessionParams, string) {
@@ -1440,7 +1440,7 @@ func (a *app) landerClosed(ctx context.Context, s *session) {
 	if s.snapshot().GateFor != nil {
 		return
 	}
-	if id := s.snapshot().ID; !a.handingOff(id) {
+	if id := s.snapshot().ID; !a.watchdog.handingOff(id) {
 		a.leaveQueues(ctx, id, "")
 	}
 	a.gateMu.Lock()

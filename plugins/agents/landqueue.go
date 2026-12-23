@@ -265,15 +265,15 @@ func queueID(common, into string) string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
-func (a *app) queueList() []landQueue {
-	a.queues.mu.Lock()
+func (l *landQueues) all() []landQueue {
+	l.mu.Lock()
 	var out []landQueue
-	for _, q := range a.queues.byID {
+	for _, q := range l.byID {
 		if len(q.Entries) > 0 {
 			out = append(out, q.clone())
 		}
 	}
-	a.queues.mu.Unlock()
+	l.mu.Unlock()
 	slices.SortFunc(out, func(x, y landQueue) int {
 		return cmp.Or(strings.Compare(x.Repo, y.Repo), strings.Compare(x.Into, y.Into))
 	})
@@ -366,7 +366,7 @@ func (q *landQueue) empty() bool {
 
 func (a *app) mutateQueue(ctx context.Context, qid string, fresh *landQueue, caller string, change func(*landQueue) error) (landQueue, error) {
 	lock := a.queues.lock(qid)
-	waited := a.queueWaiters(qid)
+	waited := a.queues.waiters(qid)
 	q, tells, synced, changed, err := a.mutateLocked(ctx, qid, fresh, caller, change)
 	a.queues.unlock(qid, lock)
 	if err != nil {
@@ -383,11 +383,11 @@ func (a *app) mutateQueue(ctx context.Context, qid string, fresh *landQueue, cal
 	return q, nil
 }
 
-func (a *app) queueWaiters(qid string) []string {
-	a.queues.mu.Lock()
-	defer a.queues.mu.Unlock()
+func (l *landQueues) waiters(qid string) []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	var ids []string
-	if q := a.queues.byID[qid]; q != nil {
+	if q := l.byID[qid]; q != nil {
 		for _, e := range q.Entries {
 			if e.Session != "" && entryWaits(e) && !slices.Contains(ids, e.Session) {
 				ids = append(ids, e.Session)
@@ -400,7 +400,7 @@ func (a *app) queueWaiters(qid string) []string {
 func (a *app) notifyLeft(waited []string, q landQueue, tells []queueTell) {
 	for _, id := range waited {
 		if slices.ContainsFunc(q.Entries, func(e queueEntry) bool { return e.Session == id }) ||
-			slices.ContainsFunc(tells, func(t queueTell) bool { return t.session == id }) || a.queueWaits(id) {
+			slices.ContainsFunc(tells, func(t queueTell) bool { return t.session == id }) || a.queues.waits(id) {
 			continue
 		}
 		if s := a.session(id); s != nil {
@@ -532,7 +532,7 @@ func (q *landQueue) place(args landGateArgs, now time.Time) (int, error) {
 }
 
 func (a *app) leaveOtherQueues(ctx context.Context, joined, common, session, source string) {
-	for _, q := range a.queueList() {
+	for _, q := range a.queues.all() {
 		if q.ID == joined || q.Common != common || !slices.ContainsFunc(q.Entries, func(e queueEntry) bool { return e.Session == session && e.Source == source }) {
 			continue
 		}
@@ -1086,7 +1086,7 @@ func (a *app) advanceLanded(ctx context.Context, args landGateArgs) {
 func (a *app) leaveQueues(ctx context.Context, session, heir string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupLimit)
 	defer cancel()
-	for _, q := range a.queueList() {
+	for _, q := range a.queues.all() {
 		if !slices.ContainsFunc(q.Entries, func(e queueEntry) bool { return e.landsFor(session) }) {
 			continue
 		}
@@ -1137,10 +1137,10 @@ func passedText(queues []landQueue, session string) string {
 	return fmt.Sprintf(queuePassedFormat, strings.Join(places, "; "))
 }
 
-func (a *app) queueTimes(args landGateArgs) (since, head time.Time) {
-	a.queues.mu.Lock()
-	defer a.queues.mu.Unlock()
-	for _, q := range a.queues.byID {
+func (l *landQueues) timesOf(args landGateArgs) (since, head time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, q := range l.byID {
 		if q.Into != args.Into {
 			continue
 		}
@@ -1153,11 +1153,11 @@ func (a *app) queueTimes(args landGateArgs) (since, head time.Time) {
 	return time.Time{}, time.Time{}
 }
 
-func (a *app) queuePlaceOf(session string) *queuePlace {
-	a.queues.mu.Lock()
-	defer a.queues.mu.Unlock()
+func (l *landQueues) placeOf(session string) *queuePlace {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	var best *queuePlace
-	for _, q := range a.queues.byID {
+	for _, q := range l.byID {
 		for i, e := range q.Entries {
 			if e.Session != session || e.Mode == queueModeDirty {
 				continue
@@ -1171,10 +1171,10 @@ func (a *app) queuePlaceOf(session string) *queuePlace {
 	return best
 }
 
-func (a *app) queueWaits(session string) bool {
-	a.queues.mu.Lock()
-	defer a.queues.mu.Unlock()
-	for _, q := range a.queues.byID {
+func (l *landQueues) waits(session string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, q := range l.byID {
 		if slices.ContainsFunc(q.Entries, func(e queueEntry) bool { return e.Session == session && entryWaits(e) }) {
 			return true
 		}
@@ -1203,10 +1203,10 @@ func entryWaits(e queueEntry) bool {
 	return e.Mode != queueModeDirty && (e.State == queueWaiting || e.State == queueReady || e.State == queueBlocked)
 }
 
-func (a *app) inLandQueue(session string) bool {
-	a.queues.mu.Lock()
-	defer a.queues.mu.Unlock()
-	for _, q := range a.queues.byID {
+func (l *landQueues) has(session string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, q := range l.byID {
 		if slices.ContainsFunc(q.Entries, func(e queueEntry) bool { return e.Session == session }) {
 			return true
 		}

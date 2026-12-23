@@ -144,7 +144,7 @@ func limitsFact(share map[string]float64, weekResets int64, now time.Time) strin
 func (a *app) queueLine(session string) string {
 	var line string
 	best := 0
-	for _, q := range a.queueList() {
+	for _, q := range a.queues.all() {
 		for i, e := range q.Entries {
 			if e.Session != session || e.Mode == queueModeDirty || best > 0 && i+1 >= best {
 				continue

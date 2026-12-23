@@ -10,6 +10,7 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/plugins/agents/internal/transcript"
+	"clubmate/plugins/agents/internal/uistate"
 )
 
 const shownKey = "shownSessions/"
@@ -42,10 +43,6 @@ func (s *session) resultState(children string) resultState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	return s.resultStateLocked(children)
-}
-
-func (s *session) resultStateLocked(children string) resultState {
 	st := resultState{Results: s.resultsLocked(), Turns: len(s.turns)}
 	if len(st.Results) == 0 {
 		return st
@@ -96,10 +93,6 @@ func (st resultState) view(session string) (resultView, bool) {
 		return resultView{}, false
 	}
 	return resultView{Session: session, Result: r, Earlier: st.Results[:len(st.Results)-1], Quote: st.Quote, Rest: st.Rest}, true
-}
-
-func (s *session) newestResult() (resultView, bool) {
-	return s.resultState("").view(s.snapshot().ID)
 }
 
 func (s *session) showTranscript(open, screen bool) {
@@ -204,8 +197,7 @@ func (a *app) loadShown(ctx context.Context, workspaceID string) {
 	a.uiMu.Unlock()
 }
 
-func (a *app) openedLocked(workspaceID string, ui contract.UIScreen) []string {
-	p := a.ui[workspaceID]
+func (p *workspaceUI) openedLocked(store *uistate.Store, workspace string, ui contract.UIScreen) []string {
 	if p == nil || !p.shownSet {
 		return nil
 	}
@@ -214,7 +206,7 @@ func (a *app) openedLocked(workspaceID string, ui contract.UIScreen) []string {
 		return nil
 	}
 	p.shown = now
-	if err := a.saved().Set(shownKey+workspaceID, now); err != nil {
+	if err := store.Set(shownKey+workspace, now); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: keep the sessions on screen:", err)
 	}
 	if p.foldDue == nil {
@@ -246,28 +238,23 @@ func (a *app) settleOnDraw(p *workspaceUI, s *session, children string) {
 	}
 	a.uiMu.Unlock()
 	if s.settleFold(children, due) {
-		a.saveFold(s)
+		go s.changed(changeUpdate, true)
 	}
 }
 
-func (a *app) saveFold(s *session) {
-	go s.changed(changeUpdate, true)
-}
-
-func (a *app) foldResult(st *sessionUI, s *session, open bool) {
-	a.uiMu.Lock()
+func (u *uiState) foldResult(st *sessionUI, open bool) {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
 	if open {
 		st.resultTurn, st.resultJump = 0, true
 	} else {
 		st.foldRev++
 	}
-	a.uiMu.Unlock()
-	s.showTranscript(open, true)
 }
 
-func (a *app) toggleResult(st *sessionUI, key string) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
+func (u *uiState) toggleResult(st *sessionUI, key string) {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
 	st.expanded[key] = !st.expanded[key]
 }
 

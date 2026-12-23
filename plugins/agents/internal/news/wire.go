@@ -41,8 +41,26 @@ func NewWire[R any](store *Store) *Wire[R] {
 	return &Wire[R]{Store: store, wake: make(chan struct{}, 1), next: NewBatch[R](), told: map[string]string{}}
 }
 
-func (w *Wire[R]) Wake() <-chan struct{} {
-	return w.wake
+func (w *Wire[R]) Run(quit <-chan struct{}, every time.Duration, batch func()) {
+	again := time.NewTicker(every)
+	defer again.Stop()
+	for {
+		select {
+		case <-quit:
+			return
+		case <-again.C:
+			w.Again()
+		case <-w.wake:
+			batch()
+		}
+	}
+}
+
+func (w *Wire[R]) View(workspace string) *View {
+	if w == nil {
+		return &View{}
+	}
+	return w.Store.View(workspace)
 }
 
 func (w *Wire[R]) poke() {
@@ -127,6 +145,9 @@ func (w *Wire[R]) Tell(workspace string) bool {
 }
 
 func (w *Wire[R]) Spaces() (map[string]string, string) {
+	if w == nil {
+		return nil, ""
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return maps.Clone(w.names), w.home

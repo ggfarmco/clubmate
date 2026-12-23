@@ -406,10 +406,10 @@ func (a *app) sendBackAct(ctx context.Context, ev pluginsdk.UIEvent, s *session)
 	return nil
 }
 
-func (a *app) dropSendBack(st *sessionUI) {
-	a.uiMu.Lock()
+func (u *uiState) dropSendBack(st *sessionUI) {
+	u.uiMu.Lock()
 	st.sendBack = nil
-	a.uiMu.Unlock()
+	u.uiMu.Unlock()
 }
 
 func (a *app) sendBack(ctx context.Context, ev pluginsdk.UIEvent, s *session, st *sessionUI) error {

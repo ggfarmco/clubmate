@@ -881,7 +881,10 @@ func (s *session) apply(e envelope) {
 	case kindReviewClosed:
 		s.applyReviewClosed(e)
 	case kindLanded, kindWorkTree, kindResult, kindResultFacts:
-		s.applyWork(e)
+		if applyWork(&s.work, e) {
+			s.rec.HasResult = s.rec.HasResult || e.Kind == kindResult
+			s.turnInfo(e.Turn)
+		}
 	}
 }
 
@@ -1081,7 +1084,7 @@ func (s *session) applyTool(create bool, turn int, payload json.RawMessage) {
 		s.edited = true
 		s.work.Edited(turn, editedPaths(en.Tool))
 	}
-	s.deriveWork(en)
+	deriveWork(&s.work, s.rec.Worktree, en)
 	en.Doc = s.docOf(en.Tool)
 	en.Hidden = hiddenTool(en.Tool)
 }

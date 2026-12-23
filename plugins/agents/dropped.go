@@ -45,5 +45,5 @@ func (a *app) closesToo(sender string) bool {
 	a.mu.Lock()
 	dropping := a.dropped[sender] > 0
 	a.mu.Unlock()
-	return dropping || slices.ContainsFunc(a.closingRoots(), func(root string) bool { return a.descendantOf(sender, root) })
+	return dropping || slices.ContainsFunc(a.watchdog.closingRoots(), func(root string) bool { return a.descendantOf(sender, root) })
 }

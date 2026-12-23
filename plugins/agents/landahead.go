@@ -31,7 +31,7 @@ func (a *app) setAheadEnabled(ctx context.Context, on bool) error {
 	a.queues.shown = on
 	a.queues.mu.Unlock()
 	a.refreshSettings(ctx)
-	for _, q := range a.queueList() {
+	for _, q := range a.queues.all() {
 		a.kick(q.Workspace)
 	}
 	if on {
@@ -40,10 +40,10 @@ func (a *app) setAheadEnabled(ctx context.Context, on bool) error {
 	return nil
 }
 
-func (a *app) aheadShown() bool {
-	a.queues.mu.Lock()
-	defer a.queues.mu.Unlock()
-	return a.queues.shown
+func (l *landQueues) aheadShown() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.shown
 }
 
 func (a *app) reviewAheadOf(ctx context.Context, args landGateArgs) {

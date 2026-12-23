@@ -31,15 +31,15 @@ func (a *app) unloadIdle(after time.Duration) {
 	}
 }
 
-func (a *app) shownSessions() map[string]bool {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
+func (u *uiState) shownSessions() map[string]bool {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
 	shown := map[string]bool{}
-	for workspaceID := range a.present {
-		if p := a.ui[workspaceID]; p != nil && p.selected != "" {
+	for workspaceID := range u.present {
+		if p := u.ui[workspaceID]; p != nil && p.selected != "" {
 			shown[askOwner(p.selected)] = true
 		}
-		ui := a.screens[workspaceID]
+		ui := u.screens[workspaceID]
 		for _, local := range append(ui.ViewLocals(sectionID), ui.ViewLocalsBehind(sectionID)...) {
 			if id, ok := strings.CutPrefix(local, sessionLocal); ok {
 				shown[id] = true

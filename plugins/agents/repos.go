@@ -150,9 +150,9 @@ func (a *app) showRepos(ctx context.Context, ev pluginsdk.UIEvent, rec record, s
 	return a.host.FocusNode(ctx, ev.WorkspaceID, sectionID, sessionViewSlot(rec.ID), reposKeysID(rec.ID))
 }
 
-func (a *app) toggleRepoRow(st *sessionUI, task taskRecord, id string) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
+func (u *uiState) toggleRepoRow(st *sessionUI, task taskRecord, id string) {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
 	st.repos.cursor = id
 	if i := task.rowIndex(id); i >= 0 {
 		st.repos.toggleRow(task.Repos[i])

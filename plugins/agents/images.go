@@ -38,7 +38,7 @@ func (a *app) imageCommand(_ context.Context, cmd pluginsdk.CommandRun, args ima
 	if err != nil {
 		return nil, err
 	}
-	if !a.ownsShot(args.Session, args.Path) && !s.namesImage(args.Path) {
+	if !ownsShot(shotsPath(a.stateDir, args.Session), args.Path) && !s.namesImage(args.Path) {
 		return nil, errImageUnnamed
 	}
 	if args.Side <= 0 {

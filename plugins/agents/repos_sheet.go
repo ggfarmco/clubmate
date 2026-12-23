@@ -172,20 +172,20 @@ func (a *app) offerRepos(workspaceID string) {
 	}
 }
 
-func (a *app) checkRepos(key string) bool {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	if a.reposChecked[key] {
+func (u *uiState) checkRepos(key string) bool {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
+	if u.reposChecked[key] {
 		return false
 	}
-	a.reposChecked[key] = true
+	u.reposChecked[key] = true
 	return true
 }
 
-func (a *app) uncheckRepos(key string) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	delete(a.reposChecked, key)
+func (u *uiState) uncheckRepos(key string) {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
+	delete(u.reposChecked, key)
 }
 
 func isAddReposAction(action string) bool {
@@ -276,9 +276,9 @@ func (a *app) addRepos(workspaceID string, sheet *reposSheet, rows []gitapi.Foun
 	a.renderLogged(workspaceID)
 }
 
-func (a *app) reposSheetTree(p *workspaceUI) (sdui.Node, bool) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
+func (u *uiState) reposSheetTree(p *workspaceUI) (sdui.Node, bool) {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
 	if p.repos == nil {
 		return sdui.Node{}, false
 	}

@@ -166,9 +166,9 @@ func (a *app) folderSheetAct(ev pluginsdk.UIEvent) error {
 	return nil
 }
 
-func (a *app) openSheet(p *workspaceUI) *folderSheet {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
+func (u *uiState) openSheet(p *workspaceUI) *folderSheet {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
 	return p.folder
 }
 

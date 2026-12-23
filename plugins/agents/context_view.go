@@ -277,11 +277,11 @@ func isContextEvent(ev pluginsdk.UIEvent) (string, bool) {
 	return sid, true
 }
 
-func (a *app) contextScreen(st *sessionUI, rec record) *contextScreen {
-	a.uiMu.Lock()
+func (u *uiState) contextScreen(st *sessionUI, rec record) *contextScreen {
+	u.uiMu.Lock()
 	open, selected, reader := st.context, st.contextSelected, st.contextReader
 	expanded := maps.Clone(st.contextOpen)
-	a.uiMu.Unlock()
+	u.uiMu.Unlock()
 	if !open || !hasContext(rec) {
 		return nil
 	}
@@ -293,9 +293,9 @@ func (a *app) contextScreen(st *sessionUI, rec record) *contextScreen {
 			return c
 		}
 		reader = claudectx.NewReader(path)
-		a.uiMu.Lock()
+		u.uiMu.Lock()
 		st.contextReader = reader
-		a.uiMu.Unlock()
+		u.uiMu.Unlock()
 	}
 	data, err := reader.Read()
 	if err != nil {

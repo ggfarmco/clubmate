@@ -51,13 +51,13 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	}
 	asked := s.askDocsWaiting()
 	chain := cmp.Or(a.chainOf(old), old.ID)
-	a.beginHandoff(old.ID)
+	a.watchdog.beginHandoff(old.ID)
 	a.closeSession(ctx, s, false)
 	moved := s.askDocsToMove(asked)
 	if len(moved) > 0 {
 		first.Text += "\n\n" + askMovedText(moved)
 	}
-	places := passedText(a.queueList(), old.ID)
+	places := passedText(a.queues.all(), old.ID)
 	if places != "" {
 		first.Text += "\n\n" + places
 	}

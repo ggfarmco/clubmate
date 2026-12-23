@@ -24,7 +24,7 @@ func (a *app) retryNetwork(s *session, err error) bool {
 	rec := s.snapshot()
 	w := &a.watchdog
 	if !a.netRetryable(rec, f, ok) {
-		a.resetNetRetry(rec.ID)
+		a.watchdog.resetNetRetry(rec.ID)
 		if ok {
 			s.notice(f.title, f.description())
 		}
@@ -104,8 +104,7 @@ func (a *app) retryAfterCycle(s *session) {
 	a.submitIdle(s, promptArgs{Text: fmt.Sprintf(netRetryText, reason)})
 }
 
-func (a *app) resetNetRetry(id string) {
-	w := &a.watchdog
+func (w *watchdog) resetNetRetry(id string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	delete(w.retries, id)

@@ -445,10 +445,10 @@ func (a *app) chatContextFor(ctx context.Context, workspaceID, slot string) (cha
 	return chatContextOf(slot, workspace, a.shownScreen(workspaceID))
 }
 
-func (a *app) shownScreen(workspaceID string) contract.UIScreen {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	return a.screens[workspaceID]
+func (u *uiState) shownScreen(workspaceID string) contract.UIScreen {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
+	return u.screens[workspaceID]
 }
 
 func (a *app) bindChat(ctx context.Context, workspaceID, slot, sid string) error {
@@ -567,17 +567,17 @@ func isChatAction(ev pluginsdk.UIEvent) bool {
 	return false
 }
 
-func (a *app) setCurrentReview(c editorapi.CurrentReview) bool {
+func (u *uiState) setCurrentReview(c editorapi.CurrentReview) bool {
 	tree := gitrepo.Canonical(c.Worktree)
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	byTree, ok := a.currentReviews[c.WorkspaceID]
-	if a.goneWorkspaces[c.WorkspaceID] || ok && byTree[tree] == c.ID {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
+	byTree, ok := u.currentReviews[c.WorkspaceID]
+	if u.goneWorkspaces[c.WorkspaceID] || ok && byTree[tree] == c.ID {
 		return false
 	}
 	if !ok {
 		byTree = map[string]string{}
-		a.currentReviews[c.WorkspaceID] = byTree
+		u.currentReviews[c.WorkspaceID] = byTree
 	}
 	if c.ID == "" {
 		delete(byTree, tree)
@@ -587,13 +587,13 @@ func (a *app) setCurrentReview(c editorapi.CurrentReview) bool {
 	return true
 }
 
-func (a *app) setWikiPage(p wikiapi.Page) bool {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	if a.goneWorkspaces[p.Workspace] || a.wikiPages[p.Workspace] == p {
+func (u *uiState) setWikiPage(p wikiapi.Page) bool {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
+	if u.goneWorkspaces[p.Workspace] || u.wikiPages[p.Workspace] == p {
 		return false
 	}
-	a.wikiPages[p.Workspace] = p
+	u.wikiPages[p.Workspace] = p
 	return true
 }
 
@@ -614,13 +614,13 @@ func (a *app) panelReview(workspaceID string, cc chatContext) *reviewRef {
 	return &rev
 }
 
-func (a *app) panelPage(workspaceID string, cc chatContext) *wikiapi.Page {
+func (u *uiState) panelPage(workspaceID string, cc chatContext) *wikiapi.Page {
 	if !cc.wiki() {
 		return nil
 	}
-	a.uiMu.Lock()
-	page, ok := a.wikiPages[workspaceID]
-	a.uiMu.Unlock()
+	u.uiMu.Lock()
+	page, ok := u.wikiPages[workspaceID]
+	u.uiMu.Unlock()
 	if !ok || page.Page == "" {
 		return nil
 	}
@@ -780,9 +780,9 @@ func backButton() sdui.Node {
 	return sdui.WithKeyCap(sdui.WithIconOnly(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(chatBackNode, backLabel, "chevron.left"), actChatBack), sdui.VariantGhost), backKey)))
 }
 
-func (a *app) panelFile(workspaceID string, cc chatContext) string {
+func (u *uiState) panelFile(workspaceID string, cc chatContext) string {
 	if cc.wiki() {
 		return ""
 	}
-	return a.editorFile(workspaceID, cc.Root)
+	return u.editorFile(workspaceID, cc.Root)
 }

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/agents/internal/transcript"
 	"clubmate/plugins/internal/gitrepo"
@@ -35,13 +36,11 @@ var (
 
 type factsJob struct {
 	transcript.Seen
+	host    *pluginsdk.Host
+	bases   *baseCache
 	rec     record
 	turn    turnInfo
 	results []transcript.Result
-}
-
-func (a *app) noteResult(s *session) {
-	a.recordFacts(s, true)
 }
 
 func (a *app) recordFacts(s *session, ended bool) {
@@ -53,16 +52,17 @@ func (a *app) recordFacts(s *session, ended bool) {
 	if !ok {
 		return
 	}
+	job.host, job.bases = a.host, &a.baseCache
 	ctx, cancel := context.WithTimeout(context.Background(), checkpointLimit)
 	defer cancel()
 	facts := transcript.TurnFacts{Turn: job.turn.Turn}
 	untested := job.addLandings(ctx, &facts)
 	ok = len(facts.Landings) > 0
 	if ended {
-		ok = a.judgeTurn(ctx, job, &facts) || ok
+		ok = job.judgeTurn(ctx, &facts) || ok
 	}
 	if facts.Tests == nil && untested {
-		facts.Tests = a.testScript(ctx, job.rec)
+		facts.Tests = testScript(ctx, job.host, job.rec)
 	}
 	if !ok {
 		return
@@ -84,9 +84,10 @@ func (a *app) refreshResult(ctx context.Context, s *session) {
 	if !ok || len(job.results) == 0 {
 		return
 	}
+	job.host, job.bases = a.host, &a.baseCache
 	ctx, cancel := context.WithTimeout(ctx, checkpointLimit)
 	defer cancel()
-	facts := a.lateFacts(ctx, job)
+	facts := job.lateFacts(ctx)
 	if ctx.Err() != nil {
 		return
 	}
@@ -116,13 +117,13 @@ func (s *session) factsJob(ended bool) (factsJob, bool) {
 	return factsJob{rec: s.rec, turn: turn, results: s.resultsLocked(), Seen: s.work.Seen(workOwner(s.rec), turn.Turn, s.results.Late())}, true
 }
 
-func (j factsJob) addLandings(ctx context.Context, f *transcript.TurnFacts) bool {
+func (job factsJob) addLandings(ctx context.Context, f *transcript.TurnFacts) bool {
 	untested := false
-	for _, l := range j.Landings {
-		if _, ok := j.Known[l.Commit]; ok {
+	for _, l := range job.Landings {
+		if _, ok := job.Known[l.Commit]; ok {
 			continue
 		}
-		if fact, err := landingFacts(ctx, j.repoOf(l), l); err == nil {
+		if fact, err := landingFacts(ctx, job.repoOf(l), l); err == nil {
 			f.Landings = append(f.Landings, fact)
 			untested = untested || !l.Tested
 		}
@@ -130,18 +131,18 @@ func (j factsJob) addLandings(ctx context.Context, f *transcript.TurnFacts) bool
 	return untested
 }
 
-func (j factsJob) repoOf(l transcript.Landing) string {
+func (job factsJob) repoOf(l transcript.Landing) string {
 	if _, err := os.Stat(l.Repo); l.Repo != "" && err == nil {
 		return l.Repo
 	}
-	return transcript.MainCheckout(j.rec.Worktree)
+	return transcript.MainCheckout(job.rec.Worktree)
 }
 
-func (a *app) judgeTurn(ctx context.Context, job factsJob, f *transcript.TurnFacts) bool {
+func (job factsJob) judgeTurn(ctx context.Context, f *transcript.TurnFacts) bool {
 	place, linked := job.place()
 	changed := false
 	if place != "" {
-		branch, err := a.branchFacts(ctx, job, place)
+		branch, err := job.branchFacts(ctx, place)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "agents: result:", err)
 			return false
@@ -152,7 +153,7 @@ func (a *app) judgeTurn(ctx context.Context, job factsJob, f *transcript.TurnFac
 				f.Branch = branch
 			}
 			if len(branch.Files) > 0 {
-				f.Tests = a.testState(ctx, job.rec.Workspace, place, job.rec.ID)
+				f.Tests = testState(ctx, job.host, job.rec.Workspace, place, job.rec.ID)
 			}
 		}
 	}
@@ -172,14 +173,14 @@ func (a *app) judgeTurn(ctx context.Context, job factsJob, f *transcript.TurnFac
 	}
 	slices.Sort(f.Edited)
 	if f.Tests == nil && len(f.Edited) > 0 {
-		f.Tests = a.testState(ctx, job.rec.Workspace, job.rec.Worktree, job.rec.ID)
+		f.Tests = testState(ctx, job.host, job.rec.Workspace, job.rec.Worktree, job.rec.ID)
 	}
 	f.Changed = &changed
 	retested := job.Last != nil && f.Tests != nil && (job.Tests == nil || *job.Tests != *f.Tests)
 	return changed || len(job.Edits) > 0 || retested
 }
 
-func (a *app) lateFacts(ctx context.Context, job factsJob) transcript.TurnFacts {
+func (job factsJob) lateFacts(ctx context.Context) transcript.TurnFacts {
 	newest := job.results[len(job.results)-1]
 	f := transcript.TurnFacts{Turn: newest.Turn}
 	landings := job.Landings[max(0, len(job.Landings)-landingFactMax):]
@@ -207,7 +208,7 @@ func (a *app) lateFacts(ctx context.Context, job factsJob) transcript.TurnFacts 
 	}
 	if len(newest.Landings) > 0 && newest.Branch == nil {
 		if untested {
-			f.Tests = a.testScript(ctx, job.rec)
+			f.Tests = testScript(ctx, job.host, job.rec)
 		}
 		return f
 	}
@@ -216,9 +217,9 @@ func (a *app) lateFacts(ctx context.Context, job factsJob) transcript.TurnFacts 
 	case place == "" && newest.Branch != nil:
 		f.Branch = goneBranch(ctx, transcript.MainCheckout(job.rec.Worktree), newest.Branch)
 	case place == "":
-		f.Tests = a.testState(ctx, job.rec.Workspace, job.rec.Worktree, job.rec.ID)
+		f.Tests = testState(ctx, job.host, job.rec.Workspace, job.rec.Worktree, job.rec.ID)
 	default:
-		branch, err := a.branchFacts(ctx, job, place)
+		branch, err := job.branchFacts(ctx, place)
 		if err != nil || branch == nil {
 			return f
 		}
@@ -228,16 +229,16 @@ func (a *app) lateFacts(ctx context.Context, job factsJob) transcript.TurnFacts 
 		if branchLanded(ctx, branch, place, branch.Head) {
 			branch.Main = transcript.MainYes
 		}
-		f.Branch, f.Tests = branch, a.testState(ctx, job.rec.Workspace, place, job.rec.ID)
+		f.Branch, f.Tests = branch, testState(ctx, job.host, job.rec.Workspace, place, job.rec.ID)
 	}
 	return f
 }
 
-func (j factsJob) place() (string, bool) {
-	if linkedWorktree(j.rec.Worktree) {
-		return j.rec.Worktree, true
+func (job factsJob) place() (string, bool) {
+	if linkedWorktree(job.rec.Worktree) {
+		return job.rec.Worktree, true
 	}
-	for _, t := range slices.Backward(j.Trees) {
+	for _, t := range slices.Backward(job.Trees) {
 		if linkedWorktree(t.Path) {
 			return t.Path, false
 		}
@@ -245,27 +246,27 @@ func (j factsJob) place() (string, bool) {
 	return "", false
 }
 
-func (j factsJob) changedBranch(ctx context.Context, branch *transcript.BranchWork, linked bool) bool {
+func (job factsJob) changedBranch(ctx context.Context, branch *transcript.BranchWork, linked bool) bool {
 	switch {
-	case j.rec.Card != nil:
-		return len(j.turn.Commits) > 0
-	case linked && j.turn.CheckpointSha != "":
-		if tree, err := gitrepo.TreeOf(ctx, branch.Path, j.turn.CheckpointSha); err == nil {
+	case job.rec.Card != nil:
+		return len(job.turn.Commits) > 0
+	case linked && job.turn.CheckpointSha != "":
+		if tree, err := gitrepo.TreeOf(ctx, branch.Path, job.turn.CheckpointSha); err == nil {
 			return tree != branch.Tree
 		}
 	}
-	if j.Last == nil || j.Last.Path != branch.Path {
+	if job.Last == nil || job.Last.Path != branch.Path {
 		return len(branch.Files) > 0
 	}
-	return j.Last.Tree != branch.Tree
+	return job.Last.Tree != branch.Tree
 }
 
-func (a *app) branchFacts(ctx context.Context, job factsJob, path string) (*transcript.BranchWork, error) {
+func (job factsJob) branchFacts(ctx context.Context, path string) (*transcript.BranchWork, error) {
 	name, err := gitrepo.Branch(ctx, path)
 	if err != nil || name == "" || repocache.Detached(name) {
 		return nil, err
 	}
-	base := a.baseOfPath(ctx, job.rec.Workspace, path, name)
+	base := job.bases.of(ctx, job.host, job.rec.Workspace, path, name)
 	if base == "" {
 		if base, err = localDefault(ctx, path); err != nil {
 			return nil, err
@@ -424,17 +425,17 @@ func branchLanded(ctx context.Context, b *transcript.BranchWork, dir, tip string
 	return err == nil && landed
 }
 
-func (a *app) testScript(ctx context.Context, rec record) *transcript.TestFact {
-	t := a.testState(ctx, rec.Workspace, transcript.MainCheckout(rec.Worktree), "")
+func testScript(ctx context.Context, h *pluginsdk.Host, rec record) *transcript.TestFact {
+	t := testState(ctx, h, rec.Workspace, transcript.MainCheckout(rec.Worktree), "")
 	if t == nil {
 		return nil
 	}
 	return &transcript.TestFact{Script: t.Script}
 }
 
-func (a *app) testState(ctx context.Context, workspace, path, session string) *transcript.TestFact {
+func testState(ctx context.Context, h *pluginsdk.Host, workspace, path, session string) *transcript.TestFact {
 	var out transcript.TestFact
-	if err := a.host.RunCommand(ctx, testStateCmd, workspace, map[string]string{"path": path, "session": session}, &out); err != nil {
+	if err := h.RunCommand(ctx, testStateCmd, workspace, map[string]string{"path": path, "session": session}, &out); err != nil {
 		return nil
 	}
 	return &out

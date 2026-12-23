@@ -300,11 +300,11 @@ func (st treeState) onBranch() bool {
 	return st.key.branch != "" && st.key.branch != st.def
 }
 
-func (a *app) touchedFor(ctx context.Context, st treeState, exact bool) touched {
+func (c *overlapCache) touchedFor(ctx context.Context, st treeState, exact bool) touched {
 	if !st.ok {
 		return touched{at: time.Now()}
 	}
-	return a.overlapCache.shared(ctx, treeSlot{st.real, st.key.git()}, st.key, exact, func(ctx context.Context) touched { return a.overlapCache.compute(ctx, st) })
+	return c.shared(ctx, treeSlot{st.real, st.key.git()}, st.key, exact, func(ctx context.Context) touched { return c.compute(ctx, st) })
 }
 
 func (c *overlapCache) shared(ctx context.Context, slot treeSlot, key touchedKey, exact bool, compute func(context.Context) touched) touched {
@@ -352,12 +352,11 @@ func (c *overlapCache) lead(slot treeSlot, f *touchedFlight, compute func(contex
 	c.touched[slot] = f.t
 }
 
-func (a *app) landedOf(ctx context.Context, id string, t touched) bool {
+func (c *overlapCache) landedOf(ctx context.Context, id string, t touched) bool {
 	if t.head == "" || t.baseTip == "" {
 		return false
 	}
 	key := t.head + "\x00" + t.baseTip
-	c := &a.overlapCache
 	c.mu.Lock()
 	kept := c.landed[id]
 	c.mu.Unlock()
@@ -417,7 +416,7 @@ func (a *app) neighbours(ctx context.Context, rec record) []neighbour {
 			return nil
 		}
 	}
-	t := a.touchedFor(ctx, st, true)
+	t := a.overlapCache.touchedFor(ctx, st, true)
 	if !t.ok || len(t.files) == 0 {
 		return nil
 	}
@@ -447,7 +446,7 @@ func (a *app) overlapSet(ctx context.Context, repo string) overlapSet {
 	set.touched = make([]touched, len(set.recs))
 	limited(len(set.recs), func(i int) {
 		if st := set.states[i]; st.onBranch() || set.pairs(st) {
-			set.touched[i] = a.touchedFor(ctx, st, false)
+			set.touched[i] = a.overlapCache.touchedFor(ctx, st, false)
 		} else {
 			set.touched[i] = touched{at: time.Now()}
 		}
@@ -486,7 +485,7 @@ func (a *app) neighboursIn(ctx context.Context, set overlapSet, id string, self 
 		outTouched = append(outTouched, nt)
 	}
 	landed := make([]bool, len(out))
-	limited(len(out), func(i int) { landed[i] = a.landedOf(ctx, out[i].id, outTouched[i]) })
+	limited(len(out), func(i int) { landed[i] = a.overlapCache.landedOf(ctx, out[i].id, outTouched[i]) })
 	kept := out[:0]
 	for i, n := range out {
 		if !landed[i] {

@@ -158,9 +158,9 @@ func (a *app) gateMainView(ctx context.Context, workspace string, rows []gateRow
 	return gateMain(sc)
 }
 
-func (a *app) gateSheetTree(p *workspaceUI) (sdui.Node, bool) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
+func (u *uiState) gateSheetTree(p *workspaceUI) (sdui.Node, bool) {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
 	if p.gateSheet == nil {
 		return sdui.Node{}, false
 	}

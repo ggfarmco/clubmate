@@ -296,20 +296,20 @@ func (a *app) openKey(ctx context.Context, ev pluginsdk.UIEvent) error {
 	return nil
 }
 
-func (a *app) withDraft(st *sessionUI, edit func(*openDraft)) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
+func (u *uiState) withDraft(st *sessionUI, edit func(*openDraft)) {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
 	edit(&st.open)
 }
 
-func (a *app) pickNumber(st *sessionUI, stop openStop, items []openItem, i int) {
+func (u *uiState) pickNumber(st *sessionUI, stop openStop, items []openItem, i int) {
 	if stop.item.Kind != itemOffer {
-		a.withDraft(st, func(d *openDraft) { d.pick(stop.item, i) })
+		u.withDraft(st, func(d *openDraft) { d.pick(stop.item, i) })
 		return
 	}
 	offers := offerItems(items)
 	if i < len(offers) {
-		a.withDraft(st, func(d *openDraft) { d.tick(offers[i].ID) })
+		u.withDraft(st, func(d *openDraft) { d.tick(offers[i].ID) })
 	}
 }
 

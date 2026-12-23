@@ -343,7 +343,7 @@ func (a *app) forgetJournaled(id string) {
 func (a *app) journalLanding(workspaceID string, args landGateArgs) {
 	l := landingOutcome{Lander: args.Session, Into: args.Into, Source: args.Source, Worktree: args.Worktree, Squash: args.Commit, Costs: map[string]float64{}}
 	at := time.Now().UTC()
-	queued, head := a.queueTimes(args)
+	queued, head := a.queues.timesOf(args)
 	if !head.IsZero() {
 		l.QueueWait, l.GateSeconds = head.Sub(queued).Seconds(), at.Sub(head).Seconds()
 	}

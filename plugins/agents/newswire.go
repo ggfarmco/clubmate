@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/graphs"
 	"clubmate/plugins/agents/internal/news"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitrepo"
@@ -100,23 +101,8 @@ func (a *app) startNews(ctx context.Context, h *pluginsdk.Host, head int64) erro
 		return err
 	}
 	a.news.Again()
-	go a.newsLoop()
+	go a.news.Run(a.quit, newsPassEvery, a.newsBatch)
 	return nil
-}
-
-func (a *app) newsLoop() {
-	hourly := time.NewTicker(newsPassEvery)
-	defer hourly.Stop()
-	for {
-		select {
-		case <-a.quit:
-			return
-		case <-hourly.C:
-			a.news.Again()
-		case <-a.news.Wake():
-			a.newsBatch()
-		}
-	}
 }
 
 func (a *app) newsBatch() {
@@ -124,7 +110,7 @@ func (a *app) newsBatch() {
 	ctx, cancel := context.WithTimeout(context.Background(), newsBatchBudget)
 	defer cancel()
 	if batch.Spaces && !batch.Pass {
-		a.newsSpaces(ctx)
+		newsSpaces(ctx, a.host, a.news)
 		for _, ws := range a.openSpaces() {
 			a.kick(ws)
 		}
@@ -150,7 +136,10 @@ func (a *app) newsBatch() {
 		}
 	}
 	for ws := range batch.Runs {
-		if err := a.runNews(ctx, ws, touched); err != nil {
+		if a.goneWorkspace(ws) {
+			continue
+		}
+		if err := runNews(ctx, a.news, a.graphs, ws, touched); err != nil {
 			logError("news of the graph runs", err)
 			left.Runs[ws] = true
 		}
@@ -165,7 +154,7 @@ func (a *app) newsChanged(ctx context.Context, touched map[string]bool) {
 	}
 	if touched[news.AppKey] {
 		delete(touched, news.AppKey)
-		for _, ws := range a.newsSpaces(ctx) {
+		for _, ws := range newsSpaces(ctx, a.host, a.news) {
 			touched[ws] = true
 		}
 	}
@@ -181,24 +170,14 @@ func (a *app) newsChanged(ctx context.Context, touched map[string]bool) {
 	}
 }
 
-func (a *app) openSpaces() []string {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
-	out := make([]string, 0, len(a.ui))
-	for ws := range a.ui {
-		out = append(out, ws)
+func newsSpaces(ctx context.Context, h *pluginsdk.Host, wire *newsWire) []string {
+	if h == nil {
+		return wire.Store.Workspaces()
 	}
-	return out
-}
-
-func (a *app) newsSpaces(ctx context.Context) []string {
-	if a.host == nil {
-		return a.news.Store.Workspaces()
-	}
-	list, err := a.host.ListWorkspaces(ctx)
+	list, err := h.ListWorkspaces(ctx)
 	if err != nil {
 		logError("list workspaces for the news", err)
-		return a.news.Store.Workspaces()
+		return wire.Store.Workspaces()
 	}
 	names, home, out := make(map[string]string, len(list)), "", make([]string, 0, len(list))
 	for _, ws := range list {
@@ -208,7 +187,7 @@ func (a *app) newsSpaces(ctx context.Context) []string {
 	if len(list) > 0 {
 		home = nightHome(list)
 	}
-	a.news.SetSpaces(names, home)
+	wire.SetSpaces(names, home)
 	return out
 }
 
@@ -222,7 +201,7 @@ func (a *app) newsEvent(ctx context.Context, ev pluginsdk.Event, touched map[str
 		if json.Unmarshal(ev.Payload, &p) != nil || !p.Default || p.Commit == "" || p.Workspace == "" || a.goneWorkspace(p.Workspace) {
 			break
 		}
-		changed, err := a.news.Store.Upsert(ctx, p.Workspace, news.LandRow(a.landingOf(ctx, p, ev.Time)))
+		changed, err := a.news.Store.Upsert(ctx, p.Workspace, news.LandRow(a.landingOf(p, otherRepo(ctx, a.host, p.Workspace, p.Repo), ev.Time)))
 		if err != nil {
 			return err
 		}
@@ -245,18 +224,18 @@ func (a *app) newsEvent(ctx context.Context, ev pluginsdk.Event, touched map[str
 	return a.news.Store.Seen(ctx, ev.Seq)
 }
 
-func (a *app) landingOf(ctx context.Context, p gitLanded, at time.Time) news.Landing {
-	l := news.Landing{Commit: p.Commit, Repo: p.Repo, Named: a.otherRepo(ctx, p.Workspace, p.Repo), Subject: p.Subject, Session: p.Session, At: at}
-	s := a.session(p.Session)
+func (r *registry) landingOf(p gitLanded, named string, at time.Time) news.Landing {
+	l := news.Landing{Commit: p.Commit, Repo: p.Repo, Named: named, Subject: p.Subject, Session: p.Session, At: at}
+	s := r.session(p.Session)
 	if s == nil {
 		if p.Session != "" {
 			l.Sessions = []string{p.Session}
 		}
 		return l
 	}
-	for _, up := range append([]*session{s}, a.ancestors(s)...) {
+	for _, up := range append([]*session{s}, r.ancestors(s)...) {
 		rec := up.snapshot()
-		l.Sessions = append(l.Sessions, rec.ID, a.newsHead(rec))
+		l.Sessions = append(l.Sessions, rec.ID, r.newsHead(rec))
 		if rec.Run != nil && l.Run == "" {
 			l.Run = rec.Run.ID
 		}
@@ -267,9 +246,9 @@ func (a *app) landingOf(ctx context.Context, p gitLanded, at time.Time) news.Lan
 	return l
 }
 
-func (a *app) otherRepo(ctx context.Context, workspace, repo string) string {
+func otherRepo(ctx context.Context, h *pluginsdk.Host, workspace, repo string) string {
 	name := filepath.Base(repo)
-	ws, err := a.host.GetWorkspace(ctx, workspace)
+	ws, err := h.GetWorkspace(ctx, workspace)
 	if err != nil || len(ws.Folders) == 0 {
 		return name
 	}
@@ -279,16 +258,16 @@ func (a *app) otherRepo(ctx context.Context, workspace, repo string) string {
 	return name
 }
 
-func (a *app) newsHead(rec record) string {
-	return cmp.Or(a.chainOf(rec), rec.ID)
+func (r *registry) newsHead(rec record) string {
+	return cmp.Or(r.chainOf(rec), rec.ID)
 }
 
-func (a *app) chainTail(rec record) (record, bool) {
-	tail, alive := rec, a.session(rec.ID) != nil
+func (r *registry) chainTail(rec record) (record, bool) {
+	tail, alive := rec, r.session(rec.ID) != nil
 	seen := map[string]bool{rec.ID: true}
 	for next := rec.HandoffTo; next != "" && !seen[next] && len(seen) < newsChainHops; {
 		seen[next] = true
-		s := a.session(next)
+		s := r.session(next)
 		if s == nil {
 			break
 		}
@@ -305,7 +284,7 @@ func (a *app) sessionNews(ctx context.Context, rec record, touched map[string]bo
 	head := a.newsHead(rec)
 	tail, alive := a.chainTail(rec)
 	if alive {
-		if row, ok := news.SessionRow(a.newsSession(tail, head)); ok {
+		if row, ok := a.newsRow(tail, head); ok {
 			changed, err := a.news.Store.Upsert(ctx, rec.Workspace, row)
 			if changed {
 				touched[rec.Workspace] = true
@@ -320,7 +299,15 @@ func (a *app) sessionNews(ctx context.Context, rec record, touched map[string]bo
 	return err
 }
 
-func (a *app) newsSession(rec record, head string) news.Session {
+func (a *app) newsRow(rec record, head string) (news.Row, bool) {
+	refused := refusedLanding(rec, a.gateRunOpen)
+	if refused != "" && a.queues.has(rec.ID) {
+		refused = ""
+	}
+	return news.SessionRow(newsSession(rec, head, refused))
+}
+
+func newsSession(rec record, head, refused string) news.Session {
 	out := news.Session{
 		ID:        rec.ID,
 		Head:      head,
@@ -335,7 +322,7 @@ func (a *app) newsSession(rec record, head string) news.Session {
 		Paused:    rec.LimitWait.pausing(),
 		Dismissed: rec.closed() && !rec.AutoClosed,
 		Error:     failureCause(rec.Error),
-		Refused:   a.refusedLanding(rec),
+		Refused:   refused,
 	}
 	if end := rec.LastEnd; end != nil {
 		out.Turn, out.End, out.Finished, out.Stopped, out.Continues, out.At = end.Turn, end.Status, end.Finished, end.Stopped, end.Continues, end.At
@@ -343,9 +330,9 @@ func (a *app) newsSession(rec record, head string) news.Session {
 	return out
 }
 
-func (a *app) refusedLanding(rec record) string {
+func refusedLanding(rec record, running func(string) bool) string {
 	for _, st := range rec.LandReviews {
-		if st.Last != gateChanges || st.Request != "" || st.Left || st.Run != "" && a.gateRunOpen(st.Run) || a.inLandQueue(rec.ID) {
+		if st.Last != gateChanges || st.Request != "" || st.Left || st.Run != "" && running(st.Run) {
 			continue
 		}
 		return cmp.Or(st.Tree, st.Old, st.Source)
@@ -353,25 +340,25 @@ func (a *app) refusedLanding(rec record) string {
 	return ""
 }
 
-func (a *app) runNews(ctx context.Context, workspace string, touched map[string]bool) error {
-	if a.goneWorkspace(workspace) || a.graphs == nil || a.graphs.Running(workspace) == nil {
+func runNews(ctx context.Context, wire *newsWire, engine *graphs.Engine, workspace string, touched map[string]bool) error {
+	if engine == nil || engine.Running(workspace) == nil {
 		return nil
 	}
 	keep := map[string]bool{}
 	var errs []error
-	for _, r := range a.graphs.Runs(workspace) {
+	for _, r := range engine.Runs(workspace) {
 		row, ok := news.RunRow(news.Run{ID: r.ID, Graph: r.Graph, Title: r.Title, Input: r.Input, Dir: r.Dir, Caller: r.Caller, CronJob: r.CronJob, End: r.End, Reason: r.Reason, At: r.StoppedAt})
 		if !ok {
 			continue
 		}
 		keep[row.ID] = true
-		changed, err := a.news.Store.Upsert(ctx, workspace, row)
+		changed, err := wire.Store.Upsert(ctx, workspace, row)
 		if changed {
 			touched[workspace] = true
 		}
 		errs = append(errs, err)
 	}
-	changed, err := a.news.Store.Retain(ctx, workspace, news.HomeOwn, news.PrefixRun, keep)
+	changed, err := wire.Store.Retain(ctx, workspace, news.HomeOwn, news.PrefixRun, keep)
 	if changed {
 		touched[workspace] = true
 	}
@@ -380,7 +367,7 @@ func (a *app) runNews(ctx context.Context, workspace string, touched map[string]
 
 func (a *app) newsPass(ctx context.Context, touched map[string]bool) error {
 	keep := map[string]map[string]bool{}
-	for _, ws := range append(a.newsSpaces(ctx), a.news.Store.Workspaces()...) {
+	for _, ws := range append(newsSpaces(ctx, a.host, a.news), a.news.Store.Workspaces()...) {
 		keep[ws] = map[string]bool{}
 	}
 	var errs []error
@@ -389,7 +376,7 @@ func (a *app) newsPass(ctx context.Context, touched map[string]bool) error {
 		if !newsworthy(rec) || a.goneWorkspace(rec.Workspace) || rec.HandoffTo != "" && a.session(rec.HandoffTo) != nil {
 			continue
 		}
-		row, ok := news.SessionRow(a.newsSession(rec, a.newsHead(rec)))
+		row, ok := a.newsRow(rec, a.newsHead(rec))
 		if !ok {
 			continue
 		}
@@ -407,7 +394,10 @@ func (a *app) newsPass(ctx context.Context, touched map[string]bool) error {
 		if changed {
 			touched[ws] = true
 		}
-		errs = append(errs, err, a.runNews(ctx, ws, touched))
+		errs = append(errs, err)
+		if !a.goneWorkspace(ws) {
+			errs = append(errs, runNews(ctx, a.news, a.graphs, ws, touched))
+		}
 	}
 	return errors.Join(append(errs, a.news.Store.Sweep(ctx))...)
 }
@@ -424,13 +414,13 @@ func (a *app) nightNews(ctx context.Context, date, workspace, session string, ch
 	}
 }
 
-func (a *app) forgetNews(workspace string) {
-	if a.news == nil {
+func forgetNews(wire *newsWire, workspace string) {
+	if wire == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	logError("forget the news", a.news.Store.Forget(ctx, workspace))
+	logError("forget the news", wire.Store.Forget(ctx, workspace))
 }
 
 func (a *app) dropHomeNews(ctx context.Context, home string) {

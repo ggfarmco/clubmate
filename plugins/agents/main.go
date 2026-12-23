@@ -589,7 +589,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		var p contract.WorkspaceDeleted
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.forgetWorkspace(p.Workspace)
-			go a.forgetNews(p.Workspace)
+			go forgetNews(a.news, p.Workspace)
 			go a.grants.DropWorkspace(p.Workspace)
 			logError("forget sessions", a.sessionRevs.Forget(ctx, sessionsTracker(p.Workspace)))
 			go a.dropWorkspace(p.Workspace, nil, true)
@@ -741,16 +741,16 @@ func (a *app) addSession(rec record, loaded bool, ready *setup) *session {
 	return s
 }
 
-func (a *app) session(id string) *session {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.sessions[id]
+func (r *registry) session(id string) *session {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.sessions[id]
 }
 
-func (a *app) lookup(workspaceID, id string) (*session, error) {
-	a.mu.Lock()
-	s, ok := a.sessions[id]
-	a.mu.Unlock()
+func (r *registry) lookup(workspaceID, id string) (*session, error) {
+	r.mu.Lock()
+	s, ok := r.sessions[id]
+	r.mu.Unlock()
 	if !ok || s.snapshot().Workspace != workspaceID {
 		return nil, fmt.Errorf("%w: %s", errNoSession, id)
 	}
@@ -838,7 +838,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		}
 		info.Gate = a.gateState(*info.record)
 		info.Landing = a.landing(*info.record)
-		info.LandQueue = a.queuePlaceOf(rec.ID)
+		info.LandQueue = a.queues.placeOf(rec.ID)
 		info.QueueOwner = owners[rec.ID]
 		info.SlotWait, info.SlotHold = a.resources.View(rec.ID)
 		info.SlotWaits = a.slotWaits(rec.ID, info.SlotWait)

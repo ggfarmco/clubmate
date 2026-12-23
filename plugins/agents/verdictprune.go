@@ -57,7 +57,7 @@ func (a *app) liveVerdictRefs() verdictRefs {
 			}
 		}
 	}
-	for _, q := range a.queueList() {
+	for _, q := range a.queues.all() {
 		for _, e := range q.Entries {
 			pair(e.Old, e.Tree)
 		}

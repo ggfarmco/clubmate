@@ -87,15 +87,6 @@ func flowNode(key string) string {
 	return decideLead + flowHash(key)
 }
 
-func (a *app) flowRow(workspace string) string {
-	id := asking.FlowID{Workspace: workspace, Client: flowMac}
-	if !a.flows.Pass(id).Open {
-		return ""
-	}
-	_, st, _ := a.flowNow(id)
-	return st.treeRow()
-}
-
 func (a *app) flowNeedsMoved(workspace string) {
 	for _, ws := range a.flows.OpenElsewhere(workspace) {
 		a.workspaceState(ws).kick()

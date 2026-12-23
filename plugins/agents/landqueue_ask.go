@@ -167,7 +167,7 @@ func (s *session) putQueueAsk(queue string, want map[string]queueAsk) bool {
 }
 
 func (a *app) findQueueAsk(workspaceID, request string) (landQueue, queueEntry, bool) {
-	for _, q := range a.queueList() {
+	for _, q := range a.queues.all() {
 		for _, e := range q.Entries {
 			if e.State != queueAsks || e.Ask == nil || e.Ask.Request != request {
 				continue

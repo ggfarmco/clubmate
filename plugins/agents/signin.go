@@ -212,8 +212,8 @@ func (p *agentProc) browserAuth() (authCommand, bool) {
 	return authCommand{method: want.MethodID, label: want.Label}, true
 }
 
-func (a *app) signInLabelLocked(rec record) string {
-	if cmd, ok := a.auth[rec.ID]; ok && cmd.method != "" {
+func (u *uiState) signInLabelLocked(rec record) string {
+	if cmd, ok := u.auth[rec.ID]; ok && cmd.method != "" {
 		return cmd.label
 	}
 	if rec.SignIn != "" {
@@ -267,10 +267,10 @@ func (a *app) authenticate(ctx context.Context, rec record, method string) error
 	return p.conn.Call(acp.WithCancelRequest(ctx), acp.MethodAuthenticate, acp.AuthenticateRequest{MethodID: method}, nil)
 }
 
-func (a *app) cancelBrowserSignIn(agentID string) {
-	a.uiMu.Lock()
-	cancel := a.browserAuth[agentID]
-	a.uiMu.Unlock()
+func (u *uiState) cancelBrowserSignIn(agentID string) {
+	u.uiMu.Lock()
+	cancel := u.browserAuth[agentID]
+	u.uiMu.Unlock()
 	if cancel != nil {
 		cancel()
 	}

@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/internal/repocache"
 )
 
@@ -23,29 +24,28 @@ type baseCache struct {
 	protect map[string][]string
 }
 
-func (a *app) worktreeBase(ctx context.Context, workspace, path, branch string) (worktreeBase, error) {
+func worktreeBaseOf(ctx context.Context, h *pluginsdk.Host, workspace, path, branch string) (worktreeBase, error) {
 	var out worktreeBase
-	err := a.host.RunCommand(ctx, worktreeBaseCmd, workspace, map[string]string{"path": path, "branch": branch}, &out)
+	err := h.RunCommand(ctx, worktreeBaseCmd, workspace, map[string]string{"path": path, "branch": branch}, &out)
 	return out, err
 }
 
 func (a *app) baseOf(ctx context.Context, rec record) string {
-	return a.baseOfPath(ctx, rec.Workspace, rec.Worktree, a.branches.Name(ctx, rec.Workspace, rec.Worktree))
+	return a.baseCache.of(ctx, a.host, rec.Workspace, rec.Worktree, a.branches.Name(ctx, rec.Workspace, rec.Worktree))
 }
 
-func (a *app) baseOfPath(ctx context.Context, workspace, path, branch string) string {
+func (c *baseCache) of(ctx context.Context, h *pluginsdk.Host, workspace, path, branch string) string {
 	if branch == "" || repocache.Detached(branch) {
 		return ""
 	}
 	key := path + "\x00" + branch
-	c := &a.baseCache
 	c.mu.Lock()
 	base, ok := c.bases[workspace][key]
 	c.mu.Unlock()
 	if ok {
 		return base
 	}
-	b, err := a.worktreeBase(ctx, workspace, path, branch)
+	b, err := worktreeBaseOf(ctx, h, workspace, path, branch)
 	if err != nil {
 		return ""
 	}
@@ -77,7 +77,7 @@ func (c *baseCache) forget(id string) {
 }
 
 func (a *app) sessionBases(ctx context.Context, rec record) []string {
-	b, err := a.worktreeBase(ctx, rec.Workspace, rec.Worktree, "")
+	b, err := worktreeBaseOf(ctx, a.host, rec.Workspace, rec.Worktree, "")
 	if err != nil || b.Base == "" {
 		return a.lineageBases(rec)
 	}
@@ -98,11 +98,10 @@ func (a *app) lineageBases(rec record) []string {
 	return out
 }
 
-func (a *app) protectList(rec record, protect, bases []string) []string {
-	c := &a.baseCache
+func (c *baseCache) protectList(id string, protect, bases []string) []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	out := slices.Clone(c.protect[rec.ID])
+	out := slices.Clone(c.protect[id])
 	for _, ref := range protect {
 		out = appendNew(out, ref)
 	}
@@ -112,7 +111,7 @@ func (a *app) protectList(rec record, protect, bases []string) []string {
 	if c.protect == nil {
 		c.protect = map[string][]string{}
 	}
-	c.protect[rec.ID] = out
+	c.protect[id] = out
 	return out
 }
 

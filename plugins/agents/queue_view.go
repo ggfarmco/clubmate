@@ -194,7 +194,7 @@ func (a *app) entryMarks(q landQueue, e queueEntry) []queueMark {
 	if s == nil || e.Mode != queueModeBranch {
 		return []queueMark{}
 	}
-	if h := q.head(); h >= 0 && q.entry(e.ID) == h+1 && a.aheadShown() && aheadValid(q.Entries[h], e) {
+	if h := q.head(); h >= 0 && q.entry(e.ID) == h+1 && a.queues.aheadShown() && aheadValid(q.Entries[h], e) {
 		return []queueMark{{ID: markAhead, Label: markAheadLabel, Help: fmt.Sprintf(markAheadHelp, q.Into)}}
 	}
 	st := s.landReview(q.Into, e.Source)
@@ -316,7 +316,7 @@ func (a *app) queueOwner(q landQueue, recs []*record) string {
 func (a *app) queueTrees(workspaceID string, recs []*record) []queueRow {
 	out := []queueRow{}
 	byID := recordsByID(recs)
-	for _, q := range a.queueList() {
+	for _, q := range a.queues.all() {
 		if !a.queueInWorkspace(q, workspaceID) {
 			continue
 		}
@@ -365,7 +365,7 @@ func (a *app) sessionQueueOwner(workspaceID, id string) *queueOwned {
 
 func (a *app) queuesIn(workspaceID string) []landQueue {
 	var queues []landQueue
-	for _, q := range a.queueList() {
+	for _, q := range a.queues.all() {
 		if a.queueInWorkspace(q, workspaceID) {
 			queues = append(queues, q)
 		}
@@ -464,7 +464,7 @@ func queueItemOf(id string) (qid, eid string, ok bool) {
 }
 
 func (a *app) queueEntryRow(qid, eid string) (landQueue, queueEntryRow, bool) {
-	for _, q := range a.queueList() {
+	for _, q := range a.queues.all() {
 		if q.ID != qid {
 			continue
 		}

@@ -111,7 +111,7 @@ func (s *session) handoffState() (record, int, int) {
 }
 
 func (a *app) handoffBlocked(rec record, queued int, landing bool) bool {
-	if rec.closed() || handoffRefused(rec) != nil || handoffLoses(rec, queued) || len(a.asides(rec.ID)) > 0 || a.inLandQueue(rec.ID) {
+	if rec.closed() || handoffRefused(rec) != nil || handoffLoses(rec, queued) || len(a.asides(rec.ID)) > 0 || a.queues.has(rec.ID) {
 		return true
 	}
 	if _, err := os.Stat(rec.Worktree); err != nil {

@@ -26,7 +26,8 @@ func (a *app) workspaceActivities() map[string]workspaceActivity {
 			byWS[id] = nil
 		}
 	}
-	entries := a.phoneAwayEntries()
+	names, home := a.news.Spaces()
+	entries := phoneAwayEntries(a.news, a.presentSpaces(names), home)
 	for id := range entries {
 		if _, ok := byWS[id]; !ok {
 			byWS[id] = nil

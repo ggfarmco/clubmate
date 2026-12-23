@@ -630,7 +630,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 			a.notifyEnd(s, ended)
 		}
 	} else {
-		a.resetNetRetry(rec.ID)
+		a.watchdog.resetNetRetry(rec.ID)
 		if !closed && !cancelled && !superseded && runtime.TurnProves(args.Text) {
 			a.loginWorks(agentOf(rec).ID())
 		}
@@ -651,7 +651,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	}
 	if finished {
 		a.markReview(s)
-		a.noteResult(s)
+		a.recordFacts(s, true)
 		a.gateTurnEnded(s, !cancelled)
 		a.cleanupChild(s)
 		a.closeVanishedChildren(s)

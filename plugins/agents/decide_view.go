@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -110,16 +111,32 @@ const (
 	flowAlwaysPlain = "Always allow?"
 )
 
+type flowFacts struct {
+	Session    *flowSession
+	Branch     string
+	Decision   agentsapi.Decision
+	Land       landCommitsResult
+	Read       bool
+	ReadErr    error
+	GaveUp     bool
+	Graph      string
+	Doc        sdui.Node
+	DocTitle   string
+	DocErr     error
+	OpenCard   openCardData
+	OpenDraft  openDraft
+	Workspaces []otherSpace
+}
+
 type flowView struct {
-	app    *app
-	id     asking.FlowID
-	ws     pluginsdk.Workspace
-	infos  []sessionInfo
-	pass   asking.Pass
-	step   flowStep
-	lead   string
-	now    time.Time
-	others []otherSpace
+	flowFacts
+
+	id   asking.FlowID
+	ws   pluginsdk.Workspace
+	pass asking.Pass
+	step flowStep
+	lead string
+	now  time.Time
 
 	head    sdui.DecisionProps
 	place   []string
@@ -143,22 +160,120 @@ func (a *app) flowPage(ctx context.Context, ws pluginsdk.Workspace, client strin
 	p, st, l := a.flowNow(id)
 	a.flows.KeepReads(ws.ID)
 	a.workspaceState(ws.ID).tick.arm()
-	v := &flowView{app: a, id: id, ws: ws, infos: l.infos, pass: p, step: st, lead: flowNode(p.Page()), now: time.Now(), others: a.flowOthers(ws.ID)}
-	v.head = sdui.DecisionProps{Key: flowHash(p.Page()), Title: flowTitle, Back: cmp.Or(p.From, flowBackWord), Tone: toneWarning}
-	switch {
-	case p.Current == "":
-		v.rest(l.steps, l.items)
-	case p.Gone:
-		v.count(l.steps, l.items)
-		v.gone()
-	case st.Key == "":
+	facts := a.flowFacts(ctx, id, p, st, l.infos)
+	if p.Current != "" && !p.Gone && st.Key == "" {
 		return sdui.Node{}, false
-	default:
-		v.count(l.steps, l.items)
-		v.fill(ctx)
-		v.remember()
+	}
+	v := &flowView{flowFacts: facts, id: id, ws: ws, pass: p, step: st, lead: flowNode(p.Page()), now: time.Now()}
+	v.page(l.steps, l.items)
+	if st.Key != "" && !p.Gone {
+		a.flows.Remember(id, st.Key, v.shown())
 	}
 	return v.node(), true
+}
+
+func (a *app) flowFacts(ctx context.Context, id asking.FlowID, p asking.Pass, st flowStep, infos []sessionInfo) flowFacts {
+	workspace := id.Workspace
+	f := flowFacts{Workspaces: a.flowOthers(workspace)}
+	if p.Gone {
+		st = goneStep(p)
+	}
+	key := asking.ReadKey{Workspace: workspace, Step: st.Key}
+	s := a.session(st.Session)
+	if s != nil {
+		f.Session = new(s.flowSession(st))
+	}
+	switch {
+	case p.Gone && st.Kind == flowGate:
+		key.Part = flowGonePart
+		value, _ := a.readFlow(key, func(ctx context.Context) (any, bool, error) {
+			d, err := decisionOf(ctx, a.host, workspace, st.Entry.ID, st.Request)
+			return d, false, err
+		})
+		f.Decision, f.Read = value.(agentsapi.Decision)
+	case p.Gone:
+	case st.Kind == flowGate || st.Kind == flowCap:
+		f.Decision, f.Read, f.ReadErr = a.readDecision(workspace, st)
+		f.GaveUp = f.Decision.DiffPending && a.flows.GaveUp(key)
+	case st.Kind == flowTrust:
+		if g := a.gateByID(ctx, st.Request); g != nil {
+			f.Graph = g.Graph
+		}
+	case s == nil:
+	case st.Kind == flowLand:
+		if _, ok := landPropsOf(f.Session.Rec, st.Request); !ok {
+			break
+		}
+		var value any
+		value, f.ReadErr = a.readFlow(key, func(ctx context.Context) (any, bool, error) {
+			out, err := a.landCommits(ctx, workspace, st.Request)
+			return out, false, err
+		})
+		f.Land, f.Read = value.(landCommitsResult)
+	case st.Kind == flowAskDoc && !f.Session.rejected(st.Request):
+		var d *askDocState
+		if f.Doc, d, f.DocErr = a.askDocument(ctx, workspace, askNodeID(st.Session, st.Request), infos); d != nil {
+			f.DocTitle = d.Title
+		}
+	case st.Kind == flowOpenItems:
+		f.OpenCard = s.openCard()
+		state := a.sessionState(workspace, st.Session)
+		a.withDraft(state, func(d *openDraft) {
+			d.prune(f.OpenCard.Items)
+			f.OpenDraft = d.clone()
+		})
+	}
+	if s != nil && !p.Gone && st.Entry == nil {
+		f.Branch = a.branchOf(ctx, f.Session.Rec)
+	}
+	return f
+}
+
+func goneStep(p asking.Pass) flowStep {
+	return flowStep{Key: p.Current, Kind: p.Shown.Kind, Session: p.Shown.Session, Request: p.Shown.Request, Entry: &needEntry{ID: p.Shown.Card}}
+}
+
+func (s *session) flowSession(st flowStep) flowSession {
+	defer s.lockLoaded()()
+	out := flowSession{Rec: s.rec, Prefill: maps.Clone(s.prefills[st.Request])}
+	kind := entryPermission
+	switch st.Kind {
+	case flowQuestion:
+		kind = entryElicitation
+		_, out.Pending = s.perms[st.Request]
+	case flowText:
+		out.Reply = s.replyLocked()
+	case flowAskDoc:
+		if i := slices.IndexFunc(s.askDocs, func(d *askDocState) bool { return d.State == askdoc.Rejected }); i >= 0 {
+			out.Rejected = s.askDocs[i].Clone()
+		}
+	case flowBrowser:
+		for _, en := range slices.Backward(s.offers) {
+			if en.Offer.Tool == contract.OfferBrowser && en.Offer.waits() {
+				out.Offer, out.OfferID = *en.Offer, en.ID
+				break
+			}
+		}
+	}
+	if i, ok := s.index[key(kind, st.Request)]; ok {
+		out.Entry = new(*s.entries[i])
+	}
+	return out
+}
+
+func (v *flowView) page(steps, items []flowStep) {
+	p := v.pass
+	v.head = sdui.DecisionProps{Key: flowHash(p.Page()), Title: flowTitle, Back: cmp.Or(p.From, flowBackWord), Tone: toneWarning}
+	if p.Current == "" {
+		v.rest(steps, items)
+		return
+	}
+	v.count(steps, items)
+	if p.Gone {
+		v.gone()
+		return
+	}
+	v.fill()
 }
 
 func (v *flowView) count(steps, items []flowStep) {
@@ -171,7 +286,7 @@ func (v *flowView) count(steps, items []flowStep) {
 	}
 }
 
-func (v *flowView) fill(ctx context.Context) {
+func (v *flowView) fill() {
 	st := v.step
 	if st.Entry != nil {
 		v.cardPlace(*st.Entry)
@@ -182,7 +297,7 @@ func (v *flowView) fill(ctx context.Context) {
 	case flowQuestion:
 		v.question()
 	case flowAskDoc:
-		v.askDoc(ctx)
+		v.askDoc()
 	case flowConnect:
 		v.connect()
 	case flowLand:
@@ -194,7 +309,7 @@ func (v *flowView) fill(ctx context.Context) {
 	case flowRun:
 		v.run()
 	case flowTrust:
-		v.trust(ctx)
+		v.trust()
 	case flowGate, flowCap:
 		v.gate()
 	case flowOpenItems:
@@ -202,8 +317,8 @@ func (v *flowView) fill(ctx context.Context) {
 	default:
 		v.elsewhereOnly()
 	}
-	if st.Session != "" && st.Entry == nil {
-		v.sessionPlace(ctx)
+	if v.Session != nil && st.Entry == nil {
+		v.sessionPlace()
 	}
 	v.head.Later = &sdui.DecisionLink{ID: v.lead + flowLaterNode, Label: "Later", Action: actFlowLater, Key: flowLaterKey}
 	if v.id.Client != flowPhone || st.Entry == nil || st.Entry.Settings == "" {
@@ -217,13 +332,27 @@ func (v *flowView) fill(ctx context.Context) {
 	}
 }
 
-func (v *flowView) remember() {
+func (v *flowView) shown() asking.Shown {
 	st := v.step
 	shown := asking.Shown{Kind: st.Kind, Session: st.Session, Request: st.Request, Icon: v.head.Icon, Place: strings.Join(v.place, flowPlaceGap), Crumb: cmp.Or(v.head.Crumb, v.head.Heading), Opens: v.opens, Fields: v.textFields()}
 	if st.Entry != nil {
 		shown.Card = st.Entry.ID
 	}
-	v.app.flows.Remember(v.id, st.Key, shown)
+	return shown
+}
+
+func (v *flowView) rec() record {
+	if v.Session == nil {
+		return record{}
+	}
+	return v.Session.Rec
+}
+
+func (v *flowView) reply() string {
+	if v.Session == nil {
+		return ""
+	}
+	return v.Session.Reply
 }
 
 func (v *flowView) textFields() []string {
@@ -248,14 +377,9 @@ func opensOf(e needEntry) string {
 	return flowCard
 }
 
-func (v *flowView) sessionPlace(ctx context.Context) {
-	s := v.app.session(v.step.Session)
-	if s == nil {
-		return
-	}
-	rec := s.snapshot()
-	title := cmp.Or(texts.FirstLine(rec.Title), "New session")
-	v.place = nonEmpty(v.app.branchOf(ctx, rec))
+func (v *flowView) sessionPlace() {
+	title := cmp.Or(texts.FirstLine(v.Session.Rec.Title), "New session")
+	v.place = nonEmpty(v.Branch)
 	if v.step.Kind == flowOpenItems {
 		v.head.Heading = title
 		return
@@ -271,14 +395,10 @@ func (v *flowView) openWord() string {
 		return "Open run"
 	case v.step.Kind == flowTrust:
 		return "Open gate"
-	case v.opensCard():
+	case v.step.opensCard():
 		return "Open " + opensOf(*v.step.Entry)
 	}
 	return "Open session"
-}
-
-func (v *flowView) opensCard() bool {
-	return v.step.Entry != nil && (v.step.Session == "" || !slices.Contains([]string{flowPermission, flowAskDoc}, v.step.Kind))
 }
 
 func (v *flowView) node() sdui.Node {
@@ -323,7 +443,7 @@ func (v *flowView) foot() sdui.Node {
 	}
 	row = append(row, sdui.Spacer())
 	if v.pass.Current != "" || len(v.pass.Later) > 0 {
-		for _, o := range v.others[:min(len(v.others), flowOthersMax)] {
+		for _, o := range v.Workspaces[:min(len(v.Workspaces), flowOthersMax)] {
 			row = append(row, otherLink(o, fmt.Sprintf("%d waiting in %s", o.Waits, o.Name)))
 		}
 	}
@@ -360,7 +480,7 @@ func (v *flowView) rest(steps, items []flowStep) {
 		row := sdui.WithDetail(sdui.WithAction(sdui.Button(v.lead+"/items", label, flowIconItems), actFlowItems), "no agent waits for them")
 		rows = append(rows, sdui.WithFill(row))
 	}
-	for _, o := range v.others {
+	for _, o := range v.Workspaces {
 		row := sdui.WithDetail(sdui.WithAction(sdui.Button(flowOtherNode+o.Workspace, o.Name, flowIconSpace), actFlowOther), strconv.Itoa(o.Waits)+" waiting")
 		rows = append(rows, sdui.WithFill(row))
 	}
@@ -374,7 +494,7 @@ func (v *flowView) gone() {
 	sh := v.pass.Shown
 	v.still = true
 	v.head.Icon, v.head.Tone, v.head.Crumb, v.place, v.opens = sh.Icon, "", sh.Crumb, nonEmpty(sh.Place), sh.Opens
-	v.head.Heading = v.app.flowGoneWords(v.ws.ID, v.pass.Current, sh)
+	v.head.Heading = goneWords(sh, v.flowFacts)
 	v.head.Gone = &sdui.DecisionGone{ID: v.lead + flowNextNode, Action: actFlowNext, After: flowGoneAfter, Fields: sh.Fields}
 	if sh.Session != "" || sh.Card != "" {
 		v.head.Open = &sdui.DecisionLink{ID: v.lead + flowOpenNode, Label: "Open " + cmp.Or(sh.Opens, "session"), Action: actFlowOpen, Key: flowOpenKey}
@@ -382,33 +502,21 @@ func (v *flowView) gone() {
 	v.actions = []sdui.Node{v.enter(v.button(flowNextNode, "Next", actFlowNext, "", sdui.VariantSecondary))}
 }
 
-func (a *app) flowGoneWords(workspace, current string, sh asking.Shown) string {
+func goneWords(sh asking.Shown, f flowFacts) string {
 	answer := ""
 	switch sh.Kind {
 	case flowPermission, flowQuestion:
-		s := a.session(sh.Session)
-		if s == nil || s.snapshot().closed() {
+		if f.Session == nil || f.Session.Rec.closed() {
 			return flowClosedWord
 		}
-		kind := entryPermission
-		if sh.Kind == flowQuestion {
-			kind = entryElicitation
-		}
-		if en, ok := s.flowEntry(kind, sh.Request); ok {
-			answer = answeredWords(s.snapshot(), en)
+		if f.Session.Entry != nil {
+			answer = answeredWords(f.Session.Rec, *f.Session.Entry)
 		}
 	case flowGate:
-		key := asking.ReadKey{Workspace: workspace, Step: current, Part: flowGonePart}
-		value, _ := a.readFlow(key, func(ctx context.Context) (any, bool, error) {
-			d, err := a.decision(ctx, workspace, sh.Card, sh.Request)
-			return d, false, err
-		})
-		if d, ok := value.(agentsapi.Decision); ok {
-			if !d.Decided {
-				return flowClosedWord
-			}
-			answer = strings.Join(nonEmpty(d.Verdict, d.DecidedBy), flowPlaceGap)
+		if f.Read && !f.Decision.Decided {
+			return flowClosedWord
 		}
+		answer = strings.Join(nonEmpty(f.Decision.Verdict, f.Decision.DecidedBy), flowPlaceGap)
 	}
 	if answer == "" {
 		return flowElsewhereNo
@@ -432,15 +540,6 @@ func answeredWords(rec record, en entry) string {
 		}
 	}
 	return ""
-}
-
-func (s *session) flowEntry(kind, id string) (entry, bool) {
-	defer s.lockLoaded()()
-	i, ok := s.index[key(kind, id)]
-	if !ok {
-		return entry{}, false
-	}
-	return *s.entries[i], true
 }
 
 func (v *flowView) button(node, label, action, combo, variant string) sdui.Node {
@@ -520,13 +619,11 @@ func (v *flowView) options(options []sdui.PermissionOption, confirm string) {
 }
 
 func (v *flowView) permission() {
-	s := v.app.session(v.step.Session)
-	en, ok := s.flowEntry(entryPermission, v.step.Request)
-	if !ok {
+	if v.Session == nil || v.Session.Entry == nil {
 		v.elsewhereOnly()
 		return
 	}
-	c := permissionContentOf(s.snapshot(), &en, v.ws.Name)
+	c := permissionContentOf(v.Session.Rec, v.Session.Entry, v.ws.Name)
 	v.head.Icon, v.head.Heading = flowIconAllow, c.Title
 	switch {
 	case c.Command != "":
@@ -541,13 +638,11 @@ func (v *flowView) permission() {
 }
 
 func (v *flowView) question() {
-	s := v.app.session(v.step.Session)
-	en, ok := s.flowEntry(entryElicitation, v.step.Request)
-	if !ok || en.Elicitation == nil {
+	if v.Session == nil || v.Session.Entry == nil || v.Session.Entry.Elicitation == nil {
 		v.elsewhereOnly()
 		return
 	}
-	el := *en.Elicitation
+	el := *v.Session.Entry.Elicitation
 	v.head.Icon = flowIconAsk
 	if el.Mode == acp.ElicitationURL {
 		v.head.Heading = shortOr(el.Message, "Sign in in the browser?")
@@ -582,10 +677,9 @@ func (v *flowView) question() {
 	if message != "" && message != v.head.Heading {
 		v.body = append(v.body, sdui.Text(message))
 	}
-	for i, d := range en.AskDocs {
+	for i, d := range v.Session.docs() {
 		v.body = append(v.body, ruled([]sdui.Node{v.row(flowDocNode+strconv.Itoa(i), d.Title, "", docIcon(d.Kind), actFlowDoc, docKey(i))})...)
 	}
-	prefill := s.prefillsFor()[v.step.Request]
 	number := 0
 	var rows []sdui.Node
 	for i, f := range el.Fields {
@@ -602,7 +696,7 @@ func (v *flowView) question() {
 		}
 		number++
 		p := choiceProps(f, otherField(v.lead, el.Fields, f, l), true)
-		if pf, ok := prefill[i]; ok {
+		if pf, ok := v.Session.Prefill[i]; ok {
 			markPrefill(&p, pf)
 		}
 		if single {
@@ -646,26 +740,24 @@ func (v *flowView) questionIDs(fields []elicitField) []string {
 	return ids
 }
 
-func (v *flowView) askDoc(ctx context.Context) {
-	s := v.app.session(v.step.Session)
-	if d := s.askRejected(); d != nil && d.Request == v.step.Request {
-		v.askWhy(d, s.snapshot())
+func (v *flowView) askDoc() {
+	if v.Session != nil && v.Session.rejected(v.step.Request) {
+		v.askWhy(v.Session.Rejected, v.Session.Rec)
 		return
 	}
-	doc, d, err := v.app.askDocument(ctx, v.ws.ID, askNodeID(v.step.Session, v.step.Request), v.infos)
-	if err != nil {
-		v.body = []sdui.Node{sdui.Text(err.Error())}
+	if v.DocErr != nil {
+		v.body = []sdui.Node{sdui.Text(v.DocErr.Error())}
 		return
 	}
 	v.head.Icon, v.head.Fill, v.typing = flowIconAsk, true, true
 	if v.head.Crumb == "" {
-		v.head.Crumb = d.Title
+		v.head.Crumb = v.DocTitle
 	}
 	if v.id.Client == flowPhone {
-		v.head.AskDoc = &sdui.DecisionAskDoc{ID: doc.ID, Session: v.step.Session, Request: v.step.Request}
+		v.head.AskDoc = &sdui.DecisionAskDoc{ID: v.Doc.ID, Session: v.step.Session, Request: v.step.Request}
 		return
 	}
-	v.body = []sdui.Node{doc}
+	v.body = []sdui.Node{v.Doc}
 }
 
 func (v *flowView) askWhy(d *askDocState, rec record) {
@@ -681,8 +773,7 @@ func (v *flowView) askWhy(d *askDocState, rec record) {
 }
 
 func (v *flowView) connect() {
-	s := v.app.session(v.step.Session)
-	rec := s.snapshot()
+	rec := v.rec()
 	i := slices.IndexFunc(rec.ConnectRequests, func(r connectRequest) bool { return r.ID == v.step.Request })
 	if i < 0 {
 		v.elsewhereOnly()
@@ -719,8 +810,7 @@ func (v *flowView) connect() {
 }
 
 func (v *flowView) land() {
-	s := v.app.session(v.step.Session)
-	rec := s.snapshot()
+	rec := v.rec()
 	p, ok := landPropsOf(rec, v.step.Request)
 	if !ok {
 		v.elsewhereOnly()
@@ -731,7 +821,7 @@ func (v *flowView) land() {
 		v.head.Heading = p.Question
 		v.body = append(v.body, sdui.Text(p.Title))
 	}
-	read, ready, err := v.app.readLand(v.ws.ID, v.step)
+	read, ready := v.Land, v.Read
 	detail := p.Detail
 	if ready {
 		detail = cmp.Or(read.Detail, p.Detail)
@@ -744,7 +834,7 @@ func (v *flowView) land() {
 	if slices.ContainsFunc(p.Options, func(o sdui.PermissionOption) bool { return o.ID == landActionReview }) {
 		v.body = append(v.body, ruled([]sdui.Node{v.review("")})...)
 	}
-	if err != nil && !ready {
+	if v.ReadErr != nil && !ready {
 		v.readFailed("Couldn't read the commits.")
 	}
 	v.options(slices.DeleteFunc(slices.Clone(p.Options), func(o sdui.PermissionOption) bool { return o.ID == landActionReview }), p.Confirm)
@@ -779,11 +869,10 @@ func (v *flowView) readFailed(text string) {
 }
 
 func (v *flowView) textQuestion() {
-	s := v.app.session(v.step.Session)
-	rec := s.snapshot()
+	rec := v.rec()
 	v.head.Icon = flowIconAsk
 	v.head.Heading = shortOr(rec.Question, agentLabel(rec.Agent)+" asks you")
-	if text := strings.TrimSpace(s.lastReply()); text != "" && text != v.head.Heading {
+	if text := strings.TrimSpace(v.reply()); text != "" && text != v.head.Heading {
 		v.body = []sdui.Node{sdui.Markdown(text)}
 	} else if longOnly(rec.Question) != "" {
 		v.body = []sdui.Node{sdui.Text(rec.Question)}
@@ -802,8 +891,10 @@ func (v *flowView) field(placeholder string) sdui.Node {
 }
 
 func (v *flowView) browser() {
-	s := v.app.session(v.step.Session)
-	card, _ := s.browserOffer()
+	var card offerCard
+	if v.Session != nil {
+		card = v.Session.Offer
+	}
 	v.head.Icon, v.head.Heading = flowIconBrowser, cmp.Or(card.Label, "The agent waits in its browser")
 	if v.id.Client == flowPhone {
 		v.browserLeft(card)
@@ -823,16 +914,6 @@ func (v *flowView) browserLeft(card offerCard) {
 	if left := card.Until.Sub(v.now); card.State == offerOffered && left > 0 {
 		v.head.Notice = fmt.Sprintf(flowBrowserLeft, spanText(left))
 	}
-}
-
-func (s *session) browserOffer() (offerCard, string) {
-	defer s.lockLoaded()()
-	for _, en := range slices.Backward(s.offers) {
-		if en.Offer.Tool == contract.OfferBrowser && en.Offer.waits() {
-			return *en.Offer, en.ID
-		}
-	}
-	return offerCard{}, ""
 }
 
 func (v *flowView) run() {
@@ -861,11 +942,8 @@ func runTitle(n runNeed) string {
 	return n.Title
 }
 
-func (v *flowView) trust(ctx context.Context) {
-	graph := "The graph"
-	if g := v.app.gateByID(ctx, v.step.Request); g != nil {
-		graph = cmp.Or(g.Graph, graph)
-	}
+func (v *flowView) trust() {
+	graph := cmp.Or(v.Graph, "The graph")
 	v.head.Icon, v.head.Heading = flowIconGate, fmt.Sprintf(flowTrustQuestion, graph)
 	v.place = nonEmpty("Land gates", v.step.Row.Title)
 	v.body = []sdui.Node{sdui.Text(heldTrustText(v.step.Row.gatePoint))}
@@ -882,10 +960,10 @@ func heldTrustText(point string) string {
 func (v *flowView) gate() {
 	v.head.Icon = flowIconGate
 	e := *v.step.Entry
-	d, ready, err := v.app.readDecision(v.ws.ID, v.step)
-	if !ready {
+	d := v.Decision
+	if !v.Read {
 		v.head.Heading = flowGateWords(e)
-		if err != nil {
+		if v.ReadErr != nil {
 			v.readFailed(flowReadFailed)
 		}
 		return
@@ -930,7 +1008,7 @@ func (v *flowView) gate() {
 		diff := d.Diff
 		if d.DiffPending {
 			diff = "reading the diff…"
-			if v.app.flows.GaveUp(asking.ReadKey{Workspace: v.ws.ID, Step: v.step.Key}) {
+			if v.GaveUp {
 				diff = "Diff isn't ready"
 			}
 		}
@@ -1074,14 +1152,7 @@ func (v *flowView) elsewhereOnly() {
 }
 
 func (v *flowView) openItems() {
-	sid := v.step.Session
-	s := v.app.session(sid)
-	data := s.openCard()
-	state := v.app.sessionState(v.ws.ID, sid)
-	v.app.uiMu.Lock()
-	state.open.prune(data.Items)
-	draft := state.open.clone()
-	v.app.uiMu.Unlock()
+	sid, data, draft := v.step.Session, v.OpenCard, v.OpenDraft
 	v.head.Icon, v.head.Tone = flowIconItems, ""
 	rows := openRows(sid, data, draft, draft.current(data.Items))
 	for i := range rows {

@@ -83,7 +83,7 @@ func (a *app) closeDone(after time.Duration) {
 		if ownsJob(owners[workspace], tree) {
 			continue
 		}
-		if slices.ContainsFunc(tree, func(s *session) bool { return a.inLandQueue(s.snapshot().ID) || a.unlanded(ctx, s.snapshot()) }) {
+		if slices.ContainsFunc(tree, func(s *session) bool { return a.queues.has(s.snapshot().ID) || a.unlanded(ctx, s.snapshot()) }) {
 			continue
 		}
 		a.holdClose()
@@ -160,7 +160,7 @@ func (a *app) closeIfDone(ctx context.Context, root *session) bool {
 	tree := a.subtree(root)
 	busy := func(s *session) bool {
 		rec := s.snapshot()
-		return !s.settled(now, false, true) || a.gateBusy(ctx, rec) || a.inLandQueue(rec.ID) || a.unlanded(ctx, rec)
+		return !s.settled(now, false, true) || a.gateBusy(ctx, rec) || a.queues.has(rec.ID) || a.unlanded(ctx, rec)
 	}
 	if slices.ContainsFunc(tree, busy) || !a.asidesSettled(tree, now) {
 		return false

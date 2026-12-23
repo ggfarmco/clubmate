@@ -343,9 +343,9 @@ func (a *app) finishCleanup(workspaceID string, sheet *cleanupSheet, rows []remo
 	a.renderLogged(workspaceID)
 }
 
-func (a *app) cleanupSheetTree(p *workspaceUI) (sdui.Node, bool) {
-	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
+func (u *uiState) cleanupSheetTree(p *workspaceUI) (sdui.Node, bool) {
+	u.uiMu.Lock()
+	defer u.uiMu.Unlock()
 	if p.cleanup == nil {
 		return sdui.Node{}, false
 	}
