@@ -18,7 +18,6 @@ import (
 const (
 	queueEditFormat = "[Clubmate landing queue] %s is in the queued landing of \"%s\" (%s) into %s. An edit here makes it wait for your change and may make it rebase. Prefer to make this change in your own worktree."
 	queueToldMax    = 200
-	queueToldSep    = "\x00"
 )
 
 type editedCall struct {
@@ -134,41 +133,41 @@ func (a *app) queuedFileNotes(_ context.Context, rec record, files []string) ([]
 	if len(queues) == 0 || len(files) == 0 {
 		return nil, nil
 	}
-	told := rec.QueueTold
-	var notes, keys []string
+	roots := make([]string, len(queues))
+	for i, q := range queues {
+		roots[i] = gitrepo.Canonical(q.Target)
+	}
+	var edits []editedFile
 	for _, file := range files {
-		abs := file
-		if !filepath.IsAbs(abs) {
-			abs = filepath.Join(rec.Worktree, abs)
-		}
-		abs = gitrepo.Canonical(abs)
-		root, ok := gitrepo.RepoRoot(filepath.Dir(abs))
-		if !ok {
-			continue
-		}
-		rel, err := filepath.Rel(root, abs)
-		if err != nil || strings.HasPrefix(rel, "..") {
-			continue
-		}
-		rel = filepath.ToSlash(rel)
-		for _, q := range queues {
-			if gitrepo.Canonical(q.Target) != root {
-				continue
-			}
-			for _, e := range q.Entries {
-				if e.Mode == queueModeDirty || e.Session == rec.ID || !slices.Contains(e.Files, rel) {
-					continue
-				}
-				key := strings.Join([]string{rec.ID, rel, e.ID}, queueToldSep)
-				if slices.Contains(told, key) || slices.Contains(keys, key) {
-					continue
-				}
-				keys = append(keys, key)
-				notes = append(notes, fmt.Sprintf(queueEditFormat, rel, a.entryTitle(e), entryWhat(e), q.Into))
-			}
+		if e, ok := editedIn(rec.Worktree, file); ok {
+			edits = append(edits, e)
 		}
 	}
+	found := editNotes(queues, roots, rec.ID, rec.QueueTold, edits)
+	var notes, keys []string
+	for _, n := range found {
+		title := a.entryTitles([]queueEntry{n.entry})[0]
+		notes = append(notes, fmt.Sprintf(queueEditFormat, n.file, title, entryWhat(n.entry), n.into))
+		keys = append(keys, n.key)
+	}
 	return notes, keys
+}
+
+func editedIn(worktree, file string) (editedFile, bool) {
+	abs := file
+	if !filepath.IsAbs(abs) {
+		abs = filepath.Join(worktree, abs)
+	}
+	abs = gitrepo.Canonical(abs)
+	root, ok := gitrepo.RepoRoot(filepath.Dir(abs))
+	if !ok {
+		return editedFile{}, false
+	}
+	rel, err := filepath.Rel(root, abs)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return editedFile{}, false
+	}
+	return editedFile{root: root, rel: filepath.ToSlash(rel)}, true
 }
 
 func (a *app) markQueueTold(ctx context.Context, s *session, queues []landQueue, keys []string) {

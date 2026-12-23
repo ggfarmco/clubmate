@@ -20,13 +20,9 @@ const (
 	queueYesFormat    = "[Clubmate landing queue] The user said yes to landing %s into %s. Call git_land again now; Clubmate commits it."
 	queueNotYetFormat = "[Clubmate landing queue] The user said not yet to landing %s into %s, so it left the queue. Don't call git_land for it again unless the user asks."
 	queueAskTitle     = "Land into %s?"
-	queueAskApproved  = "review approved"
-	queueAskTests     = "tests pass"
-	queueAskNoGate    = "no land gate"
 	queueAskLand      = "Land"
 	queueAskNotYet    = "Not yet"
 	queueAskNode      = "landqueue"
-	queueAskSep       = " · "
 )
 
 type queueAsk struct {
@@ -36,16 +32,6 @@ type queueAsk struct {
 	Source  string    `json:"source,omitempty"`
 	Detail  string    `json:"detail"`
 	Since   time.Time `json:"since"`
-}
-
-func asksBeforeLand(rec record) bool {
-	return rec.ParentSession == "" && rec.GateFor == nil && rec.Run == nil && (rec.Card == nil || !rec.CardLand) && rec.Finish != finishMerge
-}
-
-func (q *landQueue) own(args landGateArgs) int {
-	return slices.IndexFunc(q.Entries, func(e queueEntry) bool {
-		return e.Session == args.Session && e.Source == args.Source && e.Mode != queueModeDirty
-	})
 }
 
 func (a *app) askBeforeLand(ctx context.Context, workspaceID string, args landGateArgs, res landGateResult) (landGateResult, error) {
@@ -65,17 +51,9 @@ func (a *app) askBeforeLand(ctx context.Context, workspaceID string, args landGa
 		v, decided = a.verdictOf(ctx, g.ID, args.Old, args.Tree)
 	}
 	yes := decided && v.Outcome == gateApproved && v.By == landgate.ByUser
-	q, err := a.mutateQueue(ctx, queueID(common, args.Into), nil, args.Session, func(q *landQueue) error {
-		i := q.own(args)
-		if i < 0 {
-			return errQueueUnknown
-		}
-		e := &q.Entries[i]
-		if yes = yes || e.UserYes; yes || e.State == queueAsks {
-			return nil
-		}
-		e.State, e.Ask = queueAsks, &queueAsk{Request: id.New(queueEntryPrefix), Source: e.Source, Detail: detail, Since: time.Now().UTC()}
-		return nil
+	q, err := a.mutateQueue(ctx, queueID(common, args.Into), nil, args.Session, func(q *landQueue) (err error) {
+		yes, err = q.ask(args, yes, queueAsk{Request: id.New(queueEntryPrefix), Detail: detail, Since: time.Now().UTC()})
+		return err
 	})
 	switch {
 	case errors.Is(err, errQueueUnknown):
@@ -88,7 +66,7 @@ func (a *app) askBeforeLand(ctx context.Context, workspaceID string, args landGa
 	if i := q.own(args); i >= 0 && q.Entries[i].State == queueAsks {
 		return landGateResult{State: queueStateGit, Text: queueAskedText}, nil
 	}
-	if turn := a.turnOf(&q, args); !turn.Head {
+	if turn := q.turn(args, a.entryTitles(q.Entries)); !turn.Head {
 		return landGateResult{State: queueStateGit, Text: turn.Text}, nil
 	}
 	return res, nil
@@ -105,34 +83,8 @@ func askCount(ctx context.Context, args landGateArgs) int {
 	return n
 }
 
-func askDetail(g *gateConfig, source string, n int) string {
-	parts := []string{queueStaged}
-	if source != "" {
-		parts = parts[:0]
-		if n > 0 {
-			parts = append(parts, counted(n, "commit"))
-		}
-	}
-	switch {
-	case g == nil:
-		parts = append(parts, queueAskNoGate)
-	case g.Test != "":
-		parts = append(parts, queueAskApproved, queueAskTests)
-	default:
-		parts = append(parts, queueAskApproved)
-	}
-	return strings.Join(parts, queueAskSep)
-}
-
 func (a *app) syncAsks(before, q landQueue) []*session {
-	want := map[string]queueAsk{}
-	for _, e := range q.Entries {
-		if e.State == queueAsks && e.Ask != nil && e.Session != "" {
-			ask := *e.Ask
-			ask.Queue, ask.Into = q.ID, q.Into
-			want[e.Session] = ask
-		}
-	}
+	want := q.asksWanted()
 	seen := map[string]bool{}
 	var synced []*session
 	for _, e := range slices.Concat(before.Entries, q.Entries) {
@@ -151,19 +103,11 @@ func (s *session) putQueueAsk(queue string, want map[string]queueAsk) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ask, ok := want[s.rec.ID]
-	i := slices.IndexFunc(s.rec.QueueAsks, func(qa queueAsk) bool { return qa.Queue == queue })
-	switch {
-	case i < 0 && !ok:
-		return false
-	case i >= 0 && ok && s.rec.QueueAsks[i] == ask:
-		return false
+	asks, changed := putAsk(s.rec.QueueAsks, queue, ask, ok)
+	if changed {
+		s.rec.QueueAsks = asks
 	}
-	asks := slices.DeleteFunc(slices.Clone(s.rec.QueueAsks), func(qa queueAsk) bool { return qa.Queue == queue })
-	if ok {
-		asks = append(asks, ask)
-	}
-	s.rec.QueueAsks = asks
-	return true
+	return changed
 }
 
 func (a *app) findQueueAsk(workspaceID, request string) (landQueue, queueEntry, bool) {
@@ -222,22 +166,12 @@ func (a *app) answerQueueAsk(ctx context.Context, workspaceID string, args landA
 		return fmt.Errorf("%w: %s", errLandAction, args.Action)
 	}
 	_, err := a.mutateQueue(ctx, q.ID, nil, "", func(q *landQueue) error {
-		i := q.entry(asked.ID)
-		if i < 0 || q.Entries[i].State != queueAsks || q.Entries[i].Ask == nil || q.Entries[i].Ask.Request != args.Request {
-			return errLandStale
-		}
-		if args.Action == landActionLeave {
-			q.Entries = slices.Delete(q.Entries, i, i+1)
-			return nil
-		}
-		e := &q.Entries[i]
-		e.UserYes, e.State, e.Ask = true, queueHead, nil
-		return nil
+		return q.answer(asked.ID, args.Request, args.Action == landActionMerge)
 	})
 	if err != nil {
 		return err
 	}
-	a.tellQueue([]queueTell{{session: asked.Session, text: fmt.Sprintf(format, cmp.Or(asked.Source, queueStaged+" change"), q.Into)}})
+	a.tellQueue([]queueTell{{session: asked.Session, text: fmt.Sprintf(format, landingName(asked), q.Into)}})
 	return nil
 }
 

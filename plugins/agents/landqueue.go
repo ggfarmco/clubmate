@@ -45,30 +45,12 @@ const (
 	queueLoopEvery = 30 * time.Second
 	queueStuckEnv  = "CLUBMATE_AGENTS_QUEUE_STUCK"
 	landQueueStuck = 15 * time.Minute
-	queueFilesMax  = 10
-	queueDoneMax   = 8
-	queueDoneAge   = 24 * time.Hour
 	queueUser      = "the user"
 
-	queuedFormat       = "queued: place %d of %d into %s; ahead: %s. End your turn; Clubmate prompts you when it is your turn."
-	queueAheadFormat   = "\"%s\" (%s)"
-	queueTurnFormat    = "[Clubmate landing queue] Your turn to land into %s. Its head is now %s. Call git_land again; rebase only if it reports a conflict."
-	queueIndexFormat   = "another session's change is staged in %s; wait for it to land, then stage yours"
-	queueDirtyFormat   = "[Clubmate landing queue] Your uncommitted edits in %s (%s) overlap the queued landing of \"%s\" (%s) into %s, which waits for them. Stage them and call git_land with mode index to land them first, or drop them."
 	queueRemovedFormat = "[Clubmate landing queue] The user removed the landing of %s into %s from the queue. Don't call git_land for it again unless the user asks."
-	queueGoneFormat    = "[Clubmate landing queue] The landing queue into %s was dropped because its target is gone; your landing is not queued any more."
 	queueLeftFormat    = "queued: your entry is no longer in the landing queue into %s, so nothing was committed. If the user removed it, don't call git_land again unless the user asks; else call git_land again to take a place."
-	queuePassedFormat  = "[Clubmate landing queue] The earlier session's places in the landing queue are yours now: %s. Clubmate prompts you when it is your turn; then call git_land. Keep the branch as it is until then, unless it has to be fixed or rebased."
-	queuePlaceFormat   = "%s (worktree %s) into %s, place %d of %d"
-	queuePlaceAsks     = ", waits for the user's yes"
-	queueStaged        = "staged"
-	queueEditsIn       = "edits in %s"
-	queueWhyHead       = "waits for uncommitted edits in %s"
-	queueWhyDirty      = "uncommitted edits in %s"
-	queueWhyStuck      = "silent for %s; no entry behind it is ready to pass it"
 
-	commandClockSlack   = 2 * time.Second
-	queueDirtyRanFormat = "[Clubmate landing queue] Uncommitted files in %s (%s) changed while your command ran, and they overlap the queued landing of \"%s\" (%s) into %s, which waits for them. If you changed them, stage them and call git_land with mode index to land them first, or drop them. If you did not, leave them and tell the user."
+	commandClockSlack = 2 * time.Second
 )
 
 var (
@@ -290,14 +272,6 @@ func (q *landQueue) clone() landQueue {
 	return c
 }
 
-func (q *landQueue) head() int {
-	return slices.IndexFunc(q.Entries, func(e queueEntry) bool { return e.Mode != queueModeDirty })
-}
-
-func (q *landQueue) entry(id string) int {
-	return slices.IndexFunc(q.Entries, func(e queueEntry) bool { return e.ID == id })
-}
-
 func (a *app) restoreQueues(ctx context.Context) error {
 	keys, err := a.host.StorageList(ctx, landQueueKey)
 	if err != nil {
@@ -313,16 +287,18 @@ func (a *app) restoreQueues(ctx context.Context) error {
 			logError("read landing queue "+key, err)
 			continue
 		}
-		q.Entries = slices.DeleteFunc(q.Entries, func(e queueEntry) bool {
+		landers := map[string]string{}
+		for _, e := range q.Entries {
 			if e.Mode == queueModeDirty {
-				return false
+				continue
 			}
 			lander := a.openLander(e.Session)
+			landers[e.Session] = lander
 			if lander != "" && lander != e.Session {
 				passed[e.Session] = lander
 			}
-			return lander == ""
-		})
+		}
+		q.keepOpen(landers)
 		q.pruneDone(now)
 		a.storeQueue(ctx, &q)
 		if !q.empty() {
@@ -354,10 +330,6 @@ func (a *app) openLander(session string) string {
 		return ""
 	}
 	return s.snapshot().ID
-}
-
-func (q *landQueue) pruneDone(now time.Time) {
-	q.Done = slices.DeleteFunc(q.Done, func(e queueEntry) bool { return now.Sub(e.DoneAt) > queueDoneAge })
 }
 
 func (q *landQueue) empty() bool {
@@ -398,9 +370,8 @@ func (l *landQueues) waiters(qid string) []string {
 }
 
 func (a *app) notifyLeft(waited []string, q landQueue, tells []queueTell) {
-	for _, id := range waited {
-		if slices.ContainsFunc(q.Entries, func(e queueEntry) bool { return e.Session == id }) ||
-			slices.ContainsFunc(tells, func(t queueTell) bool { return t.session == id }) || a.queues.waits(id) {
+	for _, id := range q.left(waited, tells) {
+		if a.queues.waits(id) {
 			continue
 		}
 		if s := a.session(id); s != nil {
@@ -474,20 +445,16 @@ func (a *app) joinQueue(ctx context.Context, workspaceID string, args landGateAr
 	fresh := &landQueue{ID: qid, Common: common, Into: args.Into}
 	q, err := a.mutateQueue(ctx, qid, fresh, args.Session, func(q *landQueue) error {
 		q.Target, q.Workspace, q.Repo = args.Target, workspaceID, cmp.Or(repo, q.Repo)
-		i, err := q.place(args, now)
+		var dir string
+		var dirs map[string]string
+		if args.Source == "" {
+			dir, dirs = gitrepo.Canonical(args.Worktree), indexDirs(q.Entries)
+		}
+		i, err := q.place(args, dir, dirs, id.New(queueEntryPrefix), now)
 		if err != nil {
 			return err
 		}
-		e := &q.Entries[i]
-		same := e.Old == args.Old && e.Tree == args.Tree
-		asks := same && e.State == queueAsks
-		e.UserYes = same && e.UserYes
-		e.Worktree, e.Old, e.OldTree, e.Tree, e.Files, e.CalledAt, e.Tip = args.Worktree, args.Old, oldTree, args.Tree, files, now, args.Old
-		e.SourceHead, e.Checked, e.Clean = args.Head, args.Old, true
-		e.State, e.Why, e.Passed = queueReady, "", false
-		if asks {
-			e.State = queueAsks
-		}
+		q.rejoin(i, args, oldTree, files, now)
 		return nil
 	})
 	if err != nil {
@@ -499,36 +466,17 @@ func (a *app) joinQueue(ctx context.Context, workspaceID string, args landGateAr
 	if args.Source != "" {
 		a.leaveOtherQueues(ctx, qid, common, args.Session, args.Source)
 	}
-	return a.turnOf(&q, args), nil
+	return q.turn(args, a.entryTitles(q.Entries)), nil
 }
 
-func (q *landQueue) place(args landGateArgs, now time.Time) (int, error) {
-	if args.Source == "" {
-		own := gitrepo.Canonical(args.Worktree)
-		if slices.ContainsFunc(q.Entries, func(e queueEntry) bool {
-			return e.Mode == queueModeIndex && e.Session != args.Session && gitrepo.Canonical(e.Worktree) == own
-		}) {
-			return 0, queueRefused{text: fmt.Sprintf(queueIndexFormat, args.Worktree)}
+func indexDirs(entries []queueEntry) map[string]string {
+	dirs := map[string]string{}
+	for _, e := range entries {
+		if e.Mode == queueModeIndex {
+			dirs[e.ID] = gitrepo.Canonical(e.Worktree)
 		}
 	}
-	if i := slices.IndexFunc(q.Entries, func(e queueEntry) bool { return e.Session == args.Session && e.Source == args.Source }); i >= 0 {
-		if args.Source == "" {
-			q.Entries[i].Mode = queueModeIndex
-		}
-		return i, nil
-	}
-	e := queueEntry{ID: id.New(queueEntryPrefix), Session: args.Session, Source: args.Source, Mode: queueModeBranch, Since: now}
-	if args.Source != "" {
-		q.Entries = append(q.Entries, e)
-		return len(q.Entries) - 1, nil
-	}
-	e.Mode = queueModeIndex
-	at := slices.IndexFunc(q.Entries, func(e queueEntry) bool { return e.Mode == queueModeBranch })
-	if at < 0 {
-		at = len(q.Entries)
-	}
-	q.Entries = slices.Insert(q.Entries, at, e)
-	return at, nil
+	return dirs
 }
 
 func (a *app) leaveOtherQueues(ctx context.Context, joined, common, session, source string) {
@@ -544,157 +492,104 @@ func (a *app) leaveOtherQueues(ctx context.Context, joined, common, session, sou
 	}
 }
 
-func (a *app) turnOf(q *landQueue, args landGateArgs) queueTurn {
-	i := slices.IndexFunc(q.Entries, func(e queueEntry) bool {
-		return e.Session == args.Session && e.Source == args.Source && e.Mode != queueModeDirty
-	})
-	if i < 0 {
-		return queueTurn{}
+func (a *app) entryTitles(entries []queueEntry) []string {
+	titles := make([]string, len(entries))
+	for i, e := range entries {
+		titles[i] = queueUser
+		if e.Session != "" {
+			titles[i] = cmp.Or(texts.FirstLine(a.titleOf(e.Session)), e.Session)
+		}
 	}
-	if s := q.Entries[i].State; s == queueHead || s == queueAsks {
-		return queueTurn{Head: true}
-	}
-	var ahead []string
-	for _, e := range q.Entries[:i] {
-		ahead = append(ahead, fmt.Sprintf(queueAheadFormat, a.entryTitle(e), entryWhat(e)))
-	}
-	return queueTurn{Text: fmt.Sprintf(queuedFormat, i+1, len(q.Entries), q.Into, strings.Join(ahead, ", "))}
-}
-
-func (a *app) entryTitle(e queueEntry) string {
-	if e.Session == "" {
-		return queueUser
-	}
-	return cmp.Or(texts.FirstLine(a.titleOf(e.Session)), e.Session)
-}
-
-func entryWhat(e queueEntry) string {
-	switch e.Mode {
-	case queueModeIndex:
-		return queueStaged
-	case queueModeDirty:
-		return fmt.Sprintf(queueEditsIn, strings.Join(e.Files, ", "))
-	}
-	return e.Source
+	return titles
 }
 
 func (a *app) settle(ctx context.Context, q *landQueue, now time.Time, caller string) []queueTell {
-	tip, err := revParseIn(ctx, q.Target, headsPrefix+q.Into)
-	if err != nil {
-		if _, serr := os.Stat(q.Target); !errors.Is(serr, os.ErrNotExist) && !refMissing(ctx, err) {
-			return nil
-		}
-		var tells []queueTell
-		told := map[string]bool{}
-		for _, e := range q.Entries {
-			if e.Session != "" && e.Mode != queueModeDirty && !told[e.Session] {
-				told[e.Session] = true
-				tells = append(tells, queueTell{session: e.Session, text: fmt.Sprintf(queueGoneFormat, q.Into)})
-			}
-		}
-		q.Entries, q.Done = nil, nil
-		return tells
+	tip, state := readTip(ctx, q)
+	switch state {
+	case readFailed:
+		return nil
+	case readMissing:
+		return q.dropAll()
 	}
 	if tip != q.Tip {
-		q.landedTo(ctx, tip, now)
+		if tree, parent, ok := readLanding(ctx, q.Target, tip); ok {
+			q.landed(tree, parent, now)
+		}
 		q.Tip = tip
 	}
-	q.refresh(ctx)
-	tells := a.dirty(ctx, q)
-	h := q.head()
-	for i := range q.Entries {
-		e := &q.Entries[i]
-		if i == h || e.Mode == queueModeDirty {
-			continue
-		}
-		e.Turn, e.Why = false, ""
-		e.State = queueWaiting
-		if !e.Passed && (e.Mode == queueModeIndex || e.Clean) {
-			e.State = queueReady
-		}
+	if tipTree, err := gitrepo.TreeOf(ctx, q.Target, q.Tip); err == nil {
+		q.refreshed(tipTree, readEntries(ctx, q))
 	}
-	if h < 0 {
-		return tells
+	var tells []queueTell
+	if changed, ok := dirtyFiles(ctx, q.Target); ok {
+		tells = a.blockOnDirty(q, changed, now)
 	}
-	e := &q.Entries[h]
-	if e.State == queueBlocked || e.State == queueAsks && e.Turn && e.Tip == tip {
-		return tells
-	}
-	e.State, e.Why = queueHead, ""
-	if e.Turn && e.Tip == tip {
-		return tells
-	}
-	e.Turn, e.Tip = true, tip
-	if e.HeadAt.IsZero() {
-		e.HeadAt = now
-	}
-	if e.Session != caller && e.Session != "" {
-		e.PromptedAt = now
-		tells = append(tells, queueTell{session: e.Session, text: fmt.Sprintf(queueTurnFormat, q.Into, tip)})
-	}
-	return tells
+	return append(tells, q.giveTurn(caller, now)...)
 }
 
-func (q *landQueue) landedTo(ctx context.Context, tip string, now time.Time) {
-	out, err := gitrepo.Run(ctx, q.Target, "rev-parse", tip+"^{tree}", tip+"^")
+func readTip(ctx context.Context, q *landQueue) (string, readState) {
+	tip, err := revParseIn(ctx, q.Target, headsPrefix+q.Into)
+	if err == nil {
+		return tip, readOK
+	}
+	if _, serr := os.Stat(q.Target); errors.Is(serr, os.ErrNotExist) || refMissing(ctx, err) {
+		return "", readMissing
+	}
+	return "", readFailed
+}
+
+func readLanding(ctx context.Context, target, tip string) (tree, parent string, ok bool) {
+	out, err := gitrepo.Run(ctx, target, "rev-parse", tip+"^{tree}", tip+"^")
 	lines := strings.Fields(string(out))
 	if err != nil || len(lines) != 2 {
-		return
+		return "", "", false
 	}
-	tree, parent := lines[0], lines[1]
-	for i := 0; i < len(q.Entries); {
-		e := q.Entries[i]
-		if e.Mode == queueModeDirty || e.Tree != tree || e.Old != parent {
-			i++
-			continue
-		}
-		e.DoneAt = now
-		q.Done = append(q.Done, e)
-		if len(q.Done) > queueDoneMax {
-			q.Done = q.Done[len(q.Done)-queueDoneMax:]
-		}
-		q.Entries = slices.Delete(q.Entries, i, i+1)
-	}
+	return lines[0], lines[1], true
 }
 
-func (q *landQueue) refresh(ctx context.Context) {
-	tipTree, err := gitrepo.TreeOf(ctx, q.Target, q.Tip)
-	if err != nil {
-		return
-	}
-	for i := 0; i < len(q.Entries); {
-		e := &q.Entries[i]
-		if e.Mode == queueModeIndex && nothingStaged(ctx, cmp.Or(e.Worktree, q.Target), q.Tip) {
-			q.Entries = slices.Delete(q.Entries, i, i+1)
-			continue
-		}
-		if e.Mode != queueModeBranch {
-			i++
-			continue
-		}
-		head, err := revParseIn(ctx, q.Target, headsPrefix+e.Source)
-		if err != nil {
-			if refMissing(ctx, err) {
-				q.Entries = slices.Delete(q.Entries, i, i+1)
-				continue
+func readEntries(ctx context.Context, q *landQueue) []entryRead {
+	reads := make([]entryRead, len(q.Entries))
+	for i, e := range q.Entries {
+		switch e.Mode {
+		case queueModeIndex:
+			if nothingStaged(ctx, cmp.Or(e.Worktree, q.Target), q.Tip) {
+				reads[i].state = readMissing
 			}
-			i++
-			continue
+		case queueModeBranch:
+			reads[i] = readBranch(ctx, q, e)
 		}
-		if head == e.SourceHead && e.Checked == q.Tip {
-			i++
-			continue
-		}
-		e.SourceHead, e.Checked = head, q.Tip
-		out, err := gitrepo.Run(ctx, q.Target, "merge-tree", "--write-tree", "--name-only", "--no-messages", q.Tip, head)
-		tree, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
-		if err == nil && tree == tipTree {
-			q.Entries = slices.Delete(q.Entries, i, i+1)
-			continue
-		}
-		e.Clean = err == nil
-		i++
 	}
+	return reads
+}
+
+func readBranch(ctx context.Context, q *landQueue, e queueEntry) entryRead {
+	head, err := revParseIn(ctx, q.Target, headsPrefix+e.Source)
+	switch {
+	case err != nil && refMissing(ctx, err):
+		return entryRead{state: readMissing}
+	case err != nil:
+		return entryRead{state: readFailed}
+	case !e.checkDue(head, q.Tip):
+		return entryRead{head: head}
+	}
+	out, err := gitrepo.Run(ctx, q.Target, "merge-tree", "--write-tree", "--name-only", "--no-messages", q.Tip, head)
+	tree, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	return entryRead{head: head, tree: tree, clean: err == nil}
+}
+
+func (a *app) blockOnDirty(q *landQueue, changed []string, now time.Time) []queueTell {
+	overlap := q.overlap(changed)
+	owners, ran := a.dirtyOwners(q.Target, overlap)
+	groups := groupDirty(overlap, owners, ran)
+	for i := range groups {
+		groups[i].id = id.New(queueEntryPrefix)
+	}
+	title := ""
+	if len(groups) > 0 {
+		h := q.head()
+		title = a.entryTitles(q.Entries[h : h+1])[0]
+	}
+	return q.blockHead(groups, title, now)
 }
 
 func nothingStaged(ctx context.Context, worktree, tip string) bool {
@@ -705,78 +600,6 @@ func nothingStaged(ctx context.Context, worktree, tip string) bool {
 func refMissing(ctx context.Context, err error) bool {
 	ee, ok := errors.AsType[*exec.ExitError](err)
 	return ok && ee.ExitCode() == 1 && ctx.Err() == nil
-}
-
-func (a *app) dirty(ctx context.Context, q *landQueue) []queueTell {
-	changed, ok := dirtyFiles(ctx, q.Target)
-	if !ok {
-		return nil
-	}
-	var old []queueEntry
-	rest := slices.DeleteFunc(slices.Clone(q.Entries), func(e queueEntry) bool {
-		if e.Mode == queueModeDirty {
-			old = append(old, e)
-			return true
-		}
-		return false
-	})
-	if len(rest) == 0 {
-		q.Entries = rest
-		return nil
-	}
-	head := &rest[0]
-	staged := map[string]bool{}
-	for _, e := range rest {
-		if e.Mode == queueModeIndex {
-			for _, f := range e.Files {
-				staged[f] = true
-			}
-		}
-	}
-	var overlap []string
-	for _, f := range changed {
-		if !staged[f] && slices.Contains(head.Files, f) {
-			overlap = append(overlap, f)
-		}
-	}
-	ownerOf, ran := a.dirtyOwners(q.Target, overlap)
-	byOwner := map[string][]string{}
-	var owners []string
-	for _, f := range overlap {
-		owner := ownerOf[f]
-		if _, ok := byOwner[owner]; !ok {
-			owners = append(owners, owner)
-		}
-		byOwner[owner] = append(byOwner[owner], f)
-	}
-	var dirty []queueEntry
-	var tells []queueTell
-	var all []string
-	for _, owner := range owners {
-		files := byOwner[owner]
-		all = append(all, files...)
-		e := queueEntry{ID: id.New(queueEntryPrefix), Session: owner, Mode: queueModeDirty, Since: time.Now().UTC()}
-		if i := slices.IndexFunc(old, func(o queueEntry) bool { return o.Session == owner }); i >= 0 {
-			e = old[i]
-		}
-		e.Files, e.State, e.Why = files, queueBlocked, fmt.Sprintf(queueWhyDirty, strings.Join(files, ", "))
-		if owner != "" && !e.Told {
-			e.Told = true
-			format := queueDirtyFormat
-			if slices.ContainsFunc(files, func(f string) bool { return ran[f] }) {
-				format = queueDirtyRanFormat
-			}
-			tells = append(tells, queueTell{session: owner, text: fmt.Sprintf(format, q.Target, strings.Join(files, ", "), a.entryTitle(*head), entryWhat(*head), q.Into)})
-		}
-		dirty = append(dirty, e)
-	}
-	if len(dirty) > 0 {
-		head.State, head.Why, head.Turn = queueBlocked, fmt.Sprintf(queueWhyHead, strings.Join(all, ", ")), false
-	} else if head.State == queueBlocked {
-		head.State = queueHead
-	}
-	q.Entries = append(dirty, rest...)
-	return tells
 }
 
 func dirtyFiles(ctx context.Context, worktree string) ([]string, bool) {
@@ -981,36 +804,38 @@ func (a *app) advanceQueue(ctx context.Context, common, into string) {
 }
 
 func (a *app) passStuck(ctx context.Context, q *landQueue, now time.Time) []queueTell {
-	h := q.head()
-	if h < 0 || q.Entries[h].State != queueHead && q.Entries[h].State != queueAsks || !q.Entries[h].Turn {
+	h, ok := q.passable()
+	if !ok {
 		return nil
 	}
-	asks := q.Entries[h].State == queueAsks
-	if !asks && a.headActive(q, q.Entries[h]) {
-		a.queues.mu.Lock()
-		if a.queues.active == nil {
-			a.queues.active = map[string]time.Time{}
+	if e := q.Entries[h]; e.State == queueHead {
+		if a.headActive(q, e) {
+			a.queues.markActive(e.ID, now)
+			return nil
 		}
-		a.queues.active[q.Entries[h].ID] = now
-		a.queues.mu.Unlock()
+		if !e.silent(a.queues.activeAt(e.ID), now, queueStuck) {
+			return nil
+		}
+	}
+	if !q.pass(h) {
 		return nil
 	}
-	if !asks && !a.headStuck(q, q.Entries[h], now) {
-		return nil
-	}
-	j := slices.IndexFunc(q.Entries[h+1:], func(e queueEntry) bool { return e.State == queueReady })
-	if j < 0 {
-		return nil
-	}
-	j += h + 1
-	passed := q.Entries[h]
-	passed.Skips++
-	passed.Passed, passed.Turn, passed.State = true, false, queueWaiting
-	next := q.Entries[j]
-	q.Entries = slices.Delete(q.Entries, j, j+1)
-	q.Entries[h] = next
-	q.Entries = slices.Insert(q.Entries, h+1, passed)
 	return a.settle(ctx, q, now, "")
+}
+
+func (l *landQueues) markActive(id string, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.active == nil {
+		l.active = map[string]time.Time{}
+	}
+	l.active[id] = now
+}
+
+func (l *landQueues) activeAt(id string) time.Time {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.active[id]
 }
 
 func (a *app) headActive(q *landQueue, e queueEntry) bool {
@@ -1028,21 +853,6 @@ func (a *app) headActive(q *landQueue, e queueEntry) bool {
 	}
 	_, reviewing := a.reviewing(rec.ID, st)
 	return reviewing || a.checking(st) || a.gateRunOpen(st.Run)
-}
-
-func (a *app) headStuck(q *landQueue, e queueEntry, now time.Time) bool {
-	if e.State != queueHead || !e.Turn || a.headActive(q, e) {
-		return false
-	}
-	a.queues.mu.Lock()
-	last := a.queues.active[e.ID]
-	a.queues.mu.Unlock()
-	for _, t := range []time.Time{e.HeadAt, e.PromptedAt, e.CalledAt} {
-		if t.After(last) {
-			last = t
-		}
-	}
-	return now.Sub(last) >= queueStuck
 }
 
 func (a *app) landQueueLoop(every time.Duration) {
@@ -1096,45 +906,6 @@ func (a *app) leaveQueues(ctx context.Context, session, heir string) {
 		})
 		logError("leave landing queue", err)
 	}
-}
-
-func (e queueEntry) landsFor(session string) bool {
-	return e.Session == session && e.Mode != queueModeDirty
-}
-
-func (q *landQueue) leave(session, heir string) {
-	if heir == "" {
-		q.Entries = slices.DeleteFunc(q.Entries, func(e queueEntry) bool { return e.landsFor(session) })
-		return
-	}
-	for i := range q.Entries {
-		e := &q.Entries[i]
-		if !e.landsFor(session) {
-			continue
-		}
-		e.Session, e.Turn = heir, e.Turn && e.State == queueAsks
-		e.Ahead, e.AheadOn, e.AheadBase, e.AheadHead, e.AheadOld, e.AheadTree = false, "", "", "", "", ""
-	}
-}
-
-func passedText(queues []landQueue, session string) string {
-	var places []string
-	for _, q := range queues {
-		for i, e := range q.Entries {
-			if !e.landsFor(session) {
-				continue
-			}
-			place := fmt.Sprintf(queuePlaceFormat, entryWhat(e), e.Worktree, q.Into, i+1, len(q.Entries))
-			if e.State == queueAsks {
-				place += queuePlaceAsks
-			}
-			places = append(places, place)
-		}
-	}
-	if len(places) == 0 {
-		return ""
-	}
-	return fmt.Sprintf(queuePassedFormat, strings.Join(places, "; "))
 }
 
 func (l *landQueues) timesOf(args landGateArgs) (since, head time.Time) {
@@ -1199,10 +970,6 @@ func (a *app) childWaits(parent string) bool {
 	})
 }
 
-func entryWaits(e queueEntry) bool {
-	return e.Mode != queueModeDirty && (e.State == queueWaiting || e.State == queueReady || e.State == queueBlocked)
-}
-
 func (l *landQueues) has(session string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -1228,88 +995,27 @@ func (a *app) queueInWorkspace(q landQueue, workspaceID string) bool {
 	})
 }
 
-func (a *app) queueRowOf(q landQueue, now time.Time) queueRow {
-	row := queueRow{ID: q.ID, Repo: q.Repo, Into: q.Into, Entries: []queueEntryRow{}}
-	h := q.head()
-	steps := map[string]string{}
+func (a *app) rowFacts(q landQueue) []entryFacts {
+	facts := make([]entryFacts, len(q.Entries))
+	titles := a.entryTitles(q.Entries)
 	for i, e := range q.Entries {
-		step := a.headStep(q, e)
-		steps[e.ID] = step
-		r := queueEntryRow{ID: e.ID, Session: e.Session, Title: a.entryTitle(e), Source: e.Source, Mode: e.Mode, State: e.State, Place: i + 1, Why: cmp.Or(e.Why, entryWhy(e, step)), Skips: e.Skips, Overlaps: []string{}}
-		if e.Session == "" {
-			r.Title = queueUserEdits
-		}
-		r.Marks = a.entryMarks(q, e)
-		r.Files = slices.Clone(e.Files)
-		if len(r.Files) > queueFilesMax {
-			r.Files, r.More = r.Files[:queueFilesMax], len(r.Files)-queueFilesMax
-		}
-		if r.Files == nil {
-			r.Files = []string{}
-		}
-		for _, o := range q.Entries {
-			if o.ID != e.ID && slices.ContainsFunc(o.Files, func(f string) bool { return slices.Contains(e.Files, f) }) {
-				r.Overlaps = append(r.Overlaps, o.ID)
-			}
-		}
-		switch {
-		case e.State == queueAsks:
-			r.NeedsYou = true
-		case e.Mode == queueModeDirty:
-			r.NeedsYou = e.Session == ""
-		case i == h && len(q.Entries) > h+1 && a.headStuck(&q, e, now) && !slices.ContainsFunc(q.Entries[h+1:], func(o queueEntry) bool { return o.State == queueReady }):
-			r.NeedsYou, r.Why = true, fmt.Sprintf(queueWhyStuck, queueStuck)
-		}
-		row.NeedsYou = row.NeedsYou || r.NeedsYou
-		row.Entries = append(row.Entries, r)
-	}
-	dressQueue(&row, steps)
-	return row
-}
-
-func (q *landQueue) userEntry(id string) (int, error) {
-	i := q.entry(id)
-	switch {
-	case i < 0:
-		return 0, errQueueUnknown
-	case q.Entries[i].Mode == queueModeDirty:
-		return 0, errQueueDirty
-	}
-	return i, nil
-}
-
-func (q *landQueue) ordered() error {
-	branch := false
-	for _, e := range q.Entries {
-		if e.Mode == queueModeBranch {
-			branch = true
-		} else if branch {
-			return errQueueOrder
+		facts[i] = entryFacts{title: titles[i], step: a.headStep(q, e), marks: a.entryMarks(q, e)}
+		if q.mayStick(i) {
+			facts[i].active, facts[i].last = a.headActive(&q, e), a.queues.activeAt(e.ID)
 		}
 	}
-	return nil
+	return facts
 }
 
 func (a *app) landQueueMoveCommand(ctx context.Context, cmd pluginsdk.CommandRun, args queueEntryArgs) (any, error) {
 	if !a.userWord(cmd) {
 		return nil, errUserOnly
 	}
-	return nil, a.moveEntry(ctx, args)
+	return nil, a.reorderQueue(ctx, args, (*landQueue).move)
 }
 
-func (a *app) moveEntry(ctx context.Context, args queueEntryArgs) error {
-	_, err := a.mutateQueue(ctx, args.Queue, nil, "", func(q *landQueue) error {
-		i, err := q.userEntry(args.Entry)
-		if err != nil {
-			return err
-		}
-		if args.To < 1 || args.To > len(q.Entries) {
-			return errQueuePlace
-		}
-		e := q.Entries[i]
-		q.Entries = slices.Insert(slices.Delete(q.Entries, i, i+1), args.To-1, e)
-		return q.ordered()
-	})
+func (a *app) reorderQueue(ctx context.Context, args queueEntryArgs, change func(*landQueue, queueEntryArgs) error) error {
+	_, err := a.mutateQueue(ctx, args.Queue, nil, "", func(q *landQueue) error { return change(q, args) })
 	return err
 }
 
@@ -1317,22 +1023,7 @@ func (a *app) landQueueSkipCommand(ctx context.Context, cmd pluginsdk.CommandRun
 	if !a.userWord(cmd) {
 		return nil, errUserOnly
 	}
-	return nil, a.skipEntry(ctx, args)
-}
-
-func (a *app) skipEntry(ctx context.Context, args queueEntryArgs) error {
-	_, err := a.mutateQueue(ctx, args.Queue, nil, "", func(q *landQueue) error {
-		i, err := q.userEntry(args.Entry)
-		if err != nil || i == len(q.Entries)-1 {
-			return err
-		}
-		e := q.Entries[i]
-		e.Skips++
-		e.Turn = false
-		q.Entries = slices.Insert(slices.Delete(q.Entries, i, i+1), i+1, e)
-		return q.ordered()
-	})
-	return err
+	return nil, a.reorderQueue(ctx, args, (*landQueue).skip)
 }
 
 func (a *app) landQueueRemoveCommand(ctx context.Context, cmd pluginsdk.CommandRun, args queueEntryArgs) (any, error) {
@@ -1344,17 +1035,12 @@ func (a *app) landQueueRemoveCommand(ctx context.Context, cmd pluginsdk.CommandR
 
 func (a *app) removeEntry(ctx context.Context, args queueEntryArgs) error {
 	var gone queueEntry
-	q, err := a.mutateQueue(ctx, args.Queue, nil, "", func(q *landQueue) error {
-		i, err := q.userEntry(args.Entry)
-		if err != nil {
-			return err
-		}
-		gone = q.Entries[i]
-		q.Entries = slices.Delete(q.Entries, i, i+1)
-		return nil
+	q, err := a.mutateQueue(ctx, args.Queue, nil, "", func(q *landQueue) (err error) {
+		gone, err = q.remove(args.Entry)
+		return err
 	})
 	if err == nil && gone.Session != "" {
-		a.tellQueue([]queueTell{{session: gone.Session, text: fmt.Sprintf(queueRemovedFormat, cmp.Or(gone.Source, queueStaged+" change"), q.Into)}})
+		a.tellQueue([]queueTell{{session: gone.Session, text: fmt.Sprintf(queueRemovedFormat, landingName(gone), q.Into)}})
 	}
 	return err
 }

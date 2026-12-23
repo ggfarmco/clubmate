@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,20 +15,14 @@ import (
 
 const (
 	landLinePrefix  = "lq:"
-	queueGlyph      = "arrow.down.to.line"
 	queueBranchIcon = "arrow.triangle.branch"
-	queueTitle      = "%s → %s"
-	queueInLine     = "%d in line"
 	queueTrainWord  = "merge train"
-	queueNeedYou    = "%d %s you"
-	queueLineText   = "%s of %d in line · %s"
 	queueShares     = "Shares %s with %s"
 	queueAlso       = "Also changes"
 	queueOwnedLine  = "%s · %s → %s"
 	gatesMoreID     = "gate-more"
 	gatesMore       = "%d more %s · nothing in line"
 	gatesIdle       = "%s · nothing in line"
-	queueUserEdits  = "Edits by the user"
 	queueRemoveAsk  = "Remove this landing from the line? The session and its branch stay."
 	markCarried     = "carried"
 	markKept        = "Review kept"
@@ -37,35 +30,6 @@ const (
 	markAhead       = "ahead"
 	markAheadLabel  = "Reviewed ahead"
 	markAheadHelp   = "Reviewed ahead on the tree %s holds after the landing before it lands"
-
-	headReviewing  = "reviewing"
-	headTesting    = "testing"
-	headCommitting = "committing"
-	headFailed     = "failed"
-
-	wordReviewing = "reviewing"
-	wordTesting   = "testing"
-	wordLanding   = "landing"
-	wordInBlock   = "blocked"
-	wordReady     = "ready"
-
-	glyphRunning = "play.circle"
-	glyphFailed  = "xmark.circle"
-	glyphAsking  = "exclamationmark.circle"
-	glyphBlocked = "minus.circle"
-	glyphReady   = "circle.inset.filled"
-	glyphWaits   = "circle"
-
-	whyReviewing  = "review runs on the branch as it is now"
-	whyTesting    = "tests run before it commits"
-	whyCommitting = "every action is off until it is in"
-	whyTurn       = "its turn: it calls git_land"
-	whyFailed     = "its review or tests failed; the agent fixes it"
-	whyAsking     = "waits for your yes"
-	whyReady      = "waits for the head to land"
-	whyPassed     = "passed once; waits until it calls git_land again"
-	whyConflicts  = "conflicts with the tip; rebase before its turn"
-	whyWaits      = "waits for its turn"
 
 	queueActUp     = "up"
 	queueActDown   = "down"
@@ -110,83 +74,14 @@ type queueFileGroup struct {
 	Files  []string `json:"files"`
 }
 
-func entryLook(state, step string, needs bool) (string, string, string) {
-	switch state {
-	case queueHead:
-		switch step {
-		case headReviewing:
-			return wordReviewing, glyphRunning, toneAccent
-		case headTesting:
-			return wordTesting, glyphRunning, toneAccent
-		case headFailed:
-			return wordFailed, glyphFailed, toneDanger
-		}
-		return wordLanding, glyphRunning, toneAccent
-	case queueAsks:
-		return wordAsking, glyphAsking, toneWarning
-	case queueBlocked:
-		if needs {
-			return wordInBlock, glyphBlocked, toneWarning
-		}
-		return wordInBlock, glyphBlocked, ""
-	case queueReady:
-		return wordReady, glyphReady, ""
-	}
-	return wordWaits, glyphWaits, ""
-}
-
-func entryWhy(e queueEntry, step string) string {
-	switch e.State {
-	case queueHead:
-		switch step {
-		case headReviewing:
-			return whyReviewing
-		case headTesting:
-			return whyTesting
-		case headCommitting:
-			return whyCommitting
-		case headFailed:
-			return whyFailed
-		}
-		return whyTurn
-	case queueAsks:
-		return whyAsking
-	case queueReady:
-		return whyReady
-	case queueWaiting:
-		switch {
-		case e.Passed:
-			return whyPassed
-		case !e.Clean && e.Mode == queueModeBranch:
-			return whyConflicts
-		}
-		return whyWaits
-	}
-	return ""
-}
-
 func (a *app) headStep(q landQueue, e queueEntry) string {
 	s := a.session(e.Session)
 	if s == nil || e.State != queueHead {
 		return ""
 	}
 	st := s.landReview(q.Into, e.Source)
-	if _, ok := a.reviewing(e.Session, st); ok {
-		return headReviewing
-	}
-	if a.checking(st) {
-		return headTesting
-	}
-	if st.Tree == "" || st.Tree != e.Tree {
-		return ""
-	}
-	switch st.Last {
-	case gateApproved:
-		return headCommitting
-	case gateChanges:
-		return headFailed
-	}
-	return ""
+	_, reviewing := a.reviewing(e.Session, st)
+	return stepOf(e, st, reviewing, !reviewing && a.checking(st))
 }
 
 func (a *app) entryMarks(q landQueue, e queueEntry) []queueMark {
@@ -202,46 +97,6 @@ func (a *app) entryMarks(q landQueue, e queueEntry) []queueMark {
 		return []queueMark{}
 	}
 	return []queueMark{{ID: markCarried, Label: markKept, Help: fmt.Sprintf(markKeptHelp, q.Into)}}
-}
-
-func ordinal(n int) string {
-	suffix := "th"
-	switch n % 10 {
-	case 1:
-		suffix = "st"
-	case 2:
-		suffix = "nd"
-	case 3:
-		suffix = "rd"
-	}
-	if n%100 >= 11 && n%100 <= 13 {
-		suffix = "th"
-	}
-	return strconv.Itoa(n) + suffix
-}
-
-func dressQueue(row *queueRow, steps map[string]string) {
-	n := len(row.Entries)
-	needs := 0
-	for i := range row.Entries {
-		e := &row.Entries[i]
-		e.Word, e.Glyph, e.Tone = entryLook(e.State, steps[e.ID], e.NeedsYou)
-		e.Line = fmt.Sprintf(queueLineText, ordinal(e.Place), n, e.Word)
-		e.Actions = entryActions(row.Entries, i, steps)
-		e.FileGroups = fileGroups(row.Entries, i)
-		if e.Marks == nil {
-			e.Marks = []queueMark{}
-		}
-		if e.NeedsYou {
-			needs++
-		}
-	}
-	row.Title = fmt.Sprintf(queueTitle, cmp.Or(filepath.Base(row.Repo), row.Repo), row.Into)
-	row.Glyph = queueGlyph
-	row.Detail = fmt.Sprintf(queueInLine, row.inLine())
-	if needs > 0 {
-		row.Detail, row.DetailTone = fmt.Sprintf(queueNeedYou, needs, plural(needs, "needs", "need")), toneWarning
-	}
 }
 
 func entryActions(entries []queueEntryRow, i int, steps map[string]string) []queueAction {
@@ -290,7 +145,7 @@ func fileGroups(entries []queueEntryRow, i int) []queueFileGroup {
 	return out
 }
 
-func (a *app) queueOwner(q landQueue, recs []*record) string {
+func queueOwner(q landQueue, recs []*record) string {
 	if q.Target == "" || q.Target == q.Repo {
 		return ""
 	}
@@ -320,8 +175,8 @@ func (a *app) queueTrees(workspaceID string, recs []*record) []queueRow {
 		if !a.queueInWorkspace(q, workspaceID) {
 			continue
 		}
-		row := a.queueRowOf(q, time.Now().UTC())
-		row.Owner = a.queueOwner(q, recs)
+		row := queueRowOf(q, a.rowFacts(q), queueStuck, time.Now().UTC())
+		row.Owner = queueOwner(q, recs)
 		withSessionState(&row, byID)
 		out = append(out, row)
 	}
@@ -352,7 +207,7 @@ type queueOwned struct {
 }
 
 func (a *app) queueOwners(workspaceID string, recs []record) map[string]*queueOwned {
-	return a.ownersOf(a.queuesIn(workspaceID), recordRefs(recs))
+	return ownersOf(a.queuesIn(workspaceID), recordRefs(recs))
 }
 
 func (a *app) sessionQueueOwner(workspaceID, id string) *queueOwned {
@@ -360,7 +215,7 @@ func (a *app) sessionQueueOwner(workspaceID, id string) *queueOwned {
 	if len(queues) == 0 {
 		return nil
 	}
-	return a.ownersOf(queues, recordRefs(a.roster.records(a, workspaceID, nil)))[id]
+	return ownersOf(queues, recordRefs(a.roster.records(a, workspaceID, nil)))[id]
 }
 
 func (a *app) queuesIn(workspaceID string) []landQueue {
@@ -373,10 +228,10 @@ func (a *app) queuesIn(workspaceID string) []landQueue {
 	return queues
 }
 
-func (a *app) ownersOf(queues []landQueue, recs []*record) map[string]*queueOwned {
+func ownersOf(queues []landQueue, recs []*record) map[string]*queueOwned {
 	owners := map[string]string{}
 	for _, q := range queues {
-		owners[q.ID] = a.queueOwner(q, recs)
+		owners[q.ID] = queueOwner(q, recs)
 	}
 	return queueOwners(queues, owners, recs)
 }
@@ -468,7 +323,7 @@ func (a *app) queueEntryRow(qid, eid string) (landQueue, queueEntryRow, bool) {
 		if q.ID != qid {
 			continue
 		}
-		row := a.queueRowOf(q, time.Now().UTC())
+		row := queueRowOf(q, a.rowFacts(q), queueStuck, time.Now().UTC())
 		i := slices.IndexFunc(row.Entries, func(e queueEntryRow) bool { return e.ID == eid })
 		if i < 0 {
 			return q, queueEntryRow{}, false
@@ -566,9 +421,9 @@ func (a *app) queueAct(ctx context.Context, ev pluginsdk.UIEvent) error {
 	args := queueEntryArgs{Queue: qid, Entry: e.ID, To: act.To}
 	switch ev.Action {
 	case actQueueUp, actQueueDown:
-		return a.moveEntry(ctx, args)
+		return a.reorderQueue(ctx, args, (*landQueue).move)
 	case actQueueSkip:
-		return a.skipEntry(ctx, args)
+		return a.reorderQueue(ctx, args, (*landQueue).skip)
 	case actQueueRemove:
 		return a.removeEntry(ctx, args)
 	}
