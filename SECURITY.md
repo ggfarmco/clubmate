@@ -31,7 +31,7 @@ Still open: the session id in `caller` is what the request says, so an agent can
 
 - Only commands marked `agent: true` in their plugin's manifest, listed by `clubmate command list --agent` ([Agents § What agents can do](docs/agents.md#what-agents-can-do)). Hidden helpers and user-only commands are out of reach.
 - A prompt an agent sends to another session is marked as not coming from you, so it never counts as your approval.
-- Some actions stay yours: answering connect and land requests, mode and config, AFK and finish defaults, open items, graph approval and trust, pairing, companion access and the Mac's name and colours on the phone. They refuse any agent session as caller, and the core refuses them on a session connection (see above).
+- Some actions stay yours: answering connect and land requests, mode and config, AFK and finish defaults, open items, the cards and permissions of messages across workspaces, graph approval and trust, pairing, companion access and the Mac's name and colours on the phone. They refuse any agent session as caller, and the core refuses them on a session connection (see above).
 
 ### Destructive commands ask you
 
@@ -40,6 +40,8 @@ A command marked `destructive` shows an alert in the app before it runs: closing
 ### Workspace scope
 
 An agent acts only in its own workspace. `clubmate mcp` refuses a `workspace` argument other than `$CLUBMATE_WORKSPACE_ID`, and the core refuses an agent's `session.read`, `session.send` and `session.kill` on another workspace's session ([Agents § MCP](docs/agents.md#mcp-claude-code-and-other-mcp-clients)). Some lists (`session.list`, `process.tree`) still span all workspaces.
+
+One path crosses workspaces: `agents.send-across` sends a text to an open agent session of another workspace. It is delivered only after you allow it on a card, once or always for that direction between the two workspaces, and it is marked as not coming from you. The text is another agent's and untrusted: with "Always allow", whatever steers an agent of the first workspace can write to the agents of the second ([Agents § Messages across workspaces](docs/agents.md#messages-across-workspaces)).
 
 ### Phone and remote tokens
 

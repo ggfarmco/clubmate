@@ -33,7 +33,7 @@ var notInherited = map[string]string{
 	"FirstMode": ofBegin,
 	"Night":     ofRefused, "NightSealed": ofRefused, "Reads": ofRefused, "Allow": ofRefused, "GateFor": ofRefused, "DisallowedTools": ofRefused,
 	"SystemPrompt": ofRefused, "StartMode": ofRefused, "Aside": ofRefused, "Discuss": ofRefused, "ForkedFrom": ofRefused,
-	"Held": ofWaiting, "HeldGate": ofWaiting, "Calls": ofWaiting, "LimitWait": ofWaiting, "Elsewhere": ofWaiting, "LandReviews": ofWaiting, "ComposerDraft": ofWaiting,
+	"Held": ofWaiting, "HeldGate": ofWaiting, "Calls": ofWaiting, "LimitWait": ofWaiting, "Elsewhere": ofWaiting, "LandReviews": ofWaiting, "HubAsks": ofWaiting, "ComposerDraft": ofWaiting,
 	"DraftRev": ofWaiting, "Queue": ofWaiting, "OpenCount": ofWaiting, "OpenDecisions": ofWaiting, "OpenOffers": ofWaiting, "OpenSince": ofWaiting,
 	"AskDocs": ofMove, "PluginAsks": ofMove, "AskDocLine": ofMove, "AskHoldUntil": ofMove, "QueueAsks": ofMove,
 	"Card": ofBoardOnly, "CardLand": ofBoardOnly,

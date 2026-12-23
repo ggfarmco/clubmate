@@ -195,6 +195,41 @@
         }
       },
       {
+        "id": "agents.send-across",
+        "title": "Send to another workspace",
+        "hidden": true,
+        "agent": true,
+        "description": "Send a message to an open agent session of another workspace; the user gives you its id. The user must allow it on a card (once or always) unless they always allowed your workspace to message that one. Returns {status: \"sent\"}, or {status: \"pending\"}: end your turn or go on, Clubmate prompts you with the answer. For your own workspace use agents_prompt. Details: clubmate command describe agents.send-across",
+        "details": "Send a message to an open agent session of another workspace. session is its id, which you get from the user or from a message that session sent you; no command lists another workspace's sessions for you. With a stored \"Always allow\" for your workspace to that one (one direction only), the message is delivered at once like agents.prompt from you and the reply is {status: \"sent\"}. Else a card on your session shows the user the target workspace, the target session and the text, with Allow once, Always allow and Deny; the reply is {status: \"pending\", next} and Clubmate prompts you with the answer. Only the user answers that card: never agents.permission, AFK mode or voice. The target sees the message as one from your session and workspace, not from the user, every line of the text indented. Refused for a caller that is not a hub member (the user, an aside, a night session, a gate reviewer, a graph node, a card session, a session started with its own system prompt, start mode or disallowed tools); for an empty text or one over 4000 characters; for a session of your own workspace (use agents.prompt); with \"no such open session\" for an unknown or closed session, one whose worktree was removed or one that takes no hub messages; while a message to the same session already waits for the user; and, without an \"Always allow\", for a session of a cron job or trigger or one started by another workspace's agent.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Id of the open agent session in another workspace."},
+            "text": {"type": "string", "description": "The message, at most 4000 characters."}
+          },
+          "required": ["session", "text"]
+        }
+      },
+      {
+        "id": "agents.across-grants",
+        "title": "Permissions for messages across workspaces",
+        "hidden": true,
+        "description": "Only the user. The stored \"Always allow\" permissions of agents.send-across: [{from, fromName, to, toName, at}], from the sender's workspace to the target's workspace.",
+        "args": {"properties": {}}
+      },
+      {
+        "id": "agents.across-revoke",
+        "title": "Revoke a permission for messages across workspaces",
+        "hidden": true,
+        "description": "Only the user. Remove one \"Always allow\" of agents.send-across, by the from and to workspace ids that agents.across-grants lists.",
+        "args": {
+          "properties": {
+            "from": {"type": "string", "description": "Id of the sender's workspace."},
+            "to": {"type": "string", "description": "Id of the target's workspace."}
+          },
+          "required": ["from", "to"]
+        }
+      },
+      {
         "id": "agents.notify",
         "title": "Set notification policy",
         "hidden": true,

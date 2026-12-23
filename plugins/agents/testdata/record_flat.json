@@ -639,6 +639,17 @@
     "NeighboursTold"
   ],
   "memoryBlockTurn": 28,
+  "hubAsks": [
+    {
+      "id": "ID",
+      "workspace": "Workspace",
+      "session": "Session",
+      "title": "Title",
+      "place": "Place",
+      "text": "Text",
+      "at": "2026-01-02T03:04:05Z"
+    }
+  ],
   "slotSeconds": 1.5,
   "hasResult": true,
   "resultFold": {

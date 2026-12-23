@@ -113,7 +113,7 @@ func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool
 	if text != "" {
 		out = append(out, acp.ContentBlock{Type: "text", Text: text})
 	}
-	text, told.hub = a.hubBlock(ctx, rec)
+	text, told.hub = hubBlock(ctx, a.host, rec)
 	if text != "" {
 		out = append(out, acp.ContentBlock{Type: "text", Text: text})
 	}

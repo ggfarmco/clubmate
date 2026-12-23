@@ -767,12 +767,11 @@ func (a *app) landNeighbours(ctx context.Context, args landGateArgs) string {
 		shown, _ := shownPairs(ns)
 		lt.keys, note = toldKeys(shown, sessionPairKey), landNeighboursNote(ns)
 	}
-	a.rememberLanding(args, lt)
+	rememberLanding(&a.overlapCache, args, lt)
 	return note
 }
 
-func (a *app) rememberLanding(args landGateArgs, lt landTold) {
-	c := &a.overlapCache
+func rememberLanding(c *overlapCache, args landGateArgs, lt landTold) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.landing == nil {

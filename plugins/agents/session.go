@@ -271,6 +271,24 @@ func (s *session) setStatusLocked(status, errText string) {
 	s.rec.UpdatedAt = time.Now().UTC()
 }
 
+func (s *session) restoreWaitingLocked() bool {
+	last := s.turnInfo(s.turn)
+	alone := len(s.queue) == 0 && (last.Ended || last.failed)
+	updated := s.rec.UpdatedAt
+	s.settleLocked()
+	if alone {
+		s.prior, s.rec.UpdatedAt = restoredPrior(*last), updated
+	}
+	return alone
+}
+
+func restoredPrior(last turnInfo) string {
+	if last.failed && last.StopReason != acp.StopCancelled {
+		return statusError
+	}
+	return statusDone
+}
+
 func (s *session) settleLocked() bool {
 	switch {
 	case s.rec.closed():

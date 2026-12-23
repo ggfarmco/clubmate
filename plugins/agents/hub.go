@@ -18,6 +18,7 @@ import (
 
 	"clubmate/pkg/files"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -25,7 +26,6 @@ const (
 	hubKey           = "hub."
 	hubWorkspace     = "workspace"
 	hubFamily        = "family"
-	hubTextLimit     = 4000
 	hubBlockMessages = 20
 	hubBlockChars    = 6000
 	hubLineChars     = 600
@@ -56,11 +56,10 @@ const (
 
 var (
 	errHubNotMember = errors.New("only an open agent session can use the hub (not the user, an aside, a night session, a gate reviewer, a graph node or a session started with its own system prompt, start mode or disallowed tools)")
-	errHubTooLong   = fmt.Errorf("a hub message is at most %d characters", hubTextLimit)
+	errHubTooLong   = fmt.Errorf("a hub message is at most %d characters", hub.TextLimit)
 	errHubEmpty     = errors.New("a hub message needs text")
 	errHubChannel   = errors.New("channel must be workspace or family")
 	hubMentionRe    = regexp.MustCompile(`@([A-Za-z0-9_-]+)`)
-	hubBreaks       = strings.NewReplacer("\r\n", "\n    ", "\n", "\n    ", "\r", "\n    ", "\v", "\n    ", "\f", "\n    ", "\u0085", "\n    ", "\u2028", "\n    ", "\u2029", "\n    ")
 )
 
 type hubMessage struct {
@@ -143,10 +142,10 @@ func hubIn(rec record, channel string) bool {
 	return rec.hubMember() && (channel == hubWorkspace || channel == hubFamilyOf(rec))
 }
 
-func (a *app) hubMembers(workspaceID, channel string) []record {
+func hubMembers(recs []record, channel string) []record {
 	var out []record
-	for _, s := range a.workspaceSessions(workspaceID) {
-		if rec := s.snapshot(); hubIn(rec, channel) {
+	for _, rec := range recs {
+		if hubIn(rec, channel) {
 			out = append(out, rec)
 		}
 	}
@@ -166,28 +165,28 @@ func (a *app) hubCaller(cmd pluginsdk.CommandRun) (record, error) {
 	return rec, nil
 }
 
-func (a *app) hubLoad(ctx context.Context, workspaceID string) (hubLog, error) {
+func hubLoad(ctx context.Context, host *pluginsdk.Host, workspaceID string) (hubLog, error) {
 	var log hubLog
-	_, err := a.host.StorageGet(ctx, hubKey+workspaceID, &log)
+	_, err := host.StorageGet(ctx, hubKey+workspaceID, &log)
 	return log, err
 }
 
 func (a *app) hubMutate(ctx context.Context, workspaceID string, fn func(*hubLog)) error {
 	a.hubMu.Lock()
 	defer a.hubMu.Unlock()
-	log, err := a.hubLoad(ctx, workspaceID)
+	log, err := hubLoad(ctx, a.host, workspaceID)
 	if err != nil {
 		return fmt.Errorf("hub: read: %w", err)
 	}
 	fn(&log)
-	a.hubPrune(workspaceID, &log, time.Now())
+	hubPrune(&log, time.Now(), func() []record { return a.openRecordsIn(workspaceID) })
 	if err := a.host.StorageSet(ctx, hubKey+workspaceID, log); err != nil {
 		return fmt.Errorf("hub: store: %w", err)
 	}
 	return nil
 }
 
-func (a *app) hubPrune(workspaceID string, log *hubLog, now time.Time) {
+func hubPrune(log *hubLog, now time.Time, records func() []record) {
 	newest := map[string]time.Time{}
 	for _, m := range log.Messages {
 		if m.At.After(newest[m.Channel]) {
@@ -196,8 +195,8 @@ func (a *app) hubPrune(workspaceID string, log *hubLog, now time.Time) {
 	}
 	open := sync.OnceValue(func() map[string]bool {
 		families := map[string]bool{}
-		for _, s := range a.workspaceSessions(workspaceID) {
-			if rec := s.snapshot(); rec.hubMember() {
+		for _, rec := range records() {
+			if rec.hubMember() {
 				families[hubFamilyOf(rec)] = true
 			}
 		}
@@ -215,24 +214,20 @@ func (a *app) hubPrune(workspaceID string, log *hubLog, now time.Time) {
 	}
 }
 
-func (a *app) hubMentions(workspaceID string, from record, channel, text string) ([]string, error) {
+func hubMentions(recs []record, from record, channel, text string) ([]string, error) {
 	var out []string
 	for _, m := range hubMentionRe.FindAllStringSubmatch(text, -1) {
 		id := m[1]
 		if id == from.ID || slices.Contains(out, id) {
 			continue
 		}
-		s := a.session(id)
-		if s == nil {
+		at := slices.IndexFunc(recs, func(r record) bool { return r.ID == id })
+		if at < 0 {
 			continue
 		}
-		rec := s.snapshot()
-		if rec.Workspace != workspaceID {
-			continue
-		}
-		if !hubIn(rec, channel) {
+		if !hubIn(recs[at], channel) {
 			var ids []string
-			for _, r := range a.hubMembers(workspaceID, channel) {
+			for _, r := range hubMembers(recs, channel) {
 				ids = append(ids, r.ID)
 			}
 			return nil, fmt.Errorf(hubMentionFormat, id, hubKind(channel), strings.Join(ids, ", "))
@@ -269,7 +264,7 @@ func (a *app) hubPostCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	switch {
 	case text == "":
 		return nil, errHubEmpty
-	case utf8.RuneCountInString(text) > hubTextLimit:
+	case utf8.RuneCountInString(text) > hub.TextLimit:
 		return nil, errHubTooLong
 	}
 	text = a.maskHubText(cmd.Caller, text)
@@ -277,7 +272,7 @@ func (a *app) hubPostCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	mentions, err := a.hubMentions(cmd.WorkspaceID, from, channel, text)
+	mentions, err := hubMentions(a.roster.records(a, cmd.WorkspaceID, nil), from, channel, text)
 	if err != nil {
 		return nil, err
 	}
@@ -313,7 +308,7 @@ func (a *app) hubPostCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 
 func (a *app) hubWake(workspaceID string, msg hubMessage) []string {
 	var failed []string
-	text := fmt.Sprintf(hubWakeFormat, hubKind(msg.Channel), msg.FromTitle, hubIndent(msg.Text), hubKind(msg.Channel))
+	text := fmt.Sprintf(hubWakeFormat, hubKind(msg.Channel), msg.FromTitle, hub.Indent(msg.Text), hubKind(msg.Channel))
 	for _, target := range msg.Woke {
 		if err := a.prompt(workspaceID, promptArgs{Session: target, Text: text, From: msg.From}); err != nil {
 			logError("hub: wake", err)
@@ -332,7 +327,7 @@ func (a *app) hubReadCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	log, err := a.hubLoad(ctx, cmd.WorkspaceID)
+	log, err := hubLoad(ctx, a.host, cmd.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -359,7 +354,7 @@ func (a *app) hubMembersCommand(_ context.Context, cmd pluginsdk.CommandRun, arg
 		return nil, err
 	}
 	out := []hubMemberRow{}
-	for _, r := range a.hubMembers(cmd.WorkspaceID, channel) {
+	for _, r := range hubMembers(a.openRecordsIn(cmd.WorkspaceID), channel) {
 		out = append(out, hubMemberRow{Session: r.ID, Title: r.Title, Status: r.Status})
 	}
 	return out, nil
@@ -382,11 +377,11 @@ func hubPriorOf(old record) []string {
 	return prior[max(0, len(prior)-hubPriorMax):]
 }
 
-func (a *app) hubBlock(ctx context.Context, rec record) (string, hubTold) {
+func hubBlock(ctx context.Context, host *pluginsdk.Host, rec record) (string, hubTold) {
 	if !rec.hubMember() {
 		return "", hubTold{}
 	}
-	log, err := a.hubLoad(ctx, rec.Workspace)
+	log, err := hubLoad(ctx, host, rec.Workspace)
 	if err != nil {
 		logError("hub: read for block", err)
 		return "", hubTold{}
@@ -472,12 +467,8 @@ func hubJoinWindow(msgs []hubMessage, joined time.Time) []hubMessage {
 	return msgs[max(0, before-hubFirstMessages):]
 }
 
-func hubIndent(text string) string {
-	return hubBreaks.Replace(text)
-}
-
 func hubQuote(text string) string {
-	return "> " + strings.ReplaceAll(hubIndent(text), "\n    ", "\n> ")
+	return "> " + strings.ReplaceAll(hub.Indent(text), "\n    ", "\n> ")
 }
 
 func hubLine(m hubMessage) string {
@@ -485,7 +476,7 @@ func hubLine(m hubMessage) string {
 	if utf8.RuneCountInString(text) > hubLineChars {
 		text = fmt.Sprintf(hubCutFormat, string([]rune(text)[:hubLineChars]), hubKind(m.Channel), m.ID-1)
 	}
-	return fmt.Sprintf(hubLineFormat, m.ID, hubKind(m.Channel), m.FromTitle, m.From, m.At.Local().Format("15:04"), hubIndent(text))
+	return fmt.Sprintf(hubLineFormat, m.ID, hubKind(m.Channel), m.FromTitle, m.From, m.At.Local().Format("15:04"), hub.Indent(text))
 }
 
 func (a *app) markHubSeen(ctx context.Context, s *session, told hubTold) {
@@ -517,12 +508,12 @@ func (a *app) writeHubFeed(ctx context.Context, workspaceID, channel string) {
 		logError("hub: feed home", err)
 		return
 	}
-	log, err := a.hubLoad(ctx, workspaceID)
+	log, err := hubLoad(ctx, a.host, workspaceID)
 	if err != nil {
 		logError("hub: feed read", err)
 		return
 	}
-	a.hubExcludeIn(ctx, home)
+	hubExcludeIn(ctx, &a.hubExcluded, home)
 	dir := filepath.Join(home, hubDir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		logError("hub: feed dir", err)
@@ -531,7 +522,11 @@ func (a *app) writeHubFeed(ctx context.Context, workspaceID, channel string) {
 	title, name := hubWorkspace, hubWorkspace+".md"
 	if channel != hubWorkspace {
 		root := strings.TrimPrefix(channel, hubFamily+":")
-		title, name = a.hubFamilyFeed(dir, root)
+		rootTitle := ""
+		if s := a.session(root); s != nil {
+			rootTitle = s.snapshot().Title
+		}
+		title, name = hubFamilyFeed(dir, root, rootTitle)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, hubFeedTitle, oneLine(title))
@@ -550,11 +545,7 @@ func (a *app) writeHubFeed(ctx context.Context, workspaceID, channel string) {
 	logError("hub: feed write", files.Save(filepath.Join(dir, name), []byte(b.String())))
 }
 
-func (a *app) hubFamilyFeed(dir, root string) (string, string) {
-	title := ""
-	if s := a.session(root); s != nil {
-		title = s.snapshot().Title
-	}
+func hubFamilyFeed(dir, root, title string) (string, string) {
 	name := fmt.Sprintf(hubFamilyFeedName, root)
 	if slug := hubSlug(title); slug != "" {
 		name = fmt.Sprintf(hubFamilyFeedName, slug+"-"+root)
@@ -584,14 +575,14 @@ func hubSlug(title string) string {
 	return strings.TrimRight(string(slug[:min(len(slug), hubSlugMax)]), "-")
 }
 
-func (a *app) hubExcludeIn(ctx context.Context, home string) {
-	if _, done := a.hubExcluded.Load(home); done {
+func hubExcludeIn(ctx context.Context, excluded *sync.Map, home string) {
+	if _, done := excluded.Load(home); done {
 		if _, err := os.Stat(filepath.Join(home, hubDir)); err == nil {
 			return
 		}
 	}
 	if hubAddExclude(ctx, home) {
-		a.hubExcluded.Store(home, struct{}{})
+		excluded.Store(home, struct{}{})
 	}
 }
 

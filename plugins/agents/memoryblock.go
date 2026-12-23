@@ -172,11 +172,11 @@ func (mh *memoryHooks) memoryBlock(ctx context.Context, rec record, compacted bo
 	return out.Text
 }
 
-func (s *session) compactedSinceLocked(turn int) bool {
+func compactedSince(entries []*entry, turn int) bool {
 	if turn == 0 {
 		return false
 	}
-	for _, en := range s.entries {
+	for _, en := range entries {
 		if en.Kind == entryCompaction && en.Turn >= turn && en.Compaction != nil && en.Compaction.Status == compactionCompleted {
 			return true
 		}

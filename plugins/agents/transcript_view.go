@@ -17,6 +17,7 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/internal/hub"
 )
 
 const (
@@ -919,7 +920,10 @@ func permissionContentOf(rec record, en *entry, workspace string) *permissionCon
 		text = label + " wants to " + verb + " " + title
 	}
 	c := &permissionContent{Text: text, Title: cmp.Or(permTitles[f.Kind], text), Options: permissionOptions(workspace, en, f)}
-	if en.Secret != "" {
+	switch {
+	case hub.IsAsk(en.Secret):
+		acrossCard(c, en, f, label)
+	case en.Secret != "":
 		c.Options, c.Secret = secretOptions(rec, en, f.Title), true
 	}
 	if en.Ask != "" {

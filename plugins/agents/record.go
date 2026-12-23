@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"clubmate/pkg/texts"
+	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -212,6 +213,7 @@ type hubSection struct {
 	HubMissed       []int64          `json:"hubMissed,omitempty"`
 	NeighboursTold  []string         `json:"neighboursTold,omitempty"`
 	MemoryBlockTurn int              `json:"memoryBlockTurn,omitempty"`
+	HubAsks         []hub.Ask        `json:"hubAsks,omitempty"`
 }
 
 type slotsSection struct {

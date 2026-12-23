@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/agents/internal/runtime"
 )
 
@@ -14,6 +15,7 @@ func (a *app) wire() {
 	a.setupChecks = setupChecks{core: a, stateDir: a.stateDir, host: a.host, login: runtime.NewLoginWatch(&a.setupChecks, usageLimitPrefixes)}
 	a.firstSteps = firstSteps{core: a, host: a.host}
 	a.secretAsks = secretAsks{core: a, graphs: a.graphs, host: a.host}
+	a.grants = hub.NewGrants(a.host)
 	a.nightShift = nightShift{core: a, quit: a.quit, host: a.host, self: a.self, stateDir: a.stateDir, notes: a.notes}
 }
 

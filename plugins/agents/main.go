@@ -23,6 +23,7 @@ import (
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/graphs"
 	"clubmate/plugins/agents/internal/asking"
+	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/agents/internal/imaging"
 	"clubmate/plugins/agents/internal/limits"
 	"clubmate/plugins/agents/internal/masking"
@@ -112,6 +113,7 @@ type app struct {
 	cardNeeds   cardNeeds
 	trustNeeds  trustNeeds
 	flows       asking.Flows
+	grants      *hub.Grants
 	graphs      *graphs.Engine
 	runSigsMu   sync.Mutex
 	runSigs     map[string]map[string]string
@@ -352,6 +354,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 			go a.waitHere(s, promptArgs{Text: runsHereText}, envDelay(runsHereEnv, runsHereAgain))
 		}
 		waitsAlone := !rec.closed() && len(rec.HereCards) > 0 && a.restoreHere(s)
+		if !rec.closed() && len(rec.HubAsks) > 0 && a.restoreAcross(s) {
+			waitsAlone = true
+		}
 		if !rec.AskHoldUntil.IsZero() {
 			a.askRearm(s)
 		}
@@ -585,6 +590,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.forgetWorkspace(p.Workspace)
 			go a.forgetNews(p.Workspace)
+			go a.grants.DropWorkspace(p.Workspace)
 			logError("forget sessions", a.sessionRevs.Forget(ctx, sessionsTracker(p.Workspace)))
 			go a.dropWorkspace(p.Workspace, nil, true)
 		}

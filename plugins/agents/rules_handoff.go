@@ -39,7 +39,7 @@ func handoffRefused(rec record) error {
 
 func handoffLoses(rec record, queued int) bool {
 	return rec.Held != nil || len(rec.Calls) > 0 || len(rec.AskDocs) > 0 || rec.LimitWait != nil || rec.Elsewhere || queued > 0 ||
-		len(rec.LandReviews) > 0 || rec.OpenCount > 0 || rec.ComposerDraft != nil && strings.TrimSpace(rec.ComposerDraft.Text) != ""
+		len(rec.LandReviews) > 0 || len(rec.HubAsks) > 0 || rec.OpenCount > 0 || rec.ComposerDraft != nil && strings.TrimSpace(rec.ComposerDraft.Text) != ""
 }
 
 func heirOf(old record, chain, model, effort string) record {

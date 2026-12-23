@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"clubmate/pkg/cmdid"
@@ -71,9 +72,9 @@ func (s *session) startEdit(c editedCall) {
 	}()
 }
 
-func (s *session) waitMemoryPushes(limit time.Duration) {
+func waitMemoryPushes(busy *atomic.Int32, limit time.Duration) {
 	end := time.Now().Add(limit)
-	for s.memBusy.Load() > 0 && time.Now().Before(end) {
+	for busy.Load() > 0 && time.Now().Before(end) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
@@ -98,7 +99,7 @@ func (s *session) releaseMemoryCall(id string) {
 }
 
 func (s *session) takeMemoryPending() []acp.ContentBlock {
-	s.waitMemoryPushes(memoryCallTimeout)
+	waitMemoryPushes(&s.memBusy, memoryCallTimeout)
 	s.memMu.Lock()
 	defer s.memMu.Unlock()
 	texts := s.memPending

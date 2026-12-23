@@ -438,7 +438,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	req.Prompt[0].Text = args.Lead + req.Prompt[0].Text
 	fromTitle := a.senderTitle(args.From)
 	s.mu.Lock()
-	compacted := s.compactedSinceLocked(rec.MemoryBlockTurn)
+	compacted := compactedSince(s.entries, rec.MemoryBlockTurn)
 	s.mu.Unlock()
 	ctx, cancel = context.WithTimeout(context.Background(), callTimeout)
 	policies, told := a.policies(ctx, rec, turn, compacted)

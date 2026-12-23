@@ -388,21 +388,7 @@ func (a *app) restoreHere(s *session) (waitsAlone bool) {
 	if len(open) == 0 {
 		return false
 	}
-	last := s.turnInfo(s.turn)
-	waitsAlone = len(s.queue) == 0 && (last.Ended || last.failed)
-	updated := s.rec.UpdatedAt
-	s.settleLocked()
-	if waitsAlone {
-		s.prior, s.rec.UpdatedAt = hereRestoredPrior(*last), updated
-	}
-	return waitsAlone
-}
-
-func hereRestoredPrior(last turnInfo) string {
-	if last.failed && last.StopReason != acp.StopCancelled {
-		return statusError
-	}
-	return statusDone
+	return s.restoreWaitingLocked()
 }
 
 func prefillsOf(el elicitation, picks []cardPick) map[int]elicitPrefill {

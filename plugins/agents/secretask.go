@@ -64,6 +64,7 @@ type secretAsk struct {
 	waiting bool
 	answer  string
 	device  string
+	across  bool
 }
 
 type secretCall struct {
@@ -198,7 +199,8 @@ func (sk *secretAsks) askSecret(s *session, args secretsapi.AskArgs) (secretsapi
 		return secretsapi.AskReply{Answer: answer}, nil
 	}
 	ask := &secretAsk{request: args.Request, name: args.Title, waiting: args.Waiting}
-	perm := &pendingPermission{request: args.Request, at: time.Now().UTC(), reply: make(chan acp.PermissionOutcome, 1), userOnly: true, secret: ask}
+	perm := userAskPermission(ask, time.Now().UTC())
+	perm.request = args.Request
 	id := s.openPermissionLocked(perm, secretParams(args))
 	waiting := s.turnLocked()
 	s.mu.Unlock()
@@ -231,6 +233,10 @@ func (sk *secretAsks) finishSecret(s *session, id string, perm *pendingPermissio
 	logError("publish "+secretsapi.TopicAnswer, err)
 }
 
+func userAskPermission(ask *secretAsk, at time.Time) *pendingPermission {
+	return &pendingPermission{at: at, reply: make(chan acp.PermissionOutcome, 1), userOnly: true, secret: ask}
+}
+
 func (s *session) secretAskLocked(request string) *secretAsk {
 	for _, perm := range s.perms {
 		if perm.secret != nil && perm.request == request {
@@ -259,6 +265,9 @@ func (s *session) secretAnswerLocked(request string) string {
 func (s *session) answerSecretLocked(perm *pendingPermission, option, device string) {
 	ask := perm.secret
 	ask.answer, ask.device = secretAnswers[option], device
+	if ask.across {
+		return
+	}
 	if s.secrets == nil {
 		s.secrets = map[string]*secretAsk{}
 	}
@@ -286,14 +295,21 @@ func (s *session) secretCardsLocked() []*entry {
 }
 
 func secretParams(args secretsapi.AskArgs) json.RawMessage {
-	call := secretCall{ToolCallID: "secret-" + args.Request, Title: args.Title, Kind: "other", RawInput: map[string]string{"command": args.Text}}
+	always := ""
+	if !args.Once {
+		always = fmt.Sprintf(secretSessionName, args.Title)
+	}
+	return userAskParams(secretCall{ToolCallID: "secret-" + args.Request, Title: args.Title, Kind: "other", RawInput: map[string]string{"command": args.Text}}, always)
+}
+
+func userAskParams(call secretCall, always string) json.RawMessage {
 	raw, err := json.Marshal(call)
 	if err != nil {
 		return nil
 	}
 	options := []acp.PermissionOption{{OptionID: secretOnce, Name: secretOnceLabel, Kind: secretOnce}}
-	if !args.Once {
-		options = append(options, acp.PermissionOption{OptionID: secretSession, Name: fmt.Sprintf(secretSessionName, args.Title), Kind: secretSession})
+	if always != "" {
+		options = append(options, acp.PermissionOption{OptionID: secretSession, Name: always, Kind: secretSession})
 	}
 	options = append(options, acp.PermissionOption{OptionID: secretDeny, Name: secretDenyLabel, Kind: secretDeny})
 	params, err := json.Marshal(acp.RequestPermissionRequest{ToolCall: raw, Options: options})
@@ -305,12 +321,15 @@ func secretParams(args secretsapi.AskArgs) json.RawMessage {
 
 func secretOptions(rec record, en *entry, name string) []sdui.PermissionOption {
 	title := cmp.Or(rec.Title, "New session")
+	return userAskOptions(en, secretLabels, fmt.Sprintf(secretConfirmTitle, name), fmt.Sprintf(secretConfirmText, title, title))
+}
+
+func userAskOptions(en *entry, labels map[string]string, confirmTitle, confirmText string) []sdui.PermissionOption {
 	out := make([]sdui.PermissionOption, 0, len(en.Options))
 	for i, o := range en.Options {
-		option := sdui.PermissionOption{ID: o.OptionID, Label: secretLabels[o.OptionID], Kind: o.Kind, Shortcut: "opt+" + strconv.Itoa(i+1)}
+		option := sdui.PermissionOption{ID: o.OptionID, Label: labels[o.OptionID], Kind: o.Kind, Shortcut: "opt+" + strconv.Itoa(i+1)}
 		if o.OptionID == secretSession {
-			option.ConfirmTitle = fmt.Sprintf(secretConfirmTitle, name)
-			option.ConfirmText = fmt.Sprintf(secretConfirmText, title, title)
+			option.ConfirmTitle, option.ConfirmText = confirmTitle, confirmText
 		}
 		out = append(out, option)
 	}
