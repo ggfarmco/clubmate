@@ -64,7 +64,7 @@ public enum ShortcutCheck: Equatable, Sendable {
 
 public enum ShortcutCatalog {
     public static let menu: [(shortcut: Shortcut, place: String?)] = [
-        (AppShortcuts.new, nil), (AppShortcuts.newHomeTerminal, nil), (AppShortcuts.openFolder, nil), (AppShortcuts.openHome, nil),
+        (AppShortcuts.new, nil), (AppShortcuts.capture, nil), (AppShortcuts.newHomeTerminal, nil), (AppShortcuts.openFolder, nil), (AppShortcuts.openHome, nil),
         (AppShortcuts.openDoc, nil), (AppShortcuts.switchPopupFocus, "popup open"), (AppShortcuts.scratch, nil), (AppShortcuts.closeSession, nil), (AppShortcuts.closeWindow, nil),
         (AppShortcuts.palette, nil), (AppShortcuts.toggleChat, "chat sections"), (AppShortcuts.toggleSidebar, nil),
         (AppShortcuts.fontIncrease, "focused pane"), (AppShortcuts.fontDecrease, "focused pane"), (AppShortcuts.fontReset, "focused pane"),

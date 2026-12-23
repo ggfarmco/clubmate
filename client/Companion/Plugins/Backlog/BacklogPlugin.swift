@@ -50,6 +50,11 @@ struct BacklogPlugin: CompanionPluginUI {
 
     @MainActor
     static func startNew(_ context: PluginContext) {
+        if !context.navigation.capture(context.model, picking: .task) { openNew(context) }
+    }
+
+    @MainActor
+    static func openNew(_ context: PluginContext) {
         if let workspace = context.navigation.workspace(for: context.connection) {
             context.navigation.newTaskWorkspaces[context.connection.computer.id] = workspace.id
         }

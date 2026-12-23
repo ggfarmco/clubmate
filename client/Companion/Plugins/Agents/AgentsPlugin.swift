@@ -69,7 +69,12 @@ struct AgentsPlugin: CompanionPluginUI {
     }
 
     @MainActor
-    static func startNew(_ context: PluginContext, in worktree: String? = nil) {
+    static func startNew(_ context: PluginContext, picking kind: CaptureKind? = nil) {
+        if !context.navigation.capture(context.model, picking: kind) { openNew(context) }
+    }
+
+    @MainActor
+    static func openNew(_ context: PluginContext, in worktree: String? = nil) {
         guard let worktree else { return context.navigation.select(AgentsPluginInfo.newSession, tab: .agents) }
         context.navigation.setPath([StackEntry(.section(id: AgentsPluginInfo.newSession, item: worktree))], tab: .agents)
     }
@@ -92,7 +97,7 @@ struct AgentsEmptyDetail: View {
                 Button("Open the oldest waiting") { context.navigation.select(oldest.session.id, tab: .agents) }
                     .buttonStyle(.glassProminent)
             } else {
-                Button("New session") { AgentsPlugin.startNew(context) }
+                Button("New session") { AgentsPlugin.startNew(context, picking: .session) }
                     .buttonStyle(.glassProminent)
                     .disabled(workspace == nil || !context.connection.canWrite)
             }
@@ -189,7 +194,7 @@ struct SessionListView: View {
                 } description: {
                     Text(store.error ?? "Start a session and follow it from here.")
                 } actions: {
-                    Button("New Session", systemImage: "plus") { AgentsPlugin.startNew(context) }
+                    Button("New Session", systemImage: "plus") { AgentsPlugin.startNew(context, picking: .session) }
                         .buttonStyle(.glassProminent)
                         .disabled(!context.connection.canWrite)
                 }
@@ -312,7 +317,7 @@ struct SessionListView: View {
                     }
                     Text("\(section.kind == .open ? store.sessions.listedOpen : section.nodes.count)")
                     if let worktree = section.worktree, context.connection.supports(AgentsStore.placesCommand) {
-                        Button("New session in \(title)", systemImage: "plus") { AgentsPlugin.startNew(context, in: worktree) }
+                        Button("New session in \(title)", systemImage: "plus") { AgentsPlugin.openNew(context, in: worktree) }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
                             .tint(.accentColor)

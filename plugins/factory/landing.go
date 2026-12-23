@@ -197,7 +197,7 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, key,
 	if !ok {
 		return "", errNoDeveloper
 	}
-	for _, ag := range a.candidates(ws, b, c, step, role) {
+	for _, ag := range a.candidates(ws, b, c, step, role, a.store.openClaims(ws)) {
 		if limited, _ := a.limitedFor(ag.Runtime); limited {
 			continue
 		}

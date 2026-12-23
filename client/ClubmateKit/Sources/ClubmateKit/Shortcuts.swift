@@ -47,6 +47,7 @@ public struct ShortcutGroup: Identifiable, Equatable, Sendable {
 
 public enum AppShortcuts {
     public static let new = Shortcut("app.new", ["cmd+n"], "New session on Agents, in the worktree on screen; while the keys are in another plugin's sidebar, that plugin's new item")
+    public static let capture = Shortcut("app.capture", ["cmd+opt+n"], "Capture a thought over any screen: a session, a task or a card; again closes the field")
     public static let newHomeTerminal = Shortcut("app.new-home-terminal", ["cmd+shift+n"], "New Home Terminal")
     public static let openHome = Shortcut("app.open-home", ["cmd+shift+h"], "Open Home")
     public static let openFolder = Shortcut("app.open-folder", ["cmd+o"], "Open Folder…")
@@ -94,7 +95,7 @@ public enum AppShortcuts {
 
     public static let groups: [ShortcutGroup] = [
         ShortcutGroup(id: "app", title: "App and windows", shortcuts: [
-            new, newHomeTerminal, openFolder, openHome, openDoc, close, closeWindow, closeSession, palette, toggleChat, toggleSidebar,
+            new, capture, newHomeTerminal, openFolder, openHome, openDoc, close, closeWindow, closeSession, palette, toggleChat, toggleSidebar,
             fontIncrease, fontDecrease, fontReset, dockSlot, scratch, terminal, secondTerminal, paneLeft, paneRight, keys, nextWorkspace, previousWorkspace, nextSession, previousSession, jumpSession, lastSession, nextNeeds, previousNeeds, openItems, workspaceSwitcher, notifications, keepAwake, retry, showLog,
             Shortcut("voice.talk", ["opt+space"], "Voice: hold to talk, release to send", when: "While voice is on"),
             Shortcut("voice.conversation", ["opt+shift+space"], "Voice mode: turn on for the agent session in view, or off", when: "While voice is on"),
@@ -124,6 +125,14 @@ public enum AppShortcuts {
             Shortcut("lists.grid", ["h", "j", "k", "l"], "Move left, down, up, right", when: "Switcher grid"),
             Shortcut("lists.run", ["return", "ctrl+l"], "Run, open or choose"),
             Shortcut("lists.close", ["esc"], "Close"),
+        ]),
+        ShortcutGroup(id: "capture", title: "Capture field", shortcuts: [
+            Shortcut("capture.send", ["return"], "Send the thought to the marked row; open the sent one under the cursor", when: "Capture field"),
+            Shortcut("capture.line", ["shift+return"], "New line", when: "Capture field"),
+            Shortcut("capture.kind", ["tab", "shift+tab"], "Next, previous row: board, backlog, agent", when: "Capture field"),
+            Shortcut("capture.board", ["opt+b"], "Choose the board", when: "Capture field, more than one live board"),
+            Shortcut("capture.sent", ["down", "up"], "Into the sent thoughts from the last line, and back", when: "Capture field"),
+            Shortcut("capture.close", ["esc"], "Cancel the dictation, else close; the text stays", when: "Capture field"),
         ]),
         ShortcutGroup(id: "trees", title: "Trees", shortcuts: [
             Shortcut("trees.move", ["j", "down", "k", "up"], "Move the cursor", when: "Sidebar focused"),

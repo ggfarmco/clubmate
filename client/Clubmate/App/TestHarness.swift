@@ -153,8 +153,9 @@ final class TestHarness {
         let steps = try request.keys.map { key in
             if key == "release" { return KeyStep.hold([]) }
             if key.hasPrefix("hold:") { return .hold(try modifiers(String(key.dropFirst("hold:".count)))) }
-            guard let combo = KeyCombo(key) else { throw TestModeError("unknown key \(key); use [cmd+][ctrl+][opt+][shift+]<a-z, 0-9, punctuation, return, tab, space, delete, esc, up, down, left, right>, hold:<modifiers> or release") }
-            return .press(combo)
+            let russian = key.hasPrefix(Self.russian)
+            guard let combo = KeyCombo(russian ? String(key.dropFirst(Self.russian.count)) : key) else { throw TestModeError("unknown key \(key); use [ru:][cmd+][ctrl+][opt+][shift+]<a-z, 0-9, punctuation, return, tab, space, delete, esc, up, down, left, right>, hold:<modifiers> or release") }
+            return .press(combo, russian: russian)
         }
         TestKeyWindow.announce()
         var window = try request.focus.map(focus)
@@ -166,9 +167,10 @@ final class TestHarness {
             if request.focus == nil || window?.isVisible != true { window = TestKeyWindow.current }
             guard let window else { throw TestModeError("no window to send keys to") }
             let combo: KeyCombo
+            let russian: Bool
             switch step {
-            case .press(let pressed):
-                combo = pressed
+            case .press(let pressed, let layout):
+                (combo, russian) = (pressed, layout)
             case .hold(let flags):
                 guard let event = NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55) else { throw TestModeError("cannot build a flags event") }
                 NSApp.postEvent(event, atStart: false)
@@ -181,8 +183,8 @@ final class TestHarness {
             }
             let overTerminal = window.firstResponder is TerminalSurfaceView
             if request.post {
-                guard !overTerminal else { throw TestModeError("a terminal has focus; keys are never posted to terminals") }
-                guard let down = keyEvent(.keyDown, combo, window), let up = keyEvent(.keyUp, combo, window) else { throw TestModeError("cannot build a key event") }
+                guard !overTerminal || combo.command && Self.isMenuKey(combo) else { throw TestModeError("a terminal has focus; only a menu key with cmd is posted over it") }
+                guard let down = keyEvent(.keyDown, combo, window, russian), let up = keyEvent(.keyUp, combo, window, russian) else { throw TestModeError("cannot build a key event") }
                 NSApp.postEvent(down, atStart: false)
                 NSApp.postEvent(up, atStart: false)
                 routes.append("posted")
@@ -190,7 +192,7 @@ final class TestHarness {
                 continue
             }
             InputLatency.began("key \(combo.label)")
-            guard let down = keyEvent(.keyDown, combo, window), let up = keyEvent(.keyUp, combo, window) else { throw TestModeError("cannot build a key event") }
+            guard let down = keyEvent(.keyDown, combo, window, russian), let up = keyEvent(.keyUp, combo, window, russian) else { throw TestModeError("cannot build a key event") }
             if let voiceKeys, voiceKeys(down) {
                 _ = voiceKeys(up)
                 routes.append("voice")
@@ -219,18 +221,30 @@ final class TestHarness {
     }
 
     private enum KeyStep {
-        case press(KeyCombo)
+        case press(KeyCombo, russian: Bool)
         case hold(NSEvent.ModifierFlags)
     }
 
-    private func keyEvent(_ type: NSEvent.EventType, _ combo: KeyCombo, _ window: NSWindow) -> NSEvent? {
+    private static let russian = "ru:"
+    private static let russianLetters = Dictionary(uniqueKeysWithValues: zip("qwertyuiopasdfghjklzxcvbnm", "йцукенгшщзфывапролдячсмить"))
+
+    private static func isMenuKey(_ combo: KeyCombo) -> Bool {
+        ShortcutCatalog.menu.contains { item in
+            ShortcutOverrides.shared.keys(item.shortcut).compactMap(KeyCombo.init).contains {
+                $0.matches(keyCode: combo.keyCode, command: combo.command, control: combo.control, option: combo.option, shift: combo.shift)
+            }
+        }
+    }
+
+    private func keyEvent(_ type: NSEvent.EventType, _ combo: KeyCombo, _ window: NSWindow, _ russian: Bool) -> NSEvent? {
         var flags: NSEvent.ModifierFlags = []
         if combo.command { flags.insert(.command) }
         if combo.control { flags.insert(.control) }
         if combo.option { flags.insert(.option) }
         if combo.shift { flags.insert(.shift) }
+        let typed = { (text: String) in russian ? String(text.map { Self.russianLetters[$0] ?? $0 }) : text }
         if (123...126).contains(combo.keyCode) { flags.formUnion([.function, .numericPad]) }
-        return NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: combo.characters, charactersIgnoringModifiers: combo.charactersIgnoringModifiers, isARepeat: false, keyCode: combo.keyCode)
+        return NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: typed(combo.characters), charactersIgnoringModifiers: typed(combo.charactersIgnoringModifiers), isARepeat: false, keyCode: combo.keyCode)
     }
 
     private func menuKey(_ event: NSEvent, targeted: Bool = false) -> String? {

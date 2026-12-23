@@ -59,7 +59,7 @@ struct WorkspaceLayout: View {
                 .frame(maxHeight: .infinity)
                 .clipped()
                 .overlay(alignment: voice?.dictating == true ? .top : .bottom) {
-                    if let voice {
+                    if let voice, voice.target != CaptureField.id {
                         VoicePanel(voice: voice, inColumn: store.voiceColumnShown) { [app, store] session in app.revealSession(session, in: store.workspaceID) }
                             .frame(width: VoicePanel.width(row: rowWidth))
                             .padding(voice.dictating ? .top : .bottom, theme.spacing.xl)

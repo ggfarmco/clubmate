@@ -63,6 +63,8 @@ struct WorkspaceView: View {
             .eventBanner(session.banner)
             .commandPalette(session, make: paletteModel, run: choose)
             .testPresenter("palette", palettePresented)
+            .captureField(session)
+            .testPresenter("capture", capturePresented)
             .filePicker(session)
             .fuzzyPicker(session)
             .focusedSceneValue(\.workspaceSession, session)
@@ -109,6 +111,12 @@ struct WorkspaceView: View {
     private var palettePresented: Binding<Bool> {
         Binding { [session] in session.overlay == .palette } set: { [session] shown in
             if shown { session.overlay = .palette } else { session.close(.palette) }
+        }
+    }
+
+    private var capturePresented: Binding<Bool> {
+        Binding { [session] in session.overlay == .capture } set: { [session] shown in
+            if shown { session.overlay = .capture } else { session.close(.capture) }
         }
     }
 
@@ -180,6 +188,7 @@ struct WorkspaceView: View {
         case .removeWorktree: session.chooseWorktreeToRemove()
         case .openDoc: session.chooseDoc()
         case .pairDevice: Task { [app, windowID] in await app.remoteDevices.pair(in: windowID) }
+        case .capture: session.overlay = .capture
         case .editor(let id): runEditor(id)
         case .folder(let action, let path): session.folderAction(action, path)
         case .quitNvim(let activity): session.quitNvim(activity)

@@ -152,7 +152,7 @@ public actor RPCConnection {
         }
         guard let id = header.id, let continuation = resolve(id) else { return }
         if let error = header.error {
-            continuation.resume(throwing: ClubmateError.rpc(code: error.code, message: error.message))
+            continuation.resume(throwing: error.outcomeUnknown ? ClubmateError.outcomeUnknown(error.message) : ClubmateError.rpc(code: error.code, message: error.message))
         } else {
             continuation.resume(returning: line)
         }
@@ -350,8 +350,24 @@ private struct Response<R: Decodable>: Decodable {
 
 private struct Header: Decodable {
     struct ErrorBody: Decodable {
+        private struct Reason: Decodable {
+            let reason: String?
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case code, message, data
+        }
+
         let code: Int
         let message: String
+        let outcomeUnknown: Bool
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            code = try container.decode(Int.self, forKey: .code)
+            message = try container.decode(String.self, forKey: .message)
+            outcomeUnknown = (try? container.decodeIfPresent(Reason.self, forKey: .data))?.reason == "unknown"
+        }
     }
 
     private struct Params: Decodable {

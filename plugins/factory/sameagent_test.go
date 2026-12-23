@@ -77,6 +77,33 @@ func TestStepOfAGoneAgentGoesToAnotherAndAnOpenRunOfTheStepComesFirst(t *testing
 	assert.Empty(t, e.cardNow(gone.ID).Waits)
 }
 
+func TestBusyAgentOfTheOpenRunPassesTheCardToTheOneThatDidTheNamedStep(t *testing.T) {
+	e := newPullEnv(t)
+	b := e.planBoard()
+	zed := e.developer("Zed")
+	amy := e.developer("Amy")
+	now := time.Now()
+	busy := e.card(b, "dev", "busy", now.Add(-2*time.Hour))
+	e.didPlan(busy.ID, amy.address(), true)
+	e.pull()
+	assert.Equal(t, amy.address(), e.started(busy.ID).Agent)
+	back := func(title string, since time.Time) Card {
+		c := e.card(b, "dev", title, since)
+		e.didPlan(c.ID, zed.address(), true)
+		require.NoError(t, e.a.rememberRun(t.Context(), testWS, c.ID, pastRun{Run: "fs_amy_" + c.ID, Step: "dev", Agent: amy.address()}))
+		return c
+	}
+	first := back("Amy is busy, Zed is free", now.Add(-time.Hour))
+	second := back("both are busy", now)
+	e.developer("Bob")
+
+	e.pull()
+
+	assert.Equal(t, zed.address(), e.started(first.ID).Agent)
+	testutil.Eventually(t, func() bool { return e.cardNow(second.ID).Waits == "waits for Zed, who did Plan" }, waitFor)
+	testutil.Never(t, func() bool { return len(e.fx.Started()) > 2 }, quietTime)
+}
+
 func TestBoardRefusesABadSameAgentAs(t *testing.T) {
 	for name, same := range map[string]string{"itself": "dev", "missing": "nope", "another role": "qa"} {
 		b := developmentBoard()

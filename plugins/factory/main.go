@@ -82,6 +82,7 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryThreadPost:      withArgs(threadPostCommand),
 	cmdid.FactoryThread:          withArgs(threadCommand),
 	cmdid.FactoryIdea:            withArgs(ideaCommand),
+	cmdid.FactoryPlaces:          withArgs(placesCommand),
 	cmdid.FactoryCardWrite:       withArgs(cardWriteCommand),
 	cmdid.FactoryBoardTalk:       withArgs(boardTalkCommand),
 	cmdid.FactoryCardFromBacklog: withArgs(cardFromBacklogCommand),
@@ -96,7 +97,7 @@ var commands = map[string]commandFunc{
 	cmdGateApply:                 withArgs(gateApplyCommand),
 }
 
-var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryMorning, cmdid.FactoryNames}
+var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryMorning, cmdid.FactoryNames, cmdid.FactoryPlaces}
 
 func main() {
 	a := &app{now: time.Now}

@@ -263,7 +263,7 @@ public final class AgentsStore {
         case AgentCommand.new:
             guard let id = landed.result["session"]?.stringValue else { return }
             if let text = item.text { echo(Self.kept(text, landed.result), images: [], in: id, sent: true) }
-            arrived = id
+            if !item.isCaptured { arrived = id }
             awaited = id
             landAwaited()
         case AgentCommand.prompt:

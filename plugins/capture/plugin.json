@@ -1,0 +1,55 @@
+{
+  "id": "capture",
+  "name": "Capture",
+  "version": "0.1.0",
+  "icon": "square.and.pencil",
+  "protocol": 1,
+  "command": ["capture"],
+  "contributes": {
+    "commands": [
+      {
+        "id": "capture.propose",
+        "title": "What a thought becomes",
+        "hidden": true,
+        "remote": true,
+        "readOnly": true,
+        "description": "The kind the capture field proposes for a text: {kind} is card, task or session. A text that ends with a question mark, or whose first word is a question word (как, почему, зачем, what, why, how), is a session; any other text is the first of card, task and session that is in kinds. It asks no model and no other plugin.",
+        "args": {
+          "properties": {
+            "text": {"type": "string", "description": "The text in the field so far."},
+            "kinds": {"type": "array", "items": {"type": "string", "enum": ["card", "task", "session"]}, "description": "The kinds the field can send now: the rows of capture.look that are not blocked."}
+          },
+          "required": ["text", "kinds"]
+        },
+        "result": {
+          "properties": {
+            "kind": {"type": "string", "description": "card, task or session; empty when kinds is empty."}
+          }
+        }
+      },
+      {
+        "id": "capture.look",
+        "title": "Rows of the capture field",
+        "hidden": true,
+        "remote": true,
+        "readOnly": true,
+        "timeout": 6,
+        "description": "The rows of the capture field, each with what happens to a thought sent there. Returns {rows: [{kind, label, icon, words?, blocked?, worktree?, board?, boards?}], silent}. Show every string as it is; the order never changes.",
+        "details": "rows: card (Factory runs and a board is live: board is the picked one, boards all live ones as {id, title, before, after}, the words of a board being before, title, after), task (Backlog runs), session (Agents runs: worktree goes to agents.new; blocked with the reason in words when no session can start). silent names the kinds whose plugin runs but did not answer in 2 s: keep the row the field already showed for them; a card row is then left out here, a session row comes without words and worktree. A kind that is neither in rows nor in silent is not possible now. The client sends a thought itself with factory.idea {text, board, talk: false}, backlog.add {title, description} or agents.new {prompt, worktree, background: true}. Read-only.",
+        "args": {
+          "properties": {
+            "board": {"type": "string", "description": "The board the user picked last; the first live board when it is not live."},
+            "worktree": {"type": "string", "description": "The worktree on the user's screen, for agents.place."},
+            "selected": {"type": "boolean", "description": "Else use the worktree of the session selected on Agents (the Mac)."}
+          }
+        },
+        "result": {
+          "properties": {
+            "rows": {"type": "array", "items": {"type": "object", "properties": {"kind": {"type": "string"}, "label": {"type": "string"}, "icon": {"type": "string"}, "words": {"type": "string"}, "blocked": {"type": "boolean"}, "worktree": {"type": "string"}, "board": {"type": "string"}}}, "description": "The rows, card first, then task, then session. A card row also has boards: [{id, title, before, after}]."},
+            "silent": {"type": "array", "items": {"type": "string"}, "description": "Kinds whose plugin runs but did not answer."}
+          }
+        }
+      }
+    ]
+  }
+}

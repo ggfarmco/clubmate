@@ -58,6 +58,7 @@ enum DebugLaunch {
         let defaults = UserDefaults.standard
         guard defaults.string(forKey: "fixtures") != nil, defaults.string(forKey: "pair") != nil || defaults.string(forKey: "scan") != nil || defaults.bool(forKey: "fresh") else { return }
         try? FileManager.default.removeItem(at: file)
+        CaptureDraftStore.remove(from: defaults) { _ in true }
     }
 
     static func probe() -> (any NetworkProbe)? {
@@ -182,6 +183,12 @@ enum DebugLaunch {
         }
         navigation.follow(model)
         guard let connection = model.connection(computer.id), navigation.workspace(for: connection) != nil else { return }
+        if target == "capture" {
+            navigation.switchTab(.agents)
+            try? await Task.sleep(for: .seconds(1))
+            navigation.capture(model)
+            return
+        }
         if target.hasPrefix("docs/") {
             withTransaction(\.disablesAnimations, true) {
                 navigation.switchTab(.agents)

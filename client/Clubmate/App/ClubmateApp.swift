@@ -178,6 +178,9 @@ private struct WorkspaceCommands: Commands {
             Button("New") { newItem() }
                 .keyboardShortcut(AppShortcuts.new)
                 .disabled(store == nil && !welcome)
+            Button("Capture…") { capture() }
+                .keyboardShortcut(AppShortcuts.capture)
+                .disabled(store == nil)
             Button("New Home Terminal") { actions.newHomeTerminal(in: windowID) }
                 .keyboardShortcut(AppShortcuts.newHomeTerminal)
             Button("Open Folder…") { actions.openFolder(in: windowID) }
@@ -314,8 +317,13 @@ private struct WorkspaceCommands: Commands {
 
     private func shortcut(_ overlay: WorkspaceOverlay) {
         guard let session else { return }
-        if session.overlay == overlay, let window = NSApp.keyWindow, PaletteTextField.focusIfUnfocused(in: window) { return }
+        if session.overlay == overlay, let window = NSApp.keyWindow, OverlayFocus.focusIfUnfocused(in: window) { return }
         session.toggle(overlay)
+    }
+
+    private func capture() {
+        guard app.canCapture else { return session?.flash(CaptureCommand.off) ?? () }
+        shortcut(.capture)
     }
 
     private var canStepSession: Bool {

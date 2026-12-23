@@ -63,6 +63,7 @@ var (
 		"agents.model-arms":            withArgs((*app).armsCommand),
 		"agents.prompt-arms":           withArgs((*app).promptArmsCommand),
 		"agents.models":                withArgs((*app).modelsCommand),
+		"agents.place":                 withArgs((*app).placeCommand),
 		"agents.places":                withArgs((*app).placesCommand),
 		"agents.usage":                 (*app).usageCommand,
 		"agents.spend":                 withArgs((*app).spendCommand),

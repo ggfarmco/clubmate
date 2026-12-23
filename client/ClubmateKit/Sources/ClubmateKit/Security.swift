@@ -7,6 +7,7 @@ public enum ClubmateError: Error, Equatable {
     case notRunning
     case timeout
     case rpc(code: Int, message: String)
+    case outcomeUnknown(String)
     case protocolError(String)
     case coreStartFailed(String)
 
@@ -17,6 +18,7 @@ public enum ClubmateError: Error, Equatable {
         case .notRunning: "core is not running"
         case .timeout: "request timed out"
         case .rpc(let code, let message): "\(message) (\(code))"
+        case .outcomeUnknown(let message): message
         case .protocolError(let detail): "protocol error: \(detail)"
         case .coreStartFailed(let detail): "core start failed: \(detail)"
         }
@@ -29,8 +31,10 @@ public enum ClubmateError: Error, Equatable {
     public static let noWorkspace = ClubmateError.rpc(code: 0, message: "Open a workspace to change this")
 
     var commandText: String {
-        guard case .rpc(_, let message) = self else { return self.message }
-        return Self.commandText(message)
+        switch self {
+        case .rpc(_, let message), .outcomeUnknown(let message): Self.commandText(message)
+        default: message
+        }
     }
 
     static func commandText(_ message: String) -> String {

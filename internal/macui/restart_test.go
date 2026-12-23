@@ -42,15 +42,15 @@ func (in *instance) stopNvims() {
 	in.eventually("the plugin starts with no running nvim", noneRuns)
 }
 
-func (in *instance) restart() {
+func (in *instance) restart(env ...string) {
 	in.t.Helper()
 	in.stopNvims()
-	in.relaunch()
+	in.relaunch(env...)
 }
 
-func (in *instance) relaunch() {
+func (in *instance) relaunch(env ...string) {
 	in.t.Helper()
-	out, err := in.script(nil, "relaunch", in.name)
+	out, err := in.script(env, "relaunch", in.name)
 	require.NoError(in.t, err, string(out))
 	in.eventually("the workspace is shown again", func() bool {
 		if _, err := in.run("workspace", "open", in.repo); err != nil {

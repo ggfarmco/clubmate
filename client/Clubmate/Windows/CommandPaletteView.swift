@@ -242,9 +242,14 @@ struct PaletteField: NSViewRepresentable {
     }
 }
 
-final class PaletteTextField: NSTextField {
-    private weak var previous: NSView?
+@MainActor
+protocol OverlayField: NSView {
+    var previous: NSView? { get set }
+    var autofocus: Bool { get }
+}
 
+@MainActor
+enum OverlayFocus {
     static func isShown(in window: NSWindow) -> Bool {
         owner(of: window.firstResponder) != nil
     }
@@ -254,14 +259,33 @@ final class PaletteTextField: NSTextField {
         return window.makeFirstResponder(field)
     }
 
-    private static func firstAutofocus(in view: NSView) -> PaletteTextField? {
-        if let field = view as? PaletteTextField, field.autofocus { return field }
-        return view.subviews.lazy.compactMap(firstAutofocus).first
+    static func owner(of responder: NSResponder?) -> (any OverlayField)? {
+        responder as? any OverlayField ?? (responder as? NSTextView)?.delegate as? any OverlayField
     }
 
-    private static func owner(of responder: NSResponder?) -> PaletteTextField? {
-        responder as? PaletteTextField ?? (responder as? NSTextView)?.delegate as? PaletteTextField
+    static func take(_ field: any OverlayField, in window: NSWindow) {
+        remember(window.firstResponder, for: field)
+        window.makeFirstResponder(field)
     }
+
+    static func remember(_ responder: NSResponder?, for field: any OverlayField) {
+        field.previous = owner(of: responder).map(\.previous) ?? responder as? NSView
+    }
+
+    static func giveBack(_ field: any OverlayField) {
+        guard let window = field.window, let previous = field.previous, previous.window === window,
+              field.autofocus && window.firstResponder === window || owner(of: window.firstResponder) === field else { return }
+        window.makeFirstResponder(previous)
+    }
+
+    private static func firstAutofocus(in view: NSView) -> (any OverlayField)? {
+        if let field = view as? any OverlayField, field.autofocus { return field }
+        return view.subviews.lazy.compactMap(firstAutofocus).first
+    }
+}
+
+final class PaletteTextField: NSTextField, OverlayField {
+    weak var previous: NSView?
 
     var autofocus = true
     var onListKey: ((ListKeyAction) -> Bool)?
@@ -269,7 +293,7 @@ final class PaletteTextField: NSTextField {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard let window, Self.owner(of: window.firstResponder) === self,
+        guard let window, OverlayFocus.owner(of: window.firstResponder) === self,
               let action = ListKeys.action(
                 keyCode: event.keyCode,
                 control: flags.contains(.control),
@@ -283,32 +307,20 @@ final class PaletteTextField: NSTextField {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard autofocus, let window else { return }
-        remember(window.firstResponder)
-        window.makeFirstResponder(self)
+        OverlayFocus.take(self, in: window)
     }
 
     override func becomeFirstResponder() -> Bool {
-        if !autofocus, let responder = window?.firstResponder, Self.owner(of: responder) !== self {
-            remember(responder)
+        if !autofocus, let responder = window?.firstResponder, OverlayFocus.owner(of: responder) !== self {
+            OverlayFocus.remember(responder, for: self)
         }
         let accepted = super.becomeFirstResponder()
         if accepted { onBecomeFirst?() }
         return accepted
     }
 
-    private func remember(_ responder: NSResponder?) {
-        if let owner = Self.owner(of: responder) {
-            previous = owner.previous
-        } else {
-            previous = responder as? NSView
-        }
-    }
-
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil, let window, let previous, previous.window === window,
-           autofocus && window.firstResponder === window || Self.owner(of: window.firstResponder) === self {
-            window.makeFirstResponder(previous)
-        }
+        if newWindow == nil { OverlayFocus.giveBack(self) }
         super.viewWillMove(toWindow: newWindow)
     }
 }

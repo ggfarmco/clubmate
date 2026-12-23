@@ -6,6 +6,7 @@ import CompanionKit
 struct MenuState: Equatable {
     var createTitle = "New"
     var canCreate = false
+    var canCapture = false
     var wide = false
     var listShown = false
     var readingView = false
@@ -23,6 +24,7 @@ struct MenuState: Equatable {
     var enabled: Set<String> {
         var items: Set<String> = []
         if canCreate { items.insert("create") }
+        if canCapture { items.insert("capture") }
         if wide { items.insert("list") }
         if readingView || canRead { items.insert("read") }
         if chatShown || canChat { items.insert("chat") }
@@ -115,6 +117,7 @@ struct MenuFeed: View {
         MenuState(
             createTitle: navigation.createTitle,
             canCreate: navigation.canCreate(model),
+            canCapture: navigation.canCapture(model),
             wide: navigation.layout != .compact,
             listShown: navigation.listShown,
             readingView: navigation.readingView,

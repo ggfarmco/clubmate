@@ -51,6 +51,7 @@ final class AppNavigation {
     var connectionSheet: ConnectionSheet?
     var reportSheet: ReportSheet?
     var usageSheet: UsageSheet?
+    var captureSheet: CaptureSheetItem?
     var workspaces = LastWorkspaces() {
         didSet {
             guard workspaces != oldValue else { return }

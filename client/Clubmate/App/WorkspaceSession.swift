@@ -9,6 +9,7 @@ enum WorkspaceOverlay: Equatable {
     case palette
     case pickFile
     case picker
+    case capture
 }
 
 struct PickerRequest {
@@ -26,6 +27,8 @@ final class WorkspaceSession {
     var overlay: WorkspaceOverlay? {
         didSet {
             if overlay == .palette, oldValue != .palette { Speed.begin(.palette) { .bare } }
+            if overlay == .capture, oldValue != .capture { capture.opened() }
+            if overlay != .capture, oldValue == .capture { capture.closed() }
         }
     }
     private(set) var picker: PickerRequest?
@@ -51,7 +54,7 @@ final class WorkspaceSession {
     )
 
     @ObservationIgnored private let voiceEngine = VoiceEngine()
-    @ObservationIgnored private(set) lazy var voice = VoiceController(
+    @ObservationIgnored private(set) lazy var voice: VoiceController = VoiceController(
         run: storeRun,
         source: VoiceCapture(shared: voiceEngine),
         workspace: workspaceID,
@@ -60,9 +63,20 @@ final class WorkspaceSession {
         sound: VoiceSounds.play,
         soundsOn: { [weak self] in self?.voiceSounds() ?? true },
         appActive: { NSApplication.shared.isActive },
-        focusedComposer: { [weak self] in self?.store?.drafts.focused },
-        insert: { [weak self] composer, text, send in self?.store?.drafts.dictate(composer, text, send: send) },
+        focusedComposer: { [weak self] in self?.overlay == .capture ? CaptureField.id : self?.store?.drafts.focused },
+        insert: { [weak self] composer, text, send in
+            if composer == CaptureField.id { self?.capture.insert(text) } else { self?.store?.drafts.dictate(composer, text, send: send) }
+        },
         pointer: { [weak self] in VoicePointer(section: self?.store?.selectedSection ?? "") }
+    )
+
+    @ObservationIgnored private(set) lazy var capture: CaptureField = CaptureField(
+        model: CaptureCaller(
+            run: storeRun,
+            connected: { [weak self] in self?.store?.connected == true },
+            worktree: { [weak self] in self?.store.flatMap { store in store.activity.flatMap(store.root(of:)) } }
+        ).model(CaptureDraftStore(defaults: TestMode.defaults, workspace: workspaceID)),
+        voice: voice
     )
 
     static let revealCommand = "agents.reveal"
@@ -281,7 +295,20 @@ final class WorkspaceSession {
     }
 
     private func flash(_ note: ScreenNote) {
-        panes.flash(note.text)
+        flash(note.text)
+    }
+
+    func flash(_ text: String) {
+        panes.flash(text)
+    }
+
+    func open(_ open: CaptureOpen) {
+        close(.capture)
+        guard let invocation = CaptureCommand.open(open) else {
+            _ = store?.select(CaptureCommand.backlog)
+            return
+        }
+        show(invocation)
     }
 
     func closePopup(_ slot: String) {

@@ -19,22 +19,23 @@ public final class CompanionModel {
     @ObservationIgnored private let store: ComputerStore
     @ObservationIgnored private let transport: any HTTPTransport
     @ObservationIgnored private var wentBackground = false
-    @ObservationIgnored private let cursors: UserDefaults?
-    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored let cursors: UserDefaults?
+    @ObservationIgnored let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let bannerGrace: Duration
     @ObservationIgnored private var agents: [String: AgentsStore] = [:]
     @ObservationIgnored private var backlogs: [String: BacklogStore] = [:]
+    @ObservationIgnored var captures: [String: CaptureSender] = [:]
     @ObservationIgnored private var docsLists: [String: DocsListStore] = [:]
     @ObservationIgnored private var observers: [String: UUID] = [:]
     @ObservationIgnored private var lastSignal = ContinuousClock.now
     @ObservationIgnored private var receiving = 0
     @ObservationIgnored private var resolvedAt: [String: Int] = [:]
-    @ObservationIgnored private var retrying: Set<String> = []
+    @ObservationIgnored private var retrying: [String: Task<Void, Never>] = [:]
     @ObservationIgnored public private(set) var pushToken: PushToken?
 
-    public init(store: ComputerStore, transport: any HTTPTransport, device: DeviceIdentity, policy: HostPolicy = .tailnet, cursors: UserDefaults? = nil, queueFile: URL? = nil, reportsDir: URL? = nil, listsDir: URL? = nil, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, bannerGrace: Duration = ComputerConnection.bannerGrace) {
+    public init(store: ComputerStore, transport: any HTTPTransport, device: DeviceIdentity, policy: HostPolicy = .tailnet, cursors: UserDefaults? = nil, queueFile: URL? = nil, reportsDir: URL? = nil, listsDir: URL? = nil, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, bannerGrace: Duration = ComputerConnection.bannerGrace, now: @escaping @MainActor () -> Date = { Date.now }) {
         self.bannerGrace = bannerGrace
-        queue = ActionQueue(file: queueFile, reports: reportsDir)
+        queue = ActionQueue(file: queueFile, reports: reportsDir, now: now)
         lists = ListCache(dir: listsDir)
         transcripts = TranscriptCache(lists: lists)
         self.store = store
@@ -51,6 +52,13 @@ public final class CompanionModel {
             let key = landed.item.computer + "|" + landed.item.workspace
             self?.backlogs[key]?.landed(landed)
             self?.agents[key]?.landed(landed)
+            if landed.item.isCaptured { self?.captures[key]?.landed(landed) }
+        }
+        queue.onCancelled = { [weak self] item in
+            if item.isCaptured { self?.capture(computer: item.computer, workspace: item.workspace)?.cancelled(item) }
+        }
+        queue.onFailed = { [weak self] item in
+            if item.isCaptured { self?.captures[CaptureSender.key(item.computer, item.workspace)]?.adopt() }
         }
         queue.onEvent = { [weak self] item, line in
             self?.connections[item.computer]?.note(.outbox, line)
@@ -134,6 +142,7 @@ public final class CompanionModel {
         }
         detach(id)
         queue.forget(computer: id)
+        forgetCaptures(computer: id)
         lists.forget(computer: id)
         Task { [transcripts] in await transcripts.forget(computer: id) }
         cursors?.removeObject(forKey: Self.cursorKey(id))
@@ -287,6 +296,7 @@ public final class CompanionModel {
         agents = agents.filter { !$0.key.hasPrefix(id + "|") }
         backlogs = backlogs.filter { !$0.key.hasPrefix(id + "|") }
         docsLists = docsLists.filter { !$0.key.hasPrefix(id + "|") }
+        captures = captures.filter { !CaptureSender.belongs($0.key, to: id) }
     }
 
     private static let resolvedKind = "resolved"
@@ -311,6 +321,8 @@ public final class CompanionModel {
         if let connection = connections[computer] {
             switch signal {
             case .online:
+                queue.reconnected(computer: computer)
+                forgetCaptures(computer: computer, keeping: connection.workspaces.map(\.id))
                 identified(connection.computer)
                 if let tunnel = connection.hello?.tunnel { tunnelChanged(tunnel, connection: connection) }
                 let list = macs(excluding: computer)
@@ -373,11 +385,11 @@ public final class CompanionModel {
         if let connection = connections[item.computer], connection.state == .online { flushQueue(connection) }
     }
 
-    private func flushQueue(_ connection: ComputerConnection) {
+    func flushQueue(_ connection: ComputerConnection) {
         let computer = connection.computer.id
         guard queue.isDue(computer: computer) else { return }
         Task {
-            let flushed = await queue.flush(computer: computer, runner: connection, supports: connection.supports)
+            let flushed = await queue.flush(computer: computer, runner: connection, supports: connection.supports, online: connection.state == .online)
             for workspace in flushed.touched {
                 await agents(computer: computer, workspace: workspace)?.refreshAll()
                 await backlogs[computer + "|" + workspace]?.refresh()
@@ -388,10 +400,12 @@ public final class CompanionModel {
 
     private func retryLater(_ connection: ComputerConnection) {
         let computer = connection.computer.id
-        guard let wait = queue.nextWait(computer: computer), retrying.insert(computer).inserted else { return }
-        Task { [sleep] in
+        retrying.removeValue(forKey: computer)?.cancel()
+        guard let wait = queue.nextWait(computer: computer) else { return }
+        retrying[computer] = Task { [sleep] in
             try? await sleep(.seconds(wait + 1))
-            retrying.remove(computer)
+            guard !Task.isCancelled else { return }
+            retrying[computer] = nil
             flushQueue(connection)
         }
     }

@@ -71,9 +71,9 @@ enum MenuExtraKeys {
         let flags = event.modifierFlags
         for item in ShortcutCatalog.menu where item.shortcut.id != AppShortcuts.fontIncrease.id {
             let keys = ShortcutOverrides.shared.keys(item.shortcut)
-            guard keys.count > 1, let primary = KeyCombo(keys[0]) else { continue }
-            let extra = keys.dropFirst().compactMap(KeyCombo.init)
-            guard extra.contains(where: { $0.matches(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift)) }) else { continue }
+            guard let first = keys.first, let primary = KeyCombo(first) else { continue }
+            let hidden = keys.dropFirst().compactMap(KeyCombo.init) + (primary.command && primary.option && foreign(event) ? [primary] : [])
+            guard hidden.contains(where: { $0.matches(keyCode: event.keyCode, command: flags.contains(.command), control: flags.contains(.control), option: flags.contains(.option), shift: flags.contains(.shift)) }) else { continue }
             guard let menu = NSApp.mainMenu, let found = find(primary, in: menu) else { return false }
             let (owner, index) = found
             owner.update()
@@ -82,6 +82,10 @@ enum MenuExtraKeys {
             return true
         }
         return false
+    }
+
+    private static func foreign(_ event: NSEvent) -> Bool {
+        event.charactersIgnoringModifiers?.contains { $0.isLetter && !$0.isASCII } == true
     }
 
     private static func find(_ combo: KeyCombo, in menu: NSMenu) -> (NSMenu, Int)? {

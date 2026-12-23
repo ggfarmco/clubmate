@@ -12,3 +12,14 @@ type ReviewComment struct {
 	Line int    `json:"line"`
 	Text string `json:"text"`
 }
+
+type Places struct {
+	Boards []Place `json:"boards"`
+}
+
+type Place struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}

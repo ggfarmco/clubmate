@@ -50,6 +50,8 @@ build:
 	cp plugins/memory/plugin.json bin/plugins/memory/
 	$(GO_BUILD) -o bin/plugins/factory/factory ./plugins/factory
 	cp plugins/factory/plugin.json bin/plugins/factory/
+	$(GO_BUILD) -o bin/plugins/capture/capture ./plugins/capture
+	cp plugins/capture/plugin.json bin/plugins/capture/
 	$(GO_BUILD) -o bin/plugins/secrets/secrets ./plugins/secrets
 	cp plugins/secrets/plugin.json bin/plugins/secrets/
 	rsync -a --exclude '__pycache__' --exclude '.pytest_cache' --exclude 'test_*' plugins/voice/asr plugins/voice/tts plugins/voice/turn bin/plugins/voice/

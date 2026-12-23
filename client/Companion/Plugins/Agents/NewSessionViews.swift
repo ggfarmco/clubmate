@@ -14,6 +14,11 @@ struct NewSessionView: View {
     @State private var agent: String?
     @State private var picked: NewSessionPlace?
     @State private var choosing = false
+    @State private var captured: String?
+
+    private var sender: CaptureSender? {
+        context.model.capture(computer: context.connection.computer.id, workspace: store.workspace)
+    }
 
     private var place: NewSessionPlace? {
         picked ?? store.places?.start(group: worktree.flatMap { path in store.sessions.first { $0.worktree == path }?.listGroupKey }, path: worktree)
@@ -57,6 +62,11 @@ struct NewSessionView: View {
                 if chosen != nil || place != nil {
                     ToolbarItem(placement: .principal) { title }
                 }
+            }
+            .onChange(of: sender?.handed, initial: true) {
+                guard worktree == nil, let text = sender?.takeHanded() else { return }
+                captured = text
+                if !draft.contains(text) { draft = CaptureText.joined(draft, text) }
             }
             .task(id: agent) {
                 guard context.connection.supports(AgentsStore.placesCommand) else { return }
@@ -115,7 +125,9 @@ struct NewSessionView: View {
         sending = true
         Task {
             do {
-                if let id = try await store.create(text, attachments: attached, agent: agent, place: place) {
+                let created = try await store.create(text, attachments: attached, agent: agent, place: place)
+                if let captured { sender?.clear(captured) }
+                if let id = created {
                     context.navigation.replaceTop(.session(id))
                 } else {
                     draft = ""

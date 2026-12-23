@@ -55,6 +55,7 @@ type Executor interface {
 	Changed(ctx context.Context, card string) (tip string, files []string, err error)
 	Capacity(runtime string) CapacityState
 	Runtimes(ctx context.Context, ws, repo string) []RuntimeInfo
+	RuntimesNow(ws, repo string) ([]RuntimeInfo, bool)
 	Land(ctx context.Context, run, into string) error
 	Stop(ctx context.Context, run string) error
 	Events() <-chan ExecEvent

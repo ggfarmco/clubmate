@@ -20,6 +20,7 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 | Keys | Action | Where defined |
 |---|---|---|
 | ⌘N | New: a session with the default agent on the Agents screen, in the worktree of what is on screen (a session, an nvim, a terminal), else in home; while the keys are in another plugin's tree, that plugin's "new" (a terminal in Terminals; in Backlog it opens the New task field above the list and focuses it, like the sidebar header's +, in Triggers and Cron it starts an agent session that asks you for a trigger or a cron job and adds it) | `ClubmateApp.swift`, `ClubmateKit/ShellRules.swift` |
+| ⌥⌘N | Capture: the field for any thought over the screen (a card, a task or a session, `docs/capture.md`); again closes it, and gives the keys back when they are elsewhere. With the Capture plugin off a line says so. A menu key | `ClubmateApp.swift`, `Windows/Workspace/CaptureView.swift` |
 | ⇧⌘N | New Home Terminal | `ClubmateApp.swift` |
 | ⌘O | Open Folder… | `ClubmateApp.swift` |
 | ⇧⌘H | Open Home in this window (File › Open Recent, item 1; also the Home row on Welcome and Open Home in ⌘K; ↩ on Welcome no longer opens Home, it opens the row under the cursor, which starts on Open folder…) | `ClubmateApp.swift` |
@@ -74,7 +75,9 @@ The keys in this file are the defaults. On the Mac you can rebind them in Settin
 **Where a thing opens.** On its own plugin's screen: a session, a run, a gate and an ask page on Agents, an nvim on Neovim, a terminal on Terminals, a page on its plugin. This holds for a click or ↩ on a sidebar row, the session keys (⌃⌘↑ ⌃⌘↓ ⌃⌘1…⌃⌘9 ⌃⇥), ⌥O, a notification, Open in nvim (gf, ⌘R), ⌥⌘T, a new terminal and an offer card. The keys go to what opens: the prompt, the nvim, the terminal. The one exception is ⌃⌘J and the other "Needs you" ways (see the ⌃⌘J row). An agent, a cron job, a trigger or the phone never switches the screen. Rules: `design/features/plugin-screens/rules.md`; code: `ClubmateKit/ScreenRules.swift`
 
 Inside terminals, Ghostty's own bindings apply, except ⌘W, which is unbound so the app gets it (`GhosttyApp.swift`). Selecting text copies it to the system clipboard and a middle click pastes the clipboard, as before Ghostty 1.4: Clubmate defaults to `copy-on-select = clipboard` and `middle-click-action = clipboard-paste` (Ghostty 1.4 turned copy-on-select off on macOS, and its `primary` copies nothing here because Clubmate has no selection clipboard); both keys in Clubmate's own `ghostty.conf` override them (`GhosttyConfigReader.swift`). Dropping files on a terminal or nvim pastes their paths, each quoted for the shell (`'my file.txt'`) and separated by spaces; dropped text pastes as it is. A drop is a paste: bracketed paste and Ghostty's paste protection apply, and nothing runs until you press ↩ (`TerminalSurfaceView.swift`, `ClubmateKit/TerminalDrop.swift`).
-⇧⌘I, ⇧⌘D, ⇧⌘W, ⌘J, ⇧⌘J, ⌘1…⌘9, ⌥⌘T, ⌥⇧⌘T, ⌥⌘←, ⌥⌘→, ⌘/ and ⌥⌘A are app menu keys, so they shadow any mapping of them in terminals (Ghostty's default ⇧⌘D split) and nvim. None of them is mapped in the bundled nvim config (checked 6 Dec 2026).
+⇧⌘I, ⇧⌘D, ⇧⌘W, ⌘J, ⇧⌘J, ⌘1…⌘9, ⌥⌘N, ⌥⌘T, ⌥⇧⌘T, ⌥⌘←, ⌥⌘→, ⌘/ and ⌥⌘A are app menu keys, so they shadow any mapping of them in terminals (Ghostty's default ⇧⌘D split) and nvim. None of them is mapped in the bundled nvim config (checked 6 Dec 2026; ⌥⌘N 22 Dec).
+
+A menu key with ⌘ and ⌥ (⌥⌘N, ⌥⌘T, ⌥⌘A, also a rebound one) works by the key's place on the keyboard while a non-Latin layout is on, so ⌥⌘N is the same key on a Russian layout (`App/ShortcutKeys.swift`).
 
 ## Settings window
 
@@ -212,6 +215,20 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⇧A | I'm away, or back (`factory.away`; on a board page, Needs you and the morning list; the palette entry I'm away does the same on any screen) | factory |
 | Tab | On Needs you (Mac): move between the list and the preview of the picked card; ↩ on a row picks it, ↩ on the preview's button opens it | factory |
 | Esc | On the morning list: from Blocked or out of rounds or Decided for you · landed back to the whole list, from the whole list to Needs you | factory |
+
+## Capture field
+
+The field ⌥⌘N opens. Its keys work by the key's place, so they are the same on every layout; while an input method composes a word it gets the keys first.
+
+| Keys | Action |
+|---|---|
+| ↩ | Send the text to the picked row. On a sent row: open it, or put its text back. While dictating: end the dictation and insert the words |
+| ⇧↩ | New line |
+| ⇥, ⇧⇥ | Next, previous row (Send to board, Add to backlog, Start agent); from the sent list back to the rows |
+| ⌥B | Choose the board of the card, when more than one board is live; ↑ ↓ and ↩ in the list, Esc closes the list |
+| ↓, ↑ | From the last line of the text into the sent list, and back |
+| ⌥Space | Dictate into the field: hold, or tap and tap again (Voice on) |
+| Esc | Cancel the dictation; else close the field. The text stays for the next time |
 
 ## Lists: palette, file picker, pickers, switcher
 
@@ -549,6 +566,11 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 
 | Keys | Action |
 |---|---|
+| ⌥⌘N | Capture… (File menu): opens the sheet New with no row picked (`docs/capture.md` § On the phone). Off while another sheet is open and with a Mac that has no `capture.look`. ⌘N keeps New Session and New Task |
+| ↩, ⇧↩ | In the sheet New: send to the picked row, new line (Return of the keyboard on the screen makes a new line). While dictating ↩ inserts the words |
+| ⇥, ⇧⇥ | In the sheet New: next, previous row |
+| ⌥B | In the sheet New: the next board, when more than one is live |
+| Esc | In the sheet New: cancel the dictation, else close; the text stays |
 | ⌥1 ⌥2 ⌥3 | The pending permission card's keys from the agents plugin (`shortcut` in its `card`): ⌥1 Allow once, ⌥2 opens the Always allow confirm sheet (nothing is stored until its Always allow button), ⌥3 Reject; Always reject in ••• has no key |
 | ⌘↩ | Send the composer's message (Session menu) |
 | ⌥D | Ask in a doc: the "Ask in a doc" capsule in the docked question card's header (`elicitation.askDoc`, `QuestionViews.swift`), also while the composer has focus; the answers picked so far and the composer's text go with it. Only while a question card waits; on the iPhone the same action is the round doc button |

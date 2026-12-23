@@ -339,7 +339,7 @@ private struct ConversationPanel: View {
     }
 }
 
-private struct LevelMeter: View {
+struct LevelMeter: View {
     let levels: [Double]
 
     @Environment(\.theme) private var theme

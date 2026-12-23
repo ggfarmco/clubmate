@@ -157,18 +157,23 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 	rts := a.runtimeReader(ctx, ws)
 	errs = append(errs, a.moveLimited(ctx, ws, rts))
 	for _, b := range a.store.boards(ws) {
-		cards := a.store.cards(ws, b.ID)
-		held := a.heldForLimit(ws, cards)
-		for _, c := range append(queued(cards), held...) {
-			if !b.Live && !c.Draft {
-				continue
-			}
+		waiting, held := a.pullOrder(ws, b)
+		for _, c := range append(waiting, held...) {
 			if err := a.take(ctx, ws, b, c, rts); err != nil {
 				errs = append(errs, fmt.Errorf("card #%d: %w", c.Number, err))
 			}
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (a *app) pullOrder(ws string, b Board) (waiting, held []Card) {
+	cards := a.store.cards(ws, b.ID)
+	if !b.Live {
+		cards = slices.DeleteFunc(cards, func(c Card) bool { return !c.Draft })
+	}
+	held = a.heldForLimit(ws, cards)
+	return queued(cards), held
 }
 
 func (a *app) requeueOrphans(ctx context.Context, ws string) error {
@@ -203,86 +208,40 @@ func (a *app) orphaned(ws string, c Card) bool {
 }
 
 func (a *app) take(ctx context.Context, ws string, b Board, c Card, rts *runtimeReader) error {
-	step, ok := stepOf(b, c.Step)
-	if !ok {
-		return nil
-	}
-	role, ok := roleOf(b, step.Role)
-	if !ok {
-		return nil
-	}
-	if isUserAddress(role.Filler) {
-		return a.handToUser(ctx, ws, c.ID, step)
-	}
-	candidates := a.candidates(ws, b, c, step, role)
-	if len(candidates) == 0 {
-		return a.setWaits(ctx, ws, c, "")
-	}
-	infos := rts.of(b.Repo)
-	same, did := a.sameAgent(ws, b, c, step)
-	var limited *route
-	var hard []string
-	var install []Agent
-	var signIn []string
-	runnable := false
-	for _, ag := range candidates {
-		r := a.route(ag, infos)
-		switch r.Kind {
-		case routeHard:
-			hard = append(hard, fmt.Sprintf("%s runs on %s: %s", ag.Name, r.Runtime, r.Why))
+	infos := func() []RuntimeInfo { return rts.of(b.Repo) }
+	open := a.store.openClaims(ws)
+	for {
+		d := a.decide(ws, b, c, infos, open)
+		switch d.Kind {
+		case decideUser:
+			return a.handToUser(ctx, ws, c.ID, d.Step)
+		case decideWait, decideNobody, decideSignIn:
+			return a.setWaits(ctx, ws, c, d.Why)
+		case decideLimit:
+			return a.holdForLimit(ctx, ws, c.ID, d.Step.ID, d.Route.Runtime, d.Route.Until)
+		case decideBlock:
+			return a.blockQueued(ctx, ws, c.ID, d.Step.ID, d.Agent.address(), d.Why)
+		case decideClaim:
+		default:
+			return nil
+		}
+		cl, ok, err := a.claimCard(ctx, ws, b, c.ID, d.Step, d.Agent.address(), d.Route)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			open[d.Agent.address()] = d.Agent.slots()
 			continue
-		case routeLimited:
-			if limited == nil || r.Until != nil && (limited.Until == nil || r.Until.After(*limited.Until)) {
-				limited = &r
-			}
-			continue
-		case routeSignIn:
-			if !slices.Contains(signIn, r.Runtime) {
-				signIn = append(signIn, r.Runtime)
-			}
-			continue
+		}
+		switch d.Route.Kind {
+		case routeFallback:
+			a.markClaim(ctx, ws, cl, a.fallbackMark(d.Agent, d.Route))
 		case routeInstall:
-			install = append(install, ag)
-			runnable = true
-			continue
+			a.markClaim(ctx, ws, cl, fmt.Sprintf(markInstall, d.Agent.Name, d.Route.Runtime, installSize(d.Route.Why)))
 		}
-		runnable = true
-		cl, ok, err := a.claimCard(ctx, ws, b, c.ID, step, ag.address(), r)
-		if err != nil {
-			return err
-		}
-		if ok {
-			if r.Kind == routeFallback {
-				a.markClaim(ctx, ws, cl, a.fallbackMark(ag, r))
-			}
-			a.launch(ws, cl)
-			return nil
-		}
-		if ag.address() == same {
-			return a.setWaits(ctx, ws, c, fmt.Sprintf(waitsForAgent, ag.Name, cmp.Or(did.Title, did.ID)))
-		}
+		a.launch(ws, cl)
+		return nil
 	}
-	for _, ag := range install {
-		r := a.route(ag, infos)
-		cl, ok, err := a.claimCard(ctx, ws, b, c.ID, step, ag.address(), r)
-		if err != nil {
-			return err
-		}
-		if ok {
-			a.markClaim(ctx, ws, cl, fmt.Sprintf(markInstall, ag.Name, r.Runtime, installSize(r.Why)))
-			a.launch(ws, cl)
-			return nil
-		}
-	}
-	switch {
-	case runnable:
-		return a.setWaits(ctx, ws, c, "")
-	case limited != nil:
-		return a.holdForLimit(ctx, ws, c.ID, step.ID, limited.Runtime, limited.Until)
-	case len(signIn) > 0:
-		return a.setWaits(ctx, ws, c, fmt.Sprintf(waitsForSignIn, strings.Join(signIn, ", ")))
-	}
-	return a.blockQueued(ctx, ws, c.ID, step.ID, candidates[0].address(), noRunnableWhy(role, hard))
 }
 
 func (a *app) holdForLimit(ctx context.Context, ws, cardID, step, runtime string, back *time.Time) error {
@@ -335,11 +294,10 @@ func (a *app) limitedFor(runtime string) (bool, *time.Time) {
 	return !c.Free, c.LimitUntil
 }
 
-func (a *app) candidates(ws string, b Board, c Card, step Step, role Role) []Agent {
+func (a *app) candidates(ws string, b Board, c Card, step Step, role Role, open map[Address]int) []Agent {
 	out := a.fillers(ws, b, step, role)
 	prev, _ := a.store.pastOpen(ws, c.ID, step.ID, "")
 	same, _ := a.sameAgent(ws, b, c, step)
-	open := a.store.openClaims(ws)
 	rank := func(ag Agent) int {
 		switch ag.address() {
 		case prev.Agent:
@@ -400,7 +358,7 @@ func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, 
 			return errNoChange
 		}
 		ag, ok := a.fillerOf(ws, b, step, addr)
-		if !ok || !a.stillFills(ws, c.Board, step.ID, addr) || a.store.openClaims(ws)[addr] >= max(1, ag.CardsAtOnce) {
+		if !ok || !a.stillFills(ws, c.Board, step.ID, addr) || a.store.openClaims(ws)[addr] >= ag.slots() {
 			return errNoChange
 		}
 		cl = claim{Card: c.ID, Step: step.ID, Agent: addr, Run: id.New("fs"), At: a.now(), Tries: 1, Runtime: r.Runtime, Model: r.Model, Effort: r.Effort}

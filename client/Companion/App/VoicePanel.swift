@@ -11,7 +11,7 @@ struct VoicePanel: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        if voice.visible, let phase = voice.phase {
+        if voice.visible, voice.composer != CaptureSender.composer, let phase = voice.phase {
             ViewThatFits(in: .vertical) {
                 content(phase)
                 ScrollView {
@@ -216,7 +216,7 @@ private struct SendCountdown: View {
     }
 }
 
-private struct LevelMeter: View {
+struct LevelMeter: View {
     let levels: [Double]
 
     var body: some View {

@@ -120,6 +120,7 @@ public enum PaletteAction: Hashable, Sendable {
     case removeWorktree
     case openDoc
     case pairDevice
+    case capture
     case editor(String)
     case folder(FolderAction, String)
     case quitNvim(String)
@@ -130,7 +131,7 @@ public enum PaletteAction: Hashable, Sendable {
     private static let fixed: [PaletteAction] = [
         .toggleChat, .hideChat, .toggleSidebar, .openFolder, .openHome, .newHomeTerminal,
         .renameWorkspace, .closeWorkspace, .removeWorkspace, .moveWorkspaceToNewWindow,
-        .switchBranch, .newWorktree, .addFolder, .showFolders, .removeWorktree, .openDoc, .pairDevice,
+        .switchBranch, .newWorktree, .addFolder, .showFolders, .removeWorktree, .openDoc, .pairDevice, .capture,
     ]
 
     public init?(entryID: String) {
@@ -181,6 +182,7 @@ public enum PaletteAction: Hashable, Sendable {
         case .removeWorktree: "remove-worktree"
         case .openDoc: "open-doc"
         case .pairDevice: "pair-device"
+        case .capture: "capture"
         }
     }
 }
@@ -197,9 +199,10 @@ extension CommandPalette {
         let chatEntries = (chat ? [PaletteEntry(id: PaletteAction.toggleChat.entryID, title: "Toggle chat", detail: label(AppShortcuts.toggleChat) ?? "")] : []) + (hideChat ? [PaletteEntry(id: PaletteAction.hideChat.entryID, title: "Hide chat column", detail: "")] : [])
         let sidebarEntries = sidebar ? [PaletteEntry(id: PaletteAction.toggleSidebar.entryID, title: "Toggle sidebar", detail: label(AppShortcuts.toggleSidebar) ?? "")] : []
         let docEntries = commands.contains { $0.id == DocsPicker.listCommand } ? [PaletteEntry(id: PaletteAction.openDoc.entryID, title: "Open doc…", detail: label(AppShortcuts.openDoc) ?? "")] : []
+        let captureEntries = commands.contains { $0.id == CaptureAsk.look } ? [PaletteEntry(id: PaletteAction.capture.entryID, title: "Capture a thought", detail: label(AppShortcuts.capture) ?? "")] : []
         let pairEntries = commands.contains { $0.id == PaletteAction.pairCommand } ? [PaletteEntry(id: PaletteAction.pairDevice.entryID, title: "Pair iPhone or iPad…", detail: "Remote")] : []
         let editorEntries = editors.map { PaletteEntry(id: PaletteAction.editor($0.id).entryID, title: $0.title, detail: $0.detail) }
-        return commandEntries + sectionEntries + chatEntries + sidebarEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList, label: label) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
+        return commandEntries + sectionEntries + chatEntries + sidebarEntries + captureEntries + docEntries + pairEntries + editorEntries + workspaceEntries(workspaces, active: active, foldersList: foldersList, label: label) + worktreeEntries(worktrees) + rowEntries(rows) + folderEntries(folders, workspace: workspaces.first { $0.id == active }?.name) + runningEntries(running)
     }
 
     private static func runningEntries(_ running: PaletteRunning) -> [PaletteEntry] {

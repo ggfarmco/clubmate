@@ -296,6 +296,20 @@
         }
       },
       {
+        "id": "agents.place",
+        "title": "Place of a new session",
+        "hidden": true,
+        "readOnly": true,
+        "description": "Where a new session of the user would start, without the list of all places: {worktree, label, agent, agentLabel, blocked?}. The capture field asks it for its Start agent row.",
+        "details": "worktree is the first of these that is a worktree or a folder of the workspace: the given worktree; with selected true, the worktree of the session selected on Agents (what ⌘N uses there); the workspace's home. label is its branch, or its folder name when it is not a git repo; agent and agentLabel are the agent of agents.new without agent. blocked is why no session can start here (the workspace has no folders); worktree is then empty. Pass worktree on to agents.new. Read-only; it selects nothing.",
+        "args": {
+          "properties": {
+            "worktree": {"type": "string", "description": "Absolute path of the worktree on the user's screen."},
+            "selected": {"type": "boolean", "description": "Use the worktree of the session selected on Agents."}
+          }
+        }
+      },
+      {
         "id": "agents.places",
         "title": "Places for a new session",
         "hidden": true,

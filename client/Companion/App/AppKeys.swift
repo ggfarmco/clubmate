@@ -11,6 +11,9 @@ struct AppCommands: Commands {
             Button(state.createTitle) { navigation.create(model) }
                 .keyboardShortcut("n", modifiers: .command)
                 .disabled(!state.canCreate)
+            Button("Capture…") { navigation.capture(model) }
+                .keyboardShortcut("n", modifiers: [.option, .command])
+                .disabled(!state.canCapture)
         }
         CommandGroup(replacing: .sidebar) {
             Button(state.listShown ? "Hide List" : "Show List") { withAnimation(.easeInOut(duration: 0.3)) { navigation.toggleList() } }
@@ -109,9 +112,9 @@ extension AppNavigation {
         guard canCreate(model), let computer, let connection = model.connection(computer) else { return }
         let context = PluginContext(model: model, connection: connection, navigation: self)
         if tab == .agents {
-            AgentsPlugin.startNew(context)
+            AgentsPlugin.openNew(context)
         } else {
-            BacklogPlugin.startNew(context)
+            BacklogPlugin.openNew(context)
         }
     }
 

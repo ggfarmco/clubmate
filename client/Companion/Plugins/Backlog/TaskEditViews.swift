@@ -84,11 +84,25 @@ struct NewTaskView: View {
     let context: PluginContext
     let store: BacklogStore
 
+    @State private var captured: String?
+
     var body: some View {
         TaskEditorView(store: store, connection: context.connection, task: nil) { id in
+            if let captured { sender?.clear(captured) }
             guard let id else { return context.navigation.pop() }
             context.navigation.replaceTop(.task(id))
         }
+        .onChange(of: sender?.handed, initial: true) {
+            guard let text = sender?.takeHanded() else { return }
+            captured = text
+            guard !store.newDraft.description.contains(text) else { return }
+            if store.newDraft.title.isEmpty { store.newDraft.title = CaptureText.title(text) }
+            store.newDraft.description = CaptureText.joined(store.newDraft.description, text)
+        }
+    }
+
+    private var sender: CaptureSender? {
+        context.model.capture(computer: context.connection.computer.id, workspace: store.workspace)
     }
 }
 

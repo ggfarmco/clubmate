@@ -2,12 +2,13 @@ import AppKit
 import SwiftUI
 
 extension View {
-    func onClickOutside(_ action: @escaping @MainActor () -> Void) -> some View {
-        background(OutsideClickMonitor(action: action))
+    func onClickOutside(or part: CGRect? = nil, _ action: @escaping @MainActor () -> Void) -> some View {
+        background(OutsideClickMonitor(part: part, action: action))
     }
 }
 
 private struct OutsideClickMonitor: NSViewRepresentable {
+    let part: CGRect?
     let action: @MainActor () -> Void
 
     func makeNSView(context: Context) -> OutsideClickView {
@@ -16,11 +17,13 @@ private struct OutsideClickMonitor: NSViewRepresentable {
 
     func updateNSView(_ view: OutsideClickView, context: Context) {
         view.action = action
+        view.part = part
     }
 }
 
 final class OutsideClickView: NSView {
     var action: (@MainActor () -> Void)?
+    var part: CGRect?
 
     private var monitor: Any?
 
@@ -43,7 +46,8 @@ final class OutsideClickView: NSView {
 
     private func check(_ event: NSEvent) {
         guard let window, let action else { return }
-        if event.window === window, bounds.contains(convert(event.locationInWindow, from: nil)) { return }
+        let point = convert(event.locationInWindow, from: nil)
+        if event.window === window, bounds.contains(point) || part?.contains(CGPoint(x: point.x, y: bounds.height - point.y)) == true { return }
         Task { @MainActor in action() }
     }
 

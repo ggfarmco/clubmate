@@ -98,6 +98,7 @@ struct Theme: Sendable {
     var uiSmallStrong: Font { font(size: uiSize - 1, bold: true) }
     var strong: Font { font(size: uiSize, bold: true) }
     var title: Font { font(size: uiSize + 1, bold: true) }
+    var entry: Font { font(size: uiSize + 1) }
     var heading: Font { font(size: uiSize + 4, bold: true) }
     var page: Font { font(size: uiSize + 5, bold: true) }
     var count: Font { Self.font(uiFamily, fallback: fallbackFamily, size: max(9, typeSize - 2), bold: true) }

@@ -143,6 +143,7 @@ type localExecutor struct {
 	cards      map[string]cardRecord
 	diffs      map[string]DiffStat
 	refreshing map[string]bool
+	reading    map[string]bool
 	again      map[string]bool
 	models     map[string]modelsEntry
 	limits     map[string]time.Time
@@ -173,6 +174,7 @@ func newLocalExecutor(h localHost, now func() time.Time) *localExecutor {
 		cards:       map[string]cardRecord{},
 		diffs:       map[string]DiffStat{},
 		refreshing:  map[string]bool{},
+		reading:     map[string]bool{},
 		again:       map[string]bool{},
 		models:      map[string]modelsEntry{},
 		limits:      map[string]time.Time{},
@@ -574,6 +576,28 @@ func (e *localExecutor) Runtimes(ctx context.Context, ws, repo string) []Runtime
 	e.models[key] = modelsEntry{at: e.now(), runtimes: infos}
 	e.mu.Unlock()
 	return slices.Clone(infos)
+}
+
+func (e *localExecutor) RuntimesNow(ws, repo string) ([]RuntimeInfo, bool) {
+	key := ws + "\x00" + repo
+	if infos, ok := e.cachedModels(key); ok {
+		return infos, true
+	}
+	e.mu.Lock()
+	reading := e.reading[key]
+	e.reading[key] = true
+	e.mu.Unlock()
+	if !reading {
+		e.wg.Add(1)
+		go func() {
+			defer e.wg.Done()
+			e.Runtimes(e.ctx, ws, repo)
+			e.mu.Lock()
+			delete(e.reading, key)
+			e.mu.Unlock()
+		}()
+	}
+	return e.staleModels(key)
 }
 
 type subscriber interface {

@@ -20,6 +20,7 @@ type fakeExecutor struct {
 	StopErr  error
 	Caps     map[string]CapacityState
 	Rts      []RuntimeInfo
+	RtsCold  bool
 	Opens    []string
 	Links    map[string]Link
 	Diffs    map[string]DiffStat
@@ -195,6 +196,16 @@ func (f *fakeExecutor) Runtimes(context.Context, string, string) []RuntimeInfo {
 		return append([]RuntimeInfo(nil), f.Rts...)
 	}
 	return []RuntimeInfo{{Name: runtimeClaude, Usable: true}, {Name: runtimeCodex, Usable: true}}
+}
+
+func (f *fakeExecutor) RuntimesNow(ws, repo string) ([]RuntimeInfo, bool) {
+	f.mu.Lock()
+	cold := f.RtsCold
+	f.mu.Unlock()
+	if cold {
+		return nil, false
+	}
+	return f.Runtimes(context.Background(), ws, repo), true
 }
 
 func (f *fakeExecutor) Land(_ context.Context, run, into string) error {

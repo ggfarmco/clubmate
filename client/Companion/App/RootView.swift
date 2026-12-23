@@ -74,6 +74,7 @@ struct RootView: View {
         .sheet(item: $navigation.usageSheet) { sheet in
             ClaudeUsageView(computerID: sheet.computer)
         }
+        .modifier(CaptureHost())
         .overlay {
             if case .pairing(let name) = pairing.phase {
                 PairingOverlay(name: name)

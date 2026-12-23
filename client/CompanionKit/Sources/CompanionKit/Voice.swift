@@ -36,8 +36,8 @@ public struct VoiceDictation: Equatable, Sendable {
     public let composer: String
     public let text: String
     public let send: Bool
-    let computer: String
-    let workspace: String
+    public let computer: String
+    public let workspace: String
 }
 
 public enum VoicePermission: Sendable {

@@ -1500,6 +1500,7 @@
         "id": "factory.idea",
         "title": "New idea",
         "hidden": true,
+        "remote": true,
         "description": "Bring a new idea to a board. talk true makes a draft card and starts the board's Analyst on it; talk false adds it as a card at the board's first step. Only the user.",
         "details": "text is 1 to 20000 characters; the card's title is its first line (200 characters at most). board defaults to the first live board, else the first board. talk true: the card is a draft on the analyst step (Requester user:local) and the first free agent that fills the Analyst role starts a run with the idea (a spike, size S); its questions wait for you with no fallback. A board with no agent in the Analyst role refuses it. While no Analyst is free the draft waits for one, also on a board that is not live. talk false: the card is queued at the board's first step, as factory.card-add from the user. Returns the card.",
         "args": {
@@ -1521,6 +1522,22 @@
             "text",
             "talk"
           ]
+        }
+      },
+      {
+        "id": "factory.places",
+        "title": "Where a new card starts",
+        "hidden": true,
+        "readOnly": true,
+        "description": "The live boards that a new card can go to, each with what happens to it there. The capture field asks this.",
+        "details": "Returns {boards: [{id, title, before, after}]}: the live boards that have steps, in the order of factory.boards, or only board when it is given and live. before, the title and after make one line: \"‹Role› on ‹Board› · starts now\", \"· starts when free\", \"· waits: ‹Runtime› is limited until ‹hh:mm›\", \"· waits for a sign-in to ‹Runtime›\", \"· no agent can run it\", or \"on ‹Board› · waits for you\" when the user fills the first step's role. It is a dry run of the pull loop: every card that waits is given an agent first, in the loop's order, then the new card. after is empty while the state of the runtimes is not known yet; the call never waits for it. Read-only.",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_…; default all live boards."
+            }
+          }
         }
       },
       {

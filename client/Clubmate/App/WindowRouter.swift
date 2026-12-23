@@ -216,7 +216,7 @@ final class WindowRouter {
         let now = Interactions.clock()
         guard let window = keyWindowID, switcherWindow != window, now - Interactions.lastInput >= idle,
               let active = layout.window(window)?.active, let session = sessions.existing(active), session.overlay == nil,
-              let host = host(window), host.isVisible, !PaletteTextField.isShown(in: host) else { return }
+              let host = host(window), host.isVisible, !OverlayFocus.isShown(in: host) else { return }
         let last = captured[active] ?? -.infinity
         guard session.thumbnail == nil || max(Interactions.lastInput, Interactions.lastChange) > last else { return }
         captured[active] = now

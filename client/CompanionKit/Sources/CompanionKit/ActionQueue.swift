@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 
+import ClubmateProtocol
+
 public struct QueuedAction: Codable, Sendable, Equatable, Identifiable {
     public enum Kind: String, Codable, Sendable {
         case connect
@@ -60,6 +62,7 @@ public struct QueuedAction: Codable, Sendable, Equatable, Identifiable {
 
     public static let sessionTarget = "session/"
     public static let reportTarget = "report"
+    public static let captureTarget = "capture/"
     public static let reportTitle = "Problem report"
     public static let mayHaveGoneThrough = "may have gone through"
     public static let reportFilesGone = "Its files are gone from this phone · Dismiss it and report again"
@@ -67,6 +70,10 @@ public struct QueuedAction: Codable, Sendable, Equatable, Identifiable {
     public static let changedOnMac = "Changed on the Mac"
 
     public var requestId: String { id }
+
+    public var isCaptured: Bool {
+        place?.hasPrefix(Self.captureTarget) == true
+    }
 
     public var target: String {
         place ?? Self.sessionTarget + session
@@ -130,13 +137,17 @@ public final class ActionQueue {
     public static let firstWait: TimeInterval = 30
     public static let longestWait: TimeInterval = 1800
     public static let retryDelay: Duration = .seconds(5)
+    public static let pluginGrace: TimeInterval = 10
 
     @ObservationIgnored private let file: URL?
     @ObservationIgnored private let reports: URL?
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private var flushing: Set<String> = []
     @ObservationIgnored private var sending: Set<String> = []
+    @ObservationIgnored private var missing: [String: Date] = [:]
     @ObservationIgnored public var onLanded: (@MainActor (Landed) -> Void)?
+    @ObservationIgnored public var onCancelled: (@MainActor (QueuedAction) -> Void)?
+    @ObservationIgnored public var onFailed: (@MainActor (QueuedAction) -> Void)?
     @ObservationIgnored public var onEvent: (@MainActor (QueuedAction, String) -> Void)?
 
     private struct Saved: Codable {
@@ -279,7 +290,17 @@ public final class ActionQueue {
 
     public func cancel(_ item: QueuedAction) {
         guard let current = current(item.id), current.canUndo || current.canDismiss else { return }
-        emit(current.canUndo ? "undone" : "dismissed", current)
+        onCancelled?(current)
+        remove(current)
+    }
+
+    public func takeBack(_ id: String) {
+        guard let current = current(id), current.canDismiss else { return }
+        remove(current)
+    }
+
+    private func remove(_ item: QueuedAction) {
+        emit(item.canUndo ? "undone" : "dismissed", item)
         items.removeAll { $0.id == item.id }
         persist()
     }
@@ -289,7 +310,7 @@ public final class ActionQueue {
     }
 
     public func nextWait(computer: String) -> TimeInterval? {
-        items.filter { $0.computer == computer && $0.failure == nil }.compactMap(\.nextTry).min().map { max($0.timeIntervalSince(now()), 0) }
+        items.filter { $0.computer == computer && $0.failure == nil }.compactMap { $0.nextTry ?? missing[$0.id] }.min().map { max($0.timeIntervalSince(now()), 0) }
     }
 
     private func due(_ item: QueuedAction) -> Bool {
@@ -319,7 +340,11 @@ public final class ActionQueue {
         persist()
     }
 
-    public func flush(computer: String, runner: any CommandRunner, supports: (String) -> Bool) async -> Flushed {
+    public func reconnected(computer: String) {
+        for item in items where item.computer == computer { missing[item.id] = nil }
+    }
+
+    public func flush(computer: String, runner: any CommandRunner, supports: (String) -> Bool, online: Bool = true) async -> Flushed {
         guard !flushing.contains(computer) else { return Flushed() }
         flushing.insert(computer)
         defer { flushing.remove(computer) }
@@ -328,9 +353,14 @@ public final class ActionQueue {
         while let item = items.first(where: { $0.computer == computer && !tried.contains($0.id) && !sending.contains($0.id) && due($0) && !held($0) }) {
             tried.insert(item.id)
             guard item.kind == .report || supports(item.command) else {
-                if supports(AgentCommand.sessions), !item.noted { noteTooOld(item) }
+                if let thought = CaptureSender.thought(item) {
+                    if online { awaitPlugin(item.id, thought.kind.plugin) }
+                } else if supports(AgentCommand.sessions), !item.noted {
+                    noteTooOld(item)
+                }
                 continue
             }
+            missing[item.id] = nil
             sending.insert(item.id)
             defer { sending.remove(item.id) }
             do {
@@ -451,6 +481,7 @@ public final class ActionQueue {
         items[index].nextTry = nil
         persist()
         emit(message == QueuedAction.checkOnMac ? Self.mayHaveRun : event, items[index])
+        onFailed?(items[index])
     }
 
     private func backOff(_ id: String, _ message: String, code: String) {
@@ -462,6 +493,7 @@ public final class ActionQueue {
             items[index].nextTry = nil
             persist()
             emit(Self.failed(code), items[index])
+            onFailed?(items[index])
         } else {
             let wait = min(Self.firstWait * pow(2, Double(tries - 1)), Self.longestWait)
             items[index].nextTry = now().addingTimeInterval(wait)
@@ -475,6 +507,14 @@ public final class ActionQueue {
         items[index].attempted = attempted
         if let deduped { items[index].deduped = deduped }
         persist()
+    }
+
+    private func awaitPlugin(_ id: String, _ plugin: String) {
+        let until = missing[id] ?? now().addingTimeInterval(Self.pluginGrace)
+        missing[id] = until
+        guard until <= now() else { return }
+        missing[id] = nil
+        refuse(id, CaptureTrouble.off(plugin), event: Self.failed("plugin-off"))
     }
 
     private func noteTooOld(_ item: QueuedAction) {

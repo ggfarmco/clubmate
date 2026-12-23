@@ -522,7 +522,10 @@ final class AppModel {
                 guard let events = try? await client.busEvents(pattern: topic) else { return }
                 for await event in events {
                     if let owner = AgentBrowser.owner(closedBy: event) { self?.agentBrowser?.close(owner: owner) }
-                    if let workspace = AgentBrowser.workspace(deletedBy: event) { await self?.agentBrowser?.remove(workspace: workspace) }
+                    if let workspace = AgentBrowser.workspace(deletedBy: event) {
+                        CaptureDraftStore(defaults: TestMode.defaults, workspace: workspace).remove()
+                        await self?.agentBrowser?.remove(workspace: workspace)
+                    }
                 }
             }
         }
@@ -546,6 +549,10 @@ final class AppModel {
             },
             confirm: { ask in await Confirmation.ask(ask.message, action: ask.action, destructive: ask.destructive) }
         )
+    }
+
+    var canCapture: Bool {
+        commands.contains { $0.id == CaptureAsk.look }
     }
 
     private func reloadCommands(_ client: CoreClient) async {
