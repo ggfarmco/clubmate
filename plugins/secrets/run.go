@@ -419,6 +419,7 @@ func (p *plugin) sessionEnv(ctx context.Context, session, workspace string) ([]s
 	for name := range got.Set {
 		drop[name] = true
 	}
+	drop[contract.SecretsURLEnv] = true
 	env := slices.DeleteFunc(slices.Clone(p.environ()), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
 		return drop[name]
@@ -426,7 +427,11 @@ func (p *plugin) sessionEnv(ctx context.Context, session, workspace string) ([]s
 	for name, value := range got.Set {
 		env = append(env, name+"="+value)
 	}
-	return withTools(append(env, contract.SecretsCallerEnv+"="+token), pluginsdk.ToolsDir()), got.Dir, nil
+	env = append(env, contract.SecretsCallerEnv+"="+token)
+	if p.proxy.url != "" {
+		env = append(env, contract.SecretsURLEnv+"="+p.proxy.url)
+	}
+	return withTools(env, pluginsdk.ToolsDir()), got.Dir, nil
 }
 
 func withTools(env []string, tools string) []string {

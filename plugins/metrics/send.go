@@ -13,6 +13,7 @@ import (
 	"net/http/httptrace"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -109,7 +110,8 @@ func (a *app) sendDay(ctx context.Context, base string, d outgoing) error {
 func (a *app) put(ctx context.Context, target string, body []byte) (status int, wrote bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaders: func() { wrote = true }})
+	var sent atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, target, bytes.NewReader(body))
 	if err != nil {
 		return 0, false, err
@@ -117,7 +119,7 @@ func (a *app) put(ctx context.Context, target string, body []byte) (status int, 
 	req.Header.Set("Content-Type", "application/json")
 	res, err := a.client.Do(req)
 	if err != nil {
-		return 0, wrote, errors.Join(errNoAnswer, ctx.Err())
+		return 0, sent.Load(), errors.Join(errNoAnswer, ctx.Err())
 	}
 	defer res.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, maxReply))

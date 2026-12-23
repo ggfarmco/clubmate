@@ -239,7 +239,10 @@ func (a *app) write(ctx context.Context, cfg *reportConfig, through string) erro
 		return a.store(ctx, cfg)
 	}
 	cfg.Actions = advanceAll(last, days, fresh)
-	r := newReport(days, cfg.Actions, a.compareMacs(ctx, through))
+	macs, err := a.compareMacs(ctx, through)
+	logError("read the speed of other Macs", err)
+	r := newReport(days, cfg.Actions, macs)
+	r.macsUnread = err != nil
 	text, summary := r.page(), r.summary(last, cfg.Starts)
 	cfg.Starts, cfg.Error, cfg.Updated = r.startVerdicts(), "", a.now().UTC()
 	var page struct {

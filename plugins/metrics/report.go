@@ -36,12 +36,13 @@ type macReport struct {
 }
 
 type report struct {
-	days   []useDay
-	states map[string]actionState
-	starts []startRow
-	macs   *macReport
-	level  int
-	out    []string
+	days       []useDay
+	states     map[string]actionState
+	starts     []startRow
+	macs       *macReport
+	macsUnread bool
+	level      int
+	out        []string
 }
 
 type found struct {
@@ -641,6 +642,10 @@ func (r *report) waits() {
 
 func (r *report) otherMacs() {
 	r.heading("Other Macs")
+	if r.macsUnread {
+		r.add("The data of other Macs could not be read.")
+		return
+	}
 	if r.macs == nil || len(r.macs.Rows) == 0 {
 		r.add("Fewer than 5 Macs send enough data to compare.")
 		return

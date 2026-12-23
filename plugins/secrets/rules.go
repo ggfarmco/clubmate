@@ -205,8 +205,10 @@ func (p *plugin) reserve(ctx context.Context, s Secret, req sign.Request, mode c
 	if mode == countLook {
 		return func() {}, "", nil
 	}
+	stamp := int64(0)
 	if most > 0 {
-		if err := p.h.StorageSet(ctx, key+countMinute, append(times, at.UnixMilli())); err != nil {
+		stamp = at.UnixMilli()
+		if err := p.h.StorageSet(ctx, key+countMinute, append(times, stamp)); err != nil {
 			return nil, "", countError(err)
 		}
 	}
@@ -216,13 +218,19 @@ func (p *plugin) reserve(ctx context.Context, s Secret, req sign.Request, mode c
 	if !found {
 		p.dropOldDays(ctx, key, day)
 	}
-	return func() { p.giveBack(context.WithoutCancel(ctx), key, day, req) }, "", nil
+	return func() { p.giveBack(context.WithoutCancel(ctx), key, day, stamp, req) }, "", nil
 }
 
-func (p *plugin) giveBack(ctx context.Context, key, day string, req sign.Request) {
+func (p *plugin) giveBack(ctx context.Context, key, day string, stamp int64, req sign.Request) {
 	ctx, cancel := context.WithTimeout(ctx, countWait)
 	defer cancel()
 	defer p.lockName(key)()
+	times := []int64{}
+	if _, err := p.h.StorageGet(ctx, key+countMinute, &times); err != nil {
+		logError("give back a counted signature", err)
+	} else if i := slices.Index(times, stamp); i >= 0 {
+		logError("give back a counted signature", p.h.StorageSet(ctx, key+countMinute, slices.Delete(times, i, i+1)))
+	}
 	used := map[string]string{}
 	if _, err := p.h.StorageGet(ctx, day, &used); err != nil {
 		logError("give back a counted signature", err)

@@ -299,7 +299,7 @@ func (b *backlog) getCmd(ctx context.Context, cmd pluginsdk.CommandRun, args com
 	if _, agent := creatorOf(cmd); agent {
 		return out, nil
 	}
-	owners := b.ownerLabels(ctx, cmd.WorkspaceID, &t)
+	owners := b.ownerLabels(&t, b.roster(ctx, cmd.WorkspaceID))
 	out.Primary = storePrimary(&t, owners[t.ClaimedBy])
 	top := topOf(&t, owners, b.boardsOf(cmd.WorkspaceID), linked)
 	if out.Primary != nil && out.Primary.Action == actStart {
@@ -533,7 +533,14 @@ func (b *backlog) claimCmd(ctx context.Context, cmd pluginsdk.CommandRun, args c
 	return b.reply(ctx, cmd, t, cursor), nil
 }
 
+func (b *backlog) goneOwner(ctx context.Context, workspaceID string, id int) func(string) bool {
+	known, err := b.store.get(ctx, workspaceID, id)
+	gone := err == nil && known.Status == statusInProgress && b.live.stale(ctx, workspaceID, known.ClaimedBy)
+	return func(owner string) bool { return gone && owner == known.ClaimedBy }
+}
+
 func (b *backlog) claim(ctx context.Context, workspaceID string, id int, seen string, mv OwnerMove, check func(*Task) error) (Task, string, error) {
+	gone := b.goneOwner(ctx, workspaceID, id)
 	t, cursor, err := b.store.mutate(ctx, workspaceID, id, seen, func(t *Task) error {
 		if err := cmp.Or(boardHeld(t), check(t)); err != nil {
 			return err
@@ -548,7 +555,7 @@ func (b *backlog) claim(ctx context.Context, workspaceID string, id int, seen st
 			if t.ClaimedBy == mv.Owner {
 				return nil
 			}
-			if !(mv.Why == whyStarted && t.ClaimedBy == userOwner) && !b.live.stale(ctx, workspaceID, t.ClaimedBy) {
+			if !(mv.Why == whyStarted && t.ClaimedBy == userOwner) && !gone(t.ClaimedBy) {
 				return fmt.Errorf("task #%d is in progress by %s; pick another task", t.ID, t.ClaimedBy)
 			}
 			t.LastClaimedBy = t.ClaimedBy
@@ -615,8 +622,9 @@ func (b *backlog) startAgent(ctx context.Context, workspaceID, caller string, id
 	if err := b.checkMode(ctx, workspaceID, opts); err != nil {
 		return startResult{}, err
 	}
+	gone := b.goneOwner(ctx, workspaceID, id)
 	t, release, err := b.store.reserve(ctx, workspaceID, id, seen, func(t *Task) error {
-		return startable(ctx, b.live, workspaceID, t)
+		return startable(t, gone)
 	})
 	if err != nil {
 		return startResult{}, err
@@ -643,13 +651,14 @@ func (b *backlog) startAgent(ctx context.Context, workspaceID, caller string, id
 		return startResult{}, errNoSession
 	}
 	b.live.invalidate(workspaceID)
+	gone = b.goneOwner(ctx, workspaceID, id)
 	_, cursor, err := b.claim(ctx, workspaceID, id, "", OwnerMove{Owner: res.Session, Title: t.Title, Why: whyStarted}, func(t *Task) error {
-		return startable(ctx, b.live, workspaceID, t)
+		return startable(t, gone)
 	})
 	return startResult{Session: res.Session, Cursor: cursor}, err
 }
 
-func startable(ctx context.Context, live liveness, workspaceID string, t *Task) error {
+func startable(t *Task, gone func(string) bool) error {
 	if err := boardHeld(t); err != nil {
 		return err
 	}
@@ -659,7 +668,7 @@ func startable(ctx context.Context, live liveness, workspaceID string, t *Task) 
 	switch {
 	case t.Status == statusIdea || t.Status == statusTodo:
 		return nil
-	case t.Status == statusInProgress && (t.ClaimedBy == userOwner || live.stale(ctx, workspaceID, t.ClaimedBy)):
+	case t.Status == statusInProgress && (t.ClaimedBy == userOwner || gone(t.ClaimedBy)):
 		return nil
 	}
 	return fmt.Errorf("task #%d is %s and cannot get an agent", t.ID, t.Status)

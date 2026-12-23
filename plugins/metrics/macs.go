@@ -22,17 +22,16 @@ type macsReply struct {
 	Documents []metrics.MacDocument `json:"documents"`
 }
 
-func (a *app) compareMacs(ctx context.Context, through string) *macReport {
+func (a *app) compareMacs(ctx context.Context, through string) (*macReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, macsTimeout)
 	defer cancel()
 	end, err := time.Parse(metrics.DayFormat, through)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	stored, err := a.readMacs(ctx, "")
 	if err != nil {
-		logError("read the speed of other Macs", err)
-		return nil
+		return nil, err
 	}
 	first := end.AddDate(0, 0, 1-macDays).Format(metrics.DayFormat)
 	documents := map[string][]metrics.MacDocument{}
@@ -42,8 +41,7 @@ func (a *app) compareMacs(ctx context.Context, through string) *macReport {
 		}
 		reply, err := a.readMacs(ctx, d.Day)
 		if err != nil {
-			logError("read the speed of other Macs", err)
-			return nil
+			return nil, err
 		}
 		documents[d.Day] = reply.Documents
 	}
@@ -51,7 +49,7 @@ func (a *app) compareMacs(ctx context.Context, through string) *macReport {
 	if s := a.sharing(); s.consent != nil {
 		own = metrics.MacOf(s.consent.ID)
 	}
-	return compareDocuments(documents, end, own)
+	return compareDocuments(documents, end, own), nil
 }
 
 func (a *app) readMacs(ctx context.Context, day string) (macsReply, error) {

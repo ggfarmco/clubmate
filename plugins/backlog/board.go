@@ -190,6 +190,7 @@ func (b *backlog) applyCard(ctx context.Context, ws string, known Task, c backlo
 		return "", nil
 	}
 	kind := kindUpdated
+	gone := b.goneOwner(ctx, ws, known.ID)
 	_, _, err := b.store.mutate(ctx, ws, known.ID, "", func(t *Task) error {
 		mine := t.Board != nil && t.Board.Card == c.Card
 		switch {
@@ -208,7 +209,7 @@ func (b *backlog) applyCard(ctx context.Context, ws string, known Task, c backlo
 			if err != nil {
 				return err
 			}
-			if ended || b.store.busy(ws, t.ID) || b.placeable(ctx, ws, t) != nil {
+			if ended || b.store.busy(ws, t.ID) || placeable(t, gone) != nil {
 				return errUnchanged
 			}
 			t.toBoard(boardCardOf(c, asOf))
@@ -258,14 +259,14 @@ func settle(t *Task, c backlogapi.Card) string {
 	return kindReleased
 }
 
-func (b *backlog) placeable(ctx context.Context, ws string, t *Task) error {
+func placeable(t *Task, gone func(string) bool) error {
 	if err := boardHeld(t); err != nil {
 		return err
 	}
 	switch {
 	case t.Status == statusIdea || t.Status == statusTodo || t.Status == statusNotNow:
 		return nil
-	case t.Status == statusInProgress && (t.ClaimedBy == userOwner || b.live.stale(ctx, ws, t.ClaimedBy)):
+	case t.Status == statusInProgress && (t.ClaimedBy == userOwner || gone(t.ClaimedBy)):
 		return nil
 	case t.Status == statusInProgress:
 		return fmt.Errorf("task #%d is in progress by %s: take it back first", t.ID, t.ClaimedBy)
@@ -278,7 +279,8 @@ func (b *backlog) sendCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 		return nil, err
 	}
 	ws := cmd.WorkspaceID
-	_, release, err := b.store.reserve(ctx, ws, args.ID, args.Seen, func(t *Task) error { return b.placeable(ctx, ws, t) })
+	gone := b.goneOwner(ctx, ws, args.ID)
+	_, release, err := b.store.reserve(ctx, ws, args.ID, args.Seen, func(t *Task) error { return placeable(t, gone) })
 	if err != nil {
 		return nil, err
 	}
@@ -293,11 +295,12 @@ func (b *backlog) sendCmd(ctx context.Context, cmd pluginsdk.CommandRun, args co
 		return nil, err
 	}
 	card := boardCardOf(res.Placed, time.Now().UTC())
+	gone = b.goneOwner(ctx, ws, args.ID)
 	_, cursor, err := b.change(ctx, ws, args.ID, "", kindClaimed, "", func(t *Task) error {
 		if t.Board != nil && t.Board.Card == card.Card {
 			return errUnchanged
 		}
-		if err := b.placeable(ctx, ws, t); err != nil {
+		if err := placeable(t, gone); err != nil {
 			return err
 		}
 		t.toBoard(card)

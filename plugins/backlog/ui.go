@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentpick"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -154,10 +155,11 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 		selectedID = strconv.Itoa(current.ID)
 	}
 	boards := b.boardsOf(workspaceID)
-	rows := rowInfo{owners: b.rowOwners(ctx, workspaceID, tasks), boards: len(boards) > 0}
+	live := b.roster(ctx, workspaceID)
+	rows := rowInfo{owners: b.rowOwners(tasks, live), boards: len(boards) > 0}
 	sidebarErr := b.painter.Push(ctx, b.h, workspaceID, sidebarSlot, sidebarView(tasks, rows, selectedID, collapsed, pages, rev, filter, query, adding))
 	detailOf := func(current *Task, id, noteVer int) detail {
-		owners := b.ownerLabels(ctx, workspaceID, current)
+		owners := b.ownerLabels(current, live)
 		var errs map[string]string
 		if fieldErr.task == id && fieldErr.text != "" {
 			errs = map[string]string{fieldErr.field: fieldErr.text}
@@ -189,7 +191,33 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 	return errors.Join(sidebarErr, mainErr, b.renderViews(ctx, w, workspaceID, tasks, byID, detailOf, rows, pages, rev))
 }
 
-func (b *backlog) ownerLabels(ctx context.Context, workspaceID string, current *Task) map[string]owner {
+type roster struct {
+	list    map[string]agentsapi.Session
+	known   bool
+	refresh func(id string) (map[string]agentsapi.Session, bool)
+}
+
+func (b *backlog) roster(ctx context.Context, workspaceID string) *roster {
+	list, known := b.live.all(ctx, workspaceID)
+	return &roster{list: list, known: known, refresh: func(id string) (map[string]agentsapi.Session, bool) {
+		gone := b.live.stale(ctx, workspaceID, id)
+		list, ok := b.live.all(ctx, workspaceID)
+		_, found := list[id]
+		return list, ok && (gone || found)
+	}}
+}
+
+func (r *roster) find(id string) (agentsapi.Session, bool) {
+	s, found := r.list[id]
+	if !found && r.known && r.refresh != nil {
+		r.list, r.known = r.refresh(id)
+		r.refresh = nil
+		s, found = r.list[id]
+	}
+	return s, found && s.Closed() || !found && r.known
+}
+
+func (b *backlog) ownerLabels(current *Task, live *roster) map[string]owner {
 	ids := map[string]bool{}
 	if current != nil {
 		for _, m := range ownerHistory(*current) {
@@ -207,16 +235,16 @@ func (b *backlog) ownerLabels(ctx context.Context, workspaceID string, current *
 			owners[id] = owner{label: ownerLabel(id, "", false)}
 			continue
 		}
-		owners[id] = b.ownerOf(ctx, workspaceID, id)
+		owners[id] = ownerOf(live, id)
 	}
 	return owners
 }
 
-func (b *backlog) rowOwners(ctx context.Context, workspaceID string, tasks []Task) map[string]owner {
+func (b *backlog) rowOwners(tasks []Task, live *roster) map[string]owner {
 	owners := map[string]owner{}
 	for _, t := range tasks {
 		if t.Status == statusInProgress && strings.HasPrefix(t.ClaimedBy, sessionPfx) {
-			owners[t.ClaimedBy] = b.ownerOf(ctx, workspaceID, t.ClaimedBy)
+			owners[t.ClaimedBy] = ownerOf(live, t.ClaimedBy)
 		}
 	}
 	return owners
@@ -230,9 +258,9 @@ func (b *backlog) stillOpen(w *workspaceUI, open openWay, top topView) string {
 	return ""
 }
 
-func (b *backlog) ownerOf(ctx context.Context, workspaceID, id string) owner {
-	s, _ := b.live.session(ctx, workspaceID, id)
-	o := owner{session: true, stale: b.live.stale(ctx, workspaceID, id), agent: s.Agent, status: s.Status, needsYou: s.NeedsYou}
+func ownerOf(live *roster, id string) owner {
+	s, stale := live.find(id)
+	o := owner{session: true, stale: stale, agent: s.Agent, status: s.Status, needsYou: s.NeedsYou}
 	if failure := failureOf(s); failure != sessionError {
 		o.failure = failure
 	}
