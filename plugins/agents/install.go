@@ -165,7 +165,7 @@ func sessionInput(ag agent.Agent, rec record, advisor string, self selfParts, ch
 	case rec.Card != nil:
 		text = strings.TrimSpace(askUserFor(askTool(ag)))
 	case rec.ParentSession == "":
-		text = askUserFor(askTool(ag)) + openItemsText
+		text = askUserFor(askTool(ag)) + resultText + openItemsText
 	}
 	if !rec.isAside() {
 		text += "\n\n" + languageRule

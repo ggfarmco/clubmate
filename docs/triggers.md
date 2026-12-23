@@ -172,7 +172,7 @@ These bus events exist for [hooks](worktree-hooks.md) and triggers alike:
 
 | Topic | Payload | When |
 |---|---|---|
-| `git.worktree.created` | `{workspace, repo, worktree, branch}` | After `git.worktree-new` made the worktree and `.clubmate/setup.sh` and the [Worktree created scripts](worktree-hooks.md#event-scripts) ran. |
+| `git.worktree.created` | `{workspace, repo, worktree, branch, session?}` | After `git.worktree-new` made the worktree and `.clubmate/setup.sh` and the [Worktree created scripts](worktree-hooks.md#event-scripts) ran. `session` is the agent session that made it with `git_worktree_new`; a worktree of a new child session has none. |
 | `git.worktree.teardown` | `{workspace, repo, worktree, branch}` | During `git.worktree-remove`, after the removing and vacating handlers and before `.clubmate/teardown.sh` runs. (`git.worktree.removing` is the earlier broadcast to handlers, not a bus event.) |
 | `git.landed` | `{workspace, repo, branch, into, commit, session?}` | After `git.land` made its commit; `session` is the landing agent session. |
 | `workspace.folder.added` | `{workspace, path, addedBy?}` | After a folder is added to a workspace; `addedBy` is the agent session that added it. |

@@ -163,6 +163,7 @@ public final class WorkspaceUIStore {
     @ObservationIgnored private var wantedSlot: FocusRequest?
     @ObservationIgnored private var wantedAt: ContinuousClock.Instant?
     @ObservationIgnored private var userAt: ContinuousClock.Instant?
+    static let launch = UUID().uuidString
     static let userWindow = Duration.seconds(2)
     static let wantedWindow = Duration.seconds(3)
     @ObservationIgnored private let order: @MainActor ([SectionInfo]) -> [SectionInfo]
@@ -1467,6 +1468,7 @@ public final class WorkspaceUIStore {
         if let keys = report.viewsKeys, let session = ActivityID.sessionID(of: keys) {
             report.typing = drafts.typing(session: session)
         }
+        report.launch = Self.launch
         return report
     }
 

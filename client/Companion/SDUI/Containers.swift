@@ -13,6 +13,7 @@ struct StackNode: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.readingView) private var readingView
     @Environment(\.sduiRowHeight) private var panelRows
+    @Environment(\.sduiFlush) private var flush
 
     static let footInsets = (top: CGFloat(12), sides: CGFloat(20), bottom: CGFloat(20))
 
@@ -86,6 +87,9 @@ struct StackNode: View {
     var body: some View {
         if panelRows != nil, Self.chromeBar(node) {
             EmptyView()
+        } else if flush || node.flushStack {
+            FlushStack(node: node, context: context)
+                .scrollsUnlessNested(node)
         } else if let page, let parts = node.pageDocument {
             DocumentNode(node: parts.document, context: context, header: pageHeader(parts.header, document: parts.document, page: page))
                 .modifier(PageHeaderBar(node: parts.header, context: context, find: page.find))
@@ -230,6 +234,7 @@ struct CardNode: View {
             RoundedRectangle(cornerRadius: 20).fill(Color.surface1)
             if let tone { RoundedRectangle(cornerRadius: 20).fill(tone.opacity(0.15)) }
         }
+        .clipShape(.rect(cornerRadius: 20))
         .overlay {
             if let tone { RoundedRectangle(cornerRadius: 20).strokeBorder(tone.opacity(0.55), lineWidth: 1) }
         }

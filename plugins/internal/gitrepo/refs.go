@@ -52,6 +52,19 @@ func Snapshot(ctx context.Context, root string) (string, string, error) {
 	return tree, head, nil
 }
 
+func StagedTree(ctx context.Context, root string) (string, error) {
+	dir, err := scratchDir()
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	index := filepath.Join(dir, "index")
+	if !seedIndex(ctx, root, index) {
+		return "", errNoIndex
+	}
+	return output(ctx, root, []string{"GIT_INDEX_FILE=" + index}, "write-tree")
+}
+
 func CommitTree(ctx context.Context, repo, tree, parent string, messages ...string) (string, error) {
 	args := []string{"commit-tree", tree}
 	for _, m := range messages {

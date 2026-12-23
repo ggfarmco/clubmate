@@ -45,6 +45,7 @@ const (
 	maxPathCards  = 8
 	maxPathVisits = 301
 	maxPathMarks  = 64
+	maxShots      = 12
 
 	maxPathLines   = 128
 	maxPathAgents  = 65
@@ -87,11 +88,11 @@ var (
 	noChildren  = childRule{min: 0, max: 0}
 
 	directions        = []string{"vertical", "horizontal"}
-	textStyles        = []string{"body", "muted", "title", "strong", "mono", "block"}
+	textStyles        = []string{"body", "muted", "title", "strong", "mono", "block", sdui.StyleHeading, sdui.StyleLead, sdui.StyleSecondary, sdui.StyleCaption}
 	diffSigns         = []string{"-", "+", ""}
 	alignments        = []string{"leading", "center", "trailing", "top"}
 	variants          = []string{"primary", "secondary", "ghost", "danger"}
-	insets            = []string{"bar", "foot", "page", "hang"}
+	insets            = []string{"bar", "foot", "page", "hang", sdui.InsetQuote, sdui.InsetIcon, sdui.InsetRule}
 	settingsSections  = []string{sdui.SectionMain, sdui.SectionGroup}
 	buttonSides       = []string{"end"}
 	clientActions     = []string{"hideChat", "hideSplit", "pairDevice"}
@@ -146,7 +147,8 @@ var (
 	gateMessageCheck = objectCheck([]string{"groups"}, map[string]propCheck{"groups": listOf(gateGroupCheck), "tail": isString, "titleTone": oneOf(titleTones)})
 
 	imageRefFields = map[string]propCheck{"path": nonEmptyString, "rel": isString, "width": countNumber, "height": countNumber}
-	imageRefsCheck = listOf(objectCheck([]string{"path", "rel"}, imageRefFields))
+	imageRefCheck  = objectCheck([]string{"path", "rel"}, imageRefFields)
+	imageRefsCheck = listOf(imageRefCheck)
 
 	documentSizes = []string{"fill", "fit"}
 	documentKinds = []string{"markdown", "artifact", "ask"}
@@ -297,7 +299,7 @@ var (
 	}
 
 	catalog = completeCatalog(map[string]spec{
-		"stack":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "notes": isBool, "twoRows": isBool, "footer": isString, "wideFrom": positive, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
+		"stack":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "notes": isBool, "twoRows": isBool, "wrap": isBool, "labelled": isBool, "action": actionCheck, "footer": isString, "wideFrom": positive, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
 		"split":   {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "aside": isBool}, children: childRule{min: 2, max: 4}},
 		"scroll":  {props: map[string]propCheck{"fit": isBool}, children: childRule{min: 1, max: 1}},
 		"spacer":  {children: noChildren},
@@ -425,7 +427,7 @@ var (
 			props:    map[string]propCheck{"text": isString, "icon": isString},
 			children: childRule{min: 1, max: 2, only: []string{"button"}},
 		},
-		"transcript": {props: withWindow(map[string]propCheck{"center": isBool, "anchor": isString, "anchorRev": countNumber, "asideAction": actionCheck}), children: anyChildren},
+		"transcript": {props: withWindow(map[string]propCheck{"center": isBool, "anchor": isString, "anchorRev": countNumber, "asideAction": actionCheck, "foldAction": actionCheck, "foldShortcut": shortcutCheck, "anchorPinned": isBool, "top": isBool}), children: anyChildren},
 		"message": {
 			required: []string{"role", "text"},
 			props:    map[string]propCheck{"role": oneOf(messageRoles), "text": isString, "attachments": attachmentsCheck, "from": isString, "seconds": countNumber, "open": isBool, "heard": isString, "spoken": isBool, "docLinks": stringMap, "docCards": docCardsCheck, "images": imageRefsCheck, "imageLinks": stringMap, "codeLinks": codeLinksCheck, "taskLinks": stringMap, "cardLinks": cardLinksCheck, "sending": isBool, "at": timeString, "gate": gateMessageCheck, "rewind": countNumber, "handoff": objectCheck(nil, map[string]propCheck{"to": isString})},
@@ -534,6 +536,13 @@ var (
 				"period": pathPeriod, "week": isString, "summary": pathSummary, "table": pathTable, "notes": maxLen(maxTimeRows, arrayOf(isString)),
 				"repeat": isString, "largest": isString, "agents": pathAgents, "caption": timeLine, "side": pathSide, "tail": isString,
 			},
+			children:    noChildren,
+			interactive: true,
+			check:       swappedCheck,
+		},
+		"shots": {
+			required:    []string{"session", "items"},
+			props:       map[string]propCheck{"session": nonEmptyString, "items": maxLen(maxShots, arrayOf(objectCheck([]string{"after"}, map[string]propCheck{"label": isString, "before": imageRefCheck, "after": imageRefCheck})))},
 			children:    noChildren,
 			interactive: true,
 			check:       swappedCheck,

@@ -30,19 +30,22 @@ func (a *app) worktreeBase(ctx context.Context, workspace, path, branch string) 
 }
 
 func (a *app) baseOf(ctx context.Context, rec record) string {
-	branch := a.branches.Name(ctx, rec.Workspace, rec.Worktree)
+	return a.baseOfPath(ctx, rec.Workspace, rec.Worktree, a.branches.Name(ctx, rec.Workspace, rec.Worktree))
+}
+
+func (a *app) baseOfPath(ctx context.Context, workspace, path, branch string) string {
 	if branch == "" || repocache.Detached(branch) {
 		return ""
 	}
-	key := rec.Worktree + "\x00" + branch
+	key := path + "\x00" + branch
 	c := &a.baseCache
 	c.mu.Lock()
-	base, ok := c.bases[rec.Workspace][key]
+	base, ok := c.bases[workspace][key]
 	c.mu.Unlock()
 	if ok {
 		return base
 	}
-	b, err := a.worktreeBase(ctx, rec.Workspace, rec.Worktree, branch)
+	b, err := a.worktreeBase(ctx, workspace, path, branch)
 	if err != nil {
 		return ""
 	}
@@ -53,10 +56,10 @@ func (a *app) baseOf(ctx context.Context, rec record) string {
 	if c.bases == nil {
 		c.bases = map[string]map[string]string{}
 	}
-	if c.bases[rec.Workspace] == nil {
-		c.bases[rec.Workspace] = map[string]string{}
+	if c.bases[workspace] == nil {
+		c.bases[workspace] = map[string]string{}
 	}
-	c.bases[rec.Workspace][key] = base
+	c.bases[workspace][key] = base
 	c.mu.Unlock()
 	return base
 }

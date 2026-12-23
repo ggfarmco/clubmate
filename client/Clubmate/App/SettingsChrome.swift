@@ -637,7 +637,7 @@ struct SettingsStepper: View {
     }
 }
 
-struct SettingsSegmented<Value: Hashable>: View {
+struct SegmentedChoice<Value: Hashable>: View {
     let title: String
     let selection: Value
     let options: [(value: Value, label: String)]
@@ -648,7 +648,7 @@ struct SettingsSegmented<Value: Hashable>: View {
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.value) { option in
-                Button { choose(option.value) } label: {
+                Button { if option.value != selection { set(option.value) } } label: {
                     Text(option.label)
                         .font(theme.ui)
                         .foregroundStyle(option.value == selection ? theme.foreground : theme.text2)
@@ -670,8 +670,19 @@ struct SettingsSegmented<Value: Hashable>: View {
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
-        .settingsControl(title, adjust: { step($0) }, run: { step(1, wraps: true) })
-        .testNode("settings.segmented.\(title)", role: "segmented", label: options.first { $0.value == selection }?.label ?? "")
+    }
+}
+
+struct SettingsSegmented<Value: Hashable>: View {
+    let title: String
+    let selection: Value
+    let options: [(value: Value, label: String)]
+    let set: (Value) -> Void
+
+    var body: some View {
+        SegmentedChoice(title: title, selection: selection, options: options, set: set)
+            .settingsControl(title, adjust: { step($0) }, run: { step(1, wraps: true) })
+            .testNode("settings.segmented.\(title)", role: "segmented", label: options.first { $0.value == selection }?.label ?? "")
     }
 
     private func choose(_ value: Value) {

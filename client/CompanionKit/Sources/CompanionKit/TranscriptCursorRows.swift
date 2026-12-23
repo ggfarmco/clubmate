@@ -32,7 +32,9 @@ public enum TranscriptCursorRows {
                 blocks.append(TranscriptBlock(id: id, kind: .action))
             case .thought(let id, _, _, let isOpen):
                 blocks.append(TranscriptBlock(id: id, kind: .thought, folds: true, expanded: open(id, isOpen)))
-            case .answered, .asked, .openClosed:
+            case .resultLine:
+                blocks.append(TranscriptBlock(id: row.id, kind: .card, folds: true, expanded: open(row.id, false)))
+            case .answered, .asked, .openClosed, .result:
                 blocks.append(TranscriptBlock(id: row.id, kind: .card))
             }
         }

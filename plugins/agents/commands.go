@@ -112,6 +112,9 @@ var (
 		"agents.self-changes":          (*app).selfChangesCommand,
 		"agents.self-undo":             withArgs((*app).selfUndoCommand),
 		"agents.open-items":            withArgs((*app).openItemsCommand),
+		"agents.result":                withArgs((*app).resultCommand),
+		"agents.result-get":            withArgs((*app).resultGetCommand),
+		"agents.result-fold":           withArgs((*app).resultFoldCommand),
 		contract.CommandAgentsOffer:    withArgs((*app).offerCommand),
 		contract.CommandAgentsOfferEnd: withArgs((*app).offerEndCommand),
 		"agents.offer-take":            withArgs((*app).offerTakeCommand),
@@ -790,6 +793,7 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 		if !cmd.Agent {
 			sc := screen{View: v, Defaults: a.defaultsOf(ctx, v), Advisor: v.Advisor, HandoffLimit: a.contextLimit()}
 			v.Chip, v.Pickers = composerChip(sc), pickers(sc)
+			a.withResultContent(&v, s)
 		}
 	}
 	if args.Slim {

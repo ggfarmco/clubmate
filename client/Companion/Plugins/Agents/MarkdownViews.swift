@@ -9,7 +9,7 @@ struct MarkdownView: View {
     var imageLinks: [String: String] = [:]
     var taskLinks: [String: String] = [:]
     var cardLinks: [String: CardLink] = [:]
-    var markerFont: Font = .body
+    var style: Font.TextStyle = .body
     @Environment(\.openDoc) private var openDoc
     @Environment(\.openImage) private var openImage
     @Environment(\.openTask) private var openTask
@@ -24,17 +24,17 @@ struct MarkdownView: View {
         self.cardLinks = cardLinks
     }
 
-    init(text: String, docLinks: [String: String] = [:], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:], cardLinks: [String: CardLink] = [:], markerFont: Font = .body) {
+    init(text: String, docLinks: [String: String] = [:], imageLinks: [String: String] = [:], taskLinks: [String: String] = [:], cardLinks: [String: CardLink] = [:], style: Font.TextStyle = .body) {
         blocks = MarkdownCache.blocks(text)
         self.docLinks = docLinks
         self.imageLinks = imageLinks
         self.taskLinks = taskLinks
         self.cardLinks = cardLinks
-        self.markerFont = markerFont
+        self.style = style
     }
 
     private func inline(_ text: String) -> AttributedString {
-        MarkdownCache.inline(text, docLinks: docLinks, imageLinks: openImage == nil ? [:] : imageLinks, taskLinks: openTask == nil ? [:] : taskLinks, cardLinks: openCard == nil ? [:] : cardLinks).monoCode()
+        MarkdownCache.inline(text, docLinks: docLinks, imageLinks: openImage == nil ? [:] : imageLinks, taskLinks: openTask == nil ? [:] : taskLinks, cardLinks: openCard == nil ? [:] : cardLinks).monoCode(style)
     }
 
     var body: some View {
@@ -51,7 +51,7 @@ struct MarkdownView: View {
                         ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(item.marker)
-                                    .font(markerFont)
+                                    .font(.system(style))
                                     .monospacedDigit()
                                     .foregroundStyle(.primary)
                                 Text(inline(item.text))

@@ -23,6 +23,7 @@ const (
 	wordPage      = "page"
 	sessionLocal  = "session/"
 	pageLocal     = "page/"
+	nothingLocal  = "main"
 )
 
 var agentModels = map[string]string{"claude": "claude", "codex": "openai", "gemini": "gemini"}

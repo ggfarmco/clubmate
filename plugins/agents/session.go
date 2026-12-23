@@ -15,6 +15,7 @@ import (
 
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/internal/eventlog"
+	"clubmate/plugins/agents/internal/transcript"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -72,6 +73,8 @@ type session struct {
 	replayTurns   map[string]int
 
 	spent spendLog
+
+	results transcript.Keeper
 
 	transcriptState
 	runState
@@ -183,6 +186,14 @@ func (s *session) actor() string {
 func (s *session) recordLocked(actor, kind string, payload any) {
 	s.loadLocked()
 	s.recordTurnLocked(s.turn, actor, kind, payload)
+}
+
+func (s *session) recordQuietly(kind string, payload any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at := s.rec.UpdatedAt
+	s.recordLocked(actorClubmate, kind, payload)
+	s.rec.UpdatedAt = at
 }
 
 func (s *session) recordTurnLocked(turn int, actor, kind string, payload any) {

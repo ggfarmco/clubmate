@@ -706,7 +706,7 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 }
 
 func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
-	if ev.Kind == execDiff {
+	if ev.Kind == execDiff || ev.Kind == execResult {
 		if c, ok := a.store.card(ev.Workspace, ev.Card); ok {
 			a.touch(ev.Workspace, c.ID, c.Board)
 		}

@@ -281,7 +281,7 @@ func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID stri
 		if skipped != "" {
 			notes = append(notes, skipped)
 		}
-		publish(ctx, h, topicCreated, treeEvent{Workspace: workspaceID, Repo: f.Repo, Worktree: dir, Branch: args.Branch})
+		publish(ctx, h, topicCreated, treeEvent{Workspace: workspaceID, Repo: f.Repo, Worktree: dir, Branch: args.Branch, Session: by.maker})
 		report.notice = strings.Join(notes, "\n")
 		g, err := gitFolder(ctx, h, workspaceID, f.Repo)
 		if err != nil {

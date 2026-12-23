@@ -46,6 +46,10 @@ enum TranscriptMetrics {
         let half = spacing(theme) / 2
         let line = theme.spacing.xs / 2
         switch item {
+        case .node(let child) where child.node.newest.flushRow: 
+            let node = child.node.newest
+            let blocks = node.type == "shots" || node.children.contains { $0.bool("labelled") == true && $0.children.last?.type == "stack" }
+            return EdgeInsets(top: blocks ? theme.spacing.xl : node.type == "stack" ? theme.spacing.l : theme.spacing.m, leading: 0, bottom: node.type == "stack" ? theme.spacing.l : theme.spacing.m, trailing: 0)
         case .actions(_, _, true): return EdgeInsets(top: half, leading: 0, bottom: theme.spacing.s - line, trailing: 0)
         case .member(_, _, let last): return EdgeInsets(top: line, leading: theme.indent, bottom: last ? half : line, trailing: 0)
         default: return EdgeInsets(top: half, leading: 0, bottom: half, trailing: 0)
@@ -220,6 +224,7 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     private var pad: CGFloat = 0
     private var slack: CGFloat = 24
     private var center = false
+    private var top = false
     private var pinned = true
     private var moving = false
     private var flushing = false
@@ -277,14 +282,16 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     }
 
     var rowCount: Int { rows.count }
+    var following: Bool { pinned }
     var rowWidth: CGFloat { width }
 
     func shows(_ store: TranscriptStore) -> Bool {
         self.store === store
     }
 
-    func show(_ store: TranscriptStore, shared: TranscriptRowShared, echoes: [TranscriptItem], theme: Theme, center: Bool) {
+    func show(_ store: TranscriptStore, shared: TranscriptRowShared, echoes: [TranscriptItem], theme: Theme, center: Bool, top: Bool) {
         self.center = center
+        self.top = top
         slack = theme.rowHeight
         shared.list = self
         let pad = TranscriptMetrics.spacing(theme) / 2
@@ -304,7 +311,7 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
                 pinned = false
                 target = Target(id: row, place: .top, offset: position.offset)
             } else {
-                pinned = true
+                pinned = !top
             }
             hold(nil)
             return
@@ -376,7 +383,7 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     func page(_ delta: Int) {
         target = nil
         move(to: scroll.contentView.bounds.minY + CGFloat(delta) * viewport * 0.9)
-        pinned = atBottom
+        pinned = follows
         save()
     }
 
@@ -390,7 +397,7 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
         guard !stale.isEmpty else {
             guard target != nil else { return }
             target = nil
-            pinned = atBottom
+            pinned = follows
             save()
             return
         }
@@ -558,14 +565,16 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
         scroll.contentView.bounds.maxY >= content + scroll.contentInsets.bottom - slack
     }
 
+    private var follows: Bool { atBottom && !top }
+
     private func inset() {
         let free = max(0, viewport - content - pad * 2)
-        let top = pad + (center ? free / 2 : free)
-        let bottom = pad + (center ? free / 2 : 0)
+        let above = top ? 0 : center ? free / 2 : free
+        let below = free - above
         let insets = scroll.contentInsets
-        guard abs(insets.top - top) > 0.01 || abs(insets.bottom - bottom) > 0.01 else { return }
+        guard abs(insets.top - pad - above) > 0.01 || abs(insets.bottom - pad - below) > 0.01 else { return }
         moving = true
-        scroll.contentInsets = NSEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+        scroll.contentInsets = NSEdgeInsets(top: pad + above, left: 0, bottom: pad + below, right: 0)
         moving = false
     }
 
@@ -602,7 +611,7 @@ final class TranscriptListView: NSView, NSTableViewDataSource, NSTableViewDelega
     @objc private func dragged() {
         guard !moving else { return }
         target = nil
-        pinned = atBottom
+        pinned = follows
         save()
     }
 
@@ -646,9 +655,10 @@ struct TranscriptList: NSViewRepresentable, Equatable {
     let shared: TranscriptRowShared
     let echoes: [TranscriptItem]
     let center: Bool
+    let top: Bool
 
     nonisolated static func == (lhs: TranscriptList, rhs: TranscriptList) -> Bool {
-        lhs.host === rhs.host && lhs.store === rhs.store && lhs.shared === rhs.shared && lhs.echoes == rhs.echoes && lhs.center == rhs.center
+        lhs.host === rhs.host && lhs.store === rhs.store && lhs.shared === rhs.shared && lhs.echoes == rhs.echoes && lhs.center == rhs.center && lhs.top == rhs.top
     }
 
     final class Coordinator {
@@ -671,7 +681,7 @@ struct TranscriptList: NSViewRepresentable, Equatable {
         context.coordinator.host = host
         shared.environment = context.environment
         host.place(in: view)
-        host.list.show(store, shared: shared, echoes: echoes, theme: context.environment.theme, center: center)
+        host.list.show(store, shared: shared, echoes: echoes, theme: context.environment.theme, center: center, top: top)
     }
 
     static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {

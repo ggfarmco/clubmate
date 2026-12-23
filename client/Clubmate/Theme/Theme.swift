@@ -97,6 +97,7 @@ struct Theme: Sendable {
     var uiSmall: Font { font(size: uiSize - 1) }
     var uiSmallStrong: Font { font(size: uiSize - 1, bold: true) }
     var strong: Font { font(size: uiSize, bold: true) }
+    var lead: Font { font(size: uiSize + 1) }
     var title: Font { font(size: uiSize + 1, bold: true) }
     var entry: Font { font(size: uiSize + 1) }
     var heading: Font { font(size: uiSize + 4, bold: true) }
@@ -119,6 +120,7 @@ struct Theme: Sendable {
     private(set) var gutter = Self.paneGutter
     let indent: CGFloat = 12
     var hang: CGFloat { uiSize + spacing.l }
+    var iconColumn: CGFloat { uiSize + spacing.xs + spacing.l }
     let spacing = Spacing()
     let radius = Radius()
 
@@ -197,6 +199,13 @@ struct Theme: Sendable {
         var theme = scaled(size)
         theme.interfaceFamily = family
         theme.fallbackFamily = fallback
+        return theme
+    }
+
+    func quoted() -> Theme {
+        var theme = self
+        theme.foreground = text2
+        theme.foregroundHex += ".quoted"
         return theme
     }
 

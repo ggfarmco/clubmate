@@ -142,7 +142,7 @@ struct ForkedFromCard: View {
                 .font(.caption)
                 .foregroundStyle(Color.captionInk)
             if let quote = anchor.quote, anchor.message != nil {
-                MarkdownView(text: quote, markerFont: .footnote)
+                MarkdownView(text: quote, style: .footnote)
                     .font(.footnote)
                     .padding(.leading, 10)
                     .overlay(alignment: .leading) { Capsule().fill(Color.chipFill).frame(width: 3) }

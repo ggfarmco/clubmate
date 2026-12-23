@@ -23,6 +23,9 @@ type failRecord struct {
 	Copied    bool         `json:"copy,omitempty"`
 	Untracked bool         `json:"untracked,omitempty"`
 	At        time.Time    `json:"at"`
+	TimedOut  bool         `json:"timedOut,omitempty"`
+	Note      string       `json:"note,omitempty"`
+	Session   string       `json:"session,omitempty"`
 	TopTests  int          `json:"topTests"`
 	Tests     []failedName `json:"tests"`
 }

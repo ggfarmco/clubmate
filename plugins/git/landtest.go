@@ -31,6 +31,13 @@ const (
 	secretsPlugin  = "secrets"
 	landTestPrefix = "land-test/"
 	landFailPrefix = "land-fail/"
+	testNotePrefix = "[land-test] "
+	testNoteRunes  = 80
+	testStateWait  = 15 * time.Second
+	testReflog     = "200"
+	testPassed     = "passed"
+	testFailed     = "failed"
+	testTimedOut   = "timedOut"
 	landTestKeep   = 14 * 24 * time.Hour
 	landTestLines  = 30
 	landTestTail   = 16 << 10
@@ -58,6 +65,15 @@ type testReceipt struct {
 	Copied    bool      `json:"copy,omitempty"`
 	Untracked bool      `json:"untracked,omitempty"`
 	At        time.Time `json:"at"`
+	Note      string    `json:"note,omitempty"`
+}
+
+type testState struct {
+	Script  bool   `json:"script"`
+	Outcome string `json:"outcome,omitempty"`
+	Note    string `json:"note,omitempty"`
+	Head    string `json:"head,omitempty"`
+	Before  bool   `json:"before,omitempty"`
 }
 
 type testReply struct {
@@ -101,6 +117,7 @@ type testOutput struct {
 	tail []byte
 	line []byte
 	log  testLog
+	said string
 }
 
 func (o *testOutput) Write(p []byte) (int, error) {
@@ -117,12 +134,21 @@ func (o *testOutput) Write(p []byte) (int, error) {
 			break
 		}
 		o.log.add(string(o.line[:i]))
+		if note, ok := bytes.CutPrefix(o.line[:i], []byte(testNotePrefix)); ok {
+			o.said = clipNote(string(note))
+		}
 		o.line = o.line[i+1:]
 	}
 	if len(o.line) > landTestTail {
 		o.line = slices.Clone(o.line[:landTestTail])
 	}
 	return len(p), nil
+}
+
+func (o *testOutput) note() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.said
 }
 
 func (o *testOutput) end() (*testLog, string) {
@@ -150,16 +176,48 @@ func receiptKey(repo, tree, script string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (a *app) hasReceipt(ctx context.Context, c call, repo, tree, script string) (bool, error) {
+func clipNote(text string) string {
+	runes := []rune(strings.TrimSpace(strings.ToValidUTF8(text, "")))
+	return strings.TrimSpace(string(runes[:min(len(runes), testNoteRunes)]))
+}
+
+type testKeys map[string][]string
+
+func (a *app) testKeys(ctx context.Context, c call, prefix string) (testKeys, error) {
 	ctx, cancel := context.WithTimeout(ctx, storageWait)
 	defer cancel()
-	keys, err := c.h.StorageList(ctx, landTestPrefix)
+	keys, err := c.h.StorageList(ctx, prefix)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	passes, _ := runKeys(landTestPrefix, keys, time.Now())
-	id := receiptKey(repo, tree, script)
-	return slices.ContainsFunc(passes, func(pass runKey) bool { return pass.id == id }), nil
+	slices.Sort(keys)
+	fresh, _ := runKeys(prefix, keys, time.Now())
+	out := testKeys{}
+	for _, run := range slices.Backward(fresh) {
+		out[run.id] = append(out[run.id], run.key)
+	}
+	return out, nil
+}
+
+func (a *app) receiptOf(ctx context.Context, c call, repo, tree, script string) (*testReceipt, error) {
+	keys, err := a.testKeys(ctx, c, landTestPrefix)
+	if err != nil {
+		return nil, err
+	}
+	return a.readReceipt(ctx, c, keys[receiptKey(repo, tree, script)])
+}
+
+func (a *app) readReceipt(ctx context.Context, c call, keys []string) (*testReceipt, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, storageWait)
+	defer cancel()
+	var r testReceipt
+	if _, err := c.h.StorageGet(ctx, keys[0], &r); err != nil {
+		return nil, err
+	}
+	return &r, nil
 }
 
 func (a *app) putReceipt(ctx context.Context, c call, r testReceipt) error {
@@ -191,8 +249,8 @@ func (a *app) checkLandReceipt(ctx context.Context, c call, p *landPlan) error {
 	if err != nil || script == nil {
 		return err
 	}
-	ok, err := a.hasReceipt(ctx, c, p.folder.Trees[0].Real, p.src, scriptSum(script))
-	if err != nil || ok {
+	p.receipt, err = a.receiptOf(ctx, c, p.folder.Trees[0].Real, p.src, scriptSum(script))
+	if err != nil || p.receipt != nil {
 		return err
 	}
 	via := ""
@@ -301,12 +359,13 @@ type testResult struct {
 	copied    bool
 	untracked bool
 	changed   bool
+	note      string
 	at        time.Time
 }
 
 func (t *testRun) cached(ctx context.Context) (*testReply, error) {
-	ok, err := t.a.hasReceipt(ctx, t.c, t.repo, t.tree, t.sum)
-	if err != nil || !ok {
+	r, err := t.a.receiptOf(ctx, t.c, t.repo, t.tree, t.sum)
+	if err != nil || r == nil {
 		return nil, err
 	}
 	return &testReply{Cached: true, Tree: t.tree, Note: "this tree already has a passing test run."}, nil
@@ -347,7 +406,7 @@ func (t *testRun) alone(ctx context.Context) (*testReply, testResult, error) {
 	if err != nil || res.failed != nil {
 		return nil, res, err
 	}
-	receipt := testReceipt{Repo: t.repo, Tree: t.tree, Script: t.sum, Base: t.base, Copied: res.copied, Untracked: res.untracked, At: res.at}
+	receipt := testReceipt{Repo: t.repo, Tree: t.tree, Script: t.sum, Base: t.base, Copied: res.copied, Untracked: res.untracked, At: res.at, Note: res.note}
 	if err := t.a.putReceipt(ctx, t.c, receipt); err != nil {
 		return nil, res, err
 	}
@@ -376,15 +435,12 @@ func (t *testRun) failure(ctx context.Context, res testResult) error {
 }
 
 func (t *testRun) history(ctx context.Context, log *testLog, res testResult) ([]string, []flakyTest) {
-	if len(log.tests) == 0 {
-		return nil, nil
-	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageWait)
 	defer cancel()
 	fails, passes, old, err := t.readHistory(ctx, res.at)
 	logError("read the test history", err)
 	if !res.changed {
-		record := failRecord{Repo: t.repo, Tree: t.tree, Script: t.sum, Base: t.base, Copied: res.copied, Untracked: res.untracked, At: res.at, TopTests: log.topTests, Tests: log.tests}
+		record := failRecord{Repo: t.repo, Tree: t.tree, Script: t.sum, Base: t.base, Copied: res.copied, Untracked: res.untracked, At: res.at, TimedOut: res.timedOut, Note: res.note, Session: t.c.caller, TopTests: log.topTests, Tests: log.tests}
 		key := fmt.Sprintf("%s%d-%s-%s", landFailPrefix, res.at.Unix(), receiptKey(t.repo, t.tree, t.sum), rand.Text())
 		logError("store the failed test run", t.c.h.StorageSet(ctx, key, record))
 	}
@@ -522,6 +578,7 @@ func (t *testRun) run(ctx context.Context, started func(int)) (testResult, error
 	}
 	started(cmd.Process.Pid)
 	err = cmd.Wait()
+	res.note = out.note()
 	switch parent := ctx.Err(); {
 	case errors.Is(parent, context.DeadlineExceeded):
 		res.failed, res.timedOut = out, true

@@ -144,7 +144,7 @@ func (a *app) openRepoInCode(ctx context.Context, workspaceID string, r taskRepo
 func (a *app) showRepos(ctx context.Context, ev pluginsdk.UIEvent, rec record, st *sessionUI, turn int) error {
 	a.uiMu.Lock()
 	st.repos.openCard(*rec.Task)
-	st.anchor, st.anchorTurn = reposKeysID(rec.ID), turn
+	st.anchor, st.anchorTurn, st.anchorBy = reposKeysID(rec.ID), turn, anchoredByJump
 	st.anchorRev++
 	a.uiMu.Unlock()
 	return a.host.FocusNode(ctx, ev.WorkspaceID, sectionID, sessionViewSlot(rec.ID), reposKeysID(rec.ID))

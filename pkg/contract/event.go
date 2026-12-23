@@ -92,6 +92,7 @@ type UIScreen struct {
 	Views          []string `json:"views,omitempty"`
 	ViewsBehind    []string `json:"viewsBehind,omitempty"`
 	ViewsKeys      string   `json:"viewsKeys,omitempty"`
+	Launch         string   `json:"launch,omitempty"`
 }
 
 const (

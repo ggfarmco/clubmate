@@ -67,6 +67,11 @@ type landGateCall struct {
 	Old      string `json:"old"`
 	Tree     string `json:"tree"`
 	Commit   string `json:"commit,omitempty"`
+
+	SourceTree string `json:"sourceTree,omitempty"`
+	Tested     bool   `json:"tested,omitempty"`
+	Note       string `json:"note,omitempty"`
+	Default    bool   `json:"default,omitempty"`
 }
 
 type landCheckCall struct {
@@ -108,6 +113,8 @@ type landPlan struct {
 	keep   bool
 	caller string
 	busy   []string
+
+	receipt *testReceipt
 }
 
 type landLocks struct {
@@ -142,11 +149,12 @@ func lockedPlan(ctx context.Context, a *app, c call) (*landPlan, func(), error) 
 		if err = a.checkLandTree(ctx, p); err != nil {
 			break
 		}
-		key, src := p.lockKey(), p.src
+		key, src, receipt := p.lockKey(), p.src, p.receipt
 		lock := a.lands.of(key)
 		lock.Lock()
 		if p, err = planLand(ctx, a, c); err == nil && p.lockKey() == key && p.src == src {
 			if err = a.checkLandTree(ctx, p); err == nil {
+				p.receipt = receipt
 				return p, lock.Unlock, nil
 			}
 		}
@@ -191,7 +199,11 @@ func landCommand(ctx context.Context, a *app, c call) (any, error) {
 		return nil, err
 	}
 	if c.agent {
-		gate.Commit = commit
+		def, _ := gitrepo.DefaultBranch(ctx, p.folder.Trees[0].Path)
+		gate.Commit, gate.SourceTree, gate.Default = commit, p.src, p.into == def
+		if p.receipt != nil {
+			gate.Tested, gate.Note = true, p.receipt.Note
+		}
 		logError("record landing", c.h.RunCommand(ctx, landDoneCmd, c.workspaceID, gate, nil))
 	}
 	def, err := gitrepo.DefaultBranch(ctx, p.folder.Trees[0].Path)

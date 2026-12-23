@@ -109,7 +109,7 @@ func (a *app) revealOpen(ctx context.Context, workspaceID string, s *session, st
 	a.uiMu.Lock()
 	st.expanded[data.Entry] = true
 	st.context = false
-	st.anchor, st.anchorTurn = openKeysID(sid), current
+	st.anchor, st.anchorTurn, st.anchorBy = openKeysID(sid), current, anchoredByJump
 	st.anchorRev++
 	st.window.reveal = entryOpenItems + "/" + data.Entry
 	a.uiMu.Unlock()

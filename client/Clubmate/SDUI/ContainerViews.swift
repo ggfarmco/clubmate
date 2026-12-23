@@ -1,7 +1,9 @@
 import Observation
 import SwiftUI
 
+import ClubmateDocument
 import ClubmateKit
+import ClubmateShared
 
 struct StackNodeView: View {
     let node: SDUINode
@@ -63,6 +65,12 @@ struct StackNodeView: View {
     var body: some View {
         if let key = node.string("footer"), popover?.footer != key {
             EmptyView()
+        } else if node.flushStack {
+            FlushStack(node: node, gap: gap)
+                .environment(\.sduiGutter, false)
+                .environment(\.sduiFlush, true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, gutter ? theme.gutter : 0)
         } else {
             content
         }
@@ -221,6 +229,116 @@ struct WideStack: Layout {
 
     private func heights(_ width: CGFloat, _ subviews: Subviews) -> [CGFloat] {
         zip(columns(width, subviews.count), subviews).map { $1.sizeThatFits(ProposedViewSize(width: $0, height: nil)).height }
+    }
+}
+
+private struct FlushStack: View {
+    let node: SDUINode
+    let gap: CGFloat
+
+    @State private var hovering = false
+    @FocusState private var focused: Bool
+    @Environment(\.sduiDispatch) private var dispatch
+    @Environment(\.theme) private var theme
+
+    private var horizontal: Bool { node.string("direction") == "horizontal" }
+    private var labels: Bool { node.bool("labelled") == true || node.children.contains { $0.bool("labelled") == true } }
+
+    var body: some View {
+        if node.string("action") != nil {
+            Button { dispatch(node, .click) } label: {
+                inset
+                    .frame(maxWidth: .infinity, minHeight: theme.rowHeight, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering ? theme.hover : .clear).padding(.horizontal, -theme.spacing.s))
+                    .overlay {
+                        if focused { RoundedRectangle(cornerRadius: theme.radius.m).stroke(theme.accent, lineWidth: theme.focusRing).padding(.horizontal, -theme.spacing.s) }
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusable(interactions: .activate)
+            .focusEffectDisabled()
+            .focused($focused)
+            .onKeyPress(keys: [.space, .return]) { _ in
+                dispatch(node, .click)
+                return .handled
+            }
+            .onHover { hovering = $0 }
+        } else {
+            inset
+        }
+    }
+
+    @ViewBuilder private var inset: some View {
+        switch node.string("inset") {
+        case "quote":
+            stack
+                .environment(\.sduiQuote, true)
+                .padding(.vertical, theme.spacing.xs)
+                .padding(.leading, theme.spacing.xl)
+                .overlay(alignment: .leading) { theme.borderStrong.frame(width: 2) }
+        case "icon":
+            stack.padding(.leading, theme.iconColumn)
+        default:
+            stack
+        }
+    }
+
+    @ViewBuilder private var stack: some View {
+        if labels {
+            LabelledRows(rowGap: gap, columnGap: columnGap, labelGap: theme.spacing.s, shortLabel: theme.uiSize * 6) {
+                ForEach(rows) { cell in
+                    SDUINodeView(node: cell.node).equatable().layoutValue(key: LabelledRows.RoleKey.self, value: cell.role)
+                }
+            }
+        } else if horizontal, node.bool("wrap") == true {
+            FlowLayout(spacing: gap, rowSpacing: theme.spacing.m) {
+                ForEach(node.identifiedChildren) { child($0) }
+            }
+        } else if horizontal {
+            HStack(alignment: .center, spacing: gap) {
+                ForEach(node.identifiedChildren) { item in
+                    if item.node.type == "divider" {
+                        theme.border.frame(height: 1).frame(maxWidth: .infinity)
+                    } else {
+                        child(item).layoutPriority(item.node.string("style") == "muted" ? 1 : 0)
+                    }
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: gap) {
+                ForEach(node.identifiedChildren) { child($0) }
+            }
+        }
+    }
+
+    private struct Cell: Identifiable {
+        let id: String
+        let node: SDUINode
+        let role: LabelledRows.Role
+    }
+
+    private var columnGap: CGFloat {
+        let row = node.bool("labelled") == true ? node : node.children.first { $0.bool("labelled") == true }
+        return row?.props["gap"]?.numberValue.map { CGFloat($0) } ?? 0
+    }
+
+    private var rows: [Cell] {
+        if node.bool("labelled") == true { return cells(node.identifiedChildren) }
+        return node.identifiedChildren.flatMap { item in
+            guard item.node.bool("labelled") == true else { return [Cell(id: item.id, node: item.node, role: .full)] }
+            return cells(item.node.identifiedChildren, in: item.id + "/")
+        }
+    }
+
+    private func cells(_ children: [SDUIChild], in row: String = "") -> [Cell] {
+        children.enumerated().map { index, item in
+            Cell(id: row + item.id, node: item.node, role: children.count != 2 ? .full : index == 0 ? .label : .content)
+        }
+    }
+
+    private func child(_ item: SDUIChild) -> some View {
+        SDUINodeView(node: item.node).equatable()
     }
 }
 

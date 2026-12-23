@@ -27,11 +27,20 @@ const (
 
 var (
 	errLimit         = errors.New("output limit reached")
+	errNoIndex       = errors.New("no index to read")
 	ErrNoDefaultBase = errors.New("no default base branch")
 )
 
 func Run(ctx context.Context, repo string, args ...string) ([]byte, error) {
 	return runWith(ctx, repo, nil, args...)
+}
+
+func RunInput(ctx context.Context, repo, input string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := command(ctx, repo, args...)
+	cmd.Stdin = strings.NewReader(input)
+	return cmd.Output()
 }
 
 func runWith(ctx context.Context, repo string, env []string, args ...string) ([]byte, error) {

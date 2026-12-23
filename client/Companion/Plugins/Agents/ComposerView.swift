@@ -32,6 +32,7 @@ struct ComposerView: View {
     @State private var tooLarge = false
     @State private var caret = ComposerCaret()
     @Environment(VoiceSession.self) private var voice
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var attachedBytes: Int {
         attachments.reduce(0) { $0 + $1.bytes }
@@ -42,25 +43,53 @@ struct ComposerView: View {
     }
 
     private func closedLabel(short: Bool) -> some View {
-        let auto = session?.autoClosed == true
-        return Label(short ? (auto ? "Auto-closed" : "Closed") : (auto ? "Closed automatically" : "This session is closed"), systemImage: "archivebox")
-            .font(.callout)
+        Text(short ? "Closed" : session?.autoClosed == true ? "Closed after it finished" : "This session is closed")
+            .font(.subheadline)
             .foregroundStyle(Color.captionInk)
             .lineLimit(1)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            .glassEffect()
+    }
+
+    private func closedRow(short: Bool) -> some View {
+        HStack(spacing: 10) {
+            closedLabel(short: short)
+            Spacer(minLength: 8)
+            ComposerMic()
+            reopenButton
+        }
+    }
+
+    private var closedFooter: some View {
+        VStack(spacing: 0) {
+            Color.border.frame(height: 1)
+            ViewThatFits(in: .horizontal) {
+                closedRow(short: false)
+                closedRow(short: true)
+            }
+            .frame(minHeight: 44)
+            .padding(.vertical, 10)
+            .padding(.horizontal, PadLayout.on(horizontalSizeClass) ? 0 : 16)
+        }
+        .padding(.horizontal, PadLayout.on(horizontalSizeClass) ? 16 : 0)
+        .frame(maxWidth: PadLayout.on(horizontalSizeClass) ? 820 : nil)
+        .frame(maxWidth: .infinity)
+        .background(Color.ground)
     }
 
     @ViewBuilder
     private var reopenButton: some View {
         if let action = session?.reopen {
-            Button(action.label, systemImage: action.icon) { reopen(action) }
-                .font(.callout.weight(.semibold))
-                .lineLimit(1)
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
-                .disabled(!enabled || blocked != nil)
+            Button { reopen(action) } label: {
+                Text(action.label)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 15)
+                    .frame(minHeight: 44)
+                    .background(Color.surface2, in: .capsule)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .disabled(!enabled || blocked != nil)
+            .opacity(!enabled || blocked != nil ? 0.5 : 1)
         }
     }
 
@@ -114,15 +143,7 @@ struct ComposerView: View {
         if session?.isClosed == true, let continued {
             continuedFooter(continued)
         } else if session?.isClosed == true {
-            HStack(spacing: 10) {
-                ComposerMic()
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { closedLabel(short: false); reopenButton }
-                    HStack(spacing: 10) { closedLabel(short: true); reopenButton }
-                    reopenButton
-                }
-            }
-            .padding(.bottom, 8)
+            closedFooter
         } else {
             GlassEffectContainer(spacing: 10) {
                 VStack(alignment: .leading, spacing: 8) {

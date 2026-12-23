@@ -31,6 +31,7 @@ Agents running in Clubmate terminals (Claude Code, Codex, scripts) can drive Clu
 - Agent graphs: `agents.graph-run graph=… input=…` starts a team of child sessions from `.clubmate/graphs/<graph>.json` (one session per role, one trigger per edge) and the Graphs section shows the run; `agents.graph-list`, `agents.graph-show`, `agents.graph-stop`, `agents.graph-delete`. See [agent graphs](agent-graphs.md).
 - Tasks across repos: `agents.connect-repo` asks the user for repos, `agents.task` declares a change across them in landing order, `agents.new` with `repo` and `slug` starts a child per repo (from an agent session only for a repo its task lists, so every repo child has a task to report to) and `agents.task-report` reports how its repo landed; see [Needs you](#needs-you), [Task tree](#task-tree) and [Repos card](#repos-card). Answering a connect or Land request, leaving a repo unlanded, asking its child to fix it and removing a folder stay the user's own.
 - Open items: `agents.open-items` leaves the decisions and offers still open at the end of a turn for the user, as a quiet card that needs no answer; see [Open items](#open-items).
+- Result: `agents.result` writes the agent's words for the page on which a finished session opens; see [Session result](#session-result).
 - Problem reports: `report.send` sends a report about Clubmate itself to its developers, after the user checked it in a sheet; see [problem reports](reports.md).
 - Answers on your behalf: `agents.answer session=… text=…` relays your own answer to a session the agent started (its child or their descendants) as your message, without asking you again; any other session fails with "the session was not started by this agent".
 - Web research: `browser.open`, `browser.snapshot`, `browser.click` and the other `browser.*` tools drive a hidden WebKit browser in the app, one set of tabs per agent session, and `browser.handoff` asks the user to solve a captcha or sign in; see [agent browser](browser.md).
@@ -270,6 +271,34 @@ States. A card is `offered`, `used` (one line, "Opened auth/login.go:31 · 14:02
 Marks. A session row carries `offer` (the help of a muted arrow in a ring at its right) while an offer waits that the user has not seen go by: it goes when the last such offer is used or not possible, or when the user sends the next message in that session. The cards stay and still work. A waiting offer is not in [Needs you](#needs-you), because the agent went on; a waiting browser handoff is, with `needsYou` and the caption "‹branch› · browser handoff", because the agent waits.
 
 Record. Offers live in the session log (`offer`, `offer/state`), so they survive restarts. The transcript entry is `{kind: "offer", id, turn, at, offer: {tool, label, detail, state, reason, result, at, until}}`; `id` is `of-N`, unique in the session. A store build of the Companion skips the unknown entry kind; a newer one shows "Offered on the Mac" with the label and no action, since a tap on the phone never moves the Mac.
+
+## Session result
+
+A finished session that changed something opens on its result, not on its transcript: what changed, what only you can check, what is not done, before and after screenshots, and facts that Clubmate reads itself. The plugin decides everything (`plugins/agents/result.go`, `result_facts.go`, `result_fold.go`) and draws it once (`result_view.go`); the clients render it, so the text and its order are the same on the Mac, the iPhone and the iPad. Boards and rulings: `design/features/session-result/`.
+
+**Words.** The agent writes them with `agents.result {changed, check?, notDone?, shots?}` in the turn that finishes the work (`agents_result`; its prompt block goes only to top-level sessions with a finish mode). When it did not, the page shows the start of its last message as a quote under "From the agent's last message", so the two never look the same. Refused in a child, card, service, gate, graph or aside session and in a closed one. The words belong to the current task: a second call replaces the first, and a later prompt of yours whose turns change files starts a new result.
+
+**Facts.** `result-facts` in the session log, read in the background after the turn ended and never on opening: the landings of the session (its own `git_land`, and the ones of a lander session for its branch), else the branch with its commits, and the files and lines from git; test files count, ignored files do not. The words of the land tests come from `git.test-state` and the landing's own mark ([git](git.md)): "Land tests passed", "Land tests failed", "Land tests not run since the last change · passed before it", "Land tests not run in Clubmate". Words of the agent about tests never make them. "No screenshots" shows only when the interface changed and the agent gave none. A failed git call leaves the turn not judged, and the next refresh tries again.
+
+**Which turns make one result.** A result covers the turns from your prompt to the next prompt of yours that comes after a landing, so a review round or a reply of Clubmate stays inside it. Only the newest one is a page; the older ones are one line each in the transcript ("Result ‹subject› In main ‹hash›"), which a click opens, and "Earlier in this session" on the page.
+
+**When the page shows.** `foldable`: the newest result changed something (a landing, or files on the branch that are not ignored), it belongs to the last turn, that turn ended without an error, and the session does not wait, ask, run or have working children. So a talk with no change, a running, waiting, failed or service session, and a session whose last turn changed nothing open on the transcript as before. `agents.result` alone does not make a talk foldable.
+
+| You | The session opens on |
+|---|---|
+| open it, or come back to it from another session | the result |
+| watch it while the result arrives | the transcript, with the result under the last message; nothing folds under your eyes |
+| press ⌥⌘R, Show transcript, Hide transcript | what you chose, for this result, also after a restart of the plugin, the core or the app |
+| open it at a turn, a search hit, an open item or a call of "Time and tokens" | the transcript at that place |
+| send a prompt | the transcript; the old result is one line |
+| go to another workspace and back | what you left there |
+| start the app again | the result, unless you chose the transcript |
+
+The record keeps `resultFold {opened, shown}` (the turns of the result that the session opened on, and of the one whose transcript you asked for). The page is stored in the view's slot before you come back, so a return draws it at once. The Mac sends `launch`, an id of its run, with `ui.screen.set`, which is how the plugin knows a new start of the app from a reconnect. After a restart of the plugin or the core the Mac has no page for a moment and sends the view `agents:main`; that is not a leave, so an open transcript stays open. On opening the transcript its end is in view, but never past the first line of the last message.
+
+**On the phone and the iPad** the texts, their order and the rules are the same. `agents.transcript` has the optional `result {turn, turns, current?, foldable?, shown?, node?, full?, earlier?, shots?, lines?}` for a client, never for an agent: `node` is the result as SDUI (`full` with all landings, after "N more"), `earlier` and `shots` the blocks under it, `lines` the older results `{turn, caption, subject, node, shots?}`, `shown` your choice of the transcript. The phone folds once, from the first transcript it loads after the screen opens or the app comes back from the background; a result that arrives later does not fold. Show transcript and Hide transcript send `agents.result-fold`, so the choice is the same on the Mac and the phone. The late facts of an open session (is the branch in main now) are asked for at most every 30 s. The session screen is native, so only the blocks of the result are SDUI.
+
+The commands `agents.result-fold {session, open}` (yours only) and `agents.result-get {session, gate?}` (the Factory's Merge gate) are hidden. Screenshots are copied to `uploads/<session>/shots/` when the agent gives them: the source may go, and the copies are deleted with the session. An export does not carry them.
 
 ## Needs you
 

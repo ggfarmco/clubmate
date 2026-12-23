@@ -231,7 +231,16 @@ func TestOldClientKeepsTheTimeAndTextOfARow(t *testing.T) {
 		{ID: "fill:qa", Label: "QA", Detail: "Change assignment", Icon: "pencil", Grid: &sdui.ItemGrid{Label: "QA", Change: "Assign"}},
 		{ID: "fill:sec", Label: "Security", Icon: "person.2", Grid: &sdui.ItemGrid{Label: "Security", Change: "Read only", Plain: true}},
 	}
-	slot, raw := slotTree(t, sdui.VStack(sdui.List("journal", items, ""), sdui.Route("route", routeSteps), sdui.List("team", team, ""), sdui.List("grid", grid, "")))
+	picture := func(name string) *sdui.ImageRef {
+		return &sdui.ImageRef{Path: "/Users/me/shots/" + name, Rel: name, Width: 1280, Height: 800}
+	}
+	result := sdui.VStack(
+		sdui.StyledText("The gate shows the documents.", sdui.StyleLead),
+		sdui.WithInset(sdui.WithWrap(sdui.HStack(sdui.StyledText("In main 37d7b38c4", sdui.StyleSecondary))), sdui.InsetIcon),
+		sdui.WithLabelled(sdui.HStack(sdui.MutedText("1"), sdui.Text("Open the gate."))),
+		sdui.Shots("shots", "agt_0000000000000001", []sdui.Shot{{Label: "Gate", Before: picture("b.png"), After: *picture("a.png")}, {After: *picture("n.png")}}),
+	)
+	slot, raw := slotTree(t, sdui.VStack(sdui.List("journal", items, ""), sdui.Route("route", routeSteps), sdui.List("team", team, ""), sdui.List("grid", grid, ""), result))
 
 	rows := rowsOf(t, slot.Children[0])
 	assert.Equal(t, "23:45 · Developer → QA", rows[0].Detail)

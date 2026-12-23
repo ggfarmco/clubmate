@@ -188,11 +188,12 @@ func (a *app) anchorCall(workspace string, s *session, call string) error {
 		return err
 	}
 	sid := s.snapshot().ID
+	s.showTranscript(true, true)
 	st := a.sessionState(workspace, sid)
 	current := s.currentTurn()
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
-	st.anchor, st.anchorTurn = sid+"/tool/"+en.ID, current
+	st.anchor, st.anchorTurn, st.anchorBy = sid+"/tool/"+en.ID, current, anchoredByJump
 	st.anchorRev++
 	st.window.reveal = entryKey(en)
 	return nil

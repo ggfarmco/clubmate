@@ -96,6 +96,7 @@ func (a *app) renderView(ctx context.Context, p *workspaceUI, workspace pluginsd
 	switch {
 	case kind == contract.ActivitySession:
 		if s := a.session(id); s != nil && s.snapshot().Workspace == workspace.ID {
+			a.settleOnDraw(p, s, f.children[id])
 			sc := a.sessionScreen(ctx, workspace, f, s)
 			sc.Back = a.reviewCrumb(ctx, workspace.ID, sc.View.Session, sc.GateReview)
 			sc.Chips = a.viewChips(ctx, workspace.ID, sc.View.Session)
@@ -169,6 +170,39 @@ func (a *app) renderSessionView(ctx context.Context, workspaceID, sid string) er
 	}
 	p.pushed[slot] = time.Now()
 	return a.renderView(ctx, p, workspace, f, slot, map[string]*renderedView{}, map[string]bool{})
+}
+
+func (a *app) foldLeft(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, f *listFrame, ui contract.UIScreen) {
+	if !screenKnown(ui) {
+		return
+	}
+	open := openSessions(ui)
+	var left []string
+	for slot := range p.sent {
+		if kind, id, ok := parseViewSlot(slot); ok && kind == contract.ActivitySession && !slices.Contains(open, id) {
+			left = append(left, id)
+		}
+	}
+	slices.Sort(left)
+	for _, id := range left {
+		s := a.session(id)
+		if s == nil || s.snapshot().Workspace != workspace.ID || !s.settleFold(f.children[id], true) {
+			continue
+		}
+		a.saveFold(s)
+		if !s.resultState(f.children[id]).Folded {
+			continue
+		}
+		slot := sessionViewSlot(id)
+		if err := a.renderView(ctx, p, workspace, f, slot, map[string]*renderedView{}, map[string]bool{}); err != nil {
+			logError("draw the result of a session the user left", err)
+			continue
+		}
+		if p.pushed == nil {
+			p.pushed = map[string]time.Time{}
+		}
+		p.pushed[slot] = time.Now()
+	}
 }
 
 func (a *app) dropViews(ctx context.Context, p *workspaceUI, workspaceID string, ui contract.UIScreen) {

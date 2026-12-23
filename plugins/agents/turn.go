@@ -651,6 +651,7 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 	}
 	if finished {
 		a.markReview(s)
+		a.noteResult(s)
 		a.gateTurnEnded(s, !cancelled)
 		a.cleanupChild(s)
 		a.closeVanishedChildren(s)

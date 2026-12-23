@@ -1,0 +1,318 @@
+{
+  "session": {
+    "id": "agt_0000000000000001",
+    "workspace": "prj_00000000000000f1",
+    "worktree": "/Users/me/src/shop",
+    "agent": "claude",
+    "agentSessionId": "claude-session-1",
+    "title": "edit",
+    "titleAsks": 1,
+    "status": "done",
+    "mode": "",
+    "turns": 1,
+    "createdAt": "2026-10-30T09:41:00Z",
+    "updatedAt": "2026-10-30T09:41:00Z",
+    "finish": "ask",
+    "asks": false,
+    "handoff": "context",
+    "hasResult": true
+  },
+  "modes": null,
+  "configOptions": null,
+  "commands": null,
+  "turns": [
+    {
+      "turn": 1,
+      "checkpointSha": "0123456789abcdef0123456789abcdef01234567",
+      "stopReason": "end_turn",
+      "ended": true
+    }
+  ],
+  "entries": [
+    {
+      "kind": "user",
+      "id": "prompt-1",
+      "turn": 1,
+      "text": "edit",
+      "content": [
+        {
+          "type": "text",
+          "text": "edit"
+        }
+      ],
+      "at": "2026-10-30T09:41:00Z"
+    },
+    {
+      "kind": "tool",
+      "id": "e1",
+      "turn": 1,
+      "tool": {
+        "kind": "edit",
+        "locations": [
+          {
+            "path": "note.md"
+          }
+        ],
+        "status": "completed",
+        "title": "Edit note.md",
+        "toolCallId": "e1"
+      },
+      "at": "2026-10-30T09:41:00Z",
+      "doc": "/Users/me/src/shop/note.md",
+      "toolGroup": "e1"
+    },
+    {
+      "kind": "agent",
+      "id": "agent-1",
+      "turn": 1,
+      "text": "edit",
+      "at": "2026-10-30T09:41:00Z"
+    }
+  ],
+  "cursor": "7:3:epoch:key",
+  "headerRev": "rev",
+  "result": {
+    "turn": 1,
+    "turns": 1,
+    "current": true,
+    "foldable": true,
+    "node": {
+      "type": "stack",
+      "props": {
+        "direction": "vertical",
+        "gap": 15
+      },
+      "children": [
+        {
+          "type": "text",
+          "props": {
+            "style": "lead",
+            "text": "The note is there."
+          }
+        },
+        {
+          "type": "stack",
+          "props": {
+            "direction": "horizontal",
+            "gap": 22,
+            "wrap": true
+          },
+          "children": [
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal",
+                "gap": 8
+              },
+              "children": [
+                {
+                  "type": "icon",
+                  "props": {
+                    "name": "doc.text"
+                  }
+                },
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "secondary",
+                    "text": "At least 1 file edited · no branch, no landing"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal",
+                "gap": 8
+              },
+              "children": [
+                {
+                  "type": "icon",
+                  "props": {
+                    "name": "minus.circle"
+                  }
+                },
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "secondary",
+                    "text": "Land tests not run in Clubmate"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "stack",
+          "props": {
+            "direction": "vertical",
+            "gap": 12
+          },
+          "children": [
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal",
+                "gap": 24,
+                "labelled": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "strong",
+                    "text": "For you to check"
+                  }
+                },
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "muted",
+                    "text": "The agent named nothing"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "shots": {
+      "type": "shots",
+      "id": "agt_0000000000000001/result/1/shots",
+      "props": {
+        "items": [
+          {
+            "after": {
+              "path": "/Users/me/shots/23e219963d9eddbe769ad71a2f6126d94e560e13f232750883cdea03537f34bd.png",
+              "rel": "new.png",
+              "width": 30,
+              "height": 20
+            }
+          }
+        ],
+        "session": "agt_0000000000000001"
+      },
+      "fallback": {
+        "type": "list",
+        "id": "agt_0000000000000001/result/1/shots/rows",
+        "props": {
+          "items": [
+            {
+              "id": "title",
+              "label": "Screenshots",
+              "section": true
+            },
+            {
+              "id": "1",
+              "label": "Screenshot 1",
+              "detail": "after"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "chip": [
+    {
+      "text": "Claude",
+      "title": "Agent",
+      "help": "Chosen when the session started. Another agent: + ⌄ › New session with (⌃⌘N)"
+    },
+    {
+      "text": "Ask when done",
+      "title": "Finish",
+      "menu": "finish",
+      "help": "What the agent does once the task is done"
+    }
+  ],
+  "pickers": [
+    {
+      "id": "advisor",
+      "title": "Advisor",
+      "help": "Advisor model for new sessions in this worktree",
+      "value": "",
+      "options": [
+        {
+          "value": "",
+          "label": "Default"
+        },
+        {
+          "value": "fable",
+          "label": "Fable"
+        },
+        {
+          "value": "opus",
+          "label": "Opus"
+        },
+        {
+          "value": "sonnet",
+          "label": "Sonnet"
+        }
+      ],
+      "section": "finish"
+    },
+    {
+      "id": "finish",
+      "title": "Finish",
+      "help": "What the agent does once the task is done",
+      "value": "ask",
+      "options": [
+        {
+          "value": "ask",
+          "label": "Ask"
+        },
+        {
+          "value": "merge",
+          "label": "Merge to main"
+        }
+      ],
+      "section": "finish"
+    },
+    {
+      "id": "handoff",
+      "title": "Handoff",
+      "help": "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running, or once its context is over 250k",
+      "value": "context",
+      "options": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "landed",
+          "label": "After landing"
+        },
+        {
+          "value": "context",
+          "label": "Over 250k"
+        },
+        {
+          "value": "either",
+          "label": "Either"
+        }
+      ],
+      "section": "finish"
+    },
+    {
+      "id": "afk",
+      "title": "AFK",
+      "help": "Away mode: the agent works without asking you and reports when done; child sessions follow it",
+      "value": "false",
+      "options": [
+        {
+          "value": "true",
+          "label": "On"
+        },
+        {
+          "value": "false",
+          "label": "Off"
+        }
+      ],
+      "toggle": true,
+      "section": "finish"
+    }
+  ]
+}

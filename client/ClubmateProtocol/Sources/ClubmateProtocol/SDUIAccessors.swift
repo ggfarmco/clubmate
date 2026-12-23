@@ -1079,6 +1079,17 @@ extension SDUINode {
         ImageRef.list(props["images"])
     }
 
+    public var flushStack: Bool { type == "stack" && (placesItself || children.contains(where: \.placesItself)) }
+
+    private var placesItself: Bool {
+        guard type == "stack" else { return false }
+        return bool("wrap") == true || bool("labelled") == true || string("action") != nil || ["quote", "icon", "rule"].contains(string("inset"))
+    }
+
+    public var shots: [SDUIShot] {
+        props["items"]?.arrayValue?.compactMap(SDUIShot.init) ?? []
+    }
+
     public var imageLinks: [String: String] {
         props["imageLinks"]?.objectValue?.compactMapValues(\.stringValue) ?? [:]
     }
@@ -1118,7 +1129,7 @@ extension SDUINode {
         props["dock"]?.arrayValue?.compactMap(SDUITreeDock.init) ?? []
     }
 
-    public static let newerTypes: Set<String> = ["route", "timebar", "cardpaths"]
+    public static let newerTypes: Set<String> = ["route", "timebar", "cardpaths", "shots"]
 
     public var newest: SDUINode {
         guard let newer = props["newer"]?.objectValue, let type = newer["type"]?.stringValue, Self.newerTypes.contains(type) else { return self }

@@ -299,6 +299,9 @@ func (a *app) withColumn(ws string, c Card) Card {
 
 func enter(c *Card, b Board, to string) {
 	c.Step = to
+	if developer, ok := developerStep(b); ok && to == developer.ID {
+		c.ResultRun = ""
+	}
 	c.State = stateQueued
 	c.Ask = ""
 	c.Waits = ""

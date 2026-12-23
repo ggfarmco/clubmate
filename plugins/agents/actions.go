@@ -727,6 +727,15 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		st.window.showEarlier()
 		a.uiMu.Unlock()
 		return nil
+	case actResultShow, actResultHide, actResultFold:
+		a.foldResult(st, s, ev.Action == actResultShow || ev.Action == actResultFold && node == resultPageNode)
+		return nil
+	case actResultMore:
+		a.toggleResult(st, resultMore)
+		return nil
+	case actResultLine:
+		a.toggleResult(st, node)
+		return nil
 	case actShowAll:
 		tool, ok := strings.CutPrefix(node, "tool/")
 		if !ok {

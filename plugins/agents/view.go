@@ -127,6 +127,10 @@ type screen struct {
 	NeedsYou     string
 	DiscussBoard string
 	OfferTurn    int
+	Result       resultState
+	Fold         bool
+	AnchorPinned bool
+	FoldRev      int
 	Notes        map[int]string
 }
 
@@ -191,8 +195,10 @@ func mainView(sc screen) sdui.Node {
 		children = append(children, contextView(sc))
 	case startable(sc):
 		children = append(children, starterView(sc))
+	case sc.folded():
+		children = append(children, resultPage(sc))
 	default:
-		children = append(children, transcript(sc))
+		children = append(children, transcriptNode(sc))
 	}
 	if sc.Continued != nil {
 		children = append(children, continuedFooter(sid, *sc.Continued, sc.Code != nil))
@@ -205,9 +211,9 @@ func mainView(sc screen) sdui.Node {
 		reopen := failureButton(sid, reopenAction(sid, sc.Continue, ownsTask(rec)))
 		closed := "The session is closed; its transcript stays readable."
 		if rec.AutoClosed {
-			closed = "Closed automatically after it finished; its transcript stays readable."
+			closed = "Closed after it finished"
 		}
-		children = append(children, sdui.HStack(sdui.MutedText(closed), reopen))
+		children = append(children, sdui.WithInset(sdui.WithGap(sdui.HStack(sdui.MutedText(closed), sdui.WithVariant(reopen, sdui.VariantSecondary)), gapRow), sdui.InsetFoot))
 		if sc.RestoreNote != "" {
 			children = append(children, sdui.WithTone(sdui.Text(sc.RestoreNote), "danger"))
 		}

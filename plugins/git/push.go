@@ -87,8 +87,8 @@ func (a *app) pushReceipt(ctx context.Context, c call, f *folder, own gitrepo.Wo
 	if err != nil {
 		return "", err
 	}
-	ok, err := a.hasReceipt(ctx, c, f.Trees[0].Real, tree, scriptSum(script))
-	if err != nil || ok {
+	receipt, err := a.receiptOf(ctx, c, f.Trees[0].Real, tree, scriptSum(script))
+	if err != nil || receipt != nil {
 		return "", err
 	}
 	return fmt.Sprintf("no passing test run for this tree: call git_test with path %s and into %s first.", own.Path, target), nil

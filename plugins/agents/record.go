@@ -60,6 +60,7 @@ type record struct {
 	taskLinksSection
 	handoffSection
 	hubSection
+	transcriptSection
 
 	secretCards []*entry
 }
@@ -210,6 +211,11 @@ type hubSection struct {
 	HubMissed       []int64          `json:"hubMissed,omitempty"`
 	NeighboursTold  []string         `json:"neighboursTold,omitempty"`
 	MemoryBlockTurn int              `json:"memoryBlockTurn,omitempty"`
+}
+
+type transcriptSection struct {
+	HasResult  bool        `json:"hasResult,omitempty"`
+	ResultFold *resultFold `json:"resultFold,omitempty"`
 }
 
 type sessionInfo struct {
@@ -398,6 +404,11 @@ func (r *record) setLoadStamps(st loadStamps) {
 
 func (r record) closed() bool {
 	return r.Status == statusClosed
+}
+
+func (r record) beforeClose() record {
+	r.Status = r.ClosedStatus
+	return r
 }
 
 func (r record) restricted() bool {

@@ -19,6 +19,7 @@ type treeEvent struct {
 	Repo      string `json:"repo"`
 	Worktree  string `json:"worktree"`
 	Branch    string `json:"branch"`
+	Session   string `json:"session,omitempty"`
 }
 
 type landedEvent struct {

@@ -279,6 +279,114 @@
           }
         ]
       }
+    },
+    {
+      "type": "stack",
+      "props": {
+        "direction": "vertical"
+      },
+      "children": [
+        {
+          "type": "text",
+          "props": {
+            "style": "lead",
+            "text": "The gate shows the documents."
+          }
+        },
+        {
+          "type": "stack",
+          "props": {
+            "direction": "horizontal",
+            "inset": "icon",
+            "wrap": true
+          },
+          "children": [
+            {
+              "type": "text",
+              "props": {
+                "style": "secondary",
+                "text": "In main 37d7b38c4"
+              }
+            }
+          ]
+        },
+        {
+          "type": "stack",
+          "props": {
+            "direction": "horizontal",
+            "labelled": true
+          },
+          "children": [
+            {
+              "type": "text",
+              "props": {
+                "style": "muted",
+                "text": "1"
+              }
+            },
+            {
+              "type": "text",
+              "props": {
+                "text": "Open the gate."
+              }
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "id": "shots",
+          "props": {
+            "items": [
+              {
+                "id": "title",
+                "label": "Screenshots",
+                "section": true
+              },
+              {
+                "id": "1",
+                "label": "Gate",
+                "detail": "before and after"
+              },
+              {
+                "id": "2",
+                "label": "Screenshot 2",
+                "detail": "after"
+              }
+            ],
+            "newer": {
+              "type": "shots",
+              "props": {
+                "items": [
+                  {
+                    "label": "Gate",
+                    "before": {
+                      "path": "/Users/me/shots/b.png",
+                      "rel": "b.png",
+                      "width": 1280,
+                      "height": 800
+                    },
+                    "after": {
+                      "path": "/Users/me/shots/a.png",
+                      "rel": "a.png",
+                      "width": 1280,
+                      "height": 800
+                    }
+                  },
+                  {
+                    "after": {
+                      "path": "/Users/me/shots/n.png",
+                      "rel": "n.png",
+                      "width": 1280,
+                      "height": 800
+                    }
+                  }
+                ],
+                "session": "agt_0000000000000001"
+              }
+            }
+          }
+        }
+      ]
     }
   ]
 }

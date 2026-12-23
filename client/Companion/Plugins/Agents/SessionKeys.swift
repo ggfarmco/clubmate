@@ -32,10 +32,11 @@ struct SessionKeyActions: Equatable {
     var stop: KeyedAction?
     var panes: PaneKeys?
     var help: KeyedAction?
+    var result: KeyedAction?
 
     static func == (lhs: SessionKeyActions, rhs: SessionKeyActions) -> Bool {
         lhs.scope == rhs.scope && lhs.enabled == rhs.enabled && lhs.send?.label == rhs.send?.label && lhs.answers.mapValues(\.label) == rhs.answers.mapValues(\.label)
-            && lhs.stop?.label == rhs.stop?.label && lhs.panes?.facts == rhs.panes?.facts && (lhs.help == nil) == (rhs.help == nil)
+            && lhs.stop?.label == rhs.stop?.label && lhs.panes?.facts == rhs.panes?.facts && (lhs.help == nil) == (rhs.help == nil) && lhs.result?.label == rhs.result?.label
     }
 
     func pane(_ arrow: PaneArrow) -> AgentsPane? {
@@ -108,8 +109,8 @@ struct SessionKeysRegistration: ViewModifier {
 }
 
 extension View {
-    func sessionKeys(scope: String, enabled: Bool, pending: PermissionRequest?, answer: @escaping (PermissionRequest, String) -> Void, confirmAlways: @escaping (String) -> Void, send: (() -> Void)?, sendLabel: String = "Send", stop: (() -> Void)? = nil, panes: PaneKeys? = nil, help: (() -> Void)? = nil) -> some View {
-        modifier(SessionKeysModifier(scope: scope, enabled: enabled, pending: pending, answer: answer, confirmAlways: confirmAlways, send: send, sendLabel: sendLabel, stop: stop, panes: panes, help: help))
+    func sessionKeys(scope: String, enabled: Bool, pending: PermissionRequest?, answer: @escaping (PermissionRequest, String) -> Void, confirmAlways: @escaping (String) -> Void, send: (() -> Void)?, sendLabel: String = "Send", stop: (() -> Void)? = nil, panes: PaneKeys? = nil, help: (() -> Void)? = nil, result: KeyedAction? = nil) -> some View {
+        modifier(SessionKeysModifier(scope: scope, enabled: enabled, pending: pending, answer: answer, confirmAlways: confirmAlways, send: send, sendLabel: sendLabel, stop: stop, panes: panes, help: help, result: result))
     }
 }
 
@@ -124,12 +125,13 @@ struct SessionKeysModifier: ViewModifier {
     let stop: (() -> Void)?
     let panes: PaneKeys?
     let help: (() -> Void)?
+    let result: KeyedAction?
     @State private var answered: String?
     @State private var armed: String?
 
     func body(content: Content) -> some View {
         content
-            .modifier(SessionKeysRegistration(keys: SessionKeyActions(scope: scope + "|" + (pending?.id ?? ""), enabled: enabled, answers: answers, send: send.map { KeyedAction(label: sendLabel, run: $0) }, stop: stop.map { KeyedAction(label: "Stop", run: $0) }, panes: panes, help: help.map { KeyedAction(label: "Transcript Keys", run: $0) })))
+            .modifier(SessionKeysRegistration(keys: SessionKeyActions(scope: scope + "|" + (pending?.id ?? ""), enabled: enabled, answers: answers, send: send.map { KeyedAction(label: sendLabel, run: $0) }, stop: stop.map { KeyedAction(label: "Stop", run: $0) }, panes: panes, help: help.map { KeyedAction(label: "Transcript Keys", run: $0) }, result: result)))
             .task(id: pending?.id) {
                 armed = nil
                 try? await Task.sleep(for: .milliseconds(600))
@@ -194,6 +196,11 @@ struct SessionCommands: Commands {
                 paneButton(Self.alternate[arrow] ?? "", arrow, KeyEquivalent(Character(key)), modifiers: .control)
             }
             Divider()
+            Button(keys?.result?.label ?? ResultPage.show) {
+                menu.live.keys?.result?.run()
+            }
+            .keyboardShortcut("r", modifiers: [.option, .command])
+            .disabled(keys?.result == nil)
             Button("Transcript Keys") {
                 menu.live.keys?.help?.run()
             }

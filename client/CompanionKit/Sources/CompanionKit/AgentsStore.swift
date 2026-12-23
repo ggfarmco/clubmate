@@ -57,6 +57,7 @@ public final class AgentsStore {
     public private(set) var fetched = false
     public private(set) var transcriptErrors: [String: String] = [:]
     public private(set) var refreshing: Set<String> = []
+    public private(set) var transcriptLoads: [String: Int] = [:]
     public private(set) var openedDocs: [String: String] = [:]
     public var expanded: Set<String> = []
     public var searchQuery = "" {
@@ -712,6 +713,7 @@ public final class AgentsStore {
                         transcripts[session] = merged
                         transcriptChanged(session)
                     }
+                    transcriptLoads[session, default: 0] += 1
                     if transcriptErrors[session] != nil { transcriptErrors[session] = nil }
                     reconcile(session)
                     mergePrefills(session)
@@ -809,6 +811,11 @@ public final class AgentsStore {
         var args: [String: JSONValue] = ["session": .string(session)]
         if let turn = currentTurn(session) { args["turn"] = .number(Double(turn)) }
         try await stopping(session) { try await self.submit("agents.cancel", args, target: QueuedAction.sessionTarget + session, title: "Stop the turn") }
+    }
+
+    public func foldResult(_ session: String, open: Bool) async {
+        guard let runner, runner.supports(AgentCommand.resultFold) else { return }
+        _ = try? await runner.command(AgentCommand.resultFold, workspace: workspace, args: .object(["session": .string(session), "open": .bool(open)]))
     }
 
     public func stopSubagent(_ subagent: String, in session: String) async throws {

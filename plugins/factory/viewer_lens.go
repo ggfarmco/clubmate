@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/boardwire"
 	"clubmate/pkg/id"
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -75,10 +76,14 @@ func (noExecutor) Diff(context.Context, string, string) (DiffStat, error) {
 func (noExecutor) Capacity(string) CapacityState                          { return CapacityState{} }
 func (noExecutor) Runtimes(context.Context, string, string) []RuntimeInfo { return nil }
 func (noExecutor) RuntimesNow(string, string) ([]RuntimeInfo, bool)       { return nil, false }
-func (noExecutor) Land(context.Context, string, string, string) error     { return errWatchOnly }
-func (noExecutor) Stop(context.Context, string) error                     { return errWatchOnly }
-func (noExecutor) Tell(context.Context, string)                           {}
-func (noExecutor) Events() <-chan ExecEvent                               { return nil }
+func (noExecutor) PutResult(context.Context, string, ResultWords) error   { return errWatchOnly }
+func (noExecutor) Result(context.Context, string) (sdui.Node, error) {
+	return sdui.Node{}, errWatchOnly
+}
+func (noExecutor) Land(context.Context, string, string, string) error { return errWatchOnly }
+func (noExecutor) Stop(context.Context, string) error                 { return errWatchOnly }
+func (noExecutor) Tell(context.Context, string)                       {}
+func (noExecutor) Events() <-chan ExecEvent                           { return nil }
 func (noExecutor) Changed(context.Context, string, string) (string, []string, error) {
 	return "", nil, errWatchOnly
 }

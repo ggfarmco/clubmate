@@ -46,6 +46,11 @@ struct TranscriptNodeView: View {
         return AsideQuote(action: action, dispatch: dispatch)
     }
 
+    private var foldCombos: [KeyCombo] {
+        guard node.string("foldAction") != nil else { return [] }
+        return ShortcutOverrides.shared.combos(node.string("foldShortcut"), slot: dispatch.slot)
+    }
+
     private var docked: SDUINode? {
         guard let agentsFocus, let column else { return nil }
         return TranscriptBlocks.docked(in: agentsFocus.store.slot(focusSlot ?? column.slot)?.tree)
@@ -71,7 +76,7 @@ struct TranscriptNodeView: View {
         let store = store
         let asideQuote = asideQuote
         let reached = reachedFromPrompt
-        TranscriptList(host: host, store: store, shared: shared, echoes: echoes, center: node.bool("center") == true)
+        TranscriptList(host: host, store: store, shared: shared, echoes: echoes, center: node.bool("center") == true, top: node.bool("top") == true)
             .equatable()
             .overlay {
                 if !store.ready {
@@ -114,6 +119,11 @@ struct TranscriptNodeView: View {
                 }
                 guard let last = node.lastAgentMessage, let text = last.string("text") else { return false }
                 asideQuote.ask(last, text)
+                return true
+            }
+            .keyMonitor(active: !foldCombos.isEmpty) { event in
+                guard let action = node.string("foldAction"), foldCombos.contains(where: { $0.fires(on: event) }) else { return false }
+                dispatch(node, .named(action, .null))
                 return true
             }
             .focusable(column != nil)
@@ -282,12 +292,16 @@ struct TranscriptNodeView: View {
             return
         }
         let key = "\(anchor.id)#\(anchor.rev)"
-        guard store.anchorSeen != key else { return }
+        guard store.anchorSeen != key, let list else { return }
+        guard node.bool("anchorPinned") != true || list.following else {
+            store.anchorSeen = key
+            return
+        }
         if let group = node.foldedGroup(holding: anchor.id, tools: ToolExpansion.shared.state) {
             ToolExpansion.shared.toggle(group: group)
             return
         }
-        guard list?.reveal(anchor.id, .top) == true else { return }
+        guard list.reveal(anchor.id, .top) else { return }
         store.anchorSeen = key
     }
 }
@@ -323,9 +337,28 @@ struct TranscriptItemView: View, Equatable {
     var body: some View {
         let _ = TranscriptCounters.bodies += 1
         switch item {
-        case let .node(child): SDUINodeView(node: child.node).equatable()
+        case let .node(child):
+            if child.node.newest.flushRow {
+                SDUINodeView(node: child.node).equatable()
+                    .environment(\.sduiGutter, false)
+                    .environment(\.sduiFlush, true)
+            } else {
+                SDUINodeView(node: child.node).equatable()
+            }
         case let .action(child), let .member(child, _, _): ToolActionLine(id: child.id, node: child.node, expanded: ToolExpansion.shared.state.isExpanded(card: child.id)).equatable()
         case let .actions(_, cards, _): ToolActionsView(cards: cards)
+        }
+    }
+}
+
+extension SDUINode {
+    var flushRow: Bool {
+        switch type {
+        case "shots": true
+        case "stack": flushStack
+        case "text": ["heading", "lead"].contains(string("style"))
+        case "button": bool("keyCap") == true && string("variant") == "ghost"
+        default: false
         }
     }
 }

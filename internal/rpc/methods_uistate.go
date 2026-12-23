@@ -53,6 +53,7 @@ type uiScreenSetParams struct {
 	Views          []string `json:"views"`
 	ViewsBehind    []string `json:"viewsBehind"`
 	ViewsKeys      string   `json:"viewsKeys"`
+	Launch         string   `json:"launch"`
 }
 
 type shownScreen struct {
@@ -126,7 +127,7 @@ func (s *Server) uiStateMethods() map[string]handlerFunc {
 			s.setScreen(connFrom(ctx), contract.UIScreen{
 				Workspace: p.WorkspaceID, Section: section, OnScreen: lists.NonNil(p.OnScreen), Behind: p.Behind, Keys: p.Keys,
 				Split: p.Split, ScratchRoot: p.ScratchRoot, ScratchSession: p.ScratchSession, Typing: p.Typing,
-				Views: p.Views, ViewsBehind: p.ViewsBehind, ViewsKeys: p.ViewsKeys,
+				Views: p.Views, ViewsBehind: p.ViewsBehind, ViewsKeys: p.ViewsKeys, Launch: p.Launch,
 			})
 			return empty{}, nil
 		}),
@@ -307,7 +308,8 @@ func (s *Server) dropScreens(conn *jsonrpc2.Conn) {
 func sameScreen(a, b contract.UIScreen) bool {
 	return a.Section == b.Section && a.Keys == b.Keys && a.Split == b.Split && a.ScratchRoot == b.ScratchRoot &&
 		a.ScratchSession == b.ScratchSession && a.Typing == b.Typing && slices.Equal(a.OnScreen, b.OnScreen) && slices.Equal(a.Behind, b.Behind) &&
-		a.ViewsKeys == b.ViewsKeys && slices.Equal(a.Views, b.Views) && slices.Equal(a.ViewsBehind, b.ViewsBehind)
+		a.ViewsKeys == b.ViewsKeys && slices.Equal(a.Views, b.Views) && slices.Equal(a.ViewsBehind, b.ViewsBehind) &&
+		a.Launch == b.Launch
 }
 
 func (s *Server) publishScreen(screen contract.UIScreen) {

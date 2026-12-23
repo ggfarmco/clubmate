@@ -1525,8 +1525,8 @@
         "title": "End a card step",
         "hidden": true,
         "agent": true,
-        "description": "End your Factory step on a card: give the next step (one the board allows from your step) and notes on what you did and why. When nobody needs the card any more, give close (the reason) in place of next: the user then closes the card or keeps it. Call it once, as the last thing in your step. conditions marks what is true of the card, such as architecture.",
-        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. The gate page and the preview in Needs you list the documents (.html, .htm, .md, .markdown, .mmd) whose full paths the notes name (a relative path is only a mention): files that exist in the card's worktree or a workspace folder, at most 6; a click opens one. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. close (1 to 500 characters) in place of next suggests closing the card: the card stays on your step, waits in Needs you with your reason, and no session starts for it until the user answers (I'm away does not answer for the user). When the user keeps it, your step starts again, in this session when it is still open, and the prompt has the user's note. Exactly one of next and close: both get \"give next or close, not both\", none gets \"next or close is required\". It frees your claim and posts no notification. Returns {card, entries}. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
+        "description": "End your Factory step on a card: give the next step (one the board allows from your step) and notes on what you did and why. When nobody needs the card any more, give close (the reason) in place of next: the user then closes the card or keeps it. Call it once, as the last thing in your step. conditions marks what is true of the card, such as architecture. The Developer's step also passes changed, check, notDone and shots, the result the user reads at the final gate.",
+        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. The gate page and the preview in Needs you list the documents (.html, .htm, .md, .markdown, .mmd) whose full paths the notes name (a relative path is only a mention): files that exist in the card's worktree or a workspace folder, at most 6; a click opens one. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. changed, check, notDone and shots are the result of the card, for the user: only the Developer's step (the first code step of the board) may pass them, else the call fails, and check, notDone and shots need changed. They stand on your session's page and, instead of the step summary, on the final gate, beside the facts Clubmate reads itself (branch, files, land tests); the post in the thread is the notes, then \"Changed:\", \"Check:\" and \"Not done:\", 20000 characters together. changed has at most 400 characters, check and notDone 3 items of 200 each, shots 6 images of 8 MiB (png, jpg, gif, webp; an absolute path or one in the worktree), which Clubmate copies. A text over its limit or a file that is missing or not an image fails the call with \"the result was refused: …\", and the card stays: correct it and call again. When the Developer's step ends without changed, the gate shows the step summary. close (1 to 500 characters) in place of next suggests closing the card: the card stays on your step, waits in Needs you with your reason, and no session starts for it until the user answers (I'm away does not answer for the user). When the user keeps it, your step starts again, in this session when it is still open, and the prompt has the user's note. Exactly one of next and close: both get \"give next or close, not both\", none gets \"next or close is required\". It frees your claim and posts no notification. Returns {card, entries}. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "card": {
@@ -1551,6 +1551,48 @@
                 "type": "string"
               },
               "description": "Conditions that are true of the card, such as architecture."
+            },
+            "changed": {
+              "type": "string",
+              "description": "Developer's step only: what is different now for the user in the whole card and how it was before, up to 400 characters, in the language of the card's text. No file or function names, no \"tests passed\"."
+            },
+            "check": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Developer's step only: up to 3 things only the user can check, 200 characters each. What works now first; a later one starts with \"after it lands\"."
+            },
+            "notDone": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Developer's step only: up to 3 things left out or not checked, 200 characters each."
+            },
+            "shots": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "after": {
+                    "type": "string",
+                    "description": "Path of the image that shows it now."
+                  },
+                  "before": {
+                    "type": "string",
+                    "description": "Path of the image of the same part before the change."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "What the picture shows, in a few words."
+                  }
+                },
+                "required": [
+                  "after"
+                ]
+              },
+              "description": "Developer's step only: up to 6 screenshots of the part of the interface that changed."
             }
           },
           "required": [

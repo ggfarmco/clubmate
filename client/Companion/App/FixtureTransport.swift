@@ -318,6 +318,9 @@ actor FixtureServer {
             Self.voiceEntry("voice-1", heard: "Ответь агенту в checkout: да, добавь ретраи к шагу оплаты и покрой это тестом"),
             Self.entry("agent", "agent-v1", text: "Sent to «Explain the checkout flow»."),
         ])]
+        if ResultFixture.on, case .object(let result) = decode("agents-result.json") {
+            transcripts["agt_0000000000000003"] = result
+        }
         if FixtureFlags.string(forKey: "reopenAction") == "resume", let index = sessions.firstIndex(where: { $0["id"] == .string("agt_0000000000000003") }) {
             sessions[index]["reopen"] = .object(["id": .string("reopen"), "label": .string("Reopen"), "icon": .string("arrow.clockwise"), "command": .string("agents.resume"), "args": .object(["session": .string("agt_0000000000000003")])])
         }
@@ -590,7 +593,7 @@ actor FixtureServer {
         let params = request["params"] ?? .null
         switch request["method"]?.stringValue {
         case "hello":
-            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", AgentCommand.docSeen, "agents.permission", "agents.elicitation", "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy, AskDocCommand.read, AskDocCommand.event].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string(AgentsStore.placesCommand)]) + (Self.voiceModeFace == nil ? [] : VoiceModeFixture.commands.map(JSONValue.string))
+            let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", AgentCommand.docSeen, "agents.permission", "agents.elicitation", "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, AgentCommand.resultFold, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy, AskDocCommand.read, AskDocCommand.event].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string(AgentsStore.placesCommand)]) + (Self.voiceModeFace == nil ? [] : VoiceModeFixture.commands.map(JSONValue.string))
             let ways = WaysFixture.on ? WaysFixture.commands.map(JSONValue.string) : []
             return (200, Self.json(["result": .object(["computer": computer, "version": .string("0.0.13"), "commands": .array(commands + ways + (CaptureFixture.on ? CaptureFixture.commands.map(JSONValue.string) : [])), "topics": .array([.string("voice.conversation-changed"), .string("agents.changed"), .string("backlog.changed"), .string("docs.changed"), .string("docs.opened"), .string("notify.posted"), .string("voice.changed"), .string("voice.settings-changed"), .string("awake.changed"), .string("agents.usage")]), "ui": .bool(!FixtureFlags.bool(forKey: "noUIBridge")), "reports": .bool(true), "rename": .bool(true)])]))
         case "report":
@@ -681,7 +684,7 @@ actor FixtureServer {
             publish("remote.identity", ["computer": computer])
             return (200, Self.json(["result": .object(["computer": computer])]))
         case "command" where params["id"]?.stringValue == "agents.image":
-            guard let image = Self.image(params["args"]?["path"]?.stringValue ?? "", demo: demo) else {
+            guard let image = LandQueueFixture.image(params["args"]?["path"]?.stringValue ?? "") ?? Self.image(params["args"]?["path"]?.stringValue ?? "", demo: demo) else {
                 return (200, Self.json(["error": .object(["code": .string("internal"), "message": .string("open: no such file or directory")])]))
             }
             return (200, Self.json(["result": .object(["mimeType": .string("image/png"), "data": .string(image.base64EncodedString())])]))
@@ -2402,6 +2405,10 @@ enum PerfFixture {
     static func title(_ index: Int) -> String {
         ["Add stock reservation expiry", "Fix flaky cart test", "Refactor checkout totals", "Bump Go toolchain", "Draft release notes", "Split payment adapter", "Trace slow search"][index % 7] + " #\(index)"
     }
+}
+
+enum ResultFixture {
+    static var on: Bool { FixtureFlags.bool(forKey: "resultFixture") }
 }
 
 enum OlderFixture {

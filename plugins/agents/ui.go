@@ -132,6 +132,9 @@ type workspaceUI struct {
 	awayPhone   awayUI
 	times       map[timesPlace]timesState
 	timesPage   string
+	shown       sessionsOnScreen
+	shownSet    bool
+	foldDue     map[string]bool
 }
 
 type sessionUI struct {
@@ -144,6 +147,7 @@ type sessionUI struct {
 	anchor       string
 	anchorTurn   int
 	anchorRev    int
+	anchorBy     anchorSource
 	open         openDraft
 	openPrefills map[string]elicitPrefill
 	repos        reposChoice
@@ -157,6 +161,10 @@ type sessionUI struct {
 	contextOff      map[string]string
 
 	discussBoard string
+
+	resultTurn int
+	resultJump bool
+	foldRev    int
 }
 
 func newUIState() uiState {
@@ -556,6 +564,7 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 		}
 		errs = append(errs, a.push(ctx, p, workspaceID, asideSlot, aside))
 	}
+	a.foldLeft(ctx, p, workspace, f, ui)
 	a.dropViews(ctx, p, workspaceID, ui)
 	if slices.Contains(slots, decideSlot) {
 		if page, ok := a.flowPage(ctx, workspace, flowPhone); ok {
@@ -589,6 +598,7 @@ func (a *app) sessionScreen(ctx context.Context, workspace pluginsdk.Workspace, 
 	id := s.snapshot().ID
 	sc := a.screen(ctx, workspace.ID, s, f.children[id])
 	sc.Workspace, sc.Folders = workspace.Name, workspace
+	sc.Fold = true
 	sc.Crumb = a.repoCrumb(s)
 	sc.Place = worktreeBadge(workspace, sc.View.Session.Worktree, sc.Branch)
 	return sc
@@ -688,10 +698,12 @@ func (a *app) presenceEvent(ctx context.Context, ev pluginsdk.Event) {
 	}
 	switch ev.Topic {
 	case contract.TopicUIScreen:
-		from, views := a.setScreen(p)
+		a.loadShown(ctx, p.Workspace)
+		from, views, opened := a.setScreen(p)
 		if from != "" {
 			a.rememberKeys(p.Workspace, from)
 		}
+		a.sessionsOpened(opened)
 		if views {
 			state := a.workspaceState(p.Workspace)
 			state.viewsDue.Store(true)
@@ -719,24 +731,29 @@ func (a *app) setPresent(ctx context.Context, workspaceID string, on bool) error
 		return nil
 	}
 	screen, err := a.host.UIScreen(ctx, workspaceID)
+	a.loadShown(ctx, workspaceID)
 	a.uiMu.Lock()
-	defer a.uiMu.Unlock()
 	if a.goneWorkspaces[workspaceID] {
+		a.uiMu.Unlock()
 		return nil
 	}
 	a.present[workspaceID] = true
+	var opened []string
 	if err == nil {
 		a.sections[workspaceID] = screen.Section
 		a.screens[workspaceID] = screen
+		opened = a.openedLocked(workspaceID, screen)
 	}
+	a.uiMu.Unlock()
+	a.sessionsOpened(opened)
 	return err
 }
 
-func (a *app) setScreen(screen contract.UIScreen) (string, bool) {
+func (a *app) setScreen(screen contract.UIScreen) (string, bool, []string) {
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
 	if a.goneWorkspaces[screen.Workspace] {
-		return "", false
+		return "", false, nil
 	}
 	if screen.Section != "" {
 		a.sections[screen.Workspace] = screen.Section
@@ -744,14 +761,15 @@ func (a *app) setScreen(screen contract.UIScreen) (string, bool) {
 	old := a.screens[screen.Workspace]
 	from, to := keysTarget(old), keysTarget(screen)
 	a.screens[screen.Workspace] = screen
+	opened := a.openedLocked(screen.Workspace, screen)
 	views := !slices.Equal(old.Views, screen.Views)
 	if flowKept(old) && !flowKept(screen) {
 		a.flows.End(asking.FlowID{Workspace: screen.Workspace, Client: flowMac})
 	}
 	if from == "" || to == "" || from == to {
-		return "", views
+		return "", views, opened
 	}
-	return from, views
+	return from, views, opened
 }
 
 func (a *app) setWatched(workspaceID string, sections []string) {
@@ -848,6 +866,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	pinned := a.pinnedStrip(v.Session)
 	asides := a.optionAsides(v.Session)
 	open.Asides = asides
+	result := s.resultState(children)
 	gateReview := a.reviewHead(ctx, v.Session)
 	held := a.heldBlockOf(ctx, v.Session)
 	calls := a.callLives(v.Session)
@@ -874,7 +893,7 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	defer a.uiMu.Unlock()
 	st.open.prune(open.Items)
 	if st.anchorTurn != current {
-		st.anchor, st.anchorTurn = "", 0
+		st.anchor, st.anchorTurn, st.anchorBy = "", 0, anchoredByJump
 	}
 	needsAuth, cannotResume := a.recoveryLocked(v.Session)
 	sc := screen{
@@ -934,19 +953,22 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		Suggestion:   a.firstSteps.suggestionFor(v.Session),
 		NeedsYou:     a.firstSteps.firstRun.get().NeedsYou,
 		OfferTurn:    a.firstSteps.offerTurn(sid),
+		Result:       result,
 	}
 	sc.ReviewStates, sc.ReviewsOpen = a.reviews.cards(v.ReviewStates)
 	shown := gateUnderCalls(openItemsLast(v.Entries))
 	sc.Notes = turnNotes(v)
+	result.replaceNotes(sc.Notes, v.Turns)
 	rows := windowRows(sc, shown, sc.Notes)
 	st.window.reveal = shownRow(rows, shown, st.window.reveal)
-	first, landed := st.window.resolve(rows, st.anchor != "")
+	st.anchorResult(&sc, current)
+	first, landed := st.window.resolve(rows, st.anchor != "" && st.anchorBy == anchoredByJump)
 	sc.WindowFirst = first
 	if landed >= 0 {
 		if id := rowNodeID(sc, shown, rows, landed); id != "" {
-			st.anchor, st.anchorTurn = id, current
+			st.anchor, st.anchorTurn, st.anchorBy = id, current, anchoredByJump
 			st.anchorRev++
-			sc.Anchor, sc.AnchorRev = st.anchor, st.anchorRev
+			sc.Anchor, sc.AnchorRev, sc.AnchorPinned = st.anchor, st.anchorRev, false
 		}
 	}
 	return sc
@@ -1124,11 +1146,12 @@ func (a *app) anchorTurn(workspaceID string, s *session, turn int) error {
 		return fmt.Errorf("%w: %d", errNoTurn, turn)
 	}
 	sid := v.Session.ID
+	s.showTranscript(true, true)
 	st := a.sessionState(workspaceID, sid)
 	current := s.currentTurn()
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
-	st.anchor, st.anchorTurn = sid+"/msg/"+entryUser+"/"+v.Entries[i].ID, current
+	st.anchor, st.anchorTurn, st.anchorBy = sid+"/msg/"+entryUser+"/"+v.Entries[i].ID, current, anchoredByJump
 	st.anchorRev++
 	st.window.reveal = entryKey(v.Entries[i])
 	return nil

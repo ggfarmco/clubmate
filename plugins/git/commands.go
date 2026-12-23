@@ -17,6 +17,7 @@ var (
 	errUserOnly       = errors.New("git.branch-switch is for the user only")
 	errHooksStateVia  = errors.New("git.hooks-state is only for the hooks plugin")
 	errTestRunsVia    = errors.New("git.test-runs is only for the secrets plugin")
+	errTestStateVia   = errors.New("git.test-state is only for the agents plugin")
 	errHooksAllowUser = errors.New("git.hooks-allow is for the user only")
 	commandTable      = map[string]commandFunc{
 		"git.worktrees":          worktreesCommand,
@@ -38,6 +39,7 @@ var (
 		"git.repos-in":           reposInCommand,
 		"git.land":               landCommand,
 		"git.test":               testCommand,
+		cmdid.GitTestState:       testStateCommand,
 		"git.gate-tree":          gateTreeCommand,
 		"git.worktree-base":      worktreeBaseCommand,
 		"git.hooks-state":        hooksStateCommand,
@@ -88,6 +90,7 @@ type worktreeArgs struct {
 	Old     string   `json:"old"`
 	Tree    string   `json:"tree"`
 	Remove  bool     `json:"remove"`
+	Session string   `json:"session"`
 	Remote  string   `json:"remote"`
 	Merged  bool     `json:"merged"`
 
@@ -229,7 +232,11 @@ func worktreeRemoveCommand(ctx context.Context, a *app, c call) (any, error) {
 }
 
 func (c call) hookCaller() hookCaller {
-	return hookCaller{userStarted: !c.agent, session: c.caller}
+	by := hookCaller{userStarted: !c.agent, session: c.caller}
+	if c.agentCall {
+		by.maker = c.caller
+	}
+	return by
 }
 
 func hooksStateCommand(ctx context.Context, _ *app, c call) (any, error) {

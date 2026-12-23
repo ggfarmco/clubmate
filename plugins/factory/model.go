@@ -227,6 +227,7 @@ type Card struct {
 	LandRuns     []string       `json:"landRuns,omitempty"`
 	CapID        string         `json:"capId,omitempty"`
 	Risk         *CardRisk      `json:"risk,omitempty"`
+	ResultRun    string         `json:"resultRun,omitempty"`
 	PR           *PullRequest   `json:"pr,omitempty"`
 	RevertPR     *PullRequest   `json:"revertPR,omitempty"`
 

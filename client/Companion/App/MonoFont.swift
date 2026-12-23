@@ -31,6 +31,16 @@ private extension Font.TextStyle {
 }
 
 extension AttributedString {
+    func monoHashes(_ style: Font.TextStyle) -> AttributedString {
+        var out = self
+        let text = String(characters)
+        for match in text.matches(of: /\b(?=[a-f]*[0-9])[0-9a-f]{7,40}\b/) where match.output.contains(where: \.isLetter) {
+            guard let range = Range(match.range, in: out) else { continue }
+            out[range].font = .mono(style)
+        }
+        return out
+    }
+
     func monoCode(_ style: Font.TextStyle = .body) -> AttributedString {
         var out = self
         for run in runs where run.inlinePresentationIntent?.contains(.code) == true {

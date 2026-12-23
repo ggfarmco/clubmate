@@ -27,6 +27,7 @@ public struct ShellScreenReport: Encodable, Equatable, Sendable {
     public var views: [String] = []
     public var viewsBehind: [String] = []
     public var viewsKeys: String?
+    public var launch: String?
 
     public init(workspaceId: String) {
         self.workspaceId = workspaceId
@@ -44,6 +45,7 @@ public struct ShellScreenReport: Encodable, Equatable, Sendable {
         case views
         case viewsBehind
         case viewsKeys
+        case launch
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -59,6 +61,7 @@ public struct ShellScreenReport: Encodable, Equatable, Sendable {
         if !views.isEmpty { try container.encode(views, forKey: .views) }
         if !viewsBehind.isEmpty { try container.encode(viewsBehind, forKey: .viewsBehind) }
         if let viewsKeys { try container.encode(viewsKeys, forKey: .viewsKeys) }
+        try container.encodeIfPresent(launch, forKey: .launch)
     }
 }
 

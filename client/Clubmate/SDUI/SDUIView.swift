@@ -426,6 +426,7 @@ struct SDUINodeView: View, Equatable {
         case "board": BoardNodeView(node: node)
         case "spacer": Spacer(minLength: 0)
         case "divider": DividerNodeView()
+        case "shots": ShotsNodeView(node: node)
         case "diffLines": DiffLinesNodeView(node: node)
         default: UnsupportedNodeView(type: node.type)
         }
@@ -489,4 +490,6 @@ extension EnvironmentValues {
     @Entry var sduiPage = false
     @Entry var sduiFocusSlot: String?
     @Entry var sduiHang: CGFloat = 0
+    @Entry var sduiFlush = false
+    @Entry var sduiQuote = false
 }

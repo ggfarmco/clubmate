@@ -128,6 +128,7 @@ When a secret is stored, the name of its variable (`env`) goes out of the enviro
 - A session that started when no name was stored gets the hook or the folder at its next start.
 - A Codex user whose shell is bash gets a name back when the bash profile sets it.
 - A value that the agent can read in a file, such as `~/.zshrc`, is not hidden. Remove it from the file after the import.
+- The words and labels of a [session's result](agents.md#session-result) are masked as every text of the log is. The pixels of its screenshots are not: a value that a picture shows stays readable in it.
 
 ## HTTP proxy
 

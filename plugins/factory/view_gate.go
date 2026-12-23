@@ -229,9 +229,12 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	if picked.Text != "" {
 		head = append(head, foldedText(picked))
 	}
-	summary := a.summaryNodes(ws, b, picked, s.ID)
-	if !a.watches() {
-		summary = append(summary, sdui.MutedText("Diff · "+a.diffLine(ctx, b, picked)))
+	summary, ok := a.resultNodes(ctx, b, s, picked)
+	if !ok {
+		summary = a.summaryNodes(ws, b, picked, s.ID)
+		if !a.watches() {
+			summary = append(summary, sdui.MutedText("Diff · "+a.diffLine(ctx, b, picked)))
+		}
 	}
 	body := []sdui.Node{section(head...)}
 	if len(summary) > 0 {
@@ -277,6 +280,21 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 
 func foldedText(c Card) sdui.Node {
 	return sdui.WithLines(sdui.Text(c.Text), foldedLines)
+}
+
+func (a *app) resultNodes(ctx context.Context, b Board, s Step, c Card) ([]sdui.Node, bool) {
+	if !s.Gate.Final || c.ResultRun == "" {
+		return nil, false
+	}
+	result, err := a.exec.Result(ctx, c.ResultRun)
+	if err != nil {
+		return nil, false
+	}
+	title := "Result"
+	if developer, ok := developerStep(b); ok {
+		title += " · " + roleTitle(b, developer)
+	}
+	return []sdui.Node{sdui.MutedText(title), result}, true
 }
 
 func (a *app) summaryNodes(ws string, b Board, c Card, step string) []sdui.Node {

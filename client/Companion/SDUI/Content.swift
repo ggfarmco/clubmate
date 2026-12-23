@@ -68,6 +68,7 @@ struct TextNode: View {
     let node: SDUINode
     @State private var expanded = false
     @Environment(\.sduiInset) private var inset
+    @Environment(\.sduiFlush) private var flush
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
 
     private var text: String { node.string("text") ?? "" }
@@ -87,15 +88,22 @@ struct TextNode: View {
         case "title": .title3.weight(.semibold)
         case "strong": .body.weight(.semibold)
         case "mono", "block": .mono(.callout)
+        case "heading": .title2.bold()
+        case "secondary": .callout
+        case "caption": .footnote
         default: .body
         }
     }
 
     private var color: Color {
-        Color.tone(node.string("tone")) ?? (node.string("style") == "muted" ? Color.captionInk : .primary)
+        Color.tone(node.string("tone")) ?? (["muted", "caption"].contains(node.string("style")) ? Color.captionInk : .primary)
     }
 
     var body: some View {
+        if flush { FlushText(node: node) } else { block }
+    }
+
+    private var block: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(text)
                 .font(font)
@@ -153,20 +161,27 @@ struct BadgeView: View {
 
 struct IconNode: View {
     let node: SDUINode
+    @Environment(\.sduiFlush) private var flush
 
     var body: some View {
         Image(systemName: node.string("name") ?? "questionmark")
-            .foregroundStyle(Color.tone(node.string("tone")) ?? Color.captionInk)
+            .font(flush ? .subheadline : nil)
+            .foregroundStyle(Color.tone(node.string("tone")) ?? (flush ? .primary : Color.captionInk))
+            .frame(width: flush ? FlushStack.icon : nil)
     }
 }
 
 struct MarkdownNode: View {
     let node: SDUINode
     @Environment(\.sduiInset) private var inset
+    @Environment(\.sduiQuote) private var quote
 
     var body: some View {
         Group {
-            if let lines = node.props["lines"]?.numberValue {
+            if quote {
+                MarkdownView(text: node.string("text") ?? "", style: .callout)
+                    .font(.callout)
+            } else if let lines = node.props["lines"]?.numberValue {
                 ClampedMarkdown(text: node.string("text") ?? "", lines: lines)
             } else {
                 MarkdownView(text: node.string("text") ?? "")

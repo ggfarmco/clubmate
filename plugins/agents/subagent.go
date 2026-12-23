@@ -60,8 +60,9 @@ func (s *session) applySubagent(turn int, agentSession string, payload json.RawM
 		}
 		sub.message(chunkKinds[head.SessionUpdate], c.MessageID).Text += c.Content.Text
 	case acp.UpdateToolCall, acp.UpdateToolCallUpdate:
-		if sub.tool(head.SessionUpdate == acp.UpdateToolCall, payload, s.at) {
+		if en := sub.tool(head.SessionUpdate == acp.UpdateToolCall, payload, s.at); en != nil {
 			s.edited = true
+			s.work.Edited(turn, editedPaths(en.Tool))
 		}
 	case acp.UpdateSubagent:
 		s.announceSubagent(sub, turn, payload)
@@ -215,11 +216,11 @@ func (sub *subagent) message(kind, messageID string) *entry {
 	return sub.upsert(kind, kind+"-"+strconv.Itoa(sub.nextID))
 }
 
-func (sub *subagent) tool(create bool, payload json.RawMessage, at time.Time) bool {
+func (sub *subagent) tool(create bool, payload json.RawMessage, at time.Time) *entry {
 	var fields map[string]json.RawMessage
 	var head acp.ToolCallHeader
 	if json.Unmarshal(payload, &fields) != nil || json.Unmarshal(payload, &head) != nil || head.ToolCallID == "" {
-		return false
+		return nil
 	}
 	name := metaToolName(fields)
 	dropUnkeptToolFields(fields)
@@ -236,7 +237,10 @@ func (sub *subagent) tool(create bool, payload json.RawMessage, at time.Time) bo
 		en.Tool[k] = v
 	}
 	var kind string
-	return json.Unmarshal(en.Tool["kind"], &kind) == nil && slices.Contains(editKinds, kind)
+	if json.Unmarshal(en.Tool["kind"], &kind) != nil || !slices.Contains(editKinds, kind) {
+		return nil
+	}
+	return en
 }
 
 func (sub *subagent) toolFields() map[string]json.RawMessage {

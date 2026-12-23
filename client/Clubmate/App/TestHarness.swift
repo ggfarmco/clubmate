@@ -695,8 +695,11 @@ struct SDUIProbe: ViewModifier {
 
     private var font: NSFont? {
         guard node.type == "text", node.string("text")?.isEmpty == false else { return nil }
-        let title = node.string("style") == "title"
-        return theme.nsFont(size: theme.uiSize + (title ? 1 : 0), bold: title)
+        return switch node.string("style") {
+        case "title": theme.nsFont(size: theme.uiSize + 1, bold: true)
+        case "caption": theme.nsFont(size: theme.uiSize - 1, bold: false)
+        default: theme.nsFont(size: theme.uiSize, bold: false)
+        }
     }
 
     private var idealWidth: Double? {

@@ -26,24 +26,14 @@ private struct ImageThumbnail: View {
     let open: () -> Void
 
     @State private var loaded: TranscriptImage?
-    @State private var hovering = false
-    @State private var keyboardFocus = false
-    @FocusState private var focused: Bool
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let shown = TranscriptImages.shared.cached(path: image.path) ?? loaded
         let height = theme.rowHeight * 4
-        let width = Self.width(aspect: aspect(shown), height: height)
-        Button(action: open) {
+        let width = Self.width(aspect: aspect(TranscriptImages.shared.cached(path: image.path) ?? loaded), height: height)
+        ImageButton(image: image, open: open) { picture, hovering in
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                tile(shown)
-                    .frame(width: width, height: height)
-                    .clipShape(RoundedRectangle(cornerRadius: theme.radius.m))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: theme.radius.m)
-                            .strokeBorder(keyboardFocus && focused ? theme.accent : hovering ? theme.borderStrong : theme.border, lineWidth: keyboardFocus && focused ? theme.focusRing : 1)
-                    }
+                picture.frame(width: width, height: height)
                 Text(image.name)
                     .font(theme.uiSmall)
                     .foregroundStyle(hovering ? theme.text2 : theme.muted)
@@ -51,23 +41,9 @@ private struct ImageThumbnail: View {
                     .truncationMode(.middle)
                     .frame(width: width, alignment: .leading)
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .focusable(interactions: .activate)
-        .focusEffectDisabled()
-        .focused($focused)
-        .onChange(of: focused) { _, now in
-            keyboardFocus = now && !ButtonNodeView.mouseEvents.contains(NSApp.currentEvent?.type ?? .keyDown)
-        }
-        .onKeyPress(keys: [.space, .return]) { _ in
-            open()
-            return .handled
-        }
-        .onHover { hovering = $0 }
         .help(image.rel)
         .accessibilityLabel(image.name)
-        .accessibilityHint("Opens the image")
         .task(id: TranscriptImages.key(image.path)) { loaded = await TranscriptImages.shared.image(path: image.path) }
     }
 
@@ -79,6 +55,25 @@ private struct ImageThumbnail: View {
         if let aspect = image.aspect { return aspect }
         if case .image(let cg) = shown { return Double(cg.width) / Double(max(cg.height, 1)) }
         return 4.0 / 3.0
+    }
+}
+
+struct ImagePicture: View {
+    let image: ImageRef
+    let hovering: Bool
+    let focused: Bool
+
+    @State private var loaded: TranscriptImage?
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        tile(TranscriptImages.shared.cached(path: image.path) ?? loaded)
+            .clipShape(RoundedRectangle(cornerRadius: theme.radius.m))
+            .overlay {
+                RoundedRectangle(cornerRadius: theme.radius.m)
+                    .strokeBorder(focused ? theme.accent : hovering ? theme.borderStrong : theme.border, lineWidth: focused ? theme.focusRing : 1)
+            }
+            .task(id: TranscriptImages.key(image.path)) { loaded = await TranscriptImages.shared.image(path: image.path) }
     }
 
     @ViewBuilder private func tile(_ shown: TranscriptImage?) -> some View {
@@ -107,6 +102,36 @@ private struct ImageThumbnail: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(theme.surface2)
         }
+    }
+}
+
+struct ImageButton<Label: View>: View {
+    let image: ImageRef
+    let open: () -> Void
+    @ViewBuilder let label: (ImagePicture, Bool) -> Label
+
+    @State private var hovering = false
+    @State private var keyboardFocus = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Button(action: open) {
+            label(ImagePicture(image: image, hovering: hovering, focused: keyboardFocus && focused), hovering)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(interactions: .activate)
+        .focusEffectDisabled()
+        .focused($focused)
+        .onChange(of: focused) { _, now in
+            keyboardFocus = now && !ButtonNodeView.mouseEvents.contains(NSApp.currentEvent?.type ?? .keyDown)
+        }
+        .onKeyPress(keys: [.space, .return]) { _ in
+            open()
+            return .handled
+        }
+        .onHover { hovering = $0 }
+        .accessibilityHint("Opens the image")
     }
 }
 

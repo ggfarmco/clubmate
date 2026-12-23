@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -284,6 +285,12 @@ func (f *fakeExecutor) SetNeeds(_ context.Context, ws string, needs []Need) erro
 	f.Needs[ws] = append([]Need(nil), needs...)
 	f.NeedSets++
 	return nil
+}
+
+func (f *fakeExecutor) PutResult(context.Context, string, ResultWords) error { return nil }
+
+func (f *fakeExecutor) Result(context.Context, string) (sdui.Node, error) {
+	return sdui.Node{}, ErrNotReady
 }
 
 func (f *fakeExecutor) AskPR(_ context.Context, run, text string) error {

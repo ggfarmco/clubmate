@@ -34,6 +34,10 @@ struct RowView: View, Equatable {
             AskedRow(question: question)
         case .openClosed(_, let items):
             OpenClosedRow(items: items)
+        case .result(let result):
+            ResultRow(result: result)
+        case .resultLine(let line):
+            ResultLineRow(line: line, key: row.id)
         }
     }
 }

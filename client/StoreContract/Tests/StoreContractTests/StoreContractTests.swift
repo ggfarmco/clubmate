@@ -155,6 +155,10 @@ final class StoreContractTests: XCTestCase {
         let route = try XCTUnwrap(nodes.first { $0.id == "route" })
         XCTAssertEqual(route.type, "list")
         XCTAssertEqual(route.items().map(\.label), ["Analyst", "Architect", "Developer", "QA", "Merge · Requester"])
+        let shots = try XCTUnwrap(nodes.first { $0.id == "shots" })
+        XCTAssertEqual(shots.type, "list")
+        XCTAssertEqual(shots.items().map(\.label), ["Screenshots", "Gate", "Screenshot 2"])
+        XCTAssertEqual(nodes.compactMap { $0.string("text") }, ["The gate shows the documents.", "In main 37d7b38c4", "1", "Open the gate."])
     }
 
     func testAnOldPhoneReadsTheTimesAsRows() throws {
@@ -201,6 +205,11 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(transcript.entries.map(\.entryID), ["of-1", "prompt-1", "agent-1"])
         XCTAssertEqual(transcript.entries.last?.content, .agent("I can show it."))
         try Enums.check("enums-transcript-entry-kind", TranscriptEntryKind.self)
+    }
+
+    func testAFinishedSessionOpensOnItsTranscript() throws {
+        let transcript = try Fixture.json("agents-transcript-result").decode(AgentTranscript.self)
+        XCTAssertEqual(SessionScreen(entries: transcript.entries, session: transcript.session).rows.map(\.id), ["user/prompt-1", "tool/e1", "agent/agent-1"])
     }
 
     func testAnOldQuizReadsAsAQuestion() throws {

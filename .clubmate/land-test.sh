@@ -76,8 +76,18 @@ if [ "$dirs" != all ]; then
 	fi
 fi
 
+note='lint only'
 if [ -n "$pkgs" ]; then
-	echo "go test -race: $(printf '%s\n' "$pkgs" | wc -l | tr -d ' ') packages"
+	count=$(printf '%s\n' "$pkgs" | wc -l | tr -d ' ')
+	note="$count Go packages"
+	[ "$count" = 1 ] && note='1 Go package'
+	echo "go test -race: $count packages"
+fi
+if printf '%s\n' "$list" | grep -q '^client/'; then
+	note="$note, no Swift tests"
+fi
+echo "[land-test] $note"
+if [ -n "$pkgs" ]; then
 	go test -race -timeout 14m $pkgs
 fi
 

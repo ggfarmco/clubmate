@@ -7,6 +7,7 @@
   "contributes": {
     "shortcuts": [
       {"keys": "cmd+i", "action": "Show the session's context, or back to the transcript"},
+      {"keys": "opt+cmd+r", "action": "Show a finished session's transcript, or its result alone", "when": "the session finished with a result"},
       {"keys": "opt+cmd+i", "action": "Show the time and tokens of the session (••• of its header)", "when": "a session is open in Agents"},
       {"keys": "t", "action": "Pick the turn to show, or all turns", "when": "Time and tokens of a session is open"},
       {"keys": "d", "action": "Pick the period: the last 7 or 30 days", "when": "Time and tokens is open"},
@@ -1280,6 +1281,66 @@
         }
       },
       {
+        "id": "agents.result",
+        "title": "Write the result",
+        "hidden": true,
+        "agent": true,
+        "description": "Write the result of your work for the user, once, in the turn that finishes a task that changed files: the finished session then opens on these words, with the facts Clubmate reads itself (commit, files, land tests), and not on the transcript. changed: what is different now for the user, in plain words. check: up to 3 things only the user can check; what works now first, a later one starts with \"after it lands\". notDone: up to 3 things left out or not checked. shots: screenshots when the interface changed, each {after, before?, label?}, cropped to the part that changed. Don't call it after a talk with no change, in a child session or in a card's session (use factory_step_done there). A second call in the same task replaces the first. Returns {turn}. Details: clubmate command describe agents.result.",
+        "details": "Write the result of your work for the user. Call it once, in the turn that finishes a task that changed files, after the landing when you land and before your last message. The user opens the finished session on a result page instead of the transcript: your words, then the facts that Clubmate reads itself from git and from its own records (the commit in main or the branch, the files and lines, whether the land tests passed on this code), then what to check, what is not done and the screenshots. Don't repeat those facts in changed, and don't say that tests passed: the page says it only when git_test ran.\n\nWrite in the user's language, for a person who did not follow the work: no file names, no function names, no session names. changed (required, up to 400 characters) says what is different now and how it was before. check (up to 3 items of 200 characters) is what only the user can check, as an action and what they should see (\"Open a gate with a document and press V: the document opens over the window\"). When the code is not in main yet, the first item is something they can check now, for example on a screenshot, and an item that needs the landing starts with \"after it lands\". Leave check out when there is nothing: the page then says that you named nothing. notDone (up to 3 items of 200 characters) is what you left out, could not check or put in the backlog, with the task number.\n\nshots (up to 6, each {after, before?, label?}, label up to 80 characters) are image files (png, jpg, gif, webp, up to 8 MiB each), by absolute path or relative to your worktree. Give them when the interface changed: before and after of the same part, cropped to the part that changed; the whole window only when its layout changed. Clubmate copies the files, so you may delete them, and deletes the copies with the session.\n\nThe words are for the current task: a second call in it replaces the first, and a later request of the user that changes files starts a new result. The words of a session that changed nothing stand under your last message, and the session opens on its transcript. The call is checked as a whole: a text over its limit, an empty item or a file that is missing, too large or not an image fails it and nothing is stored. Refused in a child session (put it in your report), in the session of a Factory card (pass changed, check, notDone and shots with factory_step_done), in a service, gate, graph or aside session, in a closed session and for another session's id. Returns {turn}: the turn that the words belong to.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "agentHidden": true, "description": "Session id, for the user, a test or the Factory plugin."},
+            "changed": {"type": "string", "description": "What is different now for the user and how it was before, up to 400 characters, in their language. No file or function names, no \"tests passed\"."},
+            "check": {"type": "array", "items": {"type": "string"}, "description": "Up to 3 things only the user can check, 200 characters each: what to do and what they should see. Leave it out when there is nothing."},
+            "notDone": {"type": "array", "items": {"type": "string"}, "description": "Up to 3 things left out, not checked or put in the backlog, 200 characters each."},
+            "shots": {
+              "type": "array",
+              "description": "Up to 6 screenshots of the part of the interface that changed.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "after": {"type": "string", "description": "Path of the image that shows it now."},
+                  "before": {"type": "string", "description": "Path of the image of the same part before the change."},
+                  "label": {"type": "string", "description": "What the picture shows, in a few words."}
+                },
+                "required": ["after"]
+              }
+            }
+          },
+          "required": ["changed"]
+        }
+      },
+      {
+        "id": "agents.result-get",
+        "title": "Read a session's result",
+        "hidden": true,
+        "agent": false,
+        "readOnly": true,
+        "timeout": 60,
+        "description": "The newest result of a session: {result: {turn, changed?, check?, notDone?, shots?, landings?, branch?, files?, tests?}, node, landed}. node is the SDUI tree the session page draws, landed says that a commit of it is in the default branch. gate: true draws it for a final gate, which lands after the approval. An empty reply when the session changed nothing.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session id."},
+            "gate": {"type": "boolean", "description": "Word the facts for a gate that lands after the approval."}
+          },
+          "required": ["session"]
+        }
+      },
+      {
+        "id": "agents.result-fold",
+        "title": "Show or hide a finished session's transcript",
+        "hidden": true,
+        "remote": true,
+        "description": "The user's choice for the newest result of a session: open true shows the transcript above the result, false shows the result alone. It holds until a newer result. An agent gets an error.",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "Session id."},
+            "open": {"type": "boolean", "description": "true shows the transcript."}
+          },
+          "required": ["session", "open"]
+        }
+      },
+      {
         "id": "agents.open-answer",
         "title": "Answer open items",
         "hidden": true,
@@ -2263,7 +2324,7 @@
         "title": "Agent image",
         "hidden": true,
         "remote": true,
-        "description": "An image an agent message of the session names (an images entry of agents.transcript), for clients that can't read the Mac's files. Returns {mimeType, data} with data base64; fails for any other path and for files over 8 MiB. The optional side (shorter side in px, clamped 64–1024) returns a reduced copy turned upright, and the reply has scaled: true when the image was shrunk. Non-destructive.",
+        "description": "An image an agent message of the session names (an images entry of agents.transcript) or a screenshot of its result (items of a shots node), for clients that can't read the Mac's files. Returns {mimeType, data} with data base64; fails for any other path and for files over 8 MiB. The optional side (shorter side in px, clamped 64–1024) returns a reduced copy turned upright, and the reply has scaled: true when the image was shrunk. Non-destructive.",
         "args": {
           "properties": {
             "session": {"type": "string", "description": "Session whose agent message names the image."},

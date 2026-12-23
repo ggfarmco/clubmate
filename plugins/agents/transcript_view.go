@@ -132,7 +132,7 @@ type planUpdate struct {
 	} `json:"entries"`
 }
 
-func transcript(sc screen) sdui.Node {
+func transcriptNode(sc screen) sdui.Node {
 	v := sc.View
 	sid := v.Session.ID
 	notes := sc.Notes
@@ -145,6 +145,7 @@ func transcript(sc screen) sdui.Node {
 	}
 	shown := gateUnderCalls(openItemsLast(v.Entries))
 	rows := windowRows(sc, shown, notes)
+	results := resultParts(sc)
 	from := 0
 	if start := windowStart(rows, sc.WindowFirst); start < len(rows) {
 		from = rows[start].at
@@ -154,6 +155,7 @@ func transcript(sc screen) sdui.Node {
 	for i := len(shown) - 1; i >= from; i-- {
 		en := shown[i]
 		var tail []sdui.Node
+		result := results[en.Turn]
 		if lastOfTurn(shown, i) {
 			if sc.OfferTurn > 0 && en.Turn == sc.OfferTurn {
 				tail = append(tail, offerRow(sid))
@@ -161,11 +163,18 @@ func transcript(sc screen) sdui.Node {
 			if note := notes[en.Turn]; note != "" {
 				tail = append(tail, sdui.MutedText(note))
 			}
+			tail = append(tail, result.last...)
+		}
+		if aboveOpenItems(shown, i) {
+			tail = append(tail, result.body...)
 		}
 		b := entryNode(sc, en, shas[en.Turn])
 		b.shown = b.shown && !pending(sc, en) && !foldsIntoPlan(shown, i)
 		held := heldNodes(sc, en)
-		cost := len(tail)
+		cost := 0
+		for _, n := range tail {
+			cost += nodeCost(n)
+		}
 		if b.shown {
 			cost += b.cost
 			for _, h := range held {
@@ -211,6 +220,12 @@ func transcript(sc screen) sdui.Node {
 	n := sdui.Transcript(sid+"/transcript", nodes...)
 	if sc.Anchor != "" {
 		n = sdui.WithAnchorRev(sdui.WithAnchor(n, sc.Anchor), sc.AnchorRev)
+		if sc.AnchorPinned {
+			n = sdui.WithAnchorPinned(n)
+		}
+	}
+	if sc.Fold && sc.Code == nil && sc.Result.Foldable {
+		n = sdui.WithFold(n, actResultFold, foldShortcut)
 	}
 	if sc.Asides.ask && sc.Code == nil {
 		n = sdui.WithAsideAction(n, actAsideQuote)
@@ -305,6 +320,10 @@ func lastOfTurn(shown []*entry, i int) bool {
 	return i == len(shown)-1 || shown[i+1].Turn != shown[i].Turn
 }
 
+func aboveOpenItems(shown []*entry, i int) bool {
+	return shown[i].Kind != entryOpenItems && (lastOfTurn(shown, i) || shown[i+1].Kind == entryOpenItems)
+}
+
 func windowRows(sc screen, shown []*entry, notes map[int]string) []windowRow {
 	var rows []windowRow
 	run := false
@@ -315,7 +334,7 @@ func windowRows(sc screen, shown []*entry, notes map[int]string) []windowRow {
 			}
 			run = tool
 		}
-		if lastOfTurn(shown, i) && notes[en.Turn] != "" {
+		if lastOfTurn(shown, i) && (notes[en.Turn] != "" || sc.Result.has(en.Turn)) {
 			run = false
 		}
 	}

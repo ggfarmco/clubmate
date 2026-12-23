@@ -157,6 +157,8 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     case asked(Elicitation)
     case openClosed(id: String, OpenItems)
     indirect case handoff(id: String, title: String, agent: TranscriptRow)
+    case result(SessionResult)
+    case resultLine(SessionResult.Line)
 
     public var id: String {
         switch self {
@@ -164,6 +166,8 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
         case .agent(let id, _, _, _, _, _, _, _, _, _), .tools(let id, _), .held(let id, _), .thought(let id, _, _, _), .openClosed(let id, _), .handoff(let id, _, _): id
         case .answered(let request): "permission/" + request.id
         case .asked(let question): "elicitation/" + question.id
+        case .result(let result): "result/\(result.turn)"
+        case .resultLine(let line): "result/\(line.turn)"
         }
     }
 }
@@ -193,7 +197,7 @@ public struct SessionScreen: Sendable, Equatable {
     public let dock: SessionDock?
     public let agreed: AgreedCard?
 
-    public init(entries: [TranscriptEntry], session: AgentSession?, request: RequestCard? = nil, repos: ReposCard? = nil, askBar: AskBar? = nil, askDock: AskDock? = nil) {
+    public init(entries: [TranscriptEntry], session: AgentSession?, request: RequestCard? = nil, repos: ReposCard? = nil, askBar: AskBar? = nil, askDock: AskDock? = nil, result: SessionResult? = nil) {
         let pending = Set(session?.pending ?? [])
         let agreed = session.flatMap { $0.isClosed ? nil : $0.discussion }.flatMap { $0.updated == nil || $0.ways.isEmpty ? nil : $0 }
         let itemsOpen = session.map { !$0.isClosed && $0.openCount > 0 } == true && entries.contains { if case .openItems(let items) = $0.content { !items.open.isEmpty } else { false } }
@@ -212,7 +216,12 @@ public struct SessionScreen: Sendable, Equatable {
                 moved.insert(entry.id)
             }
         }
+        var results = result?.rows()[...] ?? []
         for (index, entry) in entries.enumerated() {
+            while let next = results.first, entry.turn > next.turn || entry.isOutgoing {
+                rows.append(next.row)
+                results.removeFirst()
+            }
             switch entry.content {
             case .agent(let text):
                 var blocks = MarkdownCache.blocks(text)
@@ -272,7 +281,7 @@ public struct SessionScreen: Sendable, Equatable {
                 rows.append(.entry(entry))
             }
         }
-        self.rows = rows
+        self.rows = rows + results.map(\.row)
         if let first = waiting.first {
             dock = .permission(first, more: waiting.count - 1)
         } else if let question = questions.first {

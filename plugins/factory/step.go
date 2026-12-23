@@ -32,12 +32,17 @@ const (
 	sizeCode   = "M"
 	sizeOther  = "S"
 	clippedEnd = " …"
+
+	resultPrompt = "When your work changed the code, also pass the result with factory_step_done: the user reads it at the final gate and on your session's page, so write it in the language of the card's text, for a person who did not follow the work, with no file or function names. changed: what is different now in the whole card (not only in this round) and how it was before, up to 400 characters. check: up to 3 things only the user can check, what works before the landing first; a later one starts with \"after it lands\". notDone: up to 3 things left out or not checked. shots: when the interface changed, image files {after, before?, label?}, cropped to the part that changed. The notes stay for the next agent: don't repeat the result there, the thread gets both."
 )
 
 var (
 	errNotStepRun    = errors.New("only the run of the card's current step can end the step")
 	errNextNeeded    = errors.New("invalid_params: next or close is required")
 	errNotesLong     = fmt.Errorf("invalid_params: notes are longer than %d characters", maxText)
+	errResultStep    = errors.New("only the Developer's step gives changed, check, notDone and shots: write it in the notes")
+	errChangedNeeded = errors.New("invalid_params: changed is required with check, notDone or shots: what is different now, in the user's words")
+	errPostLong      = fmt.Errorf("invalid_params: notes with changed, check and notDone are longer than %d characters", maxText)
 	errConditionArgs = fmt.Errorf("invalid_params: conditions must be at most %d names of 1 to %d characters", maxConditions, maxCondition)
 )
 
@@ -52,7 +57,8 @@ type stepDoneArgs struct {
 	Next       string   `json:"next"`
 	Notes      string   `json:"notes"`
 	Conditions []string `json:"conditions"`
-	Close      string   `json:"close"`
+	ResultWords
+	Close string `json:"close"`
 }
 
 func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Agent, cl claim) error {
@@ -140,6 +146,22 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if _, ok := allowed(b, c.Step, args.Next); !ok && reason == "" {
 		return nil, ErrNotAllowed
 	}
+	developer, _ := developerStep(b)
+	writes := c.Step == developer.ID
+	if err := args.checkResult(writes); err != nil {
+		return nil, err
+	}
+	post := args.post()
+	if len([]rune(post)) > maxText {
+		return nil, errPostLong
+	}
+	if err := a.guard(ctx, ws, b.ID); err != nil {
+		return nil, err
+	}
+	resultRun, err := a.putResult(ctx, run, args.ResultWords)
+	if err != nil {
+		return nil, err
+	}
 	leave := func(c *Card) ([]Entry, error) {
 		cur, ok := a.store.claim(ws, c.ID)
 		if !ok || cur.Run != run || cur.Step != c.Step {
@@ -156,10 +178,13 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		if err := a.store.dropClaimLocked(ctx, ws, c.ID); err != nil {
 			return nil, err
 		}
+		if writes {
+			c.ResultRun = resultRun
+		}
 		c.Kept = nil
 		var entries []Entry
-		if strings.TrimSpace(args.Notes) != "" {
-			entries = append(entries, Entry{Kind: entryPost, By: cur.Agent, Step: c.Step, Text: args.Notes, Run: run})
+		if post != "" {
+			entries = append(entries, Entry{Kind: entryPost, By: cur.Agent, Step: c.Step, Text: post, Run: run})
 		}
 		return entries, nil
 	}
@@ -179,6 +204,54 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		entries = []Entry{}
 	}
 	return moveReply{Card: a.withColumn(ws, done), Entries: entries}, nil
+}
+
+func (args stepDoneArgs) checkResult(writes bool) error {
+	w := args.ResultWords
+	changed := strings.TrimSpace(w.Changed) != ""
+	switch {
+	case !changed && len(w.Check)+len(w.NotDone)+len(w.Shots) == 0:
+		return nil
+	case !writes:
+		return errResultStep
+	case !changed:
+		return errChangedNeeded
+	}
+	return nil
+}
+
+func (args stepDoneArgs) post() string {
+	var parts []string
+	if strings.TrimSpace(args.Notes) != "" {
+		parts = append(parts, args.Notes)
+	}
+	if changed := strings.TrimSpace(args.Changed); changed != "" {
+		parts = append(parts, "Changed: "+changed)
+	}
+	for _, list := range []struct {
+		title string
+		items []string
+	}{{"Check:", args.Check}, {"Not done:", args.NotDone}} {
+		if len(list.items) > 0 {
+			parts = append(parts, list.title+"\n- "+strings.Join(list.items, "\n- "))
+		}
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+func (a *app) putResult(ctx context.Context, run string, words ResultWords) (string, error) {
+	if strings.TrimSpace(words.Changed) == "" {
+		return "", nil
+	}
+	err := a.exec.PutResult(ctx, run, words)
+	switch {
+	case errors.Is(err, ErrResultRefused):
+		return "", err
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "factory: result of run %s: %v\n", run, err)
+		return "", nil
+	}
+	return run, nil
 }
 
 func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []Entry, pages []Page) string {
@@ -255,6 +328,9 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 		line("The user decides the gate after this step and reads your notes there: write the notes of factory_step_done in the language of the card's text.")
 	}
 	line("When the user should look at a document (.html, .md or .mmd), write its full path in the notes: the gate page then shows it as a row that opens it.")
+	if developer, ok := developerStep(b); ok && step.ID == developer.ID {
+		line("%s", resultPrompt)
+	}
 	line("End your step with factory_step_done {card: %q, next: \"<one of the next steps>\", notes: \"<what you did and why>\"}.", c.ID)
 	line("When nobody needs this card any more (the work is done already, another card covers it, its reason is gone), end the step with close: \"<the reason>\" in place of next. Give the main fact first, in 1 or 2 sentences of %d characters at most, in the language of the card's text. Only the user closes the card: it waits for the answer and no session starts before that.", maxCloseReason)
 	return p.String()

@@ -281,7 +281,13 @@ type landGateArgs struct {
 	Old      string `json:"old"`
 	Tree     string `json:"tree"`
 	Commit   string `json:"commit"`
-	ahead    bool
+
+	SourceTree string `json:"sourceTree"`
+	Tested     bool   `json:"tested"`
+	Note       string `json:"note"`
+	Default    bool   `json:"default"`
+
+	ahead bool
 }
 
 type landGateResult struct {
@@ -2046,6 +2052,7 @@ func (a *app) landDoneCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		return nil, errGitOnly
 	}
 	defer a.advanceLanded(ctx, args)
+	a.noteLanding(args)
 	if v, ok := a.readVerdict(ctx, args.Old, args.Tree); ok {
 		v.Commit = args.Commit
 		logError("land verdict commit", a.writeVerdict(ctx, args.Target, v))

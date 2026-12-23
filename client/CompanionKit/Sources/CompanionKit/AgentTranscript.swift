@@ -106,6 +106,10 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
         header["askNotice"].flatMap { try? $0.decode(AskNotice.self) }.flatMap { $0.id.isEmpty || $0.text.isEmpty ? nil : $0 }
     }
 
+    public var result: SessionResult? {
+        header["result"].flatMap { try? $0.decode(SessionResult.self) }
+    }
+
     public func merging(delta newer: AgentTranscript) -> AgentTranscript {
         let changed = Dictionary(newer.entries.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         let known = Set(entries.map(\.id))
@@ -150,7 +154,7 @@ public struct AgentTranscript: Codable, Sendable, Equatable {
     }
 
     public static func == (lhs: AgentTranscript, rhs: AgentTranscript) -> Bool {
-        lhs.session == rhs.session && lhs.modes == rhs.modes && lhs.configOptions == rhs.configOptions && lhs.advisor == rhs.advisor && lhs.usage == rhs.usage && lhs.turns == rhs.turns && lhs.cursor == rhs.cursor && lhs.delta == rhs.delta && lhs.request == rhs.request && lhs.repos == rhs.repos && lhs.prefills == rhs.prefills && lhs.optionAsides == rhs.optionAsides && lhs.pinned == rhs.pinned && lhs.asidePanel == rhs.asidePanel && lhs.headerRev == rhs.headerRev && lhs.chip == rhs.chip && lhs.pickers == rhs.pickers && lhs.entries == rhs.entries
+        lhs.session == rhs.session && lhs.modes == rhs.modes && lhs.configOptions == rhs.configOptions && lhs.advisor == rhs.advisor && lhs.usage == rhs.usage && lhs.turns == rhs.turns && lhs.cursor == rhs.cursor && lhs.delta == rhs.delta && lhs.request == rhs.request && lhs.repos == rhs.repos && lhs.prefills == rhs.prefills && lhs.optionAsides == rhs.optionAsides && lhs.pinned == rhs.pinned && lhs.asidePanel == rhs.asidePanel && lhs.headerRev == rhs.headerRev && lhs.chip == rhs.chip && lhs.pickers == rhs.pickers && lhs.header["result"] == rhs.header["result"] && lhs.entries == rhs.entries
     }
 
     public func encode(to encoder: any Encoder) throws {

@@ -395,6 +395,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, gitChangedTopic, ready.Seq); err != nil {
 		return err
 	}
+	if _, err := h.Subscribe(ctx, worktreeCreatedTopic, ready.Seq); err != nil {
+		return err
+	}
 	if _, err := h.Subscribe(ctx, pluginChangedTopic, ready.Seq); err != nil {
 		return err
 	}
@@ -528,6 +531,11 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 			a.baseCache.reset(p.Workspace)
 			a.kick(p.Workspace)
 			go a.checkQueues(p.Workspace)
+		}
+	case worktreeCreatedTopic:
+		var t treeCreated
+		if json.Unmarshal(ev.Payload, &t) == nil && t.Session != "" && t.Worktree != "" {
+			go a.noteTree(t)
 		}
 	case editorapi.TopicFile:
 		var f editorapi.File

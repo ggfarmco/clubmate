@@ -23,7 +23,7 @@ var notInherited = map[string]string{
 	"ID": ofItself, "HandoffTo": ofItself, "ImportedFrom": ofItself, "CreatedAt": ofItself, "UpdatedAt": ofItself, "ForkBranch": ofItself,
 	"Turns": ofTalk, "Unprompted": ofTalk, "NeighboursTold": ofTalk, "MemoryBlockTurn": ofTalk, "QueueTold": ofTalk, "DocIndex": ofTalk,
 	"Routed": ofTalk, "Refused": ofTalk, "HandoffLanded": ofTalk, "HandoffNotes": ofTalk, "LandOverlap": ofTalk, "GatedDocs": ofTalk,
-	"OpenOnSelect": ofTalk, "DocsLater": ofTalk, "Review": ofTalk, "LastEnd": ofTalk,
+	"OpenOnSelect": ofTalk, "DocsLater": ofTalk, "Review": ofTalk, "HasResult": ofTalk, "ResultFold": ofTalk, "LastEnd": ofTalk,
 	"Status": ofMoment, "ClosedBranch": ofMoment, "ClosedStatus": ofMoment, "AutoClosed": ofMoment, "CleanupOnSeen": ofMoment, "Error": ofMoment,
 	"Asks": ofMoment, "Question": ofMoment, "QuestionID": ofMoment, "MayAsk": ofMoment, "AsksParent": ofMoment, "PermAskedAt": ofMoment, "Reminding": ofMoment,
 	"BrowserUntil": ofMoment, "Offers": ofMoment, "Spare": ofMoment, "TurnsOwed": ofMoment, "QueueSpilled": ofMoment, "HereCards": ofMoment,

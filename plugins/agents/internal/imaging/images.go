@@ -94,7 +94,7 @@ func (c *Thumbs) Image(path string, side int) (Result, error) {
 	if res, ok := c.get(key); ok {
 		return res, nil
 	}
-	data, mime, err := imageBytes(path)
+	data, mime, err := Bytes(path)
 	if err != nil {
 		return Result{}, err
 	}
@@ -153,7 +153,7 @@ func (c *Thumbs) put(key thumbKey, res Result) {
 }
 
 func Read(path string) (Result, error) {
-	data, mime, err := imageBytes(path)
+	data, mime, err := Bytes(path)
 	if err != nil {
 		return Result{}, err
 	}
@@ -161,7 +161,7 @@ func Read(path string) (Result, error) {
 }
 
 func Prepare(path string) ([]byte, string, error) {
-	data, mime, err := imageBytes(path)
+	data, mime, err := Bytes(path)
 	if err != nil {
 		return nil, "", err
 	}
@@ -173,7 +173,7 @@ func Prepare(path string) ([]byte, string, error) {
 	return data, mime, nil
 }
 
-func imageBytes(path string) ([]byte, string, error) {
+func Bytes(path string) ([]byte, string, error) {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return nil, "", err

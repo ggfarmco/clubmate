@@ -10,11 +10,11 @@
   "forkedFrom": "ForkedFrom",
   "title": "Title",
   "titleSet": true,
-  "titleAsks": 47,
+  "titleAsks": 49,
   "status": "Status",
   "mode": "Mode",
   "modeLabel": "ModeLabel",
-  "turns": 48,
+  "turns": 50,
   "unprompted": true,
   "createdAt": "2026-01-02T03:04:05Z",
   "updatedAt": "2026-01-02T03:04:05Z",
@@ -33,7 +33,7 @@
   "run": {
     "id": "ID",
     "title": "Title",
-    "number": 41,
+    "number": 43,
     "after": [
       {
         "role": "Role",
@@ -180,7 +180,7 @@
       "workspace": "Workspace",
       "session": "Session",
       "worktree": "Worktree",
-      "turn": 49,
+      "turn": 51,
       "status": "Status",
       "asks": true,
       "finished": true,
@@ -571,7 +571,7 @@
     "repos": [
       {
         "path": "Path",
-        "order": 44,
+        "order": 46,
         "landsBy": "LandsBy",
         "source": "Source",
         "name": "Name",
@@ -586,14 +586,14 @@
         "landing": true,
         "landPrompt": "LandPrompt",
         "finished": true,
-        "reportTurn": 45,
-        "landTurn": 43,
-        "takenTurn": 46,
+        "reportTurn": 47,
+        "landTurn": 45,
+        "takenTurn": 48,
         "tip": "Tip",
         "base": "Base",
         "branch": "Branch",
         "into": "Into",
-        "commits": 42,
+        "commits": 44,
         "fixAsked": true
       }
     ]
@@ -637,5 +637,10 @@
   "neighboursTold": [
     "NeighboursTold"
   ],
-  "memoryBlockTurn": 27
+  "memoryBlockTurn": 27,
+  "hasResult": true,
+  "resultFold": {
+    "opened": 41,
+    "shown": 42
+  }
 }

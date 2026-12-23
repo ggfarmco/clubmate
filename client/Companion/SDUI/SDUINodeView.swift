@@ -47,7 +47,7 @@ enum SDUIKind: String {
     case stack, split, scroll, spacer, divider, tabs, list, tree, table, sparkline, progress, text, badge, icon, markdown, document, diffLines
     case button, textField, toggle, select, form, surface, header, empty, card
     case transcript, message, plan, toolCard, permissionCard, composer, keys, offer
-    case board, route, timebar, cardpaths, decision, choice
+    case board, route, timebar, cardpaths, decision, choice, shots
 }
 
 struct SDUINodeView: View {
@@ -130,6 +130,7 @@ struct SDUINodeView: View {
         case .route: RouteNode(node: node, context: context)
         case .timebar: TimebarNode(node: node)
         case .cardpaths: CardPathsNode(node: node, context: context)
+        case .shots: ShotsNode(node: node)
         case .decision: DecisionNode(node: node, context: context)
         case .choice: ChoiceNode(node: node, context: context)
         }
@@ -304,6 +305,9 @@ extension EnvironmentValues {
     @Entry var sduiInScroll = false
     @Entry var sduiFramed = false
     @Entry var sduiInset: CGFloat = 16
+    @Entry var sduiFlush = false
+    @Entry var sduiFacts = false
+    @Entry var sduiQuote = false
     @Entry var sduiForm: SDUIFormState?
     @Entry var sduiFormRow = false
     @Entry var sduiFilterRow = false

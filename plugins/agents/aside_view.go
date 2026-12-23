@@ -285,11 +285,12 @@ func (a *app) anchorAside(workspaceID string, rec record) {
 	if node == "" {
 		return
 	}
+	parent.showTranscript(true, true)
 	reveal := asideReveal(an, parent.openCard().Entry)
 	st := a.sessionState(workspaceID, pid)
 	current := parent.currentTurn()
 	a.uiMu.Lock()
-	st.anchor, st.anchorTurn = node, current
+	st.anchor, st.anchorTurn, st.anchorBy = node, current, anchoredByJump
 	st.anchorRev++
 	st.window.reveal = reveal
 	a.uiMu.Unlock()

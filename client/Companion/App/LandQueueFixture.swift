@@ -15,6 +15,10 @@ enum LandQueueFixture {
         read("transcript-\(session).json")
     }
 
+    static func image(_ path: String) -> Data? {
+        directory.flatMap { try? Data(contentsOf: $0.appending(path: "images").appending(path: URL(filePath: path).lastPathComponent)) }
+    }
+
     private static func read(_ name: String) -> JSONValue? {
         guard let url = directory?.appending(path: name), let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(JSONValue.self, from: data)

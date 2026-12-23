@@ -959,6 +959,22 @@
         "tone": "string"
       }
     },
+    "shots": {
+      "version": 1,
+      "props": [
+        "items",
+        "session"
+      ],
+      "required": [
+        "items",
+        "session"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true
+    },
     "spacer": {
       "version": 1,
       "props": null,
@@ -1000,18 +1016,21 @@
     "stack": {
       "version": 1,
       "props": [
+        "action",
         "align",
         "direction",
         "footer",
         "gap",
         "inset",
         "keywords",
+        "labelled",
         "notes",
         "section",
         "summary",
         "title",
         "twoRows",
-        "wideFrom"
+        "wideFrom",
+        "wrap"
       ],
       "required": [
         "direction"
@@ -1249,12 +1268,16 @@
       "version": 1,
       "props": [
         "anchor",
+        "anchorPinned",
         "anchorRev",
         "asideAction",
         "center",
+        "foldAction",
+        "foldShortcut",
         "hasAfter",
         "hasBefore",
         "more",
+        "top",
         "total",
         "windowed"
       ],

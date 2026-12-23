@@ -67,6 +67,7 @@ type hookEvent struct {
 type hookCaller struct {
 	userStarted bool
 	session     string
+	maker       string
 }
 
 func (c hookCaller) event(id, workspaceID, repo, worktree, branch string) hookEvent {

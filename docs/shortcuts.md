@@ -154,6 +154,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ↩ | Edit the task title (title focused); while editing ↩ saves it, Esc cancels | backlog |
 | @ | In the empty Attachments field: pick a file to attach | backlog |
 | ⌘I | Show the session's context, or back to the transcript; in the chat panel (no header button there) the key cap at the end of the composer's chip row while it has chips, or the dashed "Transcript ⌘I" chip while the detail shows and there are no chips; with no chips and no detail there is no control and ⌘I does nothing (user ruling 2 Dec 2026), while the panel shows a Claude session and no text field outside the panel has focus | agents, `SDUI/ComposerView.swift` |
+| ⌥⌘R | A finished session with a result: show its transcript, or hide it and show the result alone; also from the prompt | agents, `plugins/agents/result_view.go`, `SDUI/Agents/TranscriptView.swift` |
 | ⌥⌘I | Show the session's time and tokens (••• of its header and the popover of its context ring print it); ⌘[ goes back to the session | agents |
 | T | On a session's Time and tokens page: open the menu of turns | agents |
 | D / A / M | On the workspace's Time and tokens page: open the menu of days, agents or models. As for every bare key, a text field with the focus takes the letter, and an open menu takes it as its own | agents |
@@ -632,6 +633,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⌥⌘J | iPad: Answer What Needs You, the [decision flow](#decision-flow-the-page-of-j) of the workspace with the same keys (Go menu); absent with a Mac that has no flow |
 | ⌃⇥ | The last session opened in this window, and back; a closed one drops out (Go menu) |
 | ⌘N | The current tab's create action: New Session on Agents, New Task on Backlog; nothing on Wiki and More (File menu) |
+| ⌥⌘R | A finished session with a result: show its transcript, or hide it and show the result alone (Session menu, Show Transcript / Hide Transcript; `SessionKeys.swift`) |
 | ⌥Q | A session with a waiting ask doc: open the doc (the Open button of the bar above the composer, `AskDocViews.swift`); a docked card hides the bar, so a question card's ⌥Q never meets it |
 | ⌥Q | A session with a question card: fold the card to one line and back (`ElicitationCard` in `QuestionViews.swift`) |
 | ⌥Q | On an ask doc page: back to the session (`AskDocViews.swift`); the page's own keys are in § Ask doc page |

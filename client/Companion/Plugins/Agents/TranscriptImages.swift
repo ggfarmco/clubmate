@@ -35,7 +35,7 @@ private enum DecodedImages {
     }
 }
 
-private struct LoadedImage {
+struct LoadedImage {
     let ref: ImageRef
     let entry: String
     let session: String
@@ -151,14 +151,14 @@ private struct ImageTile: View {
     }
 }
 
-private struct ImageTilePressStyle: ButtonStyle {
+struct ImageTilePressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
-private struct ImageMissing: View {
+struct ImageMissing: View {
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: "photo")
@@ -240,6 +240,15 @@ struct ModalZoom<Content: View>: View {
 enum TranscriptViewer: Hashable {
     case diagram(String)
     case image(ImageRef, entry: String, session: String)
+    case shots([SDUIShot.Picture], index: Int, session: String)
+
+    var covers: Bool {
+        if case .shots = self { true } else { false }
+    }
+}
+
+extension TranscriptViewer: Identifiable {
+    var id: Self { self }
 }
 
 struct ViewerOpener: Equatable {
@@ -277,7 +286,12 @@ struct TranscriptViewers: ViewModifier {
     private func pushing(_ content: Content) -> some View {
         content
             .environment(\.openViewer, ViewerOpener(key: key) { shown = $0 })
-            .navigationDestination(item: $shown) { viewer in
+            .fullScreenCover(item: shown(covers: true)) { viewer in
+                if case .shots(let pictures, let index, let session) = viewer, let store {
+                    ShotsScreen(pictures: pictures, index: index, session: session, store: store)
+                }
+            }
+            .navigationDestination(item: shown(covers: false)) { viewer in
                 switch viewer {
                 case .diagram(let source):
                     MermaidScreen(source: source)
@@ -285,8 +299,16 @@ struct TranscriptViewers: ViewModifier {
                     if let store {
                         ImageScreen(ref: ref, entry: entry, session: session, store: store)
                     }
+                case .shots:
+                    EmptyView()
                 }
             }
+    }
+
+    private func shown(covers: Bool) -> Binding<TranscriptViewer?> {
+        Binding(get: { shown?.covers == covers ? shown : nil }, set: { next in
+            if next != nil || shown?.covers == covers { shown = next }
+        })
     }
 }
 

@@ -1,0 +1,328 @@
+{
+  "turns": [],
+  "entries": [
+    {
+      "kind": "user",
+      "id": "p1",
+      "turn": 1,
+      "text": "Save the cart"
+    },
+    {
+      "kind": "agent",
+      "id": "g1",
+      "turn": 1,
+      "text": "Saved on the server."
+    },
+    {
+      "kind": "user",
+      "id": "p2",
+      "turn": 2,
+      "text": "What is left?"
+    },
+    {
+      "kind": "agent",
+      "id": "g2",
+      "turn": 2,
+      "text": "The reload."
+    },
+    {
+      "kind": "user",
+      "id": "p3",
+      "turn": 3,
+      "text": "Fix the reload"
+    },
+    {
+      "kind": "agent",
+      "id": "g3",
+      "turn": 3,
+      "text": "First line of the last message.\n\nStep 1 of the change, in one short paragraph.\n\nStep 2 of the change, in one short paragraph.\n\nStep 3 of the change, in one short paragraph.\n\nStep 4 of the change, in one short paragraph.\n\nStep 5 of the change, in one short paragraph.\n\nStep 6 of the change, in one short paragraph.\n\nStep 7 of the change, in one short paragraph.\n\nStep 8 of the change, in one short paragraph.\n\nStep 9 of the change, in one short paragraph.\n\nStep 10 of the change, in one short paragraph.\n\nStep 11 of the change, in one short paragraph.\n\nStep 12 of the change, in one short paragraph.\n\nStep 13 of the change, in one short paragraph.\n\nStep 14 of the change, in one short paragraph.\n\nStep 15 of the change, in one short paragraph.\n\nStep 16 of the change, in one short paragraph.\n\nStep 17 of the change, in one short paragraph.\n\nStep 18 of the change, in one short paragraph.\n\nStep 19 of the change, in one short paragraph.\n\nStep 20 of the change, in one short paragraph.\n\nStep 21 of the change, in one short paragraph.\n\nStep 22 of the change, in one short paragraph.\n\nStep 23 of the change, in one short paragraph.\n\nStep 24 of the change, in one short paragraph.\n\nStep 25 of the change, in one short paragraph.\n\nStep 26 of the change, in one short paragraph.\n\nStep 27 of the change, in one short paragraph.\n\nStep 28 of the change, in one short paragraph.\n\nStep 29 of the change, in one short paragraph.\n\nStep 30 of the change, in one short paragraph.\n\nStep 31 of the change, in one short paragraph.\n\nStep 32 of the change, in one short paragraph.\n\nStep 33 of the change, in one short paragraph.\n\nStep 34 of the change, in one short paragraph.\n\nStep 35 of the change, in one short paragraph.\n\nStep 36 of the change, in one short paragraph.\n\nStep 37 of the change, in one short paragraph.\n\nStep 38 of the change, in one short paragraph.\n\nStep 39 of the change, in one short paragraph.\n\nStep 40 of the change, in one short paragraph."
+    }
+  ],
+  "result": {
+    "turn": 3,
+    "turns": 3,
+    "current": true,
+    "foldable": true,
+    "node": {
+      "type": "stack",
+      "props": {
+        "direction": "vertical",
+        "gap": 15
+      },
+      "children": [
+        {
+          "type": "text",
+          "props": {
+            "style": "lead",
+            "text": "The cart page keeps its items after a reload. Before, a reload emptied it."
+          }
+        },
+        {
+          "type": "stack",
+          "props": {
+            "direction": "horizontal",
+            "gap": 22,
+            "wrap": true
+          },
+          "children": [
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal",
+                "gap": 8
+              },
+              "children": [
+                {
+                  "type": "icon",
+                  "props": {
+                    "name": "arrow.triangle.merge",
+                    "tone": "success"
+                  }
+                },
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "secondary",
+                    "text": "In main 4c1f0a9d2"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal",
+                "gap": 8
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "secondary",
+                    "text": "12 files"
+                  }
+                },
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "muted",
+                    "text": "+298 −17"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal",
+                "gap": 8
+              },
+              "children": [
+                {
+                  "type": "icon",
+                  "props": {
+                    "name": "checkmark.circle",
+                    "tone": "success"
+                  }
+                },
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "secondary",
+                    "text": "Land tests passed"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "stack",
+          "props": {
+            "direction": "vertical",
+            "gap": 12
+          },
+          "children": [
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal",
+                "gap": 24,
+                "labelled": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "strong",
+                    "text": "For you to check"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "vertical",
+                    "gap": 4
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "direction": "horizontal",
+                        "gap": 8,
+                        "labelled": true
+                      },
+                      "children": [
+                        {
+                          "type": "text",
+                          "props": {
+                            "style": "muted",
+                            "text": "1"
+                          }
+                        },
+                        {
+                          "type": "text",
+                          "props": {
+                            "text": "Add two items and reload the page: both are still there."
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "direction": "horizontal",
+                        "gap": 8,
+                        "labelled": true
+                      },
+                      "children": [
+                        {
+                          "type": "text",
+                          "props": {
+                            "style": "muted",
+                            "text": "2"
+                          }
+                        },
+                        {
+                          "type": "text",
+                          "props": {
+                            "text": "Open the cart in a second tab: it shows the same items."
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "direction": "horizontal",
+                "gap": 24,
+                "labelled": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "props": {
+                    "style": "muted",
+                    "text": "Not done"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "props": {
+                    "direction": "vertical",
+                    "gap": 4
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "direction": "horizontal",
+                        "gap": 8,
+                        "labelled": true
+                      },
+                      "children": [
+                        {
+                          "type": "text",
+                          "props": {
+                            "style": "muted",
+                            "text": "–"
+                          }
+                        },
+                        {
+                          "type": "text",
+                          "props": {
+                            "text": "The phone layout is not checked, task #7."
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "shots": {
+      "type": "shots",
+      "id": "agt_0000000000000003/result/3/shots",
+      "props": {
+        "session": "agt_0000000000000003",
+        "items": [
+          {
+            "label": "Cart",
+            "before": {
+              "path": "/Users/me/shots/shot-1.png",
+              "rel": "shot-1.png",
+              "width": 400,
+              "height": 300
+            },
+            "after": {
+              "path": "/Users/me/shots/shot-2.png",
+              "rel": "shot-2.png",
+              "width": 400,
+              "height": 300
+            }
+          },
+          {
+            "label": "Second tab",
+            "after": {
+              "path": "/Users/me/shots/shot-3.png",
+              "rel": "shot-3.png",
+              "width": 400,
+              "height": 300
+            }
+          }
+        ]
+      }
+    },
+    "lines": [
+      {
+        "turn": 1,
+        "caption": "Result · In main 9b2e7d410",
+        "subject": "The cart saves its items on the server",
+        "node": {
+          "type": "stack",
+          "props": {
+            "direction": "vertical",
+            "gap": 15
+          },
+          "children": [
+            {
+              "type": "text",
+              "props": {
+                "text": "Land tests not run in Clubmate",
+                "style": "secondary"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

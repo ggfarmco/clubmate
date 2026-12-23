@@ -2,9 +2,11 @@ import SwiftUI
 
 public struct FlowLayout: Layout {
     let spacing: CGFloat
+    let rowSpacing: CGFloat
 
-    public init(spacing: CGFloat) {
+    public init(spacing: CGFloat, rowSpacing: CGFloat? = nil) {
         self.spacing = spacing
+        self.rowSpacing = rowSpacing ?? spacing
     }
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -34,7 +36,7 @@ public struct FlowLayout: Layout {
             }
             if x > 0, x + size.width > width {
                 x = 0
-                y += row + spacing
+                y += row + rowSpacing
                 row = 0
             }
             frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))

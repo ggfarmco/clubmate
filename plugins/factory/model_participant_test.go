@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -64,4 +65,29 @@ func TestCodexModelDeciderRunsOnCodex(t *testing.T) {
 	s := e.starts(1)[0]
 	assert.Equal(t, "codex", s.Runtime)
 	assert.Equal(t, "gpt-5.5", s.Model)
+}
+
+func TestDeciderPromptOfAFixedThread(t *testing.T) {
+	at := time.Date(2026, 12, 22, 9, 30, 0, 0, time.UTC)
+	b := developmentBoard()
+	step, _ := stepOf(b, "merge")
+	in := deciderInput{
+		Request: Request{ID: "fr_1", Kind: requestGate},
+		Card:    Card{Number: 3, Title: "Add a login", Text: "A login page", AcceptWhen: "I can log in", ResultRun: "fs_dev"},
+		Board:   b,
+		Step:    step,
+		Who:     participant{Name: "Fable (model)"},
+		Stat:    DiffStat{Files: 1, Added: 3, Removed: 1},
+		Patch:   "+login",
+		Thread: []Entry{
+			{Kind: entryPost, By: "agent:fa_1", Step: "dev", At: at, Text: "for QA\n\nChanged: Login works"},
+			{Kind: entryMove, By: "agent:fa_1", From: "dev", To: "qa", At: at},
+			{Kind: entryPost, By: "agent:fa_2", Step: "qa", At: at, Text: "tested"},
+			{Kind: entryMove, By: "agent:fa_2", From: "qa", To: "merge", At: at},
+		},
+	}
+	golden, err := os.ReadFile("testdata/decider-prompt.txt")
+	require.NoError(t, err)
+
+	assert.Equal(t, string(golden), deciderPrompt(in))
 }

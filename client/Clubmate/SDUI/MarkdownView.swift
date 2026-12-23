@@ -637,6 +637,7 @@ struct ZoomSheet: View {
     var missing = false
     let scale: CGFloat
     let size: CGSize?
+    var gallery: ZoomGallery?
 
     @State private var zoom: ZoomRequest?
     @Environment(\.theme) private var theme
@@ -662,9 +663,11 @@ struct ZoomSheet: View {
                         .truncationMode(.path)
                         .help(detail)
                 }
+                if let gallery { HStack(spacing: theme.spacing.s) { gallery.sides }.padding(.leading, theme.spacing.s) }
                 Spacer(minLength: 0)
+                if let gallery { gallery.hint }
                 zoomButton("minus.magnifyingglass", "Zoom out", .zoomOut)
-                zoomButton("arrow.up.left.and.down.right.magnifyingglass", "Fit", .fit)
+                if gallery == nil { zoomButton("arrow.up.left.and.down.right.magnifyingglass", "Fit", .fit) }
                 zoomButton("plus.magnifyingglass", "Zoom in", .zoomIn)
                 CardButton(label: "Close", shortcut: "Esc") { dismiss() }
                     .keyboardShortcut(.cancelAction)
@@ -675,6 +678,7 @@ struct ZoomSheet: View {
             Group {
                 if let image {
                     ZoomableImage(image: image, scale: scale, request: zoom)
+                        .id(gallery?.index ?? 0)
                 } else if missing {
                     Text("Image not found")
                         .font(theme.ui)
@@ -689,6 +693,10 @@ struct ZoomSheet: View {
         }
         .frame(width: Self.width(size), height: Self.height(size))
         .background(theme.background)
+        .keyMonitor(active: (gallery?.count ?? 0) > 1) { event in
+            gallery?.turn(event) == true
+        }
+        .onChange(of: gallery?.index) { zoom = nil }
     }
 
     private func zoomButton(_ icon: String, _ help: String, _ action: ZoomAction) -> some View {

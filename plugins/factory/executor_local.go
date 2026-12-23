@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/id"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitapi"
@@ -32,6 +34,9 @@ const (
 	worktreeWait         = 2 * time.Minute
 	diffTimeout          = 20 * time.Second
 	changedTimeout       = 5 * time.Second
+	putResultTimeout     = 10 * time.Second
+	resultTimeout        = 45 * time.Second
+	resultTTL            = 30 * time.Second
 	gitWaitDelay         = 2 * time.Second
 	modelsTTL            = 30 * time.Second
 	patchLines           = 2000
@@ -39,6 +44,7 @@ const (
 
 	execPrefix       = "exec/local/"
 	execLimitPrefix  = "execlimit/"
+	resultKey        = "result/"
 	factoryHome      = "factory"
 	threadBlock      = "[Clubmate factory thread]"
 	landText         = "[Clubmate factory] The final gate passed: run git_test, then git_land into %s."
@@ -129,6 +135,11 @@ type cardRecord struct {
 	Base      string `json:"base,omitempty"`
 }
 
+type resultEntry struct {
+	at   time.Time
+	node *sdui.Node
+}
+
 type modelsEntry struct {
 	at       time.Time
 	runtimes []RuntimeInfo
@@ -145,6 +156,7 @@ type localExecutor struct {
 	bySession  map[string]string
 	cards      map[string]cardRecord
 	diffs      map[string]DiffStat
+	results    map[string]resultEntry
 	bases      map[string]string
 	refreshing map[string]bool
 	reading    map[string]bool
@@ -177,6 +189,7 @@ func newLocalExecutor(h localHost, now func() time.Time) *localExecutor {
 		bySession:   map[string]string{},
 		cards:       map[string]cardRecord{},
 		diffs:       map[string]DiffStat{},
+		results:     map[string]resultEntry{},
 		bases:       map[string]string{},
 		refreshing:  map[string]bool{},
 		reading:     map[string]bool{},
@@ -527,6 +540,39 @@ func slowRead(ctx context.Context, err error) error {
 	return err
 }
 
+func (e *localExecutor) PutResult(ctx context.Context, run string, words ResultWords) error {
+	rec, ok := e.recordOf(run)
+	if !ok {
+		return errUnknownRun
+	}
+	args := struct {
+		Session string `json:"session"`
+		ResultWords
+	}{rec.Session, words}
+	err := e.callWithin(ctx, putResultTimeout, cmdid.AgentsResult, rec.Workspace, args, nil)
+	if refused, ok := pluginsdk.PluginErrorOf(err); ok {
+		return fmt.Errorf("%w: %s", ErrResultRefused, refused.Message)
+	}
+	if err == nil {
+		e.resultLater(run)
+	}
+	return err
+}
+
+func (e *localExecutor) Result(_ context.Context, run string) (sdui.Node, error) {
+	e.mu.Lock()
+	entry := e.results[run]
+	read := e.runs[run] != nil && !e.refreshing[resultKey+run] && e.now().Sub(entry.at) > resultTTL
+	e.mu.Unlock()
+	if read {
+		e.resultLater(run)
+	}
+	if entry.node == nil {
+		return sdui.Node{}, ErrNotReady
+	}
+	return *entry.node, nil
+}
+
 func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need) error {
 	entries := make([]agentsapi.NeedEntry, 0, len(needs))
 	for _, n := range needs {
@@ -713,6 +759,7 @@ func (e *localExecutor) landed(ctx context.Context, l agentsapi.Landed) {
 	}
 	e.emit(ExecEvent{Kind: execLanded, Workspace: l.Workspace, Card: l.Card.ID, Run: run, Commit: l.Commit})
 	e.diffLater(l.Card.ID)
+	e.renewResults(l.Card.ID)
 }
 
 func (e *localExecutor) Adopt(ctx context.Context, ws, session, runtime string) (string, error) {
@@ -838,6 +885,9 @@ func (e *localExecutor) refresh(ctx context.Context, session string) (open bool)
 		return false
 	}
 	row := rows[i]
+	if turnEnded(row) || row.Status == agentsapi.StatusClosed {
+		e.renewResult(run)
+	}
 	if row.Status == agentsapi.StatusClosed {
 		if !rec.Ended {
 			e.end(ctx, run, false)
@@ -1144,26 +1194,86 @@ func (e *localExecutor) diffLater(card string) {
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
-		e.refreshDiff(card)
+		e.oneAtATime(card, func() { e.diffOnce(card) })
 	}()
 }
 
-func (e *localExecutor) refreshDiff(card string) {
+func (e *localExecutor) resultLater(run string) {
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		e.oneAtATime(resultKey+run, func() { e.resultOnce(run) })
+	}()
+}
+
+func (e *localExecutor) renewResult(run string) {
 	e.mu.Lock()
-	if e.refreshing[card] {
-		e.again[card] = true
+	_, known := e.results[run]
+	e.mu.Unlock()
+	if known {
+		e.resultLater(run)
+	}
+}
+
+func (e *localExecutor) renewResults(card string) {
+	e.mu.Lock()
+	var runs []string
+	for run := range e.results {
+		if st := e.runs[run]; st != nil && st.Card == card {
+			runs = append(runs, run)
+		}
+	}
+	e.mu.Unlock()
+	for _, run := range runs {
+		e.resultLater(run)
+	}
+}
+
+func (e *localExecutor) resultOnce(run string) {
+	rec, ok := e.recordOf(run)
+	if !ok {
+		return
+	}
+	var reply struct {
+		Result struct {
+			Changed string `json:"changed"`
+		} `json:"result"`
+		Node *sdui.Node `json:"node"`
+	}
+	args := map[string]any{"session": rec.Session, "gate": true}
+	if err := e.callWithin(e.ctx, resultTimeout, cmdid.AgentsResultGet, rec.Workspace, args, &reply); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: result of run %s: %v\n", run, err)
+		return
+	}
+	entry := resultEntry{at: e.now()}
+	if reply.Result.Changed != "" {
+		entry.node = reply.Node
+	}
+	e.mu.Lock()
+	same := reflect.DeepEqual(e.results[run].node, entry.node)
+	e.results[run] = entry
+	e.mu.Unlock()
+	if !same {
+		e.emit(ExecEvent{Kind: execResult, Workspace: rec.Workspace, Card: rec.Card, Run: run})
+	}
+}
+
+func (e *localExecutor) oneAtATime(key string, read func()) {
+	e.mu.Lock()
+	if e.refreshing[key] {
+		e.again[key] = true
 		e.mu.Unlock()
 		return
 	}
-	e.refreshing[card] = true
+	e.refreshing[key] = true
 	e.mu.Unlock()
 	for {
-		e.diffOnce(card)
+		read()
 		e.mu.Lock()
-		again := e.again[card]
-		delete(e.again, card)
+		again := e.again[key]
+		delete(e.again, key)
 		if !again {
-			delete(e.refreshing, card)
+			delete(e.refreshing, key)
 		}
 		e.mu.Unlock()
 		if !again {
@@ -1208,6 +1318,7 @@ func (e *localExecutor) diffOnce(card string) {
 	e.diffs[card] = stat
 	e.mu.Unlock()
 	e.emit(ExecEvent{Kind: execDiff, Workspace: rec.Workspace, Card: card})
+	e.renewResults(card)
 }
 
 func (e *localExecutor) sessionTitle(ctx context.Context, ws, session string) string {

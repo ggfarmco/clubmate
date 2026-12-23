@@ -23,6 +23,7 @@ struct ButtonNodeView: View {
     @Environment(\.keysHandle) private var keysHandle
     @Environment(\.keysFocused) private var keysFocused
     @Environment(\.tagButtonHeight) private var tagHeight
+    @Environment(\.sduiFlush) private var flush
     @Environment(\.decisionDesk) private var desk
 
     private static let stopCombo = KeyCombo("cmd+.")
@@ -115,6 +116,7 @@ struct ButtonNodeView: View {
     private var iconOnly: Bool { node.bool("iconOnly") == true && node.string("icon") != nil }
     private var keyCap: Bool { node.bool("keyCap") == true || fullWidth }
     private var fullWidth: Bool { node.bool("fill") == true }
+    private var flat: Bool { flush && variant == "ghost" }
     private var square: Bool { iconOnly && !(keyCap && keyLabel != nil) }
 
     private var height: CGFloat { tagHeight ?? (variant == nil ? theme.rowHeight : theme.control) }
@@ -134,11 +136,11 @@ struct ButtonNodeView: View {
         }
         .font(tagHeight == nil ? theme.ui : theme.uiSmall)
         .foregroundStyle(foreground)
-        .padding(.horizontal, square ? 0 : iconOnly ? theme.spacing.s : tagHeight == nil ? (variant == nil ? theme : theme.withGutter()).gutter : 7)
+        .padding(.horizontal, square || flat ? 0 : iconOnly ? theme.spacing.s : tagHeight == nil ? (variant == nil ? theme : theme.withGutter()).gutter : 7)
         .frame(width: square ? height : nil, height: row ? height + theme.spacing.xl : height)
         .frame(maxWidth: fullWidth ? .infinity : nil)
         .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(fill))
-        .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering && !disabled ? theme.hover : .clear))
+        .background(RoundedRectangle(cornerRadius: theme.radius.m).fill(hovering && !disabled ? theme.hover : .clear).padding(.horizontal, flat ? -theme.spacing.s : 0))
         .overlay(RoundedRectangle(cornerRadius: theme.radius.m).stroke(stroke, lineWidth: 1))
         .overlay {
             if isDefault || keyboardFocus && focused {

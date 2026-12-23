@@ -24,6 +24,7 @@ const (
 	execReady       = "ready"
 	execNewsRead    = "newsRead"
 	execDiff        = "diff"
+	execResult      = "result"
 	execMoved       = "moved"
 	execAskAnswered = "askAnswered"
 
@@ -44,7 +45,10 @@ const (
 	timesPage = "times:"
 )
 
-var ErrNotReady = errors.New("not ready")
+var (
+	ErrNotReady      = errors.New("not ready")
+	ErrResultRefused = errors.New("the result was refused")
+)
 
 type Executor interface {
 	StartStep(ctx context.Context, s StepStart) (Run, error)
@@ -56,6 +60,8 @@ type Executor interface {
 	OpenTimes(ctx context.Context, ws, session string, phone bool) (any, error)
 	Diff(ctx context.Context, card, base string) (DiffStat, error)
 	Changed(ctx context.Context, card, base string) (tip string, files []string, err error)
+	PutResult(ctx context.Context, run string, words ResultWords) error
+	Result(ctx context.Context, run string) (sdui.Node, error)
 	Capacity(runtime string) CapacityState
 	Runtimes(ctx context.Context, ws, repo string) []RuntimeInfo
 	RuntimesNow(ws, repo string) ([]RuntimeInfo, bool)
@@ -148,6 +154,19 @@ type DiffStat struct {
 	Patch   string `json:"patch"`
 
 	base string
+}
+
+type ResultWords struct {
+	Changed string       `json:"changed,omitempty"`
+	Check   []string     `json:"check,omitempty"`
+	NotDone []string     `json:"notDone,omitempty"`
+	Shots   []ResultShot `json:"shots,omitempty"`
+}
+
+type ResultShot struct {
+	Label  string `json:"label,omitempty"`
+	Before string `json:"before,omitempty"`
+	After  string `json:"after"`
 }
 
 type CapacityState struct {

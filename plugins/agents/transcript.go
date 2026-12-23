@@ -18,6 +18,7 @@ import (
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/internal/askdoc"
+	"clubmate/plugins/agents/internal/transcript"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/secretsapi"
 )
@@ -81,6 +82,8 @@ type transcriptState struct {
 
 	openState
 	offerState
+
+	work transcript.Log
 }
 
 type transcriptView struct {
@@ -97,6 +100,7 @@ type transcriptView struct {
 	HeaderRev string                    `json:"headerRev,omitempty"`
 	Request   *sdui.Node                `json:"request,omitempty"`
 	Repos     *sdui.Node                `json:"repos,omitempty"`
+	Result    *transcriptResult         `json:"result,omitempty"`
 
 	Prefills     []prefillView           `json:"prefills,omitempty"`
 	OptionAsides []optionAsideView       `json:"optionAsides,omitempty"`
@@ -246,6 +250,7 @@ type turnInfo struct {
 	Commits       []string `json:"commits,omitempty"`
 	Ended         bool     `json:"ended,omitempty"`
 	relayed       bool
+	userPrompted  bool
 	failed        bool
 	stoppedBy     *stopper
 }
@@ -729,6 +734,7 @@ func (s *session) noticeUpdate(n noticeUpdate) {
 
 func (s *session) apply(e envelope) {
 	s.stamp, s.applying = e.Seq, true
+	s.work.Stale()
 	defer func() {
 		s.stamp, s.applying = 0, false
 		s.stampRecLocked()
@@ -874,6 +880,8 @@ func (s *session) apply(e envelope) {
 		s.applyOfferState(e)
 	case kindReviewClosed:
 		s.applyReviewClosed(e)
+	case kindLanded, kindWorkTree, kindResult, kindResultFacts:
+		s.applyWork(e)
 	}
 }
 
@@ -931,7 +939,9 @@ func (s *session) applyPrompt(e envelope) {
 		id += "-" + strconv.Itoa(s.nextID)
 	default:
 		s.edited = false
-		s.turnInfo(e.Turn).relayed = req.Relayed
+		t := s.turnInfo(e.Turn)
+		t.relayed = req.Relayed
+		t.userPrompted = t.userPrompted || e.Actor == actorUser && !req.Relayed
 	}
 	en := s.upsert(entryUser, id, e.Turn)
 	if req.FromTitle != "" && !slices.Contains(s.senders, req.FromTitle) {
@@ -1069,7 +1079,9 @@ func (s *session) applyTool(create bool, turn int, payload json.RawMessage) {
 	var kind string
 	if json.Unmarshal(en.Tool["kind"], &kind) == nil && slices.Contains(editKinds, kind) {
 		s.edited = true
+		s.work.Edited(turn, editedPaths(en.Tool))
 	}
+	s.deriveWork(en)
 	en.Doc = s.docOf(en.Tool)
 	en.Hidden = hiddenTool(en.Tool)
 }
@@ -1079,7 +1091,7 @@ func hiddenTool(tool map[string]json.RawMessage) bool {
 	_ = json.Unmarshal(tool["name"], &name)
 	_ = json.Unmarshal(tool["kind"], &kind)
 	_ = json.Unmarshal(tool["status"], &status)
-	return name == openItemsTool && kind == "other" && status == "completed"
+	return (name == openItemsTool || name == resultTool) && kind == "other" && status == "completed"
 }
 
 func (s *session) docOf(tool map[string]json.RawMessage) string {

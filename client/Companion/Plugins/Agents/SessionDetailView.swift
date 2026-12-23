@@ -55,6 +55,9 @@ struct SessionDetailView: View {
     @State private var closeQuestion: String?
     @State private var foldingOpen = false
     @State private var askToast: String?
+    @State private var fold = ResultFold()
+    @State private var loadsSeen: Int?
+    @Environment(\.scenePhase) private var scenePhase
 
     private static let pairedWidth = 520.0
     private static let entryWait = Duration.seconds(10)
@@ -189,15 +192,17 @@ struct SessionDetailView: View {
         let entries = store.entries(sessionID)
         let session = store.session(sessionID)
         let repos = store.repos(sessionID)
-        let screen = SessionScreen(entries: entries, session: session, request: store.request(sessionID), repos: repos, askBar: transcript?.askBar, askDock: transcript?.askDock)
+        let screen = SessionScreen(entries: entries, session: session, request: store.request(sessionID), repos: repos, askBar: transcript?.askBar, askDock: transcript?.askDock, result: transcript?.result)
         let blocked = context.connection.blocked
         let queued = store.queue?.item(sessionID)
         let rows = screen.rows
         let skip = window.skip(rows)
-        let drawn = window.drawn(rows)
+        let echoes = entries.count { $0.isOutgoing }
+        let result = transcript?.result
+        let onResult = foldedNow(result, echoes: echoes)
+        let drawn = onResult ? rows.count : window.drawn(rows)
         let anchor = growing ?? (drawn < rows.count ? rows[drawn].id : nil)
         let cardTyping = typingInCard(screen)
-        let echoes = entries.count { $0.isOutgoing }
         let keySend: (() -> Void)? = cardTyping ? nil : { if !openNextKey() { send() } }
         let keyStop = stopKey(session)
         let keyPanes = paneKeys(session, hasMessages: !entries.isEmpty, cardTyping: cardTyping)
@@ -221,10 +226,13 @@ struct SessionDetailView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 24)
                     }
-                    if let earlier = window.earlier(rows) {
+                    if onResult, let result {
+                        ResultPageView(result: result, keys: PadLayout.on(horizontalSizeClass))
+                    }
+                    if !onResult, let earlier = window.earlier(rows) {
                         EarlierRowsButton(left: earlier, page: TranscriptWindow.page) { window.showEarlier(rows) }
                     }
-                    if drawn > skip {
+                    if !onResult, drawn > skip {
                         Color.clear
                             .frame(height: 1)
                             .onScrollVisibilityChange(threshold: 0.01) { visible in
@@ -270,6 +278,9 @@ struct SessionDetailView: View {
                                 .padding(.horizontal, 4)
                         }
                     }
+                    if onResult, let result {
+                        ResultPageFoot(result: result)
+                    }
                     if session?.status == .error, let line = session?.failure?.line, !line.isEmpty {
                         Label(line, systemImage: "xmark.circle")
                             .font(.footnote)
@@ -306,7 +317,7 @@ struct SessionDetailView: View {
                 .coordinateSpace(.named(Self.rowsSpace))
                 .wholeWidth()
                 .padding(.horizontal)
-                .padding(.vertical, 12)
+                .padding(.bottom, 12)
                 .frame(maxWidth: 820)
                 .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
                 .frame(maxWidth: .infinity)
@@ -352,6 +363,7 @@ struct SessionDetailView: View {
             .environment(\.openAskDoc, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)/ask") { request in openAskDoc(request) })
             .environment(\.askDocAct, askDocActor(blocked))
             .environment(\.foldScope, sessionID)
+            .environment(\.resultPage, ResultPage(key: sessionID) { open in foldResult(!open, rows: rows) })
             .environment(\.openTask, taskOpener)
             .environment(\.openCard, cardOpener)
             .environment(\.openSession, Opener(key: "\(context.connection.computer.id)/\(store.workspace)/\(sessionID)") { id in reachSession(id) })
@@ -369,9 +381,9 @@ struct SessionDetailView: View {
                 scrollY.value = new.contentOffset.y + new.contentInsets.top
                 page.viewport = new.containerSize.height - new.contentInsets.top - new.contentInsets.bottom
                 page.bottom = new.contentSize.height + new.contentInsets.top + new.contentInsets.bottom - new.containerSize.height
-                drawAtRest(rows)
-                if new.contentSize.height < new.containerSize.height { drawMore(rows, keepingOffset: false) }
-                if !scrolled, !moreVisible, new.contentSize.height > new.containerSize.height, TranscriptWindow.atBottom(offset: new.contentOffset.y, insetTop: new.contentInsets.top, container: new.containerSize.height, content: new.contentSize.height) { scrolled = true }
+                if !onResult { drawAtRest(rows) }
+                if !onResult, new.contentSize.height < new.containerSize.height { drawMore(rows, keepingOffset: false) }
+                if !onResult, !scrolled, !moreVisible, new.contentSize.height > new.containerSize.height, TranscriptWindow.atBottom(offset: new.contentOffset.y, insetTop: new.contentInsets.top, container: new.containerSize.height, content: new.contentSize.height) { scrolled = true }
             }
             .onScrollPhaseChange { _, phase in
                 scrollPhase = phase
@@ -385,8 +397,9 @@ struct SessionDetailView: View {
                     break
                 }
             }
+            .contentMargins(.top, 12, for: .scrollContent)
             .scrollPosition($position)
-            .defaultScrollAnchor(.bottom)
+            .defaultScrollAnchor(onResult ? .top : .bottom)
             .scrollDismissesKeyboard(.interactively)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Color.ground)
@@ -732,9 +745,25 @@ struct SessionDetailView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: sent)
         .sessionKeys(scope: sessionID, enabled: context.connection.state == .online || opensNext, pending: store.pendingPermission(sessionID), answer: { request, option in
             perform { try await answer(sessionID, request: request.id, option: option) }
-        }, confirmAlways: { alwaysAsked = AlwaysAsk(option: $0) }, send: keySend, sendLabel: opensNext ? "Open new session" : "Send", stop: keyStop, panes: keyPanes, help: { keysShown = true })
-        .followingRows(entries.count, echoes: echoes, atBottom: { atBottom.value }) {
-            withAnimation { position.scrollTo(edge: .bottom) }
+        }, confirmAlways: { alwaysAsked = AlwaysAsk(option: $0) }, send: keySend, sendLabel: opensNext ? "Open new session" : "Send", stop: keyStop, panes: keyPanes, help: { keysShown = true }, result: resultKey(result, folded: onResult, rows: rows))
+        .followingRows(entries.count, echoes: echoes, atBottom: { atBottom.value && !onResult }) {
+            withAnimation { toEnd(rows, echoes: echoes) }
+        }
+        .onChange(of: FoldInput(result: result, loads: store.transcriptLoads[sessionID] ?? 0), initial: true) { old, new in
+            settleFold(new)
+            if !onResult, new.result?.current == true, old.result?.current != true, atBottom.value { withAnimation { toEnd(rows, echoes: echoes) } }
+        }
+        .onChange(of: echoes) {
+            if let result, echoes > 0, fold.folded { fold.choose(folded: false, of: result) }
+        }
+        .onChange(of: onResult, initial: true) { old, new in
+            guard old != new || new else { return }
+            if new { position = ScrollPosition(edge: .top) } else { toEnd(rows, echoes: echoes) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .background else { return }
+            fold.leave()
+            loadsSeen = store.transcriptLoads[sessionID] ?? 0
         }
         .onChange(of: cardDock(screen)) {
             cardField = nil
@@ -742,8 +771,9 @@ struct SessionDetailView: View {
         .task(id: screen.dock) {
             guard scrolledDock != .some(screen.dock) else { return }
             scrolledDock = .some(screen.dock)
+            guard !onResult else { return }
             try? await Task.sleep(for: .milliseconds(150))
-            withAnimation { position.scrollTo(edge: .bottom) }
+            withAnimation { toEnd(rows, echoes: echoes) }
         }
         .task(id: sessionID) {
             await docsList?.refresh()
@@ -752,6 +782,51 @@ struct SessionDetailView: View {
             store.opened(sessionID)
         }
         .task(id: planDue, loadPlan)
+    }
+
+    private func foldedNow(_ result: SessionResult?, echoes: Int) -> Bool {
+        var next = fold
+        next.update(result, fresh: loaded(store.transcriptLoads[sessionID] ?? 0))
+        return next.folded && echoes == 0
+    }
+
+    private func loaded(_ loads: Int) -> Bool {
+        loadsSeen.map { loads > $0 } ?? false
+    }
+
+    private func settleFold(_ input: FoldInput) {
+        if loadsSeen == nil { loadsSeen = input.loads }
+        var next = fold
+        next.update(input.result, fresh: loaded(input.loads))
+        if next != fold { fold = next }
+    }
+
+    private func foldResult(_ folded: Bool, rows: [TranscriptRow]) {
+        guard let result = store.transcripts[sessionID]?.result else { return }
+        guard folded != fold.folded else { return toEnd(rows, echoes: 0) }
+        fold.choose(folded: folded, of: result)
+        Task { await store.foldResult(sessionID, open: !folded) }
+    }
+
+    private func showTranscript() {
+        let result = store.transcripts[sessionID]?.result
+        let hidden = foldedNow(result, echoes: 0)
+        fold.choose(folded: false, of: result)
+        if hidden { Task { await store.foldResult(sessionID, open: true) } }
+    }
+
+    private func resultKey(_ result: SessionResult?, folded: Bool, rows: [TranscriptRow]) -> KeyedAction? {
+        guard result?.foldable == true else { return nil }
+        return KeyedAction(label: folded ? ResultPage.show : ResultPage.hide) { foldResult(!folded, rows: rows) }
+    }
+
+    private func toEnd(_ rows: [TranscriptRow], echoes: Int) {
+        let last = rows.last { if case .agent = $0 { true } else { false } }
+        if echoes == 0, let last, case .result = rows.last {
+            position.scrollTo(id: last.id, anchor: .top)
+        } else {
+            position.scrollTo(edge: .bottom)
+        }
     }
 
     private var asideSheet: Binding<AsideItem?> {
@@ -1393,8 +1468,9 @@ struct SessionDetailView: View {
     private func showEntry(_ id: String) async {
         let deadline = ContinuousClock.now + Self.entryWait
         while !Task.isCancelled {
-            let rows = SessionScreen(entries: store.entries(sessionID), session: store.session(sessionID), request: store.request(sessionID), repos: store.repos(sessionID)).rows
+            let rows = SessionScreen(entries: store.entries(sessionID), session: store.session(sessionID), request: store.request(sessionID), repos: store.repos(sessionID), result: store.transcripts[sessionID]?.result).rows
             if let row = TranscriptCursorRows.row(of: id, in: rows) {
+                showTranscript()
                 window.show(id, in: rows)
                 if row != id { FoldStore.shared.set(row, true, scope: sessionID) }
                 try? await Task.sleep(for: .milliseconds(100))
@@ -1477,7 +1553,7 @@ struct SessionDetailView: View {
         let attached = attachments
         guard !text.isEmpty || !attached.isEmpty else { return }
         let typed = draft
-        let screen = SessionScreen(entries: store.entries(sessionID), session: store.session(sessionID), request: store.request(sessionID), repos: store.repos(sessionID), askBar: store.transcripts[sessionID]?.askBar, askDock: store.transcripts[sessionID]?.askDock)
+        let screen = SessionScreen(entries: store.entries(sessionID), session: store.session(sessionID), request: store.request(sessionID), repos: store.repos(sessionID), askBar: store.transcripts[sessionID]?.askBar, askDock: store.transcripts[sessionID]?.askDock, result: store.transcripts[sessionID]?.result)
         var answering: [OpenItem]?
         if answersGoWith(screen), case .open(let card) = screen.dock { answering = card.items }
         sending = true
@@ -1606,6 +1682,11 @@ private struct PaneFocusMark: ViewModifier {
                 }
             }
     }
+}
+
+private struct FoldInput: Equatable {
+    let result: SessionResult?
+    let loads: Int
 }
 
 private struct CursorWatch: ViewModifier {

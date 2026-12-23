@@ -42,6 +42,16 @@ struct TextNodeView: View {
                 .fixedSize(horizontal: false, vertical: (lines ?? 1) > 1)
                 .help(text)
                 .layoutPriority(1)
+        } else if let style = node.string("style"), let font = resultFont(style) {
+            Text(text)
+                .font(font)
+                .lineSpacing(style == "lead" ? theme.spacing.s : theme.spacing.xs)
+                .foregroundStyle(theme.tone(node.string("tone")) ?? resultColor(style))
+                .lineLimit(lines)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .help(lines == nil ? "" : text)
         } else if node.string("style") == "strong" {
             Text(text)
                 .font(theme.strong)
@@ -85,6 +95,24 @@ struct TextNodeView: View {
                 .font(theme.ui)
                 .foregroundStyle(color)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func resultFont(_ style: String) -> Font? {
+        switch style {
+        case "heading": theme.heading
+        case "lead": theme.lead
+        case "secondary": theme.ui
+        case "caption": theme.uiSmall
+        default: nil
+        }
+    }
+
+    private func resultColor(_ style: String) -> Color {
+        switch style {
+        case "secondary": theme.text2
+        case "caption": theme.muted
+        default: theme.foreground
         }
     }
 
@@ -359,11 +387,13 @@ struct IconNodeView: View {
     let node: SDUINode
 
     @Environment(\.theme) private var theme
+    @Environment(\.sduiFlush) private var flush
 
     var body: some View {
         SymbolIcon(name: node.string("name"), size: theme.uiSize + 2)
             .font(theme.ui)
-            .foregroundStyle(theme.tone(node.string("tone")) ?? theme.foreground)
+            .foregroundStyle(theme.tone(node.string("tone")) ?? (flush ? theme.text2 : theme.foreground))
+            .frame(width: flush ? theme.uiSize + theme.spacing.xs : nil)
     }
 }
 
@@ -372,13 +402,23 @@ struct MarkdownNodeView: View {
 
     @Environment(\.decisionDesk) private var desk
     @Environment(\.theme) private var theme
+    @Environment(\.sduiQuote) private var quote
 
     private var ink: Color { desk == nil ? theme.foreground : theme.text2 }
 
     var body: some View {
         let source = node.string("text") ?? ""
+        if quote {
+            MarkdownText(text: source).equatable()
+                .environment(\.theme, theme.quoted())
+        } else {
+            inline(source)
+        }
+    }
+
+    private func inline(_ source: String) -> some View {
         let text = Text(theme.inlineMarkdown(source))
-        Group {
+        return Group {
             if let lines = node.props["lines"]?.numberValue.flatMap({ Int(exactly: $0) }) {
                 ClampedText(text: text, help: source, lines: min(max(lines, 1), 50), color: ink)
             } else {

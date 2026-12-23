@@ -26,6 +26,7 @@ struct ButtonNode: View {
     @Environment(\.sduiForm) private var form
     @Environment(\.sduiInset) private var inset
     @Environment(\.sduiRowHeight) private var panelRows
+    @Environment(\.sduiFlush) private var flush
     @Environment(\.sduiWideButtons) private var wide
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(DecisionDesk.self) private var desk: DecisionDesk?
@@ -69,6 +70,8 @@ struct ButtonNode: View {
         return Button(action: tap) {
             if row {
                 DecisionRow(node: node, marked: desk?.mark == node.id)
+            } else if flush, node.string("variant") == "ghost", node.bool("iconOnly") != true {
+                FlushButtonLabel(label: label, icon: node.string("icon"))
             } else {
                 SDUIButtonLabel(label: label, icon: desk == nil ? node.string("icon") : nil, variant: plain ? "secondary" : node.string("variant"), iconOnly: node.bool("iconOnly") == true && node.string("icon") != nil, loading: loading, fill: node.bool("fill") == true || wide, key: key)
             }
