@@ -97,6 +97,15 @@ func (a *app) startDecider(ctx context.Context, ws string, r Request) error {
 	if r.Kind == requestGate {
 		in.Stat, in.Patch = a.readDiff(ctx, b, c)
 	}
+	if startBase(c, b) != "" {
+		if in.Place, err = a.openBase(ctx, ws, c, b); errors.Is(err, errBaseGone) {
+			a.toUser(ctx, ws, r.Card, r.ID, markNoAnswer+err.Error())
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return err
 	}
@@ -110,8 +119,9 @@ func (a *app) startDecider(ctx context.Context, ws string, r Request) error {
 		Model:     who.Model,
 		Effort:    who.Effort,
 		Prompt:    deciderPrompt(in),
-		Base:      b.Base,
+		Base:      startBase(c, b),
 		Repo:      b.Repo,
+		Worktree:  in.Place.Path,
 		Run:       deciderRunOf(r),
 		Runtime:   who.Runtime,
 	})
@@ -220,6 +230,13 @@ func (a *app) launchAsync(ws, key string, run func(ctx context.Context) error, f
 		}
 		a.poke(ws)
 	}()
+}
+
+func (a *app) forgetFails(key string) {
+	a.pl.mu.Lock()
+	defer a.pl.mu.Unlock()
+	delete(a.pl.failed, key)
+	delete(a.pl.fails, key)
 }
 
 func (a *app) startsDecider(ws string, r Request) bool {
@@ -518,6 +535,7 @@ type deciderInput struct {
 	Stat    DiffStat
 	Patch   string
 	ForUser bool
+	Place   Place
 }
 
 func deciderPrompt(in deciderInput) string {
@@ -561,6 +579,9 @@ func deciderPrompt(in deciderInput) string {
 	}
 	if len(c.Conditions) > 0 {
 		line("Conditions: %s", strings.Join(c.Conditions, ", "))
+	}
+	if in.Place.Branch != "" {
+		line(promptLands, in.Place.Branch)
 	}
 	if in.Who.Instructions != "" {
 		line("")

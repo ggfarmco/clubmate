@@ -631,9 +631,9 @@ func (f *boardFeed) outgoing(ctx context.Context, sh boardShare) (outgoing, erro
 	if f.a.docDirs != nil {
 		folders = append(folders, f.a.docDirs(ctx, f.ws)...)
 	}
-	var branches []string
+	branches := []string{b.Base}
 	for _, c := range f.a.store.cardsOn(f.ws, f.board) {
-		branches = append(branches, c.Branch)
+		branches = append(branches, c.Branch, c.Base)
 	}
 	who := newScrubber(f.a.feeds.home, b.Repo, folders).withBranches(branches)
 	who.stored = f.a.storedSecrets(ctx)

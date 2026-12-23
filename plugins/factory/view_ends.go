@@ -233,7 +233,7 @@ func (a *app) gateFoot(ws string, b Board, s Step, c Card) (string, []sdui.Node)
 
 func (a *app) endLines(ws string, b Board, c Card) (approve string, lines []agentsapi.DecisionLine) {
 	if endsOf(b, c) != endsPR {
-		return "Approve #" + strconv.Itoa(c.Number), []agentsapi.DecisionLine{{Text: "Approving lands the card in " + baseOf(b) + "."}}
+		return "Approve #" + strconv.Itoa(c.Number), []agentsapi.DecisionLine{{Text: approveText(b, c)}}
 	}
 	w := a.boardWords(ws, b)
 	if prIsOpen(c.PR) {

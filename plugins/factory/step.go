@@ -31,6 +31,14 @@ const (
 	sizeOther  = "S"
 	clippedEnd = " …"
 
+	promptLands   = "This card lands in the branch %s."
+	promptMayName = "When the work of this card belongs in another branch, name that branch with factory_card_write {card: %q, base} before you end the step: every later step then works on that code and the card lands there. The branch can't change after the code starts."
+	promptReadsIn = "That branch is open in %s: read the code there. Do not commit there and do not switch its branch."
+	promptChange  = "Its change is in the branch %s, open in %s: read the change there. Do not commit there and do not switch its branch."
+	promptClosed  = "Its change is in the branch %s, which is open in no folder: read the change with git."
+	promptBefore  = "The branch %s is open in %s, with the code before the change. Do not commit there and do not switch its branch."
+	promptDocs    = "Write documents under %s, not in the folder of a branch."
+
 	resultPrompt = "When your work changed the code, also pass the result with factory_step_done: the user reads it at the final gate and on your session's page, so write it in the language of the card's text, for a person who did not follow the work, with no file or function names. changed: what is different now in the whole card (not only in this round) and how it was before, up to 400 characters. check: up to 3 things only the user can check, what works before the landing first; a later one starts with \"after it lands\". notDone: up to 3 things left out or not checked. shots: when the interface changed, image files {after, before?, label?}, cropped to the part that changed. The notes stay for the next agent: don't repeat the result there, the thread gets both."
 )
 
@@ -69,12 +77,16 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 	if err := a.tl.load(ctx, ws, c.ID); err != nil {
 		return err
 	}
+	place, err := a.stepPlace(ctx, ws, c, b, step)
+	if err != nil {
+		return err
+	}
 	pages := a.readPages(ctx, ws, ag.Knowledge)
 	swarm, err := a.swarmPrompt(ctx, ws, b, c, step)
 	if err != nil {
 		return err
 	}
-	prompt := stepPrompt(c, b, step, ag, a.promptNotes(ctx, ws, ag.ID), a.tl.list(ws, c.ID, 0, threadEntries), pages, swarm)
+	prompt := stepPrompt(c, b, step, ag, a.promptNotes(ctx, ws, ag.ID), a.tl.list(ws, c.ID, 0, threadEntries), pages, place, swarm)
 	if c.Draft {
 		prompt = draftPrompt(c, prompt)
 	}
@@ -97,8 +109,9 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 		Model:     ag.Model,
 		Effort:    ag.Effort,
 		Prompt:    prompt,
-		Base:      b.Base,
+		Base:      startBase(c, b),
 		Repo:      b.Repo,
+		Worktree:  place.Path,
 		Under:     a.under(ws, c),
 		Knowledge: pages,
 		Run:       cl.Run,
@@ -115,6 +128,59 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 	}
 	_, err = a.exec.StartStep(ctx, s)
 	return err
+}
+
+func (a *app) stepPlace(ctx context.Context, ws string, c Card, b Board, step Step) (Place, error) {
+	base := startBase(c, b)
+	switch {
+	case base == "":
+		return Place{}, nil
+	case !step.Code:
+		place, err := a.openBase(ctx, ws, c, b)
+		place.Change = a.changeOf(c)
+		return place, err
+	case ownTarget(c, b):
+		return Place{Branch: base}, nil
+	}
+	return Place{}, nil
+}
+
+func (a *app) changeOf(c Card) Change {
+	if c.Branch == "" || c.Landing != nil && c.Landing.Commit != "" {
+		return Change{}
+	}
+	out := Change{Branch: c.Branch}
+	if a.reviewTree == nil {
+		return out
+	}
+	if path, ok := a.reviewTree(c.ID); ok {
+		if _, err := os.Stat(path); err == nil {
+			out.Path = path
+		}
+	}
+	return out
+}
+
+func (p Place) lines() []string {
+	if p.Branch == "" {
+		return nil
+	}
+	out := []string{fmt.Sprintf(promptLands, p.Branch)}
+	if p.Path == "" {
+		return out
+	}
+	switch ch := p.Change; {
+	case ch.Branch == "":
+		out = append(out, fmt.Sprintf(promptReadsIn, p.Path))
+	case ch.Path == "":
+		out = append(out, fmt.Sprintf(promptClosed, ch.Branch), fmt.Sprintf(promptBefore, p.Branch, p.Path))
+	default:
+		out = append(out, fmt.Sprintf(promptChange, ch.Branch, ch.Path), fmt.Sprintf(promptBefore, p.Branch, p.Path))
+	}
+	if p.Path != p.Docs {
+		out = append(out, fmt.Sprintf(promptDocs, p.Docs))
+	}
+	return out
 }
 
 func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args stepDoneArgs) (any, error) {
@@ -283,7 +349,7 @@ func (a *app) putResult(ctx context.Context, run string, words ResultWords) (str
 	return run, nil
 }
 
-func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []Entry, pages []Page, swarm string) string {
+func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []Entry, pages []Page, place Place, swarm string) string {
 	var p strings.Builder
 	line := func(format string, args ...any) {
 		fmt.Fprintf(&p, format, args...)
@@ -307,6 +373,16 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 		if prIsOpen(c.PR) {
 			line("%s of this branch is open: %s. Run git fetch origin, then merge origin/%s first, since reviewers can push to it; then merge %s. Do not push and do not rebase: your commits go to the %s after the user approves again.", prName(*c.PR), c.PR.URL, c.Branch, originRef(c.PR.Base), c.PR.words().Long)
 		}
+	}
+	mayName := mayNameBase(c, b, step)
+	if mayName && place.Branch == "" {
+		line(promptLands, landsIn(c, b))
+	}
+	for _, text := range place.lines() {
+		line("%s", text)
+	}
+	if mayName {
+		line(promptMayName, c.ID)
 	}
 	line("")
 	line("## Next steps you may pick")

@@ -179,6 +179,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | Tab / ⇧Tab | With a step picked: mark its next / previous move; with none picked: pick the first / last step (Workflow page) | factory |
 | ↩ | With a step picked (Workflow page): Change who does it, the team page with the form of the step's role; on the final step Change who decides, the merge settings; with a move marked: pick the step at its other end | factory |
 | M | Merge settings: whether a card lands or opens a pull request, who decides at the final step without you, after how long, and which cards always wait for you (Workflow page, only when the board has a final step); the form opens with the keyboard on the first choice: ↓ ↑ move, ↩ chooses, ⇥ goes to the next control; Esc closes the form, or Add a rule in it | factory |
+| B | Branches: the branch that the cards of the board land in, and how their branches are called (Workflow page); the form opens with the keyboard on Cards land in; Esc closes the form | factory |
 | J / K, ↓ / ↑ | Next / previous person, invitation, role, agent or Assign agent (team page); next / previous choice while the form of a role is open | factory |
 | ↩ | Open what the cursor is on (team page): a person, an invitation or a request to join opens its form, a role opens its form, an agent its profile, Assign agent puts the agent on the role; in the form of a role: check or uncheck the choice | factory |
 | J / K, ↓ / ↑ and ↩ | Next / previous board, and pick it (Move a board to a server, from “Move a board here…”) | factory |
@@ -201,12 +202,12 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | N | Next question of a card page that asks several, after a check list or in Other (a pick in a radio list moves on by itself) | client (`button` `next`) |
 | ↩ | On a card page at a gate: open the gate page to approve | factory |
 | D | Move the card to the step of the done column | factory |
-| E | Edit the card's title and text | factory |
+| E | Edit the card's title and text, and the branch it lands in while its code has not started | factory |
 | S | Move the card to a step, also past a gate | factory |
 | P | Set the card's priority; on the team page, and on the page of a board that has just moved to a team server: Invite a person, the form with a link for one person | factory |
-| W | Mark the card won't do; on the page of a part: leave the part out, after a question (only while no open part builds on it) | factory |
+| W | Mark the card won't do (card page); while an agent works on it, first the form Stop work on #N?, which Esc cancels. When an agent suggests closing the card: Close #N, with the note in the field. On the page of a part: leave the part out, after a question (only while no open part builds on it) | factory |
 | J / K, ↓ / ↑ | Next / previous part (card page, only while the card has open parts or its parts are being put together) | factory |
-| ↩ | Open the part under the cursor, or open and close the finished parts (card page with parts) (card page); while an agent works on it, first the form Stop work on #N?, which Esc cancels. When an agent suggests closing the card: Close #N, with the note in the field | factory |
+| ↩ | Open the part under the cursor, or open and close the finished parts (card page with parts) | factory |
 | B | On a card page: Keep and restart when an agent suggests closing the card (with the note), Bring back on a closed card | factory |
 | O | Open the card's session in Agents | factory |
 | Y | Make the gate that the Analyst skipped apply to the card (`factory.gate-apply`; card page, only while the route has such a gate): the gate opens each time the card next leaves that step | factory |
@@ -215,7 +216,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | Q | Ask or revise the card at the gate: opens the form | factory |
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |
 | V | Open the first document of the card at the gate (gate page, only when the page lists documents) | factory |
-| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); with no form open, try a blocked part again (the page of the part; on a card with parts, the part under the cursor); on a card page that asks you, with no form open, send your answers, or post to the thread while its form has the caret (not while the session beside the card has the keys; a question with one list has no ⌘↩, ⌥N answers it); on the team page it applies the form of a role, makes the invitation link, copies it, or lets the person in whose code matches; on Open a team link: connect or ask to join; on Move to a server: move the board; on Workflow it switches the board on, or applies the merge settings and adds a rule while their form is open, in the New idea form it adds the card as it is | factory |
+| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); with no form open, try a blocked part again (the page of the part; on a card with parts, the part under the cursor); on a card page that asks you, with no form open, send your answers, or post to the thread while its form has the caret (not while the session beside the card has the keys; a question with one list has no ⌘↩, ⌥N answers it); on the team page it applies the form of a role, makes the invitation link, copies it, or lets the person in whose code matches; on Open a team link: connect or ask to join; on Move to a server: move the board; on Workflow it switches the board on, or applies the merge settings or the branches and adds a rule while their form is open; on a card that did not start or land because of its branch, with no form open, press the main button of that block; in the New idea form it adds the card as it is | factory |
 | ⌥↩ | Ask in the thread, in the Ask or revise form of a gate page | factory |
 | G | Take back what a fallback decided for you (`factory.give-back`), on the card's page while its approved merge has not landed yet | factory |
 | ⌥1–⌥9 | On a card page that asks you: one question with one list, answer at once with that option; else pick that option of the open question (the key after the last option opens Other…). A held key does nothing | factory |

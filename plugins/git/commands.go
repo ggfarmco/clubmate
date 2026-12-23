@@ -107,6 +107,7 @@ type worktreeInfo struct {
 	Committed time.Time `json:"committed"`
 	Main      bool      `json:"main"`
 	Current   bool      `json:"current"`
+	SettingUp bool      `json:"settingUp,omitempty"`
 }
 
 type branchInfo struct {
@@ -170,8 +171,8 @@ func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comm
 	return run(ctx, a, c)
 }
 
-func worktreesCommand(ctx context.Context, _ *app, c call) (any, error) {
-	return listWorktrees(ctx, c.h, c.workspaceID)
+func worktreesCommand(ctx context.Context, a *app, c call) (any, error) {
+	return a.listWorktrees(ctx, c.h, c.workspaceID)
 }
 
 func worktreeSwitchCommand(ctx context.Context, _ *app, c call) (any, error) {

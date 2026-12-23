@@ -272,7 +272,7 @@ func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
 		Step:      retroStep,
 		Kind:      retroKind,
 		Size:      retroSize,
-		Base:      b.Base,
+		Base:      startBase(c, b),
 		Repo:      b.Repo,
 		Run:       rec.Run,
 		Runtime:   defaultRuntime,
@@ -293,6 +293,13 @@ func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
 		return err
 	}
 	start.Prompt = retroPrompt(rec, c, owners, a.workedOn(ws, c), notes.Notes, a.tl.list(ws, c.ID, 0, retroEntries), a.retroParts(ws, c))
+	if start.Base != "" {
+		place, err := a.openBase(ctx, ws, c, b)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "factory: the retro of card #%d runs in the main checkout: %v\n", c.Number, err)
+		}
+		start.Worktree = place.Path
+	}
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return err
 	}

@@ -310,7 +310,9 @@ func askNewText(b Board, unknown []string, name namer) string {
 		"Repository: " + cmp.Or(b.Repo, "the first folder of the workspace"),
 		"Base branch: " + cmp.Or(b.Base, "not set: a card starts from the local default branch and lands into "+defaultBase),
 	}
-	changes := changeTexts(boardChanges(blankBoard(), b, name))
+	blank := blankBoard()
+	blank.Base = b.Base
+	changes := changeTexts(boardChanges(blank, b, name))
 	if len(changes) == 0 {
 		changes = []string{"No steps yet"}
 	}

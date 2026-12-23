@@ -1,0 +1,317 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"clubmate/pkg/cmdid"
+	"clubmate/pkg/pluginsdk"
+	"clubmate/pkg/sdui"
+)
+
+const (
+	actionBranch       = "branch"
+	actionChooseBranch = "chooseBranch"
+
+	branchListTimeout = 3 * time.Second
+
+	anotherBranch = "/another"
+	typedSuffix   = "/typed"
+
+	labelLandsIn  = "Lands in"
+	labelAnother  = "Another branch…"
+	textEveryStep = "Every step works on the code of this branch, and the card lands in it."
+	textFixed     = "Fixed: the code of this card already started from "
+)
+
+type branchPick struct {
+	Value  string
+	Typing bool
+	Err    string
+}
+
+type branchField struct {
+	id     string
+	action string
+	board  string
+	empty  string
+	quiet  bool
+	rows   []string
+}
+
+var branchText = strings.NewReplacer("_", `\_`, "`", "\\`", "<", `\<`, "&", `\&`)
+
+func boldBranch(name string) string { return "**" + branchText.Replace(name) + "**" }
+
+func (a *app) warmBranches(ctx context.Context, ws, repo string) {
+	if a.exec == nil || a.ui == nil {
+		return
+	}
+	rctx, cancel := context.WithTimeout(ctx, branchListTimeout)
+	defer cancel()
+	list, err := a.exec.Branches(rctx, ws, repo)
+	if err != nil && !errors.Is(err, errNoRepo) {
+		logUI("list the branches", err)
+		return
+	}
+	a.ui.mu.Lock()
+	defer a.ui.mu.Unlock()
+	a.ui.pages(ws).branches[repo] = list
+}
+
+func (a *app) branchRows(ws string, b Board) ([]string, bool) {
+	var list BranchList
+	read := false
+	if a.ui != nil {
+		a.ui.mu.Lock()
+		list, read = a.ui.pages(ws).branches[b.Repo]
+		a.ui.mu.Unlock()
+	}
+	return branchChoices(b, a.store.cardsAll(ws), list, read)
+}
+
+func (f branchField) node(p branchPick) sdui.Node {
+	var n sdui.Node
+	if p.Typing {
+		n = sdui.TextField(f.id+typedSuffix, p.Value, f.board)
+	} else {
+		options := []sdui.Option{{Value: f.empty, Label: f.board}}
+		names := slices.Clone(f.rows)
+		if p.Value != f.empty {
+			names = append(names, p.Value)
+		}
+		for _, name := range names {
+			if name != f.board && !slices.ContainsFunc(options, func(o sdui.Option) bool { return o.Label == name }) {
+				options = append(options, sdui.Option{Value: name, Label: name})
+			}
+		}
+		n = sdui.Select(f.id, append(options, sdui.Option{Value: anotherBranch, Label: labelAnother}), p.Value)
+		if f.action != "" {
+			n = sdui.WithAction(n, f.action)
+		}
+		if f.quiet && p.Value == f.empty && p.Err == "" {
+			n = sdui.WithPlain(n)
+		}
+	}
+	if p.Err != "" {
+		n = sdui.WithError(n, p.Err)
+	}
+	return n
+}
+
+func (f branchField) focus(p branchPick) string {
+	if p.Typing {
+		return f.id + typedSuffix
+	}
+	return f.id
+}
+
+func (p branchPick) picked(value string) branchPick {
+	if value == anotherBranch {
+		return branchPick{Typing: true}
+	}
+	if value = strings.TrimSpace(value); value != p.Value {
+		p.Value, p.Err = value, ""
+	}
+	return p
+}
+
+func (f branchField) read(p branchPick, fields map[string]string) branchPick {
+	if value, ok := fields[f.focus(p)]; ok {
+		return p.picked(value)
+	}
+	return p
+}
+
+func (p branchPick) refused(err error) (branchPick, bool) {
+	bad, ok := errors.AsType[baseError](err)
+	if ok {
+		p.Err = bad.words()
+	}
+	return p, ok
+}
+
+func (f branchField) row(p branchPick) sdui.Node {
+	rows := []sdui.Node{labeled(labelLandsIn, f.node(p))}
+	switch {
+	case p.Err != "":
+	case p.Typing:
+		rows = append(rows, sdui.MutedText("Empty means "+f.board+", as the board."))
+	case p.Value != f.empty:
+		rows = append(rows, sdui.MutedText(textEveryStep))
+	}
+	return section(rows...)
+}
+
+func (a *app) cardField(ws, id string, b Board) (branchField, bool) {
+	rows, show := a.branchRows(ws, b)
+	return branchField{id: id + "/form/base/" + b.ID, action: actionBranch, board: baseOf(b), quiet: true, rows: rows}, show
+}
+
+func pickOf(c Card, b Board) branchPick {
+	if !ownTarget(c, b) {
+		return branchPick{}
+	}
+	return branchPick{Value: c.Base}
+}
+
+func (a *app) editRows(ws, id string, b Board, c Card, p branchPick) []sdui.Node {
+	switch {
+	case c.Part != nil:
+		return nil
+	case c.Branch != "":
+		return []sdui.Node{section(labeled(labelLandsIn, sdui.Text(landsIn(c, b))), sdui.MutedText(textFixed+landsIn(c, b)+"."))}
+	}
+	f, show := a.cardField(ws, id, b)
+	if !show && p == (branchPick{}) {
+		return nil
+	}
+	return []sdui.Node{f.row(p)}
+}
+
+func (a *app) openEdit(ctx context.Context, ws, id string, c Card, atBranch, mac bool) error {
+	b, ok := a.store.board(ws, c.Board)
+	if !ok {
+		return errBoardNotFound
+	}
+	p := pickOf(c, b)
+	if s := c.Stuck; s != nil && s.Kind == stuckNoBranch && c.Branch == "" && s.Branch == p.Value {
+		p.Err = baseError{Kind: baseNotLocal, Branch: p.Value}.words()
+	}
+	a.setForm(ws, id, pageForm{Kind: formEdit, Branch: p, BranchFirst: atBranch})
+	if !atBranch || !mac {
+		return nil
+	}
+	f, _ := a.cardField(ws, id, b)
+	return a.focusField(ctx, ws, id, f.focus(p))
+}
+
+func (a *app) focusField(ctx context.Context, ws, id, node string) error {
+	return a.focusNode(ctx, ws, id, strings.TrimPrefix(node, id+"/"))
+}
+
+func (a *app) pickBranch(ctx context.Context, ws, id string, f pageForm, field branchField, value string, mac bool) error {
+	f.Branch = f.Branch.picked(value)
+	a.setForm(ws, id, f)
+	if !f.Branch.Typing || !mac {
+		return nil
+	}
+	return a.focusField(ctx, ws, id, field.focus(f.Branch))
+}
+
+func (a *app) refuseBranch(ctx context.Context, ws, id string, f pageForm, field branchField, err error, mac bool) error {
+	p, ok := f.Branch.refused(err)
+	if !ok {
+		return err
+	}
+	f.Branch = p
+	a.setForm(ws, id, f)
+	if !mac {
+		return nil
+	}
+	return a.focusField(ctx, ws, id, field.focus(p))
+}
+
+func (a *app) landsLine(b Board, c Card) (sdui.Node, bool) {
+	if a.watches() || !ownTarget(c, b) || c.State == stateWontDo {
+		return sdui.Node{}, false
+	}
+	if c.Landing != nil && c.Landing.Commit != "" {
+		return sdui.Markdown("Landed in " + boldBranch(landsIn(c, b))), true
+	}
+	return sdui.Markdown("Lands in " + boldBranch(landsIn(c, b)) + ", not " + branchText.Replace(baseOf(b))), true
+}
+
+func (a *app) landNote(b Board, c Card) string {
+	if a.watches() || !ownTarget(c, b) || closed(c.State) {
+		return ""
+	}
+	return "lands in " + midCut(landsIn(c, b), maxTileBranch)
+}
+
+func approveText(b Board, c Card) string {
+	text := "Approving lands the card in " + landsIn(c, b)
+	if ownTarget(c, b) {
+		text += ", not " + baseOf(b)
+	}
+	return text + "."
+}
+
+func (a *app) stuckBranchNode(id string, b Board, c Card, s Stuck, formOpen, mac bool) sdui.Node {
+	step, _ := stepOf(b, c.Step)
+	w := s.words(c)
+	button := func(node, label, action string) sdui.Node {
+		return sdui.WithAction(sdui.Button(id+"/stuck/"+node, label, ""), action)
+	}
+	again := button("again", "Try again", actionTryAgain)
+	choose := button("choose", labelAnother, actionChooseBranch)
+	buttons := []sdui.Node{again, choose}
+	switch {
+	case c.Branch != "":
+		buttons = []sdui.Node{again}
+	case s.Kind == stuckNoBranch && c.Base != "":
+		buttons = []sdui.Node{choose, again}
+	case s.Kind == stuckNoBranch:
+		buttons = []sdui.Node{button("branches", branchesLabel, actionBranchesOpen), again}
+	}
+	for i := range buttons {
+		if i > 0 || formOpen {
+			buttons[i] = sdui.WithVariant(buttons[i], sdui.VariantSecondary)
+			continue
+		}
+		buttons[i] = sdui.WithVariant(buttons[i], sdui.VariantPrimary)
+		if mac {
+			buttons[i] = sdui.WithShortcut(buttons[i], "cmd+return")
+		}
+	}
+	nodes := []sdui.Node{sdui.MutedText(roleTitle(b, step) + keySeparator + w.State), sdui.Markdown(boldBranch(w.Title))}
+	if w.Text != "" {
+		nodes = append(nodes, sdui.Text(w.Text))
+	}
+	return sdui.Card("danger", "exclamationmark.triangle", append(nodes, sdui.WithGap(sdui.HStack(buttons...), buttonGap))...)
+}
+
+func (a *app) saveEdit(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, fields map[string]string, mac bool) error {
+	ws := ev.WorkspaceID
+	b, ok := a.store.board(ws, c.Board)
+	if !ok {
+		return errBoardNotFound
+	}
+	f := a.form(ws, id)
+	field, _ := a.cardField(ws, id, b)
+	was := f.Branch.Typing
+	f.Branch = field.read(f.Branch, fields)
+	if f.Branch.Typing && !was {
+		return a.pickBranch(ctx, ws, id, f, field, anotherBranch, mac)
+	}
+	title, text := fields[id+"/form/title"], fields[id+"/form/text"]
+	args := cardSetArgs{Card: c.ID, Title: &title, Text: &text}
+	if c.Branch == "" && f.Kind == formEdit && f.Branch.Value != pickOf(c, b).Value {
+		args.Base = &f.Branch.Value
+	}
+	if _, err := a.run(ctx, ev, cmdid.FactoryCardSet, args); err != nil {
+		return a.refuseBranch(ctx, ws, id, f, field, err, mac)
+	}
+	a.setForm(ws, id, pageForm{})
+	return nil
+}
+
+func (a *app) showBranches(ctx context.Context, ws, board string, mac bool) (any, error) {
+	b, ok := a.store.board(ws, board)
+	if !ok {
+		return nil, errBoardNotFound
+	}
+	if !mac {
+		a.setForm(ws, branchesFormPage(b.ID), a.openedBranches(ctx, ws, b))
+		return a.show(ctx, ws, branchesFormPage(b.ID), mac)
+	}
+	page := howtoPage(b.ID)
+	a.setForm(ws, page, a.openedBranches(ctx, ws, b))
+	if _, err := a.show(ctx, ws, page, mac); err != nil {
+		return nil, err
+	}
+	return nil, a.focusNode(ctx, ws, page, "form/base")
+}

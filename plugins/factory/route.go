@@ -43,6 +43,7 @@ type cardSetArgs struct {
 	Text     *string `json:"text"`
 	Priority *int    `json:"priority"`
 	WontDo   *bool   `json:"wontDo"`
+	Base     *string `json:"base"`
 }
 
 type moveReply struct {
@@ -224,10 +225,25 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 			return nil, err
 		}
 	}
+	args.Base = trimmed(args.Base)
+	if err := a.checkCardBase(ctx, ws, args.Card, "", args.Base); err != nil {
+		return nil, err
+	}
 	now := a.now()
+	var branchMark string
 	c, err := a.store.mutateCard(ctx, ws, args.Card, func(c *Card) error {
 		if wontDo && c.Part != nil {
 			if err := a.mayLeaveOut(ws, *c); err != nil {
+				return err
+			}
+		}
+		if args.Base != nil {
+			b, ok := a.store.board(ws, c.Board)
+			if !ok {
+				return errBoardNotFound
+			}
+			var err error
+			if branchMark, err = setBase(c, b, *args.Base); err != nil {
 				return err
 			}
 		}
@@ -260,6 +276,11 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	})
 	if err != nil {
 		return nil, err
+	}
+	if branchMark != "" {
+		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: branchMark}}); err != nil {
+			return nil, err
+		}
 	}
 	switch {
 	case wontDo:

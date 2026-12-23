@@ -40,6 +40,8 @@ const (
 	mergeNone mergePart = iota
 	mergeDecides
 	mergeKeeps
+	branchesLand
+	branchesNames
 )
 
 var nameMarks = strings.NewReplacer("·", "-", "→", "-", "“", "'", "”", "'")
@@ -120,7 +122,7 @@ func applyPending(b *Board, next Board) {
 	next = next.clone()
 	b.Columns, b.Steps, b.Moves, b.Roles = next.Columns, next.Steps, next.Moves, next.Roles
 	b.Source, b.Automation, b.OutsideWakeCap = next.Source, next.Automation, next.OutsideWakeCap
-	b.Risk = next.Risk
+	b.Risk, b.Base, b.BranchName = next.Risk, next.Base, next.BranchName
 }
 
 func settle(before Board, b *Board, by Editor) bool {
@@ -428,6 +430,18 @@ func (l *changeLog) settings() {
 		_, will := finalStep(y.Board)
 		l.markMerge(was && will, mergeKeeps)
 	}
+	if x.Base != y.Base {
+		l.set("base", headingLandIn, baseText(x.Board), baseText(y.Board))
+		l.markMerge(true, branchesLand)
+	}
+	if x.BranchName != y.BranchName {
+		l.set("branchName", headingName, branchTemplate(x.Board), branchTemplate(y.Board))
+		l.markMerge(true, branchesNames)
+	}
+}
+
+func baseText(b Board) string {
+	return cmp.Or(b.Base, "not set ("+defaultBase+")")
 }
 
 func (l *changeLog) sources() {

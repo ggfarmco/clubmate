@@ -104,6 +104,7 @@ type Board struct {
 	Template       string            `json:"template"`
 	Repo           string            `json:"repo,omitempty"`
 	Base           string            `json:"base,omitempty"`
+	BranchName     string            `json:"branchName,omitempty"`
 	Columns        []Column          `json:"columns"`
 	Steps          []Step            `json:"steps"`
 	Moves          []Move            `json:"moves"`
@@ -131,8 +132,9 @@ type EndsProposal struct {
 }
 
 type Editor struct {
-	By Address   `json:"by"`
-	At time.Time `json:"at,omitzero"`
+	By   Address   `json:"by"`
+	At   time.Time `json:"at,omitzero"`
+	From string    `json:"from,omitempty"`
 }
 
 type Automation struct {
@@ -206,6 +208,9 @@ type Card struct {
 	BroughtBy    Address        `json:"broughtBy"`
 	From         string         `json:"from,omitempty"`
 	Branch       string         `json:"branch,omitempty"`
+	Base         string         `json:"base,omitempty"`
+	BaseFixed    bool           `json:"baseFixed,omitempty"`
+	Stuck        *Stuck         `json:"stuck,omitempty"`
 	Loops        map[string]int `json:"loops,omitempty"`
 	OutsideWakes int            `json:"outsideWakes,omitempty"`
 	Marks        Marks          `json:"marks"`
@@ -483,6 +488,10 @@ func (c Card) clone() Card {
 		risk := *c.Risk
 		risk.Marks = slices.Clone(risk.Marks)
 		c.Risk = &risk
+	}
+	if c.Stuck != nil {
+		stuck := *c.Stuck
+		c.Stuck = &stuck
 	}
 	if c.Ended != nil {
 		ended := *c.Ended

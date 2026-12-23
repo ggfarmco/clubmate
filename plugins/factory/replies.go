@@ -32,6 +32,7 @@ type boardReply struct {
 	State         string   `json:"state"`
 	Changes       []string `json:"changes"`
 	UnknownAgents []string `json:"unknownAgents,omitempty"`
+	MissingBase   string   `json:"missingBase,omitempty"`
 	Note          string   `json:"note,omitempty"`
 }
 
@@ -125,6 +126,6 @@ func (r importReply) forAgent(short any) any {
 	if !ok {
 		return r
 	}
-	reply.UnknownAgents, reply.Note = lists.NonNil(r.UnknownAgents), cmp.Or(r.Note, reply.Note)
+	reply.UnknownAgents, reply.MissingBase, reply.Note = lists.NonNil(r.UnknownAgents), r.MissingBase, cmp.Or(r.Note, reply.Note)
 	return reply
 }

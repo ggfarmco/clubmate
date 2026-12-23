@@ -40,6 +40,11 @@ type fakeExecutor struct {
 	ChangedHang  map[string]bool
 	ChangedCalls int
 
+	Local, Origin []string
+	BranchesErr   error
+	Bases         []string
+	OpenBaseErr   error
+
 	PRAsks    []string
 	PROpens   []PROpen
 	PRReads   []int
@@ -183,6 +188,22 @@ func (f *fakeExecutor) OpenTimes(_ context.Context, _, session string, _ bool) (
 	defer f.mu.Unlock()
 	f.Opens = append(f.Opens, timesPage+session)
 	return nil, nil
+}
+
+func (f *fakeExecutor) Branches(context.Context, string, string) (BranchList, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return BranchList{Local: append([]string(nil), f.Local...), Origin: append([]string(nil), f.Origin...)}, f.BranchesErr
+}
+
+func (f *fakeExecutor) OpenBase(_ context.Context, _, _, base string) (Place, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Bases = append(f.Bases, base)
+	if f.OpenBaseErr != nil {
+		return Place{}, f.OpenBaseErr
+	}
+	return Place{Branch: base, Path: "/trees/" + base, Docs: "/repo"}, nil
 }
 
 func (f *fakeExecutor) Diff(_ context.Context, card, _ string) (DiffStat, error) {

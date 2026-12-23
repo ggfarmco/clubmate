@@ -269,10 +269,10 @@ func (a *app) decidedNode(ws, id string, b Board, c Card) (sdui.Node, bool) {
 		return sdui.Card("", icon, append(nodes, sdui.HStack(button))...)
 	}
 	if r, ok := a.finalYes(ws, c); ok {
-		return past(r, "checkmark.seal", upperFirst(a.whom())+" can take it back until the card is in "+baseOf(b)+".", takeBackButton(id)), true
+		return past(r, "checkmark.seal", upperFirst(a.whom())+" can take it back until the card "+a.landsWords(b, c, "is", "lands")+".", takeBackButton(id)), true
 	}
 	if r, ok := a.landedForYou(ws, b, c); ok {
-		return past(r, "arrow.triangle.merge", "The card landed in "+baseOf(b)+" at "+whenText(c.Landing.At, a.now())+".", a.revertButton(ws, id, b, c)), true
+		return past(r, "arrow.triangle.merge", "The card "+a.landsWords(b, c, "landed", "landed")+" at "+whenText(c.Landing.At, a.now())+".", a.revertButton(ws, id, b, c)), true
 	}
 	r, ok := a.waitingRequest(ws, c)
 	if !ok || r.Kind != requestGate || c.State != stateWaitsForApproval {
@@ -289,6 +289,13 @@ func (a *app) decidedNode(ws, id string, b Board, c Card) (sdui.Node, bool) {
 		nodes = append(nodes, sdui.Markdown("**The landing stopped.** "+a.stoppedText(ws, b, c, r)))
 	}
 	return sdui.WithGap(sdui.VStack(append(nodes, open())...), answerGap), true
+}
+
+func (a *app) landsWords(b Board, c Card, verb, alone string) string {
+	if a.watches() {
+		return alone
+	}
+	return verb + " in " + landsIn(c, b)
 }
 
 func (a *app) stoppedText(ws string, b Board, c Card, r Request) string {

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -26,6 +27,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -34,6 +36,8 @@ const (
 	sessionLookupTimeout = 3 * time.Second
 	execCallTimeout      = 5 * time.Second
 	worktreeWait         = 2 * time.Minute
+	setupPause           = time.Second
+	lockPause            = 100 * time.Millisecond
 	gitBusyPause         = 500 * time.Millisecond
 	diffTimeout          = 20 * time.Second
 	changedTimeout       = 5 * time.Second
@@ -50,6 +54,7 @@ const (
 
 	execPrefix       = "exec/local/"
 	execLimitPrefix  = "execlimit/"
+	originPrefix     = "origin/"
 	resultKey        = "result/"
 	factoryHome      = "factory"
 	threadBlock      = "[Clubmate factory thread]"
@@ -68,6 +73,7 @@ const (
 	gateReviewing   = "reviewing"
 	landRefusedText = "the session ended its turn without landing"
 	landClosedText  = "the session closed before it landed"
+	wordsFolderGone = "its folder %s is gone; run git worktree prune, then try again"
 	landRefuseGrace = 45 * time.Second
 	replayTimeout   = 30 * time.Second
 	topicGitLanded  = "git.landed"
@@ -85,12 +91,15 @@ const (
 var (
 	errUnknownRun   = errors.New("unknown run")
 	errCardSession  = errors.New("this session works on a card")
-	errNoBase       = errors.New("the base branch has no worktree")
+	errBaseGone     = errors.New("the branch is not on this Mac")
 	errWorktreeGone = errors.New("its worktree is gone")
-	errReadSlow     = errors.New("git did not answer in time")
-	errManyFiles    = errors.New("it changes too many files")
-	errNoQuestion   = errors.New("the session has no such question")
-	errNeedsForm    = errors.New("one text can not answer this question; open its session in Agents and answer there")
+	errNoRepo       = errors.New("this workspace has no git repository")
+
+	errStillSettingUp = errors.New("its folder is still being set up")
+	errReadSlow       = errors.New("git did not answer in time")
+	errManyFiles      = errors.New("it changes too many files")
+	errNoQuestion     = errors.New("the session has no such question")
+	errNeedsForm      = errors.New("one text can not answer this question; open its session in Agents and answer there")
 
 	noSessionText = "unknown agent session"
 )
@@ -613,6 +622,46 @@ func (e *localExecutor) Capacity(runtime string) CapacityState {
 	return CapacityState{Free: until == nil, LimitUntil: until}
 }
 
+func (e *localExecutor) Branches(ctx context.Context, ws, repo string) (BranchList, error) {
+	repo, err := e.repoOf(ctx, ws, repo)
+	if err != nil {
+		return BranchList{}, err
+	}
+	local, remote, err := gitrepo.RecentBranches(ctx, repo)
+	if err != nil {
+		return BranchList{}, fmt.Errorf("list the branches: %w", err)
+	}
+	list := BranchList{Local: local}
+	for _, name := range remote {
+		if short, ok := strings.CutPrefix(name, originPrefix); ok {
+			list.Origin = append(list.Origin, short)
+		}
+	}
+	return list, nil
+}
+
+func (e *localExecutor) repoOf(ctx context.Context, ws, repo string) (string, error) {
+	if repo != "" {
+		return repo, nil
+	}
+	rows, err := e.worktrees(ctx, ws)
+	if err != nil {
+		return "", err
+	}
+	if len(rows) == 0 {
+		return "", errNoRepo
+	}
+	return rows[0].Repo, nil
+}
+
+func (e *localExecutor) worktrees(ctx context.Context, ws string) ([]worktreeRow, error) {
+	var rows []worktreeRow
+	if err := e.callGit(ctx, cmdid.GitWorktrees, ws, struct{}{}, &rows); err != nil {
+		return nil, fmt.Errorf("list worktrees: %w", err)
+	}
+	return rows, nil
+}
+
 func (e *localExecutor) Diff(_ context.Context, card, base string) (DiffStat, error) {
 	e.mu.Lock()
 	e.bases[card] = base
@@ -647,7 +696,7 @@ func (e *localExecutor) Changed(ctx context.Context, card, base string) (string,
 		return "", nil, slowRead(ctx, err)
 	}
 	tip := strings.TrimSpace(string(out))
-	if out, err = e.git(ctx, rec.Worktree, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--end-of-options", cmp.Or(base, rec.Base, defaultBase)+"..."+tip); err != nil {
+	if out, err = e.git(ctx, rec.Worktree, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--end-of-options", sinceBase(cmp.Or(base, rec.Base), tip)); err != nil {
 		return "", nil, slowRead(ctx, err)
 	}
 	if len(out) >= patchBytes {
@@ -1361,11 +1410,46 @@ type worktreeRow struct {
 	Repo   string `json:"repo"`
 	Path   string `json:"path"`
 	Branch string `json:"branch"`
+
+	SettingUp bool `json:"settingUp"`
+}
+
+type goneBase struct{ branch string }
+
+func (g goneBase) Error() string {
+	return fmt.Sprintf(whyNoBranch, g.branch)
+}
+
+func (g goneBase) Unwrap() error {
+	return errBaseGone
+}
+
+type notOpened struct {
+	branch string
+	err    error
+}
+
+func (n notOpened) Error() string {
+	return fmt.Sprintf(whyNotOpened, n.branch, n.err)
+}
+
+func (n notOpened) Unwrap() error {
+	return n.err
+}
+
+type gitRefusal struct{ err error }
+
+func (g gitRefusal) Error() string {
+	return automation.ErrorWords(g.err.Error())
+}
+
+func (g gitRefusal) Unwrap() error {
+	return g.err
 }
 
 func (e *localExecutor) worktreeFor(ctx context.Context, s StepStart) (string, error) {
 	if s.Branch == "" {
-		return "", nil
+		return s.Worktree, nil
 	}
 	lock := e.lock("card:" + s.Card)
 	lock.Lock()
@@ -1373,40 +1457,15 @@ func (e *localExecutor) worktreeFor(ctx context.Context, s StepStart) (string, e
 	if path, ok := e.Worktree(s.Card); ok {
 		return path, nil
 	}
-	var rows []worktreeRow
-	if err := e.call(ctx, cmdid.GitWorktrees, s.Workspace, struct{}{}, &rows); err != nil {
-		return "", fmt.Errorf("list worktrees: %w", err)
+	row, err := e.treeOf(ctx, s.Workspace, s.Repo, s.Branch)
+	if err != nil {
+		return "", err
 	}
-	inRepo := func(branch string) (string, string) {
-		for _, r := range rows {
-			if r.Branch == branch && (s.Repo == "" || r.Repo == s.Repo) {
-				return r.Path, r.Repo
-			}
-		}
-		return "", s.Repo
-	}
-	path, repo := inRepo(s.Branch)
+	path, repo := row.Path, row.Repo
 	if path == "" {
-		var from string
-		if s.Base != "" {
-			from, repo = inRepo(s.Base)
-		}
-		if from == "" && s.Under.Card != "" {
-			top := StepStart{Workspace: s.Workspace, Repo: s.Repo, Card: s.Under.Card, Branch: s.Under.Branch, Base: s.Under.Base, Remote: s.Under.Remote}
-			made, err := e.worktreeFor(ctx, top)
-			if err != nil {
-				return "", fmt.Errorf("the branch of the card: %w", err)
-			}
-			from = made
-		}
-		if from == "" && s.Base != "" && s.Remote == "" {
-			return "", fmt.Errorf("%w: %s", errNoBase, s.Base)
-		}
-		made, err := e.makeWorktree(ctx, s, from)
-		if err != nil {
+		if path, repo, err = e.newWorktree(ctx, s); err != nil {
 			return "", err
 		}
-		path = made
 	}
 	rec := cardRecord{Workspace: s.Workspace, Repo: repo, Branch: s.Branch, Worktree: path, Base: s.Base}
 	if s.Remote != "" {
@@ -1421,14 +1480,33 @@ func (e *localExecutor) worktreeFor(ctx context.Context, s StepStart) (string, e
 	return path, nil
 }
 
-func (e *localExecutor) makeWorktree(ctx context.Context, s StepStart, from string) (string, error) {
-	args := map[string]any{"branch": s.Branch, "switch": false}
-	if s.Repo != "" {
-		args["repo"] = s.Repo
+func (e *localExecutor) newWorktree(ctx context.Context, s StepStart) (string, string, error) {
+	repo, err := e.repoOf(ctx, s.Workspace, s.Repo)
+	if err != nil {
+		return "", "", err
 	}
-	if from != "" {
-		args["from"] = from
-	} else {
+	args := map[string]any{"repo": repo, "branch": s.Branch, "switch": false}
+	switch {
+	case s.Under.Card != "":
+		if args["from"], err = e.treeAbove(ctx, s); err != nil {
+			return "", "", fmt.Errorf("the branch of the card: %w", err)
+		}
+	case s.Remote != "":
+		row, err := e.treeOf(ctx, s.Workspace, repo, cmp.Or(s.Base, s.Remote))
+		if err != nil {
+			return "", "", err
+		}
+		if args["from"] = row.Path; row.Path == "" {
+			delete(args, "from")
+			args["base"] = "local"
+		}
+	case s.Base != "":
+		place, err := e.OpenBase(ctx, s.Workspace, repo, s.Base)
+		if err != nil {
+			return "", "", err
+		}
+		args["from"] = place.Path
+	default:
 		args["base"] = "local"
 	}
 	if s.Remote != "" {
@@ -1436,9 +1514,92 @@ func (e *localExecutor) makeWorktree(ctx context.Context, s StepStart, from stri
 	}
 	path, err := e.changeWorktree(ctx, cmdid.GitWorktreeNew, s.Workspace, args)
 	if err != nil {
-		return "", fmt.Errorf("make the worktree: %w", err)
+		return "", "", fmt.Errorf("make the worktree: %w", err)
 	}
-	return path, nil
+	return path, repo, nil
+}
+
+func (e *localExecutor) treeAbove(ctx context.Context, s StepStart) (string, error) {
+	row, err := e.treeOf(ctx, s.Workspace, s.Repo, s.Under.Branch)
+	if err != nil || row.Path != "" {
+		return row.Path, err
+	}
+	return e.worktreeFor(ctx, StepStart{Workspace: s.Workspace, Repo: s.Repo, Card: s.Under.Card, Branch: s.Under.Branch, Base: s.Under.Base, Remote: s.Under.Remote})
+}
+
+func (e *localExecutor) OpenBase(ctx context.Context, ws, repo, base string) (Place, error) {
+	repo, err := e.repoOf(ctx, ws, repo)
+	if err != nil {
+		return Place{}, notOpened{branch: base, err: err}
+	}
+	unlock, err := e.lockWithin(ctx, "base:"+ws+"\x00"+repo+"\x00"+base)
+	if err != nil {
+		return Place{}, notOpened{branch: base, err: err}
+	}
+	defer unlock()
+	row, err := e.treeOf(ctx, ws, repo, base)
+	if err != nil {
+		return Place{}, notOpened{branch: base, err: err}
+	}
+	place := Place{Branch: base, Path: row.Path, Docs: repo}
+	if place.Path != "" {
+		return place, nil
+	}
+	local, _, err := gitrepo.RecentBranches(ctx, repo)
+	if err != nil {
+		return Place{}, notOpened{branch: base, err: err}
+	}
+	if !slices.Contains(local, base) {
+		return Place{}, goneBase{branch: base}
+	}
+	args := map[string]any{"repo": repo, "branch": base, "switch": false, "base": gitapi.BaseNone}
+	if place.Path, err = e.changeWorktree(ctx, cmdid.GitWorktreeNew, ws, args); err != nil {
+		return Place{}, notOpened{branch: base, err: err}
+	}
+	return place, nil
+}
+
+func (e *localExecutor) treeOf(ctx context.Context, ws, repo, branch string) (worktreeRow, error) {
+	ctx, cancel := context.WithTimeout(ctx, worktreeWait)
+	defer cancel()
+	for {
+		rows, err := e.worktrees(ctx, ws)
+		if err != nil {
+			return worktreeRow{}, err
+		}
+		i := slices.IndexFunc(rows, func(r worktreeRow) bool { return r.Branch == branch && (repo == "" || r.Repo == repo) })
+		switch {
+		case i < 0:
+			return worktreeRow{}, nil
+		case !rows[i].SettingUp:
+			if _, err := os.Stat(rows[i].Path); errors.Is(err, fs.ErrNotExist) {
+				return worktreeRow{}, fmt.Errorf(wordsFolderGone, rows[i].Path)
+			}
+			return rows[i], nil
+		}
+		if err := sleepIn(ctx, setupPause); err != nil {
+			return worktreeRow{}, errStillSettingUp
+		}
+	}
+}
+
+func (e *localExecutor) lockWithin(ctx context.Context, key string) (func(), error) {
+	lock := e.lock(key)
+	for !lock.TryLock() {
+		if err := sleepIn(ctx, lockPause); err != nil {
+			return nil, errStillSettingUp
+		}
+	}
+	return lock.Unlock, nil
+}
+
+func sleepIn(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+		return nil
+	}
 }
 
 func (e *localExecutor) changeWorktree(ctx context.Context, id, ws string, args any) (string, error) {
@@ -1448,7 +1609,7 @@ func (e *localExecutor) changeWorktree(ctx context.Context, id, ws string, args 
 		var op struct {
 			ID string `json:"id"`
 		}
-		err := e.call(ctx, id, ws, args, &op)
+		err := e.callGit(ctx, id, ws, args, &op)
 		if err == nil {
 			return e.awaitOp(ctx, ws, op.ID)
 		}
@@ -1471,14 +1632,14 @@ func (e *localExecutor) awaitOp(ctx context.Context, ws, id string) (string, err
 			Path  string `json:"path"`
 			Kind  string `json:"kind"`
 		}
-		if err := e.call(ctx, cmdid.GitWorktreeOpStatus, ws, map[string]string{"id": id}, &st); err != nil {
+		if err := e.callGit(ctx, cmdid.GitWorktreeOpStatus, ws, map[string]string{"id": id}, &st); err != nil {
 			return "", err
 		}
 		switch {
 		case st.Done && st.Kind == gitapi.GitOffline:
 			return "", fmt.Errorf("%w: %s", errBaseOffline, st.Error)
 		case st.Done && st.Error != "":
-			return "", errors.New(st.Error)
+			return "", gitRefusal{errors.New(st.Error)}
 		case st.Done:
 			return st.Path, nil
 		}
@@ -1493,7 +1654,7 @@ func (e *localExecutor) RemoveWorktree(ctx context.Context, card string) error {
 		return nil
 	}
 	var rows []worktreeRow
-	if err := e.call(ctx, cmdid.GitWorktrees, rec.Workspace, struct{}{}, &rows); err != nil {
+	if err := e.callGit(ctx, cmdid.GitWorktrees, rec.Workspace, struct{}{}, &rows); err != nil {
 		return fmt.Errorf("list worktrees: %w", err)
 	}
 	if !slices.ContainsFunc(rows, func(r worktreeRow) bool { return r.Path == rec.Worktree && r.Branch == rec.Branch }) {
@@ -1550,9 +1711,9 @@ func (e *localExecutor) Measure(ctx context.Context, card, commit string) (Measu
 			return Measure{}, err
 		}
 		m.Tip = strings.TrimSpace(string(tip))
-		span = []string{cmp.Or(rec.Base, defaultBase) + "..." + m.Tip}
+		span = []string{sinceBase(rec.Base, m.Tip)}
 	}
-	raw, err := e.git(ctx, rec.Worktree, append([]string{"diff", "--numstat", "-z", "--no-renames"}, span...)...)
+	raw, err := e.git(ctx, rec.Worktree, append([]string{"diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--end-of-options"}, span...)...)
 	if err != nil {
 		return Measure{}, err
 	}
@@ -1693,13 +1854,14 @@ func (e *localExecutor) diffOnce(card string) {
 	if stat.Tip == cached.Tip && stat.Tip != "" && stat.base == cached.base {
 		return
 	}
-	numstat, err := e.git(ctx, rec.Worktree, "diff", "--numstat", base+"...HEAD")
+	span := sinceBase(base, "HEAD")
+	numstat, err := e.git(ctx, rec.Worktree, "diff", "--numstat", "--no-ext-diff", "--end-of-options", span)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "factory: diff of card %s: %v\n", card, err)
 		return
 	}
 	stat.Files, stat.Added, stat.Removed = parseNumstat(string(numstat))
-	patch, err := e.git(ctx, rec.Worktree, "diff", base+"...HEAD")
+	patch, err := e.git(ctx, rec.Worktree, "diff", "--no-ext-diff", "--end-of-options", span)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "factory: patch of card %s: %v\n", card, err)
 		return
@@ -1710,6 +1872,13 @@ func (e *localExecutor) diffOnce(card string) {
 	e.mu.Unlock()
 	e.emit(ExecEvent{Kind: execDiff, Workspace: rec.Workspace, Card: card})
 	e.renewResults(card)
+}
+
+func sinceBase(base, tip string) string {
+	if name, ok := strings.CutPrefix(base, originPrefix); ok {
+		return "refs/remotes/" + originPrefix + name + "..." + tip
+	}
+	return "refs/heads/" + cmp.Or(base, defaultBase) + "..." + tip
 }
 
 func (e *localExecutor) sessionTitle(ctx context.Context, ws, session string) string {
@@ -1728,6 +1897,13 @@ func (e *localExecutor) sessionTitle(ctx context.Context, ws, session string) st
 
 func (e *localExecutor) call(ctx context.Context, id, ws string, args, out any) error {
 	return e.callWithin(ctx, execCallTimeout, id, ws, args, out)
+}
+
+func (e *localExecutor) callGit(ctx context.Context, id, ws string, args, out any) error {
+	if err := e.call(ctx, id, ws, args, out); err != nil {
+		return gitRefusal{err}
+	}
+	return nil
 }
 
 func (e *localExecutor) callWithin(ctx context.Context, d time.Duration, id, ws string, args, out any) error {

@@ -51,6 +51,9 @@ func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 	if c.Where != "" && c.Where != whereLocal {
 		in.Mac = c.Where
 	}
+	if s, ok := stuckOf(c); ok {
+		in.Why = s.words(c).State
+	}
 	cl, claimed := a.store.claim(ws, c.ID)
 	in.Parts = a.partsWords(ws, b, c)
 	if claimed && c.State == stateWorking {
@@ -157,7 +160,7 @@ func questionKeyLine(q Request) string {
 func gateHeading(b Board, c Card) string {
 	s, _ := stepOf(b, c.Step)
 	if isFinal(s) {
-		return "Merge into " + baseOf(b) + "?"
+		return "Merge into " + landsIn(c, b) + "?"
 	}
 	return "Approve " + cmp.Or(s.Title, s.ID) + "?"
 }

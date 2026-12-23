@@ -121,10 +121,10 @@ func (d mergeDraft) ready(m mergeAt) bool {
 	return !d.Changed && (d.Suggested || !d.next(m).equal(d.Base.clean()))
 }
 
-func (a *app) mergeBlock(ws, id string, b Board, open, mac bool) (sdui.Node, bool) {
+func (a *app) mergeRow(ws string, b Board, open bool) (stripRow, bool) {
 	m, ok := a.mergeAtOf(b)
 	if !ok {
-		return sdui.Node{}, false
+		return stripRow{}, false
 	}
 	line, more := a.mergeSentence(ws, b, m)
 	if b.Pending != nil {
@@ -134,17 +134,7 @@ func (a *app) mergeBlock(ws, id string, b Board, open, mac bool) (sdui.Node, boo
 	if more != "" {
 		words = append(words, sdui.MutedText(more))
 	}
-	button := func(icon string) sdui.Node {
-		return sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/merge", mergeLabel, icon), actionMergeOpen), sdui.VariantSecondary)
-	}
-	if !mac {
-		return sdui.VStack(sdui.WithInset(sdui.WithGap(sdui.VStack(append(words, sdui.HStack(button(mergeIcon)))...), buttonGap), sdui.InsetPage), sdui.Divider()), true
-	}
-	row := []sdui.Node{sdui.Icon(mergeIcon), sdui.VStack(words...), sdui.Spacer()}
-	if !open {
-		row = append(row, sdui.WithHint(button(""), "m"))
-	}
-	return sdui.VStack(sdui.WithInset(sdui.WithGap(sdui.HStack(row...), 2*formGap), sdui.InsetFoot), sdui.Divider()), true
+	return stripRow{node: formMerge, icon: mergeIcon, label: mergeLabel, action: actionMergeOpen, key: "m", words: words, open: open}, true
 }
 
 func (a *app) mergeSentence(ws string, b Board, m mergeAt) (line, more string) {

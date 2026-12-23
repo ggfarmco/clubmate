@@ -65,7 +65,7 @@ func (a *app) gateDecision(ctx context.Context, ws string, b Board, c Card, r Re
 		d.Next = cmp.Or(n.Title, next)
 	}
 	if s.Gate != nil && s.Gate.Final && !r.GivenBack {
-		d.Into, d.End = baseOf(b), a.decisionEnd(ws, b, c)
+		d.Into, d.End = landsIn(c, b), a.decisionEnd(ws, b, c)
 	}
 	for _, back := range backSteps(b, r.Step) {
 		d.BackSteps = append(d.BackSteps, agentsapi.DecisionStep(back))

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
@@ -31,7 +32,7 @@ var (
 	errUserOnlyOff     = errors.New("only the user can switch a board off")
 	errBoardOff        = errors.New("this board is off already")
 	errPluginBoard     = errors.New("only the user and agent sessions write a board")
-	errNothingToWrite  = errors.New("invalid_params: give steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap, risk or ends")
+	errNothingToWrite  = errors.New("invalid_params: give steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap, risk, base, branchName or ends")
 	errNoPending       = errors.New("this board is live and has no pending change")
 
 	idPattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`)
@@ -64,10 +65,13 @@ type boardWriteArgs struct {
 	PerDay         *int         `json:"perDay"`
 	OutsideWakeCap *int         `json:"outsideWakeCap"`
 	Risk           *[]RiskRule  `json:"risk"`
+	Base           *string      `json:"base"`
+	BranchName     *string      `json:"branchName"`
 	Ends           *string      `json:"ends"`
 	Edit           *int         `json:"edit"`
 
 	literalRoles bool
+	fromFile     bool
 	by           poster
 }
 
@@ -134,6 +138,20 @@ func boardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 
 func (a *app) writeBoard(ctx context.Context, cmd pluginsdk.CommandRun, args boardWriteArgs, steps []Step, draftOnly bool) (before, after Board, err error) {
 	ws, by := cmd.WorkspaceID, a.editorOf(cmd)
+	if args.Base = trimmed(args.Base); args.Base != nil {
+		b, ok := a.store.board(ws, args.Board)
+		if !ok {
+			return Board{}, Board{}, errBoardNotFound
+		}
+		if err := a.checkBase(ctx, ws, b.Repo, *args.Base, b.Ends == endsPR); err != nil {
+			return Board{}, Board{}, err
+		}
+	}
+	if args.fromFile {
+		by.From = proposedByFile
+	} else if _, _, ok := a.writerOf(ctx, cmd); ok {
+		by.From = proposedByWriter
+	}
 	after, err = a.store.mutateBoard(ctx, ws, args.Board, by, func(b *Board) error {
 		before = b.clone()
 		if err := checkEdit(*b, cmd, args.Edit); err != nil {
@@ -238,6 +256,17 @@ func boardOnCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 }
 
 func (a *app) switchOn(ctx context.Context, ws, board string, by Editor, edit *int, onAsk string) (Board, []Impact, error) {
+	if b, ok := a.store.board(ws, board); ok {
+		base, moves := b.Base, b.Version == 0
+		if b.Pending != nil && b.Pending.Base != b.Base {
+			base, moves = b.Pending.Base, true
+		}
+		if moves {
+			if err := a.checkBase(ctx, ws, b.Repo, base, b.Ends == endsPR); err != nil {
+				return Board{}, nil, err
+			}
+		}
+	}
 	var changes []Impact
 	b, asked, err := a.store.mutateBoardCards(ctx, ws, board, by, func(b *Board, cards []Card) ([]Card, error) {
 		if onAsk != "" && b.OnAsk == onAsk {
@@ -264,9 +293,13 @@ func (a *app) switchOn(ctx context.Context, ws, board string, by Editor, edit *i
 		b.Version++
 		var asked []Card
 		for _, c := range cards {
+			freed := unstick(&c, *b)
 			if slices.ContainsFunc(changes, func(i Impact) bool { return i.Card == c.ID && i.Kind == impactStepRemoved }) {
 				c.State = stateAsksYou
 				c.Ask = askBoardChanged
+				freed = true
+			}
+			if freed {
 				asked = append(asked, c)
 			}
 		}
@@ -342,6 +375,9 @@ func impact(old, next Board, cards []Card) []Impact {
 
 func (a *app) trialItems(ctx context.Context, ws string, b Board) []TrialItem {
 	items := routeTrial(b, func(r Role) bool { return a.roleFilled(ws, r) })
+	if err := a.checkBase(ctx, ws, b.Repo, b.Base, b.Ends == endsPR); err != nil {
+		items = append(items, TrialItem{Problem: baseProblem(b.Base, err)})
+	}
 	return append(items, a.runtimeTrial(ctx, ws, b)...)
 }
 
@@ -386,6 +422,12 @@ func checkBoard(b Board) error {
 	}
 	if b.Automation.PerDay < 1 || b.Automation.PerDay > maxPerDay {
 		return fmt.Errorf("invalid_params: automation perDay must be from 1 to %d", maxPerDay)
+	}
+	if b.Base != "" && !gitrepo.ValidBranchName(b.Base) {
+		return baseError{Kind: baseBadName}
+	}
+	if err := checkTemplate(branchTemplate(b)); err != nil {
+		return err
 	}
 	return errors.Join(checkColumns(b.Columns), checkRoles(b.Roles), checkSteps(b), checkMoves(b), checkSources(b.Source), checkRisk(b.Risk))
 }
@@ -539,7 +581,8 @@ func checkDraftCards(next Board, cards []Card) error {
 
 func (args boardWriteArgs) empty() bool {
 	return args.Steps == nil && args.Moves == nil && args.Roles == nil && args.Columns == nil &&
-		args.Sources == nil && args.AutomationOn == nil && args.PerDay == nil && args.OutsideWakeCap == nil && args.Risk == nil && args.Ends == nil
+		args.Sources == nil && args.AutomationOn == nil && args.PerDay == nil && args.OutsideWakeCap == nil && args.Risk == nil &&
+		args.Base == nil && args.BranchName == nil && args.Ends == nil
 }
 
 func (args boardWriteArgs) onlyEnds() bool {
@@ -619,6 +662,12 @@ func (args boardWriteArgs) apply(b *Board, steps []Step) {
 	}
 	if args.Risk != nil {
 		b.Risk = cleanRisk(*args.Risk)
+	}
+	if args.Base != nil {
+		b.Base = strings.TrimSpace(*args.Base)
+	}
+	if args.BranchName != nil {
+		b.BranchName = cleanTemplate(*args.BranchName)
 	}
 }
 

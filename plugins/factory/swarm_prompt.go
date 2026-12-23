@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -178,7 +177,7 @@ The parts are in %s, each reviewed alone. You put the card together there, in on
 - look at the seams: a stub nobody filled, one thing built twice, a name two parts use in different ways;
 - merge %s into the branch and run all tests, for they never ran with all parts together;
 - check the card against its "Accept when".
-`, c.Branch, cmp.Or(b.Base, defaultBase))
+`, c.Branch, landsIn(c, b))
 	return p.String(), nil
 }
 

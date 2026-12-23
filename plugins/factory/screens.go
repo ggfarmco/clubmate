@@ -98,6 +98,7 @@ type pagesUI struct {
 	draws  map[string]*pageDraw
 
 	runtimes []RuntimeInfo
+	branches map[string]BranchList
 	unfolded map[string]bool
 	answered []answeredNeed
 }
@@ -140,7 +141,10 @@ type pageForm struct {
 	Busy  string
 	Ask   int64
 
-	Merge mergeDraft
+	Merge       mergeDraft
+	Branch      branchPick
+	BranchFirst bool
+	Branches    branchesDraft
 }
 
 func newScreenUI() *screenUI {
@@ -150,7 +154,7 @@ func newScreenUI() *screenUI {
 func (u *screenUI) pages(ws string) *pagesUI {
 	p := u.ws[ws]
 	if p == nil {
-		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]string{}, ends: map[string]gateSeen{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, unfolded: map[string]bool{}}
+		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]string{}, ends: map[string]gateSeen{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, unfolded: map[string]bool{}, branches: map[string]BranchList{}}
 		u.ws[ws] = p
 	}
 	return p
@@ -784,7 +788,7 @@ func (a *app) pageClosed(_ context.Context, r pluginsdk.ScreenRequest) {
 	delete(p.phone, id)
 	kind, ref := pageOf(id)
 	switch {
-	case kind == pageLink:
+	case kind == pageLink || kind == pageIdea:
 		delete(p.forms, id)
 	case (kind == kindTeam || kind == kindHowto) && strings.Contains(ref, "?"):
 		if base, _ := pageQuery(ref); id != mergeFormPage(base) || p.forms[rulePage(base)].Kind == "" {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -51,7 +52,7 @@ const (
 var (
 	errOldPage = errors.New("this page is old: open Workflow again and switch the board on there")
 
-	howtoKeys    = []string{"t", "c", "m", "shift+e", "shift+b", "shift+t", "shift+w", "shift+j", "esc", "cmd+n"}
+	howtoKeys    = []string{"t", "c", "m", "b", "shift+e", "shift+b", "shift+t", "shift+w", "shift+j", "esc", "cmd+n"}
 	changeIcons  = map[string]string{changeAdd: "plus", changeDrop: "minus", changeSet: "pencil"}
 	slugReplacer = regexp.MustCompile(`[^a-z0-9]+`)
 )
@@ -110,6 +111,8 @@ func howtoKeyLine(b Board, form string) string {
 		return mergeKeyLine
 	case formRule:
 		return ruleKeyLine
+	case formBranches:
+		return branchesKeyLine
 	}
 	parts := []string{stepKeys}
 	if checkable(b) {
@@ -119,7 +122,7 @@ func howtoKeyLine(b Board, form string) string {
 	if _, ok := finalStep(b); ok {
 		parts = append(parts, "M merge settings")
 	}
-	parts = append(parts, "⇧E export")
+	parts = append(parts, "B branches", "⇧E export")
 	if switchable(b) {
 		parts = append(parts, "⌘↩ switch it on")
 	}
@@ -139,10 +142,10 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	if b.Pending != nil {
 		rules = *b.Pending
 	}
-	f := a.mergeFormOf(ws, id, ref, b, mac)
-	open := merging(f)
+	f := a.branchesFormOf(ref, a.mergeFormOf(ws, id, ref, b, mac), b, mac)
+	open := merging(f) || f.Kind == formBranches
 	if open && !mac {
-		return pageKeys(id, []string{"esc"}, howtoKeyLine(b, f.Kind), a.mergeForm(ws, id, b, f, mac))
+		return pageKeys(id, []string{"esc"}, howtoKeyLine(b, f.Kind), a.settingsForm(ws, id, b, f, mac))
 	}
 	meta := "draft · not switched on"
 	switch {
@@ -231,7 +234,7 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 		header.Props["pick"] = pickLine(id, !a.watches())
 	}
 	head := []sdui.Node{header, boardViews(b, id)}
-	if block, ok := a.mergeBlock(ws, id, b, open, mac); ok {
+	if block, ok := a.settingsBlock(ws, id, b, f, mac); ok {
 		if mac {
 			head = append(head, block)
 		} else {
@@ -246,11 +249,32 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	shown := route.node
 	switch {
 	case open:
-		shown = sdui.WithAside(sdui.Split("horizontal", shown, a.mergeForm(ws, id, b, f, mac)))
+		shown = sdui.WithAside(sdui.Split("horizontal", shown, a.settingsForm(ws, id, b, f, mac)))
 	case beside:
 		shown = sdui.WithAside(sdui.Split("horizontal", shown, sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(above...), 12), sdui.InsetPage))))
 	}
 	return pageKeys(id, howtoKeys, hints, sdui.VStack(append(head, shown, foot)...))
+}
+
+func (a *app) settingsForm(ws, id string, b Board, f pageForm, mac bool) sdui.Node {
+	if f.Kind == formBranches {
+		return a.branchesForm(ws, id, b, f, mac)
+	}
+	return a.mergeForm(ws, id, b, f, mac)
+}
+
+func (a *app) settingsBlock(ws, id string, b Board, f pageForm, mac bool) (sdui.Node, bool) {
+	var rows []stripRow
+	if row, ok := a.mergeRow(ws, b, merging(f)); ok {
+		rows = append(rows, row)
+	}
+	if !a.watches() {
+		rows = append(rows, a.branchesRow(b, f.Kind == formBranches))
+	}
+	if len(rows) == 0 {
+		return sdui.Node{}, false
+	}
+	return settingsStrip(id, rows, mac), true
 }
 
 func wakeCapLine(b Board) string {
@@ -363,14 +387,20 @@ func foldStepMoves(old, next Board, changes []boardChange) []boardChange {
 
 func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 	next := *b.Pending
-	merge, shown := a.mergeChange(ws, b)
+	merge, inMerge := a.mergeChange(ws, b)
+	shown := maps.Clone(inMerge)
+	if shown == nil {
+		shown = map[mergePart]bool{}
+	}
 	var changes []ruleRow
-	onlyMerge := true
+	branches, seen := a.branchesChange(ws, b)
+	maps.Copy(shown, seen)
+	onlyShown := true
 	for i, c := range foldStepMoves(b, next, boardChanges(b, next, a.namesOf(ws))) {
 		if shown[c.merge] {
 			continue
 		}
-		onlyMerge = false
+		onlyShown = false
 		changes = append(changes, changeRow(next, c, i))
 	}
 	items := make([]sdui.Item, 0, len(changes))
@@ -379,8 +409,11 @@ func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 		items = append(items, r.item)
 	}
 	nodes := []sdui.Node{sdui.Markdown(a.voice(textWaitsOn, "**This change waits until %s switches it on**"))}
-	nodes = append(nodes, merge...)
-	if onlyMerge {
+	if line := a.proposedLine(ws, b.PendingBy); line != "" {
+		nodes = append(nodes, sdui.MutedText(line))
+	}
+	nodes = append(append(nodes, merge...), branches...)
+	if onlyShown {
 		return sdui.Card("warning", "", append(nodes, last...)...)
 	}
 	nodes = append(nodes, sdui.List(b.ID+"/changes", items, ""))
@@ -456,6 +489,9 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 	fields := fieldsValue(ev.Value)
 	action := ev.Action
 	if b, ok := a.store.board(ws, base); ok {
+		if out, handled, err := a.branchesAct(ctx, ev, id, ref, b, mac); handled {
+			return out, err
+		}
 		if out, handled, err := a.mergeAct(ctx, ev, id, ref, b, mac); handled {
 			return out, err
 		}
@@ -476,6 +512,11 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 		case "m":
 			if b, ok := a.store.board(ws, base); ok && !merging(a.form(ws, id)) {
 				return a.openMerge(ctx, ws, id, b, mac)
+			}
+			return nil, nil
+		case "b":
+			if b, ok := a.store.board(ws, base); ok && a.form(ws, id).Kind != formBranches {
+				return a.openBranches(ctx, ws, id, b, mac)
 			}
 			return nil, nil
 		case "shift+e":

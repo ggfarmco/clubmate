@@ -85,12 +85,12 @@ func prBase(b Board, c Card) string {
 	if prIsOpen(c.PR) && c.PR.Base != "" {
 		return c.PR.Base
 	}
-	return baseOf(b)
+	return landsIn(c, b)
 }
 
 func diffBase(b Board, c Card) string {
 	if endsOf(b, c) != endsPR {
-		return baseOf(b)
+		return landsIn(c, b)
 	}
 	return remoteOrigin + "/" + prBase(b, c)
 }

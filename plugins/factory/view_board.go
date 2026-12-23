@@ -397,7 +397,7 @@ func roleTitle(b Board, s Step) string {
 
 func (a *app) boardCard(ws string, b Board, c Card, grouped bool) sdui.BoardCard {
 	words := a.stateWords(ws, b, c)
-	phrase, marks, where, source := a.liveLine(ws, c), a.cardMarks(c), cardPlace(c), a.cardSource(ws, c)
+	phrase, marks, lands, where, source := a.liveLine(ws, c), a.cardMarks(c), a.landNote(b, c), cardPlace(c), a.cardSource(ws, c)
 	bc := sdui.BoardCard{
 		ID:       c.ID,
 		Number:   c.Number,
@@ -407,9 +407,9 @@ func (a *app) boardCard(ws string, b Board, c Card, grouped bool) sdui.BoardCard
 		Who:      words.Who,
 		Doing:    words.Doing,
 		Activity: pageActivity(a.cardTarget(ws, c.ID)),
-		Help:     tileHelp(c.Title, words.line(), phrase, stepLine(b, c), strings.Join(marks, keySeparator), where, source),
+		Help:     tileHelp(c.Title, words.line(), phrase, stepLine(b, c), strings.Join(marks, keySeparator), lands, where, source),
 	}
-	bc.Marks, bc.Note, bc.Live = tileExtra(words.Reason, phrase, marks, where, source)
+	bc.Marks, bc.Note, bc.Live = tileExtra(words.Reason, phrase, marks, lands, where, source)
 	if words.Who != "" {
 		bc.Dots, bc.Place = tilePlace(b, c)
 	}

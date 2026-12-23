@@ -261,7 +261,7 @@ func (a *app) notOpenNode(ws, id string, b Board, c Card) sdui.Node {
 	retry := sdui.WithAction(sdui.Button(id+"/pr/retry", tryAgainLabel(len(same)+1), "arrow.clockwise"), actionPRRetry)
 	switch {
 	case fail != nil && fail.Kind == failOtherHost:
-		nodes = append(nodes, sdui.MutedText("Clubmate opens pull requests only on GitHub and GitLab. To land the card in "+baseOf(b)+" instead, change the merge settings and approve it again."))
+		nodes = append(nodes, sdui.MutedText("Clubmate opens pull requests only on GitHub and GitLab. To land the card in "+landsIn(c, b)+" instead, change the merge settings and approve it again."))
 		row = append(row, sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/pr/merge", mergeLabel, mergeIcon), actionPRMerge), sdui.VariantPrimary), retry)
 	case fail != nil && mustAct(fail.Kind):
 		text := "You approved it, and that still counts."
@@ -294,8 +294,8 @@ func (a *app) endedPRNode(b Board, c Card) sdui.Node {
 	switch p.State {
 	case prMerged:
 		text := name + " merged into " + p.Base
-		if p.Base != baseOf(b) {
-			text += ", not " + baseOf(b)
+		if p.Base != landsIn(c, b) {
+			text += ", not " + landsIn(c, b)
 		}
 		nodes = append(nodes, a.prHead(text, joinWords(short(p.Commit), whenText(p.EndedAt, a.now()))))
 	case prOpen:

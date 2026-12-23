@@ -2,6 +2,8 @@ package gitapi
 
 import "time"
 
+const BaseNone = "none"
+
 type WorktreeState struct {
 	Path     string   `json:"path"`
 	Dirty    int      `json:"dirty"`

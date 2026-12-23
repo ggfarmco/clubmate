@@ -30,12 +30,18 @@ const (
 	askYourStep = "the %s step is yours: do it, then move the card"
 
 	waitsForSignIn = "waits for a sign-in to %s"
-	waitsForBase   = "waits for the network: a new card starts from the newest code on origin"
+
+	waitsForBranches = "Clubmate could not read the branches of the repository"
+
+	waitsForBase = "waits for the network: a new card starts from the newest code on origin"
 )
 
 const everyTurnTalks = -1
 
-var errNoChange = errors.New("no change")
+var (
+	errNoChange  = errors.New("no change")
+	errBaseMoved = errors.New("the branch that the card lands in changed")
+)
 
 type claim struct {
 	Card    string    `json:"card"`
@@ -237,12 +243,19 @@ func (a *app) take(ctx context.Context, ws string, b Board, c Card, rts *runtime
 		case decideLimit:
 			return a.holdForLimit(ctx, ws, c.ID, d.Step.ID, d.Route.Runtime, d.Route.Until)
 		case decideBlock:
-			return a.blockQueued(ctx, ws, c.ID, d.Step.ID, d.Agent.address(), d.Why)
+			return a.blockQueued(ctx, ws, c.ID, d.Step.ID, d.Agent.address(), d.Why, nil)
 		case decideClaim:
 		default:
 			return nil
 		}
-		cl, ok, err := a.claimCard(ctx, ws, b, c.ID, d.Step, d.Agent.address(), d.Route)
+		from, ok, err := a.branchStart(ctx, ws, b, c, d)
+		if err != nil || !ok {
+			return err
+		}
+		cl, ok, err := a.claimCard(ctx, ws, b, c.ID, d.Step, d.Agent.address(), d.Route, from)
+		if errors.Is(err, errBaseMoved) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -365,7 +378,7 @@ func (a *app) setWaits(ctx context.Context, ws string, c Card, text string) erro
 	return err
 }
 
-func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, step Step, addr Address, r route) (claim, bool, error) {
+func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, step Step, addr Address, r route, from branchFrom) (claim, bool, error) {
 	if a.still(ctx, ws, b.ID) != nil {
 		return claim{}, false, nil
 	}
@@ -392,7 +405,14 @@ func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, 
 			cl.Run, cl.Reuse = past.Run, true
 		}
 		if step.Code && c.Branch == "" {
-			c.Branch = branchName(*c)
+			now, ok := a.store.board(ws, c.Board)
+			if !ok {
+				return errBoardNotFound
+			}
+			if !from.read || startBase(*c, now) != from.base {
+				return errBaseMoved
+			}
+			takeBranch(c, now, branchName(now, *c, from.taken))
 		}
 		c.State, c.Ask, c.Why, c.LimitBack, c.Waits = stateWorking, "", "", nil, ""
 		if q, ok := openQuestion(a.store.requestsOf(ws, c.ID), cl.Run); ok && cl.Reuse {
@@ -413,6 +433,36 @@ func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, 
 		return claim{}, false, err
 	}
 	return cl, true, nil
+}
+
+type branchFrom struct {
+	read  bool
+	base  string
+	taken []string
+}
+
+func (a *app) branchStart(ctx context.Context, ws string, b Board, c Card, d decision) (branchFrom, bool, error) {
+	if !d.Step.Code || c.Branch != "" {
+		return branchFrom{}, true, nil
+	}
+	return a.readBranches(ctx, ws, b, c, d.Step.ID, d.Agent.address())
+}
+
+func (a *app) readBranches(ctx context.Context, ws string, b Board, c Card, step string, by Address) (branchFrom, bool, error) {
+	list, err := a.branches(ctx, ws, b.Repo)
+	if errors.Is(err, errNoRepo) {
+		return branchFrom{}, false, a.blockQueued(ctx, ws, c.ID, step, by, whyNoStart+errNoRepo.Error(), nil)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "factory: branches for card #%s: %v\n", cardNo(c), err)
+		return branchFrom{}, false, a.setWaits(ctx, ws, c, waitsForBranches)
+	}
+	base := startBase(c, b)
+	if c.Branch == "" && base != "" && endsOf(b, c) != endsPR && !slices.Contains(list.Local, base) {
+		why := whyNoStart + fmt.Sprintf(whyNoBranch, base)
+		return branchFrom{}, false, a.blockQueued(ctx, ws, c.ID, step, by, why, &Stuck{Kind: stuckNoBranch, Branch: base, Why: why})
+	}
+	return branchFrom{read: true, base: base, taken: list.Local}, true, nil
 }
 
 func (a *app) launch(ws string, cl claim) {
@@ -498,9 +548,27 @@ func (a *app) afterStart(ws string, cl claim, err error) {
 		cl.Fails++
 		fails = cl.Fails
 	})
-	if fails >= maxStartFails {
-		a.block(ctx, ws, cl.Card, cl.Run, whyNoStart+err.Error())
+	if errors.Is(err, errBaseGone) || fails >= maxStartFails {
+		a.blockStart(ctx, ws, cl, err)
 	}
+}
+
+func (a *app) blockStart(ctx context.Context, ws string, cl claim, cause error) {
+	why := whyNoStart + cause.Error()
+	if errors.Is(cause, errBaseGone) || opensNot(cause) {
+		_, err := a.store.mutateCard(ctx, ws, cl.Card, func(c *Card) error {
+			b, ok := a.store.board(ws, c.Board)
+			if cur, held := a.store.claim(ws, c.ID); !ok || !held || cur.Run != cl.Run {
+				return errNoChange
+			}
+			c.stick(stuckKind(cause), landsIn(*c, b), why)
+			return nil
+		})
+		if err != nil && !errors.Is(err, errNoChange) {
+			fmt.Fprintf(os.Stderr, "factory: note why card %s stands: %v\n", cl.Card, err)
+		}
+	}
+	a.block(ctx, ws, cl.Card, cl.Run, why)
 }
 
 func (a *app) waitForBase(ctx context.Context, ws string, cl claim) {
@@ -1020,26 +1088,6 @@ func queued(cards []Card) []Card {
 		return cmp.Or(cmp.Compare(y.Priority, x.Priority), x.Since.Compare(y.Since), cmp.Compare(x.Number, y.Number))
 	})
 	return out
-}
-
-func branchName(c Card) string {
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(c.Title) {
-		switch {
-		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
-			b.WriteRune(r)
-			dash = false
-		case !dash && b.Len() > 0:
-			b.WriteByte('-')
-			dash = true
-		}
-		if b.Len() >= 40 {
-			break
-		}
-	}
-	slug := cmp.Or(strings.Trim(b.String(), "-"), "card")
-	return "factory/" + cardNo(c) + "-" + slug
 }
 
 func agentAddress(id string) Address {

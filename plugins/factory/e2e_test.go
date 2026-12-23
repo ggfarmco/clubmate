@@ -368,6 +368,7 @@ func newPRFlow(t *testing.T, host string) *prFlow {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "bare"), []byte(f.bare), 0o600))
 	runGitIn(t, f.repo, "remote", "add", "origin", "git@"+host+":acme/shop.git")
 	runGitIn(t, f.repo, "push", "-q", f.bare, "main:main", "main:develop")
+	runGitIn(t, f.repo, "fetch", "-q", f.bare, "refs/heads/*:refs/remotes/origin/*")
 	runGitIn(t, f.repo, "clone", "-q", "-b", "develop", f.bare, f.team)
 	require.NoError(t, os.MkdirAll(filepath.Join(f.team, ".clubmate"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(f.team, ".clubmate", "land-test.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o755))

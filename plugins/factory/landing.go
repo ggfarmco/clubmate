@@ -17,6 +17,7 @@ import (
 const (
 	defaultBase     = "main"
 	revertSuffix    = "~revert"
+	landKey         = "land/"
 	maxLandRefusals = 2
 	shortCommit     = 9
 
@@ -77,6 +78,11 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 		by = access.Account
 	}
 	commit := c.Landing.Commit
+	if !undoable(c) {
+		if err := a.openTarget(ctx, ws, c, b, openBaseTimeout); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
 		if err := checkRevertable(*cur); err != nil {
 			return err
@@ -86,12 +92,12 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	}); err != nil {
 		return nil, err
 	}
-	into := baseOf(b)
+	into := landsIn(c, b)
 	text, remote := revertPrompt(c, commit, into), ""
 	if undoable(c) {
 		text, remote = undoPrompt(c), c.PR.Base
 	}
-	run, err := a.startCodeRun(ctx, ws, c, b, codeStart{Key: c.ID + revertSuffix, Branch: revertBranch(c, commit), Remote: remote, Prompt: func(ag Agent) string {
+	run, err := a.startCodeRun(ctx, ws, c, b, codeStart{Key: c.ID + revertSuffix, Branch: revertBranch(b, c, commit), Remote: remote, Prompt: func(ag Agent) string {
 		return sections(text, a.landerMemory(ctx, ws, ag), fmt.Sprintf(threadPointer, c.ID))
 	}})
 	if err != nil {
@@ -158,12 +164,78 @@ func (a *app) landPass(ctx context.Context, ws string) error {
 			a.askLater(ws, c)
 			continue
 		}
+		if b, ok := a.store.board(ws, c.Board); ok && c.Part == nil && startBase(c, b) != "" {
+			a.landInBase(ws, c)
+			continue
+		}
 		if err := a.requestLanding(ctx, reads, ws, c); err != nil {
 			errs = append(errs, fmt.Errorf("land card #%s: %w", cardNo(c), err))
 		}
 	}
 	a.postAway(ctx, ws)
 	return errors.Join(errs...)
+}
+
+func (a *app) landInBase(ws string, c Card) {
+	key := landKey + c.ID
+	a.launchAsync(ws, key, func(ctx context.Context) error {
+		ctx, ok := a.loopAction(ctx, ws, c.Board)
+		if !ok {
+			return nil
+		}
+		cur, ok := a.store.card(ws, c.ID)
+		if !ok || !landsNext(cur) {
+			return nil
+		}
+		b, ok := a.store.board(ws, cur.Board)
+		if !ok {
+			return errBoardNotFound
+		}
+		if err := a.openTarget(ctx, ws, cur, b, startTimeout); err != nil {
+			return err
+		}
+		reads, cancel := context.WithTimeout(ctx, a.riskLimit())
+		defer cancel()
+		return a.requestLanding(ctx, reads, ws, cur)
+	}, func(err error, tries int) {
+		if errors.Is(err, errBaseGone) || tries >= maxStartFails && opensNot(err) {
+			a.blockLanding(ws, c.ID, err)
+			a.forgetFails(key)
+		}
+	})
+}
+
+func (a *app) openTarget(ctx context.Context, ws string, c Card, b Board, limit time.Duration) error {
+	base := startBase(c, b)
+	if base == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	_, err := a.exec.OpenBase(ctx, ws, b.Repo, base)
+	return err
+}
+
+func (a *app) blockLanding(ws, card string, cause error) {
+	ctx, cancel := context.WithTimeout(withAction(context.WithoutCancel(a.pl.bg)), writeTimeout)
+	defer cancel()
+	var by Address
+	c, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
+		b, ok := a.store.board(ws, c.Board)
+		if !ok || !landsNext(*c) {
+			return errNoChange
+		}
+		by = a.landBy(ws, *c, b)
+		c.State, c.Why = stateBlocked, whyNotLanded+cause.Error()
+		c.stick(stuckKind(cause), landsIn(*c, b), c.Why)
+		return nil
+	})
+	if err == nil {
+		_, err = a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: by, Step: c.Step, Text: c.Why}})
+	}
+	if err != nil && !errors.Is(err, errNoChange) {
+		fmt.Fprintf(os.Stderr, "factory: block the landing of card %s: %v\n", card, err)
+	}
 }
 
 func (a *app) requestLanding(ctx, reads context.Context, ws string, c Card) error {
@@ -185,7 +257,7 @@ func (a *app) requestLanding(ctx, reads context.Context, ws string, c Card) erro
 	if c.Landing.asksPR() {
 		return nil
 	}
-	into := baseOf(b)
+	into := landsIn(c, b)
 	run, err := a.landRun(ctx, ws, c, b, into)
 	if err != nil {
 		return err
@@ -276,7 +348,7 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, s co
 			Effort:    ag.Effort,
 			Prompt:    s.Prompt(ag),
 			Branch:    s.Branch,
-			Base:      b.Base,
+			Base:      startBase(c, b),
 			Remote:    s.Remote,
 			Repo:      b.Repo,
 			Under:     a.under(ws, c),
@@ -584,10 +656,6 @@ func developerStep(b Board) (Step, bool) {
 	return Step{}, false
 }
 
-func baseOf(b Board) string {
-	return cmp.Or(b.Base, defaultBase)
-}
-
 func isFinal(s Step) bool {
 	return s.Gate != nil && s.Gate.Final
 }
@@ -659,11 +727,4 @@ func undoPrompt(c Card) string {
 	line("4. Write the title and the text by the repo's template and rules, then call factory_pr_open {card: %q, title, body}. Clubmate pushes the branch and opens the %s. Do not run git push, gh pr create or glab mr create, do not call git_land, and never merge it.", c.ID, w.Long)
 	line("5. Do what the answer says, then end your turn.")
 	return p.String()
-}
-
-func revertBranch(c Card, commit string) string {
-	if commit == "" {
-		return fmt.Sprintf("factory/revert-%d-pr-%d", c.Number, c.PR.Number)
-	}
-	return fmt.Sprintf("factory/revert-%d-%s", c.Number, short(commit))
 }

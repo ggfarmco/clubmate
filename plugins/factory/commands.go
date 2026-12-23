@@ -75,6 +75,9 @@ func boardNewCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	}
 	b.Repo = strings.TrimSpace(args.Repo)
 	b.Base = strings.TrimSpace(args.Base)
+	if err := a.checkBase(ctx, cmd.WorkspaceID, b.Repo, b.Base, true); err != nil {
+		return nil, err
+	}
 	b, asked, err := a.createBoard(ctx, cmd, b, nil)
 	if err != nil || asked != nil {
 		return asked, err

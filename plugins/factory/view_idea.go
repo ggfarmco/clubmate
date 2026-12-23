@@ -14,9 +14,10 @@ import (
 )
 
 const (
-	actionTalk   = "talk"
-	actionAdd    = "add"
-	actionCancel = "cancel"
+	actionTalk      = "talk"
+	actionAdd       = "add"
+	actionCancel    = "cancel"
+	actionIdeaBoard = "ideaBoard"
 )
 
 const (
@@ -35,6 +36,11 @@ func (a *app) ideaView(ws, id string) sdui.Node {
 	if len(boards) == 0 {
 		return sdui.VStack(header, sdui.Empty("Make a board first: New board… (talk it through)"))
 	}
+	f := a.form(ws, id)
+	b, err := a.ideaBoard(ws, f.Board)
+	if err != nil {
+		b, f = boards[0], pageForm{}
+	}
 	children := []sdui.Node{
 		sdui.MutedText("Write the idea in your own words. The Analyst can talk it through with you first."),
 		sdui.WithLines(sdui.TextField(id+"/form/text", "", "What is the idea?"), 6),
@@ -44,8 +50,10 @@ func (a *app) ideaView(ws, id string) sdui.Node {
 		for _, b := range boards {
 			options = append(options, sdui.Option{Value: b.ID, Label: b.Title})
 		}
-		def, _ := a.ideaBoard(ws, "")
-		children = append(children, sdui.Select(id+"/form/board", options, def.ID))
+		children = append(children, sdui.WithAction(sdui.Select(id+"/form/board", options, b.ID), actionIdeaBoard))
+	}
+	if field, show := a.cardField(ws, id, b); show || f.Branch != (branchPick{}) {
+		children = append(children, field.row(f.Branch))
 	}
 	talk := sdui.WithForm(sdui.WithAction(sdui.Button(id+"/form/talk", "Talk it through with the Analyst", "bubble.left"), actionTalk))
 	add := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/add", "Add as a card as it is", ""), actionAdd), sdui.VariantPrimary), "cmd+return"))
@@ -67,15 +75,51 @@ func (a *app) ideaAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac 
 		}
 		action = actionCancel
 	}
+	f := a.form(ws, id)
+	f.Kind = pageIdea
 	switch action {
 	case actionCancel:
+		a.setForm(ws, id, pageForm{})
 		return a.show(ctx, ws, pageNeeds, mac)
-	case actionTalk, actionAdd:
-		fields := fieldsValue(ev.Value)
-		out, err := a.run(ctx, ev, cmdid.FactoryIdea, ideaArgs{Text: fields[id+"/form/text"], Board: fields[id+"/form/board"], Talk: action == actionTalk})
+	case actionIdeaBoard:
+		board, err := stringValue(ev.Value)
 		if err != nil {
 			return nil, err
 		}
+		a.setForm(ws, id, pageForm{Kind: pageIdea, Board: board})
+		return nil, nil
+	case actionBranch:
+		value, err := choiceValue(ev.Value)
+		if err != nil {
+			return nil, err
+		}
+		b, err := a.ideaBoard(ws, f.Board)
+		if err != nil {
+			return nil, err
+		}
+		field, _ := a.cardField(ws, id, b)
+		return nil, a.pickBranch(ctx, ws, id, f, field, value, mac)
+	case actionTalk, actionAdd:
+		fields := fieldsValue(ev.Value)
+		b, err := a.ideaBoard(ws, cmp.Or(fields[id+"/form/board"], f.Board))
+		if err != nil {
+			return nil, err
+		}
+		if f.Board != "" && f.Board != b.ID {
+			f.Branch = branchPick{}
+		}
+		f.Board = b.ID
+		field, _ := a.cardField(ws, id, b)
+		was := f.Branch.Typing
+		f.Branch = field.read(f.Branch, fields)
+		if f.Branch.Typing && !was {
+			return nil, a.pickBranch(ctx, ws, id, f, field, anotherBranch, mac)
+		}
+		out, err := a.run(ctx, ev, cmdid.FactoryIdea, ideaArgs{Text: fields[id+"/form/text"], Board: b.ID, Talk: action == actionTalk, Base: f.Branch.Value})
+		if err != nil {
+			return nil, a.refuseBranch(ctx, ws, id, f, field, err, mac)
+		}
+		a.setForm(ws, id, pageForm{})
 		c, ok := out.(Card)
 		if !ok {
 			return nil, nil

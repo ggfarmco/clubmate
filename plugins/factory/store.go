@@ -97,6 +97,10 @@ func (s *store) board(ws, id string) (Board, bool) {
 	if st == nil {
 		return Board{}, false
 	}
+	return st.board(id)
+}
+
+func (st *workspaceState) board(id string) (Board, bool) {
 	b, ok := st.boards[id]
 	if live, parent, derived := strings.Cut(id, partMark); derived {
 		c, found := st.cards[parent]
@@ -365,6 +369,9 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 		}
 		st.seq = max(st.seq, c.Number)
 	}
+	if err := s.fixBases(ctx, ws, st); err != nil {
+		return nil, err
+	}
 	reqKeys, err := s.h.StorageList(ctx, reqKey(ws, ""))
 	if err != nil {
 		return nil, fmt.Errorf("list requests: %w", err)
@@ -400,6 +407,21 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 	}
 	st.seq = max(st.seq, seq)
 	return st, nil
+}
+
+func (s *store) fixBases(ctx context.Context, ws string, st *workspaceState) error {
+	for id, c := range st.cards {
+		b, ok := st.board(c.Board)
+		if c.Branch == "" || c.BaseFixed || !ok {
+			continue
+		}
+		takeBranch(&c, b, c.Branch)
+		if err := s.h.StorageSet(ctx, cardKey(ws, id), storedCard{Card: c, Log: st.logs[id]}); err != nil {
+			return fmt.Errorf("fix the branch that card #%s lands in: %w", cardNo(c), err)
+		}
+		st.cards[id] = c
+	}
+	return nil
 }
 
 func (s *store) lock(ws string) func() {

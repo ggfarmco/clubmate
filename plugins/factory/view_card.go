@@ -109,6 +109,16 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 	base, q := pageQuery(ref)
 	switch kind {
 	case kindCard:
+		if c, ok := a.store.card(ws, base); ok && a.form(ws, id).Kind == formEdit {
+			if b, ok := a.store.board(ws, c.Board); ok {
+				a.warmBranches(ctx, ws, b.Repo)
+			}
+		}
+	case pageIdea:
+		if b, err := a.ideaBoard(ws, a.form(ws, id).Board); err == nil {
+			a.warmBranches(ctx, ws, b.Repo)
+		}
+		return
 	case kindGate:
 		_, _, _, picked, _ := a.gateOf(ws, ref)
 		base = cmp.Or(q.Get("card"), picked.ID)
@@ -126,6 +136,9 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 	case kindHowto:
 		if q.Get(queryForm) != "" || a.form(ws, id).Kind == formMerge {
 			a.warmRuntimes(ctx, ws)
+		}
+		if b, ok := a.store.board(ws, base); ok && (q.Get(queryForm) == formBranches || a.form(ws, id).Kind == formBranches) {
+			a.warmBranches(ctx, ws, b.Repo)
 		}
 		return
 	default:
@@ -166,8 +179,13 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	suggested = suggested && c.State == stateAsksYou
 	line := firstLine(a.lineOf(ws, b, c))
 	body := []sdui.Node{withPhrase(lineNode(id, line, mac), a.liveLine(ws, c), mac)}
+	if n, ok := a.landsLine(b, c); ok {
+		body = append(body, n)
+	}
+	stuck, isStuck := stuckOf(c)
 	keys, hints := cardKeysOf(c, suggested), cardHintsOf(c, suggested)
 	parent, isPart := a.parentOf(ws, c)
+
 	if isPart {
 		keys, hints = a.partPageKeys(ws, parent, c), partKeyHints
 	}
@@ -180,6 +198,8 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		body = append(body, a.closedNode(ws, b, c, id+"/bringBack"))
 	case c.State == stateAsksYou:
 		body = append(body, a.questionNode(ws, id, c, mac, f.Kind == ""))
+	case isStuck && !isPart:
+		body = append(body, a.stuckBranchNode(id, b, c, stuck, f.Kind != "", mac))
 	}
 	if f.Kind != "" {
 		body = append(body, a.cardForm(ws, id, b, c, f))
@@ -580,17 +600,21 @@ func (a *app) cardForm(ws, id string, b Board, c Card, f pageForm) sdui.Node {
 			rows = append(rows, warn)
 		}
 		return sdui.Form(id+"/form", append(rows, why, sdui.WithGap(sdui.HStack(move, cancel), buttonGap))...)
+	case formStop:
+		stop := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/stop", "Stop and close", ""), actionStopClose), sdui.VariantPrimary)
+		return sdui.Form(id+"/form", sdui.StrongText("Stop work on #"+cardNo(c)+"?"), sdui.WithGap(sdui.HStack(sdui.WithVariant(cancel, sdui.VariantGhost), stop), buttonGap))
 	case formLeaveOut:
 		parent, _ := a.parentOf(ws, c)
 		return leaveForm(id, parent, c)
-	case formStop:
-		stop := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/stop", "Stop and close", ""), actionStopClose), sdui.VariantPrimary)
-		return sdui.Form(id+"/form", sdui.StrongText("Stop work on #"+strconv.Itoa(c.Number)+"?"), sdui.WithGap(sdui.HStack(sdui.WithVariant(cancel, sdui.VariantGhost), stop), buttonGap))
 	case formEdit:
 		title := sdui.TextField(id+"/form/title", c.Title, "Title")
 		text := sdui.WithLines(sdui.TextField(id+"/form/text", c.Text, "Text"), 6)
 		save := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/save", "Save", ""), actionSave), sdui.VariantPrimary), "cmd+return"))
-		return sdui.Form(id+"/form", title, text, sdui.WithGap(sdui.HStack(save, cancel), buttonGap))
+		rows := append([]sdui.Node{title, text}, a.editRows(ws, id, b, c, f.Branch)...)
+		if f.BranchFirst {
+			rows = append(a.editRows(ws, id, b, c, f.Branch), title, text)
+		}
+		return sdui.Form(id+"/form", append(rows, sdui.WithGap(sdui.HStack(save, cancel), buttonGap))...)
 	case formPriority:
 		items := []sdui.Item{{ID: "0", Label: "No priority"}, {ID: "1", Label: "Low"}, {ID: "2", Label: "Normal"}, {ID: "3", Label: "High"}}
 		list := sdui.WithAction(sdui.List(id+"/form/priority", items, "").WithFocus(strconv.Itoa(c.Priority)), actionPriority)
@@ -693,9 +717,19 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	case actionMoveOpen:
 		a.setForm(ws, id, pageForm{Kind: formMove})
 		return nil, nil
-	case actionEditOpen:
-		a.setForm(ws, id, pageForm{Kind: formEdit})
-		return nil, nil
+	case actionEditOpen, actionChooseBranch:
+		return nil, a.openEdit(ctx, ws, id, c, ev.Action == actionChooseBranch, mac)
+	case actionBranch:
+		value, err := choiceValue(ev.Value)
+		f := a.form(ws, id)
+		b, ok := a.store.board(ws, c.Board)
+		if err != nil || !ok || f.Kind != formEdit {
+			return nil, err
+		}
+		field, _ := a.cardField(ws, id, b)
+		return nil, a.pickBranch(ctx, ws, id, f, field, value, mac)
+	case actionBranchesOpen:
+		return a.showBranches(ctx, ws, c.Board, mac)
 	case actionCloseForm:
 		a.setForm(ws, id, pageForm{})
 		return nil, nil
@@ -712,9 +746,7 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		_, err := a.run(ctx, ev, cmdid.FactoryMove, moveArgs{Card: c.ID, Step: step, Why: fields[id+"/form/why"]})
 		return nil, a.closeAfter(ws, id, err)
 	case actionSave:
-		title, text := fields[id+"/form/title"], fields[id+"/form/text"]
-		_, err := a.run(ctx, ev, cmdid.FactoryCardSet, cardSetArgs{Card: c.ID, Title: &title, Text: &text})
-		return nil, a.closeAfter(ws, id, err)
+		return nil, a.saveEdit(ctx, ev, id, c, fields, mac)
 	case actionPriority:
 		value, err := stringValue(ev.Value)
 		if err != nil {
@@ -832,7 +864,7 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 	case "s":
 		a.setForm(ws, id, pageForm{Kind: formMove})
 	case "e":
-		a.setForm(ws, id, pageForm{Kind: formEdit})
+		return nil, a.openEdit(ctx, ws, id, c, false, mac)
 	case "p":
 		a.setForm(ws, id, pageForm{Kind: formPriority})
 	case "r":

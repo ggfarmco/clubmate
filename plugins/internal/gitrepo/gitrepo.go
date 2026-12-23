@@ -313,7 +313,7 @@ func Remotes(ctx context.Context, repo string) ([]string, error) {
 }
 
 func ValidBranchName(name string) bool {
-	if name == "" || name == "@" || strings.HasPrefix(name, "-") || strings.HasSuffix(name, ".") || strings.ContainsAny(name, " ~^:?*[\\\x7f") {
+	if name == "" || name == "@" || name == "HEAD" || strings.HasPrefix(name, "-") || strings.HasSuffix(name, ".") || strings.ContainsAny(name, " ~^:?*[\\\x7f") {
 		return false
 	}
 	for _, bad := range []string{"..", "@{"} {

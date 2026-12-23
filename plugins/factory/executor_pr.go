@@ -31,7 +31,6 @@ const (
 
 var (
 	errBaseOffline = errors.New("no connection to the remote")
-	errNoRepo      = errors.New("the workspace has no git folder")
 )
 
 type PRPlace struct {

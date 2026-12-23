@@ -70,6 +70,14 @@ func (noExecutor) OpenSession(context.Context, string, bool) (any, error) { retu
 func (noExecutor) OpenTimes(context.Context, string, string, bool) (any, error) {
 	return nil, errWatchOnly
 }
+func (noExecutor) Branches(context.Context, string, string) (BranchList, error) {
+	return BranchList{}, errWatchOnly
+}
+
+func (noExecutor) OpenBase(context.Context, string, string, string) (Place, error) {
+	return Place{}, errWatchOnly
+}
+
 func (noExecutor) Measure(context.Context, string, string) (Measure, error) {
 	return Measure{}, errWatchOnly
 }

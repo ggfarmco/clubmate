@@ -46,6 +46,7 @@ type ideaArgs struct {
 	Text  string `json:"text"`
 	Board string `json:"board"`
 	Talk  bool   `json:"talk"`
+	Base  string `json:"base"`
 }
 
 type cardWriteArgs struct {
@@ -56,6 +57,12 @@ type cardWriteArgs struct {
 	Conditions  *[]string `json:"conditions"`
 	Board       string    `json:"board"`
 	Attachments *[]string `json:"attachments"`
+	Base        *string   `json:"base"`
+}
+
+type cardWriteReply struct {
+	Card
+	LandsIn *landsInReply `json:"landsIn,omitempty"`
 }
 
 type boardTalkArgs struct {
@@ -110,10 +117,15 @@ func ideaCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args ide
 	if len(b.Steps) == 0 {
 		return nil, errNoSteps
 	}
+	base := strings.TrimSpace(args.Base)
+	if err := a.checkBase(ctx, ws, b.Repo, base, b.Ends == endsPR); err != nil {
+		return nil, err
+	}
 	c := Card{
 		Board:        b.ID,
 		Title:        clip(strings.TrimSpace(strings.SplitN(text, "\n", 2)[0]), maxTitle),
 		Text:         text,
+		Base:         base,
 		Step:         b.Steps[0].ID,
 		State:        stateQueued,
 		Requester:    userLocal,
@@ -189,9 +201,27 @@ func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 			return nil, err
 		}
 	}
+	args.Base = trimmed(args.Base)
+	if err := a.checkCardBase(ctx, ws, c.ID, to.ID, args.Base); err != nil {
+		return nil, err
+	}
+	var branchMark string
+	var by Address
 	c, err = a.store.mutateCard(ctx, ws, args.Card, func(c *Card) error {
 		if !a.analystRun(ws, *c, run) {
 			return errNotAnalyst
+		}
+		if args.Base != nil {
+			b, ok := a.store.board(ws, cmp.Or(to.ID, c.Board))
+			if !ok {
+				return errBoardNotFound
+			}
+			var err error
+			if branchMark, err = setBase(c, b, *args.Base); err != nil {
+				return err
+			}
+			cl, _ := a.store.claim(ws, c.ID)
+			by = cl.Agent
 		}
 		if args.Title != nil {
 			c.Title = title
@@ -221,7 +251,18 @@ func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if err != nil {
 		return nil, err
 	}
-	return a.withColumn(ws, c), nil
+	if branchMark != "" {
+		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: by, Step: c.Step, Text: branchMark, Run: run}}); err != nil {
+			return nil, err
+		}
+	}
+	reply := cardWriteReply{Card: a.withColumn(ws, c)}
+	if args.Base != nil {
+		b, _ := a.store.board(ws, c.Board)
+		at := a.openLandsIn(ctx, ws, c, b)
+		reply.LandsIn = &at
+	}
+	return reply, nil
 }
 
 func boardTalkCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args boardTalkArgs) (any, error) {
@@ -537,7 +578,8 @@ func writerGuide() string {
 	return fmt.Sprintf(`## Board commands
 - factory_rules {topic}: how a board works: steps with and without code, base and branch, gates, the landing, back moves, how a card ends. Read it with no topic before you propose steps; do not guess.
 - factory_board {board}: the board and its edit number.
-- factory_board_write {board, edit, steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap}: each list you give replaces the old one. A step has id, title, role, column, kind, code and its gate (gateDecider, gateWhen, gateAfter, gateTo, gateFinal). edit is the number you read; when someone changed the board since, the write is refused: read the board again and write on top of their change.
+- factory_board_write {board, edit, steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap, base, branchName}: each list you give replaces the old one. A step has id, title, role, column, kind, code and its gate (gateDecider, gateWhen, gateAfter, gateTo, gateFinal). edit is the number you read; when someone changed the board since, the write is refused: read the board again and write on top of their change.
+  base is the branch that the cards start from and land in (a local branch, or on a board that opens pull requests also one of origin; empty is the default branch); a card can name its own. branchName says how their branches are called, with {number} and {slug}, such as feature/{number}-{slug}. Ask for them only when the user speaks of branches.
 - factory_fill {board, role, filler}: user:local, agent:<id> or model:<runtime>/<model>; it replaces who has the role. For several agents give agents, a list of ids, in place of filler.
 - factory_agents and factory_agent_write: the team.
 - factory_trial {board}: what is not ready yet.

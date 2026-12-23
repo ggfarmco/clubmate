@@ -42,12 +42,14 @@ const (
 	baseUnrecordedText  = "Couldn't record %s as the branch's base: %v"
 	originRemote        = "origin"
 	invalidSlugText     = "'%s' is not a valid worktree name"
+	noBranchText        = "there is no local branch '%s'"
 	staleBaseText       = "Started from the local %s: couldn't update it from origin: %v"
 	notMergedText       = "is not fully merged"
 	noSectionText       = "no such section"
 )
 
 var (
+	errFromWithNone   = errors.New("base none makes no branch, so it takes no from")
 	errMainCheckout   = errors.New("cannot remove the main checkout")
 	errUnseenFolder   = errors.New("it was connected while you were away and you haven't seen it yet")
 	errLookFirst      = fmt.Errorf("%w: look at it first: Seen on the new-folder note in the status line of the Mac window", errUnseenFolder)
@@ -69,7 +71,7 @@ var (
 	errNoMissingFolder     = errors.New("no git folder holds the missing worktree")
 )
 
-func listWorktrees(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]worktreeInfo, error) {
+func (a *app) listWorktrees(ctx context.Context, h *pluginsdk.Host, workspaceID string) ([]worktreeInfo, error) {
 	list := []worktreeInfo{}
 	err := eachFolder(ctx, h, workspaceID, func(f *folder) error {
 		heads, err := f.heads(ctx)
@@ -81,7 +83,8 @@ func listWorktrees(ctx context.Context, h *pluginsdk.Host, workspaceID string) (
 			if t.Bare {
 				continue
 			}
-			list = append(list, worktreeInfo{Repo: f.Repo, Path: t.Path, Branch: t.Branch, Head: heads[t.Head].short, Committed: heads[t.Head].committed, Main: j == 0, Current: f.current(t)})
+			_, settingUp := a.making.Load(t.Path)
+			list = append(list, worktreeInfo{Repo: f.Repo, Path: t.Path, Branch: t.Branch, Head: heads[t.Head].short, Committed: heads[t.Head].committed, Main: j == 0, Current: f.current(t), SettingUp: settingUp})
 		}
 		slices.SortStableFunc(list[start:], newestFirst)
 		return nil
@@ -200,6 +203,9 @@ func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID stri
 		return nil, err
 	}
 	base, source, parent := currentHead, cur.Path, ""
+	if args.From != "" && args.Base == gitapi.BaseNone {
+		return nil, errFromWithNone
+	}
 	if args.From != "" {
 		from, err := f.member(args.From)
 		if err != nil {
@@ -216,11 +222,14 @@ func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID stri
 		}
 	}
 	k := hooks{h: h, workspaceID: workspaceID, primary: primary.Path}
-	exists := hasRef(ctx, cur.Path, headsPrefix+args.Branch)
 	return func(ctx context.Context, report *opReport) (string, error) {
+		a.making.Store(dir, true)
+		defer a.making.Delete(dir)
 		add, made := []string{dir, args.Branch}, ""
-		if !exists {
+		if !hasRef(ctx, cur.Path, headsPrefix+args.Branch) {
 			switch args.Base {
+			case gitapi.BaseNone:
+				return "", fmt.Errorf(noBranchText, args.Branch)
 			case baseDefault:
 				var err error
 				if base, report.note, err = defaultStart(ctx, cur.Path, f.unseen); err != nil {

@@ -138,7 +138,19 @@ func (e *screenEnv) allPages() []sdui.Node {
 		e.a.setForm(testWS, howto, f)
 		out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, howto, true))
 	}
-	return out
+	return append(out, e.branchPages(b, card, howto)...)
+}
+
+func (e *screenEnv) branchPages(b Board, card, howto string) []sdui.Node {
+	typed := branchPick{Value: "release/9", Typing: true, Err: "There is no branch release/9 on this Mac."}
+	e.a.setForm(testWS, howto, newBranchesForm(b))
+	e.a.setForm(testWS, pageIdea, pageForm{Branch: typed})
+	e.a.setForm(testWS, card, pageForm{Kind: formEdit, Branch: typed})
+	var out []sdui.Node
+	for _, id := range []string{howto, pageIdea, card} {
+		out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, id, true))
+	}
+	return append(out, e.a.pageTree(e.t.Context(), testWS, branchesFormPage(b.ID)))
 }
 
 func TestPagesPassTheCatalog(t *testing.T) {

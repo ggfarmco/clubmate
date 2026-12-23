@@ -62,6 +62,7 @@ type importArgs struct {
 type importReply struct {
 	Board         Board    `json:"board"`
 	UnknownAgents []string `json:"unknownAgents"`
+	MissingBase   string   `json:"missingBase,omitempty"`
 	Note          string   `json:"note,omitempty"`
 }
 
@@ -81,6 +82,8 @@ type fileBoard struct {
 	Automation     Automation  `json:"automation"`
 	OutsideWakeCap int         `json:"outsideWakeCap"`
 	Risk           []RiskRule  `json:"risk,omitempty"`
+	Base           string      `json:"base,omitempty"`
+	BranchName     string      `json:"branchName,omitempty"`
 	Ends           string      `json:"ends,omitempty"`
 }
 
@@ -178,10 +181,14 @@ func importCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args i
 	if err != nil {
 		return nil, err
 	}
+	missing, err := a.dropMissingBase(ctx, ws, args.Board, &write)
+	if err != nil {
+		return nil, err
+	}
 	write.by = a.poster(ctx, cmd, "", user)
 	var before, b Board
 	if args.Board != "" {
-		write.Board, write.Edit = args.Board, args.Edit
+		write.Board, write.Edit, write.fromFile = args.Board, args.Edit, true
 		before, b, err = a.writeBoard(ctx, cmd, write, steps, !user)
 	} else {
 		var asked any
@@ -197,11 +204,27 @@ func importCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args i
 	if unknown == nil {
 		unknown = []string{}
 	}
-	reply := importReply{Board: b, UnknownAgents: unknown}
+	reply := importReply{Board: b, UnknownAgents: unknown, MissingBase: missing}
 	if p := b.EndsProposed; p != nil && p.Ends == endsPR {
 		reply.Note = textImportEnds
 	}
 	return reply.forAgent(a.boardAnswer(cmd, before, b)), nil
+}
+
+func (a *app) dropMissingBase(ctx context.Context, ws, board string, write *boardWriteArgs) (string, error) {
+	if write.Base = trimmed(write.Base); write.Base == nil {
+		return "", nil
+	}
+	b, ok := a.store.board(ws, board)
+	if !ok && board != "" {
+		return "", errBoardNotFound
+	}
+	err := a.checkBase(ctx, ws, b.Repo, *write.Base, b.Ends == endsPR)
+	if bad, ok := errors.AsType[baseError](err); ok && bad.Kind != baseBadName {
+		write.Base = nil
+		return bad.Branch, nil
+	}
+	return "", err
 }
 
 func exportBoard(b Board, refs []Agent) boardFile {
@@ -216,6 +239,8 @@ func exportBoard(b Board, refs []Agent) boardFile {
 		Automation:     b.Automation,
 		OutsideWakeCap: b.OutsideWakeCap,
 		Risk:           slices.Clone(b.Risk),
+		Base:           b.Base,
+		BranchName:     b.BranchName,
 		Ends:           b.Ends,
 	}
 	for _, s := range b.Steps {
@@ -287,6 +312,13 @@ func (r *resolver) write(b fileBoard) (boardWriteArgs, []Step, error) {
 	columns, moves, sources := slices.Clone(b.Columns), slices.Clone(b.Moves), slices.Clone(b.Sources)
 	on, perDay, wakeCap := b.Automation.On, b.Automation.PerDay, b.OutsideWakeCap
 	risk := slices.Clone(b.Risk)
+	var base, name *string
+	if b.Base != "" {
+		base = &b.Base
+	}
+	if b.BranchName != "" {
+		name = &b.BranchName
+	}
 	var ends *string
 	if b.Ends != "" {
 		if _, err := readEnds(&b.Ends); err != nil {
@@ -304,6 +336,8 @@ func (r *resolver) write(b fileBoard) (boardWriteArgs, []Step, error) {
 		PerDay:         &perDay,
 		OutsideWakeCap: &wakeCap,
 		Risk:           &risk,
+		Base:           base,
+		BranchName:     name,
 		Ends:           ends,
 		literalRoles:   true,
 	}, steps, nil

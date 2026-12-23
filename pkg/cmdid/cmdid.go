@@ -133,6 +133,7 @@ const (
 	FactoryMarkRead         = "factory.mark-read"
 	FactoryMayLand          = "factory.may-land"
 	FactoryMergeSet         = "factory.merge-set"
+	FactoryBranchesSet      = "factory.branches-set"
 	FactoryMemoryNote       = "factory.memory-note"
 	FactoryMorning          = "factory.morning"
 	FactoryMove             = "factory.move"

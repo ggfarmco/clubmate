@@ -103,7 +103,7 @@ func (a *app) fallbackMark(ag Agent, r route) string {
 	return text
 }
 
-func (a *app) blockQueued(ctx context.Context, ws, cardID, step string, by Address, why string) error {
+func (a *app) blockQueued(ctx context.Context, ws, cardID, step string, by Address, why string, stuck *Stuck) error {
 	c, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
 		if c.State != stateQueued && c.State != stateWaitsForLimit || c.Step != step || !a.stillFills(ws, c.Board, step, by) {
 			return errNoChange
@@ -114,7 +114,10 @@ func (a *app) blockQueued(ctx context.Context, ws, cardID, step string, by Addre
 		if c.State == stateWaitsForLimit {
 			a.store.standEndLocked(ctx, ws, c.ID, a.now())
 		}
-		c.State, c.Why, c.Ask, c.LimitBack, c.Waits = stateBlocked, why, "", nil, ""
+		if stuck != nil && c.Branch != "" {
+			return errNoChange
+		}
+		c.State, c.Why, c.Ask, c.LimitBack, c.Waits, c.Stuck = stateBlocked, why, "", nil, "", stuck
 		return nil
 	})
 	if errors.Is(err, errNoChange) {

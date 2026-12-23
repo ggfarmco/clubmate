@@ -21,6 +21,7 @@ const (
 	mayLandStopped   = "Card #%s does not build its parts now: the user stopped or moved it. Nothing was committed. Do not call git_land again: end your turn."
 	mayLandUnsized   = "Clubmate could not count the code lines of part #%s, so nothing was committed. Call git_land again in this turn; if it says this again, end your turn and say so."
 	mayLandOver      = "Part #%s has %s lines of code now, %s over the limit of %s. Nothing was committed. Say why it is larger with factory_thread_post {card: \"%s\", text: \"<the reason>\", over: true}, then call git_land again in this turn."
+	mayLandElsewhere = "Card #%s lands in %s. Nothing was committed. Call git_land with into %s."
 	mayLandPR        = "Card #%s ends with a pull request, so nothing was committed to the base. Do not call git_land again: call factory_pr_open."
 	mayLandRevert    = "The user did not ask to revert card #%s. Nothing was committed. End your turn."
 )
@@ -68,6 +69,8 @@ func mayLandCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		switch {
 		case args.Into != "" && args.Into == c.Branch:
 			return errNoChange
+		case args.Into != "" && startBase(*c, b) != "" && args.Into != landsIn(*c, b):
+			return no(mayLandElsewhere, landsIn(*c, b), landsIn(*c, b))
 		case revert && (c.Landing == nil || !c.Landing.Reverted):
 			return no(mayLandRevert)
 		case revert && c.PR != nil && c.PR.State == prMerged:

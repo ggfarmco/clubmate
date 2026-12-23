@@ -14,6 +14,7 @@ type app struct {
 	mu         sync.Mutex
 	workspaces map[string]*state
 	ops        opTable
+	making     sync.Map
 	meta       metaStore
 	lands      landLocks
 	landChecks landChecks

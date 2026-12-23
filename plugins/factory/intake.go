@@ -42,6 +42,7 @@ type cardAddArgs struct {
 	CronJob string `json:"cronJob"`
 	Trigger string `json:"trigger"`
 	From    string `json:"from"`
+	Base    string `json:"base"`
 }
 
 type automationArgs struct {
@@ -67,8 +68,13 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, errTextLong
 	}
 	ws := cmd.WorkspaceID
-	if _, ok := a.store.board(ws, args.Board); !ok {
+	at, ok := a.store.board(ws, args.Board)
+	if !ok {
 		return nil, errBoardNotFound
+	}
+	base := strings.TrimSpace(args.Base)
+	if err := a.checkBase(ctx, ws, at.Repo, base, at.Ends == endsPR); err != nil {
+		return nil, err
 	}
 	from := strings.TrimSpace(args.From)
 	if from == "" && cmd.Via == "" && cmd.Caller != "" {
@@ -96,6 +102,7 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		Board:        b.ID,
 		Title:        title,
 		Text:         args.Text,
+		Base:         base,
 		Step:         b.Steps[0].ID,
 		State:        stateQueued,
 		Requester:    userLocal,

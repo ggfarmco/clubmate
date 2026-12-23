@@ -246,3 +246,25 @@ func TestRemovedWorktreeFallsBack(t *testing.T) {
 	assert.Equal(t, []string{repo}, p.Paths())
 	assert.Empty(t, p.Folders[0].Worktree)
 }
+
+func TestABranchThatIsOnlyOnOriginIsNotMadeWithBaseNone(t *testing.T) {
+	t.Parallel()
+	repo := committedRepo(t)
+	origin := t.TempDir()
+	git(t, origin, "init", "-q", "--bare")
+	git(t, repo, "remote", "add", "origin", origin)
+	git(t, repo, "push", "-q", "origin", "HEAD:refs/heads/release")
+	git(t, repo, "fetch", "-q", "origin")
+	git(t, repo, "branch", "local")
+	h, id := open(t, repo)
+	worktree := func(branch string) opResult {
+		var op struct {
+			ID string `json:"id"`
+		}
+		require.NoError(t, runCommand(t, h, id, "git.worktree-new", map[string]any{"branch": branch, "base": "none", "switch": false}, &op))
+		return waitOp(t, h, id, op.ID)
+	}
+	assert.Equal(t, "there is no local branch 'release'", worktree("release").Error)
+	assert.Empty(t, git(t, repo, "branch", "--list", "release"))
+	assert.Empty(t, worktree("local").Error)
+}

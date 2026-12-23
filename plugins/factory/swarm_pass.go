@@ -69,7 +69,11 @@ func (a *app) passParts(ctx context.Context, ws string, c Card) error {
 		return nil
 	}
 	if splits(b, c) && b.Live {
-		return a.store.makeParts(ctx, ws, c.ID, b)
+		from, ok, err := a.readBranches(ctx, ws, b, c, c.Step, userLocal)
+		if err != nil || !ok {
+			return err
+		}
+		return a.store.makeParts(ctx, ws, c.ID, from)
 	}
 	if c.State != stateDone && c.State != stateWontDo {
 		a.readLanded(ctx, ws, c)
@@ -154,14 +158,21 @@ func splits(b Board, c Card) bool {
 	return ok && c.State == stateQueued && c.Step == code.ID && c.Split != nil && !c.Split.Done && (c.Split.Made || len(c.Split.Plan) > 0)
 }
 
-func (s *store) makeParts(ctx context.Context, ws, id string, b Board) error {
+func (s *store) makeParts(ctx context.Context, ws, id string, from branchFrom) error {
 	defer s.lock(ws)()
 	c, ok := s.card(ws, id)
-	if _, held := s.claim(ws, id); !ok || held || !splits(b, c) {
+	b, known := s.board(ws, c.Board)
+	if _, held := s.claim(ws, id); !ok || !known || held || !splits(b, c) {
 		return nil
 	}
-	now := s.now()
-	c.Branch = cmp.Or(c.Branch, branchName(c))
+	now, taken := s.now(), from.taken
+	if c.Branch == "" {
+		if startBase(c, b) != from.base {
+			return nil
+		}
+		takeBranch(&c, b, branchName(b, c, taken))
+	}
+	taken = append(slices.Clone(taken), c.Branch)
 	if !c.Split.Made {
 		ids := map[string]string{}
 		for i, p := range c.Split.Plan {
@@ -176,7 +187,8 @@ func (s *store) makeParts(ctx context.Context, ws, id string, b Board) error {
 			for _, key := range p.After {
 				part.Part.After = append(part.Part.After, ids[key])
 			}
-			part.Branch = branchName(part)
+			takeBranch(&part, partBoard(b, c), branchName(b, part, taken))
+			taken = append(taken, part.Branch)
 			if err := s.putCardLocked(ctx, ws, part, now, nil); err != nil {
 				return err
 			}
@@ -360,7 +372,7 @@ func (a *app) under(ws string, c Card) Under {
 		return Under{}
 	}
 	b, _ := a.store.board(ws, parent.Board)
-	out := Under{Card: parent.ID, Branch: parent.Branch, Base: b.Base}
+	out := Under{Card: parent.ID, Branch: parent.Branch, Base: startBase(parent, b)}
 	if endsOf(b, parent) == endsPR {
 		out.Remote = prBase(b, parent)
 	}

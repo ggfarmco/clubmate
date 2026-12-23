@@ -59,6 +59,8 @@ type Executor interface {
 	TranscriptLink(run string) (Link, bool)
 	OpenSession(ctx context.Context, run string, phone bool) (any, error)
 	OpenTimes(ctx context.Context, ws, session string, phone bool) (any, error)
+	Branches(ctx context.Context, ws, repo string) (BranchList, error)
+	OpenBase(ctx context.Context, ws, repo, base string) (Place, error)
 	Diff(ctx context.Context, card, base string) (DiffStat, error)
 	Changed(ctx context.Context, card, base string) (tip string, files []string, err error)
 	PutResult(ctx context.Context, run string, words ResultWords) error
@@ -101,6 +103,23 @@ type Page struct {
 	Text string `json:"text"`
 }
 
+type BranchList struct {
+	Local  []string
+	Origin []string
+}
+
+type Place struct {
+	Branch string
+	Path   string
+	Docs   string
+	Change Change
+}
+
+type Change struct {
+	Branch string
+	Path   string
+}
+
 type StepStart struct {
 	Workspace string
 	Card      string
@@ -116,6 +135,7 @@ type StepStart struct {
 	Base      string
 	Remote    string
 	Repo      string
+	Worktree  string
 	Under     Under
 	Knowledge []Page
 	Run       string
