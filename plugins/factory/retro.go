@@ -46,6 +46,7 @@ var (
 	errNotRetroRun     = errors.New("only a retro run can apply a retro")
 	errRetroApplied    = errors.New("this retro is already applied")
 	errNoteNotFound    = errors.New("note not found")
+	errUserNote        = errors.New("a retro cannot change or remove a note from the user: leave it out and call again")
 	errNoteNotUndoable = errors.New("this note was not added or changed by a retro")
 	errRetroTarget     = errors.New("invalid_params: give agent or card")
 	errNoCardOfAgent   = errors.New("this agent has not worked on a card yet: give card")
@@ -545,6 +546,15 @@ func (o retroOpsList) apply(nb map[string][]Note, rec Retro, now time.Time) (app
 		}
 		return "", 0, false
 	}
+	var kept []string
+	for _, note := range o.notes() {
+		if agent, i, ok := owner(note); ok && nb[agent][i].Source == sourceUser {
+			kept = append(kept, note)
+		}
+	}
+	if len(kept) > 0 {
+		return res, fmt.Errorf("%w: %s", errUserNote, strings.Join(kept, ", "))
+	}
 	for _, ch := range o.changes {
 		agent, i, ok := owner(ch.note)
 		if !ok {
@@ -766,10 +776,22 @@ func retroPrompt(rec Retro, c Card, owners, worked []Agent, notes map[string][]N
 	} else {
 		line("You run a retro for agent %s on card #%d: %s.", rec.Agent, c.Number, c.Title)
 	}
-	line("Read the card's history and the verdicts. Find what worked, what the user or a decider corrected, and decisions worth keeping. Keep a note short and about one fact.")
+	line("Read the card's history and the verdicts. Find what worked, what the user or a decider corrected, and decisions worth keeping.")
+	line("Write a lesson in three parts: when it applies, what to do, and what it is based on (the card and what happened). One lesson is one rule, %d characters at most.", maxNoteChars)
 	if rec.Team {
-		line("This is the one retro for the whole team. Look at the card from the side of each agent that worked on it: what its role did well, missed or had to redo. Write each lesson once, to the agent that can act on it first; give a second agent a note on the same event only when its role must do something else. Change a note that already says nearly the same instead of adding one.")
+		line("This is the one retro for the whole team. Look at the card from the side of each agent that worked on it: what its role did well, missed or had to redo. Write each lesson once, to the agent that can act on it first; give a second agent a note on the same event only when its role must do something else.")
 	}
+	line("A step prompt carries %d characters of an agent's memory: first the notes of the user, then the lessons of retros, then the agent's own notes, the newest first in each group. So keep the lessons few and true:", memoryChars)
+	line("- When a lesson already says nearly the same, change it instead of adding one.")
+	if rec.Team {
+		line("- Merge similar lessons in the memory of each agent that worked on the card or that gets an add: change one so that it says it all, and remove the others. Never merge across two agents.")
+	} else {
+		line("- Merge similar lessons: change one so that it says it all, and remove the others.")
+	}
+	line("- Remove a lesson that is wrong or out of date.")
+	line("- When an agent's lessons are over %d characters and your call changes that memory, the call must leave it with fewer characters of lessons than it has now: remove more text than you write, in changes and adds together. Do not rewrite a lesson only to give it the three parts. A lesson of 300 to 500 characters is enough.", memoryChars)
+	line("- When an own note of an agent is useful on later cards, make it a lesson: change it to the three parts. An own note is not a lesson until you change it.")
+	line("- Do not change or remove a note marked (from the user). Change or remove the lessons that repeat it.")
 	line("The history below can be cut at its start: read the rest with factory_card {card: %q}.", c.ID)
 	line("")
 	line("## Card #%d: %s", c.Number, c.Title)
@@ -797,12 +819,7 @@ func retroPrompt(rec Retro, c Card, owners, worked []Agent, notes map[string][]N
 	for _, ag := range owners {
 		line("")
 		line("## Memory of %s (%s), id %s", ag.Name, strings.Join(ag.Roles, ", "), ag.ID)
-		if len(notes[ag.ID]) == 0 {
-			line("(no notes)")
-		}
-		for _, n := range notes[ag.ID] {
-			line("- %s: %s", n.ID, n.Text)
-		}
+		p.WriteString(retroMemory(notes[ag.ID]))
 	}
 	line("")
 	if rec.Team {
@@ -811,6 +828,40 @@ func retroPrompt(rec Retro, c Card, owners, worked []Agent, notes map[string][]N
 		line("Finish with factory_retro_apply {card: %q, agent: %q, add: [\"<text>\"], change: [\"<note id>|<new text>\"], remove: [\"<note id>\"]}.", c.ID, rec.Agent)
 	}
 	line("Call it once, with at most %d items in each list. The changes apply at once and the user can undo each one. Leave a list out when it has nothing. Ask the user nothing: the card is done, so a question of this run does not reach them.", retroOps)
+	return p.String()
+}
+
+func retroMemory(notes []Note) string {
+	if len(notes) == 0 {
+		return "(no notes)\n"
+	}
+	var p strings.Builder
+	ranked, carried := rankNotes(notes), len(memoryTail(notes))
+	lessons, chars := 0, 0
+	for _, n := range ranked {
+		if n.Source != sourceSelf {
+			lessons++
+			chars += len([]rune(n.Text))
+		}
+	}
+	over := ""
+	if carried < lessons {
+		over = fmt.Sprintf(", over the %d of a step prompt", memoryChars)
+	}
+	fmt.Fprintf(&p, "Lessons (%d, %d characters%s):\n", lessons, chars, over)
+	for i, n := range ranked {
+		if i == lessons {
+			fmt.Fprintf(&p, "Own notes of the agent (%d):\n", len(ranked)-lessons)
+		}
+		if i == carried && i < lessons {
+			p.WriteString("The step prompt does not carry the notes below this line.\n")
+		}
+		mark := ""
+		if n.Source == sourceUser {
+			mark = "(from the user) "
+		}
+		fmt.Fprintf(&p, "- %s: %s%s\n", n.ID, mark, strings.ReplaceAll(n.Text, "\n", "\n  "))
+	}
 	return p.String()
 }
 
