@@ -1137,7 +1137,7 @@ func passedText(queues []landQueue, session string) string {
 	return fmt.Sprintf(queuePassedFormat, strings.Join(places, "; "))
 }
 
-func (a *app) queueWait(args landGateArgs) float64 {
+func (a *app) queueTimes(args landGateArgs) (since, head time.Time) {
 	a.queues.mu.Lock()
 	defer a.queues.mu.Unlock()
 	for _, q := range a.queues.byID {
@@ -1146,11 +1146,11 @@ func (a *app) queueWait(args landGateArgs) float64 {
 		}
 		for _, e := range slices.Concat(q.Entries, q.Done) {
 			if e.Session == args.Session && e.Source == args.Source && e.Tree == args.Tree && !e.HeadAt.IsZero() {
-				return e.HeadAt.Sub(e.Since).Seconds()
+				return e.Since, e.HeadAt
 			}
 		}
 	}
-	return 0
+	return time.Time{}, time.Time{}
 }
 
 func (a *app) queuePlaceOf(session string) *queuePlace {

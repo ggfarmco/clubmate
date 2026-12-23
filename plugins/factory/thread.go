@@ -45,6 +45,7 @@ type threadPostArgs struct {
 	Card  string `json:"card"`
 	Text  string `json:"text"`
 	Quiet bool   `json:"quiet"`
+	Over  bool   `json:"over"`
 }
 
 type threadArgs struct {
@@ -113,6 +114,11 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, errBoardNotFound
 	}
 	p := a.poster(ctx, cmd, c.ID, user)
+	if args.Over {
+		if err := a.sayWhyOver(ctx, ws, c, p, strings.TrimSpace(args.Text)); err != nil {
+			return nil, err
+		}
+	}
 	var targets []wakeTarget
 	if !args.Quiet {
 		targets = a.mentions(ws, c, b, args.Text, p.by)
@@ -574,16 +580,19 @@ func wakeText(c Card, p poster, text string) string {
 	if p.by == userLocal {
 		language = " The user reads your answer: write it in the language of their message."
 	}
-	return fmt.Sprintf("%s wrote in the thread of card #%d %s (%s):\n%s\n\nAnswer in the thread with factory_thread_post {card: %q, text}.%s Outside your own step you answer in the thread only: do not end a step or change the card's worktree.", who, c.Number, c.Title, c.ID, text, c.ID, language)
+	return fmt.Sprintf("%s wrote in the thread of card #%s %s (%s):\n%s\n\nAnswer in the thread with factory_thread_post {card: %q, text}.%s Outside your own step you answer in the thread only: do not end a step or change the card's worktree.", who, cardNo(c), c.Title, c.ID, text, c.ID, language)
 }
 
 func unansweredWake(c Card, who, text string) string {
-	return fmt.Sprintf("%s %s. This is card #%d %s (%s). Do not wait for the answer: go on with what the card and its thread say, or send the card back to the step that must answer.", who, text, c.Number, c.Title, c.ID)
+	return fmt.Sprintf("%s %s. This is card #%s %s (%s). Do not wait for the answer: go on with what the card and its thread say, or send the card back to the step that must answer.", who, text, cardNo(c), c.Title, c.ID)
 }
 
 func changeSummary(b Board, i Impact) string {
 	switch i.Kind {
 	case impactStepRemoved:
+		if i.After != "" {
+			return fmt.Sprintf("version %d, your step %s is gone and the part goes back to %s", b.Version, i.Now, i.After)
+		}
 		return fmt.Sprintf("version %d, your step %s is gone and the user picks where the card goes", b.Version, i.Now)
 	case impactNextMoveChanges:
 		var next []string

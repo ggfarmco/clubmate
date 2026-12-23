@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"reflect"
@@ -26,14 +27,19 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/gitapi"
+	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
 	sessionLookupTimeout = 3 * time.Second
 	execCallTimeout      = 5 * time.Second
 	worktreeWait         = 2 * time.Minute
+	gitBusyPause         = 500 * time.Millisecond
 	diffTimeout          = 20 * time.Second
 	changedTimeout       = 5 * time.Second
+	measureTimeout       = 5 * time.Second
+	measureFiles         = 200
+	generatedHeader      = `^[^[:alnum:]]{0,8}Code generated .* DO NOT EDIT`
 	putResultTimeout     = 10 * time.Second
 	resultTimeout        = 45 * time.Second
 	resultTTL            = 30 * time.Second
@@ -62,6 +68,9 @@ const (
 	landRefusedText = "the session ended its turn without landing"
 	landClosedText  = "the session closed before it landed"
 	landRefuseGrace = 45 * time.Second
+	replayTimeout   = 30 * time.Second
+	topicGitLanded  = "git.landed"
+	pluginSource    = "plugin:"
 	closeRetryAfter = 30 * time.Second
 
 	agentReady        = "ready"
@@ -134,6 +143,7 @@ type runState struct {
 
 type cardRecord struct {
 	Workspace string `json:"workspace,omitempty"`
+	Repo      string `json:"repo,omitempty"`
 	Branch    string `json:"branch"`
 	Worktree  string `json:"worktree"`
 	Base      string `json:"base,omitempty"`
@@ -683,7 +693,7 @@ func (e *localExecutor) Result(_ context.Context, run string) (sdui.Node, error)
 	return *entry.node, nil
 }
 
-func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need) error {
+func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need, noChat []string) error {
 	entries := make([]agentsapi.NeedEntry, 0, len(needs))
 	for _, n := range needs {
 		entry := agentsapi.NeedEntry{ID: n.ID, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since, Kind: n.Kind, FactoryRequest: n.Waits, Wait: n.Wait}
@@ -695,7 +705,7 @@ func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need) e
 		}
 		entries = append(entries, entry)
 	}
-	return e.call(ctx, cmdid.AgentsNeedsSet, ws, map[string]any{"home": factoryHome, "entries": entries}, nil)
+	return e.call(ctx, cmdid.AgentsNeedsSet, ws, agentsapi.NeedsSet{Home: factoryHome, Entries: entries, NoChat: noChat}, nil)
 }
 
 func (e *localExecutor) SetNews(ctx context.Context, ws string, news News) ([]agentsapi.NewsRead, error) {
@@ -778,10 +788,11 @@ func (e *localExecutor) RuntimesNow(ws, repo string) ([]RuntimeInfo, bool) {
 
 type subscriber interface {
 	Subscribe(ctx context.Context, pattern string, after int64) (string, error)
+	ReadBus(ctx context.Context, pattern string, after, until int64) ([]contract.Event, error)
 }
 
 func (e *localExecutor) subscribe(ctx context.Context, s subscriber, after int64) error {
-	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicTurn, agentsapi.TopicLanded, agentsapi.TopicReady, agentsapi.TopicSuccessor, agentsapi.TopicPluginAnswer} {
+	for _, topic := range []string{agentsapi.TopicChanged, agentsapi.TopicTurn, agentsapi.TopicLanded, topicGitLanded, agentsapi.TopicReady, agentsapi.TopicSuccessor, agentsapi.TopicPluginAnswer} {
 		if _, err := s.Subscribe(ctx, topic, after); err != nil {
 			return err
 		}
@@ -789,12 +800,21 @@ func (e *localExecutor) subscribe(ctx context.Context, s subscriber, after int64
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
+		e.replayLandings(e.ctx, s, after)
 		e.resync(e.ctx)
 	}()
 	return nil
 }
 
+func fromOwner(ev contract.Event) bool {
+	owner, _, _ := strings.Cut(ev.Topic, ".")
+	return ev.Source == pluginSource+owner
+}
+
 func (e *localExecutor) busEvent(ctx context.Context, ev contract.Event) {
+	if !fromOwner(ev) {
+		return
+	}
 	switch ev.Topic {
 	case agentsapi.TopicChanged:
 		var c agentsapi.Changed
@@ -812,10 +832,9 @@ func (e *localExecutor) busEvent(ctx context.Context, ev contract.Event) {
 			e.refresh(ctx, t.Session)
 			e.failed(ctx, t)
 		}
-	case agentsapi.TopicLanded:
-		var l agentsapi.Landed
-		if json.Unmarshal(ev.Payload, &l) == nil {
-			e.landed(ctx, l)
+	case agentsapi.TopicLanded, topicGitLanded:
+		if landing, ok := e.landingOf(ev); ok {
+			e.landed(ctx, landing)
 		}
 	case agentsapi.TopicSuccessor:
 		var s agentsapi.Successor
@@ -858,18 +877,86 @@ func fetchSpend(ctx context.Context, h hostCalls, ws string, have []agentsapi.Sp
 	return got, err
 }
 
-func (e *localExecutor) landed(ctx context.Context, l agentsapi.Landed) {
-	if l.Card == nil {
-		return
+func (e *localExecutor) landed(ctx context.Context, landing ExecEvent) {
+	if landing.Run != "" {
+		rec := e.update(landing.Run, func(st *runState) { st.Landing, st.Busy, st.queued = false, false, "" })
+		e.saveRun(ctx, landing.Run, rec)
 	}
+	e.emit(landing)
+	e.diffLater(landing.Card)
+	e.renewResults(landing.Card)
+}
+
+func (e *localExecutor) landingOf(ev contract.Event) (ExecEvent, bool) {
+	out := ExecEvent{Kind: execLanded, At: ev.Time}
+	var session string
+	switch ev.Topic {
+	case agentsapi.TopicLanded:
+		var l agentsapi.Landed
+		if json.Unmarshal(ev.Payload, &l) != nil || l.Card == nil {
+			return ExecEvent{}, false
+		}
+		out.Workspace, out.Card, out.Commit, session = l.Workspace, l.Card.ID, l.Commit, l.Session
+	case topicGitLanded:
+		var l gitapi.Landed
+		if json.Unmarshal(ev.Payload, &l) != nil {
+			return ExecEvent{}, false
+		}
+		card, ok := e.landedOnGit(l)
+		if !ok {
+			return ExecEvent{}, false
+		}
+		out.Workspace, out.Card, out.Commit, session = l.Workspace, card, l.Commit, l.Session
+	}
+	out.Run, _ = e.RunOf(session)
+	return out, true
+}
+
+func (e *localExecutor) landedOnGit(l gitapi.Landed) (string, bool) {
 	run, _ := e.RunOf(l.Session)
-	if run != "" {
-		rec := e.update(run, func(st *runState) { st.Landing, st.Busy, st.queued = false, false, "" })
-		e.saveRun(ctx, run, rec)
+	rec, _ := e.recordOf(run)
+	e.mu.Lock()
+	var cards []string
+	for card, c := range e.cards {
+		if c.Workspace == l.Workspace && c.Branch == l.Branch && cmp.Or(c.Base, defaultBase) == l.Into && (c.Repo == "" || c.Repo == l.Repo) {
+			cards = append(cards, card)
+		}
 	}
-	e.emit(ExecEvent{Kind: execLanded, Workspace: l.Workspace, Card: l.Card.ID, Run: run, Commit: l.Commit})
-	e.diffLater(l.Card.ID)
-	e.renewResults(l.Card.ID)
+	e.mu.Unlock()
+	switch {
+	case len(cards) == 1:
+		return cards[0], true
+	case len(cards) > 1 && slices.Contains(cards, rec.Card):
+		return rec.Card, true
+	case len(cards) > 1:
+		slices.Sort(cards)
+		fmt.Fprintf(os.Stderr, "factory: %s landed as %s and no session tells which card it is: %s\n", l.Branch, l.Commit, strings.Join(cards, ", "))
+	}
+	return "", false
+}
+
+func (e *localExecutor) replayLandings(ctx context.Context, s subscriber, until int64) {
+	ctx, cancel := context.WithTimeout(ctx, replayTimeout)
+	defer cancel()
+	last := map[string]ExecEvent{}
+	for _, topic := range []string{agentsapi.TopicLanded, topicGitLanded} {
+		events, err := s.ReadBus(ctx, topic, 0, until)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "factory: read the stored %s: %v\n", topic, err)
+			continue
+		}
+		for _, ev := range events {
+			if !fromOwner(ev) {
+				continue
+			}
+			if landing, ok := e.landingOf(ev); ok && !landing.At.Before(last[landing.Card].At) {
+				last[landing.Card] = landing
+			}
+		}
+	}
+	for _, card := range slices.Sorted(maps.Keys(last)) {
+		e.emit(last[card])
+	}
 }
 
 func (e *localExecutor) Adopt(ctx context.Context, ws, session, runtime string) (string, error) {
@@ -1206,21 +1293,30 @@ func (e *localExecutor) worktreeFor(ctx context.Context, s StepStart) (string, e
 	if err := e.call(ctx, cmdid.GitWorktrees, s.Workspace, struct{}{}, &rows); err != nil {
 		return "", fmt.Errorf("list worktrees: %w", err)
 	}
-	inRepo := func(branch string) string {
+	inRepo := func(branch string) (string, string) {
 		for _, r := range rows {
 			if r.Branch == branch && (s.Repo == "" || r.Repo == s.Repo) {
-				return r.Path
+				return r.Path, r.Repo
 			}
 		}
-		return ""
+		return "", s.Repo
 	}
-	path := inRepo(s.Branch)
+	path, repo := inRepo(s.Branch)
 	if path == "" {
-		from := ""
+		var from string
 		if s.Base != "" {
-			if from = inRepo(s.Base); from == "" && s.Remote == "" {
-				return "", fmt.Errorf("%w: %s", errNoBase, s.Base)
+			from, repo = inRepo(s.Base)
+		}
+		if from == "" && s.Under.Card != "" {
+			top := StepStart{Workspace: s.Workspace, Repo: s.Repo, Card: s.Under.Card, Branch: s.Under.Branch, Base: s.Under.Base, Remote: s.Under.Remote}
+			made, err := e.worktreeFor(ctx, top)
+			if err != nil {
+				return "", fmt.Errorf("the branch of the card: %w", err)
 			}
+			from = made
+		}
+		if from == "" && s.Base != "" && s.Remote == "" {
+			return "", fmt.Errorf("%w: %s", errNoBase, s.Base)
 		}
 		made, err := e.makeWorktree(ctx, s, from)
 		if err != nil {
@@ -1228,7 +1324,7 @@ func (e *localExecutor) worktreeFor(ctx context.Context, s StepStart) (string, e
 		}
 		path = made
 	}
-	rec := cardRecord{Workspace: s.Workspace, Branch: s.Branch, Worktree: path, Base: s.Base}
+	rec := cardRecord{Workspace: s.Workspace, Repo: repo, Branch: s.Branch, Worktree: path, Base: s.Base}
 	if s.Remote != "" {
 		rec.Base = remoteOrigin + "/" + s.Remote
 	}
@@ -1254,22 +1350,36 @@ func (e *localExecutor) makeWorktree(ctx context.Context, s StepStart, from stri
 	if s.Remote != "" {
 		args["remote"] = s.Remote
 	}
-	var op struct {
-		ID string `json:"id"`
-	}
-	if err := e.call(ctx, cmdid.GitWorktreeNew, s.Workspace, args, &op); err != nil {
-		return "", fmt.Errorf("make the worktree: %w", err)
-	}
-	path, err := e.awaitOp(ctx, s.Workspace, op.ID)
+	path, err := e.changeWorktree(ctx, cmdid.GitWorktreeNew, s.Workspace, args)
 	if err != nil {
 		return "", fmt.Errorf("make the worktree: %w", err)
 	}
 	return path, nil
 }
 
-func (e *localExecutor) awaitOp(ctx context.Context, ws, id string) (string, error) {
+func (e *localExecutor) changeWorktree(ctx context.Context, id, ws string, args any) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, worktreeWait)
 	defer cancel()
+	for {
+		var op struct {
+			ID string `json:"id"`
+		}
+		err := e.call(ctx, id, ws, args, &op)
+		if err == nil {
+			return e.awaitOp(ctx, ws, op.ID)
+		}
+		if !strings.Contains(err.Error(), gitrepo.ErrBusy.Error()) {
+			return "", err
+		}
+		select {
+		case <-ctx.Done():
+			return "", err
+		case <-time.After(gitBusyPause):
+		}
+	}
+}
+
+func (e *localExecutor) awaitOp(ctx context.Context, ws, id string) (string, error) {
 	for {
 		var st struct {
 			Done  bool   `json:"done"`
@@ -1289,6 +1399,30 @@ func (e *localExecutor) awaitOp(ctx context.Context, ws, id string) (string, err
 			return st.Path, nil
 		}
 	}
+}
+
+func (e *localExecutor) RemoveWorktree(ctx context.Context, card string) error {
+	e.mu.Lock()
+	rec, ok := e.cards[card]
+	e.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	var rows []worktreeRow
+	if err := e.call(ctx, cmdid.GitWorktrees, rec.Workspace, struct{}{}, &rows); err != nil {
+		return fmt.Errorf("list worktrees: %w", err)
+	}
+	if !slices.ContainsFunc(rows, func(r worktreeRow) bool { return r.Path == rec.Worktree && r.Branch == rec.Branch }) {
+		return nil
+	}
+	args := map[string]string{"path": rec.Worktree}
+	if rec.Repo != "" {
+		args["repo"] = rec.Repo
+	}
+	if _, err := e.changeWorktree(ctx, cmdid.GitWorktreeRemove, rec.Workspace, args); err != nil {
+		return fmt.Errorf("%s: %w", rec.Worktree, err)
+	}
+	return nil
 }
 
 func (e *localExecutor) refreshAfter(session string, d time.Duration) {
@@ -1313,6 +1447,62 @@ func (e *localExecutor) diffLater(card string) {
 		defer e.wg.Done()
 		e.oneAtATime(card, func() { e.diffOnce(card) })
 	}()
+}
+
+func (e *localExecutor) Measure(ctx context.Context, card, commit string) (Measure, error) {
+	e.mu.Lock()
+	rec, ok := e.cards[card]
+	e.mu.Unlock()
+	if !ok || rec.Worktree == "" {
+		return Measure{}, errors.New("the card has no worktree")
+	}
+	ctx, cancel := context.WithTimeout(ctx, measureTimeout)
+	defer cancel()
+	m := Measure{Tip: commit}
+	span := []string{commit + "^", commit}
+	if commit == "" {
+		tip, err := e.git(ctx, rec.Worktree, "rev-parse", "HEAD")
+		if err != nil {
+			return Measure{}, err
+		}
+		m.Tip = strings.TrimSpace(string(tip))
+		span = []string{cmp.Or(rec.Base, defaultBase) + "..." + m.Tip}
+	}
+	raw, err := e.git(ctx, rec.Worktree, append([]string{"diff", "--numstat", "-z", "--no-renames"}, span...)...)
+	if err != nil {
+		return Measure{}, err
+	}
+	if len(raw) >= patchBytes {
+		return Measure{}, errors.New("the diff has too many files")
+	}
+	added := map[string]int{}
+	var code []string
+	for row := range strings.SplitSeq(string(raw), "\x00") {
+		cols := strings.SplitN(row, "\t", 3)
+		if len(cols) != 3 {
+			continue
+		}
+		m.Files = append(m.Files, cols[2])
+		if n, err := strconv.Atoi(cols[0]); err == nil && n > 0 && codeFile(cols[2]) {
+			added[cols[2]] = n
+			code = append(code, cols[2])
+		}
+	}
+	for some := range slices.Chunk(code, measureFiles) {
+		args := append([]string{"--literal-pathspecs", "grep", "-lzE", generatedHeader, m.Tip, "--"}, some...)
+		out, err := e.git(ctx, rec.Worktree, args...)
+		var exit *exec.ExitError
+		if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+			return Measure{}, err
+		}
+		for name := range strings.SplitSeq(string(out), "\x00") {
+			delete(added, strings.TrimPrefix(name, m.Tip+":"))
+		}
+	}
+	for _, n := range added {
+		m.Lines += n
+	}
+	return m, nil
 }
 
 func (e *localExecutor) resultLater(run string) {
@@ -1602,7 +1792,10 @@ func sessionOf(run string) string {
 }
 
 func stepTitle(ref CardRef) string {
-	if ref.Number > 0 {
+	switch {
+	case ref.Part > 0:
+		return fmt.Sprintf("#%d.%d %s", ref.Number, ref.Part, ref.Role)
+	case ref.Number > 0:
 		return "#" + strconv.Itoa(ref.Number) + " " + ref.Role
 	}
 	return ref.Role

@@ -40,6 +40,7 @@ type lineInput struct {
 
 	Session *CardSession
 	PR      *stateWords
+	Parts   *stateWords
 	Closing bool
 }
 
@@ -78,6 +79,9 @@ func (in lineInput) words() lineWords {
 	}
 	if in.PR != nil {
 		return in.pullRequest(*in.PR)
+	}
+	if in.Parts != nil {
+		return in.parts(*in.Parts)
 	}
 	whom := cmp.Or(in.Whom, "you")
 	switch in.State {
@@ -125,6 +129,17 @@ func (in lineInput) pullRequest(w stateWords) lineWords {
 		line.Icon = "minus.circle"
 	case w.Who != "":
 		line.Icon, line.Detail = "play.circle", in.elsewhere("")
+	}
+	return line
+}
+
+func (in lineInput) parts(w stateWords) lineWords {
+	line := lineWords{Icon: "play.circle", Tone: w.Tone, Text: w.line()}
+	switch w.Tone {
+	case toneWarning:
+		line.Icon = "questionmark.bubble"
+	case toneDanger:
+		line.Icon = "exclamationmark.triangle"
 	}
 	return line
 }

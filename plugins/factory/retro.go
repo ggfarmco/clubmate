@@ -259,8 +259,10 @@ func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
 	if !ok {
 		return errBoardNotFound
 	}
-	if err := a.tl.load(ctx, ws, c.ID); err != nil {
-		return err
+	for _, p := range append([]Card{c}, a.store.partsOf(ws, c.ID)...) {
+		if err := a.tl.load(ctx, ws, p.ID); err != nil {
+			return err
+		}
 	}
 	start := StepStart{
 		Workspace: ws,
@@ -289,7 +291,7 @@ func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
 	if err != nil {
 		return err
 	}
-	start.Prompt = retroPrompt(rec, c, owners, a.workedOn(ws, c), notes.Notes, a.tl.list(ws, c.ID, 0, retroEntries))
+	start.Prompt = retroPrompt(rec, c, owners, a.workedOn(ws, c), notes.Notes, a.tl.list(ws, c.ID, 0, retroEntries), a.retroParts(ws, c))
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return err
 	}
@@ -699,14 +701,16 @@ func (a *app) transcriptActionFor(run string, phone bool) (sdui.Action, string) 
 
 func (a *app) workedOn(ws string, c Card) []Agent {
 	seen := map[Address]bool{}
-	if cl, ok := a.store.claim(ws, c.ID); ok {
-		seen[cl.Agent] = true
-	}
-	for _, p := range a.store.pastRuns(ws, c.ID) {
-		seen[p.Agent] = true
-	}
-	for _, e := range a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)) {
-		seen[e.By] = true
+	for _, c := range append([]Card{c}, a.store.partsOf(ws, c.ID)...) {
+		if cl, ok := a.store.claim(ws, c.ID); ok {
+			seen[cl.Agent] = true
+		}
+		for _, p := range a.store.pastRuns(ws, c.ID) {
+			seen[p.Agent] = true
+		}
+		for _, e := range a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)) {
+			seen[e.By] = true
+		}
 	}
 	var out []Agent
 	for _, ag := range a.store.agents(ws) {
@@ -719,7 +723,7 @@ func (a *app) workedOn(ws string, c Card) []Agent {
 
 func (a *app) lastCardOf(ws string, agent Address) (string, bool) {
 	var best Card
-	for _, c := range a.store.cards(ws, "") {
+	for _, c := range a.store.cardsAll(ws) {
 		worked := slices.ContainsFunc(a.store.pastRuns(ws, c.ID), func(p pastRun) bool { return p.Agent == agent })
 		if cl, ok := a.store.claim(ws, c.ID); ok && cl.Agent == agent {
 			worked = true
@@ -727,6 +731,9 @@ func (a *app) lastCardOf(ws string, agent Address) (string, bool) {
 		if worked && (best.ID == "" || c.Updated.After(best.Updated)) {
 			best = c
 		}
+	}
+	if parent, part := a.parentOf(ws, best); part {
+		return parent.ID, true
 	}
 	return best.ID, best.ID != ""
 }
@@ -744,7 +751,7 @@ func (a *app) callerAgent(ws string, cmd pluginsdk.CommandRun) (string, string, 
 	return ref, run, err == nil
 }
 
-func retroPrompt(rec Retro, c Card, owners, worked []Agent, notes map[string][]Note, thread []Entry) string {
+func retroPrompt(rec Retro, c Card, owners, worked []Agent, notes map[string][]Note, thread []Entry, parts string) string {
 	var p strings.Builder
 	line := func(format string, args ...any) {
 		fmt.Fprintf(&p, format, args...)
@@ -770,6 +777,9 @@ func retroPrompt(rec Retro, c Card, owners, worked []Agent, notes map[string][]N
 		line("%s", clip(c.Text, threadChars))
 	}
 	line("")
+	if parts != "" {
+		line("%s", parts)
+	}
 	line("## History (oldest first)")
 	var total int
 	var lines []string

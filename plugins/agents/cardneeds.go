@@ -30,12 +30,13 @@ const (
 
 var (
 	errNeedsHome  = errors.New("invalid_params: only the plugin named in home may set its needs entries")
-	errNeedsEntry = errors.New("invalid_params: every needs entry has a unique id of a lowercase prefix, _ and 16 hex digits (fc_0123456789abcdef) and a title")
+	errNeedsEntry = errors.New("invalid_params: every needs entry has a unique id of a lowercase prefix, _ and 16 hex digits (fc_0123456789abcdef), with .N for a part of a card, and a title")
+	errNeedsChat  = errors.New("invalid_params: noChat is a list of card ids")
 	errNeedsPage  = errors.New("invalid_params: settings names the page of the plugin in home, and such an entry has no card")
 	errNeedsSpace = errors.New("invalid_params: workspace is the workspace of the call")
 )
 
-var entryIDPattern = regexp.MustCompile(`^[a-z]{2,8}_[0-9a-f]{16}$`)
+var entryIDPattern = regexp.MustCompile(`^[a-z]{2,8}_[0-9a-f]{16}(\.[1-9][0-9]?)?$`)
 
 type needEntry = agentsapi.NeedEntry
 
@@ -48,6 +49,30 @@ type cardNeeds struct {
 	mu       sync.Mutex
 	byWS     map[string]map[string][]needEntry
 	answered map[string]map[cardKey]bool
+	noChat   map[string]map[string][]string
+}
+
+func (n *cardNeeds) setNoChat(workspace, home string, cards []string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.noChat == nil {
+		n.noChat = map[string]map[string][]string{}
+	}
+	if n.noChat[workspace] == nil {
+		n.noChat[workspace] = map[string][]string{}
+	}
+	n.noChat[workspace][home] = slices.Clone(cards)
+}
+
+func (n *cardNeeds) hidesChat(workspace, card string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, cards := range n.noChat[workspace] {
+		if slices.Contains(cards, card) {
+			return true
+		}
+	}
+	return false
 }
 
 func homeKey(workspace, home string) string {
@@ -139,6 +164,9 @@ func (n *cardNeeds) dropHome(home string) map[string][]needEntry {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	out := map[string][]needEntry{}
+	for _, homes := range n.noChat {
+		delete(homes, home)
+	}
 	for ws, homes := range n.byWS {
 		if prev, ok := homes[home]; ok {
 			out[ws] = prev
@@ -152,6 +180,7 @@ func (n *cardNeeds) forget(workspace string) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	delete(n.byWS, workspace)
+	delete(n.noChat, workspace)
 	maps.DeleteFunc(n.answered, func(list string, _ map[cardKey]bool) bool { return strings.HasPrefix(list, workspace+"/") })
 }
 
@@ -172,6 +201,10 @@ func (a *app) needsSetCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		}
 		seen[e.ID] = true
 	}
+	if slices.ContainsFunc(args.NoChat, func(id string) bool { return !entryIDPattern.MatchString(id) }) {
+		return nil, errNeedsChat
+	}
+	a.cardNeeds.setNoChat(cmd.WorkspaceID, args.Home, args.NoChat)
 	a.setCardNeeds(ctx, cmd.WorkspaceID, args.Home, args.Entries)
 	return nil, nil
 }
@@ -416,6 +449,7 @@ const cardPagePrefix = "page/" + cardRequest
 func cardOnScreen(screen contract.UIScreen) string {
 	for _, local := range screen.ViewLocals(factorySection) {
 		if id, ok := strings.CutPrefix(local, cardPagePrefix); ok {
+			id, _, _ = strings.Cut(id, "?")
 			return id
 		}
 	}
@@ -433,6 +467,9 @@ func (n *cardNeeds) asking(workspace, card string) needEntry {
 
 func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, f *listFrame) (string, error) {
 	card := cardOnScreen(a.shownScreen(workspace.ID))
+	if a.cardNeeds.hidesChat(workspace.ID, card) {
+		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(""))
+	}
 	var s *session
 	info, ok := shownCardSession(f.infos, card)
 	if ok {

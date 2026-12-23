@@ -180,7 +180,11 @@ func (a *app) defaultBack(ws, id string) string {
 	base, q := pageQuery(ref)
 	switch kind {
 	case kindCard:
-		if c, ok := a.store.card(ws, base); ok && !needsYou(c.State) {
+		c, ok := a.store.card(ws, base)
+		switch {
+		case ok && c.Part != nil:
+			return cardPage(c.Part.Parent)
+		case ok && !needsYou(c.State):
 			return boardPage(c.Board)
 		}
 		return pageNeeds
@@ -269,7 +273,20 @@ func (a *app) back(ws, page string) (target, name string) {
 			target = pageNeeds
 		}
 	}
+	if parent, ok := a.parentOfPage(ws, page); ok && pageKey(target) == cardPage(parent.ID) {
+		return target, "#" + cardNo(parent)
+	}
 	return target, a.pageName(ws, target)
+}
+
+func (a *app) parentOfPage(ws, page string) (Card, bool) {
+	_, ref := pageOf(page)
+	base, _ := pageQuery(ref)
+	c, ok := a.store.card(ws, base)
+	if !ok || c.Part == nil {
+		return Card{}, false
+	}
+	return a.store.card(ws, c.Part.Parent)
 }
 
 func (a *app) goBack(ctx context.Context, ws, page string) (any, error) {

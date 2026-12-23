@@ -111,8 +111,12 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, check ca
 	if len([]rune(args.Why)) > maxText {
 		return nil, fmt.Errorf("invalid_params: why is longer than %d characters", maxText)
 	}
-	if _, ok := a.store.card(ws, args.Card); !ok {
+	card, ok := a.store.card(ws, args.Card)
+	if !ok {
 		return nil, errCardNotFound
+	}
+	if parent, part := a.parentOf(ws, card); part {
+		return nil, partFollows(parent)
 	}
 	if err := a.tl.load(ctx, ws, args.Card); err != nil {
 		return nil, err
@@ -182,8 +186,7 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, check ca
 		return nil, err
 	}
 	if c.State == stateDone {
-		a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board})
-		a.teamRetroLater(ws, c)
+		a.cardDone(ctx, ws, c, "", "", false)
 	}
 	return moveReply{Card: a.withColumn(ws, c), Entries: stored}, nil
 }
@@ -211,13 +214,22 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	ws := cmd.WorkspaceID
 	wontDo := args.WontDo != nil && *args.WontDo
 	back := args.WontDo != nil && !*args.WontDo
-	if old, _ := a.store.card(ws, args.Card); back {
+	old, _ := a.store.card(ws, args.Card)
+	if parent, part := a.parentOf(ws, old); part && (back || args.Priority != nil) {
+		return nil, partFollows(parent)
+	}
+	if back {
 		if err := a.freeTask(ctx, ws, old, old.Step); err != nil {
 			return nil, err
 		}
 	}
 	now := a.now()
 	c, err := a.store.mutateCard(ctx, ws, args.Card, func(c *Card) error {
+		if wontDo && c.Part != nil {
+			if err := a.mayLeaveOut(ws, *c); err != nil {
+				return err
+			}
+		}
 		switch {
 		case wontDo && c.State == stateDone:
 			return errCardDone
@@ -274,7 +286,10 @@ func (a *app) record(ctx context.Context, ws string, c Card, entries []Entry) ([
 			return stored, err
 		}
 		stored = append(stored, saved)
-		if e.Kind == entryMove {
+		if e.Kind == entryMark && c.Part != nil && (c.State == stateBlocked || c.State == stateCapReached) && (c.Why == "" || strings.Contains(e.Text, c.Why)) {
+			a.tellParent(ctx, ws, c, e.By, markPartBlocked+e.Text)
+		}
+		if e.Kind == entryMove && c.Part == nil {
 			a.emit(ctx, topicCardMoved, CardMoved{
 				Workspace: ws,
 				Card:      c.ID,
@@ -292,7 +307,7 @@ func (a *app) record(ctx context.Context, ws string, c Card, entries []Entry) ([
 
 func (a *app) withColumn(ws string, c Card) Card {
 	if b, ok := a.store.board(ws, c.Board); ok {
-		c.Column = cardColumn(c, b)
+		c.Column = a.columnFor(ws, c, b)
 	}
 	return c
 }

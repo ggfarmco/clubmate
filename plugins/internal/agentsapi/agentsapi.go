@@ -136,6 +136,7 @@ type Card struct {
 	BoardTitle string `json:"boardTitle,omitempty"`
 	ID         string `json:"id"`
 	Number     int    `json:"number,omitempty"`
+	Part       int    `json:"part,omitempty"`
 	Title      string `json:"title,omitempty"`
 	Role       string `json:"role,omitempty"`
 	Step       string `json:"step,omitempty"`
@@ -218,6 +219,7 @@ type NeedsSet struct {
 	Workspace string      `json:"workspace"`
 	Home      string      `json:"home"`
 	Entries   []NeedEntry `json:"entries"`
+	NoChat    []string    `json:"noChat,omitempty"`
 }
 
 const (

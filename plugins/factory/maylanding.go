@@ -12,13 +12,17 @@ import (
 )
 
 const (
-	mayLandNotPassed = "Card #%d has not passed its final gate, or the user took the approval back. Nothing was committed. Do not call git_land again: end your turn."
-	mayLandDone      = "Card #%d is closed already. Nothing was committed. A change after that needs a new card: end your turn."
-	mayLandLabel     = "Card #%d now changes something that only the user may approve (%s). Nothing was committed and the user decides. Do not call git_land again: end your turn."
-	mayLandUnread    = "Clubmate could not read which files card #%d changes, so nothing was committed. Call git_land again in this turn."
-	mayLandToUser    = "Clubmate still can not read which files card #%d changes. Nothing was committed and the user decides. Do not call git_land again: end your turn."
-	mayLandPR        = "Card #%d ends with a pull request, so nothing was committed to the base. Do not call git_land again: call factory_pr_open."
-	mayLandRevert    = "The user did not ask to revert card #%d. Nothing was committed. End your turn."
+	mayLandNotPassed = "Card #%s has not passed its final gate, or the user took the approval back. Nothing was committed. Do not call git_land again: end your turn."
+	mayLandDone      = "Card #%s is closed already. Nothing was committed. A change after that needs a new card: end your turn."
+	mayLandLabel     = "Card #%s now changes something that only the user may approve (%s). Nothing was committed and the user decides. Do not call git_land again: end your turn."
+	mayLandUnread    = "Clubmate could not read which files card #%s changes, so nothing was committed. Call git_land again in this turn."
+	mayLandToUser    = "Clubmate still can not read which files card #%s changes. Nothing was committed and the user decides. Do not call git_land again: end your turn."
+	mayLandPlace     = "Part #%s lands only in %s, the branch of its card. Nothing was committed. Call git_land again into that branch."
+	mayLandStopped   = "Card #%s does not build its parts now: the user stopped or moved it. Nothing was committed. Do not call git_land again: end your turn."
+	mayLandUnsized   = "Clubmate could not count the code lines of part #%s, so nothing was committed. Call git_land again in this turn; if it says this again, end your turn and say so."
+	mayLandOver      = "Part #%s has %s lines of code now, %s over the limit of %s. Nothing was committed. Say why it is larger with factory_thread_post {card: \"%s\", text: \"<the reason>\", over: true}, then call git_land again in this turn."
+	mayLandPR        = "Card #%s ends with a pull request, so nothing was committed to the base. Do not call git_land again: call factory_pr_open."
+	mayLandRevert    = "The user did not ask to revert card #%s. Nothing was committed. End your turn."
 )
 
 var errAgentsOnly = errors.New("only the agents plugin asks if a card may land")
@@ -42,6 +46,9 @@ func mayLandCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	}
 	ws := cmd.WorkspaceID
 	card, revert := strings.CutSuffix(args.Card, revertSuffix)
+	if p, ok := a.store.card(ws, card); ok && p.Part != nil && !revert {
+		return a.mayLandPart(ctx, ws, p, args.Into)
+	}
 	reply := mayLandReply{OK: true}
 	var returned *Request
 	var marks []RiskMark
@@ -51,7 +58,7 @@ func mayLandCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 			return errBoardNotFound
 		}
 		no := func(format string, more ...any) error {
-			reply = mayLandReply{Text: fmt.Sprintf(format, append([]any{c.Number}, more...)...)}
+			reply = mayLandReply{Text: fmt.Sprintf(format, append([]any{cardNo(*c)}, more...)...)}
 			return errNoChange
 		}
 		toUser := func() {
@@ -106,10 +113,41 @@ func mayLandCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	}
 	if returned != nil {
 		if err := a.tellReturned(ctx, ws, c, *returned, returnedText(marks)); err != nil {
-			fmt.Fprintf(os.Stderr, "factory: card #%d goes back to the user: %v\n", c.Number, err)
+			fmt.Fprintf(os.Stderr, "factory: card #%s goes back to the user: %v\n", cardNo(c), err)
 		}
 	}
 	return reply, nil
+}
+
+func (a *app) mayLandPart(ctx context.Context, ws string, part Card, into string) (mayLandReply, error) {
+	no := func(format string, more ...any) (mayLandReply, error) {
+		return mayLandReply{Text: fmt.Sprintf(format, more...)}, nil
+	}
+	b, ok := a.store.board(ws, part.Board)
+	parent, found := a.parentOf(ws, part)
+	switch {
+	case !ok || !found:
+		return mayLandReply{}, errBoardNotFound
+	case into != "" && into == part.Branch:
+		return mayLandReply{OK: true}, nil
+	case partClosed(part):
+		return no(mayLandDone, cardNo(part))
+	case parent.State != stateParts:
+		return no(mayLandStopped, cardNo(parent))
+	case !onFinal(b, part) || part.Landing == nil || !part.Landing.Go:
+		return no(mayLandNotPassed, cardNo(part))
+	case into != parent.Branch:
+		return no(mayLandPlace, cardNo(part), parent.Branch)
+	}
+	size, err := a.sizeToLand(ctx, ws, part)
+	switch {
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "factory: measure part %s before it lands: %v\n", cardNo(part), err)
+		return no(mayLandUnsized, cardNo(part))
+	case size.Lines > maxPartLines && size.Over == "":
+		return no(mayLandOver, cardNo(part), thousands(size.Lines), thousands(size.Lines-maxPartLines), thousands(maxPartLines), part.ID)
+	}
+	return mayLandReply{OK: true}, nil
 }
 
 func landingMarks(b Board, c *Card, args mayLandArgs, now time.Time) []RiskMark {

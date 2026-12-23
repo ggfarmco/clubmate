@@ -98,7 +98,21 @@ func (s *store) board(ws, id string) (Board, bool) {
 		return Board{}, false
 	}
 	b, ok := st.boards[id]
+	if live, parent, derived := strings.Cut(id, partMark); derived {
+		c, found := st.cards[parent]
+		if b, ok = st.boards[live]; !ok || !found || c.Board != live {
+			return Board{}, false
+		}
+		return partBoard(b, c), true
+	}
 	return b.clone(), ok
+}
+
+func (s *store) storedBoard(ws, id string) (Board, bool) {
+	if derivedBoard(id) {
+		return Board{}, false
+	}
+	return s.board(ws, id)
 }
 
 func (s *store) boards(ws string) []Board {
@@ -128,20 +142,7 @@ func (s *store) card(ws, id string) (Card, bool) {
 }
 
 func (s *store) cards(ws, board string) []Card {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	st := s.state[ws]
-	if st == nil {
-		return nil
-	}
-	out := make([]Card, 0, len(st.cards))
-	for _, c := range st.cards {
-		if board == "" || c.Board == board {
-			out = append(out, c.clone())
-		}
-	}
-	sortCards(out)
-	return out
+	return s.cardsWhere(ws, func(c Card) bool { return c.Part == nil && (board == "" || c.Board == board) })
 }
 
 func (s *store) addBoard(ctx context.Context, ws string, b Board, by Editor) (Board, error) {
@@ -171,7 +172,7 @@ func (s *store) mutateBoard(ctx context.Context, ws, id string, by Editor, fn fu
 		return Board{}, err
 	}
 	defer s.lock(ws)()
-	b, ok := s.board(ws, id)
+	b, ok := s.storedBoard(ws, id)
 	if !ok {
 		return Board{}, errBoardNotFound
 	}
@@ -188,7 +189,7 @@ func (s *store) mutateBoardCards(ctx context.Context, ws, id string, by Editor, 
 		return Board{}, nil, err
 	}
 	defer s.lock(ws)()
-	b, ok := s.board(ws, id)
+	b, ok := s.storedBoard(ws, id)
 	if !ok {
 		return Board{}, nil, errBoardNotFound
 	}
@@ -248,6 +249,17 @@ func (s *store) mutateCard(ctx context.Context, ws, id string, fn func(*Card) er
 	}
 	s.touched(ws, id, "")
 	return c, nil
+}
+
+func (s *store) dropCardLocked(ctx context.Context, ws, id string) error {
+	if err := s.h.StorageDelete(ctx, cardKey(ws, id)); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.state[ws].cards, id)
+	delete(s.state[ws].logs, id)
+	return nil
 }
 
 func (s *store) addCard(ctx context.Context, ws string, c Card) (Card, error) {
@@ -482,5 +494,5 @@ func sortBoards(boards []Board) {
 }
 
 func sortCards(cards []Card) {
-	slices.SortFunc(cards, func(a, b Card) int { return a.Number - b.Number })
+	slices.SortFunc(cards, func(a, b Card) int { return cmp.Or(a.Number-b.Number, a.part()-b.part()) })
 }

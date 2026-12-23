@@ -203,9 +203,9 @@ func (a *app) stoppedNode(ws, page string, b Board, sh boardShare) sdui.Node {
 
 func (a *app) openHere(ws, board string) string {
 	var open []string
-	for _, c := range a.store.cards(ws, board) {
+	for _, c := range a.store.cardsOn(ws, board) {
 		if cl, ok := a.store.claim(ws, c.ID); ok && cl.Run != "" {
-			open = append(open, "#"+strconv.Itoa(c.Number))
+			open = append(open, "#"+cardNo(c))
 		}
 	}
 	if len(open) == 0 {

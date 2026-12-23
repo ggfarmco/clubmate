@@ -292,3 +292,44 @@ func TestAgentTimesReachAnOldPhoneWithTheSameNumbers(t *testing.T) {
 	}, rowsOf(t, slot.Children[0].Children[1]))
 	storecontract.Check(t, "./internal/sdui", "sdui-agent-times.json", storecontract.Indent(t, raw))
 }
+
+func partsProps() sdui.PartsProps {
+	return sdui.PartsProps{
+		Title: "Parts", Summary: "1 stuck · 2 of 4 done", Note: "You moved the card to Developer: plan at 15:20.", Foot: "Lines of code without tests, docs and generated files.",
+		Columns: []string{"Lines planned", "written", "Lines written", "plan"}, Selected: "fc_7", Open: "partOpen", Act: "partAct",
+		Acts: []sdui.PartAct{{ID: "goon", Label: "Go on with the parts"}},
+		Rows: []sdui.PartRow{
+			{
+				ID: "fc_7", Kind: sdui.PartRowPart, Number: "3.7", Title: ".env profiles", State: "Stuck at 15:28", Tone: sdui.PartBlocked, Planned: "2,400", Written: "2,263",
+				Detail: "run.go conflicts with 3.5.", Way: "The other parts go on.",
+				Acts: []sdui.PartAct{{ID: "retry", Label: "Try again", Icon: "arrow.clockwise", Key: "⌘↩"}, {ID: "leave", Label: "Leave out…", Confirm: "Leave out 3.7?", Message: "Its work is kept."}},
+			},
+			{ID: "fc_9", Kind: sdui.PartRowPart, Number: "3.9", Title: "Signing formats", State: "Waits for 3.7", Tone: sdui.PartWait, Planned: "2,900", From: "fc_7"},
+			{
+				ID: "done", Kind: sdui.PartRowFinished, Title: "3.1, 3.2", State: "Done, in the branch of #3", Tone: sdui.PartDone, Planned: "4,500", Written: "4,827", Opened: true,
+				Rows: []sdui.PartRow{{ID: "fc_2", Kind: sdui.PartRowPart, Number: "3.2", Title: "Caller tokens", Tone: sdui.PartDone, Planned: "2,700", Written: "3,091", Over: true, Detail: "91 over the limit."}},
+			},
+			{ID: "fc_8", Kind: sdui.PartRowLeft, Number: "3.8", Title: "Export", State: "Left out · you, 14:02", Tone: sdui.PartLeft},
+		},
+	}
+}
+
+func TestPartsForAStorePhone(t *testing.T) {
+	slot, raw := slotTree(t, sdui.VStack(sdui.Parts("parts", partsProps())))
+
+	list := slot.Children[0]
+	assert.Equal(t, []any{"list", "parts", "partOpen"}, []any{list.Type, list.ID, list.Props["action"]})
+	assert.Equal(t, []sdui.Item{
+		{ID: "title", Label: "Parts · 1 stuck · 2 of 4 done", Section: true},
+		{ID: "note", Label: "You moved the card to Developer: plan at 15:20.", Disabled: true},
+		{ID: "fc_7", Label: "3.7 .env profiles", Detail: "Stuck at 15:28", Caption: "plan 2,400 lines · written 2,263"},
+		{ID: "fc_9", Label: "3.9 Signing formats", Detail: "Waits for 3.7", Caption: "plan 2,900 lines"},
+		{ID: "done", Label: "3.1, 3.2", Detail: "Done, in the branch of #3", Caption: "plan 4,500 lines · written 4,827"},
+		{ID: "fc_2", Label: "3.2 Caller tokens", Caption: "plan 2,700 lines · written 3,091"},
+		{ID: "fc_8", Label: "3.8 Export", Detail: "Left out · you, 14:02"},
+	}, rowsOf(t, list))
+	newer, ok := list.Props["newer"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "parts", newer["type"])
+	storecontract.Check(t, "./internal/sdui", "sdui-parts.json", storecontract.Indent(t, raw))
+}

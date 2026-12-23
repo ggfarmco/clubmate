@@ -68,6 +68,8 @@ type landingOutcome struct {
 	Squash    string             `json:"squash"`
 	Costs     map[string]float64 `json:"costs,omitempty"`
 	QueueWait float64            `json:"queueWait,omitempty"`
+
+	GateSeconds float64 `json:"gateSeconds,omitempty"`
 }
 
 type sessionOutcome struct {
@@ -90,6 +92,7 @@ type sessionOutcome struct {
 	Turns       int            `json:"turns"`
 	ToolCalls   int            `json:"toolCalls"`
 	Cost        float64        `json:"cost"`
+	SlotSeconds float64        `json:"slotSeconds,omitempty"`
 	GateFor     *gateFor       `json:"gateFor,omitempty"`
 	Prompts     *promptVersion `json:"prompts,omitempty"`
 	PromptArms  promptArms     `json:"promptArms,omitempty"`
@@ -338,7 +341,12 @@ func (a *app) forgetJournaled(id string) {
 }
 
 func (a *app) journalLanding(workspaceID string, args landGateArgs) {
-	l := landingOutcome{Lander: args.Session, Into: args.Into, Source: args.Source, Worktree: args.Worktree, Squash: args.Commit, Costs: map[string]float64{}, QueueWait: a.queueWait(args)}
+	l := landingOutcome{Lander: args.Session, Into: args.Into, Source: args.Source, Worktree: args.Worktree, Squash: args.Commit, Costs: map[string]float64{}}
+	at := time.Now().UTC()
+	queued, head := a.queueTimes(args)
+	if !head.IsZero() {
+		l.QueueWait, l.GateSeconds = head.Sub(queued).Seconds(), at.Sub(head).Seconds()
+	}
 	if args.Target != "" {
 		l.Repo = gitrepo.Canonical(args.Target)
 	}
@@ -357,7 +365,7 @@ func (a *app) journalLanding(workspaceID string, args landGateArgs) {
 			l.Costs[rec.ID] = s.outcome().Cost
 		}
 	}
-	logError("journal landing", a.appendOutcome(outcomeEntry{Type: outcomeLanding, At: time.Now().UTC(), Workspace: workspaceID, Landing: &l}))
+	logError("journal landing", a.appendOutcome(outcomeEntry{Type: outcomeLanding, At: at, Workspace: workspaceID, Landing: &l}))
 }
 
 func sameLanding(gf *gateFor, l landingOutcome) bool {
@@ -438,6 +446,7 @@ func (s *session) outcomeLocked() sessionOutcome {
 		Turns:       s.turn,
 		ToolCalls:   countTools(s.entries),
 		Cost:        s.cost.total,
+		SlotSeconds: rec.SlotSeconds,
 		GateFor:     rec.GateFor,
 		Prompts:     rec.Prompts,
 		PromptArms:  rec.PromptArms,

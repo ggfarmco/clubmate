@@ -92,7 +92,7 @@ func (s *store) logHandOverLocked(ctx context.Context, ws string, changed []Requ
 
 func (s *store) startLogs(ctx context.Context, ws string) error {
 	var missing []string
-	for _, c := range s.cards(ws, "") {
+	for _, c := range s.cardsAll(ws) {
 		if len(s.log(ws, c.ID)) == 0 && !closed(c.State) && (s.guard == nil || s.guard(noWait(ctx), ws, c.Board) == nil) {
 			missing = append(missing, c.ID)
 		}

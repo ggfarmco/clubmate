@@ -427,7 +427,7 @@ func (a *app) askLater(ws string, c Card) {
 
 func (a *app) askPR(ctx context.Context, ws, card string) error {
 	c, ok := a.store.card(ws, card)
-	if !ok || !wantsLanding(c) || !c.Landing.asksPR() {
+	if !ok || !landsNext(c) || !c.Landing.asksPR() {
 		return nil
 	}
 	b, ok := a.store.board(ws, c.Board)
@@ -533,7 +533,7 @@ func ignoreNoChange(err error) error {
 
 func (a *app) markAsked(ctx context.Context, ws, card, run string) error {
 	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
-		if !wantsLanding(*c) {
+		if !landsNext(*c) {
 			return errNoChange
 		}
 		c.Landing.Asked, c.Landing.Run, c.Landing.Waits, c.Landing.Fail = true, run, "", nil
@@ -561,7 +561,7 @@ func (a *app) unmarkAsked(ctx context.Context, ws, card string) error {
 
 func (a *app) waitPR(ctx context.Context, ws, card string, fail forgeError) error {
 	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
-		if !wantsLanding(*c) || c.Landing.Waits == fail.Error() {
+		if !landsNext(*c) || c.Landing.Waits == fail.Error() {
 			return errNoChange
 		}
 		c.Landing.Waits, c.Landing.Fail = fail.Error(), failOf(fail)

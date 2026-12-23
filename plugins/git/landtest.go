@@ -488,7 +488,7 @@ func (t *testRun) slot(ctx context.Context) (func(), func(int), error) {
 		Request string `json:"request"`
 		Paused  string `json:"paused"`
 	}
-	if err := t.c.h.RunCommand(ctx, cmdid.AgentsTestSlot, t.c.workspaceID, map[string]string{"label": "git_test " + t.own.Path}, &reply); err != nil || reply.Request == "" && reply.Paused == "" {
+	if err := t.c.h.RunCommand(ctx, cmdid.AgentsTestSlot, t.c.workspaceID, map[string]string{"label": "git_test " + t.own.Path, "session": t.c.caller}, &reply); err != nil || reply.Request == "" && reply.Paused == "" {
 		logError("test slot", err)
 		return func() {}, func(int) {}, nil
 	}

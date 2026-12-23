@@ -277,7 +277,7 @@ func scriptEventOf(ev pluginsdk.Event) (hookEvent, bool) {
 		}
 		return hookEvent{id: eventSession, workspace: p.Workspace, path: p.Worktree, worktree: p.Worktree, session: p.Session, userStarted: p.ByUser}, true
 	case ev.Topic == topicLanded && ev.Source == sourceGit:
-		var p landedEvent
+		var p gitapi.Landed
 		if !decodeEvent(ev, &p) {
 			return hookEvent{}, false
 		}

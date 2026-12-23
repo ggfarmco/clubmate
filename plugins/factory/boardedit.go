@@ -42,6 +42,7 @@ var (
 type Impact struct {
 	Card   string `json:"card"`
 	Number int    `json:"number"`
+	Part   int    `json:"part,omitempty"`
 	Now    string `json:"now"`
 	After  string `json:"after"`
 	Kind   string `json:"kind"`
@@ -257,7 +258,7 @@ func (a *app) switchOn(ctx context.Context, ws, board string, by Editor, edit *i
 		}
 		b.Live = true
 		next := b.Pending.clone()
-		changes = impact(*b, next, cards)
+		changes = append(impact(*b, next, cards), a.partImpact(ws, *b, next, cards)...)
 		applyPending(b, next)
 		b.Pending = nil
 		b.Version++
@@ -326,7 +327,7 @@ func impact(old, next Board, cards []Card) []Impact {
 		if c.State == stateDone || c.State == stateWontDo {
 			continue
 		}
-		i := Impact{Card: c.ID, Number: c.Number, Now: c.Step, After: c.Step, Kind: impactKeeps}
+		i := Impact{Card: c.ID, Number: c.Number, Part: c.part(), Now: c.Step, After: c.Step, Kind: impactKeeps}
 		switch {
 		case !hasStep(next, c.Step):
 			i.After = ""

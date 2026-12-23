@@ -166,6 +166,9 @@ func pageOf(id string) (kind, ref string) {
 	if !ok || ref == "" {
 		return "", ""
 	}
+	if base, _, _ := strings.Cut(ref, "?"); kind != kindCard && derivedBoard(base) {
+		return "", ""
+	}
 	switch kind {
 	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal, kindMove, kindServer:
 		return kind, ref
@@ -321,7 +324,7 @@ func (a *app) boardKeyLine(ws, id string) string {
 	switch kind {
 	case kindCard:
 		card, _ := pageQuery(ref)
-		return a.cardKeyText(ws, card, a.cardLineKeys(ws, id, card))
+		return a.cardKeyText(ws, card, a.cardLineKeys(ws, id, ref))
 	case kindGate:
 		return a.gateLine(ws, ref)
 	case kindJournal:
@@ -486,12 +489,18 @@ func (a *app) flush(ctx context.Context, ws string) {
 	shown := append(slices.Clone(p.views), p.behind...)
 	phone := slices.Sorted(maps.Keys(p.phone))
 	a.ui.mu.Unlock()
-	for card := range sc.cards {
+	for _, card := range slices.Collect(maps.Keys(sc.cards)) {
 		if c, ok := a.store.card(ws, card); ok {
-			sc.boards = addKey(sc.boards, c.Board)
+			sc.boards = addKey(sc.boards, liveBoard(c.Board))
+			if c.Part != nil {
+				sc.cards = addKey(sc.cards, c.Part.Parent)
+			}
 		}
 	}
-	covers := func(id string) bool { return sc.covers(id) || sc.clock && a.showsClock(ws, id) }
+	covers := func(id string) bool {
+		parent, part := a.parentOfPage(ws, id)
+		return sc.covers(id) || part && sc.cards[parent.ID] || sc.clock && a.showsClock(ws, id)
+	}
 	for _, id := range shown {
 		if covers(id) {
 			a.renderView(ctx, ws, id)

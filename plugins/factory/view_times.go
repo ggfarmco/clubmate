@@ -54,7 +54,12 @@ const partLanding = "landing"
 
 func (a *app) timesOf(ws string, b Board, c Card) cardTime {
 	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
-	return cardTimes(b, c, a.store.log(ws, c.ID), entries, a.store.requestsOf(ws, c.ID), a.now())
+	parts := a.partsTime(ws, b, c)
+	tm := cardTimes(b, c, a.store.log(ws, c.ID), entries, a.store.requestsOf(ws, c.ID), a.now()).withParts(parts)
+	if c.Split != nil && c.Split.Done {
+		tm.Note = partsNote(tm.Took, partsWork(parts))
+	}
+	return tm
 }
 
 func (w waiter) timeBar(id string, tm cardTime) (sdui.Node, bool) {
@@ -121,7 +126,7 @@ func (w waiter) barRows(tm cardTime) []sdui.TimeRow {
 		}
 	}
 	add(sdui.ShapeWaited, w.waited(), sums[partWaited], "")
-	add(sdui.ShapeWork, "Work", sums[partWork], "")
+	add(sdui.ShapeWork, "Work", sums[partWork], tm.Note)
 	add(sdui.ShapePause, labelTime, sums[partPull], "")
 	pauses := timeSums{partLimit: sums[partLimit], partBlocked: sums[partBlocked], partQueued: sums[partQueued]}
 	add(sdui.ShapePause, "Other pauses", pauses.total(), strings.Join(w.splitWords(pauses), keySeparator))

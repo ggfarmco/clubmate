@@ -42,6 +42,7 @@ type cardReply struct {
 	Timeline []Entry   `json:"timeline"`
 	Total    int       `json:"total"`
 	Requests []Request `json:"requests"`
+	Parts    []partRow `json:"parts,omitempty"`
 }
 
 func boardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, error) {
@@ -51,7 +52,7 @@ func boardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, er
 	for _, b := range boards {
 		row := boardsRow{ID: b.ID, Title: b.Title, Live: b.Live}
 		for _, c := range cards {
-			if c.Board == b.ID && needsYou(c.State) {
+			if c.Board == b.ID && a.cardNeedsYou(cmd.WorkspaceID, c) {
 				row.NeedsYou++
 			}
 		}
@@ -128,7 +129,7 @@ func cardCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args car
 	if requests == nil {
 		requests = []Request{}
 	}
-	return cardReply{Card: a.withColumn(ws, c), Timeline: entries, Total: a.tl.count(ws, c.ID), Requests: requests}, nil
+	return cardReply{Card: a.withColumn(ws, c), Timeline: entries, Total: a.tl.count(ws, c.ID), Requests: requests, Parts: a.partRows(ws, c)}, nil
 }
 
 type cardsArgs struct {
@@ -163,6 +164,9 @@ func cardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun, args card
 	}
 	for i := range cards {
 		cards[i] = a.withColumn(cmd.WorkspaceID, cards[i])
+		if cards[i].Split != nil {
+			cards[i].Split.Plan = nil
+		}
 	}
 	if agentCall(cmd) {
 		return cardRows(cards, args.After, args.Full, cardsBudget)

@@ -70,6 +70,7 @@ type CardLine struct {
 	Text   string    `json:"text,omitempty"`
 	Since  time.Time `json:"since"`
 	Commit string    `json:"commit,omitempty"`
+	Part   string    `json:"part,omitempty"`
 }
 
 type LimitStood struct {
@@ -210,6 +211,13 @@ func (a *app) morningOf(ws string, span *Span) Morning {
 		if c, ok := cards[n.ID]; ok && c.State != stateCapReached {
 			m.WaitsForYou = append(m.WaitsForYou, line(c, n.Text, n.Since))
 		}
+		p, _ := a.store.card(ws, n.ID)
+		c, part := a.parentOf(ws, p)
+		if again := slices.ContainsFunc(m.WaitsForYou, func(l CardLine) bool { return l.Card == c.ID }); part && !again {
+			l := line(c, cardNo(p)+" asks you: "+strings.TrimPrefix(n.Text, onTheMac), n.Since)
+			l.Part = p.ID
+			m.WaitsForYou = append(m.WaitsForYou, l)
+		}
 	}
 	for _, c := range cards {
 		switch {
@@ -217,6 +225,12 @@ func (a *app) morningOf(ws string, span *Span) Morning {
 			m.Broken = append(m.Broken, line(c, cmp.Or(c.Why, wordStuck), c.Updated))
 		case c.State == stateCapReached:
 			m.Broken = append(m.Broken, line(c, markCapReached, c.Updated))
+		case c.State == stateParts:
+			if s := a.swarmOf(ws, boards[c.Board], c); s.Bad != nil {
+				l := line(c, s.badText(), s.Bad.Updated)
+				l.Part = s.Bad.ID
+				m.Broken = append(m.Broken, l)
+			}
 		case landedWhileAway(c, span):
 			l := line(c, markLanded+short(c.Landing.Commit), c.Landing.At)
 			l.Commit = c.Landing.Commit
@@ -348,6 +362,9 @@ func brokenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args b
 	check := brokenCheck(args.Request)
 	if err := check.run(c); err != nil {
 		return nil, err
+	}
+	if parent, part := a.parentOf(ws, c); part && (args.Act == actByHand || args.Act == actToAnalyst) {
+		return nil, partFollows(parent)
 	}
 	switch args.Act {
 	case actMoreRounds:

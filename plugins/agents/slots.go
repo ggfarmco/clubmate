@@ -31,6 +31,7 @@ const (
 	slotPollFor      = 20 * time.Second
 	slotSilentFor    = 45 * time.Second
 	slotTickEvery    = 2 * time.Second
+	slotStoreWait    = 10 * time.Second
 	slotCommandRunes = 120
 
 	slotWaitLine   = "Waits for %s slot"
@@ -142,6 +143,19 @@ func (ss slotSessions) Title(id string) (string, string, bool) {
 	}
 	rec := s.snapshot()
 	return rec.Title, rec.Workspace, true
+}
+
+func (ss slotSessions) Waited(id string, d time.Duration) {
+	s := ss.a.session(id)
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.rec.SlotSeconds += d.Seconds()
+	s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), slotStoreWait)
+	defer cancel()
+	ss.a.notes.persist(ctx, s)
 }
 
 func (a *app) setSlotConfig(ctx context.Context, cfg resources.Config) error {

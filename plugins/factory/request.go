@@ -167,7 +167,7 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, away bool,
 		if r.Verdict != nil || !a.cardOpen(ws, r.Card) {
 			continue
 		}
-		if board, _ := a.boardOf(ws, r.Card); !runs[board] {
+		if board, _ := a.boardOf(ws, r.Card); !runs[liveBoard(board)] {
 			continue
 		}
 		if _, closing := a.closingOf(ws, r.Card); closing {

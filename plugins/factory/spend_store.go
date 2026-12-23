@@ -203,7 +203,7 @@ func (s *store) saveSpend(ctx context.Context, ws string, got agentsapi.Spend, w
 		rows[row.Card] = append(rows[row.Card], row)
 	}
 	var errs []error
-	for _, c := range s.cards(ws, "") {
+	for _, c := range s.cardsAll(ws) {
 		b, _ := s.board(ws, c.Board)
 		old := s.spending(ws, c.ID)
 		next := old.with(rows[c.ID], b, func() map[string]Address { return whoRan(c.ID) })
@@ -211,7 +211,7 @@ func (s *store) saveSpend(ctx context.Context, ws string, got agentsapi.Spend, w
 			continue
 		}
 		if err := s.h.StorageSet(ctx, spendKey(ws, c.ID), next); err != nil {
-			errs = append(errs, fmt.Errorf("card #%d: %w", c.Number, err))
+			errs = append(errs, fmt.Errorf("card #%s: %w", cardNo(c), err))
 			continue
 		}
 		s.mu.Lock()

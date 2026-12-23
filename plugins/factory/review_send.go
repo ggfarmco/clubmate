@@ -77,7 +77,7 @@ func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	call := diffviewArgs{
 		Cwd:  tree,
 		Base: diffBase(b, c),
-		Card: editorapi.ReviewCard{ID: c.ID, Board: c.Board, BackSteps: backSteps(b, c.Step)},
+		Card: editorapi.ReviewCard{ID: c.ID, Board: liveBoard(c.Board), BackSteps: backSteps(b, c.Step)},
 	}
 	callCtx, cancel := context.WithTimeout(ctx, reviewOpenTimeout)
 	defer cancel()

@@ -1129,7 +1129,7 @@ extension SDUINode {
         props["dock"]?.arrayValue?.compactMap(SDUITreeDock.init) ?? []
     }
 
-    public static let newerTypes: Set<String> = ["route", "timebar", "cardpaths", "shots"]
+    public static let newerTypes: Set<String> = ["route", "timebar", "cardpaths", "parts", "shots"]
 
     public var newest: SDUINode {
         guard let newer = props["newer"]?.objectValue, let type = newer["type"]?.stringValue, Self.newerTypes.contains(type) else { return self }

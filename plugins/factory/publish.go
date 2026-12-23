@@ -238,10 +238,17 @@ func (o outgoing) wireFallback(f *Fallback) *boardwire.Fallback {
 	return &boardwire.Fallback{After: f.After.String(), To: o.address(f.To)}
 }
 
+func wireState(state string) string {
+	if state == stateParts {
+		return stateWorking
+	}
+	return state
+}
+
 func (o outgoing) wireCard(c Card, log []spell) boardwire.Card {
 	out := boardwire.Card{
 		ID: c.ID, Board: c.Board, Number: c.Number, Title: c.Title, Text: c.Text, AcceptWhen: c.AcceptWhen,
-		Conditions: slices.Clone(c.Conditions), Step: c.Step, State: c.State, Column: c.Column, Draft: c.Draft, Priority: c.Priority,
+		Conditions: slices.Clone(c.Conditions), Step: c.Step, State: wireState(c.State), Column: c.Column, Draft: c.Draft, Priority: c.Priority,
 		Requester: o.address(c.Requester), BroughtBy: o.address(c.BroughtBy), Loops: maps.Clone(c.Loops),
 		Since: c.Since, Updated: c.Updated, Opened: c.Opened, BoardVersion: c.BoardVersion,
 		Ask: c.Ask, Why: c.Why, Waits: waitsOutside(c.Waits), LimitBack: c.LimitBack,
@@ -261,7 +268,7 @@ func (o outgoing) wireCard(c Card, log []spell) boardwire.Card {
 		out.Attachments = append(out.Attachments, boardwire.Attachment{Kind: at.Kind, Title: at.Title})
 	}
 	for _, s := range log {
-		out.Log = append(out.Log, boardwire.Spell{At: s.At, Step: s.Step, State: s.State})
+		out.Log = append(out.Log, boardwire.Spell{At: s.At, Step: s.Step, State: wireState(s.State)})
 	}
 	return out
 }

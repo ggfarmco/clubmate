@@ -138,6 +138,7 @@ Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while
 |---|---|
 | Board | j k card · h l column (rails open on focus) · ↩ open · Esc back · / filter · ⌘N new card or idea (⌘↩ adds it as it is) · ⇧W workflow · ⇧T the team · I Needs you across boards · [ ] previous / next board · ⇧A I'm away |
 | Card | D done · E edit · S move to a step (past a gate too) · P priority · W won't do · T thread · F moves only · @ mention · Tab transcript ↔ side column · Y make a skipped gate apply, O open in Agents (side column only) |
+| Card with parts | j k part · ↩ open the part or the finished parts · ⌘↩ try the picked blocked part again; on the page of a part: ⌘↩ try again · W leave it out |
 | Gate | A approve · Q ask or revise · B send back to… · sheets: ⌘↩ revise or send back, ⌥↩ ask in the thread, j k pick a step, Esc close |
 | Morning list (now While you were away in Agents, without M: ⇧M marks all read) | G give it back to me · M mark read · Blocked or out of rounds: ⌥1 more rounds, ⌥2 take it by hand, ⌥3 to the Analyst, W won't do |
 | Workflow | h l step · j k item · ↩ open a rule · T trial card · C change (asks the Board writer) · ⌘↩ switch it on · ⇧E export |
@@ -167,6 +168,17 @@ Notes for the builder: D E S P W keep Backlog's meanings on a card. ⌥1–⌥3 
 - The total of the period counts finished cards; open cards stand under it. Cards from before a change of how cards work are not compared: a line says from when and why.
 - The iPhone has the group bars, a row per card and only the share in the column beside the chart; the picked step has the numbers of each visit. The iPad has the Mac's table.
 - Differs from the frames: no period picker with a card filter; `Codex … Claude only` lines stand under the table, not between its rows; the column says `Share · finished cards` on every client.
+
+## Parts (r10, card #16, yes of the user on 22 Dec)
+
+- The user sees one card. Its parts live inside it, in one section above the time; no list, column or count shows a part as a card.
+- What needs the user is on top, then what is not finished, then one row for all finished parts, then the parts that were left out. A card that was not cut looks as before.
+- Each part that is not finished says who works on it or what it waits for. The state is words; the shape of the mark at the left differs too, not only its colour.
+- Two numbers at the right: lines planned and lines written. Over 3,000 the reason stands under them; nothing is asked of the user for it.
+- The buttons stand in the row of the part that asks or is blocked. The keys are printed only on the row under the cursor.
+- Leaving a part out and moving a card in parts say before the press what stops and what happens next.
+- After the code step the section folds to one line.
+- Differs from the frames: the facts of a part's page have their name above the text, not in a column beside it; the page of a part keeps its own time and spend.
 
 ## Fields the plugin sends (each client renders them; none derives them)
 

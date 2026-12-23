@@ -20,7 +20,7 @@ const (
 )
 
 var notInherited = map[string]string{
-	"ID": ofItself, "HandoffTo": ofItself, "ImportedFrom": ofItself, "CreatedAt": ofItself, "UpdatedAt": ofItself, "ForkBranch": ofItself,
+	"ID": ofItself, "HandoffTo": ofItself, "ImportedFrom": ofItself, "CreatedAt": ofItself, "UpdatedAt": ofItself, "ForkBranch": ofItself, "SlotSeconds": ofItself,
 	"Turns": ofTalk, "Unprompted": ofTalk, "NeighboursTold": ofTalk, "MemoryBlockTurn": ofTalk, "QueueTold": ofTalk, "DocIndex": ofTalk,
 	"Routed": ofTalk, "Refused": ofTalk, "HandoffLanded": ofTalk, "HandoffNotes": ofTalk, "LandOverlap": ofTalk, "GatedDocs": ofTalk,
 	"OpenOnSelect": ofTalk, "DocsLater": ofTalk, "Review": ofTalk, "HasResult": ofTalk, "ResultFold": ofTalk, "LastEnd": ofTalk,

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -46,6 +47,10 @@ const (
 	maxPathVisits = 301
 	maxPathMarks  = 64
 	maxShots      = 12
+
+	maxPartRows    = 24
+	maxPartActs    = 4
+	maxPartColumns = 4
 
 	maxPathLines   = 128
 	maxPathAgents  = 65
@@ -223,6 +228,14 @@ var (
 		"visits": maxLen(maxStepVisits, arrayOf(objectCheck([]string{"span"}, map[string]propCheck{"span": nonEmptyString, "value": isString, "split": isString, "spend": isString, "share": isString, "times": stepTimes}))),
 		"spend":  isString, "share": isString, "usage": isString, "plain": isBool, "times": stepTimes,
 	})
+
+	partActs   = maxLen(maxPartActs, listOf(objectCheck([]string{"id", "label"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "confirm": isString, "message": isString, "variant": oneOf(variants), "icon": isString, "key": isString})))
+	partFields = map[string]propCheck{
+		"id": uniqueItemID, "kind": oneOf(sdui.PartRowKinds), "number": isString, "title": nonEmptyString, "state": isString, "tone": oneOf(sdui.PartTones),
+		"planned": isString, "written": isString, "from": isString, "detail": isString, "way": isString, "over": isBool, "opened": isBool, "acts": partActs,
+	}
+	nestedPart = objectCheck([]string{"id", "kind", "title"}, partFields)
+	partRow    = objectCheck([]string{"id", "kind", "title"}, withCheck(partFields, "rows", listOf(nestedPart)))
 
 	timeLine     = objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "value": isString, "spend": isString, "share": isString})
 	share        = number(func(n float64) bool { return n >= 0 && n <= 1 }, "a number within 0…1")
@@ -522,6 +535,17 @@ var (
 		"timebar": {
 			required:    []string{"title", "segments", "rows"},
 			props:       map[string]propCheck{"title": nonEmptyString, "span": isString, "segments": timeSegments, "rows": maxLen(maxTimeRows, arrayOf(timeRow)), "note": isString, "foot": timeLine, "style": oneOf(timebarStyles), "heads": timeHeads},
+			children:    noChildren,
+			interactive: true,
+			check:       swappedCheck,
+		},
+		"parts": {
+			required: []string{"title", "rows"},
+			props: map[string]propCheck{
+				"title": nonEmptyString, "summary": isString, "note": isString, "foot": isString, "selected": isString, "folded": isBool,
+				"columns": maxLen(maxPartColumns, arrayOf(isString)), "acts": partActs, "open": actionCheck, "act": actionCheck,
+				"rows": partRows(listOf(partRow)),
+			},
 			children:    noChildren,
 			interactive: true,
 			check:       swappedCheck,
@@ -1078,6 +1102,24 @@ func maxLen(limit int, check propCheck) propCheck {
 			return fmt.Errorf("more than %d entries", limit)
 		}
 		return check(c, v)
+	}
+}
+
+func withCheck(fields map[string]propCheck, name string, check propCheck) map[string]propCheck {
+	all := maps.Clone(fields)
+	all[name] = check
+	return all
+}
+
+func partRows(check propCheck) propCheck {
+	return func(c *validator, v any) error {
+		if err := check(c, v); err != nil {
+			return err
+		}
+		if len(c.itemIDs) > maxPartRows {
+			return fmt.Errorf("more than %d rows", maxPartRows)
+		}
+		return nil
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/texts"
+	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -208,7 +209,7 @@ func landCommand(ctx context.Context, a *app, c call) (any, error) {
 	}
 	def, err := gitrepo.DefaultBranch(ctx, p.folder.Trees[0].Path)
 	logError("default branch of "+p.folder.Repo, err)
-	publish(ctx, c.h, topicLanded, landedEvent{Workspace: c.workspaceID, Repo: p.folder.Repo, Branch: p.source, Into: p.into, Commit: commit, Session: c.caller, Subject: texts.FirstLine(c.args.Message), Default: err == nil && def == p.into})
+	publish(ctx, c.h, topicLanded, gitapi.Landed{Workspace: c.workspaceID, Repo: p.folder.Repo, Branch: p.source, Into: p.into, Commit: commit, Session: c.caller, Subject: texts.FirstLine(c.args.Message), Default: err == nil && def == p.into})
 	return p.cleanup(ctx, a, c.h, c.workspaceID, landResult{Commit: commit, Into: p.into, Source: p.source, Note: strings.Join(slices.DeleteFunc([]string{strings.TrimSpace(p.note), strings.TrimSpace(note), neighbours}, func(s string) bool { return s == "" }), " ")}), nil
 }
 

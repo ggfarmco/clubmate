@@ -44,7 +44,7 @@ func (a *app) newGraphs(h *pluginsdk.Host) *graphs.Engine {
 		GateCheck:  a.gateCheckVerdict,
 		ResetGate:  a.resetGateTree,
 		TestSlot: func(ctx context.Context, label string, note func(string)) (func(int), func(), error) {
-			return a.resources.AcquireStep(ctx, resources.KindTest, label, note)
+			return a.resources.AcquireStep(ctx, resources.KindTest, "", label, note)
 		},
 	})
 }

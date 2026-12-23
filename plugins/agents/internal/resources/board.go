@@ -30,6 +30,7 @@ const (
 	StateDenied  = "denied"
 
 	pauseMax    = time.Hour
+	waitGrain   = 100 * time.Millisecond
 	cpuStep     = 5
 	requestKind = "sr"
 	stepKind    = "ss"
@@ -65,6 +66,7 @@ type Sessions interface {
 	Live(session string, agent time.Time) bool
 	Holds(session string, since time.Time, task string) bool
 	Title(session string) (title, workspace string, known bool)
+	Waited(session string, d time.Duration)
 }
 
 type Setup struct {
@@ -102,6 +104,7 @@ type Waiter struct {
 	Kind     string    `json:"kind"`
 	Rest     []string  `json:"rest,omitempty"`
 	Session  string    `json:"session,omitempty"`
+	By       string    `json:"by,omitempty"`
 	Call     string    `json:"call,omitempty"`
 	Step     bool      `json:"step,omitempty"`
 	Label    string    `json:"label,omitempty"`
@@ -161,6 +164,8 @@ type goneWait struct {
 	call    string
 	from    time.Time
 	to      time.Time
+	over    bool
+	step    bool
 }
 
 type Answer struct {
@@ -220,7 +225,7 @@ func (b *Board) adopt(ctx context.Context, st state, found bool, err error) {
 	b.stale = map[string]bool{}
 	for _, w := range st.Waiters {
 		b.stale[w.ID] = true
-		b.leaveLocked(w, w.LastPoll)
+		b.leaveLocked(w, w.LastPoll, true)
 	}
 	st.Waiters = b.st.Waiters
 	st.Pauses = append(st.Pauses, b.st.Pauses...)
@@ -264,7 +269,7 @@ func (b *Board) SetConfig(ctx context.Context, cfg Config) (hooksStale, turnedOn
 	b.cfg, b.res = cfg, res
 	if !cfg.Enabled {
 		for _, w := range b.st.Waiters {
-			b.leaveLocked(w, time.Now())
+			b.leaveLocked(w, time.Now(), true)
 		}
 		b.st.Waiters = nil
 	}
@@ -313,13 +318,18 @@ func (b *Board) tellLeft() {
 	b.leaving = nil
 	b.mu.Unlock()
 	for _, w := range leaving {
-		b.left(w.session, w.call, w.from, w.to)
+		if w.call != "" && !w.step {
+			b.left(w.session, w.call, w.from, w.to)
+		}
+		if d := w.to.Sub(w.from).Truncate(waitGrain); w.over && d > 0 {
+			b.sessions.Waited(w.session, d)
+		}
 	}
 }
 
-func (b *Board) leaveLocked(w Waiter, to time.Time) {
-	if w.Call != "" && w.Session != "" && !w.Step {
-		b.leaving = append(b.leaving, goneWait{session: w.Session, call: w.Call, from: w.Since, to: to})
+func (b *Board) leaveLocked(w Waiter, to time.Time, over bool) {
+	if session := cmp.Or(w.Session, w.By); session != "" {
+		b.leaving = append(b.leaving, goneWait{session: session, call: w.Call, from: w.Since, to: to, over: over, step: w.Step})
 	}
 }
 
@@ -411,7 +421,7 @@ func (b *Board) placeLocked(request string) (int, int) {
 
 func (b *Board) advanceLocked(i int, now time.Time) {
 	w := b.st.Waiters[i]
-	b.leaveLocked(w, now)
+	b.leaveLocked(w, now, len(w.Rest) == 0)
 	b.st.Waiters = slices.Delete(b.st.Waiters, i, i+1)
 	if len(w.Rest) == 0 {
 		return
@@ -495,7 +505,7 @@ func (b *Board) pausedLocked() *pause {
 
 func (b *Board) dropRequestLocked(request string, at time.Time) {
 	if i := b.waiterIndex(request); i >= 0 {
-		b.leaveLocked(b.st.Waiters[i], at)
+		b.leaveLocked(b.st.Waiters[i], at, true)
 	}
 	b.st.Waiters = slices.DeleteFunc(b.st.Waiters, func(w Waiter) bool { return w.ID == request })
 	b.st.Holders = slices.DeleteFunc(b.st.Holders, func(h Holder) bool {

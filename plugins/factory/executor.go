@@ -76,6 +76,8 @@ type Executor interface {
 	Undo(ctx context.Context, at PRPlace, p PullRequest) (Undo, error)
 	DropBranch(ctx context.Context, at PRPlace, p PullRequest) (*LeftWork, error)
 	Stop(ctx context.Context, run string) error
+	Measure(ctx context.Context, card, commit string) (Measure, error)
+	RemoveWorktree(ctx context.Context, card string) error
 	CloseDone(ctx context.Context, run string) (bool, error)
 	CardSession(card string) (CardSession, bool)
 	Turn(run string) int
@@ -86,7 +88,7 @@ type Executor interface {
 	AskUser(ctx context.Context, ws string, ask agentsapi.PluginAskArgs) (agentsapi.PluginAskReply, error)
 	ForgetAsk(ctx context.Context, ws, session, request string) error
 	Prompt(ctx context.Context, ws, session, text string) error
-	SetNeeds(ctx context.Context, ws string, needs []Need) error
+	SetNeeds(ctx context.Context, ws string, needs []Need, noChat []string) error
 	OpenAway(ctx context.Context, ws string) error
 	SetNews(ctx context.Context, ws string, news News) ([]agentsapi.NewsRead, error)
 }
@@ -113,10 +115,13 @@ type StepStart struct {
 	Base      string
 	Remote    string
 	Repo      string
+	Under     Under
 	Knowledge []Page
 	Run       string
 	Runtime   string
 }
+
+type Under struct{ Card, Branch, Base, Remote string }
 
 type Delivery struct {
 	Card string

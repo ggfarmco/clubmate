@@ -107,7 +107,7 @@ func (a *app) profileView(ws, id, ref string, mac bool) sdui.Node {
 func (a *app) cardsOf(ws string, ag Agent) []Card {
 	who := Address(addrAgent + ":" + ag.ID)
 	var out []Card
-	for _, c := range a.cardsInList(ws) {
+	for _, c := range slices.DeleteFunc(a.store.cardsAll(ws), func(c Card) bool { return a.forgotten(ws, c.Board) }) {
 		if cl, ok := a.store.claim(ws, c.ID); ok && cl.Agent == who {
 			out = append(out, c)
 		}

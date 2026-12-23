@@ -13,12 +13,15 @@ const (
 	partQueued  = "queued"
 	partLimit   = "limit"
 	partBlocked = "blocked"
+	partParts   = "parts"
 	partPull    = "pullRequest"
 )
 
 type cardTime struct {
 	Visits   []timeVisit
 	Recorded time.Time
+	Took     time.Duration
+	Note     string
 }
 
 type timeVisit struct {
@@ -166,6 +169,8 @@ func partOf(state string) string {
 		return partLimit
 	case stateBlocked:
 		return partBlocked
+	case stateParts:
+		return partParts
 	}
 	return partUnknown
 }

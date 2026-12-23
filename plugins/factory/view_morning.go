@@ -22,6 +22,7 @@ const (
 	actionToAnalyst  = "toAnalyst"
 	actionWontDo     = "wontDo"
 	actionOpenRevert = "openRevert"
+	actionOpenPart   = "openPart"
 	actionAway       = "away"
 	actionSeeDiff    = "seeDiff"
 	actionOpenAway   = "openAway"
@@ -135,7 +136,7 @@ func (a *app) morningItem(ws string, r morningRow) sdui.Item {
 		item.Activity = pageActivity(target)
 		item.Icon, item.Tone = "exclamationmark.circle", "warning"
 		item.Caption, item.Badge = l.Text, labelOpen
-		if c, ok := a.store.card(ws, l.Card); ok {
+		if c, ok := a.store.card(ws, l.Card); ok && l.Part == "" {
 			item.Caption = a.needCaption(ws, c, "")
 			item.Badge, item.Icon = a.needAction(ws, c)
 		}
@@ -155,6 +156,9 @@ func (a *app) morningItem(ws string, r morningRow) sdui.Item {
 func (a *app) rowActions(ws string, r morningRow) []rowAction {
 	switch r.group {
 	case groupBroken:
+		if r.line.Part != "" {
+			return []rowAction{{actionOpenPart, "Open the part", "rectangle.portrait", "Its page says what you can do"}}
+		}
 		again := "More rounds"
 		if c, ok := a.store.card(ws, r.line.Card); ok && stuckOnPR(c) {
 			again = tryAgainLabel(1)
@@ -361,7 +365,7 @@ func (a *app) morningAct(ctx context.Context, ev pluginsdk.UIEvent, id string, m
 	}
 	card := r.line.Card
 	broken := func(act string) (any, error) {
-		if r.group != groupBroken {
+		if r.group != groupBroken || r.line.Part != "" {
 			return nil, nil
 		}
 		return a.run(ctx, ev, cmdid.FactoryBroken, brokenArgs{Card: card, Act: act})
@@ -387,6 +391,8 @@ func (a *app) morningAct(ctx context.Context, ev pluginsdk.UIEvent, id string, m
 		}
 		out, err := a.run(ctx, ev, cmdid.FactoryMarkRead, cardArgs{Card: card})
 		return nil, discard(out, err)
+	case actionOpenPart:
+		return a.show(ctx, ws, cardPage(r.line.Part), mac)
 	case actionSeeDiff, actionOpenRevert:
 		return a.show(ctx, ws, cardPage(card), mac)
 	}
@@ -399,9 +405,11 @@ func (a *app) toggleAway(ctx context.Context, ev pluginsdk.UIEvent) error {
 
 func (a *app) blockedRows(ws string) []sdui.Item {
 	count := map[string]int{}
-	for _, c := range a.store.cards(ws, "") {
-		if stopped(c.State) {
-			count[c.Board]++
+	for _, b := range a.runningBoards(ws) {
+		for _, c := range a.store.cards(ws, b.ID) {
+			if a.stuckCard(ws, b, c) {
+				count[b.ID]++
+			}
 		}
 	}
 	var rows []sdui.Item

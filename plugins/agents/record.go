@@ -60,6 +60,7 @@ type record struct {
 	taskLinksSection
 	handoffSection
 	hubSection
+	slotsSection
 	transcriptSection
 
 	secretCards []*entry
@@ -211,6 +212,10 @@ type hubSection struct {
 	HubMissed       []int64          `json:"hubMissed,omitempty"`
 	NeighboursTold  []string         `json:"neighboursTold,omitempty"`
 	MemoryBlockTurn int              `json:"memoryBlockTurn,omitempty"`
+}
+
+type slotsSection struct {
+	SlotSeconds float64 `json:"slotSeconds,omitempty"`
 }
 
 type transcriptSection struct {

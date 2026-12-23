@@ -1,0 +1,148 @@
+{
+  "type": "stack",
+  "props": {
+    "direction": "vertical"
+  },
+  "children": [
+    {
+      "type": "list",
+      "id": "parts",
+      "props": {
+        "action": "partOpen",
+        "items": [
+          {
+            "id": "title",
+            "label": "Parts · 1 stuck · 2 of 4 done",
+            "section": true
+          },
+          {
+            "id": "note",
+            "label": "You moved the card to Developer: plan at 15:20.",
+            "disabled": true
+          },
+          {
+            "id": "fc_7",
+            "label": "3.7 .env profiles",
+            "detail": "Stuck at 15:28",
+            "caption": "plan 2,400 lines · written 2,263"
+          },
+          {
+            "id": "fc_9",
+            "label": "3.9 Signing formats",
+            "detail": "Waits for 3.7",
+            "caption": "plan 2,900 lines"
+          },
+          {
+            "id": "done",
+            "label": "3.1, 3.2",
+            "detail": "Done, in the branch of #3",
+            "caption": "plan 4,500 lines · written 4,827"
+          },
+          {
+            "id": "fc_2",
+            "label": "3.2 Caller tokens",
+            "caption": "plan 2,700 lines · written 3,091"
+          },
+          {
+            "id": "fc_8",
+            "label": "3.8 Export",
+            "detail": "Left out · you, 14:02"
+          }
+        ],
+        "newer": {
+          "type": "parts",
+          "props": {
+            "act": "partAct",
+            "acts": [
+              {
+                "id": "goon",
+                "label": "Go on with the parts"
+              }
+            ],
+            "columns": [
+              "Lines planned",
+              "written",
+              "Lines written",
+              "plan"
+            ],
+            "foot": "Lines of code without tests, docs and generated files.",
+            "note": "You moved the card to Developer: plan at 15:20.",
+            "open": "partOpen",
+            "rows": [
+              {
+                "id": "fc_7",
+                "kind": "part",
+                "number": "3.7",
+                "title": ".env profiles",
+                "state": "Stuck at 15:28",
+                "tone": "bad",
+                "planned": "2,400",
+                "written": "2,263",
+                "detail": "run.go conflicts with 3.5.",
+                "way": "The other parts go on.",
+                "acts": [
+                  {
+                    "id": "retry",
+                    "label": "Try again",
+                    "icon": "arrow.clockwise",
+                    "key": "⌘↩"
+                  },
+                  {
+                    "id": "leave",
+                    "label": "Leave out…",
+                    "confirm": "Leave out 3.7?",
+                    "message": "Its work is kept."
+                  }
+                ]
+              },
+              {
+                "id": "fc_9",
+                "kind": "part",
+                "number": "3.9",
+                "title": "Signing formats",
+                "state": "Waits for 3.7",
+                "tone": "wait",
+                "planned": "2,900",
+                "from": "fc_7"
+              },
+              {
+                "id": "done",
+                "kind": "finished",
+                "title": "3.1, 3.2",
+                "state": "Done, in the branch of #3",
+                "tone": "done",
+                "planned": "4,500",
+                "written": "4,827",
+                "opened": true,
+                "rows": [
+                  {
+                    "id": "fc_2",
+                    "kind": "part",
+                    "number": "3.2",
+                    "title": "Caller tokens",
+                    "tone": "done",
+                    "planned": "2,700",
+                    "written": "3,091",
+                    "detail": "91 over the limit.",
+                    "over": true
+                  }
+                ]
+              },
+              {
+                "id": "fc_8",
+                "kind": "left",
+                "number": "3.8",
+                "title": "Export",
+                "state": "Left out · you, 14:02",
+                "tone": "drop"
+              }
+            ],
+            "selected": "fc_7",
+            "summary": "1 stuck · 2 of 4 done",
+            "title": "Parts"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -188,6 +188,18 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(event.value, .string("7d"))
     }
 
+    func testAnOldPhoneReadsThePartsOfACardAsRows() throws {
+        let nodes = try JSONDecoder().decode(SDUINode.self, from: Fixture.data("sdui-parts")).flattened
+        let parts = try XCTUnwrap(nodes.first { $0.id == "parts" })
+        XCTAssertEqual(parts.type, "list")
+        let rows = parts.items()
+        XCTAssertEqual(rows.map(\.label).prefix(3), ["Parts · 1 stuck · 2 of 4 done", "You moved the card to Developer: plan at 15:20.", "3.7 .env profiles"])
+        XCTAssertEqual(rows.first { $0.id == "fc_7" }?.caption, "plan 2,400 lines · written 2,263")
+        let event = UIAction.event(for: parts, trigger: .select("fc_7"), slot: "factory.main", workspaceID: "")
+        XCTAssertEqual(event.action, "partOpen")
+        XCTAssertEqual(event.value, .string("fc_7"))
+    }
+
     func testAnOldPhoneReadsTheAgentTimesAndOpensTheLongestCall() throws {
         let nodes = try JSONDecoder().decode(SDUINode.self, from: Fixture.data("sdui-agent-times")).flattened
         func rows(_ id: String) throws -> [SDUIItem] { try XCTUnwrap(nodes.first { $0.id == id && $0.type == "list" }).items() }

@@ -32,6 +32,10 @@ func (ag Agent) slots() int {
 	return max(1, ag.CardsAtOnce)
 }
 
+func (a *app) needsBase(c Card) bool {
+	return !a.hasWorktree(c.ID) && (c.Part == nil || !a.hasWorktree(c.Part.Parent))
+}
+
 func (a *app) decide(ws string, b Board, c Card, infos func() []RuntimeInfo, open map[Address]int) decision {
 	step, ok := stepOf(b, c.Step)
 	if !ok {
@@ -46,7 +50,7 @@ func (a *app) decide(ws string, b Board, c Card, infos func() []RuntimeInfo, ope
 		d.Kind = decideUser
 		return d
 	}
-	if step.Code && !a.hasWorktree(c.ID) && a.prs.basePaused(boardRef(ws, b.ID), a.now()) {
+	if step.Code && a.needsBase(c) && a.prs.basePaused(boardRef(ws, liveBoard(b.ID)), a.now()) {
 		d.Kind, d.Why = decideWait, waitsForBase
 		return d
 	}

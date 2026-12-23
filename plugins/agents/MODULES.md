@@ -24,7 +24,7 @@ Only the files of a module write its sections of `record` (`record.go`, `landing
 | handoff | A session continues in a new one | handoff | - | handoff.go, handoff_auto.go, handoff_next.go, rules_handoff.go |
 | hub | Messages between sessions, memory blocks | hub | - | hub.go, neighbours.go, memoryblock.go, memorypush.go |
 | measure | Usage, spend, outcomes, traces, time and tokens of turns and tools | - | limits, provenance, repairs, turntimes | usage.go, spend.go, outcomes.go, trace.go, attribution.go, repairs.go, times_command.go, times_events.go, times_keeper.go, times_view.go |
-| slots | Resource slots of the Mac | - | hostload, resources | slots.go, slots_view.go, testslot.go |
+| slots | Resource slots of the Mac, a session's waits for them | slots | hostload, resources | slots.go, slots_view.go, testslot.go |
 | night | Night mode | - | - | night.go, night_prompts.go, night_report.go, night_session.go |
 | self | Changes an agent makes to Clubmate | - | memoryfiles, selfrepo | self.go, self_apply.go, self_undo.go |
 | masks | Secret values never reach a transcript | - | masking | masking.go |

@@ -632,7 +632,7 @@ func (f *boardFeed) outgoing(ctx context.Context, sh boardShare) (outgoing, erro
 		folders = append(folders, f.a.docDirs(ctx, f.ws)...)
 	}
 	var branches []string
-	for _, c := range f.a.store.cards(f.ws, f.board) {
+	for _, c := range f.a.store.cardsOn(f.ws, f.board) {
 		branches = append(branches, c.Branch)
 	}
 	who := newScrubber(f.a.feeds.home, b.Repo, folders).withBranches(branches)

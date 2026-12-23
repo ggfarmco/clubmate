@@ -115,7 +115,7 @@ func (a *app) newsOf(ws string) News {
 		if !ok {
 			continue
 		}
-		if stopped(c.State) {
+		if a.stuckCard(ws, b, c) {
 			out.Stuck++
 			if out.Page == "" {
 				out.Page = blockedPage(b.ID)
@@ -162,6 +162,13 @@ func (a *app) newsEntry(ws string, b Board, c Card, settled Request) (agentsapi.
 		}
 		e.Group, e.Rev, e.At = agentsapi.NewsBroken, c.Stopped.UTC().Format(newsRev), c.Stopped
 		e.Text, e.Acts = brokenText(b, c), brokenActs(b, c)
+	case c.State == stateParts:
+		s := a.swarmOf(ws, b, c)
+		if s.Bad == nil || s.Bad.Stopped.IsZero() {
+			return e, false
+		}
+		e.Group, e.Rev, e.At = agentsapi.NewsBroken, s.Bad.ID+"/"+s.Bad.Stopped.UTC().Format(newsRev), s.Bad.Stopped
+		e.Text = s.badText()
 	case settled.ID != "":
 		e.Group, e.Rev, e.At = agentsapi.NewsDecided, settled.ID, settled.Verdict.At
 		e.Text = a.settledText(ws, b, settled)

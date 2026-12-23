@@ -166,16 +166,23 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	suggested = suggested && c.State == stateAsksYou
 	line := firstLine(a.lineOf(ws, b, c))
 	body := []sdui.Node{lineNode(id, line, mac)}
+	keys, hints := cardKeysOf(c, suggested), cardHintsOf(c, suggested)
+	parent, isPart := a.parentOf(ws, c)
+	if isPart {
+		keys, hints = a.partPageKeys(ws, parent, c), partKeyHints
+	}
 	switch {
+	case isPart && stuckPart(parent, c):
+		body = append(body, a.stuckNode(ws, id, parent, c, mac && f.Kind == ""))
 	case suggested:
 		body = append(body, a.closeNode(id, c, closing, mac && f.Kind == ""))
-	case c.State == stateWontDo:
+	case c.State == stateWontDo && !isPart:
 		body = append(body, a.closedNode(ws, b, c, id+"/bringBack"))
 	case c.State == stateAsksYou:
 		body = append(body, a.questionNode(ws, id, c, mac, f.Kind == ""))
 	}
 	if f.Kind != "" {
-		body = append(body, a.cardForm(id, b, c, f))
+		body = append(body, a.cardForm(ws, id, b, c, f))
 	}
 	if n, ok := a.decidedNode(ws, id, b, c); ok {
 		body = append(body, n)
@@ -184,6 +191,12 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if n, ok := a.returnNode(ws, b, c); ok {
 		body = append(body, n)
 	}
+	if parts, cut := a.partsNode(ws, id, b, c, q, mac); cut {
+		body = append(body, parts.node)
+		if own := parts.keys(f.Kind); mac && len(own) > 0 {
+			keys, hints = append(own, keys...), partsHints+hints
+		}
+	}
 	side, sums := a.sideColumn(ws, id, b, c)
 	if mac {
 		body = append(body, sdui.AsideFold(id+"/side", "Route, time and spend", sums.Time, sums.Spend))
@@ -191,12 +204,15 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		body = append(body, side...)
 	}
 	body = append(body, textRows(c)...)
+	if isPart {
+		body = append(body, a.partFacts(ws, parent, c)...)
+	}
 	body = append(body, a.timelineNode(ws, id, b, c, before, moves))
 	header := a.cardHeader(ws, id, b, c, suggested, mac)
 	inset := func(rows []sdui.Node) sdui.Node {
 		return sdui.WithInset(sdui.WithGap(sdui.VStack(rows...), sectionGap), sdui.InsetPage)
 	}
-	keys, hints := cardKeysOf(c, suggested), a.cardKeyText(ws, c.ID, cardHintsOf(c, suggested))
+	hints = a.cardKeyText(ws, c.ID, hints)
 	if !mac {
 		return pageKeys(id, keys, hints, sdui.VStack(header, sdui.Scroll(inset(body)), sdui.VStack(sdui.Divider(), postForm(id, c.State == stateAsksYou, mac))))
 	}
@@ -216,25 +232,33 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 
 func (a *app) cardHeader(ws, id string, b Board, c Card, suggested, mac bool) sdui.Node {
 	var actions []sdui.Node
+	parent, isPart := a.parentOf(ws, c)
+	meta, own := b.Title, ""
+	if isPart {
+		meta = "Part of #" + cardNo(parent)
+		own = meta
+	}
 	if a.hasWorktree(c.ID) {
 		actions = append(actions, sdui.WithAction(sdui.Button(id+"/review", "Review", "doc.text.magnifyingglass"), actionReview))
 	}
-	actions = append(actions, sdui.WithAction(sdui.Button(id+"/moveOpen", "Move…", "arrow.right"), actionMoveOpen))
-	if !suggested && !closed(c.State) {
+	if !isPart {
+		actions = append(actions, sdui.WithAction(sdui.Button(id+"/moveOpen", "Move…", "arrow.right"), actionMoveOpen))
+	}
+	if !isPart && !suggested && !closed(c.State) {
 		actions = append(actions, sdui.WithAction(sdui.Button(id+"/wontDo", "Won't do", iconClose), actionWontDo))
 	}
 	actions = append(actions, sdui.WithAction(sdui.Button(id+"/editOpen", "Edit", "pencil"), actionEditOpen))
 	_, forYou := a.landedForYou(ws, b, c)
-	if checkRevertable(c) == nil && !forYou {
+	if !isPart && checkRevertable(c) == nil && !forYou {
 		actions = append(actions, a.revertButton(ws, id, b, c))
 	}
 	if mac {
-		return sdui.Header(cardTitle(c), sdui.HeaderProps{Large: true, TitleLines: 2, KeysIn: &sdui.HeaderKeysIn{Form: id + "/post", Keys: threadKeyLine + keysSuffix}}, actions...)
+		return sdui.Header(cardTitle(c), sdui.HeaderProps{Meta: own, Large: true, TitleLines: 2, KeysIn: &sdui.HeaderKeysIn{Form: id + "/post", Keys: threadKeyLine + keysSuffix}}, actions...)
 	}
 	for i := range actions {
 		actions[i] = sdui.WithOverflow(actions[i])
 	}
-	return sdui.WithInline(sdui.Header(cardTitle(c), sdui.HeaderProps{Meta: b.Title, Large: true}, actions...))
+	return sdui.WithInline(sdui.Header(cardTitle(c), sdui.HeaderProps{Meta: meta, Large: true}, actions...))
 }
 
 func (a *app) currentRun(ws string, c Card) (string, bool) {
@@ -337,6 +361,7 @@ func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendVie
 	order := routeOrder(b)
 	dots := routeDots(b, c)
 	skipped := a.skippedByAnalyst(ws, c)
+	inParts, codeStep := a.inParts(ws, b, c)
 	steps := make([]sdui.RouteStep, 0, len(order)+2)
 	for i, stepID := range order {
 		s, _ := stepOf(b, stepID)
@@ -370,6 +395,12 @@ func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendVie
 			case needsYou(c.State):
 				step.State, notes[0] = sdui.StepBlocked, "stuck"
 			}
+		}
+		if inParts != "" && stepID == codeStep {
+			if c.State == stateParts {
+				notes = nil
+			}
+			notes = append(notes, inParts)
 		}
 		if skip := c.Marks.SkippedByHand; skip != nil && skip.Gate == stepID {
 			notes = append(notes, "skipped by hand · "+a.whoName(ws, skip.By)+", "+skip.At.In(time.Local).Format(clockLayout))
@@ -528,7 +559,7 @@ func (a *app) timelineNode(ws, id string, b Board, c Card, before int, moves boo
 	return section(nodes...)
 }
 
-func (a *app) cardForm(id string, b Board, c Card, f pageForm) sdui.Node {
+func (a *app) cardForm(ws, id string, b Board, c Card, f pageForm) sdui.Node {
 	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
 	switch f.Kind {
 	case formMove:
@@ -544,7 +575,14 @@ func (a *app) cardForm(id string, b Board, c Card, f pageForm) sdui.Node {
 		list := sdui.WithAction(sdui.List(id+"/form/steps", items, "").WithFocus(pick), actionPickStep)
 		why := sdui.TextField(id+"/form/why", "", "Why (optional)")
 		move := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/move", "Move", ""), actionMove), sdui.VariantPrimary), "cmd+return"))
-		return sdui.Form(id+"/form", sdui.StrongText("Move to a step"), sdui.MutedText("A move past a gate is recorded as skipped by hand."), list, why, sdui.WithGap(sdui.HStack(move, cancel), buttonGap))
+		rows := []sdui.Node{sdui.StrongText("Move to a step"), sdui.MutedText("A move past a gate is recorded as skipped by hand."), list}
+		if warn, ok := a.stopWarning(ws, b, c, pick); ok {
+			rows = append(rows, warn)
+		}
+		return sdui.Form(id+"/form", append(rows, why, sdui.WithGap(sdui.HStack(move, cancel), buttonGap))...)
+	case formLeaveOut:
+		parent, _ := a.parentOf(ws, c)
+		return leaveForm(id, parent, c)
 	case formStop:
 		stop := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/stop", "Stop and close", ""), actionStopClose), sdui.VariantPrimary)
 		return sdui.Form(id+"/form", sdui.StrongText("Stop work on #"+strconv.Itoa(c.Number)+"?"), sdui.WithGap(sdui.HStack(sdui.WithVariant(cancel, sdui.VariantGhost), stop), buttonGap))
@@ -585,6 +623,12 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			return nil, err
 		}
 		return a.cardKey(ctx, ev, id, c, q, combo, mac)
+	case actionPartOpen, actionPartAct:
+		return a.partsAct(ctx, ev, id, c, q, mac)
+	case actionTryAgain:
+		return nil, a.tryAgain(ctx, ev, c)
+	case actionLeaveOut:
+		return nil, a.closeAfter(ws, id, a.leaveOut(ctx, ev, c))
 	case actionEntry:
 		value, err := stringValue(ev.Value)
 		if err != nil {
@@ -733,6 +777,9 @@ func (a *app) closeAfter(ws, id string, err error) error {
 
 func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Card, q map[string][]string, combo string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
+	if out, handled, err := a.partsKey(ctx, ev, id, c, q, combo, mac); handled {
+		return out, err
+	}
 	switch combo {
 	case "g":
 		return a.takeBack(ctx, ev, c)
@@ -766,6 +813,13 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		out, err := a.run(ctx, ev, cmdid.FactoryMove, moveArgs{Card: c.ID, Step: done})
 		return nil, discard(out, err)
 	case "w":
+		if c.Part != nil {
+			if err := a.mayLeaveOut(ws, c); err != nil {
+				return nil, err
+			}
+			a.setForm(ws, id, pageForm{Kind: formLeaveOut})
+			return nil, nil
+		}
 		return nil, a.wontDoPressed(ctx, ev, id, c)
 	case keySendBack:
 		switch {
@@ -801,6 +855,10 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 			return nil, nil
 		}
 		if !mac {
+			return nil, nil
+		}
+		if combo == "esc" && a.form(ws, id).Kind != "" {
+			a.setForm(ws, id, pageForm{})
 			return nil, nil
 		}
 		return a.goBack(ctx, ws, id)

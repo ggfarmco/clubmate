@@ -29,6 +29,7 @@ var (
 	errLimit         = errors.New("output limit reached")
 	errNoIndex       = errors.New("no index to read")
 	ErrNoDefaultBase = errors.New("no default base branch")
+	ErrBusy          = errors.New("another git operation is running")
 )
 
 func Run(ctx context.Context, repo string, args ...string) ([]byte, error) {

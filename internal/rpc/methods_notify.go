@@ -26,7 +26,7 @@ const (
 )
 
 var (
-	notifySessionPattern = regexp.MustCompile(`^[a-z]{2,8}_[0-9a-f]{16}$`)
+	notifySessionPattern = regexp.MustCompile(`^[a-z]{2,8}_[0-9a-f]{16}(\.[1-9][0-9]?)?$`)
 	notifySectionPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
 	notifyPagePattern    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]{1,128}$`)
 )

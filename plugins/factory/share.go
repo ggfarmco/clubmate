@@ -115,7 +115,7 @@ func (s *store) share(ws, board string) (boardShare, bool) {
 	if st == nil {
 		return boardShare{}, false
 	}
-	sh, ok := st.shares[board]
+	sh, ok := st.shares[liveBoard(board)]
 	return sh.clone(), ok
 }
 

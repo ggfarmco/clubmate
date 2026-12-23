@@ -458,12 +458,12 @@ func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 	nodes = append(nodes, sdui.List(b.ID+"/changes", items, ""))
 	nodes = append(nodes, sdui.MutedText("Each card ends its current step under the old rules; its next move uses the new ones."))
 	var cards []sdui.Item
-	for _, i := range impact(b, next, a.store.cards(ws, b.ID)) {
+	for _, i := range append(impact(b, next, a.store.cards(ws, b.ID)), a.partImpact(ws, b, next, a.store.cards(ws, b.ID))...) {
 		c, ok := a.store.card(ws, i.Card)
 		if !ok {
 			continue
 		}
-		cards = append(cards, sdui.Item{ID: i.Card, Label: fmt.Sprintf("#%d %s", i.Number, c.Title), Detail: impactText(b, i), Strong: true, Icon: "rectangle.portrait"})
+		cards = append(cards, sdui.Item{ID: i.Card, Label: cardTitle(c), Detail: impactText(b, i), Strong: true, Icon: "rectangle.portrait"})
 	}
 	if len(cards) > 0 {
 		nodes = append(nodes, sdui.MutedText("Cards on the board now"), sdui.WithAction(sdui.List(b.ID+"/impact", cards, ""), actionOpenCard))
@@ -486,6 +486,9 @@ func impactText(b Board, i Impact) string {
 	}
 	switch i.Kind {
 	case impactStepRemoved:
+		if i.After != "" {
+			return name + " · its step is gone: the part goes back to its first step"
+		}
 		return name + " · its step is gone: it asks you where to go"
 	case impactNextMoveChanges:
 		return name + " · its next move changes"
@@ -707,7 +710,7 @@ func trialLines(b Board, out any) []string {
 func switchOnLines(b Board, reply boardOnReply) []string {
 	lines := []string{fmt.Sprintf("The board is live, version %d.", reply.Board.Version)}
 	for _, i := range reply.Impact {
-		lines = append(lines, fmt.Sprintf("#%d: %s", i.Number, impactText(b, i)))
+		lines = append(lines, fmt.Sprintf("#%s: %s", i.no(), impactText(b, i)))
 	}
 	return lines
 }

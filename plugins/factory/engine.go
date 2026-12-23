@@ -113,6 +113,7 @@ func (a *action) keep(key string, err error) {
 }
 
 func (a *app) guard(ctx context.Context, ws, board string) error {
+	board = liveBoard(board)
 	if _, ok := a.store.share(ws, board); !ok {
 		return nil
 	}
@@ -201,7 +202,7 @@ func (a *app) applyEvents(ctx context.Context, ws, board string) {
 
 func (a *app) tellRuns(ws, board string) {
 	runs := map[string]bool{}
-	for _, c := range a.store.cards(ws, board) {
+	for _, c := range a.store.cardsOn(ws, board) {
 		if cl, ok := a.store.claim(ws, c.ID); ok && cl.Started {
 			runs[cl.Run] = true
 		}
@@ -245,6 +246,7 @@ func (a *app) stoppedHere(ws, board string) bool {
 }
 
 func (a *app) engineState(ws, board string) (string, error) {
+	board = liveBoard(board)
 	sh, ok := a.store.share(ws, board)
 	if !ok {
 		return engineRuns, nil

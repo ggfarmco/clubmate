@@ -22,6 +22,7 @@ var errTestSlotUnknown = errors.New("no such test slot request")
 type testSlotArgs struct {
 	Request string `json:"request"`
 	Label   string `json:"label"`
+	Session string `json:"session"`
 	PID     int    `json:"pid"`
 	Release bool   `json:"release"`
 }
@@ -52,7 +53,7 @@ func (a *app) testSlotCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	t := &a.testSlots
 	switch {
 	case args.Request == "":
-		started, release, err := a.resources.AcquireStepUnless(ctx, resources.KindTest, args.Label, func(string) {}, a.testSlotPause)
+		started, release, err := a.resources.AcquireStepUnless(ctx, resources.KindTest, args.Session, args.Label, func(string) {}, a.testSlotPause)
 		if paused, ok := errors.AsType[testSlotPaused](err); ok {
 			return testSlotReply{Paused: paused.by}, nil
 		}

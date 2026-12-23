@@ -626,6 +626,9 @@ actor FixtureServer {
                     }
                 }
             }
+            if FactoryFixture.on, params["slot"]?.stringValue == FactoryFixture.main, params["action"]?.stringValue == "tryAgain" {
+                replace(FactoryFixture.main, FactoryFixture.partTree(queued: true))
+            }
             if FactoryFixture.on, let opens = FactoryFixture.opens(params) {
                 if params["action"]?.stringValue == "apply" { factoryWorker = "Dev-2" }
                 return (200, Self.json(["result": opens]))

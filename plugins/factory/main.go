@@ -50,6 +50,7 @@ type app struct {
 	answers sync.Map
 	landing sync.Map
 	waking  sync.Map
+	unsized sync.Map
 	asking  sync.Map
 	writers sync.Mutex
 
@@ -241,6 +242,12 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	}
 	ctx, cancel := context.WithTimeout(withAction(ctx), limit)
 	defer cancel()
+	var at struct {
+		Board string `json:"board"`
+	}
+	if json.Unmarshal(cmd.Args, &at) == nil && derivedBoard(at.Board) {
+		return nil, errBoardNotFound
+	}
 	if err := a.store.ensure(ctx, cmd.WorkspaceID); err != nil {
 		return nil, err
 	}

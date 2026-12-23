@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -58,7 +57,9 @@ type stepDoneArgs struct {
 	Notes      string   `json:"notes"`
 	Conditions []string `json:"conditions"`
 	ResultWords
-	Close string `json:"close"`
+	Close string      `json:"close"`
+	Parts *[]PlanPart `json:"parts"`
+	Over  string      `json:"over"`
 }
 
 func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Agent, cl claim) error {
@@ -70,7 +71,11 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 		return err
 	}
 	pages := a.readPages(ctx, ws, ag.Knowledge)
-	prompt := stepPrompt(c, b, step, ag, a.promptNotes(ctx, ws, ag.ID), a.tl.list(ws, c.ID, 0, threadEntries), pages)
+	swarm, err := a.swarmPrompt(ctx, ws, b, c, step)
+	if err != nil {
+		return err
+	}
+	prompt := stepPrompt(c, b, step, ag, a.promptNotes(ctx, ws, ag.ID), a.tl.list(ws, c.ID, 0, threadEntries), pages, swarm)
 	if c.Draft {
 		prompt = draftPrompt(c, prompt)
 	}
@@ -95,6 +100,7 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 		Prompt:    prompt,
 		Base:      b.Base,
 		Repo:      b.Repo,
+		Under:     a.under(ws, c),
 		Knowledge: pages,
 		Run:       cl.Run,
 		Runtime:   cmp.Or(ag.Runtime, defaultRuntime),
@@ -108,7 +114,7 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 			s.Remote = prBase(b, c)
 		}
 	}
-	_, err := a.exec.StartStep(ctx, s)
+	_, err = a.exec.StartStep(ctx, s)
 	return err
 }
 
@@ -143,6 +149,9 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if !ok {
 		return nil, errBoardNotFound
 	}
+	if c.Part != nil && reason != "" {
+		return nil, errPartClose
+	}
 	if _, ok := allowed(b, c.Step, args.Next); !ok && reason == "" {
 		return nil, ErrNotAllowed
 	}
@@ -156,6 +165,14 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if len([]rune(post)) > maxText {
 		return nil, errPostLong
 	}
+	parts, err := checkCut(b, c, args.Parts)
+	if err != nil {
+		return nil, err
+	}
+	size, err := a.measured(ctx, ws, c, b, strings.TrimSpace(args.Over))
+	if err != nil {
+		return nil, err
+	}
 	if err := a.guard(ctx, ws, b.ID); err != nil {
 		return nil, err
 	}
@@ -163,6 +180,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
+	var told string
 	leave := func(c *Card) ([]Entry, error) {
 		cur, ok := a.store.claim(ws, c.ID)
 		if !ok || cur.Run != run || cur.Step != c.Step {
@@ -187,6 +205,14 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		if post != "" {
 			entries = append(entries, Entry{Kind: entryPost, By: cur.Agent, Step: c.Step, Text: post, Run: run})
 		}
+		if cut := setCut(c, b, args.Parts != nil, parts); cut != "" {
+			entries = append(entries, Entry{Kind: entryMark, By: cur.Agent, Step: c.Step, Text: cut})
+		}
+		if size != nil {
+			size.By = cur.Agent
+			told = size.fact(c.Part.Size)
+			c.Part.Size = size
+		}
 		return entries, nil
 	}
 	var done Card
@@ -200,6 +226,9 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		return nil, err
 	}
 	a.dropAnswered(ctx, ws, args.Card, run)
+	if told != "" {
+		a.tellParent(ctx, ws, done, cl.Agent, told)
+	}
 	a.poke(ws)
 	if entries == nil {
 		entries = []Entry{}
@@ -255,16 +284,16 @@ func (a *app) putResult(ctx context.Context, run string, words ResultWords) (str
 	return run, nil
 }
 
-func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []Entry, pages []Page) string {
+func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []Entry, pages []Page, swarm string) string {
 	var p strings.Builder
 	line := func(format string, args ...any) {
 		fmt.Fprintf(&p, format, args...)
 		p.WriteByte('\n')
 	}
 	line("%s", promptBlock)
-	line("You are %s (%s) on the board %q. You work the step %q of card #%d.", ag.Name, strings.Join(ag.Roles, ", "), b.Title, cmp.Or(step.Title, step.ID), c.Number)
+	line("You are %s (%s) on the board %q. You work the step %q of card #%s.", ag.Name, strings.Join(ag.Roles, ", "), b.Title, cmp.Or(step.Title, step.ID), cardNo(c))
 	line("")
-	line("## Card #%d: %s", c.Number, c.Title)
+	line("## Card #%s: %s", cardNo(c), c.Title)
 	if c.Text != "" {
 		line("%s", c.Text)
 	}
@@ -299,6 +328,10 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 	if labels := riskLabels(b.Risk); len(labels) > 0 {
 		line("On this board only the user approves the merge of a card with one of these labels: %s. Add a label that is true of the card with conditions; nobody but the user passes it, and you can not remove it.", strings.Join(labels, ", "))
 	}
+	if swarm != "" {
+		line("")
+		p.WriteString(swarm)
+	}
 	if c.Kept != nil {
 		line("")
 		line("%s", keptPrompt(c))
@@ -329,10 +362,13 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 		line("The user decides the gate after this step and reads your notes there: write the notes of factory_step_done in the language of the card's text.")
 	}
 	line("When the user should look at a document (.html, .md or .mmd), write its full path in the notes: the gate page then shows it as a row that opens it.")
-	if developer, ok := developerStep(b); ok && step.ID == developer.ID {
+	if developer, ok := developerStep(b); ok && step.ID == developer.ID && c.Part == nil {
 		line("%s", resultPrompt)
 	}
 	line("End your step with factory_step_done {card: %q, next: \"<one of the next steps>\", notes: \"<what you did and why>\"}.", c.ID)
+	if c.Part != nil {
+		return p.String()
+	}
 	line("When nobody needs this card any more (the work is done already, another card covers it, its reason is gone), end the step with close: \"<the reason>\" in place of next. Give the main fact first, in 1 or 2 sentences of %d characters at most, in the language of the card's text. Only the user closes the card: it waits for the answer and no session starts before that.", maxCloseReason)
 	return p.String()
 }
@@ -435,7 +471,7 @@ func gateConditions(b Board) []string {
 }
 
 func cardRef(c Card, b Board, step Step) CardRef {
-	ref := CardRef{Board: b.ID, BoardTitle: b.Title, ID: c.ID, Number: c.Number, Title: c.Title, Step: step.ID, StepTitle: step.Title}
+	ref := CardRef{Board: liveBoard(b.ID), BoardTitle: b.Title, ID: c.ID, Number: c.Number, Part: c.part(), Title: c.Title, Step: step.ID, StepTitle: step.Title}
 	if r, ok := roleOf(b, step.Role); ok {
 		ref.Role = r.Title
 	}
@@ -451,5 +487,5 @@ func clip(s string, n int) string {
 }
 
 func cardTitle(c Card) string {
-	return "#" + strconv.Itoa(c.Number) + " " + c.Title
+	return "#" + cardNo(c) + " " + c.Title
 }

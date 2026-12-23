@@ -19,8 +19,8 @@ const (
 )
 
 func (a *app) sendNeeds(ctx context.Context, ws string) {
-	needs := a.needList(ws)
-	raw, err := json.Marshal(needs)
+	needs, noChat := a.needList(ws), a.cardsInParts(ws)
+	raw, err := json.Marshal([]any{needs, noChat})
 	if err != nil {
 		return
 	}
@@ -31,7 +31,7 @@ func (a *app) sendNeeds(ctx context.Context, ws string) {
 	pl.mu.Unlock()
 	if !ok || sent != string(raw) {
 		setCtx, cancel := context.WithTimeout(ctx, needsTimeout)
-		err := a.exec.SetNeeds(setCtx, ws, needs)
+		err := a.exec.SetNeeds(setCtx, ws, needs, noChat)
 		cancel()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "factory: send needs of %s: %v\n", ws, err)
@@ -71,6 +71,15 @@ func (a *app) needList(ws string) []Need {
 			if n, ok := a.needOf(ws, b, c); ok {
 				needs = append(needs, n)
 			}
+			if c.State != stateParts {
+				continue
+			}
+			derived := partBoard(b, c)
+			for _, p := range a.store.partsOf(ws, c.ID) {
+				if n, ok := a.needOf(ws, derived, p); ok && p.State != stateCapReached {
+					needs = append(needs, n)
+				}
+			}
 		}
 		for _, j := range a.waitingJoins(ws, b.ID) {
 			needs = append(needs, Need{ID: j.Need, Title: j.Name + " wants to join", Label: b.Title, Text: accessWord(j.Level) + ". Ask for the code and let them in", Since: j.At})
@@ -78,6 +87,17 @@ func (a *app) needList(ws string) []Need {
 	}
 	slices.SortStableFunc(needs, needOrder)
 	return needs
+}
+
+func (a *app) cardsInParts(ws string) []string {
+	var out []string
+	for _, c := range a.store.cards(ws, "") {
+		if c.State == stateParts {
+			out = append(out, c.ID)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {

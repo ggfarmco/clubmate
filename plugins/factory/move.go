@@ -22,7 +22,7 @@ func (a *app) moveLimited(ctx context.Context, ws string, rts *runtimeReader) er
 	var errs []error
 	for _, cl := range a.store.claimList(ws) {
 		ctx, ok := a.cardAction(ctx, ws, cl.Card)
-		if !ok {
+		if !ok || a.claimHalted(ws, cl) {
 			continue
 		}
 		if !cl.Moving {

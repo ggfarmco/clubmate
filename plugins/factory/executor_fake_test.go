@@ -253,6 +253,12 @@ func (f *fakeExecutor) Stop(_ context.Context, run string) error {
 	return f.StopErr
 }
 
+func (f *fakeExecutor) Measure(context.Context, string, string) (Measure, error) {
+	return Measure{}, nil
+}
+
+func (f *fakeExecutor) RemoveWorktree(context.Context, string) error { return nil }
+
 func (f *fakeExecutor) Stopped() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -285,7 +291,7 @@ func (f *fakeExecutor) ForgetAsk(context.Context, string, string, string) error 
 
 func (f *fakeExecutor) Prompt(context.Context, string, string, string) error { return nil }
 
-func (f *fakeExecutor) SetNeeds(_ context.Context, ws string, needs []Need) error {
+func (f *fakeExecutor) SetNeeds(_ context.Context, ws string, needs []Need, _ []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Needs[ws] = append([]Need(nil), needs...)

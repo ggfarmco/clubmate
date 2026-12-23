@@ -15,6 +15,7 @@ enum FactoryFixture {
     static let team = "team:fb_1"
     static let workflow = "howto:fb_1"
     static let role = team + "?role=dev"
+    static let part = card + ".9"
 
     static var on: Bool {
         FixtureFlags.bool(forKey: "factory")
@@ -31,7 +32,7 @@ enum FactoryFixture {
     }
 
     static func page(_ id: String?) -> String? {
-        guard let id, [board, card, journal, needs, team, workflow, role].contains(id) else { return nil }
+        guard let id, [board, card, journal, needs, team, workflow, role, part].contains(id) else { return nil }
         return id
     }
 
@@ -57,6 +58,7 @@ enum FactoryFixture {
         case "view": return open(value, replace: true)
         case "teamRow" where value == "fill:dev": return open(role, replace: false)
         case "apply": return open(team, replace: true)
+        case "partOpen" where value == "p9": return open(part, replace: false)
         default: return nil
         }
     }
@@ -79,6 +81,14 @@ enum FactoryFixture {
 
     private static func page(_ title: String, _ children: [JSONValue]) -> JSONValue {
         node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string(title)])] + children)
+    }
+
+    static func partTree(queued: Bool = false) -> JSONValue {
+        let state = queued ? [node("text", nil, ["text": .string("Queued")])] : [
+            node("text", nil, ["text": .string("Stuck at 14:40")]),
+            node("button", "again", ["label": .string("Try again"), "action": .string("tryAgain"), "variant": .string("primary")]),
+        ]
+        return page("#16.9 Search in the journal", state)
     }
 
     static func mainTree(_ page: String, worker: String = "Dev-1") -> JSONValue {
@@ -104,7 +114,9 @@ enum FactoryFixture {
             let column = node("boardColumn", "needsYou", ["title": .string("Needs you"), "kind": .string("needsYou"), "count": .number(1), "cards": .array([cardRow])])
             return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("Product board")]), views(board), node("board", "board", [:], [column] + (drawn("gallery-board")?["children"]?.arrayValue ?? []).filter { ["inProgress", "blocked"].contains($0["props"]?["kind"]?.stringValue) })])
         case card:
-            return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("#12 Add a login")]), node("text", nil, ["text": .string("Card page")])] + ["gallery-timebar", "gallery-spend", "gallery-route-times"].compactMap(drawn))
+            return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("#12 Add a login")]), node("text", nil, ["text": .string("Card page")])] + ["gallery-parts", "gallery-timebar", "gallery-spend", "gallery-route-times"].compactMap(drawn))
+        case part:
+            return partTree()
         case journal:
             let lines = (1...30).map { JSONValue.object(["id": .string("line\($0)"), "label": .string("Dev-1 · moved it"), "lead": .string("12:\($0 + 10)"), "icon": .string("arrow.right")]) }
             let body = node("scroll", nil, [:], [node("stack", nil, ["direction": .string("vertical")], [drawn("gallery-paths")].compactMap(\.self) + [node("list", "lines", ["items": .array(lines)])])])

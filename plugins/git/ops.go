@@ -9,6 +9,7 @@ import (
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/gitrepo"
 )
 
 const (
@@ -21,7 +22,7 @@ const (
 )
 
 var (
-	errOpBusy    = errors.New("another git operation is running")
+	errOpBusy    = gitrepo.ErrBusy
 	errUnknownOp = errors.New("unknown operation")
 )
 

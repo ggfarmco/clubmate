@@ -433,13 +433,7 @@ func (e *localExecutor) DropBranch(ctx context.Context, at PRPlace, p PullReques
 }
 
 func (e *localExecutor) removeWorktree(ctx context.Context, ws, repo, path string) error {
-	var op struct {
-		ID string `json:"id"`
-	}
-	if err := e.call(ctx, cmdid.GitWorktreeRemove, ws, map[string]string{"repo": repo, "path": path}, &op); err != nil {
-		return err
-	}
-	_, err := e.awaitOp(ctx, ws, op.ID)
+	_, err := e.changeWorktree(ctx, cmdid.GitWorktreeRemove, ws, map[string]string{"repo": repo, "path": path})
 	return err
 }
 

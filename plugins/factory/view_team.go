@@ -229,7 +229,7 @@ func (a *app) teamHeader(ws string, b Board, actions ...sdui.Node) sdui.Node {
 	cards := a.store.cards(ws, b.ID)
 	working := 0
 	for _, c := range cards {
-		if c.State == stateWorking {
+		if c.State == stateWorking || c.State == stateParts {
 			working++
 		}
 	}

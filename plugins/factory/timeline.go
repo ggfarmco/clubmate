@@ -108,6 +108,9 @@ func (t *timeline) append(ctx context.Context, ws, card string, e Entry) (Entry,
 	for _, fn := range t.watch {
 		fn(ws, card)
 	}
+	if derivedBoard(board) {
+		return e, nil
+	}
 	if err := t.index(ctx, ws, board, JournalRef{Card: card, Entry: e.ID}); err != nil {
 		return e, fmt.Errorf("journal index: %w", err)
 	}

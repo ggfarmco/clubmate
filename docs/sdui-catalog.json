@@ -693,6 +693,31 @@
         "text": "string"
       }
     },
+    "parts": {
+      "version": 1,
+      "props": [
+        "act",
+        "acts",
+        "columns",
+        "folded",
+        "foot",
+        "note",
+        "open",
+        "rows",
+        "selected",
+        "summary",
+        "title"
+      ],
+      "required": [
+        "rows",
+        "title"
+      ],
+      "children": {
+        "min": 0,
+        "max": 0
+      },
+      "interactive": true
+    },
     "permissionCard": {
       "version": 1,
       "props": [

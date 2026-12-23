@@ -52,6 +52,8 @@ func fill(t *testing.T, v reflect.Value, name string, n *int) {
 	case reflect.Int, reflect.Int64:
 		*n++
 		v.SetInt(int64(*n))
+	case reflect.Float64:
+		v.SetFloat(1.5)
 	case reflect.Pointer:
 		v.Set(reflect.New(v.Type().Elem()))
 		fill(t, v.Elem(), name, n)

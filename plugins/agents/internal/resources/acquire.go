@@ -187,13 +187,13 @@ func Denied(text string) (kind, waited string, ok bool) {
 	return m[1], m[2], true
 }
 
-func (b *Board) AcquireStep(ctx context.Context, kind, label string, note func(string)) (func(int), func(), error) {
-	return b.AcquireStepUnless(ctx, kind, label, note, func(time.Duration) error { return nil })
+func (b *Board) AcquireStep(ctx context.Context, kind, by, label string, note func(string)) (func(int), func(), error) {
+	return b.AcquireStepUnless(ctx, kind, by, label, note, func(time.Duration) error { return nil })
 }
 
-func (b *Board) AcquireStepUnless(ctx context.Context, kind, label string, note func(string), stop func(waited time.Duration) error) (func(int), func(), error) {
+func (b *Board) AcquireStepUnless(ctx context.Context, kind, by, label string, note func(string), stop func(waited time.Duration) error) (func(int), func(), error) {
 	request := id.New(stepKind)
-	w := Waiter{ID: request, Step: true, Label: label, Command: label}
+	w := Waiter{ID: request, Step: true, By: by, Label: label, Command: label}
 	shown := ""
 	since := time.Now()
 	for {

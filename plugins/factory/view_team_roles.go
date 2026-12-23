@@ -46,7 +46,8 @@ type roleCards struct {
 
 func (a *app) roleCards(ws string, b Board, r Role) roleCards {
 	out := roleCards{held: map[Address][]Card{}}
-	for _, c := range a.store.cards(ws, b.ID) {
+	held := func(p Card) bool { _, ok := a.store.claim(ws, p.ID); return ok }
+	for _, c := range a.withParts(ws, a.store.cards(ws, b.ID), held) {
 		s, ok := stepOf(b, c.Step)
 		if !ok || s.Role != r.ID || c.State == stateDone || c.State == stateWontDo {
 			continue
@@ -247,7 +248,7 @@ func (a *app) looseRows(ws string, r Role, cards []Card, filled bool) []sdui.Ite
 			line = append(line, c)
 			continue
 		}
-		out = append(out, looseRow(r, strconv.Itoa(c.Number), now))
+		out = append(out, looseRow(r, cardNo(c), now))
 	}
 	if len(line) == 0 {
 		return out
@@ -264,7 +265,7 @@ func (a *app) looseRows(ws string, r Role, cards []Card, filled bool) []sdui.Ite
 }
 
 func (a *app) looseNow(ws string, c Card) (now sdui.GridNow, waits bool) {
-	number := "#" + strconv.Itoa(c.Number)
+	number := "#" + cardNo(c)
 	switch {
 	case c.State != stateQueued && c.State != stateWorking:
 		return a.cardNow(c, false), false
@@ -304,7 +305,7 @@ func attention(tone string) string {
 func cardNumbers(cards []Card) string {
 	numbers := make([]string, 0, len(cards))
 	for _, c := range cards[:min(numbersInLine, len(cards))] {
-		numbers = append(numbers, "#"+strconv.Itoa(c.Number))
+		numbers = append(numbers, "#"+cardNo(c))
 	}
 	if more := len(cards) - len(numbers); more > 0 {
 		return strings.Join(numbers, ", ") + " and " + strconv.Itoa(more) + " more"
@@ -358,7 +359,7 @@ func (a *app) workerNow(ws string, addr Address, cards []Card, previous bool) []
 	}
 	for _, c := range cards {
 		if isHuman(addr) {
-			out = append(out, sdui.GridNow{Text: "#" + strconv.Itoa(c.Number) + a.voice(" waits for you", " waits for %s"), Detail: c.Title, Icon: iconAlert, Tone: a.alert(toneWarning)})
+			out = append(out, sdui.GridNow{Text: "#" + cardNo(c) + a.voice(" waits for you", " waits for %s"), Detail: c.Title, Icon: iconAlert, Tone: a.alert(toneWarning)})
 			continue
 		}
 		out = append(out, a.cardNow(c, previous))
@@ -367,7 +368,7 @@ func (a *app) workerNow(ws string, addr Address, cards []Card, previous bool) []
 }
 
 func (a *app) cardNow(c Card, previous bool) sdui.GridNow {
-	number := "#" + strconv.Itoa(c.Number)
+	number := "#" + cardNo(c)
 	switch c.State {
 	case stateAsksYou:
 		return sdui.GridNow{Text: a.voice("Asks you about ", "Asks %s about ") + number, Icon: iconAlert, Tone: a.alert(toneWarning)}

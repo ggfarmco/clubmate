@@ -34,7 +34,7 @@ var groupLabels = map[string]string{groupPlanning: "Planning", groupCode: "Code"
 
 func (a *app) spendOf(ws string, b Board, c Card, tm cardTime) spendView {
 	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
-	return cardSpend(b, c, tm, a.store.spending(ws, c.ID).Sessions, landers(c, entries), a.store.weeks(ws), a.now())
+	return cardSpend(b, c, tm, a.spendSessions(ws, b, c), landers(c, entries), a.store.weeks(ws), a.now())
 }
 
 func (a amount) money() string {

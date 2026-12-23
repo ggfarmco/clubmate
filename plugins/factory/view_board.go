@@ -94,17 +94,7 @@ func (a *app) needCaption(ws string, c Card, board string) string {
 }
 
 func (a *app) boardNeedCount(ws string, cards []Card, board string) int {
-	return boardNeeds(cards, board) + len(a.waitingJoins(ws, board))
-}
-
-func boardNeeds(cards []Card, board string) int {
-	n := 0
-	for _, c := range cards {
-		if c.Board == board && needsYou(c.State) {
-			n++
-		}
-	}
-	return n
+	return a.boardNeeds(ws, cards, board) + len(a.waitingJoins(ws, board))
 }
 
 func countText(n int) string {
@@ -210,7 +200,7 @@ func startAt(n sdui.Node, b Board, at string) sdui.Node {
 }
 
 func (a *app) boardMeta(ws string, b Board, cards []Card) string {
-	line := a.teamLine(ws, b, cards)
+	line := a.teamLine(ws, b, a.withParts(ws, cards, nil))
 	if !a.watches() {
 		return line
 	}
@@ -322,7 +312,7 @@ func (a *app) boardNode(ws string, b Board, cards []Card) sdui.Node {
 		}
 		var in []Card
 		for _, c := range cards {
-			if a.cardColumn(c, b) == col.ID {
+			if a.columnFor(ws, c, b) == col.ID {
 				in = append(in, c)
 			}
 		}
@@ -366,6 +356,9 @@ func (a *app) boardNode(ws string, b Board, cards []Card) sdui.Node {
 }
 
 func (a *app) needSince(ws string, c Card) time.Time {
+	if asks, ok := a.askingPart(ws, c); ok {
+		c = asks
+	}
 	if r, ok := a.waitingRequest(ws, c); ok {
 		return r.Created
 	}
@@ -420,7 +413,7 @@ func (a *app) boardCard(ws string, b Board, c Card, grouped bool) sdui.BoardCard
 	if words.Who != "" {
 		bc.Dots, bc.Place = tilePlace(b, c)
 	}
-	if needsYou(c.State) {
+	if a.cardNeedsYou(ws, c) {
 		bc.Fallback = a.fallbackOf(ws, c)
 	}
 	if grouped {
@@ -448,6 +441,11 @@ func (a *app) stateLine(ws string, b Board, c Card) (string, string) {
 func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 	if words, ok := a.prWords(b, c); ok {
 		return words
+	}
+	if c.Part == nil {
+		if words := a.partsWords(ws, b, c); words != nil {
+			return *words
+		}
 	}
 	s, _ := stepOf(b, c.Step)
 	role := roleTitle(b, s)
@@ -590,6 +588,9 @@ func (a *app) waitingRequest(ws string, c Card) (Request, bool) {
 }
 
 func (a *app) fallbackOf(ws string, c Card) *sdui.BoardFallback {
+	if asks, ok := a.askingPart(ws, c); ok {
+		c = asks
+	}
 	words, _ := a.cardWords(ws, c)
 	return &sdui.BoardFallback{Who: words.Badge}
 }

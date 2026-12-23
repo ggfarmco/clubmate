@@ -236,26 +236,37 @@ func (h *Host) Subscribe(ctx context.Context, pattern string, after int64) (stri
 }
 
 func (h *Host) WatchedSections(ctx context.Context, until int64) (map[string][]string, error) {
+	events, err := h.ReadBus(ctx, contract.TopicRemoteWatching, 0, until)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string][]string{}
-	var after int64
+	for _, ev := range events {
+		var w contract.RemoteWatching
+		if json.Unmarshal(ev.Payload, &w) != nil || w.Workspace == "" {
+			continue
+		}
+		if len(w.Sections) == 0 {
+			delete(out, w.Workspace)
+		} else {
+			out[w.Workspace] = w.Sections
+		}
+	}
+	return out, nil
+}
+
+func (h *Host) ReadBus(ctx context.Context, pattern string, after, until int64) ([]Event, error) {
+	var out []Event
 	for {
 		var page []Event
-		if err := h.Call(ctx, "bus.read", contract.ReadBusParams{Pattern: contract.TopicRemoteWatching, After: after, Limit: busReadLimit}, &page); err != nil {
+		if err := h.Call(ctx, "bus.read", contract.ReadBusParams{Pattern: pattern, After: after, Limit: busReadLimit}, &page); err != nil {
 			return nil, err
 		}
 		for _, ev := range page {
 			if ev.Seq > until {
 				return out, nil
 			}
-			var w contract.RemoteWatching
-			if json.Unmarshal(ev.Payload, &w) != nil || w.Workspace == "" {
-				continue
-			}
-			if len(w.Sections) == 0 {
-				delete(out, w.Workspace)
-			} else {
-				out[w.Workspace] = w.Sections
-			}
+			out = append(out, ev)
 		}
 		if len(page) < busReadLimit {
 			return out, nil

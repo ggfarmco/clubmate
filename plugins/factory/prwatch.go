@@ -271,7 +271,7 @@ func (a *app) applyRead(ctx context.Context, ws, card string, revert bool, numbe
 		return err
 	}
 	if out.done {
-		a.cardDone(ctx, ws, c, pr.Commit)
+		a.cardDone(ctx, ws, c, userLocal, pr.Commit, false)
 	}
 	if out.merged {
 		a.prs.sawTry(card+endKey, time.Time{})

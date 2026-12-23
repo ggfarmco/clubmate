@@ -421,6 +421,7 @@ struct SDUINodeView: View, Equatable {
         case "route": RouteNodeView(node: node)
         case "timebar": TimebarNodeView(node: node)
         case "cardpaths": CardPathsNodeView(node: node)
+        case "parts": PartsNodeView(node: node)
         case "flow": FlowNodeView(node: node)
         case "lanes": LanesNodeView(node: node)
         case "runstrip": RunstripNodeView(node: node)

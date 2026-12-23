@@ -60,6 +60,17 @@ type LocalHookArgs struct {
 	Env       map[string]string `json:"env"`
 }
 
+type Landed struct {
+	Workspace string `json:"workspace"`
+	Repo      string `json:"repo"`
+	Branch    string `json:"branch"`
+	Into      string `json:"into"`
+	Commit    string `json:"commit"`
+	Session   string `json:"session,omitempty"`
+	Subject   string `json:"subject,omitempty"`
+	Default   bool   `json:"default,omitempty"`
+}
+
 const (
 	GitOffline   = "offline"
 	GitSignedOut = "signedOut"

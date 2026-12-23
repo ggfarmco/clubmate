@@ -42,11 +42,12 @@ func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 		in.Mac = c.Where
 	}
 	cl, claimed := a.store.claim(ws, c.ID)
+	in.Parts = a.partsWords(ws, b, c)
 	if claimed && c.State == stateWorking {
 		in.Since = cl.At
 	}
 	step := c.Step
-	if s, ok := a.exec.CardSession(c.ID); ok {
+	if s, ok := a.exec.CardSession(c.ID); ok && c.State != stateParts {
 		in.Session = &s
 		switch past, ok := a.store.pastRun(ws, c.ID, s.Run); {
 		case !s.Needs:
@@ -94,12 +95,15 @@ func lineStep(b Board, id string) (step, role string) {
 }
 
 func (a *app) cardLineKeys(ws, page, ref string) string {
-	c, ok := a.store.card(ws, ref)
+	base, q := pageQuery(ref)
+	c, ok := a.store.card(ws, base)
 	switch form := a.form(ws, page).Kind; {
 	case form == formStop:
 		return stopKeyLine
 	case !ok || form != "":
 		return cardKeyLine
+	case c.Part != nil:
+		return a.partKeyLine(ws, c)
 	case mayBringBack(c):
 		return closedKeyLine
 	case closed(c.State):
@@ -115,6 +119,10 @@ func (a *app) cardLineKeys(ws, page, ref string) string {
 		if q, ok := a.cardQuestion(ws, c.ID); ok {
 			return questionKeyLine(q)
 		}
+	}
+	b, _ := a.store.board(ws, c.Board)
+	if v, ok := a.partsNode(ws, cardPage(ref), b, c, q, true); ok {
+		return v.line()
 	}
 	return cardKeyLine
 }

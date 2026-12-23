@@ -216,6 +216,7 @@ func (a *app) endCard(ctx context.Context, ws, id string, end Ended, mark string
 }
 
 func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, mark string, check cardCheck) error {
+	by := cmp.Or(end.By, userLocal)
 	c, _, err := a.store.mutateGate(ctx, ws, id, func(c *Card, put func(Request) Request) error {
 		if err := check.run(*c); err != nil {
 			return err
@@ -234,11 +235,14 @@ func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, 
 			case r.ID == request:
 				r.Verdict = &Verdict{Kind: verdictClose, Notes: end.Reason, By: end.By, At: end.At}
 			default:
-				r.Verdict = &Verdict{Kind: verdictDropped, Notes: mark, By: end.By, At: a.now()}
+				r.Verdict = &Verdict{Kind: verdictDropped, Notes: mark, By: by, At: a.now()}
 			}
 			put(r)
 		}
 		c.State, c.Ended, c.Settled, c.Kept = stateWontDo, &end, false, nil
+		if c.Part != nil {
+			c.Part.Left = &PartLeft{At: end.At, By: end.By}
+		}
 		c.Ask, c.Why, c.Waits, c.LimitBack = "", "", "", nil
 		dropUncommittedLanding(c)
 		if !held {
@@ -262,16 +266,16 @@ func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, 
 	case end.Reason != "":
 		mark += ": " + end.Reason
 	}
-	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: end.By, Step: c.Step, Text: mark, Why: why}}); err != nil {
+	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: by, Step: c.Step, Text: mark, Why: why}}); err != nil {
 		return err
 	}
-	a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board, WontDo: true})
+	a.cardDone(ctx, ws, c, end.By, "", true)
 	a.poke(ws)
 	return nil
 }
 
 func (a *app) stopEnded(ctx context.Context, ws string) {
-	for _, c := range a.store.cards(ws, "") {
+	for _, c := range a.store.cardsAll(ws) {
 		if c.State != stateWontDo || c.Ended == nil || c.Ended.Stopped {
 			continue
 		}

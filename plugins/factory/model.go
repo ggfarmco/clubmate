@@ -82,6 +82,7 @@ const (
 	statePRClosed         = "prClosed"
 	stateDone             = "done"
 	stateWontDo           = "wontDo"
+	stateParts            = "parts"
 )
 
 const (
@@ -227,11 +228,54 @@ type Card struct {
 	LandRuns     []string       `json:"landRuns,omitempty"`
 	CapID        string         `json:"capId,omitempty"`
 	Risk         *CardRisk      `json:"risk,omitempty"`
+	Split        *Split         `json:"split,omitempty"`
+	Part         *Part          `json:"part,omitempty"`
 	ResultRun    string         `json:"resultRun,omitempty"`
 	PR           *PullRequest   `json:"pr,omitempty"`
 	RevertPR     *PullRequest   `json:"revertPR,omitempty"`
 
 	held *hold
+}
+
+type Split struct {
+	Plan []PlanPart `json:"plan,omitempty"`
+	Made bool       `json:"made,omitempty"`
+	Done bool       `json:"done,omitempty"`
+}
+
+type PlanPart struct {
+	Key   string   `json:"key"`
+	Title string   `json:"title"`
+	Text  string   `json:"text,omitempty"`
+	Files []string `json:"files"`
+	After []string `json:"after,omitempty"`
+	Lines int      `json:"lines"`
+	Why   string   `json:"why,omitempty"`
+}
+
+type Part struct {
+	Parent  string    `json:"parent"`
+	N       int       `json:"n"`
+	After   []string  `json:"after,omitempty"`
+	Files   []string  `json:"files,omitempty"`
+	Lines   int       `json:"lines,omitempty"`
+	Why     string    `json:"why,omitempty"`
+	Size    *PartSize `json:"size,omitempty"`
+	Started time.Time `json:"started,omitzero"`
+	Left    *PartLeft `json:"left,omitempty"`
+}
+
+type PartSize struct {
+	Lines  int     `json:"lines"`
+	Tip    string  `json:"tip,omitempty"`
+	Over   string  `json:"over,omitempty"`
+	By     Address `json:"by,omitempty"`
+	Landed *int    `json:"landed,omitempty"`
+}
+
+type PartLeft struct {
+	At time.Time `json:"at"`
+	By Address   `json:"by,omitempty"`
 }
 
 type Ended struct {
@@ -444,11 +488,42 @@ func (c Card) clone() Card {
 		ended := *c.Ended
 		c.Ended = &ended
 	}
+	if c.Split != nil {
+		split := *c.Split
+		split.Plan = slices.Clone(split.Plan)
+		for i := range split.Plan {
+			split.Plan[i].Files = slices.Clone(split.Plan[i].Files)
+			split.Plan[i].After = slices.Clone(split.Plan[i].After)
+		}
+		c.Split = &split
+	}
+	if c.Part != nil {
+		part := c.Part.clone()
+		c.Part = &part
+	}
 	if c.Kept != nil {
 		kept := *c.Kept
 		c.Kept = &kept
 	}
 	return c
+}
+
+func (p Part) clone() Part {
+	p.After = slices.Clone(p.After)
+	p.Files = slices.Clone(p.Files)
+	if p.Size != nil {
+		size := *p.Size
+		if size.Landed != nil {
+			landed := *size.Landed
+			size.Landed = &landed
+		}
+		p.Size = &size
+	}
+	if p.Left != nil {
+		left := *p.Left
+		p.Left = &left
+	}
+	return p
 }
 
 func (p *PullRequest) clone() *PullRequest {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 
 	"clubmate/pkg/cmdid"
@@ -310,7 +309,7 @@ func (a *app) stayingSentence(ws string, b Board, d roleDraft) string {
 		}
 		numbers := make([]string, 0, len(held))
 		for _, c := range held {
-			numbers = append(numbers, "#"+strconv.Itoa(c.Number))
+			numbers = append(numbers, "#"+cardNo(c))
 		}
 		if isUserAddress(addr) {
 			parts = append(parts, texts.And(numbers)+" stays with you.")

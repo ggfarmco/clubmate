@@ -70,6 +70,11 @@ func (noExecutor) OpenSession(context.Context, string, bool) (any, error) { retu
 func (noExecutor) OpenTimes(context.Context, string, string, bool) (any, error) {
 	return nil, errWatchOnly
 }
+func (noExecutor) Measure(context.Context, string, string) (Measure, error) {
+	return Measure{}, errWatchOnly
+}
+
+func (noExecutor) RemoveWorktree(context.Context, string) error { return errWatchOnly }
 func (noExecutor) Diff(context.Context, string, string) (DiffStat, error) {
 	return DiffStat{}, errWatchOnly
 }
@@ -119,7 +124,7 @@ func (noExecutor) AskUser(context.Context, string, agentsapi.PluginAskArgs) (age
 func (noExecutor) ForgetAsk(context.Context, string, string, string) error { return errWatchOnly }
 func (noExecutor) Prompt(context.Context, string, string, string) error    { return errWatchOnly }
 
-func (noExecutor) SetNeeds(context.Context, string, []Need) error { return errWatchOnly }
+func (noExecutor) SetNeeds(context.Context, string, []Need, []string) error { return errWatchOnly }
 
 func newViewer(main *app, lk link, bodies []boardwire.Body) (*app, error) {
 	g := &watching{main: main, ws: lk.Workspace, board: lk.Board, server: lk.Server, me: lk.Person, docs: map[string][]sharedPaper{}}

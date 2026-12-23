@@ -134,7 +134,7 @@ func (a *app) watchedPeople(ws string, b Board) []sdui.Item {
 		items = append(items, item)
 	}
 	var waits []sdui.GridNow
-	if n := boardNeeds(a.store.cards(ws, b.ID), b.ID); n > 0 {
+	if n := a.boardNeeds(ws, a.store.cards(ws, b.ID), b.ID); n > 0 {
 		waits = append(waits, sdui.GridNow{Text: countNoun(n, "card") + " to decide", Tone: "neutral"})
 	}
 	owner := a.guest.owner

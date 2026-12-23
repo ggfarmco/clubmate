@@ -83,7 +83,7 @@ func (a *app) agentUses(ws string, ag Agent) []string {
 			}
 		}
 	}
-	for _, c := range a.store.cards(ws, "") {
+	for _, c := range a.store.cardsAll(ws) {
 		for _, r := range a.store.requestsOf(ws, c.ID) {
 			if r.Verdict == nil && (r.Decider == addr || r.To == addr || r.Fallback != nil && r.Fallback.To == addr) {
 				uses = append(uses, "it decides an open request on card "+cardTitle(c))

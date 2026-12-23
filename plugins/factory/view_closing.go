@@ -130,7 +130,7 @@ func stepLabel(b Board, id string) string {
 }
 
 func mayBringBack(c Card) bool {
-	return c.State == stateWontDo && endedWhy(c) != backlogapi.WhyDeleted
+	return c.Part == nil && c.State == stateWontDo && endedWhy(c) != backlogapi.WhyDeleted
 }
 
 func (a *app) setWontDo(ctx context.Context, ev pluginsdk.UIEvent, card string, wontDo bool) error {
@@ -142,7 +142,8 @@ func (a *app) wontDoPressed(ctx context.Context, ev pluginsdk.UIEvent, id string
 	if _, closing := a.closingOf(ws, c.ID); closing || c.State == stateWontDo {
 		return nil
 	}
-	if _, working := a.store.claim(ws, c.ID); working {
+	_, working := a.store.claim(ws, c.ID)
+	if working || slices.ContainsFunc(a.store.partsOf(ws, c.ID), func(p Card) bool { return a.partWorks(ws, p) }) {
 		a.setForm(ws, id, pageForm{Kind: formStop})
 		return nil
 	}

@@ -552,7 +552,7 @@ func deciderPrompt(in deciderInput) string {
 		}
 	}
 	line("")
-	line("## Card #%d: %s", c.Number, c.Title)
+	line("## Card #%s: %s", cardNo(c), c.Title)
 	if c.Text != "" {
 		line("%s", c.Text)
 	}

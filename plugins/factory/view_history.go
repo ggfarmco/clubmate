@@ -139,7 +139,7 @@ func (a *app) historyOf(ws string, b Board, f journalFilter) cardHistory {
 		d := pathDraft{card: c, tag: "#" + strconv.Itoa(c.Number), end: c.Since, tm: a.timesOf(ws, b, c)}
 		if n := len(d.tm.Visits); n > 0 {
 			d.end = d.tm.Visits[n-1].To
-		} else if len(a.store.spending(ws, c.ID).Sessions) == 0 {
+		} else if len(a.spendSessions(ws, b, c)) == 0 {
 			continue
 		}
 		out.any = true
@@ -254,7 +254,7 @@ func (a *app) boardWeek(ws string, b Board) (part, used float64, ok bool) {
 		return 0, 0, false
 	}
 	for _, c := range a.store.cards(ws, b.ID) {
-		for _, s := range a.store.spending(ws, c.ID).Sessions {
+		for _, s := range a.spendSessions(ws, b, c) {
 			for _, p := range s.Pieces {
 				if at := p.At.Unix(); at >= weeks[i].From && at < weeks[i].ResetsAt {
 					part += p.USD * weeks[i].Rate
