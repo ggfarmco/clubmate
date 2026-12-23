@@ -24,6 +24,15 @@ public struct PushToken: Sendable, Equatable {
     }
 }
 
+extension NotifyOpen {
+    public init?(userInfo: [AnyHashable: Any]) {
+        let pushed = userInfo["open"] as? [AnyHashable: Any]
+        guard let section = (pushed?["section"] ?? userInfo["openSection"]) as? String, !section.isEmpty,
+              let page = (pushed?["page"] ?? userInfo["openPage"]) as? String, !page.isEmpty else { return nil }
+        self.init(section: section, page: page)
+    }
+}
+
 public struct DeliveredNotice: Sendable, Equatable {
     public let identifier: String
     public let id: String?

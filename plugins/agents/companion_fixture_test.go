@@ -8,13 +8,16 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"clubmate/internal/testutil"
 	"clubmate/internal/testutil/storecontract"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -64,13 +67,15 @@ func TestCompanionFixtures(t *testing.T) {
 
 	var sessions, transcript json.RawMessage
 	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &sessions))
-	entry := map[string]any{"id": "fc_00000000000000c1", "title": "#12 Add a login", "label": "Product", "text": "Answer on the Mac · Waits for your approval", "since": fixtureTime}
-	join := map[string]any{"id": "fc_00000000000000d2", "title": "Petr wants to join", "label": "Product", "text": "Watches. Ask for the code and let them in", "since": fixtureTime}
+	entry := map[string]any{"id": "fc_00000000000000c1", "title": "#12 Add a login", "label": "Product", "text": "Answer on the Mac · Waits for your approval", "since": fixtureTime, "kind": agentsapi.DecideGate, "factoryRequest": "fr_00000000000000c3", "page": "gate:fb_00000000000000c4:merge?card=fc_00000000000000c1", "question": "Merge into main?", "deadline": fixtureTime, "deadlineBy": "Fable"}
+	join := map[string]any{"id": "fc_00000000000000d2", "title": "Petr wants to join", "label": "Product", "text": "Watches. Ask for the code and let them in", "since": fixtureTime, "page": "team:fb_00000000000000c4?join=fc_00000000000000d2", "question": "Let Petr in?"}
 	require.NoError(t, f.h.PluginCall(t, "factory", "command.run", map[string]any{"id": "agents.needs-set", "workspaceId": workspace, "args": map[string]any{"home": "factory", "entries": []map[string]any{entry, join}}}))
 	grant := map[string]any{"id": "sec_00000000000000c2", "title": "Nightly release could not use GH_TOKEN", "label": "Secrets", "text": "Answer on the Mac · It needs a grant for this job", "since": fixtureTime, "settings": "secrets"}
 	require.NoError(t, f.h.PluginCall(t, "secrets", "command.run", map[string]any{"id": "agents.needs-set", "workspaceId": workspace, "args": map[string]any{"home": "secrets", "entries": []map[string]any{grant}}}))
-	var withCard json.RawMessage
+	var withCard, activity json.RawMessage
 	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{}, &withCard))
+	require.NoError(t, f.run(t, workspace, "agents.activity", map[string]any{}, &activity))
+	assertWaitingRowsRepeatTheList(t, withCard, activity)
 	require.NoError(t, f.run(t, workspace, "agents.transcript", map[string]any{"session": waiting}, &transcript))
 	require.NoError(t, f.run(t, workspace, "agents.cancel", map[string]any{"session": waiting}, nil))
 
@@ -78,7 +83,34 @@ func TestCompanionFixtures(t *testing.T) {
 	normalized := normalize(t, scrub, sessions)
 	checkFixture(t, "agents-sessions.json", normalized)
 	storecontract.Check(t, "./plugins/agents -run Companion", "agents-sessions.json", normalize(t, scrub, withCard))
+	storecontract.Check(t, "./plugins/agents -run Companion", "agents-activity.json", normalize(t, scrub, activity))
 	checkFixture(t, "agents-transcript.json", normalize(t, scrub, transcript))
+}
+
+func assertWaitingRowsRepeatTheList(t *testing.T, sessions, activity json.RawMessage) {
+	t.Helper()
+	var list []map[string]any
+	var spaces map[string]struct {
+		NeedsYou int              `json:"needsYou"`
+		Waiting  []map[string]any `json:"waiting"`
+	}
+	require.NoError(t, json.Unmarshal(sessions, &list))
+	require.NoError(t, json.Unmarshal(activity, &spaces))
+	require.Len(t, spaces, 1)
+	own := []string{"target", "needsKey", "needWords", "needTitleFirst", "needDeadline"}
+	for _, space := range spaces {
+		require.NotEmpty(t, space.Waiting)
+		assert.Len(t, space.Waiting, space.NeedsYou)
+		for _, row := range space.Waiting {
+			i := slices.IndexFunc(list, func(s map[string]any) bool { return s["id"] == row["id"] })
+			require.GreaterOrEqual(t, i, 0)
+			for field, got := range row {
+				if !slices.Contains(own, field) {
+					assert.Equal(t, list[i][field], got, "%v %s", row["id"], field)
+				}
+			}
+		}
+	}
 }
 
 func companionScript(repo string) map[string]any {

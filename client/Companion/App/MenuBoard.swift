@@ -127,7 +127,7 @@ struct MenuFeed: View {
             canChat: navigation.canChat,
             chatShown: navigation.chatShown,
             canEscape: navigation.canEscape,
-            listStop: navigation.menu.panes.listFocused && board.keys.keys(for: navigation.listTab, top: navigation.path.last)?.panes != nil,
+            listStop: navigation.menu.panes.listFocused && board.keys.keys(for: navigation.listTab, top: navigation.path.last)?.panes != nil || navigation.escapesDeck,
             canGoBack: navigation.canGoBack,
             shownTabs: CompanionTab.keyed.filter { navigation.shows($0, model) },
             hasComputer: navigation.computer != nil,

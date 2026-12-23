@@ -1130,6 +1130,10 @@ extension SDUINode {
         props["items"]?.arrayValue?.compactMap(SDUIItem.init) ?? []
     }
 
+    public func phoneItems() -> [SDUIPhoneItem]? {
+        props["phoneItems"]?.arrayValue?.compactMap(SDUIPhoneItem.init)
+    }
+
     public var pickLocal: Bool { bool("pickLocal") == true }
     public var pageKeys: Bool { bool("pageKeys") == true }
 
@@ -1149,11 +1153,11 @@ extension SDUINode {
         props["dock"]?.arrayValue?.compactMap(SDUITreeDock.init) ?? []
     }
 
-    public static let newerTypes: Set<String> = ["route", "timebar", "cardpaths", "parts", "shots"]
+    public static let newerTypes: Set<String> = ["route", "timebar", "cardpaths", "parts", "shots", "decision"]
 
     public var newest: SDUINode {
         guard let newer = props["newer"]?.objectValue, let type = newer["type"]?.stringValue, Self.newerTypes.contains(type) else { return self }
-        return SDUINode(type: type, id: id, props: newer["props"]?.objectValue ?? [:])
+        return SDUINode(type: type, id: id, props: newer["props"]?.objectValue ?? [:], children: newer["children"]?.arrayValue?.compactMap(SDUINode.init) ?? [])
     }
 
     public func routeSteps() -> [SDUIRouteStep] {
@@ -1330,4 +1334,45 @@ public enum SDUITreeTap: Equatable, Sendable {
     case open(String, unfold: Bool)
     case fold(expand: Bool)
     case none
+}
+
+public struct SDUIPhoneItem: Sendable, Equatable, Identifiable {
+    public struct Deadline: Sendable, Equatable {
+        public let at: Date
+        public let by: String
+    }
+
+    public let id: String
+    public let label: String
+    public let detail: String?
+    public let icon: String?
+    public let section: Bool
+    public let faint: Bool
+    public let since: Date?
+    public let deadline: Deadline?
+
+    public init(_ item: SDUIItem) {
+        id = item.id
+        label = item.label
+        detail = item.detail
+        icon = item.icon
+        section = item.section
+        faint = item.faint
+        since = nil
+        deadline = nil
+    }
+
+    public init?(_ value: JSONValue) {
+        guard let id = value["id"]?.stringValue, let label = value["label"]?.stringValue else { return nil }
+        self.id = id
+        self.label = label
+        detail = value["detail"]?.stringValue
+        icon = value["icon"]?.stringValue
+        section = value["section"]?.boolValue ?? false
+        faint = value["faint"]?.boolValue ?? false
+        since = value["since"]?.stringValue.flatMap(Date.parseRFC3339)
+        deadline = value["deadline"].flatMap { value in
+            value["at"]?.stringValue.flatMap(Date.parseRFC3339).map { Deadline(at: $0, by: value["by"]?.stringValue ?? "") }
+        }
+    }
 }

@@ -1112,20 +1112,35 @@ func (a *app) closeQuestions(ws, card, run string, put func(Request) Request, ki
 }
 
 func (a *app) knownWorkspaces(ctx context.Context) []string {
+	if err := a.loadKnown(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: load boards: %v\n", err)
+	}
+	return a.store.workspaces()
+}
+
+func (a *app) loadKnown(ctx context.Context) error {
+	if a.allLoaded.Load() {
+		return nil
+	}
 	keys, err := a.store.h.StorageList(ctx, "board/")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "factory: list boards: %v\n", err)
+		return fmt.Errorf("list boards: %w", err)
 	}
+	var errs []error
 	for _, key := range keys {
 		parts := strings.Split(key, "/")
 		if len(parts) < 3 {
 			continue
 		}
 		if err := a.store.ensure(ctx, parts[1]); err != nil {
-			fmt.Fprintf(os.Stderr, "factory: load %s: %v\n", parts[1], err)
+			errs = append(errs, fmt.Errorf("%s: %w", parts[1], err))
 		}
 	}
-	return a.store.workspaces()
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	a.allLoaded.Store(true)
+	return nil
 }
 
 func openQuestion(reqs []Request, run string) (Request, bool) {

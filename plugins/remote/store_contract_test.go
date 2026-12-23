@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -44,6 +47,7 @@ func TestStoreContractPushPayloads(t *testing.T) {
 		require.NoError(t, err)
 		f.pushNotification(t, string(payload))
 	}
+	f.pushNotification(t, `{"id":"ntf_card","workspace":"prj_1","session":"fc_00000000000000c1","collapse":"fc_00000000000000c1","message":"Answer on the Mac · Waits for your approval","macMessage":"Waits for your approval","kind":"needs-input","request":"card:fc_00000000000000c1","open":{"section":"factory","page":"gate:fb_00000000000000c4:merge?card=fc_00000000000000c1"}}`)
 	resolved, err := json.Marshal(map[string]any{"session": "agt_0123456789abcdef", "kind": changeResolved, "request": "lg_1", "requestKind": "gate"})
 	require.NoError(t, err)
 	f.srv.pushResolved(t.Context(), pluginsdk.Event{Payload: resolved})
@@ -54,6 +58,21 @@ func TestStoreContractPushPayloads(t *testing.T) {
 		require.NoError(t, err)
 		payloads = append(payloads, raw)
 	}
-	require.Len(t, payloads, len(notify.Kinds)+1)
+	require.Len(t, payloads, len(notify.Kinds)+2)
 	storecontract.Check(t, contractPackage, "push-payloads.json", storecontract.Marshal(t, payloads))
+}
+
+func TestStoreContractWorkspaces(t *testing.T) {
+	f := newFixture(t)
+	activity, err := os.ReadFile(filepath.Join(storecontract.Dir, "agents-activity.json"))
+	require.NoError(t, err)
+	f.backend.activity = activity
+	f.backend.workspaces = []pluginsdk.Workspace{{ID: "prj_00000000000000f1", Name: "Shop", Home: true, Folders: []pluginsdk.Folder{{Path: "/Users/me/src/shop"}}}, {ID: "prj_00000000000000f2", Name: "Empty"}}
+	f.backend.boards = func(context.Context) (json.RawMessage, error) {
+		return json.RawMessage(`{"prj_00000000000000f1":{"boards":2}}`), nil
+	}
+	token := f.pair(t, "phone")
+	_, got := f.call(t, token, "workspaces", nil)
+
+	storecontract.Check(t, contractPackage, "workspaces.json", storecontract.Indent(t, got.Result))
 }

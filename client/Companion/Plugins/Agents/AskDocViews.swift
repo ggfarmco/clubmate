@@ -628,6 +628,7 @@ struct AskDocPageView: View {
     var body: some View {
         HStack(spacing: 0) {
             content
+                .holdsScreen(when: page?.state.footer.map { $0.sent == nil && $0.bars.contains(.answered) } ?? false)
             if let aside = columnAside {
                 Divider()
                 NavigationStack {

@@ -29,7 +29,7 @@ extension CompanionPluginUI {
 
 @MainActor
 enum CompanionPlugins {
-    static let all: [any CompanionPluginUI] = [AgentsPlugin(), BacklogPlugin(), WikiPlugin(), InboxPlugin(), MorePlugin()]
+    static let all: [any CompanionPluginUI] = [AgentsPlugin(), FactoryPlugin(), BacklogPlugin(), WikiPlugin(), InboxPlugin(), MorePlugin()]
     static let registry = PluginRegistry(all)
 
     static func supported(by connection: ComputerConnection) -> [any CompanionPluginUI] {
@@ -38,14 +38,15 @@ enum CompanionPlugins {
         return all.filter { ids.contains($0.id) && (!$0.needsUI || connection.supportsUI) }
     }
 
-    static func liveTabs(_ connection: ComputerConnection?, ui: WorkspaceUI?) -> [CompanionTab]? {
+    static func liveTabs(_ connection: ComputerConnection?, ui: WorkspaceUI?, known: [CompanionTab]? = nil) -> [CompanionTab]? {
         guard let connection, connection.state == .unauthorized || connection.hello != nil && (!connection.supportsUI || ui?.sectionsLoaded == true) else { return nil }
-        return tabs(connection, sections: ui?.sections ?? [])
+        let boards = connection.workspaces.first { $0.id == ui?.workspace }?.factory?.boards
+        return tabs(connection, sections: ui?.sections ?? [], boards: boards, known: known)
     }
 
-    static func tabs(_ connection: ComputerConnection?, sections: [SectionInfo]) -> [CompanionTab] {
+    static func tabs(_ connection: ComputerConnection?, sections: [SectionInfo], boards: Int? = nil, known: [CompanionTab]? = nil) -> [CompanionTab] {
         let supported = Set(connection.map(supported(by:))?.compactMap(\.tab) ?? [])
-        let tabs = CompanionTab.shown(hasWiki: sections.contains { $0.id == WikiPluginInfo.id }).filter(supported.contains)
+        let tabs = CompanionTab.shown(sections: sections, boards: boards, answers: connection?.listsWaiting == true, known: known).filter(supported.contains)
         return tabs.isEmpty ? [.agents] : tabs
     }
 

@@ -8,7 +8,7 @@ struct InboxTray: View {
     var body: some View {
         let news = context.model.inboxHasNews
         Button {
-            if !context.navigation.isTop(.inbox) { context.navigation.push(.inbox) }
+            context.navigation.openInbox()
         } label: {
             Image(systemName: "tray")
                 .overlay(alignment: .topTrailing) {

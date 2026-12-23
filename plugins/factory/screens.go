@@ -92,7 +92,7 @@ type pagesUI struct {
 	minute time.Time
 	front  string
 	lines  map[string]*boardLines
-	shown  map[string]string
+	shown  map[string]shownGate
 	ends   map[string]gateSeen
 	cursor map[string]string
 	draws  map[string]*pageDraw
@@ -160,7 +160,7 @@ func newScreenUI() *screenUI {
 func (u *screenUI) pages(ws string) *pagesUI {
 	p := u.ws[ws]
 	if p == nil {
-		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]string{}, ends: map[string]gateSeen{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, unfolded: map[string]bool{}, branches: map[string]BranchList{}}
+		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]shownGate{}, ends: map[string]gateSeen{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, unfolded: map[string]bool{}, branches: map[string]BranchList{}}
 		u.ws[ws] = p
 	}
 	return p
@@ -814,9 +814,17 @@ func eventPage(ev pluginsdk.UIEvent) (id string, mac bool) {
 		return id, true
 	}
 	if ev.Route == routePage {
-		return ev.Params[pageParam], false
+		return cmp.Or(gateOfNode(ev.NodeID), ev.Params[pageParam]), false
 	}
 	return "", false
+}
+
+func gateOfNode(node string) string {
+	page, _, _ := strings.Cut(node, "/")
+	if kind, _ := pageOf(page); kind == kindGate {
+		return page
+	}
+	return ""
 }
 
 func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEvent) (any, error) {

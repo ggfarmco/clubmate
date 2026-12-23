@@ -13,6 +13,11 @@ public struct SDUINode: Codable, Sendable, Equatable {
         self.children = children
     }
 
+    public init?(_ value: JSONValue) {
+        guard let type = value["type"]?.stringValue else { return nil }
+        self.init(type: type, id: value["id"]?.stringValue, props: value["props"]?.objectValue ?? [:], children: value["children"]?.arrayValue?.compactMap(SDUINode.init) ?? [])
+    }
+
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         type = try container.decode(String.self, forKey: .type)

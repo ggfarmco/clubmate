@@ -43,7 +43,7 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
 
     public var destination: Destination? {
         if let open { return PhoneSections.page(open.section, open.page, in: []) }
-        return session.map(Destination.session)
+        return session.map { Destination.of(entry: $0) }
     }
 
     public init?(_ event: BusEvent, computerID: String, received: Date) {
@@ -55,7 +55,7 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
             session: posted.session,
             collapse: posted.collapse,
             title: posted.title,
-            message: posted.message,
+            message: posted.open != nil || posted.session.map(CardEntry.matches) == true ? CardEntry.words(posted.message) : posted.message,
             kind: posted.kind,
             viaAgent: posted.viaAgent,
             pushed: posted.pushed,
@@ -132,6 +132,7 @@ public struct LocalAlert: Sendable, Equatable {
     public let kind: NotificationKind
     public let quiet: Bool
     public let request: String?
+    public let open: NotifyOpen?
 
     public init?(_ item: InboxItem, computerName: String, workspaceName: String?, now: Date) {
         guard Self.kinds.contains(item.kind), now.timeIntervalSince(item.date) < Self.window else { return nil }
@@ -146,12 +147,17 @@ public struct LocalAlert: Sendable, Equatable {
         kind = item.kind
         quiet = item.quiet
         request = item.request
+        open = item.open
     }
 
     public var userInfo: [String: String] {
         var info = ["id": id, "computer": computerID, "workspace": workspace, "kind": kind.rawValue]
         if let session { info["session"] = session }
         if let request { info["request"] = request }
+        if let open {
+            info["openSection"] = open.section
+            info["openPage"] = open.page
+        }
         return info
     }
 }

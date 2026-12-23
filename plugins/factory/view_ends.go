@@ -265,6 +265,16 @@ func (a *app) heldLines(b Board, c Card, w prWords) []agentsapi.DecisionLine {
 	return []agentsapi.DecisionLine{{Text: fmt.Sprintf("%s %s of %s that %s not on %s.", w.in("This pull request also holds"), countNoun(n, "commit"), prBase(b, c), oneOrMany(n, "is", "are"), w.Host), Tone: toneWarning}}
 }
 
+func (a *app) endsNote(ws, page string, c Card, end cardEnd) string {
+	switch {
+	case !a.seeEnds(ws, page, c, end):
+		return ""
+	case end.Ends != endsPR:
+		return textEndsLands
+	}
+	return textEndsChanged
+}
+
 func (a *app) seeEnds(ws, page string, c Card, end cardEnd) (changed bool) {
 	if a.ui == nil {
 		return false

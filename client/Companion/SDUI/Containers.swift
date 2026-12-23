@@ -308,5 +308,6 @@ struct FormNode: View {
         .environment(\.sduiForm, state)
         .onChange(of: node, initial: true) { state.update(node, context: context) }
         .onDisappear { state.flush() }
+        .holdsScreen(when: state.unsent)
     }
 }

@@ -1,0 +1,2970 @@
+{
+  "needs": [
+    {
+      "id": "fc_0000000000000001",
+      "title": "#1 Close the old task",
+      "kind": "yours",
+      "page": "card:fc_0000000000000001",
+      "question": "Can I close it here too?",
+      "waits": ""
+    },
+    {
+      "id": "fc_0000000000000002",
+      "title": "#2 Settings screen that people understand",
+      "kind": "gate",
+      "page": "gate:fb_0000000000000003:architect?card=fc_0000000000000002",
+      "question": "Move to Merge?",
+      "waits": "fr_0000000000000004"
+    },
+    {
+      "id": "fc_0000000000000005",
+      "title": "#3 Spend on the board: what a card cost and each of its steps",
+      "kind": "gate",
+      "page": "gate:fb_0000000000000003:merge?card=fc_0000000000000005",
+      "question": "Merge into main?",
+      "waits": "fr_0000000000000006"
+    },
+    {
+      "id": "fc_0000000000000007",
+      "title": "#4 Trailers of a commit",
+      "kind": "yours",
+      "page": "card:fc_0000000000000007",
+      "question": "Can I revert this change in go.mod?",
+      "waits": ""
+    }
+  ],
+  "home": {
+    "type": "list",
+    "id": "pages",
+    "props": {
+      "filter": {
+        "placeholder": "Filter cards"
+      },
+      "items": [
+        {
+          "id": "idea",
+          "label": "New card or idea…",
+          "icon": "plus",
+          "activity": "factory:page/idea"
+        },
+        {
+          "id": "needs",
+          "label": "Needs you · all boards",
+          "detail": "4",
+          "icon": "tray",
+          "tone": "warning",
+          "activity": "factory:page/needs"
+        },
+        {
+          "id": "card:fc_0000000000000001",
+          "label": "#1 Close the old task",
+          "detail": "Answer",
+          "icon": "questionmark.bubble",
+          "tone": "warning",
+          "caption": "Analyst asks you · Dev",
+          "activity": "factory:page/card:fc_0000000000000001",
+          "hiddenOn": "factory:page/needs"
+        },
+        {
+          "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002",
+          "label": "#2 Settings screen that people understand",
+          "detail": "Approve",
+          "icon": "checkmark.seal",
+          "tone": "warning",
+          "caption": "Fable decides at 09:41 · Dev",
+          "activity": "factory:page/gate:fb_0000000000000003:architect?card=fc_0000000000000002",
+          "hiddenOn": "factory:page/needs"
+        },
+        {
+          "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005",
+          "label": "#3 Spend on the board: what a card cost and each of its steps",
+          "detail": "Approve",
+          "icon": "checkmark.seal",
+          "tone": "warning",
+          "caption": "Only you · Dev",
+          "activity": "factory:page/gate:fb_0000000000000003:merge?card=fc_0000000000000005",
+          "hiddenOn": "factory:page/needs"
+        },
+        {
+          "id": "card:fc_0000000000000007",
+          "label": "#4 Trailers of a commit",
+          "detail": "Answer",
+          "icon": "questionmark.bubble",
+          "tone": "warning",
+          "caption": "Analyst asks you · Dev",
+          "activity": "factory:page/card:fc_0000000000000007",
+          "hiddenOn": "factory:page/needs"
+        },
+        {
+          "id": "morning?group=broken",
+          "label": "Blocked or out of rounds",
+          "icon": "exclamationmark.triangle",
+          "activity": "factory:page/morning?group=broken"
+        },
+        {
+          "id": "morning",
+          "label": "I'm away…",
+          "icon": "moon",
+          "activity": "factory:page/morning"
+        },
+        {
+          "id": "mine",
+          "label": "My ideas",
+          "detail": "4",
+          "icon": "lightbulb",
+          "activity": "factory:page/mine"
+        },
+        {
+          "id": "boards",
+          "label": "Boards",
+          "section": true
+        },
+        {
+          "id": "board:fb_0000000000000003",
+          "label": "Dev",
+          "detail": "4",
+          "icon": "square.grid.3x2",
+          "tone": "warning",
+          "activity": "factory:page/board:fb_0000000000000003"
+        },
+        {
+          "id": "howto:new",
+          "label": "New board… (talk it through)",
+          "icon": "plus.bubble",
+          "activity": "factory:page/howto:new"
+        },
+        {
+          "id": "link",
+          "label": "Open a team link…",
+          "icon": "link",
+          "activity": "factory:page/link"
+        }
+      ],
+      "phoneItems": [
+        {
+          "id": "phone/needs",
+          "label": "Needs you",
+          "detail": "4",
+          "section": true
+        },
+        {
+          "id": "card:fc_0000000000000001",
+          "label": "Can I close it here too?",
+          "detail": "#1 Close the old task",
+          "icon": "questionmark.bubble",
+          "since": "2026-12-22T09:41:00Z"
+        },
+        {
+          "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002",
+          "label": "#2 Settings screen that people understand",
+          "detail": "Move to Merge?",
+          "icon": "checkmark.seal",
+          "since": "2026-12-22T09:42:00Z",
+          "deadline": {
+            "at": "2026-12-22T10:42:00Z",
+            "by": "Fable"
+          }
+        },
+        {
+          "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005",
+          "label": "#3 Spend on the board: what a card cost and each of its steps",
+          "detail": "Merge into main?",
+          "icon": "checkmark.seal",
+          "since": "2026-12-22T09:43:00Z"
+        },
+        {
+          "id": "needs",
+          "label": "All 4",
+          "icon": "ellipsis"
+        },
+        {
+          "id": "phone/boards",
+          "label": "Boards",
+          "section": true
+        },
+        {
+          "id": "board:fb_0000000000000003",
+          "label": "Dev",
+          "icon": "square.grid.3x2"
+        },
+        {
+          "id": "howto:new",
+          "label": "New board… (talk it through)",
+          "icon": "plus"
+        },
+        {
+          "id": "phone/more",
+          "label": "",
+          "section": true
+        },
+        {
+          "id": "mine",
+          "label": "My ideas",
+          "detail": "4",
+          "icon": "lightbulb"
+        },
+        {
+          "id": "morning",
+          "label": "I'm away…",
+          "icon": "moon"
+        }
+      ],
+      "pickLocal": true
+    },
+    "on": {
+      "select": {
+        "do": "push",
+        "route": "factory.page",
+        "params": {
+          "id": {
+            "$": "item.id"
+          }
+        }
+      }
+    }
+  },
+  "pages": [
+    {
+      "page": "card:fc_0000000000000001",
+      "tree": {
+        "type": "keys",
+        "id": "card:fc_0000000000000001/keys",
+        "props": {
+          "action": "key",
+          "hints": "T thread · @ mention · S move to a step · E edit · P priority · D done · W won't do · F moves only · R open review · O open in Agents · Y make this gate apply · ⌘N new card or idea · Esc back",
+          "keys": [
+            "g",
+            "f",
+            "t",
+            "shift+2",
+            "d",
+            "e",
+            "s",
+            "p",
+            "w",
+            "r",
+            "o",
+            "y",
+            "cmd+n",
+            "cmd+[",
+            "esc"
+          ],
+          "pane": true
+        },
+        "children": [
+          {
+            "type": "stack",
+            "props": {
+              "direction": "vertical"
+            },
+            "children": [
+              {
+                "type": "header",
+                "props": {
+                  "inline": true,
+                  "large": true,
+                  "meta": "Dev · Analyst · asks you",
+                  "title": "#1 Close the old task"
+                },
+                "children": [
+                  {
+                    "type": "button",
+                    "id": "card:fc_0000000000000001/review",
+                    "props": {
+                      "action": "review",
+                      "icon": "doc.text.magnifyingglass",
+                      "label": "Review"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "card:fc_0000000000000001/moveOpen",
+                    "props": {
+                      "action": "moveOpen",
+                      "icon": "arrow.right",
+                      "label": "Move…"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "card:fc_0000000000000001/editOpen",
+                    "props": {
+                      "action": "editOpen",
+                      "icon": "pencil",
+                      "label": "Edit"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "scroll",
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 20,
+                      "inset": "page"
+                    },
+                    "children": [
+                      {
+                        "type": "card",
+                        "props": {
+                          "icon": "questionmark.bubble",
+                          "tone": "warning"
+                        },
+                        "children": [
+                          {
+                            "type": "markdown",
+                            "props": {
+                              "text": "The task is done on the board. Can I close it here too?"
+                            }
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "horizontal"
+                            },
+                            "children": [
+                              {
+                                "type": "button",
+                                "id": "card:fc_0000000000000001/answer/move",
+                                "props": {
+                                  "action": "moveOpen",
+                                  "icon": "arrow.right",
+                                  "label": "Move…",
+                                  "variant": "primary"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "list",
+                        "id": "card:fc_0000000000000001/time",
+                        "props": {
+                          "items": [
+                            {
+                              "id": "total",
+                              "label": "4 min so far",
+                              "detail": "Dec 22 09:41 – now 09:41"
+                            },
+                            {
+                              "id": "waited",
+                              "label": "4 min waited for you"
+                            }
+                          ],
+                          "newer": {
+                            "type": "timebar",
+                            "props": {
+                              "rows": [
+                                {
+                                  "shape": "waited",
+                                  "label": "Waited for you",
+                                  "value": "4 min"
+                                }
+                              ],
+                              "segments": [
+                                {
+                                  "from": 0,
+                                  "to": 1,
+                                  "shape": "waited"
+                                }
+                              ],
+                              "span": "Dec 22 09:41 – now 09:41",
+                              "title": "4 min so far"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "list",
+                        "id": "card:fc_0000000000000001/spend",
+                        "props": {
+                          "items": [
+                            {
+                              "id": "total",
+                              "label": "No usage reported yet"
+                            }
+                          ],
+                          "newer": {
+                            "type": "timebar",
+                            "props": {
+                              "rows": [],
+                              "segments": [],
+                              "span": "",
+                              "title": "No usage reported yet"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "list",
+                            "id": "card:fc_0000000000000001/route",
+                            "props": {
+                              "items": [
+                                {
+                                  "id": "title",
+                                  "label": "Route",
+                                  "section": true
+                                },
+                                {
+                                  "id": "analyst",
+                                  "label": "Analyst",
+                                  "detail": "4 min · waiting for you",
+                                  "icon": "bubble.left",
+                                  "tone": "warning"
+                                },
+                                {
+                                  "id": "analyst/part/1",
+                                  "label": "Since 09:41",
+                                  "detail": "4 min"
+                                },
+                                {
+                                  "id": "architect",
+                                  "label": "Architect",
+                                  "detail": "gate · only on architecture changes · Fable after 1 hour",
+                                  "icon": "circle"
+                                },
+                                {
+                                  "id": "merge",
+                                  "label": "Merge · Requester",
+                                  "detail": "gate · only you",
+                                  "icon": "circle"
+                                },
+                                {
+                                  "id": "done",
+                                  "label": "Done",
+                                  "icon": "circle"
+                                },
+                                {
+                                  "id": "dev",
+                                  "label": "Developer",
+                                  "icon": "circle"
+                                },
+                                {
+                                  "id": "qa",
+                                  "label": "QA",
+                                  "icon": "circle"
+                                },
+                                {
+                                  "id": "security",
+                                  "label": "Security",
+                                  "icon": "circle"
+                                }
+                              ],
+                              "newer": {
+                                "type": "route",
+                                "props": {
+                                  "action": "stepTimes",
+                                  "steps": [
+                                    {
+                                      "id": "analyst",
+                                      "label": "Analyst",
+                                      "state": "waits",
+                                      "note": "waiting for you",
+                                      "time": "4 min",
+                                      "parts": [
+                                        {
+                                          "label": "Since 09:41",
+                                          "value": "4 min"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "id": "architect",
+                                      "label": "Architect",
+                                      "state": "ahead",
+                                      "gate": "gate · only on architecture changes · Fable after 1 hour"
+                                    },
+                                    {
+                                      "id": "merge",
+                                      "label": "Merge",
+                                      "role": "Requester",
+                                      "state": "ahead",
+                                      "gate": "gate · only you"
+                                    },
+                                    {
+                                      "id": "done",
+                                      "label": "Done",
+                                      "state": "ahead"
+                                    },
+                                    {
+                                      "id": "dev",
+                                      "label": "Developer",
+                                      "state": "ahead"
+                                    },
+                                    {
+                                      "id": "qa",
+                                      "label": "QA",
+                                      "state": "ahead"
+                                    },
+                                    {
+                                      "id": "security",
+                                      "label": "Security",
+                                      "state": "ahead"
+                                    }
+                                  ],
+                                  "title": "Route"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Timeline"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Nothing in the thread yet"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "divider"
+                  },
+                  {
+                    "type": "form",
+                    "id": "card:fc_0000000000000001/post",
+                    "children": [
+                      {
+                        "type": "textField",
+                        "id": "card:fc_0000000000000001/post/text",
+                        "props": {
+                          "lines": 2,
+                          "placeholder": "Write to the thread; this does not answer the question"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "id": "card:fc_0000000000000001/post/send",
+                        "props": {
+                          "action": "post",
+                          "icon": "paperplane",
+                          "label": "Post",
+                          "withForm": true
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "page": "gate:fb_0000000000000003:architect?card=fc_0000000000000002",
+      "tree": {
+        "type": "keys",
+        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/keys",
+        "props": {
+          "action": "key",
+          "hints": "A approve · Q ask or revise · B send back · Esc back · V open the first document · R open review · ⌘N new card or idea",
+          "keys": [
+            "a",
+            "q",
+            "b",
+            "v",
+            "r",
+            "cmd+n",
+            "cmd+[",
+            "esc"
+          ],
+          "newer": {
+            "type": "decision",
+            "props": {
+              "count": "Dev",
+              "crumb": "#2 Settings screen that people understand",
+              "heading": "Move to Merge?",
+              "icon": "checkmark.seal",
+              "key": "fr_0000000000000004",
+              "notice": "Fable decides at 09:41",
+              "open": {
+                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/card",
+                "label": "Open the card",
+                "action": "gateCard",
+                "key": "cmd+opt+o"
+              },
+              "page": true,
+              "place": "Architect",
+              "since": "2026-12-22T09:42:00Z",
+              "title": "#2",
+              "tone": "warning"
+            },
+            "children": [
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 0
+                    },
+                    "children": [
+                      {
+                        "type": "button",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/doc/0",
+                        "props": {
+                          "action": "stepDoc",
+                          "detail": "docs/plan.md",
+                          "fill": true,
+                          "icon": "doc.richtext",
+                          "label": "The plan of the settings screen"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/review",
+                        "props": {
+                          "action": "review",
+                          "detail": "12 files · +340 −85 · on your Mac",
+                          "fill": true,
+                          "icon": "arrow.triangle.branch",
+                          "label": "Review changes"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "Architect"
+                        }
+                      },
+                      {
+                        "type": "markdown",
+                        "props": {
+                          "text": "Five groups in place of one list. The search reads all of them. Plan: `/Users/me/src/shop/docs/plan.md`"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "The card"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "props": {
+                          "lines": 4,
+                          "text": "The settings screen is a long list now. Group it by what the person wants to do."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "Thread"
+                        }
+                      },
+                      {
+                        "type": "list",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/thread",
+                        "props": {
+                          "action": "entry",
+                          "items": [
+                            {
+                              "id": "day:fe_0000000000000008",
+                              "label": "Today · Dec 22",
+                              "section": true
+                            },
+                            {
+                              "id": "fe_0000000000000008",
+                              "label": "a deleted agent · posted",
+                              "detail": "09:41",
+                              "icon": "text.bubble",
+                              "caption": "Five groups in place of one list. The search reads all of them. Plan: /Users/me/src/shop/docs/plan.md",
+                              "lead": "09:41",
+                              "excerpt": "Five groups in place of one list. The search reads all of them. Plan: /Users/me/src/shop/docs/plan.md"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                },
+                "children": [
+                  {
+                    "type": "button",
+                    "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/approve/fr_0000000000000004",
+                    "props": {
+                      "action": "approve",
+                      "label": "Approve #2",
+                      "sending": "Approving…",
+                      "shortcut": "a",
+                      "variant": "primary"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/askOpen",
+                    "props": {
+                      "action": "askOpen",
+                      "label": "Ask or revise…",
+                      "shortcut": "q",
+                      "variant": "secondary"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/backOpen",
+                    "props": {
+                      "action": "backOpen",
+                      "label": "Send back to…",
+                      "shortcut": "b",
+                      "variant": "secondary"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                }
+              }
+            ]
+          },
+          "pane": true
+        },
+        "children": [
+          {
+            "type": "stack",
+            "props": {
+              "direction": "vertical"
+            },
+            "children": [
+              {
+                "type": "header",
+                "props": {
+                  "inline": true,
+                  "large": true,
+                  "meta": "Dev · 1 wait",
+                  "title": "Architect gate"
+                }
+              },
+              {
+                "type": "scroll",
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 20,
+                      "inset": "page"
+                    },
+                    "children": [
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "lines": 3,
+                              "style": "title",
+                              "text": "#2 Settings screen that people understand"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "If you don't answer by 09:41, Fable approves the card or sends it back."
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "lines": 4,
+                              "text": "The settings screen is a long list now. Group it by what the person wants to do."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "card",
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Summary"
+                            }
+                          },
+                          {
+                            "type": "markdown",
+                            "props": {
+                              "text": "Five groups in place of one list. The search reads all of them. Plan: `/Users/me/src/shop/docs/plan.md`"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Diff · 12 files · +340 −85"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Documents"
+                            }
+                          },
+                          {
+                            "type": "list",
+                            "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/docs",
+                            "props": {
+                              "action": "openDoc",
+                              "items": [
+                                {
+                                  "id": "/Users/me/src/shop/docs/plan.md",
+                                  "label": "The plan of the settings screen",
+                                  "icon": "doc.richtext",
+                                  "caption": "docs/plan.md"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Thread"
+                            }
+                          },
+                          {
+                            "type": "list",
+                            "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/thread",
+                            "props": {
+                              "action": "entry",
+                              "items": [
+                                {
+                                  "id": "day:fe_0000000000000008",
+                                  "label": "Today · Dec 22",
+                                  "section": true
+                                },
+                                {
+                                  "id": "fe_0000000000000008",
+                                  "label": "a deleted agent · posted",
+                                  "detail": "09:41",
+                                  "icon": "text.bubble",
+                                  "caption": "Five groups in place of one list. The search reads all of them. Plan: /Users/me/src/shop/docs/plan.md",
+                                  "lead": "09:41",
+                                  "excerpt": "Five groups in place of one list. The search reads all of them. Plan: /Users/me/src/shop/docs/plan.md"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "divider"
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 8,
+                      "inset": "page"
+                    },
+                    "children": [
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "horizontal",
+                          "gap": 8,
+                          "twoRows": true
+                        },
+                        "children": [
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "horizontal",
+                              "gap": 8
+                            },
+                            "children": [
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/approve/fr_0000000000000004",
+                                "props": {
+                                  "action": "approve",
+                                  "icon": "checkmark",
+                                  "label": "Approve #2",
+                                  "variant": "primary"
+                                }
+                              },
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/askOpen",
+                                "props": {
+                                  "action": "askOpen",
+                                  "label": "Ask or revise…",
+                                  "variant": "secondary"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "horizontal",
+                              "gap": 8
+                            },
+                            "children": [
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/backOpen",
+                                "props": {
+                                  "action": "backOpen",
+                                  "label": "Send back to…",
+                                  "variant": "secondary"
+                                }
+                              },
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/review",
+                                "props": {
+                                  "action": "review",
+                                  "icon": "doc.text.magnifyingglass",
+                                  "label": "Open review"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "page": "gate:fb_0000000000000003:merge?card=fc_0000000000000005",
+      "tree": {
+        "type": "keys",
+        "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/keys",
+        "props": {
+          "action": "key",
+          "hints": "A approve · Q ask or revise · Esc back · V open the first document · R open review · ⌘N new card or idea",
+          "keys": [
+            "a",
+            "q",
+            "b",
+            "v",
+            "r",
+            "cmd+n",
+            "cmd+[",
+            "esc"
+          ],
+          "newer": {
+            "type": "decision",
+            "props": {
+              "count": "Dev",
+              "crumb": "#3 Spend on the board: what a card cost and each of its steps",
+              "heading": "Merge into main?",
+              "icon": "checkmark.seal",
+              "key": "fr_0000000000000006",
+              "open": {
+                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/card",
+                "label": "Open the card",
+                "action": "gateCard",
+                "key": "cmd+opt+o"
+              },
+              "page": true,
+              "place": "Only you decide",
+              "since": "2026-12-22T09:43:00Z",
+              "title": "#3",
+              "tone": "warning"
+            },
+            "children": [
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 0
+                    },
+                    "children": [
+                      {
+                        "type": "button",
+                        "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/review",
+                        "props": {
+                          "action": "review",
+                          "detail": "reading the diff… · on your Mac",
+                          "fill": true,
+                          "icon": "arrow.triangle.branch",
+                          "label": "Review changes"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "Thread"
+                        }
+                      },
+                      {
+                        "type": "list",
+                        "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/thread",
+                        "props": {
+                          "action": "entry",
+                          "items": [
+                            {
+                              "id": "day:fe_0000000000000009",
+                              "label": "Today · Dec 22",
+                              "section": true
+                            },
+                            {
+                              "id": "fe_0000000000000009",
+                              "label": "You · approved",
+                              "detail": "09:41 · at Architect",
+                              "icon": "checkmark.seal",
+                              "disabled": true,
+                              "lead": "09:41",
+                              "strong": true
+                            },
+                            {
+                              "id": "fe_000000000000000a",
+                              "label": "You · moved it",
+                              "detail": "09:41 · Architect → Requester",
+                              "icon": "arrow.right",
+                              "disabled": true,
+                              "lead": "09:41"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                },
+                "children": [
+                  {
+                    "type": "button",
+                    "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/approve/fr_0000000000000006",
+                    "props": {
+                      "action": "approve",
+                      "label": "Approve #3",
+                      "sending": "Approving…",
+                      "shortcut": "a",
+                      "variant": "primary"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/askOpen",
+                    "props": {
+                      "action": "askOpen",
+                      "label": "Ask or revise…",
+                      "shortcut": "q",
+                      "variant": "secondary"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                }
+              }
+            ]
+          },
+          "pane": true
+        },
+        "children": [
+          {
+            "type": "stack",
+            "props": {
+              "direction": "vertical"
+            },
+            "children": [
+              {
+                "type": "header",
+                "props": {
+                  "inline": true,
+                  "large": true,
+                  "meta": "Dev · 1 wait",
+                  "title": "Requester gate"
+                }
+              },
+              {
+                "type": "scroll",
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 20,
+                      "inset": "page"
+                    },
+                    "children": [
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "lines": 3,
+                              "style": "title",
+                              "text": "#3 Spend on the board: what a card cost and each of its steps"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "Only you decide. The card waits until you answer."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "card",
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Diff · not read yet"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Thread"
+                            }
+                          },
+                          {
+                            "type": "list",
+                            "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/thread",
+                            "props": {
+                              "action": "entry",
+                              "items": [
+                                {
+                                  "id": "day:fe_0000000000000009",
+                                  "label": "Today · Dec 22",
+                                  "section": true
+                                },
+                                {
+                                  "id": "fe_0000000000000009",
+                                  "label": "You · approved",
+                                  "detail": "09:41 · at Architect",
+                                  "icon": "checkmark.seal",
+                                  "disabled": true,
+                                  "lead": "09:41",
+                                  "strong": true
+                                },
+                                {
+                                  "id": "fe_000000000000000a",
+                                  "label": "You · moved it",
+                                  "detail": "09:41 · Architect → Requester",
+                                  "icon": "arrow.right",
+                                  "disabled": true,
+                                  "lead": "09:41"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "divider"
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 8,
+                      "inset": "page"
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "Approving lands the card in main."
+                        }
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "horizontal",
+                          "gap": 8,
+                          "twoRows": true
+                        },
+                        "children": [
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "horizontal",
+                              "gap": 8
+                            },
+                            "children": [
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/approve/fr_0000000000000006",
+                                "props": {
+                                  "action": "approve",
+                                  "icon": "checkmark",
+                                  "label": "Approve #3",
+                                  "variant": "primary"
+                                }
+                              },
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/askOpen",
+                                "props": {
+                                  "action": "askOpen",
+                                  "label": "Ask or revise…",
+                                  "variant": "secondary"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "horizontal",
+                              "gap": 8
+                            },
+                            "children": [
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/review",
+                                "props": {
+                                  "action": "review",
+                                  "icon": "doc.text.magnifyingglass",
+                                  "label": "Open review"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "page": "card:fc_0000000000000007",
+      "tree": {
+        "type": "keys",
+        "id": "card:fc_0000000000000007/keys",
+        "props": {
+          "action": "key",
+          "hints": "T thread · @ mention · S move to a step · E edit · P priority · D done · W won't do · F moves only · R open review · O open in Agents · Y make this gate apply · ⌘N new card or idea · Esc back",
+          "keys": [
+            "g",
+            "f",
+            "t",
+            "shift+2",
+            "d",
+            "e",
+            "s",
+            "p",
+            "w",
+            "r",
+            "o",
+            "y",
+            "cmd+n",
+            "cmd+[",
+            "esc"
+          ],
+          "pane": true
+        },
+        "children": [
+          {
+            "type": "stack",
+            "props": {
+              "direction": "vertical"
+            },
+            "children": [
+              {
+                "type": "header",
+                "props": {
+                  "inline": true,
+                  "large": true,
+                  "meta": "Dev · Analyst · asks you",
+                  "title": "#4 Trailers of a commit"
+                },
+                "children": [
+                  {
+                    "type": "button",
+                    "id": "card:fc_0000000000000007/review",
+                    "props": {
+                      "action": "review",
+                      "icon": "doc.text.magnifyingglass",
+                      "label": "Review"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "card:fc_0000000000000007/moveOpen",
+                    "props": {
+                      "action": "moveOpen",
+                      "icon": "arrow.right",
+                      "label": "Move…"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "card:fc_0000000000000007/editOpen",
+                    "props": {
+                      "action": "editOpen",
+                      "icon": "pencil",
+                      "label": "Edit"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "scroll",
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 20,
+                      "inset": "page"
+                    },
+                    "children": [
+                      {
+                        "type": "card",
+                        "props": {
+                          "icon": "questionmark.bubble",
+                          "tone": "warning"
+                        },
+                        "children": [
+                          {
+                            "type": "markdown",
+                            "props": {
+                              "text": "The fix is in main. Can I revert this change in go.mod?"
+                            }
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "horizontal"
+                            },
+                            "children": [
+                              {
+                                "type": "button",
+                                "id": "card:fc_0000000000000007/answer/move",
+                                "props": {
+                                  "action": "moveOpen",
+                                  "icon": "arrow.right",
+                                  "label": "Move…",
+                                  "variant": "primary"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "list",
+                        "id": "card:fc_0000000000000007/time",
+                        "props": {
+                          "items": [
+                            {
+                              "id": "total",
+                              "label": "1 min so far",
+                              "detail": "Dec 22 09:41 – now 09:41"
+                            },
+                            {
+                              "id": "waited",
+                              "label": "1 min waited for you"
+                            }
+                          ],
+                          "newer": {
+                            "type": "timebar",
+                            "props": {
+                              "rows": [
+                                {
+                                  "shape": "waited",
+                                  "label": "Waited for you",
+                                  "value": "1 min"
+                                }
+                              ],
+                              "segments": [
+                                {
+                                  "from": 0,
+                                  "to": 1,
+                                  "shape": "waited"
+                                }
+                              ],
+                              "span": "Dec 22 09:41 – now 09:41",
+                              "title": "1 min so far"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "list",
+                        "id": "card:fc_0000000000000007/spend",
+                        "props": {
+                          "items": [
+                            {
+                              "id": "total",
+                              "label": "No usage reported yet"
+                            }
+                          ],
+                          "newer": {
+                            "type": "timebar",
+                            "props": {
+                              "rows": [],
+                              "segments": [],
+                              "span": "",
+                              "title": "No usage reported yet"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "list",
+                            "id": "card:fc_0000000000000007/route",
+                            "props": {
+                              "items": [
+                                {
+                                  "id": "title",
+                                  "label": "Route",
+                                  "section": true
+                                },
+                                {
+                                  "id": "analyst",
+                                  "label": "Analyst",
+                                  "detail": "1 min · waiting for you",
+                                  "icon": "bubble.left",
+                                  "tone": "warning"
+                                },
+                                {
+                                  "id": "analyst/part/1",
+                                  "label": "Since 09:41",
+                                  "detail": "1 min"
+                                },
+                                {
+                                  "id": "architect",
+                                  "label": "Architect",
+                                  "detail": "gate · only on architecture changes · Fable after 1 hour",
+                                  "icon": "circle"
+                                },
+                                {
+                                  "id": "merge",
+                                  "label": "Merge · Requester",
+                                  "detail": "gate · only you",
+                                  "icon": "circle"
+                                },
+                                {
+                                  "id": "done",
+                                  "label": "Done",
+                                  "icon": "circle"
+                                },
+                                {
+                                  "id": "dev",
+                                  "label": "Developer",
+                                  "icon": "circle"
+                                },
+                                {
+                                  "id": "qa",
+                                  "label": "QA",
+                                  "icon": "circle"
+                                },
+                                {
+                                  "id": "security",
+                                  "label": "Security",
+                                  "icon": "circle"
+                                }
+                              ],
+                              "newer": {
+                                "type": "route",
+                                "props": {
+                                  "action": "stepTimes",
+                                  "steps": [
+                                    {
+                                      "id": "analyst",
+                                      "label": "Analyst",
+                                      "state": "waits",
+                                      "note": "waiting for you",
+                                      "time": "1 min",
+                                      "parts": [
+                                        {
+                                          "label": "Since 09:41",
+                                          "value": "1 min"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "id": "architect",
+                                      "label": "Architect",
+                                      "state": "ahead",
+                                      "gate": "gate · only on architecture changes · Fable after 1 hour"
+                                    },
+                                    {
+                                      "id": "merge",
+                                      "label": "Merge",
+                                      "role": "Requester",
+                                      "state": "ahead",
+                                      "gate": "gate · only you"
+                                    },
+                                    {
+                                      "id": "done",
+                                      "label": "Done",
+                                      "state": "ahead"
+                                    },
+                                    {
+                                      "id": "dev",
+                                      "label": "Developer",
+                                      "state": "ahead"
+                                    },
+                                    {
+                                      "id": "qa",
+                                      "label": "QA",
+                                      "state": "ahead"
+                                    },
+                                    {
+                                      "id": "security",
+                                      "label": "Security",
+                                      "state": "ahead"
+                                    }
+                                  ],
+                                  "title": "Route"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Timeline"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Nothing in the thread yet"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "divider"
+                  },
+                  {
+                    "type": "form",
+                    "id": "card:fc_0000000000000007/post",
+                    "children": [
+                      {
+                        "type": "textField",
+                        "id": "card:fc_0000000000000007/post/text",
+                        "props": {
+                          "lines": 2,
+                          "placeholder": "Write to the thread; this does not answer the question"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "id": "card:fc_0000000000000007/post/send",
+                        "props": {
+                          "action": "post",
+                          "icon": "paperplane",
+                          "label": "Post",
+                          "withForm": true
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "page": "needs",
+      "tree": {
+        "type": "keys",
+        "id": "needs/keys",
+        "props": {
+          "action": "key",
+          "hints": "↩ pick · Tab preview · ⌘N new card or idea · ⇧A I'm away",
+          "keys": [
+            "cmd+n",
+            "shift+a",
+            "tab"
+          ],
+          "pane": true
+        },
+        "children": [
+          {
+            "type": "stack",
+            "props": {
+              "direction": "vertical"
+            },
+            "children": [
+              {
+                "type": "header",
+                "props": {
+                  "icon": "tray",
+                  "large": true,
+                  "meta": "4",
+                  "title": "Needs you · all boards"
+                }
+              },
+              {
+                "type": "list",
+                "id": "needs/cards",
+                "props": {
+                  "action": "open",
+                  "items": [
+                    {
+                      "id": "card:fc_0000000000000001",
+                      "label": "#1 Close the old task",
+                      "detail": "Answer",
+                      "icon": "questionmark.bubble",
+                      "tone": "warning",
+                      "caption": "Analyst asks you · Dev",
+                      "activity": "factory:page/card:fc_0000000000000001"
+                    },
+                    {
+                      "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002",
+                      "label": "#2 Settings screen that people understand",
+                      "detail": "Approve",
+                      "icon": "checkmark.seal",
+                      "tone": "warning",
+                      "caption": "Fable decides at 09:41 · Dev",
+                      "activity": "factory:page/gate:fb_0000000000000003:architect?card=fc_0000000000000002"
+                    },
+                    {
+                      "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005",
+                      "label": "#3 Spend on the board: what a card cost and each of its steps",
+                      "detail": "Approve",
+                      "icon": "checkmark.seal",
+                      "tone": "warning",
+                      "caption": "Only you · Dev",
+                      "activity": "factory:page/gate:fb_0000000000000003:merge?card=fc_0000000000000005"
+                    },
+                    {
+                      "id": "card:fc_0000000000000007",
+                      "label": "#4 Trailers of a commit",
+                      "detail": "Answer",
+                      "icon": "questionmark.bubble",
+                      "tone": "warning",
+                      "caption": "Analyst asks you · Dev",
+                      "activity": "factory:page/card:fc_0000000000000007"
+                    }
+                  ],
+                  "pickLocal": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "page": "gate:fb_0000000000000003:architect?card=fc_0000000000000002#ask",
+      "tree": {
+        "type": "keys",
+        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/keys",
+        "props": {
+          "action": "key",
+          "hints": "A approve · Q ask or revise · B send back · Esc back · V open the first document · R open review · ⌘N new card or idea",
+          "keys": [
+            "a",
+            "q",
+            "b",
+            "v",
+            "r",
+            "cmd+n",
+            "cmd+[",
+            "esc"
+          ],
+          "newer": {
+            "type": "decision",
+            "props": {
+              "cancel": {
+                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/cancel",
+                "label": "Cancel",
+                "action": "closeForm"
+              },
+              "count": "Dev",
+              "crumb": "#2 Settings screen that people understand",
+              "heading": "Move to Merge?",
+              "icon": "checkmark.seal",
+              "key": "fr_0000000000000004",
+              "needsAny": [
+                "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes"
+              ],
+              "notice": "Fable decides at 09:41",
+              "open": {
+                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/card",
+                "label": "Open the card",
+                "action": "gateCard",
+                "key": "cmd+opt+o"
+              },
+              "page": true,
+              "place": "Architect",
+              "since": "2026-12-22T09:42:00Z",
+              "title": "#2",
+              "tone": "warning",
+              "typing": true
+            },
+            "children": [
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 0
+                    },
+                    "children": [
+                      {
+                        "type": "button",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/doc/0",
+                        "props": {
+                          "action": "stepDoc",
+                          "detail": "docs/plan.md",
+                          "fill": true,
+                          "icon": "doc.richtext",
+                          "label": "The plan of the settings screen"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/review",
+                        "props": {
+                          "action": "review",
+                          "detail": "12 files · +340 −85 · on your Mac",
+                          "fill": true,
+                          "icon": "arrow.triangle.branch",
+                          "label": "Review changes"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "Architect"
+                        }
+                      },
+                      {
+                        "type": "markdown",
+                        "props": {
+                          "text": "Five groups in place of one list. The search reads all of them. Plan: `/Users/me/src/shop/docs/plan.md`"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "The card"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "props": {
+                          "lines": 4,
+                          "text": "The settings screen is a long list now. Group it by what the person wants to do."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "Thread"
+                        }
+                      },
+                      {
+                        "type": "list",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/thread",
+                        "props": {
+                          "action": "entry",
+                          "items": [
+                            {
+                              "id": "day:fe_0000000000000008",
+                              "label": "Today · Dec 22",
+                              "section": true
+                            },
+                            {
+                              "id": "fe_0000000000000008",
+                              "label": "a deleted agent · posted",
+                              "detail": "09:41",
+                              "icon": "text.bubble",
+                              "caption": "Five groups in place of one list. The search reads all of them. Plan: /Users/me/src/shop/docs/plan.md",
+                              "lead": "09:41",
+                              "excerpt": "Five groups in place of one list. The search reads all of them. Plan: /Users/me/src/shop/docs/plan.md"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                },
+                "children": [
+                  {
+                    "type": "text",
+                    "props": {
+                      "style": "strong",
+                      "text": "Ask or revise"
+                    }
+                  },
+                  {
+                    "type": "textField",
+                    "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes",
+                    "props": {
+                      "lines": 6,
+                      "placeholder": "Notes"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/ask/fr_0000000000000004",
+                    "props": {
+                      "action": "ask",
+                      "detail": "the gate stays open",
+                      "label": "Ask",
+                      "sending": "Sending…",
+                      "shortcut": "opt+return",
+                      "variant": "secondary",
+                      "withForm": true
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/revise/fr_0000000000000004",
+                    "props": {
+                      "action": "revise",
+                      "detail": "new round with your notes",
+                      "label": "Revise",
+                      "sending": "Sending…",
+                      "shortcut": "cmd+return",
+                      "variant": "primary",
+                      "withForm": true
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                }
+              }
+            ]
+          },
+          "pane": true
+        },
+        "children": [
+          {
+            "type": "stack",
+            "props": {
+              "direction": "vertical"
+            },
+            "children": [
+              {
+                "type": "header",
+                "props": {
+                  "inline": true,
+                  "large": true,
+                  "meta": "Dev · 1 wait",
+                  "title": "Architect gate"
+                }
+              },
+              {
+                "type": "scroll",
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 20,
+                      "inset": "page"
+                    },
+                    "children": [
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "lines": 3,
+                              "style": "title",
+                              "text": "#2 Settings screen that people understand"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "If you don't answer by 09:41, Fable approves the card or sends it back."
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "lines": 4,
+                              "text": "The settings screen is a long list now. Group it by what the person wants to do."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "card",
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Summary"
+                            }
+                          },
+                          {
+                            "type": "markdown",
+                            "props": {
+                              "text": "Five groups in place of one list. The search reads all of them. Plan: `/Users/me/src/shop/docs/plan.md`"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Diff · 12 files · +340 −85"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Documents"
+                            }
+                          },
+                          {
+                            "type": "list",
+                            "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/docs",
+                            "props": {
+                              "action": "openDoc",
+                              "items": [
+                                {
+                                  "id": "/Users/me/src/shop/docs/plan.md",
+                                  "label": "The plan of the settings screen",
+                                  "icon": "doc.richtext",
+                                  "caption": "docs/plan.md"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Thread"
+                            }
+                          },
+                          {
+                            "type": "list",
+                            "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/thread",
+                            "props": {
+                              "action": "entry",
+                              "items": [
+                                {
+                                  "id": "day:fe_0000000000000008",
+                                  "label": "Today · Dec 22",
+                                  "section": true
+                                },
+                                {
+                                  "id": "fe_0000000000000008",
+                                  "label": "a deleted agent · posted",
+                                  "detail": "09:41",
+                                  "icon": "text.bubble",
+                                  "caption": "Five groups in place of one list. The search reads all of them. Plan: /Users/me/src/shop/docs/plan.md",
+                                  "lead": "09:41",
+                                  "excerpt": "Five groups in place of one list. The search reads all of them. Plan: /Users/me/src/shop/docs/plan.md"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "divider"
+                  },
+                  {
+                    "type": "scroll",
+                    "props": {
+                      "fit": true
+                    },
+                    "children": [
+                      {
+                        "type": "form",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form",
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Ask or revise"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Revise: the Architect reworks with your notes. Ask: the time stops while your question is open."
+                            }
+                          },
+                          {
+                            "type": "textField",
+                            "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes",
+                            "props": {
+                              "lines": 4,
+                              "placeholder": "Notes"
+                            }
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "horizontal"
+                            },
+                            "children": [
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/revise/fr_0000000000000004",
+                                "props": {
+                                  "action": "revise",
+                                  "label": "Revise",
+                                  "shortcut": "cmd+return",
+                                  "variant": "primary",
+                                  "withForm": true
+                                }
+                              },
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/ask/fr_0000000000000004",
+                                "props": {
+                                  "action": "ask",
+                                  "label": "Ask in the thread",
+                                  "shortcut": "opt+return",
+                                  "withForm": true
+                                }
+                              },
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/cancel",
+                                "props": {
+                                  "action": "closeForm",
+                                  "label": "Cancel"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "page": "gate:fb_0000000000000003:architect?card=fc_0000000000000002#back",
+      "tree": {
+        "type": "keys",
+        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/keys",
+        "props": {
+          "action": "key",
+          "hints": "A approve · Q ask or revise · B send back · Esc back · V open the first document · R open review · ⌘N new card or idea",
+          "keys": [
+            "a",
+            "q",
+            "b",
+            "v",
+            "r",
+            "cmd+n",
+            "cmd+[",
+            "esc"
+          ],
+          "newer": {
+            "type": "decision",
+            "props": {
+              "cancel": {
+                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/cancel",
+                "label": "Cancel",
+                "action": "closeForm"
+              },
+              "count": "Dev",
+              "crumb": "#2 Settings screen that people understand",
+              "heading": "Move to Merge?",
+              "icon": "checkmark.seal",
+              "key": "fr_0000000000000004",
+              "needsAny": [
+                "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes"
+              ],
+              "notice": "Fable decides at 09:41",
+              "open": {
+                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/card",
+                "label": "Open the card",
+                "action": "gateCard",
+                "key": "cmd+opt+o"
+              },
+              "page": true,
+              "place": "Architect",
+              "since": "2026-12-22T09:42:00Z",
+              "title": "#2",
+              "tone": "warning",
+              "typing": true
+            },
+            "children": [
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 0
+                    },
+                    "children": [
+                      {
+                        "type": "button",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/doc/0",
+                        "props": {
+                          "action": "stepDoc",
+                          "detail": "docs/plan.md",
+                          "fill": true,
+                          "icon": "doc.richtext",
+                          "label": "The plan of the settings screen"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/review",
+                        "props": {
+                          "action": "review",
+                          "detail": "12 files · +340 −85 · on your Mac",
+                          "fill": true,
+                          "icon": "arrow.triangle.branch",
+                          "label": "Review changes"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "Architect"
+                        }
+                      },
+                      {
+                        "type": "markdown",
+                        "props": {
+                          "text": "Five groups in place of one list. The search reads all of them. Plan: `/Users/me/src/shop/docs/plan.md`"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "The card"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "props": {
+                          "lines": 4,
+                          "text": "The settings screen is a long list now. Group it by what the person wants to do."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "Thread"
+                        }
+                      },
+                      {
+                        "type": "list",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/thread",
+                        "props": {
+                          "action": "entry",
+                          "items": [
+                            {
+                              "id": "day:fe_0000000000000008",
+                              "label": "Today · Dec 22",
+                              "section": true
+                            },
+                            {
+                              "id": "fe_0000000000000008",
+                              "label": "a deleted agent · posted",
+                              "detail": "09:41",
+                              "icon": "text.bubble",
+                              "caption": "Five groups in place of one list. The search reads all of them. Plan: /Users/me/src/shop/docs/plan.md",
+                              "lead": "09:41",
+                              "excerpt": "Five groups in place of one list. The search reads all of them. Plan: /Users/me/src/shop/docs/plan.md"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                },
+                "children": [
+                  {
+                    "type": "text",
+                    "props": {
+                      "style": "strong",
+                      "text": "Send back to Analyst"
+                    }
+                  },
+                  {
+                    "type": "textField",
+                    "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes",
+                    "props": {
+                      "lines": 6,
+                      "placeholder": "Notes"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/send/fr_0000000000000004",
+                    "props": {
+                      "action": "sendBack",
+                      "label": "Send back",
+                      "sending": "Sending…",
+                      "shortcut": "cmd+return",
+                      "variant": "primary",
+                      "withForm": true
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                }
+              }
+            ]
+          },
+          "pane": true
+        },
+        "children": [
+          {
+            "type": "stack",
+            "props": {
+              "direction": "vertical"
+            },
+            "children": [
+              {
+                "type": "header",
+                "props": {
+                  "inline": true,
+                  "large": true,
+                  "meta": "Dev · 1 wait",
+                  "title": "Architect gate"
+                }
+              },
+              {
+                "type": "scroll",
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 20,
+                      "inset": "page"
+                    },
+                    "children": [
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "lines": 3,
+                              "style": "title",
+                              "text": "#2 Settings screen that people understand"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "If you don't answer by 09:41, Fable approves the card or sends it back."
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "lines": 4,
+                              "text": "The settings screen is a long list now. Group it by what the person wants to do."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "card",
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Summary"
+                            }
+                          },
+                          {
+                            "type": "markdown",
+                            "props": {
+                              "text": "Five groups in place of one list. The search reads all of them. Plan: `/Users/me/src/shop/docs/plan.md`"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "muted",
+                              "text": "Diff · 12 files · +340 −85"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Documents"
+                            }
+                          },
+                          {
+                            "type": "list",
+                            "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/docs",
+                            "props": {
+                              "action": "openDoc",
+                              "items": [
+                                {
+                                  "id": "/Users/me/src/shop/docs/plan.md",
+                                  "label": "The plan of the settings screen",
+                                  "icon": "doc.richtext",
+                                  "caption": "docs/plan.md"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "direction": "vertical",
+                          "gap": 6
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Thread"
+                            }
+                          },
+                          {
+                            "type": "list",
+                            "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/thread",
+                            "props": {
+                              "action": "entry",
+                              "items": [
+                                {
+                                  "id": "day:fe_0000000000000008",
+                                  "label": "Today · Dec 22",
+                                  "section": true
+                                },
+                                {
+                                  "id": "fe_0000000000000008",
+                                  "label": "a deleted agent · posted",
+                                  "detail": "09:41",
+                                  "icon": "text.bubble",
+                                  "caption": "Five groups in place of one list. The search reads all of them. Plan: /Users/me/src/shop/docs/plan.md",
+                                  "lead": "09:41",
+                                  "excerpt": "Five groups in place of one list. The search reads all of them. Plan: /Users/me/src/shop/docs/plan.md"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "divider"
+                  },
+                  {
+                    "type": "scroll",
+                    "props": {
+                      "fit": true
+                    },
+                    "children": [
+                      {
+                        "type": "form",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form",
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "style": "strong",
+                              "text": "Send back to…"
+                            }
+                          },
+                          {
+                            "type": "list",
+                            "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/steps",
+                            "props": {
+                              "action": "backStep",
+                              "focus": "analyst",
+                              "items": [
+                                {
+                                  "id": "analyst",
+                                  "label": "Analyst"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "type": "textField",
+                            "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/notes",
+                            "props": {
+                              "lines": 4,
+                              "placeholder": "Notes"
+                            }
+                          },
+                          {
+                            "type": "stack",
+                            "props": {
+                              "direction": "horizontal"
+                            },
+                            "children": [
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/send/fr_0000000000000004",
+                                "props": {
+                                  "action": "sendBack",
+                                  "label": "Send back",
+                                  "shortcut": "cmd+return",
+                                  "variant": "primary",
+                                  "withForm": true
+                                }
+                              },
+                              {
+                                "type": "button",
+                                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/form/cancel",
+                                "props": {
+                                  "action": "closeForm",
+                                  "label": "Cancel"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "page": "gate:fb_0000000000000003:architect?card=fc_0000000000000002#left",
+      "tree": {
+        "type": "keys",
+        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/keys",
+        "props": {
+          "action": "key",
+          "hints": "A approve · Q ask or revise · B send back · Esc back · V open the first document · R open review · ⌘N new card or idea",
+          "keys": [
+            "a",
+            "q",
+            "b",
+            "v",
+            "r",
+            "cmd+n",
+            "cmd+[",
+            "esc"
+          ],
+          "newer": {
+            "type": "decision",
+            "props": {
+              "count": "Dev",
+              "crumb": "#2 Settings screen that people understand",
+              "heading": "Move to Merge?",
+              "icon": "checkmark.seal",
+              "key": "left/fc_0000000000000002",
+              "left": {
+                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/left",
+                "label": "#2 left this gate",
+                "detail": "Now at Analyst",
+                "action": "gateCard"
+              },
+              "page": true,
+              "place": "Only you decide",
+              "title": "#2",
+              "tone": "warning"
+            },
+            "children": [
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 0
+                    },
+                    "children": [
+                      {
+                        "type": "button",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/doc/0",
+                        "props": {
+                          "action": "stepDoc",
+                          "detail": "docs/plan.md",
+                          "fill": true,
+                          "icon": "doc.richtext",
+                          "label": "The plan of the settings screen"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/review",
+                        "props": {
+                          "action": "review",
+                          "detail": "12 files · +340 −85 · on your Mac",
+                          "fill": true,
+                          "icon": "arrow.triangle.branch",
+                          "label": "Review changes"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "gap": 6
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "style": "muted",
+                          "text": "Architect"
+                        }
+                      },
+                      {
+                        "type": "markdown",
+                        "props": {
+                          "text": "Five groups in place of one list. The search reads all of them. Plan: `/Users/me/src/shop/docs/plan.md`"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                }
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal"
+                }
+              }
+            ]
+          },
+          "pane": true
+        },
+        "children": [
+          {
+            "type": "stack",
+            "props": {
+              "direction": "vertical"
+            },
+            "children": [
+              {
+                "type": "header",
+                "props": {
+                  "inline": true,
+                  "large": true,
+                  "meta": "Dev",
+                  "title": "Architect gate"
+                }
+              },
+              {
+                "type": "stack",
+                "props": {
+                  "direction": "vertical"
+                },
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "direction": "vertical",
+                      "inset": "page"
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "You decide on architecture changes. If you don't answer for 1 hour, Fable decides."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "divider"
+                  },
+                  {
+                    "type": "list",
+                    "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/left",
+                    "props": {
+                      "action": "open",
+                      "items": [
+                        {
+                          "id": "card:fc_0000000000000002",
+                          "label": "#2 left this gate · now at Analyst",
+                          "icon": "arrow.right.circle",
+                          "caption": "Open #2 Settings screen that people understand",
+                          "activity": "factory:page/card:fc_0000000000000002"
+                        }
+                      ],
+                      "pickLocal": true
+                    }
+                  },
+                  {
+                    "type": "empty",
+                    "props": {
+                      "text": "No card waits at this gate"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

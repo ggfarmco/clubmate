@@ -42,14 +42,17 @@ struct ButtonNode: View {
         return (node.string("shortcut") ?? node.string("hint")).map { (KeyCombo($0)?.label ?? $0).textGlyphs }
     }
 
+    private var sending: Bool { node.id != nil && desk?.sending == node.id }
+
     private var loading: String? {
+        if sending { return node.string("sending") }
         if let verb = node.string("loading"), !verb.isEmpty { return verb }
         if form != nil, node.string("action") == nil, form?.saving == true { return UIFormSave.verb }
         return nil
     }
 
     private var disabled: Bool {
-        node.bool("disabled") == true || node.string("loading")?.isEmpty == false || form?.unanswered == true && (node.string("action") == nil || node.bool("withForm") == true)
+        desk?.sending != nil || node.bool("disabled") == true || node.string("loading")?.isEmpty == false || form?.unanswered == true && (node.string("action") == nil || node.bool("withForm") == true)
     }
 
     var body: some View {
@@ -63,7 +66,7 @@ struct ButtonNode: View {
     }
 
     private var row: Bool { desk != nil && node.bool("fill") == true }
-    private var plain: Bool { partial != nil || desk != nil && (disabled || node.string("variant") == "ghost") }
+    private var plain: Bool { partial != nil || desk != nil && (disabled && !sending || node.string("variant") == "ghost") }
 
     private var button: some View {
         let label = partial ?? node.string("label") ?? ""
@@ -73,7 +76,7 @@ struct ButtonNode: View {
             } else if flush, node.string("variant") == "ghost", node.bool("iconOnly") != true {
                 FlushButtonLabel(label: label, icon: node.string("icon"))
             } else {
-                SDUIButtonLabel(label: label, icon: desk == nil ? node.string("icon") : nil, variant: plain ? "secondary" : node.string("variant"), iconOnly: node.bool("iconOnly") == true && node.string("icon") != nil, loading: loading, fill: node.bool("fill") == true || wide, key: key)
+                SDUIButtonLabel(label: label, icon: desk == nil ? node.string("icon") : nil, variant: plain ? "secondary" : node.string("variant"), iconOnly: node.bool("iconOnly") == true && node.string("icon") != nil, loading: loading, fill: node.bool("fill") == true || wide, key: key, detail: desk == nil ? nil : node.string("detail"))
             }
         }
         .onChange(of: desk?.pressed) { _, press in
@@ -81,8 +84,9 @@ struct ButtonNode: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, panelRows == nil ? 0 : inset)
-        .disabled(disabled)
-        .opacity(disabled ? 0.5 : 1)
+        .disabled(disabled && !sending)
+        .allowsHitTesting(!sending)
+        .opacity(disabled && !sending ? 0.5 : 1)
         .accessibilityLabel(label)
         .sensoryFeedback(.success, trigger: pressed)
         .alert(node.confirmation() ?? "", isPresented: $confirming) {
@@ -111,6 +115,7 @@ struct SDUIButtonLabel: View {
     let loading: String?
     var fill = false
     var key: String?
+    var detail: String?
 
     private var foreground: Color {
         switch variant {
@@ -143,8 +148,20 @@ struct SDUIButtonLabel: View {
                 } else if let icon {
                     Image(systemName: icon)
                 }
-                Text(loading ?? label)
-                    .lineLimit(1)
+                if let detail {
+                    VStack(spacing: 0) {
+                        Text(loading ?? label)
+                            .lineLimit(1)
+                        Text(detail)
+                            .font(.caption)
+                            .opacity(0.8)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                } else {
+                    Text(loading ?? label)
+                        .lineLimit(1)
+                }
                 if let key {
                     Text(key)
                         .font(.footnote)
@@ -154,6 +171,7 @@ struct SDUIButtonLabel: View {
             .font(variant == "primary" ? .headline : .body.weight(.medium))
             .foregroundStyle(foreground)
             .padding(.horizontal, background == .clear ? 4 : 18)
+            .padding(.vertical, detail == nil ? 0 : 6)
             .frame(maxWidth: fill ? .infinity : nil, minHeight: 44)
             .background(background, in: .capsule)
             .contentShape(.capsule)
@@ -250,7 +268,7 @@ struct TextFieldNode: View {
                 .padding(.vertical, formRow ? 4 : 10)
                 .frame(minHeight: formRow ? 32 : 44)
                 .background {
-                    if !formRow { RoundedRectangle(cornerRadius: 12).fill(Color.surface2) }
+                    if !formRow { RoundedRectangle(cornerRadius: 12).fill(desk?.page == true ? Color.surface1 : Color.surface2) }
                 }
                 .overlay {
                     if error != nil, !formRow {

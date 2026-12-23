@@ -15,7 +15,7 @@ struct InboxPlugin: CompanionPluginUI {
 
     @MainActor
     func makeEmptyDetail(context: PluginContext) -> AnyView {
-        AnyView(ContentUnavailableView("No Notification Selected", systemImage: "tray", description: Text("Notifications that point at a session open it in Agents.")))
+        AnyView(ContentUnavailableView("Nothing Open", systemImage: "tray", description: Text("Pick a row of the Inbox.")))
     }
 
     @MainActor
@@ -65,27 +65,56 @@ struct InboxListView: View {
 
     var body: some View {
         let model = context.model
-        let needs = model.needsYou()
+        let all = model.needsYou()
+        let needs = all.filter { !$0.offline }
         let away = model.awayPages()
-        let waiting = Set(needs.map(\.id))
-        let earlier = model.inbox.items.filter { item in item.session.map { !waiting.contains(NeedsYouItem.id(computer: item.computerID, session: $0)) } ?? true }
-        let stores = Set(earlier.map { WorkspaceKey(computer: $0.computerID, workspace: $0.workspace) })
+        let trail = context.navigation.trail
+        let rows = needs.isEmpty ? [] : trail.rows(needs)
+        let shown = Set(all.map(\.id) + rows.map(\.id))
+        let notices = model.inbox.items.filter { item in item.session.map { !shown.contains(NeedsYouItem.id(computer: item.computerID, session: $0)) } ?? true }
+        let stuck = notices.filter { $0.kind == .stuck && model.inbox.isUnread($0) }
+        let earlier = notices.filter { $0.kind != .stuck || !model.inbox.isUnread($0) }
+        let stores = Set(notices.map { WorkspaceKey(computer: $0.computerID, workspace: $0.workspace) })
         List {
-            if !needs.isEmpty {
+            if !rows.isEmpty {
                 Section {
-                    ForEach(needs) { item in
-                        NeedsYouRow(item: item, dot: unread(item).isEmpty == false) { open(item) }
+                    ForEach(rows) { row in
+                        NeedsYouRow(item: row.item, current: context.navigation.workspaceKey, word: row.word) { open(row.item) }
+                            .columnRow(selected: picked(row.item.destination, in: row.item.place))
                     }
                 } header: {
-                    HStack {
-                        Text("Needs you")
-                        Spacer()
-                        Text("\(needs.count)")
+                    CountHeader(title: "Needs you", count: String(needs.count))
+                }
+            } else if let last = trail.last {
+                Section {
+                    NothingElse(last: last)
+                        .bareRow()
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16))
+                }
+            }
+            ForEach(offline(all)) { mac in
+                Section {
+                    ForEach(mac.items) { item in
+                        NeedsYouRow(item: item, current: context.navigation.workspaceKey) { open(item) }
+                            .columnRow(selected: picked(item.destination, in: item.place))
+                    }
+                } header: {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(mac.computer.tag.color)
+                            .frame(width: 9, height: 9)
+                        Text("\(mac.computer.name) is offline")
                     }
                 } footer: {
-                    ForEach(model.offlineMacNames(needs), id: \.self) { name in
-                        Text("\(name) is offline — answer when it's back.")
-                    }
+                    Text("Answer when it's back.")
+                }
+            }
+            if !stuck.isEmpty {
+                Section {
+                    noticeRows(stuck)
+                } header: {
+                    CountHeader(title: "Stuck", count: String(stuck.count))
                 }
             }
             if !away.isEmpty {
@@ -96,27 +125,12 @@ struct InboxListView: View {
                 }
             }
             if !earlier.isEmpty {
-                Section("Earlier") {
-                    ForEach(earlier) { item in
-                        Button {
-                            open(item)
-                        } label: {
-                            InboxRow(item: item, waiting: false, dot: model.inbox.isUnread(item), command: nil, place: place(item))
-                        }
-                        .buttonStyle(.plain)
-                        .swipeActions(edge: .leading) {
-                            if model.inbox.isUnread(item) {
-                                Button("Mark as Read", systemImage: "envelope.open") { model.inbox.markRead(item) }
-                                    .tint(.accentColor)
-                            }
-                        }
-                    }
-                }
+                Section("Earlier") { noticeRows(earlier) }
             }
         }
         .columnList()
         .overlay {
-            if needs.isEmpty && away.isEmpty && earlier.isEmpty {
+            if all.isEmpty && notices.isEmpty && away.isEmpty && trail.last == nil {
                 ContentUnavailableView("Nothing Needs You", systemImage: "tray", description: Text("Questions, permission requests and finished runs from your Macs land here while the app is open."))
             }
         }
@@ -143,25 +157,89 @@ struct InboxListView: View {
         }
     }
 
-    private func unread(_ item: NeedsYouItem) -> [InboxItem] {
-        context.model.inbox.items.filter { $0.computerID == item.computer && $0.session == item.session.id && context.model.inbox.isUnread($0) }
+    private func noticeRows(_ items: [InboxItem]) -> some View {
+        ForEach(items) { item in
+            let unread = context.model.inbox.isUnread(item)
+            Button {
+                open(item)
+            } label: {
+                InboxRow(item: item, waiting: false, dot: unread, command: nil, place: words(item))
+            }
+            .buttonStyle(.plain)
+            .columnRow(selected: picked(destination(item), in: place(item)))
+            .swipeActions(edge: .leading) {
+                if unread {
+                    Button("Mark as Read", systemImage: "envelope.open") { context.model.inbox.markRead(item) }
+                        .tint(.accentColor)
+                }
+            }
+        }
     }
 
-    private func place(_ item: InboxItem) -> String {
+    private struct OfflineMac: Identifiable {
+        let computer: Computer
+        let items: [NeedsYouItem]
+
+        var id: String { computer.id }
+    }
+
+    private func offline(_ items: [NeedsYouItem]) -> [OfflineMac] {
+        context.model.computers.compactMap { computer in
+            let own = items.filter { $0.offline && $0.computer == computer.id }
+            return own.isEmpty ? nil : OfflineMac(computer: computer, items: own)
+        }
+    }
+
+    private func picked(_ destination: Destination, in place: WorkspaceKey) -> Bool {
+        let navigation = context.navigation
+        guard navigation.deck(navigation.listTab) != nil, let first = navigation.detail(navigation.listTab).first else { return false }
+        return first.destination == destination && first.workspace ?? navigation.workspaceKey == place
+    }
+
+    private func place(_ item: InboxItem) -> WorkspaceKey {
+        WorkspaceKey(computer: item.computerID, workspace: item.workspace)
+    }
+
+    private func destination(_ item: InboxItem) -> Destination {
+        item.destination ?? InboxPlugin.entry(item)
+    }
+
+    private func words(_ item: InboxItem) -> String {
         let store = InboxPlugin.store(context, item)
         let workspace = context.model.connection(item.computerID)?.workspaces.first { $0.id == item.workspace }?.name
         return [workspace, item.session.flatMap { store?.session($0)?.displayTitle }].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func open(_ item: NeedsYouItem) {
-        for note in unread(item) { context.model.inbox.markRead(note) }
-        context.navigation.pushFromInbox(.session(item.session.id), in: WorkspaceKey(computer: item.computer, workspace: item.workspace.id))
+        context.model.read(item)
+        context.navigation.pushFromInbox(item.destination, in: item.place)
     }
 
     private func open(_ item: InboxItem) {
         context.model.inbox.markRead(item)
-        let key = WorkspaceKey(computer: item.computerID, workspace: item.workspace)
-        context.navigation.pushFromInbox(item.destination ?? InboxPlugin.entry(item), in: key)
+        context.navigation.pushFromInbox(destination(item), in: place(item))
+    }
+}
+
+private struct NothingElse: View {
+    let last: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Nothing else needs you")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Color.text)
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark")
+                    .foregroundStyle(Color.successInk)
+                    .accessibilityHidden(true)
+                Text(last)
+                    .foregroundStyle(Color.captionInk)
+            }
+            .font(.footnote)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("inbox.last")
     }
 }
 

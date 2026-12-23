@@ -245,4 +245,9 @@ type Need struct {
 	Kind    string
 	Waits   string
 	Wait    string
+
+	Page       string
+	Question   string
+	Deadline   *time.Time
+	DeadlineBy string
 }

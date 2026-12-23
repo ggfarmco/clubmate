@@ -11,8 +11,9 @@ public enum PhoneSections {
         return named || replaced ? away : .section(id: section, item: item)
     }
 
-    public static func more(_ sections: [SectionInfo]) -> [SectionInfo] {
+    public static func more(_ sections: [SectionInfo], tabs: [CompanionTab] = []) -> [SectionInfo] {
         sections
+            .filter { $0.id != FactoryPluginInfo.id || !tabs.contains(.factory) }
             .filter { $0.scope == "workspace" && $0.host == nil && ($0.rail || $0.phone == true) && $0.phone != false && !native.contains($0.id) }
             .sorted { $0.order < $1.order }
     }

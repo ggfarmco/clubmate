@@ -260,6 +260,7 @@ public final class AgentsStore {
     public func landed(_ landed: Landed) {
         let item = landed.item
         guard item.workspace == workspace else { return }
+        tellAnswered(item)
         switch item.command {
         case AgentCommand.new:
             guard let id = landed.result["session"]?.stringValue else { return }
@@ -938,6 +939,7 @@ public final class AgentsStore {
             await refreshSession(session)
             throw AnswerError.alreadyAnswered
         }
+        runner?.answered(session: session, request: card.request, workspace: workspace)
         await refreshSession(session)
     }
 
@@ -983,8 +985,11 @@ public final class AgentsStore {
 
     private func deliver(_ action: QueuedAction, _ command: String, _ args: JSONValue) async throws -> JSONValue? {
         guard let runner else { return .null }
+        if let session = action.session.nilIfEmpty, runner.holds(session: session, workspace: workspace) { return nil }
         do {
-            return try await runner.command(command, workspace: workspace, args: args, requestId: action.id)
+            let result = try await runner.command(command, workspace: workspace, args: args, requestId: action.id)
+            tellAnswered(action)
+            return result
         } catch let error where Self.keeps(error) && queue != nil {
             var kept = action
             kept.attempted = Self.outcomeLost(error)
@@ -1010,9 +1015,11 @@ public final class AgentsStore {
     @discardableResult
     private func submit(_ item: QueuedAction, keeps: Bool = true, acts: Bool = true) async throws -> JSONValue? {
         let session = acts ? item.args?["session"]?.stringValue : nil
+        if let thing = item.thing, let runner, runner.holds(session: thing, workspace: workspace) { return nil }
         if let session { acting(on: session) }
         do {
             let result = try await send(item, keeps: keeps)
+            if result != nil { tellAnswered(item) }
             if let session { result == nil ? notActed(on: session) : acted(on: session) }
             if acts, result != nil { landList() }
             return result
@@ -1020,6 +1027,11 @@ public final class AgentsStore {
             if let session { notActed(on: session) }
             throw error
         }
+    }
+
+    private func tellAnswered(_ item: QueuedAction) {
+        guard let thing = item.thing, item.answersThing else { return }
+        runner?.answered(session: thing, request: item.args?["request"]?.stringValue ?? item.request, workspace: workspace)
     }
 
     private func send(_ item: QueuedAction, keeps: Bool) async throws -> JSONValue? {
@@ -1074,6 +1086,11 @@ public final class AgentsStore {
 
     public func elicitationDraft(_ session: String, request: String) -> ElicitationDraft {
         elicitationDrafts[session]?[request] ?? ElicitationDraft()
+    }
+
+    public func hasDraft(_ session: String) -> Bool {
+        let open = openDraft(session)
+        return elicitationDrafts[session] != nil || !open.picks.isEmpty || open.others.contains { !$0.value.isEmpty }
     }
 
     public func setElicitationDraft(_ draft: ElicitationDraft, session: String, request: String) {

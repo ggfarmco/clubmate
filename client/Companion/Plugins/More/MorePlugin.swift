@@ -29,7 +29,7 @@ struct MorePlugin: CompanionPluginUI {
         case .macDetails(let computer):
             return AnyView(MacDetailsView(computerID: computer))
         case .section(let id, let item) where id != InboxPluginInfo.id:
-            guard context.connection.state != .unauthorized, let workspace = context.navigation.workspace(for: context.connection) else { return makeEmptyDetail(context: context) }
+            guard context.connection.state != .unauthorized, let workspace = context.shownWorkspace else { return makeEmptyDetail(context: context) }
             return AnyView(SectionScreen(connection: context.connection, workspace: workspace.id, section: id, item: item).id("\(workspace.id)/\(id)/\(item ?? "")"))
         default:
             return nil
@@ -73,7 +73,7 @@ private struct MoreSectionsList: View {
     }
 
     var body: some View {
-        let sections = PhoneSections.more(ui.sections)
+        let sections = PhoneSections.more(ui.sections, tabs: context.navigation.tabs(context.model))
         List(selection: context.navigation.listSelection(.more)) {
             QueueSection(failure: $queueFailure)
             OfflineRow(connection: context.connection)

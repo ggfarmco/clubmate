@@ -821,14 +821,14 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		info.AgentWords = rowAgentWords(rec)
 		info.Discussion = discussion
 		info.NotifyEffective, info.ChildStatus = a.effectiveNotify(rec), children[rec.ID]
+		var live liveWaits
 		if s := a.session(rec.ID); s != nil {
-			info.Pending = s.pending()
-			info.Asks = s.asks()
-			info.PendingSummary = s.permissionSummary()
+			live = s.liveWaits(rec.askDocWaits())
 			if started := s.turnStart().UTC(); rec.Status == statusRunning && !started.IsZero() {
 				info.TurnStartedAt = &started
 			}
 		}
+		fillWaiting(&info, live)
 		if at, ok := a.reminders.at(rec.Workspace, rec.ID); ok && rec.Reminding {
 			info.Activity, info.TurnStartedAt = &toolActivity{Title: reminderActivity(at), At: rec.UpdatedAt}, nil
 		}
@@ -873,36 +873,10 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 			info.Reopen = &reopen
 		}
 		a.handoffInfo(&info, rec)
-		if rec.connectWaits() {
-			info.Pending = append(info.Pending, rec.connectIDs()...)
-			info.PendingSummary = rec.connectSummary()
-		}
-		for _, ask := range rec.openAsks() {
-			info.Pending = append(info.Pending, ask.Entry)
-		}
 		if !rec.AskHoldUntil.IsZero() {
 			info.AskHoldWord = askHoldWord
 		}
 		info.AskHeaderWord = askHeaderWord(*info.record)
-		if rec.askDocWaits() {
-			info.Pending = append(info.Pending, rec.AskDocs...)
-			if s := a.session(rec.ID); s != nil && info.PendingSummary == nil {
-				info.PendingSummary = s.askDocSummary()
-			}
-		}
-		if rec.taskWaits() {
-			info.Pending = append(info.Pending, rec.Task.requests()...)
-			if info.PendingSummary == nil {
-				info.PendingSummary = rec.taskPending(info.Asks)
-			}
-		}
-		if rec.gateWaits() {
-			info.CardRequests = rec.gateRequests()
-			info.Pending = append(info.Pending, info.CardRequests...)
-			if info.PendingSummary == nil {
-				info.PendingSummary = rec.gatePending()
-			}
-		}
 		if rec.RepoPath != "" {
 			info.Repo = filepath.Base(rec.RepoPath)
 		}
@@ -912,16 +886,6 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		info.withTask(kids[rec.ID])
 		if req := dockedBelow(rec, kids); req != "" {
 			info.Requests = append(info.Requests, req)
-		}
-		if info.PendingSummary == nil && info.Asks && rec.Question != "" {
-			info.PendingSummary = &pendingSummary{Kind: pendingQuestion, Text: rec.Question, At: rec.UpdatedAt}
-		}
-		if info.NeedsYou {
-			since := info.UpdatedAt
-			if info.PendingSummary != nil {
-				since = info.PendingSummary.At
-			}
-			info.NeedsYouSince = &since
 		}
 		out = append(out, info)
 	}

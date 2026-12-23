@@ -64,6 +64,8 @@ struct DecisionScreen: View {
         .id(ask.id))
     }
 
+    private var here: WorkspaceKey { WorkspaceKey(computer: context.connection.computer.id, workspace: workspace) }
+
     private func opens(_ place: JSONValue) -> Bool {
         if let other = place["workspace"]?.stringValue {
             guard context.connection.workspaces.contains(where: { $0.id == other }) else { return true }
@@ -71,14 +73,14 @@ struct DecisionScreen: View {
             navigation.switchWorkspace(computer: context.connection.computer.id, workspace: other)
             navigation.openDecide()
         } else if let card = place["card"]?.stringValue {
-            navigation.push(.section(id: FactoryPluginInfo.id, item: CardEntry.page(of: card)), from: navigation.origin())
+            navigation.push(.section(id: FactoryPluginInfo.id, item: CardEntry.page(of: card)), from: navigation.origin(), in: here)
         } else if let doc = place["doc"]?.stringValue {
             navigation.openLink(doc, anchor: nil, from: navigation.origin())
         } else if let page = place["page"]?.stringValue, page.hasPrefix(Self.runPage) {
-            navigation.push(.run(String(page.dropFirst(Self.runPage.count))), from: navigation.origin())
+            navigation.push(.run(String(page.dropFirst(Self.runPage.count))), from: navigation.origin(), in: here)
         } else if let page = place["page"]?.stringValue, page.hasPrefix(GateEntry.dockRow) {
             navigation.sectionItem = String(page.dropFirst(GateEntry.dockRow.count))
-            navigation.push(.section(id: GateEntry.section, item: nil), from: navigation.origin())
+            navigation.push(.section(id: GateEntry.section, item: nil), from: navigation.origin(), in: here)
         } else {
             return false
         }

@@ -131,7 +131,11 @@ var (
 		"avatar": objectCheck([]string{"text"}, map[string]propCheck{"text": nonEmptyString, "colour": oneOf(avatarColours)}),
 	}
 	itemRequired = []string{"id", "label"}
-	gridFields   = map[string]propCheck{
+	phoneItem    = objectCheck(itemRequired, map[string]propCheck{
+		"id": uniqueItemID, "label": isString, "detail": isString, "icon": isString, "section": isBool, "faint": isBool, "since": timeString,
+		"deadline": objectCheck([]string{"at", "by"}, map[string]propCheck{"at": timeString, "by": isString}),
+	})
+	gridFields = map[string]propCheck{
 		"column": number(func(n float64) bool { return n == 0 || n == 1 || n == 2 }, "0, 1 or 2"), "label": isString, "detail": isString, "lead": isString, "change": isString, "still": isBool, "wide": isBool, "apart": isBool, "plain": isBool,
 		"now": listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "icon": isString, "tone": oneOf(badgeTones)})),
 	}
@@ -323,10 +327,13 @@ var (
 			"key": nonEmptyString, "title": nonEmptyString, "count": isString, "back": isString, "typing": isBool, "enter": nonEmptyString, "cancel": decisionLink, "later": decisionLink, "open": decisionLink,
 			"icon": isString, "tone": oneOf(badgeTones), "place": isString, "crumb": isString, "heading": isString, "notice": isString, "error": isString, "fill": isBool,
 			"gone": objectCheck([]string{"id", "action", "after"}, map[string]propCheck{"id": nonEmptyString, "action": actionCheck, "after": countNumber, "fields": arrayOf(isString)}),
+			"page": isBool, "since": timeString, "needsAny": arrayOf(isString),
+			"left": objectCheck([]string{"id", "label", "action"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "detail": isString, "action": actionCheck}),
 			"row":  nonEmptyString, "askDoc": objectCheck([]string{"id", "session", "request"}, map[string]propCheck{"id": nonEmptyString, "session": nonEmptyString, "request": nonEmptyString}),
 		},
 		children:    childRule{min: 3, max: 3, only: []string{"stack"}},
 		interactive: true,
+		check:       decisionCheck,
 	}
 
 	catalog = completeCatalog(map[string]spec{
@@ -344,7 +351,7 @@ var (
 		},
 		"list": {
 			required:    []string{"items"},
-			props:       withWindow(map[string]propCheck{"items": listOf(itemCheck), "selected": isString, "action": actionCheck, "focus": isString, "filter": listFilterCheck, "query": isString, "create": listCreateCheck, "pickLocal": isBool, "marked": isString}),
+			props:       withWindow(map[string]propCheck{"items": listOf(itemCheck), "selected": isString, "action": actionCheck, "focus": isString, "filter": listFilterCheck, "query": isString, "create": listCreateCheck, "pickLocal": isBool, "marked": isString, "phoneItems": phoneItemsCheck}),
 			children:    noChildren,
 			interactive: true,
 		},
@@ -387,7 +394,7 @@ var (
 		},
 		"button": {
 			required:    []string{"label"},
-			props:       map[string]propCheck{"label": isString, "icon": isString, "confirm": isString, "confirmMessage": isString, "action": actionCheck, "variant": oneOf(variants), "disabled": isBool, "shortcut": shortcutCheck, "altShortcut": shortcutCheck, "hint": isString, "loading": isString, "iconOnly": isBool, "keyCap": isBool, "fill": isBool, "clientAction": oneOf(clientActions), "copy": isString, "overflow": isBool, "withForm": isBool, "pill": isBool, "corner": isBool, "detail": isString, "detailTone": oneOf(badgeTones), "open": isBool, "cursorOf": isString, "yieldsToText": isBool, "opens": oneOf(buttonOpens), "openPage": openPageCheck, "rest": isBool, "side": oneOf(buttonSides), "help": isString, "showsWith": nonEmptyString, "next": isBool, "shownLabel": nonEmptyString},
+			props:       map[string]propCheck{"label": isString, "icon": isString, "confirm": isString, "confirmMessage": isString, "action": actionCheck, "variant": oneOf(variants), "disabled": isBool, "shortcut": shortcutCheck, "altShortcut": shortcutCheck, "hint": isString, "loading": isString, "sending": isString, "iconOnly": isBool, "keyCap": isBool, "fill": isBool, "clientAction": oneOf(clientActions), "copy": isString, "overflow": isBool, "withForm": isBool, "pill": isBool, "corner": isBool, "detail": isString, "detailTone": oneOf(badgeTones), "open": isBool, "cursorOf": isString, "yieldsToText": isBool, "opens": oneOf(buttonOpens), "openPage": openPageCheck, "rest": isBool, "side": oneOf(buttonSides), "help": isString, "showsWith": nonEmptyString, "next": isBool, "shownLabel": nonEmptyString},
 			children:    childRule{min: 0, max: 1, only: []string{"form"}},
 			interactive: true,
 		},
@@ -713,6 +720,10 @@ func (v *validator) node(n sdui.Node, depth int) error {
 	if !ok {
 		return v.invalid("unknown type %q", n.Type)
 	}
+	outside := v.ids
+	if n.Fallback != nil && len(n.Children) > 0 {
+		outside = maps.Clone(v.ids)
+	}
 	if err := v.identity(n, sp); err != nil {
 		return err
 	}
@@ -741,9 +752,12 @@ func (v *validator) node(n sdui.Node, depth int) error {
 	}
 	if n.Fallback != nil {
 		v.path = append(v.path, pathStep{index: fallbackStep, typ: n.Fallback.Type})
+		shown := v.ids
+		v.ids = outside
 		if err := v.node(*n.Fallback, depth+1); err != nil {
 			return err
 		}
+		maps.Copy(v.ids, shown)
 		v.path = v.path[:len(v.path)-1]
 	}
 	return nil
@@ -757,13 +771,26 @@ func (v *validator) newer(older sdui.Node, raw any) error {
 	fields, _ := norm[sdui.NewerProp].(map[string]any)
 	typ, _ := fields["type"].(string)
 	props, ok := fields["props"].(map[string]any)
-	if !ok || len(fields) != 2 {
-		return v.invalid("prop %s: must be {type, props}", sdui.NewerProp)
+	inner, parent := fields["children"]
+	if !ok || len(fields) != 2 && (len(fields) != 3 || !parent) {
+		return v.invalid("prop %s: must be {type, props, children?}", sdui.NewerProp)
 	}
 	if !sdui.AfterStore(typ) {
 		return v.invalid("prop %s: type %q has no older form", sdui.NewerProp, typ)
 	}
 	n := sdui.Node{Type: typ, ID: older.ID, Props: props, Fallback: &older}
+	if parent {
+		if catalog[typ].children.max == 0 {
+			return v.invalid("prop %s: %s takes no children", sdui.NewerProp, typ)
+		}
+		list, err := json.Marshal(inner)
+		if err == nil {
+			err = json.Unmarshal(list, &n.Children)
+		}
+		if err != nil {
+			return v.invalid("prop %s: children: %v", sdui.NewerProp, err)
+		}
+	}
 	v.path = append(v.path, pathStep{index: newerStep, typ: typ})
 	if err := v.countNode(); err != nil {
 		return v.invalid("%v", err)
@@ -783,6 +810,16 @@ func (v *validator) newer(older sdui.Node, raw any) error {
 			return v.invalid("%v", err)
 		}
 	}
+	shown, depth := v.ids, v.depth
+	v.ids = map[string]struct{}{n.ID: {}}
+	for i, c := range n.Children {
+		v.path = append(v.path, pathStep{index: i, typ: c.Type})
+		if err := v.node(c, depth+1); err != nil {
+			return err
+		}
+		v.path = v.path[:len(v.path)-1]
+	}
+	v.ids, v.depth = shown, depth
 	v.path = v.path[:len(v.path)-1]
 	return nil
 }
@@ -1200,6 +1237,13 @@ func uniqueItemID(c *validator, v any) error {
 	return nil
 }
 
+func phoneItemsCheck(c *validator, v any) error {
+	ids := c.itemIDs
+	c.itemIDs = nil
+	defer func() { c.itemIDs = ids }()
+	return listOf(phoneItem)(c, v)
+}
+
 func itemCheck(c *validator, v any) error {
 	if err := objectCheck(itemRequired, itemFields)(c, v); err != nil {
 		return err
@@ -1258,6 +1302,26 @@ func swappedCheck(_ *validator, n sdui.Node) error {
 		return errors.New("carries only props, so that a slot tree can swap it for its fallback")
 	}
 	return nil
+}
+
+func decisionCheck(c *validator, n sdui.Node) error {
+	if n.Fallback == nil {
+		return nil
+	}
+	if err := swappedCheck(c, n); err != nil {
+		return err
+	}
+	if slices.ContainsFunc(n.Children, hasV2Below) {
+		return errors.New("has a fallback, so its children carry only props")
+	}
+	return nil
+}
+
+func hasV2Below(n sdui.Node) bool {
+	if sdui.AfterStore(n.Type) {
+		n.Fallback = nil
+	}
+	return hasV2Fields(n) || slices.ContainsFunc(n.Children, hasV2Below)
 }
 
 func headerBadgeCheck(c *validator, v any) error {

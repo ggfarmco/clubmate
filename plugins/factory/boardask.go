@@ -212,7 +212,7 @@ func (a *app) useAnswer(ctx context.Context, ws string, ask boardAsk, reply agen
 }
 
 func (a *app) createAsked(ctx context.Context, ws string, ask boardAsk, reply agentsapi.PluginAskReply) string {
-	b, err := a.store.addBoard(ctx, ws, ask.Board, Editor{By: Address(sessionPrefix + reply.Session), At: a.now()})
+	b, err := a.addBoard(ctx, ws, ask.Board, Editor{By: Address(sessionPrefix + reply.Session), At: a.now()})
 	if err != nil {
 		return fmt.Sprintf("The user said yes, but the board %q was not created: %v. Tell the user and ask again.", ask.Board.Title, err)
 	}

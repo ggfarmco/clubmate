@@ -7,11 +7,12 @@ import (
 
 const NewerProp = "newer"
 
-var typesAfterStore = []string{"route", "timebar", "cardpaths", "parts", "shots"}
+var typesAfterStore = []string{"route", "timebar", "cardpaths", "parts", "shots", "decision"}
 
 type NewerNode struct {
-	Type  string         `json:"type"`
-	Props map[string]any `json:"props"`
+	Type     string         `json:"type"`
+	Props    map[string]any `json:"props"`
+	Children []Node         `json:"children,omitempty"`
 }
 
 func AfterStore(typ string) bool {
@@ -26,7 +27,7 @@ func (n Node) ForSlot() Node {
 }
 
 func (n Node) swapped() bool {
-	return AfterStore(n.Type) && n.Fallback != nil && len(n.Children) == 0 && n.When == nil && len(n.On) == 0 && len(n.Bind) == 0 && n.ShowIf == ""
+	return AfterStore(n.Type) && n.Fallback != nil && n.When == nil && len(n.On) == 0 && len(n.Bind) == 0 && n.ShowIf == ""
 }
 
 func (n Node) hasOlderForm() bool {
@@ -34,13 +35,13 @@ func (n Node) hasOlderForm() bool {
 }
 
 func (n Node) older() Node {
-	if !n.swapped() {
-		if len(n.Children) > 0 {
-			n.Children = slices.Clone(n.Children)
-			for i, c := range n.Children {
-				n.Children[i] = c.older()
-			}
+	if len(n.Children) > 0 {
+		n.Children = slices.Clone(n.Children)
+		for i, c := range n.Children {
+			n.Children[i] = c.older()
 		}
+	}
+	if !n.swapped() {
 		return n
 	}
 	out := n.Fallback.older()
@@ -49,6 +50,6 @@ func (n Node) older() Node {
 	if out.Props == nil {
 		out.Props = map[string]any{}
 	}
-	out.Props[NewerProp] = NewerNode{Type: n.Type, Props: n.Props}
+	out.Props[NewerProp] = NewerNode{Type: n.Type, Props: n.Props, Children: n.Children}
 	return out
 }

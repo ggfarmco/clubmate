@@ -85,6 +85,21 @@ public struct QueuedAction: Codable, Sendable, Equatable, Identifiable {
 }
 
 extension QueuedAction {
+    private static let runTarget = "run/"
+
+    var thing: String? {
+        if let id = args?["session"]?.stringValue ?? session.nilIfEmpty { return id }
+        return target.hasPrefix(Self.runTarget) ? String(target.dropFirst(Self.runTarget.count)) : nil
+    }
+
+    var answersThing: Bool {
+        switch command {
+        case "agents.permission", AgentCommand.prompt, TaskCommand.connectAnswer, GraphCommand.approve, GraphCommand.continue, GraphCommand.resume, OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.convert: true
+        case "agents.elicitation": args?["action"]?.stringValue != Elicitation.AskDocAction.action
+        default: false
+        }
+    }
+
     public var canUndo: Bool {
         !attempted && failure == nil
     }

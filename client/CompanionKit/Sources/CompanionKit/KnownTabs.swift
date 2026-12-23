@@ -9,7 +9,11 @@ public struct KnownTabs: Equatable, Sendable {
     public init() {}
 
     public func tabs(for key: WorkspaceKey?, live: [CompanionTab]?) -> [CompanionTab]? {
-        live ?? key.flatMap { sets[$0] } ?? last
+        live ?? key.flatMap { sets[$0] } ?? last?.filter { $0 != .factory }
+    }
+
+    public func known(_ key: WorkspaceKey) -> [CompanionTab]? {
+        sets[key]
     }
 
     public mutating func remember(_ tabs: [CompanionTab], for key: WorkspaceKey) {

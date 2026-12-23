@@ -1,7 +1,10 @@
 import Foundation
 
+import ClubmateProtocol
+
 public enum CompanionTab: String, Codable, Sendable, CaseIterable {
     case agents
+    case factory
     case backlog
     case wiki
     case more
@@ -10,13 +13,21 @@ public enum CompanionTab: String, Codable, Sendable, CaseIterable {
         self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .agents
     }
 
-    public static func shown(hasWiki: Bool) -> [CompanionTab] {
-        allCases.filter { $0 != .wiki || hasWiki }
+    public static func shown(sections: [SectionInfo], boards: Int?, answers: Bool, known: [CompanionTab]?) -> [CompanionTab] {
+        let ids = Set(sections.map(\.id))
+        return allCases.filter { tab in
+            switch tab {
+            case .wiki: ids.contains(WikiPluginInfo.id)
+            case .factory: ids.contains(FactoryPluginInfo.id) && (boards.map { $0 > 0 } ?? (answers && known?.contains(.factory) == true))
+            default: true
+            }
+        }
     }
 
     public var title: String {
         switch self {
         case .agents: "Agents"
+        case .factory: "Factory"
         case .backlog: "Backlog"
         case .wiki: "Wiki"
         case .more: "More"
@@ -41,9 +52,22 @@ public enum Destination: Hashable, Codable, Sendable {
         case .session, .run, .askDoc, .decide: .agents
         case .task: .backlog
         case .wikiPage: .wiki
+        case .section(FactoryPluginInfo.id, _): .factory
         case .section, .macDetails: .more
         case .doc, .inbox: nil
         }
+    }
+
+    public func lives(in tab: CompanionTab?) -> Bool {
+        self.tab == tab || self.tab == .factory && tab == .more
+    }
+
+    public static func of(entry id: String, target: NotifyOpen? = nil) -> Destination {
+        if let target { return PhoneSections.page(target.section, target.page, in: []) }
+        if CardEntry.matches(id) { return .section(id: FactoryPluginInfo.id, item: CardEntry.page(of: id)) }
+        if GateEntry.matches(id) { return .section(id: GateEntry.section, item: id) }
+        if SettingsEntry.matches(id) { return .inbox }
+        return GraphRun.isRun(id) ? .run(id) : .session(id)
     }
 
     public func sectionLine(workspace: String) -> String? {
@@ -92,7 +116,7 @@ public enum BackControl: Hashable, Sendable {
     public static let maxLabel = 12
 
     public init(_ entry: StackEntry) {
-        guard let origin = entry.origin, origin.kind != .page || origin.tab != entry.destination.tab else {
+        guard let origin = entry.origin, origin.kind != .page || !entry.destination.lives(in: origin.tab) else {
             self = .chevron
             return
         }
@@ -196,7 +220,7 @@ public struct TabStacks: Equatable, Sendable {
     public func sectionLine(at index: Int, workspace name: String) -> String? {
         guard let current, path(for: current).indices.contains(index) else { return nil }
         let destination = path(for: current)[index].destination
-        guard destination.tab != current.tab else { return nil }
+        guard !destination.lives(in: current.tab) else { return nil }
         return destination.sectionLine(workspace: name)
     }
 

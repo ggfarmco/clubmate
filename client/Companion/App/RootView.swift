@@ -23,6 +23,7 @@ struct RootView: View {
         .contentMargins(.bottom, navigation.floatingMic(model, listening: voice.active) ? VoiceButton.floating + 16 : 0, for: .scrollContent)
         .overlay { VoiceOverlay() }
         .background { MenuFeed(board: navigation.menu) }
+        .background { TrailFeed() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in navigation.typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in navigation.typing = false }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
@@ -112,15 +113,15 @@ struct RootView: View {
 
     private var shownAgents: ShownAgents? {
         guard let current = navigation.workspaceKey else { return nil }
-        let top = navigation.path.last { $0.destination.tab == .agents || navigation.tab == .agents && $0.destination.tab == .more }
+        let top = navigation.path.last { $0.destination.tab == .agents || navigation.tab == .agents && [.more, .factory].contains($0.destination.tab) }
         let key = top?.workspace ?? current
         let detail = top.flatMap { AppNavigation.tag($0.destination) }
         return ShownAgents(store: ShownAgents.Store(computer: key.computer, workspace: key.workspace), detail: detail)
     }
 
     private var shownSection: ShownSection? {
-        guard let key = navigation.workspaceKey, case .section(let section, _)? = navigation.path.last?.destination,
-              section != InboxPluginInfo.id, navigation.tab == .more || navigation.tab == .agents && section.hasPrefix(AgentsPluginInfo.id + ".") else { return nil }
+        guard let top = navigation.path.last, let key = top.workspace ?? navigation.workspaceKey, case .section(let section, _) = top.destination,
+              section != InboxPluginInfo.id, navigation.tab == .more || navigation.tab == .factory || navigation.tab == .agents && section.hasPrefix(AgentsPluginInfo.id + ".") else { return nil }
         return ShownSection(computer: key.computer, workspace: key.workspace, section: section, connection: model.connection(key.computer)?.instance)
     }
 }
@@ -204,9 +205,11 @@ struct TabRoot: View {
                 .environment(\.ownerTab, tab)
             } else {
                 NavigationSplitView(columnVisibility: columns) {
-                    plugin.makeRoot(context: context)
-                        .navigationSplitViewColumnWidth(ListColumn.width)
-                        .toolbar { if tab == navigation.listTab { ListColumnTabs(tabs: navigation.tabs(model), owner: tab) } }
+                    NavigationStack(path: decks) {
+                        listColumn(plugin.makeRoot(context: context))
+                            .navigationDestination(for: InboxColumn.self) { _ in listColumn(InboxPlugin().makeRoot(context: context)) }
+                    }
+                    .navigationSplitViewColumnWidth(ListColumn.width)
                 } detail: {
                     ChatDock(tab: tab, connection: connection) {
                         TabDetail(tab: tab, plugin: plugin, context: context)
@@ -224,6 +227,14 @@ struct TabRoot: View {
         }
     }
 
+    private func listColumn(_ list: some View) -> some View {
+        list.toolbar { if tab == navigation.listTab { ListColumnTabs(tabs: navigation.tabs(model), owner: tab) } }
+    }
+
+    private var decks: Binding<[InboxColumn]> {
+        Binding(get: { navigation.deck(tab) == nil ? [] : [InboxColumn()] }, set: { if $0.isEmpty { navigation.closeDeck(tab) } })
+    }
+
     private var columns: Binding<NavigationSplitViewVisibility> {
         Binding(get: { navigation.listShown(tab, shown: tab == navigation.listTab) ? .doubleColumn : .detailOnly }, set: { visibility in
             let shown = tab == navigation.listTab
@@ -232,6 +243,8 @@ struct TabRoot: View {
         })
     }
 }
+
+struct InboxColumn: Hashable {}
 
 struct ListColumnTabs: ToolbarContent {
     let tabs: [CompanionTab]
@@ -261,7 +274,7 @@ struct ListColumnTabs: ToolbarContent {
                     .font(.system(size: 10, weight: .medium))
             }
             .foregroundStyle(selected ? Color.accentColor : Color.primary)
-            .frame(minWidth: 56, minHeight: 44)
+            .frame(minWidth: 52, minHeight: 44)
         }
         .accessibilityLabel(tab.title)
         .accessibilityHint("Tab")
@@ -373,10 +386,9 @@ struct TabDetail: View {
     @Environment(AppNavigation.self) private var navigation
 
     var body: some View {
-        let path = navigation.path(tab)
         Group {
-            if let first = path.first {
-                NavigationStack(path: Binding(get: { Array(navigation.path(tab).dropFirst()) }, set: { navigation.setPath([first] + $0, tab: tab) })) {
+            if let first = navigation.detail(tab).first {
+                NavigationStack(path: Binding(get: { Array(navigation.detail(tab).dropFirst()) }, set: { navigation.setDetail([first] + $0, tab: tab) })) {
                     DestinationView(entry: first, tab: tab, context: context)
                         .modifier(DetailCapsule(tab: tab, context: context))
                         .navigationDestination(for: StackEntry.self) { entry in
@@ -385,11 +397,11 @@ struct TabDetail: View {
                 }
                 .id(first)
             } else {
-                plugin.makeEmptyDetail(context: context)
+                (navigation.deck(tab) == nil ? plugin : InboxPlugin()).makeEmptyDetail(context: context)
                     .modifier(DetailCapsule(tab: tab, context: context))
             }
         }
-        .onChange(of: path.first, initial: true) { _, first in
+        .onChange(of: navigation.path(tab).first, initial: true) { _, first in
             guard tab == .wiki, let first, case .wikiPage = first.destination, let key = navigation.workspaceKey else { return }
             navigation.lastWiki[key] = first
         }
@@ -416,6 +428,12 @@ struct DestinationView: View {
             .modifier(BackChipModifier(entry: entry, tab: tab))
             .modifier(SectionLineModifier(entry: entry, tab: tab))
             .environment(\.stackEntry, entry)
+            .disabled(held)
+    }
+
+    private var held: Bool {
+        guard let thing = model.hold.thing else { return false }
+        return entry.destination == .of(entry: thing.id, target: thing.target) && (entry.workspace ?? navigation.workspaceKey) == thing.place
     }
 
     private var readingView: Bool {
@@ -444,6 +462,11 @@ extension Destination {
         }
     }
 
+    var isGatePage: Bool {
+        if case .section(FactoryPluginInfo.id, let page?) = self { return page.hasPrefix("gate:") }
+        return false
+    }
+
     var isSession: Bool {
         if case .session = self { return true }
         return false
@@ -454,6 +477,7 @@ extension CompanionTab {
     var systemImage: String {
         switch self {
         case .agents: "sparkles"
+        case .factory: "square.grid.3x2"
         case .backlog: "checklist"
         case .wiki: "book"
         case .more: "ellipsis.circle"

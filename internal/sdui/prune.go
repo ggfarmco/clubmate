@@ -11,8 +11,9 @@ import (
 const missingNodeText = "Open on the Mac"
 
 type newerNode struct {
-	Type  string                     `json:"type"`
-	Props map[string]json.RawMessage `json:"props"`
+	Type     string                     `json:"type"`
+	Props    map[string]json.RawMessage `json:"props"`
+	Children []json.RawMessage          `json:"children,omitempty"`
 }
 
 func ForEnv(k *sdui.Keyed, env sdui.Env, caps *sdui.Caps) *sdui.Keyed {
@@ -24,7 +25,7 @@ func forSlot(k *sdui.Keyed, env sdui.Env) *sdui.Keyed {
 }
 
 func prune(k *sdui.Keyed, p pruner) *sdui.Keyed {
-	p.gone = map[string]string{}
+	p.tree, p.gone = k, map[string]string{}
 	k.Walk(p.visit)
 	if len(p.removes) == 0 && len(p.swaps) == 0 && len(p.sets) == 0 {
 		return k
@@ -42,6 +43,7 @@ type swap struct {
 }
 
 type pruner struct {
+	tree    *sdui.Keyed
 	env     sdui.Env
 	caps    *sdui.Caps
 	slot    bool
@@ -113,8 +115,14 @@ func (p *pruner) olderForm(n sdui.KeyedNode) (json.RawMessage, bool) {
 		return nil, false
 	}
 	props = ensure(props)
+	children := p.tree.ChildrenJSON(n.ID)
+	for i, c := range children {
+		if k, err := sdui.IndexKeyed(c); err == nil {
+			children[i] = prune(k, pruner{env: p.env, caps: p.caps, slot: p.slot}).JSONWithoutAutoIDs()
+		}
+	}
 	var err error
-	if props[sdui.NewerProp], err = json.Marshal(newerNode{Type: n.Type, Props: n.Props}); err != nil {
+	if props[sdui.NewerProp], err = json.Marshal(newerNode{Type: n.Type, Props: ensure(n.Props), Children: children}); err != nil {
 		return nil, false
 	}
 	if older["props"], err = json.Marshal(props); err != nil {

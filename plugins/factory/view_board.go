@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -21,6 +22,7 @@ const (
 	maxColumnCards   = 100
 	clockLayout      = "15:04"
 	newBoardPage     = kindHowto + ":new"
+	phoneNeeds       = 3
 )
 
 var errUserOnlyOpen = errors.New("only the user opens a session from the Factory")
@@ -48,9 +50,68 @@ func (a *app) homeTree(ws string) sdui.Node {
 	items = append(items, sdui.Item{ID: pageMine, Label: "My ideas", Detail: countText(len(a.myIdeas(ws))), Icon: "lightbulb", Activity: pageActivity(pageMine)})
 	items = append(items, a.boardRows(ws)...)
 	list := sdui.WithPickLocal(sdui.List("pages", items, "").WithFilter("Filter cards", 0))
-	list = list.WithMarked(a.sidebarMark(ws))
+	list = list.WithMarked(a.sidebarMark(ws)).WithPhoneItems(a.phoneRows(ws, needs, items))
 	list.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(routePage, map[string]any{pageParam: sdui.X("item.id")}, nil)}
 	return list
+}
+
+func (a *app) phoneRows(ws string, needs []Need, items []sdui.Item) []sdui.PhoneItem {
+	if len(a.store.boards(ws)) == 0 {
+		return nil
+	}
+	var boards []sdui.PhoneItem
+	rows := make(map[string]sdui.PhoneItem, len(items))
+	for _, it := range items {
+		rows[it.ID] = sdui.PhoneItem{ID: it.ID, Label: it.Label, Detail: it.Detail, Icon: it.Icon, Faint: it.Faint}
+		if kind, ref, _ := strings.Cut(it.ID, ":"); kind == kindBoard && !strings.Contains(ref, "?") {
+			boards = append(boards, sdui.PhoneItem{ID: it.ID, Label: it.Label, Detail: it.Caption, Icon: it.Icon})
+		}
+	}
+	var out []sdui.PhoneItem
+	if len(needs) > 0 {
+		out = append(out, sdui.PhoneItem{ID: "phone/needs", Label: "Needs you", Detail: countText(len(needs)), Section: true})
+	}
+	for _, n := range needs[:min(len(needs), phoneNeeds)] {
+		out = append(out, phoneNeed(n))
+	}
+	if len(needs) > phoneNeeds {
+		out = append(out, sdui.PhoneItem{ID: pageNeeds, Label: "All " + strconv.Itoa(len(needs)), Icon: "ellipsis"})
+	}
+	out = append(out, sdui.PhoneItem{ID: "phone/boards", Label: "Boards", Section: true})
+	out = append(out, boards...)
+	add := rows[newBoardPage]
+	add.Icon = "plus"
+	out = append(out, add, sdui.PhoneItem{ID: "phone/more", Section: true})
+	for _, it := range a.blockedRows(ws) {
+		row := rows[it.ID]
+		row.Label = strings.Join(slices.DeleteFunc([]string{it.Label, it.Caption}, func(s string) bool { return s == "" }), keySeparator)
+		out = append(out, row)
+	}
+	for _, id := range []string{pageMine, pageMorning} {
+		out = append(out, rows[id])
+	}
+	return out
+}
+
+func phoneNeed(n Need) sdui.PhoneItem {
+	row := sdui.PhoneItem{ID: n.Page, Label: n.Question, Detail: n.Title, Icon: needIcon(n.Kind), Since: &n.Since}
+	if agentsapi.NeedTitleFirst(n.Kind) {
+		row.Label, row.Detail = n.Title, n.Question
+	}
+	if n.Deadline != nil {
+		row.Deadline = &sdui.PhoneDeadline{At: *n.Deadline, By: n.DeadlineBy}
+	}
+	return row
+}
+
+func needIcon(kind string) string {
+	switch kind {
+	case agentsapi.DecideQuestion, agentsapi.DecideYours:
+		return "questionmark.bubble"
+	case agentsapi.DecideGate:
+		return "checkmark.seal"
+	}
+	return "exclamationmark.circle"
 }
 
 func (a *app) needRows(ws string, needs []Need) []sdui.Item {

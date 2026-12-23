@@ -33,7 +33,7 @@ struct SectionLineModifier: ViewModifier {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
-        if entry.destination.tab != tab, let line = entry.destination.sectionLine(workspace: navigation.workspaceName(entry.workspace)) {
+        if !entry.destination.lives(in: tab), let line = entry.destination.sectionLine(workspace: navigation.workspaceName(entry.workspace)) {
             subtitled(content, line)
                 .environment(\.showIn, showIn)
                 .environment(\.sectionLine, line)

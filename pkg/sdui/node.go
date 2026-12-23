@@ -56,6 +56,22 @@ type Avatar struct {
 	Colour string `json:"colour,omitempty"`
 }
 
+type PhoneItem struct {
+	ID       string         `json:"id"`
+	Label    string         `json:"label"`
+	Detail   string         `json:"detail,omitempty"`
+	Icon     string         `json:"icon,omitempty"`
+	Section  bool           `json:"section,omitempty"`
+	Faint    bool           `json:"faint,omitempty"`
+	Since    *time.Time     `json:"since,omitempty"`
+	Deadline *PhoneDeadline `json:"deadline,omitempty"`
+}
+
+type PhoneDeadline struct {
+	At time.Time `json:"at"`
+	By string    `json:"by"`
+}
+
 type ItemGrid struct {
 	Column int       `json:"column"`
 	Label  string    `json:"label,omitempty"`
@@ -548,6 +564,13 @@ func (n Node) WithMarked(id string) Node {
 		return n
 	}
 	return withProp(n, "marked", id)
+}
+
+func (n Node) WithPhoneItems(items []PhoneItem) Node {
+	if len(items) == 0 {
+		return n
+	}
+	return withProp(n, "phoneItems", items)
 }
 
 func (n Node) WithFilter(placeholder string, minRows int) Node {
@@ -1264,7 +1287,19 @@ type DecisionGone struct {
 	Fields []string `json:"fields,omitempty"`
 }
 
+type DecisionLeft struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Detail string `json:"detail,omitempty"`
+	Action string `json:"action"`
+}
+
 type DecisionProps struct {
+	Page     bool
+	Since    time.Time
+	NeedsAny []string
+	Left     *DecisionLeft
+
 	Key     string
 	Title   string
 	Count   string
@@ -1306,7 +1341,7 @@ func Decision(id string, p DecisionProps, body, actions, foot Node) Node {
 			props[name] = *link
 		}
 	}
-	for name, on := range map[string]bool{"typing": p.Typing, "fill": p.Fill} {
+	for name, on := range map[string]bool{"typing": p.Typing, "fill": p.Fill, "page": p.Page} {
 		if on {
 			props[name] = true
 		}
@@ -1314,10 +1349,30 @@ func Decision(id string, p DecisionProps, body, actions, foot Node) Node {
 	if p.Gone != nil {
 		props["gone"] = *p.Gone
 	}
+	if !p.Since.IsZero() {
+		props["since"] = p.Since
+	}
+	if len(p.NeedsAny) > 0 {
+		props["needsAny"] = p.NeedsAny
+	}
+	if p.Left != nil {
+		props["left"] = *p.Left
+	}
 	if p.AskDoc != nil {
 		props["askDoc"] = *p.AskDoc
 	}
 	return Node{Type: "decision", ID: id, Props: props, Children: []Node{body, actions, foot}}
+}
+
+func DecisionPage(id string, p DecisionProps, older, body, actions Node) Node {
+	p.Page = true
+	n := Decision(id, p, body, actions, HStack())
+	n.Fallback = &older
+	return n
+}
+
+func WithSending(button Node, words string) Node {
+	return withProp(button, "sending", words)
 }
 
 func Keys(id string, keys []string, child Node) Node {

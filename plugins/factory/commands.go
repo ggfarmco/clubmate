@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -99,11 +100,32 @@ func (a *app) createBoard(ctx context.Context, cmd pluginsdk.CommandRun, b Board
 		asked, err = a.askNew(ctx, cmd, b, unknown)
 		return Board{}, asked, err
 	}
-	made, err = a.store.addBoard(ctx, ws, b, a.editorOf(cmd))
+	made, err = a.addBoard(ctx, ws, b, a.editorOf(cmd))
 	if err == nil && byWriter {
 		a.bindWriter(ctx, ws, writer.Run, made.ID)
 	}
 	return made, nil, err
+}
+
+func (a *app) addBoard(ctx context.Context, ws string, b Board, by Editor) (Board, error) {
+	b, err := a.store.addBoard(ctx, ws, b, by)
+	if err == nil {
+		a.emit(ctx, topicBoardChanged, BoardChanged{Workspace: ws, Board: b.ID, Version: b.Version, Live: b.Live})
+	}
+	return b, err
+}
+
+func presenceCommand(a *app, ctx context.Context, _ pluginsdk.CommandRun) (any, error) {
+	if err := a.loadKnown(ctx); err != nil {
+		return nil, err
+	}
+	out := map[string]factoryapi.Presence{}
+	for _, ws := range a.store.workspaces() {
+		if n := len(a.store.boards(ws)); n > 0 {
+			out[ws] = factoryapi.Presence{Boards: n}
+		}
+	}
+	return out, nil
 }
 
 func boardCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun, args boardArgs) (any, error) {

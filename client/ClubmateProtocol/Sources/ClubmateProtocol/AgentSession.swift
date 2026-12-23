@@ -869,6 +869,10 @@ public enum CardEntry {
     public static func page(of id: String) -> String {
         page + id
     }
+
+    public static func words(_ text: String) -> String {
+        text.hasPrefix(storeLead) ? String(text.dropFirst(storeLead.count)) : text
+    }
 }
 
 public enum SettingsEntry {
@@ -888,11 +892,15 @@ extension AgentSession {
         isCardEntry ? nil : card?.chip(title: title)
     }
 
+    public var pendingText: String? {
+        guard isCardEntry, settings == nil else { return pendingSummary?.text }
+        return pendingSummary.map { CardEntry.words($0.text) }
+    }
+
     public var cardEntryLine: String? {
         guard isCardEntry else { return nil }
-        var text = pendingSummary?.text ?? ""
+        let text = pendingText ?? ""
         if settings != nil { return text }
-        if text.hasPrefix(CardEntry.storeLead) { text.removeFirst(CardEntry.storeLead.count) }
         guard let label, !label.isEmpty else { return text }
         return text.isEmpty ? label : label + " · " + text
     }

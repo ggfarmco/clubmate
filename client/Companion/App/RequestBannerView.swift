@@ -11,7 +11,7 @@ struct RequestBannerHost: View {
         Group {
             if let banner {
                 RequestBannerView(banner: banner) {
-                    navigation.push(.session(banner.item.session.id), from: navigation.origin(), in: WorkspaceKey(computer: banner.item.computer, workspace: banner.item.workspace.id))
+                    navigation.push(banner.item.destination, from: navigation.origin(), in: banner.item.place)
                 }
                 .transition(.opacity)
             }

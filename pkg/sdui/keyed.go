@@ -100,6 +100,18 @@ func (k *Keyed) JSONWithoutAutoIDs() []byte {
 	return k.appendNode(make([]byte, 0, k.plainLen()), 0, true)
 }
 
+func (k *Keyed) ChildrenJSON(id string) []json.RawMessage {
+	i, ok := k.byID[id]
+	if !ok {
+		return nil
+	}
+	var out []json.RawMessage
+	for _, c := range k.nodes[i].children {
+		out = append(out, k.appendNode(nil, c, true))
+	}
+	return out
+}
+
 func (k *Keyed) plainLen() int {
 	return cmp.Or(k.inputLen, 64*len(k.nodes))
 }

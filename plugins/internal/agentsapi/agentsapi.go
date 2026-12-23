@@ -30,6 +30,7 @@ const (
 	ChangeLinks    = "links"
 	ChangeBelow    = "below"
 	ChangeAway     = "away"
+	ChangeNeeds    = "needs"
 
 	RequestPermission = "permission"
 	RequestGate       = "gate"
@@ -159,6 +160,11 @@ type NeedEntry struct {
 	Kind           string `json:"kind,omitempty"`
 	FactoryRequest string `json:"factoryRequest,omitempty"`
 	Wait           string `json:"wait,omitempty"`
+
+	Page       string     `json:"page,omitempty"`
+	Question   string     `json:"question,omitempty"`
+	Deadline   *time.Time `json:"deadline,omitempty"`
+	DeadlineBy string     `json:"deadlineBy,omitempty"`
 }
 
 const (
@@ -168,6 +174,10 @@ const (
 	DecideQuestion  = "question"
 	DecideYours     = "yours"
 )
+
+func CardNeedKey(request string) string {
+	return "card/" + request
+}
 
 type Decision struct {
 	Kind        string         `json:"kind"`
@@ -518,4 +528,8 @@ func FullID(s string) bool {
 
 func AgentIDs() []string {
 	return []string{"claude", "codex"}
+}
+
+func NeedTitleFirst(kind string) bool {
+	return kind == DecideGate || kind == DecideGivenBack
 }

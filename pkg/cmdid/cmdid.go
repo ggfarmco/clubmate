@@ -148,6 +148,7 @@ const (
 	FactoryPRCheck          = "factory.pr-check"
 	FactoryPROpen           = "factory.pr-open"
 	FactoryPlaces           = "factory.places"
+	FactoryPresence         = "factory.presence"
 	FactoryRetro            = "factory.retro"
 	FactoryRetroAccept      = "factory.retro-accept"
 	FactoryRetroApply       = "factory.retro-apply"

@@ -16,6 +16,7 @@ import (
 	"clubmate/internal/tunnelrelay"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -69,6 +70,8 @@ type server struct {
 
 	uiMu     sync.Mutex
 	sections map[string][]string
+
+	boards boardCounts
 
 	cacheMu sync.Mutex
 	gen     int64
@@ -159,12 +162,13 @@ type helloResult struct {
 }
 
 type workspaceInfo struct {
-	ID       string             `json:"id"`
-	Name     string             `json:"name"`
-	Folders  []pluginsdk.Folder `json:"folders"`
-	Roots    []string           `json:"roots"`
-	Home     bool               `json:"home,omitempty"`
-	Activity json.RawMessage    `json:"activity,omitempty"`
+	ID       string               `json:"id"`
+	Name     string               `json:"name"`
+	Folders  []pluginsdk.Folder   `json:"folders"`
+	Roots    []string             `json:"roots"`
+	Home     bool                 `json:"home,omitempty"`
+	Activity json.RawMessage      `json:"activity,omitempty"`
+	Factory  *factoryapi.Presence `json:"factory,omitempty"`
 }
 
 type deviceCtxKey struct{}
@@ -447,14 +451,22 @@ func (s *server) workspaces(ctx context.Context) ([]workspaceInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	boards := make(chan map[string]factoryapi.Presence, 1)
+	go func() { boards <- s.boards.read(ctx, s.backend) }()
 	activity := s.activity(ctx)
+	counts := <-boards
 	out := make([]workspaceInfo, 0, len(workspaces))
 	for _, p := range workspaces {
 		folders := p.Folders
 		if folders == nil {
 			folders = []pluginsdk.Folder{}
 		}
-		out = append(out, workspaceInfo{ID: p.ID, Name: p.Name, Folders: folders, Roots: p.Roots(), Home: p.Home, Activity: activity[p.ID]})
+		info := workspaceInfo{ID: p.ID, Name: p.Name, Folders: folders, Roots: p.Roots(), Home: p.Home, Activity: activity[p.ID]}
+		if counts != nil {
+			n := counts[p.ID]
+			info.Factory = &n
+		}
+		out = append(out, info)
 	}
 	return out, nil
 }

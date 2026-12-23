@@ -19,6 +19,7 @@ struct CompanionApp: App {
     @State private var voice: VoiceSession
     @State private var mode: VoiceMode
     @State private var demo: DemoMode
+    @State private var launch: DecisionLaunch
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -69,6 +70,11 @@ struct CompanionApp: App {
         #else
         _demo = State(initialValue: DemoMode(device: device))
         #endif
+        let demo = _demo.wrappedValue
+        _launch = State(initialValue: DecisionLaunch(model: model, navigation: navigation) {
+            if demo.session != nil { return "the demo is open" }
+            return mode.running || voice.active ? "a voice conversation" : nil
+        })
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshTask, using: .main) { task in
             MainActor.assumeIsolated {
                 Self.scheduleRefresh(model)
@@ -117,8 +123,10 @@ struct CompanionApp: App {
             switch phase {
             case .active:
                 notifier.endBackground()
+                launch.entered()
                 model.reconnectAll()
             case .background:
+                launch.left()
                 model.enteredBackground()
                 if !mode.running {
                     voice.background(hold: BackgroundHold.begin)
@@ -143,6 +151,7 @@ struct CompanionApp: App {
                     .environment(pairing)
                     .environment(voice)
                     .environment(mode)
+                    .background { TouchWatch(launch: launch).accessibilityHidden(true) }
             }
         }
         .environment(demo)
@@ -150,6 +159,7 @@ struct CompanionApp: App {
         .preferredColorScheme(DebugLaunch.colorScheme)
         #endif
         .onOpenURL { url in
+            launch.opened("a link")
             guard PairingLink.isPairingURL(url) else { return }
             if demo.session != nil { demo.exit() }
             pairing.received(url.absoluteString, from: .link, model: model, navigation: navigation)

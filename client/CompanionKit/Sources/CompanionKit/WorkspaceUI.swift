@@ -21,6 +21,7 @@ public final class WorkspaceUI {
 
     @ObservationIgnored private weak var connection: ComputerConnection?
     @ObservationIgnored private var owners: [AnyHashable: Set<String>] = [:]
+    @ObservationIgnored private var leaving: Set<AnyHashable> = []
     @ObservationIgnored private var sent: Set<String> = []
     @ObservationIgnored private var sentStream: String?
     @ObservationIgnored private var sectionsStream: String?
@@ -61,10 +62,26 @@ public final class WorkspaceUI {
 
     public func show(_ slots: Set<String>, owner: AnyHashable) {
         owners[owner] = slots
+        dropHandedOver()
         sync()
     }
 
+    public func handOver(owner: AnyHashable) {
+        leaving.insert(owner)
+        dropHandedOver()
+        sync()
+    }
+
+    private func dropHandedOver() {
+        let staying = owners.filter { !leaving.contains($0.key) }.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+        for owner in leaving where owners[owner].map(staying.isSuperset(of:)) != false {
+            owners[owner] = nil
+            leaving.remove(owner)
+        }
+    }
+
     public func hide(owner: AnyHashable) {
+        leaving.remove(owner)
         guard owners.removeValue(forKey: owner) != nil else { return }
         sync()
     }
@@ -114,6 +131,8 @@ public final class WorkspaceUI {
         _ = try await send(slot: Self.chatSlot(section), nodeId: "panel", action: "open", value: nil)
     }
 
+    private static let panel: Set<String> = ["open", "close"]
+
     public nonisolated static let decideLocal = "decide"
     public nonisolated static let decideSlot = AgentsPluginInfo.id + "." + decideLocal
 
@@ -148,8 +167,21 @@ public final class WorkspaceUI {
 
     public func send(slot: String, nodeId: String, action: String, value: JSONValue?) async throws -> JSONValue {
         guard let connection else { throw CancellationError() }
-        guard action == "select", let item = value?.stringValue else { return try await connection.uiEvent(workspace: workspace, slot: slot, nodeId: nodeId, action: action, value: value) }
+        guard action == "select", let item = value?.stringValue else {
+            guard Self.panel.contains(action) || connection.hold?.holds(slot: slot, in: WorkspaceKey(computer: connection.computer.id, workspace: workspace)) != true else { return .null }
+            let result = try await connection.uiEvent(workspace: workspace, slot: slot, nodeId: nodeId, action: action, value: value)
+            told(result, slot: slot)
+            return result
+        }
         return try await start(item, in: slot, nodeId: nodeId, value: value).value.get()
+    }
+
+    private func told(_ result: JSONValue, slot: String) {
+        if let answer = result["answered"], let key = answer["key"]?.stringValue {
+            connection?.answered(key, word: answer["word"]?.stringValue ?? WaitingAnswer.here)
+        } else if let page = PhoneSections.sidebar(of: slot).flatMap({ PhoneSections.selected(in: views[$0]) }) {
+            connection?.acted(on: page)
+        }
     }
 
     private func start(_ item: String, in slot: String, nodeId: String, value: JSONValue?) -> Task<Result<JSONValue, any Error>, Never> {

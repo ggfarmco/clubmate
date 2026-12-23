@@ -11,6 +11,16 @@ public enum RemoteError: Error, Equatable, Sendable {
     case hostNotAllowed
     case relayRevoked
 
+    public static let unanswered = "The Mac did not answer. Tap again: it counts once."
+
+    public static func sendFailure(_ error: any Error) -> String {
+        switch error as? RemoteError {
+        case .server(_, let message)? where !message.isEmpty: message
+        case .unauthorized?, .relayRevoked?, .hostNotAllowed?: (error as? RemoteError)?.message ?? unanswered
+        default: unanswered
+        }
+    }
+
     public static let relayRevokedMessage = "This phone's relay access was revoked: pair again."
 
     public var message: String {
@@ -42,7 +52,7 @@ public struct ComputerInfo: Codable, Sendable, Equatable {
 }
 
 public struct PhoneApp: Sendable, Equatable {
-    public static let features = ["enumFallback", "voiceMode"]
+    public static let features = ["enumFallback", "voiceMode", "opensPages"]
     public static let current = PhoneApp(
         version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
         build: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
@@ -133,13 +143,15 @@ public struct Workspace: Codable, Sendable, Equatable, Identifiable, Hashable {
         public let failed: Int
         public let lastActiveAt: Date?
         public let away: Away?
+        public let waiting: [WaitingRow]?
 
-        public init(needsYou: Int = 0, running: Int = 0, failed: Int = 0, lastActiveAt: Date? = nil, away: Away? = nil) {
+        public init(needsYou: Int = 0, running: Int = 0, failed: Int = 0, lastActiveAt: Date? = nil, away: Away? = nil, waiting: [WaitingRow]? = nil) {
             self.needsYou = needsYou
             self.running = running
             self.failed = failed
             self.lastActiveAt = lastActiveAt
             self.away = away
+            self.waiting = waiting
         }
 
         public init(from decoder: any Decoder) throws {
@@ -149,6 +161,15 @@ public struct Workspace: Codable, Sendable, Equatable, Identifiable, Hashable {
             failed = try c.decodeIfPresent(Int.self, forKey: .failed) ?? 0
             lastActiveAt = try? c.decodeIfPresent(Date.self, forKey: .lastActiveAt)
             away = try? c.decodeIfPresent(Away.self, forKey: .away)
+            waiting = WaitingRow.rows(try? c.decodeIfPresent(JSONValue.self, forKey: .waiting))
+        }
+    }
+
+    public struct Factory: Codable, Sendable, Equatable, Hashable {
+        public let boards: Int
+
+        public init(boards: Int) {
+            self.boards = boards
         }
     }
 
@@ -157,13 +178,15 @@ public struct Workspace: Codable, Sendable, Equatable, Identifiable, Hashable {
     public let folders: [Folder]?
     public let home: Bool?
     public let activity: Activity?
+    public let factory: Factory?
 
-    public init(id: String, name: String, folders: [Folder]? = nil, home: Bool? = nil, activity: Activity? = nil) {
+    public init(id: String, name: String, folders: [Folder]? = nil, home: Bool? = nil, activity: Activity? = nil, factory: Factory? = nil) {
         self.id = id
         self.name = name
         self.folders = folders
         self.home = home
         self.activity = activity
+        self.factory = factory
     }
 
     public static func homeFirst(_ workspaces: [Workspace]) -> [Workspace] {

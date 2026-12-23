@@ -19,6 +19,7 @@
       "backlog.changed",
       "docs.changed",
       "docs.opened",
+      "factory.board.changed",
       "notify.posted",
       "plugin.changed",
       "remote.identity",

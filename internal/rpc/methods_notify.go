@@ -28,7 +28,6 @@ const (
 var (
 	notifySessionPattern = regexp.MustCompile(`^[a-z]{2,8}_[0-9a-f]{16}(\.[1-9][0-9]?)?$`)
 	notifySectionPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
-	notifyPagePattern    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]{1,128}$`)
 )
 
 type notifyPayload struct {
@@ -112,7 +111,7 @@ func (s *Server) notifyPayload(ctx context.Context, p contract.Notification) (no
 	if len(p.Request) > notifyRequestMax {
 		return notifyPayload{}, invalidParams(fmt.Sprintf("request is at most %d bytes", notifyRequestMax))
 	}
-	if p.Open != nil && (!notifySectionPattern.MatchString(p.Open.Section) || !notifyPagePattern.MatchString(p.Open.Page)) {
+	if p.Open != nil && (!notifySectionPattern.MatchString(p.Open.Section) || !contract.ValidPage(p.Open.Page)) {
 		return notifyPayload{}, invalidParams("open needs a section id and a page id")
 	}
 	plugin := CallerFrom(ctx).IsPlugin() && !isAgentCall(ctx)

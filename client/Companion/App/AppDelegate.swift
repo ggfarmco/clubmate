@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
         let center = UNUserNotificationCenter.current()
         Task {
-            guard let ids = DeliveredNotice.resolved(userInfo, from: await center.delivered()), !ids.isEmpty else { return completionHandler(.noData) }
+            guard let ids = DeliveredNotice.resolved(userInfo, from: await UNUserNotificationCenter.delivered()), !ids.isEmpty else { return completionHandler(.noData) }
             center.removeDeliveredNotifications(withIdentifiers: ids)
             completionHandler(.newData)
         }

@@ -243,6 +243,10 @@ func (s *deviceStore) setApp(ctx context.Context, id string, app *phoneApp) erro
 	return nil
 }
 
+func (p *phoneApp) has(feature string) bool {
+	return p != nil && slices.Contains(p.Features, feature)
+}
+
 func sameApp(a, b *phoneApp) bool {
 	if a == nil || b == nil {
 		return a == b

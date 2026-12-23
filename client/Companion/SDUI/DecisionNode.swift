@@ -25,10 +25,16 @@ final class DecisionDesk {
     private(set) var asksFocus: Focus?
     private(set) var typingIn: String?
     var mark: String?
+    var sending: String?
+    let page: Bool
 
     @ObservationIgnored private var free: Set<String> = []
     @ObservationIgnored private var forms: [String: SDUIFormState] = [:]
     @ObservationIgnored private var count = 0
+
+    init(page: Bool = false) {
+        self.page = page
+    }
 
     var takes: Bool { gate.takes(key) }
 
@@ -84,15 +90,20 @@ struct DecisionNode: View {
 
     var body: some View {
         if let decision = Decision(node) {
-            DecisionPage(decision: decision, context: context)
-                .id(decision.key)
+            if decision.page {
+                DecisionOwnPage(node: node, decision: decision, context: context)
+                    .id(decision.key)
+            } else {
+                DecisionPage(decision: decision, context: context)
+                    .id(decision.key)
+            }
         } else {
             SDUIPlaceholder(type: node.type)
         }
     }
 }
 
-private struct DecisionPage: View {
+struct DecisionPage: View {
     let decision: Decision
     let context: SDUIContext
 
@@ -106,6 +117,7 @@ private struct DecisionPage: View {
     @Environment(\.sduiForm) private var form
     @Environment(\.sduiKeys) private var keys
     @Environment(\.askDocStep) private var askDocStep
+    @Environment(SDUISends.self) private var sends: SDUISends?
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     private static let columnWidth = 720.0
@@ -122,7 +134,8 @@ private struct DecisionPage: View {
         guard typing || decision.askDoc != nil else { return [] }
         return decision.freeKeys + (typing ? ["esc"] + decision.answerKeys.filter { KeyCombo($0)?.keyCode == Self.returnKey } : [])
     }
-    private var formShown: Bool { !pad && decision.cancel != nil }
+    private var formShown: Bool { !pad && !decision.page && decision.cancel != nil }
+    private var failed: String? { decision.page ? sends?.failed : nil }
     private var title: String { formShown ? decision.form?.title ?? decision.title : decision.title }
 
     private var unsent: String? {
@@ -162,9 +175,9 @@ private struct DecisionPage: View {
             ToolbarItem(placement: .topBarLeading) {
                 Button(cancel.label) { fire(cancel) }
             }
-        } else if pad, navigation?.canGoBack == false {
+        } else if pad, !decision.page, let navigation, navigation.detail(navigation.listTab).count <= 1 {
             ToolbarItem(placement: .topBarLeading) {
-                Button(decision.back, systemImage: "chevron.backward") { navigation?.pop() }
+                Button(decision.back, systemImage: "chevron.backward") { navigation.pop() }
                     .accessibilityIdentifier("decision.back")
             }
         }
@@ -229,7 +242,23 @@ private struct DecisionPage: View {
             DecisionFormView(form: step, context: context, stacked: true)
                 .allowsHitTesting(takes)
                 .opacity(takes ? 1 : Self.palePart)
+        } else if let left = decision.left {
+            Button { context.run { await $0.fire(left.node, .click) } } label: { DecisionRow(node: left.node, marked: false) }
+                .buttonStyle(.plain)
+                .background(Color.surface1, in: .rect(cornerRadius: 22))
+                .accessibilityIdentifier("decision.left")
+            VStack(alignment: .leading, spacing: 12) { asked }
+                .opacity(Self.palePart)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         } else {
+            asked
+        }
+    }
+
+    @ViewBuilder
+    private var asked: some View {
+        Group {
             place
             if let heading = decision.heading {
                 Text(heading)
@@ -279,9 +308,11 @@ private struct DecisionPage: View {
                         Image(systemName: icon)
                             .foregroundStyle(Color.tone(decision.tone) ?? Color.captionInk)
                     }
-                    Text(place)
-                        .foregroundStyle(Color.captionInk)
-                        .multilineTextAlignment(.leading)
+                    TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                        Text(decision.since.map { "\(place) · \(WorkspaceSummary.age($0, now: timeline.date))" } ?? place)
+                            .foregroundStyle(Color.captionInk)
+                            .multilineTextAlignment(.leading)
+                    }
                     Spacer(minLength: 8)
                     if decision.open != nil {
                         Image(systemName: "chevron.right")
@@ -291,7 +322,7 @@ private struct DecisionPage: View {
                 }
                 .font(.subheadline)
                 .frame(minHeight: 32)
-                .contentShape(.rect)
+                .contentShape(.rect.inset(by: decision.page ? -6 : 0))
             }
             .buttonStyle(.plain)
             .disabled(decision.open == nil)
@@ -324,9 +355,25 @@ private struct DecisionPage: View {
             .accessibilityIdentifier("decision.error")
     }
 
+    private var foot: some View {
+        VStack(spacing: 0) {
+            Divider()
+            DecisionFoot(decision: decision, buttons: buttons, failed: failed, context: context, pad: pad)
+                .allowsHitTesting(takes)
+                .opacity(takes ? 1 : Self.palePart)
+                .frame(maxWidth: Self.columnWidth)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+        }
+        .background(Color.ground)
+    }
+
     @ViewBuilder
     private var actions: some View {
-        if !formShown, !decision.actions.children.isEmpty, decision.form != nil || !buttons.isEmpty || decision.error != nil {
+        if decision.page {
+            foot
+        } else if !formShown, !decision.actions.children.isEmpty, decision.form != nil || !buttons.isEmpty || decision.error != nil {
             VStack(spacing: 0) {
                 if bodyHeight > viewHeight + 1, !decision.rests { Divider() }
                 column {

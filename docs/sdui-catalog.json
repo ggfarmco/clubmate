@@ -115,6 +115,7 @@
         "overflow",
         "pill",
         "rest",
+        "sending",
         "shortcut",
         "shownLabel",
         "showsWith",
@@ -299,10 +300,14 @@
         "icon",
         "key",
         "later",
+        "left",
+        "needsAny",
         "notice",
         "open",
+        "page",
         "place",
         "row",
+        "since",
         "title",
         "tone",
         "typing"
@@ -318,12 +323,7 @@
           "stack"
         ]
       },
-      "interactive": true,
-      "bind": {
-        "error": "string",
-        "title": "string",
-        "tone": "string"
-      }
+      "interactive": true
     },
     "diffLines": {
       "version": 1,
@@ -607,6 +607,7 @@
         "items",
         "marked",
         "more",
+        "phoneItems",
         "pickLocal",
         "query",
         "selected",

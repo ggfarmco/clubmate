@@ -56,6 +56,7 @@ struct NewSessionView: View {
                 )
                 .voiceDock()
             }
+            .holdsScreen(when: !draft.isEmpty || !attachments.isEmpty)
             .navigationTitle("New Session")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -1,6 +1,7 @@
 import Observation
 import SwiftUI
 
+import ClubmateProtocol
 import CompanionKit
 
 struct SidebarItem: Hashable {
@@ -66,11 +67,14 @@ final class AppNavigation {
     @ObservationIgnored var scanOnPair = false
     @ObservationIgnored private(set) var pairingSheetUp = false
     @ObservationIgnored private var pairedUnderSheet: String?
-    @ObservationIgnored private var pending: (computer: String, workspace: String?, tab: CompanionTab, destination: Destination?)?
+    @ObservationIgnored private var pending: (computer: String, workspace: String?, tab: CompanionTab, destination: Destination?, origin: Origin?)?
     @ObservationIgnored private let persists: Bool
     @ObservationIgnored private let defaults: UserDefaults
     var sectionItem: String?
     var decideRow: String?
+    var trail = WaitingTrail()
+    @ObservationIgnored var linked: ((String) -> Void)?
+    private(set) var holds: Set<UUID> = []
     private(set) var voiceDocks: [VoiceDockFrame] = []
     private(set) var searchRequests = 0
     var typing = false
@@ -167,7 +171,7 @@ final class AppNavigation {
 
     func liveTabs(_ model: CompanionModel) -> LiveTabs? {
         guard let key = workspaceKey, let connection = model.connection(key.computer) else { return nil }
-        return CompanionPlugins.liveTabs(connection, ui: connection.workspaceUI(key.workspace)).map { LiveTabs(workspace: key, tabs: $0) }
+        return CompanionPlugins.liveTabs(connection, ui: connection.workspaceUI(key.workspace), known: knownTabs.known(key)).map { LiveTabs(workspace: key, tabs: $0) }
     }
 
     func remember(_ live: LiveTabs) {
@@ -176,7 +180,7 @@ final class AppNavigation {
 
     func hidesTabBar(_ tab: CompanionTab) -> Bool {
         let path = path(tab)
-        return path.contains { $0.destination.isSession || $0.destination == .decide } || path.last.map { $0 == readingEntry } == true
+        return path.contains { $0.destination.isSession || $0.destination == .decide } || path.last.map { $0 == readingEntry || $0.destination.isGatePage } == true
     }
 
     func reading(_ active: Bool, _ entry: StackEntry) {
@@ -189,6 +193,28 @@ final class AppNavigation {
 
     func path(_ tab: CompanionTab) -> [StackEntry] {
         box(tab).entries
+    }
+
+    func besideList(_ tab: CompanionTab) -> Bool {
+        layout != .compact && room == .beside && columnState(tab) == .listDetail
+    }
+
+    func deck(_ tab: CompanionTab) -> Int? {
+        guard besideList(tab) else { return nil }
+        return path(tab).firstIndex { $0.destination == .inbox }.map { $0 + 1 }
+    }
+
+    func detail(_ tab: CompanionTab) -> [StackEntry] {
+        Array(path(tab).dropFirst(deck(tab) ?? 0))
+    }
+
+    func setDetail(_ entries: [StackEntry], tab: CompanionTab) {
+        setPath(path(tab).prefix(deck(tab) ?? 0) + entries, tab: tab)
+    }
+
+    func closeDeck(_ tab: CompanionTab) {
+        guard let start = deck(tab) else { return }
+        setPath(Array(path(tab).prefix(start - 1)), tab: tab)
     }
 
     func setPath(_ entries: [StackEntry], tab: CompanionTab) {
@@ -205,10 +231,10 @@ final class AppNavigation {
         stacks.push(destination, from: origin, in: workspace)
     }
 
-    func replaceTop(_ destination: Destination) {
+    func replaceTop(_ destination: Destination, in workspace: WorkspaceKey? = nil) {
         adoptListTab()
-        guard !path.isEmpty else { return push(destination) }
-        if path.last?.destination != destination { stacks.replaceTop(destination) }
+        guard !path.isEmpty else { return push(destination, in: workspace) }
+        if path.last?.destination != destination { stacks.replaceTop(destination, in: workspace) }
     }
 
     func reach(_ destination: Destination, from origin: Origin? = nil) {
@@ -247,6 +273,8 @@ final class AppNavigation {
         }
     }
 
+    var belowTitle: String { path.dropLast().last.map(title) ?? tab.title }
+
     var rootTitle: String {
         guard let key = workspaceKey, let connection = model?.connection(key.computer) else { return tab.title }
         return connection.workspaces.first { $0.id == key.workspace }?.name ?? tab.title
@@ -258,16 +286,17 @@ final class AppNavigation {
     }
 
     func openLink(_ path: String, anchor: String?, from origin: Origin) {
-        guard let key = workspaceKey, let connection = model?.connection(key.computer) else { return }
+        let shown = workspaceKey
+        guard let key = self.path.last?.workspace ?? shown, let connection = model?.connection(key.computer) else { return }
         let doc = Destination.doc(path: path, anchor: anchor)
-        guard connection.supports(WikiCommand.locate) else { return push(doc, from: origin) }
+        guard connection.supports(WikiCommand.locate) else { return push(doc, from: origin, in: key) }
         Task {
             let page = try? await connection.command(WikiCommand.locate, workspace: key.workspace, args: .object(["path": .string(anchor.map { path + "#" + $0 } ?? path)]), as: WikiLocation.self)
-            guard workspaceKey == key else { return }
+            guard workspaceKey == shown else { return }
             if let page, let id = page.id, let file = page.path {
-                push(.wikiPage(id: id, path: file, title: page.title ?? URL(filePath: file).deletingPathExtension().lastPathComponent), from: origin)
+                push(.wikiPage(id: id, path: file, title: page.title ?? URL(filePath: file).deletingPathExtension().lastPathComponent), from: origin, in: key)
             } else {
-                push(doc, from: origin)
+                push(doc, from: origin, in: key)
             }
         }
     }
@@ -282,31 +311,34 @@ final class AppNavigation {
         searchRequests += 1
     }
 
-    func notified(computer: String, workspace: String?, session: String?, active: Bool) {
+    func notified(computer: String, workspace: String?, session: String?, target: NotifyOpen? = nil, active: Bool) {
+        linked?("a notification")
         let workspace = workspace.flatMap { $0.isEmpty ? nil : $0 }
-        let destination = session.flatMap { SettingsEntry.matches($0) ? nil : Destination.session($0) } ?? .inbox
-        guard active, let current = workspaceKey, model?.connection(computer) != nil else {
-            jump(computer: computer, workspace: workspace, tab: .agents, to: destination)
+        let destination = target != nil || session != nil ? Destination.of(entry: session ?? "", target: target) : .inbox
+        guard active || target != nil, let current = workspaceKey, model?.connection(computer) != nil else {
+            jump(computer: computer, workspace: workspace, tab: .agents, to: destination, from: Origin(tab: .agents, title: CompanionTab.agents.title, kind: .notification))
             return
         }
         let key = workspace.map { WorkspaceKey(computer: computer, workspace: $0) } ?? (computer == current.computer ? current : nil)
         guard let key else {
-            jump(computer: computer, workspace: workspace, tab: .agents, to: destination)
+            jump(computer: computer, workspace: workspace, tab: .agents, to: destination, from: Origin(tab: .agents, title: CompanionTab.agents.title, kind: .notification))
             return
         }
         guard path.last?.destination != destination || path.last?.workspace ?? current != key else { return }
+        closeDeck(listTab)
         push(destination, from: origin(kind: .notification), in: key)
     }
 
-    func jump(computer: String, workspace: String? = nil, tab: CompanionTab = .agents, to destination: Destination? = nil) {
+    func jump(computer: String, workspace: String? = nil, tab: CompanionTab = .agents, to destination: Destination? = nil, from origin: Origin? = nil) {
+        linked?("a link")
         self.pending = nil
         guard let model, let connection = model.connection(computer), let target = workspace.flatMap({ id in connection.workspaces.first { $0.id == id } }) ?? self.workspace(for: connection) else {
-            pending = (computer, workspace, tab, destination)
+            pending = (computer, workspace, tab, destination, origin)
             return
         }
         if workspaces[computer] != target.id { workspaces[computer] = target.id }
         select(computer: computer, workspace: target.id)
-        reset(tab, destination)
+        reset(tab, destination, from: origin)
     }
 
     func selected(_ tab: CompanionTab) -> String? {
@@ -330,16 +362,22 @@ final class AppNavigation {
 
     func select(_ tag: String?, tab: CompanionTab) {
         guard let tag else { return popToRoot(tab) }
-        if tab == .agents, CardEntry.matches(tag) { return openFactoryPage(CardEntry.page(of: tag)) }
-        if tab == .agents, GateEntry.matches(tag) {
-            sectionItem = tag
-            return setPath([StackEntry(.section(id: GateEntry.section, item: nil))], tab: tab)
+        if tab == .agents {
+            switch Destination.of(entry: tag, target: workspaceKey.flatMap { model?.target(of: tag, in: $0) }) {
+            case .section(FactoryPluginInfo.id, let page?): return openFactoryPage(page)
+            case .section(GateEntry.section, let gate?):
+                sectionItem = gate
+                return setPath([StackEntry(.section(id: GateEntry.section, item: nil))], tab: tab)
+            case .inbox: return push(.inbox)
+            default: break
+            }
         }
         if tab == .agents, tag == TimesEntry.section { return setPath([StackEntry(TimesEntry.destination(session: nil))], tab: tab) }
         setPath([StackEntry(Self.destination(tag, tab: tab))], tab: tab)
     }
 
     func tapped(_ tab: CompanionTab) {
+        guard deck(tab) == nil else { return closeDeck(tab) }
         if !path(tab).isEmpty { popToRoot(tab) }
     }
 
@@ -373,13 +411,14 @@ final class AppNavigation {
             readingView = false
             listOver = false
         }
+        closeDeck(stacks.tab)
         stacks.tab = tab
     }
 
     static let decideTitle = "Needs you"
 
     var decidesIn: WorkspaceKey? {
-        CompanionTab.allCases.contains { path($0).contains { $0.destination == .decide } } ? workspaceKey : nil
+        CompanionTab.allCases.lazy.compactMap { [self] in path($0).last { $0.destination == .decide } }.first.flatMap { $0.workspace ?? workspaceKey }
     }
 
     func openDecide() {
@@ -390,6 +429,10 @@ final class AppNavigation {
 
     func openFactoryPage(_ page: String) {
         let id = FactoryPluginInfo.id
+        if let model, shows(.factory, model) {
+            switchTab(.factory)
+            return setPath([StackEntry(.section(id: id, item: page))], tab: .factory)
+        }
         switchTab(.more)
         setPath([StackEntry(.section(id: id, item: nil)), StackEntry(.section(id: id, item: page))], tab: .more)
     }
@@ -410,11 +453,30 @@ final class AppNavigation {
     }
 
     func pushFromInbox(_ destination: Destination, in key: WorkspaceKey) {
+        let origin = Origin(tab: nil, title: "Inbox", kind: .inbox)
+        if deck(listTab) != nil {
+            return setDetail([StackEntry(destination, origin: origin, workspace: key == workspaceKey ? nil : key)], tab: listTab)
+        }
         if stacks.workspace != key {
             switchWorkspace(computer: key.computer, workspace: key.workspace)
             if !isTop(.inbox) { push(.inbox) }
         }
-        push(destination, from: Origin(tab: nil, title: "Inbox", kind: .inbox))
+        push(destination, from: origin)
+    }
+
+    func openWaiting(_ item: NeedsYouItem) {
+        readingView = false
+        if besideList(listTab) {
+            openInbox()
+        } else if stacks.workspace == item.place, !isTop(.inbox) {
+            push(.inbox)
+        }
+        pushFromInbox(item.destination, in: item.place)
+    }
+
+    func hold(_ id: UUID, _ active: Bool) {
+        guard holds.contains(id) != active else { return }
+        if active { holds.insert(id) } else { holds.remove(id) }
     }
 
     func follow(_ destination: Destination, in key: WorkspaceKey) {
@@ -538,7 +600,7 @@ final class AppNavigation {
     }
 
     var canGoBack: Bool {
-        path.count > (layout == .compact ? 0 : 1)
+        path.count > (layout == .compact || deck(listTab) != nil ? 0 : 1)
     }
 
     func back() {
@@ -572,17 +634,18 @@ final class AppNavigation {
 
     private func select(computer: String, workspace: String) {
         if stacks.workspace != WorkspaceKey(computer: computer, workspace: workspace) {
+            closeDeck(stacks.tab)
             stacks.select(computer: computer, workspace: workspace)
             prune()
         }
         guard let pending, pending.computer == computer, pending.workspace == nil || pending.workspace == workspace else { return }
         self.pending = nil
-        reset(pending.tab, pending.destination)
+        reset(pending.tab, pending.destination, from: pending.origin)
     }
 
-    private func reset(_ tab: CompanionTab, _ destination: Destination?) {
+    private func reset(_ tab: CompanionTab, _ destination: Destination?, from origin: Origin? = nil) {
         switchTab(tab)
-        setPath(destination.map { [StackEntry($0)] } ?? [], tab: tab)
+        setPath(destination.map { [StackEntry($0, origin: origin)] } ?? [], tab: tab)
     }
 
     func land(_ session: String) {

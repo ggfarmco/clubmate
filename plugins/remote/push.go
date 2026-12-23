@@ -16,6 +16,7 @@ import (
 
 	"clubmate/pkg/apns"
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -49,6 +50,8 @@ const (
 	outcomeUnreachable  = "relay unreachable"
 	outcomeTokenDropped = ", token dropped"
 	summarySeparator    = " · "
+
+	featureOpensPages = "opensPages"
 
 	policyNeedsInput = "needs-input"
 	policyMuted      = "muted"
@@ -124,12 +127,15 @@ type notifyPayload struct {
 	Collapse  string `json:"collapse"`
 	Title     string `json:"title"`
 	Message   string `json:"message"`
+	Words     string `json:"macMessage,omitempty"`
 	Kind      string `json:"kind"`
 	Quiet     bool   `json:"quiet"`
 	Always    bool   `json:"always"`
 	ViaAgent  bool   `json:"agent,omitempty"`
 	Request   string `json:"request"`
 	TS        string `json:"ts"`
+
+	Open *contract.NotificationOpen `json:"open,omitempty"`
 }
 
 func (n notifyPayload) collapseID() string {
@@ -156,6 +162,8 @@ type alertBody struct {
 	Session   string   `json:"session,omitempty"`
 	Kind      string   `json:"kind"`
 	Request   string   `json:"request,omitempty"`
+
+	Open *contract.NotificationOpen `json:"open,omitempty"`
 }
 
 type alertAPS struct {
@@ -284,20 +292,31 @@ func (s *server) sendAlert(ctx context.Context, workspace string, n notifyPayloa
 	if n.Quiet || here {
 		aps.Sound, aps.Interruption = "", passiveLevel
 	}
-	body, err := json.Marshal(alertBody{
-		APS:       aps,
-		ID:        comp.ID + "|" + id,
-		Computer:  comp.ID,
-		Workspace: workspace,
-		Session:   n.Session,
-		Kind:      n.Kind,
-		Request:   n.Request,
-	})
+	alertOf := func(words string) (json.RawMessage, error) {
+		aps.Alert.Body = words
+		return json.Marshal(alertBody{
+			APS:       aps,
+			ID:        comp.ID + "|" + id,
+			Computer:  comp.ID,
+			Workspace: workspace,
+			Session:   n.Session,
+			Kind:      n.Kind,
+			Request:   n.Request,
+			Open:      n.Open,
+		})
+	}
+	body, err := alertOf(n.Message)
 	if err != nil {
 		return nil, err
 	}
+	var opens json.RawMessage
+	if n.Open != nil && n.Words != "" {
+		if opens, err = alertOf(n.Words); err != nil {
+			return nil, err
+		}
+	}
 	sendCtx, cancel := context.WithTimeout(ctx, cmp.Or(s.pushBudget, pushBudget))
-	devices := s.pushAll(sendCtx, relayPush{pushType: apns.TypeAlert, collapseID: truncate(n.collapseID(), apns.MaxCollapseID), notification: n.ID, payload: body, anyStream: anyStream})
+	devices := s.pushAll(sendCtx, relayPush{pushType: apns.TypeAlert, collapseID: truncate(n.collapseID(), apns.MaxCollapseID), notification: n.ID, payload: body, opens: opens, anyStream: anyStream})
 	cancel()
 	if i := slices.IndexFunc(devices, func(d devicePush) bool { return d.err != nil }); i >= 0 {
 		s.alertRelayDown(ctx, workspace, devices[i].err)
@@ -390,7 +409,11 @@ func (s *server) pushAll(ctx context.Context, p relayPush) []devicePush {
 			continue
 		}
 		s.pushed.add(d.ID, p.notification)
-		reply, err := s.sendPush(ctx, d, p)
+		sent := p
+		if p.opens != nil && d.App.has(featureOpensPages) {
+			sent.payload = p.opens
+		}
+		reply, err := s.sendPush(ctx, d, sent)
 		if err != nil || reply.Status != http.StatusOK {
 			s.pushed.forget(d.ID, p.notification)
 		}

@@ -322,6 +322,15 @@ public struct NeedsYouItem: Sendable, Equatable, Identifiable {
     public let session: AgentSession
     public var offline = false
     public var lander: String?
+    public var row: WaitingRow?
+
+    public var key: String { row?.key ?? session.id }
+
+    public var place: WorkspaceKey { WorkspaceKey(computer: computer, workspace: workspace.id) }
+
+    public var destination: Destination { .of(entry: session.id, target: row?.target) }
+
+    public var thing: WaitingThing { WaitingThing(place: place, id: session.id, target: row?.target) }
 
     public var id: String { Self.id(computer: computer, session: session.id) }
 
@@ -340,7 +349,7 @@ public struct NeedsYouItem: Sendable, Equatable, Identifiable {
         case .question:
             return session.askedQuestion ?? SessionState.askingYou.label
         default:
-            guard let text = session.pendingSummary?.text, !text.isEmpty else { return "Waiting for your permission" }
+            guard let text = session.pendingText, !text.isEmpty else { return "Waiting for your permission" }
             return session.answersOnMac ? text : text + "?"
         }
     }
@@ -355,11 +364,12 @@ public struct NeedsYouItem: Sendable, Equatable, Identifiable {
 
     public var wants: String {
         if let command { return "wants to run \(command)" }
+        if let row, row.target != nil, !row.words.isEmpty { return row.words }
         if session.glyph == .cap { return session.pendingSummary.map { "\($0.text) · continue or stop" } ?? "waiting for you" }
         if session.glyph == .question { return session.askedQuestion.map { "asks: \($0)" } ?? "asking you" }
         if let summary = session.pendingSummary, let lead = summary.lead, let subject = summary.subject { return lead.lowercased() + " " + subject }
-        guard let text = session.pendingSummary?.text, !text.isEmpty else { return "waiting for you" }
-        return "wants: \(text)"
+        guard let text = session.pendingText, !text.isEmpty else { return "waiting for you" }
+        return session.isCardEntry ? text : "wants: \(text)"
     }
 
     public var bannerDetail: String {
@@ -370,14 +380,42 @@ public struct NeedsYouItem: Sendable, Equatable, Identifiable {
         session.needsYouAt ?? session.updatedAt
     }
 
-    public static func collect(_ sources: [(computer: String, mac: MacTag?, workspace: Workspace, sessions: [AgentSession])], offline: Set<String> = []) -> [NeedsYouItem] {
+    public struct Source {
+        let computer: String
+        let mac: MacTag?
+        let workspace: Workspace
+        var sessions: [AgentSession] = []
+        var rows: [WaitingRow] = []
+
+        public init(computer: String, mac: MacTag?, workspace: Workspace, sessions: [AgentSession] = [], rows: [WaitingRow] = []) {
+            self.computer = computer
+            self.mac = mac
+            self.workspace = workspace
+            self.sessions = sessions
+            self.rows = rows
+        }
+    }
+
+    public static func collect(_ sources: [Source], offline: Set<String> = []) -> [NeedsYouItem] {
         var items: [NeedsYouItem] = []
         for source in sources {
-            for session in source.sessions where session.needsYou {
+            let away = offline.contains(source.computer)
+            items += source.rows.map { NeedsYouItem(computer: source.computer, mac: source.mac, workspace: source.workspace, session: $0.session, offline: away, row: $0) }
+            for session in own(source.sessions) {
                 let lander = session.rowUnder.flatMap { id in source.sessions.first { $0.id == id }?.displayTitle }
-                items.append(NeedsYouItem(computer: source.computer, mac: source.mac, workspace: source.workspace, session: session, offline: offline.contains(source.computer), lander: lander))
+                items.append(NeedsYouItem(computer: source.computer, mac: source.mac, workspace: source.workspace, session: session, offline: away, lander: lander))
             }
         }
-        return items.sorted { $0.at != $1.at ? $0.at < $1.at : $0.id < $1.id }
+        return items.sorted(by: older)
+    }
+
+    static func older(_ one: NeedsYouItem, _ other: NeedsYouItem) -> Bool {
+        one.at != other.at ? one.at < other.at : one.id < other.id
+    }
+
+    static func own(_ sessions: [AgentSession]) -> [AgentSession] {
+        let waiting = sessions.filter(\.needsYou)
+        let ids = Set(waiting.map(\.id))
+        return waiting.filter { $0.rowUnder.map(ids.contains) != true }
     }
 }

@@ -1,15 +1,16 @@
 import UIKit
 import UserNotifications
 
+import ClubmateProtocol
 import CompanionKit
 
 @MainActor
 final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
-    private var opened: ((_ computer: String, _ workspace: String, _ session: String?, _ active: Bool) -> Void)?
+    private var opened: ((_ computer: String, _ workspace: String, _ session: String?, _ target: NotifyOpen?, _ active: Bool) -> Void)?
     private var background: UIBackgroundTaskIdentifier = .invalid
     private weak var model: CompanionModel?
-    private var pending: (computer: String, workspace: String, session: String?)?
+    private var pending: (computer: String, workspace: String, session: String?, target: NotifyOpen?)?
     var leaving: (() -> Void)?
     var keepsConnection: (() -> Bool)?
 
@@ -23,12 +24,12 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     func attach(model: CompanionModel, navigation: AppNavigation) {
         self.model = model
-        opened = { [weak navigation] computer, workspace, session, active in
-            navigation?.notified(computer: computer, workspace: workspace, session: session, active: active)
+        opened = { [weak navigation] computer, workspace, session, target, active in
+            navigation?.notified(computer: computer, workspace: workspace, session: session, target: target, active: active)
         }
         if let pending {
             self.pending = nil
-            opened?(pending.computer, pending.workspace, pending.session, false)
+            opened?(pending.computer, pending.workspace, pending.session, pending.target, false)
         }
         model.posted = { [weak self, weak model] item in
             guard let self, let model, UIApplication.shared.applicationState != .active else { return }
@@ -38,12 +39,8 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
             guard let alert = LocalAlert(item, computerName: name, workspaceName: workspace, now: .now) else { return }
             post(alert)
         }
-        model.withdrawn = { [weak self] ids in
-            self?.center.removePendingNotificationRequests(withIdentifiers: ids)
-            Task { [weak self] in
-                guard let self else { return }
-                center.removeDeliveredNotifications(withIdentifiers: DeliveredNotice.withdrawn(Set(ids), from: await center.delivered()))
-            }
+        model.withdrawn = { ids in
+            Task.detached { await UNUserNotificationCenter.withdraw(ids) }
         }
         if !model.computers.isEmpty { requestAuthorization() }
     }
@@ -104,22 +101,23 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
         let computer = info["computer"] as? String
         let workspace = info["workspace"] as? String ?? ""
         let session = info["session"] as? String
+        let target = NotifyOpen(userInfo: info)
         nonisolated(unsafe) let done = completionHandler
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                if let computer { self.open(computer, workspace, session, active: UIApplication.shared.applicationState == .active) }
+                if let computer { self.open(computer, workspace, session, target, active: UIApplication.shared.applicationState == .active) }
             }
             done()
         }
     }
 
-    func open(_ computer: String, _ workspace: String, _ session: String?, active: Bool) {
+    func open(_ computer: String, _ workspace: String, _ session: String?, _ target: NotifyOpen? = nil, active: Bool) {
         leaving?()
         guard let opened else {
-            pending = (computer, workspace, session)
+            pending = (computer, workspace, session, target)
             return
         }
-        opened(computer, workspace, session, active)
+        opened(computer, workspace, session, target, active)
     }
 
     private func post(_ alert: LocalAlert) {
@@ -136,7 +134,12 @@ final class LocalNotifier: NSObject, UNUserNotificationCenterDelegate {
 }
 
 extension UNUserNotificationCenter {
-    @MainActor func delivered() async -> [DeliveredNotice] {
-        await deliveredNotifications().map { DeliveredNotice(identifier: $0.request.identifier, userInfo: $0.request.content.userInfo) }
+    nonisolated static func delivered() async -> [DeliveredNotice] {
+        await current().deliveredNotifications().map { DeliveredNotice(identifier: $0.request.identifier, userInfo: $0.request.content.userInfo) }
+    }
+
+    nonisolated static func withdraw(_ ids: [String]) async {
+        current().removePendingNotificationRequests(withIdentifiers: ids)
+        current().removeDeliveredNotifications(withIdentifiers: DeliveredNotice.withdrawn(Set(ids), from: await delivered()))
     }
 }

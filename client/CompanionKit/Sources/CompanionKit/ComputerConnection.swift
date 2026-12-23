@@ -15,10 +15,16 @@ public protocol CommandRunner: AnyObject {
     @MainActor var macName: String { get }
     @MainActor func report(text: String, mac: Bool, files: [(name: String, data: Data)], requestId: String) async throws -> String
     @MainActor func supports(_ command: String) -> Bool
+    @MainActor func holds(session: String, workspace: String) -> Bool
+    @MainActor func answered(session: String, request: String?, workspace: String)
 }
 
 extension CommandRunner {
     @MainActor public func supports(_ command: String) -> Bool { true }
+
+    @MainActor public func holds(session: String, workspace: String) -> Bool { false }
+
+    @MainActor public func answered(session: String, request: String?, workspace: String) {}
 
     @MainActor public func command(_ id: String, workspace: String?, args: JSONValue?, requestId: String?) async throws -> JSONValue {
         try await command(id, workspace: workspace, args: args)
@@ -83,6 +89,8 @@ public final class ComputerConnection: CommandRunner {
     public private(set) var voiceEnabled: Bool?
     public private(set) var awake: AwakeState?
     public private(set) var usage: ClaudeUsage?
+    public private(set) var answers = WaitingAnswers()
+    public private(set) var listedAt: ContinuousClock.Instant?
     public private(set) var log = ConnectionLog()
     public private(set) var events = EventLog()
     public private(set) var activePath: NetworkPath?
@@ -118,8 +126,13 @@ public final class ComputerConnection: CommandRunner {
     @ObservationIgnored public let device: DeviceIdentity?
     @ObservationIgnored public let appVersion: String
     @ObservationIgnored public let instance = UUID()
+    @ObservationIgnored public var hold: AnswerHold?
+    @ObservationIgnored private var acted: Set<String> = []
     @ObservationIgnored private var loggedState: String?
     @ObservationIgnored private var awakeSeq = 0
+    @ObservationIgnored private var voiceSeq = 0
+    @ObservationIgnored private var usageSeq = 0
+    @ObservationIgnored private var settingsTask: Task<Void, Never>?
 
     public init(computer: Computer, token: String?, transport: any HTTPTransport, policy: HostPolicy = .tailnet, relayTicket: String? = nil, lastEventID: Int? = nil, cache: ListCache = ListCache(dir: nil), device: DeviceIdentity? = nil, appVersion: String = ProblemReport.appVersion, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }, now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }, bannerGrace: Duration = ComputerConnection.bannerGrace) {
         self.computer = computer
@@ -282,6 +295,7 @@ public final class ComputerConnection: CommandRunner {
         abandon("the app stopped it")
         task?.cancel()
         task = nil
+        endRun()
         refreshTask?.cancel()
         refreshTask = nil
         refreshQueued = false
@@ -335,6 +349,7 @@ public final class ComputerConnection: CommandRunner {
         abandon("the app restarted it")
         task?.cancel()
         task = nil
+        endRun()
         start()
     }
 
@@ -343,8 +358,15 @@ public final class ComputerConnection: CommandRunner {
         abandon(why)
         task?.cancel()
         task = nil
+        endRun()
         endProbe()
         start(background: background)
+    }
+
+    private func endRun() {
+        settingsTask?.cancel()
+        settingsTask = nil
+        listedAt = nil
     }
 
     private func leavePath() {
@@ -413,9 +435,53 @@ public final class ComputerConnection: CommandRunner {
     }
 
     public func refreshWorkspaces() async {
-        guard let list = try? await client.workspaces(), !Task.isCancelled, list != workspaces else { return }
+        let started = now()
+        guard let list = try? await client.workspaces(), !Task.isCancelled else { return }
+        show(list, from: started)
+    }
+
+    private func show(_ list: [Workspace], from started: ContinuousClock.Instant) {
+        listedAt = started
+        answers.listed(from: started)
+        guard list != workspaces else { return }
         workspaces = list
         save()
+    }
+
+    public var listsWaiting: Bool {
+        hello?.topics.contains(Topic.factoryBoardChanged) ?? false
+    }
+
+    public func waiting(_ workspace: Workspace) -> [WaitingRow] {
+        (workspace.activity?.waiting ?? []).filter { answers[$0.key] == nil }
+    }
+
+    public func answered(_ key: String, word: String = WaitingAnswer.here) {
+        answers.add(key, word: word, at: now())
+        refreshWorkspacesSoon()
+    }
+
+    public func answered(session: String, request: String?, workspace: String) {
+        let rows = workspaces.first { $0.id == workspace }?.activity?.waiting ?? []
+        guard let row = rows.first(where: { $0.session.id == session }) else { return }
+        guard let request else {
+            if row.key.hasPrefix(session + "/ask/") || row.key.hasPrefix("run/" + session + "/") { answered(row.key) }
+            return
+        }
+        if row.key == session + "/" + request { answered(row.key) }
+    }
+
+    public func holds(session: String, workspace: String) -> Bool {
+        hold?.holds(session: session, in: WorkspaceKey(computer: computer.id, workspace: workspace)) ?? false
+    }
+
+    public func acted(on page: String) {
+        acted.insert(page)
+    }
+
+    public func word(for row: WaitingRow) -> String {
+        if let answer = answers[row.key] { return answer.word }
+        return acted.contains(row.key) || row.target.map { acted.contains($0.page) } == true ? WaitingAnswer.here : WaitingAnswer.elsewhere
     }
 
     public func refreshWorkspacesSoon() {
@@ -655,15 +721,14 @@ public final class ComputerConnection: CommandRunner {
                 remember(answeredPath)
                 step = .workspaces
                 advance(to: step)
+                let asked = now()
                 let list = try await client.workspaces(trace: trace)
                 if Task.isCancelled { return }
                 self.hello = hello
-                workspaces = list
+                show(list, from: asked)
                 save()
                 identify(hello.computer)
-                await loadVoiceSettings()
-                await loadUsage()
-                if Task.isCancelled { return }
+                let fromStart = lastEventID == nil
                 step = .events
                 advance(to: step)
                 for try await item in try await client.events(after: lastEventID, trace: trace) {
@@ -678,8 +743,8 @@ public final class ComputerConnection: CommandRunner {
                         connectedAt = now()
                         record(.events, started: started, trace: trace, path: path)
                         emit(.online)
-                        await loadAwake()
-                        if Task.isCancelled { return }
+                        loadSettings()
+                        if fromStart { refreshWorkspacesSoon() }
                     case .ping:
                         break
                     case .event(let event):
@@ -695,21 +760,20 @@ public final class ComputerConnection: CommandRunner {
                             self.hello = fresh
                             save()
                             identify(fresh.computer)
-                            await loadVoiceSettings()
-                            await loadAwake()
-                            await loadUsage()
-                            if Task.isCancelled { return }
+                            loadSettings()
                         }
-                        if event.topic == Topic.agentsChanged {
+                        if [Topic.agentsChanged, Topic.pluginChanged, Topic.factoryBoardChanged].contains(event.topic) {
                             refreshWorkspacesSoon()
                         }
                         if event.topic == Self.voiceSettingsTopic {
+                            voiceSeq += 1
                             voiceEnabled = event.payload["enabled"]?.boolValue
                         }
                         if event.topic == Self.awakeTopic, supports(Self.awakeState), let state = try? event.payload.decode(AwakeState.self) {
                             show(awake: state)
                         }
                         if event.topic == Self.usageTopic, supports(Self.usageCommand), let state = try? event.payload.decode(ClaudeUsage.self) {
+                            usageSeq += 1
                             usage = state
                         }
                         if event.topic == Self.identityTopic, let info = try? event.payload["computer"]?.decode(ComputerInfo.self) {
@@ -726,9 +790,11 @@ public final class ComputerConnection: CommandRunner {
                     case .reset(let seq):
                         note(.stream, "reset seq=\(seq)")
                         lastEventID = seq
+                        refreshWorkspacesSoon()
                     }
                 }
                 if Task.isCancelled { return }
+                endRun()
                 record(step, started: started, trace: trace, path: path, error: connectedAt == nil ? "stream closed before it said connected" : "stream closed by the Mac", lived: connectedAt)
                 streamID = nil
                 leavePath()
@@ -740,6 +806,7 @@ public final class ComputerConnection: CommandRunner {
                 return
             } catch {
                 if Task.isCancelled { return }
+                endRun()
                 record(step, started: started, trace: trace, path: path ?? pending?.path, error: ConnectionAttempt.describe(error), lived: connectedAt)
                 streamID = nil
                 leavePath()
@@ -762,12 +829,22 @@ public final class ComputerConnection: CommandRunner {
         if let model = info.model { computer.model = model }
     }
 
+    private func loadSettings() {
+        settingsTask?.cancel()
+        settingsTask = Task { [weak self] in
+            await self?.loadVoiceSettings()
+            await self?.loadUsage()
+            await self?.loadAwake()
+        }
+    }
+
     private func loadVoiceSettings() async {
         guard supports(Self.voiceSettings) else {
             voiceEnabled = nil
             return
         }
-        guard let settings = try? await client.command(Self.voiceSettings, workspace: nil), !Task.isCancelled else { return }
+        let seq = voiceSeq
+        guard let settings = try? await client.command(Self.voiceSettings, workspace: nil), !Task.isCancelled, seq == voiceSeq else { return }
         voiceEnabled = settings["enabled"]?.boolValue
     }
 
@@ -793,7 +870,8 @@ public final class ComputerConnection: CommandRunner {
             usage = nil
             return
         }
-        guard let state = try? await client.command(Self.usageCommand, workspace: nil, as: ClaudeUsage.self), !Task.isCancelled else { return }
+        let seq = usageSeq
+        guard let state = try? await client.command(Self.usageCommand, workspace: nil, as: ClaudeUsage.self), !Task.isCancelled, seq == usageSeq else { return }
         usage = state
     }
 
@@ -824,9 +902,11 @@ public final class ComputerConnection: CommandRunner {
         awake = nil
         usage = nil
         workspaces = []
+        answers.clear()
         pending = nil
         task?.cancel()
         task = nil
+        endRun()
         refreshTask?.cancel()
         refreshTask = nil
         refreshQueued = false

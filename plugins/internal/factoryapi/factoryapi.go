@@ -13,6 +13,10 @@ type ReviewComment struct {
 	Text string `json:"text"`
 }
 
+type Presence struct {
+	Boards int `json:"boards"`
+}
+
 type MayHandoffArgs struct {
 	Card    string `json:"card"`
 	Session string `json:"session"`

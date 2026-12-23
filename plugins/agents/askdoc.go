@@ -692,11 +692,11 @@ func (a *app) askAsides(session, request string) []askAside {
 	return out
 }
 
-func (s *session) askDocSummary() *pendingSummary {
-	if d := s.askRejected(); d != nil {
-		return &pendingSummary{Kind: pendingAskDoc, Text: askWriteWhy, Lead: askWhyLead, Subject: askWriteWhy, At: d.ClosedAt, OnMac: true}
+func askDocSummary(rejected *askDocState, waiting []*askDocState) *pendingSummary {
+	if rejected != nil {
+		return &pendingSummary{Kind: pendingAskDoc, Text: askWriteWhy, Lead: askWhyLead, Subject: askWriteWhy, At: rejected.ClosedAt, OnMac: true}
 	}
-	waiting := slices.DeleteFunc(s.askWaiting(), func(d *askDocState) bool { return d.ChangeOf != "" })
+	waiting = slices.DeleteFunc(waiting, func(d *askDocState) bool { return d.ChangeOf != "" })
 	if len(waiting) == 0 {
 		return nil
 	}

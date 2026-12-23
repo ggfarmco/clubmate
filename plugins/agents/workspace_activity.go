@@ -8,11 +8,16 @@ import (
 )
 
 type workspaceActivity struct {
-	NeedsYou     int        `json:"needsYou,omitempty"`
-	Running      int        `json:"running,omitempty"`
-	Failed       int        `json:"failed,omitempty"`
-	LastActiveAt time.Time  `json:"lastActiveAt,omitzero"`
-	Away         *awayEntry `json:"away,omitempty"`
+	NeedsYou     int          `json:"needsYou,omitempty"`
+	Running      int          `json:"running,omitempty"`
+	Failed       int          `json:"failed,omitempty"`
+	LastActiveAt time.Time    `json:"lastActiveAt,omitzero"`
+	Away         *awayEntry   `json:"away,omitempty"`
+	Waiting      []waitingRow `json:"waiting,omitempty"`
+}
+
+func (w workspaceActivity) empty() bool {
+	return w.NeedsYou == 0 && w.Running == 0 && w.Failed == 0 && w.LastActiveAt.IsZero() && w.Away == nil
 }
 
 func (a *app) activityCommand(context.Context, pluginsdk.CommandRun) (any, error) {
@@ -33,11 +38,19 @@ func (a *app) workspaceActivities() map[string]workspaceActivity {
 			byWS[id] = nil
 		}
 	}
+	live := func(rec record) liveWaits {
+		if s := a.session(rec.ID); s != nil {
+			return s.liveWaits(rec.askDocWaits())
+		}
+		return liveWaits{}
+	}
 	out := map[string]workspaceActivity{}
 	for id, recs := range byWS {
-		act := activityOf(a.activityInfos(id, recs))
+		infos := a.activityInfos(id, recs)
+		act := activityOf(infos)
 		act.Away = entries[id]
-		if act != (workspaceActivity{}) {
+		if !act.empty() {
+			act.Waiting = waitingRows(infos, live)
 			out[id] = act
 		}
 	}
@@ -50,11 +63,7 @@ func (a *app) activityInfos(workspaceID string, recs []record) []sessionInfo {
 	for i := range recs {
 		out = append(out, baseInfo(&recs[i], nest))
 	}
-	out = append(out, a.runRows(workspaceID, recs, nil)...)
-	for _, n := range trustNeedsOf(recs) {
-		out = append(out, trustInfo(workspaceID, n))
-	}
-	out = append(out, a.cardRows(workspaceID)...)
+	out = append(out, a.needRows(workspaceID, recs)...)
 	underCards(out)
 	setGroups(out)
 	return out

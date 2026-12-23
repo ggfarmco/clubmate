@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -127,6 +128,8 @@ type notifyPost struct {
 	Request     string `json:"request,omitempty"`
 	Source      string `json:"source,omitempty"`
 	MacMessage  string `json:"macMessage,omitempty"`
+
+	Open *contract.NotificationOpen `json:"open,omitempty"`
 }
 
 type change struct {

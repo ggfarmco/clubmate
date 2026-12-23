@@ -91,7 +91,7 @@ struct AppCommands: Commands {
 }
 
 extension CompanionTab {
-    static let keyed: [CompanionTab] = [.agents, .backlog, .wiki, .more]
+    static let keyed: [CompanionTab] = [.agents, .factory, .backlog, .wiki, .more]
 }
 
 extension AppNavigation {
@@ -103,22 +103,23 @@ extension AppNavigation {
         switch tab {
         case .agents: "New Session"
         case .backlog: "New Task"
+        case .factory: "New Card or Idea"
         default: "New"
         }
     }
 
     func canCreate(_ model: CompanionModel) -> Bool {
-        guard tab == .agents || tab == .backlog, let computer, let connection = model.connection(computer) else { return false }
+        guard [.agents, .factory, .backlog].contains(tab), let computer, let connection = model.connection(computer) else { return false }
         return connection.canWrite && workspace(for: connection) != nil
     }
 
     func create(_ model: CompanionModel) {
         guard canCreate(model), let computer, let connection = model.connection(computer) else { return }
         let context = PluginContext(model: model, connection: connection, navigation: self)
-        if tab == .agents {
-            AgentsPlugin.openNew(context)
-        } else {
-            BacklogPlugin.openNew(context)
+        switch tab {
+        case .agents: AgentsPlugin.openNew(context)
+        case .factory: openFactoryPage(FactoryPlugin.newCard)
+        default: BacklogPlugin.openNew(context)
         }
     }
 
@@ -127,15 +128,16 @@ extension AppNavigation {
         return model.agents(computer: computer, workspace: workspace.id, settled: false)
     }
 
-    func canDecide(_ model: CompanionModel) -> Bool {
-        guard let key = workspaceKey, let connection = model.connection(key.computer), connection.supportsUI else { return false }
+    func canDecide(_ model: CompanionModel, in place: WorkspaceKey? = nil) -> Bool {
+        guard let key = place ?? workspaceKey, let connection = model.connection(key.computer), connection.supportsUI else { return false }
         return connection.workspaceUI(key.workspace).offersDecide
     }
 
     func stepOut() {
         let panes = menu.live.keys?.panes
         guard canEscape else {
-            if menu.panes.listFocused { panes?.escape() }
+            if menu.panes.listFocused, let panes { return panes.escape() }
+            if escapesDeck { closeDeck(listTab) }
             return
         }
         let fromList = menu.panes.listFocused && !readingView
@@ -145,7 +147,9 @@ extension AppNavigation {
 
     func openInbox() {
         readingView = false
-        if !isTop(.inbox) { push(.inbox) }
+        if deck(listTab) == nil, !isTop(.inbox) { push(.inbox) }
     }
+
+    var escapesDeck: Bool { deck(listTab) != nil && isTop(.inbox) }
 }
 

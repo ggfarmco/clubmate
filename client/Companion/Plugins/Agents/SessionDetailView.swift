@@ -102,6 +102,7 @@ struct SessionDetailView: View {
         let transcript = store.transcripts[sessionID]
         let blocked = context.connection.blocked
         DeferredView { screen }
+        .holdsScreen(when: !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || store.hasDraft(sessionID))
         .sheet(item: asideSheet, onDismiss: asideSheetDismissed) { item in
             NavigationStack {
                 SessionDetailView(context: context, store: store, sessionID: item.id, role: .asideSheet)

@@ -1,0 +1,117 @@
+{
+  "prj_00000000000000f1": {
+    "needsYou": 5,
+    "lastActiveAt": "2026-10-30T09:41:00Z",
+    "waiting": [
+      {
+        "id": "fc_00000000000000c1",
+        "kind": "card",
+        "title": "#12 Add a login",
+        "status": "waiting",
+        "label": "Product",
+        "home": "factory",
+        "card": {
+          "board": "",
+          "boardTitle": "Product",
+          "id": "fc_00000000000000c1",
+          "title": "#12 Add a login"
+        },
+        "pendingSummary": {
+          "kind": "question",
+          "text": "Answer on the Mac · Waits for your approval",
+          "at": "2026-10-30T09:41:00Z"
+        },
+        "needsYou": true,
+        "needsYouSince": "2026-10-30T09:41:00Z",
+        "target": {
+          "section": "factory",
+          "page": "gate:fb_00000000000000c4:merge?card=fc_00000000000000c1"
+        },
+        "needsKey": "card/fr_00000000000000c3",
+        "needWords": "Merge into main?",
+        "needTitleFirst": true,
+        "needDeadline": {
+          "at": "2026-10-30T09:41:00Z",
+          "by": "Fable"
+        }
+      },
+      {
+        "id": "fc_00000000000000d2",
+        "kind": "card",
+        "title": "Petr wants to join",
+        "status": "waiting",
+        "label": "Product",
+        "home": "factory",
+        "card": {
+          "board": "",
+          "boardTitle": "Product",
+          "id": "fc_00000000000000d2",
+          "title": "Petr wants to join"
+        },
+        "pendingSummary": {
+          "kind": "question",
+          "text": "Watches. Ask for the code and let them in",
+          "at": "2026-10-30T09:41:00Z"
+        },
+        "needsYou": true,
+        "needsYouSince": "2026-10-30T09:41:00Z",
+        "target": {
+          "section": "factory",
+          "page": "team:fb_00000000000000c4?join=fc_00000000000000d2"
+        },
+        "needsKey": "entry/factory/fc_00000000000000d2",
+        "needWords": "Let Petr in?"
+      },
+      {
+        "id": "sec_00000000000000c2",
+        "kind": "card",
+        "title": "Nightly release could not use GH_TOKEN",
+        "status": "waiting",
+        "label": "Secrets",
+        "home": "secrets",
+        "settings": "secrets",
+        "pendingSummary": {
+          "kind": "question",
+          "text": "Answer on the Mac · It needs a grant for this job",
+          "at": "2026-10-30T09:41:00Z"
+        },
+        "needsYou": true,
+        "needsYouSince": "2026-10-30T09:41:00Z",
+        "needsKey": "entry/secrets/sec_00000000000000c2",
+        "needWords": "It needs a grant for this job"
+      },
+      {
+        "id": "agt_0000000000000001",
+        "title": "Refactor the cart total into its own function",
+        "status": "waiting",
+        "pending": [
+          "permission-3"
+        ],
+        "pendingSummary": {
+          "kind": "permission",
+          "text": "go test ./...",
+          "tool": "execute",
+          "at": "2026-10-30T09:41:00Z"
+        },
+        "needsYou": true,
+        "needsYouSince": "2026-10-30T09:41:00Z",
+        "needsKey": "agt_0000000000000001/permission-3",
+        "needWords": "Run go test ./...?"
+      },
+      {
+        "id": "agt_0000000000000002",
+        "title": "Explain the checkout flow",
+        "status": "done",
+        "pendingSummary": {
+          "kind": "question",
+          "text": "Should I add retries to the charge step?",
+          "at": "2026-10-30T09:41:00Z"
+        },
+        "needsYou": true,
+        "needsYouSince": "2026-10-30T09:41:00Z",
+        "needsKey": "agt_0000000000000002/ask/1-agent-1",
+        "needWords": "Should I add retries to the charge step?"
+      }
+    ]
+  }
+}

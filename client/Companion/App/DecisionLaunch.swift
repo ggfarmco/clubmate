@@ -1,0 +1,298 @@
+import Observation
+import SwiftUI
+import UIKit
+import UIKit.UIGestureRecognizerSubclass
+
+import ClubmateProtocol
+import CompanionKit
+
+@MainActor
+@Observable
+final class DecisionLaunch: LaunchStage {
+    private struct Spot: Equatable {
+        let workspace: WorkspaceKey?
+        let tab: CompanionTab
+        let path: [StackEntry]
+    }
+
+    private struct Look: Sendable {
+        let waiting: [NeedsYouItem]
+        let path: [StackEntry]
+        let place: WorkspaceKey?
+        let answered: Bool
+    }
+
+    @ObservationIgnored private let model: CompanionModel
+    @ObservationIgnored private let navigation: AppNavigation
+    @ObservationIgnored private let busy: @MainActor () -> String?
+    @ObservationIgnored private var watch: LaunchWatch?
+    @ObservationIgnored private var start: Spot?
+    @ObservationIgnored private var looking: Task<Void, Never>?
+    @ObservationIgnored private var following: Task<Void, Never>?
+    @ObservationIgnored private var tracked: [String: NeedsYouItem] = [:]
+    @ObservationIgnored weak var window: UIWindow?
+    private var page: (any LaunchLoad)?
+    private var decided: NeedsYouItem?
+    @ObservationIgnored private var top: (entry: StackEntry, since: Date)?
+
+    init(model: CompanionModel, navigation: AppNavigation, busy: @escaping @MainActor () -> String?) {
+        self.model = model
+        self.navigation = navigation
+        self.busy = busy
+        guard Self.enabled else { return }
+        watch = LaunchWatch(stage: self, defaults: Self.stores ? .standard : nil)
+        navigation.linked = { [weak self] in self?.watch?.opened($0) }
+    }
+
+    private static var enabled: Bool {
+        #if DEBUG
+        let defaults = UserDefaults.standard
+        return defaults.string(forKey: "fixtures") == nil && defaults.string(forKey: "open") == nil || defaults.bool(forKey: "launchDecides")
+        #else
+        true
+        #endif
+    }
+
+    private static var stores: Bool {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "fixtures") == nil || UserDefaults.standard.bool(forKey: "restoreStacks")
+        #else
+        true
+        #endif
+    }
+
+    private var spot: Spot {
+        Spot(workspace: navigation.workspaceKey, tab: navigation.tab, path: navigation.path)
+    }
+
+    func entered() {
+        guard let watch else { return }
+        follow()
+        start = spot
+        watch.entered()
+        guard watch.runs else { return }
+        looking?.cancel()
+        looking = Task { [weak self] in
+            let changes = Observations { [weak self] in self?.look }
+            for await look in changes {
+                guard look != nil, let watch = self?.watch, watch.runs, !Task.isCancelled else { return }
+                watch.update()
+            }
+        }
+    }
+
+    func left() {
+        watch?.left()
+    }
+
+    func opened(_ why: String) {
+        watch?.opened(why)
+    }
+
+    func touched() {
+        watch?.stop("you touched the screen")
+    }
+
+    private var look: [Bool]? {
+        [waiting(since: nil)?.isEmpty == true, page?.ready == true, stays != nil]
+    }
+
+    func waiting(since start: ContinuousClock.Instant?) -> [NeedsYouItem]? {
+        let listed = Set(model.computers.compactMap { model.connection($0.id) }.filter { connection in
+            connection.listsWaiting && connection.listedAt.map { at in start.map { at >= $0 } ?? true } == true
+        }.map(\.computer.id))
+        return listed.isEmpty ? nil : model.needsYou().filter { listed.contains($0.computer) }
+    }
+
+    var stays: String? {
+        if let why = busy() { return why }
+        if !navigation.holds.isEmpty { return "unsent text" }
+        if window?.rootViewController?.presentedViewController != nil { return "a sheet is open" }
+        if navigation.path.last?.destination == .decide { return "the decisions are on screen" }
+        if let start, start.workspace != nil, start != spot { return "you moved" }
+        return nil
+    }
+
+    var front: String? {
+        guard let top = navigation.path.last, let place = top.workspace ?? navigation.workspaceKey else { return nil }
+        return model.needsYou().first { $0.place == place && $0.destination == top.destination }?.id
+    }
+
+    var beside: Bool { navigation.besideList(navigation.listTab) }
+
+    func refresh() {
+        for connection in model.computers.compactMap({ model.connection($0.id) }) where connection.listedAt != nil {
+            Task { await connection.refreshWorkspaces() }
+        }
+    }
+
+    func load(_ item: NeedsYouItem) -> (any LaunchLoad)? {
+        page = nil
+        switch item.destination {
+        case .section(let section, let id?):
+            guard !shows(section, in: item.place), let connection = model.connection(item.computer) else { return nil }
+            page = PageLoad(NotifyOpen(section: section, page: id), ui: connection.workspaceUI(item.workspace.id))
+        case .session, .run:
+            page = model.agents(computer: item.computer, workspace: item.workspace.id).map { EntryLoad(item.destination, store: $0) }
+        default:
+            break
+        }
+        return page
+    }
+
+    private func shows(_ section: String, in place: WorkspaceKey) -> Bool {
+        navigation.path.contains { entry in
+            guard case .section(section, _) = entry.destination else { return false }
+            return entry.workspace ?? navigation.workspaceKey == place
+        }
+    }
+
+    func open(_ item: NeedsYouItem) {
+        page = nil
+        fade()
+        model.hold.begin(item.thing)
+        withTransaction(\.disablesAnimations, true) { navigation.openWaiting(item) }
+        model.read(item)
+    }
+
+    func openInbox() {
+        page = nil
+        guard !navigation.isTop(.inbox), navigation.computer != nil else { return }
+        fade()
+        withTransaction(\.disablesAnimations, true) { navigation.openInbox() }
+    }
+
+    func note(_ line: String, for item: NeedsYouItem?) {
+        let computer = item?.computer ?? navigation.computer ?? model.computers.first?.id
+        computer.flatMap { model.connection($0) }?.note(.state, line)
+    }
+
+    private func fade() {
+        guard let window, let picture = window.snapshotView(afterScreenUpdates: false) else { return }
+        picture.isUserInteractionEnabled = false
+        window.addSubview(picture)
+        UIView.animate(withDuration: AnswerHold.fade / .seconds(1), delay: 0, options: .curveEaseOut) { picture.alpha = 0 } completion: { _ in picture.removeFromSuperview() }
+    }
+
+    private func follow() {
+        guard following == nil else { return }
+        following = Task { [weak self] in
+            let changes = Observations { [weak self] in self?.lookAround }
+            for await look in changes {
+                guard let look else { return }
+                self?.moved(look)
+            }
+        }
+    }
+
+    private var lookAround: Look {
+        let answered = decided.map { item in model.connection(item.computer)?.answers[item.key] != nil } ?? false
+        return Look(waiting: model.needsYou(), path: navigation.path, place: navigation.workspaceKey, answered: answered)
+    }
+
+    private func moved(_ look: Look) {
+        if look.answered, let item = decided {
+            decided = nil
+            tracked[item.key] = nil
+            if look.path.last?.destination == item.destination { return next(after: item) }
+        }
+        let shown = look.path.compactMap { entry in
+            look.waiting.first { $0.destination == entry.destination && $0.place == entry.workspace ?? look.place }
+        }
+        let keys = Set(shown.map(\.key))
+        let waiting = Set(look.waiting.map(\.key))
+        for key in tracked.keys where !keys.contains(key) && waiting.contains(key) {
+            watch?.leftUnanswered(key)
+        }
+        tracked = Dictionary(shown.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        if top?.entry != look.path.last { top = look.path.last.map { ($0, .now) } }
+        let asked = shown.last { $0.destination == look.path.last?.destination && Self.movesOn(look.path, from: $0, since: top?.since) }
+        if let asked {
+            if decided?.key != asked.key { decided = asked }
+        } else if let item = decided, look.path.last?.destination != item.destination {
+            decided = nil
+        }
+    }
+
+    private static func movesOn(_ path: [StackEntry], from item: NeedsYouItem, since: Date?) -> Bool {
+        guard let top = path.last else { return false }
+        if top.destination.isGatePage { return true }
+        guard let since, item.at <= since else { return false }
+        return top.origin?.kind == .notification || path.dropLast().last?.destination == .inbox
+    }
+
+    private func next(after item: NeedsYouItem) {
+        let more = model.waitingCount(computer: item.computer, workspace: item.workspace.id) > 0
+        if more, navigation.canDecide(model, in: item.place) {
+            navigation.replaceTop(.decide, in: item.place)
+        } else {
+            navigation.pop()
+        }
+    }
+}
+
+struct TouchWatch: UIViewRepresentable {
+    let launch: DecisionLaunch?
+
+    func makeUIView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.isUserInteractionEnabled = false
+        probe.launch = launch
+        return probe
+    }
+
+    func updateUIView(_ probe: Probe, context: Context) {}
+
+    final class Probe: UIView {
+        weak var launch: DecisionLaunch?
+        private lazy var touch = AnyTouch { [weak self] in self?.launch?.touched() }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            touch.view?.removeGestureRecognizer(touch)
+            launch?.window = window
+            window?.addGestureRecognizer(touch)
+        }
+    }
+
+    final class AnyTouch: UIGestureRecognizer {
+        private let began: () -> Void
+
+        init(_ began: @escaping () -> Void) {
+            self.began = began
+            super.init(target: nil, action: nil)
+            cancelsTouchesInView = false
+            delaysTouchesEnded = false
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIKit.UIEvent) {
+            began()
+            state = .failed
+        }
+    }
+}
+
+struct ScreenHold: ViewModifier {
+    let active: Bool
+    @State private var id = UUID()
+    @Environment(AppNavigation.self) private var navigation: AppNavigation?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: active, initial: true) { _, active in navigation?.hold(id, active) }
+            .onAppear { navigation?.hold(id, active) }
+            .onDisappear { navigation?.hold(id, false) }
+    }
+}
+
+extension View {
+    func holdsScreen(when active: Bool) -> some View {
+        modifier(ScreenHold(active: active))
+    }
+}
+
+extension CompanionModel {
+    func read(_ item: NeedsYouItem) {
+        for note in inbox.items where note.computerID == item.computer && note.session == item.session.id && inbox.isUnread(note) { inbox.markRead(note) }
+    }
+}

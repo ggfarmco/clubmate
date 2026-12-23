@@ -23,6 +23,8 @@ const (
 
 	reviseKey = ">revise"
 	reviseCap = 3
+
+	askTwice = 10 * time.Second
 )
 
 var (
@@ -39,6 +41,8 @@ var (
 	errGateVerdict       = errors.New("invalid_params: a gate takes approve, revise or sendBack")
 	errEndsChanged       = errors.New("what your approval does changed after the page showed it: look at the card again")
 	errQuestionVerdict   = errors.New("invalid_params: a question takes answer")
+
+	errSameAnswer = errors.New("the user gave this answer already")
 )
 
 type gateAnswerArgs struct {
@@ -156,7 +160,35 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	verdict := func(Request) Verdict {
 		return Verdict{Kind: args.Verdict, To: args.Step, Notes: args.Notes, By: userLocal, At: a.now()}
 	}
-	return a.settle(ctx, ws, args.Card, pick, verdict)
+	reply, err := a.settle(ctx, ws, args.Card, func(c Card) (Request, error) {
+		r, err := pick(c)
+		if errors.Is(err, errRequestDecided) && a.answeredSo(ws, args) {
+			return Request{}, errSameAnswer
+		}
+		return r, err
+	}, verdict)
+	if errors.Is(err, errSameAnswer) {
+		return a.standing(ws, args.Card, args.Request)
+	}
+	return reply, err
+}
+
+func (a *app) answeredSo(ws string, args gateAnswerArgs) bool {
+	r, ok := a.store.request(ws, args.Request)
+	if !ok || r.Verdict == nil {
+		return false
+	}
+	v := r.Verdict
+	return isUserAddress(v.By) && v.Kind == args.Verdict && v.To == args.Step && v.Notes == args.Notes
+}
+
+func (a *app) standing(ws, card, request string) (gateReply, error) {
+	c, ok := a.store.card(ws, card)
+	if !ok {
+		return gateReply{}, errCardNotFound
+	}
+	r, _ := a.store.request(ws, request)
+	return gateReply{Card: a.withColumn(ws, c), Request: r, Entries: []Entry{}}, nil
 }
 
 func verdictCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args verdictArgs) (any, error) {
@@ -288,22 +320,46 @@ func (a *app) ask(ctx context.Context, ws, cardID string, pick func(Card) (Reque
 		if err != nil {
 			return err
 		}
+		if r.Asked != nil && r.Asked.Text == notes && now.Sub(r.Asked.At) < askTwice {
+			asked = r
+			return errSameAnswer
+		}
 		if r.Deadline != nil {
 			r.PausedLeft = max(0, r.Deadline.Sub(now))
 			r.Deadline = nil
 			r.Paused = true
 		}
+		r.Asked = &Asked{Text: notes, At: now}
 		asked = put(r)
 		return nil
 	})
+	if errors.Is(err, errSameAnswer) {
+		return a.standing(ws, cardID, asked.ID)
+	}
 	if err != nil {
 		return gateReply{}, err
 	}
 	stored, err := a.record(ctx, ws, c, []Entry{{Kind: entryPost, By: userLocal, Step: asked.Step, Text: notes}})
 	if err != nil {
+		a.forgetAsked(ctx, ws, cardID, asked)
 		return gateReply{}, err
 	}
 	return gateReply{Card: a.withColumn(ws, c), Request: asked, Entries: stored}, nil
+}
+
+func (a *app) forgetAsked(ctx context.Context, ws, card string, asked Request) {
+	_, _, err := a.store.mutateGate(ctx, ws, card, func(_ *Card, put func(Request) Request) error {
+		r, ok := a.store.request(ws, asked.ID)
+		if !ok || r.Asked == nil || *r.Asked != *asked.Asked {
+			return errRequestNotFound
+		}
+		r.Asked = nil
+		put(r)
+		return nil
+	})
+	if err != nil {
+		logUI("forget a question that was not posted", err)
+	}
 }
 
 func applyVerdict(c *Card, b Board, r *Request, v Verdict) ([]Entry, error) {

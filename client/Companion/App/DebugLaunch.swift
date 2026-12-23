@@ -117,7 +117,8 @@ enum DebugLaunch {
         if let target = defaults.string(forKey: "notify"), let computer = model.computers.first {
             let parts = target.split(separator: "/", maxSplits: 1).map(String.init)
             try? await Task.sleep(for: .seconds(defaults.double(forKey: "notifyDelay")))
-            notifier.open(computer.id, parts[0], parts.count > 1 ? parts[1] : nil, active: true)
+            let target = defaults.string(forKey: "notifyPage").map { NotifyOpen(section: defaults.string(forKey: "notifySection") ?? FactoryPluginInfo.id, page: $0) }
+            notifier.open(computer.id, parts[0], parts.count > 1 ? parts[1] : nil, target, active: !defaults.bool(forKey: "notifyCold"))
         }
         if let path = defaults.string(forKey: "doc"), let computer = model.computers.first {
             for _ in 0..<50 where model.connection(computer.id)?.state != .online {
@@ -226,7 +227,10 @@ enum DebugLaunch {
             return CompanionTab(rawValue: String(target.dropFirst(4))).map { ($0, nil) }
         }
         if target.hasPrefix("push:") {
-            return destination(String(target.dropFirst(5)), computer: navigation.computer).map { ($0.tab ?? .agents, $0) }
+            return destination(String(target.dropFirst(5)), computer: navigation.computer).map { destination in
+                let tab = destination.tab ?? .agents
+                return (tab == .factory && navigation.model.map { navigation.shows(tab, $0) } != true ? .more : tab, destination)
+            }
         }
         let parts = target.split(separator: "/", maxSplits: 2).map(String.init)
         switch parts[0] {

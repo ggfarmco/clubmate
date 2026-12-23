@@ -416,14 +416,6 @@ func stayWord(n int) string {
 	return "stay"
 }
 
-func titleOfStep(b Board, id string) string {
-	s, _ := stepOf(b, id)
-	if s.Title == "" {
-		return id
-	}
-	return s.Title
-}
-
 func touchedBy(changes []boardChange) func(Step) bool {
 	return func(s Step) bool {
 		return slices.ContainsFunc(changes, func(c boardChange) bool {

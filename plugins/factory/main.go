@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"clubmate/pkg/cmdid"
@@ -60,6 +61,8 @@ type app struct {
 	reviewTree func(card string) (string, bool)
 	ui         *screenUI
 	uiHost     uiHost
+
+	allLoaded atomic.Bool
 }
 
 type commandFunc func(a *app, ctx context.Context, cmd pluginsdk.CommandRun) (any, error)
@@ -128,11 +131,12 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryDecision:        withArgs(decisionCommand),
 	cmdid.FactoryMorning:         typed(morningCommand),
 	cmdid.FactoryAwayAct:         withArgs(awayActCommand),
+	cmdid.FactoryPresence:        typed(presenceCommand),
 	cmdid.FactoryRunsHere:        withArgs(runsHereCommand),
 	cmdGateApply:                 withArgs(gateApplyCommand),
 }
 
-var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryMorning, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision}
+var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryMorning, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision, cmdid.FactoryPresence}
 
 var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.FactoryRevert: revertLimit}
 
@@ -262,8 +266,10 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 	if json.Unmarshal(cmd.Args, &at) == nil && derivedBoard(at.Board) {
 		return nil, errBoardNotFound
 	}
-	if err := a.store.ensure(ctx, cmd.WorkspaceID); err != nil {
-		return nil, err
+	if cmd.WorkspaceID != "" {
+		if err := a.store.ensure(ctx, cmd.WorkspaceID); err != nil {
+			return nil, err
+		}
 	}
 	out, err := fn(a, ctx, cmd)
 	if err == nil && !reads {

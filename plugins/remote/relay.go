@@ -76,6 +76,7 @@ type relayPush struct {
 	collapseID   string
 	notification string
 	payload      json.RawMessage
+	opens        json.RawMessage
 	anyStream    bool
 }
 

@@ -43,7 +43,6 @@ This section wins over all text below and over older frames. Source: `clubmate-n
 8. **Words.** `Needs you`, `Open card`, `Show all`, `Work`; `Далее` and `Отправить` under a Russian question; `Apply` in a form of the board, `Save` in an agent's profile. A change that an agent proposes stands in a card `This change waits until you switch it on` with who and when (`From the Board writer, 14:20`).
 
 - Still in the code, card #23 removes them and deletes this line: `Only you · …`, `Paused · 42 min left` and `Fable decides after its limit` as labels, `waits for your approval` on a tile and in the team line, `Waiting for you` as a group or a state.
-- Not in main yet, card #22 brings them and deletes this line: the group Stuck and the question rows in the phone's Inbox.
 - Not in main yet, backlog #2410 brings it and deletes this line: the pale row of an approval or an answer on the Mac's Needs you page.
 
 ## r7 · the user's rulings of 21 Dec 2026 (r7 wins where the text below disagrees)

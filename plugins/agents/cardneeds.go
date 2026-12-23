@@ -214,6 +214,9 @@ func (a *app) setCardNeeds(ctx context.Context, workspace, home string, entries 
 	now := time.Now()
 	prev := a.cardNeeds.list(workspace)
 	for i := range entries {
+		if !contract.ValidPage(entries[i].Page) {
+			entries[i].Page = ""
+		}
 		if !entries[i].Since.IsZero() {
 			continue
 		}
@@ -267,11 +270,20 @@ func (a *app) cardNeedsChanged(ctx context.Context, workspace, home string, prev
 func cardNeedChanges(workspace string, prev, next []needEntry) []agentsapi.Changed {
 	var out []agentsapi.Changed
 	for _, e := range next {
-		if !slices.ContainsFunc(prev, func(p needEntry) bool { return p.ID == e.ID }) {
+		i := slices.IndexFunc(prev, func(p needEntry) bool { return p.ID == e.ID })
+		switch {
+		case i < 0:
 			out = append(out, agentsapi.Changed{Workspace: workspace, Session: e.ID, Kind: agentsapi.ChangeStatus, Status: statusWaiting, Request: cardRequest + e.ID, RequestKind: agentsapi.RequestGate})
+		case asksAnew(prev[i], e):
+			out = append(out, agentsapi.Changed{Workspace: workspace, Session: e.ID, Kind: agentsapi.ChangeNeeds})
 		}
 	}
 	return out
+}
+
+func asksAnew(p, n needEntry) bool {
+	sameEnd := p.Deadline == nil && n.Deadline == nil || p.Deadline != nil && n.Deadline != nil && p.Deadline.Equal(*n.Deadline)
+	return !sameEnd || p.FactoryRequest != n.FactoryRequest || p.Page != n.Page || p.Question != n.Question || p.DeadlineBy != n.DeadlineBy || p.Title != n.Title
 }
 
 func (a *app) cardPush(workspace, home string, e needEntry) {
@@ -280,6 +292,9 @@ func (a *app) cardPush(workspace, home string, e needEntry) {
 	}
 	still := func() bool { return a.cardNeeds.listed(workspace, e.ID) }
 	post := notifyPost{WorkspaceID: workspace, Session: e.ID, Collapse: e.ID, Title: e.Title, Message: cmp.Or(e.Text, e.Title), Kind: notifyAsks, Request: cardRequest + e.ID, Source: cmp.Or(e.Label, factoryWord), MacMessage: cmp.Or(cardWords(e.Text), e.Title)}
+	if e.Page != "" {
+		post.Open = &contract.NotificationOpen{Section: home, Page: e.Page}
+	}
 	a.notes.cardedIf(cardPost{post: post, still: still, card: &postedCard{Workspace: workspace, Home: home, Request: e.FactoryRequest}})
 }
 

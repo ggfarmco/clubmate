@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
+	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -82,7 +84,7 @@ func (a *app) needList(ws string) []Need {
 			}
 		}
 		for _, j := range a.waitingJoins(ws, b.ID) {
-			needs = append(needs, Need{ID: j.Need, Title: j.Name + " wants to join", Label: b.Title, Text: accessWord(j.Level) + ". Ask for the code and let them in", Since: j.At})
+			needs = append(needs, Need{ID: j.Need, Title: j.Name + " wants to join", Label: b.Title, Text: accessWord(j.Level) + ". Ask for the code and let them in", Since: j.At, Page: joinPage(b.ID, j.Need), Question: "Let " + j.Name + " in?"})
 		}
 	}
 	slices.SortStableFunc(needs, needOrder)
@@ -160,7 +162,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	if _, local := a.exec.TranscriptLink(run); !suggested && (run == "" || !local) {
 		what = onTheMac + what
 	}
-	return Need{
+	n := Need{
 		ID:    c.ID,
 		Title: cardTitle(c),
 		Label: b.Title,
@@ -173,7 +175,49 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		Kind:    kind,
 		Waits:   waits,
 		Wait:    wait,
-	}, true
+
+		Page:     a.cardTarget(ws, c.ID),
+		Question: a.needQuestion(ws, b, c, reqs, kind, what),
+	}
+	if r, ok := a.store.request(ws, waits); ok && a.timed(ws, b, c, r) {
+		n.Deadline, n.DeadlineBy = r.Deadline, a.shortName(ws, r.Fallback.To)
+	}
+	return n, true
+}
+
+func (a *app) timed(ws string, b Board, c Card, r Request) bool {
+	return isUserAddress(r.To) && r.Fallback != nil && r.Deadline != nil && !r.Paused && !r.WaitsForLimit && a.waitWords(ws, b, c, r).Timed
+}
+
+func (a *app) needQuestion(ws string, b Board, c Card, reqs []Request, kind, what string) string {
+	step := titleOfStep(b, c.Step)
+	switch kind {
+	case agentsapi.DecideGate:
+		if s, _ := stepOf(b, c.Step); isFinal(s) {
+			return cmp.Or(a.endHeading(ws, b, c), gateHeading(b, c))
+		}
+		next, ok := mainNext(b, c.Step)
+		if !ok {
+			return gateHeading(b, c)
+		}
+		return "Move to " + titleOfStep(b, next) + "?"
+	case agentsapi.DecideGivenBack:
+		r, _ := givenBack(reqs)
+		return "The " + titleOfStep(b, r.Step) + " gate is given back to you"
+	case agentsapi.DecideCap:
+		return "Out of rounds at " + step + ". Pick the next step"
+	}
+	q, ok := seatQuestion(c, reqs)
+	if !ok {
+		q, ok = openQuestion(reqs, "")
+	}
+	if ok && q.Form != nil {
+		fields := slices.DeleteFunc(slices.Clone(q.Form.Fields), func(f QuestionField) bool { return f.Text == "" })
+		if len(fields) > 0 {
+			return texts.Headline(fields[0].Text, fields[0].Title, len(fields)-1)
+		}
+	}
+	return texts.Headline(strings.TrimPrefix(what, onTheMac), cardTitle(c), 0)
 }
 
 func (a *app) waitingJoins(ws, board string) []joinAsk {

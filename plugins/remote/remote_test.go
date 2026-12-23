@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 )
@@ -57,6 +58,7 @@ type fakeBackend struct {
 	views       []pluginsdk.SlotView
 	sessions    json.RawMessage
 	activity    json.RawMessage
+	boards      func(context.Context) (json.RawMessage, error)
 	workspaces  []pluginsdk.Workspace
 	addFails    int
 	adds        int
@@ -112,7 +114,7 @@ func TestCommandRunsOnlyRemoteCommands(t *testing.T) {
 	_, ok := f.call(t, token, "command", map[string]any{"id": "agents.sessions", "workspace": "prj_1", "args": map[string]any{"x": 1}})
 	_, denied := f.call(t, token, "command", map[string]any{"id": "agents.delete", "workspace": "prj_1"})
 
-	assert.JSONEq(t, `{"computer":{"id":"cmp","name":"Mac","colour":"","model":"laptop"},"version":"1.2.3","commands":["agents.sessions"],"topics":["agents.changed","agents.usage","awake.changed","backlog.changed","docs.changed","docs.opened","notify.posted","plugin.changed","remote.identity","voice.changed","voice.conversation-changed","voice.settings-changed"],"ui":true,"requests":true,"reports":true,"rename":true,"ui2":{"v":2,"routes":[{"id":"cron.jobs","plugin":"cron","scope":"workspace"}]}}`, string(hello.Result))
+	assert.JSONEq(t, `{"computer":{"id":"cmp","name":"Mac","colour":"","model":"laptop"},"version":"1.2.3","commands":["agents.sessions"],"topics":["agents.changed","agents.usage","awake.changed","backlog.changed","docs.changed","docs.opened","factory.board.changed","notify.posted","plugin.changed","remote.identity","voice.changed","voice.conversation-changed","voice.settings-changed"],"ui":true,"requests":true,"reports":true,"rename":true,"ui2":{"v":2,"routes":[{"id":"cron.jobs","plugin":"cron","scope":"workspace"}]}}`, string(hello.Result))
 	assert.JSONEq(t, `{"ran":"agents.sessions"}`, string(ok.Result))
 	assert.Equal(t, []runCall{{id: "agents.sessions", workspace: "prj_1", args: `{"x":1}`}}, f.backend.calls())
 	assert.Equal(t, codeNotAllowed, denied.Error.Code)
@@ -204,6 +206,12 @@ func (b *fakeBackend) Commands(context.Context) ([]commandInfo, error) {
 }
 
 func (b *fakeBackend) Run(ctx context.Context, id, workspace string, args json.RawMessage) (json.RawMessage, error) {
+	if id == cmdid.FactoryPresence {
+		if b.boards == nil {
+			return nil, errTriggersDown
+		}
+		return b.boards(ctx)
+	}
 	b.mu.Lock()
 	entered, release := b.runEntered, b.runRelease
 	b.runEntered, b.runRelease = nil, nil

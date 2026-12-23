@@ -103,6 +103,27 @@
   },
   {
     "aps": {
+      "alert": {
+        "body": "Answer on the Mac · Waits for your approval",
+        "subtitle": "Needs input",
+        "title": "Mac · demo"
+      },
+      "sound": "default",
+      "thread-id": "cmp"
+    },
+    "computer": "cmp",
+    "id": "cmp|ntf_card",
+    "kind": "needs-input",
+    "open": {
+      "page": "gate:fb_00000000000000c4:merge?card=fc_00000000000000c1",
+      "section": "factory"
+    },
+    "request": "card:fc_00000000000000c1",
+    "session": "fc_00000000000000c1",
+    "workspace": "prj_1"
+  },
+  {
+    "aps": {
       "content-available": 1
     },
     "resolved": {

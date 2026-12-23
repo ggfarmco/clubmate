@@ -8,6 +8,7 @@ public final class CompanionModel {
     public private(set) var connections: [String: ComputerConnection] = [:]
     public var inbox = Inbox()
     @ObservationIgnored public let queue: ActionQueue
+    @ObservationIgnored public let hold = AnswerHold()
     @ObservationIgnored public let lists: ListCache
     @ObservationIgnored public let transcripts: TranscriptCache
     @ObservationIgnored public var posted: (@MainActor (InboxItem) -> Void)?
@@ -236,8 +237,12 @@ public final class CompanionModel {
         let known = computers.compactMap { connections[$0.id] }.filter { $0.state != .unauthorized }
         let offline = Set(known.filter { $0.state != .online }.map(\.computer.id))
         return NeedsYouItem.collect(known.flatMap { connection in
-            connection.workspaces.compactMap { workspace in
-                agentsStore(computer: connection.computer.id, workspace: workspace.id).map { (connection.computer.id, tag(connection.computer.id), workspace, $0.fetched ? $0.sessions : []) }
+            connection.workspaces.compactMap { workspace -> NeedsYouItem.Source? in
+                let computer = connection.computer.id
+                guard !connection.listsWaiting else {
+                    return NeedsYouItem.Source(computer: computer, mac: tag(computer), workspace: workspace, rows: connection.waiting(workspace))
+                }
+                return agentsStore(computer: computer, workspace: workspace.id).map { NeedsYouItem.Source(computer: computer, mac: tag(computer), workspace: workspace, sessions: $0.fetched ? $0.sessions : []) }
             }
         }, offline: offline)
     }
@@ -247,13 +252,20 @@ public final class CompanionModel {
         return AwayItem.collect(known.map { ($0.computer.id, tag($0.computer.id), $0.workspaces) }, offline: Set(known.filter { $0.state != .online }.map(\.computer.id)))
     }
 
+    public func target(of entry: String, in place: WorkspaceKey) -> NotifyOpen? {
+        connections[place.computer]?.workspaces.first { $0.id == place.workspace }?.activity?.waiting?.first { $0.session.id == entry }?.target
+    }
+
     public func nextWaiting(after session: String, computer: String, workspace: String) -> NeedsYouItem? {
         NeedsYouItem.next(needsYou(), after: session, computer: computer, workspace: workspace)
     }
 
     public func waitingCount(computer: String, workspace: String, excluding session: String? = nil) -> Int {
+        if let connection = connections[computer], connection.listsWaiting {
+            return connection.workspaces.first { $0.id == workspace }.map { connection.waiting($0).count { $0.session.id != session } } ?? 0
+        }
         guard let store = agentsStore(computer: computer, workspace: workspace), store.fetched else { return 0 }
-        return store.sessions.count { $0.id != session && $0.needsYou }
+        return NeedsYouItem.own(store.sessions).count { $0.id != session }
     }
 
     public func backlog(computer: String, workspace: String, settled: Bool = true) -> BacklogStore? {
@@ -286,6 +298,7 @@ public final class CompanionModel {
         let saved = cursors?.object(forKey: Self.cursorKey(computer.id)) as? Int
         lists.allow(computer: computer.id)
         let connection = ComputerConnection(computer: computer, token: store.token(for: computer.id), transport: transport, policy: policy, relayTicket: store.relayTicket(for: computer.id), lastEventID: saved, cache: lists, device: device, sleep: sleep, bannerGrace: bannerGrace)
+        connection.hold = hold
         connections[computer.id] = connection
         observers[computer.id] = connection.observe { [weak self] signal in
             self?.route(signal, from: computer.id)

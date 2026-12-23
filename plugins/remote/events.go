@@ -41,7 +41,7 @@ const (
 )
 
 var (
-	forwardedTopics  = []string{"agents.changed", "agents.usage", "awake.changed", "backlog.changed", "docs.changed", "docs.opened", "notify.posted", "plugin.changed", "remote.identity", "voice.changed", "voice.conversation-changed", "voice.settings-changed"}
+	forwardedTopics  = []string{"agents.changed", "agents.usage", "awake.changed", "backlog.changed", "docs.changed", "docs.opened", "factory.board.changed", "notify.posted", "plugin.changed", "remote.identity", "voice.changed", "voice.conversation-changed", "voice.settings-changed"}
 	busPattern       = strings.Join(forwardedTopics, ",")
 	subscribePattern = busPattern + "," + workspaceCreatedTopic + "," + workspaceDeletedTopic
 

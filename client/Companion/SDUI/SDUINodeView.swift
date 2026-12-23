@@ -175,6 +175,7 @@ final class SDUIFormState {
     var collected: JSONValue { UIForm.collect(values, in: node) }
     var unanswered: Bool { hold.holds(values) || !needsAny.isEmpty && !needsAny.contains { UIForm.holds(values[$0]) } }
     var sendLabel: String? { counter?.sendLabel(values, others: others) }
+    var unsent: Bool { save.dirty || !autosave && touched.contains { UIForm.holds(values[$0]) } }
     var pickedLabel: String? { counter?.pickedLabel(values) }
 
     func update(_ node: SDUINode, context: SDUIContext) {
@@ -213,6 +214,11 @@ final class SDUIFormState {
             guard !Task.isCancelled else { return }
             await self?.send()
         }
+    }
+
+    func clear() {
+        values = [:]
+        touched = []
     }
 
     func submit() {

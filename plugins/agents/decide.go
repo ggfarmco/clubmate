@@ -33,7 +33,6 @@ const (
 	flowBrowserPart = "browser/"
 	flowTrustLead   = "trust/"
 	flowRunLead     = "run/"
-	flowCardLead    = "card/"
 	flowCapLead     = "cap/"
 	flowEntryLead   = "entry/"
 	flowOpenLead    = "open/"
@@ -199,7 +198,7 @@ func cardStep(info sessionInfo, asked map[string]bool) (flowStep, bool) {
 	switch e.Kind {
 	case agentsapi.DecideGate, agentsapi.DecideGivenBack:
 		if e.FactoryRequest != "" {
-			st.Kind, st.Key = flowGate, flowCardLead+e.FactoryRequest
+			st.Kind, st.Key = flowGate, agentsapi.CardNeedKey(e.FactoryRequest)
 		}
 	case agentsapi.DecideCap:
 		if e.FactoryRequest != "" {
@@ -211,7 +210,7 @@ func cardStep(info sessionInfo, asked map[string]bool) (flowStep, bool) {
 		}
 		st.Kind = flowCard
 		if e.FactoryRequest != "" {
-			st.Key = flowCardLead + e.FactoryRequest
+			st.Key = agentsapi.CardNeedKey(e.FactoryRequest)
 		}
 	}
 	return st, true

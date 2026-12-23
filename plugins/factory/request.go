@@ -57,6 +57,12 @@ type Request struct {
 	StartFails    int           `json:"startFails,omitempty"`
 	NoFallback    string        `json:"noFallback,omitempty"`
 	Past          *PastDecision `json:"past,omitempty"`
+	Asked         *Asked        `json:"asked,omitempty"`
+}
+
+type Asked struct {
+	Text string    `json:"text"`
+	At   time.Time `json:"at"`
 }
 
 type Verdict struct {
@@ -475,6 +481,10 @@ func (r Request) clone() Request {
 	if r.Past != nil {
 		past := *r.Past
 		r.Past = &past
+	}
+	if r.Asked != nil {
+		asked := *r.Asked
+		r.Asked = &asked
 	}
 	return r
 }

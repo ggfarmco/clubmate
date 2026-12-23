@@ -11,6 +11,7 @@ struct SectionScreen: View {
     @Environment(\.ownerTab) private var ownerTab
     @Environment(\.tabShown) private var tabShown
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.stackEntry) private var entry
     @State private var ui: WorkspaceUI
 
     init(connection: ComputerConnection, workspace: String, section: String, item: String? = nil, tabRoot: Bool = false) {
@@ -80,7 +81,7 @@ struct SectionScreen: View {
     private func replaced(_ id: String) {
         guard section != WikiPluginInfo.id else { return opened(id) }
         let destination = Destination.section(id: section, item: id)
-        guard navigation.path.dropLast().last?.destination == destination else { return navigation.replaceTop(destination) }
+        guard navigation.path.dropLast().last?.destination == destination else { return navigation.replaceTop(destination, in: entry?.workspace) }
         navigation.pop()
     }
 
@@ -88,7 +89,8 @@ struct SectionScreen: View {
         guard section == WikiPluginInfo.id else {
             let destination = PhoneSections.page(section, id, in: ui.sections)
             guard !navigation.isTop(destination) else { return }
-            return navigation.push(destination)
+            if tabRoot, let ownerTab, navigation.layout != .compact { return navigation.setPath([StackEntry(destination)], tab: ownerTab) }
+            return navigation.push(destination, in: entry?.workspace)
         }
         let page = Destination.wikiPage(id: id, path: "", title: ui.view(sidebar).flatMap { Self.label(of: id, in: $0.tree) } ?? id)
         if navigation.layout == .compact {
@@ -104,7 +106,7 @@ struct SectionScreen: View {
         guard tabShown, item == nil, let item = navigation.sectionItem, path.last?.destination == .section(id: section, item: nil), PhoneSections.root(section, sidebar: ui.view(sidebar), main: ui.view(main)) == sidebar,
               ui.view(sidebar).flatMap({ PhoneSections.list(in: $0.tree) }) != nil, ui.view(main) != nil else { return }
         navigation.sectionItem = nil
-        navigation.setPath(path + [StackEntry(.section(id: section, item: item))], tab: tab)
+        navigation.setPath(path + [StackEntry(.section(id: section, item: item), workspace: path.last?.workspace)], tab: tab)
     }
 
     private static func label(of id: String, in node: SDUINode) -> String? {
@@ -171,11 +173,16 @@ struct SectionSlot: View {
     @Environment(CompanionModel.self) private var model
     @State private var error: String?
     @State private var liveFocus = SDUILiveFocus()
+    @State private var sends = SDUISends()
 
     var body: some View {
         let shown = tree ?? ui.view(slot)?.tree
         Group {
-            if list {
+            if list, let shown, let items = shown.phoneItems() {
+                PhoneHomeList(node: shown, items: items, context: context, connection: connection)
+            } else if list, let shown, shown.type == "list" {
+                SDUINodeView(node: shown, context: context)
+            } else if list {
                 SidebarList(node: shown ?? SDUINode(type: "stack"), context: context, connection: connection)
                     .overlay {
                         if shown == nil, ui.failure == nil { ProgressView() }
@@ -190,6 +197,7 @@ struct SectionSlot: View {
         .transcriptViewers(key: "\(connection.computer.id)/\(ui.workspace)", enabled: viewers, store: connection.supports(AgentsStore.imageCommand) ? model.agents(computer: connection.computer.id, workspace: ui.workspace, settled: false) : nil)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(liveFocus)
+        .environment(sends)
         .alert("Couldn't Do That", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }
         } message: {
@@ -201,14 +209,18 @@ struct SectionSlot: View {
         SDUIContext(slot: slot, send: { nodeId, action, value in
             guard allows?(nodeId) != false else { return }
             let asked = step?()
+            sends.start(nodeId)
             do {
                 let result = try await ui.send(slot: slot, nodeId: nodeId, action: action, value: value)
+                sends.end(nodeId)
                 if let place = result["open"], place.objectValue != nil, opens?(place) == true { return }
                 if let request = result["open"]?["decide"]?["request"]?.stringValue, ui.offersDecide {
                     ui.decide(true, request: request)
                     navigation.openDecide()
                     return
                 }
+                if let doc = result["open"]?["doc"]?.stringValue { return navigation.openLink(doc, anchor: nil, from: navigation.origin()) }
+                if let asked { connection.acted(on: asked) }
                 switch SlotOpen(result) {
                 case .page(let page, true) where replace != nil:
                     replace?(page)
@@ -229,7 +241,8 @@ struct SectionSlot: View {
                     try? await Task.sleep(for: DecisionGuard.hold)
                     guard step() == asked else { return }
                 }
-                self.error = (error as? RemoteError)?.message ?? error.localizedDescription
+                sends.end(nodeId, failed: RemoteError.sendFailure(error))
+                if (tree ?? ui.view(slot)?.tree)?.newest.bool("page") != true { self.error = (error as? RemoteError)?.message ?? error.localizedDescription }
             }
         }, open: open, openLink: linkOpener)
     }

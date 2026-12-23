@@ -27,6 +27,19 @@ public struct DecisionLink: Sendable, Equatable {
     }
 }
 
+public struct DecisionLeft: Sendable, Equatable {
+    public let label: String
+    public let detail: String?
+    public let node: SDUINode
+
+    public init?(_ value: JSONValue?) {
+        guard let id = value?["id"]?.stringValue, let label = value?["label"]?.stringValue, let action = value?["action"]?.stringValue else { return nil }
+        self.label = label
+        detail = value?["detail"]?.stringValue
+        node = SDUINode(type: "button", id: id, props: ["label": .string(label), "detail": .string(detail ?? ""), "icon": .string("info.circle"), "action": .string(action), "fill": .bool(true)])
+    }
+}
+
 public struct DecisionGone: Sendable, Equatable {
     public let id: String
     public let action: String
@@ -149,6 +162,9 @@ public struct Decision: Sendable, Equatable {
     public let gone: DecisionGone?
     public let row: String?
     public let askDoc: DecisionAskDoc?
+    public let page: Bool
+    public let since: Date?
+    public let left: DecisionLeft?
     public let body: SDUINode
     public let actions: SDUINode
     public let foot: SDUINode
@@ -176,6 +192,9 @@ public struct Decision: Sendable, Equatable {
         gone = DecisionGone(node.props["gone"])
         row = text("row")
         askDoc = DecisionAskDoc(node.props["askDoc"])
+        page = node.bool("page") == true
+        since = node.string("since").flatMap(Date.parseRFC3339)
+        left = DecisionLeft(node.props["left"])
         body = node.children[0]
         actions = node.children[1]
         foot = node.children[2]
@@ -187,9 +206,9 @@ public struct Decision: Sendable, Equatable {
 
     public var form: DecisionForm? { DecisionForm(actions) }
 
-    public var rests: Bool { later == nil && gone == nil }
+    public var rests: Bool { !page && later == nil && gone == nil }
 
-    public var freeNodes: Set<String> { Set([later?.id, open?.id, cancel?.id, gone?.id].compactMap(\.self)) }
+    public var freeNodes: Set<String> { Set([later?.id, open?.id, cancel?.id, gone?.id, left?.node.id].compactMap(\.self)) }
 
     public var choices: [SDUINode] { Self.choices(body) + Self.choices(actions) }
 

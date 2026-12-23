@@ -5,7 +5,7 @@ import ClubmateProtocol
 import CompanionKit
 
 final class StoreContractTests: XCTestCase {
-    func testHelloDecodes() throws {
+    func testHelloAndWorkspacesDecode() throws {
         let hellos = try JSONDecoder.clubmate.decode([Hello].self, from: Fixture.data("hello"))
         let hello = try XCTUnwrap(hellos.first)
         XCTAssertEqual(hello.computer.id, "cmp_00000000000000a1")
@@ -18,6 +18,11 @@ final class StoreContractTests: XCTestCase {
         let tunnel = try XCTUnwrap(hello.tunnel)
         XCTAssertEqual(tunnel.url.absoluteString, "https://relay.example.com")
         XCTAssertEqual(tunnel.kid, "k1a2b3c4d5e6f708")
+        let workspaces = try JSONDecoder.clubmate.decode([Workspace].self, from: Fixture.data("workspaces"))
+        XCTAssertEqual(workspaces.map(\.name), ["Shop", "Empty"])
+        XCTAssertEqual(workspaces.first?.home, true)
+        let rows = try XCTUnwrap(Fixture.json("workspaces").arrayValue)
+        XCTAssertEqual(workspaces.first?.activity?.needsYou, rows.first?["activity"]?["needsYou"]?.numberValue.map { Int($0) })
     }
 
     func testEverySessionRowDecodes() throws {
@@ -111,10 +116,12 @@ final class StoreContractTests: XCTestCase {
             return DeliveredNotice(identifier: "n\(index)", userInfo: info)
         }
         XCTAssertEqual(notices.map(\.kind), alerts.map { $0["kind"]?.stringValue })
-        XCTAssertTrue(notices.allSatisfy { $0.id != nil && $0.computer == "cmp" && $0.session == "agt_0123456789abcdef" && $0.request == "lg_1" })
+        XCTAssertTrue(notices.allSatisfy { $0.id != nil && $0.computer == "cmp" })
+        XCTAssertEqual(notices.map(\.session), alerts.map { $0["session"]?.stringValue })
+        XCTAssertEqual(notices.map(\.request), alerts.map { $0["request"]?.stringValue })
         let info = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(resolved)) as? [AnyHashable: Any])
         let gone = try XCTUnwrap(DeliveredNotice.resolved(info, from: notices))
-        XCTAssertEqual(gone, notices.filter { $0.kind == "needs-input" }.map(\.identifier))
+        XCTAssertEqual(gone, notices.filter { $0.kind == "needs-input" && $0.request == "lg_1" }.map(\.identifier))
     }
 
     #if SESSION_PLACES

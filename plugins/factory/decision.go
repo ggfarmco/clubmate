@@ -88,11 +88,18 @@ func (a *app) decisionEnd(ws string, b Board, c Card) *agentsapi.DecisionEnd {
 	_, held := a.prs.heldBy(c.ID)
 	out.Reading = !seen || !held
 	out.Approve, out.Lines = a.endLines(ws, b, c)
-	out.Heading = a.boardWords(ws, b).in("Open a pull request into " + end.Base + "?")
-	if prIsOpen(c.PR) {
-		out.Heading = "Update " + prName(*c.PR) + "?"
-	}
+	out.Heading = a.endHeading(ws, b, c)
 	return out
+}
+
+func (a *app) endHeading(ws string, b Board, c Card) string {
+	switch {
+	case endsOf(b, c) != endsPR:
+		return ""
+	case prIsOpen(c.PR):
+		return "Update " + prName(*c.PR) + "?"
+	}
+	return a.boardWords(ws, b).in("Open a pull request into " + prBase(b, c) + "?")
 }
 
 func (a *app) capDecision(ctx context.Context, ws string, b Board, c Card) agentsapi.Decision {
@@ -142,7 +149,7 @@ func (a *app) decidedGate(ws string, r Request) agentsapi.Decision {
 	if r.Verdict.Kind == verdictDropped {
 		return d
 	}
-	d.Verdict = map[string]string{verdictApprove: "Approve", verdictRevise: "Revise", verdictSendBack: "Send back"}[r.Verdict.Kind]
+	d.Verdict = verdictWords[r.Verdict.Kind]
 	if !a.isOwner(r.Verdict.By) {
 		d.DecidedBy = a.whoName(ws, r.Verdict.By)
 	}
