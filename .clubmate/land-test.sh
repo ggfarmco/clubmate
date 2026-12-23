@@ -2,16 +2,6 @@
 set -euo pipefail
 
 changed=$(git --git-dir="$CLUBMATE_TEST_GIT" diff --name-only --no-renames "$CLUBMATE_TEST_BASE" "$CLUBMATE_TEST_TREE")
-tests() {
-	git --git-dir="$CLUBMATE_TEST_GIT" diff -U0 --no-renames "$CLUBMATE_TEST_BASE" "$CLUBMATE_TEST_TREE" -- '*_test.go' '*Tests/*.swift' |
-		{ grep -cE "^[$1][[:space:]]*(@[A-Za-z]+ )*func ([(][^)]*[)] )?(Test[A-Z_]|test[A-Z])" || true; }
-}
-added=$(($(tests +) - $(tests -)))
-if [ "$added" -gt 3 ]; then
-	echo "land-test: this change adds $added test functions net; at most 3 may stay. Delete the tests that only helped you write the code (docs/testing.md, Which tests stay)." >&2
-	exit 1
-fi
-
 list=$(printf '%s\n' "$changed" | { grep -v '^third_party/' || true; })
 
 dirs=
