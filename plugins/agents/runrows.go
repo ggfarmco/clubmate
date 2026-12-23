@@ -26,12 +26,19 @@ const (
 
 var reportedEnd = regexp.MustCompile(`^.+ reported (.+)$`)
 
-func endKind(reason string) (string, string) {
+func endKind(end, reason string) (string, string) {
+	reported := reportedEnd.FindStringSubmatch(reason)
 	switch {
+	case end == graphs.EndFailed && reported != nil:
+		return runFailed, reported[1]
+	case end == graphs.EndFailed:
+		return runFailed, runFailed
+	case end == graphs.EndStopped:
+		return runStopped, runStopped
 	case strings.HasPrefix(reason, startFailed):
 		return runFailed, runFailed
-	case reportedEnd.MatchString(reason):
-		return runEnded, reportedEnd.FindStringSubmatch(reason)[1]
+	case reported != nil:
+		return runEnded, reported[1]
 	}
 	return runStopped, runStopped
 }
@@ -84,7 +91,7 @@ func runRow(r graphs.RunSnapshot, infos map[string]sessionInfo) agentsapi.RunRow
 	case len(row.Sessions) == 0:
 		row.State, row.Detail = runEmptied, "no sessions"
 	default:
-		row.State, row.Detail = endKind(r.Reason)
+		row.State, row.Detail = endKind(r.End, r.Reason)
 	}
 	if r.Status != graphRunning && len(open) == 0 {
 		row.Home = homeClosed

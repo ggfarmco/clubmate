@@ -294,6 +294,27 @@ public struct SessionRowItem: Sendable, Equatable, Identifiable {
     }
 }
 
+public struct AwayItem: Sendable, Equatable, Identifiable {
+    public let computer: String
+    public let mac: MacTag?
+    public let workspace: Workspace
+    public let away: Workspace.Away
+    public var offline = false
+
+    public var id: String { computer + "|" + workspace.id }
+
+    public var key: WorkspaceKey { WorkspaceKey(computer: computer, workspace: workspace.id) }
+
+    public static func collect(_ sources: [(computer: String, mac: MacTag?, workspaces: [Workspace])], offline: Set<String> = []) -> [AwayItem] {
+        let items = sources.flatMap { source in
+            Workspace.homeFirst(source.workspaces).compactMap { workspace in
+                workspace.activity?.away.map { AwayItem(computer: source.computer, mac: source.mac, workspace: workspace, away: $0, offline: offline.contains(source.computer)) }
+            }
+        }
+        return items.filter(\.away.broken) + items.filter { !$0.away.broken }
+    }
+}
+
 public struct NeedsYouItem: Sendable, Equatable, Identifiable {
     public let computer: String
     public let mac: MacTag?

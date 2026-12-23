@@ -3,6 +3,14 @@ import Foundation
 public enum PhoneSections {
     public static let native: Set<String> = [AgentsPluginInfo.id, BacklogPluginInfo.id, DocsPluginInfo.id, WikiPluginInfo.id, "terminals", "editor-nvim", "editor-vscode", "lazygit"]
 
+    public static let away = Destination.section(id: "agents.away", item: nil)
+
+    public static func page(_ section: String, _ item: String?, in sections: [SectionInfo]) -> Destination {
+        let named = section == AgentsPluginInfo.id && item == "away"
+        let replaced = section == FactoryPluginInfo.id && item == "morning" && sections.contains { $0.id == "agents.away" }
+        return named || replaced ? away : .section(id: section, item: item)
+    }
+
     public static func more(_ sections: [SectionInfo]) -> [SectionInfo] {
         sections
             .filter { $0.scope == "workspace" && $0.host == nil && ($0.rail || $0.phone == true) && $0.phone != false && !native.contains($0.id) }
@@ -12,6 +20,13 @@ public enum PhoneSections {
     public static func root(_ section: String, sidebar: SlotView?, main: SlotView?) -> String? {
         if let sidebar, !cleared(sidebar.tree) { return sidebar.slot }
         return main == nil ? nil : "\(section).main"
+    }
+
+    public static func title(of main: SDUINode?) -> String? {
+        guard let main else { return nil }
+        if main.type == "header" { return main.bool("large") == true ? main.string("title").flatMap { $0.isEmpty ? nil : $0 } : nil }
+        guard main.type == "scroll" || main.type == "stack", let first = main.children.first else { return nil }
+        return title(of: first)
     }
 
     public static func shows(_ main: SDUINode, page id: String, path: String) -> Bool {

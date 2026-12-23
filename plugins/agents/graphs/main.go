@@ -647,18 +647,18 @@ func (a *app) countTurn(ctx context.Context, p agentsapi.Turn, source string) {
 		a.touch(r.Workspace)
 		switch {
 		case r.Turns >= r.MaxTurns:
-			a.stop(r, fmt.Sprintf(reasonBudget, r.MaxTurns), a.now())
+			a.stop(r, EndFailed, fmt.Sprintf(reasonBudget, r.MaxTurns), a.now())
 			spent = append(spent, cloneRun(r))
 		case failed != "" && r.outcomeDue(a.now(), a.outcomeWait) > 0:
 			r.Moves[failedMove].Recheck = true
 			errored = append(errored, erroredMove{r.ID, failedMove})
 		case failed != "":
-			a.stop(r, failed, a.now())
+			a.stop(r, EndFailed, failed, a.now())
 			spent = append(spent, cloneRun(r))
 		case r.gateDeadEnd() && r.gateOutcomeDue():
 			due = append(due, r.ID)
 		case r.gateDeadEnd():
-			a.stop(r, reasonGateDeadEnd, a.now())
+			a.stop(r, EndFailed, reasonGateDeadEnd, a.now())
 			spent = append(spent, cloneRun(r))
 		}
 		a.save(r)
@@ -712,7 +712,7 @@ func (a *app) reportOutcome(ctx context.Context, runID, nodeID string, p outcome
 	owed := r.owedSince(before, ownedCause{Outcome: p.Outcome})
 	var ended *Run
 	if !r.Gate && slices.Contains(spec.End, p.Outcome) {
-		a.stop(r, fmt.Sprintf(reasonEnd, nodeID, p.Outcome), a.now())
+		a.stop(r, endOf(p.Outcome), fmt.Sprintf(reasonEnd, nodeID, p.Outcome), a.now())
 		ended = cloneRun(r)
 	}
 	a.touch(r.Workspace)
@@ -729,6 +729,9 @@ func (a *app) reportOutcome(ctx context.Context, runID, nodeID string, p outcome
 }
 
 func (a *app) sessionChanged(ctx context.Context, p agentsapi.Changed) {
+	if p.Session == "" {
+		return
+	}
 	a.mu.Lock()
 	var callers, involved bool
 	for _, r := range a.runs {
@@ -822,7 +825,7 @@ func (a *app) checkCaller(ctx context.Context, p agentsapi.Changed) {
 	var stopped []string
 	for _, r := range a.runs {
 		if r.Workspace == p.Workspace && r.Status == statusRunning && r.Caller == p.Session {
-			a.stop(r, reasonCaller, a.now())
+			a.stop(r, EndStopped, reasonCaller, a.now())
 			a.save(r)
 			stopped = append(stopped, r.ID)
 		}

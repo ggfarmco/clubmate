@@ -398,6 +398,21 @@ final class AppNavigation {
         push(destination, from: Origin(tab: nil, title: "Inbox", kind: .inbox))
     }
 
+    func follow(_ destination: Destination, in key: WorkspaceKey) {
+        switch destination {
+        case .inbox:
+            reach(.inbox)
+        case .section where workspaceKey != key:
+            switchWorkspace(computer: key.computer, workspace: key.workspace)
+            switchTab(.agents)
+            setPath([StackEntry(destination)], tab: .agents)
+        case .section:
+            push(destination, from: origin())
+        default:
+            push(destination, from: origin(), in: key)
+        }
+    }
+
     func columnState(_ tab: CompanionTab) -> ColumnStep {
         box(tab).column
     }

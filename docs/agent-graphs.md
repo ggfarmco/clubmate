@@ -87,6 +87,8 @@ A node that is not a start node gets that whole brief in front of every edge mes
 
 A node with `outcomes` is told to call the clubmate tool `triggers_emit {name: "graph.<run>.<node>", payload: "{\"outcome\":\"<word>\"}"}` before it ends its turn, and which of them end the run. The edge's trigger listens on `event.graph.<run>.<node>` and matches `outcome` and `by` (the emitting session), so no other session can report for it; `triggers.emit` itself refuses a `graph.<run>.<node>` name from any caller but the user and that agent node's current session (so no session can publish a step's outcome for observer triggers either). The plugin listens on `event.graph.*` itself for `end` outcomes, with the same `by` check.
 
+**How a run ended.** A run that is over has `end`: `done` (an `end` outcome), `failed` (an `end` outcome with the word `fail` or `error`, a failed kickoff, a step or turn error with no edge for it, the turn budget, a gate with no way on) or `stopped` (you or the caller stopped it). A `failed` run is a row in Stuck on [While you were away](agents.md#while-you-were-away), a `done` one in Also finished; so give a check that ends a run badly one of these two words. A run that an agent started is reported to that agent and gives no row.
+
 ## Steps
 
 A step is a node Clubmate runs itself, without an agent, so its result is what the command returned, not what a model says it returned. A step can't be a start node, except in a [gate graph](#gate-graphs); at most 8 agent nodes and 16 nodes in all.

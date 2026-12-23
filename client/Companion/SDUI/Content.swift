@@ -383,10 +383,20 @@ struct HeaderNode: View {
 
     var body: some View {
         if let page, node.isPageHeader {
-            PageHeaderInline(node: node, page: page, sectionLine: sectionLine, inset: inset)
+            pageHeader(page)
                 .modifier(PageHeaderBar(node: node, context: context, find: nil))
         } else {
             standard
+        }
+    }
+
+    @ViewBuilder
+    private func pageHeader(_ page: SDUIPage) -> some View {
+        let inline = PageHeaderInline(node: node, page: page, sectionLine: sectionLine, inset: inset)
+        if inline.isEmpty {
+            Color.clear.frame(height: 0)
+        } else {
+            inline
         }
     }
 

@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/boardwire"
 	"clubmate/pkg/id"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -78,6 +79,10 @@ func (noExecutor) Tell(context.Context, string)                           {}
 func (noExecutor) Events() <-chan ExecEvent                               { return nil }
 func (noExecutor) Changed(context.Context, string) (string, []string, error) {
 	return "", nil, errWatchOnly
+}
+func (noExecutor) OpenAway(context.Context, string) error { return errWatchOnly }
+func (noExecutor) SetNews(context.Context, string, News) ([]agentsapi.NewsRead, error) {
+	return nil, errWatchOnly
 }
 func (noExecutor) RunOf(string) (string, bool)                    { return "", false }
 func (noExecutor) SetNeeds(context.Context, string, []Need) error { return errWatchOnly }

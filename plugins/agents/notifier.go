@@ -79,6 +79,7 @@ type notifier struct {
 	hurry     chan struct{}
 	hurryOnce sync.Once
 	above     func(*session) []*session
+	news      *newsWire
 }
 
 type turnOut struct {
@@ -212,6 +213,9 @@ func (n *notifier) withdrawn(c agentsapi.Changed) {
 
 func (n *notifier) turn(s *session, p agentsapi.Turn) {
 	s.owe(p)
+	s.mu.Lock()
+	s.rec.LastEnd = turnMarkOf(p, time.Now())
+	s.mu.Unlock()
 	n.mu.Lock()
 	n.outs = append(n.outs, turnOut{s: s, t: p})
 	n.saves[s] = true
@@ -585,6 +589,7 @@ func (n *notifier) persist(ctx context.Context, s *session) {
 		if err := n.kv.StorageDelete(ctx, sessionStorageKey(rec)); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: save session:", err)
 		}
+		n.storedNews(rec)
 		if err := os.RemoveAll(filepath.Join(n.dir, uploadsDir, rec.ID)); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: drop uploads:", err)
 		}
@@ -601,6 +606,7 @@ func (n *notifier) persist(ctx context.Context, s *session) {
 		fmt.Fprintln(os.Stderr, "agents: save session:", err)
 		return
 	}
+	n.storedNews(rec)
 	if !spilled {
 		if err := dropSpilledQueue(n.dir, rec.ID); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: drop spilled queue:", err)

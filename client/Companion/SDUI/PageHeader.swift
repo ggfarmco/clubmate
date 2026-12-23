@@ -6,7 +6,7 @@ import CompanionKit
 
 struct SDUIPage {
     let title: String
-    let find: DocumentFind
+    var find: DocumentFind?
 
     func dropTitle(_ html: String) -> String {
         guard let match = html.firstMatch(of: /^\s*<h1[^>]*>(.*?)<\/h1>/.dotMatchesNewlines()) else { return html }
@@ -129,11 +129,12 @@ struct PageHeaderColumn: View {
 
 struct PadPageTitle: ViewModifier {
     let title: String
+    var on = true
     @Environment(\.documentReading) private var reading
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
-        if PadLayout.on(sizeClass) {
+        if on, PadLayout.on(sizeClass) {
             content
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -147,7 +148,7 @@ struct PadPageTitle: ViewModifier {
                     }
                 }
         } else {
-            content.navigationBarTitleDisplayMode(.large)
+            content.navigationBarTitleDisplayMode(on ? .large : .automatic)
         }
     }
 }

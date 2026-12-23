@@ -75,9 +75,67 @@
    "slots": [
     "popup"
    ]
+  },
+  {
+   "id": "agents.away",
+   "title": "While you were away",
+   "icon": "sun.horizon",
+   "order": 40,
+   "scope": "workspace",
+   "autoNew": false,
+   "plugin": "agents",
+   "rail": false
   }
  ],
  "views": {
+  "agents.away.main": {
+   "type": "scroll",
+   "children": [
+    {
+     "type": "stack",
+     "props": {
+      "direction": "vertical"
+     },
+     "children": [
+      {
+       "type": "header",
+       "id": "header",
+       "props": {
+        "title": "While you were away",
+        "large": true,
+        "meta": "Mon 23:05 – Tue 08:12 · 9 h 7 min"
+       },
+       "children": [
+        {
+         "type": "button",
+         "id": "away/leave",
+         "props": {
+          "label": "I'm away",
+          "icon": "moon",
+          "action": "awayMe",
+          "variant": "ghost"
+         }
+        }
+       ]
+      },
+      {
+       "type": "tree",
+       "id": "away/tree:landed",
+       "props": {
+        "items": [
+         {
+          "id": "landed-1",
+          "label": "Search finds a task by its number",
+          "caption": "02:46",
+          "action": true
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
   "processes.sidebar": {
    "type": "list",
    "id": "sessions",

@@ -201,7 +201,7 @@ func (a *app) startStep(ctx context.Context, runID, node string, move int) {
 		return
 	}
 	if r.Steps >= r.MaxSteps {
-		a.stop(r, fmt.Sprintf(reasonSteps, r.MaxSteps), a.now())
+		a.stop(r, EndFailed, fmt.Sprintf(reasonSteps, r.MaxSteps), a.now())
 		stopped := cloneRun(r)
 		a.touch(r.Workspace)
 		a.save(r)
@@ -544,7 +544,7 @@ func (a *app) recoverSteps(ctx context.Context) func(context.Context) {
 			for _, i := range lost {
 				node := r.Moves[i].Node
 				if !r.Spec.hasEdge(node, onError) {
-					a.stop(r, fmt.Sprintf(reasonStepError, r.Spec.node(node).label(), reasonInterrupted), now)
+					a.stop(r, EndFailed, fmt.Sprintf(reasonStepError, r.Spec.node(node).label(), reasonInterrupted), now)
 					break
 				}
 				before := len(r.Moves)
@@ -556,7 +556,7 @@ func (a *app) recoverSteps(ctx context.Context) func(context.Context) {
 				owed = append(owed, r.owedSince(before, ownedCause{Outcome: onError})...)
 			}
 			if r.gateDeadEnd() {
-				a.stop(r, reasonGateDeadEnd, now)
+				a.stop(r, EndFailed, reasonGateDeadEnd, now)
 				closed = true
 			}
 			if r.Status != statusRunning {
@@ -703,11 +703,11 @@ func (a *app) stepDone(ctx context.Context, runID, node string, move int, res st
 		switch {
 		case slices.Contains(n.End, outcome):
 			r.Moves[move].End = outcome
-			a.stop(r, fmt.Sprintf(reasonEnd, node, outcome), now)
+			a.stop(r, endOf(outcome), fmt.Sprintf(reasonEnd, node, outcome), now)
 		case outcome == onError && !r.Spec.hasEdge(node, onError):
-			a.stop(r, fmt.Sprintf(reasonStepError, n.label(), reason), now)
+			a.stop(r, EndFailed, fmt.Sprintf(reasonStepError, n.label(), reason), now)
 		case r.gateDeadEnd():
-			a.stop(r, reasonGateDeadEnd, now)
+			a.stop(r, EndFailed, reasonGateDeadEnd, now)
 		}
 		if r.Status == statusRunning {
 			next = r.nextQueued(node)

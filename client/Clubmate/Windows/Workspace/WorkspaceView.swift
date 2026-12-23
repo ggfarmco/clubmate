@@ -143,7 +143,12 @@ struct WorkspaceView: View {
     private func paletteEntries() -> [PaletteEntry] {
         let workspaces = (windows.window(windowID)?.workspaces ?? []).map { PaletteWorkspace(id: $0, name: app.workspace($0)?.name ?? $0, home: app.workspace($0)?.home == true) }
         let sections = app.settings.ordered(session.store?.sections ?? [])
-        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.chatSlot != nil, hideChat: false, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, foldersList: FolderList(session.store?.slot(AgentsSection.foldersSlot)?.tree) != nil, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), running: running, pluginKeys: newKey, label: ShortcutOverrides.shared.label)
+        return CommandPalette.entries(commands: app.commands, sections: sections, sidebar: session.store?.togglesSidebar == true, chat: session.store?.chatSlot != nil, hideChat: false, workspaces: workspaces, active: session.workspaceID, worktrees: session.worktrees.worktrees, editors: app.editors.state?.commands ?? [], keys: session.store?.dockKeys, folders: paletteFolders, foldersList: FolderList(session.store?.slot(AgentsSection.foldersSlot)?.tree) != nil, rows: PaletteWorktree.rows(in: session.store?.slot(AgentsSection.sidebarSlot)?.tree), running: running, pluginKeys: newKey.merging(awayWords) { key, _ in key }, label: ShortcutOverrides.shared.label)
+    }
+
+    private var awayWords: [String: String] {
+        guard let words = session.store?.activities[AgentsSection.awayActivity]?.word, !words.isEmpty else { return [:] }
+        return [AgentsSection.awayCommand: words]
     }
 
     private var newKey: [String: String] {

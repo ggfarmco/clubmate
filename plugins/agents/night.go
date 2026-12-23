@@ -62,6 +62,7 @@ type nightShiftCore interface {
 	deleteTree(ctx context.Context, s *session) error
 	digest(workspaceID string, since time.Time) string
 	lookup(workspaceID, id string) (*session, error)
+	nightNews(ctx context.Context, date, workspace, session string, changes int)
 	refreshSettings(ctx context.Context)
 	selfEnabled(ctx context.Context) bool
 	session(id string) *session

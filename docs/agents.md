@@ -303,7 +303,7 @@ Quiz questions and guided code reading are gone since 22 Dec 2026. A session log
 
 ## Workspace activity
 
-`agents.activity` (app scope, read-only) gives the activity of every workspace that has agent sessions: a map from workspace id to `{needsYou?, running?, failed?, lastActiveAt?}`. The phone's workspace picker shows it per workspace (`design/features/workspace-picker/rules.md`); the remote plugin adds it to its `workspaces` list ([remote § Wire contract](remote.md#wire-contract-v1)). The plugin decides each field here, once, and clients never count them again from sessions:
+`agents.activity` (app scope, read-only) gives the activity of every workspace that has agent sessions: a map from workspace id to `{needsYou?, running?, failed?, lastActiveAt?, away?}`. The phone's workspace picker shows it per workspace (`design/features/workspace-picker/rules.md`); the remote plugin adds it to its `workspaces` list ([remote § Wire contract](remote.md#wire-contract-v1)). The plugin decides each field here, once, and clients never count them again from sessions:
 
 - `needsYou`: the entries of `agents.sessions` with `needsYou` true (sessions and graph runs), the rule of [Needs you](#needs-you).
 - `running`: the session trees whose top row is in the `running` group (its own turn or a session under it runs; [Needs you](#needs-you) § Groups). A tree counts once, however many of its sessions run.
@@ -311,6 +311,37 @@ Quiz questions and guided code reading are gone since 22 Dec 2026. A session log
 - `lastActiveAt`: the latest `updatedAt` of the workspace's sessions, closed ones too (RFC 3339, UTC).
 
 [Service sessions](#service-sessions) do not count in any field. A count that is zero is left out, and so is `lastActiveAt` when the workspace has no session.
+
+- `away` `{words, broken?}`: what the user has not read on [While you were away](#while-you-were-away), in the words of its entry ("1 stuck, 5 landed"); absent when there is nothing. The phone's Inbox draws one row per workspace that has it, those with `broken` first.
+
+## While you were away
+
+One page in Agents shows what changed while the user was away: what is stuck, what was decided without the user, what landed in main, and other finished work. It never opens by itself. Design: `design/features/while-away/architecture.md`.
+
+**Where it is.** On the Mac: the page `away` (activity `agents:page/away`), opened by the row While you were away under Needs you in the sidebar, by ⌘K ([command palette](command-palette.md)), by the Factory's I'm away… page and by the "While you were away: N settled, N landed" notification. On the iPhone and the iPad: the section `agents.away` (`rail: false`), opened by a row in the Inbox. Both are drawn by one function, `awayPage.view` in `plugins/agents/away_view.go`, and there is one read state. The sidebar row stands only while there is something to read that came during an absence; its words are the changes in the order stuck, decided, landed ("2 stuck, 3 decided, 5 landed"), or "N finished" when nothing changed. It is red while something is stuck.
+
+**What a row is.** The agents plugin stores one row per fact (`plugins/agents/internal/news`, storage keys `news/…`), as things happen. The page reads rows from memory only: a render reads no log, calls no plugin and writes nothing.
+
+| Group | Rows |
+|---|---|
+| Stuck | a session that stopped with an error and does not continue by itself; a landing that the review refused; a graph run that failed; a cron job that could not run; a Factory card that is blocked or out of rounds |
+| Decided without you | a Factory gate that a fallback settled; the night review, when it changed instructions |
+| Landed in main | a landing into the default branch of a repo of the workspace (`git.landed`), your own too |
+| Also finished | a session or a graph run that ended well, a Factory card that is done with no landing; scheduled runs with nothing to report are one line with a count |
+
+A fact that needs you is not here: it is in [Needs you](#needs-you), and the page has one line with the count and Open it. One fact is one row: a card that landed is a landing with the card's name, and the session that did the work gives no row of its own. Failures of the same job, graph or schedule in a row are one row ("3 times in a row"), and a later good run takes them away.
+
+**Absence.** A fact counts for the entry only when it came during an absence: at least 60 minutes with nobody at the Mac and the Companion not open (`remote.returned`, [remote § At the Mac](remote.md#real-push)), or the time between I'm away and I'm back. What came while the user was here is one folded row, While you were here, and makes no entry. The page goes back to the last Mark all read, and 7 days at most.
+
+**Read.** Mark all read (⇧M) reads what the page had when it was drawn: a row that comes later stays. Opening the page reads nothing. A row that is read comes back only as a new fact. A card that is read and still stuck goes from this page and stays in the Factory's sidebar; the page then says "N cards are still stuck" and opens the board at its Blocked column.
+
+**Keys and clicks (Mac).** ↑ ↓ or J K move, ↩ opens, ← → fold ([shortcuts](shortcuts.md)). While something stuck or decided is on the page, a click picks a row and the bar at the bottom shows what can be done with it (More rounds ⌥1, Take it by hand ⌥2, To the Analyst ⌥3, Won't do W, Take it back G); a second click or ↩ opens it. Else one click opens. A landing with no card opens its diff in Neovim, a card opens in the Factory, a night review opens its report in the workspace that has it. On the phone a row with actions unfolds them under it.
+
+**Other workspaces** stand at the bottom, one line each with the same words. The night review is about the whole app: it stands in every workspace, is read everywhere at once, and does not count for "Other workspaces". When it is the only news, the phone shows it at Home only.
+
+**Rows of other plugins.** The Factory and Cron send their whole current list with `agents.news-set {home, entries, away?, notes?, stuck?, stuckPage?}` at their start and on each change (only `factory` and `cron`, each for itself). `rev` names the fact: the same `id` and `rev` stay read, a new `rev` is unread. The actions of a card go back to the Factory through `factory.away-act` with the `rev` the page had, so a late click never acts on a newer stop. Rows of a plugin that is off are hidden and come back with it. `agents.changed` with `kind: "away"` says that the entry changed.
+
+**Who can press.** Only the user: an event from an agent session, or from a plugin other than the core and the remote plugin, is refused.
 
 ## Session order
 

@@ -302,7 +302,7 @@ var (
 		},
 		"tree": {
 			required:    []string{"items"},
-			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "selected": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString, "inboxCap": countNumber, "pickLocal": isBool}),
+			props:       withWindow(map[string]propCheck{"items": listOf(treeItemCheck), "selected": isString, "action": actionCheck, "dock": listOf(treeDockCheck), "hold": isString, "inboxCap": countNumber, "pickLocal": isBool, "pageKeys": isBool}),
 			children:    noChildren,
 			interactive: true,
 		},
@@ -1298,7 +1298,7 @@ func isScalar(v any) bool {
 }
 
 var (
-	treeOpens      = []string{"session", "run", "graph", "gate"}
+	treeOpens      = []string{"session", "run", "graph", "gate", "page"}
 	rowMarkStates  = []string{sdui.MarkQuiet, sdui.MarkFull, sdui.MarkFront, sdui.MarkKeys, sdui.MarkStart}
 	treeBlockCheck = objectCheck([]string{"tone"}, map[string]propCheck{"tone": oneOf(badgeTones), "fill": isBool})
 	rowMarkCheck   = objectCheck([]string{"id", "icon", "action", "label"}, map[string]propCheck{"id": isString, "icon": isString, "text": isString, "state": oneOf(rowMarkStates), "action": isString, "label": isString})

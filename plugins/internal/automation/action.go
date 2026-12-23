@@ -126,7 +126,8 @@ func (x Executor) Execute(ctx context.Context, act Action, r Run) Run {
 }
 
 func (x Executor) withOrigin(act Action) (json.RawMessage, error) {
-	if x.Origin == "" || act.Command != agentNew && (act.Command != agentEmit || x.Origin != OriginCronJob) {
+	fromCron := x.Origin == OriginCronJob && (act.Command == agentEmit || act.Command == graphRun)
+	if x.Origin == "" || act.Command != agentNew && !fromCron {
 		return act.Args, nil
 	}
 	fields := map[string]json.RawMessage{}

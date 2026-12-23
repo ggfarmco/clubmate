@@ -365,5 +365,6 @@ func (a *app) escalateLoop(ctx context.Context) {
 		enabled := a.enabled
 		a.mu.Unlock()
 		a.srv.escalate(ctx, enabled)
+		a.srv.trackReturn(ctx)
 	}
 }

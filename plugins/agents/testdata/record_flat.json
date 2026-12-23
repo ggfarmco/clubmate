@@ -4,7 +4,23 @@
   "worktree": "Worktree",
   "agent": "Agent",
   "agentSessionId": "AgentSessionID",
+  "repoPath": "RepoPath",
   "closedBranch": "ClosedBranch",
+  "closedStatus": "ClosedStatus",
+  "forkedFrom": "ForkedFrom",
+  "title": "Title",
+  "titleSet": true,
+  "titleAsks": 47,
+  "status": "Status",
+  "mode": "Mode",
+  "modeLabel": "ModeLabel",
+  "turns": 48,
+  "unprompted": true,
+  "createdAt": "2026-01-02T03:04:05Z",
+  "updatedAt": "2026-01-02T03:04:05Z",
+  "error": "Error",
+  "suspended": true,
+  "notify": "Notify",
   "parentSession": "ParentSession",
   "root": "Root",
   "advisor": "Advisor",
@@ -17,7 +33,7 @@
   "run": {
     "id": "ID",
     "title": "Title",
-    "number": 40,
+    "number": 41,
     "after": [
       {
         "role": "Role",
@@ -41,51 +57,17 @@
   },
   "cronJob": "CronJob",
   "trigger": "Trigger",
-  "title": "Title",
-  "titleSet": true,
-  "titleAsks": 46,
-  "status": "Status",
-  "mode": "Mode",
-  "modeLabel": "ModeLabel",
-  "turns": 47,
-  "unprompted": true,
-  "finish": "Finish",
-  "handoff": "Handoff",
-  "handoffLanded": "HandoffLanded",
-  "cardLand": true,
-  "handoffNotes": "HandoffNotes",
-  "afk": true,
-  "afkBy": "AFKBy",
   "startedBy": "StartedBy",
-  "suspended": true,
-  "hooked": true,
-  "autoClosed": true,
-  "cleanupOnSeen": true,
-  "closedStatus": "ClosedStatus",
   "review": true,
-  "asksParent": true,
-  "permAskedAt": "2026-01-02T03:04:05Z",
-  "reminding": true,
-  "mayAsk": true,
-  "offerRefs": [
-    {
-      "id": "ID",
-      "root": "Root",
-      "path": "Path",
-      "terminal": "Terminal"
-    }
-  ],
-  "browserUntil": "2026-01-02T03:04:05Z",
-  "openCount": 27,
-  "openDecisions": 28,
-  "openOffers": 29,
-  "openSince": "2026-01-02T03:04:05Z",
-  "createdAt": "2026-01-02T03:04:05Z",
-  "updatedAt": "2026-01-02T03:04:05Z",
-  "asks": true,
-  "question": "Question",
-  "notify": "Notify",
-  "error": "Error",
+  "night": "Night",
+  "nightSealed": true,
+  "exp": {
+    "kind": "Kind",
+    "kindBy": "KindBy",
+    "size": "Size",
+    "arm": "Arm",
+    "armBy": "ArmBy"
+  },
   "disallowedTools": [
     "DisallowedTools"
   ],
@@ -97,13 +79,6 @@
   "modelId": "ModelID",
   "modelName": "ModelName",
   "effortName": "EffortName",
-  "exp": {
-    "kind": "Kind",
-    "kindBy": "KindBy",
-    "size": "Size",
-    "arm": "Arm",
-    "armBy": "ArmBy"
-  },
   "prompts": {
     "clubmate": "Clubmate",
     "repo": "Repo",
@@ -114,16 +89,177 @@
   },
   "routed": true,
   "startNotice": "StartNotice",
-  "night": "Night",
-  "nightSealed": true,
-  "refused": 39,
   "reads": [
     "Reads"
   ],
   "allow": [
     "Allow"
   ],
-  "repoPath": "RepoPath",
+  "authWait": true,
+  "signIn": "SignIn",
+  "hooked": true,
+  "queue": [
+    {
+      "id": "ID",
+      "text": "Text",
+      "attachments": [
+        {
+          "kind": "Kind",
+          "path": "Path",
+          "name": "Name",
+          "startLine": 34,
+          "endLine": 33,
+          "text": "Text",
+          "mimeType": "MimeType",
+          "data": "Data",
+          "source": "Source"
+        }
+      ],
+      "from": "From",
+      "voice": true,
+      "review": {
+        "id": "ID",
+        "worktree": "Worktree",
+        "base": "Base",
+        "head": "Head",
+        "reviewed": 38,
+        "total": 39,
+        "comments": [
+          {
+            "id": 35,
+            "file": "File",
+            "side": "Side",
+            "lineStart": 37,
+            "lineEnd": 36,
+            "type": "Type",
+            "text": "Text",
+            "status": "Status",
+            "lineText": "LineText",
+            "replies": [
+              "Replies"
+            ]
+          }
+        ],
+        "note": "Note"
+      },
+      "answered": [
+        "Answered"
+      ],
+      "sending": true,
+      "gate": true,
+      "message": {
+        "groups": [
+          {
+            "gate": "Gate",
+            "head": "Head",
+            "title": "Title",
+            "findings": [
+              "Findings"
+            ],
+            "deferred": [
+              "Deferred"
+            ]
+          }
+        ],
+        "tail": "Tail",
+        "call": "Call",
+        "titleTone": "TitleTone"
+      },
+      "relayed": true,
+      "afterTool": true,
+      "steering": true,
+      "now": true,
+      "askHold": "AskHold",
+      "lead": "Lead",
+      "notice": true
+    }
+  ],
+  "queueSpilled": true,
+  "turnsOwed": [
+    {
+      "workspace": "Workspace",
+      "session": "Session",
+      "worktree": "Worktree",
+      "turn": 49,
+      "status": "Status",
+      "asks": true,
+      "finished": true,
+      "reply": "Reply",
+      "continues": true,
+      "stopped": true,
+      "cronJob": "CronJob",
+      "trigger": "Trigger"
+    }
+  ],
+  "limitWait": {
+    "at": "2026-01-02T03:04:05Z",
+    "job": "Job",
+    "attempts": 26,
+    "fired": true
+  },
+  "elsewhere": true,
+  "landReviews": [
+    {
+      "gate": "Gate",
+      "last": "Last",
+      "into": "Into",
+      "source": "Source",
+      "repo": "Repo",
+      "reviewer": "Reviewer",
+      "run": "Run",
+      "treeKey": "TreeKey",
+      "old": "Old",
+      "tree": "Tree",
+      "reqOld": "ReqOld",
+      "reqTree": "ReqTree",
+      "rounds": 24,
+      "graph": "Graph",
+      "cap": 22,
+      "extra": 23,
+      "request": "Request",
+      "answered": "Answered",
+      "moved": true,
+      "movedOn": true,
+      "findings": [
+        "Findings"
+      ],
+      "check": "Check",
+      "reason": "Reason",
+      "carriedFrom": "Carried",
+      "ahead": true,
+      "docsOld": "DocsOld",
+      "docsTree": "DocsTree",
+      "since": "2026-01-02T03:04:05Z",
+      "left": true
+    }
+  ],
+  "queueAsks": [
+    {
+      "request": "Request",
+      "queue": "Queue",
+      "into": "Into",
+      "source": "Source",
+      "detail": "Detail",
+      "since": "2026-01-02T03:04:05Z"
+    }
+  ],
+  "queueTold": [
+    "QueueTold"
+  ],
+  "landOverlap": [
+    {
+      "session": "Session",
+      "branch": "Branch",
+      "files": [
+        "Files"
+      ],
+      "more": 21
+    }
+  ],
+  "cardLand": true,
+  "finish": "Finish",
+  "autoClosed": true,
+  "cleanupOnSeen": true,
   "gateFor": {
     "gate": "Gate",
     "point": "Point",
@@ -139,10 +275,10 @@
     "nudged": true
   },
   "gateSince": "GateSince",
+  "gateAt": "2026-01-02T03:04:05Z",
   "bases": [
     "Bases"
   ],
-  "gateAt": "2026-01-02T03:04:05Z",
   "held": {
     "gate": "Gate",
     "key": "Key",
@@ -259,6 +395,47 @@
       "key": "Key"
     }
   ],
+  "asks": true,
+  "question": "Question",
+  "asksParent": true,
+  "permAskedAt": "2026-01-02T03:04:05Z",
+  "mayAsk": true,
+  "reminding": true,
+  "openCount": 28,
+  "openDecisions": 29,
+  "openOffers": 30,
+  "openSince": "2026-01-02T03:04:05Z",
+  "offerRefs": [
+    {
+      "id": "ID",
+      "root": "Root",
+      "path": "Path",
+      "terminal": "Terminal"
+    }
+  ],
+  "browserUntil": "2026-01-02T03:04:05Z",
+  "refused": 40,
+  "afk": true,
+  "afkBy": "AFKBy",
+  "afkConnected": [
+    "AfkConnected"
+  ],
+  "lastEnd": {
+    "turn": 25,
+    "status": "Status",
+    "finished": true,
+    "stopped": true,
+    "continues": true,
+    "at": "2026-01-02T03:04:05Z"
+  },
+  "askDocs": [
+    "AskDocs"
+  ],
+  "hereCards": [
+    "HereCards"
+  ],
+  "askDocLine": "AskDocLine",
+  "askHoldUntil": "2026-01-02T03:04:05Z",
   "gatedDocs": [
     {
       "workspace": "Workspace",
@@ -278,9 +455,9 @@
       "path": "Path",
       "mode": "Mode",
       "title": "Title",
-      "turn": 31,
+      "turn": 32,
       "at": "2026-01-02T03:04:05Z",
-      "missed": 30
+      "missed": 31
     }
   ],
   "docsLater": {
@@ -298,15 +475,16 @@
       }
     ]
   },
-  "limitWait": {
-    "at": "2026-01-02T03:04:05Z",
-    "job": "Job",
-    "attempts": 25,
-    "fired": true
+  "docIndex": {
+    "log": 9,
+    "worktree": "Worktree",
+    "docs": [
+      {
+        "path": "Path",
+        "at": "2026-01-02T03:04:05Z"
+      }
+    ]
   },
-  "elsewhere": true,
-  "authWait": true,
-  "signIn": "SignIn",
   "asideInfo": {
     "anchor": {
       "elicitation": "Elicitation",
@@ -367,28 +545,17 @@
     ],
     "lifted": true
   },
-  "forkedFrom": "ForkedFrom",
   "composerDraft": {
     "text": "Text",
     "rev": 7
   },
   "draftRev": 12,
-  "docIndex": {
-    "log": 9,
-    "worktree": "Worktree",
-    "docs": [
-      {
-        "path": "Path",
-        "at": "2026-01-02T03:04:05Z"
-      }
-    ]
-  },
   "task": {
     "slug": "Slug",
     "repos": [
       {
         "path": "Path",
-        "order": 43,
+        "order": 44,
         "landsBy": "LandsBy",
         "source": "Source",
         "name": "Name",
@@ -403,14 +570,14 @@
         "landing": true,
         "landPrompt": "LandPrompt",
         "finished": true,
-        "reportTurn": 44,
-        "landTurn": 42,
-        "takenTurn": 45,
+        "reportTurn": 45,
+        "landTurn": 43,
+        "takenTurn": 46,
         "tip": "Tip",
         "base": "Base",
         "branch": "Branch",
         "into": "Into",
-        "commits": 41,
+        "commits": 42,
         "fixAsked": true
       }
     ]
@@ -439,158 +606,9 @@
       ]
     }
   ],
-  "askDocs": [
-    "AskDocs"
-  ],
-  "hereCards": [
-    "HereCards"
-  ],
-  "askDocLine": "AskDocLine",
-  "askHoldUntil": "2026-01-02T03:04:05Z",
-  "landReviews": [
-    {
-      "gate": "Gate",
-      "last": "Last",
-      "into": "Into",
-      "source": "Source",
-      "repo": "Repo",
-      "reviewer": "Reviewer",
-      "run": "Run",
-      "treeKey": "TreeKey",
-      "old": "Old",
-      "tree": "Tree",
-      "reqOld": "ReqOld",
-      "reqTree": "ReqTree",
-      "rounds": 24,
-      "graph": "Graph",
-      "cap": 22,
-      "extra": 23,
-      "request": "Request",
-      "answered": "Answered",
-      "moved": true,
-      "movedOn": true,
-      "findings": [
-        "Findings"
-      ],
-      "check": "Check",
-      "reason": "Reason",
-      "carriedFrom": "Carried",
-      "ahead": true,
-      "docsOld": "DocsOld",
-      "docsTree": "DocsTree",
-      "since": "2026-01-02T03:04:05Z"
-    }
-  ],
-  "queueAsks": [
-    {
-      "request": "Request",
-      "queue": "Queue",
-      "into": "Into",
-      "source": "Source",
-      "detail": "Detail",
-      "since": "2026-01-02T03:04:05Z"
-    }
-  ],
-  "afkConnected": [
-    "AfkConnected"
-  ],
-  "queue": [
-    {
-      "id": "ID",
-      "text": "Text",
-      "attachments": [
-        {
-          "kind": "Kind",
-          "path": "Path",
-          "name": "Name",
-          "startLine": 33,
-          "endLine": 32,
-          "text": "Text",
-          "mimeType": "MimeType",
-          "data": "Data",
-          "source": "Source"
-        }
-      ],
-      "from": "From",
-      "voice": true,
-      "review": {
-        "id": "ID",
-        "worktree": "Worktree",
-        "base": "Base",
-        "head": "Head",
-        "reviewed": 37,
-        "total": 38,
-        "comments": [
-          {
-            "id": 34,
-            "file": "File",
-            "side": "Side",
-            "lineStart": 36,
-            "lineEnd": 35,
-            "type": "Type",
-            "text": "Text",
-            "status": "Status",
-            "lineText": "LineText",
-            "replies": [
-              "Replies"
-            ]
-          }
-        ],
-        "note": "Note"
-      },
-      "answered": [
-        "Answered"
-      ],
-      "sending": true,
-      "gate": true,
-      "message": {
-        "groups": [
-          {
-            "gate": "Gate",
-            "head": "Head",
-            "title": "Title",
-            "findings": [
-              "Findings"
-            ],
-            "deferred": [
-              "Deferred"
-            ]
-          }
-        ],
-        "tail": "Tail",
-        "call": "Call",
-        "titleTone": "TitleTone"
-      },
-      "relayed": true,
-      "afterTool": true,
-      "steering": true,
-      "now": true,
-      "askHold": "AskHold",
-      "lead": "Lead",
-      "notice": true
-    }
-  ],
-  "turnsOwed": [
-    {
-      "workspace": "Workspace",
-      "session": "Session",
-      "worktree": "Worktree",
-      "turn": 48,
-      "status": "Status",
-      "asks": true,
-      "finished": true,
-      "reply": "Reply",
-      "continues": true,
-      "stopped": true,
-      "cronJob": "CronJob",
-      "trigger": "Trigger"
-    }
-  ],
-  "queueSpilled": true,
-  "neighboursTold": [
-    "NeighboursTold"
-  ],
-  "memoryBlockTurn": 26,
+  "handoff": "Handoff",
+  "handoffLanded": "HandoffLanded",
+  "handoffNotes": "HandoffNotes",
   "hubSeen": {
     "HubSeen": 20
   },
@@ -600,17 +618,8 @@
   "hubMissed": [
     19
   ],
-  "queueTold": [
-    "QueueTold"
+  "neighboursTold": [
+    "NeighboursTold"
   ],
-  "landOverlap": [
-    {
-      "session": "Session",
-      "branch": "Branch",
-      "files": [
-        "Files"
-      ],
-      "more": 21
-    }
-  ]
+  "memoryBlockTurn": 27
 }

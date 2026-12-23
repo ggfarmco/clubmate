@@ -592,6 +592,11 @@ func WithPickLocal(n Node) Node {
 	return n
 }
 
+func WithPageKeys(n Node) Node {
+	n.Props["pageKeys"] = true
+	return n
+}
+
 func WithInboxCap(n Node, cap int) Node {
 	n.Props["inboxCap"] = cap
 	return n

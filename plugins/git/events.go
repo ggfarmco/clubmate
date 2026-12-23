@@ -28,6 +28,8 @@ type landedEvent struct {
 	Into      string `json:"into"`
 	Commit    string `json:"commit"`
 	Session   string `json:"session,omitempty"`
+	Subject   string `json:"subject,omitempty"`
+	Default   bool   `json:"default,omitempty"`
 }
 
 func publish(ctx context.Context, h *pluginsdk.Host, topic string, payload any) {

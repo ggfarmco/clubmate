@@ -90,7 +90,7 @@
       {
         "keys": "cmd+[",
         "action": "Back",
-        "when": "a card, gate, profile or morning group page has the keys"
+        "when": "a card, gate or profile page has the keys"
       },
       {
         "keys": "n",
@@ -174,8 +174,8 @@
       },
       {
         "keys": "w",
-        "action": "Mark the card won't do; on the morning list, the picked broken card",
-        "when": "a card page or the morning list has the keys"
+        "action": "Mark the card won't do",
+        "when": "a card page has the keys"
       },
       {
         "keys": "o",
@@ -225,32 +225,17 @@
       {
         "keys": "g",
         "action": "Take back what was decided for you",
-        "when": "the morning list has the keys, or the page of a card that a fallback approved"
+        "when": "the page of a card that a fallback approved has the keys"
       },
       {
         "keys": "m",
-        "action": "Mark the picked card read; on Workflow, open the merge settings",
-        "when": "the morning list or a Workflow page has the keys"
-      },
-      {
-        "keys": "opt+1",
-        "action": "More rounds for the picked broken card",
-        "when": "the morning list has the keys"
-      },
-      {
-        "keys": "opt+2",
-        "action": "Take the picked broken card by hand",
-        "when": "the morning list has the keys"
-      },
-      {
-        "keys": "opt+3",
-        "action": "Send the picked broken card to the Analyst",
-        "when": "the morning list has the keys"
+        "action": "On Workflow, open the merge settings; on a profile page, mark all new and changed retro notes read",
+        "when": "a Workflow page or a profile page has the keys"
       },
       {
         "keys": "shift+a",
         "action": "I'm away, or back",
-        "when": "a board page, Needs you or the morning list has the keys"
+        "when": "a board page, Needs you or the I'm away page has the keys"
       }
     ],
     "commands": [
@@ -1763,6 +1748,22 @@
               "description": "true when the user goes away, false when they are back; omit it to flip the state."
             }
           }
+        }
+      },
+      {
+        "id": "factory.away-act",
+        "title": "Act from the \"While you were away\" page",
+        "hidden": true,
+        "description": "Runs one action of a card's row on the \"While you were away\" page. Only that page of the agents plugin calls it.",
+        "details": "Takes a call only when it comes from the agents plugin itself, with no agent session behind it (\"only the \"While you were away\" page of the agents plugin runs this\"): a graph step, a cron job, a trigger and an agent are refused. act is moreRounds, byHand, toAnalyst or wontDo for a card that is blocked or out of rounds, and giveBack for a card whose gate a fallback settled and that is not in the default branch yet. rev is the rev the page had for the row; with an empty rev, or when the card has another one now, it fails with \"this card changed since the page was drawn: look at it again\", so a late click never acts on a newer stop. act away with on switches \"I'm away\" and needs no card and no rev. Each act does what the user's own command does (factory.broken, factory.give-back, factory.away) and returns what that one returns.",
+        "args": {
+          "properties": {
+            "card": {"type": "string", "description": "Card id."},
+            "act": {"type": "string", "enum": ["moreRounds", "byHand", "toAnalyst", "wontDo", "giveBack", "away"], "description": "What to do."},
+            "rev": {"type": "string", "description": "The rev of the row on the page."},
+            "on": {"type": "boolean", "description": "For act away: true when the user goes away, false when they are back."}
+          },
+          "required": ["act"]
         }
       },
       {

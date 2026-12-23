@@ -157,8 +157,8 @@ func pageOf(id string) (kind, ref string) {
 	case pageNeeds, pageMorning, pageMine, pageIdea, pageLink:
 		return id, ""
 	}
-	if query, ok := strings.CutPrefix(id, pageMorning+"?"); ok {
-		return pageMorning, "?" + query
+	if strings.HasPrefix(id, pageMorning+"?") {
+		return pageMorning, ""
 	}
 	kind, ref, ok := strings.Cut(id, ":")
 	if !ok || ref == "" {
@@ -191,6 +191,10 @@ func cardPage(card string) string {
 
 func boardPage(board string) string {
 	return kindBoard + ":" + board
+}
+
+func blockedPage(board string) string {
+	return boardPage(board) + "?" + atParam + "=" + columnBlocked
 }
 
 func movePage(board string) string {
@@ -266,7 +270,10 @@ func (a *app) plainTree(ctx context.Context, ws, id string, mac bool) sdui.Node 
 	case kindHowto:
 		return a.howtoView(ws, id, ref, mac)
 	case pageMorning:
-		return a.morningView(ws, id, ref)
+		if mac {
+			return a.awayPage(ws, id)
+		}
+		return a.morningView(ws, id)
 	case pageLink:
 		return a.linkView(ctx, ws, id, mac)
 	case kindMove:
@@ -309,9 +316,6 @@ func (a *app) boardKeyLine(ws, id string) string {
 		return ""
 	}
 	kind, ref := pageOf(id)
-	if kind == pageMorning {
-		return a.morningKeyLine(ws, id)
-	}
 	switch kind {
 	case kindCard:
 		card, _ := pageQuery(ref)
@@ -360,6 +364,8 @@ func macKeyLine(id string) string {
 		return ideaKeyLine
 	case pageMine:
 		return mineKeyLine
+	case pageMorning:
+		return awayKeyLine
 	case pageLink:
 		return linkKeyLine
 	case kindServer:
@@ -642,7 +648,7 @@ func (a *app) renderHome(ctx context.Context, ws string) {
 func (a *app) publishPages(ctx context.Context, ws string) {
 	list := []contract.Activity{
 		{ID: pageActivity(pageNeeds), Kind: "page", Title: "Needs you", State: "done"},
-		{ID: pageActivity(pageMorning), Kind: "page", Title: "Morning", State: "done"},
+		{ID: pageActivity(pageMorning), Kind: "page", Title: nameMorning, State: "done"},
 	}
 	for _, b := range a.store.boards(ws) {
 		if sh, ok := a.store.share(ws, b.ID); ok && sh.Forgotten {
@@ -855,7 +861,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 	}
 	switch kind {
 	case kindBoard:
-		return a.boardAct(ctx, ev, ref, mac)
+		return a.boardAct(ctx, ev, viewBoard(id), mac)
 	case kindCard:
 		base, _ := pageQuery(ref)
 		if b, f, ok := a.joinCardForm(ev.WorkspaceID, id, base); ok {
@@ -879,7 +885,7 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 	case pageNeeds:
 		return a.needsAct(ctx, ev, mac)
 	case pageMorning:
-		return a.morningAct(ctx, ev, id, ref, mac)
+		return a.morningAct(ctx, ev, id, mac)
 	case pageLink:
 		return a.linkAct(ctx, ev, id, mac)
 	case kindMove, kindServer:

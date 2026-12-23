@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -56,8 +57,9 @@ func (a *app) feedReminders(ctx context.Context, workspace string) {
 	a.mu.Unlock()
 }
 
-func (a *app) forgetReminders() {
+func (a *app) forgetSent() {
 	a.mu.Lock()
 	a.sentReminders = map[string][]reminder{}
+	a.sentNews = map[string][]agentsapi.NewsEntry{}
 	a.mu.Unlock()
 }

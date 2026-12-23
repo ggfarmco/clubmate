@@ -1093,6 +1093,7 @@ extension SDUINode {
     }
 
     public var pickLocal: Bool { bool("pickLocal") == true }
+    public var pageKeys: Bool { bool("pageKeys") == true }
 
     public func listFilter() -> SDUIListFilter? {
         SDUIListFilter(props["filter"])

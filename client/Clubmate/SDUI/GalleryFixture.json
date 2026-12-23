@@ -147,6 +147,18 @@
             ]
           }
         },
+        {"type": "text", "props": {"text": "PAGE KEYS", "style": "muted"}},
+        {"type": "keys", "id": "gallery-page-keys", "props": {"keys": ["up", "down"], "action": "pageKey"}, "children": [
+          {"type": "tree", "id": "gallery-page-rows", "props": {"pageKeys": true, "selected": "land", "items": [
+            {"id": "section:broken", "label": "Stuck", "detail": "1", "action": true, "hasChildren": true, "expanded": true, "fixed": true, "children": [
+              {"id": "disk", "label": "Disk cleanup", "caption": "Graph run · the step Cleanup timed out 3 times in a row", "detail": "07:42", "detailTone": "neutral", "icon": "exclamationmark.triangle", "tone": "danger"}
+            ]},
+            {"id": "section:landed", "label": "Landed in main", "detail": "1", "action": true, "hasChildren": true, "expanded": true, "fixed": true, "children": [
+              {"id": "land", "label": "A session opens in the demo again", "detail": "23:21"}
+            ]},
+            {"id": "fold", "label": "Also finished", "detail": "16", "action": true, "hasChildren": true, "expanded": false}
+          ]}}
+        ]},
         {
           "type": "transcript",
           "id": "gallery-transcript",

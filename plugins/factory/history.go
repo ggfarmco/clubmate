@@ -38,8 +38,6 @@ func pageKey(id string) string {
 	switch {
 	case kind == "":
 		return id
-	case kind == pageMorning:
-		return id
 	case ref == "":
 		return kind
 	}
@@ -71,12 +69,10 @@ func viewBoard(id string) string {
 func isPlace(id string) bool {
 	kind, ref := pageOf(id)
 	switch kind {
-	case pageNeeds, pageMine, pageIdea, pageLink:
+	case pageNeeds, pageMine, pageIdea, pageMorning, pageLink:
 		return true
 	case kindMove:
 		return ref == boardNew
-	case pageMorning:
-		return ref == ""
 	case kindHowto:
 		base, _ := pageQuery(ref)
 		return base == boardNew
@@ -195,10 +191,6 @@ func (a *app) defaultBack(ws, id string) string {
 			return kindTeam + ":" + q.Get("board")
 		}
 		return pageNeeds
-	case pageMorning:
-		if ref != "" {
-			return pageMorning
-		}
 	case kindTeam, kindHowto, kindJournal, kindMove, kindServer:
 		if base != boardNew {
 			return boardPage(base)
@@ -209,9 +201,6 @@ func (a *app) defaultBack(ws, id string) string {
 
 func (a *app) entry(ws, id string) []string {
 	if !isDetail(id) {
-		return []string{id}
-	}
-	if kind, _ := pageOf(id); kind == pageMorning {
 		return []string{id}
 	}
 	if from := a.defaultBack(ws, id); from != "" {
@@ -375,14 +364,15 @@ func (a *app) sidebarMark(ws string) string {
 	a.ui.mu.Unlock()
 	kind, ref := pageOf(root)
 	switch kind {
-	case pageNeeds, pageMine, pageIdea, pageLink:
+	case pageNeeds, pageMine, pageIdea, pageMorning, pageLink:
 		return kind
 	case kindMove:
 		return root
-	case pageMorning:
-		return root
 	case kindBoard, kindTeam, kindJournal:
-		base, _ := pageQuery(ref)
+		base, q := pageQuery(ref)
+		if q.Get(atParam) == columnBlocked {
+			return root
+		}
 		return boardPage(base)
 	case kindHowto:
 		if base, _ := pageQuery(ref); base != boardNew {

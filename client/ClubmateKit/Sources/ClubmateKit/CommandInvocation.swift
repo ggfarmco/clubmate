@@ -74,6 +74,8 @@ public enum AgentsSection {
     public static let lastCommand = "agents.last"
     public static let offerTakeCommand = "agents.offer-take"
     public static let needsCommand = "agents.needs"
+    public static let awayCommand = "agents.away-open"
+    public static let awayActivity = "agents:page/away"
     public static let openToggleCommand = "agents.open-toggle"
     public static let sidebarSlot = "agents.sidebar"
     public static let asideSlot = "agents.aside"

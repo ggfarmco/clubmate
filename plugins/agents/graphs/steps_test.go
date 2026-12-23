@@ -123,3 +123,14 @@ func TestUserCommandsRefuseASessionCaller(t *testing.T) {
 		}
 	}
 }
+
+func TestAChangeWithNoSessionStopsNoRunOfTheUser(t *testing.T) {
+	a, _, _, r := stepApp(t)
+	a.runs[r.ID].Caller = ""
+	raw, err := json.Marshal(agentsapi.Changed{Workspace: "ws1", Kind: agentsapi.ChangeAway})
+	require.NoError(t, err)
+
+	a.busEvent(t.Context(), nil, "", pluginsdk.Event{Source: "plugin:agents", Topic: agentsapi.TopicChanged, Payload: raw})
+
+	require.Equal(t, statusRunning, a.runs[r.ID].Status, a.runs[r.ID].Reason)
+}

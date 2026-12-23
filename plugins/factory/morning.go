@@ -24,6 +24,9 @@ const (
 	postTimeout   = 5 * time.Second
 	stoodWindow   = 24 * time.Hour
 
+	agentsSection = "agents"
+	pageAway      = "away"
+
 	notifyPostMethod = "notify.post"
 
 	markMoreRounds = "more rounds: "
@@ -152,7 +155,7 @@ func (a *app) postAway(ctx context.Context, ws string) {
 	}
 	postCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTimeout)
 	defer cancel()
-	req := contract.Notification{WorkspaceID: ws, Title: notifyTitle, Kind: notifyKind, Message: cur.Pending, Open: &contract.NotificationOpen{Section: factorySection, Page: pageMorning}}
+	req := contract.Notification{WorkspaceID: ws, Title: notifyTitle, Kind: notifyKind, Message: cur.Pending, Open: &contract.NotificationOpen{Section: agentsSection, Page: pageAway}}
 	if err := a.host.Call(postCtx, notifyPostMethod, req, nil); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: post the away row of %s: %v\n", ws, err)
 		return
@@ -173,15 +176,7 @@ func morningCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, e
 }
 
 func (a *app) morning(ws string) Morning {
-	away := a.store.awayOf(ws)
-	if away.Since.IsZero() {
-		return a.morningOf(ws, nil)
-	}
-	until := away.Until
-	if away.On || until.IsZero() {
-		until = a.now()
-	}
-	return a.morningOf(ws, &Span{Since: away.Since, Until: until})
+	return a.morningOf(ws, awaySpan(a.store.awayOf(ws), a.now()))
 }
 
 func (a *app) morningOf(ws string, span *Span) Morning {
@@ -232,7 +227,7 @@ func (a *app) morningOf(ws string, span *Span) Morning {
 	return m
 }
 
-func (a *app) settledLines(ws string, cards map[string]Card, line func(Card, string, time.Time) CardLine, span *Span) []CardLine {
+func (a *app) lastSettled(ws string, span *Span) map[string]Request {
 	last := map[string]Request{}
 	for _, r := range a.store.allRequests(ws) {
 		if r.Kind != requestGate || r.Verdict == nil || !r.Verdict.ByFallback || r.GivenBack || r.Read {
@@ -245,22 +240,20 @@ func (a *app) settledLines(ws string, cards map[string]Card, line func(Card, str
 			last[r.Card] = r
 		}
 	}
+	return last
+}
+
+func (a *app) settledLines(ws string, cards map[string]Card, line func(Card, string, time.Time) CardLine, span *Span) []CardLine {
 	out := []CardLine{}
-	for id, r := range last {
-		c, ok := cards[id]
-		if !ok {
-			continue
+	for id, r := range a.lastSettled(ws, span) {
+		if c, ok := cards[id]; ok {
+			b, _ := a.store.board(ws, c.Board)
+			text := a.settledText(ws, b, r)
+			if approvedMerge(b, r) {
+				text += landingText(c)
+			}
+			out = append(out, line(c, text, r.Verdict.At))
 		}
-		who := a.whoName(ws, r.Verdict.By)
-		if r.Verdict.Ran != "" {
-			who = shortWho(r.Verdict.By, who) + " not available · " + titleCase(r.Verdict.Ran)
-		}
-		text := fmt.Sprintf("%s %s the %s gate", who, verdictVerb(r.Verdict.Kind), r.Step)
-		b, _ := a.store.board(ws, c.Board)
-		if s, ok := stepOf(b, r.Step); ok && isFinal(s) && r.Verdict.Kind == verdictApprove {
-			text = shortWho(r.Verdict.By, who) + " approved the merge" + landingText(c)
-		}
-		out = append(out, line(c, text, r.Verdict.At))
 	}
 	return out
 }
@@ -424,11 +417,11 @@ func (a *app) toAnalyst(ctx context.Context, cmd pluginsdk.CommandRun, c Card) (
 	if !ok {
 		return nil, errBoardNotFound
 	}
-	i := slices.IndexFunc(b.Steps, func(s Step) bool { return s.Role == roleAnalyst || s.ID == roleAnalyst })
-	if i < 0 {
+	step, ok := backToAnalyst(b)
+	if !ok {
 		return nil, errNoAnalystStep
 	}
-	return moveCommand(a, ctx, cmd, moveArgs{Card: c.ID, Step: b.Steps[i].ID, Why: "sent to the Analyst from the morning list"})
+	return moveCommand(a, ctx, cmd, moveArgs{Card: c.ID, Step: step, Why: "sent back to the Analyst by hand"})
 }
 
 func (a *app) lastRun(ws string, c Card) (string, bool) {

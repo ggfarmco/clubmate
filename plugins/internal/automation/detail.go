@@ -25,6 +25,7 @@ const (
 	promptLines = 3
 	agentNew    = cmdid.AgentsNew
 	agentEmit   = cmdid.TriggersEmit
+	graphRun    = cmdid.AgentsGraphRun
 )
 
 var (

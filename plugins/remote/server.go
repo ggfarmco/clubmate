@@ -61,6 +61,7 @@ type server struct {
 	pushed    pushLog
 	presence  presence
 	quiet     *quietLog
+	returns   *returnTracker
 	startedAt time.Time
 
 	relayAlert relayAlert

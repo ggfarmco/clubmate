@@ -12,7 +12,7 @@ One list of at most 12 rows. An icon gives the kind; there are no group headers.
 | Task | `Task`, with its status when it is not to do: `Task · Done` |
 | Card | `Card` and the role that has it, or how it ended |
 | Wiki page, doc | the kind and the folder |
-| Command | its key when that key works on the current screen, else the name of its plugin |
+| Command | its key when that key works on the current screen, else the name of its plugin; While you were away has what is unread there, in the words of its entry ("1 stuck, 5 landed") |
 
 A key you changed in Settings › Shortcuts shows as changed. ⌘N runs New of the plugin whose sidebar has the keys, so only that plugin's New command shows ⌘N, and only then. Two sessions or docs with the same name and the same right side show the exact time or the whole folder; two sessions closed in the same minute stay alike.
 

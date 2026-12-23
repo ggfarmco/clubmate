@@ -26,11 +26,19 @@ const (
 	eventPrefix        = "event."
 	graphTopic         = "graph."
 	maxInput           = 16 << 10
+	EndDone            = "done"
+	EndFailed          = "failed"
+	EndStopped         = "stopped"
+	outcomeFail        = "fail"
+	outcomeError       = "error"
 	errTriggersLeft    = "run %s is stopped and its steps are cancelled, but edge triggers are left (stop it again to retry, or delete them in Triggers): %w"
 	errStoppedStarting = "run %s was stopped while its nodes started"
 )
 
+const cronPlugin = "cron"
+
 var (
+	errCronOnly         = errors.New("invalid_params: only the cron plugin may set cronJob")
 	errInputPlaceholder = errors.New("input: must not contain {{")
 	errRunStopped       = errors.New("run stopped")
 )
@@ -49,6 +57,8 @@ type Run struct {
 	Caller    string      `json:"caller,omitempty"`
 	Status    string      `json:"status"`
 	Reason    string      `json:"reason,omitempty"`
+	End       string      `json:"end,omitempty"`
+	CronJob   string      `json:"cronJob,omitempty"`
 	MaxTurns  int         `json:"maxTurns"`
 	Turns     int         `json:"turns"`
 	MaxSteps  int         `json:"maxSteps,omitempty"`
@@ -545,8 +555,15 @@ func (r *Run) nodeBySession(session string) *RunNode {
 	return nil
 }
 
-func (r *Run) stop(reason string, now time.Time) {
-	r.Status, r.Reason, r.StoppedAt, r.Held = statusStopped, reason, &now, nil
+func (r *Run) stop(end, reason string, now time.Time) {
+	r.Status, r.End, r.Reason, r.StoppedAt, r.Held = statusStopped, end, reason, &now, nil
+}
+
+func endOf(outcome string) string {
+	if outcome == outcomeFail || outcome == outcomeError {
+		return EndFailed
+	}
+	return EndDone
 }
 
 func graphTitle(g *Graph) string {

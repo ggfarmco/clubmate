@@ -111,17 +111,35 @@ public struct Workspace: Codable, Sendable, Equatable, Identifiable, Hashable {
         }
     }
 
+    public struct Away: Codable, Sendable, Equatable, Hashable {
+        public let words: String
+        public let broken: Bool
+
+        public init(words: String, broken: Bool = false) {
+            self.words = words
+            self.broken = broken
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            words = try c.decode(String.self, forKey: .words)
+            broken = try c.decodeIfPresent(Bool.self, forKey: .broken) ?? false
+        }
+    }
+
     public struct Activity: Codable, Sendable, Equatable, Hashable {
         public let needsYou: Int
         public let running: Int
         public let failed: Int
         public let lastActiveAt: Date?
+        public let away: Away?
 
-        public init(needsYou: Int = 0, running: Int = 0, failed: Int = 0, lastActiveAt: Date? = nil) {
+        public init(needsYou: Int = 0, running: Int = 0, failed: Int = 0, lastActiveAt: Date? = nil, away: Away? = nil) {
             self.needsYou = needsYou
             self.running = running
             self.failed = failed
             self.lastActiveAt = lastActiveAt
+            self.away = away
         }
 
         public init(from decoder: any Decoder) throws {
@@ -130,6 +148,7 @@ public struct Workspace: Codable, Sendable, Equatable, Identifiable, Hashable {
             running = try c.decodeIfPresent(Int.self, forKey: .running) ?? 0
             failed = try c.decodeIfPresent(Int.self, forKey: .failed) ?? 0
             lastActiveAt = try? c.decodeIfPresent(Date.self, forKey: .lastActiveAt)
+            away = try? c.decodeIfPresent(Away.self, forKey: .away)
         }
     }
 

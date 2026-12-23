@@ -17,8 +17,9 @@ import (
 )
 
 type runArgs struct {
-	Graph string `json:"graph"`
-	Input string `json:"input"`
+	Graph   string `json:"graph"`
+	Input   string `json:"input"`
+	CronJob string `json:"cronJob"`
 }
 
 type listResult struct {
@@ -147,6 +148,9 @@ func (a *app) start(ctx context.Context, cmd pluginsdk.CommandRun) (*Run, error)
 	if err := cmd.DecodeNamed(&args); err != nil {
 		return nil, err
 	}
+	if args.CronJob != "" && cmd.Via != cronPlugin {
+		return nil, errCronOnly
+	}
 	caller := ""
 	if cmd.Agent {
 		caller = cmd.Caller
@@ -224,6 +228,7 @@ func (a *app) startIn(ctx context.Context, cmd pluginsdk.CommandRun, caller stri
 	if err != nil {
 		return nil, err
 	}
+	r.CronJob = args.CronJob
 	r.Builtin, r.User = from == fromBuiltin, from == fromUser
 	r.Dir = graphDir(dirs, args.Graph)
 	r.Starts = a.startCommits(ctx, cmd.WorkspaceID, append(dirs, r.Dir))
@@ -242,7 +247,7 @@ func (a *app) startIn(ctx context.Context, cmd pluginsdk.CommandRun, caller stri
 		return nil, fmt.Errorf(errStoppedStarting, r.ID)
 	} else if err != nil {
 		a.mu.Lock()
-		a.stop(r, fmt.Sprintf(reasonKickoff, err), a.now())
+		a.stop(r, EndFailed, fmt.Sprintf(reasonKickoff, err), a.now())
 		a.touch(r.Workspace)
 		a.save(r)
 		a.mu.Unlock()
@@ -332,7 +337,7 @@ func (a *app) stopRun(ctx context.Context, cmd pluginsdk.CommandRun, forget bool
 		return a.stopLaunching(r.ID, forget)
 	}
 	if live.Status == statusRunning {
-		a.stop(live, reasonStopped, a.now())
+		a.stop(live, EndStopped, reasonStopped, a.now())
 		a.touch(r.Workspace)
 		a.save(live)
 	}
@@ -404,7 +409,7 @@ func (a *app) stopLaunching(id string, forget bool) (*Run, error) {
 		return nil, unknownRun(id)
 	}
 	if l.Status == statusRunning {
-		a.stop(l, reasonStopped, a.now())
+		a.stop(l, EndStopped, reasonStopped, a.now())
 	}
 	if forget {
 		return nil, nil

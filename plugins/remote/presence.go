@@ -59,6 +59,7 @@ const (
 type presence interface {
 	atMac() bool
 	inputSince(t time.Time) bool
+	lastInput() (time.Time, bool)
 }
 
 type fixedPresence bool
@@ -69,6 +70,10 @@ func (p fixedPresence) atMac() bool {
 
 func (p fixedPresence) inputSince(time.Time) bool {
 	return bool(p)
+}
+
+func (p fixedPresence) lastInput() (time.Time, bool) {
+	return time.Now(), bool(p)
 }
 
 type macPresence struct {
@@ -86,6 +91,14 @@ func (p macPresence) atMac() bool {
 func (p macPresence) inputSince(t time.Time) bool {
 	idle := float64(C.cm_input_idle())
 	return idle >= 0 && time.Now().Add(-time.Duration(idle*float64(time.Second))).After(t)
+}
+
+func (p macPresence) lastInput() (time.Time, bool) {
+	if C.cm_session_away() != 0 {
+		return time.Time{}, false
+	}
+	idle := float64(C.cm_input_idle())
+	return time.Now().Add(-time.Duration(idle * float64(time.Second))), idle >= 0
 }
 
 func newPresence(env func(string) string) presence {

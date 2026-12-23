@@ -25,6 +25,7 @@ import (
 	"clubmate/plugins/agents/internal/imaging"
 	"clubmate/plugins/agents/internal/limits"
 	"clubmate/plugins/agents/internal/masking"
+	"clubmate/plugins/agents/internal/news"
 	"clubmate/plugins/agents/internal/procgroups"
 	"clubmate/plugins/agents/internal/repairs"
 	"clubmate/plugins/agents/internal/repocache"
@@ -98,6 +99,7 @@ type app struct {
 	testSlots    testSlots
 	reviews      *reviewBoard
 	self         *selfrepo.Store
+	news         *newsWire
 	repairs      *repairs.Store
 
 	sessionRevs delta.Observed
@@ -244,8 +246,14 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		return errNoStateDir
 	}
 	a.secureOutcomes()
+	stored, err := news.Load(ctx, h, time.Now)
+	if err != nil {
+		return err
+	}
+	a.news = news.NewWire[record](stored)
 	a.times = newTimesKeeper(a)
 	a.notes = newNotifier(h, a.stateDir)
+	a.notes.news = a.news
 	a.notes.above = a.ancestors
 	a.catalog = newCatalog(a.stateDir)
 	a.sendHold = envDelay(sendHoldEnv, 0)
@@ -310,7 +318,11 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		rec.Queue, rec.QueueSpilled = nil, false
 		owed := rec.TurnsOwed
 		rec.TurnsOwed = nil
+		gaveUp := rec.Status == statusError && !rec.waitsToContinue() && rec.giveUp()
 		s := a.addSession(rec, false, nil)
+		if gaveUp {
+			a.notes.mark(s, changeUpdate, true)
+		}
 		for _, t := range owed {
 			s.owe(t)
 			a.notes.turnOwed(s, t)
@@ -407,6 +419,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, editorapi.TopicReview+","+editorapi.TopicReady, reviewsAfter); err != nil {
 		return err
 	}
+	if err := a.startNews(ctx, h, ready.Seq); err != nil {
+		return err
+	}
 	for _, topic := range []string{docsOpenedTopic, docsapi.TopicPresented, docsReadyTopic} {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
@@ -491,6 +506,8 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		}
 		go a.envDrop.refreshStoredNames()
 		go a.masks.Refresh(a.host, logError)
+	case gitLandedTopic, returnedTopic:
+		a.news.Event(ev)
 	case pluginChangedTopic:
 		a.pluginChanged(ev.Payload)
 	case memoryChangedTopic:
@@ -546,11 +563,13 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		var p contract.WorkspaceChanged
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.kick(p.Workspace)
+			a.news.SpacesChanged()
 		}
 	case contract.TopicWorkspaceDeleted:
 		var p contract.WorkspaceDeleted
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.forgetWorkspace(p.Workspace)
+			go a.forgetNews(p.Workspace)
 			logError("forget sessions", a.sessionRevs.Forget(ctx, sessionsTracker(p.Workspace)))
 			go a.dropWorkspace(p.Workspace, nil, true)
 		}
@@ -558,6 +577,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		var p contract.WorkspaceChanged
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.kick(p.Workspace)
+			a.news.SpacesChanged()
 			go a.dropWorkspace(p.Workspace, a.worktreeGone, false)
 			go a.offerRepos(p.Workspace)
 			go a.cleanupOnSeen(p.Workspace)

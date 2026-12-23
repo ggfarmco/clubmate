@@ -43,6 +43,7 @@ func (a *app) pluginChanged(payload json.RawMessage) {
 	}
 	if !p.Running {
 		go a.dropHomeNeeds(context.Background(), p.ID)
+		go a.dropHomeNews(context.Background(), p.ID)
 	}
 	if p.ID == remotePlugin {
 		go a.firstSteps.loadCompanion(context.Background())

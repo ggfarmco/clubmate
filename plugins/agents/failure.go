@@ -211,10 +211,21 @@ func failureLine(agent, text string) string {
 	if m := exitStatusRe.FindStringSubmatch(line); m != nil {
 		return agent + " exited with status " + m[1] + "."
 	}
-	if loc := acpErrorRe.FindStringIndex(line); loc != nil {
-		return agent + " stopped: " + strings.TrimPrefix(line[loc[1]:], internalErrorPrefix)
+	if acpErrorRe.MatchString(line) {
+		return agent + " stopped: " + failureCause(line)
 	}
 	return cmp.Or(line, agent+" stopped with an error.")
+}
+
+func failureCause(text string) string {
+	line := texts.FirstLine(text)
+	if word := failureWord(line); word != "" {
+		return word
+	}
+	if loc := acpErrorRe.FindStringIndex(line); loc != nil {
+		return strings.TrimPrefix(line[loc[1]:], internalErrorPrefix)
+	}
+	return line
 }
 
 func failureActions(sid string, needsAuth, cannotResume, limited bool) []failureAction {

@@ -387,6 +387,7 @@ final class WorkspaceSession {
 
     func run(_ invocation: CommandInvocation?) {
         guard let invocation, let store else { return }
+        store.markUser()
         Task {
             if case .failure(let error) = await store.run(invocation) {
                 banner.show(error.message)

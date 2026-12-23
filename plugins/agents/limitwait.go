@@ -240,6 +240,7 @@ func (lw *limitWaits) scheduleLimitJob(s *session, wait *limitWait) {
 	}
 	if current && err != nil {
 		s.rec.LimitWait = nil
+		s.rec.giveUp()
 	}
 	s.mu.Unlock()
 	if !current {
@@ -358,6 +359,7 @@ func (lw *limitWaits) continueLimited(workspace string, now time.Time) int {
 		}
 		if !lw.core.submitIdle(s, promptArgs{Text: limitText}) {
 			lw.dropLimitWait(s, s.snapshot().LimitWait)
+			s.stopWaiting()
 			s.changed(changeStatus, true)
 			continue
 		}
@@ -377,7 +379,14 @@ func (lw *limitWaits) cancelLimitWait(s *session) {
 		return
 	}
 	lw.dropLimitWait(s, w)
+	s.stopWaiting()
 	s.changed(changeStatus, true)
+}
+
+func (s *session) stopWaiting() {
+	s.mu.Lock()
+	s.rec.giveUp()
+	s.mu.Unlock()
 }
 
 func (lw *limitWaits) reconcileLimitWaits() {

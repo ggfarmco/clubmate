@@ -12,9 +12,9 @@
       {"keys": "d", "action": "Pick the period: the last 7 or 30 days", "when": "Time and tokens is open"},
       {"keys": "m", "action": "Pick the model to show, or all models", "when": "Time and tokens is open"},
       {"keys": "cmd+r", "action": "Open the session's review in the Code section", "when": "the session opened or received an open review"},
-      {"keys": "opt+1", "action": "Allow the permission request once, pick the question's 1st option, Connect the ticked repos on a connect card, Review… on a Land card, Land anyway on a land review card, Accept as done on a held turn card, or Start work here when a discussion has its result; in Graphs, allow a waiting step once", "when": "a permission request, a question, a connect request, a Land request, a land review or held turn card or a graph step is pending"},
-      {"keys": "opt+2", "action": "Always allow… the permission request (asks to confirm), pick the question's 2nd option, pick another folder for the focused repo on a connect card, Merge on a Land card, or One more round on a land review card or a held turn card (Check again when the turn couldn't be checked), or Send to board… when a discussion has its result (Keep in backlog without a board); in Graphs, always allow a waiting step's command (asks first; only when it can be a rule)", "when": "a permission request, a question, a connect request, a Land request, a land review or held turn card or a graph step is pending"},
-      {"keys": "opt+3", "action": "Reject the permission request, pick the question's 3rd option, Don't connect on a connect card, Leave it unlanded… on a Land card (asks to confirm), Stop on a land review card or a held turn card, or Keep in backlog when a discussion has its result; in Graphs, reject a waiting step", "when": "a permission request, a question, a connect request, a Land request, a land review or held turn card or a graph step is pending"},
+      {"keys": "opt+1", "action": "Allow the permission request once, pick the question's 1st option, Connect the ticked repos on a connect card, Review… on a Land card, Land anyway on a land review card, Accept as done on a held turn card, or Start work here when a discussion has its result; in Graphs, allow a waiting step once; on While you were away, More rounds for the picked card", "when": "a permission request, a question, a connect request, a Land request, a land review or held turn card or a graph step is pending, or a blocked card is picked on While you were away"},
+      {"keys": "opt+2", "action": "Always allow… the permission request (asks to confirm), pick the question's 2nd option, pick another folder for the focused repo on a connect card, Merge on a Land card, or One more round on a land review card or a held turn card (Check again when the turn couldn't be checked), or Send to board… when a discussion has its result (Keep in backlog without a board); in Graphs, always allow a waiting step's command (asks first; only when it can be a rule); on While you were away, Take it by hand for the picked card", "when": "a permission request, a question, a connect request, a Land request, a land review or held turn card or a graph step is pending, or a blocked card is picked on While you were away"},
+      {"keys": "opt+3", "action": "Reject the permission request, pick the question's 3rd option, Don't connect on a connect card, Leave it unlanded… on a Land card (asks to confirm), Stop on a land review card or a held turn card, or Keep in backlog when a discussion has its result; in Graphs, reject a waiting step; on While you were away, To the Analyst for the picked card", "when": "a permission request, a question, a connect request, a Land request, a land review or held turn card or a graph step is pending, or a blocked card is picked on While you were away"},
       {"keys": "opt+4", "action": "Pick the question's 4th option", "when": "a question is pending"},
       {"keys": "opt+5", "action": "Pick the question's 5th option", "when": "a question is pending"},
       {"keys": "opt+6", "action": "Pick the question's 6th option", "when": "a question is pending"},
@@ -50,9 +50,13 @@
       {"keys": "cmd+shift+\\", "action": "Aside: full page or beside its parent", "when": "an aside is open"},
       {"keys": "cmd+shift+return", "action": "Aside: open the Send back panel", "when": "an aside is open"},
       {"keys": "cmd+shift+k", "action": "Aside: keep it as its own session", "when": "an aside is open"},
+      {"keys": "shift+m", "action": "Mark all read: the page's rows go, what came after it was drawn stays", "when": "While you were away is open in Agents"},
+      {"keys": "shift+a", "action": "I'm away, or I'm back", "when": "While you were away is open in Agents and the Factory runs"},
+      {"keys": "g", "action": "Take back what was decided without you: the gate asks you again", "when": "a card decided without you is picked on While you were away"},
+      {"keys": "w", "action": "Won't do… (asks to confirm)", "when": "a blocked card is picked on While you were away"},
       {"keys": "cmd+.", "action": "Stop the running turn (the session header's Stop prints it; in an aside beside its parent, the Stop of the column with focus); on a running graph run's page, stop the run (confirmed)", "when": "Agents, a turn runs or a running run is open in Graphs, from any pane, the prompt too"}
     ],
-    "sections": [{"id": "agents", "title": "Agents", "icon": "sparkles", "order": 25, "opensFirst": true, "slots": ["sheet", "aside", "folders"], "views": true}, {"id": "agents.graphs", "title": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "order": 37, "rail": false}, {"id": "agents.gates", "title": "Gates", "icon": "checkmark.shield", "order": 38, "rail": false}, {"id": "agents.times", "title": "Time and tokens", "icon": "stopwatch", "order": 39, "rail": false}],
+    "sections": [{"id": "agents", "title": "Agents", "icon": "sparkles", "order": 25, "opensFirst": true, "slots": ["sheet", "aside", "folders"], "views": true}, {"id": "agents.graphs", "title": "Graphs", "icon": "point.3.connected.trianglepath.dotted", "order": 37, "rail": false}, {"id": "agents.gates", "title": "Gates", "icon": "checkmark.shield", "order": 38, "rail": false}, {"id": "agents.times", "title": "Time and tokens", "icon": "stopwatch", "order": 39, "rail": false}, {"id": "agents.away", "title": "While you were away", "icon": "sun.horizon", "order": 40, "rail": false}],
     "views": [{"slot": "editor-nvim.chat"}, {"slot": "wiki.chat"}, {"slot": "factory.chat"}, {"slot": "agents.settings"}],
     "commands": [
       {
@@ -757,6 +761,13 @@
         }
       },
       {
+        "id": "agents.away-open",
+        "title": "While you were away",
+        "description": "Opens the page \"While you were away\" of the workspace in Agents. Only the user, or the factory plugin for them; an agent session is refused.",
+        "details": "Selects the page in the Agents section and focuses it; it reads nothing and marks nothing. Refused with \"only the user presses this\" for an agent, a session or another plugin. Returns nothing.",
+        "args": {"properties": {}}
+      },
+      {
         "id": "agents.times-open",
         "title": "Time and tokens",
         "description": "Open the page Time and tokens in the Agents section: of the workspace, or of one session. Only the user or a plugin can run it; an agent session is refused and reads agents_times instead.",
@@ -937,6 +948,56 @@
             }
           },
           "required": ["home"]
+        }
+      },
+      {
+        "id": "agents.news-set",
+        "title": "Set a plugin's rows on the \"While you were away\" page",
+        "hidden": true,
+        "description": "Only the factory and cron plugins, each for itself: replaces the rows that plugin has on the \"While you were away\" page of the workspace, and says which of them the user has read. Not for agents.",
+        "details": "Only the plugin named in home may call it, and home is factory or cron (\"invalid_params: only the factory and cron plugins set their own news\"). Replaces the whole list of that home in the call's workspace: entries [{id, rev, group, number?, title, text?, at, commit?, acts?}]. group is broken, decided or finished for factory and broken for cron. rev names the fact: the same id with the same rev keeps its place and stays read, a new rev is a new fact and is unread again. A row that is not in the list goes, and comes back read when it was read. An entry older than 7 days, or older than the first start of this page, is not taken. acts [{id, label, icon?, caption?, hint?, key?, confirm?}] are the actions of the row; the page runs factory.away-act for them. away {on, since, until} is the user's \"I'm away\" of the workspace, notes are quiet lines, stuck is how many cards are stuck (blocked or out of rounds), read ones too, and stuckPage is the factory page that shows them. The rows are stored; away, notes, stuck and stuckPage are kept in memory, so the plugin sends its list again on its start, on agents.ready and on each agents.changed of the kind away. The rows of a home are hidden while its plugin is stopped. Returns {read: [{id, rev}]}, the sent entries that the user has read.",
+        "args": {
+          "properties": {
+            "home": {"type": "string", "enum": ["factory", "cron"], "description": "The calling plugin's id."},
+            "workspace": {"type": "string", "description": "The workspace of the call, when given."},
+            "entries": {
+              "type": "array",
+              "description": "The whole list of this home for the workspace.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {"type": "string", "description": "The card or job id."},
+                  "rev": {"type": "string", "description": "Names this fact of the card or job."},
+                  "group": {"type": "string", "description": "broken, decided or finished."},
+                  "number": {"type": "integer", "description": "The card number."},
+                  "title": {"type": "string", "description": "What the row says."},
+                  "text": {"type": "string", "description": "Why, in a few words."},
+                  "at": {"type": "string", "description": "When it happened, RFC 3339."},
+                  "commit": {"type": "string", "description": "The commit of the card in the default branch."}
+                },
+                "required": ["id", "rev", "group", "title", "at"]
+              }
+            },
+            "notes": {"type": "array", "items": {"type": "string"}, "description": "Quiet lines, such as a usage limit that held cards."},
+            "stuck": {"type": "integer", "description": "How many cards are stuck (blocked or out of rounds)."},
+            "stuckPage": {"type": "string", "description": "The Factory page that shows those cards."}
+          },
+          "required": ["home"]
+        },
+        "result": {
+          "properties": {
+            "read": {
+              "type": "array",
+              "description": "The sent entries that the user has read.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {"type": "string", "description": "The entry's id."},
+                  "rev": {"type": "string", "description": "The entry's rev."}
+                }
+              }
+            }
+          }
         }
       },
       {
@@ -2294,7 +2355,8 @@
         "args": {
           "properties": {
             "graph": {"type": "string", "description": "Graph name: the file name in .clubmate/graphs/ without .json, e.g. review-loop."},
-            "input": {"type": "string", "description": "Task for the run, filled into {{input}} of the node prompts or appended to the start nodes' prompt; at most 16 KiB, must not contain {{."}
+            "input": {"type": "string", "description": "Task for the run, filled into {{input}} of the node prompts or appended to the start nodes' prompt; at most 16 KiB, must not contain {{."},
+            "cronJob": {"type": "string", "agentHidden": true, "description": "Id of the cron job (cj_…) that starts the run; the cron plugin sets it and nobody else may."}
           },
           "required": ["graph"]
         }

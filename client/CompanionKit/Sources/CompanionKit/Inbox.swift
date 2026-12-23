@@ -42,7 +42,7 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
     }
 
     public var destination: Destination? {
-        if let open { return .section(id: open.section, item: open.page) }
+        if let open { return PhoneSections.page(open.section, open.page, in: []) }
         return session.map(Destination.session)
     }
 

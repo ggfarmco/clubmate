@@ -170,7 +170,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | [ / ] | Previous / next board, on a board page | factory |
 | I | Needs you · all boards, on a board page | factory |
 | ⇧B / ⇧W / ⇧T / ⇧J | The board's Board view / Workflow / team / Journal, on every view of a board (the segmented control in the header does the same); Esc on a view other than Board goes to Board | factory |
-| ⌘[ , Esc | Back on a card, gate, profile or morning group page: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
+| ⌘[ , Esc | Back on a card, gate or profile page: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
 | T | Check the change: run a trial card along the route (Workflow page, only for a draft or a pending change) | factory |
 | C | Ask the Board writer to change the board (Workflow page) | factory |
 | ↩ / click | On a step of the route graph (Workflow page): open the team page with the form of the step's role; on the final step, the merge settings | factory |
@@ -208,15 +208,17 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | V | Open the first document of the card at the gate (gate page, only when the page lists documents) | factory |
 | ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on the team page also: make the invitation link, copy it, let the person in whose code matches; on Open a team link: connect or ask to join; on Move to a server: move the board; on a card page that asks you, with no form open, send your answer, also from an empty composer of the chat beside it; on the team page it applies the form of a role; on Workflow it switches the board on, or applies the merge settings and adds a rule while their form is open, in the New idea form it adds the card as it is | factory |
 | ⌥↩ | Ask in the thread, in the Ask or revise form of a gate page | factory |
-| G | Take back what a fallback decided for you (`factory.give-back`): the picked card on the morning list, or the card on its page while its approved merge has not landed yet | factory |
-| M | Mark the picked settled or landed card read (`factory.mark-read`; morning list) | factory |
+| G | Take back what a fallback decided for you (`factory.give-back`), on the card's page while its approved merge has not landed yet | factory |
 | ⌥1–⌥9 | Pick that option of the question on a card page that asks you, when it has one list (the key after the last option opens Other…); ⌘↩ sends it | factory |
-| ⌥1 / ⌥2 / ⌥3 | More rounds / take it by hand / to the Analyst for the picked broken card (`factory.broken`; morning list) | factory |
-| W | Won't do for the picked broken card (morning list) | factory |
+| ⇧M | Mark all read on While you were away: the rows that were on the page go, what came later stays | agents |
+| ⇧A | I'm away, or I'm back, on While you were away while the Factory runs | agents |
+| ⌥1 / ⌥2 / ⌥3 | More rounds / take it by hand / to the Analyst for the blocked card picked on While you were away | agents |
+| W | Won't do… for the blocked card picked on While you were away (confirmed) | agents |
+| G | Take back what was decided without you, for the card picked on While you were away: its gate asks you again | agents |
+| ↑ ↓ or J K / ← → / ↩ | On While you were away: the row above or below / fold or unfold / open | agents |
+| ⇧A | I'm away, or back (`factory.away`; on a board page, Needs you and the I'm away page; the palette entry I'm away does the same on any screen) | factory |
 | ⌘C | Copy the code of this Mac, while a shared board waits for its owner (that page has no text field) | factory |
-| ⇧A | I'm away, or back (`factory.away`; on a board page, Needs you and the morning list; the palette entry I'm away does the same on any screen) | factory |
 | Tab | On Needs you (Mac): move between the list and the preview of the picked card; ↩ on a row picks it, ↩ on the preview's button opens it | factory |
-| Esc | On the morning list: from Blocked or out of rounds or Decided for you · landed back to the whole list, from the whole list to Needs you | factory |
 
 ## Capture field
 

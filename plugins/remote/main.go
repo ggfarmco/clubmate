@@ -245,6 +245,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		requests:  newRequestLog(h, time.Now),
 		presence:  newPresence(os.Getenv),
 		quiet:     newQuietLog(h, time.Now),
+		returns:   &returnTracker{kv: h, publish: a.publishReturn},
 		changed:   a.changed,
 		watching:  a.watching,
 		ping:      pingInterval,

@@ -40,7 +40,7 @@ func (a *app) homeTree(ws string) sdui.Node {
 		{ID: pageNeeds, Label: "Needs you · all boards", Detail: countText(len(needs)), Icon: "tray", Tone: needsTone(len(needs)), Activity: pageActivity(pageNeeds)},
 	}
 	items = append(items, a.needRows(ws, needs)...)
-	items = append(items, a.morningSideRows(ws)...)
+	items = append(items, a.blockedRows(ws)...)
 	items = append(items, a.awayRow(ws))
 	items = append(items, sdui.Item{ID: pageMine, Label: "My ideas", Detail: countText(len(a.myIdeas(ws))), Icon: "lightbulb", Activity: pageActivity(pageMine)})
 	items = append(items, a.boardRows(ws)...)
@@ -163,7 +163,8 @@ func (a *app) cardTarget(ws, card string) string {
 }
 
 func (a *app) boardView(ws, ref string, mac bool) sdui.Node {
-	b, ok := a.store.board(ws, ref)
+	base, q := pageQuery(ref)
+	b, ok := a.store.board(ws, base)
 	if !ok {
 		return sdui.Empty(textGone)
 	}
@@ -178,7 +179,16 @@ func (a *app) boardView(ws, ref string, mac bool) sdui.Node {
 	if limit := a.automationLimit(ws, b); !mac && limit != "" {
 		row = sdui.HStack(sdui.WithGap(sdui.VStack(sdui.Text("Accepts cards from automation"), sdui.MutedText(limit)), 2), sdui.Spacer(), toggle)
 	}
-	return pageKeys(id, boardKeys, boardKeyHints, sdui.VStack(header, boardViews(b, id), sdui.WithInset(sdui.VStack(row), sdui.InsetPage), a.boardNode(ws, b, cards)))
+	return pageKeys(id, boardKeys, boardKeyHints, sdui.VStack(header, boardViews(b, id), sdui.WithInset(sdui.VStack(row), sdui.InsetPage), startAt(a.boardNode(ws, b, cards), b, q.Get(atParam))))
+}
+
+func startAt(n sdui.Node, b Board, at string) sdui.Node {
+	i := slices.IndexFunc(b.Columns, func(c Column) bool { return at == columnBlocked && c.Kind == columnBlocked })
+	if i < 0 {
+		return n
+	}
+	n.ID += "/" + at
+	return sdui.WithBoardStart(n, "", b.Columns[i].ID)
 }
 
 func (a *app) boardMeta(ws string, b Board, cards []Card) string {

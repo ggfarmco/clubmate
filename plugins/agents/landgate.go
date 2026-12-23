@@ -231,6 +231,7 @@ type landReview struct {
 	DocsOld  string    `json:"docsOld,omitempty"`
 	DocsTree string    `json:"docsTree,omitempty"`
 	Since    time.Time `json:"since,omitzero"`
+	Left     bool      `json:"left,omitempty"`
 }
 
 type gatesResult struct {
@@ -1898,7 +1899,7 @@ func (a *app) decideLanding(ctx context.Context, workspaceID string, gf gateFor,
 	if lander == nil || lander.snapshot().closed() {
 		return nil
 	}
-	st.Last = v.Outcome
+	st.Last, st.Left = v.Outcome, false
 	text := fmt.Sprintf(gateApprovedText, st.subject(), v.Reviewer)
 	if v.Outcome == gateChanges {
 		st.Rounds++
@@ -2114,6 +2115,7 @@ func (a *app) answerGate(ctx context.Context, workspaceID string, args landAnswe
 			text = fmt.Sprintf(gateUserMoreFixText, st.subject())
 		}
 	case args.Action == landActionLeave:
+		st.Left = true
 		text = fmt.Sprintf(gateUserStopText, st.subject())
 		a.logGateVerdict(ctx, gateVerdict{Gate: st.Gate, Outcome: gateStopped, By: landgate.ByUser, Lander: lander.snapshot().ID, Title: lander.snapshot().Title, Into: st.Into, Source: st.Source, Round: st.Rounds, At: time.Now().UTC()})
 	default:
@@ -2144,7 +2146,7 @@ func (a *app) closeLandCards(ctx context.Context, s *session) {
 			continue
 		}
 		st.Answered = st.ReqOld + "-" + st.ReqTree
-		st.Request, st.Since, st.ReqOld, st.ReqTree = "", time.Time{}, "", ""
+		st.Request, st.Since, st.ReqOld, st.ReqTree, st.Left = "", time.Time{}, "", "", true
 		reviews[i] = st
 		stopped = append(stopped, st)
 	}

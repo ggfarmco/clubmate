@@ -47,6 +47,9 @@ func revealCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	case !pageIDForm.MatchString(page) || len(page) > maxPageIDBytes:
 		return nil, errRevealPage
 	}
+	if page == pageMorning {
+		return nil, a.openAway(ctx, cmd.WorkspaceID)
+	}
 	if a.ui != nil && a.uiHost != nil {
 		a.openAnew(cmd.WorkspaceID, page)
 		a.arrive(cmd.WorkspaceID, page)
@@ -56,4 +59,10 @@ func revealCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	defer cancel()
 	params := map[string]string{"workspaceId": cmd.WorkspaceID, "section": factorySection, "slot": viewSlotPrefix + page}
 	return nil, a.host.Call(ctx, "ui.focus", params, nil)
+}
+
+func (a *app) openAway(ctx context.Context, ws string) error {
+	ctx, cancel := context.WithTimeout(ctx, focusTimeout)
+	defer cancel()
+	return a.exec.OpenAway(ctx, ws)
 }

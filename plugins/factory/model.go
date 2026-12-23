@@ -190,6 +190,7 @@ type Card struct {
 	Marks        Marks          `json:"marks"`
 	Since        time.Time      `json:"since"`
 	Updated      time.Time      `json:"updated"`
+	Stopped      time.Time      `json:"stopped,omitzero"`
 	BoardVersion int            `json:"boardVersion"`
 	Ask          string         `json:"ask,omitempty"`
 	Why          string         `json:"why,omitempty"`

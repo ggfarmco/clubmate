@@ -427,6 +427,10 @@ func (e *localExecutor) OpenSession(ctx context.Context, run string, phone bool)
 	return nil, e.call(ctx, cmdid.AgentsReveal, rec.Workspace, map[string]string{"session": rec.Session}, nil)
 }
 
+func (e *localExecutor) OpenAway(ctx context.Context, ws string) error {
+	return e.call(ctx, cmdid.AgentsAwayOpen, ws, struct{}{}, nil)
+}
+
 func (e *localExecutor) OpenTimes(ctx context.Context, ws, session string, phone bool) (any, error) {
 	if phone {
 		return map[string]any{"open": map[string]string{"section": cmdid.AgentsTimes, "page": timesPage + session}}, nil
@@ -531,6 +535,13 @@ func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need) e
 	return e.call(ctx, cmdid.AgentsNeedsSet, ws, map[string]any{"home": factoryHome, "entries": entries}, nil)
 }
 
+func (e *localExecutor) SetNews(ctx context.Context, ws string, news News) ([]agentsapi.NewsRead, error) {
+	var out agentsapi.NewsSetResult
+	set := agentsapi.NewsSet{Workspace: ws, Home: factoryHome, Entries: news.Entries, Away: &news.Away, Notes: news.Notes, Stuck: news.Stuck, StuckPage: news.Page}
+	err := e.call(ctx, cmdid.AgentsNewsSet, ws, set, &out)
+	return out.Read, err
+}
+
 type modelsAgent struct {
 	Agent   string `json:"agent"`
 	State   string `json:"state"`
@@ -624,9 +635,14 @@ func (e *localExecutor) busEvent(ctx context.Context, ev contract.Event) {
 	switch ev.Topic {
 	case agentsapi.TopicChanged:
 		var c agentsapi.Changed
-		if json.Unmarshal(ev.Payload, &c) == nil {
-			e.refresh(ctx, c.Session)
+		if json.Unmarshal(ev.Payload, &c) != nil {
+			return
 		}
+		if c.Kind == agentsapi.ChangeAway {
+			e.emit(ExecEvent{Kind: execNewsRead, Workspace: c.Workspace})
+			return
+		}
+		e.refresh(ctx, c.Session)
 	case agentsapi.TopicTurn:
 		var t agentsapi.Turn
 		if json.Unmarshal(ev.Payload, &t) == nil {

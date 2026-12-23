@@ -110,10 +110,14 @@ func (a *app) recordLocked(ctx context.Context, id string, r Run, spent bool) (*
 	updated := current.Clone()
 	paused := updated.Record(r)
 	if _, more := updated.Schedule.Next(r.At); spent && !more {
-		if r.Status != automation.StatusSkipped {
+		switch r.Status {
+		case automation.StatusSkipped:
+			updated.NextRun = a.now().Add(tick)
+		case automation.StatusError:
+			updated.Enabled = false
+		default:
 			return updated, paused, a.drop(ctx, updated)
 		}
-		updated.NextRun = a.now().Add(tick)
 	}
 	if err := a.store.Save(ctx, updated); err != nil {
 		return nil, false, err

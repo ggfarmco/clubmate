@@ -29,7 +29,7 @@ Give exactly one of:
 - `at`: an RFC 3339 time, e.g. `2026-10-31T09:00:00+01:00`; runs once.
 - `in`: a Go duration from now, e.g. `30m`; stored as `at`, runs once.
 
-A one-shot job (`at`, `in`) deletes itself when it runs; a skipped run (see below) keeps it and tries again on the next check.
+A one-shot job (`at`, `in`) deletes itself when it runs well; a skipped run (see below) keeps it and tries again on the next check. When its run fails, the job stays, paused, with the error, so that the user sees it on the Cron screen and on the "While you were away" page; Run now tries it again.
 
 Times are wall-clock times. `every` and `in` don't stop while the Mac sleeps: a run due during sleep is late when the Mac wakes, and `missed` decides whether it still runs. A `cron` expression fires once per wall-clock time it names in its zone, also on the nights the clocks change. A time the spring change skips fires when the clock jumps: in `Europe/Berlin`, `0 2 * * *` runs at 03:00 that night, and `*/30 * * * *` runs at 03:00 instead of 02:00 and 02:30. A time the autumn change repeats fires on its first pass only: `0 2 * * *` runs at 02:00 summer time, and a job that runs several times an hour skips the repeated hour.
 

@@ -66,6 +66,7 @@ struct InboxListView: View {
     var body: some View {
         let model = context.model
         let needs = model.needsYou()
+        let away = model.awayPages()
         let waiting = Set(needs.map(\.id))
         let earlier = model.inbox.items.filter { item in item.session.map { !waiting.contains(NeedsYouItem.id(computer: item.computerID, session: $0)) } ?? true }
         let stores = Set(earlier.map { WorkspaceKey(computer: $0.computerID, workspace: $0.workspace) })
@@ -77,13 +78,20 @@ struct InboxListView: View {
                     }
                 } header: {
                     HStack {
-                        Text("Waiting for you")
+                        Text("Needs you")
                         Spacer()
                         Text("\(needs.count)")
                     }
                 } footer: {
                     ForEach(model.offlineMacNames(needs), id: \.self) { name in
                         Text("\(name) is offline — answer when it's back.")
+                    }
+                }
+            }
+            if !away.isEmpty {
+                Section("While you were away") {
+                    ForEach(away) { item in
+                        AwayRow(item: item) { context.navigation.pushFromInbox(PhoneSections.away, in: item.key) }
                     }
                 }
             }
@@ -108,7 +116,7 @@ struct InboxListView: View {
         }
         .columnList()
         .overlay {
-            if needs.isEmpty && earlier.isEmpty {
+            if needs.isEmpty && away.isEmpty && earlier.isEmpty {
                 ContentUnavailableView("Nothing Needs You", systemImage: "tray", description: Text("Questions, permission requests and finished runs from your Macs land here while the app is open."))
             }
         }
@@ -221,6 +229,41 @@ struct InboxRow: View {
             return Text("Run \(Text(command).font(.mono(.subheadline)))")
         }
         return Text(item.message.isEmpty ? item.displayTitle : item.message)
+    }
+}
+
+struct AwayRow: View {
+    let item: AwayItem
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 12) {
+                Image(systemName: "sun.horizon")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(item.away.broken ? Color.dangerInk : Color.captionInk)
+                    .frame(width: 28, height: 28)
+                    .background(item.away.broken ? Color.danger.opacity(0.18) : .surface2, in: .circle)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.workspace.name)
+                        .font(.body)
+                        .lineLimit(1)
+                    item.mac.lead(item.away.words)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.captionInk)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                RowChevron()
+            }
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .listRowDensity()
+        .opacity(item.offline ? 0.5 : 1)
+        .accessibilityIdentifier("inbox.away.\(item.workspace.id)")
     }
 }
 

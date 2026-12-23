@@ -148,6 +148,7 @@ type sidebarPlus struct {
 	graphs []sdui.TreeItem
 	open   string
 	older  olderSide
+	away   *awayEntry
 
 	inboxMore map[string]bool
 	tools     *rowTools
@@ -167,6 +168,7 @@ const (
 	actRemoveRun    = "removeRun"
 	openRun         = "run"
 	openSessionPage = "session"
+	openAwayPage    = "page"
 	actNewGate      = "newGate"
 	actNewGraph     = "newGraph"
 	dockGateHelp    = "gate-help"
@@ -278,8 +280,12 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		return sdui.WithTreeDock(tree, plus.treeDock(service, search.query, sessions))
 	}
 	emptied := plus.emptiedRuns()
+	var top []sdui.TreeItem
+	if search.query == "" {
+		top = markActivities(append(inboxGroups(inbox, nil, nil, collapsed, plus.inboxMore, now, nil), plus.awayItems()...), nil)
+	}
 	dockOnly := func(nodes ...sdui.Node) sdui.Node {
-		var groups []sdui.TreeItem
+		groups := top
 		if len(emptied) > 0 {
 			folded, ok := collapsed[closedKey]
 			group := groupItem(closedKey, "Closed", statusIcons[statusClosed], emptied, ok && !folded)
@@ -292,7 +298,11 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		return sdui.VStack(nodes...)
 	}
 	if !slices.ContainsFunc(rows, func(row sessionRow) bool { return row.Nest == nil || row.Nest.Shown }) {
-		return dockOnly(append(head(sdui.Spacer()), sdui.Empty(noSessions))...)
+		nodes := head(sdui.Spacer())
+		if len(top) == 0 {
+			nodes = append(nodes, sdui.Empty(noSessions))
+		}
+		return dockOnly(nodes...)
 	}
 	field := sdui.WithAction(sdui.WithLive(sdui.TextField(searchNode, search.query, "Search sessions")), actSearch)
 	if search.query != "" {
@@ -380,6 +390,7 @@ func sidebarView(rows []sessionRow, selected string, collapsed map[string]bool, 
 		group.Detail = strconv.Itoa(len(children))
 		groups = append(groups, group)
 	}
+	mirrors = append(mirrors, plus.awayItems()...)
 	groups = append(append(mirrors, pausedGroups(resets, paused, kids, collapsed, now, oldest)...), groups...)
 	if len(closed) > 0 || len(emptied) > 0 {
 		folded, ok := collapsed[closedKey]
@@ -443,6 +454,17 @@ func pointHome(items []sdui.TreeItem, asks map[string]bool) {
 
 func foldsNeeds(item sdui.TreeItem) bool {
 	return !item.Expanded && item.DetailTone == statusTones[statusWaiting] && (item.Detail == repoNeedsOne || strings.HasSuffix(item.Detail, " need you") || strings.HasPrefix(item.Detail, asksWord+" · "))
+}
+
+func (plus sidebarPlus) awayItems() []sdui.TreeItem {
+	if plus.away == nil {
+		return nil
+	}
+	item := sdui.TreeItem{ID: awayPageID, Label: awayTitle, Caption: plus.away.Words, Icon: awayIcon, Open: openAwayPage}
+	if plus.away.Broken {
+		item.Tone = "danger"
+	}
+	return []sdui.TreeItem{item}
 }
 
 func (plus sidebarPlus) emptiedRuns() []sdui.TreeItem {
@@ -649,7 +671,7 @@ func findTree(n sdui.Node) (sdui.Node, bool) {
 func shownSessions(items []sdui.TreeItem) []string {
 	var ids []string
 	for _, item := range items {
-		if undup(item.ID) == item.ID && !strings.HasPrefix(item.ID, groupPrefix) && !strings.HasPrefix(item.ID, mirrorPrefix) && !strings.HasPrefix(item.ID, hitPrefix) && !strings.HasPrefix(item.ID, repoPrefix) && !strings.HasPrefix(item.ID, runPrefix) {
+		if undup(item.ID) == item.ID && item.ID != awayPageID && !strings.HasPrefix(item.ID, groupPrefix) && !strings.HasPrefix(item.ID, mirrorPrefix) && !strings.HasPrefix(item.ID, hitPrefix) && !strings.HasPrefix(item.ID, repoPrefix) && !strings.HasPrefix(item.ID, runPrefix) {
 			ids = append(ids, item.ID)
 		}
 		ids = append(ids, shownSessions(item.Children)...)

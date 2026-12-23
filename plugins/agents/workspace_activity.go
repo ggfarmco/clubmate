@@ -8,10 +8,11 @@ import (
 )
 
 type workspaceActivity struct {
-	NeedsYou     int       `json:"needsYou,omitempty"`
-	Running      int       `json:"running,omitempty"`
-	Failed       int       `json:"failed,omitempty"`
-	LastActiveAt time.Time `json:"lastActiveAt,omitzero"`
+	NeedsYou     int        `json:"needsYou,omitempty"`
+	Running      int        `json:"running,omitempty"`
+	Failed       int        `json:"failed,omitempty"`
+	LastActiveAt time.Time  `json:"lastActiveAt,omitzero"`
+	Away         *awayEntry `json:"away,omitempty"`
 }
 
 func (a *app) activityCommand(context.Context, pluginsdk.CommandRun) (any, error) {
@@ -21,9 +22,17 @@ func (a *app) activityCommand(context.Context, pluginsdk.CommandRun) (any, error
 			byWS[id] = nil
 		}
 	}
+	entries := a.phoneAwayEntries()
+	for id := range entries {
+		if _, ok := byWS[id]; !ok {
+			byWS[id] = nil
+		}
+	}
 	out := map[string]workspaceActivity{}
 	for id, recs := range byWS {
-		if act := activityOf(a.activityInfos(id, recs)); act != (workspaceActivity{}) {
+		act := activityOf(a.activityInfos(id, recs))
+		act.Away = entries[id]
+		if act != (workspaceActivity{}) {
 			out[id] = act
 		}
 	}

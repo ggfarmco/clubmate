@@ -10,6 +10,7 @@ struct SectionScreen: View {
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.ownerTab) private var ownerTab
     @Environment(\.tabShown) private var tabShown
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var ui: WorkspaceUI
     @State private var owner = UUID()
 
@@ -33,7 +34,8 @@ struct SectionScreen: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.ground)
-            .navigationTitle(unless: tabRoot, title)
+            .navigationTitle(unless: tabRoot, pageTitle ?? title)
+            .modifier(PadPageTitle(title: title, on: pageTitle != nil || PhoneSections.away == .section(id: section, item: item)))
             .onChange(of: ui.sections) { _, sections in
                 let tab = ownerTab ?? navigation.tab
                 let path = navigation.path(tab)
@@ -62,6 +64,7 @@ struct SectionScreen: View {
                 }
         } else if let root = PhoneSections.root(section, sidebar: ui.view(sidebar), main: ui.view(main)) {
             SectionSlot(ui: ui, slot: root, connection: connection, open: opened, replace: replaced)
+                .environment(\.sduiPage, PadLayout.on(sizeClass) ? nil : pageTitle.map { SDUIPage(title: $0) })
         } else if let failure = ui.failure {
             ContentUnavailableView("Can't Load \(title)", systemImage: "exclamationmark.triangle", description: Text(failure))
         } else {
@@ -88,7 +91,7 @@ struct SectionScreen: View {
 
     private func opened(_ id: String) {
         guard section == WikiPluginInfo.id else {
-            let destination = Destination.section(id: section, item: id)
+            let destination = PhoneSections.page(section, id, in: ui.sections)
             guard !navigation.isTop(destination) else { return }
             return navigation.push(destination)
         }
@@ -119,6 +122,11 @@ struct SectionScreen: View {
             items.lazy.compactMap { $0.target == id ? $0.item.label : find($0.children) }.first
         }
         return PhoneSections.list(in: node).flatMap { find($0.treeItems()) }
+    }
+
+    private var pageTitle: String? {
+        guard item == nil, !tabRoot, PhoneSections.root(section, sidebar: ui.view(sidebar), main: ui.view(main)) == main else { return nil }
+        return PhoneSections.title(of: ui.view(main)?.tree)
     }
 
     private var title: String {
@@ -176,10 +184,11 @@ struct SectionSlot: View {
                     open(page)
                 case let next?:
                     guard let destination = next.destination else { return }
+                    let key = WorkspaceKey(computer: connection.computer.id, workspace: result["open"]?["workspace"]?.stringValue ?? ui.workspace)
                     if case .session(let session, let entry?) = next {
-                        model.agents(computer: connection.computer.id, workspace: ui.workspace, settled: false)?.shownEntry[session] = entry
+                        model.agents(computer: key.computer, workspace: key.workspace, settled: false)?.shownEntry[session] = entry
                     }
-                    navigation.push(destination, from: navigation.origin(), in: WorkspaceKey(computer: connection.computer.id, workspace: ui.workspace))
+                    navigation.follow(destination, in: key)
                 case nil:
                     break
                 }

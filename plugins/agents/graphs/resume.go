@@ -316,7 +316,7 @@ func (a *app) continueRun(ctx context.Context, connected *Run) error {
 	for i := range r.Edges {
 		r.Edges[i].Trigger = connected.Edges[i].Trigger
 	}
-	r.Status, r.Reason, r.StoppedAt = statusRunning, "", nil
+	r.Status, r.End, r.Reason, r.StoppedAt = statusRunning, "", "", nil
 	x := &runner{call: a.runCommand, run: r}
 	var owed []delivery
 	var prompts []resumePrompt
@@ -379,7 +379,7 @@ func (a *app) continueRun(ctx context.Context, connected *Run) error {
 		return nil
 	}
 	a.mu.Lock()
-	a.stop(r, fmt.Sprintf(reasonResume, err), a.now())
+	a.stop(r, EndFailed, fmt.Sprintf(reasonResume, err), a.now())
 	a.touch(r.Workspace)
 	a.save(r)
 	stopped := cloneRun(r)

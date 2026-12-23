@@ -210,7 +210,7 @@ func (e *Engine) StartGate(ctx context.Context, gr GateRun) (string, string, err
 	if err := x.kickoff(ctx, g); err != nil {
 		a.mu.Lock()
 		if r.Status == statusRunning {
-			a.stop(r, fmt.Sprintf(reasonKickoff, err), a.now())
+			a.stop(r, EndFailed, fmt.Sprintf(reasonKickoff, err), a.now())
 		}
 		a.touch(r.Workspace)
 		a.save(r)
@@ -338,7 +338,7 @@ func (e *Engine) StopGate(ctx context.Context, run string) error {
 		a.mu.Unlock()
 		return nil
 	}
-	a.stop(r, reasonStopped, a.now())
+	a.stop(r, EndStopped, reasonStopped, a.now())
 	a.touch(r.Workspace)
 	a.save(r)
 	stopped := cloneRun(r)
@@ -405,8 +405,8 @@ func (e *Engine) GateOutcome(ctx context.Context, run, session, outcome string) 
 	a.flush(ctx)
 }
 
-func (a *app) stop(r *Run, reason string, now time.Time) {
-	r.stop(reason, now)
+func (a *app) stop(r *Run, end, reason string, now time.Time) {
+	r.stop(end, reason, now)
 	if r.Gate {
 		workspace, id := r.Workspace, r.ID
 		a.spawn(func() { a.gateEnded(workspace, id) })
@@ -440,7 +440,7 @@ func (a *app) recheckDeadEnd(ctx context.Context, run string) {
 		a.mu.Unlock()
 		return
 	}
-	a.stop(r, reasonGateDeadEnd, a.now())
+	a.stop(r, EndFailed, reasonGateDeadEnd, a.now())
 	a.touch(r.Workspace)
 	a.save(r)
 	stopped := cloneRun(r)
@@ -544,7 +544,7 @@ func (a *app) recheckError(ctx context.Context, run string, move int) {
 		a.later(wait, func() { a.recheckError(context.Background(), run, move) })
 		return
 	}
-	a.stop(r, failureReason(r.Moves[move].Node, r.Moves[move].Reply), a.now())
+	a.stop(r, EndFailed, failureReason(r.Moves[move].Node, r.Moves[move].Reply), a.now())
 	a.touch(r.Workspace)
 	a.save(r)
 	stopped := cloneRun(r)

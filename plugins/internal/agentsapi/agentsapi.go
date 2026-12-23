@@ -29,6 +29,7 @@ const (
 	ChangeUsage    = "usage"
 	ChangeLinks    = "links"
 	ChangeBelow    = "below"
+	ChangeAway     = "away"
 
 	RequestPermission = "permission"
 	RequestGate       = "gate"
@@ -144,6 +145,70 @@ type NeedsSet struct {
 	Workspace string      `json:"workspace"`
 	Home      string      `json:"home"`
 	Entries   []NeedEntry `json:"entries"`
+}
+
+const (
+	NewsBroken   = "broken"
+	NewsDecided  = "decided"
+	NewsLanded   = "landed"
+	NewsFinished = "finished"
+
+	HomeFactory = "factory"
+	HomeCron    = "cron"
+)
+
+type AwayAct struct {
+	Card string `json:"card,omitempty"`
+	Act  string `json:"act"`
+	Rev  string `json:"rev,omitempty"`
+	On   *bool  `json:"on,omitempty"`
+}
+
+type NewsAct struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Icon    string `json:"icon,omitempty"`
+	Caption string `json:"caption,omitempty"`
+	Hint    string `json:"hint,omitempty"`
+	Key     string `json:"key,omitempty"`
+	Confirm string `json:"confirm,omitempty"`
+}
+
+type NewsEntry struct {
+	ID     string    `json:"id"`
+	Rev    string    `json:"rev"`
+	Group  string    `json:"group"`
+	Number int       `json:"number,omitempty"`
+	Title  string    `json:"title"`
+	Text   string    `json:"text,omitempty"`
+	At     time.Time `json:"at"`
+	Commit string    `json:"commit,omitempty"`
+	Acts   []NewsAct `json:"acts,omitempty"`
+}
+
+type NewsAway struct {
+	On    bool      `json:"on"`
+	Since time.Time `json:"since,omitzero"`
+	Until time.Time `json:"until,omitzero"`
+}
+
+type NewsSet struct {
+	Workspace string      `json:"workspace"`
+	Home      string      `json:"home"`
+	Entries   []NewsEntry `json:"entries"`
+	Away      *NewsAway   `json:"away,omitempty"`
+	Notes     []string    `json:"notes,omitempty"`
+	Stuck     int         `json:"stuck,omitempty"`
+	StuckPage string      `json:"stuckPage,omitempty"`
+}
+
+type NewsRead struct {
+	ID  string `json:"id"`
+	Rev string `json:"rev"`
+}
+
+type NewsSetResult struct {
+	Read []NewsRead `json:"read"`
 }
 
 type Landed struct {

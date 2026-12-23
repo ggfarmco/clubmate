@@ -38,6 +38,7 @@ type app struct {
 	inFlight      map[string]bool
 	drafts        map[string]draft
 	sentReminders map[string][]reminder
+	sentNews      map[string][]agentsapi.NewsEntry
 	runs          sync.WaitGroup
 	runRows       automation.Runs
 	registry      *automation.Registry[*Job]
@@ -63,6 +64,7 @@ func newApp() *app {
 		inFlight:      map[string]bool{},
 		drafts:        map[string]draft{},
 		sentReminders: map[string][]reminder{},
+		sentNews:      map[string][]agentsapi.NewsEntry{},
 		ready:         make(chan struct{}),
 		poke:          make(chan struct{}, 1),
 		now:           wallNow,
@@ -81,6 +83,7 @@ func newApp() *app {
 		Render: func(ctx context.Context, ws string) error {
 			err := a.render(ctx, ws)
 			a.feedReminders(ctx, ws)
+			a.feedNews(ctx, ws)
 			return err
 		},
 		Save:    func(ctx context.Context, j *Job) error { return a.store.Save(ctx, j) },
@@ -151,7 +154,7 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 		return
 	}
 	if ev.Topic == agentsapi.TopicReady {
-		a.forgetReminders()
+		a.forgetSent()
 	}
 	a.registry.BusEvent(ctx, ev)
 	if ev.Topic == automation.TopicWorkspaceDeleted {
@@ -166,6 +169,7 @@ func (a *app) forgetWorkspaceReminders(payload json.RawMessage) {
 	}
 	a.mu.Lock()
 	delete(a.sentReminders, p.Workspace)
+	delete(a.sentNews, p.Workspace)
 	a.mu.Unlock()
 }
 

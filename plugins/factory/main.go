@@ -108,6 +108,7 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryMergeSet:        withArgs(mergeSetCommand),
 	cmdid.FactoryBroken:          withArgs(brokenCommand),
 	cmdid.FactoryMorning:         typed(morningCommand),
+	cmdid.FactoryAwayAct:         withArgs(awayActCommand),
 	cmdid.FactoryRunsHere:        withArgs(runsHereCommand),
 	cmdGateApply:                 withArgs(gateApplyCommand),
 }

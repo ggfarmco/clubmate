@@ -38,8 +38,8 @@
             "cron": {"type": "string", "description": "5-field cron expression (minute hour day month weekday), e.g. 0 9 * * 1-5."},
             "timezone": {"type": "string", "description": "IANA timezone of the cron expression, e.g. Europe/Berlin; default the system's local zone."},
             "every": {"type": "string", "description": "Repeat interval as a Go duration, at least 1m, e.g. 1m, 15m, 2h."},
-            "at": {"type": "string", "description": "Run once at this RFC 3339 time, e.g. 2026-10-31T09:00:00+01:00; the job deletes itself after it runs."},
-            "in": {"type": "string", "description": "Run once after this Go duration from now, e.g. 30m; the job deletes itself after it runs."},
+            "at": {"type": "string", "description": "Run once at this RFC 3339 time, e.g. 2026-10-31T09:00:00+01:00; the job deletes itself after a run that went well; one that failed stays, paused, with its error."},
+            "in": {"type": "string", "description": "Run once after this Go duration from now, e.g. 30m; then as for at."},
             "owner": {"type": "string", "enum": ["self", "none"], "default": "self", "description": "self (default): the job belongs to your agent session, fires as you and is deleted when your session is closed. none: the job outlives your session and fires with no caller (an agents.new then starts a top-level session). Jobs created by the user have no owner."},
             "missed": {"type": "string", "enum": ["once", "skip"], "description": "What to do with runs missed while the Mac slept or Clubmate was down: once runs it once when back, skip drops it. Default skip for a job with an owner, once otherwise."}
           },

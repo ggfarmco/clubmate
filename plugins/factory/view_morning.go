@@ -24,38 +24,31 @@ const (
 	actionOpenRevert = "openRevert"
 	actionAway       = "away"
 	actionSeeDiff    = "seeDiff"
+	actionOpenAway   = "openAway"
 
 	formPick = "pick"
 
-	groupParam   = "group"
 	groupWaits   = "waits"
 	groupBroken  = "broken"
 	groupSettled = "settled"
 	groupLanded  = "landed"
-	groupDecided = "decided"
-	limitRowPage = pageMorning + "?row=limit"
+	atParam      = "at"
 
-	titleBroken  = "Blocked or out of rounds"
-	titleDecided = "Decided for you · landed"
+	titleBroken = "Stuck"
 )
 
 const (
 	rowActionPrefix = "act/"
-	morningHintTail = " · ⇧A I'm away · ⌘N new card or idea · Esc back"
+	awayKeyHints    = "⇧A I'm away · ⌘N new card or idea · Esc back"
+	awayKeyLine     = "⇧A I'm away · Esc back"
 
 	labelAnswer       = "Answer"
 	labelApprove      = "Open to approve"
 	labelApproveShort = "Approve"
 	labelOpen         = "Open"
-)
 
-var morningKeyLines = map[string][2]string{
-	groupWaits:   {"↩ open · Esc back", "↩ open the card"},
-	groupBroken:  {"⌥1 more rounds · ⌥2 by hand · ⌥3 to the Analyst · W won't do · Esc back", "⌥1 more rounds · ⌥2 take it by hand · ⌥3 to the Analyst · W won't do"},
-	groupSettled: {"M mark read · Esc back", "M mark read"},
-	groupLanded:  {"M mark read · Esc back", "M mark read"},
-	"":           {"Esc back", ""},
-}
+	awayPageLine = "What broke, was decided without you or landed in main is on one page in Agents."
+)
 
 type rowAction struct {
 	action  string
@@ -64,77 +57,53 @@ type rowAction struct {
 	caption string
 }
 
-var morningKeys = []string{"g", "m", "opt+1", "opt+2", "opt+3", "w", "shift+a", "cmd+n", "cmd+[", "esc"}
-
 type morningRow struct {
 	group string
 	line  CardLine
 }
 
-func morningPage(group string) string {
-	return pageMorning + "?" + groupParam + "=" + group
-}
-
-func (a *app) morningView(ws, id, ref string) sdui.Node {
-	_, q := pageQuery(ref)
-	group := q.Get(groupParam)
+func (a *app) morningView(ws, id string) sdui.Node {
 	m := a.morning(ws)
-	title, icon := "Morning", "sun.horizon"
-	switch group {
-	case groupBroken:
-		title, icon = titleBroken, "exclamationmark.triangle"
-	case groupDecided:
-		title, icon = titleDecided, "checkmark.seal"
-	}
 	awayOn := a.store.awayOf(ws).On
 	awayLabel := "I'm away"
 	if awayOn {
 		awayLabel = "I'm back"
 	}
-	header := sdui.Header(title, sdui.HeaderProps{Icon: icon, Large: true},
+	header := sdui.Header("Morning", sdui.HeaderProps{Icon: "sun.horizon", Large: true},
 		sdui.WithAction(sdui.Button(id+"/away", awayLabel, "moon"), actionAway))
 	body := []sdui.Node{header, sdui.MutedText(awayLine(m, awayOn))}
-	rows := morningRows(m, group)
+	rows := morningRows(m)
 	picked, _ := a.pickedRow(ws, id, rows)
 	if len(rows) == 0 {
 		body = append(body, sdui.Empty("Nothing here"))
 	} else {
-		list := sdui.WithAction(sdui.List(id+"/cards", a.morningItems(ws, m, group, picked), ""), actionMorningRow)
+		list := sdui.WithAction(sdui.List(id+"/cards", a.morningItems(ws, m, picked), ""), actionMorningRow)
 		if picked.line.Card != "" {
 			list = list.WithFocus(rowID(picked))
 		}
 		body = append(body, sdui.WithPickLocal(list))
 	}
-	if group == "" {
-		for _, l := range m.LimitStood {
-			body = append(body, sdui.MutedText(limitLine(l)))
-		}
+	for _, l := range m.LimitStood {
+		body = append(body, sdui.MutedText(limitLine(l)))
 	}
-	_, hints := a.morningKeysOf(ws, picked)
-	return pageKeys(id, morningKeys, hints, sdui.VStack(sdui.Scroll(sdui.VStack(body...))))
+	return sdui.VStack(sdui.Scroll(sdui.VStack(body...)))
 }
 
-func morningRows(m Morning, group string) []morningRow {
+func morningRows(m Morning) []morningRow {
 	var rows []morningRow
 	add := func(g string, lines []CardLine) {
 		for _, l := range lines {
 			rows = append(rows, morningRow{group: g, line: l})
 		}
 	}
-	if group == "" {
-		add(groupWaits, m.WaitsForYou)
-	}
-	if group == "" || group == groupBroken {
-		add(groupBroken, m.Broken)
-	}
-	if group == "" || group == groupDecided {
-		add(groupSettled, m.Settled)
-		add(groupLanded, m.Landed)
-	}
+	add(groupWaits, m.WaitsForYou)
+	add(groupBroken, m.Broken)
+	add(groupSettled, m.Settled)
+	add(groupLanded, m.Landed)
 	return rows
 }
 
-func (a *app) morningItems(ws string, m Morning, group string, picked morningRow) []sdui.Item {
+func (a *app) morningItems(ws string, m Morning, picked morningRow) []sdui.Item {
 	var items []sdui.Item
 	section := func(g, title string, lines []CardLine) {
 		if len(lines) == 0 {
@@ -149,16 +118,10 @@ func (a *app) morningItems(ws string, m Morning, group string, picked morningRow
 			}
 		}
 	}
-	if group == "" {
-		section(groupWaits, "Waits for you", m.WaitsForYou)
-	}
-	if group == "" || group == groupBroken {
-		section(groupBroken, titleBroken, m.Broken)
-	}
-	if group == "" || group == groupDecided {
-		section(groupSettled, "Decided for you", m.Settled)
-		section(groupLanded, "Landed while you were away", m.Landed)
-	}
+	section(groupWaits, "Waits for you", m.WaitsForYou)
+	section(groupBroken, titleBroken, m.Broken)
+	section(groupSettled, "Decided for you", m.Settled)
+	section(groupLanded, "Landed while you were away", m.Landed)
 	return items
 }
 
@@ -219,8 +182,8 @@ func (a *app) takeable(ws string, r morningRow) bool {
 		return false
 	}
 	b, _ := a.store.board(ws, c.Board)
-	_, landed := a.landedForYou(ws, b, c)
-	return !landed
+	last, ok := a.lastSettled(ws, nil)[c.ID]
+	return ok && a.canTakeBack(ws, b, c, last)
 }
 
 func (a *app) actionItems(ws string, r morningRow) []sdui.Item {
@@ -230,29 +193,6 @@ func (a *app) actionItems(ws string, r morningRow) []sdui.Item {
 		items = append(items, sdui.Item{ID: rowActionPrefix + act.action, Label: act.label, Icon: act.icon, Caption: act.caption, Faint: act.action == actionWontDo})
 	}
 	return items
-}
-
-func (a *app) morningKeysOf(ws string, picked morningRow) (line, hints string) {
-	keys := morningKeyLines[picked.group]
-	if a.takeable(ws, picked) {
-		keys = [2]string{takeBackKey + keySeparator + keys[0], takeBackKey + keySeparator + keys[1]}
-	}
-	if picked.group == "" || picked.line.Card == "" {
-		keys = morningKeyLines[""]
-	}
-	hints = keys[0]
-	if keys[1] != "" {
-		hints = keys[1] + morningHintTail
-	}
-	return keys[0], hints
-}
-
-func (a *app) morningKeyLine(ws, id string) string {
-	_, ref := pageOf(id)
-	_, q := pageQuery(ref)
-	picked, _ := a.pickedRow(ws, id, morningRows(a.morning(ws), q.Get(groupParam)))
-	line, _ := a.morningKeysOf(ws, picked)
-	return line
 }
 
 func rowID(r morningRow) string {
@@ -302,7 +242,7 @@ func awayLine(m Morning, on bool) string {
 		open = append(open, strconv.Itoa(n)+" "+oneOrMany(n, "waits", "wait")+" for you")
 	}
 	if n := len(m.Broken); n > 0 {
-		open = append(open, strconv.Itoa(n)+" "+"blocked or out of rounds")
+		open = append(open, strconv.Itoa(n)+" stuck")
 	}
 	var parts []string
 	if len(done) > 0 {
@@ -353,21 +293,20 @@ func limitLine(l LimitStood) string {
 	if l.Runtime != "" && l.Runtime != defaultRuntime {
 		what = "the " + strings.ToUpper(l.Runtime[:1]) + l.Runtime[1:] + " limit"
 	}
-	cards := "1 card"
+	cards, waits, goes := "1 card", "waits", "goes on by itself"
+	went := "went on by itself"
 	if l.Count != 1 {
-		cards = strconv.Itoa(l.Count) + " cards"
+		cards, waits, goes, went = strconv.Itoa(l.Count)+" cards", "wait", "go on by themselves", "went on by themselves"
 	}
 	from := l.From.In(time.Local).Format(clockLayout)
 	if l.To.IsZero() {
-		return fmt.Sprintf("Stands because of %s · %s · from %s · goes on by itself", what, cards, from)
+		return fmt.Sprintf("%s %s for %s since %s and %s.", cards, waits, what, from, goes)
 	}
-	return fmt.Sprintf("Stood because of %s · %s · %s–%s · went on by themselves", what, cards, from, l.To.In(time.Local).Format(clockLayout))
+	return fmt.Sprintf("%s waited for %s, %s – %s, and %s.", cards, what, from, l.To.In(time.Local).Format(clockLayout), went)
 }
 
-func (a *app) morningAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, mac bool) (any, error) {
+func (a *app) morningAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool) (any, error) {
 	ws := ev.WorkspaceID
-	_, q := pageQuery(ref)
-	group := q.Get(groupParam)
 	action := ev.Action
 	if action == actionKey {
 		combo, err := stringValue(ev.Value)
@@ -375,18 +314,6 @@ func (a *app) morningAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 			return nil, err
 		}
 		switch combo {
-		case "g":
-			action = actionGiveBack
-		case "m":
-			action = actionMarkRead
-		case "opt+1":
-			action = actionMoreRounds
-		case "opt+2":
-			action = actionByHand
-		case "opt+3":
-			action = actionToAnalyst
-		case "w":
-			action = actionWontDo
 		case "shift+a":
 			action = actionAway
 		case "cmd+n":
@@ -394,9 +321,6 @@ func (a *app) morningAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 		case "esc", "cmd+[":
 			if !mac {
 				return nil, nil
-			}
-			if group != "" {
-				return a.goBack(ctx, ws, id)
 			}
 			return a.show(ctx, ws, pageNeeds, mac)
 		default:
@@ -406,6 +330,11 @@ func (a *app) morningAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 	switch action {
 	case actionAway:
 		return nil, a.toggleAway(ctx, ev)
+	case actionOpenAway:
+		if ev.Agent || ev.Caller != "" {
+			return nil, errUserOnlyReveal
+		}
+		return nil, a.openAway(ctx, ws)
 	case actionMorningRow:
 		value, err := stringValue(ev.Value)
 		if err != nil {
@@ -422,7 +351,7 @@ func (a *app) morningAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 		a.setForm(ws, id, pageForm{Kind: formPick, Step: value})
 		return nil, nil
 	}
-	r, ok := a.pickedRow(ws, id, morningRows(a.morning(ws), group))
+	r, ok := a.pickedRow(ws, id, morningRows(a.morning(ws)))
 	if !ok {
 		return nil, nil
 	}
@@ -464,21 +393,37 @@ func (a *app) toggleAway(ctx context.Context, ev pluginsdk.UIEvent) error {
 	return discard(a.run(ctx, ev, cmdid.FactoryAway, awayArgs{}))
 }
 
-func (a *app) morningSideRows(ws string) []sdui.Item {
-	m := a.morning(ws)
-	decided := len(m.Settled) + len(m.Landed)
-	rows := []sdui.Item{
-		{ID: morningPage(groupBroken), Label: titleBroken, Detail: countText(len(m.Broken)), Icon: "exclamationmark.triangle", Tone: dangerTone(len(m.Broken)), Activity: pageActivity(morningPage(groupBroken))},
-		{ID: morningPage(groupDecided), Label: titleDecided, Detail: countText(decided), Icon: "checkmark.seal", Activity: pageActivity(morningPage(groupDecided))},
-	}
-	if len(m.LimitStood) > 0 {
-		lines := make([]string, 0, len(m.LimitStood))
-		for _, l := range m.LimitStood {
-			lines = append(lines, limitLine(l))
+func (a *app) blockedRows(ws string) []sdui.Item {
+	count := map[string]int{}
+	for _, c := range a.store.cards(ws, "") {
+		if stopped(c.State) {
+			count[c.Board]++
 		}
-		rows = append(rows, sdui.Item{ID: limitRowPage, Label: strings.Join(lines, " · "), Icon: "hourglass", Faint: true, Activity: pageActivity(limitRowPage)})
+	}
+	var rows []sdui.Item
+	for _, b := range a.runningBoards(ws) {
+		if n := count[b.ID]; n > 0 {
+			rows = append(rows, sdui.Item{ID: blockedPage(b.ID), Label: titleBroken, Detail: countText(n), Icon: "exclamationmark.triangle", Tone: "danger", Activity: pageActivity(blockedPage(b.ID))})
+		}
+	}
+	if len(rows) > 1 {
+		for i, b := range slices.DeleteFunc(a.runningBoards(ws), func(b Board) bool { return count[b.ID] == 0 }) {
+			rows[i].Caption = b.Title
+		}
 	}
 	return rows
+}
+
+func (a *app) awayPage(ws, id string) sdui.Node {
+	away := a.store.awayOf(ws)
+	label, line := "I'm away", awayPageLine
+	if away.On {
+		label, line = "I'm back", "You are away since "+away.Since.In(time.Local).Format(clockLayout)+". "+awayPageLine
+	}
+	header := sdui.Header("I'm away", sdui.HeaderProps{Icon: "moon", Large: true},
+		sdui.WithAction(sdui.Button(id+"/away", label, "moon"), actionAway))
+	open := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/open", "Open While you were away", "sun.horizon"), actionOpenAway), sdui.VariantSecondary)
+	return pageKeys(id, []string{"shift+a", "cmd+n", "cmd+[", "esc"}, awayKeyHints, sdui.VStack(header, sdui.MutedText(line), sdui.HStack(open, sdui.Spacer())))
 }
 
 func (a *app) awayRow(ws string) sdui.Item {

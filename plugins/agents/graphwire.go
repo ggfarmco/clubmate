@@ -54,6 +54,7 @@ func (a *app) startGraphs(ctx context.Context, after int64) {
 		fmt.Fprintln(os.Stderr, "agents: start graphs:", err)
 	}
 	a.resumeHolds()
+	a.news.Again()
 }
 
 func (a *app) graphSessions(_ context.Context, workspace string) ([]agentsapi.Session, error) {
@@ -194,7 +195,7 @@ func (a *app) deadPage(ctx context.Context, workspace, id string) bool {
 }
 
 func pageID(id string) bool {
-	return strings.HasPrefix(id, runPrefix) || strings.HasPrefix(id, graphPrefix) || strings.HasPrefix(id, gatePrefix) || strings.HasPrefix(id, askPrefix) || timesPageOf(id) || id == dockGraphHelp || id == dockGateHelp
+	return strings.HasPrefix(id, runPrefix) || strings.HasPrefix(id, graphPrefix) || strings.HasPrefix(id, gatePrefix) || strings.HasPrefix(id, askPrefix) || timesPageOf(id) || id == awayPageID || id == dockGraphHelp || id == dockGateHelp
 }
 
 func (a *app) selectPage(ctx context.Context, workspace, id string) error {
@@ -248,6 +249,9 @@ func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []
 	if strings.HasPrefix(id, askPrefix) {
 		return a.askPage(ctx, workspace, id, infos)
 	}
+	if id == awayPageID {
+		return a.awayPageOf(workspace, false, back, infos).view()
+	}
 	var page sdui.Node
 	crumb := "Agents"
 	switch {
@@ -298,6 +302,9 @@ func (a *app) pageEvent(ctx context.Context, ev pluginsdk.UIEvent, selected stri
 	if strings.HasPrefix(selected, askPrefix) {
 		return a.askPageEvent(ctx, ev)
 	}
+	if selected == awayPageID {
+		return a.awayEvent(ctx, ev, false)
+	}
 	if timesPageOf(selected) {
 		return a.timesEvent(ctx, ev, timesPlace{page: selected})
 	}
@@ -334,6 +341,7 @@ func (a *app) runBranch(ctx context.Context, workspace string, r graphs.RunSnaps
 
 func (a *app) graphsChanged(workspace string) {
 	a.kick(workspace)
+	a.news.RunsChanged(workspace)
 	sigs := map[string]string{dockGraphs: strconv.Itoa(a.graphs.Refused(workspace))}
 	for _, r := range a.graphs.Runs(workspace) {
 		raw, err := json.Marshal(r)

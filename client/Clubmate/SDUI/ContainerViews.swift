@@ -14,6 +14,7 @@ struct StackNodeView: View {
     @Environment(\.sduiInsetButtons) private var insetButtons
     @Environment(\.barNote) private var barNote
     @Environment(\.sduiHang) private var hang
+    @Environment(\.sduiPage) private var page
 
     private var footer: Bool {
         (popover != nil || formSheet) && node.string("direction") == "horizontal" && !node.children.isEmpty && node.children.allSatisfy { $0.type == "button" }
@@ -47,6 +48,11 @@ struct StackNodeView: View {
         case "stack": child.string("direction") == "horizontal" && child.string("inset") == nil && child.children.contains(where: filled)
         default: false
         }
+    }
+
+    private var edgeButton: String? {
+        guard page, gutter, node.string("inset") == nil, node.children.contains(where: { $0.type == "spacer" }), let last = node.identifiedChildren.last, Self.filled(last.node) else { return nil }
+        return last.id
     }
 
     private static func priority(_ child: SDUINode) -> Double {
@@ -136,6 +142,7 @@ struct StackNodeView: View {
         } else if node.string("direction") == "horizontal", node.bool("twoRows") == true, node.children.count == 2 {
             twoRows
         } else if node.string("direction") == "horizontal" {
+            let edge = edgeButton
             HStack(alignment: .center, spacing: gap) {
                 ForEach(node.identifiedChildren) { child in
                     if child.node.type == "spacer" {
@@ -145,6 +152,7 @@ struct StackNodeView: View {
                     } else {
                         SDUINodeView(node: child.node)
                             .equatable()
+                            .padding(.trailing, child.id == edge ? theme.gutter : 0)
                             .layoutPriority(node.string("inset") == "bar" && child.node.type == "button" ? 2 : Self.priority(child.node))
                     }
                 }

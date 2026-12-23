@@ -127,6 +127,8 @@ type workspaceUI struct {
 	beside      map[string]string
 	focusNode   asideFocus
 	askFocus    askFocusAt
+	away        awayUI
+	awayPhone   awayUI
 	times       map[timesPlace]timesState
 	timesPage   string
 }
@@ -458,6 +460,7 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	}
 	plus := graphs.plus(dock, collapsed)
 	plus.older = side
+	plus.away = a.awayEntry(workspaceID)
 	tools := a.rowTools(workspace)
 	plus.tools = &tools
 	folders := a.spaceFolders(ctx, workspace)
@@ -528,6 +531,9 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 		}
 		errs = append(errs, a.push(ctx, p, workspaceID, mainSlot, main))
 	}
+	if slices.Contains(slots, awayMainSlot) {
+		errs = append(errs, a.push(ctx, p, workspaceID, awayMainSlot, a.awayPageOf(workspaceID, true, "", f.infos).view()))
+	}
 	if slices.Contains(slots, asideSlot) {
 		subject, subjectQueue := selected, queue
 		if ui.HasViews() {
@@ -587,7 +593,7 @@ func (a *app) asideOnScreen(workspaceID string) bool {
 }
 
 func (a *app) slots() []string {
-	slots := []string{sidebarSlot, mainSlot, asideSlot, sheetSlot, foldersSlot, gatesSidebarSlot, gatesMainSlot, timesSidebarSlot, timesMainSlot}
+	slots := []string{sidebarSlot, mainSlot, asideSlot, sheetSlot, foldersSlot, gatesSidebarSlot, gatesMainSlot, timesSidebarSlot, timesMainSlot, awayMainSlot}
 	if a.codePanel {
 		slots = append(slots, codeSlot)
 	}
@@ -626,6 +632,9 @@ func (a *app) shownSlots(workspaceID string) []string {
 	}
 	if shown(gatesSection) {
 		slots = append(slots, gatesSidebarSlot, gatesMainSlot)
+	}
+	if shown(awaySection) {
+		slots = append(slots, awayMainSlot)
 	}
 	if section == timesSection || slices.Contains(watched, timesSection) || screen.ShowsPage(timesSection) {
 		slots = append(slots, timesSidebarSlot, timesMainSlot)

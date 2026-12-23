@@ -169,6 +169,7 @@ type askingSection struct {
 	AFK           bool       `json:"afk,omitempty"`
 	AFKBy         string     `json:"afkBy,omitempty"`
 	AfkConnected  []string   `json:"afkConnected,omitempty"`
+	LastEnd       *turnMark  `json:"lastEnd,omitempty"`
 }
 
 type askDocsSection struct {
@@ -210,6 +211,7 @@ type hubSection struct {
 
 type sessionInfo struct {
 	*record
+	LastEnd         *turnMark             `json:"lastEnd,omitempty"`
 	AgentLabel      string                `json:"agentLabel,omitempty"`
 	AgentWords      string                `json:"agentWords,omitempty"`
 	Can             agentsapi.Can         `json:"can,omitzero"`

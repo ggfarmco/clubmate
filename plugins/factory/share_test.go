@@ -121,6 +121,7 @@ func TestTheOldMacStartsNothingAfterTakeOver(t *testing.T) {
 	e.stopped(e.a, b.ID, stopMoved)
 	e.a.tick(t.Context(), testWS)
 	e.quiet(e.fx)
+	assert.Empty(t, e.a.newsOf(testWS).Entries, "the new Mac tells the news of this board")
 
 	c, err := newMac.store.addCard(t.Context(), testWS, Card{Board: b.ID, Title: "On the new Mac", Step: "qa", State: stateBlocked})
 	require.NoError(t, err)

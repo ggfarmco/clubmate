@@ -75,6 +75,7 @@ type puller struct {
 	starting  map[string]bool
 	failed    map[string]time.Time
 	sent      map[string]string
+	news      map[string]string
 	dots      map[string]int
 	answering map[string]bool
 	fails     map[string]int
@@ -96,6 +97,7 @@ func (a *app) startWork() {
 		starting: map[string]bool{},
 		failed:   map[string]time.Time{},
 		sent:     map[string]string{},
+		news:     map[string]string{},
 		dots:     map[string]int{},
 
 		answering: map[string]bool{},
@@ -622,15 +624,23 @@ func (a *app) pass(ctx context.Context, ws string) {
 	}
 	a.stopEnded(ctx, ws)
 	a.sendNeeds(ctx, ws)
+	a.sendNews(ctx, ws)
 	a.sendBacklog(ctx, ws)
 }
 
 func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 	if ev.Kind == execReady {
 		a.forgetNeeds()
+		a.forgetNews("")
 		for _, ws := range a.store.workspaces() {
 			a.sendNeeds(ctx, ws)
+			a.sendNews(ctx, ws)
 		}
+		return
+	}
+	if ev.Kind == execNewsRead {
+		a.forgetNews(ev.Workspace)
+		a.sendNews(ctx, ev.Workspace)
 		return
 	}
 	if ev.Workspace != "" && ev.Card == "" && ev.Kind == execEnded {

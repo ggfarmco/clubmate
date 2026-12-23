@@ -22,6 +22,7 @@ const (
 	execLandRefused = "landRefused"
 	execFailed      = "failed"
 	execReady       = "ready"
+	execNewsRead    = "newsRead"
 	execDiff        = "diff"
 
 	runtimeClaude = "claude"
@@ -62,6 +63,8 @@ type Executor interface {
 	Events() <-chan ExecEvent
 	RunOf(session string) (string, bool)
 	SetNeeds(ctx context.Context, ws string, needs []Need) error
+	OpenAway(ctx context.Context, ws string) error
+	SetNews(ctx context.Context, ws string, news News) ([]agentsapi.NewsRead, error)
 }
 
 type CardRef = agentsapi.Card

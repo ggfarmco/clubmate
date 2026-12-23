@@ -242,6 +242,11 @@ public final class CompanionModel {
         }, offline: offline)
     }
 
+    public func awayPages() -> [AwayItem] {
+        let known = computers.compactMap { connections[$0.id] }.filter { $0.state != .unauthorized }
+        return AwayItem.collect(known.map { ($0.computer.id, tag($0.computer.id), $0.workspaces) }, offline: Set(known.filter { $0.state != .online }.map(\.computer.id)))
+    }
+
     public func nextWaiting(after session: String, computer: String, workspace: String) -> NeedsYouItem? {
         NeedsYouItem.next(needsYou(), after: session, computer: computer, workspace: workspace)
     }

@@ -108,6 +108,16 @@ func reportItems(res nightResult) []openItem {
 	return slices.Concat(undoItems(edits, selfrepo.MaxEditsPerNight), undoItems(reverts, 1))
 }
 
+func (res nightResult) edited() int {
+	n := 0
+	for _, c := range res.changes() {
+		if !c.Lessons {
+			n++
+		}
+	}
+	return n
+}
+
 func (ns *nightShift) reportNight(ctx context.Context, date, workspace string, host *session, res nightResult, stop error) {
 	ctx, cancel := context.WithTimeout(ctx, selfTimeout)
 	defer cancel()
@@ -121,14 +131,17 @@ func (ns *nightShift) reportNight(ctx context.Context, date, workspace string, h
 	if err := ns.self.SaveReport(ctx, date, workspace, nightTitle, text); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: night report:", err)
 	}
+	session := ""
 	if host != nil {
+		session = host.snapshot().ID
 		host.notice(nightTitle, date)
 		host.recordReport(text)
 		if items := reportItems(res); len(items) > 0 {
 			host.postOpen(items, itemOpen)
 		}
-		note.Session = host.snapshot().ID
+		note.Session = session
 	}
+	ns.core.nightNews(ctx, date, workspace, session, res.edited())
 	ns.notes.post(ctx, note)
 }
 

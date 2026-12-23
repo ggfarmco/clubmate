@@ -203,8 +203,8 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(factoryPosts[0].Payload, &row))
 	assert.Equal(t, "While you were away: 1 settled, 1 landed", row.Message)
-	assert.Equal(t, "factory", row.Open.Section)
-	assert.Equal(t, "morning", row.Open.Page)
+	assert.Equal(t, "agents", row.Open.Section)
+	assert.Equal(t, "away", row.Open.Page)
 
 	var morning struct {
 		Settled []struct {

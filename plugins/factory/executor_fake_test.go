@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"sync"
+
+	"clubmate/plugins/internal/agentsapi"
 )
 
 type fakeExecutor struct {
@@ -250,4 +252,10 @@ func (f *fakeExecutor) SetNeeds(_ context.Context, ws string, needs []Need) erro
 	f.Needs[ws] = append([]Need(nil), needs...)
 	f.NeedSets++
 	return nil
+}
+
+func (f *fakeExecutor) OpenAway(context.Context, string) error { return nil }
+
+func (f *fakeExecutor) SetNews(context.Context, string, News) ([]agentsapi.NewsRead, error) {
+	return nil, nil
 }

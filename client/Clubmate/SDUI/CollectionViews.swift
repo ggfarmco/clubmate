@@ -510,6 +510,8 @@ struct TreeNodeView: View {
     @Environment(\.treeHold) private var treeHold
     @Environment(\.rowNumbers) private var rowNumbers
     @Environment(\.paneFocus) private var panes
+    @Environment(\.keysFocused) private var keysFocused
+    @Environment(\.keysRefocus) private var keysRefocus
 
     private static let stickyLimit = 4
 
@@ -550,8 +552,12 @@ struct TreeNodeView: View {
 
     private var scroller: ScrollViewProxy? { scroll ?? ownScroll }
 
+    private var active: Bool { node.pageKeys ? keysFocused : focused }
+
     var body: some View {
-        if dock.isEmpty {
+        if node.pageKeys {
+            paged(stack)
+        } else if dock.isEmpty {
             keyed(stack)
         } else {
             keyed(VStack(spacing: 0) {
@@ -609,7 +615,7 @@ struct TreeNodeView: View {
         }
         .disclosureAnimation(Set(rows.filter(\.item.expanded).map(\.id)))
         .overlay(alignment: .top) {
-            if scroller != nil {
+            if scroller != nil, !node.pageKeys {
                 let tree = TreeCursor.rows(node.treeItems())
                 StickyHeaders(rows: tree, limit: Self.stickyLimit) { id in
                     if let found = rows.first(where: { $0.id == id }) {
@@ -626,9 +632,8 @@ struct TreeNodeView: View {
     }
 
     private func treeRow(_ row: Row, columns: Columns, primary: String?) -> some View {
-        itemRow(row, columns: columns, selected: row.item.target == selected, soft: row.id != primary, cursor: focused && row.id == cursor) {
-            cursor = row.id
-            focused = true
+        itemRow(row, columns: columns, selected: row.item.target == selected, soft: row.id != primary, cursor: node.pageKeys ? row.section && keysFocused && row.id == selected : focused && row.id == cursor) {
+            arrive(at: row.id)
             switch row.item.tap {
             case .fold(let expand): dispatch(node, expand ? .expand(row.id) : .collapse(row.id))
             case .none: break
@@ -636,6 +641,23 @@ struct TreeNodeView: View {
             }
         }
         .id(row.id)
+    }
+
+    private func arrive(at id: String) {
+        guard !node.pageKeys else {
+            keysRefocus?.take()
+            return
+        }
+        cursor = id
+        focused = true
+    }
+
+    private func paged(_ content: some View) -> some View {
+        content
+            .onChange(of: current, initial: true) { _, value in
+                selected = value
+                if let value { scroller?.scrollTo(rowID(value)) }
+            }
     }
 
     private func keyed(_ content: some View) -> some View {
@@ -677,14 +699,13 @@ struct TreeNodeView: View {
     private func itemRow(_ row: Row, columns: Columns, selected: Bool, soft: Bool = false, cursor: Bool, action: @escaping () -> Void) -> some View {
         if row.section {
             SectionLabel(item: row.item, spaced: !row.first, cursor: cursor) {
-                self.cursor = row.id
-                focused = true
+                arrive(at: row.id)
                 guard !row.item.fixed else { return }
                 dispatch(node, row.item.expanded ? .collapse(row.id) : .expand(row.id))
             }
         } else {
             let digit = leader || rowNumbers.shown ? row.item.number.map(String.init) : nil
-            ItemRow(item: row.item.item, selected: selected, active: focused && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, marks: row.item.marks, thin: row.item.thin, markTap: { mark in
+            ItemRow(item: row.item.item, selected: selected, active: active && !soft, cursor: cursor, muted: row.item.muted, faint: row.item.faint, tone: row.item.tone, detailTone: row.item.detailTone, detailFaint: row.item.detailFaint, detailHidden: digit != nil, depth: row.depth, badges: row.item.badges, changes: row.item.changes, labelIcon: row.item.labelIcon, mark: row.item.mark, trail: row.item.trail, help: row.item.help, offer: row.item.offer, marks: row.item.marks, thin: row.item.thin, markTap: { mark in
                 dispatch(node, .named(mark.action, .string(row.id)))
             }, menuAnchor: cursor ? menuAnchor : nil, reserveIcon: columns.icon, keyCap: digit, wordEms: TreeWords.ems, action: action) {
                 Disclosure(hasChildren: row.item.foldable, expanded: row.item.expanded, reserve: columns.chevron) { expanded in
@@ -714,6 +735,10 @@ struct TreeNodeView: View {
         }
         let item = rows.first(where: { $0.id == id })?.item ?? dock.flatMap(\.rows).first(where: { $0.id == id })
         let target = item?.target ?? id
+        guard !node.pageKeys else {
+            dispatch(node, .select(target))
+            return
+        }
         if item?.action != true { selected = target; origin = id } else if item?.hasChildren == false { activated = id }
         if !(node.pickLocal && rowPicked != nil && item?.item.activity != nil) { dispatch(node, .select(target)) }
         if item?.action != true || item?.item.activity != nil { rowPicked?(target, item?.item.activity) }

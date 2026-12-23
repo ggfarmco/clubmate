@@ -73,6 +73,11 @@ func (a *app) activitiesOf(ctx context.Context, workspaceID string) []contract.A
 		out = append(out, contract.Activity{ID: pageActivityID(id), Kind: contract.ActivityPage, Title: title, Glyph: glyph, State: state, Word: wordPage})
 	}
 	page(openPage, openPageTitle, openPageGlyph, contract.StateRunning)
+	page(awayPageID, awayTitle, awayIcon, contract.StateRunning)
+	out[len(out)-1].Word = ""
+	if entry := a.awayEntry(workspaceID); entry != nil {
+		out[len(out)-1].Word = entry.Words
+	}
 	page(timesPageID, timesTitle, timesIcon, contract.StateRunning)
 	for _, r := range a.graphs.Runs(workspaceID) {
 		state := contract.StateDone
@@ -118,7 +123,7 @@ func itemActivity(item sdui.TreeItem, sessions map[string]bool) string {
 	switch {
 	case sessions[id]:
 		return sessionActivityID(id)
-	case strings.HasPrefix(id, runPrefix), strings.HasPrefix(id, graphPrefix), strings.HasPrefix(id, gatePrefix):
+	case strings.HasPrefix(id, runPrefix), strings.HasPrefix(id, graphPrefix), strings.HasPrefix(id, gatePrefix), id == awayPageID:
 		return pageActivityID(id)
 	}
 	return ""

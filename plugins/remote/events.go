@@ -215,6 +215,23 @@ func (h *hub) inUse(now time.Time, grace bool) bool {
 	return false
 }
 
+func (h *hub) lastUse(now time.Time) time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var last time.Time
+	for st := range h.streams {
+		if !st.probe {
+			return now
+		}
+	}
+	for _, at := range h.closed {
+		if at.After(last) {
+			last = at
+		}
+	}
+	return last
+}
+
 func (h *hub) openedSince(t time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()

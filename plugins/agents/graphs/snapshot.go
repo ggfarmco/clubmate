@@ -7,22 +7,28 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"clubmate/plugins/internal/agentsapi"
 )
 
 type RunSnapshot struct {
-	ID       string
-	Graph    string
-	Title    string
-	Number   int
-	Dir      string
-	Status   string
-	Reason   string
-	Turns    int
-	MaxTurns int
-	Nodes    []SnapshotNode
-	Need     *agentsapi.RunNeed
+	ID        string
+	Graph     string
+	Title     string
+	Number    int
+	Dir       string
+	Status    string
+	Reason    string
+	End       string
+	Input     string
+	Caller    string
+	CronJob   string
+	StoppedAt time.Time
+	Turns     int
+	MaxTurns  int
+	Nodes     []SnapshotNode
+	Need      *agentsapi.RunNeed
 }
 
 type SnapshotNode struct {
@@ -58,7 +64,10 @@ func (e *Engine) Runs(workspace string) []RunSnapshot {
 		if r.Gate {
 			continue
 		}
-		s := RunSnapshot{ID: r.ID, Graph: r.Graph, Title: r.Title, Number: r.Number, Dir: r.Dir, Status: r.Status, Reason: r.Reason, Turns: r.Turns, MaxTurns: r.MaxTurns, Need: r.need()}
+		s := RunSnapshot{ID: r.ID, Graph: r.Graph, Title: r.Title, Number: r.Number, Dir: r.Dir, Status: r.Status, Reason: r.Reason, End: r.End, Input: r.Input, Caller: r.Caller, CronJob: r.CronJob, Turns: r.Turns, MaxTurns: r.MaxTurns, Need: r.need()}
+		if r.StoppedAt != nil {
+			s.StoppedAt = *r.StoppedAt
+		}
 		for _, n := range r.Nodes {
 			s.Nodes = append(s.Nodes, SnapshotNode{ID: n.ID, Role: n.Role, Session: n.Session, Step: n.Step})
 		}
