@@ -1,6 +1,8 @@
 package macui_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -80,6 +82,16 @@ func appPath(t *testing.T) string {
 	return app
 }
 
+const maxInstanceName = 31
+
+func instanceName(root, name string) string {
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		root = real
+	}
+	sum := sha256.Sum256([]byte(filepath.Clean(root)))
+	return name + "-" + hex.EncodeToString(sum[:])[:5]
+}
+
 func start(t *testing.T, name, script string, args ...string) *instance {
 	t.Helper()
 	return startWith(t, name, script, nil, args...)
@@ -89,6 +101,8 @@ func startWith(t *testing.T, name, script string, extra []string, args ...string
 	t.Helper()
 	app := appPath(t)
 	work := filepath.Join(root, "build", "mac-ui", name)
+	name = instanceName(root, name)
+	require.LessOrEqual(t, len(name), maxInstanceName, "the nvim socket of %s would be longer than 103 bytes; give the test a name of 25 characters at most", name)
 	require.NoError(t, os.RemoveAll(work))
 	repo := filepath.Join(work, "repo")
 	require.NoError(t, os.MkdirAll(repo, 0o755))

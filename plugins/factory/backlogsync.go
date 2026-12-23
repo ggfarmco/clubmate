@@ -106,7 +106,7 @@ func (a *app) sendBacklog(ctx context.Context, ws string) {
 		if !ok {
 			continue
 		}
-		if err := a.endCard(ctx, ws, end.Card, Ended{Why: end.Why, Reason: end.Reason, By: userLocal, At: end.At}, endMarks[end.Why]); err != nil {
+		if err := a.endCard(ctx, ws, end.Card, Ended{Why: end.Why, Reason: end.Reason, By: userLocal, At: end.At, Backlog: true}, endMarks[end.Why]); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: end card %s: %v\n", end.Card, err)
 		}
 	}
@@ -166,7 +166,7 @@ func (a *app) backlogCard(ws string, b Board, c Card) backlogapi.Card {
 		}
 		return out
 	}
-	out.State, _ = a.stateLine(b, c)
+	out.State, _ = a.stateLine(ws, b, c)
 	if c.State == stateQueued && !c.Draft && !b.Live {
 		s, _ := stepOf(b, c.Step)
 		out.State = roleTitle(b, s) + boardOffWords
@@ -208,22 +208,34 @@ func cardEndCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if endMarks[args.Why] == "" {
 		return nil, errEndWhy
 	}
-	return nil, a.endCard(ctx, cmd.WorkspaceID, args.Card, Ended{Why: args.Why, Reason: args.Reason, By: userLocal, At: cmp.Or(args.At, a.now())}, endMarks[args.Why])
+	return nil, a.endCard(ctx, cmd.WorkspaceID, args.Card, Ended{Why: args.Why, Reason: args.Reason, By: userLocal, At: cmp.Or(args.At, a.now()), Backlog: true}, endMarks[args.Why])
 }
 
 func (a *app) endCard(ctx context.Context, ws, id string, end Ended, mark string) error {
+	return a.endCardBy(ctx, ws, id, "", end, mark)
+}
+
+func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, mark string) error {
 	c, _, err := a.store.mutateGate(ctx, ws, id, func(c *Card, put func(Request) Request) error {
 		if final(*c) || c.Opened.After(end.At) {
 			return errNoChange
 		}
+		if r, ok := a.closingOf(ws, c.ID); request != "" && (!ok || r.ID != request) {
+			return errNoChange
+		}
 		cl, held := a.store.claim(ws, c.ID)
 		for _, r := range a.store.requestsOf(ws, c.ID) {
-			if r.Verdict == nil {
+			switch {
+			case r.Verdict != nil:
+				continue
+			case r.ID == request:
+				r.Verdict = &Verdict{Kind: verdictClose, Notes: end.Reason, By: end.By, At: end.At}
+			default:
 				r.Verdict = &Verdict{Kind: verdictDropped, Notes: mark, By: end.By, At: a.now()}
-				put(r)
 			}
+			put(r)
 		}
-		c.State, c.Ended, c.Settled = stateWontDo, &end, false
+		c.State, c.Ended, c.Settled, c.Kept = stateWontDo, &end, false, nil
 		c.Ask, c.Why, c.Waits, c.LimitBack = "", "", "", nil
 		dropUncommittedLanding(c)
 		if !held {
@@ -240,10 +252,14 @@ func (a *app) endCard(ctx context.Context, ws, id string, end Ended, mark string
 	if err != nil {
 		return err
 	}
-	if end.Reason != "" {
+	why := ""
+	switch {
+	case request != "":
+		why = end.Reason
+	case end.Reason != "":
 		mark += ": " + end.Reason
 	}
-	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: end.By, Step: c.Step, Text: mark}}); err != nil {
+	if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: end.By, Step: c.Step, Text: mark, Why: why}}); err != nil {
 		return err
 	}
 	a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board, WontDo: true})
@@ -317,7 +333,7 @@ func (a *app) isStarting(key string) bool {
 	return a.pl.starting[key]
 }
 
-func (a *app) mayReopen(ctx context.Context, ws string, c Card) error {
+func (a *app) freeTask(ctx context.Context, ws string, c Card, step string) error {
 	if c.State != stateWontDo || c.Backlog <= 0 || endedWhy(c) == backlogapi.WhyDeleted {
 		return nil
 	}
@@ -332,12 +348,28 @@ func (a *app) mayReopen(ctx context.Context, ws string, c Card) error {
 	case "idea", "todo", "not_now":
 		return nil
 	case "in_progress":
-		if task.ClaimedBy == "user" {
+		if task.ClaimedBy == "user" || task.OnBoard.Card == c.ID {
 			return nil
 		}
 		return fmt.Errorf("backlog task #%d is in progress by %s: take it back first", c.Backlog, task.ClaimedBy)
 	}
-	return fmt.Errorf("backlog task #%d is closed: move it to Todo first", c.Backlog)
+	b, _ := a.store.board(ws, c.Board)
+	s, ok := stepOf(b, step)
+	if task.Status != "wont_do" || endedWhy(c) != backlogapi.WhyWontDo || ok && columnKind(b, s.Column) == columnDone {
+		return fmt.Errorf("backlog task #%d is closed: move it to Todo first", c.Backlog)
+	}
+	if !ok {
+		return nil
+	}
+	if err := a.still(ctx, ws, c.Board); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, backlogTimeout)
+	defer cancel()
+	if err := a.host.RunCommand(ctx, cmdid.BacklogUpdate, ws, map[string]any{"id": c.Backlog, "status": "todo"}, nil); err != nil {
+		return fmt.Errorf("reopen backlog task #%d: %w", c.Backlog, err)
+	}
+	return nil
 }
 
 func (a *app) openCardOf(ws string, task int) (Card, bool) {

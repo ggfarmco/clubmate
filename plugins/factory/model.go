@@ -199,6 +199,7 @@ type Card struct {
 	Attachments  []Attachment   `json:"attachments,omitempty"`
 	Backlog      int            `json:"backlog,omitempty"`
 	Ended        *Ended         `json:"ended,omitempty"`
+	Kept         *Kept          `json:"kept,omitempty"`
 	Settled      bool           `json:"settled,omitempty"`
 	Opened       time.Time      `json:"opened,omitzero"`
 	Where        string         `json:"where,omitempty"`
@@ -215,6 +216,7 @@ type Ended struct {
 	By      Address   `json:"by"`
 	At      time.Time `json:"at"`
 	Stopped bool      `json:"stopped,omitempty"`
+	Backlog bool      `json:"backlog,omitempty"`
 }
 
 type Landing struct {
@@ -348,6 +350,10 @@ func (c Card) clone() Card {
 	if c.Ended != nil {
 		ended := *c.Ended
 		c.Ended = &ended
+	}
+	if c.Kept != nil {
+		kept := *c.Kept
+		c.Kept = &kept
 	}
 	return c
 }

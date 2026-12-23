@@ -39,6 +39,9 @@ type waitWords struct {
 }
 
 func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
+	if r.Kind == requestClose {
+		return waitWords{Badge: badgeClose, Line: a.lineNobody()}
+	}
 	now := a.now()
 	past, had := "", r.Past != nil
 	if had {

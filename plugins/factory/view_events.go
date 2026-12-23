@@ -89,6 +89,9 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 		}
 		row.Detail = why(text)
 	case entryMark:
+		if a.closingRow(&row, b, e, who) {
+			break
+		}
 		row.Label, row.Detail, row.Strong = strings.TrimPrefix(stepName(b, e.Step)+" · "+a.markWords(e.Text), " · "), e.Why, landingMark(e.Text)
 	case entryRetro:
 		row.Label, row.Detail = who+" · retro", why(e.Text)
@@ -133,7 +136,7 @@ func entryIcon(e Entry) string {
 	case entryVerdict:
 		return "checkmark.seal"
 	case entryMark:
-		return "flag"
+		return markIcon(e.Text)
 	case entryRetro:
 		return "arrow.triangle.2.circlepath"
 	case entryQuestion:

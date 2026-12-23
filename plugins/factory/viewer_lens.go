@@ -73,7 +73,7 @@ func (noExecutor) Diff(context.Context, string) (DiffStat, error)         { retu
 func (noExecutor) Capacity(string) CapacityState                          { return CapacityState{} }
 func (noExecutor) Runtimes(context.Context, string, string) []RuntimeInfo { return nil }
 func (noExecutor) RuntimesNow(string, string) ([]RuntimeInfo, bool)       { return nil, false }
-func (noExecutor) Land(context.Context, string, string) error             { return errWatchOnly }
+func (noExecutor) Land(context.Context, string, string, string) error     { return errWatchOnly }
 func (noExecutor) Stop(context.Context, string) error                     { return errWatchOnly }
 func (noExecutor) Tell(context.Context, string)                           {}
 func (noExecutor) Events() <-chan ExecEvent                               { return nil }

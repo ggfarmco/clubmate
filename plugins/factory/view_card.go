@@ -14,7 +14,6 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/backlogapi"
 )
 
 const (
@@ -50,7 +49,7 @@ var (
 	errAnswerText         = fmt.Errorf("invalid_params: text must be 1 to %d characters", maxText)
 )
 
-var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "w", "r", "o", "y", "cmd+n", "cmd+[", "esc"}
+var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "r", "o", "y", "cmd+n", "cmd+[", "esc"}
 
 const (
 	cardKeyLine  = "T thread · S move · E edit · Esc back"
@@ -155,29 +154,44 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	moves := q.Get("moves") != ""
 	var actions []sdui.Node
 	_, linked := a.currentRun(ws, c)
+	closing, suggested := a.closingOf(ws, c.ID)
+	suggested = suggested && c.State == stateAsksYou
 	if linked && c.State != stateAsksYou {
 		actions = append(actions, sdui.WithAction(sdui.Button(id+"/agents", "Agents", "sparkles"), actionAgents))
 	}
 	if a.hasWorktree(c.ID) {
 		actions = append(actions, sdui.WithAction(sdui.Button(id+"/review", "Review", "doc.text.magnifyingglass"), actionReview))
 	}
-	actions = append(actions,
-		sdui.WithAction(sdui.Button(id+"/moveOpen", "Move…", "arrow.right"), actionMoveOpen),
-		sdui.WithAction(sdui.Button(id+"/editOpen", "Edit", "pencil"), actionEditOpen),
-	)
+	move := sdui.WithAction(sdui.Button(id+"/moveOpen", "Move…", "arrow.right"), actionMoveOpen)
+	wont := sdui.WithAction(sdui.Button(id+"/wontDo", "Won't do", iconClose), actionWontDo)
+	switch {
+	case suggested || closed(c.State):
+		actions = append(actions, move)
+	case len(actions) == 2:
+		actions = append(actions, wont, move)
+	default:
+		actions = append(actions, move, wont)
+	}
+	actions = append(actions, sdui.WithAction(sdui.Button(id+"/editOpen", "Edit", "pencil"), actionEditOpen))
 	_, forYou := a.landedForYou(ws, b, c)
 	if checkRevertable(c) == nil && !forYou {
 		actions = append(actions, revertButton(id))
 	}
-	if c.State == stateWontDo && c.Backlog > 0 && endedWhy(c) != backlogapi.WhyDeleted {
-		actions = append(actions, sdui.WithAction(sdui.Button(id+"/bringBack", "Bring back", "arrow.uturn.forward"), actionBringBack))
+	stateText, _ := a.stateLine(ws, b, c)
+	if suggested {
+		stateText = a.waitingText()
 	}
-	stateText, _ := a.stateLine(b, c)
 	header := sdui.WithInline(sdui.Header(cardTitle(c), sdui.HeaderProps{Meta: b.Title + " · " + stateText, Large: true}, actions...))
 	var body []sdui.Node
 	f := a.form(ws, id)
 	holder := "Write to the thread; @ a role wakes it"
-	if c.State == stateAsksYou {
+	switch {
+	case suggested:
+		body = append(body, a.closeNode(id, c, closing, mac && f.Kind == ""))
+		holder = closingNoteHolder
+	case c.State == stateWontDo:
+		body = append(body, a.closedNode(ws, b, c, id+"/bringBack"))
+	case c.State == stateAsksYou:
 		body = append(body, a.questionNode(ws, id, b, c, linked, mac, f.Kind == ""))
 		holder = threadNoteHolder
 	}
@@ -190,7 +204,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	body = append(body, a.sideColumn(ws, id, b, c)...)
 	body = append(body, a.timelineNode(ws, id, b, c, before, moves))
 	content := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetPage)
-	return pageKeys(id, cardKeys, a.cardKeyText(ws, c.ID, cardKeyHints), sdui.VStack(header, sdui.Scroll(content), sdui.VStack(sdui.Divider(), postForm(id, holder))))
+	return pageKeys(id, cardKeysOf(c, suggested), a.cardKeyText(ws, c.ID, cardHintsOf(c, suggested)), sdui.VStack(header, sdui.Scroll(content), sdui.VStack(sdui.Divider(), postForm(id, holder))))
 }
 
 func (a *app) currentRun(ws string, c Card) (string, bool) {
@@ -487,6 +501,9 @@ func (a *app) cardForm(id string, b Board, c Card, f pageForm) sdui.Node {
 		why := sdui.TextField(id+"/form/why", "", "Why (optional)")
 		move := sdui.WithForm(sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/move", "Move", ""), actionMove), sdui.VariantPrimary), "cmd+return"))
 		return sdui.Form(id+"/form", sdui.StrongText("Move to a step"), sdui.MutedText("A move past a gate is recorded as skipped by hand."), list, why, sdui.HStack(move, cancel))
+	case formStop:
+		stop := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/stop", "Stop and close", ""), actionStopClose), sdui.VariantPrimary)
+		return sdui.Form(id+"/form", sdui.StrongText("Stop work on #"+strconv.Itoa(c.Number)+"?"), sdui.HStack(sdui.WithVariant(cancel, sdui.VariantGhost), stop))
 	case formEdit:
 		title := sdui.TextField(id+"/form/title", c.Title, "Title")
 		text := sdui.WithLines(sdui.TextField(id+"/form/text", c.Text, "Text"), 6)
@@ -566,9 +583,15 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	case actionToGate:
 		return a.show(ctx, ws, a.cardTarget(ws, c.ID), mac)
 	case actionBringBack:
-		back := false
-		out, err := a.run(ctx, ev, cmdid.FactoryCardSet, cardSetArgs{Card: c.ID, WontDo: &back})
-		return nil, discard(out, err)
+		return nil, a.setWontDo(ctx, ev, c.ID, false)
+	case actionWontDo:
+		return nil, a.wontDoPressed(ctx, ev, id, c)
+	case actionStopClose:
+		return nil, a.closeAfter(ws, id, a.setWontDo(ctx, ev, c.ID, true))
+	case actionClose, actionKeep:
+		return nil, a.answerClosing(ctx, ev)
+	case actionNoteOnly:
+		return nil, nil
 	case actionMoveOpen:
 		a.setForm(ws, id, pageForm{Kind: formMove})
 		return nil, nil
@@ -663,9 +686,12 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		out, err := a.run(ctx, ev, cmdid.FactoryMove, moveArgs{Card: c.ID, Step: done})
 		return nil, discard(out, err)
 	case "w":
-		yes := true
-		out, err := a.run(ctx, ev, cmdid.FactoryCardSet, cardSetArgs{Card: c.ID, WontDo: &yes})
-		return nil, discard(out, err)
+		return nil, a.wontDoPressed(ctx, ev, id, c)
+	case "b":
+		if !mayBringBack(c) {
+			return nil, nil
+		}
+		return nil, a.setWontDo(ctx, ev, c.ID, false)
 	case "s":
 		a.setForm(ws, id, pageForm{Kind: formMove})
 	case "e":
@@ -682,6 +708,10 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 	case "cmd+n":
 		return a.show(ctx, ws, pageIdea, mac)
 	case "esc", "cmd+[":
+		if combo == "esc" && a.form(ws, id).Kind == formStop {
+			a.setForm(ws, id, pageForm{})
+			return nil, nil
+		}
 		if !mac {
 			return nil, nil
 		}

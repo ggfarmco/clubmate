@@ -20,7 +20,7 @@ func namesCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, err
 			Activity: pageActivity(cardPage(c.ID)),
 			Number:   c.Number,
 			Title:    c.Title,
-			State:    a.nameState(boards[c.Board], c),
+			State:    a.nameState(ws, boards[c.Board], c),
 			At:       c.Updated.Unix(),
 			Ended:    closed(c.State),
 			Parked:   c.State == stateWontDo,
@@ -33,9 +33,9 @@ func namesCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, err
 	return out, nil
 }
 
-func (a *app) nameState(b Board, c Card) string {
+func (a *app) nameState(ws string, b Board, c Card) string {
 	if closed(c.State) {
-		text, _ := a.stateLine(b, c)
+		text, _ := a.stateLine(ws, b, c)
 		return text
 	}
 	s, _ := stepOf(b, c.Step)

@@ -388,6 +388,9 @@ func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, 
 			c.Branch = branchName(*c)
 		}
 		c.State, c.Ask, c.Why, c.LimitBack, c.Waits = stateWorking, "", "", nil, ""
+		if q, ok := openQuestion(a.store.requestsOf(ws, c.ID), cl.Run); ok && cl.Reuse {
+			c.State, c.Ask = stateAsksYou, q.Ask
+		}
 		a.store.standEndLocked(ctx, ws, c.ID, a.now())
 		return a.store.setClaimLocked(ctx, ws, cl)
 	})
@@ -710,7 +713,8 @@ func (a *app) asks(ctx context.Context, ev ExecEvent) error {
 			return errNoChange
 		}
 		cl, held := a.store.claim(ev.Workspace, c.ID)
-		own := (c.State == stateWorking || c.State == stateWaitsForLimit || c.State == stateAsksYou) && (!held || cl.Run == ev.Run)
+		_, closing := a.closingOf(ev.Workspace, c.ID)
+		own := !closing && (c.State == stateWorking || c.State == stateWaitsForLimit || c.State == stateAsksYou) && (!held || cl.Run == ev.Run)
 		q, ok := openQuestion(a.store.requestsOf(ev.Workspace, c.ID), ev.Run)
 		if ok && q.ExecRequest == ev.Request && q.Ask == ev.Text && (ev.Form == nil || reflect.DeepEqual(q.Form, ev.Form)) && (!own || c.State == stateAsksYou && c.Ask == ev.Text) {
 			return errNoChange

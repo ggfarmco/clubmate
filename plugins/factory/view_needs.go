@@ -21,14 +21,18 @@ const (
 )
 
 func (a *app) needsBody(ctx context.Context, ws string, needs []Need, mac bool) sdui.Node {
-	rows := a.needRows(ws, needs)
-	if len(rows) == 0 {
-		return sdui.Empty("Nothing waits for you")
-	}
 	if !mac {
+		rows := a.needRows(ws, needs)
+		if len(rows) == 0 {
+			return sdui.Empty("Nothing waits for you")
+		}
 		return sdui.WithPickLocal(sdui.WithAction(sdui.List(pageNeeds+"/cards", rows, ""), actionOpen))
 	}
 
+	rows := a.listedNeeds(ws, needs)
+	if len(rows) == 0 {
+		return sdui.Empty("Nothing waits for you")
+	}
 	pick := slices.Clone(rows)
 	for i := range pick {
 		pick[i].Activity = ""
@@ -47,7 +51,7 @@ func (a *app) pickedNeed(ws string, rows []sdui.Item) string {
 
 func (a *app) pickedNeedCard(ws string) string {
 	needs := a.needList(ws)
-	rows := a.needRows(ws, needs)
+	rows := a.listedNeeds(ws, needs)
 	if len(rows) == 0 {
 		return ""
 	}
@@ -69,7 +73,10 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 			return needPreviewNode([]sdui.Node{sdui.StrongText(n.Title), sdui.MutedText(n.Label), sdui.Text(n.Text + ".")}, target, labelCheck, iconJoin)
 		}
 		b, _ := a.store.board(ws, c.Board)
-		state, _ := a.stateLine(b, c)
+		if r, ok := a.closingOf(ws, c.ID); ok && c.State == stateAsksYou {
+			return previewNode(n.Title, n.Label+keySeparator+a.waitingText(), a.closeNode(pageNeeds, c, r, false), target)
+		}
+		state, _ := a.stateLine(ws, b, c)
 		body := []sdui.Node{sdui.StrongText(n.Title), sdui.MutedText(state + keySeparator + n.Label)}
 		if words, ok := a.cardWords(ws, c); ok {
 			body = append(body, sdui.Text(words.Line))
@@ -88,8 +95,11 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 		if docs := a.stepDocs(ctx, ws, c, c.Step); len(docs) > 0 {
 			body = append(body, a.boardDocs(ws, pageNeeds, c.Board, docs))
 		}
-		word, icon := needAction(c)
+		word, icon := a.needAction(ws, c)
 		return needPreviewNode(body, target, word, icon)
+	}
+	if n, ok := a.answeredPreview(ws, target); ok {
+		return n
 	}
 	return sdui.Empty("Nothing waits for you")
 }
@@ -123,7 +133,7 @@ func (a *app) needsOpen(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (an
 }
 
 func (a *app) needsTab(ctx context.Context, ws string) error {
-	rows := a.needRows(ws, a.needList(ws))
+	rows := a.listedNeeds(ws, a.needList(ws))
 	if len(rows) == 0 || a.uiHost == nil {
 		return nil
 	}

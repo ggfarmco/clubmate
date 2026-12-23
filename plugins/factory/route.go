@@ -27,6 +27,7 @@ var (
 	errUserOnlyCardSet = errors.New("only the user can change a card")
 	errSameStep        = errors.New("the card is already on this step")
 	errCardDone        = errors.New("the card is done")
+	errTaskDeleted     = errors.New("the backlog task of this card was deleted: move the card or add a new one")
 )
 
 type moveArgs struct {
@@ -115,7 +116,7 @@ func moveCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args mov
 	}
 	history := a.tl.list(ws, args.Card, 0, a.tl.count(ws, args.Card))
 	if old, _ := a.store.card(ws, args.Card); old.State == stateWontDo {
-		if err := a.mayReopen(ctx, ws, old); err != nil {
+		if err := a.freeTask(ctx, ws, old, args.Step); err != nil {
 			return nil, err
 		}
 	}
@@ -196,7 +197,7 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	wontDo := args.WontDo != nil && *args.WontDo
 	back := args.WontDo != nil && !*args.WontDo
 	if old, _ := a.store.card(ws, args.Card); back {
-		if err := a.mayReopen(ctx, ws, old); err != nil {
+		if err := a.freeTask(ctx, ws, old, old.Step); err != nil {
 			return nil, err
 		}
 	}
@@ -205,6 +206,10 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		switch {
 		case wontDo && c.State == stateDone:
 			return errCardDone
+		case back && c.State == stateWontDo && endedWhy(*c) == backlogapi.WhyDeleted:
+			return errTaskDeleted
+		case back && c.State == stateWontDo && !a.stepStands(ws, *c):
+			return errStepGone
 		case back && c.State == stateWontDo:
 			c.State = stateQueued
 			reopened(c, now)
@@ -235,6 +240,7 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		if _, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: markBroughtBack}}); err != nil {
 			return nil, err
 		}
+		a.poke(ws)
 	}
 	return a.withColumn(ws, c), nil
 }
@@ -280,6 +286,7 @@ func enter(c *Card, b Board, to string) {
 	c.Waits = ""
 	c.Draft = false
 	c.Risk = nil
+	c.Kept = nil
 	dropUncommittedLanding(c)
 	c.BoardVersion = b.Version
 	if s, ok := stepOf(b, to); ok && columnKind(b, s.Column) == columnDone {

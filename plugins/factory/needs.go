@@ -74,9 +74,7 @@ func (a *app) needList(ws string) []Need {
 			needs = append(needs, Need{ID: j.Need, Title: j.Name + " wants to join", Label: b.Title, Text: accessWord(j.Level) + ". Ask for the code and let them in", Since: j.At})
 		}
 	}
-	slices.SortStableFunc(needs, func(x, y Need) int {
-		return cmp.Or(x.Since.Compare(y.Since), cmp.Compare(x.Card.Number, y.Card.Number))
-	})
+	slices.SortStableFunc(needs, needOrder)
 	return needs
 }
 
@@ -89,7 +87,10 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	reqs := a.store.requestsOf(ws, c.ID)
 	since := c.Updated
 	var what, run, request string
+	closing, suggested := openClose(reqs)
 	switch {
+	case suggested && c.State == stateAsksYou:
+		what, since = closing.Ask, closing.Created
 	case c.State == stateAsksYou:
 		what = cmp.Or(c.Ask, "the "+stepTitle+" step asks you")
 		if q, ok := openQuestion(reqs, ""); ok {
@@ -117,7 +118,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		}
 		what, since, run = cmp.Or(q.Ask, "a session of this card asks you"), q.Created, q.Run
 	}
-	if _, local := a.exec.TranscriptLink(run); run == "" || !local {
+	if _, local := a.exec.TranscriptLink(run); !suggested && (run == "" || !local) {
 		what = onTheMac + what
 	}
 	return Need{

@@ -37,6 +37,7 @@ const (
 	unsavedTitle        = "Worktree %s has %s. Remove it and discard the changes?"
 	missingText         = "Worktree %s no longer exists — back on main"
 	baseDefault         = "default"
+	baseLocal           = "local"
 	baseUnrecordedText  = "Couldn't record %s as the branch's base: %v"
 	originRemote        = "origin"
 	invalidSlugText     = "'%s' is not a valid worktree name"
@@ -205,7 +206,7 @@ func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID stri
 		}
 		base, source, parent = from.Head, from.Path, from.Branch
 	}
-	if parent != "" && (args.Base == baseDefault || parent == f.DefaultName(ctx)) {
+	if parent != "" && (args.Base != "" || parent == f.DefaultName(ctx)) {
 		parent = ""
 	}
 	k := hooks{h: h, workspaceID: workspaceID, primary: primary.Path}
@@ -213,9 +214,15 @@ func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID stri
 	return func(ctx context.Context, report *opReport) (string, error) {
 		add, made := []string{dir, args.Branch}, ""
 		if !exists {
-			if args.Base == baseDefault {
+			switch args.Base {
+			case baseDefault:
 				var err error
 				if base, report.note, err = defaultStart(ctx, cur.Path, f.unseen); err != nil {
+					return "", err
+				}
+			case baseLocal:
+				var err error
+				if base, err = localStart(ctx, primary.Path); err != nil {
 					return "", err
 				}
 			}
@@ -500,6 +507,18 @@ func defaultStart(ctx context.Context, dir string, unseen bool) (string, string,
 		}
 	}
 	return "", "", fetchErr
+}
+
+func localStart(ctx context.Context, primary string) (string, error) {
+	if name, err := gitrepo.DefaultBranch(ctx, primary); err == nil {
+		for _, ref := range []string{headsPrefix + name, remotesPrefix + originRemote + "/" + name} {
+			if hasRef(ctx, primary, ref) {
+				return ref, nil
+			}
+		}
+	}
+	head, err := run(ctx, primary, "rev-parse", "--verify", currentHead)
+	return strings.TrimSpace(string(head)), err
 }
 
 func hasOrigin(ctx context.Context, dir string) bool {

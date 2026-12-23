@@ -69,6 +69,7 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryNames:       namesCommand,
 	cmdid.FactoryMove:        withArgs(moveCommand),
 	cmdid.FactoryCardSet:     withArgs(cardSetCommand),
+	cmdid.FactoryCloseAnswer: withArgs(closeAnswerCommand),
 	cmdid.FactoryBoardWrite:  withArgs(boardWriteCommand),
 	cmdid.FactoryBoardOn:     withArgs(boardOnCommand),
 	cmdid.FactoryBoardOff:    withArgs(boardOffCommand),

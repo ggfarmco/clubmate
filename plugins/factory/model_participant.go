@@ -145,14 +145,18 @@ func (a *app) noteRan(ctx context.Context, ws string, r Request, ran string) (Re
 
 func (a *app) startPending(ctx context.Context, ws string) {
 	for _, r := range a.store.allRequests(ws) {
-		if !a.needsDecider(ws, r) {
+		if !a.startsDecider(ws, r) {
 			continue
 		}
 		if _, ok := a.cardAction(ctx, ws, r.Card); !ok {
 			continue
 		}
 		a.launchAsync(ws, deciderKey(r.ID), func(ctx context.Context) error {
-			return a.startDecider(ctx, ws, r)
+			now, ok := a.store.request(ws, r.ID)
+			if !ok || !a.startsDecider(ws, now) {
+				return nil
+			}
+			return a.startDecider(ctx, ws, now)
 		}, func(err error, _ int) {
 			if a.deciderStartFailed(ws, r) >= maxStartFails {
 				a.toUser(a.pl.bg, ws, r.Card, r.ID, markNoAnswer+err.Error())
@@ -216,6 +220,11 @@ func (a *app) launchAsync(ws, key string, run func(ctx context.Context) error, f
 		}
 		a.poke(ws)
 	}()
+}
+
+func (a *app) startsDecider(ws string, r Request) bool {
+	_, closing := a.closingOf(ws, r.Card)
+	return !closing && a.needsDecider(ws, r)
 }
 
 func (a *app) needsDecider(ws string, r Request) bool {
@@ -473,6 +482,9 @@ func (a *app) isAnswering(request string) bool {
 }
 
 func (a *app) otherQuestions(ws, card, run string) bool {
+	if _, closing := a.closingOf(ws, card); closing {
+		return true
+	}
 	for _, r := range a.store.requestsOf(ws, card) {
 		if r.Kind == requestQuestion && r.Verdict == nil && (r.Run != run || a.isAnswering(r.ID)) {
 			return true

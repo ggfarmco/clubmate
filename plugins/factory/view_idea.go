@@ -123,7 +123,7 @@ func (a *app) mineView(ws string) sdui.Node {
 		if !ok {
 			continue
 		}
-		state, tone := a.stateLine(b, c)
+		state, tone := a.stateLine(ws, b, c)
 		target := a.cardTarget(ws, c.ID)
 		items = append(items, sdui.Item{ID: target, Label: "#" + strconv.Itoa(c.Number) + " " + c.Title, Detail: b.Title, Caption: state, Tone: tone, Icon: "lightbulb", Activity: pageActivity(target)})
 	}

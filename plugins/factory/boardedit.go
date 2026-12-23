@@ -151,7 +151,7 @@ func boardOnCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	}
 	ws := cmd.WorkspaceID
 	var changes []Impact
-	b, _, err := a.store.mutateBoardCards(ctx, ws, args.Board, func(b *Board, cards []Card) ([]Card, error) {
+	b, asked, err := a.store.mutateBoardCards(ctx, ws, args.Board, func(b *Board, cards []Card) ([]Card, error) {
 		if b.Pending == nil {
 			if b.Live {
 				return nil, errNoPending
@@ -179,6 +179,9 @@ func boardOnCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	})
 	if b.ID == "" {
 		return nil, err
+	}
+	for _, c := range asked {
+		a.dropClosing(ctx, ws, c.ID, askBoardChanged)
 	}
 	a.emit(ctx, topicBoardChanged, BoardChanged{Workspace: ws, Board: b.ID, Version: b.Version, Live: b.Live})
 	if err != nil {

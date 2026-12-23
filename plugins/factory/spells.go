@@ -152,6 +152,9 @@ func spellState(c Card, reqs []Request) string {
 	case stateWaitsForApproval:
 		kind = requestGate
 	case stateAsksYou:
+		if _, closing := openClose(reqs); closing {
+			return c.State
+		}
 		kind = requestQuestion
 	default:
 		return c.State

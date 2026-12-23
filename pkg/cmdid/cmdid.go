@@ -111,6 +111,7 @@ const (
 	FactoryCardSet          = "factory.card-set"
 	FactoryCardWrite        = "factory.card-write"
 	FactoryCards            = "factory.cards"
+	FactoryCloseAnswer      = "factory.close-answer"
 	FactoryDocShare         = "factory.doc-share"
 	FactoryEngineTake       = "factory.engine-take"
 	FactoryExport           = "factory.export"

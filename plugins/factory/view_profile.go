@@ -197,7 +197,7 @@ func (a *app) nowNode(ws, id string, cards []Card) sdui.Node {
 		if !ok {
 			continue
 		}
-		state, tone := a.stateLine(b, c)
+		state, tone := a.stateLine(ws, b, c)
 		target := a.cardTarget(ws, c.ID)
 		items = append(items, sdui.Item{ID: target, Label: cardTitle(c), Detail: b.Title, Caption: pipLine(b, c) + state, Tone: tone, Icon: "rectangle.portrait", Activity: pageActivity(target)})
 	}

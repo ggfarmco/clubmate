@@ -16,6 +16,7 @@ type fakeExecutor struct {
 	OpenErr  error
 	Answers  []fakeAnswer
 	Lands    []string
+	LandMore []string
 	Needs    map[string][]Need
 	NeedSets int
 	StartErr error
@@ -215,10 +216,11 @@ func (f *fakeExecutor) RuntimesNow(ws, repo string) ([]RuntimeInfo, bool) {
 	return f.Runtimes(context.Background(), ws, repo), true
 }
 
-func (f *fakeExecutor) Land(_ context.Context, run, into string) error {
+func (f *fakeExecutor) Land(_ context.Context, run, into, more string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Lands = append(f.Lands, run+">"+into)
+	f.LandMore = append(f.LandMore, more)
 	return nil
 }
 

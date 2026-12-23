@@ -57,7 +57,7 @@ type Executor interface {
 	Capacity(runtime string) CapacityState
 	Runtimes(ctx context.Context, ws, repo string) []RuntimeInfo
 	RuntimesNow(ws, repo string) ([]RuntimeInfo, bool)
-	Land(ctx context.Context, run, into string) error
+	Land(ctx context.Context, run, into, more string) error
 	Stop(ctx context.Context, run string) error
 	Tell(ctx context.Context, run string)
 	Events() <-chan ExecEvent

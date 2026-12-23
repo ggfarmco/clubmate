@@ -531,7 +531,7 @@
         "title": "Change a card",
         "hidden": true,
         "description": "Change a card's title, text or priority, or mark it won't do. Only the user.",
-        "details": "Changes the given fields: title (1 to 200 characters), text (20000 characters at most), priority (0 to 3). wontDo true sets the state wontDo (the Archive column), adds a timeline mark \"won't do\" and publishes factory.card.done with wontDo true; a done card refuses it with \"the card is done\". It also stops every session of the card. wontDo false on a won't-do card sets it queued again at its step and branch, and its backlog task goes back on the board; it is refused when that task is not free (\"backlog task #N is in progress by …: take it back first\", \"backlog task #N is closed: move it to Todo first\"). An agent session or a plugin gets \"only the user can change a card\". Returns the card.",
+        "details": "Changes the given fields: title (1 to 200 characters), text (20000 characters at most), priority (0 to 3). wontDo true sets the state wontDo (the Archive column), adds a timeline mark \"won't do\" and publishes factory.card.done with wontDo true; a done card refuses it with \"the card is done\". It also stops every session of the card. wontDo false on a won't-do card, with or without a backlog task, sets it queued again at its step and branch, and its backlog task, also one that is won't do with the card, goes back on the board; it is refused when the board no longer has that step (\"the board no longer has the step of this card: move the card\"), when the task was deleted, and when the task is not free (\"backlog task #N is in progress by …: take it back first\", \"backlog task #N is closed: move it to Todo first\" for a done task). An agent session or a plugin gets \"only the user can change a card\". Returns the card.",
         "args": {
           "properties": {
             "card": {
@@ -1004,13 +1004,50 @@
         }
       },
       {
+        "id": "factory.close-answer",
+        "timeout": 30,
+        "title": "Answer a suggestion to close",
+        "hidden": true,
+        "description": "Close or keep a card that an agent suggests closing. Only the user.",
+        "details": "Answers the open suggestion with the given request id (factory.step-done with close made it). close ends the card as won't do, as factory.card-set does; keep sets it queued on the same step, whose agent gets the note in its next prompt under \"The user kept this card\". note is optional (2000 characters at most) and goes to the timeline; with close it is also the reason the backlog task gets. A second answer, or the id of a suggestion that is no longer open, changes nothing and returns the card as it is. keep is refused with \"the board no longer has the step of this card: move the card\". An agent session or a plugin gets \"only the user closes or keeps a card that an agent suggests closing\". Returns the card.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "request": {
+              "type": "string",
+              "description": "Id of the suggestion, as in fr_…."
+            },
+            "answer": {
+              "type": "string",
+              "description": "close or keep.",
+              "enum": [
+                "close",
+                "keep"
+              ]
+            },
+            "note": {
+              "type": "string",
+              "description": "The user's note, for the timeline and the agent."
+            }
+          },
+          "required": [
+            "card",
+            "request",
+            "answer"
+          ]
+        }
+      },
+      {
         "id": "factory.verdict",
         "timeout": 30,
         "title": "Give a verdict",
         "hidden": true,
         "agent": true,
         "description": "Give your verdict on a Factory request that was sent to your run: approve, revise or sendBack for a gate, answer for a question. notes are required: they go to the card's thread with your reasoning. Call it once, at the end of a decider run.",
-        "details": "Answers the request with the given id. Only the run the request went to may answer (the gate's agent or model decider, or the fallback that took the request); another caller gets \"only the run this request went to can answer it\". A gate that the board gives to the user refuses every agent with \"only the user decides this gate\", unless its fallback moved the request to your run; such a verdict is marked byFallback and the card gets the mark decidedForYou. A request that has a verdict fails with \"this request is already decided\". The user or a plugin gets \"only a decider run answers with factory_verdict\". approve moves the card on along the gate step's main move; revise keeps the step and queues its agent again with your notes; sendBack needs step, one of the board's back moves from the gate step. A gate takes approve, revise or sendBack; a question takes answer. notes are required (20000 characters at most). A revise by a decider (an agent or a model, also a fallback) counts in the card's loops under \"<step>>revise\"; after 3 the card stays on the step with the state capReached and a mark \"round cap reached\", and the user decides. The answer to a question is first sent to the asking run (an answer on a form is the text), then stored; when the delivery fails the call fails and the question stays open. Returns {card, request, entries}. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
+        "details": "Answers the request with the given id. Only the run the request went to may answer (the gate's agent or model decider, or the fallback that took the request); another caller gets \"only the run this request went to can answer it\". A gate that the board gives to the user refuses every agent with \"only the user decides this gate\", unless its fallback moved the request to your run; such a verdict is marked byFallback and the card gets the mark decidedForYou. A request that has a verdict fails with \"this request is already decided\". The user or a plugin gets \"only a decider run answers with factory_verdict\". approve moves the card on along the gate step's main move; revise keeps the step and queues its agent again with your notes; sendBack needs step, one of the board's back moves from the gate step. A gate takes approve, revise or sendBack; a question takes answer; a suggestion to close the card is only for the user. notes are required (20000 characters at most). A revise by a decider (an agent or a model, also a fallback) counts in the card's loops under \"<step>>revise\"; after 3 the card stays on the step with the state capReached and a mark \"round cap reached\", and the user decides. The answer to a question is first sent to the asking run (an answer on a form is the text), then stored; when the delivery fails the call fails and the question stays open. Returns {card, request, entries}. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "request": {
@@ -1275,13 +1312,17 @@
         "title": "End a card step",
         "hidden": true,
         "agent": true,
-        "description": "End your Factory step on a card: give the next step (one the board allows from your step) and notes on what you did and why. Call it once, as the last thing in your step. conditions marks what is true of the card, such as architecture.",
-        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. The gate page and the preview in Needs you list the documents (.html, .htm, .md, .markdown, .mmd) whose full paths the notes name (a relative path is only a mention): files that exist in the card's worktree or a workspace folder, at most 6; a click opens one. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. It frees your claim and posts no notification. Returns {card, entries}. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
+        "description": "End your Factory step on a card: give the next step (one the board allows from your step) and notes on what you did and why. When nobody needs the card any more, give close (the reason) in place of next: the user then closes the card or keeps it. Call it once, as the last thing in your step. conditions marks what is true of the card, such as architecture.",
+        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. The gate page and the preview in Needs you list the documents (.html, .htm, .md, .markdown, .mmd) whose full paths the notes name (a relative path is only a mention): files that exist in the card's worktree or a workspace folder, at most 6; a click opens one. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. close (1 to 500 characters) in place of next suggests closing the card: the card stays on your step, waits in Needs you with your reason, and no session starts for it until the user answers (I'm away does not answer for the user). When the user keeps it, your step starts again, in this session when it is still open, and the prompt has the user's note. Exactly one of next and close: both get \"give next or close, not both\", none gets \"next or close is required\". It frees your claim and posts no notification. Returns {card, entries}. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "card": {
               "type": "string",
               "description": "Card id, as in fc_… (your prompt names it)."
+            },
+            "close": {
+              "type": "string",
+              "description": "In place of next, when nobody needs the card any more: why, the main fact first, 1 or 2 sentences of 500 characters at most, in the language of the card's text."
             },
             "next": {
               "type": "string",
@@ -1301,7 +1342,6 @@
           },
           "required": [
             "card",
-            "next",
             "notes"
           ]
         }

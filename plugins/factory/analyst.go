@@ -77,6 +77,9 @@ type backlogTask struct {
 	backlogapi.Source
 	Status    string `json:"status"`
 	ClaimedBy string `json:"claimedBy"`
+	OnBoard   struct {
+		Card string `json:"card"`
+	} `json:"board"`
 }
 
 type placedCard struct {

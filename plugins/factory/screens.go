@@ -97,6 +97,7 @@ type pagesUI struct {
 
 	runtimes []RuntimeInfo
 	unfolded map[string]bool
+	answered []answeredNeed
 }
 
 type pageDraw struct {
@@ -319,7 +320,7 @@ func (a *app) boardKeyLine(ws, id string) string {
 	switch kind {
 	case kindCard:
 		card, _ := pageQuery(ref)
-		return a.cardKeyText(ws, card, cardKeyLine)
+		return a.cardKeyText(ws, card, a.cardLine(ws, id, card))
 	case kindGate:
 		return a.gateLine(ws, ref)
 	case kindJournal:
@@ -682,6 +683,9 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 	a.ui.mu.Lock()
 	p := a.ui.pages(s.Workspace)
 	p.views, p.behind = front, behind
+	if !slices.Contains(front, pageNeeds) {
+		p.answered = nil
+	}
 	var gone []string
 	for slot := range p.sent {
 		if !keep[slot] {

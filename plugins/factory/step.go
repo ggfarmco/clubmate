@@ -36,7 +36,7 @@ const (
 
 var (
 	errNotStepRun    = errors.New("only the run of the card's current step can end the step")
-	errNextNeeded    = errors.New("invalid_params: next is required")
+	errNextNeeded    = errors.New("invalid_params: next or close is required")
 	errNotesLong     = fmt.Errorf("invalid_params: notes are longer than %d characters", maxText)
 	errConditionArgs = fmt.Errorf("invalid_params: conditions must be at most %d names of 1 to %d characters", maxConditions, maxCondition)
 )
@@ -52,6 +52,7 @@ type stepDoneArgs struct {
 	Next       string   `json:"next"`
 	Notes      string   `json:"notes"`
 	Conditions []string `json:"conditions"`
+	Close      string   `json:"close"`
 }
 
 func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Agent, cl claim) error {
@@ -103,8 +104,14 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 }
 
 func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args stepDoneArgs) (any, error) {
-	if strings.TrimSpace(args.Next) == "" {
+	reason := strings.TrimSpace(args.Close)
+	switch next := strings.TrimSpace(args.Next); {
+	case next == "" && reason == "":
 		return nil, errNextNeeded
+	case next != "" && reason != "":
+		return nil, errNextOrClose
+	case len([]rune(reason)) > maxCloseReason:
+		return nil, errCloseReason
 	}
 	if len([]rune(args.Notes)) > maxText {
 		return nil, errNotesLong
@@ -127,10 +134,10 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if !ok {
 		return nil, errBoardNotFound
 	}
-	if _, ok := allowed(b, c.Step, args.Next); !ok {
+	if _, ok := allowed(b, c.Step, args.Next); !ok && reason == "" {
 		return nil, ErrNotAllowed
 	}
-	prep := func(c *Card) ([]Entry, error) {
+	leave := func(c *Card) ([]Entry, error) {
 		cur, ok := a.store.claim(ws, c.ID)
 		if !ok || cur.Run != run || cur.Step != c.Step {
 			return nil, errNotStepRun
@@ -146,13 +153,20 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		if err := a.store.dropClaimLocked(ctx, ws, c.ID); err != nil {
 			return nil, err
 		}
+		c.Kept = nil
 		var entries []Entry
 		if strings.TrimSpace(args.Notes) != "" {
 			entries = append(entries, Entry{Kind: entryPost, By: cur.Agent, Step: c.Step, Text: args.Notes, Run: run})
 		}
 		return entries, nil
 	}
-	done, entries, err := a.advanceWith(ctx, ws, args.Card, args.Next, cl.Agent, "", prep)
+	var done Card
+	var entries []Entry
+	if reason != "" {
+		done, entries, err = a.suggestClosing(ctx, ws, args.Card, reason, leave)
+	} else {
+		done, entries, err = a.advanceWith(ctx, ws, args.Card, args.Next, cl.Agent, "", leave)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -205,6 +219,10 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 	if labels := riskLabels(b.Risk); len(labels) > 0 {
 		line("On this board only the user approves the merge of a card with one of these labels: %s. Add a label that is true of the card with conditions; nobody but the user passes it, and you can not remove it.", strings.Join(labels, ", "))
 	}
+	if c.Kept != nil {
+		line("")
+		line("%s", keptPrompt(c))
+	}
 	if ag.Instructions != "" {
 		line("")
 		line("## Your instructions")
@@ -212,10 +230,7 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 	}
 	if len(notes) > 0 {
 		line("")
-		line("## Your memory")
-		for _, n := range notes {
-			line("- %s", n.Text)
-		}
+		line("%s", memoryText(notes))
 	}
 	for _, page := range pages {
 		line("")
@@ -235,6 +250,7 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 	}
 	line("When the user should look at a document (.html, .md or .mmd), write its full path in the notes: the gate page then shows it as a row that opens it.")
 	line("End your step with factory_step_done {card: %q, next: \"<one of the next steps>\", notes: \"<what you did and why>\"}.", c.ID)
+	line("When nobody needs this card any more (the work is done already, another card covers it, its reason is gone), end the step with close: \"<the reason>\" in place of next. Give the main fact first, in 1 or 2 sentences of %d characters at most, in the language of the card's text. Only the user closes the card: it waits for the answer and no session starts before that.", maxCloseReason)
 	return p.String()
 }
 

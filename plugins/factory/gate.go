@@ -167,6 +167,8 @@ func verdictCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	pick := func(Card) (Request, error) {
 		r, _ := a.store.request(ws, args.Request)
 		switch {
+		case r.Kind == requestClose:
+			return Request{}, errCloseRequest
 		case r.Verdict != nil:
 			return Request{}, errRequestDecided
 		case r.Kind == requestGate && isUserAddress(r.To):
@@ -220,10 +222,14 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 			return errBoardNotFound
 		}
 		v := verdict(r)
+		step, state := c.Step, c.State
 		if entries, err = applyVerdict(c, b, &r, v); err != nil {
 			return err
 		}
 		decided = put(r)
+		if c.Step != step || c.State != state {
+			a.putClosingDropped(ws, c.ID, put, whyVerdictMoved)
+		}
 		if slices.ContainsFunc(entries, func(e Entry) bool { return e.Kind == entryMove && !e.Back && e.To == c.Step }) {
 			opened = a.enterFinal(c, b, v.By, a.now(), put)
 		}

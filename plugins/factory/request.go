@@ -170,6 +170,9 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, away bool,
 		if board, _ := a.boardOf(ws, r.Card); !runs[board] {
 			continue
 		}
+		if _, closing := a.closingOf(ws, r.Card); closing {
+			continue
+		}
 		waited := r.WaitsForLimit
 		dirty, kept := a.applyMerge(ws, &r, now, tips)
 		if waited && !r.WaitsForLimit {

@@ -61,7 +61,7 @@ func (a *app) needRows(ws string, needs []Need) []sdui.Item {
 			}
 			continue
 		}
-		word, icon := needAction(c)
+		word, icon := a.needAction(ws, c)
 		if word == labelApprove {
 			word = labelApproveShort
 		}
@@ -70,9 +70,12 @@ func (a *app) needRows(ws string, needs []Need) []sdui.Item {
 	return rows
 }
 
-func needAction(c Card) (word, icon string) {
+func (a *app) needAction(ws string, c Card) (word, icon string) {
 	switch c.State {
 	case stateAsksYou:
+		if _, closing := a.closingOf(ws, c.ID); closing {
+			return labelDecide, iconClose
+		}
 		return labelAnswer, "questionmark.bubble"
 	case stateWaitsForApproval:
 		return labelApprove, "checkmark.seal"
@@ -117,7 +120,7 @@ func (a *app) needsView(ctx context.Context, ws string, mac bool) sdui.Node {
 	needs := a.needList(ws)
 	header := sdui.Header("Needs you · all boards", sdui.HeaderProps{Icon: "tray", Meta: countText(len(needs)), Large: true})
 	var body sdui.Node
-	if len(needs) == 0 {
+	if len(needs) == 0 && (!mac || len(a.answeredNeeds(ws)) == 0) {
 		body = sdui.Empty("Nothing waits for you")
 	} else {
 		body = a.needsBody(ctx, ws, needs, mac)
@@ -131,6 +134,12 @@ func (a *app) needsAct(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (any
 		return nil, a.needsPick(ev.WorkspaceID, ev)
 	case actionOpenNeed:
 		return a.needsOpen(ctx, ev, mac)
+	case actionClose, actionKeep:
+		return nil, a.answerInNeeds(ctx, ev)
+	case actionBringBack:
+		return nil, a.bringBackInNeeds(ctx, ev)
+	case actionNoteOnly:
+		return nil, nil
 	}
 	if ev.Action == actionKey {
 		switch combo, _ := stringValue(ev.Value); combo {
@@ -376,7 +385,7 @@ func roleTitle(b Board, s Step) string {
 }
 
 func (a *app) boardCard(ws string, b Board, c Card, grouped bool) sdui.BoardCard {
-	text, tone := a.stateLine(b, c)
+	text, tone := a.stateLine(ws, b, c)
 	bc := sdui.BoardCard{
 		ID:       c.ID,
 		Number:   c.Number,
@@ -397,7 +406,7 @@ func (a *app) boardCard(ws string, b Board, c Card, grouped bool) sdui.BoardCard
 	return bc
 }
 
-func (a *app) stateLine(b Board, c Card) (string, string) {
+func (a *app) stateLine(ws string, b Board, c Card) (string, string) {
 	s, _ := stepOf(b, c.Step)
 	role := roleTitle(b, s)
 	switch c.State {
@@ -409,6 +418,9 @@ func (a *app) stateLine(b Board, c Card) (string, string) {
 	case stateWorking:
 		return role + " · working", ""
 	case stateAsksYou:
+		if _, closing := a.closingOf(ws, c.ID); closing {
+			return role + " · suggests closing", a.alert(toneWarning)
+		}
 		return role + a.voice(" · asks you", " · asks %s"), a.alert(toneWarning)
 	case stateWaitsForApproval:
 		return role + " · " + a.approvalWords(c), a.alert(toneWarning)
@@ -528,6 +540,9 @@ func (a *app) waitingRequest(ws string, c Card) (Request, bool) {
 	reqs := a.store.requestsOf(ws, c.ID)
 	switch c.State {
 	case stateAsksYou:
+		if r, ok := openClose(reqs); ok {
+			return r, true
+		}
 		return openQuestion(reqs, "")
 	case stateWaitsForApproval:
 		return a.openGateOf(ws, c)

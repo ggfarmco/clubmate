@@ -67,7 +67,9 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 		return nil, err
 	}
 	into := baseOf(b)
-	run, err := a.startCodeRun(ctx, ws, c, b, c.ID+revertSuffix, revertBranch(c, commit), revertPrompt(c, commit, into), false)
+	run, err := a.startCodeRun(ctx, ws, c, b, c.ID+revertSuffix, revertBranch(c, commit), func(ag Agent) string {
+		return sections(revertPrompt(c, commit, into), a.landerMemory(ctx, ws, ag), fmt.Sprintf(threadPointer, c.ID))
+	}, false)
 	if err != nil {
 		a.unmarkReverted(ctx, ws, c.ID)
 		return nil, err
@@ -75,7 +77,7 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return nil, err
 	}
-	if err := a.exec.Land(ctx, run, into); err != nil {
+	if err := a.exec.Land(ctx, run, into, ""); err != nil {
 		return nil, fmt.Errorf("the revert run %s started; asking it to land failed: %w", run, err)
 	}
 	cur, _ := a.store.card(ws, c.ID)
@@ -175,19 +177,21 @@ func (a *app) landRun(ctx context.Context, ws string, c Card, b Board, into stri
 		return "", err
 	}
 	if run, ok := a.codeRun(ws, c, b); ok {
-		err := a.exec.Land(ctx, run, into)
+		err := a.exec.Land(ctx, run, into, a.handover(ctx, ws, b, c, run))
 		if err == nil || !errors.Is(err, errUnknownRun) {
 			return run, err
 		}
 	}
-	run, err := a.startCodeRun(ctx, ws, c, b, c.ID, c.Branch, landPrompt(c, into), true)
+	run, err := a.startCodeRun(ctx, ws, c, b, c.ID, c.Branch, func(ag Agent) string {
+		return sections(landPrompt(c, into), a.landerMemory(ctx, ws, ag), cmp.Or(a.handover(ctx, ws, b, c, ""), fmt.Sprintf(threadPointer, c.ID)))
+	}, true)
 	if err != nil {
 		return "", err
 	}
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return "", err
 	}
-	return run, a.exec.Land(ctx, run, into)
+	return run, a.exec.Land(ctx, run, into, "")
 }
 
 func landers(c Card, entries []Entry) map[string]bool {
@@ -212,7 +216,7 @@ func (a *app) codeRun(ws string, c Card, b Board) (string, bool) {
 	return "", false
 }
 
-func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, key, branch, prompt string, remember bool) (string, error) {
+func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, key, branch string, prompt func(Agent) string, remember bool) (string, error) {
 	step, ok := developerStep(b)
 	if !ok {
 		return "", errNoCodeStep
@@ -235,7 +239,7 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, key,
 			Size:      sizeCode,
 			Model:     ag.Model,
 			Effort:    ag.Effort,
-			Prompt:    prompt,
+			Prompt:    prompt(ag),
 			Branch:    branch,
 			Base:      b.Base,
 			Repo:      b.Repo,

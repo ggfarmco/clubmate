@@ -379,12 +379,12 @@ func (e *localExecutor) question(ctx context.Context, rec runRecord, request str
 	return nil, fmt.Errorf("%w: %s", errNoQuestion, request)
 }
 
-func (e *localExecutor) Land(ctx context.Context, run, into string) error {
+func (e *localExecutor) Land(ctx context.Context, run, into, more string) error {
 	rec, ok := e.recordOf(run)
 	if !ok {
 		return errUnknownRun
 	}
-	text := fmt.Sprintf(landText, into)
+	text := sections(fmt.Sprintf(landText, into), more)
 	if err := e.call(ctx, cmdid.AgentsPrompt, rec.Workspace, map[string]any{"session": rec.Session, "text": text, "cardLand": true}, nil); err != nil {
 		return err
 	}
@@ -983,9 +983,11 @@ func (e *localExecutor) worktreeFor(ctx context.Context, s StepStart) (string, e
 	}
 	path := inRepo(s.Branch)
 	if path == "" {
-		from := inRepo(s.Base)
-		if from == "" && s.Base != "" {
-			return "", fmt.Errorf("%w: %s", errNoBase, s.Base)
+		from := ""
+		if s.Base != "" {
+			if from = inRepo(s.Base); from == "" {
+				return "", fmt.Errorf("%w: %s", errNoBase, s.Base)
+			}
 		}
 		made, err := e.makeWorktree(ctx, s, from)
 		if err != nil {
@@ -1010,6 +1012,8 @@ func (e *localExecutor) makeWorktree(ctx context.Context, s StepStart, from stri
 	}
 	if from != "" {
 		args["from"] = from
+	} else {
+		args["base"] = "local"
 	}
 	var op struct {
 		ID string `json:"id"`

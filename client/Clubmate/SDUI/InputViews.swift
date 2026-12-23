@@ -20,12 +20,16 @@ struct ButtonNodeView: View {
     @Environment(\.formDocked) private var docked
     @Environment(\.sduiClientAction) private var clientAction
     @Environment(\.paneFocus) private var panes
+    @Environment(\.keysHandle) private var keysHandle
+    @Environment(\.keysFocused) private var keysFocused
     @Environment(\.tagButtonHeight) private var tagHeight
 
     private static let stopCombo = KeyCombo("cmd+.")
 
     private var ownsKey: Bool {
-        node.string("shortcut").flatMap(KeyCombo.init) != Self.stopCombo || AgentsKeys.stopsHere(button: dispatch.slot, focused: panes?.slot)
+        if node.string("shortcut").flatMap(KeyCombo.init) == Self.stopCombo { return AgentsKeys.stopsHere(button: dispatch.slot, focused: panes?.slot) }
+        guard keysHandle != nil, combo?.bare == true else { return true }
+        return keysFocused
     }
 
     private var variant: String? { node.string("variant") }
