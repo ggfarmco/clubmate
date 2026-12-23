@@ -218,6 +218,7 @@ Your task: implement every **a**, **b** and **c** item, in the priority order be
 11. Cron owner "nobody" (3 Nov): only failures and missed runs go to the inbox; ok results stay in Runs.
 12. Graphs-Def (3 Nov): a definition has no triggers until it runs, so its edges show a tooltip only; an edge opens its trigger on the run view. "Open in Triggers ⌘7" is not bound (⌘7 is the Triggers section).
 13. Empty Cron and Triggers lists (3 Nov): ghost cards and one sentence, no templates; there is no create UI for jobs or triggers yet.
+14. Settings (23 Dec): the buttons "Pair Device…" and "Turn On" keep their Title Case; it is not a divergence.
 
 ## 6. Done when
 
