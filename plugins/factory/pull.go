@@ -9,6 +9,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,7 +30,6 @@ const (
 	whyNoStart  = "the step did not start: "
 	askYourStep = "the %s step is yours: do it, then move the card"
 
-	waitsForAgent  = "waits for %s, who did %s"
 	waitsForSignIn = "waits for a sign-in to %s"
 )
 
@@ -997,6 +997,26 @@ func (s *store) openClaims(ws string) map[Address]int {
 		out[cl.Agent]++
 	}
 	return out
+}
+
+func (a *app) busyWith(ws string, b Board, agent Address) []string {
+	var held []Card
+	for _, cl := range a.store.claimList(ws) {
+		if c, ok := a.store.card(ws, cl.Card); ok && cl.Agent == agent {
+			held = append(held, c)
+		}
+	}
+	slices.SortFunc(held, func(x, y Card) int {
+		return cmp.Or(cmp.Compare(x.Number, y.Number), strings.Compare(x.ID, y.ID))
+	})
+	names := make([]string, len(held))
+	for i, c := range held {
+		names[i] = "#" + strconv.Itoa(c.Number)
+		if other, ok := a.store.board(ws, c.Board); ok && other.ID != b.ID {
+			names[i] += " on " + other.Title
+		}
+	}
+	return names
 }
 
 func (s *store) setClaimLocked(ctx context.Context, ws string, cl claim) error {

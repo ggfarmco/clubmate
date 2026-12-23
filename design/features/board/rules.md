@@ -24,12 +24,12 @@ Factory (the plugin and screen) · board (one process) · column · step (shown 
 Source: `r7/rulings.md`, `r7/designer-reply-final.md`. The built text is in `docs/factory.md`.
 
 - **Navigation.** One history per workspace. A place (Needs you, the morning list, My ideas, a board from the sidebar) starts it; the board's views (Board, Team, Workflow, Journal; Workflow was "How it works" until the user's ruling of 21 Dec: the name did not say what the page holds) replace each other, with the control on the board page and ⇧B/⇧T/⇧W/⇧J; a card, a gate, a profile or a morning group push. Back (the Mac button `‹ Name`, Esc, ⌘[) goes to the page before; a page that no longer exists is skipped. A card opened from Agents or the bell goes back to its board (Needs you when it waits for the user).
-- **Board.** An empty Backlog is a rail; Blocked is a column when it has cards and a rail when empty. "Accepts cards from automation" shows its limit once (`3 of 5 today`, `up to 5 a day`) beside the toggle, not in the team line.
+- **Board.** An empty Backlog is a rail; Stuck is a column when it has cards and a rail when empty. "Accepts cards from automation" shows its limit once (`3 of 5 today`, `up to 5 a day`) beside the toggle, not in the team line.
 - **Rows.** A sidebar or Needs you row has two lines: `#N title` with the action word at the right (`Answer`, `Open to approve`; a question and an approval have their own icons), then the clock words and the board.
 - **Fallback.** Every gate and gate card says whether it has a fallback and who it is: `59 min → Fable (model)`, `no fallback · waits for you`, `fallback deciding now`. When the fallback's model does not run here the runtime's default decides and the request, the gate, the card and the timeline say `Fable not available · Opus decided`; with no usable runtime the card waits for the user and says why. The names come from the run and are stored.
 - **Gate page.** The decision at the left (rule once, the card with its fallback and deadline, the task text folded with Show all, one summary that the decider reads too, the diff, the thread with posts that open whole, the actions pinned at the bottom), the queue at the right; the phone is one column. Only an open Ask shows `paused`; the user's own question reads `open, no answer yet`. A gate step with no post of its own shows the summary the card arrived with and who wrote it.
 - **Card page.** Title and state once (the header). A question stands first and whole: who waits, the full text, the options with their descriptions, Other, Send; never one cut line and a bare field (the user, 21 Dec: it was not clear what the question was). The session beside the card is the one that asks; its chat says "answer on the card" and does not repeat the question (the user, 21 Dec). The reason the card came back stands above the route. A step whose title differs from its role reads `Merge · Requester`. Posts wrap whole.
-- **Morning list** (22 Dec 2026: on the Mac and on a new phone While you were away in Agents takes its place, `design/features/while-away/architecture.md`; the sidebar keeps only Blocked or out of rounds, one row per board, which opens the board at its Blocked column). The group is `Blocked or out of rounds`. Empty groups are not drawn. The four choices stand under the picked row, Won't do last, faint, with `Archives the card`, not danger. The key line follows the picked row.
+- **Morning list** (22 Dec 2026: on the Mac and on a new phone While you were away in Agents takes its place, `design/features/while-away/architecture.md`; the sidebar keeps only Blocked or out of rounds, one row per board, which opens the board at its Stuck column). The group is `Blocked or out of rounds`. Empty groups are not drawn. The four choices stand under the picked row, Won't do last, faint, with `Archives the card`, not danger. The key line follows the picked row.
 - **Needs you.** Oldest first. On the Mac the picked card's preview stands beside the list (Tab moves between them); the phone shows the list.
 - **Retro notes.** Applied at once with Keep and Undo; no Accept.
 - **Card width.** 40% of the main area, 320–540 pt; the divider is dragged and remembered per window.
@@ -40,23 +40,27 @@ Source: `r7/rulings.md`, `r7/designer-reply-final.md`. The built text is in `doc
 
 **Board header.** The board name; "Workflow" (⇧W); the team line: "Team" is a link (⇧T), then each role with its state, e.g. `Analyst asks you · Architect waits for your approval · Developer ×2 · QA 1 working, 2 queued · Security working`.
 
-**Columns (home).** From the board's template: Needs you · Backlog · In progress · Blocked · Waiting for merge · Done (Archive is not on screen).
+**Columns (home).** From the board's template: Needs you · Backlog · In progress · Stuck · Waiting for merge · Done (Archive is not on screen).
 - Needs you: the ruled column. Each card leads with a time chip, then the role and its state: `42 min → Fable (model)`, `51 min → the Analyst`, `no fallback`; the rest of the rule line may be cut, the chip never.
-- In progress: grouped by step, a count per group: `Developer 2 · 1 queued`, `QA 3 · 2 queued`, an empty step shows `Architect 0`.
-- Blocked, Waiting for merge, Done: narrow rails with a count (`1 Blocked`, `12 Done`); a rail opens when the column cursor moves onto it.
-- A card is one line plus its state line: title, `#id`, `Role · state`, marks.
+- In progress: grouped by step, the count of a group at the right and never cut: `Developer` … `2 · 1 queued`, an empty step `Architect` … `0`. A group has the name of the role; when the role has more than one step in the column, each group has the name of its step, with the numbers of Workflow for equal names (`Release 1`, `Release 2`).
+- Stuck, Waiting for merge, Done: narrow rails with a count (`1 Stuck`, `12 Done`); a rail opens when the column cursor moves onto it.
+- A card is its title (two lines at most) with `#id`, its state and at most one extra line; its height does not depend on the number of steps of the board.
+  - **State.** `Role · state` in one line, with the place at the right; when they do not fit, the role with the place, then the state on the next line. A state with a reason (stuck, queued for somebody) has the full width, two lines at most, no place and no extra line. An error stands first in its reason (`Stuck · You've hit your individual spend limit`), without the words of the program around it.
+  - **Place.** The main route only: dots for 2 to 8 steps, `Step 8/14` from 9; nothing on a branch, on a board of one step, for Done and Won't do.
+  - **One extra line,** the first there is: the marks, the Mac it runs on, who brought it. The rest stands in the tooltip and on the card page.
+  - The tooltip and VoiceOver have everything in full. The phone and the iPad draw the same lines, with no place, and have no limits at the accessibility text sizes.
 
 **Card line states** (the plugin sends the state; the client never derives it):
 
 | State | Text | Tone | Column |
 |---|---|---|---|
-| queued | `Developer · queued` | none | its step's column |
+| queued | `Developer · queued`; `Queued for Dev-1, who did Plan, busy with #28` | none | its step's column |
 | working | `QA · working` | none | its step's column |
 | asks you | `Analyst · asks you` | warning | Needs you |
 | waits for your approval | `Architect · waits for your approval` | warning | Needs you |
 | waits for the limit | `QA · waits for the limit · back 04:00` | none | stays on its step; not Broken, not Needs you |
-| blocked | `Blocked · checks failed twice` | danger | Blocked rail; group Broken in the morning list |
-| past the round cap | `QA and Developer went 3 rounds without a fix` | danger | Needs you; group Broken in the morning list |
+| blocked | `Stuck · checks failed twice` | danger | Stuck rail; group Broken in the morning list |
+| past the round cap | `Stuck · QA and Developer went 3 rounds without a fix` | danger | Needs you, so the Stuck column does not count it; group Broken in the morning list |
 
 Marks (after the state, faint, never a tone): `decided for you` (a fallback decided a gate of this card), `skipped by hand`, `draft`.
 

@@ -42,7 +42,7 @@ func (w waiter) words() []kindWords {
 		{kind: partWork, label: "Work", split: "work"},
 		{kind: partWaited, label: w.waited(), split: "waiting for " + string(w)},
 		{kind: partLimit, label: "Waited for the limit", split: "waited for the limit"},
-		{kind: partBlocked, label: "Blocked", split: "blocked"},
+		{kind: partBlocked, label: wordStuck, split: "stuck"},
 		{kind: partQueued, label: "In line", split: "in line"},
 		{kind: partUnknown, label: labelNotSplit, split: "not recorded separately"},
 		{kind: partLanding, label: "Landing", split: "landing"},

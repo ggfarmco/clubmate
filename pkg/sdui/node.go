@@ -1017,6 +1017,10 @@ type BoardCard struct {
 	Number   int            `json:"number,omitempty"`
 	Title    string         `json:"title"`
 	State    string         `json:"state"`
+	Who      string         `json:"who,omitempty"`
+	Doing    string         `json:"doing,omitempty"`
+	Place    string         `json:"place,omitempty"`
+	Help     string         `json:"help,omitempty"`
 	Tone     string         `json:"tone,omitempty"`
 	Fallback *BoardFallback `json:"fallback,omitempty"`
 	Marks    []string       `json:"marks,omitempty"`

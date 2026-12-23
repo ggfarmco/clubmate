@@ -269,6 +269,7 @@ var (
 	boardChip  = objectCheck([]string{"who"}, map[string]propCheck{"who": isString, "deadline": timeString, "paused": isBool, "left": countNumber, "waitsForLimit": timeString})
 	boardCard  = objectCheck([]string{"id", "title", "state"}, map[string]propCheck{
 		"id": uniqueItemID, "number": countNumber, "title": nonEmptyString, "state": isString, "tone": oneOf(boardTones), "fallback": boardChip,
+		"who": isString, "doing": isString, "place": isString, "help": isString,
 		"marks": arrayOf(isString), "dots": arrayOf(oneOf(boardDots)), "group": isString, "activity": isString, "note": isString,
 	})
 	pausedSpan = objectCheck([]string{"from"}, map[string]propCheck{"from": timeString, "to": timeString})

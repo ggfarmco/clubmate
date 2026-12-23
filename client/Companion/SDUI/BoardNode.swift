@@ -53,7 +53,7 @@ private struct BoardColumnScreen: View {
 
     private struct BoardSection: Identifiable {
         let id: String
-        let title: String?
+        let group: SDUIBoardGroup?
         let cards: [SDUIBoardCard]
     }
 
@@ -73,7 +73,7 @@ private struct BoardColumnScreen: View {
                             .accessibilityIdentifier("sdui.board.card.\(card.id)")
                         }
                     } header: {
-                        if let title = section.title { Text(title) }
+                        if let group = section.group { BoardGroupHeader(group: group) }
                     }
                 }
                 if column.more > 0 {
@@ -94,14 +94,13 @@ private struct BoardColumnScreen: View {
     }
 
     private func sections(_ column: SDUIBoardColumn) -> [BoardSection] {
-        guard !column.groups.isEmpty else { return [BoardSection(id: "all", title: nil, cards: column.cards)] }
+        guard !column.groups.isEmpty else { return [BoardSection(id: "all", group: nil, cards: column.cards)] }
         let known = Set(column.groups.map(\.id))
         let loose = column.cards.filter { $0.group.map(known.contains) != true }
         let grouped = column.groups.map { group in
-            let title = group.queued > 0 ? "\(group.title) \(group.count) · \(group.queued) queued" : "\(group.title) \(group.count)"
-            return BoardSection(id: group.id, title: title, cards: column.cards.filter { $0.group == group.id })
+            BoardSection(id: group.id, group: group, cards: column.cards.filter { $0.group == group.id })
         }
-        return (loose.isEmpty ? [] : [BoardSection(id: "loose", title: nil, cards: loose)]) + grouped
+        return (loose.isEmpty ? [] : [BoardSection(id: "loose", group: nil, cards: loose)]) + grouped
     }
 
     private func open(_ card: SDUIBoardCard) {
@@ -110,54 +109,100 @@ private struct BoardColumnScreen: View {
     }
 }
 
+private extension DynamicTypeSize {
+    func sideBySideOrStacked(_ spacing: CGFloat) -> AnyLayout {
+        isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: spacing))
+    }
+}
+
+private struct BoardGroupHeader: View {
+    let group: SDUIBoardGroup
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.sideBySideOrStacked(10)
+        layout {
+            Text(group.title)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(group.counts)
+                .monospacedDigit()
+                .fixedSize()
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct BoardCardRow: View {
     let card: SDUIBoardCard
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private var tone: Color? { Color.tone(card.tone == .neutral ? nil : card.tone.rawValue) }
+    private var large: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
+        let heading = typeSize.sideBySideOrStacked(6)
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: tone == nil ? "circle" : "exclamationmark.circle")
                 .font(.footnote)
                 .foregroundStyle(tone ?? Color.captionInk)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                heading {
                     Text(card.title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
-                        .lineLimit(2)
+                        .lineLimit(large ? nil : 2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     if let number = card.number {
                         Text("#" + String(number))
                             .font(.footnote)
                             .monospacedDigit()
                             .foregroundStyle(Color.captionInk)
+                            .fixedSize()
                     }
                 }
-                if let fallback = card.fallback {
-                    TimelineView(.everyMinute) { timeline in
-                        line(chip: fallback.chip(now: timeline.date))
+                Group {
+                    if let fallback = card.fallback {
+                        TimelineView(.everyMinute) { timeline in
+                            Text(fallback.chip(now: timeline.date))
+                                .fontWeight(.semibold)
+                                .monospacedDigit()
+                        }
                     }
-                } else {
-                    line(chip: nil)
+                    state.foregroundStyle(tone ?? Color.captionInk)
+                    if !card.marks.isEmpty {
+                        Text(card.marks.joined(separator: " · "))
+                    }
+                    if let note = card.note {
+                        Text(note).lineLimit(large ? nil : 2)
+                    }
                 }
-                if let note = card.note {
-                    Text(note)
-                        .font(.footnote)
-                        .foregroundStyle(Color.captionInk)
-                }
+                .font(.footnote)
+                .foregroundStyle(Color.captionInk)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(card.spoken())
     }
 
-    private func line(chip: String?) -> some View {
-        let state = Text(card.state).foregroundStyle(tone ?? Color.captionInk)
-        let marks = card.marks.isEmpty ? Text("") : Text(" · " + card.marks.joined(separator: " · "))
-        let lead = chip.map { Text($0).fontWeight(.semibold).monospacedDigit().foregroundStyle(Color.captionInk) }
-        return Text("\(lead ?? Text(""))\(chip == nil ? Text("") : Text(" · "))\(state)\(marks)")
-            .font(.footnote)
-            .foregroundStyle(Color.captionInk)
+    @ViewBuilder
+    private var state: some View {
+        if let parts = card.parts, !large {
+            ViewThatFits(in: .horizontal) {
+                Text(card.state).lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(parts.who).lineLimit(1).truncationMode(.middle)
+                    Text(parts.doing).lineLimit(1).minimumScaleFactor(0.9)
+                }
+            }
+        } else {
+            Text(card.state).lineLimit(large ? nil : 2)
+        }
     }
 }

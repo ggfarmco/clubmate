@@ -117,7 +117,7 @@ func (s RouteStep) row() Item {
 			row.Icon = "checkmark.shield"
 		}
 	case StepBlocked:
-		row.Icon, row.Tone, word = "xmark.circle", "danger", "blocked"
+		row.Icon, row.Tone, word = "xmark.circle", "danger", "stuck"
 	case StepUnvisited:
 		row.Icon, row.Faint, word = "circle.dashed", true, "Not visited"
 	default:

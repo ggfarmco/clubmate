@@ -252,12 +252,23 @@ private struct BoardGroupHeader: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text(group.queued > 0 ? "\(group.title) \(group.count) · \(group.queued) queued" : "\(group.title) \(group.count)")
-            .font(theme.uiSmallStrong)
-            .foregroundStyle(theme.muted)
-            .lineLimit(1)
-            .padding(.horizontal, theme.spacing.xl)
-            .padding(.top, theme.spacing.m)
+        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+            Text(group.title)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Text(group.counts)
+                .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .font(theme.uiSmallStrong)
+        .foregroundStyle(theme.muted)
+        .padding(.horizontal, theme.spacing.xl)
+        .padding(.top, theme.spacing.m)
+        .help(group.title)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -302,16 +313,7 @@ private struct BoardCardView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: theme.spacing.s) {
-                    HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-                        if !card.dots.isEmpty {
-                            BoardDots(dots: card.dots, k: k)
-                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 * k }
-                        }
-                        Text(card.state)
-                            .font(theme.uiSmall)
-                            .foregroundStyle(tone ?? theme.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    BoardStateLine(card: card, ink: tone ?? theme.muted, k: k)
                     if !card.marks.isEmpty {
                         Text(card.marks.joined(separator: " · "))
                             .font(theme.uiSmall)
@@ -323,6 +325,7 @@ private struct BoardCardView: View {
                         Text(note)
                             .font(theme.uiSmall)
                             .foregroundStyle(theme.muted)
+                            .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -338,7 +341,8 @@ private struct BoardCardView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help(card.title)
+        .help(card.help ?? card.title)
+        .accessibilityLabel(card.spoken())
         .testRow(card.id, label: card.title, selected: cursor, focused: cursor && focused)
     }
 
@@ -346,6 +350,58 @@ private struct BoardCardView: View {
         if cursor && focused { return theme.accent }
         if let tone { return theme.toneBorder(tone) }
         return theme.border
+    }
+}
+
+private struct BoardStateLine: View {
+    let card: SDUIBoardCard
+    let ink: Color
+    let k: CGFloat
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Group {
+            if let parts = card.parts {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+                        Text(card.state).lineLimit(1)
+                        Spacer(minLength: 0)
+                        mark
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+                            Text(parts.who).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 0)
+                            mark
+                        }
+                        Text(parts.doing).lineLimit(1).minimumScaleFactor(0.9)
+                    }
+                }
+            } else {
+                Text(card.state)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .font(theme.uiSmall)
+        .foregroundStyle(ink)
+    }
+
+    @ViewBuilder
+    private var mark: some View {
+        if !card.dots.isEmpty {
+            BoardDots(dots: card.dots, k: k)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 * k }
+                .fixedSize()
+        } else if let place = card.place {
+            Text(place)
+                .monospacedDigit()
+                .foregroundStyle(theme.muted)
+                .lineLimit(1)
+                .fixedSize()
+        }
     }
 }
 

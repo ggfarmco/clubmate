@@ -324,7 +324,7 @@ func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendVie
 			case c.State == stateAsksYou || c.State == stateWaitsForApproval:
 				step.State, notes[0] = sdui.StepWaits, a.voice("waiting for you", "waiting for %s")
 			case needsYou(c.State):
-				step.State, notes[0] = sdui.StepBlocked, "blocked"
+				step.State, notes[0] = sdui.StepBlocked, "stuck"
 			}
 		}
 		if skip := c.Marks.SkippedByHand; skip != nil && skip.Gate == stepID {

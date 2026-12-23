@@ -85,7 +85,7 @@ func (a *app) decide(ws string, b Board, c Card, infos func() []RuntimeInfo, ope
 			}
 			busy = true
 			if ag.address() == same {
-				d.Kind, d.Why = decideWait, fmt.Sprintf(waitsForAgent, ag.Name, cmp.Or(did.Title, did.ID))
+				d.Kind, d.Why = decideWait, waitsForAgentWords(ag.Name, cmp.Or(did.Title, did.ID), a.busyWith(ws, b, ag.address()))
 				return d
 			}
 		}

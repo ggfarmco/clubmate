@@ -102,7 +102,7 @@ enum FactoryFixture {
         case board:
             let cardRow = JSONValue.object(["id": .string(entry), "number": .number(12), "title": .string("Add a login"), "state": .string("Architect · waits for you"), "tone": .string("warning"), "activity": .string("factory:page/" + card)])
             let column = node("boardColumn", "needsYou", ["title": .string("Needs you"), "kind": .string("needsYou"), "count": .number(1), "cards": .array([cardRow])])
-            return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("Product board")]), views(board), node("board", "board", [:], [column])])
+            return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("Product board")]), views(board), node("board", "board", [:], [column] + (drawn("gallery-board")?["children"]?.arrayValue ?? []).filter { ["inProgress", "blocked"].contains($0["props"]?["kind"]?.stringValue) })])
         case card:
             return node("stack", nil, ["direction": .string("vertical")], [node("header", "header", ["title": .string("#12 Add a login")]), node("text", nil, ["text": .string("Card page")])] + ["gallery-timebar", "gallery-spend", "gallery-route-times"].compactMap(drawn))
         case journal:

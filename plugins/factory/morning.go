@@ -38,7 +38,7 @@ const (
 var (
 	errUserOnlyAway   = errors.New("only the user can say they are away")
 	errUserOnlyBroken = errors.New("only the user can act on a broken card")
-	errNotBroken      = errors.New("only a blocked card or a card past its round cap has these actions")
+	errNotBroken      = errors.New("only a stuck card has these actions (blocked, or past its round cap)")
 	errNoAnalystStep  = errors.New("the board has no analyst step")
 	errActUnknown     = fmt.Errorf("invalid_params: act must be %s, %s, %s or %s", actMoreRounds, actByHand, actToAnalyst, actWontDo)
 	errRoundsRange    = fmt.Errorf("invalid_params: rounds must be from 1 to %d", maxMoreRounds)
@@ -209,7 +209,7 @@ func (a *app) morningOf(ws string, span *Span) Morning {
 	for _, c := range cards {
 		switch {
 		case c.State == stateBlocked:
-			m.Broken = append(m.Broken, line(c, cmp.Or(c.Why, "Blocked"), c.Updated))
+			m.Broken = append(m.Broken, line(c, cmp.Or(c.Why, wordStuck), c.Updated))
 		case c.State == stateCapReached:
 			m.Broken = append(m.Broken, line(c, markCapReached, c.Updated))
 		case landedWhileAway(c, span):

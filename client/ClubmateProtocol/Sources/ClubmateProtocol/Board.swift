@@ -54,6 +54,8 @@ public struct SDUIBoardGroup: Sendable, Equatable, Identifiable {
         self.count = count
         self.queued = queued
     }
+
+    public var counts: String { queued > 0 ? "\(count) · \(queued) queued" : "\(count)" }
 }
 
 public struct SDUIBoardCard: Sendable, Equatable, Identifiable {
@@ -74,6 +76,10 @@ public struct SDUIBoardCard: Sendable, Equatable, Identifiable {
     public let number: Int?
     public let title: String
     public let state: String
+    public let who: String?
+    public let doing: String?
+    public let place: String?
+    public let help: String?
     public let tone: Tone
     public let fallback: SDUIBoardFallback?
     public let marks: [String]
@@ -82,11 +88,15 @@ public struct SDUIBoardCard: Sendable, Equatable, Identifiable {
     public let activity: String?
     public let note: String?
 
-    public init(id: String, number: Int? = nil, title: String, state: String, tone: Tone = .neutral, fallback: SDUIBoardFallback? = nil, marks: [String] = [], dots: [Dot] = [], group: String? = nil, activity: String? = nil, note: String? = nil) {
+    public init(id: String, number: Int? = nil, title: String, state: String, who: String? = nil, doing: String? = nil, place: String? = nil, help: String? = nil, tone: Tone = .neutral, fallback: SDUIBoardFallback? = nil, marks: [String] = [], dots: [Dot] = [], group: String? = nil, activity: String? = nil, note: String? = nil) {
         self.id = id
         self.number = number
         self.title = title
         self.state = state
+        self.who = who
+        self.doing = doing
+        self.place = place
+        self.help = help
         self.tone = tone
         self.fallback = fallback
         self.marks = marks
@@ -94,6 +104,16 @@ public struct SDUIBoardCard: Sendable, Equatable, Identifiable {
         self.group = group
         self.activity = activity
         self.note = note
+    }
+
+    public var parts: (who: String, doing: String)? {
+        guard let who, let doing else { return nil }
+        return (who, doing)
+    }
+
+    public func spoken(now: Date = .now) -> String {
+        let words = help.map { [$0] } ?? [title, state] + marks + [note].compactMap(\.self)
+        return ([fallback?.chip(now: now)].compactMap(\.self) + words).joined(separator: "\n")
     }
 }
 
@@ -167,18 +187,23 @@ extension SDUIBoardCard {
     init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let id = fields["id"]?.stringValue, !id.isEmpty,
               let title = fields["title"]?.stringValue else { return nil }
+        let filled = { (key: String) in fields[key]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
         self.init(
             id: id,
             number: fields["number"]?.numberValue.flatMap { Int(exactly: $0) },
             title: title,
             state: fields["state"]?.stringValue ?? "",
+            who: filled("who"),
+            doing: filled("doing"),
+            place: filled("place"),
+            help: filled("help"),
             tone: fields["tone"]?.stringValue.flatMap(Tone.init(rawValue:)) ?? .neutral,
             fallback: SDUIBoardFallback(fields["fallback"]),
             marks: fields["marks"]?.arrayValue?.compactMap(\.stringValue) ?? [],
             dots: fields["dots"]?.arrayValue?.compactMap { $0.stringValue.flatMap(Dot.init(rawValue:)) } ?? [],
             group: fields["group"]?.stringValue,
-            activity: fields["activity"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 },
-            note: fields["note"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+            activity: filled("activity"),
+            note: filled("note")
         )
     }
 }

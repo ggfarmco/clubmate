@@ -328,7 +328,7 @@ func isGate(s Step) bool {
 	return s.Gate != nil && (s.Gate.Decider != "" || s.Gate.Final)
 }
 
-func routeOrder(b Board) []string {
+func mainRoute(b Board) []string {
 	if len(b.Steps) == 0 {
 		return nil
 	}
@@ -346,8 +346,14 @@ func routeOrder(b Board) []string {
 		}
 		step = next
 	}
+	return out
+}
+
+func routeOrder(b Board) []string {
+	out := mainRoute(b)
+	main := len(out)
 	for _, s := range b.Steps {
-		if !seen[s.ID] {
+		if !slices.Contains(out[:main], s.ID) {
 			out = append(out, s.ID)
 		}
 	}

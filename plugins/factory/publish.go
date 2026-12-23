@@ -244,7 +244,7 @@ func (o outgoing) wireCard(c Card, log []spell) boardwire.Card {
 		Conditions: slices.Clone(c.Conditions), Step: c.Step, State: c.State, Column: c.Column, Draft: c.Draft, Priority: c.Priority,
 		Requester: o.address(c.Requester), BroughtBy: o.address(c.BroughtBy), Loops: maps.Clone(c.Loops),
 		Since: c.Since, Updated: c.Updated, Opened: c.Opened, BoardVersion: c.BoardVersion,
-		Ask: c.Ask, Why: c.Why, Waits: c.Waits, LimitBack: c.LimitBack,
+		Ask: c.Ask, Why: c.Why, Waits: waitsOutside(c.Waits), LimitBack: c.LimitBack,
 		Marks: boardwire.Marks{DecidedForOwner: c.Marks.DecidedForYou},
 	}
 	if s := c.Marks.SkippedByHand; s != nil {

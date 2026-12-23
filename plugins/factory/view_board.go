@@ -325,7 +325,7 @@ func (a *app) boardNode(ws string, b Board, cards []Card) sdui.Node {
 				return cmp.Or(a.needSince(ws, x).Compare(a.needSince(ws, y)), cmp.Compare(x.Number, y.Number))
 			})
 		}
-		bc := sdui.BoardColumn{ID: col.ID, Title: col.Title, Kind: columnNodeKind(col.Kind), Count: len(in)}
+		bc := sdui.BoardColumn{ID: col.ID, Title: columnTitle(col), Kind: columnNodeKind(col.Kind), Count: len(in)}
 		switch col.Kind {
 		case columnMerge, columnDone:
 			bc.Rail = true
@@ -357,11 +357,12 @@ func (a *app) needSince(ws string, c Card) time.Time {
 
 func stepGroups(b Board, column string, cards []Card) []sdui.BoardGroup {
 	var groups []sdui.BoardGroup
+	names := groupNames(b, column)
 	for _, s := range b.Steps {
 		if s.Column != column {
 			continue
 		}
-		g := sdui.BoardGroup{ID: s.ID, Title: roleTitle(b, s)}
+		g := sdui.BoardGroup{ID: s.ID, Title: names[s.ID]}
 		for _, c := range cards {
 			if c.Step != s.ID {
 				continue
@@ -385,17 +386,22 @@ func roleTitle(b Board, s Step) string {
 }
 
 func (a *app) boardCard(ws string, b Board, c Card, grouped bool) sdui.BoardCard {
-	text, tone := a.stateLine(ws, b, c)
+	words := a.stateWords(ws, b, c)
+	marks, where, source := a.cardMarks(c), cardWhere(c), a.cardSource(ws, c)
 	bc := sdui.BoardCard{
 		ID:       c.ID,
 		Number:   c.Number,
 		Title:    c.Title,
-		State:    text,
-		Tone:     tone,
-		Marks:    a.cardMarks(c),
-		Dots:     routeDots(b, c),
+		State:    words.tile(),
+		Tone:     words.Tone,
+		Who:      words.Who,
+		Doing:    words.Doing,
 		Activity: pageActivity(a.cardTarget(ws, c.ID)),
-		Note:     a.cardNote(ws, c),
+		Help:     tileHelp(c.Title, words.line(), stepLine(b, c), strings.Join(marks, keySeparator), where, source),
+	}
+	bc.Marks, bc.Note = tileExtra(words.Reason, marks, where, source)
+	if words.Who != "" {
+		bc.Dots, bc.Place = tilePlace(b, c)
 	}
 	if needsYou(c.State) {
 		bc.Fallback = a.fallbackOf(ws, c)
@@ -406,39 +412,58 @@ func (a *app) boardCard(ws string, b Board, c Card, grouped bool) sdui.BoardCard
 	return bc
 }
 
+type stateWords struct{ Who, Doing, Reason, Short, Plain, Tone string }
+
+func (w stateWords) line() string {
+	if w.Who != "" {
+		return w.Who + keySeparator + w.Doing
+	}
+	return cmp.Or(w.Doing, w.Reason, w.Plain)
+}
+
+func (w stateWords) tile() string { return cmp.Or(w.Short, w.line()) }
+
 func (a *app) stateLine(ws string, b Board, c Card) (string, string) {
+	words := a.stateWords(ws, b, c)
+	return words.line(), words.Tone
+}
+
+func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 	s, _ := stepOf(b, c.Step)
 	role := roleTitle(b, s)
+	stuck := func(why, tone string) stateWords {
+		return stateWords{Reason: stuckWords(why), Short: stuckWords(tileReason(why)), Tone: tone}
+	}
 	switch c.State {
 	case stateQueued:
 		if c.Waits != "" {
-			return role + " · queued · " + c.Waits, ""
+			return stateWords{Reason: queueWords(c.Waits)}
 		}
-		return role + " · queued", ""
+		return stateWords{Who: role, Doing: "queued"}
 	case stateWorking:
-		return role + " · working", ""
+		return stateWords{Who: role, Doing: "working"}
 	case stateAsksYou:
 		if _, closing := a.closingOf(ws, c.ID); closing {
-			return role + " · suggests closing", a.alert(toneWarning)
+			return stateWords{Who: role, Doing: "suggests closing", Tone: a.alert(toneWarning)}
 		}
-		return role + a.voice(" · asks you", " · asks %s"), a.alert(toneWarning)
+		return stateWords{Who: role, Doing: a.voice("asks you", "asks %s"), Tone: a.alert(toneWarning)}
 	case stateWaitsForApproval:
-		return role + " · " + a.approvalWords(c), a.alert(toneWarning)
+		return stateWords{Who: role, Doing: a.approvalWords(c), Tone: a.alert(toneWarning)}
 	case stateWaitsForLimit:
 		if c.LimitBack != nil {
-			return role + " · waits for the limit · back " + c.LimitBack.In(time.Local).Format(clockLayout), ""
+			return stateWords{Who: role, Doing: "waits for the limit · back " + c.LimitBack.In(time.Local).Format(clockLayout)}
 		}
-		return role + " · waits for the limit", ""
+		return stateWords{Who: role, Doing: "waits for the limit"}
 	case stateBlocked:
-		return "Blocked · " + cmp.Or(c.Why, "no reason given"), "danger"
+		return stuck(cmp.Or(c.Why, "no reason given"), toneDanger)
 	case stateCapReached:
-		return cmp.Or(c.Why, role+" went past its round cap"), a.alert(toneDanger)
+		return stuck(cmp.Or(c.Why, role+" went past its round cap"), a.alert(toneDanger))
 	case stateDone:
-		return "Done", ""
+		return stateWords{Plain: "Done"}
 	case stateWontDo:
-		return cmp.Or(endStates[endedWhy(c)], "Won't do"), ""
+		return stateWords{Plain: cmp.Or(endStates[endedWhy(c)], "Won't do")}
 	}
-	return role + " · " + c.State, ""
+	return stateWords{Who: role, Doing: c.State}
 }
 
 func (a *app) approvalWords(c Card) string {
@@ -474,31 +499,18 @@ func (a *app) cardMarks(c Card) []string {
 	return marks
 }
 
-func routeDots(b Board, c Card) []string {
-	order := routeOrder(b)
-	here := slices.Index(order, c.Step)
-	dots := make([]string, 0, len(order))
-	for i, step := range order {
-		switch {
-		case c.State == stateDone || (here >= 0 && i < here):
-			if c.Marks.SkippedByHand != nil && c.Marks.SkippedByHand.Gate == step {
-				dots = append(dots, "skipped")
-			} else {
-				dots = append(dots, "done")
-			}
-		case i == here:
-			dots = append(dots, "here")
-		default:
-			dots = append(dots, "ahead")
-		}
+func routeDots(b Board, c Card) []string { return dotsOf(routeOrder(b), c) }
+
+func (a *app) cardNote(ws string, c Card) string { return cmp.Or(cardWhere(c), a.cardSource(ws, c)) }
+
+func cardWhere(c Card) string {
+	if c.Where == "" || c.Where == whereLocal {
+		return ""
 	}
-	return dots
+	return "runs on " + c.Where
 }
 
-func (a *app) cardNote(ws string, c Card) string {
-	if c.Where != "" && c.Where != whereLocal {
-		return "runs on " + c.Where
-	}
+func (a *app) cardSource(ws string, c Card) string {
 	if c.BroughtBy == "" || a.isOwner(c.BroughtBy) {
 		return ""
 	}

@@ -377,7 +377,7 @@ func (a *app) cardNow(c Card, previous bool) sdui.GridNow {
 		}
 		return now
 	case stateBlocked:
-		return sdui.GridNow{Text: number + " blocked", Detail: cmp.Or(c.Why, "no reason given"), Icon: iconAlert, Tone: toneDanger}
+		return sdui.GridNow{Text: number + " stuck", Detail: cmp.Or(c.Why, "no reason given"), Icon: iconAlert, Tone: toneDanger}
 	case stateCapReached:
 		return sdui.GridNow{Text: number + " used all its rounds", Detail: c.Why, Icon: iconAlert, Tone: a.alert(toneDanger)}
 	}
