@@ -54,11 +54,12 @@ CREATE TABLE IF NOT EXISTS cursors(
 type Event = contract.Event
 
 type Bus struct {
-	db         *sql.DB
-	wg         sync.WaitGroup
-	retainAge  time.Duration
-	retainRows int
-	stopPrune  context.CancelFunc
+	db          *sql.DB
+	wg          sync.WaitGroup
+	retainAge   time.Duration
+	retainRows  int
+	stateTopics []string
+	stopPrune   context.CancelFunc
 
 	mu     sync.Mutex
 	last   int64

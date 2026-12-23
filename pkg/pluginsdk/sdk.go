@@ -151,16 +151,17 @@ func RunConn(ctx context.Context, rwc io.ReadWriteCloser, p Plugin) error {
 }
 
 type runtime struct {
-	plugin   Plugin
-	pluginID atomic.Value
-	stop     chan struct{}
-	stopOnce sync.Once
-	initErr  chan error
-	inited   atomic.Bool
-	mu       sync.Mutex
-	queue    []func()
-	wake     chan struct{}
-	screens  screens
+	plugin     Plugin
+	pluginID   atomic.Value
+	stop       chan struct{}
+	stopOnce   sync.Once
+	initErr    chan error
+	inited     atomic.Bool
+	mu         sync.Mutex
+	queue      []func()
+	wake       chan struct{}
+	screens    screens
+	activities activityCache
 }
 
 type initializeParams struct {
@@ -183,7 +184,7 @@ type busClosedParams struct {
 }
 
 func (rt *runtime) Handle(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc2.Request) {
-	h := &Host{conn: conn, pluginID: rt.currentID, screens: &rt.screens}
+	h := &Host{conn: conn, pluginID: rt.currentID, screens: &rt.screens, activityCache: &rt.activities}
 	if req.Notif {
 		rt.enqueue(func() { rt.notify(ctx, h, req) })
 		return

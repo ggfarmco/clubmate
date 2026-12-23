@@ -39,6 +39,10 @@ type Host struct {
 	rendered   map[slotRef]renderedTree
 	renderTick uint64
 
+	*activityCache
+}
+
+type activityCache struct {
 	activitiesMu   sync.Mutex
 	activitiesSent map[string][]byte
 }

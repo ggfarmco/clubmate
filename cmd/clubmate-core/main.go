@@ -29,6 +29,7 @@ import (
 	"clubmate/internal/session"
 	"clubmate/internal/shellenv"
 	"clubmate/internal/workspace"
+	"clubmate/pkg/contract"
 )
 
 const (
@@ -112,7 +113,7 @@ func run(logger *slog.Logger) error {
 	}
 	defer store.Close()
 
-	eventBus, err := bus.Open(dirs.BusDB())
+	eventBus, err := bus.Open(dirs.BusDB(), bus.WithStateTopics(contract.TopicActivities))
 	if err != nil {
 		return fmt.Errorf("open bus: %w", err)
 	}
