@@ -20,7 +20,8 @@ module Triggers "commands that run when an event happens" in plugins {
     heard: Heard
   }
 
-  record Trigger "when an event like this happens in the workspace, run this command" {
+  [inherited("lost at a handoff today: the triggers of the old session are deleted")]
+  record Trigger "when an event like this happens in the workspace, run this command" [except left_behind] {
     id: TriggerId [key]
     workspace: WorkspaceId
     name: Text

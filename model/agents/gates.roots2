@@ -60,7 +60,8 @@ module Gates "reviews that must pass before a turn is done or a change lands" in
       else if paused then on_pause else if reviews then reviewing else active
   }
 
-  record Hold "a turn that is over for its agent and not yet for anybody else" {
+  [inherited("the turn ends with its session; Agents keeps for the next one where the unreviewed work began")]
+  record Hold "a turn that is over for its agent and not yet for anybody else" [except left_behind] {
     session: SessionId [key]; state: HoldState; gate: GateId?; key: HeldKey?; run: GraphRunId? "the review"
     round: Count [default 1]; extra: Count [default 0] "rounds that the user added"
     retried: Flag [default no] "the review of this round ended once without a verdict"
@@ -70,7 +71,8 @@ module Gates "reviews that must pass before a turn is done or a change lands" in
     rechoose: Flag [default no] "its gate changed: another may hold it now, or none"
   }
 
-  record Logged { gate: GateId [key]; number: Count [key]; entry: Entry; at: Time }
+  [inherited("history: it names the session that was reviewed")]
+  record Logged { gate: GateId [key]; number: Count [key]; entry: Entry; at: Time } [except left_behind]
 
   port Worktree "git and the files of a session's worktree" [unbounded, once] {
     main_of(path: FolderPath): main(checkout: FolderPath) | not_git
@@ -80,7 +82,8 @@ module Gates "reviews that must pass before a turn is done or a change lands" in
     fit(repo: FolderPath, into: BranchName, base: BranchName?,
       rules: list of LandRule): fits(gate: GateId) | no_gate
     [inherited("of the gates of its repo: one whose globs fit, before one without globs, then the older")]
-    [inherited("what changed since the last approved turn; `unreadable` only before the first key is known")]
+    [inherited("what changed since the last approved turn, also one of the session that this one goes on for;"
+        "`unreadable` only before the first key is known")]
     choose(session: SessionId, rules: list of TurnRule): chosen(gate: GateId,
       key: HeldKey) | approved_before | nothing_new | no_gate | unreadable
     key_of(session: SessionId, gate: GateId?): now_at(key: HeldKey) | unreadable

@@ -18,7 +18,8 @@ module AskDocs "documents an agent shows: pages, also with questions and their e
   value DocMode: popup | card
   value Gated { queued: Flag; unseen: Flag "it opens when the user selects the session" }
 
-  record Doc "an HTML page with questions; one waits for each session" {
+  [inherited("Endings takes a doc that waits along")]
+  record Doc "an HTML page with questions; one waits for each session" [except left_behind] {
     id: AskId [key]; session: SessionId; path: FilePath; title: Text; state: DocState; at: Time
     questions: list of Question; comments: list of Text; note: Text? "for the whole doc"
     reason: Text? "why the user did not take it"
@@ -32,6 +33,7 @@ module AskDocs "documents an agent shows: pages, also with questions and their e
     done: Flag = words != none or count(options) > 0
   }
 
+  [except left_behind, inherited("it stays with the session that wrote it")]
   record KeptDoc "it opens when the user selects the session of the agent that wrote it" {
     session: SessionId [key]; path: FilePath [key]; title: Text?; at: Time
   }

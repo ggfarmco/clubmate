@@ -55,7 +55,7 @@ happen, but for what they name.
 ## Check it
 
 ```
-R=../../roots/target/release/roots-next     # the roots repository beside this one, at S200 or later
+R=../../roots/target/release/roots-next     # the roots repository beside this one, at S202 or later
 $R check model                              # no error is expected; a warning names what a `[partial]` hides
 $R scenarios model                          # the examples of a module, run on the model; `check` runs them too
 $R scenarios model --json > plugins/backlog/testdata/scenarios.json
@@ -67,6 +67,12 @@ python3 model/commands.py                   # every command of every plugin.json
 
 A path of `code at` or `docs at` that does not exist, and a section that a document does not have, are errors.
 
+A handoff gives a session a new id: `agents.successor { old: SessionId [goes on as next]; … }`. So a module that keeps a
+`SessionId` in a record and hears an event of Agents about it is an error (`left_behind`) until it says what becomes of
+the record: a rule on `agents.successor` or a command such as `handed_off(from: SessionId [goes on as to], to: SessionId)`
+that changes it, or `[except left_behind, inherited("…")]` on the record with what happens to it. `grep -rn "lost at a handoff" model`
+lists what a handoff loses.
+
 ## Scenarios
 
 [plugins/backlog_scenarios.roots2](plugins/backlog_scenarios.roots2) shows the rules of Backlog on examples: `given`
@@ -75,6 +81,9 @@ a start, `when` somebody asks, `then` what must be true. They run twice. `roots-
 from an agent's shell, and compares each answer, each event and each request to Agents and Factory with what the model
 predicts. It reads `plugins/backlog/testdata/scenarios.json`, so it needs no `roots-next`; write that file again after a
 change of the scenarios or of the module. When the two differ, one of them is wrong: decide which, then change it.
+
+[agents/handoff_scenarios.roots2](agents/handoff_scenarios.roots2) shows what the next session has after a handoff. These
+run on the model only; `TestTheNextSessionInheritsEachFieldThatNoRuleExcludes` holds the code to the same rule.
 
 They are examples, not a proof. A rule with no scenario is not compared, and two requests at once cannot be shown.
 A list of cards that comes from Factory changes one task at most: the plugin does not promise the order of the events of

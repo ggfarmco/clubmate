@@ -894,7 +894,7 @@ func asideItem(item sdui.TreeItem, rec record) sdui.TreeItem {
 	if state == asideAsks {
 		item.Tone, item.DetailTone = statusTones[statusWaiting], statusTones[statusWaiting]
 	}
-	item.Menu = slices.DeleteFunc(item.Menu, func(m sdui.MenuEntry) bool { return m.Action == actHandoff || m.Action == actArchive })
+	item.Menu = slices.DeleteFunc(item.Menu, func(m sdui.MenuEntry) bool { return m.Action == actArchive })
 	return item
 }
 
@@ -1010,7 +1010,7 @@ func sessionItem(row sessionRow, descendants int, now time.Time) sdui.TreeItem {
 		confirm = fmt.Sprintf(deleteTree, descendants)
 	}
 	var menu []sdui.MenuEntry
-	if !turnActive(rec) && rec.HandoffTo == "" && !gone(rec) {
+	if handoffRefused(rec) == nil {
 		menu = append(menu, sdui.MenuEntry{Action: actHandoff, Label: "Hand Off to New Session"})
 	}
 	for _, n := range notifyMenu {

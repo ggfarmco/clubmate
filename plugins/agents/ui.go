@@ -1153,11 +1153,12 @@ func (a *app) setCollapsed(ctx context.Context, workspaceID string, keys map[str
 	return a.saved().Set(collapsedKey+workspaceID, collapsed)
 }
 
-func (a *app) recoveryLocked(rec record) (needsAuth, cannotResume bool) {
+func (a *app) recoveryLocked(rec record) (needsAuth, onlyHandoff bool) {
 	_, needsAuth = a.auth[rec.ID]
 	needsAuth = needsAuth || rec.SignIn != ""
 	resumable, known := a.resumable[rec.Agent]
-	return needsAuth, rec.AgentSessionID != "" && (a.noResume[rec.ID] || known && !resumable)
+	cannotResume := rec.AgentSessionID != "" && (a.noResume[rec.ID] || known && !resumable)
+	return needsAuth, cannotResume && handoffRefused(rec) == nil
 }
 
 func (a *app) setNoResume(sid string, on bool) {

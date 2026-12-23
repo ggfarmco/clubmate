@@ -26,7 +26,8 @@ module Cron "commands that run at a time or again and again" in plugins {
     one_shot: Count = (if at != none then 1 else 0) + (if in != none then 1 else 0)
   }
 
-  record Job "run this command on this schedule, in one workspace" {
+  [inherited("lost at a handoff today: the jobs of the old session are deleted")]
+  record Job "run this command on this schedule, in one workspace" [except left_behind] {
     id: CronJobId [key]
     workspace: WorkspaceId
     name: Text

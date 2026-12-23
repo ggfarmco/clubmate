@@ -111,10 +111,7 @@ func (s *session) handoffState() (record, int, int) {
 }
 
 func (a *app) handoffBlocked(rec record, queued int, landing bool) bool {
-	switch {
-	case rec.closed(), turnActive(rec), rec.HandoffTo != "", rec.Night != "", rec.isAside(), rec.discusses(), rec.GateFor != nil, rec.restricted(),
-		rec.Held != nil, len(rec.Calls) > 0, len(rec.AskDocs) > 0, rec.LimitWait != nil, queued > 0, len(rec.LandReviews) > 0, rec.OpenCount > 0,
-		rec.ComposerDraft != nil && strings.TrimSpace(rec.ComposerDraft.Text) != "", len(a.asides(rec.ID)) > 0:
+	if rec.closed() || handoffRefused(rec) != nil || handoffLoses(rec, queued) || len(a.asides(rec.ID)) > 0 || a.inLandQueue(rec.ID) {
 		return true
 	}
 	if _, err := os.Stat(rec.Worktree); err != nil {

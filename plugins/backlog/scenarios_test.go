@@ -20,8 +20,9 @@ import (
 )
 
 type scenario struct {
-	Name  string         `json:"name"`
-	Steps []scenarioStep `json:"steps"`
+	Module string         `json:"module"`
+	Name   string         `json:"name"`
+	Steps  []scenarioStep `json:"steps"`
 }
 
 type scenarioStep struct {
@@ -124,6 +125,7 @@ func TestModelScenarios(t *testing.T) {
 	require.NoError(t, err)
 	var all []scenario
 	require.NoError(t, json.Unmarshal(raw, &all))
+	all = slices.DeleteFunc(all, func(sc scenario) bool { return sc.Module != "Backlog" })
 	require.NotEmpty(t, all)
 
 	agents, factory := testutil.EchoPluginDirAs(t, talkManifest), testutil.EchoPluginDirAs(t, scenarioFactory)

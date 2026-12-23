@@ -26,7 +26,8 @@ module MacNotices "what the Mac tells a user who looks elsewhere: banners, the D
     policy: Policy
   }
 
-  record Note "a line of the history, over all workspaces" {
+  [inherited("history: it names the session that told it")]
+  record Note "a line of the history, over all workspaces" [except left_behind] {
     id: NoteId [key]
     workspace: WorkspaceId
     session: AnySessionId?
@@ -42,7 +43,8 @@ module MacNotices "what the Mac tells a user who looks elsewhere: banners, the D
   }
 
   [partial("it goes too when no window holds its workspace any more")]
-  record Waiting "a request of an agent, pinned until it is answered" {
+  [inherited("a request ends with the process that asks it")]
+  record Waiting "a request of an agent, pinned until it is answered" [except left_behind] {
     id: RequestKey [key]
     alias: AnySessionId? = unstated "the same session, as a notice names it"
     workspace: WorkspaceId

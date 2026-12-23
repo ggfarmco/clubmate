@@ -17,7 +17,8 @@ module Asides "a side question about a session, answered apart from it" in plugi
   value SendTo: answer | draft | note | comment | reply | doc_note
   value Opened { session: SessionId; reopened: Flag }
 
-  record Aside "a fork of the parent's agent in plan mode; no agent sees it" {
+  [inherited("on purpose: a handoff deletes the asides")]
+  record Aside "a fork of the parent's agent in plan mode; no agent sees it" [except left_behind] {
     session: SessionId [key]
     parent: SessionId
     anchor: Anchor
@@ -27,7 +28,8 @@ module Asides "a side question about a session, answered apart from it" in plugi
     at: Time
   }
 
-  record Draft "text that waits in a session's composer; the user sends it" {
+  [inherited("it stays with the old session, which can still be read")]
+  record Draft "text that waits in a session's composer; the user sends it" [except left_behind] {
     session: SessionId [key]
     text: Text? "none once the user sent a message"
     rev: Count [default 1] "it only grows, so a client knows a newer draft"

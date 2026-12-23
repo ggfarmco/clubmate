@@ -25,7 +25,8 @@ module GraphRuns "one run of a graph: what fires next, and where it waits for yo
       and r.number > number)
     input: Text? "the task"
     folder: FolderPath "where the graph was found; the steps of an agent's run go to that agent's worktree"
-    starter: SessionId? "the agent session that started it"
+    [inherited("lost at a handoff: the run stops, since its triggers belong to the session that started it")]
+    starter: SessionId? "the agent session that started it" [except left_behind]
     state: RunState
     ending: Ending?
     turns: Count [default 0] "ended turns, but for those the user started by writing to a session"
@@ -188,7 +189,8 @@ module GraphRuns "one run of a graph: what fires next, and where it waits for yo
   }
 
   [inherited("the first turn of the new session counts as an answer; the run's triggers follow to it")]
-  command handed_off(from: SessionId, to: SessionId) "Endings: a session goes on in a new one" {
+  command handed_off(from: SessionId [goes on as to], to: SessionId)
+      "Endings: a session goes on in a new one" {
     for each s in Seat where session = from {
       let run = Run of s.run
       let prompted = any(m in Move: m.run = s.run and m.node = s.node and m.state = open)

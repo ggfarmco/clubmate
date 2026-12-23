@@ -36,7 +36,9 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
     target: FolderPath "the worktree that has `into` checked out"; last_place: Count [default 0]
   }
 
-  record Entry "a change that waits for its turn" {
+  [inherited("lost at a handoff by hand: the change leaves the line, and nobody tells the next session; the"
+      "automatic one waits")]
+  record Entry "a change that waits for its turn" [except left_behind] {
     id: LandEntryId [key]; queue: LandQueueId
     place: Count "only the order counts; `nth` is what the user sees"
     nth: Count = count(o in Entry: o.queue = queue and o.place <= place)
@@ -46,7 +48,9 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
     told_at: CommitId? "the tip of `into` when it was last told that it is first"
   }
 
-  record Review {
+  [inherited("it ends with the old session; the next landing starts one, and an approval of the same tree"
+      "holds")]
+  record Review [except left_behind] {
     id: LandReviewId [key]; queue: LandQueueId; change: Change "as last reviewed"
     gate: GateId; run: GraphRunId?; waits: Flag [default no] "for a verdict"
     rounds: Count [default 0] "verdicts with changes"

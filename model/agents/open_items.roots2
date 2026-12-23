@@ -40,7 +40,8 @@ module OpenItems "what an agent leaves for the user: open items and offers" in p
   value Offered { offer: OfferNumber }
   value Move { tool: Text?; note: Text? "why it is not possible any more" }
 
-  record Item {
+  [inherited("on purpose: the items stay on the card of the old session")]
+  record Item [except left_behind] {
     session: SessionId [key]
     number: ItemNumber [key, issued]
     workspace: WorkspaceId
@@ -65,7 +66,8 @@ module OpenItems "what an agent leaves for the user: open items and offers" in p
     first_open: Flag = number = first(o in Item: o.session = session and o.state = on_card).number
   }
 
-  record Offer "a card for what an agent may not do itself: move the user's Mac" {
+  [inherited("it ends with the old session")]
+  record Offer "a card for what an agent may not do itself: move the user's Mac" [except left_behind] {
     session: SessionId [key]
     number: OfferNumber [key, issued]
     state: OfferState

@@ -2,9 +2,9 @@
 [partial("the memory patches of nights up to 2 Dec 2026, which `self_undo` still takes back")]
 [partial("a short sha stands for a change too; the files as a hand edited them are kept before each night")]
 module SelfChanges "what an agent changed in its own rules, and how the user takes it back" in plugins {
-  code at "plugins/agents/self.go", "plugins/agents/self_apply.go", "plugins/agents/self_undo.go",
+  code at "plugins/agents/self.go", "plugins/agents/self_apply.go", "plugins/agents/internal/selfrepo",
     "plugins/agents/reminders.go"
-  tests at "plugins/agents/self_test.go", "plugins/agents/self_undo_test.go"
+  tests at "plugins/agents/self_flow_test.go", "plugins/agents/internal/selfrepo"
   docs at "docs/agents.md" section "Self-improvement"
 
   value Kind: edit | revert | memory

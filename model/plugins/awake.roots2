@@ -27,7 +27,8 @@ module Awake "keeps the Mac from sleeping: the user's one choice, and the holds 
     lid: Flag [default no]
   }
 
-  record Hold "what an agent asked for; Turn Off never ends it" {
+  [inherited("lost at a handoff today: the hold ends with the old session")]
+  record Hold "what an agent asked for; Turn Off never ends it" [except left_behind] {
     id: AwakeHoldId [key]
     reason: Text
     until: Time

@@ -11,7 +11,8 @@ module Requests "what an agent asks while it works: a permission, or a question 
   value RequestRef { session: SessionId; request: RequestId }
   value Waiting { request: RequestId?; kind: RequestKind?; text: Text?; options: list of Text }
 
-  record Request "a permission or a question the agent waits on" {
+  [inherited("a request ends with the process that asks it")]
+  record Request "a permission or a question the agent waits on" [except left_behind] {
     id: RequestRef [key]
     session: SessionId = id.session
     state: RequestState

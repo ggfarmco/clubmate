@@ -86,7 +86,8 @@ module Turns "a prompt, the turn it starts and what follows when it ends" in plu
 
   command go_on(session: SessionId) "Agents: the user resumes a failed session" { do again(session) }
 
-  command handed_off(from: SessionId, to: SessionId) "Agents: the new one hears what was for the old one" {
+  command handed_off(from: SessionId [goes on as to], to: SessionId)
+      "Agents: the new one hears what was for the old one" {
     do wake(to) if a Wake of from exists
     remove Wake of from if a Wake of from exists
   }

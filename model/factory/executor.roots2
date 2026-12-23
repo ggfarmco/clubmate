@@ -14,7 +14,8 @@ module Executor
   }
   value Question { request: RequestId? "none: the agent asked at the end of its turn"; words: Text }
 
-  record Run "the agent session of one run; kept over a restart" {
+  [inherited("lost at a handoff today: the next session has no card")]
+  record Run "the agent session of one run; kept over a restart" [except left_behind] {
     id: RunId [key]
     workspace: WorkspaceId
     session: SessionId?

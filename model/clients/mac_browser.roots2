@@ -39,13 +39,15 @@ module MacBrowser "the browser window an agent drives and the user can take over
     direction: Direction?
   }
 
-  record Tab "opens at its first call, off the screen" {
+  [inherited("the tab closes with the old session; the next one opens its own")]
+  record Tab "opens at its first call, off the screen" [except left_behind] {
     id: TabKey [key]
     workspace: WorkspaceId "its cookies and sign-ins are those of all agents of this workspace"
     url: Text? "where the last call left it"
   }
 
-  record Handoff "an agent waits for the user on a page" {
+  [inherited("the call that waits ends with the old session")]
+  record Handoff "an agent waits for the user on a page" [except left_behind] {
     id: HandoffId [key]
     tab: TabKey
     session: SessionId? = tab.owner

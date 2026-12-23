@@ -294,6 +294,16 @@ func (s *session) settings() (string, map[string]string) {
 	return s.rec.Mode, values
 }
 
+func (s *session) picked() (string, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	if len(s.configs) == 0 {
+		return s.rec.StartModel, s.rec.StartEffort
+	}
+	return configCurrent(s.configs, acp.CategoryModel), configCurrent(s.configs, acp.CategoryThoughtLevel)
+}
+
 func (s *session) askedInTurn() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

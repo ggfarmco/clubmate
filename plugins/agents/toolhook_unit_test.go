@@ -170,7 +170,7 @@ func TestToldOnlyWhenTheMessageIsDelivered(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(dir, toolHookTold, "toolu_1"))
 }
 
-func TestAutoHandoffWaitsWhileACallIsHeld(t *testing.T) {
+func TestAutoHandoffWaitsForAHeldCallAndForTheLandingQueue(t *testing.T) {
 	t.Parallel()
 	rec := record{ID: "agt_1", Worktree: t.TempDir()}
 	a := &app{}
@@ -178,6 +178,10 @@ func TestAutoHandoffWaitsWhileACallIsHeld(t *testing.T) {
 
 	rec.Calls = []*callHold{{Hold: &heldTurn{Gate: "gt_1"}}}
 
+	assert.True(t, a.handoffBlocked(rec, 0, false))
+
+	rec.Calls = nil
+	a.queues.byID = map[string]*landQueue{"q": {Entries: []queueEntry{{Session: rec.ID, State: queueReady}}}}
 	assert.True(t, a.handoffBlocked(rec, 0, false))
 }
 

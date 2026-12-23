@@ -3,10 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -17,11 +14,6 @@ const (
 	handoffPieceLimit = 2000
 	handoffHead       = "[Clubmate handoff] You continue agent session %q (%s) in %s; it is closed now. Read its full transcript with agents_transcript session=%s when this summary is not enough."
 	handoffDefault    = "Pick up where it left off."
-)
-
-var (
-	errHandoffRunning = errors.New("stop the session's running turn before handing it off")
-	errHandedOff      = errors.New("the session was already handed off")
 )
 
 type handoffArgs struct {
@@ -35,38 +27,23 @@ type handoffResult struct {
 }
 
 func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from string) (*session, error) {
-	if s.snapshot().Night != "" {
-		return nil, errNightHandoff
+	if err := handoffRefused(s.snapshot()); err != nil {
+		return nil, err
 	}
-	if s.snapshot().isAside() {
-		return nil, errAsideHandoff
-	}
-	if rec := s.snapshot(); gone(rec) {
-		return nil, errors.New(goneText(rec))
-	}
-	if s.snapshot().discusses() {
-		return nil, errDiscussHandoff
-	}
-	finish, _ := a.sessionDefaults(ctx, cmp.Or(s.snapshot().ParentSession, s.snapshot().StartedBy))
+	model, effort := s.picked()
 	a.spawnMu.Lock()
 	defer a.spawnMu.Unlock()
 	a.landMu.Lock()
 	defer a.landMu.Unlock()
 	old := s.snapshot()
-	switch {
-	case turnActive(old):
-		return nil, errHandoffRunning
-	case old.HandoffTo != "":
-		return nil, errHandedOff
+	if err := handoffRefused(old); err != nil {
+		return nil, err
 	}
 	if err := a.canSpawnLocked(old.ParentSession); err != nil {
 		return nil, err
 	}
 	if a.leavingLocked(old.Worktree) {
 		return nil, errFolderLeaving
-	}
-	if old.Task != nil {
-		finish = old.Finish
 	}
 	first := promptArgs{Text: args.brief, From: from}
 	if first.Text == "" {
@@ -82,44 +59,8 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	}
 	a.connectMu.Lock()
 	defer a.connectMu.Unlock()
-	next, err := a.launch(record{
-		Workspace: old.Workspace,
-		Worktree:  old.Worktree,
-		Agent:     old.Agent,
-		lineage: lineage{
-			ParentSession: old.ParentSession,
-			Root:          cmp.Or(old.Root, old.ID),
-			Advisor:       old.Advisor,
-			Fork:          old.Fork,
-			HandoffFrom:   old.ID,
-			Chain:         chain,
-		},
-		Run:       old.Run,
-		CronJob:   old.CronJob,
-		Trigger:   old.Trigger,
-		Notify:    old.Notify,
-		Title:     old.Title,
-		TitleSet:  old.TitleSet,
-		TitleAsks: old.TitleAsks,
-		Finish:    finish,
-		Handoff:   old.Handoff,
-		AFK:       old.AFK,
-		AFKBy:     old.AFKBy,
-		RepoPath:  old.RepoPath,
-		Task:      old.Task,
-
-		Exp:        old.Exp,
-		Prompts:    old.Prompts,
-		PromptArms: old.PromptArms,
-
-		AfkConnected: old.AfkConnected,
-		StartedBy:    old.StartedBy,
-
-		ConnectRequests: s.snapshot().ConnectRequests,
-		HubSeen:         maps.Clone(old.HubSeen),
-		HubPrior:        hubPriorOf(old),
-		HubMissed:       slices.Clone(old.HubMissed),
-	}, first, nil)
+	old.ConnectRequests = s.snapshot().ConnectRequests
+	next, err := a.launch(heirOf(old, chain, model, effort), first, nil)
 	s.mu.Lock()
 	s.rec.HandoffTo = next.snapshot().ID
 	s.rec.Chain = chain

@@ -99,7 +99,8 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     ends: list of Stop "still to be ended"
   }
 
-  record Task {
+  [inherited("lost at a handoff today: the claim ends with the old session, and the task is free again")]
+  record Task [except left_behind] {
     workspace: WorkspaceId [key]
     number: TaskNumber [key, issued] "`#12` of its workspace, never used again"
     title: Text
@@ -568,7 +569,7 @@ module Backlog "the tasks of a workspace, and who works on each" in plugins {
     full_prompt: Text = unstated "that text, and that the session changes no file",
     branch: BranchName = unstated "named after the task"
   ): Launched "the task keeps its status" by user, plugin {
-    reject bad_option if agent = qwen or where != none and where != "worktree"
+    reject bad_option if where != none and where != "worktree"
     reject task_not_found unless a Task of (workspace, id) exists
     let task = Task of (workspace, id)
     do need_fresh(task, seen)

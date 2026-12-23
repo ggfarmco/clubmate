@@ -10,7 +10,7 @@ type SlotPattern "a regular expression, tried on the whole Bash command": identi
 [partial("the step of a gate's graph that takes a `test` slot the way git_test does")]
 [partial("a stored line that cannot be read at the start: nothing is granted until it can")]
 module Slots "how many heavy commands of agents run at once" in plugins {
-  code at "plugins/agents/slots.go", "plugins/agents/slots_host.go", "plugins/agents/testslot.go"
+  code at "plugins/agents/slots.go", "plugins/agents/internal/resources", "plugins/agents/testslot.go"
   tests at "plugins/agents/slots_test.go"
   docs at "docs/agents.md" section "Resource slots"
 

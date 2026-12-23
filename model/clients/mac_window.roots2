@@ -33,7 +33,9 @@ module MacWindow "the window of a workspace: its sidebar, its screens, what is s
     beside: WorkspaceId? = unstated "the tab after the active one, else the one before; none: it is alone"
   }
 
+  [except left_behind]
   [partial("the core keeps it too, as ui.state: the app reads it once when it starts")]
+  [inherited("the app puts the next session in the place of the old one: the note on `goes`")]
   record View "a workspace on the Mac: one plugin fills the screen, and each keeps what it showed" {
     workspace: WorkspaceId [key]
     front: Text [default "agents"] "the plugin on screen and, when it has a list, in the sidebar"

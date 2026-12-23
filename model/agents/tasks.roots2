@@ -30,12 +30,14 @@ module Tasks "one change over several repositories, and the repositories of a wo
     jobs: Count? "enabled cron jobs that run there; none: Cron cannot be read"
   }
 
+  [except left_behind, inherited("Endings takes the task along")]
   record Task "one change; its session starts a child for each repo and changes none itself" {
     owner: SessionId [key]; workspace: WorkspaceId; at: Time
     slug: BranchName "each child works on feat/<slug> in its repo"
   }
 
-  record Repo "a repo of a task" {
+  [inherited("Endings takes the task along")]
+  record Repo "a repo of a task" [except left_behind] {
     owner: SessionId [key]; path: FolderPath [key]; order: Count; lands_by: LandsBy; source: Text
     state: RepoState
     child: SessionId?
@@ -48,6 +50,7 @@ module Tasks "one change over several repositories, and the repositories of a wo
     settled: Flag = state in (on_branch, merged, left)
   }
 
+  [except left_behind, inherited("Endings takes the request along")]
   record ConnectRequest "waits for the user, with no time limit; gone when its session has the outcome" {
     id: ConnectId [key]
     owner: SessionId "it gets the answer, also for a request of its child"

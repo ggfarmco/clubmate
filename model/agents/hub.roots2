@@ -188,7 +188,7 @@ module Hub "one conversation of the agents that work side by side" in plugins {
     for each n in reader.missed { remove n from reader.missed if n <= upto }
   }
 
-  command handed_off(from: SessionId, to: SessionId) {
+  command handed_off(from: SessionId [goes on as to], to: SessionId) {
     do reader_of(from)
     if no Reader of to exists {
       let old = Reader of from

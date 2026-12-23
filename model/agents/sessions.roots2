@@ -37,6 +37,7 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
     id: SessionId [key]; workspace: WorkspaceId; worktree: FolderPath?
     new_branch: BranchName? "its worktree is still to be made"
     agent: AgentKind; kind: SessionKind [default plain]
+    model: Text? "as it is now; none: the choice of the worktree"; effort: Text?
     title: Text [default ""]; title_set: Flag [default no]
       "a set title is not replaced by one from the first prompt"
     parent: SessionId? "the session that started it; of an aside, the session it stands beside"
@@ -74,13 +75,15 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
   event agents.changed {
     workspace: WorkspaceId; session: SessionId; what: Change; state: SessionState?; request: RequestId?
   }
-  event agents.successor { workspace: WorkspaceId; old: SessionId; next: SessionId "sent as `new`" }
+  event agents.successor { workspace: WorkspaceId; old: SessionId [goes on as next]; next: SessionId
+    "sent as `new`" }
   event agents.session_started {
     workspace: WorkspaceId; session: SessionId; worktree: FolderPath?; parent: SessionId?; by_user: Flag
   }
 
   port AgentProcess "the agent's program, one for each worktree, over ACP" [within 10 seconds, once] {
-    open(session: SessionId, agent: AgentKind): opened | failed(why: Text) [not undone]
+    [not undone]
+    open(session: SessionId, agent: AgentKind, model: Text?, effort: Text?): opened | failed(why: Text)
     close(session: SessionId): done [not undone]
     forget(session: SessionId): done [not undone]
   }
@@ -155,6 +158,8 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
     ask Landing.finish_default() { done(value) goes on }
     create s: Session in idle {
       id = new SessionId; workspace; worktree = folder; new_branch = branch; agent = chosen
+      model = if model = none and child then starter.model else model
+      effort = if effort = none and child then starter.effort else effort
       title = if title != none then title else ""; title_set = title != none
       parent = if child then by else none; above = if child then starter.above else ()
       started_by = if child then none else by; card; cron_job; trigger; discusses = discuss
@@ -244,7 +249,11 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
   command mode(session: Session, mode: Text) by user {}
 
   [partial("one option of the agent, such as the model or the effort; kept for new sessions of the worktree")]
-  command config(session: Session, id: Text, value: Text) by user {}
+  command config(session: Session, id: Text, value: Text) by user {
+    set session.model = value if id = "model"
+    set session.effort = value if id = "effort"
+    set session.finish = if value = "merge" then merge else ask if id = "finish"
+  }
 
   command facts(session: Session): Facts "what other modules of the plugin read of a session" {
     let up = Session of session.parent
@@ -419,23 +428,29 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
     }
   }
 
-  command succeed(session: Session): Started "Endings: a new session takes over and the old one closes" {
+  [partial("a prompt that waits, an open item and a draft stay behind when the user hands off by hand;"
+      "Clubmate itself waits until there are none")]
+  command succeed(
+    session: Session
+  ): Started "Endings: the same session goes on with an empty conversation, so all else stays as it is" {
     reject night if session.kind = night
     reject aside if session.kind = aside
+    reject discusses if session.discusses != none
+    reject reviewer if session.kind = reviewer
+    reject own_limits if session.kind = voice
     reject running if session is running or waiting
     reject handed_off if session.handoff_to != none
     let up = Session of session.parent
     reject parent_closed if session.parent != none and (up = none or up.state = closed)
     let siblings = Session where under = session.parent and state in (running, waiting)
     reject child_limit if session.parent != none and count(siblings) >= 8
-    [inherited("the owner of a task over repos keeps the finish mode that it had")]
-    ask Landing.finish_default() { done(value) goes on }
     create next: Session in idle {
       id = new SessionId; workspace = session.workspace; worktree = session.worktree; agent = session.agent
+      model = session.model; effort = session.effort
       title = session.title; title_set = session.title_set; notify = session.notify; run = session.run
       parent = session.parent; above = session.above; started_by = session.started_by
       handoff_from = session.id; cron_job = session.cron_job; trigger = session.trigger
-      finish = if value = merge then merge else ask; handoff_when = session.handoff_when
+      finish = session.finish; handoff_when = session.handoff_when
       afk = session.afk; afk_by = session.afk_by; user_cards = (); created_at = now; updated_at = now
     }
     do close_one(session) if not (session is closed)
@@ -542,7 +557,7 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
     ask SecretAccess.caller_token(s.workspace, agent, SecretCallerId(s.id), s.id) [within 2 seconds, once] {
       done, no answer { change nothing }
     }
-    ask AgentProcess.open(s.id, s.agent) [within 60 seconds, once] {
+    ask AgentProcess.open(s.id, s.agent, s.model, s.effort) [within 60 seconds, once] {
       opened { change nothing }
       failed(why) { do broke(s, why) }
       no answer { do broke(s, "the agent did not start") }
