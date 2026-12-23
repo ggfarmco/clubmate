@@ -27,6 +27,7 @@ const (
 	retroOps      = 20
 	maxNoteChars  = 1000
 	maxMemory     = 200
+	retroDrops    = 500
 	notifyTitle   = "Factory"
 	notifyKind    = "info"
 	notifyTimeout = 5 * time.Second
@@ -53,6 +54,7 @@ var (
 	errNoteText        = fmt.Errorf("invalid_params: a note is 1 to %d characters", maxNoteChars)
 	errMemoryFull      = fmt.Errorf("memory is full (%d notes): remove a note first", maxMemory)
 	errRetroOps        = fmt.Errorf("invalid_params: at most %d items in each of add, change and remove", retroOps)
+	errLessonsGrow     = errors.New("invalid_params: the lessons grow over the limit of a step prompt: merge or remove lessons of the same agent in this call, or leave the add out, and call again")
 	errRetroMismatch   = errors.New("invalid_params: agent, team and card must match the retro this run was started for")
 	errPairText        = errors.New(`invalid_params: write each item as "<id>|<text>"`)
 )
@@ -71,6 +73,8 @@ type Retro struct {
 	Done    bool      `json:"done,omitempty"`
 	Changed int       `json:"changed,omitempty"`
 	Posted  bool      `json:"posted,omitempty"`
+	Shown   []string  `json:"shown,omitempty"`
+	ShownAt time.Time `json:"shownAt,omitzero"`
 }
 
 type memoryNoteArgs struct {
@@ -109,6 +113,7 @@ type retroApplyReply struct {
 	Changed int         `json:"changed"`
 	Entry   Entry       `json:"entry"`
 	Agents  []agentView `json:"agents"`
+	Refused []string    `json:"refused,omitempty"`
 }
 
 type memoryReply struct {
@@ -137,7 +142,8 @@ func memoryNoteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		notes := nb[args.Agent]
 		switch {
 		case args.Note == "" && !args.Remove:
-			if len(notes) >= maxMemory {
+			notes, ok := makeRoom(notes)
+			if !ok {
 				return "", errMemoryFull
 			}
 			source := sourceUser
@@ -284,15 +290,16 @@ func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
 		owners = []Agent{ag}
 		start.Runtime, start.Model, start.Effort = cmp.Or(ag.Runtime, defaultRuntime), ag.Model, ag.Effort
 	}
-	ids := make([]string, 0, len(owners))
-	for _, ag := range owners {
-		ids = append(ids, ag.ID)
-	}
-	notes, err := a.fetchNotes(ctx, ws, ids, "")
+	shownAt := a.now()
+	notes, err := a.fetchNotes(ctx, ws, agentIDs(owners), "")
 	if err != nil {
 		return err
 	}
-	start.Prompt = retroPrompt(rec, c, owners, a.workedOn(ws, c), notes.Notes, a.tl.list(ws, c.ID, 0, retroEntries), a.retroParts(ws, c))
+	shown := owners
+	if rec.Team {
+		shown = a.workedOn(ws, c)
+	}
+	start.Prompt = retroPrompt(rec, c, owners, shown, notes.Notes, a.tl.list(ws, c.ID, 0, retroEntries), a.retroParts(ws, c))
 	if start.Base != "" {
 		place, err := a.openBase(ctx, ws, c, b)
 		if err != nil {
@@ -301,6 +308,13 @@ func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
 		start.Worktree = place.Path
 	}
 	if err := a.still(ctx, ws, b.ID); err != nil {
+		return err
+	}
+	if _, err := a.store.updateRetro(ctx, ws, rec.Run, func(r *Retro) {
+		if r.ShownAt.IsZero() {
+			r.Shown, r.ShownAt = agentIDs(shown), shownAt
+		}
+	}); err != nil {
 		return err
 	}
 	if _, err := a.exec.StartStep(ctx, start); err != nil {
@@ -368,13 +382,9 @@ func retroApplyCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if !ok {
 		return nil, errCardNotFound
 	}
-	ids := make([]string, 0, len(ops.agents))
-	for _, ag := range ops.agents {
-		ids = append(ids, ag.ID)
-	}
 	now := a.now()
 	var res applied
-	reply, again, err := a.changeNotes(ctx, ws, ids, run, func(nb map[string][]Note) (string, error) {
+	reply, again, err := a.changeNotes(ctx, ws, agentIDs(ops.agents), run, func(nb map[string][]Note) (string, error) {
 		owners := ops.owners(nb)
 		if !rec.Team && slices.ContainsFunc(owners, func(owner string) bool { return owner != rec.Agent }) {
 			return "", errRetroMismatch
@@ -410,13 +420,13 @@ func retroApplyCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 			agents = append(agents, ag)
 		}
 	}
-	entry := Entry{Kind: entryRetro, By: rec.By, Step: retroStep, Run: run, Text: res.summary(agents), Why: res.removedText()}
+	entry := Entry{Kind: entryRetro, By: rec.By, Step: retroStep, Run: run, Text: res.summary(agents), Why: res.why()}
 	a.poke(ws)
 	stored, err := a.record(ctx, ws, c, []Entry{entry})
 	if err != nil {
 		return nil, err
 	}
-	return retroApplyReply{Changed: res.count(), Entry: stored[0], Agents: a.viewAgents(agents)}, nil
+	return retroApplyReply{Changed: res.count(), Entry: stored[0], Agents: a.viewAgents(agents), Refused: res.Refused}, nil
 }
 
 func retroUndoCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args retroUndoArgs) (any, error) {
@@ -472,6 +482,8 @@ type applied struct {
 	Removed  []string       `json:"removed"`
 	NewTotal int            `json:"newTotal"`
 	Owners   []string       `json:"owners"`
+	Refused  []string       `json:"refused,omitempty"`
+	Dropped  int            `json:"dropped,omitempty"`
 }
 
 func (a *app) parseOps(ws string, rec Retro, args retroApplyArgs) (retroOpsList, error) {
@@ -544,6 +556,10 @@ func (o retroOpsList) notes() []string {
 
 func (o retroOpsList) apply(nb map[string][]Note, rec Retro, now time.Time) (applied, error) {
 	res := applied{Added: map[string]int{}}
+	before := map[string]int{}
+	for agent, notes := range nb {
+		before[agent] = lessonChars(notes)
+	}
 	source := "retro #" + strconv.Itoa(rec.Number)
 	owner := func(note string) (string, int, bool) {
 		for agent, notes := range nb {
@@ -586,16 +602,74 @@ func (o retroOpsList) apply(nb map[string][]Note, rec Retro, now time.Time) (app
 		if slices.ContainsFunc(nb[add.agent], func(n Note) bool { return strings.EqualFold(n.Text, add.text) }) {
 			continue
 		}
-		nb[add.agent] = append(nb[add.agent], Note{ID: id.New("fn"), Text: add.text, Source: source, Run: rec.Run, At: now, New: true})
+		notes, ok := makeRoom(nb[add.agent])
+		if !ok {
+			ag, _ := o.find(add.agent)
+			res.Refused = append(res.Refused, ag.Name+": "+add.text)
+			continue
+		}
+		res.Dropped += len(nb[add.agent]) - len(notes)
+		nb[add.agent] = append(notes, Note{ID: id.New("fn"), Text: add.text, Source: source, Run: rec.Run, At: now, New: true})
 		res.Added[add.agent]++
 		res.NewTotal++
 	}
-	for _, notes := range nb {
-		if len(notes) > maxMemory {
-			return res, errMemoryFull
+	for _, agent := range rec.Shown {
+		if now := lessonChars(nb[agent]); now > memoryChars && now > before[agent] {
+			ag, _ := o.find(agent)
+			return res, fmt.Errorf("%w (%s: from %d to %d characters, the limit is %d)", errLessonsGrow, ag.Name, before[agent], now, memoryChars)
 		}
 	}
+	for _, agent := range rec.Shown {
+		kept := dropReadNotes(nb[agent], rec.ShownAt, retroDrops-res.Dropped)
+		res.Dropped += len(nb[agent]) - len(kept)
+		nb[agent] = kept
+	}
 	return res, nil
+}
+
+func makeRoom(notes []Note) ([]Note, bool) {
+	for len(notes) >= maxMemory {
+		oldest := -1
+		for i, n := range notes {
+			if n.Source == sourceSelf && (oldest < 0 || n.At.Before(notes[oldest].At)) {
+				oldest = i
+			}
+		}
+		if oldest < 0 {
+			return notes, false
+		}
+		notes = slices.Delete(notes, oldest, oldest+1)
+	}
+	return notes, true
+}
+
+func dropReadNotes(notes []Note, read time.Time, most int) []Note {
+	carried := memoryTail(notes)
+	return slices.DeleteFunc(slices.Clone(notes), func(n Note) bool {
+		if most <= 0 || n.Source != sourceSelf || !n.At.Before(read) || slices.ContainsFunc(carried, func(c Note) bool { return c.ID == n.ID }) {
+			return false
+		}
+		most--
+		return true
+	})
+}
+
+func lessonChars(notes []Note) int {
+	chars := 0
+	for _, n := range notes {
+		if n.Source != sourceSelf {
+			chars += len([]rune(n.Text))
+		}
+	}
+	return chars
+}
+
+func agentIDs(agents []Agent) []string {
+	ids := make([]string, 0, len(agents))
+	for _, ag := range agents {
+		ids = append(ids, ag.ID)
+	}
+	return ids
 }
 
 func (r applied) count() int {
@@ -603,10 +677,10 @@ func (r applied) count() int {
 }
 
 func (r applied) summary(agents []Agent) string {
-	if r.count() == 0 {
-		return "no changes"
+	parts := []string{"no changes"}
+	if r.count() > 0 {
+		parts[0] = "changed " + strconv.Itoa(r.count()) + " notes"
 	}
-	parts := []string{"changed " + strconv.Itoa(r.count()) + " notes"}
 	for _, ag := range agents {
 		if n := r.Added[ag.ID]; n > 0 {
 			role := ag.Name
@@ -616,14 +690,21 @@ func (r applied) summary(agents []Agent) string {
 			parts = append(parts, role+" "+strconv.Itoa(n)+" new")
 		}
 	}
+	if r.Dropped > 0 {
+		parts = append(parts, strconv.Itoa(r.Dropped)+" old own notes dropped")
+	}
 	return strings.Join(parts, " · ")
 }
 
-func (r applied) removedText() string {
-	if len(r.Removed) == 0 {
-		return ""
+func (r applied) why() string {
+	var parts []string
+	if len(r.Removed) > 0 {
+		parts = append(parts, "removed: "+strings.Join(r.Removed, "; "))
 	}
-	return "removed: " + strings.Join(r.Removed, "; ")
+	if len(r.Refused) > 0 {
+		parts = append(parts, "not added, the memory is full: "+strings.Join(r.Refused, "; "))
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (a *app) postRetros(ctx context.Context, ws string) {
@@ -741,7 +822,7 @@ func (a *app) callerAgent(ctx context.Context, ws string, cmd pluginsdk.CommandR
 	return ref, run, err == nil
 }
 
-func retroPrompt(rec Retro, c Card, owners, worked []Agent, notes map[string][]Note, thread []Entry, parts string) string {
+func retroPrompt(rec Retro, c Card, owners, shown []Agent, notes map[string][]Note, thread []Entry, parts string) string {
 	var p strings.Builder
 	line := func(format string, args ...any) {
 		fmt.Fprintf(&p, format, args...)
@@ -750,8 +831,8 @@ func retroPrompt(rec Retro, c Card, owners, worked []Agent, notes map[string][]N
 	line("%s", promptBlock)
 	if rec.Team {
 		line("You run a retro for the team on card #%d: %s. The card is done or its work is over.", c.Number, c.Title)
-		if len(worked) > 0 {
-			line("Agents that worked on it: %s.", agentNames(worked))
+		if len(shown) > 0 {
+			line("Agents that worked on it: %s.", agentNames(shown))
 		}
 	} else {
 		line("You run a retro for agent %s on card #%d: %s.", rec.Agent, c.Number, c.Title)
@@ -760,17 +841,19 @@ func retroPrompt(rec Retro, c Card, owners, worked []Agent, notes map[string][]N
 	line("Write a lesson in three parts: when it applies, what to do, and what it is based on (the card and what happened). One lesson is one rule, %d characters at most.", maxNoteChars)
 	if rec.Team {
 		line("This is the one retro for the whole team. Look at the card from the side of each agent that worked on it: what its role did well, missed or had to redo. Write each lesson once, to the agent that can act on it first; give a second agent a note on the same event only when its role must do something else.")
+		line("When the card came back to an earlier step because its route was chosen wrong (something was missing, or a step had nothing to do), write the lesson to the agent that chose the route: the sign on the card that shows it, and the right route.")
 	}
 	line("A step prompt carries %d characters of an agent's memory: first the notes of the user, then the lessons of retros, then the agent's own notes, the newest first in each group. So keep the lessons few and true:", memoryChars)
 	line("- When a lesson already says nearly the same, change it instead of adding one.")
 	if rec.Team {
-		line("- Merge similar lessons in the memory of each agent that worked on the card or that gets an add: change one so that it says it all, and remove the others. Never merge across two agents.")
+		line("- Merge similar lessons in the memory of each agent whose notes are listed below: change one so that it says it all, and remove the others. Never merge across two agents.")
 	} else {
 		line("- Merge similar lessons: change one so that it says it all, and remove the others.")
 	}
 	line("- Remove a lesson that is wrong or out of date.")
-	line("- When an agent's lessons are over %d characters and your call changes that memory, the call must leave it with fewer characters of lessons than it has now: remove more text than you write, in changes and adds together. Do not rewrite a lesson only to give it the three parts. A lesson of 300 to 500 characters is enough.", memoryChars)
-	line("- When an own note of an agent is useful on later cards, make it a lesson: change it to the three parts. An own note is not a lesson until you change it.")
+	line("- When an agent's lessons are over %d characters, or your call would bring them over, and your call changes that memory, the call must leave it with fewer characters of lessons than it has now: remove more text than you write, in changes and adds together. A call that makes them grow is refused and writes nothing. Do not rewrite a lesson only to give it the three parts. A lesson of 300 to 500 characters is enough.", memoryChars)
+	line("- When an own note of an agent is useful on later cards, make it a lesson: change it to the three parts. An own note is not a lesson until you change it. An own note below that has no room in a step prompt goes away after this retro.")
+	line("- Change and remove only notes listed below.")
 	line("- Do not change or remove a note marked (from the user). Change or remove the lessons that repeat it.")
 	line("The history below can be cut at its start: read the rest with factory_card {card: %q}.", c.ID)
 	line("")
@@ -796,10 +879,27 @@ func retroPrompt(rec Retro, c Card, owners, worked []Agent, notes map[string][]N
 	for _, text := range lines {
 		line("- %s", text)
 	}
-	for _, ag := range owners {
+	for _, ag := range shown {
 		line("")
 		line("## Memory of %s (%s), id %s", ag.Name, strings.Join(ag.Roles, ", "), ag.ID)
 		p.WriteString(retroMemory(notes[ag.ID]))
+	}
+	others := slices.DeleteFunc(slices.Clone(owners), func(ag Agent) bool {
+		return slices.ContainsFunc(shown, func(s Agent) bool { return s.ID == ag.ID })
+	})
+	if len(others) > 0 {
+		line("")
+		line("## The other agents")
+		line("They did not work on the card, so their notes are not here: you can only add a lesson to them.")
+	}
+	for _, ag := range others {
+		lessons := 0
+		for _, n := range notes[ag.ID] {
+			if n.Source != sourceSelf {
+				lessons++
+			}
+		}
+		line("- %s (%s), id %s, %s", ag.Name, strings.Join(ag.Roles, ", "), ag.ID, countNoun(lessons, "lesson"))
 	}
 	line("")
 	if rec.Team {

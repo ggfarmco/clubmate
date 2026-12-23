@@ -149,7 +149,7 @@ func coreDirs() []acp.EnvVariable {
 }
 
 func sessionInput(ag agent.Agent, rec record, advisor string, self selfParts, chrome, plain bool) agent.SessionInput {
-	in := agent.SessionInput{RecordID: rec.ID, Worktree: rec.Worktree, Advisor: advisor, Env: map[string]string{agentSessionEnv: rec.ID}, Chrome: chrome, Lean: rec.lean(), NoAdvisor: rec.lean() || rec.Card != nil, Restricted: rec.restricted(), DisallowedTools: rec.DisallowedTools, Delegated: rec.ParentSession != "" && !rec.isAside()}
+	in := agent.SessionInput{RecordID: rec.ID, Worktree: rec.Worktree, Advisor: advisor, Env: map[string]string{agentSessionEnv: rec.ID}, Chrome: chrome, Lean: rec.lean(), NoAdvisor: rec.lean(), Restricted: rec.restricted(), DisallowedTools: rec.DisallowedTools, Delegated: rec.ParentSession != "" && !rec.isAside()}
 	if rec.Night != "" {
 		in.Night = &agent.Night{Tools: nightTools, MaxTurns: nightMaxTurns, Allow: rec.Allow}
 	}

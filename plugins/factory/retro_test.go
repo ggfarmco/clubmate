@@ -125,3 +125,53 @@ func TestRetroCannotChangeOrRemoveTheUsersNote(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, e.a.promptNotes(t.Context(), testWS, dev.ID), 2)
 }
+
+func TestAFullMemoryOfOneAgentDoesNotStopTheRetroOfTheOthers(t *testing.T) {
+	e := newPullEnv(t)
+	c := e.card(e.board(), "merge", "Shipped", time.Now())
+	dev, qa := e.developer("Dev-1"), e.developer("Dev-2")
+	at := time.Now().Add(-48 * time.Hour)
+	full := func(source string, chars int) []Note {
+		var out []Note
+		for i := range maxMemory {
+			at = at.Add(time.Second)
+			out = append(out, Note{ID: fmt.Sprintf("fn_%s%d", source[:3], i), Text: fmt.Sprintf("%03d%s", i, strings.Repeat("x", chars)), Source: source, At: at})
+		}
+		return out
+	}
+	theirs := full(sourceUser, 1)
+	own := full(sourceSelf, 497)
+	own[0].Source = sourceUser
+	e.host.mu.Lock()
+	e.host.memNotes, e.host.memOps = map[string][]Note{dev.ID: theirs, qa.ID: own}, map[string]applyReply{}
+	e.host.mu.Unlock()
+	require.NoError(t, e.a.tl.load(t.Context(), testWS, c.ID))
+	_, err := e.a.record(t.Context(), testWS, c, []Entry{{Kind: entryPost, By: agentAddress(qa.ID), Text: "built"}})
+	require.NoError(t, err)
+	_, _, err = e.a.advance(t.Context(), testWS, c.ID, "done", userLocal, "")
+	require.NoError(t, err)
+	start := e.starts(1)[0]
+	assert.Contains(t, start.Prompt, own[1].ID)
+	assert.NotContains(t, start.Prompt, theirs[0].ID)
+
+	_, err = e.a.store.addRetro(t.Context(), testWS, Retro{Run: "fs_own", Card: c.ID, Agent: qa.ID, Started: true}, false)
+	require.NoError(t, err)
+	e.a.runOf = func(context.Context, string, string) (string, bool) { return "fs_own", true }
+	mine := memoryNoteArgs{Agent: qa.ID, Text: "written while the retro ran"}
+	_, err = memoryNoteCommand(e.a, t.Context(), agentCmd(mine), mine)
+	require.NoError(t, err)
+	e.a.runOf = func(context.Context, string, string) (string, bool) { return start.Run, true }
+
+	args := retroApplyArgs{Card: c.ID, Team: true, Add: []string{dev.ID + "|no room", qa.ID + "|a lesson"}, Change: []string{own[2].ID + "|now a lesson"}}
+	out, err := retroApplyCommand(e.a, t.Context(), agentCmd(args), args)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Dev-1: no room"}, out.(retroApplyReply).Refused)
+	assert.Equal(t, theirs, e.host.memNotes[dev.ID])
+	var left []string
+	for _, n := range e.host.memNotes[qa.ID] {
+		left = append(left, n.Text)
+	}
+	assert.Subset(t, left, []string{own[0].Text, "now a lesson", "a lesson", mine.Text, own[maxMemory-1].Text})
+	assert.NotContains(t, left, own[10].Text)
+	assert.Less(t, len(left), 30)
+}

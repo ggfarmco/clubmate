@@ -430,11 +430,11 @@ func (r record) restricted() bool {
 }
 
 func (r record) lean() bool {
-	return r.Aside == nil && !r.restricted() && (r.ParentSession != "" || r.Run != nil || r.GateFor != nil)
+	return r.Aside == nil && !r.restricted() && (r.ParentSession != "" || r.Run != nil || r.GateFor != nil || r.Card != nil)
 }
 
 func (r record) ownAdvisor() bool {
-	return r.ParentSession != "" || r.Card != nil || r.lean()
+	return r.ParentSession != "" || r.lean()
 }
 
 func (r record) pinnedModel() string {
