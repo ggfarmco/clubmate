@@ -67,6 +67,26 @@ func TestCodexModelDeciderRunsOnCodex(t *testing.T) {
 	assert.Equal(t, "gpt-5.5", s.Model)
 }
 
+func TestALimitPastTheDeadlineGivesTheLaterTime(t *testing.T) {
+	e, clk := newClockEnv(t)
+	b := e.a.testBoard(t)
+	e.a.waitAtGate(t, b)
+	until := clk.now().Add(3 * time.Hour)
+	e.fx.Set(func(f *fakeExecutor) { f.Caps[runtimeClaude] = CapacityState{LimitUntil: &until} })
+
+	e.tick()
+
+	needs := e.a.needList(testWS)
+	require.Len(t, needs, 1)
+	assert.Equal(t, &until, needs[0].Deadline)
+	assert.Equal(t, "Fable decides "+onTime(until, clk.now()), needs[0].Wait)
+
+	e.fx.Set(func(f *fakeExecutor) { delete(f.Caps, runtimeClaude) })
+	e.tick()
+
+	assert.True(t, e.a.needList(testWS)[0].Deadline.Before(until))
+}
+
 func TestDeciderPromptOfAFixedThread(t *testing.T) {
 	at := time.Date(2026, 12, 22, 9, 30, 0, 0, time.UTC)
 	b := developmentBoard()

@@ -130,7 +130,7 @@ struct TrailFeed: View {
         Color.clear
             .onChange(of: Look(shown: shown, needs: shown ? model.needsYou() : []), initial: true) { _, look in
                 guard look.shown else {
-                    if navigation.trail != WaitingTrail() { navigation.trail = WaitingTrail() }
+                    if navigation.trail != WaitingTrail<NeedsYouItem>() { navigation.trail = WaitingTrail<NeedsYouItem>() }
                     return
                 }
                 navigation.trail.update(look.needs, listed: listed, word: word)
@@ -188,7 +188,7 @@ struct RowChevron: View {
 
 extension CompanionModel {
     var inboxHasNews: Bool {
-        !needsYou().isEmpty || !inbox.unread.isEmpty
+        inboxSplit().count > 0
     }
 }
 

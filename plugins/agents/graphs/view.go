@@ -269,14 +269,14 @@ func runHeader(r *Run, sessions map[string]agentsapi.Session, need *runNeed) sdu
 	var badges []sdui.HeaderBadge
 	switch {
 	case need != nil && need.Kind == needCap:
-		badges = append(badges, sdui.HeaderBadge{Text: stateLabel(stepWaiting, false) + " · round cap", Tone: statusTone(stepWaiting)})
+		badges = append(badges, sdui.HeaderBadge{Text: stateLabel(stepWaiting) + " · round cap", Tone: statusTone(stepWaiting)})
 	case need != nil:
-		badges = append(badges, sdui.HeaderBadge{Text: stateLabel(stepWaiting, false), Tone: statusTone(stepWaiting)})
+		badges = append(badges, sdui.HeaderBadge{Text: stateLabel(stepWaiting), Tone: statusTone(stepWaiting)})
 	default:
 		badges = append(badges, sdui.HeaderBadge{Text: fmt.Sprintf("%s · turn %d of %d", state, r.Turns, r.MaxTurns)})
 	}
 	if n, status := attentionNode(r, sessions); n != nil && (status == "waiting" || status == "error") {
-		badges = append(badges, sdui.HeaderBadge{Text: n.Role + " " + stateLabel(status, true), Tone: statusTone(status)})
+		badges = append(badges, sdui.HeaderBadge{Text: n.Role + " " + stateLabel(status), Tone: statusTone(status)})
 	}
 	var actions []sdui.Node
 	switch n, status := attentionNode(r, sessions); {
@@ -326,13 +326,10 @@ func roleOf(r *Run, id string) string {
 	return id
 }
 
-func stateLabel(status string, short bool) string {
+func stateLabel(status string) string {
 	switch status {
 	case "waiting":
-		if short {
-			return "needs you"
-		}
-		return "waiting for you"
+		return "needs you"
 	case "error":
 		return "failed"
 	}
@@ -493,7 +490,7 @@ func nodeState(status, turns string, pending bool, outcome string) (string, stri
 	case outcome != "":
 		return outcome, "done"
 	case status == "waiting" || status == "error":
-		return stateLabel(status, false), status
+		return stateLabel(status), status
 	case status == "running":
 		return status, status
 	case status == "gone" || status == agentsapi.StatusClosed:
@@ -613,7 +610,7 @@ func graphMoves(r *Run, last []int, end int, live map[string]bool) []sdui.GraphM
 func stepBar(st *StepMove) string {
 	switch status := stepStatus(st); status {
 	case stepRunning, stepWaiting:
-		return stateLabel(status, false)
+		return stateLabel(status)
 	case onError:
 		return onError + " · " + cmp.Or(st.Reason, "failed")
 	default:
@@ -733,7 +730,7 @@ func stepState(st *StepMove) string {
 	case notStarted, stepRunning:
 		return status
 	case stepWaiting:
-		return stateLabel(stepWaiting, false)
+		return stateLabel(stepWaiting)
 	case onError:
 		return onError + " · " + cmp.Or(st.Reason, "failed")
 	default:

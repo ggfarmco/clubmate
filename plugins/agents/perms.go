@@ -251,7 +251,8 @@ func (s *session) summaryLocked(en *entry) *pendingSummary {
 	}
 	switch {
 	case en.Kind == entryElicitation && en.Elicitation != nil:
-		return &pendingSummary{Kind: pendingQuestion, Text: clipRunes(texts.FirstLine(en.Elicitation.Message), summaryRunes), At: perm.at}
+		first, more := en.Elicitation.firstQuestion()
+		return &pendingSummary{Kind: pendingQuestion, Text: clipRunes(texts.FirstLine(en.Elicitation.Message), summaryRunes), At: perm.at, first: first, more: more}
 	case en.Kind == entryPermission:
 		kind, text := callSummary(en)
 		return &pendingSummary{Kind: entryPermission, Text: clipRunes(texts.FirstLine(text), summaryRunes), Tool: kind, At: perm.at}

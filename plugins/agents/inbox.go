@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
-	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -29,7 +28,6 @@ const (
 	inboxNeedsHelp = "Answer them one by one ⌥⌘J"
 	inboxNeeds     = "0"
 	inboxOpen      = "1"
-	mirrorWhere    = 8
 	belowWords     = "%d below · %s"
 	askerWords     = "%s: %s"
 )
@@ -41,7 +39,6 @@ type inboxEntry struct {
 	Card   bool
 	Label  string
 	Words  string
-	Reply  string
 	Point  string
 	Open   bool
 	Own    bool
@@ -114,14 +111,12 @@ func inboxEntries(infos []sessionInfo) []inboxEntry {
 		entry.Own = askHeaderWord(*info.record) == askHeaderWhy
 		switch {
 		case entry.Gate:
-			entry.Label, entry.Words, entry.Point = info.Title, info.RowDetail, info.gatePoint
+			entry.Label, entry.Words, entry.Point = info.Title, needWordsUnder(info, ""), info.gatePoint
 		case entry.Card:
-			entry.Label, entry.Words, entry.Reply = info.Title, cardWords(info.PendingSummary.Text), replyLine(*info.entry)
+			entry.Label, entry.Words = info.Title, needWordsUnder(info, "")
 		case entry.Open:
-		case info.browserWaits():
-			entry.Words = handoffRowWord
-		case info.PendingSummary != nil:
-			entry.Words = info.PendingSummary.Text
+		case info.browserWaits(), info.PendingSummary != nil:
+			entry.Words = needWordsUnder(info, "")
 		case entry.Run:
 		default:
 			entry.Target, entry.Words = waitingBelow(infos, kids, i)
@@ -158,8 +153,8 @@ func waitingBelow(infos []sessionInfo, kids map[string][]int, root int) (string,
 	}
 	asker := infos[first]
 	words := cmp.Or(asker.Title, "New session")
-	if asker.PendingSummary != nil && asker.PendingSummary.Text != "" {
-		words = fmt.Sprintf(askerWords, words, asker.PendingSummary.Text)
+	if ask := needWordsUnder(asker, ""); ask != "" {
+		words = fmt.Sprintf(askerWords, words, ask)
 	}
 	if count > 1 {
 		words = fmt.Sprintf(belowWords, count, words)
@@ -249,17 +244,21 @@ func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]ses
 		}
 	}
 	var needs []sdui.TreeItem
+	var names, branches []string
+	add := func(item sdui.TreeItem, branch string) {
+		needs, names, branches = append(needs, item), append(names, item.Label), append(branches, branch)
+	}
 	copied := map[string]bool{}
 	for _, entry := range entries {
 		if entry.Open {
 			continue
 		}
 		if entry.Gate {
-			needs = append(needs, gateInboxItem(entry))
+			add(gateInboxItem(entry), "")
 			continue
 		}
 		if entry.Card {
-			needs = append(needs, cardInboxItem(entry))
+			add(cardInboxItem(entry), "")
 			continue
 		}
 		rows := byRun[entry.ID]
@@ -274,7 +273,14 @@ func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]ses
 			continue
 		}
 		copied[items[0].ID] = true
-		needs = append(needs, mirrorItem(items[0], rows[0], entry, now))
+		branch := mirrorBranch(rows[0])
+		add(mirrorItem(items[0], branch, entry, now), branch)
+	}
+	shared := sharedNames(names)
+	for i := range needs {
+		if shared[names[i]] {
+			needs[i].Detail, needs[i].DetailFaint = branches[i], true
+		}
 	}
 	if len(needs) == 0 {
 		return nil
@@ -303,21 +309,19 @@ func capInbox(key string, items []sdui.TreeItem, more map[string]bool) []sdui.Tr
 	return append(items[:inboxCap:inboxCap], row)
 }
 
-func mirrorItem(item sdui.TreeItem, row sessionRow, entry inboxEntry, now time.Time) sdui.TreeItem {
+func mirrorBranch(row sessionRow) string {
+	if row.Branch == "" && row.Rec.Worktree != "" {
+		return path.Base(row.Rec.Worktree)
+	}
+	return row.Branch
+}
+
+func mirrorItem(item sdui.TreeItem, branch string, entry inboxEntry, now time.Time) sdui.TreeItem {
 	item.MirrorOf = cmp.Or(entry.Target, item.ID)
 	item.ID = mirrorPrefix + item.ID
 	item.Children, item.HasChildren, item.Expanded, item.Pinned = nil, false, false, false
-	branch := row.Branch
-	if branch == "" && row.Rec.Worktree != "" {
-		branch = path.Base(row.Rec.Worktree)
-	}
-	where, _, _ := strings.Cut(branch, "/")
-	where = clipRunes(where, mirrorWhere)
-	item.Help = strings.Join(nonEmpty(where, timeHelp(entry.Since, now)), " · ")
-	item.Caption = strings.Join(nonEmpty(branch, entry.Words), " · ")
-	if entry.Target != "" {
-		item.Caption = entry.Words
-	}
+	item.Help = strings.Join(nonEmpty(branch, timeHelp(entry.Since, now)), " · ")
+	item.Caption = entry.Words
 	item.Detail, item.DetailFaint, item.DetailTone = "", false, ""
 	item.Tone = statusTones[statusWaiting]
 	return item
@@ -370,8 +374,7 @@ func gateInboxItem(entry inboxEntry) sdui.TreeItem {
 		Label:    dockGateLabel(entry.Label),
 		Icon:     pointIcon(entry.Point),
 		Tone:     toneWarning,
-		Badges:   []sdui.HeaderBadge{{Text: gateToTrust, Tone: toneWarning}},
-		Help:     entry.Words,
+		Caption:  entry.Words,
 	}
 }
 
@@ -383,14 +386,6 @@ func cardInboxItem(entry inboxEntry) sdui.TreeItem {
 		Icon:     cardIcon,
 		Tone:     toneWarning,
 		Action:   true,
-		Help:     entry.Words,
-		Caption:  entry.Reply,
+		Caption:  entry.Words,
 	}
-}
-
-func replyLine(e needEntry) string {
-	if e.Reply == "" {
-		return ""
-	}
-	return agentsapi.WithReply(e.Reply, e.Wait)
 }

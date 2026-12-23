@@ -37,7 +37,6 @@ client/Companion/Plugins/Agents/QuestionViews.swift	.accentColor	accent use from
 client/Companion/Plugins/Agents/TranscriptDocViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent
 client/Companion/Plugins/Agents/TranscriptToolViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/Plugins/Backlog/TaskListViews.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
-client/Companion/Plugins/Inbox/InboxPlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/Plugins/More/MorePlugin.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/SDUI/AgentNodes.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	2
 client/Companion/SDUI/Collections.swift	.accentColor	accent use from before Color.accent; new code uses Color.accent	3

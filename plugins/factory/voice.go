@@ -88,7 +88,7 @@ func (a *app) whom() string { return a.waiter().name() }
 
 func (a *app) whose() string { return a.voice("your", "%s’s") }
 
-func (a *app) noAnswer() string { return a.voice("you don't answer", "%s does not answer") }
+func (a *app) noAnswer() string { return a.voice("you do not answer", "%s does not answer") }
 
 func (a *app) pickWords() string {
 	if a.watches() {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -265,7 +266,7 @@ func (s *session) setStatusLocked(status, errText string) {
 	if status == statusDone {
 		notes := s.rec.Card != nil && notesTurn(s.entries) == s.turn
 		if text := lastQuestion(s.entries, slices.ContainsFunc(s.opens, hasOpen)); text != "" && !notes {
-			s.rec.askInText(text, questionID(s.turn, s.entries))
+			s.rec.askInText(text, questionID(s.turn, s.entries), cmp.Or(s.lastEnd, time.Now().UTC()))
 		}
 		s.rec.MayAsk = s.mayAskLocked()
 	}

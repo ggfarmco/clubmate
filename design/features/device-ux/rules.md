@@ -23,7 +23,7 @@ Source of truth for the build. Claude Design round 2, canvas "Clubmate · Device
 - **Workspace capsule**: leading glass capsule (`Menu`) "● shop ⌄" on every tab root. Lists Macs with their state → workspaces with amber counts · Mac details · Pair a Mac. Replaces the iPhone Macs root and today's `WorkspaceMenu` folder button. Switching swaps all four stacks to that workspace's saved ones.
 - **Mac details** (connection, usage, paired devices, Pair a Mac, unpair): More › This Mac (usage line on that row) and the capsule menu row.
 - **Connection state**: per Mac in the capsule menu. Current Mac offline/unauthorized → every tab root shows C3's offline row under the title, the capsule dot goes hollow, answer buttons disable as in C3.
-- **Inbox**: tray button, trailing, on every tab root, amber dot while anything waits; pushes the Inbox page on the current tab. "Waiting for you" (today's Needs you, across all Macs) first, "Earlier" below. Seen rows lose the dot; answered ones move to Earlier. iPad sidebar keeps Needs you and Inbox rows.
+- **Inbox**: tray button, trailing, on every tab root, amber dot while anything waits; pushes the Inbox page on the current tab. "Needs you" (across all Macs) first, "Earlier" below. Seen rows lose the dot; answered ones move to Earlier. iPad sidebar keeps Needs you and Inbox rows.
 - **Search in context** (replaced the Search tab 2026-11-20; the user: «серч плохо сделан, мне не нравится. надо чтобы серч был привязан к контексту где мы находимся, отдельный tab search плохо»): Agents, Backlog and Wiki each search their own list with the Backlog's stock `.searchable` (under the large title, hides on scroll, filters in place); More has none; pages keep ⌘F; ⇧⌘F focuses the current tab's field. The Search tab rules below are history.
 - ~~**Search tab**~~: scope = current workspace. Groups in order Sessions · Tasks · Wiki pages · Docs (`docs.list`: docs this workspace's sessions opened), 3 each then "Show all n". A result pushes on the Search tab's own stack with its section line; Back returns to the results, query kept. Empty field: Recent searches (5), Recently opened (5). No results: "Nothing in shop for "x"". The field's own mic is dictation only.
 - **Mic**: Voice is a bar button on tab roots and pages and the first composer button in sessions. Nothing floats over content (the floating `VoiceButton` goes).
@@ -312,7 +312,7 @@ Keys change: ⌃⌘S toggles list + detail ↔ detail only (two states, both ori
 - `R2-iPad-landscape`, `R2-iPad-portrait`: the `sidebarAdaptable` top tab bar, bands 1 and 2, the 260-pt sidebar with Needs you, Inbox and workspaces, the three column states, list 360 / 320.
 - § Decisions "iPad: `.tabViewStyle(.sidebarAdaptable)`"; § Structure, iPad bullet; § iPad columns; § Keys ⌃⌘S three steps; the iPad rows of § Stock SwiftUI.
 - R3 ruling 10. R3 ruling 1 for the iPad list column (the iPhone part stands). R3 ruling 9 stands.
-- On the iPad, Needs you is reached through Inbox ("Waiting for you") and workspaces through the capsule menu, as on the iPhone.
+- On the iPad, Needs you is reached through Inbox and workspaces through the capsule menu, as on the iPhone.
 - Findings 16–19 are R2 rules the build has not done yet, not new rulings.
 
 ### Open

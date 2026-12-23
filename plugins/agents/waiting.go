@@ -31,6 +31,8 @@ type waitingRow struct {
 	NeedsKey       string                     `json:"needsKey"`
 	NeedWords      string                     `json:"needWords,omitempty"`
 	NeedTitleFirst bool                       `json:"needTitleFirst,omitempty"`
+	NeedBranch     string                     `json:"needBranch,omitempty"`
+	NeedSession    string                     `json:"needSession,omitempty"`
 	NeedDeadline   *waitingDeadline           `json:"needDeadline,omitempty"`
 }
 
@@ -91,31 +93,46 @@ func fillWaiting(info *sessionInfo, live liveWaits) {
 		}
 	}
 	if info.PendingSummary == nil && info.Asks && rec.Question != "" {
-		info.PendingSummary = &pendingSummary{Kind: pendingQuestion, Text: rec.Question, At: rec.UpdatedAt}
+		info.PendingSummary = &pendingSummary{Kind: pendingQuestion, Text: rec.Question, At: cmp.Or(rec.QuestionAt, rec.UpdatedAt)}
 	}
 	if info.NeedsYou {
 		since := info.UpdatedAt
-		if info.PendingSummary != nil {
+		switch {
+		case info.PendingSummary != nil:
 			since = info.PendingSummary.At
+		case info.browserWaits():
+			since = cmp.Or(rec.BrowserSince, since)
 		}
 		info.NeedsYouSince = &since
 	}
 }
 
-func waitingRows(infos []sessionInfo, live func(record) liveWaits) []waitingRow {
+func waitingRows(infos []sessionInfo, live func(record) liveWaits, branch func(record) string) []waitingRow {
 	var out []waitingRow
+	recs := map[string]record{}
 	for _, info := range infos {
 		if !info.waits() || info.underCard {
 			continue
 		}
 		if info.Kind == "" {
 			fillWaiting(&info, live(*info.record))
+			recs[info.ID] = *info.record
 		}
 		out = append(out, waitingRowOf(info))
 	}
 	slices.SortStableFunc(out, func(x, y waitingRow) int {
 		return cmp.Or(x.NeedsYouSince.Compare(*y.NeedsYouSince), cmp.Compare(x.ID, y.ID))
 	})
+	names := make([]string, len(out))
+	for i, row := range out {
+		names[i] = row.Title
+	}
+	shared := sharedNames(names)
+	for i, row := range out {
+		if rec, ok := recs[row.ID]; ok && shared[row.Title] {
+			out[i].NeedBranch = branch(rec)
+		}
+	}
 	return out
 }
 
@@ -138,6 +155,7 @@ func waitingRowOf(info sessionInfo) waitingRow {
 		NeedsYouSince:  info.NeedsYouSince,
 		NeedsKey:       waitingKey(info),
 		NeedWords:      needWordsOf(info),
+		NeedSession:    info.askedBy,
 	}
 	switch info.Kind {
 	case kindGate:
@@ -169,15 +187,19 @@ func waitingKey(info sessionInfo) string {
 }
 
 func needWordsOf(info sessionInfo) string {
+	return needWordsUnder(info, info.Title)
+}
+
+func needWordsUnder(info sessionInfo, title string) string {
 	switch {
 	case info.Kind == kindGate:
 		return info.RowDetail
 	case info.Kind == kindCard && info.entry.Question != "":
 		return agentsapi.WithReply(info.entry.Reply, info.entry.Question)
 	case info.Kind == kindCard:
-		return texts.Headline(cardWords(info.entry.Text), info.Title, 0)
+		return texts.Headline(cardWords(info.entry.Text), title, 0)
 	case info.PendingSummary == nil && info.browserWaits():
-		return upperFirst(handoffRowWord)
+		return handoffRowWord
 	case info.PendingSummary == nil:
 		return ""
 	}
@@ -187,8 +209,21 @@ func needWordsOf(info sessionInfo) string {
 		return "Run " + p.Text + "?"
 	case p.Kind == entryPermission && p.Text != "":
 		return strings.TrimSuffix(p.Text, "?") + "?"
+	case p.first != "":
+		return texts.Headline(p.first, title, p.more)
 	case p.Kind == pendingQuestion && info.Kind == "":
-		return texts.Headline(p.Text, info.Title, 0)
+		return texts.Headline(p.Text, title, 0)
 	}
 	return p.Text
+}
+
+func sharedNames(names []string) map[string]bool {
+	seen, shared := map[string]bool{}, map[string]bool{}
+	for _, name := range names {
+		if seen[name] {
+			shared[name] = true
+		}
+		seen[name] = true
+	}
+	return shared
 }

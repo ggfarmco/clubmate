@@ -379,10 +379,13 @@ private struct BoardStateLine: View {
                     }
                 }
             } else {
-                Text(card.state)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+                    Text(card.state)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    mark
+                }
             }
         }
         .font(theme.uiSmall)

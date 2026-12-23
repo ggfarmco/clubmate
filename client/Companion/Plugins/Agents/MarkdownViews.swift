@@ -44,8 +44,10 @@ struct MarkdownView: View {
                 case .heading(let level, let text):
                     Text(inline(text))
                         .font(level <= 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
+                        .proseColumn()
                 case .paragraph(let text):
                     Text(inline(text))
+                        .proseColumn()
                 case .list(let items):
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(Array(items.enumerated()), id: \.offset) { _, item in
@@ -59,6 +61,7 @@ struct MarkdownView: View {
                             .padding(.leading, CGFloat(item.depth) * 16)
                         }
                     }
+                    .proseColumn()
                 case .quote(let text):
                     Text(inline(text))
                         .foregroundStyle(Color.captionInk)
@@ -66,6 +69,7 @@ struct MarkdownView: View {
                         .overlay(alignment: .leading) {
                             Capsule().fill(Color.chipFill).frame(width: 3)
                         }
+                        .proseColumn()
                 case .code(let language, let text):
                     MarkdownCodeBlock(language: language, text: text)
                 case .mermaid(let source):

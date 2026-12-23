@@ -7,6 +7,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -76,18 +77,25 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 		if r, ok := a.closingOf(ws, c.ID); ok && c.State == stateAsksYou {
 			return previewNode(n.Title, n.Label+keySeparator+a.waitingText(), a.closeNode(pageNeeds, c, r, false), target)
 		}
-		state, _ := a.stateLine(ws, b, c)
 		if w, _, ok := a.docOnCard(ws, c); ok {
-			return previewNode(n.Title, n.Label+keySeparator+state, docBlock(pageNeeds+"/"+c.ID, w, true, true), target)
+			state, _ := a.stateLine(ws, b, c)
+			return previewNode(n.Title, joinRow(a.boardLabel(ws, n), state), docBlock(pageNeeds+"/"+c.ID, w, true, true), target)
 		}
-		body := []sdui.Node{sdui.StrongText(n.Title), sdui.MutedText(state + keySeparator + n.Label)}
+		body, text := []sdui.Node{sdui.StrongText(n.Title)}, ""
+		if board := a.boardLabel(ws, n); board != "" {
+			body = append(body, sdui.MutedText(board))
+		}
+		if n.Kind == agentsapi.DecideQuestion || n.Kind == agentsapi.DecideYours {
+			text = strings.TrimPrefix(n.Text, onTheMac)
+		} else {
+			body = append(body, sdui.StrongText(n.Question))
+		}
 		if words, ok := a.cardWords(ws, c); ok {
-			body = append(body, sdui.Text(words.Line))
+			body = append(body, sdui.MutedText(words.Line))
 		}
 		if sub := a.substituteLine(ws, c); sub != "" {
 			body = append(body, sdui.MutedText(sub))
 		}
-		text := n.Text
 		if q, ok := a.cardQuestion(ws, c.ID); ok && q.Form != nil && a.asksNow(ws, c) {
 			text = q.Form.markdown()
 		}

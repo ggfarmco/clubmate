@@ -30,7 +30,7 @@ var (
 		onAsks:  "asks a question",
 	}
 	stepStates = map[string]struct{ label, tone string }{
-		statusWaiting: {"waiting for you", "warning"},
+		statusWaiting: {needsYouBadge, "warning"},
 		statusRunning: {"running", ""},
 		statusDone:    {"done", ""},
 		statusIdle:    {"not started", ""},

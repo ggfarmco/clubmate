@@ -55,7 +55,6 @@ const (
 	starterPrefix   = "starter/"
 	starterNote     = "It sees the file and selection you're on. Ask anything, or start from one of these."
 	commandRunes    = 300
-	waitingBadge    = "waiting for you"
 	queuedNote      = "Queued, sent when the turn ends"
 	heldNote        = "Queued, not sent"
 	afterToolNote   = "After the tool call"
@@ -576,7 +575,7 @@ func header(sc screen) sdui.Node {
 	} else {
 		var badges []sdui.HeaderBadge
 		title := cmp.Or(rec.Title, "New session")
-		asks := waitingBadge
+		asks := needsYouBadge
 		if h := sc.GateReview; h != nil {
 			title, asks = h.Round.Label, reviewAsksYou
 			if h.Badge != "" {
@@ -598,7 +597,7 @@ func header(sc screen) sdui.Node {
 		}
 		if needsYou(rec) && (askWord == "" || askHolding(rec)) {
 			word := cmp.Or(landBadge(rec), asks)
-			badges = append(badges, sdui.HeaderBadge{Text: word, Tone: statusTones[statusWaiting], Waits: word != waitingBadge})
+			badges = append(badges, sdui.HeaderBadge{Text: word, Tone: statusTones[statusWaiting], Waits: word != needsYouBadge})
 		}
 		if rec.Status == statusError {
 			badges = append(badges, sdui.HeaderBadge{Text: failureOf(rec).Badge, Tone: statusTones[statusError]})

@@ -1,7 +1,5 @@
 import Foundation
 
-import ClubmateProtocol
-
 public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
     public struct Deadline: Sendable, Equatable, Hashable {
         public let at: Date
@@ -19,6 +17,8 @@ public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
     public let words: String
     public let titleFirst: Bool
     public let deadline: Deadline?
+    public let branch: String?
+    public let asker: String?
     private let raw: JSONValue
 
     public init(from decoder: any Decoder) throws {
@@ -31,44 +31,29 @@ public struct WaitingRow: Codable, Sendable, Equatable, Hashable {
         deadline = raw["needDeadline"].flatMap { value in
             value["at"]?.stringValue.flatMap(Date.parseRFC3339).map { Deadline(at: $0, by: value["by"]?.stringValue ?? "") }
         }
+        branch = raw["needBranch"]?.stringValue
+        asker = raw["needSession"]?.stringValue
         self.raw = raw
+    }
+
+    public var point: String {
+        let lead = session.title + ": "
+        return words.hasPrefix(lead) ? String(words.dropFirst(lead.count)) : words
+    }
+
+    public var kind: NotificationKind {
+        switch session.pendingSummary?.kind {
+        case .permission where !CardEntry.matches(session.id): .permission
+        case .question where !CardEntry.matches(session.id): .question
+        default: .needsInput
+        }
     }
 
     public func encode(to encoder: any Encoder) throws {
         try raw.encode(to: encoder)
     }
 
-    static func rows(_ value: JSONValue?) -> [WaitingRow]? {
+    public static func rows(_ value: JSONValue?) -> [WaitingRow]? {
         value?.arrayValue?.compactMap { try? $0.decode(WaitingRow.self) }
-    }
-}
-
-public struct WaitingAnswer: Sendable, Equatable {
-    public static let here = "Answered"
-    public static let elsewhere = "Answered elsewhere"
-
-    public let word: String
-    let at: ContinuousClock.Instant
-}
-
-public struct WaitingAnswers: Sendable, Equatable {
-    private var answers: [String: WaitingAnswer] = [:]
-
-    public init() {}
-
-    public subscript(key: String) -> WaitingAnswer? {
-        answers[key]
-    }
-
-    public mutating func add(_ key: String, word: String, at: ContinuousClock.Instant) {
-        answers[key] = WaitingAnswer(word: word, at: at)
-    }
-
-    public mutating func listed(from start: ContinuousClock.Instant) {
-        answers = answers.filter { $0.value.at >= start }
-    }
-
-    public mutating func clear() {
-        answers.removeAll()
     }
 }

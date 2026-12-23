@@ -160,7 +160,7 @@ func (a *app) needRows(ws string, needs []Need) []sdui.Item {
 		if word == labelApprove {
 			word = labelApproveShort
 		}
-		rows = append(rows, sdui.Item{ID: target, Label: n.Title, Detail: word, Caption: a.needCaption(ws, c, n.Reply, n.Label), Icon: icon, Tone: "warning", Activity: pageActivity(target)})
+		rows = append(rows, sdui.Item{ID: target, Label: n.Title, Detail: word, Caption: a.needCaption(ws, c, n, a.boardLabel(ws, n)), Icon: icon, Tone: "warning", Activity: pageActivity(target)})
 	}
 	return rows
 }
@@ -187,9 +187,19 @@ func (a *app) needAction(ws string, c Card) (word, icon string) {
 	return labelOpen, "exclamationmark.circle"
 }
 
-func (a *app) needCaption(ws string, c Card, reply, board string) string {
+func (a *app) needCaption(ws string, c Card, n Need, board string) string {
+	if _, closing := a.closingOf(ws, c.ID); closing && c.State == stateAsksYou {
+		return joinRow(badgeClose, board)
+	}
 	words, _ := a.cardWords(ws, c)
-	return strings.Join(slices.DeleteFunc([]string{upperFirst(reply), words.Badge, board}, func(s string) bool { return s == "" }), keySeparator)
+	return joinRow(agentsapi.WithReply(n.Reply, n.Question), words.Badge, board)
+}
+
+func (a *app) boardLabel(ws string, n Need) string {
+	if len(a.store.boards(ws)) < 2 {
+		return ""
+	}
+	return n.Label
 }
 
 func (a *app) boardNeedCount(ws string, cards []Card, board string) int {
@@ -378,7 +388,7 @@ func (a *app) teamLine(ws string, b Board, cards []Card) string {
 		case asks > 0:
 			state = append(state, a.voice("asks you", "asks %s"))
 		case waits > 0:
-			state = append(state, a.voice("waits for your approval", "waits for %s"))
+			state = append(state, a.voice("needs you", "waits for %s"))
 		}
 		if working > 0 {
 			state = append(state, strconv.Itoa(working)+" working")
@@ -513,8 +523,8 @@ func (a *app) boardCard(ws string, b Board, c Card, grouped bool) sdui.BoardCard
 	if words.Reason == "" {
 		bc.Dots, bc.Place = tilePlace(b, c)
 	}
-	if f := a.fallbackOf(ws, c); a.cardNeedsYou(ws, c) && !strings.HasSuffix(words.Whole, f.Who) {
-		bc.Fallback = f
+	if a.cardNeedsYou(ws, c) {
+		bc.Fallback = a.fallbackOf(ws, c)
 	}
 	if grouped {
 		bc.Group = c.Step
@@ -587,7 +597,10 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 		if line := c.voteLine(); line != "" {
 			return expertWords(line, a.alert(toneWarning))
 		}
-		return stateWords{Who: role, Doing: a.approvalWords(c), Tone: a.alert(toneWarning)}
+		if who := a.approver(c); who != "" {
+			return stateWords{Who: role, Doing: "waits for " + who}
+		}
+		return stateWords{Plain: a.needQuestion(ws, b, c, nil, agentsapi.DecideGate, ""), Tone: a.alert(toneWarning)}
 	case stateWaitsForLimit:
 		if c.LimitBack != nil {
 			return stateWords{Who: role, Doing: "waits for the limit · back " + c.LimitBack.In(time.Local).Format(clockLayout)}
@@ -605,13 +618,13 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 	return stateWords{Who: role, Doing: c.State}
 }
 
-func (a *app) approvalWords(c Card) string {
+func (a *app) approver(c Card) string {
 	if a.watches() {
 		if r, ok := a.waitingGate(a.guest.ws, c); ok && !isHuman(r.To) {
-			return "waits for " + a.whoName(a.guest.ws, r.To)
+			return a.whoName(a.guest.ws, r.To)
 		}
 	}
-	return a.voice("waits for your approval", "waits for %s")
+	return a.voice("", "%s")
 }
 
 func (a *app) cardColumn(c Card, b Board) string {
@@ -718,7 +731,10 @@ func (a *app) fallbackOf(ws string, c Card) *sdui.BoardFallback {
 		c = asks
 	}
 	words, _ := a.cardWords(ws, c)
-	return &sdui.BoardFallback{Who: words.Badge}
+	if words.stands() == "" {
+		return nil
+	}
+	return &sdui.BoardFallback{Who: words.stands()}
 }
 
 func (a *app) boardAct(ctx context.Context, ev pluginsdk.UIEvent, board string, mac bool) (any, error) {

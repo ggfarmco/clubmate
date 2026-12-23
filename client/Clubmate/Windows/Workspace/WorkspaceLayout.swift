@@ -291,7 +291,7 @@ private struct DockBand: View {
         let remote = app.remoteDevices.status
         return DockWorkspace(
             name: app.workspace(store.workspaceID)?.name ?? "",
-            unread: others.reduce(0) { $0 + app.notifications.unseen($1) },
+            unread: others.reduce(0) { $0 + app.notifications.count($1) },
             dot: remote?.titleDot == true ? remote?.computer?.colour ?? "" : nil
         )
     }

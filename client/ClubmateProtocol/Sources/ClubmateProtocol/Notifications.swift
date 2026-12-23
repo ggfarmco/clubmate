@@ -19,6 +19,14 @@ public enum NotificationKind: String, Sendable, Hashable, CaseIterable, Codable 
         }
     }
 
+    public var asks: Bool {
+        self == .needsInput || self == .permission || self == .question
+    }
+
+    public var askSymbol: String {
+        self == .question ? Self.needsInput.symbol : symbol
+    }
+
     public var symbol: String {
         switch self {
         case .needsInput: "questionmark.bubble"
@@ -45,7 +53,7 @@ public enum NotificationPolicy: String, FallbackEnum {
     public func allows(_ kind: NotificationKind) -> Bool {
         switch self {
         case .all: true
-        case .needsInput: kind == .needsInput || kind == .permission || kind == .question
+        case .needsInput: kind.asks
         case .muted: false
         }
     }
@@ -87,6 +95,7 @@ public struct NotifyPosted: Sendable, Equatable {
     public let request: String?
     public let origin: String?
     public let macMessage: String?
+    public let listed: Bool?
     public let open: NotifyOpen?
     public let date: Date?
 
@@ -108,6 +117,7 @@ public struct NotifyPosted: Sendable, Equatable {
         request = nonEmpty("request")
         origin = nonEmpty("source")
         macMessage = nonEmpty("macMessage")
+        listed = payload["listed"]?.boolValue
         open = NotifyOpen(payload["open"])
         date = nonEmpty("ts").flatMap(Date.parseRFC3339)
     }

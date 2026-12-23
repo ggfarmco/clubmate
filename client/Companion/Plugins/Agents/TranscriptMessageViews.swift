@@ -74,6 +74,7 @@ struct UserBubble: View {
                     .background(Color.surface2, in: .rect(cornerRadius: 20))
             }
         }
+        .readingColumn(.trailing)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 48)
     }
@@ -125,6 +126,7 @@ struct VoicePromptRow: View {
                 .clipShape(.rect(cornerRadius: 16))
             }
         }
+        .readingColumn(.trailing)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 48)
     }
@@ -204,6 +206,7 @@ struct AgentMessage<Content: View>: View {
                 }
             }
         }
+        .readsInColumn()
         .environment(\.openImage, store == nil ? nil : Opener(key: ([entry] + images.map(\.path)).joined(separator: "\n")) { path in
             if let ref = images.first(where: { $0.path == path }) { show(ref) }
         })
@@ -258,6 +261,7 @@ struct ThoughtView: View {
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)
                     .textSelection(.enabled)
+                    .readingColumn(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -344,6 +348,7 @@ struct GateMessageBubble: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(Color.surface1, in: .rect(cornerRadius: 20))
+        .readingColumn(.trailing)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 48)
         .accessibilityElement(children: .contain)

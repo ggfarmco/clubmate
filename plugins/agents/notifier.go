@@ -128,6 +128,7 @@ type notifyPost struct {
 	Request     string `json:"request,omitempty"`
 	Source      string `json:"source,omitempty"`
 	MacMessage  string `json:"macMessage,omitempty"`
+	Listed      bool   `json:"listed,omitempty"`
 
 	Open *contract.NotificationOpen `json:"open,omitempty"`
 }
@@ -445,6 +446,7 @@ func (n *notifier) notify(ctx context.Context, c change) {
 }
 
 func (n *notifier) post(ctx context.Context, req notifyPost) bool {
+	req.Listed = req.Kind == notifyAsks || req.Kind == notifyQuestion || req.Kind == notifyPermission
 	err := n.host.Call(ctx, "notify.post", req, nil)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "agents: notify:", err)

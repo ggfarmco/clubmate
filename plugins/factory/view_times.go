@@ -40,7 +40,7 @@ func (w waiter) waited() string { return "Waited for " + string(w) }
 func (w waiter) words() []kindWords {
 	return []kindWords{
 		{kind: partWork, label: "Work", split: "work"},
-		{kind: partWaited, label: w.waited(), split: "waiting for " + string(w)},
+		{kind: partWaited, label: w.waited(), split: "waited for " + string(w)},
 		{kind: partPull, label: labelTime, split: "pull request open"},
 		{kind: partLimit, label: "Waited for the limit", split: "waited for the limit"},
 		{kind: partBlocked, label: wordStuck, split: "stuck"},

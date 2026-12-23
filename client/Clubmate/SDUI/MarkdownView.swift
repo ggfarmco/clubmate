@@ -31,16 +31,24 @@ struct ProseLinks: Hashable {
     var code: [String: CodeLink] = [:]
 }
 
+enum ProseReading: Hashable {
+    case open
+    case column(inset: CGFloat)
+
+    static let column = ProseReading.column(inset: 0)
+}
+
 struct MarkdownText: View, Equatable {
     let text: String
     var muted = false
+    var reading: ProseReading = .open
     var links = ProseLinks()
     var openDoc: ((String) -> Void)?
     var openImage: ((String) -> Void)?
     var openCode: ((CodeLink) -> Void)?
 
     nonisolated static func == (lhs: MarkdownText, rhs: MarkdownText) -> Bool {
-        lhs.text == rhs.text && lhs.muted == rhs.muted && lhs.links == rhs.links
+        lhs.text == rhs.text && lhs.muted == rhs.muted && lhs.reading == rhs.reading && lhs.links == rhs.links
     }
 
     @Environment(\.theme) private var theme
@@ -50,7 +58,7 @@ struct MarkdownText: View, Equatable {
             ForEach(Array(ProseStore.sections(text).enumerated()), id: \.offset) { _, section in
                 switch section {
                 case .prose(let blocks):
-                    ProseText(content: ProseStore.content(blocks, muted: muted, links: links, theme: theme), linkColor: NSColor(theme.accent), openDoc: openDoc, openImage: openImage, openCode: openCode)
+                    ProseText(content: ProseStore.content(blocks, muted: muted, reading: reading, links: links, theme: theme), linkColor: NSColor(theme.accent), openDoc: openDoc, openImage: openImage, openCode: openCode)
                 case .code(let language, let text):
                     CodeBlock(language: language, text: text)
                 case .mermaid(let source):
@@ -94,6 +102,7 @@ enum ProseStore {
         let block: MarkdownBlock
         let first: Bool
         let muted: Bool
+        let reading: ProseReading
         let links: ProseLinks
         let theme: String
     }
@@ -101,6 +110,7 @@ enum ProseStore {
     private struct Content: Hashable {
         let blocks: [MarkdownBlock]
         let muted: Bool
+        let reading: ProseReading
         let links: ProseLinks
         let theme: String
     }
@@ -144,10 +154,10 @@ enum ProseStore {
         return sections
     }
 
-    static func content(_ blocks: [MarkdownBlock], muted: Bool, links: ProseLinks, theme: Theme) -> NSAttributedString {
-        let key = Content(blocks: blocks, muted: muted, links: links, theme: theme.proseKey)
+    static func content(_ blocks: [MarkdownBlock], muted: Bool, reading: ProseReading, links: ProseLinks, theme: Theme) -> NSAttributedString {
+        let key = Content(blocks: blocks, muted: muted, reading: reading, links: links, theme: theme.proseKey)
         if let content = locked({ $0.contents[key] }) { return content }
-        let content = NSAttributedString(attributedString: theme.prose(blocks, muted: muted, links: links))
+        let content = NSAttributedString(attributedString: theme.prose(blocks, muted: muted, reading: reading, links: links))
         return locked {
             if let raced = $0.contents[key] { return raced }
             $0.spend(content.length * 8)
@@ -157,8 +167,8 @@ enum ProseStore {
         }
     }
 
-    fileprivate static func piece(_ block: MarkdownBlock, first: Bool, muted: Bool, links: ProseLinks, theme: String, make: () -> NSAttributedString) -> NSAttributedString {
-        let key = Piece(block: block, first: first, muted: muted, links: links, theme: theme)
+    fileprivate static func piece(_ block: MarkdownBlock, first: Bool, muted: Bool, reading: ProseReading, links: ProseLinks, theme: String, make: () -> NSAttributedString) -> NSAttributedString {
+        let key = Piece(block: block, first: first, muted: muted, reading: reading, links: links, theme: theme)
         if let piece = locked({ $0.pieces[key] }) { return piece }
         let piece = make()
         locked {
@@ -216,34 +226,34 @@ extension Theme {
         [fontFamily ?? "", interfaceFamily, fallbackFamily, "\(uiSize)", foregroundHex, backgroundHex].joined(separator: "\u{1}")
     }
 
-    func prose(_ blocks: [MarkdownBlock], muted: Bool, links: ProseLinks = ProseLinks()) -> NSAttributedString {
+    func prose(_ blocks: [MarkdownBlock], muted: Bool, reading: ProseReading, links: ProseLinks = ProseLinks()) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let body = nsFont(size: uiSize, bold: false)
         let theme = proseKey
         for (index, block) in blocks.enumerated() {
             if index > 0 { result.append(NSAttributedString(string: "\n", attributes: [.font: body])) }
-            result.append(ProseStore.piece(block, first: index == 0, muted: muted, links: links, theme: theme) { prose(block, gap: index == 0 ? 0 : spacing.l, muted: muted, links: links) })
+            result.append(ProseStore.piece(block, first: index == 0, muted: muted, reading: reading, links: links, theme: theme) { prose(block, gap: index == 0 ? 0 : spacing.l, muted: muted, tail: tail(reading), links: links) })
         }
         return result
     }
 
-    private func prose(_ block: MarkdownBlock, gap: CGFloat, muted: Bool, links: ProseLinks) -> NSAttributedString {
+    private func prose(_ block: MarkdownBlock, gap: CGFloat, muted: Bool, tail: CGFloat, links: ProseLinks) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let body = nsFont(size: uiSize, bold: false)
         let color = NSColor(muted ? self.muted : foreground)
         switch block {
         case .heading(let level, let text):
             let font = level <= 2 ? nsFont(size: uiSize + 1, bold: true) : nsFont(size: uiSize, bold: true)
-            result.append(paragraph(text, font: font, color: color, indent: 0, before: gap, links: links))
+            result.append(paragraph(text, font: font, color: color, indent: 0, before: gap, tail: tail, links: links))
         case .paragraph(let text):
-            result.append(paragraph(text, font: body, color: color, indent: 0, before: gap, links: links))
+            result.append(paragraph(text, font: body, color: color, indent: 0, before: gap, tail: tail, links: links))
         case .list(let items):
             for (number, item) in items.enumerated() {
                 if number > 0 { result.append(NSAttributedString(string: "\n", attributes: [.font: body])) }
                 let lead = CGFloat(item.depth) * indent
                 let hang = lead + (item.marker as NSString).size(withAttributes: [.font: body]).width + spacing.m
-                let line = paragraph(item.text, font: body, color: color, indent: hang, before: number == 0 ? gap : spacing.xs, links: links)
-                let first = paragraphStyle(lead: lead, hang: hang, before: number == 0 ? gap : spacing.xs)
+                let line = paragraph(item.text, font: body, color: color, indent: hang, before: number == 0 ? gap : spacing.xs, tail: tail, links: links)
+                let first = paragraphStyle(lead: lead, hang: hang, before: number == 0 ? gap : spacing.xs, tail: tail)
                 first.tabStops = [NSTextTab(textAlignment: .natural, location: hang)]
                 let marker = NSMutableAttributedString(string: item.marker + "\t", attributes: [.font: body, .foregroundColor: NSColor(self.muted)])
                 marker.append(line)
@@ -252,7 +262,7 @@ extension Theme {
                 result.append(marker)
             }
         case .quote(let text):
-            let quote = NSMutableAttributedString(attributedString: paragraph(text, font: body, color: NSColor(self.muted), indent: 0, before: gap, links: links))
+            let quote = NSMutableAttributedString(attributedString: paragraph(text, font: body, color: NSColor(self.muted), indent: 0, before: gap, tail: tail, links: links))
             let range = NSRange(location: 0, length: quote.length)
             quote.enumerateAttribute(.paragraphStyle, in: range) { value, range, _ in
                 guard let style = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
@@ -289,10 +299,10 @@ extension Theme {
                     block.setBorderColor(NSColor(row == 0 ? borderStrong : border), for: .maxY)
                 }
                 let font = row == 0 ? nsFont(size: uiSize, bold: true) : nsFont(size: uiSize, bold: false)
-                let cell = NSMutableAttributedString(attributedString: paragraph(text, font: font, color: row == 0 ? NSColor(muted) : color, indent: 0, before: 0, links: links))
+                let cell = NSMutableAttributedString(attributedString: paragraph(text, font: font, color: row == 0 ? NSColor(muted) : color, indent: 0, before: 0, tail: 0, links: links))
                 if cell.length == 0 { cell.append(NSAttributedString(string: " ", attributes: [.font: font])) }
                 if row < lines.count - 1 || column < cells.count - 1 { cell.append(NSAttributedString(string: "\n", attributes: [.font: font])) }
-                let style = paragraphStyle(lead: 0, hang: 0, before: 0)
+                let style = paragraphStyle(lead: 0, hang: 0, before: 0, tail: 0)
                 style.textBlocks = [block]
                 style.alignment = switch align.indices.contains(column) ? align[column] : .none {
                 case .center: .center
@@ -306,7 +316,7 @@ extension Theme {
         return result
     }
 
-    private func paragraph(_ text: String, font: NSFont, color: NSColor, indent: CGFloat, before: CGFloat, links: ProseLinks) -> NSAttributedString {
+    private func paragraph(_ text: String, font: NSFont, color: NSColor, indent: CGFloat, before: CGFloat, tail: CGFloat, links: ProseLinks) -> NSAttributedString {
         let source = Markdown.inline(text, docLinks: links.docs, imageLinks: links.images, taskLinks: links.tasks, cardLinks: links.cards, codeLinks: links.code)
         let result = NSMutableAttributedString()
         for run in source.runs {
@@ -314,7 +324,7 @@ extension Theme {
             var runFont = font
             if intent.contains(.stronglyEmphasized) { runFont = runFont.with(.bold) }
             if intent.contains(.emphasized) { runFont = runFont.with(.italic) }
-            var attributes: [NSAttributedString.Key: Any] = [.font: runFont, .foregroundColor: color, .paragraphStyle: paragraphStyle(lead: indent, hang: indent, before: 0)]
+            var attributes: [NSAttributedString.Key: Any] = [.font: runFont, .foregroundColor: color, .paragraphStyle: paragraphStyle(lead: indent, hang: indent, before: 0, tail: tail)]
             if intent.contains(.code) {
                 attributes[.font] = nsMono(size: runFont.pointSize, bold: runFont.fontDescriptor.symbolicTraits.contains(.bold))
                 attributes[.backgroundColor] = NSColor(pressed)
@@ -329,7 +339,7 @@ extension Theme {
         }
         if result.length == 0 { return result }
         let head = (result.string as NSString).paragraphRange(for: NSRange(location: 0, length: 0))
-        result.addAttribute(.paragraphStyle, value: paragraphStyle(lead: indent, hang: indent, before: before), range: head)
+        result.addAttribute(.paragraphStyle, value: paragraphStyle(lead: indent, hang: indent, before: before, tail: tail), range: head)
         return result
     }
 
@@ -340,10 +350,18 @@ extension Theme {
         }
     }
 
-    private func paragraphStyle(lead: CGFloat, hang: CGFloat, before: CGFloat) -> NSMutableParagraphStyle {
+    private func tail(_ reading: ProseReading) -> CGFloat {
+        switch reading {
+        case .open: 0
+        case .column(let inset): max(1, readingColumn - inset)
+        }
+    }
+
+    private func paragraphStyle(lead: CGFloat, hang: CGFloat, before: CGFloat, tail: CGFloat) -> NSMutableParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.firstLineHeadIndent = lead
         style.headIndent = hang
+        style.tailIndent = tail
         style.paragraphSpacingBefore = before
         return style
     }

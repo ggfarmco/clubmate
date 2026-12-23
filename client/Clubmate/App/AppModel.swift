@@ -110,6 +110,7 @@ final class AppModel {
         },
         focus: { [weak self] in self?.focus.current ?? HubFocus(appActive: false, workspace: nil) },
         workspaces: { [weak self] in self?.windows.openWorkspaces ?? [] },
+        known: { [weak self] in Set(self?.workspaceStore?.workspaces.map(\.id) ?? []) },
         workspaceName: { [weak self] workspace in self?.workspace(workspace)?.name },
         reveal: { [weak self] workspace, session, owner, open in self?.focus.reveal(workspace, session: session, owner: owner, open: open, beside: true) }
     )

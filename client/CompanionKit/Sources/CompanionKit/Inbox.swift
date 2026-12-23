@@ -17,9 +17,10 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
     public let always: Bool
     public let request: String?
     public let open: NotifyOpen?
+    public let listed: Bool?
     public let date: Date
 
-    public init(notificationID: String, computerID: String, workspace: String, session: String? = nil, collapse: String? = nil, title: String = "", message: String, kind: NotificationKind = .info, viaAgent: Bool = false, pushed: Bool = false, quiet: Bool = false, always: Bool = false, request: String? = nil, open: NotifyOpen? = nil, date: Date) {
+    public init(notificationID: String, computerID: String, workspace: String, session: String? = nil, collapse: String? = nil, title: String = "", message: String, kind: NotificationKind = .info, viaAgent: Bool = false, pushed: Bool = false, quiet: Bool = false, always: Bool = false, request: String? = nil, open: NotifyOpen? = nil, listed: Bool? = nil, date: Date) {
         self.notificationID = notificationID
         self.computerID = computerID
         self.workspace = workspace
@@ -34,6 +35,7 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
         self.always = always
         self.request = request
         self.open = open
+        self.listed = listed
         self.date = date
     }
 
@@ -63,6 +65,7 @@ public struct InboxItem: Sendable, Equatable, Identifiable, Hashable {
             always: posted.always,
             request: posted.request,
             open: posted.open,
+            listed: posted.listed,
             date: posted.date ?? received
         )
     }
@@ -73,6 +76,7 @@ public struct Inbox: Sendable, Equatable {
 
     public private(set) var items: [InboxItem] = []
     public private(set) var unread: Set<String> = []
+    private var points: [String: String] = [:]
 
     public init() {}
 
@@ -83,7 +87,9 @@ public struct Inbox: Sendable, Equatable {
         items.insert(item, at: index)
         unread.insert(item.id)
         while items.count > Self.capacity {
-            unread.remove(items.removeLast().id)
+            let last = items.removeLast().id
+            unread.remove(last)
+            points[last] = nil
         }
         return true
     }
@@ -96,13 +102,38 @@ public struct Inbox: Sendable, Equatable {
         unread.remove(item.id)
     }
 
-    public mutating func markAllRead() {
-        unread.removeAll()
+    public mutating func markStuckRead() {
+        unread.subtract(items.filter { $0.kind == .stuck }.map(\.id))
     }
 
     public mutating func clear() {
         items.removeAll()
         unread.removeAll()
+        points.removeAll()
+    }
+
+    public var notes: [InboxNote] {
+        items.map(note)
+    }
+
+    private func note(_ item: InboxItem) -> InboxNote {
+        InboxNote(
+            id: item.id,
+            item: item.session.map { NeedsYouItem.id(computer: item.computerID, session: $0) },
+            request: item.request,
+            kind: item.kind,
+            name: item.displayTitle,
+            point: points[item.id] ?? InboxNote.point(item.message, kind: item.kind),
+            date: item.date,
+            read: !isUnread(item),
+            listed: InboxNote.listed(item.listed, session: item.session, viaAgent: item.viaAgent)
+        )
+    }
+
+    public mutating func learn(_ rows: [NeedsYouItem]) {
+        for item in items where item.kind.asks {
+            if let point = rows.first(where: note(item).belongs)?.row?.point, !point.isEmpty { points[item.id] = point }
+        }
     }
 
     public mutating func resolve(computer: String, session: String, kind: NotificationKind, request: String? = nil, plain: Bool = false) -> [String] {
@@ -113,6 +144,7 @@ public struct Inbox: Sendable, Equatable {
 
     public mutating func remove(computer: String) {
         items.removeAll { $0.computerID == computer }
+        points = points.filter { !$0.key.hasPrefix(computer + "|") }
         unread.subtract(unread.filter { $0.hasPrefix(computer + "|") })
     }
 }
@@ -162,36 +194,9 @@ public struct LocalAlert: Sendable, Equatable {
     }
 }
 
-public struct InboxSections: Sendable, Equatable {
-    public let waiting: [InboxItem]
-    public let earlier: [InboxItem]
-}
-
 extension InboxItem {
-    public var needsAction: Bool {
-        kind == .needsInput || kind == .permission || kind == .question
-    }
-
     public var displayTitle: String {
         title.isEmpty ? kind.label : title
-    }
-
-    public var heading: String {
-        switch kind {
-        case .needsInput, .question: "Question"
-        case .permission: "Permission"
-        default: displayTitle
-        }
-    }
-
-    public func age(now: Date) -> String {
-        let seconds = max(0, Int(now.timeIntervalSince(date)))
-        switch seconds {
-        case ..<60: return "\(seconds) s"
-        case ..<3600: return "\(seconds / 60) min"
-        case ..<86_400: return "\(seconds / 3600) h"
-        default: return "\(seconds / 86_400) d"
-        }
     }
 
     public static func pendingCommand(_ entries: [TranscriptEntry]) -> String? {
@@ -201,22 +206,5 @@ extension InboxItem {
             }
         }
         return nil
-    }
-}
-
-extension Inbox {
-    public func sections(computer: String, sessionWaiting: (InboxItem) -> Bool?) -> InboxSections {
-        var waiting: [InboxItem] = []
-        var earlier: [InboxItem] = []
-        var claimed: Set<String> = []
-        for item in items where item.computerID == computer {
-            let candidate = item.needsAction && (sessionWaiting(item) ?? isUnread(item))
-            if candidate, item.session.map({ claimed.insert($0).inserted }) ?? true {
-                waiting.append(item)
-            } else {
-                earlier.append(item)
-            }
-        }
-        return InboxSections(waiting: waiting, earlier: earlier)
     }
 }

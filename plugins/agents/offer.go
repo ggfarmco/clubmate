@@ -51,7 +51,7 @@ const (
 	handoffTakenWord   = "taken over"
 	handoffDoneLine    = "Browser handoff · done · %s"
 	handoffMissedLine  = "Browser handoff · no human · after %s · the agent went on"
-	handoffRowWord     = "browser handoff"
+	handoffRowWord     = "Browser handoff"
 	offerRowHelp       = "An offer waits"
 	rootGoneReason     = "The worktree was removed."
 	fileGoneReason     = "The file is gone."
@@ -219,13 +219,13 @@ func (s *session) editOffers(edit func(id string, c *offerCard) bool) {
 
 func (s *session) countOffers() {
 	var refs []offerRef
-	var until time.Time
+	var since, until time.Time
 	for _, en := range s.offers {
 		c := en.Offer
 		switch {
 		case !c.waits():
 		case c.Tool == contract.OfferBrowser:
-			until = c.Until
+			since, until = c.Until.Add(-time.Duration(c.args.Timeout)*time.Second), c.Until
 		case !c.seen:
 			ref := offerRef{ID: en.ID, Root: c.args.Root, Terminal: c.args.Terminal}
 			if c.args.Exists {
@@ -234,7 +234,7 @@ func (s *session) countOffers() {
 			refs = append(refs, ref)
 		}
 	}
-	s.rec.Offers, s.rec.BrowserUntil = refs, until
+	s.rec.Offers, s.rec.BrowserSince, s.rec.BrowserUntil = refs, since, until
 }
 
 func (s *session) postOffer(p offerPayload) string {

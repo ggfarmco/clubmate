@@ -158,6 +158,7 @@ type Notification struct {
 	Request     string            `json:"request,omitempty"`
 	Source      string            `json:"source,omitempty"`
 	MacMessage  string            `json:"macMessage,omitempty"`
+	Listed      bool              `json:"listed,omitempty"`
 	Open        *NotificationOpen `json:"open,omitempty"`
 }
 

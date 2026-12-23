@@ -42,26 +42,14 @@ struct InboxPlugin: CompanionPluginUI {
 
     @MainActor
     func badge(context: PluginContext) -> Int {
-        let sections = Self.sections(context)
-        return sections.waiting.count(where: context.model.inbox.isUnread)
-    }
-
-    @MainActor
-    static func store(_ context: PluginContext, _ item: InboxItem) -> AgentsStore? {
-        context.model.agents(computer: item.computerID, workspace: item.workspace)
-    }
-
-    @MainActor
-    static func sections(_ context: PluginContext) -> InboxSections {
-        context.model.inbox.sections(computer: context.connection.computer.id) { item in
-            guard let session = item.session, let store = store(context, item), store.fetched else { return nil }
-            return store.session(session)?.needsYou == true
-        }
+        context.model.inboxSplit().count
     }
 }
 
 struct InboxListView: View {
     let context: PluginContext
+
+    @State private var unfolded: Set<String> = []
 
     var body: some View {
         let model = context.model
@@ -70,20 +58,19 @@ struct InboxListView: View {
         let away = model.awayPages()
         let trail = context.navigation.trail
         let rows = needs.isEmpty ? [] : trail.rows(needs)
-        let shown = Set(all.map(\.id) + rows.map(\.id))
-        let notices = model.inbox.items.filter { item in item.session.map { !shown.contains(NeedsYouItem.id(computer: item.computerID, session: $0)) } ?? true }
-        let stuck = notices.filter { $0.kind == .stuck && model.inbox.isUnread($0) }
-        let earlier = notices.filter { $0.kind != .stuck || !model.inbox.isUnread($0) }
-        let stores = Set(notices.map { WorkspaceKey(computer: $0.computerID, workspace: $0.workspace) })
+        let split = model.inboxSplit(answered: trail.gone)
+        let days = InboxDay.list(split.past, now: Date())
+        let stores = Set(model.inbox.items.map { WorkspaceKey(computer: $0.computerID, workspace: $0.workspace) })
         List {
-            if !rows.isEmpty {
+            if !rows.isEmpty || !split.asks.isEmpty {
                 Section {
                     ForEach(rows) { row in
                         NeedsYouRow(item: row.item, current: context.navigation.workspaceKey, word: row.word) { open(row.item) }
                             .columnRow(selected: picked(row.item.destination, in: row.item.place))
                     }
+                    noteRows(split.asks, tone: .waiting)
                 } header: {
-                    CountHeader(title: "Needs you", count: String(needs.count))
+                    CountHeader(title: "Needs you", count: String(needs.count + split.asks.count))
                 }
             } else if let last = trail.last {
                 Section {
@@ -110,11 +97,18 @@ struct InboxListView: View {
                     Text("Answer when it's back.")
                 }
             }
-            if !stuck.isEmpty {
+            if !split.stuck.isEmpty {
                 Section {
-                    noticeRows(stuck)
+                    noteRows(split.stuck, tone: .stuck)
                 } header: {
-                    CountHeader(title: "Stuck", count: String(stuck.count))
+                    HStack(spacing: 6) {
+                        Text("Stuck")
+                        Text(String(split.stuck.count)).monospacedDigit()
+                        Spacer()
+                        Button("Mark Read") { model.inbox.markStuckRead() }
+                            .font(.subheadline)
+                            .accessibilityIdentifier("inbox.stuck.read")
+                    }
                 }
             }
             if !away.isEmpty {
@@ -124,13 +118,17 @@ struct InboxListView: View {
                     }
                 }
             }
-            if !earlier.isEmpty {
-                Section("Earlier") { noticeRows(earlier) }
+            ForEach(days) { day in
+                Section(day.title) {
+                    fold(day.finished, symbol: "checkmark")
+                    fold(day.closed, symbol: "questionmark.bubble")
+                    lineRows(day.rest, tone: .past)
+                }
             }
         }
         .columnList()
         .overlay {
-            if all.isEmpty && notices.isEmpty && away.isEmpty && trail.last == nil {
+            if all.isEmpty && model.inbox.items.isEmpty && away.isEmpty && trail.last == nil {
                 ContentUnavailableView("Nothing Needs You", systemImage: "tray", description: Text("Questions, permission requests and finished runs from your Macs land here while the app is open."))
             }
         }
@@ -146,7 +144,6 @@ struct InboxListView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {
-                    Button("Mark All as Read", systemImage: "envelope.open") { model.inbox.markAllRead() }
                     Button("Clear", systemImage: "trash", role: .destructive) {
                         model.inbox.clear()
                         context.navigation.setPath(context.navigation.path.filter { !InboxPlugin.isEntry($0.destination) }, tab: context.navigation.tab)
@@ -157,20 +154,58 @@ struct InboxListView: View {
         }
     }
 
-    private func noticeRows(_ items: [InboxItem]) -> some View {
-        ForEach(items) { item in
-            let unread = context.model.inbox.isUnread(item)
+    @ViewBuilder
+    private func fold(_ fold: InboxDay.Fold, symbol: String) -> some View {
+        if fold.count > 0 {
+            let shown = unfolded.contains(fold.id)
+            Button {
+                withAnimation { _ = unfolded.formSymmetricDifference([fold.id]) }
+            } label: {
+                HStack(spacing: 12) {
+                    RowIcon(systemImage: symbol)
+                        .accessibilityHidden(true)
+                    Text(fold.title)
+                        .font(.body)
+                        .foregroundStyle(Color.text)
+                    Spacer(minLength: 8)
+                    Image(systemName: shown ? "chevron.down" : "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.captionInk)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+                .listRowDensity()
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(shown ? "Expanded" : "Collapsed")
+            .accessibilityIdentifier("inbox.fold." + fold.kind.rawValue)
+            if shown { lineRows(fold.lines, tone: .folded) }
+        }
+    }
+
+    private func noteRows(_ notes: [InboxNote], tone: InboxRow.Tone) -> some View {
+        ForEach(notes) { note in noteRow(note, point: note.point, times: 1, tone: tone) }
+    }
+
+    private func lineRows(_ lines: [InboxDay.Line], tone: InboxRow.Tone) -> some View {
+        ForEach(lines) { line in noteRow(line.note, point: line.point, times: line.times, tone: tone) }
+    }
+
+    @ViewBuilder
+    private func noteRow(_ note: InboxNote, point: String, times: Int, tone: InboxRow.Tone) -> some View {
+        if let item = context.model.inbox.items.first(where: { $0.id == note.id }) {
             Button {
                 open(item)
             } label: {
-                InboxRow(item: item, waiting: false, dot: unread, command: nil, place: words(item))
+                InboxRow(note: note, point: point, times: times, tone: tone, place: place(item) == context.navigation.workspaceKey ? "" : words(item))
             }
             .buttonStyle(.plain)
             .columnRow(selected: picked(destination(item), in: place(item)))
             .swipeActions(edge: .leading) {
-                if unread {
+                if tone == .stuck {
                     Button("Mark as Read", systemImage: "envelope.open") { context.model.inbox.markRead(item) }
-                        .tint(.accentColor)
+                        .tint(Color.accent)
                 }
             }
         }
@@ -205,9 +240,7 @@ struct InboxListView: View {
     }
 
     private func words(_ item: InboxItem) -> String {
-        let store = InboxPlugin.store(context, item)
-        let workspace = context.model.connection(item.computerID)?.workspaces.first { $0.id == item.workspace }?.name
-        return [workspace, item.session.flatMap { store?.session($0)?.displayTitle }].compactMap { $0 }.joined(separator: " · ")
+        context.model.connection(item.computerID)?.workspaces.first { $0.id == item.workspace }?.name ?? ""
     }
 
     private func open(_ item: NeedsYouItem) {
@@ -243,70 +276,59 @@ private struct NothingElse: View {
     }
 }
 
-struct UnreadDot: View {
-    let shown: Bool
-
-    var body: some View {
-        Circle()
-            .fill(Color.accentColor)
-            .frame(width: 9, height: 9)
-            .opacity(shown ? 1 : 0)
-            .accessibilityHidden(!shown)
-            .accessibilityLabel("Unread")
-    }
-}
-
 struct InboxRow: View {
-    let item: InboxItem
-    let waiting: Bool
-    let dot: Bool
-    let command: String?
-    let place: String
-
-    private var muted: Bool {
-        item.kind == .done || item.kind == .info
+    enum Tone {
+        case waiting
+        case stuck
+        case past
+        case folded
     }
+
+    let note: InboxNote
+    let point: String
+    let times: Int
+    let tone: Tone
+    let place: String
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            InboxGlyph(kind: item.kind, waiting: waiting)
+            if tone == .folded {
+                Color.clear.frame(width: 28, height: 1)
+            } else {
+                InboxGlyph(kind: note.kind, tone: tone)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(item.heading)
-                        .font(.body.weight(waiting ? .semibold : .regular))
-                        .foregroundStyle(muted ? Color.captionInk : .primary)
+                    Text(note.name)
+                        .font(.body.weight(tone == .waiting ? .semibold : .regular))
+                        .foregroundStyle(Color.text)
                         .lineLimit(1)
+                    if times > 1 {
+                        Text("×\(times)")
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(Color.captionInk)
+                            .fixedSize()
+                    }
                     Spacer(minLength: 8)
                     TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                        Text(item.age(now: timeline.date))
-                            .font(.footnote)
+                        Text(InboxDay.age(note.date, now: timeline.date))
+                            .font(.footnote.monospacedDigit())
                             .foregroundStyle(Color.captionInk)
+                            .fixedSize()
                     }
                 }
-                summary
-                    .font(.subheadline)
-                    .foregroundStyle(Color.captionInk)
-                    .lineLimit(2)
-                if !place.isEmpty {
-                    Text(place)
-                        .font(.footnote)
+                let words = [point, place].filter { !$0.isEmpty }.joined(separator: " · ")
+                if !words.isEmpty {
+                    Text(words)
+                        .font(.subheadline)
                         .foregroundStyle(Color.captionInk)
-                        .lineLimit(1)
+                        .lineLimit(tone == .waiting || tone == .stuck ? 2 : 1)
                 }
             }
-            UnreadDot(shown: dot)
-                .padding(.top, 7)
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: tone == .folded ? 32 : 44)
         .contentShape(.rect)
-        .listRowDensity()
-    }
-
-    private var summary: Text {
-        if let command {
-            return Text("Run \(Text(command).font(.mono(.subheadline)))")
-        }
-        return Text(item.message.isEmpty ? item.displayTitle : item.message)
+        .listRowDensity(tone == .folded ? 6 : 11)
     }
 }
 
@@ -347,36 +369,37 @@ struct AwayRow: View {
 
 struct InboxGlyph: View {
     let kind: NotificationKind
-    let waiting: Bool
+    let tone: InboxRow.Tone
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(ink)
-            .frame(width: 28, height: 28)
-            .background(fill, in: .circle)
+        RowIcon(systemImage: symbol, tint: ink, fill: fill)
             .accessibilityHidden(true)
     }
 
     private var symbol: String {
         switch kind {
-        case .needsInput: "questionmark.bubble"
+        case .needsInput, .question: "questionmark.bubble"
         case .permission: "hand.raised"
-        case .question: "questionmark.circle"
-        case .stuck: "exclamationmark.circle"
+        case .stuck: "exclamationmark.triangle"
         case .done: "checkmark"
         case .info: "info"
         }
     }
 
-    private var ink: Color {
-        if waiting { return .onWarning }
-        return kind == .stuck ? .dangerInk : Color.captionInk
+    private var ink: Color? {
+        switch tone {
+        case .waiting: .onWarning
+        case .stuck: .dangerInk
+        case .past, .folded: nil
+        }
     }
 
-    private var fill: Color {
-        if waiting { return .warning }
-        return kind == .stuck ? Color.danger.opacity(0.18) : .surface2
+    private var fill: Color? {
+        switch tone {
+        case .waiting: .warning
+        case .stuck: .danger.opacity(0.18)
+        case .past, .folded: nil
+        }
     }
 }
 

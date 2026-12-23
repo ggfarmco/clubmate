@@ -123,7 +123,7 @@ struct SwitcherGridView: View {
                     .foregroundStyle(highlighted ? theme.foreground : theme.muted)
                     .lineLimit(1)
                 if let workspace {
-                    UnreadBadge(count: app.notifications.unseen(workspace))
+                    UnreadBadge(count: app.notifications.count(workspace))
                 }
             }
         }
@@ -256,7 +256,7 @@ struct UnreadBadge: View {
                 .foregroundStyle(theme.dangerInk)
                 .padding(.horizontal, theme.spacing.m)
                 .background(Capsule().fill(theme.toneBg(theme.dangerInk)))
-                .accessibilityLabel("\(count) unread")
+                .accessibilityLabel(count == 1 ? "1 needs you" : "\(count) need you")
         }
     }
 }

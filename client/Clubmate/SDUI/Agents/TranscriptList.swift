@@ -719,7 +719,7 @@ struct TranscriptRowPreparer: TranscriptPreparing {
             let text = node.string("text") ?? ""
             let sections = ProseStore.sections(text)
             if node.messageRole == .agent, let height = answer(node, sections, width: width - theme.gutter * 4) { return TranscriptPrepared(height: height + pad) }
-            let columns = max(20, (width - theme.gutter * 4) / (theme.uiSize * 0.55))
+            let columns = max(20, min(width - theme.gutter * 4, theme.readingColumn) / (theme.uiSize * 0.55))
             let lines = text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + 1 + CGFloat($1.count) / columns }
             return TranscriptPrepared(guess: min(lines, 400) * line + pad)
         }
@@ -731,7 +731,7 @@ struct TranscriptRowPreparer: TranscriptPreparing {
         var height = theme.spacing.l * CGFloat(sections.count - 1)
         for section in sections {
             guard case .prose(let blocks) = section, !blocks.contains(where: \.isTable) else { return nil }
-            height += ProseStore.measure(ProseStore.content(blocks, muted: false, links: links, theme: theme), width: width).height
+            height += ProseStore.measure(ProseStore.content(blocks, muted: false, reading: .column, links: links, theme: theme), width: width).height
         }
         return height
     }

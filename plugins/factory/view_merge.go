@@ -37,7 +37,7 @@ const (
 	textChanged    = "These settings changed while the form was open. This is how they are now."
 	textRulePath   = "A folder ends with /. An asterisk stands for any part of a name. Leave it empty if an agent should mark the card."
 	errTextRule    = "Write a path inside the project, without .."
-	headingAnswer  = "If you don't answer"
+	headingAnswer  = "If you do not answer"
 	headingAlways  = "Cards that always wait for you"
 	switchOnChange = "Switch the change on"
 )

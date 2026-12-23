@@ -27,7 +27,7 @@ These are final. The "Pick" column below is marked "ruled" where a ruling set it
 
 ## Needs you has one owner (Fable P0)
 
-Today the count, the status-line popover, ⌃⌘J, the bell's "Waiting for you" pin, the phone list and push escalation read one list of the agents plugin. The Factory decides which cards need the user (CLAUDE.md: decided once, in the Go plugin) and hands each card to that one list as an entry with no session, as run and gate entries are today. A card whose step session asks counts once: the card is the entry, the session row shows `↑ asks` under it. Pushes for a card are held, escalated and withdrawn as for sessions. A store-build phone shows such an entry as a plain row (`Answer on the Mac` when it cannot answer); no new value in a strict enum the store builds read.
+Today the count, the status-line popover, ⌃⌘J, the bell's "Needs you" pin, the phone list and push escalation read one list of the agents plugin. The Factory decides which cards need the user (CLAUDE.md: decided once, in the Go plugin) and hands each card to that one list as an entry with no session, as run and gate entries are today. A card whose step session asks counts once: the card is the entry, the session row shows `↑ asks` under it. Pushes for a card are held, escalated and withdrawn as for sessions. A store-build phone shows such an entry as a plain row (`Answer on the Mac` when it cannot answer); no new value in a strict enum the store builds read.
 
 ## Links
 

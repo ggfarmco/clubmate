@@ -15,6 +15,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     nonisolated private static let openSectionKey = "openSection"
     nonisolated private static let openPageKey = "openPage"
     private static let saveDelay = Duration.milliseconds(500)
+    private static let noCommand = -32004
 
     private(set) var hub: NotificationHub
     private(set) var systemOff = false
@@ -23,6 +24,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored private var notifier = AgentNotifier()
     @ObservationIgnored private var lists: [String: AgentSessionList] = [:]
     @ObservationIgnored private let fetches = Coalescer<String, [AgentSession]?>()
+    @ObservationIgnored private lazy var waiting = LatestFetch { [weak self] in await self?.fetchWaiting() ?? true }
     @ObservationIgnored private var listener: Task<Void, Never>?
     @ObservationIgnored private var checks: Task<Void, Never>?
     @ObservationIgnored private var saving: Task<Void, Never>?
@@ -32,6 +34,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored private let run: Run
     @ObservationIgnored private let focus: @MainActor () -> HubFocus
     @ObservationIgnored private let workspaces: @MainActor () -> Set<String>
+    @ObservationIgnored private let known: @MainActor () -> Set<String>
     @ObservationIgnored private let workspaceName: @MainActor (String) -> String?
     @ObservationIgnored private let reveal: @MainActor (String, String?, String?, NotifyOpen?) -> Void
 
@@ -40,6 +43,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         run: @escaping Run,
         focus: @escaping @MainActor () -> HubFocus,
         workspaces: @escaping @MainActor () -> Set<String>,
+        known: @escaping @MainActor () -> Set<String>,
         workspaceName: @escaping @MainActor (String) -> String?,
         reveal: @escaping @MainActor (String, String?, String?, NotifyOpen?) -> Void
     ) {
@@ -50,6 +54,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         self.run = run
         self.focus = focus
         self.workspaces = workspaces
+        self.known = known
         self.workspaceName = workspaceName
         self.reveal = reveal
         super.init()
@@ -71,8 +76,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         updateBadge()
     }
 
-    func unseen(_ workspace: String) -> Int {
-        hub.unseen(workspace)
+    func count(_ workspace: String) -> Int {
+        hub.count(workspace)
     }
 
     func adopt(_ client: CoreClient) {
@@ -82,17 +87,26 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
             let after = await Self.resumePoint(client, lastSeq: lastSeq)
             if after == .max { self?.hub.inbox.forgetSeq() }
             guard let agents = try? await client.busEvents(pattern: Topic.agentsChanged),
+                  let plugins = try? await client.busEvents(pattern: Topic.pluginChanged),
                   let posted = try? await client.busEvents(pattern: Topic.notifyPosted, after: after) else { return }
             self?.checkOpenWorkspaces()
+            self?.waiting.ask()
             let agentChanges = Task { [weak self] in
                 for await event in agents {
+                    self?.waiting.ask()
                     await self?.agentsChanged(event)
+                }
+            }
+            let pluginChanges = Task { [weak self] in
+                for await _ in plugins {
+                    self?.waiting.ask()
                 }
             }
             for await event in posted {
                 await self?.posted(event)
             }
             agentChanges.cancel()
+            pluginChanges.cancel()
         }
     }
 
@@ -121,16 +135,31 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func focusChanged() {
-        var next = hub
-        let current = focus()
-        next.focused(current)
-        for (workspace, list) in lists {
-            next.waiting.update(workspace: workspace, session: nil, sessions: list.items, shown: { current.shows(workspace: $0.workspace, session: $0.id) })
+    private func fetchWaiting() async -> Bool {
+        let start = Date()
+        switch await run("", CommandInvocation(id: AgentCommand.activity)) {
+        case .success(let reply):
+            let known = known()
+            hub.list(HubRow.list(reply, known: known), known: known, from: start)
+        case .failure(.rpc(code: Self.noCommand, _)):
+            hub.unlist()
+        case .failure:
+            return false
         }
-        guard next.inbox != hub.inbox || next.waiting != hub.waiting else { return }
-        hub = next
         changed()
+        return true
+    }
+
+    func focusChanged() {
+        var next = hub.inbox
+        next.handleShown(focus())
+        guard next != hub.inbox else { return }
+        hub.inbox = next
+        changed()
+    }
+
+    func settle() {
+        hub.settle()
     }
 
     func handle(_ id: String) {
@@ -138,8 +167,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         changed()
     }
 
-    func handleAll() {
-        hub.inbox.handleAll()
+    func handleStuck() {
+        hub.inbox.handleStuck()
         changed()
     }
 
@@ -148,19 +177,18 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         reveal(entry.note.workspace, entry.note.session, entry.note.owner, entry.note.open)
     }
 
-    func open(_ alert: AgentAlert) {
-        handle(alert.id)
-        reveal(alert.workspace, alert.session, AgentNotifier.section, nil)
+    func open(_ item: HubRow) {
+        reveal(item.workspace, item.row.session.id, nil, item.row.target)
     }
 
     func keep(_ workspaces: Set<String>) {
         hub.keep(workspaces)
         changed()
+        waiting.ask()
     }
 
     func keepOpen(_ workspaces: Set<String>) {
         let added = workspaces.subtracting(agents.keys)
-        hub.waiting.keep(workspaces)
         agents = agents.filter { workspaces.contains($0.key) }
         lists = lists.filter { workspaces.contains($0.key) }
         if !added.isEmpty { checkOpenWorkspaces() }
@@ -185,7 +213,6 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func agentDeleted(_ workspace: String, _ session: String) {
-        hub.waiting.remove(workspace: workspace, session: session)
         try? lists[workspace]?.replace([], for: session)
         withdraw(hub.handleResolved(workspace: workspace, session: session, sessions: []) + hub.handleTurnEnded(workspace: workspace, session: session))
     }
@@ -240,7 +267,6 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         withdraw(hub.handleResolved(workspace: workspace, session: session, sessions: all))
         let sessions = all.filter { session == nil || $0.id == session }
         let current = focus()
-        hub.waiting.update(workspace: workspace, session: session, sessions: sessions, shown: { current.shows(workspace: $0.workspace, session: $0.id) })
         for alert in notifier.pending(sessions, shown: { current.shows(workspace: $0.workspace, session: $0.id) }) where !notifier.isPosted(alert) {
             let note = HubNotification(alert)
             guard accept(note, policy: sessions.first { $0.id == alert.session }?.notifyEffective ?? .all) else { continue }
@@ -353,7 +379,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func updateBadge() {
-        NSApp.dockTile.badgeLabel = hub.unseenTotal > 0 ? "\(hub.unseenTotal)" : nil
+        let count = hub.count()
+        NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {

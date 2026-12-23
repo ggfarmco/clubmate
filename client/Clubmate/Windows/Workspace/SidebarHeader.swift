@@ -71,7 +71,7 @@ struct BellButton: View {
         }
         .buttonStyle(.plain)
         .help("Notifications (\(ShortcutOverrides.shared.label(AppShortcuts.notifications) ?? "⇧⌘I"))")
-        .accessibilityLabel(count > 0 ? "Notifications, \(count) unread" : "Notifications")
+        .accessibilityLabel(count > 0 ? "Notifications, \(count) need you" : "Notifications")
         .disabled(windowID == nil)
         .testNode(id, role: "button", label: "\(count)")
         .popover(isPresented: shown, arrowEdge: .bottom) {
@@ -84,7 +84,7 @@ struct BellButton: View {
     }
 
     private var count: Int {
-        app.notifications.hub.bellCount
+        app.notifications.hub.count()
     }
 
     private var shown: Binding<Bool> {

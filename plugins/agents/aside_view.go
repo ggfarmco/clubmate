@@ -330,7 +330,7 @@ func asideHeader(sc screen) sdui.Node {
 	display := displayStatus(rec, sc.Children)
 	badges := []sdui.HeaderBadge{{Text: readOnlyBadge}}
 	if needsYou(rec) {
-		badges = append([]sdui.HeaderBadge{{Text: waitingBadge, Tone: statusTones[statusWaiting], Waits: true}}, badges...)
+		badges = append([]sdui.HeaderBadge{{Text: needsYouBadge, Tone: statusTones[statusWaiting], Waits: true}}, badges...)
 	}
 	var buttons []sdui.Node
 	if turnActive(rec) {

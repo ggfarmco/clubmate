@@ -269,7 +269,8 @@ func (a *app) gateQueue(ws, id string, b Board, s Step, cards []Card, selected s
 		target := gatePage(b.ID, s.ID, c.ID)
 		r, _ := a.openGateOf(ws, c)
 		_, reply := a.answeredAt(ws, r)
-		rows = append(rows, sdui.Item{ID: target, Label: cardTitle(c), Caption: a.needCaption(ws, c, reply, ""), Icon: "checkmark.shield", Tone: a.alert(toneWarning), Activity: pageActivity(target)})
+		words, _ := a.cardWords(ws, c)
+		rows = append(rows, sdui.Item{ID: target, Label: cardTitle(c), Caption: joinRow(upperFirst(reply), words.Badge), Icon: "checkmark.shield", Tone: a.alert(toneWarning), Activity: pageActivity(target)})
 	}
 	return sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/cards", rows, selected), actionOpen)).WithMarked(selected)
 }

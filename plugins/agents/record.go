@@ -160,6 +160,7 @@ type askingSection struct {
 	Asks          bool        `json:"asks"`
 	Question      string      `json:"question,omitempty"`
 	QuestionID    string      `json:"questionId,omitempty"`
+	QuestionAt    time.Time   `json:"questionAt,omitzero"`
 	AsksParent    bool        `json:"asksParent,omitempty"`
 	PermAskedAt   *time.Time  `json:"permAskedAt,omitempty"`
 	MayAsk        bool        `json:"mayAsk,omitempty"`
@@ -170,6 +171,7 @@ type askingSection struct {
 	OpenSince     time.Time   `json:"openSince,omitzero"`
 	Offers        []offerRef  `json:"offerRefs,omitempty"`
 	BrowserUntil  time.Time   `json:"browserUntil,omitzero"`
+	BrowserSince  time.Time   `json:"browserSince,omitzero"`
 	Refused       int         `json:"refused,omitempty"`
 	AFK           bool        `json:"afk,omitempty"`
 	AFKBy         string      `json:"afkBy,omitempty"`
@@ -360,6 +362,9 @@ type pendingSummary struct {
 	Lead    string    `json:"lead,omitempty"`
 	Subject string    `json:"subject,omitempty"`
 	At      time.Time `json:"at"`
+
+	first string
+	more  int
 }
 
 type sessionStore interface {

@@ -73,6 +73,21 @@ func sentLabels() *elicitLabels {
 	return &l
 }
 
+func (el elicitation) asked() []elicitField {
+	return slices.DeleteFunc(slices.Clone(el.Fields), func(f elicitField) bool { return isCustom(el.Fields, f) })
+}
+
+func (el elicitation) firstQuestion() (string, int) {
+	fields := el.asked()
+	if len(fields) == 0 || fields[0].Description == "" {
+		return "", 0
+	}
+	if !isChoice(fields[0]) && agentsapi.AskLead(el.Message, fieldsAsk(fields)) != "" {
+		return "", 0
+	}
+	return fields[0].Description, len(fields) - 1
+}
+
 func fieldsAsk(fields []elicitField) bool {
 	return !slices.ContainsFunc(fields, func(f elicitField) bool { return f.Description == "" })
 }

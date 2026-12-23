@@ -384,7 +384,7 @@
                                 {
                                   "id": "analyst",
                                   "label": "Analyst",
-                                  "detail": "4 min · waiting for you",
+                                  "detail": "4 min · needs you",
                                   "icon": "bubble.left",
                                   "tone": "warning"
                                 },
@@ -435,7 +435,7 @@
                                       "id": "analyst",
                                       "label": "Analyst",
                                       "state": "waits",
-                                      "note": "waiting for you",
+                                      "note": "needs you",
                                       "time": "4 min",
                                       "parts": [
                                         {
@@ -1777,7 +1777,7 @@
                                 {
                                   "id": "analyst",
                                   "label": "Analyst",
-                                  "detail": "1 min · waiting for you",
+                                  "detail": "1 min · needs you",
                                   "icon": "bubble.left",
                                   "tone": "warning"
                                 },
@@ -1828,7 +1828,7 @@
                                       "id": "analyst",
                                       "label": "Analyst",
                                       "state": "waits",
-                                      "note": "waiting for you",
+                                      "note": "needs you",
                                       "time": "1 min",
                                       "parts": [
                                         {

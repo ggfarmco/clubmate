@@ -172,7 +172,7 @@ extension SDUIBoardFallback {
     init?(_ value: JSONValue?) {
         guard let fields = value?.objectValue, let who = fields["who"]?.stringValue else { return nil }
         self.init(
-            who: who,
+            who: who.hasSuffix(" (model)") ? String(who.dropLast(8)) : who,
             deadline: Self.date(fields["deadline"]),
             paused: fields["paused"]?.boolValue ?? false,
             left: fields["left"]?.numberValue.flatMap { Int(exactly: $0.rounded()) },

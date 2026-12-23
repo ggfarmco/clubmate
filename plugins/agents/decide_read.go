@@ -45,7 +45,7 @@ type otherSpace struct {
 func (a *app) flowOthers(workspace string) []otherSpace {
 	var out []otherSpace
 	var ids []string
-	for id, act := range a.workspaceActivities() {
+	for id, act := range a.workspaceActivities(func(record) string { return "" }) {
 		if id != workspace && act.NeedsYou > 0 {
 			out = append(out, otherSpace{Workspace: id, Waits: act.NeedsYou})
 			ids = append(ids, id)

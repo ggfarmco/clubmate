@@ -36,19 +36,27 @@ func (r Request) decided() *PastDecision {
 }
 
 type waitWords struct {
-	Badge string
-	Line  string
-	Page  string
-	Timed bool
+	Badge   string
+	Line    string
+	Page    string
+	OnlyYou bool
+	Timed   bool
 }
 
 func (w waitWords) onPage() string {
 	return cmp.Or(w.Page, w.Badge)
 }
 
+func (w waitWords) stands() string {
+	if w.OnlyYou {
+		return ""
+	}
+	return w.Badge
+}
+
 func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 	if r.Kind == requestClose {
-		return waitWords{Badge: badgeClose, Line: a.lineNobody()}
+		return a.only(a.lineNobody())
 	}
 	now := a.now()
 	past, had := "", r.Past != nil
@@ -56,8 +64,8 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 		past = a.shortName(ws, r.Past.By)
 	}
 	if !isHuman(r.To) {
-		who := a.shortName(ws, r.To)
-		return waitWords{Badge: who + " is deciding", Line: who + " is deciding now.", Timed: true}
+		words := a.shortName(ws, r.To) + " is deciding"
+		return waitWords{Badge: words, Line: words + ".", Timed: true}
 	}
 	var h hold
 	if onFinal(b, c) {
@@ -69,19 +77,23 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 	case onFinal(b, c) && r.Kind == requestGate && endsOf(b, c) == endsPR:
 		return a.only(a.boardWords(ws, b).in(a.voice(textOnlyYours, "Only %s can approve: other people will see the pull request.")))
 	case r.GivenBack || r.NoFallback == noFallbackTakenBack:
-		line := a.voice("You took the decision back.", "%s took the decision back.")
+		line := a.voice("You took the decision back", "%s took the decision back")
 		if had {
-			line = fmt.Sprintf("%s %s at %s and %s took it back.", past, pastVerb(r.Past.Kind), whenText(r.Past.At, now), a.whom())
+			line += " from " + past
 		}
-		return a.only(a.lineOnly()+line, "taken back")
+		return a.only(a.lineOnly()+line+".", "taken back")
 	case r.NoFallback == noFallbackFailed && had:
 		return a.only(a.lineOnly()+past+" could not decide; the thread says why.", past+" failed")
 	case h.Kind == holdUnread:
 		return a.only(a.lineOnly()+"Clubmate can't read which files the card changes: "+unreadWhy(h.Err)+".", "files not read")
 	case r.Doc != nil:
-		return waitWords{Badge: joinRow(c.expertOf(r.Run), r.Doc.badge()), Line: a.lineNobody()}
+		words := a.only(a.lineNobody())
+		words.Badge = joinRow(c.expertOf(r.Run), r.Doc.badge())
+		return words
 	case r.Fallback == nil && r.Kind == requestQuestion:
-		return waitWords{Badge: a.asksOwner(b, c, r), Line: a.lineNobody()}
+		words := a.only(a.lineNobody())
+		words.Badge = c.expertOf(r.Run)
+		return words
 	case r.Fallback == nil:
 		words := a.only(a.lineNobody())
 		if count := c.voteCount(); count != "" && r.Step == c.Step {
@@ -91,47 +103,47 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 	case h.Kind == holdReading:
 		return a.only(a.onlyDecide()+" until Clubmate has read which files the card changes.", "reading files")
 	}
-	who := a.shortName(ws, r.Fallback.To)
-	switch {
-	case r.Paused:
+	who, you := a.shortName(ws, r.Fallback.To), a.voice("You decide. ", "%s decides. ")
+	if r.Paused {
 		left := waitText(r.PausedLeft)
-		return waitWords{Badge: "Paused · " + left + " left", Page: "Timer paused · " + left + " left, then " + who + " decides", Line: who + a.voice(" waits until your question is answered. Then you have ", " waits until a question of %[1]s is answered. Then %[1]s has ") + left + " left."}
-	case r.WaitsForLimit && r.LimitBack == nil:
-		return waitWords{Badge: who + " decides after its limit", Line: "If " + a.noAnswer() + ", " + who + " decides when its usage limit resets.", Timed: true}
-	case r.WaitsForLimit:
-		at := whenText(*r.LimitBack, now)
-		return waitWords{Badge: who + " decides " + onTime(*r.LimitBack, now), Line: "If " + a.noAnswer() + ", " + who + " decides after " + at + ", when its usage limit resets.", Timed: true}
-	case r.Deadline == nil:
+		return waitWords{
+			Badge: a.voice("Waits for the agent to answer you", "Waits for the agent to answer %s"),
+			Page:  "Timer paused · " + left + " left, then " + who + " decides",
+			Line:  you + who + a.voice(" waits until your question is answered, then you have ", " waits until a question of %[1]s is answered, then %[1]s has ") + left + " left.",
+		}
+	}
+	at, limit := r.decidesAt()
+	switch {
+	case at == nil && !limit:
 		return a.only(a.lineNobody())
+	case at == nil:
+		words := who + " decides after its usage limit"
+		return waitWords{Badge: words, Line: you + "If " + a.noAnswer() + ", " + words + ".", Timed: true}
 	}
-	at := whenText(*r.Deadline, now)
-	line := "If " + a.noAnswer() + " by " + at + ", " + who
-	badge := who + " decides " + onTime(*r.Deadline, now)
-	if r.Kind == requestQuestion {
-		return waitWords{Badge: badge, Line: line + " answers for " + a.whom() + ".", Timed: true}
+	by := " by " + whenText(*at, now)
+	if limit {
+		by += ", when its usage limit is back"
 	}
-	return waitWords{Badge: badge, Line: line + " approves the card or sends it back.", Timed: true}
+	return waitWords{Badge: who + " decides " + onTime(*at, now), Line: you + "If " + a.noAnswer() + by + ", " + who + " decides.", Timed: true}
+}
+
+func (r Request) decidesAt() (at *time.Time, limit bool) {
+	if r.WaitsForLimit || r.Deadline != nil && r.LimitBack != nil && r.LimitBack.After(*r.Deadline) {
+		return r.LimitBack, true
+	}
+	return r.Deadline, false
 }
 
 func (a *app) cardWords(ws string, c Card) (waitWords, bool) {
-	b, _ := a.store.board(ws, c.Board)
-	r, ok := a.waitingRequest(ws, c)
-	switch {
-	case ok:
+	if r, ok := a.waitingRequest(ws, c); ok {
+		b, _ := a.store.board(ws, c.Board)
 		return a.waitWords(ws, b, c, r), true
-	case c.State == stateAsksYou:
-		return waitWords{Badge: a.asksOwner(b, c, Request{Step: c.Step})}, false
 	}
 	return a.only(""), false
 }
 
-func (a *app) asksOwner(b Board, c Card, r Request) string {
-	return cmp.Or(c.expertOf(r.Run), stepName(b, r.Step)) + " asks " + a.whom()
-}
-
 func (a *app) only(line string, why ...string) waitWords {
-	say := func(who string) string { return strings.Join(append([]string{who}, why...), keySeparator) }
-	return waitWords{Badge: say("Only " + a.whom()), Line: line, Page: say(a.onlyDecide())}
+	return waitWords{Line: line, Page: strings.Join(append([]string{a.onlyDecide()}, why...), keySeparator), OnlyYou: true}
 }
 
 func (a *app) onlyDecide() string { return a.voice("Only you decide", "Only %s decides") }
@@ -139,7 +151,7 @@ func (a *app) onlyDecide() string { return a.voice("Only you decide", "Only %s d
 func (a *app) lineOnly() string { return a.onlyDecide() + ". " }
 
 func (a *app) lineNobody() string {
-	return a.lineOnly() + a.voice("The card waits until you answer.", "The card waits until %s answers.")
+	return a.onlyDecide() + "."
 }
 
 func (a *app) leavesTo(label string) string {

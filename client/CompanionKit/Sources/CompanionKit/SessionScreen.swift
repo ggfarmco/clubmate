@@ -14,7 +14,7 @@ public enum SessionState: String, Sendable, CaseIterable {
 
     public var label: String {
         switch self {
-        case .waitingForYou: "Waiting for you"
+        case .waitingForYou: "Needs you"
         case .askingYou: "Asking you"
         case .askingParent: "Asking parent"
         case .running: "Running"

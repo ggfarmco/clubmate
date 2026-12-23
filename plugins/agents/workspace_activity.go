@@ -20,11 +20,11 @@ func (w workspaceActivity) empty() bool {
 	return w.NeedsYou == 0 && w.Running == 0 && w.Failed == 0 && w.LastActiveAt.IsZero() && w.Away == nil
 }
 
-func (a *app) activityCommand(context.Context, pluginsdk.CommandRun) (any, error) {
-	return a.workspaceActivities(), nil
+func (a *app) activityCommand(ctx context.Context, _ pluginsdk.CommandRun) (any, error) {
+	return a.workspaceActivities(func(rec record) string { return a.branchOf(ctx, rec) }), nil
 }
 
-func (a *app) workspaceActivities() map[string]workspaceActivity {
+func (a *app) workspaceActivities(branch func(record) string) map[string]workspaceActivity {
 	byWS := a.listByWorkspace()
 	for _, id := range append(a.runNeeds.workspaces(), a.cardNeeds.workspaces()...) {
 		if _, ok := byWS[id]; !ok {
@@ -50,7 +50,7 @@ func (a *app) workspaceActivities() map[string]workspaceActivity {
 		act := activityOf(infos)
 		act.Away = entries[id]
 		if !act.empty() {
-			act.Waiting = waitingRows(infos, live)
+			act.Waiting = waitingRows(infos, live, branch)
 			out[id] = act
 		}
 	}

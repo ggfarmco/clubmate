@@ -29,6 +29,8 @@ struct MessageNodeView: View, Equatable {
                         })
                 }
             }
+            .frame(maxWidth: theme.readingColumn)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .opacity(sending ? 0.6 : 1)
             .help(sending ? "Sending…" : "")
             .accessibilityValue(sending ? "Sending" : "")
@@ -36,7 +38,7 @@ struct MessageNodeView: View, Equatable {
             ThoughtView(id: node.id ?? "", text: text, seconds: node.props["seconds"]?.numberValue.map(Int.init), open: node.bool("open") == true)
         case .agent:
             if let to = node.handoffTo, let id = node.id {
-                HandoffView(id: id, title: Handoff.title(to: to, text: text)) { agent(text) }
+                HandoffView(id: id, title: Handoff.title(to: to, text: text)) { agent(text, inset: theme.indent) }
             } else {
                 stamped(.leading) { agent(text) }
             }
@@ -59,7 +61,7 @@ struct MessageNodeView: View, Equatable {
         }
     }
 
-    @ViewBuilder private func agent(_ text: String) -> some View {
+    @ViewBuilder private func agent(_ text: String, inset: CGFloat = 0) -> some View {
         let open = { [node, dispatch] (target: String) in dispatch(node, .named("openDoc", .string(target))) }
         let message = node.id ?? ""
         let images = node.images
@@ -70,7 +72,7 @@ struct MessageNodeView: View, Equatable {
             dispatch(node, .named("openLocation", .object(value)))
         }
         VStack(alignment: .leading, spacing: theme.spacing.l) {
-            MarkdownText(text: text, links: ProseLinks(docs: node.docLinks, images: node.imageLinks, tasks: node.taskLinks, cards: node.cardLinks, code: node.codeLinks), openDoc: open, openImage: openImage, openCode: openCode)
+            MarkdownText(text: text, reading: .column(inset: inset), links: ProseLinks(docs: node.docLinks, images: node.imageLinks, tasks: node.taskLinks, cards: node.cardLinks, code: node.codeLinks), openDoc: open, openImage: openImage, openCode: openCode)
                 .equatable()
                 .frame(maxWidth: .infinity, alignment: .leading)
             let cards = node.docCards
@@ -401,7 +403,7 @@ private struct ThoughtView: View {
             }
             .buttonStyle(.plain)
             if expanded {
-                MarkdownText(text: text, muted: true)
+                MarkdownText(text: text, muted: true, reading: .column(inset: theme.indent))
                     .equatable()
                     .padding(.leading, theme.indent)
                     .frame(maxWidth: .infinity, alignment: .leading)

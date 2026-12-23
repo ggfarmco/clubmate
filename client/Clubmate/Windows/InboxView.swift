@@ -8,54 +8,55 @@ struct InboxView: View {
     @Environment(WindowRouter.self) private var windows
     @Environment(\.theme) private var theme
     @State private var kind: NotificationKind?
+    @State private var unfolded: Set<String> = []
     @State private var contentHeight: CGFloat?
 
     private static let width: CGFloat = 380
     private static let height: CGFloat = 480
-    private static let tick: TimeInterval = 1
+    private static let cap = 4
+    private static let more = "more"
 
     var body: some View {
         let notifications = app.notifications
-        let pinned = notifications.hub.pinned
-        let history = notifications.hub.inbox.history(kind)
+        let split = notifications.hub.split
+        let days = InboxDay.list(split.past, kind: kind, now: Date())
+        let needs = needs(notifications, split)
         VStack(alignment: .leading, spacing: 0) {
-            header(notifications)
+            header
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if !pinned.isEmpty {
-                        caption("Waiting for you")
-                        ForEach(pinned) { pin in
-                            switch pin {
-                            case .permission(let alert):
-                                row(
-                                    id: alert.id,
-                                    kind: alert.kind,
-                                    title: alert.title,
-                                    message: alert.body,
-                                    source: HubNotification(alert).source(workspaceName: app.workspace(alert.workspace)?.name),
-                                    date: alert.date,
-                                    unread: true
-                                ) { open { notifications.open(alert) } }
-                            case .input(let entry):
-                                entryRow(entry, notifications)
-                            }
-                        }
-                        .environment(\.sduiParent, "inbox.pinned")
-                        Divider()
-                        caption("History")
+                    if !needs.isEmpty {
+                        needsList(needs, count: split.count - split.stuck.count)
                     }
-                    if history.isEmpty {
+                    if !split.stuck.isEmpty {
+                        caption("Stuck", count: split.stuck.count, ink: theme.dangerInk) {
+                            Button("Mark read") { notifications.handleStuck() }
+                                .buttonStyle(.plain)
+                                .font(theme.uiSmall)
+                                .foregroundStyle(theme.text2)
+                                .testNode("inbox.stuck.read", role: "button", label: "Mark read")
+                        }
+                        ForEach(split.stuck) { note in
+                            noteRow(note, ink: theme.dangerInk)
+                        }
+                        .environment(\.sduiParent, "inbox.stuck")
+                    }
+                    if !days.isEmpty, !needs.isEmpty || !split.stuck.isEmpty {
+                        Divider().padding(.top, theme.spacing.m)
+                    }
+                    ForEach(days) { day in
+                        dayList(day)
+                    }
+                    .environment(\.sduiParent, "inbox")
+                    if days.isEmpty, needs.isEmpty, split.stuck.isEmpty {
                         Text("No notifications")
                             .font(theme.ui)
                             .foregroundStyle(theme.muted)
                             .padding(theme.gutter)
                     }
-                    ForEach(history) { entry in
-                        entryRow(entry, notifications)
-                    }
-                    .environment(\.sduiParent, "inbox")
                 }
+                .padding(.bottom, theme.spacing.m)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
             .frame(idealHeight: contentHeight)
@@ -70,9 +71,11 @@ struct InboxView: View {
         .frame(maxHeight: Self.height)
         .fixedSize(horizontal: false, vertical: true)
         .background(PopoverAppearance(dark: theme.isDark))
+        .onAppear { notifications.settle() }
+        .onDisappear { notifications.settle() }
     }
 
-    private func header(_ notifications: Notifications) -> some View {
+    private var header: some View {
         HStack(spacing: theme.gutter) {
             Text("Notifications")
                 .font(theme.title)
@@ -95,44 +98,164 @@ struct InboxView: View {
             .fixedSize()
             .help("Show kind")
             .testMenu("inbox.kind", ["All"].map { LayoutMenuItem(title: $0) } + NotificationKind.allCases.map { LayoutMenuItem(title: $0.label) })
-            ViewThatFits(in: .horizontal) {
-                Button { notifications.handleAll() } label: { Text("Mark all read").font(theme.ui) }
-                Button { notifications.handleAll() } label: { Image(systemName: "checkmark.circle") }
-                    .help("Mark all read")
-                    .accessibilityLabel("Mark all read")
-            }
-            .disabled(notifications.hub.inbox.unhandled.isEmpty)
         }
         .padding(theme.gutter)
     }
 
-    private func caption(_ text: String) -> some View {
-        Text(text)
-            .font(theme.uiSmall)
-            .foregroundStyle(theme.muted)
+    private enum Need: Identifiable {
+        case row(WaitingTrail<HubRow>.Row)
+        case note(InboxNote)
+
+        var id: String {
+            switch self {
+            case .row(let row): row.id
+            case .note(let note): note.id
+            }
+        }
+
+        var date: Date {
+            switch self {
+            case .row(let row): row.item.at
+            case .note(let note): note.date
+            }
+        }
+    }
+
+    private func needs(_ notifications: Notifications, _ split: InboxSplit) -> [Need] {
+        (notifications.hub.trail.rows(notifications.hub.rows).map(Need.row) + split.asks.map(Need.note)).sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+    }
+
+    @ViewBuilder
+    private func needsList(_ needs: [Need], count: Int) -> some View {
+        let all = unfolded.contains(Self.more)
+        caption("Needs you", count: count, ink: theme.warningInk) {}
+        ForEach(all ? needs[...] : needs.prefix(Self.cap)) { need in
+            switch need {
+            case .row(let row): waitingRow(row)
+            case .note(let note): noteRow(note, ink: theme.warningInk)
+            }
+        }
+        .environment(\.sduiParent, "inbox.pinned")
+        if needs.count > Self.cap {
+            toggle(Self.more, icon: all ? "chevron.up" : "chevron.down", text: all ? "Show \(Self.cap)" : "\(needs.count - Self.cap) more", ink: theme.muted) {
+                if !all, let newest = needs.map(\.date).max() {
+                    age(newest, lead: "newest ")
+                }
+            }
+        }
+    }
+
+    private func waitingRow(_ need: WaitingTrail<HubRow>.Row) -> some View {
+        let item = need.item
+        return row(
+            id: item.id,
+            icon: need.word != nil ? "checkmark" : item.row.titleFirst ? "checkmark.seal" : item.row.kind.askSymbol,
+            ink: need.word != nil ? theme.muted : theme.warningInk,
+            title: item.name,
+            point: item.row.point,
+            lines: 2,
+            label: item.row.kind.label,
+            help: help(item.workspace, item.row.branch, item.at)
+        ) {
+            if let word = need.word {
+                Text(word).font(theme.uiSmall).foregroundStyle(theme.muted).fixedSize()
+            } else {
+                place(item.workspace, item.row.branch)
+                age(item.at)
+            }
+        } action: {
+            open { app.notifications.open(item) }
+        }
+        .opacity(need.word == nil ? 1 : 0.5)
+    }
+
+    @ViewBuilder
+    private func dayList(_ day: InboxDay) -> some View {
+        caption(day.title) {}
+        fold(day.finished, icon: NotificationKind.done.symbol)
+        fold(day.closed, icon: NotificationKind.needsInput.symbol)
+        ForEach(day.rest) { line in
+            noteRow(line.note, point: line.point, times: line.times, ink: theme.muted, lines: 1)
+        }
+    }
+
+    @ViewBuilder
+    private func fold(_ fold: InboxDay.Fold, icon: String) -> some View {
+        if fold.count > 0 {
+            let shown = unfolded.contains(fold.id)
+            toggle(fold.id, icon: icon, text: fold.title, ink: theme.foreground) {
+                Image(systemName: shown ? "chevron.down" : "chevron.right")
+                    .font(theme.uiSmall)
+                    .foregroundStyle(theme.muted)
+            }
+            if shown {
+                ForEach(fold.lines) { line in
+                    noteRow(line.note, point: line.point, times: line.times, ink: nil, lines: 1)
+                }
+            }
+        }
+    }
+
+    private func toggle(_ id: String, icon: String, text: String, ink: Color, @ViewBuilder trailing: () -> some View) -> some View {
+        Button {
+            unfolded.formSymmetricDifference([id])
+        } label: {
+            HStack(spacing: theme.gutter) {
+                glyph(icon, theme.muted)
+                Text(text)
+                    .font(theme.ui)
+                    .foregroundStyle(ink)
+                    .lineLimit(1)
+                Spacer(minLength: theme.spacing.s)
+                trailing()
+            }
             .padding(.horizontal, theme.gutter)
-            .padding(.top, theme.spacing.l)
-            .padding(.bottom, theme.spacing.s)
+            .padding(.vertical, theme.spacing.m)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .testRow("inbox." + id, label: text, selected: false)
     }
 
-    private func entryRow(_ entry: InboxEntry, _ notifications: Notifications) -> some View {
-        row(
-            id: entry.id,
-            kind: entry.note.kind,
-            title: entry.note.what,
-            message: entry.note.message,
-            source: entry.note.source(workspaceName: app.workspace(entry.note.workspace)?.name),
-            date: entry.date,
-            unread: !entry.handled
-        ) { open { notifications.open(entry) } }
+    private func caption(_ text: String, count: Int? = nil, ink: Color? = nil, @ViewBuilder trailing: () -> some View) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
+            Text(text).foregroundStyle(theme.muted)
+            if let count { Text("\(count)").foregroundStyle(count > 0 ? ink ?? theme.muted : theme.muted) }
+            Spacer(minLength: 0)
+            trailing()
+        }
+        .font(theme.uiSmall)
+        .padding(.horizontal, theme.gutter)
+        .padding(.top, theme.spacing.l)
+        .padding(.bottom, theme.spacing.s)
     }
 
-    private func row(id: String, kind: NotificationKind, title: String, message: String, source: String, date: Date?, unread: Bool, action: @escaping () -> Void) -> some View {
+    private func noteRow(_ note: InboxNote, point: String? = nil, times: Int = 1, ink: Color?, lines: Int = 2) -> some View {
+        let entry = app.notifications.hub.inbox.entries.first { $0.id == note.id }
+        return row(
+            id: note.id,
+            icon: ink == nil ? nil : note.kind.askSymbol,
+            ink: ink ?? theme.muted,
+            title: note.name,
+            point: point ?? note.point,
+            lines: lines,
+            label: note.kind.label,
+            help: help(entry?.note.workspace, nil, note.date)
+        ) {
+            if times > 1 {
+                Text("×\(times)").font(theme.uiSmall.monospacedDigit()).foregroundStyle(theme.muted).fixedSize()
+            }
+            place(entry?.note.workspace, nil)
+            age(note.date)
+        } action: {
+            if let entry { open { app.notifications.open(entry) } }
+        }
+    }
+
+    private func row(id: String, icon: String?, ink: Color, title: String, point: String, lines: Int, label: String, help: String, @ViewBuilder trailing: () -> some View, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(alignment: .top, spacing: theme.gutter) {
-                Image(systemName: kind.symbol)
-                    .foregroundStyle(color(kind))
-                    .frame(width: theme.indent + theme.spacing.s)
+                glyph(icon, ink)
                 VStack(alignment: .leading, spacing: theme.spacing.xs) {
                     HStack(spacing: theme.spacing.m) {
                         Text(title)
@@ -140,40 +263,62 @@ struct InboxView: View {
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                             .truncationMode(.label)
-                            .help(title)
                             .layoutPriority(1)
                         Spacer(minLength: theme.spacing.s)
-                        if let date {
-                            TimelineView(.periodic(from: .now, by: Self.tick)) { context in
-                                Text(ShortAge.since(date, now: context.date))
-                                    .id(context.date)
-                                    .font(theme.uiSmall)
-                                    .foregroundStyle(theme.muted)
-                                    .fixedSize()
-                            }
-                        }
-                        if unread {
-                            Circle().fill(theme.accentInk).frame(width: theme.spacing.m, height: theme.spacing.m)
-                        }
+                        trailing()
                     }
-                    Text(message)
-                        .font(theme.uiSmall)
-                        .foregroundStyle(theme.muted)
-                        .lineLimit(2)
-                    Text(source)
-                        .font(theme.uiSmall)
-                        .foregroundStyle(theme.muted)
-                        .lineLimit(1)
+                    if !point.isEmpty {
+                        Text(point)
+                            .font(theme.uiSmall)
+                            .foregroundStyle(lines == 1 ? theme.muted : theme.text2)
+                            .lineLimit(lines)
+                    }
                 }
             }
             .padding(.horizontal, theme.gutter)
-            .padding(.vertical, theme.spacing.m)
+            .padding(.vertical, icon == nil ? theme.spacing.xs : theme.spacing.m)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help([title, point, help].filter { !$0.isEmpty }.joined(separator: "\n"))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(unread ? "Unread, " : "")\(kind.label): \(title). \(message). \(source)")
-        .testRow(id, label: title, selected: unread)
+        .accessibilityLabel([label + ": " + title, point, help].filter { !$0.isEmpty }.joined(separator: ". "))
+        .testRow(id, label: title, selected: false)
+    }
+
+    private func glyph(_ icon: String?, _ ink: Color) -> some View {
+        Group {
+            if let icon { Image(systemName: icon) } else { Color.clear.frame(height: 1) }
+        }
+        .foregroundStyle(ink)
+        .frame(width: theme.indent + theme.spacing.s)
+    }
+
+    @ViewBuilder
+    private func place(_ workspace: String?, _ branch: String?) -> some View {
+        let away = workspace.flatMap { $0 == windows.inboxWindow.flatMap { windows.window($0)?.active } ? nil : app.workspace($0)?.name }
+        let text = [away, branch].compactMap { $0 }.joined(separator: " · ")
+        if !text.isEmpty {
+            Text(text)
+                .font(theme.uiSmall)
+                .foregroundStyle(theme.muted)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+    }
+
+    private func age(_ date: Date, lead: String = "") -> some View {
+        TimelineView(.periodic(from: .now, by: Calendar.current.isDateInToday(date) ? 1 : 3600)) { context in
+            Text(lead + InboxDay.age(date, now: context.date))
+                .id(context.date)
+                .font(theme.uiSmall.monospacedDigit())
+                .foregroundStyle(theme.muted)
+                .fixedSize()
+        }
+    }
+
+    private func help(_ workspace: String?, _ branch: String?, _ date: Date) -> String {
+        [workspace.flatMap { app.workspace($0)?.name }, branch, MessageTime.label(date, now: Date())].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func footer(_ notifications: Notifications) -> some View {
@@ -191,15 +336,6 @@ struct InboxView: View {
     private func open(_ action: () -> Void) {
         windows.hideInbox()
         action()
-    }
-
-    private func color(_ kind: NotificationKind) -> Color {
-        switch kind {
-        case .needsInput, .permission, .question: theme.warningInk
-        case .stuck: theme.dangerInk
-        case .done: theme.successInk
-        case .info: theme.muted
-        }
     }
 }
 

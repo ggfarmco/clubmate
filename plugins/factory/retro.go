@@ -741,9 +741,9 @@ func (a *app) postRetro(ctx context.Context, ws, run string) error {
 	defer cancel()
 	req := contract.Notification{
 		WorkspaceID: ws,
-		Title:       notifyTitle,
+		Title:       cardTitle(c),
 		Kind:        notifyKind,
-		Message:     retroMessage(c, retros[i].Changed),
+		Message:     retroMessage(retros[i].Changed),
 		Open:        &contract.NotificationOpen{Section: factorySection, Page: cardPage(c.ID)},
 	}
 	if err := a.host.Call(postCtx, notifyPostMethod, req, nil); err != nil {
@@ -753,12 +753,12 @@ func (a *app) postRetro(ctx context.Context, ws, run string) error {
 	return err
 }
 
-func retroMessage(c Card, n int) string {
+func retroMessage(n int) string {
 	notes := "notes"
 	if n == 1 {
 		notes = "note"
 	}
-	return fmt.Sprintf("Nothing to do: the agents updated %d memory %s after card %s", n, notes, cardTitle(c))
+	return fmt.Sprintf("Agents updated %d memory %s", n, notes)
 }
 
 func (a *app) transcriptActionFor(run string, phone bool) (sdui.Action, string) {

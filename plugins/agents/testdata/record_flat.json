@@ -405,6 +405,7 @@
   "asks": true,
   "question": "Question",
   "questionId": "QuestionID",
+  "questionAt": "2026-01-02T03:04:05Z",
   "asksParent": true,
   "permAskedAt": "2026-01-02T03:04:05Z",
   "mayAsk": true,
@@ -422,6 +423,7 @@
     }
   ],
   "browserUntil": "2026-01-02T03:04:05Z",
+  "browserSince": "2026-01-02T03:04:05Z",
   "refused": 43,
   "afk": true,
   "afkBy": "AFKBy",

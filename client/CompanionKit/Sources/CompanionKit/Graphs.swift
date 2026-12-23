@@ -12,7 +12,6 @@ public enum GraphCommand {
 }
 
 public struct GraphRun: Decodable, Sendable, Equatable, Identifiable {
-    public static let idPrefix = "gr_"
     public static let stepRequest = "step-"
     public static let capRequest = "cap-"
 
@@ -81,7 +80,7 @@ public struct GraphRun: Decodable, Sendable, Equatable, Identifiable {
     public let canResume: Bool?
 
     public static func isRun(_ id: String) -> Bool {
-        id.hasPrefix(idPrefix)
+        GraphRunID.matches(id)
     }
 
     public var running: Bool {

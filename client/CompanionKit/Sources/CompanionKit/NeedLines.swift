@@ -41,53 +41,13 @@ public struct NeedLines: Sendable, Equatable {
     }
 }
 
-public struct WaitingTrail: Sendable, Equatable {
-    public struct Row: Sendable, Equatable, Identifiable {
-        public let item: NeedsYouItem
-        public let word: String?
+extension NeedsYouItem: WaitingItem {
+    public var requests: [String] { session.pending }
 
-        public var id: String { item.id }
-    }
+    public var asker: String? { row?.asker.map { Self.id(computer: computer, session: $0) } }
 
-    private struct Answered: Sendable, Equatable {
-        let item: NeedsYouItem
-        let word: String
-        let turn: Int
-    }
-
-    private var seen: [String: NeedsYouItem] = [:]
-    private var answered: [String: Answered] = [:]
-    private var turn = 0
-
-    public init() {}
-
-    public var last: String? {
-        answered.values.max { $0.turn < $1.turn }.map { answer in
-            [answer.word, Self.number(answer.item)].compactMap { $0 }.joined(separator: " ")
-        }
-    }
-
-    public mutating func update(_ needs: [NeedsYouItem], listed: (NeedsYouItem) -> Bool, word: (NeedsYouItem) -> String) {
-        let now = Dictionary(needs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for (id, item) in seen where now[id] == nil && listed(item) {
-            seen[id] = nil
-            turn += 1
-            answered[id] = Answered(item: item, word: word(item), turn: turn)
-        }
-        for (id, item) in now {
-            seen[id] = item
-            answered[id] = nil
-        }
-    }
-
-    public func rows(_ needs: [NeedsYouItem]) -> [Row] {
-        let ids = Set(needs.map(\.id))
-        let rows = needs.map { Row(item: $0, word: nil) } + answered.values.filter { !ids.contains($0.item.id) }.map { Row(item: $0.item, word: $0.word) }
-        return rows.sorted { NeedsYouItem.older($0.item, $1.item) }
-    }
-
-    private static func number(_ item: NeedsYouItem) -> String? {
-        guard CardEntry.matches(item.session.id), let word = item.sessionTitle.split(separator: " ").first, word.hasPrefix("#") else { return nil }
+    public var shortNumber: String? {
+        guard CardEntry.matches(session.id), let word = sessionTitle.split(separator: " ").first, word.hasPrefix("#") else { return nil }
         return String(word)
     }
 }

@@ -72,7 +72,7 @@ final class AppNavigation {
     @ObservationIgnored private let defaults: UserDefaults
     var sectionItem: String?
     var decideRow: String?
-    var trail = WaitingTrail()
+    var trail = WaitingTrail<NeedsYouItem>()
     @ObservationIgnored var linked: ((String) -> Void)?
     private(set) var holds: Set<UUID> = []
     private(set) var voiceDocks: [VoiceDockFrame] = []

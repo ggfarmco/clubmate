@@ -76,6 +76,7 @@
     "asks": true,
     "question": "Should I add retries to the charge step?",
     "questionId": "1-agent-1",
+    "questionAt": "2026-10-30T09:41:00Z",
     "handoff": "context",
     "agentLabel": "Claude",
     "agentWords": "Claude · High",

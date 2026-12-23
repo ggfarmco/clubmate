@@ -45,6 +45,7 @@ type notifyPayload struct {
 	Request   string                     `json:"request,omitempty"`
 	Source    string                     `json:"source,omitempty"`
 	MacText   string                     `json:"macMessage,omitempty"`
+	Listed    bool                       `json:"listed,omitempty"`
 	Open      *contract.NotificationOpen `json:"open,omitempty"`
 	TS        string                     `json:"ts"`
 }
@@ -133,6 +134,7 @@ func (s *Server) notifyPayload(ctx context.Context, p contract.Notification) (no
 	if plugin {
 		payload.Source = notify.Clip(p.Source, notify.MaxTitle)
 		payload.MacText = notify.Clip(p.MacMessage, notify.MaxMessage)
+		payload.Listed = p.Listed
 		payload.Open = p.Open
 	}
 	return payload, nil

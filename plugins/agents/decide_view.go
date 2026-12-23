@@ -663,7 +663,7 @@ func (v *flowView) question() {
 		}
 		return
 	}
-	fields := slices.DeleteFunc(slices.Clone(el.Fields), func(f elicitField) bool { return isCustom(el.Fields, f) })
+	fields := el.asked()
 	v.submit, v.needs = actFlowAnswer, fieldIDs(v.lead, el.Fields)
 	message := agentsapi.AskLead(el.Message, fieldsAsk(fields))
 	single := len(fields) == 1 && isChoice(fields[0])

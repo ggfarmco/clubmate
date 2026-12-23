@@ -4,14 +4,15 @@ import (
 	"hash/fnv"
 	"slices"
 	"strconv"
+	"time"
 )
 
 func (q *askingSection) dropQuestion() {
-	q.Asks, q.Question, q.QuestionID, q.MayAsk = false, "", "", false
+	q.Asks, q.Question, q.QuestionID, q.QuestionAt, q.MayAsk = false, "", "", time.Time{}, false
 }
 
-func (q *askingSection) askInText(text, id string) {
-	q.Asks, q.Question, q.QuestionID = true, text, id
+func (q *askingSection) askInText(text, id string, at time.Time) {
+	q.Asks, q.Question, q.QuestionID, q.QuestionAt = true, text, id, at
 }
 
 func questionID(turn int, entries []*entry) string {

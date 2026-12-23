@@ -12,6 +12,7 @@ public enum Topic {
 
 public enum AgentCommand {
     public static let sessions = "agents.sessions"
+    public static let activity = "agents.activity"
     public static let transcript = "agents.transcript"
     public static let toolCall = "agents.tool-call"
     public static let resultFold = "agents.result-fold"
@@ -46,6 +47,14 @@ public enum DocsCommand {
 
 public enum AgentSessionID {
     public static let prefix = "agt_"
+
+    public static func matches(_ id: String) -> Bool {
+        id.hasPrefix(prefix)
+    }
+}
+
+public enum GraphRunID {
+    public static let prefix = "gr_"
 
     public static func matches(_ id: String) -> Bool {
         id.hasPrefix(prefix)

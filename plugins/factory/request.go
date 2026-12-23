@@ -187,6 +187,10 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, limited fu
 		case !passed && r.WaitsForLimit && !held:
 			r.WaitsForLimit, r.LimitBack, dirty = false, nil, true
 			stands = append(stands, stoodMark{card: r.Card})
+		case !passed && r.Deadline != nil:
+			if !sameTime(r.LimitBack, back) {
+				r.LimitBack, dirty = back, true
+			}
 		case !passed:
 		case held && !r.WaitsForLimit:
 			r.WaitsForLimit, r.LimitBack, dirty = true, back, true

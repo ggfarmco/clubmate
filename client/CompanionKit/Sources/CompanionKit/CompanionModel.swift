@@ -247,6 +247,15 @@ public final class CompanionModel {
         }, offline: offline)
     }
 
+    public func inboxSplit(answered: [NeedsYouItem] = []) -> InboxSplit {
+        let items = Dictionary(inbox.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return InboxSplit(rows: needsYou(), answered: answered, notes: inbox.notes) { note in
+            guard let item = items[note.id], let connection = connections[item.computerID] else { return nil }
+            guard !connection.listsWaiting else { return connection.listedDate }
+            return agents[item.computerID + "|" + item.workspace]?.fetched == true ? .distantFuture : nil
+        }
+    }
+
     public func awayPages() -> [AwayItem] {
         let known = computers.compactMap { connections[$0.id] }.filter { $0.state != .unauthorized }
         return AwayItem.collect(known.map { ($0.computer.id, tag($0.computer.id), $0.workspaces) }, offline: Set(known.filter { $0.state != .online }.map(\.computer.id)))
@@ -299,10 +308,17 @@ public final class CompanionModel {
         lists.allow(computer: computer.id)
         let connection = ComputerConnection(computer: computer, token: store.token(for: computer.id), transport: transport, policy: policy, relayTicket: store.relayTicket(for: computer.id), lastEventID: saved, cache: lists, device: device, sleep: sleep, bannerGrace: bannerGrace)
         connection.hold = hold
+        connection.onList = { [weak self] in self?.learn(computer.id) }
         connections[computer.id] = connection
         observers[computer.id] = connection.observe { [weak self] signal in
             self?.route(signal, from: computer.id)
         }
+    }
+
+    private func learn(_ computer: String) {
+        var next = inbox
+        next.learn(needsYou().filter { $0.computer == computer })
+        if next != inbox { inbox = next }
     }
 
     private func detach(_ id: String) {
@@ -431,6 +447,7 @@ public final class CompanionModel {
     private func receive(_ item: InboxItem, seq: Int) async {
         let allowed = item.always ? true : await policy(item).allows(item.kind)
         guard inbox.add(item) else { return }
+        learn(item.computerID)
         let ended = item.request == nil ? item.session.map { $0 + Self.endSuffix } : nil
         let resolved = ([item.session, item.request, ended].compactMap { $0 }.compactMap { resolvedAt[Self.resolvedKey(item.computerID, $0, item.kind)] }.max() ?? 0) > seq
         if !allowed || resolved {

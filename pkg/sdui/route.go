@@ -136,7 +136,7 @@ func (s RouteStep) row() Item {
 	case StepHere:
 		row.Icon, word = "play.circle", "here"
 	case StepWaits:
-		row.Icon, row.Tone, word = "bubble.left", "warning", "waits for you"
+		row.Icon, row.Tone, word = "bubble.left", "warning", "needs you"
 		if s.Gate != "" {
 			row.Icon = "checkmark.shield"
 		}

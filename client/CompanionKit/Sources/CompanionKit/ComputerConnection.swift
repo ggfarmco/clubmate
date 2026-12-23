@@ -91,6 +91,8 @@ public final class ComputerConnection: CommandRunner {
     public private(set) var usage: ClaudeUsage?
     public private(set) var answers = WaitingAnswers()
     public private(set) var listedAt: ContinuousClock.Instant?
+    public private(set) var listedDate: Date?
+    var onList: (@MainActor () -> Void)?
     public private(set) var log = ConnectionLog()
     public private(set) var events = EventLog()
     public private(set) var activePath: NetworkPath?
@@ -436,12 +438,15 @@ public final class ComputerConnection: CommandRunner {
 
     public func refreshWorkspaces() async {
         let started = now()
+        let date = Date()
         guard let list = try? await client.workspaces(), !Task.isCancelled else { return }
-        show(list, from: started)
+        show(list, from: started, date: date)
     }
 
-    private func show(_ list: [Workspace], from started: ContinuousClock.Instant) {
+    private func show(_ list: [Workspace], from started: ContinuousClock.Instant, date: Date) {
+        defer { onList?() }
         listedAt = started
+        listedDate = date
         answers.listed(from: started)
         guard list != workspaces else { return }
         workspaces = list
@@ -722,10 +727,11 @@ public final class ComputerConnection: CommandRunner {
                 step = .workspaces
                 advance(to: step)
                 let asked = now()
+                let askedDate = Date()
                 let list = try await client.workspaces(trace: trace)
                 if Task.isCancelled { return }
                 self.hello = hello
-                show(list, from: asked)
+                show(list, from: asked, date: askedDate)
                 save()
                 identify(hello.computer)
                 let fromStart = lastEventID == nil

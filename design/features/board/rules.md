@@ -42,7 +42,6 @@ This section wins over all text below and over older frames. Source: `clubmate-n
 7. **Thread on the iPhone and the iPad.** The field is always at the bottom, with a line that says who gets the text. Edit and the other actions are in •••. There is no Thread button at the top.
 8. **Words.** `Needs you`, `Open card`, `Show all`, `Work`; `Next` and `Send`, also under a Russian question (since 23 Dec 2026, card #51: all text from the code is English); `Apply` in a form of the board, `Save` in an agent's profile. A change that an agent proposes stands in a card `This change waits until you switch it on` with who and when (`From the Board writer, 14:20`).
 
-- Still in the code, card #23 removes them and deletes this line: `Only you · …`, `Paused · 42 min left` and `Fable decides after its limit` as labels, `waits for your approval` on a tile and in the team line, `Waiting for you` as a group or a state.
 - Not in main yet, backlog #2410 brings it and deletes this line: the pale row of an approval or an answer on the Mac's Needs you page.
 
 ## r7 · the user's rulings of 21 Dec 2026 (r7 wins where the text below disagrees)

@@ -21,8 +21,9 @@ public struct HubNotification: Sendable, Equatable, Codable {
     public let request: String?
     public let origin: String?
     public let open: NotifyOpen?
+    public let listed: Bool?
 
-    public init(id: String, workspace: String, session: String? = nil, owner: String? = nil, title: String = "", message: String, kind: NotificationKind = .info, viaAgent: Bool = false, source: Source = .bus, date: Date? = nil, request: String? = nil, origin: String? = nil, open: NotifyOpen? = nil) {
+    public init(id: String, workspace: String, session: String? = nil, owner: String? = nil, title: String = "", message: String, kind: NotificationKind = .info, viaAgent: Bool = false, source: Source = .bus, date: Date? = nil, request: String? = nil, origin: String? = nil, open: NotifyOpen? = nil, listed: Bool? = nil) {
         self.id = id
         self.workspace = workspace
         self.session = session
@@ -36,10 +37,11 @@ public struct HubNotification: Sendable, Equatable, Codable {
         self.request = request
         self.origin = origin
         self.open = open
+        self.listed = listed
     }
 
     public init(_ alert: AgentAlert) {
-        self.init(id: alert.id, workspace: alert.workspace, session: alert.session, owner: AgentNotifier.section, title: alert.title, message: alert.body, kind: alert.kind, source: .agentsSection)
+        self.init(id: alert.id, workspace: alert.workspace, session: alert.session, owner: AgentNotifier.section, title: alert.title, message: alert.body, kind: alert.kind, source: .agentsSection, request: alert.request, listed: true)
     }
 
     public static func posted(_ payload: JSONValue) -> HubNotification? {
@@ -56,7 +58,8 @@ public struct HubNotification: Sendable, Equatable, Codable {
             date: posted.date,
             request: posted.request,
             origin: posted.origin,
-            open: posted.open
+            open: posted.open,
+            listed: posted.listed
         )
     }
 
@@ -68,41 +71,71 @@ public struct HubNotification: Sendable, Equatable, Codable {
         title.isEmpty ? kind.label : title
     }
 
-    public func source(workspaceName: String?) -> String {
-        var parts = [workspaceName ?? workspace]
-        if let origin {
-            parts.append(origin)
-        } else if let session {
-            parts.append(Self.sessionLabel(session: session, owner: owner))
-        }
-        if viaAgent { parts.append("via agent") }
-        return parts.joined(separator: " · ")
-    }
-
-    static func sessionLabel(session: String, owner: String?) -> String {
-        if GraphRun.matches(session) { return "Graph run" }
-        if GateEntry.matches(session) { return "Gates" }
-        if AgentSessionID.matches(session) || owner == AgentNotifier.section { return "Agent" }
-        switch owner {
-        case TerminalsSection.id: return "Terminal"
-        case CodeSection.id: return "Editor"
-        case let owner? where !owner.isEmpty: return owner
-        default: return "Session"
-        }
-    }
-
     public var subtitle: String {
         viaAgent ? "via agent" : ""
     }
 
     var coveredByAgentsSection: Bool {
-        source == .bus && !viaAgent && (kind == .permission || kind == .question) && (isAgentSession || session.map(GraphRun.matches) == true)
+        source == .bus && !viaAgent && (kind == .permission || kind == .question) && (isAgentSession || session.map(GraphRunID.matches) == true)
     }
 
     public func headline(workspaceName: String?) -> String {
         guard let workspaceName, !workspaceName.isEmpty else { return what }
         return "\(workspaceName) · \(what)"
     }
+}
+
+public struct HubRow: WaitingItem, Identifiable {
+    public let workspace: String
+    public let row: WaitingRow
+
+    public init(workspace: String, row: WaitingRow) {
+        self.workspace = workspace
+        self.row = row
+    }
+
+    public var id: String { HubNotification.item(workspace, row.session.id) }
+    public var at: Date { row.session.needsYouSince ?? row.session.updatedAt }
+    public var requests: [String] { row.session.pending }
+    public var shortNumber: String? { nil }
+    public var asker: String? { row.asker.map { HubNotification.item(workspace, $0) } }
+
+    public var name: String {
+        guard !row.session.title.isEmpty else { return "New session" }
+        return [row.session.title, row.session.run?.number.map { "#\($0)" }].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    public static func list(_ activity: JSONValue, known: Set<String>) -> [HubRow] {
+        (activity.objectValue ?? [:])
+            .filter { known.contains($0.key) }
+            .flatMap { workspace, fields in (WaitingRow.rows(fields["waiting"]) ?? []).map { HubRow(workspace: workspace, row: $0) } }
+            .sorted(by: older)
+    }
+}
+
+extension HubNotification {
+    static let closedPrefix = "closed|"
+
+    static func item(_ workspace: String, _ session: String) -> String {
+        workspace + "|" + session
+    }
+
+    init(closed row: HubRow) {
+        self.init(
+            id: Self.closedPrefix + row.id + "|" + String(Int(row.at.timeIntervalSince1970 * 1000)),
+            workspace: row.workspace,
+            session: row.row.session.id,
+            owner: AgentNotifier.section,
+            title: row.name,
+            message: row.row.point,
+            kind: row.row.kind,
+            date: row.at,
+            open: row.row.target,
+            listed: true
+        )
+    }
+
+    var closed: Bool { id.hasPrefix(Self.closedPrefix) }
 }
 
 public struct HubFocus: Sendable, Equatable {
@@ -146,31 +179,50 @@ public struct HubReveal: Sendable, Equatable {
 
 public struct NotificationHub: Sendable {
     public static let liveWindow: TimeInterval = 30
+    static let answered = "Answered"
 
     public var inbox: NotificationInbox
-    public var waiting = AgentWaiting()
+    public private(set) var rows: [HubRow] = []
+    public private(set) var trail = WaitingTrail<HubRow>()
+    public private(set) var listedAt: Date?
 
     public init(inbox: NotificationInbox = NotificationInbox()) {
         self.inbox = inbox
     }
 
-    public var bellCount: Int {
-        inbox.unhandled.union(waiting.alerts.map(\.id)).count
+    public var split: InboxSplit { split(in: nil) }
+
+    public func count(_ workspace: String? = nil) -> Int {
+        split(in: workspace).count
     }
 
-    public var unseenTotal: Int {
-        inbox.unseenTotal
+    private func split(in workspace: String?) -> InboxSplit {
+        InboxSplit(
+            rows: rows.filter { workspace == nil || $0.workspace == workspace },
+            answered: trail.gone,
+            notes: inbox.entries.filter { workspace == nil || $0.note.workspace == workspace }.map(\.line)
+        ) { _ in listedAt }
     }
 
-    public func unseen(_ workspace: String) -> Int {
-        inbox.unseen(workspace)
+    public mutating func list(_ listed: [HubRow], known: Set<String>, from start: Date, now: Date = Date()) {
+        rows = listed
+        listedAt = start
+        for row in trail.update(listed, listed: { known.contains($0.workspace) }, word: { _ in Self.answered }) where !inbox.asked(row) {
+            inbox.add(HubNotification(closed: row), at: start, handled: true, now: now)
+        }
+        inbox.learn(listed)
     }
 
-    public var pinned: [InboxPin] {
-        inbox.pinned(waiting: waiting.alerts)
+    public mutating func unlist() {
+        rows = []
+    }
+
+    public mutating func settle() {
+        trail.settle()
     }
 
     public mutating func receive(_ notification: HubNotification, focus: HubFocus, policy: NotificationPolicy = .all, now: Date = Date()) -> Bool {
+        defer { inbox.learn(rows) }
         if notification.coveredByAgentsSection { return false }
         let date = notification.date ?? now
         guard policy.allows(notification.kind) else {
@@ -182,15 +234,10 @@ public struct NotificationHub: Sendable {
             return false
         }
         if focus.shows(workspace: notification.workspace, session: notification.session) {
-            if notification.source == .bus { inbox.add(notification, at: date, handled: true, now: now) }
+            if notification.source == .bus { inbox.add(notification, at: date, handled: notification.session != nil, now: now) }
             return false
         }
         return inbox.add(notification, at: date, handled: false, now: now)
-    }
-
-    public mutating func focused(_ focus: HubFocus) {
-        if let front = focus.front { inbox.markSeen(workspace: front) }
-        inbox.handleShown(focus)
     }
 
     @discardableResult
@@ -213,15 +260,21 @@ public struct NotificationHub: Sendable {
 
     public mutating func keep(_ workspaces: Set<String>) {
         inbox.keep(workspaces)
+        rows.removeAll { !workspaces.contains($0.workspace) }
+        trail.keep { workspaces.contains($0.workspace) }
     }
 
     public static func reveal(workspace: String, session: String, owner: String?) -> HubReveal? {
-        if GraphRun.matches(session) {
+        if GraphRunID.matches(session) {
             return HubReveal(section: GraphRun.section, event: GraphRun.selectEvent(workspace: workspace, run: session), focusMain: true)
         }
         if GateEntry.matches(session) {
             let event = UIEvent(workspaceId: workspace, slot: AgentNotifier.sidebarSlot, nodeId: AgentNotifier.sessionsNode, action: "select", value: .string(GateEntry.dockRow + session))
             return HubReveal(section: AgentNotifier.section, event: event, focusMain: true)
+        }
+        if CardEntry.matches(session) || SettingsEntry.matches(session) {
+            let event = UIEvent(workspaceId: workspace, slot: AgentNotifier.sidebarSlot, nodeId: AgentNotifier.sessionsNode, action: "select", value: .string(CardEntry.page(of: session)))
+            return HubReveal(section: AgentNotifier.section, event: event, focusMain: false)
         }
         let section = owner ?? (AgentSessionID.matches(session) ? AgentNotifier.section : nil)
         switch section {

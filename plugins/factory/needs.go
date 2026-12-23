@@ -199,14 +199,12 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	if doc != nil {
 		n.Doc, n.Held = doc.State, doc.held()
 	}
-	if r, ok := a.store.request(ws, waits); ok && a.timed(ws, b, c, r) {
-		n.Deadline, n.DeadlineBy = r.Deadline, a.shortName(ws, r.Fallback.To)
+	if r, ok := a.store.request(ws, waits); ok && isUserAddress(r.To) && a.waitWords(ws, b, c, r).Timed {
+		if at, _ := r.decidesAt(); at != nil {
+			n.Deadline, n.DeadlineBy = at, a.shortName(ws, r.Fallback.To)
+		}
 	}
 	return n, true
-}
-
-func (a *app) timed(ws string, b Board, c Card, r Request) bool {
-	return isUserAddress(r.To) && r.Fallback != nil && r.Deadline != nil && !r.Paused && !r.WaitsForLimit && a.waitWords(ws, b, c, r).Timed
 }
 
 func (a *app) needQuestion(ws string, b Board, c Card, reqs []Request, kind, what string) string {

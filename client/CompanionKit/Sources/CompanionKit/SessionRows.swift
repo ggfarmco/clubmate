@@ -365,10 +365,10 @@ public struct NeedsYouItem: Sendable, Equatable, Identifiable {
     public var wants: String {
         if let command { return "wants to run \(command)" }
         if let row, row.target != nil, !row.words.isEmpty { return row.words }
-        if session.glyph == .cap { return session.pendingSummary.map { "\($0.text) · continue or stop" } ?? "waiting for you" }
+        if session.glyph == .cap { return session.pendingSummary.map { "\($0.text) · continue or stop" } ?? "needs you" }
         if session.glyph == .question { return session.askedQuestion.map { "asks: \($0)" } ?? "asking you" }
         if let summary = session.pendingSummary, let lead = summary.lead, let subject = summary.subject { return lead.lowercased() + " " + subject }
-        guard let text = session.pendingText, !text.isEmpty else { return "waiting for you" }
+        guard let text = session.pendingText, !text.isEmpty else { return "needs you" }
         return session.isCardEntry ? text : "wants: \(text)"
     }
 
@@ -407,10 +407,6 @@ public struct NeedsYouItem: Sendable, Equatable, Identifiable {
             }
         }
         return items.sorted(by: older)
-    }
-
-    static func older(_ one: NeedsYouItem, _ other: NeedsYouItem) -> Bool {
-        one.at != other.at ? one.at < other.at : one.id < other.id
     }
 
     static func own(_ sessions: [AgentSession]) -> [AgentSession] {

@@ -463,10 +463,8 @@ func (a *app) routeSteps(ws, shown string, b Board, c Card, tm cardTime, spend s
 			switch {
 			case expertAsking != "":
 				step.State, notes[0] = sdui.StepWaits, expertAsking+a.voice(" waits for you", " waits for %s")
-			case a.asksNow(ws, c) || c.State == stateWaitsForApproval:
-				step.State, notes[0] = sdui.StepWaits, a.voice("waiting for you", "waiting for %s")
-			case c.State == statePRClosed:
-				step.State, notes[0] = sdui.StepWaits, a.voice("waiting for you", "waiting for %s")
+			case a.asksNow(ws, c) || c.State == stateWaitsForApproval || c.State == statePRClosed:
+				step.State, notes[0] = sdui.StepWaits, a.voice("needs you", "waits for %s")
 			case c.State == statePullRequest && c.PR != nil:
 				notes[0] = prName(*c.PR) + " is open"
 			case needsYou(c.State):

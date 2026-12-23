@@ -112,7 +112,7 @@ func (a *app) keptNode(b Board, c Card) sdui.Node {
 	return sdui.WithGap(sdui.VStack(nodes...), 10)
 }
 
-func (a *app) waitingText() string { return a.voice("Waiting for you", "Waiting for %s") }
+func (a *app) waitingText() string { return a.voice("Needs you", "Waits for %s") }
 
 func (a *app) noteWords(note string) string {
 	return a.voice("Your note", "The note of %s") + keySeparator + note
