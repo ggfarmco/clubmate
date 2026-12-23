@@ -107,7 +107,7 @@ func (a *app) cardDrafts(ctx context.Context, out outgoing, card string) (drafts
 	all := drafts{files: map[string]sharedFile{}}
 	wire := out.wireCard(c, a.store.log(out.ws, card))
 	if c.State == stateCouncil {
-		wire.Waits = a.councilLine(out.ws, c)
+		wire.Waits = a.councilLineIn(out.ws, c, busyOutside)
 	}
 	if cl, ok := a.store.claim(out.ws, card); ok {
 		wire.Agent = out.address(cl.Agent)
@@ -257,7 +257,7 @@ func (o outgoing) wireCard(c Card, log []spell) boardwire.Card {
 		Conditions: slices.Clone(c.Conditions), Step: c.Step, State: wireState(c.State), Column: c.Column, Draft: c.Draft, Priority: c.Priority,
 		Requester: o.address(c.Requester), BroughtBy: o.address(c.BroughtBy), Loops: maps.Clone(c.Loops),
 		Since: c.Since, Updated: c.Updated, Opened: c.Opened, BoardVersion: c.BoardVersion,
-		Ask: c.Ask, Why: c.Why, Waits: waitsOutside(c.Waits), LimitBack: c.LimitBack,
+		Ask: c.Ask, Why: c.Why, Waits: waitsOutside(c), LimitBack: c.LimitBack,
 		Marks: boardwire.Marks{DecidedForOwner: c.Marks.DecidedForYou},
 	}
 	if s := c.Marks.SkippedByHand; s != nil {

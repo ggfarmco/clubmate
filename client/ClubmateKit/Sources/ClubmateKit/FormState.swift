@@ -11,6 +11,7 @@ public final class FormState {
     public var values: [String: JSONValue] = [:]
     public var openChoice: String?
     public var needsAny: [String] = []
+    public var hold = UIFormHold()
     public var questions: [String] = []
     public var counter: FormCounter?
     public var others: [String: String] = [:]
@@ -52,7 +53,7 @@ public final class FormState {
     public var unsent: Bool { !touched.isEmpty }
 
     public var unanswered: Bool {
-        !needsAny.isEmpty && !needsAny.contains { UIForm.holds(values[$0]) }
+        hold.holds(values) || !needsAny.isEmpty && !needsAny.contains { UIForm.holds(values[$0]) }
     }
 
     public var sendLabel: String? { counter?.sendLabel(values, others: others) }

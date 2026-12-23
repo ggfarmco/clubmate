@@ -92,6 +92,10 @@
           ]}},
           {"type": "button", "id": "gallery-needs-send", "props": {"label": "Send", "variant": "primary", "shortcut": "cmd+shift+return", "altShortcut": "cmd+shift+s"}}
         ]},
+        {"type": "form", "id": "gallery-limit", "props": {"needsEdit": true}, "children": [
+          {"type": "textField", "id": "gallery-limit/text", "props": {"value": "Twelve letters are more than ten.", "lines": 4, "limit": 10}},
+          {"type": "button", "id": "gallery-limit/apply", "props": {"label": "Apply", "variant": "primary", "withForm": true, "action": "apply"}}
+        ]},
         {"type": "text", "props": {"text": "FILES", "style": "muted"}},
         {
           "type": "tree",

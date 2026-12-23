@@ -30,6 +30,7 @@ type boardChange struct {
 	Label  string
 	Detail string
 	Source string
+	Text   *textChange
 
 	merge   mergePart
 	council bool
@@ -67,15 +68,16 @@ type itemDiff[T any] struct {
 	key   func(T) string
 	text  func(changeSide, T) string
 	title func(changeSide, string) string
+	words func(T) string
 	each  func(was, now T)
 }
 
 func boardChanges(old, next Board, name namer) []boardChange {
 	l := &changeLog{old: sideOf(old), next: sideOf(next), name: name}
-	diffItems(l, old.Steps, next.Steps, itemDiff[Step]{noun: "Step", key: stepKey, text: l.stepText, title: changeSide.step, each: l.step})
+	diffItems(l, old.Steps, next.Steps, itemDiff[Step]{noun: "Step", key: stepKey, text: l.stepText, title: changeSide.step, words: func(s Step) string { return s.Instructions }, each: l.step})
 	diffItems(l, old.Moves, next.Moves, itemDiff[Move]{noun: "Move", key: moveKey, text: l.moveText, each: l.move})
 	l.mainMoves()
-	diffItems(l, old.Roles, next.Roles, itemDiff[Role]{noun: "Role", space: spaceRole, key: roleKey, text: l.roleText, title: changeSide.role, each: l.role})
+	diffItems(l, old.Roles, next.Roles, itemDiff[Role]{noun: "Role", space: spaceRole, key: roleKey, text: l.roleText, title: changeSide.role, words: func(r Role) string { return r.Instructions }, each: l.role})
 	diffItems(l, old.Columns, next.Columns, itemDiff[Column]{noun: "Column", space: spaceColumn, key: columnKey, text: l.columnText, title: changeSide.column, each: l.column})
 	l.settings()
 	l.sources()
@@ -115,6 +117,17 @@ func changeTexts(changes []boardChange) []string {
 	out := make([]string, 0, len(changes))
 	for _, c := range changes {
 		out = append(out, strings.Join(strings.Fields(c.Label+": "+c.Detail), " "))
+	}
+	return out
+}
+
+func askLines(changes []boardChange) []string {
+	var out []string
+	for i, text := range changeTexts(changes) {
+		out = append(out, text)
+		if t := changes[i].Text; t != nil {
+			out = append(out, t.lines()...)
+		}
 	}
 	return out
 }
@@ -224,7 +237,7 @@ func diffItems[T any](l *changeLog, old, next []T, d itemDiff[T]) {
 		id := d.key(item)
 		before, ok := was[id]
 		if !ok {
-			l.out = append(l.out, boardChange{Kind: changeAdd, Key: d.space + id, Label: d.noun + " added", Detail: d.text(l.next, item), Source: sourceKey(d.space + id)})
+			l.out = append(l.out, boardChange{Kind: changeAdd, Key: d.space + id, Label: d.noun + " added", Detail: d.text(l.next, item), Source: sourceKey(d.space + id), Text: addedText(d, item)})
 			continue
 		}
 		delete(was, id)
@@ -257,6 +270,13 @@ func diffItems[T any](l *changeLog, old, next []T, d itemDiff[T]) {
 	}
 }
 
+func addedText[T any](d itemDiff[T], item T) *textChange {
+	if d.words == nil || d.words(item) == "" {
+		return nil
+	}
+	return &textChange{Now: d.words(item)}
+}
+
 func (l *changeLog) set(key, label, was, now string) {
 	l.out = append(l.out, boardChange{Kind: changeSet, Key: key, Label: label, Detail: was + " → " + now})
 }
@@ -265,6 +285,13 @@ func (l *changeLog) field(same bool, noun, key, title, what, was, now string) {
 	if !same {
 		l.set(key, noun+" changed", title+", "+what+": "+was, now)
 		l.out[len(l.out)-1].Source = sourceKey(key)
+	}
+}
+
+func (l *changeLog) instructions(noun, key, title, was, now string) {
+	if was != now {
+		l.field(false, noun, key, title, "instructions", instructionsWord(was), instructionsWord(now))
+		l.out[len(l.out)-1].Text = &textChange{Was: was, Now: now}
 	}
 }
 
@@ -297,6 +324,9 @@ func (l *changeLog) stepText(s changeSide, step Step) string {
 	if step.Gate != nil {
 		parts = append(parts, l.gateText(s, *step.Gate))
 	}
+	if step.Instructions != "" {
+		parts = append(parts, "instructions of "+instructionsWord(step.Instructions))
+	}
 	return strings.Join(parts, keySeparator)
 }
 
@@ -309,6 +339,7 @@ func (l *changeLog) step(was, now Step) {
 	field(was.Kind == now.Kind, "kind", cmp.Or(was.Kind, textNone), cmp.Or(now.Kind, textNone))
 	field(was.Code == now.Code, "works on code", yesNo(was.Code), yesNo(now.Code))
 	field(was.SameAgentAs == now.SameAgentAs, "same agent as", l.old.step(was.SameAgentAs), l.next.step(now.SameAgentAs))
+	l.instructions("Step", was.ID, title, was.Instructions, now.Instructions)
 	field(slices.Equal(was.Experts, now.Experts), "experts", l.old.roles(was.Experts), l.next.roles(now.Experts))
 	l.markCouncil(!slices.Equal(was.Experts, now.Experts))
 	l.gate(was, now, title)
@@ -422,7 +453,11 @@ func (l *changeLog) mainMoves() {
 }
 
 func (l *changeLog) roleText(s changeSide, r Role) string {
-	return s.role(r.ID) + keySeparator + l.workersText(r)
+	text := s.role(r.ID) + keySeparator + l.workersText(r)
+	if r.Instructions != "" {
+		text += keySeparator + "instructions of " + instructionsWord(r.Instructions)
+	}
+	return text
 }
 
 func (l *changeLog) role(was, now Role) {
@@ -431,6 +466,7 @@ func (l *changeLog) role(was, now Role) {
 	}
 	field(was.Title == now.Title, "title", plainName(was.Title), plainName(now.Title))
 	field(was.filledLike(now), "who has it", l.workersText(was), l.workersText(now))
+	l.instructions("Role", spaceRole+was.ID, l.old.role(was.ID), was.Instructions, now.Instructions)
 }
 
 func (l *changeLog) workersText(r Role) string {

@@ -338,7 +338,7 @@ func (a *app) openRuns(ws, card string) []pastRun {
 	var out []pastRun
 	cl, held := a.store.claim(ws, card)
 	if held {
-		out = append(out, pastRun{Run: cl.Run, Step: cl.Step, Agent: cl.Agent, Runtime: cl.Runtime})
+		out = append(out, cl.past())
 	}
 	for _, p := range slices.Backward(a.store.pastRuns(ws, card)) {
 		if !p.Ended && (!held || p.Run != cl.Run) {
@@ -491,13 +491,19 @@ func (a *app) answerFree(ws string, w heldWake) bool {
 	if !known {
 		return true
 	}
-	answering := map[string]bool{}
+	load, answers := a.store.openClaims(ws), loads{}
+	runs := map[string]bool{}
 	for _, o := range a.store.wakeList(ws) {
-		if o.Sent != nil && o.Agent == w.Agent && o.Run != w.Run {
-			answering[o.Run] = true
+		if o.Sent == nil || o.Agent != w.Agent || o.Run == w.Run || runs[o.Run] {
+			continue
 		}
+		runs[o.Run] = true
+		c, _ := a.store.card(ws, o.Card)
+		load.add(w.Agent, c.Board, o.Card)
+		answers.add(w.Agent, c.Board, o.Card)
 	}
-	return len(answering) == 0 || a.store.openClaims(ws)[w.Agent]+len(answering) < ag.CardsAtOnce
+	c, _ := a.store.card(ws, w.Card)
+	return mayAnswer(ag, load[w.Agent], answers[w.Agent], c.Board)
 }
 
 func (a *app) wakeRuntime(ws string, w heldWake) string {

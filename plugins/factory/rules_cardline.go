@@ -29,6 +29,7 @@ type lineInput struct {
 	Role   string
 	Why    string
 	Waits  string
+	Listed bool
 	Wait   string
 	Mac    string
 	Commit string
@@ -91,7 +92,11 @@ func (in lineInput) words() lineWords {
 	whom := cmp.Or(in.Whom, "you")
 	switch in.State {
 	case stateQueued:
-		return lineWords{Icon: "clock", Text: joinRow(in.Step, "queued"), Detail: joinRow(in.Waits, in.elsewhere(noOpenSession))}
+		none := noOpenSession
+		if in.Listed {
+			none = ""
+		}
+		return lineWords{Icon: "clock", Text: joinRow(in.Step, "queued"), Detail: joinRow(in.Waits, in.elsewhere(none))}
 	case stateCouncil:
 		return lineWords{Icon: "play.circle", Text: "Experts at work", Detail: joinRow(in.Waits, in.elsewhere(""))}
 	case stateWorking:

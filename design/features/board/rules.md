@@ -54,7 +54,7 @@ Source: `r7/rulings.md`, `r7/designer-reply-final.md`. The built text is in `doc
 
 | State | Text | Tone | Column |
 |---|---|---|---|
-| queued | `Developer · queued`; `Queued for Dev-1, who did Plan, busy with #28` | none | its step's column |
+| queued | `Developer · queued`; who it waits for: `Queued · Dev-1 busy with #28 on Checkout`, `Queued for Dev-1, who did Plan, busy with #28` | none | its step's column |
 | working | `QA · working` | none | its step's column |
 | asks you | `Analyst · asks you` | warning | Needs you |
 | waits for your approval | `Architect · waits for your approval` | warning | Needs you |

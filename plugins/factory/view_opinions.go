@@ -115,7 +115,7 @@ func (a *app) opinionsOf(ws, id string, b Board, c Card, mac bool) opinionsView 
 		}
 	}
 	v.retry = v.k.Kind == councilOpinions && c.noOpinions()
-	busy := a.busySeats(ws, b, c, v.k)
+	busy := v.k.busySeats(waitsWords)
 	open := a.form(ws, openSeatPage(id, mac)).Step
 	free := a.form(ws, id).Kind == ""
 	for i, k := range shown {
@@ -188,24 +188,11 @@ func (a *app) seatActs(ws string, b Board, c Card, k *council, s seat, keys, ope
 	return acts
 }
 
-func (a *app) busySeats(ws string, b Board, c Card, k *council) map[string]string {
+func (k *council) busySeats(words func([]busyAgent) string) map[string]string {
 	busy := map[string]string{}
-	if !c.live(k) {
-		return busy
-	}
 	for _, s := range k.Seats {
-		if s.State != seatWaiting || s.Limited {
-			continue
-		}
-		role, ok := roleOf(b, s.Role)
-		if !ok {
-			continue
-		}
-		for _, ag := range a.roleAgents(ws, role) {
-			if card, ok := a.workCard(ws, ag.address(), c.ID); ok {
-				busy[s.Role] = "#" + cardNo(card)
-				break
-			}
+		if s.State == seatWaiting {
+			busy[s.Role] = words(s.WaitsFor)
 		}
 	}
 	return busy
@@ -216,7 +203,7 @@ func (a *app) councilWords(ws string, b Board, c Card) *lineWords {
 	if len(shown) == 0 || shown[0].Closed || a.asksNow(ws, c) {
 		return nil
 	}
-	w := shown[0].headline(b, c, a.busySeats(ws, b, c, shown[0]), a.now())
+	w := shown[0].headline(b, c, shown[0].busySeats(waitsWords), a.now())
 	return &w
 }
 

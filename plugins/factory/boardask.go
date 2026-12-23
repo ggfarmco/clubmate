@@ -294,14 +294,14 @@ func switchTarget(b Board) Board {
 	return b
 }
 
-func switchChanges(b Board, name namer) []string {
+func switchChanges(b Board, name namer) []boardChange {
 	switch {
 	case b.Pending != nil && (b.Live || b.Version > 0):
-		return changeTexts(boardChanges(b, *b.Pending, name))
+		return boardChanges(b, *b.Pending, name)
 	case b.Version > 0:
 		return nil
 	}
-	return changeTexts(boardChanges(blankBoard(), b, name))
+	return boardChanges(blankBoard(), b, name)
 }
 
 func askNewText(b Board, unknown []string, name namer) string {
@@ -312,7 +312,7 @@ func askNewText(b Board, unknown []string, name namer) string {
 	}
 	blank := blankBoard()
 	blank.Base = b.Base
-	changes := changeTexts(boardChanges(blank, b, name))
+	changes := askLines(boardChanges(blank, b, name))
 	if len(changes) == 0 {
 		changes = []string{"No steps yet"}
 	}
@@ -344,7 +344,7 @@ func askOnText(b Board, cards []Card, name namer) string {
 	if len(changes) == 0 {
 		lines[1] = "No change waits: it goes on with the setup it has now"
 	}
-	return cardText(append(append(lines, changes...), touched...))
+	return cardText(append(append(lines, askLines(changes)...), touched...))
 }
 
 func cardText(lines []string) string {

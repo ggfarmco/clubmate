@@ -58,7 +58,7 @@ type boardWriteArgs struct {
 	Board          string       `json:"board"`
 	Steps          *[]stepArg   `json:"steps"`
 	Moves          *[]Move      `json:"moves"`
-	Roles          *[]Role      `json:"roles"`
+	Roles          *[]roleArg   `json:"roles"`
 	Columns        *[]Column    `json:"columns"`
 	Sources        *[]sourceArg `json:"sources"`
 	AutomationOn   *bool        `json:"automationOn"`
@@ -70,9 +70,9 @@ type boardWriteArgs struct {
 	Ends           *string      `json:"ends"`
 	Edit           *int         `json:"edit"`
 
-	literalRoles bool
-	fromFile     bool
-	by           poster
+	literal  bool
+	fromFile bool
+	by       poster
 }
 
 type stepArg struct {
@@ -92,6 +92,17 @@ type stepArg struct {
 
 	GateCommittee []string `json:"gateCommittee"`
 	GateRule      string   `json:"gateRule"`
+
+	Instructions *string `json:"instructions"`
+}
+
+type roleArg struct {
+	ID     string    `json:"id"`
+	Title  string    `json:"title"`
+	Filler Address   `json:"filler"`
+	Agents *[]string `json:"agents"`
+
+	Instructions *string `json:"instructions"`
 }
 
 type sourceArg struct {
@@ -470,6 +481,9 @@ func checkRoles(roles []Role) error {
 		if err := checkAgentSet(r); err != nil {
 			return fmt.Errorf("role %s: %w", r.ID, err)
 		}
+		if err := checkInstructions("role", r.ID, r.Instructions); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -500,6 +514,9 @@ func checkSteps(b Board) error {
 			return err
 		}
 		if err := checkSameAgent(b, s); err != nil {
+			return err
+		}
+		if err := checkInstructions("step", s.ID, s.Instructions); err != nil {
 			return err
 		}
 	}
@@ -616,7 +633,7 @@ func (args boardWriteArgs) steps() ([]Step, error) {
 	}
 	out := make([]Step, 0, len(*args.Steps))
 	for _, in := range *args.Steps {
-		s := Step{ID: in.ID, Title: cmp.Or(strings.TrimSpace(in.Title), in.ID), Role: in.Role, Column: in.Column, Kind: in.Kind, Code: in.Code, SameAgentAs: in.SameAgentAs, Experts: slices.Clone(in.Experts)}
+		s := Step{ID: in.ID, Title: cmp.Or(strings.TrimSpace(in.Title), in.ID), Role: in.Role, Column: in.Column, Kind: in.Kind, Code: in.Code, SameAgentAs: in.SameAgentAs, Experts: slices.Clone(in.Experts), Instructions: instructionsOf(in.Instructions, "")}
 		votes := len(in.GateCommittee) > 0 || in.GateRule != ""
 		if in.GateDecider != "" || len(in.GateWhen) > 0 || in.GateAfter != "" || in.GateTo != "" || in.GateFinal || votes {
 			s.Gate = &Gate{Decider: in.GateDecider, When: slices.Clone(in.GateWhen), Final: in.GateFinal}
@@ -643,17 +660,20 @@ func (args boardWriteArgs) apply(b *Board, steps []Step) {
 	}
 	if args.Roles != nil {
 		roles := make([]Role, 0, len(*args.Roles))
-		for _, r := range *args.Roles {
-			r.Title = cmp.Or(strings.TrimSpace(r.Title), r.ID)
-			if !args.literalRoles {
+		for _, in := range *args.Roles {
+			r := Role{ID: in.ID, Title: cmp.Or(strings.TrimSpace(in.Title), in.ID), Filler: in.Filler, Agents: in.Agents}
+			if !args.literal {
+				old, _ := roleOf(*b, in.ID)
 				r = r.over(*b)
+				r.Instructions = old.Instructions
 			}
+			r.Instructions = instructionsOf(in.Instructions, r.Instructions)
 			roles = append(roles, r.clone())
 		}
 		b.Roles = roles
 	}
 	if args.Steps != nil {
-		b.Steps = steps
+		b.Steps = args.keepInstructions(b.Steps, steps)
 	}
 	if args.Moves != nil {
 		b.Moves = slices.Clone(*args.Moves)
@@ -682,6 +702,19 @@ func (args boardWriteArgs) apply(b *Board, steps []Step) {
 	if args.BranchName != nil {
 		b.BranchName = cleanTemplate(*args.BranchName)
 	}
+}
+
+func (args boardWriteArgs) keepInstructions(old, steps []Step) []Step {
+	steps = slices.Clone(steps)
+	if args.literal {
+		return steps
+	}
+	for i, in := range *args.Steps {
+		if j := slices.IndexFunc(old, func(s Step) bool { return s.ID == in.ID }); in.Instructions == nil && j >= 0 {
+			steps[i].Instructions = old[j].Instructions
+		}
+	}
+	return steps
 }
 
 func (r Role) over(b Board) Role {

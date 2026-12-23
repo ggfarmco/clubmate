@@ -235,7 +235,7 @@ struct TextFieldNode: View {
     }
 
     private var error: String? {
-        node.string("error").flatMap { $0.isEmpty ? nil : $0 }
+        node.overLimit(text) ?? node.string("error").flatMap { $0.isEmpty ? nil : $0 }
     }
 
     var body: some View {
@@ -280,8 +280,10 @@ struct TextFieldNode: View {
         .onChange(of: node.string("value"), initial: true) { _, value in
             if form?.autosave == true || live, focused { return }
             text = form?.draft(node.id) ?? value ?? ""
+            if let id = node.id { form?.hold.check(id, text, in: node) }
         }
         .onChange(of: text, initial: true) { _, value in
+            if let id = node.id { form?.hold.check(id, value, in: node) }
             guard let id = node.id, form?.draft(id) == nil else { return }
             form?.values[id] = .string(value)
         }

@@ -103,7 +103,7 @@ func (a *app) roleRows(ws string, b Board, r Role, agents []Agent) (rows []sdui.
 	rows = append(rows, head)
 	previous := previousWorkers(workers, cards)
 	for _, addr := range workers {
-		now := a.workerNow(ws, addr, cards.held[addr], false)
+		now := append(a.workerNow(ws, addr, cards.held[addr], false), a.elsewhere(ws, b, addr)...)
 		if len(now) == 0 && len(previous) > 0 {
 			now = []sdui.GridNow{{Text: "Takes new cards"}}
 		}
@@ -129,6 +129,9 @@ func (a *app) roleRows(ws string, b Board, r Role, agents []Agent) (rows []sdui.
 		if s.Gate != nil {
 			rows = append(rows, a.gateRow(ws, b, r, s, len(steps) > 1))
 		}
+	}
+	if row, some := textsRow(b, r); some && !a.watches() {
+		rows = append(rows, row)
 	}
 	return rows, listed
 }
@@ -221,14 +224,7 @@ func (a *app) availableRows(b Board, r Role, ag Agent, workers []Address) []sdui
 }
 
 func (a *app) otherAgentRow(ws string, b Board, ag Agent) sdui.Item {
-	var now []sdui.GridNow
-	for _, c := range a.cardsOf(ws, ag) {
-		line := a.cardNow(c, false)
-		if home, ok := a.store.board(ws, c.Board); ok && home.ID != b.ID {
-			line.Text, line.Detail = line.Text+" on "+home.Title, ""
-		}
-		now = append(now, line)
-	}
+	now := append(a.workerNow(ws, ag.address(), slices.DeleteFunc(a.cardsOf(ws, ag), func(c Card) bool { return !onBoard(b, c) }), false), a.elsewhere(ws, b, ag.address())...)
 	if len(now) == 0 {
 		now = []sdui.GridNow{{Text: "No matching role on this board", Tone: "neutral"}}
 		if i := slices.IndexFunc(b.Roles, func(r Role) bool { return hasRole(ag, r) }); i >= 0 {
@@ -380,6 +376,28 @@ func (a *app) workerNow(ws string, addr Address, cards []Card, previous bool) []
 	return out
 }
 
+func (a *app) elsewhere(ws string, b Board, addr Address) []sdui.GridNow {
+	ag, ok := a.agentAt(ws, addr)
+	if !ok || a.watches() {
+		return nil
+	}
+	var out []sdui.GridNow
+	for _, c := range a.cardsOf(ws, ag) {
+		if !onBoard(b, c) {
+			out = append(out, a.cardHere(ws, b, c))
+		}
+	}
+	return out
+}
+
+func (a *app) cardHere(ws string, b Board, c Card) sdui.GridNow {
+	line := a.cardNow(c, false)
+	if home, ok := a.store.board(ws, liveBoard(c.Board)); ok && !onBoard(b, c) {
+		line.Text, line.Detail = line.Text+" on "+home.Title, ""
+	}
+	return line
+}
+
 func expertsNow(c Card, k *council) sdui.GridNow {
 	words := "Experts look at #"
 	if k.Kind == councilVotes {
@@ -481,7 +499,7 @@ func (a *app) notesWord(ag Agent) string {
 }
 
 func stopRole(id string) string {
-	for _, prefix := range []string{fillPrefix, roleRowPrefix, assignPrefix} {
+	for _, prefix := range []string{fillPrefix, roleRowPrefix, assignPrefix, textsPrefix} {
 		if rest, ok := strings.CutPrefix(id, prefix); ok {
 			role, _, _ := strings.Cut(rest, ":")
 			return role

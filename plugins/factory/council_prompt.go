@@ -22,6 +22,8 @@ type expertInput struct {
 	Patch   string
 }
 
+func seatWork(s seat) Step { return Step{Role: s.Role} }
+
 func expertPrompt(in expertInput) string {
 	var p strings.Builder
 	line := func(format string, args ...any) {
@@ -71,10 +73,23 @@ func expertPrompt(in expertInput) string {
 			line("%s", in.Patch)
 		}
 	}
+	if texts := instructionLines(in.Board, step); votes && len(texts) > 0 {
+		line("")
+		line("%s", textInstructionsOther)
+		for _, text := range texts {
+			line("%s", text)
+		}
+	}
 	if in.Agent.Instructions != "" {
 		line("")
 		line("## Your instructions")
 		line("%s", in.Agent.Instructions)
+	}
+	for i, text := range workerInstructions(in.Board, seatWork(in.Seat), in.Seat.BoardTexts) {
+		if i%2 == 0 {
+			line("")
+		}
+		line("%s", text)
 	}
 	if len(in.Notes) > 0 {
 		line("")

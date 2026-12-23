@@ -619,6 +619,9 @@ struct FormNodeView: View {
         .onChange(of: node.props["needsAny"]?.arrayValue?.compactMap(\.stringValue) ?? [], initial: true) { _, ids in
             state.needsAny = ids
         }
+        .onChange(of: node.bool("needsEdit") == true, initial: true) { _, on in
+            state.hold.needsEdit = on
+        }
         .onChange(of: UIForm.questionIDs(in: node), initial: true) { _, ids in
             state.questions = ids
         }

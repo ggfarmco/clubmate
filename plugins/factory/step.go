@@ -92,7 +92,7 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 	if swarm != "" && experts != "" {
 		experts = "\n" + experts
 	}
-	prompt := stepPrompt(c, b, step, ag, a.promptNotes(ctx, ws, ag.ID), a.tl.list(ws, c.ID, 0, tailEntries), pages, place, swarm+experts)
+	prompt := stepPrompt(c, b, step, ag, cl.BoardTexts, a.promptNotes(ctx, ws, ag.ID), a.tl.list(ws, c.ID, 0, tailEntries), pages, place, swarm+experts)
 	if c.Draft {
 		prompt = draftPrompt(c, prompt)
 	}
@@ -101,6 +101,9 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 	}
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return err
+	}
+	if !cl.BoardTexts && len(instructionLines(b, step)) > 0 {
+		a.store.updateClaim(ctx, ws, c.ID, cl.Run, func(cl *claim) { cl.BoardTexts = true })
 	}
 	if cl.Reuse {
 		return a.exec.Deliver(ctx, Delivery{Card: c.ID, Run: cl.Run, Text: prompt, Wake: true})
@@ -286,7 +289,9 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		if args.SkipExperts != nil {
 			c.SkipExperts = skips
 		}
-		if err := a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: run, Step: c.Step, Agent: cur.Agent, Runtime: cur.Runtime, Turn: turn}); err != nil {
+		past := cur.past()
+		past.Turn = turn
+		if err := a.store.setPastLocked(ctx, ws, c.ID, past); err != nil {
 			return nil, err
 		}
 		if err := a.store.dropClaimLocked(ctx, ws, c.ID); err != nil {
@@ -379,7 +384,7 @@ func (a *app) putResult(ctx context.Context, run string, words ResultWords) (str
 	return run, nil
 }
 
-func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []Entry, pages []Page, place Place, swarm string) string {
+func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, entries []Entry, pages []Page, place Place, swarm string) string {
 	var p strings.Builder
 	line := func(format string, args ...any) {
 		fmt.Fprintf(&p, format, args...)
@@ -445,6 +450,12 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 		line("")
 		line("## Your instructions")
 		line("%s", ag.Instructions)
+	}
+	for i, text := range workerInstructions(b, step, had) {
+		if i%2 == 0 {
+			line("")
+		}
+		line("%s", text)
 	}
 	if len(notes) > 0 {
 		line("")

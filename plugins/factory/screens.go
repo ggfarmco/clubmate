@@ -142,7 +142,11 @@ type pageForm struct {
 	Busy  string
 	Ask   int64
 
+	Cards int
+	Per   string
+
 	Merge       mergeDraft
+	Texts       textsDraft
 	Council     councilDraft
 	Branch      branchPick
 	BranchFirst bool
@@ -343,7 +347,7 @@ func (a *app) boardKeyLine(ws, id string) string {
 			return howtoKeyLine(b, a.form(ws, id).Kind)
 		}
 	case kindAgent:
-		return a.profileLine(ws, ref)
+		return a.profileLine(ws, id, ref)
 	case kindMove:
 		return a.moveLine(ws, ref)
 	case kindTeam:
@@ -498,7 +502,7 @@ func (a *app) renderLoop() {
 }
 
 func (a *app) flush(ctx context.Context, ws string) {
-	if a.uiHost == nil || !a.store.loaded(ws) {
+	if !a.store.loaded(ws) {
 		return
 	}
 	a.ui.mu.Lock()
@@ -508,6 +512,12 @@ func (a *app) flush(ctx context.Context, ws string) {
 	shown := append(slices.Clone(p.views), p.behind...)
 	phone := slices.Sorted(maps.Keys(p.phone))
 	a.ui.mu.Unlock()
+	if a.waitsChanged(ws, sc.cards) {
+		a.poke(ws)
+	}
+	if a.uiHost == nil {
+		return
+	}
 	for _, card := range slices.Collect(maps.Keys(sc.cards)) {
 		if c, ok := a.store.card(ws, card); ok {
 			sc.boards = addKey(sc.boards, liveBoard(c.Board))

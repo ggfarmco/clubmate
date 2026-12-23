@@ -180,6 +180,9 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	op := a.opinionsOf(ws, id, b, c, mac)
 	line := firstLine(a.lineOf(ws, b, c))
 	body := []sdui.Node{withPhrase(lineNode(id, line, mac, op.lineActs(id, c, mac && f.Kind == "")...), a.liveLine(ws, c), mac)}
+	if n, ok := a.waitsNode(ws, id, c, mac); ok {
+		body = append(body, n)
+	}
 	if n, ok := a.landsLine(b, c); ok {
 		body = append(body, n)
 	}
@@ -680,6 +683,8 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			return nil, err
 		}
 		return a.cardKey(ctx, ev, id, c, q, combo, mac)
+	case actionEachBoard:
+		return a.openEachBoard(ctx, ws, id, ev.NodeID, c, mac)
 	case actionPartOpen, actionPartAct:
 		return a.partsAct(ctx, ev, id, c, q, mac)
 	case actionSeatOpen, actionSeatAct:

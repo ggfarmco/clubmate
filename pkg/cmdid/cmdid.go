@@ -134,6 +134,7 @@ const (
 	FactoryMarkRead         = "factory.mark-read"
 	FactoryMayLand          = "factory.may-land"
 	FactoryMergeSet         = "factory.merge-set"
+	FactoryInstructionsSet  = "factory.instructions-set"
 	FactoryCouncilSet       = "factory.council-set"
 	FactoryBranchesSet      = "factory.branches-set"
 	FactoryMemoryNote       = "factory.memory-note"

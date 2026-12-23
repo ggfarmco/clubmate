@@ -177,7 +177,7 @@ func (c *Card) tickSeats(now time.Time) bool {
 			continue
 		}
 		late := lateAt(k, now)
-		if !timesEqual(late, k.Deadline) {
+		if !sameTime(late, k.Deadline) {
 			k.Deadline, changed = late, true
 		}
 		if late == nil || now.Before(*late) {
@@ -461,7 +461,7 @@ func (s seat) words(k *council, lead string, on seatNow) (state, tone, detail st
 		}
 		return "Waits", sdui.PartQueued, cmp.Or(detail, capital(s.Why))
 	case s.State == seatWaiting && on.Busy != "":
-		return "Waits, busy with " + on.Busy, sdui.PartQueued, detail
+		return "Waits, " + on.Busy, sdui.PartQueued, detail
 	case s.State == seatWaiting:
 		return "Waits", sdui.PartQueued, detail
 	case s.State == seatWorking:
@@ -562,7 +562,7 @@ func (k *council) waitsFor(busy map[string]string, now time.Time) (*seat, string
 	case waits.limitedAt(now):
 		return waits, cmp.Or(waits.Why, "at its usage limit")
 	case busy[waits.Role] != "":
-		return waits, "busy with " + busy[waits.Role]
+		return waits, busy[waits.Role]
 	}
 	return waits, ""
 }

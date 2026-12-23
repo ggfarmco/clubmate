@@ -204,7 +204,8 @@ func (s *store) makeParts(ctx context.Context, ws, id string, from branchFrom) e
 		}
 	}
 	c.Split = &Split{Made: true}
-	c.State, c.Waits, c.Updated = stateParts, "", now
+	c.State, c.Updated = stateParts, now
+	c.noWait()
 	if err := s.putCardLocked(ctx, ws, c, now, nil); err != nil {
 		return err
 	}
@@ -243,7 +244,8 @@ func (a *app) haltPart(ctx context.Context, ws string, part Card) error {
 		if c.State != stateBlocked && c.State != stateCapReached && !partClosed(*c) {
 			c.State = stateQueued
 		}
-		c.Ask, c.Waits = "", ""
+		c.Ask = ""
+		c.noWait()
 		if c.Landing != nil {
 			c.Landing.Asked, c.Landing.Waits = false, ""
 		}
@@ -251,7 +253,9 @@ func (a *app) haltPart(ctx context.Context, ws string, part Card) error {
 		if !still || cur.Run != cl.Run {
 			return nil
 		}
-		if err := a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: cur.Run, Step: cur.Step, Agent: cur.Agent, Runtime: cur.Runtime, Ended: true}); err != nil {
+		past := cur.past()
+		past.Ended = true
+		if err := a.store.setPastLocked(ctx, ws, c.ID, past); err != nil {
 			return err
 		}
 		return a.store.dropClaimLocked(ctx, ws, c.ID)
@@ -310,13 +314,8 @@ func (a *app) partMayLand(ws string, part Card) bool {
 	return works < partsAtOnce
 }
 
-type pullItem struct {
-	Board Board
-	Card  Card
-}
-
-func (a *app) pullRounds(ws string) [2][]pullItem {
-	var rounds [2][]pullItem
+func (a *app) pullLines(ws string) [][]pullItem {
+	lines := make([][]pullItem, 4)
 	for _, b := range a.store.boards(ws) {
 		cards := a.store.cards(ws, b.ID)
 		boards := map[string]Board{}
@@ -351,19 +350,21 @@ func (a *app) pullRounds(ws string) [2][]pullItem {
 		}
 		for i, list := range [][]Card{cards, later} {
 			held := a.heldForLimit(ws, list)
-			for _, c := range append(pullable(list), held...) {
-				if !b.Live && !c.Draft {
-					continue
+			for j, cards := range [][]Card{pullable(list), held} {
+				for _, c := range cards {
+					if !b.Live && !c.Draft {
+						continue
+					}
+					item := pullItem{Board: b, Card: c}
+					if c.Part != nil {
+						item.Board = boards[c.Board]
+					}
+					lines[2*i+j] = append(lines[2*i+j], item)
 				}
-				item := pullItem{Board: b, Card: c}
-				if c.Part != nil {
-					item.Board = boards[c.Board]
-				}
-				rounds[i] = append(rounds[i], item)
 			}
 		}
 	}
-	return rounds
+	return lines
 }
 
 func (a *app) under(ws string, c Card) Under {

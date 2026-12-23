@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -29,6 +30,7 @@ const (
 )
 
 type roleDraft struct {
+	board   Board
 	role    Role
 	base    []Address
 	draft   []Address
@@ -40,12 +42,12 @@ func (a *app) roleForm(ws string, r Role) pageForm {
 	return pageForm{Kind: formFill, Step: r.ID, Base: now, Draft: slices.Clone(now)}
 }
 
-func (a *app) draftOf(ws string, r Role, f pageForm) roleDraft {
+func (a *app) draftOf(ws string, b Board, r Role, f pageForm) roleDraft {
 	now := a.workers(ws, r)
 	if !lists.SameMembers(now, f.Base) {
-		return roleDraft{role: r, base: now, draft: now, changed: true}
+		return roleDraft{board: b, role: r, base: now, draft: now, changed: true}
 	}
-	return roleDraft{role: r, base: f.Base, draft: f.Draft}
+	return roleDraft{board: b, role: r, base: f.Base, draft: f.Draft}
 }
 
 func (d roleDraft) ready() bool {
@@ -79,26 +81,41 @@ func withAgent(draft []Address, addr Address) []Address {
 }
 
 func (a *app) roleFormView(ws, id string, b Board, r Role, f pageForm, mac bool) sdui.Node {
-	d := a.draftOf(ws, r, f)
+	d := a.draftOf(ws, b, r, f)
 	agents, others := a.agentChoices(ws, d, f), a.otherChoices(ws, d, f)
+	own := textsChoice(b, r)
 	first, second := choiceList(id+"/form/agents", agents), choiceList(id+"/form/others", others)
+	texts := choiceList(id+"/form/texts", []sdui.Item{own})
 	entries := a.stepChoices(ws, b, r, f.At)
 	steps := choiceList(id+"/form/steps", entries)
 	who := a.roleSentence(ws, b, d.base)
 	foot := sdui.WithGap(sdui.VStack(append([]sdui.Node{sdui.Divider()}, a.applyRows(ws, id, b, d, mac)...)...), formGap)
 	lists := func() sdui.Node {
-		return sdui.WithGap(sdui.VStack(sdui.WithGap(sdui.VStack(first, sdui.MutedText(textOwnAgent)), formGap), second, steps), 2*formGap)
+		return sdui.WithGap(sdui.VStack(texts, sdui.WithGap(sdui.VStack(first, sdui.MutedText(textOwnAgent)), formGap), second, steps), 2*formGap)
 	}
 	if !mac {
 		steps = choiceList(id+"/form/steps", phoneSteps(entries))
 		header := sdui.Header(r.Title, sdui.HeaderProps{Meta: who, Large: true})
 		return sdui.VStack(sdui.Scroll(sdui.VStack(header, lists())), foot)
 	}
-	cursor := stopOr(slices.Concat(gridStops(agents), gridStops(others), gridStops(entries)), f.Cursor)
-	first, second, steps = first.WithFocus(cursor), second.WithFocus(cursor), steps.WithFocus(cursor)
-	shut := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/close", "Close", "xmark"), actionCloseForm), sdui.VariantGhost))
-	head := sdui.VStack(sdui.HStack(sdui.StrongText(r.Title), sdui.Spacer(), shut), sdui.MutedText(who))
+	stops := slices.Concat([]string{own.ID}, gridStops(agents), gridStops(others), gridStops(entries))
+	cursor := stopOr(stops, cmp.Or(f.Cursor, firstChoice(stops)))
+	texts, first, second, steps = texts.WithFocus(cursor), first.WithFocus(cursor), second.WithFocus(cursor), steps.WithFocus(cursor)
+	head := sdui.VStack(sdui.HStack(sdui.StrongText(r.Title), sdui.Spacer(), closeFormButton(id)), sdui.MutedText(who))
 	return sdui.WithInset(sdui.WithGap(sdui.VStack(head, sdui.FitScroll(lists()), foot), 2*formGap), sdui.InsetPage)
+}
+
+func closeFormButton(id string) sdui.Node {
+	return sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/close", "Close", "xmark"), actionCloseForm), sdui.VariantGhost))
+}
+
+func textsChoice(b Board, r Role) sdui.Item {
+	item, some := textsRow(b, r)
+	if !some {
+		item.Detail, item.Grid.Detail = "None on this board", "None on this board"
+	}
+	item.Caption, item.Grid.Now = "", nil
+	return item
 }
 
 func choiceList(id string, items []sdui.Item) sdui.Node {
@@ -160,7 +177,7 @@ func (a *app) agentChoice(ws string, d roleDraft, ag Agent) sdui.Item {
 	}
 	item := choiceRow(string(ag.address()), ag.Name, strings.Join(parts, keySeparator), slices.Contains(d.draft, ag.address()), true)
 	for _, c := range a.cardsOf(ws, ag) {
-		now := sdui.GridNow{Text: a.cardNow(c, false).Text}
+		now := sdui.GridNow{Text: a.cardHere(ws, d.board, c).Text}
 		item.Grid.Now, item.Caption = []sdui.GridNow{now}, now.Text
 		if c.State == stateWorking {
 			break
@@ -324,7 +341,7 @@ func (a *app) stayingSentence(ws string, b Board, d roleDraft) string {
 }
 
 func (a *app) applyRole(ctx context.Context, ev pluginsdk.UIEvent, b Board, r Role, f pageForm) (done bool, err error) {
-	d := a.draftOf(ev.WorkspaceID, r, f)
+	d := a.draftOf(ev.WorkspaceID, b, r, f)
 	if !d.ready() {
 		return false, nil
 	}

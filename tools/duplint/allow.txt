@@ -4,5 +4,3 @@ plugins/agents/acp.ForkSessionRequest plugins/agents/acp.ResumeSessionRequest # 
 pkg/boardwire.Move plugins/factory.Move # a new field of the Mac's own record must not reach a team server by itself
 pkg/boardwire.Question plugins/factory.Question # a new field of the Mac's own record must not reach a team server by itself
 pkg/boardwire.QuestionField plugins/factory.QuestionField # a new field of the Mac's own record must not reach a team server by itself
-pkg/boardwire.Role plugins/factory.fileRole # a new field of the Mac's own record must not reach a team server by itself
-pkg/boardwire.Step plugins/factory.Step # a new field of the Mac's own record must not reach a team server by itself

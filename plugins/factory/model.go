@@ -162,8 +162,9 @@ type Step struct {
 	Code   bool   `json:"code,omitempty"`
 	Gate   *Gate  `json:"gate,omitempty"`
 
-	SameAgentAs string   `json:"sameAgentAs,omitempty"`
-	Experts     []string `json:"experts,omitempty"`
+	SameAgentAs  string   `json:"sameAgentAs,omitempty"`
+	Experts      []string `json:"experts,omitempty"`
+	Instructions string   `json:"instructions,omitempty"`
 }
 
 type Gate struct {
@@ -201,6 +202,8 @@ type Role struct {
 	Title  string    `json:"title"`
 	Filler Address   `json:"filler,omitempty"`
 	Agents *[]string `json:"agents,omitempty"`
+
+	Instructions string `json:"instructions,omitempty"`
 }
 
 type Source struct {
@@ -239,6 +242,7 @@ type Card struct {
 	Why          string         `json:"why,omitempty"`
 	LimitBack    *time.Time     `json:"limitBack,omitempty"`
 	Waits        string         `json:"waits,omitempty"`
+	WaitsFor     []busyAgent    `json:"waitsFor,omitempty"`
 	Attachments  []Attachment   `json:"attachments,omitempty"`
 	Backlog      int            `json:"backlog,omitempty"`
 	Ended        *Ended         `json:"ended,omitempty"`
@@ -485,6 +489,8 @@ func (g *Gate) clone() *Gate {
 	return &out
 }
 
+func (c *Card) noWait() { c.Waits, c.WaitsFor = "", nil }
+
 func (m *Committee) equal(o *Committee) bool {
 	if m == nil || o == nil {
 		return m == o
@@ -500,6 +506,7 @@ func (m *Committee) clone() *Committee {
 }
 
 func (c Card) clone() Card {
+	c.WaitsFor = cloneBusy(c.WaitsFor)
 	c.SkipExperts = slices.Clone(c.SkipExperts)
 	c.council, c.ballot = c.council.clone(), c.ballot.clone()
 	c.Conditions = slices.Clone(c.Conditions)

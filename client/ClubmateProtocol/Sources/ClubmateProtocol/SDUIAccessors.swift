@@ -58,6 +58,7 @@ public struct SDUIItemGrid: Sendable, Equatable {
     public let now: [SDUIGridNow]
 
     public var acts: Bool { !still && !plain }
+    public var links: Bool { wide && apart }
 
     init?(_ value: JSONValue?) {
         guard let fields = value?.objectValue else { return nil }
@@ -72,6 +73,16 @@ public struct SDUIItemGrid: Sendable, Equatable {
         apart = fields["apart"]?.boolValue ?? false
         plain = fields["plain"]?.boolValue ?? false
         now = fields["now"]?.arrayValue?.compactMap(SDUIGridNow.init) ?? []
+    }
+}
+
+extension SDUINode {
+    public var limit: Int? { props["limit"]?.numberValue.flatMap { Int(exactly: $0) } }
+
+    public func overLimit(_ text: String) -> String? {
+        guard let limit else { return nil }
+        let over = text.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count - limit
+        return over > 0 ? "\(over) character\(over == 1 ? "" : "s") too many. The limit is \(limit)." : nil
     }
 }
 
@@ -99,7 +110,8 @@ public struct SDUIGridLine: Sendable, Equatable, Identifiable {
         for line in lines {
             let first = line.items[0]
             let continues = !first.section && (first.grid.map { $0.column > 0 || $0.still } ?? false)
-            if continues, let last = blocks.last, last[0].items[0].section == false {
+            let links = first.grid?.links == true && blocks.last?[0].items[0].grid?.change != nil
+            if continues || links, let last = blocks.last, last[0].items[0].section == false {
                 blocks[blocks.count - 1].append(line)
             } else {
                 blocks.append([line])

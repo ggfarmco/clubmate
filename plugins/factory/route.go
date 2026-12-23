@@ -341,7 +341,7 @@ func enter(c *Card, b Board, to string) {
 	}
 	c.State = stateQueued
 	c.Ask = ""
-	c.Waits = ""
+	c.noWait()
 	c.Draft = false
 	c.Risk = nil
 	c.Kept = nil

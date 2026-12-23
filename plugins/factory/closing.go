@@ -73,7 +73,8 @@ func (a *app) suggestClosing(ctx context.Context, ws, cardID, reason string, lea
 			return err
 		}
 		put(Request{Step: c.Step, Kind: requestClose, From: cl.Agent, To: userLocal, Decider: userLocal, Created: a.now(), Ask: reason})
-		c.State, c.Ask, c.Why, c.Waits, c.LimitBack = stateAsksYou, reason, "", "", nil
+		c.State, c.Ask, c.Why, c.LimitBack = stateAsksYou, reason, "", nil
+		c.noWait()
 		entries = append(left, Entry{Kind: entryMark, By: cl.Agent, Step: c.Step, Text: markSuggestedClosing, Why: reason, Run: cl.Run})
 		return nil
 	})
@@ -126,7 +127,8 @@ func (a *app) keepCard(ctx context.Context, ws, cardID, request, note string) er
 		}
 		r.Verdict = &Verdict{Kind: verdictKeep, Notes: note, By: userLocal, At: now}
 		put(r)
-		c.State, c.Ask, c.Why, c.Waits, c.LimitBack = stateQueued, "", "", "", nil
+		c.State, c.Ask, c.Why, c.LimitBack = stateQueued, "", "", nil
+		c.noWait()
 		c.Kept = &Kept{Request: r.ID, Note: note, At: now}
 		return nil
 	})

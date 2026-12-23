@@ -71,6 +71,8 @@ type seat struct {
 	Idles     int        `json:"idles,omitempty"`
 	Limited   bool       `json:"limited,omitempty"`
 	LimitBack *time.Time `json:"limitBack,omitempty"`
+
+	WaitsFor []busyAgent `json:"waitsFor,omitempty"`
 }
 
 type opinion struct {
@@ -87,6 +89,7 @@ func (k *council) clone() *council {
 	out.Seats = slices.Clone(k.Seats)
 	for i := range out.Seats {
 		out.Seats[i].LimitBack = cloneTime(k.Seats[i].LimitBack)
+		out.Seats[i].WaitsFor = cloneBusy(k.Seats[i].WaitsFor)
 	}
 	out.Deadline = cloneTime(k.Deadline)
 	return &out

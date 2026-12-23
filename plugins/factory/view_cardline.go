@@ -22,8 +22,12 @@ func lineNode(id string, w lineWords, mac bool, acts ...sdui.Node) sdui.Node {
 	if w.Tone != "" {
 		icon = sdui.WithTone(icon, w.Tone)
 	}
-	if !mac && w.Button != "" {
-		return sdui.WithAction(sdui.List(id+"/session", []sdui.Item{{ID: "session", Label: w.Text, Icon: w.Icon, Tone: w.Tone, Caption: joinRow(w.Detail, strings.Replace(w.Button, lineShow, lineOpen, 1))}}, ""), actionAgents)
+	if !mac && (w.Button != "" || w.Detail != "") {
+		row := sdui.List(id+"/session", []sdui.Item{{ID: "session", Label: w.Text, Icon: w.Icon, Tone: w.Tone, Caption: joinRow(w.Detail, strings.Replace(w.Button, lineShow, lineOpen, 1))}}, "")
+		if w.Button == "" {
+			return row
+		}
+		return sdui.WithAction(row, actionAgents)
 	}
 	children := []sdui.Node{icon, sdui.StrongText(w.Text)}
 	if w.Detail != "" {
@@ -59,6 +63,9 @@ func withPhrase(line sdui.Node, phrase string, mac bool) sdui.Node {
 
 func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 	in := lineInput{State: c.State, Why: c.Why, Waits: c.Waits, Remote: a.watches(), Now: a.now()}
+	if len(c.WaitsFor) > 0 {
+		in.Waits, in.Listed = pageWaits(c.WaitsFor), true
+	}
 	if a.forOther() {
 		in.Whom = a.whom()
 	}

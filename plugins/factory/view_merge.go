@@ -207,8 +207,7 @@ func (a *app) mergeForm(ws, id string, b Board, f pageForm, mac bool) sdui.Node 
 		scroll := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetPage)
 		return sdui.VStack(sdui.Scroll(sdui.VStack(header, scroll)), sdui.Divider(), sdui.WithInset(foot, sdui.InsetPage))
 	}
-	shut := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/close", "Close", "xmark"), actionCloseForm), sdui.VariantGhost))
-	head := sdui.HStack(sdui.StrongText(m.Name), sdui.Spacer(), shut)
+	head := sdui.HStack(sdui.StrongText(m.Name), sdui.Spacer(), closeFormButton(id))
 	if f.Kind != formRule {
 		foot = sdui.WithGap(sdui.VStack(sdui.Divider(), foot), 2*formGap)
 	}
@@ -538,10 +537,14 @@ func keptText(rules []RiskRule) string {
 }
 
 func nowThen(title, now, then string) sdui.Node {
+	return nowThenOf(title, sdui.MutedText(now), sdui.Text(then))
+}
+
+func nowThenOf(title string, now, then sdui.Node) sdui.Node {
 	row := func(when string, what sdui.Node) sdui.Node {
-		return sdui.WithGap(sdui.HStack(sdui.MutedText(when), what), 2*formGap)
+		return sdui.WithAlign(sdui.WithGap(sdui.HStack(sdui.MutedText(when), what), 2*formGap), "top")
 	}
-	return sdui.VStack(sdui.Text(title), row("Now\u00a0", sdui.MutedText(now)), row("Then", sdui.Text(then)))
+	return sdui.VStack(sdui.Text(title), row("Now\u00a0", now), row("Then", then))
 }
 
 func (a *app) decidesText(ws string, b Board, m mergeAt) string {

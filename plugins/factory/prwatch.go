@@ -302,7 +302,8 @@ func (a *app) prRead(ctx context.Context, ws string, c *Card, b Board, old PullR
 	}
 	switch {
 	case step.Closed:
-		c.Waits, c.Why = "", ""
+		c.Why = ""
+		c.noWait()
 		mark(markPRClosed)
 	case was == statePRClosed && c.State != was:
 		mark(markPRAgain)
@@ -363,7 +364,7 @@ func (a *app) dropWork(ctx context.Context, ws string, c Card, put func(Request)
 	if !held {
 		return nil
 	}
-	if err := a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: cl.Run, Step: cl.Step, Agent: cl.Agent, Runtime: cl.Runtime}); err != nil {
+	if err := a.store.setPastLocked(ctx, ws, c.ID, cl.past()); err != nil {
 		return err
 	}
 	return a.store.dropClaimLocked(ctx, ws, c.ID)

@@ -126,10 +126,14 @@ func (a *app) noteShown(ws, page, card string) {
 
 func (a *app) openAnew(ws, target string) {
 	kind, ref := pageOf(target)
-	if _, q := pageQuery(ref); kind == kindGate && q.Get("card") == "" {
+	_, q := pageQuery(ref)
+	switch {
+	case kind == kindGate && q.Get("card") == "":
 		a.noteShown(ws, target, "")
-	} else if kind == kindGate {
+	case kind == kindGate:
 		a.forgetEnds(ws, target)
+	case kind == kindTeam && q.Get(queryForm) == formTexts && a.ui != nil:
+		a.setForm(ws, target, pageForm{})
 	}
 }
 

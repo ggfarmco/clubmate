@@ -79,7 +79,9 @@ func seatsState(c Card, k *council, reqs []Request, now time.Time) string {
 	return stateWorking
 }
 
-func (a *app) councilLine(ws string, c Card) string {
+func (a *app) councilLine(ws string, c Card) string { return a.councilLineIn(ws, c, waitsWords) }
+
+func (a *app) councilLineIn(ws string, c Card, words func([]busyAgent) string) string {
 	k := c.atWork()
 	if k == nil {
 		return ""
@@ -87,8 +89,7 @@ func (a *app) councilLine(ws string, c Card) string {
 	if q, ok := a.expertAsks(ws, c); ok {
 		return k.seatOf(q.Run).name() + " asks"
 	}
-	b, _ := a.store.board(ws, c.Board)
-	return k.line(a.busySeats(ws, b, c, k), a.now())
+	return k.line(k.busySeats(words), a.now())
 }
 
 func (a *app) councilTeam(ws string, cards []Card) []string {
@@ -115,13 +116,34 @@ func (a *app) councilTeam(ws string, cards []Card) []string {
 	return parts
 }
 
-func (a *app) workCard(ws string, who Address, but string) (Card, bool) {
-	for _, c := range a.store.cardsAll(ws) {
-		if c.ID != but && a.worksOn(ws, c, who) {
-			return c, true
+func (a *app) heldState(ws string, c Card, who Address) (string, *time.Time) {
+	k := c.atWork()
+	if k == nil {
+		return c.State, c.LimitBack
+	}
+	mine := &council{Seats: slices.DeleteFunc(slices.Clone(k.Seats), func(s seat) bool { return s.State != seatWorking || s.Agent != who })}
+	state := seatsState(c, mine, a.store.requestsOf(ws, c.ID), a.now())
+	if state != stateWaitsForLimit {
+		return state, nil
+	}
+	return state, mine.Seats[0].LimitBack
+}
+
+func (c Card) waitsForAll() []busyAgent {
+	if c.State == stateQueued {
+		return c.WaitsFor
+	}
+	k := c.atWork()
+	if k == nil {
+		return nil
+	}
+	var out []busyAgent
+	for _, s := range k.Seats {
+		if s.State == seatWaiting {
+			out = append(out, s.WaitsFor...)
 		}
 	}
-	return Card{}, false
+	return out
 }
 
 func (a *app) worksOn(ws string, c Card, who Address) bool {

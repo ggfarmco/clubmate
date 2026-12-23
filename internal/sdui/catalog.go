@@ -392,7 +392,7 @@ var (
 			interactive: true,
 		},
 		"textField": {
-			props:       map[string]propCheck{"value": isString, "placeholder": isString, "lines": linesNumber, "error": isString, "action": actionCheck, "live": isBool, "drop": isBool, "mono": isBool, "secure": isBool, "plain": isBool},
+			props:       map[string]propCheck{"value": isString, "limit": countNumber, "placeholder": isString, "lines": linesNumber, "error": isString, "action": actionCheck, "live": isBool, "drop": isBool, "mono": isBool, "secure": isBool, "plain": isBool},
 			children:    noChildren,
 			interactive: true,
 		},
@@ -415,7 +415,7 @@ var (
 			children:    noChildren,
 			interactive: true,
 		},
-		"form":     {props: map[string]propCheck{"action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys)), "counter": objectCheck([]string{"fields"}, map[string]propCheck{"fields": arrayOf(isString), "send": isString, "picked": isString}), "pinned": isBool, "folded": objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "key": shortcutCheck, "title": isString, "note": isString, "close": isString})}, children: anyChildren, interactive: true},
+		"form":     {props: map[string]propCheck{"action": actionCheck, "autosave": isBool, "sheet": isBool, "dock": isBool, "accordion": isBool, "needsAny": arrayOf(isString), "needsEdit": isBool, "headerAction": headerActionCheck, "keys": arrayOf(oneOf(popoverKeys)), "counter": objectCheck([]string{"fields"}, map[string]propCheck{"fields": arrayOf(isString), "send": isString, "picked": isString}), "pinned": isBool, "folded": objectCheck([]string{"label"}, map[string]propCheck{"label": nonEmptyString, "key": shortcutCheck, "title": isString, "note": isString, "close": isString})}, children: anyChildren, interactive: true},
 		"decision": decisionSpec,
 		"keys":     {required: []string{"keys"}, props: map[string]propCheck{"keys": arrayOf(isString), "pane": isBool, "action": actionCheck, "hints": isString}, children: childRule{min: 1, max: 1}, interactive: true},
 		"surface":  {required: []string{"sessionId"}, props: map[string]propCheck{"sessionId": sessionIDCheck}, children: noChildren},
@@ -1244,7 +1244,7 @@ func gridCheck(c *validator, v any) error {
 		return errors.New("a still grid item takes no change: it has no action")
 	}
 	column, _ := grid["column"].(float64)
-	if grid["apart"] == true && (column != 0 || grid["change"] != nil || grid["still"] == true || grid["wide"] == true) {
+	if grid["apart"] == true && (column != 0 || grid["change"] != nil || grid["still"] == true) {
 		return errors.New("apart is for a row of column 0 with an action")
 	}
 	return nil

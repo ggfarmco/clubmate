@@ -588,6 +588,13 @@ func deciderPrompt(in deciderInput) string {
 		line("## Your instructions")
 		line("%s", in.Who.Instructions)
 	}
+	if texts := instructionLines(in.Board, step); len(texts) > 0 {
+		line("")
+		line("%s", textInstructionsOther)
+		for _, text := range texts {
+			line("%s", text)
+		}
+	}
 	if len(in.Who.Memory) > 0 {
 		line("")
 		line("## Your memory")

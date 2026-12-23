@@ -554,7 +554,7 @@ struct TextFieldNodeView: View {
         node.props["lines"]?.numberValue.flatMap { Int(exactly: $0) }.flatMap { $0 >= 2 ? min($0, 50) : nil }
     }
 
-    private var addsLine: Bool { lines != nil && (desk != nil || form?.actionless == true && node.string("action") == nil) }
+    private var addsLine: Bool { lines != nil && (desk != nil || node.limit != nil || form?.actionless == true && node.string("action") == nil) }
 
     var body: some View {
         field
@@ -575,7 +575,7 @@ struct TextFieldNodeView: View {
             .padding(.horizontal, theme.spacing.m)
             .padding(.vertical, lines == nil ? 0 : theme.spacing.s)
             .frame(minWidth: sidebarSlot == nil ? 160 : 0, idealWidth: 160, minHeight: theme.control, alignment: lines == nil ? .center : .topLeading)
-            .fieldChrome(focused: focused || targeted, error: node.string("error"), dashed: drops, bare: plain && !focused && !targeted && !hovering)
+            .fieldChrome(focused: focused || targeted, error: node.overLimit(text) ?? node.string("error"), dashed: drops, bare: plain && !focused && !targeted && !hovering)
             .onHover { hovering = $0 }
             .padding(.leading, plain ? -theme.spacing.m : 0)
             .overlay(alignment: .trailing) {
@@ -608,6 +608,7 @@ struct TextFieldNodeView: View {
                 if value == text { typed = false }
                 if form?.autosave == true || live, focused, typed { return }
                 sync(value)
+                if let id = node.id { form?.hold.check(id, text, in: node) }
             }
             .onChange(of: text, initial: true) { _, value in
                 if lines == nil, value.contains(where: \.isNewline) {
@@ -616,6 +617,7 @@ struct TextFieldNodeView: View {
                 }
                 guard let id = node.id else { return }
                 form?.values[id] = .string(value)
+                form?.hold.check(id, value, in: node)
             }
             .onDisappear {
                 if let id = node.id { form?.focus(id, false) }

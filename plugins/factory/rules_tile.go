@@ -12,11 +12,6 @@ import (
 const (
 	wordStuck      = "Stuck"
 	oldStuckTitle  = "Blocked"
-	leadWaitsFor   = "waits for "
-	leadQueuedFor  = "Queued for "
-	leadQueued     = "Queued" + keySeparator
-	leadBusy       = ", busy with "
-	leadDid        = ", who did "
 	maxTileReason  = 60
 	minRouteDots   = 2
 	maxRouteDots   = 8
@@ -138,33 +133,6 @@ func tileHelp(lines ...string) string {
 	return strings.Join(slices.DeleteFunc(lines, func(line string) bool { return line == "" }), "\n")
 }
 
-func waitsForAgentWords(name, did string, busy []string) string {
-	words := func(did string) string {
-		text := leadWaitsFor + name + did
-		switch len(busy) {
-		case 0:
-			return text
-		case 1:
-			return text + leadBusy + busy[0]
-		case 2:
-			return text + leadBusy + busy[0] + " and " + busy[1]
-		}
-		return text + leadBusy + fmt.Sprintf("%s and %d more", busy[0], len(busy)-1)
-	}
-	if full := words(leadDid + did); utf8.RuneCountInString(queueWords(full)) <= maxTileReason {
-		return full
-	}
-	return words("")
-}
-
-func queueWords(waits string) string {
-	signIn, _, _ := strings.Cut(waitsForSignIn, "%")
-	if rest, ok := strings.CutPrefix(waits, leadWaitsFor); ok && !strings.HasPrefix(waits, signIn) {
-		return leadQueuedFor + rest
-	}
-	return leadQueued + waits
-}
-
 func expertWords(line, tone string) stateWords {
 	who, doing, ok := strings.Cut(line, keySeparator)
 	if !ok {
@@ -175,9 +143,4 @@ func expertWords(line, tone string) stateWords {
 		who, doing = line[:at], strings.TrimSpace(line[at:])
 	}
 	return stateWords{Whole: line, Who: who, Doing: doing, Tone: tone}
-}
-
-func waitsOutside(waits string) string {
-	own, _, _ := strings.Cut(waits, leadBusy)
-	return own
 }

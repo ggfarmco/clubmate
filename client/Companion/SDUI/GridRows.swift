@@ -94,7 +94,15 @@ private struct GridBlock: View {
     }
 
     private var people: [SDUIGridLine] { lines.filter { $0[1] != nil } }
-    private var notes: [SDUIItem] { lines.compactMap { $0[0] }.filter { $0.grid?.still == true } }
+    private var notes: [SDUIItem] { lines.compactMap { $0[0] }.filter { $0.grid?.still == true || $0.grid?.links == true } }
+
+    @ViewBuilder private func foot(_ item: SDUIItem) -> some View {
+        if item.grid?.links == true {
+            GridButton(item: item, press: press) { GridChoice(item: item) }
+        } else {
+            GridNote(item: item)
+        }
+    }
 
     private func narrow(_ role: SDUIItem) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -124,7 +132,7 @@ private struct GridBlock: View {
                     }
                 }
             }
-            ForEach(notes) { GridNote(item: $0) }
+            ForEach(notes) { foot($0) }
         }
     }
 
@@ -159,7 +167,7 @@ private struct GridBlock: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            ForEach(notes) { GridNote(item: $0) }
+            ForEach(notes) { foot($0) }
         }
     }
 }
@@ -329,6 +337,8 @@ struct AvatarView: View {
 private struct GridChoice: View {
     let item: SDUIItem
 
+    private var links: Bool { item.grid?.links == true }
+
     var body: some View {
         HStack(spacing: 12) {
             if let icon = item.icon {
@@ -343,11 +353,21 @@ private struct GridChoice: View {
                     Text(detail)
                         .font(.footnote)
                         .foregroundStyle(Color.captionInk)
+                        .lineLimit(links ? 2 : nil)
+                }
+                if links, let now = item.grid?.now.first {
+                    Text(now.text)
+                        .font(.footnote)
+                        .foregroundStyle(Color.captionInk)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            if let now = item.grid?.now.first {
+            if links {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.faint)
+            } else if let now = item.grid?.now.first {
                 Text(now.text)
                     .font(.footnote)
                     .foregroundStyle(Color.captionInk)

@@ -95,8 +95,9 @@ type fileStep struct {
 	Kind   string `json:"kind,omitempty"`
 	Code   bool   `json:"code,omitempty"`
 
-	SameAgentAs string   `json:"sameAgentAs,omitempty"`
-	Experts     []string `json:"experts,omitempty"`
+	SameAgentAs  string   `json:"sameAgentAs,omitempty"`
+	Experts      []string `json:"experts,omitempty"`
+	Instructions string   `json:"instructions,omitempty"`
 }
 
 type fileGate struct {
@@ -119,6 +120,8 @@ type fileRole struct {
 	Title  string    `json:"title"`
 	Filler string    `json:"filler,omitempty"`
 	Agents *[]string `json:"agents,omitempty"`
+
+	Instructions string `json:"instructions,omitempty"`
 }
 
 func exportCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args exportArgs) (any, error) {
@@ -247,13 +250,13 @@ func exportBoard(b Board, refs []Agent) boardFile {
 		Ends:           b.Ends,
 	}
 	for _, s := range b.Steps {
-		out.Steps = append(out.Steps, fileStep{ID: s.ID, Title: s.Title, Role: s.Role, Column: s.Column, Kind: s.Kind, Code: s.Code, SameAgentAs: s.SameAgentAs, Experts: slices.Clone(s.Experts)})
+		out.Steps = append(out.Steps, fileStep{ID: s.ID, Title: s.Title, Role: s.Role, Column: s.Column, Kind: s.Kind, Code: s.Code, SameAgentAs: s.SameAgentAs, Experts: slices.Clone(s.Experts), Instructions: s.Instructions})
 		if s.Gate != nil {
 			out.Gates = append(out.Gates, exportGate(s.ID, *s.Gate, refs))
 		}
 	}
 	for _, r := range b.Roles {
-		out.Roles = append(out.Roles, fileRole{ID: r.ID, Title: r.Title, Filler: encodeAddress(r.Filler, refs), Agents: exportAgents(r, refs)})
+		out.Roles = append(out.Roles, fileRole{ID: r.ID, Title: r.Title, Filler: encodeAddress(r.Filler, refs), Agents: exportAgents(r, refs), Instructions: r.Instructions})
 	}
 	for _, item := range slices.Sorted(maps.Keys(b.Source)) {
 		src := b.Source[item]
@@ -308,9 +311,9 @@ func (r *resolver) write(b fileBoard) (boardWriteArgs, []Step, error) {
 	if err != nil {
 		return boardWriteArgs{}, nil, err
 	}
-	roles := make([]Role, 0, len(b.Roles))
+	roles := make([]roleArg, 0, len(b.Roles))
 	for _, fr := range b.Roles {
-		roles = append(roles, Role{ID: fr.ID, Title: fr.Title, Filler: r.address(fr.Filler), Agents: r.agents(fr.Agents)})
+		roles = append(roles, roleArg{ID: fr.ID, Title: fr.Title, Filler: r.address(fr.Filler), Agents: r.agents(fr.Agents), Instructions: &fr.Instructions})
 	}
 	columns, moves, sources := slices.Clone(b.Columns), slices.Clone(b.Moves), slices.Clone(b.Sources)
 	on, perDay, wakeCap := b.Automation.On, b.Automation.PerDay, b.OutsideWakeCap
@@ -342,7 +345,7 @@ func (r *resolver) write(b fileBoard) (boardWriteArgs, []Step, error) {
 		Base:           base,
 		BranchName:     name,
 		Ends:           ends,
-		literalRoles:   true,
+		literal:        true,
 	}, steps, nil
 }
 
@@ -351,7 +354,7 @@ func (r *resolver) steps(b fileBoard) ([]Step, error) {
 	for _, fs := range b.Steps {
 		steps = append(steps, Step{
 			ID: fs.ID, Title: cmp.Or(strings.TrimSpace(fs.Title), fs.ID), Role: fs.Role, Column: fs.Column, Kind: fs.Kind, Code: fs.Code,
-			SameAgentAs: fs.SameAgentAs, Experts: slices.Clone(fs.Experts),
+			SameAgentAs: fs.SameAgentAs, Experts: slices.Clone(fs.Experts), Instructions: instructionsOf(&fs.Instructions, ""),
 		})
 	}
 	gated := map[string]bool{}

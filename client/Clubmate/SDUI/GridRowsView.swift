@@ -302,6 +302,8 @@ struct AvatarView: View {
 private struct GridChoice: View {
     let item: SDUIItem
 
+    private static let lineWidth: CGFloat = 480
+
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -311,7 +313,22 @@ private struct GridChoice: View {
                     .foregroundStyle(theme.tone(item.tone) ?? theme.muted)
                     .frame(width: 16)
             }
-            if let now = item.grid?.now.first {
+            if item.grid?.links == true {
+                ViewThatFits(in: .horizontal) {
+                    line
+                        .frame(minWidth: Self.lineWidth, idealWidth: Self.lineWidth, maxWidth: .infinity)
+                    words(lines: 1)
+                }
+                .help(item.grid?.detail ?? "")
+                Spacer(minLength: 0)
+                if let now = item.grid?.now.first {
+                    busy(now)
+                        .fixedSize()
+                }
+                Image(systemName: "chevron.right")
+                    .font(theme.glyph)
+                    .foregroundStyle(theme.faint)
+            } else if let now = item.grid?.now.first {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: theme.spacing.m) {
                         words(lines: 1)
@@ -327,6 +344,18 @@ private struct GridChoice: View {
             } else {
                 words(lines: nil)
             }
+        }
+    }
+
+    private var line: some View {
+        HStack(spacing: 0) {
+            Text((item.grid?.label ?? item.label) + (item.grid?.detail == nil ? "" : SDUIItem.separator))
+                .foregroundStyle(theme.foreground)
+                .fixedSize()
+            Text(item.grid?.detail ?? "")
+                .foregroundStyle(theme.muted)
+                .lineLimit(1)
+            Spacer(minLength: 0)
         }
     }
 
@@ -348,7 +377,7 @@ private struct GridChoice: View {
     private func busy(_ now: SDUIGridNow) -> some View {
         Text(now.text)
             .font(theme.uiSmall)
-            .foregroundStyle(theme.muted)
+            .foregroundStyle(theme.tone(now.tone) ?? theme.muted)
     }
 }
 

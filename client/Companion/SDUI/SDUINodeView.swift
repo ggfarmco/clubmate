@@ -158,6 +158,7 @@ final class SDUIFormState {
     var openChoice: String?
     private(set) var save = UIFormSave()
     private(set) var needsAny: [String] = []
+    var hold = UIFormHold()
     private(set) var counter: FormCounter?
     private(set) var others: [String: String] = [:]
     private(set) var questions: [String] = []
@@ -172,7 +173,7 @@ final class SDUIFormState {
 
     var saving: Bool { save.saving && autosave }
     var collected: JSONValue { UIForm.collect(values, in: node) }
-    var unanswered: Bool { !needsAny.isEmpty && !needsAny.contains { UIForm.holds(values[$0]) } }
+    var unanswered: Bool { hold.holds(values) || !needsAny.isEmpty && !needsAny.contains { UIForm.holds(values[$0]) } }
     var sendLabel: String? { counter?.sendLabel(values, others: others) }
     var pickedLabel: String? { counter?.pickedLabel(values) }
 
@@ -191,6 +192,7 @@ final class SDUIFormState {
         autosave = node.bool("autosave") == true
         accordion = node.bool("accordion") == true
         needsAny = node.props["needsAny"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        hold.needsEdit = node.bool("needsEdit") == true
         counter = FormCounter(node.props["counter"])
         others = UIForm.otherIDs(in: node)
         questions = UIForm.questionIDs(in: node)

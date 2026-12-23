@@ -302,7 +302,8 @@ func (a *app) keepPR(ctx context.Context, ask prAsk, got PROpened) (taken bool, 
 			return nil
 		}
 		l.Asked, l.Refused, l.Waits, l.Fail, l.Over = true, 0, "", nil, false
-		c.State, c.Why, c.Waits = statePullRequest, "", ""
+		c.State, c.Why = statePullRequest, ""
+		c.noWait()
 		return nil
 	})
 	if err != nil {

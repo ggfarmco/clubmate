@@ -397,12 +397,12 @@ func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 	var changes []ruleRow
 	branches, seen := a.branchesChange(ws, b)
 	maps.Copy(shown, seen)
-	onlyShown := true
-	for i, c := range foldStepMoves(b, next, boardChanges(b, next, a.namesOf(ws))) {
-		if shown[c.merge] || seats && c.council {
+	all := boardChanges(b, next, a.namesOf(ws))
+	texts := a.textChanges(next, all)
+	for i, c := range foldStepMoves(b, next, all) {
+		if shown[c.merge] || seats && c.council || c.Text != nil && c.Kind == changeSet {
 			continue
 		}
-		onlyShown = false
 		changes = append(changes, changeRow(next, c, i))
 	}
 	items := make([]sdui.Item, 0, len(changes))
@@ -414,8 +414,11 @@ func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 	if line := a.proposedLine(ws, b.PendingBy); line != "" {
 		nodes = append(nodes, sdui.MutedText(line))
 	}
-	nodes = append(append(nodes, merge...), branches...)
-	if onlyShown {
+	nodes = slices.Concat(nodes, merge, branches, texts)
+	if line := a.oldTextLine(ws, b, touchedBy(all)); line != "" {
+		nodes = append(nodes, sdui.Text(line))
+	}
+	if len(changes) == 0 {
 		return sdui.Card("warning", "", append(nodes, last...)...)
 	}
 	nodes = append(nodes, sdui.List(b.ID+"/changes", items, ""))

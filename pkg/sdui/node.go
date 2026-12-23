@@ -1855,6 +1855,14 @@ func WithNeedsAny(n Node, ids []string) Node {
 	return withProp(n, "needsAny", ids)
 }
 
+func WithNeedsEdit(n Node) Node {
+	return withProp(n, "needsEdit", true)
+}
+
+func WithLimit(n Node, characters int) Node {
+	return withProp(n, "limit", characters)
+}
+
 func WithTone(n Node, tone string) Node {
 	return withProp(n, "tone", tone)
 }

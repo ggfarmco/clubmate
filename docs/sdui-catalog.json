@@ -437,6 +437,7 @@
         "headerAction",
         "keys",
         "needsAny",
+        "needsEdit",
         "pinned",
         "sheet"
       ],
@@ -1195,6 +1196,7 @@
         "action",
         "drop",
         "error",
+        "limit",
         "lines",
         "live",
         "mono",

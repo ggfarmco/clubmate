@@ -243,14 +243,15 @@ func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, 
 		if c.Part != nil {
 			c.Part.Left = &PartLeft{At: end.At, By: end.By}
 		}
-		c.Ask, c.Why, c.Waits, c.LimitBack = "", "", "", nil
+		c.Ask, c.Why, c.LimitBack = "", "", nil
+		c.noWait()
 		dropUncommittedLanding(c)
 		c.council.stop()
 		c.ballot.stop()
 		if !held {
 			return nil
 		}
-		if err := a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: cl.Run, Step: cl.Step, Agent: cl.Agent, Runtime: cl.Runtime}); err != nil {
+		if err := a.store.setPastLocked(ctx, ws, c.ID, cl.past()); err != nil {
 			return err
 		}
 		return a.store.dropClaimLocked(ctx, ws, c.ID)

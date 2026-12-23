@@ -36,6 +36,7 @@ var (
 	errAgentName      = fmt.Errorf("invalid_params: name must be 1 to %d characters", maxAgentName)
 	errAgentRoles     = fmt.Errorf("invalid_params: roles must be 1 to %d names of 1 to %d characters", maxRoles, maxRoleName)
 	errAgentSteps     = fmt.Errorf("invalid_params: steps must be at most %d step ids", maxAgentSteps)
+	errCardsPer       = fmt.Errorf("invalid_params: cardsPer must be %s or %s", cardsPerAll, cardsPerBoard)
 	errCardsAtOnce    = fmt.Errorf("invalid_params: cardsAtOnce must be from 1 to %d", maxCardsAtOnce)
 	errKnowledge      = fmt.Errorf("invalid_params: knowledge must be at most %d wiki page paths of 1 to %d characters, without ..", maxKnowledge, maxPagePath)
 	errModelLong      = fmt.Errorf("invalid_params: model is longer than %d characters", maxModelName)
@@ -64,6 +65,7 @@ type Agent struct {
 	Instructions string             `json:"instructions,omitempty"`
 	Steps        []string           `json:"steps,omitempty"`
 	CardsAtOnce  int                `json:"cardsAtOnce"`
+	CardsPer     string             `json:"cardsPer,omitempty"`
 	Fallbacks    map[string]Address `json:"fallbacks,omitempty"`
 	Knowledge    []string           `json:"knowledge,omitempty"`
 	Frozen       []Note             `json:"memory,omitempty"`
@@ -84,6 +86,7 @@ type agentWriteArgs struct {
 	Instructions *string   `json:"instructions"`
 	Steps        *[]string `json:"steps"`
 	CardsAtOnce  *int      `json:"cardsAtOnce"`
+	CardsPer     *string   `json:"cardsPer"`
 	Knowledge    *[]string `json:"knowledge"`
 	Fallbacks    *[]string `json:"fallbacks"`
 }
@@ -150,6 +153,7 @@ func agentWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if args.Agent == "" {
 		a.notes.set(map[string][]Note{stored.ID: {}})
 	}
+	a.poke(ws)
 	return a.viewAgent(stored), nil
 }
 
@@ -291,6 +295,16 @@ func (args agentWriteArgs) apply(ag *Agent) error {
 			return errCardsAtOnce
 		}
 		ag.CardsAtOnce = *args.CardsAtOnce
+	}
+	if args.CardsPer != nil {
+		switch *args.CardsPer {
+		case cardsPerAll:
+			ag.CardsPer = ""
+		case cardsPerBoard:
+			ag.CardsPer = cardsPerBoard
+		default:
+			return errCardsPer
+		}
 	}
 	if args.Knowledge != nil {
 		pages, err := cleanNames(*args.Knowledge, maxKnowledge, maxPagePath)

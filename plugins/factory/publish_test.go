@@ -29,9 +29,16 @@ func TestATeamServerNeverGetsTheNameOfAnotherBoard(t *testing.T) {
 	require.NoError(t, err)
 	held := a.testCard(t, private, "dev", stateWorking)
 	require.NoError(t, a.store.setClaimLocked(t.Context(), testWS, claim{Card: held.ID, Step: "dev", Agent: "agent:fa_1", Run: "fs_1"}))
+	own := a.testCard(t, shared, "dev", stateWorking)
+	require.NoError(t, a.store.setClaimLocked(t.Context(), testWS, claim{Card: own.ID, Step: "dev", Agent: "agent:fa_1", Run: "fs_2"}))
 	c := a.testCard(t, shared, "dev", stateQueued)
-	c.Waits = waitsForAgentWords("Zed", "Plan", a.busyWith(testWS, shared, "agent:fa_1"))
+	zed := Agent{ID: "fa_1", Name: "Zed", CardsAtOnce: 2}
+	busy := a.busyWith(testWS, shared, zed, a.store.openClaims(testWS)[zed.address()])
+	c.Waits, c.WaitsFor = waitsWords([]busyAgent{busy}), []busyAgent{busy}
 	require.Contains(t, c.Waits, "on Checkout")
+	assert.Equal(t, "Zed busy with #"+cardNo(own), outgoing{}.wireCard(c, nil).Waits)
 
-	assert.Equal(t, "waits for Zed, who did Plan", outgoing{}.wireCard(c, nil).Waits)
+	busy.Did = "Plan"
+	c.Waits, c.WaitsFor = waitsWords([]busyAgent{busy}), []busyAgent{busy}
+	assert.Equal(t, "waits for Zed, who did Plan, busy with #"+cardNo(own), outgoing{}.wireCard(c, nil).Waits)
 }

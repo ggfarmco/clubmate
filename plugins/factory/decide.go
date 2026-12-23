@@ -26,17 +26,26 @@ type decision struct {
 	Route  route
 	Why    string
 	SignIn []string
+	Busy   []busyAgent
 }
 
-func (ag Agent) slots() int {
-	return max(1, ag.CardsAtOnce)
+func (d decision) goesOn(b Board, open loads) bool {
+	return d.Kind == decideClaim && open[d.Agent.address()].on(b.ID) > 0
+}
+
+func (d decision) waitFor(list ...busyAgent) decision {
+	d.Kind, d.Busy, d.Why = decideWait, list, waitsWords(list)
+	if d.Why == "" {
+		d.Busy = nil
+	}
+	return d
 }
 
 func (a *app) needsBase(c Card) bool {
 	return !a.hasWorktree(c.ID) && (c.Part == nil || !a.hasWorktree(c.Part.Parent))
 }
 
-func (a *app) decide(ws string, b Board, c Card, infos func() []RuntimeInfo, open map[Address]int) decision {
+func (a *app) decide(ws string, b Board, c Card, infos func() []RuntimeInfo, open loads) decision {
 	step, ok := stepOf(b, c.Step)
 	if !ok {
 		return decision{}
@@ -58,7 +67,7 @@ func (a *app) decide(ws string, b Board, c Card, infos func() []RuntimeInfo, ope
 	return a.pick(ws, b, d, a.candidates(ws, b, c, step, role, open), same, did, infos, open)
 }
 
-func (a *app) pick(ws string, b Board, d decision, candidates []Agent, same Address, did Step, infos func() []RuntimeInfo, open map[Address]int) decision {
+func (a *app) pick(ws string, b Board, d decision, candidates []Agent, same Address, did Step, infos func() []RuntimeInfo, open loads) decision {
 	if len(candidates) == 0 {
 		d.Kind = decideNobody
 		return d
@@ -67,14 +76,13 @@ func (a *app) pick(ws string, b Board, d decision, candidates []Agent, same Addr
 	var limited *route
 	var hard []string
 	var install []decision
-	busy := false
 	claimed := func(ag Agent, r route) decision {
-		d.Kind, d.Agent, d.Route = decideClaim, ag, r
+		d.Kind, d.Agent, d.Route, d.Busy = decideClaim, ag, r, nil
 		return d
 	}
 	for _, ag := range candidates {
 		r := a.route(ag, runtimes)
-		full := open[ag.address()] >= ag.slots()
+		free := mayTake(ag, open[ag.address()], b.ID)
 		switch r.Kind {
 		case routeHard:
 			hard = append(hard, fmt.Sprintf("%s runs on %s: %s", ag.Name, r.Runtime, r.Why))
@@ -87,25 +95,28 @@ func (a *app) pick(ws string, b Board, d decision, candidates []Agent, same Addr
 				d.SignIn = append(d.SignIn, r.Runtime)
 			}
 		case routeInstall:
-			if busy = busy || full; !full {
+			if free {
 				install = append(install, decision{Agent: ag, Route: r})
+			} else {
+				d.Busy = append(d.Busy, a.busyWith(ws, b, ag, open[ag.address()]))
 			}
 		default:
-			if !full {
+			if free {
 				return claimed(ag, r)
 			}
-			busy = true
+			held := a.busyWith(ws, b, ag, open[ag.address()])
 			if ag.address() == same {
-				d.Kind, d.Why = decideWait, waitsForAgentWords(ag.Name, cmp.Or(did.Title, did.ID), a.busyWith(ws, b, ag.address()))
-				return d
+				held.Did = cmp.Or(did.Title, did.ID)
+				return d.waitFor(held)
 			}
+			d.Busy = append(d.Busy, held)
 		}
 	}
 	switch {
 	case len(install) > 0:
 		return claimed(install[0].Agent, install[0].Route)
-	case busy:
-		d.Kind = decideWait
+	case len(d.Busy) > 0:
+		return d.waitFor(d.Busy...)
 	case limited != nil:
 		d.Kind, d.Route = decideLimit, *limited
 	case len(d.SignIn) > 0:

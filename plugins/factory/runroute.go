@@ -117,7 +117,8 @@ func (a *app) blockQueued(ctx context.Context, ws, cardID, step string, by Addre
 		if stuck != nil && c.Branch != "" {
 			return errNoChange
 		}
-		c.State, c.Why, c.Ask, c.LimitBack, c.Waits, c.Stuck = stateBlocked, why, "", nil, "", stuck
+		c.State, c.Why, c.Ask, c.LimitBack, c.Stuck = stateBlocked, why, "", nil, stuck
+		c.noWait()
 		return nil
 	})
 	if errors.Is(err, errNoChange) {

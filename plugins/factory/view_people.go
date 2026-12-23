@@ -427,8 +427,7 @@ func (a *app) peopleFormView(ws, id string, b Board, f pageForm, mac bool) sdui.
 	if !mac {
 		return sdui.VStack(sdui.Header(form.title, sdui.HeaderProps{Meta: b.Title, Large: true}), sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(body...), 2*formGap), sdui.InsetPage)))
 	}
-	shut := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/close", "Close", "xmark"), actionCloseForm), sdui.VariantGhost))
-	head := sdui.HStack(sdui.WithLines(sdui.StrongText(form.title), 2), sdui.Spacer(), shut)
+	head := sdui.HStack(sdui.WithLines(sdui.StrongText(form.title), 2), sdui.Spacer(), closeFormButton(id))
 	return sdui.Scroll(sdui.WithInset(sdui.WithGap(sdui.VStack(append([]sdui.Node{head}, body...)...), 2*formGap), sdui.InsetPage))
 }
 

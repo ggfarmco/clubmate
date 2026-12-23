@@ -147,3 +147,21 @@ public struct UIFormSave: Sendable, Equatable {
         inFlight = max(0, inFlight - 1)
     }
 }
+
+public struct UIFormHold: Sendable, Equatable {
+    public var needsEdit = false
+    private var over: Set<String> = []
+    private var changed: Set<String> = []
+
+    public init() {}
+
+    public mutating func check(_ id: String, _ text: String, in node: SDUINode) {
+        if node.overLimit(text) == nil { over.remove(id) } else { over.insert(id) }
+        if text == node.string("value") ?? "" { changed.remove(id) } else { changed.insert(id) }
+    }
+
+    public func holds(_ values: [String: JSONValue]) -> Bool {
+        let shown = { (id: String) in values[id] != nil }
+        return over.contains(where: shown) || needsEdit && !changed.contains(where: shown)
+    }
+}

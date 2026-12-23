@@ -42,6 +42,7 @@ const (
 
 const (
 	profileKeyLine = "E edit · N add a note · R run a retro · Esc back"
+	formKeyLine    = "⌘↩ save · Esc cancel"
 	undoKeyLine    = "E edit · U undo the new note · M mark all read · N add a note · R run a retro · Esc back"
 )
 
@@ -62,8 +63,11 @@ func (a *app) runtimeNote(ws, runtime string) string {
 	return ""
 }
 
-func (a *app) profileLine(ws, ref string) string {
+func (a *app) profileLine(ws, id, ref string) string {
 	base, _ := pageQuery(ref)
+	if f := a.form(ws, id).Kind; f == formEdit || f == formNote {
+		return formKeyLine
+	}
 	if ag, ok := a.store.agent(ws, base); ok {
 		if notes, _ := a.profileNotes(ag); slices.ContainsFunc(notes, freshNote) {
 			return undoKeyLine
@@ -88,20 +92,24 @@ func (a *app) profileView(ws, id, ref string, mac bool) sdui.Node {
 	} else if boards := a.boardsOf(ws, ag); len(boards) > 0 {
 		meta = append(meta, strings.Join(boards, ", "))
 	}
-	meta = append(meta, "agent", fmt.Sprintf("%d / %s", len(cards), countNoun(max(1, ag.CardsAtOnce), "card")))
+	meta = append(meta, "agent", fmt.Sprintf("%d / %s", len(cards), countNoun(a.cardsChoiceOf(ws, ag).most(), "card")))
 	header := sdui.WithInline(sdui.Header(ag.Name, sdui.HeaderProps{Icon: "person.crop.circle", Meta: strings.Join(meta, keySeparator), Badges: []sdui.HeaderBadge{agentState(cards)}, Large: true}, edit, note, retro))
 
 	var left []sdui.Node
 	if f := a.form(ws, id); f.Kind != "" {
-		left = append(left, a.profileForm(ws, id, ag, f))
+		left = append(left, a.profileForm(ws, id, ag, f, mac))
 	}
-	left = append(left, instructionsNode(ag), a.nowNode(ws, id, cards), a.memoryNode(ws, id, ag), a.knowledgeNode(id, ag))
+	left = append(left, instructionsNode(ag))
+	if boards, ok := a.boardTextsNode(ws, id, ag); ok {
+		left = append(left, boards)
+	}
+	left = append(left, a.nowNode(ws, id, cards), a.memoryNode(ws, id, ag), a.knowledgeNode(id, ag))
 	main := sdui.WithInset(sdui.WithGap(sdui.VStack(left...), sectionGap), sdui.InsetPage)
 	facts := sdui.WithInset(a.profileFacts(ws, ag, mac), sdui.InsetPage)
 	if !mac {
-		return pageKeys(id, profileKeys, a.profileLine(ws, ref), sdui.VStack(header, sdui.Scroll(sdui.VStack(main, facts))))
+		return pageKeys(id, profileKeys, a.profileLine(ws, id, ref), sdui.VStack(header, sdui.Scroll(sdui.VStack(main, facts))))
 	}
-	return pageKeys(id, profileKeys, a.profileLine(ws, ref), sdui.VStack(header, sdui.WithAside(sdui.Split("horizontal", sdui.Scroll(main), sdui.Scroll(facts)))))
+	return pageKeys(id, profileKeys, a.profileLine(ws, id, ref), sdui.VStack(header, sdui.WithAside(sdui.Split("horizontal", sdui.Scroll(main), sdui.Scroll(facts)))))
 }
 
 func (a *app) cardsOf(ws string, ag Agent) []Card {
@@ -166,7 +174,7 @@ func (a *app) profileFacts(ws string, ag Agent, mac bool) sdui.Node {
 		role += keySeparator + "on " + strings.Join(boards, " and ")
 	}
 	config := [][2]string{{"Runs on", runs}, {"Effort", cmp.Or(ag.Effort, "default")}}
-	assign := [][2]string{{"Role", role}, {"Takes", takes}, {"At once", "up to " + countNoun(max(1, ag.CardsAtOnce), "card")}, {"Its fallbacks", a.fallbackText(ws, ag)}}
+	assign := [][2]string{{"Role", role}, {"Takes", takes}, {"At once", a.cardsChoiceOf(ws, ag).fact()}, {"Its fallbacks", a.fallbackText(ws, ag)}}
 	width := 0
 	for _, f := range append(slices.Clone(config), assign...) {
 		width = max(width, utf8.RuneCountInString(f[0]))
@@ -329,7 +337,7 @@ func noteOf(ev pluginsdk.UIEvent) (string, error) {
 	return noteTarget(ev.Value)
 }
 
-func (a *app) profileForm(ws, id string, ag Agent, f pageForm) sdui.Node {
+func (a *app) profileForm(ws, id string, ag Agent, f pageForm, mac bool) sdui.Node {
 	cancel := sdui.WithAction(sdui.Button(id+"/form/cancel", "Cancel", ""), actionCloseForm)
 	switch f.Kind {
 	case formEdit:
@@ -345,7 +353,9 @@ func (a *app) profileForm(ws, id string, ag Agent, f pageForm) sdui.Node {
 		fields = append(fields,
 			labeled("Instructions", sdui.WithLines(sdui.TextField(id+"/form/instructions", ag.Instructions, "Standing instructions"), 6)),
 			labeled("Takes", sdui.TextField(id+"/form/steps", strings.Join(ag.Steps, ", "), "Step ids, comma separated; empty: every step of its roles")),
-			labeled("Cards at once", sdui.TextField(id+"/form/cards", strconv.Itoa(ag.CardsAtOnce), "1")),
+		)
+		fields = append(fields, a.cardsFields(ws, id, ag, f, mac)...)
+		fields = append(fields,
 			labeled("Knowledge", sdui.TextField(id+"/form/knowledge", strings.Join(ag.Knowledge, ", "), "Wiki pages, comma separated")),
 			labeled("Fallbacks", sdui.TextField(id+"/form/fallbacks", fallbackFields(ag), "question=model:fable")),
 		)
@@ -401,9 +411,12 @@ func (a *app) profileAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 		if err != nil {
 			return nil, err
 		}
-		a.setForm(ws, id, pageForm{Kind: formEdit, Runtime: runtime})
+		a.editForm(ws, id, func(f *pageForm) { f.Kind, f.Runtime = formEdit, runtime })
+	case actionPickCards, actionPickPer:
+		return nil, a.pickCards(ev, id)
 	case actionSave:
-		cards, err := strconv.Atoi(strings.TrimSpace(fieldOr(fields, id+"/form/cards", strconv.Itoa(ag.CardsAtOnce))))
+		f := a.form(ws, id)
+		cards, err := strconv.Atoi(strings.TrimSpace(fieldOr(fields, id+"/form/cards", strconv.Itoa(cmp.Or(f.Cards, ag.slots())))))
 		if err != nil {
 			return nil, errCardsAtOnce
 		}
@@ -418,7 +431,7 @@ func (a *app) profileAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 		args := agentWriteArgs{
 			Agent: ag.ID, Name: fieldOr(fields, id+"/form/name", ag.Name), Roles: roles,
 			Runtime: &runtime, Model: &model, Effort: &effort, Instructions: &instructions,
-			Steps: &steps, CardsAtOnce: &cards, Knowledge: &knowledge, Fallbacks: &fallbacks,
+			Steps: &steps, CardsAtOnce: &cards, CardsPer: perArg(f.Per), Knowledge: &knowledge, Fallbacks: &fallbacks,
 		}
 		_, err = a.run(ctx, ev, cmdid.FactoryAgentWrite, args)
 		return nil, a.closeAfter(ws, id, err)

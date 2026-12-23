@@ -27,6 +27,8 @@ func liveBoard(id string) string {
 	return live
 }
 
+func onBoard(b Board, c Card) bool { return liveBoard(c.Board) == liveBoard(b.ID) }
+
 func derivedBoard(id string) bool {
 	return strings.Contains(id, partMark)
 }
