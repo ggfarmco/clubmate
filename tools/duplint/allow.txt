@@ -1,3 +1,8 @@
 pkg/sdui.FlowEdge pkg/sdui.GraphEdge # a flow edge leaves an empty out off the wire, a graph edge sends it
 pkg/sdui.HeaderSession pkg/sdui.LaneActor # two nodes that only look the same today
 plugins/agents/acp.ForkSessionRequest plugins/agents/acp.ResumeSessionRequest # two requests of the ACP spec
+pkg/boardwire.Move plugins/factory.Move # a new field of the Mac's own record must not reach a team server by itself
+pkg/boardwire.Question plugins/factory.Question # a new field of the Mac's own record must not reach a team server by itself
+pkg/boardwire.QuestionField plugins/factory.QuestionField # a new field of the Mac's own record must not reach a team server by itself
+pkg/boardwire.Role plugins/factory.fileRole # a new field of the Mac's own record must not reach a team server by itself
+pkg/boardwire.Step plugins/factory.Step # a new field of the Mac's own record must not reach a team server by itself

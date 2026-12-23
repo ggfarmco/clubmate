@@ -55,7 +55,7 @@ func (a *app) roleCards(ws string, b Board, r Role) roleCards {
 		switch {
 		case claimed:
 			out.held[cl.Agent] = append(out.held[cl.Agent], c)
-		case c.State == stateAsksYou && isUserAddress(r.Filler):
+		case c.State == stateAsksYou && isHuman(r.Filler):
 			out.held[r.Filler] = append(out.held[r.Filler], c)
 		default:
 			out.loose = append(out.loose, c)
@@ -64,8 +64,8 @@ func (a *app) roleCards(ws string, b Board, r Role) roleCards {
 	return out
 }
 
-func (a *app) teamRows(ws string, b Board, agents []Agent) []sdui.Item {
-	items := []sdui.Item{{ID: "columns", Label: "Board roles", Section: true, Cells: []sdui.ItemCell{{Text: "Assigned to"}, {Text: "Current cards"}}, Grid: &sdui.ItemGrid{Label: "Board role"}}}
+func (a *app) teamRows(ws string, b Board, page string, agents []Agent) []sdui.Item {
+	items := append(a.peopleRows(ws, b, page), sdui.Item{ID: "columns", Label: "Board roles", Section: true, Cells: []sdui.ItemCell{{Text: "Assigned to"}, {Text: "Current cards"}}, Grid: &sdui.ItemGrid{Label: "Board role"}})
 	listed := map[Address]bool{}
 	for _, r := range b.Roles {
 		rows, who := a.roleRows(ws, b, r, agents)
@@ -73,6 +73,9 @@ func (a *app) teamRows(ws string, b Board, agents []Agent) []sdui.Item {
 		for _, addr := range who {
 			listed[addr] = true
 		}
+	}
+	if a.watches() {
+		return items
 	}
 	rest := slices.DeleteFunc(slices.Clone(agents), func(ag Agent) bool { return listed[ag.address()] })
 	if len(rest) == 0 {
@@ -92,7 +95,11 @@ func (a *app) roleRows(ws string, b Board, r Role, agents []Agent) (rows []sdui.
 	if len(workers) == 0 {
 		change = "Assign"
 	}
-	rows = append(rows, sdui.Item{ID: fillPrefix + r.ID, Label: r.Title, Detail: "Change assignment", Icon: "pencil", Grid: &sdui.ItemGrid{Label: r.Title, Detail: strings.Join(stepWords(r, steps), keySeparator), Change: change}})
+	head := sdui.Item{ID: fillPrefix + r.ID, Label: r.Title, Detail: "Change assignment", Icon: "pencil", Grid: &sdui.ItemGrid{Label: r.Title, Detail: strings.Join(stepWords(r, steps), keySeparator), Change: change}}
+	if a.watches() {
+		head.Detail, head.Icon = head.Grid.Detail, "person.2"
+	}
+	rows = append(rows, head)
 	previous := previousWorkers(workers, cards)
 	for _, addr := range workers {
 		now := a.workerNow(ws, addr, cards.held[addr], false)
@@ -108,7 +115,7 @@ func (a *app) roleRows(ws string, b Board, r Role, agents []Agent) (rows []sdui.
 		rows = append(rows, a.workerRow(ws, b, r, addr, leadPrevious, a.workerNow(ws, addr, cards.held[addr], true)))
 	}
 	listed = append(slices.Clone(workers), previous...)
-	if !slices.ContainsFunc(workers, isAgentAddress) {
+	if !a.watches() && !slices.ContainsFunc(workers, isAgentAddress) {
 		for _, ag := range agents {
 			if hasRole(ag, r) && !slices.Contains(listed, ag.address()) {
 				listed = append(listed, ag.address())
@@ -174,7 +181,7 @@ func (a *app) workerRow(ws string, b Board, r Role, addr Address, lead string, n
 	} else {
 		item.ID, item.Icon = "worker:"+r.ID+":"+string(addr), iconModel
 		item.Disabled, item.Grid.Still = true, true
-		if isUserAddress(addr) {
+		if isHuman(addr) {
 			item.Icon = iconUser
 		}
 	}
@@ -215,7 +222,7 @@ func (a *app) availableRows(b Board, r Role, ag Agent, workers []Address) []sdui
 func (a *app) otherAgentRow(ws string, b Board, ag Agent) sdui.Item {
 	var now []sdui.GridNow
 	for _, c := range a.cardsOf(ws, ag) {
-		line := cardNow(c, false)
+		line := a.cardNow(c, false)
 		if home, ok := a.store.board(ws, c.Board); ok && home.ID != b.ID {
 			line.Text, line.Detail = line.Text+" on "+home.Title, ""
 		}
@@ -260,7 +267,7 @@ func (a *app) looseNow(ws string, c Card) (now sdui.GridNow, waits bool) {
 	number := "#" + strconv.Itoa(c.Number)
 	switch {
 	case c.State != stateQueued && c.State != stateWorking:
-		return cardNow(c, false), false
+		return a.cardNow(c, false), false
 	case c.Landing != nil && c.Landing.Go:
 		return sdui.GridNow{Text: "Landing " + number, Detail: c.Title, Icon: iconWork, Tone: toneAccent}, false
 	case c.State == stateQueued || a.orphaned(ws, c):
@@ -268,13 +275,13 @@ func (a *app) looseNow(ws string, c Card) (now sdui.GridNow, waits bool) {
 	}
 	gate, ok := a.openGateOf(ws, c)
 	if !ok {
-		return cardNow(c, false), false
+		return a.cardNow(c, false), false
 	}
 	name, verb := a.workerName(ws, gate.To), " decides on "
 	if gate.Ran != "" {
 		name = titleCase(gate.Ran)
 	}
-	if isUserAddress(gate.To) {
+	if name == "You" {
 		verb = " decide on "
 	}
 	return sdui.GridNow{Text: name + verb + number, Detail: c.Title, Icon: iconWork, Tone: toneAccent}, false
@@ -334,7 +341,7 @@ func (a *app) gateLineText(ws string, b Board, r Role, s Step, named bool) strin
 	if fb == nil {
 		return text + keySeparator + "No fallback"
 	}
-	return text + keySeparator + fmt.Sprintf("%s decides if you don't answer for %s", a.shortName(ws, fb.To), waitText(fb.After))
+	return text + keySeparator + fmt.Sprintf("%s decides if %s for %s", a.shortName(ws, fb.To), a.noAnswer(), waitText(fb.After))
 }
 
 func (a *app) workerNow(ws string, addr Address, cards []Card, previous bool) []sdui.GridNow {
@@ -347,22 +354,22 @@ func (a *app) workerNow(ws string, addr Address, cards []Card, previous bool) []
 		out = append(out, sdui.GridNow{Text: titleCase(runtime) + " is unavailable on this Mac", Icon: iconAlert, Tone: toneWarning})
 	}
 	for _, c := range cards {
-		if isUserAddress(addr) {
-			out = append(out, sdui.GridNow{Text: "#" + strconv.Itoa(c.Number) + " waits for you", Detail: c.Title, Icon: iconAlert, Tone: toneWarning})
+		if isHuman(addr) {
+			out = append(out, sdui.GridNow{Text: "#" + strconv.Itoa(c.Number) + a.voice(" waits for you", " waits for %s"), Detail: c.Title, Icon: iconAlert, Tone: a.alert(toneWarning)})
 			continue
 		}
-		out = append(out, cardNow(c, previous))
+		out = append(out, a.cardNow(c, previous))
 	}
 	return out
 }
 
-func cardNow(c Card, previous bool) sdui.GridNow {
+func (a *app) cardNow(c Card, previous bool) sdui.GridNow {
 	number := "#" + strconv.Itoa(c.Number)
 	switch c.State {
 	case stateAsksYou:
-		return sdui.GridNow{Text: "Asks you about " + number, Icon: iconAlert, Tone: toneWarning}
+		return sdui.GridNow{Text: a.voice("Asks you about ", "Asks %s about ") + number, Icon: iconAlert, Tone: a.alert(toneWarning)}
 	case stateWaitsForApproval:
-		return sdui.GridNow{Text: number + " needs your approval", Icon: iconGate, Tone: toneWarning}
+		return sdui.GridNow{Text: number + a.voice(" needs your approval", " waits for %s"), Icon: iconGate, Tone: a.alert(toneWarning)}
 	case stateWaitsForLimit:
 		now := sdui.GridNow{Text: number + " waits for the usage limit", Icon: "clock", Tone: "neutral"}
 		if c.LimitBack != nil {
@@ -372,7 +379,7 @@ func cardNow(c Card, previous bool) sdui.GridNow {
 	case stateBlocked:
 		return sdui.GridNow{Text: number + " blocked", Detail: cmp.Or(c.Why, "no reason given"), Icon: iconAlert, Tone: toneDanger}
 	case stateCapReached:
-		return sdui.GridNow{Text: number + " used all its rounds", Detail: c.Why, Icon: iconAlert, Tone: toneDanger}
+		return sdui.GridNow{Text: number + " used all its rounds", Detail: c.Why, Icon: iconAlert, Tone: a.alert(toneDanger)}
 	}
 	word := "Working on "
 	if previous {
@@ -421,8 +428,8 @@ func (a *app) workersText(ws string, addrs []Address) string {
 }
 
 func (a *app) workerDetail(ws string, addr Address) string {
-	if isUserAddress(addr) {
-		return "Cards go to Needs you"
+	if isHuman(addr) {
+		return a.voice("Cards go to Needs you", "Cards wait for %s")
 	}
 	ag, ok := a.agentAt(ws, addr)
 	if !ok {

@@ -272,7 +272,7 @@ func TestMergeEffect(t *testing.T) {
 				e.goAway()
 			}
 			b = e.boardNow(b.ID)
-			m, _ := mergeAtOf(b)
+			m, _ := e.a.mergeAtOf(b)
 
 			assert.Equal(t, tt.want, e.a.mergeEffect(testWS, b, m, mergeDraft{Base: tt.was, Now: tt.set}))
 		})
@@ -292,7 +292,7 @@ func TestMergeEffectLeavesOutCardsHeldForTheirFiles(t *testing.T) {
 	require.NoError(t, err)
 	e.toMerge(b, "New")
 	b = e.boardNow(b.ID)
-	m, _ := mergeAtOf(b)
+	m, _ := e.a.mergeAtOf(b)
 
 	for want, set := range map[string]mergeSettings{
 		"#1 waits at Merge; its 2 hours start when you apply.":             {After: 7200, To: opusModel, Risk: secretsRule},

@@ -519,8 +519,10 @@ func slowRead(ctx context.Context, err error) error {
 func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need) error {
 	entries := make([]agentsapi.NeedEntry, 0, len(needs))
 	for _, n := range needs {
-		card := agentsapi.Card(n.Card)
-		entry := agentsapi.NeedEntry{ID: n.ID, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since, Card: &card}
+		entry := agentsapi.NeedEntry{ID: n.ID, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since}
+		if card := agentsapi.Card(n.Card); card.ID != "" {
+			entry.Card = &card
+		}
 		if rec, ok := e.recordOf(n.Run); ok && !rec.Gone {
 			entry.Session, entry.Request = rec.Session, n.Request
 		}
@@ -694,6 +696,32 @@ func (e *localExecutor) resync(ctx context.Context) {
 	}
 }
 
+func (e *localExecutor) Tell(ctx context.Context, run string) {
+	rec, ok := e.recordOf(run)
+	if !ok || !rec.Started {
+		return
+	}
+	event := func(kind string) {
+		e.emit(ExecEvent{Kind: kind, Workspace: rec.Workspace, Card: rec.Card, Run: run})
+	}
+	if rec.Ended {
+		event(execEnded)
+		return
+	}
+	e.update(run, func(st *runState) { st.asking, st.read, st.limit, st.queued = "", false, nil, "" })
+	if !e.refresh(ctx, rec.Session) {
+		return
+	}
+	var asks, limited bool
+	e.update(run, func(st *runState) { asks, limited = st.asking != "", st.limit != nil })
+	if !asks {
+		event(execAnswered)
+	}
+	if !limited {
+		event(execLimitOver)
+	}
+}
+
 func turnEnded(r agentsapi.Session) bool {
 	return r.Status == statusIdle || r.Status == statusDone
 }
@@ -702,10 +730,10 @@ func gateWaits(r agentsapi.Session) bool {
 	return r.Landing != nil && (r.Landing.Verdict == gateReviewing || r.Landing.Asking)
 }
 
-func (e *localExecutor) refresh(ctx context.Context, session string) {
+func (e *localExecutor) refresh(ctx context.Context, session string) (open bool) {
 	run, ok := e.RunOf(session)
 	if !ok {
-		return
+		return false
 	}
 	lock := e.lock("run:" + run)
 	lock.Lock()
@@ -714,25 +742,26 @@ func (e *localExecutor) refresh(ctx context.Context, session string) {
 	var rows []agentsapi.Session
 	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsSessions, rec.Workspace, map[string]string{"session": session}, &rows); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: read session %s: %v\n", session, err)
-		return
+		return false
 	}
 	i := slices.IndexFunc(rows, func(r agentsapi.Session) bool { return r.ID == session })
 	if i < 0 {
 		if rec.Started && !rec.Gone {
 			e.end(ctx, run, true)
 		}
-		return
+		return false
 	}
 	row := rows[i]
 	if row.Status == agentsapi.StatusClosed {
 		if !rec.Ended {
 			e.end(ctx, run, false)
 		}
-		return
+		return false
 	}
 	e.askEvents(ctx, run, row)
 	e.limitEvents(ctx, run, row)
 	e.landEvents(ctx, run, row)
+	return true
 }
 
 func (e *localExecutor) failed(ctx context.Context, t agentsapi.Turn) {

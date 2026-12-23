@@ -137,7 +137,7 @@ func (a *app) gateSentence(ws string, b Board, s Step) string {
 	}
 	who := a.deciderName(ws, b, s)
 	line := who + " decides"
-	if who == "you" {
+	if who == plainYou {
 		line = "You decide"
 	}
 	if len(g.When) > 0 {
@@ -145,7 +145,7 @@ func (a *app) gateSentence(ws string, b Board, s Step) string {
 	}
 	line += "."
 	if g.Fallback != nil {
-		line += fmt.Sprintf(" If you don't answer for %s, %s decides.", waitText(g.Fallback.After), a.shortName(ws, g.Fallback.To))
+		line += fmt.Sprintf(" If %s for %s, %s decides.", a.noAnswer(), waitText(g.Fallback.After), a.shortName(ws, g.Fallback.To))
 	}
 	if g.Final {
 		line += " This is the final gate."
@@ -183,7 +183,7 @@ func (a *app) gateView(ctx context.Context, ws, ref string, mac bool) sdui.Node 
 	var actions []sdui.Node
 	if leftCard != "" {
 		selected = ""
-		decision = append(decision, sdui.MutedText("Open a card from the queue to decide it."))
+		decision = append(decision, sdui.MutedText(a.pickWords()))
 	} else {
 		a.noteShown(ws, id, picked.ID)
 		content, bar := a.gatePicked(ctx, ws, id, b, s, picked)
@@ -206,7 +206,7 @@ func (a *app) gateQueue(ws, id string, b Board, s Step, cards []Card, selected s
 	for _, c := range cards {
 		target := gatePage(b.ID, s.ID, c.ID)
 		words, _ := a.cardWords(ws, c)
-		rows = append(rows, sdui.Item{ID: target, Label: cardTitle(c), Caption: words.Badge, Icon: "checkmark.shield", Tone: "warning", Activity: pageActivity(target)})
+		rows = append(rows, sdui.Item{ID: target, Label: cardTitle(c), Caption: words.Badge, Icon: "checkmark.shield", Tone: a.alert(toneWarning), Activity: pageActivity(target)})
 	}
 	return sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/cards", rows, selected), actionOpen)).WithMarked(selected)
 }
@@ -221,10 +221,15 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 		head = append(head, foldedText(picked))
 	}
 	summary := a.summaryNodes(ws, b, picked, s.ID)
-	summary = append(summary, sdui.MutedText("Diff · "+a.diffLine(ctx, picked.ID)))
-	body := []sdui.Node{section(head...), sdui.Card("", "", summary...)}
+	if !a.watches() {
+		summary = append(summary, sdui.MutedText("Diff · "+a.diffLine(ctx, picked.ID)))
+	}
+	body := []sdui.Node{section(head...)}
+	if len(summary) > 0 {
+		body = append(body, sdui.Card("", "", summary...))
+	}
 	if docs := a.stepDocs(ctx, ws, picked, s.ID); len(docs) > 0 {
-		body = append(body, docsNode(id, docs))
+		body = append(body, a.boardDocs(ws, id, b.ID, docs))
 	}
 	body = append(body, a.threadTail(ws, id, b, picked))
 	primary := sdui.WithGap(sdui.HStack(
@@ -305,7 +310,7 @@ func (a *app) ruleLine(ws string, b Board, s Step) string {
 		parts = append(parts, "applies when the card changes the "+strings.Join(g.When, " or "))
 	}
 	if g.Fallback != nil {
-		parts = append(parts, fmt.Sprintf("if you don't answer for %s: %s", waitText(g.Fallback.After), a.shortName(ws, g.Fallback.To)))
+		parts = append(parts, fmt.Sprintf("if %s for %s: %s", a.noAnswer(), waitText(g.Fallback.After), a.shortName(ws, g.Fallback.To)))
 	} else {
 		parts = append(parts, "nobody else decides")
 	}
@@ -407,10 +412,11 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 				return nil, errGateLeft
 			}
 			docs := a.stepDocs(ctx, ws, picked, s.ID)
-			if len(docs) == 0 {
+			i := slices.IndexFunc(docs, func(d shownDoc) bool { return !d.Closed })
+			if i < 0 {
 				return nil, nil
 			}
-			return nil, a.openDoc(ctx, ev, docs[0].Path, mac)
+			return nil, a.openDoc(ctx, ev, docs[i].Path, mac)
 		case "cmd+n":
 			return a.show(ctx, ws, pageIdea, mac)
 		case "esc", "cmd+[":

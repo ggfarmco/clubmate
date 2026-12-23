@@ -71,8 +71,10 @@ func viewBoard(id string) string {
 func isPlace(id string) bool {
 	kind, ref := pageOf(id)
 	switch kind {
-	case pageNeeds, pageMine, pageIdea:
+	case pageNeeds, pageMine, pageIdea, pageLink:
 		return true
+	case kindMove:
+		return ref == boardNew
 	case pageMorning:
 		return ref == ""
 	case kindHowto:
@@ -127,16 +129,24 @@ func (h *history) pop(target string) {
 }
 
 func (a *app) pageExists(ws, id string) bool {
+	if w := a.linkOf(ws, id); w != nil {
+		v := w.viewer()
+		kind, _ := pageOf(id)
+		return v == nil && kind == kindBoard || v != nil && v.pageExists(ws, id)
+	}
 	kind, ref := pageOf(id)
 	base, q := pageQuery(ref)
 	switch kind {
 	case kindCard:
 		_, ok := a.store.card(ws, base)
+		if !ok {
+			_, _, ok = a.joinByNeed(ws, base)
+		}
 		return ok
-	case kindBoard, kindTeam, kindJournal:
+	case kindBoard, kindTeam, kindJournal, kindServer:
 		_, ok := a.store.board(ws, base)
 		return ok
-	case kindHowto:
+	case kindHowto, kindMove:
 		if base == boardNew {
 			return true
 		}
@@ -164,6 +174,12 @@ func (a *app) pageExists(ws, id string) bool {
 }
 
 func (a *app) defaultBack(ws, id string) string {
+	if w := a.linkOf(ws, id); w != nil {
+		if kind, _ := pageOf(id); kind == kindBoard {
+			return ""
+		}
+		return boardPage(w.status().Board)
+	}
 	kind, ref := pageOf(id)
 	base, q := pageQuery(ref)
 	switch kind {
@@ -183,7 +199,7 @@ func (a *app) defaultBack(ws, id string) string {
 		if ref != "" {
 			return pageMorning
 		}
-	case kindTeam, kindHowto, kindJournal:
+	case kindTeam, kindHowto, kindJournal, kindMove, kindServer:
 		if base != boardNew {
 			return boardPage(base)
 		}
@@ -268,6 +284,7 @@ func (a *app) back(ws, page string) (target, name string) {
 }
 
 func (a *app) goBack(ctx context.Context, ws, page string) (any, error) {
+	a = a.root()
 	target, _ := a.back(ws, page)
 	a.ui.mu.Lock()
 	a.ui.pages(ws).hist.pop(target)
@@ -276,6 +293,12 @@ func (a *app) goBack(ctx context.Context, ws, page string) (any, error) {
 }
 
 func (a *app) pageName(ws, id string) string {
+	if w := a.linkOf(ws, id); w != nil {
+		if v := w.viewer(); v != nil {
+			return v.pageName(ws, id)
+		}
+		return nameBoard
+	}
 	kind, ref := pageOf(id)
 	base, _ := pageQuery(ref)
 	switch kind {
@@ -287,6 +310,18 @@ func (a *app) pageName(ws, id string) string {
 		return "My ideas"
 	case pageIdea:
 		return "New card"
+	case pageLink:
+		return nameLink
+	case kindMove:
+		if base == boardNew {
+			return "Move a board"
+		}
+		return "Move to a server"
+	case kindServer:
+		if sh, ok := a.store.share(ws, base); ok {
+			return serverTitle(sh.Server)
+		}
+		return "Server"
 	case kindBoard:
 		if b, ok := a.store.board(ws, base); ok {
 			return b.Title
@@ -340,8 +375,10 @@ func (a *app) sidebarMark(ws string) string {
 	a.ui.mu.Unlock()
 	kind, ref := pageOf(root)
 	switch kind {
-	case pageNeeds, pageMine, pageIdea:
+	case pageNeeds, pageMine, pageIdea, pageLink:
 		return kind
+	case kindMove:
+		return root
 	case pageMorning:
 		return root
 	case kindBoard, kindTeam, kindJournal:

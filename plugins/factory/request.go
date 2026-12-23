@@ -160,11 +160,18 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, away bool,
 	if err := a.store.ensure(ctx, ws); err != nil {
 		return nil, err
 	}
+	runs := map[string]bool{}
+	for _, b := range a.store.boards(ws) {
+		_, runs[b.ID] = a.loopAction(ctx, ws, b.ID)
+	}
 	defer a.store.lock(ws)()
 	var changed, due []Request
 	var stands []stoodMark
 	for _, r := range a.store.allRequests(ws) {
 		if r.Verdict != nil || !a.cardOpen(ws, r.Card) {
+			continue
+		}
+		if board, _ := a.boardOf(ws, r.Card); !runs[board] {
 			continue
 		}
 		waited := r.WaitsForLimit
@@ -382,7 +389,7 @@ func (s *store) requestsWhere(ws string, keep func(Request) bool) []Request {
 }
 
 func (s *store) mutateGate(ctx context.Context, ws, cardID string, fn func(c *Card, put func(Request) Request) error) (Card, []Request, error) {
-	if err := s.ensure(ctx, ws); err != nil {
+	if err := s.mayWriteCard(ctx, ws, cardID); err != nil {
 		return Card{}, nil, err
 	}
 	defer s.lock(ws)()

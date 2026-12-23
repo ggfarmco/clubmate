@@ -330,6 +330,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 				a.notes.mark(s, changeStatus, true)
 			}
 		}
+		if rec.Elsewhere && !rec.closed() && !gone(rec) {
+			go a.waitHere(s, promptArgs{Text: runsHereText}, envDelay(runsHereEnv, runsHereAgain))
+		}
 		waitsAlone := !rec.closed() && len(rec.HereCards) > 0 && a.restoreHere(s)
 		if !rec.AskHoldUntil.IsZero() {
 			a.askRearm(s)

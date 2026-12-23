@@ -127,6 +127,7 @@ type turnQueueSection struct {
 	QueueSpilled bool             `json:"queueSpilled,omitempty"`
 	TurnsOwed    []agentsapi.Turn `json:"turnsOwed,omitempty"`
 	LimitWait    *limitWait       `json:"limitWait,omitempty"`
+	Elsewhere    bool             `json:"elsewhere,omitempty"`
 }
 
 type landingSection struct {

@@ -255,6 +255,8 @@ func TestGridItemNeedsWhatOlderClientsRead(t *testing.T) {
 	for name, item := range map[string]sdui.Item{
 		"now without caption": {ID: "a", Label: "Dev-1", Grid: &sdui.ItemGrid{Column: 1, Now: now}},
 		"still with change":   {ID: "a", Label: "Developer", Grid: &sdui.ItemGrid{Change: "Change", Still: true}},
+		"apart in column 1":   {ID: "a", Label: "Anna", Grid: &sdui.ItemGrid{Column: 1, Apart: true}},
+		"avatar, no icon":     {ID: "a", Label: "Anna", Avatar: &sdui.Avatar{Text: "A"}},
 		"fourth column":       {ID: "a", Label: "Dev-1", Grid: &sdui.ItemGrid{Column: 3}},
 	} {
 		assert.ErrorIs(t, internalsdui.Validate(sdui.List("l", []sdui.Item{item}, "")), internalsdui.ErrInvalidTree, name)

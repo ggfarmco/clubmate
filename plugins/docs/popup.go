@@ -41,6 +41,8 @@ type entry struct {
 type space struct {
 	mu      sync.Mutex
 	stack   []entry
+	root    string
+	from    string
 	reads   []string
 	docs    map[string]*docState
 	watch   string
@@ -99,33 +101,42 @@ func (d *docs) openDoc(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEv
 		return err
 	}
 	sessions := lazySessions(ctx, h, ws.ID)
-	allow := d.scope(ctx, ws, sessions)
-	abs, src, err := load(d.landed(ws, sessions, path), allow)
+	s := d.space(ev.WorkspaceID)
+	root := s.rootNow()
+	if root == "" {
+		path = d.landed(ws, sessions, path)
+	}
+	allow := d.scopeIn(ctx, ws, sessions, root)
+	abs, src, err := load(path, allow)
 	if err != nil && !errors.Is(err, errNotFound) {
 		return err
 	}
-	if err := d.push(ctx, h, ev.WorkspaceID, entry{path: abs, anchor: anchor}, src, err, allow); err != nil {
-		return err
+	pushed, perr := d.push(ctx, h, ev.WorkspaceID, root, entry{path: abs, anchor: anchor}, src, err, allow)
+	if perr != nil {
+		return perr
 	}
-	if err == nil && !ev.Agent && ev.Caller == "" && ev.Device == "" {
+	if pushed && root == "" && err == nil && !ev.Agent && ev.Caller == "" && ev.Device == "" {
 		d.shown(ctx, h, ev.WorkspaceID, abs)
 	}
 	return nil
 }
 
-func (d *docs) push(ctx context.Context, h *pluginsdk.Host, workspaceID string, to entry, src []byte, missing error, allow func(string) bool) error {
+func (d *docs) push(ctx context.Context, h *pluginsdk.Host, workspaceID, root string, to entry, src []byte, missing error, allow func(string) bool) (bool, error) {
 	s := d.space(workspaceID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.root != root {
+		return false, nil
+	}
 	if len(s.stack) == 0 || s.top() != to.path {
 		s.stack = append(s.stack, entry{path: to.path})
 	}
 	s.stack[len(s.stack)-1].anchor = to.anchor
 	s.track(to.path)
 	if err := d.ensureWatch(ctx, h, workspaceID, s); err != nil {
-		return err
+		return false, err
 	}
-	return show(ctx, h, workspaceID, s.viewOf(src, missing, allow))
+	return true, show(ctx, h, workspaceID, s.viewOf(src, missing, allow))
 }
 
 func (d *docs) openFile(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) error {
@@ -137,7 +148,7 @@ func (d *docs) openFile(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIE
 	if err != nil {
 		return err
 	}
-	if !d.scope(ctx, ws, lazySessions(ctx, h, ws.ID))(path) {
+	if d.space(ws.ID).rootNow() != "" || !d.scope(ctx, ws, lazySessions(ctx, h, ws.ID))(path) {
 		return errNotInWorkspace
 	}
 	return h.RunCommand(ctx, cmdid.EditorOpen, ev.WorkspaceID, map[string]string{"path": path}, nil)
@@ -149,8 +160,8 @@ func (d *docs) back(ctx context.Context, h *pluginsdk.Host, workspaceID string) 
 		return err
 	}
 	sessions := lazySessions(ctx, h, ws.ID)
-	allow := d.scope(ctx, ws, sessions)
 	s := d.space(workspaceID)
+	allow := d.scopeIn(ctx, ws, sessions, s.rootNow())
 	s.mu.Lock()
 	if len(s.stack) < 2 {
 		s.mu.Unlock()
@@ -168,9 +179,12 @@ func (d *docs) refresh(ctx context.Context, h *pluginsdk.Host, ws contract.Works
 		s.mu.Unlock()
 		return nil
 	}
-	top := s.top()
+	top, path := s.top(), s.top()
+	shared := s.root != ""
 	s.mu.Unlock()
-	path := d.landed(ws, sessions, top)
+	if !shared {
+		path = d.landed(ws, sessions, top)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.stack) == 0 {
@@ -190,7 +204,7 @@ func (d *docs) close(ctx context.Context, h *pluginsdk.Host, workspaceID string)
 	s := d.space(workspaceID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.stack = nil
+	s.stack, s.root, s.from = nil, "", ""
 	s.prune()
 	if _, err := h.Render(ctx, workspaceID, popupSlot, sdui.Empty("")); err != nil {
 		return err
@@ -232,7 +246,7 @@ func (d *docs) flush(workspaceID string) {
 	for _, b := range bumped {
 		if b.shown {
 			if allow == nil {
-				allow = d.scope(ctx, ws, sessions)
+				allow = d.scopeIn(ctx, ws, sessions, s.rootNow())
 			}
 			logError("render "+b.path, d.refresh(ctx, d.h, ws, sessions, s, allow))
 		}
@@ -310,7 +324,7 @@ func (s *space) viewOf(src []byte, loadErr error, allow func(string) bool) popup
 	top := s.stack[len(s.stack)-1]
 	path := top.path
 	st := s.track(path)
-	v := popupState{path: path, anchor: top.anchor, rev: st.rev, back: len(s.stack) > 1, gone: loadErr != nil}
+	v := popupState{path: path, anchor: top.anchor, rev: st.rev, back: len(s.stack) > 1, gone: loadErr != nil, from: s.from}
 	if !v.gone {
 		doc, kind := render(src, path, allow)
 		v.html = doc.HTML
@@ -320,6 +334,12 @@ func (s *space) viewOf(src []byte, loadErr error, allow func(string) bool) popup
 	}
 	v.title = filepath.Base(path)
 	return v
+}
+
+func (s *space) rootNow() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.root
 }
 
 func (s *space) top() string {

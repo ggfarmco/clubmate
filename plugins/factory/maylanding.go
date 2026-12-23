@@ -93,6 +93,9 @@ func mayLandCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if errors.Is(err, errNoChange) {
 		return reply, nil
 	}
+	if gone, ok := errors.AsType[engineElsewhere](err); ok {
+		return mayLandReply{Text: gone.toAgent().Error()}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

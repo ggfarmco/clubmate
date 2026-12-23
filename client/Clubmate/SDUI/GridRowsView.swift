@@ -66,6 +66,17 @@ private struct GridLineView: View, @MainActor Equatable {
                 .padding(.vertical, theme.spacing.xs)
         } else if let grid = first.grid, grid.column == 0, grid.still {
             GridCell(item: first, look: .plain, press: press) { _ in GridNote(item: first) }
+        } else if let grid = first.grid, grid.column == 0, grid.apart {
+            GridCell(item: first, look: look(first), press: press) { _ in
+                CellColumns {
+                    GridWorker(item: first)
+                    Text(grid.detail ?? "")
+                        .foregroundStyle(theme.foreground)
+                        .fixedSize(horizontal: false, vertical: true)
+                    GridNowLines(now: grid.now)
+                }
+            }
+            .padding(.top, theme.spacing.xs)
         } else if let grid = first.grid, grid.column == 0, grid.change == nil {
             CellColumns(wideFirst: true) {
                 worker(first)
@@ -147,7 +158,7 @@ private struct GridCell<Content: View>: View {
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
-    private var still: Bool { item.grid?.still == true }
+    private var still: Bool { item.grid?.acts == false }
 
     var body: some View {
         content(hovering && !still)
@@ -215,7 +226,7 @@ private struct GridRole: View {
     }
 
     @ViewBuilder private var mark: some View {
-        if shown, let change = item.grid?.change {
+        if shown, item.grid?.plain != true, let change = item.grid?.change {
             ZStack(alignment: .leading) {
                 Image(systemName: "pencil")
                     .foregroundStyle(theme.muted)
@@ -237,7 +248,10 @@ private struct GridWorker: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
-            if let icon = item.icon {
+            if let avatar = item.avatar {
+                AvatarView(avatar: avatar)
+                    .frame(width: 16)
+            } else if let icon = item.icon {
                 Image(systemName: SymbolName.resolve(icon))
                     .foregroundStyle(theme.text2)
                     .frame(width: 16)
@@ -245,7 +259,7 @@ private struct GridWorker: View {
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
                 name
                     .fixedSize(horizontal: false, vertical: true)
-                if let detail = item.grid?.detail {
+                if let detail = item.grid?.detail, item.grid?.apart != true {
                     Text(detail)
                         .font(theme.uiSmall)
                         .foregroundStyle(theme.muted)
@@ -259,11 +273,29 @@ private struct GridWorker: View {
         let label = Text(item.grid?.label ?? item.label)
             .font(theme.strong)
             .foregroundStyle(theme.tone(item.tone) ?? theme.foreground)
-        guard item.grid?.still != true else { return label }
+        guard item.grid?.acts != false else { return label }
         let chevron = Text(Image(systemName: "chevron.right"))
             .font(theme.glyph)
             .foregroundStyle(theme.faint)
         return Text("\(label)\u{00A0}\(chevron)")
+    }
+}
+
+struct AvatarView: View {
+    let avatar: SDUIAvatar
+
+    private static let side: CGFloat = 18
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text(avatar.text)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(theme.identity(avatar.colour))
+            .frame(width: Self.side, height: Self.side)
+            .background(Circle().fill(theme.identity(avatar.colour).opacity(0.22)))
+            .fixedSize()
+            .accessibilityHidden(true)
     }
 }
 

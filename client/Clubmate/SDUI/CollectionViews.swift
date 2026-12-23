@@ -999,6 +999,9 @@ struct ItemRow<Leading: View>: View {
             leading()
             if thin {
                 Color.clear.frame(width: 14, height: 1)
+            } else if let avatar = item.avatar {
+                AvatarView(avatar: avatar)
+                    .frame(width: 14)
             } else if let icon = item.icon, !icon.isEmpty {
                 let symbol = SymbolName.resolve(icon)
                 if tone == "warning", symbol.hasSuffix(".fill") {

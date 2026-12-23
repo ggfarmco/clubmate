@@ -95,9 +95,17 @@ func (a *app) sendBacklog(ctx context.Context, ws string) {
 		return
 	}
 	for _, id := range reply.Settled {
+		ctx, ok := a.cardAction(ctx, ws, id)
+		if !ok {
+			continue
+		}
 		a.settled(ctx, ws, id, args.Cards)
 	}
 	for _, end := range reply.Ends {
+		ctx, ok := a.cardAction(ctx, ws, end.Card)
+		if !ok {
+			continue
+		}
 		if err := a.endCard(ctx, ws, end.Card, Ended{Why: end.Why, Reason: end.Reason, By: userLocal, At: end.At}, endMarks[end.Why]); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: end card %s: %v\n", end.Card, err)
 		}
@@ -162,6 +170,9 @@ func (a *app) backlogCard(ws string, b Board, c Card) backlogapi.Card {
 	if c.State == stateQueued && !c.Draft && !b.Live {
 		s, _ := stepOf(b, c.Step)
 		out.State = roleTitle(b, s) + boardOffWords
+	}
+	if a.stoppedHere(ws, b.ID) {
+		return out
 	}
 	_, held := a.store.claim(ws, c.ID)
 	out.Working = held || c.State == stateWorking
@@ -243,6 +254,10 @@ func (a *app) endCard(ctx context.Context, ws, id string, end Ended, mark string
 func (a *app) stopEnded(ctx context.Context, ws string) {
 	for _, c := range a.store.cards(ws, "") {
 		if c.State != stateWontDo || c.Ended == nil || c.Ended.Stopped {
+			continue
+		}
+		ctx, ok := a.loopAction(ctx, ws, c.Board)
+		if !ok {
 			continue
 		}
 		stopCtx, cancel := context.WithTimeout(ctx, stopTimeout)

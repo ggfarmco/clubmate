@@ -75,6 +75,12 @@ func (f *fakeUI) PublishPages(_ context.Context, _ string, list []contract.Activ
 	return nil
 }
 
+func (e *screenEnv) published(page string) bool {
+	e.ui.mu.Lock()
+	defer e.ui.mu.Unlock()
+	return slices.ContainsFunc(e.ui.pages, func(p contract.Activity) bool { return p.ID == pageActivity(page) })
+}
+
 func (f *fakeUI) rendered() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

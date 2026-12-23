@@ -168,7 +168,9 @@ struct ItemLabel: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if let icon = item.icon, !icon.isEmpty {
+            if let avatar = item.avatar {
+                AvatarView(avatar: avatar)
+            } else if let icon = item.icon, !icon.isEmpty {
                 if rowHeight != nil, let glyph = SessionGlyph(statusIcon: icon, needsYou: item.badge?.isEmpty == false) {
                     SessionGlyphView(glyph: glyph)
                 } else {

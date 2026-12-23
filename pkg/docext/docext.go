@@ -20,6 +20,8 @@ const (
 	KindMermaid  = "mermaid"
 	KindArtifact = "artifact"
 
+	MaxBytes = 4 << 20
+
 	titleRead = 64 << 10
 )
 

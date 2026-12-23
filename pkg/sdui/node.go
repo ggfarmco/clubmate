@@ -47,6 +47,12 @@ type Item struct {
 	Cells    []ItemCell  `json:"cells,omitempty"`
 	Under    bool        `json:"under,omitempty"`
 	Grid     *ItemGrid   `json:"grid,omitempty"`
+	Avatar   *Avatar     `json:"avatar,omitempty"`
+}
+
+type Avatar struct {
+	Text   string `json:"text"`
+	Colour string `json:"colour,omitempty"`
 }
 
 type ItemGrid struct {
@@ -57,6 +63,8 @@ type ItemGrid struct {
 	Change string    `json:"change,omitempty"`
 	Still  bool      `json:"still,omitempty"`
 	Wide   bool      `json:"wide,omitempty"`
+	Apart  bool      `json:"apart,omitempty"`
+	Plain  bool      `json:"plain,omitempty"`
 	Now    []GridNow `json:"now,omitempty"`
 }
 
@@ -715,6 +723,7 @@ type DocumentProps struct {
 	Kind      string
 	Ask       string
 	Action    string
+	Offline   bool
 }
 
 func Document(id string, p DocumentProps) Node {
@@ -725,6 +734,9 @@ func Document(id string, p DocumentProps) Node {
 	}
 	if p.AnchorRev != 0 {
 		props["anchorRev"] = p.AnchorRev
+	}
+	if p.Offline {
+		props["offline"] = true
 	}
 	return Node{Type: "document", ID: id, Props: props}
 }

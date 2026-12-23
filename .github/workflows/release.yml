@@ -177,6 +177,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: scripts/release/wait-ci.sh "$GITHUB_SHA"
 
+      - name: Board server for Linux
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          make board-server-linux
+          cp bin/linux-amd64/clubmate-board-server dist/clubmate-board-server-linux-amd64
+          cd dist && shasum -a 256 clubmate-board-server-linux-amd64 >clubmate-board-server-linux-amd64.sha256
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -184,7 +192,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           scripts/release/notes.sh "$GITHUB_REF_NAME" >"$RUNNER_TEMP/notes.md"
-          assets=("dist/Clubmate-$VERSION.dmg" dist/appcast.xml)
+          assets=("dist/Clubmate-$VERSION.dmg" dist/appcast.xml dist/clubmate-board-server-linux-amd64{,.sha256})
           while IFS=$'\t' read -r name _; do
             assets+=("dist/$name")
           done <dist/deltas.tsv

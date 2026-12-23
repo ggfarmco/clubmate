@@ -43,13 +43,7 @@ func (a *app) homeTree(ws string) sdui.Node {
 	items = append(items, a.morningSideRows(ws)...)
 	items = append(items, a.awayRow(ws))
 	items = append(items, sdui.Item{ID: pageMine, Label: "My ideas", Detail: countText(len(a.myIdeas(ws))), Icon: "lightbulb", Activity: pageActivity(pageMine)})
-	items = append(items, sdui.Item{ID: "boards", Label: "Boards", Section: true})
-	cards := a.store.cards(ws, "")
-	for _, b := range a.store.boards(ws) {
-		n := boardNeeds(cards, b.ID)
-		items = append(items, sdui.Item{ID: boardPage(b.ID), Label: b.Title, Detail: countText(n), Icon: "square.grid.3x2", Tone: needsTone(n), Activity: pageActivity(boardPage(b.ID))})
-	}
-	items = append(items, sdui.Item{ID: newBoardPage, Label: "New board… (talk it through)", Icon: "plus.bubble", Activity: pageActivity(newBoardPage)})
+	items = append(items, a.boardRows(ws)...)
 	list := sdui.WithPickLocal(sdui.List("pages", items, "").WithFilter("Filter cards", 0))
 	list = list.WithMarked(a.sidebarMark(ws))
 	list.On = map[string]sdui.Action{sdui.OnSelect: sdui.Push(routePage, map[string]any{pageParam: sdui.X("item.id")}, nil)}
@@ -59,11 +53,14 @@ func (a *app) homeTree(ws string) sdui.Node {
 func (a *app) needRows(ws string, needs []Need) []sdui.Item {
 	rows := make([]sdui.Item, 0, len(needs))
 	for _, n := range needs {
+		target := a.cardTarget(ws, n.ID)
 		c, ok := a.store.card(ws, n.ID)
 		if !ok {
+			if _, j, ok := a.joinByNeed(ws, n.ID); ok {
+				rows = append(rows, sdui.Item{ID: target, Label: n.Title, Detail: labelCheck, Caption: accessWord(j.Level) + keySeparator + n.Label, Icon: iconJoin, Avatar: avatarOf(j.Name, ""), Tone: toneWarning, Activity: pageActivity(target)})
+			}
 			continue
 		}
-		target := a.cardTarget(ws, c.ID)
 		word, icon := needAction(c)
 		if word == labelApprove {
 			word = labelApproveShort
@@ -86,6 +83,10 @@ func needAction(c Card) (word, icon string) {
 func (a *app) needCaption(ws string, c Card, board string) string {
 	words, _ := a.cardWords(ws, c)
 	return strings.Join(slices.DeleteFunc([]string{words.Badge, board}, func(s string) bool { return s == "" }), keySeparator)
+}
+
+func (a *app) boardNeedCount(ws string, cards []Card, board string) int {
+	return boardNeeds(cards, board) + len(a.waitingJoins(ws, board))
 }
 
 func boardNeeds(cards []Card, board string) int {
@@ -146,9 +147,17 @@ func (a *app) needsAct(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (any
 }
 
 func (a *app) cardTarget(ws, card string) string {
+	if _, v := a.watchedCard(ws, card); v != nil {
+		return v.cardTarget(ws, card)
+	}
 	c, ok := a.store.card(ws, card)
 	if ok && c.State == stateWaitsForApproval {
 		return gatePage(c.Board, c.Step, c.ID)
+	}
+	if !ok {
+		if board, _, ok := a.joinByNeed(ws, card); ok {
+			return joinPage(board, card)
+		}
 	}
 	return cardPage(card)
 }
@@ -160,7 +169,10 @@ func (a *app) boardView(ws, ref string, mac bool) sdui.Node {
 	}
 	cards := a.store.cards(ws, b.ID)
 	id := boardPage(b.ID)
-	header := boardHeader(b, a.boardMeta(ws, b, cards))
+	header := boardHeader(b, a.boardMeta(ws, b, cards), a.serverLink(ws, b.ID)...)
+	if a.watches() || a.stoppedHere(ws, b.ID) {
+		return pageKeys(id, boardKeys, boardKeyHints, sdui.VStack(header, boardViews(b, id), a.boardNode(ws, b, cards)))
+	}
 	toggle := sdui.WithAction(sdui.Toggle(id+"/automation", b.Automation.On), actionAutomation)
 	row := sdui.HStack(sdui.Text("Accepts cards from automation"), sdui.MutedText(a.automationLimit(ws, b)), sdui.Spacer(), toggle)
 	if limit := a.automationLimit(ws, b); !mac && limit != "" {
@@ -170,7 +182,11 @@ func (a *app) boardView(ws, ref string, mac bool) sdui.Node {
 }
 
 func (a *app) boardMeta(ws string, b Board, cards []Card) string {
-	return a.teamLine(ws, b, cards)
+	line := a.teamLine(ws, b, cards)
+	if !a.watches() {
+		return line
+	}
+	return strings.TrimSuffix(a.guest.owner.Name+"’s board · you watch · "+line, keySeparator)
 }
 
 func (a *app) automationLimit(ws string, b Board) string {
@@ -242,9 +258,9 @@ func (a *app) teamLine(ws string, b Board, cards []Card) string {
 		var state []string
 		switch {
 		case asks > 0:
-			state = append(state, "asks you")
+			state = append(state, a.voice("asks you", "asks %s"))
 		case waits > 0:
-			state = append(state, "waits for your approval")
+			state = append(state, a.voice("waits for your approval", "waits for %s"))
 		}
 		if working > 0 {
 			state = append(state, strconv.Itoa(working)+" working")
@@ -278,9 +294,12 @@ func (a *app) boardNode(ws string, b Board, cards []Card) sdui.Node {
 		}
 		var in []Card
 		for _, c := range cards {
-			if cardColumn(c, b) == col.ID {
+			if a.cardColumn(c, b) == col.ID {
 				in = append(in, c)
 			}
+		}
+		if col.Kind == columnNeedsYou && a.watches() && len(in) == 0 {
+			continue
 		}
 		if col.Kind == columnNeedsYou {
 			slices.SortStableFunc(in, func(x, y Card) int {
@@ -354,7 +373,7 @@ func (a *app) boardCard(ws string, b Board, c Card, grouped bool) sdui.BoardCard
 		Title:    c.Title,
 		State:    text,
 		Tone:     tone,
-		Marks:    cardMarks(c),
+		Marks:    a.cardMarks(c),
 		Dots:     routeDots(b, c),
 		Activity: pageActivity(a.cardTarget(ws, c.ID)),
 		Note:     a.cardNote(ws, c),
@@ -380,9 +399,9 @@ func (a *app) stateLine(b Board, c Card) (string, string) {
 	case stateWorking:
 		return role + " · working", ""
 	case stateAsksYou:
-		return role + " · asks you", "warning"
+		return role + a.voice(" · asks you", " · asks %s"), a.alert(toneWarning)
 	case stateWaitsForApproval:
-		return role + " · waits for your approval", "warning"
+		return role + " · " + a.approvalWords(c), a.alert(toneWarning)
 	case stateWaitsForLimit:
 		if c.LimitBack != nil {
 			return role + " · waits for the limit · back " + c.LimitBack.In(time.Local).Format(clockLayout), ""
@@ -391,7 +410,7 @@ func (a *app) stateLine(b Board, c Card) (string, string) {
 	case stateBlocked:
 		return "Blocked · " + cmp.Or(c.Why, "no reason given"), "danger"
 	case stateCapReached:
-		return cmp.Or(c.Why, role+" went past its round cap"), "danger"
+		return cmp.Or(c.Why, role+" went past its round cap"), a.alert(toneDanger)
 	case stateDone:
 		return "Done", ""
 	case stateWontDo:
@@ -400,10 +419,29 @@ func (a *app) stateLine(b Board, c Card) (string, string) {
 	return role + " · " + c.State, ""
 }
 
-func cardMarks(c Card) []string {
+func (a *app) approvalWords(c Card) string {
+	if a.watches() {
+		if r, ok := a.waitingGate(a.guest.ws, c); ok && !isHuman(r.To) {
+			return "waits for " + a.whoName(a.guest.ws, r.To)
+		}
+	}
+	return a.voice("waits for your approval", "waits for %s")
+}
+
+func (a *app) cardColumn(c Card, b Board) string {
+	if !a.watches() || !needsYou(c.State) {
+		return cardColumn(c, b)
+	}
+	if s, ok := stepOf(b, c.Step); ok {
+		return s.Column
+	}
+	return columnOf(b, columnBlocked)
+}
+
+func (a *app) cardMarks(c Card) []string {
 	var marks []string
 	if c.Marks.DecidedForYou {
-		marks = append(marks, "decided for you")
+		marks = append(marks, a.voice("decided for you", "decided for %s"))
 	}
 	if c.Marks.SkippedByHand != nil {
 		marks = append(marks, markSkippedByHand)
@@ -439,7 +477,7 @@ func (a *app) cardNote(ws string, c Card) string {
 	if c.Where != "" && c.Where != whereLocal {
 		return "runs on " + c.Where
 	}
-	if c.BroughtBy == "" || c.BroughtBy == userLocal {
+	if c.BroughtBy == "" || a.isOwner(c.BroughtBy) {
 		return ""
 	}
 	note := "brought by " + a.whoName(ws, c.BroughtBy)
@@ -470,6 +508,8 @@ func (a *app) whoName(ws string, addr Address) string {
 		return "cron"
 	case addrTrigger:
 		return "a trigger"
+	case addrPerson:
+		return a.personName(ws, ref)
 	}
 	return string(addr)
 }

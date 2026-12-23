@@ -74,6 +74,9 @@ func cardAddCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if from == "" && cmd.Via == "" && cmd.Caller != "" {
 		from = a.titles.sessionTitle(ctx, ws, cmd.Caller)
 	}
+	if err := a.store.mayWrite(ctx, ws, args.Board); err != nil {
+		return nil, err
+	}
 	defer a.store.lock(ws)()
 	b, ok := a.store.board(ws, args.Board)
 	if !ok {

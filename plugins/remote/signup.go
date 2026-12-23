@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/report"
 	"clubmate/plugins/internal/relayaddr"
 )
@@ -266,7 +267,7 @@ func (c *relayClient) loop(ctx context.Context, id int) {
 		c.mu.Lock()
 		next := c.next
 		c.mu.Unlock()
-		if d := next.Sub(c.now()); d > 0 && !sleepCtx(ctx, d) {
+		if d := next.Sub(c.now()); d > 0 && !pluginsdk.Sleep(ctx, d) {
 			return
 		}
 		err := c.attempt(ctx)
@@ -296,17 +297,6 @@ func (c *relayClient) scheduleNext(ctx context.Context, at time.Time) {
 		logf("store the next relay sign-up: %v", err)
 	}
 	logEvent("relay signup retry", "at", at.UTC().Format(time.RFC3339))
-}
-
-func sleepCtx(ctx context.Context, d time.Duration) bool {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-t.C:
-		return true
-	}
 }
 
 func signupWait(d time.Duration) time.Duration {

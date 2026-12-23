@@ -87,6 +87,9 @@ func answerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args a
 	if err := q.Form.accepts(args.Answers); err != nil {
 		return nil, err
 	}
+	if err := a.still(ctx, ws, c.Board); err != nil {
+		return nil, err
+	}
 	if err := a.exec.Answer(ctx, q.Run, q.ExecRequest, Reply{Text: args.Text, Fields: args.Answers}); err != nil {
 		return nil, err
 	}
@@ -109,6 +112,9 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 	case kindTeam, kindAgent:
 		a.warmRuntimes(ctx, ws)
 		return
+	case kindMove, kindServer:
+		a.countPapers(ws, base, false)
+		return
 	case kindHowto:
 		if q.Get(queryForm) != "" || a.form(ws, id).Kind == formMerge {
 			a.warmRuntimes(ctx, ws)
@@ -120,8 +126,11 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 	if base == "" {
 		return
 	}
-	if _, ok := a.store.card(ws, base); ok {
+	if c, ok := a.store.card(ws, base); ok {
 		logUI("load the timeline of "+base, a.tl.load(ctx, ws, base))
+		if _, shared := a.store.share(ws, c.Board); shared && kind != kindCard {
+			a.countPapers(ws, c.Board, false)
+		}
 	}
 }
 
@@ -129,6 +138,12 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	base, q := pageQuery(ref)
 	c, ok := a.store.card(ws, base)
 	if !ok {
+		if b, f, ok := a.joinCardForm(ws, cardPage(ref), base); ok {
+			return a.joinCardView(ws, cardPage(ref), b, f, mac)
+		}
+		if a.people.wasClosed(base) {
+			return sdui.Empty(textJoinClosed)
+		}
 		return sdui.Empty(textGone)
 	}
 	b, ok := a.store.board(ws, c.Board)
@@ -200,16 +215,32 @@ func (a *app) hasWorktree(card string) bool {
 
 func (a *app) questionNode(ws, id string, b Board, c Card, linked, mac, free bool) sdui.Node {
 	q, ok := openQuestion(a.store.requestsOf(ws, c.ID), "")
+	if a.watches() {
+		return a.askedNode(b, c, q)
+	}
 	if !ok {
 		move := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/answer/move", "Move…", "arrow.right"), actionMoveOpen), sdui.VariantPrimary)
 		return sdui.Card("warning", "questionmark.bubble", sdui.Markdown(cmp.Or(c.Ask, "This step waits for you")), sdui.HStack(move))
 	}
 	step, _ := stepOf(b, c.Step)
 	v := questionView{id: answerForm(id, q.ID), rows: q.rowPrefix(), who: roleTitle(b, step), ask: cmp.Or(q.Ask, c.Ask), form: q.Form, linked: linked, mac: mac, keys: mac && free && (q.ExecRequest == "" || q.onCard())}
-	if words := a.waitWords(ws, b, c, q); words.Line != lineNobody {
+	if words := a.waitWords(ws, b, c, q); words.Line != a.lineNobody() {
 		v.clock = words.Line
 	}
 	return v.node()
+}
+
+func (a *app) askedNode(b Board, c Card, q Request) sdui.Node {
+	step, _ := stepOf(b, c.Step)
+	children := []sdui.Node{sdui.StrongText(roleTitle(b, step) + a.voice(" waits for your answer", " waits for %s"))}
+	ask := a.askWords(cmp.Or(q.Ask, c.Ask))
+	if q.Form != nil {
+		if text := q.Form.markdown(); strings.TrimSpace(text) != "" {
+			ask = text
+		}
+	}
+	children = append(children, sdui.Markdown(cmp.Or(ask, a.voice("This step waits for you", "This step waits for %s"))))
+	return sdui.Card("", "questionmark.bubble", children...)
 }
 
 func postForm(id, holder string) sdui.Node {
@@ -224,11 +255,11 @@ func (a *app) sideColumn(ws, id string, b Board, c Card) []sdui.Node {
 		rows = append(rows, n)
 	}
 	tm := a.timesOf(ws, b, c)
-	if n, ok := timeBar(id, tm); ok {
+	if n, ok := a.waiter().timeBar(id, tm); ok {
 		rows = append(rows, n)
 	}
 	spend := a.spendOf(ws, b, c, tm)
-	if len(tm.Visits) > 0 || len(spend.Steps) > 0 {
+	if !a.watches() && (len(tm.Visits) > 0 || len(spend.Steps) > 0) {
 		rows = append(rows, spendBar(id, b, c, spend))
 	}
 	route := []sdui.Node{sdui.WithStepTimes(sdui.RouteTable(id+routeSuffix, "Route", spend.columns(), a.routeSteps(ws, b, c, tm, spend)), actionStepTimes)}
@@ -258,7 +289,7 @@ func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendVie
 		step := sdui.RouteStep{ID: stepID, State: sdui.StepAhead}
 		label, role := stepAndRole(b, s)
 		step.Label = label
-		if r, ok := roleOf(b, s.Role); ok && isUserAddress(r.Filler) {
+		if r, ok := roleOf(b, s.Role); ok && isHuman(r.Filler) {
 			step.Role = role
 		}
 		visits := tm.of(stepID)
@@ -277,7 +308,7 @@ func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendVie
 			notes = append(notes, "here")
 			switch {
 			case c.State == stateAsksYou || c.State == stateWaitsForApproval:
-				step.State, notes[0] = sdui.StepWaits, "waiting for you"
+				step.State, notes[0] = sdui.StepWaits, a.voice("waiting for you", "waiting for %s")
 			case needsYou(c.State):
 				step.State, notes[0] = sdui.StepBlocked, "blocked"
 			}
@@ -304,7 +335,7 @@ func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendVie
 		if isGate(s) && (here || dots[i] == "ahead") {
 			step.Gate = a.gateBrief(ws, b, s)
 		}
-		stepTime(tm, visits, &step, here && !closed(c.State) || s.Gate != nil && s.Gate.Final)
+		a.waiter().stepTime(tm, visits, &step, here && !closed(c.State) || s.Gate != nil && s.Gate.Final)
 		if spent, ok := spend.step(stepID); ok {
 			spend.onStep(&step, spent, visits)
 			if !isGate(s) {
@@ -316,7 +347,7 @@ func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendVie
 	spent, some := spend.removed(b)
 	if gone := tm.removed(b); some || len(gone) > 0 {
 		step := sdui.RouteStep{ID: removedSteps, Label: removedLabel, State: sdui.StepDone}
-		stepTime(tm, gone, &step, false)
+		a.waiter().stepTime(tm, gone, &step, false)
 		step.Usage = spent.usage()
 		if spent.USD > 0 {
 			step.Spend, step.Share = spent.money(), spend.shareOf(spent.amount)

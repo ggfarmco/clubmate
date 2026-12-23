@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -366,6 +367,22 @@ func TestSessionThatCannotReopenIsTriedAgainThenReported(t *testing.T) {
 	require.Len(t, last, 1)
 	assert.Equal(t, entryMark, last[0].Kind)
 	assert.Empty(t, e.deliveredTo(author))
+}
+
+func TestPassesAtTheSameTimeDeliverAWakeOnce(t *testing.T) {
+	e := newPullEnv(t)
+	c := e.mergeCard("ship it", func(*Card) {})
+	w := heldWake{ID: "fw_1", Card: c.ID, Run: "fs_dev", Agent: devAgent, Text: "look", At: e.a.now()}
+	require.NoError(t, e.a.store.putWake(t.Context(), testWS, w))
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { e.a.passWake(t.Context(), testWS, w) })
+	}
+	wg.Wait()
+
+	assert.Len(t, e.fx.Delivered(), 1)
+	assert.Empty(t, e.a.store.wakeList(testWS))
 }
 
 func TestBoardChangeNeverReopensASession(t *testing.T) {

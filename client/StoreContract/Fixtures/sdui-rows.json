@@ -176,6 +176,22 @@
             }
           },
           {
+            "id": "person:1",
+            "label": "Anna",
+            "detail": "Watches",
+            "icon": "person.crop.circle",
+            "grid": {
+              "column": 0,
+              "label": "Anna",
+              "detail": "Watches",
+              "apart": true
+            },
+            "avatar": {
+              "text": "A",
+              "colour": "magenta"
+            }
+          },
+          {
             "id": "fill:dev",
             "label": "Developer",
             "detail": "Change assignment",
@@ -248,6 +264,17 @@
               "column": 0,
               "label": "QA",
               "change": "Assign"
+            }
+          },
+          {
+            "id": "fill:sec",
+            "label": "Security",
+            "icon": "person.2",
+            "grid": {
+              "column": 0,
+              "label": "Security",
+              "change": "Read only",
+              "plain": true
             }
           }
         ]

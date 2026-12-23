@@ -19,6 +19,17 @@ public struct SDUIItemCell: Sendable, Equatable {
     }
 }
 
+public struct SDUIAvatar: Sendable, Equatable {
+    public let text: String
+    public let colour: String?
+
+    init?(_ value: JSONValue?) {
+        guard let fields = value?.objectValue, let text = fields["text"]?.stringValue, !text.isEmpty else { return nil }
+        self.text = text
+        colour = fields["colour"]?.stringValue
+    }
+}
+
 public struct SDUIGridNow: Sendable, Equatable {
     public let text: String
     public let detail: String?
@@ -42,7 +53,11 @@ public struct SDUIItemGrid: Sendable, Equatable {
     public let change: String?
     public let still: Bool
     public let wide: Bool
+    public let apart: Bool
+    public let plain: Bool
     public let now: [SDUIGridNow]
+
+    public var acts: Bool { !still && !plain }
 
     init?(_ value: JSONValue?) {
         guard let fields = value?.objectValue else { return nil }
@@ -54,6 +69,8 @@ public struct SDUIItemGrid: Sendable, Equatable {
         change = text("change")
         still = fields["still"]?.boolValue ?? false
         wide = fields["wide"]?.boolValue ?? false
+        apart = fields["apart"]?.boolValue ?? false
+        plain = fields["plain"]?.boolValue ?? false
         now = fields["now"]?.arrayValue?.compactMap(SDUIGridNow.init) ?? []
     }
 }
@@ -115,6 +132,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
     public let cells: [SDUIItemCell]
     public let under: Bool
     public let grid: SDUIItemGrid?
+    public let avatar: SDUIAvatar?
 
     public static let separator = " · "
 
@@ -132,6 +150,7 @@ public struct SDUIItem: Sendable, Equatable, Identifiable {
         cells = fields["cells"]?.arrayValue?.compactMap(SDUIItemCell.init) ?? []
         under = fields["under"]?.boolValue ?? false
         grid = SDUIItemGrid(fields["grid"])
+        avatar = SDUIAvatar(fields["avatar"])
         detail = Self.detail(fields["detail"]?.stringValue, after: lead)
         icon = fields["icon"]?.stringValue
         badge = fields["badge"]?.stringValue

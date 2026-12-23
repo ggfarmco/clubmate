@@ -11,10 +11,6 @@ import (
 )
 
 const (
-	badgeOnlyYou = "Only you"
-	lineOnlyYou  = "Only you decide. "
-	lineNobody   = lineOnlyYou + "The card waits until you answer."
-
 	actionToGate  = "toGate"
 	labelTakeBack = "Take it back"
 	takeBackKey   = "G take it back"
@@ -48,7 +44,7 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 	if had {
 		past = a.shortName(ws, r.Past.By)
 	}
-	if !isUserAddress(r.To) {
+	if !isHuman(r.To) {
 		who := a.shortName(ws, r.To)
 		return waitWords{Badge: who + " is deciding", Line: who + " is deciding now."}
 	}
@@ -58,41 +54,41 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 	}
 	switch {
 	case h.Kind == holdLabel:
-		return waitWords{Badge: onlyYou(strings.Join(markLabels(h.Marks), ", ")), Line: lineOnlyYou + labelWhy(h.Marks, past, r)}
+		return waitWords{Badge: a.onlyFor(strings.Join(markLabels(h.Marks), ", ")), Line: a.lineOnly() + a.labelWhy(h.Marks, past, r)}
 	case r.GivenBack || r.NoFallback == noFallbackTakenBack:
-		line := "You took the decision back."
+		line := a.voice("You took the decision back.", "%s took the decision back.")
 		if had {
-			line = fmt.Sprintf("%s %s at %s and you took it back.", past, pastVerb(r.Past.Kind), whenText(r.Past.At, now))
+			line = fmt.Sprintf("%s %s at %s and %s took it back.", past, pastVerb(r.Past.Kind), whenText(r.Past.At, now), a.whom())
 		}
-		return waitWords{Badge: onlyYou("taken back"), Line: lineOnlyYou + line}
+		return waitWords{Badge: a.onlyFor("taken back"), Line: a.lineOnly() + line}
 	case r.NoFallback == noFallbackFailed && had:
-		return waitWords{Badge: onlyYou(past + " failed"), Line: lineOnlyYou + past + " could not decide; the thread says why."}
+		return waitWords{Badge: a.onlyFor(past + " failed"), Line: a.lineOnly() + past + " could not decide; the thread says why."}
 	case h.Kind == holdUnread:
-		return waitWords{Badge: onlyYou("files not read"), Line: lineOnlyYou + "Clubmate can't read which files the card changes: " + unreadWhy(c.Risk.Err) + "."}
+		return waitWords{Badge: a.onlyFor("files not read"), Line: a.lineOnly() + "Clubmate can't read which files the card changes: " + unreadWhy(h.Err) + "."}
 	case r.Fallback == nil && r.Kind == requestQuestion:
-		return waitWords{Badge: asksYou(b, r.Step), Line: lineNobody}
+		return waitWords{Badge: a.asksOwner(b, r.Step), Line: a.lineNobody()}
 	case r.Fallback == nil:
-		return waitWords{Badge: badgeOnlyYou, Line: lineNobody}
+		return waitWords{Badge: a.badgeOnly(), Line: a.lineNobody()}
 	case h.Kind == holdReading:
-		return waitWords{Badge: onlyYou("reading files"), Line: "Only you decide until Clubmate has read which files the card changes."}
+		return waitWords{Badge: a.onlyFor("reading files"), Line: a.voice("Only you decide", "Only %s decides") + " until Clubmate has read which files the card changes."}
 	}
 	who := a.shortName(ws, r.Fallback.To)
 	switch {
 	case r.Paused:
 		left := waitText(r.PausedLeft)
-		return waitWords{Badge: "Paused · " + left + " left", Line: who + " waits until your question is answered. Then you have " + left + " left."}
+		return waitWords{Badge: "Paused · " + left + " left", Line: who + a.voice(" waits until your question is answered. Then you have ", " waits until a question of %[1]s is answered. Then %[1]s has ") + left + " left."}
 	case r.WaitsForLimit && r.LimitBack == nil:
-		return waitWords{Badge: who + " decides after its limit", Line: "If you don't answer, " + who + " decides when its usage limit resets."}
+		return waitWords{Badge: who + " decides after its limit", Line: "If " + a.noAnswer() + ", " + who + " decides when its usage limit resets."}
 	case r.WaitsForLimit:
 		at := whenText(*r.LimitBack, now)
-		return waitWords{Badge: who + " decides " + at, Line: "If you don't answer, " + who + " decides after " + at + ", when its usage limit resets."}
+		return waitWords{Badge: who + " decides " + at, Line: "If " + a.noAnswer() + ", " + who + " decides after " + at + ", when its usage limit resets."}
 	case r.Deadline == nil:
-		return waitWords{Badge: badgeOnlyYou, Line: lineNobody}
+		return waitWords{Badge: a.badgeOnly(), Line: a.lineNobody()}
 	}
 	at := whenText(*r.Deadline, now)
-	line := "If you don't answer by " + at + ", " + who
+	line := "If " + a.noAnswer() + " by " + at + ", " + who
 	if r.Kind == requestQuestion {
-		return waitWords{Badge: who + " decides " + at, Line: line + " answers for you."}
+		return waitWords{Badge: who + " decides " + at, Line: line + " answers for " + a.whom() + "."}
 	}
 	return waitWords{Badge: who + " decides " + at, Line: line + " approves the card or sends it back."}
 }
@@ -104,21 +100,31 @@ func (a *app) cardWords(ws string, c Card) (waitWords, bool) {
 	case ok:
 		return a.waitWords(ws, b, c, r), true
 	case c.State == stateAsksYou:
-		return waitWords{Badge: asksYou(b, c.Step)}, false
+		return waitWords{Badge: a.asksOwner(b, c.Step)}, false
 	}
-	return waitWords{Badge: badgeOnlyYou}, false
+	return waitWords{Badge: a.badgeOnly()}, false
 }
 
-func asksYou(b Board, step string) string {
+func (a *app) asksOwner(b Board, step string) string {
 	s, _ := stepOf(b, step)
-	return roleTitle(b, s) + " asks you"
+	return roleTitle(b, s) + " asks " + a.whom()
 }
 
-func onlyYou(why string) string {
-	return badgeOnlyYou + keySeparator + why
+func (a *app) badgeOnly() string { return "Only " + a.whom() }
+
+func (a *app) onlyFor(why string) string { return a.badgeOnly() + keySeparator + why }
+
+func (a *app) lineOnly() string { return a.voice("Only you decide. ", "Only %s decides. ") }
+
+func (a *app) lineNobody() string {
+	return a.lineOnly() + a.voice("The card waits until you answer.", "The card waits until %s answers.")
 }
 
-func labelWhy(marks []RiskMark, past string, r Request) string {
+func (a *app) leavesTo(label string) string {
+	return a.whose() + " Merge rule “" + label + "” leaves such cards to " + a.whom() + "."
+}
+
+func (a *app) labelWhy(marks []RiskMark, past string, r Request) string {
 	var paths []RiskMark
 	var agents []string
 	for _, m := range marks {
@@ -131,15 +137,15 @@ func labelWhy(marks []RiskMark, past string, r Request) string {
 	var parts []string
 	switch {
 	case len(paths) > 0 && r.stopped():
-		parts = append(parts, fmt.Sprintf("%s approved the card, then a fix changed %s. Your Merge rule “%s” leaves such cards to you.", past, paths[0].Path, paths[0].Label))
+		parts = append(parts, fmt.Sprintf("%s approved the card, then a fix changed %s. %s", past, paths[0].Path, upperFirst(a.leavesTo(paths[0].Label))))
 	case len(paths) == 1:
-		parts = append(parts, fmt.Sprintf("It changes %s, and your Merge rule “%s” leaves such cards to you.", paths[0].Path, paths[0].Label))
+		parts = append(parts, fmt.Sprintf("It changes %s, and %s", paths[0].Path, a.leavesTo(paths[0].Label)))
 	case len(paths) > 1:
 		each := make([]string, 0, len(paths))
 		for _, m := range paths {
 			each = append(each, fmt.Sprintf("%s (rule “%s”)", m.Path, m.Label))
 		}
-		parts = append(parts, "It changes "+strings.Join(each, " and ")+". Your Merge rules leave such cards to you.")
+		parts = append(parts, "It changes "+strings.Join(each, " and ")+". "+upperFirst(a.whose())+" Merge rules leave such cards to "+a.whom()+".")
 	}
 	if len(agents) > 0 {
 		parts = append(parts, "An agent marked it "+strings.Join(agents, ", ")+".")
@@ -185,13 +191,13 @@ func (a *app) gateWords(ws string, b Board, s Step) string {
 	if s.Gate.Decider == "" {
 		return wordsNobodyApproves
 	}
-	if !isUserAddress(s.Gate.Decider) {
+	if !isHuman(s.Gate.Decider) {
 		return a.shortName(ws, s.Gate.Decider)
 	}
 	if fb := s.Gate.Fallback; fb != nil {
 		return a.shortName(ws, fb.To) + " after " + waitText(fb.After)
 	}
-	return "only you"
+	return "only " + a.whom()
 }
 
 func (a *app) shortName(ws string, to Address) string {
@@ -225,14 +231,14 @@ func (a *app) decidedNode(ws, id string, b Board, c Card) (sdui.Node, bool) {
 		return sdui.HStack(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/toGate", labelApprove, "checkmark.seal"), actionToGate), sdui.VariantPrimary))
 	}
 	past := func(r Request, icon, then string, button sdui.Node) sdui.Node {
-		nodes := []sdui.Node{sdui.Markdown(fmt.Sprintf("**%s approved the merge for you at %s.** %s", a.shortName(ws, r.Verdict.By), whenText(r.Verdict.At, a.now()), then))}
+		nodes := []sdui.Node{sdui.Markdown(fmt.Sprintf("**%s approved the merge for %s at %s.** %s", a.shortName(ws, r.Verdict.By), a.whom(), whenText(r.Verdict.At, a.now()), then))}
 		if r.Verdict.Notes != "" {
 			nodes = append(nodes, sdui.WithLines(sdui.MutedText("“"+r.Verdict.Notes+"”"), decisionLines))
 		}
 		return sdui.Card("", icon, append(nodes, sdui.HStack(button))...)
 	}
 	if r, ok := a.finalYes(ws, c); ok {
-		return past(r, "checkmark.seal", "You can take it back until the card is in "+baseOf(b)+".", takeBackButton(id)), true
+		return past(r, "checkmark.seal", upperFirst(a.whom())+" can take it back until the card is in "+baseOf(b)+".", takeBackButton(id)), true
 	}
 	if r, ok := a.landedForYou(ws, b, c); ok {
 		return past(r, "arrow.triangle.merge", "The card landed in "+baseOf(b)+" at "+whenText(c.Landing.At, a.now())+".", revertButton(id)), true
@@ -244,11 +250,11 @@ func (a *app) decidedNode(ws, id string, b Board, c Card) (sdui.Node, bool) {
 	icon, nodes := "checkmark.seal", []sdui.Node{sdui.Text(a.waitWords(ws, b, c, r).Line)}
 	switch {
 	case r.NoFallback == noFallbackTakenBack:
-		icon, nodes = "arrow.uturn.backward", []sdui.Node{sdui.Markdown(fmt.Sprintf("**You took it back at %s.** The landing stopped. Only you decide now.", whenText(r.Created, a.now())))}
+		icon, nodes = "arrow.uturn.backward", []sdui.Node{sdui.Markdown(fmt.Sprintf("**%s took it back at %s.** The landing stopped. %s now.", upperFirst(a.whom()), whenText(r.Created, a.now()), a.voice("Only you decide", "Only %s decides")))}
 	case r.stopped():
 		icon, nodes = "checkmark.shield", []sdui.Node{sdui.Markdown("**The landing stopped.** " + a.stoppedText(ws, b, c, r))}
 	}
-	return sdui.Card("warning", icon, append(nodes, open())...), true
+	return sdui.Card(a.alert(toneWarning), icon, append(nodes, open())...), true
 }
 
 func (a *app) stoppedText(ws string, b Board, c Card, r Request) string {
@@ -258,7 +264,7 @@ func (a *app) stoppedText(ws string, b Board, c Card, r Request) string {
 		return a.waitWords(ws, b, c, r).Line
 	}
 	m := h.Marks[i]
-	return fmt.Sprintf("After %s approved, a fix changed `%s`, and your Merge rule “%s” leaves such cards to you.", a.shortName(ws, r.Past.By), m.Path, m.Label)
+	return fmt.Sprintf("After %s approved, a fix changed `%s`, and %s", a.shortName(ws, r.Past.By), m.Path, a.leavesTo(m.Label))
 }
 
 func takeBackButton(id string) sdui.Node {

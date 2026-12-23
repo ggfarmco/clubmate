@@ -146,7 +146,7 @@ func TestCardPageTakesItBack(t *testing.T) {
 	e.mayLand(mayLandArgs{Card: stopped.ID, Into: "main", Files: []string{keychainFile}})
 	text := treeJSON(t, e.a.pageTree(t.Context(), testWS, cardPage(stopped.ID)))
 	assert.Contains(t, text, "**The landing stopped.** After Opus approved, a fix changed `"+keychainFile+"`, and your Merge rule “secrets” leaves such cards to you.")
-	assert.NotContains(t, text, lineOnlyYou)
+	assert.NotContains(t, text, e.a.lineOnly())
 	e.setRisk(b, nil)
 
 	other := e.toMerge(b, "Ship two")

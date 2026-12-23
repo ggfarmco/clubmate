@@ -24,7 +24,6 @@ import (
 )
 
 const (
-	maxDoc       = 4 << 20
 	worktreesDir = ".worktrees"
 )
 
@@ -89,14 +88,14 @@ func load(path string, allow func(string) bool) (string, []byte, error) {
 	if !info.Mode().IsRegular() {
 		return abs, nil, errNotDocument
 	}
-	if info.Size() > maxDoc {
+	if info.Size() > docext.MaxBytes {
 		return abs, nil, errTooLarge
 	}
-	src, err := io.ReadAll(io.LimitReader(f, maxDoc+1))
+	src, err := io.ReadAll(io.LimitReader(f, docext.MaxBytes+1))
 	if err != nil {
 		return abs, nil, err
 	}
-	if len(src) > maxDoc {
+	if len(src) > docext.MaxBytes {
 		return abs, nil, errTooLarge
 	}
 	return abs, src, nil
@@ -174,6 +173,29 @@ func render(src []byte, path string, allow func(string) bool) (docrender.Doc, st
 
 func (d *docs) scope(ctx context.Context, ws contract.Workspace, sessions sessionsFn) func(string) bool {
 	return workspaceScope(ctx, ws, d.sessionUploads(ws.ID, sessions))
+}
+
+func (d *docs) scopeIn(ctx context.Context, ws contract.Workspace, sessions sessionsFn, root string) func(string) bool {
+	if root == "" {
+		return d.scope(ctx, ws, sessions)
+	}
+	return func(path string) bool { return gitrepo.Within(gitrepo.Canonical(filepath.Clean(path)), root) }
+}
+
+func (d *docs) sharedBoard(path string) string {
+	if d.shared == "" {
+		return ""
+	}
+	top := gitrepo.Canonical(d.shared)
+	rel, err := filepath.Rel(top, gitrepo.Canonical(filepath.Clean(path)))
+	if err != nil {
+		return ""
+	}
+	parts := strings.Split(rel, string(filepath.Separator))
+	if len(parts) < 3 || parts[0] == ".." {
+		return ""
+	}
+	return filepath.Join(top, parts[0], parts[1])
 }
 
 func (d *docs) listScope(ctx context.Context, ws contract.Workspace, sessions sessionsFn) func(string) bool {

@@ -304,6 +304,7 @@
     "attempts": 25,
     "fired": true
   },
+  "elsewhere": true,
   "authWait": true,
   "signIn": "SignIn",
   "asideInfo": {

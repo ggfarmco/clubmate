@@ -99,6 +99,7 @@ var (
 	menuClientActions = []string{"switchBranch", "newWorktree", "addFolder", "quitNvim"}
 	toggleStyles      = []string{"switch", "checkbox"}
 	choiceStyles      = []string{"radio", "check"}
+	avatarColours     = []string{"sky", "blue", "indigo", "purple", "magenta", "graphite"}
 
 	reservedKeys = []string{"esc", "return", "tab"}
 	badgeTones   = []string{"neutral", "accent", "success", "warning", "danger"}
@@ -112,12 +113,13 @@ var (
 		"truncate": oneOf(truncates), "tone": oneOf(badgeTones), "shortcut": shortcutCheck, "caption": isString, "section": isBool,
 		"disabled": isBool, "faint": isBool, "footer": isString, "activity": isString, "dot": oneOf(badgeTones),
 		"lead": isString, "excerpt": isString, "strong": isBool, "under": isBool,
-		"cells": maxLen(maxItemCells, listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "tone": oneOf(badgeTones)}))),
-		"grid":  gridCheck,
+		"cells":  maxLen(maxItemCells, listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "tone": oneOf(badgeTones)}))),
+		"grid":   gridCheck,
+		"avatar": objectCheck([]string{"text"}, map[string]propCheck{"text": nonEmptyString, "colour": oneOf(avatarColours)}),
 	}
 	itemRequired = []string{"id", "label"}
 	gridFields   = map[string]propCheck{
-		"column": number(func(n float64) bool { return n == 0 || n == 1 || n == 2 }, "0, 1 or 2"), "label": isString, "detail": isString, "lead": isString, "change": isString, "still": isBool, "wide": isBool,
+		"column": number(func(n float64) bool { return n == 0 || n == 1 || n == 2 }, "0, 1 or 2"), "label": isString, "detail": isString, "lead": isString, "change": isString, "still": isBool, "wide": isBool, "apart": isBool, "plain": isBool,
 		"now": listOf(objectCheck([]string{"text"}, map[string]propCheck{"text": isString, "detail": isString, "icon": isString, "tone": oneOf(badgeTones)})),
 	}
 
@@ -330,7 +332,7 @@ var (
 		"markdown": {required: []string{"text"}, props: map[string]propCheck{"text": isString, "lines": textLines}, children: noChildren},
 		"document": {
 			required:    []string{"html"},
-			props:       map[string]propCheck{"html": isString, "path": isString, "rev": countNumber, "size": oneOf(documentSizes), "anchor": isString, "anchorRev": countNumber, "kind": oneOf(documentKinds), "ask": isString, "action": actionCheck},
+			props:       map[string]propCheck{"html": isString, "path": isString, "rev": countNumber, "size": oneOf(documentSizes), "anchor": isString, "anchorRev": countNumber, "kind": oneOf(documentKinds), "ask": isString, "action": actionCheck, "offline": isBool},
 			children:    noChildren,
 			interactive: true,
 			check:       documentCheck,
@@ -1128,6 +1130,9 @@ func itemCheck(c *validator, v any) error {
 	if cells, _ := obj["cells"].([]any); len(cells) > 0 && detail == "" && obj["section"] != true {
 		return errors.New("cells without detail, which a store phone reads; make the rows with sdui.List")
 	}
+	if icon, _ := obj["icon"].(string); obj["avatar"] != nil && icon == "" {
+		return errors.New("avatar without icon, which a client that does not know avatar draws")
+	}
 	grid, _ := obj["grid"].(map[string]any)
 	if now, _ := grid["now"].([]any); len(now) > 0 && caption == "" {
 		return errors.New("grid now without caption, which a client that does not know grid reads")
@@ -1142,6 +1147,10 @@ func gridCheck(c *validator, v any) error {
 	grid, _ := v.(map[string]any)
 	if change, _ := grid["change"].(string); change != "" && grid["still"] == true {
 		return errors.New("a still grid item takes no change: it has no action")
+	}
+	column, _ := grid["column"].(float64)
+	if grid["apart"] == true && (column != 0 || grid["change"] != nil || grid["still"] == true || grid["wide"] == true) {
+		return errors.New("apart is for a row of column 0 with an action")
 	}
 	return nil
 }

@@ -10,6 +10,7 @@ import ClubmateKit
 final class WindowRouter {
     private(set) var switcherWindow: String?
     private(set) var inboxWindow: String?
+    private(set) var launched = false
     private let layout = WindowLayout(defaults: TestMode.defaults)
 
     @ObservationIgnored private(set) var keyWindowID: String?
@@ -22,7 +23,6 @@ final class WindowRouter {
     private static let thumbnailIdle: TimeInterval = 1
     @ObservationIgnored private var shownWindows: Set<String> = []
     @ObservationIgnored private var restored = false
-    @ObservationIgnored private var launched = false
     @ObservationIgnored private let sessions: SessionRegistry
     @ObservationIgnored private let opened: (Set<String>) -> Void
     @ObservationIgnored private let touched: (String) -> Void

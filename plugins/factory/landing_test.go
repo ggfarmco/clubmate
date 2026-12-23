@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -54,6 +55,20 @@ func (e *pullEnv) board0() Board {
 		return boards[0]
 	}
 	return e.board()
+}
+
+func TestPassesAtTheSameTimeAskForOneLanding(t *testing.T) {
+	e := newPullEnv(t)
+	c := e.mergeCard("ship it", func(c *Card) { c.Landing = &Landing{Go: true} })
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { assert.NoError(t, e.a.requestLanding(t.Context(), t.Context(), testWS, c)) })
+	}
+	wg.Wait()
+	assert.NoError(t, e.a.requestLanding(t.Context(), t.Context(), testWS, c))
+
+	assert.Equal(t, []string{"fs_dev>main"}, e.fx.landed())
 }
 
 func TestFinalGateNoneAsksTheCodeRunToLand(t *testing.T) {

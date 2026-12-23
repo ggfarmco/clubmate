@@ -56,6 +56,26 @@ func TestFactoryChatSaysWhenTheCardHasNoSession(t *testing.T) {
 	})
 }
 
+func TestFactoryChatIsHiddenForACardOfAnotherPerson(t *testing.T) {
+	t.Parallel()
+	shared := strings.Replace(factoryManifest, `"contributes":{`, `"echoResults":{"factory.runs-here":{"here":true,"known":false}},"contributes":{"commands":[{"id":"factory.runs-here","title":"Runs here","hidden":true}],`, 1)
+	f := start(t, map[string]any{}, testutil.EchoPluginDirAs(t, shared))
+	c := cardEnv{f: f, repo: newRepo(t)}
+	c.workspace = f.workspace(t, c.repo)
+	session, err := c.newCardSession(t, "")
+	require.NoError(t, err)
+	c.onFactoryPage(t, "card:"+card)
+	f.h.WaitSlot(t, c.workspace, factoryChatSlot, chatting(session))
+
+	c.onFactoryPage(t, "card:fc_ffffffffffffffff")
+
+	f.h.WaitSlot(t, c.workspace, factoryChatSlot, hiddenColumn)
+	testutil.Never(t, func() bool {
+		_, hidden := f.h.SlotNode(t, c.workspace, factoryChatSlot, hiddenColumn)
+		return !hidden
+	}, quiet)
+}
+
 func TestFactoryChatShowsTheSessionThatAsksNotTheNewestOne(t *testing.T) {
 	t.Parallel()
 	c := startFactoryCards(t, map[string]any{"prompt": []map[string]any{{"match": "decide", "elicitation": askScript(false)}}})

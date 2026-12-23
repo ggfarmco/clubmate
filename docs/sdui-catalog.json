@@ -286,6 +286,7 @@
         "ask",
         "html",
         "kind",
+        "offline",
         "path",
         "rev",
         "size"

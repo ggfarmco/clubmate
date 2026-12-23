@@ -31,10 +31,11 @@ type riskJob struct {
 }
 
 func (a *app) scanRisk(ctx context.Context, ws string) map[string]string {
+	ctx = noWait(ctx)
 	tips := map[string]string{}
 	var jobs []riskJob
 	for _, b := range a.store.boards(ws) {
-		if len(b.Risk) == 0 {
+		if len(b.Risk) == 0 || a.guard(ctx, ws, b.ID) != nil {
 			continue
 		}
 		for _, c := range a.store.cards(ws, b.ID) {

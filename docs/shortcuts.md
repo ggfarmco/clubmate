@@ -175,8 +175,9 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | C | Ask the Board writer to change the board (Workflow page) | factory |
 | ↩ / click | On a step of the route graph (Workflow page): open the team page with the form of the step's role; on the final step, the merge settings | factory |
 | M | Merge settings: who decides at the final step without you, after how long, and which cards always wait for you (Workflow page, only when the board has a final step); the form opens with the keyboard on Who decides: ↩ opens its list, ⇥ goes to the next control; Esc closes the form, or Add a rule in it | factory |
-| J / K, ↓ / ↑ | Next / previous role, agent or Assign agent (team page); next / previous choice while the form of a role is open | factory |
-| ↩ | Open what the cursor is on (team page): a role opens its form, an agent its profile, Assign agent puts the agent on the role; in the form of a role: check or uncheck the choice | factory |
+| J / K, ↓ / ↑ | Next / previous person, invitation, role, agent or Assign agent (team page); next / previous choice while the form of a role is open | factory |
+| ↩ | Open what the cursor is on (team page): a person, an invitation or a request to join opens its form, a role opens its form, an agent its profile, Assign agent puts the agent on the role; in the form of a role: check or uncheck the choice | factory |
+| J / K, ↓ / ↑ and ↩ | Next / previous board, and pick it (Move a board to a server, from “Move a board here…”) | factory |
 | C | Change who has the role under the cursor, also from its agent (team page) | factory |
 | ⇧E | Export the board to `<title>.factory.json` in the workspace folder (Workflow page) | factory |
 | N | New agent (team page; for the role whose form is open); add a note (profile page) | factory |
@@ -196,7 +197,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | D | Move the card to the step of the done column | factory |
 | E | Edit the card's title and text | factory |
 | S | Move the card to a step, also past a gate | factory |
-| P | Set the card's priority | factory |
+| P | Set the card's priority; on the team page, and on the page of a board that has just moved to a team server: Invite a person, the form with a link for one person | factory |
 | W | Mark the card won't do | factory |
 | O | Open the card's session in Agents | factory |
 | Y | Make the gate that the Analyst skipped apply to the card (`factory.gate-apply`; card page, only while the route has such a gate): the gate opens each time the card next leaves that step | factory |
@@ -205,13 +206,14 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | Q | Ask or revise the card at the gate: opens the form | factory |
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |
 | V | Open the first document of the card at the gate (gate page, only when the page lists documents) | factory |
-| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on a card page that asks you, with no form open, send your answer, also from an empty composer of the chat beside it; on the team page it applies the form of a role; on Workflow it switches the board on, or applies the merge settings and adds a rule while their form is open, in the New idea form it adds the card as it is | factory |
+| ⌘↩ | Revise, send back, move or save in the open form of a Factory page (Cancel closes the form); on the team page also: make the invitation link, copy it, let the person in whose code matches; on Open a team link: connect or ask to join; on Move to a server: move the board; on a card page that asks you, with no form open, send your answer, also from an empty composer of the chat beside it; on the team page it applies the form of a role; on Workflow it switches the board on, or applies the merge settings and adds a rule while their form is open, in the New idea form it adds the card as it is | factory |
 | ⌥↩ | Ask in the thread, in the Ask or revise form of a gate page | factory |
 | G | Take back what a fallback decided for you (`factory.give-back`): the picked card on the morning list, or the card on its page while its approved merge has not landed yet | factory |
 | M | Mark the picked settled or landed card read (`factory.mark-read`; morning list) | factory |
 | ⌥1–⌥9 | Pick that option of the question on a card page that asks you, when it has one list (the key after the last option opens Other…); ⌘↩ sends it | factory |
 | ⌥1 / ⌥2 / ⌥3 | More rounds / take it by hand / to the Analyst for the picked broken card (`factory.broken`; morning list) | factory |
 | W | Won't do for the picked broken card (morning list) | factory |
+| ⌘C | Copy the code of this Mac, while a shared board waits for its owner (that page has no text field) | factory |
 | ⇧A | I'm away, or back (`factory.away`; on a board page, Needs you and the morning list; the palette entry I'm away does the same on any screen) | factory |
 | Tab | On Needs you (Mac): move between the list and the preview of the picked card; ↩ on a row picks it, ↩ on the preview's button opens it | factory |
 | Esc | On the morning list: from Blocked or out of rounds or Decided for you · landed back to the whole list, from the whole list to Needs you | factory |

@@ -43,9 +43,13 @@ type CardRisk struct {
 type hold struct {
 	Kind  string
 	Marks []RiskMark
+	Err   string
 }
 
 func holdOf(b Board, c Card) hold {
+	if c.held != nil {
+		return *c.held
+	}
 	if len(b.Risk) == 0 {
 		return hold{}
 	}
@@ -61,7 +65,7 @@ func holdOf(b Board, c Card) hold {
 	case !scanned:
 		return hold{Kind: holdReading}
 	case c.Risk.Err != "":
-		return hold{Kind: holdUnread}
+		return hold{Kind: holdUnread, Err: c.Risk.Err}
 	}
 	return hold{}
 }

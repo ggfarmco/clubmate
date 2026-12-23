@@ -38,9 +38,10 @@ var (
 )
 
 type shownDoc struct {
-	Path  string
-	Title string
-	Rel   string
+	Path   string
+	Title  string
+	Rel    string
+	Closed bool
 }
 
 func mentionedDocs(text string) []string {
@@ -90,12 +91,23 @@ func hostDocDirs(h *pluginsdk.Host) func(context.Context, string) []string {
 
 func pageKeyLine(line string, page sdui.Node, id string) string {
 	if kind, _ := pageOf(id); kind == kindJournal && hasNode(page, pageKey(id)+pathsSuffix) {
-		return historyKeyLine(line)
+		if strings.Contains(line, "⌘N") {
+			return historyKeyLine(line)
+		}
+		return strings.Replace(line, " posts", " posts · H history", 1)
 	}
-	if !hasNode(page, id+docsSuffix) {
+	if !opensDoc(page, id+docsSuffix) {
 		return line
 	}
-	return strings.Replace(line, " · Esc back", " · V open document · Esc back", 1)
+	return strings.Replace(line, "Esc back", "V open document · Esc back", 1)
+}
+
+func opensDoc(n sdui.Node, id string) bool {
+	if n.ID == id {
+		items, _ := n.Props["items"].([]sdui.Item)
+		return slices.ContainsFunc(items, func(it sdui.Item) bool { return !it.Disabled })
+	}
+	return slices.ContainsFunc(n.Children, func(c sdui.Node) bool { return opensDoc(c, id) })
 }
 
 func hasNode(n sdui.Node, id string) bool {
@@ -129,6 +141,9 @@ func findDoc(path string, roots []string) (shownDoc, bool) {
 }
 
 func (a *app) stepDocs(ctx context.Context, ws string, c Card, step string) []shownDoc {
+	if a.guest != nil {
+		return a.guest.shown(c.ID, step)
+	}
 	roots := a.docRoots(ctx, ws, c.ID)
 	if len(roots) == 0 {
 		return nil
@@ -145,7 +160,7 @@ func (a *app) stepDocs(ctx context.Context, ws string, c Card, step string) []sh
 		out = append(out, d)
 	}
 	entries := slices.DeleteFunc(slices.Clone(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))), func(e Entry) bool {
-		return e.Kind == entryPost && isUserAddress(e.By)
+		return e.Kind == entryPost && isHuman(e.By)
 	})
 	if note, ok := stepNoteOf(entries, step); ok {
 		from := cmp.Or(note.From, step)
@@ -170,7 +185,11 @@ func (a *app) stepDocs(ctx context.Context, ws string, c Card, step string) []sh
 func docsNode(id string, docs []shownDoc) sdui.Node {
 	rows := make([]sdui.Item, 0, len(docs))
 	for _, d := range docs {
-		rows = append(rows, sdui.Item{ID: d.Path, Label: d.Title, Caption: d.Rel, Icon: "doc.richtext"})
+		icon := "doc.richtext"
+		if d.Closed {
+			icon = "lock"
+		}
+		rows = append(rows, sdui.Item{ID: d.Path, Label: d.Title, Caption: d.Rel, Icon: icon, Disabled: d.Closed})
 	}
 	return section(sdui.StrongText("Documents"), sdui.WithAction(sdui.List(id+docsSuffix, rows, ""), actionOpenDoc))
 }
@@ -183,6 +202,8 @@ func (a *app) openDoc(ctx context.Context, ev pluginsdk.UIEvent, path string, ma
 		return errDocOnMac
 	case path == "":
 		return errNoDoc
+	case a.guest != nil:
+		return a.openPaper(ctx, ev, path)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, docOpenTimeout)
 	defer cancel()

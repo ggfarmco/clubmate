@@ -51,7 +51,7 @@ func newWatchdog() watchdog {
 
 func (a *app) continueCutOff(cut map[*session]string) {
 	for s, text := range cut {
-		a.runIdle(s, promptArgs{Text: text}, (*session).requeueLocked)
+		go a.runIdle(s, promptArgs{Text: text}, (*session).requeueLocked)
 	}
 }
 
@@ -326,6 +326,9 @@ func (a *app) submitIdle(s *session, args promptArgs) bool {
 }
 
 func (a *app) runIdle(s *session, args promptArgs, add func(*session, promptArgs)) bool {
+	if goes, later := a.mayGoOn(s, args); !goes {
+		return later
+	}
 	a.masks.Wait()
 	s.mu.Lock()
 	s.loadLocked()

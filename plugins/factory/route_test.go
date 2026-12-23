@@ -17,10 +17,11 @@ func newTestApp(t *testing.T) *app {
 	return newTestAppOn(t, newMemKV(), time.Now)
 }
 
-func newTestAppOn(t *testing.T, kv *memKV, now func() time.Time) *app {
+func newTestAppOn(t *testing.T, kv storage, now func() time.Time) *app {
 	a := &app{pub: &fakePublisher{}, now: now}
 	a.store = newStore(kv, a.now)
 	a.tl = newTimeline(kv, a.now, a.boardOf)
+	a.shareParts(kv)
 	require.NoError(t, a.store.ensure(t.Context(), testWS))
 	return a
 }

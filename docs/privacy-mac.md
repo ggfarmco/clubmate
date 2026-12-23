@@ -1,12 +1,12 @@
 # Clubmate for Mac privacy policy
 
-Last updated: 22 December 2026
+Last updated: 23 December 2026
 
 This page tells what Clubmate for Mac sends from your Mac, where it goes and who can read it. The iPhone and iPad app has [its own page](privacy.md).
 
 ## Summary
 
-- Clubmate has no account and no advertising. Your projects, sessions, tasks and documents stay on your Mac.
+- Clubmate has no account and no advertising. Your projects, sessions, tasks and documents stay on your Mac, except a Factory board that you put on a team server and what the table below lists.
 - By default Clubmate sends us (the Clubmate developers) nothing about how you use it. You can turn on Send speed data in Settings › Privacy; it is off until you do.
 - The AI agents that you run send their prompts to their own providers, with your own login. Clubmate starts them and is not between you and them.
 
@@ -48,9 +48,19 @@ We use this data only to find what became slower or faster in Clubmate. We do no
 | You picked an ElevenLabs model or voice and added your key | The audio of your phrases and your voice dictionary, or the text that is read aloud | ElevenLabs, with your key |
 | You allow companion devices | Your sessions and tasks, for your own phone, encrypted end to end. The relay can't read them. It sees sizes, times and IP addresses | The Clubmate relay |
 | A notification goes to your phone | Its title and text. The relay passes them on and does not store or log them | The Clubmate relay, then Apple |
+| You put a Factory board on a team server | That board: see [A board on a team server](#a-board-on-a-team-server) | The server that your team runs |
 | You send a problem report | What you wrote and the files in the report. You see each file before you send it | The Clubmate relay, where we read it |
 
 Speech is turned into text on this Mac unless you pick an ElevenLabs model. What your agents, plugins of others, terminals and web pages send is up to them.
+
+## A board on a team server
+
+Factory boards stay on this Mac until you move one to a team server. From then on your Mac sends that board to the server, and each change of it.
+
+- **What goes out:** the cards, the threads, the decisions, the names of the agents and people, and the documents and images that the cards name.
+- **What stays:** the sessions of your agents, diffs, code files and the memory of the agents. Folder paths and the keys and passwords that Clubmate knows are cut out of the texts. Clubmate cannot find every secret.
+- **Who can read it:** the people you invite, the AI agents that they use on their own Macs, and whoever runs the server. We do not run it and receive nothing from it.
+- **When you stop:** you can take the board back. The server then deletes its copy, but its backups and what people have read stay. If the server does not answer, you can take the board back without it, and the copy on the server stays.
 
 ## Changes
 

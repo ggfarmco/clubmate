@@ -382,6 +382,7 @@ Text that Clubmate shows or stores replaces a stored value with `‹NAME›`. Th
 | A session title, a hub post | Before it is stored. |
 | An export and an import of a session | Title, queue and log, also entries from before the secret was stored. |
 | A memory fact and a Factory note (`memory_write`, `memory.apply`) | Before it is stored. With the secrets plugin on and no answer from it, the write is refused with "try again". |
+| A Factory board on a team server ([Factory](factory.md#team-boards)) | Each text and text document, in the copy that is sent. With the secrets plugin on and no answer from it, nothing is sent. |
 | A [problem report](reports.md) | The text, the summary, the logs, the transcript and each attached text file, in the copy that is sent. |
 
 - **Leak seen.** When a value of a secret shows up in a session, Clubmate writes one `leak` record for each place (its transcript, a message, the hub). The first one also posts a notification that names the secret, never the value; a later place posts no second one. Change such a secret at its provider when the agent got the value some other way than through Clubmate.

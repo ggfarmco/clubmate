@@ -34,10 +34,13 @@ final class EventRowDecodeTests: XCTestCase {
     func testAGridPutsTheCardBesideItsAgent() throws {
         let lines = SDUIGridLine.lines(try list("grid").newest.items())
 
-        XCTAssertEqual(lines.map { $0.items.map(\.id) }, [["columns"], ["fill:dev", "rolerow:dev:1"], ["rolerow:dev:2", "assign:dev:2"], ["gate:dev"], ["fill:qa"]])
-        XCTAssertEqual(lines[1][1]?.grid?.now.map(\.text), ["Working on #3"])
-        XCTAssertEqual(lines[1][0]?.grid?.change, "Change")
-        XCTAssertEqual(SDUIGridLine.blocks(lines).map { $0.map(\.id) }, [["columns"], ["fill:dev", "rolerow:dev:2", "gate:dev"], ["fill:qa"]])
+        XCTAssertEqual(lines.map { $0.items.map(\.id) }, [["columns"], ["person:1"], ["fill:dev", "rolerow:dev:1"], ["rolerow:dev:2", "assign:dev:2"], ["gate:dev"], ["fill:qa"], ["fill:sec"]])
+        XCTAssertEqual(lines[2][1]?.grid?.now.map(\.text), ["Working on #3"])
+        XCTAssertEqual(lines[2][0]?.grid?.change, "Change")
+        XCTAssertEqual([lines[1][0]?.avatar?.text, lines[1][0]?.avatar?.colour], ["A", "magenta"])
+        XCTAssertEqual(lines.compactMap { $0[0]?.grid?.apart }, [false, true, false, false, false, false])
+        XCTAssertEqual(lines.compactMap { $0[0]?.grid?.acts }, [true, true, true, false, true, false])
+        XCTAssertEqual(SDUIGridLine.blocks(lines).map { $0.map(\.id) }, [["columns"], ["person:1"], ["fill:dev", "rolerow:dev:2", "gate:dev"], ["fill:qa"], ["fill:sec"]])
     }
 
     func testTheRouteReplacesItsOlderList() throws {

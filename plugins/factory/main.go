@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -12,9 +13,13 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/backlogapi"
+	"clubmate/plugins/internal/secretsapi"
 )
 
-const commandTimeout = 10 * time.Second
+const (
+	commandTimeout = 10 * time.Second
+	writeTimeout   = 25 * time.Second
+)
 
 type app struct {
 	h       *pluginsdk.Host
@@ -30,13 +35,22 @@ type app struct {
 	docDirs func(ctx context.Context, ws string) []string
 	host    hostCalls
 	pl      *puller
+	engines *engines
+	teams   *teams
+	feeds   *feeds
+	people  *rosters
+	links   *links
+	papers  *papers
+	guest   *watching
 	notes   *noteCache
 	spends  *spendReader
 	awayMu  sync.Mutex
 	answers sync.Map
+	landing sync.Map
+	waking  sync.Map
 
-	riskWait time.Duration
-
+	workspaces func(ctx context.Context) ([]contract.Workspace, error)
+	riskWait   time.Duration
 	reviewTree func(card string) (string, bool)
 	ui         *screenUI
 	uiHost     uiHost
@@ -94,6 +108,7 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryMergeSet:        withArgs(mergeSetCommand),
 	cmdid.FactoryBroken:          withArgs(brokenCommand),
 	cmdid.FactoryMorning:         typed(morningCommand),
+	cmdid.FactoryRunsHere:        withArgs(runsHereCommand),
 	cmdGateApply:                 withArgs(gateApplyCommand),
 }
 
@@ -115,6 +130,8 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.folders = hostFolders(h)
 	a.docDirs = hostDocDirs(h)
 	a.tl = newTimeline(h, a.now, a.boardOf)
+	a.shareParts(h)
+	a.workspaces = h.ListWorkspaces
 	if err := a.local.load(ctx); err != nil {
 		return err
 	}
@@ -125,7 +142,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := a.local.subscribe(ctx, h, ready.Seq); err != nil {
 		return err
 	}
-	for _, topic := range []string{contract.TopicUIScreen, contract.TopicUIOpened, memoryReadyTopic, backlogapi.TopicReady} {
+	for _, topic := range []string{contract.TopicUIScreen, contract.TopicUIOpened, contract.TopicWorkspaceDeleted, memoryReadyTopic, backlogapi.TopicReady, secretsapi.TopicChanged} {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -136,6 +153,16 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	h.OnClose(routePage, a.pageClosed)
 	a.startLoop()
 	return nil
+}
+
+func (a *app) shareParts(h storage) {
+	a.engines = newEngines(a.now)
+	a.teams = newTeams(h)
+	a.feeds = newFeeds()
+	a.people = newRosters()
+	a.links = newLinks(h)
+	a.papers = newPapers()
+	a.guardStore()
 }
 
 func (a *app) wire(exec Executor, host hostCalls) {
@@ -152,10 +179,18 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 	if a.uiBusEvent(ctx, ev) {
 		return
 	}
+	if ev.Topic == contract.TopicWorkspaceDeleted {
+		a.rehomeLinks(ctx)
+		return
+	}
 	if ev.Topic == memoryReadyTopic {
 		if ev.Source == memorySource {
 			a.memoryReady()
 		}
+		return
+	}
+	if ev.Topic == secretsapi.TopicChanged {
+		a.feeds.sendAgain()
 		return
 	}
 	a.spendEvent(ev)
@@ -174,18 +209,32 @@ func (a *app) shutdown(context.Context, *pluginsdk.Host) {
 }
 
 func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
+	if a.guest != nil {
+		return nil, errWatchOnly
+	}
 	fn, ok := commands[cmd.ID]
+	if !ok {
+		fn, ok = teamCommands[cmd.ID]
+	}
 	if !ok {
 		return nil, fmt.Errorf("unknown command %q", cmd.ID)
 	}
-	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
+	reads := slices.Contains(readOnly, cmd.ID)
+	limit := writeTimeout
+	if reads {
+		limit = commandTimeout
+	}
+	ctx, cancel := context.WithTimeout(withAction(ctx), limit)
 	defer cancel()
 	if err := a.store.ensure(ctx, cmd.WorkspaceID); err != nil {
 		return nil, err
 	}
 	out, err := fn(a, ctx, cmd)
-	if err == nil && !slices.Contains(readOnly, cmd.ID) {
+	if err == nil && !reads {
 		a.poke(cmd.WorkspaceID)
+	}
+	if gone, ok := errors.AsType[engineElsewhere](err); ok && !isUser(cmd) {
+		err = gone.toAgent()
 	}
 	return out, err
 }

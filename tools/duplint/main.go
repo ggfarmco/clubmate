@@ -24,7 +24,7 @@ const (
 	advice        = "define it once: a type in the plugin's plugins/internal/<name>api or pkg/contract, a function in the package both sides import"
 )
 
-var skippedDirs = []string{"third_party", "testdata", "dist", "node_modules"}
+var skippedDirs = []string{"third_party", "testdata", "build", "dist", "node_modules"}
 
 type place struct {
 	name string

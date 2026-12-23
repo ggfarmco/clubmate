@@ -15,6 +15,7 @@ type popupState struct {
 	rev    int
 	gone   bool
 	back   bool
+	from   string
 }
 
 func popupView(s popupState) sdui.Node {
@@ -23,9 +24,13 @@ func popupView(s popupState) sdui.Node {
 		back := sdui.WithVariant(sdui.WithAction(sdui.Button("back", "Back", "chevron.left"), "back"), sdui.VariantGhost)
 		actions = append(actions, sdui.WithIconOnly(back))
 	}
-	header := sdui.Header(s.title, sdui.HeaderProps{}, actions...)
+	var props sdui.HeaderProps
+	if s.from != "" {
+		props.Meta = "From " + s.from
+	}
+	header := sdui.Header(s.title, props, actions...)
 	if s.gone {
 		return sdui.VStack(header, sdui.EmptyState(goneText, sdui.EmptyProps{Icon: "doc.questionmark", Hint: s.path}))
 	}
-	return sdui.VStack(header, sdui.Document("doc", sdui.DocumentProps{HTML: s.html, Path: s.path, Rev: s.rev, Size: "fill", Anchor: s.anchor, Kind: s.kind}))
+	return sdui.VStack(header, sdui.Document("doc", sdui.DocumentProps{HTML: s.html, Path: s.path, Rev: s.rev, Size: "fill", Anchor: s.anchor, Kind: s.kind, Offline: s.from != ""}))
 }

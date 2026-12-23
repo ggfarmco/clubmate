@@ -266,13 +266,13 @@ struct DocumentNode: View {
     private var fit: Bool { node.string("size") == "fit" }
 
     private var content: DocumentContent {
-        DocumentContent(path: node.string("path") ?? "", html: node.string("html") ?? "", rev: Int(node.props["rev"]?.numberValue ?? 0), anchor: node.string("anchor"), kind: node.string("kind") == "artifact" ? .artifact : .markdown)
+        DocumentContent(path: node.string("path") ?? "", html: node.string("html") ?? "", rev: Int(node.props["rev"]?.numberValue ?? 0), anchor: node.string("anchor"), kind: node.string("kind") == "artifact" ? .artifact : .markdown, remote: !(node.bool("offline") ?? false))
     }
 
     private func pageContent(_ page: SDUIPage) -> DocumentContent {
         let content = content
         guard content.kind == .markdown else { return content }
-        return DocumentContent(path: content.path, html: page.dropTitle(content.html), rev: content.rev, anchor: content.anchor, kind: content.kind)
+        return DocumentContent(path: content.path, html: page.dropTitle(content.html), rev: content.rev, anchor: content.anchor, kind: content.kind, remote: content.remote)
     }
 
     private var pad: Bool { PadLayout.on(sizeClass) }

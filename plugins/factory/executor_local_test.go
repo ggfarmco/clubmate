@@ -616,6 +616,33 @@ func TestLimitOfTheRuntimeOutlivesItsRunAndARestart(t *testing.T) {
 	assert.True(t, newTestExecutor(t, h).Capacity(runtimeCodex).Free)
 }
 
+func TestTellSaysAgainWhereARunStands(t *testing.T) {
+	h := newFakeAgentsHost()
+	e := newTestExecutor(t, h)
+	_, err := e.StartStep(t.Context(), step("fs_a", "fc_1"))
+	require.NoError(t, err)
+	require.Equal(t, execStarted, nextEvent(t, e).Kind)
+	says := func(row map[string]any, kinds ...string) {
+		h.setRow(sessionOf("fs_a"), row)
+		e.busEvent(t.Context(), changed(sessionOf("fs_a")))
+		nextEvent(t, e)
+		e.Tell(t.Context(), "fs_a")
+		var got []string
+		for range kinds {
+			got = append(got, nextEvent(t, e).Kind)
+		}
+		assert.Equal(t, kinds, got)
+	}
+
+	says(map[string]any{"status": "done", "asks": true, "question": "Which colour?"}, execAsks, execLimitOver)
+	says(map[string]any{"status": "running"}, execAnswered, execLimitOver)
+	says(map[string]any{"status": "error", "limitWait": map[string]any{"at": time.Now().Add(time.Hour)}}, execLimit, execAnswered)
+	h.setRow(sessionOf("fs_a"), map[string]any{"status": "running"})
+	e.busEvent(t.Context(), changed(sessionOf("fs_a")))
+	nextEvent(t, e)
+	says(map[string]any{"status": agentsapi.StatusClosed}, execEnded)
+}
+
 func TestOnlyAnErrorTurnThatDoesNotContinueBecomesAFailedEvent(t *testing.T) {
 	h := newFakeAgentsHost()
 	e := newTestExecutor(t, h)

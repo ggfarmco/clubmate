@@ -107,6 +107,7 @@ func (a *app) startWork() {
 
 func (a *app) startLoop() {
 	a.startScreens()
+	a.startLinks()
 	a.pl.wg.Add(2)
 	go a.loop()
 	go a.spendLoop()
@@ -147,7 +148,9 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 	}
 	errs := []error{a.requeueOrphans(ctx, ws)}
 	for _, cl := range a.store.claimList(ws) {
+		ctx, ok := a.cardAction(ctx, ws, cl.Card)
 		switch {
+		case !ok:
 		case a.staleClaim(ws, cl):
 			errs = append(errs, a.dropStale(ctx, ws, cl))
 		case !cl.Started && !a.backingOff(cl.Run):
@@ -157,8 +160,15 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 	rts := a.runtimeReader(ctx, ws)
 	errs = append(errs, a.moveLimited(ctx, ws, rts))
 	for _, b := range a.store.boards(ws) {
+		if _, ok := a.loopAction(ctx, ws, b.ID); !ok {
+			continue
+		}
 		waiting, held := a.pullOrder(ws, b)
 		for _, c := range append(waiting, held...) {
+			ctx, ok := a.loopAction(ctx, ws, b.ID)
+			if !ok {
+				break
+			}
 			if err := a.take(ctx, ws, b, c, rts); err != nil {
 				errs = append(errs, fmt.Errorf("card #%d: %w", c.Number, err))
 			}
@@ -180,6 +190,10 @@ func (a *app) requeueOrphans(ctx context.Context, ws string) error {
 	var errs []error
 	for _, c := range a.store.cards(ws, "") {
 		if !a.orphaned(ws, c) {
+			continue
+		}
+		ctx, ok := a.loopAction(ctx, ws, c.Board)
+		if !ok {
 			continue
 		}
 		_, err := a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
@@ -349,6 +363,9 @@ func (a *app) setWaits(ctx context.Context, ws string, c Card, text string) erro
 }
 
 func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, step Step, addr Address, r route) (claim, bool, error) {
+	if a.still(ctx, ws, b.ID) != nil {
+		return claim{}, false, nil
+	}
 	var cl claim
 	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
 		if c.State != stateQueued && c.State != stateWaitsForLimit || c.Step != step.ID {
@@ -437,8 +454,12 @@ func (a *app) startClaim(ctx context.Context, ws string, cl claim) error {
 }
 
 func (a *app) afterStart(ws string, cl claim, err error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.pl.bg), commandTimeout)
+	ctx, cancel := context.WithTimeout(withAction(context.WithoutCancel(a.pl.bg)), writeTimeout)
 	defer cancel()
+	if stopped := a.stillCard(ctx, ws, cl.Card); stopped != nil {
+		fmt.Fprintf(os.Stderr, "factory: start run %s of card %s: %v\n", cl.Run, cl.Card, stopped)
+		return
+	}
 	if err == nil {
 		a.store.updateClaim(ctx, ws, cl.Card, cl.Run, func(cl *claim) { cl.Started, cl.Fails = true, 0 })
 		a.pl.mu.Lock()
@@ -527,6 +548,9 @@ func (a *app) loop() {
 	defer pl.wg.Done()
 	ctx := pl.bg
 	for _, ws := range a.knownWorkspaces(ctx) {
+		for _, board := range a.store.sharedBoards(ws) {
+			a.startFeed(ws, board)
+		}
 		a.pass(ctx, ws)
 	}
 	ticker := time.NewTicker(pullTick)
@@ -559,6 +583,7 @@ func (a *app) loop() {
 }
 
 func (a *app) tick(ctx context.Context, ws string) {
+	a.askAgain(ws)
 	a.settleDue(ctx, ws, a.scanRisk(ctx, ws))
 	a.pass(ctx, ws)
 	a.touchDates(ws)
@@ -578,7 +603,11 @@ func (a *app) touchDates(ws string) {
 }
 
 func (a *app) pass(ctx context.Context, ws string) {
+	ctx = noWait(ctx)
 	if err := a.store.ensure(ctx, ws); err == nil {
+		for _, board := range a.store.sharedBoards(ws) {
+			a.applyEvents(ctx, ws, board)
+		}
 		a.moveNotes(ctx, ws)
 		a.startLogs(ctx, ws)
 	}
@@ -586,7 +615,7 @@ func (a *app) pass(ctx context.Context, ws string) {
 		fmt.Fprintf(os.Stderr, "factory: pull %s: %v\n", ws, err)
 	}
 	a.startPending(ctx, ws)
-	a.postRetros(ws)
+	a.postRetros(ctx, ws)
 	a.deliverHeld(ctx, ws)
 	if err := a.landPass(ctx, ws); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: land %s: %v\n", ws, err)
@@ -614,6 +643,17 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 		fmt.Fprintf(os.Stderr, "factory: event %s: %v\n", ev.Kind, err)
 		return
 	}
+	if board, ok := a.boardOf(ev.Workspace, strings.TrimSuffix(ev.Card, revertSuffix)); ok {
+		if _, shared := a.store.share(ev.Workspace, board); shared {
+			a.engines.hold(ev, board)
+			a.applyEvents(ctx, ev.Workspace, board)
+			return
+		}
+	}
+	a.applyEvent(ctx, ev)
+}
+
+func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
 	if ev.Kind == execDiff {
 		if c, ok := a.store.card(ev.Workspace, ev.Card); ok {
 			a.touch(ev.Workspace, c.ID, c.Board)
@@ -756,7 +796,7 @@ func (a *app) ended(ctx context.Context, ev ExecEvent) {
 	if err := a.store.endPast(ctx, ws, ev.Card, ev.Run); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: end run %s: %v\n", ev.Run, err)
 	}
-	a.deciderEnded(ev)
+	a.deciderEnded(ctx, ev)
 	a.retroEnded(ctx, ev)
 	cl, ok := a.store.claim(ws, ev.Card)
 	if !ok || cl.Run != ev.Run {
@@ -805,7 +845,7 @@ func (a *app) dropQuestions(ctx context.Context, ws, card, run string) {
 
 func (a *app) failed(ctx context.Context, ev ExecEvent) {
 	ws := ev.Workspace
-	a.deciderFailed(ev)
+	a.deciderFailed(ctx, ev)
 	a.retroEnded(ctx, ev)
 	cl, ok := a.store.claim(ws, ev.Card)
 	switch {

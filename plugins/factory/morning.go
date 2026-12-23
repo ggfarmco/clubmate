@@ -198,7 +198,7 @@ func (a *app) morningOf(ws string, span *Span) Morning {
 		boards[b.ID] = b
 	}
 	cards := map[string]Card{}
-	for _, c := range a.store.cards(ws, "") {
+	for _, c := range a.cardsInList(ws) {
 		cards[c.ID] = c
 	}
 	line := func(c Card, text string, since time.Time) CardLine {

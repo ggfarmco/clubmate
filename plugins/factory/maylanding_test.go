@@ -237,7 +237,7 @@ func TestDeciderFailedGetsNoFallback(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, due, 1)
 
-	e.a.toUser(testWS, c.ID, due[0].ID, markNoAnswer+whyDeciderEnded)
+	e.a.toUser(t.Context(), testWS, c.ID, due[0].ID, markNoAnswer+whyDeciderEnded)
 
 	open := e.openRequests(c.ID)
 	require.Len(t, open, 1)

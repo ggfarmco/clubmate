@@ -72,6 +72,9 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 		a.unmarkReverted(ctx, ws, c.ID)
 		return nil, err
 	}
+	if err := a.still(ctx, ws, b.ID); err != nil {
+		return nil, err
+	}
 	if err := a.exec.Land(ctx, run, into); err != nil {
 		return nil, fmt.Errorf("the revert run %s started; asking it to land failed: %w", run, err)
 	}
@@ -107,25 +110,40 @@ func (a *app) unmarkReverted(ctx context.Context, ws, card string) {
 
 func (a *app) landPass(ctx context.Context, ws string) error {
 	var errs []error
-	reads, cancel := context.WithTimeout(ctx, a.riskLimit())
+	reads, cancel := context.WithTimeout(noWait(ctx), a.riskLimit())
 	defer cancel()
 	for _, c := range a.store.cards(ws, "") {
-		switch {
-		case c.Landing == nil:
-		case c.Landing.Go && !c.Landing.Asked && c.State == stateQueued:
-			if err := a.requestLanding(ctx, reads, ws, c); err != nil {
-				errs = append(errs, fmt.Errorf("land card #%d: %w", c.Number, err))
-			}
+		if !wantsLanding(c) {
+			continue
+		}
+		ctx, ok := a.loopAction(ctx, ws, c.Board)
+		if !ok {
+			continue
+		}
+		if err := a.requestLanding(ctx, reads, ws, c); err != nil {
+			errs = append(errs, fmt.Errorf("land card #%d: %w", c.Number, err))
 		}
 	}
 	a.postAway(ctx, ws)
 	return errors.Join(errs...)
 }
 
+func wantsLanding(c Card) bool {
+	return c.Landing != nil && c.Landing.Go && !c.Landing.Asked && c.State == stateQueued
+}
+
 func (a *app) requestLanding(ctx, reads context.Context, ws string, c Card) error {
 	b, ok := a.store.board(ws, c.Board)
 	if !ok {
 		return errBoardNotFound
+	}
+	if _, asking := a.landing.LoadOrStore(c.ID, true); asking {
+		return nil
+	}
+	defer a.landing.Delete(c.ID)
+	c, ok = a.store.card(ws, c.ID)
+	if !ok || !wantsLanding(c) {
+		return nil
 	}
 	if held, err := a.holdLanding(ctx, reads, ws, b, c); held || err != nil {
 		return err
@@ -136,7 +154,7 @@ func (a *app) requestLanding(ctx, reads context.Context, ws string, c Card) erro
 		return err
 	}
 	_, err = a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
-		if cur.Landing == nil || !cur.Landing.Go || cur.Landing.Asked || cur.State != stateQueued {
+		if !wantsLanding(*cur) {
 			return errNoChange
 		}
 		cur.Landing.Asked = true
@@ -153,6 +171,9 @@ func (a *app) requestLanding(ctx, reads context.Context, ws string, c Card) erro
 }
 
 func (a *app) landRun(ctx context.Context, ws string, c Card, b Board, into string) (string, error) {
+	if err := a.still(ctx, ws, b.ID); err != nil {
+		return "", err
+	}
 	if run, ok := a.codeRun(ws, c, b); ok {
 		err := a.exec.Land(ctx, run, into)
 		if err == nil || !errors.Is(err, errUnknownRun) {
@@ -161,6 +182,9 @@ func (a *app) landRun(ctx context.Context, ws string, c Card, b Board, into stri
 	}
 	run, err := a.startCodeRun(ctx, ws, c, b, c.ID, c.Branch, landPrompt(c, into), true)
 	if err != nil {
+		return "", err
+	}
+	if err := a.still(ctx, ws, b.ID); err != nil {
 		return "", err
 	}
 	return run, a.exec.Land(ctx, run, into)
@@ -217,6 +241,9 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, key,
 			Repo:      b.Repo,
 			Run:       run,
 			Runtime:   cmp.Or(ag.Runtime, defaultRuntime),
+		}
+		if err := a.still(ctx, ws, b.ID); err != nil {
+			return "", err
 		}
 		if _, err := a.exec.StartStep(ctx, start); err != nil {
 			return "", fmt.Errorf("start the run: %w", err)

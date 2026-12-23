@@ -6,7 +6,7 @@ The `docs` plugin (`plugins/docs`) shows a Markdown or mermaid file rendered, or
 
 | Command | Args | Agent | Remote | Result |
 |---|---|---|---|---|
-| `docs.open` | `{path, session?, gated?}` (`path` may end in `#anchor`) | yes (MCP `docs_open`) | no | `{path, note?}`; shows the doc in the workspace's popup and focuses it |
+| `docs.open` | `{path, session?, gated?, from?}` (`path` may end in `#anchor`) | yes (MCP `docs_open`) | no | `{path, note?}`; shows the doc in the workspace's popup and focuses it |
 | `docs.read` | `{path}` | no | yes | `{path, title, html, rev, kind}` |
 | `docs.list` | `{session?, ifNoneMatch?, since?}` | no | yes | `{docs: [{path, rel, kind, modified, agent}], truncated, etag}`, or `{unchanged: true, etag}`, or with `since` `{docs, removed, order?, cursor, delta, truncated}`; see § Docs list |
 | `docs.names` (hidden) | none | no | no | `{items}`: the docs of `docs.list` with no limit of 2000, for [⌘K](command-palette.md#names) |
@@ -36,6 +36,8 @@ The `docs` plugin (`plugins/docs`) shows a Markdown or mermaid file rendered, or
 ## Scope
 
 A path is allowed when, symlinks resolved, it is inside one of the workspace's folders (its path or selected worktree), the same folder in any other worktree of its repo (`git worktree list`), or the uploads dir of one of the workspace's agent sessions (`<state>/plugin-data/agents/uploads/<session>`, sessions as `agents.sessions` lists them; another workspace's upload is out of scope). The project wiki of each of the workspace's folders (`~/.clubmate/wiki/<project>`, see [wiki.md](wiki.md)) is in scope too, its `.agents/` notes included; another project's wiki is not. Anything else is `not in workspace`, including a symlink inside a repo that points out of it. Only `.md`, `.markdown`, `.mmd`, `.html` and `.htm` open (`not a document`, also for a directory, a FIFO, a socket or a device, which are never read; the rule is `pkg/docext`); a file over 4 MiB is `too large`. Git-ignored files are allowed. Links and images inside a doc go through the same check: an out-of-scope link shows as plain text, an image as its alt text.
+
+**A document of another person's board.** The Factory keeps the documents of a board that this Mac only watches in `<state>/plugin-data/factory/shared/<server>/<board>/`. That folder is in no workspace's scope: `docs.read`, `docs.present`, `docs.list`, an agent and a workspace's own doc get `not in workspace`. Only `docs.open {path, from}` from the Factory opens a file there, `from` names the board ("Nori’s board"; anyone else who sets it gets `invalid_params`) and the header shows "From Nori’s board". Until another doc opens, links, images and Back reach only files of the same board's folder, and `openFile` is refused.
 
 ## Links
 

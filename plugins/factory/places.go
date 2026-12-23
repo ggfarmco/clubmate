@@ -36,6 +36,9 @@ func (a *app) places(ws, board string) []factoryapi.Place {
 	out := []factoryapi.Place{}
 	open := a.store.openClaims(ws)
 	for _, b := range a.store.boards(ws) {
+		if a.stoppedHere(ws, b.ID) {
+			continue
+		}
 		known := true
 		infos := func() []RuntimeInfo {
 			rts, ok := a.exec.RuntimesNow(ws, b.Repo)

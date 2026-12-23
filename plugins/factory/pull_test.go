@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/cmdid"
+	"clubmate/pkg/contract"
 )
 
 const (
@@ -40,6 +42,15 @@ type fakeHost struct {
 	memNotes map[string][]Note
 	memOps   map[string]applyReply
 	memDown  bool
+
+	secret string
+}
+
+func (h *fakeHost) stores(value string, fail error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.secret = value
+	h.fails = map[string]error{cmdid.SecretsMaskText: fail}
 }
 
 type hostPost struct {
@@ -70,6 +81,14 @@ func (h *fakeHost) RunCommand(_ context.Context, id, _ string, args any, out any
 	if reply, ok := h.replies[id]; ok && out != nil {
 		raw, _ := json.Marshal(reply)
 		return json.Unmarshal(raw, out)
+	}
+	if in, ok := args.(contract.MaskedText); ok {
+		text := in.Text
+		if h.secret != "" {
+			text = strings.ReplaceAll(text, h.secret, "‹DB_PASS›")
+		}
+		out.(*contract.MaskedText).Text = text
+		return nil
 	}
 	if id == cmdid.MemoryNotes || id == cmdid.MemoryApply {
 		res, err := h.memoryCall(id, args.(map[string]any))

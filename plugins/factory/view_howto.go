@@ -140,11 +140,11 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	meta := "draft · not switched on"
 	switch {
 	case b.Live && b.Pending != nil:
-		meta = fmt.Sprintf("live · version %d · a change waits for you", b.Version)
+		meta = fmt.Sprintf("live · version %d · %s", b.Version, a.voice("a change waits for you", "a change waits for %s"))
 	case b.Live:
 		meta = fmt.Sprintf("live · version %d", b.Version)
 	case b.Version > 0 && b.Pending != nil:
-		meta = fmt.Sprintf("off · version %d · a change waits for you", b.Version)
+		meta = fmt.Sprintf("off · version %d · %s", b.Version, a.voice("a change waits for you", "a change waits for %s"))
 	case b.Version > 0:
 		meta = fmt.Sprintf("off · version %d · no new step starts", b.Version)
 	}
@@ -187,18 +187,27 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	}
 	route, assumed := a.routeGraph(ws, id, b, rules, mac)
 	hint := routeHint
-	if m, ok := mergeAtOf(b); ok {
+	if m, ok := a.mergeAtOf(b); ok {
 		hint += ", or " + m.Name + " to change who decides"
 	}
 	hint += " · hover for its rules"
 	if assumed {
 		hint += " · " + assumedHint
 	}
+	if a.watches() {
+		hint = "Hover a step for its rules"
+	}
 	notes := []sdui.Node{sdui.MutedText(a.automationLine(ws, rules) + " · " + wakeCapLine(rules))}
+	if a.watches() {
+		notes = nil
+	}
 	if mac {
 		notes = append([]sdui.Node{sdui.MutedText(hint)}, notes...)
 	}
-	foot := sdui.VStack(sdui.Divider(), sdui.WithInset(sdui.WithGap(sdui.VStack(notes...), 4), sdui.InsetPage))
+	foot := sdui.VStack()
+	if len(notes) > 0 {
+		foot = sdui.VStack(sdui.Divider(), sdui.WithInset(sdui.WithGap(sdui.VStack(notes...), 4), sdui.InsetPage))
+	}
 	head := []sdui.Node{boardHeader(b, meta, actions...), boardViews(b, id)}
 	if block, ok := a.mergeBlock(ws, id, b, open, mac); ok {
 		if mac {
@@ -356,7 +365,7 @@ func (a *app) routeGraph(ws, id string, live, b Board, mac bool) (sdui.Node, boo
 	if len(nodes) > maxRouteNodes || len(edges) > maxRouteEdges {
 		return routeList(id, nodes), anyAssumed
 	}
-	return sdui.Graph(id+routeSuffix, sdui.GraphProps{Nodes: nodes, Edges: edges, Fill: true, Full: true, FullBack: nameHowto}), anyAssumed
+	return sdui.Graph(id+routeSuffix, sdui.GraphProps{Nodes: nodes, Edges: edges, Static: a.watches(), Fill: true, Full: true, FullBack: nameHowto}), anyAssumed
 }
 
 func (a *app) routeWithBacks(ws, id string, b Board, nodes []sdui.GraphNode) sdui.Node {
@@ -442,7 +451,8 @@ func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 		r.item.Disabled, r.item.Strong = true, true
 		items = append(items, r.item)
 	}
-	nodes := append([]sdui.Node{sdui.Markdown("**This change waits until you switch it on**")}, a.mergeChange(ws, b)...)
+	nodes := []sdui.Node{sdui.Markdown(a.voice("**This change waits until you switch it on**", "**This change waits until %s switches it on**"))}
+	nodes = append(nodes, a.mergeChange(ws, b)...)
 	if onlyMergeChanged(b, next) {
 		return sdui.Card("warning", "", append(nodes, last...)...)
 	}

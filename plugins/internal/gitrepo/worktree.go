@@ -189,6 +189,13 @@ type HomeDir struct {
 	real string
 }
 
+func MainRoot(root string) string {
+	if _, common, ok := resolveDirs(root); ok && filepath.Base(common) == ".git" {
+		return filepath.Dir(common)
+	}
+	return root
+}
+
 func Home() HomeDir {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {

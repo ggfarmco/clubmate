@@ -28,6 +28,7 @@ struct ClubmateApp: App {
         }
         .defaultSize(width: 1100, height: 700)
         .windowStyle(.hiddenTitleBar)
+        .handlesExternalEvents(matching: app.windows.launched ? [] : ["*"])
         .commands { WorkspaceCommands(app: app, windows: app.windows, actions: app.actions) }
 
         Settings {
@@ -67,6 +68,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppRun.end()
     }
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let link = urls.lazy.compactMap(BoardLink.invocation(for:)).first else { return }
+        AppDelegate.openLink?(link)
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
@@ -77,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @MainActor static var willQuit: (() -> Void)?
+    @MainActor static var openLink: ((CommandInvocation) -> Void)?
 }
 
 @MainActor

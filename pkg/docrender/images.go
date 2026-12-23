@@ -92,6 +92,9 @@ func (s *state) load(dest string) (string, bool) {
 		return "", false
 	}
 	s.images += int64(len(data))
+	if s.opts.Loaded != nil {
+		s.opts.Loaded(abs)
+	}
 	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), false
 }
 

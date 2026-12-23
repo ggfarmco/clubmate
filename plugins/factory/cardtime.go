@@ -211,7 +211,7 @@ func oldParts(b Board, c Card, log []spell, entries []Entry, reqs []Request, now
 func splitWaits(p timePart, entries []Entry, reqs []Request) []timePart {
 	out := []timePart{p}
 	for _, r := range reqs {
-		if r.Kind != requestGate || r.Step != p.Step || r.GivenBack || !isUserAddress(r.To) {
+		if r.Kind != requestGate || r.Step != p.Step || r.GivenBack || !isHuman(r.To) {
 			continue
 		}
 		from, to := r.Created, p.To

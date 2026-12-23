@@ -182,6 +182,9 @@ func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 		if len(to.Steps) == 0 {
 			return nil, errNoSteps
 		}
+		if err := a.still(ctx, ws, to.ID); err != nil {
+			return nil, err
+		}
 	}
 	c, err = a.store.mutateCard(ctx, ws, args.Card, func(c *Card) error {
 		if !a.analystRun(ws, *c, run) {
@@ -232,6 +235,9 @@ func boardTalkCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 		if b, ok = a.store.board(ws, args.Board); !ok {
 			return nil, errBoardNotFound
 		}
+	}
+	if err := a.still(ctx, ws, b.ID); err != nil {
+		return nil, err
 	}
 	key := cmp.Or(b.ID, writerNew)
 	rec, ok, err := a.writer(ctx, ws, key)
@@ -310,6 +316,9 @@ func (a *app) readTask(ctx context.Context, ws string, id int) (backlogTask, err
 }
 
 func (a *app) addBacklogCard(ctx context.Context, ws string, args fromBacklogArgs, content Card) (Card, error) {
+	if err := a.store.mayWrite(ctx, ws, args.Board); err != nil {
+		return Card{}, err
+	}
 	defer a.store.lock(ws)()
 	b, ok := a.store.board(ws, args.Board)
 	if !ok {

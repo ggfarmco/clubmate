@@ -1,0 +1,33 @@
+[Unit]
+Description=Clubmate board server: keeps the Factory boards of a team
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=clubmate-boards
+Environment=BOARD_SERVER_DIR=/var/lib/clubmate-boards
+Environment=BOARD_SERVER_URL=https://boards.example.com
+Environment=BOARD_SERVER_LISTEN=127.0.0.1:8080
+Environment=BOARD_SERVER_BEHIND_PROXY=1
+ExecStart=/usr/local/bin/clubmate-board-server serve
+Restart=always
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+StateDirectory=clubmate-boards
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

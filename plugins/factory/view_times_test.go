@@ -149,7 +149,7 @@ func TestAWaitingCardNamesItsPartsAndSinceWhenItWaits(t *testing.T) {
 
 	assert.Equal(t, "dev | done | 14 min | 12 min work · 2 min in line", steps[2])
 	assert.Equal(t, "qa | waits | 38 min | waiting for you | Since 03:46 = 6 min | Work = 14 min | Blocked = 18 min", steps[3])
-	bar, ok := timeBar("x", e.a.timesOf(testWS, b, now))
+	bar, ok := waiter(plainYou).timeBar("x", e.a.timesOf(testWS, b, now))
 	require.True(t, ok)
 	assert.Contains(t, bar.Props["rows"], sdui.TimeRow{Shape: sdui.ShapePause, Label: "Other pauses", Value: "20 min", Detail: "18 min blocked · 2 min in line"})
 }
@@ -174,7 +174,7 @@ func TestAStepThatOnlyWaitedForTheUserSaysSo(t *testing.T) {
 	page := cardPage(c.ID)
 	row := nodeByID(t, e.page(page).ForSlot(), page+routeSuffix).Props["items"].([]sdui.Item)[3]
 	assert.Equal(t, []string{"Developer", "30 min", "waiting for you"}, []string{row.Label, row.Detail, row.Caption})
-	assert.Equal(t, "waiting for you", visitLines(slices.Repeat(tm.Visits[:1], stepVisits+1), false)[0].Split)
+	assert.Equal(t, "waiting for you", waiter(plainYou).visitLines(slices.Repeat(tm.Visits[:1], stepVisits+1), false)[0].Split)
 
 	bar := barSegments(tm)
 	require.Len(t, bar, 2, "the second in line at the start have no part of their own")

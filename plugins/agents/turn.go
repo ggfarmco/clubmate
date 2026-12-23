@@ -764,6 +764,7 @@ func (s *session) beginTurnLocked() (int, int) {
 	if w := s.rec.LimitWait; w != nil && !w.Fired {
 		s.rec.LimitWait = nil
 	}
+	s.rec.Elsewhere = false
 	s.settleLocked()
 	if s.began != nil {
 		s.began(s.rec.ID)

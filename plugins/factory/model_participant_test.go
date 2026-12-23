@@ -176,6 +176,20 @@ func TestCodexModelDeciderRunsOnCodex(t *testing.T) {
 	assert.Equal(t, "gpt-5.5", s.Model)
 }
 
+func TestADeciderStartsOnceFromAnOldCopyOfTheRequest(t *testing.T) {
+	e, clk := newClockEnv(t)
+	c, _ := e.a.waitAtGate(t, e.a.testBoard(t))
+	clk.advance(61 * time.Minute)
+	e.tick()
+	e.starts(1)
+	old := reqOf(t, e, c.ID, 1)
+	old.Started = false
+
+	require.NoError(t, e.a.startDecider(t.Context(), testWS, old))
+
+	assert.Len(t, e.fx.Started(), 1)
+}
+
 func TestDeciderReviseHasACap(t *testing.T) {
 	e, clk := newClockEnv(t)
 	b := e.a.testBoard(t)
@@ -292,7 +306,7 @@ func TestSubstituteThatGaveNoVerdictIsNotNamedOnTheUsersGate(t *testing.T) {
 	clk.advance(61 * time.Minute)
 	e.tick()
 
-	e.a.deciderEnded(ExecEvent{Workspace: testWS, Card: c.ID, Run: e.starts(1)[0].Run})
+	e.a.deciderEnded(t.Context(), ExecEvent{Workspace: testWS, Card: c.ID, Run: e.starts(1)[0].Run})
 
 	assert.Equal(t, "Only you · Fable failed", e.a.fallbackOf(testWS, e.cardNow(c.ID)).Who)
 	assert.Empty(t, e.a.substituteLine(testWS, e.cardNow(c.ID)))

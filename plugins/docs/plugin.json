@@ -18,6 +18,7 @@
           "properties": {
             "path": {"type": "string", "description": "File to show; absolute, or relative to the session's worktree (else the workspace's first folder)."},
             "session": {"type": "string", "description": "Agent session whose worktree a relative path is resolved against; default the calling session."},
+            "from": {"type": "string", "agentHidden": true, "description": "Set only by the Factory for a document of a board that another person shares: whose board it comes from (docs/docs-viewer.md § Scope). Nobody else may set it."},
             "gated": {"type": "boolean", "description": "Set only by the agents plugin when it shows a doc a Done gate held: the doc shows at once and nobody else may set it."}
           },
           "required": ["path"]

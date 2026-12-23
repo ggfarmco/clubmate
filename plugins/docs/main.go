@@ -24,17 +24,22 @@ const (
 	shownTopic     = "docs.shown"
 	docsID         = "docs"
 	agentsPlugin   = "agents"
+	factoryPlugin  = "factory"
 	docGateCommand = cmdid.AgentsDocGate
 	queuedNote     = "queued: shown when this turn is reviewed"
 	unseenNote     = "queued: opens when the user selects your session"
 )
 
-var errGatedArg = errors.New("invalid_params: only the agents plugin sets gated")
+var (
+	errGatedArg = errors.New("invalid_params: only the agents plugin sets gated")
+	errFromArg  = errors.New("invalid_params: only the Factory sets from, for a document that the user opens")
+)
 
 type docs struct {
 	h       *pluginsdk.Host
 	clock   clock
 	uploads string
+	shared  string
 	index   fileindex.Index
 	mu      sync.Mutex
 	spaces  map[string]*space
@@ -46,6 +51,7 @@ type openArgs struct {
 	Path    string `json:"path"`
 	Session string `json:"session"`
 	Gated   *bool  `json:"gated"`
+	From    string `json:"from"`
 }
 
 type presentArgs struct {
@@ -104,6 +110,9 @@ func main() {
 		uploads = filepath.Join(filepath.Dir(dir), "agents", "uploads")
 	}
 	d := newDocs(realClock{}, uploads)
+	if uploads != "" {
+		d.shared = filepath.Join(filepath.Dir(pluginsdk.StateDir()), factoryPlugin, "shared")
+	}
 	pluginsdk.Main(pluginsdk.Plugin{Init: d.init, Command: d.command, UIEvent: d.uiEvent, BusEvent: d.busEvent, FSChanged: d.fsChanged})
 }
 
@@ -184,9 +193,20 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 	}
 	session := cmp.Or(args.Session, cmd.Caller)
 	sessions := lazySessions(ctx, h, ws.ID)
-	allow := d.scope(ctx, ws, sessions)
 	path, anchor := splitAnchor(args.Path)
-	abs, src, err := load(d.absolute(ws, sessions, session, path), allow)
+	root := ""
+	if args.From != "" {
+		if cmd.Via != factoryPlugin || cmd.Agent || cmd.Caller != "" {
+			return nil, errFromArg
+		}
+		if root = d.sharedBoard(path); root == "" {
+			return nil, errNotInWorkspace
+		}
+	} else {
+		path = d.absolute(ws, sessions, session, path)
+	}
+	allow := d.scopeIn(ctx, ws, sessions, root)
+	abs, src, err := load(path, allow)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +215,7 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 	}
 	s := d.space(ws.ID)
 	s.mu.Lock()
-	s.stack = []entry{{path: abs, anchor: anchor}}
+	s.stack, s.root, s.from = []entry{{path: abs, anchor: anchor}}, root, args.From
 	s.prune()
 	err = d.ensureWatch(ctx, h, ws.ID, s)
 	if err == nil {
@@ -210,7 +230,7 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 		_, err := h.Publish(ctx, openedTopic, openedEvent{Workspace: ws.ID, Session: session, Path: abs})
 		logError("publish "+openedTopic, err)
 	}
-	if !cmd.Agent && cmd.Caller == "" && args.Gated == nil {
+	if root == "" && !cmd.Agent && cmd.Caller == "" && args.Gated == nil {
 		d.shown(ctx, h, ws.ID, abs)
 	}
 	return openResult{Path: abs}, nil

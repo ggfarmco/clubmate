@@ -70,6 +70,9 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 	if cl.Moved {
 		prompt += movedLine + "\n"
 	}
+	if err := a.still(ctx, ws, b.ID); err != nil {
+		return err
+	}
 	if cl.Reuse {
 		return a.exec.Deliver(ctx, Delivery{Card: c.ID, Run: cl.Run, Text: prompt, Wake: true})
 	}

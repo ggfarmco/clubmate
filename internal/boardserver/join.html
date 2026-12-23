@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Team board · Clubmate</title>
+<style nonce="{{nonce}}">
+:root { color-scheme: light dark; --ink: #2b2a22; --soft: #625f52; --back: #f6f1e6; --raised: #e9e3d6; --line: #c4bdac; --accent: #357a27; --on: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e3e3d3; --soft: #a5aa9a; --back: #151b17; --raised: #222a24; --line: #3f4a42; --accent: #a6d85b; --on: #0e1a08; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--back); color: var(--ink); font: 16px/1.5 -apple-system, system-ui, sans-serif; }
+main { width: 100%; max-width: 620px; }
+h1 { margin: 0 0 12px; font-size: 26px; line-height: 1.25; }
+p { margin: 0 0 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0; }
+.act { padding: 9px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--ink); font: inherit; font-weight: 500; text-decoration: none; cursor: pointer; }
+.act.open { border-color: var(--accent); background: var(--accent); color: var(--on); font-weight: 600; }
+.soft { color: var(--soft); }
+.soft a, .soft b { color: var(--ink); font-weight: 500; }
+input { width: 100%; margin: 0 0 16px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--ink); font: 13px/1.4 ui-monospace, monospace; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">You are invited to a board in Clubmate</h1>
+<p>Clubmate is an app for Mac and iPhone. Agents do the work on a board, and people decide.</p>
+<p id="phone" hidden>Open this link on a Mac: a board of another person does not open on an iPhone or iPad yet.</p>
+<div id="whole" hidden>
+<div class="row">
+<a class="act open" id="open" hidden>Open in Clubmate</a>
+<button class="act" id="copy" type="button">Copy the link</button>
+</div>
+<input id="link" aria-label="The link" readonly hidden>
+<p class="soft" id="paste">If nothing opens: in Clubmate, press ⌘K, pick <b>Open a team link…</b> and paste.</p>
+<p class="soft">No Clubmate yet: <a href="https://github.com/ggfarmco/clubmate/releases/latest" rel="noreferrer">download it for Mac</a>, then open this link again.<span id="life"> The link stays good until somebody uses it, 24 hours at most.</span></p>
+</div>
+<p id="broken" hidden>This link is not whole. Copy all of it, also the part after #.</p>
+<noscript><p>Copy the whole address of this page. In Clubmate, press ⌘K, pick <b>Open a team link…</b> and paste.</p></noscript>
+</main>
+<script nonce="{{nonce}}">
+const code = location.hash.slice(1);
+const at = id => document.getElementById(id);
+const show = id => { at(id).hidden = false; };
+const host = location.pathname === "/host";
+if (host) {
+  at("title").textContent = "This is the link to your team server";
+  at("life").hidden = true;
+}
+if (/^[A-Za-z0-9_-]{22}$/.test(code)) {
+  const query = new URLSearchParams({ server: location.origin });
+  if (host) query.set("host", "1");
+  at("open").href = "clubmate://board?" + query + "#" + code;
+  at("link").value = location.href;
+  at("copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      at("copy").textContent = "Copied";
+    } catch {
+      show("link");
+      at("link").select();
+    }
+  });
+  const touch = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  show(touch ? "phone" : "open");
+  at("paste").hidden = touch;
+  show("whole");
+} else {
+  show("broken");
+}
+</script>
+</body>
+</html>

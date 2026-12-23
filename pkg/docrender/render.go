@@ -29,6 +29,7 @@ type Options struct {
 	Allowed func(abs string) bool
 	IsDoc   func(abs string) bool
 	Task    func(id int) (title string, ok bool)
+	Loaded  func(abs string)
 }
 
 type Doc struct {

@@ -111,6 +111,12 @@ push-relay:
 push-relay-linux:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o bin/linux-amd64/clubmate-push-relay ./cmd/clubmate-push-relay
 
+board-server:
+	go build -ldflags "-X main.version=$(VERSION)" -o bin/clubmate-board-server ./cmd/clubmate-board-server
+
+board-server-linux:
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/linux-amd64/clubmate-board-server ./cmd/clubmate-board-server
+
 ghostty:
 	scripts/build-ghostty.sh
 
@@ -195,7 +201,7 @@ companion-e2e: build
 	scripts/companion-e2e/run.sh $(COMPANION_E2E_SIM) "$(COMPANION_SIM_TYPE)" && \
 	scripts/companion-e2e/run.sh $(COMPANION_E2E_SIM)-ipad "$(COMPANION_E2E_IPAD_TYPE)" CompanionE2ETests/HardwareKeyboardTests
 
-.PHONY: store-contract build run-core hooks test document-test test-stress lint lint-tests lint-copies lint-structure colours lint-colours push-relay push-relay-linux ghostty app app-release run-app protocol-test shared-test kit-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
+.PHONY: store-contract build run-core hooks test document-test test-stress lint lint-tests lint-copies lint-structure colours lint-colours push-relay push-relay-linux board-server board-server-linux ghostty app app-release run-app protocol-test shared-test kit-test nvim-distro nvim-test bundle-smoke gallery-smoke companion-kit-test companion companion-archive companion-validate companion-upload companion-store companion-ui-test companion-e2e mac-ui-test
 
 mac-ui-test:
 	mkdir -p build/mac-ui

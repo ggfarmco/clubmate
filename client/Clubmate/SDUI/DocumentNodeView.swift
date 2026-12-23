@@ -31,7 +31,7 @@ struct DocumentNodeView: View {
     }
 
     private var content: DocumentContent {
-        DocumentContent(path: node.string("path") ?? "", html: node.string("html") ?? "", rev: Int(node.props["rev"]?.numberValue ?? 0), anchor: asks ? nil : node.string("anchor"), kind: kind, ask: asks ? node.string("ask") : nil)
+        DocumentContent(path: node.string("path") ?? "", html: node.string("html") ?? "", rev: Int(node.props["rev"]?.numberValue ?? 0), anchor: asks ? nil : node.string("anchor"), kind: kind, remote: !(node.bool("offline") ?? false), ask: asks ? node.string("ask") : nil)
     }
 
     private var fit: Bool {

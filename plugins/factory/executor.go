@@ -58,6 +58,7 @@ type Executor interface {
 	RuntimesNow(ws, repo string) ([]RuntimeInfo, bool)
 	Land(ctx context.Context, run, into string) error
 	Stop(ctx context.Context, run string) error
+	Tell(ctx context.Context, run string)
 	Events() <-chan ExecEvent
 	RunOf(session string) (string, bool)
 	SetNeeds(ctx context.Context, ws string, needs []Need) error

@@ -101,7 +101,7 @@ private struct GridBlock: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 GridRoleTitle(item: role)
                 Spacer(minLength: 0)
-                GridChange(item: role, press: press)
+                if role.grid?.acts != false { GridChange(item: role, press: press) }
             }
             ForEach(people) { line in
                 if let person = line[1] {
@@ -134,7 +134,7 @@ private struct GridBlock: View {
                 VStack(alignment: .leading, spacing: 0) {
                     GridRoleTitle(item: role)
                         .padding(.top, 8)
-                    GridChange(item: role, press: press)
+                    if role.grid?.acts != false { GridChange(item: role, press: press) }
                 }
                 .frame(width: room * 0.25, alignment: .leading)
                 VStack(alignment: .leading, spacing: 4) {
@@ -265,7 +265,7 @@ private struct GridPerson: View {
     let press: (String) -> Void
 
     var body: some View {
-        if item.grid?.still == true {
+        if item.grid?.acts == false {
             content
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(item.spoken)
@@ -276,7 +276,9 @@ private struct GridPerson: View {
 
     private var content: some View {
         HStack(alignment: .top, spacing: GridMetrics.gap) {
-            if let icon = item.icon {
+            if let avatar = item.avatar {
+                AvatarView(avatar: avatar)
+            } else if let icon = item.icon {
                 Image(systemName: icon)
                     .font(.title3)
                     .foregroundStyle(Color.captionInk)
@@ -303,9 +305,24 @@ private struct GridPerson: View {
 
     private var name: Text {
         let label = Text(item.grid?.label ?? item.label).foregroundStyle(Color.tone(item.tone) ?? .primary)
-        guard item.grid?.still != true else { return label }
+        guard item.grid?.acts != false else { return label }
         let chevron = Text(Image(systemName: "chevron.right")).font(.footnote.weight(.semibold)).foregroundStyle(Color.faint)
         return Text("\(label)\u{00A0} \(chevron)")
+    }
+}
+
+struct AvatarView: View {
+    let avatar: SDUIAvatar
+
+    private var colour: Color { MacColour(token: avatar.colour).color }
+
+    var body: some View {
+        Text(avatar.text)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(colour)
+            .frame(width: GridMetrics.icon, height: GridMetrics.icon)
+            .background(Circle().fill(colour.opacity(0.22)))
+            .accessibilityHidden(true)
     }
 }
 

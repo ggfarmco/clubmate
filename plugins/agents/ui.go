@@ -119,6 +119,7 @@ type workspaceUI struct {
 	previous    string
 	pageJump    settingsJump
 	prevSet     bool
+	shownCard   shownCard
 	askLeftMu   sync.Mutex
 	askLeft     map[string]string
 	askLeftSet  bool

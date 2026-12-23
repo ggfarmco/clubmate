@@ -61,9 +61,12 @@ func (a *app) pickedNeedCard(ws string) string {
 
 func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target string) sdui.Node {
 	for _, n := range needs {
-		c, ok := a.store.card(ws, n.ID)
-		if !ok || a.cardTarget(ws, c.ID) != target {
+		if a.cardTarget(ws, n.ID) != target {
 			continue
+		}
+		c, ok := a.store.card(ws, n.ID)
+		if !ok {
+			return needPreviewNode([]sdui.Node{sdui.StrongText(n.Title), sdui.MutedText(n.Label), sdui.Text(n.Text + ".")}, target, labelCheck, iconJoin)
 		}
 		b, _ := a.store.board(ws, c.Board)
 		state, _ := a.stateLine(b, c)
@@ -83,13 +86,17 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 		}
 		body = append(body, a.summaryNodes(ws, b, c, c.Step)...)
 		if docs := a.stepDocs(ctx, ws, c, c.Step); len(docs) > 0 {
-			body = append(body, docsNode(pageNeeds, docs))
+			body = append(body, a.boardDocs(ws, pageNeeds, c.Board, docs))
 		}
 		word, icon := needAction(c)
-		open := sdui.WithVariant(sdui.WithAction(sdui.Button(needsOpenPrefix+target, word, icon), actionOpenNeed), sdui.VariantPrimary)
-		return sdui.WithInset(sdui.WithGap(sdui.VStack(append(body, sdui.HStack(open))...), 10), sdui.InsetPage)
+		return needPreviewNode(body, target, word, icon)
 	}
 	return sdui.Empty("Nothing waits for you")
+}
+
+func needPreviewNode(body []sdui.Node, target, word, icon string) sdui.Node {
+	open := sdui.WithVariant(sdui.WithAction(sdui.Button(needsOpenPrefix+target, word, icon), actionOpenNeed), sdui.VariantPrimary)
+	return sdui.WithInset(sdui.WithGap(sdui.VStack(append(body, sdui.HStack(open))...), 10), sdui.InsetPage)
 }
 
 func (a *app) needsPick(ws string, ev pluginsdk.UIEvent) error {
@@ -107,7 +114,12 @@ func (a *app) needsOpen(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (an
 		return nil, nil
 	}
 	a.setForm(ev.WorkspaceID, pageNeeds, pageForm{})
-	return a.show(ctx, ev.WorkspaceID, target, mac)
+	out, err := a.show(ctx, ev.WorkspaceID, target, mac)
+	_, ref := pageOf(target)
+	if _, q := pageQuery(ref); err != nil || !mac || q.Get(queryJoin) == "" {
+		return out, err
+	}
+	return nil, a.focusNode(ctx, ev.WorkspaceID, target, "form/code")
 }
 
 func (a *app) needsTab(ctx context.Context, ws string) error {

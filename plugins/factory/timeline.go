@@ -43,7 +43,8 @@ type timeline struct {
 	h       storage
 	now     func() time.Time
 	boardOf func(ws, card string) (string, bool)
-	changed func(ws, card string)
+	guard   func(ctx context.Context, ws, board string) error
+	watch   []func(ws, card string)
 	cards   sync.Map
 	boards  sync.Map
 }
@@ -82,6 +83,11 @@ func (t *timeline) append(ctx context.Context, ws, card string, e Entry) (Entry,
 	if err := checkEntry(e); err != nil {
 		return Entry{}, err
 	}
+	if t.guard != nil {
+		if err := t.guard(ctx, ws, board); err != nil {
+			return Entry{}, err
+		}
+	}
 	line := t.line(ws, card)
 	line.mu.Lock()
 	defer line.mu.Unlock()
@@ -99,8 +105,8 @@ func (t *timeline) append(ctx context.Context, ws, card string, e Entry) (Entry,
 		return Entry{}, err
 	}
 	line.entries = append(line.entries, e)
-	if t.changed != nil {
-		t.changed(ws, card)
+	for _, fn := range t.watch {
+		fn(ws, card)
 	}
 	if err := t.index(ctx, ws, board, JournalRef{Card: card, Entry: e.ID}); err != nil {
 		return e, fmt.Errorf("journal index: %w", err)

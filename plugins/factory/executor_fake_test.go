@@ -10,6 +10,7 @@ type fakeExecutor struct {
 	Starts   []StepStart
 	Delivers []Delivery
 	Reopens  []string
+	OnReopen func()
 	OpenErr  error
 	Answers  []fakeAnswer
 	Lands    []string
@@ -25,6 +26,7 @@ type fakeExecutor struct {
 	Links    map[string]Link
 	Diffs    map[string]DiffStat
 	Callers  map[string]string
+	Tells    []string
 
 	Tips         map[string]string
 	Files        map[string][]string
@@ -55,6 +57,18 @@ func newFakeExecutor() *fakeExecutor {
 
 func (f *fakeExecutor) Push(ev ExecEvent) {
 	f.events <- ev
+}
+
+func (f *fakeExecutor) Tell(_ context.Context, run string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Tells = append(f.Tells, run)
+}
+
+func (f *fakeExecutor) told() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.Tells...)
 }
 
 func (f *fakeExecutor) Opened() []string {
@@ -112,6 +126,9 @@ func (f *fakeExecutor) Reopen(_ context.Context, run string) error {
 		return f.OpenErr
 	}
 	f.Reopens = append(f.Reopens, run)
+	if f.OnReopen != nil {
+		f.OnReopen()
+	}
 	return nil
 }
 

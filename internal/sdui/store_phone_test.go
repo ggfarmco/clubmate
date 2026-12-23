@@ -260,12 +260,14 @@ func TestOldClientKeepsTheTimeAndTextOfARow(t *testing.T) {
 	}
 	grid := []sdui.Item{
 		{ID: "columns", Label: "Board roles", Section: true, Cells: []sdui.ItemCell{{Text: "Assigned to"}, {Text: "Current cards"}}, Grid: &sdui.ItemGrid{Label: "Board role"}},
+		{ID: "person:1", Label: "Anna", Detail: "Watches", Icon: "person.crop.circle", Avatar: &sdui.Avatar{Text: "A", Colour: "magenta"}, Grid: &sdui.ItemGrid{Label: "Anna", Detail: "Watches", Apart: true}},
 		{ID: "fill:dev", Label: "Developer", Detail: "Change assignment", Icon: "pencil", Grid: &sdui.ItemGrid{Label: "Developer", Detail: "Plan · Code", Change: "Change"}},
 		{ID: "rolerow:dev:1", Label: "Dev-1", Detail: "Assigned to Developer · Agent", Caption: "Working on #3 · Agent secrets", Icon: "person.crop.circle", Grid: &sdui.ItemGrid{Column: 1, Label: "Dev-1", Detail: "Agent", Now: []sdui.GridNow{{Text: "Working on #3", Detail: "Agent secrets", Icon: "play.circle", Tone: "accent"}}}},
 		{ID: "rolerow:dev:2", Label: "Dev-2", Detail: "Available for Developer · Agent", Icon: "person.crop.circle", Grid: &sdui.ItemGrid{Column: 1, Label: "Dev-2", Detail: "Agent", Lead: "Available instead"}},
 		{ID: "assign:dev:2", Label: "Assign Dev-2", Icon: "person.badge.plus", Grid: &sdui.ItemGrid{Column: 2, Label: "Assign agent"}},
 		{ID: "gate:dev", Label: "Developer gate", Detail: "You approve each card", Disabled: true, Grid: &sdui.ItemGrid{Label: "You approve each card", Still: true}},
 		{ID: "fill:qa", Label: "QA", Detail: "Change assignment", Icon: "pencil", Grid: &sdui.ItemGrid{Label: "QA", Change: "Assign"}},
+		{ID: "fill:sec", Label: "Security", Icon: "person.2", Grid: &sdui.ItemGrid{Label: "Security", Change: "Read only", Plain: true}},
 	}
 	slot, raw := slotTree(t, sdui.VStack(sdui.List("journal", items, ""), sdui.Route("route", routeSteps), sdui.List("team", team, ""), sdui.List("grid", grid, "")))
 

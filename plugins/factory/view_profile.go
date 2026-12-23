@@ -53,7 +53,7 @@ var (
 
 func (a *app) runtimeNote(ws, runtime string) string {
 	infos := a.cachedRuntimes(ws)
-	if len(infos) == 0 {
+	if len(infos) == 0 || a.watches() {
 		return ""
 	}
 	if why, ok := usable(infos, runtime); !ok {
@@ -107,7 +107,7 @@ func (a *app) profileView(ws, id, ref string, mac bool) sdui.Node {
 func (a *app) cardsOf(ws string, ag Agent) []Card {
 	who := Address(addrAgent + ":" + ag.ID)
 	var out []Card
-	for _, c := range a.store.cards(ws, "") {
+	for _, c := range a.cardsInList(ws) {
 		if cl, ok := a.store.claim(ws, c.ID); ok && cl.Agent == who {
 			out = append(out, c)
 		}

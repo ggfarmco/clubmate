@@ -181,6 +181,10 @@ func TestAutoHandoffWaitsForAHeldCallAndForTheLandingQueue(t *testing.T) {
 	assert.True(t, a.handoffBlocked(rec, 0, false))
 
 	rec.Calls = nil
+	rec.Elsewhere = true
+	assert.True(t, a.handoffBlocked(rec, 0, false), "another Mac runs the board of its card")
+
+	rec.Elsewhere = false
 	a.queues.byID = map[string]*landQueue{"q": {Entries: []queueEntry{{Session: rec.ID, State: queueReady}}}}
 	assert.True(t, a.handoffBlocked(rec, 0, false))
 }

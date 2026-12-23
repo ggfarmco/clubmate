@@ -49,7 +49,7 @@ func TestHoldOf(t *testing.T) {
 		{"an empty list", nil, Card{Risk: &CardRisk{Rules: now, Marks: mark, Err: "gone"}}, hold{}},
 		{"a mark wins over an error", secretsRule, Card{Risk: &CardRisk{Rules: now, Marks: mark, Err: "gone"}}, hold{Kind: holdLabel, Marks: mark}},
 		{"a condition is a label", secretsRule, Card{Conditions: []string{"Secrets"}}, hold{Kind: holdLabel, Marks: []RiskMark{{Label: "secrets"}}}},
-		{"an error", secretsRule, Card{Risk: &CardRisk{Rules: now, Err: "gone"}}, hold{Kind: holdUnread}},
+		{"an error", secretsRule, Card{Risk: &CardRisk{Rules: now, Err: "gone"}}, hold{Kind: holdUnread, Err: "gone"}},
 		{"no scan", secretsRule, Card{}, hold{Kind: holdReading}},
 		{"a scan of another list", secretsRule, Card{Risk: &CardRisk{Rules: "old", Marks: mark}}, hold{Kind: holdReading}},
 		{"a clean scan", secretsRule, Card{Risk: &CardRisk{Rules: now}}, hold{}},

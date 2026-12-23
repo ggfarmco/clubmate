@@ -133,7 +133,7 @@ func TestARequestGivenToAModelStopsYourWait(t *testing.T) {
 			clk.advance(5 * time.Minute)
 
 			e.reopen(clk)
-			e.a.toUser(testWS, c.ID, r.ID, markNoAnswer+"it stopped")
+			e.a.toUser(t.Context(), testWS, c.ID, r.ID, markNoAnswer+"it stopped")
 			clk.advance(10 * time.Minute)
 
 			sums := e.timesOf(c.ID, clk.now()).sums()

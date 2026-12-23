@@ -1,0 +1,391 @@
+package boardwire
+
+import (
+	"fmt"
+	"time"
+)
+
+const (
+	KindBoard   = "board"
+	KindCard    = "card"
+	KindEntry   = "entry"
+	KindRequest = "req"
+	KindAgent   = "agent"
+	KindDocs    = "docs"
+	KindPerson  = "person"
+)
+
+type Body interface {
+	envelope() (Envelope, error)
+	addresses() []string
+}
+
+type Board struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Columns   []Column `json:"columns,omitempty"`
+	Steps     []Step   `json:"steps,omitempty"`
+	Moves     []Move   `json:"moves,omitempty"`
+	Roles     []Role   `json:"roles,omitempty"`
+	Live      bool     `json:"live,omitempty"`
+	Version   int      `json:"version"`
+	Owner     string   `json:"owner,omitempty"`
+	Mac       string   `json:"mac,omitempty"`
+	MinReader int      `json:"minReader,omitempty"`
+	OnlyOwner []string `json:"onlyOwner,omitempty"`
+}
+
+type Column struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Kind  string `json:"kind"`
+}
+
+type Step struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Role        string `json:"role"`
+	Column      string `json:"column"`
+	Kind        string `json:"kind,omitempty"`
+	Code        bool   `json:"code,omitempty"`
+	Gate        *Gate  `json:"gate,omitempty"`
+	SameAgentAs string `json:"sameAgentAs,omitempty"`
+}
+
+type Gate struct {
+	Decider  string    `json:"decider"`
+	When     []string  `json:"when,omitempty"`
+	Fallback *Fallback `json:"fallback,omitempty"`
+	Final    bool      `json:"final,omitempty"`
+}
+
+type Fallback struct {
+	After string `json:"after"`
+	To    string `json:"to"`
+}
+
+type Move struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Back bool   `json:"back,omitempty"`
+	Cap  int    `json:"cap,omitempty"`
+}
+
+type Role struct {
+	ID     string    `json:"id"`
+	Title  string    `json:"title"`
+	Filler string    `json:"filler,omitempty"`
+	Agents *[]string `json:"agents,omitempty"`
+}
+
+type Card struct {
+	ID           string         `json:"id"`
+	Board        string         `json:"board"`
+	Number       int            `json:"number"`
+	Title        string         `json:"title"`
+	Text         string         `json:"text,omitempty"`
+	AcceptWhen   string         `json:"acceptWhen,omitempty"`
+	Conditions   []string       `json:"conditions,omitempty"`
+	Step         string         `json:"step"`
+	State        string         `json:"state"`
+	Column       string         `json:"column,omitempty"`
+	Draft        bool           `json:"draft,omitempty"`
+	Priority     int            `json:"priority,omitempty"`
+	Requester    string         `json:"requester"`
+	BroughtBy    string         `json:"broughtBy"`
+	Loops        map[string]int `json:"loops,omitempty"`
+	Since        time.Time      `json:"since"`
+	Updated      time.Time      `json:"updated"`
+	Opened       time.Time      `json:"opened,omitzero"`
+	BoardVersion int            `json:"boardVersion,omitempty"`
+	Ask          string         `json:"ask,omitempty"`
+	Why          string         `json:"why,omitempty"`
+	Waits        string         `json:"waits,omitempty"`
+	Agent        string         `json:"agent,omitempty"`
+	LimitBack    *time.Time     `json:"limitBack,omitempty"`
+	Marks        Marks          `json:"marks,omitzero"`
+	Ended        *Ended         `json:"ended,omitempty"`
+	Landed       *Landed        `json:"landed,omitempty"`
+	Hold         *Hold          `json:"hold,omitempty"`
+	Attachments  []Attachment   `json:"attachments,omitempty"`
+	Log          []Spell        `json:"log,omitempty"`
+}
+
+type Marks struct {
+	DecidedForOwner bool  `json:"decidedForOwner,omitempty"`
+	SkippedByHand   *Skip `json:"skippedByHand,omitempty"`
+}
+
+type Skip struct {
+	By   string    `json:"by"`
+	At   time.Time `json:"at"`
+	Gate string    `json:"gate"`
+}
+
+type Ended struct {
+	Why     string    `json:"why"`
+	Reason  string    `json:"reason,omitempty"`
+	By      string    `json:"by"`
+	At      time.Time `json:"at"`
+	Stopped bool      `json:"stopped,omitempty"`
+}
+
+type Landed struct {
+	Go       bool      `json:"go,omitempty"`
+	Waits    string    `json:"waits,omitempty"`
+	Gateless bool      `json:"gateless,omitempty"`
+	Commit   string    `json:"commit,omitempty"`
+	At       time.Time `json:"at,omitzero"`
+	Reverted bool      `json:"reverted,omitempty"`
+	ByOwner  bool      `json:"byOwner,omitempty"`
+}
+
+type Hold struct {
+	Kind  string     `json:"kind"`
+	Marks []HoldMark `json:"marks,omitempty"`
+	Err   string     `json:"err,omitempty"`
+}
+
+type HoldMark struct {
+	Label string `json:"label"`
+	Path  string `json:"path,omitempty"`
+}
+
+type Attachment struct {
+	Kind   string `json:"kind"`
+	Title  string `json:"title"`
+	SHA256 string `json:"sha256,omitempty"`
+	Size   int64  `json:"size,omitempty"`
+	Ext    string `json:"ext,omitempty"`
+}
+
+type Spell struct {
+	At    time.Time `json:"at"`
+	Step  string    `json:"step"`
+	State string    `json:"state"`
+}
+
+type Entry struct {
+	ID         string    `json:"id"`
+	Board      string    `json:"board"`
+	Card       string    `json:"card"`
+	Position   int       `json:"position"`
+	At         time.Time `json:"at"`
+	By         string    `json:"by"`
+	Kind       string    `json:"kind"`
+	From       string    `json:"from,omitempty"`
+	To         string    `json:"to,omitempty"`
+	Step       string    `json:"step,omitempty"`
+	Why        string    `json:"why,omitempty"`
+	Text       string    `json:"text,omitempty"`
+	Back       bool      `json:"back,omitempty"`
+	ByFallback bool      `json:"byFallback,omitempty"`
+}
+
+type Request struct {
+	ID            string        `json:"id"`
+	Board         string        `json:"board"`
+	Card          string        `json:"card"`
+	Step          string        `json:"step"`
+	Kind          string        `json:"kind"`
+	From          string        `json:"from,omitempty"`
+	To            string        `json:"to"`
+	Decider       string        `json:"decider,omitempty"`
+	Created       time.Time     `json:"created"`
+	Deadline      *time.Time    `json:"deadline,omitempty"`
+	Fallback      *Fallback     `json:"fallback,omitempty"`
+	Paused        bool          `json:"paused,omitempty"`
+	PausedLeft    time.Duration `json:"pausedLeft,omitempty"`
+	WaitsForLimit bool          `json:"waitsForLimit,omitempty"`
+	LimitBack     *time.Time    `json:"limitBack,omitempty"`
+	GivenBack     bool          `json:"givenBack,omitempty"`
+	Ask           string        `json:"ask,omitempty"`
+	Question      *Question     `json:"question,omitempty"`
+	Verdict       *Verdict      `json:"verdict,omitempty"`
+	NoFallback    string        `json:"noFallback,omitempty"`
+	Past          *Past         `json:"past,omitempty"`
+}
+
+type Past struct {
+	By   string    `json:"by"`
+	At   time.Time `json:"at"`
+	Kind string    `json:"kind,omitempty"`
+}
+
+type Verdict struct {
+	Kind       string    `json:"kind"`
+	To         string    `json:"to,omitempty"`
+	Notes      string    `json:"notes,omitempty"`
+	By         string    `json:"by"`
+	At         time.Time `json:"at"`
+	ByFallback bool      `json:"byFallback,omitempty"`
+}
+
+type Question struct {
+	Text      string          `json:"text"`
+	Fields    []QuestionField `json:"fields,omitempty"`
+	Elsewhere bool            `json:"elsewhere,omitempty"`
+	Labels    *QuestionLabels `json:"labels,omitempty"`
+}
+
+type QuestionField struct {
+	Key     string           `json:"key"`
+	Kind    string           `json:"kind"`
+	Title   string           `json:"title,omitempty"`
+	Text    string           `json:"text,omitempty"`
+	Options []QuestionOption `json:"options,omitempty"`
+	Other   string           `json:"other,omitempty"`
+}
+
+type QuestionOption struct {
+	Value       string `json:"value"`
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+}
+
+type QuestionLabels struct {
+	Other  string `json:"other,omitempty"`
+	Answer string `json:"answer,omitempty"`
+	Send   string `json:"send,omitempty"`
+}
+
+type Agent struct {
+	ID    string   `json:"id"`
+	Board string   `json:"board"`
+	Name  string   `json:"name"`
+	Roles []string `json:"roles,omitempty"`
+	Busy  bool     `json:"busy,omitempty"`
+}
+
+type StepDocs struct {
+	Board string `json:"board"`
+	Card  string `json:"card"`
+	Step  string `json:"step"`
+	Docs  []Doc  `json:"docs"`
+}
+
+type Doc struct {
+	Title  string     `json:"title"`
+	Kind   string     `json:"kind"`
+	SHA256 string     `json:"sha256,omitempty"`
+	Ext    string     `json:"ext,omitempty"`
+	Place  string     `json:"place,omitempty"`
+	Size   int64      `json:"size,omitempty"`
+	Images []DocImage `json:"images,omitempty"`
+	Not    string     `json:"not,omitempty"`
+}
+
+type DocImage struct {
+	Place  string `json:"place"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+type Person struct {
+	ID      string `json:"id"`
+	Board   string `json:"board"`
+	Name    string `json:"name"`
+	Colour  string `json:"colour,omitempty"`
+	Level   string `json:"level"`
+	Removed bool   `json:"removed,omitempty"`
+}
+
+func (b Board) envelope() (Envelope, error) {
+	return Envelope{Key: KindBoard, Kind: KindBoard, Board: b.ID}, nil
+}
+
+func (c Card) envelope() (Envelope, error) {
+	e := Envelope{Key: KindCard + "/" + c.ID, Kind: KindCard, Board: c.Board, Card: c.ID}
+	for _, a := range c.Attachments {
+		e.name(a.SHA256)
+	}
+	return e, nil
+}
+
+func (e Entry) envelope() (Envelope, error) {
+	return Envelope{Key: EntryKey(e.Card, e.Position), Kind: KindEntry, Board: e.Board, Card: e.Card}, nil
+}
+
+func (r Request) envelope() (Envelope, error) {
+	return Envelope{Key: KindRequest + "/" + r.ID, Kind: KindRequest, Board: r.Board, Card: r.Card, To: r.To, Open: r.Verdict == nil}, nil
+}
+
+func (a Agent) envelope() (Envelope, error) {
+	return Envelope{Key: KindAgent + "/" + a.ID, Kind: KindAgent, Board: a.Board}, nil
+}
+
+func (d StepDocs) envelope() (Envelope, error) {
+	e := Envelope{Key: KindDocs + "/" + d.Card + "/" + d.Step, Kind: KindDocs, Board: d.Board, Card: d.Card}
+	for _, doc := range d.Docs {
+		if doc.SHA256 == "" {
+			continue
+		}
+		if err := checkPlace(doc.Place); err != nil {
+			return Envelope{}, err
+		}
+		e.name(doc.SHA256)
+		for _, img := range doc.Images {
+			if err := checkPlace(img.Place); err != nil {
+				return Envelope{}, err
+			}
+			e.name(img.SHA256)
+		}
+	}
+	return e, nil
+}
+
+func (p Person) envelope() (Envelope, error) {
+	return Envelope{Key: KindPerson + "/" + p.ID, Kind: KindPerson, Board: p.Board}, nil
+}
+
+func (b Board) addresses() []string {
+	out := make([]string, 0, len(b.Roles)+len(b.Steps))
+	for _, r := range b.Roles {
+		out = append(out, r.Filler)
+	}
+	for _, s := range b.Steps {
+		if s.Gate == nil {
+			continue
+		}
+		out = append(out, s.Gate.Decider)
+		if s.Gate.Fallback != nil {
+			out = append(out, s.Gate.Fallback.To)
+		}
+	}
+	return out
+}
+
+func (c Card) addresses() []string {
+	out := []string{c.Requester, c.BroughtBy, c.Agent}
+	if c.Marks.SkippedByHand != nil {
+		out = append(out, c.Marks.SkippedByHand.By)
+	}
+	if c.Ended != nil {
+		out = append(out, c.Ended.By)
+	}
+	return out
+}
+
+func (e Entry) addresses() []string { return []string{e.By} }
+
+func (r Request) addresses() []string {
+	out := []string{r.From, r.To, r.Decider}
+	if r.Fallback != nil {
+		out = append(out, r.Fallback.To)
+	}
+	if r.Verdict != nil {
+		out = append(out, r.Verdict.By)
+	}
+	if r.Past != nil {
+		out = append(out, r.Past.By)
+	}
+	return out
+}
+
+func (Agent) addresses() []string    { return nil }
+func (StepDocs) addresses() []string { return nil }
+func (Person) addresses() []string   { return nil }
+
+func EntryKey(card string, position int) string {
+	return fmt.Sprintf("%s/%s/%06d", KindEntry, card, position)
+}

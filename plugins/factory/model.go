@@ -38,7 +38,7 @@ func ParseAddress(s string) (kind, ref string, err error) {
 			return "", "", fmt.Errorf("invalid address %q: want model:<runtime>/<model>", s)
 		}
 		return kind, ref, nil
-	case addrUser, addrAgent, addrSession, addrCron, addrTrigger:
+	case addrUser, addrAgent, addrSession, addrCron, addrTrigger, addrPerson:
 		return kind, ref, nil
 	}
 	return "", "", fmt.Errorf("address %q: %w", s, ErrRemoteAddress)
@@ -204,6 +204,8 @@ type Card struct {
 	Landing      *Landing       `json:"landing,omitempty"`
 	LandRuns     []string       `json:"landRuns,omitempty"`
 	Risk         *CardRisk      `json:"risk,omitempty"`
+
+	held *hold
 }
 
 type Ended struct {

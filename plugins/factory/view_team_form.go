@@ -158,7 +158,7 @@ func (a *app) agentChoice(ws string, d roleDraft, ag Agent) sdui.Item {
 	}
 	item := choiceRow(string(ag.address()), ag.Name, strings.Join(parts, keySeparator), slices.Contains(d.draft, ag.address()), true)
 	for _, c := range a.cardsOf(ws, ag) {
-		now := sdui.GridNow{Text: cardNow(c, false).Text}
+		now := sdui.GridNow{Text: a.cardNow(c, false).Text}
 		item.Grid.Now, item.Caption = []sdui.GridNow{now}, now.Text
 		if c.State == stateWorking {
 			break

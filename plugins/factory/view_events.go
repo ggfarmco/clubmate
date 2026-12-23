@@ -48,7 +48,7 @@ func (a *app) entryWho(ws string, e Entry) string {
 		return "from " + e.From
 	}
 	who := a.whoName(ws, e.By)
-	if who == "you" {
+	if who == plainYou {
 		return "You"
 	}
 	return cmp.Or(who, "An agent")
@@ -78,7 +78,7 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 		row.Label, row.Strong = who+" · "+verdictWord(e.Text), true
 		text := "at " + stepName(b, e.Step)
 		if e.ByFallback {
-			row.Badge = "decided for you"
+			row.Badge = a.voice("decided for you", "decided for %s")
 			if e.Ran != "" {
 				row.Label = shortWho(e.By, who) + " not available · " + titleCase(e.Ran) + " decided"
 				text = verdictWord(e.Text) + " " + text
@@ -89,14 +89,14 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 		}
 		row.Detail = why(text)
 	case entryMark:
-		row.Label, row.Detail, row.Strong = strings.TrimPrefix(stepName(b, e.Step)+" · "+e.Text, " · "), e.Why, landingMark(e.Text)
+		row.Label, row.Detail, row.Strong = strings.TrimPrefix(stepName(b, e.Step)+" · "+a.markWords(e.Text), " · "), e.Why, landingMark(e.Text)
 	case entryRetro:
 		row.Label, row.Detail = who+" · retro", why(e.Text)
 		if e.Run != "" {
 			row.Badge = transcriptBadge
 		}
 	case entryQuestion:
-		row.Label, row.Detail, row.Strong, row.Tone = who+" · asks you", e.Text, true, "warning"
+		row.Label, row.Detail, row.Strong, row.Tone = who+a.voice(" · asks you", " · asks %s"), e.Text, true, a.alert(toneWarning)
 	default:
 		row.Label, row.Excerpt = who+postedSuffix, clip(excerptLines(plain(e.Text)), clippedPostChars)
 	}

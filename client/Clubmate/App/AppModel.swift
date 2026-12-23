@@ -10,6 +10,8 @@ import ClubmateKit
 @MainActor
 @Observable
 final class AppModel {
+    private static let linkTimeout: Duration = .seconds(30)
+
     let supervisor: ConnectionSupervisor
     let updates: Updates
     let settings = AppSettings(defaults: TestMode.defaults)
@@ -157,6 +159,7 @@ final class AppModel {
         voiceHotkeys.install()
         Task { try? await AgentBrowser.removeSharedStore(base: BrowserWindowHost.dataStoreID(flavor: ClubmatePaths.resolve().flavor)) }
         AppDelegate.willQuit = { [weak self] in self?.terminating() }
+        AppDelegate.openLink = { [weak self] in self?.openLink($0) }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.terminating() }
         }
@@ -255,6 +258,20 @@ final class AppModel {
 
     func revealSession(_ session: String, in workspace: String) {
         focus.reveal(workspace, session: session, owner: nil)
+    }
+
+    private func openLink(_ link: CommandInvocation) {
+        Task {
+            guard let workspace = await Observed.first(within: Self.linkTimeout, { [weak self] in self?.workspace(for: link) }) else { return }
+            guard await focus.open(workspace) else { return }
+            sessions.existing(workspace)?.store?.markUser()
+            if case .failure(let error) = await runCommand(link, in: workspace) { sessions.existing(workspace)?.banner.show(error.message) }
+        }
+    }
+
+    private func workspace(for link: CommandInvocation) -> String? {
+        guard supervisor.client != nil, phase == .ready, commands.contains(where: { $0.id == link.id }) else { return nil }
+        return windows.activeWorkspace ?? Workspace.home(in: workspaceStore?.workspaces ?? [])?.id
     }
 
     func openPage(_ target: PageTarget) {

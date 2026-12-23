@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"clubmate/pkg/files"
@@ -18,6 +19,7 @@ const (
 	SecurityBin = "/usr/bin/security"
 
 	commandTimeout = 30 * time.Second
+	waitDelay      = 2 * time.Second
 	exitMissing    = 44
 )
 
@@ -94,6 +96,9 @@ func (k Item) run(ctx context.Context, verb string, args ...string) ([]byte, err
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, k.Bin, "-i")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = waitDelay
 	cmd.Stdin = strings.NewReader(strings.Join(line, " ") + "\n")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

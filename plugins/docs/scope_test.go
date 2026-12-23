@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"clubmate/pkg/contract"
+	"clubmate/pkg/docext"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiroot"
 )
@@ -24,7 +25,7 @@ func TestScope(t *testing.T) {
 	write(t, filepath.Join(uploads, "agt_a", "x", "c.md"), "# C")
 	write(t, filepath.Join(uploads, "agt_b", "x", "d.md"), "# D")
 	write(t, filepath.Join(repo, ".env"), "SECRET=1")
-	write(t, filepath.Join(repo, "big.md"), string(make([]byte, maxDoc+1)))
+	write(t, filepath.Join(repo, "big.md"), string(make([]byte, docext.MaxBytes+1)))
 	require.NoError(t, syscall.Mkfifo(filepath.Join(repo, "pipe.md"), 0o600))
 	allow := testScope(t, repo, filepath.Join(uploads, "agt_a"))
 

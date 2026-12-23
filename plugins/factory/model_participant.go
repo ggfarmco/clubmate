@@ -41,6 +41,9 @@ type participant struct {
 
 func (a *app) startDecider(ctx context.Context, ws string, r Request) error {
 	r, err := a.assignRun(ctx, ws, r)
+	if errors.Is(err, errNoChange) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -65,7 +68,7 @@ func (a *app) startDecider(ctx context.Context, ws string, r Request) error {
 	cancel()
 	if err != nil {
 		if errors.Is(err, errNoRuntime) {
-			a.toUser(ws, r.Card, r.ID, markNoFallback+err.Error())
+			a.toUser(ctx, ws, r.Card, r.ID, markNoFallback+err.Error())
 			return nil
 		}
 		return err
@@ -93,6 +96,9 @@ func (a *app) startDecider(ctx context.Context, ws string, r Request) error {
 	}
 	if r.Kind == requestGate {
 		in.Stat, in.Patch = a.readDiff(ctx, c.ID)
+	}
+	if err := a.still(ctx, ws, b.ID); err != nil {
+		return err
 	}
 	_, err = a.exec.StartStep(ctx, StepStart{
 		Workspace: ws,
@@ -142,16 +148,22 @@ func (a *app) startPending(ctx context.Context, ws string) {
 		if !a.needsDecider(ws, r) {
 			continue
 		}
+		if _, ok := a.cardAction(ctx, ws, r.Card); !ok {
+			continue
+		}
 		a.launchAsync(ws, deciderKey(r.ID), func(ctx context.Context) error {
 			return a.startDecider(ctx, ws, r)
 		}, func(err error, _ int) {
 			if a.deciderStartFailed(ws, r) >= maxStartFails {
-				a.toUser(ws, r.Card, r.ID, markNoAnswer+err.Error())
+				a.toUser(a.pl.bg, ws, r.Card, r.ID, markNoAnswer+err.Error())
 			}
 		})
 	}
 	for _, rt := range a.store.retroList(ws) {
 		if rt.Started || rt.Done {
+			continue
+		}
+		if _, ok := a.cardAction(ctx, ws, rt.Card); !ok {
 			continue
 		}
 		a.launchAsync(ws, "retro/"+rt.Run, func(ctx context.Context) error {
@@ -221,7 +233,7 @@ func (a *app) assignRun(ctx context.Context, ws string, r Request) (Request, err
 	var out Request
 	_, _, err := a.store.mutateGate(ctx, ws, r.Card, func(_ *Card, put func(Request) Request) error {
 		cur, ok := a.store.request(ws, r.ID)
-		if !ok || cur.Verdict != nil || isUserAddress(cur.To) {
+		if !ok || cur.Verdict != nil || cur.Started || isUserAddress(cur.To) {
 			return errNoChange
 		}
 		if deciderRunOf(cur) == "" {
@@ -251,7 +263,7 @@ func (a *app) markStarted(ctx context.Context, ws string, r Request) error {
 }
 
 func (a *app) deciderStartFailed(ws string, r Request) int {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.pl.bg), commandTimeout)
+	ctx, cancel := context.WithTimeout(withAction(context.WithoutCancel(a.pl.bg)), writeTimeout)
 	defer cancel()
 	var fails int
 	_, _, err := a.store.mutateGate(ctx, ws, r.Card, func(_ *Card, put func(Request) Request) error {
@@ -270,24 +282,24 @@ func (a *app) deciderStartFailed(ws string, r Request) int {
 	return fails
 }
 
-func (a *app) deciderEnded(ev ExecEvent) {
-	a.deciderStopped(ev, whyDeciderEnded)
+func (a *app) deciderEnded(ctx context.Context, ev ExecEvent) {
+	a.deciderStopped(ctx, ev, whyDeciderEnded)
 }
 
-func (a *app) deciderFailed(ev ExecEvent) {
-	a.deciderStopped(ev, whyFailed+ev.Text)
+func (a *app) deciderFailed(ctx context.Context, ev ExecEvent) {
+	a.deciderStopped(ctx, ev, whyFailed+ev.Text)
 }
 
-func (a *app) deciderStopped(ev ExecEvent, why string) {
+func (a *app) deciderStopped(ctx context.Context, ev ExecEvent, why string) {
 	for _, r := range a.store.requestsOf(ev.Workspace, ev.Card) {
 		if r.Verdict == nil && deciderRunOf(r) == ev.Run && !isUserAddress(r.To) {
-			a.toUser(ev.Workspace, ev.Card, r.ID, markNoAnswer+why)
+			a.toUser(ctx, ev.Workspace, ev.Card, r.ID, markNoAnswer+why)
 		}
 	}
 }
 
-func (a *app) toUser(ws, card, request, why string) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.pl.bg), commandTimeout)
+func (a *app) toUser(ctx context.Context, ws, card, request, why string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
 	var by Address
 	var back Request
@@ -324,6 +336,9 @@ func (a *app) toUser(ws, card, request, why string) {
 func (a *app) answerQuestion(ctx context.Context, ws string, first Request, pick func(Card) (Request, error), verdict func(Request) Verdict, notes string) (gateReply, error) {
 	r, err := pick(Card{})
 	if err != nil {
+		return gateReply{}, err
+	}
+	if err := a.stillCard(ctx, ws, first.Card); err != nil {
 		return gateReply{}, err
 	}
 	a.setAnswering(r.ID, true)

@@ -74,10 +74,12 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: com.clubmate.app.dev
           PRODUCT_NAME: Clubmate Dev
           CLUBMATE_FLAVOR: dev
+          CLUBMATE_URL_SCHEME: clubmate-dev
           CODE_SIGN_ENTITLEMENTS: Clubmate/Clubmate-dev.entitlements
         Release:
           PRODUCT_BUNDLE_IDENTIFIER: com.clubmate.app
           CLUBMATE_FLAVOR: release
+          CLUBMATE_URL_SCHEME: clubmate
     postBuildScripts:
       - name: Bundle Go binaries
         basedOnDependencyAnalysis: false

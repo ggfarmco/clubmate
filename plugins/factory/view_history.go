@@ -129,7 +129,7 @@ func (h cardHistory) tabled() []pathDraft {
 func (a *app) historyOf(ws string, b Board, f journalFilter) cardHistory {
 	var out cardHistory
 	var cut time.Time
-	if p := a.store.period(ws); p.back > 0 && f.Card == "" {
+	if p := a.store.period(ws); p.back > 0 && f.Card == "" && !a.watches() {
 		cut = a.now().Add(-p.back)
 	}
 	for _, c := range a.store.cards(ws, b.ID) {
@@ -407,7 +407,7 @@ func (a *app) agentLines(ws string, s periodSpend) *sdui.PathAgents {
 }
 
 func (a *app) historyTable(ws string, b Board, h cardHistory, sum periodSpend) *sdui.PathTable {
-	out := &sdui.PathTable{Columns: []string{"Card", "Time", labelWaited, groupLabels[groupPlanning], groupLabels[groupCode], groupLabels[groupChecks], groupLabels[groupRetro], "At API rates"}}
+	out := &sdui.PathTable{Columns: []string{"Card", "Time", a.waiter().waited(), groupLabels[groupPlanning], groupLabels[groupCode], groupLabels[groupChecks], groupLabels[groupRetro], "At API rates"}}
 	most := 0.0
 	for _, d := range h.cards() {
 		most = max(most, d.spend.USD)

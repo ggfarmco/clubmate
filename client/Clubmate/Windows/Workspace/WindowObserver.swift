@@ -18,6 +18,7 @@ struct WindowObserver: NSViewRepresentable {
         view.onAttach = onAttach
         view.onClose = onClose
         view.onMoved = onMoved
+        guard !view.closing else { return }
         if let window = view.window { onAttach(window) }
         if view.window?.isKeyWindow == true { onKey() }
     }
@@ -28,6 +29,7 @@ final class WindowObserverView: NSView {
     var onAttach: (@MainActor (NSWindow) -> Void)?
     var onClose: (@MainActor () -> Void)?
     var onMoved: (@MainActor (NSWindow) -> Void)?
+    private(set) var closing = false
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
@@ -43,6 +45,7 @@ final class WindowObserverView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window != nil { closing = false }
         if let window { onAttach?(window) }
         if window?.isKeyWindow == true { onKey?() }
         if let window, let onMoved {
@@ -55,6 +58,7 @@ final class WindowObserverView: NSView {
     }
 
     @objc private func windowWillClose(_ notification: Notification) {
+        closing = true
         onClose?()
     }
 }

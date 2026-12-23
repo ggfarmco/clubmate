@@ -196,6 +196,9 @@ func retroCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args re
 	if !ok {
 		return nil, errCardNotFound
 	}
+	if err := a.still(ctx, ws, c.Board); err != nil {
+		return nil, err
+	}
 	rec := a.newRetro(c, ag, false)
 	if _, err := a.store.addRetro(ctx, ws, rec, false); err != nil {
 		return nil, err
@@ -205,6 +208,9 @@ func retroCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args re
 }
 
 func (a *app) startTeamRetro(ctx context.Context, ws string, c Card) error {
+	if err := a.still(ctx, ws, c.Board); err != nil {
+		return err
+	}
 	added, err := a.store.addRetro(ctx, ws, a.newRetro(c, nil, true), true)
 	if err != nil {
 		return err
@@ -223,7 +229,7 @@ func (a *app) teamRetroLater(ws string, c Card) {
 	pl.wg.Add(1)
 	go func() {
 		defer pl.wg.Done()
-		ctx, cancel := context.WithTimeout(pl.bg, commandTimeout)
+		ctx, cancel := context.WithTimeout(pl.bg, writeTimeout)
 		defer cancel()
 		if err := a.startTeamRetro(ctx, ws, c); err != nil && pl.bg.Err() == nil {
 			fmt.Fprintf(os.Stderr, "factory: start the retro of card %s: %v\n", c.ID, err)
@@ -242,6 +248,9 @@ func (a *app) newRetro(c Card, ag *Agent, auto bool) Retro {
 }
 
 func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
+	if cur, ok := a.store.retro(ws, rec.Run); !ok || cur.Started || cur.Done {
+		return nil
+	}
 	c, ok := a.store.card(ws, rec.Card)
 	if !ok {
 		return errCardNotFound
@@ -281,6 +290,9 @@ func (a *app) startRetroRun(ctx context.Context, ws string, rec Retro) error {
 		return err
 	}
 	start.Prompt = retroPrompt(rec, c, owners, a.workedOn(ws, c), notes.Notes, a.tl.list(ws, c.ID, 0, retroEntries))
+	if err := a.still(ctx, ws, b.ID); err != nil {
+		return err
+	}
 	if _, err := a.exec.StartStep(ctx, start); err != nil {
 		return err
 	}
@@ -595,9 +607,12 @@ func (r applied) removedText() string {
 	return "removed: " + strings.Join(r.Removed, "; ")
 }
 
-func (a *app) postRetros(ws string) {
+func (a *app) postRetros(ctx context.Context, ws string) {
 	for _, batch := range a.unpostedRetros(ws) {
 		first := batch[0]
+		if _, ok := a.cardAction(ctx, ws, first.Card); !ok {
+			continue
+		}
 		a.launchAsync(ws, "retro-post/"+first.Run, func(ctx context.Context) error {
 			return a.postRetro(ctx, ws, first.Run)
 		}, func(error, int) {})

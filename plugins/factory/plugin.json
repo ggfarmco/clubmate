@@ -43,6 +43,11 @@
     ],
     "shortcuts": [
       {
+        "keys": "cmd+c",
+        "action": "Copy the code of this Mac for the owner of the board",
+        "when": "a shared board waits for its owner"
+      },
+      {
         "keys": "cmd+n",
         "action": "New card or idea",
         "when": "a Factory page has the keys"
@@ -164,8 +169,8 @@
       },
       {
         "keys": "p",
-        "action": "Set the card's priority; on the Journal, go to the next period of History: 7 days, 30 days, all time",
-        "when": "a card page or the Journal has the keys"
+        "action": "Set the card's priority; on the Journal, go to the next period of History: 7 days, 30 days, all time; on the team page and after the move to a server, invite a person",
+        "when": "a card page, the Journal, the team page or the page of a moved board has the keys"
       },
       {
         "keys": "w",
@@ -260,6 +265,7 @@
       },
       {
         "id": "factory.board-new",
+        "timeout": 30,
         "title": "New board",
         "hidden": true,
         "agent": true,
@@ -315,11 +321,12 @@
       },
       {
         "id": "factory.card-add",
+        "timeout": 30,
         "title": "Add a card",
         "hidden": true,
         "agent": true,
         "description": "Add a card (an idea or task) to a board. It starts at the board's first step, state queued. From an agent session this is automation: the board must be live, must accept it and has a daily cap. Returns the card.",
-        "details": "Adds a card at the board's first step with state queued. The card keeps who brought it: broughtBy is user:local for the user, session:<agent session> for an agent session, cron:<job> or trigger:<id> for those plugins. A call that is not the user's (an agent session, the cron plugin, the triggers plugin) is automation. A draft board refuses it with \"this board is a draft: it takes only your own cards until you switch it on\" (the user's own cards still go in, for a trial). A live board refuses it with \"this board does not accept cards from automation\" when the user turned automation off, and with \"this board took its N automation cards today\" after N cards since local midnight (the default is 20; the user changes both with the board's automation settings). The user's own cards are never counted or refused. title is required (200 characters at most), text is 20000 characters at most. A board with no steps refuses a card. For a card from an agent session, from is that session's title (empty when the lookup fails). cronJob, trigger and from are set only by the cron and triggers plugins. Returns the card {id, number, board, title, text, step, state, requester, broughtBy, from, …}.",
+        "details": "Adds a card at the board's first step with state queued. The card keeps who brought it: broughtBy is user:local for the user, session:<agent session> for an agent session, cron:<job> or trigger:<id> for those plugins. A call that is not the user's (an agent session, the cron plugin, the triggers plugin) is automation. A draft board refuses it with \"this board is a draft: it takes only your own cards until you switch it on\" (the user's own cards still go in, for a trial). A live board refuses it with \"this board does not accept cards from automation\" when the user turned automation off, and with \"this board took its N automation cards today\" after N cards since local midnight (the default is 20; the user changes both with the board's automation settings). The user's own cards are never counted or refused. title is required (200 characters at most), text is 20000 characters at most. A board with no steps refuses a card. For a card from an agent session, from is that session's title (empty when the lookup fails). cronJob, trigger and from are set only by the cron and triggers plugins. Returns the card {id, number, board, title, text, step, state, requester, broughtBy, from, …}. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "board": {
@@ -358,6 +365,7 @@
       },
       {
         "id": "factory.automation",
+        "timeout": 30,
         "title": "Board automation",
         "hidden": true,
         "description": "Let a board accept cards from automation or not, and set its daily cap. Only the user.",
@@ -433,6 +441,7 @@
       },
       {
         "id": "factory.move",
+        "timeout": 30,
         "title": "Move a card",
         "hidden": true,
         "description": "Move a card to any step of its board, also past a gate. Only the user.",
@@ -460,6 +469,7 @@
       },
       {
         "id": "factory.review-open",
+        "timeout": 30,
         "title": "Open review",
         "hidden": true,
         "description": "Open a review in Neovim of the card's worktree against the board's base. Only the user.",
@@ -478,6 +488,7 @@
       },
       {
         "id": "factory.review-send",
+        "timeout": 30,
         "title": "Send a review",
         "hidden": true,
         "description": "Send the comments of a review in Neovim to a card: back to a step, or into the thread. Only the user, or editor-nvim as the user's action.",
@@ -531,6 +542,7 @@
       },
       {
         "id": "factory.card-set",
+        "timeout": 30,
         "title": "Change a card",
         "hidden": true,
         "description": "Change a card's title, text or priority, or mark it won't do. Only the user.",
@@ -565,11 +577,12 @@
       },
       {
         "id": "factory.board-write",
+        "timeout": 30,
         "title": "Write a board",
         "hidden": true,
         "agent": true,
         "description": "Write a board's setup as the Board writer: steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap, risk (cards that wait only for the user at merge). Each list you give replaces that whole list. A draft board changes at once; a live board keeps the change as pending until the user switches it on. Check it with factory_trial. Returns the board.",
-        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted), moves [{from, to, back, cap}], roles [{id, title, filler, agents}] (agents is the exact set of agent ids, [] for nobody; give filler or agents, not both; a role with neither keeps who has it now, matched by its id, and so does a role that repeats its stored filler; another filler agent:<id> puts only that agent on the role; a role whose id you change is a new role: it has no set, so the agents with that role in their profile have it, also one the user took off), columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay, outsideWakeCap and risk [{path, label}] (a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate; at most 50 rules, a label of 1 to 40 characters, a path inside the repository where * and ? stay in one folder, ** crosses folders and a folder holds all below it; propose it only when the user asked for it). A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". Returns the board with pending.",
+        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted), moves [{from, to, back, cap}], roles [{id, title, filler, agents}] (agents is the exact set of agent ids, [] for nobody; give filler or agents, not both; a role with neither keeps who has it now, matched by its id, and so does a role that repeats its stored filler; another filler agent:<id> puts only that agent on the role; a role whose id you change is a new role: it has no set, so the agents with that role in their profile have it, also one the user took off), columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay, outsideWakeCap and risk [{path, label}] (a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate; at most 50 rules, a label of 1 to 40 characters, a path inside the repository where * and ? stay in one folder, ** crosses folders and a folder holds all below it; propose it only when the user asked for it). A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". Returns the board with pending. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "board": {
@@ -789,6 +802,7 @@
       },
       {
         "id": "factory.board-on",
+        "timeout": 30,
         "title": "Switch a board on",
         "hidden": true,
         "description": "Switch a draft board on, or apply the pending change of a live board. Only the user.",
@@ -807,6 +821,7 @@
       },
       {
         "id": "factory.board-off",
+        "timeout": 30,
         "title": "Switch a board off",
         "hidden": true,
         "description": "Switch a live board off: no new step starts until the user switches it on. Only the user.",
@@ -827,6 +842,7 @@
         "id": "factory.merge-set",
         "title": "Set the merge settings",
         "hidden": true,
+        "timeout": 30,
         "description": "Set who decides at a board's final gate in place of the user, after how long, and which cards wait only for the user. Only the user.",
         "details": "Changes the live board at once, and its pending change too; the version stays. to is model:…, agent:… or empty for nobody; after is in seconds, 60 to 2592000 (30 days), and is not used when to is empty. risk is the whole list [{path, label}], at most 50 rules: a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate. A path is relative to the repository; * and ? stay in one folder, ** crosses folders, a folder holds all below it, and upper and lower case are the same. A gate that waits for the user takes the new values at once and its clock starts from now. expectTo, with expectAfter and expectRisk, holds the settings the caller saw; other values on the board fail with \"the merge settings changed: read them again\". A board with no final gate, and a to on a board where the user does not decide at the final gate, are refused as invalid_params. An agent session or a plugin gets \"only the user can change the merge settings: propose them with factory_board_write\". Returns the board.",
         "args": {
@@ -917,6 +933,7 @@
       },
       {
         "id": "factory.export",
+        "timeout": 30,
         "title": "Export a board",
         "hidden": true,
         "agent": true,
@@ -940,6 +957,7 @@
       },
       {
         "id": "factory.import",
+        "timeout": 30,
         "title": "Import a board",
         "hidden": true,
         "agent": true,
@@ -964,6 +982,7 @@
       },
       {
         "id": "factory.gate-answer",
+        "timeout": 30,
         "title": "Answer a gate",
         "hidden": true,
         "description": "Answer the gate a card waits at: approve, revise, sendBack or ask. Only the user.",
@@ -1001,11 +1020,12 @@
       },
       {
         "id": "factory.verdict",
+        "timeout": 30,
         "title": "Give a verdict",
         "hidden": true,
         "agent": true,
         "description": "Give your verdict on a Factory request that was sent to your run: approve, revise or sendBack for a gate, answer for a question. notes are required: they go to the card's thread with your reasoning. Call it once, at the end of a decider run.",
-        "details": "Answers the request with the given id. Only the run the request went to may answer (the gate's agent or model decider, or the fallback that took the request); another caller gets \"only the run this request went to can answer it\". A gate that the board gives to the user refuses every agent with \"only the user decides this gate\", unless its fallback moved the request to your run; such a verdict is marked byFallback and the card gets the mark decidedForYou. A request that has a verdict fails with \"this request is already decided\". The user or a plugin gets \"only a decider run answers with factory_verdict\". approve moves the card on along the gate step's main move; revise keeps the step and queues its agent again with your notes; sendBack needs step, one of the board's back moves from the gate step. A gate takes approve, revise or sendBack; a question takes answer. notes are required (20000 characters at most). A revise by a decider (an agent or a model, also a fallback) counts in the card's loops under \"<step>>revise\"; after 3 the card stays on the step with the state capReached and a mark \"round cap reached\", and the user decides. The answer to a question is first sent to the asking run (an answer on a form is the text), then stored; when the delivery fails the call fails and the question stays open. Returns {card, request, entries}.",
+        "details": "Answers the request with the given id. Only the run the request went to may answer (the gate's agent or model decider, or the fallback that took the request); another caller gets \"only the run this request went to can answer it\". A gate that the board gives to the user refuses every agent with \"only the user decides this gate\", unless its fallback moved the request to your run; such a verdict is marked byFallback and the card gets the mark decidedForYou. A request that has a verdict fails with \"this request is already decided\". The user or a plugin gets \"only a decider run answers with factory_verdict\". approve moves the card on along the gate step's main move; revise keeps the step and queues its agent again with your notes; sendBack needs step, one of the board's back moves from the gate step. A gate takes approve, revise or sendBack; a question takes answer. notes are required (20000 characters at most). A revise by a decider (an agent or a model, also a fallback) counts in the card's loops under \"<step>>revise\"; after 3 the card stays on the step with the state capReached and a mark \"round cap reached\", and the user decides. The answer to a question is first sent to the asking run (an answer on a form is the text), then stored; when the delivery fails the call fails and the question stays open. Returns {card, request, entries}. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "request": {
@@ -1040,6 +1060,7 @@
       },
       {
         "id": "factory.give-back",
+        "timeout": 30,
         "title": "Give a gate back to me",
         "hidden": true,
         "description": "Open a gate that a fallback decided again for the user; at the final gate it stops a landing that is not committed yet. Only the user.",
@@ -1060,8 +1081,9 @@
         "id": "factory.may-land",
         "title": "Ask if a card may land",
         "hidden": true,
+        "timeout": 30,
         "description": "Only the agents plugin, from git.land of a card's session: may this card land now?",
-        "details": "Called before the landing queue on each git_land of a session that the Factory asked to land. files is what the target branch gets; unread says that the diff failed. Returns {ok, text?}: ok when into is the card's own branch, when the run is a revert the user asked for, or when the card stands on its final gate step and the gate passed. A landing that the user did not approve is also refused when files or the card's conditions give a label of the board's list (the card goes back to the user), and when unread is true on a board with a list (the first time the agent calls git_land again; a minute later the card goes back to the user). Else ok is false and text tells the agent what to do. Any other caller gets \"only the agents plugin asks if a card may land\".",
+        "details": "Called before the landing queue on each git_land of a session that the Factory asked to land. files is what the target branch gets; unread says that the diff failed. Returns {ok, text?}: ok when into is the card's own branch, when the run is a revert the user asked for, or when the card stands on its final gate step and the gate passed. A landing that the user did not approve is also refused when files or the card's conditions give a label of the board's list (the card goes back to the user), and when unread is true on a board with a list (the first time the agent calls git_land again; a minute later the card goes back to the user). On a board of a team server that another Mac runs now ok is false too, and text tells the agent to stop. Else ok is false and text tells the agent what to do. Any other caller gets \"only the agents plugin asks if a card may land\".",
         "args": {
           "properties": {
             "card": {"type": "string"},
@@ -1075,6 +1097,7 @@
       },
       {
         "id": "factory.mark-read",
+        "timeout": 30,
         "title": "Mark a verdict read",
         "hidden": true,
         "description": "Mark the last fallback verdict of a card read. Only the user.",
@@ -1124,6 +1147,7 @@
       },
       {
         "id": "factory.agent-write",
+        "timeout": 30,
         "title": "Write an agent",
         "hidden": true,
         "agent": true,
@@ -1196,6 +1220,7 @@
       },
       {
         "id": "factory.agent-delete",
+        "timeout": 30,
         "title": "Delete an agent",
         "hidden": true,
         "agent": true,
@@ -1217,11 +1242,12 @@
       },
       {
         "id": "factory.fill",
+        "timeout": 30,
         "title": "Fill a board role",
         "hidden": true,
         "agent": true,
         "description": "Set who has a role of a board; it replaces who has it now. filler gives it to one: user:local, agent:<id> or model:<runtime>/<model>. agents gives it to exactly these agents, [] to nobody. On a live board only the user may; an agent session may on a draft board. Returns the board.",
-        "details": "Sets who has the role on the board and on its pending change, and replaces who had it. Give filler or agents, not both. agents is the exact set of agent ids (fa_…); [] leaves the role unassigned, and its cards wait. filler agent:<id> is the same as agents [<id>]. After this the role holds exactly this set: an agent with the role in its profile is not on it unless the set names it, and no profile changes. When the role holds the same set already, nothing is written. A card in work stays with the worker that has it; the next card goes to the new one. The filler is user:local, agent:<fa id> (the agent must exist) or model:<runtime>/<model> (the runtime and the model must be listed; model:fable means model:claude/fable). A live board refuses an agent session with \"only the user fills a role of a live board\"; a plugin gets \"only the user and agent sessions change the team\". A model filler takes the role's steps itself: a bare session on that runtime and model (no instructions, memory or retro), at most 3 cards at once. A user:local filler takes no step run: a queued card on its step gets asksYou (\"the <step> step is yours: do it, then move the card\") and shows in Needs you. expect (the Team page passes it) is the list of addresses the caller saw on the role; when others have it now the call fails with \"the role changed in the meantime: now … has it\" and writes nothing. Refusals: board not found; the board has no such role; agent not found; an agent named twice. A change wakes the pull loop.",
+        "details": "Sets who has the role on the board and on its pending change, and replaces who had it. Give filler or agents, not both. agents is the exact set of agent ids (fa_…); [] leaves the role unassigned, and its cards wait. filler agent:<id> is the same as agents [<id>]. After this the role holds exactly this set: an agent with the role in its profile is not on it unless the set names it, and no profile changes. When the role holds the same set already, nothing is written. A card in work stays with the worker that has it; the next card goes to the new one. The filler is user:local, agent:<fa id> (the agent must exist) or model:<runtime>/<model> (the runtime and the model must be listed; model:fable means model:claude/fable). A live board refuses an agent session with \"only the user fills a role of a live board\"; a plugin gets \"only the user and agent sessions change the team\". A model filler takes the role's steps itself: a bare session on that runtime and model (no instructions, memory or retro), at most 3 cards at once. A user:local filler takes no step run: a queued card on its step gets asksYou (\"the <step> step is yours: do it, then move the card\") and shows in Needs you. expect (the Team page passes it) is the list of addresses the caller saw on the role; when others have it now the call fails with \"the role changed in the meantime: now … has it\" and writes nothing. Refusals: board not found; the board has no such role; agent not found; an agent named twice. A change wakes the pull loop. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "board": {
@@ -1260,11 +1286,12 @@
       },
       {
         "id": "factory.step-done",
+        "timeout": 30,
         "title": "End a card step",
         "hidden": true,
         "agent": true,
         "description": "End your Factory step on a card: give the next step (one the board allows from your step) and notes on what you did and why. Call it once, as the last thing in your step. conditions marks what is true of the card, such as architecture.",
-        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. The gate page and the preview in Needs you list the documents (.html, .htm, .md, .markdown, .mmd) whose full paths the notes name (a relative path is only a mention): files that exist in the card's worktree or a workspace folder, at most 6; a click opens one. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. It frees your claim and posts no notification. Returns {card, entries}.",
+        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. The gate page and the preview in Needs you list the documents (.html, .htm, .md, .markdown, .mmd) whose full paths the notes name (a relative path is only a mention): files that exist in the card's worktree or a workspace folder, at most 6; a click opens one. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. It frees your claim and posts no notification. Returns {card, entries}. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "card": {
@@ -1296,6 +1323,7 @@
       },
       {
         "id": "factory.memory-note",
+        "timeout": 30,
         "title": "Write a memory note",
         "hidden": true,
         "agent": true,
@@ -1329,6 +1357,7 @@
       },
       {
         "id": "factory.retro",
+        "timeout": 30,
         "title": "Run a retro",
         "hidden": true,
         "description": "Start a retro run for an agent (or for the team) on a card. Only the user.",
@@ -1348,6 +1377,7 @@
       },
       {
         "id": "factory.retro-apply",
+        "timeout": 30,
         "title": "Apply a retro",
         "hidden": true,
         "agent": true,
@@ -1396,6 +1426,7 @@
       },
       {
         "id": "factory.retro-undo",
+        "timeout": 30,
         "title": "Undo a retro note",
         "hidden": true,
         "description": "Undo one note that a retro added or changed. Only the user.",
@@ -1419,6 +1450,7 @@
       },
       {
         "id": "factory.retro-accept",
+        "timeout": 30,
         "title": "Mark retro notes read",
         "hidden": true,
         "description": "Mark one note, or all notes, that a retro added or changed as read. The notes were already in use; they only lose the new mark. Only the user.",
@@ -1445,11 +1477,12 @@
       },
       {
         "id": "factory.thread-post",
+        "timeout": 30,
         "title": "Post to a card thread",
         "hidden": true,
         "agent": true,
         "description": "Post to a card's thread. An @-mention of a role or an agent of the card (@QA, @Developer, @<agent name>) wakes its run on the card, also when its session was closed; a post with no @ wakes nobody. From a session outside the card the wakes are capped per card. Returns {entry, woke, held, queued, capReached}.",
-        "details": "Appends a post to the card's thread (text 1 to 4000 characters). by is user:local for the user, agent:<id> when your session is a run of this card, else session:<your session> with from set to your session's title. Each @role (the role's id or title) or @<agent name> of the board, any case, wakes that filler: when it has a run open on the card the text goes to that run (woke); when it has none, the card is queued for that role's step, only when the card waits (state queued, no run on it) and the board allows the move (queued names the step); else, when its last run on the card has ended, that session is opened again and gets the text (woke), and the card does not move; else the post stays and wakes nobody. A post with no @ wakes nobody. You never wake yourself. From a session outside the card each woken filler counts 1 against the board's outside wake cap per card (default 3): past it the post is stored and wakes nobody (capReached true). A filler whose runtime is at its usage limit gets the wake later (held), and so does one that works on other cards and answers another mention now: a busy agent answers one mention at a time. The Factory delivers it when it is free. When a woken filler cannot answer (its session cannot be opened, fails, closes before it posts, or does not post for 15 minutes), the thread gets a mark that says why, and your run is woken when it is still the card's current run; so after woke or held you can end your turn and wait. A woken run outside its own step answers in the thread only: factory_step_done and factory_card_write refuse it. A post by anyone but the user resumes a gate's fallback timer that the user's ask paused. Plugins other than editor-nvim are refused.",
+        "details": "Appends a post to the card's thread (text 1 to 4000 characters). by is user:local for the user, agent:<id> when your session is a run of this card, else session:<your session> with from set to your session's title. Each @role (the role's id or title) or @<agent name> of the board, any case, wakes that filler: when it has a run open on the card the text goes to that run (woke); when it has none, the card is queued for that role's step, only when the card waits (state queued, no run on it) and the board allows the move (queued names the step); else, when its last run on the card has ended, that session is opened again and gets the text (woke), and the card does not move; else the post stays and wakes nobody. A post with no @ wakes nobody. You never wake yourself. From a session outside the card each woken filler counts 1 against the board's outside wake cap per card (default 3): past it the post is stored and wakes nobody (capReached true). A filler whose runtime is at its usage limit gets the wake later (held), and so does one that works on other cards and answers another mention now: a busy agent answers one mention at a time. The Factory delivers it when it is free. When a woken filler cannot answer (its session cannot be opened, fails, closes before it posts, or does not post for 15 minutes), the thread gets a mark that says why, and your run is woken when it is still the card's current run; so after woke or held you can end your turn and wait. A woken run outside its own step answers in the thread only: factory_step_done and factory_card_write refuse it. A post by anyone but the user resumes a gate's fallback timer that the user's ask paused. Plugins other than editor-nvim are refused. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "card": {
@@ -1498,6 +1531,7 @@
       },
       {
         "id": "factory.idea",
+        "timeout": 30,
         "title": "New idea",
         "hidden": true,
         "remote": true,
@@ -1530,7 +1564,7 @@
         "hidden": true,
         "readOnly": true,
         "description": "The live boards that a new card can go to, each with what happens to it there. The capture field asks this.",
-        "details": "Returns {boards: [{id, title, before, after}]}: the live boards that have steps, in the order of factory.boards, or only board when it is given and live. before, the title and after make one line: \"‹Role› on ‹Board› · starts now\", \"· starts when free\", \"· waits: ‹Runtime› is limited until ‹hh:mm›\", \"· waits for a sign-in to ‹Runtime›\", \"· no agent can run it\", or \"on ‹Board› · waits for you\" when the user fills the first step's role. It is a dry run of the pull loop: every card that waits is given an agent first, in the loop's order, then the new card. after is empty while the state of the runtimes is not known yet; the call never waits for it. Read-only.",
+        "details": "Returns {boards: [{id, title, before, after}]}: the live boards that have steps, in the order of factory.boards, or only board when it is given and live. A board that another Mac runs is left out. before, the title and after make one line: \"‹Role› on ‹Board› · starts now\", \"· starts when free\", \"· waits: ‹Runtime› is limited until ‹hh:mm›\", \"· waits for a sign-in to ‹Runtime›\", \"· no agent can run it\", or \"on ‹Board› · waits for you\" when the user fills the first step's role. It is a dry run of the pull loop: every card that waits is given an agent first, in the loop's order, then the new card. after is empty while the state of the runtimes is not known yet; the call never waits for it. Read-only.",
         "args": {
           "properties": {
             "board": {
@@ -1542,11 +1576,12 @@
       },
       {
         "id": "factory.card-write",
+        "timeout": 30,
         "title": "Write a draft card",
         "hidden": true,
         "agent": true,
         "description": "As the card's Analyst, write the card while it is a draft or on its analyst step: title, text, acceptWhen, conditions, attachments, and board for a draft. Returns the card.",
-        "details": "Only the run that holds the card's current step may call it, and only while the card is a draft or on the board's analyst step; another caller gets \"only the card's Analyst run writes the card, while it is a draft or on its analyst step\". Fields you leave out stay. title is 1 to 200 characters, text and acceptWhen 20000 at most. conditions (at most 10 names of 1 to 40 characters) replace the card's conditions, but a label of the board's risk list that the card has stays; a gate that applies only with a condition sees them. attachments replace the card's attachments: at most 20 strings kind|path|title, kind spec, prototype, image or doc, path in the card's branch or a workspace folder (no ..), title optional; the gate page lists those that are HTML, Markdown or mermaid files, and a click opens one. board moves a draft card to another board's analyst step (your run stays on it); a card that is not a draft refuses it.",
+        "details": "Only the run that holds the card's current step may call it, and only while the card is a draft or on the board's analyst step; another caller gets \"only the card's Analyst run writes the card, while it is a draft or on its analyst step\". Fields you leave out stay. title is 1 to 200 characters, text and acceptWhen 20000 at most. conditions (at most 10 names of 1 to 40 characters) replace the card's conditions, but a label of the board's risk list that the card has stays; a gate that applies only with a condition sees them. attachments replace the card's attachments: at most 20 strings kind|path|title, kind spec, prototype, image or doc, path in the card's branch or a workspace folder (no ..), title optional; the gate page lists those that are HTML, Markdown or mermaid files, and a click opens one. board moves a draft card to another board's analyst step (your run stays on it); a card that is not a draft refuses it. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "card": {
@@ -1591,6 +1626,7 @@
       },
       {
         "id": "factory.board-talk",
+        "timeout": 30,
         "title": "Talk a board through",
         "hidden": true,
         "description": "Start or wake the Board writer: an agent session that sets up a board with you. Without board it makes a new board. Only the user.",
@@ -1610,6 +1646,7 @@
       },
       {
         "id": "factory.card-from-backlog",
+        "timeout": 30,
         "title": "Send a backlog task to a board",
         "hidden": true,
         "description": "Send a backlog task to a board as a card at its first step. Only the user, from the Backlog.",
@@ -1633,6 +1670,7 @@
       },
       {
         "id": "factory.card-end",
+        "timeout": 30,
         "title": "End the card of a backlog task",
         "hidden": true,
         "description": "End a card because its backlog task left the board. Only the backlog plugin.",
@@ -1670,6 +1708,7 @@
       },
       {
         "id": "factory.answer",
+        "timeout": 30,
         "title": "Answer a card's question",
         "hidden": true,
         "description": "Answer the question a card's step asks you, with your own text. Only the user.",
@@ -1713,6 +1752,7 @@
       },
       {
         "id": "factory.away",
+        "timeout": 30,
         "title": "I'm away",
         "description": "Tell the Factory the user is away or back; without on it flips the state. Only the user.",
         "details": "Without on, the call flips the state (the palette entry \"I'm away\" runs it so). on true stores away {on, since} for this workspace: every open gate request that waits for the user has its deadline now, so its fallback decides at the next pass (a limited runtime holds it, see the usage limit; a card at merge with a label of its board's list, or whose changed files are not read, waits only for the user). on false stores until now and, when the away span settled or landed any card, posts one notification \"While you were away: N settled, N landed\" (kind info); a failed post is kept and retried on the next pass. No other Factory notification goes to the bell for these cards. Asking for the state it already has changes nothing. An agent session or a plugin gets \"only the user can say they are away\". Returns {on, since, until, pending}.",
@@ -1735,6 +1775,7 @@
       },
       {
         "id": "factory.revert",
+        "timeout": 30,
         "title": "Revert a card",
         "hidden": true,
         "confirm": "Start a run that reverts this card's commit and lands the revert?",
@@ -1754,6 +1795,7 @@
       },
       {
         "id": "factory.broken",
+        "timeout": 30,
         "title": "Act on a broken card",
         "hidden": true,
         "description": "Act on a blocked card or a card past its round cap: moreRounds, byHand, toAnalyst or wontDo. Only the user.",
@@ -1787,6 +1829,7 @@
       },
       {
         "id": "factory.gate-apply",
+        "timeout": 30,
         "title": "Make this gate apply",
         "hidden": true,
         "description": "Make a gate that the Analyst skipped apply to a card. Only the user.",
@@ -1834,6 +1877,385 @@
               }
             }
           }
+        }
+      },
+      {
+        "id": "factory.runs-here",
+        "timeout": 30,
+        "title": "Ask where a card runs",
+        "hidden": true,
+        "description": "Say whether this Mac runs the board of a card.",
+        "details": "The agents plugin asks this before a session of a card goes on by itself: after a restart, a usage limit, a sign-in or a network error. A board that is only on this Mac, and a card that the Factory does not know, are here. For a board on a team server the answer waits up to 10 seconds for the server; a server that does not answer leaves the board where it was. Returns {here, mac?, known}: mac is the name of the Mac that runs the board; known is false for a card that this workspace does not hold, such as a card of another person's board, and the agents plugin then hides the session column beside the card page. Changes nothing.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            }
+          },
+          "required": [
+            "card"
+          ]
+        }
+      },
+      {
+        "id": "factory.team-link",
+        "timeout": 30,
+        "title": "Open a team link…",
+        "description": "Open the page for the link of a team: an invitation to a board, or the link that a team server printed. Only the user.",
+        "details": "Shows the Factory page Open a team link, with the link in its field when one is given. It reads the name of the server from the link and shows it; it makes no call to that server. Only the button of the page connects this Mac or asks to join. The Mac runs this command also for a clubmate://board link. An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "link": {
+              "type": "string",
+              "description": "The link, as in https://<server>/join#<code>."
+            }
+          }
+        }
+      },
+      {
+        "id": "factory.team-connect",
+        "timeout": 30,
+        "title": "Connect a team server",
+        "hidden": true,
+        "description": "Connect this Mac to a team's board server with the host link that the server printed. Only the user.",
+        "details": "The link is https://<server>/host#<code>; it works once, for 24 hours. The Mac makes its own key, sends the name, the name of the Mac and the public key, and keeps the token and the private key in the Keychain. An invitation to a board is refused here. The errors of the server name the reason: the link was used, ended or was cancelled, or the server does not answer. Returns {server}. An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "link": {
+              "type": "string",
+              "description": "The host link that the team server printed."
+            },
+            "name": {
+              "type": "string",
+              "description": "The name that other people see, at most 40 characters."
+            }
+          },
+          "required": [
+            "link",
+            "name"
+          ]
+        }
+      },
+      {
+        "id": "factory.share",
+        "timeout": 30,
+        "title": "Move a board to a team server",
+        "hidden": true,
+        "description": "Put a board on a team server, so that people can be invited to it. Only the user.",
+        "details": "server is the address of a server that this Mac is connected to (factory.team-connect). The board goes up in the background while its agents work on; nobody can open it there before all of it has arrived. This Mac stays the only one that runs the board. folders are absolute paths of folders that git ignores and that go along; documents in other ignored folders stay here. replace: true, for a board whose move was refused since the server still has it from before, deletes that older copy first. docs/factory.md § Team boards. A board on a server gets \"this board is on a team server already\". An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "server": {
+              "type": "string",
+              "description": "The address of the team server, as in https://boards.example.com."
+            },
+            "folders": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Absolute paths of ignored folders whose documents go along."
+            },
+            "replace": {
+              "type": "boolean",
+              "description": "Delete the older copy of this board on the server first."
+            }
+          },
+          "required": [
+            "board",
+            "server"
+          ]
+        }
+      },
+      {
+        "id": "factory.share-cancel",
+        "timeout": 30,
+        "title": "Cancel the move",
+        "hidden": true,
+        "description": "Stop the move of a board to a team server and delete what has arrived there. Only the user.",
+        "details": "Only while the board goes up; after that the answer is \"this board has moved already: take it back instead\". An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.share-return",
+        "timeout": 30,
+        "title": "Take a board back",
+        "hidden": true,
+        "description": "Take a board back from its team server: other people lose it and the server deletes its copy. Only the user.",
+        "details": "The board goes on here with all cards, threads and names. The server is told in the background, again until it answers. alone: true is for a server that does not come back: the board is only here at once and the copy on the server is not deleted. An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "alone": {
+              "type": "boolean",
+              "description": "Do not wait for the server."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.engine-take",
+        "timeout": 30,
+        "title": "Run a board on this Mac",
+        "hidden": true,
+        "confirm": "Run this board here? The other Mac stops working on it as soon as it is online. Quit Clubmate there first.",
+        "description": "Run a shared board on this Mac instead of the Mac that runs it now. Only the user.",
+        "details": "One Mac at a time runs a board. The server gives this Mac a new number and a new key, and refuses the other Mac from then on; that Mac stops the board when it next reaches the server. For a board that is stopped here; else \"this board runs on this Mac already\". An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.board-forget",
+        "timeout": 30,
+        "title": "Hide a stopped board",
+        "hidden": true,
+        "description": "Take a board that runs on another Mac out of the lists of this Mac, or show it again. Only the user.",
+        "details": "Nothing is deleted; undo: true shows it again. A board that runs here gets \"this board runs on this Mac: take it back before you remove it\". An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "undo": {
+              "type": "boolean",
+              "description": "Show the board again."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.invite",
+        "timeout": 30,
+        "title": "Invite a person",
+        "hidden": true,
+        "description": "Make a link that lets one person ask to join a board and watch it. Only the user.",
+        "details": "The board must be on a team server. The link works for one person, for 24 hours; the person sees nothing before the user lets them in with factory.join-answer. Returns {invite, link, until}; the link is not stored on the server and cannot be read again after a restart. An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.invite-cancel",
+        "timeout": 30,
+        "title": "Cancel an invitation",
+        "hidden": true,
+        "description": "Cancel an invitation that nobody has used. Only the user.",
+        "details": "A used link gets the server's \"This invitation was already used.\" An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "invite": {
+              "type": "string",
+              "description": "The id of the invitation."
+            }
+          },
+          "required": [
+            "board",
+            "invite"
+          ]
+        }
+      },
+      {
+        "id": "factory.join-answer",
+        "timeout": 30,
+        "title": "Let a person in or refuse",
+        "hidden": true,
+        "description": "Answer a person who opened an invitation: let them in with the code that they sent, or refuse. Only the user.",
+        "details": "let: true needs code, the 12 characters that the person sees and sends in another way. This Mac compares them with the key that the server names for this request, stores the person with that key and only then tells the server. A wrong code changes nothing. Returns {saved, waiting?}; waiting says that the server does not answer and gets it later. A request that is gone gets \"this request is closed\". An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "join": {
+              "type": "string",
+              "description": "The id of the request."
+            },
+            "code": {
+              "type": "string",
+              "description": "The code from the person's screen, as in K7QD-2M9X-4TRB."
+            },
+            "let": {
+              "type": "boolean",
+              "description": "true lets the person in, false refuses."
+            }
+          },
+          "required": [
+            "board",
+            "join",
+            "let"
+          ]
+        }
+      },
+      {
+        "id": "factory.person-remove",
+        "timeout": 30,
+        "title": "Remove a person",
+        "hidden": true,
+        "confirm": "Remove this person? They can no longer open the board, on any device.",
+        "description": "Remove a person from a board: they can open it on no device any more. Only the user.",
+        "details": "The name and what the person wrote stay in the threads. Returns {saved, waiting?}; waiting says that the server does not answer, so the person can still read the board until it is back. An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "person": {
+              "type": "string",
+              "description": "The id of the person, as in the people of the board."
+            }
+          },
+          "required": [
+            "board",
+            "person"
+          ]
+        }
+      },
+      {
+        "id": "factory.doc-share",
+        "timeout": 30,
+        "title": "Share a document",
+        "hidden": true,
+        "description": "Share a document or a folder with the people of a board, or stop sharing it. Only the user.",
+        "details": "Give path or folder, absolute. on: true opens a folder that git ignores, with all documents in it that the cards name, also new ones; on: false stops sharing, and the server deletes what it has of it. A path below a folder whose sharing is stopped is refused. An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "path": {
+              "type": "string",
+              "description": "Absolute path of one document."
+            },
+            "folder": {
+              "type": "string",
+              "description": "Absolute path of a folder."
+            },
+            "on": {
+              "type": "boolean",
+              "description": "true shares, false stops."
+            }
+          },
+          "required": [
+            "board",
+            "on"
+          ]
+        }
+      },
+      {
+        "id": "factory.team-join",
+        "timeout": 30,
+        "title": "Open a shared board",
+        "hidden": true,
+        "description": "Ask to join another person's board with the link that they sent, and watch it on this Mac. Only the user.",
+        "details": "The link is https://<server>/join#<code>; it works once, for 24 hours. The Mac makes its own key, sends the name, the name of the Mac and the public key, and keeps the token and the private key in the Keychain. The board shows only after its owner let the person in with the code of this Mac. It is read only: no command, agent tool or graph of this Mac reads or changes it. Returns {board, state}; state is waiting or in. The host link of a team server is refused, and so is a board that is on this Mac already. docs/factory.md § A board of another person. An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "link": {
+              "type": "string",
+              "description": "The link that the owner of the board sent."
+            },
+            "name": {
+              "type": "string",
+              "description": "The name that the people of the board see."
+            }
+          },
+          "required": [
+            "link",
+            "name"
+          ]
+        }
+      },
+      {
+        "id": "factory.team-leave",
+        "timeout": 30,
+        "title": "Remove a shared board",
+        "hidden": true,
+        "confirm": "Leave this board? To come back you need a new invitation.",
+        "description": "Leave another person's board, or take a closed request out of the list. Only the user.",
+        "details": "The server closes the seat or the request, the Mac deletes what it keeps of the board. To come back the person needs a new invitation. When the server does not answer, nothing changes, except for a board that is closed already. An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_…, of a board that this Mac watches."
+            }
+          },
+          "required": [
+            "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.team-show",
+        "timeout": 30,
+        "title": "Move a shared board to a workspace",
+        "hidden": true,
+        "description": "Show another person's board in another workspace of this Mac. Only the user.",
+        "details": "A board that this Mac watches is shown in one workspace. When that workspace is deleted, the board moves to Home by itself. An agent session or a plugin gets \"only the user can change the people and the team server of a board\".",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_…, of a board that this Mac watches."
+            },
+            "into": {
+              "type": "string",
+              "description": "The id of the workspace."
+            }
+          },
+          "required": [
+            "board",
+            "into"
+          ]
         }
       }
     ]

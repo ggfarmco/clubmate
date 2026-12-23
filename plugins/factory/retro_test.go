@@ -229,6 +229,12 @@ func TestCardReachingDoneByHandOrByAMoveStartsItsRetro(t *testing.T) {
 	starts := e.starts(2)
 	assert.ElementsMatch(t, []string{byHand.ID, byStep.ID}, []string{starts[0].Card, starts[1].Card})
 	assert.Equal(t, []string{"retro", "retro"}, []string{starts[0].Step, starts[1].Step})
+
+	var stale Retro
+	testutil.Eventually(t, func() bool { stale, _ = e.a.store.retro(testWS, starts[0].Run); return stale.Started }, waitFor)
+	stale.Started = false
+	require.NoError(t, e.a.startRetroRun(withAction(t.Context()), testWS, stale))
+	assert.Len(t, e.fx.Started(), 2)
 }
 
 func TestRetroThatEndsWithoutApplyingLeavesAMarkOnTheCard(t *testing.T) {

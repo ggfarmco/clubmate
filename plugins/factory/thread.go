@@ -196,26 +196,40 @@ func (a *app) tellBoardChange(ctx context.Context, ws string, b Board, changes [
 
 func (a *app) deliverHeld(ctx context.Context, ws string) {
 	for _, w := range a.store.wakeList(ws) {
-		open := a.runOpen(ws, w.Card, w.Run)
-		switch {
-		case w.Sent != nil && open:
-			if a.now().Sub(*w.Sent) >= answerTime {
-				a.unanswered(ctx, ws, w, whySilent)
-			}
-			continue
-		case w.Sent != nil:
-			a.unanswered(ctx, ws, w, whyNoPost)
-			continue
-		case !open && !w.Mention:
-			a.dropWake(ctx, ws, w)
-			continue
-		case !open && !a.reopens(ws, w):
-			a.unanswered(ctx, ws, w, whyRunGone)
-			continue
+		if ctx, ok := a.cardAction(ctx, ws, w.Card); ok {
+			a.passWake(ctx, ws, w)
 		}
-		if _, err := a.deliverOrHold(ctx, ws, w); err != nil {
-			fmt.Fprintf(os.Stderr, "factory: hold a wake of run %s: %v\n", w.Run, err)
+	}
+}
+
+func (a *app) passWake(ctx context.Context, ws string, w heldWake) {
+	if _, busy := a.waking.LoadOrStore(w.ID, true); busy {
+		return
+	}
+	defer a.waking.Delete(w.ID)
+	w, ok := a.store.wake(ws, w.ID)
+	if !ok {
+		return
+	}
+	open := a.runOpen(ws, w.Card, w.Run)
+	switch {
+	case w.Sent != nil && open:
+		if a.now().Sub(*w.Sent) >= answerTime {
+			a.unanswered(ctx, ws, w, whySilent)
 		}
+		return
+	case w.Sent != nil:
+		a.unanswered(ctx, ws, w, whyNoPost)
+		return
+	case !open && !w.Mention:
+		a.dropWake(ctx, ws, w)
+		return
+	case !open && !a.reopens(ws, w):
+		a.unanswered(ctx, ws, w, whyRunGone)
+		return
+	}
+	if _, err := a.deliverOrHold(ctx, ws, w); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: hold a wake of run %s: %v\n", w.Run, err)
 	}
 }
 
@@ -385,6 +399,9 @@ func (a *app) takeOutsideWakes(ctx context.Context, ws, card string, n int) (int
 }
 
 func (a *app) deliverOrHold(ctx context.Context, ws string, w heldWake) (bool, error) {
+	if err := a.stillCard(ctx, ws, w.Card); err != nil {
+		return false, err
+	}
 	keep, cancel := context.WithTimeout(context.WithoutCancel(ctx), commandTimeout)
 	defer cancel()
 	stored := w.ID != ""
@@ -451,6 +468,9 @@ func (a *app) send(ctx context.Context, ws string, w heldWake) error {
 			return fmt.Errorf("reopen its session: %w", err)
 		}
 		if err := a.store.reopenPast(ctx, ws, w.Card, w.Run); err != nil {
+			return err
+		}
+		if err := a.stillCard(ctx, ws, w.Card); err != nil {
 			return err
 		}
 	}
@@ -633,6 +653,17 @@ func (s *store) wakeList(ws string) []heldWake {
 	}
 	slices.SortFunc(out, func(x, y heldWake) int { return cmp.Or(x.At.Compare(y.At), strings.Compare(x.ID, y.ID)) })
 	return out
+}
+
+func (s *store) wake(ws, id string) (heldWake, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.state[ws]
+	if st == nil {
+		return heldWake{}, false
+	}
+	w, ok := st.wakes[id]
+	return w, ok
 }
 
 func (s *store) putWake(ctx context.Context, ws string, w heldWake) error {

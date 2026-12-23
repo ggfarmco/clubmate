@@ -45,6 +45,11 @@ struct NotificationFocus {
         }
     }
 
+    func open(_ workspace: String) async -> Bool {
+        windows.open(workspace)
+        return await Self.connected(workspace, in: sessions) != nil
+    }
+
     private static func connected(_ workspace: String, in sessions: SessionRegistry) async -> WorkspaceUIStore? {
         await Observed.first(within: revealTimeout) {
             sessions.existing(workspace)?.store.flatMap { $0.connected ? $0 : nil }

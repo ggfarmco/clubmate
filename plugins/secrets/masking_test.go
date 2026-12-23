@@ -40,11 +40,11 @@ func TestMaskValuesGoOnlyToAgents(t *testing.T) {
 	}
 }
 
-func TestMaskTextIsForMemoryAndTheCore(t *testing.T) {
+func TestMaskTextIsForMemoryTheFactoryAndTheCore(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.set("GH_TOKEN", maskedValue)
-	for _, cmd := range []pluginsdk.CommandRun{{}, {Via: "memory"}} {
+	for _, cmd := range []pluginsdk.CommandRun{{}, {Via: "memory"}, {Via: "factory"}} {
 		cmd.ID = "secrets.mask-text"
 		var reply contract.MaskedText
 		require.NoError(t, e.run(cmd, map[string]any{"text": "use " + maskedValue + "."}, &reply))

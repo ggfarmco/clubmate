@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"clubmate/pkg/boardwire"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -38,6 +40,7 @@ const (
 	kindAgent   = "agent"
 	kindHowto   = "howto"
 	kindJournal = "journal"
+	kindMove    = "move"
 
 	textGone = "This page is gone"
 
@@ -74,6 +77,7 @@ type screenUI struct {
 	mu   sync.Mutex
 	ws   map[string]*pagesUI
 	wake chan struct{}
+	asks int64
 }
 
 type pagesUI struct {
@@ -92,6 +96,7 @@ type pagesUI struct {
 	draws  map[string]*pageDraw
 
 	runtimes []RuntimeInfo
+	unfolded map[string]bool
 }
 
 type pageDraw struct {
@@ -120,6 +125,17 @@ type pageForm struct {
 	MoreAgents bool
 	MoreModels bool
 
+	Board string
+	About string
+	Code  string
+	Next  string
+	Turn  int
+	Title string
+	Done  string
+	Error string
+	Busy  string
+	Ask   int64
+
 	Merge mergeDraft
 }
 
@@ -130,7 +146,7 @@ func newScreenUI() *screenUI {
 func (u *screenUI) pages(ws string) *pagesUI {
 	p := u.ws[ws]
 	if p == nil {
-		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]string{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}}
+		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]string{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, unfolded: map[string]bool{}}
 		u.ws[ws] = p
 	}
 	return p
@@ -138,7 +154,7 @@ func (u *screenUI) pages(ws string) *pagesUI {
 
 func pageOf(id string) (kind, ref string) {
 	switch id {
-	case pageNeeds, pageMorning, pageMine, pageIdea:
+	case pageNeeds, pageMorning, pageMine, pageIdea, pageLink:
 		return id, ""
 	}
 	if query, ok := strings.CutPrefix(id, pageMorning+"?"); ok {
@@ -149,7 +165,7 @@ func pageOf(id string) (kind, ref string) {
 		return "", ""
 	}
 	switch kind {
-	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal:
+	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal, kindMove, kindServer:
 		return kind, ref
 	case kindGate:
 		board, step, ok := strings.Cut(ref, ":")
@@ -175,6 +191,10 @@ func cardPage(card string) string {
 
 func boardPage(board string) string {
 	return kindBoard + ":" + board
+}
+
+func movePage(board string) string {
+	return kindMove + ":" + board
 }
 
 func gatePage(board, step, card string) string {
@@ -216,6 +236,13 @@ func (a *app) pageTree(ctx context.Context, ws, id string) sdui.Node {
 }
 
 func (a *app) pageTreeFor(ctx context.Context, ws, id string, mac bool) sdui.Node {
+	if w := a.linkOf(ws, id); w != nil {
+		return a.watchedTree(ctx, ws, id, w, mac)
+	}
+	return a.withOwnerStatus(ws, id, a.plainTree(ctx, ws, id, mac))
+}
+
+func (a *app) plainTree(ctx context.Context, ws, id string, mac bool) sdui.Node {
 	kind, ref := pageOf(id)
 	switch kind {
 	case pageNeeds:
@@ -240,6 +267,12 @@ func (a *app) pageTreeFor(ctx context.Context, ws, id string, mac bool) sdui.Nod
 		return a.howtoView(ws, id, ref, mac)
 	case pageMorning:
 		return a.morningView(ws, id, ref)
+	case pageLink:
+		return a.linkView(ctx, ws, id, mac)
+	case kindMove:
+		return a.moveView(ws, id, ref, mac)
+	case kindServer:
+		return a.serverView(ws, id, ref)
 	}
 	return sdui.Empty(textGone)
 }
@@ -252,6 +285,29 @@ func pageKeys(id string, keys []string, hints string, child sdui.Node) sdui.Node
 }
 
 func (a *app) keyLine(ws, id string) string {
+	if v := a.viewerOf(ws, id); v != nil {
+		return watchedKeyLine(v.keyLine(ws, id), id)
+	}
+	if board := a.pageBoard(ws, id); board != "" && !a.watches() && a.stoppedHere(ws, board) {
+		return watchedKeyLine(a.boardKeyLine(ws, id), id)
+	}
+	return a.boardKeyLine(ws, id)
+}
+
+func watchedKeyLine(line, id string) string {
+	if kind, _ := pageOf(id); kind == kindTeam {
+		return watchedTeamLine
+	}
+	return watchedLine(line)
+}
+
+func (a *app) boardKeyLine(ws, id string) string {
+	if w := a.linkOf(ws, id); w != nil {
+		if w.status().State == boardwire.MemberWaiting {
+			return waitKeyLine
+		}
+		return ""
+	}
 	kind, ref := pageOf(id)
 	if kind == pageMorning {
 		return a.morningKeyLine(ws, id)
@@ -271,8 +327,16 @@ func (a *app) keyLine(ws, id string) string {
 		}
 	case kindAgent:
 		return a.profileLine(ws, ref)
+	case kindMove:
+		return a.moveLine(ws, ref)
 	case kindTeam:
-		return teamKeyLine(a.form(ws, id).Kind)
+		if b, ok := a.store.board(ws, viewBoard(id)); ok {
+			f := a.teamForm(ws, id, ref, b, true)
+			if f.Done != "" {
+				return closeKeyLine
+			}
+			return teamKeyLine(f.Kind)
+		}
 	}
 	return macKeyLine(id)
 }
@@ -296,6 +360,10 @@ func macKeyLine(id string) string {
 		return ideaKeyLine
 	case pageMine:
 		return mineKeyLine
+	case pageLink:
+		return linkKeyLine
+	case kindServer:
+		return backKeyLine
 	}
 	return ""
 }
@@ -318,8 +386,8 @@ func withKeyLine(n sdui.Node, line string) (sdui.Node, bool) {
 }
 
 func (a *app) startScreens() {
-	a.store.changed = a.touch
-	a.tl.changed = func(ws, card string) { a.touch(ws, card, "") }
+	a.store.watch(a.touch)
+	a.tl.watch = append(a.tl.watch, func(ws, card string) { a.touch(ws, card, "") })
 	a.pl.wg.Add(1)
 	go a.renderLoop()
 }
@@ -434,6 +502,9 @@ func (a *app) flush(ctx context.Context, ws string) {
 }
 
 func (a *app) showsClock(ws, id string) bool {
+	if v := a.viewerOf(ws, id); v != nil {
+		return v.showsClock(ws, id)
+	}
 	runs := func(c Card) bool { return !c.Draft && !closed(c.State) }
 	kind, ref := pageOf(id)
 	base, _ := pageQuery(ref)
@@ -456,12 +527,14 @@ func (s scope) covers(id string) bool {
 	switch kind {
 	case kindCard:
 		return s.cards[base]
-	case kindBoard, kindTeam, kindHowto, kindJournal:
+	case kindMove:
+		return s.boards[base] || base == boardNew && len(s.boards) > 0
+	case kindBoard, kindTeam, kindHowto, kindJournal, kindServer:
 		return s.boards[base]
 	case kindGate:
 		board, _, _ := strings.Cut(base, ":")
 		return s.boards[board]
-	case pageNeeds, pageMorning, pageMine, pageIdea, kindAgent:
+	case pageNeeds, pageMorning, pageMine, pageIdea, pageLink, kindAgent:
 		return len(s.cards) > 0 || len(s.boards) > 0
 	}
 	return false
@@ -572,7 +645,14 @@ func (a *app) publishPages(ctx context.Context, ws string) {
 		{ID: pageActivity(pageMorning), Kind: "page", Title: "Morning", State: "done"},
 	}
 	for _, b := range a.store.boards(ws) {
+		if sh, ok := a.store.share(ws, b.ID); ok && sh.Forgotten {
+			continue
+		}
 		list = append(list, contract.Activity{ID: pageActivity(boardPage(b.ID)), Kind: "page", Title: b.Title, State: "done"})
+	}
+	for _, w := range a.links.in(ws) {
+		st := w.status()
+		list = append(list, contract.Activity{ID: pageActivity(boardPage(st.Board)), Kind: "page", Title: cmp.Or(st.Title, nameBoard), State: "done"})
 	}
 	rctx, cancel := context.WithTimeout(ctx, renderTimeout)
 	defer cancel()
@@ -658,7 +738,11 @@ func (a *app) pageClosed(_ context.Context, r pluginsdk.ScreenRequest) {
 	defer a.ui.mu.Unlock()
 	p, id := a.ui.pages(r.WorkspaceID), r.Params[pageParam]
 	delete(p.phone, id)
-	if kind, ref := pageOf(id); (kind == kindTeam || kind == kindHowto) && strings.Contains(ref, "?") {
+	kind, ref := pageOf(id)
+	switch {
+	case kind == pageLink:
+		delete(p.forms, id)
+	case (kind == kindTeam || kind == kindHowto) && strings.Contains(ref, "?"):
 		if base, _ := pageQuery(ref); id != mergeFormPage(base) || p.forms[rulePage(base)].Kind == "" {
 			delete(p.forms, id)
 		}
@@ -681,7 +765,7 @@ func (a *app) uiEvent(ctx context.Context, _ *pluginsdk.Host, ev pluginsdk.UIEve
 		return nil, err
 	}
 	id, mac := eventPage(ev)
-	out, err := a.act(context.WithValue(ctx, originKey{}, id), ev, id, mac)
+	out, err := a.act(context.WithValue(withAction(ctx), originKey{}, id), ev, id, mac)
 	if id != "" {
 		a.rerender(ctx, ws, id, mac)
 	}
@@ -700,6 +784,15 @@ func (a *app) rerender(ctx context.Context, ws, id string, mac bool) {
 }
 
 func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool) (any, error) {
+	if v := a.viewerOf(ev.WorkspaceID, id); v != nil {
+		return v.watchedAct(ctx, ev, id, mac)
+	}
+	if w := a.linkOf(ev.WorkspaceID, id); w != nil {
+		return a.linkedAct(ctx, ev, id, w, mac)
+	}
+	if a.onlyReads(ev.WorkspaceID, id, ev) {
+		return nil, nil
+	}
 	switch ev.Action {
 	case actionRevealSession, actionOpenSession:
 		return a.openSession(ctx, ev, mac)
@@ -744,9 +837,18 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 			return nil, err
 		}
 		return a.show(ctx, ev.WorkspaceID, a.cardTarget(ev.WorkspaceID, card), mac)
+	case actionFolder:
+		return nil, a.folderAct(ctx, ev)
 	}
 	kind, ref := pageOf(id)
-	if board := viewBoard(id); board != "" && ev.Action == actionKey {
+	board := viewBoard(id)
+	switch {
+	case board != "" && ev.Action == actionServer:
+		return a.show(ctx, ev.WorkspaceID, serverPage(board), mac)
+	case (board != "" || kind == kindServer || kind == kindMove) && (ev.Action == actionTake || ev.Action == actionForget):
+		base, _ := pageQuery(ref)
+		return nil, a.statusAct(ev, id, base, mac)
+	case board != "" && ev.Action == actionKey:
 		if combo, _ := stringValue(ev.Value); viewKeyTarget(combo, board) != "" {
 			return a.show(ctx, ev.WorkspaceID, viewKeyTarget(combo, board), mac)
 		}
@@ -755,6 +857,10 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 	case kindBoard:
 		return a.boardAct(ctx, ev, ref, mac)
 	case kindCard:
+		base, _ := pageQuery(ref)
+		if b, f, ok := a.joinCardForm(ev.WorkspaceID, id, base); ok {
+			return a.joinCardAct(ctx, ev, id, b, f, mac)
+		}
 		return a.cardAct(ctx, ev, id, ref, mac)
 	case kindGate:
 		return a.gateAct(ctx, ev, id, ref, mac)
@@ -774,6 +880,10 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		return a.needsAct(ctx, ev, mac)
 	case pageMorning:
 		return a.morningAct(ctx, ev, id, ref, mac)
+	case pageLink:
+		return a.linkAct(ctx, ev, id, mac)
+	case kindMove, kindServer:
+		return a.shareAct(ctx, ev, id, ref, mac)
 	}
 	return nil, fmt.Errorf("unknown action %q", ev.Action)
 }
@@ -805,6 +915,7 @@ func (a *app) openTimes(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (an
 }
 
 func (a *app) show(ctx context.Context, ws, target string, mac bool) (any, error) {
+	a = a.root()
 	a.openAnew(ws, target)
 	if !mac {
 		return openPage(target), nil
@@ -818,6 +929,7 @@ func (a *app) show(ctx context.Context, ws, target string, mac bool) (any, error
 }
 
 func (a *app) display(ctx context.Context, ws, target string) error {
+	a = a.root()
 	if a.uiHost == nil {
 		return nil
 	}

@@ -15,6 +15,9 @@ import (
 func (e *screenEnv) last() string {
 	e.ui.mu.Lock()
 	defer e.ui.mu.Unlock()
+	if len(e.ui.focused) == 0 {
+		return ""
+	}
 	return e.ui.focused[len(e.ui.focused)-1]
 }
 

@@ -62,10 +62,16 @@ func (a *app) forgetNeeds() {
 func (a *app) needList(ws string) []Need {
 	needs := []Need{}
 	for _, b := range a.store.boards(ws) {
+		if a.stoppedHere(ws, b.ID) {
+			continue
+		}
 		for _, c := range a.store.cards(ws, b.ID) {
 			if n, ok := a.needOf(ws, b, c); ok {
 				needs = append(needs, n)
 			}
+		}
+		for _, j := range a.waitingJoins(ws, b.ID) {
+			needs = append(needs, Need{ID: j.Need, Title: j.Name + " wants to join", Label: b.Title, Text: accessWord(j.Level) + ". Ask for the code and let them in", Since: j.At})
 		}
 	}
 	slices.SortStableFunc(needs, func(x, y Need) int {
@@ -127,9 +133,16 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	}, true
 }
 
+func (a *app) waitingJoins(ws, board string) []joinAsk {
+	if _, ok := a.store.share(ws, board); !ok || a.stoppedHere(ws, board) {
+		return nil
+	}
+	return a.people.of(ws, board).Joins
+}
+
 func givenBack(reqs []Request) (Request, bool) {
 	for _, r := range slices.Backward(reqs) {
-		if r.Kind == requestGate && r.Verdict == nil && r.GivenBack && isUserAddress(r.To) {
+		if r.Kind == requestGate && r.Verdict == nil && r.GivenBack && isHuman(r.To) {
 			return r, true
 		}
 	}

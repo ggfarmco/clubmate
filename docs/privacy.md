@@ -1,6 +1,6 @@
 # CLM Companion privacy policy
 
-Last updated: 18 December 2026
+Last updated: 22 December 2026
 
 CLM Companion ("the app") is the iPhone and iPad app of Clubmate, a Mac app that has [its own page](privacy-mac.md). The app shows and controls the Clubmate that runs on your own Mac. This policy tells what data the app sends, where it goes and who can read it.
 
@@ -13,6 +13,8 @@ CLM Companion ("the app") is the iPhone and iPad app of Clubmate, a Mac app that
 ## Data that goes to your Mac
 
 The app connects to the Macs that you paired by a QR code. It sends to them what you do in the app: prompts, answers, task edits, files you attach, and the audio when you use the microphone. Your Mac turns speech into text on the Mac, or through ElevenLabs if you picked an ElevenLabs model there with your own ElevenLabs key; then your Mac sends ElevenLabs the audio of each phrase and the words of your voice dictionary. If you picked an ElevenLabs voice there, your Mac sends ElevenLabs the text of the answers that it reads aloud. ElevenLabs handles this data under its own terms and your account with it; nothing goes to ElevenLabs unless you add your key on the Mac. What your Mac then does with it (for example, sends a prompt to the AI agent that you set up there) is done by your Mac and your agent's provider, under their terms.
+
+If you put a Factory board on a team server on your Mac, your Mac sends that board to the server that your team runs: the cards, the threads, the decisions, the names of the agents and people, and the documents that the cards name. The people whom you let in and the administrator of that server can read it, and so can the AI agents that these people use on their own Macs. We do not run this server and receive nothing from it. The phone never talks to it; it shows such a board through your Mac.
 
 The app connects to your Mac in one of two ways:
 

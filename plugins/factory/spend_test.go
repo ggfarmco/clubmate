@@ -228,7 +228,7 @@ func TestStepTimeOpensItsSession(t *testing.T) {
 		many.times.Visits = append(many.times.Visits, timeVisit{Step: "dev", From: spendMinute(i), To: spendMinute(i + 1)})
 	}
 	s, _ := many.of(spendOn("one", "dev", 0, spendPiece(0, 1, 1), spendPiece(2, 3, 1))).step("dev")
-	step := sdui.RouteStep{Visits: visitLines(many.times.Visits, false)}
+	step := sdui.RouteStep{Visits: waiter(plainYou).visitLines(many.times.Visits, false)}
 	s.linkTimes(&step, len(many.times.Visits))
 	assert.Equal(t, []string{"", "times:one", ""}, []string{step.Visits[0].Times, step.Visits[1].Times, step.Visits[2].Times}, "a sum of early visits")
 }

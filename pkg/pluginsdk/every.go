@@ -17,3 +17,14 @@ func Every(ctx context.Context, interval time.Duration, run func()) {
 		run()
 	}
 }
+
+func Sleep(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}

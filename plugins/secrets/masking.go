@@ -20,7 +20,8 @@ import (
 )
 
 const (
-	viaMemory = "memory"
+	viaMemory  = "memory"
+	viaFactory = "factory"
 
 	leakPrefix  = "leak/"
 	leakKeep    = 90 * 24 * time.Hour
@@ -56,7 +57,7 @@ func (p *plugin) maskValuesCmd(ctx context.Context, cmd pluginsdk.CommandRun) (a
 }
 
 func (p *plugin) maskTextCmd(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
-	if err := pluginOnly(cmd, viaMemory); err != nil && !isUser(cmd) {
+	if err := pluginOnly(cmd, viaMemory, viaFactory); err != nil && !isUser(cmd) {
 		return nil, err
 	}
 	var in contract.MaskedText

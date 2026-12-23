@@ -57,18 +57,17 @@ type mergeDraft struct {
 }
 
 type mergeAt struct {
-	Step Step
-	Name string
+	Step  Step
+	Name  string
+	Yours bool
 }
 
-func mergeAtOf(b Board) (mergeAt, bool) {
+func (a *app) mergeAtOf(b Board) (mergeAt, bool) {
 	s, ok := finalStep(b)
-	return mergeAt{Step: s, Name: stepNames(b, routeOrder(b))[s.ID]}, ok
+	return mergeAt{Step: s, Name: stepNames(b, routeOrder(b))[s.ID], Yours: ok && a.isOwner(s.Gate.Decider)}, ok
 }
 
 func (m mergeAt) free() bool { return m.Step.Gate.Decider == "" }
-
-func (m mergeAt) yours() bool { return isUserAddress(m.Step.Gate.Decider) }
 
 func mergeFormPage(board string) string { return howtoPage(board) + "?" + queryForm + "=" + formMerge }
 
@@ -82,6 +81,9 @@ func newMergeForm(b Board) pageForm {
 }
 
 func (a *app) mergeFormOf(ws, id, ref string, b Board, mac bool) pageForm {
+	if a.watches() {
+		return pageForm{}
+	}
 	f := a.form(ws, id)
 	if f.Kind == "" && !mac {
 		_, q := pageQuery(ref)
@@ -101,7 +103,7 @@ func (a *app) mergeFormOf(ws, id, ref string, b Board, mac bool) pageForm {
 
 func (d mergeDraft) next(m mergeAt) mergeSettings {
 	next := d.Now
-	if next.To != "" || !m.yours() {
+	if next.To != "" || !m.Yours {
 		next.Risk = slices.DeleteFunc(slices.Clone(next.Risk), func(r RiskRule) bool { return slices.Contains(d.Off, r) })
 	}
 	return next.clean()
@@ -112,7 +114,7 @@ func (d mergeDraft) ready(m mergeAt) bool {
 }
 
 func (a *app) mergeBlock(ws, id string, b Board, open, mac bool) (sdui.Node, bool) {
-	m, ok := mergeAtOf(b)
+	m, ok := a.mergeAtOf(b)
 	if !ok {
 		return sdui.Node{}, false
 	}
@@ -146,20 +148,20 @@ func (a *app) mergeSentence(ws string, b Board, m mergeAt) (line, more string) {
 				labels = append(labels, r.Label)
 			}
 		}
-		more = "Always wait for you: " + strings.Join(labels, ", ") + "."
+		more = "Always wait for " + a.whom() + ": " + strings.Join(labels, ", ") + "."
 	}
 	at := "At " + m.Name + ", "
 	switch {
 	case m.free():
 		return at + "nobody has to approve. A card lands when its checks pass.", more
-	case !m.yours():
-		line = at + a.shortName(ws, m.Step.Gate.Decider) + " decides. A card does not wait for you."
+	case !m.Yours:
+		line = at + a.shortName(ws, m.Step.Gate.Decider) + " decides. A card does not wait for " + a.whom() + "."
 	case s.To == "":
-		line, more = at+"only you decide. A card there waits until you answer.", ""
+		line, more = at+a.voice("only you decide. A card there waits until you answer.", "only %[1]s decides. A card there waits until %[1]s answers."), ""
 	default:
-		line = at + a.shortName(ws, s.To) + " decides if you don't answer for " + waitText(time.Duration(s.After)*time.Second) + ". With “I'm away” on, at once."
+		line = at + a.shortName(ws, s.To) + " decides if " + a.noAnswer() + " for " + waitText(time.Duration(s.After)*time.Second) + ". " + a.voice("With “I'm away” on, at once.", "When %s is away, at once.")
 		if more == "" {
-			more = "Every card at " + m.Name + " can land without you."
+			more = "Every card at " + m.Name + " can land without " + a.whom() + "."
 		}
 	}
 	if when := m.Step.Gate.When; len(when) > 0 {
@@ -169,7 +171,7 @@ func (a *app) mergeSentence(ws string, b Board, m mergeAt) (line, more string) {
 }
 
 func (a *app) mergeForm(ws, id string, b Board, f pageForm, mac bool) sdui.Node {
-	m, ok := mergeAtOf(b)
+	m, ok := a.mergeAtOf(b)
 	if !ok {
 		return sdui.Empty(textGone)
 	}
@@ -179,7 +181,7 @@ func (a *app) mergeForm(ws, id string, b Board, f pageForm, mac bool) sdui.Node 
 		body = append(body, sdui.WithTone(sdui.Text(textChanged), toneWarning))
 	}
 	body = append(body, a.mergeWho(ws, id, b, m, d))
-	if d.Now.To != "" || !m.yours() {
+	if d.Now.To != "" || !m.Yours {
 		body = append(body, a.mergeRules(id, m, d, f.Kind == formRule))
 	} else if n := len(d.Now.Risk); n > 0 {
 		body = append(body, sdui.MutedText("Your "+countWord(n, "rule")+oneOrMany(n, " stays", " stay")+" saved."))
@@ -208,7 +210,7 @@ func (a *app) mergeWho(ws, id string, b Board, m mergeAt, d mergeDraft) sdui.Nod
 	switch {
 	case m.free():
 		return sdui.MutedText("This board has no merge gate: a card lands by itself when its checks pass.")
-	case !m.yours():
+	case !m.Yours:
 		return sdui.MutedText("At " + m.Name + ", " + a.shortName(ws, m.Step.Gate.Decider) + " decides. A card does not wait for you.")
 	}
 	who := sdui.WithAction(sdui.Select(id+"/form/who", a.whoOptions(ws, d), string(d.Now.To)), actionMergeWho)
@@ -341,7 +343,7 @@ func (a *app) mergeEffect(ws string, b Board, m mergeAt, d mergeDraft) []string 
 		out = append(out, line)
 	}
 	if off := slices.DeleteFunc(slices.Clone(d.Base.Risk), func(r RiskRule) bool { return slices.Contains(next.Risk, r) }); len(off) > 0 {
-		if m.yours() {
+		if m.Yours {
 			out = append(out, a.shortName(ws, next.To)+" may then decide on "+rulesText(off)+".")
 		} else {
 			out = append(out, upperFirst(rulesText(off))+" may then land without you.")
@@ -368,7 +370,7 @@ func (a *app) mergeEffect(ws string, b Board, m mergeAt, d mergeDraft) []string 
 }
 
 func (a *app) waitingSentence(ws string, b Board, m mergeAt, now, next mergeSettings, then, when string) string {
-	if !m.yours() || now.To == next.To && now.After == next.After {
+	if !m.Yours || now.To == next.To && now.After == next.After {
 		return ""
 	}
 	var cards []Card
@@ -478,20 +480,20 @@ func (a *app) mergeChange(ws string, live Board) []sdui.Node {
 	if !mergeChanged(live, next) {
 		return nil
 	}
-	was, _ := mergeAtOf(live)
-	will, _ := mergeAtOf(next)
+	was, _ := a.mergeAtOf(live)
+	will, _ := a.mergeAtOf(next)
 	now, then := mergeOf(live), mergeOf(next)
 	var out []sdui.Node
 	if x, y := a.decidesText(ws, live, was), a.decidesText(ws, next, will); x != y {
 		out = append(out, nowThen(headingAnswer+" at "+was.Name, x, y))
 	}
-	if x, y := keepsText(was, now), keepsText(will, then); !slices.Equal(now.Risk, then.Risk) || x != y && (was.yours() || will.yours()) {
+	if x, y := keepsText(was, now), keepsText(will, then); !slices.Equal(now.Risk, then.Risk) || x != y && (was.Yours || will.Yours) {
 		if x == y {
 			x, y = ruleList(now.Risk), ruleList(then.Risk)
 		}
 		out = append(out, nowThen(headingAlways, x, y))
 	}
-	if will.yours() {
+	if will.Yours {
 		if line := a.waitingSentence(ws, live, was, now, then, ". ", "you switch this on"); line != "" {
 			out = append(out, sdui.Text(line))
 		}
@@ -523,7 +525,7 @@ func (a *app) decidesText(ws string, b Board, m mergeAt) string {
 	switch {
 	case m.free():
 		return "nobody has to approve"
-	case !m.yours():
+	case !m.Yours:
 		return a.shortName(ws, m.Step.Gate.Decider) + " decides"
 	case s.To == "":
 		return "the card waits for you"
@@ -532,7 +534,7 @@ func (a *app) decidesText(ws string, b Board, m mergeAt) string {
 }
 
 func keepsText(m mergeAt, s mergeSettings) string {
-	if m.yours() && s.To == "" {
+	if m.Yours && s.To == "" {
 		return "every card"
 	}
 	return ruleList(s.Risk)
@@ -546,7 +548,7 @@ func ruleList(rules []RiskRule) string {
 }
 
 func (a *app) openMerge(ctx context.Context, ws, id string, b Board, mac bool) (any, error) {
-	m, ok := mergeAtOf(b)
+	m, ok := a.mergeAtOf(b)
 	if !ok {
 		return nil, nil
 	}
@@ -561,7 +563,7 @@ func (a *app) openMerge(ctx context.Context, ws, id string, b Board, mac bool) (
 }
 
 func (a *app) focusWho(ctx context.Context, ws, id string, m mergeAt) error {
-	if !m.yours() {
+	if !m.Yours {
 		return a.focusKeys(ctx, ws, id)
 	}
 	return a.focusNode(ctx, ws, id, "form/who")
@@ -692,7 +694,7 @@ func (a *app) closeMerge(ctx context.Context, ws, id string, b Board, f pageForm
 	switch {
 	case f.Kind == formRule && mac:
 		a.setForm(ws, id, back)
-		m, _ := mergeAtOf(b)
+		m, _ := a.mergeAtOf(b)
 		return nil, a.focusWho(ctx, ws, id, m)
 	case f.Kind == formRule:
 		a.setForm(ws, mergeFormPage(b.ID), back)
@@ -707,7 +709,7 @@ func (a *app) closeMerge(ctx context.Context, ws, id string, b Board, f pageForm
 }
 
 func (a *app) applyMergeForm(ctx context.Context, ev pluginsdk.UIEvent, id string, b Board, f pageForm, mac bool) (any, error) {
-	m, ok := mergeAtOf(b)
+	m, ok := a.mergeAtOf(b)
 	if !ok || f.Kind != formMerge || !f.Merge.ready(m) {
 		return nil, nil
 	}

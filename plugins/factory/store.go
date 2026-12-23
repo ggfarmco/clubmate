@@ -35,13 +35,36 @@ type store struct {
 	state map[string]*workspaceState
 	auto  sync.Map
 
-	changed func(ws, card, board string)
+	guard    func(ctx context.Context, ws, board string) error
+	watchers []func(ws, card, board string)
 }
 
 func (s *store) touched(ws, card, board string) {
-	if s.changed != nil {
-		s.changed(ws, card, board)
+	for _, fn := range s.watchers {
+		fn(ws, card, board)
 	}
+}
+
+func (s *store) watch(fn func(ws, card, board string)) {
+	s.watchers = append(s.watchers, fn)
+}
+
+func (s *store) mayWrite(ctx context.Context, ws, board string) error {
+	if err := s.ensure(ctx, ws); err != nil || s.guard == nil {
+		return err
+	}
+	return s.guard(ctx, ws, board)
+}
+
+func (s *store) mayWriteCard(ctx context.Context, ws, card string) error {
+	if err := s.ensure(ctx, ws); err != nil || s.guard == nil {
+		return err
+	}
+	c, ok := s.card(ws, card)
+	if !ok {
+		return errCardNotFound
+	}
+	return s.guard(ctx, ws, c.Board)
 }
 
 type workspaceState struct {
@@ -59,6 +82,7 @@ type workspaceState struct {
 	wakes    map[string]heldWake
 	away     Away
 	stood    map[string]stood
+	shares   map[string]boardShare
 	seq      int
 }
 
@@ -137,7 +161,7 @@ func (s *store) addBoard(ctx context.Context, ws string, b Board) (Board, error)
 }
 
 func (s *store) mutateBoard(ctx context.Context, ws, id string, fn func(*Board) error) (Board, error) {
-	if err := s.ensure(ctx, ws); err != nil {
+	if err := s.mayWrite(ctx, ws, id); err != nil {
 		return Board{}, err
 	}
 	defer s.lock(ws)()
@@ -160,7 +184,7 @@ func (s *store) mutateBoard(ctx context.Context, ws, id string, fn func(*Board) 
 }
 
 func (s *store) mutateBoardCards(ctx context.Context, ws, id string, fn func(*Board, []Card) ([]Card, error)) (Board, []Card, error) {
-	if err := s.ensure(ctx, ws); err != nil {
+	if err := s.mayWrite(ctx, ws, id); err != nil {
 		return Board{}, nil, err
 	}
 	defer s.lock(ws)()
@@ -195,7 +219,7 @@ func (s *store) mutateBoardCards(ctx context.Context, ws, id string, fn func(*Bo
 }
 
 func (s *store) mutateCard(ctx context.Context, ws, id string, fn func(*Card) error) (Card, error) {
-	if err := s.ensure(ctx, ws); err != nil {
+	if err := s.mayWriteCard(ctx, ws, id); err != nil {
 		return Card{}, err
 	}
 	defer s.lock(ws)()
@@ -216,7 +240,7 @@ func (s *store) mutateCard(ctx context.Context, ws, id string, fn func(*Card) er
 }
 
 func (s *store) addCard(ctx context.Context, ws string, c Card) (Card, error) {
-	if err := s.ensure(ctx, ws); err != nil {
+	if err := s.mayWrite(ctx, ws, c.Board); err != nil {
 		return Card{}, err
 	}
 	defer s.lock(ws)()
@@ -270,8 +294,8 @@ func (s *store) loaded(ws string) bool {
 	return s.state[ws] != nil
 }
 
-func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
-	st := &workspaceState{
+func emptyState() *workspaceState {
+	return &workspaceState{
 		boards:   map[string]Board{},
 		cards:    map[string]Card{},
 		logs:     map[string][]spell{},
@@ -283,7 +307,12 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 		retros:   map[string]Retro{},
 		wakes:    map[string]heldWake{},
 		stood:    map[string]stood{},
+		shares:   map[string]boardShare{},
 	}
+}
+
+func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
+	st := emptyState()
 	boardKeys, err := s.h.StorageList(ctx, boardKey(ws, ""))
 	if err != nil {
 		return nil, fmt.Errorf("list boards: %w", err)
@@ -329,6 +358,9 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 	}
 	if err := s.loadAway(ctx, ws, st); err != nil {
 		return nil, err
+	}
+	if err := s.loadShares(ctx, ws, st); err != nil {
+		return nil, fmt.Errorf("shared boards: %w", err)
 	}
 	if err := s.loadSpend(ctx, ws, st); err != nil {
 		return nil, err

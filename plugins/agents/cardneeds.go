@@ -414,6 +414,9 @@ func shownCardSession(recs []record, card, asking string) (record, bool) {
 func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, all []record, children map[string]string) (string, error) {
 	card := cardOnScreen(a.shownScreen(workspace.ID))
 	if card == "" {
+		a.uiMu.Lock()
+		p.shownCard = shownCard{}
+		a.uiMu.Unlock()
 		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(""))
 	}
 	entry := a.cardNeeds.asking(workspace.ID, card)
@@ -423,7 +426,11 @@ func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace p
 		s = a.session(rec.ID)
 	}
 	if s == nil {
-		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(noCardSession))
+		text := ""
+		if a.mayHaveSession(p, workspace.ID, card) {
+			text = noCardSession
+		}
+		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(text))
 	}
 	sc := a.screen(ctx, workspace.ID, s, children[rec.ID])
 	sc.Workspace, sc.Folders = workspace.Name, workspace

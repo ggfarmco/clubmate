@@ -100,7 +100,7 @@ func (a *app) ideaAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac 
 
 func (a *app) myIdeas(ws string) []Card {
 	var mine []Card
-	for _, c := range a.store.cards(ws, "") {
+	for _, c := range a.cardsInList(ws) {
 		if c.Requester == userLocal {
 			mine = append(mine, c)
 		}

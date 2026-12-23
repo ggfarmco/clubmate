@@ -100,8 +100,7 @@ func (f journalFilter) matches(r journalRow) bool {
 	case "":
 		return true
 	case agentUser:
-		kind, _, err := ParseAddress(string(r.e.By))
-		return err == nil && kind == addrUser
+		return isHuman(r.e.By)
 	}
 	return r.e.By == agentAddress(f.Agent)
 }
@@ -324,7 +323,7 @@ func (a *app) journalQuestions(ws string, cards map[string]Card) []journalRow {
 }
 
 func (a *app) journalControls(ws, board, page string, f journalFilter, rows []journalRow) sdui.Node {
-	agents := []sdui.Option{{Value: filterAll, Label: "All agents"}, {Value: agentUser, Label: "You"}}
+	agents := []sdui.Option{{Value: filterAll, Label: "All agents"}, {Value: agentUser, Label: titleCase(a.waiter().name())}}
 	seen := map[string]bool{}
 	var named []sdui.Option
 	for _, r := range rows {
