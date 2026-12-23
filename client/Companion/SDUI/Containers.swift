@@ -136,6 +136,7 @@ private struct ScrollsUnlessNested: ViewModifier {
     private static func scrollsItself(_ node: SDUINode) -> Bool {
         if scrolling.contains(node.newest.type) { return true }
         if node.type == "document", node.string("size") != "fit" { return true }
+        if node.type == "timedays" { return false }
         return node.children.contains(where: scrollsItself)
     }
 

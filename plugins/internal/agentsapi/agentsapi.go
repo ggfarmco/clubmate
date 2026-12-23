@@ -177,7 +177,9 @@ type Discussion struct {
 }
 
 type LimitWait struct {
-	At time.Time `json:"at"`
+	At    time.Time `json:"at"`
+	Reset time.Time `json:"reset,omitzero"`
+	Name  string    `json:"name,omitempty"`
 }
 
 type Card struct {

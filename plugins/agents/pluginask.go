@@ -17,7 +17,7 @@ import (
 var errAskPlugin = errors.New("only the factory plugin may run this command")
 
 func askCaller(cmd pluginsdk.CommandRun) error {
-	if cmd.Via != factoryPlugin || cmd.Agent || cmd.Caller != "" {
+	if !byFactory(cmd) || cmd.Caller != "" {
 		return errAskPlugin
 	}
 	return nil

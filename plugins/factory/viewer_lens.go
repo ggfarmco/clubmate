@@ -150,6 +150,9 @@ func (noExecutor) ForgetAsk(context.Context, string, string, string) error { ret
 func (noExecutor) Prompt(context.Context, string, string, string) error    { return errWatchOnly }
 
 func (noExecutor) SetNeeds(context.Context, string, []Need, []string) error { return errWatchOnly }
+func (noExecutor) SetStops(context.Context, string, []agentsapi.CardStop) error {
+	return errWatchOnly
+}
 
 func newViewer(main *app, lk link, bodies []boardwire.Body) (*app, error) {
 	g := &watching{main: main, ws: lk.Workspace, board: lk.Board, server: lk.Server, me: lk.Person, docs: map[string][]sharedPaper{}}
@@ -438,11 +441,14 @@ func (l lens) hold(in *boardwire.Hold) *hold {
 func (l lens) toLog(in []boardwire.Spell) []spell {
 	out := make([]spell, 0, len(in))
 	for _, s := range in {
-		state := s.State
+		sp := spell{At: l.at(s.At), Step: s.Step, State: s.State}
 		if s.Held {
-			state = stateWaitsForCard
+			sp.State = stateWaitsForCard
 		}
-		out = append(out, spell{At: l.at(s.At), Step: s.Step, State: state})
+		if s.Limit != nil {
+			sp.Limit = &agentsapi.Limit{Runtime: l.title(s.Limit.Runtime), Name: l.title(s.Limit.Name), Reset: s.Limit.Reset}
+		}
+		out = append(out, sp)
 	}
 	return out
 }

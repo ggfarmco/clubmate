@@ -212,7 +212,7 @@ func (s *session) recordTurnLocked(turn int, actor, kind string, payload any) {
 	e := s.envelope(actor, kind, raw)
 	e.Turn = turn
 	s.writeLocked(e)
-	if kind == kindTurnEnd && s.timed != nil {
+	if (kind == kindTurnEnd || kind == kindClose) && s.timed != nil {
 		s.timed()
 	}
 	s.askTasksLocked()

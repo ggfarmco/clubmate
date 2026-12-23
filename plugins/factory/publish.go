@@ -281,7 +281,11 @@ func (o outgoing) wireCard(c Card, log []spell) boardwire.Card {
 		out.Attachments = append(out.Attachments, boardwire.Attachment{Kind: at.Kind, Title: at.Title})
 	}
 	for _, s := range log {
-		out.Log = append(out.Log, boardwire.Spell{At: s.At, Step: s.Step, State: wireState(s.State), Held: s.State == stateWaitsForCard})
+		sp := boardwire.Spell{At: s.At, Step: s.Step, State: wireState(s.State), Held: s.State == stateWaitsForCard}
+		if s.Limit != nil {
+			sp.Limit = &boardwire.SpellLimit{Runtime: s.Limit.Runtime, Name: s.Limit.Name, Reset: s.Limit.Reset}
+		}
+		out.Log = append(out.Log, sp)
 	}
 	return out
 }

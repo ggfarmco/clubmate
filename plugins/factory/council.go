@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -72,6 +74,8 @@ type seat struct {
 	Limited   bool       `json:"limited,omitempty"`
 	LimitBack *time.Time `json:"limitBack,omitempty"`
 
+	Limit *agentsapi.Limit `json:"limit,omitempty"`
+
 	WaitsFor []busyAgent `json:"waitsFor,omitempty"`
 }
 
@@ -88,18 +92,19 @@ func (k *council) clone() *council {
 	out := *k
 	out.Seats = slices.Clone(k.Seats)
 	for i := range out.Seats {
-		out.Seats[i].LimitBack = cloneTime(k.Seats[i].LimitBack)
+		out.Seats[i].LimitBack = cloneOf(k.Seats[i].LimitBack)
+		out.Seats[i].Limit = cloneOf(k.Seats[i].Limit)
 		out.Seats[i].WaitsFor = cloneBusy(k.Seats[i].WaitsFor)
 	}
-	out.Deadline = cloneTime(k.Deadline)
+	out.Deadline = cloneOf(k.Deadline)
 	return &out
 }
 
-func cloneTime(at *time.Time) *time.Time {
-	if at == nil {
+func cloneOf[T any](v *T) *T {
+	if v == nil {
 		return nil
 	}
-	out := *at
+	out := *v
 	return &out
 }
 

@@ -176,11 +176,10 @@ final class StoreContractTests: XCTestCase {
             XCTAssertEqual(node.type, "list")
             return node.items()
         }
-        XCTAssertEqual(try rows("time").map(\.label), ["3 h 31 min so far", "26 min waited for you", "46 min other pauses"])
+        XCTAssertEqual(try rows("time").map(\.label), ["3 h 31 min so far", "26 min waited for you", "7 h 18 min waited for the limit", "46 min other pauses"])
         let dev = try XCTUnwrap(rows("route").first { $0.id == "dev" })
         XCTAssertEqual(dev.detail, "1 h 24 min · 2 visits")
-        let card = try XCTUnwrap(rows("paths").last)
-        XCTAssertEqual(card.detail, "6 h 54 min in all · 1 h waited for you")
+        XCTAssertEqual(try rows("paths").suffix(2).map(\.detail), ["6 h 54 min in all · 1 h waited for you", "Claude weekly · 13:02–16:03"])
     }
 
     func testAnOldPhoneReadsTheSpendAsRowsAndPicksThePeriod() throws {
@@ -189,6 +188,7 @@ final class StoreContractTests: XCTestCase {
         XCTAssertEqual(try rows("spend").map(\.detail), ["Weekly share not recorded", "3% · $3.0", "$11.7 · 14%"])
         XCTAssertEqual(try rows("route").first { $0.id == "dev/visit/1" }?.detail, "1 h 22 min · $33.8 · 40%")
         XCTAssertEqual(try rows("paths/rows").first { $0.id == "fc_2" }?.caption, "$84.2 at API rates")
+        XCTAssertEqual(try rows("paths/rows").first { $0.id == "fc_2/limit" }?.label, "3 h 4 min waited for the limit")
         let period = try XCTUnwrap(nodes.first { $0.type == "select" })
         XCTAssertEqual(period.string("value"), "30d")
         let event = UIAction.event(for: period, trigger: .change("7d"), slot: "factory.main", workspaceID: "")
@@ -211,8 +211,10 @@ final class StoreContractTests: XCTestCase {
     func testAnOldPhoneReadsTheAgentTimesAndOpensTheLongestCall() throws {
         let nodes = try JSONDecoder().decode(SDUINode.self, from: Fixture.data("sdui-agent-times")).flattened
         func rows(_ id: String) throws -> [SDUIItem] { try XCTUnwrap(nodes.first { $0.id == id && $0.type == "list" }).items() }
-        XCTAssertEqual(try rows("time").map(\.detail), ["Dec 15 01:12 – now", "≈ 90 h 10 min · 59% · was 61%", "1 min · 0% · was 0%"])
+        XCTAssertEqual(try rows("time").map(\.detail), ["Dec 15 01:12 – now", "≈ 90 h 10 min · 59% · was 61%", "1 min · 0% · was 0%", "Claude weekly · not in agent time"])
         XCTAssertEqual(try rows("tokens").last?.detail, "9.1 B · 8.2 B")
+        XCTAssertEqual(try rows("limit").map(\.label), ["9 h 16 min waited for the limit so far", "Claude weekly · 6 h 49 min", "Codex · 2 h 27 min", "2 more stops"])
+        XCTAssertEqual(try rows("session").dropFirst().map(\.label), ["6 h 49 min waited for the limit", "12 min other pauses"])
         let table = try XCTUnwrap(nodes.first { $0.type == "table" })
         let row = try XCTUnwrap(table.tableRows().first)
         XCTAssertEqual(row.cells.map(\.text), ["go test", "≈ 21 h", "44 s", "18 min 21 s"])

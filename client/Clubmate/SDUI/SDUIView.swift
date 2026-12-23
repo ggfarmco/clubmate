@@ -420,6 +420,7 @@ struct SDUINodeView: View, Equatable {
         case "graph": GraphNodeView(node: node)
         case "route": RouteNodeView(node: node)
         case "timebar": TimebarNodeView(node: node)
+        case "timedays": TimeDaysNodeView(node: node)
         case "cardpaths": CardPathsNodeView(node: node)
         case "parts": PartsNodeView(node: node)
         case "flow": FlowNodeView(node: node)
@@ -462,7 +463,7 @@ struct SDUIChildren: View {
 enum SDUIGutter {
     static func pads(_ node: SDUINode) -> Bool {
         switch node.type {
-        case "stack", "split", "scroll", "asideFold", "spacer", "form", "sheet", "card", "keys", "decision":
+        case "stack", "split", "scroll", "asideFold", "spacer", "form", "sheet", "card", "keys", "decision", "timedays":
             false
         case "list", "tree", "table", "header", "crumb", "empty", "graph", "lanes", "runstrip", "board", "composer", "surface":
             false

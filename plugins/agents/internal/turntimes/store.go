@@ -3,6 +3,7 @@ package turntimes
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ const (
 	Keep      = 90 * day
 	dayExt    = ".jsonl"
 	sinceFile = "since"
+	stopsFile = "stops"
 )
 
 type Cursor struct {
@@ -41,6 +43,8 @@ type Store struct {
 	firsts  map[string]time.Time
 	pruned  time.Time
 	tornDay map[string]bool
+	stops   map[string]Stop
+	stopsAt time.Time
 }
 
 type place struct {
@@ -49,13 +53,14 @@ type place struct {
 	row   string
 	at    int64
 	size  int
-	off   int64
+	seq   int64
 }
 
 type rowHead struct {
 	V         int       `json:"v"`
 	Session   string    `json:"s"`
 	Workspace string    `json:"ws"`
+	Seq       int64     `json:"seq"`
 	Off       int64     `json:"off"`
 	Last      int64     `json:"last"`
 	From      time.Time `json:"from"`
@@ -65,7 +70,7 @@ func OpenStore(dir string, now time.Time) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, now: now, places: map[string]place{}, firsts: map[string]time.Time{}, tornDay: map[string]bool{}}
+	s := &Store{dir: dir, now: now, places: map[string]place{}, firsts: map[string]time.Time{}, tornDay: map[string]bool{}, stops: map[string]Stop{}}
 	if err := s.readSince(now); err != nil {
 		return nil, err
 	}
@@ -82,6 +87,8 @@ func OpenStore(dir string, now time.Time) (*Store, error) {
 			var h rowHead
 			if json.Unmarshal(line, &h) == nil && h.Session != "" {
 				s.note(h, name, at, len(line))
+			} else {
+				s.noteStop(line)
 			}
 			at += int64(len(line))
 		})
@@ -133,7 +140,68 @@ func (s *Store) LastRow(session string) (*Row, error) {
 	return &r, nil
 }
 
-func (s *Store) Append(rows []Row, mark *Mark) error {
+func (s *Store) OpenStop(session string) (Stop, bool) {
+	for _, stop := range s.stops {
+		if stop.Session == session && session != "" && stop.End.IsZero() {
+			return stop, true
+		}
+	}
+	return Stop{}, false
+}
+
+func (s *Store) Stops(workspace, session string) []Stop {
+	var out []Stop
+	for _, stop := range s.stops {
+		if (workspace == "" || stop.Workspace == workspace) && (session == "" || stop.Session == session) {
+			out = append(out, stop)
+		}
+	}
+	slices.SortFunc(out, func(a, b Stop) int { return cmp.Or(a.From.Compare(b.From), cmp.Compare(a.ID, b.ID)) })
+	return out
+}
+
+func (s *Store) StopsSince() time.Time {
+	return s.stopsAt
+}
+
+func (s *Store) StopsRead(now time.Time) error {
+	at := now.Add(-closedLogs).UTC().Truncate(time.Second)
+	if err := s.writeMark(stopsFile, at); err != nil {
+		return err
+	}
+	s.stopsAt = at
+	return nil
+}
+
+func (s *Store) PutStops(stops []Stop) (changed bool, err error) {
+	lines, news := map[string][]byte{}, map[string]Stop{}
+	for _, stop := range stops {
+		old, had := s.stops[stop.ID]
+		stop = stop.after(old)
+		if stop.From.Before(s.now.Add(-Keep)) || had && stop == old {
+			continue
+		}
+		line, err := json.Marshal(stop)
+		if err != nil {
+			return false, err
+		}
+		name := dayFile(stop.From)
+		lines[name], news[stop.ID] = append(append(lines[name], line...), '\n'), stop
+	}
+	for _, name := range slices.Sorted(maps.Keys(lines)) {
+		if _, err := s.write(name, lines[name]); err != nil {
+			return changed, err
+		}
+		changed = true
+	}
+	maps.Copy(s.stops, news)
+	return changed, nil
+}
+
+func (s *Store) Append(rows []Row, stops []Stop, mark *Mark) error {
+	if _, err := s.PutStops(stops); err != nil {
+		return err
+	}
 	type dayLines struct {
 		heads []rowHead
 		lines [][]byte
@@ -157,7 +225,7 @@ func (s *Store) Append(rows []Row, mark *Mark) error {
 		marks[mark.Session] = *mark
 	}
 	for _, r := range rows {
-		h := rowHead{V: r.V, Session: r.Session, Workspace: r.Workspace, Off: r.Off, Last: r.Last, From: r.From}
+		h := rowHead{V: r.V, Session: r.Session, Workspace: r.Workspace, Seq: r.Seq, Off: r.Off, Last: r.Last, From: r.From}
 		if r.From.Before(s.now.Add(-Keep)) {
 			if h.Off > marks[h.Session].Off {
 				marks[h.Session] = Mark{Session: h.Session, Off: h.Off, Last: h.Last}
@@ -232,9 +300,11 @@ func (s *Store) Prune(now time.Time) error {
 	if err != nil {
 		return err
 	}
+	oldest := dayFile(now.Add(-Keep))
+	maps.DeleteFunc(s.stops, func(_ string, stop Stop) bool { return dayFile(stop.From) < oldest })
 	var errs []error
 	for _, name := range days {
-		if name < dayFile(now.Add(-Keep)) {
+		if name < oldest {
 			errs = append(errs, os.Remove(filepath.Join(s.dir, name)))
 		}
 	}
@@ -247,8 +317,8 @@ func (s *Store) note(h rowHead, name string, at int64, size int) {
 		p.Cursor = Cursor{Off: h.Off, Last: h.Last}
 	}
 	if h.V > 0 {
-		if h.Off >= p.off {
-			p.row, p.at, p.size, p.off = name, at, size, h.Off
+		if h.Seq >= p.seq {
+			p.row, p.at, p.size, p.seq = name, at, size, h.Seq
 		}
 		if p.first.IsZero() || h.From.Before(p.first) {
 			p.first = h.From
@@ -258,6 +328,13 @@ func (s *Store) note(h rowHead, name string, at int64, size int) {
 		}
 	}
 	s.places[h.Session] = p
+}
+
+func (s *Store) noteStop(line []byte) {
+	var stop Stop
+	if bytes.Contains(line, stopMark) && json.Unmarshal(line, &stop) == nil && stop.ID != "" {
+		s.stops[stop.ID] = stop
+	}
 }
 
 func (s *Store) write(name string, data []byte) (at int64, err error) {
@@ -301,19 +378,35 @@ func (s *Store) days() ([]string, error) {
 }
 
 func (s *Store) readSince(now time.Time) error {
-	path := filepath.Join(s.dir, sinceFile)
-	raw, err := os.ReadFile(path)
-	if err == nil {
-		if at, err := time.Parse(time.RFC3339, strings.TrimSpace(string(raw))); err == nil {
-			s.since = at
-			return nil
-		}
+	at, err := s.readMark(stopsFile)
+	if err != nil {
+		return err
 	}
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	s.stopsAt = at
+	if s.since, err = s.readMark(sinceFile); err != nil || !s.since.IsZero() {
 		return err
 	}
 	s.since = now.UTC().Truncate(time.Second)
-	return os.WriteFile(path, []byte(s.since.Format(time.RFC3339)+"\n"), 0o600)
+	return s.writeMark(sinceFile, s.since)
+}
+
+func (s *Store) readMark(name string) (time.Time, error) {
+	raw, err := os.ReadFile(filepath.Join(s.dir, name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	at, err := time.Parse(time.RFC3339, strings.TrimSpace(string(raw)))
+	if err != nil {
+		return time.Time{}, nil
+	}
+	return at, nil
+}
+
+func (s *Store) writeMark(name string, at time.Time) error {
+	return os.WriteFile(filepath.Join(s.dir, name), []byte(at.Format(time.RFC3339)+"\n"), 0o600)
 }
 
 func dayFile(at time.Time) string {

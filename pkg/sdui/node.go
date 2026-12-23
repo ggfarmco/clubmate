@@ -244,6 +244,7 @@ type TableRow struct {
 
 type Cell struct {
 	Text   string   `json:"text,omitempty"`
+	Detail string   `json:"detail,omitempty"`
 	Bar    *float64 `json:"bar,omitempty"`
 	Tone   string   `json:"tone,omitempty"`
 	Spark  *Spark   `json:"spark,omitempty"`

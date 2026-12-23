@@ -198,6 +198,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | P | Next period of History: 7 days, 30 days, all time (Journal without a card filter). The choice is stored | factory |
 | ↑ ↓ or j k / ← → | In History: the visit in the step above or below / the card's visit before or after; the picked card is drawn in accent and the box names the visit, its hours and its time | client (`cardpaths` node) |
 | ↩ / Esc | In History: open the picked card / drop the pick (Esc without a pick goes back to the board) | client (`cardpaths` node) |
+| ← → / Esc | On the chart of days in Time and tokens (click it first): the day before or after / back to the last day with a stop | client (`timedays` node) |
 | F | Show only the moves in the card's timeline, or all of it again; on the Journal, show the posts and retros, or hide them again | factory |
 | T | Write to the card's thread: opens the thread form and moves the focus to its field (Esc folds it and keeps the text) | factory |
 | ↩, ⌥↩ | In a field of a Factory form: send the form, as its main button does (post to the thread, save, move, send back); new line. On New card or idea, which has two ways to send, ↩ is a new line too and ⌘↩ sends | factory |

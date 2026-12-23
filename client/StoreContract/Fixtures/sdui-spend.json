@@ -457,6 +457,12 @@
                 "activity": "a2"
               },
               {
+                "id": "fc_2/limit",
+                "label": "3 h 4 min waited for the limit",
+                "detail": "Claude weekly · 2 waits",
+                "activity": "a2"
+              },
+              {
                 "id": "fc_3",
                 "label": "#3 Agent secrets",
                 "detail": "6 h 54 min so far · in Developer: code",

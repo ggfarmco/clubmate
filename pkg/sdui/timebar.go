@@ -1,6 +1,7 @@
 package sdui
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,19 +24,24 @@ const (
 	TimebarParts  = "parts"
 )
 
+const KindLimit = "limit"
+
 var (
 	TimeShapes   = []string{ShapeWaited, ShapeWork, ShapePause, ShapeUnknown}
 	LegendShapes = []string{ShapeWaited, ShapeWork, ShapePause, ShapeUnknown, ShapeBack}
+	TimeKinds    = []string{KindLimit}
 )
 
 type TimeSegment struct {
 	From  float64 `json:"from"`
 	To    float64 `json:"to"`
 	Shape string  `json:"shape"`
+	Kind  string  `json:"kind,omitempty"`
 }
 
 type TimeRow struct {
 	Shape  string  `json:"shape"`
+	Kind   string  `json:"kind,omitempty"`
 	Label  string  `json:"label"`
 	Value  string  `json:"value,omitempty"`
 	Detail string  `json:"detail,omitempty"`
@@ -105,11 +111,12 @@ func barItems(first string, p TimebarProps) []Item {
 		if r.Value != "" {
 			label = r.Value + " " + lowerFirst(r.Label)
 		}
-		id := r.Shape
-		if slices.ContainsFunc(p.Rows[:i], func(o TimeRow) bool { return o.Shape == r.Shape }) {
+		id := cmp.Or(r.Kind, r.Shape)
+		if slices.ContainsFunc(p.Rows[:i], func(o TimeRow) bool { return o.Shape == r.Shape && o.Kind == r.Kind }) {
 			id += "/" + strconv.Itoa(i+1)
 		}
-		items = append(items, Item{ID: id, Label: label, Detail: r.Detail})
+		detail, caption, _ := strings.Cut(r.Detail, "\n")
+		items = append(items, Item{ID: id, Label: label, Detail: detail, Caption: caption})
 	}
 	if p.Foot != nil {
 		items = append(items, Item{ID: "foot", Label: p.Foot.Label, Detail: p.Foot.Value})

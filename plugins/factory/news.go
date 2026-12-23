@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -40,29 +39,15 @@ func (a *app) sendNews(ctx context.Context, ws string) {
 		return
 	}
 	news := a.newsOf(ws)
-	raw, err := json.Marshal(news)
-	if err != nil {
-		return
-	}
-	pl := a.pl
-	pl.mu.Lock()
-	sent := pl.news[ws]
-	pl.mu.Unlock()
-	if sent == string(raw) {
-		return
-	}
-	setCtx, cancel := context.WithTimeout(noWait(ctx), needsTimeout)
+	ctx, cancel := context.WithTimeout(noWait(ctx), needsTimeout)
 	defer cancel()
-	read, err := a.exec.SetNews(setCtx, ws, news)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "factory: send news of %s: %v\n", ws, err)
-		return
-	}
-	pl.mu.Lock()
-	pl.news[ws] = string(raw)
-	pl.mu.Unlock()
+	var read []agentsapi.NewsRead
+	a.sendChanged(ctx, sentKey{what: sentNews, workspace: ws}, news, func(ctx context.Context) (err error) {
+		read, err = a.exec.SetNews(ctx, ws, news)
+		return err
+	})
 	for _, r := range read {
-		if err := a.newsRead(setCtx, ws, r); err != nil {
+		if err := a.newsRead(ctx, ws, r); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: mark the news of %s read: %v\n", ws, err)
 			a.forgetNews(ws)
 		}
@@ -72,11 +57,7 @@ func (a *app) sendNews(ctx context.Context, ws string) {
 func (a *app) forgetNews(ws string) {
 	a.pl.mu.Lock()
 	defer a.pl.mu.Unlock()
-	if ws == "" {
-		clear(a.pl.news)
-		return
-	}
-	delete(a.pl.news, ws)
+	delete(a.pl.sent, sentKey{what: sentNews, workspace: ws})
 }
 
 func (a *app) newsRead(ctx context.Context, ws string, read agentsapi.NewsRead) error {

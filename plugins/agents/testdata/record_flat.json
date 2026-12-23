@@ -200,6 +200,8 @@
   ],
   "limitWait": {
     "at": "2026-01-02T03:04:05Z",
+    "reset": "2026-01-02T03:04:05Z",
+    "name": "Name",
     "job": "Job",
     "attempts": 29,
     "fired": true

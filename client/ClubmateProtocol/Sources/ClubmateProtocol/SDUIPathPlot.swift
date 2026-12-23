@@ -136,15 +136,16 @@ public struct SDUIPathPlot {
         let card = paths.cards[index]
         return card.visits.flatMap { visit in
             let box = frame(card, visit)
-            let parts = visit.parts.filter { x($0.to) - x($0.from) >= Self.leastBar }
-            guard box.width > Self.leastBar, !parts.isEmpty else {
-                let shape = visit.parts.max { $0.to - $0.from < $1.to - $1.from }?.shape ?? .unknown
-                return [Mark(card: index, ink: .bar(shape), points: Self.corners(box))]
+            let longest = visit.parts.max { $0.to - $0.from < $1.to - $1.from }
+            guard let longest, box.width > Self.leastBar else {
+                return [Mark(card: index, ink: .bar(longest?.shape ?? .unknown), points: Self.corners(box))]
             }
-            return parts.enumerated().map { offset, part in
-                let from = offset == 0 ? box.minX : x(part.from)
-                let to = offset + 1 < parts.count ? x(parts[offset + 1].from) : box.maxX
-                return Mark(card: index, ink: .bar(part.shape), points: Self.corners(CGRect(x: from, y: box.minY, width: to - from, height: box.height)))
+            let parts = visit.parts.filter { $0.shape == .limit || $0 == longest || x($0.to) - x($0.from) >= Self.leastBar }
+            let bars = parts.enumerated().map { offset, part in
+                SDUITimeBar(shape: part.shape, from: offset == 0 ? box.minX : x(part.from), to: offset + 1 < parts.count ? x(parts[offset + 1].from) : box.maxX)
+            }
+            return SDUITimeBar.fitted(bars, to: box.maxX).map { bar in
+                Mark(card: index, ink: .bar(bar.shape), points: Self.corners(CGRect(x: bar.from, y: box.minY, width: bar.to - bar.from, height: box.height)))
             }
         }
     }
@@ -154,7 +155,10 @@ public struct SDUIPathPlot {
         return paths.cuts.flatMap { cut -> [Mark] in
             guard let visit = card.visits.first(where: { $0.from <= cut.from && $0.to >= cut.to }) else { return [] }
             let at = x(cut.middle), mid = y(card, row: visit.row), half = 4.5 * k
-            let gap = Mark(card: index, ink: .gap, points: Self.corners(CGRect(x: at - half, y: mid - barHeight / 2 - 1, width: half * 2, height: barHeight + 2)))
+            let limit = visit.parts.first { $0.shape == .limit && $0.from <= cut.middle && $0.to >= cut.middle }
+            let room = limit.map { max(min(at - x($0.from), x($0.to) - at) - Self.leastBar, 0) } ?? half
+            let clear = min(half, room)
+            let gap = Mark(card: index, ink: .gap, points: Self.corners(CGRect(x: at - clear, y: mid - barHeight / 2 - 1, width: clear * 2, height: barHeight + 2)))
             return [gap] + [-2.5 * k, 2.5 * k].map { shift in
                 Mark(card: index, ink: .slash, points: [CGPoint(x: at + shift - 2 * k, y: mid + half), CGPoint(x: at + shift + 2 * k, y: mid - half)])
             }

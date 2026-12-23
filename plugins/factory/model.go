@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"clubmate/plugins/internal/agentsapi"
 )
 
 type Address string
@@ -264,6 +266,8 @@ type Card struct {
 	After        []CardWait     `json:"after,omitempty"`
 	YesGone      *YesGone       `json:"yesGone,omitempty"`
 	StepEndedRun string         `json:"stepEndedRun,omitempty"`
+
+	Limit *agentsapi.Limit `json:"limit,omitempty"`
 
 	held    *hold
 	council *council
@@ -549,10 +553,7 @@ func (c Card) clone() Card {
 		skip := *c.Marks.SkippedByHand
 		c.Marks.SkippedByHand = &skip
 	}
-	if c.LimitBack != nil {
-		at := *c.LimitBack
-		c.LimitBack = &at
-	}
+	c.LimitBack, c.Limit = cloneOf(c.LimitBack), cloneOf(c.Limit)
 	if c.Landing != nil {
 		landing := *c.Landing
 		if landing.Fail != nil {

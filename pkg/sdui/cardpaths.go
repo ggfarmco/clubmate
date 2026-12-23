@@ -29,6 +29,7 @@ type PathCut struct {
 
 type PathKey struct {
 	Shape string `json:"shape"`
+	Kind  string `json:"kind,omitempty"`
 	Label string `json:"label"`
 }
 
@@ -45,6 +46,8 @@ type PathVisit struct {
 	Split string        `json:"split,omitempty"`
 	Spend string        `json:"spend,omitempty"`
 	Share string        `json:"share,omitempty"`
+
+	Waited string `json:"waited,omitempty"`
 }
 
 type PathSum struct {
@@ -76,6 +79,7 @@ type PathCard struct {
 	Note     string      `json:"note,omitempty"`
 	Side     *PathSide   `json:"side,omitempty"`
 	Longest  string      `json:"-"`
+	Limit    TimeLine    `json:"-"`
 }
 
 const (
@@ -102,6 +106,7 @@ type PathLine struct {
 	Split    string   `json:"split,omitempty"`
 	Activity string   `json:"activity,omitempty"`
 	Early    bool     `json:"early,omitempty"`
+	Limit    TimeLine `json:"-"`
 }
 
 type PathTable struct {
@@ -117,7 +122,8 @@ type PathSummary struct {
 	Rows  []TimeRow `json:"rows,omitempty"`
 	Foot  *TimeLine `json:"foot,omitempty"`
 
-	Activity string `json:"activity,omitempty"`
+	Activity string   `json:"activity,omitempty"`
+	Limit    TimeLine `json:"-"`
 }
 
 type PathSideRow struct {
@@ -237,11 +243,12 @@ func (p CardPathsProps) storeItems() []Item {
 	if s := p.Summary; s != nil {
 		bars := barItems("summary", TimebarProps{Title: s.Title, Span: s.Span, Note: s.Note, Rows: s.Rows, Foot: s.Foot})
 		bars[0].Activity = s.Activity
-		items = append(items, bars...)
+		items = append(append(items, bars...), limitItem("summary", s.Limit, s.Activity)...)
 	}
 	if p.Table == nil && p.Summary == nil {
 		for _, c := range p.Cards {
 			items = append(items, Item{ID: c.ID, Label: c.Tag + " " + c.Title, Detail: joinRow(c.Total, c.Detail), Caption: c.Longest, Activity: c.Activity})
+			items = append(items, limitItem(c.ID, c.Limit, c.Activity)...)
 		}
 	}
 	if p.Table != nil {
@@ -295,8 +302,9 @@ func (l PathLine) items() []Item {
 		amount += " at API rates"
 	}
 	card := Item{ID: l.ID, Label: l.Tag + " " + l.Title, Detail: l.Detail, Caption: amount, Activity: l.Activity}
+	limit := limitItem(l.ID, l.Limit, l.Activity)
 	if l.Split == "" {
-		return []Item{card}
+		return append([]Item{card}, limit...)
 	}
 	split := Item{ID: l.ID + "/split", Label: l.Split, Activity: l.Activity}
 	if len(l.Shares) == shareColumns {
@@ -304,5 +312,12 @@ func (l PathLine) items() []Item {
 		half := (len(words) + 1) / 2
 		split.Label, split.Detail = joinRow(words[:half]...), joinRow(words[half:]...)
 	}
-	return []Item{card, split}
+	return append([]Item{card, split}, limit...)
+}
+
+func limitItem(card string, limit TimeLine, activity string) []Item {
+	if limit.Label == "" {
+		return nil
+	}
+	return []Item{{ID: card + "/" + KindLimit, Label: limit.Label, Detail: limit.Value, Activity: activity}}
 }

@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+const idleLeast = 60_000
+
 type shape int
 
 const (
@@ -39,7 +41,7 @@ func (t *turn) settle(agent string, to int64) {
 		return
 	}
 	calls := t.measure(agent, span{from: from, to: to})
-	t.row.Parts = t.divide(calls, span{from: from, to: to})
+	t.row.Parts, t.row.Idle = t.divide(calls, span{from: from, to: to})
 	t.row.Tools, t.row.Inner = t.tally(calls)
 }
 
@@ -149,7 +151,7 @@ func (m *measured) exact() {
 	m.runs = window.within(m.open)
 }
 
-func (t *turn) divide(calls []*measured, whole span) Parts {
+func (t *turn) divide(calls []*measured, whole span) (Parts, [][2]int64) {
 	outer := slices.DeleteFunc(slices.Clone(calls), func(m *measured) bool { return m.inner })
 	slices.SortStableFunc(outer, func(a, b *measured) int { return int(a.open.from - b.open.from) })
 	asks := make([]span, 0, len(t.asks))
@@ -184,6 +186,7 @@ func (t *turn) divide(calls []*measured, whole span) Parts {
 	slices.Sort(points)
 	points = slices.Compact(points)
 	var p Parts
+	var idle []span
 	for i := range len(points) - 1 {
 		s := span{from: points[i], to: points[i+1]}
 		if s.from < whole.from || s.to > whole.to {
@@ -199,12 +202,14 @@ func (t *turn) divide(calls []*measured, whole span) Parts {
 			p.Tools += ms
 		case covers(asks, s):
 			p.User += ms
+			idle = append(idle, s)
 		case covers(slots, s):
 			p.Slot += ms
 		case covers(gates, s):
 			p.Gate += ms
 		case waiter != nil:
 			p.Child += ms
+			idle = append(idle, s)
 		case known:
 			p.Checks += ms
 		case covers(unknown, s):
@@ -213,7 +218,17 @@ func (t *turn) divide(calls []*measured, whole span) Parts {
 			p.Model += ms
 		}
 	}
-	return p
+	return p, idleOf(idle, whole.from)
+}
+
+func idleOf(list []span, from int64) [][2]int64 {
+	var out [][2]int64
+	for _, s := range union(list) {
+		if s.to-s.from >= idleLeast {
+			out = append(out, [2]int64{s.from - from, s.to - from})
+		}
+	}
+	return out
 }
 
 func runner(calls []*measured, s span) (tool, waiter *measured, known bool) {

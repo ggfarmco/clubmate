@@ -47,7 +47,7 @@ enum SDUIKind: String {
     case stack, split, scroll, spacer, divider, tabs, list, tree, table, sparkline, progress, text, badge, icon, markdown, document, diffLines
     case button, textField, toggle, select, form, surface, header, empty, card
     case transcript, message, plan, toolCard, permissionCard, composer, keys, offer
-    case board, route, timebar, cardpaths, parts, decision, choice, shots
+    case board, route, timebar, timedays, cardpaths, parts, decision, choice, shots
 }
 
 struct SDUINodeView: View {
@@ -129,6 +129,7 @@ struct SDUINodeView: View {
         case .board: BoardNode(node: node, context: context)
         case .route: RouteNode(node: node, context: context)
         case .timebar: TimebarNode(node: node)
+        case .timedays: TimeDaysNode(node: node, context: context)
         case .cardpaths: CardPathsNode(node: node, context: context)
         case .parts: PartsNode(node: node, context: context)
         case .shots: ShotsNode(node: node)

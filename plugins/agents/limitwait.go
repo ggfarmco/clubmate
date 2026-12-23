@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -39,14 +37,6 @@ const (
 	limitNoJob       = "Stopped by the usage limit; could not schedule the continue"
 	limitWord        = "resumes %s"
 	limitLine        = "Stopped by the usage limit · resumes %s"
-	retryDateLayout  = "Jan 2 2006"
-	retryClockLayout = "3:04 PM"
-)
-
-var (
-	limitTextPrefixes = []string{"You've hit your", "You've reached your"}
-	limitResetRe      = regexp.MustCompile(`resets (?:([A-Z][a-z]{2}) (\d{1,2}) at )?(\d{1,2})(?::(\d{2}))?\s?(am|pm)(?: \(([^)]+)\))?`)
-	limitRetryRe      = regexp.MustCompile(`[Tt]ry again at (?:([A-Z][a-z]{2} \d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}:\d{2} [AP]M)`)
 )
 
 type limitWaitsCore interface {
@@ -64,6 +54,8 @@ type limitWaits struct {
 
 type limitWait struct {
 	At       time.Time `json:"at"`
+	Reset    time.Time `json:"reset,omitzero"`
+	Name     string    `json:"name,omitempty"`
 	Job      string    `json:"job,omitempty"`
 	Attempts int       `json:"attempts,omitempty"`
 	Fired    bool      `json:"fired,omitempty"`
@@ -91,82 +83,24 @@ type cronJobRef struct {
 	Args    json.RawMessage `json:"args"`
 }
 
-func limitReset(f turnFailure, usage limits.State, now time.Time) (time.Time, bool) {
+func readLimit(f turnFailure, usage limits.State, now time.Time) (limits.Refusal, bool) {
 	if f.kind != failureQuota {
-		return time.Time{}, false
+		return limits.Refusal{}, false
 	}
-	if at, ok := parseLimitRetry(f.title, now); ok {
-		return at, true
+	r, ok := limits.ReadRefusal(f.title, now)
+	if !ok {
+		r.Reset = limits.RetryTime(f.title, now)
 	}
-	if !slices.ContainsFunc(limitTextPrefixes, func(p string) bool { return strings.HasPrefix(f.title, p) }) {
-		return time.Time{}, false
+	if !ok || !r.Reset.IsZero() {
+		return r, !r.Reset.IsZero()
 	}
-	if at, ok := parseLimitReset(f.title, now); ok {
-		return at, true
-	}
-	var latest time.Time
 	for _, w := range usage.Windows {
 		at := time.Unix(w.ResetsAt, 0)
-		if (w.Status == "rejected" || w.Used >= 100) && at.After(now) && at.After(latest) {
-			latest = at
+		if (w.Status == "rejected" || w.Used >= 100) && at.After(now) && at.After(r.Reset) {
+			r.Reset = at
 		}
 	}
-	return latest, !latest.IsZero()
-}
-
-func parseLimitReset(text string, now time.Time) (time.Time, bool) {
-	m := limitResetRe.FindStringSubmatch(text)
-	if m == nil {
-		return time.Time{}, false
-	}
-	loc := time.Local
-	if m[6] != "" {
-		l, err := time.LoadLocation(m[6])
-		if err != nil {
-			return time.Time{}, false
-		}
-		loc = l
-	}
-	hour, _ := strconv.Atoi(m[3])
-	minute, _ := strconv.Atoi(m[4])
-	if hour < 1 || hour > 12 || minute > 59 {
-		return time.Time{}, false
-	}
-	hour %= 12
-	if m[5] == "pm" {
-		hour += 12
-	}
-	local := now.In(loc)
-	if m[1] == "" {
-		at := time.Date(local.Year(), local.Month(), local.Day(), hour, minute, 0, 0, loc)
-		if !at.After(now) {
-			at = at.AddDate(0, 0, 1)
-		}
-		return at, true
-	}
-	month, err := time.Parse("Jan", m[1])
-	if err != nil {
-		return time.Time{}, false
-	}
-	day, _ := strconv.Atoi(m[2])
-	at := time.Date(local.Year(), month.Month(), day, hour, minute, 0, 0, loc)
-	if at.Before(now.AddDate(0, 0, -1)) {
-		at = at.AddDate(1, 0, 0)
-	}
-	return at, true
-}
-
-func parseLimitRetry(text string, now time.Time) (time.Time, bool) {
-	m := limitRetryRe.FindStringSubmatch(text)
-	if m == nil {
-		return time.Time{}, false
-	}
-	day := now.Local().Format(retryDateLayout)
-	if m[1] != "" {
-		day = m[1] + " " + m[2]
-	}
-	at, err := time.ParseInLocation(retryDateLayout+" "+retryClockLayout, day+" "+m[3], time.Local)
-	return at, err == nil
+	return r, true
 }
 
 func (lw *limitWaits) limitUsage(agentID string) limits.State {
@@ -179,18 +113,25 @@ func (lw *limitWaits) limitUsage(agentID string) limits.State {
 type limitPlan struct {
 	prev   *limitWait
 	wait   *limitWait
+	stop   *turntimes.LimitStop
 	giveUp bool
 }
 
-func (lw *limitWaits) planLimitWait(s *session, err error, stopped bool) limitPlan {
+func (lw *limitWaits) planLimitWait(s *session, err error, stopped bool, turn int, at time.Time) limitPlan {
 	rec := s.snapshot()
 	plan := limitPlan{prev: rec.LimitWait}
 	f, typed := classifyFailure(err)
 	if err == nil || !typed || stopped || rec.Night != "" {
 		return plan
 	}
-	reset, ok := limitReset(f, lw.limitUsage(rec.Agent), time.Now())
+	r, ok := readLimit(f, lw.limitUsage(rec.Agent), time.Now())
 	if !ok {
+		return plan
+	}
+	if !r.Money {
+		plan.stop = &turntimes.LimitStop{Turn: turn, At: at, Name: r.Name, Reset: r.Reset.UTC()}
+	}
+	if r.Reset.IsZero() {
 		return plan
 	}
 	attempts := 1
@@ -201,27 +142,32 @@ func (lw *limitWaits) planLimitWait(s *session, err error, stopped bool) limitPl
 		plan.giveUp = true
 		return plan
 	}
-	plan.wait = &limitWait{At: reset.Add(envDelay(limitMarginEnv, limitMargin)), Attempts: attempts}
+	plan.wait = &limitWait{At: r.Reset.Add(envDelay(limitMarginEnv, limitMargin)), Reset: r.Reset, Name: r.Name, Attempts: attempts}
+	if plan.stop != nil {
+		plan.stop.Next = plan.wait.At.UTC()
+	}
 	return plan
 }
 
 func (lw *limitWaits) settleLimitWait(s *session, plan limitPlan) {
-	if plan.giveUp {
+	if plan.wait == nil && plan.prev != nil {
 		lw.dropLimitWait(s, plan.prev)
-		s.notice(limitGiveUp, limitGiveUpHint)
-		return
-	}
-	if plan.wait == nil {
-		if plan.prev != nil {
-			lw.dropLimitWait(s, plan.prev)
-		}
-		return
 	}
 	s.mu.Lock()
-	s.rec.LimitWait = plan.wait
+	if plan.wait != nil {
+		s.rec.LimitWait = plan.wait
+	}
+	if plan.stop != nil && !s.rec.closed() {
+		s.noteLocked(turntimes.KindLimitStop, *plan.stop)
+	}
 	s.mu.Unlock()
-	s.notice(fmt.Sprintf(limitNotice, limitClock(plan.wait.At, time.Now())), "")
-	go lw.scheduleLimitJob(s, plan.wait)
+	switch {
+	case plan.giveUp:
+		s.notice(limitGiveUp, limitGiveUpHint)
+	case plan.wait != nil:
+		s.notice(fmt.Sprintf(limitNotice, limitClock(plan.wait.At, time.Now())), "")
+		go lw.scheduleLimitJob(s, plan.wait)
+	}
 }
 
 func (lw *limitWaits) scheduleLimitJob(s *session, wait *limitWait) {
@@ -241,6 +187,7 @@ func (lw *limitWaits) scheduleLimitJob(s *session, wait *limitWait) {
 	if current && err != nil {
 		s.rec.LimitWait = nil
 		s.rec.giveUp()
+		s.limitOverLocked(turntimes.WhyUnplanned)
 	}
 	s.mu.Unlock()
 	if !current {
@@ -359,7 +306,7 @@ func (lw *limitWaits) continueLimited(workspace string, now time.Time) int {
 		}
 		if !lw.core.submitIdle(s, promptArgs{Text: limitText}) {
 			lw.dropLimitWait(s, s.snapshot().LimitWait)
-			s.stopWaiting()
+			s.stopWaiting(turntimes.WhyUnplanned)
 			s.changed(changeStatus, true)
 			continue
 		}
@@ -379,14 +326,20 @@ func (lw *limitWaits) cancelLimitWait(s *session) {
 		return
 	}
 	lw.dropLimitWait(s, w)
-	s.stopWaiting()
+	s.stopWaiting(turntimes.WhyCancelled)
 	s.changed(changeStatus, true)
 }
 
-func (s *session) stopWaiting() {
+func (s *session) stopWaiting(why string) {
 	s.mu.Lock()
 	s.rec.giveUp()
+	s.limitOverLocked(why)
 	s.mu.Unlock()
+}
+
+func (s *session) limitOverLocked(why string) {
+	s.loadLocked()
+	s.noteLocked(turntimes.KindLimitOver, turntimes.LimitOver{Turn: s.turn, Why: why})
 }
 
 func (lw *limitWaits) reconcileLimitWaits() {

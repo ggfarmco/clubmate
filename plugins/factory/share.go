@@ -342,7 +342,7 @@ func (a *app) stopEngine(ctx context.Context, ws, board, why string) {
 	}); err != nil && !errors.Is(err, errNoChange) && !errors.Is(err, errNotShared) {
 		logUI("stop the engine of board "+board, err)
 	}
-	a.forgetNeeds()
+	a.forget(sentNeeds)
 	a.touch(ws, "", "")
 	a.poke(ws)
 }

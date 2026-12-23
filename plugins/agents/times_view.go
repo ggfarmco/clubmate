@@ -13,6 +13,7 @@ import (
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/agent/codex"
 	"clubmate/plugins/agents/internal/turntimes"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 )
 
@@ -101,6 +102,10 @@ var timesHelpFacts = [][2]string{
 	{"Tools", "The time that tools ran. Waiting for you, for a free slot or for a gate is a part of its own when it was recorded."},
 	{"Model", "All the time that belongs to no other part: thinking and writing, tool arguments too, waiting for the model service, retries and shortening the context."},
 	{"Waited in line", "A call waited for a free slot or for a gate."},
+	{agentsapi.LimitWaited, "The time from the refusal by a usage limit to the moment the agent goes on. It is not agent time. Sessions and cards that stand together count once on the clock. Waits under 1 min are not shown."},
+	{"Before and after the reset", "Before the reset the work could not go on. After the reset it could, so that part is the delay of the start."},
+	{"Others worked", "How long other sessions of this workspace worked during the stop. Nobody: every session at work had stopped."},
+	{stopNoEnd, "The log does not tell when the wait ended. It is in the list and not in the totals."},
 	{"Waits inside", "git_test, git_land and graph steps include their own wait in line and the review."},
 	{"Hooks and checks", "The rest of a call’s time, when no tool ran and no other wait was recorded."},
 	{"Parallel calls", "Two calls run side by side for 10 s: each tool gets 10 s, the turn gets 10 s."},
@@ -143,6 +148,7 @@ type timesScreen struct {
 	Workspace string
 	Session   *record
 	Linked    func(session string) bool
+	Named     func(session string) (title string, known bool)
 	Loc       *time.Location
 }
 
@@ -257,13 +263,19 @@ func (sc timesScreen) body() (nodes []sdui.Node, scrolls bool) {
 	if state, ok := sc.empty(); ok {
 		return []sdui.Node{state}, false
 	}
-	parts := []sdui.Node{sc.timeBar(), sc.tokenBar()}
-	if sc.Phone {
-		nodes = append(nodes, parts...)
+	if sc.Report.Turns == 0 {
+		nodes = append(nodes, sdui.MutedText(sc.noTurns()+sc.inPeriod()+"."))
+		nodes = append(nodes, sc.stops()...)
 	} else {
-		nodes = append(nodes, sdui.WithGap(sdui.StackWideFrom(timesWide, parts...), timesGap))
+		parts := []sdui.Node{sc.timeBar(), sc.tokenBar()}
+		if sc.Phone {
+			nodes = append(nodes, parts...)
+		} else {
+			nodes = append(nodes, sdui.WithGap(sdui.StackWideFrom(timesWide, parts...), timesGap))
+		}
+		nodes = append(nodes, sc.stops()...)
+		nodes = append(nodes, sdui.VStack(sc.tools()...))
 	}
-	nodes = append(nodes, sdui.VStack(sc.tools()...))
 	icon := "chevron.right"
 	if sc.State.Open[timesHelp] {
 		icon = "chevron.down"
@@ -296,7 +308,7 @@ func (sc timesScreen) empty() (sdui.Node, bool) {
 	}
 	r := sc.Report
 	switch {
-	case sc.Ready && r.Turns > 0:
+	case sc.Ready && (r.Turns > 0 || sc.workspace() && r.Stops != nil && len(r.Stops.List) > 0):
 		return sdui.Node{}, false
 	case !sc.workspace() && !sc.Ready:
 		return say("Reading the session log…", "A long session takes a few seconds.", sdui.EmptyProps{Loading: true})
@@ -313,27 +325,33 @@ func (sc timesScreen) empty() (sdui.Node, bool) {
 	}
 	f := sc.State.Filter
 	if f.Agent == "" && f.Model == "" {
-		return say("No turns in the "+strings.ToLower(lastDays(f.Days)), "Times appear after the first turn.", sdui.EmptyProps{})
+		return say("No turns"+sc.inPeriod(), "Times appear after the first turn.", sdui.EmptyProps{})
 	}
 	label := "Show all agents"
 	if f.Agent == "" {
 		label = "Show all models"
 	}
 	button := sdui.WithVariant(sdui.WithAction(sdui.Button(sc.node("all"), label, ""), actTimesAll), "secondary")
-	return say(sc.noTurns()+" in the "+strings.ToLower(lastDays(f.Days)), "", sdui.EmptyProps{Action: &button})
+	return say(sc.noTurns()+sc.inPeriod(), "", sdui.EmptyProps{Action: &button})
 }
 
 func (sc timesScreen) noTurns() string {
-	f := sc.State.Filter
-	switch {
-	case f.Agent != "" && f.Model != "":
-		return "No turns by " + agentLabel(f.Agent) + " with " + f.Model
-	case f.Agent != "":
-		return "No turns by " + agentLabel(f.Agent)
-	case f.Model != "":
-		return "No turns with " + f.Model
+	return sc.none("turns", "by")
+}
+
+func (sc timesScreen) none(what, by string) string {
+	f, words := sc.State.Filter, "No "+what
+	if f.Agent != "" {
+		words += " " + by + " " + agentLabel(f.Agent)
 	}
-	return "No turns"
+	if f.Model != "" {
+		words += " with " + f.Model
+	}
+	return words
+}
+
+func (sc timesScreen) inPeriod() string {
+	return " in the " + strings.ToLower(lastDays(sc.State.Filter.Days))
 }
 
 func (sc timesScreen) prev() *turntimes.Previous {
@@ -352,7 +370,7 @@ func (sc timesScreen) timeBar() sdui.Node {
 			ms, shown = append(ms, v), append(shown, p)
 		}
 	}
-	unit, words := int64(1000), clockWords
+	unit, words := int64(1000), texts.Clock
 	if sc.workspace() && r.Total >= timesLongTotal.Milliseconds() {
 		unit, words = time.Minute.Milliseconds(), minuteWords
 	}
@@ -378,7 +396,10 @@ func (sc timesScreen) timeBar() sdui.Node {
 	if sc.Phone && !sc.workspace() {
 		notes, span = append([]string{span}, notes...), ""
 	}
-	props := sdui.TimebarProps{Title: title, Span: span, Note: strings.Join(notes, "\n"), Rows: rows, Style: sdui.TimebarParts}
+	props := sdui.TimebarProps{Title: title, Span: span, Note: strings.Join(notes, "\n"), Segments: sc.strip(), Rows: rows, Style: sdui.TimebarParts}
+	if row, ok := sc.limitRow(); ok {
+		props.Rows = append(props.Rows, row)
+	}
 	if foot := sc.timeFoot(); foot != "" {
 		props.Foot = &sdui.TimeLine{Label: foot}
 	}
@@ -410,6 +431,8 @@ func (sc timesScreen) span() string {
 	switch {
 	case sc.workspace():
 		return from.Format(day) + " – now"
+	case sc.State.Turn == 0 && r.Stops != nil && len(r.Stops.List) > 0 && r.Stops.List[0].Open:
+		return from.Format(day) + " – now " + r.Stops.List[0].To.In(sc.Loc).Format(clock)
 	case r.Live():
 		return from.Format(day) + " – now " + to.Format(clock)
 	case from.Format(time.DateOnly) == to.Format(time.DateOnly):
@@ -430,7 +453,11 @@ func (sc timesScreen) timeNotes() []string {
 		return nil
 	}
 	line := countOf(r.Turns, "turn")
-	if r.Turns > 1 {
+	switch {
+	case r.Turns < 2:
+	case r.Stops != nil && len(r.Stops.List) > 0:
+		line += " · other pauses between turns not counted"
+	default:
 		line += " · pauses between turns not counted"
 	}
 	if len(r.CutTurns) > 0 {
@@ -440,11 +467,7 @@ func (sc timesScreen) timeNotes() []string {
 		}
 		line += " · turn " + strings.Join(turns, ", ") + " counted to " + its(len(turns)) + " last event"
 	}
-	notes := []string{line}
-	if r.Limit > 0 {
-		notes = append(notes, "Usage limit: "+timesDur(r.Limit)+" between turns, not counted")
-	}
-	return notes
+	return []string{line}
 }
 
 func (sc timesScreen) periodNotes() []string {
@@ -871,30 +894,14 @@ func totalWords(ms int64) string {
 	if ms >= timesLongTotal.Milliseconds() {
 		return minuteWords(int64(math.Round(float64(ms) / 60_000)))
 	}
-	return clockWords(int64(math.Round(float64(ms) / 1000)))
-}
-
-func clockWords(sec int64) string {
-	if sec == 0 {
-		return "<1 s"
-	}
-	var parts []string
-	for _, u := range []struct {
-		n    int64
-		unit string
-	}{{sec / 3600, " h"}, {sec / 60 % 60, " min"}, {sec % 60, " s"}} {
-		if u.n > 0 {
-			parts = append(parts, strconv.FormatInt(u.n, 10)+u.unit)
-		}
-	}
-	return strings.Join(parts, " ")
+	return texts.Clock(int64(math.Round(float64(ms) / 1000)))
 }
 
 func minuteWords(m int64) string {
 	if m == 0 {
 		return "<1 min"
 	}
-	return clockWords(m * 60)
+	return texts.Clock(m * 60)
 }
 
 func timesDur(ms int64) string {
@@ -904,7 +911,7 @@ func timesDur(ms int64) string {
 	case s < 9.95:
 		return strconv.FormatFloat(s, 'f', 1, 64) + " s"
 	case math.Round(s) < 600:
-		return clockWords(int64(math.Round(s)))
+		return texts.Clock(int64(math.Round(s)))
 	default:
 		return minuteWords(int64(math.Round(s / 60)))
 	}

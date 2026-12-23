@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"clubmate/pkg/id"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -23,6 +24,8 @@ type spell struct {
 	At    time.Time `json:"at"`
 	Step  string    `json:"step"`
 	State string    `json:"state"`
+
+	Limit *agentsapi.Limit `json:"limit,omitempty"`
 }
 
 type storedCard struct {
@@ -44,9 +47,10 @@ func (s *store) log(ws, card string) []spell {
 
 func (s *store) putCardLocked(ctx context.Context, ws string, c *Card, at time.Time, puts []Request) error {
 	s.settleWaitLocked(ctx, ws, c, at)
+	*c = c.keepLimits()
 	c.CapID = capIDOf(*c)
 	c.Stopped = s.stoppedAt(ws, *c, at)
-	log := nextLog(s.log(ws, c.ID), *c, s.requestsWith(ws, c.ID, puts), at)
+	log, _ := nextLog(s.log(ws, c.ID), *c, s.requestsWith(ws, c.ID, puts), at)
 	if err := s.h.StorageSet(ctx, cardKey(ws, c.ID), storedCard{Card: *c, Log: log, Council: c.council, Ballot: c.ballot}); err != nil {
 		return err
 	}
@@ -82,8 +86,7 @@ func (s *store) logHandOverLocked(ctx context.Context, ws string, changed []Requ
 			continue
 		}
 		seen[r.Card] = true
-		log := s.log(ws, c.ID)
-		if len(nextLog(log, c, s.requestsWith(ws, c.ID, changed), at)) == len(log) {
+		if _, moved := nextLog(s.log(ws, c.ID), c, s.requestsWith(ws, c.ID, changed), at); !moved {
 			continue
 		}
 		if err := s.putCardLocked(ctx, ws, &c, at, changed); err != nil {
@@ -140,12 +143,20 @@ func (s *store) requestsWith(ws, card string, puts []Request) []Request {
 	return reqs
 }
 
-func nextLog(log []spell, c Card, reqs []Request, at time.Time) []spell {
+func nextLog(log []spell, c Card, reqs []Request, at time.Time) ([]spell, bool) {
 	next := spell{At: at, Step: c.Step, State: spellState(c, reqs, at)}
+	if next.State == stateWaitsForLimit {
+		next.Limit = cloneOf(cardLimit(c))
+	}
 	if len(log) > 0 {
 		last := log[len(log)-1]
 		if last.Step == next.Step && last.State == next.State {
-			return log
+			if next.Limit == nil || sameLimit(last.Limit, next.Limit) {
+				return log, false
+			}
+			log = slices.Clone(log)
+			log[len(log)-1].Limit = next.Limit
+			return log, true
 		}
 		if next.At.Before(last.At) {
 			next.At = last.At
@@ -154,7 +165,7 @@ func nextLog(log []spell, c Card, reqs []Request, at time.Time) []spell {
 	if len(log) >= maxSpells {
 		log = log[dropSpells:]
 	}
-	return append(slices.Clone(log), next)
+	return append(slices.Clone(log), next), true
 }
 
 func spellState(c Card, reqs []Request, now time.Time) string {

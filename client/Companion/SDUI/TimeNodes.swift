@@ -32,14 +32,9 @@ struct TimebarNode: View {
             Text(node.string("span") ?? "").font(.footnote).foregroundStyle(Color.captionInk)
         }
         if !segments.isEmpty {
-            Canvas { context, size in
-                for segment in segments {
-                    let from = size.width * segment.from, to = size.width * segment.to
-                    TimeInk.draw(segment.shape, in: CGRect(x: from, y: 0, width: max(to - from, 1), height: size.height), context: &context)
-                }
-            }
-            .frame(height: 8)
-            .accessibilityHidden(true)
+            TimeStrip(segments: segments)
+                .frame(height: 8)
+                .accessibilityHidden(true)
         }
         if let note = node.string("note"), !note.isEmpty { SmallLine(text: note) }
         if node.timeParts { TimeParts(rows: rows) } else if rows.contains(where: { $0.bar != nil }) { TimeBars(rows: rows) }
@@ -144,7 +139,9 @@ struct TimeParts: View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 Group {
-                    if typeSize.isAccessibilitySize {
+                    if row.shape == .limit {
+                        limit(row).padding(.top, 6)
+                    } else if typeSize.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: 4) {
                             FlowLayout(spacing: 10) {
                                 label(row)
@@ -186,6 +183,35 @@ struct TimeParts: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(row.words)
             }
+        }
+    }
+
+    private func limit(_ row: SDUITimeRow) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if typeSize.isAccessibilitySize {
+                TimeGlyph(shape: row.shape)
+                FlowLayout(spacing: 10) {
+                    label(row)
+                    value(row)
+                }
+            } else if sizeClass == .regular {
+                HStack(spacing: 12) {
+                    Widest(texts: texts(\.label), text: row.label, alignment: .leading).foregroundStyle(Color.text)
+                    TimeGlyph(shape: row.shape)
+                    Spacer(minLength: 0)
+                    Widest(texts: texts(\.value), text: row.value ?? "").fontWeight(.semibold).foregroundStyle(Color.text)
+                    Widest(texts: texts(\.amount), text: "")
+                    if !texts(\.was).isEmpty { Widest(texts: texts(\.was), text: "").font(.footnote) }
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    TimeGlyph(shape: row.shape)
+                    label(row)
+                    Spacer(minLength: 0)
+                    value(row).fixedSize()
+                }
+            }
+            if let detail = row.detail { SmallLine(text: detail) }
         }
     }
 
@@ -526,8 +552,21 @@ struct FoldLink: View {
     }
 }
 
+struct TimeStrip: View {
+    let segments: [SDUITimeSegment]
+
+    var body: some View {
+        Canvas { context, size in
+            for bar in SDUITimeBar.strip(segments, width: size.width) {
+                TimeInk.draw(bar.shape, in: CGRect(x: bar.from, y: 0, width: bar.to - bar.from, height: size.height), context: &context)
+            }
+        }
+    }
+}
+
 struct TimeGlyph: View {
     let shape: SDUITimeShape
+    var colour: Color?
 
     var body: some View {
         Group {
@@ -535,7 +574,7 @@ struct TimeGlyph: View {
                 Text("↑").font(.footnote).foregroundStyle(Color.captionInk)
             } else {
                 Canvas { context, size in
-                    TimeInk.draw(shape, in: CGRect(origin: .zero, size: size), context: &context)
+                    TimeInk.draw(shape, in: CGRect(origin: .zero, size: size), context: &context, colour: colour)
                 }
                 .frame(width: 16, height: 7)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
@@ -553,11 +592,17 @@ enum TimeInk {
     }
 
     static func draw(_ shape: SDUITimeShape, in box: CGRect, context: inout GraphicsContext, colour: Color? = nil) {
-        let ink = GraphicsContext.Shading.color(colour ?? (shape == .work ? .text : .captionInk))
+        let ink = GraphicsContext.Shading.color(colour ?? (shape == .work || shape == .limit ? .text : .captionInk))
         switch shape {
         case .waited:
             clear(box, context: context)
             context.stroke(Path(roundedRect: box.insetBy(dx: min(0.5, box.width / 4), dy: 0.5), cornerRadius: 1), with: ink, lineWidth: 1)
+        case .limit:
+            var inside = context
+            inside.clip(to: Path(box))
+            var lines = Path()
+            for line in SDUITimeHatch.lines(in: box) { lines.addLines(line) }
+            inside.stroke(lines, with: ink, lineWidth: SDUITimeHatch.line)
         case .pause:
             context.fill(Path(CGRect(x: box.minX, y: box.midY - 0.75, width: box.width, height: 1.5)), with: ink)
         case .work, .unknown, .back:
@@ -765,6 +810,9 @@ private struct PathPicked: View {
                         NumberLine(label: visit.span, texts: [visit.value, visit.spend, visit.share], columns: columns)
                         if let split = visit.breakdown {
                             Text(split).font(.footnote).foregroundStyle(Color.captionInk).padding(.leading, 12)
+                        }
+                        if let waited = visit.waited {
+                            Text(waited).font(.footnote.monospacedDigit()).foregroundStyle(Color.captionInk).padding(.leading, 12)
                         }
                     }
                     ForEach(Array((sum?.tail ?? []).enumerated()), id: \.offset) { _, tail in
@@ -1036,12 +1084,13 @@ private struct PathChart: View {
     private func tip(_ plot: SDUIPathPlot) -> some View {
         if let pick, let card = paths.card(pick.card), let visit = paths.visit(pick) {
             let box = plot.frame(card, visit)
-            let wide = max(size(visit.title).width * 1.1, size(visit.detail).width) + 24
-            let high = 2 * lineHeight + 12
+            let lines = visit.lines
+            let wide = max(size(visit.title).width * 1.1, lines.map { size($0).width }.max() ?? 0) + 24
+            let high = CGFloat(1 + lines.count) * lineHeight + 12
             let below = box.minY - high - 8 < -lineHeight
             VStack(alignment: .leading, spacing: 0) {
                 Text(visit.title).font(.caption.weight(.semibold)).foregroundStyle(Color.text).frame(height: lineHeight)
-                Text(visit.detail).font(.caption).foregroundStyle(Color.captionInk).frame(height: lineHeight)
+                ForEach(lines, id: \.self) { Text($0).font(.caption).foregroundStyle(Color.captionInk).frame(height: lineHeight) }
             }
             .fixedSize()
             .padding(.horizontal, 12)
@@ -1082,7 +1131,9 @@ private struct PathChart: View {
         guard let first = mark.points.first, let last = mark.points.last else { return }
         let box = CGRect(x: first.x, y: first.y, width: last.x - first.x, height: last.y - first.y)
         switch mark.ink {
-        case .bar(let shape): TimeInk.draw(shape, in: box, context: &context, colour: ink)
+        case .bar(let shape):
+            if shape == .limit { TimeInk.clear(box, context: context) }
+            TimeInk.draw(shape, in: box, context: &context, colour: ink)
         case .gap: TimeInk.clear(box, context: context)
         case .dot: context.fill(Path(ellipseIn: CGRect(x: first.x - 3, y: first.y - 3, width: 6, height: 6)), with: line)
         case .link, .arrow, .slash:

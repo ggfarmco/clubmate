@@ -23,7 +23,7 @@ Only the files of a module write its sections of `record` (`record.go`, `landing
 | tasks | Tasks across repos, connected repos, worktree facts | taskLinks | - | repos.go, repos_sheet.go, repos_view.go, connect.go, connect_view.go, task.go, task_view.go, tasklinks.go, worktrees.go, base.go, trees.go |
 | handoff | A session continues in a new one | handoff | - | handoff.go, handoff_auto.go, handoff_next.go, cardhandoff.go, rules_handoff.go |
 | hub | Messages between sessions, memory blocks | hub | hub | hub.go, hubacross.go, neighbours.go, memoryblock.go, memorypush.go |
-| measure | Usage, spend, outcomes, traces, time and tokens of turns and tools | - | limits, provenance, repairs, turntimes | usage.go, spend.go, outcomes.go, trace.go, attribution.go, repairs.go, times_command.go, times_events.go, times_keeper.go, times_view.go |
+| measure | Usage, spend, outcomes, traces, time and tokens of turns and tools | - | limits, provenance, repairs, turntimes | usage.go, spend.go, outcomes.go, trace.go, attribution.go, repairs.go, times_command.go, times_events.go, times_keeper.go, times_stops.go, times_stops_view.go, times_view.go |
 | slots | Resource slots of the Mac, a session's waits for them | slots | hostload, resources | slots.go, slots_view.go, testslot.go |
 | night | Night mode | - | - | night.go, night_prompts.go, night_report.go, night_session.go |
 | self | Changes an agent makes to Clubmate | - | memoryfiles, selfrepo | self.go, self_apply.go, self_undo.go |

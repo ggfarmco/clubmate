@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -32,6 +34,7 @@ type route struct {
 	Effort  string
 	Why     string
 	Until   *time.Time
+	Limit   *agentsapi.Limit
 }
 
 type runtimeReader struct {
@@ -65,12 +68,12 @@ func (a *app) route(ag Agent, infos []RuntimeInfo) route {
 	case runtimeInstall:
 		r.Kind, r.Why = routeInstall, info.Why
 	}
-	if limited, until := a.limitedFor(runtime); limited {
+	if room := a.exec.Capacity(runtime); !room.Free {
 		if fb, ok := a.limitFallback(ag, infos); ok {
-			fb.Until = until
+			fb.Until = room.LimitUntil
 			return fb
 		}
-		return route{Kind: routeLimited, Runtime: runtime, Until: until}
+		return route{Kind: routeLimited, Runtime: runtime, Until: room.LimitUntil, Limit: cmp.Or(room.Limit, &agentsapi.Limit{Runtime: runtime})}
 	}
 	return r
 }

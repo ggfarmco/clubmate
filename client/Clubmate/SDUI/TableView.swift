@@ -213,6 +213,7 @@ private struct TableRowView: View {
                     }
                     if cell.textLink, let link = cell.link {
                         TextLink(text: cell.text, action: { follow(link) })
+                        if let detail = cell.detail { CellDetail(text: detail) }
                     } else {
                         TableCellView(cell: cell, truncate: entry.column.truncate, muted: row.muted || cell.quiet)
                     }
@@ -294,6 +295,20 @@ private struct CellLink: View {
     }
 }
 
+private struct CellDetail: View {
+    let text: String
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text(SDUIItem.separator + text)
+            .lineLimit(1)
+            .foregroundStyle(theme.muted)
+            .help(text)
+            .layoutPriority(-1)
+    }
+}
+
 private struct TableCellView: View {
     let cell: SDUICell
     let truncate: SDUITruncate
@@ -308,11 +323,14 @@ private struct TableCellView: View {
                 SparklineView(spark: spark, color: tone)
             }
             if !cell.text.isEmpty {
-                Text(cell.text)
-                    .lineLimit(1)
-                    .truncationMode(Text.TruncationMode(truncate))
-                    .foregroundStyle(textColor(tone))
-                    .help(cell.text)
+                HStack(spacing: 0) {
+                    Text(cell.text)
+                        .lineLimit(1)
+                        .truncationMode(Text.TruncationMode(truncate))
+                        .foregroundStyle(textColor(tone))
+                        .help(cell.text)
+                    if let detail = cell.detail { CellDetail(text: detail) }
+                }
             }
             if let since = cell.since {
                 TimelineView(.periodic(from: .distantPast, by: 1)) { context in

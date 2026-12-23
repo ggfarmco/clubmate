@@ -977,6 +977,7 @@ public struct SDUICell: Sendable, Equatable {
     }
 
     public let text: String
+    public let detail: String?
     public let bar: Double?
     public let tone: String?
     public let spark: SDUISpark?
@@ -984,8 +985,9 @@ public struct SDUICell: Sendable, Equatable {
     public let link: Link?
     public let textLink: Bool
 
-    public init(text: String, bar: Double?, tone: String?, spark: SDUISpark?, since: Date? = nil, link: Link? = nil, textLink: Bool = false) {
+    public init(text: String, detail: String? = nil, bar: Double?, tone: String?, spark: SDUISpark?, since: Date? = nil, link: Link? = nil, textLink: Bool = false) {
         self.text = text
+        self.detail = detail
         self.bar = bar
         self.tone = tone
         self.spark = spark
@@ -1011,6 +1013,7 @@ public struct SDUICell: Sendable, Equatable {
         let tone = fields["tone"]?.stringValue
         self.init(
             text: fields["text"]?.stringValue ?? "",
+            detail: fields.text("detail"),
             bar: fields["bar"]?.numberValue.map { Swift.min(Swift.max($0, 0), 1) },
             tone: tone?.isEmpty == false ? tone : nil,
             spark: spark.flatMap { SDUISpark(values: $0["values"], max: $0["max"]) },
@@ -1177,7 +1180,7 @@ extension SDUINode {
         props["dock"]?.arrayValue?.compactMap(SDUITreeDock.init) ?? []
     }
 
-    public static let newerTypes: Set<String> = ["route", "timebar", "cardpaths", "parts", "shots", "decision"]
+    public static let newerTypes: Set<String> = ["route", "timebar", "cardpaths", "parts", "shots", "decision", "timedays"]
 
     public var newest: SDUINode {
         guard let newer = props["newer"]?.objectValue, let type = newer["type"]?.stringValue, Self.newerTypes.contains(type) else { return self }

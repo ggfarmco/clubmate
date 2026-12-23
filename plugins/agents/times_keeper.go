@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"clubmate/plugins/agents/internal/claudectx"
 	"clubmate/plugins/agents/internal/eventlog"
 	"clubmate/plugins/agents/internal/turntimes"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/claudecli"
 )
 
@@ -32,6 +34,7 @@ const (
 	timesAfter     = 2 * time.Second
 	timesAgain     = 30 * time.Second
 	timesLive      = 5 * time.Second
+	timesOpenStop  = time.Minute
 	timesFresh     = 5 * time.Minute
 	timesPace      = 2 * time.Second
 	timesUnused    = 10 * time.Minute
@@ -68,11 +71,12 @@ type timesKeeper struct {
 	due     map[string]time.Time
 	todo    []string
 	wants   []timesWant
+	puts    []stopsPut
 	stale   []reportKey
 	cache   map[reportKey]*timesReport
 	gens    map[string]int
 	cursors map[string]int64
-	old     []string
+	old     []oldLog
 	oldRead int
 	oldAll  int
 
@@ -85,6 +89,9 @@ type timesKeeper struct {
 	oldAt   time.Time
 	todoAt  time.Time
 	pruneAt time.Time
+
+	confirmed map[string][]string
+	stopsLost bool
 }
 
 type timesWant struct {
@@ -115,11 +122,23 @@ type timesMeter struct {
 	read   map[string]int64
 }
 
+type timesBatch struct {
+	rows  map[string]turntimes.Row
+	stops *turntimes.StopBook
+}
+
+type oldLog struct {
+	id    string
+	stops bool
+	tries int
+}
+
 type timesSource struct {
-	ID        string `json:"session"`
-	Workspace string `json:"workspace"`
-	Agent     string `json:"agent"`
-	Hidden    bool   `json:"hidden,omitempty"`
+	ID        string          `json:"session"`
+	Workspace string          `json:"workspace"`
+	Agent     string          `json:"agent"`
+	Hidden    bool            `json:"hidden,omitempty"`
+	Card      *agentsapi.Card `json:"card,omitempty"`
 	path      string
 	working   func() bool
 }
@@ -146,6 +165,8 @@ func newTimesKeeper(a *app) *timesKeeper {
 		failed:  map[string]bool{},
 		tries:   map[string]int{},
 		retried: map[string]bool{},
+
+		confirmed: map[string][]string{},
 	}
 }
 
@@ -188,17 +209,27 @@ func (k *timesKeeper) report(key reportKey) (turntimes.Report, bool) {
 		k.dropReportsLocked()
 	}
 	c.used = time.Now()
-	live := works || c.report.Live()
+	every := againAfter(c.report, works)
 	switch {
 	case c.queued:
-	case !c.ready || c.gen != k.genLocked(key) || time.Since(c.at) > timesFresh || live && time.Since(c.at) > timesLive:
+	case !c.ready || c.gen != k.genLocked(key) || time.Since(c.at) > timesFresh || every > 0 && time.Since(c.at) > every:
 		k.queueLocked(key, c)
 		k.poke()
-	case live && c.again.IsZero():
-		c.again = c.at.Add(timesLive)
+	case every > 0 && c.again.IsZero():
+		c.again = c.at.Add(every)
 		k.poke()
 	}
 	return c.report, c.ready
+}
+
+func againAfter(r turntimes.Report, works bool) time.Duration {
+	switch {
+	case works || r.Live():
+		return timesLive
+	case r.Standing:
+		return timesOpenStop
+	}
+	return 0
 }
 
 func (k *timesKeeper) works(key reportKey) bool {
@@ -243,7 +274,7 @@ func (k *timesKeeper) keepLog(rec record, size int64) (target string, ok bool) {
 	if rec.ImportedFrom != "" || size <= 0 || known && cursor == size {
 		return "", false
 	}
-	info := timesSource{ID: rec.ID, Workspace: rec.Workspace, Agent: rec.Agent, Hidden: timesHidden(rec)}
+	info := timesSource{ID: rec.ID, Workspace: rec.Workspace, Agent: rec.Agent, Hidden: timesHidden(rec), Card: rec.Card}
 	raw, err := json.Marshal(info)
 	if err == nil {
 		err = files.Save(k.todoPath(rec.ID, timesInfoExt), raw)
@@ -305,6 +336,12 @@ func (k *timesKeeper) open() error {
 		return err
 	}
 	old := k.unread(now)
+	if store.StopsSince().IsZero() {
+		old = append(old, k.stopLogs(now)...)
+	}
+	if len(old) == 0 {
+		k.oldOver()
+	}
 	k.mu.Lock()
 	k.todo = append(todo, k.todo...)
 	k.old, k.oldAll, k.oldRead = old, len(old), 0
@@ -332,7 +369,7 @@ func (k *timesKeeper) sweepTodo() ([]string, error) {
 	return logs, nil
 }
 
-func (k *timesKeeper) unread(now time.Time) []string {
+func (k *timesKeeper) unread(now time.Time) []oldLog {
 	type found struct {
 		id string
 		at time.Time
@@ -353,14 +390,14 @@ func (k *timesKeeper) unread(now time.Time) []string {
 		logs = append(logs, found{id: rec.ID, at: info.ModTime()})
 	}
 	slices.SortFunc(logs, func(a, b found) int { return b.at.Compare(a.at) })
-	ids := make([]string, 0, len(logs))
+	list := make([]oldLog, 0, len(logs))
 	for _, l := range logs {
-		ids = append(ids, l.id)
+		list = append(list, oldLog{id: l.id})
 	}
 	k.mu.Lock()
 	maps.Copy(k.cursors, cursors)
 	k.mu.Unlock()
-	return ids
+	return list
 }
 
 func (k *timesKeeper) step() bool {
@@ -371,7 +408,7 @@ func (k *timesKeeper) step() bool {
 	}
 	k.dropUnused(now)
 	switch {
-	case k.stepTodo(now), k.stepDue(now), k.stepWant(now), k.stepStale(now):
+	case k.stepTodo(now), k.stepDue(now), k.stepPut(), k.stepWant(now), k.stepStale(now):
 		return true
 	}
 	return k.stepOld(now)
@@ -453,7 +490,14 @@ func (k *timesKeeper) readDeleted(id string) error {
 		return err
 	}
 	src.path = k.todoPath(id, eventlog.Ext)
-	return k.read(src)
+	if err := k.read(src); err != nil {
+		return err
+	}
+	info, err := os.Stat(k.todoPath(id, timesInfoExt))
+	if err != nil {
+		return err
+	}
+	return k.endStop(src, info.ModTime())
 }
 
 func (k *timesKeeper) dropTodo(id string) {
@@ -560,9 +604,9 @@ func (k *timesKeeper) stepStale(now time.Time) bool {
 		logError("compute times", err)
 		return true
 	}
-	if (r.Live() || k.works(key)) && k.shown(key) {
+	if every := againAfter(r, k.works(key)); every > 0 && k.shown(key) {
 		k.mu.Lock()
-		c.again = now.Add(timesLive)
+		c.again = now.Add(every)
 		k.mu.Unlock()
 	}
 	k.a.kick(key.Workspace)
@@ -581,21 +625,22 @@ func (k *timesKeeper) stepOld(now time.Time) bool {
 		k.mu.Unlock()
 		return false
 	}
-	id := k.old[0]
+	log := k.old[0]
 	k.mu.Unlock()
-	if src, ok := k.source(id); ok {
-		err := k.read(src)
-		if errors.Is(err, errTimesStopped) {
-			return true
-		}
-		k.tell(src, err)
-		if !src.working() {
-			delete(k.meters, id)
-		}
+	err := k.readOld(log)
+	if errors.Is(err, errTimesStopped) {
+		return true
 	}
 	k.oldAt = time.Now().Add(time.Since(now))
 	k.mu.Lock()
 	k.old = k.old[1:]
+	if log.tries++; log.stops && err != nil && log.tries < timesTodoTries {
+		k.old = append(k.old, log)
+		k.oldAt = now.Add(timesTodoRetry)
+		k.mu.Unlock()
+		return true
+	}
+	k.stopsLost = k.stopsLost || log.stops && err != nil
 	k.oldRead++
 	over := len(k.old) == 0
 	if over {
@@ -603,9 +648,31 @@ func (k *timesKeeper) stepOld(now time.Time) bool {
 	}
 	k.mu.Unlock()
 	if over {
+		k.oldOver()
 		k.touchAll()
 	}
 	return true
+}
+
+func (k *timesKeeper) readOld(log oldLog) error {
+	src, ok := k.source(log.id)
+	if !ok {
+		return nil
+	}
+	if log.stops {
+		err := k.readOldStops(src)
+		k.tell(src, err)
+		return err
+	}
+	err := k.read(src)
+	if errors.Is(err, errTimesStopped) {
+		return err
+	}
+	k.tell(src, err)
+	if !src.working() {
+		delete(k.meters, log.id)
+	}
+	return nil
 }
 
 func (k *timesKeeper) touchAll() {
@@ -645,7 +712,7 @@ func (k *timesKeeper) source(id string) (timesSource, bool) {
 	if rec.ImportedFrom != "" {
 		return timesSource{}, false
 	}
-	return timesSource{ID: id, Workspace: rec.Workspace, Agent: rec.Agent, Hidden: timesHidden(rec), path: s.log.Path(), working: s.working}, true
+	return timesSource{ID: id, Workspace: rec.Workspace, Agent: rec.Agent, Hidden: timesHidden(rec), Card: rec.Card, path: s.log.Path(), working: s.working}, true
 }
 
 func (k *timesKeeper) read(src timesSource) error {
@@ -661,17 +728,13 @@ func (k *timesKeeper) read(src timesSource) error {
 	if err != nil {
 		return err
 	}
-	rows := map[string]turntimes.Row{}
-	keep := func(list []turntimes.Row) {
-		for _, r := range list {
-			rows[r.ID] = r
-		}
-	}
-	err = k.readOn(f, mt, src, keep)
+	b := timesBatch{rows: map[string]turntimes.Row{}, stops: turntimes.NewStopBook(k.store.OpenStop(src.ID))}
+	err = k.readOn(f, mt, src, b)
 	if err == nil {
-		k.addRequests(mt, src, keep)
+		k.addRequests(mt, src, b.keep)
+		stops := src.stops(b.stops.Changed(), mt.Model)
 		mt.Trim()
-		err = k.save(mt, src, rows)
+		err = k.save(mt, src, b.rows, stops)
 	}
 	if err != nil {
 		delete(k.meters, src.ID)
@@ -681,20 +744,20 @@ func (k *timesKeeper) read(src timesSource) error {
 	return nil
 }
 
-func (k *timesKeeper) readOn(f *os.File, mt *timesMeter, src timesSource, keep func([]turntimes.Row)) error {
-	if err := k.takeLines(f, mt, keep); err != nil {
+func (k *timesKeeper) readOn(f *os.File, mt *timesMeter, src timesSource, b timesBatch) error {
+	if err := k.takeLines(f, mt, b); err != nil {
 		return err
 	}
 	open := mt.OpenID()
 	if open == "" || src.working != nil && src.working() {
 		return nil
 	}
-	if err := k.takeLines(f, mt, keep); err != nil {
+	if err := k.takeLines(f, mt, b); err != nil {
 		return err
 	}
 	if mt.OpenID() == open {
 		if row, ok := mt.Close(); ok {
-			keep([]turntimes.Row{row})
+			b.keep([]turntimes.Row{row})
 		}
 	}
 	return nil
@@ -737,12 +800,21 @@ func continues(f *os.File, size int64, c turntimes.Cursor) bool {
 	return turntimes.SeqOf(line) > c.Last
 }
 
-func (k *timesKeeper) takeLines(f *os.File, mt *timesMeter, keep func([]turntimes.Row)) error {
-	if _, err := f.Seek(mt.off, io.SeekStart); err != nil {
+func (k *timesKeeper) takeLines(f *os.File, mt *timesMeter, b timesBatch) error {
+	return k.eachLine(f, mt.off, math.MaxInt64, func(line []byte, end int64) {
+		mt.off = end
+		rows, events := mt.Take(line, end)
+		b.keep(rows)
+		b.stops.Take(events...)
+	})
+}
+
+func (k *timesKeeper) eachLine(f *os.File, from, to int64, take func(line []byte, end int64)) error {
+	if _, err := f.Seek(from, io.SeekStart); err != nil {
 		return err
 	}
 	r := bufio.NewReaderSize(f, 1<<20)
-	for n := 1; ; n++ {
+	for n := 1; from < to; n++ {
 		line, err := r.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
 			return nil
@@ -750,11 +822,18 @@ func (k *timesKeeper) takeLines(f *os.File, mt *timesMeter, keep func([]turntime
 		if err != nil {
 			return err
 		}
-		mt.off += int64(len(line))
-		keep(mt.Take(line, mt.off))
+		from += int64(len(line))
+		take(line, from)
 		if n%timesQuitEvery == 0 && k.a.stopping() {
 			return errTimesStopped
 		}
+	}
+	return nil
+}
+
+func (b timesBatch) keep(list []turntimes.Row) {
+	for _, r := range list {
+		b.rows[r.ID] = r
 	}
 }
 
@@ -792,7 +871,7 @@ func (k *timesKeeper) addRequests(mt *timesMeter, src timesSource, keep func([]t
 	}
 }
 
-func (k *timesKeeper) save(mt *timesMeter, src timesSource, rows map[string]turntimes.Row) error {
+func (k *timesKeeper) save(mt *timesMeter, src timesSource, rows map[string]turntimes.Row, stops []turntimes.Stop) error {
 	list := slices.SortedFunc(maps.Values(rows), func(a, b turntimes.Row) int { return cmp.Compare(a.Seq, b.Seq) })
 	for i := range list {
 		list[i].Workspace, list[i].Hidden = src.Workspace, src.Hidden
@@ -806,26 +885,33 @@ func (k *timesKeeper) save(mt *timesMeter, src timesSource, rows map[string]turn
 			mark = &turntimes.Mark{Session: src.ID, Off: off, Last: seq}
 		}
 	}
-	if len(list) == 0 && mark == nil {
+	if len(list) == 0 && len(stops) == 0 && mark == nil {
 		return nil
 	}
-	if err := k.store.Append(list, mark); err != nil {
+	if err := k.store.Append(list, stops, mark); err != nil {
 		return err
 	}
 	k.rows.put(list)
 	k.mu.Lock()
 	k.cursors[src.ID] = k.store.Cursor(src.ID).Off
-	if len(list) > 0 {
-		k.gens[src.ID]++
-		k.gens[src.Workspace]++
-		for key, c := range k.cache {
-			if c.ready && c.gen != k.genLocked(key) {
-				k.queueLocked(key, c)
-			}
+	k.mu.Unlock()
+	if len(list) > 0 || len(stops) > 0 {
+		k.moved(src.ID, src.Workspace)
+	}
+	return nil
+}
+
+func (k *timesKeeper) moved(keys ...string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for _, key := range keys {
+		k.gens[key]++
+	}
+	for key, c := range k.cache {
+		if c.ready && c.gen != k.genLocked(key) {
+			k.queueLocked(key, c)
 		}
 	}
-	k.mu.Unlock()
-	return nil
 }
 
 func (k *timesKeeper) compute(key reportKey, now time.Time) (turntimes.Report, error) {
@@ -834,37 +920,74 @@ func (k *timesKeeper) compute(key reportKey, now time.Time) (turntimes.Report, e
 	}
 	var live *turntimes.Row
 	if src, ok := k.source(key.Session); ok {
-		if mt := k.meters[src.ID]; mt == nil || now.Sub(mt.readAt) >= timesLive || !src.working() {
-			k.tell(src, k.read(src))
-		}
-		if mt := k.meters[src.ID]; mt != nil && src.working() {
-			if row, ok := mt.Open(now); ok {
-				live = &row
-			}
+		live = k.refresh(src, now)
+	}
+	var rows []turntimes.Row
+	if first := k.store.SessionFirst(key.Session); !first.IsZero() {
+		var err error
+		if rows, err = k.store.Load(first, key.Session); err != nil {
+			return turntimes.Report{}, err
 		}
 	}
-	first := k.store.SessionFirst(key.Session)
-	if first.IsZero() {
-		return turntimes.Session(nil, key.Turn, live), nil
+	r := turntimes.Session(rows, key.Turn, live)
+	if key.Turn > 0 {
+		return r, nil
 	}
-	rows, err := k.store.Load(first, key.Session)
+	spans, _, err := k.endedStops("", key.Session, rows, time.Time{}, now)
 	if err != nil {
 		return turntimes.Report{}, err
 	}
-	return turntimes.Session(rows, key.Turn, live), nil
+	r.Stops, r.Standing = turntimes.SessionStops(spans), standing(spans)
+	if live != nil {
+		rows = append(rows, *live)
+	}
+	r.Strip = turntimes.StripOf(rows, r.Stops)
+	return r, nil
+}
+
+func standing(spans []turntimes.StopSpan) bool {
+	return slices.ContainsFunc(spans, func(s turntimes.StopSpan) bool { return s.Open })
+}
+
+func (k *timesKeeper) refresh(src timesSource, now time.Time) *turntimes.Row {
+	if mt := k.meters[src.ID]; mt == nil || now.Sub(mt.readAt) >= timesLive || !src.working() {
+		k.tell(src, k.read(src))
+	}
+	if mt := k.meters[src.ID]; mt != nil && src.working() {
+		if row, ok := mt.Open(now); ok {
+			return &row
+		}
+	}
+	return nil
 }
 
 func (k *timesKeeper) period(key reportKey, now time.Time) (turntimes.Report, error) {
-	from := now.Add(-2 * time.Duration(key.Filter.Days) * 24 * time.Hour)
+	start := key.Filter.From(now)
+	from := start.Add(start.Sub(now))
+	if err := k.keepRows(from, now); err != nil {
+		return turntimes.Report{}, err
+	}
+	spans, live, err := k.endedStops(key.Workspace, "", k.rows.rows[key.Workspace], start, now)
+	if err != nil {
+		return turntimes.Report{}, err
+	}
+	rows := k.rows.rows[key.Workspace]
+	clock := turntimes.Clock{Now: now, Since: k.store.Since(), First: k.store.First(key.Workspace), Stops: k.store.StopsSince(), Zone: time.Local}
+	r := turntimes.Period(rows, key.Filter, clock)
+	r.Stops, r.Standing = turntimes.StopsOf(spans, append(slices.Clip(rows), live...), key.Filter, clock), standing(spans)
+	return r, nil
+}
+
+func (k *timesKeeper) keepRows(from, now time.Time) error {
 	if k.rows.rows == nil || from.Before(k.rows.from) {
 		rows, err := k.store.Load(from, "")
 		if err != nil {
-			return turntimes.Report{}, err
+			return err
 		}
 		k.rows = newTimesRows(from, rows)
 	}
 	k.rows.used = now
-	return turntimes.Period(k.rows.rows[key.Workspace], key.Filter, turntimes.Clock{Now: now, Since: k.store.Since(), First: k.store.First(key.Workspace)}), nil
+	return nil
 }
 
 func newTimesRows(from time.Time, rows []turntimes.Row) timesRows {

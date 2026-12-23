@@ -37,3 +37,19 @@ func Span(seconds int) string {
 	}
 	return strconv.Itoa(seconds) + " s"
 }
+
+func Clock(sec int64) string {
+	if sec == 0 {
+		return "<1 s"
+	}
+	var parts []string
+	for _, u := range []struct {
+		n    int64
+		unit string
+	}{{sec / 3600, " h"}, {sec / 60 % 60, " min"}, {sec % 60, " s"}} {
+		if u.n > 0 {
+			parts = append(parts, strconv.FormatInt(u.n, 10)+u.unit)
+		}
+	}
+	return strings.Join(parts, " ")
+}

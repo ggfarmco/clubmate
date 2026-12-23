@@ -353,22 +353,22 @@ func (a *app) holdSeat(ctx context.Context, ws, card, councilID string, s seat, 
 	case decideBlock:
 		want.miss(d.Why)
 	case decideLimit:
-		want.Limited, want.LimitBack = true, d.Route.Until
+		want.Limited, want.LimitBack, want.Limit = true, d.Route.Until, d.Route.Limit
 		want.Why = "waits for the limit"
 	case decideSignIn:
-		want.Limited, want.LimitBack = true, nil
+		want.Limited, want.LimitBack, want.Limit = true, nil, nil
 		want.Why = d.Why
 	default:
 		want.Limited, want.LimitBack, want.Why, want.WaitsFor = false, nil, "", d.Busy
 	}
-	if want.State == s.State && want.Limited == s.Limited && want.Why == s.Why && sameTime(want.LimitBack, s.LimitBack) && sameBusy(want.WaitsFor, s.WaitsFor) {
+	if want.State == s.State && want.Limited == s.Limited && want.Why == s.Why && sameTime(want.LimitBack, s.LimitBack) && sameLimit(want.Limit, s.Limit) && sameBusy(want.WaitsFor, s.WaitsFor) {
 		return nil
 	}
 	_, err := a.onSeat(ctx, ws, card, councilID, s.Role, func(_ *Card, cur *seat) error {
 		if cur.State != seatWaiting {
 			return errNoChange
 		}
-		cur.State, cur.Why, cur.Limited, cur.LimitBack, cur.WaitsFor = want.State, want.Why, want.Limited, want.LimitBack, want.WaitsFor
+		cur.State, cur.Why, cur.Limited, cur.LimitBack, cur.Limit, cur.WaitsFor = want.State, want.Why, want.Limited, want.LimitBack, want.Limit, want.WaitsFor
 		return nil
 	})
 	if err == nil && want.State == seatMissing {
@@ -727,7 +727,7 @@ func (a *app) seatEvent(ctx context.Context, ev ExecEvent) bool {
 	case execAnswered:
 		err = a.answered(ctx, ev)
 	case execLimit:
-		err = a.runSeat(ctx, ev, func(s *seat) { s.Limited, s.LimitBack = true, ev.Until })
+		err = a.runSeat(ctx, ev, func(s *seat) { s.Limited, s.LimitBack, s.Limit = true, ev.Until, ev.Limit })
 	case execLimitOver:
 		err = a.runSeat(ctx, ev, func(s *seat) { s.Limited, s.LimitBack = false, nil })
 	case execQuiet:

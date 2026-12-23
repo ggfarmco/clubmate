@@ -205,10 +205,17 @@ type Attachment struct {
 }
 
 type Spell struct {
-	At    time.Time `json:"at"`
-	Step  string    `json:"step"`
-	State string    `json:"state"`
-	Held  bool      `json:"held,omitempty"`
+	At    time.Time   `json:"at"`
+	Step  string      `json:"step"`
+	State string      `json:"state"`
+	Held  bool        `json:"held,omitempty"`
+	Limit *SpellLimit `json:"limit,omitempty"`
+}
+
+type SpellLimit struct {
+	Runtime string    `json:"runtime"`
+	Name    string    `json:"name,omitempty"`
+	Reset   time.Time `json:"reset,omitzero"`
 }
 
 type Entry struct {

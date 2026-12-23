@@ -54,6 +54,7 @@ struct CardPathsNodeView: View {
                         focused = true
                         views.setPick(id, next)
                     }
+                    .zIndex(1)
                     legend(paths)
                 }
             }
@@ -201,7 +202,7 @@ private struct PathChart: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("How the cards went through the steps")
-        .accessibilityValue(active.flatMap(paths.visit).map { $0.title + ", " + $0.detail } ?? "")
+        .accessibilityValue(active.flatMap(paths.visit).map { ([$0.title] + $0.lines).joined(separator: ", ") } ?? "")
     }
 
     private var sideTitle: some View {
@@ -287,6 +288,7 @@ private struct PathChart: View {
                     }
                 }
                 .onTapGesture { point in pick(plot.pick(at: point, reach: 10 * k)) }
+                .zIndex(1)
             if paths.tail != nil { Color.clear.frame(height: rowHeight) }
             labels(cuts)
         }
@@ -323,12 +325,13 @@ private struct PathChart: View {
     private func tip(_ plot: SDUIPathPlot) -> some View {
         if let active, let card = paths.card(active.card), let visit = paths.visit(active) {
             let box = plot.frame(card, visit)
-            let wide = max(small(visit.title).width * 1.08, small(visit.detail).width) + 2 * theme.spacing.xl
-            let high = 2 * lineHeight + 2 * theme.spacing.m
+            let lines = visit.lines
+            let wide = max(small(visit.title).width * 1.08, lines.map { small($0).width }.max() ?? 0) + 2 * theme.spacing.xl
+            let high = CGFloat(1 + lines.count) * lineHeight + 2 * theme.spacing.m
             let below = box.minY - high - theme.spacing.l < -lineHeight
             VStack(alignment: .leading, spacing: 0) {
                 Text(visit.title).font(theme.strong).foregroundStyle(theme.foreground).frame(height: lineHeight)
-                Text(visit.detail).font(theme.uiSmall).foregroundStyle(theme.text2).frame(height: lineHeight)
+                ForEach(lines, id: \.self) { Text($0).font(theme.uiSmall).foregroundStyle(theme.text2).frame(height: lineHeight) }
             }
             .fixedSize()
             .padding(.horizontal, theme.spacing.xl)
@@ -370,7 +373,9 @@ private struct PathChart: View {
         guard let first = mark.points.first, let last = mark.points.last else { return }
         let box = CGRect(x: first.x, y: first.y, width: last.x - first.x, height: last.y - first.y)
         switch mark.ink {
-        case .bar(let shape): TimeInk.draw(shape, in: box, context: &context, theme: theme, colour: ink)
+        case .bar(let shape):
+            if shape == .limit { context.fill(Path(box), with: .color(theme.background)) }
+            TimeInk.draw(shape, in: box, context: &context, theme: theme, colour: ink)
         case .gap: context.fill(Path(box), with: .color(theme.background))
         case .dot: context.fill(Path(ellipseIn: CGRect(x: first.x - 3 * k, y: first.y - 3 * k, width: 6 * k, height: 6 * k)), with: line)
         case .link, .arrow, .slash:

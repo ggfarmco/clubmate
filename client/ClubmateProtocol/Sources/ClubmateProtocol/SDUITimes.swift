@@ -3,10 +3,10 @@ import Foundation
 import Observation
 
 public enum SDUITimeShape: String, Sendable {
-    case waited, work, pause, unknown, back
+    case waited, work, limit, pause, unknown, back
 
-    init(_ value: JSONValue?) {
-        self = value?.stringValue.flatMap(Self.init(rawValue:)) ?? .unknown
+    init(_ fields: [String: JSONValue]) {
+        self = fields.text("kind") == Self.limit.rawValue ? .limit : fields.text("shape").flatMap(Self.init(rawValue:)) ?? .unknown
     }
 }
 
@@ -19,7 +19,54 @@ public struct SDUITimeSegment: Sendable, Equatable {
         guard let fields = value.objectValue, let from = fields["from"]?.numberValue, let to = fields["to"]?.numberValue, to >= from else { return nil }
         self.from = from
         self.to = to
-        shape = SDUITimeShape(fields["shape"])
+        shape = SDUITimeShape(fields)
+    }
+}
+
+public struct SDUITimeBar: Sendable, Equatable {
+    public let shape: SDUITimeShape
+    public private(set) var from: CGFloat
+    public private(set) var to: CGFloat
+
+    public static func least(_ shape: SDUITimeShape) -> CGFloat { shape == .limit ? 3 : 1 }
+
+    public static func strip(_ segments: [SDUITimeSegment], width: CGFloat) -> [SDUITimeBar] {
+        fitted(segments.map { segment in
+            let from = width * segment.from
+            return SDUITimeBar(shape: segment.shape, from: from, to: max(width * segment.to, from + least(segment.shape)))
+        }, to: width)
+    }
+
+    static func fitted(_ bars: [SDUITimeBar], to end: CGFloat) -> [SDUITimeBar] {
+        var bars = bars
+        var edge = -CGFloat.infinity
+        for index in bars.indices {
+            bars[index].from = max(bars[index].from, edge)
+            bars[index].to = max(bars[index].to, bars[index].from)
+            guard bars[index].shape == .limit else { continue }
+            bars[index].to = max(bars[index].to, bars[index].from + least(.limit))
+            edge = bars[index].to
+        }
+        edge = end
+        for index in bars.indices.reversed() where bars[index].to > edge {
+            let from = bars[index].from
+            bars[index].to = edge
+            bars[index].from = min(from, edge - least(bars[index].shape))
+            guard bars[index].from < from else { break }
+            edge = bars[index].from
+        }
+        return bars.filter { $0.to > $0.from }
+    }
+}
+
+public enum SDUITimeHatch {
+    public static let line: CGFloat = 1.3
+
+    public static func lines(in box: CGRect, k: CGFloat = 1) -> [[CGPoint]] {
+        let step = 3.6 * k * CGFloat(2).squareRoot()
+        return stride(from: box.minX - box.height + step / 2, to: box.maxX, by: step).map { x in
+            [CGPoint(x: x - 1, y: box.maxY + 1), CGPoint(x: x + box.height + 1, y: box.minY - 1)]
+        }
     }
 }
 
@@ -34,7 +81,7 @@ public struct SDUITimeRow: Sendable, Equatable {
 
     init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let label = fields["label"]?.stringValue else { return nil }
-        shape = SDUITimeShape(fields["shape"])
+        shape = SDUITimeShape(fields)
         self.label = label
         self.value = fields.text("value")
         detail = fields.text("detail")
@@ -43,7 +90,7 @@ public struct SDUITimeRow: Sendable, Equatable {
         was = fields.text("was")
     }
 
-    public var words: String { [label, value, amount, was].compactMap(\.self).joined(separator: SDUIItem.separator) }
+    public var words: String { [label, value, amount, was, detail].compactMap(\.self).joined(separator: SDUIItem.separator) }
 }
 
 public struct SDUITimeLine: Sendable, Equatable {
@@ -138,6 +185,7 @@ public struct SDUIPathVisit: Sendable, Equatable {
     public let split: String?
     public let spend: String?
     public let share: String?
+    public let waited: String?
 
     init?(_ value: JSONValue) {
         guard let fields = value.objectValue, let row = fields["row"]?.wholeValue, row >= 0, let from = fields["from"]?.numberValue, let to = fields["to"]?.numberValue, to >= from else { return nil }
@@ -152,10 +200,12 @@ public struct SDUIPathVisit: Sendable, Equatable {
         split = fields.text("split")
         spend = fields.text("spend")
         share = fields.text("share")
+        waited = fields.text("waited")
     }
 
     public var breakdown: String? { parts.contains { $0.shape != .unknown } ? split : nil }
     public var detail: String { [span, value, spend == nil ? split : breakdown, spend.map { "$" + $0 }, share].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: SDUIItem.separator) }
+    public var lines: [String] { [detail, waited].compactMap(\.self) }
 }
 
 public struct SDUIPathCard: Sendable, Equatable, Identifiable {
@@ -471,7 +521,7 @@ public struct SDUICardPaths: Sendable, Equatable {
         }
         legend = (props["legend"]?.arrayValue ?? []).compactMap { value in
             guard let fields = value.objectValue, let label = fields["label"]?.stringValue else { return nil }
-            return Key(shape: SDUITimeShape(fields["shape"]), label: label)
+            return Key(shape: SDUITimeShape(fields), label: label)
         }
         cards = (props["cards"]?.arrayValue ?? []).compactMap { SDUIPathCard($0, rows: steps.count) }
         period = SDUIPathPeriod(props["period"])
@@ -543,6 +593,7 @@ public enum SDUIRouteRow: Sendable, Equatable, Identifiable {
     private var toggled: [String: Bool] = [:]
     private var limits: [String: Int] = [:]
     private var picks: [String: SDUIPathPick] = [:]
+    private var days: [String: String] = [:]
 
     public init() {}
 
@@ -558,6 +609,9 @@ public enum SDUIRouteRow: Sendable, Equatable, Identifiable {
     }
 
     public func setPick(_ id: String, _ pick: SDUIPathPick?) { picks[id] = pick }
+
+    public func day(_ id: String) -> String? { days[id] }
+    public func setDay(_ id: String, _ day: String?) { days[id] = day }
 }
 
 extension [String: JSONValue] {

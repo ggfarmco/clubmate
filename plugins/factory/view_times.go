@@ -9,6 +9,7 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -42,7 +43,7 @@ func (w waiter) words() []kindWords {
 		{kind: partWork, label: "Work", split: "work"},
 		{kind: partWaited, label: w.waited(), split: "waited for " + string(w)},
 		{kind: partPull, label: labelTime, split: "pull request open"},
-		{kind: partLimit, label: "Waited for the limit", split: "waited for the limit"},
+		{kind: partLimit, label: agentsapi.LimitWaited, split: lowerFirst(agentsapi.LimitWaited)},
 		{kind: partCard, label: labelCardWait, split: "waited for another card"},
 		{kind: partBlocked, label: wordStuck, split: "stuck"},
 		{kind: partQueued, label: "In line", split: "in line"},
@@ -85,22 +86,33 @@ func barSegments(tm cardTime) []sdui.TimeSegment {
 		for _, p := range v.Parts {
 			from := at
 			at += p.To.Sub(p.From)
-			out = addSegment(out, sdui.TimeSegment{From: share(float64(from) / float64(all)), To: share(float64(at) / float64(all)), Shape: shapeOf(p.Kind)})
+			out = addSegment(out, segmentOf(p.Kind, share(float64(from)/float64(all)), share(float64(at)/float64(all))))
 		}
 	}
 	return out
 }
 
+func segmentOf(kind string, from, to float64) sdui.TimeSegment {
+	s := sdui.TimeSegment{From: from, To: to, Shape: shapeOf(kind)}
+	if kind == partLimit {
+		s.Kind = sdui.KindLimit
+	}
+	return s
+}
+
 func addSegment(out []sdui.TimeSegment, s sdui.TimeSegment) []sdui.TimeSegment {
-	if n := len(out); n > 0 && (out[n-1].Shape == s.Shape || s.To-s.From < leastShare) {
+	small := func(s sdui.TimeSegment) bool { return s.Kind == "" && s.To-s.From < leastShare }
+	n := len(out)
+	switch {
+	case n > 0 && (small(s) || out[n-1].Shape == s.Shape && out[n-1].Kind == s.Kind):
 		out[n-1].To = s.To
-		return out
+	case n == 1 && small(out[0]):
+		s.From = out[0].From
+		out[0] = s
+	default:
+		out = append(out, s)
 	}
-	if len(out) == 1 && out[0].To-out[0].From < leastShare {
-		out[0].To, out[0].Shape = s.To, s.Shape
-		return out
-	}
-	return append(out, s)
+	return out
 }
 
 func shapeOf(kind string) string {
@@ -128,9 +140,12 @@ func (w waiter) barRows(tm cardTime) []sdui.TimeRow {
 	}
 	add(sdui.ShapeWaited, w.waited(), sums[partWaited], "")
 	add(sdui.ShapeWork, "Work", sums[partWork], tm.Note)
+	if limit := tm.limitWords(true); limit.Label != "" {
+		rows = append(rows, sdui.TimeRow{Shape: sdui.ShapePause, Kind: sdui.KindLimit, Label: agentsapi.LimitWaited, Value: awayDuration(sums[partLimit]), Detail: limit.Value})
+	}
 	add(sdui.ShapePause, labelTime, sums[partPull], "")
 	add(sdui.ShapePause, labelCardWait, sums[partCard], "")
-	pauses := timeSums{partLimit: sums[partLimit], partBlocked: sums[partBlocked], partQueued: sums[partQueued]}
+	pauses := timeSums{partBlocked: sums[partBlocked], partQueued: sums[partQueued]}
 	add(sdui.ShapePause, "Other pauses", pauses.total(), strings.Join(w.splitWords(pauses), keySeparator))
 	since := ""
 	if !tm.Recorded.IsZero() {
@@ -138,6 +153,73 @@ func (w waiter) barRows(tm cardTime) []sdui.TimeRow {
 	}
 	add(sdui.ShapeUnknown, labelNotSplit, sums[partUnknown], since)
 	return rows
+}
+
+func (tm cardTime) limitWords(split bool) sdui.TimeLine {
+	d, waits := tm.sums()[partLimit], partsIn(tm.Visits, partLimit)
+	if d == 0 {
+		return sdui.TimeLine{}
+	}
+	when, reset := countNoun(len(waits), "wait"), ""
+	last := waits[len(waits)-1]
+	open := tm.Visits[len(tm.Visits)-1].Open && last.To.Equal(tm.Visits[len(tm.Visits)-1].To)
+	if len(waits) == 1 {
+		when = clockSpan(last.From, last.To, tm.dated())
+		if open {
+			when = "since " + clockOrDate(last.From, last.To)
+		}
+	}
+	switch before, after, known := splitLimits(waits); {
+	case !split || !known:
+	case open && len(waits) == 1 && last.Limit.Reset.After(last.To):
+		reset = "\nresets at " + clockOrDate(last.Limit.Reset, last.To)
+	default:
+		reset = "\n" + agentsapi.SplitWords(before, after)
+		if open {
+			reset += " so far"
+		}
+	}
+	return sdui.TimeLine{Label: awayDuration(d) + " " + lowerFirst(agentsapi.LimitWaited), Value: strings.TrimPrefix(texts.And(limitNames(waits))+keySeparator+when, keySeparator) + reset}
+}
+
+func splitLimits(waits []timePart) (before, after time.Duration, known bool) {
+	for _, p := range waits {
+		if p.Limit == nil {
+			return 0, 0, false
+		}
+		b, a, ok := p.Limit.Split(p.From, p.To)
+		if !ok {
+			return 0, 0, false
+		}
+		before, after = before+b, after+a
+	}
+	return before, after, true
+}
+
+func limitNames(waits []timePart) []string {
+	var out []string
+	for _, p := range waits {
+		if p.Limit != nil && !slices.Contains(out, p.Limit.Label()) {
+			out = append(out, p.Limit.Label())
+		}
+	}
+	return out
+}
+
+func waitedWords(v timeVisit, dated bool) string {
+	waits, total := partsIn([]timeVisit{v}, partLimit), v.sums()[partLimit]
+	if total == 0 {
+		return ""
+	}
+	names := limitNames(waits)
+	limit := strings.Join(strings.Fields("the "+texts.And(names)+" limit"), " ")
+	if len(names) > 1 {
+		limit += "s"
+	}
+	if len(waits) == 1 {
+		return clockSpan(waits[0].From, waits[0].To, dated) + " waited for " + limit
+	}
+	return countNoun(len(waits), "wait") + " for " + limit + keySeparator + awayDuration(total)
 }
 
 func totalWords(tm cardTime) string {
@@ -271,7 +353,7 @@ func (w waiter) partLines(tm cardTime, visits []timeVisit, sums timeSums) []sdui
 			out = append(out, sdui.TimeLine{Label: label, Value: awayDuration(d)})
 		}
 	}
-	waits := waitsIn(visits)
+	waits := partsIn(visits, partWaited)
 	last := visits[len(visits)-1]
 	switch now := last.Parts[len(last.Parts)-1]; {
 	case last.Open && now.Kind == partWaited:
@@ -297,11 +379,11 @@ func (w waiter) partLines(tm cardTime, visits []timeVisit, sums timeSums) []sdui
 	return out
 }
 
-func waitsIn(visits []timeVisit) []timePart {
+func partsIn(visits []timeVisit, kind string) []timePart {
 	var out []timePart
 	for _, v := range visits {
 		for _, p := range v.Parts {
-			if p.Kind == partWaited {
+			if p.Kind == kind {
 				out = append(out, p)
 			}
 		}
@@ -370,22 +452,25 @@ func (a *app) cardPaths(ws, page string, b Board, f journalFilter, rows []journa
 }
 
 func (a *app) pathLegend(cards []sdui.PathCard) []sdui.PathKey {
-	shapes := map[string]bool{}
+	type look struct{ shape, kind string }
+	shown := map[look]bool{}
 	for _, card := range cards {
 		for _, v := range card.Visits {
-			shapes[sdui.ShapeBack] = shapes[sdui.ShapeBack] || v.Back
+			back := look{shape: sdui.ShapeBack}
+			shown[back] = shown[back] || v.Back
 			for _, p := range v.Parts {
-				shapes[p.Shape] = true
+				shown[look{shape: p.Shape, kind: p.Kind}] = true
 			}
 		}
 	}
 	return slices.DeleteFunc([]sdui.PathKey{
 		{Shape: sdui.ShapeWaited, Label: a.waiter().waited()},
 		{Shape: sdui.ShapeWork, Label: "Work"},
+		{Shape: sdui.ShapePause, Kind: sdui.KindLimit, Label: agentsapi.LimitWaited},
 		{Shape: sdui.ShapePause, Label: "Other pauses"},
 		{Shape: sdui.ShapeUnknown, Label: "No breakdown"},
 		{Shape: sdui.ShapeBack, Label: "Sent back"},
-	}, func(k sdui.PathKey) bool { return !shapes[k.Shape] })
+	}, func(k sdui.PathKey) bool { return !shown[look{shape: k.Shape, kind: k.Kind}] })
 }
 
 func pathRows(b Board, removed bool) ([]sdui.PathStep, func(string) int) {
@@ -503,7 +588,7 @@ func (a *app) pathCard(ws string, b Board, d pathDraft, x pathAxis, steps []sdui
 	if waited := d.tm.sums()[partWaited]; waited > 0 {
 		details = append(details, awayDuration(waited)+" waited for "+string(w))
 	}
-	out := sdui.PathCard{ID: target, Tag: d.tag, Title: d.card.Title, Total: totalWords(d.tm), Activity: pageActivity(target), Longest: longestWords(d.tm, steps, row), Note: d.note(b), Side: a.cardSide(d, row, len(steps))}
+	out := sdui.PathCard{ID: target, Tag: d.tag, Title: d.card.Title, Total: totalWords(d.tm), Activity: pageActivity(target), Longest: longestWords(d.tm, steps, row), Limit: d.tm.limitWords(false), Note: d.note(b), Side: a.cardSide(d, row, len(steps))}
 	seen, count, backs := map[int]int{}, map[int]int{}, map[int]int{}
 	total := map[int]time.Duration{}
 	for _, v := range d.tm.Visits {
@@ -527,7 +612,7 @@ func (a *app) pathCard(ws string, b Board, d pathDraft, x pathAxis, steps []sdui
 			continue
 		}
 		visit := sdui.PathVisit{Row: at, From: x.at(v.From), To: x.at(v.To), Back: v.Back, Open: v.Open, Span: clockSpan(v.From, v.To, d.tm.dated()), Value: awayDuration(v.total())}
-		visit.Title = d.tag + " " + steps[at].Label
+		visit.Title, visit.Waited = d.tag+" "+steps[at].Label, waitedWords(v, d.tm.dated())
 		if count[at] > 1 {
 			visit.Title += keySeparator + "visit " + strconv.Itoa(seen[at]) + " of " + strconv.Itoa(count[at])
 		}
@@ -543,7 +628,7 @@ func (a *app) pathCard(ws string, b Board, d pathDraft, x pathAxis, steps []sdui
 			if p.To.Before(x.From) {
 				continue
 			}
-			visit.Parts = addSegment(visit.Parts, sdui.TimeSegment{From: x.at(p.From), To: x.at(p.To), Shape: shapeOf(p.Kind)})
+			visit.Parts = addSegment(visit.Parts, segmentOf(p.Kind, x.at(p.From), x.at(p.To)))
 		}
 		out.Visits = append(out.Visits, visit)
 	}
@@ -578,7 +663,7 @@ func (a *app) pathCard(ws string, b Board, d pathDraft, x pathAxis, steps []sdui
 func longestWords(tm cardTime, steps []sdui.PathStep, row func(string) int) string {
 	v := slices.MaxFunc(tm.Visits, func(x, y timeVisit) int { return cmp.Compare(x.total(), y.total()) })
 	words := []string{steps[row(v.Step)].Label}
-	if waits := waitsIn([]timeVisit{v}); len(waits) == 1 {
+	if waits := partsIn([]timeVisit{v}, partWaited); len(waits) == 1 {
 		words = append(words, clockSpan(waits[0].From, waits[0].To, tm.dated()))
 		if landing := withLandings([]timeVisit{v})[partLanding]; landing > 0 {
 			words = append(words, awayDuration(landing)+" landing")

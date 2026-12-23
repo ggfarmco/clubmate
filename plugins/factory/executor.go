@@ -104,6 +104,7 @@ type Executor interface {
 	ForgetAsk(ctx context.Context, ws, session, request string) error
 	Prompt(ctx context.Context, ws, session, text string) error
 	SetNeeds(ctx context.Context, ws string, needs []Need, noChat []string) error
+	SetStops(ctx context.Context, ws string, stops []agentsapi.CardStop) error
 	SetNews(ctx context.Context, ws string, news News) ([]agentsapi.NewsRead, error)
 }
 
@@ -173,6 +174,7 @@ type ExecEvent struct {
 	Commit    string
 	At        time.Time
 	Until     *time.Time
+	Limit     *agentsapi.Limit
 	Form      *Question
 	Doc       *agentsapi.AskWait
 	Turn      int
@@ -229,6 +231,7 @@ type ResultShot struct {
 type CapacityState struct {
 	Free       bool
 	LimitUntil *time.Time
+	Limit      *agentsapi.Limit
 }
 
 type RuntimeInfo struct {

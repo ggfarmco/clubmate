@@ -95,6 +95,12 @@ func (a *app) timesEvent(ctx context.Context, ev pluginsdk.UIEvent, place timesP
 			return nil, err
 		}
 		return a.openLongest(ctx, ev.WorkspaceID, place, row)
+	case actTimesStop:
+		id, err := itemID(ev)
+		if err != nil {
+			return nil, err
+		}
+		return a.openStop(ctx, ev.WorkspaceID, place, id)
 	case actTimesPick:
 		value, err := itemID(ev)
 		if err != nil {
@@ -115,7 +121,7 @@ func (a *app) timesEvent(ctx context.Context, ev pluginsdk.UIEvent, place timesP
 		change = func(st *timesState) { st.Sort = by }
 	case "expand", "collapse":
 		id, err := itemID(ev)
-		if err != nil || !strings.HasPrefix(id, timesGroupRow) {
+		if err != nil || !strings.HasPrefix(id, timesGroupRow) && !strings.HasPrefix(id, timesStopRow) {
 			return nil, err
 		}
 		change = func(st *timesState) { st.Open[id] = ev.Action == "expand" }
@@ -249,7 +255,7 @@ func (a *app) phoneTimesPage(workspace string) string {
 }
 
 func (a *app) timesNode(w pluginsdk.Workspace, place timesPlace) sdui.Node {
-	sc := timesScreen{Page: place.page, Phone: place.phone, State: a.timesOf(w.ID, place), Workspace: w.Name, Linked: a.timesLinked(w.ID), Loc: time.Local}
+	sc := timesScreen{Page: place.page, Phone: place.phone, State: a.timesOf(w.ID, place), Workspace: w.Name, Linked: a.timesLinked(w.ID), Named: a.timesNamed(w.ID), Loc: time.Local}
 	if sid, ok := strings.CutPrefix(place.page, timesPrefix); ok {
 		if s := a.session(sid); s != nil {
 			rec := s.snapshot()
@@ -277,6 +283,17 @@ func (a *app) timesLinked(workspace string) func(string) bool {
 		}
 		known[id] = linked
 		return linked
+	}
+}
+
+func (a *app) timesNamed(workspace string) func(string) (string, bool) {
+	return func(id string) (string, bool) {
+		s := a.session(id)
+		if s == nil {
+			return "", false
+		}
+		rec := s.snapshot()
+		return cmp.Or(texts.FirstLine(rec.Title), newSessionLabel), rec.Workspace == workspace
 	}
 }
 

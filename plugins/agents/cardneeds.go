@@ -467,7 +467,7 @@ func (a *app) publishLanded(ctx context.Context, workspace string, args landGate
 }
 
 func (a *app) factoryCard(cmd pluginsdk.CommandRun, s *session) bool {
-	return cmd.Via == factoryPlugin && !cmd.Agent && s.snapshot().Card != nil
+	return byFactory(cmd) && s.snapshot().Card != nil
 }
 
 func (a *app) factoryUser(cmd pluginsdk.CommandRun, s *session) bool {

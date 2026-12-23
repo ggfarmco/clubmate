@@ -5,7 +5,7 @@ public extension SDUINode {
 
     var paneFocusOwner: String? {
         if Self.paneFocusTypes.contains(type) || type == "keys" && bool("pane") == true, let id, !ghostOnly { return id }
-        for child in children {
+        for child in newest.type == "timedays" ? newest.children : children {
             if let owner = child.paneFocusOwner { return owner }
         }
         return nil

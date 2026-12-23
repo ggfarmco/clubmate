@@ -19,9 +19,15 @@
             "label": "26 min waited for you"
           },
           {
+            "id": "limit",
+            "label": "7 h 18 min waited for the limit",
+            "detail": "Claude weekly · 03:43–11:01",
+            "caption": "7 h 16 min 43 s before the reset · 1 min 32 s after"
+          },
+          {
             "id": "pause",
             "label": "46 min other pauses",
-            "detail": "46 min blocked"
+            "detail": "46 min stuck"
           }
         ],
         "newer": {
@@ -35,9 +41,16 @@
               },
               {
                 "shape": "pause",
+                "kind": "limit",
+                "label": "Waited for the limit",
+                "value": "7 h 18 min",
+                "detail": "Claude weekly · 03:43–11:01\n7 h 16 min 43 s before the reset · 1 min 32 s after"
+              },
+              {
+                "shape": "pause",
                 "label": "Other pauses",
                 "value": "46 min",
-                "detail": "46 min blocked"
+                "detail": "46 min stuck"
               }
             ],
             "segments": [
@@ -217,6 +230,12 @@
             "detail": "6 h 54 min in all · 1 h waited for you",
             "caption": "Developer: code · 12:10–18:04 · 5 h 54 min",
             "activity": "open"
+          },
+          {
+            "id": "fc_1/limit",
+            "label": "3 h 1 min waited for the limit",
+            "detail": "Claude weekly · 13:02–16:03",
+            "activity": "open"
           }
         ],
         "newer": {
@@ -238,13 +257,20 @@
                     "parts": [
                       {
                         "from": 0,
-                        "to": 1,
+                        "to": 0.5,
                         "shape": "unknown"
+                      },
+                      {
+                        "from": 0.5,
+                        "to": 1,
+                        "shape": "pause",
+                        "kind": "limit"
                       }
                     ],
                     "title": "#1 Developer: code",
                     "span": "12:10–18:04",
-                    "value": "5 h 54 min"
+                    "value": "5 h 54 min",
+                    "waited": "13:02–16:03 waited for the Claude weekly limit"
                   }
                 ],
                 "sums": [
@@ -270,6 +296,11 @@
               }
             ],
             "legend": [
+              {
+                "shape": "pause",
+                "kind": "limit",
+                "label": "Waited for the limit"
+              },
               {
                 "shape": "back",
                 "label": "Sent back"

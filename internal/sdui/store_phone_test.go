@@ -69,17 +69,18 @@ func timeNodes() sdui.Node {
 	return sdui.VStack(
 		sdui.Timebar("time", "3 h 31 min so far", "09:00 – now 12:31",
 			[]sdui.TimeSegment{{From: 0, To: 0.1, Shape: sdui.ShapeWaited}, {From: 0.1, To: 1, Shape: sdui.ShapeWork}},
-			[]sdui.TimeRow{{Shape: sdui.ShapeWaited, Label: "Waited for you", Value: "26 min"}, {Shape: sdui.ShapePause, Label: "Other pauses", Value: "46 min", Detail: "46 min blocked"}}),
+			[]sdui.TimeRow{{Shape: sdui.ShapeWaited, Label: "Waited for you", Value: "26 min"}, {Shape: sdui.ShapePause, Kind: sdui.KindLimit, Label: "Waited for the limit", Value: "7 h 18 min", Detail: "Claude weekly · 03:43–11:01\n7 h 16 min 43 s before the reset · 1 min 32 s after"}, {Shape: sdui.ShapePause, Label: "Other pauses", Value: "46 min", Detail: "46 min stuck"}}),
 		sdui.RouteTitled("route", "Route", timedSteps),
 		sdui.CardPaths("paths", sdui.CardPathsProps{
 			Title: "History", Count: "1 card", Span: "21 Dec · as of 18:04",
 			Steps:  []sdui.PathStep{{ID: "dev", Label: "Developer: code"}, {ID: "done", Label: "Done"}},
 			Ticks:  []sdui.PathTick{{At: 0, Label: "22:34", Main: true}},
 			Cuts:   []sdui.PathCut{{From: 0.4, To: 0.6, Value: "8 h 25 min", Span: "02:26–10:51", Note: "#1 at Developer: code"}},
-			Legend: []sdui.PathKey{{Shape: sdui.ShapeBack, Label: "Sent back"}},
+			Legend: []sdui.PathKey{{Shape: sdui.ShapePause, Kind: sdui.KindLimit, Label: "Waited for the limit"}, {Shape: sdui.ShapeBack, Label: "Sent back"}},
 			Cards: []sdui.PathCard{{
 				ID: "fc_1", Tag: "#1", Title: "Agent secrets", Total: "6 h 54 min in all", Detail: "1 h waited for you", Activity: "open", Longest: "Developer: code · 12:10–18:04 · 5 h 54 min",
-				Visits: []sdui.PathVisit{{Row: 0, From: 0, To: 1, Title: "#1 Developer: code", Span: "12:10–18:04", Value: "5 h 54 min", Parts: []sdui.TimeSegment{{From: 0, To: 1, Shape: sdui.ShapeUnknown}}}},
+				Limit:  sdui.TimeLine{Label: "3 h 1 min waited for the limit", Value: "Claude weekly · 13:02–16:03"},
+				Visits: []sdui.PathVisit{{Row: 0, From: 0, To: 1, Title: "#1 Developer: code", Span: "12:10–18:04", Value: "5 h 54 min", Waited: "13:02–16:03 waited for the Claude weekly limit", Parts: []sdui.TimeSegment{{From: 0, To: 0.5, Shape: sdui.ShapeUnknown}, {From: 0.5, To: 1, Shape: sdui.ShapePause, Kind: sdui.KindLimit}}}},
 				Sums:   []sdui.PathSum{{Row: 0, Value: "5 h 54 min"}},
 				End:    &sdui.PathEnd{Row: 1, At: 1},
 			}},
@@ -104,7 +105,8 @@ func TestTimeNodesFallBackToRowsWithTheSameNumbers(t *testing.T) {
 		assert.Equal(t, []sdui.Item{
 			{ID: "total", Label: "3 h 31 min so far", Detail: "09:00 – now 12:31"},
 			{ID: "waited", Label: "26 min waited for you"},
-			{ID: "pause", Label: "46 min other pauses", Detail: "46 min blocked"},
+			{ID: "limit", Label: "7 h 18 min waited for the limit", Detail: "Claude weekly · 03:43–11:01", Caption: "7 h 16 min 43 s before the reset · 1 min 32 s after"},
+			{ID: "pause", Label: "46 min other pauses", Detail: "46 min stuck"},
 		}, rowsOf(t, tree.Children[0]), name)
 		assert.Equal(t, []sdui.Item{
 			{ID: "title", Label: "Route", Section: true},
@@ -122,6 +124,7 @@ func TestTimeNodesFallBackToRowsWithTheSameNumbers(t *testing.T) {
 		assert.Equal(t, []sdui.Item{
 			{ID: "title", Label: "History · 1 card · 21 Dec · as of 18:04", Section: true},
 			{ID: "fc_1", Label: "#1 Agent secrets", Detail: "6 h 54 min in all · 1 h waited for you", Caption: "Developer: code · 12:10–18:04 · 5 h 54 min", Activity: "open"},
+			{ID: "fc_1/limit", Label: "3 h 1 min waited for the limit", Detail: "Claude weekly · 13:02–16:03", Activity: "open"},
 		}, rowsOf(t, tree.Children[2]), name)
 	}
 	assert.Contains(t, slot.Children[2].Props, "newer")
@@ -151,7 +154,7 @@ func spendNodes() sdui.Node {
 			Week:    "This week · ≈6% of Claude’s limit on this board, 18% in all.",
 			Summary: &sdui.PathSummary{Title: "$84.2 at API rates", Span: "1 finished card", Rows: []sdui.TimeRow{{Shape: sdui.ShapeWork, Label: "Code", Value: "51%", Bar: 1, Amount: "$42.6"}}},
 			Table: &sdui.PathTable{Columns: []string{"Card", "Time", "Waited for you", "Planning", "Code", "Checks and merge", "Retro", "At API rates"}, Lines: []sdui.PathLine{
-				{ID: "fc_2", Kind: sdui.PathLineCard, Tag: "#2", Title: "Memory plugin", Time: "13 h 9 min", Waited: "8 h 25 min", Shares: []string{"3%", "51%", "36%", "10%"}, Bar: 1, Amount: "$84.2", Activity: "a2", Detail: "13 h 9 min in all · 8 h 25 min waited for you", Split: "Planning 3% · Code 51% · Checks and merge 36% · Retro 10%"},
+				{ID: "fc_2", Kind: sdui.PathLineCard, Tag: "#2", Title: "Memory plugin", Time: "13 h 9 min", Waited: "8 h 25 min", Shares: []string{"3%", "51%", "36%", "10%"}, Bar: 1, Amount: "$84.2", Activity: "a2", Detail: "13 h 9 min in all · 8 h 25 min waited for you", Split: "Planning 3% · Code 51% · Checks and merge 36% · Retro 10%", Limit: sdui.TimeLine{Label: "3 h 4 min waited for the limit", Value: "Claude weekly · 2 waits"}},
 				{ID: "total", Kind: sdui.PathLineTotal, Title: "1 finished card", Shares: []string{"3%", "51%", "36%", "10%"}, Amount: "$84.2"},
 				{ID: "fc_3", Kind: sdui.PathLineOpen, Tag: "#3", Title: "Agent secrets", Time: "6 h 54 min", Note: "In progress · Developer: code", Bar: 0.7, Amount: "at least $58.0", Activity: "a3", Detail: "6 h 54 min so far · in Developer: code"},
 				{ID: "note/1", Kind: sdui.PathLineNote, Title: "From 21 Dec · New sessions start without the advisor."},
@@ -205,6 +208,7 @@ func TestSpendFallsBackToRowsWithTheSameNumbers(t *testing.T) {
 		{ID: "cards", Label: "Cards", Section: true},
 		{ID: "fc_2", Label: "#2 Memory plugin", Detail: "13 h 9 min in all · 8 h 25 min waited for you", Caption: "$84.2 at API rates", Activity: "a2"},
 		{ID: "fc_2/split", Label: "Planning 3% · Code 51%", Detail: "Checks and merge 36% · Retro 10%", Activity: "a2"},
+		{ID: "fc_2/limit", Label: "3 h 4 min waited for the limit", Detail: "Claude weekly · 2 waits", Activity: "a2"},
 		{ID: "fc_3", Label: "#3 Agent secrets", Detail: "6 h 54 min so far · in Developer: code", Caption: "at least $58.0 at API rates", Activity: "a3"},
 		{ID: "note/1", Label: "From 21 Dec", Detail: "New sessions start without the advisor."},
 		{ID: "notes/1", Label: "The chart shows the last card."},
@@ -262,19 +266,35 @@ func TestOldClientKeepsTheTimeAndTextOfARow(t *testing.T) {
 	storecontract.Check(t, "./internal/sdui", "sdui-rows.json", storecontract.Indent(t, raw))
 }
 
+func stopDays() sdui.Node {
+	table := sdui.Table("stops", []sdui.Column{{ID: "when", Title: "When"}}, []sdui.TableRow{{ID: "stop/1", Cells: []sdui.Cell{{Text: "Dec 20 03:12 – 10:01", Detail: "1 h 42 min after the reset"}}}}, "", sdui.Sort{})
+	return sdui.TimeDays("limit", sdui.TimeDaysProps{
+		Label: "Waited for the limit", Value: "9 h 16 min", Live: true, Lines: []string{"21 h 16 min across 4 sessions", "overlapping waits count once"}, Month: "Dec", WorkLabel: "Work", Open: "stopOpen", Table: &table,
+		Days: []sdui.TimeDay{{Label: "20", Long: "Sun 20", Title: "Sun, Dec 20", Work: "8 h 40 min", Stopped: "6 h 49 min", WorkSpans: []sdui.TimeSpan{{From: 0, To: 0.1}}, StopSpans: []sdui.TimeSpan{{From: 0.13, To: 0.41}}}},
+		Stops: []sdui.StopItem{
+			{ID: "stop/1", Title: "Claude weekly", Value: "6 h 49 min", Lines: []string{"Dec 20 03:12 – 10:01", "3 sessions · Nobody else worked"}, Expanded: true, Facts: []sdui.TimeLine{{Label: "Session total", Value: "18 h"}}, Members: []sdui.StopMember{{ID: "agt_1", Title: "Nightly check", Detail: "03:12 – 10:01 · 6 h 49 min"}}},
+			{ID: "stop/2", Title: "Codex", Value: "2 h 27 min", Lines: []string{"Dec 19 21:05 – 23:32"}},
+		},
+		More: &sdui.StopMore{ID: "group/stops", Label: "2 more stops"},
+	})
+}
+
 func agentTimeNodes() sdui.Node {
 	longest := sdui.Cell{Text: "18 min 21 s", Action: "timesLongest", Label: "Open", Link: true}
 	return sdui.VStack(
 		sdui.StackWideFrom(900,
 			sdui.TimebarOf("time", sdui.TimebarProps{
 				Title: "Agent time · 151 h 40 min", Span: "Dec 15 01:12 – now", Note: "Sum of 1 611 turns in 670 sessions", Style: sdui.TimebarParts,
-				Rows: []sdui.TimeRow{{Shape: sdui.ShapeWork, Label: "Tools", Value: "≈ 90 h 10 min", Bar: 1, Amount: "59%", Was: "was 61%"}, {Shape: sdui.ShapeUnknown, Label: "Not measured", Value: "1 min", Amount: "0%", Was: "was 0%"}},
+				Rows: []sdui.TimeRow{{Shape: sdui.ShapeWork, Label: "Tools", Value: "≈ 90 h 10 min", Bar: 1, Amount: "59%", Was: "was 61%"}, {Shape: sdui.ShapeUnknown, Label: "Not measured", Value: "1 min", Amount: "0%", Was: "was 0%"}, {Shape: sdui.ShapePause, Kind: sdui.KindLimit, Label: "Waited for the limit", Value: "7 h 18 min", Detail: "Claude weekly · not in agent time"}},
 			}),
 			sdui.TimebarOf("tokens", sdui.TimebarProps{
 				Title: "Tokens", Note: "Known for 1 440 of 1 611 turns", Style: sdui.TimebarValues, Heads: []string{"Last 7 days", "Previous 7 days"},
 				Rows: []sdui.TimeRow{{Shape: sdui.ShapeWork, Label: "Written by model", Value: "41 M", Was: "38 M"}, {Shape: sdui.ShapeWork, Label: "Read from cache", Value: "9.1 B", Was: "8.2 B"}},
 			}),
 		),
+		stopDays(),
+		sdui.Timebar("session", "42 min 23 s", "03:30 – 18:08", []sdui.TimeSegment{{From: 0, To: 0.4, Shape: sdui.ShapeWork}, {From: 0.4, To: 1, Shape: sdui.ShapePause, Kind: sdui.KindLimit}},
+			[]sdui.TimeRow{{Shape: sdui.ShapePause, Kind: sdui.KindLimit, Label: "Waited for the limit", Value: "6 h 49 min", Detail: "Claude weekly"}, {Shape: sdui.ShapePause, Label: "Other pauses", Value: "12 min"}}),
 		sdui.WithColumnLayout(sdui.Table("tools", []sdui.Column{{ID: "tool", Title: "Tool"}, {ID: "total", Title: "Total", Align: "right", Width: 90}, {ID: "median", Title: "Median", Align: "right", Width: 70, Priority: 1, Under: "total"}, {ID: "longest", Title: "Longest", Align: "right", Width: 90}},
 			[]sdui.TableRow{{ID: "go test", Cells: []sdui.Cell{{Text: "go test"}, {Text: "≈ 21 h"}, {Text: "44 s"}, longest}, Was: []sdui.Cell{{Text: "Previous 7 days"}, {Text: "≈ 19 h"}, {Text: "41 s"}}}}, "", sdui.Sort{Column: "total", Desc: true}), "Last 7 days", "Previous 7 days"),
 		sdui.WithStepTimes(sdui.Route("route", []sdui.RouteStep{{
@@ -292,12 +312,25 @@ func TestAgentTimesReachAnOldPhoneWithTheSameNumbers(t *testing.T) {
 		{ID: "total", Label: "Agent time · 151 h 40 min", Detail: "Dec 15 01:12 – now", Caption: "Sum of 1 611 turns in 670 sessions"},
 		{ID: "bar/1", Label: "Tools", Detail: "≈ 90 h 10 min · 59% · was 61%"},
 		{ID: "bar/2", Label: "Not measured", Detail: "1 min · 0% · was 0%"},
+		{ID: "limit", Label: "7 h 18 min waited for the limit", Detail: "Claude weekly · not in agent time"},
 	}, rowsOf(t, slot.Children[0].Children[0]))
 	assert.Equal(t, []sdui.Item{
 		{ID: "total", Label: "Tokens", Caption: "Known for 1 440 of 1 611 turns"},
 		{ID: "bar/1", Label: "Written by model", Detail: "41 M · 38 M"},
 		{ID: "bar/2", Label: "Read from cache", Detail: "9.1 B · 8.2 B"},
 	}, rowsOf(t, slot.Children[0].Children[1]))
+	assert.Empty(t, slot.Children[1].Children)
+	assert.Equal(t, []sdui.Item{
+		{ID: "total", Label: "9 h 16 min waited for the limit so far", Detail: "21 h 16 min across 4 sessions · overlapping waits count once"},
+		{ID: "stop/1", Label: "Claude weekly · 6 h 49 min", Detail: "Dec 20 03:12 – 10:01", Caption: "3 sessions · Nobody else worked"},
+		{ID: "stop/2", Label: "Codex · 2 h 27 min", Detail: "Dec 19 21:05 – 23:32"},
+		{ID: "more", Label: "2 more stops"},
+	}, rowsOf(t, slot.Children[1]))
+	assert.Equal(t, []sdui.Item{
+		{ID: "total", Label: "42 min 23 s", Detail: "03:30 – 18:08"},
+		{ID: "limit", Label: "6 h 49 min waited for the limit", Detail: "Claude weekly"},
+		{ID: "pause", Label: "12 min other pauses"},
+	}, rowsOf(t, slot.Children[2]))
 	storecontract.Check(t, "./internal/sdui", "sdui-agent-times.json", storecontract.Indent(t, raw))
 }
 

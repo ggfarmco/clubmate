@@ -37,32 +37,37 @@ type Clock struct {
 	Now   time.Time
 	Since time.Time
 	First time.Time
+	Stops time.Time
+	Zone  *time.Location
 }
 
 type Report struct {
-	From       time.Time  `json:"from"`
-	To         time.Time  `json:"to"`
-	Turns      int        `json:"turns"`
-	Sessions   int        `json:"sessions"`
-	Total      int64      `json:"total"`
-	Parts      Parts      `json:"parts"`
-	Estimated  bool       `json:"estimated"`
-	Exact      int        `json:"exactCalls"`
-	Guessed    int        `json:"estimatedCalls"`
-	Limit      int64      `json:"limit,omitempty"`
-	Tools      []ToolStat `json:"tools"`
-	Inner      []ToolStat `json:"inner,omitempty"`
-	InnerCalls int        `json:"innerCalls,omitempty"`
-	Tokens     *Tokens    `json:"tokens,omitempty"`
-	Known      int        `json:"known"`
-	KnownWas   int        `json:"knownWas,omitempty"`
-	Cut        int        `json:"cut,omitempty"`
-	CutTurns   []int      `json:"cutTurns,omitempty"`
-	Prev       *Previous  `json:"prev,omitempty"`
-	First      *time.Time `json:"first,omitempty"`
-	TurnList   []TurnRef  `json:"-"`
-	Agents     []string   `json:"-"`
-	Models     []string   `json:"-"`
+	From       time.Time   `json:"from"`
+	To         time.Time   `json:"to"`
+	Turns      int         `json:"turns"`
+	Sessions   int         `json:"sessions"`
+	Total      int64       `json:"total"`
+	Parts      Parts       `json:"parts"`
+	Estimated  bool        `json:"estimated"`
+	Exact      int         `json:"exactCalls"`
+	Guessed    int         `json:"estimatedCalls"`
+	Limit      int64       `json:"limit,omitempty"`
+	Tools      []ToolStat  `json:"tools"`
+	Inner      []ToolStat  `json:"inner,omitempty"`
+	InnerCalls int         `json:"innerCalls,omitempty"`
+	Tokens     *Tokens     `json:"tokens,omitempty"`
+	Known      int         `json:"known"`
+	KnownWas   int         `json:"knownWas,omitempty"`
+	Cut        int         `json:"cut,omitempty"`
+	CutTurns   []int       `json:"cutTurns,omitempty"`
+	Prev       *Previous   `json:"prev,omitempty"`
+	First      *time.Time  `json:"first,omitempty"`
+	Stops      *StopReport `json:"stops,omitempty"`
+	Standing   bool        `json:"-"`
+	Strip      []StripPart `json:"-"`
+	TurnList   []TurnRef   `json:"-"`
+	Agents     []string    `json:"-"`
+	Models     []string    `json:"-"`
 }
 
 type ToolStat struct {
@@ -172,8 +177,8 @@ func Session(rows []Row, turn int, live *Row) Report {
 
 func Period(rows []Row, f Filter, k Clock) Report {
 	now, since := k.Now, k.Since
-	span := time.Duration(f.Days) * day
-	from, before := now.Add(-span), now.Add(-2*span)
+	span := f.span()
+	from, before := f.From(now), f.From(now).Add(-span)
 	first := now
 	if !k.First.IsZero() {
 		first = k.First
@@ -191,7 +196,7 @@ func Period(rows []Row, f Filter, k Clock) Report {
 		if here && r.Model != "" {
 			models[r.Model] = true
 		}
-		if f.Agent != "" && r.Agent != f.Agent || f.Model != "" && r.Model != f.Model {
+		if !f.takes(r.Agent, r.Model) {
 			continue
 		}
 		switch {
@@ -213,6 +218,18 @@ func Period(rows []Row, f Filter, k Clock) Report {
 	r.Agents, r.Models = slices.Sorted(maps.Keys(agents)), slices.Sorted(maps.Keys(models))
 	r.compare(cur, previous, before, comparisonStart(first, since, span), since)
 	return r
+}
+
+func (f Filter) From(now time.Time) time.Time {
+	return now.Add(-f.span())
+}
+
+func (f Filter) span() time.Duration {
+	return time.Duration(f.Days) * day
+}
+
+func (f Filter) takes(agent, model string) bool {
+	return (f.Agent == "" || agent == f.Agent) && (f.Model == "" || model == f.Model)
 }
 
 func comparisonStart(first, since time.Time, span time.Duration) time.Time {

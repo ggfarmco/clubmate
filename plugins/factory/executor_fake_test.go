@@ -377,6 +377,8 @@ func (f *fakeExecutor) SetNeeds(_ context.Context, ws string, needs []Need, _ []
 	return nil
 }
 
+func (f *fakeExecutor) SetStops(context.Context, string, []agentsapi.CardStop) error { return nil }
+
 func (f *fakeExecutor) PutResult(context.Context, string, ResultWords) error { return nil }
 
 func (f *fakeExecutor) Result(context.Context, string) (sdui.Node, error) {

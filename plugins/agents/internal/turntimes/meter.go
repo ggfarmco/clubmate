@@ -53,7 +53,7 @@ var (
 	payloadKey  = []byte(`,"payload":`)
 	usedUpdates = [][]byte{[]byte(`"sessionUpdate":"tool_call`), []byte(`"sessionUpdate":"agent_`), []byte(`"sessionUpdate":"usage_update"`), []byte(`"sessionUpdate":"notice"`), []byte(`"sessionUpdate":"config_option_update"`), []byte(`"sessionUpdate":"subagent_update"`), []byte(`"sessionUpdate":"session_message"`)}
 	cycleKinds  = []string{"agent_message_chunk", "agent_thought_chunk", "tool_call"}
-	usedKinds   = []string{"session/prompt", "session/update", "session/new", "session/resume", "session/set_config_option", "session/request_permission", "permission", "elicitation/create", "elicitation", "turn_end", KindCallRan, KindCallWait}
+	usedKinds   = []string{"session/prompt", "session/update", "session/new", "session/resume", "session/set_config_option", "session/request_permission", "permission", "elicitation/create", "elicitation", "turn_end", KindCallRan, KindCallWait, KindLimitStop, KindLimitOver, kindClosed}
 	brokenStops = []string{"error", "refusal"}
 	lostAnswers = []string{"Claude ended the turn without returning a result for this tool.", "Claude Code replaced the response that made this tool call"}
 	eventKinds  = []string{"session/prompt", "session/update", "session/request_permission", "permission", "elicitation/create", "elicitation"}
@@ -70,6 +70,7 @@ type Meter struct {
 	option   string
 	end      int64
 	lastSeq  int64
+	notes    stopNotes
 }
 
 type tagged struct {
@@ -218,7 +219,7 @@ type optionValue struct {
 }
 
 func NewMeter(agent string, last *Row) *Meter {
-	m := &Meter{agent: agent, seen: map[string]bool{}}
+	m := &Meter{agent: agent, seen: map[string]bool{}, notes: stopNotes{agent: agent}}
 	if last != nil {
 		m.turns = []*turn{{row: *last, stored: true, last: last.To.UnixMilli()}}
 		m.end, m.lastSeq = last.Off, last.Last
@@ -226,23 +227,24 @@ func NewMeter(agent string, last *Row) *Meter {
 	return m
 }
 
-func (m *Meter) Take(line []byte, end int64) []Row {
+func (m *Meter) Take(line []byte, end int64) ([]Row, []StopEvent) {
 	before := m.end
 	m.end = end
 	h, ok := parse(line)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	seq := m.lastSeq
 	m.lastSeq = h.Seq
 	if !slices.Contains(usedKinds, h.Kind) {
-		return nil
+		return nil, nil
 	}
 	var b body
 	if json.Unmarshal(h.Payload, &b) != nil {
-		return nil
+		return nil, nil
 	}
 	at := h.TS.UnixMilli()
+	events := m.notes.take(h, b.Steered && m.open != nil)
 	var out []Row
 	switch h.Kind {
 	case "session/prompt":
@@ -279,7 +281,7 @@ func (m *Meter) Take(line []byte, end int64) []Row {
 	if m.open != nil && slices.Contains(eventKinds, h.Kind) {
 		m.open.last = max(m.open.last, at)
 	}
-	return out
+	return out, events
 }
 
 func (m *Meter) AddRequests(claude string, reqs []claudectx.Request) []Row {
@@ -334,6 +336,15 @@ func (m *Meter) OpenID() string {
 		return ""
 	}
 	return m.open.row.ID
+}
+
+func (m *Meter) Model(turn int) string {
+	for _, t := range slices.Backward(m.turns) {
+		if t.row.Turn == turn && !t.row.Own {
+			return t.row.Model
+		}
+	}
+	return ""
 }
 
 func (m *Meter) Resume(off, seq int64) {

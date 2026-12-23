@@ -105,21 +105,29 @@ struct TimeBars: View {
         let was = PathText.width(rows.compactMap(\.was), theme: theme)
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                HStack(spacing: theme.spacing.xl) {
-                    Text(row.label).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.label).help(row.label)
-                        .frame(width: labels, alignment: .leading)
-                    ShareBar(share: row.bar ?? 0)
-                    if values > 0 {
-                        Text(row.value ?? "").font(parts ? theme.strong : theme.ui).foregroundStyle(theme.foreground).frame(width: values, alignment: .trailing)
+                VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                    HStack(spacing: theme.spacing.xl) {
+                        Text(row.label).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.label).help(row.label)
+                            .frame(width: labels, alignment: .leading)
+                        if row.shape == .limit {
+                            TimeGlyph(shape: row.shape).frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            ShareBar(share: row.bar ?? 0)
+                        }
+                        if values > 0 {
+                            Text(row.value ?? "").font(parts ? theme.strong : theme.ui).foregroundStyle(theme.foreground).frame(width: values, alignment: .trailing)
+                        }
+                        Text(row.amount ?? "").foregroundStyle(values > 0 && !parts ? theme.muted : theme.foreground).frame(width: amounts, alignment: .trailing)
+                        if was > 0 {
+                            Text(row.was ?? "").foregroundStyle(theme.muted).frame(width: was, alignment: .trailing)
+                        }
                     }
-                    Text(row.amount ?? "").foregroundStyle(values > 0 && !parts ? theme.muted : theme.foreground).frame(width: amounts, alignment: .trailing)
-                    if was > 0 {
-                        Text(row.was ?? "").foregroundStyle(theme.muted).frame(width: was, alignment: .trailing)
-                    }
+                    .font(theme.ui)
+                    .lineLimit(1)
+                    .frame(minHeight: theme.pill)
+                    if let detail = row.detail { SmallLine(text: detail) }
                 }
-                .font(theme.ui)
-                .lineLimit(1)
-                .frame(minHeight: theme.pill)
+                .padding(.top, row.shape == .limit ? theme.spacing.m : 0)
                 .accessibilityElement(children: .combine)
                 .testRow("\(id)/\(index)", label: row.words, selected: false)
             }
@@ -217,9 +225,8 @@ struct TimeStrip: View {
 
     var body: some View {
         Canvas { context, size in
-            for segment in segments {
-                let from = size.width * segment.from, to = size.width * segment.to
-                TimeInk.draw(segment.shape, in: CGRect(x: from, y: 0, width: max(to - from, 1), height: size.height), context: &context, theme: theme)
+            for bar in SDUITimeBar.strip(segments, width: size.width) {
+                TimeInk.draw(bar.shape, in: CGRect(x: bar.from, y: 0, width: bar.to - bar.from, height: size.height), context: &context, theme: theme)
             }
         }
     }
@@ -227,6 +234,7 @@ struct TimeStrip: View {
 
 struct TimeGlyph: View {
     let shape: SDUITimeShape
+    var colour: Color?
 
     @Environment(\.theme) private var theme
 
@@ -238,7 +246,7 @@ struct TimeGlyph: View {
                 Text("↑").font(theme.ui).foregroundStyle(theme.muted)
             } else {
                 Canvas { context, size in
-                    TimeInk.draw(shape, in: CGRect(origin: .zero, size: size), context: &context, theme: theme)
+                    TimeInk.draw(shape, in: CGRect(origin: .zero, size: size), context: &context, theme: theme, colour: colour)
                 }
                 .frame(width: 16 * k, height: 7 * k)
             }
@@ -250,7 +258,7 @@ struct TimeGlyph: View {
 enum TimeInk {
     static func colour(_ shape: SDUITimeShape, theme: Theme) -> Color {
         switch shape {
-        case .work: theme.foreground
+        case .work, .limit: theme.foreground
         case .waited: theme.text2
         case .pause, .unknown, .back: theme.muted
         }
@@ -262,6 +270,12 @@ enum TimeInk {
         case .waited:
             context.fill(Path(box), with: .color(theme.background))
             context.stroke(Path(roundedRect: box.insetBy(dx: min(0.5, box.width / 4), dy: 0.5), cornerRadius: 1), with: ink, lineWidth: 1)
+        case .limit:
+            var inside = context
+            inside.clip(to: Path(box))
+            var lines = Path()
+            for line in SDUITimeHatch.lines(in: box, k: theme.uiSize / 12) { lines.addLines(line) }
+            inside.stroke(lines, with: ink, lineWidth: SDUITimeHatch.line * theme.uiSize / 12)
         case .pause:
             context.fill(Path(CGRect(x: box.minX, y: box.midY - 0.75, width: box.width, height: 1.5)), with: ink)
         case .work, .unknown, .back:

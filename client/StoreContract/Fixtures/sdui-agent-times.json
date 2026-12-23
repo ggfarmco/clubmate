@@ -31,6 +31,11 @@
                 "id": "bar/2",
                 "label": "Not measured",
                 "detail": "1 min · 0% · was 0%"
+              },
+              {
+                "id": "limit",
+                "label": "7 h 18 min waited for the limit",
+                "detail": "Claude weekly · not in agent time"
               }
             ],
             "newer": {
@@ -52,6 +57,13 @@
                     "value": "1 min",
                     "amount": "0%",
                     "was": "was 0%"
+                  },
+                  {
+                    "shape": "pause",
+                    "kind": "limit",
+                    "label": "Waited for the limit",
+                    "value": "7 h 18 min",
+                    "detail": "Claude weekly · not in agent time"
                   }
                 ],
                 "segments": [],
@@ -114,6 +126,187 @@
           }
         }
       ]
+    },
+    {
+      "type": "list",
+      "id": "limit",
+      "props": {
+        "items": [
+          {
+            "id": "total",
+            "label": "9 h 16 min waited for the limit so far",
+            "detail": "21 h 16 min across 4 sessions · overlapping waits count once"
+          },
+          {
+            "id": "stop/1",
+            "label": "Claude weekly · 6 h 49 min",
+            "detail": "Dec 20 03:12 – 10:01",
+            "caption": "3 sessions · Nobody else worked"
+          },
+          {
+            "id": "stop/2",
+            "label": "Codex · 2 h 27 min",
+            "detail": "Dec 19 21:05 – 23:32"
+          },
+          {
+            "id": "more",
+            "label": "2 more stops"
+          }
+        ],
+        "newer": {
+          "type": "timedays",
+          "props": {
+            "days": [
+              {
+                "label": "20",
+                "long": "Sun 20",
+                "title": "Sun, Dec 20",
+                "work": "8 h 40 min",
+                "stopped": "6 h 49 min",
+                "workSpans": [
+                  {
+                    "from": 0,
+                    "to": 0.1
+                  }
+                ],
+                "stopSpans": [
+                  {
+                    "from": 0.13,
+                    "to": 0.41
+                  }
+                ]
+              }
+            ],
+            "lines": [
+              "21 h 16 min across 4 sessions",
+              "overlapping waits count once"
+            ],
+            "month": "Dec",
+            "more": {
+              "id": "group/stops",
+              "label": "2 more stops"
+            },
+            "open": "stopOpen",
+            "stopLabel": "Waited for the limit",
+            "stops": [
+              {
+                "id": "stop/1",
+                "title": "Claude weekly",
+                "value": "6 h 49 min",
+                "lines": [
+                  "Dec 20 03:12 – 10:01",
+                  "3 sessions · Nobody else worked"
+                ],
+                "expanded": true,
+                "facts": [
+                  {
+                    "label": "Session total",
+                    "value": "18 h"
+                  }
+                ],
+                "members": [
+                  {
+                    "id": "agt_1",
+                    "title": "Nightly check",
+                    "detail": "03:12 – 10:01 · 6 h 49 min"
+                  }
+                ]
+              },
+              {
+                "id": "stop/2",
+                "title": "Codex",
+                "value": "2 h 27 min",
+                "lines": [
+                  "Dec 19 21:05 – 23:32"
+                ]
+              }
+            ],
+            "title": "Waited for the limit · 9 h 16 min so far",
+            "workLabel": "Work"
+          },
+          "children": [
+            {
+              "type": "table",
+              "id": "stops",
+              "props": {
+                "columns": [
+                  {
+                    "id": "when",
+                    "title": "When"
+                  }
+                ],
+                "rows": [
+                  {
+                    "id": "stop/1",
+                    "cells": [
+                      {
+                        "text": "Dec 20 03:12 – 10:01",
+                        "detail": "1 h 42 min after the reset"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "list",
+      "id": "session",
+      "props": {
+        "items": [
+          {
+            "id": "total",
+            "label": "42 min 23 s",
+            "detail": "03:30 – 18:08"
+          },
+          {
+            "id": "limit",
+            "label": "6 h 49 min waited for the limit",
+            "detail": "Claude weekly"
+          },
+          {
+            "id": "pause",
+            "label": "12 min other pauses"
+          }
+        ],
+        "newer": {
+          "type": "timebar",
+          "props": {
+            "rows": [
+              {
+                "shape": "pause",
+                "kind": "limit",
+                "label": "Waited for the limit",
+                "value": "6 h 49 min",
+                "detail": "Claude weekly"
+              },
+              {
+                "shape": "pause",
+                "label": "Other pauses",
+                "value": "12 min"
+              }
+            ],
+            "segments": [
+              {
+                "from": 0,
+                "to": 0.4,
+                "shape": "work"
+              },
+              {
+                "from": 0.4,
+                "to": 1,
+                "shape": "pause",
+                "kind": "limit"
+              }
+            ],
+            "span": "03:30 – 18:08",
+            "title": "42 min 23 s"
+          }
+        }
+      }
     },
     {
       "type": "table",

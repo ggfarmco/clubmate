@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -40,6 +42,7 @@ type timePart struct {
 	From    time.Time
 	To      time.Time
 	Landing bool
+	Limit   *agentsapi.Limit
 }
 
 type timeSums map[string]time.Duration
@@ -151,7 +154,17 @@ func recordedParts(log []spell, now time.Time) []timePart {
 		if offClock(s.State) || to.Before(s.At) {
 			continue
 		}
-		out = append(out, timePart{Kind: partOf(s.State), Step: s.Step, From: s.At, To: to})
+		kind, limit := partOf(s.State), s.Limit
+		if kind == partLimit && to.Sub(s.At) < agentsapi.LimitLeast {
+			kind = partQueued
+			if i+1 < len(log) && !offClock(log[i+1].State) {
+				kind = partOf(log[i+1].State)
+			}
+		}
+		if kind != partLimit {
+			limit = nil
+		}
+		out = append(out, timePart{Kind: kind, Step: s.Step, From: s.At, To: to, Limit: limit})
 	}
 	return out
 }
@@ -315,7 +328,7 @@ func withLanding(b Board, v timeVisit, reqs []Request) []timePart {
 func joinParts(parts []timePart) []timePart {
 	var out []timePart
 	for _, p := range parts {
-		if n := len(out); n > 0 && out[n-1].Kind == p.Kind && out[n-1].Landing == p.Landing {
+		if n := len(out); n > 0 && out[n-1].Kind == p.Kind && out[n-1].Landing == p.Landing && sameLimit(out[n-1].Limit, p.Limit) {
 			out[n-1].To = p.To
 			continue
 		}

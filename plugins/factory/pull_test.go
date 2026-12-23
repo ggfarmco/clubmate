@@ -236,3 +236,37 @@ func TestTwoAgentsNeverTakeOneCardStep(t *testing.T) {
 	assert.Equal(t, c.ID, e.starts(1)[0].Card)
 	testutil.Never(t, func() bool { return len(e.fx.Started()) > 1 }, quietTime)
 }
+
+func TestALimitWithAFallbackModelIsNoWaitOnTheCard(t *testing.T) {
+	e, clk := newClockEnv(t)
+	e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer"}, Fallbacks: &[]string{"limit=model:codex/gpt-5.5"}})
+	b := e.board()
+	c := e.card(b, "dev", "One card", clk.now())
+	e.a.poke(testWS)
+	run := e.starts(1)[0].Run
+	e.fx.Push(ExecEvent{Kind: execStarted, Workspace: testWS, Card: c.ID, Run: run})
+	state := func(want string) func() bool {
+		return func() bool { got, _ := e.a.store.card(testWS, c.ID); return got.State == want }
+	}
+	testutil.Eventually(t, func() bool { cl, _ := e.a.store.claim(testWS, c.ID); return cl.Started }, waitFor)
+
+	clk.advance(59 * time.Second)
+	until := clk.now().Add(5 * time.Hour)
+	e.fx.Set(func(f *fakeExecutor) {
+		f.Caps[runtimeClaude], f.StopErr = CapacityState{LimitUntil: &until}, errors.New("busy")
+	})
+	e.fx.Push(ExecEvent{Kind: execLimit, Workspace: testWS, Card: c.ID, Run: run, Until: &until})
+	testutil.Eventually(t, state(stateWaitsForLimit), waitFor)
+	clk.advance(2 * time.Second)
+	e.fx.Set(func(f *fakeExecutor) { f.StopErr = nil })
+	e.tick()
+	testutil.Eventually(t, state(stateWorking), waitFor)
+	clk.advance(10 * time.Minute)
+
+	got, _ := e.a.store.card(testWS, c.ID)
+	log := e.a.store.log(testWS, c.ID)
+	require.True(t, slices.ContainsFunc(log, func(s spell) bool { return s.State == stateWaitsForLimit }))
+	sums := cardTimes(b, got, log, nil, nil, clk.now()).sums()
+	assert.NotContains(t, sums, partLimit)
+	assert.Equal(t, 11*time.Minute, sums[partWork])
+}

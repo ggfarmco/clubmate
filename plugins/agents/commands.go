@@ -178,6 +178,7 @@ var (
 		"agents.needs-set":            withArgs((*app).needsSetCommand),
 		cmdid.AgentsPluginAsk:         withArgs((*app).pluginAskCommand),
 		cmdid.AgentsPluginAskWithdraw: withArgs((*app).pluginAskWithdrawCommand),
+		cmdid.AgentsStopsSet:          withArgs((*app).stopsSetCommand),
 		"agents.news-set":             withArgs((*app).newsSetCommand),
 		cmdid.AgentsSecretAsk:         partArgs(secretPart, (*secretAsks).secretAskCommand),
 		cmdid.AgentsSecretAskWithdraw: partArgs(secretPart, (*secretAsks).secretWithdrawCommand),
@@ -459,7 +460,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 	if restricted && (cmd.Agent || cmd.Via != voicePlugin) {
 		return nil, errVoiceOnly
 	}
-	fromFactory := cmd.Via == factoryPlugin && !cmd.Agent
+	fromFactory := byFactory(cmd)
 	if args.CronJob != "" && cmd.Via != cronPlugin || args.Trigger != "" && cmd.Via != triggerPlugin || args.JobName != "" && args.CronJob == "" && args.Trigger == "" || (args.Card != nil || args.Handoff != "") && !fromFactory {
 		return nil, errOriginOnly
 	}

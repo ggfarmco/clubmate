@@ -30,6 +30,7 @@ const (
 	AgentsNames             = "agents.names"
 	AgentsNeedsSet          = "agents.needs-set"
 	AgentsNewsSet           = "agents.news-set"
+	AgentsStopsSet          = "agents.stops-set"
 	AgentsNew               = "agents.new"
 	AgentsOffer             = "agents.offer"
 	AgentsOfferEnd          = "agents.offer-end"

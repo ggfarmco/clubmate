@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -18,31 +19,65 @@ const (
 	needsTimeout   = 5 * time.Second
 	factorySection = "factory"
 	onTheMac       = "Answer on the Mac · "
+
+	sentNeeds = "needs"
+	sentNews  = "news"
+	sentStops = "stops"
 )
 
-func (a *app) sendNeeds(ctx context.Context, ws string) {
-	needs, noChat := a.allNeeds(ws), a.cardsInParts(ws)
-	raw, err := json.Marshal([]any{needs, noChat})
+type sentKey struct {
+	what      string
+	workspace string
+}
+
+func (a *app) sendAgents(ctx context.Context, ws string) {
+	a.sendNeeds(ctx, ws)
+	a.sendNews(ctx, ws)
+	a.sendStops(ctx, ws)
+}
+
+func (a *app) forgetSent() {
+	a.pl.mu.Lock()
+	defer a.pl.mu.Unlock()
+	clear(a.pl.sent)
+}
+
+func (a *app) forget(what string) {
+	a.pl.mu.Lock()
+	defer a.pl.mu.Unlock()
+	maps.DeleteFunc(a.pl.sent, func(k sentKey, _ string) bool { return k.what == what })
+}
+
+func (a *app) sendChanged(ctx context.Context, key sentKey, value any, send func(context.Context) error) {
+	raw, err := json.Marshal(value)
 	if err != nil {
 		return
 	}
 	pl := a.pl
 	pl.mu.Lock()
-	sent, ok := pl.sent[ws]
+	sent, ok := pl.sent[key]
+	pl.mu.Unlock()
+	if ok && sent == string(raw) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, needsTimeout)
+	defer cancel()
+	if err := send(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: send %s of %s: %v\n", key.what, key.workspace, err)
+		return
+	}
+	pl.mu.Lock()
+	pl.sent[key] = string(raw)
+	pl.mu.Unlock()
+}
+
+func (a *app) sendNeeds(ctx context.Context, ws string) {
+	needs, noChat := a.allNeeds(ws), a.cardsInParts(ws)
+	a.sendChanged(ctx, sentKey{what: sentNeeds, workspace: ws}, []any{needs, noChat}, func(ctx context.Context) error { return a.exec.SetNeeds(ctx, ws, needs, noChat) })
+	pl := a.pl
+	pl.mu.Lock()
 	dot, dotOK := pl.dots[ws]
 	pl.mu.Unlock()
-	if !ok || sent != string(raw) {
-		setCtx, cancel := context.WithTimeout(ctx, needsTimeout)
-		err := a.exec.SetNeeds(setCtx, ws, needs, noChat)
-		cancel()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "factory: send needs of %s: %v\n", ws, err)
-		} else {
-			pl.mu.Lock()
-			pl.sent[ws] = string(raw)
-			pl.mu.Unlock()
-		}
-	}
 	shown := len(shownNeeds(needs))
 	if dotOK && dot == shown {
 		return
@@ -58,10 +93,19 @@ func (a *app) sendNeeds(ctx context.Context, ws string) {
 	pl.mu.Unlock()
 }
 
-func (a *app) forgetNeeds() {
-	a.pl.mu.Lock()
-	defer a.pl.mu.Unlock()
-	clear(a.pl.sent)
+func (a *app) sendStops(ctx context.Context, ws string) {
+	if !a.store.loaded(ws) {
+		return
+	}
+	boards := a.runningBoards(ws)
+	var logs []cardLog
+	for _, c := range a.store.cardsAll(ws) {
+		if slices.ContainsFunc(boards, func(b Board) bool { return onBoard(b, c) }) {
+			logs = append(logs, cardLog{Card: c, Log: a.store.log(ws, c.ID)})
+		}
+	}
+	stops := limitStops(logs, a.now())
+	a.sendChanged(ctx, sentKey{what: sentStops, workspace: ws}, stops, func(ctx context.Context) error { return a.exec.SetStops(ctx, ws, stops) })
 }
 
 func (a *app) needList(ws string) []Need {

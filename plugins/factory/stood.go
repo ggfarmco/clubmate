@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const stoodWindow = 24 * time.Hour
@@ -60,7 +62,7 @@ func (a *app) limitStood(ws string) []LimitStood {
 func limitLine(l LimitStood) string {
 	what := "the limit"
 	if l.Runtime != "" && l.Runtime != defaultRuntime {
-		what = "the " + strings.ToUpper(l.Runtime[:1]) + l.Runtime[1:] + " limit"
+		what = "the " + agentsapi.Limit{Runtime: l.Runtime}.Label() + " limit"
 	}
 	cards, waits, goes := "1 card", "waits", "goes on by itself"
 	went := "went on by itself"

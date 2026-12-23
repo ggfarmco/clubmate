@@ -54,6 +54,7 @@ const (
 
 	execPrefix       = "exec/local/"
 	execLimitPrefix  = "execlimit/"
+	execLimitOf      = "execlimitof/"
 	originPrefix     = "origin/"
 	resultKey        = "result/"
 	factoryHome      = "factory"
@@ -150,7 +151,7 @@ type runState struct {
 	quiet  bool
 	heard  bool
 	read   bool
-	limit  *time.Time
+	limit  *runtimeLimit
 	queued string
 	ended  time.Time
 	doc    *agentsapi.AskWait
@@ -162,6 +163,11 @@ type runState struct {
 	retrying bool
 	reading  bool
 	pause    time.Duration
+}
+
+type runtimeLimit struct {
+	Until time.Time       `json:"until"`
+	Limit agentsapi.Limit `json:"limit"`
 }
 
 type cardRecord struct {
@@ -204,7 +210,7 @@ type localExecutor struct {
 	reading    map[string]bool
 	again      map[string]bool
 	models     map[string]modelsEntry
-	limits     map[string]time.Time
+	limits     map[string]runtimeLimit
 	locks      sync.Map
 
 	modelsMu sync.Mutex
@@ -241,7 +247,7 @@ func newLocalExecutor(h localHost, now func() time.Time) *localExecutor {
 		reading:     map[string]bool{},
 		again:       map[string]bool{},
 		models:      map[string]modelsEntry{},
-		limits:      map[string]time.Time{},
+		limits:      map[string]runtimeLimit{},
 		wake:        make(chan struct{}, 1),
 		out:         make(chan ExecEvent),
 		stop:        make(chan struct{}),
@@ -303,8 +309,15 @@ func (e *localExecutor) loadLimits(ctx context.Context) error {
 			}
 			continue
 		}
+		runtime := strings.TrimPrefix(key, execLimitPrefix)
+		var known runtimeLimit
+		if ok, err := e.h.StorageGet(ctx, execLimitOf+runtime, &known); err != nil {
+			return err
+		} else if !ok || !known.Until.Equal(until) {
+			known = runtimeLimit{Until: until, Limit: agentsapi.Limit{Runtime: runtime}}
+		}
 		e.mu.Lock()
-		e.limits[strings.TrimPrefix(key, execLimitPrefix)] = until
+		e.limits[runtime] = known
 		e.mu.Unlock()
 	}
 	return nil
@@ -772,20 +785,22 @@ func (e *localExecutor) Capacity(runtime string) CapacityState {
 	now := e.now()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	var until *time.Time
-	if stored, ok := e.limits[runtime]; ok && stored.After(now) {
-		until = &stored
+	var last *runtimeLimit
+	if stored, ok := e.limits[runtime]; ok && stored.Until.After(now) {
+		last = &stored
 	}
 	for _, st := range e.runs {
-		if st.Runtime != runtime || st.Ended || st.limit == nil || !st.limit.After(now) {
+		if st.Runtime != runtime || st.Ended || st.limit == nil || !st.limit.Until.After(now) {
 			continue
 		}
-		if until == nil || st.limit.After(*until) {
-			t := *st.limit
-			until = &t
+		if last == nil || st.limit.Until.After(last.Until) {
+			last = cloneOf(st.limit)
 		}
 	}
-	return CapacityState{Free: until == nil, LimitUntil: until}
+	if last == nil {
+		return CapacityState{Free: true}
+	}
+	return CapacityState{LimitUntil: &last.Until, Limit: &last.Limit}
 }
 
 func (e *localExecutor) Branches(ctx context.Context, ws, repo string) (BranchList, error) {
@@ -924,6 +939,10 @@ func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need, n
 		entries = append(entries, entry)
 	}
 	return e.call(ctx, cmdid.AgentsNeedsSet, ws, agentsapi.NeedsSet{Home: factoryHome, Entries: entries, NoChat: noChat}, nil)
+}
+
+func (e *localExecutor) SetStops(ctx context.Context, ws string, stops []agentsapi.CardStop) error {
+	return e.call(ctx, cmdid.AgentsStopsSet, ws, agentsapi.StopsSet{Stops: stops}, nil)
 }
 
 func (e *localExecutor) SetNews(ctx context.Context, ws string, news News) ([]agentsapi.NewsRead, error) {
@@ -1565,48 +1584,52 @@ func (e *localExecutor) landEvents(ctx context.Context, run string, row agentsap
 }
 
 func (e *localExecutor) limitEvents(ctx context.Context, run string, row agentsapi.Session) {
-	var until *time.Time
-	if row.LimitWait != nil && row.LimitWait.At.After(e.now()) {
-		at := row.LimitWait.At
-		until = &at
+	rec, _ := e.recordOf(run)
+	runtime := cmp.Or(rec.Runtime, runtimeClaude)
+	var next, prev *runtimeLimit
+	if w := row.LimitWait; w != nil && w.At.After(e.now()) {
+		next = &runtimeLimit{Until: w.At, Limit: agentsapi.Limit{Runtime: runtime, Name: w.Name, Reset: w.Reset}}
 	}
-	var prev *time.Time
-	rec := e.update(run, func(st *runState) { prev, st.limit = st.limit, until })
+	e.update(run, func(st *runState) { prev, st.limit = st.limit, next })
 	switch {
-	case until != nil && (prev == nil || !prev.Equal(*until)):
-		e.storeLimit(ctx, cmp.Or(rec.Runtime, runtimeClaude), until)
-		e.emit(ExecEvent{Kind: execLimit, Workspace: rec.Workspace, Card: rec.Card, Run: run, Until: until})
-	case until == nil && prev != nil:
-		e.storeLimit(ctx, cmp.Or(rec.Runtime, runtimeClaude), nil)
+	case next != nil && (prev == nil || !prev.same(*next)):
+		e.storeLimit(ctx, runtime, next)
+		e.emit(ExecEvent{Kind: execLimit, Workspace: rec.Workspace, Card: rec.Card, Run: run, Until: &next.Until, Limit: &next.Limit})
+	case next == nil && prev != nil:
+		e.storeLimit(ctx, runtime, nil)
 		e.emit(ExecEvent{Kind: execLimitOver, Workspace: rec.Workspace, Card: rec.Card, Run: run})
 	}
 }
 
-func (e *localExecutor) storeLimit(ctx context.Context, runtime string, until *time.Time) {
+func (e *localExecutor) storeLimit(ctx context.Context, runtime string, next *runtimeLimit) {
 	e.mu.Lock()
 	old, had := e.limits[runtime]
 	switch {
-	case until == nil && !had:
+	case next == nil && !had:
 		e.mu.Unlock()
 		return
-	case until == nil:
+	case next == nil:
 		delete(e.limits, runtime)
-	case had && !until.After(old):
+	case had && (old.Until.After(next.Until) || old.same(*next)):
 		e.mu.Unlock()
 		return
 	default:
-		e.limits[runtime] = *until
+		e.limits[runtime] = *next
 	}
 	e.mu.Unlock()
 	var err error
-	if until == nil {
-		err = e.h.StorageDelete(ctx, execLimitPrefix+runtime)
+	if next == nil {
+		err = errors.Join(e.h.StorageDelete(ctx, execLimitPrefix+runtime), e.h.StorageDelete(ctx, execLimitOf+runtime))
 	} else {
-		err = e.h.StorageSet(ctx, execLimitPrefix+runtime, *until)
+		err = errors.Join(e.h.StorageSet(ctx, execLimitOf+runtime, *next), e.h.StorageSet(ctx, execLimitPrefix+runtime, next.Until))
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "factory: save the limit of %s: %v\n", runtime, err)
 	}
+}
+
+func (l runtimeLimit) same(o runtimeLimit) bool {
+	return l.Until.Equal(o.Until) && l.Limit.Same(o.Limit)
 }
 
 type worktreeRow struct {

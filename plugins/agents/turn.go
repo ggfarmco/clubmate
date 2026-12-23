@@ -613,10 +613,10 @@ func (a *app) playTurn(s *session, turn, epoch int, args promptArgs) (int, int, 
 			finished = !held
 		}
 	}
-	closed, ended := s.rec.closed(), s.turnLocked()
+	closed, ended, endedAt := s.rec.closed(), s.turnLocked(), s.rec.UpdatedAt
 	ended.Stopped = cancelled
 	s.mu.Unlock()
-	limit := a.limitWait.planLimitWait(s, err, closed || cancelled)
+	limit := a.limitWait.planLimitWait(s, err, closed || cancelled, turn, endedAt)
 	ended.Continues = a.continuesAfter(s, err, closed || cancelled, limit)
 	a.logRefusals(s)
 	if finished {

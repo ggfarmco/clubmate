@@ -88,6 +88,7 @@ func (a *app) timesCommand(ctx context.Context, cmd pluginsdk.CommandRun, args t
 	}
 	if cmd.Agent {
 		out.Tools, out.Inner = withoutHidden(out.Tools, cmd.Caller), withoutHidden(out.Inner, cmd.Caller)
+		out.Stops = out.Stops.WithoutHidden(cmd.Caller)
 	}
 	return out, nil
 }

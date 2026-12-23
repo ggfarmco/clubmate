@@ -96,8 +96,7 @@ type puller struct {
 	poked     map[string]bool
 	starting  map[string]bool
 	failed    map[string]time.Time
-	sent      map[string]string
-	news      map[string]string
+	sent      map[sentKey]string
 	dots      map[string]int
 	turns     map[string]time.Time
 	opening   map[string]time.Time
@@ -121,8 +120,7 @@ func (a *app) startWork() {
 		poked:    map[string]bool{},
 		starting: map[string]bool{},
 		failed:   map[string]time.Time{},
-		sent:     map[string]string{},
-		news:     map[string]string{},
+		sent:     map[sentKey]string{},
 		dots:     map[string]int{},
 		turns:    map[string]time.Time{},
 		opening:  map[string]time.Time{},
@@ -283,7 +281,7 @@ func (a *app) take(ctx context.Context, ws string, item pullItem, rts *runtimeRe
 		case decideWait, decideNobody, decideSignIn:
 			return false, a.setWaits(ctx, ws, c, d.Why, d.Busy)
 		case decideLimit:
-			return false, a.holdForLimit(ctx, ws, c.ID, d.Step.ID, d.Route.Runtime, d.Route.Until)
+			return false, a.holdForLimit(ctx, ws, c.ID, d.Step.ID, d.Route)
 		case decideBlock:
 			return false, a.blockQueued(ctx, ws, c.ID, d.Step.ID, d.Agent.address(), d.Why, nil)
 		case decideClaim:
@@ -323,17 +321,18 @@ func (a *app) take(ctx context.Context, ws string, item pullItem, rts *runtimeRe
 	}
 }
 
-func (a *app) holdForLimit(ctx context.Context, ws, cardID, step, runtime string, back *time.Time) error {
+func (a *app) holdForLimit(ctx context.Context, ws, cardID, step string, r route) error {
 	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
-		if c.State != stateQueued || c.Step != step {
+		known := c.State == stateWaitsForLimit && sameLimit(c.Limit, r.Limit)
+		if c.State != stateQueued && c.State != stateWaitsForLimit || known || c.Step != step {
 			return errNoChange
 		}
 		if _, held := a.store.claim(ws, c.ID); held {
 			return errNoChange
 		}
-		c.State, c.LimitBack = stateWaitsForLimit, back
+		c.State, c.LimitBack, c.Limit = stateWaitsForLimit, r.Until, r.Limit
 		c.noWait()
-		a.store.standStartLocked(ctx, ws, c.ID, cmp.Or(runtime, defaultRuntime), a.now())
+		a.store.standStartLocked(ctx, ws, c.ID, cmp.Or(r.Runtime, defaultRuntime), a.now())
 		return nil
 	})
 	if errors.Is(err, errNoChange) {
@@ -818,21 +817,18 @@ func (a *app) pass(ctx context.Context, ws string) {
 		fmt.Fprintf(os.Stderr, "factory: land %s: %v\n", ws, err)
 	}
 	a.stopEnded(ctx, ws)
-	a.sendNeeds(ctx, ws)
-	a.sendNews(ctx, ws)
+	a.sendAgents(ctx, ws)
 	a.sendBacklog(ctx, ws)
 }
 
 func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 	if ev.Kind == execReady {
-		a.forgetNeeds()
-		a.forgetNews("")
+		a.forgetSent()
 		for _, ws := range a.store.workspaces() {
 			a.askAfterStart(ctx, ws)
 			a.tellAsking(ws)
 			a.touch(ws, "", "")
-			a.sendNeeds(ctx, ws)
-			a.sendNews(ctx, ws)
+			a.sendAgents(ctx, ws)
 		}
 		a.resumeAsks()
 		return
@@ -1087,11 +1083,13 @@ func (a *app) limit(ctx context.Context, ev ExecEvent) error {
 		case held && cl.Run != ev.Run, c.atWork() != nil:
 			return errNoChange
 		case ev.Kind == execLimit && (c.State == stateWorking || c.State == stateWaitsForLimit):
-			if c.State == stateWaitsForLimit && sameTime(c.LimitBack, ev.Until) {
+			runtime := a.runtimeOfCard(ev.Workspace, *c)
+			limit := cmp.Or(ev.Limit, &agentsapi.Limit{Runtime: runtime})
+			if c.State == stateWaitsForLimit && sameTime(c.LimitBack, ev.Until) && sameLimit(c.Limit, limit) {
 				return errNoChange
 			}
-			c.State, c.LimitBack = stateWaitsForLimit, ev.Until
-			a.store.standStartLocked(ctx, ev.Workspace, c.ID, a.runtimeOfCard(ev.Workspace, *c), cmp.Or(ev.At, a.now()))
+			c.State, c.LimitBack, c.Limit = stateWaitsForLimit, ev.Until, limit
+			a.store.standStartLocked(ctx, ev.Workspace, c.ID, runtime, cmp.Or(ev.At, a.now()))
 		case ev.Kind == execLimitOver && c.State == stateWaitsForLimit:
 			c.State, c.LimitBack = stateWorking, nil
 			if !held && !(c.Landing != nil && c.Landing.Asked) {
