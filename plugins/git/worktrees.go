@@ -24,6 +24,7 @@ const (
 	worktreesDir        = ".worktrees"
 	sessionRunning      = "running"
 	cleanupTimeout      = time.Minute
+	remoteStartLimit    = 90 * time.Second
 	removeCommand       = "git.worktree-remove"
 	removePromptCommand = "git.worktree-remove-prompt"
 	discardPlugin       = "agents"
@@ -206,8 +207,13 @@ func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID stri
 		}
 		base, source, parent = from.Head, from.Path, from.Branch
 	}
-	if parent != "" && (args.Base != "" || parent == f.DefaultName(ctx)) {
+	if parent != "" && (args.Base != "" || args.Remote != "" || parent == f.DefaultName(ctx)) {
 		parent = ""
+	}
+	if args.Remote != "" {
+		if err := validBranch(ctx, cur.Path, args.Remote); err != nil {
+			return nil, err
+		}
 	}
 	k := hooks{h: h, workspaceID: workspaceID, primary: primary.Path}
 	exists := hasRef(ctx, cur.Path, headsPrefix+args.Branch)
@@ -227,6 +233,13 @@ func prepareNew(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID stri
 				}
 			}
 			add, made = []string{"-b", args.Branch, dir, base}, args.Branch
+			if args.Remote != "" {
+				var err error
+				if base, report.kind, err = remoteStart(ctx, cur.Path, args.Remote, f.unseen); err != nil {
+					return "", err
+				}
+				add = []string{"--no-track", "-b", args.Branch, dir, base}
+			}
 		}
 		if err := addWorktree(ctx, cur.Path, dir, f.unseen, made, add); err != nil {
 			return "", err
@@ -395,12 +408,12 @@ func deleteBranch(ctx context.Context, a *app, h *pluginsdk.Host, workspaceID st
 	if err != nil {
 		return err
 	}
-	err = deleteBranchIn(ctx, f.Checkout.Path, args.Branch, args.Tip)
+	err = deleteBranchIn(ctx, f.Checkout.Path, args.Branch, args.Tip, args.Merged)
 	a.dropBaseIfGone(ctx, h, f.Trees[0], args.Branch)
 	return err
 }
 
-func deleteBranchIn(ctx context.Context, top, branch, seen string) error {
+func deleteBranchIn(ctx context.Context, top, branch, seen string, merged bool) error {
 	if !gitrepo.ValidBranchName(branch) {
 		return fmt.Errorf(invalidBranchText, branch)
 	}
@@ -413,6 +426,9 @@ func deleteBranchIn(ctx context.Context, top, branch, seen string) error {
 	}
 	if seen == "" || strings.TrimSpace(string(tip)) != seen {
 		return errBranchMoved
+	}
+	if merged {
+		return forceDeleteBranch(ctx, top, branch, seen)
 	}
 	remotes, err := remoteBranches(ctx, top)
 	if err != nil {
@@ -507,6 +523,23 @@ func defaultStart(ctx context.Context, dir string, unseen bool) (string, string,
 		}
 	}
 	return "", "", fetchErr
+}
+
+func remoteStart(ctx context.Context, dir, branch string, unseen bool) (string, string, error) {
+	if unseen {
+		return "", "", errUnseenFolder
+	}
+	ref := remotesPrefix + originRemote + "/" + branch
+	fetch, cancel := context.WithTimeout(ctx, remoteStartLimit)
+	defer cancel()
+	if err := gitError(nil, gitrepo.Fetch(fetch, dir, originRemote, "+"+headsPrefix+branch+":"+ref)); err != nil {
+		kind := remoteFailure(strings.ToLower(err.Error()))
+		if fetch.Err() != nil {
+			kind = gitapi.GitOffline
+		}
+		return "", kind, fmt.Errorf("fetch %s from origin: %w", branch, err)
+	}
+	return ref, "", nil
 }
 
 func localStart(ctx context.Context, primary string) (string, error) {

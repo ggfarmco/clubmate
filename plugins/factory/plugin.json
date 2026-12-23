@@ -291,7 +291,7 @@
         "agent": true,
         "readOnly": true,
         "description": "Show one board: columns, steps, moves, gates, roles and the automation setting.",
-        "details": "Returns the whole board: {id, title, template, repo, base, columns, steps (each with role, column, kind, code, gate {decider, when, fallback {after, to}, final}, sameAgentAs: the step whose agent this step waits for), moves ({from, to, back, cap}), roles, live, version, pending, source, automation {on, perDay}, outsideWakeCap, edit (the number of the last change, for factory_board_write; 0 on a board not changed since Clubmate counts edits), edited {by, at} (who made that change: user:local or session:<agt id>), pendingBy (the authors of the pending change)}. An unknown id fails with \"board not found\".",
+        "details": "Returns the whole board: {id, title, template, repo, base, columns, steps (each with role, column, kind, code, gate {decider, when, fallback {after, to}, final}, sameAgentAs: the step whose agent this step waits for), moves ({from, to, back, cap}), roles, live, version, pending, source, automation {on, perDay}, outsideWakeCap, edit (the number of the last change, for factory_board_write; 0 on a board not changed since Clubmate counts edits), edited {by, at} (who made that change: user:local or session:<agt id>), pendingBy (the authors of the pending change), ends (pr: a card ends with a pull request; without it the card lands), endsProposed {ends, by, from, at}}. An unknown id fails with \"board not found\".",
         "args": {
           "properties": {
             "board": {
@@ -382,7 +382,7 @@
         "agent": true,
         "readOnly": true,
         "description": "Show one card with its timeline (posts, moves, verdicts, marks), oldest first, and its gate requests.",
-        "details": "Returns {card, timeline, total, requests}. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval and capReached show in the Needs you column, blocked in the column of kind blocked, shown as Stuck, wontDo in Archive; else the column of its step). A queued card may have waits, why it is not taken yet, such as \"waits for Dev-1, who did Plan, busy with #28\" (a step with sameAgentAs whose agent is busy) or \"waits for a sign-in to codex\" (no agent of the role can run until a sign-in). requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), ask (a question in one short line), form (the whole question when it was read: text, fields with key, kind choice|multi|text, title, text, options and other), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run, noFallback (taken-back or decider-failed: why only the user decides now), past {by, at, kind} (who decided before the request came back to the user)}; a request with no verdict is open.",
+        "details": "Returns {card, timeline, total, requests}. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval, capReached and prClosed show in the Needs you column, blocked in the column of kind blocked, shown as Stuck, wontDo in Archive; else the column of its step). A queued card may have waits, why it is not taken yet, such as \"waits for Dev-1, who did Plan, busy with #28\" (a step with sameAgentAs whose agent is busy) or \"waits for a sign-in to codex\" (no agent of the role can run until a sign-in). state pullRequest is a card whose pull request is open and waits for the team; prClosed is one whose pull request was closed without a merge. pr (and revertPR, of a revert) is {number, url, state (open|closed|merged), title, base, draft, ready, conflict, checks (none|running|passed|failed), failed, review (none|changes|approved), said, commit, unread {since, kind, why} (the host was not read since then; the rest is as it was)}. requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), ask (a question in one short line), form (the whole question when it was read: text, fields with key, kind choice|multi|text, title, text, options and other), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run, noFallback (taken-back or decider-failed: why only the user decides now), past {by, at, kind} (who decided before the request came back to the user)}; a request with no verdict is open.",
         "args": {
           "properties": {
             "card": {
@@ -544,7 +544,7 @@
         "title": "Change a card",
         "hidden": true,
         "description": "Change a card's title, text or priority, or mark it won't do. Only the user.",
-        "details": "Changes the given fields: title (1 to 200 characters), text (20000 characters at most), priority (0 to 3). wontDo true sets the state wontDo (the Archive column), adds a timeline mark \"won't do\" and publishes factory.card.done with wontDo true; a done card refuses it with \"the card is done\". It also stops every session of the card. wontDo false on a won't-do card, with or without a backlog task, sets it queued again at its step and branch, and its backlog task, also one that is won't do with the card, goes back on the board; it is refused when the board no longer has that step (\"the board no longer has the step of this card: move the card\"), when the task was deleted, and when the task is not free (\"backlog task #N is in progress by …: take it back first\", \"backlog task #N is closed: move it to Todo first\" for a done task). An agent session or a plugin gets \"only the user can change a card\". Returns the card.",
+        "details": "Changes the given fields: title (1 to 200 characters), text (20000 characters at most), priority (0 to 3). wontDo true sets the state wontDo (the Archive column), adds a timeline mark \"won't do\" and publishes factory.card.done with wontDo true; a done card refuses it with \"the card is done\". It also stops every session of the card. wontDo false on a won't-do card, with or without a backlog task, sets it queued again at its step and branch (a card whose pull request is still open waits for the team again), and its backlog task, also one that is won't do with the card, goes back on the board; it is refused when the board no longer has that step (\"the board no longer has the step of this card: move the card\"), when the task was deleted, and when the task is not free (\"backlog task #N is in progress by …: take it back first\", \"backlog task #N is closed: move it to Todo first\" for a done task). An agent session or a plugin gets \"only the user can change a card\". Returns the card.",
         "args": {
           "properties": {
             "card": {
@@ -579,13 +579,21 @@
         "title": "Write a board",
         "hidden": true,
         "agent": true,
-        "description": "Write a board's setup as the Board writer: steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap, risk (cards that wait only for the user at merge). Each list you give replaces that whole list. edit is the number from factory_board; refused when the board changed since. A draft board changes at once; a live board keeps the change as pending until the user switches it on (ask with factory_board_on). Returns {board, edit, state, changes}. factory_rules tells how a board works.",
-        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted), moves [{from, to, back, cap}], roles [{id, title, filler, agents}] (agents is the exact set of agent ids, [] for nobody; give filler or agents, not both; a role with neither keeps who has it now, matched by its id, and so does a role that repeats its stored filler; another filler agent:<id> puts only that agent on the role; a role whose id you change is a new role: it has no set, so the agents with that role in their profile have it, also one the user took off), columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay, outsideWakeCap and risk [{path, label}] (a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate; at most 50 rules, a label of 1 to 40 characters, a path inside the repository where * and ? stay in one folder, ** crosses folders and a folder holds all below it; propose it only when the user asked for it). A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. edit is the number that factory_board returned: an agent session has to give it (\"invalid_params: give edit, …\" without it), and when the board changed since, the call fails with \"this board changed since edit 12: session “…” (agt_…) changed it at 23 Dec 14:02; it is at edit 14 now. Read it with factory_board and try again\" and changes nothing. Each write that changes something adds 1 to edit; a write that changes nothing does not. When the pending change becomes equal to the live board, it goes away by itself. factory_board_withdraw takes it back. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". An agent session gets {board, title, edit, state (draft, live, pending or off), changes: [text]}: changes lists what the call changed or, with a pending change, all that a switch-on would change; read the whole board with factory_board. The user gets the board. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
+        "description": "Write a board's setup as the Board writer: steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap, risk (cards that wait only for the user at merge), ends (pr proposes that cards end with a pull request; only the user switches that on). Each list you give replaces that whole list. edit is the number from factory_board; refused when the board changed since. A draft board changes at once; a live board keeps the change as pending until the user switches it on (ask with factory_board_on). Returns {board, edit, state, changes}. factory_rules tells how a board works.",
+        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted), moves [{from, to, back, cap}], roles [{id, title, filler, agents}] (agents is the exact set of agent ids, [] for nobody; give filler or agents, not both; a role with neither keeps who has it now, matched by its id, and so does a role that repeats its stored filler; another filler agent:<id> puts only that agent on the role; a role whose id you change is a new role: it has no set, so the agents with that role in their profile have it, also one the user took off), columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay, outsideWakeCap and risk [{path, label}] (a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate; at most 50 rules, a label of 1 to 40 characters, a path inside the repository where * and ? stay in one folder, ** crosses folders and a folder holds all below it; propose it only when the user asked for it). ends (land or pr) is only a proposal, also on a draft: the board keeps how it ends its cards, endsProposed on the board says who proposed what, and the user switches it on in the Merge settings. A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. edit is the number that factory_board returned: an agent session has to give it (\"invalid_params: give edit, …\" without it), and when the board changed since, the call fails with \"this board changed since edit 12: session “…” (agt_…) changed it at 23 Dec 14:02; it is at edit 14 now. Read it with factory_board and try again\" and changes nothing. Each write that changes something adds 1 to edit; a write that changes nothing does not. When the pending change becomes equal to the live board, it goes away by itself. factory_board_withdraw takes it back. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". An agent session gets {board, title, edit, state (draft, live, pending or off), changes: [text], note}: changes lists what the call changed or, with a pending change, all that a switch-on would change; read the whole board with factory_board. note says that a proposed ends waits for the user; it is not in changes. The user gets the board. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "board": {
               "type": "string",
               "description": "Board id, as in fb_… (factory_boards lists them)."
+            },
+            "ends": {
+              "type": "string",
+              "enum": [
+                "land",
+                "pr"
+              ],
+              "description": "Propose how cards end: land or pr. Only the user switches it on."
             },
             "steps": {
               "type": "array",
@@ -870,17 +878,106 @@
         }
       },
       {
+        "id": "factory.pr-open",
+        "title": "Open a card's pull request",
+        "hidden": true,
+        "agent": true,
+        "timeout": 1100,
+        "description": "Push your card's branch and open its pull request (GitHub) or merge request (GitLab), or push new commits to the one that is open. Call it only when a [Clubmate factory] prompt asks you to, after git_test into origin/<base>. Give the title and the text by the repo's template.",
+        "details": "Works only for the session that the Factory asked, while the user's approval stands; another session gets \"only the session that the Factory asked to open this card's pull request can call factory_pr_open\", and a call after the approval was taken back gets \"the user did not approve a pull request for this card, or took the approval back. Nothing was pushed. End your turn\". When the user takes it back while the call runs, no pull request opens and the call says so. It checks the account and its access on the host, needs a clean worktree and a git_test receipt for this tree into origin/<base>, pushes the branch without force, then opens one pull request into the board's base; a second call finds the open one and opens no second. When the card has an open pull request, it only pushes to it: the title and the text on the host stay. A refused push (no receipt, uncommitted files, commits on origin that you do not have, the repo's pre-push hook) fails with what to do; then call it again in the same turn. When the host refuses the account or the repo is on no known host, the card becomes stuck, the user sees why, and the reply says to end the turn; the same happens when the repo, the account or the base of the open pull request is not the one that the user approved. Another refusal of the host fails with its text; two turns without a pull request make the card stuck. When the host cannot be reached, the card waits and is asked again. A call while an earlier one still pushes waits up to 60 seconds for its result, then fails with \"still pushing: call factory_pr_open again in this turn\". Also opens the pull request of a revert that the user asked for, one for each press. Returns {number, url, text}: do what text says.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_… (your prompt names it)."
+            },
+            "title": {
+              "type": "string",
+              "description": "The title, one line of at most 256 characters."
+            },
+            "body": {
+              "type": "string",
+              "description": "The text in Markdown, at most 60000 characters."
+            },
+            "draft": {
+              "type": "boolean",
+              "description": "Open it as a draft."
+            }
+          },
+          "required": [
+            "card",
+            "title"
+          ]
+        }
+      },
+      {
+        "id": "factory.pr-act",
+        "title": "Act on a card's pull request",
+        "hidden": true,
+        "timeout": 30,
+        "description": "Send a card with a pull request back to the developer, or try to open its pull request again. Only the user.",
+        "details": "do back works on a card whose pull request is open or closed, or did not open: the card goes to the first code step, the pull request stays as it is, the thread gets what is wrong (a conflict; failed checks and the remarks of people with write access, quoted), and no round cap counts it. A new approval then updates the open pull request, or opens a new one when it was closed. do retry works on a card that is stuck because its pull request did not open: the approval stays and the card is asked again; all true also tries each other card of the workspace that is stuck for the same cause on the same host. An agent session or a plugin gets \"only the user can act on a card's pull request\". Returns {card, tried}.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "do": {
+              "type": "string",
+              "enum": [
+                "back",
+                "retry"
+              ],
+              "description": "back or retry."
+            },
+            "all": {
+              "type": "boolean",
+              "description": "For retry: also the cards with the same cause."
+            }
+          },
+          "required": [
+            "card",
+            "do"
+          ]
+        }
+      },
+      {
+        "id": "factory.pr-check",
+        "title": "Read the pull requests now",
+        "hidden": true,
+        "timeout": 30,
+        "description": "Read the pull requests of the cards from GitHub or GitLab now. Only the user.",
+        "details": "The Factory reads each open pull request every 5 minutes by itself, and waits up to 30 minutes when the host does not answer. This reads them at once, in the background, and ends that wait. board limits it to one board. An agent session or a plugin gets \"only the user can check the pull requests of a board\". Returns {}.",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_…; empty for each board of the workspace."
+            }
+          }
+        }
+      },
+      {
         "id": "factory.merge-set",
         "title": "Set the merge settings",
         "hidden": true,
         "timeout": 30,
-        "description": "Set who decides at a board's final gate in place of the user, after how long, and which cards wait only for the user. Only the user.",
-        "details": "Changes the live board at once, and its pending change too; the version stays. to is model:…, agent:… or empty for nobody; after is in seconds, 60 to 2592000 (30 days), and is not used when to is empty. risk is the whole list [{path, label}], at most 50 rules: a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate. A path is relative to the repository; * and ? stay in one folder, ** crosses folders, a folder holds all below it, and upper and lower case are the same. A gate that waits for the user takes the new values at once and its clock starts from now. expectTo, with expectAfter and expectRisk, holds the settings the caller saw; other values on the board fail with \"the merge settings changed: read them again\". A board with no final gate, and a to on a board where the user does not decide at the final gate, are refused as invalid_params. An agent session or a plugin gets \"only the user can change the merge settings: propose them with factory_board_write\". Returns the board.",
+        "description": "Set how a board ends its cards (land, or open a pull request), who decides at its final gate in place of the user, after how long, and which cards wait only for the user. Only the user.",
+        "details": "Changes the live board at once, and its pending change too; the version stays. to is model:…, agent:… or empty for nobody; after is in seconds, 60 to 2592000 (30 days), and is not used when to is empty. risk is the whole list [{path, label}], at most 50 rules: a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate. A path is relative to the repository; * and ? stay in one folder, ** crosses folders, a folder holds all below it, and upper and lower case are the same. A gate that waits for the user takes the new values at once and its clock starts from now. expectTo, with expectAfter and expectRisk, holds the settings the caller saw; other values on the board fail with \"the merge settings changed: read them again\". ends is land (each card is merged on this Mac through the land gates) or pr (the user's approval pushes the card's branch and opens a pull request into the board's base on GitHub or GitLab; land gates do not run, and nobody but the user approves, also not after the time or while the user is away); without ends it stays. A card that has an open pull request keeps it after a change to land. expectEnds holds the ends the caller saw. A board with no final gate, and a to on a board where the user does not decide at the final gate, are refused as invalid_params. An agent session or a plugin gets \"only the user can change the merge settings: propose them with factory_board_write\". Returns the board.",
         "args": {
           "properties": {
             "board": {
               "type": "string",
               "description": "Board id, as in fb_…."
+            },
+            "ends": {
+              "type": "string",
+              "enum": [
+                "land",
+                "pr"
+              ],
+              "description": "land or pr: how a card ends after the approval."
             },
             "after": {
               "type": "integer",
@@ -909,6 +1006,14 @@
                   "label"
                 ]
               }
+            },
+            "expectEnds": {
+              "type": "string",
+              "enum": [
+                "land",
+                "pr"
+              ],
+              "description": "The ends the caller saw."
             },
             "expectAfter": {
               "type": "integer",
@@ -968,7 +1073,7 @@
         "hidden": true,
         "readOnly": true,
         "description": "What the user must see to answer one gate request or one round-cap stop of a card. For the decision flow of the agents plugin.",
-        "details": "request is a gate request (fr_…) or the capId of a card past its round cap. Returns {kind: gate|givenBack|cap, who, step, next?, into?, rounds?, timed?, why?, note?, docs?, review?, diff?, diffPending?, summary?, summaryBy?, backSteps?, choices?}. next is the step the card moves to on approve (for givenBack: the step the card stands at); into is the branch of a final gate. timed is true when somebody else decides if the user does not answer; why is the line that says why the request waits for the user (the words of the wait). diffPending is true while the diff is still read. A request that no longer waits returns {kind, decided: true, verdict?, decidedBy?}. Only the user, or the agents plugin for the user with request; others get \"only the user reads a decision here\". Writes nothing.",
+        "details": "request is a gate request (fr_…) or the capId of a card past its round cap. Returns {kind: gate|givenBack|cap, who, step, next?, into?, end?, rounds?, timed?, why?, note?, docs?, review?, diff?, diffPending?, summary?, summaryBy?, backSteps?, choices?}. next is the step the card moves to on approve (for givenBack: the step the card stands at); into is the branch of a final gate. end {shown, heading?, approve?, lines?, reading?} comes with a final gate: shown is the mark for factory.gate-answer, and on a board that opens pull requests heading, approve and lines say what an approval does and reading is true while the access to the repo is still read. timed is true when somebody else decides if the user does not answer; why is the line that says why the request waits for the user (the words of the wait). diffPending is true while the diff is still read. A request that no longer waits returns {kind, decided: true, verdict?, decidedBy?}. Only the user, or the agents plugin for the user with request; others get \"only the user reads a decision here\". Writes nothing.",
         "args": {
           "properties": {
             "card": {
@@ -1013,8 +1118,8 @@
         "title": "Export a board",
         "hidden": true,
         "agent": true,
-        "description": "Export a board's setup as JSON: {factory: 1, board: {title, columns, steps, moves, gates, roles, sources, automation, outsideWakeCap, risk}}. With path it writes the file in a workspace folder, and only over a new file or an earlier export. No cards.",
-        "details": "Returns the board's setup as {factory: 1, board: {title, columns, steps [{id, title, role, column, kind, code}], moves [{from, to, back, cap}], gates [{step, decider, when, fallback {after, to}, final}], roles [{id, title, filler, agents}], sources [{item, kind, words}], automation {on, perDay}, outsideWakeCap, risk [{path, label}] (left out when empty)}}. A live board exports its live setup, not its pending change. A filler, a decider and a fallback target are written as user, model:<runtime>/<model> (or the short model:<model>) or agent:<name> (the agent's name, not its id). A role has agents, a list of agent names, only when its set was given ([] is nobody); a role with neither filler nor agents takes the agents that name it in their profile. The file holds no cards, threads or ids. With path the same JSON is written to that file, and the reply is {path, bytes}: the path must be inside a folder of the workspace (a relative path starts at the first folder), end with .json, and not be a link or a folder, or the call fails with \"the path is outside the workspace folders\". It replaces a file that exists only when that file is an earlier Factory export (JSON with \"factory\" set); any other file, such as settings.json or package.json, is never overwritten and the call fails with \"the file exists and is not a Factory board file\". Without path nothing is written. An unknown board fails with \"board not found\".",
+        "description": "Export a board's setup as JSON: {factory: 1, board: {title, columns, steps, moves, gates, roles, sources, automation, outsideWakeCap, risk, ends}}. With path it writes the file in a workspace folder, and only over a new file or an earlier export. No cards.",
+        "details": "Returns the board's setup as {factory: 1, board: {title, columns, steps [{id, title, role, column, kind, code}], moves [{from, to, back, cap}], gates [{step, decider, when, fallback {after, to}, final}], roles [{id, title, filler, agents}], sources [{item, kind, words}], automation {on, perDay}, outsideWakeCap, risk [{path, label}] (left out when empty), ends (pr; left out on a board that lands)}}. A live board exports its live setup, not its pending change. A filler, a decider and a fallback target are written as user, model:<runtime>/<model> (or the short model:<model>) or agent:<name> (the agent's name, not its id). A role has agents, a list of agent names, only when its set was given ([] is nobody); a role with neither filler nor agents takes the agents that name it in their profile. The file holds no cards, threads or ids. With path the same JSON is written to that file, and the reply is {path, bytes}: the path must be inside a folder of the workspace (a relative path starts at the first folder), end with .json, and not be a link or a folder, or the call fails with \"the path is outside the workspace folders\". It replaces a file that exists only when that file is an earlier Factory export (JSON with \"factory\" set); any other file, such as settings.json or package.json, is never overwritten and the call fails with \"the file exists and is not a Factory board file\". Without path nothing is written. An unknown board fails with \"board not found\".",
         "args": {
           "properties": {
             "board": {
@@ -1038,7 +1143,7 @@
         "hidden": true,
         "agent": true,
         "description": "Import a board's setup from a JSON file or text (made by factory_export). With board it replaces that board's setup; an agent does this on a draft board only and gives edit, the number from factory_board. Without board it makes a new draft board; from an agent session it only asks the user with a card, as factory_board_new does: end your turn, Clubmate prompts you with the answer.",
-        "details": "Reads a board file ({factory: 1, board: {…}}, see factory_export) from path or from json (give one of them). It checks the setup with the rules of factory_board_write and the call fails with invalid_params if a rule breaks (for example a move to a step the board does not have); nothing is stored then. Without board it makes a new draft board (title from the file): for the user at once; an agent session gets {status: \"pending\", next}, the user gets the same card as for factory_board_new, which also lists the names that the team does not have, and the same sessions are refused with no card. With board it replaces the steps, moves, roles, columns, sources, automation, outsideWakeCap and risk (none in the file: an empty list) of that board as factory_board_write does: a draft changes at once, a live board keeps the setup as pending until the user switches it on. With board, an agent session can import only into a draft board. A path that an agent session gives must be inside a workspace folder; for a live board it gets \"an agent session cannot import into a live board: only the user can\". With board, edit works as in factory_board_write: an agent session has to give it, and a board that changed since refuses the import. An agent:<name> that names no agent of this workspace leaves that role, decider or fallback unfilled, and a name in agents that names none is left out of the set: when no agent of the set is known, nobody has the role. A role is stored as the file says it. The reply lists the unknown names. An agent session gets {board, title, edit, state (draft, live, pending or off), changes: [text], unknownAgents}: changes lists what the call changed or, with a pending change, all that a switch-on would change; read the whole board with factory_board. The user gets the board. For the user the reply is {board, unknownAgents}.",
+        "details": "Reads a board file ({factory: 1, board: {…}}, see factory_export) from path or from json (give one of them). It checks the setup with the rules of factory_board_write and the call fails with invalid_params if a rule breaks (for example a move to a step the board does not have); nothing is stored then. Without board it makes a new draft board (title from the file): for the user at once; an agent session gets {status: \"pending\", next}, the user gets the same card as for factory_board_new, which also lists the names that the team does not have, and the same sessions are refused with no card. With board it replaces the steps, moves, roles, columns, sources, automation, outsideWakeCap and risk (none in the file: an empty list) of that board as factory_board_write does: a draft changes at once, a live board keeps the setup as pending until the user switches it on. With board, an agent session can import only into a draft board. A path that an agent session gives must be inside a workspace folder; for a live board it gets \"an agent session cannot import into a live board: only the user can\". With board, edit works as in factory_board_write: an agent session has to give it, and a board that changed since refuses the import. An agent:<name> that names no agent of this workspace leaves that role, decider or fallback unfilled, and a name in agents that names none is left out of the set: when no agent of the set is known, nobody has the role. A role is stored as the file says it. The reply lists the unknown names. ends pr in the file is only a proposal: note says so, and the user switches it on in the Merge settings. An agent session gets {board, title, edit, state (draft, live, pending or off), changes: [text], unknownAgents, note}: changes lists what the call changed or, with a pending change, all that a switch-on would change; read the whole board with factory_board. The user gets the board. For the user the reply is {board, unknownAgents, note}.",
         "args": {
           "properties": {
             "path": {
@@ -1066,7 +1171,7 @@
         "title": "Answer a gate",
         "hidden": true,
         "description": "Answer the gate a card waits at: approve, revise, sendBack or ask. Only the user.",
-        "details": "Answers the card's open gate request (the one at the card's step first, else a gate given back). approve moves the card on along the step's main move. revise keeps the step and sets the card queued (the user's revise has no round cap); the notes go to the thread for the same step's agent. sendBack moves the card to step, which must be one of the board's back moves from the gate step (else \"the board has no back move ‹gate› → ‹step›\"); the move counts against its round cap. ask needs notes: it posts them in the thread and pauses the fallback timer (paused, pausedLeft). On a gate that was given back and whose card has moved on, approve only closes the request, and revise or sendBack move the card back. A verdict with notes puts them in the thread. With request, only that gate request is answered: an unknown one fails with \"request not found\", a decided one with \"this request is already decided\", and a request of another card, a question, or a gate of a step the card has left with \"this card does not wait at a gate\"; it never falls to another gate of the card. A card with no open gate fails with \"this card does not wait at a gate\". The agents plugin passes the user's answer from its decision flow, only with request. An agent session or another plugin gets \"only the user answers a gate here; a decider run answers with factory_verdict\". Returns {card, request, entries}.",
+        "details": "Answers the card's open gate request (the one at the card's step first, else a gate given back). approve moves the card on along the step's main move. revise keeps the step and sets the card queued (the user's revise has no round cap); the notes go to the thread for the same step's agent. sendBack moves the card to step, which must be one of the board's back moves from the gate step (else \"the board has no back move ‹gate› → ‹step›\"); the move counts against its round cap. ask needs notes: it posts them in the thread and pauses the fallback timer (paused, pausedLeft). On a board that ends its cards with a pull request, approve at the final gate asks the developer's session to open it (factory_pr_open); shown is the mark of what the page showed (how the card ends, the repo, the account, the base), and when one of them is different now the call fails with \"what your approval does changed after the page showed it: look at the card again\". On a gate that was given back and whose card has moved on, approve only closes the request, and revise or sendBack move the card back. A verdict with notes puts them in the thread. With request, only that gate request is answered: an unknown one fails with \"request not found\", a decided one with \"this request is already decided\", and a request of another card, a question, or a gate of a step the card has left with \"this card does not wait at a gate\"; it never falls to another gate of the card. A card with no open gate fails with \"this card does not wait at a gate\". The agents plugin passes the user's answer from its decision flow, only with request. An agent session or another plugin gets \"only the user answers a gate here; a decider run answers with factory_verdict\". Returns {card, request, entries}.",
         "args": {
           "properties": {
             "card": {
@@ -1086,6 +1191,10 @@
             "step": {
               "type": "string",
               "description": "For sendBack: the step to send the card back to."
+            },
+            "shown": {
+              "type": "string",
+              "description": "For approve at the final gate: the mark of what the gate page showed (how the card ends, the repo, the account and the base). Only the page sends it."
             },
             "notes": {
               "type": "string",
@@ -1205,7 +1314,7 @@
         "hidden": true,
         "timeout": 30,
         "description": "Only the agents plugin, from git.land of a card's session: may this card land now?",
-        "details": "Called before the landing queue on each git_land of a session that the Factory asked to land. files is what the target branch gets; unread says that the diff failed. Returns {ok, text?}: ok when into is the card's own branch, when the run is a revert the user asked for, or when the card stands on its final gate step and the gate passed. A landing that the user did not approve is also refused when files or the card's conditions give a label of the board's list (the card goes back to the user), and when unread is true on a board with a list (the first time the agent calls git_land again; a minute later the card goes back to the user). On a board of a team server that another Mac runs now ok is false too, and text tells the agent to stop. Else ok is false and text tells the agent what to do. Any other caller gets \"only the agents plugin asks if a card may land\".",
+        "details": "Called before the landing queue on each git_land of a session that the Factory asked to land. files is what the target branch gets; unread says that the diff failed. Returns {ok, text?}: ok when into is the card's own branch, when the run is a revert the user asked for, or when the card stands on its final gate step and the gate passed. A landing that the user did not approve is also refused when files or the card's conditions give a label of the board's list (the card goes back to the user), and when unread is true on a board with a list (the first time the agent calls git_land again; a minute later the card goes back to the user). On a board of a team server that another Mac runs now ok is false too, and text tells the agent to stop. A card that ends with a pull request, and the revert of a merged one, never lands: ok is false. Else ok is false and text tells the agent what to do. Any other caller gets \"only the agents plugin asks if a card may land\".",
         "args": {
           "properties": {
             "card": {"type": "string"},
@@ -1920,12 +2029,12 @@
       },
       {
         "id": "factory.revert",
-        "timeout": 30,
+        "timeout": 120,
         "title": "Revert a card",
         "hidden": true,
-        "confirm": "Start a run that reverts this card's commit and lands the revert?",
-        "description": "Take back a card that landed: a run reverts its commit on a new branch and lands it. Only the user.",
-        "details": "Works only for a done card that landed and was not reverted. Starts the first code step's agent on a new branch factory/revert-<number>-<commit> from the board's base with the prompt to run git revert on the card's commit, run git_test and git_land; then asks the run to land into the base. The card's timeline gets \"reverted by you\". The land gates and the land queue run as for any landing. An agent session or a plugin gets \"only the user can revert a card\"; a card that did not land gets \"only a done card that landed can be reverted\"; a second call gets \"this card was reverted already\". Returns the card.",
+        "confirm": "Start a run that reverts this card's change? It lands the revert, or opens a pull request with it when the card ended with one.",
+        "description": "Take back a card that landed or whose pull request was merged: a run reverts the whole change on a new branch and lands it, or opens a second pull request. Only the user.",
+        "details": "Works only for a done card that landed and was not reverted. Starts the first code step's agent on a new branch factory/revert-<number>-<commit> from the board's base with the prompt to run git revert on the card's commit, run git_test and git_land; then asks the run to land into the base. The card's timeline gets \"reverted by you\". The land gates and the land queue run as for any landing. A card whose pull request was merged gets a second pull request instead: the branch starts at origin/<base>, the prompt names the exact git revert for a merge, a squash or a rebase, and the change stays in the base until the team merges that pull request; when it is closed without a merge, the card can be reverted again. An agent session or a plugin gets \"only the user can revert a card\"; a card that did not land gets \"only a done card that landed can be reverted\"; a second call gets \"this card was reverted already\". Returns the card.",
         "args": {
           "properties": {
             "card": {
@@ -1944,7 +2053,7 @@
         "title": "Act on a broken card",
         "hidden": true,
         "description": "Act on a blocked card or a card past its round cap: moreRounds, byHand, toAnalyst or wontDo. Only the user.",
-        "details": "The card must be blocked or past its round cap, else \"only a stuck card has these actions (blocked, or past its round cap)\". act moreRounds gives the card rounds more (default 1, at most 10) on each back move of its step that reached its cap, clears the block and queues the step again; a blocked landing starts again with its refusal count at zero. act byHand opens the card's last run for the user, ends the step's claim and sets the state asksYou, which stays until the user moves the card. act toAnalyst moves the card to the board's analyst step. act wontDo sets the state wontDo, closes the card's Backlog task as won't do and publishes factory.card.done with wontDo true. With request (the capId of a card past its round cap) the act counts only for that stop, else \"this stop is already decided\" and nothing changes; byHand then opens no session. The agents plugin passes the user's choice from its decision flow, only with request. An agent session or another plugin gets \"only the user can act on a broken card\". Returns the card (moreRounds, byHand), the move (toAnalyst) or the card (wontDo).",
+        "details": "The card must be blocked or past its round cap, else \"only a stuck card has these actions (blocked, or past its round cap)\". act moreRounds gives the card rounds more (default 1, at most 10) on each back move of its step that reached its cap, clears the block and queues the step again; a blocked landing starts again with its refusal count at zero, and so does a pull request that did not open. act byHand opens the card's last run for the user, ends the step's claim and sets the state asksYou, which stays until the user moves the card. act toAnalyst moves the card to the board's analyst step. act wontDo sets the state wontDo, closes the card's Backlog task as won't do and publishes factory.card.done with wontDo true. With request (the capId of a card past its round cap) the act counts only for that stop, else \"this stop is already decided\" and nothing changes; byHand then opens no session. The agents plugin passes the user's choice from its decision flow, only with request. An agent session or another plugin gets \"only the user can act on a broken card\". Returns the card (moreRounds, byHand), the move (toAnalyst) or the card (wontDo).",
         "args": {
           "properties": {
             "card": {

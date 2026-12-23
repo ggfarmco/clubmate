@@ -48,6 +48,7 @@ type mergeDraft struct {
 	Base, Now mergeSettings
 	Off       []RiskRule
 	Changed   bool
+	Suggested bool
 	NameErr   string
 	PathErr   string
 	Name      string
@@ -75,8 +76,11 @@ func rulePage(board string) string { return howtoPage(board) + "?" + queryForm +
 func merging(f pageForm) bool { return f.Kind == formMerge || f.Kind == formRule }
 
 func newMergeForm(b Board) pageForm {
-	now := mergeOf(b)
-	return pageForm{Kind: formMerge, Merge: mergeDraft{Base: now, Now: now}}
+	d := mergeDraft{Base: mergeOf(b), Now: mergeOf(b)}
+	if p := suggested(b); p != nil {
+		d.Now.Ends, d.Suggested = p.Ends, true
+	}
+	return pageForm{Kind: formMerge, Merge: d}
 }
 
 func (a *app) mergeFormOf(ws, id, ref string, b Board, mac bool) pageForm {
@@ -92,7 +96,7 @@ func (a *app) mergeFormOf(ws, id, ref string, b Board, mac bool) pageForm {
 			f.Kind = kind
 		}
 	}
-	if merging(f) && !f.Merge.Base.equal(mergeOf(b)) {
+	if merging(f) && (!f.Merge.Base.equal(mergeOf(b)) || f.Merge.Suggested != (suggested(b) != nil)) {
 		kind, rule := f.Kind, f.Merge.Rule
 		f = newMergeForm(b)
 		f.Kind, f.Merge.Rule, f.Merge.Changed = kind, rule, true
@@ -101,6 +105,11 @@ func (a *app) mergeFormOf(ws, id, ref string, b Board, mac bool) pageForm {
 }
 
 func (d mergeDraft) next(m mergeAt) mergeSettings {
+	if d.Now.Ends == endsPR {
+		next := d.Base
+		next.Ends = endsPR
+		return next.clean()
+	}
 	next := d.Now
 	if next.To != "" || !m.Yours {
 		next.Risk = slices.DeleteFunc(slices.Clone(next.Risk), func(r RiskRule) bool { return slices.Contains(d.Off, r) })
@@ -109,7 +118,7 @@ func (d mergeDraft) next(m mergeAt) mergeSettings {
 }
 
 func (d mergeDraft) ready(m mergeAt) bool {
-	return !d.Changed && !d.next(m).equal(d.Base.clean())
+	return !d.Changed && (d.Suggested || !d.next(m).equal(d.Base.clean()))
 }
 
 func (a *app) mergeBlock(ws, id string, b Board, open, mac bool) (sdui.Node, bool) {
@@ -140,6 +149,9 @@ func (a *app) mergeBlock(ws, id string, b Board, open, mac bool) (sdui.Node, boo
 
 func (a *app) mergeSentence(ws string, b Board, m mergeAt) (line, more string) {
 	s := mergeOf(b)
+	if s.Ends == endsPR {
+		return a.endsSentence(ws, b, m)
+	}
 	if len(s.Risk) > 0 {
 		labels := make([]string, 0, len(s.Risk))
 		for _, r := range s.Risk {
@@ -179,8 +191,16 @@ func (a *app) mergeForm(ws, id string, b Board, f pageForm, mac bool) sdui.Node 
 	if d.Changed {
 		body = append(body, sdui.WithTone(sdui.Text(textChanged), toneWarning))
 	}
-	body = append(body, a.mergeWho(ws, id, b, m, d))
-	if d.Now.To != "" || !m.Yours {
+	if p := suggested(b); p != nil && d.Suggested {
+		body = append(body, sdui.VStack(sdui.Text("Nothing changes until you apply."), sdui.MutedText("Suggested: "+a.endsLabel(ws, b, p.Ends)+". "+a.suggestFrom(ws, *p)+".")))
+	}
+	body = append(body, a.mergeEnds(ws, id, b, m, d, mac)...)
+	if d.Now.Ends != endsPR {
+		body = append(body, a.mergeWho(ws, id, b, m, d))
+	}
+	if d.Now.Ends == endsPR {
+		body = append(body, savedNodes(m, d)...)
+	} else if d.Now.To != "" || !m.Yours {
 		body = append(body, a.mergeRules(id, m, d, f.Kind == formRule))
 	} else if n := len(d.Now.Risk); n > 0 {
 		body = append(body, sdui.MutedText("Your "+countWord(n, "rule")+oneOrMany(n, " stays", " stay")+" saved."))
@@ -203,6 +223,17 @@ func (a *app) mergeForm(ws, id string, b Board, f pageForm, mac bool) sdui.Node 
 		foot = sdui.WithGap(sdui.VStack(sdui.Divider(), foot), 2*formGap)
 	}
 	return sdui.WithInset(sdui.WithGap(sdui.VStack(head, sdui.FitScroll(sdui.WithGap(sdui.VStack(body...), sectionGap)), foot), 2*formGap), sdui.InsetPage)
+}
+
+func savedNodes(m mergeAt, d mergeDraft) []sdui.Node {
+	n := len(d.Base.Risk)
+	switch {
+	case !m.Yours || d.Base.To == "" && n == 0:
+		return nil
+	case n == 0:
+		return []sdui.Node{sdui.MutedText("Who decides for you stays saved for landing.")}
+	}
+	return []sdui.Node{sdui.MutedText("Who decides for you and your " + countWord(n, "rule") + " stay saved for landing.")}
 }
 
 func (a *app) mergeWho(ws, id string, b Board, m mergeAt, d mergeDraft) sdui.Node {
@@ -338,7 +369,16 @@ func (a *app) mergeFoot(ws, id string, b Board, m mergeAt, d mergeDraft, mac boo
 func (a *app) mergeEffect(ws string, b Board, m mergeAt, d mergeDraft) []string {
 	next := d.next(m)
 	var out []string
-	if line := a.waitingSentence(ws, b, m, d.Base, next, "; ", "you apply"); line != "" {
+	switch {
+	case next.Ends != d.Base.Ends:
+		out = a.endsEffect(ws, b, m, d)
+	case d.Suggested:
+		out = append(out, textDropSuggest)
+	}
+	if next.Ends == endsPR {
+		return out
+	}
+	if line := a.waitingSentence(ws, b, m, d.Base, next, "; ", "you apply"); line != "" && d.Base.Ends == next.Ends {
 		out = append(out, line)
 	}
 	if off := slices.DeleteFunc(slices.Clone(d.Base.Risk), func(r RiskRule) bool { return slices.Contains(next.Risk, r) }); len(off) > 0 {
@@ -484,6 +524,9 @@ func (a *app) mergeChange(ws string, live Board) (nodes []sdui.Node, shown map[m
 		shown[mergeKeeps] = x != y
 		out = append(out, nowThen(headingAlways, x, y))
 	}
+	if live.Ends == endsPR && len(out) > 0 {
+		return append(out, sdui.MutedText("It counts only when cards land in "+baseOf(live)+" again.")), shown
+	}
 	if will.Yours {
 		if line := a.waitingSentence(ws, live, was, now, then, ". ", "you switch this on"); line != "" {
 			out = append(out, sdui.Text(line))
@@ -539,10 +582,10 @@ func ruleList(rules []RiskRule) string {
 }
 
 func (a *app) openMerge(ctx context.Context, ws, id string, b Board, mac bool) (any, error) {
-	m, ok := a.mergeAtOf(b)
-	if !ok {
+	if _, ok := a.mergeAtOf(b); !ok {
 		return nil, nil
 	}
+	a.lookAtRepo(ws, b, nil)
 	if !mac {
 		page := mergeFormPage(b.ID)
 		a.setForm(ws, page, newMergeForm(b))
@@ -550,14 +593,7 @@ func (a *app) openMerge(ctx context.Context, ws, id string, b Board, mac bool) (
 	}
 	a.warmRuntimes(ctx, ws)
 	a.setForm(ws, id, newMergeForm(b))
-	return nil, a.focusWho(ctx, ws, id, m)
-}
-
-func (a *app) focusWho(ctx context.Context, ws, id string, m mergeAt) error {
-	if !m.Yours {
-		return a.focusKeys(ctx, ws, id)
-	}
-	return a.focusNode(ctx, ws, id, "form/who")
+	return nil, a.focusNode(ctx, ws, id, endsNode)
 }
 
 func (a *app) mergeAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string, b Board, mac bool) (out any, handled bool, err error) {
@@ -629,6 +665,12 @@ func (a *app) mergeAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 			a.setForm(ws, id, pageForm{Kind: formRule, Merge: d})
 			return nil, true, a.focusNode(ctx, ws, id, d.ruleField("name"))
 		}
+		if ends, ok := strings.CutPrefix(value, choiceEndsPrefix); ok {
+			if d.Now.Ends, err = readEnds(&ends); err != nil {
+				return nil, true, err
+			}
+			break
+		}
 		d = d.toggled(value)
 	}
 	a.setForm(ws, id, pageForm{Kind: formMerge, Merge: d})
@@ -685,8 +727,7 @@ func (a *app) closeMerge(ctx context.Context, ws, id string, b Board, f pageForm
 	switch {
 	case f.Kind == formRule && mac:
 		a.setForm(ws, id, back)
-		m, _ := a.mergeAtOf(b)
-		return nil, a.focusWho(ctx, ws, id, m)
+		return nil, a.focusNode(ctx, ws, id, "form/rules")
 	case f.Kind == formRule:
 		a.setForm(ws, mergeFormPage(b.ID), back)
 		a.setForm(ws, id, pageForm{})
@@ -706,6 +747,9 @@ func (a *app) applyMergeForm(ctx context.Context, ev pluginsdk.UIEvent, id strin
 	}
 	args := mergeSetArgs{Board: b.ID, mergeSettings: f.Merge.next(m)}
 	args.expect(f.Merge.Base)
+	if f.Merge.Suggested || args.mergeSettings.Ends != f.Merge.Base.Ends {
+		args.Ends = new(endsWord(args.mergeSettings.Ends))
+	}
 	if _, err := a.run(ctx, ev, cmdid.FactoryMergeSet, args); err != nil {
 		if errors.Is(err, errMergeStale) {
 			return nil, nil

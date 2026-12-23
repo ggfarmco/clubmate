@@ -61,6 +61,19 @@ private struct BoardColumnScreen: View {
         let column = node.board()?.columns.first { $0.id == columnID }
         List {
             if let column {
+                if let note = column.note {
+                    let tone = Color.tone(column.noteTone == .neutral ? nil : column.noteTone.rawValue)
+                    Label {
+                        Text(note)
+                    } icon: {
+                        if tone != nil { Image(systemName: "exclamationmark.circle") }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(tone ?? Color.captionInk)
+                    .bareRow()
+                    .listRowSeparator(.hidden)
+                    .accessibilityIdentifier("sdui.board.note")
+                }
                 ForEach(sections(column)) { section in
                     SwiftUI.Section {
                         ForEach(section.cards) { card in

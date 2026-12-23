@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -55,7 +56,14 @@ func (a *app) entryWho(ws string, e Entry) string {
 }
 
 func landingMark(text string) bool {
-	return strings.HasPrefix(text, markLanded) || strings.HasPrefix(text, markRefused) || strings.HasPrefix(text, markRevertLanded) || text == markReverted
+	return prMarked(text) || strings.HasPrefix(text, markLanded) || strings.HasPrefix(text, markRefused) || strings.HasPrefix(text, markRevertLanded) || text == markReverted
+}
+
+func prMarked(text string) bool {
+	return slices.ContainsFunc([]string{markPROpened, markPRUpdated, markPRClosed, markPRAgain, markPRMerged, markUndoOpen, markUndoEnded}, func(mark string) bool {
+		rest, ok := strings.CutPrefix(text, mark)
+		return ok && (strings.HasPrefix(rest, "PR #") || strings.HasPrefix(rest, "MR !"))
+	})
 }
 
 func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
@@ -136,6 +144,9 @@ func entryIcon(e Entry) string {
 	case entryVerdict:
 		return "checkmark.seal"
 	case entryMark:
+		if prMarked(e.Text) {
+			return iconPR
+		}
 		return markIcon(e.Text)
 	case entryRetro:
 		return "arrow.triangle.2.circlepath"

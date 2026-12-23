@@ -46,6 +46,10 @@ func (a *app) decide(ws string, b Board, c Card, infos func() []RuntimeInfo, ope
 		d.Kind = decideUser
 		return d
 	}
+	if step.Code && !a.hasWorktree(c.ID) && a.prs.basePaused(boardRef(ws, b.ID), a.now()) {
+		d.Kind, d.Why = decideWait, waitsForBase
+		return d
+	}
 	candidates := a.candidates(ws, b, c, step, role, open)
 	if len(candidates) == 0 {
 		d.Kind = decideNobody

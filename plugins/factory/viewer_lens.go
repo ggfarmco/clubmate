@@ -69,7 +69,9 @@ func (noExecutor) OpenSession(context.Context, string, bool) (any, error) { retu
 func (noExecutor) OpenTimes(context.Context, string, string, bool) (any, error) {
 	return nil, errWatchOnly
 }
-func (noExecutor) Diff(context.Context, string) (DiffStat, error)         { return DiffStat{}, errWatchOnly }
+func (noExecutor) Diff(context.Context, string, string) (DiffStat, error) {
+	return DiffStat{}, errWatchOnly
+}
 func (noExecutor) Capacity(string) CapacityState                          { return CapacityState{} }
 func (noExecutor) Runtimes(context.Context, string, string) []RuntimeInfo { return nil }
 func (noExecutor) RuntimesNow(string, string) ([]RuntimeInfo, bool)       { return nil, false }
@@ -77,8 +79,22 @@ func (noExecutor) Land(context.Context, string, string, string) error     { retu
 func (noExecutor) Stop(context.Context, string) error                     { return errWatchOnly }
 func (noExecutor) Tell(context.Context, string)                           {}
 func (noExecutor) Events() <-chan ExecEvent                               { return nil }
-func (noExecutor) Changed(context.Context, string) (string, []string, error) {
+func (noExecutor) Changed(context.Context, string, string) (string, []string, error) {
 	return "", nil, errWatchOnly
+}
+func (noExecutor) Asked(string) bool                                 { return true }
+func (noExecutor) AskPR(context.Context, string, string) error       { return errWatchOnly }
+func (noExecutor) Access(context.Context, PRPlace) (PRAccess, error) { return PRAccess{}, errWatchOnly }
+func (noExecutor) OpenPR(context.Context, PROpen) (PROpened, error)  { return PROpened{}, errWatchOnly }
+func (noExecutor) ReadPR(context.Context, PRPlace, PullRequest) (forgePR, error) {
+	return forgePR{}, errWatchOnly
+}
+func (noExecutor) Unpushed(context.Context, PRPlace, string) (int, error) { return 0, errWatchOnly }
+func (noExecutor) Undo(context.Context, PRPlace, PullRequest) (Undo, error) {
+	return Undo{}, errWatchOnly
+}
+func (noExecutor) DropBranch(context.Context, PRPlace, PullRequest) (*LeftWork, error) {
+	return nil, errWatchOnly
 }
 func (noExecutor) OpenAway(context.Context, string) error { return errWatchOnly }
 func (noExecutor) SetNews(context.Context, string, News) ([]agentsapi.NewsRead, error) {
@@ -165,7 +181,7 @@ func newViewer(main *app, lk link, bodies []boardwire.Body) (*app, error) {
 		g.docs[d.Card+"/"+d.Step] = papersOf(d.Docs)
 	}
 
-	v := &app{now: main.now, exec: noExecutor{}, ui: main.ui, uiHost: main.uiHost, people: newRosters(), notes: newNoteCache(), engines: main.engines, guest: g}
+	v := &app{now: main.now, exec: noExecutor{}, ui: main.ui, prs: newPRs(), uiHost: main.uiHost, people: newRosters(), notes: newNoteCache(), engines: main.engines, guest: g}
 	refuse := func(context.Context, string, string) error { return errWatchOnly }
 	v.store = newStore(noStorage{}, main.now)
 	v.store.guard = refuse
@@ -272,7 +288,7 @@ func (l lens) toBoard(in boardwire.Board) (Board, error) {
 	if in.ID != l.board {
 		return Board{}, errBoardBroken
 	}
-	out := Board{ID: in.ID, Title: cmp.Or(l.title(in.Title), nameBoard), Template: viewTemplate, Live: in.Live, Version: in.Version}
+	out := Board{ID: in.ID, Title: cmp.Or(l.title(in.Title), nameBoard), Template: viewTemplate, Live: in.Live, Version: in.Version, Ends: in.Ends}
 	for _, c := range in.Columns {
 		if !idPattern.MatchString(c.ID) {
 			return Board{}, errBoardBroken
@@ -327,13 +343,34 @@ func (l lens) toCard(in boardwire.Card) (Card, bool) {
 		out.Ended = &Ended{Why: e.Why, Reason: e.Reason, By: l.address(e.By), At: l.at(e.At), Stopped: e.Stopped}
 	}
 	if d := in.Landed; d != nil {
-		out.Landing = &Landing{Go: d.Go, Waits: d.Waits, Gateless: d.Gateless, Commit: d.Commit, At: l.at(d.At), Reverted: d.Reverted, ByUser: d.ByOwner, Read: true}
+		out.Landing = &Landing{Go: d.Go, Waits: d.Waits, Gateless: d.Gateless, Commit: d.Commit, At: l.at(d.At), Reverted: d.Reverted, ByUser: d.ByOwner, Read: true, Ends: d.Ends}
 	}
+	out.PR, out.RevertPR = l.toPR(in.PR), l.toPR(in.RevertPR)
 	out.held = l.hold(in.Hold)
 	for _, at := range in.Attachments {
 		out.Attachments = append(out.Attachments, Attachment{Kind: at.Kind, Title: l.title(at.Title)})
 	}
 	return out, true
+}
+
+func (l lens) toPR(in *boardwire.PullRequest) *PullRequest {
+	if in == nil {
+		return nil
+	}
+	out := &PullRequest{
+		forgePR: forgePR{
+			Number: in.Number, URL: safeURL(in.URL), State: in.State, Title: l.title(in.Title), Base: l.title(in.Base), Draft: in.Draft,
+			Ready: in.Ready, Conflict: in.Conflict, Checks: in.Checks, Review: in.Review,
+		},
+		Kind: in.Kind, Host: l.title(in.Host), OpenedAt: l.at(in.OpenedAt), EndedAt: l.at(in.EndedAt), ReadAt: l.at(in.ReadAt),
+	}
+	if n := min(max(in.Failed, 0), maxForgeChecks); n > 0 {
+		out.Failed = make([]forgeCheck, n)
+	}
+	if !in.UnreadSince.IsZero() {
+		out.Unread = &PRUnread{Since: l.at(in.UnreadSince)}
+	}
+	return out
 }
 
 func (l lens) hold(in *boardwire.Hold) *hold {

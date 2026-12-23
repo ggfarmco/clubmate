@@ -309,6 +309,8 @@ func cardKeysOf(c Card, suggested bool) []string {
 		return cardKeys
 	case mayBringBack(c):
 		return append(slices.Clone(cardKeys), "b")
+	case backsPR(c):
+		return append(slices.Clone(cardKeys), "w", keySendBack)
 	}
 	return append(slices.Clone(cardKeys), "w")
 }

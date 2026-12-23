@@ -241,8 +241,12 @@ func (a *app) newsNow(ws string, b Board, c Card) string {
 
 func brokenActs(b Board, c Card) []agentsapi.NewsAct {
 	number := "#" + strconv.Itoa(c.Number)
+	again := "More rounds"
+	if stuckOnPR(c) {
+		again = tryAgainLabel(1)
+	}
 	acts := []agentsapi.NewsAct{
-		{ID: actMoreRounds, Label: "More rounds", Icon: "arrow.clockwise", Caption: "The agents try this step again", Hint: "the agents try this step again", Key: "opt+1"},
+		{ID: actMoreRounds, Label: again, Icon: "arrow.clockwise", Caption: "The agents try this step again", Hint: "the agents try this step again", Key: "opt+1"},
 		{ID: actByHand, Label: "Take it by hand", Icon: "hand.raised", Caption: "The agents stop, you do this step", Hint: "they stop, you do this step", Key: "opt+2"},
 	}
 	if _, ok := backToAnalyst(b); ok {

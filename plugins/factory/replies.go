@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -18,6 +19,8 @@ const (
 	boardOff     = "off"
 
 	cardsBudget = 24000
+
+	textEndsAsked = "How the cards end did not change: ends is a proposal, and only the user switches it on, in the Merge settings."
 )
 
 var errCardsAfter = errors.New("invalid_params: after is the next of the reply before, a card number")
@@ -29,6 +32,7 @@ type boardReply struct {
 	State         string   `json:"state"`
 	Changes       []string `json:"changes"`
 	UnknownAgents []string `json:"unknownAgents,omitempty"`
+	Note          string   `json:"note,omitempty"`
 }
 
 type cardsReply struct {
@@ -58,12 +62,17 @@ func (a *app) boardReplyOf(ws string, before, after Board) boardReply {
 	if after.Pending != nil {
 		old, next = after, *after.Pending
 	}
+	note := ""
+	if p := after.EndsProposed; p != nil && (before.EndsProposed == nil || *before.EndsProposed != *p) {
+		note = textEndsAsked
+	}
 	return boardReply{
 		Board:   after.ID,
 		Title:   after.Title,
 		Edit:    after.Edit,
 		State:   boardState(after),
 		Changes: changeTexts(boardChanges(old, next, a.agentNamesOf(ws))),
+		Note:    note,
 	}
 }
 
@@ -116,6 +125,6 @@ func (r importReply) forAgent(short any) any {
 	if !ok {
 		return r
 	}
-	reply.UnknownAgents = lists.NonNil(r.UnknownAgents)
+	reply.UnknownAgents, reply.Note = lists.NonNil(r.UnknownAgents), cmp.Or(r.Note, reply.Note)
 	return reply
 }

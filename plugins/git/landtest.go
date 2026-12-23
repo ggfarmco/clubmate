@@ -44,7 +44,11 @@ const (
 	changedText    = "the worktree changed during the run, so the result says nothing about the tree: call git_test again and do not touch the worktree while it runs."
 )
 
-var landTestTimeout = 15 * time.Minute
+var (
+	errTestRemoteIndex = errors.New("into origin/… is only for mode branch")
+
+	landTestTimeout = 15 * time.Minute
+)
 
 type testReceipt struct {
 	Repo      string    `json:"repo"`
@@ -217,7 +221,7 @@ func testCommand(ctx context.Context, a *app, c call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	into, _, target, old, oldTree, err := a.landTarget(ctx, c, f, own, mode)
+	into, target, old, oldTree, err := a.testTarget(ctx, c, f, own, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +249,7 @@ func testCommand(ctx context.Context, a *app, c call) (any, error) {
 		switch {
 		case own.Branch == "":
 			return nil, errLandDetached
-		case own.Branch == into:
+		case own.Branch == into, originRemote+"/"+own.Branch == into:
 			return nil, errLandOnTarget
 		}
 		if t.tree, err = revParse(ctx, own.Path, "HEAD^{tree}"); err != nil {
@@ -262,6 +266,19 @@ func testCommand(ctx context.Context, a *app, c call) (any, error) {
 		t.base = strings.TrimSpace(string(out))
 	}
 	return t.once(ctx)
+}
+
+func (a *app) testTarget(ctx context.Context, c call, f *folder, own gitrepo.Worktree, mode string) (string, gitrepo.Worktree, string, string, error) {
+	into := c.args.Into
+	if !strings.HasPrefix(into, originRemote+"/") || hasRef(ctx, own.Path, headsPrefix+into) {
+		into, _, target, old, oldTree, err := a.landTarget(ctx, c, f, own, mode)
+		return into, target, old, oldTree, err
+	}
+	if mode == landModeIndex {
+		return "", gitrepo.Worktree{}, "", "", errTestRemoteIndex
+	}
+	old, err := remoteTip(ctx, own.Path, into)
+	return into, own, old, "", err
 }
 
 type testRun struct {

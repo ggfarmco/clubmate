@@ -123,6 +123,12 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, check ca
 			return nil, err
 		}
 	}
+	if c, _ := a.store.card(ws, args.Card); c.Step != args.Step {
+		b, _ := a.store.board(ws, c.Board)
+		if s, ok := stepOf(b, args.Step); ok && isFinal(s) {
+			a.nameRepo(ctx, ws, b, c)
+		}
+	}
 	now := a.now()
 	var entries []Entry
 	c, _, err := a.store.mutateGate(ctx, ws, args.Card, func(c *Card, put func(Request) Request) error {
@@ -160,6 +166,9 @@ func (a *app) moveByHand(ctx context.Context, ws string, args moveArgs, check ca
 		was := final(*c)
 		enter(c, b, args.Step)
 		enterFinalByHand(c, b)
+		if c.Landing.asksPR() {
+			a.bind(ws, b, c)
+		}
 		if was && !final(*c) {
 			reopened(c, now)
 		}
@@ -218,6 +227,9 @@ func cardSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 			return errStepGone
 		case back && c.State == stateWontDo:
 			c.State = stateQueued
+			if b, _ := a.store.board(ws, c.Board); onFinal(b, *c) && prIsOpen(c.PR) {
+				c.State = statePullRequest
+			}
 			reopened(c, now)
 		default:
 			back = false

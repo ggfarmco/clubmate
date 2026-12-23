@@ -22,7 +22,6 @@ const (
 	reviewModePost     = "post"
 
 	viaEditorNvim     = "editor-nvim"
-	reviewBaseDefault = "main"
 	reviewOpenTimeout = 8 * time.Second
 )
 
@@ -77,7 +76,7 @@ func reviewOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	}
 	call := diffviewArgs{
 		Cwd:  tree,
-		Base: cmp.Or(b.Base, reviewBaseDefault),
+		Base: diffBase(b, c),
 		Card: editorapi.ReviewCard{ID: c.ID, Board: c.Board, BackSteps: backSteps(b, c.Step)},
 	}
 	callCtx, cancel := context.WithTimeout(ctx, reviewOpenTimeout)

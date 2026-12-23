@@ -37,6 +37,7 @@ var (
 	errNotesNeeded       = errors.New("invalid_params: notes are required")
 	errSendBackNeedsStep = errors.New("invalid_params: sendBack needs step")
 	errGateVerdict       = errors.New("invalid_params: a gate takes approve, revise or sendBack")
+	errEndsChanged       = errors.New("what your approval does changed after the page showed it: look at the card again")
 	errQuestionVerdict   = errors.New("invalid_params: a question takes answer")
 )
 
@@ -46,6 +47,7 @@ type gateAnswerArgs struct {
 	Verdict string `json:"verdict"`
 	Step    string `json:"step"`
 	Notes   string `json:"notes"`
+	Shown   string `json:"shown,omitempty"`
 }
 
 type verdictArgs struct {
@@ -136,6 +138,10 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	}
 	ws := cmd.WorkspaceID
 	pick := func(c Card) (Request, error) {
+		b, _ := a.store.board(ws, c.Board)
+		if args.Shown != "" && args.Verdict == verdictApprove && onFinal(b, c) && args.Shown != a.endOf(ws, b, c).mark() {
+			return Request{}, errEndsChanged
+		}
 		if args.Request != "" {
 			return a.gateByID(ws, c, args.Request)
 		}
@@ -215,8 +221,14 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 	var entries []Entry
 	var decided Request
 	var opened *Request
+	kept := false
+	if c, ok := a.store.card(ws, cardID); ok {
+		if b, ok := a.store.board(ws, c.Board); ok && onFinal(b, c) {
+			a.nameRepo(ctx, ws, b, c)
+		}
+	}
 	c, _, err := a.store.mutateGate(ctx, ws, cardID, func(c *Card, put func(Request) Request) error {
-		opened = nil
+		opened, kept = nil, false
 		r, err := pick(*c)
 		if err != nil {
 			return err
@@ -227,10 +239,21 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 		}
 		v := verdict(r)
 		step, state := c.Step, c.State
+		here := r.Kind == requestGate && !r.GivenBack && r.Step == c.Step && onFinal(b, *c)
 		if entries, err = applyVerdict(c, b, &r, v); err != nil {
 			return err
 		}
+		if l := c.Landing; here && v.Kind == verdictApprove && l != nil && l.Go && !l.Asked && l.Ends == endsPR {
+			kept = !l.ByUser
+			a.bind(ws, b, c)
+		}
+		r.Read = r.Read || kept
 		decided = put(r)
+		if kept {
+			again := a.askUser(ws, c, r, a.now(), put)
+			opened = &again
+			return nil
+		}
 		if c.Step != step || c.State != state {
 			a.putClosingDropped(ws, c.ID, put, whyVerdictMoved)
 		}
@@ -245,6 +268,9 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 	stored, err := a.finish(ctx, ws, c, entries)
 	if err != nil {
 		return gateReply{}, err
+	}
+	if kept {
+		return gateReply{Card: a.withColumn(ws, c), Request: decided, Entries: stored}, a.tellReturned(ctx, ws, c, *opened, markOnlyYouOpen)
 	}
 	if opened != nil {
 		a.emitGateWaits(ctx, ws, *opened)

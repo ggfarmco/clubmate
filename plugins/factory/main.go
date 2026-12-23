@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -40,6 +41,7 @@ type app struct {
 	feeds   *feeds
 	people  *rosters
 	links   *links
+	prs     *prs
 	papers  *papers
 	guest   *watching
 	notes   *noteCache
@@ -111,6 +113,9 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryRevert:          withArgs(revertCommand),
 	cmdid.FactoryMayLand:         withArgs(mayLandCommand),
 	cmdid.FactoryMergeSet:        withArgs(mergeSetCommand),
+	cmdid.FactoryPROpen:          withArgs(prOpenCommand),
+	cmdid.FactoryPRAct:           withArgs(prActCommand),
+	cmdid.FactoryPRCheck:         withArgs(prCheckCommand),
 	cmdid.FactoryBroken:          withArgs(brokenCommand),
 	cmdid.FactoryDecision:        withArgs(decisionCommand),
 	cmdid.FactoryMorning:         typed(morningCommand),
@@ -120,6 +125,8 @@ var commands = map[string]commandFunc{
 }
 
 var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryMorning, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules}
+
+var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.FactoryRevert: revertLimit}
 
 func main() {
 	a := &app{now: time.Now}
@@ -228,7 +235,7 @@ func (a *app) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.Comm
 		return nil, fmt.Errorf("unknown command %q", cmd.ID)
 	}
 	reads := slices.Contains(readOnly, cmd.ID)
-	limit := writeTimeout
+	limit := cmp.Or(longer[cmd.ID], writeTimeout)
 	if reads {
 		limit = commandTimeout
 	}

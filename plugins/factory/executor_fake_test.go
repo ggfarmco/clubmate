@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"sync"
 
 	"clubmate/plugins/internal/agentsapi"
@@ -37,6 +39,18 @@ type fakeExecutor struct {
 	ChangedHang  map[string]bool
 	ChangedCalls int
 
+	PRAsks    []string
+	PROpens   []PROpen
+	PRReads   []int
+	Reads     map[int]forgePR
+	Who       PRAccess
+	AccessErr error
+	OpenPRErr error
+	ReadPRErr error
+	UndoErr   error
+	Undone    Undo
+	Dropped   []string
+
 	events chan ExecEvent
 }
 
@@ -54,6 +68,7 @@ func newFakeExecutor() *fakeExecutor {
 		Links:   map[string]Link{},
 		Diffs:   map[string]DiffStat{},
 		Callers: map[string]string{},
+		Who:     PRAccess{Kind: forgeGitHub, Host: hostGitHub, Path: "acme/shop", Account: "sam"},
 		events:  make(chan ExecEvent, 256),
 	}
 }
@@ -163,7 +178,7 @@ func (f *fakeExecutor) OpenTimes(_ context.Context, _, session string, _ bool) (
 	return nil, nil
 }
 
-func (f *fakeExecutor) Diff(_ context.Context, card string) (DiffStat, error) {
+func (f *fakeExecutor) Diff(_ context.Context, card, _ string) (DiffStat, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	d, ok := f.Diffs[card]
@@ -173,7 +188,7 @@ func (f *fakeExecutor) Diff(_ context.Context, card string) (DiffStat, error) {
 	return d, nil
 }
 
-func (f *fakeExecutor) Changed(ctx context.Context, card string) (string, []string, error) {
+func (f *fakeExecutor) Changed(ctx context.Context, card, _ string) (string, []string, error) {
 	f.mu.Lock()
 	f.ChangedCalls++
 	tip, files, err, hang := f.Tips[card], f.Files[card], f.ChangedErr, f.ChangedHang[card]
@@ -269,6 +284,73 @@ func (f *fakeExecutor) SetNeeds(_ context.Context, ws string, needs []Need) erro
 	f.Needs[ws] = append([]Need(nil), needs...)
 	f.NeedSets++
 	return nil
+}
+
+func (f *fakeExecutor) AskPR(_ context.Context, run, text string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.PRAsks = append(f.PRAsks, run+">"+text)
+	return nil
+}
+
+func (f *fakeExecutor) Asked(run string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.ContainsFunc(f.PRAsks, func(a string) bool { return strings.HasPrefix(a, run+">") })
+}
+
+func (f *fakeExecutor) Access(context.Context, PRPlace) (PRAccess, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Who, f.AccessErr
+}
+
+func (f *fakeExecutor) OpenPR(_ context.Context, o PROpen) (PROpened, error) {
+	if err := o.Still(); err != nil {
+		return PROpened{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.PROpens = append(f.PROpens, o)
+	if f.OpenPRErr != nil {
+		return PROpened{}, f.OpenPRErr
+	}
+	how, number := openedNew, len(f.PROpens)
+	if o.PR != nil {
+		how, number = openedUpdated, o.PR.Number
+	}
+	return PROpened{PR: PullRequest{Kind: forgeGitHub, Host: hostGitHub, Repo: o.Origin, forgePR: forgePR{Number: number, State: prOpen, Base: o.Base, Title: o.Title, Head: "h"}}, How: how, Head: "h"}, nil
+}
+
+func (f *fakeExecutor) ReadPR(_ context.Context, _ PRPlace, p PullRequest) (forgePR, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.PRReads = append(f.PRReads, p.Number)
+	if read, ok := f.Reads[p.Number]; ok && f.ReadPRErr == nil {
+		return read, nil
+	}
+	return p.forgePR, f.ReadPRErr
+}
+
+func (f *fakeExecutor) Unpushed(context.Context, PRPlace, string) (int, error) { return 0, nil }
+
+func (f *fakeExecutor) Undo(context.Context, PRPlace, PullRequest) (Undo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Undone, f.UndoErr
+}
+
+func (f *fakeExecutor) DropBranch(_ context.Context, at PRPlace, _ PullRequest) (*LeftWork, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Dropped = append(f.Dropped, at.Card)
+	return nil, nil
+}
+
+func (f *fakeExecutor) PRsAsked() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.PRAsks...)
 }
 
 func (f *fakeExecutor) OpenAway(context.Context, string) error { return nil }

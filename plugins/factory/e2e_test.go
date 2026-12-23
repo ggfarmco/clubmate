@@ -225,6 +225,271 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	f.waitPage("journal:"+b.ID, "sent it back")
 }
 
+const fakeForge = `#!/bin/bash
+D="$FAKE_FORGE"
+echo "$(basename "$0") $*" >> "$D/log"
+[ -f "$D/offline" ] && { echo "error connecting to the host: check your internet connection" >&2; exit 1; }
+case "$(basename "$0") $*" in
+"gh api "*" user" | "glab api "*" user") echo '{"login":"sam","username":"sam"}' ;;
+"gh repo view "*) echo '{"viewerPermission":"WRITE"}' ;;
+"glab api "*" projects/acme%2Fshop") echo '{"permissions":{"project_access":{"access_level":30}}}' ;;
+"gh pr create "* | *"--method POST"*) touch "$D/made"; echo "HTTP 504" >&2; exit 1 ;;
+"gh pr list "* | *"/merge_requests?"*) if [ -f "$D/made" ]; then echo '[{"number":7,"iid":7}]'; else echo '[]'; fi ;;
+"gh pr view "* | *"/merge_requests/7") cat "$D/pr" ;;
+"gh pr checks "*) echo '[{"bucket":"fail","name":"unit","link":"https://ci.example/1"}]'; exit 1 ;;
+*"/reviewers") echo '[]' ;;
+*) echo "no answer for $*" >&2; exit 1 ;;
+esac
+`
+
+const fakeSSH = `#!/bin/bash
+[ -f "$FAKE_FORGE/offline" ] && { echo "ssh: Could not resolve hostname" >&2; exit 255; }
+run="${@: -1}"
+exec "${run%% *}" "$(cat "$FAKE_FORGE/bare")"
+`
+
+type prFlow struct {
+	*flow
+	host  string
+	forge string
+	bare  string
+	team  string
+	board boardView
+}
+
+type prCard struct {
+	Card struct {
+		State   string `json:"state"`
+		Step    string `json:"step"`
+		Landing *struct {
+			Asked  bool   `json:"asked"`
+			Commit string `json:"commit"`
+		} `json:"landing"`
+		PR *struct {
+			Number int             `json:"number"`
+			Base   string          `json:"base"`
+			Unread json.RawMessage `json:"unread"`
+			Failed []struct{}      `json:"failed"`
+			Undo   *struct {
+				Kind string `json:"kind"`
+			} `json:"undo"`
+		} `json:"pr"`
+	} `json:"card"`
+	Timeline []flowEntry `json:"timeline"`
+}
+
+func TestPullRequestUntilMerged(t *testing.T) {
+	t.Run("github", func(t *testing.T) {
+		f := newPRFlow(t, "github.com")
+		card, dev, sam := f.toGate("security")
+		require.NoError(t, f.user("factory.gate-answer", map[string]any{"card": card, "verdict": "approve"}, nil))
+		f.waitPR(card, func(c prCard) bool { return c.Card.Landing != nil && c.Card.Landing.Asked })
+		open := map[string]any{"card": card, "title": "Add a page", "body": "Why"}
+		require.ErrorContains(t, f.as(sam.ID, "factory.pr-open", open, nil), "no passing test run")
+		assert.Empty(t, f.pushed(card))
+		f.test(sam)
+		f.hostSays(sam, map[string]any{"state": "OPEN"})
+		var opened struct {
+			Number int `json:"number"`
+		}
+		require.NoError(t, f.as(sam.ID, "factory.pr-open", open, &opened))
+		assert.Equal(t, 7, opened.Number)
+		head := gitText(t, sam.Worktree, "rev-parse", "HEAD")
+		assert.Equal(t, head, f.pushed(card))
+		assert.Contains(t, f.said(), "--base develop")
+		c := f.waitPR(card, func(c prCard) bool { return c.Card.State == "pullRequest" })
+		assert.Equal(t, "develop", c.Card.PR.Base)
+
+		before := f.events("factory.ready")
+		require.NoError(t, f.h.Sup.Restart("factory"))
+		f.waitMore("factory.ready", before)
+		require.NoError(t, os.WriteFile(filepath.Join(f.forge, "offline"), nil, 0o600))
+		c = f.waitPR(card, func(c prCard) bool { return c.Card.PR.Unread != nil })
+		assert.Equal(t, "pullRequest", c.Card.State)
+		require.NoError(t, os.Remove(filepath.Join(f.forge, "offline")))
+
+		f.hostSays(sam, map[string]any{"state": "OPEN", "statusCheckRollup": []map[string]any{{"name": "unit", "status": "COMPLETED", "conclusion": "FAILURE"}}})
+		require.NoError(t, f.user("factory.pr-check", map[string]any{}, nil))
+		f.waitPR(card, func(c prCard) bool { return len(c.Card.PR.Failed) > 0 })
+		f.waitPage("card:"+card, "check failed")
+		require.NoError(t, f.user("factory.pr-act", map[string]any{"card": card, "do": "back"}, nil))
+		f.waitPR(card, func(c prCard) bool { return c.Card.Step == "dev" && c.Card.State == "working" })
+		f.commit(dev.Worktree, "fix.go", "package fix\n")
+		f.hostSays(dev, map[string]any{"state": "OPEN"})
+		f.stepDone(dev.ID, card, "qa", "Fixed.")
+		require.NoError(t, f.user("factory.move", map[string]any{"card": card, "step": "merge"}, nil))
+		f.waitPR(card, func(c prCard) bool { return c.Card.Landing != nil && c.Card.Landing.Asked })
+		f.test(dev)
+		opened.Number = 0
+		testutil.Eventually(t, func() bool { return f.as(dev.ID, "factory.pr-open", open, &opened) == nil }, flowWait)
+		assert.Equal(t, 7, opened.Number)
+		assert.Equal(t, gitText(t, dev.Worktree, "rev-parse", "HEAD"), f.pushed(card))
+		assert.Equal(t, 1, strings.Count(f.said(), "pr create"))
+
+		f.hostSays(dev, map[string]any{"state": "CLOSED"})
+		f.waitPR(card, func(c prCard) bool { return c.Card.State == "prClosed" })
+		f.hostSays(dev, map[string]any{"state": "OPEN"})
+		f.waitPR(card, func(c prCard) bool { return c.Card.State == "pullRequest" })
+
+		commit := f.merge(card, "squash")
+		f.hostSays(dev, map[string]any{"state": "MERGED", "mergeCommit": map[string]string{"oid": commit}})
+		f.waitDone(card, commit, "commit")
+		testutil.Eventually(t, func() bool { return f.sessionsPerStep(card)["retro"] == 1 }, flowWait)
+		require.NoError(t, f.user("factory.pr-check", map[string]any{}, nil))
+		testutil.Never(t, func() bool { return f.events("factory.card.done") > 1 || f.sessionsPerStep(card)["retro"] > 1 }, time.Second)
+		testutil.Eventually(t, func() bool { _, err := os.Stat(dev.Worktree); return err != nil }, flowWait)
+	})
+	t.Run("gitlab", func(t *testing.T) {
+		f := newPRFlow(t, "gitlab.com")
+		card, _, sam := f.toGate("security")
+		require.NoError(t, f.user("factory.gate-answer", map[string]any{"card": card, "verdict": "approve"}, nil))
+		f.waitPR(card, func(c prCard) bool { return c.Card.Landing != nil && c.Card.Landing.Asked })
+		f.test(sam)
+		f.hostSays(sam, map[string]any{"state": "opened"})
+		require.NoError(t, f.as(sam.ID, "factory.pr-open", map[string]any{"card": card, "title": "Add a page"}, nil))
+		f.waitPR(card, func(c prCard) bool { return c.Card.State == "pullRequest" && c.Card.PR.Number == 7 })
+		f.waitPage("card:"+card, "MR !7")
+		commit := f.merge(card, "merge")
+		f.hostSays(sam, map[string]any{"state": "merged", "merge_commit_sha": commit})
+		f.waitDone(card, commit, "mainline")
+	})
+}
+
+func newPRFlow(t *testing.T, host string) *prFlow {
+	t.Helper()
+	bin, dir := t.TempDir(), t.TempDir()
+	for _, tool := range []string{"gh", "glab"} {
+		require.NoError(t, os.WriteFile(filepath.Join(bin, tool), []byte(fakeForge), 0o755))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "ssh"), []byte(fakeSSH), 0o755))
+	f := &prFlow{host: host, forge: dir, flow: newFlowOn(t, `{"resume":true,"prompt":[]}`, "FAKE_FORGE="+dir, "PATH="+bin+":"+os.Getenv("PATH"), "CLUBMATE_FACTORY_PR_CHECK=200ms")}
+	f.bare, f.team = filepath.Join(t.TempDir(), "origin.git"), filepath.Join(t.TempDir(), "team")
+	runGitIn(t, f.repo, "init", "-q", "--bare", f.bare)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "bare"), []byte(f.bare), 0o600))
+	runGitIn(t, f.repo, "remote", "add", "origin", "git@"+host+":acme/shop.git")
+	runGitIn(t, f.repo, "push", "-q", f.bare, "main:main", "main:develop")
+	runGitIn(t, f.repo, "clone", "-q", "-b", "develop", f.bare, f.team)
+	require.NoError(t, os.MkdirAll(filepath.Join(f.team, ".clubmate"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(f.team, ".clubmate", "land-test.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
+	f.teamCommit("tests of the team")
+	require.NoError(t, f.user("factory.board-new", map[string]any{"template": "development", "title": "Dev", "repo": f.repo, "base": "develop"}, &f.board))
+	for name, role := range map[string]string{"Devi": "Developer", "Sam": "Security"} {
+		require.NoError(t, f.user("factory.agent-write", map[string]any{"name": name, "roles": []string{role}}, nil))
+	}
+	require.NoError(t, f.user("factory.merge-set", map[string]any{"board": f.board.ID, "to": "", "ends": "pr"}, nil))
+	require.NoError(t, f.user("factory.board-on", map[string]any{"board": f.board.ID}, nil))
+	return f
+}
+
+func (f *prFlow) toGate(last string) (string, flowRow, flowRow) {
+	f.t.Helper()
+	var made cardView
+	require.NoError(f.t, f.user("factory.card-add", map[string]any{"board": f.board.ID, "title": "Add a page"}, &made))
+	require.NoError(f.t, f.user("factory.move", map[string]any{"card": made.ID, "step": "dev"}, nil))
+	dev := f.nextSession(made.ID, "dev")
+	require.Equal(f.t, gitText(f.t, f.team, "rev-parse", "HEAD"), gitText(f.t, dev.Worktree, "rev-parse", "HEAD"))
+	f.commit(dev.Worktree, "page.go", "package page\n")
+	f.stepDone(dev.ID, made.ID, "qa", "Done.")
+	require.NoError(f.t, f.user("factory.move", map[string]any{"card": made.ID, "step": last}, nil))
+	sam := f.nextSession(made.ID, last)
+	f.stepDone(sam.ID, made.ID, "merge", "Fine.")
+	f.waitPR(made.ID, func(c prCard) bool { return c.Card.State == "waitsForApproval" })
+	return made.ID, dev, sam
+}
+
+func (f *prFlow) test(row flowRow) {
+	f.t.Helper()
+	require.NoError(f.t, f.as(row.ID, "git.test", map[string]any{"path": row.Worktree, "into": "origin/develop"}, nil))
+}
+
+func (f *prFlow) hostSays(row flowRow, set map[string]any) {
+	f.t.Helper()
+	head := gitText(f.t, row.Worktree, "rev-parse", "HEAD")
+	base := gitText(f.t, f.team, "rev-parse", "HEAD")
+	pr := map[string]any{"number": 7, "url": "https://github.com/acme/shop/pull/7", "title": "Add a page", "headRefOid": head, "baseRefName": "develop", "baseRefOid": base, "mergeable": "MERGEABLE"}
+	if f.host == "gitlab.com" {
+		pr = map[string]any{"iid": 7, "web_url": "https://gitlab.com/acme/shop/-/merge_requests/7", "title": "Add a page", "sha": head, "target_branch": "develop", "diff_refs": map[string]string{"start_sha": base}}
+	}
+	for k, v := range set {
+		pr[k] = v
+	}
+	raw, err := json.Marshal(pr)
+	require.NoError(f.t, err)
+	next := filepath.Join(f.forge, "next")
+	require.NoError(f.t, os.WriteFile(next, raw, 0o600))
+	require.NoError(f.t, os.Rename(next, filepath.Join(f.forge, "pr")))
+}
+
+func (f *prFlow) merge(card, how string) string {
+	f.t.Helper()
+	runGitIn(f.t, f.team, "fetch", "-q", "origin")
+	f.teamCommit("other work")
+	branch := "origin/" + f.branch(card)
+	runGitIn(f.t, f.team, "push", "-q", "origin", branch+":refs/pull/7/head", branch+":refs/merge-requests/7/head")
+	if how == "squash" {
+		runGitIn(f.t, f.team, "merge", "-q", "--squash", branch)
+		runGitIn(f.t, f.team, "commit", "-qm", "Add a page (#7)")
+	} else {
+		runGitIn(f.t, f.team, "merge", "-q", "--no-ff", "-m", "Merge the page", branch)
+	}
+	runGitIn(f.t, f.team, "push", "-q", "origin", "develop")
+	return gitText(f.t, f.team, "rev-parse", "HEAD")
+}
+
+func (f *prFlow) teamCommit(text string) {
+	f.t.Helper()
+	require.NoError(f.t, os.WriteFile(filepath.Join(f.team, "team.txt"), []byte(text), 0o600))
+	runGitIn(f.t, f.team, "add", ".")
+	runGitIn(f.t, f.team, "commit", "-qm", text)
+	runGitIn(f.t, f.team, "push", "-q", "origin", "develop")
+}
+
+func (f *prFlow) branch(card string) string {
+	f.t.Helper()
+	for line := range strings.Lines(gitText(f.t, f.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/factory")) {
+		return strings.TrimSpace(line)
+	}
+	require.FailNow(f.t, "card "+card+" has no branch")
+	return ""
+}
+
+func (f *prFlow) pushed(card string) string {
+	return gitText(f.t, f.repo, "--git-dir", f.bare, "for-each-ref", "--format=%(objectname)", "refs/heads/"+f.branch(card))
+}
+
+func (f *prFlow) said() string {
+	raw, _ := os.ReadFile(filepath.Join(f.forge, "log"))
+	return string(raw)
+}
+
+func (f *prFlow) waitPR(card string, cond func(prCard) bool) prCard {
+	f.t.Helper()
+	var got prCard
+	testutil.Eventually(f.t, func() bool {
+		got = prCard{}
+		require.NoError(f.t, f.user("factory.card", map[string]any{"card": card}, &got))
+		return cond(got)
+	}, flowWait)
+	return got
+}
+
+func (f *prFlow) waitDone(card, commit, undo string) {
+	f.t.Helper()
+	c := f.waitPR(card, func(c prCard) bool { return c.Card.State == "done" && c.Card.PR.Undo != nil })
+	assert.Equal(f.t, commit, c.Card.Landing.Commit)
+	assert.Equal(f.t, undo, c.Card.PR.Undo.Kind)
+	events := testutil.WaitEvents(f.t, f.h.Bus, "factory.card.done", func(events []bus.Event) bool { return len(events) > 0 })
+	require.Len(f.t, events, 1)
+	assert.Contains(f.t, string(events[0].Payload), commit)
+}
+
+func gitText(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
+	require.NoError(t, err)
+	return strings.TrimSpace(string(out))
+}
+
 func newFlow(t *testing.T) *flow {
 	t.Helper()
 	return newFlowOn(t, `{"resume":true,"prompt":[]}`)

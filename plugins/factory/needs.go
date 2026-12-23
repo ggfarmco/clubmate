@@ -107,6 +107,10 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 		if r, ok := a.waitingGate(ws, c); ok {
 			since, kind, waits, wait = r.Created, agentsapi.DecideGate, r.ID, a.waitWords(ws, b, c, r).onPage()
 		}
+	case c.State == statePRClosed && c.PR != nil:
+		what, since = prName(*c.PR)+" was closed without a merge: send the card back or close it", c.PR.EndedAt
+	case c.State == statePRClosed:
+		what = "the pull request was closed without a merge: send the card back or close it"
 	case c.State == stateCapReached:
 		kind, waits = agentsapi.DecideCap, c.CapID
 		what = "the round cap of " + stepTitle + " is reached: pick the next step"

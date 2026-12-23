@@ -95,7 +95,7 @@ func (a *app) startDecider(ctx context.Context, ws string, r Request) error {
 		ForUser: r.To != r.Decider,
 	}
 	if r.Kind == requestGate {
-		in.Stat, in.Patch = a.readDiff(ctx, c.ID)
+		in.Stat, in.Patch = a.readDiff(ctx, b, c)
 	}
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return err
@@ -449,10 +449,10 @@ func (a *app) limitedTargets(ws string) func(Address) bool {
 	return func(to Address) bool { return held[to] }
 }
 
-func (a *app) readDiff(ctx context.Context, card string) (DiffStat, string) {
+func (a *app) readDiff(ctx context.Context, b Board, c Card) (DiffStat, string) {
 	ctx, cancel := context.WithTimeout(ctx, deciderDiffWait)
 	defer cancel()
-	d, err := a.exec.Diff(ctx, card)
+	d, err := a.exec.Diff(ctx, c.ID, diffBase(b, c))
 	if err != nil || d.Patch == "" && d.Files == 0 {
 		return DiffStat{}, noDiffYet
 	}

@@ -33,6 +33,7 @@ type Board struct {
 	Mac       string   `json:"mac,omitempty"`
 	MinReader int      `json:"minReader,omitempty"`
 	OnlyOwner []string `json:"onlyOwner,omitempty"`
+	Ends      string   `json:"ends,omitempty"`
 }
 
 type Column struct {
@@ -109,6 +110,8 @@ type Card struct {
 	Hold         *Hold          `json:"hold,omitempty"`
 	Attachments  []Attachment   `json:"attachments,omitempty"`
 	Log          []Spell        `json:"log,omitempty"`
+	PR           *PullRequest   `json:"pr,omitempty"`
+	RevertPR     *PullRequest   `json:"revertPR,omitempty"`
 }
 
 type Marks struct {
@@ -138,6 +141,27 @@ type Landed struct {
 	At       time.Time `json:"at,omitzero"`
 	Reverted bool      `json:"reverted,omitempty"`
 	ByOwner  bool      `json:"byOwner,omitempty"`
+	Ends     string    `json:"ends,omitempty"`
+}
+
+type PullRequest struct {
+	Kind        string    `json:"kind"`
+	Host        string    `json:"host"`
+	Number      int       `json:"number"`
+	URL         string    `json:"url,omitempty"`
+	State       string    `json:"state"`
+	Title       string    `json:"title,omitempty"`
+	Base        string    `json:"base,omitempty"`
+	Draft       bool      `json:"draft,omitempty"`
+	Ready       bool      `json:"ready,omitempty"`
+	Conflict    bool      `json:"conflict,omitempty"`
+	Checks      string    `json:"checks,omitempty"`
+	Failed      int       `json:"failed,omitempty"`
+	Review      string    `json:"review,omitempty"`
+	OpenedAt    time.Time `json:"openedAt,omitzero"`
+	EndedAt     time.Time `json:"endedAt,omitzero"`
+	ReadAt      time.Time `json:"readAt,omitzero"`
+	UnreadSince time.Time `json:"unreadSince,omitzero"`
 }
 
 type Hold struct {

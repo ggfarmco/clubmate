@@ -30,6 +30,8 @@ const (
 	verdictRevise   = "revise"
 	verdictSendBack = "sendBack"
 	verdictAsk      = "ask"
+
+	approveShownMark = "."
 )
 
 var (
@@ -193,7 +195,7 @@ func (a *app) flowClaimed(ctx context.Context, ev flowEvent, answer func(context
 	ctx, cancel := context.WithTimeout(ctx, flowAnswerLimit)
 	defer cancel()
 	out, reply, err := answer(ctx)
-	if errors.Is(err, errLandMoved) {
+	if errors.Is(err, errLandMoved) || err != nil && ev.step.Kind == flowGate {
 		a.staleRead(asking.ReadKey{Workspace: ev.id.Workspace, Step: ev.step.Key})
 	}
 	result := out.result(err)
@@ -466,8 +468,12 @@ func (a *app) answerCardGate(ctx context.Context, ev flowEvent) (flowOutcome, an
 	number := cardNumber(e)
 	args := map[string]string{"card": e.ID, "request": ev.step.Request, "verdict": verdictApprove}
 	out := flowOutcome{Done: "You approved " + number}
+	option, shown, _ := strings.Cut(ev.option(), approveShownMark)
 	switch {
-	case ev.Action == actFlowOption && ev.option() == verdictApprove:
+	case ev.Action == actFlowOption && option == verdictApprove:
+		if shown != "" {
+			args["shown"] = shown
+		}
 	case ev.Action == actFlowAnswer:
 		text, err := ev.text()
 		if err != nil {

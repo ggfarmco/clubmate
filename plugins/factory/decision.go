@@ -65,12 +65,30 @@ func (a *app) gateDecision(ctx context.Context, ws string, b Board, c Card, r Re
 		d.Next = cmp.Or(n.Title, next)
 	}
 	if s.Gate != nil && s.Gate.Final && !r.GivenBack {
-		d.Into = cmp.Or(b.Base, reviewBaseDefault)
+		d.Into, d.End = baseOf(b), a.decisionEnd(ws, b, c)
 	}
 	for _, back := range backSteps(b, r.Step) {
 		d.BackSteps = append(d.BackSteps, agentsapi.DecisionStep(back))
 	}
 	return d
+}
+
+func (a *app) decisionEnd(ws string, b Board, c Card) *agentsapi.DecisionEnd {
+	end := a.endOf(ws, b, c)
+	out := &agentsapi.DecisionEnd{Shown: end.mark()}
+	if end.Ends != endsPR {
+		return out
+	}
+	a.lookAtRepo(ws, b, &c)
+	_, seen := a.prs.repo(boardRef(ws, b.ID))
+	_, held := a.prs.heldBy(c.ID)
+	out.Reading = !seen || !held
+	out.Approve, out.Lines = a.endLines(ws, b, c)
+	out.Heading = a.boardWords(ws, b).in("Open a pull request into " + end.Base + "?")
+	if prIsOpen(c.PR) {
+		out.Heading = "Update " + prName(*c.PR) + "?"
+	}
+	return out
 }
 
 func (a *app) capDecision(ctx context.Context, ws string, b Board, c Card) agentsapi.Decision {
@@ -106,7 +124,7 @@ func (a *app) stepContent(ctx context.Context, ws string, b Board, c Card, step 
 	if !d.Review {
 		return d
 	}
-	stat, err := a.exec.Diff(ctx, c.ID)
+	stat, err := a.exec.Diff(ctx, c.ID, diffBase(b, c))
 	if err != nil {
 		d.DiffPending = errors.Is(err, ErrNotReady)
 		return d

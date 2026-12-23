@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -21,6 +22,7 @@ var (
 	errMergeDecider  = errors.New("invalid_params: the user does not decide at the final gate of this board, so nobody can decide instead")
 	errMergeTo       = errors.New("invalid_params: to is model:…, agent:… or empty for nobody")
 	errMergeAfter    = errors.New("invalid_params: after is from 60 seconds to 30 days")
+	errEndsWord      = errors.New("invalid_params: ends is land or pr")
 	errMergeStale    = errors.New("the merge settings changed: read them again")
 )
 
@@ -28,14 +30,17 @@ type mergeSettings struct {
 	After int64      `json:"after"`
 	To    Address    `json:"to"`
 	Risk  []RiskRule `json:"risk"`
+	Ends  string     `json:"-"`
 }
 
 type mergeSetArgs struct {
 	Board string `json:"board"`
 	mergeSettings
+	Ends        *string    `json:"ends,omitempty"`
 	ExpectAfter int64      `json:"expectAfter,omitempty"`
 	ExpectTo    *Address   `json:"expectTo,omitempty"`
 	ExpectRisk  []RiskRule `json:"expectRisk,omitempty"`
+	ExpectEnds  *string    `json:"expectEnds,omitempty"`
 }
 
 func mergeSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args mergeSetArgs) (any, error) {
@@ -44,6 +49,14 @@ func mergeSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	}
 	next := args.clean()
 	if err := next.check(); err != nil {
+		return nil, err
+	}
+	ends, err := readEnds(args.Ends)
+	if err != nil {
+		return nil, err
+	}
+	expectEnds, err := readEnds(args.ExpectEnds)
+	if err != nil {
 		return nil, err
 	}
 	ws := cmd.WorkspaceID
@@ -56,15 +69,22 @@ func mergeSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 			return nil, err
 		}
 	}
-	b, err := a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(cmd), func(b *Board) error {
+	b, err = a.store.mutateBoard(ctx, ws, args.Board, a.editorOf(cmd), func(b *Board) error {
 		s, ok := finalStep(*b)
 		switch {
 		case !ok:
 			return errNoFinalGate
 		case next.To != "" && !isUserAddress(s.Gate.Decider):
 			return errMergeDecider
-		case args.ExpectTo != nil && !args.expected().equal(mergeOf(*b)):
+		case args.ExpectTo != nil && !args.expected(b.Ends).equal(mergeOf(*b)):
 			return errMergeStale
+		case args.ExpectEnds != nil && expectEnds != b.Ends:
+			return errMergeStale
+		}
+		next := next
+		next.Ends = b.Ends
+		if args.Ends != nil {
+			next.Ends, b.EndsProposed = ends, nil
 		}
 		next.set(b)
 		if b.Pending != nil {
@@ -79,16 +99,31 @@ func mergeSetCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	return b, nil
 }
 
-func (args mergeSetArgs) expected() mergeSettings {
-	return mergeSettings{After: args.ExpectAfter, To: *args.ExpectTo, Risk: args.ExpectRisk}.clean()
+func readEnds(s *string) (string, error) {
+	switch {
+	case s == nil || *s == endsLand || *s == "":
+		return "", nil
+	case *s == endsPR:
+		return endsPR, nil
+	}
+	return "", errEndsWord
+}
+
+func endsWord(ends string) string {
+	return cmp.Or(ends, endsLand)
+}
+
+func (args mergeSetArgs) expected(ends string) mergeSettings {
+	return mergeSettings{After: args.ExpectAfter, To: *args.ExpectTo, Risk: args.ExpectRisk, Ends: ends}.clean()
 }
 
 func (args *mergeSetArgs) expect(m mergeSettings) {
-	args.ExpectAfter, args.ExpectTo, args.ExpectRisk = m.After, &m.To, m.Risk
+	ends := endsWord(m.Ends)
+	args.ExpectAfter, args.ExpectTo, args.ExpectRisk, args.ExpectEnds = m.After, &m.To, m.Risk, &ends
 }
 
 func mergeOf(b Board) mergeSettings {
-	m := mergeSettings{Risk: slices.Clone(b.Risk)}
+	m := mergeSettings{Risk: slices.Clone(b.Risk), Ends: b.Ends}
 	if s, ok := finalStep(b); ok && s.Gate.Fallback != nil {
 		m.After, m.To = int64(s.Gate.Fallback.After/time.Second), s.Gate.Fallback.To
 	}
@@ -104,7 +139,7 @@ func (m mergeSettings) clean() mergeSettings {
 }
 
 func (m mergeSettings) equal(o mergeSettings) bool {
-	return m.After == o.After && m.To == o.To && slices.Equal(m.Risk, o.Risk)
+	return m.After == o.After && m.To == o.To && m.Ends == o.Ends && slices.Equal(m.Risk, o.Risk)
 }
 
 func (m mergeSettings) check() error {
@@ -121,7 +156,7 @@ func (m mergeSettings) check() error {
 }
 
 func (m mergeSettings) set(b *Board) {
-	b.Risk = slices.Clone(m.Risk)
+	b.Risk, b.Ends = slices.Clone(m.Risk), m.Ends
 	s, ok := finalStep(*b)
 	if !ok || !isUserAddress(s.Gate.Decider) {
 		return

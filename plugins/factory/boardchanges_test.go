@@ -15,6 +15,7 @@ var notASetting = map[string]bool{
 	"Board.ID": true, "Board.Title": true, "Board.Template": true, "Board.Repo": true, "Board.Base": true,
 	"Board.Live": true, "Board.Version": true, "Board.Pending": true,
 	"Board.Edit": true, "Board.Edited": true, "Board.PendingBy": true, "Board.OnAsk": true,
+	"Board.Ends": true, "Board.EndsProposed": true,
 }
 
 func TestEveryBoardFieldIsInTheChangeList(t *testing.T) {

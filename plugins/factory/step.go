@@ -98,6 +98,9 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 	}
 	if step.Code {
 		s.Kind, s.Size, s.Branch = cmp.Or(step.Kind, kindCode), sizeCode, c.Branch
+		if endsOf(b, c) == endsPR {
+			s.Remote = prBase(b, c)
+		}
 	}
 	_, err := a.exec.StartStep(ctx, s)
 	return err
@@ -199,6 +202,9 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 	}
 	if c.Branch != "" && step.Code {
 		line("Branch: %s", c.Branch)
+		if prIsOpen(c.PR) {
+			line("%s of this branch is open: %s. Run git fetch origin, then merge origin/%s first, since reviewers can push to it; then merge %s. Do not push and do not rebase: your commits go to the %s after the user approves again.", prName(*c.PR), c.PR.URL, c.Branch, originRef(c.PR.Base), c.PR.words().Long)
+		}
 	}
 	line("")
 	line("## Next steps you may pick")

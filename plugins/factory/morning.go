@@ -351,6 +351,13 @@ func brokenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args b
 	}
 	switch args.Act {
 	case actMoreRounds:
+		if stuckOnPR(c) {
+			if err := a.retryPR(ctx, ws, c.ID); err != nil {
+				return nil, err
+			}
+			c, _ = a.store.card(ws, c.ID)
+			return a.withColumn(ws, c), nil
+		}
 		return a.moreRounds(ctx, ws, c.ID, cmp.Or(args.Rounds, 1), check)
 	case actByHand:
 		return a.byHand(ctx, ws, c, args.Request == "", check)
@@ -405,7 +412,7 @@ func (a *app) moreRounds(ctx context.Context, ws, card string, rounds int, check
 			}
 		}
 		if c.Landing != nil {
-			c.Landing.Refused, c.Landing.Asked, c.Landing.Waits = 0, false, ""
+			c.Landing.Refused, c.Landing.Asked, c.Landing.Waits, c.Landing.Fail = 0, false, "", nil
 		}
 		c.State, c.Why, c.Ask = stateQueued, "", ""
 		return nil

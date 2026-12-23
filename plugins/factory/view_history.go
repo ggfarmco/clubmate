@@ -557,6 +557,10 @@ func progressWords(c Card, step string) string {
 		return "Won’t do"
 	case c.State == stateAsksYou || c.State == stateWaitsForApproval:
 		return "Waiting for you" + keySeparator + step
+	case c.State == statePRClosed:
+		return "Waiting for you" + keySeparator + "pull request closed"
+	case c.State == statePullRequest:
+		return labelTime + keySeparator + step
 	case c.State == stateBlocked || c.State == stateCapReached:
 		return wordStuck + keySeparator + step
 	case c.State == stateWaitsForLimit:

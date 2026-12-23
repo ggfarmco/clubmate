@@ -44,6 +44,7 @@ const (
 	routeHint       = "Click a step to fill its role"
 	assumedHint     = "A dashed step is my assumption, not from your words"
 	routeTooBigText = "This route is too big to draw: each step with who takes it and where it goes."
+	textWaitsOn     = "**This change waits until you switch it on**"
 	checkLabel      = "Check the change"
 	notSwitchedOn   = "Not switched on"
 	lookAgainText   = "Nothing was switched on. This page shows the board as it is now: look at it and switch it on again."
@@ -193,6 +194,9 @@ func (a *app) howtoView(ws, id, ref string, mac bool) sdui.Node {
 	}
 	if b.Pending != nil {
 		above = append(above, a.liveChangeNode(ws, b, change...))
+	}
+	if n, ok := a.suggestNode(ws, id, b); ok && !open {
+		above = append(above, n)
 	}
 	route, assumed := a.routeGraph(ws, id, b, rules, mac)
 	hint := routeHint
@@ -446,7 +450,7 @@ func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 		r.item.Disabled, r.item.Strong = true, true
 		items = append(items, r.item)
 	}
-	nodes := []sdui.Node{sdui.Markdown(a.voice("**This change waits until you switch it on**", "**This change waits until %s switches it on**"))}
+	nodes := []sdui.Node{sdui.Markdown(a.voice(textWaitsOn, "**This change waits until %s switches it on**"))}
 	nodes = append(nodes, merge...)
 	if onlyMerge {
 		return sdui.Card("warning", "", append(nodes, last...)...)

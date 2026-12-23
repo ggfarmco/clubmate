@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	internalsdui "clubmate/internal/sdui"
 	"clubmate/pkg/contract"
@@ -103,6 +104,11 @@ func (e *screenEnv) allPages() []sdui.Node {
 	c, _ := e.a.waitAtGate(e.t, b)
 	gate := gatePage(b.ID, c.Step, c.ID)
 	e.a.setForm(testWS, gate, pageForm{Kind: formAsk})
+	_, err := e.a.store.mutateBoard(e.t.Context(), testWS, b.ID, Editor{By: userLocal}, func(b *Board) error { b.Ends = endsPR; return nil })
+	require.NoError(e.t, err)
+	last := e.a.testCard(e.t, b, "security", stateWorking)
+	last, _, err = e.a.advance(e.t.Context(), testWS, last.ID, "merge", devAgent, "")
+	require.NoError(e.t, err)
 	card := cardPage(c.ID)
 	e.a.setForm(testWS, card, pageForm{Kind: formMove})
 	ag := e.agent(agentWriteArgs{Name: "Dev", Roles: []string{"Developer", "QA"}})
@@ -115,7 +121,7 @@ func (e *screenEnv) allPages() []sdui.Node {
 	journal := journalPage(b.ID, journalFilter{})
 	e.a.prepare(e.t.Context(), testWS, journal)
 	var out []sdui.Node
-	for _, id := range []string{pageNeeds, boardPage(b.ID), card, gate, profile, team, newAgentPage(b.ID, "qa"), rolePage(b.ID, "qa"), howto, mergeFormPage(b.ID), rulePage(b.ID), journal, pageIdea, pageMine, pageMorning} {
+	for _, id := range []string{pageNeeds, boardPage(b.ID), card, gate, gatePage(b.ID, last.Step, last.ID), profile, team, newAgentPage(b.ID, "qa"), rolePage(b.ID, "qa"), howto, mergeFormPage(b.ID), rulePage(b.ID), journal, pageIdea, pageMine, pageMorning} {
 		out = append(out, e.a.pageTree(e.t.Context(), testWS, id))
 	}
 	out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, team, true))

@@ -23,6 +23,8 @@ const (
 
 	markOnlyYou = "waits only for you: "
 	markUnread  = "waits for you: the changed files could not be read"
+
+	markOnlyYouOpen = "waits for you: only your approval opens a pull request"
 )
 
 type riskJob struct {
@@ -39,7 +41,7 @@ func (a *app) scanRisk(ctx context.Context, ws string) map[string]string {
 			continue
 		}
 		for _, c := range a.store.cards(ws, b.ID) {
-			if !closed(c.State) && onFinal(b, c) && a.hasOpenRequest(ws, c.ID) {
+			if !closed(c.State) && onFinal(b, c) && endsOf(b, c) != endsPR && a.hasOpenRequest(ws, c.ID) {
 				jobs = append(jobs, riskJob{board: b, card: c})
 			}
 		}
@@ -76,6 +78,9 @@ func holdNow(b Board, c Card, tips map[string]string) hold {
 }
 
 func (a *app) holdLanding(ctx, reads context.Context, ws string, b Board, c Card) (bool, error) {
+	if c.Landing != nil && !c.Landing.ByUser && (c.Landing.Ends == endsPR || endsOf(b, c) == endsPR) {
+		return true, a.keepForUser(ctx, ws, c.ID)
+	}
 	if len(b.Risk) == 0 || c.Landing == nil || c.Landing.ByUser {
 		return false, nil
 	}
@@ -120,16 +125,46 @@ func (a *app) holdLanding(ctx, reads context.Context, ws string, b Board, c Card
 		return true, err
 	}
 	if returned != nil {
-		return true, a.tellReturned(ctx, ws, c, *returned, marks)
+		return true, a.tellReturned(ctx, ws, c, *returned, returnedText(marks))
 	}
 	return held, nil
 }
 
-func (a *app) tellReturned(ctx context.Context, ws string, c Card, r Request, marks []RiskMark) error {
-	text := markUnread
+func returnedText(marks []RiskMark) string {
 	if len(marks) > 0 {
-		text = markOnlyYou + markWords(marks)
+		return markOnlyYou + markWords(marks)
 	}
+	return markUnread
+}
+
+func (a *app) keepForUser(ctx context.Context, ws, card string) error {
+	var returned Request
+	c, _, err := a.store.mutateGate(ctx, ws, card, func(c *Card, put func(Request) Request) error {
+		b, _ := a.store.board(ws, c.Board)
+		if l := c.Landing; l == nil || l.Ends != endsPR && endsOf(b, *c) != endsPR || l.ByUser || l.Asked || c.State != stateQueued {
+			return errNoChange
+		}
+		returned = a.returnToUser(ws, c, b, "", a.now(), put)
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, errNoChange) {
+			return nil
+		}
+		return err
+	}
+	return a.tellReturned(ctx, ws, c, returned, markOnlyYouOpen)
+}
+
+func (a *app) askUser(ws string, c *Card, old Request, now time.Time, put func(Request) Request) Request {
+	r := openGate(*c, Gate{Decider: userLocal}, old.From, now)
+	r.Past = old.decided()
+	c.Marks.DecidedForYou = a.decidedElsewhere(ws, c.ID, old.ID)
+	c.Landing, c.State, c.Ask, c.Why = nil, stateWaitsForApproval, "", ""
+	return put(r)
+}
+
+func (a *app) tellReturned(ctx context.Context, ws string, c Card, r Request, text string) error {
 	_, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: r.From, Step: r.Step, Text: text}})
 	a.emitGateWaits(ctx, ws, r)
 	return err
@@ -164,7 +199,7 @@ func (a *app) readRisk(ctx context.Context, ws string, b Board, c Card) (string,
 	var files []string
 	var err error
 	if c.Branch != "" {
-		next.Tip, files, err = a.exec.Changed(ctx, c.ID)
+		next.Tip, files, err = a.exec.Changed(ctx, c.ID, diffBase(b, c))
 	}
 	if err != nil {
 		if errors.Is(ctx.Err(), context.Canceled) {

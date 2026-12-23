@@ -46,6 +46,8 @@
         "groups",
         "kind",
         "more",
+        "note",
+        "noteTone",
         "rail",
         "title"
       ],
@@ -59,6 +61,7 @@
         "max": 0
       },
       "bind": {
+        "note": "string",
         "title": "string"
       }
     },

@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"hash/fnv"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/sourcegraph/jsonrpc2"
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
@@ -27,7 +30,11 @@ const (
 	coreCaller = "core"
 )
 
-var errFlowUser = errors.New("only the user answers here")
+var (
+	errFlowUser = errors.New("only the user answers here")
+
+	flowCallLead = regexp.MustCompile(`^plugin \S+ command\.run: `)
+)
 
 type flowLists struct {
 	infos []sessionInfo
@@ -146,7 +153,11 @@ func flowReason(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "no reply in 10 s, so it is not clear if your answer arrived."
 	}
-	text := strings.TrimSpace(err.Error())
+	text := err.Error()
+	if rpcErr, ok := errors.AsType[*jsonrpc2.Error](err); ok {
+		text = flowCallLead.ReplaceAllString(rpcErr.Message, "")
+	}
+	text = strings.TrimSpace(text)
 	if text == "" {
 		return "Clubmate did not say why."
 	}

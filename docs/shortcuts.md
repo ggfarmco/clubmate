@@ -175,7 +175,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | T | Check the change: run a trial card along the route (Workflow page, only for a draft or a pending change) | factory |
 | C | Ask the Board writer to change the board (Workflow page) | factory |
 | ↩ / click | On a step of the route graph (Workflow page): open the team page with the form of the step's role; on the final step, the merge settings | factory |
-| M | Merge settings: who decides at the final step without you, after how long, and which cards always wait for you (Workflow page, only when the board has a final step); the form opens with the keyboard on Who decides: ↩ opens its list, ⇥ goes to the next control; Esc closes the form, or Add a rule in it | factory |
+| M | Merge settings: whether a card lands or opens a pull request, who decides at the final step without you, after how long, and which cards always wait for you (Workflow page, only when the board has a final step); the form opens with the keyboard on the first choice: ↓ ↑ move, ↩ chooses, ⇥ goes to the next control; Esc closes the form, or Add a rule in it | factory |
 | J / K, ↓ / ↑ | Next / previous person, invitation, role, agent or Assign agent (team page); next / previous choice while the form of a role is open | factory |
 | ↩ | Open what the cursor is on (team page): a person, an invitation or a request to join opens its form, a role opens its form, an agent its profile, Assign agent puts the agent on the role; in the form of a role: check or uncheck the choice | factory |
 | J / K, ↓ / ↑ and ↩ | Next / previous board, and pick it (Move a board to a server, from “Move a board here…”) | factory |
@@ -215,6 +215,8 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⇧M | Mark all read on While you were away: the rows that were on the page go, what came later stays | agents |
 | ⇧A | I'm away, or I'm back, on While you were away while the Factory runs | agents |
 | ⌥1 / ⌥2 / ⌥3 | More rounds / take it by hand / to the Analyst for the blocked card picked on While you were away | agents |
+| V | Open the card's pull request on GitHub or GitLab in the browser (card page, only when the card has one) | factory |
+| B | Send the card back to the developer when its pull request has failed checks, a conflict or asked changes, was closed, or did not open (card page) | factory |
 | W | Won't do… for the blocked card picked on While you were away (confirmed) | agents |
 | G | Take back what was decided without you, for the card picked on While you were away: its gate asks you again | agents |
 | ↑ ↓ or J K / ← → / ↩ | On While you were away: the row above or below / fold or unfold / open | agents |

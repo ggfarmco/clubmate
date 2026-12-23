@@ -31,6 +31,7 @@ const (
 	askYourStep = "the %s step is yours: do it, then move the card"
 
 	waitsForSignIn = "waits for a sign-in to %s"
+	waitsForBase   = "waits for the network: a new card starts from the newest code on origin"
 )
 
 var errNoChange = errors.New("no change")
@@ -89,6 +90,7 @@ func (a *app) startWork() {
 	a.ui = newScreenUI()
 	a.notes = newNoteCache()
 	a.spends = newSpendReader()
+	a.prs = newPRs()
 	a.pl = &puller{
 		bg:       bg,
 		cancel:   cancel,
@@ -110,8 +112,9 @@ func (a *app) startWork() {
 func (a *app) startLoop() {
 	a.startScreens()
 	a.startLinks()
-	a.pl.wg.Add(2)
+	a.pl.wg.Add(3)
 	go a.loop()
+	go a.prLoop()
 	go a.spendLoop()
 }
 
@@ -467,6 +470,9 @@ func (a *app) afterStart(ws string, cl claim, err error) {
 	}
 	if err == nil {
 		a.store.updateClaim(ctx, ws, cl.Card, cl.Run, func(cl *claim) { cl.Started, cl.Fails = true, 0 })
+		if board, ok := a.boardOf(ws, cl.Card); ok {
+			a.prs.baseBack(boardRef(ws, board))
+		}
 		a.pl.mu.Lock()
 		delete(a.pl.failed, cl.Run)
 		a.pl.mu.Unlock()
@@ -474,6 +480,10 @@ func (a *app) afterStart(ws string, cl claim, err error) {
 	}
 	fmt.Fprintf(os.Stderr, "factory: start run %s of card %s: %v\n", cl.Run, cl.Card, err)
 	if a.pl.bg.Err() != nil {
+		return
+	}
+	if errors.Is(err, errBaseOffline) {
+		a.waitForBase(ctx, ws, cl)
 		return
 	}
 	a.pl.mu.Lock()
@@ -486,6 +496,21 @@ func (a *app) afterStart(ws string, cl claim, err error) {
 	})
 	if fails >= maxStartFails {
 		a.block(ctx, ws, cl.Card, cl.Run, whyNoStart+err.Error())
+	}
+}
+
+func (a *app) waitForBase(ctx context.Context, ws string, cl claim) {
+	_, err := a.store.mutateCard(ctx, ws, cl.Card, func(c *Card) error {
+		cur, ok := a.store.claim(ws, c.ID)
+		if !ok || cur.Run != cl.Run {
+			return errNoChange
+		}
+		a.prs.pauseBase(boardRef(ws, c.Board), a.now())
+		c.State, c.Waits = stateQueued, waitsForBase
+		return a.store.dropClaimLocked(ctx, ws, c.ID)
+	})
+	if ignoreNoChange(err) != nil {
+		fmt.Fprintf(os.Stderr, "factory: queue card %s: %v\n", cl.Card, err)
 	}
 }
 
@@ -621,6 +646,9 @@ func (a *app) pass(ctx context.Context, ws string) {
 	}
 	a.startPending(ctx, ws)
 	a.postRetros(ctx, ws)
+	a.stopTakenBack(ws)
+	a.askCutOff(ctx, ws)
+	a.askNewYes(ctx, ws)
 	a.deliverHeld(ctx, ws)
 	if err := a.landPass(ctx, ws); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: land %s: %v\n", ws, err)
@@ -636,6 +664,7 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 		a.forgetNeeds()
 		a.forgetNews("")
 		for _, ws := range a.store.workspaces() {
+			a.askAfterStart(ctx, ws)
 			a.sendNeeds(ctx, ws)
 			a.sendNews(ctx, ws)
 		}

@@ -26,6 +26,8 @@ const (
 	importedTitle    = "Imported board"
 	templateImported = "imported"
 	addrUserShort    = "user"
+
+	textImportEnds = "The file asks for pull requests. They are off: only the user switches them on, in Merge settings."
 )
 
 var (
@@ -60,6 +62,7 @@ type importArgs struct {
 type importReply struct {
 	Board         Board    `json:"board"`
 	UnknownAgents []string `json:"unknownAgents"`
+	Note          string   `json:"note,omitempty"`
 }
 
 type boardFile struct {
@@ -78,6 +81,7 @@ type fileBoard struct {
 	Automation     Automation  `json:"automation"`
 	OutsideWakeCap int         `json:"outsideWakeCap"`
 	Risk           []RiskRule  `json:"risk,omitempty"`
+	Ends           string      `json:"ends,omitempty"`
 }
 
 type fileStep struct {
@@ -174,6 +178,7 @@ func importCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args i
 	if err != nil {
 		return nil, err
 	}
+	write.by = a.poster(ctx, cmd, "", user)
 	var before, b Board
 	if args.Board != "" {
 		write.Board, write.Edit = args.Board, args.Edit
@@ -192,7 +197,11 @@ func importCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args i
 	if unknown == nil {
 		unknown = []string{}
 	}
-	return importReply{Board: b, UnknownAgents: unknown}.forAgent(a.boardAnswer(cmd, before, b)), nil
+	reply := importReply{Board: b, UnknownAgents: unknown}
+	if p := b.EndsProposed; p != nil && p.Ends == endsPR {
+		reply.Note = textImportEnds
+	}
+	return reply.forAgent(a.boardAnswer(cmd, before, b)), nil
 }
 
 func exportBoard(b Board, refs []Agent) boardFile {
@@ -207,6 +216,7 @@ func exportBoard(b Board, refs []Agent) boardFile {
 		Automation:     b.Automation,
 		OutsideWakeCap: b.OutsideWakeCap,
 		Risk:           slices.Clone(b.Risk),
+		Ends:           b.Ends,
 	}
 	for _, s := range b.Steps {
 		out.Steps = append(out.Steps, fileStep{ID: s.ID, Title: s.Title, Role: s.Role, Column: s.Column, Kind: s.Kind, Code: s.Code, SameAgentAs: s.SameAgentAs})
@@ -277,6 +287,13 @@ func (r *resolver) write(b fileBoard) (boardWriteArgs, []Step, error) {
 	columns, moves, sources := slices.Clone(b.Columns), slices.Clone(b.Moves), slices.Clone(b.Sources)
 	on, perDay, wakeCap := b.Automation.On, b.Automation.PerDay, b.OutsideWakeCap
 	risk := slices.Clone(b.Risk)
+	var ends *string
+	if b.Ends != "" {
+		if _, err := readEnds(&b.Ends); err != nil {
+			return boardWriteArgs{}, nil, err
+		}
+		ends = &b.Ends
+	}
 	return boardWriteArgs{
 		Steps:          &[]stepArg{},
 		Moves:          &moves,
@@ -287,6 +304,7 @@ func (r *resolver) write(b fileBoard) (boardWriteArgs, []Step, error) {
 		PerDay:         &perDay,
 		OutsideWakeCap: &wakeCap,
 		Risk:           &risk,
+		Ends:           ends,
 		literalRoles:   true,
 	}, steps, nil
 }
@@ -383,6 +401,11 @@ func (a *app) importDraft(ctx context.Context, cmd pluginsdk.CommandRun, args bo
 	args.apply(&b, steps)
 	if err := checkBoard(b); err != nil {
 		return Board{}, nil, err
+	}
+	if args.Ends != nil {
+		if err := args.proposeEnds(&b, a.now()); err != nil {
+			return Board{}, nil, err
+		}
 	}
 	return a.createBoard(ctx, cmd, b, unknown)
 }

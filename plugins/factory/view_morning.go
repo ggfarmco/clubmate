@@ -155,8 +155,12 @@ func (a *app) morningItem(ws string, r morningRow) sdui.Item {
 func (a *app) rowActions(ws string, r morningRow) []rowAction {
 	switch r.group {
 	case groupBroken:
+		again := "More rounds"
+		if c, ok := a.store.card(ws, r.line.Card); ok && stuckOnPR(c) {
+			again = tryAgainLabel(1)
+		}
 		return []rowAction{
-			{actionMoreRounds, "More rounds", "arrow.clockwise", ""},
+			{actionMoreRounds, again, "arrow.clockwise", ""},
 			{actionByHand, "Take it by hand", "hand.raised", ""},
 			{actionToAnalyst, "To the Analyst", "arrow.uturn.backward", ""},
 			{actionWontDo, "Won't do", "xmark", "Archives the card"},

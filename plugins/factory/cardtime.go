@@ -13,6 +13,7 @@ const (
 	partQueued  = "queued"
 	partLimit   = "limit"
 	partBlocked = "blocked"
+	partPull    = "pullRequest"
 )
 
 type cardTime struct {
@@ -157,8 +158,10 @@ func partOf(state string) string {
 		return partQueued
 	case stateWorking:
 		return partWork
-	case stateAsksYou, stateWaitsForApproval, stateCapReached:
+	case stateAsksYou, stateWaitsForApproval, stateCapReached, statePRClosed:
 		return partWaited
+	case statePullRequest:
+		return partPull
 	case stateWaitsForLimit:
 		return partLimit
 	case stateBlocked:

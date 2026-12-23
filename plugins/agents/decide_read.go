@@ -29,7 +29,7 @@ func (a *app) readDecision(workspace string, st flowStep) (agentsapi.Decision, b
 		if err == nil && d.Decided {
 			a.cardNeedAnswered(ctx, workspace, st.Home, cardKey{Card: card, Request: request})
 		}
-		return d, d.DiffPending, err
+		return d, d.DiffPending || d.End != nil && d.End.Reading, err
 	})
 	d, ok := value.(agentsapi.Decision)
 	return d, ok, err

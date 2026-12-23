@@ -162,6 +162,7 @@ type Decision struct {
 	Step        string         `json:"step,omitempty"`
 	Next        string         `json:"next,omitempty"`
 	Into        string         `json:"into,omitempty"`
+	End         *DecisionEnd   `json:"end,omitempty"`
 	Rounds      int            `json:"rounds,omitempty"`
 	Timed       bool           `json:"timed,omitempty"`
 	Why         string         `json:"why,omitempty"`
@@ -174,6 +175,19 @@ type Decision struct {
 	Summary     string         `json:"summary,omitempty"`
 	BackSteps   []DecisionStep `json:"backSteps,omitempty"`
 	Choices     []string       `json:"choices,omitempty"`
+}
+
+type DecisionEnd struct {
+	Shown   string         `json:"shown"`
+	Heading string         `json:"heading,omitempty"`
+	Approve string         `json:"approve,omitempty"`
+	Lines   []DecisionLine `json:"lines,omitempty"`
+	Reading bool           `json:"reading,omitempty"`
+}
+
+type DecisionLine struct {
+	Text string `json:"text"`
+	Tone string `json:"tone,omitempty"`
 }
 
 type DecisionDoc struct {

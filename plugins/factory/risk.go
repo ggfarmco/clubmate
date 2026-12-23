@@ -20,6 +20,7 @@ const (
 	holdLabel   = "label"
 	holdReading = "reading"
 	holdUnread  = "unread"
+	holdPR      = "pr"
 )
 
 type RiskRule struct {
@@ -49,6 +50,9 @@ type hold struct {
 func holdOf(b Board, c Card) hold {
 	if c.held != nil {
 		return *c.held
+	}
+	if endsOf(b, c) == endsPR {
+		return hold{Kind: holdPR}
 	}
 	if len(b.Risk) == 0 {
 		return hold{}

@@ -242,7 +242,11 @@ func (a *app) applyMerge(ws string, r *Request, now time.Time, tips map[string]s
 		return false, false
 	}
 	if r.Step == s.ID {
-		dirty = refit(r, *s.Gate, now)
+		gate := *s.Gate
+		if endsOf(b, c) == endsPR {
+			gate.Fallback = nil
+		}
+		dirty = refit(r, gate, now)
 	}
 	if holdNow(b, c, tips).Kind == holdNone {
 		return dirty, false

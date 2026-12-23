@@ -585,6 +585,7 @@ var (
 			props: map[string]propCheck{
 				"title": isString, "kind": nonEmptyString, "count": countNumber, "rail": isBool, "more": countNumber,
 				"groups": listOf(boardGroup), "cards": maxLen(maxBoardCards, listOf(boardCard)),
+				"note": isString, "noteTone": oneOf(boardTones),
 			},
 			children: noChildren,
 			check:    boardColumnCheck,

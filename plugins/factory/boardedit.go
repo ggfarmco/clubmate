@@ -31,7 +31,7 @@ var (
 	errUserOnlyOff     = errors.New("only the user can switch a board off")
 	errBoardOff        = errors.New("this board is off already")
 	errPluginBoard     = errors.New("only the user and agent sessions write a board")
-	errNothingToWrite  = errors.New("invalid_params: give steps, moves, roles, columns, sources, automationOn, perDay or outsideWakeCap")
+	errNothingToWrite  = errors.New("invalid_params: give steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap, risk or ends")
 	errNoPending       = errors.New("this board is live and has no pending change")
 
 	idPattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`)
@@ -63,9 +63,11 @@ type boardWriteArgs struct {
 	PerDay         *int         `json:"perDay"`
 	OutsideWakeCap *int         `json:"outsideWakeCap"`
 	Risk           *[]RiskRule  `json:"risk"`
+	Ends           *string      `json:"ends"`
 	Edit           *int         `json:"edit"`
 
 	literalRoles bool
+	by           poster
 }
 
 type stepArg struct {
@@ -118,6 +120,10 @@ func boardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if err != nil {
 		return nil, err
 	}
+	if _, err := readEnds(args.Ends); err != nil {
+		return nil, err
+	}
+	args.by = a.poster(ctx, cmd, "", isUser(cmd))
 	before, after, err := a.writeBoard(ctx, cmd, args, steps, false)
 	if err != nil {
 		return nil, err
@@ -135,6 +141,14 @@ func (a *app) writeBoard(ctx context.Context, cmd pluginsdk.CommandRun, args boa
 		if draftOnly && b.Live {
 			return errAgentImportLive
 		}
+		if args.Ends != nil {
+			if err := args.proposeEnds(b, a.now()); err != nil {
+				return err
+			}
+			if args.onlyEnds() {
+				return nil
+			}
+		}
 		next := b.clone()
 		if b.Pending != nil {
 			next = b.Pending.clone()
@@ -149,7 +163,7 @@ func (a *app) writeBoard(ctx context.Context, cmd pluginsdk.CommandRun, args boa
 			return err
 		}
 		if b.Live || b.Version > 0 {
-			next.ID, next.Live, next.Version = b.ID, false, b.Version
+			next.ID, next.Live, next.Version, next.EndsProposed = b.ID, false, b.Version, nil
 			if !sameSetup(was, next) {
 				b.PendingBy = withAuthor(*b, by)
 			}
@@ -524,7 +538,24 @@ func checkDraftCards(next Board, cards []Card) error {
 
 func (args boardWriteArgs) empty() bool {
 	return args.Steps == nil && args.Moves == nil && args.Roles == nil && args.Columns == nil &&
-		args.Sources == nil && args.AutomationOn == nil && args.PerDay == nil && args.OutsideWakeCap == nil && args.Risk == nil
+		args.Sources == nil && args.AutomationOn == nil && args.PerDay == nil && args.OutsideWakeCap == nil && args.Risk == nil && args.Ends == nil
+}
+
+func (args boardWriteArgs) onlyEnds() bool {
+	args.Ends = nil
+	return args.empty()
+}
+
+func (args boardWriteArgs) proposeEnds(b *Board, now time.Time) error {
+	ends, err := readEnds(args.Ends)
+	if err != nil {
+		return err
+	}
+	b.EndsProposed = nil
+	if ends != b.Ends {
+		b.EndsProposed = &EndsProposal{Ends: ends, By: args.by.by, From: args.by.from, At: now}
+	}
+	return nil
 }
 
 func (args boardWriteArgs) steps() ([]Step, error) {

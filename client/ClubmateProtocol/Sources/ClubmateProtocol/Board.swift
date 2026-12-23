@@ -21,8 +21,10 @@ public struct SDUIBoardColumn: Sendable, Equatable, Identifiable {
     public let more: Int
     public let groups: [SDUIBoardGroup]
     public let cards: [SDUIBoardCard]
+    public let note: String?
+    public let noteTone: SDUIBoardCard.Tone
 
-    public init(id: String, title: String, kind: String, count: Int, rail: Bool = false, more: Int = 0, groups: [SDUIBoardGroup] = [], cards: [SDUIBoardCard] = []) {
+    public init(id: String, title: String, kind: String, count: Int, rail: Bool = false, more: Int = 0, groups: [SDUIBoardGroup] = [], cards: [SDUIBoardCard] = [], note: String? = nil, noteTone: SDUIBoardCard.Tone = .neutral) {
         self.id = id
         self.title = title
         self.kind = kind
@@ -31,6 +33,8 @@ public struct SDUIBoardColumn: Sendable, Equatable, Identifiable {
         self.more = more
         self.groups = groups
         self.cards = cards
+        self.note = note
+        self.noteTone = noteTone
     }
 }
 
@@ -242,7 +246,9 @@ extension SDUINode {
             rail: bool("rail") ?? false,
             more: more,
             groups: props["groups"]?.arrayValue?.compactMap(SDUIBoardGroup.init) ?? [],
-            cards: props["cards"]?.arrayValue?.compactMap(SDUIBoardCard.init) ?? []
+            cards: props["cards"]?.arrayValue?.compactMap(SDUIBoardCard.init) ?? [],
+            note: string("note").flatMap { $0.isEmpty ? nil : $0 },
+            noteTone: string("noteTone").flatMap(SDUIBoardCard.Tone.init(rawValue:)) ?? .neutral
         )
     }
 }

@@ -59,3 +59,21 @@ type LocalHookArgs struct {
 	Dir       string            `json:"dir"`
 	Env       map[string]string `json:"env"`
 }
+
+const (
+	GitOffline   = "offline"
+	GitSignedOut = "signedOut"
+	GitOther     = "other"
+
+	PushNoReceipt = "noReceipt"
+	PushDirty     = "dirty"
+	PushBehind    = "behind"
+	PushHook      = "hook"
+	PushNoAccess  = "noAccess"
+)
+
+type Pushed struct {
+	Tip  string `json:"tip,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	Text string `json:"text,omitempty"`
+}

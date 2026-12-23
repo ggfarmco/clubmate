@@ -17,6 +17,7 @@ const (
 	mayLandLabel     = "Card #%d now changes something that only the user may approve (%s). Nothing was committed and the user decides. Do not call git_land again: end your turn."
 	mayLandUnread    = "Clubmate could not read which files card #%d changes, so nothing was committed. Call git_land again in this turn."
 	mayLandToUser    = "Clubmate still can not read which files card #%d changes. Nothing was committed and the user decides. Do not call git_land again: end your turn."
+	mayLandPR        = "Card #%d ends with a pull request, so nothing was committed to the base. Do not call git_land again: call factory_pr_open."
 	mayLandRevert    = "The user did not ask to revert card #%d. Nothing was committed. End your turn."
 )
 
@@ -62,12 +63,16 @@ func mayLandCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 			return errNoChange
 		case revert && (c.Landing == nil || !c.Landing.Reverted):
 			return no(mayLandRevert)
+		case revert && c.PR != nil && c.PR.State == prMerged:
+			return no(mayLandPR)
 		case revert:
 			return errNoChange
 		case c.State == stateDone || c.State == stateWontDo:
 			return no(mayLandDone)
 		case !onFinal(b, *c) || c.Landing == nil || !c.Landing.Go:
 			return no(mayLandNotPassed)
+		case c.Landing.Ends == endsPR:
+			return no(mayLandPR)
 		case c.Landing.ByUser || len(b.Risk) == 0:
 			return errNoChange
 		}
@@ -100,7 +105,7 @@ func mayLandCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, err
 	}
 	if returned != nil {
-		if err := a.tellReturned(ctx, ws, c, *returned, marks); err != nil {
+		if err := a.tellReturned(ctx, ws, c, *returned, returnedText(marks)); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: card #%d goes back to the user: %v\n", c.Number, err)
 		}
 	}

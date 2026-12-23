@@ -82,6 +82,8 @@ func (a *app) needAction(ws string, c Card) (word, icon string) {
 		return labelAnswer, "questionmark.bubble"
 	case stateWaitsForApproval:
 		return labelApprove, "checkmark.seal"
+	case statePRClosed:
+		return labelOpen, iconPR
 	}
 	return labelOpen, "exclamationmark.circle"
 }
@@ -184,14 +186,18 @@ func (a *app) boardView(ws, ref string, mac bool) sdui.Node {
 	id := boardPage(b.ID)
 	header := boardHeader(b, a.boardMeta(ws, b, cards), a.serverLink(ws, b.ID)...)
 	if a.watches() || a.stoppedHere(ws, b.ID) {
-		return pageKeys(id, boardKeys, boardKeyHints, sdui.VStack(header, boardViews(b, id), a.boardNode(ws, b, cards)))
+		top := []sdui.Node{header, boardViews(b, id)}
+		if row := a.unreadRow(id, cards); len(row) > 0 && a.watches() {
+			top = append(top, sdui.WithInset(sdui.VStack(row...), sdui.InsetPage))
+		}
+		return pageKeys(id, boardKeys, boardKeyHints, sdui.VStack(append(top, a.boardNode(ws, b, cards))...))
 	}
 	toggle := sdui.WithAction(sdui.Toggle(id+"/automation", b.Automation.On), actionAutomation)
 	row := sdui.HStack(sdui.Text("Accepts cards from automation"), sdui.MutedText(a.automationLimit(ws, b)), sdui.Spacer(), toggle)
 	if limit := a.automationLimit(ws, b); !mac && limit != "" {
 		row = sdui.HStack(sdui.WithGap(sdui.VStack(sdui.Text("Accepts cards from automation"), sdui.MutedText(limit)), 2), sdui.Spacer(), toggle)
 	}
-	return pageKeys(id, boardKeys, boardKeyHints, sdui.VStack(header, boardViews(b, id), sdui.WithInset(sdui.VStack(row), sdui.InsetPage), startAt(a.boardNode(ws, b, cards), b, q.Get(atParam))))
+	return pageKeys(id, boardKeys, boardKeyHints, sdui.VStack(header, boardViews(b, id), sdui.WithInset(sdui.WithGap(sdui.VStack(append(a.unreadRow(id, cards), row)...), buttonGap), sdui.InsetPage), startAt(a.boardNode(ws, b, cards), b, q.Get(atParam))))
 }
 
 func startAt(n sdui.Node, b Board, at string) sdui.Node {
@@ -330,7 +336,11 @@ func (a *app) boardNode(ws string, b Board, cards []Card) sdui.Node {
 		}
 		bc := sdui.BoardColumn{ID: col.ID, Title: columnTitle(col), Kind: columnNodeKind(col.Kind), Count: len(in)}
 		switch col.Kind {
-		case columnMerge, columnDone:
+		case columnMerge:
+			bc.Rail = !slices.ContainsFunc(in, holdsPR)
+			bc.Groups, in = mergeColumn(in)
+			bc.Note, bc.NoteTone = a.unreadLine(in)
+		case columnDone:
 			bc.Rail = true
 		case columnBlocked, columnBacklog:
 			bc.Rail = len(in) == 0
@@ -342,7 +352,11 @@ func (a *app) boardNode(ws string, b Board, cards []Card) sdui.Node {
 				bc.More = len(in) - maxColumnCards
 				break
 			}
-			bc.Cards = append(bc.Cards, a.boardCard(ws, b, c, col.Kind == columnProgress))
+			card := a.boardCard(ws, b, c, col.Kind == columnProgress)
+			if col.Kind == columnMerge && len(bc.Groups) > 0 {
+				card.Group = mergeGroup(c)
+			}
+			bc.Cards = append(bc.Cards, card)
 		}
 		columns = append(columns, bc)
 	}
@@ -390,7 +404,7 @@ func roleTitle(b Board, s Step) string {
 
 func (a *app) boardCard(ws string, b Board, c Card, grouped bool) sdui.BoardCard {
 	words := a.stateWords(ws, b, c)
-	marks, where, source := a.cardMarks(c), cardWhere(c), a.cardSource(ws, c)
+	marks, where, source := a.cardMarks(c), cardPlace(c), a.cardSource(ws, c)
 	bc := sdui.BoardCard{
 		ID:       c.ID,
 		Number:   c.Number,
@@ -432,6 +446,9 @@ func (a *app) stateLine(ws string, b Board, c Card) (string, string) {
 }
 
 func (a *app) stateWords(ws string, b Board, c Card) stateWords {
+	if words, ok := a.prWords(b, c); ok {
+		return words
+	}
 	s, _ := stepOf(b, c.Step)
 	role := roleTitle(b, s)
 	stuck := func(why, tone string) stateWords {
@@ -504,7 +521,14 @@ func (a *app) cardMarks(c Card) []string {
 
 func routeDots(b Board, c Card) []string { return dotsOf(routeOrder(b), c) }
 
-func (a *app) cardNote(ws string, c Card) string { return cmp.Or(cardWhere(c), a.cardSource(ws, c)) }
+func (a *app) cardNote(ws string, c Card) string { return cmp.Or(cardPlace(c), a.cardSource(ws, c)) }
+
+func cardPlace(c Card) string {
+	if prIsOpen(c.PR) && c.State != statePullRequest && !closed(c.State) && !c.Landing.asksPR() {
+		return prName(*c.PR) + " stays open"
+	}
+	return cardWhere(c)
+}
 
 func cardWhere(c Card) string {
 	if c.Where == "" || c.Where == whereLocal {
@@ -579,6 +603,8 @@ func (a *app) boardAct(ctx context.Context, ev pluginsdk.UIEvent, board string, 
 			return nil, err
 		}
 		return a.run(ctx, ev, cmdid.FactoryAutomation, automationArgs{Board: board, On: &on})
+	case actionPRCheck:
+		return a.run(ctx, ev, cmdid.FactoryPRCheck, prCheckArgs{Board: board})
 	case actionKey:
 		combo, err := stringValue(ev.Value)
 		if err != nil {

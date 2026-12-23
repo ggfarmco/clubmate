@@ -54,12 +54,20 @@ type Executor interface {
 	TranscriptLink(run string) (Link, bool)
 	OpenSession(ctx context.Context, run string, phone bool) (any, error)
 	OpenTimes(ctx context.Context, ws, session string, phone bool) (any, error)
-	Diff(ctx context.Context, card string) (DiffStat, error)
-	Changed(ctx context.Context, card string) (tip string, files []string, err error)
+	Diff(ctx context.Context, card, base string) (DiffStat, error)
+	Changed(ctx context.Context, card, base string) (tip string, files []string, err error)
 	Capacity(runtime string) CapacityState
 	Runtimes(ctx context.Context, ws, repo string) []RuntimeInfo
 	RuntimesNow(ws, repo string) ([]RuntimeInfo, bool)
 	Land(ctx context.Context, run, into, more string) error
+	AskPR(ctx context.Context, run, text string) error
+	Asked(run string) bool
+	Access(ctx context.Context, at PRPlace) (PRAccess, error)
+	OpenPR(ctx context.Context, o PROpen) (PROpened, error)
+	ReadPR(ctx context.Context, at PRPlace, p PullRequest) (forgePR, error)
+	Unpushed(ctx context.Context, at PRPlace, base string) (int, error)
+	Undo(ctx context.Context, at PRPlace, p PullRequest) (Undo, error)
+	DropBranch(ctx context.Context, at PRPlace, p PullRequest) (*LeftWork, error)
 	Stop(ctx context.Context, run string) error
 	Tell(ctx context.Context, run string)
 	Events() <-chan ExecEvent
@@ -93,6 +101,7 @@ type StepStart struct {
 	Prompt    string
 	Branch    string
 	Base      string
+	Remote    string
 	Repo      string
 	Knowledge []Page
 	Run       string
@@ -137,6 +146,8 @@ type DiffStat struct {
 	Added   int    `json:"added"`
 	Removed int    `json:"removed"`
 	Patch   string `json:"patch"`
+
+	base string
 }
 
 type CapacityState struct {

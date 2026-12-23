@@ -32,6 +32,7 @@ type prepareFunc func(ctx context.Context, h *pluginsdk.Host, workspaceID string
 type opReport struct {
 	notice string
 	note   string
+	kind   string
 }
 
 type operation struct {
@@ -138,7 +139,7 @@ func (t *opTable) status(ctx context.Context, workspaceID, id string) (opStatus,
 	case <-ctx.Done():
 		return opStatus{}, nil
 	}
-	out := opStatus{Done: true, Path: o.path, Notice: o.report.notice, Note: o.report.note}
+	out := opStatus{Done: true, Path: o.path, Notice: o.report.notice, Note: o.report.note, Kind: o.report.kind}
 	if o.err != nil {
 		out.Error = o.err.Error()
 	}

@@ -58,6 +58,12 @@ func (a *app) markWords(text string) string {
 	if rest, ok := strings.CutPrefix(text, markOnlyYou); ok {
 		return a.voice("", "waits only for %s: ") + rest
 	}
+	switch text {
+	case markOnlyYouOpen:
+		return a.voice("", "waits for %[1]s: only the approval of %[1]s opens a pull request")
+	case markPRRetry:
+		return a.voice("", "%s asked to open the pull request again")
+	}
 	if text == markUnread {
 		return a.voice("", "waits for %s: the changed files could not be read")
 	}

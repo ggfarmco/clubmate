@@ -1,6 +1,7 @@
 package sdui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -103,7 +104,11 @@ func barItems(first string, p TimebarProps) []Item {
 		if r.Value != "" {
 			label = r.Value + " " + lowerFirst(r.Label)
 		}
-		items = append(items, Item{ID: r.Shape, Label: label, Detail: r.Detail})
+		id := r.Shape
+		if slices.ContainsFunc(p.Rows[:i], func(o TimeRow) bool { return o.Shape == r.Shape }) {
+			id += "/" + strconv.Itoa(i+1)
+		}
+		items = append(items, Item{ID: id, Label: label, Detail: r.Detail})
 	}
 	if p.Foot != nil {
 		items = append(items, Item{ID: "foot", Label: p.Foot.Label, Detail: p.Foot.Value})

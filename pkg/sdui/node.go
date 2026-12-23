@@ -1047,6 +1047,9 @@ type BoardColumn struct {
 	More   int
 	Groups []BoardGroup
 	Cards  []BoardCard
+
+	Note     string
+	NoteTone string
 }
 
 func Board(id string, columns []BoardColumn) Node {
@@ -1058,6 +1061,12 @@ func Board(id string, columns []BoardColumn) Node {
 		}
 		if c.More > 0 {
 			props["more"] = c.More
+		}
+		if c.Note != "" {
+			props["note"] = c.Note
+		}
+		if c.Note != "" && c.NoteTone != "" {
+			props["noteTone"] = c.NoteTone
 		}
 		if len(c.Groups) > 0 {
 			props["groups"] = c.Groups

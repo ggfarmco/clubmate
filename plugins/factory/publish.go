@@ -206,7 +206,7 @@ func (o outgoing) address(a Address) string {
 }
 
 func (o outgoing) wireBoard(b Board) boardwire.Board {
-	out := boardwire.Board{ID: b.ID, Title: b.Title, Live: b.Live, Version: b.Version, Owner: o.share.Owner, Mac: o.share.Mac, MinReader: boardwire.MinProtocol, OnlyOwner: riskLabels(b.Risk)}
+	out := boardwire.Board{ID: b.ID, Title: b.Title, Live: b.Live, Version: b.Version, Owner: o.share.Owner, Mac: o.share.Mac, MinReader: boardwire.MinProtocol, OnlyOwner: riskLabels(b.Risk), Ends: b.Ends}
 	for _, c := range b.Columns {
 		out.Columns = append(out.Columns, boardwire.Column{ID: c.ID, Title: c.Title, Kind: c.Kind})
 	}
@@ -254,13 +254,32 @@ func (o outgoing) wireCard(c Card, log []spell) boardwire.Card {
 		out.Ended = &boardwire.Ended{Why: e.Why, Reason: e.Reason, By: o.address(e.By), At: e.At, Stopped: e.Stopped}
 	}
 	if l := c.Landing; l != nil {
-		out.Landed = &boardwire.Landed{Go: l.Go, Waits: l.Waits, Gateless: l.Gateless, Commit: l.Commit[:min(len(l.Commit), commitChars)], At: l.At, Reverted: l.Reverted, ByOwner: l.ByUser}
+		out.Landed = &boardwire.Landed{Go: l.Go, Waits: l.Waits, Gateless: l.Gateless, Commit: l.Commit[:min(len(l.Commit), commitChars)], At: l.At, Reverted: l.Reverted, ByOwner: l.ByUser, Ends: l.Ends}
 	}
+	out.PR, out.RevertPR = wirePR(c.PR), wirePR(c.RevertPR)
 	for _, at := range c.Attachments {
 		out.Attachments = append(out.Attachments, boardwire.Attachment{Kind: at.Kind, Title: at.Title})
 	}
 	for _, s := range log {
 		out.Log = append(out.Log, boardwire.Spell{At: s.At, Step: s.Step, State: s.State})
+	}
+	return out
+}
+
+func wirePR(p *PullRequest) *boardwire.PullRequest {
+	if p == nil {
+		return nil
+	}
+	out := &boardwire.PullRequest{
+		Kind: p.Kind, Host: p.Host, Number: p.Number, URL: p.URL, State: p.State, Title: p.Title, Base: p.Base, Draft: p.Draft,
+		Ready: p.Ready, Conflict: p.Conflict, Checks: p.Checks, Failed: len(p.Failed), Review: p.Review,
+		OpenedAt: p.OpenedAt, EndedAt: p.EndedAt, ReadAt: p.ReadAt,
+	}
+	if p.Review == reviewChanges && !slices.Contains(p.stuck(), stuckChanges) {
+		out.Review = reviewNone
+	}
+	if p.Unread != nil {
+		out.UnreadSince = p.Unread.Since
 	}
 	return out
 }

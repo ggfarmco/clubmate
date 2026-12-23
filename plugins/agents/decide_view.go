@@ -903,6 +903,8 @@ func (v *flowView) gate() {
 		v.head.Heading = fmt.Sprintf("%s sent it back %s. What next?", cmp.Or(d.Who, d.Step), counted(d.Rounds, "time"))
 	case d.Kind == agentsapi.DecideGivenBack:
 		v.head.Heading = "Keep the card at “" + d.Next + "”?"
+	case d.End != nil && d.End.Heading != "":
+		v.head.Heading = d.End.Heading
 	case d.Into != "":
 		v.head.Heading = "Merge into " + d.Into + "?"
 	case d.Next != "":
@@ -911,6 +913,15 @@ func (v *flowView) gate() {
 		v.head.Heading = flowGateWords(e)
 	}
 	v.body = append(v.body, nonEmptyText(d.Why)...)
+	if d.End != nil {
+		for _, l := range d.End.Lines {
+			line := sdui.MutedText(l.Text)
+			if l.Tone != "" {
+				line = sdui.WithTone(sdui.Text(l.Text), l.Tone)
+			}
+			v.body = append(v.body, line)
+		}
+	}
 	var rows []sdui.Node
 	for i, doc := range d.Docs {
 		rows = append(rows, v.row(flowDocNode+strconv.Itoa(i), doc.Title, doc.Rel, askDocIcon, actFlowDoc, docKey(i)))
@@ -960,7 +971,11 @@ func (v *flowView) gateActions(d agentsapi.Decision, e needEntry) {
 	case v.pass.Form == flowFormBack && len(d.BackSteps) > 0:
 		v.sendBack(d.BackSteps)
 	default:
-		approve := v.button(flowOptionNode+"approve", "Approve "+cardNumber(e), actFlowOption, "a", sdui.VariantPrimary)
+		option, label := flowOptionNode+verdictApprove, "Approve "+cardNumber(e)
+		if d.End != nil {
+			option, label = option+approveShownMark+d.End.Shown, cmp.Or(d.End.Approve, label)
+		}
+		approve := v.button(option, label, actFlowOption, "a", sdui.VariantPrimary)
 		approve.Props["icon"] = flowIconDone
 		v.actions = []sdui.Node{approve, v.button(flowFormNode+flowFormAsk, "Ask or revise…", actFlowForm, "q", sdui.VariantSecondary)}
 		if len(d.BackSteps) > 0 {

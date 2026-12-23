@@ -33,6 +33,7 @@ var (
 		"git.worktree-index":     worktreeIndexCommand,
 		"git.worktree-state":     worktreeStateCommand,
 		"git.branch-delete":      branchDeleteCommand,
+		"git.push-branch":        pushBranchCommand,
 		"git.worktree-unpushed":  worktreeUnpushedCommand,
 		"git.repos-in":           reposInCommand,
 		"git.land":               landCommand,
@@ -87,6 +88,8 @@ type worktreeArgs struct {
 	Old     string   `json:"old"`
 	Tree    string   `json:"tree"`
 	Remove  bool     `json:"remove"`
+	Remote  string   `json:"remote"`
+	Merged  bool     `json:"merged"`
 
 	SeenDirty   int `json:"seenDirty"`
 	SeenSecrets int `json:"seenSecrets"`
@@ -140,6 +143,7 @@ type opStatus struct {
 	Path   string `json:"path,omitempty"`
 	Notice string `json:"notice,omitempty"`
 	Note   string `json:"note,omitempty"`
+	Kind   string `json:"kind,omitempty"`
 }
 
 func (a *app) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
@@ -287,7 +291,7 @@ func worktreeUnpushedCommand(ctx context.Context, _ *app, c call) (any, error) {
 }
 
 func branchDeleteCommand(ctx context.Context, a *app, c call) (any, error) {
-	if c.via != discardPlugin || c.agentCall {
+	if c.args.Merged && (c.via != factoryPlugin || c.agent) || !c.args.Merged && (c.via != discardPlugin || c.agentCall) {
 		return nil, errBranchDeleteRefused
 	}
 	return nil, deleteBranch(ctx, a, c.h, c.workspaceID, c.args)

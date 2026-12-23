@@ -19,6 +19,7 @@ const (
 	fetchTimeout  = 2 * time.Minute
 	waitDelay     = 2 * time.Second
 	branchTimeout = 2 * time.Second
+	saidBytes     = 16 << 10
 	originPrefix  = "origin/"
 	filterKey     = `filter\..*\.(clean|smudge|process|required)`
 	hookKey       = `hook\..*\.command`
@@ -166,6 +167,19 @@ func command(ctx context.Context, repo string, args ...string) *exec.Cmd {
 	return cmd
 }
 
+type tail struct {
+	buf  []byte
+	most int
+}
+
+func (w *tail) Write(p []byte) (int, error) {
+	w.buf = append(w.buf, p...)
+	if extra := len(w.buf) - w.most; extra > 0 {
+		w.buf = w.buf[extra:]
+	}
+	return len(p), nil
+}
+
 type limitWriter struct {
 	buf   []byte
 	limit int
@@ -246,10 +260,24 @@ func DefaultBranch(ctx context.Context, repo string) (string, error) {
 	return strings.TrimPrefix(base, originPrefix), err
 }
 
-func Fetch(ctx context.Context, repo, remote string) error {
+func Fetch(ctx context.Context, repo, remote string, refs ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
-	return unattended(ctx, repo, "-c", "core.hooksPath=/dev/null", "fetch", "--quiet", "--no-auto-maintenance", "--no-recurse-submodules", "--", remote)
+	return unattended(ctx, repo, append([]string{"-c", "core.hooksPath=/dev/null", "fetch", "--quiet", "--no-auto-maintenance", "--no-recurse-submodules", "--", remote}, refs...)...)
+}
+
+func Unattended(ctx context.Context, repo string, args ...string) (string, error) {
+	cmd := command(ctx, repo, args...)
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	said := &tail{most: saidBytes}
+	cmd.Stdout, cmd.Stderr = said, said
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil
+	}
+	return strings.TrimSpace(string(said.buf)), err
 }
 
 func Clone(ctx context.Context, url, into string) error {

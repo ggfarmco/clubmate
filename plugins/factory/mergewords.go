@@ -65,6 +65,8 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 	switch {
 	case h.Kind == holdLabel:
 		return a.only(a.lineOnly()+a.labelWhy(h.Marks, past, r), strings.Join(markLabels(h.Marks), ", "))
+	case onFinal(b, c) && r.Kind == requestGate && endsOf(b, c) == endsPR:
+		return a.only(a.boardWords(ws, b).in(a.voice(textOnlyYours, "Only %s can approve: other people will see the pull request.")))
 	case r.GivenBack || r.NoFallback == noFallbackTakenBack:
 		line := a.voice("You took the decision back.", "%s took the decision back.")
 		if had {
@@ -202,6 +204,9 @@ func unreadWhy(code string) string {
 }
 
 func (a *app) gateWords(ws string, b Board, s Step) string {
+	if isFinal(s) && b.Ends == endsPR {
+		return "only " + a.whom() + a.boardWords(ws, b).in(", then a pull request")
+	}
 	if s.Gate.Decider == "" {
 		return wordsNobodyApproves
 	}
@@ -267,7 +272,7 @@ func (a *app) decidedNode(ws, id string, b Board, c Card) (sdui.Node, bool) {
 		return past(r, "checkmark.seal", upperFirst(a.whom())+" can take it back until the card is in "+baseOf(b)+".", takeBackButton(id)), true
 	}
 	if r, ok := a.landedForYou(ws, b, c); ok {
-		return past(r, "arrow.triangle.merge", "The card landed in "+baseOf(b)+" at "+whenText(c.Landing.At, a.now())+".", revertButton(id)), true
+		return past(r, "arrow.triangle.merge", "The card landed in "+baseOf(b)+" at "+whenText(c.Landing.At, a.now())+".", a.revertButton(ws, id, b, c)), true
 	}
 	r, ok := a.waitingRequest(ws, c)
 	if !ok || r.Kind != requestGate || c.State != stateWaitsForApproval {
@@ -297,8 +302,17 @@ func takeBackButton(id string) sdui.Node {
 	return sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/takeBack", labelTakeBack, "arrow.uturn.backward"), actionGiveBack), sdui.VariantSecondary), "g")
 }
 
-func revertButton(id string) sdui.Node {
-	return sdui.WithConfirm(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/revert", "Revert…", "arrow.uturn.backward.circle"), actionRevert), sdui.VariantSecondary), "Start a run that reverts this card's commit and lands the revert?")
+func (a *app) revertButton(ws, id string, b Board, c Card) sdui.Node {
+	button := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/revert", "Revert…", "arrow.uturn.backward.circle"), actionRevert), sdui.VariantSecondary)
+	if !undoable(c) {
+		return sdui.WithConfirm(button, "Start a run that reverts this card's commit and lands the revert?")
+	}
+	name, base, as := prName(*c.PR), c.PR.Base, ""
+	if st, _ := a.prs.repo(boardRef(ws, b.ID)); st.access.Account != "" && st.access.repo() == c.PR.Repo {
+		as = ", as " + st.access.Account
+	}
+	text := c.PR.words().in("Clubmate pushes a new branch and opens a pull request into ") + base + " that undoes all of " + name + as + ". The change stays in " + base + " until your team merges it."
+	return sdui.WithConfirmMessage(button, "Revert "+name+"?", text)
 }
 
 func (a *app) landedForYou(ws string, b Board, c Card) (Request, bool) {

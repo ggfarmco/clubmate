@@ -49,7 +49,7 @@ var (
 	errAnswerText         = fmt.Errorf("invalid_params: text must be 1 to %d characters", maxText)
 )
 
-var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "r", "o", "y", "cmd+n", "cmd+[", "esc"}
+var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "r", "o", "y", keyPR, "cmd+n", "cmd+[", "esc"}
 
 const (
 	cardKeyLine  = "T thread · S move · E edit · Esc back"
@@ -175,7 +175,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	actions = append(actions, sdui.WithAction(sdui.Button(id+"/editOpen", "Edit", "pencil"), actionEditOpen))
 	_, forYou := a.landedForYou(ws, b, c)
 	if checkRevertable(c) == nil && !forYou {
-		actions = append(actions, revertButton(id))
+		actions = append(actions, a.revertButton(ws, id, b, c))
 	}
 	stateText, _ := a.stateLine(ws, b, c)
 	if suggested {
@@ -201,6 +201,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if n, ok := a.decidedNode(ws, id, b, c); ok {
 		body = append(body, n)
 	}
+	body = append(body, a.prNodes(ws, id, b, c)...)
 	body = append(body, a.sideColumn(ws, id, b, c)...)
 	body = append(body, a.timelineNode(ws, id, b, c, before, moves))
 	content := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetPage)
@@ -323,6 +324,10 @@ func (a *app) routeSteps(ws string, b Board, c Card, tm cardTime, spend spendVie
 			switch {
 			case c.State == stateAsksYou || c.State == stateWaitsForApproval:
 				step.State, notes[0] = sdui.StepWaits, a.voice("waiting for you", "waiting for %s")
+			case c.State == statePRClosed:
+				step.State, notes[0] = sdui.StepWaits, a.voice("waiting for you", "waiting for %s")
+			case c.State == statePullRequest && c.PR != nil:
+				notes[0] = prName(*c.PR) + " is open"
 			case needsYou(c.State):
 				step.State, notes[0] = sdui.StepBlocked, "stuck"
 			}
@@ -578,6 +583,8 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	case actionRevert:
 		out, err := a.run(ctx, ev, cmdid.FactoryRevert, revertArgs{Card: c.ID})
 		return nil, discard(out, err)
+	case actionPRBack, actionPRRetry, actionPRCheck, actionPRClose, actionPRMerge:
+		return a.prAct(ctx, ev, c, ev.Action, mac)
 	case actionGiveBack:
 		return a.takeBack(ctx, ev, c)
 	case actionToGate:
@@ -661,6 +668,11 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 	switch combo {
 	case "g":
 		return a.takeBack(ctx, ev, c)
+	case keyPR:
+		if !mac || c.PR == nil {
+			return nil, nil
+		}
+		return nil, openPRLink(ctx, c)
 	case "f":
 		target := cardPage(c.ID)
 		if len(q["moves"]) == 0 {
@@ -687,11 +699,14 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		return nil, discard(out, err)
 	case "w":
 		return nil, a.wontDoPressed(ctx, ev, id, c)
-	case "b":
-		if !mayBringBack(c) {
-			return nil, nil
+	case keySendBack:
+		switch {
+		case backsPR(c):
+			return a.prAct(ctx, ev, c, actionPRBack, mac)
+		case mayBringBack(c):
+			return nil, a.setWontDo(ctx, ev, c.ID, false)
 		}
-		return nil, a.setWontDo(ctx, ev, c.ID, false)
+		return nil, nil
 	case "s":
 		a.setForm(ws, id, pageForm{Kind: formMove})
 	case "e":
@@ -728,10 +743,18 @@ func (a *app) takeBack(ctx context.Context, ev pluginsdk.UIEvent, c Card) (any, 
 }
 
 func (a *app) cardKeyText(ws, card, line string) string {
-	if c, ok := a.store.card(ws, card); ok {
-		if _, ok := a.finalYes(ws, c); ok {
-			return takeBackKey + keySeparator + line
-		}
+	c, ok := a.store.card(ws, card)
+	if !ok {
+		return line
+	}
+	if c.PR != nil {
+		line = "V open on " + c.PR.words().Host + keySeparator + line
+	}
+	if backsPR(c) {
+		line = "B send back" + keySeparator + line
+	}
+	if _, ok := a.finalYes(ws, c); ok {
+		line = takeBackKey + keySeparator + line
 	}
 	return line
 }

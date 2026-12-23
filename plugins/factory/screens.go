@@ -92,6 +92,7 @@ type pagesUI struct {
 	minute time.Time
 	front  string
 	shown  map[string]string
+	ends   map[string]gateSeen
 	cursor map[string]string
 	draws  map[string]*pageDraw
 
@@ -147,7 +148,7 @@ func newScreenUI() *screenUI {
 func (u *screenUI) pages(ws string) *pagesUI {
 	p := u.ws[ws]
 	if p == nil {
-		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]string{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, unfolded: map[string]bool{}}
+		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]string{}, ends: map[string]gateSeen{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, unfolded: map[string]bool{}}
 		u.ws[ws] = p
 	}
 	return p
@@ -696,6 +697,7 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 	a.ui.mu.Unlock()
 	if len(front) > 0 {
 		a.arriveFront(s.Workspace, front[0])
+		a.lookAtPage(s.Workspace, front[0])
 		a.renderHome(ctx, s.Workspace)
 	}
 	for _, id := range append(front, behind...) {
@@ -737,8 +739,13 @@ func (a *app) pageScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.S
 	}
 	id := r.Params[pageParam]
 	a.ui.mu.Lock()
-	a.ui.pages(r.WorkspaceID).phone[id] = true
+	p := a.ui.pages(r.WorkspaceID)
+	seen := p.phone[id]
+	p.phone[id] = true
 	a.ui.mu.Unlock()
+	if !seen {
+		a.lookAtPage(r.WorkspaceID, id)
+	}
 	a.prepare(ctx, r.WorkspaceID, id)
 	return sdui.Screen{Tree: a.pageTree(ctx, r.WorkspaceID, id), Meta: sdui.ScreenMeta{Title: "Factory"}}, nil
 }

@@ -78,6 +78,8 @@ const (
 	stateWaitsForLimit    = "waitsForLimit"
 	stateBlocked          = "blocked"
 	stateCapReached       = "capReached"
+	statePullRequest      = "pullRequest"
+	statePRClosed         = "prClosed"
 	stateDone             = "done"
 	stateWontDo           = "wontDo"
 )
@@ -112,10 +114,19 @@ type Board struct {
 	Automation     Automation        `json:"automation"`
 	OutsideWakeCap int               `json:"outsideWakeCap"`
 	Risk           []RiskRule        `json:"risk,omitempty"`
+	Ends           string            `json:"ends,omitempty"`
+	EndsProposed   *EndsProposal     `json:"endsProposed,omitempty"`
 	Edit           int               `json:"edit"`
 	Edited         *Editor           `json:"edited,omitempty"`
 	PendingBy      []Editor          `json:"pendingBy,omitempty"`
 	OnAsk          string            `json:"onAsk,omitempty"`
+}
+
+type EndsProposal struct {
+	Ends string    `json:"ends"`
+	By   Address   `json:"by"`
+	From string    `json:"from,omitempty"`
+	At   time.Time `json:"at"`
 }
 
 type Editor struct {
@@ -216,6 +227,8 @@ type Card struct {
 	LandRuns     []string       `json:"landRuns,omitempty"`
 	CapID        string         `json:"capId,omitempty"`
 	Risk         *CardRisk      `json:"risk,omitempty"`
+	PR           *PullRequest   `json:"pr,omitempty"`
+	RevertPR     *PullRequest   `json:"revertPR,omitempty"`
 
 	held *hold
 }
@@ -242,6 +255,61 @@ type Landing struct {
 	Reverted   bool      `json:"reverted,omitempty"`
 	ByUser     bool      `json:"byUser,omitempty"`
 	UnreadAt   time.Time `json:"unreadAt,omitzero"`
+	Ends       string    `json:"ends,omitempty"`
+	Account    string    `json:"account,omitempty"`
+	Repo       string    `json:"repo,omitempty"`
+	Base       string    `json:"base,omitempty"`
+	Fail       *PRFail   `json:"fail,omitempty"`
+	Run        string    `json:"run,omitempty"`
+	RevertRun  string    `json:"revertRun,omitempty"`
+	RevertBy   string    `json:"revertBy,omitempty"`
+	Over       bool      `json:"over,omitempty"`
+}
+
+type PullRequest struct {
+	forgePR
+	Kind      string    `json:"kind"`
+	Host      string    `json:"host"`
+	Repo      string    `json:"repo,omitempty"`
+	Account   string    `json:"account,omitempty"`
+	OpenedAt  time.Time `json:"openedAt"`
+	EndedAt   time.Time `json:"endedAt,omitzero"`
+	PushedAt  time.Time `json:"pushedAt"`
+	Pushed    string    `json:"pushed"`
+	ReadAt    time.Time `json:"readAt"`
+	ChangedAt time.Time `json:"changedAt"`
+	Unread    *PRUnread `json:"unread,omitempty"`
+	Notified  string    `json:"notified,omitempty"`
+	Undo      *Undo     `json:"undo,omitempty"`
+	UndoTries int       `json:"undoTries,omitempty"`
+	DropTries int       `json:"dropTries,omitempty"`
+	Dropped   bool      `json:"dropped,omitempty"`
+	Left      *LeftWork `json:"left,omitempty"`
+}
+
+type PRUnread struct {
+	Since time.Time `json:"since"`
+	Kind  string    `json:"kind"`
+	Why   string    `json:"why"`
+}
+
+type PRFail struct {
+	Kind    string `json:"kind"`
+	Host    string `json:"host,omitempty"`
+	Tool    string `json:"tool,omitempty"`
+	Account string `json:"account,omitempty"`
+	Detail  string `json:"detail,omitempty"`
+}
+
+type Undo struct {
+	Kind   string `json:"kind"`
+	Commit string `json:"commit,omitempty"`
+	Count  int    `json:"count,omitempty"`
+}
+
+type LeftWork struct {
+	Path    string `json:"path"`
+	Commits int    `json:"commits,omitempty"`
 }
 
 type Marks struct {
@@ -285,7 +353,7 @@ func (f *Fallback) UnmarshalJSON(raw []byte) error {
 }
 
 func needsYou(state string) bool {
-	return state == stateAsksYou || state == stateWaitsForApproval || state == stateCapReached
+	return state == stateAsksYou || state == stateWaitsForApproval || state == stateCapReached || state == statePRClosed
 }
 
 func (b Board) clone() Board {
@@ -301,6 +369,10 @@ func (b Board) clone() Board {
 	}
 	b.Source = maps.Clone(b.Source)
 	b.Risk = slices.Clone(b.Risk)
+	if b.EndsProposed != nil {
+		proposed := *b.EndsProposed
+		b.EndsProposed = &proposed
+	}
 	b.PendingBy = slices.Clone(b.PendingBy)
 	if b.Edited != nil {
 		edited := *b.Edited
@@ -355,8 +427,13 @@ func (c Card) clone() Card {
 	}
 	if c.Landing != nil {
 		landing := *c.Landing
+		if landing.Fail != nil {
+			fail := *landing.Fail
+			landing.Fail = &fail
+		}
 		c.Landing = &landing
 	}
+	c.PR, c.RevertPR = c.PR.clone(), c.RevertPR.clone()
 	if c.Risk != nil {
 		risk := *c.Risk
 		risk.Marks = slices.Clone(risk.Marks)
@@ -371,4 +448,25 @@ func (c Card) clone() Card {
 		c.Kept = &kept
 	}
 	return c
+}
+
+func (p *PullRequest) clone() *PullRequest {
+	if p == nil {
+		return nil
+	}
+	out := *p
+	out.Failed, out.Said = slices.Clone(p.Failed), slices.Clone(p.Said)
+	if p.Unread != nil {
+		unread := *p.Unread
+		out.Unread = &unread
+	}
+	if p.Undo != nil {
+		undo := *p.Undo
+		out.Undo = &undo
+	}
+	if p.Left != nil {
+		left := *p.Left
+		out.Left = &left
+	}
+	return &out
 }

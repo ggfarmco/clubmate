@@ -24,6 +24,7 @@ const (
 	markRefused      = "landing refused: "
 	markRevertLanded = "revert landed "
 	markReverted     = "reverted by you"
+	revertLimit      = 110 * time.Second
 	whyRefusedTwice  = "the landing was refused twice: "
 	whyLandFailed    = "the landing failed: "
 )
@@ -38,6 +39,14 @@ var (
 
 type revertArgs struct {
 	Card string `json:"card"`
+}
+
+type codeStart struct {
+	Key      string
+	Branch   string
+	Prompt   func(Agent) string
+	Remote   string
+	Remember bool
 }
 
 func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args revertArgs) (any, error) {
@@ -56,28 +65,48 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	if !ok {
 		return nil, errBoardNotFound
 	}
+	by := ""
+	if undoable(c) {
+		access, err := a.accessNow(ctx, ws, b, c)
+		if err != nil {
+			return nil, err
+		}
+		by = access.Account
+	}
 	commit := c.Landing.Commit
 	if _, err := a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
 		if err := checkRevertable(*cur); err != nil {
 			return err
 		}
-		cur.Landing.Reverted = true
+		cur.Landing.Reverted, cur.Landing.RevertBy = true, by
 		return nil
 	}); err != nil {
 		return nil, err
 	}
 	into := baseOf(b)
-	run, err := a.startCodeRun(ctx, ws, c, b, c.ID+revertSuffix, revertBranch(c, commit), func(ag Agent) string {
-		return sections(revertPrompt(c, commit, into), a.landerMemory(ctx, ws, ag), fmt.Sprintf(threadPointer, c.ID))
-	}, false)
+	text, remote := revertPrompt(c, commit, into), ""
+	if undoable(c) {
+		text, remote = undoPrompt(c), c.PR.Base
+	}
+	run, err := a.startCodeRun(ctx, ws, c, b, codeStart{Key: c.ID + revertSuffix, Branch: revertBranch(c, commit), Remote: remote, Prompt: func(ag Agent) string {
+		return sections(text, a.landerMemory(ctx, ws, ag), fmt.Sprintf(threadPointer, c.ID))
+	}})
 	if err != nil {
-		a.unmarkReverted(ctx, ws, c.ID)
+		a.unmarkReverted(context.WithoutCancel(ctx), ws, c.ID)
 		return nil, err
 	}
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return nil, err
 	}
-	if err := a.exec.Land(ctx, run, into, ""); err != nil {
+	if undoable(c) {
+		err = a.askUndo(ctx, ws, c.ID, run)
+	} else {
+		err = a.exec.Land(ctx, run, into, "")
+	}
+	if err != nil && undoable(c) {
+		a.unmarkReverted(context.WithoutCancel(ctx), ws, c.ID)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("the revert run %s started; asking it to land failed: %w", run, err)
 	}
 	cur, _ := a.store.card(ws, c.ID)
@@ -89,7 +118,7 @@ func revertCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 
 func checkRevertable(c Card) error {
 	switch {
-	case c.State != stateDone || c.Landing == nil || c.Landing.Commit == "":
+	case c.State != stateDone || c.Landing == nil || c.Landing.Commit == "" && !undoable(c):
 		return errNotLanded
 	case c.Landing.Reverted:
 		return errAlreadyReverted
@@ -102,7 +131,7 @@ func (a *app) unmarkReverted(ctx context.Context, ws, card string) {
 		if c.Landing == nil {
 			return errNoChange
 		}
-		c.Landing.Reverted = false
+		c.Landing.Reverted, c.Landing.RevertRun = false, ""
 		return nil
 	})
 	if err != nil && !errors.Is(err, errNoChange) {
@@ -120,6 +149,10 @@ func (a *app) landPass(ctx context.Context, ws string) error {
 		}
 		ctx, ok := a.loopAction(ctx, ws, c.Board)
 		if !ok {
+			continue
+		}
+		if c.Landing.asksPR() {
+			a.askLater(ws, c)
 			continue
 		}
 		if err := a.requestLanding(ctx, reads, ws, c); err != nil {
@@ -149,6 +182,9 @@ func (a *app) requestLanding(ctx, reads context.Context, ws string, c Card) erro
 	}
 	if held, err := a.holdLanding(ctx, reads, ws, b, c); held || err != nil {
 		return err
+	}
+	if c.Landing.asksPR() {
+		return nil
 	}
 	into := baseOf(b)
 	run, err := a.landRun(ctx, ws, c, b, into)
@@ -182,9 +218,9 @@ func (a *app) landRun(ctx context.Context, ws string, c Card, b Board, into stri
 			return run, err
 		}
 	}
-	run, err := a.startCodeRun(ctx, ws, c, b, c.ID, c.Branch, func(ag Agent) string {
+	run, err := a.startCodeRun(ctx, ws, c, b, codeStart{Key: c.ID, Branch: c.Branch, Remember: true, Prompt: func(ag Agent) string {
 		return sections(landPrompt(c, into), a.landerMemory(ctx, ws, ag), cmp.Or(a.handover(ctx, ws, b, c, ""), fmt.Sprintf(threadPointer, c.ID)))
-	}, true)
+	}})
 	if err != nil {
 		return "", err
 	}
@@ -216,7 +252,7 @@ func (a *app) codeRun(ws string, c Card, b Board) (string, bool) {
 	return "", false
 }
 
-func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, key, branch string, prompt func(Agent) string, remember bool) (string, error) {
+func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, s codeStart) (string, error) {
 	step, ok := developerStep(b)
 	if !ok {
 		return "", errNoCodeStep
@@ -232,16 +268,17 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, key,
 		run := id.New("fs")
 		start := StepStart{
 			Workspace: ws,
-			Card:      key,
+			Card:      s.Key,
 			Ref:       cardRef(c, b, step),
 			Step:      step.ID,
 			Kind:      cmp.Or(step.Kind, kindCode),
 			Size:      sizeCode,
 			Model:     ag.Model,
 			Effort:    ag.Effort,
-			Prompt:    prompt(ag),
-			Branch:    branch,
+			Prompt:    s.Prompt(ag),
+			Branch:    s.Branch,
 			Base:      b.Base,
+			Remote:    s.Remote,
 			Repo:      b.Repo,
 			Run:       run,
 			Runtime:   cmp.Or(ag.Runtime, defaultRuntime),
@@ -252,7 +289,7 @@ func (a *app) startCodeRun(ctx context.Context, ws string, c Card, b Board, key,
 		if _, err := a.exec.StartStep(ctx, start); err != nil {
 			return "", fmt.Errorf("start the run: %w", err)
 		}
-		if remember {
+		if s.Remember {
 			if err := a.rememberRun(ctx, ws, c.ID, pastRun{Run: run, Step: step.ID, Agent: ag.address()}); err != nil {
 				return "", err
 			}
@@ -273,6 +310,9 @@ func (a *app) enterFinal(c *Card, b Board, by Address, now time.Time, put func(R
 		return nil
 	}
 	g := *s.Gate
+	if endsOf(b, *c) == endsPR {
+		g = Gate{Decider: userLocal}
+	}
 	if g.Decider == "" || !gateApplies(g, *c) {
 		c.Landing = &Landing{Go: true, Gateless: true}
 		c.State = stateQueued
@@ -286,7 +326,8 @@ func (a *app) enterFinal(c *Card, b Board, by Address, now time.Time, put func(R
 
 func enterFinalByHand(c *Card, b Board) {
 	if s, ok := stepOf(b, c.Step); ok && s.Gate != nil && s.Gate.Final && c.State != stateDone {
-		c.Landing = &Landing{Go: true, Gateless: s.Gate.Decider == "", ByUser: true}
+		ends := endsOf(b, *c)
+		c.Landing = &Landing{Go: true, Gateless: s.Gate.Decider == "" && ends != endsPR, ByUser: true, Ends: ends}
 	}
 }
 
@@ -301,7 +342,7 @@ func approveFinal(c *Card, b Board, step string, byUser bool) bool {
 	if !ok || !isFinal(s) {
 		return false
 	}
-	c.Landing = &Landing{Go: true, ByUser: byUser}
+	c.Landing = &Landing{Go: true, ByUser: byUser, Ends: endsOf(b, *c)}
 	c.State = stateQueued
 	c.Ask = ""
 	return true
@@ -338,10 +379,7 @@ func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 		if s.Gate == nil || !s.Gate.Final {
 			return errNoChange
 		}
-		next, ok := mainNext(b, c.Step)
-		if !ok {
-			next, ok = doneStep(b)
-		}
+		next, ok := stepAfter(b, c.Step)
 		if !ok {
 			return ErrNotAllowed
 		}
@@ -371,11 +409,15 @@ func (a *app) landed(ctx context.Context, ev ExecEvent) error {
 	if late {
 		return nil
 	}
-	a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board, Commit: ev.Commit})
+	a.cardDone(ctx, ws, c, ev.Commit)
+	return nil
+}
+
+func (a *app) cardDone(ctx context.Context, ws string, c Card, commit string) {
+	a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board, Commit: commit})
 	if err := a.startTeamRetro(ctx, ws, c); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: start the retro of card #%d: %v\n", c.Number, err)
 	}
-	return nil
 }
 
 func (a *app) keepVerdict(ws string, c *Card, put func(Request) Request) {
@@ -413,6 +455,9 @@ func (a *app) landWaits(ctx context.Context, ev ExecEvent) error {
 }
 
 func (a *app) landRefused(ctx context.Context, ev ExecEvent) error {
+	if handled, err := a.prTurnEnded(ctx, ev); handled {
+		return err
+	}
 	var entries []Entry
 	var by Address
 	c, err := a.store.mutateCard(ctx, ev.Workspace, ev.Card, func(c *Card) error {
@@ -422,13 +467,24 @@ func (a *app) landRefused(ctx context.Context, ev ExecEvent) error {
 		}
 		b, _ := a.store.board(ev.Workspace, c.Board)
 		by = a.landBy(ev.Workspace, *c, b)
-		c.Landing.Asked = false
+		c.Landing.Asked, c.Landing.Over = false, false
+		c.State = stateQueued
+		fail, said := c.Landing.Fail, c.Landing.Waits
+		if c.Landing.asksPR() && fail != nil && passing(fail.Kind) {
+			return nil
+		}
 		c.Landing.Waits = ""
 		c.Landing.Refused++
-		c.State = stateQueued
-		entries = []Entry{{Kind: entryMark, By: by, Step: c.Step, Text: markRefused + ev.Text, Run: ev.Run}}
+		mark, twice, text := markRefused, whyRefusedTwice, ev.Text
+		if c.Landing.Ends == endsPR {
+			mark, twice, text = whyPRNotOpen, whyPRTwice, whyPRTurn
+			if fail != nil && said != "" {
+				text = said
+			}
+		}
+		entries = []Entry{{Kind: entryMark, By: by, Step: c.Step, Text: mark + text, Run: ev.Run}}
 		if c.Landing.Refused >= maxLandRefusals {
-			c.State, c.Why = stateBlocked, whyRefusedTwice+ev.Text
+			c.State, c.Why = stateBlocked, twice+text
 		}
 		return nil
 	})
@@ -440,6 +496,9 @@ func (a *app) landRefused(ctx context.Context, ev ExecEvent) error {
 }
 
 func (a *app) landFailed(ctx context.Context, ev ExecEvent) error {
+	if handled, err := a.prTurnEnded(ctx, ev); handled {
+		return err
+	}
 	var by Address
 	c, err := a.store.mutateCard(ctx, ev.Workspace, ev.Card, func(c *Card) error {
 		if c.Landing == nil || !c.Landing.Asked || c.State != stateWorking {
@@ -447,11 +506,17 @@ func (a *app) landFailed(ctx context.Context, ev ExecEvent) error {
 		}
 		b, _ := a.store.board(ev.Workspace, c.Board)
 		by = a.landBy(ev.Workspace, *c, b)
-		c.Landing.Asked = false
+		c.Landing.Asked, c.Landing.Over = false, false
 		c.State, c.Why = stateBlocked, whyLandFailed+ev.Text
+		switch {
+		case c.Landing.asksPR() && c.Landing.Fail != nil && passing(c.Landing.Fail.Kind):
+			c.State, c.Why = stateQueued, ""
+		case c.Landing.Ends == endsPR:
+			c.Why = whyPRNotOpen + strings.Replace(ev.Text, landClosedText, whyPRSession, 1)
+		}
 		return nil
 	})
-	if err != nil {
+	if err != nil || c.Why == "" {
 		return err
 	}
 	_, err = a.record(ctx, ev.Workspace, c, []Entry{{Kind: entryMark, By: by, Step: c.Step, Text: c.Why, Run: ev.Run}})
@@ -498,6 +563,13 @@ func finalStep(b Board) (Step, bool) {
 	return Step{}, false
 }
 
+func stepAfter(b Board, from string) (string, bool) {
+	if next, ok := mainNext(b, from); ok {
+		return next, true
+	}
+	return doneStep(b)
+}
+
 func doneStep(b Board) (string, bool) {
 	for _, s := range b.Steps {
 		if columnKind(b, s.Column) == columnDone {
@@ -519,6 +591,36 @@ func revertPrompt(c Card, commit, into string) string {
 	return fmt.Sprintf("%s Card #%d %q landed in %s as %s and the user asks to take it back. Run git revert %s on this branch, solve conflicts, run git_test, then git_land into %s.", promptBlock, c.Number, c.Title, into, short(commit), commit, into)
 }
 
+func undoPrompt(c Card) string {
+	pr := c.PR
+	base, from, w := pr.Base, originRef(pr.Base), pr.words()
+	var p strings.Builder
+	line := func(format string, args ...any) { fmt.Fprintf(&p, format+"\n", args...) }
+	line("%s %s of card #%d %q is merged into %s and the user asks to take the whole change back with one new %s.", promptBlock, prName(*pr), c.Number, c.Title, base, w.Long)
+	line("1. Run git fetch origin. This branch starts at %s; merge it if it moved.", from)
+	undo := Undo{Kind: undoNone}
+	if pr.Undo != nil {
+		undo = *pr.Undo
+	}
+	switch undo.Kind {
+	case undoMainline:
+		line("2. Run git revert -m 1 %s. It takes back the merge commit with the whole %s.", undo.Commit, w.Long)
+	case undoRange:
+		line("2. Run git revert --no-edit %s~%d..%s. It takes back the %d commits of the %s.", undo.Commit, undo.Count, undo.Commit, undo.Count, w.Long)
+	case undoCommit:
+		line("2. Run git revert --no-edit %s. It takes back the squashed commit of the %s.", undo.Commit, w.Long)
+	default:
+		line("2. Clubmate could not tell which commits belong to %s (%s). Find all of them in %s, revert each one, then compare the result with the diff of the %s: nothing of it may stay and nothing else may go.", prName(*pr), cmp.Or(pr.Commit, pr.URL), from, w.Long)
+	}
+	line("3. Solve conflicts, run git_test with into %s, and the checks that the repo's own instructions ask for.", from)
+	line("4. Write the title and the text by the repo's template and rules, then call factory_pr_open {card: %q, title, body}. Clubmate pushes the branch and opens the %s. Do not run git push, gh pr create or glab mr create, do not call git_land, and never merge it.", c.ID, w.Long)
+	line("5. Do what the answer says, then end your turn.")
+	return p.String()
+}
+
 func revertBranch(c Card, commit string) string {
+	if commit == "" {
+		return fmt.Sprintf("factory/revert-%d-pr-%d", c.Number, c.PR.Number)
+	}
 	return fmt.Sprintf("factory/revert-%d-%s", c.Number, short(commit))
 }

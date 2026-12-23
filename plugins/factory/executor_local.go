@@ -23,6 +23,7 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/gitapi"
 )
 
 const (
@@ -144,6 +145,7 @@ type localExecutor struct {
 	bySession  map[string]string
 	cards      map[string]cardRecord
 	diffs      map[string]DiffStat
+	bases      map[string]string
 	refreshing map[string]bool
 	reading    map[string]bool
 	again      map[string]bool
@@ -175,6 +177,7 @@ func newLocalExecutor(h localHost, now func() time.Time) *localExecutor {
 		bySession:   map[string]string{},
 		cards:       map[string]cardRecord{},
 		diffs:       map[string]DiffStat{},
+		bases:       map[string]string{},
 		refreshing:  map[string]bool{},
 		reading:     map[string]bool{},
 		again:       map[string]bool{},
@@ -474,9 +477,11 @@ func (e *localExecutor) Capacity(runtime string) CapacityState {
 	return CapacityState{Free: until == nil, LimitUntil: until}
 }
 
-func (e *localExecutor) Diff(_ context.Context, card string) (DiffStat, error) {
+func (e *localExecutor) Diff(_ context.Context, card, base string) (DiffStat, error) {
 	e.mu.Lock()
+	e.bases[card] = base
 	stat, ok := e.diffs[card]
+	ok = ok && stat.base == base
 	rec, known := e.cards[card]
 	read := !ok && known && rec.Worktree != "" && !e.refreshing[card]
 	e.mu.Unlock()
@@ -489,7 +494,7 @@ func (e *localExecutor) Diff(_ context.Context, card string) (DiffStat, error) {
 	return DiffStat{}, ErrNotReady
 }
 
-func (e *localExecutor) Changed(ctx context.Context, card string) (string, []string, error) {
+func (e *localExecutor) Changed(ctx context.Context, card, base string) (string, []string, error) {
 	e.mu.Lock()
 	rec := e.cards[card]
 	e.mu.Unlock()
@@ -506,7 +511,7 @@ func (e *localExecutor) Changed(ctx context.Context, card string) (string, []str
 		return "", nil, slowRead(ctx, err)
 	}
 	tip := strings.TrimSpace(string(out))
-	if out, err = e.git(ctx, rec.Worktree, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--end-of-options", cmp.Or(rec.Base, defaultBase)+"..."+tip); err != nil {
+	if out, err = e.git(ctx, rec.Worktree, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--end-of-options", cmp.Or(base, rec.Base, defaultBase)+"..."+tip); err != nil {
 		return "", nil, slowRead(ctx, err)
 	}
 	if len(out) >= patchBytes {
@@ -1050,7 +1055,7 @@ func (e *localExecutor) worktreeFor(ctx context.Context, s StepStart) (string, e
 	if path == "" {
 		from := ""
 		if s.Base != "" {
-			if from = inRepo(s.Base); from == "" {
+			if from = inRepo(s.Base); from == "" && s.Remote == "" {
 				return "", fmt.Errorf("%w: %s", errNoBase, s.Base)
 			}
 		}
@@ -1061,6 +1066,9 @@ func (e *localExecutor) worktreeFor(ctx context.Context, s StepStart) (string, e
 		path = made
 	}
 	rec := cardRecord{Workspace: s.Workspace, Branch: s.Branch, Worktree: path, Base: s.Base}
+	if s.Remote != "" {
+		rec.Base = remoteOrigin + "/" + s.Remote
+	}
 	if err := e.h.StorageSet(ctx, execCardKey(s.Workspace, s.Card), rec); err != nil {
 		return "", err
 	}
@@ -1080,12 +1088,23 @@ func (e *localExecutor) makeWorktree(ctx context.Context, s StepStart, from stri
 	} else {
 		args["base"] = "local"
 	}
+	if s.Remote != "" {
+		args["remote"] = s.Remote
+	}
 	var op struct {
 		ID string `json:"id"`
 	}
 	if err := e.call(ctx, cmdid.GitWorktreeNew, s.Workspace, args, &op); err != nil {
 		return "", fmt.Errorf("make the worktree: %w", err)
 	}
+	path, err := e.awaitOp(ctx, s.Workspace, op.ID)
+	if err != nil {
+		return "", fmt.Errorf("make the worktree: %w", err)
+	}
+	return path, nil
+}
+
+func (e *localExecutor) awaitOp(ctx context.Context, ws, id string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, worktreeWait)
 	defer cancel()
 	for {
@@ -1093,13 +1112,16 @@ func (e *localExecutor) makeWorktree(ctx context.Context, s StepStart, from stri
 			Done  bool   `json:"done"`
 			Error string `json:"error"`
 			Path  string `json:"path"`
+			Kind  string `json:"kind"`
 		}
-		if err := e.call(ctx, cmdid.GitWorktreeOpStatus, s.Workspace, map[string]string{"id": op.ID}, &st); err != nil {
-			return "", fmt.Errorf("make the worktree: %w", err)
+		if err := e.call(ctx, cmdid.GitWorktreeOpStatus, ws, map[string]string{"id": id}, &st); err != nil {
+			return "", err
 		}
 		switch {
+		case st.Done && st.Kind == gitapi.GitOffline:
+			return "", fmt.Errorf("%w: %s", errBaseOffline, st.Error)
 		case st.Done && st.Error != "":
-			return "", fmt.Errorf("make the worktree: %s", st.Error)
+			return "", errors.New(st.Error)
 		case st.Done:
 			return st.Path, nil
 		}
@@ -1154,6 +1176,7 @@ func (e *localExecutor) diffOnce(card string) {
 	e.mu.Lock()
 	rec, ok := e.cards[card]
 	cached := e.diffs[card]
+	base := cmp.Or(e.bases[card], rec.Base, defaultBase)
 	e.mu.Unlock()
 	if !ok || rec.Worktree == "" {
 		return
@@ -1165,11 +1188,10 @@ func (e *localExecutor) diffOnce(card string) {
 		fmt.Fprintf(os.Stderr, "factory: tip of card %s: %v\n", card, err)
 		return
 	}
-	stat := DiffStat{Tip: strings.TrimSpace(string(tip))}
-	if stat.Tip == cached.Tip && stat.Tip != "" {
+	stat := DiffStat{Tip: strings.TrimSpace(string(tip)), base: base}
+	if stat.Tip == cached.Tip && stat.Tip != "" && stat.base == cached.base {
 		return
 	}
-	base := cmp.Or(rec.Base, defaultBase)
 	numstat, err := e.git(ctx, rec.Worktree, "diff", "--numstat", base+"...HEAD")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "factory: diff of card %s: %v\n", card, err)
@@ -1406,17 +1428,24 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 }
 
 func runGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_OPTIONAL_LOCKS=0")
+	out, said, err := runTool(ctx, "", append(os.Environ(), "LC_ALL=C", "GIT_OPTIONAL_LOCKS=0"), "", "git", append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)...)
+	if err != nil {
+		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, said)
+	}
+	return out, nil
+}
+
+func runTool(ctx context.Context, dir string, env []string, stdin, name string, args ...string) ([]byte, string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir, cmd.Env = dir, env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = gitWaitDelay
-	out := &cappedBuffer{max: patchBytes}
-	var stderr cappedBuffer
-	stderr.max = 4 << 10
-	cmd.Stdout, cmd.Stderr = out, &stderr
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.buf.String()))
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
 	}
-	return out.buf.Bytes(), nil
+	out, stderr := &cappedBuffer{max: patchBytes}, &cappedBuffer{max: 4 << 10}
+	cmd.Stdout, cmd.Stderr = out, stderr
+	err := cmd.Run()
+	return out.buf.Bytes(), strings.TrimSpace(stderr.buf.String()), err
 }

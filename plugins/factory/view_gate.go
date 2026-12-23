@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"clubmate/pkg/cmdid"
@@ -18,6 +17,7 @@ var errGateLeft = errors.New("this card left the gate")
 
 const (
 	actionApprove  = "approve"
+	approveShown   = actionApprove + "."
 	actionAskOpen  = "askOpen"
 	actionBackOpen = "backOpen"
 	actionRevise   = "revise"
@@ -110,7 +110,11 @@ func (a *app) noteShown(ws, page, card string) {
 		return
 	}
 	a.ui.mu.Lock()
-	a.ui.pages(ws).shown[page] = card
+	p := a.ui.pages(ws)
+	if p.shown[page] != card {
+		delete(p.ends, page)
+	}
+	p.shown[page] = card
 	a.ui.mu.Unlock()
 }
 
@@ -118,6 +122,8 @@ func (a *app) openAnew(ws, target string) {
 	kind, ref := pageOf(target)
 	if _, q := pageQuery(ref); kind == kindGate && q.Get("card") == "" {
 		a.noteShown(ws, target, "")
+	} else if kind == kindGate {
+		a.forgetEnds(ws, target)
 	}
 }
 
@@ -132,6 +138,9 @@ func (a *app) shownCard(ws, page string) string {
 
 func (a *app) gateSentence(ws string, b Board, s Step) string {
 	g := s.Gate
+	if isFinal(s) && b.Ends == endsPR {
+		return a.boardWords(ws, b).in(a.voice(textOnlyYours, "Only %s can approve: other people will see the pull request.")) + " This is the final gate."
+	}
 	if g.Decider == "" {
 		return "Nobody has to approve. A card lands when its checks pass."
 	}
@@ -222,7 +231,7 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	}
 	summary := a.summaryNodes(ws, b, picked, s.ID)
 	if !a.watches() {
-		summary = append(summary, sdui.MutedText("Diff · "+a.diffLine(ctx, picked.ID)))
+		summary = append(summary, sdui.MutedText("Diff · "+a.diffLine(ctx, b, picked)))
 	}
 	body := []sdui.Node{section(head...)}
 	if len(summary) > 0 {
@@ -232,8 +241,21 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 		body = append(body, a.boardDocs(ws, id, b.ID, docs))
 	}
 	body = append(body, a.threadTail(ws, id, b, picked))
+	approve, foot := a.gateFoot(ws, b, s, picked)
+	yes := actionApprove
+	if isFinal(s) {
+		end := a.endOf(ws, b, picked)
+		yes = approveShown + end.mark()
+		if a.seeEnds(ws, id, picked, end) {
+			text := textEndsChanged
+			if end.Ends != endsPR {
+				text = textEndsLands
+			}
+			foot = append([]sdui.Node{sdui.WithTone(sdui.Text(text), a.alert(toneWarning))}, foot...)
+		}
+	}
 	primary := sdui.WithGap(sdui.HStack(
-		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/approve", "Approve #"+strconv.Itoa(picked.Number), "checkmark"), actionApprove), sdui.VariantPrimary),
+		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/approve", approve, "checkmark"), yes), sdui.VariantPrimary),
 		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/askOpen", "Ask or revise…", ""), actionAskOpen), sdui.VariantSecondary),
 	), buttonGap)
 	var more []sdui.Node
@@ -250,11 +272,7 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	if f := a.form(ws, id); f.Kind != "" {
 		return body, sdui.VStack(sdui.Divider(), sdui.FitScroll(a.gateForm(id, b, s, f)))
 	}
-	foot := []sdui.Node{row}
-	if isFinal(s) {
-		foot = []sdui.Node{sdui.MutedText("Approving lands the card in " + baseOf(b) + "."), row}
-	}
-	return body, sdui.VStack(sdui.Divider(), sdui.WithInset(sdui.WithGap(sdui.VStack(foot...), buttonGap), sdui.InsetPage))
+	return body, sdui.VStack(sdui.Divider(), sdui.WithInset(sdui.WithGap(sdui.VStack(append(foot, row)...), buttonGap), sdui.InsetPage))
 }
 
 func foldedText(c Card) sdui.Node {
@@ -302,6 +320,9 @@ func (a *app) deciderName(ws string, b Board, s Step) string {
 
 func (a *app) ruleLine(ws string, b Board, s Step) string {
 	g := s.Gate
+	if isFinal(s) && b.Ends == endsPR {
+		return "decides: " + a.whom() + a.boardWords(ws, b).in(" · then Clubmate opens a pull request")
+	}
 	if g.Decider == "" {
 		return wordsNobodyApproves + ": " + lineLandsItself
 	}
@@ -321,10 +342,10 @@ func (a *app) stepSummary(ws string, c Card, step string) (stepNote, bool) {
 	return stepNoteOf(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)), step)
 }
 
-func (a *app) diffLine(ctx context.Context, card string) string {
-	d, err := a.exec.Diff(ctx, card)
+func (a *app) diffLine(ctx context.Context, b Board, c Card) string {
+	d, err := a.exec.Diff(ctx, c.ID, diffBase(b, c))
 	switch {
-	case err != nil && !a.hasWorktree(card):
+	case err != nil && !a.hasWorktree(c.ID):
 		return "no branch yet"
 	case err != nil:
 		return "not read yet"
@@ -397,6 +418,12 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		}
 	}
 	action := ev.Action
+	shown, marked := strings.CutPrefix(action, approveShown)
+	if marked {
+		action = actionApprove
+	} else {
+		shown = ""
+	}
 	if action == actionKey {
 		combo, err := stringValue(ev.Value)
 		if err != nil {
@@ -444,7 +471,11 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		if picked.ID == "" {
 			return nil, errNoOpenGate
 		}
-		_, err := a.run(ctx, ev, cmdid.FactoryGateAnswer, gateAnswerArgs{Card: picked.ID, Verdict: verdict, Step: step, Notes: notes})
+		args := gateAnswerArgs{Card: picked.ID, Verdict: verdict, Step: step, Notes: notes}
+		if verdict == verdictApprove && isFinal(s) {
+			args.Shown = cmp.Or(shown, a.seenEnds(ws, id, picked))
+		}
+		_, err := a.run(ctx, ev, cmdid.FactoryGateAnswer, args)
 		return nil, a.closeAfter(ws, id, err)
 	}
 	switch action {

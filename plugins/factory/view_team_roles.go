@@ -268,6 +268,9 @@ func (a *app) looseNow(ws string, c Card) (now sdui.GridNow, waits bool) {
 	switch {
 	case c.State != stateQueued && c.State != stateWorking:
 		return a.cardNow(c, false), false
+	case c.Landing.asksPR():
+		text, _, _ := a.prLine(Board{}, c)
+		return sdui.GridNow{Text: number + text, Icon: iconWork, Tone: toneAccent}, false
 	case c.Landing != nil && c.Landing.Go:
 		return sdui.GridNow{Text: "Landing " + number, Detail: c.Title, Icon: iconWork, Tone: toneAccent}, false
 	case c.State == stateQueued || a.orphaned(ws, c):
@@ -378,6 +381,9 @@ func (a *app) cardNow(c Card, previous bool) sdui.GridNow {
 		return now
 	case stateBlocked:
 		return sdui.GridNow{Text: number + " stuck", Detail: cmp.Or(c.Why, "no reason given"), Icon: iconAlert, Tone: toneDanger}
+	case statePullRequest, statePRClosed:
+		text, tone, _ := a.prLine(Board{}, c)
+		return sdui.GridNow{Text: number + keySeparator + text, Icon: iconPR, Tone: tone}
 	case stateCapReached:
 		return sdui.GridNow{Text: number + " used all its rounds", Detail: c.Why, Icon: iconAlert, Tone: a.alert(toneDanger)}
 	}
