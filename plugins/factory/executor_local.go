@@ -75,6 +75,7 @@ const (
 	landClosedText  = "the session closed before it landed"
 	wordsFolderGone = "its folder %s is gone; run git worktree prune, then try again"
 	landRefuseGrace = 45 * time.Second
+	idleAfter       = 45 * time.Second
 	replayTimeout   = 30 * time.Second
 	topicGitLanded  = "git.landed"
 	pluginSource    = "plugin:"
@@ -146,6 +147,8 @@ type runState struct {
 	limit  *time.Time
 	queued string
 	ended  time.Time
+	idle   time.Time
+	told   bool
 	live   liveLine
 
 	turn     int
@@ -175,6 +178,7 @@ type localExecutor struct {
 	now         func() time.Time
 	git         gitRunner
 	refuseGrace time.Duration
+	idleGrace   time.Duration
 	onLine      func(ws, card, run string, gone bool)
 	closeRetry  time.Duration
 
@@ -213,6 +217,7 @@ func newLocalExecutor(h localHost, now func() time.Time) *localExecutor {
 		now:         now,
 		git:         runGit,
 		refuseGrace: landRefuseGrace,
+		idleGrace:   idleAfter,
 		closeRetry:  closeRetryAfter,
 		runs:        map[string]*runState{},
 		bySession:   map[string]string{},
@@ -1159,7 +1164,9 @@ func (e *localExecutor) Tell(ctx context.Context, run string) {
 		event(execEnded)
 		return
 	}
-	e.update(run, func(st *runState) { st.asking, st.read, st.limit, st.queued = "", false, nil, "" })
+	e.update(run, func(st *runState) {
+		st.asking, st.read, st.limit, st.queued, st.idle, st.told = "", false, nil, "", time.Time{}, false
+	})
 	if !e.refresh(ctx, rec.Session) {
 		return
 	}
@@ -1292,6 +1299,7 @@ func (e *localExecutor) askEvents(ctx context.Context, run string, row agentsapi
 		st.read = st.read && key == prev
 		read = st.read
 	})
+	e.idleEvent(run, row, key != "")
 	var form *Question
 	if key != "" && !read {
 		var err error
@@ -1308,6 +1316,30 @@ func (e *localExecutor) askEvents(ctx context.Context, run string, row agentsapi
 		e.emit(ExecEvent{Kind: execAnswered, Workspace: rec.Workspace, Card: rec.Card, Run: run})
 	case quiet && !told:
 		e.emit(ExecEvent{Kind: execQuiet, Workspace: rec.Workspace, Card: rec.Card, Run: run, Turn: row.Turns})
+	}
+}
+
+func (e *localExecutor) idleEvent(run string, row agentsapi.Session, asks bool) {
+	var later, told bool
+	grace := e.idleGrace
+	rec := e.update(run, func(st *runState) {
+		if row.Status != statusIdle || asks || !st.Started || st.Landing || st.limit != nil {
+			st.idle, st.told = time.Time{}, false
+			return
+		}
+		switch {
+		case st.told:
+		case st.idle.IsZero():
+			st.idle, later = e.now(), true
+		case e.now().Sub(st.idle) >= grace:
+			st.told, told = true, true
+		}
+	})
+	if later {
+		e.refreshAfter(row.ID, grace)
+	}
+	if told {
+		e.emit(ExecEvent{Kind: execIdle, Workspace: rec.Workspace, Card: rec.Card, Run: run})
 	}
 }
 

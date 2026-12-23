@@ -486,7 +486,7 @@ func (a *app) lastRun(ws string, c Card) (string, bool) {
 	if cl, ok := a.store.claim(ws, c.ID); ok {
 		return cl.Run, true
 	}
-	runs := a.store.pastRuns(ws, c.ID)
+	runs := a.store.stepRuns(ws, c.ID)
 	if len(runs) == 0 {
 		return "", false
 	}

@@ -22,8 +22,8 @@ func TestEveryBoardFieldIsInTheChangeList(t *testing.T) {
 	agents := []string{"fa_1"}
 	live := Board{
 		Columns: []Column{{ID: "work", Title: "Work", Kind: columnProgress}},
-		Steps: []Step{{ID: "dev", Title: "Dev", Role: "dev", Column: "work", Kind: "feature", SameAgentAs: "plan", Gate: &Gate{
-			Decider: userLocal, When: []string{"architecture"}, Fallback: &Fallback{After: time.Hour, To: "model:fable"},
+		Steps: []Step{{ID: "dev", Title: "Dev", Role: "dev", Column: "work", Kind: "feature", SameAgentAs: "plan", Experts: []string{"legal"}, Gate: &Gate{
+			Decider: userLocal, When: []string{"architecture"}, Fallback: &Fallback{After: time.Hour, To: "model:fable"}, Committee: &Committee{Roles: []string{"legal"}, Rule: ruleAll},
 		}}},
 		Moves:  []Move{{From: "dev", To: "qa", Cap: 2}, {From: "dev", To: "done"}},
 		Roles:  []Role{{ID: "dev", Title: "Dev", Filler: userLocal, Agents: &agents}},

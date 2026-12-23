@@ -3,9 +3,12 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +17,7 @@ import (
 
 const (
 	timelineChunk = 50
+	timelineBytes = 128 << 10
 	journalChunk  = 200
 )
 
@@ -32,6 +36,9 @@ type Entry struct {
 
 	ByFallback bool   `json:"byFallback,omitempty"`
 	Ran        string `json:"ran,omitempty"`
+	Council    string `json:"council,omitempty"`
+	Role       string `json:"role,omitempty"`
+	Word       string `json:"word,omitempty"`
 }
 
 type JournalRef struct {
@@ -53,6 +60,25 @@ type cardLine struct {
 	mu      sync.Mutex
 	loaded  bool
 	entries []Entry
+	last    piece
+}
+
+type piece struct {
+	chunk int
+	part  int
+	from  int
+	bytes int
+}
+
+func (p piece) next(pos, size int) piece {
+	if chunk := pos / timelineChunk; chunk > p.chunk {
+		return piece{chunk: chunk, from: pos, bytes: size}
+	}
+	if p.bytes > 0 && p.bytes+size > timelineBytes {
+		return piece{chunk: p.chunk, part: p.part + 1, from: pos, bytes: size}
+	}
+	p.bytes += size
+	return p
 }
 
 type journalIndex struct {
@@ -94,27 +120,41 @@ func (t *timeline) append(ctx context.Context, ws, card string, e Entry) (Entry,
 	if err := t.loadLine(ctx, line, ws, card); err != nil {
 		return Entry{}, err
 	}
-	e.ID = id.New("fe")
+	if e.ID != "" {
+		if i := slices.IndexFunc(line.entries, func(old Entry) bool { return old.ID == e.ID }); i >= 0 {
+			return line.entries[i], t.refer(ctx, ws, board, card, e.ID)
+		}
+	} else {
+		e.ID = id.New("fe")
+	}
 	if e.At.IsZero() {
 		e.At = t.now()
 	}
-	pos := len(line.entries)
-	chunk := pos / timelineChunk
-	stored := append(slices.Clone(line.entries[chunk*timelineChunk:]), e)
-	if err := t.h.StorageSet(ctx, tlKey(ws, card, chunk), stored); err != nil {
+	size, err := entrySize(e)
+	if err != nil {
+		return Entry{}, err
+	}
+	last := line.last.next(len(line.entries), size)
+	stored := append(slices.Clone(line.entries[last.from:]), e)
+	if err := t.h.StorageSet(ctx, tlKey(ws, card, last), stored); err != nil {
 		return Entry{}, err
 	}
 	line.entries = append(line.entries, e)
+	line.last = last
 	for _, fn := range t.watch {
 		fn(ws, card)
 	}
+	return e, t.refer(ctx, ws, board, card, e.ID)
+}
+
+func (t *timeline) refer(ctx context.Context, ws, board, card, entry string) error {
 	if derivedBoard(board) {
-		return e, nil
+		return nil
 	}
-	if err := t.index(ctx, ws, board, JournalRef{Card: card, Entry: e.ID}); err != nil {
-		return e, fmt.Errorf("journal index: %w", err)
+	if err := t.index(ctx, ws, board, JournalRef{Card: card, Entry: entry}); err != nil {
+		return fmt.Errorf("journal index: %w", err)
 	}
-	return e, nil
+	return nil
 }
 
 func (t *timeline) list(ws, card string, before, n int) []Entry {
@@ -158,16 +198,51 @@ func (t *timeline) loadLine(ctx context.Context, line *cardLine, ws, card string
 	}
 	slices.Sort(keys)
 	var entries []Entry
+	var last piece
+	seen := map[string]bool{}
 	for _, key := range keys {
 		var chunk []Entry
 		if ok, err := t.h.StorageGet(ctx, key, &chunk); err != nil || !ok {
 			return fmt.Errorf("read %s: %w", key, err)
 		}
-		entries = append(entries, chunk...)
+		if last, err = pieceOf(strings.TrimPrefix(key, tlPrefix(ws, card))); err != nil {
+			return fmt.Errorf("read %s: %w", key, err)
+		}
+		last.from = len(entries)
+		for _, e := range chunk {
+			if seen[e.ID] {
+				continue
+			}
+			size, err := entrySize(e)
+			if err != nil {
+				return fmt.Errorf("read %s: %w", key, err)
+			}
+			seen[e.ID] = true
+			entries = append(entries, e)
+			last.bytes += size
+		}
 	}
-	line.entries = entries
+	line.entries, line.last = entries, last
 	line.loaded = true
 	return nil
+}
+
+func pieceOf(name string) (piece, error) {
+	chunk, part, cut := strings.Cut(name, "-")
+	n, err := strconv.Atoi(chunk)
+	if err != nil {
+		return piece{}, err
+	}
+	p := piece{chunk: n}
+	if cut {
+		p.part, err = strconv.Atoi(part)
+	}
+	return p, err
+}
+
+func entrySize(e Entry) (int, error) {
+	raw, err := json.Marshal(e)
+	return len(raw) + len(","), err
 }
 
 func (t *timeline) index(ctx context.Context, ws, board string, ref JournalRef) error {
@@ -318,7 +393,7 @@ func (idx *journalIndex) isChecked() bool {
 
 func checkEntry(e Entry) error {
 	switch e.Kind {
-	case entryMove, entryPost, entryVerdict, entryMark, entryRetro:
+	case entryMove, entryPost, entryVerdict, entryMark, entryRetro, entryOpinion, entryVote:
 	default:
 		return fmt.Errorf("timeline entry kind %q is not known", e.Kind)
 	}

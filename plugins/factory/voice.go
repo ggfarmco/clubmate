@@ -67,6 +67,9 @@ func (a *app) markWords(text string) string {
 	if text == markUnread {
 		return a.voice("", "waits for %s: the changed files could not be read")
 	}
+	if rest, ok := strings.CutSuffix(text, markVoteToYou); ok {
+		return rest + a.voice("", "The card went to %s.")
+	}
 	if text == markReverted {
 		return a.voice("", "reverted by %s")
 	}

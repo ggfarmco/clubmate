@@ -32,7 +32,8 @@ func derivedBoard(id string) bool {
 }
 
 func partBoard(b Board, parent Card) Board {
-	out := b.clone()
+	b = b.clone()
+	out := b
 	out.ID, out.Base, out.Pending, out.Risk, out.Ends = partBoardID(b.ID, parent.ID), parent.Branch, nil, nil, ""
 	out.EndsProposed, out.PendingBy, out.OnAsk = nil, nil, ""
 	out.Steps, out.Moves = nil, nil
@@ -55,6 +56,12 @@ func partBoard(b Board, parent Card) Board {
 		done, _ = stepOf(b, id)
 	}
 	out.Steps = append(out.Steps, land, done)
+	for i := range out.Steps {
+		out.Steps[i].Experts = nil
+		if out.Steps[i].Gate != nil {
+			out.Steps[i].Gate.Committee = nil
+		}
+	}
 	for _, m := range b.Moves {
 		if hasStep(out, m.From) && hasStep(out, m.To) {
 			out.Moves = append(out.Moves, m)
@@ -211,6 +218,9 @@ func (c Card) assembled(b Board) bool {
 func (a *app) columnFor(ws string, c Card, b Board) string {
 	if c.State == stateParts {
 		return a.swarmOf(ws, b, c).Column
+	}
+	if _, asks := a.expertAsks(ws, c); asks {
+		c.State = stateAsksYou
 	}
 	return a.cardColumn(c, b)
 }

@@ -54,7 +54,8 @@
     "title": "Title",
     "role": "Role",
     "step": "Step",
-    "stepTitle": "StepTitle"
+    "stepTitle": "StepTitle",
+    "expert": true
   },
   "cronJob": "CronJob",
   "trigger": "Trigger",

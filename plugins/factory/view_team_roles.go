@@ -267,6 +267,8 @@ func (a *app) looseRows(ws string, r Role, cards []Card, filled bool) []sdui.Ite
 func (a *app) looseNow(ws string, c Card) (now sdui.GridNow, waits bool) {
 	number := "#" + cardNo(c)
 	switch {
+	case c.atWork() != nil:
+		return expertsNow(c, c.atWork()), false
 	case c.State != stateQueued && c.State != stateWorking:
 		return a.cardNow(c, false), false
 	case c.Landing.asksPR():
@@ -341,6 +343,13 @@ func (a *app) gateLineText(ws string, b Board, r Role, s Step, named bool) strin
 	if named && !s.Gate.Final {
 		text += " after " + stepWord(r, s)
 	}
+	if m := s.Gate.Committee; m != nil {
+		text = "The experts vote on " + what
+		if named {
+			text += " after " + stepWord(r, s)
+		}
+		text += keySeparator + ruleWords[m.Rule] + keySeparator + a.voice("you decide when the vote does not", "%s decides when the vote does not")
+	}
 	fb := s.Gate.Fallback
 	if fb == nil {
 		return text + keySeparator + "No fallback"
@@ -362,9 +371,21 @@ func (a *app) workerNow(ws string, addr Address, cards []Card, previous bool) []
 			out = append(out, sdui.GridNow{Text: "#" + cardNo(c) + a.voice(" waits for you", " waits for %s"), Detail: c.Title, Icon: iconAlert, Tone: a.alert(toneWarning)})
 			continue
 		}
+		if k := c.atWork(); k != nil && !slices.ContainsFunc(k.Seats, func(s seat) bool { return s.State == seatWorking && s.Agent == addr }) {
+			out = append(out, expertsNow(c, k))
+			continue
+		}
 		out = append(out, a.cardNow(c, previous))
 	}
 	return out
+}
+
+func expertsNow(c Card, k *council) sdui.GridNow {
+	words := "Experts look at #"
+	if k.Kind == councilVotes {
+		words = "Experts vote on #"
+	}
+	return sdui.GridNow{Text: words + cardNo(c), Detail: c.Title, Icon: iconExperts, Tone: "neutral"}
 }
 
 func (a *app) cardNow(c Card, previous bool) sdui.GridNow {

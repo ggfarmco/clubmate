@@ -34,7 +34,26 @@ var groupLabels = map[string]string{groupPlanning: "Planning", groupCode: "Code"
 
 func (a *app) spendOf(ws string, b Board, c Card, tm cardTime) spendView {
 	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
-	return cardSpend(b, c, tm, a.spendSessions(ws, b, c), landers(c, entries), a.store.weeks(ws), a.now())
+	return cardSpend(b, c, tm, a.markSeats(ws, c, a.spendSessions(ws, b, c)), landers(c, entries), a.store.weeks(ws), a.now())
+}
+
+func (a *app) markSeats(ws string, c Card, sessions []spendSession) []spendSession {
+	seats := map[string]bool{}
+	for _, p := range a.store.pastRuns(ws, c.ID) {
+		seats[sessionOf(p.Run)] = p.Seat != ""
+	}
+	for _, k := range c.councils() {
+		for _, s := range k.Seats {
+			if s.Run != "" {
+				seats[sessionOf(s.Run)] = true
+			}
+		}
+	}
+	out := slices.Clone(sessions)
+	for i := range out {
+		out[i].Seat = seats[out[i].Session]
+	}
+	return out
 }
 
 func (a amount) money() string {
@@ -181,9 +200,12 @@ func (v spendView) silent(b Board) string {
 }
 
 func (v spendView) missing(b Board) string {
-	var running, out, lines []string
+	var running, experts, out, lines []string
 	for _, s := range v.Steps {
-		if s.Running > 0 {
+		if s.Seats.Running > 0 {
+			experts = append(experts, spendLabel(b, s.ID))
+		}
+		if s.Running > s.Seats.Running {
 			running = append(running, spendLabel(b, s.ID))
 		}
 	}
@@ -195,9 +217,15 @@ func (v spendView) missing(b Board) string {
 		out = append(out, "the "+silent)
 	}
 	for _, s := range v.Steps {
-		if s.Lost > 0 {
-			out = append(out, lostTurns(s.Lost, shortLabel(b, s.ID)))
+		if s.Seats.Lost > 0 {
+			out = append(out, lostTurns(s.Seats.Lost, "expert"))
 		}
+		if own := s.Lost - s.Seats.Lost; own > 0 {
+			out = append(out, lostTurns(own, shortLabel(b, s.ID)))
+		}
+	}
+	if len(experts) > 0 {
+		lines = append(lines, "The experts of "+texts.And(experts)+" are still running.")
 	}
 	if len(running) > 0 {
 		verb := " is still running."

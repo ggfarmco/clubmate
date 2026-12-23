@@ -17,16 +17,23 @@ func shownCardSession(infos []sessionInfo, card string) (sessionInfo, bool) {
 }
 
 func ofCard(info sessionInfo, card string) bool {
-	return info.Kind == "" && !info.closed() && !info.isAside() && info.Card != nil && info.Card.ID == card
+	return info.Kind == "" && !info.closed() && !info.isAside() && info.Card != nil && info.Card.ID == card && (!info.Card.Expert || info.NeedsYou)
 }
 
 func cardBefore(x, y sessionInfo) bool {
 	return cmp.Or(
 		cmp.Compare(cardRank(x), cardRank(y)),
-		needSince(y).Compare(needSince(x)),
+		waitOrder(x, y),
 		y.CreatedAt.Compare(x.CreatedAt),
 		cmp.Compare(x.ID, y.ID),
 	) < 0
+}
+
+func waitOrder(x, y sessionInfo) int {
+	if x.Card.Expert && y.Card.Expert {
+		return needSince(x).Compare(needSince(y))
+	}
+	return needSince(y).Compare(needSince(x))
 }
 
 func cardRank(info sessionInfo) int {

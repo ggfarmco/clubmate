@@ -54,13 +54,16 @@ func (a *app) decide(ws string, b Board, c Card, infos func() []RuntimeInfo, ope
 		d.Kind, d.Why = decideWait, waitsForBase
 		return d
 	}
-	candidates := a.candidates(ws, b, c, step, role, open)
+	same, did := a.sameAgent(ws, b, c, step)
+	return a.pick(ws, b, d, a.candidates(ws, b, c, step, role, open), same, did, infos, open)
+}
+
+func (a *app) pick(ws string, b Board, d decision, candidates []Agent, same Address, did Step, infos func() []RuntimeInfo, open map[Address]int) decision {
 	if len(candidates) == 0 {
 		d.Kind = decideNobody
 		return d
 	}
 	runtimes := infos()
-	same, did := a.sameAgent(ws, b, c, step)
 	var limited *route
 	var hard []string
 	var install []decision
@@ -108,7 +111,7 @@ func (a *app) decide(ws string, b Board, c Card, infos func() []RuntimeInfo, ope
 	case len(d.SignIn) > 0:
 		d.Kind, d.Why = decideSignIn, fmt.Sprintf(waitsForSignIn, strings.Join(d.SignIn, ", "))
 	default:
-		d.Kind, d.Agent, d.Why = decideBlock, candidates[0], noRunnableWhy(role, hard)
+		d.Kind, d.Agent, d.Why = decideBlock, candidates[0], noRunnableWhy(d.Role, hard)
 	}
 	return d
 }

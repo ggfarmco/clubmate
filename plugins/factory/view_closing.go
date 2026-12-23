@@ -143,7 +143,7 @@ func (a *app) wontDoPressed(ctx context.Context, ev pluginsdk.UIEvent, id string
 		return nil
 	}
 	_, working := a.store.claim(ws, c.ID)
-	if working || slices.ContainsFunc(a.store.partsOf(ws, c.ID), func(p Card) bool { return a.partWorks(ws, p) }) {
+	if working || c.atWork() != nil || slices.ContainsFunc(a.store.partsOf(ws, c.ID), func(p Card) bool { return a.partWorks(ws, p) }) {
 		a.setForm(ws, id, pageForm{Kind: formStop})
 		return nil
 	}

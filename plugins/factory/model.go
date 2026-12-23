@@ -22,6 +22,8 @@ const (
 	addrCron    = "cron"
 	addrTrigger = "trigger"
 
+	addrCommittee = "committee"
+
 	userLocal Address = "user:local"
 
 	defaultRuntime = "claude"
@@ -38,7 +40,7 @@ func ParseAddress(s string) (kind, ref string, err error) {
 			return "", "", fmt.Errorf("invalid address %q: want model:<runtime>/<model>", s)
 		}
 		return kind, ref, nil
-	case addrUser, addrAgent, addrSession, addrCron, addrTrigger, addrPerson:
+	case addrUser, addrAgent, addrSession, addrCron, addrTrigger, addrPerson, addrCommittee:
 		return kind, ref, nil
 	}
 	return "", "", fmt.Errorf("address %q: %w", s, ErrRemoteAddress)
@@ -83,6 +85,7 @@ const (
 	stateDone             = "done"
 	stateWontDo           = "wontDo"
 	stateParts            = "parts"
+	stateCouncil          = "council"
 )
 
 const (
@@ -91,6 +94,8 @@ const (
 	entryVerdict = "verdict"
 	entryMark    = "mark"
 	entryRetro   = "retro"
+	entryOpinion = "opinion"
+	entryVote    = "vote"
 )
 
 const (
@@ -157,14 +162,26 @@ type Step struct {
 	Code   bool   `json:"code,omitempty"`
 	Gate   *Gate  `json:"gate,omitempty"`
 
-	SameAgentAs string `json:"sameAgentAs,omitempty"`
+	SameAgentAs string   `json:"sameAgentAs,omitempty"`
+	Experts     []string `json:"experts,omitempty"`
 }
 
 type Gate struct {
-	Decider  Address   `json:"decider"`
-	When     []string  `json:"when,omitempty"`
-	Fallback *Fallback `json:"fallback,omitempty"`
-	Final    bool      `json:"final,omitempty"`
+	Decider   Address    `json:"decider"`
+	When      []string   `json:"when,omitempty"`
+	Fallback  *Fallback  `json:"fallback,omitempty"`
+	Final     bool       `json:"final,omitempty"`
+	Committee *Committee `json:"committee,omitempty"`
+}
+
+type Committee struct {
+	Roles []string `json:"roles,omitempty"`
+	Rule  string   `json:"rule"`
+}
+
+type ExpertSkip struct {
+	Role string `json:"role"`
+	Why  string `json:"why"`
 }
 
 type Fallback struct {
@@ -235,11 +252,14 @@ type Card struct {
 	Risk         *CardRisk      `json:"risk,omitempty"`
 	Split        *Split         `json:"split,omitempty"`
 	Part         *Part          `json:"part,omitempty"`
+	SkipExperts  []ExpertSkip   `json:"skipExperts,omitempty"`
 	ResultRun    string         `json:"resultRun,omitempty"`
 	PR           *PullRequest   `json:"pr,omitempty"`
 	RevertPR     *PullRequest   `json:"revertPR,omitempty"`
 
-	held *hold
+	held    *hold
+	council *council
+	ballot  *council
 }
 
 type Split struct {
@@ -411,6 +431,7 @@ func (b Board) clone() Board {
 	b.Steps = slices.Clone(b.Steps)
 	for i := range b.Steps {
 		b.Steps[i].Gate = b.Steps[i].Gate.clone()
+		b.Steps[i].Experts = slices.Clone(b.Steps[i].Experts)
 	}
 	b.Moves = slices.Clone(b.Moves)
 	b.Roles = slices.Clone(b.Roles)
@@ -460,10 +481,27 @@ func (g *Gate) clone() *Gate {
 		fallback := *g.Fallback
 		out.Fallback = &fallback
 	}
+	out.Committee = g.Committee.clone()
 	return &out
 }
 
+func (m *Committee) equal(o *Committee) bool {
+	if m == nil || o == nil {
+		return m == o
+	}
+	return m.Rule == o.Rule && slices.Equal(m.Roles, o.Roles)
+}
+
+func (m *Committee) clone() *Committee {
+	if m == nil {
+		return nil
+	}
+	return &Committee{Roles: slices.Clone(m.Roles), Rule: m.Rule}
+}
+
 func (c Card) clone() Card {
+	c.SkipExperts = slices.Clone(c.SkipExperts)
+	c.council, c.ballot = c.council.clone(), c.ballot.clone()
 	c.Conditions = slices.Clone(c.Conditions)
 	c.Loops = maps.Clone(c.Loops)
 	c.Attachments = slices.Clone(c.Attachments)

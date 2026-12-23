@@ -18,6 +18,7 @@ const (
 	decisionLines = 4
 
 	wordsNobodyApproves = "nobody approves"
+	wordsExpertsVote    = "experts vote"
 	lineLandsItself     = "a card lands when its checks pass"
 
 	dateAhead  = 24 * time.Hour
@@ -78,9 +79,13 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 	case h.Kind == holdUnread:
 		return a.only(a.lineOnly()+"Clubmate can't read which files the card changes: "+unreadWhy(h.Err)+".", "files not read")
 	case r.Fallback == nil && r.Kind == requestQuestion:
-		return waitWords{Badge: a.asksOwner(b, r.Step), Line: a.lineNobody()}
+		return waitWords{Badge: a.asksOwner(b, c, r), Line: a.lineNobody()}
 	case r.Fallback == nil:
-		return a.only(a.lineNobody())
+		words := a.only(a.lineNobody())
+		if count := c.voteCount(); count != "" && r.Step == c.Step {
+			words.Badge = count
+		}
+		return words
 	case h.Kind == holdReading:
 		return a.only(a.onlyDecide()+" until Clubmate has read which files the card changes.", "reading files")
 	}
@@ -113,14 +118,16 @@ func (a *app) cardWords(ws string, c Card) (waitWords, bool) {
 	case ok:
 		return a.waitWords(ws, b, c, r), true
 	case c.State == stateAsksYou:
-		return waitWords{Badge: a.asksOwner(b, c.Step)}, false
+		return waitWords{Badge: a.asksOwner(b, c, Request{Step: c.Step})}, false
 	}
 	return a.only(""), false
 }
 
-func (a *app) asksOwner(b Board, step string) string {
-	s, _ := stepOf(b, step)
-	return roleTitle(b, s) + " asks " + a.whom()
+func (a *app) asksOwner(b Board, c Card, r Request) string {
+	if _, s := c.liveSeat(r.Run); s != nil {
+		return s.name() + " asks " + a.whom()
+	}
+	return stepName(b, r.Step) + " asks " + a.whom()
 }
 
 func (a *app) only(line string, why ...string) waitWords {
@@ -209,6 +216,9 @@ func (a *app) gateWords(ws string, b Board, s Step) string {
 	}
 	if s.Gate.Decider == "" {
 		return wordsNobodyApproves
+	}
+	if s.Gate.Committee != nil {
+		return wordsExpertsVote
 	}
 	if !isHuman(s.Gate.Decider) {
 		return a.shortName(ws, s.Gate.Decider)

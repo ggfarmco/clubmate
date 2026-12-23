@@ -301,10 +301,12 @@ func TestAgentTimesReachAnOldPhoneWithTheSameNumbers(t *testing.T) {
 	storecontract.Check(t, "./internal/sdui", "sdui-agent-times.json", storecontract.Indent(t, raw))
 }
 
+const opinionText = "Все подписки уходят 1-го числа. Это 400 посылок в день, а склад собирает 150.\nЯ взял заказы за ноябрь. В обычный день уходит 90 посылок, в самый занятой ушло 162, и последние 12 курьер забрал уже утром. Если подпишется хотя бы треть постоянных покупателей, на 1-е число придётся 400 наборов.\nПомочь может смена на выходных."
+
 func partsProps() sdui.PartsProps {
 	return sdui.PartsProps{
 		Title: "Parts", Summary: "1 stuck · 2 of 4 done", Note: "You moved the card to Developer: plan at 15:20.", Foot: "Lines of code without tests, docs and generated files.",
-		Columns: []string{"Lines planned", "written", "Lines written", "plan"}, Selected: "fc_7", Open: "partOpen", Act: "partAct",
+		Columns: []string{"Lines planned", "written", "Lines written", "plan"}, Selected: "fc_7", Open: "partOpen", Act: "partAct", StateRight: true,
 		Acts: []sdui.PartAct{{ID: "goon", Label: "Go on with the parts"}},
 		Rows: []sdui.PartRow{
 			{
@@ -318,6 +320,10 @@ func partsProps() sdui.PartsProps {
 				Rows: []sdui.PartRow{{ID: "fc_2", Kind: sdui.PartRowPart, Number: "3.2", Title: "Caller tokens", Tone: sdui.PartDone, Planned: "2,700", Written: "3,091", Over: true, Detail: "91 over the limit."}},
 			},
 			{ID: "fc_8", Kind: sdui.PartRowLeft, Number: "3.8", Title: "Export", State: "Left out · you, 14:02", Tone: sdui.PartLeft},
+			{
+				ID: "warehouse", Kind: sdui.PartRowPart, Title: "Warehouse", State: "Against", Tone: sdui.PartAgainst, Cut: 3,
+				Detail: opinionText, Change: "Отправлять в тот день месяца, когда покупатель оформил первый заказ.",
+			},
 		},
 	}
 }
@@ -335,6 +341,7 @@ func TestPartsForAStorePhone(t *testing.T) {
 		{ID: "done", Label: "3.1, 3.2", Detail: "Done, in the branch of #3", Caption: "plan 4,500 lines · written 4,827"},
 		{ID: "fc_2", Label: "3.2 Caller tokens", Caption: "plan 2,700 lines · written 3,091"},
 		{ID: "fc_8", Label: "3.8 Export", Detail: "Left out · you, 14:02"},
+		{ID: "warehouse", Label: "Warehouse", Detail: "Against", Caption: opinionText},
 	}, rowsOf(t, list))
 	newer, ok := list.Props["newer"].(map[string]any)
 	require.True(t, ok)

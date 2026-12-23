@@ -184,7 +184,7 @@ func (a *app) defaultBack(ws, id string) string {
 		switch {
 		case ok && c.Part != nil:
 			return cardPage(c.Part.Parent)
-		case ok && !needsYou(c.State):
+		case ok && !a.cardNeedsYou(ws, c):
 			return boardPage(c.Board)
 		}
 		return pageNeeds

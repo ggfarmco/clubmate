@@ -315,7 +315,7 @@ func landers(c Card, entries []Entry) map[string]bool {
 }
 
 func (a *app) codeRun(ws string, c Card, b Board) (string, bool) {
-	for _, p := range slices.Backward(a.store.pastRuns(ws, c.ID)) {
+	for _, p := range slices.Backward(a.store.stepRuns(ws, c.ID)) {
 		if landerStep(b, c, p.Step) && !p.Ended {
 			return p.Run, true
 		}
@@ -631,7 +631,7 @@ func (a *app) landFailed(ctx context.Context, ev ExecEvent) error {
 }
 
 func (a *app) landBy(ws string, c Card, b Board) Address {
-	for _, p := range slices.Backward(a.store.pastRuns(ws, c.ID)) {
+	for _, p := range slices.Backward(a.store.stepRuns(ws, c.ID)) {
 		if landerStep(b, c, p.Step) && p.Agent != "" {
 			return p.Agent
 		}

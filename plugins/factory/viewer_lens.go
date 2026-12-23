@@ -331,9 +331,9 @@ func (l lens) toBoard(in boardwire.Board) (Board, error) {
 		if !idPattern.MatchString(s.ID) || !slices.ContainsFunc(out.Columns, func(c Column) bool { return c.ID == s.Column }) {
 			return Board{}, errBoardBroken
 		}
-		step := Step{ID: s.ID, Title: l.title(s.Title), Role: s.Role, Column: s.Column, Kind: s.Kind, Code: s.Code, SameAgentAs: s.SameAgentAs}
+		step := Step{ID: s.ID, Title: l.title(s.Title), Role: s.Role, Column: s.Column, Kind: s.Kind, Code: s.Code, SameAgentAs: s.SameAgentAs, Experts: l.seatRoles(s.Experts)}
 		if s.Gate != nil {
-			step.Gate = &Gate{Decider: l.address(s.Gate.Decider), When: s.Gate.When, Fallback: l.fallback(s.Gate.Fallback), Final: s.Gate.Final}
+			step.Gate = &Gate{Decider: l.address(s.Gate.Decider), When: s.Gate.When, Fallback: l.fallback(s.Gate.Fallback), Final: s.Gate.Final, Committee: l.committee(s.Gate.Committee)}
 		}
 		out.Steps = append(out.Steps, step)
 	}
@@ -421,7 +421,33 @@ func (l lens) toEntry(in boardwire.Entry) (Entry, bool) {
 	return Entry{
 		ID: in.ID, At: l.at(in.At), By: l.address(in.By), Kind: in.Kind, From: in.From, To: in.To, Step: in.Step,
 		Why: in.Why, Text: in.Text, Back: in.Back, ByFallback: in.ByFallback,
+		Council: l.id(in.Council), Role: l.id(in.Role), Word: l.word(in.Word),
 	}, true
+}
+
+func (l lens) id(s string) string {
+	if !idPattern.MatchString(s) {
+		return ""
+	}
+	return s
+}
+
+func (l lens) word(s string) string {
+	if !slices.Contains(councilWords, s) {
+		return ""
+	}
+	return s
+}
+
+func (l lens) seatRoles(in []string) []string {
+	return slices.DeleteFunc(slices.Clone(in[:min(len(in), mostSeats)]), func(s string) bool { return l.id(s) == "" })
+}
+
+func (l lens) committee(in *boardwire.Committee) *Committee {
+	if in == nil || !slices.Contains(councilRules, in.Rule) {
+		return nil
+	}
+	return &Committee{Roles: l.seatRoles(in.Roles), Rule: in.Rule}
 }
 
 func (l lens) toRequest(in boardwire.Request) Request {

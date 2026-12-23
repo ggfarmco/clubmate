@@ -96,7 +96,18 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 			text += " → " + stepName(b, e.To)
 		}
 		row.Detail = why(text)
+	case entryOpinion, entryVote:
+		title := e.Role
+		if r, ok := roleOf(b, e.Role); ok {
+			title = r.Title
+		}
+		row.Label, row.Excerpt = title+" · "+strings.ToLower(wordText(e.Word, e.Kind == entryVote)), clip(excerptLines(plain(e.Text)), clippedPostChars)
 	case entryMark:
+		if councilMark(e) {
+			head, rest, _ := strings.Cut(a.markWords(e.Text), ". ")
+			row.Label, row.Detail, row.Strong, row.Icon = strings.TrimSuffix(head, "."), rest, true, iconExperts
+			return row
+		}
 		if a.closingRow(&row, b, e, who) {
 			break
 		}
@@ -148,6 +159,8 @@ func entryIcon(e Entry) string {
 			return iconPR
 		}
 		return markIcon(e.Text)
+	case entryOpinion, entryVote:
+		return "text.bubble"
 	case entryRetro:
 		return "arrow.triangle.2.circlepath"
 	case entryQuestion:

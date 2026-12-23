@@ -351,7 +351,7 @@ func (a *app) pullRounds(ws string) [2][]pullItem {
 		}
 		for i, list := range [][]Card{cards, later} {
 			held := a.heldForLimit(ws, list)
-			for _, c := range append(queued(list), held...) {
+			for _, c := range append(pullable(list), held...) {
 				if !b.Live && !c.Draft {
 					continue
 				}

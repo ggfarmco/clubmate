@@ -24,6 +24,7 @@ const (
 	execReady       = "ready"
 	execNewsRead    = "newsRead"
 	execDiff        = "diff"
+	execIdle        = "idle"
 	execSession     = "session"
 	execResult      = "result"
 	execMoved       = "moved"

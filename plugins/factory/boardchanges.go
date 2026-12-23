@@ -31,7 +31,8 @@ type boardChange struct {
 	Detail string
 	Source string
 
-	merge mergePart
+	merge   mergePart
+	council bool
 }
 
 type mergePart int
@@ -186,6 +187,25 @@ func (s changeSide) column(id string) string {
 	return cmp.Or(id, textNone)
 }
 
+func (s changeSide) roles(ids []string) string {
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		names = append(names, s.role(id))
+	}
+	return cmp.Or(strings.Join(names, ", "), "nobody")
+}
+
+func (s changeSide) voteText(m *Committee) string {
+	if m == nil {
+		return "no vote"
+	}
+	who := "the experts"
+	if len(m.Roles) > 0 {
+		who = s.roles(m.Roles)
+	}
+	return "a vote of " + who + ", " + cmp.Or(ruleWords[m.Rule], m.Rule)
+}
+
 func columnKey(c Column) string { return c.ID }
 
 func stepKey(s Step) string { return s.ID }
@@ -271,8 +291,11 @@ func (l *changeLog) stepText(s changeSide, step Step) string {
 	if step.SameAgentAs != "" {
 		parts = append(parts, "same agent as "+s.step(step.SameAgentAs))
 	}
+	if len(step.Experts) > 0 {
+		parts = append(parts, "experts "+s.roles(step.Experts))
+	}
 	if step.Gate != nil {
-		parts = append(parts, l.gateText(*step.Gate))
+		parts = append(parts, l.gateText(s, *step.Gate))
 	}
 	return strings.Join(parts, keySeparator)
 }
@@ -286,6 +309,8 @@ func (l *changeLog) step(was, now Step) {
 	field(was.Kind == now.Kind, "kind", cmp.Or(was.Kind, textNone), cmp.Or(now.Kind, textNone))
 	field(was.Code == now.Code, "works on code", yesNo(was.Code), yesNo(now.Code))
 	field(was.SameAgentAs == now.SameAgentAs, "same agent as", l.old.step(was.SameAgentAs), l.next.step(now.SameAgentAs))
+	field(slices.Equal(was.Experts, now.Experts), "experts", l.old.roles(was.Experts), l.next.roles(now.Experts))
+	l.markCouncil(!slices.Equal(was.Experts, now.Experts))
 	l.gate(was, now, title)
 }
 
@@ -296,10 +321,10 @@ func (l *changeLog) gate(was, now Step, title string) {
 	case was.Gate == nil && now.Gate == nil:
 		return
 	case was.Gate == nil:
-		l.out = append(l.out, boardChange{Kind: changeAdd, Key: key, Label: "Gate added", Detail: title + keySeparator + l.gateText(*now.Gate), Source: key})
+		l.out = append(l.out, boardChange{Kind: changeAdd, Key: key, Label: "Gate added", Detail: title + keySeparator + l.gateText(l.next, *now.Gate), Source: key})
 		return
 	case now.Gate == nil:
-		l.out = append(l.out, boardChange{Kind: changeDrop, Key: key, Label: "Gate removed", Detail: title + keySeparator + l.gateText(*was.Gate)})
+		l.out = append(l.out, boardChange{Kind: changeDrop, Key: key, Label: "Gate removed", Detail: title + keySeparator + l.gateText(l.old, *was.Gate)})
 		return
 	}
 	x, y, merge := *was.Gate, *now.Gate, l.mergeStep(was.ID)
@@ -310,6 +335,8 @@ func (l *changeLog) gate(was, now Step, title string) {
 	field(same, "with no answer", l.fallbackText(x.Fallback), l.fallbackText(y.Fallback))
 	l.markMerge(merge && !same && x.Decider == userLocal && y.Decider == userLocal, mergeDecides)
 	field(x.Final == y.Final, "final gate", yesNo(x.Final), yesNo(y.Final))
+	field(x.Committee.equal(y.Committee), "vote of the experts", l.old.voteText(x.Committee), l.next.voteText(y.Committee))
+	l.markCouncil(!x.Committee.equal(y.Committee))
 }
 
 func (l *changeLog) mergeStep(id string) bool {
@@ -324,13 +351,22 @@ func (l *changeLog) markMerge(merge bool, part mergePart) {
 	}
 }
 
-func (l *changeLog) gateText(g Gate) string {
+func (l *changeLog) markCouncil(council bool) {
+	if council {
+		l.out[len(l.out)-1].council = true
+	}
+}
+
+func (l *changeLog) gateText(s changeSide, g Gate) string {
 	text := "gate for " + whenCards(g.When) + ", " + wordsNobodyApproves
 	if g.Decider != "" {
 		text = "gate for " + whenCards(g.When) + ", decided by " + l.name(g.Decider)
 	}
 	if g.Final {
 		text = "final " + text
+	}
+	if g.Committee != nil {
+		text += ", after " + s.voteText(g.Committee)
 	}
 	if g.Fallback != nil {
 		text += ", with no answer by " + l.fallbackText(g.Fallback)

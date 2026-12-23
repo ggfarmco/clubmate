@@ -83,7 +83,7 @@ func (f journalFilter) matches(r journalRow) bool {
 	}
 	switch f.Kind {
 	case "":
-		if r.e.Kind == entryPost || r.e.Kind == entryRetro {
+		if r.e.Kind == entryPost || r.e.Kind == entryRetro || quietEntry(r.e) {
 			return false
 		}
 	case filterAll:
@@ -150,7 +150,7 @@ func (a *app) journalView(ws, id, ref string, mac bool) sdui.Node {
 			if f.Kind == "" && f.with(actionJournalKind, filterAll).matches(r) {
 				if r.e.Kind == entryRetro {
 					retros++
-				} else {
+				} else if r.e.Kind != entryVerdict {
 					posts++
 				}
 			}

@@ -179,7 +179,7 @@
       },
       {
         "keys": "o",
-        "action": "Open the card's session in Agents",
+        "action": "Open the card's session in Agents, or the session of the expert under the cursor",
         "when": "a card page has the keys"
       },
       {
@@ -226,6 +226,11 @@
         "keys": "g",
         "action": "Take back what was decided for you",
         "when": "the page of a card that a fallback approved has the keys"
+      },
+      {
+        "keys": "x",
+        "action": "Go on without the expert that the card waits for; on the Team page, choose the experts of the step",
+        "when": "a card page whose experts work, or the form of a role, has the keys"
       },
       {
         "keys": "m",
@@ -386,7 +391,7 @@
         "agent": true,
         "readOnly": true,
         "description": "Show one card with its timeline (posts, moves, verdicts, marks), oldest first, and its gate requests.",
-        "details": "Returns {card, timeline, total, requests, parts?}. parts is there for a card built in parts: [{id, number (16.3), title, state, step, word (its state in words), lines (planned), size (written), landed (lines after its landing), over (why it is over the limit), why (why it is blocked, or why it was planned that big), after (ids it builds on), commit}]; factory_card with such an id shows the part. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval, capReached and prClosed show in the Needs you column, blocked in the column of kind blocked, shown as Stuck, wontDo in Archive; else the column of its step). A queued card may have waits, why it is not taken yet, such as \"waits for Dev-1, who did Plan, busy with #28\" (a step with sameAgentAs whose agent is busy) or \"waits for a sign-in to codex\" (no agent of the role can run until a sign-in). state pullRequest is a card whose pull request is open and waits for the team; prClosed is one whose pull request was closed without a merge. pr (and revertPR, of a revert) is {number, url, state (open|closed|merged), title, base, draft, ready, conflict, checks (none|running|passed|failed), failed, review (none|changes|approved), said, commit, unread {since, kind, why} (the host was not read since then; the rest is as it was)}. requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), ask (a question in one short line), form (the whole question when it was read: text, fields with key, kind choice|multi|text, title, text, options and other), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run, noFallback (taken-back or decider-failed: why only the user decides now), past {by, at, kind} (who decided before the request came back to the user)}; a request with no verdict is open.",
+        "details": "Returns {card, timeline, total, requests, parts?, council?, ballot?}. council holds the experts who look at the card before its step, ballot their vote at the gate: {id, kind (opinions|votes), step, rule, state (open|closed|stopped), in, of, outcome (on|back|user), deadline, seats [{role, title, agent, state (waiting|working|in|missing|skipped), word, why, text}]}; while it is open an agent sees only the counts and its own seat, and not the questions of the other experts. A card in the state council waits for its experts. parts is there for a card built in parts: [{id, number (16.3), title, state, step, word (its state in words), lines (planned), size (written), landed (lines after its landing), over (why it is over the limit), why (why it is blocked, or why it was planned that big), after (ids it builds on), commit}]; factory_card with such an id shows the part. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval, capReached and prClosed show in the Needs you column, blocked in the column of kind blocked, shown as Stuck, wontDo in Archive; else the column of its step). A queued card may have waits, why it is not taken yet, such as \"waits for Dev-1, who did Plan, busy with #28\" (a step with sameAgentAs whose agent is busy) or \"waits for a sign-in to codex\" (no agent of the role can run until a sign-in). state pullRequest is a card whose pull request is open and waits for the team; prClosed is one whose pull request was closed without a merge. pr (and revertPR, of a revert) is {number, url, state (open|closed|merged), title, base, draft, ready, conflict, checks (none|running|passed|failed), failed, review (none|changes|approved), said, commit, unread {since, kind, why} (the host was not read since then; the rest is as it was)}. requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), ask (a question in one short line), form (the whole question when it was read: text, fields with key, kind choice|multi|text, title, text, options and other), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run, noFallback (taken-back or decider-failed: why only the user decides now), past {by, at, kind} (who decided before the request came back to the user)}; a request with no verdict is open.",
         "args": {
           "properties": {
             "card": {
@@ -587,8 +592,8 @@
         "title": "Write a board",
         "hidden": true,
         "agent": true,
-        "description": "Write a board's setup as the Board writer: steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap, risk (cards that wait only for the user at merge), base (the branch its cards start from and land in), branchName (how their branches are called), ends (pr proposes that cards end with a pull request; only the user switches that on). Each list you give replaces that whole list. edit is the number from factory_board; refused when the board changed since. A draft board changes at once; a live board keeps the change as pending until the user switches it on (ask with factory_board_on). Returns {board, edit, state, changes}. factory_rules tells how a board works.",
-        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted), moves [{from, to, back, cap}], roles [{id, title, filler, agents}] (agents is the exact set of agent ids, [] for nobody; give filler or agents, not both; a role with neither keeps who has it now, matched by its id, and so does a role that repeats its stored filler; another filler agent:<id> puts only that agent on the role; a role whose id you change is a new role: it has no set, so the agents with that role in their profile have it, also one the user took off), columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay, outsideWakeCap and risk [{path, label}] (a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate; at most 50 rules, a label of 1 to 40 characters, a path inside the repository where * and ? stay in one folder, ** crosses folders and a folder holds all below it; propose it only when the user asked for it). base is the branch that the cards start from and land in when they name none. It must be a local branch of the board's repository: a branch that is missing or only on origin is refused with the reason, and Clubmate never makes it. On a board that opens pull requests a branch that only origin has is taken too. A card that has a branch keeps the base it started from when the board's changes. branchName is the name of a new branch: {number} (needed, once) and {slug} (at most once, the title in Latin letters, 40 at most), for example feature/{number}-{slug}; another {…} is refused, and branches that exist keep their names. ends (land or pr) is only a proposal, also on a draft: the board keeps how it ends its cards, endsProposed on the board says who proposed what, and the user switches it on in the Merge settings. A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. edit is the number that factory_board returned: an agent session has to give it (\"invalid_params: give edit, …\" without it), and when the board changed since, the call fails with \"this board changed since edit 12: session “…” (agt_…) changed it at 23 Dec 14:02; it is at edit 14 now. Read it with factory_board and try again\" and changes nothing. Each write that changes something adds 1 to edit; a write that changes nothing does not. When the pending change becomes equal to the live board, it goes away by itself. factory_board_withdraw takes it back. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". An agent session gets {board, title, edit, state (draft, live, pending or off), changes: [text], note}: changes lists what the call changed or, with a pending change, all that a switch-on would change; read the whole board with factory_board. note says that a proposed ends waits for the user; it is not in changes. The user gets the board. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
+        "description": "Write a board's setup as the Board writer: steps, moves, roles, columns, sources, automationOn, perDay, outsideWakeCap, risk, base, branchName, ends (pr proposes that cards end with a pull request; only the user switches that on). Each list you give replaces that whole list. edit is the number from factory_board; refused when the board changed since. A draft board changes at once; a live board keeps the change as pending until the user switches it on (ask with factory_board_on). Returns {board, edit, state, changes}. factory_rules tells how a board works.",
+        "details": "Replaces each given list of the board: steps [{id, title, role, column, kind, code, gateDecider, gateWhen, gateAfter, gateTo, gateFinal, sameAgentAs, experts, gateCommittee, gateRule}] (a gate field makes the step a gate: decider, the conditions it applies when, a fallback after a duration such as 60m to an address, the final gate; sameAgentAs names another step of the same role whose agent takes this step too, such as dev after dev-plan: the card waits while that agent is busy and goes to another agent when it is limited with no fallback, cannot run here, no longer fills the role or is deleted; experts are 2 to 6 roles whose agents all look at the card at once, each on its own, before the agent of the step starts with every opinion; gateCommittee are 2 to 6 roles that vote on the result at this gate, or give only gateRule and the experts of the step vote; gateRule is all, the default, or majority; the user decides when the vote does not, so gateDecider is user:local or empty), moves [{from, to, back, cap}], roles [{id, title, filler, agents}] (agents is the exact set of agent ids, [] for nobody; give filler or agents, not both; a role with neither keeps who has it now, matched by its id, and so does a role that repeats its stored filler; another filler agent:<id> puts only that agent on the role; a role whose id you change is a new role: it has no set, so the agents with that role in their profile have it, also one the user took off), columns [{id, title, kind}], sources [{item, kind words|assumption, words}]; and sets automationOn, perDay, outsideWakeCap and risk [{path, label}] (a card whose changed files match a path, or that has the label as a condition, waits only for the user at the final gate; at most 50 rules, a label of 1 to 40 characters, a path inside the repository where * and ? stay in one folder, ** crosses folders and a folder holds all below it; propose it only when the user asked for it). base is the branch that the cards start from and land in when they name none. It must be a local branch of the board's repository: a branch that is missing or only on origin is refused with the reason, and Clubmate never makes it. On a board that opens pull requests a branch that only origin has is taken too. A card that has a branch keeps the base it started from when the board's changes. branchName is the name of a new branch: {number} (needed, once) and {slug} (at most once, the title in Latin letters, 40 at most), for example feature/{number}-{slug}; another {…} is refused, and branches that exist keep their names. ends (land or pr) is only a proposal, also on a draft: the board keeps how it ends its cards, endsProposed on the board says who proposed what, and the user switches it on in the Merge settings. A title is the id when empty. On a draft board the change is made in place; a draft refuses to remove a step that a card is on. On a live board the change goes to pending (a second write changes the pending board); the board does not change until the user switches it on. edit is the number that factory_board returned: an agent session has to give it (\"invalid_params: give edit, …\" without it), and when the board changed since, the call fails with \"this board changed since edit 12: session “…” (agt_…) changed it at 23 Dec 14:02; it is at edit 14 now. Read it with factory_board and try again\" and changes nothing. Each write that changes something adds 1 to edit; a write that changes nothing does not. When the pending change becomes equal to the live board, it goes away by itself. factory_board_withdraw takes it back. Checks, as invalid_params: ids are 1 to 40 of A-Z, a-z, 0-9, - and _, each id once; at most 64 steps and 256 moves; each step names a column of the board and a role of the board (a step in a Done or Archive column may have no role); a step kind is feature, fix, refactor, docs, test, ui-check, review or spike; sameAgentAs names another step of the board with the same role; experts and gateCommittee name different roles of the board, not the step's own and none that the user fills; experts are not on a code step unless its kind is review; neither is on the final gate; each move names two different steps of the board, once; cap is 0 or 1 to 50; a filler, a decider and gateTo are user:…, agent:… or model:…; gateAfter is a duration above 0; column kinds are needsYou, backlog, progress, blocked, merge, done, archive, and the board has a needsYou, a blocked and an archive column; a source of kind words has the user's words; perDay is 1 to 1000; outsideWakeCap is 0 to 20. A plugin gets \"only the user and agent sessions write a board\". An agent session gets {board, title, edit, state (draft, live, pending or off), changes: [text], note}: changes lists what the call changed or, with a pending change, all that a switch-on would change; read the whole board with factory_board. note says that a proposed ends waits for the user; it is not in changes. The user gets the board. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "board": {
@@ -659,6 +664,24 @@
                   "sameAgentAs": {
                     "type": "string",
                     "description": "A step of the same role whose agent takes this step too."
+                  },
+                  "experts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "2 to 6 role ids that give an opinion before the step."
+                  },
+                  "gateCommittee": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "2 to 6 role ids that vote on the gate; empty with gateRule for the experts."
+                  },
+                  "gateRule": {
+                    "type": "string",
+                    "description": "all or majority."
                   }
                 },
                 "required": [
@@ -1060,6 +1083,66 @@
           },
           "required": [
             "board"
+          ]
+        }
+      },
+      {
+        "id": "factory.council-set",
+        "title": "Set the experts of a step",
+        "hidden": true,
+        "timeout": 30,
+        "description": "Set the experts of a board's step and who decides at its gate. Only the user.",
+        "details": "Changes the live board at once; the version stays. experts is the whole list, 2 to 6 role ids or empty for nobody. rule all or majority makes the experts vote at the step's gate, or the 2 to 6 roles of committee; with an empty rule the user decides. The checks are those of factory_board_write: no experts on a code step unless its kind is review, nothing on the final gate, not the step's own role, none that the user fills; a committee needs a gate that the user decides. A pending change of the board gets the new value too, but a field that the pending change itself changes stays as it is there. A card whose experts work or vote now keeps its list, and a card that waits for the user at the gate stays with the user. expectRule, with expectExperts and expectCommittee, holds the settings the caller saw; other values on the board fail with \"the experts or the vote of this step changed: read them again\". An agent session or a plugin gets \"only the user can change the experts of a step and who decides after it: propose them with factory_board_write\". Returns the board.",
+        "args": {
+          "properties": {
+            "board": {
+              "type": "string",
+              "description": "Board id, as in fb_…."
+            },
+            "step": {
+              "type": "string",
+              "description": "Step id."
+            },
+            "experts": {
+              "type": "array",
+              "description": "The whole list of role ids.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "committee": {
+              "type": "array",
+              "description": "2 to 6 role ids that vote; empty for the experts of the step.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rule": {
+              "type": "string",
+              "description": "all or majority; empty when the user decides."
+            },
+            "expectExperts": {
+              "type": "array",
+              "description": "The list the caller saw.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "expectCommittee": {
+              "type": "array",
+              "description": "The voters the caller saw.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "expectRule": {
+              "type": "string",
+              "description": "The rule the caller saw; it switches the check on."
+            }
+          },
+          "required": [
+            "board",
+            "step"
           ]
         }
       },
@@ -1579,12 +1662,12 @@
         "hidden": true,
         "agent": true,
         "description": "End your Factory step on a card: give the next step (one the board allows from your step) and notes on what you did and why. When nobody needs the card any more, give close (the reason) in place of next: the user then closes the card or keeps it. Call it once, as the last thing in your step. A plan step cuts a big card with parts. The Developer's step also passes changed, check, notDone and shots, the result the user reads at the final gate.",
-        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. The gate page and the preview in Needs you list the documents (.html, .htm, .md, .markdown, .mmd) whose full paths the notes name (a relative path is only a mention): files that exist in the card's worktree or a workspace folder, at most 6; a click opens one. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. parts cuts a big card: independent parts are built at the same time and land in the card's branch. It is accepted only on a step before the board's first code step. Left out, the stored cut stays; [] keeps the card whole. The cut is refused with all its faults in one text and nothing is stored when it has fewer than 2 or more than 20 parts, a key twice, an after that names no part or makes a circle, lines of 0, more than 3000 lines without why, no files, a path that is not relative to the repo, or two parts that can run at the same time (neither waits for the other) and claim one file or folder. It is refused also on a part (\"a part of a card cannot be cut again\"), on or after the code step, and when the card's parts exist: such a card is not cut twice, and ending a step before the code then means that one developer builds what is open. When you end the code step of a part, Clubmate counts its code lines against the card's branch (added lines; tests, test data, docs, design, data, vendored and generated files do not count): over 3000 it is refused with the number until you give the reason in over, and the reason stays while the part is over the limit; \"could not measure the part, call again: …\" stores nothing. over on any other step is refused. The part is counted again when it lands; a reason needed only then goes through factory_thread_post with over. The timeline gets a mark \"cut into 7 parts · 14,200 lines · longest chain 6,100 (43%)\". changed, check, notDone and shots are the result of the card, for the user: only the Developer's step (the first code step of the board) may pass them, else the call fails, and check, notDone and shots need changed. They stand on your session's page and, instead of the step summary, on the final gate, beside the facts Clubmate reads itself (branch, files, land tests); the post in the thread is the notes, then \"Changed:\", \"Check:\" and \"Not done:\", 20000 characters together. changed has at most 400 characters, check and notDone 3 items of 200 each, shots 6 images of 8 MiB (png, jpg, gif, webp; an absolute path or one in the worktree), which Clubmate copies. A text over its limit or a file that is missing or not an image fails the call with \"the result was refused: …\", and the card stays: correct it and call again. When the Developer's step ends without changed, the gate shows the step summary. close (1 to 500 characters) in place of next suggests closing the card: the card stays on your step, waits in Needs you with your reason, and no session starts for it until the user answers (I'm away does not answer for the user). When the user keeps it, your step starts again, in this session when it is still open, and the prompt has the user's note. A part of a card has no close: write in the notes what is not needed and give next. Exactly one of next and close: both get \"give next or close, not both\", none gets \"next or close is required\". It frees your claim and posts no notification. Returns {card, entries}. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
+        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. The gate page and the preview in Needs you list the documents (.html, .htm, .md, .markdown, .mmd) whose full paths the notes name (a relative path is only a mention): files that exist in the card's worktree or a workspace folder, at most 6; a click opens one. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. parts cuts a big card: independent parts are built at the same time and land in the card's branch. It is accepted only on a step before the board's first code step. Left out, the stored cut stays; [] keeps the card whole. The cut is refused with all its faults in one text and nothing is stored when it has fewer than 2 or more than 20 parts, a key twice, an after that names no part or makes a circle, lines of 0, more than 3000 lines without why, no files, a path that is not relative to the repo, or two parts that can run at the same time (neither waits for the other) and claim one file or folder. It is refused also on a part (\"a part of a card cannot be cut again\"), on or after the code step, and when the card's parts exist: such a card is not cut twice, and ending a step before the code then means that one developer builds what is open. When you end the code step of a part, Clubmate counts its code lines against the card's branch (added lines; tests, test data, docs, design, data, vendored and generated files do not count): over 3000 it is refused with the number until you give the reason in over, and the reason stays while the part is over the limit; \"could not measure the part, call again: …\" stores nothing. over on any other step is refused. The part is counted again when it lands; a reason needed only then goes through factory_thread_post with over. The timeline gets a mark \"cut into 7 parts · 14,200 lines · longest chain 6,100 (43%)\". skipExperts leaves experts out of the councils and votes of this card, each with its reason; it is accepted only at the Analyst's step (\"only the Analyst's step leaves experts out with skipExperts\") and refuses a role that is no expert or voter of another step; the experts and voters of the Analyst's own step always stay. A gate with a committee opens a vote of the experts in place of a request to the user. An expert's run is refused with \"you are an expert on this card, you do not end its step: give your opinion with factory_opinion\". changed, check, notDone and shots are the result of the card, for the user: only the Developer's step (the first code step of the board) may pass them, else the call fails, and check, notDone and shots need changed. They stand on your session's page and, instead of the step summary, on the final gate, beside the facts Clubmate reads itself (branch, files, land tests); the post in the thread is the notes, then \"Changed:\", \"Check:\" and \"Not done:\", 20000 characters together. changed has at most 400 characters, check and notDone 3 items of 200 each, shots 6 images of 8 MiB (png, jpg, gif, webp; an absolute path or one in the worktree), which Clubmate copies. A text over its limit or a file that is missing or not an image fails the call with \"the result was refused: …\", and the card stays: correct it and call again. When the Developer's step ends without changed, the gate shows the step summary. close (1 to 500 characters) in place of next suggests closing the card: the card stays on your step, waits in Needs you with your reason, and no session starts for it until the user answers (I'm away does not answer for the user). When the user keeps it, your step starts again, in this session when it is still open, and the prompt has the user's note. A part of a card has no close: write in the notes what is not needed and give next. Exactly one of next and close: both get \"give next or close, not both\", none gets \"next or close is required\". It frees your claim and posts no notification. Returns {card, entries}. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "card": {
               "type": "string",
-              "description": "Card id, as in fc_… (your prompt names it)."
+              "description": "Card id, fc_…, from your prompt."
             },
             "close": {
               "type": "string",
@@ -1659,23 +1742,44 @@
                 ]
               }
             },
+            "skipExperts": {
+              "type": "array",
+              "description": "Analyst's step only: experts of later steps this card does not need. Left out = keep the list; [] = all look at it.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "description": "Role id."
+                  },
+                  "why": {
+                    "type": "string",
+                    "description": "Why, 300 characters at most; the user reads it."
+                  }
+                },
+                "required": [
+                  "role",
+                  "why"
+                ]
+              }
+            },
             "changed": {
               "type": "string",
-              "description": "Developer's step only: what is different now for the user in the whole card and how it was before, up to 400 characters, in the language of the card's text. No file or function names, no \"tests passed\"."
+              "description": "Developer's step only: what is different now for the user and how it was before, up to 400 characters, in the card's language. No file or function names."
             },
             "check": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "Developer's step only: up to 3 things only the user can check, 200 characters each. What works now first; a later one starts with \"after it lands\"."
+              "description": "Up to 3 things only the user can check, 200 characters each; a later one starts with \"after it lands\"."
             },
             "notDone": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "Developer's step only: up to 3 things left out or not checked, 200 characters each."
+              "description": "Up to 3 things left out or not checked, 200 characters each."
             },
             "shots": {
               "type": "array",
@@ -1684,27 +1788,100 @@
                 "properties": {
                   "after": {
                     "type": "string",
-                    "description": "Path of the image that shows it now."
+                    "description": "Image path, now."
                   },
                   "before": {
                     "type": "string",
-                    "description": "Path of the image of the same part before the change."
+                    "description": "The same part before."
                   },
                   "label": {
                     "type": "string",
-                    "description": "What the picture shows, in a few words."
+                    "description": "What it shows."
                   }
                 },
                 "required": [
                   "after"
                 ]
               },
-              "description": "Developer's step only: up to 6 screenshots of the part of the interface that changed."
+              "description": "Up to 6 screenshots of what changed in the interface."
             }
           },
           "required": [
             "card",
             "notes"
+          ]
+        }
+      },
+      {
+        "id": "factory.opinion",
+        "timeout": 30,
+        "title": "Give an expert's opinion",
+        "hidden": true,
+        "agent": true,
+        "description": "Give your opinion as an expert of a card, or your vote on its result: agree, remarks or against, with your reason. Your prompt names the card and the council. Call it once, as the last thing you do; nobody but the user sees it before all experts are done.",
+        "details": "Only the run of a seat of that council may call it; another caller gets \"only an expert of this council gives an opinion\". council is the id your prompt names: the experts before a step (opinions) and the vote at a gate (votes) have different ids, and one session may get both. word is agree, remarks or against; in a vote agree and remarks count for, against counts against. reason is required; reason and change together have at most 4000 characters. A second call for the same council gets \"your opinion is in already\". An expert the user went on without, a council that ended and a card that left the step get \"this council is over: your opinion is not needed any more, stop here\". An expert that ended its turn with no opinion may still give it while the others work. It closes your open question to the user. When the last expert is done, all opinions go to the card's thread at once with a mark that lists who is against, who has remarks, who gave none and why, and the card goes to the agent of the step; votes are counted by the rule of the gate and the card goes on, goes back to the same agent with the reasons, or waits for the user. Returns {in, of, closed}: how many opinions are in, of how many, and whether yours was the last. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "council": {
+              "type": "string",
+              "description": "Council id, as in fk_…, from your prompt."
+            },
+            "word": {
+              "type": "string",
+              "enum": [
+                "agree",
+                "remarks",
+                "against"
+              ],
+              "description": "agree, remarks or against."
+            },
+            "reason": {
+              "type": "string",
+              "description": "Why, from the view of your role."
+            },
+            "change": {
+              "type": "string",
+              "description": "What must change, when something must."
+            }
+          },
+          "required": [
+            "card",
+            "council",
+            "word",
+            "reason"
+          ]
+        }
+      },
+      {
+        "id": "factory.council-skip",
+        "timeout": 30,
+        "title": "Go on without an expert",
+        "hidden": true,
+        "description": "Go on without one expert that a card waits for. Only the user.",
+        "details": "Ends the wait for the expert role of the open council: its session is stopped, its question is closed, and the list of the opinions names it with \"you went on without it\". In a vote it still counts as a voter that did not answer. When it was the last one awaited, the council closes. An expert that is done, a council that ended and an unknown role get \"this expert is not awaited any more\". An agent session or a plugin gets \"only the user goes on without an expert\". Returns the card.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "council": {
+              "type": "string",
+              "description": "Council id, as in fk_…, from factory.card."
+            },
+            "role": {
+              "type": "string",
+              "description": "Role id of the expert."
+            }
+          },
+          "required": [
+            "card",
+            "council",
+            "role"
           ]
         }
       },
@@ -1869,7 +2046,7 @@
         "hidden": true,
         "agent": true,
         "description": "Post to a card's thread. An @-mention of a role or an agent of the card (@QA, @Developer, @<agent name>) wakes its run on the card, also when its session was closed; a post with no @ wakes nobody. From a session outside the card the wakes are capped per card. Returns {entry, woke, held, queued, capReached}.",
-        "details": "Appends a post to the card's thread (text 1 to 4000 characters). by is user:local for the user, agent:<id> when your session is a run of this card, else session:<your session> with from set to your session's title. Each @role (the role's id or title) or @<agent name> of the board, any case, wakes that filler: when it has a run open on the card the text goes to that run (woke); when it has none, the card is queued for that role's step, only when the card waits (state queued, no run on it) and the board allows the move (queued names the step); else, when its last run on the card has ended, that session is opened again and gets the text (woke), and the card does not move; else the post stays and wakes nobody. A post with no @ wakes nobody. You never wake yourself. From a session outside the card each woken filler counts 1 against the board's outside wake cap per card (default 3): past it the post is stored and wakes nobody (capReached true). A filler whose runtime is at its usage limit gets the wake later (held), and so does one that works on other cards and answers another mention now: a busy agent answers one mention at a time. The Factory delivers it when it is free. When a woken filler cannot answer (its session cannot be opened, fails, closes before it posts, or does not post for 15 minutes), the thread gets a mark that says why, and your run is woken when it is still the card's current run; so after woke or held you can end your turn and wait. A woken run outside its own step answers in the thread only: factory_step_done and factory_card_write refuse it. over makes the post the reason why a part of a card is over 3000 lines of code: 400 characters at most, only from the run that lands the part and only while the part is over the limit, else \"over is only for the developer who lands a part of a card that is over the limit\" and nothing is posted. A post by anyone but the user resumes a gate's fallback timer that the user's ask paused. Plugins other than editor-nvim are refused. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
+        "details": "Appends a post to the card's thread (text 1 to 4000 characters). by is user:local for the user, agent:<id> when your session is a run of this card, else session:<your session> with from set to your session's title. Each @role (the role's id or title) or @<agent name> of the board, any case, wakes that filler: when it has a run open on the card the text goes to that run (woke); when it has none, the card is queued for that role's step, only when the card waits (state queued, no run on it) and the board allows the move (queued names the step); else, when its last run on the card has ended, that session is opened again and gets the text (woke), and the card does not move; else the post stays and wakes nobody. A post with no @ wakes nobody. You never wake yourself. From a session outside the card each woken filler counts 1 against the board's outside wake cap per card (default 3): past it the post is stored and wakes nobody (capReached true). A filler whose runtime is at its usage limit gets the wake later (held), and so does one that works on other cards and answers another mention now: a busy agent answers one mention at a time. The Factory delivers it when it is free. When a woken filler cannot answer (its session cannot be opened, fails, closes before it posts, or does not post for 15 minutes), the thread gets a mark that says why, and your run is woken when it is still the card's current run; so after woke or held you can end your turn and wait. A woken run outside its own step answers in the thread only: factory_step_done and factory_card_write refuse it. over makes the post the reason why a part of a card is over 3000 lines of code: 400 characters at most, only from the run that lands the part and only while the part is over the limit, else \"over is only for the developer who lands a part of a card that is over the limit\" and nothing is posted. A post by anyone but the user resumes a gate's fallback timer that the user's ask paused. An expert of a council or a vote that is still open is refused with \"the experts do not talk to each other before all are done: give your opinion with factory_opinion\". Plugins other than editor-nvim are refused. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "card": {
@@ -2111,7 +2288,7 @@
         "title": "Answer a card's question",
         "hidden": true,
         "description": "Answer the question a card's step asks you, with your own text. Only the user.",
-        "details": "Sends the user's answer to the open question of the card's step (the card is asksYou): text, unchanged, or answers for the fields of the question (form of the card's open request in factory.card). One of the two is needed. A text on a question with options picks the option it names word for word, else it is the Other text. The executor delivers it to the step's run; the card goes back to working when the run reports the answer. A card that asks nothing now gets \"this card asks nothing now\". text is 1 to 20000 characters. An answer that names no field or option of the question is refused, and a question that no text fits says to answer in its session. With asked, an answer for a question that is answered or replaced gets an error that starts with \"stale:\", and nothing is sent. An agent session or a plugin gets \"only the user answers a card's question\". Returns {request}: the id of the question.",
+        "details": "Sends the user's answer to the open question of the card's step (the card is asksYou), or to the oldest open question of its experts: text, unchanged, or answers for the fields of the question (form of the card's open request in factory.card). One of the two is needed. A text on a question with options picks the option it names word for word, else it is the Other text. The executor delivers it to the step's run; the card goes back to working when the run reports the answer. A card that asks nothing now gets \"this card asks nothing now\". text is 1 to 20000 characters. An answer that names no field or option of the question is refused, and a question that no text fits says to answer in its session. With asked, an answer for a question that is answered or replaced gets an error that starts with \"stale:\", and nothing is sent. An agent session or a plugin gets \"only the user answers a card's question\". Returns {request}: the id of the question.",
         "args": {
           "properties": {
             "card": {

@@ -106,6 +106,9 @@ func (a *app) cardDrafts(ctx context.Context, out outgoing, card string) (drafts
 	}
 	all := drafts{files: map[string]sharedFile{}}
 	wire := out.wireCard(c, a.store.log(out.ws, card))
+	if c.State == stateCouncil {
+		wire.Waits = a.councilLine(out.ws, c)
+	}
 	if cl, ok := a.store.claim(out.ws, card); ok {
 		wire.Agent = out.address(cl.Agent)
 	}
@@ -211,9 +214,12 @@ func (o outgoing) wireBoard(b Board) boardwire.Board {
 		out.Columns = append(out.Columns, boardwire.Column{ID: c.ID, Title: c.Title, Kind: c.Kind})
 	}
 	for _, s := range b.Steps {
-		step := boardwire.Step{ID: s.ID, Title: s.Title, Role: s.Role, Column: s.Column, Kind: s.Kind, Code: s.Code, SameAgentAs: s.SameAgentAs}
+		step := boardwire.Step{ID: s.ID, Title: s.Title, Role: s.Role, Column: s.Column, Kind: s.Kind, Code: s.Code, SameAgentAs: s.SameAgentAs, Experts: slices.Clone(s.Experts)}
 		if s.Gate != nil {
 			step.Gate = &boardwire.Gate{Decider: o.address(s.Gate.Decider), When: slices.Clone(s.Gate.When), Fallback: o.wireFallback(s.Gate.Fallback), Final: s.Gate.Final}
+			if m := s.Gate.Committee; m != nil {
+				step.Gate.Committee = &boardwire.Committee{Roles: slices.Clone(m.Roles), Rule: m.Rule}
+			}
 		}
 		out.Steps = append(out.Steps, step)
 	}
@@ -295,6 +301,7 @@ func (o outgoing) wireEntry(card string, position int, e Entry) boardwire.Entry 
 	out := boardwire.Entry{
 		ID: e.ID, Board: o.board, Card: card, Position: position, At: e.At, By: o.address(e.By), Kind: e.Kind,
 		From: e.From, To: e.To, Step: e.Step, Why: e.Why, Text: e.Text, Back: e.Back, ByFallback: e.ByFallback,
+		Council: e.Council, Role: e.Role, Word: e.Word,
 	}
 	if e.Kind == entryRetro {
 		out.Why, out.Text = "", ""

@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 
 	"clubmate/pkg/sdui"
@@ -9,7 +10,14 @@ import (
 
 const lineGap = 8
 
-func lineNode(id string, w lineWords, mac bool) sdui.Node {
+func lineNode(id string, w lineWords, mac bool, acts ...sdui.Node) sdui.Node {
+	if !mac && w.Stacked {
+		words := []sdui.Node{sdui.StrongText(w.Text), sdui.MutedText(w.Detail)}
+		if w.Button != "" {
+			acts = append(slices.Clone(acts), sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/session", lineOpen, ""), actionAgents), sdui.VariantSecondary))
+		}
+		return sdui.Card(w.Tone, w.Icon, append(words, acts...)...)
+	}
 	icon := sdui.Icon(w.Icon)
 	if w.Tone != "" {
 		icon = sdui.WithTone(icon, w.Tone)
@@ -21,8 +29,14 @@ func lineNode(id string, w lineWords, mac bool) sdui.Node {
 	if w.Detail != "" {
 		children = append(children, sdui.WithLines(sdui.MutedText(strings.TrimPrefix(keySeparator, " ")+w.Detail), 1))
 	}
+	if len(acts) > 0 {
+		children = append(append(children, sdui.Spacer()), acts...)
+	}
 	if w.Button == "" {
 		return sdui.WithGap(sdui.HStack(children...), lineGap)
+	}
+	if len(acts) == 0 {
+		children = append(children, sdui.Spacer())
 	}
 	button := sdui.WithHint(sdui.WithAction(sdui.Button(id+"/session", w.Button, ""), actionAgents), "cmd+b")
 	if w.Primary {
@@ -30,7 +44,7 @@ func lineNode(id string, w lineWords, mac bool) sdui.Node {
 	} else {
 		button = sdui.WithShownLabel(sdui.WithClientAction(button, sdui.ClientToggleChat), lineHide)
 	}
-	return sdui.WithGap(sdui.HStack(append(children, sdui.Spacer(), button)...), lineGap)
+	return sdui.WithGap(sdui.HStack(append(children, button)...), lineGap)
 }
 
 func withPhrase(line sdui.Node, phrase string, mac bool) sdui.Node {
@@ -71,6 +85,15 @@ func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 		}
 	}
 	in.Step, in.Role = lineStep(b, step)
+	if q, ok := a.expertAsks(ws, c); ok {
+		in.State, in.Role = stateAsksYou, c.atWork().seatOf(q.Run).name()
+	}
+	if k := c.atWork(); k != nil && in.Session != nil && in.Session.Needs {
+		if s := k.seatOf(in.Session.Run); s != nil {
+			in.Step, in.Role = s.name(), s.name()
+		}
+	}
+	in.Council, in.Vote = a.councilWords(ws, b, c), c.voteReturn()
 	if c.LimitBack != nil {
 		in.Back = *c.LimitBack
 	}
@@ -113,6 +136,8 @@ func (a *app) cardLineKeys(ws, page, ref string) string {
 	switch form := a.form(ws, page).Kind; {
 	case form == formStop:
 		return stopKeyLine
+	case form == formWithout:
+		return withoutLine
 	case !ok || form != "":
 		return cardKeyLine
 	case c.Part != nil:
@@ -122,10 +147,14 @@ func (a *app) cardLineKeys(ws, page, ref string) string {
 	case closed(c.State):
 		return endedKeyLine
 	}
-	switch c.State {
-	case stateWaitsForApproval:
+	b, _ := a.store.board(ws, c.Board)
+	v := a.opinionsOf(ws, page, b, c, true)
+	switch {
+	case len(v.picks) > 0:
+		return v.line()
+	case c.State == stateWaitsForApproval:
 		return "↩ open to approve · Esc back"
-	case stateAsksYou:
+	case c.State == stateAsksYou:
 		if _, closing := a.closingOf(ws, c.ID); closing {
 			return closingKeyLine
 		}
@@ -133,7 +162,6 @@ func (a *app) cardLineKeys(ws, page, ref string) string {
 			return questionKeyLine(q)
 		}
 	}
-	b, _ := a.store.board(ws, c.Board)
 	if v, ok := a.partsNode(ws, cardPage(ref), b, c, q, true); ok {
 		return v.line()
 	}
@@ -141,20 +169,27 @@ func (a *app) cardLineKeys(ws, page, ref string) string {
 }
 
 func questionKeyLine(q Request) string {
+	if keys := questionKeys(q); keys != "" {
+		return keys + " · Esc back"
+	}
+	return cardKeyLine
+}
+
+func questionKeys(q Request) string {
 	v := questionView{form: q.Form, mac: true}
 	switch {
 	case v.typed():
-		return "⌘↩ send · Esc back"
+		return "⌘↩ send"
 	case !q.onCard():
-		return cardKeyLine
+		return ""
 	case v.typesFirst() != "" && !v.several():
-		return "⌘↩ send · Esc back"
+		return "⌘↩ send"
 	case v.tapped():
-		return "⌥1–9 answer · Esc back"
+		return "⌥1–9 answer"
 	case v.several():
-		return "⌥1–9 pick · N next · ⌘↩ send · Esc back"
+		return "⌥1–9 pick · N next · ⌘↩ send"
 	}
-	return "⌥1–9 pick · ⌘↩ send · Esc back"
+	return "⌥1–9 pick · ⌘↩ send"
 }
 
 func gateHeading(b Board, c Card) string {

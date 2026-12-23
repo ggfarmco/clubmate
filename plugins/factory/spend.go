@@ -35,6 +35,8 @@ type spendPlace struct {
 	Visit int
 }
 
+type seatTurns struct{ Running, Lost int }
+
 type spendStep struct {
 	ID    string
 	Group string
@@ -50,6 +52,7 @@ type spendStep struct {
 	Runs     int
 	Running  int
 	Lost     int
+	Seats    seatTurns
 	Silent   []string
 	Children bool
 	Sessions [][]string
@@ -167,8 +170,14 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 			}
 		case live:
 			at.Running++
+			if s.Seat {
+				at.Seats.Running++
+			}
 		default:
 			at.Lost++
+			if s.Seat {
+				at.Seats.Lost++
+			}
 		}
 	}
 	if retro := steps[retroStep]; retro != nil {

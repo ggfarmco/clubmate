@@ -95,7 +95,8 @@ type fileStep struct {
 	Kind   string `json:"kind,omitempty"`
 	Code   bool   `json:"code,omitempty"`
 
-	SameAgentAs string `json:"sameAgentAs,omitempty"`
+	SameAgentAs string   `json:"sameAgentAs,omitempty"`
+	Experts     []string `json:"experts,omitempty"`
 }
 
 type fileGate struct {
@@ -104,6 +105,8 @@ type fileGate struct {
 	When     []string      `json:"when,omitempty"`
 	Fallback *fileFallback `json:"fallback,omitempty"`
 	Final    bool          `json:"final,omitempty"`
+
+	Committee *Committee `json:"committee,omitempty"`
 }
 
 type fileFallback struct {
@@ -244,7 +247,7 @@ func exportBoard(b Board, refs []Agent) boardFile {
 		Ends:           b.Ends,
 	}
 	for _, s := range b.Steps {
-		out.Steps = append(out.Steps, fileStep{ID: s.ID, Title: s.Title, Role: s.Role, Column: s.Column, Kind: s.Kind, Code: s.Code, SameAgentAs: s.SameAgentAs})
+		out.Steps = append(out.Steps, fileStep{ID: s.ID, Title: s.Title, Role: s.Role, Column: s.Column, Kind: s.Kind, Code: s.Code, SameAgentAs: s.SameAgentAs, Experts: slices.Clone(s.Experts)})
 		if s.Gate != nil {
 			out.Gates = append(out.Gates, exportGate(s.ID, *s.Gate, refs))
 		}
@@ -272,7 +275,7 @@ func exportAgents(r Role, refs []Agent) *[]string {
 }
 
 func exportGate(step string, g Gate, refs []Agent) fileGate {
-	out := fileGate{Step: step, Decider: encodeAddress(g.Decider, refs), When: slices.Clone(g.When), Final: g.Final}
+	out := fileGate{Step: step, Decider: encodeAddress(g.Decider, refs), When: slices.Clone(g.When), Final: g.Final, Committee: g.Committee.clone()}
 	if g.Fallback != nil {
 		out.Fallback = &fileFallback{After: g.Fallback.After.String(), To: encodeAddress(g.Fallback.To, refs)}
 	}
@@ -348,7 +351,7 @@ func (r *resolver) steps(b fileBoard) ([]Step, error) {
 	for _, fs := range b.Steps {
 		steps = append(steps, Step{
 			ID: fs.ID, Title: cmp.Or(strings.TrimSpace(fs.Title), fs.ID), Role: fs.Role, Column: fs.Column, Kind: fs.Kind, Code: fs.Code,
-			SameAgentAs: fs.SameAgentAs,
+			SameAgentAs: fs.SameAgentAs, Experts: slices.Clone(fs.Experts),
 		})
 	}
 	gated := map[string]bool{}
@@ -371,7 +374,7 @@ func (r *resolver) steps(b fileBoard) ([]Step, error) {
 }
 
 func (r *resolver) gate(fg fileGate) (*Gate, error) {
-	g := &Gate{Decider: r.address(fg.Decider), When: slices.Clone(fg.When), Final: fg.Final}
+	g := &Gate{Decider: r.address(fg.Decider), When: slices.Clone(fg.When), Final: fg.Final, Committee: fg.Committee.clone()}
 	if fg.Fallback == nil {
 		return g, nil
 	}

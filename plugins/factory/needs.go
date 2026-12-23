@@ -110,8 +110,16 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	since := c.Updated
 	var what, run, request, waits, wait string
 	kind := agentsapi.DecideYours
+	seated, expert := seatQuestion(c, reqs)
 	closing, suggested := openClose(reqs)
 	switch {
+	case expert:
+		_, s := c.liveSeat(seated.Run)
+		what, run, since = s.name()+" asks: "+cmp.Or(seated.Ask, "a question"), seated.Run, seated.Created
+		kind, waits = agentsapi.DecideQuestion, seated.ID
+		if seated.onCard() {
+			request = seated.ExecRequest
+		}
 	case suggested && c.State == stateAsksYou:
 		what, since = closing.Ask, closing.Created
 	case c.State == stateAsksYou:

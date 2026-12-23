@@ -64,6 +64,11 @@ func (a *app) agentUses(ws string, ag Agent) []string {
 			uses = append(uses, "it works on card "+a.cardName(ws, cl.Card))
 		}
 	}
+	for _, c := range a.store.cardsAll(ws) {
+		if k := c.atWork(); k != nil && slices.ContainsFunc(k.Seats, func(s seat) bool { return s.State == seatWorking && s.Agent == addr }) {
+			uses = append(uses, "it gives an opinion on card "+cardTitle(c))
+		}
+	}
 	for _, b := range a.store.boards(ws) {
 		for _, r := range boardRoles(b) {
 			if r.Filler == addr || slices.Contains(r.agents(), ag.ID) {

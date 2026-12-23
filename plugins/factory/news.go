@@ -230,6 +230,9 @@ func (a *app) settledText(ws string, b Board, r Request) string {
 func (a *app) newsNow(ws string, b Board, c Card) string {
 	s, _ := stepOf(b, c.Step)
 	step := cmp.Or(s.Title, c.Step)
+	if line := a.councilLine(ws, c); line != "" {
+		return step + " · " + line
+	}
 	switch c.State {
 	case stateWorking:
 		if cl, ok := a.store.claim(ws, c.ID); ok {
@@ -263,7 +266,7 @@ func brokenActs(b Board, c Card) []agentsapi.NewsAct {
 }
 
 func backToAnalyst(b Board) (string, bool) {
-	i := slices.IndexFunc(b.Steps, func(s Step) bool { return s.Role == roleAnalyst || s.ID == roleAnalyst })
+	i := slices.IndexFunc(b.Steps, byAnalyst)
 	if i < 0 {
 		return "", false
 	}

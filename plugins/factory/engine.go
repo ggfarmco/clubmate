@@ -206,6 +206,13 @@ func (a *app) tellRuns(ws, board string) {
 		if cl, ok := a.store.claim(ws, c.ID); ok && cl.Started {
 			runs[cl.Run] = true
 		}
+		if k := c.atWork(); k != nil {
+			for _, s := range k.Seats {
+				if s.State == seatWorking && s.Started {
+					runs[s.Run] = true
+				}
+			}
+		}
 		for _, r := range a.store.requestsOf(ws, c.ID) {
 			if r.Verdict == nil && r.Run != "" {
 				runs[r.Run] = true

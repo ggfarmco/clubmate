@@ -41,6 +41,8 @@ type lineInput struct {
 	Session *CardSession
 	PR      *stateWords
 	Parts   *stateWords
+	Council *lineWords
+	Vote    string
 	Closing bool
 }
 
@@ -51,6 +53,7 @@ type lineWords struct {
 	Detail  string
 	Button  string
 	Primary bool
+	Stacked bool
 }
 
 func firstLine(in lineInput) lineWords {
@@ -72,6 +75,8 @@ func (in lineInput) words() lineWords {
 	switch {
 	case s != nil && s.Needs:
 		return in.needs(*s)
+	case in.Council != nil:
+		return *in.Council
 	case s != nil && s.Failure != "" && (in.State == stateWorking || in.State == stateBlocked):
 		return lineWords{Icon: "exclamationmark.triangle", Tone: "danger", Text: joinRow(in.Step, "session failed"), Detail: s.Failure}
 	case s != nil && s.Limit.After(in.Now) && in.State == stateWorking:
@@ -87,8 +92,10 @@ func (in lineInput) words() lineWords {
 	switch in.State {
 	case stateQueued:
 		return lineWords{Icon: "clock", Text: joinRow(in.Step, "queued"), Detail: joinRow(in.Waits, in.elsewhere(noOpenSession))}
+	case stateCouncil:
+		return lineWords{Icon: "play.circle", Text: "Experts at work", Detail: joinRow(in.Waits, in.elsewhere(""))}
 	case stateWorking:
-		return lineWords{Icon: "play.circle", Text: joinRow(in.Step, "working"), Detail: cmp.Or(in.elsewhere(""), joinRow(in.since(in.Since), in.more()))}
+		return lineWords{Icon: "play.circle", Text: joinRow(in.Step, "working"), Detail: cmp.Or(in.elsewhere(""), joinRow(in.Vote, in.since(in.Since), in.more()))}
 	case stateAsksYou:
 		asks := "asks " + whom
 		if in.Closing {

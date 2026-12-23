@@ -29,7 +29,7 @@ public struct SDUIPartRow: Sendable, Equatable, Identifiable {
     }
 
     public enum Tone: String, Sendable {
-        case done, work, wait, ask, bad, stop, drop
+        case done, work, wait, ask, bad, stop, drop, agree, remarks, against, queue, missing
 
         public var symbol: String {
             switch self {
@@ -40,6 +40,11 @@ public struct SDUIPartRow: Sendable, Equatable, Identifiable {
             case .bad: "exclamationmark.triangle"
             case .stop: "stop.circle"
             case .drop: "minus.circle"
+            case .agree: "checkmark"
+            case .remarks: "text.bubble"
+            case .against: "xmark.circle.fill"
+            case .queue: "clock"
+            case .missing: "circle.dashed"
             }
         }
     }
@@ -54,6 +59,8 @@ public struct SDUIPartRow: Sendable, Equatable, Identifiable {
     public let written: String?
     public let from: String?
     public let detail: String?
+    public let cut: Int?
+    public let change: String?
     public let way: String?
     public let over: Bool
     public let opened: Bool
@@ -72,6 +79,8 @@ public struct SDUIPartRow: Sendable, Equatable, Identifiable {
         written = fields.text("written")
         from = fields.text("from")
         detail = fields.text("detail")
+        cut = fields["cut"]?.numberValue.flatMap { $0 >= 1 ? Int($0) : nil }
+        change = fields.text("change")
         way = fields.text("way")
         over = fields["over"]?.boolValue ?? false
         opened = fields["opened"]?.boolValue ?? false
@@ -79,12 +88,17 @@ public struct SDUIPartRow: Sendable, Equatable, Identifiable {
         rows = fields["rows"]?.arrayValue?.compactMap(SDUIPartRow.init) ?? []
     }
 
+    public var spoke: Bool { tone == .agree || tone == .remarks || tone == .against }
+
     public var asksForYou: Bool { tone == .ask || tone == .bad }
 
-    public var paragraphs: [String] { detail?.split(separator: "\n").map(String.init) ?? [] }
+    public var paragraphs: [String] {
+        let all = detail?.split(separator: "\n").map(String.init) ?? []
+        return cut == nil || all.isEmpty ? all : [all.joined(separator: " ")]
+    }
 
     public var spoken: String {
-        ([[number, title].compactMap(\.self).joined(separator: " "), state, planned.map { "planned \($0) lines" }, written.map { "written \($0)" }, detail, way])
+        ([[number, title].compactMap(\.self).joined(separator: " "), state, planned.map { "planned \($0) lines" }, written.map { "written \($0)" }, detail, change.map { "change: \($0)" }, way])
             .compactMap(\.self).joined(separator: ", ")
     }
 }
@@ -153,6 +167,7 @@ public struct SDUIParts: Sendable, Equatable {
     public let act: String?
     public let columns: [String]
     public let folded: Bool
+    public let stateRight: Bool
     public let acts: [SDUIPartAct]
     public let rows: [SDUIPartRow]
 
@@ -194,6 +209,7 @@ extension SDUINode {
             act: text("act"),
             columns: props["columns"]?.arrayValue?.map { $0.stringValue ?? "" } ?? [],
             folded: props["folded"]?.boolValue ?? false,
+            stateRight: props["stateRight"]?.boolValue ?? false,
             acts: props["acts"]?.arrayValue?.compactMap(SDUIPartAct.init) ?? [],
             rows: props["rows"]?.arrayValue?.compactMap(SDUIPartRow.init) ?? []
         )

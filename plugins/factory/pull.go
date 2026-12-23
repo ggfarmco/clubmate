@@ -70,6 +70,8 @@ type pastRun struct {
 	Agent   Address `json:"agent"`
 	Ended   bool    `json:"ended,omitempty"`
 	Runtime string  `json:"runtime,omitempty"`
+	Seat    string  `json:"seat,omitempty"`
+	Woken   bool    `json:"woken,omitempty"`
 	Turn    int     `json:"turn,omitempty"`
 }
 
@@ -159,7 +161,7 @@ func (a *app) pullOnce(ctx context.Context, ws string) error {
 	if err := a.store.ensure(ctx, ws); err != nil {
 		return err
 	}
-	errs := []error{a.swarmPass(ctx, ws), a.requeueOrphans(ctx, ws)}
+	errs := []error{a.swarmPass(ctx, ws), a.requeueOrphans(ctx, ws), a.councilPass(ctx, ws)}
 	for _, cl := range a.store.claimList(ws) {
 		ctx, ok := a.cardAction(ctx, ws, cl.Card)
 		switch {
@@ -231,6 +233,21 @@ func (a *app) orphaned(ws string, c Card) bool {
 }
 
 func (a *app) take(ctx context.Context, ws string, b Board, c Card, rts *runtimeReader) error {
+	if waitsSeat(c) {
+		return a.takeSeats(ctx, ws, b, c, c.atWork(), rts)
+	}
+	if step, ok := stepOf(b, c.Step); ok && needsCouncil(c, step) {
+		if err := a.openCouncil(ctx, ws, b, c, step); err != nil {
+			return err
+		}
+		if c, _ = a.store.card(ws, c.ID); waitsSeat(c) {
+			return a.takeSeats(ctx, ws, b, c, c.atWork(), rts)
+		}
+		return nil
+	}
+	if c.opinionsUnposted() {
+		return nil
+	}
 	infos := func() []RuntimeInfo { return rts.of(b.Repo) }
 	open := a.store.openClaims(ws)
 	for {
@@ -401,18 +418,14 @@ func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, 
 			c.Part.Started = cmp.Or(c.Part.Started, a.now())
 		}
 		cl = claim{Card: c.ID, Step: step.ID, Agent: addr, Run: id.New("fs"), At: a.now(), Tries: 1, Runtime: r.Runtime, Model: r.Model, Effort: r.Effort}
+		if needsCouncil(*c, step) || c.opinionsUnposted() {
+			return errNoChange
+		}
 		if past, ok := a.store.pastOpen(ws, c.ID, step.ID, addr); ok && cmp.Or(past.Runtime, ag.Runtime, defaultRuntime) == r.Runtime {
 			cl.Run, cl.Reuse = past.Run, true
 		}
-		if step.Code && c.Branch == "" {
-			now, ok := a.store.board(ws, c.Board)
-			if !ok {
-				return errBoardNotFound
-			}
-			if !from.read || startBase(*c, now) != from.base {
-				return errBaseMoved
-			}
-			takeBranch(c, now, branchName(now, *c, from.taken))
+		if err := a.nameBranch(ws, c, step, from); err != nil {
+			return err
 		}
 		c.State, c.Ask, c.Why, c.LimitBack, c.Waits = stateWorking, "", "", nil, ""
 		if q, ok := openQuestion(a.store.requestsOf(ws, c.ID), cl.Run); ok && cl.Reuse {
@@ -439,6 +452,21 @@ type branchFrom struct {
 	read  bool
 	base  string
 	taken []string
+}
+
+func (a *app) nameBranch(ws string, c *Card, step Step, from branchFrom) error {
+	if !step.Code || c.Branch != "" {
+		return nil
+	}
+	now, ok := a.store.board(ws, c.Board)
+	if !ok {
+		return errBoardNotFound
+	}
+	if !from.read || startBase(*c, now) != from.base {
+		return errBaseMoved
+	}
+	takeBranch(c, now, branchName(now, *c, from.taken))
+	return nil
 }
 
 func (a *app) branchStart(ctx context.Context, ws string, b Board, c Card, d decision) (branchFrom, bool, error) {
@@ -791,7 +819,7 @@ func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
 		}
 		return
 	}
-	if a.dropsEvent(ev) {
+	if a.dropsEvent(ev) || a.seatEvent(ctx, ev) {
 		a.pass(ctx, ev.Workspace)
 		return
 	}
@@ -855,8 +883,9 @@ func (a *app) asks(ctx context.Context, ev ExecEvent) error {
 			return errNoChange
 		}
 		cl, held := a.store.claim(ev.Workspace, c.ID)
+		_, seated := a.seatOfRun(ev.Workspace, c.ID, ev.Run)
 		_, closing := a.closingOf(ev.Workspace, c.ID)
-		own := !closing && (c.State == stateWorking || c.State == stateWaitsForLimit || c.State == stateAsksYou) && (!held || cl.Run == ev.Run)
+		own := !seated && !closing && c.atWork() == nil && (c.State == stateWorking || c.State == stateWaitsForLimit || c.State == stateAsksYou) && (!held || cl.Run == ev.Run)
 		q, ok := openQuestion(a.store.requestsOf(ev.Workspace, c.ID), ev.Run)
 		if ok && q.ExecRequest == ev.Request && q.Ask == ev.Text && (ev.Form == nil || reflect.DeepEqual(q.Form, ev.Form)) && (!own || c.State == stateAsksYou && c.Ask == ev.Text) {
 			return errNoChange
@@ -946,7 +975,7 @@ func (a *app) limit(ctx context.Context, ev ExecEvent) error {
 	_, err := a.store.mutateCard(ctx, ev.Workspace, ev.Card, func(c *Card) error {
 		cl, held := a.store.claim(ev.Workspace, c.ID)
 		switch {
-		case held && cl.Run != ev.Run:
+		case held && cl.Run != ev.Run, c.atWork() != nil:
 			return errNoChange
 		case ev.Kind == execLimit && (c.State == stateWorking || c.State == stateWaitsForLimit):
 			if c.State == stateWaitsForLimit && timesEqual(c.LimitBack, ev.Until) {
@@ -1074,6 +1103,9 @@ func openQuestion(reqs []Request, run string) (Request, bool) {
 
 func (a *app) cardQuestion(ws, card string) (Request, bool) {
 	reqs := a.store.requestsOf(ws, card)
+	if c, ok := a.store.card(ws, card); ok && c.atWork() != nil {
+		return seatQuestion(c, reqs)
+	}
 	if s, ok := a.exec.CardSession(card); ok && s.Run != "" {
 		if q, ok := openQuestion(reqs, s.Run); ok {
 			return q, true
@@ -1083,7 +1115,15 @@ func (a *app) cardQuestion(ws, card string) (Request, bool) {
 }
 
 func queued(cards []Card) []Card {
-	out := slices.DeleteFunc(cards, func(c Card) bool { return c.State != stateQueued })
+	return inTurn(cards, func(c Card) bool { return c.State == stateQueued })
+}
+
+func pullable(cards []Card) []Card {
+	return inTurn(cards, func(c Card) bool { return c.State == stateQueued || waitsSeat(c) })
+}
+
+func inTurn(cards []Card, keep func(Card) bool) []Card {
+	out := slices.DeleteFunc(cards, func(c Card) bool { return !keep(c) })
 	slices.SortStableFunc(out, func(x, y Card) int {
 		return cmp.Or(cmp.Compare(y.Priority, x.Priority), x.Since.Compare(y.Since), cmp.Compare(x.Number, y.Number))
 	})
@@ -1149,13 +1189,22 @@ func (s *store) openClaims(ws string) map[Address]int {
 	for _, cl := range s.claimList(ws) {
 		out[cl.Agent]++
 	}
+	for _, c := range s.cardsAll(ws) {
+		if k := c.atWork(); k != nil {
+			for _, w := range k.Seats {
+				if w.State == seatWorking {
+					out[w.Agent]++
+				}
+			}
+		}
+	}
 	return out
 }
 
 func (a *app) busyWith(ws string, b Board, agent Address) []string {
 	var held []Card
-	for _, cl := range a.store.claimList(ws) {
-		if c, ok := a.store.card(ws, cl.Card); ok && cl.Agent == agent {
+	for _, c := range a.store.cardsAll(ws) {
+		if a.worksOn(ws, c, agent) {
 			held = append(held, c)
 		}
 	}
@@ -1227,7 +1276,7 @@ func (s *store) pastOpen(ws, card, step string, agent Address) (pastRun, bool) {
 		return pastRun{}, false
 	}
 	for _, p := range slices.Backward(st.past[card]) {
-		if p.Step == step && !p.Ended && (agent == "" || p.Agent == agent) {
+		if p.Seat == "" && p.Step == step && !p.Ended && (agent == "" || p.Agent == agent) {
 			return p, true
 		}
 	}
@@ -1242,7 +1291,7 @@ func (s *store) pastOfStep(ws, card, step string) (pastRun, bool) {
 		return pastRun{}, false
 	}
 	for _, p := range slices.Backward(st.past[card]) {
-		if p.Step == step {
+		if p.Seat == "" && p.Step == step {
 			return p, true
 		}
 	}
@@ -1260,7 +1309,7 @@ func (s *store) pastRun(ws, card, run string) (pastRun, bool) {
 func (s *store) setPastLocked(ctx context.Context, ws, card string, p pastRun) error {
 	s.mu.RLock()
 	runs := slices.DeleteFunc(slices.Clone(s.state[ws].past[card]), func(old pastRun) bool {
-		return old.Run == p.Run || old.Step == p.Step && (old.Ended || old.Agent == p.Agent)
+		return old.Run == p.Run || p.Seat == "" && old.Seat == "" && old.Step == p.Step && (old.Ended || old.Agent == p.Agent)
 	})
 	s.mu.RUnlock()
 	runs = append(runs, p)
@@ -1274,11 +1323,11 @@ func (s *store) setPastLocked(ctx context.Context, ws, card string, p pastRun) e
 }
 
 func (s *store) endPast(ctx context.Context, ws, card, run string) error {
-	return s.updatePast(ctx, ws, card, run, func(p *pastRun) { p.Ended = true })
+	return s.updatePast(ctx, ws, card, run, func(p *pastRun) { p.Ended, p.Woken = true, false })
 }
 
-func (s *store) reopenPast(ctx context.Context, ws, card, run string) error {
-	return s.updatePast(ctx, ws, card, run, func(p *pastRun) { p.Ended = false })
+func (s *store) reopenPast(ctx context.Context, ws, card, run string, woken bool) error {
+	return s.updatePast(ctx, ws, card, run, func(p *pastRun) { p.Ended, p.Woken = false, woken })
 }
 
 func (s *store) updatePast(ctx context.Context, ws, card, run string, fn func(*pastRun)) error {

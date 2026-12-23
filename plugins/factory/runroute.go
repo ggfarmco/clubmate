@@ -105,7 +105,7 @@ func (a *app) fallbackMark(ag Agent, r route) string {
 
 func (a *app) blockQueued(ctx context.Context, ws, cardID, step string, by Address, why string, stuck *Stuck) error {
 	c, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
-		if c.State != stateQueued && c.State != stateWaitsForLimit || c.Step != step || !a.stillFills(ws, c.Board, step, by) {
+		if c.State != stateQueued && c.State != stateWaitsForLimit || c.Step != step || !isCommittee(by) && !a.stillFills(ws, c.Board, step, by) {
 			return errNoChange
 		}
 		if _, held := a.store.claim(ws, c.ID); held {

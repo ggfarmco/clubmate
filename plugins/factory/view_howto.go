@@ -392,12 +392,14 @@ func (a *app) liveChangeNode(ws string, b Board, last ...sdui.Node) sdui.Node {
 	if shown == nil {
 		shown = map[mergePart]bool{}
 	}
+	council, seats := a.councilChange(ws, b)
+	merge = append(council, merge...)
 	var changes []ruleRow
 	branches, seen := a.branchesChange(ws, b)
 	maps.Copy(shown, seen)
 	onlyShown := true
 	for i, c := range foldStepMoves(b, next, boardChanges(b, next, a.namesOf(ws))) {
-		if shown[c.merge] {
+		if shown[c.merge] || seats && c.council {
 			continue
 		}
 		onlyShown = false
@@ -562,9 +564,12 @@ func (a *app) howtoAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string
 			return nil, nil
 		}
 		team := teamPage(b.ID)
-		if out := a.openRole(ws, team, b, s.Role, mac); !mac {
+		out := a.openRole(ws, team, b, s.Role, mac)
+		if !mac {
+			a.editForm(ws, rolePage(b.ID, s.Role), func(f *pageForm) { f.At = s.ID })
 			return out, nil
 		}
+		a.editForm(ws, team, func(f *pageForm) { f.At = s.ID })
 		return a.show(ctx, ws, team, mac)
 	case actionCloseForm:
 		a.setForm(ws, id, pageForm{})

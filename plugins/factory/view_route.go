@@ -82,6 +82,8 @@ func (a *app) deciderSentence(ws string, b Board, s Step) string {
 		line = a.voice("Only you can approve. ", "Only %s can approve. ") + a.boardWords(ws, b).in("Clubmate then opens a pull request.")
 	case g.Decider == "":
 		return upperFirst(wordsNobodyApproves) + ": " + lineLandsItself + "."
+	case g.Committee != nil:
+		line = "The experts vote if a card goes on: " + ruleWords[g.Committee.Rule] + ". " + a.voice("You decide when the vote does not.", "%s decides when the vote does not.")
 	case !isHuman(g.Decider):
 		line = a.shortName(ws, g.Decider) + " decides if a card goes on."
 	case g.Fallback == nil:
@@ -123,6 +125,10 @@ func (a *app) routeOf(ws, id string, live, b Board, mac, picks bool) drawnRoute 
 		names, full, empty := a.stepWho(ws, b, s)
 		vacant[sid] = empty
 		pick := &sdui.StepPick{Who: full, Groups: w.moveGroups(sid)}
+		if n := len(s.Experts); n > 0 {
+			count := keySeparator + countWord(n, "expert")
+			who, names = who+count, names+count
+		}
 		tips := []string{w.names[sid] + " · " + who}
 		node := sdui.GraphNode{ID: s.ID, Label: w.names[sid], Detail: who, Start: i == 0, Pending: assumed}
 		if isGate(s) {
@@ -141,6 +147,9 @@ func (a *app) routeOf(ws, id string, live, b Board, mac, picks bool) drawnRoute 
 				tips = append(tips, "gate "+gateText)
 			}
 			node.Pending = node.Pending || gateAssumed
+		}
+		if len(s.Experts) > 0 {
+			pick.Lines = append(pick.Lines, "Experts look at each card first: "+changeSide{Board: b}.roles(s.Experts)+".")
 		}
 		anyAssumed = anyAssumed || node.Pending
 		if text != "" {
@@ -261,7 +270,7 @@ func (a *app) phoneRoute(ws, id string, b Board, w workflow, nodes []sdui.GraphN
 				step.Gate += keySeparator + tagNotOn
 			}
 			step.Decides = strings.TrimPrefix(step.Gate, gatePrefix)
-			if isHuman(s.Gate.Decider) {
+			if isHuman(s.Gate.Decider) && s.Gate.Committee == nil {
 				yours = append(yours, n.ID)
 			}
 		}

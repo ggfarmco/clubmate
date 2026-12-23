@@ -51,6 +51,8 @@ type Step struct {
 	Code        bool   `json:"code,omitempty"`
 	Gate        *Gate  `json:"gate,omitempty"`
 	SameAgentAs string `json:"sameAgentAs,omitempty"`
+
+	Experts []string `json:"experts,omitempty"`
 }
 
 type Gate struct {
@@ -58,6 +60,13 @@ type Gate struct {
 	When     []string  `json:"when,omitempty"`
 	Fallback *Fallback `json:"fallback,omitempty"`
 	Final    bool      `json:"final,omitempty"`
+
+	Committee *Committee `json:"committee,omitempty"`
+}
+
+type Committee struct {
+	Roles []string `json:"roles,omitempty"`
+	Rule  string   `json:"rule"`
 }
 
 type Fallback struct {
@@ -204,6 +213,9 @@ type Entry struct {
 	Text       string    `json:"text,omitempty"`
 	Back       bool      `json:"back,omitempty"`
 	ByFallback bool      `json:"byFallback,omitempty"`
+	Council    string    `json:"council,omitempty"`
+	Role       string    `json:"role,omitempty"`
+	Word       string    `json:"word,omitempty"`
 }
 
 type Request struct {

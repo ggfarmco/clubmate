@@ -90,7 +90,7 @@ func (a *app) startDecider(ctx context.Context, ws string, r Request) error {
 		Board:   b,
 		Step:    step,
 		Who:     who,
-		Thread:  a.tl.list(ws, c.ID, 0, threadEntries),
+		Thread:  a.tl.list(ws, c.ID, 0, tailEntries),
 		Patch:   noDiffYet,
 		ForUser: r.To != r.Decider,
 	}

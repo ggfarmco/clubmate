@@ -175,7 +175,7 @@ func (a *app) backlogCard(ws string, b Board, c Card) backlogapi.Card {
 		return out
 	}
 	_, held := a.store.claim(ws, c.ID)
-	out.Working = held || c.State == stateWorking
+	out.Working = held || c.State == stateWorking || c.State == stateCouncil
 	_, out.NeedsYou = a.needOf(ws, b, c)
 	return out
 }
@@ -233,7 +233,7 @@ func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, 
 			case r.Verdict != nil:
 				continue
 			case r.ID == request:
-				r.Verdict = &Verdict{Kind: verdictClose, Notes: end.Reason, By: end.By, At: end.At}
+				r.Verdict = &Verdict{Kind: verdictClose, Notes: end.Reason, By: by, At: end.At}
 			default:
 				r.Verdict = &Verdict{Kind: verdictDropped, Notes: mark, By: by, At: a.now()}
 			}
@@ -245,6 +245,8 @@ func (a *app) endCardBy(ctx context.Context, ws, id, request string, end Ended, 
 		}
 		c.Ask, c.Why, c.Waits, c.LimitBack = "", "", "", nil
 		dropUncommittedLanding(c)
+		c.council.stop()
+		c.ballot.stop()
 		if !held {
 			return nil
 		}
@@ -317,7 +319,7 @@ func (a *app) stopRuns(ctx context.Context, ws, card string) error {
 			errs = append(errs, err)
 			continue
 		}
-		if !a.isStarting(p.Run) {
+		if !a.isStarting(p.Run) && !a.isStarting(seatKey(p.Run)) {
 			errs = append(errs, a.store.endPast(ctx, ws, card, p.Run))
 		}
 	}
@@ -330,7 +332,7 @@ func (a *app) stopRuns(ctx context.Context, ws, card string) error {
 }
 
 func (a *app) startsRun(ws, card string) bool {
-	return slices.ContainsFunc(a.store.pastRuns(ws, card), func(p pastRun) bool { return a.isStarting(p.Run) }) ||
+	return slices.ContainsFunc(a.store.pastRuns(ws, card), func(p pastRun) bool { return a.isStarting(p.Run) || a.isStarting(seatKey(p.Run)) }) ||
 		slices.ContainsFunc(a.store.requestsOf(ws, card), func(r Request) bool { return a.isStarting(deciderKey(r.ID)) })
 }
 

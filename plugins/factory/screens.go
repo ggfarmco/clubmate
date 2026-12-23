@@ -120,6 +120,7 @@ type scope struct {
 type pageForm struct {
 	Kind    string
 	Step    string
+	At      string
 	Runtime string
 	Lines   []string
 	Side    string
@@ -142,6 +143,7 @@ type pageForm struct {
 	Ask   int64
 
 	Merge       mergeDraft
+	Council     councilDraft
 	Branch      branchPick
 	BranchFirst bool
 	Branches    branchesDraft
@@ -350,7 +352,7 @@ func (a *app) boardKeyLine(ws, id string) string {
 			if f.Done != "" {
 				return closeKeyLine
 			}
-			return teamKeyLine(f.Kind)
+			return teamKeyLine(b, f)
 		}
 	}
 	return macKeyLine(id)
@@ -1007,7 +1009,7 @@ func (a *app) run(ctx context.Context, ev pluginsdk.UIEvent, command string, arg
 	if err != nil {
 		return nil, err
 	}
-	return a.command(ctx, nil, pluginsdk.CommandRun{ID: command, WorkspaceID: ev.WorkspaceID, Args: raw, Agent: ev.Agent, Caller: ev.Caller})
+	return a.command(ctx, nil, pluginsdk.CommandRun{ID: command, WorkspaceID: ev.WorkspaceID, Args: raw, Agent: ev.Agent, Caller: ev.Caller, Via: ev.Via})
 }
 
 func (a *app) setForm(ws, id string, f pageForm) {

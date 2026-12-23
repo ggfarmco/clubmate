@@ -108,7 +108,7 @@ func (a *app) cardsOf(ws string, ag Agent) []Card {
 	who := Address(addrAgent + ":" + ag.ID)
 	var out []Card
 	for _, c := range slices.DeleteFunc(a.store.cardsAll(ws), func(c Card) bool { return a.forgotten(ws, c.Board) }) {
-		if cl, ok := a.store.claim(ws, c.ID); ok && cl.Agent == who {
+		if a.worksOn(ws, c, who) {
 			out = append(out, c)
 		}
 	}
@@ -119,7 +119,7 @@ func agentState(cards []Card) sdui.HeaderBadge {
 	if slices.ContainsFunc(cards, func(c Card) bool { return needsYou(c.State) }) {
 		return sdui.HeaderBadge{Text: "Needs you", Tone: "warning"}
 	}
-	if slices.ContainsFunc(cards, func(c Card) bool { return c.State == stateWorking }) {
+	if slices.ContainsFunc(cards, func(c Card) bool { return c.State == stateWorking || c.State == stateCouncil }) {
 		return sdui.HeaderBadge{Text: "Working", Tone: "success"}
 	}
 	return sdui.HeaderBadge{Text: "Idle"}

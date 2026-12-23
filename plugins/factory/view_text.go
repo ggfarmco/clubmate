@@ -25,6 +25,13 @@ func section(nodes ...sdui.Node) sdui.Node {
 	return sdui.WithGap(sdui.VStack(nodes...), headingGap)
 }
 
+func lowerFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToLower(s[:1]) + s[1:]
+}
+
 func headingNote(title, note string) sdui.Node {
 	return sdui.HStack(sdui.StrongText(title), sdui.MutedText(note))
 }

@@ -184,6 +184,16 @@ Notes for the builder: D E S P W keep Backlog's meanings on a card. ⌥1–⌥3 
 - After the code step the section folds to one line.
 - Differs from the frames: the facts of a part's page have their name above the text, not in a column beside it; the page of a part keeps its own time and spend.
 
+## Experts (r11, card #32, yes of the user on 22 Dec)
+
+- The words are Experts and vote; no screen says council or committee. The words of an opinion are Agrees, Has remarks and Against; Against stands first and has more lines.
+- While experts work, nobody's opinion is shown to another expert, but the user reads each as it comes. The line above the panel says what the card waits for and since when.
+- A missing opinion is said with its reason, never left out of the list. "Left out by the Analyst" and "left out by you" are two different words.
+- The price stands beside the choice, before Apply: sessions for each card, now and then, and whose limits they use. The effects on cards that are there now stand under it.
+- "What a vote does" is written out for the chosen rule and number of voters, with the case where the user still decides.
+- A card tile gets at most one more line.
+- Differs from the frames: the two forms open beside the Team table, where the form of a role is, not beside the route (the step panel of card #34 is not there yet), so X and G work in the form of a role; other voters are ticked in a list, not in a menu; warnings about a role stand under the list, not in its row; "What a vote does" is one line for each case, not two columns; an agent's change says "an agent", not which one; the page of a card keeps its one column until card #44.
+
 ## Fields the plugin sends (each client renders them; none derives them)
 
 The Factory plugin decides every meaning below once (CLAUDE.md: needs you and grouping are decided in the Go plugin). Names are the builder's; these are the facts each client needs.

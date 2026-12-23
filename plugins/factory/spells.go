@@ -27,7 +27,9 @@ type spell struct {
 
 type storedCard struct {
 	Card
-	Log []spell `json:"log,omitempty"`
+	Log     []spell  `json:"log,omitempty"`
+	Council *council `json:"council,omitempty"`
+	Ballot  *council `json:"ballot,omitempty"`
 }
 
 func (s *store) log(ws, card string) []spell {
@@ -44,7 +46,7 @@ func (s *store) putCardLocked(ctx context.Context, ws string, c Card, at time.Ti
 	c.CapID = capIDOf(c)
 	c.Stopped = s.stoppedAt(ws, c, at)
 	log := nextLog(s.log(ws, c.ID), c, s.requestsWith(ws, c.ID, puts), at)
-	if err := s.h.StorageSet(ctx, cardKey(ws, c.ID), storedCard{Card: c, Log: log}); err != nil {
+	if err := s.h.StorageSet(ctx, cardKey(ws, c.ID), storedCard{Card: c, Log: log, Council: c.council, Ballot: c.ballot}); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -138,7 +140,7 @@ func (s *store) requestsWith(ws, card string, puts []Request) []Request {
 }
 
 func nextLog(log []spell, c Card, reqs []Request, at time.Time) []spell {
-	next := spell{At: at, Step: c.Step, State: spellState(c, reqs)}
+	next := spell{At: at, Step: c.Step, State: spellState(c, reqs, at)}
 	if len(log) > 0 {
 		last := log[len(log)-1]
 		if last.Step == next.Step && last.State == next.State {
@@ -154,9 +156,12 @@ func nextLog(log []spell, c Card, reqs []Request, at time.Time) []spell {
 	return append(slices.Clone(log), next)
 }
 
-func spellState(c Card, reqs []Request) string {
+func spellState(c Card, reqs []Request, now time.Time) string {
 	if c.Draft {
 		return stateDraft
+	}
+	if k := c.atWork(); k != nil {
+		return seatsState(c, k, reqs, now)
 	}
 	var kind string
 	switch c.State {

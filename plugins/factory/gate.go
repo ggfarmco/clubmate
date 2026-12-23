@@ -98,8 +98,8 @@ func (a *app) advanceWith(ctx context.Context, ws, cardID, to string, by Address
 		s, _ := stepOf(b, c.Step)
 		if !m.Back && decidedGate(s) {
 			if gateApplies(*s.Gate, *c) {
-				r := put(openGate(*c, *s.Gate, by, now))
-				opened = &r
+				r, marks := a.gateRequest(ws, c, b, s, by, now, put)
+				opened, entries = &r, append(entries, marks...)
 				c.State = gateState(r.To)
 				return nil
 			}
@@ -122,7 +122,7 @@ func (a *app) advanceWith(ctx context.Context, ws, cardID, to string, by Address
 	if err != nil {
 		return c, stored, err
 	}
-	if opened != nil {
+	if opened != nil && !isCommittee(opened.To) {
 		a.emitGateWaits(ctx, ws, *opened)
 		a.pokeRisk(ws, c)
 	}
@@ -318,6 +318,9 @@ func applyVerdict(c *Card, b Board, r *Request, v Verdict) ([]Entry, error) {
 		return entries, nil
 	}
 	waiting := !r.GivenBack && c.Step == r.Step
+	if c.ballot != nil && c.ballot.Request == r.ID {
+		c.ballot.stop()
+	}
 	switch v.Kind {
 	case verdictApprove:
 		if waiting && approveFinal(c, b, r.Step, isUserAddress(v.By) && !v.ByFallback) {

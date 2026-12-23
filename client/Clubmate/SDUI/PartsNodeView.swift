@@ -25,7 +25,7 @@ struct PartsNodeView: View {
         let open = !parts.folded || views.isOpen(fold)
         VStack(alignment: .leading, spacing: 0) {
             head(parts, fold: fold, open: open)
-            if open { list(parts) }
+            if open { list(parts).padding(.top, parts.stateRight ? theme.spacing.s : 0) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -75,8 +75,8 @@ struct PartsNodeView: View {
                 .padding(.top, theme.spacing.xs)
                 .accessibilityHidden(true)
             }
-            ForEach(parts.lines) { line in
-                switch line {
+            ForEach(parts.lines.map { AnchoredLine(id: anchorID($0.id), line: $0) }) { anchored in
+                switch anchored.line {
                 case .row(let rail, let nested):
                     row(rail, nested: nested, parts: parts)
                 case .foot(let text):
@@ -103,33 +103,50 @@ struct PartsNodeView: View {
             open(row, parts)
         } content: {
             HStack(alignment: .top, spacing: columnGap) {
-                PartsRail(rail: rail, line: lineHeight, inset: rowInset)
+                PartsRail(rail: rail, line: lineHeight, inset: rowInset(parts), calm: parts.stateRight)
                     .frame(width: (18 + 18 * CGFloat(rail.lanes)) * k)
                 VStack(alignment: .leading, spacing: theme.spacing.s) {
-                    HStack(alignment: .firstTextBaseline, spacing: columnGap) {
-                        VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                            title(row)
-                            if !wide || nested { state(row, font: theme.uiSmall).padding(.leading, numberWidth(row) == 0 ? 0 : numberWidth(row) + theme.spacing.l) }
+                    if parts.stateRight {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                                title(row).fixedSize()
+                                Spacer(minLength: columnGap)
+                                state(row, font: theme.ui, calm: true).fixedSize()
+                            }
+                            VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                                title(row)
+                                state(row, font: theme.uiSmall, calm: true)
+                            }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        if wide, !nested {
-                            state(row, font: theme.ui).lineLimit(1).frame(width: 320 * k, alignment: .leading)
-                        }
-                        number(row.planned, color: theme.muted, width: plannedWidth)
-                        number(row.written, color: theme.foreground, width: writtenWidth)
+                    } else {
+                        columns(row, nested: nested)
                     }
                     below(row, parts: parts)
                 }
-                .padding(.vertical, rowInset)
+                .padding(.vertical, rowInset(parts))
             }
             .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.leading, nested ? 32 * k : 0)
-        .id(anchorID(row.id))
         .testRow(anchorID(row.id), label: row.spoken, selected: parts.selected == row.id)
     }
 
-    private var rowInset: CGFloat { 4 * k }
+    private func columns(_ row: SDUIPartRow, nested: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: columnGap) {
+            VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                title(row)
+                if !wide || nested { state(row, font: theme.uiSmall).padding(.leading, numberWidth(row) == 0 ? 0 : numberWidth(row) + theme.spacing.l) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if wide, !nested {
+                state(row, font: theme.ui).lineLimit(1).frame(width: 320 * k, alignment: .leading)
+            }
+            number(row.planned, color: theme.muted, width: plannedWidth)
+            number(row.written, color: theme.foreground, width: writtenWidth)
+        }
+    }
+
+    private func rowInset(_ parts: SDUIParts) -> CGFloat { (parts.stateRight ? 7 : 4) * k }
 
     private var lineHeight: CGFloat {
         let font = theme.nsFont(size: theme.uiSize, bold: false)
@@ -140,7 +157,7 @@ struct PartsNodeView: View {
 
     @ViewBuilder
     private func title(_ row: SDUIPartRow) -> some View {
-        let quiet = row.tone == .wait || row.tone == .drop || row.tone == .stop
+        let quiet = [.wait, .drop, .stop, .agree, .queue, .missing].contains(row.tone)
         HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
             if let number = row.number {
                 Text(number).font(theme.ui).foregroundStyle(theme.muted).lineLimit(1)
@@ -158,9 +175,9 @@ struct PartsNodeView: View {
     }
 
     @ViewBuilder
-    private func state(_ row: SDUIPartRow, font: Font) -> some View {
+    private func state(_ row: SDUIPartRow, font: Font, calm: Bool = false) -> some View {
         if let state = row.state {
-            Text(state).font(font).foregroundStyle(stateColor(row.tone))
+            Text(state).font(font).fontWeight(row.tone == .against ? .semibold : nil).foregroundStyle(calm && row.tone == .work ? theme.muted : stateColor(row.tone))
         }
     }
 
@@ -168,8 +185,8 @@ struct PartsNodeView: View {
         switch tone {
         case .ask: theme.warningInk
         case .bad: theme.dangerInk
-        case .work: theme.foreground
-        case .done, .wait, .stop, .drop: theme.muted
+        case .work, .against: theme.foreground
+        case .done, .wait, .stop, .drop, .agree, .remarks, .queue, .missing: theme.muted
         }
     }
 
@@ -180,14 +197,20 @@ struct PartsNodeView: View {
 
     @ViewBuilder
     private func below(_ row: SDUIPartRow, parts: SDUIParts) -> some View {
-        if row.detail != nil || !row.acts.isEmpty || row.way != nil {
-            VStack(alignment: .leading, spacing: theme.spacing.m) {
+        if row.detail != nil || row.change != nil || !row.acts.isEmpty || row.way != nil {
+            VStack(alignment: .leading, spacing: row.cut == nil ? theme.spacing.m : theme.spacing.xs) {
                 ForEach(Array(row.paragraphs.enumerated()), id: \.offset) { _, text in
-                    if row.asksForYou {
-                        Text(text).font(theme.ui).foregroundStyle(theme.foreground).fixedSize(horizontal: false, vertical: true)
+                    if row.asksForYou || row.spoke {
+                        Text(text).font(theme.ui).foregroundStyle(row.asksForYou || row.tone == .against ? theme.foreground : theme.text2)
+                            .lineLimit(row.cut).fixedSize(horizontal: false, vertical: true)
                     } else {
                         small(text)
                     }
+                }
+                if let change = row.change {
+                    let word = Text("Change: ").foregroundStyle(theme.muted)
+                    let ask = Text(change).foregroundStyle(row.tone == .against ? theme.foreground : theme.text2)
+                    Text("\(word)\(ask)").font(theme.ui).fixedSize(horizontal: false, vertical: true)
                 }
                 if !row.acts.isEmpty { buttons(row.acts, row: row.id, parts: parts) }
                 if let way = row.way { small(way) }
@@ -227,6 +250,11 @@ struct PartsNodeView: View {
     }
 }
 
+private struct AnchoredLine: Identifiable {
+    let id: String
+    let line: SDUIPartLine
+}
+
 private struct PartsRowChrome<Content: View>: View {
     let selected: Bool
     let focused: Bool
@@ -264,6 +292,7 @@ private struct PartsRail: View {
     let rail: SDUIPartRail
     let line: CGFloat
     let inset: CGFloat
+    let calm: Bool
 
     @Environment(\.theme) private var theme
 
@@ -304,10 +333,11 @@ private struct PartsRail: View {
 
     private var color: Color {
         switch rail.row.tone {
-        case .work: theme.accentInk
+        case .work: calm ? theme.muted : theme.accentInk
+        case .against: theme.foreground
         case .ask: theme.warningInk
         case .bad: theme.dangerInk
-        case .done, .wait, .stop, .drop: theme.muted
+        case .done, .wait, .stop, .drop, .agree, .remarks, .queue, .missing: theme.muted
         }
     }
 }

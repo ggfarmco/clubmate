@@ -56,10 +56,18 @@ struct PartsNode: View {
             if parts.folded {
                 FoldTitle(title: parts.title, open: open) { views.toggle(fold) }
                     .accessibilityIdentifier("sdui.parts.fold")
-            } else {
+            } else if !parts.stateRight {
                 Text(parts.title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
             }
-            if let summary = parts.summary { Text(summary).font(.body) }
+            if parts.stateRight, !parts.folded {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) { opinionHead(parts) }.fixedSize()
+                    VStack(alignment: .leading, spacing: 2) { opinionHead(parts) }
+                }
+                .padding(.bottom, 10)
+            } else if let summary = parts.summary {
+                Text(summary).font(.body)
+            }
             if open {
                 if let note = parts.note {
                     Text(note).font(.subheadline).foregroundStyle(Color.captionInk).padding(.top, 4)
@@ -68,6 +76,12 @@ struct PartsNode: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func opinionHead(_ parts: SDUIParts) -> some View {
+        Text(parts.title).font(.headline).accessibilityAddTraits(.isHeader)
+        if let summary = parts.summary { Text(summary).font(.subheadline).foregroundStyle(Color.captionInk) }
     }
 
     private func list(_ parts: SDUIParts) -> some View {
@@ -104,24 +118,12 @@ struct PartsNode: View {
     private func row(_ rail: SDUIPartRail, nested: Bool, parts: SDUIParts) -> some View {
         let row = rail.row
         return HStack(alignment: .top, spacing: 12) {
-            PartsRail(rail: rail, line: line, step: step, flat: typeSize.isAccessibilitySize)
+            PartsRail(rail: rail, line: line, step: step, flat: typeSize.isAccessibilitySize, calm: parts.stateRight)
                 .frame(width: step * CGFloat(typeSize.isAccessibilitySize ? 1 : 1 + rail.lanes))
             VStack(alignment: .leading, spacing: 6) {
                 Button { open(row, parts) } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            title(row)
-                            if !wide || nested { state(row) }
-                            if typeSize.isAccessibilitySize { numbers(row, parts: parts, alignment: .leading) }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        if wide {
-                            if !nested { state(row).frame(width: stateColumn, alignment: .leading) }
-                            number(row.planned, color: .captionInk, width: plannedColumn)
-                            number(row.written, color: .text, width: writtenColumn)
-                        } else if !typeSize.isAccessibilitySize {
-                            numbers(row, parts: parts, alignment: .trailing).frame(minWidth: compactColumn, alignment: .trailing)
-                        }
+                    Group {
+                        if parts.stateRight { stateLine(row) } else { columns(row, nested: nested, parts: parts) }
                     }
                     .frame(minHeight: line)
                     .contentShape(.rect)
@@ -139,6 +141,44 @@ struct PartsNode: View {
         .padding(.leading, nested ? 30 : 0)
     }
 
+    private func columns(_ row: SDUIPartRow, nested: Bool, parts: SDUIParts) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                title(row)
+                if !wide || nested { state(row) }
+                if typeSize.isAccessibilitySize { numbers(row, parts: parts, alignment: .leading) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if wide {
+                if !nested { state(row).frame(width: stateColumn, alignment: .leading) }
+                number(row.planned, color: .captionInk, width: plannedColumn)
+                number(row.written, color: .text, width: writtenColumn)
+            } else if !typeSize.isAccessibilitySize {
+                numbers(row, parts: parts, alignment: .trailing).frame(minWidth: compactColumn, alignment: .trailing)
+            }
+        }
+    }
+
+    private func stateLine(_ row: SDUIPartRow) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    title(row).fixedSize()
+                    Spacer(minLength: 10)
+                    state(row, calm: true).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    title(row)
+                    state(row, calm: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Image(systemName: row.opened ? "chevron.down" : "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.captionInk)
+        }
+    }
+
     private func title(_ row: SDUIPartRow) -> some View {
         let quiet = row.tone == .wait || row.tone == .drop || row.tone == .stop
         let number = Text(row.number.map { $0 + " " } ?? "").foregroundStyle(Color.captionInk)
@@ -154,9 +194,9 @@ struct PartsNode: View {
     }
 
     @ViewBuilder
-    private func state(_ row: SDUIPartRow) -> some View {
+    private func state(_ row: SDUIPartRow, calm: Bool = false) -> some View {
         if let state = row.state {
-            Text(state).font(.subheadline).foregroundStyle(ink(row.tone)).multilineTextAlignment(.leading)
+            Text(state).font(.subheadline.weight(row.tone == .against ? .semibold : .regular)).foregroundStyle(calm && row.tone == .work ? .captionInk : ink(row.tone)).multilineTextAlignment(.leading)
         }
     }
 
@@ -164,8 +204,8 @@ struct PartsNode: View {
         switch tone {
         case .ask: .warningInk
         case .bad: .dangerInk
-        case .work: .text
-        case .done, .wait, .stop, .drop: .captionInk
+        case .work, .against: .text
+        case .done, .wait, .stop, .drop, .agree, .remarks, .queue, .missing: .captionInk
         }
     }
 
@@ -191,14 +231,19 @@ struct PartsNode: View {
 
     @ViewBuilder
     private func below(_ row: SDUIPartRow, parts: SDUIParts) -> some View {
-        if row.detail != nil || !row.acts.isEmpty || row.way != nil {
+        if row.detail != nil || row.change != nil || !row.acts.isEmpty || row.way != nil {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(row.paragraphs.enumerated()), id: \.offset) { _, text in
-                    if row.asksForYou {
-                        Text(text).font(.subheadline)
+                    if row.asksForYou || row.spoke {
+                        Text(text).font(.subheadline).foregroundStyle(row.asksForYou || row.tone == .against ? Color.text : .captionInk).lineLimit(row.cut)
                     } else {
                         small(text)
                     }
+                }
+                if let change = row.change {
+                    let word = Text("Change: ").foregroundStyle(Color.captionInk)
+                    let ask = Text(change).foregroundStyle(row.tone == .against ? Color.text : .captionInk)
+                    Text("\(word)\(ask)").font(.subheadline)
                 }
                 if !row.acts.isEmpty { buttons(row.acts, row: row.id, parts: parts) }
                 if let way = row.way { small(way) }
@@ -245,6 +290,7 @@ private struct PartsRail: View {
     let line: CGFloat
     let step: CGFloat
     let flat: Bool
+    let calm: Bool
 
     private func x(_ lane: Int) -> CGFloat { step * (0.5 + CGFloat(flat ? 0 : lane)) }
 
@@ -283,10 +329,11 @@ private struct PartsRail: View {
 
     private var color: Color {
         switch rail.row.tone {
-        case .work: .accent
+        case .work: calm ? .captionInk : .accent
+        case .against: .text
         case .ask: .warningInk
         case .bad: .dangerInk
-        case .done, .wait, .stop, .drop: .captionInk
+        case .done, .wait, .stop, .drop, .agree, .remarks, .queue, .missing: .captionInk
         }
     }
 }

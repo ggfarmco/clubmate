@@ -18,11 +18,16 @@ const (
 	PartBlocked = "bad"
 	PartStopped = "stop"
 	PartLeft    = "drop"
+	PartAgrees  = "agree"
+	PartRemarks = "remarks"
+	PartAgainst = "against"
+	PartQueued  = "queue"
+	PartMissing = "missing"
 )
 
 var (
 	PartRowKinds = []string{PartRowPart, PartRowFinished, PartRowLeft}
-	PartTones    = []string{PartDone, PartWork, PartWait, PartAsks, PartBlocked, PartStopped, PartLeft}
+	PartTones    = []string{PartDone, PartWork, PartWait, PartAsks, PartBlocked, PartStopped, PartLeft, PartAgrees, PartRemarks, PartAgainst, PartQueued, PartMissing}
 )
 
 type PartsProps struct {
@@ -30,6 +35,7 @@ type PartsProps struct {
 	Columns                    []string
 	Selected                   string
 	Folded                     bool
+	StateRight                 bool
 	Acts                       []PartAct
 	Rows                       []PartRow
 	Open, Act                  string
@@ -46,6 +52,8 @@ type PartRow struct {
 	Written string    `json:"written,omitempty"`
 	From    string    `json:"from,omitempty"`
 	Detail  string    `json:"detail,omitempty"`
+	Cut     int       `json:"cut,omitempty"`
+	Change  string    `json:"change,omitempty"`
 	Way     string    `json:"way,omitempty"`
 	Over    bool      `json:"over,omitempty"`
 	Opened  bool      `json:"opened,omitempty"`
@@ -70,6 +78,9 @@ func Parts(id string, p PartsProps) Node {
 	}
 	if p.Folded {
 		props["folded"] = true
+	}
+	if p.StateRight {
+		props["stateRight"] = true
 	}
 	if len(p.Columns) > 0 {
 		props["columns"] = p.Columns

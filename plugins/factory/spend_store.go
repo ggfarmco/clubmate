@@ -43,6 +43,7 @@ type spendSession struct {
 	By    Address `json:"by,omitempty"`
 	Group string  `json:"group,omitempty"`
 	Gone  bool    `json:"gone,omitempty"`
+	Seat  bool    `json:"-"`
 }
 
 type spendReader struct {
@@ -158,6 +159,11 @@ func (a *app) whoRan(ctx context.Context, ws, card string) map[string]Address {
 	}
 	if cl, ok := a.store.claim(ws, card); ok {
 		keep(cl.Run, cl.Agent)
+	}
+	for _, p := range a.store.pastRuns(ws, card) {
+		if p.Seat != "" {
+			keep(p.Run, p.Agent)
+		}
 	}
 	return out
 }

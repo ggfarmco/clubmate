@@ -88,6 +88,10 @@ type stepArg struct {
 	GateTo      Address  `json:"gateTo"`
 	GateFinal   bool     `json:"gateFinal"`
 	SameAgentAs string   `json:"sameAgentAs"`
+	Experts     []string `json:"experts"`
+
+	GateCommittee []string `json:"gateCommittee"`
+	GateRule      string   `json:"gateRule"`
 }
 
 type sourceArg struct {
@@ -375,6 +379,7 @@ func impact(old, next Board, cards []Card) []Impact {
 
 func (a *app) trialItems(ctx context.Context, ws string, b Board) []TrialItem {
 	items := routeTrial(b, func(r Role) bool { return a.roleFilled(ws, r) })
+	items = append(items, councilTrial(b, func(r Role) []Address { return a.workers(ws, r) }, func(who Address) string { return a.whoName(ws, who) })...)
 	if err := a.checkBase(ctx, ws, b.Repo, b.Base, b.Ends == endsPR); err != nil {
 		items = append(items, TrialItem{Problem: baseProblem(b.Base, err)})
 	}
@@ -488,7 +493,10 @@ func checkSteps(b Board) error {
 		case len([]rune(s.Title)) > maxTitle:
 			return fmt.Errorf("invalid_params: step %s: the title is longer than %d characters", s.ID, maxTitle)
 		}
-		if err := checkGate(s); err != nil {
+		if err := checkExperts(b, s); err != nil {
+			return err
+		}
+		if err := checkGate(b, s); err != nil {
 			return err
 		}
 		if err := checkSameAgent(b, s); err != nil {
@@ -514,7 +522,7 @@ func checkSameAgent(b Board, s Step) error {
 	return nil
 }
 
-func checkGate(s Step) error {
+func checkGate(b Board, s Step) error {
 	g := s.Gate
 	switch {
 	case g == nil:
@@ -524,7 +532,7 @@ func checkGate(s Step) error {
 	case g.Fallback != nil && (g.Fallback.After <= 0 || !fillerKind(g.Fallback.To)):
 		return fmt.Errorf("invalid_params: step %s: a fallback needs after > 0 and to user:…, agent:… or model:…", s.ID)
 	}
-	return nil
+	return checkCommittee(b, s)
 }
 
 func checkMoves(b Board) error {
@@ -608,9 +616,14 @@ func (args boardWriteArgs) steps() ([]Step, error) {
 	}
 	out := make([]Step, 0, len(*args.Steps))
 	for _, in := range *args.Steps {
-		s := Step{ID: in.ID, Title: cmp.Or(strings.TrimSpace(in.Title), in.ID), Role: in.Role, Column: in.Column, Kind: in.Kind, Code: in.Code, SameAgentAs: in.SameAgentAs}
-		if in.GateDecider != "" || len(in.GateWhen) > 0 || in.GateAfter != "" || in.GateTo != "" || in.GateFinal {
+		s := Step{ID: in.ID, Title: cmp.Or(strings.TrimSpace(in.Title), in.ID), Role: in.Role, Column: in.Column, Kind: in.Kind, Code: in.Code, SameAgentAs: in.SameAgentAs, Experts: slices.Clone(in.Experts)}
+		votes := len(in.GateCommittee) > 0 || in.GateRule != ""
+		if in.GateDecider != "" || len(in.GateWhen) > 0 || in.GateAfter != "" || in.GateTo != "" || in.GateFinal || votes {
 			s.Gate = &Gate{Decider: in.GateDecider, When: slices.Clone(in.GateWhen), Final: in.GateFinal}
+		}
+		if votes {
+			s.Gate.Committee = &Committee{Roles: slices.Clone(in.GateCommittee), Rule: cmp.Or(in.GateRule, ruleAll)}
+			s.Gate.Decider = cmp.Or(s.Gate.Decider, userLocal)
 		}
 		if in.GateAfter != "" || in.GateTo != "" {
 			after, err := time.ParseDuration(in.GateAfter)

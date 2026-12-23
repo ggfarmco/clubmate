@@ -67,6 +67,8 @@ type stepDoneArgs struct {
 	Close string      `json:"close"`
 	Parts *[]PlanPart `json:"parts"`
 	Over  string      `json:"over"`
+
+	SkipExperts *[]ExpertSkip `json:"skipExperts"`
 }
 
 func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Agent, cl claim) error {
@@ -86,7 +88,11 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 	if err != nil {
 		return err
 	}
-	prompt := stepPrompt(c, b, step, ag, a.promptNotes(ctx, ws, ag.ID), a.tl.list(ws, c.ID, 0, threadEntries), pages, place, swarm)
+	experts := councilSections(c, a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)))
+	if swarm != "" && experts != "" {
+		experts = "\n" + experts
+	}
+	prompt := stepPrompt(c, b, step, ag, a.promptNotes(ctx, ws, ag.ID), a.tl.list(ws, c.ID, 0, tailEntries), pages, place, swarm+experts)
 	if c.Draft {
 		prompt = draftPrompt(c, prompt)
 	}
@@ -121,13 +127,18 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 		s.Runtime, s.Model, s.Effort = cl.Runtime, cl.Model, cl.Effort
 	}
 	if step.Code {
-		s.Kind, s.Size, s.Branch = cmp.Or(step.Kind, kindCode), sizeCode, c.Branch
-		if endsOf(b, c) == endsPR {
-			s.Remote = prBase(b, c)
-		}
+		s.Kind, s.Size = cmp.Or(step.Kind, kindCode), sizeCode
+		s.onBranch(b, c)
 	}
 	_, err = a.exec.StartStep(ctx, s)
 	return err
+}
+
+func (s *StepStart) onBranch(b Board, c Card) {
+	s.Branch = c.Branch
+	if endsOf(b, c) == endsPR {
+		s.Remote = prBase(b, c)
+	}
 }
 
 func (a *app) stepPlace(ctx context.Context, ws string, c Card, b Board, step Step) (Place, error) {
@@ -162,6 +173,14 @@ func (a *app) changeOf(c Card) Change {
 }
 
 func (p Place) lines() []string {
+	out := p.reads()
+	if p.Path != "" && p.Path != p.Docs {
+		out = append(out, fmt.Sprintf(promptDocs, p.Docs))
+	}
+	return out
+}
+
+func (p Place) reads() []string {
 	if p.Branch == "" {
 		return nil
 	}
@@ -176,9 +195,6 @@ func (p Place) lines() []string {
 		out = append(out, fmt.Sprintf(promptClosed, ch.Branch), fmt.Sprintf(promptBefore, p.Branch, p.Path))
 	default:
 		out = append(out, fmt.Sprintf(promptChange, ch.Branch, ch.Path), fmt.Sprintf(promptBefore, p.Branch, p.Path))
-	}
-	if p.Path != p.Docs {
-		out = append(out, fmt.Sprintf(promptDocs, p.Docs))
 	}
 	return out
 }
@@ -203,6 +219,11 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	ws := cmd.WorkspaceID
 	run, ok := a.runOfCaller(cmd)
 	cl, held := a.store.claim(ws, args.Card)
+	if ok && (!held || cl.Run != run) {
+		if role, seated := a.seatOfRun(ws, args.Card, run); seated && role != "" {
+			return nil, errGiveOpinion
+		}
+	}
 	if !ok || !held || cl.Run != run {
 		return nil, errNotStepRun
 	}
@@ -220,6 +241,10 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if _, ok := allowed(b, c.Step, args.Next); !ok && reason == "" {
 		return nil, ErrNotAllowed
 	}
+	skips, err := checkSkips(b, c, args.SkipExperts)
+	if err != nil {
+		return nil, err
+	}
 	turn := a.exec.Turn(run)
 	developer, _ := developerStep(b)
 	writes := c.Step == developer.ID
@@ -234,9 +259,11 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	size, err := a.measured(ctx, ws, c, b, strings.TrimSpace(args.Over))
-	if err != nil {
-		return nil, err
+	var size *PartSize
+	if reason == "" {
+		if size, err = a.measured(ctx, ws, c, b, strings.TrimSpace(args.Over)); err != nil {
+			return nil, err
+		}
 	}
 	if err := a.guard(ctx, ws, b.ID); err != nil {
 		return nil, err
@@ -255,6 +282,9 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 			if !slices.Contains(c.Conditions, cond) {
 				c.Conditions = append(c.Conditions, cond)
 			}
+		}
+		if args.SkipExperts != nil {
+			c.SkipExperts = skips
 		}
 		if err := a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: run, Step: c.Step, Agent: cur.Agent, Runtime: cur.Runtime, Turn: turn}); err != nil {
 			return nil, err
@@ -425,6 +455,14 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 		line("## Knowledge: %s", page.Path)
 		line("%s", page.Text)
 	}
+	if later := laterExperts(b, step); len(later) > 0 {
+		line("")
+		line("## Experts of later steps")
+		line("They look at every card there, each in a session of its own. When this card has nothing for one of them, leave it out with skipExperts: [{role: \"<role id>\", why: \"<the reason, for the user>\"}] in factory_step_done.")
+		for _, l := range later {
+			line("- %s", l)
+		}
+	}
 	if tail := threadTail(entries); len(tail) > 0 {
 		line("")
 		line("## Thread (oldest first)")
@@ -433,7 +471,9 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, notes []Note, entries []En
 		}
 	}
 	line("")
-	if userReadsNotes(b, step) {
+	if step.Gate != nil && step.Gate.Committee != nil {
+		line("The experts vote on your result at the gate after this step and read your notes there; the user reads them when the vote does not decide: write the notes of factory_step_done in the language of the card's text.")
+	} else if userReadsNotes(b, step) {
 		line("The user decides the gate after this step and reads your notes there: write the notes of factory_step_done in the language of the card's text.")
 	}
 	line("When the user should look at a document (.html, .md or .mmd), write its full path in the notes: the gate page then shows it as a row that opens it.")
@@ -483,6 +523,7 @@ func (a *app) readPages(ctx context.Context, ws string, paths []string) []Page {
 }
 
 func threadTail(entries []Entry) []Entry {
+	entries = slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool { return e.Kind == entryOpinion || e.Kind == entryVote })
 	tail := entries[max(0, len(entries)-threadEntries):]
 	total := 0
 	for i := len(tail) - 1; i >= 0; i-- {

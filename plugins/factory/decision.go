@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"strings"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
@@ -56,6 +57,9 @@ func (a *app) gateDecision(ctx context.Context, ws string, b Board, c Card, r Re
 	d.Timed = words.Timed
 	if !d.Timed && words.Line != a.lineNobody() {
 		d.Why = words.Line
+	}
+	if k := c.ballot; k != nil && k.Request == r.ID {
+		d.Why = strings.TrimSpace(k.markText(false) + " " + d.Why)
 	}
 	if r.GivenBack {
 		at, _ := stepOf(b, c.Step)

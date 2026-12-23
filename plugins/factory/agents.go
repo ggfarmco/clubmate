@@ -216,13 +216,17 @@ func fillCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args fil
 		if waits {
 			next := target.clone()
 			next.Pending = nil
-			setRole(next.Roles, args.Role, want)
+			if err := refill(&next, args.Role, want); err != nil {
+				return err
+			}
 			b.PendingBy, b.Pending = withAuthor(*b, a.editorOf(cmd)), &next
 			return nil
 		}
-		setRole(b.Roles, args.Role, want)
+		if err := refill(b, args.Role, want); err != nil {
+			return err
+		}
 		if b.Pending != nil {
-			setRole(b.Pending.Roles, args.Role, want)
+			return refill(b.Pending, args.Role, want)
 		}
 		return nil
 	})
@@ -549,6 +553,16 @@ func exactRole(filler Address) Role {
 		return Role{Agents: agentSet([]string{ref})}
 	}
 	return Role{Filler: filler}
+}
+
+func refill(b *Board, id string, want Role) error {
+	next := b.clone()
+	setRole(next.Roles, id, want)
+	if err := checkSteps(next); err != nil && checkSteps(*b) == nil {
+		return err
+	}
+	b.Roles = next.Roles
+	return nil
 }
 
 func setRole(roles []Role, id string, want Role) {

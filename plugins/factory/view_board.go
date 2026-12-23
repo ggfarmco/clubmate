@@ -74,6 +74,9 @@ func (a *app) needRows(ws string, needs []Need) []sdui.Item {
 }
 
 func (a *app) needAction(ws string, c Card) (word, icon string) {
+	if _, expert := a.expertAsks(ws, c); expert {
+		return labelAnswer, "questionmark.bubble"
+	}
 	switch c.State {
 	case stateAsksYou:
 		if _, closing := a.closingOf(ws, c.ID); closing {
@@ -228,7 +231,7 @@ func (a *app) automationLine(ws string, b Board) string {
 }
 
 func (a *app) teamLine(ws string, b Board, cards []Card) string {
-	var parts []string
+	parts := a.councilTeam(ws, cards)
 	for _, r := range b.Roles {
 		steps := 0
 		var working, queued, asks, waits int
@@ -238,11 +241,11 @@ func (a *app) teamLine(ws string, b Board, cards []Card) string {
 			}
 			steps++
 			for _, c := range cards {
-				if c.Step != s.ID {
+				if c.Step != s.ID || c.atWork() != nil {
 					continue
 				}
 				switch c.State {
-				case stateWorking:
+				case stateWorking, stateCouncil:
 					working++
 				case stateQueued:
 					queued++
@@ -410,11 +413,11 @@ func (a *app) boardCard(ws string, b Board, c Card, grouped bool) sdui.BoardCard
 		Help:     tileHelp(c.Title, words.line(), phrase, stepLine(b, c), strings.Join(marks, keySeparator), lands, where, source),
 	}
 	bc.Marks, bc.Note, bc.Live = tileExtra(words.Reason, phrase, marks, lands, where, source)
-	if words.Who != "" {
+	if words.Reason == "" {
 		bc.Dots, bc.Place = tilePlace(b, c)
 	}
-	if a.cardNeedsYou(ws, c) {
-		bc.Fallback = a.fallbackOf(ws, c)
+	if f := a.fallbackOf(ws, c); a.cardNeedsYou(ws, c) && !strings.HasSuffix(words.Whole, f.Who) {
+		bc.Fallback = f
 	}
 	if grouped {
 		bc.Group = c.Step
@@ -422,9 +425,12 @@ func (a *app) boardCard(ws string, b Board, c Card, grouped bool) sdui.BoardCard
 	return bc
 }
 
-type stateWords struct{ Who, Doing, Reason, Short, Plain, Tone string }
+type stateWords struct{ Who, Doing, Reason, Short, Plain, Whole, Tone string }
 
 func (w stateWords) line() string {
+	if w.Whole != "" {
+		return w.Whole
+	}
 	if w.Who != "" {
 		return w.Who + keySeparator + w.Doing
 	}
@@ -449,23 +455,34 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 	}
 	s, _ := stepOf(b, c.Step)
 	role := roleTitle(b, s)
+	if line := a.councilLine(ws, c); line != "" {
+		if a.asksNow(ws, c) {
+			return expertWords(line+" "+a.whom(), a.alert(toneWarning))
+		}
+		return expertWords(line, "")
+	}
 	stuck := func(why, tone string) stateWords {
 		return stateWords{Reason: stuckWords(why), Short: stuckWords(tileReason(why)), Tone: tone}
 	}
 	switch c.State {
+	case stateCouncil:
+		return expertWords(cmp.Or(c.Waits, "Experts at work"), "")
 	case stateQueued:
 		if c.Waits != "" {
 			return stateWords{Reason: queueWords(c.Waits)}
 		}
 		return stateWords{Who: role, Doing: "queued"}
 	case stateWorking:
-		return stateWords{Who: role, Doing: "working"}
+		return stateWords{Who: role, Doing: cmp.Or(c.voteReturn(), "working")}
 	case stateAsksYou:
 		if _, closing := a.closingOf(ws, c.ID); closing {
 			return stateWords{Who: role, Doing: "suggests closing", Tone: a.alert(toneWarning)}
 		}
 		return stateWords{Who: role, Doing: a.voice("asks you", "asks %s"), Tone: a.alert(toneWarning)}
 	case stateWaitsForApproval:
+		if line := c.voteLine(); line != "" {
+			return expertWords(line, a.alert(toneWarning))
+		}
 		return stateWords{Who: role, Doing: a.approvalWords(c), Tone: a.alert(toneWarning)}
 	case stateWaitsForLimit:
 		if c.LimitBack != nil {
@@ -554,6 +571,8 @@ func (a *app) whoName(ws string, addr Address) string {
 	switch kind {
 	case addrUser:
 		return "you"
+	case addrCommittee:
+		return "the experts"
 	case addrAgent:
 		if ag, ok := a.store.agent(ws, ref); ok {
 			return ag.Name
@@ -575,6 +594,9 @@ func (a *app) whoName(ws string, addr Address) string {
 
 func (a *app) waitingRequest(ws string, c Card) (Request, bool) {
 	reqs := a.store.requestsOf(ws, c.ID)
+	if q, ok := seatQuestion(c, reqs); ok {
+		return q, true
+	}
 	switch c.State {
 	case stateAsksYou:
 		if r, ok := openClose(reqs); ok {

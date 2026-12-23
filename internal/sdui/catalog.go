@@ -250,7 +250,7 @@ var (
 	partActs   = maxLen(maxPartActs, listOf(objectCheck([]string{"id", "label"}, map[string]propCheck{"id": nonEmptyString, "label": nonEmptyString, "confirm": isString, "message": isString, "variant": oneOf(variants), "icon": isString, "key": isString})))
 	partFields = map[string]propCheck{
 		"id": uniqueItemID, "kind": oneOf(sdui.PartRowKinds), "number": isString, "title": nonEmptyString, "state": isString, "tone": oneOf(sdui.PartTones),
-		"planned": isString, "written": isString, "from": isString, "detail": isString, "way": isString, "over": isBool, "opened": isBool, "acts": partActs,
+		"planned": isString, "written": isString, "from": isString, "detail": isString, "cut": countNumber, "change": isString, "way": isString, "over": isBool, "opened": isBool, "acts": partActs,
 	}
 	nestedPart = objectCheck([]string{"id", "kind", "title"}, partFields)
 	partRow    = objectCheck([]string{"id", "kind", "title"}, withCheck(partFields, "rows", listOf(nestedPart)))
@@ -562,7 +562,7 @@ var (
 		"parts": {
 			required: []string{"title", "rows"},
 			props: map[string]propCheck{
-				"title": nonEmptyString, "summary": isString, "note": isString, "foot": isString, "selected": isString, "folded": isBool,
+				"title": nonEmptyString, "summary": isString, "note": isString, "foot": isString, "selected": isString, "folded": isBool, "stateRight": isBool,
 				"columns": maxLen(maxPartColumns, arrayOf(isString)), "acts": partActs, "open": actionCheck, "act": actionCheck,
 				"rows": partRows(listOf(partRow)),
 			},

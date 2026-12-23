@@ -82,17 +82,20 @@ func (a *app) roleFormView(ws, id string, b Board, r Role, f pageForm, mac bool)
 	d := a.draftOf(ws, r, f)
 	agents, others := a.agentChoices(ws, d, f), a.otherChoices(ws, d, f)
 	first, second := choiceList(id+"/form/agents", agents), choiceList(id+"/form/others", others)
+	entries := a.stepChoices(ws, b, r, f.At)
+	steps := choiceList(id+"/form/steps", entries)
 	who := a.roleSentence(ws, b, d.base)
 	foot := sdui.WithGap(sdui.VStack(append([]sdui.Node{sdui.Divider()}, a.applyRows(ws, id, b, d, mac)...)...), formGap)
 	lists := func() sdui.Node {
-		return sdui.WithGap(sdui.VStack(sdui.WithGap(sdui.VStack(first, sdui.MutedText(textOwnAgent)), formGap), second), 2*formGap)
+		return sdui.WithGap(sdui.VStack(sdui.WithGap(sdui.VStack(first, sdui.MutedText(textOwnAgent)), formGap), second, steps), 2*formGap)
 	}
 	if !mac {
+		steps = choiceList(id+"/form/steps", phoneSteps(entries))
 		header := sdui.Header(r.Title, sdui.HeaderProps{Meta: who, Large: true})
 		return sdui.VStack(sdui.Scroll(sdui.VStack(header, lists())), foot)
 	}
-	cursor := stopOr(slices.Concat(gridStops(agents), gridStops(others)), f.Cursor)
-	first, second = first.WithFocus(cursor), second.WithFocus(cursor)
+	cursor := stopOr(slices.Concat(gridStops(agents), gridStops(others), gridStops(entries)), f.Cursor)
+	first, second, steps = first.WithFocus(cursor), second.WithFocus(cursor), steps.WithFocus(cursor)
 	shut := sdui.WithIconOnly(sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/form/close", "Close", "xmark"), actionCloseForm), sdui.VariantGhost))
 	head := sdui.VStack(sdui.HStack(sdui.StrongText(r.Title), sdui.Spacer(), shut), sdui.MutedText(who))
 	return sdui.WithInset(sdui.WithGap(sdui.VStack(head, sdui.FitScroll(lists()), foot), 2*formGap), sdui.InsetPage)

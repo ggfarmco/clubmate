@@ -165,6 +165,18 @@ func queueWords(waits string) string {
 	return leadQueued + waits
 }
 
+func expertWords(line, tone string) stateWords {
+	who, doing, ok := strings.Cut(line, keySeparator)
+	if !ok {
+		who, doing, ok = strings.Cut(line, ": ")
+	}
+	if !ok {
+		at := max(0, cmp.Or(strings.Index(line, " asks ")+1, strings.LastIndex(line, " ")+1)-1)
+		who, doing = line[:at], strings.TrimSpace(line[at:])
+	}
+	return stateWords{Whole: line, Who: who, Doing: doing, Tone: tone}
+}
+
 func waitsOutside(waits string) string {
 	own, _, _ := strings.Cut(waits, leadBusy)
 	return own

@@ -114,6 +114,9 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, errBoardNotFound
 	}
 	p := a.poster(ctx, cmd, c.ID, user)
+	if role, seated := a.seatOfRun(ws, c.ID, p.run); seated && c.atWork().seat(role) != nil {
+		return nil, errSeatPost
+	}
 	if args.Over {
 		if err := a.sayWhyOver(ctx, ws, c, p, strings.TrimSpace(args.Text)); err != nil {
 			return nil, err
@@ -316,10 +319,7 @@ func (a *app) mentions(ws string, c Card, b Board, text string, by Address) []wa
 		if !mentioned(lower, r.ID) && !mentioned(lower, r.Title) {
 			continue
 		}
-		pick("", roleStep(b, r.ID), func(p pastRun) bool {
-			s, _ := stepOf(b, p.Step)
-			return s.Role == r.ID
-		})
+		pick("", roleStep(b, r.ID), func(p pastRun) bool { return p.role(b) == r.ID })
 	}
 	for _, ag := range a.store.agents(ws) {
 		if !mentioned(lower, ag.Name) {
@@ -440,7 +440,9 @@ func (a *app) deliverWake(ctx, keep context.Context, ws string, w heldWake) (boo
 		return false, nil
 	}
 	cl, held := a.store.claim(ws, w.Card)
-	beside := !held || cl.Run != w.Run
+	c, _ := a.store.card(ws, w.Card)
+	_, seated := c.liveSeat(w.Run)
+	beside := (!held || cl.Run != w.Run) && seated == nil
 	if beside {
 		l, _ := a.answers.LoadOrStore(ws+"/"+string(w.Agent), &sync.Mutex{})
 		lock := l.(*sync.Mutex)
@@ -473,7 +475,7 @@ func (a *app) send(ctx context.Context, ws string, w heldWake) error {
 		if err := a.exec.Reopen(ctx, w.Run); err != nil {
 			return fmt.Errorf("reopen its session: %w", err)
 		}
-		if err := a.store.reopenPast(ctx, ws, w.Card, w.Run); err != nil {
+		if err := a.store.reopenPast(ctx, ws, w.Card, w.Run, true); err != nil {
 			return err
 		}
 		if err := a.stillCard(ctx, ws, w.Card); err != nil {
@@ -706,4 +708,12 @@ func wakeKey(ws, card, id string) string {
 
 func wakePrefix(ws string) string {
 	return "wake/" + ws + "/"
+}
+
+func (p pastRun) role(b Board) string {
+	if p.Seat != "" {
+		return p.Seat
+	}
+	s, _ := stepOf(b, p.Step)
+	return s.Role
 }

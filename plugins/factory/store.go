@@ -78,6 +78,7 @@ type workspaceState struct {
 	agents   map[string]Agent
 	claims   map[string]claim
 	past     map[string][]pastRun
+	opinions map[string]opinion
 	retros   map[string]Retro
 	wakes    map[string]heldWake
 	away     Away
@@ -331,6 +332,7 @@ func emptyState() *workspaceState {
 		agents:   map[string]Agent{},
 		claims:   map[string]claim{},
 		past:     map[string][]pastRun{},
+		opinions: map[string]opinion{},
 		retros:   map[string]Retro{},
 		wakes:    map[string]heldWake{},
 		stood:    map[string]stood{},
@@ -360,6 +362,7 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 		if ok, err := s.h.StorageGet(ctx, key, &c); err != nil || !ok {
 			return nil, fmt.Errorf("read %s: %w", key, err)
 		}
+		c.council, c.ballot = c.Council, c.Ballot
 		if c.State == stateCapReached && c.CapID == "" {
 			c.CapID = capBefore
 		}
@@ -388,6 +391,9 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 	}
 	if err := loadEach(ctx, s.h, wakePrefix(ws), func(w heldWake) { st.wakes[w.ID] = w }); err != nil {
 		return nil, fmt.Errorf("held wakes: %w", err)
+	}
+	if err := s.loadOpinions(ctx, ws, st); err != nil {
+		return nil, fmt.Errorf("opinions: %w", err)
 	}
 	if err := s.loadAway(ctx, ws, st); err != nil {
 		return nil, err
@@ -485,8 +491,12 @@ func seqKey(ws string) string {
 	return "seq/" + ws
 }
 
-func tlKey(ws, card string, chunk int) string {
-	return tlPrefix(ws, card) + chunkName(chunk)
+func tlKey(ws, card string, p piece) string {
+	key := tlPrefix(ws, card) + chunkName(p.chunk)
+	if p.part > 0 {
+		key += fmt.Sprintf("-%02d", p.part)
+	}
+	return key
 }
 
 func tlPrefix(ws, card string) string {

@@ -346,6 +346,8 @@ func enter(c *Card, b Board, to string) {
 	c.Risk = nil
 	c.Kept = nil
 	dropUncommittedLanding(c)
+	c.council.leave()
+	c.ballot.leave()
 	c.BoardVersion = b.Version
 	if s, ok := stepOf(b, to); ok && columnKind(b, s.Column) == columnDone {
 		c.State = stateDone

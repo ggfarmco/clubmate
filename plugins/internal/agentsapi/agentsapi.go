@@ -141,6 +141,7 @@ type Card struct {
 	Role       string `json:"role,omitempty"`
 	Step       string `json:"step,omitempty"`
 	StepTitle  string `json:"stepTitle,omitempty"`
+	Expert     bool   `json:"expert,omitempty"`
 }
 
 type NeedEntry struct {

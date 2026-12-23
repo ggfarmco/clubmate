@@ -2,6 +2,8 @@ package main_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -135,13 +137,25 @@ func TestBoardsCardsAndTimelineSurviveAPluginRestart(t *testing.T) {
 	require.NoError(t, e.agent("agt_7", "factory.card", map[string]any{"card": c.ID}, &before))
 	require.Len(t, before.Timeline, 2)
 
+	texts := []string{"first", "second"}
+	for i := range 40 {
+		text := fmt.Sprintf("%02d", i) + strings.Repeat("ж", 3998)
+		texts = append(texts, text)
+		require.NoError(t, e.call("", e.ws, "factory.thread-post", "", false, map[string]any{"card": c.ID, "text": text}, nil))
+	}
+	require.NoError(t, e.agent("agt_7", "factory.card", map[string]any{"card": c.ID}, &before))
+
 	require.NoError(t, e.h.Sup.Restart("factory"))
 	testutil.WaitEvents(t, e.h.Bus, "factory.ready", func(events []bus.Event) bool { return len(events) > 1 })
 
 	var after cardReply
 	require.NoError(t, e.agent("agt_7", "factory.card", map[string]any{"card": c.ID}, &after))
 	assert.Equal(t, before, after)
-	assert.Equal(t, []string{"first", "second"}, []string{after.Timeline[0].Text, after.Timeline[1].Text})
+	var got []string
+	for _, entry := range after.Timeline {
+		got = append(got, entry.Text)
+	}
+	assert.Equal(t, texts, got)
 
 	var fetched boardView
 	require.NoError(t, e.agent("agt_7", "factory.board", map[string]any{"board": b.ID}, &fetched))
