@@ -3,11 +3,14 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
+	"clubmate/pkg/id"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -30,14 +33,30 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	if err := handoffRefused(s.snapshot()); err != nil {
 		return nil, err
 	}
+	may := factoryapi.MayHandoffReply{OK: true}
+	if args.brief == "" {
+		var err error
+		if may, err = mayHandoff(ctx, a.host, s.snapshot(), true, mayHandoffHand); err != nil {
+			logError("ask if a card's session may be handed off", err)
+			return nil, errFactorySilent
+		}
+	}
+	if !may.OK {
+		return nil, errors.New(may.Text)
+	}
 	model, effort := s.picked()
 	a.spawnMu.Lock()
 	defer a.spawnMu.Unlock()
 	a.landMu.Lock()
 	defer a.landMu.Unlock()
-	old := s.snapshot()
+	a.connectMu.Lock()
+	defer a.connectMu.Unlock()
+	old, _, _, subagents := s.handoffState()
 	if err := handoffRefused(old); err != nil {
 		return nil, err
+	}
+	if subagents > 0 {
+		return nil, errHandoffSubagents
 	}
 	if err := a.canSpawnLocked(old.ParentSession); err != nil {
 		return nil, err
@@ -47,12 +66,22 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	}
 	first := promptArgs{Text: args.brief, From: from}
 	if first.Text == "" {
-		first.Text = handoffBrief(s.view(0), args.Note, a.chainTask(s))
+		first.Text = handoffBrief(s.view(0), args.Note, a.chainTask(s), may.Prompt)
 	}
 	asked := s.askDocsWaiting()
-	chain := cmp.Or(a.chainOf(old), old.ID)
-	a.watchdog.beginHandoff(old.ID)
-	a.closeSession(ctx, s, false)
+	heir := heirOf(old, cmp.Or(a.chainOf(old), old.ID), model, effort)
+	heir.ID = id.New(agentsapi.IDPrefix)
+	ctx = context.WithoutCancel(ctx)
+	s.mu.Lock()
+	s.rec.Handing = heir.ID
+	s.mu.Unlock()
+	if err := a.notes.save(ctx, s); err != nil {
+		a.endHandoff(ctx, s, nil)
+		return nil, fmt.Errorf("save the handoff: %w", err)
+	}
+	closing, cancel := context.WithTimeout(ctx, callTimeout)
+	a.closeSession(closing, s, false)
+	cancel()
 	moved := s.askDocsToMove(asked)
 	if len(moved) > 0 {
 		first.Text += "\n\n" + askMovedText(moved)
@@ -61,29 +90,77 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	if places != "" {
 		first.Text += "\n\n" + places
 	}
-	a.connectMu.Lock()
-	defer a.connectMu.Unlock()
-	old.ConnectRequests = s.snapshot().ConnectRequests
-	next, err := a.launch(heirOf(old, chain, model, effort), first, nil)
-	s.mu.Lock()
-	s.rec.HandoffTo = next.snapshot().ID
-	s.rec.Chain = chain
-	s.rec.ConnectRequests = nil
-	s.rec.Task = nil
-	s.mu.Unlock()
-	s.changed(changeUpdate, true)
+	next := a.createSession(heir, first, nil)
 	next.takeAskDocs(moved)
-	a.moveAsks(ctx, s, next)
-	if old.Task != nil || places != "" {
-		a.saveNow(ctx, next)
-		a.saveNow(ctx, s)
+	next.log.Flush()
+	if err := a.notes.save(ctx, next); err != nil {
+		logError("drop the next session", a.deleteSession(ctx, next, true))
+		a.endHandoff(ctx, s, nil)
+		return nil, fmt.Errorf("save the next session: %w", err)
 	}
-	a.leaveQueues(ctx, old.ID, next.snapshot().ID)
-	a.moveChildren(ctx, old.ID, next.snapshot().ID)
-	a.publishSuccessor(ctx, old.Workspace, old.ID, next.snapshot().ID)
-	a.endHandoff(old.ID, next.snapshot().ID)
-	a.kick(old.Workspace)
+	a.linkHandoff(ctx, s, next)
+	err := a.submit(next, nil)
+	a.endHandoff(ctx, s, next)
 	return next, err
+}
+
+func (a *app) linkHandoff(ctx context.Context, s, next *session) {
+	to := next.snapshot()
+	s.mu.Lock()
+	if !s.rec.closed() {
+		s.setStatusLocked(statusClosed, "")
+	}
+	s.rec.HandoffTo, s.rec.Chain = to.ID, to.Chain
+	s.rec.ConnectRequests, s.rec.Task = nil, nil
+	old := s.rec
+	s.mu.Unlock()
+	a.moveAsks(ctx, s, next)
+	a.moveChildren(ctx, old.ID, to.ID)
+	a.saveNow(ctx, s)
+	a.publishSuccessor(ctx, old.Workspace, old.ID, to.ID)
+	a.giveWakes(to.ID, a.watchdog.endHandoff(old.ID, to.ID))
+	a.kick(old.Workspace)
+}
+
+func (a *app) endHandoff(ctx context.Context, s, next *session) {
+	if next != nil {
+		a.leaveQueues(ctx, s.snapshot().ID, next.snapshot().ID)
+		if err := a.notes.save(ctx, next); err != nil {
+			logError("save the next session", err)
+			return
+		}
+	}
+	s.mu.Lock()
+	s.rec.handed(next != nil)
+	left := next == nil && s.rec.closed()
+	s.mu.Unlock()
+	a.saveNow(ctx, s)
+	if !left {
+		return
+	}
+	if gone := s.endPluginAsks(); len(gone) > 0 {
+		a.asksClosed(ctx, s, gone)
+	}
+	a.leaveQueues(ctx, s.snapshot().ID, "")
+}
+
+func (a *app) repairHandoffs(ctx context.Context, cut map[*session]string) {
+	for _, s := range a.allSessions() {
+		rec := s.snapshot()
+		if rec.Handing == "" {
+			continue
+		}
+		next := a.session(rec.Handing)
+		if next == nil {
+			a.endHandoff(ctx, s, nil)
+			continue
+		}
+		a.linkHandoff(ctx, s, next)
+		delete(cut, s)
+		if _, ok := cut[next]; !ok {
+			cut[next] = ""
+		}
+	}
 }
 
 func (a *app) moveChildren(ctx context.Context, from, to string) {
@@ -117,7 +194,7 @@ func (a *app) chainTask(s *session) string {
 	return firstTask(root.view(0))
 }
 
-func handoffBrief(v transcriptView, note, origin string) string {
+func handoffBrief(v transcriptView, note, origin, step string) string {
 	var task, last, reply *entry
 	for _, en := range v.Entries {
 		switch en.Kind {
@@ -135,7 +212,10 @@ func handoffBrief(v transcriptView, note, origin string) string {
 	}
 	rec := v.Session
 	first := "Task (turn " + strconv.Itoa(task.Turn) + "):\n" + clip(task.Text)
-	if origin != "" {
+	switch {
+	case step != "":
+		first = "Your step:\n" + step
+	case origin != "":
 		first = "Task (from the first session before its handoffs):\n" + origin
 	}
 	parts := []string{fmt.Sprintf(handoffHead, cmp.Or(rec.Title, "New session"), rec.ID, rec.Worktree, rec.ID), first}
@@ -153,7 +233,11 @@ func handoffBrief(v transcriptView, note, origin string) string {
 		}
 		parts = append(parts, "Last turn "+strconv.Itoa(t.Turn)+": "+state+".")
 	}
-	return strings.Join(append(parts, cmp.Or(strings.TrimSpace(note), handoffDefault)), "\n\n")
+	note = strings.TrimSpace(note)
+	if step != "" {
+		return strings.Join(append(append(parts, nonEmpty(note)...), cardGoOn), "\n\n")
+	}
+	return strings.Join(append(parts, cmp.Or(note, handoffDefault)), "\n\n")
 }
 
 func clip(text string) string {
@@ -169,6 +253,8 @@ func clipRunes(text string, limit int) string {
 }
 
 func (a *app) publishSuccessor(ctx context.Context, workspace, old, next string) {
-	_, err := a.host.Publish(context.WithoutCancel(ctx), agentsapi.TopicSuccessor, agentsapi.Successor{Workspace: workspace, Old: old, New: next})
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), callTimeout)
+	defer cancel()
+	_, err := a.host.Publish(ctx, agentsapi.TopicSuccessor, agentsapi.Successor{Workspace: workspace, Old: old, New: next})
 	logError("publish "+agentsapi.TopicSuccessor, err)
 }

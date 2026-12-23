@@ -116,7 +116,7 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
   }
 
   [partial("`run`, `runTitle`, `runAfter`, `runNext`, `systemPrompt`, `disallowedTools`, `mode`, `firstMode`,"
-      "`slug`, `base`, `jobBy`, `repo`, `session`; with no `afk`, the user's AFK default for a session that"
+      "`slug`, `base`, `jobBy`, `repo`, `session`, `handoff`; with no `afk`, the user's AFK default for a session that"
       "no session started")]
   command new(
     workspace: WorkspaceId, agent: AgentKind?,
@@ -429,7 +429,8 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
   }
 
   [partial("a prompt that waits, an open item and a draft stay behind when the user hands off by hand;"
-      "Clubmate itself waits until there are none")]
+      "Clubmate itself waits until there are none; a card's session goes on only in the middle of its step,"
+      "which the Factory answers (`factory.may-handoff`), and only while it is open")]
   command succeed(
     session: Session
   ): Started "Endings: the same session goes on with an empty conversation, so all else stays as it is" {
@@ -449,6 +450,7 @@ module Agents "the agent sessions: how one starts, what it is, what it waits for
       model = session.model; effort = session.effort
       title = session.title; title_set = session.title_set; notify = session.notify; run = session.run
       parent = session.parent; above = session.above; started_by = session.started_by
+      card = session.card; card_lands = session.card_lands
       handoff_from = session.id; cron_job = session.cron_job; trigger = session.trigger
       finish = session.finish; handoff_when = session.handoff_when
       afk = session.afk; afk_by = session.afk_by; user_cards = (); created_at = now; updated_at = now

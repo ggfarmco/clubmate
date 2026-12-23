@@ -263,7 +263,8 @@ func (s *session) setStatusLocked(status, errText string) {
 	s.rec.Error = errText
 	s.rec.dropQuestion()
 	if status == statusDone {
-		if text := lastQuestion(s.entries, slices.ContainsFunc(s.opens, hasOpen)); text != "" {
+		notes := s.rec.Card != nil && notesTurn(s.entries) == s.turn
+		if text := lastQuestion(s.entries, slices.ContainsFunc(s.opens, hasOpen)); text != "" && !notes {
 			s.rec.askInText(text, questionID(s.turn, s.entries))
 		}
 		s.rec.MayAsk = s.mayAskLocked()

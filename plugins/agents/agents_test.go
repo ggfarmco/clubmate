@@ -47,6 +47,7 @@ type record struct {
 	ParentSession  string        `json:"parentSession"`
 	HandoffFrom    string        `json:"handoffFrom"`
 	HandoffTo      string        `json:"handoffTo"`
+	Handing        string        `json:"handing"`
 	Chain          string        `json:"chainId"`
 	ImportedFrom   string        `json:"importedFrom"`
 	Notify         string        `json:"notify"`

@@ -13,6 +13,18 @@ type ReviewComment struct {
 	Text string `json:"text"`
 }
 
+type MayHandoffArgs struct {
+	Card    string `json:"card"`
+	Session string `json:"session"`
+	Prompt  bool   `json:"prompt,omitempty"`
+}
+
+type MayHandoffReply struct {
+	OK     bool   `json:"ok"`
+	Text   string `json:"text,omitempty"`
+	Prompt string `json:"prompt,omitempty"`
+}
+
 type Places struct {
 	Boards []Place `json:"boards"`
 }

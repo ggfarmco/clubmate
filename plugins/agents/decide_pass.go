@@ -144,13 +144,17 @@ func flowReason(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "no reply in 10 s, so it is not clear if your answer arrived."
 	}
-	text := err.Error()
-	if rpcErr, ok := errors.AsType[*jsonrpc2.Error](err); ok {
-		text = flowCallLead.ReplaceAllString(rpcErr.Message, "")
-	}
-	text = strings.TrimSpace(text)
+	text := callText(err)
 	if text == "" {
 		return "Clubmate did not say why."
 	}
 	return strings.TrimSuffix(text, ".") + "."
+}
+
+func callText(err error) string {
+	text := err.Error()
+	if rpcErr, ok := errors.AsType[*jsonrpc2.Error](err); ok {
+		text = flowCallLead.ReplaceAllString(rpcErr.Message, "")
+	}
+	return strings.TrimSpace(text)
 }

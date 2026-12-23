@@ -3,12 +3,15 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -19,6 +22,8 @@ const (
 	handoffContext = "context"
 	handoffEither  = "either"
 	handoffLimit   = 250_000
+	handoffAgain   = 30 * time.Second
+	handoffTimer   = "handoff:"
 
 	handoffHelp       = "Hands the session off to a fresh one by itself when a turn ends: after it landed into the default branch with no child running, or once its context is over %s"
 	handoffNotesHead  = "[Clubmate handoff notes]"
@@ -27,6 +32,9 @@ const (
 	handoffNoNotes    = "(it wrote none)"
 	handoffTitleTo    = "Handed off to a new session"
 	handoffTitleFrom  = "Continues a session handed off by itself"
+	handoffTitleStays = "Not handed off, this session goes on"
+	handoffStays      = "%s · %s · next try at the first turn end after %s"
+	handoffSilent     = "the Factory did not answer"
 	handoffWhyContext = "context %dk"
 	handoffWhyLanded  = "landed into %s"
 )
@@ -100,24 +108,32 @@ func handoffWhy(rec record, used, limit int) (string, bool) {
 	return "", false
 }
 
-func (s *session) handoffState() (record, int, int) {
+func (s *session) handoffState() (rec record, used, queued, subagents int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	used := 0
 	if s.usage != nil {
 		used = s.usage.Used
 	}
-	return s.rec, used, len(s.queue)
+	if s.proc != nil {
+		subagents = workingSubagents(s.subagents)
+	}
+	return s.rec, used, len(s.queue), subagents
 }
 
-func (a *app) handoffBlocked(rec record, queued int, landing bool) bool {
-	if rec.closed() || handoffRefused(rec) != nil || handoffLoses(rec, queued) || len(a.asides(rec.ID)) > 0 || a.queues.has(rec.ID) {
+func (a *app) handoffBlocked(s *session, rec record, queued, subagents int, landing bool) bool {
+	if rec.closed() || handoffRefused(rec) != nil || len(a.asides(rec.ID)) > 0 || a.queues.has(rec.ID) {
 		return true
 	}
 	if _, err := os.Stat(rec.Worktree); err != nil {
 		return true
 	}
-	return landing && slices.ContainsFunc(a.children(rec.ID), func(k *session) bool { return turnActive(k.snapshot()) })
+	if landing && slices.ContainsFunc(a.children(rec.ID), func(k *session) bool { return turnActive(k.snapshot()) }) {
+		return true
+	}
+	if subagents > 0 && !handoffLoses(rec, queued, 0) {
+		a.watchdog.later(handoffTimer+rec.ID, handoffAgain, func() { a.handoffAfter(s, false) })
+	}
+	return handoffLoses(rec, queued, subagents)
 }
 
 func (a *app) handoffAfter(s *session, cancelled bool) {
@@ -127,58 +143,123 @@ func (a *app) handoffAfter(s *session, cancelled bool) {
 }
 
 func (a *app) autoHandoff(s *session) {
-	rec, used, queued := s.handoffState()
+	rec, used, queued, subagents := s.handoffState()
 	if rec.Handoff == "" || rec.closed() {
 		return
 	}
 	if rec.HandoffNotes != "" {
 		v := s.view(0)
 		turn, notes, ok := handoffNotes(v)
-		if ok && a.handoffBlocked(rec, queued, false) {
-			return
-		}
-		s.mu.Lock()
-		s.rec.HandoffNotes = ""
-		s.mu.Unlock()
-		s.changed(changeUpdate, true)
 		if ok {
-			a.runAutoHandoff(s, rec.HandoffNotes, withoutTurn(v, turn), notes)
+			if !a.handoffBlocked(s, rec, queued, subagents, false) {
+				a.runAutoHandoff(s, rec.HandoffNotes, withoutTurn(v, turn), notes)
+			}
 			return
 		}
+		if !s.takeNotes() {
+			return
+		}
+		s.changed(changeUpdate, true)
 	}
 	why, landing := handoffWhy(rec, used, a.contextLimit())
-	if why == "" || a.handoffBlocked(rec, queued, landing) {
+	if why == "" || time.Now().Before(rec.pausedUntil()) || a.handoffBlocked(s, rec, queued, subagents, landing) {
+		return
+	}
+	if may, err := mayHandoff(context.Background(), a.host, rec, false, mayHandoffQuick); err != nil || !may.OK {
+		logError("ask if a card's session may be handed off", err)
 		return
 	}
 	s.mu.Lock()
-	s.rec.HandoffNotes = why
+	free := !s.running && !s.rec.closed() && s.rec.HandoffNotes == "" && s.rec.Handing == ""
+	if free {
+		s.rec.HandoffNotes = why
+	}
 	s.mu.Unlock()
+	if !free {
+		return
+	}
 	s.changed(changeUpdate, true)
 	if err := a.submit(s, &promptArgs{Text: fmt.Sprintf(handoffNotesText, why)}); err != nil {
 		logError("handoff notes", err)
 	}
 }
 
+func (s *session) takeNotes() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.takeNotesLocked()
+}
+
+func (s *session) takeNotesLocked() bool {
+	had := s.rec.HandoffNotes != "" && s.rec.Handing == "" && !s.rec.closed()
+	if had {
+		s.rec.HandoffNotes = ""
+	}
+	return had
+}
+
 func (a *app) runAutoHandoff(s *session, why string, v transcriptView, notes string) {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
-	defer cancel()
-	note := fmt.Sprintf(handoffAutoNote, why, cmp.Or(strings.TrimSpace(notes), handoffNoNotes))
-	next, err := a.handoff(ctx, s, handoffArgs{Session: s.snapshot().ID, brief: handoffBrief(v, note, a.chainTask(s))}, "")
+	rec, turn, _ := s.progress()
+	may, err := mayHandoff(context.Background(), a.host, rec, true, envDelay(mayHandoffEnv, mayHandoffFull))
+	var next *session
+	if err == nil && may.OK {
+		rec, _, queued, subagents := s.handoffState()
+		if a.handoffBlocked(s, rec, queued, subagents, false) {
+			return
+		}
+		format := handoffAutoNote
+		if rec.Card != nil {
+			format = cardHandoffNote
+		}
+		note := fmt.Sprintf(format, why, cmp.Or(strings.TrimSpace(notes), handoffNoNotes))
+		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		defer cancel()
+		next, err = a.handoff(ctx, s, handoffArgs{Session: rec.ID, brief: handoffBrief(v, note, a.chainTask(s), may.Prompt)}, "")
+	}
 	logError("auto handoff", err)
-	if next == nil {
+	if next != nil {
+		s.notice(handoffTitleTo, why)
+		next.notice(handoffTitleFrom, why)
 		return
 	}
-	s.notice(handoffTitleTo, why)
-	next.notice(handoffTitleFrom, why)
+	a.staysAfterNotes(s, why, turn, err)
+}
+
+func (a *app) staysAfterNotes(s *session, why string, turn int, err error) {
+	s.mu.Lock()
+	s.loadLocked()
+	if !s.takeNotesLocked() {
+		s.mu.Unlock()
+		return
+	}
+	if err == nil || s.rec.Card == nil || s.turn != turn || s.running || turnActive(s.rec) || len(s.queue) > 0 {
+		s.mu.Unlock()
+		s.changed(changeUpdate, true)
+		return
+	}
+	now := time.Now()
+	s.rec.failed(now)
+	reason := strings.TrimSuffix(callText(err), ".")
+	if errors.Is(err, context.DeadlineExceeded) {
+		reason = handoffSilent
+	}
+	text := fmt.Sprintf(handoffStays, why, reason, startClock(s.rec.pausedUntil(), now))
+	s.recordLocked(actorClubmate, kindUpdate, noticeUpdate{SessionUpdate: acp.UpdateNotice, Title: handoffTitleStays, Description: text})
+	s.enqueueLocked(promptArgs{Text: cardGoesOn})
+	a.runQueuedLocked(s)
+}
+
+func notesTurn(entries []*entry) int {
+	for _, en := range slices.Backward(entries) {
+		if en.Kind == entryUser && strings.HasPrefix(strings.TrimSpace(en.Text), handoffNotesHead) {
+			return en.Turn
+		}
+	}
+	return -1
 }
 
 func handoffNotes(v transcriptView) (int, string, bool) {
-	turn := -1
-	for i := len(v.Entries) - 1; i >= 0 && turn < 0; i-- {
-		if en := v.Entries[i]; en.Kind == entryUser && strings.HasPrefix(strings.TrimSpace(en.Text), handoffNotesHead) {
-			turn = en.Turn
-		}
-	}
+	turn := notesTurn(v.Entries)
 	if turn < 0 {
 		return 0, "", false
 	}

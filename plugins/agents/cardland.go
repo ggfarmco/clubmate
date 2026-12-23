@@ -12,7 +12,6 @@ import (
 
 const (
 	mayLandTimeout = 3 * time.Second
-	mayLandPause   = 300 * time.Millisecond
 
 	mayLandNoReply = "Clubmate could not check that this card may land, so nothing was committed. Call git_land again in this turn; if it says this again, end your turn and say so."
 )
@@ -31,7 +30,7 @@ func (a *app) factoryMayLand(ctx context.Context, workspaceID string, args landG
 	if rec.Card == nil || !rec.CardLand {
 		return "", true
 	}
-	reply, err := a.askMayLand(ctx, workspaceID, mayLandCall(ctx, rec.Card.ID, args))
+	reply, err := askFactoryFor[mayLandReply](ctx, a.host, cmdid.FactoryMayLand, workspaceID, mayLandCall(ctx, rec.Card.ID, args), mayLandTimeout)
 	switch {
 	case err != nil:
 		logError("ask if a card may land", err)
@@ -45,23 +44,6 @@ func (a *app) factoryMayLand(ctx context.Context, workspaceID string, args landG
 func mayLandCall(ctx context.Context, card string, args landGateArgs) map[string]any {
 	files, err := landFilesErr(ctx, args)
 	return map[string]any{"card": card, "session": args.Session, "into": args.Into, "files": files, "unread": err != nil}
-}
-
-func (a *app) askMayLand(ctx context.Context, workspaceID string, call map[string]any) (mayLandReply, error) {
-	ctx, cancel := context.WithTimeout(ctx, mayLandTimeout)
-	defer cancel()
-	for {
-		var reply mayLandReply
-		err := a.host.RunCommand(ctx, cmdid.FactoryMayLand, workspaceID, call, &reply)
-		if err == nil {
-			return reply, nil
-		}
-		select {
-		case <-ctx.Done():
-			return mayLandReply{}, err
-		case <-time.After(mayLandPause):
-		}
-	}
 }
 
 func landFilesErr(ctx context.Context, args landGateArgs) ([]string, error) {

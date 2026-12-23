@@ -170,7 +170,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		return newResult{}, gateErr
 	}
 	rec.Finish = cmp.Or(args.Finish, rec.Finish)
-	if a.contextLimit() > 0 {
+	if a.contextLimit() > 0 && args.Handoff != handoffOff {
 		rec.Handoff = defaultHandoff(rec)
 	}
 	if args.AFK != nil {
@@ -274,7 +274,11 @@ func (a *app) spawn(rec record, first promptArgs, ready *setup) (*session, error
 	if a.leavingLocked(rec.Worktree) {
 		return nil, errFolderLeaving
 	}
-	return a.launch(rec, first, ready)
+	s := a.createSession(rec, first, ready)
+	if first.Text == "" {
+		return s, nil
+	}
+	return s, a.submit(s, nil)
 }
 
 func (a *app) canSpawnLocked(parent string) error {
@@ -290,25 +294,22 @@ func (a *app) canSpawnLocked(parent string) error {
 	return nil
 }
 
-func (a *app) launch(rec record, first promptArgs, ready *setup) (*session, error) {
-	s := a.createSession(rec, ready)
-	if first.Text == "" {
-		return s, nil
-	}
-	first.Session = s.rec.ID
-	surface := secretsapi.SurfaceTranscript
-	if first.From == "" {
-		surface = secretsapi.SurfaceMessage
-	}
-	s.maskPrompt(&first, surface)
-	a.routeFirst(s, first.Text)
-	return s, a.submit(s, &first)
-}
-
-func (a *app) createSession(rec record, ready *setup) *session {
+func (a *app) createSession(rec record, first promptArgs, ready *setup) *session {
 	now := time.Now().UTC()
 	rec.ID, rec.Status, rec.CreatedAt, rec.UpdatedAt = cmp.Or(rec.ID, id.New(agentsapi.IDPrefix)), statusIdle, now, now
 	s := a.addSession(rec, true, ready)
+	if first.Text != "" {
+		s.masks.Wait()
+		surface := secretsapi.SurfaceTranscript
+		if first.From == "" {
+			surface = secretsapi.SurfaceMessage
+		}
+		s.maskPrompt(&first, surface)
+		a.routeFirst(s, first.Text)
+		s.mu.Lock()
+		s.enqueueLocked(first)
+		s.mu.Unlock()
+	}
 	a.firstSteps.firstSessionCreated(rec)
 	a.notes.mark(s, changeCreated, true)
 	a.kick(rec.Workspace)

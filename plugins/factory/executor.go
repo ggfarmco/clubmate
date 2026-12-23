@@ -28,7 +28,6 @@ const (
 	execIdle        = "idle"
 	execSession     = "session"
 	execResult      = "result"
-	execMoved       = "moved"
 	execAskAnswered = "askAnswered"
 
 	runtimeClaude = "claude"
@@ -88,6 +87,8 @@ type Executor interface {
 	Tell(ctx context.Context, run string)
 	Events() <-chan ExecEvent
 	RunOf(session string) (string, bool)
+	RunFor(ctx context.Context, ws, session string) (string, bool, error)
+	Works(session, card string) bool
 	LiveLine(run string) string
 	Adopt(ctx context.Context, ws, session, runtime string) (string, error)
 	AskUser(ctx context.Context, ws string, ask agentsapi.PluginAskArgs) (agentsapi.PluginAskReply, error)
@@ -142,6 +143,7 @@ type StepStart struct {
 	Knowledge []Page
 	Run       string
 	Runtime   string
+	Handoff   string
 }
 
 type Under struct{ Card, Branch, Base, Remote string }
@@ -158,7 +160,6 @@ type ExecEvent struct {
 	Workspace string
 	Card      string
 	Run       string
-	To        string
 	Request   string
 	Text      string
 	Commit    string

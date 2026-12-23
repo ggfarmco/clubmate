@@ -533,7 +533,7 @@ func opinionCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, errOpinionLong
 	}
 	ws := cmd.WorkspaceID
-	run, ok := a.runOfCaller(cmd)
+	run, ok := a.runOfCaller(ctx, cmd)
 	if !ok {
 		return nil, errNotSeated
 	}

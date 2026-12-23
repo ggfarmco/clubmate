@@ -21,6 +21,7 @@ const (
 	maxAttachments = 20
 	backlogTimeout = 5 * time.Second
 	writerNew      = "new"
+	handoffOff     = "off"
 	writerTitle    = "Board writer · "
 	newBoardTitle  = "new board"
 )
@@ -178,7 +179,7 @@ func cardWriteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 		}
 	}
 	ws := cmd.WorkspaceID
-	run, ok := a.runOfCaller(cmd)
+	run, ok := a.runOfCaller(ctx, cmd)
 	c, found := a.store.card(ws, args.Card)
 	switch {
 	case !found:
@@ -311,6 +312,7 @@ func boardTalkCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 		Base:      b.Base,
 		Run:       rec.Run,
 		Runtime:   defaultRuntime,
+		Handoff:   handoffOff,
 	})
 	if err != nil {
 		if derr := a.store.h.StorageDelete(ctx, writerKey(ws, key)); derr != nil {
@@ -424,7 +426,7 @@ func (a *app) writer(ctx context.Context, ws, key string) (writerRecord, bool, e
 }
 
 func (a *app) writerOf(ctx context.Context, cmd pluginsdk.CommandRun) (string, writerRecord, bool) {
-	run, ok := a.runOfCaller(cmd)
+	run, ok := a.runOfCaller(ctx, cmd)
 	if !ok {
 		return "", writerRecord{}, false
 	}
@@ -459,10 +461,6 @@ func (a *app) bindWriter(ctx context.Context, ws, run, board string) {
 
 func (a *app) writerEnded(ctx context.Context, ws, run string) {
 	a.editWriters(ctx, ws, run, func(rec *writerRecord) { rec.Ended = true })
-}
-
-func (a *app) moveWriter(ctx context.Context, ws, run, to string) {
-	a.editWriters(ctx, ws, run, func(rec *writerRecord) { rec.Run, rec.Ended = to, false })
 }
 
 func (a *app) editWriters(ctx context.Context, ws, run string, edit func(*writerRecord)) {

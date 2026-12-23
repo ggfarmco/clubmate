@@ -705,6 +705,7 @@ func (p *plugin) endSessions(ctx context.Context, workspace string, ids []string
 		switch {
 		case i >= 0 && list[i].HandoffTo != "":
 			p.moveGrants(ctx, id, list[i].HandoffTo)
+		case i >= 0 && list[i].Handing != "":
 		case i < 0 || list[i].Closed():
 			p.dropPolicy(ctx, func(k pair) bool { return k.Session == id })
 		}

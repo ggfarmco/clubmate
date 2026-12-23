@@ -63,6 +63,14 @@ scenarios for Agents "what the next session has after a handoff" {
     then emits agents.successor(old = next.session, next = third.session)
   }
 
+  scenario "the session of a card goes on with the same card" {
+    given factory is plugin(plugin = PluginId("factory"))
+    given factory asks new(workspace = home, card = "fc_1") as step
+    given maria asks succeed(session = step.session) as next
+    when maria asks facts(session = next.session)
+    then card = "fc_1" and closed = no
+  }
+
   scenario "a session at work is not handed off" {
     given maria asks turn_began(session = kid.session, turn = 1)
     when maria asks succeed(session = kid.session)

@@ -220,7 +220,7 @@ func (s *session) permissionLocked() *waitPermission {
 }
 
 func (s *session) turnLocked() agentsapi.Turn {
-	return agentsapi.Turn{Workspace: s.rec.Workspace, Session: s.rec.ID, Worktree: s.rec.Worktree, Turn: s.turn, Status: s.rec.Status, Asks: s.asksLocked(), Reply: s.replyLocked(), CronJob: s.rec.CronJob, Trigger: s.rec.Trigger}
+	return agentsapi.Turn{Workspace: s.rec.Workspace, Session: s.rec.ID, Worktree: s.rec.Worktree, Turn: s.turn, Status: s.rec.Status, Asks: s.asksLocked(), Reply: s.replyLocked(), CronJob: s.rec.CronJob, Trigger: s.rec.Trigger, HandoffFrom: s.rec.HandoffFrom}
 }
 
 func (s *session) replyLocked() string {

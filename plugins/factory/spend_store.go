@@ -303,6 +303,9 @@ func (s spendSession) with(row agentsapi.SpendSession) spendSession {
 	if keep || spent(row.Pieces) < spent(s.Pieces)-1e-6 {
 		row.Pieces, row.Open = s.Pieces, s.Open
 	}
+	if row.Parent == "" {
+		row.Parent, row.Under = s.Parent, s.Under
+	}
 	row.Same = false
 	s.SpendSession = row
 	return s

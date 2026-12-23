@@ -35,7 +35,6 @@ type watchdog struct {
 	seen    map[string]string
 	pending map[string]map[string]string
 	waits   map[string][]*waitReg
-	handing map[string]bool
 	closing map[string]bool
 	timers  map[string]*time.Timer
 	delay   time.Duration
@@ -46,12 +45,17 @@ type watchdog struct {
 }
 
 func newWatchdog() watchdog {
-	return watchdog{last: map[string]string{}, seen: map[string]string{}, pending: map[string]map[string]string{}, waits: map[string][]*waitReg{}, handing: map[string]bool{}, closing: map[string]bool{}, timers: map[string]*time.Timer{}, delay: envDelay(wakeDelayEnv, wakeDelay), retries: map[string]int{}, retryTimers: map[string]*time.Timer{}, retryAfter: map[string]string{}}
+	return watchdog{last: map[string]string{}, seen: map[string]string{}, pending: map[string]map[string]string{}, waits: map[string][]*waitReg{}, closing: map[string]bool{}, timers: map[string]*time.Timer{}, delay: envDelay(wakeDelayEnv, wakeDelay), retries: map[string]int{}, retryTimers: map[string]*time.Timer{}, retryAfter: map[string]string{}}
 }
 
 func (a *app) continueCutOff(cut map[*session]string) {
 	for s, text := range cut {
-		go a.runIdle(s, promptArgs{Text: text}, (*session).requeueLocked)
+		go func() {
+			a.runIdle(s, promptArgs{Text: text}, (*session).requeueLocked)
+			if from := a.session(s.snapshot().HandoffFrom); from != nil && from.snapshot().Handing == s.snapshot().ID {
+				a.endHandoff(context.Background(), from, s)
+			}
+		}()
 	}
 }
 
@@ -120,16 +124,9 @@ func (w *watchdog) waitingLocked(caller, id string) bool {
 	return slices.ContainsFunc(w.waits[caller], func(r *waitReg) bool { return slices.Contains(r.ids, id) })
 }
 
-func (w *watchdog) beginHandoff(from string) {
+func (w *watchdog) endHandoff(from, to string) map[string]string {
 	w.mu.Lock()
-	w.handing[from] = true
-	w.mu.Unlock()
-}
-
-func (a *app) endHandoff(from, to string) {
-	w := &a.watchdog
-	w.mu.Lock()
-	delete(w.handing, from)
+	defer w.mu.Unlock()
 	for _, reg := range w.waits[from] {
 		reg.caller = to
 	}
@@ -140,8 +137,7 @@ func (a *app) endHandoff(from, to string) {
 	}
 	taken := w.pending[from]
 	delete(w.pending, from)
-	w.mu.Unlock()
-	a.giveWakes(to, taken)
+	return taken
 }
 
 func (a *app) observed(caller string, out []waitResult) {
@@ -162,20 +158,26 @@ func (a *app) observed(caller string, out []waitResult) {
 	}
 }
 
-func (a *app) scheduleWake(id string) {
-	w := &a.watchdog
+func (w *watchdog) later(key string, wait time.Duration, run func()) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.timers[id] == nil {
-		w.timers[id] = time.AfterFunc(w.delay, func() { a.flushWake(id) })
+	if w.timers[key] != nil {
+		return
 	}
+	w.timers[key] = time.AfterFunc(wait, func() {
+		w.mu.Lock()
+		delete(w.timers, key)
+		w.mu.Unlock()
+		run()
+	})
+}
+
+func (a *app) scheduleWake(id string) {
+	a.watchdog.later(id, a.watchdog.delay, func() { a.flushWake(id) })
 }
 
 func (a *app) flushWake(id string) {
 	w := &a.watchdog
-	w.mu.Lock()
-	delete(w.timers, id)
-	w.mu.Unlock()
 	select {
 	case <-a.quit:
 		return
@@ -192,7 +194,7 @@ func (a *app) flushWake(id string) {
 		a.giveWakes(rec.HandoffTo, a.watchdog.takeWakes(id))
 		return
 	case rec.closed():
-		if !a.watchdog.handingOff(id) {
+		if !rec.handingOff() {
 			a.watchdog.dropWakes(id)
 		}
 		return
@@ -294,12 +296,6 @@ func (w *watchdog) closingRoots() []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return slices.Collect(maps.Keys(w.closing))
-}
-
-func (w *watchdog) handingOff(id string) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.handing[id]
 }
 
 func (w *watchdog) dropWakes(id string) {

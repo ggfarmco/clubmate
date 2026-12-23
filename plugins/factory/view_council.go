@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"slices"
 	"time"
 
@@ -191,11 +192,11 @@ func (a *app) councilReply(ws string, c Card, k *council, whole bool, run string
 	return v
 }
 
-func (a *app) councilsFor(cmd pluginsdk.CommandRun, c Card, reply *cardReply) {
+func (a *app) councilsFor(ctx context.Context, cmd pluginsdk.CommandRun, c Card, reply *cardReply) {
 	ws, whole := cmd.WorkspaceID, isUser(cmd)
 	run := ""
 	if !whole {
-		run, _ = a.runOfCaller(cmd)
+		run, _ = a.runOfCaller(ctx, cmd)
 	}
 	reply.Council, reply.Ballot = a.councilReply(ws, c, c.council, whole, run), a.councilReply(ws, c, c.ballot, whole, run)
 	if whole {

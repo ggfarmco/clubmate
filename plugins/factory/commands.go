@@ -136,7 +136,7 @@ func cardCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args car
 		requests = []Request{}
 	}
 	reply := cardReply{Card: a.withColumn(ws, c), Timeline: entries, Total: a.tl.count(ws, c.ID), Requests: requests, Parts: a.partRows(ws, c)}
-	a.councilsFor(cmd, c, &reply)
+	a.councilsFor(ctx, cmd, c, &reply)
 	return reply, nil
 }
 

@@ -23,10 +23,12 @@ const (
 	mayLandOver      = "Part #%s has %s lines of code now, %s over the limit of %s. Nothing was committed. Say why it is larger with factory_thread_post {card: \"%s\", text: \"<the reason>\", over: true}, then call git_land again in this turn."
 	mayLandElsewhere = "Card #%s lands in %s. Nothing was committed. Call git_land with into %s."
 	mayLandPR        = "Card #%s ends with a pull request, so nothing was committed to the base. Do not call git_land again: call factory_pr_open."
+	mayLandOther     = "Another session works on card #%s now. Nothing was committed. Do not call git_land again: end your turn."
+	mayLandNoRun     = "Clubmate could not read yet which session works on card #%s, so nothing was committed. Call git_land again in this turn; if it says this again, end your turn and say so."
 	mayLandRevert    = "The user did not ask to revert card #%s. Nothing was committed. End your turn."
 )
 
-var errAgentsOnly = errors.New("only the agents plugin asks if a card may land")
+var errAgentsOnly = errors.New("only the agents plugin asks if a card may land or its session may be handed off")
 
 type mayLandArgs struct {
 	Card    string   `json:"card"`
@@ -47,7 +49,11 @@ func mayLandCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	}
 	ws := cmd.WorkspaceID
 	card, revert := strings.CutSuffix(args.Card, revertSuffix)
-	if p, ok := a.store.card(ws, card); ok && p.Part != nil && !revert {
+	p, ok := a.store.card(ws, card)
+	if text := a.notItsSession(ctx, ws, args); text != "" {
+		return mayLandReply{Text: fmt.Sprintf(text, cardNo(p))}, nil
+	}
+	if ok && p.Part != nil && !revert {
 		return a.mayLandPart(ctx, ws, p, args.Into)
 	}
 	reply := mayLandReply{OK: true}
@@ -120,6 +126,18 @@ func mayLandCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		}
 	}
 	return reply, nil
+}
+
+func (a *app) notItsSession(ctx context.Context, ws string, args mayLandArgs) string {
+	_, _, err := a.exec.RunFor(ctx, ws, args.Session)
+	switch {
+	case a.exec.Works(args.Session, args.Card):
+		return ""
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "factory: find the run of session %s that lands: %v\n", args.Session, err)
+		return mayLandNoRun
+	}
+	return mayLandOther
 }
 
 func (a *app) mayLandPart(ctx context.Context, ws string, part Card, into string) (mayLandReply, error) {

@@ -297,6 +297,13 @@ func (f *fakeExecutor) RunOf(session string) (string, bool) {
 	return run, ok
 }
 
+func (f *fakeExecutor) RunFor(_ context.Context, _, session string) (string, bool, error) {
+	run, ok := f.RunOf(session)
+	return run, ok, nil
+}
+
+func (f *fakeExecutor) Works(string, string) bool { return true }
+
 func (f *fakeExecutor) LiveLine(string) string { return "" }
 
 func (f *fakeExecutor) Adopt(_ context.Context, _, session, _ string) (string, error) {

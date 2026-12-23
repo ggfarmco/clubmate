@@ -14,8 +14,9 @@ module Executor
   }
   value Question { request: RequestId? "none: the agent asked at the end of its turn"; words: Text }
 
-  [inherited("lost at a handoff today: the next session has no card")]
-  record Run "the agent session of one run; kept over a restart" [except left_behind] {
+  record Run
+      "the agent session of one run; kept over a restart, and it goes on in the next session after a"
+      "handoff" {
     id: RunId [key]
     workspace: WorkspaceId
     session: SessionId?
@@ -243,6 +244,16 @@ module Executor
         set r.landing = no
         set r.land_waits = none
         emit run.landed(card = r.card, run = r.id, commit)
+      }
+    }
+  }
+
+  policy follow "a handoff changes the session of a run and nothing else" {
+    whenever Agents.agents.successor(old, next) happens {
+      let r = first(x in Run: x.session = old and not x.ended)
+      if r != none {
+        set r.session = next
+        set r.asking = none
       }
     }
   }

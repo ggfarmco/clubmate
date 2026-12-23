@@ -98,7 +98,7 @@ type prAsk struct {
 }
 
 func prOpenCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args prOpenArgs) (any, error) {
-	run, ok := a.runOfCaller(cmd)
+	run, ok := a.runOfCaller(ctx, cmd)
 	if !ok {
 		return nil, errPRAgentOnly
 	}

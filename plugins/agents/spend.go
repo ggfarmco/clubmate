@@ -176,9 +176,10 @@ func cardTree(recs []record) []agentsapi.SpendSession {
 		rows[rec.ID] = row
 		queue = append(queue, rec)
 	}
-	here := map[string]bool{}
+	here, roots := map[string]bool{}, map[string]bool{}
 	for _, rec := range recs {
 		here[rec.ID] = rec.ImportedFrom == ""
+		roots[rec.ID] = here[rec.ID] && rec.Card != nil && rec.Card.ID != ""
 	}
 	for _, rec := range recs {
 		if !here[rec.ID] {
@@ -196,7 +197,7 @@ func cardTree(recs []record) []agentsapi.SpendSession {
 			kinds[rec.ID] = agentsapi.SpendGate
 			under[parent] = append(under[parent], rec)
 		}
-		if rec.Card != nil && rec.Card.ID != "" {
+		if roots[rec.ID] && !roots[rec.HandoffFrom] {
 			place(rec, agentsapi.SpendSession{Card: rec.Card.ID, Step: rec.Card.Step})
 		}
 	}

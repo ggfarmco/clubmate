@@ -1440,8 +1440,8 @@ func (a *app) landerClosed(ctx context.Context, s *session) {
 	if s.snapshot().GateFor != nil {
 		return
 	}
-	if id := s.snapshot().ID; !a.watchdog.handingOff(id) {
-		a.leaveQueues(ctx, id, "")
+	if rec := s.snapshot(); !rec.handingOff() {
+		a.leaveQueues(ctx, rec.ID, "")
 	}
 	a.gateMu.Lock()
 	var drop []landReview

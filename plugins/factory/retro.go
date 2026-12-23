@@ -121,7 +121,7 @@ func memoryNoteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	user := isUser(cmd)
 	run := ""
 	if !user {
-		agent, r, ok := a.callerAgent(ws, cmd)
+		agent, r, ok := a.callerAgent(ctx, ws, cmd)
 		if !ok || agent != args.Agent || args.Note != "" || args.Remove {
 			return nil, errUserOnlyMemory
 		}
@@ -346,7 +346,7 @@ func retroApplyCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, errRetroOps
 	}
 	ws := cmd.WorkspaceID
-	run, ok := a.runOfCaller(cmd)
+	run, ok := a.runOfCaller(ctx, cmd)
 	if !ok {
 		return nil, errNotRetroRun
 	}
@@ -728,8 +728,8 @@ func (a *app) lastCardOf(ws string, agent Address) (string, bool) {
 	return best.ID, best.ID != ""
 }
 
-func (a *app) callerAgent(ws string, cmd pluginsdk.CommandRun) (string, string, bool) {
-	run, ok := a.runOfCaller(cmd)
+func (a *app) callerAgent(ctx context.Context, ws string, cmd pluginsdk.CommandRun) (string, string, bool) {
+	run, ok := a.runOfCaller(ctx, cmd)
 	if !ok {
 		return "", "", false
 	}

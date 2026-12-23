@@ -50,7 +50,7 @@ func sessionState(rec record) string {
 }
 
 func (a *app) sessionActivities(workspaceID string) []contract.Activity {
-	recs := slices.DeleteFunc(a.list(workspaceID), func(rec record) bool { return rec.closed() && !a.watchdog.handingOff(rec.ID) || rec.isAside() })
+	recs := slices.DeleteFunc(a.list(workspaceID), func(rec record) bool { return rec.closed() && !rec.handingOff() || rec.isAside() })
 	slices.SortStableFunc(recs, func(x, y record) int { return y.UpdatedAt.Compare(x.UpdatedAt) })
 	out := make([]contract.Activity, 0, len(recs)+1)
 	for _, rec := range recs {

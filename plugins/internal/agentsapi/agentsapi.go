@@ -58,6 +58,7 @@ type Session struct {
 	ParentSession string `json:"parentSession"`
 	HandoffFrom   string `json:"handoffFrom"`
 	HandoffTo     string `json:"handoffTo,omitempty"`
+	Handing       string `json:"handing,omitempty"`
 	Status        string `json:"status"`
 	Reminding     bool   `json:"reminding,omitempty"`
 	Mode          string `json:"mode"`
@@ -442,6 +443,8 @@ type Turn struct {
 	Stopped   bool   `json:"stopped,omitempty"`
 	CronJob   string `json:"cronJob,omitempty"`
 	Trigger   string `json:"trigger,omitempty"`
+
+	HandoffFrom string `json:"handoffFrom,omitempty"`
 }
 
 type SessionStarted struct {

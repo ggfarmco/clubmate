@@ -192,7 +192,7 @@ var (
 	errHeldByGate     = errors.New("a Done gate holds this session's turn; only the user can stop it")
 	errVoiceOnly      = errors.New("invalid_params: only the voice plugin may set disallowedTools, systemPrompt or mode")
 	errCardLandOrigin = errors.New("invalid_params: only the factory plugin may set cardLand, on a card session")
-	errOriginOnly     = errors.New("invalid_params: only the cron plugin may set cronJob, only the triggers plugin may set trigger and only the factory plugin may set card")
+	errOriginOnly     = errors.New("invalid_params: only the cron plugin may set cronJob, only the triggers plugin may set trigger and only the factory plugin may set card or handoff")
 	errFinishUser     = errors.New("invalid_params: only the user may set finish")
 	errBadReview      = errors.New("invalid_params: send-review needs a worktree and at least one comment")
 	errReviewOnly     = errors.New("invalid_params: only the editor-nvim plugin may send a review")
@@ -271,6 +271,7 @@ type newArgs struct {
 	Worktree        string               `json:"worktree"`
 	Session         string               `json:"session"`
 	Card            *agentsapi.Card      `json:"card"`
+	Handoff         string               `json:"handoff"`
 	Discuss         *discussArgs         `json:"discuss"`
 	review          *reviewSent
 	via             string
@@ -452,7 +453,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 		return nil, errVoiceOnly
 	}
 	fromFactory := cmd.Via == factoryPlugin && !cmd.Agent
-	if args.CronJob != "" && cmd.Via != cronPlugin || args.Trigger != "" && cmd.Via != triggerPlugin || args.Card != nil && !fromFactory {
+	if args.CronJob != "" && cmd.Via != cronPlugin || args.Trigger != "" && cmd.Via != triggerPlugin || (args.Card != nil || args.Handoff != "") && !fromFactory {
 		return nil, errOriginOnly
 	}
 	if args.Card != nil && (args.Card.ID == "" || args.Card.Board == "") {

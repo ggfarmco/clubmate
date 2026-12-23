@@ -205,6 +205,10 @@ type handoffSection struct {
 	Handoff       string `json:"handoff,omitempty"`
 	HandoffLanded string `json:"handoffLanded,omitempty"`
 	HandoffNotes  string `json:"handoffNotes,omitempty"`
+	Handing       string `json:"handing,omitempty"`
+
+	HandoffFails    int       `json:"handoffFails,omitempty"`
+	HandoffFailedAt time.Time `json:"handoffFailedAt,omitzero"`
 }
 
 type hubSection struct {

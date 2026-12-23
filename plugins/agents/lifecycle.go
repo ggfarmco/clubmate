@@ -190,7 +190,7 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 			logError("delete aside", a.deleteSession(ctx, x, true))
 		}
 	}
-	if !a.watchdog.handingOff(rec.ID) {
+	if !rec.handingOff() {
 		if gone := s.endPluginAsks(); len(gone) > 0 {
 			a.asksClosed(ctx, s, gone)
 		}
@@ -199,7 +199,7 @@ func (a *app) closeSessionAs(ctx context.Context, s *session, actor string, remo
 	a.gateTurnEnded(s, false)
 	a.landerClosed(ctx, s)
 	reason := droppedClosed
-	if a.watchdog.handingOff(rec.ID) {
+	if rec.handingOff() {
 		reason = droppedHanded
 	}
 	a.tellDropped(rec, lost, reason)

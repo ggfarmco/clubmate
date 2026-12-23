@@ -6,14 +6,56 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
+)
+
+const (
+	handoffPause    = 10 * time.Minute
+	handoffPauseMax = 2 * time.Hour
+	handoffDoubles  = 4
 )
 
 var (
 	errHandoffRunning    = errors.New("stop the session's running turn before handing it off")
 	errHandedOff         = errors.New("the session was already handed off")
 	errReviewerHandoff   = errors.New("a gate reviewer can't be handed off: its verdict counts only from its own session")
+	errCardHandoff       = errors.New("this session of a card is closed: the card goes on without it")
+	errHandoffSubagents  = errors.New("the session's background subagents still work: hand it off when they finish")
 	errRestrictedHandoff = errors.New("this session can't be handed off: it was started with limits that a new session would not have")
 )
+
+func (r record) handingOff() bool {
+	return r.Handing != "" && r.HandoffTo == ""
+}
+
+func (h *handoffSection) handed(done bool) {
+	h.Handing = ""
+	if done {
+		h.HandoffNotes = ""
+	}
+}
+
+func (h *handoffSection) failed(now time.Time) {
+	h.HandoffFails++
+	h.HandoffFailedAt = now.UTC()
+}
+
+func (h handoffSection) pausedUntil() time.Time {
+	if h.HandoffFails == 0 {
+		return time.Time{}
+	}
+	return h.HandoffFailedAt.Add(min(handoffPause<<min(h.HandoffFails-1, handoffDoubles), handoffPauseMax))
+}
+
+func workingSubagents(subs map[string]*subagent) int {
+	n := 0
+	for _, sub := range subs {
+		if sub.working() {
+			n++
+		}
+	}
+	return n
+}
 
 func handoffRefused(rec record) error {
 	switch {
@@ -31,15 +73,17 @@ func handoffRefused(rec record) error {
 		return errRestrictedHandoff
 	case turnActive(rec):
 		return errHandoffRunning
-	case rec.HandoffTo != "":
+	case rec.HandoffTo != "", rec.handingOff():
 		return errHandedOff
+	case rec.Card != nil && rec.closed():
+		return errCardHandoff
 	}
 	return nil
 }
 
-func handoffLoses(rec record, queued int) bool {
-	return rec.Held != nil || len(rec.Calls) > 0 || len(rec.AskDocs) > 0 || rec.LimitWait != nil || rec.Elsewhere || queued > 0 ||
-		len(rec.LandReviews) > 0 || len(rec.HubAsks) > 0 || rec.OpenCount > 0 || rec.ComposerDraft != nil && strings.TrimSpace(rec.ComposerDraft.Text) != ""
+func handoffLoses(rec record, queued, subagents int) bool {
+	return subagents > 0 || rec.Held != nil || len(rec.Calls) > 0 || len(rec.AskDocs) > 0 || rec.LimitWait != nil || rec.Elsewhere || queued > 0 ||
+		rec.Card != nil && rec.Asks || len(rec.LandReviews) > 0 || len(rec.HubAsks) > 0 || rec.OpenCount > 0 || rec.ComposerDraft != nil && strings.TrimSpace(rec.ComposerDraft.Text) != ""
 }
 
 func heirOf(old record, chain, model, effort string) record {
@@ -52,6 +96,7 @@ func heirOf(old record, chain, model, effort string) record {
 	next.ParentSession, next.StartedBy = old.ParentSession, old.StartedBy
 	next.Root, next.Advisor, next.Fork = cmp.Or(old.Root, old.ID), old.Advisor, old.Fork
 	next.Run, next.CronJob, next.Trigger = old.Run, old.CronJob, old.Trigger
+	next.Card, next.CardLand = old.Card, old.CardLand
 	next.Exp, next.Prompts, next.PromptArms = old.Exp, old.Prompts, old.PromptArms
 
 	next.Finish, next.Handoff, next.Notify = old.Finish, old.Handoff, old.Notify

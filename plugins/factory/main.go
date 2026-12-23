@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -31,7 +32,7 @@ type app struct {
 	store   *store
 	tl      *timeline
 	now     func() time.Time
-	runOf   func(ws, session string) (string, bool)
+	runOf   func(ctx context.Context, ws, session string) (string, bool)
 	folders func(ctx context.Context, ws string) []string
 	docDirs func(ctx context.Context, ws string) []string
 	host    hostCalls
@@ -115,6 +116,7 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryAway:            withArgs(awayCommand),
 	cmdid.FactoryRevert:          withArgs(revertCommand),
 	cmdid.FactoryMayLand:         withArgs(mayLandCommand),
+	cmdid.FactoryMayHandoff:      withArgs(mayHandoffCommand),
 	cmdid.FactoryMergeSet:        withArgs(mergeSetCommand),
 	cmdid.FactoryInstructionsSet: withArgs(instructionsSetCommand),
 	cmdid.FactoryCouncilSet:      withArgs(councilSetCommand),
@@ -190,7 +192,13 @@ func (a *app) shareParts(h storage) {
 func (a *app) wire(exec Executor, host hostCalls) {
 	a.exec = exec
 	a.host = host
-	a.runOf = func(_, session string) (string, bool) { return exec.RunOf(session) }
+	a.runOf = func(ctx context.Context, ws, session string) (string, bool) {
+		run, ok, err := exec.RunFor(ctx, ws, session)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "factory: find the run of session %s: %v\n", session, err)
+		}
+		return run, ok
+	}
 	if t, ok := exec.(sessionTitles); ok {
 		a.titles = t
 	}

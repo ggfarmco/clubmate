@@ -174,6 +174,7 @@ func verdictCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if !ok {
 		return nil, errRequestNotFound
 	}
+	run, ok := a.runOfCaller(ctx, cmd)
 	pick := func(Card) (Request, error) {
 		r, _ := a.store.request(ws, args.Request)
 		switch {
@@ -188,7 +189,7 @@ func verdictCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		if r.Kind == requestQuestion {
 			want = r.DeciderRun
 		}
-		if run, ok := a.runOfCaller(cmd); !ok || want == "" || run != want {
+		if !ok || want == "" || run != want {
 			return Request{}, errNotTheRun
 		}
 		return r, nil
@@ -210,11 +211,11 @@ func verdictCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	return a.settle(ctx, ws, first.Card, pick, verdict)
 }
 
-func (a *app) runOfCaller(cmd pluginsdk.CommandRun) (string, bool) {
+func (a *app) runOfCaller(ctx context.Context, cmd pluginsdk.CommandRun) (string, bool) {
 	if a.runOf == nil || cmd.Caller == "" {
 		return "", false
 	}
-	return a.runOf(cmd.WorkspaceID, cmd.Caller)
+	return a.runOf(ctx, cmd.WorkspaceID, cmd.Caller)
 }
 
 func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Request, error), verdict func(Request) Verdict) (gateReply, error) {

@@ -1527,12 +1527,28 @@
         }
       },
       {
+        "id": "factory.may-handoff",
+        "title": "Ask if a card's session may be handed off",
+        "hidden": true,
+        "timeout": 30,
+        "description": "Only the agents plugin, before it hands off a card's session: may a next session go on with this step?",
+        "details": "Called before Clubmate asks a card's session for its handoff notes, and again before the next session starts. Returns {ok, text?, prompt?}. ok when the session holds the run of the card's current step, that run has started, the card works on the step, does not move to another model and does not land, and this Mac runs the board. Else ok is false and text says why; an expert's session always gets ok false. With prompt true an ok reply carries the whole step prompt of now (instructions, memory, card, thread), which the next session gets. A board that another Mac runs gets ok false with the name of that Mac. Any other caller gets \"only the agents plugin asks if a card may land or its session may be handed off\".",
+        "args": {
+          "properties": {
+            "card": {"type": "string"},
+            "session": {"type": "string"},
+            "prompt": {"type": "boolean"}
+          },
+          "required": ["card", "session"]
+        }
+      },
+      {
         "id": "factory.may-land",
         "title": "Ask if a card may land",
         "hidden": true,
         "timeout": 30,
         "description": "Only the agents plugin, from git.land of a card's session: may this card land now?",
-        "details": "Called before the landing queue on each git_land of a session that the Factory asked to land. files is what the target branch gets; unread says that the diff failed. Returns {ok, text?}: ok when into is the card's own branch; else, when the card or its board names a branch, into must be that branch (\"Card #N lands in X. Nothing was committed. Call git_land with into X.\"), also for a revert; then ok when the run is a revert the user asked for, or when the card stands on its final gate step and the gate passed. A landing that the user did not approve is also refused when files or the card's conditions give a label of the board's list (the card goes back to the user), and when unread is true on a board with a list (the first time the agent calls git_land again; a minute later the card goes back to the user). A part of a card has its own rules and never goes back to the user: ok is false when the part is closed, its card does not build parts now, the part is not on its landing step, into is not the branch of its card, its code lines could not be counted, or it is over 3000 lines with no reason (text says how to give it: factory_thread_post with over). On a board of a team server that another Mac runs now ok is false too, and text tells the agent to stop. A card that ends with a pull request, and the revert of a merged one, never lands: ok is false. Else ok is false and text tells the agent what to do. Any other caller gets \"only the agents plugin asks if a card may land\".",
+        "details": "Called before the landing queue on each git_land of a session that the Factory asked to land. files is what the target branch gets; unread says that the diff failed. Returns {ok, text?}: ok when into is the card's own branch; else, when the card or its board names a branch, into must be that branch (\"Card #N lands in X. Nothing was committed. Call git_land with into X.\"), also for a revert; then ok when the run is a revert the user asked for, or when the card stands on its final gate step and the gate passed. A landing that the user did not approve is also refused when files or the card's conditions give a label of the board's list (the card goes back to the user), and when unread is true on a board with a list (the first time the agent calls git_land again; a minute later the card goes back to the user). A part of a card has its own rules and never goes back to the user: ok is false when the part is closed, its card does not build parts now, the part is not on its landing step, into is not the branch of its card, its code lines could not be counted, or it is over 3000 lines with no reason (text says how to give it: factory_thread_post with over). On a board of a team server that another Mac runs now ok is false too, and text tells the agent to stop. A card that ends with a pull request, and the revert of a merged one, never lands: ok is false. Else ok is false and text tells the agent what to do. Any other caller, and a session that does not hold the card's run any more, is refused (\"only the agents plugin asks if a card may land or its session may be handed off\"; ok false, \"Another session works on card #N now …\").",
         "args": {
           "properties": {
             "card": {"type": "string"},

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -105,7 +106,7 @@ func TestRetroCannotChangeOrRemoveTheUsersNote(t *testing.T) {
 	_, _, err := e.a.advance(t.Context(), testWS, c.ID, "done", userLocal, "")
 	require.NoError(t, err)
 	run := e.starts(1)[0].Run
-	e.a.runOf = func(string, string) (string, bool) { return run, true }
+	e.a.runOf = func(context.Context, string, string) (string, bool) { return run, true }
 	before := e.a.promptNotes(t.Context(), testWS, dev.ID)
 
 	add := []string{dev.ID + "|a new lesson"}

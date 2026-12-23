@@ -5,24 +5,26 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
-	ofItself    = "each session has its own"
-	ofTalk      = "of the conversation, and the next one starts empty"
-	ofMoment    = "of what happens now: the old session closes"
-	ofProcess   = "of the agent's process"
-	ofBegin     = "read once, when a session starts"
-	ofRefused   = "a session that has it is not handed off"
-	ofWaiting   = "Clubmate waits until it is gone; a handoff by hand leaves it on the old session"
-	ofMove      = "the handoff moves it by itself"
-	ofBoardOnly = "a board does not follow a handoff yet"
+	ofItself  = "each session has its own"
+	ofTalk    = "of the conversation, and the next one starts empty"
+	ofMoment  = "of what happens now: the old session closes"
+	ofProcess = "of the agent's process"
+	ofBegin   = "read once, when a session starts"
+	ofRefused = "a session that has it is not handed off"
+	ofWaiting = "Clubmate waits until it is gone; a handoff by hand leaves it on the old session"
+	ofMove    = "the handoff moves it by itself"
 )
 
 var notInherited = map[string]string{
 	"ID": ofItself, "HandoffTo": ofItself, "ImportedFrom": ofItself, "CreatedAt": ofItself, "UpdatedAt": ofItself, "ForkBranch": ofItself, "SlotSeconds": ofItself,
 	"Turns": ofTalk, "Unprompted": ofTalk, "NeighboursTold": ofTalk, "MemoryBlockTurn": ofTalk, "QueueTold": ofTalk, "DocIndex": ofTalk,
-	"Routed": ofTalk, "Refused": ofTalk, "HandoffLanded": ofTalk, "HandoffNotes": ofTalk, "LandOverlap": ofTalk, "GatedDocs": ofTalk,
+	"Routed": ofTalk, "Refused": ofTalk, "HandoffLanded": ofTalk, "HandoffNotes": ofTalk, "HandoffFails": ofItself, "HandoffFailedAt": ofItself, "Handing": ofItself, "LandOverlap": ofTalk, "GatedDocs": ofTalk,
 	"OpenOnSelect": ofTalk, "DocsLater": ofTalk, "Review": ofTalk, "HasResult": ofTalk, "ResultFold": ofTalk, "LastEnd": ofTalk,
 	"Status": ofMoment, "ClosedBranch": ofMoment, "ClosedStatus": ofMoment, "AutoClosed": ofMoment, "CleanupOnSeen": ofMoment, "Error": ofMoment,
 	"Asks": ofMoment, "Question": ofMoment, "QuestionID": ofMoment, "MayAsk": ofMoment, "AsksParent": ofMoment, "PermAskedAt": ofMoment, "Reminding": ofMoment,
@@ -36,7 +38,6 @@ var notInherited = map[string]string{
 	"Held": ofWaiting, "HeldGate": ofWaiting, "Calls": ofWaiting, "LimitWait": ofWaiting, "Elsewhere": ofWaiting, "LandReviews": ofWaiting, "HubAsks": ofWaiting, "ComposerDraft": ofWaiting,
 	"DraftRev": ofWaiting, "Queue": ofWaiting, "OpenCount": ofWaiting, "OpenDecisions": ofWaiting, "OpenOffers": ofWaiting, "OpenSince": ofWaiting,
 	"AskDocs": ofMove, "PluginAsks": ofMove, "AskDocLine": ofMove, "AskHoldUntil": ofMove, "QueueAsks": ofMove,
-	"Card": ofBoardOnly, "CardLand": ofBoardOnly,
 }
 
 func TestTheNextSessionInheritsEachFieldThatNoRuleExcludes(t *testing.T) {
@@ -75,4 +76,33 @@ func compareHeir(t *testing.T, want, next reflect.Value, known map[string]bool) 
 			assert.Equal(t, want.Field(i).Interface(), next.Field(i).Interface(), "%s is lost at a handoff: copy it in heirOf, or say in notInherited why not", f.Name)
 		}
 	}
+}
+
+func TestASubagentAtWorkHoldsTheHandoff(t *testing.T) {
+	t.Parallel()
+	sub := &subagent{state: &acp.SubagentState{State: acp.SubagentRunning}}
+	s := &session{proc: &agentProc{}, subagents: map[string]*subagent{"a": sub}}
+	held := func() bool {
+		rec, _, queued, subagents := s.handoffState()
+		return handoffLoses(rec, queued, subagents)
+	}
+	assert.True(t, held())
+	sub.state.State = acp.SubagentIdle
+	assert.False(t, held())
+}
+
+func TestTheSpendOfAHandedOffCardSessionStandsUnderTheEarlierOne(t *testing.T) {
+	t.Parallel()
+	old := record{ID: "a"}
+	old.Card = &agentsapi.Card{ID: "fc_1", Step: "dev"}
+	next := heirOf(old, "a", "", "")
+	next.ID = "x"
+	last := heirOf(next, "a", "", "")
+	last.ID = "y"
+
+	var got []string
+	for _, row := range cardTree([]record{last, next, old}) {
+		got = append(got, row.Card+" "+row.Step+" "+row.Session+" under "+row.Parent+" "+row.Under)
+	}
+	assert.Equal(t, []string{"fc_1 dev a under  ", "fc_1 dev x under a handoff", "fc_1 dev y under x handoff"}, got)
 }

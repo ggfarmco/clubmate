@@ -655,6 +655,12 @@ func endPost(held []ending) (notifyPost, bool) {
 }
 
 func (n *notifier) persist(ctx context.Context, s *session) {
+	logError("save session", n.save(ctx, s))
+}
+
+func (n *notifier) save(ctx context.Context, s *session) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
 	s.mu.Lock()
@@ -663,14 +669,12 @@ func (n *notifier) persist(ctx context.Context, s *session) {
 	rec.TurnsOwed = slices.Clone(s.turnsOwed)
 	s.mu.Unlock()
 	if deleted {
-		if err := n.kv.StorageDelete(ctx, sessionStorageKey(rec)); err != nil {
-			fmt.Fprintln(os.Stderr, "agents: save session:", err)
-		}
+		err := n.kv.StorageDelete(ctx, sessionStorageKey(rec))
 		n.storedNews(rec)
 		if err := os.RemoveAll(filepath.Join(n.dir, uploadsDir, rec.ID)); err != nil {
 			fmt.Fprintln(os.Stderr, "agents: drop uploads:", err)
 		}
-		return
+		return err
 	}
 	spilled, err := spillQueue(n.dir, rec.ID, rec.Queue)
 	if err != nil {
@@ -680,8 +684,7 @@ func (n *notifier) persist(ctx context.Context, s *session) {
 		rec.Queue, rec.QueueSpilled = nil, true
 	}
 	if err := n.kv.StorageSet(ctx, sessionStorageKey(rec), rec); err != nil {
-		fmt.Fprintln(os.Stderr, "agents: save session:", err)
-		return
+		return err
 	}
 	n.storedNews(rec)
 	if !spilled {
@@ -689,4 +692,5 @@ func (n *notifier) persist(ctx context.Context, s *session) {
 			fmt.Fprintln(os.Stderr, "agents: drop spilled queue:", err)
 		}
 	}
+	return nil
 }

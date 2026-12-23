@@ -132,6 +132,7 @@ const (
 	FactoryInviteCancel     = "factory.invite-cancel"
 	FactoryJoinAnswer       = "factory.join-answer"
 	FactoryMarkRead         = "factory.mark-read"
+	FactoryMayHandoff       = "factory.may-handoff"
 	FactoryMayLand          = "factory.may-land"
 	FactoryMergeSet         = "factory.merge-set"
 	FactoryInstructionsSet  = "factory.instructions-set"

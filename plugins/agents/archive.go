@@ -555,7 +555,7 @@ func (a *app) restoreCommand(ctx context.Context, cmd pluginsdk.CommandRun, s *s
 
 func (a *app) restoreSession(ctx context.Context, workspaceID string, s *session) (restoreResult, error) {
 	rec := s.snapshot()
-	if rec.HandoffTo != "" {
+	if rec.HandoffTo != "" || rec.handingOff() {
 		return restoreResult{}, errHandedOff
 	}
 	w, err := a.host.GetWorkspace(ctx, workspaceID)
@@ -569,7 +569,7 @@ func (a *app) restoreSession(ctx context.Context, workspaceID string, s *session
 	var back []*session
 	for _, x := range a.subtree(s) {
 		kid := x.snapshot()
-		if !kid.closed() || kid.HandoffTo != "" {
+		if !kid.closed() || kid.HandoffTo != "" || kid.handingOff() {
 			continue
 		}
 		if err := restoreRefused(ctx, w, kid); err != nil {
@@ -595,8 +595,11 @@ func (r restoreResult) note() string {
 
 func (a *app) reopenRefused(ctx context.Context, workspaceID string, s *session) error {
 	rec := s.snapshot()
-	if !rec.closed() {
+	switch {
+	case !rec.closed():
 		return nil
+	case rec.handingOff():
+		return errHandedOff
 	}
 	w, err := a.host.GetWorkspace(ctx, workspaceID)
 	if err != nil {

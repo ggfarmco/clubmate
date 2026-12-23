@@ -555,19 +555,27 @@ func (a *app) startClaim(ctx context.Context, ws string, cl claim) error {
 	if !ok {
 		return errCardNotFound
 	}
+	b, step, ag, err := a.claimed(ws, c, cl)
+	if err != nil {
+		return err
+	}
+	return a.startStep(ctx, ws, c, b, step, ag, cl)
+}
+
+func (a *app) claimed(ws string, c Card, cl claim) (Board, Step, Agent, error) {
 	b, ok := a.store.board(ws, c.Board)
 	if !ok {
-		return errBoardNotFound
+		return Board{}, Step{}, Agent{}, errBoardNotFound
 	}
 	step, ok := stepOf(b, cl.Step)
 	if !ok {
-		return fmt.Errorf("the board has no step %q", cl.Step)
+		return Board{}, Step{}, Agent{}, fmt.Errorf("the board has no step %q", cl.Step)
 	}
 	ag, ok := a.fillerOf(ws, b, step, cl.Agent)
 	if !ok {
-		return errAgentNotFound
+		return Board{}, Step{}, Agent{}, errAgentNotFound
 	}
-	return a.startStep(ctx, ws, c, step, ag, cl)
+	return b, step, ag, nil
 }
 
 func (a *app) afterStart(ws string, cl claim, err error) {
@@ -813,13 +821,8 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 		a.settleSoon(ev.Workspace, ev.Request)
 		return
 	}
-	if ev.Workspace != "" && ev.Card == "" {
-		switch ev.Kind {
-		case execEnded:
-			a.writerEnded(ctx, ev.Workspace, ev.Run)
-		case execMoved:
-			a.moveWriter(ctx, ev.Workspace, ev.Run, ev.To)
-		}
+	if ev.Workspace != "" && ev.Card == "" && ev.Kind == execEnded {
+		a.writerEnded(ctx, ev.Workspace, ev.Run)
 	}
 	if ev.Workspace == "" || ev.Card == "" {
 		return

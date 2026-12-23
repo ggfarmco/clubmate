@@ -254,7 +254,7 @@ func (a *app) poster(ctx context.Context, cmd pluginsdk.CommandRun, card string,
 	if user {
 		return poster{by: userLocal}
 	}
-	if run, ok := a.runOfCaller(cmd); ok {
+	if run, ok := a.runOfCaller(ctx, cmd); ok {
 		if agent, ok := a.cardRun(cmd.WorkspaceID, card, run); ok {
 			return poster{by: agent, run: run}
 		}

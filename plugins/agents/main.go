@@ -376,6 +376,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 			}
 		}
 	}
+	a.repairHandoffs(ctx, cut)
 	a.sweepInputs()
 	a.resources.Restore(ctx)
 	go a.resources.Run(a.quit, a.trackHolderPIDs)
@@ -488,6 +489,11 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	go func() {
 		a.closeGone(context.WithoutCancel(ctx), left)
 		a.continueCutOff(cut)
+		for _, s := range a.allSessions() {
+			if _, goesOn := cut[s]; !goesOn && s.snapshot().HandoffNotes != "" {
+				a.handoffAfter(s, false)
+			}
+		}
 	}()
 	go a.ensureSelf(context.WithoutCancel(ctx))
 	go a.nightShift.nightLoop()
@@ -859,7 +865,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 			failure.Actions = labelSignIn(failureActions(rec.ID, needsAuth, cannotResume, rec.LimitWait.pausing()), label)
 			info.Failure = &failure
 		}
-		if rec.closed() && rec.HandoffTo == "" && !gone(rec) {
+		if rec.closed() && rec.HandoffTo == "" && !rec.handingOff() && !gone(rec) {
 			a.uiMu.Lock()
 			_, cannotResume := a.recoveryLocked(rec)
 			a.uiMu.Unlock()

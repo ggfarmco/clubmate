@@ -243,6 +243,9 @@ func (s *session) takeAsks(moved []movedAsk) []string {
 	defer s.mu.Unlock()
 	var opened []string
 	for _, m := range moved {
+		if _, known := s.rec.askByRequest(m.ask.Plugin, m.ask.Request); known {
+			continue
+		}
 		if m.params == nil {
 			s.rec.PluginAsks = withAsk(s.rec.PluginAsks, m.ask)
 			continue

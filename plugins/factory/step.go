@@ -71,22 +71,24 @@ type stepDoneArgs struct {
 	SkipExperts *[]ExpertSkip `json:"skipExperts"`
 }
 
-func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Agent, cl claim) error {
-	b, ok := a.store.board(ws, c.Board)
-	if !ok {
-		return errBoardNotFound
-	}
+type stepWork struct {
+	prompt string
+	place  Place
+	pages  []Page
+}
+
+func (a *app) stepWork(ctx context.Context, ws string, c Card, b Board, step Step, ag Agent, cl claim) (stepWork, error) {
 	if err := a.tl.load(ctx, ws, c.ID); err != nil {
-		return err
+		return stepWork{}, err
 	}
 	place, err := a.stepPlace(ctx, ws, c, b, step)
 	if err != nil {
-		return err
+		return stepWork{}, err
 	}
 	pages := a.readPages(ctx, ws, ag.Knowledge)
 	swarm, err := a.swarmPrompt(ctx, ws, b, c, step)
 	if err != nil {
-		return err
+		return stepWork{}, err
 	}
 	experts := councilSections(c, a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)))
 	if swarm != "" && experts != "" {
@@ -99,14 +101,26 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 	if cl.Moved {
 		prompt += movedLine + "\n"
 	}
+	return stepWork{prompt: prompt, place: place, pages: pages}, nil
+}
+
+func (a *app) keepBoardTexts(ctx context.Context, ws string, b Board, step Step, cl claim) {
+	if !cl.BoardTexts && len(instructionLines(b, step)) > 0 {
+		a.store.updateClaim(ctx, ws, cl.Card, cl.Run, func(cl *claim) { cl.BoardTexts = true })
+	}
+}
+
+func (a *app) startStep(ctx context.Context, ws string, c Card, b Board, step Step, ag Agent, cl claim) error {
+	work, err := a.stepWork(ctx, ws, c, b, step, ag, cl)
+	if err != nil {
+		return err
+	}
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return err
 	}
-	if !cl.BoardTexts && len(instructionLines(b, step)) > 0 {
-		a.store.updateClaim(ctx, ws, c.ID, cl.Run, func(cl *claim) { cl.BoardTexts = true })
-	}
+	a.keepBoardTexts(ctx, ws, b, step, cl)
 	if cl.Reuse {
-		return a.exec.Deliver(ctx, Delivery{Card: c.ID, Run: cl.Run, Text: prompt, Wake: true})
+		return a.exec.Deliver(ctx, Delivery{Card: c.ID, Run: cl.Run, Text: work.prompt, Wake: true})
 	}
 	s := StepStart{
 		Workspace: ws,
@@ -117,12 +131,12 @@ func (a *app) startStep(ctx context.Context, ws string, c Card, step Step, ag Ag
 		Size:      sizeOther,
 		Model:     ag.Model,
 		Effort:    ag.Effort,
-		Prompt:    prompt,
+		Prompt:    work.prompt,
 		Base:      startBase(c, b),
 		Repo:      b.Repo,
-		Worktree:  place.Path,
+		Worktree:  work.place.Path,
 		Under:     a.under(ws, c),
-		Knowledge: pages,
+		Knowledge: work.pages,
 		Run:       cl.Run,
 		Runtime:   cmp.Or(ag.Runtime, defaultRuntime),
 	}
@@ -220,7 +234,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		return nil, errConditionArgs
 	}
 	ws := cmd.WorkspaceID
-	run, ok := a.runOfCaller(cmd)
+	run, ok := a.runOfCaller(ctx, cmd)
 	cl, held := a.store.claim(ws, args.Card)
 	if ok && (!held || cl.Run != run) {
 		if role, seated := a.seatOfRun(ws, args.Card, run); seated && role != "" {
