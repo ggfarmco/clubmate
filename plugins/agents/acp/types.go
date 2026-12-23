@@ -61,9 +61,10 @@ const (
 	OutcomeSelected  = "selected"
 	OutcomeCancelled = "cancelled"
 
-	CodeAuthRequired = -32000
-	CodeInternal     = -32603
-	AuthTerminal     = "terminal"
+	CodeAuthRequired  = -32000
+	CodeQuotaExceeded = -32003
+	CodeInternal      = -32603
+	AuthTerminal      = "terminal"
 )
 
 const (

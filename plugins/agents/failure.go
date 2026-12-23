@@ -139,12 +139,12 @@ var (
 
 func classifyFailure(err error) (turnFailure, bool) {
 	rpcErr, ok := errors.AsType[*acp.Error](err)
-	if !ok || rpcErr.Code != acp.CodeInternal {
+	if !ok || rpcErr.Code != acp.CodeInternal && rpcErr.Code != acp.CodeQuotaExceeded {
 		return turnFailure{}, false
 	}
 	detail := texts.FirstLine(rpcErr.Message)
 	text := strings.TrimPrefix(detail, internalErrorPrefix)
-	if slices.ContainsFunc(usageLimitPrefixes, func(p string) bool { return strings.HasPrefix(text, p) }) {
+	if rpcErr.Code == acp.CodeQuotaExceeded || slices.ContainsFunc(usageLimitPrefixes, func(p string) bool { return strings.HasPrefix(text, p) }) {
 		return turnFailure{kind: failureQuota, title: text, detail: detail}, true
 	}
 	var codex acp.CodexErrorData
