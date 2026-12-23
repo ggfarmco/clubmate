@@ -194,7 +194,7 @@ func brokenText(b Board, c Card) string {
 	s, _ := stepOf(b, c.Step)
 	step := cmp.Or(s.Title, c.Step)
 	if c.State == stateCapReached {
-		return "Stuck at " + step + " · out of rounds · also waits for you"
+		return "Stuck at " + step + keySeparator + whyOutOfRounds + " · also waits for you"
 	}
 	return "Stuck at " + step + " · " + cmp.Or(c.Why, "no reason given")
 }

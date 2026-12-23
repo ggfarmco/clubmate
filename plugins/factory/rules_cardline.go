@@ -118,7 +118,7 @@ func (in lineInput) words() lineWords {
 	case stateBlocked:
 		return lineWords{Icon: "exclamationmark.triangle", Tone: "danger", Text: joinRow(in.Step, "stuck"), Detail: cmp.Or(in.Why, "no reason given")}
 	case stateCapReached:
-		return lineWords{Icon: "exclamationmark.triangle", Tone: "danger", Text: joinRow(in.Step, "out of rounds"), Detail: in.Why}
+		return lineWords{Icon: "exclamationmark.triangle", Tone: "danger", Text: joinRow(in.Step, "stuck"), Detail: joinRow(whyOutOfRounds, in.Why)}
 	case stateDone:
 		w := lineWords{Icon: "checkmark", Tone: "success", Text: "Done"}
 		if in.Commit != "" {

@@ -492,7 +492,7 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 	case stateBlocked:
 		return stuck(cmp.Or(c.Why, "no reason given"), toneDanger)
 	case stateCapReached:
-		return stuck(cmp.Or(c.Why, role+" went past its round cap"), a.alert(toneDanger))
+		return stuck(cmp.Or(c.Why, role+" "+whyOutOfRounds), a.alert(toneDanger))
 	case stateDone:
 		return stateWords{Plain: "Done"}
 	case stateWontDo:

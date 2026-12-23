@@ -106,7 +106,7 @@ Each is one pure function with a table test.
 - `Rev` of a broken card is a new stored `Card.Stopped`, set in `putCardLocked` when the state enters `blocked` or `capReached`. `Updated` moves on every change and would make a read card unread.
 - Buttons: each entry carries its `acts {id, label, icon, caption, key}`, so the Factory keeps the rule of what a card allows. The agents page refuses an event with `Agent` or `Caller`, then calls the new hidden command `factory.away-act {card?, act}`. It accepts only `Via: "agents"` with no `Agent` and no `Caller`, and takes `moreRounds`, `byHand`, `toAnalyst`, `wontDo`, `giveBack`, `away`. `isUser` does not change.
 - See the diff and Open to revert open the card page, as today.
-- The sidebar: "Blocked or out of rounds · N", one row per board that has such cards, opens the board (A8). "Decided for you" goes. The "I'm away…" row keeps the id `morning`, which the phone needs, and gets the activity `agents:page/away` for the Mac.
+- The sidebar: "Stuck · N", one row per board that has such cards, opens the board (A8). "Decided for you" goes. The "I'm away…" row keeps the id `morning`, which the phone needs, and gets the activity `agents:page/away` for the Mac.
 - The page `morning` stays only for a store phone, drawn by the present `morningView`. On the Mac `factory.reveal {page: "morning"}` opens the new page. The away notification gets `open {section: "agents", page: "away"}`. Its text stays; it goes out when the Factory's span has a decided or landed card, as now.
 
 ## 7. Cron
@@ -244,7 +244,7 @@ Where this section and an earlier one differ, this one is valid. The reasons are
 - **Source of an event** (§ 9): the worker takes `git.landed` only from `plugin:git` and `remote.returned` only from `plugin:remote`.
 - **A one-shot job of Cron** (§ 7): a job with `at` or `in` that failed stays, paused, with its error, so its broken row has a job to open. A run that went well deletes the job as before.
 - **Click on the Mac** (§ 10): while something broken or decided is on the page, a click picks a row, and a second click or ↩ opens it. Without such a row there is nothing to choose, so one click opens. The page has one key owner (`keys`), and the list takes the prop `pageKeys`.
-- **Blocked cards in the Factory** (§ 6, A8): one row for each board that has such cards. It opens `board:<fb>?at=blocked`, the board at its Blocked column. The Factory sends that page id as `stuckPage`, so the line "1 card is still blocked" of the page opens the same place.
+- **Stuck cards in the Factory** (§ 6, A8): one row for each board that has such cards. It opens `board:<fb>?at=blocked`, the board at its Stuck column. The Factory sends that page id as `stuckPage`, so the line "1 card is still stuck" of the page opens the same place.
 - **Page of the Factory on an older phone** (§ 6): `morning` stays for a store build, as one list with no groups in the id and no keys. A new phone opens `agents.away` in its place when the Mac has that section.
 - **Notification** (§ 8): the one post after "I'm away" opens `{section: "agents", page: "away"}`. No store build reads `open` of a notification, so an old phone is not changed.
 - **⌘K** (§ 10): a command that the user runs from ⌘K or a menu counts as the user's action on the Mac. Before this, the core sent the focus and the Mac did not move.

@@ -425,7 +425,7 @@ func (a *app) cardNow(c Card, previous bool) sdui.GridNow {
 		text, tone, _ := a.prLine(Board{}, c)
 		return sdui.GridNow{Text: number + keySeparator + text, Icon: iconPR, Tone: tone}
 	case stateCapReached:
-		return sdui.GridNow{Text: number + " used all its rounds", Detail: c.Why, Icon: iconAlert, Tone: a.alert(toneDanger)}
+		return sdui.GridNow{Text: number + " stuck", Detail: joinRow(whyOutOfRounds, c.Why), Icon: iconAlert, Tone: a.alert(toneDanger)}
 	}
 	word := "Working on "
 	if previous {

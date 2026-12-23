@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	whyOutOfRounds = "out of rounds"
 	wordStuck      = "Stuck"
 	oldStuckTitle  = "Blocked"
 	maxTileReason  = 60
