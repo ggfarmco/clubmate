@@ -537,6 +537,7 @@ func opinionCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if !ok {
 		return nil, errNotSeated
 	}
+	turn := a.exec.Turn(run)
 	var reply opinionReply
 	_, _, err := a.store.mutateGate(ctx, ws, args.Card, func(c *Card, put func(Request) Request) error {
 		k := c.councilOf(args.Council)
@@ -552,6 +553,9 @@ func opinionCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 			return errCouncilGone
 		}
 		if err := a.store.setOpinionLocked(ctx, ws, c.ID, k.ID, s.Role, said); err != nil {
+			return err
+		}
+		if err := a.store.updatePastLocked(ctx, ws, c.ID, run, func(p *pastRun) { p.Turn = turn }); err != nil {
 			return err
 		}
 		a.closeQuestions(ws, c.ID, run, put, verdictDropped, whyNoAsk)
@@ -719,11 +723,7 @@ func (a *app) seatEvent(ctx context.Context, ev ExecEvent) bool {
 	case execStarted:
 		err = a.runSeat(ctx, ev, func(s *seat) { s.Started = true })
 	case execAsks:
-		if ev.Request == "" && !a.seatAwaited(ev) {
-			a.dropQuestions(ctx, ws, ev.Card, ev.Run)
-			break
-		}
-		err = a.asks(ctx, ev)
+		err = a.asksOrEnds(ctx, ev)
 	case execAnswered:
 		err = a.answered(ctx, ev)
 	case execLimit:
@@ -731,6 +731,7 @@ func (a *app) seatEvent(ctx context.Context, ev ExecEvent) bool {
 	case execLimitOver:
 		err = a.runSeat(ctx, ev, func(s *seat) { s.Limited, s.LimitBack = false, nil })
 	case execQuiet:
+		a.finishedTurn(ctx, ev)
 		a.dropQuestions(ctx, ws, ev.Card, ev.Run)
 		err = a.nudgeSeat(ctx, ev, nudgeText, seatNudges, func(s *seat) *int { return &s.Nudges })
 	case execIdle:

@@ -10,11 +10,11 @@
   "forkedFrom": "ForkedFrom",
   "title": "Title",
   "titleSet": true,
-  "titleAsks": 51,
+  "titleAsks": 52,
   "status": "Status",
   "mode": "Mode",
   "modeLabel": "ModeLabel",
-  "turns": 52,
+  "turns": 53,
   "unprompted": true,
   "createdAt": "2026-01-02T03:04:05Z",
   "updatedAt": "2026-01-02T03:04:05Z",
@@ -33,7 +33,7 @@
   "run": {
     "id": "ID",
     "title": "Title",
-    "number": 45,
+    "number": 46,
     "after": [
       {
         "role": "Role",
@@ -49,8 +49,8 @@
     "board": "Board",
     "boardTitle": "BoardTitle",
     "id": "ID",
-    "number": 6,
-    "part": 7,
+    "number": 7,
+    "part": 8,
     "title": "Title",
     "role": "Role",
     "step": "Step",
@@ -109,8 +109,8 @@
           "kind": "Kind",
           "path": "Path",
           "name": "Name",
-          "startLine": 36,
-          "endLine": 35,
+          "startLine": 37,
+          "endLine": 36,
           "text": "Text",
           "mimeType": "MimeType",
           "data": "Data",
@@ -124,15 +124,15 @@
         "worktree": "Worktree",
         "base": "Base",
         "head": "Head",
-        "reviewed": 40,
-        "total": 41,
+        "reviewed": 41,
+        "total": 42,
         "comments": [
           {
-            "id": 37,
+            "id": 38,
             "file": "File",
             "side": "Side",
-            "lineStart": 39,
-            "lineEnd": 38,
+            "lineStart": 40,
+            "lineEnd": 39,
             "type": "Type",
             "text": "Text",
             "status": "Status",
@@ -182,7 +182,7 @@
       "workspace": "Workspace",
       "session": "Session",
       "worktree": "Worktree",
-      "turn": 53,
+      "turn": 54,
       "status": "Status",
       "asks": true,
       "finished": true,
@@ -197,7 +197,7 @@
   "limitWait": {
     "at": "2026-01-02T03:04:05Z",
     "job": "Job",
-    "attempts": 28,
+    "attempts": 29,
     "fired": true
   },
   "elsewhere": true,
@@ -215,10 +215,10 @@
       "tree": "Tree",
       "reqOld": "ReqOld",
       "reqTree": "ReqTree",
-      "rounds": 26,
+      "rounds": 27,
       "graph": "Graph",
-      "cap": 24,
-      "extra": 25,
+      "cap": 25,
+      "extra": 26,
       "request": "Request",
       "answered": "Answered",
       "moved": true,
@@ -256,7 +256,7 @@
       "files": [
         "Files"
       ],
-      "more": 23
+      "more": 24
     }
   ],
   "cardLand": true,
@@ -291,12 +291,12 @@
     "run": "Run",
     "reviewer": "Reviewer",
     "treeKey": "TreeKey",
-    "round": 20,
-    "extra": 17,
-    "of": 19,
+    "round": 21,
+    "extra": 18,
+    "of": 20,
     "last": "Last",
     "retried": true,
-    "moves": 18,
+    "moves": 19,
     "wait": "Wait",
     "release": "Release",
     "request": "Request",
@@ -332,12 +332,12 @@
         "run": "Run",
         "reviewer": "Reviewer",
         "treeKey": "TreeKey",
-        "round": 5,
-        "extra": 2,
-        "of": 4,
+        "round": 6,
+        "extra": 3,
+        "of": 5,
         "last": "Last",
         "retried": true,
-        "moves": 3,
+        "moves": 4,
         "wait": "Wait",
         "release": "Release",
         "request": "Request",
@@ -405,9 +405,9 @@
   "permAskedAt": "2026-01-02T03:04:05Z",
   "mayAsk": true,
   "reminding": true,
-  "openCount": 30,
-  "openDecisions": 31,
-  "openOffers": 32,
+  "openCount": 31,
+  "openDecisions": 32,
+  "openOffers": 33,
   "openSince": "2026-01-02T03:04:05Z",
   "offerRefs": [
     {
@@ -418,7 +418,7 @@
     }
   ],
   "browserUntil": "2026-01-02T03:04:05Z",
-  "refused": 42,
+  "refused": 43,
   "afk": true,
   "afkBy": "AFKBy",
   "afkConnected": [
@@ -440,7 +440,7 @@
     "AskDeclined"
   ],
   "lastEnd": {
-    "turn": 27,
+    "turn": 28,
     "status": "Status",
     "finished": true,
     "stopped": true,
@@ -455,6 +455,10 @@
   ],
   "askDocLine": "AskDocLine",
   "askHoldUntil": "2026-01-02T03:04:05Z",
+  "askPress": {
+    "request": "Request",
+    "last": 2
+  },
   "gatedDocs": [
     {
       "workspace": "Workspace",
@@ -462,9 +466,9 @@
       "path": "Path",
       "mode": "Mode",
       "title": "Title",
-      "turn": 15,
+      "turn": 16,
       "at": "2026-01-02T03:04:05Z",
-      "missed": 14
+      "missed": 15
     }
   ],
   "openOnSelect": [
@@ -474,9 +478,9 @@
       "path": "Path",
       "mode": "Mode",
       "title": "Title",
-      "turn": 34,
+      "turn": 35,
       "at": "2026-01-02T03:04:05Z",
-      "missed": 33
+      "missed": 34
     }
   ],
   "docsLater": {
@@ -488,14 +492,14 @@
         "path": "Path",
         "mode": "Mode",
         "title": "Title",
-        "turn": 12,
+        "turn": 13,
         "at": "2026-01-02T03:04:05Z",
-        "missed": 11
+        "missed": 12
       }
     ]
   },
   "docIndex": {
-    "log": 10,
+    "log": 11,
     "worktree": "Worktree",
     "docs": [
       {
@@ -524,7 +528,7 @@
     "framed": true
   },
   "discuss": {
-    "task": 9,
+    "task": 10,
     "title": "Title",
     "mode": "Mode",
     "updated": "2026-01-02T03:04:05Z",
@@ -566,15 +570,15 @@
   },
   "composerDraft": {
     "text": "Text",
-    "rev": 8
+    "rev": 9
   },
-  "draftRev": 13,
+  "draftRev": 14,
   "task": {
     "slug": "Slug",
     "repos": [
       {
         "path": "Path",
-        "order": 48,
+        "order": 49,
         "landsBy": "LandsBy",
         "source": "Source",
         "name": "Name",
@@ -589,14 +593,14 @@
         "landing": true,
         "landPrompt": "LandPrompt",
         "finished": true,
-        "reportTurn": 49,
-        "landTurn": 47,
-        "takenTurn": 50,
+        "reportTurn": 50,
+        "landTurn": 48,
+        "takenTurn": 51,
         "tip": "Tip",
         "base": "Base",
         "branch": "Branch",
         "into": "Into",
-        "commits": 46,
+        "commits": 47,
         "fixAsked": true
       }
     ]
@@ -629,21 +633,21 @@
   "handoffLanded": "HandoffLanded",
   "handoffNotes": "HandoffNotes",
   "handing": "Handing",
-  "handoffFails": 16,
+  "handoffFails": 17,
   "handoffFailedAt": "2026-01-02T03:04:05Z",
   "hubSeen": {
-    "HubSeen": 22
+    "HubSeen": 23
   },
   "hubPrior": [
     "HubPrior"
   ],
   "hubMissed": [
-    21
+    22
   ],
   "neighboursTold": [
     "NeighboursTold"
   ],
-  "memoryBlockTurn": 29,
+  "memoryBlockTurn": 30,
   "hubAsks": [
     {
       "id": "ID",
@@ -664,7 +668,7 @@
   "slotSeconds": 1.5,
   "hasResult": true,
   "resultFold": {
-    "opened": 43,
-    "shown": 44
+    "opened": 44,
+    "shown": 45
   }
 }

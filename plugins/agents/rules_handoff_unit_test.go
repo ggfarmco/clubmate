@@ -37,7 +37,7 @@ var notInherited = map[string]string{
 	"SystemPrompt": ofRefused, "StartMode": ofRefused, "Aside": ofRefused, "Discuss": ofRefused, "ForkedFrom": ofRefused,
 	"Held": ofWaiting, "HeldGate": ofWaiting, "Calls": ofWaiting, "LimitWait": ofWaiting, "Elsewhere": ofWaiting, "LandReviews": ofWaiting, "HubAsks": ofWaiting, "ComposerDraft": ofWaiting,
 	"DraftRev": ofWaiting, "Queue": ofWaiting, "OpenCount": ofWaiting, "OpenDecisions": ofWaiting, "OpenOffers": ofWaiting, "OpenSince": ofWaiting,
-	"AskDocs": ofMove, "PluginAsks": ofMove, "AskDocLine": ofMove, "AskHoldUntil": ofMove, "QueueAsks": ofMove,
+	"AskPress": ofWaiting, "AskDocs": ofMove, "PluginAsks": ofMove, "AskDocLine": ofMove, "AskHoldUntil": ofMove, "QueueAsks": ofMove,
 }
 
 func TestTheNextSessionInheritsEachFieldThatNoRuleExcludes(t *testing.T) {

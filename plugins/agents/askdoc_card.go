@@ -10,11 +10,12 @@ import (
 	"time"
 
 	"clubmate/plugins/agents/internal/askdoc"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
 	askCardHead     = "Claude is asking in a doc"
-	askCardOpen     = "Open the doc"
+	askCardOpen     = agentsapi.AskDocOpen
 	askBarOpenWord  = "Open"
 	askOpenKey      = "⌥Q"
 	askPromptLink   = "What Claude got"
@@ -33,11 +34,11 @@ const (
 	askWithdrawLine = "Claude closed it, no answers sent"
 	askHoldLine     = "Sending in %d s…"
 	askHoldWord     = "sending %d s"
-	askUndoWord     = "Undo"
+	askUndoWord     = agentsapi.AskDocUndo
 	askUndoKey      = "⌘Z"
 	askChangeWord   = "Change answers"
-	askReopenWord   = "Reopen doc"
-	askSendNowWord  = "Send now"
+	askReopenWord   = agentsapi.AskDocReopen
+	askSendNowWord  = agentsapi.AskDocSendNow
 	askNextKey      = "⌥N"
 	askNextWord     = "Next waiting →"
 	askNextLead     = "Next waiting: "
@@ -47,10 +48,11 @@ const (
 	askChangedHead  = "✎ Changed answers"
 	askChangedAfter = "sent after the first answers"
 	askChangedAt    = "changed %s"
-	askWriteWhy     = "write why"
+	askWriteWhy     = agentsapi.AskDocWhyLine
 	askWhyLead      = "Not this approach:"
+	askNoDocWord    = agentsapi.AskDocMissing
 	askWhyPart      = "why/"
-	askDockHeld     = "Sending your answers in %d s"
+	askDockHeld     = agentsapi.AskDocSending
 	askDockSent     = "Sent · Claude has your answers"
 	askDockReason   = "Doc closed · Claude waits for your reason"
 	askWhyChip      = "Why not this approach · goes to Claude"
@@ -59,7 +61,7 @@ const (
 	askQueueCaption = "Queued after your answers · Undo keeps it here, unsent"
 	askUndoneText   = "Send undone · nothing went to Claude"
 	askHeaderHeld   = "Sending in %d s"
-	askHeaderWhy    = "Write why"
+	askHeaderWhy    = agentsapi.AskDocWhy
 	askDockShort    = "Sending in %d s"
 	askNextLine     = "Next: "
 	askWhyCaption   = "Sends with a line that you rejected the doc · × on the chip reopens it"
@@ -214,9 +216,14 @@ func askHidden(d *askDocState) bool {
 	return d.ChangeOf != "" && d.State == askdoc.Cancelled
 }
 
-func askLeftSeconds(until, now time.Time) int {
-	left := until.Sub(now)
-	return max(0, int((left+time.Second-1)/time.Second))
+func (v transcriptView) onCard(request string) transcriptView {
+	if v.AskDock != nil && v.AskDock.Request == request {
+		v.AskDock = nil
+	}
+	if v.AskBar != nil && v.AskBar.Request == request {
+		v.AskBar = nil
+	}
+	return v
 }
 
 func (a *app) askDockOf(v *transcriptView, s *session, docs []*askDocState, ui askSessionUI, now time.Time) (*askDockView, *askComposerView) {
@@ -436,14 +443,14 @@ func askRecordOf(d *askDocState, c askEntryCtx) *askRecordView {
 		n := askChangeCount(base, d)
 		head := []string{askChangedHead, d.Title, counted(n, "change"), askChangedAfter}
 		if d.Held() {
-			head[0] = fmt.Sprintf(askHoldLine, askLeftSeconds(d.HoldUntil, c.Now))
+			head[0] = fmt.Sprintf(askHoldLine, agentsapi.AskHoldLeft(d.HoldUntil, c.Now))
 			head = head[:3]
 			askHoldOf(r, d)
 		}
 		r.Head = strings.Join(head, " · ")
 		r.Rows = askChangeRows(base, d)
 	case d.Held():
-		r.Head = strings.Join(append([]string{fmt.Sprintf(askHoldLine, askLeftSeconds(d.HoldUntil, c.Now)), d.Title}, counts()...), " · ")
+		r.Head = strings.Join(append([]string{fmt.Sprintf(askHoldLine, agentsapi.AskHoldLeft(d.HoldUntil, c.Now)), d.Title}, counts()...), " · ")
 		r.Rows = askRecordRows(d)
 		askHoldOf(r, d)
 	case d.State == askdoc.Answered:

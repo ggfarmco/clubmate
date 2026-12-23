@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"clubmate/pkg/id"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -455,7 +456,7 @@ func (a *app) claimCard(ctx context.Context, ws string, b Board, cardID string, 
 		}
 		c.State, c.Ask, c.Why, c.LimitBack = stateWorking, "", "", nil
 		c.noWait()
-		if q, ok := openQuestion(a.store.requestsOf(ws, c.ID), cl.Run); ok && cl.Reuse {
+		if q, ok := openQuestion(a.store.requestsOf(ws, c.ID), cl.Run); ok && cl.Reuse && q.asksNow() {
 			c.State, c.Ask = stateAsksYou, q.Ask
 		}
 		a.store.standEndLocked(ctx, ws, c.ID, a.now())
@@ -806,6 +807,8 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 		a.forgetNews("")
 		for _, ws := range a.store.workspaces() {
 			a.askAfterStart(ctx, ws)
+			a.tellAsking(ws)
+			a.touch(ws, "", "")
 			a.sendNeeds(ctx, ws)
 			a.sendNews(ctx, ws)
 		}
@@ -843,7 +846,7 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 }
 
 func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
-	if ev.Kind == execDiff || ev.Kind == execResult {
+	if ev.Kind == execDiff || ev.Kind == execResult || ev.Kind == execDoc {
 		if c, ok := a.store.card(ev.Workspace, ev.Card); ok {
 			a.touch(ev.Workspace, c.ID, c.Board)
 		}
@@ -877,14 +880,7 @@ func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
 	case execStarted:
 		a.store.updateClaim(ctx, ev.Workspace, ev.Card, ev.Run, func(cl *claim) { cl.Started = true })
 	case execAsks:
-		if ev.Request == "" && a.finishedTurn(ctx, ev) {
-			a.quiet(ctx, ev)
-			if p, _ := a.store.pastRun(ev.Workspace, ev.Card, ev.Run); !p.Ended {
-				_, err = a.exec.CloseDone(ctx, ev.Run)
-			}
-			break
-		}
-		err = a.asks(ctx, ev)
+		err = a.asksOrEnds(ctx, ev)
 	case execAnswered:
 		err = a.answered(ctx, ev)
 	case execLimit, execLimitOver:
@@ -913,8 +909,20 @@ func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
 	a.pass(ctx, ev.Workspace)
 }
 
+func (a *app) asksOrEnds(ctx context.Context, ev ExecEvent) error {
+	if ev.outlivesStep() || !a.finishedTurn(ctx, ev) {
+		return a.asks(ctx, ev)
+	}
+	a.quiet(ctx, ev)
+	if p, _ := a.store.pastRun(ev.Workspace, ev.Card, ev.Run); p.Ended {
+		return nil
+	}
+	_, err := a.exec.CloseDone(ctx, ev.Run)
+	return err
+}
+
 func (a *app) asks(ctx context.Context, ev ExecEvent) error {
-	_, _, err := a.store.mutateGate(ctx, ev.Workspace, ev.Card, func(c *Card, put func(Request) Request) error {
+	c, puts, err := a.store.mutateGate(ctx, ev.Workspace, ev.Card, func(c *Card, put func(Request) Request) error {
 		if c.State == stateDone || c.State == stateWontDo {
 			return errNoChange
 		}
@@ -923,17 +931,28 @@ func (a *app) asks(ctx context.Context, ev ExecEvent) error {
 		_, closing := a.closingOf(ev.Workspace, c.ID)
 		own := !seated && !closing && c.atWork() == nil && (c.State == stateWorking || c.State == stateWaitsForLimit || c.State == stateAsksYou) && (!held || cl.Run == ev.Run)
 		q, ok := openQuestion(a.store.requestsOf(ev.Workspace, c.ID), ev.Run)
-		if ok && q.ExecRequest == ev.Request && q.Ask == ev.Text && (ev.Form == nil || reflect.DeepEqual(q.Form, ev.Form)) && (!own || c.State == stateAsksYou && c.Ask == ev.Text) {
+		if ev.Doc != nil && ev.Doc.State == agentsapi.AskWaitHeld {
+			return holdDoc(c, q, own && !a.otherQuestions(ev.Workspace, c.ID, ev.Run), *ev.Doc, put)
+		}
+		if ok && ((q.Doc == nil) != (ev.Doc == nil) || q.Doc.held() && q.Doc.Request != ev.Doc.Request) {
+			put(q.goneTo(ev.Doc, a.now()))
+			q, ok = Request{}, false
+		}
+		doc := askedDocOf(ev.Doc)
+		if ok && q.sameDoc(doc) && q.ExecRequest == ev.Request && q.Ask == ev.Text && (ev.Form == nil || reflect.DeepEqual(q.Form, ev.Form)) && (!own || c.State == stateAsksYou && c.Ask == ev.Text) {
 			return errNoChange
 		}
 		if !ok {
 			q = Request{Step: c.Step, Kind: requestQuestion, To: userLocal, Decider: userLocal, Created: cmp.Or(ev.At, a.now()), Run: ev.Run}
+			if doc != nil {
+				q.Created = cmp.Or(ev.Doc.Since, q.Created)
+			}
 			if held && cl.Run == ev.Run {
 				q.From = cl.Agent
 			} else if agent, known := a.cardRun(ev.Workspace, c.ID, ev.Run); known {
 				q.From = agent
 			}
-			if fb := a.questionFallback(ev.Workspace, *c, q.From); fb != nil {
+			if fb := a.questionFallback(ev.Workspace, *c, q.From); fb != nil && doc == nil {
 				deadline := q.Created.Add(fb.After)
 				q.Fallback, q.Deadline = fb, &deadline
 			}
@@ -941,18 +960,21 @@ func (a *app) asks(ctx context.Context, ev ExecEvent) error {
 		if ev.Form != nil || q.ExecRequest != ev.Request || q.Ask != ev.Text {
 			q.Form = ev.Form
 		}
-		q.ExecRequest, q.Ask = ev.Request, ev.Text
+		q.ExecRequest, q.Ask, q.Doc = ev.Request, ev.Text, doc
 		put(q)
 		if own {
 			c.State, c.Ask, c.LimitBack = stateAsksYou, ev.Text, nil
 		}
 		return nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return a.recordDocs(ctx, ev.Workspace, c, puts)
 }
 
 func (a *app) finishedTurn(ctx context.Context, ev ExecEvent) bool {
-	if cl, held := a.store.claim(ev.Workspace, ev.Card); held && cl.Run == ev.Run {
+	if cl, held := a.store.claim(ev.Workspace, ev.Card); held && cl.Run == ev.Run || a.seatAwaited(ev) {
 		return false
 	}
 	c, _ := a.store.card(ev.Workspace, ev.Card)
@@ -962,7 +984,7 @@ func (a *app) finishedTurn(ctx context.Context, ev ExecEvent) bool {
 		return false
 	case p.Turn != 0:
 		return ev.Turn <= p.Turn
-	case c.Landing != nil:
+	case c.Landing != nil && p.Seat == "":
 		return false
 	}
 	err := a.store.updatePast(ctx, ev.Workspace, ev.Card, ev.Run, func(p *pastRun) { p.Turn = ev.Turn })
@@ -973,8 +995,13 @@ func (a *app) finishedTurn(ctx context.Context, ev ExecEvent) bool {
 }
 
 func (a *app) answered(ctx context.Context, ev ExecEvent) error {
-	_, _, err := a.store.mutateGate(ctx, ev.Workspace, ev.Card, func(c *Card, put func(Request) Request) error {
-		closed := a.closeQuestions(ev.Workspace, c.ID, ev.Run, put, verdictAnswer, "")
+	c, puts, err := a.store.mutateGate(ctx, ev.Workspace, ev.Card, func(c *Card, put func(Request) Request) error {
+		closed := a.closeQuestions(ev.Workspace, c.ID, ev.Run, func(r Request) Request {
+			if ev.Doc != nil {
+				r.Doc = askedDocOf(ev.Doc)
+			}
+			return put(r)
+		}, verdictAnswer, "")
 		reset := c.State == stateAsksYou && !a.otherQuestions(ev.Workspace, c.ID, ev.Run)
 		if reset {
 			c.State, c.Ask = stateWorking, ""
@@ -984,6 +1011,20 @@ func (a *app) answered(ctx context.Context, ev ExecEvent) error {
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	return a.recordDocs(ctx, ev.Workspace, c, puts)
+}
+
+func (a *app) recordDocs(ctx context.Context, ws string, c Card, reqs []Request) error {
+	var entries []Entry
+	for _, r := range reqs {
+		if mark := r.docMark(); mark != "" {
+			entries = append(entries, Entry{Kind: entryMark, By: r.Verdict.By, Step: r.Step, Text: mark, Run: r.Run})
+		}
+	}
+	_, err := a.record(ctx, ws, c, entries)
 	return err
 }
 
@@ -1154,8 +1195,10 @@ func openQuestion(reqs []Request, run string) (Request, bool) {
 
 func (a *app) cardQuestion(ws, card string) (Request, bool) {
 	reqs := a.store.requestsOf(ws, card)
-	if c, ok := a.store.card(ws, card); ok && c.atWork() != nil {
-		return seatQuestion(c, reqs)
+	if c, ok := a.store.card(ws, card); ok {
+		if q, asks := seatQuestion(c, reqs); asks {
+			return q, true
+		}
 	}
 	if s, ok := a.exec.CardSession(card); ok && s.Run != "" {
 		if q, ok := openQuestion(reqs, s.Run); ok {
@@ -1397,11 +1440,20 @@ func (s *store) endPast(ctx context.Context, ws, card, run string) error {
 }
 
 func (s *store) reopenPast(ctx context.Context, ws, card, run string, woken bool) error {
-	return s.updatePast(ctx, ws, card, run, func(p *pastRun) { p.Ended, p.Woken = false, woken })
+	return s.updatePast(ctx, ws, card, run, func(p *pastRun) {
+		p.Ended, p.Woken = false, woken
+		if !woken {
+			p.Turn = 0
+		}
+	})
 }
 
 func (s *store) updatePast(ctx context.Context, ws, card, run string, fn func(*pastRun)) error {
 	defer s.lock(ws)()
+	return s.updatePastLocked(ctx, ws, card, run, fn)
+}
+
+func (s *store) updatePastLocked(ctx context.Context, ws, card, run string, fn func(*pastRun)) error {
 	s.mu.RLock()
 	runs := slices.Clone(s.state[ws].past[card])
 	s.mu.RUnlock()

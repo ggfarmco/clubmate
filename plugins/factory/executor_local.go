@@ -127,6 +127,7 @@ type sessionTitles interface {
 type localHost interface {
 	storage
 	RunCommand(ctx context.Context, id, workspaceID string, args any, out any) error
+	RunCommandFor(ctx context.Context, caller, id, workspaceID string, args any, out any) error
 }
 
 type gitRunner func(ctx context.Context, dir string, args ...string) ([]byte, error)
@@ -152,6 +153,7 @@ type runState struct {
 	limit  *time.Time
 	queued string
 	ended  time.Time
+	doc    *agentsapi.AskWait
 	idle   time.Time
 	told   bool
 	live   liveLine
@@ -427,7 +429,8 @@ func (e *localExecutor) Answer(ctx context.Context, run, request string, reply R
 
 func (e *localExecutor) question(ctx context.Context, rec runRecord, request string) (*Question, error) {
 	var reply struct {
-		Entries []transcriptEntry `json:"entries"`
+		Entries  []transcriptEntry `json:"entries"`
+		Prefills []cardPrefill     `json:"prefills"`
 	}
 	args := map[string]any{"session": rec.Session, "last": true, "slim": true, "compact": true}
 	if err := e.callWithin(ctx, sessionLookupTimeout, cmdid.AgentsTranscript, rec.Workspace, args, &reply); err != nil {
@@ -436,7 +439,7 @@ func (e *localExecutor) question(ctx context.Context, rec runRecord, request str
 	for _, en := range slices.Backward(reply.Entries) {
 		switch {
 		case request != "" && en.Kind == entryElicitation && en.ID == request && en.Elicitation != nil:
-			return en.Elicitation.question(), nil
+			return en.Elicitation.question().prefill(request, reply.Prefills), nil
 		case request == "" && en.Kind == entryAgent && strings.TrimSpace(en.Text) != "":
 			return &Question{Text: en.Text}, nil
 		}
@@ -892,7 +895,7 @@ func (e *localExecutor) Result(_ context.Context, run string) (sdui.Node, error)
 func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need, noChat []string) error {
 	entries := make([]agentsapi.NeedEntry, 0, len(needs))
 	for _, n := range needs {
-		entry := agentsapi.NeedEntry{ID: n.ID, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since, Kind: n.Kind, FactoryRequest: n.Waits, Wait: n.Wait, Page: n.Page, Question: n.Question, Deadline: n.Deadline, DeadlineBy: n.DeadlineBy}
+		entry := agentsapi.NeedEntry{ID: n.ID, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since, Kind: n.Kind, FactoryRequest: n.Waits, Wait: n.Wait, Page: n.Page, Question: n.Question, Deadline: n.Deadline, DeadlineBy: n.DeadlineBy, Doc: n.Doc, Held: n.Held}
 		if card := agentsapi.Card(n.Card); card.ID != "" {
 			entry.Card = &card
 		}
@@ -1355,6 +1358,7 @@ func (e *localExecutor) follow(ctx context.Context, session string) (open bool, 
 		return false, nil
 	}
 	e.update(run, func(st *runState) { st.turn = row.Turns })
+	e.docEvent(run, row)
 	works := row.Status == statusRunning && (row.LimitWait == nil || !row.LimitWait.At.After(e.now()))
 	e.moveLine(run, func(l liveLine) liveLine {
 		switch {
@@ -1398,9 +1402,10 @@ func (e *localExecutor) failed(ctx context.Context, t agentsapi.Turn) {
 
 func (e *localExecutor) end(ctx context.Context, run string, gone bool) {
 	e.moveLine(run, func(l liveLine) liveLine { return l.waits(0) })
-	var landing bool
+	var landing, doc bool
 	rec := e.update(run, func(st *runState) {
-		landing = st.Landing
+		landing, doc = st.Landing, st.doc != nil
+		st.doc = nil
 		st.Ended, st.Gone, st.limit, st.asking, st.Landing, st.Busy = true, st.Gone || gone, nil, "", false, false
 	})
 	if err := e.h.StorageSet(ctx, execRunKey(rec.Workspace, run), rec); err != nil {
@@ -1409,12 +1414,16 @@ func (e *localExecutor) end(ctx context.Context, run string, gone bool) {
 	if landing {
 		e.emit(ExecEvent{Kind: execFailed, Workspace: rec.Workspace, Card: rec.Card, Run: run, Text: landClosedText})
 	}
+	if doc {
+		e.emit(ExecEvent{Kind: execDoc, Workspace: rec.Workspace, Card: rec.Card, Run: run})
+	}
 	e.emit(ExecEvent{Kind: execEnded, Workspace: rec.Workspace, Card: rec.Card, Run: run})
 	e.diffLater(rec.Card)
 }
 
 func (e *localExecutor) askEvents(ctx context.Context, run string, row agentsapi.Session) {
 	var key, request, text string
+	var doc *agentsapi.AskWait
 	switch {
 	case row.PendingSummary != nil && row.PendingSummary.Kind == pendingQuestion:
 		request = ""
@@ -1422,6 +1431,11 @@ func (e *localExecutor) askEvents(ctx context.Context, run string, row agentsapi
 			request = row.Pending[0]
 		}
 		key, text = cmp.Or(request, turnAsk), row.PendingSummary.Text
+	case row.AskWait != nil && row.AskWait.State == agentsapi.AskWaitWriting:
+		doc = row.AskWait
+	case row.AskWait != nil:
+		doc, request, text = row.AskWait, row.AskWait.Request, askWaitText(row)
+		key = askDocKey(*doc, row)
 	case row.Asks:
 		key, text = turnAsk, row.Question
 	}
@@ -1437,7 +1451,7 @@ func (e *localExecutor) askEvents(ctx context.Context, run string, row agentsapi
 	})
 	e.idleEvent(run, row, key != "")
 	var form *Question
-	if key != "" && !read {
+	if key != "" && !read && doc == nil {
 		var err error
 		if form, err = e.question(ctx, rec, request); err != nil {
 			fmt.Fprintf(os.Stderr, "factory: the question of run %s: %v\n", run, err)
@@ -1447,9 +1461,9 @@ func (e *localExecutor) askEvents(ctx context.Context, run string, row agentsapi
 	}
 	switch {
 	case key != "" && (key != prev || form != nil):
-		e.emit(ExecEvent{Kind: execAsks, Workspace: rec.Workspace, Card: rec.Card, Run: run, Request: request, Text: text, Form: form, Turn: row.Turns})
-	case key == "" && prev != "":
-		e.emit(ExecEvent{Kind: execAnswered, Workspace: rec.Workspace, Card: rec.Card, Run: run})
+		e.emit(ExecEvent{Kind: execAsks, Workspace: rec.Workspace, Card: rec.Card, Run: run, Request: request, Text: text, Form: form, Doc: doc, Turn: row.Turns})
+	case key == "" && (prev != "" || doc != nil && !heard):
+		e.emit(ExecEvent{Kind: execAnswered, Workspace: rec.Workspace, Card: rec.Card, Run: run, Doc: doc})
 	case quiet && !told:
 		e.emit(ExecEvent{Kind: execQuiet, Workspace: rec.Workspace, Card: rec.Card, Run: run, Turn: row.Turns})
 	case key == "" && !heard && row.Status == statusRunning:

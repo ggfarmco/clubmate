@@ -20,10 +20,17 @@ struct FormHeaderActionView: View {
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(FormState.self) private var form: FormState?
     @Environment(\.formCompact) private var narrow
-    @Environment(\.formDocked) private var docked
+    @Environment(\.formHeaderKeyed) private var keyed
+    @Environment(\.sduiReading) private var reading
+    @Environment(\.chatKeys) private var chatKeys
+    @Environment(\.composerDrafts) private var drafts
     @Environment(\.theme) private var theme
 
     private var action: FormHeaderAction { header.action }
+
+    private var quiet: Bool {
+        reading && chatKeys?.held == true || form.map { drafts?.formTyping.elsewhere(than: $0.key) == true } ?? false
+    }
 
     private var tooltip: String {
         action.tooltip(answered: FormHeaderAction.answered(in: header.form, values: form?.values ?? [:]))
@@ -51,7 +58,7 @@ struct FormHeaderActionView: View {
         .help(tooltip)
         .accessibilityLabel(action.label)
         .accessibilityHint(tooltip)
-        .keyMonitor(active: docked && !busy && action.combo != nil, claims: claim, handle: handle)
+        .keyMonitor(active: keyed && !busy && !quiet && action.combo != nil, claims: claim, handle: handle)
     }
 
     private func claim(_ event: NSEvent) -> KeyClaim? {

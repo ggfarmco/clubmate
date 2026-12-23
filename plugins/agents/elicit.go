@@ -173,7 +173,7 @@ func (a *app) elicitationCommand(_ context.Context, cmd pluginsdk.CommandRun, ar
 	}
 	switch args.Action {
 	case actionAskDoc, actionAskAgain, actionAnswerHere:
-		if !asUser(cmd) {
+		if !asUser(cmd) && !a.factoryUser(cmd, s) {
 			return nil, errAskUser
 		}
 		switch args.Action {

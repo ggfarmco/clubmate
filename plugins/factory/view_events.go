@@ -111,6 +111,10 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 		if a.closingRow(&row, b, e, who) {
 			break
 		}
+		if isDocMark(e.Text) {
+			row.Label, row.Strong = who+" "+e.Text, true
+			break
+		}
 		row.Label, row.Detail, row.Strong = strings.TrimPrefix(stepName(b, e.Step)+" · "+a.markWords(e.Text), " · "), e.Why, landingMark(e.Text)
 	case entryRetro:
 		row.Label, row.Detail = who+" · retro", why(e.Text)

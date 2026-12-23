@@ -180,7 +180,7 @@ final class AppNavigation {
 
     func hidesTabBar(_ tab: CompanionTab) -> Bool {
         let path = path(tab)
-        return path.contains { $0.destination.isSession || $0.destination == .decide } || path.last.map { $0 == readingEntry || $0.destination.isGatePage } == true
+        return path.contains { $0.destination.isSession || $0.destination == .decide } || path.last.map { $0 == readingEntry || $0.destination.isGatePage || $0.destination.isAskDoc } == true
     }
 
     func reading(_ active: Bool, _ entry: StackEntry) {

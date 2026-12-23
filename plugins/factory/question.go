@@ -24,6 +24,8 @@ const (
 
 	actionAnswerPick = "answerPick"
 	actionDecide     = "decide"
+	actionAskInDoc   = "askInDoc"
+	askDocSuffix     = "/askdoc"
 
 	messageLines = 24
 	nextKey      = "n"
@@ -41,6 +43,16 @@ type Question struct {
 	Fields    []QuestionField `json:"fields,omitempty"`
 	Elsewhere bool            `json:"elsewhere,omitempty"`
 	Labels    *QuestionLabels `json:"labels,omitempty"`
+	AskDoc    *AskDocButton   `json:"askDoc,omitempty"`
+}
+
+type AskDocButton struct {
+	Label        string `json:"label"`
+	Glyph        string `json:"glyph,omitempty"`
+	Key          string `json:"key,omitempty"`
+	Help         string `json:"help,omitempty"`
+	HelpAnswered string `json:"helpAnswered,omitempty"`
+	HelpMany     string `json:"helpAnsweredMany,omitempty"`
 }
 
 type QuestionField struct {
@@ -50,6 +62,8 @@ type QuestionField struct {
 	Text    string           `json:"text,omitempty"`
 	Options []QuestionOption `json:"options,omitempty"`
 	Other   string           `json:"other,omitempty"`
+	Picked  []string         `json:"picked,omitempty"`
+	Note    string           `json:"note,omitempty"`
 }
 
 type QuestionOption struct {
@@ -81,10 +95,19 @@ type transcriptEntry struct {
 	Elicitation *elicitationForm `json:"elicitation"`
 }
 
+type cardPrefill struct {
+	Elicitation string   `json:"elicitation"`
+	Field       string   `json:"field"`
+	Value       string   `json:"value"`
+	Values      []string `json:"values"`
+	Note        string   `json:"note"`
+}
+
 type elicitationForm struct {
 	Message string          `json:"message"`
 	URL     string          `json:"url"`
 	Labels  *QuestionLabels `json:"labels"`
+	AskDoc  *AskDocButton   `json:"askDoc"`
 	Fields  []struct {
 		Key         string           `json:"key"`
 		Type        string           `json:"type"`
@@ -111,6 +134,25 @@ func (f elicitationForm) question() *Question {
 		}
 		index[field.Key] = len(q.Fields)
 		q.Fields = append(q.Fields, QuestionField{Key: field.Key, Kind: field.Type, Title: field.Title, Text: field.Description, Options: field.Options})
+	}
+	if !q.Elsewhere && f.AskDoc != nil && f.AskDoc.Label != "" {
+		q.AskDoc = f.AskDoc
+	}
+	return q
+}
+
+func (q *Question) prefill(request string, saved []cardPrefill) *Question {
+	for i := range q.Fields {
+		f := &q.Fields[i]
+		for _, p := range saved {
+			if p.Elicitation != request || p.Field != f.Key {
+				continue
+			}
+			f.Picked, f.Note = p.Values, p.Note
+			if len(f.Picked) == 0 && p.Value != "" {
+				f.Picked = []string{p.Value}
+			}
+		}
 	}
 	return q
 }
@@ -162,10 +204,22 @@ func (q Question) lead() string {
 	return agentsapi.AskLead(q.Text, !slices.ContainsFunc(q.Fields, func(f QuestionField) bool { return f.Text == "" }))
 }
 
+func (q Question) unanswered() Question {
+	q.Fields = slices.Clone(q.Fields)
+	for i := range q.Fields {
+		q.Fields[i].Picked, q.Fields[i].Note = nil, ""
+	}
+	return q
+}
+
 func (q Question) markdown() string {
 	parts := []string{q.lead()}
 	for i, f := range q.Fields {
+		saved := f.saved()
 		switch {
+		case len(q.Fields) > 1 && saved != "":
+			parts = append(parts, fmt.Sprintf("**%d. %s**\n%s · %s", i+1, cmp.Or(f.Title, f.Text, f.Key), saved, q.words().Yours))
+			continue
 		case len(q.Fields) > 1 && f.Title != "" && f.Text != "":
 			parts = append(parts, fmt.Sprintf("**%d. %s**", i+1, f.Title), f.Text)
 		case len(q.Fields) > 1:
@@ -207,6 +261,23 @@ func (q *Question) words() agentsapi.AskWords {
 	return agentsapi.AskWordsIn(agentsapi.MostlyCyrillic(q.Text))
 }
 
+func (f QuestionField) saved() string {
+	var parts []string
+	for _, o := range f.Options {
+		if slices.Contains(f.Picked, o.Value) {
+			parts = append(parts, o.Label)
+		}
+	}
+	if f.Note != "" {
+		parts = append(parts, f.Note)
+	}
+	return strings.Join(parts, ", ")
+}
+
+func (r Request) asksInDoc() bool {
+	return r.onCard() && r.Form.AskDoc != nil
+}
+
 func (q *Question) onlyChoice() (QuestionField, bool) {
 	if q == nil || q.Elsewhere || len(q.Fields) != 1 || q.Fields[0].Kind != questionChoice {
 		return QuestionField{}, false
@@ -236,13 +307,18 @@ type questionView struct {
 	ask    string
 	form   *Question
 	linked bool
+	doc    bool
 	mac    bool
 	keys   bool
 }
 
 func (v questionView) node() sdui.Node {
 	heading, body := v.words()
-	ask := append([]sdui.Node{sdui.WithLines(sdui.TitleText(heading), headingLines)}, body...)
+	ask := []sdui.Node{sdui.WithLines(sdui.TitleText(heading), headingLines)}
+	if v.doc && !v.mac {
+		ask = append(ask, sdui.HStack(sdui.WithVariant(sdui.WithAction(sdui.Button(v.id+askDocSuffix, v.form.AskDoc.Label, docIcon), actionAskInDoc), sdui.VariantSecondary)))
+	}
+	ask = append(ask, body...)
 	fields, ids := v.fields()
 	if len(fields) > 0 {
 		ask = append(ask, sdui.WithGap(sdui.VStack(fields...), v.fieldGap()))
@@ -260,6 +336,14 @@ func (v questionView) node() sdui.Node {
 	}
 	if v.several() {
 		node = sdui.WithCounter(sdui.WithAccordion(node), sdui.FormCounter{Fields: v.questions(), Send: v.form.words().SendSome})
+	}
+	if v.doc {
+		d := v.form.AskDoc
+		h := sdui.HeaderAction{ID: v.id + askDocSuffix, Label: d.Label, Glyph: cmp.Or(d.Glyph, docIcon), Help: d.Help, HelpAnswered: d.HelpAnswered, HelpMany: d.HelpMany, Action: actionAskInDoc}
+		if v.keys {
+			h.Key = d.Key
+		}
+		node = sdui.WithHeaderAction(node, h)
 	}
 	return sdui.WithPinned(node)
 }
@@ -437,13 +521,13 @@ func (v questionView) fields() ([]sdui.Node, []string) {
 			p.Title, p.Text, p.Note = "", "", ""
 		}
 		for j, o := range f.Options {
-			p.Options = append(p.Options, sdui.ChoiceOption{Value: o.Value, Label: o.Label, Description: o.Description, Shortcut: v.optionKey(j)})
+			p.Options = append(p.Options, sdui.ChoiceOption{Value: o.Value, Label: o.Label, Description: o.Description, Shortcut: v.optionKey(j), On: slices.Contains(f.Picked, o.Value)})
 		}
 		if !v.tapped() {
 			ids = append(ids, node)
 		}
 		if f.Other != "" {
-			p.Other = &sdui.ChoiceOther{ID: otherField(v.id, i), Label: l.Other, Placeholder: l.Answer, Shortcut: v.optionKey(len(f.Options))}
+			p.Other = &sdui.ChoiceOther{ID: otherField(v.id, i), Label: l.Other, Placeholder: l.Answer, Shortcut: v.optionKey(len(f.Options)), On: f.Note != "", Value: f.Note}
 			ids = append(ids, p.Other.ID)
 		}
 		choice := sdui.Choice(node, p)
@@ -466,7 +550,11 @@ func (v questionView) tapRows(l QuestionLabels, text func(node, holder string) s
 	f, _ := v.form.onlyChoice()
 	nodes := make([]sdui.Node, 0, len(f.Options)+1)
 	for i, o := range f.Options {
-		row := []sdui.Node{sdui.WithAction(sdui.List(answerField(v.id, 0)+"/"+strconv.Itoa(i), []sdui.Item{{ID: v.rows + strconv.Itoa(i), Label: o.Label, Icon: "circle"}}, ""), actionAnswerPick)}
+		icon := "circle"
+		if slices.Contains(f.Picked, o.Value) {
+			icon = "largecircle.fill.circle"
+		}
+		row := []sdui.Node{sdui.WithAction(sdui.List(answerField(v.id, 0)+"/"+strconv.Itoa(i), []sdui.Item{{ID: v.rows + strconv.Itoa(i), Label: o.Label, Icon: icon}}, ""), actionAnswerPick)}
 		if o.Description != "" {
 			row = append(row, sdui.MutedText(o.Description))
 		}

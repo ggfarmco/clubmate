@@ -38,7 +38,7 @@ func waitOrder(x, y sessionInfo) int {
 
 func cardRank(info sessionInfo) int {
 	switch {
-	case info.NeedsYou && (info.PendingSummary == nil || info.PendingSummary.Kind != pendingQuestion):
+	case info.NeedsYou && !asksOnCard(info):
 		return 0
 	case info.NeedsYou:
 		return 1
@@ -46,6 +46,11 @@ func cardRank(info sessionInfo) int {
 		return 2
 	}
 	return 3
+}
+
+func asksOnCard(info sessionInfo) bool {
+	p := info.PendingSummary
+	return p != nil && (p.Kind == pendingQuestion || p.Kind == pendingAskDoc && info.Card.Expert)
 }
 
 func setCardShown(infos []sessionInfo) {

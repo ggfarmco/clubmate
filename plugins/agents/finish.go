@@ -348,6 +348,7 @@ func (s *session) autoClose(evenAsking, idleOK bool) bool {
 		return false
 	}
 	s.recordLocked(actorClubmate, kindClose, acp.SessionRequest{SessionID: s.rec.AgentSessionID})
+	s.cancelAskDocsLocked()
 	s.setStatusLocked(statusClosed, "")
 	s.rec.AutoClosed = true
 	return true

@@ -2,9 +2,12 @@ package main
 
 import (
 	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -40,6 +43,7 @@ type lineInput struct {
 	Now    time.Time
 
 	Session *CardSession
+	Doc     *agentsapi.AskWait
 	PR      *stateWords
 	Parts   *stateWords
 	Council *lineWords
@@ -54,6 +58,8 @@ type lineWords struct {
 	Detail  string
 	Button  string
 	Primary bool
+	Until   time.Time
+	Total   time.Duration
 	Stacked bool
 }
 
@@ -68,12 +74,18 @@ func firstLine(in lineInput) lineWords {
 	return w
 }
 
+func (s *CardSession) blocked() bool {
+	return s != nil && s.Needs && slices.Contains([]string{needPermission, needConnect, needLand, needTaskFailed}, s.Kind)
+}
+
 func (in lineInput) words() lineWords {
 	s := in.Session
 	if in.Mac != "" {
 		s = nil
 	}
 	switch {
+	case in.Doc != nil && in.Mac == "" && !s.blocked():
+		return in.doc(*in.Doc)
 	case s != nil && s.Needs:
 		return in.needs(*s)
 	case in.Council != nil:
@@ -166,11 +178,7 @@ func (in lineInput) needs(s CardSession) lineWords {
 	case needPermission:
 		w.Icon, w.Text = "exclamationmark.circle", joinRow(in.Step, "needs permission")
 	case needAskDoc:
-		what := "a document waits for you"
-		if strings.IndexFunc(s.Subject, func(r rune) bool { return r >= '0' && r <= '9' }) == 0 {
-			what = s.Subject + " in a document"
-		}
-		w.Icon, w.Text, w.Button = "doc.text", joinRow(in.Role, what), lineOpen
+		return in.doc(agentsapi.AskWait{State: agentsapi.AskWaitWaits, Since: s.Since})
 	case needConnect:
 		w.Icon, w.Text = "book.closed", joinRow(in.Role, "connect a repository?")
 	case needLand, needTaskFailed:

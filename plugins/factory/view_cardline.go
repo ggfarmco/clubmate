@@ -29,6 +29,9 @@ func lineNode(id string, w lineWords, mac bool, acts ...sdui.Node) sdui.Node {
 		}
 		return sdui.WithAction(row, actionAgents)
 	}
+	if w.Total > 0 && mac {
+		icon = sdui.WithCountdown(sdui.Progress(id+"/ring", 0, int(w.Total.Milliseconds()), w.Tone), w.Until, w.Total)
+	}
 	children := []sdui.Node{icon, sdui.StrongText(w.Text)}
 	if w.Detail != "" {
 		children = append(children, sdui.WithLines(sdui.MutedText(strings.TrimPrefix(keySeparator, " ")+w.Detail), 1))
@@ -100,6 +103,12 @@ func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 			in.Step, in.Role = s.name(), s.name()
 		}
 	}
+	if w, run, ok := a.docOnCard(ws, c); ok {
+		in.Doc = &w
+		if !in.Session.blocked() {
+			in.Role = cmp.Or(c.expertOf(run), in.Role)
+		}
+	}
 	in.Council, in.Vote = a.councilWords(ws, b, c), c.voteReturn()
 	if c.LimitBack != nil {
 		in.Back = *c.LimitBack
@@ -156,9 +165,12 @@ func (a *app) cardLineKeys(ws, page, ref string) string {
 	}
 	b, _ := a.store.board(ws, c.Board)
 	v := a.opinionsOf(ws, page, b, c, true)
+	w, _, asksInDoc := a.docOnCard(ws, c)
 	switch {
 	case len(v.picks) > 0:
 		return v.line()
+	case asksInDoc:
+		return docKeyLine(w.State)
 	case c.State == stateWaitsForApproval:
 		return "↩ open to approve · Esc back"
 	case c.State == stateAsksYou:
@@ -183,6 +195,14 @@ func questionKeyLine(q Request) string {
 }
 
 func questionKeys(q Request) string {
+	keys := answerKeys(q)
+	if q.asksInDoc() {
+		keys = joinRow(keys, "⌥D ask in a doc")
+	}
+	return keys
+}
+
+func answerKeys(q Request) string {
 	v := questionView{form: q.Form, mac: true}
 	switch {
 	case v.typed():

@@ -250,7 +250,7 @@ func (a *app) cardNeedsChanged(ctx context.Context, workspace, home string, prev
 		}
 	}
 	for _, e := range next {
-		if slices.ContainsFunc(prev, func(p needEntry) bool { return p.ID == e.ID }) {
+		if e.Held || slices.ContainsFunc(prev, func(p needEntry) bool { return p.ID == e.ID }) {
 			continue
 		}
 		a.cardPush(workspace, home, e)
@@ -272,8 +272,11 @@ func cardNeedChanges(workspace string, prev, next []needEntry) []agentsapi.Chang
 	for _, e := range next {
 		i := slices.IndexFunc(prev, func(p needEntry) bool { return p.ID == e.ID })
 		switch {
+		case i < 0 && e.Held:
 		case i < 0:
 			out = append(out, agentsapi.Changed{Workspace: workspace, Session: e.ID, Kind: agentsapi.ChangeStatus, Status: statusWaiting, Request: cardRequest + e.ID, RequestKind: agentsapi.RequestGate})
+		case prev[i].Held != e.Held:
+			out = append(out, agentsapi.Changed{Workspace: workspace, Session: e.ID, Kind: agentsapi.ChangeStatus})
 		case asksAnew(prev[i], e):
 			out = append(out, agentsapi.Changed{Workspace: workspace, Session: e.ID, Kind: agentsapi.ChangeNeeds})
 		}
@@ -311,7 +314,9 @@ func (a *app) dropHomeNeeds(ctx context.Context, home string, off bool) {
 func (a *app) cardRows(workspace string) []sessionInfo {
 	var out []sessionInfo
 	for _, h := range a.cardNeeds.list(workspace) {
-		out = append(out, cardInfo(workspace, h))
+		if !h.Entry.Held {
+			out = append(out, cardInfo(workspace, h))
+		}
 	}
 	return out
 }
@@ -464,7 +469,14 @@ func (a *app) factoryCard(cmd pluginsdk.CommandRun, s *session) bool {
 	return cmd.Via == factoryPlugin && !cmd.Agent && s.snapshot().Card != nil
 }
 
-const cardPagePrefix = "page/" + cardRequest
+func (a *app) factoryUser(cmd pluginsdk.CommandRun, s *session) bool {
+	return a.factoryCard(cmd, s) && cmd.Caller == ""
+}
+
+const (
+	pagePrefix     = "page/"
+	cardPagePrefix = pagePrefix + cardRequest
+)
 
 func cardOnScreen(screen contract.UIScreen) string {
 	for _, local := range screen.ViewLocals(factorySection) {
@@ -474,6 +486,49 @@ func cardOnScreen(screen contract.UIScreen) string {
 		}
 	}
 	return ""
+}
+
+func docOnScreen(screen contract.UIScreen) (card, request string) {
+	for _, local := range screen.ViewLocals(factorySection) {
+		if card, _, request, ok := agentsapi.CutAskDocPage(strings.TrimPrefix(local, pagePrefix)); ok {
+			return card, request
+		}
+	}
+	return "", ""
+}
+
+func (a *app) focusCardAside(ctx context.Context, workspace, session string) error {
+	aside := a.besideOf(workspace, session)
+	if aside == "" {
+		return nil
+	}
+	if err := a.render(ctx, workspace); err != nil {
+		return err
+	}
+	return a.host.FocusNode(ctx, workspace, factorySection, factoryChatSlot, aside+"/composer")
+}
+
+func (a *app) asideOfCardDoc(ctx context.Context, workspace pluginsdk.Workspace, f *listFrame, card, request string) (screen, bool) {
+	for _, info := range f.infos {
+		if !ofCard(info, card) {
+			continue
+		}
+		s := a.session(info.ID)
+		if s == nil {
+			continue
+		}
+		if _, err := s.askSnapshot(request); err != nil {
+			continue
+		}
+		aside := a.besideOf(workspace.ID, info.ID)
+		if aside == "" {
+			return screen{}, false
+		}
+		sc, ok := a.asideScreen(ctx, workspace.ID, aside, f.children[aside])
+		sc.Workspace, sc.Folders, sc.BesideDoc = workspace.Name, workspace, true
+		return sc, ok
+	}
+	return screen{}, false
 }
 
 func (n *cardNeeds) asking(workspace, card string) needEntry {
@@ -486,7 +541,13 @@ func (n *cardNeeds) asking(workspace, card string) needEntry {
 }
 
 func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace pluginsdk.Workspace, f *listFrame) (string, error) {
-	card := cardOnScreen(a.shownScreen(workspace.ID))
+	shown := a.shownScreen(workspace.ID)
+	if card, request := docOnScreen(shown); request != "" {
+		if sc, ok := a.asideOfCardDoc(ctx, workspace, f, card, request); ok {
+			return sc.View.Session.ID, a.push(ctx, p, workspace.ID, factoryChatSlot, mainView(sc))
+		}
+	}
+	card := cardOnScreen(shown)
 	if a.cardNeeds.hidesChat(workspace.ID, card) {
 		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(""))
 	}
@@ -502,7 +563,8 @@ func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace p
 	sc := a.screen(ctx, workspace.ID, s, f.children[info.ID])
 	sc.Workspace, sc.Folders = workspace.Name, workspace
 	if entry.Session == info.ID {
-		sc.OnCard = entry.Request
+		sc.OnCard, sc.NoDocOnCard = entry.Request, entry.Doc == agentsapi.AskWaitNone
+		sc.View = sc.View.onCard(entry.Request)
 	}
 	return info.ID, a.push(ctx, p, workspace.ID, factoryChatSlot, codeView(f.all, sc, codePanel{}))
 }

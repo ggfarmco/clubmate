@@ -43,12 +43,16 @@ type liveWaits struct {
 	pending         []string
 	asks            bool
 	summary, askDoc *pendingSummary
+	askWait         *agentsapi.AskWait
 }
 
-func (s *session) liveWaits(askDocs bool) liveWaits {
+func (s *session) liveWaits(rec record) liveWaits {
 	live := liveWaits{pending: s.pending(), asks: s.asks(), summary: s.permissionSummary()}
-	if askDocs && live.summary == nil {
+	if rec.askDocWaits() && live.summary == nil {
 		live.askDoc = askDocSummary(s.askRejected(), s.askWaiting())
+	}
+	if rec.askMayWait() {
+		live.askWait = s.askWait()
 	}
 	return live
 }
@@ -68,6 +72,10 @@ func fillWaiting(info *sessionInfo, live liveWaits) {
 		if info.PendingSummary == nil {
 			info.PendingSummary = live.askDoc
 		}
+	}
+	info.AskWait = live.askWait
+	if w := info.AskWait; w != nil && w.State == agentsapi.AskWaitNone && info.PendingSummary == nil {
+		info.PendingSummary = &pendingSummary{Kind: pendingAskDoc, Text: askNoDocWord, Lead: askSummaryLead, Subject: askNoDocWord, At: w.Since, OnMac: true}
 	}
 	if rec.taskWaits() {
 		info.Pending = append(info.Pending, rec.Task.requests()...)

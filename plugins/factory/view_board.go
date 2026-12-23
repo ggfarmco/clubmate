@@ -135,18 +135,22 @@ func (a *app) needRows(ws string, needs []Need) []sdui.Item {
 }
 
 func (a *app) needAction(ws string, c Card) (word, icon string) {
-	if _, expert := a.expertAsks(ws, c); expert {
-		return labelAnswer, "questionmark.bubble"
-	}
-	switch c.State {
-	case stateAsksYou:
+	q, expert := a.expertAsks(ws, c)
+	switch {
+	case expert, c.State == stateAsksYou:
 		if _, closing := a.closingOf(ws, c.ID); closing {
 			return labelDecide, iconClose
 		}
+		if !expert {
+			q, _ = a.cardQuestion(ws, c.ID)
+		}
+		if q.Doc != nil && q.Doc.State != agentsapi.AskWaitWaits {
+			return labelOpen, "questionmark.bubble"
+		}
 		return labelAnswer, "questionmark.bubble"
-	case stateWaitsForApproval:
+	case c.State == stateWaitsForApproval:
 		return labelApprove, "checkmark.seal"
-	case statePRClosed:
+	case c.State == statePRClosed:
 		return labelOpen, iconPR
 	}
 	return labelOpen, "exclamationmark.circle"
@@ -188,6 +192,9 @@ func (a *app) needsView(ctx context.Context, ws string, mac bool) sdui.Node {
 }
 
 func (a *app) needsAct(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (any, error) {
+	if isDocAction(ev.Action) {
+		return a.docInNeeds(ctx, ev, mac)
+	}
 	switch ev.Action {
 	case actionPickNeed:
 		return nil, a.needsPick(ev.WorkspaceID, ev)
@@ -516,6 +523,13 @@ func (a *app) stateWords(ws string, b Board, c Card) stateWords {
 	}
 	s, _ := stepOf(b, c.Step)
 	role := roleTitle(b, s)
+	if w, run, ok := a.docOnCard(ws, c); ok && (c.State == stateWorking || c.State == stateAsksYou || c.State == stateCouncil) {
+		tone := ""
+		if a.asksNow(ws, c) {
+			tone = toneWarning
+		}
+		return stateWords{Who: cmp.Or(c.expertOf(run), role), Doing: docDoing(w), Tone: tone}
+	}
 	if line := a.councilLine(ws, c); line != "" {
 		if a.asksNow(ws, c) {
 			return expertWords(line+" "+a.whom(), a.alert(toneWarning))
@@ -655,7 +669,7 @@ func (a *app) whoName(ws string, addr Address) string {
 
 func (a *app) waitingRequest(ws string, c Card) (Request, bool) {
 	reqs := a.store.requestsOf(ws, c.ID)
-	if q, ok := seatQuestion(c, reqs); ok {
+	if q, ok := a.expertAsks(ws, c); ok {
 		return q, true
 	}
 	switch c.State {

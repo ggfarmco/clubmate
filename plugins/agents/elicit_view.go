@@ -31,6 +31,7 @@ const (
 	elicitSendKey     = "cmd+return"
 	onCardEnglish     = "%s asks you: answer on the card"
 	onCardRussian     = "%s спрашивает: ответьте на карточке"
+	docOnCard         = "Open the doc on the card"
 )
 
 func elicitationCard(sc screen, en *entry) sdui.Node {
@@ -39,7 +40,7 @@ func elicitationCard(sc screen, en *entry) sdui.Node {
 		return sdui.Node{}
 	}
 	if en.AskedDoc != nil && (en.Response != nil || !sc.Pending[en.ID]) {
-		return askedRecordNode(elicitationNode(sc.View.Session.ID, en.ID), en.AskedDoc)
+		return askedRecordNode(elicitationNode(sc.View.Session.ID, en.ID), en.AskedDoc, sc.NoDocOnCard)
 	}
 	if en.Response != nil || !sc.Pending[en.ID] {
 		return sdui.MutedText(elicitationOutcome(en) + " · " + texts.FirstLine(el.Message))

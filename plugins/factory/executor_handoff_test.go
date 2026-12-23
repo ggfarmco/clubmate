@@ -41,6 +41,10 @@ func (h handoffHost) closed() []string {
 	return out
 }
 
+func (h handoffHost) RunCommandFor(ctx context.Context, _, id, ws string, args any, out any) error {
+	return h.RunCommand(ctx, id, ws, args, out)
+}
+
 func handedOff(t *testing.T, card string) (handoffHost, *localExecutor, string) {
 	t.Helper()
 	h := handoffHost{memKV: newMemKV(), fakeHost: &fakeHost{}}

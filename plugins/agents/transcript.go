@@ -857,6 +857,8 @@ func (s *session) apply(e envelope) {
 		s.applyBoardBounce(e)
 	case kindElicitationReopen:
 		s.applyElicitationReopen(e)
+	case kindClose:
+		s.applyClose()
 	case kindRemovedStep:
 		var p struct {
 			ID string `json:"id"`
@@ -927,6 +929,10 @@ func (s *session) applyPrompt(e envelope) {
 	s.prompted = true
 	if e.Actor == actorUser && !req.Relayed && userWrote(req.From, req.text()) {
 		s.hearOpen()
+		if _, p := s.lastPress(); p != nil && e.Turn > p.last() {
+			p.Over = true
+		}
+		s.rec.awaitDoc(s.waitingPress())
 	}
 	id := promptEntryID(e.Turn)
 	switch {

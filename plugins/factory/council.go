@@ -175,6 +175,15 @@ func (c Card) liveSeat(run string) (*council, *seat) {
 	return nil, nil
 }
 
+func (c Card) expertOf(run string) string {
+	for _, k := range c.councils() {
+		if s := k.seatOf(run); s != nil {
+			return s.name()
+		}
+	}
+	return ""
+}
+
 func (c Card) councilOf(id string) *council {
 	for _, k := range c.councils() {
 		if k.ID == id {

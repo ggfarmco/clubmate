@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -25,6 +26,7 @@ const (
 	execReady       = "ready"
 	execNewsRead    = "newsRead"
 	execDiff        = "diff"
+	execDoc         = "doc"
 	execIdle        = "idle"
 	execSession     = "session"
 	execResult      = "result"
@@ -57,6 +59,11 @@ type Executor interface {
 	Deliver(ctx context.Context, d Delivery) error
 	Reopen(ctx context.Context, run string) error
 	Answer(ctx context.Context, run, request string, reply Reply) error
+	AskDoc(ctx context.Context, card, run, request string) (AskDocPage, error)
+	AskPress(ctx context.Context, ev pluginsdk.UIEvent, card string, press AskPress) error
+	AskEvent(ctx context.Context, ev pluginsdk.UIEvent, card, run, request, event string) (moved string, err error)
+	AskWait(run string) *agentsapi.AskWait
+	Look(run string)
 	TranscriptLink(run string) (Link, bool)
 	OpenSession(ctx context.Context, run string, phone bool) (any, error)
 	OpenTimes(ctx context.Context, ws, session string, phone bool) (any, error)
@@ -166,6 +173,7 @@ type ExecEvent struct {
 	At        time.Time
 	Until     *time.Time
 	Form      *Question
+	Doc       *agentsapi.AskWait
 	Turn      int
 }
 
@@ -245,6 +253,8 @@ type Need struct {
 	Kind    string
 	Waits   string
 	Wait    string
+	Doc     string
+	Held    bool
 
 	Page       string
 	Question   string

@@ -17,6 +17,7 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/internal/askdoc"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
 )
@@ -134,9 +135,8 @@ func (a *app) askDocument(ctx context.Context, workspace, id string, infos []ses
 		return sdui.Node{}, nil, err
 	}
 	state := a.askStateOf(ctx, s, d, infos)
-	if ui := s.askUIView(); ui.Notice != nil && ui.Notice.Request == d.Request && time.Since(ui.At) < askNoticeShown {
-		state.Toast = ui.Notice.Text
-	}
+	ui := s.askUIView()
+	state.Toast, _ = ui.notice(d.Request)
 	raw, err := json.Marshal(state)
 	if err != nil {
 		return sdui.Node{}, nil, err
@@ -311,6 +311,18 @@ func askEntryNode(sid string, e *askDocEntry) (sdui.Node, bool) {
 	return sdui.Node{}, false
 }
 
+func docOnCardNode(sid string, e askDocEntry) (sdui.Node, bool) {
+	if e.Record != nil {
+		r := *e.Record
+		r.Actions = nil
+		return askRecordNode(sid, e.Request, r), true
+	}
+	if e.Card == nil {
+		return sdui.Node{}, false
+	}
+	return sdui.Card(askToneWarning, askAskingIcon, sdui.StrongText(e.Card.Title), sdui.Text(docOnCard)), true
+}
+
 func askBars(id string, bars []string) sdui.Node {
 	done := 0
 	for _, b := range bars {
@@ -417,7 +429,7 @@ func askRecordNode(sid, request string, r askRecordView) sdui.Node {
 func askDockNode(sid string, d askDockView, now time.Time) sdui.Node {
 	title := d.Title
 	if d.Kind == askDockKindHeld {
-		title = fmt.Sprintf(d.Title, askLeftSeconds(d.HoldUntil, now))
+		title = fmt.Sprintf(d.Title, agentsapi.AskHoldLeft(d.HoldUntil, now))
 	}
 	head := []sdui.Node{}
 	tone, icon := askToneSuccess, askAnsweredIcon

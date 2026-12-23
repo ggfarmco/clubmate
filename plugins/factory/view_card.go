@@ -89,6 +89,9 @@ func answerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args a
 	if !ok || !a.asksNow(ws, c) || q.Run == "" {
 		return nil, errNoCardQuestion
 	}
+	if q.Doc != nil {
+		return nil, errAskedInDoc
+	}
 	if args.Asked != "" && args.Asked != q.asked() {
 		return nil, errStaleAnswer
 	}
@@ -126,6 +129,9 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 		base = a.pickedNeedCard(ws)
 	case kindJournal:
 		a.prepareJournal(ctx, ws, base)
+		return
+	case kindDoc:
+		a.prepareDoc(ctx, ws, id)
 		return
 	case kindTeam, kindAgent:
 		a.warmRuntimes(ctx, ws)
@@ -177,6 +183,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	f := a.form(ws, id)
 	closing, suggested := a.closingOf(ws, c.ID)
 	suggested = suggested && c.State == stateAsksYou
+	wait, _, asksInDoc := a.docOnCard(ws, c)
 	op := a.opinionsOf(ws, id, b, c, mac)
 	line := firstLine(a.lineOf(ws, b, c))
 	body := []sdui.Node{withPhrase(lineNode(id, line, mac, op.lineActs(id, c, mac && f.Kind == "")...), a.liveLine(ws, c), mac)}
@@ -200,6 +207,8 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		body = append(body, a.closeNode(id, c, closing, mac && f.Kind == ""))
 	case c.State == stateWontDo && !isPart:
 		body = append(body, a.closedNode(ws, b, c, id+"/bringBack"))
+	case asksInDoc:
+		body = append(body, docBlock(id, wait, mac, mac && f.Kind == ""))
 	case a.asksNow(ws, c):
 		body = append(body, a.questionNode(ws, id, c, mac, f.Kind == ""))
 	case isStuck && !isPart:
@@ -327,7 +336,7 @@ func (a *app) questionNode(ws, id string, c Card, mac, free bool) sdui.Node {
 		return sdui.WithGap(sdui.VStack(sdui.Markdown(cmp.Or(c.Ask, "This step waits for you")), sdui.HStack(move)), answerGap)
 	}
 	_, linked := a.exec.TranscriptLink(q.Run)
-	return questionView{id: answerForm(id, q.asked()), rows: q.rowPrefix(), ask: cmp.Or(q.Ask, c.Ask), form: q.Form, linked: linked, mac: mac, keys: mac && free && (q.ExecRequest == "" || q.onCard())}.node()
+	return questionView{id: answerForm(id, q.asked()), rows: q.rowPrefix(), ask: cmp.Or(q.Ask, c.Ask), form: q.Form, linked: linked, doc: linked && q.asksInDoc(), mac: mac, keys: mac && free && (q.ExecRequest == "" || q.onCard())}.node()
 }
 
 func (a *app) askedNode(c Card, q Request) sdui.Node {
@@ -673,6 +682,9 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	if !ok {
 		return nil, errCardNotFound
 	}
+	if isDocAction(ev.Action) {
+		return a.docCardAct(ctx, ev, id, c, mac)
+	}
 	fields := fieldsValue(ev.Value)
 	switch ev.Action {
 	case sdui.OnSelect:
@@ -730,6 +742,8 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			return nil, err
 		}
 		return nil, a.sendAnswer(ctx, ev, answerArgs{Card: c.ID, Asked: q.asked(), Answers: answers})
+	case actionAskInDoc:
+		return nil, a.askInDoc(ctx, ev, id, c)
 	case actionDecide:
 		q, err := a.askedOn(ws, id, ev.NodeID, c)
 		if err != nil {

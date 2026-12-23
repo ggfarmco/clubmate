@@ -592,17 +592,26 @@ struct FormNodeView: View {
                         .padding(.top, theme.spacing.m)
                         .environment(\.keysRefocus, KeysRefocus { [state] in state.unfolded = false })
                 }
-            } else if node.bool("pinned") == true, node.actionRow != nil {
-                rows(Array(children.dropLast()))
-                rows(Array(children.suffix(1)))
-                    .modifier(PinnedRow())
+            } else if node.bool("pinned") == true, node.actionRow != nil || header != nil {
+                let pinned = node.actionRow == nil ? 0 : 1
+                if let header, let first = children.first, let title = first.node.children.first {
+                    headed(title, first.node, header)
+                    rows(Array(children.dropFirst().dropLast(pinned)))
+                } else {
+                    rows(Array(children.dropLast(pinned)))
+                }
+                if pinned > 0 {
+                    rows(Array(children.suffix(pinned)))
+                        .modifier(PinnedRow())
+                }
             } else {
                 rows(children)
             }
         }
         .environment(\.formKeyWidth, theme.uiSize * (width < 480 ? 7.5 : 10) + theme.gutter * 2)
         .environment(\.formDocked, node.bool("dock") == true)
-        .environment(\.formHeader, FormHeaderAction(form: node).map { FormHeader(action: $0, form: node) })
+        .environment(\.formHeader, header)
+        .environment(\.formHeaderKeyed, node.bool("dock") == true || node.bool("pinned") == true)
         .environment(\.formNarrow, width <= ChoiceNodeView.foldWidth)
         .environment(\.formCompact, width <= Self.compactWidth)
         .environment(\.formAccordion, node.bool("accordion") == true || width <= ChoiceNodeView.foldWidth)
@@ -672,6 +681,21 @@ struct FormNodeView: View {
                 send(.object(state.values.filter { old.contains($0.key) }))
             }
             if !page { state.values = state.values.filter { ids.contains($0.key) } }
+        }
+    }
+
+    private var header: FormHeader? { FormHeaderAction(form: node).map { FormHeader(action: $0, form: node) } }
+
+    private func headed(_ title: SDUINode, _ stack: SDUINode, _ header: FormHeader) -> some View {
+        var rest = stack
+        rest.children = Array(stack.children.dropFirst())
+        return VStack(alignment: .leading, spacing: stack.props["gap"]?.numberValue.map { CGFloat($0) } ?? theme.spacing.l) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.l) {
+                SDUINodeView(node: title)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                FormHeaderActionView(header: header)
+            }
+            if !rest.children.isEmpty { SDUINodeView(node: rest).equatable() }
         }
     }
 
@@ -855,5 +879,6 @@ extension EnvironmentValues {
     @Entry var sduiFoldedContent = false
     @Entry var sduiReading = false
     @Entry var formDocked = false
+    @Entry var formHeaderKeyed = false
     @Entry var formCompact = false
 }

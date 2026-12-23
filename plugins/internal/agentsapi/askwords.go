@@ -19,6 +19,7 @@ type AskWords struct {
 	Picked   string
 	Multi    string
 	Reply    string
+	Yours    string
 
 	russian bool
 }
@@ -26,11 +27,11 @@ type AskWords struct {
 var (
 	askEnglish = AskWords{
 		Other: "Other…", Answer: "Your answer", Send: "Send", Next: "Next", Asks: "A question", Change: "change",
-		SendSome: "Send {n} of {all}", Picked: "{n} picked", Multi: "pick any", Reply: "Answer",
+		SendSome: "Send {n} of {all}", Picked: "{n} picked", Multi: "pick any", Reply: "Answer", Yours: "your answer",
 	}
 	askRussian = AskWords{
 		Other: "Другое…", Answer: "Ваш ответ", Send: "Отправить", Next: "Далее", Asks: "Вопрос", Change: "изменить",
-		SendSome: "Отправить {n} из {all}", Picked: "Выбрано {n}", Multi: "можно несколько", Reply: "Ответить", russian: true,
+		SendSome: "Отправить {n} из {all}", Picked: "Выбрано {n}", Multi: "можно несколько", Reply: "Ответить", Yours: "ваш ответ", russian: true,
 	}
 )
 

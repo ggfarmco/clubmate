@@ -90,7 +90,8 @@ type askEventArgs struct {
 }
 
 type askEventResult struct {
-	State askState `json:"state"`
+	State   askState `json:"state"`
+	Request string   `json:"request,omitempty"`
 }
 
 type askEventText askdoc.Event
@@ -378,10 +379,7 @@ func askExcerptReader(ctx context.Context, worktree string) func(src, ref string
 }
 
 func (a *app) askReadCommand(ctx context.Context, cmd pluginsdk.CommandRun, args askDocArgs) (any, error) {
-	if !a.userWord(cmd) {
-		return nil, errAskUser
-	}
-	s, err := a.lookup(cmd.WorkspaceID, args.Session)
+	s, err := a.askedByUser(cmd, args.Session)
 	if err != nil {
 		return nil, err
 	}
@@ -390,14 +388,33 @@ func (a *app) askReadCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 		return nil, err
 	}
 	st := a.askStateOf(ctx, s, d, nil)
+	if cmd.Via == factoryPlugin {
+		ui := s.askUIView()
+		st.Toast, _ = ui.notice(args.Request)
+	}
 	return askDocRead{Title: d.Title, Path: d.Path, HTML: d.Doc.Body, Rev: st.Rev, State: st}, nil
 }
 
 func (a *app) askEventCommand(ctx context.Context, cmd pluginsdk.CommandRun, args askEventArgs) (any, error) {
-	if !a.userWord(cmd) {
+	if _, err := a.askedByUser(cmd, args.Session); err != nil {
+		return nil, err
+	}
+	res, err := a.askHandle(ctx, cmd.WorkspaceID, args.Session, args.Request, askdoc.Event(args.Event))
+	if err == nil && cmd.Via == factoryPlugin && (args.Event.Op == askdoc.OpAside || args.Event.Op == askdoc.OpAsideOpen) {
+		logError("show the side question of a card's doc", a.focusCardAside(ctx, cmd.WorkspaceID, args.Session))
+	}
+	return res, err
+}
+
+func (a *app) askedByUser(cmd pluginsdk.CommandRun, session string) (*session, error) {
+	s, err := a.lookup(cmd.WorkspaceID, session)
+	switch {
+	case a.userWord(cmd):
+		return s, err
+	case err != nil || !a.factoryUser(cmd, s):
 		return nil, errAskUser
 	}
-	return a.askHandle(ctx, cmd.WorkspaceID, args.Session, args.Request, askdoc.Event(args.Event))
+	return s, nil
 }
 
 func (a *app) askAct(ctx context.Context, ev pluginsdk.UIEvent) error {
@@ -445,14 +462,20 @@ func (a *app) askHandle(ctx context.Context, workspaceID, session, request strin
 	if err != nil {
 		return askEventResult{}, err
 	}
-	if err := a.askDispatch(ctx, s, request, ev); err != nil {
+	moved := ""
+	if ev.Op == askdoc.OpChange {
+		moved, err = a.askChange(s, request)
+	} else {
+		err = a.askDispatch(ctx, s, request, ev)
+	}
+	if err != nil {
 		return askEventResult{}, err
 	}
 	d, err := s.askSnapshot(request)
 	if err != nil {
 		return askEventResult{}, err
 	}
-	return askEventResult{State: a.askStateOf(ctx, s, d, nil)}, nil
+	return askEventResult{State: a.askStateOf(ctx, s, d, nil), Request: moved}, nil
 }
 
 func (a *app) askDispatch(ctx context.Context, s *session, request string, ev askdoc.Event) error {
@@ -505,9 +528,13 @@ func (s *session) askLog(request string, ev askdoc.Event) error {
 		s.mu.Unlock()
 		return err
 	}
+	kind, before := changeUpdate, askDocCount(d)
 	s.recordLocked(actorUser, kindAskPicked, askdoc.Picked{Request: request, Event: ev})
+	if s.rec.Card != nil && askDocCount(d) != before {
+		kind = changeStatus
+	}
 	s.mu.Unlock()
-	s.changed(changeUpdate, false)
+	s.changed(kind, false)
 	return nil
 }
 

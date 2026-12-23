@@ -219,6 +219,22 @@ func (a *app) tellRuns(ws, board string) {
 			}
 		}
 	}
+	a.tell(runs)
+}
+
+func (a *app) tellAsking(ws string) {
+	runs := map[string]bool{}
+	for _, c := range a.store.cardsAll(ws) {
+		for _, r := range a.store.requestsOf(ws, c.ID) {
+			if r.Kind == requestQuestion && r.Verdict == nil && r.Run != "" {
+				runs[r.Run] = true
+			}
+		}
+	}
+	a.tell(runs)
+}
+
+func (a *app) tell(runs map[string]bool) {
 	if len(runs) == 0 || a.pl == nil || a.pl.bg.Err() != nil {
 		return
 	}

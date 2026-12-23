@@ -555,7 +555,7 @@ func deciderPrompt(in deciderInput) string {
 		line("## Question of the agent of step %q", cmp.Or(step.Title, step.ID))
 		question := cmp.Or(in.Request.Ask, c.Ask, "(no text: read the thread)")
 		if in.Request.Form != nil {
-			question = in.Request.Form.markdown()
+			question = in.Request.Form.unanswered().markdown()
 		}
 		line("%s", question)
 		line("")

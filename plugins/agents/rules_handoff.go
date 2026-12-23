@@ -82,7 +82,7 @@ func handoffRefused(rec record) error {
 }
 
 func handoffLoses(rec record, queued, subagents int) bool {
-	return subagents > 0 || rec.Held != nil || len(rec.Calls) > 0 || len(rec.AskDocs) > 0 || rec.LimitWait != nil || rec.Elsewhere || queued > 0 ||
+	return subagents > 0 || rec.Held != nil || len(rec.Calls) > 0 || len(rec.AskDocs) > 0 || rec.askKeepsOpen(false) || rec.LimitWait != nil || rec.Elsewhere || queued > 0 ||
 		rec.Card != nil && rec.Asks || len(rec.LandReviews) > 0 || len(rec.HubAsks) > 0 || rec.OpenCount > 0 || rec.ComposerDraft != nil && strings.TrimSpace(rec.ComposerDraft.Text) != ""
 }
 

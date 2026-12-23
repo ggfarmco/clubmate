@@ -40,7 +40,7 @@ func (a *app) workspaceActivities() map[string]workspaceActivity {
 	}
 	live := func(rec record) liveWaits {
 		if s := a.session(rec.ID); s != nil {
-			return s.liveWaits(rec.askDocWaits())
+			return s.liveWaits(rec)
 		}
 		return liveWaits{}
 	}

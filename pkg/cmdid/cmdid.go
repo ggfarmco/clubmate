@@ -3,6 +3,8 @@ package cmdid
 const (
 	AgentsActivity          = "agents.activity"
 	AgentsAnswer            = "agents.answer"
+	AgentsAskDoc            = "agents.ask-doc"
+	AgentsAskDocEvent       = "agents.ask-doc-event"
 	AgentsAwayOpen          = "agents.away-open"
 	AgentsBlame             = "agents.blame"
 	AgentsBuiltinHooks      = "agents.builtin-hooks"

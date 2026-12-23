@@ -299,6 +299,9 @@ func markIcon(text string) string {
 	case markKept, markBroughtBack:
 		return iconRestart
 	}
+	if isDocMark(text) {
+		return docIcon
+	}
 	return "flag"
 }
 

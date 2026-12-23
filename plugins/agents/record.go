@@ -183,6 +183,7 @@ type askDocsSection struct {
 	HereCards    []string   `json:"hereCards,omitempty"`
 	AskDocLine   string     `json:"askDocLine,omitempty"`
 	AskHoldUntil time.Time  `json:"askHoldUntil,omitzero"`
+	AskPress     *askPress  `json:"askPress,omitempty"`
 	GatedDocs    []gatedDoc `json:"gatedDocs,omitempty"`
 	OpenOnSelect []gatedDoc `json:"openOnSelect,omitempty"`
 	DocsLater    *docsLater `json:"docsLater,omitempty"`
@@ -245,6 +246,7 @@ type sessionInfo struct {
 	Pending         []string              `json:"pending,omitempty"`
 	CardRequests    []string              `json:"cardRequests,omitempty"`
 	PendingSummary  *pendingSummary       `json:"pendingSummary,omitempty"`
+	AskWait         *agentsapi.AskWait    `json:"askWait,omitempty"`
 	TurnStartedAt   *time.Time            `json:"turnStartedAt,omitempty"`
 	NotifyEffective string                `json:"notifyEffective"`
 	NeedsYou        bool                  `json:"needsYou"`

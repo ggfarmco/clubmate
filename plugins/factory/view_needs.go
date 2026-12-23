@@ -77,6 +77,9 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 			return previewNode(n.Title, n.Label+keySeparator+a.waitingText(), a.closeNode(pageNeeds, c, r, false), target)
 		}
 		state, _ := a.stateLine(ws, b, c)
+		if w, _, ok := a.docOnCard(ws, c); ok {
+			return previewNode(n.Title, n.Label+keySeparator+state, docBlock(pageNeeds+"/"+c.ID, w, true, true), target)
+		}
 		body := []sdui.Node{sdui.StrongText(n.Title), sdui.MutedText(state + keySeparator + n.Label)}
 		if words, ok := a.cardWords(ws, c); ok {
 			body = append(body, sdui.Text(words.Line))

@@ -12,6 +12,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -278,6 +279,10 @@ func (a *app) pageBoard(ws, id string) string {
 		return base
 	case kindCard:
 		board, _ := a.boardOf(ws, base)
+		return board
+	case kindDoc:
+		card, _, _, _ := agentsapi.CutAskDocPage(id)
+		board, _ := a.boardOf(ws, card)
 		return board
 	}
 	return viewBoard(id)

@@ -823,7 +823,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		info.NotifyEffective, info.ChildStatus = a.effectiveNotify(rec), children[rec.ID]
 		var live liveWaits
 		if s := a.session(rec.ID); s != nil {
-			live = s.liveWaits(rec.askDocWaits())
+			live = s.liveWaits(rec)
 			if started := s.turnStart().UTC(); rec.Status == statusRunning && !started.IsZero() {
 				info.TurnStartedAt = &started
 			}

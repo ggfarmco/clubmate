@@ -21,7 +21,7 @@ const (
 )
 
 func (a *app) sendNeeds(ctx context.Context, ws string) {
-	needs, noChat := a.needList(ws), a.cardsInParts(ws)
+	needs, noChat := a.allNeeds(ws), a.cardsInParts(ws)
 	raw, err := json.Marshal([]any{needs, noChat})
 	if err != nil {
 		return
@@ -43,17 +43,18 @@ func (a *app) sendNeeds(ctx context.Context, ws string) {
 			pl.mu.Unlock()
 		}
 	}
-	if dotOK && dot == len(needs) {
+	shown := len(shownNeeds(needs))
+	if dotOK && dot == shown {
 		return
 	}
 	dotCtx, cancel := context.WithTimeout(ctx, needsTimeout)
 	defer cancel()
-	if err := a.host.SetNeedsYou(dotCtx, ws, factorySection, len(needs)); err != nil {
+	if err := a.host.SetNeedsYou(dotCtx, ws, factorySection, shown); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: set the dock dot of %s: %v\n", ws, err)
 		return
 	}
 	pl.mu.Lock()
-	pl.dots[ws] = len(needs)
+	pl.dots[ws] = shown
 	pl.mu.Unlock()
 }
 
@@ -64,6 +65,14 @@ func (a *app) forgetNeeds() {
 }
 
 func (a *app) needList(ws string) []Need {
+	return shownNeeds(a.allNeeds(ws))
+}
+
+func shownNeeds(needs []Need) []Need {
+	return slices.DeleteFunc(slices.Clone(needs), func(n Need) bool { return n.Held })
+}
+
+func (a *app) allNeeds(ws string) []Need {
 	needs := []Need{}
 	for _, b := range a.store.boards(ws) {
 		if a.stoppedHere(ws, b.ID) {
@@ -111,27 +120,25 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	reqs := a.store.requestsOf(ws, c.ID)
 	since := c.Updated
 	var what, run, request, waits, wait string
+	var doc *AskedDoc
 	kind := agentsapi.DecideYours
-	seated, expert := seatQuestion(c, reqs)
+	seated, expert := a.expertAsks(ws, c)
+	if !expert {
+		seated, expert = seatQuestion(c, reqs)
+	}
 	closing, suggested := openClose(reqs)
 	switch {
 	case expert:
 		_, s := c.liveSeat(seated.Run)
 		what, run, since = s.name()+" asks: "+cmp.Or(seated.Ask, "a question"), seated.Run, seated.Created
-		kind, waits = agentsapi.DecideQuestion, seated.ID
-		if seated.onCard() {
-			request = seated.ExecRequest
-		}
+		kind, waits, doc, request = agentsapi.DecideQuestion, seated.ID, seated.Doc, seated.toOpen()
 	case suggested && c.State == stateAsksYou:
 		what, since = closing.Ask, closing.Created
 	case c.State == stateAsksYou:
 		what = cmp.Or(c.Ask, "the "+stepTitle+" step asks you")
 		if q, ok := a.cardQuestion(ws, c.ID); ok {
 			what = cmp.Or(q.Ask, what)
-			run, since, kind, waits = q.Run, q.Created, agentsapi.DecideQuestion, q.ID
-			if q.onCard() {
-				request = q.ExecRequest
-			}
+			run, since, kind, waits, doc, request = q.Run, q.Created, agentsapi.DecideQuestion, q.ID, q.Doc, q.toOpen()
 		}
 	case c.State == stateWaitsForApproval:
 		what = "the " + stepTitle + " gate waits for your verdict"
@@ -157,7 +164,10 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 			return Need{}, false
 		}
 		what, since, run = cmp.Or(q.Ask, "a session of this card asks you"), q.Created, q.Run
-		kind, waits = agentsapi.DecideQuestion, q.ID
+		kind, waits, doc = agentsapi.DecideQuestion, q.ID, q.Doc
+		if q.docOpen() {
+			request = q.ExecRequest
+		}
 	}
 	if _, local := a.exec.TranscriptLink(run); !suggested && (run == "" || !local) {
 		what = onTheMac + what
@@ -178,6 +188,9 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 
 		Page:     a.cardTarget(ws, c.ID),
 		Question: a.needQuestion(ws, b, c, reqs, kind, what),
+	}
+	if doc != nil {
+		n.Doc, n.Held = doc.State, doc.held()
 	}
 	if r, ok := a.store.request(ws, waits); ok && a.timed(ws, b, c, r) {
 		n.Deadline, n.DeadlineBy = r.Deadline, a.shortName(ws, r.Fallback.To)

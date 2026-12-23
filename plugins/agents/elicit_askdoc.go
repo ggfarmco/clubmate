@@ -16,6 +16,7 @@ import (
 	"clubmate/pkg/texts"
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/internal/askdoc"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -83,10 +84,12 @@ type elicitationPress struct {
 	Described int        `json:"described"`
 	Evidence  bool       `json:"evidence"`
 	Again     bool       `json:"again,omitempty"`
+	Began     bool       `json:"began,omitempty"`
 	Rule      int        `json:"rule"`
 	At        time.Time  `json:"-"`
 	Turn      int        `json:"-"`
 	Bounced   bool       `json:"-"`
+	Over      bool       `json:"-"`
 }
 
 type cardAsk struct {
@@ -241,16 +244,16 @@ func (a *app) askInDoc(s *session, id string, content map[string]any) error {
 		s.mu.Unlock()
 		return err
 	}
-	p := s.newPressLocked(id, *el, cardPicks(*el, content))
+	p := s.newPress(id, *el, cardPicks(*el, content))
 	s.recordLocked(actorUser, kindElicitationPress, p)
 	s.mu.Unlock()
-	s.changed(changeUpdate, false)
+	s.changed(changeUpdate, true)
 	a.steerText(s, askDocSteer(p.Picks))
 	return nil
 }
 
-func (s *session) newPressLocked(id string, el elicitation, picks []cardPick) elicitationPress {
-	p := elicitationPress{Request: id, Picks: picks, Rule: askRuleVersion, Evidence: s.evidenceLocked(s.turn)}
+func (t *transcriptState) newPress(id string, el elicitation, picks []cardPick) elicitationPress {
+	p := elicitationPress{Request: id, Picks: picks, Rule: askRuleVersion, Evidence: t.evidence()}
 	texts := []string{el.Message}
 	for _, f := range el.Fields {
 		if !isChoice(f) {
@@ -265,15 +268,15 @@ func (s *session) newPressLocked(id string, el elicitation, picks []cardPick) el
 			}
 		}
 	}
-	for _, t := range texts {
-		p.TextRunes += utf8.RuneCountInString(t)
+	for _, text := range texts {
+		p.TextRunes += utf8.RuneCountInString(text)
 	}
 	return p
 }
 
-func (s *session) evidenceLocked(turn int) bool {
-	return slices.ContainsFunc(s.entries, func(en *entry) bool {
-		if en.Turn != turn {
+func (t *transcriptState) evidence() bool {
+	return slices.ContainsFunc(t.entries, func(en *entry) bool {
+		if en.Turn != t.turn {
 			return false
 		}
 		return en.Kind == entryAgent && strings.Contains(en.Text, "```") || en.Kind == entryTool && toolField(*en, "kind") == "edit"
@@ -291,6 +294,7 @@ func (a *app) askAgain(s *session, id string) error {
 	presses := en.pressed().presses
 	p := presses[len(presses)-1]
 	p.Again = true
+	before := s.turn
 	en.alterPressed(func(c *cardAsk) { c.sending = true })
 	s.mu.Unlock()
 	err := a.submit(s, &promptArgs{Text: askDocSteer(p.Picks), Queued: true, User: true})
@@ -299,13 +303,14 @@ func (a *app) askAgain(s *session, id string) error {
 		sent.alterPressed(func(c *cardAsk) { c.sending = false })
 	}
 	if err == nil {
+		p.Began = s.turn > before
 		s.recordLocked(actorUser, kindElicitationPress, p)
 	}
 	s.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	s.changed(changeUpdate, false)
+	s.changed(changeStatus, true)
 	return nil
 }
 
@@ -418,10 +423,10 @@ func (s *session) pressEntryLocked(id string) (*entry, *askedDocMark) {
 	return s.entries[i], s.askedMarkLocked(s.entries[i])
 }
 
-func (s *session) lastPressLocked() (*entry, *elicitationPress) {
+func (t *transcriptState) lastPress() (*entry, *elicitationPress) {
 	var found *entry
 	var last *elicitationPress
-	for _, en := range s.entries {
+	for _, en := range t.entries {
 		presses := en.pressed().presses
 		if len(presses) > 0 && (last == nil || presses[len(presses)-1].At.After(last.At)) {
 			found, last = en, &presses[len(presses)-1]
@@ -430,9 +435,9 @@ func (s *session) lastPressLocked() (*entry, *elicitationPress) {
 	return found, last
 }
 
-func (s *session) docAfterLocked(p elicitationPress) *askDocState {
-	for _, d := range s.askDocs {
-		if d.At.After(p.At) && p.inWindow(d.Turn) {
+func (t *transcriptState) docAfter(p elicitationPress) *askDocState {
+	for _, d := range t.askDocs {
+		if d.ChangeOf == "" && d.At.After(p.At) && p.inWindow(d.Turn) {
 			return d
 		}
 	}
@@ -446,31 +451,55 @@ func (s *session) askedMarkLocked(en *entry) *askedDocMark {
 	}
 	p := asked.presses[len(asked.presses)-1]
 	l := en.Elicitation.labels()
-	m := &askedDocMark{Answered: len(p.Picks), Line: askedLine(*en.Elicitation, l, len(p.Picks))}
-	last, _ := s.lastPressLocked()
-	switch d := s.docAfterLocked(p); {
-	case d != nil:
-		m.State, m.Doc = askedLanded, d.Request
-	case asked.reopened != "":
-		m.State = askedClosed
-		if s.perms[asked.reopened] != nil {
-			m.State, m.Waiting = askedHere, cmp.Or(l.AnsweringHere, labelsEnglish.AnsweringHere)
-		}
-	case s.workingLocked() && last == en && p.inWindow(s.turn):
-		m.State, m.Waiting, m.Since = askedWriting, cmp.Or(l.Writing, labelsEnglish.Writing), p.At.UnixMilli()
-	case last == en:
-		m.State = askedNone
+	m := &askedDocMark{Answered: len(p.Picks), Line: askedLine(texts.FirstLine(en.Elicitation.Message), l, len(p.Picks))}
+	facts := s.askedFacts(en, p)
+	facts.Here = asked.reopened != "" && s.perms[asked.reopened] != nil
+	facts.Working = s.workingLocked()
+	m.State, _ = askedOf(facts)
+	switch m.State {
+	case askedLanded:
+		m.Doc = s.docAfter(p).Request
+	case askedHere:
+		m.Waiting = cmp.Or(l.AnsweringHere, labelsEnglish.AnsweringHere)
+	case askedWriting:
+		m.Waiting, m.Since = cmp.Or(l.Writing, labelsEnglish.Writing), p.At.UnixMilli()
+	case askedNone:
 		m.Missing = cmp.Or(l.NoDoc, labelsEnglish.NoDoc)
 		m.AskAgain = cmp.Or(l.AskAgain, labelsEnglish.AskAgain)
 		m.AnswerHere = cmp.Or(l.AnswerHere, labelsEnglish.AnswerHere)
-	default:
-		m.State = askedClosed
 	}
 	return m
 }
 
-func askedLine(el elicitation, l elicitLabels, answers int) string {
-	line := cmp.Or(l.Asked, labelsEnglish.Asked) + " · " + texts.FirstLine(el.Message)
+func (t *transcriptState) askedFacts(en *entry, p elicitationPress) askedFacts {
+	last, _ := t.lastPress()
+	return askedFacts{
+		Press:    p,
+		Turn:     t.turn,
+		Doc:      t.docAfter(p) != nil,
+		AnyDoc:   slices.ContainsFunc(t.askDocs, func(d *askDocState) bool { return d.ChangeOf == "" && d.At.After(p.At) }),
+		Reopened: en.pressed().reopened != "",
+		Latest:   last == en,
+	}
+}
+
+func askWaitWords(el elicitation, p elicitationPress) agentsapi.AskWaitWords {
+	l := el.labels()
+	w := agentsapi.AskWaitWords{
+		Open:       askCardOpen,
+		Missing:    cmp.Or(l.NoDoc, labelsEnglish.NoDoc),
+		AskAgain:   cmp.Or(l.AskAgain, labelsEnglish.AskAgain),
+		AnswerHere: cmp.Or(l.AnswerHere, labelsEnglish.AnswerHere),
+		Line:       askedLine(agentsapi.AskWordsOf(l.Send).Questions(p.Questions), l, len(p.Picks)),
+	}
+	if len(p.Picks) > 0 {
+		w.Saved = cmp.Or(l.Saved, labelsEnglish.Saved)
+	}
+	return w
+}
+
+func askedLine(what string, l elicitLabels, answers int) string {
+	line := cmp.Or(l.Asked, labelsEnglish.Asked) + " · " + what
 	if answers == 0 {
 		return line
 	}
@@ -499,7 +528,7 @@ func (s *session) bounceCard() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	en, p := s.activePressLocked()
+	en, p := s.activePress()
 	if p == nil || p.Bounced {
 		return false
 	}
@@ -517,6 +546,7 @@ func (s *session) applyElicitationPress(e envelope) {
 		s.entries[i].alterPressed(func(c *cardAsk) { c.presses = append(c.presses, p) })
 		s.touch(s.entries[i])
 	}
+	s.rec.awaitDoc(s.waitingPress())
 }
 
 func (s *session) applyElicitationBounce(e envelope) {
@@ -542,27 +572,38 @@ func (s *session) applyElicitationReopen(e envelope) {
 		s.entries[i].alterPressed(func(c *cardAsk) { c.reopened = p.ID })
 		s.touch(s.entries[i])
 	}
+	s.rec.awaitDoc(s.waitingPress())
+}
+
+func (s *session) applyClose() {
+	if _, p := s.lastPress(); p != nil {
+		p.Over = true
+	}
+	s.rec.awaitDoc(nil)
 }
 
 func (s *session) pendingPressLocked() *elicitationPress {
-	_, p := s.activePressLocked()
+	_, p := s.activePress()
 	return p
 }
 
-func (s *session) activePressLocked() (*entry, *elicitationPress) {
-	en, p := s.lastPressLocked()
-	if p == nil || en.pressed().reopened != "" || !p.inWindow(s.turn) || s.docAfterLocked(*p) != nil {
+func (t *transcriptState) activePress() (*entry, *elicitationPress) {
+	en, p := t.lastPress()
+	if p == nil || en.pressed().reopened != "" || !p.inWindow(t.turn) || t.docAfter(*p) != nil {
 		return nil, nil
 	}
 	return en, p
 }
 
 func (p elicitationPress) inWindow(turn int) bool {
-	last := p.Turn
-	if p.Again {
-		last++
+	return turn >= p.Turn && turn <= p.last()
+}
+
+func (p elicitationPress) last() int {
+	if p.Again && !p.Began {
+		return p.Turn + 1
 	}
-	return turn >= p.Turn && turn <= last
+	return p.Turn
 }
 
 func (s *session) prefillAskDocLocked(request string, picks []cardPick) {
@@ -634,7 +675,7 @@ func askPickEvents(q docrender.AskQuestion, p cardPick) []askdoc.Event {
 	return out
 }
 
-func askedRecordNode(id string, m *askedDocMark) sdui.Node {
+func askedRecordNode(id string, m *askedDocMark, onCard bool) sdui.Node {
 	nodes := []sdui.Node{sdui.MutedText(m.Line)}
 	switch m.State {
 	case askedWriting:
@@ -642,9 +683,13 @@ func askedRecordNode(id string, m *askedDocMark) sdui.Node {
 	case askedHere:
 		nodes = append(nodes, sdui.MutedText(m.Waiting))
 	case askedNone:
+		nodes = append(nodes, sdui.MutedText(m.Missing))
+		if onCard {
+			break
+		}
 		again := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/"+askAgainNode, m.AskAgain, ""), actElicitAskAgain), "secondary")
 		here := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/"+answerHereNode, m.AnswerHere, ""), actElicitAnswerHere), "ghost")
-		nodes = append(nodes, sdui.MutedText(m.Missing), sdui.HStack(again, here))
+		nodes = append(nodes, sdui.HStack(again, here))
 	}
 	return sdui.VStack(nodes...)
 }

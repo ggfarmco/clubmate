@@ -78,6 +78,8 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 		return a.only(a.lineOnly()+past+" could not decide; the thread says why.", past+" failed")
 	case h.Kind == holdUnread:
 		return a.only(a.lineOnly()+"Clubmate can't read which files the card changes: "+unreadWhy(h.Err)+".", "files not read")
+	case r.Doc != nil:
+		return waitWords{Badge: joinRow(c.expertOf(r.Run), r.Doc.badge()), Line: a.lineNobody()}
 	case r.Fallback == nil && r.Kind == requestQuestion:
 		return waitWords{Badge: a.asksOwner(b, c, r), Line: a.lineNobody()}
 	case r.Fallback == nil:
@@ -124,10 +126,7 @@ func (a *app) cardWords(ws string, c Card) (waitWords, bool) {
 }
 
 func (a *app) asksOwner(b Board, c Card, r Request) string {
-	if _, s := c.liveSeat(r.Run); s != nil {
-		return s.name() + " asks " + a.whom()
-	}
-	return stepName(b, r.Step) + " asks " + a.whom()
+	return cmp.Or(c.expertOf(r.Run), stepName(b, r.Step)) + " asks " + a.whom()
 }
 
 func (a *app) only(line string, why ...string) waitWords {

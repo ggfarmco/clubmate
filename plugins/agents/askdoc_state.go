@@ -3,8 +3,11 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"slices"
+	"time"
 
 	"clubmate/plugins/agents/internal/askdoc"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -29,6 +32,37 @@ var (
 
 type askDocState = askdoc.State
 
+type askPress struct {
+	Request string `json:"request"`
+	Last    int    `json:"last"`
+}
+
+type askedFacts struct {
+	Press    elicitationPress
+	Turn     int
+	Doc      bool
+	AnyDoc   bool
+	Reopened bool
+	Here     bool
+	Working  bool
+	Latest   bool
+}
+
+func askedOf(f askedFacts) (state string, waits bool) {
+	waits = f.Latest && !f.AnyDoc && !f.Reopened && !f.Press.Over
+	switch {
+	case f.Doc:
+		return askedLanded, waits
+	case f.Here:
+		return askedHere, waits
+	case f.Reopened, !f.Latest:
+		return askedClosed, waits
+	case f.Working && f.Press.inWindow(f.Turn):
+		return askedWriting, waits
+	}
+	return askedNone, waits
+}
+
 func (s *session) applyAskDoc(e envelope) {
 	var p askdoc.Payload
 	if json.Unmarshal(e.Payload, &p) != nil || p.Request == "" {
@@ -39,6 +73,7 @@ func (s *session) applyAskDoc(e envelope) {
 	}
 	s.upsert(entryAskDoc, p.Request, e.Turn).AskDoc = &askDocEntry{Request: p.Request}
 	s.syncAskDocs()
+	s.rec.awaitDoc(s.waitingPress())
 }
 
 func (s *session) applyAskPicked(e envelope) {
@@ -84,6 +119,100 @@ func (s *session) syncAskDocs() {
 	}
 }
 
+func (t *transcriptState) waitingPress() *askPress {
+	en, p := t.lastPress()
+	if en == nil {
+		return nil
+	}
+	if _, waits := askedOf(t.askedFacts(en, *p)); !waits {
+		return nil
+	}
+	return &askPress{Request: en.ID, Last: p.last()}
+}
+
+func (r *record) awaitDoc(p *askPress) { r.AskPress = p }
+
 func (r record) askDocWaits() bool {
 	return r.turnEnded() && len(r.AskDocs) > 0
+}
+
+func (r record) askNoDoc() bool {
+	return r.Card != nil && r.AskPress != nil && !r.askDocWaits() && r.AskHoldUntil.IsZero() && (r.Status == statusDone || r.Status == statusIdle)
+}
+
+func (r record) askKeepsOpen(stepOver bool) bool {
+	return !r.AskHoldUntil.IsZero() || (r.askDocWaits() || r.askNoDoc()) && !(stepOver && r.Card != nil)
+}
+
+func (r record) askMayWait() bool {
+	return r.Card != nil && !r.closed() && (r.AskPress != nil || len(r.AskDocs) > 0 || !r.AskHoldUntil.IsZero())
+}
+
+func (s *session) askWait() *agentsapi.AskWait {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	if !s.rec.askMayWait() {
+		return nil
+	}
+	for _, d := range slices.Backward(s.askDocs) {
+		if w := askDocWait(d, s.rec.turnEnded() || s.turn > d.Turn); w != nil {
+			w.Notice, w.NoticeUntil = s.askUI.notice(d.Request)
+			return w
+		}
+	}
+	en, p := s.lastPress()
+	if en == nil || s.rec.AskPress == nil {
+		return nil
+	}
+	w := &agentsapi.AskWait{Request: en.ID, Questions: p.Questions, Answered: len(p.Picks), Since: p.At, Words: askWaitWords(*en.Elicitation, *p)}
+	switch {
+	case s.rec.askNoDoc():
+		w.State = agentsapi.AskWaitNone
+		if s.rec.Asks {
+			w.Title = s.rec.Question
+		}
+		if s.lastEnd.After(w.Since) {
+			w.Since = s.lastEnd
+		}
+	case !s.rec.turnEnded() && p.inWindow(s.turn):
+		w.State = agentsapi.AskWaitWriting
+	default:
+		return nil
+	}
+	return w
+}
+
+func askDocCount(d *askDocState) [2]int {
+	answered, _ := d.Counts()
+	return [2]int{answered, len(d.LiveComments())}
+}
+
+func askDocWait(d *askDocState, sent bool) *agentsapi.AskWait {
+	answered, _ := d.Counts()
+	w := &agentsapi.AskWait{Request: d.Request, Title: d.Title, Questions: len(d.Doc.Questions), Answered: answered, Carried: d.FromCard(), Comments: len(d.LiveComments()), Since: d.At, Words: agentsapi.AskWaitWords{Open: askCardOpen}}
+	switch {
+	case d.Held():
+		w.State, w.HoldUntil, w.HoldMs = agentsapi.AskWaitHeld, d.HoldUntil, askHold.Milliseconds()
+	case !sent:
+		return nil
+	case d.State == askdoc.Rejected:
+		w.State, w.Since = agentsapi.AskWaitWhy, d.ClosedAt
+	case d.Waits() && d.ChangeOf == "":
+		w.State = agentsapi.AskWaitWaits
+	default:
+		return nil
+	}
+	return w
+}
+
+func (ui *askSessionUI) notice(request string) (string, time.Time) {
+	if ui == nil || ui.Notice == nil || ui.Notice.Request != request {
+		return "", time.Time{}
+	}
+	until := ui.At.Add(askNoticeShown)
+	if !time.Now().Before(until) {
+		return "", time.Time{}
+	}
+	return ui.Notice.Text, until
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -151,6 +152,10 @@ func (a *app) pageExists(ws, id string) bool {
 	case kindAgent:
 		_, ok := a.store.agent(ws, base)
 		return ok
+	case kindDoc:
+		card, _, _, _ := agentsapi.CutAskDocPage(id)
+		_, ok := a.store.card(ws, card)
+		return ok
 	case kindGate:
 		b, ok := a.store.board(ws, strings.SplitN(base, ":", 2)[0])
 		if !ok {
@@ -190,6 +195,9 @@ func (a *app) defaultBack(ws, id string) string {
 		return pageNeeds
 	case kindGate:
 		return pageNeeds
+	case kindDoc:
+		card, _, _, _ := agentsapi.CutAskDocPage(id)
+		return cardPage(card)
 	case kindAgent:
 		if _, ok := a.store.board(ws, q.Get("board")); ok {
 			return kindTeam + ":" + q.Get("board")
@@ -349,6 +357,8 @@ func (a *app) pageName(ws, id string) string {
 		if c, ok := a.store.card(ws, base); ok {
 			return shortTitle(cardTitle(c))
 		}
+	case kindDoc:
+		return docCrumb
 	case kindGate:
 		boardID, step, _ := strings.Cut(base, ":")
 		if b, ok := a.store.board(ws, boardID); ok {

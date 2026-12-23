@@ -5,7 +5,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -57,6 +59,13 @@ type fakeExecutor struct {
 	Undone    Undo
 	Dropped   []string
 
+	Waits     map[string]*agentsapi.AskWait
+	Closes    []string
+	AskPages  map[string]AskDocPage
+	AskEvents []string
+	AskMoved  string
+	Presses   []AskPress
+
 	events chan ExecEvent
 }
 
@@ -89,7 +98,27 @@ func (f *fakeExecutor) Tell(_ context.Context, run string) {
 	f.Tells = append(f.Tells, run)
 }
 
-func (f *fakeExecutor) CloseDone(context.Context, string) (bool, error) { return true, nil }
+func (f *fakeExecutor) CloseDone(_ context.Context, run string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Closes = append(f.Closes, run)
+	return true, nil
+}
+
+func (f *fakeExecutor) Closed() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.Closes)
+}
+
+func (f *fakeExecutor) SetWait(run, state string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Waits = map[string]*agentsapi.AskWait{}
+	if state != "" {
+		f.Waits[run] = &agentsapi.AskWait{State: state, Request: "ask-1", Title: "Shop", Questions: 3, HoldUntil: time.Now().Add(4 * time.Second), HoldMs: 5000, Words: agentsapi.AskWaitWords{Line: "Asked for a doc"}}
+	}
+}
 
 func (f *fakeExecutor) CardSession(string) (CardSession, bool) { return CardSession{}, false }
 
@@ -407,3 +436,35 @@ func (f *fakeExecutor) OpenAway(context.Context, string) error { return nil }
 func (f *fakeExecutor) SetNews(context.Context, string, News) ([]agentsapi.NewsRead, error) {
 	return nil, nil
 }
+
+func (f *fakeExecutor) AskDoc(_ context.Context, _, _, request string) (AskDocPage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	page, ok := f.AskPages[request]
+	if !ok {
+		return AskDocPage{}, errUnknownRun
+	}
+	return page, nil
+}
+
+func (f *fakeExecutor) AskPress(_ context.Context, _ pluginsdk.UIEvent, _ string, press AskPress) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Presses = append(f.Presses, press)
+	return nil
+}
+
+func (f *fakeExecutor) AskEvent(_ context.Context, _ pluginsdk.UIEvent, _, _, request, event string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.AskEvents = append(f.AskEvents, request+" "+event)
+	return f.AskMoved, nil
+}
+
+func (f *fakeExecutor) AskWait(run string) *agentsapi.AskWait {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Waits[run]
+}
+
+func (f *fakeExecutor) Look(string) {}

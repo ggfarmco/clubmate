@@ -2,6 +2,8 @@ import ClubmateProtocol
 
 public enum SlotOpen: Equatable, Sendable {
     case session(String, entry: String?)
+    case askDoc(session: String, request: String)
+    case compose(session: String)
     case run(String)
     case inbox
     case section(String, page: String?)
@@ -11,7 +13,13 @@ public enum SlotOpen: Equatable, Sendable {
         guard let open = reply["open"] else { return nil }
         func text(_ key: String) -> String? { open[key]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
         if let session = text("session") {
-            self = .session(session, entry: text("entry"))
+            if let request = open["askDoc"]?["request"]?.stringValue, !request.isEmpty {
+                self = .askDoc(session: session, request: request)
+            } else if open["compose"]?.boolValue == true {
+                self = .compose(session: session)
+            } else {
+                self = .session(session, entry: text("entry"))
+            }
         } else if let run = text("run") {
             self = .run(run)
         } else if open["inbox"]?.boolValue == true {
@@ -27,7 +35,8 @@ public enum SlotOpen: Equatable, Sendable {
 
     public var destination: Destination? {
         switch self {
-        case .session(let id, _): .session(id)
+        case .session(let id, _), .compose(let id): .session(id)
+        case .askDoc(let session, let request): .askDoc(session: session, request: request)
         case .run(let id): .run(id)
         case .inbox: .inbox
         case .section(let id, let page): .section(id: id, item: page)

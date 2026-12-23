@@ -1114,7 +1114,7 @@ func tickingRowWords(row sessionRow, now time.Time) rowWords {
 	if !askHolding(rec) || rec.Status == statusError {
 		return rowWordsOf(row)
 	}
-	word := fmt.Sprintf(askHoldWord, askLeftSeconds(rec.AskHoldUntil, now))
+	word := fmt.Sprintf(askHoldWord, agentsapi.AskHoldLeft(rec.AskHoldUntil, now))
 	return rowWords{Word: word, Line: word, Glyph: statusIcons[statusRunning], GlyphTone: statusTones[statusRunning]}
 }
 
@@ -1224,7 +1224,7 @@ func needsYou(rec record) bool {
 	if rec.isAside() {
 		return asideState(rec) == asideAsks
 	}
-	return rec.Status == statusWaiting && !rec.AsksParent || rec.Status == statusDone && rec.Asks && rec.ParentSession == "" && rec.Night == "" || rec.connectWaits() || rec.askWaits() || rec.askDocWaits() || rec.taskWaits() || rec.gateWaits() || rec.browserWaits()
+	return rec.Status == statusWaiting && !rec.AsksParent || rec.Status == statusDone && rec.Asks && rec.ParentSession == "" && rec.Night == "" || rec.connectWaits() || rec.askWaits() || rec.askDocWaits() || rec.askNoDoc() || rec.taskWaits() || rec.gateWaits() || rec.browserWaits()
 }
 
 func activity(row sessionRow, now time.Time) string {
@@ -1232,7 +1232,7 @@ func activity(row sessionRow, now time.Time) string {
 	display := displayStatus(rec, row.Children)
 	label := cmp.Or(statusLabels[display], rec.Status)
 	if !rec.AskHoldUntil.IsZero() && !rec.closed() {
-		return fmt.Sprintf(askHoldWord, askLeftSeconds(rec.AskHoldUntil, now))
+		return fmt.Sprintf(askHoldWord, agentsapi.AskHoldLeft(rec.AskHoldUntil, now))
 	}
 	if display == statusAsks && rec.askDocWaits() && rec.AskDocLine != "" {
 		return rec.AskDocLine

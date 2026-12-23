@@ -88,6 +88,7 @@ func (s *session) applyRewound(payload json.RawMessage) {
 	s.turns = slices.DeleteFunc(s.turns, func(t turnInfo) bool { return t.Turn >= from })
 	s.work.Rewind(from)
 	s.rewoundAt = s.stampLocked()
+	s.rec.awaitDoc(s.waitingPress())
 }
 
 func (a *app) rewindCommand(ctx context.Context, cmd pluginsdk.CommandRun, args rewindArgs) (any, error) {

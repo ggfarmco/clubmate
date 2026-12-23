@@ -176,7 +176,8 @@ func (a *app) backlogCard(ws string, b Board, c Card) backlogapi.Card {
 	}
 	_, held := a.store.claim(ws, c.ID)
 	out.Working = held || c.State == stateWorking || c.State == stateCouncil
-	_, out.NeedsYou = a.needOf(ws, b, c)
+	need, waits := a.needOf(ws, b, c)
+	out.NeedsYou = waits && !need.Held
 	return out
 }
 

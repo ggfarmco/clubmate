@@ -96,6 +96,8 @@ type nodeKey struct {
 	review     string
 	note       bool
 	slot       string
+	onCard     bool
+	noDoc      bool
 }
 
 type builtNode struct {
@@ -571,7 +573,7 @@ func entryNode(sc screen, en *entry, sha string) builtNode {
 	if en.node == nil || en.Kind == entryTool && (sc.Expanded[en.ID] || gateDecorated(en)) || en.Kind == entryOpenItems || en.Kind == entryNotice || en.Kind == entryAskDoc || en.Kind == entryOffer {
 		return build()
 	}
-	key := nodeKey{sid: sc.View.Session.ID, root: sc.View.Session.Worktree, reviewable: sha != "", editor: sc.EditorReview, pending: sc.Pending[en.ID], from: sc.FromTitles[en.From], review: reviewCardKey(sc, en), note: permissionNote(sc.NeedsYou, sc.View.Session.ID, en) != "", slot: slotKey(sc.Slot, en.ID, sc.Now)}
+	key := nodeKey{sid: sc.View.Session.ID, root: sc.View.Session.Worktree, reviewable: sha != "", editor: sc.EditorReview, pending: sc.Pending[en.ID], from: sc.FromTitles[en.From], review: reviewCardKey(sc, en), note: permissionNote(sc.NeedsYou, sc.View.Session.ID, en) != "", slot: slotKey(sc.Slot, en.ID, sc.Now), onCard: sc.OnCard == en.ID, noDoc: en.AskedDoc != nil && sc.NoDocOnCard}
 	return en.node.get(key, build)
 }
 
@@ -683,6 +685,9 @@ func buildEntryNode(sc screen, en *entry, sha string) (sdui.Node, bool) {
 	case entryOpenItems:
 		return openEntryNode(sc, en)
 	case entryAskDoc:
+		if sc.OnCard != "" && en.AskDoc != nil && en.AskDoc.Request == sc.OnCard {
+			return docOnCardNode(sid, *en.AskDoc)
+		}
 		return askEntryNode(sid, en.AskDoc)
 	case entryOffer:
 		return offerEntryNode(sc, en)

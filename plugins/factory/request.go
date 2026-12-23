@@ -54,6 +54,7 @@ type Request struct {
 	Started       bool          `json:"started,omitempty"`
 	Ask           string        `json:"ask,omitempty"`
 	Form          *Question     `json:"form,omitempty"`
+	Doc           *AskedDoc     `json:"doc,omitempty"`
 	StartFails    int           `json:"startFails,omitempty"`
 	NoFallback    string        `json:"noFallback,omitempty"`
 	Past          *PastDecision `json:"past,omitempty"`
@@ -63,6 +64,14 @@ type Request struct {
 type Asked struct {
 	Text string    `json:"text"`
 	At   time.Time `json:"at"`
+}
+
+type AskedDoc struct {
+	State     string `json:"state"`
+	Request   string `json:"request"`
+	Title     string `json:"title,omitempty"`
+	Questions int    `json:"questions,omitempty"`
+	Answered  int    `json:"answered,omitempty"`
 }
 
 type Verdict struct {
@@ -481,6 +490,10 @@ func (r Request) clone() Request {
 	if r.Past != nil {
 		past := *r.Past
 		r.Past = &past
+	}
+	if r.Doc != nil {
+		doc := *r.Doc
+		r.Doc = &doc
 	}
 	if r.Asked != nil {
 		asked := *r.Asked

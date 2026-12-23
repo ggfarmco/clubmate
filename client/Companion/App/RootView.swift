@@ -467,6 +467,11 @@ extension Destination {
         return false
     }
 
+    var isAskDoc: Bool {
+        if case .askDoc = self { return true }
+        return false
+    }
+
     var isSession: Bool {
         if case .session = self { return true }
         return false

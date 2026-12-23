@@ -68,7 +68,9 @@ func flowSteps(infos []sessionInfo, current string) []flowStep {
 			continue
 		}
 		for _, st := range sessionSteps(info, current) {
-			asked[info.ID], asked[st.Key] = true, true
+			if !onlyOnCard(st, entries[info.ID]) {
+				asked[info.ID], asked[st.Key] = true, true
+			}
 		}
 	}
 	for _, info := range rows {
@@ -83,12 +85,19 @@ func flowSteps(infos []sessionInfo, current string) []flowStep {
 			out = append(out, flowStep{Key: flowTrustLead + info.ID, Kind: flowTrust, Request: info.ID, Since: needSince(info), Row: info})
 		default:
 			for _, st := range sessionSteps(info, current) {
+				if onlyOnCard(st, entries[info.ID]) {
+					continue
+				}
 				st.Entry = entries[info.ID]
 				out = append(out, st)
 			}
 		}
 	}
 	return out
+}
+
+func onlyOnCard(st flowStep, e *needEntry) bool {
+	return e != nil && e.Doc == agentsapi.AskWaitNone && (st.Kind == flowOther || st.Kind == flowText)
 }
 
 func cardStepKey(steps []flowStep, request string) string {

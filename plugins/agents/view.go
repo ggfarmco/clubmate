@@ -15,6 +15,7 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/agent"
 	"clubmate/plugins/agents/internal/runtime"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -87,6 +88,7 @@ type screen struct {
 	Workspace    string
 	Pending      map[string]bool
 	OnCard       string
+	NoDocOnCard  bool
 	WindowFirst  string
 	RestoreNote  string
 	Anchor       string
@@ -590,7 +592,7 @@ func header(sc screen) sdui.Node {
 		askWord := askHeaderWord(rec)
 		switch {
 		case askHolding(rec):
-			badges = append(badges, sdui.HeaderBadge{Text: fmt.Sprintf(askWord, askLeftSeconds(rec.AskHoldUntil, sc.Now)), Tone: toneSuccess})
+			badges = append(badges, sdui.HeaderBadge{Text: fmt.Sprintf(askWord, agentsapi.AskHoldLeft(rec.AskHoldUntil, sc.Now)), Tone: toneSuccess})
 		case askWord != "":
 			badges = append(badges, sdui.HeaderBadge{Text: askWord, Tone: statusTones[statusWaiting], Waits: needsYou(rec)})
 		}

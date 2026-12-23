@@ -86,7 +86,8 @@
           "noDoc": "No doc came · Claude ended its turn without one",
           "askAgain": "Ask again",
           "answerHere": "Answer here",
-          "answeringHere": "Answering here"
+          "answeringHere": "Answering here",
+          "saved": "Your answer is saved."
         }
       },
       "response": {
@@ -152,7 +153,8 @@
           "noDoc": "No doc came · Claude ended its turn without one",
           "askAgain": "Ask again",
           "answerHere": "Answer here",
-          "answeringHere": "Answering here"
+          "answeringHere": "Answering here",
+          "saved": "Your answer is saved."
         }
       },
       "at": "2026-10-30T09:41:00Z"

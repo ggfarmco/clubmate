@@ -411,7 +411,7 @@ func (s seat) asks(reqs []Request) bool {
 		return false
 	}
 	q, ok := openQuestion(reqs, s.Run)
-	return ok && isUserAddress(q.To)
+	return ok && q.asksNow() && isUserAddress(q.To)
 }
 
 func (s seat) limitWords() string {

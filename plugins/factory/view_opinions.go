@@ -106,7 +106,9 @@ func (a *app) opinionsOf(ws, id string, b Board, c Card, mac bool) opinionsView 
 		if q, ok := seatQuestion(c, reqs); ok {
 			v.asks = v.k.seatOf(q.Run).Role
 		}
-		if q, ok := a.cardQuestion(ws, c.ID); ok && a.asksNow(ws, c) {
+		if w, _, ok := a.docOnCard(ws, c); ok {
+			v.send = docKeys(w.State)
+		} else if q, ok := a.cardQuestion(ws, c.ID); ok && a.asksNow(ws, c) {
 			v.send = questionKeys(q)
 		}
 		v.at = partStop(v.picks, cmp.Or(a.cursor(ws, id), v.asks), nil)
@@ -345,7 +347,7 @@ func (a *app) goWithout(ctx context.Context, ev pluginsdk.UIEvent, c Card, k *co
 }
 
 func (a *app) sessionRun(ws string, c Card) (string, bool) {
-	if q, ok := a.expertAsks(ws, c); ok {
+	if q, ok := seatQuestion(c, a.store.requestsOf(ws, c.ID)); ok {
 		_, linked := a.exec.TranscriptLink(q.Run)
 		return q.Run, linked
 	}

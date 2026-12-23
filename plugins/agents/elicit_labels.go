@@ -34,6 +34,7 @@ type elicitLabels struct {
 	AskAgain               string `json:"askAgain,omitempty"`
 	AnswerHere             string `json:"answerHere,omitempty"`
 	AnsweringHere          string `json:"answeringHere,omitempty"`
+	Saved                  string `json:"saved,omitempty"`
 }
 
 var (
@@ -62,9 +63,10 @@ var (
 		AnswersGoMany:          "{n} answers go with it",
 		Writing:                "Claude is writing the doc",
 		NoDoc:                  "No doc came · Claude ended its turn without one",
-		AskAgain:               "Ask again",
-		AnswerHere:             "Answer here",
+		AskAgain:               agentsapi.AskDocAgain,
+		AnswerHere:             agentsapi.AskDocHere,
 		AnsweringHere:          "Answering here",
+		Saved:                  "Your answer is saved.",
 	}
 	labelsRussian = elicitLabels{
 		Other:         "Другое…",
@@ -94,6 +96,7 @@ var (
 		AskAgain:               "Спросить снова",
 		AnswerHere:             "Ответить здесь",
 		AnsweringHere:          "Отвечаете здесь",
+		Saved:                  "Ваш ответ сохранён.",
 	}
 )
 

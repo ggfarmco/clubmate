@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/boardwire"
 	"clubmate/pkg/id"
+	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -61,10 +62,21 @@ func (noStorage) StorageDeletePrefix(context.Context, string) error     { return
 
 type noExecutor struct{}
 
-func (noExecutor) StartStep(context.Context, StepStart) (Run, error)      { return Run{}, errWatchOnly }
-func (noExecutor) Deliver(context.Context, Delivery) error                { return errWatchOnly }
-func (noExecutor) Reopen(context.Context, string) error                   { return errWatchOnly }
-func (noExecutor) Answer(context.Context, string, string, Reply) error    { return errWatchOnly }
+func (noExecutor) StartStep(context.Context, StepStart) (Run, error)   { return Run{}, errWatchOnly }
+func (noExecutor) Deliver(context.Context, Delivery) error             { return errWatchOnly }
+func (noExecutor) Reopen(context.Context, string) error                { return errWatchOnly }
+func (noExecutor) Answer(context.Context, string, string, Reply) error { return errWatchOnly }
+func (noExecutor) AskDoc(context.Context, string, string, string) (AskDocPage, error) {
+	return AskDocPage{}, errWatchOnly
+}
+func (noExecutor) AskPress(context.Context, pluginsdk.UIEvent, string, AskPress) error {
+	return errWatchOnly
+}
+func (noExecutor) AskEvent(context.Context, pluginsdk.UIEvent, string, string, string, string) (string, error) {
+	return "", errWatchOnly
+}
+func (noExecutor) AskWait(string) *agentsapi.AskWait                      { return nil }
+func (noExecutor) Look(string)                                            {}
 func (noExecutor) TranscriptLink(string) (Link, bool)                     { return Link{}, false }
 func (noExecutor) OpenSession(context.Context, string, bool) (any, error) { return nil, errWatchOnly }
 func (noExecutor) OpenTimes(context.Context, string, string, bool) (any, error) {

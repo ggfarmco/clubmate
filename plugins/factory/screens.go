@@ -20,6 +20,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -101,6 +102,8 @@ type pagesUI struct {
 	branches map[string]BranchList
 	unfolded map[string]bool
 	answered []answeredNeed
+	docs     map[string]askDocSeen
+	waking   map[string]time.Time
 }
 
 type pageDraw struct {
@@ -160,7 +163,7 @@ func newScreenUI() *screenUI {
 func (u *screenUI) pages(ws string) *pagesUI {
 	p := u.ws[ws]
 	if p == nil {
-		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]shownGate{}, ends: map[string]gateSeen{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, unfolded: map[string]bool{}, branches: map[string]BranchList{}}
+		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]shownGate{}, ends: map[string]gateSeen{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, unfolded: map[string]bool{}, branches: map[string]BranchList{}, docs: map[string]askDocSeen{}, waking: map[string]time.Time{}}
 		u.ws[ws] = p
 	}
 	return p
@@ -187,6 +190,10 @@ func pageOf(id string) (kind, ref string) {
 	case kindGate:
 		board, step, ok := strings.Cut(ref, ":")
 		if ok && board != "" && step != "" {
+			return kind, ref
+		}
+	case kindDoc:
+		if _, _, _, ok := agentsapi.CutAskDocPage(id); ok {
 			return kind, ref
 		}
 	}
@@ -297,6 +304,8 @@ func (a *app) plainTree(ctx context.Context, ws, id string, mac bool) sdui.Node 
 		return a.moveView(ws, id, ref, mac)
 	case kindServer:
 		return a.serverView(ws, id, ref)
+	case kindDoc:
+		return a.docView(ws, id, mac)
 	}
 	return sdui.Empty(textGone)
 }
@@ -585,6 +594,9 @@ func (s scope) covers(id string) bool {
 	case kindGate:
 		board, _, _ := strings.Cut(base, ":")
 		return s.boards[board]
+	case kindDoc:
+		card, _, _, _ := agentsapi.CutAskDocPage(id)
+		return s.cards[card]
 	case pageNeeds, pageMorning, pageMine, pageIdea, pageLink, kindAgent:
 		return len(s.cards) > 0 || len(s.boards) > 0
 	}
@@ -730,6 +742,7 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 	if !slices.Contains(front, pageNeeds) {
 		p.answered = nil
 	}
+	maps.DeleteFunc(p.docs, func(id string, _ askDocSeen) bool { return !keep[viewSlot(id)] })
 	var gone []string
 	for slot := range p.sent {
 		if !keep[slot] {
@@ -952,6 +965,8 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		return a.linkAct(ctx, ev, id, mac)
 	case kindMove, kindServer:
 		return a.shareAct(ctx, ev, id, ref, mac)
+	case kindDoc:
+		return a.docAct(ctx, ev, id, mac)
 	}
 	return nil, fmt.Errorf("unknown action %q", ev.Action)
 }

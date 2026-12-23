@@ -232,6 +232,9 @@ struct SectionSlot: View {
                     if case .session(let session, let entry?) = next {
                         model.agents(computer: key.computer, workspace: key.workspace, settled: false)?.shownEntry[session] = entry
                     }
+                    if case .compose(let session) = next {
+                        model.agents(computer: key.computer, workspace: key.workspace, settled: false)?.askFocus = session
+                    }
                     navigation.follow(destination, in: key)
                 case nil:
                     break

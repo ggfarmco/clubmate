@@ -98,6 +98,7 @@ type Session struct {
 	NotifyEffective string      `json:"notifyEffective,omitempty"`
 	Pending         []string    `json:"pending,omitempty"`
 	PendingSummary  *Pending    `json:"pendingSummary,omitempty"`
+	AskWait         *AskWait    `json:"askWait,omitempty"`
 	Failure         *Failure    `json:"failure,omitempty"`
 	LandQueue       *QueuePlace `json:"landQueue,omitempty"`
 	Landing         *Landing    `json:"landing,omitempty"`
@@ -117,6 +118,39 @@ type CloseArgs struct {
 
 type CloseReply struct {
 	Closed bool `json:"closed"`
+}
+
+const (
+	AskWaitWriting = "writing"
+	AskWaitWaits   = "waits"
+	AskWaitHeld    = "held"
+	AskWaitWhy     = "why"
+	AskWaitNone    = "none"
+)
+
+type AskWait struct {
+	State       string       `json:"state"`
+	Request     string       `json:"request"`
+	Title       string       `json:"title,omitempty"`
+	Questions   int          `json:"questions"`
+	Answered    int          `json:"answered"`
+	Carried     int          `json:"carried,omitempty"`
+	Comments    int          `json:"comments,omitempty"`
+	Since       time.Time    `json:"since"`
+	HoldUntil   time.Time    `json:"holdUntil,omitzero"`
+	HoldMs      int64        `json:"holdMs,omitempty"`
+	Notice      string       `json:"notice,omitempty"`
+	NoticeUntil time.Time    `json:"noticeUntil,omitzero"`
+	Words       AskWaitWords `json:"words"`
+}
+
+type AskWaitWords struct {
+	Open       string `json:"open,omitempty"`
+	Missing    string `json:"missing,omitempty"`
+	AskAgain   string `json:"askAgain,omitempty"`
+	AnswerHere string `json:"answerHere,omitempty"`
+	Saved      string `json:"saved,omitempty"`
+	Line       string `json:"line,omitempty"`
 }
 
 type Failure struct {
@@ -172,6 +206,9 @@ type NeedEntry struct {
 	Kind           string `json:"kind,omitempty"`
 	FactoryRequest string `json:"factoryRequest,omitempty"`
 	Wait           string `json:"wait,omitempty"`
+
+	Doc  string `json:"doc,omitempty"`
+	Held bool   `json:"held,omitempty"`
 
 	Page       string     `json:"page,omitempty"`
 	Question   string     `json:"question,omitempty"`

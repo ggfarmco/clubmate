@@ -45,6 +45,9 @@ func (a *app) lookAtPage(ws, page string) {
 	case kindCard:
 		if c, ok := a.store.card(ws, base); ok {
 			a.lookAtPR(ws, c)
+			if _, run, asks := a.askWaitOf(ws, c); asks {
+				a.exec.Look(run)
+			}
 			if b, ok := a.store.board(ws, c.Board); ok && undoable(c) && checkRevertable(c) == nil {
 				a.lookAtRepo(ws, b, nil)
 			}
