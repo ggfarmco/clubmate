@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	partsAtOnce = 3
+	partsAtOnce = 5
 	removeWait  = time.Minute
 
 	markPlanChanged = "the plan changed: the developer of the card builds this"

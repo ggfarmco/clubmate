@@ -41,7 +41,7 @@ func (a *app) swarmPrompt(ctx context.Context, ws string, b Board, c Card, step 
 func cutPrompt() string {
 	limit := thousands(maxPartLines)
 	return fmt.Sprintf(`## Parts of a big card
-When you expect more than about %s lines of code, cut the card into parts. Tests, docs, data and generated files do not count. Different developers build the independent parts at the same time, at most 3 at once, each part lands in the branch of this card, and the card lands as one commit. Do not cut a smaller card, and do not cut when the longest chain of parts is about the whole work.
+When you expect more than about %s lines of code, cut the card into parts. Tests, docs, data and generated files do not count. Different developers build the independent parts at the same time, at most %d at once, each part lands in the branch of this card, and the card lands as one commit. Do not cut a smaller card, and do not cut when the longest chain of parts is about the whole work.
 Give the cut with factory_step_done {…, parts: [{key, title, text, files, after, lines, why}]}, %d to %d parts. Without parts the stored cut stays; parts: [] keeps the card whole. A bad cut is refused with all its faults and the step stays open.
 - text: what the part builds and how to prove it. Its developer reads the card, this text and the full path of the plan if you name it, not this session.
 - files: each file or folder the part changes, relative to the repo. A folder claims all below it. Two parts that can run at the same time must not claim one file.
@@ -49,7 +49,7 @@ Give the cut with factory_step_done {…, parts: [{key, title, text, files, afte
 - lines: your estimate of its code lines. Over %s, say why it cannot be cut in why.
 - The first part is the foundation: it writes all shared entries at once (lists, manifests, command ids, shared types, stored fields) and gives each later part its own file, already registered, with a stub. A later part fills its file and does not edit the shared lists.
 - Docs and the last wiring are no part: after the parts, one developer does them in the branch of this card, merges the base branch and runs all tests.
-`, limit, minParts, maxParts, limit)
+`, limit, partsAtOnce, minParts, maxParts, limit)
 }
 
 func cutReviewPrompt(c Card) string {
