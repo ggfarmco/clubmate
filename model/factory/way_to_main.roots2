@@ -2,13 +2,10 @@ module WayToMain "how a finished card's branch gets to the base, and how it is t
   code at "plugins/factory/landing.go"
   docs at "docs/factory.md" section "Way to main"
 
-  value Listed { cards: list of CardId }
-
   record Landing "from the moment the card may land; one with a commit is kept" {
     card: CardId [key]
     workspace: WorkspaceId
-    gateless: Flag "no gate decided it: the morning list shows it until it is read"
-    read: Flag [default no]
+    gateless: Flag "no gate decided it"
     asked: Flag [default no]
     refused: Count [default 0]
     waits: Text? "why the landing waits"
@@ -41,19 +38,6 @@ module WayToMain "how a finished card's branch gets to the base, and how it is t
       set landing.asked = no
       set landing.waits = none
     }
-  }
-
-  command mark_read(card: CardId) {
-    let landing = Landing of card
-    reject nothing_unread if landing = none or landing.commit = none or landing.read or not landing.gateless
-    set landing.read = yes
-  }
-
-  command ungated(workspace: WorkspaceId, since: Time?, until: Time?): Listed
-      "what landed in this span with no gate, not read yet" {
-    return cards = each(l in Landing where landing.workspace = workspace and landing.gateless
-        and not landing.read and since != none and landing.at != none and landing.at >= since
-        and (until = none or landing.at <= until): l.card)
   }
 
   block run_to_land(card: CardId) "the last code run lands its branch; when none is open a new run does it" {

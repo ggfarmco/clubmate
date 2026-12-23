@@ -126,7 +126,7 @@ func (a *app) routeOf(ws, id string, live, b Board, mac, picks bool) drawnRoute 
 		vacant[sid] = empty
 		pick := &sdui.StepPick{Who: full, Groups: w.moveGroups(sid)}
 		if n := len(s.Experts); n > 0 {
-			count := keySeparator + countWord(n, "expert")
+			count := keySeparator + countNoun(n, "expert")
 			who, names = who+count, names+count
 		}
 		tips := []string{w.names[sid] + " · " + who}

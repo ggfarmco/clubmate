@@ -82,7 +82,6 @@ type workspaceState struct {
 	retros   map[string]Retro
 	wakes    map[string]heldWake
 	sent     map[string]map[string]delivery
-	away     Away
 	stood    map[string]stood
 	shares   map[string]boardShare
 	seq      int
@@ -400,7 +399,7 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 	if err := s.loadOpinions(ctx, ws, st); err != nil {
 		return nil, fmt.Errorf("opinions: %w", err)
 	}
-	if err := s.loadAway(ctx, ws, st); err != nil {
+	if err := s.loadStood(ctx, ws, st); err != nil {
 		return nil, err
 	}
 	if err := s.loadShares(ctx, ws, st); err != nil {

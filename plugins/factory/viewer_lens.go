@@ -129,7 +129,6 @@ func (noExecutor) Undo(context.Context, PRPlace, PullRequest) (Undo, error) {
 func (noExecutor) DropBranch(context.Context, PRPlace, PullRequest) (*LeftWork, error) {
 	return nil, errWatchOnly
 }
-func (noExecutor) OpenAway(context.Context, string) error { return errWatchOnly }
 func (noExecutor) SetNews(context.Context, string, News) ([]agentsapi.NewsRead, error) {
 	return nil, errWatchOnly
 }
@@ -381,7 +380,7 @@ func (l lens) toCard(in boardwire.Card) (Card, bool) {
 		out.Ended = &Ended{Why: e.Why, Reason: e.Reason, By: l.address(e.By), At: l.at(e.At), Stopped: e.Stopped}
 	}
 	if d := in.Landed; d != nil {
-		out.Landing = &Landing{Go: d.Go, Waits: d.Waits, Gateless: d.Gateless, Commit: d.Commit, At: l.at(d.At), Reverted: d.Reverted, ByUser: d.ByOwner, Read: true, Ends: d.Ends}
+		out.Landing = &Landing{Go: d.Go, Waits: d.Waits, Gateless: d.Gateless, Commit: d.Commit, At: l.at(d.At), Reverted: d.Reverted, ByUser: d.ByOwner, Ends: d.Ends}
 	}
 	out.PR, out.RevertPR = l.toPR(in.PR), l.toPR(in.RevertPR)
 	out.held = l.hold(in.Hold)

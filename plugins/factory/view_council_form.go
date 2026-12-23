@@ -404,7 +404,7 @@ func (a *app) priceNode(ws string, b Board, s Step, d councilDraft) sdui.Node {
 		if r, _ := roleOf(b, s.Role); isUserAddress(r.Filler) {
 			lead, experts = "", n
 		}
-		nodes = append(nodes, sdui.MutedText(strings.TrimSpace(countWord(experts, "expert")+lead+". "+limitText(costs))))
+		nodes = append(nodes, sdui.MutedText(strings.TrimSpace(countNoun(experts, "expert")+lead+". "+limitText(costs))))
 	}
 	return sdui.WithGap(sdui.VStack(nodes...), formGap/2)
 }

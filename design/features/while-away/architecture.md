@@ -2,6 +2,8 @@
 
 Arch-1, 22 Dec 2026. State: round 2, after Arch-2's challenge. Code read at 1a36cc4e6, Arch-2's points at b93b1e6fb. Live data was only read.
 
+**Changed on 23 Dec 2026 (card #49, the user's ruling).** The Factory has no "I'm away" button, no page `morning` and no notification at the return. An absence comes only from `remote.returned`, and a fallback waits its deadline also while the user is away. The text below that names "I'm away", `factory.away`, `away/`, `NewsSet.Away` or the page `morning` is the history of card #21; `docs/agents.md` § While you were away says what works now.
+
 ## 1. Idea
 
 The agents plugin keeps one stored list of **news rows** per workspace. Each row is one fact with a stable id. Each source has one writer. The agents plugin gives each new fact a rising number `seq`; "read" is one stored mark per workspace. The page is a pure function of the rows in memory: no log read, no git call, no write.

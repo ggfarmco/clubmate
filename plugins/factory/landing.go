@@ -172,7 +172,6 @@ func (a *app) landPass(ctx context.Context, ws string) error {
 			errs = append(errs, fmt.Errorf("land card #%s: %w", cardNo(c), err))
 		}
 	}
-	a.postAway(ctx, ws)
 	return errors.Join(errs...)
 }
 

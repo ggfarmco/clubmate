@@ -15,7 +15,6 @@ const (
 	actionView = "view"
 
 	nameNeeds   = "Needs you"
-	nameMorning = "Morning"
 	nameTeam    = "Team"
 	nameHowto   = "Workflow"
 	nameJournal = "Journal"
@@ -70,7 +69,7 @@ func viewBoard(id string) string {
 func isPlace(id string) bool {
 	kind, ref := pageOf(id)
 	switch kind {
-	case pageNeeds, pageMine, pageIdea, pageMorning, pageLink:
+	case pageNeeds, pageIdea, pageLink:
 		return true
 	case kindMove:
 		return ref == boardNew
@@ -318,10 +317,6 @@ func (a *app) pageName(ws, id string) string {
 	switch kind {
 	case pageNeeds:
 		return nameNeeds
-	case pageMorning:
-		return nameMorning
-	case pageMine:
-		return "My ideas"
 	case pageIdea:
 		return "New card"
 	case pageLink:
@@ -391,7 +386,7 @@ func (a *app) sidebarMark(ws string) string {
 	a.ui.mu.Unlock()
 	kind, ref := pageOf(root)
 	switch kind {
-	case pageNeeds, pageMine, pageIdea, pageMorning, pageLink:
+	case pageNeeds, pageIdea, pageLink:
 		return kind
 	case kindMove:
 		return root

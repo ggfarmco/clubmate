@@ -31,8 +31,6 @@ const (
 	pageLocal  = "page/"
 
 	pageNeeds   = "needs"
-	pageMorning = "morning"
-	pageMine    = "mine"
 	pageIdea    = "idea"
 	kindBoard   = "board"
 	kindCard    = "card"
@@ -172,11 +170,13 @@ func (u *screenUI) pages(ws string) *pagesUI {
 
 func pageOf(id string) (kind, ref string) {
 	switch id {
-	case pageNeeds, pageMorning, pageMine, pageIdea, pageLink:
+	case pageNeeds, pageIdea, pageLink:
 		return id, ""
+	case "morning", "mine":
+		return pageNeeds, ""
 	}
-	if strings.HasPrefix(id, pageMorning+"?") {
-		return pageMorning, ""
+	if strings.HasPrefix(id, "morning?") {
+		return pageNeeds, ""
 	}
 	kind, ref, ok := strings.Cut(id, ":")
 	if !ok || ref == "" {
@@ -199,6 +199,11 @@ func pageOf(id string) (kind, ref string) {
 		}
 	}
 	return "", ""
+}
+
+func isNeeds(id string) bool {
+	kind, _ := pageOf(id)
+	return kind == pageNeeds
 }
 
 func pageQuery(ref string) (string, url.Values) {
@@ -284,8 +289,6 @@ func (a *app) plainTree(ctx context.Context, ws, id string, mac bool) sdui.Node 
 		return a.gateView(ctx, ws, ref, mac)
 	case kindJournal:
 		return a.journalView(ws, id, ref, mac)
-	case pageMine:
-		return a.mineView(ws)
 	case pageIdea:
 		return a.ideaView(ws, id)
 	case kindTeam:
@@ -294,11 +297,6 @@ func (a *app) plainTree(ctx context.Context, ws, id string, mac bool) sdui.Node 
 		return a.profileView(ws, id, ref, mac)
 	case kindHowto:
 		return a.howtoView(ws, id, ref, mac)
-	case pageMorning:
-		if mac {
-			return a.awayPage(ws, id)
-		}
-		return a.morningView(ws, id)
 	case pageLink:
 		return a.linkView(ctx, ws, id, mac)
 	case kindMove:
@@ -389,10 +387,6 @@ func macKeyLine(id string) string {
 		return newBoardKeyLine
 	case pageIdea:
 		return ideaKeyLine
-	case pageMine:
-		return mineKeyLine
-	case pageMorning:
-		return awayKeyLine
 	case pageLink:
 		return linkKeyLine
 	case kindServer:
@@ -598,7 +592,7 @@ func (s scope) covers(id string) bool {
 	case kindDoc:
 		card, _, _, _ := agentsapi.CutAskDocPage(id)
 		return s.cards[card]
-	case pageNeeds, pageMorning, pageMine, pageIdea, pageLink, kindAgent:
+	case pageNeeds, pageIdea, pageLink, kindAgent:
 		return len(s.cards) > 0 || len(s.boards) > 0
 	}
 	return false
@@ -706,7 +700,6 @@ func (a *app) renderHome(ctx context.Context, ws string) {
 func (a *app) publishPages(ctx context.Context, ws string) {
 	list := []contract.Activity{
 		{ID: pageActivity(pageNeeds), Kind: "page", Title: "Needs you", State: "done"},
-		{ID: pageActivity(pageMorning), Kind: "page", Title: nameMorning, State: "done"},
 	}
 	for _, b := range a.store.boards(ws) {
 		if sh, ok := a.store.share(ws, b.ID); ok && sh.Forgotten {
@@ -740,7 +733,7 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 	a.ui.mu.Lock()
 	p := a.ui.pages(s.Workspace)
 	p.views, p.behind = front, behind
-	if !slices.Contains(front, pageNeeds) {
+	if !slices.ContainsFunc(front, isNeeds) {
 		p.answered = nil
 	}
 	maps.DeleteFunc(p.docs, func(id string, _ askDocSeen) bool { return !keep[viewSlot(id)] })
@@ -956,12 +949,8 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		return a.howtoAct(ctx, ev, id, ref, mac)
 	case pageIdea:
 		return a.ideaAct(ctx, ev, id, mac)
-	case pageMine:
-		return a.mineAct(ctx, ev, mac)
 	case pageNeeds:
 		return a.needsAct(ctx, ev, mac)
-	case pageMorning:
-		return a.morningAct(ctx, ev, id, mac)
 	case pageLink:
 		return a.linkAct(ctx, ev, id, mac)
 	case kindMove, kindServer:

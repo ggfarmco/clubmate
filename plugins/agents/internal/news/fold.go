@@ -44,7 +44,6 @@ type View struct {
 	Homes    []string
 	Absences []Span
 	ReadAt   time.Time
-	AwayNow  Away
 	Notes    []string
 	Stuck    int
 
@@ -63,7 +62,6 @@ type foldInput struct {
 	live      map[string]bool
 	mark      Mark
 	appMark   Mark
-	away      Away
 	spans     []Span
 }
 
@@ -139,7 +137,7 @@ func Days(items []Item) []Day {
 }
 
 func fold(in foldInput) *View {
-	v := &View{Seq: seqOf(in.rows), AppSeq: seqOf(in.app), Homes: slices.Sorted(maps.Keys(in.live)), ReadAt: in.mark.ReadAt, AwayNow: in.away}
+	v := &View{Seq: seqOf(in.rows), AppSeq: seqOf(in.app), Homes: slices.Sorted(maps.Keys(in.live)), ReadAt: in.mark.ReadAt}
 	healed, times := series(in.rows)
 	var rows []Row
 	appIDs := map[string]bool{}
@@ -216,9 +214,6 @@ func absences(in foldInput) []Span {
 		if sp.Workspace == "" || sp.Workspace == in.workspace {
 			mine = append(mine, Span{Since: sp.Since, Until: sp.Until})
 		}
-	}
-	if in.away.On {
-		mine = append(mine, Span{Since: in.away.Since, Until: in.away.Since.Add(10 * 365 * 24 * time.Hour)})
 	}
 	mine = joinSpans(mine)
 	return slices.DeleteFunc(mine, func(sp Span) bool {

@@ -102,7 +102,6 @@ type Executor interface {
 	ForgetAsk(ctx context.Context, ws, session, request string) error
 	Prompt(ctx context.Context, ws, session, text string) error
 	SetNeeds(ctx context.Context, ws string, needs []Need, noChat []string) error
-	OpenAway(ctx context.Context, ws string) error
 	SetNews(ctx context.Context, ws string, news News) ([]agentsapi.NewsRead, error)
 }
 

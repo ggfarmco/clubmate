@@ -390,7 +390,7 @@ func (a *app) postPR(ctx context.Context, ws string, c Card, news string) {
 	if a.host == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notifyTimeout)
 	defer cancel()
 	note := contract.Notification{WorkspaceID: ws, Title: upperFirst(news), Kind: prNotifyKind, Message: c.Title, Open: &contract.NotificationOpen{Section: factorySection, Page: cardPage(c.ID)}}
 	if err := a.host.Call(ctx, notifyPostMethod, note, nil); err != nil {

@@ -5,10 +5,8 @@ public enum PhoneSections {
 
     public static let away = Destination.section(id: "agents.away", item: nil)
 
-    public static func page(_ section: String, _ item: String?, in sections: [SectionInfo]) -> Destination {
-        let named = section == AgentsPluginInfo.id && item == "away"
-        let replaced = section == FactoryPluginInfo.id && item == "morning" && sections.contains { $0.id == "agents.away" }
-        return named || replaced ? away : .section(id: section, item: item)
+    public static func page(_ section: String, _ item: String?) -> Destination {
+        section == AgentsPluginInfo.id && item == "away" ? away : .section(id: section, item: item)
     }
 
     public static func more(_ sections: [SectionInfo], tabs: [CompanionTab] = []) -> [SectionInfo] {

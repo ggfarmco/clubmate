@@ -332,7 +332,6 @@ type AwayAct struct {
 	Card string `json:"card,omitempty"`
 	Act  string `json:"act"`
 	Rev  string `json:"rev,omitempty"`
-	On   *bool  `json:"on,omitempty"`
 }
 
 type NewsAct struct {
@@ -357,17 +356,10 @@ type NewsEntry struct {
 	Acts   []NewsAct `json:"acts,omitempty"`
 }
 
-type NewsAway struct {
-	On    bool      `json:"on"`
-	Since time.Time `json:"since,omitzero"`
-	Until time.Time `json:"until,omitzero"`
-}
-
 type NewsSet struct {
 	Workspace string      `json:"workspace"`
 	Home      string      `json:"home"`
 	Entries   []NewsEntry `json:"entries"`
-	Away      *NewsAway   `json:"away,omitempty"`
 	Notes     []string    `json:"notes,omitempty"`
 	Stuck     int         `json:"stuck,omitempty"`
 	StuckPage string      `json:"stuckPage,omitempty"`

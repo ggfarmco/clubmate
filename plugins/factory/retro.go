@@ -32,6 +32,8 @@ const (
 	notifyKind    = "info"
 	notifyTimeout = 5 * time.Second
 
+	notifyPostMethod = "notify.post"
+
 	sourceUser = "you"
 	sourceSelf = "own note"
 

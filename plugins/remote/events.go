@@ -26,6 +26,7 @@ const (
 	afterQuery      = "after"
 	resumeMaxEvents = 100_000
 	resumeMaxAge    = 12 * time.Hour
+	refreshMax      = 23 * time.Second
 
 	pluginChangedTopic = "plugin.changed"
 
@@ -63,6 +64,7 @@ type hub struct {
 	orphans orphanFrames
 	closed  map[string]time.Time
 	opened  time.Time
+	used    time.Time
 }
 
 type stream struct {
@@ -70,6 +72,7 @@ type stream struct {
 	device  string
 	path    string
 	probe   bool
+	opened  time.Time
 	events  chan pluginsdk.Event
 	lagged  chan struct{}
 	lagging bool
@@ -102,8 +105,9 @@ func (h *hub) open(device, path string, probe bool, valid func() bool) (*stream,
 		}
 	}
 	h.streams[st] = struct{}{}
+	st.opened = h.now()
 	if !probe {
-		h.opened = h.now()
+		h.opened = st.opened
 	}
 	h.mu.Unlock()
 	if first {
@@ -116,8 +120,12 @@ func (h *hub) close(st *stream) ([]string, []phoneScreen) {
 	st.stop()
 	h.mu.Lock()
 	delete(h.streams, st)
+	now := h.now()
 	if !st.probe {
-		h.closed[st.device] = h.now()
+		h.closed[st.device] = now
+	}
+	if st.held(now) {
+		h.used = now
 	}
 	watched := slices.Sorted(maps.Keys(st.watch))
 	clear(st.watch)
@@ -215,21 +223,19 @@ func (h *hub) inUse(now time.Time, grace bool) bool {
 	return false
 }
 
+func (st *stream) held(now time.Time) bool {
+	return !st.probe && now.Sub(st.opened) >= refreshMax
+}
+
 func (h *hub) lastUse(now time.Time) time.Time {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	var last time.Time
 	for st := range h.streams {
-		if !st.probe {
+		if st.held(now) {
 			return now
 		}
 	}
-	for _, at := range h.closed {
-		if at.After(last) {
-			last = at
-		}
-	}
-	return last
+	return h.used
 }
 
 func (h *hub) openedSince(t time.Time) bool {
@@ -275,7 +281,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, d device) {
 		return
 	}
 	defer s.closeStream(r.Context(), st)
-	opened, reason := s.now(), closeError
+	reason := closeError
 	resumeAt := "live"
 	if resume {
 		resumeAt = strconv.FormatInt(after, 10)
@@ -286,7 +292,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, d device) {
 	}
 	logEvent("stream open", opening...)
 	defer func() {
-		logEvent("stream close", "device", logID(d.ID), "lived", strconv.Itoa(int(s.now().Sub(opened).Seconds()))+"s", "reason", reason)
+		logEvent("stream close", "device", logID(d.ID), "lived", strconv.Itoa(int(s.hub.now().Sub(st.opened).Seconds()))+"s", "reason", reason)
 	}()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")

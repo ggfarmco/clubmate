@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -141,7 +140,6 @@ func (a *app) journalView(ws, id, ref string, mac bool) sdui.Node {
 	}
 	f := journalFilterOf(q)
 	rows := a.journalRows(ws, b)
-	since := a.journalSince(ws, f, rows)
 	var lines []journalRow
 	total, posts, retros := 0, 0, 0
 	more := false
@@ -159,7 +157,7 @@ func (a *app) journalView(ws, id, ref string, mac bool) sdui.Node {
 		total++
 		switch {
 		case f.Before > 0 && r.pos >= f.Before:
-		case len(lines) > 0 && r.pos == lines[len(lines)-1].pos, len(lines) < journalLines && !r.e.At.Before(since):
+		case len(lines) > 0 && r.pos == lines[len(lines)-1].pos, len(lines) < journalLines:
 			lines = append(lines, r)
 		default:
 			more = true
@@ -187,9 +185,6 @@ func (a *app) journalView(ws, id, ref string, mac bool) sdui.Node {
 	if all := total + posts + retros; len(lines) < all {
 		meta = fmt.Sprintf("%d of %s", len(lines), entriesText(all))
 	}
-	if !since.IsZero() {
-		meta += " · since you left " + since.In(time.Local).Format(entryLayout)
-	}
 	body := sdui.WithAction(sdui.List(page+"/lines", items, ""), actionEntry)
 	if len(lines) == 0 {
 		body = sdui.Empty("Nothing in the journal yet")
@@ -212,17 +207,6 @@ func (a *app) journalView(ws, id, ref string, mac bool) sdui.Node {
 		line = historyKeyLine(line)
 	}
 	return pageKeys(page, journalKeys, line, sdui.VStack(boardHeader(b, meta), boardViews(b, page), sdui.WithInset(sdui.WithGap(sdui.VStack(controls...), 6), sdui.InsetPage), sdui.Scroll(body)))
-}
-
-func (a *app) journalSince(ws string, f journalFilter, rows []journalRow) time.Time {
-	since := a.store.awayOf(ws).Since
-	if f.Agent != "" || f.Card != "" || f.Before > 0 || f.Kind != "" && f.Kind != filterAll {
-		return time.Time{}
-	}
-	if !slices.ContainsFunc(rows, func(r journalRow) bool { return f.matches(r) && !r.e.At.Before(since) }) {
-		return time.Time{}
-	}
-	return since
 }
 
 func hiddenNote(f journalFilter, posts, retros int, mac bool) string {

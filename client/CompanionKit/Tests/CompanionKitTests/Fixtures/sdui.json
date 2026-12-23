@@ -104,19 +104,7 @@
         "title": "While you were away",
         "large": true,
         "meta": "Mon 23:05 – Tue 08:12 · 9 h 7 min"
-       },
-       "children": [
-        {
-         "type": "button",
-         "id": "away/leave",
-         "props": {
-          "label": "I'm away",
-          "icon": "moon",
-          "action": "awayMe",
-          "variant": "ghost"
-         }
-        }
-       ]
+       }
       },
       {
        "type": "tree",

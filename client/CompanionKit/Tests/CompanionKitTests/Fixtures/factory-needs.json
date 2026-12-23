@@ -96,25 +96,6 @@
           "hiddenOn": "factory:page/needs"
         },
         {
-          "id": "morning?group=broken",
-          "label": "Blocked or out of rounds",
-          "icon": "exclamationmark.triangle",
-          "activity": "factory:page/morning?group=broken"
-        },
-        {
-          "id": "morning",
-          "label": "I'm away…",
-          "icon": "moon",
-          "activity": "factory:page/morning"
-        },
-        {
-          "id": "mine",
-          "label": "My ideas",
-          "detail": "4",
-          "icon": "lightbulb",
-          "activity": "factory:page/mine"
-        },
-        {
           "id": "boards",
           "label": "Boards",
           "section": true
@@ -191,22 +172,6 @@
           "id": "howto:new",
           "label": "New board… (talk it through)",
           "icon": "plus"
-        },
-        {
-          "id": "phone/more",
-          "label": "",
-          "section": true
-        },
-        {
-          "id": "mine",
-          "label": "My ideas",
-          "detail": "4",
-          "icon": "lightbulb"
-        },
-        {
-          "id": "morning",
-          "label": "I'm away…",
-          "icon": "moon"
         }
       ],
       "pickLocal": true
@@ -1987,7 +1952,7 @@
         "id": "needs/keys",
         "props": {
           "action": "key",
-          "hints": "↩ pick · Tab preview · ⌘N new card or idea · ⇧A I'm away",
+          "hints": "↩ pick · Tab preview · ⌘N new card or idea",
           "keys": [
             "cmd+n",
             "shift+a",

@@ -12,10 +12,6 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
     card: CardId; number: Count; title: Text "of the board"; state: Text?
   }
   value Latest { card: CardId? }
-  value Waiting "the cards of the morning list" {
-    waits: list of CardId
-    broken: list of CardId
-  }
   value Loop "how often a card went back over one back move" {
     source: StepId
     target: StepId
@@ -75,13 +71,6 @@ module Cards "cards: the work that moves over a board, step by step" in plugins 
   event card.queued "inside the Factory: the card may start its step, or land, now" { card: CardId }
 
   command read(card: Card): Card "for the other parts of the Factory" {}
-
-  command listed(workspace: WorkspaceId): Waiting "the oldest first" {
-    return waits = each(c in ((Card where card.workspace = workspace
-          and card.status in (asks_you, waits_for_approval)) sorted by updated): c.id),
-        broken = each(c in ((Card where card.workspace = workspace
-          and card.status in (blocked, cap_reached)) sorted by updated): c.id)
-  }
 
   command waiting_cards(): Listed 
       "priority 3 first, 0 last, the oldest first; then the ones that stand at a usage limit" {

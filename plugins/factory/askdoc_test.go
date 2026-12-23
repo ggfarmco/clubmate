@@ -68,7 +68,7 @@ func TestCardWaitsForItsQuestionDoc(t *testing.T) {
 	assert.Equal(t, since, n.Since.UTC())
 	q, _ := openQuestion(e.a.store.requestsOf(testWS, c.ID), run)
 	assert.Nil(t, q.Fallback)
-	due, err := e.a.dueRequestsBy(t.Context(), testWS, time.Now().Add(100*time.Hour), true, func(Address) bool { return false }, nil)
+	due, err := e.a.dueRequestsBy(t.Context(), testWS, time.Now().Add(100*time.Hour), func(Address) bool { return false }, nil)
 	require.NoError(t, err)
 	assert.Empty(t, due)
 

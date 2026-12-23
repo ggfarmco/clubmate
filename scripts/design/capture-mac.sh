@@ -400,7 +400,6 @@ pass_factory() {
   factory_page Factory-Journal "journal:$FACTORY"
   factory_page Factory-Agent "agent:$FACTORY_AGENT"
   factory_page Factory-Idea idea
-  factory_page Factory-Mine mine
   if any_wanted Factory-Board-Light Factory-Board-Narrow Factory-Card-Narrow; then
     relaunch "Catppuccin Latte" -NSRequiresAquaSystemAppearance YES || return 1
     factory_page Factory-Board-Light "board:$FACTORY"

@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"slices"
 	"time"
 
@@ -23,10 +25,8 @@ const (
 
 var (
 	errUserOnlyGiveBack  = errors.New("only the user can take a gate back")
-	errUserOnlyMarkRead  = errors.New("only the user can mark a verdict read")
 	errNothingToGiveBack = errors.New("no gate of this card was decided by a fallback")
 	errLandedRevert      = errors.New("the card landed: revert it")
-	errNothingToRead     = errors.New("no verdict of a fallback on this card waits to be read")
 )
 
 type Request struct {
@@ -79,12 +79,18 @@ type Verdict struct {
 	Ran        string    `json:"ran,omitempty"`
 }
 
-func (a *app) dueRequestsBy(ctx context.Context, ws string, now time.Time, away bool, limited func(Address) bool, tips map[string]string) ([]Request, error) {
-	due, err := a.handOver(ctx, ws, now, away, limited, tips)
+func (a *app) dueRequestsBy(ctx context.Context, ws string, now time.Time, limited func(Address) bool, tips map[string]string) ([]Request, error) {
+	due, err := a.handOver(ctx, ws, now, limited, tips)
 	for _, r := range due {
 		a.emitGateWaits(ctx, ws, r)
 	}
 	return due, err
+}
+
+func (a *app) settleDue(ctx context.Context, ws string, tips map[string]string) {
+	if _, err := a.dueRequestsBy(ctx, ws, a.now(), a.limitedTargets(ws), tips); err != nil {
+		fmt.Fprintf(os.Stderr, "factory: due requests of %s: %v\n", ws, err)
+	}
 }
 
 func giveBackCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardArgs) (any, error) {
@@ -137,32 +143,7 @@ func giveBackCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	return gateReply{Card: a.withColumn(ws, c), Request: opened, Entries: stored}, nil
 }
 
-func markReadCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args cardArgs) (any, error) {
-	if !isUser(cmd) {
-		return nil, errUserOnlyMarkRead
-	}
-	ws := cmd.WorkspaceID
-	var read Request
-	c, _, err := a.store.mutateGate(ctx, ws, args.Card, func(c *Card, put func(Request) Request) error {
-		r, ok := a.lastByFallback(ws, c.ID, func(r Request) bool { return !r.Read })
-		if !ok {
-			if c.Landing != nil && c.Landing.Gateless && !c.Landing.Read && c.Landing.Commit != "" {
-				c.Landing.Read = true
-				return nil
-			}
-			return errNothingToRead
-		}
-		r.Read = true
-		read = put(r)
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return gateReply{Card: a.withColumn(ws, c), Request: read, Entries: []Entry{}}, nil
-}
-
-func (a *app) handOver(ctx context.Context, ws string, now time.Time, away bool, limited func(Address) bool, tips map[string]string) ([]Request, error) {
+func (a *app) handOver(ctx context.Context, ws string, now time.Time, limited func(Address) bool, tips map[string]string) ([]Request, error) {
 	if err := a.store.ensure(ctx, ws); err != nil {
 		return nil, err
 	}
@@ -195,10 +176,6 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, away bool,
 			continue
 		}
 		passed := r.Deadline != nil && !now.Before(*r.Deadline)
-		if !passed && away && isUserAddress(r.To) && r.Deadline != nil {
-			r.Deadline = &now
-			passed = true
-		}
 		held := limited(r.Fallback.To)
 		var runtime string
 		var back *time.Time

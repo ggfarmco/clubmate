@@ -49,21 +49,21 @@ This section wins over all text below and over older frames. Source: `clubmate-n
 
 Source: `r7/rulings.md`, `r7/designer-reply-final.md`. The built text is in `docs/factory.md`.
 
-- **Navigation.** One history per workspace. A place (Needs you, the morning list, My ideas, a board from the sidebar) starts it; the board's views (Board, Team, Workflow, Journal; Workflow was "How it works" until the user's ruling of 21 Dec: the name did not say what the page holds) replace each other, with the control on the board page and ⇧B/⇧T/⇧W/⇧J; a card, a gate, a profile or a morning group push. Back (the Mac button `‹ Name`, Esc, ⌘[) goes to the page before; a page that no longer exists is skipped. A card opened from Agents or the bell goes back to its board (Needs you when it waits for the user).
+- **Navigation.** One history per workspace. A place (Needs you, a board from the sidebar) starts it; the board's views (Board, Team, Workflow, Journal; Workflow was "How it works" until the user's ruling of 21 Dec: the name did not say what the page holds) replace each other, with the control on the board page and ⇧B/⇧T/⇧W/⇧J; a card, a gate or a profile push. Back (the Mac button `‹ Name`, Esc, ⌘[) goes to the page before; a page that no longer exists is skipped. A card opened from Agents or the bell goes back to its board (Needs you when it waits for the user).
 - **Board.** An empty Backlog is a rail; Stuck is a column when it has cards and a rail when empty. "Accepts cards from automation" shows its limit once (`3 of 5 today`, `up to 5 a day`) beside the toggle, not in the team line.
 - **Rows.** A sidebar or Needs you row has two lines: `#N title` with the action word at the right (`Answer`, `Open to approve`; a question and an approval have their own icons), then the question and, when somebody else can decide, who and when: `Merge into main? · Fable decides at 06:32`.
 - **Fallback.** A gate and a gate card say who decides without the user and when, in the labels of § One look 2; when only the user decides, only the decision page says so. When the fallback's model does not run here the runtime's default decides and the request, the gate, the card and the timeline say `Fable not available · Opus decided`; with no usable runtime the card waits for the user and says why. The names come from the run and are stored.
 - **Gate page.** The decision at the left (rule once, the card with its fallback and deadline, the task text folded with Show all, one summary that the decider reads too, the diff, the thread with posts that open whole, the actions pinned at the bottom), the queue at the right; the phone is one column. Only an open Ask shows `paused`; the user's own question reads `open, no answer yet`. A gate step with no post of its own shows the summary the card arrived with and who wrote it.
 - **Card page.** (Card #26, 23 Dec 2026; frames `build/factory-design/card-26/final.html`, variant A.) One main column of at most 720 pt in the centre: one line that says what the session does or what the card waits for, then the question or the gate, then the card. At the right the route, time and spend, or the session in their place on ⌘B; the session is hidden at first and only the user opens and closes it. The title stands once, in the header; the state is in the first line. A question stands first and whole: the full text, the options with their descriptions, Other; never one cut line and a bare field (the user, 21 Dec: it was not clear what the question was). One question with one list answers at once, with no Send (card #44); Send is for several questions, a check list and a typed answer. Several questions show how many there are, one is open, and the button is Next (`Далее`). On the phone the thread field is always at the bottom with a line that says where the text goes, and the page's actions are in •••. A new block of the page goes into the main column. The session beside the card is the one that asks; its chat says "answer on the card" and does not repeat the question (the user, 21 Dec). The reason the card came back stands above the card's text. A step whose title differs from its role reads `Merge · Requester`. Posts wrap whole.
 - **A question in a doc.** (Card #40, 23 Dec 2026; frames `build/factory-design/card-40/final.html`.) Ask in a doc stands at the right of the question's heading (⌥D), on the phone under it. While the agent writes, the card works; while the doc waits, the block has its title, how many are answered and one main button, Open the doc; the 5 s after Send have Undo and Send now; with no doc the block has Ask again and Answer here. The doc opens as a page of the Factory and Back returns to the card. An expert's doc has the same block in the same place, above the panel Opinions, and the first line names the expert (no frame shows this). The states are in `docs/factory.md` § Screen. The phone has a clock in the line in place of the ring of the frames.
-- **Morning list** (22 Dec 2026: on the Mac and on a new phone While you were away in Agents takes its place, `design/features/while-away/architecture.md`; the sidebar keeps only Stuck, one row per board, which opens the board at its Stuck column). The group is `Stuck`. Empty groups are not drawn. The four choices stand under the picked row, Won't do last, faint, with `Archives the card`, not danger. The key line follows the picked row.
+- **Morning list** (gone on 23 Dec 2026 with the row and the button for an absence: the user finds them strange, and Clubmate sees an absence itself; While you were away in Agents takes its place, `design/features/while-away/architecture.md`; the sidebar keeps only Stuck, one row per board, which opens the board at its Stuck column). The group is `Stuck`. Empty groups are not drawn. The four choices stand under the picked row, Won't do last, faint, with `Archives the card`, not danger. The key line follows the picked row.
 - **Needs you.** Oldest first. On the Mac the picked card's preview stands beside the list (Tab moves between them); the phone shows the list.
 - **Retro notes.** Applied at once with Keep and Undo; no Accept.
 - **Card width.** The card keeps the main area; the column at its right is 392 pt, or as wide as the user dragged it (320 pt at least), the same for the route and the session. Under 560 pt for the card the route folds into the main column and the session slides over the card. (Replaces the 40% rule of r7, card #26.)
 
 ## The Factory screen (Mac, its own dock slot)
 
-**Sidebar.** Filter cards (`/`) · New card or idea… (⌘N) · Needs you · all boards (count) · Boards (one row each, with its Needs you count) · New board… (talk it through) · You: "I'm away · starts the fallbacks now". No agents in the sidebar (user ruling: "very strange"). While the page Needs you · all boards is shown, the sidebar keeps its count and leaves out the rows of the cards (the user, 22 Dec 2026).
+**Sidebar.** Filter cards (`/`) · New card or idea… (⌘N) · Needs you · all boards (count) · Boards (one row each, with its Needs you count) · New board… (talk it through). No agents in the sidebar (user ruling: "very strange"). While the page Needs you · all boards is shown, the sidebar keeps its count and leaves out the rows of the cards (the user, 22 Dec 2026).
 
 **Board header.** The board name; "Workflow" (⇧W); the team line: "Team" is a link (⇧T), then each role with its state, e.g. `Analyst asks you · Architect needs you · Developer ×2 · QA 1 working, 2 queued · Security working`.
 
@@ -86,8 +86,8 @@ Source: `r7/rulings.md`, `r7/designer-reply-final.md`. The built text is in `doc
 | asks you | `Analyst · asks you` | warning | Needs you |
 | needs your approval | `Merge into main?`, `Move to Developer: plan?`; a person who watches the board reads `Architect · waits for Alex` | warning | Needs you |
 | waits for the limit | `QA · waits for the limit · back 04:00` | none | stays on its step; not Stuck, not Needs you |
-| blocked | `Stuck · checks failed twice` | danger | Stuck rail; group Stuck in the morning list |
-| past the round cap | `Stuck · QA out of rounds` | danger | Needs you, so the Stuck column does not count it; group Stuck in the morning list |
+| blocked | `Stuck · checks failed twice` | danger | Stuck rail; group Stuck on While you were away |
+| past the round cap | `Stuck · QA out of rounds` | danger | Needs you, so the Stuck column does not count it; group Stuck on While you were away |
 
 Marks (after the state, faint, never a tone): `decided for you` (a fallback decided a gate of this card), `skipped by hand`, `draft`.
 
@@ -103,7 +103,7 @@ Opened with ↩. Left: the transcript (the card's session) or the thread; right:
 
 ## Gates
 
-**Gate page (c1).** From a Needs you card. The rule on top (`decides: you · applies when the card changes the architecture · if you are away or silent 60 min: Fable (model)`), every card at this gate, then the picked card: text, the Architect's summary, the diff and the sketch, the thread. Actions: Approve (A), Ask… (Q), Send back… (B).
+**Gate page (c1).** From a Needs you card. The rule on top (`decides: you · applies when the card changes the architecture · if you don't answer for 60 min: Fable (model)`), every card at this gate, then the picked card: text, the Architect's summary, the diff and the sketch, the thread. Actions: Approve (A), Ask… (Q), Send back… (B).
 - **Ask:** the line says who gets the question; Ask (⌘↩) sends it and the card stays. The fallback timer stops until the agent answers: `Timer paused · 42 min left, then Opus decides`. Another pass by the same step is a return to that step (card #39).
 - **Send back:** pick a step (⌥1–⌥9; each shows the agent and the route back), a note, Send back to ‹step› (⌘↩). From the final gate also the last code step and earlier steps. Esc closes either form.
 
@@ -159,7 +159,6 @@ F on a task: send it to a board (pick the board; it enters at the board's first 
 - Stuck opens its list with the four choices; Decided for you opens a list with Give it back to me, Mark read, See the diff, then revert.
 - A gate: the rule, the summary, Approve, Ask, Send back.
 - New idea by voice: the dictated text goes to the Analyst as a draft card.
-- What I brought: my ideas and where each stands.
 
 ## Keys
 
@@ -167,7 +166,7 @@ Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while
 
 | Where | Keys |
 |---|---|
-| Board | j k card · h l column (rails open on focus) · ↩ open · Esc back · / filter · ⌘N new card or idea (⌘↩ adds it as it is) · ⇧W workflow · ⇧T the team · I Needs you across boards · [ ] previous / next board · ⇧A I'm away |
+| Board | j k card · h l column (rails open on focus) · ↩ open · Esc back · / filter · ⌘N new card or idea (⌘↩ adds it as it is) · ⇧W workflow · ⇧T the team · I Needs you across boards · [ ] previous / next board |
 | Card | D done · E edit · S move to a step (past a gate too) · P priority · W won't do · T thread · F moves only · @ mention · Tab transcript ↔ side column · Y make a skipped gate apply, O open in Agents (side column only) |
 | Card with parts | j k part · ↩ open the part or the finished parts · ⌘↩ try the picked blocked part again; on the page of a part: ⌘↩ try again · W leave it out |
 | Gate | A approve · Q ask · B send back · ⇧Q ask again · forms: ⌘↩ ask or send back, ⌥1–⌥9 pick a step, Esc close |
@@ -177,9 +176,9 @@ Checked against `docs/shortcuts.md` (19 Dec 2026). Plain letters work only while
 | Profile | E edit · N add a note · ↩ edit a note · U undo a new note · R run a retro now · Esc back |
 | Backlog | F send the task to a board |
 | Agents | ⌘[ back to the card (on a card session's page; local executor only) |
-| Everywhere | ⌘K › I'm away · ⌥⌘J the decision flow: gates, stops and questions of cards among the other requests · ⌃⌘J next that needs you: one queue of sessions and cards, oldest first; a card opens on the Factory · ⌘/ all keys |
+| Everywhere | ⌥⌘J the decision flow: gates, stops and questions of cards among the other requests · ⌃⌘J next that needs you: one queue of sessions and cards, oldest first; a card opens on the Factory · ⌘/ all keys |
 
-Notes for the builder: D E S P W keep Backlog's meanings on a card. ⌥1–⌥3 on a Stuck row follow the card-option pattern of Agents' cards. ⇧A is only in the Factory: elsewhere it would type "A". Every key goes into `docs/shortcuts.md` in the commit that binds it (a Factory section, the Backlog F row, the Agents ⌘[ row, the ⌃⌘J row).
+Notes for the builder: D E S P W keep Backlog's meanings on a card. ⌥1–⌥3 on a Stuck row follow the card-option pattern of Agents' cards. Every key goes into `docs/shortcuts.md` in the commit that binds it (a Factory section, the Backlog F row, the Agents ⌘[ row, the ⌃⌘J row).
 
 ## Time (r8)
 
@@ -234,7 +233,6 @@ The Factory plugin decides every meaning below once (CLAUDE.md: needs you and gr
 | card `route`: per step done / here / ahead / skipped (by whom, why) / skippedByHand, `loops` and `cap` | route in the card, dots, phone |
 | card `timeline`: thread posts and moves, each with who, when, why | timeline, F filter |
 | board `columns` with counts, In progress `groups` with counts and queued counts, `team` line (role, filler, state) | board header and columns |
-| morning: `away` (from, to), groups waitsForYou, broken, settled, landed, `limitStood` count | the morning list, phone first screen |
 | board check: items with `source` (fromYourWords text, or assumption), `trial` result, live-change impact per card | Workflow |
 | agent: profile fields, memory notes (date, source, `new`), retro result | profile, notification |
 | session `card` (board, card id, title, step) in `agents.sessions`, from the local executor | the chip on the Agents row, the header, "Back to the card" |

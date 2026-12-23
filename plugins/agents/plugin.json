@@ -52,7 +52,6 @@
       {"keys": "cmd+shift+return", "action": "Aside: open the Send back panel", "when": "an aside is open"},
       {"keys": "cmd+shift+k", "action": "Aside: keep it as its own session", "when": "an aside is open"},
       {"keys": "shift+m", "action": "Mark all read: the page's rows go, what came after it was drawn stays", "when": "While you were away is open in Agents"},
-      {"keys": "shift+a", "action": "I'm away, or I'm back", "when": "While you were away is open in Agents and the Factory runs"},
       {"keys": "g", "action": "Take back what was decided without you: the gate asks you again", "when": "a card decided without you is picked on While you were away"},
       {"keys": "w", "action": "Won't do… (asks to confirm)", "when": "a blocked card is picked on While you were away"},
       {"keys": "cmd+.", "action": "Stop the running turn (the session header's Stop prints it; in an aside beside its parent, the Stop of the column with focus); on a running graph run's page, stop the run (confirmed)", "when": "Agents, a turn runs or a running run is open in Graphs, from any pane, the prompt too"}
@@ -816,7 +815,7 @@
       {
         "id": "agents.away-open",
         "title": "While you were away",
-        "description": "Opens the page \"While you were away\" of the workspace in Agents. Only the user, or the factory plugin for them; an agent session is refused.",
+        "description": "Opens the page \"While you were away\" of the workspace in Agents. Only the user; an agent session is refused.",
         "details": "Selects the page in the Agents section and focuses it; it reads nothing and marks nothing. Refused with \"only the user presses this\" for an agent, a session or another plugin. Returns nothing.",
         "args": {"properties": {}}
       },
@@ -1058,7 +1057,7 @@
         "title": "Set a plugin's rows on the \"While you were away\" page",
         "hidden": true,
         "description": "Only the factory and cron plugins, each for itself: replaces the rows that plugin has on the \"While you were away\" page of the workspace, and says which of them the user has read. Not for agents.",
-        "details": "Only the plugin named in home may call it, and home is factory or cron (\"invalid_params: only the factory and cron plugins set their own news\"). Replaces the whole list of that home in the call's workspace: entries [{id, rev, group, number?, title, text?, at, commit?, acts?}]. group is broken, decided or finished for factory and broken for cron. rev names the fact: the same id with the same rev keeps its place and stays read, a new rev is a new fact and is unread again. A row that is not in the list goes, and comes back read when it was read. An entry older than 7 days, or older than the first start of this page, is not taken. acts [{id, label, icon?, caption?, hint?, key?, confirm?}] are the actions of the row; the page runs factory.away-act for them. away {on, since, until} is the user's \"I'm away\" of the workspace, notes are quiet lines, stuck is how many cards are stuck (blocked or out of rounds), read ones too, and stuckPage is the factory page that shows them. The rows are stored; away, notes, stuck and stuckPage are kept in memory, so the plugin sends its list again on its start, on agents.ready and on each agents.changed of the kind away. The rows of a home are hidden while its plugin is stopped. Returns {read: [{id, rev}]}, the sent entries that the user has read.",
+        "details": "Only the plugin named in home may call it, and home is factory or cron (\"invalid_params: only the factory and cron plugins set their own news\"). Replaces the whole list of that home in the call's workspace: entries [{id, rev, group, number?, title, text?, at, commit?, acts?}]. group is broken, decided or finished for factory and broken for cron. rev names the fact: the same id with the same rev keeps its place and stays read, a new rev is a new fact and is unread again. A row that is not in the list goes, and comes back read when it was read. An entry older than 7 days, or older than the first start of this page, is not taken. acts [{id, label, icon?, caption?, hint?, key?, confirm?}] are the actions of the row; the page runs factory.away-act for them. From the factory, notes are quiet lines, stuck is how many cards are stuck (blocked or out of rounds), read ones too, and stuckPage is the factory page that shows them. The rows are stored; notes, stuck and stuckPage are kept in memory, so the plugin sends its list again on its start, on agents.ready and on each agents.changed of the kind away. The rows of a home are hidden while its plugin is stopped. Returns {read: [{id, rev}]}, the sent entries that the user has read.",
         "args": {
           "properties": {
             "home": {"type": "string", "enum": ["factory", "cron"], "description": "The calling plugin's id."},

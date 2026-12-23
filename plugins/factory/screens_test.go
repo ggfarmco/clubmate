@@ -124,7 +124,7 @@ func (e *screenEnv) allPages() []sdui.Node {
 	journal := journalPage(b.ID, journalFilter{})
 	e.a.prepare(e.t.Context(), testWS, journal)
 	var out []sdui.Node
-	for _, id := range []string{pageNeeds, boardPage(b.ID), card, gate, gatePage(b.ID, last.Step, last.ID), profile, team, newAgentPage(b.ID, "qa"), rolePage(b.ID, "qa"), textsPage(b.ID, "developer"), howto, mergeFormPage(b.ID), rulePage(b.ID), journal, pageIdea, pageMine, pageMorning} {
+	for _, id := range []string{pageNeeds, boardPage(b.ID), card, gate, gatePage(b.ID, last.Step, last.ID), profile, team, newAgentPage(b.ID, "qa"), rolePage(b.ID, "qa"), textsPage(b.ID, "developer"), howto, mergeFormPage(b.ID), rulePage(b.ID), journal, pageIdea} {
 		out = append(out, e.a.pageTree(e.t.Context(), testWS, id))
 	}
 	out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, team, true))

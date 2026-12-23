@@ -81,17 +81,11 @@ type State struct {
 	Began  time.Time `json:"began"`
 }
 
-type Away struct {
-	On    bool
-	Since time.Time
-}
-
 type space struct {
 	rows  map[string]Row
 	mark  Mark
 	next  int64
 	live  map[string]bool
-	away  Away
 	notes []string
 	stuck int
 	page  string
@@ -301,7 +295,6 @@ func (s *Store) retain(ctx context.Context, ws, home, prefix string, keep map[st
 
 type HomeNews struct {
 	Rows  []Row
-	Away  *Away
 	Notes []string
 	Stuck int
 	Page  string
@@ -327,13 +320,11 @@ func (s *Store) SetHome(ctx context.Context, ws, home string, in HomeNews) ([]ag
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sp := s.space(ws)
-	if !sp.live[home] || !slices.Equal(sp.notes, in.Notes) && in.Away != nil || (sp.stuck != in.Stuck || sp.page != in.Page) && in.Away != nil {
-		changed = true
-	}
+	changed = changed || !sp.live[home]
 	sp.live[home] = true
-	if in.Away != nil {
-		changed = changed || sp.away != *in.Away
-		sp.away, sp.notes, sp.stuck, sp.page = *in.Away, slices.Clone(in.Notes), in.Stuck, in.Page
+	if home == agentsapi.HomeFactory {
+		changed = changed || !slices.Equal(sp.notes, in.Notes) || sp.stuck != in.Stuck || sp.page != in.Page
+		sp.notes, sp.stuck, sp.page = slices.Clone(in.Notes), in.Stuck, in.Page
 	}
 	if changed {
 		s.stale(ws)
@@ -358,7 +349,7 @@ func (s *Store) DropHome(home string) []string {
 		}
 		delete(sp.live, home)
 		if home == agentsapi.HomeFactory {
-			sp.away, sp.notes, sp.stuck = Away{}, nil, 0
+			sp.notes, sp.stuck = nil, 0
 		}
 		s.stale(ws)
 		out = append(out, ws)
@@ -550,7 +541,7 @@ func (s *Store) View(ws string) *View {
 	if sp.view != nil {
 		return sp.view
 	}
-	in := foldInput{rows: sp.rows, live: sp.live, mark: sp.mark, away: sp.away, spans: s.spans, workspace: ws}
+	in := foldInput{rows: sp.rows, live: sp.live, mark: sp.mark, spans: s.spans, workspace: ws}
 	if app := s.spaces[AppKey]; app != nil {
 		in.app, in.appMark = app.rows, app.mark
 	}

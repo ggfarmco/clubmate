@@ -7,14 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"slices"
 	"strings"
 	"time"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/internal/news"
-	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -22,7 +20,6 @@ const (
 	cronSidebarSlot = "cron.sidebar"
 	corePlugin      = "core"
 	stuckPage       = "needs"
-	awayActMe       = "away"
 )
 
 var (
@@ -64,7 +61,7 @@ func (a *app) awayPageOf(workspace string, phone bool, back string, infos []sess
 	view := a.news.View(workspace)
 	names, _ := a.news.Spaces()
 	waits := waitingEntries(infos)
-	page := awayPage{View: view, Phone: phone, Now: time.Now(), Waits: len(waits), Others: awayOthers(a.news, a.presentSpaces(names), workspace), Back: back != "", Factory: slices.Contains(view.Homes, agentsapi.HomeFactory)}
+	page := awayPage{View: view, Phone: phone, Now: time.Now(), Waits: len(waits), Others: awayOthers(a.news, a.presentSpaces(names), workspace), Back: back != ""}
 	if len(waits) > 0 {
 		page.First = waits[0].Label
 	}
@@ -93,9 +90,6 @@ func (a *app) awayEvent(ctx context.Context, ev pluginsdk.UIEvent, phone bool) (
 		}
 		a.newsChanged(ctx, map[string]bool{ws: true, news.AppKey: true})
 		return nil, nil
-	case actAwayMe:
-		on := ev.NodeID == awayLeaveNode
-		return nil, a.host.RunCommand(ctx, cmdid.FactoryAwayAct, ws, agentsapi.AwayAct{Act: awayActMe, On: &on}, nil)
 	case actAwayWaits:
 		return a.openWaits(ctx, ws, phone)
 	}
@@ -226,7 +220,7 @@ func (a *app) openWaits(ctx context.Context, ws string, phone bool) (any, error)
 }
 
 func (a *app) awayOpenCommand(ctx context.Context, cmd pluginsdk.CommandRun) (any, error) {
-	if cmd.Agent || cmd.Caller != "" || cmd.Via != "" && cmd.Via != corePlugin && cmd.Via != factoryPlugin {
+	if cmd.Agent || cmd.Caller != "" || cmd.Via != "" && cmd.Via != corePlugin {
 		return nil, errUserAction
 	}
 	return nil, a.open(ctx, cmd.WorkspaceID, awayPageID)

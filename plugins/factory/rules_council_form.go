@@ -128,7 +128,7 @@ func voteLines(rule string, n int, on, lead string) []voteCase {
 }
 
 func sessionsText(n, was int, each string) string {
-	text := countWord(n, "session") + " for each " + each
+	text := countNoun(n, "session") + " for each " + each
 	if n != was {
 		text += ", now " + strconv.Itoa(was)
 	}
@@ -170,7 +170,7 @@ func voteSessions(fresh, kept []string) string {
 	if len(fresh) == 0 {
 		return textSameSeats
 	}
-	out := countWord(len(fresh), "new session") + " for each vote: " + texts.And(fresh) + "."
+	out := countNoun(len(fresh), "new session") + " for each vote: " + texts.And(fresh) + "."
 	if len(kept) > 0 {
 		out += " " + texts.And(kept) + oneOrMany(len(kept), " votes in the session it has.", " vote in the sessions they have.")
 	}

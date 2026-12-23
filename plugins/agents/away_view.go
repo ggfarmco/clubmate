@@ -18,22 +18,17 @@ const (
 	awaySection  = "agents.away"
 	awayMainSlot = awaySection + ".main"
 	awayTitle    = "While you were away"
-	awayOnTitle  = "You are away"
 	awayIcon     = "sun.horizon"
-	awayMoon     = "moon"
 	awayTree     = "away/rows"
 	awayKeysNode = "away/keys"
 
 	actAwayMark  = "awayMark"
-	actAwayMe    = "awayMe"
 	actAwayWaits = "awayWaits"
 	actAwayOpen  = "awayOpen"
 	actAwayAct   = "awayAct"
 	actAwayKey   = "awayKey"
 
 	awayMarkNode  = "read"
-	awayLeaveNode = "away/leave"
-	awayBackNode  = "away/back"
 	awayWaitsNode = "away/waits"
 	awayStuckID   = "away/stuck"
 	awayQuietID   = "away/quiet"
@@ -47,12 +42,11 @@ const (
 	foldDay      = "away/day:"
 	foldRow      = "away/row:"
 
-	awayHints    = "↑↓ row · ↩ open · ⇧M mark all read · ⇧A I'm away"
-	awayFirst    = "After an hour or more away, this page lists what broke, what was decided without you and what landed."
-	awayFirstKey = "Press I'm away when you leave: a gate with a fallback decider does not wait for you."
-	awayNothing  = "Nothing changed while you were away."
-	awayStays    = "A card that waits or is stuck stays where it is."
-	awayRevert   = "Revert… is on the card"
+	awayHints   = "↑↓ row · ↩ open · ⇧M mark all read"
+	awayFirst   = "After an hour or more away, this page lists what broke, what was decided without you and what landed."
+	awayNothing = "Nothing changed while you were away."
+	awayStays   = "A card that waits or is stuck stays where it is."
+	awayRevert  = "Revert… is on the card"
 
 	dayForm     = "Mon 2 Jan"
 	weekdayForm = "Mon 15:04"
@@ -70,16 +64,15 @@ type awayOther struct {
 }
 
 type awayPage struct {
-	View    *news.View
-	Phone   bool
-	Now     time.Time
-	Waits   int
-	First   string
-	Others  []awayOther
-	Pick    string
-	Folds   map[string]bool
-	Back    bool
-	Factory bool
+	View   *news.View
+	Phone  bool
+	Now    time.Time
+	Waits  int
+	First  string
+	Others []awayOther
+	Pick   string
+	Folds  map[string]bool
+	Back   bool
 }
 
 func awayMarkID(v *news.View) string {
@@ -174,25 +167,11 @@ func (p awayPage) view() sdui.Node {
 }
 
 func (p awayPage) header(actions ...sdui.Node) sdui.Node {
-	if p.View.AwayNow.On {
-		return sdui.Header(awayOnTitle, sdui.HeaderProps{Icon: awayMoon, Large: true, Meta: "Since " + awayClock(p.View.AwayNow.Since, p.Now)}, actions...)
-	}
 	return sdui.Header(awayTitle, sdui.HeaderProps{Icon: awayIcon, Large: true, Meta: awaySpanWords(p.View.Absences, p.Now)}, actions...)
 }
 
-func (p awayPage) awayButton() (sdui.Node, bool) {
-	if !p.Factory {
-		return sdui.Node{}, false
-	}
-	id, label, variant := awayLeaveNode, "I'm away", sdui.VariantGhost
-	if p.View.AwayNow.On {
-		id, label, variant = awayBackNode, "I'm back", sdui.VariantSecondary
-	}
-	return sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(id, label, awayMoon), actAwayMe), variant), "shift+a"), true
-}
-
 func (p awayPage) markButton() (sdui.Node, bool) {
-	if p.View.Empty() || p.View.AwayNow.On {
+	if p.View.Empty() {
 		return sdui.Node{}, false
 	}
 	return sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(awayMarkID(p.View), "Mark all read", "checkmark"), actAwayMark), sdui.VariantSecondary), "shift+m"), true
@@ -201,16 +180,12 @@ func (p awayPage) markButton() (sdui.Node, bool) {
 func (p awayPage) lines() []sdui.Node {
 	v := p.View
 	switch {
-	case v.AwayNow.On || !v.Away.Empty():
+	case !v.Away.Empty():
 		return nil
 	case len(v.Absences) > 0:
 		return []sdui.Node{sdui.Text(awayNothing)}
 	case v.ReadAt.IsZero():
-		out := []sdui.Node{sdui.Text(awayFirst)}
-		if p.Factory {
-			out = append(out, sdui.MutedText(awayFirstKey))
-		}
-		return out
+		return []sdui.Node{sdui.Text(awayFirst)}
 	case v.Here.Empty():
 		return []sdui.Node{sdui.MutedText("Nothing new since you marked all read at " + awayRead(v.ReadAt, p.Now) + ".")}
 	}
@@ -230,10 +205,8 @@ func (p awayPage) notes() []sdui.Node {
 
 func (p awayPage) macView() sdui.Node {
 	var actions []sdui.Node
-	for _, button := range []func() (sdui.Node, bool){p.awayButton, p.markButton} {
-		if b, ok := button(); ok {
-			actions = append(actions, b)
-		}
+	if b, ok := p.markButton(); ok {
+		actions = append(actions, b)
 	}
 	if p.Back {
 		back := sdui.WithShortcut(sdui.WithAction(sdui.Button(backNode, "Back to the session", "chevron.left"), actBack), "cmd+[")
@@ -561,16 +534,7 @@ func (p awayPage) bar(items []sdui.TreeItem, pick string) sdui.Node {
 var keyMarks = strings.NewReplacer("OPT+", "⌥", "SHIFT+", "⇧", "CTRL+", "⌃", "CMD+", "⌘")
 
 func (p awayPage) phoneView() sdui.Node {
-	button, ok := p.awayButton()
-	var body []sdui.Node
-	switch {
-	case ok && p.View.AwayNow.On:
-		body = []sdui.Node{p.header(), sdui.HStack(button)}
-	case ok:
-		body = []sdui.Node{p.header(sdui.WithOverflow(button))}
-	default:
-		body = []sdui.Node{p.header()}
-	}
+	body := []sdui.Node{p.header()}
 	if p.Waits > 0 {
 		body = append(body, sdui.WithAction(sdui.List(awayWaitsNode, []sdui.Item{{ID: awayWaitsNode, Label: p.waitsWords(), Caption: "First: " + p.First, Icon: "tray", Tone: toneWarning}}, ""), actAwayWaits))
 	}

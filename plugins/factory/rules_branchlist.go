@@ -80,10 +80,10 @@ func moveSentence(b Board, next string, cards []Card) string {
 	move, stay := moveCounts(b, cards)
 	var parts []string
 	if move > 0 {
-		parts = append(parts, countWord(move, "card")+oneOrMany(move, " has", " have")+" no code yet and will land in "+next+".")
+		parts = append(parts, countNoun(move, "card")+oneOrMany(move, " has", " have")+" no code yet and will land in "+next+".")
 	}
 	if stay > 0 {
-		parts = append(parts, countWord(stay, "card")+" already "+oneOrMany(stay, "has code and still lands", "have code and still land")+" in "+baseOf(b)+".")
+		parts = append(parts, countNoun(stay, "card")+" already "+oneOrMany(stay, "has code and still lands", "have code and still land")+" in "+baseOf(b)+".")
 	}
 	if len(parts) == 0 {
 		return "New cards will land in " + next + "."

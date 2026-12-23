@@ -49,7 +49,6 @@ type app struct {
 	guest   *watching
 	notes   *noteCache
 	spends  *spendReader
-	awayMu  sync.Mutex
 	answers sync.Map
 	landing sync.Map
 	waking  sync.Map
@@ -90,7 +89,6 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryGateAnswer:    withArgs(gateAnswerCommand),
 	cmdid.FactoryVerdict:       withArgs(verdictCommand),
 	cmdid.FactoryGiveBack:      withArgs(giveBackCommand),
-	cmdid.FactoryMarkRead:      withArgs(markReadCommand),
 	cmdid.FactoryExport:        withArgs(exportCommand),
 	cmdid.FactoryImport:        withArgs(importCommand),
 	cmdid.FactoryAgents:        typed(agentsCommand),
@@ -121,7 +119,6 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryCardFromBacklog: withArgs(cardFromBacklogCommand),
 	cmdid.FactoryCardEnd:         withArgs(cardEndCommand),
 	cmdid.FactoryAnswer:          withArgs(answerCommand),
-	cmdid.FactoryAway:            withArgs(awayCommand),
 	cmdid.FactoryRevert:          withArgs(revertCommand),
 	cmdid.FactoryMayLand:         withArgs(mayLandCommand),
 	cmdid.FactoryMayHandoff:      withArgs(mayHandoffCommand),
@@ -134,14 +131,13 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryPRCheck:         withArgs(prCheckCommand),
 	cmdid.FactoryBroken:          withArgs(brokenCommand),
 	cmdid.FactoryDecision:        withArgs(decisionCommand),
-	cmdid.FactoryMorning:         typed(morningCommand),
 	cmdid.FactoryAwayAct:         withArgs(awayActCommand),
 	cmdid.FactoryPresence:        typed(presenceCommand),
 	cmdid.FactoryRunsHere:        withArgs(runsHereCommand),
 	cmdGateApply:                 withArgs(gateApplyCommand),
 }
 
-var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryMorning, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision, cmdid.FactoryPresence}
+var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision, cmdid.FactoryPresence}
 
 var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.FactoryRevert: revertLimit}
 

@@ -9,7 +9,6 @@ module CardGates "where a card waits for a verdict or an answer" in plugins {
   value RequestKind: gate | question
   value CardVerdict: approve | revise | send_back | ask_more | answer
 
-  value Settled { cards: list of CardId }
 
   record Request "what a card waits for, from whom, and what came back" {
     id: CardRequestId [key]
@@ -38,14 +37,6 @@ module CardGates "where a card waits for a verdict or an answer" in plugins {
   }
 
   event gate.waits { card: CardId; step: StepId; decider: Address; deadline: Time? }
-
-  command settled(workspace: WorkspaceId, since: Time?, until: Time?): Settled
-      "the gates a fallback decided in this span, not read yet; of one card only the newest is shown" {
-    return cards = each(r in Request where request.workspace = workspace and request.is_settled
-        and not request.read and not request.given_back
-        and (since = none or (request.decided != none and request.decided >= since))
-        and (until = none or (request.decided != none and request.decided <= until)): r.card)
-  }
 
   command drop(card: CardId) "the card was moved by hand, given up or landed: nothing is waited for" {
     for each r in Request where request.card = card and request.waiting and not request.given_back {
@@ -341,19 +332,6 @@ module CardGates "where a card waits for a verdict or an answer" in plugins {
     reject applies_already if any(w in at_step.gate.when: w in conditions)
     ask Cards.add_conditions(card, first 1 of at_step.gate.when)
     ask Threads.mark(card, "you made this gate apply")
-  }
-
-  command mark_read(card: CardId) "Mark a verdict read, or a landing that no gate decided" by user {
-    let unread = first(r in Request: r.card = card and r.is_settled and not r.read)
-    if unread != none { set unread.read = yes } else { ask WayToMain.mark_read(card) }
-  }
-
-  command hand_over_now(workspace: WorkspaceId)
-      "the user is away: what waits for them goes to its fallback at once" {
-    for each r in Request where request.workspace = workspace and request.waiting and request.to_user
-        and request.deadline != none and request.paused_at = none {
-      do hand_over(r)
-    }
   }
 
   block hand_over(request: Request) "a fallback at its usage limit waits for the end of the limit" {

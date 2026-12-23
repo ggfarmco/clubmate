@@ -236,7 +236,7 @@ func (a *app) fallbackText(ws string, ag Agent) string {
 		name := kind
 		switch kind {
 		case fallbackQuestion:
-			name = "questions while you are away"
+			name = "questions you don't answer"
 		case fallbackLimit:
 			name = "on a usage limit"
 		}

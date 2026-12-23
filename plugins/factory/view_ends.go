@@ -70,13 +70,13 @@ func (a *app) mergeEnds(ws, id string, b Board, m mergeAt, d mergeDraft, mac boo
 }
 
 func (a *app) onlyYouText(ws string, m mergeAt, d mergeDraft) string {
-	nobody := "Nobody approves for you, not even “I'm away”"
+	nobody := "Nobody approves for you"
 	switch {
 	case m.free():
 	case !m.Yours:
-		nobody = a.shortName(ws, m.Step.Gate.Decider) + " won't approve, and “I'm away” won't either"
+		nobody = a.shortName(ws, m.Step.Gate.Decider) + " won't approve"
 	case d.Base.To != "":
-		nobody = a.shortName(ws, d.Base.To) + " won't approve after " + secondsText(d.Base.After) + ", and “I'm away” won't either"
+		nobody = a.shortName(ws, d.Base.To) + " won't approve after " + secondsText(d.Base.After)
 	}
 	return nobody + ": other people see a pull request. At night the card waits."
 }

@@ -102,14 +102,6 @@ func TestOnlyTheUserOpensAPullRequest(t *testing.T) {
 			e.tick()
 			return c
 		},
-		"the user is away": func(e *prEnv) Card {
-			e.setBoard(endsPR, after)
-			c := e.atGate()
-			_, err := awayCommand(e.a, e.t.Context(), userCmd(nil), awayArgs{On: new(true)})
-			require.NoError(e.t, err)
-			e.tick()
-			return c
-		},
 		"the gate has no decider": func(e *prEnv) Card {
 			e.setBoard(endsPR, Gate{Final: true})
 			return e.atGate()

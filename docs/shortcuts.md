@@ -230,14 +230,12 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌥1, ⌥2 | On a card page or in the preview of Needs you, when no doc came: Ask again, Answer here | factory |
 | ⌥1–⌥9 | On a card page that asks you: one question with one list, answer at once with that option; else pick that option of the open question (the key after the last option opens Other…). A held key does nothing | factory |
 | ⇧M | Mark all read on While you were away: the rows that were on the page go, what came later stays | agents |
-| ⇧A | I'm away, or I'm back, on While you were away while the Factory runs | agents |
 | ⌥1 / ⌥2 / ⌥3 | More rounds / take it by hand / to the Analyst for the blocked card picked on While you were away | agents |
 | V | Open the card's pull request on GitHub or GitLab in the browser (card page, only when the card has one) | factory |
 | B | Send the card back to the developer when its pull request has failed checks, a conflict or asked changes, was closed, or did not open (card page) | factory |
 | W | Won't do… for the blocked card picked on While you were away (confirmed) | agents |
 | G | Take back what was decided without you, for the card picked on While you were away: its gate asks you again | agents |
 | ↑ ↓ or J K / ← → / ↩ | On While you were away: the row above or below / fold or unfold / open | agents |
-| ⇧A | I'm away, or back (`factory.away`; on a board page, Needs you and the I'm away page; the palette entry I'm away does the same on any screen) | factory |
 | ⌘C | Copy the code of this Mac, while a shared board waits for its owner (that page has no text field) | factory |
 | Tab | On Needs you (Mac): move between the list and the preview of the picked card; ↩ on a row picks it, ↩ on the preview's button opens it | factory |
 

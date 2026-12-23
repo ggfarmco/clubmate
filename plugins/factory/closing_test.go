@@ -42,7 +42,7 @@ func TestASuggestionToCloseStartsNothingUntilTheUserAnswersAlsoAfterARestart(t *
 	hour := func() {
 		for range 60 {
 			clk.advance(time.Minute)
-			_, err := e.a.dueRequestsBy(t.Context(), testWS, clk.now(), true, func(Address) bool { return false }, nil)
+			_, err := e.a.dueRequestsBy(t.Context(), testWS, clk.now(), func(Address) bool { return false }, nil)
 			require.NoError(t, err)
 			e.a.tick(t.Context(), testWS)
 		}

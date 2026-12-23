@@ -1,17 +1,8 @@
-[partial("the words of the morning list, and the cards that a usage limit stopped in the span")]
-module Retros "what a board learns from its finished cards, and the morning report" in plugins {
-  code at "plugins/factory/retro.go", "plugins/factory/retro_accept.go", "plugins/factory/morning.go"
-  docs at "docs/factory.md" section "Needs you and the morning"
+module Retros
+    "what a board learns from its finished cards, and what the user does with a stuck one" in plugins {
+  code at "plugins/factory/retro.go", "plugins/factory/retro_accept.go", "plugins/factory/broken.go"
+  docs at "docs/factory.md" section "Needs you"
 
-  value AwaySpan { since: Time; until: Time? }
-  value Morning "what the user reads after being away" {
-    away: AwaySpan?
-    waits_for_you: list of CardId
-    broken: list of CardId
-    settled: list of CardId "a fallback decided for the user"
-    landed: list of CardId "with no gate"
-  }
-  value Presence { away: Flag; since: Time? }
   value BrokenAct: more_rounds | by_hand | to_analyst | give_up
 
   record Retro "one retro; the team's retro of a done card starts by itself once" {
@@ -25,14 +16,6 @@ module Retros "what a board learns from its finished cards, and the morning repo
     done: Flag [default no]
     changed: Count [default 0]
     told: Flag [default no]
-  }
-
-  record Away "one per workspace" {
-    workspace: WorkspaceId [key]
-    on: Flag [default no]
-    since: Time?
-    until: Time?
-    untold: Text? "the notification that is still to be posted"
   }
 
   command retro(agent: TeamAgentId?, card: CardId?) "Run a retro" by user {
@@ -128,53 +111,6 @@ module Retros "what a board learns from its finished cards, and the morning repo
     }
   }
 
-  command morning(workspace: WorkspaceId): Morning "Morning list" by user {
-    let seen = Away of workspace
-    ask Cards.listed(workspace) {
-      done(waits, broke) goes on
-    }
-    ask CardGates.settled(workspace, seen.since, seen.until) {
-      done(settled) goes on
-    }
-    ask WayToMain.ungated(workspace, seen.since, seen.until) {
-      done(landed) goes on
-    }
-    return away = if seen != none and seen.since != none then AwaySpan(since = seen.since,
-          until = if seen.on then now else seen.until) else none,
-        waits_for_you = waits, broken = broke, settled, landed
-  }
-
-  [partial("the text names both numbers")]
-  command away(workspace: WorkspaceId, on: Flag?): Presence
-      "I'm away: what waits for the user goes to its fallback; without `on` it turns over" by user {
-    if no Away of workspace exists { create fresh: Away { workspace } }
-    let record = Away of workspace
-    if record != none {
-      let next = if on != none then on else not record.on
-      if next and not record.on {
-        set record.on = yes
-        set record.since = now
-        set record.until = none
-        ask CardGates.hand_over_now(workspace)
-      } else if record.on and not next {
-        set record.on = no
-        set record.until = now
-        ask CardGates.settled(workspace, record.since, now) {
-          done(settled) goes on
-        }
-        ask WayToMain.ungated(workspace, record.since, now) {
-          done(landed) goes on
-        }
-        if count(settled) + count(landed) > 0 {
-          set record.untold = "While you were away: how many were settled, how many landed"
-          do tell_return(record)
-        }
-      }
-    }
-    let after = Away of workspace
-    return away = after.on, since = after.since
-  }
-
   command broken(card: CardId, act: BrokenAct, rounds: Count? [max 10])
       "Act on a card that is blocked or past its round cap" by user {
     ask Cards.read(card) {
@@ -198,7 +134,7 @@ module Retros "what a board learns from its finished cards, and the morning repo
       }
       let there = first(s in setup.steps: s.id = StepId("analyst") or s.role = RoleId("analyst"))
       reject no_analyst_step if there = none
-      ask Cards.move(card, there.id, "sent to the Analyst from the morning list")
+      ask Cards.move(card, there.id, "sent back to the Analyst by hand")
     }
     if act = give_up { ask Cards.give_up_card(card) }
   }
@@ -217,8 +153,6 @@ module Retros "what a board learns from its finished cards, and the morning repo
     every 30 seconds {
       for each r in Retro where not retro.started and not retro.done { do start_retro(r) }
       for each r in Retro where retro.applied and retro.changed > 0 and not retro.told { do tell(r) }
-      for each a in Away where on { ask CardGates.hand_over_now(a.workspace) }
-      for each a in Away where untold != none { do tell_return(a) }
     }
   }
 
@@ -234,18 +168,7 @@ module Retros "what a board learns from its finished cards, and the morning repo
     }
   }
 
-  block tell_return(away: Away) "tried again until it is posted" {
-    let words = away.untold
-    if words != none {
-      ask Notify.post(away.workspace, words, title = "Factory") [within 5 seconds, once] {
-        done { set away.untold = none }
-        no answer { change nothing }
-      }
-    }
-  }
-
   call "factory.{command}"
 
   storage factory_retros stores Retro
-  storage factory_away stores Away
 }

@@ -260,10 +260,31 @@ func waitText(d time.Duration) string {
 	case m > 0:
 		return fmt.Sprintf("%d h %d min", h, m)
 	case h >= 48 && h%24 == 0:
-		return countWord(h/24, "day")
+		return countNoun(h/24, "day")
 	default:
-		return countWord(h, "hour")
+		return countNoun(h, "hour")
 	}
+}
+
+func awayDuration(d time.Duration) string {
+	minutes := int(d.Minutes())
+	h, m := minutes/60, minutes%60
+	switch {
+	case h == 0 && m == 0:
+		return "less than 1 min"
+	case h == 0:
+		return strconv.Itoa(m) + " min"
+	case m == 0:
+		return strconv.Itoa(h) + " h"
+	}
+	return strconv.Itoa(h) + " h " + strconv.Itoa(m) + " min"
+}
+
+func oneOrMany(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 func (a *app) decidedNode(ws, id string, b Board, c Card) (sdui.Node, bool) {

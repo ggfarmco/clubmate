@@ -124,9 +124,11 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	f.waitMore("factory.ready", stopped)
 	f.waitOnlyCardNeedsYou(card)
 
-	require.NoError(t, f.user("factory.away", map[string]any{"on": true}, nil))
-	decider := f.nextSession(card, "architect")
 	gate := f.openGate(card)
+	f.passDeadline(gate)
+	require.NoError(t, f.user("factory.board-write", map[string]any{"board": b.ID, "perDay": 7}, nil))
+	require.NoError(t, f.user("factory.board-on", map[string]any{"board": b.ID}, nil))
+	decider := f.nextSession(card, "architect")
 	require.NoError(t, f.as(decider.ID, "factory.verdict", map[string]any{"request": gate, "verdict": "approve", "notes": "The plan is sound."}, nil))
 
 	dev := f.nextSession(card, "dev")
@@ -167,8 +169,7 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	f.waitHub(orchestrator, "card "+card+" landed as "+commit)
 	testutil.Eventually(t, func() bool { return f.sessionsPerStep(card)["retro"] == 1 }, flowWait)
 
-	require.NoError(t, f.user("factory.away", map[string]any{"on": false}, nil))
-	posted := testutil.WaitEvents(t, f.h.Bus, "notify.posted", func(events []bus.Event) bool { return len(fromFactory(events)) > 0 })
+	posted := testutil.WaitEvents(t, f.h.Bus, "notify.posted", func(events []bus.Event) bool { return len(withRequest(events, "card:"+card)) > 0 })
 
 	var reply flowCardReply
 	require.NoError(t, f.user("factory.card", map[string]any{"card": card}, &reply))
@@ -199,34 +200,7 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	assert.Len(t, withRequest(posted, "card:"+card), 1, "a restart posted the waiting gate again")
 	withdrawn := testutil.WaitEvents(t, f.h.Bus, "agents.changed", func(events []bus.Event) bool { return len(resolvedOnly(withRequest(events, "card:"+card))) > 0 })
 	assert.Len(t, resolvedOnly(withRequest(withdrawn, "card:"+card)), 1, "a restart withdrew the notification of a waiting gate")
-	factoryPosts := fromFactory(posted)
-	require.Len(t, factoryPosts, 1)
-	var row struct {
-		Message string `json:"message"`
-		Open    struct {
-			Section string `json:"section"`
-			Page    string `json:"page"`
-		} `json:"open"`
-	}
-	require.NoError(t, json.Unmarshal(factoryPosts[0].Payload, &row))
-	assert.Equal(t, "While you were away: 1 settled, 1 landed", row.Message)
-	assert.Equal(t, "agents", row.Open.Section)
-	assert.Equal(t, "away", row.Open.Page)
-
-	var morning struct {
-		Settled []struct {
-			Card string `json:"card"`
-		} `json:"settled"`
-		Landed []struct {
-			Card   string `json:"card"`
-			Commit string `json:"commit"`
-		} `json:"landed"`
-	}
-	require.NoError(t, f.user("factory.morning", map[string]any{}, &morning))
-	require.Len(t, morning.Settled, 1)
-	assert.Equal(t, card, morning.Settled[0].Card)
-	require.Len(t, morning.Landed, 1)
-	assert.Equal(t, card, morning.Landed[0].Card)
+	assert.Empty(t, fromFactory(posted))
 
 	f.waitPage("card:"+card, "2 visits")
 	f.waitPage("journal:"+b.ID, "sent it back")
@@ -634,6 +608,21 @@ func (f *flow) waitCard(card string, cond func(flowCard) bool) flowCard {
 		return cond(got)
 	}, flowWait)
 	return got
+}
+
+func (f *flow) passDeadline(request string) {
+	f.t.Helper()
+	key := "req/" + f.ws + "/" + request
+	var stored struct {
+		Value map[string]any `json:"value"`
+	}
+	require.NoError(f.t, f.h.PluginCallResult(f.t, "factory", "storage.get", map[string]any{"key": key}, &stored))
+	require.NotEmpty(f.t, stored.Value["deadline"])
+	stored.Value["deadline"] = time.Now().Add(-time.Minute)
+	require.NoError(f.t, f.h.PluginCall(f.t, "factory", "storage.set", map[string]any{"key": key, "value": stored.Value}))
+	before := f.events("factory.ready")
+	require.NoError(f.t, f.h.Sup.Restart("factory"))
+	f.waitMore("factory.ready", before)
 }
 
 func (f *flow) openGate(card string) string {

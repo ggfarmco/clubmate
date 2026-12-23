@@ -20,19 +20,16 @@ const (
 	newsRev = time.RFC3339Nano
 
 	actGiveBack = "giveBack"
-	actAway     = "away"
 )
 
 var (
 	errAwayDoor    = errors.New("only the \"While you were away\" page of the agents plugin runs this")
 	errNewsStamp   = errors.New("this card changed since the page was drawn: look at it again")
 	errAwayActName = errors.New("invalid_params: act is not one of the card's actions")
-	errAwayOn      = errors.New("invalid_params: the act away needs on")
 )
 
 type News struct {
 	Entries []agentsapi.NewsEntry `json:"entries"`
-	Away    agentsapi.NewsAway    `json:"away"`
 	Notes   []string              `json:"notes,omitempty"`
 	Stuck   int                   `json:"stuck,omitempty"`
 	Page    string                `json:"stuckPage,omitempty"`
@@ -100,16 +97,15 @@ func (a *app) newsRead(ctx context.Context, ws string, read agentsapi.NewsRead) 
 }
 
 func (a *app) newsOf(ws string) News {
-	away := a.store.awayOf(ws)
-	out := News{Entries: []agentsapi.NewsEntry{}, Away: agentsapi.NewsAway{On: away.On, Since: away.Since, Until: away.Until}}
-	for _, l := range a.limitStood(ws, awaySpan(away, a.now())) {
+	out := News{Entries: []agentsapi.NewsEntry{}}
+	for _, l := range a.limitStood(ws) {
 		out.Notes = append(out.Notes, limitLine(l))
 	}
 	boards := map[string]Board{}
 	for _, b := range a.runningBoards(ws) {
 		boards[b.ID] = b
 	}
-	settled := a.lastSettled(ws, nil)
+	settled := a.lastSettled(ws)
 	for _, c := range a.store.cards(ws, "") {
 		b, ok := boards[c.Board]
 		if !ok {
@@ -131,19 +127,21 @@ func (a *app) newsOf(ws string) News {
 	return out
 }
 
-func (a *app) runningBoards(ws string) []Board {
-	return slices.DeleteFunc(a.store.boards(ws), func(b Board) bool { return a.stoppedHere(ws, b.ID) })
+func (a *app) lastSettled(ws string) map[string]Request {
+	last := map[string]Request{}
+	for _, r := range a.store.allRequests(ws) {
+		if r.Kind != requestGate || r.Verdict == nil || !r.Verdict.ByFallback || r.GivenBack || r.Read {
+			continue
+		}
+		if old, ok := last[r.Card]; !ok || r.Verdict.At.After(old.Verdict.At) {
+			last[r.Card] = r
+		}
+	}
+	return last
 }
 
-func awaySpan(away Away, now time.Time) *Span {
-	if away.Since.IsZero() {
-		return nil
-	}
-	until := away.Until
-	if away.On || until.IsZero() {
-		until = now
-	}
-	return &Span{Since: away.Since, Until: until}
+func (a *app) runningBoards(ws string) []Board {
+	return slices.DeleteFunc(a.store.boards(ws), func(b Board) bool { return a.stoppedHere(ws, b.ID) })
 }
 
 func stopped(state string) bool {
@@ -227,6 +225,32 @@ func (a *app) settledText(ws string, b Board, r Request) string {
 	return who + " " + verdictVerb(r.Verdict.Kind) + " the " + cmp.Or(s.Title, r.Step) + " gate"
 }
 
+func verdictVerb(kind string) string {
+	switch kind {
+	case verdictApprove:
+		return "approved"
+	case verdictRevise:
+		return "asked for a revision of"
+	case verdictSendBack:
+		return "sent back"
+	}
+	return kind
+}
+
+func landingText(c Card) string {
+	switch l := c.Landing; {
+	case l == nil:
+		return ""
+	case l.Commit != "":
+		return " · landed"
+	case l.Asked:
+		return " · landing now"
+	case l.Go:
+		return " · waits to land"
+	}
+	return ""
+}
+
 func (a *app) newsNow(ws string, b Board, c Card) string {
 	s, _ := stepOf(b, c.Step)
 	step := cmp.Or(s.Title, c.Step)
@@ -283,12 +307,6 @@ func awayActCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	}
 	user := cmd
 	user.Via = ""
-	if args.Act == actAway {
-		if args.On == nil {
-			return nil, errAwayOn
-		}
-		return awayCommand(a, ctx, user, awayArgs{On: args.On})
-	}
 	ws := cmd.WorkspaceID
 	c, ok := a.store.card(ws, args.Card)
 	if !ok {
@@ -301,7 +319,7 @@ func awayActCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return nil, err
 	}
-	e, ok := a.newsEntry(ws, b, c, a.lastSettled(ws, nil)[c.ID])
+	e, ok := a.newsEntry(ws, b, c, a.lastSettled(ws)[c.ID])
 	if !ok || strings.TrimSpace(args.Rev) == "" || e.Rev != args.Rev {
 		return nil, errNewsStamp
 	}

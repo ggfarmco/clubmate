@@ -23,17 +23,26 @@ const (
 	clockLayout      = "15:04"
 	newBoardPage     = kindHowto + ":new"
 	phoneNeeds       = 3
+
+	formPick = "pick"
+	atParam  = "at"
+
+	labelAnswer       = "Answer"
+	labelApprove      = "Open to approve"
+	labelApproveShort = "Approve"
+	labelOpen         = "Open"
+	titleBroken       = "Stuck"
 )
 
 var errUserOnlyOpen = errors.New("only the user opens a session from the Factory")
 
 const (
-	needsKeyHints = "↩ pick · Tab preview · ⌘N new card or idea · ⇧A I'm away"
+	needsKeyHints = "↩ pick · Tab preview · ⌘N new card or idea"
 	boardKeyLine  = "j k h l move · ↩ open · ⌘N new idea · I needs you"
-	boardKeyHints = "j/k card · h/l column · ↩ open · ⌘N new card or idea · I Needs you · [ previous board · ] next board · ⇧W workflow · ⇧T team · ⇧J journal · ⇧A I'm away"
+	boardKeyHints = "j/k card · h/l column · ↩ open · ⌘N new card or idea · I Needs you · [ previous board · ] next board · ⇧W workflow · ⇧T team · ⇧J journal"
 )
 
-var boardKeys = []string{"[", "]", "i", "shift+w", "shift+t", "shift+j", "shift+a", "cmd+n"}
+var boardKeys = []string{"[", "]", "i", "shift+w", "shift+t", "shift+j", "cmd+n"}
 
 func (a *app) homeTree(ws string) sdui.Node {
 	needs := a.needList(ws)
@@ -46,8 +55,6 @@ func (a *app) homeTree(ws string) sdui.Node {
 		items = append(items, row)
 	}
 	items = append(items, a.blockedRows(ws)...)
-	items = append(items, a.awayRow(ws))
-	items = append(items, sdui.Item{ID: pageMine, Label: "My ideas", Detail: countText(len(a.myIdeas(ws))), Icon: "lightbulb", Activity: pageActivity(pageMine)})
 	items = append(items, a.boardRows(ws)...)
 	list := sdui.WithPickLocal(sdui.List("pages", items, "").WithFilter("Filter cards", 0))
 	list = list.WithMarked(a.sidebarMark(ws)).WithPhoneItems(a.phoneRows(ws, needs, items))
@@ -81,16 +88,40 @@ func (a *app) phoneRows(ws string, needs []Need, items []sdui.Item) []sdui.Phone
 	out = append(out, boards...)
 	add := rows[newBoardPage]
 	add.Icon = "plus"
-	out = append(out, add, sdui.PhoneItem{ID: "phone/more", Section: true})
-	for _, it := range a.blockedRows(ws) {
+	out = append(out, add)
+	stuck := a.blockedRows(ws)
+	if len(stuck) > 0 {
+		out = append(out, sdui.PhoneItem{ID: "phone/more", Section: true})
+	}
+	for _, it := range stuck {
 		row := rows[it.ID]
 		row.Label = strings.Join(slices.DeleteFunc([]string{it.Label, it.Caption}, func(s string) bool { return s == "" }), keySeparator)
 		out = append(out, row)
 	}
-	for _, id := range []string{pageMine, pageMorning} {
-		out = append(out, rows[id])
-	}
 	return out
+}
+
+func (a *app) blockedRows(ws string) []sdui.Item {
+	count := map[string]int{}
+	for _, b := range a.runningBoards(ws) {
+		for _, c := range a.store.cards(ws, b.ID) {
+			if a.stuckCard(ws, b, c) {
+				count[b.ID]++
+			}
+		}
+	}
+	var rows []sdui.Item
+	for _, b := range a.runningBoards(ws) {
+		if n := count[b.ID]; n > 0 {
+			rows = append(rows, sdui.Item{ID: blockedPage(b.ID), Label: titleBroken, Detail: countText(n), Icon: "exclamationmark.triangle", Tone: "danger", Activity: pageActivity(blockedPage(b.ID))})
+		}
+	}
+	if len(rows) > 1 {
+		for i, b := range slices.DeleteFunc(a.runningBoards(ws), func(b Board) bool { return count[b.ID] == 0 }) {
+			rows[i].Caption = b.Title
+		}
+	}
+	return rows
 }
 
 func phoneNeed(n Need) sdui.PhoneItem {
@@ -188,7 +219,7 @@ func (a *app) needsView(ctx context.Context, ws string, mac bool) sdui.Node {
 	} else {
 		body = a.needsBody(ctx, ws, needs, mac)
 	}
-	return pageKeys(pageNeeds, []string{"cmd+n", "shift+a", sdui.KeyTab}, needsKeyHints, sdui.VStack(header, body))
+	return pageKeys(pageNeeds, []string{"cmd+n", sdui.KeyTab}, needsKeyHints, sdui.VStack(header, body))
 }
 
 func (a *app) needsAct(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (any, error) {
@@ -213,8 +244,6 @@ func (a *app) needsAct(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (any
 			return nil, a.needsTab(ctx, ev.WorkspaceID)
 		case "cmd+n":
 			return a.show(ctx, ev.WorkspaceID, pageIdea, mac)
-		case "shift+a":
-			return nil, a.toggleAway(ctx, ev)
 		}
 		return nil, nil
 	}
@@ -716,8 +745,6 @@ func (a *app) boardAct(ctx context.Context, ev pluginsdk.UIEvent, board string, 
 			target = pageNeeds
 		case "cmd+n":
 			target = pageIdea
-		case "shift+a":
-			return nil, a.toggleAway(ctx, ev)
 		}
 		if target == "" {
 			return nil, nil

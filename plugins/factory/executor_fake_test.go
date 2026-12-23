@@ -436,8 +436,6 @@ func (f *fakeExecutor) PRsAsked() []string {
 	return append([]string(nil), f.PRAsks...)
 }
 
-func (f *fakeExecutor) OpenAway(context.Context, string) error { return nil }
-
 func (f *fakeExecutor) SetNews(context.Context, string, News) ([]agentsapi.NewsRead, error) {
 	return nil, nil
 }

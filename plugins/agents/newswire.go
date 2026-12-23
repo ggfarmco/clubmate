@@ -451,21 +451,8 @@ func (a *app) newsSetCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 		seen[e.ID] = true
 		in.Rows = append(in.Rows, news.HomeRow(args.Home, e))
 	}
-	touched := map[string]bool{}
-	if away := args.Away; away != nil {
-		in.Away = &news.Away{On: away.On}
-		if away.On {
-			in.Away.Since = away.Since.UTC()
-		} else if away.Until.After(away.Since) && time.Since(away.Until) < news.Keep {
-			changed, err := a.news.Store.AddSpan(ctx, news.Span{Since: away.Since, Until: away.Until, Workspace: cmd.WorkspaceID})
-			if err != nil {
-				return nil, err
-			}
-			touched[cmd.WorkspaceID] = changed
-		}
-	}
 	read, changed, err := a.news.Store.SetHome(ctx, cmd.WorkspaceID, args.Home, in)
-	if changed || touched[cmd.WorkspaceID] {
+	if changed {
 		a.newsChanged(ctx, map[string]bool{cmd.WorkspaceID: true})
 	}
 	if err != nil {

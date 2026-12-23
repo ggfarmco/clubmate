@@ -63,7 +63,7 @@ public enum Destination: Hashable, Codable, Sendable {
     }
 
     public static func of(entry id: String, target: NotifyOpen? = nil) -> Destination {
-        if let target { return PhoneSections.page(target.section, target.page, in: []) }
+        if let target { return PhoneSections.page(target.section, target.page) }
         if CardEntry.matches(id) { return .section(id: FactoryPluginInfo.id, item: CardEntry.page(of: id)) }
         if GateEntry.matches(id) { return .section(id: GateEntry.section, item: id) }
         if SettingsEntry.matches(id) { return .inbox }

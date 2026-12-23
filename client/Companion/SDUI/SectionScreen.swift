@@ -87,7 +87,7 @@ struct SectionScreen: View {
 
     private func opened(_ id: String) {
         guard section == WikiPluginInfo.id else {
-            let destination = PhoneSections.page(section, id, in: ui.sections)
+            let destination = PhoneSections.page(section, id)
             guard !navigation.isTop(destination) else { return }
             if tabRoot, let ownerTab, navigation.layout != .compact { return navigation.setPath([StackEntry(destination)], tab: ownerTab) }
             return navigation.push(destination, in: entry?.workspace)

@@ -501,7 +501,7 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 			line("- %s", entryLine(e))
 		}
 		if n := len(unread.Left); n > 0 {
-			line("%s did not fit: read them with factory_card {card: %q}.", countWord(n, "comment"), c.ID)
+			line("%s did not fit: read them with factory_card {card: %q}.", countNoun(n, "comment"), c.ID)
 		}
 	}
 	if tail := threadTail(unread.without(entries)); len(tail) > 0 {

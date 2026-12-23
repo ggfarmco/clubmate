@@ -162,7 +162,7 @@ func (a *app) mergeSentence(ws string, b Board, m mergeAt) (line, more string) {
 	case s.To == "":
 		line, more = at+a.voice("only you decide. A card there waits until you answer.", "only %[1]s decides. A card there waits until %[1]s answers."), ""
 	default:
-		line = at + a.shortName(ws, s.To) + " decides if " + a.noAnswer() + " for " + waitText(time.Duration(s.After)*time.Second) + ". " + a.voice("With “I'm away” on, at once.", "When %s is away, at once.")
+		line = at + a.shortName(ws, s.To) + " decides if " + a.noAnswer() + " for " + waitText(time.Duration(s.After)*time.Second) + "."
 		if more == "" {
 			more = "Every card at " + m.Name + " can land without " + a.whom() + "."
 		}
@@ -195,7 +195,7 @@ func (a *app) mergeForm(ws, id string, b Board, f pageForm, mac bool) sdui.Node 
 	} else if d.Now.To != "" || !m.Yours {
 		body = append(body, a.mergeRules(id, m, d, f.Kind == formRule))
 	} else if n := len(d.Now.Risk); n > 0 {
-		body = append(body, sdui.MutedText("Your "+countWord(n, "rule")+oneOrMany(n, " stays", " stay")+" saved."))
+		body = append(body, sdui.MutedText("Your "+countNoun(n, "rule")+oneOrMany(n, " stays", " stay")+" saved."))
 	}
 	foot := a.mergeFoot(ws, id, b, m, d, mac)
 	if f.Kind == formRule {
@@ -224,7 +224,7 @@ func savedNodes(m mergeAt, d mergeDraft) []sdui.Node {
 	case n == 0:
 		return []sdui.Node{sdui.MutedText("Who decides for you stays saved for landing.")}
 	}
-	return []sdui.Node{sdui.MutedText("Who decides for you and your " + countWord(n, "rule") + " stay saved for landing.")}
+	return []sdui.Node{sdui.MutedText("Who decides for you and your " + countNoun(n, "rule") + " stay saved for landing.")}
 }
 
 func (a *app) mergeWho(ws, id string, b Board, m mergeAt, d mergeDraft) sdui.Node {
@@ -237,10 +237,10 @@ func (a *app) mergeWho(ws, id string, b Board, m mergeAt, d mergeDraft) sdui.Nod
 	who := sdui.WithAction(sdui.Select(id+"/form/who", a.whoOptions(ws, d), string(d.Now.To)), actionMergeWho)
 	rows := []sdui.Node{sdui.StrongText(headingAnswer), labeled("Who decides", who)}
 	if d.Now.To == "" {
-		return section(append(rows, sdui.MutedText("Every card at "+m.Name+" waits for you, also with “I'm away” on."))...)
+		return section(append(rows, sdui.MutedText("Every card at "+m.Name+" waits for you."))...)
 	}
 	after := sdui.WithAction(sdui.Select(id+"/form/after", afterOptions(d), strconv.FormatInt(d.Now.After, 10)), actionMergeAfter)
-	note := "With “I'm away” on, " + a.shortName(ws, d.Now.To) + " decides at once. It approves the card or sends it back, and reads the summary and the start of the diff, not all of it."
+	note := a.shortName(ws, d.Now.To) + " approves the card or sends it back, and reads the summary and the start of the diff, not all of it."
 	return section(append(rows, labeled("After", after), sdui.MutedText(note))...)
 }
 
@@ -380,7 +380,7 @@ func (a *app) mergeEffect(ws string, b Board, m mergeAt, d mergeDraft) []string 
 		}
 	}
 	if n := len(slices.DeleteFunc(slices.Clone(next.Risk), func(r RiskRule) bool { return slices.Contains(d.Base.Risk, r) })); n > 0 {
-		out = append(out, countWord(n, "rule")+oneOrMany(n, " is new.", " are new."))
+		out = append(out, countNoun(n, "rule")+oneOrMany(n, " is new.", " are new."))
 	}
 	if m.free() && len(next.Risk) > 0 {
 		out = append(out, "Other cards still land by themselves.")
@@ -422,11 +422,8 @@ func (a *app) waitingSentence(ws string, b Board, m mergeAt, now, next mergeSett
 	if added := slices.DeleteFunc(slices.Clone(next.Risk), func(r RiskRule) bool { return slices.Contains(now.Risk, r) }); len(added) > 0 {
 		kept = " " + keptText(added)
 	}
-	switch {
-	case next.To == "":
+	if next.To == "" {
 		return names + oneOrMany(n, " stays", " stay") + " with you."
-	case a.store.awayOf(ws).On:
-		return "“I'm away” is on, so " + a.shortName(ws, next.To) + " decides " + names + " as soon as " + when + "." + kept
 	}
 	span, whose := secondsText(next.After)+" start", oneOrMany(n, "its ", "their ")
 	if next.After == int64(time.Hour/time.Second) {

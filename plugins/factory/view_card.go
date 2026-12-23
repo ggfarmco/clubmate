@@ -33,6 +33,8 @@ const (
 	actionGateApply = "gateApply"
 	actionRevert    = "revert"
 	actionBringBack = "bringBack"
+	actionGiveBack  = "giveBack"
+	actionWontDo    = "wontDo"
 
 	formMove     = "move"
 	formEdit     = "edit"

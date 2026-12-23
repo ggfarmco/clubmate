@@ -5,8 +5,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"slices"
-	"strconv"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
@@ -20,15 +18,9 @@ const (
 	actionIdeaBoard = "ideaBoard"
 )
 
-const (
-	ideaKeyLine = "⌘↩ add as it is · Esc cancel"
-	mineKeyLine = "↩ open · ⌘N new card or idea"
-)
+const ideaKeyLine = "⌘↩ add as it is · Esc cancel"
 
-var (
-	ideaKeys = []string{"esc"}
-	mineKeys = []string{"cmd+n"}
-)
+var ideaKeys = []string{"esc"}
 
 func (a *app) ideaView(ws, id string) sdui.Node {
 	boards := a.store.boards(ws)
@@ -139,49 +131,6 @@ func (a *app) ideaAct(ctx context.Context, ev pluginsdk.UIEvent, id string, mac 
 			return shown, nil
 		}
 		return opened, nil
-	}
-	return nil, fmt.Errorf("unknown action %q", ev.Action)
-}
-
-func (a *app) myIdeas(ws string) []Card {
-	var mine []Card
-	for _, c := range a.cardsInList(ws) {
-		if c.Requester == userLocal {
-			mine = append(mine, c)
-		}
-	}
-	slices.SortStableFunc(mine, func(x, y Card) int {
-		return cmp.Or(y.Since.Compare(x.Since), cmp.Compare(y.Number, x.Number))
-	})
-	return mine
-}
-
-func (a *app) mineView(ws string) sdui.Node {
-	mine := a.myIdeas(ws)
-	header := sdui.Header("My ideas", sdui.HeaderProps{Icon: "lightbulb", Meta: countText(len(mine)), Large: true})
-	if len(mine) == 0 {
-		return pageKeys(pageMine, mineKeys, "⌘N new card or idea", sdui.VStack(header, sdui.Empty("You have not brought an idea yet")))
-	}
-	items := make([]sdui.Item, 0, len(mine))
-	for _, c := range mine {
-		b, ok := a.store.board(ws, c.Board)
-		if !ok {
-			continue
-		}
-		state, tone := a.stateLine(ws, b, c)
-		target := a.cardTarget(ws, c.ID)
-		items = append(items, sdui.Item{ID: target, Label: "#" + strconv.Itoa(c.Number) + " " + c.Title, Detail: b.Title, Caption: state, Tone: tone, Icon: "lightbulb", Activity: pageActivity(target)})
-	}
-	list := sdui.WithPickLocal(sdui.WithAction(sdui.List(pageMine+"/cards", items, ""), actionOpen))
-	return pageKeys(pageMine, mineKeys, mineKeyLine, sdui.VStack(header, list))
-}
-
-func (a *app) mineAct(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (any, error) {
-	if ev.Action == actionKey {
-		if combo, _ := stringValue(ev.Value); combo == "cmd+n" {
-			return a.show(ctx, ev.WorkspaceID, pageIdea, mac)
-		}
-		return nil, nil
 	}
 	return nil, fmt.Errorf("unknown action %q", ev.Action)
 }

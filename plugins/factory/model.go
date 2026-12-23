@@ -325,7 +325,6 @@ type Landing struct {
 	Gateless   bool      `json:"gateless,omitempty"`
 	Commit     string    `json:"commit,omitempty"`
 	At         time.Time `json:"at,omitzero"`
-	Read       bool      `json:"read,omitempty"`
 	TaskClosed bool      `json:"taskClosed,omitempty"`
 	Reverted   bool      `json:"reverted,omitempty"`
 	ByUser     bool      `json:"byUser,omitempty"`

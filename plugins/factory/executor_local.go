@@ -690,10 +690,6 @@ func (e *localExecutor) OpenSession(ctx context.Context, run string, phone bool)
 	return nil, e.call(ctx, cmdid.AgentsReveal, rec.Workspace, map[string]string{"session": rec.Session}, nil)
 }
 
-func (e *localExecutor) OpenAway(ctx context.Context, ws string) error {
-	return e.call(ctx, cmdid.AgentsAwayOpen, ws, struct{}{}, nil)
-}
-
 func (e *localExecutor) OpenTimes(ctx context.Context, ws, session string, phone bool) (any, error) {
 	if phone {
 		return map[string]any{"open": map[string]string{"section": cmdid.AgentsTimes, "page": timesPage + session}}, nil
@@ -909,7 +905,7 @@ func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need, n
 
 func (e *localExecutor) SetNews(ctx context.Context, ws string, news News) ([]agentsapi.NewsRead, error) {
 	var out agentsapi.NewsSetResult
-	set := agentsapi.NewsSet{Workspace: ws, Home: factoryHome, Entries: news.Entries, Away: &news.Away, Notes: news.Notes, Stuck: news.Stuck, StuckPage: news.Page}
+	set := agentsapi.NewsSet{Workspace: ws, Home: factoryHome, Entries: news.Entries, Notes: news.Notes, Stuck: news.Stuck, StuckPage: news.Page}
 	err := e.call(ctx, cmdid.AgentsNewsSet, ws, set, &out)
 	return out.Read, err
 }
