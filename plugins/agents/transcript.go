@@ -352,7 +352,7 @@ func (s *session) viewSince(fromTurn int, since *cursor, always func(*entry) boo
 	defer s.mu.Unlock()
 	s.loadLocked()
 	v := transcriptView{Session: s.rec, Modes: slices.Clone(s.modes), Configs: slices.Clone(s.configs), Usage: s.usage, Commands: slices.Clone(s.commands), Turns: slices.Clone(s.turns), ReviewStates: maps.Clone(s.reviewStates)}
-	v.Session.DocIndex, v.Session.Prompts, v.Session.PromptArms, v.Session.Routed = nil, nil, nil, false
+	v.Session.DocIndex, v.Session.Prompts, v.Session.PromptArms, v.Session.Routed, v.Session.HubAsks = nil, nil, nil, false, nil
 	v.Session.PermAskedAt, v.Session.LastEnd = nil, nil
 	high := s.log.High()
 	if since != nil && (since.seq > high || since.seq < s.rewoundAt) {

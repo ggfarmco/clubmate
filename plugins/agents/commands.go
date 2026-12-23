@@ -795,6 +795,8 @@ func (a *app) transcriptCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 		a.withTaskContent(&v, w)
 		a.withAsideContent(&v, s)
 		a.withAskDocContent(&v, s)
+	} else {
+		hidePicks(v.Entries)
 	}
 	if args.Last {
 		v = v.lastTurn()
@@ -832,7 +834,7 @@ func (a *app) exportCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 	if err != nil {
 		return nil, err
 	}
-	return exportResult{Dir: args.Dir}, a.export(ctx, s, args.Dir)
+	return exportResult{Dir: args.Dir}, a.export(ctx, s, args.Dir, cmd.Agent)
 }
 
 func (a *app) importCommand(ctx context.Context, cmd pluginsdk.CommandRun, args importArgs) (any, error) {

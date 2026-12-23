@@ -272,8 +272,12 @@ func (a *app) answerPermission(ctx context.Context, ev flowEvent) (flowOutcome, 
 	}
 	done := map[string]string{"allow_once": "You allowed once: ", "allow_always": "You always allow: "}
 	for _, o := range c.Options {
-		if o.ID == ev.option() && done[o.Kind] != "" {
+		switch {
+		case o.ID != ev.option() || strings.HasPrefix(o.Kind, rejectPrefix):
+		case done[o.Kind] != "":
 			return flowOutcome{Done: done[o.Kind] + what}, nil, nil
+		default:
+			return flowOutcome{Done: "You answered: " + o.Label}, nil, nil
 		}
 	}
 	return flowOutcome{Done: "You rejected: " + what}, nil, nil

@@ -210,7 +210,11 @@ func (s *session) permissionLocked() *waitPermission {
 		}
 		var call toolFields
 		_ = json.Unmarshal(en.ToolCall, &call)
-		return &waitPermission{Request: en.ID, Title: call.Title, Kind: call.Kind, Options: slices.Clone(en.Options)}
+		p := &waitPermission{Request: en.ID, Title: call.Title, Kind: call.Kind}
+		if !isPick(en) {
+			p.Options = slices.Clone(en.Options)
+		}
+		return p
 	}
 	return nil
 }

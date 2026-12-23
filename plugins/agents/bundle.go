@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +14,7 @@ import (
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/agents/internal/hub"
 	"clubmate/plugins/agents/internal/masking"
 	"clubmate/plugins/agents/internal/provenance"
 	"clubmate/plugins/internal/agentsapi"
@@ -29,6 +32,7 @@ const (
 var (
 	errExportRunning = errors.New("stop the session's running turn before exporting it")
 	errBundleDir     = errors.New("dir must be an absolute path")
+	errExportAcross  = errors.New("this session holds a card of a message to another workspace: only the user exports it")
 	errBadBundle     = errors.New("not a Clubmate session bundle")
 )
 
@@ -53,7 +57,7 @@ type importResult struct {
 	Worktree string `json:"worktree"`
 }
 
-func (a *app) export(ctx context.Context, s *session, dir string) error {
+func (a *app) export(ctx context.Context, s *session, dir string, agent bool) error {
 	if !filepath.IsAbs(dir) {
 		return errBundleDir
 	}
@@ -61,10 +65,18 @@ func (a *app) export(ctx context.Context, s *session, dir string) error {
 	if turnActive(rec) {
 		return errExportRunning
 	}
+	s.flushLog()
+	a.masks.Wait()
+	log, err := os.ReadFile(logPath(a.stateDir, rec.ID))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if agent && bytes.Contains(log, []byte(`"secret":"`+hub.AskPrefix)) {
+		return errExportAcross
+	}
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return err
 	}
-	s.flushLog()
 	raw, err := json.MarshalIndent(rec, "", "  ")
 	if err != nil {
 		return err
@@ -73,7 +85,7 @@ func (a *app) export(ctx context.Context, s *session, dir string) error {
 	if err := os.WriteFile(filepath.Join(dir, bundleRecord), masked, 0o600); err != nil {
 		return err
 	}
-	if err := copyLog(&a.masks, logPath(a.stateDir, rec.ID), filepath.Join(dir, bundleLog)); err != nil {
+	if err := writeLog(&a.masks, bytes.NewReader(log), filepath.Join(dir, bundleLog)); err != nil {
 		return err
 	}
 	var commits []string
@@ -249,17 +261,21 @@ func dropRef(ctx context.Context, root, ref string) {
 
 func copyLog(b *masking.Book, src, dst string) error {
 	b.Wait()
-	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-		return err
-	}
 	in, err := os.Open(src)
 	if errors.Is(err, os.ErrNotExist) {
-		return os.WriteFile(dst, nil, 0o600)
+		return writeLog(b, bytes.NewReader(nil), dst)
 	}
 	if err != nil {
 		return err
 	}
 	defer in.Close()
+	return writeLog(b, in, dst)
+}
+
+func writeLog(b *masking.Book, in io.Reader, dst string) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+		return err
+	}
 	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err

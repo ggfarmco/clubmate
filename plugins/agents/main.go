@@ -805,7 +805,7 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 	for i := range recs {
 		shared := &recs[i]
 		shared.HubPrior, shared.HubMissed = nil, nil
-		shared.DocIndex, shared.NeighboursTold, shared.HubSeen, shared.QueueTold, shared.LandOverlap, shared.Prompts, shared.PromptArms, shared.Routed = nil, nil, nil, nil, nil, nil, nil, false
+		shared.DocIndex, shared.NeighboursTold, shared.HubSeen, shared.QueueTold, shared.LandOverlap, shared.Prompts, shared.PromptArms, shared.Routed, shared.HubAsks = nil, nil, nil, nil, nil, nil, nil, false, nil
 		shared.PermAskedAt = nil
 		discussion := shared.discussion()
 		shared.Discuss = nil

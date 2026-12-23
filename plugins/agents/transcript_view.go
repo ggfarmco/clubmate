@@ -943,6 +943,9 @@ func withPermissionContent(rec record, entries []*entry, workspace, needsYou str
 	for _, en := range entries {
 		if en.Kind == entryPermission {
 			en.Card = permissionContentOf(rec, en, workspace)
+			if isPick(en) {
+				foldPicks(en.Card)
+			}
 			en.Card.Note = permissionNote(needsYou, rec.ID, en)
 		}
 	}

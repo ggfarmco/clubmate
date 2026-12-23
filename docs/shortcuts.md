@@ -470,6 +470,7 @@ A pending request is docked above the composer.
 | Keys | Action |
 |---|---|
 | ⌥1 ⌥2 ⌥3 | Allow once · Always allow… · Reject: the key each option carries (`shortcut`, printed on its button); works while the prompt has a draft and leaves it untouched. ⌥2 (or a click) opens the Always allow confirm instead of answering. Always reject sits in the card's ••• menu without a key. A request whose options carry no keys keeps ⌥N in button order, "always" options without a key |
+| ⌥1…⌥7 | Card of a message to another workspace whose session you pick: send it to that session, in button order; the key after the last session denies. The bare digits do the same under the condition below; y does nothing there, n denies |
 | ⌥2 again / ⎋ or ↩ | In the Always allow confirm: store the rule and allow / Cancel (the default); nothing is sent before ⌥2 |
 | 1 2 3 | The same without ⌥ (bare 2 opens and confirms Always allow too), only while the session's prompt is focused and empty, the session's transcript is focused (not while g waits), or the request card has focus (click it, or ↩ on its block in the transcript); typed into a prompt with a draft, the digit goes into the draft |
 | y / n | Allow once / Reject once, under the same condition as bare digits |
@@ -598,7 +599,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⇥, ⇧⇥ | In the sheet New: next, previous row |
 | ⌥B | In the sheet New: the next board, when more than one is live |
 | Esc | In the sheet New: cancel the dictation, else close; the text stays |
-| ⌥1 ⌥2 ⌥3 | The pending permission card's keys from the agents plugin (`shortcut` in its `card`): ⌥1 Allow once, ⌥2 opens the Always allow confirm sheet (nothing is stored until its Always allow button), ⌥3 Reject; Always reject in ••• has no key |
+| ⌥1 ⌥2 ⌥3 | The pending permission card's keys from the agents plugin (`shortcut` in its `card`): ⌥1 Allow once, ⌥2 opens the Always allow confirm sheet (nothing is stored until its Always allow button), ⌥3 Reject; Always reject in ••• has no key. On the card of a message to another workspace with several sessions: ⌥1 the session on the first button, ⌥2 Deny; the sessions in ••• have no key, and y does nothing |
 | ⌘↩ | Send the composer's message (Session menu) |
 | ⌥D | Ask in a doc: the "Ask in a doc" capsule in the docked question card's header (`elicitation.askDoc`, `QuestionViews.swift`), also while the composer has focus; the answers picked so far and the composer's text go with it. Only while a question card waits; on the iPhone the same action is the round doc button |
 | ⌥X | On an ask doc page that waits: Not this approach (the "Not this approach… ⌥X" capsule in the detail bar, from the page state's `reject`; `AskDocViews.swift`). On the iPhone it is the first row of ••• and has no key |

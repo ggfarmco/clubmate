@@ -264,10 +264,10 @@ func (s *session) secretAnswerLocked(request string) string {
 
 func (s *session) answerSecretLocked(perm *pendingPermission, option, device string) {
 	ask := perm.secret
-	ask.answer, ask.device = secretAnswers[option], device
 	if ask.across {
 		return
 	}
+	ask.answer, ask.device = secretAnswers[option], device
 	if s.secrets == nil {
 		s.secrets = map[string]*secretAsk{}
 	}
@@ -303,13 +303,17 @@ func secretParams(args secretsapi.AskArgs) json.RawMessage {
 }
 
 func userAskParams(call secretCall, always string) json.RawMessage {
-	raw, err := json.Marshal(call)
-	if err != nil {
-		return nil
-	}
 	options := []acp.PermissionOption{{OptionID: secretOnce, Name: secretOnceLabel, Kind: secretOnce}}
 	if always != "" {
 		options = append(options, acp.PermissionOption{OptionID: secretSession, Name: always, Kind: secretSession})
+	}
+	return optionParams(call, options)
+}
+
+func optionParams(call secretCall, options []acp.PermissionOption) json.RawMessage {
+	raw, err := json.Marshal(call)
+	if err != nil {
+		return nil
 	}
 	options = append(options, acp.PermissionOption{OptionID: secretDeny, Name: secretDenyLabel, Kind: secretDeny})
 	params, err := json.Marshal(acp.RequestPermissionRequest{ToolCall: raw, Options: options})
