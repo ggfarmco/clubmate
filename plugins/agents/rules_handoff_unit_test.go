@@ -27,7 +27,7 @@ var notInherited = map[string]string{
 	"Status": ofMoment, "ClosedBranch": ofMoment, "ClosedStatus": ofMoment, "AutoClosed": ofMoment, "CleanupOnSeen": ofMoment, "Error": ofMoment,
 	"Asks": ofMoment, "Question": ofMoment, "QuestionID": ofMoment, "MayAsk": ofMoment, "AsksParent": ofMoment, "PermAskedAt": ofMoment, "Reminding": ofMoment,
 	"BrowserUntil": ofMoment, "Offers": ofMoment, "Spare": ofMoment, "TurnsOwed": ofMoment, "QueueSpilled": ofMoment, "HereCards": ofMoment,
-	"QueueAsks": ofMoment, "secretCards": ofMoment,
+	"secretCards":    ofMoment,
 	"AgentSessionID": ofProcess, "Mode": ofProcess, "ModeLabel": ofProcess, "ModelID": ofProcess, "ModelName": ofProcess, "EffortName": ofProcess,
 	"Hooked": ofProcess, "Suspended": ofProcess, "AuthWait": ofProcess, "SignIn": ofProcess, "StartNotice": ofProcess,
 	"FirstMode": ofBegin,
@@ -35,7 +35,7 @@ var notInherited = map[string]string{
 	"SystemPrompt": ofRefused, "StartMode": ofRefused, "Aside": ofRefused, "Discuss": ofRefused, "ForkedFrom": ofRefused,
 	"Held": ofWaiting, "HeldGate": ofWaiting, "Calls": ofWaiting, "LimitWait": ofWaiting, "Elsewhere": ofWaiting, "LandReviews": ofWaiting, "ComposerDraft": ofWaiting,
 	"DraftRev": ofWaiting, "Queue": ofWaiting, "OpenCount": ofWaiting, "OpenDecisions": ofWaiting, "OpenOffers": ofWaiting, "OpenSince": ofWaiting,
-	"AskDocs": ofMove, "PluginAsks": ofMove, "AskDocLine": ofMove, "AskHoldUntil": ofMove,
+	"AskDocs": ofMove, "PluginAsks": ofMove, "AskDocLine": ofMove, "AskHoldUntil": ofMove, "QueueAsks": ofMove,
 	"Card": ofBoardOnly, "CardLand": ofBoardOnly,
 }
 

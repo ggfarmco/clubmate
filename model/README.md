@@ -84,6 +84,8 @@ change of the scenarios or of the module. When the two differ, one of them is wr
 
 [agents/handoff_scenarios.roots2](agents/handoff_scenarios.roots2) shows what the next session has after a handoff. These
 run on the model only; `TestTheNextSessionInheritsEachFieldThatNoRuleExcludes` holds the code to the same rule.
+[agents/landing_scenarios.roots2](agents/landing_scenarios.roots2) shows that a change keeps its place in the landing
+queue at a handoff; `TestQueueSurvivesRestart` checks the same on the code.
 
 They are examples, not a proof. A rule with no scenario is not compared, and two requests at once cannot be shown.
 A list of cards that comes from Factory changes one task at most: the plugin does not promise the order of the events of

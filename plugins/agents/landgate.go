@@ -1036,7 +1036,7 @@ func (a *app) landGateCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 		}
 	}
 	if text, ok := a.factoryMayLand(ctx, cmd.WorkspaceID, args); !ok {
-		a.leaveQueues(context.WithoutCancel(ctx), args.Session)
+		a.leaveQueues(ctx, args.Session, "")
 		return landGateResult{State: queueStateRefuse, Text: text}, nil
 	}
 	turn, err := a.joinQueue(ctx, cmd.WorkspaceID, args)
@@ -1434,7 +1434,9 @@ func (a *app) landerClosed(ctx context.Context, s *session) {
 	if s.snapshot().GateFor != nil {
 		return
 	}
-	a.leaveQueues(ctx, s.snapshot().ID)
+	if id := s.snapshot().ID; !a.handingOff(id) {
+		a.leaveQueues(ctx, id, "")
+	}
 	a.gateMu.Lock()
 	var drop []landReview
 	for _, st := range s.snapshot().LandReviews {

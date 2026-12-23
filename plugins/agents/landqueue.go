@@ -58,6 +58,9 @@ const (
 	queueRemovedFormat = "[Clubmate landing queue] The user removed the landing of %s into %s from the queue. Don't call git_land for it again unless the user asks."
 	queueGoneFormat    = "[Clubmate landing queue] The landing queue into %s was dropped because its target is gone; your landing is not queued any more."
 	queueLeftFormat    = "queued: your entry is no longer in the landing queue into %s, so nothing was committed. If the user removed it, don't call git_land again unless the user asks; else call git_land again to take a place."
+	queuePassedFormat  = "[Clubmate landing queue] The earlier session's places in the landing queue are yours now: %s. Clubmate prompts you when it is your turn; then call git_land. Keep the branch as it is until then, unless it has to be fixed or rebased."
+	queuePlaceFormat   = "%s (worktree %s) into %s, place %d of %d"
+	queuePlaceAsks     = ", waits for the user's yes"
 	queueStaged        = "staged"
 	queueEditsIn       = "edits in %s"
 	queueWhyHead       = "waits for uncommitted edits in %s"
@@ -302,6 +305,7 @@ func (a *app) restoreQueues(ctx context.Context) error {
 	}
 	byID := map[string]*landQueue{}
 	active := map[string]time.Time{}
+	passed := map[string]string{}
 	now := time.Now().UTC()
 	for _, key := range keys {
 		var q landQueue
@@ -309,7 +313,16 @@ func (a *app) restoreQueues(ctx context.Context) error {
 			logError("read landing queue "+key, err)
 			continue
 		}
-		q.Entries = slices.DeleteFunc(q.Entries, func(e queueEntry) bool { return e.Mode != queueModeDirty && a.goneLander(e.Session) })
+		q.Entries = slices.DeleteFunc(q.Entries, func(e queueEntry) bool {
+			if e.Mode == queueModeDirty {
+				return false
+			}
+			lander := a.openLander(e.Session)
+			if lander != "" && lander != e.Session {
+				passed[e.Session] = lander
+			}
+			return lander == ""
+		})
 		q.pruneDone(now)
 		a.storeQueue(ctx, &q)
 		if !q.empty() {
@@ -324,12 +337,23 @@ func (a *app) restoreQueues(ctx context.Context) error {
 	a.queues.byID, a.queues.shown, a.queues.active = byID, shown, active
 	a.queues.markLocked()
 	a.queues.mu.Unlock()
+	go func() {
+		for from, to := range passed {
+			a.leaveQueues(ctx, from, to)
+		}
+	}()
 	return nil
 }
 
-func (a *app) goneLander(session string) bool {
+func (a *app) openLander(session string) string {
 	s := a.session(session)
-	return s == nil || s.snapshot().closed()
+	if s != nil && s.snapshot().closed() {
+		s = a.handedTo(s)
+	}
+	if s == nil || s.snapshot().closed() {
+		return ""
+	}
+	return s.snapshot().ID
 }
 
 func (q *landQueue) pruneDone(now time.Time) {
@@ -1059,17 +1083,58 @@ func (a *app) advanceLanded(ctx context.Context, args landGateArgs) {
 	}
 }
 
-func (a *app) leaveQueues(ctx context.Context, session string) {
+func (a *app) leaveQueues(ctx context.Context, session, heir string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupLimit)
+	defer cancel()
 	for _, q := range a.queueList() {
-		if !slices.ContainsFunc(q.Entries, func(e queueEntry) bool { return e.Session == session && e.Mode != queueModeDirty }) {
+		if !slices.ContainsFunc(q.Entries, func(e queueEntry) bool { return e.landsFor(session) }) {
 			continue
 		}
 		_, err := a.mutateQueue(ctx, q.ID, nil, "", func(q *landQueue) error {
-			q.Entries = slices.DeleteFunc(q.Entries, func(e queueEntry) bool { return e.Session == session && e.Mode != queueModeDirty })
+			q.leave(session, heir)
 			return nil
 		})
 		logError("leave landing queue", err)
 	}
+}
+
+func (e queueEntry) landsFor(session string) bool {
+	return e.Session == session && e.Mode != queueModeDirty
+}
+
+func (q *landQueue) leave(session, heir string) {
+	if heir == "" {
+		q.Entries = slices.DeleteFunc(q.Entries, func(e queueEntry) bool { return e.landsFor(session) })
+		return
+	}
+	for i := range q.Entries {
+		e := &q.Entries[i]
+		if !e.landsFor(session) {
+			continue
+		}
+		e.Session, e.Turn = heir, e.Turn && e.State == queueAsks
+		e.Ahead, e.AheadOn, e.AheadBase, e.AheadHead, e.AheadOld, e.AheadTree = false, "", "", "", "", ""
+	}
+}
+
+func passedText(queues []landQueue, session string) string {
+	var places []string
+	for _, q := range queues {
+		for i, e := range q.Entries {
+			if !e.landsFor(session) {
+				continue
+			}
+			place := fmt.Sprintf(queuePlaceFormat, entryWhat(e), e.Worktree, q.Into, i+1, len(q.Entries))
+			if e.State == queueAsks {
+				place += queuePlaceAsks
+			}
+			places = append(places, place)
+		}
+	}
+	if len(places) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(queuePassedFormat, strings.Join(places, "; "))
 }
 
 func (a *app) queueWait(args landGateArgs) float64 {

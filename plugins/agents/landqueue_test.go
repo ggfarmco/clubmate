@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +70,7 @@ func startQueueIn(t *testing.T, gated bool, steps func(repo string) []map[string
 	if steps != nil {
 		script = append(script, steps(repo)...)
 	}
-	f := startEnv(t, env, map[string]any{"prompt": script}, append([]string{testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json")}, plugins...)...)
+	f := startEnv(t, env, map[string]any{"resume": true, "prompt": script}, append([]string{testutil.BuildPluginDir(t, "clubmate/plugins/git", "plugins/git/plugin.json")}, plugins...)...)
 	q := queueSetup{f: f, repo: repo, workspace: f.workspace(t, repo)}
 	if gated {
 		require.NoError(t, f.run(t, q.workspace, "agents.gate-add", map[string]any{"repo": repo}, nil))
@@ -99,6 +100,15 @@ func (q queueSetup) land(t *testing.T, l queueLander) error {
 	return q.f.runAs(t, q.workspace, l.id, "git.land", map[string]any{"path": l.worktree, "message": "feat: " + l.branch}, nil)
 }
 
+func (q queueSetup) handOff(t *testing.T, l queueLander) queueLander {
+	t.Helper()
+	q.f.waitBranchChildDone(t, q.workspace, l.id)
+	var next struct{ Session string }
+	require.NoError(t, q.f.run(t, q.workspace, "agents.handoff", map[string]any{"session": l.id}, &next))
+	l.id = next.Session
+	return l
+}
+
 func (q queueSetup) queue(t *testing.T) queueView {
 	t.Helper()
 	var out struct {
@@ -126,7 +136,7 @@ func (q queueSetup) turns(t *testing.T, l queueLander) []string {
 	if agent == "" {
 		return nil
 	}
-	return q.f.promptsTo(t, agent, turnText)
+	return slices.DeleteFunc(q.f.promptsTo(t, agent, turnText), func(text string) bool { return strings.HasPrefix(text, "[Clubmate handoff]") })
 }
 
 func (q queueSetup) waitTurn(t *testing.T, l queueLander) string {
@@ -164,6 +174,8 @@ func TestQueueSurvivesRestart(t *testing.T) {
 	git(t, q.repo, "reset", "-q")
 	require.NoError(t, q.land(t, h))
 	q.waitTurn(t, a)
+	a, b = q.handOff(t, a), q.handOff(t, b)
+	q.waitTurn(t, a)
 	before := q.queue(t).Entries
 
 	q.f.restartPlugin(t, q.workspace)
@@ -172,4 +184,6 @@ func TestQueueSurvivesRestart(t *testing.T) {
 	assert.FileExists(t, q.mark(t))
 	testutil.Never(t, func() bool { return len(q.turns(t, a)) > 1 }, time.Second)
 	assert.Equal(t, []string{a.id, b.id, c.id}, q.order(t))
+	require.NoError(t, q.land(t, a))
+	q.waitTurn(t, b)
 }

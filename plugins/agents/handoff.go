@@ -57,6 +57,10 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	if len(moved) > 0 {
 		first.Text += "\n\n" + askMovedText(moved)
 	}
+	places := passedText(a.queueList(), old.ID)
+	if places != "" {
+		first.Text += "\n\n" + places
+	}
 	a.connectMu.Lock()
 	defer a.connectMu.Unlock()
 	old.ConnectRequests = s.snapshot().ConnectRequests
@@ -70,10 +74,11 @@ func (a *app) handoff(ctx context.Context, s *session, args handoffArgs, from st
 	s.changed(changeUpdate, true)
 	next.takeAskDocs(moved)
 	a.moveAsks(ctx, s, next)
-	if old.Task != nil {
+	if old.Task != nil || places != "" {
 		a.saveNow(ctx, next)
 		a.saveNow(ctx, s)
 	}
+	a.leaveQueues(ctx, old.ID, next.snapshot().ID)
 	a.moveChildren(ctx, old.ID, next.snapshot().ID)
 	a.publishSuccessor(ctx, old.Workspace, old.ID, next.snapshot().ID)
 	a.endHandoff(old.ID, next.snapshot().ID)

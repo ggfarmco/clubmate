@@ -36,9 +36,7 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
     target: FolderPath "the worktree that has `into` checked out"; last_place: Count [default 0]
   }
 
-  [inherited("lost at a handoff by hand: the change leaves the line, and nobody tells the next session; the"
-      "automatic one waits")]
-  record Entry "a change that waits for its turn" [except left_behind] {
+  record Entry "a change that waits for its turn" {
     id: LandEntryId [key]; queue: LandQueueId
     place: Count "only the order counts; `nth` is what the user sees"
     nth: Count = count(o in Entry: o.queue = queue and o.place <= place)
@@ -394,6 +392,29 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
     remove Entry of e.id
   }
 
+  block leave_lines(session: SessionId) {
+    for each q in Queue where any(e in Entry: e.queue = q.id and e.change.session = session) {
+      for each e in Entry where e.queue = q.id and e.change.session = session { remove Entry of e.id }
+      do advance(q)
+    }
+  }
+
+  block pass_places(old: SessionId, next: SessionId)
+      "a handoff: the next session has the same places, and the first one is told again" {
+    for each q in Queue where any(e in Entry: e.queue = q.id and e.change.session = old) {
+      for each e in Entry where e.queue = q.id and e.change.session = old {
+        set e.change = Change(session = next, into = e.change.into, source = e.change.source,
+          old = e.change.old,
+          tree = e.change.tree)
+        if e is asks {
+          do card(old, "a landing", no)
+          do card(next, "a landing", yes)
+        } else { set e.told_at = none }
+      }
+      do advance(q)
+    }
+  }
+
   block close_card(e: Entry) {
     if e.request != none {
       set e.request = none
@@ -443,7 +464,7 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
   }
 
   [partial("a change of git moves it too; a first one that waits for the user, or is idle for 15 minutes,"
-      "lets a ready one go first")]
+      "lets a ready one go first; a session that was handed off, reopened and closed again leaves too")]
   policy line_moves {
     every 30 seconds { for each q in Queue { do advance(q) } }
     whenever a Review where review.over {
@@ -452,13 +473,14 @@ module Landing "how a change of an agent lands: the gate, the queue, the answer 
     }
     whenever Agents.agents.changed(workspace, session, what, state) happens {
       if what = deleted or state = closed {
-        for each q in Queue where any(e in Entry: e.queue = q.id and e.change.session = session) {
-          for each e in Entry where e.queue = q.id and e.change.session = session { remove Entry of e.id }
-          do advance(q)
-        }
         for each r in Review where review.change.session = session { set r.over = yes }
+        ask Agents.facts(session) {
+          done(handoff_to) { do leave_lines(session) if handoff_to = none }
+          not_found { do leave_lines(session) }
+        }
       }
     }
+    whenever Agents.agents.successor(old, next) happens { do pass_places(old, next) }
   }
 
   call "agents.{command}"

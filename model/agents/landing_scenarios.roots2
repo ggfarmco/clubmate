@@ -1,0 +1,51 @@
+scenarios for Landing "a change keeps its place in the line when its session is handed off" {
+  given home: WorkspaceId
+  given git is plugin(plugin = PluginId("git"))
+  given maria is user
+  given first_lander: SessionId
+  given second_lander: SessionId
+  given next_lander: SessionId
+  given Git.main_of answers main(repo = FolderPath("/work/shop"))
+  given Git.tip answers at(commit = CommitId("aaaa"))
+  given Git.still answers adds
+  given Worktrees.worktree_base answers done(live = no)
+  given Gates.for_landing answers done(rounds = 3)
+  given Turns.tell answers done
+  given Agents.card_waits answers done
+  given Agents.facts answers done(workspace = home, lands_alone = no)
+  given git asks land_gate(session = first_lander, target = FolderPath("/work/shop"),
+    into = BranchName("main"),
+    source = BranchName("one"), old = CommitId("aaaa"), tree = TreeId("t1"))
+  given git asks land_gate(session = second_lander, target = FolderPath("/work/shop"),
+    into = BranchName("main"),
+    source = BranchName("two"), old = CommitId("aaaa"), tree = TreeId("t2"))
+
+  scenario "the next session has the place of the old one, and is not at the end" {
+    given Agents.facts answers done(workspace = home, lands_alone = no, handoff_to = next_lander)
+    when Agents.agents.changed(workspace = home, session = first_lander, what = status,
+      state = closed) happens
+    when Agents.agents.successor(workspace = home, old = first_lander, next = next_lander) happens
+    then asks Agents.card_waits(session = first_lander, shown = no)
+    then asks Agents.card_waits(session = next_lander, shown = yes)
+    when git asks land_gate(session = second_lander, target = FolderPath("/work/shop"),
+      into = BranchName("main"),
+      source = BranchName("two"), old = CommitId("aaaa"), tree = TreeId("t2"))
+    then state = queued and place = 2
+  }
+
+  scenario "a session that closes for good leaves, and the one behind it gets its turn" {
+    when Agents.agents.changed(workspace = home, session = first_lander, what = status,
+      state = closed) happens
+    then asks Turns.tell(session = second_lander)
+  }
+
+  scenario "the turn that the old session had is given to the next one" {
+    given Agents.agents.changed(workspace = home, session = first_lander, what = status,
+      state = closed) happens
+    given Agents.facts answers done(workspace = home, lands_alone = no, handoff_to = next_lander)
+    when Agents.agents.changed(workspace = home, session = second_lander, what = status,
+      state = closed) happens
+    when Agents.agents.successor(workspace = home, old = second_lander, next = next_lander) happens
+    then asks Turns.tell(session = next_lander)
+  }
+}
