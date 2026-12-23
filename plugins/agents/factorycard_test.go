@@ -121,7 +121,11 @@ func (c cardEnv) item(t *testing.T, id string) (sdui.TreeItem, bool) {
 			} `json:"props"`
 		} `json:"children"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(c.f.slotTree(t, c.workspace, "agents.sidebar")), &root))
+	tree := c.f.slotTree(t, c.workspace, "agents.sidebar")
+	if tree == "" {
+		return sdui.TreeItem{}, false
+	}
+	require.NoError(t, json.Unmarshal([]byte(tree), &root))
 	for _, child := range root.Children {
 		if item, ok := treeRow(child.Props.Items, id); ok {
 			return item, true

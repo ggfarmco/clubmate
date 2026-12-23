@@ -83,3 +83,23 @@ fi
 
 make lint-tests
 make lint-copies
+
+base_has() {
+	git --git-dir="$CLUBMATE_TEST_GIT" cat-file -e "$CLUBMATE_TEST_BASE:$1" 2>/dev/null
+}
+
+if base_has tools/archlint || [ -d tools/archlint ]; then
+	lint=$(mktemp -d)
+	trap 'rm -rf "$lint"' EXIT
+	from=$PWD
+	if base_has tools/archlint; then
+		from=$lint
+		git --git-dir="$CLUBMATE_TEST_GIT" archive -o "$lint/base.tar" "$CLUBMATE_TEST_BASE" go.mod go.sum tools/archlint
+		tar -xf "$lint/base.tar" -C "$lint"
+	fi
+	echo "archlint of $([ "$from" = "$lint" ] && echo "the base" || echo "this change, the base has none")"
+	(cd "$from" && go build -trimpath -o "$lint/archlint" ./tools/archlint)
+	"$lint/archlint" -git "$CLUBMATE_TEST_GIT" -base "$CLUBMATE_TEST_BASE"
+else
+	echo "no archlint: this branch and its base are older than tools/archlint"
+fi

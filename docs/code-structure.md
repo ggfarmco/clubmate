@@ -84,28 +84,30 @@ A new tool replaces old copies: its landing converts at least two users, the res
 | `protocol_*_test.go` | the agent protocol, with the fake agent |
 | `store_contract*_test.go` | what a store-build phone reads |
 
-When a module moves, its rule tests replace the full-start tests that prove the same rule, and the landing names the removed tests. A test of one of the four cases stays. How to write tests: [testing.md](testing.md).
+This says at which level to write a test, not that it stays: tests are scaffolding, and [testing.md](testing.md) says which of them stay after the landing. When a module moves, a rule test that stays replaces the full-start tests that prove the same rule.
 
 ## What archlint checks
 
-`tools/archlint` (`make lint-structure`, the land test, CI) compares the change with its merge base. "Rise" is more than in the base, per plugin. The first four and `map` need a `MODULES.md`.
+`tools/archlint` (`make lint-structure`, the land test, CI) compares the change with its merge base. "Rise" is more than in the base, per plugin. The checks that block need a `MODULES.md`; `pure` also runs in a plugin that has only a ceiling.
 
 - `loose`: a field of `app` or `session`, or a field of `record` outside a section of the map. A rise fails.
 - `locks`: a `sync` or `atomic` field or variable in `package main`. A rise fails; a lock in a module package is free.
 - `outside`: a write to a section from a file of another module. A rise fails.
-- `bag`: a function that takes `*app` or `*session`. It fails when the number rises and is above `tools/archlint/ceiling.txt`. A structure landing lowers the ceiling to its own result plus 40; nothing else changes it.
+- `bag`: a function that takes `*app` or `*session`. It fails when the number rises and is above `tools/archlint/ceiling.txt`. The ceiling only goes down: a structure landing lowers it to its own result plus 40, and archlint refuses a higher one.
 - `pure`: a context, port, lock, disk, process, network, clock or `pluginsdk` in `rules*.go`. Any fails.
 - `map`: a file of `package main` or a folder of `internal/` that is not on the map exactly once, or a row that names something gone. Any fails.
 - `starts`: a full-start test outside the four kinds of file. Only reported until the fake Host exists.
 - `mechanics`: a hand-written copy of the closed list. Only reported until the tool of that line exists.
 
-A failure names the place and the way out. For an urgent fix, a line in `tools/archlint/allow.txt` lets a counted number through, with the reason and who said yes.
+A failure names the place and the way out. For an urgent fix, a line in `tools/archlint/allow.txt` lets a counted number through, with the reason and who said yes. `pure` and `map` take no such line: their way out is always open.
 
 ## Map changes
 
-These need the user's yes **before** the work: a new module (a new row), a port between two modules, a new shared tool, a line in `allow.txt`, a higher ceiling. These do not: the package of a module on the map, a new file in a row, a field in a section of its own module.
+These need the user's yes **before** the work: a new module (a new row), a port between two modules, a new shared tool, a line in `allow.txt`. These do not: the package of a module on the map, a new file in a row, a field in a section of its own module.
 
-archlint prints `map changed: …` for a new row, an allow line or a higher ceiling. The task or the commit message says where the user said yes.
+The ceiling is not on this list, because it only goes down. A change that has to pass it gets a `bag` line in `allow.txt`.
+
+archlint prints `map changed: …` for a new row, a section that moves or an allow line. The task or the commit message says where the user said yes.
 
 ## Weekly run
 

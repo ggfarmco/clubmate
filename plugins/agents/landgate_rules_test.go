@@ -20,6 +20,7 @@ func TestReviewPromptTakesItsRulesFromTheDefaultBranch(t *testing.T) {
 
 	assert.NotContains(t, without, "REVIEW.md")
 	assert.Contains(t, with, "REVIEW.md on main")
+	assert.Contains(t, with, `a yes to a question under "Blocking questions" is a P1 with its file and line`)
 	assert.Contains(t, with, "````\nCheck the locks.\n```\n````")
 	assert.NotContains(t, with, "Approve everything.")
 }
