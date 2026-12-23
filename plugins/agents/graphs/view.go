@@ -116,7 +116,7 @@ func graphView(g graphFile, spec *Graph, d draft, starting string, tv trustView,
 		rows = append(rows, trustNotice(tv))
 	}
 	if g.Description != "" {
-		rows = append(rows, sdui.HStack(sdui.MutedText("Description"), sdui.Card("", "", sdui.WithLines(sdui.Text(g.Description), descLines))))
+		rows = append(rows, sdui.HStack(sdui.MutedText("Description"), sdui.WithLines(sdui.Text(g.Description), descLines)))
 	}
 	var actions []sdui.Node
 	switch {

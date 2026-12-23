@@ -244,7 +244,7 @@ func (a *app) showRun(ctx context.Context, workspace, run string) error {
 	return a.host.Focus(ctx, workspace, sectionID, pageViewSlot(runPrefix+run))
 }
 
-func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []sessionInfo) sdui.Node {
+func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []sessionInfo, crumbRow func(...sdui.Node) sdui.Node) sdui.Node {
 	if strings.HasPrefix(id, askPrefix) {
 		return a.askPage(ctx, workspace, id, infos)
 	}
@@ -289,9 +289,9 @@ func (a *app) pageView(ctx context.Context, workspace, id, back string, infos []
 		bar = append([]sdui.Node{sdui.WithShortcut(sdui.WithAction(sdui.Button(backNode, "Back to the session", "chevron.left"), actBack), "cmd+[")}, bar...)
 	}
 	if page.Type == "stack" && page.Props["direction"] == "vertical" {
-		return sdui.VStack(append([]sdui.Node{sdui.HStack(bar...)}, page.Children...)...)
+		return sdui.VStack(append([]sdui.Node{crumbRow(bar...)}, page.Children...)...)
 	}
-	return sdui.VStack(sdui.HStack(bar...), page)
+	return sdui.VStack(crumbRow(bar...), page)
 }
 
 func (a *app) pageEvent(ctx context.Context, ev pluginsdk.UIEvent, selected string) (any, error) {

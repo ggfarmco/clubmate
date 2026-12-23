@@ -516,7 +516,7 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 			a.uiMu.Lock()
 			back := p.back
 			a.uiMu.Unlock()
-			main = a.pageView(ctx, workspaceID, selected, back, f.infos)
+			main = a.pageView(ctx, workspaceID, selected, back, f.infos, sdui.HStack)
 		} else if view, ok := rendered[selected]; ok {
 			main = view.node
 		} else if s := a.session(selected); s != nil {

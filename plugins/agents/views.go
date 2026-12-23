@@ -107,7 +107,7 @@ func (a *app) renderView(ctx context.Context, p *workspaceUI, workspace pluginsd
 	case timesPageOf(id):
 		node = a.timesNode(workspace, timesPlace{page: id})
 	default:
-		node = a.pageView(ctx, workspace.ID, id, "", f.infos)
+		node = a.pageView(ctx, workspace.ID, id, "", f.infos, chatBar)
 	}
 	return a.push(ctx, p, workspace.ID, slot, node)
 }
