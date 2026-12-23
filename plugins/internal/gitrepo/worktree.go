@@ -190,10 +190,32 @@ type HomeDir struct {
 }
 
 func MainRoot(root string) string {
-	if _, common, ok := resolveDirs(root); ok && filepath.Base(common) == ".git" {
-		return filepath.Dir(common)
+	if main, ok := mainRoot(root); ok {
+		return main
 	}
 	return root
+}
+
+func PrimaryRoot(root string) (string, bool) {
+	if os.Getenv("GIT_DIR") != "" {
+		return "", false
+	}
+	main, ok := mainRoot(root)
+	if !ok {
+		return "", false
+	}
+	if _, err := os.Stat(filepath.Join(main, ".git", "HEAD")); err != nil {
+		return "", false
+	}
+	return Canonical(main), true
+}
+
+func mainRoot(root string) (string, bool) {
+	_, common, ok := resolveDirs(root)
+	if !ok || filepath.Base(common) != ".git" {
+		return "", false
+	}
+	return filepath.Dir(common), true
 }
 
 func Home() HomeDir {

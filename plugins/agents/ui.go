@@ -46,6 +46,7 @@ const (
 	tickEvery      = 30 * time.Second
 	maxSidebarRows = 1000
 	renderTimeout  = 10 * time.Second
+	slowRender     = time.Second
 
 	selectedKey  = "selected/"
 	collapsedKey = "collapsed/"
@@ -407,6 +408,7 @@ func (a *app) renderSlots(ctx context.Context, workspaceID string, slots []strin
 
 func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string, slots []string) error {
 	p.frame = nil
+	began := time.Now()
 	workspace, err := a.host.GetWorkspace(ctx, workspaceID)
 	if err != nil {
 		return err
@@ -471,6 +473,12 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
 		return err
 	}
+	took := time.Since(began)
+	defer func() {
+		if all := time.Since(began); all >= slowRender {
+			fmt.Fprintf(os.Stderr, "agents: slow render: %d ms, %d ms of them to build the list\n", all.Milliseconds(), took.Milliseconds())
+		}
+	}()
 	var errs []error
 	if slices.Contains(slots, sheetSlot) {
 		errs = append(errs, a.push(ctx, p, workspaceID, sheetSlot, a.sheetTree(workspaceID, p)))

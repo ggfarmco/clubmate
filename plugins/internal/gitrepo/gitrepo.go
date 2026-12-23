@@ -23,6 +23,8 @@ const (
 	originPrefix  = "origin/"
 	filterKey     = `filter\..*\.(clean|smudge|process|required)`
 	hookKey       = `hook\..*\.command`
+	headRef       = "ref: refs/heads/"
+	noHead        = ".invalid"
 )
 
 var (
@@ -223,6 +225,9 @@ func Dirs(ctx context.Context, repo string) (string, string, error) {
 }
 
 func Branch(ctx context.Context, repo string) (string, error) {
+	if name, ok := headBranch(repo); ok {
+		return name, nil
+	}
 	if out, err := Run(ctx, repo, "symbolic-ref", "--short", "-q", "HEAD"); err == nil {
 		return strings.TrimSpace(string(out)), nil
 	}
@@ -231,6 +236,22 @@ func Branch(ctx context.Context, repo string) (string, error) {
 		return "", err
 	}
 	return "(detached " + strings.TrimSpace(string(out)) + ")", nil
+}
+
+func headBranch(repo string) (string, bool) {
+	if os.Getenv("GIT_DIR") != "" {
+		return "", false
+	}
+	gitDir, _, ok := resolveDirs(repo)
+	if !ok {
+		return "", false
+	}
+	raw, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+	if err != nil {
+		return "", false
+	}
+	name, ok := strings.CutPrefix(strings.TrimSpace(string(raw)), headRef)
+	return name, ok && name != "" && name != noHead
 }
 
 func BranchAt(ctx context.Context, dir string) string {

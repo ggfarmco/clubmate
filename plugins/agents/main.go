@@ -247,6 +247,7 @@ func newRegistry() registry {
 }
 
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
+	done := startStages()
 	a.masks.Open()
 	a.host = h
 	a.sessionRevs.Store = h
@@ -301,10 +302,12 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	a.loadEditorReview(ctx)
 	a.wikiPanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == wikiSection })
 	a.factoryPanel = slices.ContainsFunc(sections, func(s sectionRef) bool { return s.ID == factorySection })
+	done("settings")
 	recs, err := loadRecords(ctx, h)
 	if err != nil {
 		return err
 	}
+	done("session records")
 	if err := a.firstSteps.firstRun.load(ctx, h, len(recs) > 0); err != nil {
 		return err
 	}
@@ -386,6 +389,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	go a.seedGateRuns()
 	go a.dropClosedGateTrees()
 	go a.publishAllActivities(context.WithoutCancel(ctx))
+	done("sessions")
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
@@ -465,6 +469,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 		fmt.Fprintln(os.Stderr, "agents: restore landing queues:", err)
 	}
 	close(a.loaded)
+	done("subscriptions and queues")
 	if err := a.setupChecks.loadSetupFixes(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "agents: load setup fixes:", err)
 	}
@@ -497,10 +502,22 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	}()
 	go a.ensureSelf(context.WithoutCancel(ctx))
 	go a.nightShift.nightLoop()
+	done("setup")
 	a.renderAll(ctx)
+	done("first render")
 	go a.firstSteps.loadCompanion(context.WithoutCancel(ctx))
 	go a.startGraphs(ctx, ready.Seq)
 	return nil
+}
+
+func startStages() func(stage string) {
+	began := time.Now()
+	last := began
+	return func(stage string) {
+		now := time.Now()
+		fmt.Fprintf(os.Stderr, "agents: start: %s took %d ms, %d ms since the start\n", stage, now.Sub(last).Milliseconds(), now.Sub(began).Milliseconds())
+		last = now
+	}
 }
 
 func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pluginsdk.Event) {

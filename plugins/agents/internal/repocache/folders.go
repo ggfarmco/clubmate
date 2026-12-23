@@ -120,9 +120,12 @@ func (c *Folders) PrimaryOf(ctx context.Context, worktree string) string {
 	if known {
 		return primary
 	}
-	primary, err := ReadPrimary(ctx, worktree)
-	if err != nil || primary == "" {
-		return primary
+	if primary, known = gitrepo.PrimaryRoot(top); !known {
+		read, err := ReadPrimary(ctx, worktree)
+		if err != nil || read == "" {
+			return read
+		}
+		primary = read
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()

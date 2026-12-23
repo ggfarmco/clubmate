@@ -108,8 +108,9 @@ public final class LaunchCache {
 
     public init(url: URL, version: String) {
         self.url = url
-        if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(File.self, from: data), saved.version == version {
+        if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(File.self, from: data) {
             file = saved
+            file.version = version
         } else {
             file = File(version: version)
         }

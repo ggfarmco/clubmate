@@ -3,24 +3,24 @@ package main
 import "cmp"
 
 func shownCardSession(infos []sessionInfo, card string) (sessionInfo, bool) {
-	var shown sessionInfo
-	found := false
-	for _, info := range infos {
-		if !ofCard(info, card) {
-			continue
-		}
-		if !found || cardBefore(info, shown) {
-			shown, found = info, true
+	var shown *sessionInfo
+	for i := range infos {
+		info := &infos[i]
+		if ofCard(info, card) && (shown == nil || cardBefore(info, shown)) {
+			shown = info
 		}
 	}
-	return shown, found
+	if shown == nil {
+		return sessionInfo{}, false
+	}
+	return *shown, true
 }
 
-func ofCard(info sessionInfo, card string) bool {
+func ofCard(info *sessionInfo, card string) bool {
 	return info.Kind == "" && !info.closed() && !info.isAside() && info.Card != nil && info.Card.ID == card && (!info.Card.Expert || info.NeedsYou)
 }
 
-func cardBefore(x, y sessionInfo) bool {
+func cardBefore(x, y *sessionInfo) bool {
 	return cmp.Or(
 		cmp.Compare(cardRank(x), cardRank(y)),
 		waitOrder(x, y),
@@ -29,14 +29,14 @@ func cardBefore(x, y sessionInfo) bool {
 	) < 0
 }
 
-func waitOrder(x, y sessionInfo) int {
+func waitOrder(x, y *sessionInfo) int {
 	if x.Card.Expert && y.Card.Expert {
-		return needSince(x).Compare(needSince(y))
+		return needSince(*x).Compare(needSince(*y))
 	}
-	return needSince(y).Compare(needSince(x))
+	return needSince(*y).Compare(needSince(*x))
 }
 
-func cardRank(info sessionInfo) int {
+func cardRank(info *sessionInfo) int {
 	switch {
 	case info.NeedsYou && !asksOnCard(info):
 		return 0
@@ -48,24 +48,27 @@ func cardRank(info sessionInfo) int {
 	return 3
 }
 
-func asksOnCard(info sessionInfo) bool {
+func asksOnCard(info *sessionInfo) bool {
 	p := info.PendingSummary
 	return p != nil && (p.Kind == pendingQuestion || p.Kind == pendingAskDoc && info.Card.Expert)
 }
 
 func setCardShown(infos []sessionInfo) {
-	shown := map[string]string{}
+	shown := map[string]int{}
+	for i := range infos {
+		info := &infos[i]
+		if info.Card == nil || !ofCard(info, info.Card.ID) {
+			continue
+		}
+		if best, ok := shown[info.Card.ID]; !ok || cardBefore(info, &infos[best]) {
+			shown[info.Card.ID] = i
+		}
+	}
 	for i := range infos {
 		if infos[i].Kind != "" || infos[i].Card == nil {
 			continue
 		}
-		card := infos[i].Card.ID
-		if _, ok := shown[card]; !ok {
-			pick, _ := shownCardSession(infos, card)
-			if shown[card] = ""; pick.record != nil {
-				shown[card] = pick.ID
-			}
-		}
-		infos[i].CardShown = shown[card] == infos[i].ID
+		best, ok := shown[infos[i].Card.ID]
+		infos[i].CardShown = ok && best == i
 	}
 }

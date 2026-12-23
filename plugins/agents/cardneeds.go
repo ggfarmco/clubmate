@@ -510,7 +510,7 @@ func (a *app) focusCardAside(ctx context.Context, workspace, session string) err
 
 func (a *app) asideOfCardDoc(ctx context.Context, workspace pluginsdk.Workspace, f *listFrame, card, request string) (screen, bool) {
 	for _, info := range f.infos {
-		if !ofCard(info, card) {
+		if !ofCard(&info, card) {
 			continue
 		}
 		s := a.session(info.ID)

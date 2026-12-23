@@ -53,9 +53,14 @@ A window holds a large tree (the sidebar, the transcripts), so one wrong depende
 - **Views first:** a `ui.screen` event that changes the views renders the session views that have no slot yet at once (`throttle.now`, `viewsDue`, `renderNewViews`), then the list. It does not wait for the 100 ms render throttle that a streaming session keeps busy.
 - **No git in "new session":** `repocache.Folders` (`plugins/agents/internal/repocache`) holds each workspace folder's worktree list. A use returns the cached list (up to 10 minutes old) and refreshes it in the background when it is older than 5 s; the workspace's open event warms it. "This worktree belongs to the workspace" is taken from the cache; "it does not" is checked again with a fresh `git worktree list` before the plugin refuses. The primary checkout of a worktree (for the Tool call gate check) is kept while the worktree exists. All checks still run before the session exists.
 
+### The first list after a start (agents)
+
+- **Files, not git:** the first list needs the branch and the primary worktree of each worktree that exists. `gitrepo.Branch` reads `HEAD` from the worktree's git directory and `gitrepo.PrimaryRoot` reads `commondir`; git runs only when the files do not say it (a detached head, reftable, a submodule). With one git process or more for each worktree, the first list waited until its 10 s limit on a loaded Mac.
+- **Where a slow start went:** the log of the agents plugin has one line for each stage of its start (`agents: start: <stage> took … ms, … ms since the start`) and a line `agents: slow render` for a render that takes 1 s or more, with the part that built the list.
+
 ### Work that leaves the interaction (Mac)
 
-- **Launch cache:** `LaunchCache` (the skeleton of the next start) changes in memory with the screens and writes its file 300 ms later on a background queue; the app's quit writes it at once (`flush`).
+- **Launch cache:** `LaunchCache` (the skeleton of the next start) changes in memory with the screens and writes its file 300 ms later on a background queue; the app's quit writes it at once (`flush`). The file of an older app version stays in use, so the first start after an update has a skeleton too; a file that does not decode is dropped.
 - **Switcher pictures:** `WindowRouter.keepThumbnail` takes the picture of the key window's workspace when the user has given no input for 1 s and the window changed (an input or a slot update) since the last picture, at most once in 2 s, and when the app goes to the background. The picture is drawn at tile size (`WindowImage.bitmap(scale:)`), not at full size and then made small. The switcher shows the last picture.
 
 ## Measure
