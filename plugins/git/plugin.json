@@ -182,7 +182,7 @@
         "title": "Worktree operation status",
         "hidden": true,
         "agent": true,
-        "description": "Wait up to 1 s for a worktree create or remove started by git.worktree-new or git.worktree-remove, or a clone started by git.clone. Returns {done, error?, path?, notice?, note?, kind?}; path is the new worktree or clone after success, notice a warning worth showing after success, note what git.worktree-new fell back to with base; kind is offline when git.worktree-new with remote could not reach the remote.",
+        "description": "Wait up to 1 s for a worktree create or remove started by git.worktree-new or git.worktree-remove, or a clone started by git.clone. Returns {done, error?, path?, notice?, note?, kind?}; path is the new worktree or clone after success, notice a warning worth showing after success, note what git.worktree-new fell back to with base; kind says why a create with remote could not fetch the branch: offline (the remote could not be reached) or signedOut (the user's git credentials were missing or refused); any other error has no kind.",
         "args": {
           "properties": {
             "id": {"type": "string", "description": "Operation id returned by git.worktree-new, git.worktree-remove or git.clone."}
