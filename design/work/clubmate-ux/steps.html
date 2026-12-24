@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clubmate · Одно поле в привычном окне</title>
+<style>
+@font-face{font-family:JB;src:url('../../system/assets/jetbrains-mono-latin-500-normal.woff2')}
+*{box-sizing:border-box}
+body{margin:0;background:#f2f2eb;color:#213024;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+main{width:min(1340px,100%);margin:auto;padding:0 28px 32px}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;white-space:nowrap;padding:6px 11px;border-radius:7px;line-height:1.35}
+button:hover{background:#83937d24}
+button:focus-visible,textarea:focus-visible{outline:2px solid #649ad9;outline-offset:2px}
+header,.bar,.row,.switch,.test,.status,footer,.pair{display:flex;align-items:center}
+header,.bar,footer{justify-content:space-between;gap:14px}
+header{height:60px;border-bottom:1px solid #26382622}
+.logo{font-size:18px;font-weight:650;letter-spacing:-.6px;gap:9px}
+.logo small{font-size:12px;color:#60705d;font-weight:500;letter-spacing:0;border-left:1px solid #aeb8a9;padding-left:11px}
+nav{display:flex;gap:3px;overflow:auto;scrollbar-width:none;font-size:14px}
+nav button[aria-current=true]{background:#dae4cc;color:#29441b;font-weight:600}
+.bar{margin:17px 0 7px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,2.4vw,32px);line-height:1.16;font-weight:570;letter-spacing:-1px}
+#caption{max-width:950px;color:#566350;margin:0 0 16px}
+.row{gap:8px}
+.switch{border:1px solid #bfc9b7;padding:3px;border-radius:10px;font-size:13px;gap:3px}
+.switch button[aria-pressed=true]{color:white;background:#2c4029}
+#zoom{border:1px solid #bfc9b7;padding:8px 11px;font-size:13px}
+#viewport{overflow:auto;max-width:100%;border-radius:13px;background:#dfe3d9;scrollbar-width:thin}
+#size{margin:auto;position:relative;overflow:clip}
+#canvas{transform-origin:top left;position:relative;height:800px}
+.scene{position:absolute;inset:0;overflow:hidden}
+[hidden]{display:none!important}
+.shot{display:block;width:100%;height:100%;pointer-events:none}
+#canvas:not(.baseline) .mac .hot{position:absolute;height:27px;bottom:1px;width:26px;padding:0;border-radius:4px}
+.hot:hover{background:#8aa27231}
+#canvas.baseline .change{display:none!important}
+#canvas{--fg:#e3e3d3;--mid:#b9c1b2;--muted:#9da798;--bg:#151b17;--panel:#232b24;--line:#e2e8cc24;--lime:#a6d85b;--on:#162410;--hint:#a6d85b1c;--amber:#f2b84b;--shade:#10171040;--mono:JB,"SF Mono",Menlo,monospace}
+#canvas[data-view="1"]{--fg:#282e27;--mid:#4d554c;--muted:#61695e;--bg:#faf9f2;--panel:#f2efe6;--line:#24351926;--lime:#357a27;--on:#fff;--hint:#437a2613;--amber:#946010}
+#canvas button{font:inherit}
+#canvas button:focus-visible{outline:2px solid var(--lime);outline-offset:1px}
+.add{left:93px;display:grid;place-items:center;color:var(--lime)}
+.add svg{background:var(--hint);border-radius:5px}
+.mac{font:12px/1.45 var(--mono);color:var(--fg)}
+.home{position:absolute;left:273px;right:9px;top:10px;bottom:37px;border-radius:13px;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column}
+.home h2{font-size:21px;font-weight:500;letter-spacing:-.65px;margin:9px 0 19px}
+.home .deck{width:640px;margin-top:-30px}
+.home .deck>svg{color:var(--lime)}
+.homeHint{margin-top:17px;display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:11.5px}
+kbd{font:inherit;line-height:1;border:1px solid var(--line);border-radius:4px;padding:2px 4px;color:var(--mid)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;color:var(--fg)}
+.box:focus-within{border-color:color-mix(in srgb,var(--lime) 58%,transparent)}
+.box textarea{display:block;resize:none;background:none;width:100%;outline:none;border:none;padding:15px 16px 8px;line-height:1.55;font-size:15px;height:81px;caret-color:var(--lime)}
+.box textarea::placeholder{color:var(--muted)}
+.status{padding:9px 12px;gap:8px;border-top:1px solid var(--line);min-height:44px}
+.status .hint{font-size:11px;color:var(--muted);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.status .target{padding:4px 7px;border-radius:5px;display:flex;align-items:center;gap:7px;color:var(--fg);background:var(--hint)}
+.status .target svg{color:var(--lime)}
+.send{background:var(--lime);color:var(--on);margin-left:auto;border-radius:5px;display:flex;align-items:center;gap:9px;padding:5px 10px}
+.send:disabled{background:var(--line);color:var(--muted);cursor:default}
+.send:hover:not(:disabled){background:var(--lime);filter:brightness(1.09)}
+.routes{border-top:1px solid var(--line);padding:4px}
+.routes button,.example,.repeat{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;text-align:left;border-radius:5px}
+.routes button[aria-pressed=true]{background:var(--hint);color:var(--lime)}
+.routes small,.example small,.repeat small{margin-left:auto;font-size:11px;color:var(--muted)}
+.examples{margin:24px 0 0}
+.examples .label{font-size:11.5px;color:var(--muted);margin:0 0 5px 9px}
+.example,.repeat{color:var(--mid)}
+.example svg,.repeat svg{color:var(--muted)}
+.example:hover,.repeat:hover{background:var(--line);color:var(--fg)}
+.repeat span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
+#shade{position:absolute;inset:0 0 28px;background:#080e0914;z-index:5}
+#popup{position:absolute;left:50%;transform:translateX(-50%);top:48px;width:640px;color:var(--fg);font:12px/1.45 var(--mono);background:var(--panel);border-radius:13px;box-shadow:0 16px 42px #0004,0 1px 5px #0002}
+#popup .box{border-color:var(--line)}
+#popup textarea{height:65px;font-size:14px;padding-top:12px}
+#popup .examples{margin:0;padding:5px;border-top:1px solid var(--line)}
+#popup .example{padding:6px 10px}
+#popup .status{padding:6px 9px}
+#popup .label{display:none}
+#toast{position:absolute;bottom:45px;left:50%;transform:translateX(-50%);z-index:4;border:1px solid var(--line);background:var(--panel);color:var(--fg);display:flex;gap:14px;align-items:center;border-radius:9px;padding:8px 12px;box-shadow:0 4px 18px #0002;font:12px/1.5 var(--mono);white-space:nowrap}
+#toast svg{color:var(--lime)}
+#toast button{color:var(--mid);padding:3px 6px}
+#toast span{max-width:480px;overflow:hidden;text-overflow:ellipsis}
+#queues{position:absolute;left:12px;top:68px;width:248px;height:128px;border-radius:8px;background:#20261f;border:1px solid #665836;overflow:hidden}
+#queues .head{height:23px;padding:0 8px;display:flex;align-items:center;justify-content:space-between;color:var(--amber);font-size:11px}
+#queues .head button{font-size:11px;display:flex;align-items:center;gap:4px;padding:1px 0 1px 5px}
+#queues .entry{display:flex;align-items:center;gap:8px;padding:0 8px;height:34px}
+.entry svg{color:var(--amber);flex:none}
+.entry span{font-size:11.5px;line-height:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.entry small{display:block;color:var(--muted);font-size:10.7px;white-space:nowrap}
+#review{position:absolute;top:100px;left:50%;transform:translateX(-50%);background:var(--panel);border-radius:12px;border:1px solid var(--line);box-shadow:0 20px 60px #0005;padding:20px;width:490px}
+#review p{font-size:15px;margin:12px 0 6px}
+#review .row{justify-content:space-between;margin-top:22px}
+#review .row button{margin:0}
+#review small{color:var(--muted);font-size:12px}
+#phone{display:grid;place-items:center;background:#dfe3d9}
+.device{width:368px;height:800px;overflow:hidden;position:relative;border-radius:38px;border:5px solid #21241f;box-sizing:content-box;transform:scale(.94);box-shadow:0 7px 25px #20271627}
+.device img{height:800px;display:block}
+.device .mobile{position:absolute;top:118px;left:0;right:0;height:380px;color:#192219;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;background:#f2f2f7;padding:10px 15px}
+.mobile .box{background:none;color:#192219;border:0;border-radius:0}
+.mobile .box textarea::placeholder{color:#72747a}
+.mobile .box textarea{padding:5px 3px 12px;font:inherit;width:100%;border:0;resize:none;background:none;height:128px;outline:none}
+.mobile .status{border:0;background:white;display:block;padding:9px 10px;border-radius:15px}
+.mobile .status .target{background:#e2efde;color:#1c4221;width:100%;padding:10px 12px}
+.mobile .status .target svg{color:#2e722d}
+.mobile .status .hint{display:block;color:#53614e;padding:5px 12px 0;font-size:13px;white-space:normal}
+.mobile .send{background:#387d28;color:white;border-radius:22px;position:absolute;bottom:12px;right:16px;padding:10px 16px}
+.mobile .send:disabled{background:#ddd;color:#727272}
+.mobile .routes{position:absolute;bottom:65px;left:15px;right:15px;z-index:3;background:white;border-radius:14px;box-shadow:0 4px 21px #0002;padding:6px}
+.mobile .routes button{font-size:14px!important;padding:10px 8px}
+.mobile .routes button[aria-pressed=true]{color:#306624;background:#e4eedf}
+.mobile .routes small{display:none}
+.mobile .label{display:none}
+.mobile .examples{display:flex;margin:14px 0 0;gap:6px}
+.mobile .example{color:#465448;display:block;width:auto;border:1px solid #28382f26;border-radius:18px;padding:6px 10px;font-size:13px!important}
+.mobile .example svg,.mobile .example small{display:none}
+.mobile .routes{color:#1d2b1f}
+.mobile .routes button:hover{background:#e2ecde}
+.mobile .status .target:focus-visible,.mobile .routes button:focus-visible{outline-color:#357929!important}
+.mobile .example:hover{background:#e8e8ec;color:#162616}
+.mobile .notice{max-width:175px}
+.routes small{overflow:hidden;text-overflow:ellipsis}
+#popup .box:has(textarea:not(:placeholder-shown)) .examples,#popup .box:has(.routes:not([hidden])) .examples{display:none}
+#queues .entry small{overflow:hidden;text-overflow:ellipsis}
+details{margin-top:20px;border-top:1px solid #26382622;padding:14px 0;color:#42503f}
+summary{font-size:15px;font-weight:600;cursor:pointer}
+details ol{padding-left:22px;max-width:910px}
+details li{margin:8px 0}
+details p{font-size:13px;max-width:920px}
+.mobile .notice{font-size:13px;color:#286228;position:absolute;bottom:23px;left:17px}
+.test{gap:10px;color:#495945;flex-wrap:wrap;font-size:14px}
+.test button{border:1px solid #c9cfc1}
+footer{padding:14px 0 0;align-items:flex-start;color:#53604c;font-size:13px}
+footer b{white-space:nowrap;color:#253924;font-weight:600}
+footer p{flex:1}
+footer small{white-space:nowrap;font-size:12px;color:#697566}
+#walk{display:flex;justify-content:space-between;align-items:center;margin-top:15px;gap:14px}
+#walk>button{color:#fff;background:#2a4027;flex:none;font-size:13px;padding:8px 12px}
+@media(max-width:850px){
+ main{padding:0 13px 20px}header{flex-wrap:wrap;height:auto;gap:6px;padding:10px 0}
+ nav{width:100%;font-size:13px}nav button{padding:7px 9px}
+ .bar{flex-wrap:wrap;margin-top:13px;gap:10px}#caption{font-size:14px}
+ footer{flex-wrap:wrap;gap:7px}footer p{min-width:100%}#walk{align-items:flex-start}
+ .test{font-size:13px;gap:6px}.test button{padding:5px 8px}#walk>button{padding:7px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="logo row"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#243a25"/><path d="M8 11h16c-2 4 2 6 1 11-2 7-16 7-18 0-1-5 3-7 1-11Z" fill="#b9e36d"/><path d="M8 14h16m-8 4 5-12 5-2" stroke="#253723" stroke-width="2.5"/><path d="m19 10 2-5 5-2" stroke="#d4edaf" stroke-width="2.5" stroke-linecap="round"/></svg>Clubmate <small>Единый ввод · 02</small></div>
+ <nav id="nav" aria-label="Сценарии"></nav>
+</header>
+<div class="bar"><h1 id="title"></h1><div class="row"><div class="switch"><button id="old">Снимок</button><button id="new">Предложение</button></div><button id="zoom">1:1</button></div></div>
+<p id="caption"></p>
+<div id="viewport"><div id="size"><div id="canvas">
+ <section class="scene mac" hidden><img class="shot" src="../../../build/factory-design/card-19/qa/mac-open.png" alt="Открытое поле Capture над пустым экраном Agents"><div class="change home"><div class="deck" id="start"></div></div></section>
+ <section class="scene mac" hidden><img class="shot" src="../../../build/design-registry/NT-Narrow-800.png" alt="Скрытая боковая панель и Neovim в окне шириной 800 точек"></section>
+ <section class="scene mac" hidden><img class="shot" src="../../../build/design-registry/NT-Terminals-1280.png" alt="Боковая панель с двумя терминалами и открытый терминал"></section>
+ <section class="scene mac" hidden><img class="shot" src="../../../build/design-registry/NT-Agents-1280.png" alt="Список сессий, три запроса и переписка с агентом">
+   <div id="queues" class="change"></div><div id="review" hidden></div>
+ </section>
+ <section class="scene" id="phone" hidden><div class="device"><img src="../../../build/factory-design/card-19/qa/phones1.png" alt="Первый экран из серии снимков New на iPhone"><div id="mobile" class="mobile change"></div></div></section>
+ <div id="shade" hidden><div id="popup" role="dialog" aria-label="Быстрый ввод"></div></div>
+ <div id="toast" role="status" hidden></div>
+</div></div></div>
+<div id="walk"><div class="test" id="test"></div><button id="next"></button></div>
+<footer><b id="why"></b><p id="note"></p><small id="source"></small></footer>
+<details>
+  <summary>В каком порядке я бы внесла изменения</summary>
+  <ol>
+    <li><b>Дать быстрый доступ к Capture.</b> Поставить «＋» в свободный промежуток футера. Проверить на окне шириной 800 точек, что для этого не пришлось двигать ни один переключатель. Сохранить ⌘N для действий текущего экрана.</li>
+    <li><b>Упростить ввод.</b> Показывать одно предложение и время старта. Остальные варианты раскрывать по нажатию. Выбор человека сохранять до отправки или очистки поля. В терминале и Neovim возвращать фокус сразу после отправки.</li>
+    <li><b>Дать полю постоянное место.</b> Вывести его на пустом экране Agents. В открытом проекте сохранять последний рабочий экран. Из любой точки «＋» открывает тот же черновик поверх работы.</li>
+    <li><b>Упростить список запросов.</b> Сначала проверить на длинных названиях, легче ли найти нужный запрос. Сохранить порядок строк и переход к исходной сессии.</li>
+  </ol>
+  <p>Основа — тестовые снимки Capture и New от 22 декабря и снимки реестра Neovim, Terminals и Agents от 23 декабря. В макете направление определяют простые правила по словам. Enter имитирует отправку. Содержимое хранится до закрытия документа.</p>
+</details>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const screens=[
+  ['Старт',1200,'Одно поле для любой мысли','Введи вопрос, поручение или идею на потом. Под текстом видно, куда он уйдёт. Нажми на название, чтобы выбрать другое место.',
+   'Первый запуск','При первом запуске после настройки агента поле Capture сразу доступно в Agents. Папки, список сессий и переключатели остаются на месте. Вопрос, поручение и заметка — примеры, их можно менять.'],
+  ['Neovim',800,'Neovim на всю ширину','Открой «＋» внизу, рядом с папкой. Напиши что-нибудь и нажми Enter. Поле закроется, а позиция в редакторе сохранится.',
+   'Только одна новая кнопка','Окно 800 × 800. Боковая панель скрыта. Футер сохраняет прежнюю высоту, все значки на своих местах. Esc закрывает поле и сохраняет черновик.'],
+  ['Терминал',1280,'Задача без смены окна','Попробуй «Потом проверить сборку». Предложение можно изменить. После отправки терминал остаётся на экране.',
+   'Тот же Capture','Вызов по ⌥⌘N уже есть в приложении. В этом варианте появляется видимая кнопка, а быстрый ввод закрывается после отправки. Для серии поручений есть «Ещё».'],
+  ['Agents',1280,'Меньше шума в Needs you','Сравни три верхние строки. Нажми «Review 3», чтобы просмотреть запросы. Список сессий и переписка останутся на месте.',
+   'Один локальный шаг','После снимка Clubmate уже начал показывать суть запроса раньше названия ветки. Здесь добавлены явная кнопка разбора и более спокойный фон. Цветом выделены только действия.'],
+  ['iPhone',400,'Тот же выбор на телефоне','Оставляем привычный экран New. Виден только предложенный вариант. Нажми на него, чтобы открыть остальные.',
+   'Меньше строк','Клавиатура и кнопка отправки остаются внизу. Показаны тестовые данные. Клавиатура на снимке неактивна, для ввода нажми на текст.']
+]
+const svg={
+  plus:'M5 12h14M12 5v14',star:'M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4Z M5 2v5M2.5 4.5h5',
+  board:'M3 4h18v16H3z M9 4v16 M15 4v16',list:'M9 6h12M9 12h12M9 18h12M3 6l1 1 2-3M3 12l1 1 2-3M3 18l1 1 2-3',
+  down:'m6 9 6 6 6-6',check:'M4 12l5 5L20 6',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2',
+  wait:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v6m0 3h.01',
+  go:'M4 12h16m-6-6 6 6-6 6',close:'M5 5l14 14m0-14L5 19'
+}
+const icon=(key,size=15)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${svg[key]}"/></svg>`
+const destinations={
+  agent:['star','Start agent','Сессия на Mac · начнёт сразу','Сессия создана'],
+  save:['list','Add to backlog','В список Todo · без запуска','Сохранено в Backlog'],
+  team:['board','Send to board','Factory · Desk · ждёт разбора','На доске Desk']
+}
+const samples=[
+  ['agent','Вопрос','Почему тесты проходят локально, но падают в CI?'],
+  ['team','Задача','Добавьте вход через Apple и проверьте оба варианта входа.'],
+  ['save','На потом','Позже проверить, как выглядит вход на маленьком экране.']
+]
+const requests=[
+  ['Fix flaky switcher test','Edit SwitcherTests.swift?','Изменить тест переключения окон?'],
+  ['Review loop','Coder · Edit the same test?','Разрешить агенту Coder изменить тест?'],
+  ['Rate-limit notifications','Run go test ./internal/notify?','Запустить тесты уведомлений?']
+]
+const scenes=[...document.querySelectorAll('.scene')]
+const targetText=()=>draft.picked||suggest(draft.text)
+let page=0,original=false,natural=false,quick=false,review=-1,timer
+const draft={text:'',picked:null}
+const sent=[]
+function suggest(text){
+  const v=text.trim().toLowerCase()
+  if(/^(потом|на потом|позже|отложи|напомни|запиши|запомни|идея|сохран|todo|backlog|в бэклог|в беклог|когда-нибудь)/u.test(v))return 'save'
+  if(/[?？]$|^(как|почему|где|что|зачем|когда|можно ли|расскажи|объясни|покажи|проверь|how|why|what)(\s|$)/u.test(v))return 'agent'
+  if(/^(команд|на доску|в работу|добав|сдела|исправ|реализ|созда|обнов|перенес|почини|внедр|fix |add |build )/u.test(v))return 'team'
+  return 'agent'
+}
+function form(){
+  return `<div class="box">
+    <textarea id="thought" placeholder="Напиши вопрос, задачу или идею…" rows="2" aria-label="Что сделать в проекте"></textarea>
+    <div class="status">
+      <button class="target" id="target" aria-controls="routes" aria-expanded="false"></button>
+      <span class="hint" id="hint" aria-live="polite"></span>
+      <button class="send" id="send" disabled>Отправить ↵</button>
+    </div>
+    <div class="routes" id="routes" hidden></div>
+    ${quick?examples():''}
+  </div>`
+}
+function examples(){
+  return `<div class="examples"><div class="label">Попробуй на примере</div>${samples.map(([kind,name,text],i)=>
+    `<button class="example" data-sample="${i}">${icon(destinations[kind][0])}${page===4?name:text}<small>${icon('go',14)}</small></button>`).join('')}</div>`
+}
+function update(){
+  const kind=targetText(), [ic,name,detail]=destinations[kind]
+  $('target').innerHTML=icon(ic)+name+icon('down',12)
+  $('hint').textContent=detail
+  $('send').disabled=!draft.text.trim()
+  $('routes').innerHTML=`<button id="auto" data-kind="auto">${icon('star')} Определять по тексту <small>Автоматически</small></button>`+
+    Object.entries(destinations).map(([id,[key,label,desc]])=>
+      `<button data-kind="${id}" aria-pressed="${kind===id}">${icon(key)}${label}<small>${desc}</small></button>`).join('')
+}
+function attachField(focus){
+  const input=$('thought')
+  input.value=draft.text
+  input.oninput=()=>{
+    draft.text=input.value
+    if(!draft.text.trim())draft.picked=null
+    if(page===4)$('mobile').querySelector('.notice').textContent=''
+    $('routes').hidden=true
+    $('target').setAttribute('aria-expanded','false')
+    update()
+  }
+  $('target').onclick=()=>{
+    $('routes').hidden=!$('routes').hidden
+    $('target').setAttribute('aria-expanded',!$('routes').hidden)
+  }
+  $('send').onclick=submit
+  update()
+  if(focus)input.focus({preventScroll:true})
+}
+function showInput(focus=false){
+  if(original)return
+  if(page===0){
+    $('start').innerHTML=icon('star',28)+'<h2>С чего начнём?</h2>'+form()+
+      '<div class="homeHint"><span>Enter — отправить · Tab — сменить направление</span><span>Из любого окна  <kbd>⌥⌘N</kbd></span></div>'+
+      (sent.length?'<div class="examples"><div class="label">Только что отправлено · демо</div><div id="recent"></div></div>':examples())
+    for(const [i,item] of sent.slice(0,3).entries()){
+      const button=document.createElement('button')
+      button.className='repeat'
+      button.dataset.repeat=i
+      const [ic,name]=destinations[item.kind]
+      button.innerHTML=icon(ic)+'<span></span><small>'+name+' · Вставить ещё раз</small>'
+      button.querySelector('span').textContent=item.text
+      $('recent').append(button)
+    }
+  }else if(page===4){
+    $('mobile').innerHTML=form()+examples()+'<div class="notice" role="status"></div>'
+  }else if(quick){
+    $('popup').innerHTML=form()
+    $('shade').hidden=false
+  }else return
+  attachField(focus)
+}
+function fill(text,kind=null){
+  draft.text=text
+  draft.picked=kind
+  if(page===4)$('mobile').querySelector('.notice').textContent=''
+  const input=$('thought')
+  input.value=text
+  $('routes').hidden=true
+  $('target').setAttribute('aria-expanded','false')
+  update()
+  input.focus({preventScroll:true})
+  input.setSelectionRange(text.length,text.length)
+}
+function openQuick(){
+  if(original||page===4)return
+  clearNotice()
+  if(page===0){$('thought').focus({preventScroll:true});return}
+  closeReview()
+  quick=true
+  showInput(true)
+  fit()
+}
+function closeQuick(){
+  quick=false
+  $('shade').hidden=true
+  $('popup').replaceChildren()
+  scenes[page].querySelector('.add')?.focus({preventScroll:true})
+}
+function clearNotice(){
+  clearTimeout(timer)
+  $('toast').hidden=true
+}
+function submit(){
+  const text=draft.text.trim()
+  if(!text)return
+  const kind=targetText()
+  sent.unshift({kind,text})
+  draft.text=''
+  draft.picked=null
+  const notice=destinations[kind][3]
+  if(quick)closeQuick()
+  if(page===4){
+    showInput()
+    $('mobile').querySelector('.notice').textContent=notice
+    return
+  }
+  if(page===0){render();$('thought').focus({preventScroll:true})}
+  clearNotice()
+  $('toast').innerHTML=icon('check')+'<span></span><button id="again">Ещё</button><button id="dismiss" aria-label="Закрыть">'+icon('close',13)+'</button>'
+  $('toast').querySelector('span').textContent=notice+' · '+text
+  $('toast').hidden=false
+  $('again').onclick=openQuick
+  $('dismiss').onclick=clearNotice
+  timer=setTimeout(clearNotice,4800)
+}
+function closeReview(){
+  review=-1
+  $('review').hidden=true
+}
+function reviewNext(){
+  if(++review===requests.length){closeReview();return}
+  const [name,detail,title]=requests[review]
+  $('review').innerHTML=`<div class="row" style="justify-content:space-between;margin:0"><span style="color:var(--amber)">Needs you · ${review+1} / 3</span><small>${name}</small></div>
+    <p>${title}</p><small>${detail}</small>
+    <div class="row"><button id="back">Вернуться</button><button id="skip" class="send">${review===2?'Закрыть':'Дальше →'}</button></div>`
+  $('review').hidden=false
+  $('skip').onclick=reviewNext
+  $('back').onclick=closeReview
+}
+$('queues').innerHTML='<div class="head">Needs you<button id="reviewAll">Review 3 '+icon('go',13)+'</button></div>'+
+ requests.map(([name,detail])=>`<div class="entry">${icon('wait',13)}<span>${name}<small>${detail}</small></span></div>`).join('')
+$('reviewAll').onclick=reviewNext
+for(const scene of scenes.slice(0,4)){
+  scene.insertAdjacentHTML('beforeend',`<button class="hot change add" title="Capture · ⌥⌘N" aria-label="Быстрый ввод">${icon('plus',21)}</button>`+
+    [[128,3,'Agents'],[184,1,'Neovim'],[212,2,'Терминал']].map(([x,i,label])=>
+     `<button class="hot change" data-page="${i}" style="left:${x}px" title="${label}" aria-label="${label}"></button>`).join(''))
+  scene.querySelector('.add').onclick=openQuick
+}
+function fit(){
+  const width=screens[page][1]
+  const available=$('viewport').clientWidth
+  const factor=natural?1:Math.min(1,available/width)
+  $('size').style.width=width*factor+'px'
+  $('size').style.height=800*factor+'px'
+  $('canvas').style.width=width+'px'
+  $('canvas').style.transform='scale('+factor+')'
+  $('viewport').style.background=page===4?'#dfe3d9':'transparent'
+  $('viewport').style.width=page===4?'100%':'min(100%,'+width+'px)'
+  $('viewport').style.margin='0 auto'
+}
+function render(){
+  const [,width,title,caption,why,note]=screens[page]
+  const wasQuick=quick
+  quick=false
+  $('start').replaceChildren()
+  $('mobile').replaceChildren()
+  $('popup').replaceChildren()
+  $('shade').hidden=true
+  closeReview()
+  clearNotice()
+  $('nav').innerHTML=screens.map(([label],i)=>`<button data-page="${i}" aria-current="${page===i}">${label}</button>`).join('')
+  $('title').textContent=title
+  $('caption').textContent=original?[
+    'Снимок Capture над пустым экраном Agents. Три строки с вариантами появляются сразу. Нажми «Предложение», чтобы попробовать ввод.',
+    'В узком окне Neovim занимает всю ширину. Снизу остаются папка, переключатели, ветка, запросы и подсказки.',
+    'Экран Terminals с открытым терминалом. Вызов Capture уже есть в меню и по ⌥⌘N.',
+    'Снимок Agents от 23 декабря. Ветки вытесняют часть текста в Needs you. Подписи уже изменились в более свежем коде.',
+    'Первый кадр из серии снимков New. До отправки видны все доступные направления.'
+  ][page]:caption
+  $('source').textContent=(page===4||page===0?'22':'23')+' декабря · '+(page===4?'iPhone':width+' × 800')
+  $('why').textContent=why
+  $('note').textContent=note
+  $('canvas').classList.toggle('baseline',original)
+  $('canvas').dataset.view=page
+  $('old').setAttribute('aria-pressed',original)
+  $('new').setAttribute('aria-pressed',!original)
+  scenes.forEach((s,i)=>s.hidden=page!==i)
+  $('viewport').style.width='100%'
+  $('next').textContent=page===4?'К началу ↺':screens[page+1][0]+' →'
+  $('test').innerHTML=original?'Снимок приложения · тестовые данные':
+    '<span>Демо · ничего не отправляется</span>'+
+    (page===0&&!sent.length||page===4?'':page===0?samples.map(([,label],i)=>`<button data-sample="${i}">${label}</button>`).join(''):
+    '<button id="outside">＋ Быстрый ввод ⌥⌘N</button>')
+  if($('outside'))$('outside').onclick=openQuick
+  showInput()
+  if(wasQuick&&!original&&page>0&&page<4)openQuick()
+  fit()
+}
+function select(i){
+  quick=false
+  page=i
+  render()
+  $('viewport').scrollLeft=0
+  const active=$('nav').children[page]
+  $('nav').scrollLeft=active.offsetLeft-$('nav').offsetLeft-10
+}
+$('old').onclick=()=>{original=true;render()}
+$('new').onclick=()=>{original=false;render()}
+$('zoom').onclick=()=>{
+  natural=!natural
+  $('zoom').textContent=natural?'Вписать':'1:1'
+  fit()
+}
+$('next').onclick=()=>select((page+1)%screens.length)
+document.addEventListener('click',e=>{
+  if(e.target===$('shade'))return closeQuick()
+  const b=e.target.closest('button')
+  if(!b)return
+  const d=b.dataset
+  if('page' in d)return select(Number(d.page))
+  if('sample' in d)return fill(samples[d.sample][2])
+  if('repeat' in d)return fill(sent[d.repeat].text,sent[d.repeat].kind)
+  if('kind' in d)return fill(draft.text,d.kind==='auto'?null:d.kind)
+})
+document.addEventListener('keydown',e=>{
+  if(original||e.isComposing)return
+  if(e.target.id==='thought'&&e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&draft.text.trim()&&$('routes').hidden){
+    e.preventDefault()
+    const keys=Object.keys(destinations)
+    draft.picked=keys[(keys.indexOf(targetText())+1)%keys.length]
+    update()
+    return
+  }
+  if(e.altKey&&e.metaKey&&e.code==='KeyN'){
+    e.preventDefault()
+    openQuick()
+  }else if(e.key==='Escape'){
+    if($('routes')&&!$('routes').hidden){
+      $('routes').hidden=true
+      $('target').setAttribute('aria-expanded','false')
+      $('thought').focus({preventScroll:true})
+    }else if(quick)closeQuick()
+    else if(review>=0)closeReview()
+    else clearNotice()
+  }else if(e.target.id==='thought'&&e.key==='Enter'&&!e.shiftKey){
+    e.preventDefault()
+    submit()
+  }
+})
+window.addEventListener('resize',fit)
+render()
+</script>
+</body>
+</html>
