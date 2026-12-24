@@ -319,7 +319,7 @@ private struct GridChoice: View {
                         .frame(minWidth: Self.lineWidth, idealWidth: Self.lineWidth, maxWidth: .infinity)
                     words(lines: 1)
                 }
-                .help(item.grid?.detail ?? "")
+                .help(item.grid?.detail ?? item.grid?.label ?? item.label)
                 Spacer(minLength: 0)
                 if let now = item.grid?.now.first {
                     busy(now)
@@ -351,7 +351,9 @@ private struct GridChoice: View {
         HStack(spacing: 0) {
             Text((item.grid?.label ?? item.label) + (item.grid?.detail == nil ? "" : SDUIItem.separator))
                 .foregroundStyle(theme.foreground)
-                .fixedSize()
+                .lineLimit(1)
+                .truncationMode(.label)
+                .layoutPriority(1)
             Text(item.grid?.detail ?? "")
                 .foregroundStyle(theme.muted)
                 .lineLimit(1)
