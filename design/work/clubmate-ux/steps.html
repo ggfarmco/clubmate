@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Clubmate · Быстрый ввод голосом и текстом</title>
+<title>Clubmate · Сессия и быстрый ввод</title>
 <style>
 @font-face{font-family:JB;src:url('../../system/assets/jetbrains-mono-latin-500-normal.woff2')}
 *{box-sizing:border-box}
@@ -172,11 +172,12 @@ footer small{white-space:nowrap;font-size:12px;color:#697566}
  .test{font-size:13px;gap:6px}.test button{padding:5px 8px}#walk>button{padding:7px}
 }
 </style>
+<link rel="stylesheet" href="session.css">
 </head>
 <body>
 <main>
 <header>
- <div class="logo row"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#243a25"/><path d="M8 11h16c-2 4 2 6 1 11-2 7-16 7-18 0-1-5 3-7 1-11Z" fill="#b9e36d"/><path d="M8 14h16m-8 4 5-12 5-2" stroke="#253723" stroke-width="2.5"/><path d="m19 10 2-5 5-2" stroke="#d4edaf" stroke-width="2.5" stroke-linecap="round"/></svg>Clubmate <small>Единый ввод · 03</small></div>
+ <div class="logo row"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#243a25"/><path d="M8 11h16c-2 4 2 6 1 11-2 7-16 7-18 0-1-5 3-7 1-11Z" fill="#b9e36d"/><path d="M8 14h16m-8 4 5-12 5-2" stroke="#253723" stroke-width="2.5"/><path d="m19 10 2-5 5-2" stroke="#d4edaf" stroke-width="2.5" stroke-linecap="round"/></svg>Clubmate <small>Работа в сессии · 04</small></div>
  <nav id="nav" aria-label="Сценарии"></nav>
 </header>
 <div class="bar"><h1 id="title"></h1><div class="row"><div class="switch"><button id="old">Снимок</button><button id="new">Предложение</button></div><button id="zoom">1:1</button></div></div>
@@ -187,6 +188,7 @@ footer small{white-space:nowrap;font-size:12px;color:#697566}
  <button id="long">Длинный текст</button>
  <span id="space"></span>
 </div>
+<div id="scenarios" hidden></div>
 <div id="viewport"><div id="size"><div id="canvas">
  <section class="scene mac" hidden><img class="shot" src="../../../build/factory-design/card-19/qa/mac-open.png" alt="Открытое поле Capture над пустым экраном Agents"><div class="change home"><div class="deck" id="start"></div></div></section>
  <section class="scene mac" hidden><img class="shot" src="../../../build/design-registry/NT-Narrow-800.png" alt="Скрытая боковая панель и Neovim в окне шириной 800 точек"></section>
@@ -195,11 +197,31 @@ footer small{white-space:nowrap;font-size:12px;color:#697566}
    <div id="queues" class="change"></div><div id="review" hidden></div>
  </section>
  <section class="scene" id="phone" hidden><div class="device"><img src="../../../build/factory-design/card-19/qa/phones1.png" alt="Первый экран из серии снимков New на iPhone"><div id="mobile" class="mobile change"></div></div></section>
+ <section class="scene" id="session" hidden>
+   <img id="splitShot" hidden src="../../../build/design-registry/NT-Hidden-1280.png" alt="Neovim и сессия справа при скрытом списке">
+   <img id="questionShot" hidden src="../../../build/design-registry/P-Question-Card.png" alt="Вопрос в сессии на iPhone">
+   <img id="docShot" hidden src="../../../build/design-registry/P-Ask-Doc-Page.png" alt="Ask Document на iPhone">
+   <img id="laterShot" hidden src="../../../build/design-registry/P-Open-Items-Session.png" alt="Предложения после хода на iPhone">
+   <div id="demo"></div>
+ </section>
  <div id="shade" hidden><div id="popup" role="dialog" aria-label="Быстрый ввод"></div></div>
  <div id="toast" role="status" hidden></div>
 </div></div></div>
 <div id="walk"><div class="test" id="test"></div><button id="next"></button></div>
 <footer><b id="why"></b><p id="note"></p><small id="source"></small></footer>
+<details id="sessionNotes">
+  <summary>Что оставить на виду в сессии</summary>
+  <div class="s-notes">
+    <article><b>Переписка</b><p>Запрос, вывод агента и следующее действие читаются подряд. План и журнал сворачиваются независимо. Возле правки стоит показать число изменённых строк. Полный diff и переход в Neovim нужны при раскрытии правки.</p></article>
+    <article><b>Правый верхний угол</b><p>Оставить кольцо и процент контекста. По наведению или фокусу раскрыть название, остановку активного хода, изменения и меню. В меню оставить переходы к родительской сессии, документам и истории. Удерживать панель открытой, пока человек выбирает команду.</p></article>
+    <article><b>Контекст и расход</b><p>Сейчас по кольцу уже открываются сведения о сессии. Я бы добавила модель в первую строку. Процент показывает заполнение контекста. Лимиты за 5 часов и 7 дней стоят отдельно. Расход токенов за ход с разбивкой по кэшу открывается ещё одним нажатием. Если данных нет, пропустить строку.</p></article>
+    <article><b>Обязательный вопрос</b><p>На снимке iPhone под вопросом видно ещё и поле очереди. Предлагаю один адрес для ответа, включая диктовку. В этом варианте выбор можно поправить до нажатия «Ответить». Если не хватает данных, из карточки можно запросить Ask Document.</p></article>
+    <article><b>Ask Document</b><p>Сразу готовить документ, когда решения связаны или требуют сравнения. В переписке достаточно заголовка и прогресса. В документе — пример, варианты с рекомендацией и комментарий. При закрытии вернуться к той же карточке. В макете отправка показана в упрощённом виде.</p></article>
+    <article><b>Когда ход завершён</b><p>Оставить «После хода» у результата. Для нескольких вариантов ответа использовать кружки, для независимого предложения — флажок. «Позже» сохраняет выбор. В обычное поле можно писать сразу. В списке сессий эти пункты не увеличивают число ожидающих ответа.</p></article>
+    <article><b>Скрытый список</b><p>В широком окне переписка получает доступное место, а длина строки остаётся удобной для чтения. На 800 точках список открывается поверх текста. В режиме с Neovim он перекрывает только часть редактора. Кнопка в левом верхнем углу и ⌃⌘S остаются на месте.</p></article>
+    <article><b>Как читать сравнение</b><p>«Снимок» показывает реальные экраны из реестра. На Mac это переписка с запросом разрешения, на iPhone — карточка, документ и вопросы после хода. «Предложение» использует одну вымышленную задачу для всех состояний. Цифры, голосовой ввод и ответы демонстрационные.</p></article>
+  </div>
+</details>
 <details>
   <summary>В каком порядке я бы внесла изменения</summary>
   <ol>
@@ -207,6 +229,9 @@ footer small{white-space:nowrap;font-size:12px;color:#697566}
     <li><b>Упростить ввод.</b> Оставить микрофон рядом с отправкой. Диктовка вставляет текст в позицию курсора. Показать одно направление и время старта. Остальные варианты раскрывать по нажатию. Выбор человека сохранять до отправки или очистки поля. В терминале и Neovim возвращать фокус сразу после отправки.</li>
     <li><b>Дать полю постоянное место.</b> Вывести его на пустом экране Agents. В открытом проекте сохранять последний рабочий экран. Из любой точки «＋» открывает тот же черновик поверх работы.</li>
     <li><b>Упростить список запросов.</b> Сначала проверить на длинных названиях, легче ли найти нужный запрос. Сохранить порядок строк и переход к исходной сессии.</li>
+    <li><b>Разделить вопросы по последствиям.</b> В ожидании выделить одну строку у поля ответа. После хода свернуть предложения в строку у результата. Показывать, когда отправка начнёт новый ход.</li>
+    <li><b>Сохранить место при чтении.</b> В Ask Document оставить выбор у доводов, а внизу — прогресс и переход к пропущенному вопросу. При возврате в переписку сохранить ответы и комментарии.</li>
+    <li><b>Проверить с закрытым списком.</b> Держать статус и расход контекста в правом углу. При наведении раскрывать команды поверх переписки. На телефоне открывать их касанием.</li>
   </ol>
   <p>Основа — тестовые снимки Capture и New от 22 декабря и снимки реестра Neovim, Terminals и Agents от 23 декабря. В макете направление определяют простые правила по словам. Микрофон показывает пример диктовки без записи голоса. Enter имитирует отправку. Черновик хранится до закрытия документа.</p>
 </details>
@@ -223,7 +248,8 @@ const screens=[
   ['Agents',1280,'Меньше шума в Needs you','Сравни три верхние строки. Нажми «Review 3», чтобы просмотреть запросы. Список сессий и переписка останутся на месте.',
    'Один локальный шаг','После снимка Clubmate уже начал показывать суть запроса раньше названия ветки. Здесь добавлены явная кнопка разбора и более спокойный фон. Цветом выделены только действия.'],
   ['iPhone',400,'Больше места для текста','Вся панель ввода занимает один ряд над клавиатурой. Проверь длинное сообщение на двух высотах экрана.',
-   'Один ряд','Место назначения, микрофон и отправка всегда под рукой. Кнопки имеют зону нажатия высотой 44 точки. Клавиатура на снимке неактивна.']
+   'Один ряд','Место назначения, микрофон и отправка всегда под рукой. Кнопки имеют зону нажатия высотой 44 точки. Клавиатура на снимке неактивна.'],
+  ['Сессия',1080,'Внутри сессии']
 ]
 const svg={
   mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1m-7 8v4M9 22h6',
@@ -252,7 +278,7 @@ const requests=[
 ]
 const scenes=[...document.querySelectorAll('.scene')]
 const targetText=()=>draft.picked||suggest(draft.text)
-let page=0,original=false,natural=false,quick=false,review=-1,timer
+let page=5,original=false,natural=false,quick=false,review=-1,timer
 const draft={text:'',picked:null}
 let voice=null,shortPhone=false
 const voiceSample='Почему тесты проходят локально, но падают в CI?'
@@ -456,12 +482,12 @@ for(const scene of scenes.slice(0,4)){
   scene.querySelector('.add').onclick=openQuick
 }
 function fit(){
-  const width=screens[page][1]
+  const width=page===5?sessionDemo.width():screens[page][1]
   const available=$('viewport').clientWidth
   const factor=natural?1:Math.min(1,available/width)
   $('size').style.width=width*factor+'px'
   const small=page===4&&shortPhone&&!original
-  const height=small?667:800
+  const height=page===5?sessionDemo.height():small?667:800
   device.classList.toggle('short',small)
   $('canvas').style.height=height+'px'
   $('size').style.height=height*factor+'px'
@@ -475,8 +501,8 @@ function fit(){
   }
   $('canvas').style.width=width+'px'
   $('canvas').style.transform='scale('+factor+')'
-  $('viewport').style.background=page===4?'#dfe3d9':'transparent'
-  $('viewport').style.width=page===4?'100%':'min(100%,'+width+'px)'
+  $('viewport').style.background=page===4||page===5?'#dfe3d9':'transparent'
+  $('viewport').style.width=page===4||page===5?'100%':'min(100%,'+width+'px)'
   $('viewport').style.margin='0 auto'
 }
 function render(){
@@ -509,7 +535,10 @@ function render(){
   $('new').setAttribute('aria-pressed',!original)
   scenes.forEach((s,i)=>s.hidden=page!==i)
   $('viewport').style.width='100%'
-  $('next').textContent=page===4?'К началу ↺':screens[page+1][0]+' →'
+  $('scenarios').hidden=page!==5
+  $('sessionNotes').hidden=page!==5
+  $('next').textContent=page===screens.length-1?'К началу ↺':screens[page+1][0]+' →'
+  if(page===5){sessionDemo.draw();return}
   $('test').innerHTML=original?'Снимок приложения · тестовые данные':
     '<span>Демо · без записи звука и отправки</span>'+
     (page===0?'':page===4?samples.map(([,label],i)=>`<button data-sample="${i}">${label}</button>`).join(''):
@@ -548,6 +577,7 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('keydown',e=>{
   if(original||e.isComposing)return
+  if(page===5&&!quick)return sessionDemo.key(e)
   if(e.code==='Space'&&e.altKey&&$('thought')){
     e.preventDefault()
     if(!e.repeat)dictate()
@@ -580,8 +610,11 @@ document.addEventListener('keydown',e=>{
     submit()
   }
 })
+</script>
+<script src="session.js"></script>
+<script>
 window.addEventListener('resize',fit)
-render()
+select(page)
 </script>
 </body>
 </html>

@@ -3,7 +3,10 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const template = new URL('./steps.html', import.meta.url)
-const html = readFileSync(template, 'utf8').replace(
+const source = readFileSync(template, 'utf8')
+  .replace('<link rel="stylesheet" href="session.css">', () => '<style>' + readFileSync(new URL('./session.css', template), 'utf8') + '</style>')
+  .replace('<script src="session.js"></script>', () => '<script>' + readFileSync(new URL('./session.js', template), 'utf8') + '</script>')
+const html = source.replace(
   /\.\.\/(?:\.\.\/)*(?:build|system)\/[\w./-]+\.(?:png|woff2)/g,
   path => {
     const type = path.endsWith('.png') ? 'image/png' : 'font/woff2'
