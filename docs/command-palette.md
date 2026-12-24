@@ -16,7 +16,7 @@ One list of at most 12 rows. An icon gives the kind; there are no group headers.
 
 A key you changed in Settings › Shortcuts shows as changed. ⌘N runs New of the plugin whose sidebar has the keys, so only that plugin's New command shows ⌘N, and only then. Two sessions or docs with the same name and the same right side show the exact time or the whole folder; two sessions closed in the same minute stay alike.
 
-**Empty field.** Up to 8 things you opened last, newest first, then commands: the last 4 you ran from ⌘K, then New terminal, New worktree…, New backlog task and Open doc…, then the others. The thing on the screen is left out.
+**Empty field.** Up to 8 things you opened last, newest first, then commands: four in front, which are the last ones you ran from ⌘K, filled up to four with New terminal, New worktree…, New backlog task and Open doc…, then the others. The thing on the screen is left out.
 
 **Text.** Case does not matter, Latin and Cyrillic both work, and `ё` equals `е`. A number, with or without `#`, puts the card and the task with this number on top. The order: an exact name, a name that starts with the text, a word that starts with it, the text inside a word, the folder of a page or doc, then commands that only contain the letters in order. Closed and done things go lower, parked ones lower still, except an exact name and your recent things. Among equal matches your recent things come first, then the newest change. While other kinds have a name with a word that starts with the text, one kind takes at most 4 rows (docs 3) and one name at most 3.
 

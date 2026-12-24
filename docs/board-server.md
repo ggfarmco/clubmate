@@ -117,7 +117,7 @@ Replace the program and restart the unit. The server changes its database at the
 
 ## Calls
 
-All answers in JSON but `hello` (a plain `boardwire.Hello`) are `boardwire.Reply`: `result` or `error {code, message}`. The types, the codes and the limits are in `pkg/boardwire/rpc.go`. Each call but `hello` needs the header `Clubmate-Protocol`; an older protocol than the server supports gets `too_old_client`.
+All answers in JSON but `hello` (a plain `boardwire.Hello`) are `boardwire.Reply`: `result` or `error {code, message}`. The types, the codes and the limits are in `pkg/boardwire/rpc.go`. Each call but `hello` and the two pages needs the header `Clubmate-Protocol`; an older protocol than the server supports gets `too_old_client`.
 
 | Call | Who | |
 |---|---|---|
@@ -138,4 +138,4 @@ All answers in JSON but `hello` (a plain `boardwire.Hello`) are `boardwire.Reply
 | `retired` | only "taken back" and the time | the content is deleted, also from the free pages and the write-ahead log of the database (backups keep it); `board.create` makes a new one with no people |
 | restored (beside the state) | nothing; `me` says `waiting` | `connect`, `people.sync`, `engine.take`; all else is `stale_storage` |
 
-Limits: 1 MB a request, 8 MB a `publish`, 10 MB a file, 2 GB for one board, 4 MB of records in one answer of `changes`, 10 wrong links an hour for each address (IPv6: each /64). A file that no record names is deleted after 24 hours. While a long read of the database is open, its write-ahead log cannot be emptied after a take back or `delete`: the server logs `the log of the database was not emptied` and tries again each hour. A full disk or a full board gives `server_full`, and the old state stays.
+Limits: 1 MB a request, 8 MB a `publish`, 10 MB a file, 2 GB for one board, 4 MB of records in one answer of `changes`, 10 wrong links an hour for each address (IPv6: each /64). A file that loses its last record is deleted at once; an uploaded file that no record ever names is deleted after 24 hours. While a long read of the database is open, its write-ahead log cannot be emptied after a take back or `delete`: the server logs `the log of the database was not emptied` and tries again each hour. A full disk or a full board gives `server_full`, and the old state stays.

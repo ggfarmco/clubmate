@@ -9,7 +9,7 @@ A terminal (TUI) app such as Neovim runs in a Clubmate terminal session and show
 - `tuihost.BaseLaunch(bundled, name)` picks the bundled binary under `Contents/Resources/‹bundled›` when it is executable, else `name` in `PATH`, and sets `COLORTERM=truecolor`, `TERM=xterm-ghostty` with the bundled terminfo, and the bundled tools dir at the end of `PATH`.
 - `‹Name› is busy, try again` (`tuihost.ErrBusy`) when stop-root cannot get the instance before its 55 s deadline.
 - Restart, stop-root and release-root (the git plugin's worktree removal), close (quit the program of a root without marking it, as stop-root does: a later start starts it again; `save` first writes through a connection that implements `tuihost.Saver` (`SaveAll() error`); `Spec.OnClosed` runs after it stopped a running program), the unsaved check, `code-root`, and the bus topics `ui.opened`, `ui.screen`, `session.exited`, `workspace.updated`, `workspace.deleted`.
-- When the plugin's connection type implements `tuihost.Unsaved` (`Modified() ([]string, error)`), restart, stop-root and guard-switch refuse while it lists files inside the root (`unsaved buffers: …`), unless `force`; a connection that does not answer gives `unsaved buffers: unknown (‹Title› not responding)`.
+- When the plugin's connection type implements `tuihost.Unsaved` (`Modified() ([]string, error)`), restart, stop-root and close refuse while it lists an unsaved file (`unsaved buffers: …`), unless `force`; guard-switch refuses while a file inside the root is unsaved (`Save or discard unsaved changes first: …`) and has no `force`; a connection that does not answer gives `unsaved buffers: unknown (‹Title› not responding)`.
 
 ## Spec
 

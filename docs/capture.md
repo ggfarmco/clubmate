@@ -10,9 +10,9 @@ One field for any thought: write or dictate it, and Clubmate proposes what it be
 | Add to backlog | Backlog | `backlog.add {title, description}` (the title is the first line, by the rule of `factory.idea`) |
 | Start agent | a session in the worktree on screen (↩ before the rows have their answer: the worktree on screen at ↩, or what `agents.place` says when the screen has none) | `agents.new {prompt, worktree, background: true, session}` |
 
-- **The proposal** is `capture.propose {text, kinds}` in the `capture` plugin, a rule with no model: a question (it ends with `?`, or starts with как, почему, зачем, what, why, how) is a session, anything else the first possible one of card, task, session. A row the user picked stays picked until the text is sent or cleared.
+- **The proposal** is `capture.propose {text, kinds}` in the `capture` plugin, a rule with no model: a question (it ends with `?`, or starts with как, почему, зачем, what, why, how) is a session, anything else the first possible one of card, task, session. A row the user picked stays picked until the text is sent, the field closes empty, or the row is gone or blocked.
 - **The rows** are `capture.look {board?, worktree?, selected?}`, read when the field opens and every 5 s while it is open. It asks `factory.places` (where a card would go and when it starts, a dry run of the pull loop) and `agents.place` (where a session would start) with 2 s each. A plugin that is off gives no row. A plugin that runs and does not answer is named in `silent`: the client keeps the row it already showed.
-- With no answer from `capture` at all the field shows the rows Add to backlog and Start agent, and it still sends.
+- With no answer from `capture` the field shows the rows of its last answer, or Add to backlog and Start agent when it never had one, and it still sends.
 - **Only the user chooses to send.** The proposal never sends; ↩ sends the picked row, a click on a row only picks it.
 
 ## After sending

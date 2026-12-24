@@ -59,7 +59,7 @@ An agent, another plugin and a call that names a session are refused, as for eac
 
 - The plugin looks at its start and each 10 minutes. A UTC day is closed at 02:10 UTC of the next day. A report covers all closed days after the last one, in order, and writes one page. A day without clicks or keys is not a day of use.
 - A page that cannot be written changes nothing else: the reason is stored, and the next try is an hour later.
-- Page order: summary, changes, App start, Sessions and input, Screens, Week by week, Freezes and waits, Other Macs, Slowest 5%, History, the rule.
+- Page order: summary, App start, a section for each change, Sessions and input, Screens, Week by week, Freezes and waits, Other Macs, Slowest 5%, the rule.
 - The page belongs to the plugin: see [Wiki § Pages a plugin writes](wiki.md#pages-a-plugin-writes).
 
 ### When it names a change
@@ -68,7 +68,7 @@ The rule is in `plugins/metrics/rule.go`.
 
 - It compares the last 3 days of use with the 7 before them, and with the days 28 to 35 back, inside one load level. The median needs 50 samples in each window, the slowest 5% needs 200. Nothing is named before day 31. A new session can take up to 7 days for its 50 samples.
 - A change must reach 20% and 10 ms, and five times the usual variation of this Mac.
-- It ends when it is under 20% or 10 ms. It leaves the summary after 30 days and stays in History.
+- It ends when it is under 20% or 10 ms; a slowdown that ended stays on the page for 7 reports. After 30 days of use a change leaves the page.
 - App starts: the last 30 against the 30 before, for each kind, all load levels together.
 
 ### The notification
