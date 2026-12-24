@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clubmate · Карта экранов</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#253429;background:#f4f4ed;font:15px/1.48 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+main{width:min(1100px,100%);margin:auto;padding:0 24px 60px}
+header,.flex,.options,summary,.line,.strip,footer{display:flex;align-items:center;gap:12px}
+header{height:64px;border-bottom:1px solid #ccd2c7;font-size:17px}
+header span,small,footer,.muted{color:#60705d;font-size:13px}
+header span,summary small,footer button,.options span{margin-left:auto}
+h1,h2,p{margin:0}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.13;letter-spacing:-.04em;margin:28px 0 12px}
+.intro{max-width:73ch;font-size:17px}
+.stats{margin:24px 0 19px;background:#1a271e;color:#eef3e8;padding:22px;border-radius:17px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px 24px}
+.stats b{font-size:34px;display:block;font-weight:550;letter-spacing:-1px}
+.stats div{font-size:14px}
+.stats div:first-child b{color:#d2dfd3}
+.stats div:nth-child(2) b{color:#efc36c}
+.stats div:nth-child(3) b{color:#b4dd74}
+.strip{height:7px;gap:3px;grid-column:1/-1;overflow:hidden;border-radius:10px}
+.strip i{height:100%;background:#c9d4ca}
+.strip i+i{background:#efc36c}
+.strip i:last-child{background:#b4dd74}
+p.note{max-width:97ch;color:#495a4a;font-size:14px}
+#outline{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin-top:18px}
+#outline button{border:0;border-bottom:1px solid #d5dacd;border-radius:0;text-align:left;display:flex;align-items:center;gap:6px;padding:10px 0}
+#outline button small{margin-left:auto;text-align:right}
+#outline button:after{content:'↓';color:#70806f}
+#groups details{scroll-margin:145px}
+.route{margin:22px 0 28px;border-left:3px solid #6c943d;padding:2px 0 2px 17px}
+.route p{margin:5px 0;max-width:90ch}
+h2{font-size:19px;letter-spacing:-.4px}
+button,input,select{font:inherit;color:inherit;cursor:pointer;background:transparent;border:1px solid #c8cfc0;border-radius:9px;padding:8px 11px;font-size:14px}
+button:hover,select:hover{background:#e5e9dd}
+input{cursor:text;flex:1;min-width:120px;background:#fffefa}
+.options{gap:7px;flex-wrap:wrap;padding:10px 0;position:sticky;z-index:1;top:0;background:#f4f4edf5;backdrop-filter:blur(14px)}
+.options span{font-size:13px;color:#51614e}
+details{border-top:1px solid #cad1c4}
+summary{padding:18px 0;cursor:pointer;list-style:none;line-height:1.25}
+summary::-webkit-details-marker{display:none}
+summary:before{content:'›';font-size:22px;width:13px;text-align:center}
+details[open] summary:before{transform:rotate(90deg)}
+summary b{font-size:18px;letter-spacing:-.3px}
+summary small{flex:none}
+summary em{font-size:12px;font-style:normal;color:#596d4e}
+.group-desc{font-size:14px;color:#52644f;margin:0 0 15px;max-width:84ch}
+.line{display:grid;grid-template-columns:22% 1fr 30%;gap:16px;padding:15px 0 17px;align-items:start;border-top:1px solid #dfe3da}
+.line p{font-size:14px}
+.tag{display:block;width:fit-content;margin-top:8px;border-radius:6px;padding:3px 7px;font-size:12px;background:#dee3df;color:#334537}
+.part{background:#f6e8c9;color:#795518}
+.yes{background:#deeccb;color:#375918}
+.images{display:flex;gap:6px;flex-wrap:wrap}
+.images button{display:grid;align-content:space-between;justify-items:center;gap:4px;padding:4px;font-size:10px;overflow:hidden;width:68px;min-height:84px}
+.images img{height:64px;width:58px;object-fit:contain;display:block}
+dialog{max-width:min(95vw,900px);max-height:93vh;background:#f4f4ed;border:0;border-radius:18px;padding:16px;color:inherit}
+dialog::backdrop{background:#0b140fc9}
+dialog img{width:100%;height:min(64vh,640px);object-fit:contain;background:#17201b;border-radius:8px;margin:12px 0}
+dialog p{max-width:75ch;font-size:14px}
+dialog .flex button{margin-left:auto}
+footer{padding-top:16px;border-top:1px solid #c8cfc0}
+footer button{flex:none}
+#empty{padding:20px 0}
+@media(max-width:720px){
+main{padding:0 15px 36px}
+#outline{grid-template-columns:1fr}#outline button small{font-size:11px}
+header{font-size:15px}
+header span{font-size:11px}
+.intro{font-size:15px}
+.stats{gap:8px;padding:15px}
+.stats div{font-size:12px}
+.stats b{font-size:26px}
+.options input{flex-basis:100%}
+.options select,.options button{padding:7px;font-size:13px}
+.options span,summary em{display:none}
+.line{grid-template-columns:1fr;gap:8px}
+.line b{display:flex;gap:10px;justify-content:space-between}
+.tag{white-space:nowrap;margin:0;align-self:start}
+summary{gap:8px}summary b{font-size:16px}
+}
+</style></head>
+<body><main>
+<header><img alt="" src="../../system/assets/icon_32x32.png" width="27"><b>Clubmate</b> <span>Реестр от 23.12.2026</span></header>
+<h1>Что осталось доработать</h1>
+<p class="intro">В реестре 127 снимков. Из них 98 показывают экраны и их состояния, ещё 29 — отдельные элементы интерфейса.</p>
+<div class="stats" id="stats"></div>
+<p class="note">Сравнение с интерактивным макетом 11. Считаем снимки, включая темы и размеры. Это не оценка объёма разработки. «Есть макет» означает, что основной сценарий можно пройти. «Частично» означает, что остались отдельные состояния или действия. В других дизайн-проектах могут быть свои решения. Ниже — число снимков, которые отсутствуют в макете 11 или разобраны частично.</p>
+<div id="outline" aria-label="Разделы обзора"></div>
+<section class="route"><h2>После подключения — единые «Входящие»</h2><p>В макете 12 разобран выбор Mac и проверка связи. Следующим я бы взяла запрос, который пришёл с другого Mac. До ответа должны быть видны компьютер, проект и последствия действия. После ответа на iPhone запрос должен исчезнуть и на iPad.</p><p class="muted">Затем — восстановление сессий, автоматизация, рабочее окно и настройки. Обычный список задач и чтение Wiki уже можно проверить в макете 11.</p></section>
+<div class="options">
+<input type="search" id="query" placeholder="Найти раздел, действие или ID снимка" aria-label="Поиск">
+<select id="device" aria-label="Устройство"><option value="">Все устройства</option><option value="mac">Mac</option><option value="iphone">iPhone</option><option value="ipad">iPad</option></select>
+<select id="state" aria-label="Степень проработки"><option value="">Все состояния</option><option value="none">Нет в 11</option><option value="part">Частично</option><option value="yes">Есть макет</option></select>
+<button id="clear">Сбросить</button><span id="count" aria-live="polite"></span></div>
+<div id="groups"></div>
+<details><summary><b>Что не видно в реестре</b></summary>
+<p class="group-desc">Среди 127 снимков нет отдельных кадров открытого меню смены Mac, камеры, подтверждения замены пары, проверки с отказом в доступе и перехода к другому Mac с несохранённым текстом. Семь снимков iPad не покрывают альбомный вариант этих действий. Для них нужны новые эталоны.</p>
+<p class="group-desc">У реестра есть границы. Например, старт и быстрый ввод уже есть в 11, хотя в каталоге нет отдельных снимков для этих сценариев. Отсутствие снимка само по себе ничего не говорит о наличии функции в приложении.</p></details>
+<footer>Все 127 снимков помечены реестром как устаревшие на момент сверки 24 декабря. Это сохранённый срез. Он не подтверждает, что все эти экраны изменились. Источники — design/registry/catalog.json и build/design-registry/index.json.<button id="up">Наверх ↑</button></footer>
+</main><dialog id="photo"><div class="flex"><b id="name"></b><button id="close">Закрыть</button></div><img id="image" alt=""><p id="subtitle"></p><small id="source"></small></dialog>
+<script>/* registry */</script>
+<script src="coverage-data.js"></script>
+<script src="coverage.js"></script>
+</body></html>
