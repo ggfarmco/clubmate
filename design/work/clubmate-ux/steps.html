@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Clubmate · Одно поле в привычном окне</title>
+<title>Clubmate · Быстрый ввод голосом и текстом</title>
 <style>
 @font-face{font-family:JB;src:url('../../system/assets/jetbrains-mono-latin-500-normal.woff2')}
 *{box-sizing:border-box}
@@ -62,15 +62,30 @@ kbd{font:inherit;line-height:1;border:1px solid var(--line);border-radius:4px;pa
 .send:disabled{background:var(--line);color:var(--muted);cursor:default}
 .send:hover:not(:disabled){background:var(--lime);filter:brightness(1.09)}
 .routes{border-top:1px solid var(--line);padding:4px}
-.routes button,.example,.repeat{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;text-align:left;border-radius:5px}
+.routes button,.example{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;text-align:left;border-radius:5px}
 .routes button[aria-pressed=true]{background:var(--hint);color:var(--lime)}
-.routes small,.example small,.repeat small{margin-left:auto;font-size:11px;color:var(--muted)}
+.routes small,.example small{margin-left:auto;font-size:11px;color:var(--muted)}
 .examples{margin:24px 0 0}
 .examples .label{font-size:11.5px;color:var(--muted);margin:0 0 5px 9px}
-.example,.repeat{color:var(--mid)}
-.example svg,.repeat svg{color:var(--muted)}
-.example:hover,.repeat:hover{background:var(--line);color:var(--fg)}
-.repeat span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
+.example{color:var(--mid)}
+.example svg{color:var(--muted)}
+.example:hover{background:var(--line);color:var(--fg)}
+/* All Capture surfaces share the same controls. Recording replaces the toolbar in place. */
+#mic,.recording button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:4px 8px}
+#mic{margin-left:auto;background:var(--line);color:var(--fg)}
+#mic:hover{background:var(--hint)}
+#mic svg,.recording svg{color:var(--lime)}
+#mic kbd{font-size:11px;border:0;padding:0}
+#mic+.send{margin-left:0;min-height:32px}
+.recording{display:flex;align-items:center;gap:9px;color:var(--fg);padding:9px 12px;border-top:1px solid var(--line)}
+#popup .recording{padding:6px 9px}
+.recording .meter{display:flex;align-items:center;height:20px;gap:3px;color:var(--lime)}
+.meter i{display:block;width:2px;background:currentColor;border-radius:4px}
+#cancel{margin-left:auto;color:var(--mid)}
+#finish{background:var(--lime);color:var(--on);min-width:94px}
+#finish svg{color:inherit}
+.box.listening .status,.box.listening .examples{display:none}
+.box.listening textarea{color:var(--mid)}
 #shade{position:absolute;inset:0 0 28px;background:#080e0914;z-index:5}
 #popup{position:absolute;left:50%;transform:translateX(-50%);top:48px;width:640px;color:var(--fg);font:12px/1.45 var(--mono);background:var(--panel);border-radius:13px;box-shadow:0 16px 42px #0004,0 1px 5px #0002}
 #popup .box{border-color:var(--line)}
@@ -81,7 +96,6 @@ kbd{font:inherit;line-height:1;border:1px solid var(--line);border-radius:4px;pa
 #popup .label{display:none}
 #toast{position:absolute;bottom:45px;left:50%;transform:translateX(-50%);z-index:4;border:1px solid var(--line);background:var(--panel);color:var(--fg);display:flex;gap:14px;align-items:center;border-radius:9px;padding:8px 12px;box-shadow:0 4px 18px #0002;font:12px/1.5 var(--mono);white-space:nowrap}
 #toast svg{color:var(--lime)}
-#toast button{color:var(--mid);padding:3px 6px}
 #toast span{max-width:480px;overflow:hidden;text-overflow:ellipsis}
 #queues{position:absolute;left:12px;top:68px;width:248px;height:128px;border-radius:8px;background:#20261f;border:1px solid #665836;overflow:hidden}
 #queues .head{height:23px;padding:0 8px;display:flex;align-items:center;justify-content:space-between;color:var(--amber);font-size:11px}
@@ -98,29 +112,42 @@ kbd{font:inherit;line-height:1;border:1px solid var(--line);border-radius:4px;pa
 #phone{display:grid;place-items:center;background:#dfe3d9}
 .device{width:368px;height:800px;overflow:hidden;position:relative;border-radius:38px;border:5px solid #21241f;box-sizing:content-box;transform:scale(.94);box-shadow:0 7px 25px #20271627}
 .device img{height:800px;display:block}
-.device .mobile{position:absolute;top:118px;left:0;right:0;height:380px;color:#192219;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;background:#f2f2f7;padding:10px 15px}
-.mobile .box{background:none;color:#192219;border:0;border-radius:0}
-.mobile .box textarea::placeholder{color:#72747a}
-.mobile .box textarea{padding:5px 3px 12px;font:inherit;width:100%;border:0;resize:none;background:none;height:128px;outline:none}
-.mobile .status{border:0;background:white;display:block;padding:9px 10px;border-radius:15px}
-.mobile .status .target{background:#e2efde;color:#1c4221;width:100%;padding:10px 12px}
-.mobile .status .target svg{color:#2e722d}
-.mobile .status .hint{display:block;color:#53614e;padding:5px 12px 0;font-size:13px;white-space:normal}
-.mobile .send{background:#387d28;color:white;border-radius:22px;position:absolute;bottom:12px;right:16px;padding:10px 16px}
-.mobile .send:disabled{background:#ddd;color:#727272}
-.mobile .routes{position:absolute;bottom:65px;left:15px;right:15px;z-index:3;background:white;border-radius:14px;box-shadow:0 4px 21px #0002;padding:6px}
-.mobile .routes button{font-size:14px!important;padding:10px 8px}
+/* The status bar and keyboard come from the same phone capture in both sizes. */
+.device img{position:absolute;bottom:0}
+.device .topSlice{display:none}
+.device.short{height:667px}
+.device.short .topSlice{display:block;top:0;clip-path:inset(0 0 682px)}
+.device .mobile{position:absolute;top:118px;bottom:302px;left:0;right:0;color:#192219;font:16px/1.35 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;background:#f2f2f7;--lime:#317523;--on:#fff;--line:#25362220;--mid:#42513f;--fg:#1a271b;--hint:#e3eedf}
+.mobile .box{height:100%;display:flex;flex-direction:column;background:none;border:0;border-radius:0}
+.mobile .box textarea::placeholder{color:#696e76}
+.mobile .box textarea{padding:5px 13px 6px;font:inherit;line-height:22px;flex:1;min-height:0;outline:none}
+.mobile .status,.mobile .recording{flex:none;padding:3px 8px;gap:4px;min-height:51px;background:#f9f9fb;border-top:1px solid var(--line)}
+.mobile .status .target{background:none;min-height:44px;min-width:0;flex:1;text-align:left;gap:8px;padding:0 6px}
+.mobile .target b,.mobile .target small{display:block;overflow:hidden;text-overflow:ellipsis}
+.mobile .target span{min-width:0}
+.mobile .target b{font-size:15px;font-weight:550;line-height:19px}
+.mobile .target small{font-size:12px;color:#596354;line-height:16px}
+.mobile .hint{display:none}
+.mobile #mic,.mobile #send{position:relative;display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;z-index:0;background:none;color:white}
+.mobile #mic:before,.mobile #send:before{content:"";position:absolute;inset:4px;border-radius:50%;z-index:-1;background:var(--lime)}
+.mobile #mic:before{background:#e5eee2}
+.mobile #send:disabled:before{background:#c9cdd0}
+.mobile .routes{position:absolute;bottom:54px;left:8px;right:8px;border-radius:14px;box-shadow:0 4px 21px #0002;background:white;padding:4px;color:#1d2b1f}
+.mobile .routes button{font-size:15px!important;height:44px;border-radius:9px}
 .mobile .routes button[aria-pressed=true]{color:#306624;background:#e4eedf}
 .mobile .routes small{display:none}
-.mobile .label{display:none}
-.mobile .examples{display:flex;margin:14px 0 0;gap:6px}
-.mobile .example{color:#465448;display:block;width:auto;border:1px solid #28382f26;border-radius:18px;padding:6px 10px;font-size:13px!important}
-.mobile .example svg,.mobile .example small{display:none}
-.mobile .routes{color:#1d2b1f}
 .mobile .routes button:hover{background:#e2ecde}
-.mobile .status .target:focus-visible,.mobile .routes button:focus-visible{outline-color:#357929!important}
-.mobile .example:hover{background:#e8e8ec;color:#162616}
-.mobile .notice{max-width:175px}
+.mobile .recording button{min-height:44px;min-width:44px;font-size:15px!important}
+.mobile .recording{font-size:13px;gap:4px}
+.mobile .meter{width:39px;overflow:hidden;flex-shrink:0}
+.mobile .meter i{flex:none}
+.mobile #finish{min-width:82px}
+.mobile .notice{font-size:14px;color:#286228;position:absolute;top:8px;left:14px;pointer-events:none}
+.mobile:has(.notice:not(:empty)) textarea::placeholder{color:transparent}
+#phoneTools{display:flex;align-items:center;gap:5px;margin-bottom:12px;font-size:13px;flex-wrap:wrap}
+#phoneTools button{border:1px solid #bec9b7}
+#phoneTools button[aria-pressed=true]{background:#dae4cc;border-color:transparent}
+#phoneTools span{color:#58664f;margin-left:6px}
 .routes small{overflow:hidden;text-overflow:ellipsis}
 #popup .box:has(textarea:not(:placeholder-shown)) .examples,#popup .box:has(.routes:not([hidden])) .examples{display:none}
 #queues .entry small{overflow:hidden;text-overflow:ellipsis}
@@ -129,7 +156,6 @@ summary{font-size:15px;font-weight:600;cursor:pointer}
 details ol{padding-left:22px;max-width:910px}
 details li{margin:8px 0}
 details p{font-size:13px;max-width:920px}
-.mobile .notice{font-size:13px;color:#286228;position:absolute;bottom:23px;left:17px}
 .test{gap:10px;color:#495945;flex-wrap:wrap;font-size:14px}
 .test button{border:1px solid #c9cfc1}
 footer{padding:14px 0 0;align-items:flex-start;color:#53604c;font-size:13px}
@@ -150,11 +176,17 @@ footer small{white-space:nowrap;font-size:12px;color:#697566}
 <body>
 <main>
 <header>
- <div class="logo row"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#243a25"/><path d="M8 11h16c-2 4 2 6 1 11-2 7-16 7-18 0-1-5 3-7 1-11Z" fill="#b9e36d"/><path d="M8 14h16m-8 4 5-12 5-2" stroke="#253723" stroke-width="2.5"/><path d="m19 10 2-5 5-2" stroke="#d4edaf" stroke-width="2.5" stroke-linecap="round"/></svg>Clubmate <small>Единый ввод · 02</small></div>
+ <div class="logo row"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#243a25"/><path d="M8 11h16c-2 4 2 6 1 11-2 7-16 7-18 0-1-5 3-7 1-11Z" fill="#b9e36d"/><path d="M8 14h16m-8 4 5-12 5-2" stroke="#253723" stroke-width="2.5"/><path d="m19 10 2-5 5-2" stroke="#d4edaf" stroke-width="2.5" stroke-linecap="round"/></svg>Clubmate <small>Единый ввод · 03</small></div>
  <nav id="nav" aria-label="Сценарии"></nav>
 </header>
 <div class="bar"><h1 id="title"></h1><div class="row"><div class="switch"><button id="old">Снимок</button><button id="new">Предложение</button></div><button id="zoom">1:1</button></div></div>
 <p id="caption"></p>
+<div id="phoneTools" hidden>
+ <button data-height="800" aria-pressed="true">368 × 800</button>
+ <button data-height="667" aria-pressed="false">368 × 667</button>
+ <button id="long">Длинный текст</button>
+ <span id="space"></span>
+</div>
 <div id="viewport"><div id="size"><div id="canvas">
  <section class="scene mac" hidden><img class="shot" src="../../../build/factory-design/card-19/qa/mac-open.png" alt="Открытое поле Capture над пустым экраном Agents"><div class="change home"><div class="deck" id="start"></div></div></section>
  <section class="scene mac" hidden><img class="shot" src="../../../build/design-registry/NT-Narrow-800.png" alt="Скрытая боковая панель и Neovim в окне шириной 800 точек"></section>
@@ -172,28 +204,30 @@ footer small{white-space:nowrap;font-size:12px;color:#697566}
   <summary>В каком порядке я бы внесла изменения</summary>
   <ol>
     <li><b>Дать быстрый доступ к Capture.</b> Поставить «＋» в свободный промежуток футера. Проверить на окне шириной 800 точек, что для этого не пришлось двигать ни один переключатель. Сохранить ⌘N для действий текущего экрана.</li>
-    <li><b>Упростить ввод.</b> Показывать одно предложение и время старта. Остальные варианты раскрывать по нажатию. Выбор человека сохранять до отправки или очистки поля. В терминале и Neovim возвращать фокус сразу после отправки.</li>
+    <li><b>Упростить ввод.</b> Оставить микрофон рядом с отправкой. Диктовка вставляет текст в позицию курсора. Показать одно направление и время старта. Остальные варианты раскрывать по нажатию. Выбор человека сохранять до отправки или очистки поля. В терминале и Neovim возвращать фокус сразу после отправки.</li>
     <li><b>Дать полю постоянное место.</b> Вывести его на пустом экране Agents. В открытом проекте сохранять последний рабочий экран. Из любой точки «＋» открывает тот же черновик поверх работы.</li>
     <li><b>Упростить список запросов.</b> Сначала проверить на длинных названиях, легче ли найти нужный запрос. Сохранить порядок строк и переход к исходной сессии.</li>
   </ol>
-  <p>Основа — тестовые снимки Capture и New от 22 декабря и снимки реестра Neovim, Terminals и Agents от 23 декабря. В макете направление определяют простые правила по словам. Enter имитирует отправку. Содержимое хранится до закрытия документа.</p>
+  <p>Основа — тестовые снимки Capture и New от 22 декабря и снимки реестра Neovim, Terminals и Agents от 23 декабря. В макете направление определяют простые правила по словам. Микрофон показывает пример диктовки без записи голоса. Enter имитирует отправку. Черновик хранится до закрытия документа.</p>
 </details>
 </main>
 <script>
 const $=id=>document.getElementById(id)
 const screens=[
-  ['Старт',1200,'Одно поле для любой мысли','Введи вопрос, поручение или идею на потом. Под текстом видно, куда он уйдёт. Нажми на название, чтобы выбрать другое место.',
-   'Первый запуск','При первом запуске после настройки агента поле Capture сразу доступно в Agents. Папки, список сессий и переключатели остаются на месте. Вопрос, поручение и заметка — примеры, их можно менять.'],
+  ['Старт',1200,'Одно поле для любой мысли','Нажми микрофон или ⌥Space, затем «Готово». В черновик попадёт пример фразы. Его можно отредактировать перед отправкой.',
+   'Первый запуск','В макете микрофон не записывает звук. Диктовку можно отменить клавишей Esc. После отправки поле очищается, а подтверждение исчезает само.'],
   ['Neovim',800,'Neovim на всю ширину','Открой «＋» внизу, рядом с папкой. Напиши что-нибудь и нажми Enter. Поле закроется, а позиция в редакторе сохранится.',
    'Только одна новая кнопка','Окно 800 × 800. Боковая панель скрыта. Футер сохраняет прежнюю высоту, все значки на своих местах. Esc закрывает поле и сохраняет черновик.'],
   ['Терминал',1280,'Задача без смены окна','Попробуй «Потом проверить сборку». Предложение можно изменить. После отправки терминал остаётся на экране.',
-   'Тот же Capture','Вызов по ⌥⌘N уже есть в приложении. В этом варианте появляется видимая кнопка, а быстрый ввод закрывается после отправки. Для серии поручений есть «Ещё».'],
+   'Тот же Capture','Вызов по ⌥⌘N уже есть в приложении. В этом варианте появляется видимая кнопка, а быстрый ввод закрывается после отправки. Чтобы начать следующую задачу, нажми «＋».'],
   ['Agents',1280,'Меньше шума в Needs you','Сравни три верхние строки. Нажми «Review 3», чтобы просмотреть запросы. Список сессий и переписка останутся на месте.',
    'Один локальный шаг','После снимка Clubmate уже начал показывать суть запроса раньше названия ветки. Здесь добавлены явная кнопка разбора и более спокойный фон. Цветом выделены только действия.'],
-  ['iPhone',400,'Тот же выбор на телефоне','Оставляем привычный экран New. Виден только предложенный вариант. Нажми на него, чтобы открыть остальные.',
-   'Меньше строк','Клавиатура и кнопка отправки остаются внизу. Показаны тестовые данные. Клавиатура на снимке неактивна, для ввода нажми на текст.']
+  ['iPhone',400,'Больше места для текста','Вся панель ввода занимает один ряд над клавиатурой. Проверь длинное сообщение на двух высотах экрана.',
+   'Один ряд','Место назначения, микрофон и отправка всегда под рукой. Кнопки имеют зону нажатия высотой 44 точки. Клавиатура на снимке неактивна.']
 ]
 const svg={
+  mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1m-7 8v4M9 22h6',
+  up:'M12 20V4m-7 7 7-7 7 7',
   plus:'M5 12h14M12 5v14',star:'M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4Z M5 2v5M2.5 4.5h5',
   board:'M3 4h18v16H3z M9 4v16 M15 4v16',list:'M9 6h12M9 12h12M9 18h12M3 6l1 1 2-3M3 12l1 1 2-3M3 18l1 1 2-3',
   down:'m6 9 6 6 6-6',check:'M4 12l5 5L20 6',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2',
@@ -220,7 +254,15 @@ const scenes=[...document.querySelectorAll('.scene')]
 const targetText=()=>draft.picked||suggest(draft.text)
 let page=0,original=false,natural=false,quick=false,review=-1,timer
 const draft={text:'',picked:null}
-const sent=[]
+let voice=null,shortPhone=false
+const voiceSample='Почему тесты проходят локально, но падают в CI?'
+const longExample='Проверь, как работает вход через Apple на небольшом iPhone. Когда открыта клавиатура, я хочу видеть весь вопрос и иметь возможность сменить направление, не закрывая поле.\n\nПроверь ещё два случая. Что произойдёт, если я начну печатать, а потом продолжу голосом? Сохранится ли черновик, если отменить диктовку и вернуться в редактор?'
+const phoneLabels={agent:['Агент','Новая сессия · сразу'],save:['Backlog','В Todo · без запуска'],team:['Factory · Desk','В очередь команды']}
+const device=document.querySelector('.device')
+const topSlice=device.querySelector('img').cloneNode()
+topSlice.className='topSlice'
+topSlice.alt=''
+device.querySelector('img').after(topSlice)
 function suggest(text){
   const v=text.trim().toLowerCase()
   if(/^(потом|на потом|позже|отложи|напомни|запиши|запомни|идея|сохран|todo|backlog|в бэклог|в беклог|когда-нибудь)/u.test(v))return 'save'
@@ -230,28 +272,73 @@ function suggest(text){
 }
 function form(){
   return `<div class="box">
-    <textarea id="thought" placeholder="Напиши вопрос, задачу или идею…" rows="2" aria-label="Что сделать в проекте"></textarea>
+    <textarea id="thought" placeholder="Напиши или надиктуй…" rows="2" aria-label="Что сделать в проекте"></textarea>
     <div class="status">
       <button class="target" id="target" aria-controls="routes" aria-expanded="false"></button>
       <span class="hint" id="hint" aria-live="polite"></span>
-      <button class="send" id="send" disabled>Отправить ↵</button>
+      <button id="mic" aria-label="Начать диктовку" title="Пример диктовки без записи звука">${icon('mic',page===4?21:17)}${page===4?'':'<kbd>⌥Space</kbd>'}</button>
+      <button class="send" id="send" aria-label="Отправить" disabled>${page===4?icon('up',22):'Отправить ↵'}</button>
+    </div>
+    <div class="recording" hidden>
+      <span class="meter" aria-hidden="true">${[4,9,13,6,16,19,11,7,12,16,10,8,4,9,5].map(h=>'<i style="height:'+h+'px"></i>').join('')}</span>
+      <span role="status">Диктовка · демо</span>
+      <button id="cancel" aria-label="Отменить диктовку">${page===4?icon('close',18):'Отмена · Esc'}</button>
+      <button id="finish">${icon('check',16)} Готово</button>
     </div>
     <div class="routes" id="routes" hidden></div>
     ${quick?examples():''}
   </div>`
 }
 function examples(){
-  return `<div class="examples"><div class="label">Попробуй на примере</div>${samples.map(([kind,name,text],i)=>
-    `<button class="example" data-sample="${i}">${icon(destinations[kind][0])}${page===4?name:text}<small>${icon('go',14)}</small></button>`).join('')}</div>`
+  return `<div class="examples"><div class="label">Попробуй на примере</div>${samples.map(([kind,,text],i)=>
+    `<button class="example" data-sample="${i}">${icon(destinations[kind][0])}${text}<small>${icon('go',14)}</small></button>`).join('')}</div>`
 }
 function update(){
   const kind=targetText(), [ic,name,detail]=destinations[kind]
-  $('target').innerHTML=icon(ic)+name+icon('down',12)
+  const [short,when]=phoneLabels[kind]
+  const label=page===4?'<span><b>'+short+'</b><small>'+when+'</small></span>':name
+  $('target').innerHTML=icon(ic,page===4?18:15)+label+icon('down',12)
   $('hint').textContent=detail
   $('send').disabled=!draft.text.trim()
   $('routes').innerHTML=`<button id="auto" data-kind="auto">${icon('star')} Определять по тексту <small>Автоматически</small></button>`+
     Object.entries(destinations).map(([id,[key,label,desc]])=>
-      `<button data-kind="${id}" aria-pressed="${kind===id}">${icon(key)}${label}<small>${desc}</small></button>`).join('')
+      `<button data-kind="${id}" aria-pressed="${kind===id}">${icon(key)}${page===4?phoneLabels[id][0]:label}<small>${desc}</small></button>`).join('')
+}
+// Only the preview changes during dictation. The draft is committed on Finish.
+function dictate(){
+  if(voice)return endVoice(true)
+  const input=$('thought')
+  if(!input)return
+  clearNotice()
+  const from=input.selectionStart,to=input.selectionEnd
+  const prefix=input.value.slice(0,from),suffix=input.value.slice(to)
+  const insert=(prefix&&!/\s$/.test(prefix)?' ':'')+voiceSample+(suffix&&!/^\s/.test(suffix)?' ':'')
+  voice={from,to,caret:from+insert.length,scroll:input.scrollTop}
+  $('routes').hidden=true
+  $('target').setAttribute('aria-expanded','false')
+  input.readOnly=true
+  input.value=prefix+insert+suffix
+  input.closest('.box').classList.add('listening')
+  document.querySelector('.recording').hidden=false
+  input.focus({preventScroll:true})
+  input.setSelectionRange(voice.caret,voice.caret)
+  if(to===draft.text.length)input.scrollTop=input.scrollHeight
+  $('finish').focus({preventScroll:true})
+}
+function endVoice(accept){
+  if(!voice)return
+  const input=$('thought')
+  const {from,to,caret,scroll}=voice
+  voice=null
+  if(accept)draft.text=input.value
+  else input.value=draft.text
+  input.readOnly=false
+  input.closest('.box').classList.remove('listening')
+  document.querySelector('.recording').hidden=true
+  update()
+  input.focus({preventScroll:true})
+  input.setSelectionRange(accept?caret:from,accept?caret:to)
+  if(!accept)input.scrollTop=scroll
 }
 function attachField(focus){
   const input=$('thought')
@@ -259,7 +346,7 @@ function attachField(focus){
   input.oninput=()=>{
     draft.text=input.value
     if(!draft.text.trim())draft.picked=null
-    if(page===4)$('mobile').querySelector('.notice').textContent=''
+    clearNotice()
     $('routes').hidden=true
     $('target').setAttribute('aria-expanded','false')
     update()
@@ -268,6 +355,9 @@ function attachField(focus){
     $('routes').hidden=!$('routes').hidden
     $('target').setAttribute('aria-expanded',!$('routes').hidden)
   }
+  $('mic').onclick=dictate
+  $('cancel').onclick=()=>endVoice(false)
+  $('finish').onclick=()=>endVoice(true)
   $('send').onclick=submit
   update()
   if(focus)input.focus({preventScroll:true})
@@ -277,18 +367,9 @@ function showInput(focus=false){
   if(page===0){
     $('start').innerHTML=icon('star',28)+'<h2>С чего начнём?</h2>'+form()+
       '<div class="homeHint"><span>Enter — отправить · Tab — сменить направление</span><span>Из любого окна  <kbd>⌥⌘N</kbd></span></div>'+
-      (sent.length?'<div class="examples"><div class="label">Только что отправлено · демо</div><div id="recent"></div></div>':examples())
-    for(const [i,item] of sent.slice(0,3).entries()){
-      const button=document.createElement('button')
-      button.className='repeat'
-      button.dataset.repeat=i
-      const [ic,name]=destinations[item.kind]
-      button.innerHTML=icon(ic)+'<span></span><small>'+name+' · Вставить ещё раз</small>'
-      button.querySelector('span').textContent=item.text
-      $('recent').append(button)
-    }
+      examples()
   }else if(page===4){
-    $('mobile').innerHTML=form()+examples()+'<div class="notice" role="status"></div>'
+    $('mobile').innerHTML=form()+'<div class="notice" role="status"></div>'
   }else if(quick){
     $('popup').innerHTML=form()
     $('shade').hidden=false
@@ -296,9 +377,10 @@ function showInput(focus=false){
   attachField(focus)
 }
 function fill(text,kind=null){
+  endVoice(false)
   draft.text=text
   draft.picked=kind
-  if(page===4)$('mobile').querySelector('.notice').textContent=''
+  clearNotice()
   const input=$('thought')
   input.value=text
   $('routes').hidden=true
@@ -308,7 +390,7 @@ function fill(text,kind=null){
   input.setSelectionRange(text.length,text.length)
 }
 function openQuick(){
-  if(original||page===4)return
+  if(original||page===4||quick||voice)return
   clearNotice()
   if(page===0){$('thought').focus({preventScroll:true});return}
   closeReview()
@@ -317,6 +399,7 @@ function openQuick(){
   fit()
 }
 function closeQuick(){
+  endVoice(false)
   quick=false
   $('shade').hidden=true
   $('popup').replaceChildren()
@@ -325,29 +408,29 @@ function closeQuick(){
 function clearNotice(){
   clearTimeout(timer)
   $('toast').hidden=true
+  const label=$('mobile').querySelector('.notice')
+  if(label)label.textContent=''
 }
 function submit(){
   const text=draft.text.trim()
-  if(!text)return
+  if(!text||voice)return
   const kind=targetText()
-  sent.unshift({kind,text})
   draft.text=''
   draft.picked=null
   const notice=destinations[kind][3]
+  clearNotice()
   if(quick)closeQuick()
   if(page===4){
     showInput()
     $('mobile').querySelector('.notice').textContent=notice
+    timer=setTimeout(clearNotice,2600)
     return
   }
-  if(page===0){render();$('thought').focus({preventScroll:true})}
-  clearNotice()
-  $('toast').innerHTML=icon('check')+'<span></span><button id="again">Ещё</button><button id="dismiss" aria-label="Закрыть">'+icon('close',13)+'</button>'
-  $('toast').querySelector('span').textContent=notice+' · '+text
+  if(page===0)fill('')
+  $('toast').innerHTML=icon('check')+'<span></span>'
+  $('toast').querySelector('span').textContent=notice
   $('toast').hidden=false
-  $('again').onclick=openQuick
-  $('dismiss').onclick=clearNotice
-  timer=setTimeout(clearNotice,4800)
+  timer=setTimeout(clearNotice,3200)
 }
 function closeReview(){
   review=-1
@@ -377,7 +460,19 @@ function fit(){
   const available=$('viewport').clientWidth
   const factor=natural?1:Math.min(1,available/width)
   $('size').style.width=width*factor+'px'
-  $('size').style.height=800*factor+'px'
+  const small=page===4&&shortPhone&&!original
+  const height=small?667:800
+  device.classList.toggle('short',small)
+  $('canvas').style.height=height+'px'
+  $('size').style.height=height*factor+'px'
+  if(page===4&&!original){
+    const input=$('thought')
+    const css=getComputedStyle(input)
+    const room=input.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom)
+    const lines=Math.floor(room/parseFloat(css.lineHeight))
+    $('space').textContent='До '+lines+' строк текста при открытой клавиатуре'
+    document.querySelectorAll('[data-height]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.height)===height))
+  }
   $('canvas').style.width=width+'px'
   $('canvas').style.transform='scale('+factor+')'
   $('viewport').style.background=page===4?'#dfe3d9':'transparent'
@@ -385,6 +480,8 @@ function fit(){
   $('viewport').style.margin='0 auto'
 }
 function render(){
+  voice=null
+  $('phoneTools').hidden=original||page!==4
   const [,width,title,caption,why,note]=screens[page]
   const wasQuick=quick
   quick=false
@@ -414,8 +511,8 @@ function render(){
   $('viewport').style.width='100%'
   $('next').textContent=page===4?'К началу ↺':screens[page+1][0]+' →'
   $('test').innerHTML=original?'Снимок приложения · тестовые данные':
-    '<span>Демо · ничего не отправляется</span>'+
-    (page===0&&!sent.length||page===4?'':page===0?samples.map(([,label],i)=>`<button data-sample="${i}">${label}</button>`).join(''):
+    '<span>Демо · без записи звука и отправки</span>'+
+    (page===0?'':page===4?samples.map(([,label],i)=>`<button data-sample="${i}">${label}</button>`).join(''):
     '<button id="outside">＋ Быстрый ввод ⌥⌘N</button>')
   if($('outside'))$('outside').onclick=openQuick
   showInput()
@@ -445,11 +542,21 @@ document.addEventListener('click',e=>{
   const d=b.dataset
   if('page' in d)return select(Number(d.page))
   if('sample' in d)return fill(samples[d.sample][2])
-  if('repeat' in d)return fill(sent[d.repeat].text,sent[d.repeat].kind)
+  if('height' in d){shortPhone=d.height==='667';fit();return}
+  if(b.id==='long')return fill(longExample)
   if('kind' in d)return fill(draft.text,d.kind==='auto'?null:d.kind)
 })
 document.addEventListener('keydown',e=>{
   if(original||e.isComposing)return
+  if(e.code==='Space'&&e.altKey&&$('thought')){
+    e.preventDefault()
+    if(!e.repeat)dictate()
+    return
+  }
+  if(voice){
+    if(e.key==='Escape'){e.preventDefault();endVoice(false)}
+    return
+  }
   if(e.target.id==='thought'&&e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&draft.text.trim()&&$('routes').hidden){
     e.preventDefault()
     const keys=Object.keys(destinations)
