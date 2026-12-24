@@ -2,8 +2,8 @@
   {
     "version": "1.0",
     "build": 1466,
-    "commit": "65724df41858595de036b14c30cd7538fefe1e7b",
-    "note": "built from an unsquashed branch based on main commit 65724df41 (count 1465) plus one Info.plist commit; its decoder sources equal 65724df41",
+    "commit": "1ad3f44809ece3b9f777dd4bfa822037b5839a51",
+    "note": "built from an unsquashed branch based on main commit 1ad3f4480 (count 1465) plus one Info.plist commit; its decoder sources equal 1ad3f4480",
     "gaps": {
       "enums-pending-kind": ["askDoc"],
       "enums-transcript-entry-kind": ["offer"]
@@ -12,7 +12,7 @@
   {
     "version": "1.1",
     "build": 1512,
-    "commit": "7a8856a045930ae1c40542ed3cf5d47573bf49d9",
+    "commit": "65d0fc66632f048e8af191360a702d0b5d7ff1c4",
     "note": "submitted on 1 Dec 2026",
     "gaps": {
       "enums-transcript-entry-kind": ["offer"]
@@ -21,14 +21,14 @@
   {
     "version": "1.2",
     "build": 1825,
-    "commit": "c7a397a78f738041da23ec2f48d6113d897c625d",
+    "commit": "3f763ccbafbf00ae346425d8e6e2b6572c56cc7f",
     "note": "submitted on 18 Dec 2026",
     "gaps": {}
   },
   {
     "version": "1.3",
     "build": 1977,
-    "commit": "b416f3b88e7ee4bb7a7742b2a9a647094a2191b4",
+    "commit": "d80cb108aa3ba3e491a1ef10af3240e086d5ccf1",
     "note": "submitted on 23 Dec 2026",
     "gaps": {}
   }

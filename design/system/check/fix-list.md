@@ -4,7 +4,7 @@ Claude Design's answer to `design/system/check/prompt.md`. Boards: `design/syste
 
 ## 1. What this is
 
-The Mac app and the iPhone companion were checked against the design boards on 1 Nov 2026 (build b91c54f2). The results are in two report boards:
+The Mac app and the iPhone companion were checked against the design boards on 1 Nov 2026 (build 4214b180). The results are in two report boards:
 
 - `design/png/K1-Check-Mac.png`: Mac. Each divergence has an impact level, a class and a fix.
 - `design/png/K2-Check-Companion.png`: companion, cross-screen rules, verdicts, decisions and open questions.
@@ -45,14 +45,14 @@ Your task: implement every **a**, **b** and **c** item, in the priority order be
    - If the user's Ghostty config sets `theme =` or their nvim sets a colorscheme, theirs wins and the interface stays Mate.
    - Boards: `T-Themes`, `Principles`, and the section "Mac interface in Mate" (`Agents-Mate-1280`, `*-1280-Mate`, `*-640-MateLight`).
 
-7. **Drawn views: cards, ports, edges, lanes (3 Nov).** The Graphs drawn view (main 43f02ac2) is the bar. The same parts now draw Cron, Triggers and Backlog where the thing has a shape; everything else stays a form or a list.
+7. **Drawn views: cards, ports, edges, lanes (3 Nov).** The Graphs drawn view (main 5ad7d891) is the bar. The same parts now draw Cron, Triggers and Backlog where the thing has a shape; everything else stays a form or a list.
    - Graphs: the run view is on `Graphs-1280-Mate` / `Graphs-640-MateLight` as built; the definition is on `Graphs-Def-*`, where each edge opens as its trigger.
    - Cron: "Does" is drawn (schedule → action card with outcome ports → owner session or Inbox), and Runs are a time strip (ok, failed, missed, next, now, paused). Identical consecutive results collapse to one row. Boards: `Cron-Runs-1280-Mate`, `Cron-Paused-640-MateLight`, `Cron-Empty-640-MateLight`.
    - Triggers: a trigger is an edge, cause card → effect card. A graph's trigger is drawn inside its graph; a user's trigger shows where its event came from last time. Runs are lanes, cause → effect. Boards: `Triggers-Edge-1280-Mate`, `Triggers-Chain-640-MateLight`, `Triggers-Empty-640-MateLight`.
    - Backlog: the list and the form stay; Owners are lanes (you, sessions, graph runs). A task has Links to other tasks (blocked by, blocks, relates to; `#n` in the description renders as a link) and Attachments (worktree files, design boards and other artifacts, images, URLs); Start agent passes the description, links and attachments to the session. The primary action follows the owner: Start agent while you own it, Open ‹owner› ⌘↩ while a session or graph run does, Take back returns it. Boards: `Backlog-Owned-1280-Mate`, `Backlog-Start-640-MateLight`, `Backlog-Empty-640-MateLight`.
    - The vocabulary, the per-screen table and the rules are on `Drawn-Views`.
 
-8. **Agents sidebar tree (main cdc26f6a, 3 Nov): accepted, with three rules.**
+8. **Agents sidebar tree (main 104d99be, 3 Nov): accepted, with three rules.**
    - Closed (archivebox, folded) and Service (gearshape.2, folded; opens on its own while a service session needs you, its count in warning ink) sit once at the root, after every branch.
    - A branch row shows when open sessions live in two or more worktrees, **or** when they all live in one worktree that is not the window's worktree (the one in the title pill). Otherwise the list has no header: the pill and the session header already name the branch.
    - When Closed holds sessions from two or more worktrees, each closed row's detail is its worktree's short name (`design-brief`, `3.1`, `main`) instead of the age. Closed lists the newest first and shows a handful, then "N more · search to find one".
@@ -68,7 +68,7 @@ Your task: implement every **a**, **b** and **c** item, in the priority order be
    - History: a step's move is a bar from start to exit; rounds get a bracket, so a loop reads as a loop.
    - Boards: `Graphs-Gate-1280-Mate`, `Graphs-Nightly-1280-Mate`, `Graphs-GateDef-1280-Mate`, `Graphs-Approve-640-MateLight`, `Graphs-Cap-640-MateLight`, `Graphs-NightlyDef-640-MateLight`, `C-Step-Approve`, `C-Step-NeedsYou-Light`.
 
-10. **Review of an agent's changes (Code section, main dbb3ef65): a native panel plus nvim panes.** Full rules on `Review-Rules`.
+10. **Review of an agent's changes (Code section, main b329f3a0): a native panel plus nvim panes.** Full rules on `Review-Rules`.
    - nvim draws only the two Diffview panes in the Clubmate theme (T3 diff colours).
      - Review profile: `showtabline=0`, absolute line numbers, no relative numbers, no cwd or `Help: g?` lines.
      - Winbars lead with what you compare ("Before turn 3" | "Working tree"), then a tag, then a path that truncates from the left.
@@ -170,7 +170,7 @@ Your task: implement every **a**, **b** and **c** item, in the priority order be
 - **Phone workspace row.** Truncate the command and keep the time. *(a)*
 - **Phone bullets.** Body size, in the label colour. *(a)*
 - **Title bar with the Mac's dot.** It must keep the theme's surface-1 whether the dot is on or off and whether the window is key or not (the dot capture showed it system grey in Kanagawa). *(a)*
-- **Names over ids.** No `agents.new`, `agents.prompt`, `agt_…` or `gr_…` in the UI. A detached worktree shows as "detached · 03a9ff5f" in faint ink. *(c)*
+- **Names over ids.** No `agents.new`, `agents.prompt`, `agt_…` or `gr_…` in the UI. A detached worktree shows as "detached · 099acf60" in faint ink. *(c)*
 - **Case.** Sentence case in themed UI ("New worktree…"). Title Case only in system Settings and menus. *(c)*
 - **Composer placeholder by state.**
   - idle: "Message Claude…";

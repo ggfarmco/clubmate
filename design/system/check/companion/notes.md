@@ -1,4 +1,4 @@
-# Companion re-check — 1 Nov 2026, after the polish pass on 932c48f0
+# Companion re-check — 1 Nov 2026, after the polish pass on cbdef9b1
 
 **iPad pass (1 Nov 2026, later):** C-iPad re-captured in landscape after the seven iPad fixes; C-Permission(-Light) re-captured for the plan fold. **Second iPad pass (2 Nov 2026):** C-iPad re-captured after the middle column and header follow-up; C-Workspace(-Light) re-captured for the failed-session words ("exit 1"). Everything else below is from the earlier pass.
 

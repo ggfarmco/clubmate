@@ -9,8 +9,8 @@ The source of every colour value is `design/system/tokens/roles.json`, not a boa
    * The interface is always Mate: every window and every plugin panel, dark or light following macOS.
       * `*-1280-Mate` and `*-640-MateLight` are the key screens in Mate dark and Mate light.
       * `Agents-Mate-1280` is the Agents screen with the Mac's colour dot in the workspace pill.
-      * The Agents tree (3 Nov, main cdc26f6a): `Agents-1280` and `Agents-Mate-1280` show two worktrees with Closed and Service at the root; `Agents-OneTree-1280-Mate` shows one worktree with no branch row, Closed rows carrying their worktree and Service open because it needs you; `Agents-Drawer-640-MateLight` is the same tree opened with ⌘B at 640.
-      * `Graphs-1280-Mate` and `Graphs-640-MateLight` are the drawn graph run as built on 3 Nov (main 43f02ac2); `Graphs-Def-*` is the definition, with an edge shown as its trigger.
+      * The Agents tree (3 Nov, main 104d99be): `Agents-1280` and `Agents-Mate-1280` show two worktrees with Closed and Service at the root; `Agents-OneTree-1280-Mate` shows one worktree with no branch row, Closed rows carrying their worktree and Service open because it needs you; `Agents-Drawer-640-MateLight` is the same tree opened with ⌘B at 640.
+      * `Graphs-1280-Mate` and `Graphs-640-MateLight` are the drawn graph run as built on 3 Nov (main 5ad7d891); `Graphs-Def-*` is the definition, with an edge shown as its trigger.
    * `MR-Rules`: tasks across several repos. The connect request, the tree named by repo (with two rejected alternatives), the live Repos card (with two rejected alternatives), how a workspace shows the folders it gained, the ergonomics pass, the states and a handoff tagged a–d.
       * `MR-Request-1280-Mate` (two repos asked at once, one behind origin), `MR-Task-1280-Mate` (Repos card: merged by PR, on its branch, a failed row open with its actions), `MR-Code-1280-Mate` (nvim shows one folder; the title picker switches folder and worktree, the added folder marked new).
       * `MR-Request-640-MateLight`, `MR-Tree-640-MateLight` (parent + 8 children by repo), `MR-AFK-640-MateLight` (connected while you were away).

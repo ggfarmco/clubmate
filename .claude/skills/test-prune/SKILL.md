@@ -9,7 +9,7 @@ The rule is in `docs/testing.md` § Which tests stay (the user, 22 Dec 2026): te
 
 The default for a test with no catch and no Keep rule is: delete. The deletion is one commit whose message names the last sha that still holds the removed tests, so a test can come back when a bug gets past the suite (`git grep -n <symbol> <sha> -- '*_test.go'`).
 
-The whole-repo audit of 11 Dec 2026 is in clubmate-notes `research/test-prune/` (one report per part, `triggers.md` is a short model). Read the part you touch before you audit it again. The cleanup of 11 Dec removed the tests its strict recount (`<part>-strict.tsv`) marked cut; `46887846c` is the last commit that holds them.
+The whole-repo audit of 11 Dec 2026 is in clubmate-notes `research/test-prune/` (one report per part, `triggers.md` is a short model). Read the part you touch before you audit it again. The cleanup of 11 Dec removed the tests its strict recount (`<part>-strict.tsv`) marked cut; `1b0ce725d` is the last commit that holds them.
 
 ## Tools
 

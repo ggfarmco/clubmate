@@ -1198,7 +1198,7 @@ When a session wants to use a secret that needs your yes, the secrets plugin run
 
 ## Names in the UI
 
-What the agents plugin renders uses names, not ids or command names: a session is its title, a graph run its graph's title; prompts Clubmate sends an agent ("[Clubmate] Child "Fix tests" (agt_…) is done.", the handoff summary) keep the ids for the agent but show without them in the transcript. A detached worktree is labelled "detached · 03a9ff5f". Themed UI is in sentence case ("New session in…"); Title Case only in context menus.
+What the agents plugin renders uses names, not ids or command names: a session is its title, a graph run its graph's title; prompts Clubmate sends an agent ("[Clubmate] Child "Fix tests" (agt_…) is done.", the handoff summary) keep the ids for the agent but show without them in the transcript. A detached worktree is labelled "detached · 099acf60". Themed UI is in sentence case ("New session in…"); Title Case only in context menus.
 
 ## Multi-repo tasks on the phone
 

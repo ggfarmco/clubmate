@@ -171,7 +171,7 @@ The user approved the scheme and the build on 10 Dec 2026 (ask-2).
 | # | Question | Decision | Not chosen | By |
 |---|---|---|---|---|
 | 1 | Tabs | Go | Keep | the user, 9 Dec |
-| 2 | The model | One plugin = one screen, "+-" as before 7062fbafa | Round 1: A, B, C | the user, 10 Dec |
+| 2 | The model | One plugin = one screen, "+-" as before 93f3982f5 | Round 1: A, B, C | the user, 10 Dec |
 | 3 | The sidebar on Neovim | The list of nvims | The sessions; no sidebar with a picker on top | the user, 10 Dec |
 | 4 | A split | None | Only a terminal; one free split | the user, 10 Dec |
 | 5 | What "duplication" was | The sidebar and the tabs; the name tags stay | | the user, 10 Dec, ask-1 |

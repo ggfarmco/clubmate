@@ -2,7 +2,7 @@
 
 The layout that `../2026-12-21-agent-secrets.md` leaves to the Designer ("Left to the builder"). It changes no ruling of that document. Where a board and this file differ, this file wins. Where this file and the document differ on behaviour, the document wins.
 
-**Status:** the boards were looked at. Nothing was run in the app: every "host gap" below comes from reading the code at `a7b77d664`.
+**Status:** the boards were looked at. Nothing was run in the app: every "host gap" below comes from reading the code at `7669d1a16`.
 
 **Boards:** `S1`…`S8` next to this file. To see them on one page, run this in the clubmate repo: `node scripts/design/boards-page/render.mjs <this folder> build/design/secrets.html`. The commit of task 7 copies this folder to `design/features/secrets/`.
 

@@ -1,6 +1,6 @@
 # While you were away: architecture (card #21)
 
-Arch-1, 22 Dec 2026. State: round 2, after Arch-2's challenge. Code read at 1a36cc4e6, Arch-2's points at b93b1e6fb. Live data was only read.
+Arch-1, 22 Dec 2026. State: round 2, after Arch-2's challenge. Code read at c6c8c9f85, Arch-2's points at 50fb08c06. Live data was only read.
 
 **Changed on 23 Dec 2026 (card #49, the user's ruling).** The Factory has no "I'm away" button, no page `morning` and no notification at the return. An absence comes only from `remote.returned`, and a fallback waits its deadline also while the user is away. The text below that names "I'm away", `factory.away`, `away/`, `NewsSet.Away` or the page `morning` is the history of card #21; `docs/agents.md` § While you were away says what works now.
 
@@ -22,8 +22,8 @@ Three kinds of source:
 - A5 needs one more cut: after "drop `feat(x):`, cut at ` — `" 16 of 57 titles are over 120 characters, the longest is 334.
 - `editor-nvim.review` takes `commit^` as `base` by its pattern and resolves it with `rev-parse` (`plugins/editor-nvim/review_open.go:34`). The call itself was not run.
 - An agent cannot send a `ui.event`: the method is not in `sessionMethods` (`internal/rpc/caller.go:18`). A graph's command step runs with `Agent: true` (`plugins/agents/graphs/steps.go:647`), cron and triggers too (`automation/action.go`, `Execute`). So a call with `Via: "agents"`, no `Agent` and no `Caller` comes only from the agents plugin's own code. This closes F7.
-- A store build compares the `agents.changed` kind only with the string `resolved` (`CompanionModel.swift:328`, `Docs.swift:204` at 7a8856a04), so the new kind `away` is safe there.
-- Both store builds hide a section with `rail: false` (`PhoneSections.swift:8` at 65724df41 and 7a8856a04), and neither reads `open` of a notification. So a new section and a new `open` target do not reach a store phone.
+- A store build compares the `agents.changed` kind only with the string `resolved` (`CompanionModel.swift:328`, `Docs.swift:204` at 65d0fc666), so the new kind `away` is safe there.
+- Both store builds hide a section with `rail: false` (`PhoneSections.swift:8` at 1ad3f4480 and 65d0fc666), and neither reads `open` of a notification. So a new section and a new `open` target do not reach a store phone.
 - `automation.Executor.withOrigin` does not pass the cron job to `agents.graph-run`. A kickoff that fails gives both a failed cron run and a stopped graph run: two rows, unless the run knows its job.
 - A one-shot cron job is deleted when it fires, so its failure is in no state today.
 - Cron: 0 of 153 fires in 7 days have the status `error`. The real failures are step errors of graph runs.
@@ -194,7 +194,7 @@ Parts 1-3 only add fields and one event, so they are safe first commits. If the 
 
 ## 15. Notes of Arch-2
 
-Agreed after two rounds in the thread of card #21 (22 Dec 2026). I checked the design against main 8b86ddcb5, the live bus (`bus.db`) and the plugin stores, read only. Nothing was built or run.
+Agreed after two rounds in the thread of card #21 (22 Dec 2026). I checked the design against main e126360e9, the live bus (`bus.db`) and the plugin stores, read only. Nothing was built or run.
 
 What the challenge changed: absence spans in place of `Offered` (§ 5); the same `Rev` keeps its `seq` through a withdraw (§ 3); the read reply names `id + rev` (§ 6); `Repo` on a landing (§ 4); the phone mapping only when the Mac lists `agents.away` (§ 10); no new cron store (§ 7); the mark per home (§ 3, § 5); publish before store in the presence tracker (§ 8).
 
@@ -202,7 +202,7 @@ For the Developer:
 
 - `Mark.Next` and a row are two writes. At load take the larger of the stored `Next` and the highest stored `Seq` + 1, so a crash between the two cannot give one `seq` to two rows.
 - At the first start the cursors of `git.landed` and `remote.returned` start at the head of the bus. `Floor` refuses older facts anyway, but a replay of 30 days is wasted work.
-- The code was read at 1a36cc4e6. 8b86ddcb5 (the Team page) changed the Factory's views and gave list items the field `grid`: read `view_board.go` again before the sidebar change.
+- The code was read at c6c8c9f85. e126360e9 (the Team page) changed the Factory's views and gave list items the field `grid`: read `view_board.go` again before the sidebar change.
 - A card row that was hidden while the Factory was off returns unread, also when its landing row is read. This is correct: "a fallback decided it" is new for the user.
 - The user-only check of the page's events is `ev.Agent || ev.Caller != ""`, as in `plugins/factory/screens.go:770`. The agents plugin uses the weaker `a.session(ev.Caller) != nil` in other places (`graphwire.go:301`); do not copy that one here.
 
@@ -214,7 +214,7 @@ For the accept step, not proved:
 - § 14, first item: no list item with another plugin's activity exists in the code today. The fallback through `agents.away-open` is written, not run.
 - The refused-landing rule stands on one live case of 2,774 sessions. It is the second cut if the build must shrink; the cron sender is the first.
 
-## 16. Changed by the plan (Dev-2, 22 Dec 2026, code at a5d40d486)
+## 16. Changed by the plan (Dev-2, 22 Dec 2026, code at 8b7e49bdc)
 
 Where this section and an earlier one differ, this one is valid. The reasons are in the thread of card #21.
 

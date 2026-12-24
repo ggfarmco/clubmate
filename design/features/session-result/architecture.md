@@ -1,6 +1,6 @@
 # Session result: architecture (card #20)
 
-Arch-1, 22 Dec 2026. State: round 2, after Arch-2's challenge (points 1–10). Arch-2 agreed on 22 Dec; his notes are in §14 and the developer's plan takes them. Line numbers are of 1a36cc4e6.
+Arch-1, 22 Dec 2026. State: round 2, after Arch-2's challenge (points 1–10). Arch-2 agreed on 22 Dec; his notes are in §14 and the developer's plan takes them. Line numbers are of c6c8c9f85.
 
 ## 1. Idea
 
@@ -11,9 +11,9 @@ Checked before the design:
 - A transcript open already replays the whole log (`session.loadLocked`). So the result may read loaded entries, but it must add no git, disk or second log read to that path. Baseline through `cm` on agt_e2ca40781370cb61 (25 MB log): 1.74 s cold, 0.19 s warm. The longest log is 98 MB; it was not timed.
 - `git show --numstat` of one landing: 0.02–0.03 s.
 - For Claude, the replies of `git_land` and `git_test` in the log carry the commit and the tree. For Codex, MCP calls go through its `exec` tool, so the log text is not a dependable source. New evidence must therefore come from the git plugin.
-- `git_land` refuses an agent landing with no passing receipt for the landed tree, when the repo has `.clubmate/land-test.sh` (since f7955dd6b, 19 Dec).
+- `git_land` refuses an agent landing with no passing receipt for the landed tree, when the repo has `.clubmate/land-test.sh` (since 1b464e3ff, 19 Dec).
 - A failed `git_test` tool call is not always a failed test: agt_e6481b6e137fac02 has one that the user rejected and one that a permission rule denied.
-- `turnInfo.relayed` says that a turn's prompt was not the user's word (since 26 Nov, 4cc083fb0; an older log reads each prompt as the user's). A later prompt in the same turn overwrites it (`applyPrompt`), so the span rule needs its own flag, see §3.
+- `turnInfo.relayed` says that a turn's prompt was not the user's word (since 26 Nov, cb90121c0; an older log reads each prompt as the user's). A later prompt in the same turn overwrites it (`applyPrompt`), so the span rule needs its own flag, see §3.
 - The recorded worktree is seldom where the work is. Of 657 top-level sessions with activity in the last 9 days, 69 landed; 63 of these are recorded in the main checkout, and 43 of the 63 made a worktree with `git_worktree_new`. 8 made one and did not land.
 
 ## 2. Records
@@ -52,7 +52,7 @@ For a session with `Card`, "a change of the branch" means only that the turn has
 **Spans** (Arch-2's rule). A new span starts at the first turn after a landing that the user's own prompt started. Landings with only relayed turns between them are one span. `turnInfo` gets `userPrompted`: set by a prompt that is neither relayed nor steered, and not cleared by a later prompt of the same turn.
 
 - agt_f4c11b165616a7d9: one span, 10 landings.
-- agt_e2ca40781370cb61: T4 is the user's answer after the landing of T3. The result is 3da6e10ff; 864a94ce1 stands under Earlier.
+- agt_e2ca40781370cb61: T4 is the user's answer after the landing of T3. The result is 78e3d826a; b7146be9e stands under Earlier.
 
 **One result per span that worked**, placed after the last entry of the span's last worked turn. The newest one is the session's result. The older ones are one line each at their own place. That is a function of the log only.
 
@@ -92,7 +92,7 @@ agt_37882cc99cc89a90 opens on its transcript. So does **agt_e6481b6e137fac02**: 
 - The shared main checkout with no worktree of its own: `at least 3 files edited`, from edit tools. It does not say "not committed", because a plain `git commit` is not seen. Attributed commits are not used there (Arch-2: of 47, 46 were already `landed` and 1 was another session's).
 - Tests: `git.test-state` for that path.
 
-**Old sessions and restarts.** `result-facts` that the log does not have are read in the background on the first open, one run per session, and kept in memory only. Until then the line shows what the log says (`bd632e555 in main`). The open never waits.
+**Old sessions and restarts.** `result-facts` that the log does not have are read in the background on the first open, one run per session, and kept in memory only. Until then the line shows what the log says (`3e4bf1b6e in main`). The open never waits.
 
 **A branch landed outside Clubmate.** On open, an unlanded result checks in the background the `landed` verdict that `git.worktrees` already caches. True → `in main`. A live branch → `not in main yet`. A branch or worktree that is gone → `not landed through Clubmate`.
 
@@ -166,7 +166,7 @@ Key: **⌥⌘R** toggles, also from the composer, on the Mac and the iPad. It is
 
 ## 11. Proof for each check
 
-1. A read-only dump of the 5 logs through `go test -overlay`: commits, files, tests against git; Mac shots at 1280×800. Files by git: bd632e555 12, 864a94ce1 20, 3da6e10ff 17, 37d7b38c4 12, a8f37ff5f 5, 57e83dfcd 3. For agt_e2ca40781370cb61 the result is 3da6e10ff and 864a94ce1 stands under Earlier. agt_e6481b6e137fac02 is opened from its line. Extra: agt_f4c11b165616a7d9 shows 10 landings in one result.
+1. A read-only dump of the 5 logs through `go test -overlay`: commits, files, tests against git; Mac shots at 1280×800. Files by git: 3e4bf1b6e 12, b7146be9e 20, 78e3d826a 17, d4c329115 12, e0e6bad8c 5, 419b14e45 3. For agt_e2ca40781370cb61 the result is 78e3d826a and b7146be9e stands under Earlier. agt_e6481b6e137fac02 is opened from its line. Extra: agt_f4c11b165616a7d9 shows 10 landings in one result.
 2. A table test of `foldable`; agt_37882cc99cc89a90 from the dump.
 3. Command test: words, limits, refusals, fallback mark.
 4. A table test of the four cases, `9 of 10`, a rejected `git_test` call, the words "tests passed" with no run, and a stored failure that `git_land` does not take as a receipt.
@@ -199,7 +199,7 @@ Key: **⌥⌘R** toggles, also from the composer, on the Mac and the iPad. It is
 
 ## 14. Notes of Arch-2 (round 2)
 
-Arch-2 read the round-2 text against the code at 8b86ddcb5 and agrees with it, the `work-tree` record included. His sample confirms the gap: of 66 top-level sessions with a landing since 14 Dec, 44 called `git_worktree_new`. These points change no shape. The developer's plan takes them or says why not.
+Arch-2 read the round-2 text against the code at e126360e9 and agrees with it, the `work-tree` record included. His sample confirms the gap: of 66 top-level sessions with a landing since 14 Dec, 44 called `git_worktree_new`. These points change no shape. The developer's plan takes them or says why not.
 
 1. **`work-tree` can come from the event that exists.** `prepareNew` already publishes `git.worktree.created {workspace, repo, worktree, branch}` (`plugins/git/worktrees.go:263`), and `by.session` is in scope there. Option: add an optional `session` to `treeEvent` and let the agents plugin subscribe, as it does for `git.changed` (`main.go:358`). Then there is no `agents.work-tree` command, no cmdid and no `plugin.json` entry; `docs/triggers.md` § `git.worktree.created` gets the field. Take the direct command only when the subscription cannot give the event that came while the agents plugin was down.
 2. **`work-tree` needs no `base`.** The git plugin stores the base of each tree (`recordTreeBase`), and `git.worktree-base {path, branch}` answers it (`plugins/agents/base.go:26`). `baseOf` reads `rec.Worktree`; give it a form that takes a path. The payload is `{path, branch}`.

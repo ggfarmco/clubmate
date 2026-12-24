@@ -1,6 +1,6 @@
 # Card #48: standstills of the usage limit on the charts. Architecture
 
-Status: the design, with three changes of the plan built in (P4: the reset of a card held with no session; P6: the list of stops on the phone; P9: the id of a session stop). Read against main faebcd792 (code read, no build, no app run). The rules of § 3 were run over all 3337 session logs and 9840 turn rows of this workspace; the results are in § 3.
+Status: the design, with three changes of the plan built in (P4: the reset of a card held with no session; P6: the list of stops on the phone; P9: the id of a session stop). Read against main 3d050db98 (code read, no build, no app run). The rules of § 3 were run over all 3337 session logs and 9840 turn rows of this workspace; the results are in § 3.
 Scope: decisions 1-16 of the card. Three of them get a more exact rule, because the real records break the plain text (§ 3: R3, R5, R6).
 
 ## 1. Decisions

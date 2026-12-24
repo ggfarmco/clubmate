@@ -51,7 +51,7 @@ The plugin decides each word and state and sends them as fields; the Mac, the iP
 
 - **Answer here** in the "No doc came" fallback: ruled on 2 Dec 2026. The user's answer, as written: "Answer here → Keep it". The fallback has Ask again and Answer here. The plugin shows the stored card again as a new local card with the given answers picked; its Send goes to the agent as one prompt (`docs/agents.md` § Question card as a doc).
 - ⌥D is also the guide step's "Go deeper". Step controls hide while a question is open, so ⌥D goes to the card only while a card waits, and to Go deeper only while no question is open; `docs/shortcuts.md` says so next to both rows.
-- The ask doc card while it waits ("Claude is asking in a doc" before an answer) is drawn from the answered record's style, as the ask doc boards show only the answered and dismissed records. Check it against the built card (427966aee) when building; the built card wins.
+- The ask doc card while it waits ("Claude is asking in a doc" before an answer) is drawn from the answered record's style, as the ask doc boards show only the answered and dismissed records. Check it against the built card (25d725d7a) when building; the built card wins.
 - The boards draw the fold (peek, bar, ⌥Q, the composer as Other) as ruled on 19 Nov; it is not built yet. Where the fold is not built, the action sits in today's card header.
 
 ## Not done here

@@ -1,6 +1,6 @@
 # Mac app vs design boards — re-capture after the 1 Nov fixes
 
-Captured 2026-11-01 from `46e46e47` (Debug build, `make app`), one test instance (`scripts/test-app.sh start`), `ui snapshot` at 2× scale. Capture and compare only, nothing fixed. The first capture (`b91c54f`) is in git history; the fix list is `design/system/check/fix-list.md`.
+Captured 2026-11-01 from `4c2b117a` (Debug build, `make app`), one test instance (`scripts/test-app.sh start`), `ui snapshot` at 2× scale. Capture and compare only, nothing fixed. The first capture (`4214b18`) is in git history; the fix list is `design/system/check/fix-list.md`.
 
 ## Setup
 
@@ -97,7 +97,7 @@ The `*-640` boards (except Agents-640) draw the 640 pt narrow layout: no sidebar
 - Gap: Allow is a red-tinted button on the left; nothing marks Deny as the default in a non-key capture (P0 approval sheet; checked in code only).
 
 **x-Worktree-Picker**
-- Gap: the detached worktree is a bare "03a9ff5f" (P2 names over ids: "detached · 03a9ff5f").
+- Gap: the detached worktree is a bare "099acf60" (P2 names over ids: "detached · 099acf60").
 - Gap: "New Worktree…", "Remove Worktree…" in Title Case (P2 case); the title still says "worktree or branch" with only worktrees listed (K1, not in the fix list).
 
 **x-Palette, x-Switcher**

@@ -1,16 +1,16 @@
 # Session result: implementation plan (card #20)
 
-Dev-1, 22 Dec 2026. Round 2, after Dev-3's challenge (9 points, the answers are in §5). Line numbers are of 8bdd7b37b. Base: `architecture.md` in this folder and the approved pictures `build/factory-design/card-20/final.html`. Where this plan and the architecture differ, the point has the mark **[diff]** and a reason. Where the pictures changed the order of the card, the pictures win.
+Dev-1, 22 Dec 2026. Round 2, after Dev-3's challenge (9 points, the answers are in §5). Line numbers are of f8663897e. Base: `architecture.md` in this folder and the approved pictures `build/factory-design/card-20/final.html`. Where this plan and the architecture differ, the point has the mark **[diff]** and a reason. Where the pictures changed the order of the card, the pictures win.
 
 **Goal.** The user opens a finished session and in a few seconds sees what changed, whether it works and what to check. The transcript is one key away.
 
 ## 0. Checked before the plan
 
 - The logs of the accept sessions have the data for old sessions. A `git_land` reply has `commit`, `into`, `source`; a `git_test` reply has `tree`; a `git_worktree_new` call has `branch`. `git_land` with status `failed` is most often "review pending", "queued" or a conflict, so only `completed` counts as a landing.
-- The span rule holds on them: agt_e2ca40781370cb61 T4 is the user's answer ("Answers: …", not relayed) after the landing of T3, so 3da6e10ff is the result and 864a94ce1 is an older one. In agt_9ed735ebaa16dcfd the user's answer in T2 comes before the landing, so T1–T3 are one span.
+- The span rule holds on them: agt_e2ca40781370cb61 T4 is the user's answer ("Answers: …", not relayed) after the landing of T3, so 78e3d826a is the result and b7146be9e is an older one. In agt_9ed735ebaa16dcfd the user's answer in T2 comes before the landing, so T1–T3 are one span.
 - A turn can have no `turn_end` (agt_e2ca40781370cb61 T4, agt_37882cc99cc89a90 T3: Clubmate restarted). The span and the worked rules must not need it. Only `foldable` reads the last ended turn.
-- agt_37882cc99cc89a90 landed c7a397a78 in T3 with mode `index`, and T4 changed nothing. So it has a result, as one line, and opens on its transcript.
-- e0dd70cf1 (secrets) landed after the architecture. `session.writeLocked` masks each log record, so `result` and `landed` are masked before they are stored. New paths of agent text outside the log must be masked too, see 3 and 6.
+- agt_37882cc99cc89a90 landed 3f763ccba in T3 with mode `index`, and T4 changed nothing. So it has a result, as one line, and opens on its transcript.
+- 506e270c5 (secrets) landed after the architecture. `session.writeLocked` masks each log record, so `result` and `landed` are masked before they are stored. New paths of agent text outside the log must be masked too, see 3 and 6.
 - Bus events reach a plugin in order, one at a time (`pkg/pluginsdk/sdk.go`, `enqueue` and `drain`). When the Mac's connection closes, the core publishes an empty `ui.screen` (`dropScreens`).
 - `git log -g` on a branch still names the commit from before an amend (tried in a scratch repo). So a pass on an older tree can be found with no record of our own.
 - `bus.db` on 22 Dec: 107 `git.landed`, 32 of them not into main.
@@ -47,7 +47,7 @@ The script is read from the tip of the target branch, so the note shows only for
   - Edit rule: an edit counts when its path is in `rec.Worktree` or in a recorded worktree, and not in a nested `.worktrees/` or `.claude/worktrees/`. It is a path test with no disk read, since `apply` runs under the lock. `noteResult` later drops files that git ignores.
 - New `plugins/agents/result.go`, pure: `resultOf(state, rec)` → spans, one result per span, test words; `foldable(rec, state)`. **[diff]** Computed on the first read after a change, kept on the session, dropped by `apply`; O(turns), not O(entries).
 - **Landings into another branch** (in `resultOf`):
-  - The fact names the target: `In main 37d7b38c4`, `In feat/x 37d7b38c4`.
+  - The fact names the target: `In main d4c329115`, `In feat/x d4c329115`.
   - A landing into `feat/x` is part of a later landing of the same span with source `feat/x`. It is not shown or counted again. This is the usual case of a parent that lands its children into its branch and then lands the branch.
   - No landing of the span is into the default branch: `not in main yet` stands beside it. When git says that `feat/x` is in the default branch now (the `landed` verdict that `git.worktrees` caches, read in the background): `in main now`. When the branch is gone or git gave no answer: only the target, with no claim.
   - Subjects of landings into the default branch come first. Test words count only the landings that are shown.
@@ -154,7 +154,7 @@ Before the hand-over: `go test` of the four plugins, `internal/sdui`, `pkg/sdui`
 6. **The interface rule** can be wrong. A wrong hit costs one muted line, `No screenshots`.
 7. **Agents may not call the command.** Then the user sees the marked fallback. After the landing, count the calls over a week of sessions.
 8. **`plugins/agents` tests are slow and can fail under load.** A failure is run again alone and is named in the notes.
-9. **Main moves fast** (e0dd70cf1 alone changed 107 files in these plugins and the clients). Merge main after each part, not only at the end.
+9. **Main moves fast** (506e270c5 alone changed 107 files in these plugins and the clients). Merge main after each part, not only at the end.
 
 10. **A slot behind keeps its last picture.** A session that comes back to the front can show the old transcript for a moment before the folded page. The `ui-check` child looks at it; if it can be seen, the plugin draws the folded page when the session goes behind.
 

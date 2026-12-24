@@ -12,7 +12,7 @@
 8. Only a closed or deleted session ends a talk; an error or a usage limit keeps the hold. End writes `Discuss.Ending` and stops the session; `settleTalks` ends the talk when the run is over and repeats the stop until then.
 9. A note that did not go with a verdict is posted as "From the discussion, not sent with the decision: ...".
 
-Status: design of Arch-1 after challenge round 1 of Arch-2 (D4, D7, § 3 hold, § 4, § 6) and the design challenge (D9, away after a talk, `note`, one row in Needs you). Read against main fe32fe372 and `factory/39-card` d264dfdd2 (code read only; no build, no app run).
+Status: design of Arch-1 after challenge round 1 of Arch-2 (D4, D7, § 3 hold, § 4, § 6) and the design challenge (D9, away after a talk, `note`, one row in Needs you). Read against main a9599251d and `factory/39-card` d264dfdd2 (code read only; no build, no app run).
 Build on main after #39 is in. The developer copies this file to `design/features/card-discuss/architecture.md` in the card's branch.
 Scope: defaults 1-14 of the card and assumptions A-G of the Analyst, all accepted. One default is changed: default 5, the time left after a talk (§ 3, Hold and release).
 

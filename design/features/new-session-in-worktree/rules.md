@@ -4,7 +4,7 @@ Ruling by Claude Design on the canvas "Clubmate · session in worktree" (page fi
 
 The user's problem: "I'm in a worktree A and I have some sessions in main, to create a new session in main I need to switch to it first, but maybe I don't want to do it because I'm still reviewing changes from worktree A in nvim."
 
-History: round 1 gave A (+ on each worktree group header), B (a picker "New session in…" on ⌥⌘N) and C ("in main ⌄" before Send, phone only). The user did not pick and said: "мне кажется B может быть очень кстатти учитывая какие изменения мы готом в сессии "Codex и под-плагины, может согласуй с ним и вернись к дизайнеру"". The orchestrator agreed B with the session "Codex и под-плагины" (agt_91c8af4d50bf10df; its agent-modules UI is in main since fd6c26753). Round 2 is B refined with that session's rules; the user took it as the final set.
+History: round 1 gave A (+ on each worktree group header), B (a picker "New session in…" on ⌥⌘N) and C ("in main ⌄" before Send, phone only). The user did not pick and said: "мне кажется B может быть очень кстатти учитывая какие изменения мы готом в сессии "Codex и под-плагины, может согласуй с ним и вернись к дизайнеру"". The orchestrator agreed B with the session "Codex и под-плагины" (agt_91c8af4d50bf10df; its agent-modules UI is in main since b807ad3c6). Round 2 is B refined with that session's rules; the user took it as the final set.
 
 **Final-Rules wins where a drawn board differs.**
 
@@ -151,7 +151,7 @@ A session is born in a worktree and with an agent. Both are chosen before birth 
 
 ## Agent's notes (not the designer's)
 
-- **⌃⌘N** is in main today for the + ⌄ popover (`docs/shortcuts.md`, agents table, main at bdfe2aa58); this design changes what it opens. ⌥⌘N is not bound anywhere in `docs/shortcuts.md`.
+- **⌃⌘N** is in main today for the + ⌄ popover (`docs/shortcuts.md`, agents table, main at ce61db1d7); this design changes what it opens. ⌥⌘N is not bound anywhere in `docs/shortcuts.md`.
 - **Group order in today's shot**: in `today/mac-1280-agents-worktrees.jpg` the current worktree `feat/review-panel` shows above `main`, although `docs/agents.md` says "the workspace's home first". The design keeps the documented order rule; check which one the plugin does before the build.
 - **Rules live in the plugin**: the picker's rows, order, state words, refusal and "current" are decided in the Go plugin and sent as fields; the Mac and the phone render them (CLAUDE.md). Each slice updates `docs/agents.md`, `plugin.json` texts for the new `worktree` argument and `docs/shortcuts.md` in the same commit.
 - **Visual check**: the boards are drawn, not built; nothing here is checked in the app.

@@ -252,7 +252,7 @@ Not done in round 3 (backlog #1013): two note lines on `R3-Rulings` ("Seen in th
 
 ## Round 4 (iPad, after the user's notes)
 
-Claude Design, 20 Nov, same canvas, page r4, same chat. Input: the user's notes and screenshots from their own 13-inch iPad on build `614712fb0` (`clubmate-notes/checks/2026-11-20-ipad-notes/`, notes N1–N7 and mark A), and simulator shots of the same build on iPad Pro 11" (M5), landscape and portrait, light and dark. Boards: `R4-Rulings`, `R4-iPad-left-column`, `R4-iPad-landscape`, `R4-iPad-portrait`, `R4-iPad-13inch` (`.dc.html` here, first in `boards.html`). The user's notes win over earlier rulings. The iPhone does not change: the new layout applies only when `idiom == .pad` and the horizontal size class is regular; iPhone (also Pro Max landscape) and iPad compact width (Slide Over) keep the iPhone layout. The reference for every iPad screen is the iPhone Agents and Backlog tabs (memory: Backlog is the reference design).
+Claude Design, 20 Nov, same canvas, page r4, same chat. Input: the user's notes and screenshots from their own 13-inch iPad on build `ae6023b5e` (`clubmate-notes/checks/2026-11-20-ipad-notes/`, notes N1–N7 and mark A), and simulator shots of the same build on iPad Pro 11" (M5), landscape and portrait, light and dark. Boards: `R4-Rulings`, `R4-iPad-left-column`, `R4-iPad-landscape`, `R4-iPad-portrait`, `R4-iPad-13inch` (`.dc.html` here, first in `boards.html`). The user's notes win over earlier rulings. The iPhone does not change: the new layout applies only when `idiom == .pad` and the horizontal size class is regular; iPhone (also Pro Max landscape) and iPad compact width (Slide Over) keep the iPhone layout. The reference for every iPad screen is the iPhone Agents and Backlog tabs (memory: Backlog is the reference design).
 
 ### Rulings on the user's notes
 
@@ -267,7 +267,7 @@ Claude Design, 20 Nov, same canvas, page r4, same chat. Input: the user's notes 
 | N7 | Title cut to "A…"; rows show through under the top area | No title in the iPad list column: the selected tab names the section. The list is the stack's root scroll view, so the bar gets the system scroll edge and rows never show through. | `.toolbar(removing: .title)`; List as the root scroll view | — |
 | A | "31 ›" on a session row — "фигня лишняя" (not confirmed by the user) | Yes, remove on iPad: rows of a selection list get no count and no chevron. The iPhone keeps its chevrons (push navigation). | `List(selection:)` with tags, not `NavigationLink` rows | — |
 
-### Audit of build 614712fb0 against the iPad boards
+### Audit of build ae6023b5e against the iPad boards
 
 | # | Finding | Breaks | Fixed by |
 |---|---|---|---|
@@ -323,7 +323,7 @@ Keys change: ⌃⌘S toggles list + detail ↔ detail only (two states, both ori
 
 ## Round 5 (iPad text measure, 21 Nov)
 
-Claude Design, 21 Nov, same canvas, page r5, same chat. Input: the user's question "Откуда на айпаде на вики по бокам столько отступов" (asked before as N3) and simulator shots of build `73511a0b5` on iPad Pro 11" and 13" (M5), landscape, wiki page Checkout flow, list shown and hidden. Today the text is 680 pt (+ 20-pt inset) centred: side margins ~65 (11", list shown), ~168 (13", list shown), ~245 (11", list hidden), ~330 (13", list hidden). Boards: `R5-Rulings`, `R5-iPad-11-list-hidden`, `R5-iPad-13-list-hidden`, `R5-iPad-11-list-shown` (`.dc.html` here, first in `boards.html`; the round as one page: `rounds/round-5.html`).
+Claude Design, 21 Nov, same canvas, page r5, same chat. Input: the user's question "Откуда на айпаде на вики по бокам столько отступов" (asked before as N3) and simulator shots of build `ecf02d9c9` on iPad Pro 11" and 13" (M5), landscape, wiki page Checkout flow, list shown and hidden. Today the text is 680 pt (+ 20-pt inset) centred: side margins ~65 (11", list shown), ~168 (13", list shown), ~245 (11", list hidden), ~330 (13", list hidden). Boards: `R5-Rulings`, `R5-iPad-11-list-hidden`, `R5-iPad-13-list-hidden`, `R5-iPad-11-list-shown` (`.dc.html` here, first in `boards.html`; the round as one page: `rounds/round-5.html`).
 
 Ruling: option C + D. The prose takes the Mac wiki's measure (88ch ≈ 780 pt at the 17-pt body); when the detail holds the prose and the Mac's margin column side by side, the column fills the right. A (680 always) keeps 245–330 pt of empty space on each side; B adds a breakpoint the Mac has not got; E gives ≈ 130-character lines; D alone keeps two measures for the same page on the Mac and the iPad.
 

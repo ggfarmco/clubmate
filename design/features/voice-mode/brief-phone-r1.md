@@ -1,7 +1,7 @@
 # Voice mode on the phone: brief for design round P1 (16 Dec)
 
 ## What exists
-- The Mac has the live voice mode (commits 4de03a9b0, 41248b04a, ba9cc9e34): `ruling.md`, `shots/`, `round-1.md`, `r1/`.
+- The Mac has the live voice mode (commits 1330c2570, f92ecf6ec, 6e3a52a2d): `ruling.md`, `shots/`, `round-1.md`, `r1/`.
 - The Companion has push-to-talk dictation only (`client/Companion/App/VoiceButton.swift`, `VoicePanel.swift`; the composer microphone in `Plugins/Agents/SessionDetailView.swift`).
 - The user's reference: the voice modes of ChatGPT and Claude on a phone (`reference-chatgpt-claude.md`). "хочу похожий UX".
 

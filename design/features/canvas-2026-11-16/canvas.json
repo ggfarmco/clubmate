@@ -1770,7 +1770,7 @@
   "t_agents_tree": {
    "x": 15560,
    "y": 22400,
-   "text": "Agents sidebar, 3 Nov (main cdc26f6a) — branch rows only for 2+ worktrees; Closed and Service at the root",
+   "text": "Agents sidebar, 3 Nov (main 104d99be) — branch rows only for 2+ worktrees; Closed and Service at the root",
    "kind": "title1",
    "maxW": 1280
   },

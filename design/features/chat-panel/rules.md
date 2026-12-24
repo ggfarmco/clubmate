@@ -6,7 +6,7 @@ Picker **A** "One list", header **H1**, Wiki **W1**, key **K1**, iPad **P1 + P2*
 
 Boards (`.dc.html` here, the four R1 and five R2 boards in `boards.html`; the iPad board needs `r1.css` + `r2.css`, copies of Device UX's): `R1-Code-1280-Review` (Code 1280, Mate dark, review current, picker A), `R1-Wiki-1280-Chat` (Wiki 1280, Mate dark, after the pick: H1, page chip, W1), `R1-640-iPad` (Code and Wiki 640 Mate light, iPad P1/P2), `R1-Rules-Handoff` (rules, 20 handoff items). `rounds/R1-Picker-Directions` (A/B/C side by side, row anatomy, the empty state) and `rounds/R1-Header-Wiki-Keys` (H1–H3, W1–W3, K1–K3) hold the picks next to the rejected options; read A, H1, W1 and K1 from them.
 
-**Status:** built in main (43e13defb). Round 2 (below) rules what the build left open; where it changes a rule here, the rule says "R2".
+**Status:** built in main (981e599f5). Round 2 (below) rules what the build left open; where it changes a rule here, the rule says "R2".
 
 ## The rules
 

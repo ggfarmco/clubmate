@@ -82,5 +82,5 @@ The texts (name, subtitle, description, keywords, promotional text, URLs, copyri
 
 - Name: CLM Companion; the name under the icon (`CFBundleDisplayName`) and `CFBundleName` are the same (`CFBundleName` was `$(PRODUCT_NAME)` = "Companion", and App Store Connect refused build 1465 with error 90129, "bundle name or display name that is already taken"). Not "Clubmate …": a live UK mark CLUBMATE (UK00003700040, class 9 software and mobile apps) and class 9 marks in Canada, Japan and Australia; the Mac app keeps its name (user ruling, 30 Nov 2026). No "Claude" in the name, icon or screenshots (guideline 5.2).
 - Subtitle: "Your Mac's agents, on the go"; the first text, "Your Mac's agents, on your phone", has 32 characters and App Store Connect allows 30.
-- The description and the review notes name "Try demo" and "Exit Demo" of the demo mode (`19cfac851`).
+- The description and the review notes name "Try demo" and "Exit Demo" of the demo mode (`96e87b191`).
 - Attach a short screen recording of the real pairing with a Mac if App Review asks for it.

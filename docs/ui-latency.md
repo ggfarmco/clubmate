@@ -79,7 +79,7 @@ A window holds a large tree (the sidebar, the transcripts), so one wrong depende
 
 ## Numbers
 
-Measured 7 Dec 2026 on the bench above (M5 Pro, load 3–9). "Main" is main at a4745b4cc with only the probe added (`InputLatency`, `InteractionTrace`, `ui.latency`), run in turn with this branch by the same script, two to four app starts each. Times are medians in ms from the input event.
+Measured 7 Dec 2026 on the bench above (M5 Pro, load 3–9). "Main" is main at 80743514b with only the probe added (`InputLatency`, `InteractionTrace`, `ui.latency`), run in turn with this branch by the same script, two to four app starts each. Times are medians in ms from the input event.
 
 | Interaction | Measure | Main | This branch |
 |---|---|---|---|
@@ -95,7 +95,7 @@ A session switch has two modes on both builds: an app start lands in the fast or
 
 ### 8 Dec 2026: the transcript list (#1753)
 
-The same bench, with the workspace on a worktree of the Clubmate repo (56 worktrees) and `CLUBMATE_TEST_PROBES=rows`. "Before" is main at 37f2aa6ab; both `-O` builds ran in turn, two app starts each, 16 warm switches for each start (M5 Pro, load 2–6). Medians of a start in ms; a range in brackets is min–max of all switches.
+The same bench, with the workspace on a worktree of the Clubmate repo (56 worktrees) and `CLUBMATE_TEST_PROBES=rows`. "Before" is main at 22a767359; both `-O` builds ran in turn, two app starts each, 16 warm switches for each start (M5 Pro, load 2–6). Medians of a start in ms; a range in brackets is min–max of all switches.
 
 | Session switch (warm) | Before | After |
 |---|---|---|
@@ -122,7 +122,7 @@ A screen is about 8 rows, so about 6 ms; native cells for the two hot row kinds 
 
 ### 8 Dec 2026: an actions group of 50 calls (#1759)
 
-A session with one group of 50 read calls on the worktree of the Clubmate repo, `CLUBMATE_TEST_PROBES=rows`; the transcript is focused with the bar on the group, and `l` unfolds it, `h` folds it (`ui.key`, 10 of each). "Before" is main at 2df09ed31; both `-O` builds ran in turn, two app starts each (M5 Pro, load 3–5). Medians of a start in ms from the key; "total" is the pass of the key and every later pass over 10 ms.
+A session with one group of 50 read calls on the worktree of the Clubmate repo, `CLUBMATE_TEST_PROBES=rows`; the transcript is focused with the bar on the group, and `l` unfolds it, `h` folds it (`ui.key`, 10 of each). "Before" is main at 88a6c1e7d; both `-O` builds ran in turn, two app starts each (M5 Pro, load 3–5). Medians of a start in ms from the key; "total" is the pass of the key and every later pass over 10 ms.
 
 | Key | Measure | Before | After |
 |---|---|---|---|

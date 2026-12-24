@@ -100,7 +100,7 @@ Differences from the designer's text, for the build:
 
 ## Round 3: today's iPad
 
-The user, 30 Nov 2026: "Кстати дизайн айпада у нас уже достаточно давно выглядит иначе". `R1-iPad` and `R2-iPad` show the three-column iPad (a Macs sidebar with Needs you and workspaces, a workspace list, the detail) that Device UX rounds 4 and 5 replaced on 20 and 21 Nov (`design/features/device-ux/rules.md` § Round 4, § Round 5). Claude Design drew the iPad again in the same chat, page Round 3, from 18 real simulator shots of build `76f97b831` (iPad Pro 11" and 13" (M5), iPhone 18 Pro, light and dark: `design/ask-doc-brief/today/`, on the canvas as the board `Today-R3`). All other rulings of rounds 1 and 2 stay. The example is the same; the boards name the workspace "clubmate" and the session "Morning review".
+The user, 30 Nov 2026: "Кстати дизайн айпада у нас уже достаточно давно выглядит иначе". `R1-iPad` and `R2-iPad` show the three-column iPad (a Macs sidebar with Needs you and workspaces, a workspace list, the detail) that Device UX rounds 4 and 5 replaced on 20 and 21 Nov (`design/features/device-ux/rules.md` § Round 4, § Round 5). Claude Design drew the iPad again in the same chat, page Round 3, from 18 real simulator shots of build `34be69e3a` (iPad Pro 11" and 13" (M5), iPhone 18 Pro, light and dark: `design/ask-doc-brief/today/`, on the canvas as the board `Today-R3`). All other rulings of rounds 1 and 2 stay. The example is the same; the boards name the workspace "clubmate" and the session "Morning review".
 
 The layout the boards follow (not new): two columns, a 360 pt list column with no title, the capsule, Inbox, mic, + and the sidebar button at its top, white inset-grouped cards, the selected row in Mate green, no chevrons, icon tabs at its bottom; the detail with one 50 pt bar; the sidebar button and ⌃⌘S switch list + detail ↔ detail only; 11" portrait shows the detail and the list slides over it.
 
@@ -138,7 +138,7 @@ Right as drawn: the session's back button and centred title with its state line,
 ### Differences from the designer's text, for the build
 
 - The designer asked "four tabs or three". This is not a decision: the Wiki tab shows only when the Mac offers a wiki (`design/system/companion/capture.md`, `-wiki YES`); the iPhone shots came from a fixture without one.
-- The bar above the composer follows the question card fold ruling (`design/features/question-card-fold/rules.md`). The Companion of build `76f97b831` still shows the older full card and has no peek or bar, so the shots do not show that bar.
+- The bar above the composer follows the question card fold ruling (`design/features/question-card-fold/rules.md`). The Companion of build `34be69e3a` still shows the older full card and has no peek or bar, so the shots do not show that bar.
 - "An edge swipe" as Back in the iPad detail column was not checked against today's app.
 - The status strip (24 pt) is blank on the iPad boards.
 
