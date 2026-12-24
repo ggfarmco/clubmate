@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clubmate · От задачи до результата</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eeefe8;color:#20291f;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;transition:background .15s,color .15s}
+button:hover{background:#79866e22}
+:focus-visible{outline:3px solid #6f9bce;outline-offset:3px}
+svg{display:block;flex:none}
+h1,h2,h3,p{margin:0}
+b,strong,h1,h2,h3{font-weight:600}
+code,kbd,.mono{font: .9em/1.45 "SF Mono",Menlo,Consolas,monospace}
+kbd{border:1px solid currentColor;border-radius:4px;padding:0 4px;opacity:.72;font-size:11px}
+.wrap{max-width:1296px;margin:auto;padding:0 32px 32px}
+.row,.spread,.brand,.tools,nav,.note,.line,.stage,.editor,.rail,.stack,.top,.actions,.step,.mobileBar{display:flex;align-items:center}
+.spread{justify-content:space-between;gap:14px}
+.row,.actions,.line{gap:9px}
+header{height:67px;border-bottom:1px solid #26382623}
+.brand{font-size:19px;letter-spacing:-.7px;font-weight:650;gap:9px}
+.brand small{font-size:12px;padding:3px 9px;border-radius:6px;letter-spacing:0;font-weight:500;color:#55634e;background:#dfe4d8}
+.tools{gap:6px}
+.tools button,.pager button{padding:8px 11px;font-size:13px;font-weight:500}
+.tools button[aria-pressed=true],.pager button:last-child{background:#263425;color:#f0f3e7}
+.intro{display:flex;align-items:end;justify-content:space-between;gap:28px;padding:23px 0 20px}
+h1{font-size:clamp(28px,3vw,40px);font-weight:570;letter-spacing:-1.55px;line-height:1.15}
+#desc{color:#53604e;font-size:15px;max-width:730px;margin-top:8px}
+.pager{display:flex;gap:6px;align-items:center}
+.pager button{border:1px solid #25362130;height:35px}
+nav{gap:4px;padding:0 0 14px;overflow-x:auto;scrollbar-width:none}
+nav button{padding:8px 14px;gap:8px;color:#596652;font-size:14px;font-weight:500}
+nav button span{font:11px Menlo,monospace;opacity:.75}
+nav button[aria-current=true]{background:#d6e0c7;color:#233f1c}
+#size{overflow:clip;position:relative}
+.viewport{position:relative;overflow:auto;scrollbar-width:thin;border-radius:16px;box-shadow:0 18px 34px -18px #17231850,0 1px 5px #1f2c2212}
+#art{width:1180px;transform-origin:top left}
+.mate{--base:#151b17;--panel:#1c231e;--low:#111612;--paper:#222b24;--hi:#303b32;--fg:#e9ebdf;--sub:#b3beb1;--mute:#93a193;--edge:#e0ffe017;--accent:#a6d85b;--on:#162410;--amber:#f2b84b;--green:#73c4a8;--wash:#afdc6913;--saff:#eeb64512;--focus:#2c372a;--red:#ff887b;color:var(--fg);background:var(--base);font-size:14px;line-height:1.45;letter-spacing:-.1px}
+.mate.light{--base:#fbf8ef;--panel:#f2ede1;--low:#ebe6da;--paper:#f0ecdf;--hi:#e3ddcf;--fg:#282e23;--sub:#505c4e;--mute:#687161;--edge:#2b381c20;--accent:#357a27;--on:white;--amber:#946010;--green:#236f5e;--wash:#5e962210;--saff:#bb840d10;--focus:#e0e9d4;--red:#a9352c}
+.mac{width:1180px;height:660px;border-radius:16px;display:grid;grid-template-columns:86px 1fr;grid-template-rows:51px 1fr;overflow:hidden;border:1px solid var(--edge)}
+.top{grid-column:1/-1;background:var(--panel);border-bottom:1px solid var(--edge);gap:20px;padding:0 20px}
+.lights{display:flex;gap:7px;margin-right:10px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff6058}
+.lights i:nth-child(2){background:#ffc046}.lights i:last-child{background:#28c940}
+.top .space{margin-left:auto}
+.top b{font-size:14px}
+.top .row,.top button{font-size:13px}
+.top button{padding:6px 9px}
+.keys{color:var(--mute);gap:20px!important;background:var(--base);border:1px solid var(--edge)}
+.rail{flex-direction:column;background:var(--low);gap:8px;padding:16px 8px;grid-row:2}
+.rail .item{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;width:100%;height:59px;font-size:11.5px;font-weight:500;color:var(--mute);border-radius:11px}
+.rail .here{background:var(--focus);color:var(--accent)}
+.rail .last{margin-top:auto}
+.panel{display:grid;grid-template-columns:295px 1fr;min-width:0;min-height:0}
+aside{background:var(--panel);padding:19px 12px;border-right:1px solid var(--edge)}
+aside h3{font-size:19px;letter-spacing:-.6px}
+aside .spread{padding:0 9px}
+aside .spread button{padding:5px}
+.group{font-size:12px;font-weight:600;color:var(--mute);margin:19px 9px 6px;display:flex;align-items:center;gap:7px}
+.group em{font-size:11px;font-style:normal;opacity:.9}
+.task{display:flex;align-items:start;gap:10px;width:100%;padding:11px 10px;text-align:left;justify-content:flex-start;border-radius:9px}
+.task>svg{margin-top:3px}
+.task b{display:block;font-weight:550;line-height:20px;font-size:14px}
+.task small,.meta{display:block;font-size:12.5px;margin-top:3px;color:var(--mute)}
+.task.selected{background:var(--focus)}
+.task.selected b{color:var(--fg)}
+.task.asked{background:var(--saff)}
+.task.asked small,.warn{color:var(--amber)}
+.good{color:var(--green)}.sub{color:var(--sub)}.dim{color:var(--mute)}.accent{color:var(--accent)}
+.main{min-width:0;padding:24px 34px;display:flex;flex-direction:column;position:relative;gap:18px}
+.main h2,.sheet h2,.receipt h2{font-size:25px;line-height:1.23;letter-spacing:-.75px}
+.path{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--mute)}
+.main .path{margin-bottom:6px}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:6px;font-weight:500;background:var(--paper);padding:5px 9px;font-size:12px}
+.pill.warn{background:var(--saff)}
+.btn,.primary{font-weight:550;font-size:14px;padding:10px 15px;min-height:37px;line-height:1.2}
+.btn{background:var(--paper);box-shadow:inset 0 0 0 1px var(--edge)}
+.btn:hover{background:var(--hi)}
+.primary{background:var(--accent);color:var(--on)}
+.primary:hover{background:var(--accent);filter:brightness(1.08)}
+.ghost{padding:7px 9px;font-size:13px;color:var(--sub)}
+.block,.editor{border-radius:13px;background:var(--panel);border:1px solid var(--edge)}
+.editor{flex-direction:column;align-items:stretch;padding:16px;gap:15px;box-shadow:0 8px 24px #0001}
+.editor .spread{gap:10px}
+textarea{background:none;resize:none;border:0;line-height:1.5;width:100%;height:60px;font-size:17px;padding:0}
+textarea:focus{outline:none}.editor:focus-within{border-color:var(--accent)}
+.start{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding-bottom:24px;background:radial-gradient(ellipse at 50% 30%,var(--wash),transparent 63%)}
+.start h2{font-size:34px;letter-spacing:-1.3px;font-weight:550;margin:8px 0}
+.start .editor{width:695px;text-align:left;margin:26px 0 12px;padding:20px}
+.start .actions{gap:6px}.start .ghost{font-size:13px}
+.start .chosen{background:var(--focus);color:var(--fg)}
+.start .path{font-size:13px}
+.start .tip{padding:12px;color:var(--mute);font-size:13px}
+.route{display:flex;gap:0;align-items:center;padding:15px 0}
+.step{font-size:13px;gap:7px;color:var(--mute);white-space:nowrap}
+.route .link{margin:0 13px;height:1px;background:var(--edge);flex:1}
+.step.past{color:var(--sub)}.step.past svg{color:var(--green)}
+.step.active{color:var(--fg);font-weight:600}
+.step.active svg{color:var(--accent)}
+.prose{font-size:16px;line-height:1.56;color:var(--sub);max-width:640px}
+.prose strong{color:var(--fg)}
+.callout{padding:18px 20px;border-radius:12px;background:var(--saff);border:1px solid color-mix(in srgb,var(--amber) 24%,transparent)}
+.callout h3{font-size:17px;margin:6px 0 5px;letter-spacing:-.3px}
+.callout p{font-size:14px;color:var(--sub);margin:5px 0 15px}
+.summary{display:flex;justify-content:space-between;align-items:center;padding:11px 0;font-size:14px;width:100%;border-radius:0;color:var(--sub);border-top:1px solid var(--edge)}
+.summary:hover{background:none;color:var(--fg)}
+.agent{display:grid;grid-template-columns:24px 125px 1fr auto;align-items:center;gap:7px;padding:6px 0;font-size:13px}
+.agent time,.agent span{color:var(--mute);font-size:12px}
+.footinput{padding:13px 15px;margin-top:auto;border-radius:10px;color:var(--mute);background:var(--panel);display:flex;align-items:center;gap:10px;border:1px solid var(--edge)}
+.footinput svg:last-child{margin-left:auto}
+.focus{display:flex;flex-direction:column;align-items:center;background:radial-gradient(ellipse at 50% 0%,var(--saff),transparent 65%);padding:22px 38px}
+.focus>.spread{width:100%}
+.sheet{width:670px;margin:auto;display:flex;flex-direction:column;gap:17px}
+.sheet h2{font-size:28px;margin-top:10px}
+.choice{padding:16px 18px;display:flex;gap:13px;align-items:start;border:1px solid var(--edge);background:var(--panel);text-align:left;justify-content:start;white-space:normal;width:100%;border-radius:12px}
+.choice b{display:block;font-size:16px;margin-bottom:4px}
+.choice .sub{display:block;line-height:1.5}
+.choice.picked{background:var(--wash);border-color:color-mix(in srgb,var(--accent) 70%,transparent)}
+.radio{width:17px;height:17px;border-radius:50%;border:1px solid var(--mute);flex:none;margin-top:3px}
+.picked .radio{border:5px solid var(--accent)}
+.options{display:grid;gap:10px}
+.note{gap:22px;padding:20px 2px 0;align-items:flex-start;color:#526250;font-size:14px}
+.note b{color:#2c4228;white-space:nowrap}
+.note p{max-width:800px}
+.note small{margin-left:auto;white-space:nowrap;font-size:12px}
+.compact .rail .item{height:45px}.compact .rail .item span,.compact .task:not(.selected) small{display:none}
+.compact .mac{grid-template-columns:54px 1fr}.compact .task{padding:6px 9px}.compact .panel{grid-template-columns:258px 1fr}
+.compact .main{gap:12px}.compact .group{margin-top:14px}.compact .prose{font-size:14px}
+.compact .top{height:44px}.compact .mac{grid-template-rows:44px 1fr}
+
+.phones{height:680px;background:radial-gradient(ellipse at 50% 30%,var(--hi),var(--low));display:flex;align-items:center;justify-content:center;gap:62px}
+.phone{height:642px;width:318px;border:6px solid #090b09;border-radius:44px;background:var(--base);box-shadow:0 12px 30px #0003,0 0 0 1px #808679;display:flex;flex-direction:column;padding:9px 16px;position:relative;font-size:14px}
+.phone:after{content:"";height:4px;width:108px;position:absolute;bottom:7px;left:99px;background:var(--fg);border-radius:8px}
+.phone .status{font-size:12px;padding:0 8px;position:relative}
+.island{width:93px;height:24px;border-radius:20px;position:absolute;left:50%;transform:translateX(-50%);background:#080908}
+.phone h2{font-size:26px;letter-spacing:-.7px;line-height:1.16;margin:18px 0 6px}
+.phone h3{line-height:1.3;font-size:20px;letter-spacing:-.5px}
+.phone .group{margin:19px 0 8px}
+.phone .choice{padding:12px;gap:9px;font-size:13px;border-radius:14px}
+.phone .choice b{font-size:14px}
+.phone .mobileBar{justify-content:space-between;margin:17px 0 6px;font-size:13px}
+.phone .task{padding:13px 10px;white-space:normal;gap:8px}
+.phone .task small{font-size:12px}
+.phone .task+.task{border-top:1px solid var(--edge)}
+.phone .primary{border-radius:23px;width:100%;padding:13px}
+.bottom{margin-top:auto;margin-bottom:17px}
+.mobileTabs{display:flex;justify-content:space-around;align-items:center;background:var(--panel);padding:10px 0;border-radius:26px}
+.mobileTabs div{display:grid;justify-items:center;gap:3px;font-size:10px}
+.board{padding:22px 24px;min-width:0}
+.board h2{font-size:24px;letter-spacing:-.6px}
+.columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-top:16px}
+.col{background:var(--panel);padding:12px;border-radius:13px;min-height:475px}
+.col>.spread{padding:2px 3px 12px;font-weight:550}
+.ticket{display:block;width:100%;text-align:left;background:var(--base);border:1px solid var(--edge);padding:15px;border-radius:11px;margin-bottom:10px;white-space:normal}
+.ticket h3{font-size:15px;margin:6px 0}
+.ticket.selected{background:var(--focus);border-color:var(--accent)}
+.ticket p{color:var(--sub);font-size:13px}
+.ticket .row{margin-top:13px;font-size:12px}
+.receipt{padding:25px 31px;display:grid;grid-template-columns:1fr 300px;gap:30px}
+.receipt .route{margin:8px 0 12px}
+.receipt h2{margin:8px 0 11px;font-size:27px}
+.receipt h3{font-size:16px;letter-spacing:-.2px}
+.receipt .block{padding:17px 20px}
+.log{font-size:13px;color:var(--sub);padding:11px 0;display:flex;gap:11px;align-items:center;border-bottom:1px solid var(--edge)}
+.log:last-child{border-bottom:0}
+.log code{margin-left:auto}
+.preview{display:flex;flex-direction:column;justify-content:center;align-items:center;border-radius:15px;background:var(--panel);gap:16px}
+.mini{width:213px;height:396px;border:5px solid #0b0c0b;box-shadow:0 10px 25px #0003;border-radius:29px;background:#faf9f2;color:#232b20;padding:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.mini h3{font-size:23px;letter-spacing:-.8px}
+.login{background:#121412;color:white;width:100%;border-radius:8px;font-size:12px;font-weight:550;padding:10px 6px}
+.mini .alt{font-size:11px;border:1px solid #d4d7cc;padding:9px;text-align:center;width:100%;border-radius:8px}
+#drawer{position:absolute;right:20px;bottom:20px;border:1px solid var(--edge);background:var(--panel);border-radius:14px;padding:22px;width:420px;box-shadow:0 12px 68px #0007;z-index:3}
+#drawer p{color:var(--sub);margin-top:12px;line-height:1.6}
+#drawer button{padding:5px}
+#art{position:relative}
+#art button:active{transform:translateY(1px)}
+.smallprint{font-size:12px}
+@media(max-width:850px){
+.wrap{padding:0 14px 20px}header{height:56px}.tools button{padding:7px}
+.brand small,.note small,.tools .caption{display:none}
+.intro{gap:12px;padding:17px 0 14px;align-items:start}.pager button{padding:8px}.pager span{display:none}
+#desc{font-size:14px}.note{display:block;padding:13px 0}.note p{margin:5px 0}.brand{font-size:17px}
+nav button{padding:8px 11px;font-size:13px}.viewport{border-radius:12px}
+}
+@media(max-width:600px){
+.intro{display:grid;grid-template-columns:1fr auto}.intro>div:first-child{display:contents}#desc{grid-column:1/-1;grid-row:2;margin:0}
+h1{font-size:24px;letter-spacing:-.7px}.intro{gap:8px}.pager{gap:3px}.tools{gap:1px}
+.pager button{height:30px}.tools button{font-size:12px}
+}
+@media print{
+body{background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+nav,.pager,.tools{display:none}.wrap{max-width:none;padding:0}.viewport{box-shadow:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="spread">
+  <div class="brand"><svg width="29" height="31" viewBox="0 0 32 34" fill="none" aria-hidden="true"><rect y="2" width="32" height="32" fill="#263627" rx="9"/><path d="M8 13h16c-2 4 2 6 1 11-2 7-16 7-18 0-1-5 3-7 1-11Z" fill="#b9e36d"/><path d="M8 16h16M16 20l5-12 5-2" stroke="#253723" stroke-width="2.5"/><path d="m19 12 2-5 5-2" stroke="#d4edaf" stroke-width="2.5" stroke-linecap="round"/></svg>Clubmate <small>Концепт интерфейса</small></div>
+  <div class="tools">
+    <button id="density" aria-pressed="false">Компактно</button>
+    <button id="theme" aria-pressed="false">Светлая тема</button>
+    <button id="zoom" aria-pressed="false" title="Показать в натуральную величину">1:1</button>
+  </div>
+</header>
+<section class="intro">
+  <div><h1 id="title"></h1><p id="desc"></p></div>
+  <div class="pager"><button aria-label="Предыдущий экран" id="prev">←</button><button id="next">Дальше →</button></div>
+</section>
+<nav aria-label="Экраны концепта"></nav>
+<div class="viewport"><div id="size"><div id="art" class="mate"></div></div></div>
+<div class="note"><b id="why"></b><p id="note"></p><small>Демо · вымышленные данные</small></div>
+</div>
+<script>
+const $ = id => document.getElementById(id)
+const icons = {
+  star:'M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4Z M5 2v5M2.5 4.5h5',
+  board:'M3 4h18v16H3z M9 4v16 M15 4v16 M5 8h2 M11 11h2 M17 8h2',
+  list:'M9 6h12M9 12h12M9 18h12M3 6l1 1 2-3M3 12l1 1 2-3M3 18l1 1 2-3',
+  book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
+  code:'M7 6l-6 6 6 6m10-12 6 6-6 6M14 3l-4 18',
+  term:'M2 4h20v16H2zM6 9l3 3-3 3m6 0h5',
+  search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',
+  plus:'M12 4v16M4 12h16',down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6',back:'m15 6-6 6 6 6',
+  folder:'M2 6a2 2 0 0 1 2-2h6l3 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z',
+  circle:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+  run:'M12 3a9 9 0 1 1-9 9M3 8a9 9 0 0 1 5-5M10 8l6 4-6 4Z',
+  done:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6',
+  ask:'M5 18H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-9l-6 4Zm4-10a3 3 0 1 1 4 3l-1 1m0 3h.01',
+  more:'M5 12h.01M12 12h.01M19 12h.01',close:'M5 5l14 14m0-14L5 19',
+  bell:'M5 11c0-10 14-10 14 0 0 4 2 6 2 6H3s2-2 2-6m5 9q2 3 4 0M12 2v1',
+  branch:'M6 3v12m12-6q0 9-9 9M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0m12-12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1m-7 8v4',
+  attach:'M8 13L16 5a3 3 0 0 1 4 4L9 20a5 5 0 0 1-7-7L13 2m4 8-8 8a2 2 0 0 1-3-3l8-8',
+  phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2Zm4 17h2',
+  forward:'M4 12h16m-6-6 6 6-6 6',send:'M12 20V4m-7 7 7-7 7 7',
+  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2',
+  light:'M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2m0-16-2 2M6 18l-2 2M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+  moon:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z',density:'M3 5h18M3 10h18M3 15h18M3 20h18',
+  signal:'M3 19v-3m5 3v-7m5 7V8m5 11V4',battery:'M2 6h18v12H2zm20 4v4M5 9h12v6H5z',
+  check:'M4 12l5 5L20 6',person:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21q0-8 8-8t8 8'
+}
+function icon(name,size=17,cls=''){
+  return `<svg aria-hidden="true" class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name==='more'?4:1.7}" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[name]}"/></svg>`
+}
+const pages=[
+ ['Старт','С чего начнём?', 'Представь, что ты впервые открываешь Shop в Clubmate. Выбери, что сделать с идеей, и нажми зелёную кнопку.',
+  'Сначала намерение','Поле Capture сразу показывает, кто возьмёт задачу и где она появится. Технические параметры остаются под рукой.'],
+ ['Задачи','Что сейчас требует внимания?', 'Вчера команда начала работу над входом через Apple. Утром разработчик ждёт одного решения.',
+  'Одна задача — одна строка','Внутри видны роли, последние действия и время. Сверни список команды, переключи плотность или открой утреннюю сводку.'],
+ ['Решение','Один вопрос за раз', 'У пользователя уже есть аккаунт с тем же email. Выбери, как связать его с Apple ID.',
+  'Понятные последствия','У каждого варианта видно, что произойдёт при следующем входе. «Позже» возвращает к работе и сохраняет вопрос.'],
+ ['iPhone','То же решение с телефона', 'Слева список запросов. Справа тот же вопрос с вариантами ответа. Попробуй изменить выбор.',
+  'Ответ под большим пальцем','На телефоне главная кнопка остаётся внизу. Выбор общий с экраном Mac. В узком окне листай макеты вбок.'],
+ ['Factory','Как идёт проверка?', 'Команда получила ответ. Открой карточку входа через Apple, чтобы посмотреть этапы и детали проверки.',
+  'Доска и карточка','Доска показывает движение всех задач. Внутри карточки видны текущий шаг, принятое решение и то, что будет дальше.'],
+ ['Итог','Что изменилось в продукте?', 'Вход через Apple готов. Сравни два состояния экрана и посмотри, что осталось проверить вручную.',
+  'Результат можно проверить','У результата есть наглядный пример, список проверок и ссылка на изменения. Вся история работы остаётся доступной в задаче.']
+]
+let morning=false,mode="team"
+let page=0,light=false,compact=false,full=false,expanded=true,chosen=0,boardOpen=false,before=false
+const ask='Добавьте вход через Apple в приложение Shop. Сохраните вход по почте и проверьте оба варианта.'
+const project='Вход через Apple'
+const question='Как связать Apple ID с существующим аккаунтом?'
+const answers=[
+ ['Сначала подтвердить вход по почте','Пользователь подтвердит доступ к почте один раз. После этого он сможет входить через Apple.'],
+ ['Оставить аккаунты раздельными','Вход через Apple создаст новый профиль. История заказов останется в старом аккаунте.']
+]
+const nav=document.querySelector('nav')
+function mac(body,area='Agents',wait=0){
+  const sections=[['star','Agents',1],['board','Factory',4],['list','Backlog'],['book','Wiki'],['code','Code'],['term','Terminal']]
+  return `<div class="mac">
+    <div class="top"><div class="lights"><i></i><i></i><i></i></div>
+      <span class="row">${icon('folder')}<b>Shop</b>${icon('down',13)}</span>
+      <span class="path">${icon('branch',14)}<code>${page===0||page===5?'main':'feature/apple-sign-in'}</code></span>
+      <span class="space"></span><span class="keys pill">${icon('search',15)} Найти задачу или команду <kbd>⌘ K</kbd></span>
+      <button data-go="0">${icon('plus')} Создать</button>
+      <span class="row ${wait?'warn':'dim'}">${icon('bell',18)} ${wait||''}</span>
+    </div>
+    <div class="rail">${sections.map(([key,label,go])=>{
+      const tag=go===undefined?'div':'button'
+      return `<${tag} aria-label="${label}" title="${label}" class="item ${area===label?'here':''}" ${go===undefined?'':'data-go="'+go+'"'}>${icon(key,21)}<span>${label}</span></${tag}>`
+    }).join('')}<div class="item last">${icon('more',20)}<span>Ещё</span></div></div>${body}</div>`
+}
+function garden(){
+  return `<svg width="208" height="111" viewBox="0 0 208 111" aria-hidden="true">
+  <g stroke="var(--accent)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="106" cy="57" r="44" fill="var(--wash)" stroke-dasharray="1 5"/>
+    <path d="M22 97h164M42 101h76m7 0h40" opacity=".45"/>
+    <g fill="var(--focus)" stroke-width="1.25">
+    <path d="M80 96Q57 69 37 74q4 15 43 22Zm-4-3Q50 77 57 53q19 6 19 40Zm49 2q20-24 47-20-10 20-47 20Zm8-5q4-29 25-42 0 28-25 42Z"/>
+    <path d="M47 78q14 6 30 16M61 62l14 29m64-6 14-26m-20 33 31-13"/>
+    </g>
+    <path d="M82 44q6 9-4 23-8 22 17 30h18q25-7 17-30-10-14-4-23Z" fill="var(--panel)" stroke-width="1.7"/>
+    <path d="M77 72q25 12 54 0m-53 9q28 10 52 0M83 51h42"/>
+    <path d="M85 54h37q-1 6 6 15-23 11-48 0 6-7 5-15Z" fill="var(--accent)" stroke="none"/>
+    <ellipse cx="104" cy="44" rx="22" ry="5" fill="var(--low)" stroke-width="1.7"/>
+    <path d="M108 45l13-27 17-5" stroke-width="4"/><path d="M95 35q4-6-2-12t2-13m8 25q4-5 0-11"/>
+    <path d="M39 42h10m-5-5v10m118-17h8m-4-4v8m-91-6h5m-2-3v6" stroke="var(--amber)" stroke-width="1.6"/>
+  </g></svg>`
+}
+function start(){
+  return mac(`<div class="start">${garden()}<h2>Что сделаем в Shop?</h2>
+  <div class="sub">Опиши задачу своими словами. Команду и этапы можно выбрать позже.</div>
+  <div class="editor"><textarea aria-label="Пример задания" readonly>${ask}</textarea>
+  <div class="spread"><div class="actions">
+    <button class="ghost chosen" data-act="team">${icon('board')} Команде</button>
+    <button class="ghost" data-act="single">${icon('star')} Агенту</button>
+    <button class="ghost" data-act="save">${icon('list')} На потом</button>
+  </div><button id="submit" class="primary" data-go="1">Передать команде ${icon('forward')}</button></div></div>
+  <div class="path" id="destination">${icon('board',15)} Factory · Shop &nbsp;·&nbsp; Сначала аналитик уточнит требования</div>
+  </div>`)
+}
+function task(title,detail,ic='run',cls='',go){
+  const tag=go===undefined?'div':'button'
+  return `<${tag} class="task ${cls}" ${go==='mobile'?'data-act="mobile"':go===undefined?'':'data-go="'+go+'"'}>${icon(ic,16,ic==='ask'?'warn':ic==='done'?'good':'dim')}<span><b>${title}</b><small>${detail}</small></span></${tag}>`
+}
+function sidebar(done=false){
+  return `<aside><div class="spread"><h3>Задачи</h3><button data-go="0" aria-label="Создать задачу">${icon('plus',18)}</button></div>
+    ${done?'':`<div class="group warn">Нужен ответ <em>1</em></div>${task(project,'Как связать аккаунты?','ask','selected asked',2)}`}
+    <div class="group">В работе <em>3</em></div>
+    ${task('История заказов','Сборка · 3 агента')}${task('Поиск по магазину','Проверка · 12 мин')}${task('Экспорт отчётов','Разработка · 26 мин')}
+    <div class="group">Готово сегодня <em>${done?3:2}</em></div>
+    ${done?task(project,'Объединено с main · 10:34','done','selected',5):''}
+    ${task('Уведомления о доставке','09:05','done')}${task('Фильтр по цене','08:41','done')}
+  </aside>`
+}
+function route(n){
+  return `<div class="route">${['План','Разработка','Проверка','Готово'].map((t,i)=>{
+    const past=i<n||n===3
+    return `<div class="step ${past?'past':n===i?'active':''}">${icon(past?'done':n===i?'run':'circle',16)}${t}</div>`
+  }).join('<div class="link"></div>')}</div>`
+}
+function morningView(){
+  return mac(`<div class="focus">
+    <div class="spread"><button class="ghost" data-go="1">${icon('back',15)} Все задачи</button>
+    <div class="path">${icon('clock',15)} С 19:30 вчера до 09:20 сегодня</div></div>
+    <div class="sheet">
+      <div class="row warn">${icon('light',23)} Shop · Утренняя сводка</div>
+      <h2>Команда завершила две задачи.<br>Для следующей нужен твой ответ.</h2>
+      <div class="callout">
+        <div class="row warn">${icon('ask')} #42 · Вход через Apple</div>
+        <h3>${question}</h3>
+        <p>Разработчик ждёт 8 минут. После ответа он сможет закончить работу.</p>
+        <button class="primary" data-go="2">Разобрать вопрос ${icon('forward',16)}</button>
+      </div>
+      <div><div class="log">${icon('done',16,'good')}Уведомления о доставке · Покупатели видят статус посылки.<code>09:05</code></div>
+      <div class="log">${icon('done',16,'good')}Фильтр по цене · Можно задать диапазон цен.<code>08:41</code></div></div>
+      <button class="summary" data-go="1"><span class="row">${icon('run',16)} Ещё 3 задачи в работе</span>К задачам →</button>
+    </div></div>`,'Agents',1)
+}
+function agents(){
+  if(morning)return morningView()
+  return mac(`<div class="panel">${sidebar()}
+  <div class="main">
+    <div><div class="path">Shop ${icon('right',13)} Factory ${icon('right',13)} #42</div>
+    <div class="spread"><h2>${project}</h2><button class="btn" data-act="morning">${icon('light',16)} Утренняя сводка</button></div></div>
+    <div class="prose">Кнопка входа готова. Осталось решить, как покупатели получат доступ к прежним заказам.</div>
+    <div class="callout"><div class="row warn">${icon('ask')} Разработчик ждёт ответа · 8 мин</div>
+    <h3>${question}</h3><p>От этого зависит, увидит ли пользователь свои прошлые заказы.</p>
+    <div class="row"><button class="primary" data-go="2">Ответить ${icon('forward',16)}</button><button class="ghost" data-go="3">${icon('phone')} На iPhone</button></div></div>
+    <div><button class="summary" data-act="expand" aria-expanded="${expanded}"><span class="row">${icon(expanded?'down':'right',14)}<b>Команда</b> · 3 агента</span><span class="dim smallprint">Последнее действие</span></button>
+    ${expanded?[
+      ['done','Аналитик','Описал сценарии входа','вчера'],
+      ['ask','Разработчик','Ждёт решения по аккаунтам','09:12'],
+      ['circle','Тестировщик','Начнёт после разработки','далее']
+    ].map(([ic,who,what,when])=>`<div class="agent">${icon(ic,16,ic==='ask'?'warn':ic==='done'?'good':'dim')}<b>${who}</b><div class="sub">${what}</div><time>${when}</time></div>`).join(''):''}</div>
+    <div class="footinput">${icon('attach')} Написать команде… ${icon('mic')}</div>
+  </div></div>`,'Agents',1)
+}
+function options(){
+  return `<div class="options" role="group" aria-label="Способ связи аккаунтов">${answers.map(([name,detail],i)=>
+    `<button data-choice="${i}" aria-pressed="${i===chosen}" class="choice ${i===chosen?'picked':''}"><span class="radio"></span><span><b>${name}</b><span class="sub">${detail}</span></span></button>`).join('')}</div>`
+}
+function decide(){
+  return mac(`<div class="focus"><div class="spread">
+  <button class="ghost" data-go="1">${icon('back',15)} Все задачи</button>
+  <div class="row warn">${icon('ask',16)} Нужен ответ · 1 из 1</div>
+  <button class="ghost" data-go="3">${icon('phone',16)} Вид на iPhone</button></div>
+  <div class="sheet"><div><div class="path">Shop &nbsp; / &nbsp; #42 &nbsp; ${project} &nbsp; · &nbsp; Разработчик</div>
+  <h2>${question}</h2></div>
+  <p class="prose">Почта из Apple ID совпала с адресом в Shop. У покупателя уже есть заказы. Нужно решить, как он получит доступ к ним.</p>
+  ${options()}
+  <div class="spread"><button class="ghost" data-go="1">${icon('clock',16)} Позже</button><button class="primary" data-act="answer">Отправить ответ ${icon('forward')}</button></div></div></div>`,'Agents',1)
+}
+function phone(content){
+  return `<div class="phone"><div class="spread status"><b>9:20</b><div class="island"></div><div class="row">${icon('signal',15)}${icon('battery',17)}</div></div>${content}</div>`
+}
+function phones(){
+  const inbox=phone(`<div class="mobileBar"><span class="row">${icon('folder',15)} Shop</span>${icon('more')}</div>
+  <h2>Входящие</h2><div class="group warn">Нужен ответ · 1</div>
+  <div class="block">${task('Как связать аккаунты?','Вход через Apple · 8 мин','ask','asked','mobile')}</div>
+  <div class="group">Сегодня</div><div class="block">
+  ${task('Уведомления о доставке','Готово · 09:05','done')}${task('Фильтр по цене','Готово · 08:41','done')}${task('История заказов','Идёт сборка · 08:20','run')}</div>
+  <div class="mobileTabs bottom">${[['bell','Входящие'],['star','Agents'],['board','Factory'],['more','Ещё']].map(([ic,t],i)=>`<div class="${i?'dim':'accent'}">${icon(ic,19)}${t}</div>`).join('')}</div>`)
+  const answer=phone(`<div class="mobileBar"><button data-act="inbox">${icon('back',14)} Входящие</button><b>#42</b></div>
+  <div class="meta" style="margin:10px 0 7px">Shop · Вход через Apple</div>
+  <h3>${question}</h3><p class="sub" style="margin:9px 0 15px">В Shop уже есть заказы на этот адрес почты.</p>
+  ${options()}<div class="bottom"><button class="primary" data-act="answer">Отправить ответ</button></div>`)
+  return `<div class="phones">${inbox}${icon('forward',27,'dim')}${answer}</div>`
+}
+function ticket(num,name,state,where,ic='run'){
+  const active=num===42,tag=active?'button':'div'
+  return `<${tag} class="ticket ${active?'selected':''}" ${active?'data-act="card"':''}>
+    <div class="spread dim smallprint"><code>#${num}</code>${active?icon('right',15):''}</div><h3>${name}</h3>
+    <p>${state}</p><div class="row ${ic==='done'?'good':'dim'}">${icon(ic,15)}${where}</div></${tag}>`
+}
+function factory(){
+  if(boardOpen)return card()
+  return mac(`<div class="board"><div class="spread"><h2>Shop</h2><button class="btn" data-go="0">${icon('plus',16)} Новая задача</button></div>
+    <div class="path">Factory &nbsp; / &nbsp; Доска команды &nbsp; · &nbsp; 4 задачи в работе</div><div class="columns">
+    <div class="col"><div class="spread">Разработка <span class="dim">2</span></div>
+    ${ticket(41,'История заказов','Собираем список покупок','3 агента · 18 мин')}
+    ${ticket(37,'Экспорт отчётов','Добавляем выгрузку в CSV','Разработчик · 34 мин')}</div>
+    <div class="col"><div class="spread">Проверка <span class="dim">2</span></div>
+    ${ticket(42,project,chosen?'Проверяем отдельный профиль':'Проверяем доступ к старым заказам','Тестировщик · 4 мин')}
+    ${ticket(39,'Поиск по магазину','Сравниваем выдачу по категориям','Тестировщик · 20 мин')}</div>
+    <div class="col"><div class="spread">Готово сегодня <span class="dim">2</span></div>
+    ${ticket(36,'Уведомления о доставке','Покупатели видят статус посылки','09:05','done')}
+    ${ticket(34,'Фильтр по цене','Добавлен диапазон цен','08:41','done')}</div>
+    </div></div>`,'Factory')
+}
+const outcome=()=>chosen?'Заказы остаются в исходном аккаунте. Для доступа к ним нужно войти по почте.':'После подтверждения почты покупатель видит свои прежние заказы.'
+function card(){
+  return mac(`<div class="receipt"><div>
+    <button class="ghost" data-go="4">${icon('back',16)} Shop · Доска команды</button>
+    <h2>${project} <span class="dim" style="font-size:17px">#42</span></h2>
+    ${route(2)}<div class="block"><div class="row accent">${icon('run')} <h3>Идёт проверка</h3></div>
+    <p class="prose" style="margin:10px 0">Разработчик добавил кнопку входа. Тестировщик проверяет оба способа входа и историю покупок.</p>
+    <div class="meta">Далее · Проверка изменений перед объединением с main</div></div>
+    <h3 style="margin:22px 0 7px">Последние события</h3>
+    <div class="log"><code style="margin:0">09:28</code>Тестировщик начал проверку на iPhone.</div>
+    <div class="log"><code style="margin:0">09:26</code>Разработчик закончил работу над входом через Apple.</div>
+    <div class="log"><code style="margin:0">09:20</code>Команда получила ответ по аккаунтам.</div>
+    <button class="primary" style="margin-top:24px" data-go="5">К результату ${icon('forward')}</button>
+  </div><div><div class="block" style="margin-top:43px"><div class="row good">${icon('done')} Ваше решение</div>
+    <h3 style="margin:13px 0 6px">${answers[chosen][0]}</h3><p class="sub">${outcome()}</p></div>
+    <div class="block" style="margin-top:15px"><h3>Материалы</h3>
+    <div class="log">${icon('book')} Сценарии входа <code>v2</code></div>
+    <div class="log">${icon('branch')} Изменения <code>4 файла</code></div></div>
+  </div></div>`,'Factory')
+}
+function result(){
+  return mac(`<div class="receipt"><div><div class="path">Shop ${icon('right',14)} #42 <span class="pill good">${icon('done',14)} Готово · 10:34</span></div>
+    <h2>В Shop можно войти через Apple</h2>
+    <p class="prose">На экране входа появилась кнопка Apple. Вход по почте сохранён. ${outcome()}</p>
+    ${route(3)}
+    <div class="block"><h3>Проверено командой</h3>
+      <div class="log">${icon('done',16,'good')} Вход через Apple и по почте <code>12 из 12</code></div>
+      <div class="log">${icon('done',16,'good')} ${chosen?'Новый профиль без чужих заказов':'Доступ к заказам после подтверждения'} <code>4 из 4</code></div>
+      <div class="log">${icon('branch',16,'good')} Изменения в main <code>4 файла · +87 −12</code></div>
+    </div>
+    <div style="padding:20px 0"><h3>Что проверить на своём iPhone</h3>
+      <p class="sub" style="margin-top:6px">Открой Shop и войди через Apple с адресом существующего аккаунта. ${chosen?'История нового профиля должна быть пустой.':'Подтверди почту. В истории должны появиться прошлые заказы.'}</p></div>
+    <div class="actions"><button class="btn" data-act="diff">${icon('code')} Изменения</button><button class="ghost" data-act="history">${icon('clock')} История задачи</button></div>
+  </div>
+  <div class="preview"><div class="mini"><svg width="62" height="66" viewBox="0 0 62 66" aria-hidden="true"><rect x="6" y="16" width="50" height="47" rx="12" fill="#294431"/><path d="M20 24V14a11 11 0 0 1 22 0v10" fill="none" stroke="#90b245" stroke-width="4" stroke-linecap="round"/><path d="m22 42 7 7 13-15" fill="none" stroke="#bef172" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Shop</h3><span style="font-size:12px;color:#586554;margin-bottom:8px">Войти в магазин</span>
+    ${before?'':'<div class="login row" style="justify-content:center">Войти через Apple</div>'}
+    <div class="alt">Войти по почте</div></div>
+    <div class="actions"><button class="${before?'btn':'ghost'}" data-act="before">Было</button><button class="${before?'ghost':'btn'}" data-act="after">Стало</button></div>
+    <div class="meta">Shop · экран входа</div></div></div>`,'Agents')
+}
+function fit(){
+  const view=document.querySelector('.viewport')
+  const phonesOnly=page===3, narrow=phonesOnly&&view.clientWidth<760
+  const gap=narrow?16:62
+  const board=$('art').firstElementChild
+  if(!board)return
+  if(phonesOnly){
+    board.style.gap=gap+'px'
+    board.style.justifyContent=narrow?'flex-start':'center'
+    board.style.padding=narrow?'0 12px':'0'
+    board.style.width=narrow?'720px':'1180px'
+    board.querySelectorAll('.phone').forEach(el=>el.style.flexShrink=0)
+  }
+  const w=narrow?720:1180
+  const ratio=narrow?Math.min(1,view.clientWidth/346):full?1:Math.min(view.clientWidth/1180,1.08)
+  $('art').style.width=w+'px'
+  $('art').style.transform='scale('+ratio+')'
+  $('size').style.width=w*ratio+'px'
+  $('size').style.height=(phonesOnly?680:660)*ratio+'px'
+  $('size').style.margin='0 auto'
+}
+function render(){
+  const [label,title,desc,why,note]=pages[page]
+  $('title').textContent=page===4&&boardOpen?'Что осталось до выпуска?':title
+  $('desc').textContent=page===4&&boardOpen?'Справа видно принятое решение. В центре — текущий этап и последние действия команды.':desc
+  if(page===1&&morning){
+    $('title').textContent='Что изменилось за ночь?'
+    $('desc').textContent='Сводка показывает, где нужна помощь, что уже готово и какие задачи ещё в работе.'
+  }
+  $('why').textContent=why
+  $('note').textContent=page===1&&morning?'Из сводки можно сразу ответить разработчику. Остальные события останутся в истории.':note
+  if(page===1&&morning)$('why').textContent='Возвращение к работе'
+  $('theme').innerHTML=icon(light?'moon':'light',16)+(light?'Тёмная тема':'Светлая тема')
+  $('density').innerHTML=icon('density',15)+'Компактно'
+  $('zoom').style.display=page===3&&window.innerWidth<790?'none':'inline-flex'
+  $('density').style.display=page===3?'none':'inline-flex'
+  $('density').setAttribute('aria-pressed',compact)
+  $('theme').setAttribute('aria-pressed',light)
+  $('zoom').setAttribute('aria-pressed',full)
+  $('zoom').textContent=full?'Вписать':'1:1'
+  $('next').innerHTML='<span>'+(page===pages.length-1?'Сначала':'Дальше')+'</span>'+icon('forward',16)
+  nav.innerHTML=pages.map(([name],i)=>`<button data-go="${i}" aria-current="${page===i}"><span>0${i+1}</span>${name}</button>`).join('')
+  const current=nav.children[page]
+  if(current.offsetLeft-nav.offsetLeft<nav.scrollLeft||current.offsetLeft-nav.offsetLeft+current.offsetWidth>nav.scrollLeft+nav.clientWidth)
+    nav.scrollLeft=current.offsetLeft-nav.offsetLeft-12
+  $('art').className='mate'+(light?' light':'')+(compact?' compact':'')
+  $('art').innerHTML=[start,agents,decide,phones,factory,result][page]()
+  if(page===0)intent(mode)
+  fit()
+}
+function go(n,open=false){
+  page=(n+pages.length)%pages.length
+  morning=false
+  boardOpen=open
+  before=false
+  render()
+  const view=document.querySelector('.viewport')
+  view.scrollLeft=0
+  view.scrollTop=0
+}
+function drawer(title,content){
+  $('drawer')?.remove()
+  $('art').insertAdjacentHTML('beforeend',`<div id="drawer" role="dialog" aria-label="${title}"><div class="spread"><h3>${title}</h3><button data-act="close" aria-label="Закрыть">${icon('close')}</button></div>${content}</div>`)
+  $('drawer').querySelector('button').focus()
+}
+function intent(a){
+  mode=a
+  const [title,detail,ic]={
+    team:['Передать команде','Factory · Shop · Сначала аналитик уточнит требования','board'],
+    single:['Начать диалог','Agents · Один агент начнёт работу в новой сессии','star'],
+    save:['Сохранить задачу','Backlog · Shop · Задача останется в списке до запуска','list']
+  }[a]
+  document.querySelectorAll('.start .ghost').forEach(b=>b.classList.toggle('chosen',b.dataset.act===a))
+  $('destination').innerHTML=icon(ic,15)+detail
+  const submit=$('submit')
+  delete submit.dataset.go
+  submit.dataset.act='submit-'+a
+  submit.innerHTML=title+icon('forward')
+}
+const actions={
+  morning(){morning=true;render()},
+  mobile(){
+    const view=document.querySelector('.viewport')
+    view.scrollLeft=view.scrollWidth
+    document.querySelector('.phone .picked').focus({preventScroll:true})
+  },
+  inbox(){
+    document.querySelector('.viewport').scrollLeft=0
+    document.querySelector('[data-act=mobile]').focus({preventScroll:true})
+  },
+  expand(){expanded=!expanded;render()},
+  card(){go(4,true)},answer(){go(4,true)},
+  team(){intent('team')},single(){intent('single')},save(){intent('save')},
+  'submit-team'(){go(1)},
+  'submit-single'(){drawer('Создана сессия','<p>Агент изучает экран входа в Shop. Здесь можно обсудить задачу один на один.</p><p>Чтобы просмотреть работу команды, выбери «Команде».</p>')},
+  'submit-save'(){drawer('Сохранено в Backlog','<p>«Вход через Apple» добавлен в список задач Shop. Работа начнётся после запуска.</p>')},
+  before(){before=true;render()},after(){before=false;render()},
+  diff(){drawer('Изменения в 4 файлах',`<p class="mono">LoginView.swift &nbsp; +31 −6<br>AuthService.swift &nbsp; +22 −4<br>AccountLink.swift &nbsp; +19 −2<br>LoginTests.swift &nbsp; +15</p><p>${outcome()}</p>`)},
+  history(){drawer('История задачи #42','<p>09:12 · Разработчик задал вопрос.<br>09:20 · Вы отправили ответ.<br>09:28 · Началась проверка.<br>10:34 · Изменения вошли в main.</p>')},
+  close(){$('drawer')?.remove()}
+}
+document.addEventListener('click',e=>{
+  const button=e.target.closest('button')
+  if(!button)return
+  const {act,go:target,choice}=button.dataset
+  if(target!==undefined)return go(Number(target))
+  if(choice!==undefined){
+    chosen=Number(choice)
+    document.querySelectorAll('[data-choice]').forEach((el,i)=>{
+      el.classList.toggle('picked',i===chosen)
+      el.setAttribute('aria-pressed',i===chosen)
+    })
+    return
+  }
+  if(act)return actions[act]()
+  switch(button.id){
+    case 'density':compact=!compact;break
+    case 'theme':light=!light;break
+    case 'zoom':full=!full;break
+    case 'next':return go(page+1)
+    case 'prev':return go(page-1)
+    default:return
+  }
+  render()
+})
+document.addEventListener('keydown',e=>{
+  if(e.metaKey||e.altKey||e.ctrlKey||e.target.tagName==='TEXTAREA')return
+  if(e.key==='Escape'){if($('drawer'))actions.close();else if(morning||boardOpen)go(page)}
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+    e.preventDefault()
+    go(page+(e.key==='ArrowRight'?1:-1))
+  }
+})
+window.addEventListener('resize',fit)
+render()
+</script>
+</body>
+</html>
