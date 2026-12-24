@@ -49,6 +49,9 @@ func seatQuestion(c Card, reqs []Request) (Request, bool) {
 }
 
 func (a *app) expertAsks(ws string, c Card) (Request, bool) {
+	if c.atWork() == nil {
+		return Request{}, false
+	}
 	return seatQuestion(c, slices.DeleteFunc(a.store.requestsOf(ws, c.ID), func(r Request) bool { return !r.asksNow() }))
 }
 

@@ -431,16 +431,16 @@ func columnNodeKind(kind string) string {
 
 func (a *app) boardNode(ws string, b Board, cards []Card) sdui.Node {
 	var columns []sdui.BoardColumn
+	byColumn := map[string][]Card{}
+	for _, c := range cards {
+		column := a.columnFor(ws, c, b)
+		byColumn[column] = append(byColumn[column], c)
+	}
 	for _, col := range b.Columns {
 		if col.Kind == columnArchive {
 			continue
 		}
-		var in []Card
-		for _, c := range cards {
-			if a.columnFor(ws, c, b) == col.ID {
-				in = append(in, c)
-			}
-		}
+		in := byColumn[col.ID]
 		if col.Kind == columnNeedsYou && a.watches() && len(in) == 0 {
 			continue
 		}

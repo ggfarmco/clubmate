@@ -110,10 +110,10 @@ func (a *app) newsOf(ws string) News {
 
 func (a *app) lastSettled(ws string) map[string]Request {
 	last := map[string]Request{}
-	for _, r := range a.store.allRequests(ws) {
-		if r.Kind != requestGate || r.Verdict == nil || !r.Verdict.ByFallback || r.GivenBack || r.Read {
-			continue
-		}
+	unread := func(r Request) bool {
+		return r.Kind == requestGate && r.Verdict != nil && r.Verdict.ByFallback && !r.GivenBack && !r.Read
+	}
+	for _, r := range a.store.requestsWhere(ws, unread) {
 		if old, ok := last[r.Card]; !ok || r.Verdict.At.After(old.Verdict.At) {
 			last[r.Card] = r
 		}

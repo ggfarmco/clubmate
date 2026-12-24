@@ -218,11 +218,12 @@ func (a *app) recordShown(ctx context.Context, ws, card string, shown shownFiles
 
 func (a *app) gateCopies(ctx context.Context, ws string) (more bool, err error) {
 	var errs []error
-	for _, r := range a.store.allRequests(ws) {
+	open := func(r Request) bool { return r.Kind == requestGate && r.Verdict == nil && r.DocsAtOpen == nil }
+	for _, r := range a.store.requestsWhere(ws, open) {
 		if ctx.Err() != nil {
 			break
 		}
-		if r.Kind != requestGate || r.Verdict != nil || r.DocsAtOpen != nil || a.store.mayWriteCard(ctx, ws, r.Card) != nil {
+		if a.store.mayWriteCard(ctx, ws, r.Card) != nil {
 			continue
 		}
 		if err := a.copyAtOpen(ctx, ws, r); err != nil && !errors.Is(err, errNoFolders) {
@@ -264,11 +265,14 @@ func (a *app) copyAtOpen(ctx context.Context, ws string, r Request) error {
 
 func (a *app) lateCopies(ctx context.Context, ws string) (more bool, err error) {
 	var errs []error
-	for _, r := range a.store.allRequests(ws) {
+	late := func(r Request) bool {
+		return r.Verdict != nil && r.Docs != nil && slices.ContainsFunc(r.Docs.Late, LateDoc.waits)
+	}
+	for _, r := range a.store.requestsWhere(ws, late) {
 		if ctx.Err() != nil {
 			break
 		}
-		if r.Verdict == nil || r.Docs == nil || !slices.ContainsFunc(r.Docs.Late, LateDoc.waits) || a.store.mayWriteCard(ctx, ws, r.Card) != nil {
+		if a.store.mayWriteCard(ctx, ws, r.Card) != nil {
 			continue
 		}
 		if err := a.copyLate(ctx, ws, r); err != nil && !errors.Is(err, errNoFolders) {

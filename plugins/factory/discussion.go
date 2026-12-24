@@ -422,10 +422,7 @@ func (a *app) askEndTalk(ctx context.Context, ws, card string, pick func(Card) (
 func (a *app) settleTalks(ctx context.Context, ws string) {
 	a.talkMu.Lock()
 	defer a.talkMu.Unlock()
-	for _, r := range a.store.allRequests(ws) {
-		if r.Discuss == nil || r.Discuss.Over {
-			continue
-		}
+	for _, r := range a.store.requestsWhere(ws, func(r Request) bool { return r.Discuss != nil && !r.Discuss.Over }) {
 		ctx, ok := a.cardAction(ctx, ws, r.Card)
 		if !ok {
 			continue
