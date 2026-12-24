@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clubmate · Финальный макет Mac</title>
+<link rel="stylesheet" href="factory.css">
+<link rel="stylesheet" href="factory-scale.css">
+<link rel="stylesheet" href="factory-card.css">
+<link rel="stylesheet" href="workspace.css">
+<link rel="stylesheet" href="mac.css">
+<link rel="stylesheet" href="mac-tools.css">
+<link rel="stylesheet" href="mac-settings.css">
+</head><body>
+<main>
+<header><div class="brand"><img alt="" src="../../system/assets/icon_32x32.png" width="27">Clubmate <span>Финальный макет · Mac</span></div>
+<div class="controls"><div id="size" class="switch" aria-label="Размер окна"></div><button id="zoom">1:1</button></div></header>
+<div class="intro"><h1>Agents, Factory и инструменты Mac</h1>
+<div id="compare" class="switch" aria-label="Сравнить с приложением"></div></div>
+<nav id="views" aria-label="Примеры"></nav>
+<div id="canvas"><div id="bounds"><div id="window"></div><div id="app" hidden></div></div></div>
+<div class="fine"><button id="quickDemo">Новая сессия · ⌥⌘N</button><label><input id="caption" type="checkbox" checked> Подпись активного раздела</label>
+<label><input id="marks" type="checkbox"> Показать места правок</label><button id="boardExample" hidden>Добавить вторую доску в пример</button><button id="terminalLoad" hidden>Добавить 12 примеров</button><span id="source"></span></div>
+<div id="brief"><section><h2 id="point"></h2><p id="note"></p></section><section><h2>В макете</h2><p id="try"></p></section></div>
+<details class="design"><summary>Быстрая сессия</summary><div><p>На старте или поверх текущего раздела по ⌥⌘N напиши одно поручение. Например, «Добавь в Wiki порядок выпуска» или «Спроси у других агентов, как дела». Enter открывает новую личную сессию с полным текстом. Esc закрывает окно и сохраняет черновик. В макете реальные команды не выполняются.</p></div></details>
+<details class="design"><summary>Диктовка в поле на Mac</summary><div><p>Поставь курсор в поле или выдели фрагмент. Удерживай ⌥Пробел и отпусти для вставки. Можно нажать дважды, чтобы начать и закончить. Esc отменяет диктовку. В макете появится пример текста, микрофон не включается.</p></div></details>
+<details class="design"><summary>Как попасть в настройки проекта</summary><div><p>Пункт «Настройки…» в меню clubmate сразу открывает страницу проекта. Сочетание ⌘, возвращает в последний раздел настроек. Общие параметры Mac и выбор редактора остаются на привычных местах.</p><p>Поиск находит и общие параметры, и инструменты проекта. Попробуй «слияние» или «Cron». Кнопка «Назад» возвращает на уровень выше, закрытие окна — в прежнюю сессию. Изменения действуют только в макете.</p></div></details>
+<details class="design"><summary>Сессии и папки</summary><div><p>В шапке переписки «Материалы» собирают решения и документы. Выбери решение, чтобы вернуться к сообщению. Черновики в список решений не попадают. В Agents кнопка «+» открывает новую сессию. При скрытом списке она переходит в шапку чата. Ask aside открывает отдельную ветку рядом с ответом, вопросом или вариантом в Ask Document. В узком окне ветка появляется снизу. Группы «Недавно закрытые» и «По расписанию» изначально свёрнуты. Архив запрашивается отдельно, порциями по 10. У каждого задания виден последний запуск. Повторное открытие и добавление папки действуют только в макете.</p><p>В футере нажми clubmate, чтобы увидеть рабочие пространства. «Старт» открывает ввод в текущем пространстве. Home доступен всегда. Значок папки рядом с названием открывает список папок. Пункт «Настроить папки…» ведёт прямо к списку с путями. Добавленная папка сразу появится в обоих местах. В примере пять папок и 14 открытых сессий у clubmate.</p></div></details>
+<details class="design"><summary>Футер и узкое окно</summary>
+<div><p>Имя раздела занимает начало строки состояния сразу после группы иконок. Активную иконку по-прежнему выделяет линия. Место переключателей, имя проекта и высота футера в 28 пунктов сохраняются.</p>
+<p>Сначала сокращается длинное название сессии или файла. Если подпись мешает важному сообщению, подсказке клавиш или статусу соединения, скрываем подпись. Название остаётся доступно при наведении и через VoiceOver. При реализации подпись должна скрываться автоматически. Галочки снаружи нужны для сравнения макетов.</p></div></details>
+<details class="design"><summary>Как читать этот макет</summary>
+<div><p>Для Agents, футера и инструментов автоматизации на Mac этот вариант заменяет компоновку в 13. Примеры состояний в 13 сохраняются. Верхние вкладки нужны для обзора. Нажми на имя проекта в футере и выбери «Настройки…». Окно откроется поверх текущей сессии.</p>
+<p>В Agents, на старте, в Backlog и Wiki работает интерактивный макет 11. В Factory используются карточки макета 09. Кнопка «Утверждено» показывает оригинал «Борда проще» от 24 декабря. В нём другой набор карточек. Снимки остальных разделов взяты из реестра от 23 декабря. Это сохранённый срез. Запрос и инструменты автоматизации работают на демонстрационных данных. Команды не выполняются, процессы на Mac не меняются. Терминал показывает пример вывода. В футере пять разделов. В отдельном окне настроек под «Этот Mac» появилась строка проекта. Она открывает папки, Cron, Graphs, Land gates, Hooks и процессы. Остальные разделы относятся ко всему приложению. Кнопка со звёздочками открывает чат с контекстом выбранного объекта. Для части экранов в реестре есть только широкий вариант.</p></div></details>
+</main><script>/* registry */</script><script>/* local sample */</script>
+<script src="factory-ui.js"></script><script src="mac-scenes.js"></script><template id="references"></template><script src="mac-dictation.js"></script><script src="mac-spaces.js"></script><script src="mac-folders.js"></script><script src="mac-sessions.js"></script><script src="mac-load.js"></script><script src="mac-library.js"></script><script src="mac-aside.js"></script><script src="mac-times.js"></script><script src="settings-topics.js"></script><script src="mac-settings.js"></script><script src="mac-tools.js"></script><script src="mac.js"></script>
+<script src="factory-events.js"></script><script src="factory-card.js"></script>
+<script src="factory-scale.js"></script><script src="workspace.js"></script>
+</body></html>

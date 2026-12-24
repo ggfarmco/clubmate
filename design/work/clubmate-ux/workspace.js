@@ -44,9 +44,15 @@ function initial(){
  articles[4].card=59
  const chats=[makeChat(1,'Лимит уведомлений','question',null,true),makeChat(2,'Сводка и ошибки','doc',null,true),
   makeChat(3,'Возврат из документа','work',2598),makeChat(4,'Причина остановки','later',2595)]
- return {area:'home',tasks,articles,chats,task:2604,article:1,chat:1,overlay:'',quick:false,draft:'',dest:'',record:'',search:'',detail:true,toast:null,edits:{},cardTasks:{},listY:{},nextTask:2605}
+ chats[1].answers[0]='Отдельно для каждого проекта'
+ if(window.macTools)chats.push({...makeChat(5,'Проверка уведомлений','permission',null),permission:true})
+ const initialState={area:'home',tasks,articles,chats,task:2604,article:1,chat:1,overlay:'',quick:false,draft:'',dest:'',record:'',search:'',detail:true,toast:null,edits:{},cardTasks:{},listY:{},nextTask:2605}
+ window.macLoad?.seed(initialState,makeTask,makePage)
+ window.macSessions?.seed(initialState,makeChat)
+ return initialState
 }
 let w=initial()
+let quickFocus
 let wide=true
 const landscape=()=>mode==='pad'&&wide
 const padSize=()=>wide?[1210,834]:[834,1210]
@@ -54,18 +60,20 @@ const task=()=>w.tasks.find(t=>t.id===w.task)
 const chat=()=>w.chats.find(c=>c.id===w.chat)
 const article=()=>w.articles.find(p=>p.id===w.article)
 const activeArea=()=>w.area==='factory'
-const toolArea=()=>['term','editor'].includes(w.area)
-const waiting=c=>['doc','question'].includes(c.phase)
-const status=c=>waiting(c)?'Ждёт ответа':c.phase==='later'?'Ход завершён':c.phase==='stopped'?'Остановлено':'В работе'
-const mini=(a,k,title)=>panel(a,icon(k,18),title)
+const toolArea=()=>w.area==='editor'||(w.area==='term'&&!window.macTools)
+const waiting=c=>['doc','question','permission'].includes(c.phase)
+const status=c=>c.snapshot?macSessions.states[c.group]:c.phase==='permission'?'Запрос на запуск тестов':waiting(c)?'Ждёт ответа':c.phase==='later'?'Ход завершён':c.phase==='stopped'?'Остановлено':'В работе'
+const mini=(a,k,title)=>window.macStudy&&k==='mic'?'':panel(a,icon(k,18),title)
 const mainButton=(a,label,off=false)=>btn(a,label,'primary','',off?'disabled':'')
 const muted=t=>`<small>${t}</small>`
 const clipTitle=t=>`<b class="ws-title" title="${safe(t)}">${safe(t)}</b>`
 const textField=(id,txt,placeholder,rows=2)=>`<textarea rows="${rows}" id="${id}" placeholder="${safe(placeholder)}" aria-label="${safe(placeholder)}">${safe(txt)}</textarea>`
 const linkRow=(act,k,title,sub='')=>btn(act,icon(k,17)+`<span>${clipTitle(title)}${sub?muted(safe(sub)):''}</span>`+flex+icon('arrow',14),'ws-link')
 const fields=['tasks','wiki','agents']
+const hasPanel=()=>fields.includes(w.area)||window.macTools?.owns(w.area)
 const boardSize=titles.length
 function controls(){
+ if(window.macStudy)return window.macStudy.sync(w.area==='agents'&&chat().permission?'permit':w.area)
  $('app').toggleAttribute('data-landscape',landscape())
  const refKey=mode==='pad'?null:phone()?({wiki:'phoneWiki',tasks:'phoneTasks'})[w.area]:reference[w.area]
  const snap=activeArea()?(!current()&&boardPage()&&mode!=='pad'&&capture(phone()?'phone':'board')):refKey&&capture(refKey)
@@ -107,6 +115,7 @@ function dock(){
  if(phone()&&w.area==='agents'&&w.detail)return ''
  if(touchMode())return bar()
  const count=w.chats.filter(waiting).length+1
+ if(window.macStudy)return window.macStudy.footer(w.area,limitLink(),!side||!fields.includes(w.area))
  const entries=['agents','factory','tasks','wiki','editor','term']
  return `<div class="dock ws-dock">${btn('open:home','clubmate '+icon('down',12),'','К началу')}
  ${mini('quick','plus','Быстрый ввод · ⌥⌘N')}
@@ -123,6 +132,9 @@ function destination(){
  return 'agents'
 }
 function compose(){
+ if(window.macStudy)return `<div class="ws-capture">
+   ${textField('capture',w.draft,'Что поручить агенту?',2)}
+   ${row('<span class="quick-scope">'+icon('folder',15)+'clubmate</span>',mainButton('captureSend','Начать сессию',!w.draft.trim()))}</div>`
  const d=destination()
  const sending={tasks:'Создать задачу',agents:'Начать чат',wiki:'Создать черновик',factory:'Подготовить карточку'}
  return `<div class="ws-capture">
@@ -143,7 +155,7 @@ function home(){
  return `<div class="ws-home"><div class="row">${touchMode()?'': '<i class="lights"></i>'}${icon('down',14)} clubmate${flex}${touchMode()?btn('inbox',icon('tray')+'Ждут вас · '+(w.chats.filter(waiting).length+1),'bare amber'):''}</div>
   <div class="ws-start"><div class="ws-logo">${icon('spark',28)}</div><h2>С чего начнём?</h2>
   ${compose()}
-  <div class="samples">${btn('sample:0','Отложить задачу')}${btn('sample:1','Задать вопрос')}${btn('sample:2','Записать в Wiki')}</div>
+  ${window.macStudy?'':`<div class="samples">${btn('sample:0','Отложить задачу')}${btn('sample:1','Задать вопрос')}${btn('sample:2','Записать в Wiki')}</div>`}
   <h4>Продолжить</h4>
   ${linkRow('chat:'+w.chat,'spark',chat().title,status(chat()))}
   ${linkRow('task:'+w.task,'plan',task().title,'Backlog · №'+task().id)}
@@ -159,11 +171,13 @@ function rows(){
  if(w.area==='tasks'){
    for(const [key,label] of Object.entries(statusNames)){
      const list=w.tasks.filter(t=>t.status===key&&hits([t.id,t.title,t.tag,t.note,t.body].join(' ')))
-     html+=group(label,list.map(t=>{
+     const renderItem=t=>{
        const owner=w.chats.find(c=>c.task===t.id)
        const ask=owner&&waiting(owner)
        return item('task:'+t.id,t.title,'№'+t.id+(ask?' · Нужен ответ':t.tag?' · '+t.tag:''),w.task===t.id,ask)
-     }),['done','later'].includes(key))
+     }
+     const fold=['done','later'].includes(key)
+     html+=window.macLoad?macLoad.group(key,label,list.map(t=>()=>renderItem(t)),query,fold):group(label,list.map(renderItem),fold)
    }
  }else if(w.area==='wiki'){
    const tree={folders:new Map(),pages:[]}
@@ -178,20 +192,24 @@ function rows(){
    }
    const children=node=>[...node.pages,...[...node.folders].map(([name,child])=>group(name,children(child)))]
    html=children(tree).join('')
+ }else if(window.macSessions){
+   html=macSessions.rows(w,query,item,status)
  }else{
    for(const ask of [true,false]){
      const list=w.chats.filter(c=>waiting(c)===ask&&hits(c.title))
-     html+=group(ask?'Ждут вас':'Сессии',list.map(c=>item('chat:'+c.id,c.title,c.phase==='doc'?'Документ · 2 решения':status(c),c.id===w.chat,ask)))
+     html+=group(ask?'Ждут вас':'Сессии',list.map(c=>item('chat:'+c.id,c.title,c.phase==='doc'?'Документ · 2 решения':status(c),w.area!=='graph'&&c.id===w.chat,ask)))
    }
  }
  return html||empty('Ничего не найдено')
 }
+const createName=()=>({agents:'Новая сессия',wiki:'Новая страница',tasks:'Новая задача'})[w.area]||'Создать'
 function collection(){
- const name=labels[w.area]
- return `${phone()?'<h2>'+name+'</h2>':row(mode==='pad'?'':'<i class="lights"></i>',mini('toggleList','panel','Свернуть список')+'<b>'+name+'</b>'+flex+mini('createItem','plus','Создать'))}
+ const name=w.area==='graph'?'Agents':labels[w.area]
+ const createLabel=window.macStudy?createName():name==='Agents'?'Новая сессия':'Создать'
+ return `${phone()?'<h2>'+name+'</h2>':row(mode==='pad'?'':'<i class="lights"></i>',mini('toggleList','panel','Свернуть список')+'<b>'+name+'</b>'+flex+(window.macLibrary?macLibrary.bell():'')+mini('createItem','plus',createLabel))}
  ${touchMode()&&w.area==='agents'?limitLink():''}
  <label class="ws-search">${icon('search',15)}<input type="search" id="searchBox" aria-label="Поиск" value="${safe(w.search)}" placeholder="${w.area==='tasks'?'Задача, номер или тег':w.area==='wiki'?'Найти в Wiki':'Найти сессию'}"></label>
- <div id="results">${rows()}</div>`
+ <div id="results" data-area="${w.area}">${rows()}</div>${window.macTimes&&w.area==='agents'?macTimes.link(w.times):''}`
 }
 function titleInfo(){
  if(w.area==='tasks')return ['№'+w.task,statusNames[task().status]]
@@ -200,8 +218,8 @@ function titleInfo(){
 }
 function toolbar(){
  const [name,sub]=titleInfo()
- const context=w.area==='agents'?btn('usage','<span class="meter"></span>38%<span class="usage-extra"> · Astra · $1,24</span>','ws-usage','Модель, контекст и расход'):''
- const menu=mini('actions','more','Действия')
+ const context=w.area==='agents'&&(!chat().snapshot||chat().main)?btn('usage','<span class="meter"></span>38%<span class="usage-extra"> · Astra · $1,24</span>','ws-usage','Модель, контекст и расход'):''
+ const menu=w.area==='agents'&&window.macStudy?'':mini('actions','more','Действия')
  if(phone()){
    if(!w.detail)return `<div class="mobile-header section-header">${btn('open:home','<i></i><span>clubmate</span>'+icon('down',14),'workspace-name')}<b class="short-name">${labels[w.area]}</b>
      <div class="header-actions">${mini('inbox','tray','Ждут вас')}${mini('voiceQuick','mic','Продиктовать')}${mini('createItem','plus','Создать')}</div></div>`
@@ -209,25 +227,46 @@ function toolbar(){
    <div class="mobile-identity"><b class="${w.area==='wiki'?'short-name':''}">${safe(name)}</b><small class="${w.area==='agents'&&waiting(chat())?'amber':''}">${safe(sub)}</small></div>
    ${context}<div class="header-actions">${mini('recordHere','mic','Голосовой ввод')}${menu}</div></div>`
  }
+ const create=window.macStudy
+   ?(side?'':mini('createItem','plus',createName()))
+   :mini('quick','plus','Быстрый ввод')
  return `<div class="row titlebar">${side?'':(mode==='pad'?'':'<i class="lights"></i>')+mini('toggleList','panel','Показать список')}
- ${clipTitle(w.area==='wiki'?article().folder:name)}${muted(w.area==='wiki'?'Wiki':sub)}${flex}${context}${mini('quick','plus','Быстрый ввод')}${menu}</div>`
+ ${clipTitle(w.area==='wiki'?article().folder:name)}${muted(w.area==='wiki'?'Wiki':sub)}${flex}${window.macLibrary&&w.area==='agents'?macLibrary.trigger():''}${context}${create}${menu}</div>`
+}
+function taskDescription(t){
+ const inline=s=>safe(s).replace(/`([^`]+)`/g,'<code>$1</code>')
+ const blocks=t.body.split(/\n\n+/).map(block=>{
+   const [lead,...lines]=block.split('\n')
+   if(lines.length&&lines.every(line=>line.startsWith('- '))){
+     return `<h4>${inline(lead)}</h4><ul>${lines.map(line=>`<li>${inline(line.slice(2))}</li>`).join('')}</ul>`
+   }
+   return `<p>${inline(block)}</p>`
+ })
+ return `<div class="task-copy">${blocks.slice(0,2).join('')}${blocks.length>2?`<details><summary>${icon('arrow',14)}Подробности проверки</summary>${blocks.slice(2).join('')}</details>`:''}</div>`
+}
+function taskBar(t,c,primary){
+ const links=!c&&t.status!=='done'?btn('discuss',icon('thread')+'Обсудить','secondary'):''
+ const board=t.card?btn('boardCard:'+t.card,icon('grid')+'Карточка №'+t.card,'secondary'):btn('queueTask',icon('grid')+'На борду','secondary','Добавить карточку на доску')
+ const meta=[t.tag,t.priority==='low'?'Низкий приоритет':'',t.updated?'Обновлено '+t.updated:''].filter(Boolean).map(safe)
+ return `<div class="ws-actions task-bar">${primary}${links}${board}${flex}${btn('editTask','Изменить','bare')}</div>
+ ${meta.length?`<div class="task-meta">${meta.join('　·　')}</div>`:''}${taskDescription(t)}`
 }
 function taskView(){
  const t=task(), c=w.chats.find(c=>c.task===t.id)
  const pages=w.articles.filter(p=>p.task===t.id)
  const primary=t.status==='done'?mainButton('reopen','Вернуть в работу'):c?mainButton('chat:'+c.id,waiting(c)?'Ответить агенту':'Открыть сессию'):mainButton('startTask','Запустить агента')
  return `<div class="ws-content"><h2>${safe(t.title)}</h2>
- <div class="ws-summary">${safe(t.body||'Описание пока не добавлено.')}</div>
+ ${window.macStudy?taskBar(t,c,primary):`<div class="ws-summary">${safe(t.body||'Описание пока не добавлено.')}</div>`}
  ${c?`<div class="owner-state ${waiting(c)?'amber':''}">${dot()} Астра · ${status(c)}</div>`:''}
- <div class="ws-actions">${primary}${!c&&t.status!=='done'?btn('discuss','Сначала обсудить','secondary'):''}${btn('editTask','Изменить','bare')}</div>
+ ${window.macStudy?'':`<div class="ws-actions">${primary}${!c&&t.status!=='done'?btn('discuss','Сначала обсудить','secondary'):''}${btn('editTask','Изменить','bare')}</div>`}
  ${t.note?`<h4>Заметка</h4><p>${safe(t.note)}</p>`:''}
- ${t.tag?`<p class="ws-tag">${icon('tag',15)}${safe(t.tag)}</p>`:''}
+ ${t.tag&&!window.macStudy?`<p class="ws-tag">${icon('tag',15)}${safe(t.tag)}</p>`:''}
  ${pages.length||t.id===2582||t.card?'<h4>Связанные материалы</h4>':''}
  ${pages.map(p=>linkRow('article:'+p.id,'doc',p.title,'Wiki · '+p.folder)).join('')}
  ${t.card?linkRow('boardCard:'+t.card,'grid',titles[t.card],'Factory · №'+t.card):''}
  ${t.id===2582?linkRow('boardCard','grid','Упростить интерфейс борды','Factory · №59'):''}
  <details class="ws-group more-task"><summary>${icon('arrow',14)}Ещё действия</summary>
- ${linkRow('taskNote','doc',t.note?'Изменить заметку':'Добавить заметку')}${t.card?'':linkRow('toBoard','grid','Подготовить карточку Factory')}
+ ${linkRow('taskNote','doc',t.note?'Изменить заметку':'Добавить заметку')}${t.card||window.macStudy?'':linkRow('toBoard','grid','Подготовить карточку Factory')}
  ${t.status==='done'?'':linkRow('finishTask','done','Отметить выполненной')}</details>
  </div>`
 }
@@ -255,35 +294,48 @@ const questions=[
 ]
 function choices(c,i){
  const [title,why,choices]=questions[i]
- return `<section class="ws-question" id="decision${i}"><h3>${title}</h3><p>${why}</p>
- ${choices.map((t,j)=>btn('pick:'+i+':'+j,`<i></i>${t}${j===0?muted('Рекомендуется'):''}`,'ws-option','',`aria-pressed="${c.answers[i]===t}"`)).join('')}
+ return `<section class="ws-question" id="decision${i}"><h3>${title}${window.macAside?macAside.question(i):''}</h3><p>${why}</p>
+ ${choices.map((t,j)=>{
+ const choice=btn('pick:'+i+':'+j,`<i></i>${t}${j===0?muted('Рекомендуется'):''}`,'ws-option','',`aria-pressed="${c.answers[i]===t}"`)
+ return window.macAside?macAside.option(i,j,choice):choice
+ }).join('')}
  ${w.record==='own'+i?voice():`<div class="own-field"><input id="own${i}" value="${safe(choices.includes(c.answers[i])?'':c.answers[i]||'')}" placeholder="Свой ответ" aria-label="Свой ответ · ${title}">${mini('record:own'+i,'mic','Продиктовать свой ответ')}</div>`}</section>`
 }
+const decisions=c=>c.requestedDoc?[0,1,2]:[1,2]
+const completed=c=>decisions(c).filter(i=>c.answers[i]).length
+const progress=c=>completed(c)+' из '+decisions(c).length
+const docHint=c=>completed(c)===decisions(c).length?'Все ответы готовы':'Сессия ждёт ответов'
 function documentView(){
  const proof='<div class="proof"><div>За минуту <b>20 событий</b></div><i></i><div>Сразу при ошибке <b>1 ошибка + сводка</b></div><i></i></div>'
- const c=chat(),n=[1,2].filter(i=>c.answers[i]).length
+ const c=chat(),ids=decisions(c)
  return `<div class="ws-source">${muted('Из переписки')}<h3>${safe(c.title)}</h3>
    <div class="bubble">${safe(c.prompt||sample)}</div>
    <p>Сейчас каждое событие приходит отдельно. За минуту сборка прислала 19 обычных уведомлений и одну ошибку.</p>
-   ${proof}<div class="decision-receipt">${muted('Уже решили')}<p>${questions[0][0]}</p><b>${safe(c.answers[0]||questions[0][2][0])}</b></div></div>
- <div class="ws-document"><div class="row ws-docbar">${mini('close','back','К переписке')}<b>Ask Document</b>${flex}${muted('Черновик · '+n+' из 2')}</div>
+   ${proof}${c.requestedDoc?'':`<div class="decision-receipt">${muted('Уже решили')}<p>${questions[0][0]}</p><b>${safe(c.answers[0])}</b></div>`}</div>
+ <div class="ws-document"><div class="row ws-docbar">${mini('close','back','К переписке')}<b>Ask Document</b>${flex}${muted('Черновик · '+progress(c))}</div>
  <div class="ws-body" id="docScroll"><div class="ws-content"><h2>Как доставлять уведомления</h2>
- <p>Когда отправлять сводку и какие события нельзя задерживать?</p>
+ <p>${c.requestedDoc?'Как ограничить поток уведомлений и не пропустить ошибку?':'Когда отправлять сводку и какие события нельзя задерживать?'}</p>
  ${proof}
- ${choices(c,1)}${choices(c,2)}
+ ${ids.map(i=>choices(c,i)).join('')}
  <label>Комментарий к решениям${textField('comment',c.comment,'Дополнительные условия')}</label></div></div>
- <div class="row submit-row">${muted(n===2?'Оба ответа готовы':'Сессия ждёт оба ответа')}${flex}${mainButton('sendDoc',n===2?'Отправить решения':'К вопросу ↓')}</div></div>`
+ <div class="row submit-row">${muted(docHint(c))}${flex}${mainButton('sendDoc',completed(c)===decisions(c).length?'Отправить решения':'К пропущенному вопросу')}</div></div>`
 }
 function logView(c){
+ if(c.quickSession)return `<div class="log"><div class="bubble">${safe(c.prompt)}</div>
+   <p class="session-meta">${icon('spark',14)} ${c.phase==='stopped'?'Остановлено':'Агент работает…'}</p>
+   ${c.messages.map(m=>'<div class="bubble">'+safe(m)+'</div>').join('')}</div>`
+ if(c.folder)return '<div class="log">'+icon('folder')+' '+safe(c.folder)+c.messages.map(m=>'<div class="bubble">'+safe(m)+'</div>').join('')+'</div>'
+ if(c.snapshot)return macSessions.log(w,c)
+ if(c.permission)return macTools.transcript(c)
  const name=c.example?'Правила уведомлений':'Материалы задачи'
- const lead=c.discuss?'Обсудим задачу до запуска. Что важно сохранить?':c.example?'Просмотрела настройки сборки. Сейчас каждое событие приходит отдельно.':'Собрала контекст. Сверяю задачу со связанными материалами.'
+ const lead=c.setup?'Проверю текущие настройки и предложу изменения. Пока ничего не меняла.':c.discuss?'Обсудим задачу до запуска. Что важно сохранить?':c.example?'Просмотрела настройки сборки. Сейчас каждое событие приходит отдельно.':'Собрала контекст. Сверяю задачу со связанными материалами.'
  return `<div class="log"><div class="bubble">${safe(c.prompt||w.tasks.find(t=>t.id===c.task)?.body||sample)}</div>
  <p>${lead}</p>${c.discuss?mainButton('begin','Запустить агента'):''}
  <details class="action-log" ${c.expanded?'open':''}><summary>${icon('arrow',14)}${name} · 3 действия${flex}${icon('check',14)}</summary>
  <p>Прочитала описание задачи<br>Проверила связанные страницы<br>Сопоставила последние изменения</p>
  ${c.example?'<pre>notify/settings.go\n<span>+ window = time.Minute</span></pre>':''}</details>
- ${c.answers[0]&&c.phase!=='question'?`<p class="receipt">${icon('check')} ${safe(c.answers[0])}</p>`:''}
- ${c.phase==='doc'?'<p>Подготовила два решения с примерами. После ответа смогу зафиксировать правила.</p>':''}
+ ${c.answers[0]&&c.phase!=='question'&&!(c.phase==='doc'&&c.requestedDoc)?`<p class="receipt">${icon('check')} ${safe(c.answers[0])}</p>`:''}
+ ${c.phase==='doc'?'<p>Собрала варианты и примеры в Ask Document. После ответа смогу зафиксировать правила.</p>':''}
  ${c.phase==='work'&&!c.discuss?'<details class="action-log"><summary>'+icon('arrow',14)+'План · 1 из 3</summary><p>✓ Собрать контекст<br>○ Проверить поведение<br>○ Подвести итог</p></details>':''}
  ${c.phase==='later'?`<h3>Итог</h3><p>${c.example?'Решения собраны. Проверь текст перед сохранением в Wiki.':'Проверила состояния работы и ожидания. Причина остановки теперь видна в примере.'}</p>
  ${c.example?`<div class="decision-receipt">${brief(c)}</div>`+mainButton('saveResult',c.published?'Открыть в Wiki':'Подготовить страницу Wiki'):''}
@@ -296,15 +348,17 @@ function brief(c){
  return [0,1,2].map(i=>`<p>${questions[i][0]}<br><b>${safe(c.answers[i]||questions[i][2][0])}</b></p>`).join('')+(c.comment?'<p>'+safe(c.comment)+'</p>':'')
 }
 function composer(c){
+ if(c.snapshot&&!c.main&&!c.restored)return macSessions.composer(c)
+ if(c.phase==='permission')return macTools.permission(c)
  if(waiting(c)){
    const doc=c.phase==='doc'
    return `<div class="ws-pending">
-    ${row(icon(doc?'doc':'question')+(doc?'Документ · 2 решения':'Нужен ответ'),btn('fold',c.fold?'Развернуть':'Свернуть','bare'))}
-    ${c.fold?'':doc?`<div class="doc-call"><b>Как доставлять уведомления</b>${muted('Выбрано '+[1,2].filter(i=>c.answers[i]).length+' из 2')}
-     ${mainButton('doc','Открыть документ')}</div>`:choices(c,0)+row(muted('Агент ждёт'),mainButton('answer','Ответить',!c.answers[0]))}</div>`
+    ${row(icon(doc?'doc':'question')+(doc?'Ask Document · '+decisions(c).length+' решения':'Нужен ответ'),btn('fold',c.fold?'Развернуть':'Свернуть','bare'))}
+    ${c.fold?'':doc?`<div class="doc-call"><b>Как доставлять уведомления</b>${muted('Выбрано '+progress(c))}
+     ${mainButton('doc','Открыть документ')}</div>`:choices(c,0)+row(window.macStudy?btn('requestDoc',icon('doc',15)+'Запросить документ','bare'):muted('Агент ждёт'),mainButton('answer','Ответить',!c.answers[0]))}</div>`
  }
  return `<div class="ws-write">${w.record==='say'?voice():`${textField('say',c.draft,'Сообщение агенту',1)}
- ${row(mini('attach','clip','Прикрепить материал')+mini('record:say','mic','Диктовка')+muted('Astra'),(c.phase==='work'?btn('stop','Остановить','bare'):c.phase==='stopped'?btn('stop','Продолжить','bare'):'')+mainButton('sendMsg',icon('up',17),!c.draft.trim()))}`}</div>`
+ ${row(mini('attach','clip','Прикрепить материал')+mini('record:say','mic','Диктовка')+muted(c.snapshot&&!c.main?safe(c.model):'Astra'),(c.snapshot?'':c.phase==='work'?btn('stop','Остановить','bare'):c.phase==='stopped'?btn('stop','Продолжить','bare'):'')+mainButton('sendMsg',icon('up',17),!c.draft.trim()))}`}</div>`
 }
 function session(){
  const c=chat()
@@ -314,19 +368,42 @@ function input(id,label,value=''){
  return `<label>${label}<input id="${id}" value="${safe(value)}"></label>`
 }
 const savedField=(id,label,value,rows=3)=>`<label>${label}${textField(id,value,label,rows)}</label>`
+function configure(key){
+ const details=key==='newBoard'?{title:'Новая борда',context:'Рабочее пространство clubmate',example:'Создай борду для выпуска версий. Сначала предложи колонки и роли.'}:
+   key==='newRole'?{title:'Новая роль',context:'Команда · Clubmate',example:'Добавь роль для проверки интерфейса перед выпуском.'}:
+   ['cron','newCron','newGraph','graph','gates','newGate'].includes(key)?macTools.setup(key):draftDetails(key)
+ const id=key+' '+details.title
+ w.configDrafts??={}
+ if(window.macStudy?.boardTitle()&&key==='board')details.title=macStudy.boardTitle()+' · '+details.title
+ w.config={...details,id}
+ w.overlay='configure'
+}
 function dialog(){
  const t=task(),p=article(),c=chat()
  switch(w.overlay){
- case 'quick':return ['Быстрый ввод',compose()]
+ case 'configure':{
+   const {title,context,example,id}=w.config
+   const value=w.configDrafts[id]||''
+   return ['Настроить с агентом',`<div class="config-form"><h3>${safe(title)}</h3>
+   <p>${safe(context)}</p><label>Что нужно сделать?${textField('configText',value,example,3)}</label>
+   ${btn('configExample','Подставить пример','bare')}
+   <small>Агент получит название и текущие условия. В макете откроется пример чата.</small>
+   ${row(btn('close','Назад','bare'),mainButton('configSend',icon('spark')+'Начать чат',!value.trim()))}</div>`]
+ }
+ case 'quick':return [window.macStudy?'Новая сессия':'Быстрый ввод',compose()]
  case 'dest':return ['Куда отправить',Object.entries(destinations).map(([k,label])=>linkRow('route:'+k,symbols[k],label,({agents:'Новая сессия',tasks:'Без запуска агента',wiki:'Сначала черновик',factory:'Сначала проверка'})[k])).join('')]
- case 'inbox':return ['Ждут вас',w.chats.filter(waiting).map(c=>linkRow('chat:'+c.id,c.phase==='doc'?'doc':'question',c.phase==='doc'?'Как доставлять уведомления':questions[0][0],c.title)).join('')+linkRow('boardCard','grid','Согласовать дизайн борды?','Factory · №59')]
+ case 'materials':return ['Решения и документы',macLibrary.materials(c,questions,linkRow)]
+ case 'reader':return macLibrary.reader(w.reading,c,brief)
+ case 'inbox':if(window.macLibrary)return macLibrary.notifications(w,waiting,linkRow)
+ return ['Ждут вас',w.chats.filter(waiting).map(c=>linkRow('chat:'+c.id,c.phase==='doc'?'doc':'question',c.permission?'Запустить тесты?':c.phase==='doc'?'Как доставлять уведомления':questions[0][0],(c.phase==='doc'?'Ask Document · ':'')+c.title)).join('')+linkRow('boardCard','grid','Согласовать дизайн борды?','Factory · №59')]
  case 'limits':return ['Лимиты подписок','<p class="quota-note">Использовано всеми сессиями аккаунта</p>'+plans.map(planUsage).join('')+muted('Пример · обновлено в 14:26')]
- case 'usage':return ['Контекст и расход',`<h3>GPT-6.3 Astra</h3><p>Использовано 38% контекста</p><progress value="38" max="100"></progress><p>48 640 из 128 000 токенов</p>${row('Этот ход','$0,18','fact')}${row('Вся сессия','$1,24','fact')}${muted('Условная оценка для примера')}<h4>Подписка · все сессии аккаунта</h4>${planUsage(plans[0])}${linkRow('limits','clock','Все подписки','Лимиты аккаунтов и время сброса')}`]
- case 'keys':return ['Команды',linkRow('quick','plus','Быстрый ввод','⌥⌘N')+linkRow('voiceQuick','mic','Диктовка','⌥Пробел')+(fields.includes(w.area)?linkRow('toggleList','panel','Боковая панель','⌃⌘S'):'')+linkRow('open:home','spark','Старт')]
- case 'actions':return [labels[w.area],w.area==='wiki'?linkRow('versions','clock','История версий')+linkRow('editPage','doc','Изменить страницу'):w.area==='tasks'?linkRow('editTask','plan','Изменить задачу')+linkRow('toBoard','grid','На борду'):linkRow('usage','spark','Модель и расход')+linkRow('attach','clip','Прикрепить материал')+linkRow('open:home','plus','Начать другую задачу')]
+ case 'usage':return ['Контекст и расход',`<h3>GPT-6.3 Astra</h3><p>Использовано 38% контекста</p><progress value="38" max="100"></progress><p>48 640 из 128 000 токенов</p>${row('Этот ход','$0,18','fact')}${row('Вся сессия','$1,24','fact')}${muted('Условная оценка для примера')}${window.macTimes?linkRow('times:session','clock','Time and tokens','Время и токены этой сессии'):''}<h4>Подписка · все сессии аккаунта</h4>${planUsage(plans[0])}${linkRow('limits','clock','Все подписки','Лимиты аккаунтов и время сброса')}`]
+ case 'keys':return ['Команды',linkRow('quick','plus','Быстрый ввод','⌥⌘N')+(window.macStudy?'':linkRow('voiceQuick','mic','Диктовка','⌥Пробел'))+(hasPanel()?linkRow('toggleList','panel','Боковая панель','⌃⌘S'):'')+linkRow('open:home','spark','Старт')]
+ case 'actions':return [labels[w.area],w.area==='wiki'?linkRow('versions','clock','История версий')+linkRow('editPage','doc','Изменить страницу'):w.area==='tasks'?linkRow('editTask','plan','Изменить задачу')+(window.macStudy?linkRow('taskNote','doc','Заметка'):linkRow('toBoard','grid','На борду')):linkRow('usage','spark','Модель и расход')+linkRow('attach','clip','Прикрепить материал')+linkRow('open:home','plus','Начать другую задачу')]
  case 'editTask':return ['Задача №'+t.id,input('editTitle','Название',t.title)+savedField('editBody','Описание',t.body)+input('tag','Тег',t.tag)+input('progressNote','Заметка',t.note)+mainButton('applyTask','Сохранить')]
  case 'taskNote':return ['Заметка к задаче',savedField('progressNote','Результат или следующий шаг',t.note)+mainButton('applyTask','Сохранить')]
- case 'boardDraft':return ['Новая карточка',muted('Factory · Clubmate · Очередь')+savedField('boardText','Задача',w.boardText)+mainButton('applyBoard','Добавить в очередь')]
+ case 'newTask':return ['Новая задача',input('taskName','Название')+savedField('taskBody','Описание','')+mainButton('addTask','Добавить в Backlog')]
+ case 'boardDraft':return ['Новая карточка',(window.macStudy?macStudy.target():muted('Factory · Clubmate · Очередь'))+savedField('boardText','Задача',w.boardText)+mainButton('applyBoard','Добавить в очередь')]
  case 'wikiEdit':{
    const d=w.edits[w.editKey]
    return [w.editKey==='new'?'Новая страница':w.editKey.startsWith('chat')?'Решения из сессии':'Изменить страницу',
@@ -351,7 +428,10 @@ function render(keep=false){
  const app=$('app')
  const y=keep?$('body')?.scrollTop:0
  const docY=$('docScroll')?.scrollTop??chat().docY??0
- const listY=$('results')?.scrollTop||0
+ const oldList=$('results')
+ const sameList=oldList?.dataset.area===w.area
+ if(window.macLoad&&oldList?.dataset.area)w.listY[oldList.dataset.area]=oldList.scrollTop
+ const listY=oldList?.scrollTop||0
  const snap=controls()
  if(original&&snap){
    const img=snap.cloneNode()
@@ -365,7 +445,10 @@ function render(keep=false){
  if(activeArea()){
    draw(keep)
  }else{
-   const hasList=fields.includes(w.area)
+   if(window.macTools)macTools.sync(w.chats.find(x=>x.permission))
+   const report=w.area==='agents'&&w.times
+   const tool=window.macTools?.owns(w.area)
+   const hasList=fields.includes(w.area)||tool
    const big=side&&(mode==='mac'||mode==='pad')&&hasList
    const over=hasList&&side&&mode==='small'
    app.className=[mode,'scale studio',light?'light':'',big?'has-side':''].join(' ')
@@ -373,15 +456,16 @@ function render(keep=false){
    const list=hasList&&phone()&&!w.detail
    const main=w.area==='home'?home():toolArea()?toolView():
     `<div class="shell">${over?btn('toggleList','','scrim','Скрыть список'):''}
-    ${big||over?`<aside>${collection()}${mode==='pad'?bar():''}</aside>`:''}
-    <div class="pane">${toolbar()}${list?`<div class="ws-body ws-list" id="body">${collection()}</div>`:
+    ${big||over?`<aside>${tool?macTools.list(w.area):collection()}${mode==='pad'?bar():''}</aside>`:''}
+    <div class="pane">${report?macTimes.page(report,chat(),side):tool?macTools.page(w.area,side):toolbar()}${tool||report?'':list?`<div class="ws-body ws-list" id="body">${collection()}</div>`:
     w.area==='agents'?session():`<div class="ws-body" id="body">${w.area==='wiki'?wikiView():taskView()}</div>`}</div></div>`
    app.innerHTML=statusBar+main+dock()
+   if(window.macTools&&!macSettings.visible())macTools.ready(app)
    if(over)app.querySelector('.pane').inert=true
    fit()
    if($('body')){
      const el=$('body')
-     el.scrollTop=keep?y||0:list?w.listY[w.area]||0:w.area==='agents'?el.scrollHeight:0
+     el.scrollTop=keep?y||0:list?w.listY[w.area]||0:report?0:w.area==='agents'?el.scrollHeight:0
      if(list&&el.scrollTop>39)app.classList.add('titled','compact')
      let last=el.scrollTop
      el.onscroll=()=>{
@@ -392,38 +476,55 @@ function render(keep=false){
        last=pos
      }
    }
-   if(keep&&$('results'))$('results').scrollTop=listY
+   if(window.macLoad&&$('results')&&(sameList||w.listY[w.area]!==undefined)){
+     $('results').scrollTop=sameList?listY:w.listY[w.area]
+   }else if(keep&&$('results'))$('results').scrollTop=listY
    else if($('results')){
      const selected=$('results').querySelector('.here')
-     if(selected){
-       selected.closest('details').open=true
+     if(selected&&!selected.closest('.session-group:not([open])')){
+       for(let p=selected.parentElement;p&&p!==$('results');p=p.parentElement)if(p.tagName==='DETAILS')p.open=true
        const list=$('results')
        list.scrollTop=Math.max(0,selected.offsetTop-list.clientHeight+selected.offsetHeight)
      }
    }
  }
+ window.macSettings?.mount(app)
  if(w.overlay){
    const doc=w.overlay==='doc'
-   const [label,body]=doc?['Документ',documentView()]:dialog()
+   const [label,body,control='']=doc?['Документ',documentView()]:dialog()
    const veil=document.createElement('div')
    veil.className='veil studio ws-veil'
+   if(window.macLibrary&&['inbox','materials'].includes(w.overlay))veil.classList.add('session-popup',w.overlay+'-popup')
    veil.dataset.dismiss=''
-   veil.innerHTML=`<section role="dialog" aria-modal="true" aria-label="${safe(label)}" class="${doc?'doc-panel':'sheet'}">${doc?'':row('<h3>'+safe(label)+'</h3>',mini('close','close','Закрыть'),'modal-title')}${body}</section>`
+   veil.innerHTML=`<section role="dialog" aria-modal="true" aria-label="${safe(label)}" class="${doc?'doc-panel':'sheet'}">${doc?'':row('<h3>'+safe(label)+'</h3>',control+mini('close','close','Закрыть'),'modal-title')}${body}</section>`
    for(const node of app.children)node.inert=true
    app.append(veil)
+   if(window.macStudy&&w.overlay==='quick')veil.classList.add('quick-session')
+   if(veil.classList.contains('session-popup')){
+     const anchor=app.querySelector(w.overlay==='inbox'?'.mac-bell':'.materials')
+     if(anchor){
+       const sheet=veil.querySelector('.sheet'),r=anchor.getBoundingClientRect(),base=app.getBoundingClientRect(),scale=base.width/app.offsetWidth
+       sheet.style.left=Math.max(10,Math.min(app.offsetWidth-sheet.offsetWidth-10,(r.right-base.left)/scale-(w.overlay==='inbox'?80:sheet.offsetWidth)))+'px'
+       if(anchor.closest('.macDock'))sheet.style.bottom='37px'
+       else sheet.style.top='53px'
+     }
+   }
    if(doc)$('docScroll').scrollTop=docY
-   if(!phone())(veil.querySelector('#capture')||veil.querySelector('button'))?.focus({preventScroll:true})
+   if(!phone())(veil.querySelector('#capture,#configText,#taskName,#boardText,#wikiTitle')||veil.querySelector('button'))?.focus({preventScroll:true})
  }
+ if(!window.macSettings?.visible())window.macAside?.mount(w,chat())
  if(w.toast){
    const [text,act]=w.toast
    app.insertAdjacentHTML('beforeend',`<div class="ws-toast">${safe(text)}${btn(act,'Открыть','bare')}${mini('toastClose','close','Закрыть')}</div>`)
  }
 }
 function go(area,detail=true){
+ window.macSettings?.close()
+ w.times=null
  w.overlay='';w.record='';w.quick=false;w.toast=null
- if(area!==w.area){w.search='';w.listY[area]=0}
+ if(area!==w.area){w.search='';if(!window.macLoad)w.listY[area]=0}
  if(area!==w.area||phone()||mode==='small')side=mode==='mac'||mode==='pad'
- if(area==='editor'||area==='term')side=false
+ if(area==='editor'||(area==='term'&&!window.macTools))side=false
  w.area=area;w.detail=detail
  original=false
  if(area==='factory')page('board')
@@ -458,9 +559,17 @@ function invalid(...ids){
  return false
 }
 function captureSend(){
- const d=destination(),text=w.draft.trim()
+ const text=w.draft.trim()
  if(!text)return
- const quick=w.quick
+ if(window.macStudy){
+   const next=makeChat(w.chats.length+1,text.split('\n')[0].slice(0,65),'work',null)
+   next.prompt=text;next.quickSession=true
+   w.chats.unshift(next)
+   macSessions.reset();w.search='';w.draft='';w.dest=''
+   openObject('chat',next.id)
+   return
+ }
+ const d=destination(),quick=w.quick
  if(d==='factory'){w.boardText=text;w.fromCapture=true;w.overlay='boardDraft';return}
  if(d==='wiki'){
    if(w.edits.new?.source!==text)delete w.edits.new
@@ -490,7 +599,7 @@ function toggleSide(){
 function handle(value){
  const [a,v,index]=value.split(':')
  // Inside Factory, leave board actions and its own dialogs to the board renderer.
- const global=['open','rotate','limits','before','after','reset','mode','theme','zoom','quick','voiceQuick','inbox','keys','toastClose','backlogSource']
+ const global=['prefs','prefFlip','prefFinish','op','gateChat','configure','newBoardCard','open','rotate','limits','before','after','reset','mode','theme','zoom','quick','voiceQuick','inbox','keys','toastClose','backlogSource']
  if(activeArea()&&!w.overlay&&!global.includes(a)&&value!==w.toast?.[1]){
    w.toast=null;document.querySelector('.ws-toast')?.remove();return false
  }
@@ -499,6 +608,64 @@ function handle(value){
  let keep=true
  if(a!=='open'&&a!=='toastClose')w.toast=null
  switch(a){
+ case 'prefs':w.overlay='';macSettings.go(v,index==='detail');break
+ case 'prefFinish':macSettings.finish(+v);return true
+ case 'prefFlip':macSettings.flip(v,+index);return true
+ case 'reader':w.reading=v;w.overlay='reader';break
+ case 'origin':w.overlay='';render(true);macLibrary.origin(c,+v);return true
+ case 'gateChat':openObject('chat',w.chats.find(x=>x.main)?.id||1);keep=false;break
+ case 'configure':configure(v);break
+ case 'configExample':w.configDrafts[w.config.id]=w.config.example;break
+ case 'configSend':{
+   const {title,context,id}=w.config
+   const text=w.configDrafts[id]?.trim()
+   if(!text)return true
+   const next=makeChat(w.chats.length+1,title,'work',null)
+   next.prompt=[title,context,text].join('\n\n')
+   next.setup=true
+   w.chats.unshift(next)
+   delete w.configDrafts[id]
+   macSessions.reset();w.search=''
+   openObject('chat',next.id);keep=false;break
+ }
+ case 'aside':{
+   const focus=macAside.act(w,c,v,index,questions)
+   render(true)
+   const field=$(focus)
+   field?.focus({preventScroll:true})
+   if(field&&focus!=='asideInput')field.scrollIntoView({block:'nearest'})
+   return true
+ }
+ case 'times':{
+   const position=w.times?.position??$('body')?.scrollTop
+   if(w.area!=='agents')go('agents')
+   w.times={scope:v,days:7,position}
+   w.overlay=''
+   if(mode==='small')side=false
+   keep=false;break
+ }
+ case 'timesRange':w.times.days=+v;keep=false;break
+ case 'timesBack':{
+   const y=w.times.position
+   w.times=null;render()
+   if(y!==undefined)$('body').scrollTop=y
+   return true
+ }
+ case 'sessions':
+   macSessions.act(w,v,c)
+   render(true)
+   if($('results')&&v!=='more')$('results').scrollTop=0
+   if(v==='restore')$('say')?.focus()
+   return true
+ case 'loadMore':macLoad.more(v,w.search.trim().toLowerCase().replace(/^[#№]/,''));break
+ case 'op':
+   if(!window.macTools)return false
+   keep=macTools.act(v,index,w.chats.find(x=>x.permission))
+   if(macSettings.visible()){
+     if(v==='select')macSettings.select()
+     keep=true
+   }else if(mode==='small'&&!keep)side=false
+   break
  case 'open':
    if(touchMode()&&$('app').classList.contains('compact')&&v===w.area){$('app').classList.remove('compact');return true}
    go(v,!phone()||!fields.includes(v));keep=false;break
@@ -529,18 +696,33 @@ function handle(value){
  case 'showList':w.detail=false;keep=false;break
  case 'task':case 'chat':case 'article':case 'boardOpen':openObject(a,+v);keep=false;break
  case 'backlogSource':openObject('task',+v);keep=false;break
- case 'boardCard':go('factory');push('card',+v||59);keep=false;break
+ case 'boardCard':window.macStudy?.chooseBoard(macStudy.boardOf(+v||59));go('factory');push('card',+v||59);keep=false;break
  case 'quick':
+   if(window.macStudy){
+     const field=document.activeElement
+     quickFocus=field.closest('#app')&&field.id&&field.selectionStart!=null?[field.id,field.selectionStart,field.selectionEnd]:null
+   }
    if(w.area==='home'){w.overlay='';render();$('capture')?.focus();return true}
    // fall through to the shared capture sheet
  case 'voiceQuick':case 'createItem':
-   if(w.area==='home'){w.overlay='';w.record='capture';break}
+   if(window.macStudy&&a==='createItem'&&w.area==='wiki'){editor('new',{title:'',body:'',folder:'Заметки'});break}
+   if(window.macStudy&&a==='createItem'&&w.area==='tasks'){w.overlay='newTask';break}
+   if(w.area==='home'){w.overlay='';if(!window.macStudy)w.record='capture';break}
    w.record='';w.quick=true;w.overlay='quick'
    if(a==='voiceQuick')w.record='capture'
-   if(a==='createItem')w.dest=w.area
+   if(a==='createItem'&&window.macStudy)quickFocus=null
+   if(!window.macStudy&&a==='createItem')w.dest=w.area==='graph'?'agents':w.area
    break
  case 'close':case 'dismiss':
    if(w.record){w.record='';break}
+   if(window.macStudy&&w.overlay==='quick'){
+     w.overlay='';w.quick=false;render(true)
+     if(quickFocus){
+       const [id,from,to]=quickFocus
+       $(id)?.focus({preventScroll:true});$(id)?.setSelectionRange(from,to)
+     }
+     quickFocus=null;return true
+   }
    if(w.overlay==='dest'&&w.quick)w.overlay='quick'
    else{w.overlay='';w.quick=false}
    break
@@ -561,30 +743,52 @@ function handle(value){
    }else c.draft=[c.draft,speech()].filter(Boolean).join(' ')
    w.record='';break
  case 'route':w.dest=v;w.overlay=w.quick?'quick':'';break
- case 'captureSend':captureSend();keep=w.toast!==null;break
+ case 'captureSend':
+   if(window.macStudy){
+     if(!w.draft.trim())return true
+     captureSend();quickFocus=null;render(false);$('say')?.focus({preventScroll:true});return true
+   }
+   captureSend();keep=w.toast!==null;break
  case 'begin':c.discuss=false;c.phase=c.example?'question':'work';w.tasks.find(t=>t.id===c.task).status='active';break
  case 'startTask':case 'discuss':launch(t,a==='discuss');keep=false;break
  case 'finishTask':case 'reopen':t.status=a==='reopen'?'todo':'done';break
+ case 'addTask':{
+   if(invalid('taskName'))return true
+   const next=makeTask(w.nextTask++,$('taskName').value.trim(),'todo',$('taskBody').value.trim(),'')
+   w.tasks.unshift(next);w.search='';openObject('task',next.id);keep=false;break
+ }
  case 'applyTask':
    if(invalid('editTitle'))return true
    if($('editTitle'))Object.assign(t,{title:$('editTitle').value.trim(),body:$('editBody').value,tag:$('tag').value})
    t.note=$('progressNote').value;w.overlay='';break
+ case 'newBoardCard':w.boardText='';w.fromCapture=null;w.overlay='boardDraft';break
+ case 'queueTask':{
+   if(t.card)return true
+   if(window.macStudy?.boardTitle()){w.boardText=t.title;w.fromCapture=false;w.overlay='boardDraft';break}
+   const id=titles.push(t.title)-1
+   columns[1].items.unshift(id)
+   t.card=id;w.cardTasks[id]=t.id
+   w.toast=['Карточка №'+id+' в очереди','boardCard:'+id]
+   break
+ }
  case 'toBoard':w.boardText=t.title;w.fromCapture=false;w.overlay='boardDraft';break
  case 'applyBoard':{
    if(invalid('boardText'))return true
+   if($('boardTarget'))macStudy.chooseBoard(+$('boardTarget').value)
    const id=titles.push($('boardText').value.trim())-1
    columns[1].items.unshift(id)
    if(w.fromCapture){w.draft='';w.dest=''}
-   else{t.card=id;w.cardTasks[id]=t.id}
+   else if(w.fromCapture===false){t.card=id;w.cardTasks[id]=t.id}
    go('factory');locate(columns[1],id);return true
  }
  case 'pick':w.record='';c.answers[v]=questions[v][2][index];break
  case 'fold':w.record='';c.fold=!c.fold;break
+ case 'requestDoc':c.requestedDoc=true;c.phase='doc';w.overlay='doc';w.record='';keep=false;break
  case 'answer':w.record='';if(c.answers[0]){c.phase='doc';keep=false}break
  case 'sendDoc':{
    w.record=''
-   const missing=[1,2].find(i=>!c.answers[i])
-   if(missing){$('docScroll').scrollTop=$('decision'+missing).offsetTop;return true}
+   const missing=decisions(c).find(i=>!c.answers[i])
+   if(missing!==undefined){$('docScroll').scrollTop=$('decision'+missing).offsetTop-12;return true}
    c.phase='later';w.overlay='';keep=false;break
  }
  case 'defer':case 'resumeOffer':c.postponed=a==='defer';break
@@ -624,7 +828,15 @@ function handle(value){
 }
 function key(e){
  if(original||e.isComposing)return true
- if(e.altKey&&e.code==='Space'&&!e.repeat){
+ if(window.macSettings?.visible()&&!w.overlay){macSettings.key(e);return true}
+ if($('asideInput')&&e.key==='Escape'){handle('aside:hide');return true}
+ if(e.target.id==='asideInput'&&e.key==='Enter'&&!e.shiftKey){
+   e.preventDefault();handle('aside:send');return true
+ }
+ if(window.macAside&&e.metaKey&&e.code==='Backslash'&&!w.overlay&&document.querySelector('#app .aside-passage')){
+   e.preventDefault();handle('aside:passage');return true
+ }
+ if(!window.macStudy&&e.altKey&&e.code==='Space'&&!e.repeat){
    e.preventDefault()
    if(w.record)handle('acceptVoice')
    else if(e.target.id?.startsWith('own'))handle('record:'+e.target.id)
@@ -633,14 +845,21 @@ function key(e){
    else if(!w.overlay)handle('voiceQuick')
    return true
  }
- if(e.altKey&&e.metaKey&&e.code==='KeyN'&&!w.overlay){
+ if(e.altKey&&e.metaKey&&e.code==='KeyN'&&!w.overlay&&!e.repeat){
    e.preventDefault();handle('quick');return true
+ }
+ if(window.macLibrary&&e.shiftKey&&e.metaKey&&e.code==='KeyI'&&!w.overlay){
+   e.preventDefault();handle('inbox');return true
+ }
+ if(window.macTimes&&w.area==='agents'&&!w.overlay&&e.metaKey&&e.altKey&&e.code==='KeyI'){
+   e.preventDefault();handle('times:session');return true
  }
  if(activeArea()&&!w.overlay)return false
  if(e.key==='Escape'){
    if(w.overlay||w.record)handle('close')
    else if(mode==='small'&&side)handle('toggleList')
- }else if(e.ctrlKey&&e.metaKey&&e.code==='KeyS'&&!w.overlay&&fields.includes(w.area)){
+   else if(w.times)handle('timesBack')
+ }else if(e.ctrlKey&&e.metaKey&&e.code==='KeyS'&&!w.overlay&&hasPanel()){
    e.preventDefault();handle('toggleList')
  }else if(e.key==='Enter'&&!e.shiftKey&&['say','capture'].includes(e.target.id)){
    e.preventDefault();handle(e.target.id==='say'?'sendMsg':'captureSend')
@@ -651,8 +870,16 @@ document.addEventListener('input',e=>{
  const {id,value}=e.target
  const box=e.target.closest('.studio')
  if(!box)return
- if(id==='capture'){
+ if(id==='noteFilter'){w.noteFilter=value;render(true);return}
+ if(id==='configText'){
+   w.configDrafts[w.config.id]=value
+   box.querySelector('[data-act=configSend]').disabled=!value.trim()
+ }else if(id==='capture'){
    w.draft=value
+   if(window.macStudy){
+     box.querySelector('[data-act=captureSend]').disabled=!value.trim()
+     return
+   }
    const next=document.createElement('template')
    next.innerHTML=compose()
    const capture=e.target.closest('.ws-capture')
@@ -661,7 +888,7 @@ document.addEventListener('input',e=>{
  }else if(id==='searchBox'){
    w.search=value
    w.listY[w.area]=0
-   $('results').innerHTML=rows()
+   $('results').innerHTML=rows();$('results').scrollTop=0
  }else if(id==='say'){
    chat().draft=value
    box.querySelector('[data-act=sendMsg]').disabled=!value.trim()
@@ -669,12 +896,11 @@ document.addEventListener('input',e=>{
    const i=+id.slice(-1), c=chat()
    c.answers[i]=value.trim()
    box.querySelectorAll(`[data-act^="pick:${i}:"]`).forEach(b=>b.setAttribute('aria-pressed','false'))
-   if(i===0)box.querySelector('[data-act=answer]').disabled=!c.answers[0]
+   if(i===0&&!$('docScroll'))box.querySelector('[data-act=answer]').disabled=!c.answers[0]
    else{
-     const n=[1,2].filter(j=>c.answers[j]).length
-     box.querySelector('.ws-docbar small').textContent='Черновик · '+n+' из 2'
-     box.querySelector('.submit-row small').textContent=n===2?'Оба ответа готовы':'Сессия ждёт оба ответа'
-     box.querySelector('[data-act=sendDoc]').textContent=n===2?'Отправить решения':'К вопросу ↓'
+     box.querySelector('.ws-docbar small').textContent='Черновик · '+progress(c)
+     box.querySelector('.submit-row small').textContent=docHint(c)
+     box.querySelector('[data-act=sendDoc]').textContent=completed(c)===decisions(c).length?'Отправить решения':'К пропущенному вопросу'
    }
  }else if(id==='comment')chat().comment=value
  else if(['wikiTitle','folder','wikiText'].includes(id))w.edits[w.editKey][({wikiTitle:'title',folder:'folder',wikiText:'body'})[id]]=value
@@ -690,13 +916,42 @@ Object.assign(shapes,{
 })
 function cardInfo(id){
  const source=w.cardTasks[id]
- return '<p>Очередь · ожидает запуска</p>'+(source?link('backlogSource:'+source,'plan','К задаче №'+source):'')+link('locate:'+id,'grid','К колонке на доске')
+ const description=source&&window.macStudy?taskDescription(w.tasks.find(t=>t.id===source)):''
+ return '<p>Очередь · ожидает запуска</p>'+description+(source?link('backlogSource:'+source,'plan','К задаче №'+source):'')+link('locate:'+id,'grid','К колонке на доске')
 }
-return {dock,bar,controls,handle,key,cardInfo,boardSize,padSize,landscape,init(){
+function present(area,device){
+ const resized=mode!==device
+ const oldChat=w.chat
+ if(area==='permit'){w.chat=5;area='agents'}
+ else if(area==='agents'&&chat().permission)w.chat=w.chats.find(x=>x.main)?.id||1
+ if(oldChat!==w.chat){w.times=null;macSessions.reset();w.overlay='';w.record='';w.search=''}
+ const changed=area!==w.area||oldChat!==w.chat
+ mode=device
+ light=mode==='small'
+ if(resized)side=mode==='mac'
+ if(area!==w.area)go(area)
+ render(!resized&&!changed)
+}
+function folderSessions(name){return w.chats.filter(c=>c.folder===name).length}
+function folder(name,create){
+ macSessions.reset()
+ go('agents');w.search='';side=mode==='mac'||!create
+ if(create){
+   const c=makeChat(w.chats.length+1,name+' · Новая сессия','work',null)
+   c.folder=name
+   w.chats.unshift(c);w.chat=c.id
+ }else w.chat=w.chats.find(c=>c.folder===name||name==='clubmate'&&c.main)?.id||1
+ render()
+ const list=$('results')
+ if(list){list.scrollTop=0;list.querySelector('button')?.focus({preventScroll:true})}
+ if(create)$('say')?.focus()
+}
+return {dock,bar,controls,handle,key,cardInfo,boardSize,padSize,landscape,present,folder,folderSessions,init(){
  mode=innerWidth<600?'phone':navigator.maxTouchPoints>1?'pad':innerWidth<990?'small':'mac'
  side=mode==='mac'||mode==='pad'
  s.stack=[]
  render()
 }}
 })()
-window.studio.init()
+if(window.macStudy)window.macStudy.start()
+else window.studio.init()

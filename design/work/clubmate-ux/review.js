@@ -74,14 +74,26 @@ function toolbar(){
  const scope=area==='desk'?btn('open:switch',shortProject()+icon('down',12)):area==='inbox'&&!mac()?(showList?'Все Mac':''):'Mac Studio'
  return row((mac()?'<i class="lights"></i>':'')+back+title,`<span class="scope">${scope}</span>`+btn('area:inbox',icon('tray',18)+`<b class="amber">${pending()||''}</b>`,'','Входящие'),'bar')
 }
+function macFooter(){
+ const tools={cron:'Cron',empty:'Cron',trigger:'Triggers',graph:'Agents',process:'Processes',hooks:'Hooks'}
+ const active={session:'Agents',inbox:'Входящие',desk:key==='term'?'Terminals':'Neovim',
+  tasks:key==='ways'?'Backlog':'Factory',settings:'Настройки',auto:tools[key]}[area]
+ const dock=[['session','spark','Agents'],['tasks:boards','grid','Factory'],['desk:edit','code','Neovim'],['desk:term','term','Terminals']]
+ const menu=[['tasks:ways','Backlog'],['auto:cron','Cron'],['auto:trigger','Triggers'],['auto:process','Processes'],['auto:hooks','Hooks'],['settings','Настройки']]
+ const buttons=dock.map(([id,k,t])=>btn('area:'+id,icon(k,16),active===t?'current':'',t)).join('')
+ const extra=menu.some(([,t])=>active===t)
+ const more=`<details class="dockMenu"><summary aria-label="Другие разделы" class="${extra?'current':''}">${icon('more')}</summary><div>${menu.map(([id,t])=>btn('area:'+id,t+flex+(active===t?icon('check'):''))).join('')}</div></details>`
+ return `<div class="foot">${btn('area:desk:switch',(project().length>12?project().slice(0,5)+'…'+project().slice(-5):project())+icon('down',12),'project',project())}${buttons}${more}<b>${active}</b>${flex}${btn('area:inbox',icon('tray',15)+(pending()||''),'amber','Входящие')}${btn('area:desk:palette',icon('search')+'⌘K','','Палитра команд')}</div>`
+}
 function footer(){
- const locations=mac()?[['inbox','tray','Входящие'],['session','thread','Агенты'],['tasks','plan','Задачи'],['auto','clock','Запуски'],['desk','code','Код'],['desk','term','Терминал'],['settings','more','Настройки']]:[['session','thread','Агенты'],['factory','grid','Factory'],['tasks','plan','Backlog'],['wiki','doc','Wiki'],['more','more','Ещё']]
+ if(mac())return macFooter()
+ const locations=[['session','thread','Агенты'],['factory','grid','Factory'],['tasks','plan','Backlog'],['wiki','doc','Wiki'],['more','more','Ещё']]
  const links=locations.map(([id,k,t])=>{
-   const active=!mac()&&area==='tasks'?(key==='ways'?id==='tasks':id==='factory'):!mac()&&key==='document'?id==='wiki':id==='desk'?area===id&&(k==='term'?key==='term':key!=='term'):area===id||(area==='auto'&&id==='more')
-   const act=id==='wiki'?'area:session:document':id==='factory'?'area:tasks:boards':id==='tasks'?'area:tasks:ways':id==='desk'?'area:desk:'+(k==='term'?'term':'edit'):'area:'+id
-   return btn(act,icon(k,17)+(mac()&&(device==='small'||id==='desk')?'':t),active?'active':'',t)
+   const active=area==='tasks'?(key==='ways'?id==='tasks':id==='factory'):key==='document'?id==='wiki':area===id||(area==='auto'&&id==='more')
+   const act=id==='wiki'?'area:session:document':id==='factory'?'area:tasks:boards':id==='tasks'?'area:tasks:ways':'area:'+id
+   return btn(act,icon(k,17)+t,active?'active':'',t)
  }).join('')
- return `<div class="foot">${mac()?btn('area:desk:switch',shortProject()+icon('down',12),'',project())+flex:''}${links}${mac()?flex+btn('area:desk:palette',icon('search')+'⌘K'):''}</div>`
+ return `<div class="foot">${links}</div>`
 }
 function ref(){
  if(area==='inbox'&&showList)return 'C-Inbox'
@@ -110,7 +122,7 @@ function draw(keep=false){
  visible=!phone()?!collapsed&&!(key==='aside'&&!s.full&&device!=='small'):showList
  const prev=$('reader'),last=prev?.scrollTop||0,idx=$('rows')?.scrollTop||0
  const parentTop=app.querySelector('.parent')?.scrollTop??scrolls.questions??0
- const folds=keep?[...app.querySelectorAll('details')].map(e=>e.open):[]
+ const folds=keep?[...app.querySelectorAll('.disclosure')].map(e=>e.open):[]
  app.className=[keep&&app.classList.contains('compact')?'compact':'',mac()?'mac':device,device==='small'?'small':'',light?'light':'',area+'-view'].join(' ')
  controls()
  if(photo){
@@ -120,7 +132,7 @@ function draw(keep=false){
    const beside=key==='aside'&&!phone()&&device!=='small'&&!s.full
    const detail=phone()&&showList?'':`${beside?`<div class="parent"><div class="paper">${questionBody()}</div></div>`:''}<div id="reader"><div class="paper">${({inbox:decision,session:conversation,auto:automation,tasks:tasks,desk:desk,settings:settings,more:more})[area]()}</div></div>`
    app.innerHTML=status+toolbar()+`<div class="split">${visible?sidebar():''}${detail}</div>`+footer()
-   app.querySelectorAll('details').forEach((el,i)=>{if(i<folds.length)el.open=folds[i]})
+   app.querySelectorAll('.disclosure').forEach((el,i)=>{if(i<folds.length)el.open=folds[i]})
    if($('reader'))$('reader').scrollTop=keep?last:scrolls[key]||0
    if(beside)app.querySelector('.parent').scrollTop=parentTop
    if($('rows')&&!phone()){
@@ -164,6 +176,7 @@ function handle(action){
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-act]')
+ if(!e.target.closest('.dockMenu'))app.querySelector('.dockMenu')?.removeAttribute('open')
  if(b&&!b.disabled)handle(b.dataset.act)
 })
 app.addEventListener('input',e=>{
@@ -179,6 +192,7 @@ app.addEventListener('change',e=>{
 })
 document.addEventListener('keydown',e=>{
  if(photo)return
+ if(e.key==='Escape'&&app.querySelector('.dockMenu[open]')){app.querySelector('.dockMenu').open=false;return}
  if(area==='settings'&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'){
   e.preventDefault();if(!$('find')){collapsed=false;draw(true)}$('find').select()
  }else if(e.key==='Enter'&&e.target.id==='find')$('rows').querySelector('button')?.click()

@@ -48,6 +48,7 @@ const dot=(c='')=>`<i class="dot ${c}"></i>`
 const empty=text=>'<div class="zero">'+text+'</div>'
 const head=(name,note,tools='')=>row('<div><h2>'+name+'</h2><p>'+note+'</p></div>',tools,'pagehead')
 function sidebar(){
+ if(window.macStudy)return window.macStudy.boards()
  const links=Object.entries({board:'Карточки',team:'Команда',flow:'Процесс',journal:'Журнал'})
  return `<aside>${row('<i class="lights"></i>'+panel('side',icon('panel'),'Скрыть список')+'<b>Factory</b>',panel('find',icon('search'),'Найти карточку'))}
    ${btn('card:59',icon('tray')+'Ждут вас'+flex+'<b class="amber">1</b>','navitem')}
@@ -64,11 +65,11 @@ function dock(){
 function shellHeader(){
  if(phone())return phoneHeader()
  const toggle=side?'':panel('side',icon('panel',17),'Показать список')
- const title='Clubmate'
- const tabsHTML=side?'':`<div class="inner-tabs">${tabs({board:'Карточки',team:'Команда',flow:'Процесс',journal:'Журнал'},boardPage()?'board':s.page,'page')}</div>`
+ const title=window.macStudy?macStudy.boardTitle():'Clubmate'
+ const tabsHTML=window.macStudy?.secondary()||side&&!window.macStudy?'':`<div class="inner-tabs">${tabs({board:'Карточки',team:'Команда',flow:'Процесс',journal:'Журнал'},boardPage()?'board':s.page,'page')}</div>`
  const lights=!side&&['mac','small'].includes(mode)?'<i class="lights"></i>':''
- return row(lights+toggle+'<b class="board-title">'+title+'</b>'+tabsHTML,
-   panel('find',icon('search',17),'Найти по названию или номеру')+panel('about',icon('more',18),'О макете'),'titlebar')
+ return row(lights+toggle+(title?'<b class="board-title">'+title+'</b>':'')+tabsHTML,
+   (window.macStudy?(side?'':panel('newBoardCard',icon('plus',17),'Новая карточка')):panel('find',icon('search',17),'Найти по названию или номеру'))+panel('about',icon('more',18),'О макете'),'titlebar')
 }
 function cardLink(n){
  return btn('card:'+n,number(n)+safe(titles[n])+flex+icon('arrow',14),'line')
@@ -126,7 +127,7 @@ function team(){
    const tasks=members.flatMap(workFor).map(n=>btn('card:'+n,(n===59?icon('question',14):dot())+number(n)+' '+(n===59?'Ждёт решения':stages[atStep[n]])+icon('arrow',13),'job '+(n===59?'amber':''))).join('')
    return `<div class="role-row">${btn('role:'+i,label+icon('arrow',13),'role-name')}<div class="members">${names}</div><div class="jobs">${tasks||'<small>—</small>'}</div></div>`
  }).join('')
- return head('Команда','11 ролей · 13 агентов и вы',btn('members',icon('people')+'Участники','secondary'))+
+ return head('Команда','11 ролей · 13 агентов и вы',(window.macStudy?btn('configure:newRole',icon('spark')+'Добавить роль с агентом','bare'):'')+btn('members',icon('people')+'Участники','secondary'))+
    '<div class="role-row table-head"><span>Роль</span><span>Исполняют</span><span>Сейчас</span></div>'+body
 }
 // Snapshot: simultaneous cards, memory note count and reasoning effort.
@@ -146,7 +147,7 @@ const agentFacts={
  'QA-2':[1,21,"Средняя"]
 }
 const stepLinks=i=>roleSteps(i).map(n=>link('step:'+n,'plan',n+' · '+stages[n])).join('')
-const askChange=key=>btn('draft:'+key,icon('thread')+(s.drafts[key]?'Черновик для агента':'Обсудить с агентом'),'secondary')
+const askChange=key=>window.macStudy?btn('configure:'+key,icon('spark')+'Настроить с агентом','secondary'):btn('draft:'+key,icon('thread')+(s.drafts[key]?'Черновик для агента':'Обсудить с агентом'),'secondary')
 function roleInfo(i){
  const [,desc,...people]=roles[i]
  const cards=active.filter(n=>roleFor[atStep[n]]===i)
@@ -186,7 +187,7 @@ function personInfo(name){
    <details class="fold"><summary>${icon('arrow',14)}База знаний</summary><div>Для этого агента не указаны страницы вики.</div></details></div>
    </div><div class="context-actions">${askChange('agent-'+name)}</div>`
 }
-function draftInfo(key){
+function draftDetails(key){
  const [type,id]=key.split('-')
  let title={board:'Колонки',flow:'Процесс'}[key]
  let context='',example=''
@@ -208,6 +209,10 @@ function draftInfo(key){
    context=columns.map(c=>c.name).join(' · ')
    example='Предложи отдельную колонку для тестирования.'
  }
+ return {title,context,example}
+}
+function draftInfo(key){
+ const {title,context,example}=draftDetails(key)
  return `<small>Clubmate</small><h3>${safe(title)}</h3><p>${safe(context)}</p>
    <label for="draft">Сообщение агенту</label>
    <textarea id="draft" rows="4" placeholder="${safe(example)}">${safe(s.drafts[key]||'')}</textarea>
@@ -226,7 +231,7 @@ function flow(){
    }
    return group.length?'<div class="phase"><strong>'+title+'</strong>'+group.join('')+'</div>':''
  }).join('')
- return head('Процесс','15 шагов до завершения · 13 путей возврата',btn('rules','Правила','secondary'))+
+ return head('Процесс','15 шагов до завершения · 13 путей возврата',(window.macStudy?askChange('flow'):'')+btn('rules','Правила','secondary'))+
   '<div class="paths"><div>'+rows+'</div>'+
   (!narrowPane()?'<div class="inspector" id="inspector">'+stepInfo(s.step)+'</div>':'')+'</div>'
 }
@@ -352,7 +357,7 @@ function sheetBody(k,v){
  case 'draft':return ['Обсудить с агентом',draftInfo(v)]
  case 'spend':return ['Расходы',spend()]
  case 'find':return ['Найти карточку','<input id="filter" placeholder="Название или номер…" aria-label="Поиск"><div class="picker">'+
-   titles.slice(1).map((_,i)=>cardLink(i+1)).reverse().join('')+'</div>']
+   (window.macStudy?columns.flatMap(c=>c.items).sort((a,b)=>a-b).map(cardLink):titles.slice(1).map((_,i)=>cardLink(i+1))).reverse().join('')+'</div>']
  case 'members':return ['Участники',personNames.map(name=>link('person:'+name,'people',name)).join('')]
  case 'role':return [roles[v][0],roleInfo(v)]
  case 'person':return [v,personInfo(v)]
@@ -404,6 +409,7 @@ function controls(){
  $('try').innerHTML=original?btn('after','К макету'):btn('page:'+dest,next+icon('arrow',14))
 }
 function fit(){
+ if(window.macStudy)return window.macStudy.fit()
  const [w,h]=({mac:[1120,700],small:[800,668],phone:[375,812],pad:window.studio?.padSize()||[810,930]})[mode]
  const avail=$('stage').clientWidth
  const extra=phone()&&avail>760&&!natural
@@ -501,6 +507,7 @@ function act(value){
  const v=/^\d+$/.test(raw)?Number(raw):raw
  const keep=['close','dismiss','saveDraft','side','step','theme'].includes(a)
  switch(a){
+ case 'pickBoard':macStudy.chooseBoard(v);page('board');break
  case 'page':page(v);break
  case 'mode':mode=v;side=mode==='mac'||mode==='pad';natural=false;break
  case 'side':side=!side;break
@@ -592,6 +599,7 @@ document.addEventListener('input',e=>{
  else if(!$('no-match'))box.insertAdjacentHTML('afterend','<small id="no-match">Совпадений нет</small>')
 })
 document.addEventListener('keydown',e=>{
+ if(window.macStudy&&$('app').hidden)return
  if(window.studio?.key(e))return
  if(original||e.isComposing)return
  if(e.key==='Escape'){
@@ -606,5 +614,7 @@ document.addEventListener('keydown',e=>{
    enter(s.lane+(e.key==='ArrowRight'?1:-1))
  }
 })
-window.addEventListener('resize',fit)
-draw()
+if(!window.macStudy){
+ window.addEventListener('resize',fit)
+ draw()
+}

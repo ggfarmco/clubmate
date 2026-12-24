@@ -115,7 +115,7 @@ function readingView(n){
  const status=n===59?`<div class="review-request"><div><b>Как показывать задачи на борде?</b><p>Команда подготовила два варианта. Разработка ждёт вашего решения.</p></div>
    ${btn('paper:design','Сравнить макеты','primary')}</div>`:
    `<div class="outcome ${tint(n)}">${summaries[n]}</div>`
- const header=phone()?phoneHeader(n,state):`<div class="reading-head row">${mode==='pad'?panel('side',icon('panel'),'Боковая панель'):''}${btn('close',icon('back',15)+back,'bare')}<span class="card-origin">Clubmate</span>${number(n)}${flex}<span class="${n===59?'amber':'muted'}">${state}</span></div>`
+ const header=phone()?phoneHeader(n,state):`<div class="reading-head row">${mode==='pad'?panel('side',icon('panel'),'Боковая панель'):''}${btn('close',icon('back',15)+back,'bare')}${window.macStudy?(macStudy.boardTitle()?'<span class="card-origin">'+macStudy.boardTitle()+'</span>':''):'<span class="card-origin">Clubmate</span>'}${number(n)}${flex}<span class="${n===59?'amber':'muted'}">${state}</span></div>`
  return `${header}<div class="reading" id="reading"><div class="card-copy"><h2>${titles[n]}</h2><p class="brief">${briefs[n]}</p>
     ${status}${narrow?`<div class="route-short">${btn('path:'+n,icon('clock',14)+'История','bare')}<details class="fold route-fold"><summary>${icon('arrow',14)}${atStep[n]?'Шаг '+atStep[n]+' из 15 · '+assigned[n]:'Путь карточки'}</summary><div>${progress(n)}</div></details></div>`:''}
     ${papers(n)}${decisions(n)}

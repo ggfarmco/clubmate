@@ -133,3 +133,20 @@
 .attachment button:last-child{width:44px;min-width:44px;color:var(--mid)}
 .attachment .pick i{border-radius:5px}
 #app:not(.mac) .paper textarea{font-size:16px}
+
+/* The Mac examples follow the two native panels and fixed dock slots in study 14. */
+#app.mac{background:var(--frame)}
+#app.mac .split{gap:9px;padding:0 8px}
+.mac .index,.mac #reader,.mac .parent{border:1px solid var(--line);border-radius:13px}
+.mac #reader,.mac .parent{background:var(--bg)}
+#app.mac .bar{background:transparent;border:0}
+.mac .foot{border:0;background:transparent;height:28px;gap:0;padding:0 8px;font:12px var(--mono)}
+.mac .foot>button,.dockMenu>summary{display:flex;align-items:center;justify-content:center;height:28px;padding:0;min-width:28px;border-radius:0}
+.mac .foot>button:last-child{padding:0 6px}
+.mac .foot .current{box-shadow:inset 0 -2px var(--green);color:var(--fg)}
+.mac .foot .project{width:119px;justify-content:flex-start;overflow:hidden;text-overflow:ellipsis}
+.mac .foot>b{margin-left:14px;color:var(--green);font-weight:500}
+.dockMenu{position:relative}
+.dockMenu summary::-webkit-details-marker{display:none}
+.dockMenu>div{position:absolute;bottom:32px;left:-15px;background:color-mix(in srgb,var(--panel) 90%,transparent);backdrop-filter:blur(16px);border:1px solid var(--line);box-shadow:0 8px 25px #0003;padding:6px;border-radius:12px;min-width:153px;z-index:4}
+.dockMenu button{width:100%;justify-content:flex-start}
