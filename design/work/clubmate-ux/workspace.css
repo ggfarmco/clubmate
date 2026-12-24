@@ -1,0 +1,224 @@
+/* Shared prototype shell and handoff */
+.handoff{margin:28px auto 10px;padding:24px 0 0;border-top:1px solid #26382632}
+.handoff h2{font-size:23px;letter-spacing:-.6px}
+.handoff p,.handoff ol{max-width:80ch;margin:9px 0 14px;line-height:1.55;color:#42543e}
+.handoff ol{padding-left:22px}
+.handoff details{border-top:1px solid #26382624;padding:12px 0}
+.handoff li+li{margin-top:5px}
+.handoff summary{font-size:16px}
+#app .ws-dock{flex:none;gap:6px;padding:0 12px;height:36px}
+.ws-dock button{padding:5px 7px;font:12px var(--mono);height:32px}
+.ws-dock button.is-active{color:var(--green);box-shadow:0 2px var(--green);border-radius:0}
+.ws-dock button:first-child{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.studio :is(h2,h3,p,.ws-summary,.ws-title,.bubble,.ws-caption,small){overflow-wrap:anywhere}
+.studio h2{font-size:25px;line-height:1.23;font-weight:625;letter-spacing:-.55px}
+.studio h3{font-size:17px;line-height:1.34;font-weight:600;letter-spacing:-.18px}
+.studio h4{font-size:13px;font-weight:550;margin:26px 0 7px;color:var(--dim)}
+.studio p{margin:10px 0;white-space:pre-wrap;line-height:1.54}
+.studio textarea,.studio input{border:0;background:transparent;color:var(--fg);font:inherit;width:100%;min-width:0;resize:none;padding:0}
+.studio :is(input,textarea)::placeholder{color:var(--dim)}
+.studio .ws-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-weight:525;white-space:normal}
+.studio .titlebar .ws-title{-webkit-line-clamp:1;max-width:56%}
+.studio .titlebar small{white-space:nowrap;flex:none}
+.studio .titlebar .lights{margin-right:47px}
+.studio :is(.ws-item,.ws-link){display:flex;justify-content:start;width:100%;text-align:left;color:var(--fg);gap:10px;white-space:normal}
+.studio :is(.ws-link,.ws-item)>span:first-of-type{min-width:0}
+.studio .ws-link{padding:11px 6px;border-radius:6px}
+.studio .ws-link+.ws-link{border-top:var(--rule)}
+.studio .ws-link svg{color:var(--dim)}
+.studio :is(.ws-item,.ws-link) small{display:block;font-weight:400;margin-top:3px}
+.studio .ws-link small{max-height:2.7em;overflow:hidden}
+.studio .ws-link:hover svg{color:var(--green)}
+/* The palette also fits over the user's full-width terminal. */
+.ws-home,.tool-image{min-height:0;flex:1;background:var(--bg);overflow:auto}
+.ws-home{display:flex;flex-direction:column;padding:8px 18px}
+.ws-home>.row{color:var(--mid);font-size:13px}
+.ws-start{margin:auto;width:min(576px,100%);padding:21px 0 36px}
+.ws-start h2{text-align:center;font-size:30px;font-weight:550;margin:7px 0 24px;letter-spacing:-.9px}
+.ws-logo{text-align:center;color:var(--green);line-height:0}
+.ws-capture,.ws-write{background:var(--panel);padding:12px 13px;border:1px solid color-mix(in srgb,var(--fg) 20%,transparent);border-radius:15px}
+.ws-capture:focus-within,.ws-write:focus-within{border-color:color-mix(in srgb,var(--green) 65%,transparent)}
+.ws-capture textarea,.ws-write textarea{display:block;padding:4px 5px 0;line-height:1.4;margin-bottom:12px;outline:none}
+.ws-capture textarea{font-size:17px}
+.ws-capture .destination{font-size:13px;color:var(--mid);padding:6px}
+.ws-capture .destination svg:first-child{color:var(--green)}
+.ws-caption,.samples{color:var(--dim);font-size:12px}
+.ws-caption{margin:7px 5px 14px}
+.samples{display:flex;gap:6px;flex-wrap:wrap}
+.samples button{border:var(--rule);border-radius:20px;padding:6px 11px}
+.ws-record .row{color:var(--mid)}
+.ws-record .dot{background:var(--red)}
+.ws-record p{margin:10px 4px 5px}
+.tool-image{overflow:hidden}
+.tool-image img{width:100%;height:100%;object-fit:cover;object-position:top left;display:block}
+.ws-toast{position:absolute;bottom:48px;left:50%;transform:translateX(-50%);background:var(--tile);border:var(--rule);border-radius:12px;box-shadow:0 8px 26px #0005;padding:6px 10px 6px 16px;display:flex;align-items:center;gap:8px;z-index:7;white-space:nowrap}
+.ws-toast button:first-of-type{color:var(--green)}
+/* The same list mechanics apply to sessions, tasks and articles. */
+#app.studio aside{width:252px;overflow:hidden}
+.studio aside>.row{flex:none;gap:4px}
+.ws-search{display:flex;align-items:center;gap:6px;flex:none;background:var(--bg);border:var(--rule);color:var(--dim);padding:7px 9px;border-radius:8px;margin:0 3px 8px}
+.ws-search:focus-within{border-color:var(--green)}
+.ws-search input{outline:none}
+aside #results{flex:1;overflow:auto;min-height:0}
+.studio summary{display:flex;align-items:center;list-style:none;gap:6px;color:var(--dim);font-weight:500;line-height:1.3}
+.studio summary::-webkit-details-marker{display:none}
+.studio details[open]>summary>svg:first-child{transform:rotate(90deg)}
+.studio summary:hover{color:var(--fg)}
+.ws-group summary{padding:13px 5px 7px;font-size:12px;overflow-wrap:anywhere}
+.studio .ws-item{padding:8px 10px;margin-bottom:2px;line-height:1.32}
+.studio .ws-item.here{background:color-mix(in srgb,var(--green) 10%,var(--panel))}
+.studio .ws-item.here b{color:var(--green)}
+.studio .ws-item.attention small{color:var(--amber)}
+.ws-body{flex:1;min-height:0;overflow:auto;position:relative;overscroll-behavior:contain}
+.ws-content,.log,.compose-area{width:min(100%,722px);margin:0 auto;padding:32px 26px 54px;font-size:15px}
+.ws-summary{margin:15px 0;color:var(--mid);line-height:1.55;white-space:pre-wrap}
+.ws-actions,.ws-tag,.owner-state,.ws-alert,.receipt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ws-actions{margin:20px 0;font-size:14px}
+.ws-tag,.owner-state{font-size:13px;color:var(--dim)}
+.ws-alert{margin-bottom:20px;font-size:14px}
+.owner-state.amber i{background:currentColor}
+.more-task{margin-top:22px;border-top:var(--rule)}
+.more-task summary{font-size:14px;padding:15px 0}
+.wiki-reader>small{display:block;margin:7px 0}
+.prose{border-top:var(--rule);padding:12px 0;font-size:16px}
+.prose h3{margin-top:22px}
+.studio .prose p{line-height:1.6}
+/* Transcript, blocking replies and document review */
+.ws-usage{flex:none;font:12px var(--mono);padding:6px;gap:5px;color:var(--dim)}
+.meter{height:16px;width:16px;display:inline-block;background:conic-gradient(var(--green) 38%,var(--line) 0);border-radius:100%;mask:radial-gradient(closest-side,transparent 65%,black 68%)}
+.usage-extra{display:none}
+.mac .ws-usage:is(:hover,:focus-visible) .usage-extra,.small .ws-usage:is(:hover,:focus-visible) .usage-extra{display:inline}
+.log{padding-block:26px 16px}
+.log>.bubble{background:var(--tile);width:fit-content;max-width:84%;padding:11px 15px;border-radius:16px 16px 4px 16px;margin:4px 0 22px auto;white-space:pre-wrap}
+.log h3{margin:22px 0 6px}
+.log .ws-link{margin-top:13px;font-size:13px}
+.action-log{margin:12px 0;color:var(--dim);font-size:13px}
+.action-log summary{padding:6px 0;width:fit-content}
+.action-log p,.action-log pre{margin-left:20px}
+.action-log pre{background:var(--tile);padding:8px;border-radius:6px;font:12px/1.6 var(--mono)}
+.action-log pre span,.receipt svg{color:var(--green)}
+.receipt{color:var(--mid);font-size:14px}
+.decision-receipt{padding-left:14px;border-left:2px solid var(--green);font-size:14px;margin:16px 0}
+.optional{padding:15px 0 3px;border-top:var(--rule);margin-top:22px}
+.optional p{margin:4px 0 10px}
+.compose-area{padding:6px 26px 16px;flex:none;max-height:56%;display:flex;flex-direction:column;font-size:14px}
+.ws-write,.ws-pending{overflow:auto;overscroll-behavior:contain}
+.ws-write{padding:7px 10px}
+.ws-write textarea{font-size:15px;margin-bottom:4px}
+.ws-pending{padding:8px 16px 14px;border:1px solid color-mix(in srgb,var(--amber) 40%,var(--line));border-radius:14px;background:var(--faint)}
+.ws-pending>.row:first-child{color:var(--amber);font-size:13px;font-weight:550}
+.ws-pending .row .bare{font-size:13px;font-weight:450}
+.ws-question{padding:6px 0 10px}
+.ws-question p{margin:5px 0 10px;color:var(--mid);font-size:14px}
+.studio .ws-option{display:flex;justify-content:start;text-align:left;width:100%;padding:8px 6px;white-space:normal;gap:9px}
+.ws-option i{width:15px;height:15px;border-radius:50%;border:1px solid var(--dim);flex:none}
+.ws-option[aria-pressed=true] i{border:4px solid var(--green)}
+.ws-option[aria-pressed=true]{background:var(--hover)}
+.ws-option small{margin-left:auto;color:var(--green)}
+.studio .ws-question input,.ws-document textarea,.studio .sheet textarea{display:block;padding:8px 10px;border:var(--rule);border-radius:8px;background:var(--tile);margin:5px 0}
+.doc-call{padding:5px 0}
+.doc-call b,.doc-call small{display:block;margin-bottom:6px}
+.doc-call .primary{margin-top:6px}
+.ws-veil{z-index:12}
+.ws-veil .sheet label,.ws-document label{display:block;font-size:13px;color:var(--mid);margin:15px 0}
+.ws-veil .sheet label :is(textarea,input),.ws-document label textarea{font-size:15px;color:var(--fg)}
+.ws-veil progress{width:100%;accent-color:var(--green)}
+.doc-panel{width:min(700px,94%);height:94%;background:var(--bg);border:var(--rule);border-radius:16px;overflow:hidden;box-shadow:0 18px 60px #0005}
+.ws-document{display:flex;flex-direction:column;height:100%}
+.ws-document .ws-content{padding-block:20px}
+.ws-docbar,.ws-document .submit-row{padding:10px 18px;border-bottom:var(--rule);flex:none}
+.ws-document .submit-row{border-top:var(--rule);border-bottom:0}
+.ws-document .ws-question{margin-top:15px;border-top:var(--rule);padding-top:16px;scroll-margin-top:12px}
+.proof{background:var(--panel);padding:14px 16px;border-radius:11px;font-size:13px;color:var(--mid);margin:18px 0}
+.proof div{display:flex;justify-content:space-between}
+.proof i{display:block;height:5px;margin:5px 0 12px;background:var(--dim);border-radius:3px}
+.proof i:last-child{width:10%;background:var(--green);margin-bottom:0}
+/* Companion keeps the native grouped controls and collapsible glass tabs. */
+.pad.studio .ws-body{padding-top:46px}
+.pad.studio .ws-body:not(:has(.log)){padding-bottom:var(--floor)}
+.pad.studio:not(.has-side) .compose-area{margin-bottom:79px}
+.phone .ws-home,.pad .ws-home{padding-bottom:88px}
+.phone .ws-start{padding-block:26px 8px}
+.phone .ws-start h2{font-size:26px;margin:6px 0 17px}
+.phone .ws-body{padding:55px 0 80px}
+.phone .ws-body:has(.log),.studio .ws-document .ws-body{padding:0}
+.phone .ws-body:has(.log){padding-top:55px}
+.phone .ws-content,.phone .log{padding:13px 16px 21px}
+.phone .ws-content h2{font-size:22px}
+.phone .ws-list{padding:58px 12px 89px}
+.phone .ws-list h2{margin:6px 4px 14px;font-size:30px}
+.phone .ws-search{background:var(--panel);padding:10px 12px}
+.phone .ws-group summary{font-size:14px;min-height:44px}
+.phone .ws-item{font-size:16px;padding:10px 6px}
+.phone .ws-item small{font-size:13px}
+.phone .ws-item+.ws-item{border-top:var(--rule);border-radius:0}
+.phone .ws-usage{flex-direction:column;gap:2px;font-size:10px;padding-inline:0;width:36px;height:44px}
+.phone .ws-usage .meter{height:19px;width:19px}
+.phone .ws-actions{gap:7px}
+.phone .ws-actions .secondary,.phone .ws-actions .primary{padding:8px 11px}
+.phone .ws-capture{padding:10px}
+.phone .ws-capture .row,.phone .ws-record .row{gap:3px}
+.phone .ws-capture .destination{gap:4px;padding-inline:2px}
+.phone .samples{gap:4px}
+.phone .samples button{font-size:12px;padding:7px 8px}
+.phone .ws-caption{margin-bottom:10px}
+.phone .ws-capture .primary{padding:7px 9px;font-size:13px;white-space:normal}
+.phone .compose-area{padding:5px 11px 16px;max-height:58%}
+.phone .ws-pending{padding:4px 12px 11px}
+.phone .ws-question{padding:3px 0 6px}
+.phone .ws-question p{font-size:14px;margin:4px 0}
+.phone .ws-option{min-height:44px;line-height:1.26;padding-inline:2px}
+.phone .ws-option small{font-size:11px}
+.phone .ws-record .row{font-size:13px}
+.phone .ws-record .row .dot{display:none}
+.phone .doc-panel{width:100%;height:96%;border-radius:18px 18px 0 0}
+.phone .ws-document .ws-question{padding-top:15px}
+.phone .ws-docbar,.phone .ws-document .submit-row{padding:9px 12px}
+.phone .ws-document .submit-row small{max-width:122px}
+.phone .ws-toast{bottom:83px}
+.phone .studio .sheet :is(input,textarea),.phone .ws-write textarea,.phone .ws-question input{font-size:16px}
+.phone .ws-veil .sheet{max-height:94%}
+:is(.phone,.pad).studio :is(.primary,.secondary,.bare,.destination,.ws-option){min-height:44px}
+:is(.phone,.pad).studio .bare{min-width:44px}
+@media(max-width:640px){
+ .handoff{font-size:14px;margin-top:18px}
+ .handoff h2{font-size:20px}
+ .intro h1{font-size:21px}
+ #views{gap:2px}
+ #views button{padding-inline:7px}
+}
+/* Keep the send action and the microphone in reach while typing. */
+.ws-question h3,.ws-document h3{margin-top:0}
+.ws-option small{white-space:nowrap;flex:none}
+.own-field{position:relative}
+.studio .ws-question .own-field input{padding-right:46px}
+.own-field .bare{position:absolute;inset:0 0 0 auto;width:38px}
+.phone .ws-question .own-field input{min-height:44px}
+.phone .ws-write:not(:has(.ws-record)){display:flex;align-items:end;gap:4px;padding:3px 4px;position:relative}
+.phone .ws-write:not(:has(.ws-record))>.row{display:contents}
+.phone .ws-write:not(:has(.ws-record)) :is(small,.space){display:none}
+.phone .ws-write #say{padding:10px 0 10px 4px;order:1;margin:0;field-sizing:content;min-height:44px;max-height:118px}
+.phone .ws-write [data-act="record:say"]{order:2}
+.phone .ws-write [data-act=sendMsg]{order:3;min-width:44px;border-radius:20px}
+.phone .ws-write [data-act=stop]{order:-1;position:absolute;right:0;bottom:calc(100% + 3px);background:var(--panel);padding:8px 12px;border-radius:24px}
+.phone .ws-write:has([data-act=stop]){overflow:visible;margin-top:47px}
+.phone .ws-option small{font-size:11px}
+.phone .samples{justify-content:space-between}
+.phone .samples button{font-size:11px;padding:8px 6px}
+.studio .ws-question .ws-record{border:var(--rule);padding:3px 6px;border-radius:9px}
+.phone .ws-pending:has(.ws-record) .ws-option{display:none}
+.studio .ws-record p{font-size:14px}
+.phone .ws-document .ws-docbar small{font-size:12px}
+.phone .ws-document .ws-docbar b{white-space:nowrap}
+.phone .ws-document .ws-docbar{gap:4px}
+.pad.studio aside>.row>.space:first-child{display:none}
+.pad.studio .ws-document .ws-body{padding:0}
+.ws-group .ws-group{margin-left:12px;padding-left:4px;border-left:var(--rule)}
+aside #results{position:relative}
+.studio .tool-image img{height:106%}
+.tool-image pre{font:14px/1.7 var(--mono);padding:12px 20px;color:var(--mid)}
+.studio .ws-veil .ws-capture textarea{border:0;background:transparent;padding:4px;font-size:16px}
+.studio .ws-veil .ws-capture .row{margin-top:7px}
+.studio .ws-veil .modal-title h3{margin:0}
+.studio .ws-veil .modal-title{margin-bottom:6px}
+.studio .ws-home>.row>.lights+svg{display:none}

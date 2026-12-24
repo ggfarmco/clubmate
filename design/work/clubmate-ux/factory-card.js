@@ -44,13 +44,14 @@ function preview(key){
  const img=capture(key)
  return img?`<img alt="${safe(img.alt)}" src="${img.src}">`:icon('doc',24)
 }
+const designPaperTitle=()=>capture('many')?'Борда · обычная и загруженная':'Борда проще · два варианта'
 function papers(n){
  if(n!==59)return `<details class="fold"><summary>${icon('arrow',14)}Материалы${flex}<span>${attachments[n].length}</span></summary>
    <div>${attachments[n].map(name=>`<div class="paper-name">${icon('doc',15)}${name}</div>`).join('')}<small>В этом примере доступны только названия.</small></div></details>`
  const doc=(id,thumb,title,meta)=>btn('paper:'+id,`<span class="thumb">${preview(thumb)}</span>
    <span><b>${title}</b><small>${meta}</small></span>${flex}${icon('arrow',14)}`,'paper')
  return `<h4>Материалы · 2</h4>
-   ${doc('design','columns','Борда проще · два варианта','На согласовании · версия 2 · 14:07')}
+   ${doc('design','columns',designPaperTitle(),'На согласовании · версия 2 · 14:07')}
    ${doc('base','board','Экраны Factory как есть','Проверено · 14:02')}`
 }
 function decisions(n){
@@ -122,12 +123,14 @@ function readingView(n){
 }
 function paperInfo(v){
  const design=v==='design'
+ const density=capture('many')
  const frame=(key,title,desc)=>`<section class="frame-preview"><b>${title}</b><p>${desc}</p>
    ${capture(key)?btn('enlarge:'+key,preview(key),'enlarge','Увеличить · '+title):''}</section>`
  return `<small>№59 · ${design?'Designer-3 · версия 2 · 14:07':'Designer · 13:34'}</small>
-   <p>${design?'В исходном документе команда предложила список. В обсуждении вы выбрали направление с колонками. На момент снимка согласование в Factory ещё открыто.':'Снимки до изменений. Команда восстановила несколько одновременных запросов, чтобы проверить, заметны ли вопросы на загруженной доске.'}</p>
+   <p>${density?(design?'В обоих примерах колонки остаются на доске. Сравните, как меняется обзор при увеличении числа колонок.':'Снимки доски на Mac и iPhone.'):design?'В исходном документе команда предложила список. В обсуждении вы выбрали направление с колонками. На момент снимка согласование в Factory ещё открыто.':'Снимки до изменений. Команда восстановила несколько одновременных запросов, чтобы проверить, заметны ли вопросы на загруженной доске.'}</p>
    <div class="paper-grid">
-   ${design?frame('columns','Б · Колонки','Видно, на каком этапе каждая задача.')+frame('groups','А · Список','Больше места для длинных названий.'):
+   ${density?(design?frame('columns','Обычная доска','Решение и работа команды.')+frame('many','11 колонок','В последней колонке 55 карточек.'):
+    frame('board','Mac','Общий вид доски.')+frame('phone','iPhone','Доска на телефоне.')):design?frame('columns','Б · Колонки','Видно, на каком этапе каждая задача.')+frame('groups','А · Список','Больше места для длинных названий.'):
     frame('board','Борда','Вопросы, работа и свёрнутые колонки.')+frame('small','Узкое окно','Тот же экран при ширине 1000 pt.')}
    </div>
    ${design?'<details class="fold"><summary>'+icon('arrow')+'История версий · 2</summary><div>14:07 · Designer-3 сверил названия действий, статусы документов и счётчик шагов.<br>14:02 · Designer-2 подготовила два варианта.</div></details>':'<small>Designer-2 проверил материал в 14:02.</small>'}
@@ -137,6 +140,7 @@ const narrowPane=()=>phone()||mode==='pad'&&side
 const touchMode=()=>phone()||mode==='pad'
 const companionTabs=['Agents','Factory','Backlog','Wiki','More']
 function companionBar(){
+ if(window.studio)return studio.bar()
  return `<nav class="glass-bar" aria-label="Clubmate">${companionTabs.map((name,i)=>
    btn('root:'+name,icon(['spark','grid','plan','doc','more'][i],19)+name,'root-item',name,`aria-current="${i===1?'page':'false'}"`)).join('')}</nav>`
 }

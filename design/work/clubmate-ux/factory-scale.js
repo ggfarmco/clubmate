@@ -56,6 +56,7 @@ function sidebar(){
    ${flex}<div class="group">Снимок · 24 декабря</div>${mode==='pad'?companionBar():''}</aside>`
 }
 function dock(){
+ if(window.studio)return studio.dock()
  if(mode==='pad'&&side)return ''
  if(touchMode())return companionBar()
  return `<div class="dock"><b>clubmate</b>${icon('down',12)}${icon('folder')}${icon('spark')}<span>${icon('grid')}</span>${icon('code')}${icon('term')}${flex}${btn('card:59',icon('tray',14)+'Ждут вас · 1','bare amber')}${panel('keys','⌘/','Клавиши')}</div>`
@@ -338,6 +339,7 @@ function filters(){
  }).join('')+(hasFilters()?btn('clear:all','Сбросить фильтры','ghost'):'')
 }
 function cardInfo(n){
+ if(window.studio&&n>=studio.boardSize)return studio.cardInfo(n)
  const slot=columns.find(c=>c.items.includes(n))
  return `<p>${slot?safe(slot.name):'Архив'}</p><p class="muted">В выборке нет подробной истории этой карточки.</p>
    ${slot?link('locate:'+n,'grid','К колонке на доске'):''}`
@@ -355,7 +357,7 @@ function sheetBody(k,v){
  case 'role':return [roles[v][0],roleInfo(v)]
  case 'person':return [v,personInfo(v)]
  case 'step':return ['Процесс',stepInfo(v)]
- case 'paper':return [v==='design'?'Борда проще · два варианта':'Экраны Factory как есть',paperInfo(v)]
+ case 'paper':return [v==='design'?designPaperTitle():'Экраны Factory как есть',paperInfo(v)]
  case 'enlarge':return [capture(v).alt,'<div class="full-image">'+preview(v)+'</div>']
  case 'path':return ['История · №'+v,history(v,true)]
  case 'root':return [v,'<p>В этом макете показан раздел Factory. Другие вкладки нужны для оценки места на экране.</p>'+btn('close','Вернуться','secondary')]
@@ -388,6 +390,7 @@ function ref(){
  return $('references').content.querySelector('[data-ref="'+key+'"]')
 }
 function controls(){
+ if(window.studio)return studio.controls()
  const [title,text,next,dest]=phone()&&cardFrame()?['Шапка карточки','Раскрой решения и прокрути карточку. Номер и статус останутся на месте. Когда крупное название уйдёт за верхний край, оно появится рядом с номером.','К журналу','journal']:cardFrame()?.value===59?['Внутри карточки','Открой документы №59 и сравни исходные макеты. Раскрой решения команды или историю. На телефоне и планшете прокрути длинную карточку вниз.','К доске','board']:copy[s.page]
  $('views').innerHTML=btn('card:59','Карточка №59','','',`aria-pressed="${cardFrame()?.value===59}"`)+tabs(pages,cardFrame()?'':s.page,'page')
  $('devices').innerHTML=tabs(devices,mode,'mode')
@@ -493,6 +496,7 @@ function locate(col,card){
  }
 }
 function act(value){
+ if(window.studio?.handle(value))return
  const [a,raw]=value.split(':')
  const v=/^\d+$/.test(raw)?Number(raw):raw
  const keep=['close','dismiss','saveDraft','side','step','theme'].includes(a)
@@ -588,6 +592,7 @@ document.addEventListener('input',e=>{
  else if(!$('no-match'))box.insertAdjacentHTML('afterend','<small id="no-match">Совпадений нет</small>')
 })
 document.addEventListener('keydown',e=>{
+ if(window.studio?.key(e))return
  if(original||e.isComposing)return
  if(e.key==='Escape'){
    if(current())act('close')
