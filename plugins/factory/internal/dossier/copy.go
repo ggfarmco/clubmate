@@ -29,11 +29,15 @@ const (
 	tempAge    = time.Hour
 	hashLen    = 32
 	maxNamed   = 3
+
+	readTries = 5
+	readPause = 20 * time.Millisecond
 )
 
 var (
 	ErrNoFile  = errors.New("there is no such document in the folders of this workspace: write the file first, or take it out of docs")
 	ErrOwnCopy = errors.New("this is the copy that Clubmate keeps, not a file of yours: name the file that you wrote, or take it out of docs when you did not change it")
+	errMoving  = errors.New("the file is empty or is being written now")
 	errNoPlace = errors.New("there is no folder for the copies of documents")
 )
 
@@ -54,6 +58,15 @@ type image struct {
 }
 
 func Read(s Source) (File, error) {
+	f, err := readOnce(s)
+	for try := 1; try < readTries && errors.Is(err, errMoving); try++ {
+		time.Sleep(readPause)
+		f, err = readOnce(s)
+	}
+	return f, err
+}
+
+func readOnce(s Source) (File, error) {
 	info, err := os.Stat(s.Path)
 	if err != nil || !info.Mode().IsRegular() {
 		return File{}, ErrNoFile
@@ -62,6 +75,9 @@ func Read(s Source) (File, error) {
 	if f.Size <= docext.MaxBytes {
 		if f.main, err = files.ReadAtMost(s.Path, docext.MaxBytes); err != nil {
 			return f.without(NoCopyUnread, err)
+		}
+		if !s.named() && (len(f.main) == 0 || changedSince(info, s.Path)) {
+			return File{}, errMoving
 		}
 		f.Size = max(f.Size, int64(len(f.main)))
 	}
@@ -79,6 +95,11 @@ func Read(s Source) (File, error) {
 	}
 	f.Tree = f.hash()
 	return f, nil
+}
+
+func changedSince(before os.FileInfo, path string) bool {
+	now, err := os.Stat(path)
+	return err != nil || now.Size() != before.Size() || !now.ModTime().Equal(before.ModTime())
 }
 
 func (m *Module) Copy(ctx context.Context, ws, card string, sources []Source, at time.Time) ([]Copy, error) {
