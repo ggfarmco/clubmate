@@ -75,6 +75,38 @@ function progress(n){
    ${link('locate:'+n,'grid','На доске')}
    </div>`
 }
+// Keep the navigation row fixed. Only the title follows the scroll position.
+function phoneHeader(n,state){
+ const speech=panel('voice',icon('mic',20),'Голосовой ввод')
+ const menu=panel(n?'cardMenu:'+n:'about',icon('more',21),'Ещё')
+ if(n){
+   const back=panel('close',icon('back',26),'Назад')
+   const shortTitle={59:'Интерфейс борды',56:'Редакторы',58:'Ретро команды',31:'Ветки на доске'}[n]||titles[n]
+   return `<div class="mobile-header detail-header">
+    ${back}<div class="mobile-identity"><b title="${safe(titles[n])}">№${n}<span class="short-name"> · ${shortTitle}</span></b>
+    <small><span class="${n===59?'amber':''}">${state}</span> · Clubmate</small></div>
+    <div class="header-actions">${speech}${menu}</div></div>`
+ }
+ const workspace=btn('side','<i></i><span>clubmate</span>'+icon('down',14),'workspace-name','Clubmate · разделы борды')
+ const inbox=panel('card:59',icon('tray',20),'Один вопрос ждёт ответа')
+ return `<div class="mobile-header section-header">${workspace}
+   <b class="short-name">${pages[s.page]}</b>
+   <div class="header-actions">${inbox}${speech}${menu}</div></div>`
+}
+function cardMenu(n){
+ return [numberLabel(n),link('path:'+n,'clock','История карточки')+
+   link('locate:'+n,'grid','На доске')+(assigned[n]?link('person:'+assigned[n],'people',assigned[n]):'')]
+}
+function numberLabel(n){
+ return '№'+n+' · '+titles[n]
+}
+function voicePreview(){
+ const frame=cardFrame()
+ const subject=frame?numberLabel(frame.value):'Борда · Clubmate'
+ return ['Голосовой ввод',`<small>${subject}</small><p>Пример диктовки. В макете микрофон не включается.</p>
+   <div class="notice">${frame?'Что изменилось на последнем шаге?':'Какие карточки ждут моего ответа?'}</div>
+   ${row('',btn('close','Назад','secondary'))}`]
+}
 function readingView(n){
  const narrow=narrowPane()
  const state=n===59?'Ждёт вас':atStep[n]?stages[atStep[n]]:'Готово'
@@ -82,8 +114,8 @@ function readingView(n){
  const status=n===59?`<div class="review-request"><div><b>Как показывать задачи на борде?</b><p>Команда подготовила два варианта. Разработка ждёт вашего решения.</p></div>
    ${btn('paper:design','Сравнить макеты','primary')}</div>`:
    `<div class="outcome ${tint(n)}">${summaries[n]}</div>`
- return `<div class="reading-head row">${mode==='pad'?panel('side',icon('panel'),'Боковая панель'):''}${btn('close',icon('back',15)+back,'bare')}<span class="card-origin">Clubmate</span>${number(n)}${flex}<span class="${n===59?'amber':'muted'}">${state}</span></div>
-   <div class="reading" id="reading"><div class="card-copy"><h2>${titles[n]}</h2><p class="brief">${briefs[n]}</p>
+ const header=phone()?phoneHeader(n,state):`<div class="reading-head row">${mode==='pad'?panel('side',icon('panel'),'Боковая панель'):''}${btn('close',icon('back',15)+back,'bare')}<span class="card-origin">Clubmate</span>${number(n)}${flex}<span class="${n===59?'amber':'muted'}">${state}</span></div>`
+ return `${header}<div class="reading" id="reading"><div class="card-copy"><h2>${titles[n]}</h2><p class="brief">${briefs[n]}</p>
     ${status}${narrow?`<div class="route-short">${btn('path:'+n,icon('clock',14)+'История','bare')}<details class="fold route-fold"><summary>${icon('arrow',14)}${atStep[n]?'Шаг '+atStep[n]+' из 15 · '+assigned[n]:'Путь карточки'}</summary><div>${progress(n)}</div></details></div>`:''}
     ${papers(n)}${decisions(n)}
    </div>${narrow?'':progress(n)}</div>`
@@ -113,8 +145,19 @@ function followReading(){
  const app=$('app')
  for(const scroll of app.querySelectorAll('#reading,#scroll,.stack,.sheet')){
    const target=scroll.matches('.sheet')?scroll:app
+   const title=phone()?scroll.querySelector('.card-copy>h2,.pagehead h2'):null
+   // The title can wrap. Hand it off only after the last line has passed the controls.
+   const syncTitle=()=>{
+     if(title)app.classList.toggle('titled',scroll.scrollTop>=title.offsetTop+title.offsetHeight-52)
+     if(phone()&&scroll.matches('.stack')&&scroll.clientHeight){
+       if(scroll.scrollTop>=36)app.classList.add('titled')
+       else if(scroll.scrollTop<=4)app.classList.remove('titled')
+     }
+   }
+   syncTitle()
    let prev=scroll.scrollTop
    scroll.onscroll=()=>{
+     syncTitle()
      const y=scroll.scrollTop
      if(y<=6||y<prev-3)target.classList.remove('compact')
      else if(y>=30&&y>prev)target.classList.add('compact')

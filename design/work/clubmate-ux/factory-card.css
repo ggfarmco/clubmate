@@ -44,10 +44,10 @@
 /* Compact Companion navigation. Content scrolls under the glass, with an inset at the end. */
 :is(.phone,.pad).scale{--bar:color-mix(in srgb,var(--panel) 76%,transparent);--floor:88px}
 :is(.phone,.pad) .pane{position:relative}
-:is(.phone,.pad) :is(.reading-head,.titlebar){position:absolute;z-index:2;inset:0 0 auto;min-height:0;height:50px;padding:0 11px;background:var(--bar);-webkit-backdrop-filter:blur(20px) saturate(1.45);backdrop-filter:blur(20px) saturate(1.45);transition:height .18s ease}
-:is(.phone,.pad).compact :is(.reading-head,.titlebar){height:36px;font-size:12px}
-:is(.phone,.pad).compact :is(.card-origin,.titlebar .inner-tabs){display:none}
-:is(.phone,.pad).compact .titlebar .board-title{font-size:14px}
+.pad :is(.reading-head,.titlebar){position:absolute;z-index:2;inset:0 0 auto;min-height:0;height:50px;padding:0 11px;background:var(--bar);-webkit-backdrop-filter:blur(20px) saturate(1.45);backdrop-filter:blur(20px) saturate(1.45);transition:height .18s ease}
+.pad.compact :is(.reading-head,.titlebar){height:36px;font-size:12px}
+.pad.compact :is(.card-origin,.titlebar .inner-tabs){display:none}
+.pad.compact .titlebar .board-title{font-size:14px}
 :is(.phone,.pad) .reading,:is(.phone,.pad) #scroll{padding-top:62px;padding-bottom:var(--floor);scroll-padding-top:56px}
 :is(.phone,.pad) #tracks{margin-top:54px}
 :is(.phone,.pad) .stack{padding-bottom:var(--floor)}
@@ -71,10 +71,6 @@
 .pad.has-side .inspector{position:static}
 .pad.has-side .role-row{grid-template-columns:1fr 1.15fr 1.1fr}
 .phone .reading{padding:60px 13px var(--floor);font-size:14px}
-.phone .reading-head{gap:4px;padding-inline:6px 12px}
-.phone .reading-head .bare{padding:6px 5px}
-.phone .card-origin{font-size:12px;padding-left:7px;margin-left:0}
-.phone .reading-head .num{font-size:12px}
 .phone .reading h2{font-size:20px}
 .phone .brief{margin:6px 0 11px}
 .phone .reading .review-request{display:block;padding:11px 13px}
@@ -105,3 +101,51 @@
 .pad.has-side .job{gap:3px}
 .pad.has-side aside .group{padding-top:12px}
 .pad.has-side .glass-bar{margin-bottom:0}
+/* Companion on iPhone. The controls keep their touch targets as content passes underneath. */
+.phone.scale .status{padding:10px 24px 4px 34px;gap:5px;font-size:14px;background:var(--bg)}
+.phone .status em{width:21px;height:10px;background:var(--fg);border-radius:3px;margin-left:1px;position:relative}
+.phone .status em:after{content:'';position:absolute;right:-3px;top:3px;width:2px;height:4px;background:var(--dim);border-radius:0 2px 2px 0}
+.mobile-header{position:absolute;top:0;left:0;right:0;height:54px;padding:4px 13px 6px;display:flex;align-items:center;gap:10px;z-index:2;isolation:isolate}
+.mobile-header:before{content:'';position:absolute;z-index:-1;inset:0 0 -12px;background:linear-gradient(to bottom,var(--bg),color-mix(in srgb,var(--bg) 88%,transparent) 76%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);mask-image:linear-gradient(#000 76%,transparent);pointer-events:none}
+.mobile-header>.bare,.mobile-header .header-actions{background:linear-gradient(140deg,#ffffff13,#ffffff03 70%),var(--bar);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 11%,transparent),inset 0 1px 1px #fff2,0 2px 7px #0001;border-radius:26px}
+.mobile-header .bare,.mobile-header>.bare{width:44px;height:44px;padding:0;color:var(--fg);border-radius:50%}
+.header-actions{display:flex;flex:none;margin-left:auto}
+.mobile-identity{min-width:0;line-height:1.28;flex:1}
+.mobile-identity b,.mobile-identity small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scale.phone:not(.titled) .mobile-identity .short-name{display:none}
+.mobile-identity b{font-size:16px;font-weight:600;letter-spacing:-.25px}
+.mobile-identity small{font-size:12px}
+.mobile-header .short-name{opacity:0;transition:opacity .16s ease}
+.titled .mobile-header .short-name{opacity:1}
+.section-header{gap:4px}
+.section-header .short-name{position:absolute;left:132px;white-space:nowrap;max-width:92px;overflow:hidden;text-overflow:ellipsis;font-size:17px;font-weight:600;pointer-events:none}
+.workspace-name{font-size:14px;gap:5px;min-width:0;max-width:110px;justify-content:start;padding:0 3px;color:var(--mid)}
+.workspace-name i{width:9px;height:9px;background:var(--green);border-radius:50%;flex:none}
+.workspace-name span{overflow:hidden;text-overflow:ellipsis;font-weight:500;white-space:nowrap}
+.workspace-name svg{color:var(--dim)}
+.section-header .header-actions button:first-child{position:relative}
+.section-header .header-actions button:first-child:after{content:'';position:absolute;top:6px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 1px var(--bg)}
+.scale.phone.titled .board-heading{display:none}
+.scale.phone.titled #tracks{margin-top:54px}
+.scale.phone .pagehead h2,.scale.phone .board-heading{display:block;font-size:29px;font-weight:660;letter-spacing:-.8px;line-height:1.15}
+.scale.phone .pagehead{align-items:flex-start;margin-bottom:10px}
+.scale.phone .pagehead p{font-size:12px}
+.scale.phone .pagehead .secondary{min-height:44px}
+.scale.phone .board-heading{margin:55px 15px 3px}
+.scale.phone #tracks{margin-top:5px}
+.scale.phone #scroll,.scale.phone .reading{padding-top:56px;position:relative}
+.scale.phone .reading h2{font-size:22px;letter-spacing:-.5px}
+.scale.phone .reading .brief{margin-top:7px}
+.scale.phone .reading article{padding:10px 0}
+#phone-examples{margin-top:24px;padding-top:12px;border-top:1px solid #26382622;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+#phone-examples:before{content:'В текущем приложении';grid-column:1/-1;color:#243924;font-size:15px;font-weight:600}
+#phone-examples figure{margin:0;min-width:0}
+#phone-examples figcaption{font-size:13px;font-weight:500;margin-bottom:4px}
+#phone-examples img{display:block;width:100%;aspect-ratio:3.2;object-fit:cover;object-position:top;border-radius:12px}
+#phone-examples figure:first-of-type img{aspect-ratio:2.5}
+.beside #notes:has(#phone-examples:not([hidden])){padding-top:14px}
+@media(prefers-reduced-motion:reduce){.mobile-header .short-name{transition:none}}
+@media(max-width:350px){
+ .controls button{padding-inline:5px}
+ .controls{font-size:12px}
+}

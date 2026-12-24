@@ -36,7 +36,7 @@ const columns=[
  {name:'Готово',items:done,rail:true,tone:'end'}
 ]
 const start=()=>({page:'board',lane:0,left:0,kind:'',agent:'',day:'',card:0,step:6,stack:[{kind:'card',value:59}],drafts:{}})
-let s=start(),mode=innerWidth<600?'phone':innerWidth<990?'small':'mac',side=mode==='mac'||mode==='pad',light=false,original=false,natural=false
+let s=start(),mode='phone',side=false,light=false,original=false,natural=false
 const phone=()=>mode==='phone'
 const boardPage=()=>s.page==='board'
 const current=()=>s.stack.at(-1)
@@ -61,12 +61,13 @@ function dock(){
  return `<div class="dock"><b>clubmate</b>${icon('down',12)}${icon('folder')}${icon('spark')}<span>${icon('grid')}</span>${icon('code')}${icon('term')}${flex}${btn('card:59',icon('tray',14)+'Ждут вас · 1','bare amber')}${panel('keys','⌘/','Клавиши')}</div>`
 }
 function shellHeader(){
+ if(phone())return phoneHeader()
  const toggle=side?'':panel('side',icon('panel',17),'Показать список')
- const title=phone()?(boardPage()?'Борда':pages[s.page]):'Clubmate'
- const tabsHTML=side||phone()?'':`<div class="inner-tabs">${tabs({board:'Карточки',team:'Команда',flow:'Процесс',journal:'Журнал'},boardPage()?'board':s.page,'page')}</div>`
+ const title='Clubmate'
+ const tabsHTML=side?'':`<div class="inner-tabs">${tabs({board:'Карточки',team:'Команда',flow:'Процесс',journal:'Журнал'},boardPage()?'board':s.page,'page')}</div>`
  const lights=!side&&['mac','small'].includes(mode)?'<i class="lights"></i>':''
  return row(lights+toggle+'<b class="board-title">'+title+'</b>'+tabsHTML,
-   (phone()?btn('card:59',icon('tray')+'1','bare amber'):'')+panel('find',icon('search',17),'Найти по названию или номеру')+panel('about',icon('more',18),'О макете'),'titlebar')
+   panel('find',icon('search',17),'Найти по названию или номеру')+panel('about',icon('more',18),'О макете'),'titlebar')
 }
 function cardLink(n){
  return btn('card:'+n,number(n)+safe(titles[n])+flex+icon('arrow',14),'line')
@@ -78,7 +79,7 @@ function task(n){
  ${assigned[n]?row(n===59?'Только вы':dot()+assigned[n],n===59?'Рассмотреть '+icon('arrow',13):'','owner '+(n===59?'amber':'')):''}`,'tile')
 }
 function board(){
- return `<div id="tracks">${columns.map((c,i)=>{
+ return `${phone()?'<h2 class="board-heading">Борда</h2>':''}<div id="tracks">${columns.map((c,i)=>{
    const folded=c.rail&&s.lane!==i
    const title=safe(c.name),count=c.items.length
    const rail=c.rail?btn('enter:'+i,`<span>${count}</span><b>${title}</b>`,'rail','Раскрыть · '+title+' · '+count):''
@@ -343,6 +344,8 @@ function cardInfo(n){
 }
 function sheetBody(k,v){
  switch(k){
+ case 'cardMenu':return cardMenu(v)
+ case 'voice':return voicePreview()
  case 'columns':return ['Перейти к колонке',picker()]
  case 'draft':return ['Обсудить с агентом',draftInfo(v)]
  case 'spend':return ['Расходы',spend()]
@@ -363,7 +366,7 @@ function sheetBody(k,v){
  case 'rules':return ['Правила переходов',askChange('flow')+'<p>На доске есть обычный путь, сокращённые переходы и возвраты. Выберите шаг, чтобы увидеть его варианты.</p>'+
    Object.entries(gates).map(([n,t])=>link('step:'+n,'flag',stages[n])+'<p>'+t+'</p>').join('')]
  case 'keys':return ['Клавиши','<p>← →　Прокрутить доску<br>⌃⌘S　Список досок<br>Esc　Вернуться</p>']
- default:return ['Clubmate',link('columns','grid','Перейти к колонке')+link('spend','plan','Расходы за 30 дней')+link('keys','term','Клавиши')+askChange(boardPage()?'board':'flow')]
+ default:return ['Clubmate',(phone()?link('find','search','Найти карточку'):'')+link('columns','grid','Перейти к колонке')+link('spend','plan','Расходы за 30 дней')+(phone()?'':link('keys','term','Клавиши'))+askChange(boardPage()?'board':'flow')]
  }
 }
 function sheet(){
@@ -385,9 +388,10 @@ function ref(){
  return $('references').content.querySelector('[data-ref="'+key+'"]')
 }
 function controls(){
- const [title,text,next,dest]=cardFrame()?.value===59?['Внутри карточки','Открой документы №59 и сравни исходные макеты. Раскрой решения команды или историю. На телефоне и планшете прокрути длинную карточку вниз.','К доске','board']:copy[s.page]
- $('views').innerHTML=tabs(pages,s.page,'page')
+ const [title,text,next,dest]=phone()&&cardFrame()?['Шапка карточки','Раскрой решения и прокрути карточку. Номер и статус останутся на месте. Когда крупное название уйдёт за верхний край, оно появится рядом с номером.','К журналу','journal']:cardFrame()?.value===59?['Внутри карточки','Открой документы №59 и сравни исходные макеты. Раскрой решения команды или историю. На телефоне и планшете прокрути длинную карточку вниз.','К доске','board']:copy[s.page]
+ $('views').innerHTML=btn('card:59','Карточка №59','','',`aria-pressed="${cardFrame()?.value===59}"`)+tabs(pages,cardFrame()?'':s.page,'page')
  $('devices').innerHTML=tabs(devices,mode,'mode')
+ $('phone-examples').hidden=!phone()||!$('phone-examples').childElementCount
  $('theme').innerHTML=icon(light?'moon':'sun',18)
  $('theme').disabled=original
  $('compare').hidden=!ref()
@@ -435,7 +439,7 @@ function draw(keep=false){
    return
  }
  const drawer=side&&mode!=='mac'&&mode!=='pad'
- const status=phone()?'<div class="status">14:26'+flex+'<i></i> Wi-Fi　▰</div>':''
+ const status=phone()?'<div class="status">14:26'+flex+'<i></i><svg width="16" height="13" viewBox="0 0 16 13" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.1" d="M1 4q7-6 14 0M3.5 7q4.5-4 9 0M6 10q2-2 4 0"/></svg><em></em></div>':''
  const body=frame?readingView(frame.value):boardPage()?board():'<div id="scroll" class="page-'+s.page+'">'+({team,flow,journal})[s.page]()+'</div>'
  app.innerHTML=status+`<div class="shell">${drawer?btn('side','','scrim','Закрыть список'):''}${side?sidebar():''}
    <div class="pane">${frame?'':shellHeader()}${body}</div></div>${dock()}${modal?sheet():''}`
@@ -448,7 +452,6 @@ function draw(keep=false){
    el.scrollTop=frame.y||0
    if(touchMode()&&frame.compact&&el.scrollTop>6)app.classList.add('compact')
  }
- followReading()
  if(drawer)app.querySelector('.pane').inert=true
  if($('tracks')){
    const tracks=$('tracks')
@@ -457,6 +460,7 @@ function draw(keep=false){
    tracks.ontransitionend=e=>{if(e.propertyName==='flex-basis')revealLane()}
    app.querySelectorAll('.stack').forEach((el,i)=>el.scrollTop=pos?.lanes[i]||0)
  }
+ followReading()
  if(s.page==='flow'&&!narrowPane())app.querySelector('[data-act="step:'+s.step+'"].step-row')?.classList.add('selected')
  if(modal){
    app.querySelector('.shell').inert=true
