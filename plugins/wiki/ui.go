@@ -474,12 +474,8 @@ func (w *wiki) fromSession(ctx context.Context, workspaceID, caller string) bool
 	if caller == "" {
 		return false
 	}
-	sessions, err := agentcall.Sessions(ctx, w.h, workspaceID)
-	if err != nil {
-		return true
-	}
-	_, ok := agentcall.Find(sessions, caller)
-	return ok
+	_, ok, err := agentcall.Session(ctx, w.h, workspaceID, caller)
+	return ok || err != nil
 }
 
 func (w *wiki) current(ctx context.Context, workspaceID string) (*Store, string, error) {

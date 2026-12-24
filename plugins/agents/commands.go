@@ -199,6 +199,7 @@ var (
 	errReviewOnly     = errors.New("invalid_params: only the editor-nvim plugin may send a review")
 	errFirstModeUser  = errors.New("invalid_params: only the user may set firstMode")
 	errWorktreeUser   = errors.New("invalid_params: only the user may set worktree")
+	errSkipClosed     = errors.New("invalid_params: skipClosed goes without since")
 	errSessionUser    = errors.New("invalid_params: only the user may set session")
 	errCardArgs       = errors.New("invalid_params: card needs id and board")
 	errSessionID      = errors.New("invalid_params: session must be a new session id")
@@ -214,11 +215,12 @@ type sessionArgs struct {
 }
 
 type sessionsArgs struct {
-	Session string  `json:"session"`
-	Card    string  `json:"card"`
-	Since   *string `json:"since"`
-	Lean    bool    `json:"lean"`
-	Older   bool    `json:"older"`
+	Session    string  `json:"session"`
+	Card       string  `json:"card"`
+	Since      *string `json:"since"`
+	Lean       bool    `json:"lean"`
+	Older      bool    `json:"older"`
+	SkipClosed bool    `json:"skipClosed"`
 }
 
 type revealArgs struct {
@@ -643,6 +645,9 @@ func (a *app) configCommand(ctx context.Context, cmd pluginsdk.CommandRun, args 
 }
 
 func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, args sessionsArgs) (any, error) {
+	if args.SkipClosed && args.Since != nil {
+		return nil, errSkipClosed
+	}
 	w, home, err := a.workspaceHome(ctx, cmd.WorkspaceID)
 	if err != nil && !errors.Is(err, errNoFolder) && args.Since != nil {
 		return nil, fmt.Errorf("sessions: workspace home: %w", err)
@@ -651,19 +656,23 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if args.Since != nil {
 		runs = a.graphs.Runs(cmd.WorkspaceID)
 	}
-	infos, index, tree := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs)
+	l, index, tree := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs, args.leftOut)
+	infos := l.infos
 	if args.Since == nil {
+		if args.SkipClosed {
+			infos = slices.DeleteFunc(infos, func(info sessionInfo) bool { return info.Kind == "" && info.closed() })
+		}
 		if args.Session != "" && !cmd.Agent {
 			setClosedRows(infos, index)
 		}
 		return onlyCard(onlySession(visibleInfos(cmd, infos), args.Session), args.Card), nil
 	}
-	st := a.graphState(ctx, cmd.WorkspaceID, infos, runs)
-	count := olderCount(cmd, infos)
+	st := a.graphState(ctx, cmd.WorkspaceID, l, runs)
+	count := len(index.OldAll.seen(cmd))
 	setClosedRows(infos, index)
 	tree.setRuns(st.runs)
 	groups := tree.groups(infos)
-	page := a.sessionsPage(ctx, cmd.WorkspaceID, infos, tree.closedWire(withEmptied(index.Groups, st.runs)), st, *args.Since, args.Lean, args.Older || args.Session != "")
+	page := a.sessionsPage(ctx, cmd.WorkspaceID, infos, a.olderMarks(cmd.WorkspaceID, l.recs, index), tree.closedWire(withEmptied(index.Groups, st.runs)), st, *args.Since, args.Lean, args.Older || args.Session != "")
 	if cmd.Agent {
 		page.withoutClosed()
 	}
@@ -678,27 +687,50 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	return page, nil
 }
 
-func (a *app) listInfos(ctx context.Context, workspaceID string, w pluginsdk.Workspace, home string, runs []graphs.RunSnapshot) ([]sessionInfo, closedIndex, listTree) {
-	infos := a.infos(workspaceID)
-	index := a.closedIndex(workspaceID, sessionRecords(infos), runs)
-	setOrder(infos, home)
-	tree := setListRows(infos, a.runNeeds.byRun(workspaceID))
+func (args sessionsArgs) leftOut(recs []*record, index closedIndex) rowSkip {
+	var skip rowSkip
+	switch {
+	case args.Since != nil && args.Older:
+		return rowSkip{}
+	case args.Since != nil:
+		skip = index.skipOlder()
+	case args.SkipClosed || args.Session != "" || args.Card != "":
+		skip = index.skipQuiet()
+	}
+	skip.keep(args.Session)
+	if args.Card != "" {
+		for _, rec := range recs {
+			if rec.onCard(args.Card) {
+				skip.keep(rec.ID)
+			}
+		}
+	}
+	return skip
+}
+
+func (a *app) listInfos(ctx context.Context, workspaceID string, w pluginsdk.Workspace, home string, runs []graphs.RunSnapshot, leftOut func([]*record, closedIndex) rowSkip) (listRows, closedIndex, listTree) {
+	recs := a.refs(workspaceID)
+	index := a.closedIndex(workspaceID, recs, runs)
+	l := a.infosOf(workspaceID, recs, leftOut(recs, index))
+	infos := l.infos
+	setOrder(infos, recs, home)
+	tree := setListRows(l)
 	folders := a.spaceFolders(ctx, w)
-	setGroupLabels(infos, func(worktree string) string {
+	setGroupLabels(infos, recs, func(worktree string) string {
 		return folders.label(worktree, repocache.Label(a.branches.Name(ctx, workspaceID, worktree)))
 	})
 	setOlder(infos, index.Older)
 	a.setOverlaps(workspaceID, infos)
 	setNeedsRanks(infos)
 	setCardShown(infos)
-	return infos, index, tree
+	return l, index, tree
 }
 
 func onlyCard(infos []sessionInfo, card string) []sessionInfo {
 	if card == "" {
 		return infos
 	}
-	return slices.DeleteFunc(infos, func(info sessionInfo) bool { return info.Kind != "" || info.Card == nil || info.Card.ID != card })
+	return slices.DeleteFunc(infos, func(info sessionInfo) bool { return info.Kind != "" || !info.onCard(card) })
 }
 
 func onlySession(infos []sessionInfo, id string) []sessionInfo {
@@ -959,10 +991,10 @@ func (a *app) closeCommand(ctx context.Context, cmd pluginsdk.CommandRun, s *ses
 }
 
 func (a *app) busyCommand(_ context.Context, cmd pluginsdk.CommandRun, s *session) (any, error) {
-	recs := a.list(cmd.WorkspaceID)
+	recs := a.refs(cmd.WorkspaceID)
 	rec := s.snapshot()
-	if i := slices.IndexFunc(recs, func(r record) bool { return r.ID == rec.ID }); i >= 0 {
-		rec = recs[i]
+	if i := slices.IndexFunc(recs, func(r *record) bool { return r.ID == rec.ID }); i >= 0 {
+		rec = *recs[i]
 	}
 	return a.closeAsk(rec, kidsOf(recs)), nil
 }
@@ -1041,10 +1073,10 @@ func origin(cmd pluginsdk.CommandRun) string {
 }
 
 func (a *app) searchCommand(_ context.Context, cmd pluginsdk.CommandRun, args searchArgs) (any, error) {
-	all := a.list(cmd.WorkspaceID)
-	recs := slices.DeleteFunc(slices.Clone(all), func(rec record) bool { return hiddenFrom(cmd, rec) })
+	all := a.refs(cmd.WorkspaceID)
+	recs := slices.DeleteFunc(slices.Clone(all), func(rec *record) bool { return hiddenFrom(cmd, *rec) })
 	out := slices.Clone(a.searchIn(recs, args.Query))
-	index := a.closedIndex(cmd.WorkspaceID, recordRefs(all), nil)
+	index := a.closedIndex(cmd.WorkspaceID, all, nil)
 	for i, r := range out {
 		_, old := index.Older[r.Session]
 		out[i].Older = old && index.unitOf(r.Session) != nil

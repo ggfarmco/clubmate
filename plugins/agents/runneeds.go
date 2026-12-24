@@ -122,11 +122,11 @@ func runNeedChanges(workspace string, prev, next []runNeed) []agentsapi.Changed 
 	return out
 }
 
-func (a *app) gateAskers(recs []record) map[string]record {
+func (a *app) gateAskers(recs []*record) map[string]record {
 	out := map[string]record{}
 	for _, rec := range recs {
-		for run := range a.gateAsks(rec) {
-			out[run] = rec
+		for run := range a.gateAsks(*rec) {
+			out[run] = *rec
 		}
 	}
 	return out

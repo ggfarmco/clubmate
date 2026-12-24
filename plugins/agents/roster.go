@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"clubmate/plugins/agents/internal/limits"
+	"clubmate/plugins/internal/delta"
 )
 
 var recordsRev atomic.Uint64
@@ -39,7 +40,8 @@ type rosterEntry struct {
 
 type rosterRow struct {
 	key string
-	rec record
+	rec *record
+	sum uint64
 }
 
 type rosterList struct {
@@ -112,7 +114,7 @@ func (r *roster) sync(a *app) {
 		r.seen[key] = e
 		if known && old.id == e.id && old.workspace == e.workspace && old.created.Equal(e.created) {
 			l := r.lists[e.workspace]
-			l.rows[l.at[key]].rec = rec
+			l.rows[l.at[key]] = rosterRow{key: key, rec: &rec}
 			if old.parent != e.parent {
 				r.shape++
 			}
@@ -147,19 +149,71 @@ func (r *roster) rebuild(workspace string, fresh map[string]record) {
 	}
 	for key, rec := range fresh {
 		if rec.Workspace == workspace {
-			rows = append(rows, rosterRow{key: key, rec: rec})
+			rows = append(rows, rosterRow{key: key, rec: &rec})
 		}
 	}
 	if len(rows) == 0 {
 		delete(r.lists, workspace)
 		return
 	}
-	slices.SortFunc(rows, func(x, y rosterRow) int { return startedFirst(x.rec, y.rec) })
+	slices.SortFunc(rows, func(x, y rosterRow) int { return startedFirst(*x.rec, *y.rec) })
 	at := make(map[string]int, len(rows))
 	for i, row := range rows {
 		at[row.key] = i
 	}
 	r.lists[workspace] = &rosterList{rows: rows, at: at}
+}
+
+func (r *roster) refs(a *app, workspace string) []*record {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sync(a)
+	l := r.lists[workspace]
+	if l == nil {
+		return nil
+	}
+	out := make([]*record, len(l.rows))
+	for i, row := range l.rows {
+		out[i] = row.rec
+	}
+	return out
+}
+
+func (r *roster) sums(workspace string, recs []*record) []uint64 {
+	out := make([]uint64, len(recs))
+	r.mu.Lock()
+	for i, rec := range recs {
+		if row := r.row(workspace, rec); row != nil {
+			out[i] = row.sum
+		}
+	}
+	r.mu.Unlock()
+	fresh := map[int]uint64{}
+	for i, rec := range recs {
+		if out[i] == 0 {
+			out[i] = delta.Sum(rec.forWire())
+			fresh[i] = out[i]
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, sum := range fresh {
+		if row := r.row(workspace, recs[i]); row != nil {
+			row.sum = sum
+		}
+	}
+	return out
+}
+
+func (r *roster) row(workspace string, rec *record) *rosterRow {
+	l := r.lists[workspace]
+	if l == nil {
+		return nil
+	}
+	if i, ok := l.at[rec.ID]; ok && l.rows[i].rec == rec {
+		return &l.rows[i]
+	}
+	return nil
 }
 
 func (r *roster) records(a *app, workspace string, keep func(*record) bool) []record {
@@ -171,16 +225,9 @@ func (r *roster) records(a *app, workspace string, keep func(*record) bool) []re
 	if l == nil {
 		return out
 	}
-	if keep == nil {
-		out = make([]record, len(l.rows))
-		for i := range l.rows {
-			out[i] = l.rows[i].rec
-		}
-		return out
-	}
-	for i := range l.rows {
-		if keep(&l.rows[i].rec) {
-			out = append(out, l.rows[i].rec)
+	for _, row := range l.rows {
+		if keep(row.rec) {
+			out = append(out, *row.rec)
 		}
 	}
 	return out
@@ -192,7 +239,7 @@ func (r *roster) each(a *app, visit func(*record)) {
 	r.sync(a)
 	for _, l := range r.lists {
 		for i := range l.rows {
-			visit(&l.rows[i].rec)
+			visit(l.rows[i].rec)
 		}
 	}
 }
@@ -204,7 +251,7 @@ func (r *roster) sessions(a *app, keep func(*record) bool) []*session {
 	var out []*session
 	for _, l := range r.lists {
 		for i := range l.rows {
-			if keep(&l.rows[i].rec) {
+			if keep(l.rows[i].rec) {
 				out = append(out, r.seen[l.rows[i].key].s)
 			}
 		}

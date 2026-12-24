@@ -458,7 +458,7 @@ func emptyScreen(icon, title, text, note, tone string, buttons ...sdui.Node) sdu
 	return sdui.EmptyState(text, p)
 }
 
-func codeView(recs []record, sc screen, panel codePanel) sdui.Node {
+func codeView(recs []*record, sc screen, panel codePanel) sdui.Node {
 	sc.Code = &panel
 	if unstartedStep(sc) {
 		return sdui.VStack(header(sc), stepView(sc, recs), stepComposer(sc))

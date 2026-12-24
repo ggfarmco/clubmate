@@ -402,7 +402,7 @@ func (a *awake) reseed(ctx context.Context, workspace string) <-chan struct{} {
 
 func (a *awake) seed(ctx context.Context, workspace string) bool {
 	var list []agentsapi.Session
-	err := a.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &list)
+	err := a.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, map[string]bool{"skipClosed": true}, &list)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if _, gone := a.gone.Load(workspace); gone {

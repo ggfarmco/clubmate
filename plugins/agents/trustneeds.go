@@ -111,13 +111,13 @@ func (n *trustNeeds) swap(workspace string, now map[string]bool) map[string]bool
 }
 
 func (a *app) trustWaiting(workspace string) []trustNeed {
-	return trustNeedsOf(a.openRecordsIn(workspace))
+	return trustNeedsOf(recordRefs(a.openRecordsIn(workspace)))
 }
 
-func trustNeedsOf(recs []record) []trustNeed {
+func trustNeedsOf(recs []*record) []trustNeed {
 	byGate := map[string]*trustNeed{}
 	for _, rec := range recs {
-		for _, h := range trustHolds(rec) {
+		for _, h := range trustHolds(*rec) {
 			since := cmp.Or(h.Since, rec.UpdatedAt)
 			n := byGate[h.Gate]
 			if n == nil {

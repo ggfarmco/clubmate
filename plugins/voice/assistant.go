@@ -309,7 +309,7 @@ func (v *voice) voiceSession(ctx context.Context, workspace, stale string) (stri
 	}
 	if sid != "" && sid != stale && version == promptVersion() {
 		var sessions []voiceSessionInfo
-		if err := v.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &sessions); err != nil {
+		if err := v.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, map[string]string{"session": sid}, &sessions); err != nil {
 			return "", err
 		}
 		if slices.ContainsFunc(sessions, func(s voiceSessionInfo) bool { return s.ID == sid && s.StartModel == voiceModel }) {

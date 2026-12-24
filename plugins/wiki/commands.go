@@ -194,12 +194,12 @@ func (w *wiki) who(ctx context.Context, cmd pluginsdk.CommandRun) (caller, error
 	if cmd.Caller == "" {
 		return c, nil
 	}
-	sessions, err := agentcall.Sessions(ctx, w.h, ws.ID)
+	s, ok, err := agentcall.Session(ctx, w.h, ws.ID, cmd.Caller)
 	if err != nil {
 		logError("sessions "+ws.ID, err)
 		return c, nil
 	}
-	if s, ok := agentcall.Find(sessions, cmd.Caller); ok {
+	if ok {
 		c.by = cmp.Or(s.Title, s.ID)
 		if s.Worktree != "" {
 			c.folder = s.Worktree

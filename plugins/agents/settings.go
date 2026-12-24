@@ -428,7 +428,7 @@ func (a *app) rename(s *session, title string, force bool) string {
 	title = s.rec.Title
 	s.mu.Unlock()
 	if set {
-		s.changed(changeUpdate, true)
+		s.changed(changeTitle, true)
 	}
 	return title
 }

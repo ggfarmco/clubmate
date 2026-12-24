@@ -67,7 +67,7 @@ func (v *voice) spokenText(ctx context.Context, workspace string, t agentsapi.Tu
 
 func (v *voice) waitingText(ctx context.Context, workspace string, t agentsapi.Turn) string {
 	var sessions []agentsapi.Session
-	if err := v.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &sessions); err != nil {
+	if err := v.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, map[string]string{"session": t.Session}, &sessions); err != nil {
 		logError("speech sessions", err)
 		return fallbackText(t.Reply)
 	}

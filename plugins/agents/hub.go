@@ -272,7 +272,7 @@ func (a *app) hubPostCommand(ctx context.Context, cmd pluginsdk.CommandRun, args
 	if err != nil {
 		return nil, err
 	}
-	mentions, err := hubMentions(a.roster.records(a, cmd.WorkspaceID, nil), from, channel, text)
+	mentions, err := hubMentions(recordValues(a.roster.refs(a, cmd.WorkspaceID)), from, channel, text)
 	if err != nil {
 		return nil, err
 	}

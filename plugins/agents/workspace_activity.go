@@ -57,11 +57,11 @@ func (a *app) workspaceActivities(branch func(record) string) map[string]workspa
 	return out
 }
 
-func (a *app) activityInfos(workspaceID string, recs []record) []sessionInfo {
-	nest := reviewNests(recs)
+func (a *app) activityInfos(workspaceID string, recs []*record) []sessionInfo {
+	nest := nestsOf(recs)
 	out := make([]sessionInfo, 0, len(recs))
-	for i := range recs {
-		out = append(out, baseInfo(&recs[i], nest))
+	for _, rec := range recs {
+		out = append(out, baseInfo(rec, nest))
 	}
 	out = append(out, a.needRows(workspaceID, recs)...)
 	underCards(out)

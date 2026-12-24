@@ -545,23 +545,24 @@ func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace p
 		}
 	}
 	card, named := cardOnScreen(shown)
-	var s *session
-	info, ok := namedCardSession(f.infos, card, named)
-	if !ok && !a.cardNeeds.hidesChat(workspace.ID, card) {
-		info, ok = shownCardSession(f.infos, card)
+	sid := ""
+	if worksOnCard(f.recs, card, named) {
+		sid = named
+	} else if !a.cardNeeds.hidesChat(workspace.ID, card) {
+		if info, ok := shownCardSession(f.infos, card); ok {
+			sid = info.ID
+		}
 	}
-	if ok {
-		s = a.session(info.ID)
-	}
+	s := a.session(sid)
 	if s == nil {
 		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(""))
 	}
 	entry := a.cardNeeds.asking(workspace.ID, card)
-	sc := a.screen(ctx, workspace.ID, s, f.children[info.ID])
+	sc := a.screen(ctx, workspace.ID, s, f.children[sid])
 	sc.Workspace, sc.Folders = workspace.Name, workspace
-	if entry.Session == info.ID {
+	if entry.Session == sid {
 		sc.OnCard, sc.NoDocOnCard = entry.Request, entry.Doc == agentsapi.AskWaitNone
 		sc.View = sc.View.onCard(entry.Request)
 	}
-	return info.ID, a.push(ctx, p, workspace.ID, factoryChatSlot, codeView(f.all, sc, codePanel{}))
+	return sid, a.push(ctx, p, workspace.ID, factoryChatSlot, codeView(f.recs, sc, codePanel{}))
 }

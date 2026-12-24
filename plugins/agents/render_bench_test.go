@@ -26,7 +26,7 @@ func BenchmarkRenderMainAndCode(b *testing.B) {
 		for b.Loop() {
 			mainView(benchScreen(s))
 			sc := benchScreen(s)
-			codeView([]record{rec}, sc, codePanel{})
+			codeView([]*record{&rec}, sc, codePanel{})
 		}
 	})
 	b.Run("marshal", func(b *testing.B) {
@@ -38,7 +38,7 @@ func BenchmarkRenderMainAndCode(b *testing.B) {
 				b.Fatal(err)
 			}
 			sc := benchScreen(s)
-			code, err := json.Marshal(codeView([]record{rec}, sc, codePanel{}))
+			code, err := json.Marshal(codeView([]*record{&rec}, sc, codePanel{}))
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -234,8 +234,8 @@ func BenchmarkRenderLargeWorkspace(b *testing.B) {
 	})
 	b.Run("sessions", func(b *testing.B) {
 		frame(b, func() error {
-			infos, _, _ := a.listInfos(b.Context(), "w", pluginsdk.Workspace{}, repo, nil)
-			a.graphState(b.Context(), "w", infos, nil)
+			l, _, _ := a.listInfos(b.Context(), "w", pluginsdk.Workspace{}, repo, nil, sessionsArgs{}.leftOut)
+			a.graphState(b.Context(), "w", l, nil)
 			return nil
 		})
 	})

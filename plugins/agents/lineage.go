@@ -157,7 +157,7 @@ func (a *app) finished(t agentsapi.Turn) bool {
 }
 
 func (a *app) activeBelow(workspace, id string) bool {
-	return activeDescendant(id, statusKids(a.list(workspace), a.gateRunOpen), map[string]bool{}) != ""
+	return activeDescendant(id, statusKids(a.refs(workspace), a.gateRunOpen), map[string]bool{}) != ""
 }
 
 func statusParent(rec record) string {
@@ -167,10 +167,9 @@ func statusParent(rec record) string {
 	return rec.ParentSession
 }
 
-func statusKids(recs []record, live func(string) bool) map[string][]*record {
+func statusKids(recs []*record, live func(string) bool) map[string][]*record {
 	kids := map[string][]*record{}
-	for i := range recs {
-		rec := &recs[i]
+	for _, rec := range recs {
 		if p := statusParent(*rec); p != "" && !rec.isAside() {
 			kids[p] = append(kids[p], rec)
 		}
@@ -181,21 +180,21 @@ func statusKids(recs []record, live func(string) bool) map[string][]*record {
 	return kids
 }
 
-func kidsOf(recs []record) map[string][]*record {
+func kidsOf(recs []*record) map[string][]*record {
 	kids := map[string][]*record{}
-	for i := range recs {
-		if rec := &recs[i]; rec.ParentSession != "" && !rec.isAside() {
+	for _, rec := range recs {
+		if rec.ParentSession != "" && !rec.isAside() {
 			kids[rec.ParentSession] = append(kids[rec.ParentSession], rec)
 		}
 	}
 	return kids
 }
 
-func childStatuses(recs []record, live func(string) bool) map[string]string {
+func childStatuses(recs []*record, live func(string) bool) map[string]string {
 	kids := statusKids(recs, live)
 	out := map[string]string{}
 	for _, rec := range recs {
-		if rec.Status != statusDone && rec.Status != statusIdle || needsYou(rec) {
+		if rec.Status != statusDone && rec.Status != statusIdle || needsYou(*rec) {
 			continue
 		}
 		if st := activeDescendant(rec.ID, kids, map[string]bool{}); st != "" {

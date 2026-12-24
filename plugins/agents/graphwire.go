@@ -64,10 +64,10 @@ func (a *app) startGraphs(ctx context.Context, after int64) {
 }
 
 func (a *app) graphSessions(_ context.Context, workspace string) ([]agentsapi.Session, error) {
-	recs := a.list(workspace)
+	recs := a.refs(workspace)
 	out := make([]agentsapi.Session, 0, len(recs))
-	for i := range recs {
-		out = append(out, graphSession(&recs[i]))
+	for _, rec := range recs {
+		out = append(out, graphSession(rec))
 	}
 	for _, info := range a.needRows(workspace, recs) {
 		out = append(out, graphSession(info.record))
@@ -109,10 +109,10 @@ type graphState struct {
 	now    time.Time
 }
 
-func (a *app) graphState(ctx context.Context, workspace string, infos []sessionInfo, runs []graphs.RunSnapshot) graphState {
+func (a *app) graphState(ctx context.Context, workspace string, l listRows, runs []graphs.RunSnapshot) graphState {
 	var service []sessionInfo
 	asking := 0
-	for _, info := range infos {
+	for _, info := range l.infos {
 		if info.Service && !info.closed() {
 			service = append(service, info)
 		}
@@ -128,26 +128,34 @@ func (a *app) graphState(ctx context.Context, workspace string, infos []sessionI
 	}
 	sortGateRows(rows)
 	defs := a.graphs.Definitions(ctx, workspace)
-	recs := make([]*record, 0, len(infos))
-	for i := range infos {
-		recs = append(recs, infos[i].record)
-	}
-	queues := a.queueTrees(workspace, recs)
-	return graphState{runs: runRows(runs, stepInfos(runs, infos)), dock: dockRows(service, gateCounts(rows, queues, asking), defs), defs: defs, gates: rows, queues: queues, now: time.Now()}
+	queues := a.queueTrees(workspace, l.recs)
+	return graphState{runs: runRows(runs, stepInfos(runs, l)), dock: dockRows(service, gateCounts(rows, queues, asking), defs), defs: defs, gates: rows, queues: queues, now: time.Now()}
 }
 
-func stepInfos(runs []graphs.RunSnapshot, infos []sessionInfo) map[string]sessionInfo {
-	index := infoIndex(infos)
+func stepInfos(runs []graphs.RunSnapshot, l listRows) map[string]sessionInfo {
 	out := map[string]sessionInfo{}
+	if len(runs) == 0 {
+		return out
+	}
+	index, byID := infoIndex(l.infos), recordsByID(l.recs)
+	add := func(id string) (sessionInfo, bool) {
+		if i, ok := index[id]; ok {
+			out[id] = l.infos[i]
+			return out[id], true
+		}
+		rec, ok := byID[id]
+		if !ok {
+			return sessionInfo{}, false
+		}
+		info := baseInfo(rec, l.nests)
+		info.Aside = asideViewOf(*rec)
+		out[id] = info
+		return info, true
+	}
 	for _, r := range runs {
 		for _, n := range r.Nodes {
-			i, ok := index[n.Session]
-			if !ok {
-				continue
-			}
-			out[n.Session] = infos[i]
-			if up, ok := index[infos[i].ParentSession]; ok {
-				out[infos[i].ParentSession] = infos[up]
+			if info, ok := add(n.Session); ok {
+				add(info.ParentSession)
 			}
 		}
 	}

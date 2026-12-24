@@ -280,6 +280,7 @@ func (a *app) forgetWorkspace(workspaceID string) {
 		a.notes.cardsListed(cardList{workspace: workspaceID})
 	}
 	a.flows.Forget(workspaceID)
+	a.folders.ResetOwners(workspaceID)
 	a.tools.forget(workspaceID)
 	if p != nil {
 		p.throttle.stop()
@@ -352,7 +353,7 @@ func (a *app) render(ctx context.Context, workspaceID string) error {
 type listFrame struct {
 	selected string
 	queue    bool
-	all      []record
+	recs     []*record
 	children map[string]string
 	rows     []sessionRow
 	infos    []sessionInfo
@@ -412,19 +413,10 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 		return err
 	}
 	home, _, _ := workRoot(workspace)
-	all := a.list(workspaceID)
-	kids := kidsOf(all)
+	all := a.refs(workspaceID)
 	groups := groupKeys(all, home)
-	infos := a.infosOf(workspaceID, all)
 	runs := a.graphs.Runs(workspaceID)
-	index := a.closedIndex(workspaceID, sessionRecords(infos), runs)
-	setOlder(infos, index.Older)
-	children := map[string]string{}
-	for i := range infos {
-		if infos[i].ChildStatus != "" {
-			children[infos[i].ID] = infos[i].ChildStatus
-		}
-	}
+	index := a.closedIndex(workspaceID, all, runs)
 	selected, err := a.resolveSelected(ctx, workspaceID, all)
 	if err != nil {
 		return err
@@ -433,26 +425,34 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 		return err
 	}
 	treeSel := a.treeSelection(workspaceID, selected)
-	graphs := a.graphState(ctx, workspaceID, infos, runs)
-	index.Groups = withEmptied(index.Groups, graphs.runs)
 	a.uiMu.Lock()
-	side := sideOf(index, p.collapsed, p.more, askOwner(treeSel))
+	folded, more := maps.Clone(p.collapsed), maps.Clone(p.more)
 	a.uiMu.Unlock()
+	skip := index.skipQuiet()
+	for id, hidden := range sideOf(index, folded, more, askOwner(treeSel)).hide {
+		if !hidden {
+			skip.keep(id)
+		}
+	}
+	l := a.infosOf(workspaceID, all, skip)
+	graphs := a.graphState(ctx, workspaceID, l, runs)
+	index.Groups = withEmptied(index.Groups, graphs.runs)
+	side := sideOf(index, folded, more, askOwner(treeSel))
 	recs := sidebarWindow(shownRecords(all, side.hide), side.hide)
 	rows := make([]sessionRow, 0, len(recs))
-	needs := a.runNeeds.byRun(workspaceID)
-	infoAt := infoIndex(infos)
+	infoAt := infoIndex(l.infos)
 	byRun := runsByID(graphs.runs)
-	nest := reviewNests(recs)
-	for _, rec := range recs {
-		row := a.sessionRow(ctx, rec, children[rec.ID])
-		row.CloseAsk = a.closeAsk(rec, kids).Message
+	nest := nestsOf(recs)
+	for _, shared := range recs {
+		rec := *shared
+		row := a.sessionRow(ctx, rec, l.children[rec.ID])
+		row.CloseAsk = a.closeAsk(rec, l.kids).Message
 		if i, ok := infoAt[rec.ID]; ok {
-			info := &infos[i]
+			info := &l.infos[i]
 			row.pausedAs(*info)
 			row.Owner = info.QueueOwner
 		}
-		row.attachNeeds(needs, nest)
+		row.attachNeeds(l.needs, nest)
 		if rec.Run != nil {
 			row.RunRow = byRun[rec.Run.ID]
 		}
@@ -482,7 +482,7 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 	}
 	plus := graphs.plus(dock, collapsed)
 	plus.closed = side
-	plus.over = func(id string) []foldStep { return foldFactsOf(infos, graphs.runs, index).over(id) }
+	plus.over = func(id string) []foldStep { return foldFactsOf(l, graphs.runs, index).over(id) }
 	plus.away = awayEntryOf(a.news.View(workspaceID))
 	tools := a.rowTools(workspace)
 	plus.tools = &tools
@@ -493,11 +493,11 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 		return joinErrs(append(errs, err))
 	}
 	plus.picker = a.pickerButton(ctx, workspaceID)
-	errs = append(errs, a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, askOwner(treeSel), collapsed, time.Now(), home, groups, search, plus, inboxOf(infos))))
+	errs = append(errs, a.push(ctx, p, workspaceID, sidebarSlot, sidebarView(rows, askOwner(treeSel), collapsed, time.Now(), home, groups, search, plus, inboxOf(l.infos))))
 	if ctx.Err() != nil {
 		return joinErrs(errs)
 	}
-	f := &listFrame{selected: selected, queue: queue, all: all, children: children, rows: rows, infos: infos}
+	f := &listFrame{selected: selected, queue: queue, recs: all, children: l.children, rows: rows, infos: l.infos}
 	logError("render gates", a.renderGates(ctx, p, workspace, slots))
 	logError("render times", a.renderTimes(ctx, p, workspace, slots))
 	errs = append(errs, a.renderPanes(ctx, p, workspace, slots, f))
@@ -531,7 +531,7 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 		}
 	}
 	if slices.Contains(slots, mainSlot) {
-		main := a.firstScreen(ctx, workspace, len(f.all) == 0, false).node()
+		var main sdui.Node
 		if queue {
 			q := a.openQueueScreen(workspaceID, f.rows, a.queueCurrent(workspaceID, selected))
 			q.Now = time.Now()
@@ -551,6 +551,8 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 			main = mainView(sc)
 			rendered[selected] = &renderedView{screen: &sc, node: main}
 			onScreen[selected] = true
+		} else {
+			main = a.firstScreen(ctx, workspace, len(f.recs) == 0, false).node()
 		}
 		errs = append(errs, a.push(ctx, p, workspaceID, mainSlot, main))
 	}
@@ -583,7 +585,7 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 		}
 	}
 	if slices.Contains(slots, startSlot) {
-		errs = append(errs, a.push(ctx, p, workspaceID, startSlot, a.firstScreen(ctx, workspace, len(f.all) == 0, true).node()))
+		errs = append(errs, a.push(ctx, p, workspaceID, startSlot, a.firstScreen(ctx, workspace, len(f.recs) == 0, true).node()))
 	}
 	if slices.Contains(slots, factoryChatSlot) {
 		sid, err := a.renderFactoryChat(ctx, p, workspace, f)
@@ -595,7 +597,7 @@ func (a *app) renderPanes(ctx context.Context, p *workspaceUI, workspace plugins
 	}
 	for _, slot := range []string{wikiChatSlot, codeSlot} {
 		if slices.Contains(slots, slot) {
-			sid, err := a.renderChat(ctx, p, workspace, f.all, f.children, rendered[selected].screenOf(), slot)
+			sid, err := a.renderChat(ctx, p, workspace, recordValues(f.recs), f.children, rendered[selected].screenOf(), slot)
 			if err != nil {
 				errs = append(errs, err)
 				continue
@@ -1031,7 +1033,7 @@ func (a *app) push(ctx context.Context, p *workspaceUI, workspaceID, slot string
 	return nil
 }
 
-func (a *app) resolveSelected(ctx context.Context, workspaceID string, recs []record) (string, error) {
+func (a *app) resolveSelected(ctx context.Context, workspaceID string, recs []*record) (string, error) {
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
 	restored, selected := p.restored, p.selected
@@ -1049,12 +1051,12 @@ func (a *app) resolveSelected(ctx context.Context, workspaceID string, recs []re
 		a.uiMu.Unlock()
 	}
 	resolved := selected
-	if (!pageID(selected) || a.deadPage(ctx, workspaceID, selected)) && !slices.ContainsFunc(recs, func(r record) bool { return r.ID == selected }) {
+	if (!pageID(selected) || a.deadPage(ctx, workspaceID, selected)) && !slices.ContainsFunc(recs, func(r *record) bool { return r.ID == selected }) {
 		a.uiMu.Lock()
 		back := p.back
 		a.uiMu.Unlock()
 		resolved = newestPick(recs)
-		if pageID(selected) && slices.ContainsFunc(recs, func(r record) bool { return r.ID == back }) {
+		if pageID(selected) && slices.ContainsFunc(recs, func(r *record) bool { return r.ID == back }) {
 			resolved = back
 		}
 	}

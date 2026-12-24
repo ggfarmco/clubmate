@@ -43,7 +43,7 @@ func unstartedStep(sc screen) bool {
 	return sc.View.Session.Run != nil && startable(sc)
 }
 
-func stepView(sc screen, recs []record) sdui.Node {
+func stepView(sc screen, recs []*record) sdui.Node {
 	rec := sc.View.Session
 	sid := rec.ID
 	nodes := []sdui.Node{sdui.VStack(
@@ -51,7 +51,7 @@ func stepView(sc screen, recs []record) sdui.Node {
 		sdui.Node{Type: "text", Props: map[string]any{"text": nodeLabel(rec) + " is a step of " + stepGraph(rec), "style": "title"}},
 		sdui.MutedText(stepNoteFor(rec.Run.After)),
 	)}
-	steps := slices.DeleteFunc(slices.Clone(recs), func(r record) bool { return r.Run == nil || r.Run.ID != rec.Run.ID })
+	steps := recordValues(slices.DeleteFunc(slices.Clone(recs), func(r *record) bool { return runID(*r) != rec.Run.ID }))
 	slices.SortStableFunc(steps, startedFirst)
 	for _, step := range steps {
 		state := cmp.Or(stepStates[step.Status], stepStates[statusIdle])

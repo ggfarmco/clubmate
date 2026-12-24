@@ -38,7 +38,7 @@ func (a *app) withResultContent(v *transcriptView, s *session) {
 	}
 	children := ""
 	if !rec.closed() {
-		children = childStatuses(a.list(rec.Workspace), a.gateRunOpen)[rec.ID]
+		children = childStatuses(a.refs(rec.Workspace), a.gateRunOpen)[rec.ID]
 	}
 	v.Result = s.resultState(children).transcript(rec)
 	if v.Result != nil && s.results.Due(time.Now(), lateFactsEvery) {

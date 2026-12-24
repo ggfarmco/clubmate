@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/agents/internal/repocache"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -48,6 +49,8 @@ type spaceFolder struct {
 type spaceFolders struct {
 	list    []spaceFolder
 	primary func(worktree string) string
+	owners  *repocache.Owners
+	checked map[string]repocache.Owner
 }
 
 type folderUse struct {
@@ -56,7 +59,17 @@ type folderUse struct {
 }
 
 func (a *app) spaceFolders(ctx context.Context, w pluginsdk.Workspace) spaceFolders {
-	return readSpaceFolders(w, func(worktree string) string { return a.folders.PrimaryOf(ctx, worktree) })
+	out := readSpaceFolders(w, func(worktree string) string { return a.folders.PrimaryOf(ctx, worktree) })
+	out.owners, out.checked = a.folders.Owners(w.ID, out.key()), map[string]repocache.Owner{}
+	return out
+}
+
+func (s spaceFolders) key() string {
+	var b strings.Builder
+	for _, f := range s.list {
+		fmt.Fprintf(&b, "%q %q %q %q %t\n", f.Path, f.real, f.primary, f.rel, f.missing)
+	}
+	return b.String()
 }
 
 func readSpaceFolders(w pluginsdk.Workspace, primary func(worktree string) string) spaceFolders {
@@ -88,27 +101,38 @@ func (s spaceFolders) place(real string) (string, string, bool) {
 	return s.primary(top), relTo(top, real), true
 }
 
-func (s spaceFolders) owner(worktree string) int {
+func (s spaceFolders) owner(worktree string) repocache.Owner {
+	owner, ok := s.checked[worktree]
+	if !ok {
+		owner = s.owners.Of(worktree, func() (repocache.Owner, bool) { return s.findOwner(worktree) })
+		s.checked[worktree] = owner
+	}
+	return owner
+}
+
+func (s spaceFolders) findOwner(worktree string) (repocache.Owner, bool) {
 	real := gitrepo.Canonical(worktree)
 	if i := slices.IndexFunc(s.list, func(f spaceFolder) bool { return f.real == real }); i >= 0 {
-		return i
+		return repocache.Owner{At: i, Same: true}, true
 	}
+	primary, rel, repo := s.place(real)
+	sure := !repo || primary != ""
 	best := -1
-	if primary, rel, _ := s.place(real); primary != "" {
+	if primary != "" {
 		for i, f := range s.list {
 			switch {
 			case f.primary != primary:
 			case f.rel == rel:
-				return i
+				return repocache.Owner{At: i}, sure
 			case best < 0:
 				best = i
 			}
 		}
 	}
-	if best >= 0 {
-		return best
+	if best < 0 {
+		best = s.holder(real)
 	}
-	return s.holder(real)
+	return repocache.Owner{At: best}, sure
 }
 
 func (s spaceFolders) holder(real string) int {
@@ -126,12 +150,12 @@ func (s spaceFolders) label(worktree, branch string) string {
 	if len(s.list) < 2 {
 		return place
 	}
-	i := s.owner(worktree)
-	if i < 0 {
+	owner := s.owner(worktree)
+	if owner.At < 0 {
 		return place
 	}
-	f := s.list[i]
-	if branch == "" && f.real == gitrepo.Canonical(worktree) {
+	f := s.list[owner.At]
+	if branch == "" && owner.Same {
 		return f.name
 	}
 	return f.name + folderLabelJoin + place
@@ -140,18 +164,13 @@ func (s spaceFolders) label(worktree, branch string) string {
 func (s spaceFolders) uses(rows []sessionRow, order map[string]string) []folderUse {
 	uses := make([]folderUse, len(s.list))
 	first := make([]string, len(s.list))
-	owners := map[string]int{}
 	roots, _ := sidebarTree(rows)
 	for _, row := range roots {
 		if row.Rec.closed() || row.Rec.restricted() {
 			continue
 		}
 		wt := row.Rec.Worktree
-		i, ok := owners[wt]
-		if !ok {
-			i = s.owner(wt)
-			owners[wt] = i
-		}
+		i := s.owner(wt).At
 		if i < 0 {
 			continue
 		}

@@ -155,21 +155,22 @@ type foldFacts struct {
 	under  map[string]string
 }
 
-func foldFactsOf(infos []sessionInfo, runs []agentsapi.RunRow, closed closedIndex) foldFacts {
-	nest := nestsOf(sessionRecords(infos))
+func foldFactsOf(l listRows, runs []agentsapi.RunRow, closed closedIndex) foldFacts {
 	byRun := runsByID(runs)
-	f := foldFacts{Closed: closed, rows: make(map[string]sessionRow, len(infos)), up: map[string]string{}, runs: map[string]string{}, under: map[string]string{}}
-	rows := make([]sessionRow, 0, len(infos))
-	for i := range infos {
-		if infos[i].Kind != "" {
-			if infos[i].Kind == kindRun && infos[i].RowUnder != "" {
-				f.under[infos[i].ID] = infos[i].RowUnder
-			}
-			continue
+	index := infoIndex(l.infos)
+	f := foldFacts{Closed: closed, rows: make(map[string]sessionRow, len(l.recs)), up: map[string]string{}, runs: map[string]string{}, under: map[string]string{}}
+	for _, info := range l.infos {
+		if info.Kind == kindRun && info.RowUnder != "" {
+			f.under[info.ID] = info.RowUnder
 		}
-		row := sessionRow{Rec: infos[i].record, RunRow: byRun[runID(*infos[i].record)]}
-		row.pausedAs(infos[i])
-		if n, ok := nest[row.Rec.ID]; ok {
+	}
+	rows := make([]sessionRow, 0, len(l.recs))
+	for _, rec := range l.recs {
+		row := sessionRow{Rec: rec, RunRow: byRun[runID(*rec)]}
+		if i, ok := index[rec.ID]; ok {
+			row.pausedAs(l.infos[i])
+		}
+		if n, ok := l.nests[rec.ID]; ok {
 			row.Nest = &n
 		}
 		rows = append(rows, row)

@@ -43,11 +43,7 @@ func listKey(rec record) string {
 	return rec.CreatedAt.UTC().Format(startLayout) + " " + rec.ID
 }
 
-func groupKeys(recs []record, home string) map[string]string {
-	return groupKeysOf(recordRefs(recs), home)
-}
-
-func groupKeysOf(recs []*record, home string) map[string]string {
+func groupKeys(recs []*record, home string) map[string]string {
 	keys := map[string]string{}
 	for _, rec := range recs {
 		if g := boardGroup(rec); g != "" {
@@ -69,9 +65,8 @@ func groupKeysOf(recs []*record, home string) map[string]string {
 	return keys
 }
 
-func setOrder(infos []sessionInfo, home string) {
-	recs := sessionRecords(infos)
-	groups := groupKeysOf(recs, home)
+func setOrder(infos []sessionInfo, recs []*record, home string) {
+	groups := groupKeys(recs, home)
 	firstNode := map[string]*record{}
 	for _, rec := range recs {
 		if run := runID(*rec); run != "" {
@@ -91,13 +86,18 @@ func setOrder(infos []sessionInfo, home string) {
 	}
 }
 
-func setGroupLabels(infos []sessionInfo, label func(worktree string) string) {
+func setGroupLabels(infos []sessionInfo, recs []*record, label func(worktree string) string) {
 	labels := map[string]string{}
+	byDay := func(worktree string) bool {
+		return slices.ContainsFunc(recs, func(rec *record) bool {
+			return rec.Worktree == worktree && rec.Night == "" && boardGroup(rec) == ""
+		})
+	}
 	for _, info := range infos {
 		if info.Kind == "" && boardGroup(info.record) != "" {
 			continue
 		}
-		if _, ok := labels[info.Worktree]; !ok && info.ListGroupKey != "" && info.Night == "" {
+		if _, ok := labels[info.Worktree]; !ok && info.ListGroupKey != "" && (info.Night == "" || byDay(info.Worktree)) {
 			labels[info.Worktree] = label(info.Worktree)
 		}
 	}
@@ -117,20 +117,9 @@ func waitingDoc(doc gatedDoc, root string) docWaiting {
 	return docWaiting{Path: doc.Path, Title: docName(doc), Kind: docext.Kind(file), Rel: relTo(root, file)}
 }
 
-func sessionRecords(infos []sessionInfo) []*record {
-	out := make([]*record, 0, len(infos))
-	for i := range infos {
-		if infos[i].Kind == "" {
-			out = append(out, infos[i].record)
-		}
-	}
-	return out
-}
-
-func setListRows(infos []sessionInfo, needs map[string]runNeed) listTree {
-	recs := sessionRecords(infos)
-	nest := nestsOf(recs)
-	rows := make([]sessionRow, 0, len(recs))
+func setListRows(l listRows) listTree {
+	infos := l.infos
+	rows := make([]sessionRow, 0, len(infos))
 	index := make(map[string]int, len(infos))
 	for i := range infos {
 		info := &infos[i]
@@ -145,7 +134,7 @@ func setListRows(infos []sessionInfo, needs map[string]runNeed) listTree {
 			continue
 		}
 		row := sessionRow{Rec: infos[i].record, Children: info.ChildStatus, Landing: info.Landing, Ungated: info.Ungated, Owner: info.QueueOwner, AgentWords: info.AgentWords}
-		row.attachNeeds(needs, nest)
+		row.attachNeeds(l.needs, l.nests)
 		rows = append(rows, row)
 		for _, doc := range info.OpenOnSelect {
 			if !slices.ContainsFunc(infos[i].DocsWaiting, func(w docWaiting) bool { return docFile(w.Path) == docFile(doc.Path) }) {
@@ -199,7 +188,7 @@ func (a *app) workspaceHome(ctx context.Context, workspaceID string) (pluginsdk.
 	return workspace, home, err
 }
 
-func sidebarWindow(recs []record, exempt map[string]bool) []record {
+func sidebarWindow(recs []*record, exempt map[string]bool) []*record {
 	drop := -maxSidebarRows
 	for i := range recs {
 		if _, ok := exempt[recs[i].ID]; !ok {
@@ -209,7 +198,7 @@ func sidebarWindow(recs []record, exempt map[string]bool) []record {
 	if drop <= 0 {
 		return recs
 	}
-	out := make([]record, 0, len(recs)-drop)
+	out := make([]*record, 0, len(recs)-drop)
 	for i := range recs {
 		if _, ok := exempt[recs[i].ID]; !ok && drop > 0 {
 			drop--
@@ -220,14 +209,14 @@ func sidebarWindow(recs []record, exempt map[string]bool) []record {
 	return out
 }
 
-func shownRecords(recs []record, hide map[string]bool) []record {
+func shownRecords(recs []*record, hide map[string]bool) []*record {
 	n := 0
 	for i := range recs {
 		if !hide[recs[i].ID] {
 			n++
 		}
 	}
-	out := make([]record, 0, n)
+	out := make([]*record, 0, n)
 	for i := range recs {
 		if !hide[recs[i].ID] {
 			out = append(out, recs[i])
@@ -236,7 +225,7 @@ func shownRecords(recs []record, hide map[string]bool) []record {
 	return out
 }
 
-func newestPick(recs []record) string {
+func newestPick(recs []*record) string {
 	for _, rec := range slices.Backward(recs) {
 		if !rec.restricted() && rec.GateFor == nil {
 			return rec.ID

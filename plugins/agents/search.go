@@ -7,13 +7,13 @@ type searchArgs struct {
 }
 
 func (a *app) search(workspaceID, query string) []textsearch.Result {
-	return a.searchIn(a.list(workspaceID), query)
+	return a.searchIn(a.refs(workspaceID), query)
 }
 
-func (a *app) searchIn(recs []record, query string) []textsearch.Result {
+func (a *app) searchIn(recs []*record, query string) []textsearch.Result {
 	sessions := make([]textsearch.Session, len(recs))
 	for i, rec := range recs {
-		sessions[i] = textsearch.Session{ID: rec.ID, Title: rec.Title, Status: rec.Status, Worktree: rec.Worktree, ParentSession: rec.ParentSession, UpdatedAt: rec.UpdatedAt, Log: logPath(a.stateDir, rec.ID), AgentWords: func() string { return rowAgentWords(rec) }}
+		sessions[i] = textsearch.Session{ID: rec.ID, Title: rec.Title, Status: rec.Status, Worktree: rec.Worktree, ParentSession: rec.ParentSession, UpdatedAt: rec.UpdatedAt, Log: logPath(a.stateDir, rec.ID), AgentWords: func() string { return rowAgentWords(*rec) }}
 	}
 	return a.texts.Search(sessions, query)
 }

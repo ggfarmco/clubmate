@@ -206,8 +206,8 @@ type queueOwned struct {
 	Waits    bool   `json:"-"`
 }
 
-func (a *app) queueOwners(workspaceID string, recs []record) map[string]*queueOwned {
-	return ownersOf(a.queuesIn(workspaceID), recordRefs(recs))
+func (a *app) queueOwners(workspaceID string, recs []*record) map[string]*queueOwned {
+	return ownersOf(a.queuesIn(workspaceID), recs)
 }
 
 func (a *app) sessionQueueOwner(workspaceID, id string) *queueOwned {
@@ -215,7 +215,7 @@ func (a *app) sessionQueueOwner(workspaceID, id string) *queueOwned {
 	if len(queues) == 0 {
 		return nil
 	}
-	return ownersOf(queues, recordRefs(a.roster.records(a, workspaceID, nil)))[id]
+	return ownersOf(queues, a.roster.refs(a, workspaceID))[id]
 }
 
 func (a *app) queuesIn(workspaceID string) []landQueue {

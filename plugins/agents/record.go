@@ -326,7 +326,6 @@ type sessionInfo struct {
 	entry           *needEntry
 	need            *runNeed
 	gatePoint       string
-	olderRoot       string
 }
 
 type docWaiting struct {
@@ -424,6 +423,14 @@ func (r record) loadStamps() loadStamps {
 
 func (r *record) setLoadStamps(st loadStamps) {
 	r.Turns, r.ModeLabel, r.Unprompted = st.turns, st.modeLabel, st.unprompted
+}
+
+func (r record) forWire() record {
+	r.HubPrior, r.HubMissed, r.HubSeen, r.HubAsks = nil, nil, nil, nil
+	r.DocIndex, r.NeighboursTold, r.QueueTold, r.LandOverlap = nil, nil, nil, nil
+	r.Prompts, r.PromptArms, r.Routed = nil, nil, false
+	r.PermAskedAt, r.Discuss = nil, nil
+	return r
 }
 
 func (r record) closed() bool {

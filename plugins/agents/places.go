@@ -91,7 +91,7 @@ func (a *app) places(ctx context.Context, workspaceID string, args placesArgs) (
 		return out, nil
 	}
 	groups := map[string]string{gitrepo.Canonical(home): homeListGroup}
-	for wt, key := range groupKeys(a.list(workspaceID), home) {
+	for wt, key := range groupKeys(a.refs(workspaceID), home) {
 		groups[gitrepo.Canonical(wt)] = key
 	}
 	gated := toolGatedRepos(a.gatesOrLast(ctx))

@@ -773,7 +773,7 @@ func (a *app) panelChat(ctx context.Context, workspace pluginsdk.Workspace, cc c
 	if sameTree(rec.Worktree, cc.Root) {
 		panel.File = a.panelFile(workspace.ID, cc)
 	}
-	return codeView(recs, *sc, panel)
+	return codeView(recordRefs(recs), *sc, panel)
 }
 
 func backButton() sdui.Node {

@@ -29,6 +29,7 @@ type Folders struct {
 	mu      sync.Mutex
 	entries map[string]folderEntry
 	primary map[string]string
+	owners  map[string]*Owners
 	Open    func(ctx context.Context, repo string) (*gitrepo.Folder, error)
 }
 

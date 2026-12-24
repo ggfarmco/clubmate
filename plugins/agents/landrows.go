@@ -287,10 +287,6 @@ func earlierRound(point string) gateRound {
 	return gateRound{Label: reviewEarlier}
 }
 
-func reviewNests(recs []record) map[string]reviewerNest {
-	return nestsOf(recordRefs(recs))
-}
-
 func nestsOf(recs []*record) map[string]reviewerNest {
 	byID := recordsByID(recs)
 	out := map[string]reviewerNest{}

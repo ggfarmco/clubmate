@@ -26,6 +26,7 @@ const (
 	changeReview   = agentsapi.ChangeReview
 	changeUsage    = agentsapi.ChangeUsage
 	changeLinks    = agentsapi.ChangeLinks
+	changeTitle    = agentsapi.ChangeTitle
 
 	notifyPermission = "permission"
 	notifyQuestion   = "question"

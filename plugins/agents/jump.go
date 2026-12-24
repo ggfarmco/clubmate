@@ -381,9 +381,11 @@ func (a *app) unfoldOver(ctx context.Context, workspaceID, id string) error {
 	if err := a.restoreCollapsed(ctx, workspaceID); err != nil {
 		return err
 	}
-	infos := a.infos(workspaceID)
 	runs := a.graphs.Runs(workspaceID)
-	facts := foldFactsOf(infos, runRows(runs, stepInfos(runs, infos)), a.closedIndex(workspaceID, sessionRecords(infos), runs))
+	recs := a.refs(workspaceID)
+	index := a.closedIndex(workspaceID, recs, runs)
+	l := a.infosOf(workspaceID, recs, index.skipQuiet())
+	facts := foldFactsOf(l, runRows(runs, stepInfos(runs, l)), index)
 	a.uiMu.Lock()
 	open := unfolds(facts.over(askOwner(id)), p.collapsed)
 	a.uiMu.Unlock()

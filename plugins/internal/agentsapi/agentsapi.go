@@ -37,6 +37,7 @@ const (
 	ChangeUsage    = "usage"
 	ChangeLinks    = "links"
 	ChangeBelow    = "below"
+	ChangeTitle    = "title"
 	ChangeAway     = "away"
 	ChangeNeeds    = "needs"
 

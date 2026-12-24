@@ -12,9 +12,9 @@ import (
 	"clubmate/plugins/internal/agentsapi"
 )
 
-func TestAClosedJobKeepsItsRowAfterARestartAndOnlySelectingItUnfoldsTheRow(t *testing.T) {
+func TestAClosedJobKeepsItsRowAndItsNewNameReachesAClientAfterARestart(t *testing.T) {
 	t.Parallel()
-	f := start(t, map[string]any{"resume": true})
+	f := startEnv(t, []string{"CLUBMATE_AGENTS_OLDER_AFTER=1ms"}, map[string]any{"resume": true})
 	workspace := f.workspace(t, newRepo(t))
 	f.waitStarted(t, workspace, f.newSession(t, workspace))
 	job := func(plugin string, args map[string]any) string {
@@ -28,11 +28,19 @@ func TestAClosedJobKeepsItsRowAfterARestartAndOnlySelectingItUnfoldsTheRow(t *te
 	job("memory", map[string]any{"title": "Memory tidy", "background": true})
 	assert.ErrorContains(t, f.run(t, workspace, "agents.new", map[string]any{"jobName": "News"}, nil), "only the cron plugin")
 
-	f.restartPlugin(t, workspace)
-
 	var page struct {
+		Cursor       string                  `json:"cursor"`
+		Removed      []string                `json:"removed"`
 		ClosedGroups []agentsapi.ClosedGroup `json:"closedGroups"`
 	}
+	f.waitSaved(t, workspace)
+	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{"since": ""}, &page))
+	require.NoError(t, f.run(t, workspace, "agents.rename", map[string]any{"session": news, "title": "Read the news"}, nil))
+
+	f.restartPlugin(t, workspace)
+
+	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{"since": page.Cursor}, &page))
+	assert.Equal(t, []string{news}, page.Removed)
 	require.NoError(t, f.run(t, workspace, "agents.sessions", map[string]any{"since": ""}, &page))
 	require.Len(t, page.ClosedGroups, 1)
 	var rows []string

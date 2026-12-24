@@ -2,23 +2,14 @@ package main
 
 import "cmp"
 
-func namedCardSession(infos []sessionInfo, card, named string) (sessionInfo, bool) {
-	byID := map[string]*record{}
-	at := -1
-	for i, info := range infos {
-		if info.Kind != "" {
-			continue
-		}
-		byID[info.ID] = info.record
-		if info.ID == named {
-			at = i
-		}
+func worksOnCard(recs []*record, card, named string) bool {
+	byID := recordsByID(recs)
+	rec, ok := byID[named]
+	if !ok {
+		return false
 	}
-	if at < 0 {
-		return sessionInfo{}, false
-	}
-	kind, mark := closedGroupOf(infos[at].record, byID)
-	return infos[at], kind == closedBoard && mark.Card.WorksOn(card)
+	kind, mark := closedGroupOf(rec, byID)
+	return kind == closedBoard && mark.Card.WorksOn(card)
 }
 
 func shownCardSession(infos []sessionInfo, card string) (sessionInfo, bool) {
@@ -35,8 +26,12 @@ func shownCardSession(infos []sessionInfo, card string) (sessionInfo, bool) {
 	return *shown, true
 }
 
+func (rec *record) onCard(card string) bool {
+	return rec.Card != nil && rec.Card.ID == card
+}
+
 func ofCard(info *sessionInfo, card string) bool {
-	return info.Kind == "" && !info.closed() && !info.isAside() && info.Card != nil && info.Card.ID == card && (!info.Card.Expert || info.NeedsYou)
+	return info.Kind == "" && !info.closed() && !info.isAside() && info.onCard(card) && (!info.Card.Expert || info.NeedsYou)
 }
 
 func cardBefore(x, y *sessionInfo) bool {

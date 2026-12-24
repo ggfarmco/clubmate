@@ -58,6 +58,7 @@ type closedIndex struct {
 	OldAll closedRow
 	units  map[string]*closedUnit
 	roots  map[string]string
+	quiet  map[string]bool
 }
 
 type closedGroup struct {
@@ -120,13 +121,14 @@ func indexClosed(f closedFacts) closedIndex {
 	if !f.Cutoff.IsZero() {
 		x.Older = olderUnits(f.Recs, x.roots, f.Cutoff, f.Live)
 	}
+	x.quiet = quietRoots(f.Recs, x.roots)
 	names := jobNames(f.Recs)
 	var units []*closedUnit
 	for _, rec := range f.Recs {
 		if x.roots[rec.ID] != rec.ID || !rec.closed() || rec.GateFor != nil {
 			continue
 		}
-		u := &closedUnit{Root: rec, Quiet: true, Label: cmp.Or(rec.Title, newSessionText)}
+		u := &closedUnit{Root: rec, Quiet: x.quiet[rec.ID], Label: cmp.Or(rec.Title, newSessionText)}
 		u.kind, u.mark = closedGroupOf(rec, byID)
 		if _, old := x.Older[rec.ID]; old && u.kind == closedOwn {
 			u.kind = closedOlder
@@ -137,7 +139,6 @@ func indexClosed(f closedFacts) closedIndex {
 	for _, rec := range f.Recs {
 		if u := x.units[x.roots[rec.ID]]; u != nil {
 			u.IDs = append(u.IDs, rec.ID)
-			u.Quiet = u.Quiet && rec.closed() && rec.OpenCount == 0
 			if rec.UpdatedAt.After(u.Newest) {
 				u.Newest = rec.UpdatedAt
 			}
@@ -151,9 +152,19 @@ func indexClosed(f closedFacts) closedIndex {
 	}
 	x.OldAll.sort()
 	x.Groups = append(x.Groups, ownGroups(units, f.Now)...)
-	x.Groups = append(x.Groups, boardGroups(units, groupKeysOf(f.Recs, ""), f.Now)...)
+	x.Groups = append(x.Groups, boardGroups(units, groupKeys(f.Recs, ""), f.Now)...)
 	x.Groups = append(x.Groups, jobGroups(units, names, f.Now)...)
 	return x
+}
+
+func quietRoots(recs []*record, roots map[string]string) map[string]bool {
+	quiet := map[string]bool{}
+	for _, rec := range recs {
+		root := roots[rec.ID]
+		still, seen := quiet[root]
+		quiet[root] = (still || !seen) && rec.closed() && rec.OpenCount == 0
+	}
+	return quiet
 }
 
 func ownGroups(units []*closedUnit, now time.Time) []closedGroup {

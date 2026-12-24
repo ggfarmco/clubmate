@@ -274,7 +274,7 @@ func (p *plugin) readSessions(ctx context.Context, workspace string) error {
 	before := p.live.closes
 	p.mu.Unlock()
 	var list []agentsapi.Session
-	if err := p.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &list); err != nil {
+	if err := p.h.RunCommand(ctx, cmdid.AgentsSessions, workspace, map[string]bool{"skipClosed": true}, &list); err != nil {
 		return err
 	}
 	p.mu.Lock()

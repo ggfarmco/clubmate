@@ -359,7 +359,7 @@ func (v *voice) conversationTitle(ctx context.Context) {
 		return
 	}
 	var sessions []turnSession
-	if err := v.h.RunCommand(ctx, cmdid.AgentsSessions, ws, struct{}{}, &sessions); err != nil {
+	if err := v.h.RunCommand(ctx, cmdid.AgentsSessions, ws, map[string]string{"session": sid}, &sessions); err != nil {
 		logError("conversation title", err)
 		return
 	}
@@ -928,7 +928,7 @@ func (v *voice) converse(u *utterance, heard string) {
 	}
 	var sessions []agentsapi.Session
 	var info *SessionInfo
-	if err := v.h.RunCommand(ctx, cmdid.AgentsSessions, ws, struct{}{}, &sessions); err == nil {
+	if err := v.h.RunCommand(ctx, cmdid.AgentsSessions, ws, map[string]string{"session": sid}, &sessions); err == nil {
 		info, err = sessionInfo(ctx, v.h, ws, sessions, sid)
 		logError("conversation session info", err)
 	}

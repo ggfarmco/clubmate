@@ -138,7 +138,7 @@ func (t *Tracker) Stamp(key string) int64 {
 }
 
 func (t *Tracker) Touch(key string, v any) bool {
-	s := sum(v)
+	s := Sum(v)
 	if old, ok := t.entries[key]; ok && !old.Removed && old.Sum == s {
 		return false
 	}
@@ -148,7 +148,7 @@ func (t *Tracker) Touch(key string, v any) bool {
 
 func (t *Tracker) Observe(items map[string]any) {
 	for _, key := range slices.Sorted(maps.Keys(items)) {
-		s := sum(items[key])
+		s := Sum(items[key])
 		if old, ok := t.entries[key]; !ok || old.Removed || old.Sum != s {
 			t.set(key, Entry{Key: key, Sum: s})
 		}
@@ -240,7 +240,7 @@ func (t *Tracker) head() head {
 	return head{Epoch: t.Epoch, Head: t.Head, Floor: t.Floor}
 }
 
-func sum(v any) uint64 {
+func Sum(v any) uint64 {
 	h := fnv.New64a()
 	if err := json.NewEncoder(h).Encode(v); err != nil {
 		return 0

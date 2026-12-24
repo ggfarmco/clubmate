@@ -557,13 +557,17 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		if json.Unmarshal(ev.Payload, &p) == nil {
 			a.branches.Reset(p.Workspace)
 			a.baseCache.reset(p.Workspace)
+			a.folders.ResetOwners(p.Workspace)
 			a.kick(p.Workspace)
 			go a.checkQueues(p.Workspace)
 		}
 	case worktreeCreatedTopic:
 		var t treeCreated
-		if json.Unmarshal(ev.Payload, &t) == nil && t.Session != "" && t.Worktree != "" {
-			go a.noteTree(t)
+		if json.Unmarshal(ev.Payload, &t) == nil {
+			a.folders.ResetOwners(t.Workspace)
+			if t.Session != "" && t.Worktree != "" {
+				go a.noteTree(t)
+			}
 		}
 	case editorapi.TopicFile:
 		var f editorapi.File
@@ -792,52 +796,62 @@ func (a *app) presentRecord(rec *record) {
 	}
 }
 
-func (a *app) list(workspaceID string) []record {
-	out := a.roster.records(a, workspaceID, nil)
-	for i := range out {
-		a.presentRecord(&out[i])
-		a.dropGoneKept(&out[i])
+func (r *record) presentsLive() bool {
+	return r.AsksParent || r.Status == statusWaiting || r.Status == statusDone || len(r.OpenOnSelect) > 0
+}
+
+func (a *app) refs(workspaceID string) []*record {
+	out := a.roster.refs(a, workspaceID)
+	for i, rec := range out {
+		if !rec.presentsLive() {
+			continue
+		}
+		own := *rec
+		a.presentRecord(&own)
+		a.dropGoneKept(&own)
+		out[i] = &own
 	}
 	return out
 }
 
-func (a *app) listByWorkspace() map[string][]record {
+func (a *app) list(workspaceID string) []record {
+	return recordValues(a.refs(workspaceID))
+}
+
+func (a *app) listByWorkspace() map[string][]*record {
 	workspaces := map[string]bool{}
 	a.roster.each(a, func(rec *record) { workspaces[rec.Workspace] = true })
-	out := map[string][]record{}
+	out := map[string][]*record{}
 	for id := range workspaces {
 		if id != "" {
-			out[id] = a.list(id)
+			out[id] = a.refs(id)
 		}
 	}
 	return out
 }
 
 func (a *app) infos(workspaceID string) []sessionInfo {
-	return a.infosOf(workspaceID, a.list(workspaceID))
+	recs := a.refs(workspaceID)
+	return a.infosOf(workspaceID, recs, skipQuiet(recs, unitRoots(recs, recordsByID(recs)))).infos
 }
 
-func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
-	children := childStatuses(recs, a.gateRunOpen)
-	kids := kidsOf(recs)
-	nest := reviewNests(recs)
+func (a *app) infosOf(workspaceID string, recs []*record, skip rowSkip) listRows {
+	l := listRows{recs: recs, nests: nestsOf(recs), kids: kidsOf(recs), children: childStatuses(recs, a.gateRunOpen), needs: a.runNeeds.byRun(workspaceID)}
+	skip.keepAsking(recs, l.needs)
 	tree := a.spendTree()
 	owners := a.queueOwners(workspaceID, recs)
 	needs := a.needRows(workspaceID, recs)
-	out := make([]sessionInfo, 0, len(recs)+len(needs))
-	for i := range recs {
-		shared := &recs[i]
-		shared.HubPrior, shared.HubMissed = nil, nil
-		shared.DocIndex, shared.NeighboursTold, shared.HubSeen, shared.QueueTold, shared.LandOverlap, shared.Prompts, shared.PromptArms, shared.Routed, shared.HubAsks = nil, nil, nil, nil, nil, nil, nil, false, nil
-		shared.PermAskedAt = nil
+	built := slices.DeleteFunc(slices.Clone(recs), func(rec *record) bool { return skip.skips(rec.ID) })
+	l.infos = make([]sessionInfo, 0, len(built)+len(needs))
+	for _, shared := range built {
+		rec := shared.forWire()
 		discussion := shared.discussion()
-		shared.Discuss = nil
-		rec := *shared
-		info := baseInfo(shared, nest)
+		own := rec
+		info := baseInfo(&own, l.nests)
 		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
 		info.AgentWords = rowAgentWords(rec)
 		info.Discussion = discussion
-		info.NotifyEffective, info.ChildStatus = a.effectiveNotify(rec), children[rec.ID]
+		info.NotifyEffective, info.ChildStatus = a.effectiveNotify(rec), l.children[rec.ID]
 		var live liveWaits
 		if s := a.session(rec.ID); s != nil {
 			live = s.liveWaits(rec)
@@ -897,20 +911,20 @@ func (a *app) infosOf(workspaceID string, recs []record) []sessionInfo {
 		if rec.RepoPath != "" {
 			info.Repo = filepath.Base(rec.RepoPath)
 		}
-		info.withTask(kids[rec.ID])
-		if req := dockedBelow(rec, kids); req != "" {
+		info.withTask(l.kids[rec.ID])
+		if req := dockedBelow(rec, l.kids); req != "" {
 			info.Requests = append(info.Requests, req)
 		}
-		out = append(out, info)
+		l.infos = append(l.infos, info)
 	}
-	out = append(out, needs...)
-	underCards(out)
-	setGroups(out)
-	a.inbox.apply(workspaceID, out)
-	return out
+	l.infos = append(l.infos, needs...)
+	underCards(l.infos)
+	setGroups(l.infos)
+	a.inbox.apply(workspaceID, l.infos)
+	return l
 }
 
-func (a *app) needRows(workspaceID string, recs []record) []sessionInfo {
+func (a *app) needRows(workspaceID string, recs []*record) []sessionInfo {
 	out := a.runRows(workspaceID, recs, func(info *sessionInfo, lander record) {
 		if l := a.landing(lander); l != nil {
 			info.GateRound = &gateRound{Round: l.Round, Label: fmt.Sprintf(reviewRoundLabel, l.Round), Verdict: gateStateReview}
@@ -932,7 +946,7 @@ func baseInfo(rec *record, nest map[string]reviewerNest) sessionInfo {
 	return info
 }
 
-func (a *app) runRows(workspaceID string, recs []record, under func(*sessionInfo, record)) []sessionInfo {
+func (a *app) runRows(workspaceID string, recs []*record, under func(*sessionInfo, record)) []sessionInfo {
 	askers := a.gateAskers(recs)
 	var out []sessionInfo
 	for _, n := range a.runNeeds.list(workspaceID) {

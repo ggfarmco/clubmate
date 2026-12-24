@@ -115,8 +115,10 @@ func waitingRows(infos []sessionInfo, live func(record) liveWaits, branch func(r
 			continue
 		}
 		if info.Kind == "" {
-			fillWaiting(&info, live(*info.record))
-			recs[info.ID] = *info.record
+			own := *info.record
+			info.record = &own
+			fillWaiting(&info, live(own))
+			recs[info.ID] = own
 		}
 		out = append(out, waitingRowOf(info))
 	}

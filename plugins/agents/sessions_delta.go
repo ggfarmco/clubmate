@@ -128,10 +128,38 @@ func (p *sessionsPage) withoutClosed() {
 	}
 }
 
-func (a *app) sessionsPage(ctx context.Context, workspaceID string, infos []sessionInfo, closed []agentsapi.ClosedGroup, st graphState, since string, lean, all bool) sessionsPage {
-	items := make(map[string]any, len(infos)+len(closed)+2)
+type olderMark struct {
+	ID           string `json:"-"`
+	Record       uint64 `json:"record"`
+	CannotResume bool   `json:"cannotResume"`
+}
+
+func (a *app) olderMarks(workspaceID string, recs []*record, x closedIndex) []olderMark {
+	old := make([]*record, 0, len(x.Older))
+	for _, rec := range recs {
+		if _, ok := x.Older[rec.ID]; ok {
+			old = append(old, rec)
+		}
+	}
+	marks := make([]olderMark, len(old))
+	for i, sum := range a.roster.sums(workspaceID, old) {
+		marks[i] = olderMark{ID: old[i].ID, Record: sum}
+	}
+	a.uiMu.Lock()
+	defer a.uiMu.Unlock()
+	for i, rec := range old {
+		_, marks[i].CannotResume = a.recoveryLocked(*rec)
+	}
+	return marks
+}
+
+func (a *app) sessionsPage(ctx context.Context, workspaceID string, infos []sessionInfo, older []olderMark, closed []agentsapi.ClosedGroup, st graphState, since string, lean, all bool) sessionsPage {
+	items := make(map[string]any, len(infos)+len(older)+len(closed)+2)
 	for i := range infos {
 		items[infos[i].ID] = &infos[i]
+	}
+	for _, mark := range older {
+		items[mark.ID] = mark
 	}
 	items[runsKey], items[dockKey] = st.runs, st.dock
 	keys := make([]string, len(closed))
@@ -150,12 +178,13 @@ func (a *app) sessionsPage(ctx context.Context, workspaceID string, infos []sess
 	out.Delta = true
 	out.Sessions = slices.DeleteFunc(infos, func(info sessionInfo) bool {
 		_, found := slices.BinarySearch(v.Changed, info.ID)
-		if found && info.Older && !all {
-			out.Removed = append(out.Removed, info.ID)
-			return true
-		}
-		return !found
+		return !found || info.Older && !all
 	})
+	for _, mark := range older {
+		if _, found := slices.BinarySearch(v.Changed, mark.ID); found && !all {
+			out.Removed = append(out.Removed, mark.ID)
+		}
+	}
 	for _, id := range v.Removed {
 		if !strings.HasPrefix(id, ownKeyPrefix) {
 			out.Removed = append(out.Removed, id)

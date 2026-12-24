@@ -39,8 +39,21 @@ type target struct {
 }
 
 func Sessions(ctx context.Context, h *pluginsdk.Host, workspace string) ([]agentsapi.Session, error) {
+	return listSessions(ctx, h, workspace, struct{}{})
+}
+
+func Session(ctx context.Context, h *pluginsdk.Host, workspace, id string) (agentsapi.Session, bool, error) {
+	sessions, err := listSessions(ctx, h, workspace, map[string]string{"session": id})
+	if err != nil {
+		return agentsapi.Session{}, false, err
+	}
+	s, ok := Find(sessions, id)
+	return s, ok, nil
+}
+
+func listSessions(ctx context.Context, h *pluginsdk.Host, workspace string, args any) ([]agentsapi.Session, error) {
 	var sessions []agentsapi.Session
-	if err := h.RunCommand(ctx, cmdid.AgentsSessions, workspace, struct{}{}, &sessions); err != nil {
+	if err := h.RunCommand(ctx, cmdid.AgentsSessions, workspace, args, &sessions); err != nil {
 		return nil, fmt.Errorf("agent sessions of %s: %w", workspace, err)
 	}
 	return sessions, nil
