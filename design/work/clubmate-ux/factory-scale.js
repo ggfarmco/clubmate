@@ -35,8 +35,8 @@ const columns=[
  {name:'Слияние',items:[],rail:true},
  {name:'Готово',items:done,rail:true,tone:'end'}
 ]
-const start=()=>({page:'board',lane:0,left:0,kind:'',agent:'',day:'',card:0,step:6,stack:[],drafts:{}})
-let s=start(),mode=innerWidth<600?'phone':innerWidth<990?'small':'mac',side=mode==='mac',light=false,original=false,natural=false
+const start=()=>({page:'board',lane:0,left:0,kind:'',agent:'',day:'',card:0,step:6,stack:[{kind:'card',value:59}],drafts:{}})
+let s=start(),mode=innerWidth<600?'phone':innerWidth<990?'small':'mac',side=mode==='mac'||mode==='pad',light=false,original=false,natural=false
 const phone=()=>mode==='phone'
 const boardPage=()=>s.page==='board'
 const current=()=>s.stack.at(-1)
@@ -45,7 +45,6 @@ const number=n=>'<span class="num">№'+n+'</span>'
 const tint=n=>n===59?'amber':n===56?'coral':''
 const pill=(v,c='')=>`<span class="pill ${c}">${v}</span>`
 const dot=(c='')=>`<i class="dot ${c}"></i>`
-const filterBtn=(a,t,on)=>btn(a,t,'filter','',`aria-pressed="${on}"`)
 const empty=text=>'<div class="zero">'+text+'</div>'
 const head=(name,note,tools='')=>row('<div><h2>'+name+'</h2><p>'+note+'</p></div>',tools,'pagehead')
 function sidebar(){
@@ -54,11 +53,11 @@ function sidebar(){
    ${btn('card:59',icon('tray')+'Ждут вас'+flex+'<b class="amber">1</b>','navitem')}
    <div class="group">Борда · Clubmate</div>
    ${links.map(([k,t],i)=>btn('page:'+k,icon(['grid','people','plan','clock'][i])+t,'navitem '+((boardPage()?'board':s.page)===k?'current':''))).join('')}
-   ${flex}<div class="group">Снимок · 24 декабря</div></aside>`
+   ${flex}<div class="group">Снимок · 24 декабря</div>${mode==='pad'?companionBar():''}</aside>`
 }
 function dock(){
- if(mode==='pad')return ''
- if(phone())return '<div class="tabs">'+Object.entries({board:'Борда',team:'Команда',flow:'Процесс',journal:'Журнал'}).map(([v,t],i)=>filterBtn('page:'+v,icon(['grid','people','plan','clock'][i],19)+t,(boardPage()?'board':s.page)===v)).join('')+'</div>'
+ if(mode==='pad'&&side)return ''
+ if(touchMode())return companionBar()
  return `<div class="dock"><b>clubmate</b>${icon('down',12)}${icon('folder')}${icon('spark')}<span>${icon('grid')}</span>${icon('code')}${icon('term')}${flex}${btn('card:59',icon('tray',14)+'Ждут вас · 1','bare amber')}${panel('keys','⌘/','Клавиши')}</div>`
 }
 function shellHeader(){
@@ -227,7 +226,7 @@ function flow(){
  }).join('')
  return head('Процесс','15 шагов до завершения · 13 путей возврата',btn('rules','Правила','secondary'))+
   '<div class="paths"><div>'+rows+'</div>'+
-  (!phone()?'<div class="inspector" id="inspector">'+stepInfo(s.step)+'</div>':'')+'</div>'
+  (!narrowPane()?'<div class="inspector" id="inspector">'+stepInfo(s.step)+'</div>':'')+'</div>'
 }
 function stepInfo(n){
  const targets=routes.filter(([a])=>a===n)
@@ -276,12 +275,13 @@ function summaryList(data){
      <span class="sum-meta"><span>${when(first)}</span><span>${items.length} ${icon('plan',13)}</span></span>${icon('arrow',15)}`,'summary-item')
  }).join('')
 }
-function history(n){
- const data=matches().filter(e=>e[0]===n)
+function history(n,all=false){
+ const filtered=!all&&hasFilters()
+ const data=(all?events:matches()).filter(e=>e[0]===n)
  const groups=[]
  for(const e of data){
    // Fold the messages leading up to a transition under that transition.
-   if(!s.kind&&e[4]==='post'&&groups.length&&groups.at(-1)[0][1]===e[1])groups.at(-1).push(e)
+   if((all||!s.kind)&&e[4]==='post'&&groups.length&&groups.at(-1)[0][1]===e[1])groups.at(-1).push(e)
    else groups.push([e])
  }
  const path=groups.map(([e,...posts])=>{
@@ -292,9 +292,9 @@ function history(n){
      ${posts.map(p=>`<div>${p[2]} · ${p[3]} · ${stages[p[5]]}</div>`).join('')}</details>`:''
    return `<div class="milestone">${stamp}<div>${main}${more||who}</div></div>`
  })
- return `<p class="${hasFilters()?'':tint(n)}">${hasFilters()?eventText(data[0]):summaries[n]}</p>
-   ${link('card:'+n,'grid','Открыть карточку')}
-   <h4>${hasFilters()?'По фильтру · '+data.length+' из '+events.filter(e=>e[0]===n).length:'Путь карточки · '+data.length}</h4>
+ return `<p class="${filtered?'':tint(n)}">${filtered?eventText(data[0]):summaries[n]}</p>
+   ${all?'':link('card:'+n,'grid','Открыть карточку')}
+   <h4>${filtered?'По фильтру · '+data.length+' из '+events.filter(e=>e[0]===n).length:'Путь карточки · '+data.length}</h4>
    ${path.slice(0,5).join('')}${path.length>5?'<details class="earlier"><summary>Предыдущие события</summary>'+path.slice(5).join('')+'</details>':''}`
 }
 function spend(){
@@ -338,12 +338,8 @@ function filters(){
 }
 function cardInfo(n){
  const slot=columns.find(c=>c.items.includes(n))
- const step=atStep[n]
- const sub=slot?safe(slot.name):'Архив'
- return `<p>${sub}</p>
-   ${step?'<h4>Состояние на снимке Clubmate</h4><p>'+summaries[n]+'</p>'+link('step:'+step,'plan',stages[step])+link('person:'+assigned[n],'people',assigned[n]):''}
-   ${slot?link('locate:'+n,'grid','К колонке на доске'):''}
-   ${eventCards.includes(n)?link('log:'+n,'clock','История · '+events.filter(e=>e[0]===n).length+' событий'):''}`
+ return `<p>${slot?safe(slot.name):'Архив'}</p><p class="muted">В выборке нет подробной истории этой карточки.</p>
+   ${slot?link('locate:'+n,'grid','К колонке на доске'):''}`
 }
 function sheetBody(k,v){
  switch(k){
@@ -356,6 +352,10 @@ function sheetBody(k,v){
  case 'role':return [roles[v][0],roleInfo(v)]
  case 'person':return [v,personInfo(v)]
  case 'step':return ['Процесс',stepInfo(v)]
+ case 'paper':return [v==='design'?'Борда проще · два варианта':'Экраны Factory как есть',paperInfo(v)]
+ case 'enlarge':return [capture(v).alt,'<div class="full-image">'+preview(v)+'</div>']
+ case 'path':return ['История · №'+v,history(v,true)]
+ case 'root':return [v,'<p>В этом макете показан раздел Factory. Другие вкладки нужны для оценки места на экране.</p>'+btn('close','Вернуться','secondary')]
  case 'card':return ['№'+v+' · '+titles[v],cardInfo(v)]
  case 'story':return ['№'+v+' · '+titles[v],history(v)]
  case 'filters':return ['Фильтры журнала',filters()]
@@ -368,7 +368,7 @@ function sheetBody(k,v){
 }
 function sheet(){
  const [title,body]=sheetBody(current().kind,current().value)
- return `<div class="veil ${current().kind==='filters'?'filter-pop':''}" data-dismiss><section class="sheet ${['role','person','spend'].includes(current().kind)?'wide-sheet':''}" role="dialog" aria-modal="true" aria-label="${safe(title)}">
+ return `<div class="veil ${current().kind==='filters'?'filter-pop':''}" data-dismiss><section class="sheet ${['role','person','spend','paper'].includes(current().kind)?'wide-sheet':current().kind==='enlarge'?'zoom-sheet':''}" role="dialog" aria-modal="true" aria-label="${safe(title)}">
   <div class="row modal-title">${s.stack.length>1?panel('close',icon('back'),'Назад'):''}<h3>${safe(title)}</h3>${flex}${panel('dismiss',icon('close'),'Закрыть')}</div>
   ${body}</section></div>`
 }
@@ -379,12 +379,13 @@ const copy={
  journal:['Одна строка на карточку','Открой №56. Сообщения собраны под переходами. Через «Фильтр» можно найти возвраты или решения и уточнить поиск по участнику.','К доске','board']
 }
 function ref(){
+ if(current()?.kind==='card'&&briefs[current().value])return touchMode()?null:capture(mode==='small'?'card-small':'card')
  if(mode==='pad'||phone()&&!boardPage())return null
  const key=current()?.kind==='person'&&current().value!=='Вы'&&!phone()?'agent':boardPage()?(phone()?'phone':mode==='small'?'small':'board'):s.page
  return $('references').content.querySelector('[data-ref="'+key+'"]')
 }
 function controls(){
- const [title,text,next,dest]=copy[s.page]
+ const [title,text,next,dest]=cardFrame()?.value===59?['Внутри карточки','Открой документы №59 и сравни исходные макеты. Раскрой решения команды или историю. На телефоне и планшете прокрути длинную карточку вниз.','К доске','board']:copy[s.page]
  $('views').innerHTML=tabs(pages,s.page,'page')
  $('devices').innerHTML=tabs(devices,mode,'mode')
  $('theme').innerHTML=icon(light?'moon':'sun',18)
@@ -409,8 +410,20 @@ function fit(){
 }
 function draw(keep=false){
  const app=$('app')
- const y=keep?$('scroll')?.scrollTop:0
- const scrolls=keep?[...app.querySelectorAll('.stack')].map(e=>e.scrollTop):[]
+ const frame=cardFrame()
+ const modal=current()&&frame!==current()
+ const prev=$('reading')
+ if(prev&&prev.ownerFrame){
+   prev.ownerFrame.y=prev.scrollTop
+   prev.ownerFrame.open=[...prev.querySelectorAll('details[open]')].map(e=>e.className)
+   prev.ownerFrame.compact=app.classList.contains('compact')
+ }
+ // The card replaces its source pane. Keep the reader's place when they go back.
+ if(!keep)s.returnTo=null
+ if(keep&&!$('reading')&&($('scroll')||$('tracks'))){
+   s.returnTo={page:s.page,y:$('scroll')?.scrollTop,lanes:[...app.querySelectorAll('.stack')].map(e=>e.scrollTop)}
+ }
+ const pos=s.returnTo?.page===s.page?s.returnTo:null
  original=original&&!!ref()
  controls()
  app.className=[mode,'scale',light?'light':'',side?'has-side':'',original?'original':''].join(' ')
@@ -421,25 +434,33 @@ function draw(keep=false){
    fit()
    return
  }
- const drawer=side&&mode!=='mac'
+ const drawer=side&&mode!=='mac'&&mode!=='pad'
  const status=phone()?'<div class="status">14:26'+flex+'<i></i> Wi-Fi　▰</div>':''
- const body=boardPage()?board():'<div id="scroll" class="page-'+s.page+'">'+({team,flow,journal})[s.page]()+'</div>'
+ const body=frame?readingView(frame.value):boardPage()?board():'<div id="scroll" class="page-'+s.page+'">'+({team,flow,journal})[s.page]()+'</div>'
  app.innerHTML=status+`<div class="shell">${drawer?btn('side','','scrim','Закрыть список'):''}${side?sidebar():''}
-   <div class="pane">${shellHeader()}${body}</div></div>${dock()}${current()?sheet():''}`
+   <div class="pane">${frame?'':shellHeader()}${body}</div></div>${dock()}${modal?sheet():''}`
  fit()
- if($('scroll'))$('scroll').scrollTop=y||0
+ if($('scroll'))$('scroll').scrollTop=pos?.y||0
+ if(frame){
+   const el=$('reading')
+   el.ownerFrame=frame
+   el.querySelectorAll('details').forEach(item=>item.open=!!frame.open?.includes(item.className))
+   el.scrollTop=frame.y||0
+   if(touchMode()&&frame.compact&&el.scrollTop>6)app.classList.add('compact')
+ }
+ followReading()
  if(drawer)app.querySelector('.pane').inert=true
  if($('tracks')){
    const tracks=$('tracks')
    tracks.scrollLeft=s.left
    tracks.onscroll=()=>{if(tracks.isConnected)s.left=tracks.scrollLeft}
    tracks.ontransitionend=e=>{if(e.propertyName==='flex-basis')revealLane()}
-   app.querySelectorAll('.stack').forEach((el,i)=>el.scrollTop=scrolls[i]||0)
+   app.querySelectorAll('.stack').forEach((el,i)=>el.scrollTop=pos?.lanes[i]||0)
  }
- if(s.page==='flow')app.querySelector('[data-act="step:'+s.step+'"].step-row')?.classList.add('selected')
- if(current()){
+ if(s.page==='flow'&&!narrowPane())app.querySelector('[data-act="step:'+s.step+'"].step-row')?.classList.add('selected')
+ if(modal){
    app.querySelector('.shell').inert=true
-   app.querySelector('.tabs,.dock')?.setAttribute('inert','')
+   app.querySelector('.glass-bar,.dock')?.setAttribute('inert','')
    const first=app.querySelector('.sheet input,.sheet textarea')||app.querySelector('.sheet')
    first.tabIndex=first.matches('.sheet')?-1:0
    first?.focus({preventScroll:true})
@@ -449,7 +470,7 @@ function page(next){
  s.page=next
  s.stack=[]
  original=false
- if(mode!=='mac')side=false
+ if(mode!=='mac'&&mode!=='pad')side=false
 }
 function resetFilters(){
  Object.assign(s,{agent:'',kind:'',day:'',card:0})
@@ -473,15 +494,29 @@ function act(value){
  const keep=['close','dismiss','saveDraft','side','step','theme'].includes(a)
  switch(a){
  case 'page':page(v);break
- case 'mode':mode=v;side=mode==='mac';natural=false;break
+ case 'mode':mode=v;side=mode==='mac'||mode==='pad';natural=false;break
  case 'side':side=!side;break
- case 'reset':s=start();side=mode==='mac';original=false;natural=false;break
+ case 'reset':s=start();side=mode==='mac'||mode==='pad';original=false;natural=false;break
  case 'theme':light=!light;break
  case 'zoom':natural=!natural;fit();return
  case 'before':original=true;break
  case 'after':original=false;break
  case 'close':s.stack.pop();break
- case 'dismiss':s.stack=[];break
+ case 'dismiss':{
+   const frame=cardFrame()
+   s.stack=frame?s.stack.slice(0,s.stack.indexOf(frame)+1):[]
+   break
+ }
+ case 'root':
+   if($('app').classList.contains('compact')&&!(mode==='pad'&&side)){$('app').classList.remove('compact');return}
+   if(v==='Factory')page('board')
+   else push(a,v)
+   break
+ case 'card':
+   if(current()?.kind==='card'&&current().value===v)return
+   if(briefs[v]&&mode!=='mac'&&mode!=='pad')side=false
+   push(a,v)
+   break
  case 'enter':return enter(v)
  case 'jump':return locate(columns[v])
  case 'locate':return locate(columns.find(c=>c.items.includes(v)),v)
@@ -491,7 +526,7 @@ function act(value){
    s.stack.pop()
    break
  case 'step':
-   if(s.page==='flow'&&!phone()&&!current()){
+   if(s.page==='flow'&&!narrowPane()&&!current()){
      s.step=v
    }
    else push(a,v)
@@ -500,11 +535,6 @@ function act(value){
    resetFilters()
    s.agent=v
    page('journal')
-   break
- case 'log':
-   resetFilters()
-   page('journal')
-   push('story',v)
    break
  case 'clear':
    if(v==='all')resetFilters()

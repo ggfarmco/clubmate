@@ -17,7 +17,7 @@
 .pagehead{margin-bottom:13px;gap:12px}
 .pagehead p{font-size:13px;color:var(--dim);margin:4px 0 0}
 .pagehead .secondary{font-size:13px;min-height:30px}
-.filterline,.summary-item,.sum-title,.sum-meta,.step-row,.jobs,.members,.role-row,.tabs button{display:flex;align-items:center}
+.filterline,.summary-item,.sum-title,.sum-meta,.step-row,.jobs,.members,.role-row{display:flex;align-items:center}
 .filterline{gap:8px;flex-wrap:wrap;font-size:13px;min-height:36px;margin-bottom:4px}
 .filterline .bare{color:var(--mid)}
 .zero{padding:18px 10px;text-align:center;color:var(--dim);font-size:13px}
@@ -111,9 +111,6 @@
 .phone .person,.phone .job{font-size:14px}
 .phone .spending{grid-template-columns:1fr 36px 75px}
 .phone .spending div{grid-column:1/-1;grid-row:2}
-.scale.phone .tabs{margin:0;border-radius:0;border-top:var(--rule);padding:3px 7px 11px}
-.scale.phone .tabs button{flex:1;display:grid;gap:3px;background:none;color:var(--dim);font-size:11px}
-.scale.phone .tabs button[aria-pressed=true]{background:none;color:var(--green)}
 .scale.phone .sheet{width:100%;margin-bottom:0;border-radius:19px 19px 0 0;padding:0 15px 20px}
 .scale.phone input,.scale.phone select{font-size:16px}
 .scale.phone .stack .tile{padding:14px}

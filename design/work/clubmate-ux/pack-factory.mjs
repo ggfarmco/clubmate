@@ -9,7 +9,7 @@ const doc = '../../../build/factory-design/card-59/final.html'
 // --scale builds the team, workflow and journal companion to the original board demo.
 const scale = process.argv.includes('--scale')
 const name = scale ? 'factory-scale' : 'factory'
-const refs = new Map(scale ? [['До · Доска','board'],['До · 1000 pt','small'],['До · iPhone','phone']] : [
+const refs = new Map(scale ? [['А · Сначала мои три дела, ниже работа команды','groups'],['Б · Три колонки с работой, остальные свёрнуты','columns'],['До · Доска','board'],['До · 1000 pt','small'],['До · iPhone','phone']] : [
   ['До · Доска','board'], ['До · 1000 pt','small'], ['До · Вопрос #55','55'],
   ['До · Слияние #57','57'], ['До · Решение о дизайне #58','58'], ['До · iPhone','phone']
 ])
@@ -22,7 +22,7 @@ if (existsSync(local(doc))) {
   }
 }
 if (scale) {
-  for (const [key,label,file] of [['agent','Агент','Agent'],['team','Команда','Team'],['flow','Процесс','Workflow'],['journal','Журнал','Journal']]) {
+  for (const [key,label,file] of [['card','Карточка','Card'],['card-small','Карточка · узкое окно','Card-Narrow'],['agent','Агент','Agent'],['team','Команда','Team'],['flow','Процесс','Workflow'],['journal','Журнал','Journal']]) {
     const path = local('../../../build/design-registry/Factory-'+file+'.png')
     if (existsSync(path)) pics += `<img data-ref="${key}" alt="Снимок приложения · ${label}" src="data:image/png;base64,${readFileSync(path).toString('base64')}">`
   }
