@@ -404,7 +404,7 @@ function controls(){
  $('try').innerHTML=original?btn('after','К макету'):btn('page:'+dest,next+icon('arrow',14))
 }
 function fit(){
- const [w,h]=({mac:[1120,700],small:[800,668],phone:[375,812],pad:[810,930]})[mode]
+ const [w,h]=({mac:[1120,700],small:[800,668],phone:[375,812],pad:window.studio?.padSize()||[810,930]})[mode]
  const avail=$('stage').clientWidth
  const extra=phone()&&avail>760&&!natural
  $('stage').classList.toggle('beside',extra)

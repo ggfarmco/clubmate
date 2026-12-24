@@ -47,6 +47,9 @@ function initial(){
  return {area:'home',tasks,articles,chats,task:2604,article:1,chat:1,overlay:'',quick:false,draft:'',dest:'',record:'',search:'',detail:true,toast:null,edits:{},cardTasks:{},listY:{},nextTask:2605}
 }
 let w=initial()
+let wide=true
+const landscape=()=>mode==='pad'&&wide
+const padSize=()=>wide?[1210,834]:[834,1210]
 const task=()=>w.tasks.find(t=>t.id===w.task)
 const chat=()=>w.chats.find(c=>c.id===w.chat)
 const article=()=>w.articles.find(p=>p.id===w.article)
@@ -63,11 +66,13 @@ const linkRow=(act,k,title,sub='')=>btn(act,icon(k,17)+`<span>${clipTitle(title)
 const fields=['tasks','wiki','agents']
 const boardSize=titles.length
 function controls(){
+ $('app').toggleAttribute('data-landscape',landscape())
  const refKey=mode==='pad'?null:phone()?({wiki:'phoneWiki',tasks:'phoneTasks'})[w.area]:reference[w.area]
  const snap=activeArea()?(!current()&&boardPage()&&mode!=='pad'&&capture(phone()?'phone':'board')):refKey&&capture(refKey)
  $('compare').hidden=!snap
  $('devices').innerHTML=tabs(devices,mode,'mode')
  $('views').innerHTML=tabs(touchMode()?Object.fromEntries(Object.entries(labels).slice(0,5)):labels,w.area,'open')
+ if(mode==='pad')$('views').innerHTML+=btn('rotate',icon('rotate',16)+'Повернуть iPad','rotate-pad',wide?'Повернуть вертикально':'Повернуть горизонтально')
  $('theme').innerHTML=icon(light?'moon':'sun',18)
  $('theme').disabled=original
  $('phone-examples').hidden=true
@@ -82,6 +87,21 @@ function bar(){
  const roots={agents:'Agents',factory:'Factory',tasks:'Backlog',wiki:'Wiki',home:'Ещё'}
  return `<nav class="glass-bar" aria-label="Clubmate">${Object.entries(roots).map(([k,label])=>btn('open:'+k,icon(k==='home'?'more':symbols[k],19)+label,'root-item',label,`aria-current="${k===w.area?'page':'false'}"`)).join('')}</nav>`
 }
+// The provider account is shared across sessions. Numbers here are example data.
+const plans=[
+ {name:'Codex',host:'MacBook',used:[82,43],reset:['через 48 мин','в пятницу, 10:00']},
+ {name:'Claude',host:'Сервер',used:[32,18],reset:['через 3 ч','в среду, 09:00']}
+]
+function limitLink(){
+ const p=plans[0]
+ return btn('limits',icon('clock',15)+p.name+' · 5 ч '+p.used[0]+'%'+(touchMode()?icon('arrow',13):''),'ws-limit','Лимиты подписок · использовано '+p.used[0]+'% за 5 часов')
+}
+function planUsage(p){
+ const lines=p.used.map((value,i)=>`<div class="quota-line">
+   ${row('<b>'+(i?'7 дней':'5 часов')+'</b>',muted('Сброс '+p.reset[i]))}
+   <div class="row"><progress value="${value}" max="100" aria-label="Использовано за ${i?'7 дней':'5 часов'}" class="${value>=75?'warn':''}"></progress><b>${value}%</b></div></div>`).join('')
+ return `<section class="quota-block">${row('<h3>'+p.name+'</h3>',muted(p.host))}${lines}</section>`
+}
 function dock(){
  if(mode==='pad'&&side&&!toolArea()&&w.area!=='home')return ''
  if(phone()&&w.area==='agents'&&w.detail)return ''
@@ -91,7 +111,7 @@ function dock(){
  return `<div class="dock ws-dock">${btn('open:home','clubmate '+icon('down',12),'','К началу')}
  ${mini('quick','plus','Быстрый ввод · ⌥⌘N')}
  ${entries.map(k=>btn('open:'+k,icon(symbols[k],17),w.area===k?'is-active':'',labels[k])).join('')}
- ${flex}${btn('inbox',icon('tray',15)+'Ждут вас · '+count,'bare amber')}${mini('keys','more','Быстрые команды')}</div>`
+ ${flex}${limitLink()}${btn('inbox',icon('tray',15)+'Ждут вас · '+count,'bare amber')}${mini('keys','more','Быстрые команды')}</div>`
 }
 const destinations={tasks:'В Backlog',agents:'В Agents',wiki:'В Wiki',factory:'В Factory'}
 function destination(){
@@ -169,6 +189,7 @@ function rows(){
 function collection(){
  const name=labels[w.area]
  return `${phone()?'<h2>'+name+'</h2>':row(mode==='pad'?'':'<i class="lights"></i>',mini('toggleList','panel','Свернуть список')+'<b>'+name+'</b>'+flex+mini('createItem','plus','Создать'))}
+ ${touchMode()&&w.area==='agents'?limitLink():''}
  <label class="ws-search">${icon('search',15)}<input type="search" id="searchBox" aria-label="Поиск" value="${safe(w.search)}" placeholder="${w.area==='tasks'?'Задача, номер или тег':w.area==='wiki'?'Найти в Wiki':'Найти сессию'}"></label>
  <div id="results">${rows()}</div>`
 }
@@ -239,11 +260,16 @@ function choices(c,i){
  ${w.record==='own'+i?voice():`<div class="own-field"><input id="own${i}" value="${safe(choices.includes(c.answers[i])?'':c.answers[i]||'')}" placeholder="Свой ответ" aria-label="Свой ответ · ${title}">${mini('record:own'+i,'mic','Продиктовать свой ответ')}</div>`}</section>`
 }
 function documentView(){
+ const proof='<div class="proof"><div>За минуту <b>20 событий</b></div><i></i><div>Сразу при ошибке <b>1 ошибка + сводка</b></div><i></i></div>'
  const c=chat(),n=[1,2].filter(i=>c.answers[i]).length
- return `<div class="ws-document"><div class="row ws-docbar">${mini('close','back','К переписке')}<b>Ask Document</b>${flex}${muted('Черновик · '+n+' из 2')}</div>
+ return `<div class="ws-source">${muted('Из переписки')}<h3>${safe(c.title)}</h3>
+   <div class="bubble">${safe(c.prompt||sample)}</div>
+   <p>Сейчас каждое событие приходит отдельно. За минуту сборка прислала 19 обычных уведомлений и одну ошибку.</p>
+   ${proof}<div class="decision-receipt">${muted('Уже решили')}<p>${questions[0][0]}</p><b>${safe(c.answers[0]||questions[0][2][0])}</b></div></div>
+ <div class="ws-document"><div class="row ws-docbar">${mini('close','back','К переписке')}<b>Ask Document</b>${flex}${muted('Черновик · '+n+' из 2')}</div>
  <div class="ws-body" id="docScroll"><div class="ws-content"><h2>Как доставлять уведомления</h2>
- <p>Лимит выбран. Осталось решить, когда отправлять сводку и какие события нельзя задерживать.</p>
- <div class="proof"><div>За минуту <b>20 событий</b></div><i></i><div>Сразу при ошибке <b>1 ошибка + сводка</b></div><i></i></div>
+ <p>Когда отправлять сводку и какие события нельзя задерживать?</p>
+ ${proof}
  ${choices(c,1)}${choices(c,2)}
  <label>Комментарий к решениям${textField('comment',c.comment,'Дополнительные условия')}</label></div></div>
  <div class="row submit-row">${muted(n===2?'Оба ответа готовы':'Сессия ждёт оба ответа')}${flex}${mainButton('sendDoc',n===2?'Отправить решения':'К вопросу ↓')}</div></div>`
@@ -294,7 +320,8 @@ function dialog(){
  case 'quick':return ['Быстрый ввод',compose()]
  case 'dest':return ['Куда отправить',Object.entries(destinations).map(([k,label])=>linkRow('route:'+k,symbols[k],label,({agents:'Новая сессия',tasks:'Без запуска агента',wiki:'Сначала черновик',factory:'Сначала проверка'})[k])).join('')]
  case 'inbox':return ['Ждут вас',w.chats.filter(waiting).map(c=>linkRow('chat:'+c.id,c.phase==='doc'?'doc':'question',c.phase==='doc'?'Как доставлять уведомления':questions[0][0],c.title)).join('')+linkRow('boardCard','grid','Согласовать дизайн борды?','Factory · №59')]
- case 'usage':return ['Контекст и расход',`<h3>GPT-6.3 Astra</h3><p>Использовано 38% контекста</p><progress value="38" max="100"></progress><p>48 640 из 128 000 токенов</p>${row('Этот ход','$0,18','fact')}${row('Вся сессия','$1,24','fact')}${muted('Условная оценка для примера')}`]
+ case 'limits':return ['Лимиты подписок','<p class="quota-note">Использовано всеми сессиями аккаунта</p>'+plans.map(planUsage).join('')+muted('Пример · обновлено в 14:26')]
+ case 'usage':return ['Контекст и расход',`<h3>GPT-6.3 Astra</h3><p>Использовано 38% контекста</p><progress value="38" max="100"></progress><p>48 640 из 128 000 токенов</p>${row('Этот ход','$0,18','fact')}${row('Вся сессия','$1,24','fact')}${muted('Условная оценка для примера')}<h4>Подписка · все сессии аккаунта</h4>${planUsage(plans[0])}${linkRow('limits','clock','Все подписки','Лимиты аккаунтов и время сброса')}`]
  case 'keys':return ['Команды',linkRow('quick','plus','Быстрый ввод','⌥⌘N')+linkRow('voiceQuick','mic','Диктовка','⌥Пробел')+(fields.includes(w.area)?linkRow('toggleList','panel','Боковая панель','⌃⌘S'):'')+linkRow('open:home','spark','Старт')]
  case 'actions':return [labels[w.area],w.area==='wiki'?linkRow('versions','clock','История версий')+linkRow('editPage','doc','Изменить страницу'):w.area==='tasks'?linkRow('editTask','plan','Изменить задачу')+linkRow('toBoard','grid','На борду'):linkRow('usage','spark','Модель и расход')+linkRow('attach','clip','Прикрепить материал')+linkRow('open:home','plus','Начать другую задачу')]
  case 'editTask':return ['Задача №'+t.id,input('editTitle','Название',t.title)+savedField('editBody','Описание',t.body)+input('tag','Тег',t.tag)+input('progressNote','Заметка',t.note)+mainButton('applyTask','Сохранить')]
@@ -463,7 +490,7 @@ function toggleSide(){
 function handle(value){
  const [a,v,index]=value.split(':')
  // Inside Factory, leave board actions and its own dialogs to the board renderer.
- const global=['open','before','after','reset','mode','theme','zoom','quick','voiceQuick','inbox','keys','toastClose','backlogSource']
+ const global=['open','rotate','limits','before','after','reset','mode','theme','zoom','quick','voiceQuick','inbox','keys','toastClose','backlogSource']
  if(activeArea()&&!w.overlay&&!global.includes(a)&&value!==w.toast?.[1]){
    w.toast=null;document.querySelector('.ws-toast')?.remove();return false
  }
@@ -478,6 +505,19 @@ function handle(value){
  case 'reset':
    w=initial();s=start();s.stack=[];original=false;natural=false;side=mode==='mac'||mode==='pad'
    columns[1].items.splice(0);titles.splice(boardSize);keep=false;break
+ case 'rotate':
+   wide=!wide;natural=false
+   if(!activeArea()){controls();fit();return true}
+   // A card or workflow changes structure when rotated. Keep an unsent board prompt.
+   {
+     const draft=$('draft')?.value
+     render(true)
+     if(draft!==undefined&&$('draft')){
+       $('draft').value=draft
+       $('draft').dispatchEvent(new Event('input',{bubbles:true}))
+     }
+   }
+   return true
  case 'mode':mode=v;side=mode==='mac'||mode==='pad';natural=false;original=false
    if(!phone())w.detail=true
    if(touchMode()&&toolArea())go('home')
@@ -643,6 +683,7 @@ document.addEventListener('toggle',e=>{
  if(e.target.matches('.log .action-log:first-of-type')&&e.target.isConnected)chat().expanded=e.target.open
 },true)
 Object.assign(shapes,{
+ rotate:'M4 13V6a2 2 0 0 1 2-2h10m-3-3 3 3-3 3M20 11v7a2 2 0 0 1-2 2H8m3-3-3 3 3 3M9 10h6v4H9z',
  up:'M12 19V5m-6 6 6-6 6 6',
  tag:'M3 3h8l10 10-8 8L3 11zM8 8h.1',
  clip:'M9 13l7-7a3 3 0 0 1 4 4L10 20a5 5 0 0 1-7-7l10-10'
@@ -651,9 +692,9 @@ function cardInfo(id){
  const source=w.cardTasks[id]
  return '<p>Очередь · ожидает запуска</p>'+(source?link('backlogSource:'+source,'plan','К задаче №'+source):'')+link('locate:'+id,'grid','К колонке на доске')
 }
-return {dock,bar,controls,handle,key,cardInfo,boardSize,init(){
- mode=innerWidth<600?'phone':innerWidth<990?'small':'mac'
- side=mode==='mac'
+return {dock,bar,controls,handle,key,cardInfo,boardSize,padSize,landscape,init(){
+ mode=innerWidth<600?'phone':navigator.maxTouchPoints>1?'pad':innerWidth<990?'small':'mac'
+ side=mode==='mac'||mode==='pad'
  s.stack=[]
  render()
 }}

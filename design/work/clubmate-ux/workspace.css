@@ -222,3 +222,53 @@ aside #results{position:relative}
 .studio .ws-veil .modal-title h3{margin:0}
 .studio .ws-veil .modal-title{margin-bottom:6px}
 .studio .ws-home>.row>.lights+svg{display:none}
+
+/* In landscape the document and its source share the same reading surface. */
+.rotate-pad{margin-left:auto;border:1px solid #bfcab8}
+.ws-source{display:none}
+#app[data-landscape] .doc-panel{display:grid;grid-template-columns:36% minmax(0,1fr);width:min(1112px,95%);height:94%}
+#app[data-landscape] .ws-source{display:block;overflow:auto;background:var(--panel);border-right:var(--rule);padding:24px;font-size:16px;overflow-wrap:anywhere}
+.ws-source h3{margin:8px 0 24px;font-size:21px}
+.ws-source .bubble{margin:18px 0;padding:13px 15px;border-radius:16px 16px 4px 16px;background:var(--bg);white-space:pre-wrap}
+.ws-source .decision-receipt{margin-top:24px;font-size:15px}
+.ws-source .decision-receipt p{margin:5px 0}
+#app[data-landscape] .ws-document{min-height:0}
+#app[data-landscape] .reading{display:grid;grid-template-columns:minmax(0,1fr) 220px}
+#app[data-landscape] .paths{grid-template-columns:minmax(0,1.3fr) minmax(260px,1fr);gap:20px}
+#app[data-landscape] :is(.inspector,.route-summary){position:sticky;top:56px}
+#app[data-landscape] .ws-content,#app[data-landscape] .log,#app[data-landscape] .compose-area{width:min(100%,782px)}
+#app[data-landscape] .ws-content,#app[data-landscape] .log{font-size:16px}
+#app[data-landscape] .ws-body:not(:has(.log)){padding-bottom:var(--floor)}
+#app[data-landscape] .ws-document .ws-body{padding-bottom:0}
+#app[data-landscape] .ws-group summary{padding-block:11px 8px}
+#app[data-landscape] .ws-item{font-size:14px}
+#app[data-landscape] .ws-item small{font-size:12px}
+#app[data-landscape] .glass-bar button{font-size:10px}
+#app[data-landscape] .ws-document .ws-question{margin-top:12px;padding:12px 0 4px}
+/* Quota is account-wide. The context ring is specific to the session. */
+.ws-limit{color:var(--amber);font-size:13px;gap:6px;flex:none}
+:is(.pad,.phone) .ws-limit{justify-content:start;padding:5px;min-height:44px}
+.phone .ws-list .ws-limit{display:flex;margin:-10px 0 4px;font-size:14px}
+.quota-block{border-top:var(--rule);padding:16px 0;margin-top:12px}
+.quota-block+.quota-block{margin-top:0}
+.ws-veil .quota-block h3{margin:0}
+.ws-veil .quota-block .quota-line{margin-top:13px;font-size:13px}
+.ws-veil .sheet .quota-line .row:last-child{margin:0;gap:10px}
+.quota-line .row:last-child b{min-width:40px;text-align:right;font:13px var(--mono)}
+.quota-line progress{display:block;min-width:0;height:9px;appearance:none;border:0;border-radius:5px;background:var(--line);overflow:hidden}
+.quota-line progress::-webkit-progress-bar{background:transparent}
+.quota-line progress::-webkit-progress-value{background:var(--green);border-radius:5px}
+.quota-line progress::-moz-progress-bar{background:var(--green)}
+.quota-line progress.warn::-webkit-progress-value{background:var(--amber)}
+.quota-line progress.warn::-moz-progress-bar{background:var(--amber)}
+.quota-line progress.warn+b{color:var(--amber)}
+.quota-note{font-size:14px;color:var(--mid)}
+#app[data-landscape] .ws-source .proof{background:var(--bg)}
+#app[data-landscape] .ws-document .proof{display:none}
+#app[data-landscape] .ws-document .ws-content{padding-block:14px}
+#app[data-landscape] .ws-document label{margin:8px 0}
+#app[data-landscape] .ws-document .ws-question p{margin-bottom:5px}
+#app[data-landscape] #tracks{--lane:304px}
+#app[data-landscape] .track.folded,#app[data-landscape] .track.folded .rail{flex-basis:44px;width:44px}
+.ws-veil .sheet h4+.quota-block{margin-top:5px}
+.ws-veil .sheet:has(.quota-block) h4{margin-top:16px}

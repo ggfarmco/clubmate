@@ -136,7 +136,7 @@ function paperInfo(v){
    ${design?'<details class="fold"><summary>'+icon('arrow')+'История версий · 2</summary><div>14:07 · Designer-3 сверил названия действий, статусы документов и счётчик шагов.<br>14:02 · Designer-2 подготовила два варианта.</div></details>':'<small>Designer-2 проверил материал в 14:02.</small>'}
    <small>Здесь показана выдержка из документа. Открытие макета не меняет статус карточки.</small>`
 }
-const narrowPane=()=>phone()||mode==='pad'&&side
+const narrowPane=()=>phone()||mode==='pad'&&side&&!window.studio?.landscape()
 const touchMode=()=>phone()||mode==='pad'
 const companionTabs=['Agents','Factory','Backlog','Wiki','More']
 function companionBar(){
