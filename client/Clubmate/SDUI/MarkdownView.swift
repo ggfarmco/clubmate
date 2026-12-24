@@ -363,6 +363,7 @@ extension Theme {
         style.headIndent = hang
         style.tailIndent = tail
         style.paragraphSpacingBefore = before
+        style.minimumLineHeight = proseLine
         return style
     }
 }

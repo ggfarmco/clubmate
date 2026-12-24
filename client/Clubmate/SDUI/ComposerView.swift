@@ -75,6 +75,7 @@ struct ComposerNodeView: View {
     private var disabled: Bool { node.bool("disabled") == true }
     private var suggestion: String? { node.string("suggestion").flatMap { $0.isEmpty ? nil : $0 } }
     private var stepsOut: Bool { AgentsKeys.isAgents(slot: focusSlot) }
+    private var onPage: Bool { focusSlot?.hasPrefix(AgentsSection.pageViewPrefix) == true }
     private var pane: FocusedPane { .composer(running: running, queues: queues, steps: stepsOut) }
 
     var body: some View {
@@ -82,6 +83,8 @@ struct ComposerNodeView: View {
             if !model.suggestions.isEmpty { suggestions }
             editor
         }
+        .frame(maxWidth: onPage ? .infinity : theme.readingColumn, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, theme.gutter * 2)
         .padding(.vertical, theme.gutter + theme.spacing.s)
         .overlay(alignment: .top) { theme.border.frame(height: 1) }

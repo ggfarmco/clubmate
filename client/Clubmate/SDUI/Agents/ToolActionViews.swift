@@ -13,7 +13,7 @@ struct ToolActionsView: View {
         let expanded = ToolExpansion.shared.state.isExpanded(group: ids)
         HStack(spacing: theme.spacing.s) {
             Button { ToolExpansion.shared.toggle(group: ids) } label: {
-                HStack(spacing: theme.spacing.s) {
+                HStack(spacing: theme.spacing.m) {
                     Chevron(expanded: expanded)
                     Text(summary.text)
                         .lineLimit(1)
@@ -39,6 +39,7 @@ struct ToolActionsView: View {
         }
         .font(theme.uiSmall)
         .foregroundStyle(theme.muted)
+        .frame(maxWidth: theme.readingColumn, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -62,10 +63,10 @@ struct ToolActionLine: View, Equatable {
         let title = ToolLineTitle(node)
         let fullTitle = node.string("title") ?? ""
         VStack(alignment: .leading, spacing: theme.spacing.s) {
-            HStack(spacing: theme.spacing.l) {
+            HStack(spacing: theme.spacing.m) {
                 if expandable {
                     Button { ToolExpansion.shared.toggle(card: id) } label: {
-                        HStack(spacing: theme.spacing.s) {
+                        HStack(spacing: theme.spacing.m) {
                             Chevron(expanded: expanded)
                             kindIcon
                             if !expanded { heading(title.text, changes: toolBody?.changes) }
@@ -80,7 +81,7 @@ struct ToolActionLine: View, Equatable {
                             .textSelection(.enabled)
                     }
                 } else {
-                    HStack(spacing: theme.spacing.s) {
+                    HStack(spacing: theme.spacing.m) {
                         Chevron(expanded: false).hidden()
                         kindIcon
                         heading(title.text, changes: nil)
@@ -89,6 +90,7 @@ struct ToolActionLine: View, Equatable {
                 Spacer(minLength: theme.gutter)
                 ToolStatusView(status: node.toolStatus, word: node.toolStatusWord, icon: node.toolStatusIcon)
             }
+            .frame(maxWidth: expanded ? .infinity : theme.readingColumn, alignment: .leading)
             .help(title.help ?? fullTitle)
             if expanded, expandable {
                 VStack(alignment: .leading, spacing: 0) {
