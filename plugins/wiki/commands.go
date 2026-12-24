@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiroot"
 )
@@ -45,6 +46,7 @@ type pageArgs struct {
 type locateArgs struct {
 	Path string `json:"path"`
 	Home bool   `json:"home"`
+	Page string `json:"page"`
 }
 
 type locateOut struct {
@@ -60,6 +62,7 @@ type writeArgs struct {
 	Content string   `json:"content"`
 	Summary string   `json:"summary"`
 	Sources []string `json:"sources"`
+	Cards   []string `json:"cards"`
 }
 
 type reportArgs struct {
@@ -96,11 +99,14 @@ type readOut struct {
 	By      string    `json:"by"`
 	Stale   bool      `json:"stale"`
 	Path    string    `json:"path"`
+	Cards   []cardOut `json:"cards,omitempty"`
+	Total   int       `json:"cardsTotal,omitempty"`
 }
 
 type writeOut struct {
 	Page string `json:"page"`
 	Path string `json:"path"`
+	Note string `json:"note,omitempty"`
 }
 
 type changeOut struct {
@@ -112,6 +118,7 @@ type changeOut struct {
 type caller struct {
 	folder string
 	by     string
+	card   string
 }
 
 func (w *wiki) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
@@ -142,6 +149,15 @@ func (w *wiki) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 			return nil, err
 		}
 		return w.locateCmd(ctx, cmd, args)
+	case cmdid.WikiReveal:
+		if !cmd.ByUser(factoryapi.PluginID) {
+			return nil, errRevealUser
+		}
+		var args pageArgs
+		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
+			return nil, err
+		}
+		return struct{}{}, w.reveal(ctx, cmd.WorkspaceID, args.Page)
 	case "wiki.write":
 		var args writeArgs
 		if err := pluginsdk.DecodeArgs(cmd.Args, &args); err != nil {
@@ -201,6 +217,9 @@ func (w *wiki) who(ctx context.Context, cmd pluginsdk.CommandRun) (caller, error
 	}
 	if ok {
 		c.by = cmp.Or(s.Title, s.ID)
+		if s.WorkCard != nil {
+			c.card = s.WorkCard.ID
+		}
 		if s.Worktree != "" {
 			c.folder = s.Worktree
 		}
@@ -279,7 +298,8 @@ func (w *wiki) readCmd(ctx context.Context, cmd pluginsdk.CommandRun, args pageA
 	if sources == nil {
 		sources = []string{}
 	}
-	return readOut{Page: p.Path, Title: p.Title, Content: content, Sources: sources, Updated: p.Updated, By: p.By, Stale: p.Stale, Path: filepath.Join(s.p.Dir, filepath.FromSlash(p.Path))}, nil
+	cards, total := cardsOut(w.cards.Read(ctx, cmd.WorkspaceID).OnPage(pageID(s.p.Name, p.Path)))
+	return readOut{Cards: cards, Total: total, Page: p.Path, Title: p.Title, Content: content, Sources: sources, Updated: p.Updated, By: p.By, Stale: p.Stale, Path: filepath.Join(s.p.Dir, filepath.FromSlash(p.Path))}, nil
 }
 
 func (w *wiki) locateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args locateArgs) (any, error) {
@@ -291,6 +311,13 @@ func (w *wiki) locateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args loc
 	projects := w.projects(ctx, ws)
 	if args.Home {
 		return home(ctx, projects, w.now)
+	}
+	if args.Page != "" {
+		file, ok := pageFile(projects, args.Page)
+		if !ok {
+			return locateOut{}, nil
+		}
+		target = file
 	}
 	abs := gitrepo.Canonical(filepath.Clean(target))
 	if !filepath.IsAbs(target) || !scope(ws, projects)(abs) {
@@ -304,6 +331,9 @@ func (w *wiki) locateCmd(ctx context.Context, cmd pluginsdk.CommandRun, args loc
 	found, _, err := Open(p, w.now).Read(ctx, page)
 	switch {
 	case errors.Is(err, errNotFound), errors.Is(err, errNotPage):
+		if args.Page != "" {
+			w.missing(ctx, cmd.WorkspaceID, args.Page)
+		}
 		return locateOut{}, nil
 	case errors.Is(err, errTooLarge):
 		return out, nil
@@ -363,10 +393,16 @@ func (w *wiki) writeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args writ
 	if err != nil {
 		return nil, err
 	}
-	if _, err := cleanPage(args.Page); err != nil {
+	clean, err := cleanPage(args.Page)
+	if err != nil {
 		return nil, err
 	}
 	p, err := wikiroot.Ensure(ctx, c.folder)
+	if err != nil {
+		return nil, err
+	}
+	id := pageID(p.Name, clean)
+	cards, err := w.wantedCards(ctx, cmd.WorkspaceID, id, args.Cards)
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +413,12 @@ func (w *wiki) writeCmd(ctx context.Context, cmd pluginsdk.CommandRun, args writ
 	}
 	w.changed(ctx, cmd.WorkspaceID, page.Path)
 	w.renderAll(ctx)
-	return writeOut{Page: page.Path, Path: filepath.Join(p.Dir, filepath.FromSlash(page.Path))}, nil
+	place := factoryapi.PinPlace{Kind: factoryapi.PlaceWiki, Ref: id, Title: page.Title}
+	note := w.attach(ctx, cmd, place, cards, false)
+	if c.card != "" && !isShadow(clean) && note == "" {
+		note = w.attach(ctx, cmd, place, []string{c.card}, true)
+	}
+	return writeOut{Note: note, Page: page.Path, Path: filepath.Join(p.Dir, filepath.FromSlash(page.Path))}, nil
 }
 
 func (w *wiki) writeReportCmd(ctx context.Context, cmd pluginsdk.CommandRun, args reportArgs) (any, error) {

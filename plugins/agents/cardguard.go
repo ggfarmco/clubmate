@@ -5,11 +5,11 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 
 	"clubmate/pkg/cmdid"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -65,7 +65,7 @@ func (a *app) cardRuns(s *session) cardPlace {
 	}
 	out, err := a.askFactory(rec.Workspace, card.ID)
 	switch {
-	case err == nil && out.Here, err != nil && strings.Contains(err.Error(), unknownCommand):
+	case err == nil && out.Here, factoryapi.Off(err):
 		return placeHere
 	case err == nil:
 		s.noticeOnce("This card runs on "+cmp.Or(out.Mac, anotherMac), "The agent does not go on here, so no work is done twice.")

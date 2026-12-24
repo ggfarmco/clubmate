@@ -15,6 +15,7 @@ import (
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/backlogapi"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -22,6 +23,7 @@ const (
 	agentOwner    = "agent"
 	sessionPfx    = agentsapi.IDPrefix + "_"
 	remotePlugin  = "remote"
+	agentsPlugin  = "agents"
 	maxStartValue = 32
 
 	kindAdded    = "added"
@@ -38,6 +40,7 @@ const (
 var (
 	errUnknownCommand = errors.New("unknown command")
 	errNoWorkspace    = errors.New("command needs a workspace")
+	errShowUser       = errors.New("only the user shows a task or the New task field in Clubmate")
 	errNeedOwner      = errors.New("pass owner: a name unique to you, e.g. your session id")
 	errStartViaClaim  = errors.New("status in_progress is set by backlog.claim")
 	errNotHolder      = errors.New("only the owner, an ancestor of the owner or the user can do this")
@@ -98,6 +101,7 @@ type taskView struct {
 	Task
 	Links           []linkView       `json:"links,omitempty"`
 	Attachments     []attachmentView `json:"attachments,omitempty"`
+	Cards           []cardView       `json:"cards,omitempty"`
 	Primary         *primaryView     `json:"primary,omitempty"`
 	Top             *topView         `json:"top,omitempty"`
 	DescriptionHTML string           `json:"descriptionHtml,omitempty"`
@@ -248,16 +252,24 @@ func (b *backlog) command(ctx context.Context, _ *pluginsdk.Host, cmd pluginsdk.
 		return b.workHereCmd(ctx, cmd, args)
 	case "backlog.keep":
 		return b.keepCmd(ctx, cmd, args)
-	case "backlog.reveal":
-		return nil, b.reveal(ctx, cmd.WorkspaceID, args.ID)
-	case "backlog.new":
-		w := b.workspace(cmd.WorkspaceID)
-		b.mu.Lock()
-		w.adding = true
-		b.mu.Unlock()
-		return nil, b.focusNew(ctx, cmd.WorkspaceID)
+	case "backlog.reveal", "backlog.new":
+		return nil, b.showCmd(ctx, cmd, args.ID)
 	}
 	return nil, fmt.Errorf("%w: %q", errUnknownCommand, cmd.ID)
+}
+
+func (b *backlog) showCmd(ctx context.Context, cmd pluginsdk.CommandRun, id int) error {
+	switch {
+	case !cmd.ByUser(factoryapi.PluginID, agentsPlugin):
+		return errShowUser
+	case cmd.ID == cmdid.BacklogReveal:
+		return b.reveal(ctx, cmd.WorkspaceID, id)
+	}
+	w := b.workspace(cmd.WorkspaceID)
+	b.mu.Lock()
+	w.adding = true
+	b.mu.Unlock()
+	return b.focusNew(ctx, cmd.WorkspaceID)
 }
 
 func (b *backlog) agentCaller(ctx context.Context, cmd pluginsdk.CommandRun) bool {
@@ -296,6 +308,10 @@ func (b *backlog) getCmd(ctx context.Context, cmd pluginsdk.CommandRun, args com
 	for _, a := range t.Attachments {
 		out.Attachments = append(out.Attachments, attachmentOf(a, root))
 	}
+	refs := b.cards.Read(ctx, cmd.WorkspaceID)
+	for _, c := range refs.OnTask(t.ID) {
+		out.Cards = append(out.Cards, cardView{CardRef: c, Detail: c.Under()})
+	}
 	if _, agent := creatorOf(cmd); agent {
 		return out, nil
 	}
@@ -319,7 +335,7 @@ func (b *backlog) getCmd(ctx context.Context, cmd pluginsdk.CommandRun, args com
 	for _, o := range all {
 		byID[o.ID] = o
 	}
-	out.DescriptionHTML = describe(t.Description, byID)
+	out.DescriptionHTML = describe(t.Description, byID, refs)
 	return out, nil
 }
 

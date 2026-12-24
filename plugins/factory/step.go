@@ -39,6 +39,7 @@ const (
 	promptChange  = "Its change is in the branch %s, open in %s: read the change there. Do not commit there and do not switch its branch."
 	promptClosed  = "Its change is in the branch %s, which is open in no folder: read the change with git."
 	promptBefore  = "The branch %s is open in %s, with the code before the change. Do not commit there and do not switch its branch."
+	wikiPrompt    = "If a page of the wiki explains what you change (wiki_search), update it with wiki_write. Do not add a page for the card."
 	promptDocs    = "Write documents under %s, not in the folder of a branch."
 
 	resultPrompt = "When your work changed the code, also pass the result with factory_step_done: the user reads it at the final gate and on your session's page, so write it in the language of the card's text, for a person who did not follow the work, with no file or function names. changed: what is different now in the whole card (not only in this round) and how it was before, up to 400 characters. check: up to 3 things only the user can check, what works before the landing first; a later one starts with \"after it lands\". notDone: up to 3 things left out or not checked. shots: when the interface changed, image files {after, before?, label?}, cropped to the part that changed. The notes stay for the next agent: don't repeat the result there, the thread gets both."
@@ -565,8 +566,11 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 		line("The user decides the gate after this step and reads your notes there: write the notes of factory_step_done in the language of the card's text.")
 	}
 	line("When the user should look at a document (.html, .md or .mmd), give it in docs or write its full path in the notes: the gate page then shows it as a row that opens it.")
-	if developer, ok := lastCodeStep(b); ok && step.ID == developer.ID && c.Part == nil {
-		line("%s", resultPrompt)
+	if developer, ok := lastCodeStep(b); ok && step.ID == developer.ID {
+		if c.Part == nil {
+			line("%s", resultPrompt)
+		}
+		line(wikiPrompt)
 	}
 	if c.Part == nil && step.ID == analystStep(b).ID {
 		line(waitRuleAnalyst)

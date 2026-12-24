@@ -151,6 +151,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | E | Edit the cron job; in the form, cancel the edit | cron |
 | ⌘S | Save the cron job's edit form | cron |
 | E | Edit the wiki page open in Wiki, in the workspace's editor | wiki |
+| C | Show the cards attached to the wiki page; again (Back to page) shows the page; nothing on a page with no cards | wiki |
 | ⌘Y | Show the wiki page's history; again (Back to page) shows the page | wiki |
 | ↩ | Edit the task title (title focused); while editing ↩ saves it, Esc cancels | backlog |
 | @ | In the empty Attachments field: pick a file to attach | backlog |
@@ -220,8 +221,10 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | W | Mark the card won't do (card page); while an agent works on it, first the form Stop work on #N?, which Esc cancels. When an agent suggests closing the card: Close #N, with the note in the field. On the page of a part: leave the part out, after a question (only while no open part builds on it) | factory |
 | B | On a card page: Keep and restart when an agent suggests closing the card (with the note), Bring back on a closed card | factory |
 | H | Wait for a card (card page): pick the card to wait for and the step that waits; on a card that waits, change its waits (↑ ↓ choose, / filters, ↩ takes the card, ⌘↩ saves, Esc cancels) | factory |
-| J / K, ↓ / ↑ | Next / previous part (card page, only while the card has open parts or its parts are being put together); next / previous expert, while the page shows the opinions or the votes of the card's step (card page; gate page, for the votes on the card it shows). On a card page one cursor goes on from them through the rows of Documents and then of Decisions, also the Show N more rows | factory |
-| ↩ | Open the part under the cursor, or open and close the finished parts (card page with parts); open or fold the whole opinion or vote of the expert under the cursor; open the version of a document, open or fold a decision, or show more rows (card page) | factory |
+| L | Attach the card (card page) to a wiki page, a task or another card: type to search, ↑ ↓ choose, ↩ attaches, Esc cancels | factory |
+| ⇧L | Copy `card #N` (card page), the text that links to the card in a task, a wiki page, a document or another card | factory |
+| J / K, ↓ / ↑ | Next / previous part (card page, only while the card has open parts or its parts are being put together); next / previous expert, while the page shows the opinions or the votes of the card's step (card page; gate page, for the votes on the card it shows). On a card page one cursor goes on from them through the rows of Documents, then of Decisions, then of Attached to, also the Show N more rows | factory |
+| ↩ | Open the part under the cursor, or open and close the finished parts (card page with parts); open or fold the whole opinion or vote of the expert under the cursor; open the version of a document, open or fold a decision, open the page, task or card it is attached to, or show more rows (card page) | factory |
 | X | Continue without the expert under the cursor: opens the question, ⌘↩ answers it (card or gate page, only while the experts are awaited); in the form of a role on the team page: the experts of the step under the cursor, else of the step that opened the form | factory |
 | O | Open the card's session in Agents; on a card or gate page with opinions or votes, the session of the expert under the cursor | factory |
 | Y | Make the gate that the Analyst skipped apply to the card (`factory.gate-apply`; card page, only while the route has such a gate): the gate opens each time the card next leaves that step | factory |

@@ -12,12 +12,15 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/plural"
 )
 
 const (
 	historyAnchor = "wiki:history"
+	cardsAnchor   = "wiki:cards"
 	marginChanges = 3
+	marginCards   = 3
 	warnIcon      = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 14.5 13.5h-13Z"/><path d="M8 6.5v3M8 11.6v.1"/></svg>`
 	folderIcon    = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5Z"/></svg>`
 	noteIcon      = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>`
@@ -48,6 +51,7 @@ type marginData struct {
 	Path    string
 	Page    Page
 	Outline []heading
+	Cards   []factoryapi.CardRef
 	Changes []Change
 	Total   int
 	Linked  []linkedPage
@@ -145,6 +149,10 @@ func margin(d marginData) string {
 		sections = append(sections, b.String())
 		folded = append(folded, "On this page")
 	}
+	if len(d.Cards) > 0 {
+		sections = append(sections, cardsSection(d.Path, d.Cards))
+		folded = append(folded, plural.N(len(d.Cards), "card"))
+	}
 	if d.Page.Stale && d.Page.StaleSource != "" {
 		more := ""
 		if d.Page.StaleMore > 0 {
@@ -187,6 +195,25 @@ func margin(d marginData) string {
 	}
 	body := strings.Join(sections, "")
 	return `<aside class="wiki-margin" aria-label="About this page">` + body + `</aside><details class="wiki-fold"><summary>` + html.EscapeString(strings.Join(folded, " · ")) + `</summary><div class="wm-fold">` + body + `</div></details>`
+}
+
+func cardsSection(path string, cards []factoryapi.CardRef) string {
+	var b strings.Builder
+	b.WriteString(`<div class="wm-sec"><div class="wm-cap">Cards</div>`)
+	for _, c := range cards[:min(len(cards), marginCards)] {
+		under := c.Under()
+		attrs := ` title="` + html.EscapeString(c.Title+"\n"+under) + `"`
+		tag := "div"
+		if c.Opens {
+			tag, attrs = "span", attrs+` data-card="`+html.EscapeString(c.ID)+`"`
+		}
+		b.WriteString(`<` + tag + ` class="wm-row wm-card"` + attrs + `><span class="wm-label">` + html.EscapeString(c.Label()) + `</span><span class="wm-detail">` + html.EscapeString(under) + `</span></` + tag + `>`)
+	}
+	if len(cards) > marginCards {
+		b.WriteString(`<a class="wm-row wm-all" href="` + html.EscapeString(docHref(path, cardsAnchor)) + `"><span class="wm-label">All ` + plural.N(len(cards), "card") + `</span><kbd>C</kbd></a>`)
+	}
+	b.WriteString(`</div>`)
+	return b.String()
 }
 
 func sameDay(a, b time.Time) bool {

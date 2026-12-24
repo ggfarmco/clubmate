@@ -9,12 +9,10 @@ import (
 
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/cardcall"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/slots"
 	"clubmate/plugins/internal/wikiapi"
-)
-
-const (
-	changedTopic = "wiki.changed"
 )
 
 type wiki struct {
@@ -28,6 +26,8 @@ type wiki struct {
 
 	versionsMu sync.Mutex
 	versions   map[versionKey]pageVersion
+
+	cards cardcall.Cards
 }
 
 type changedEvent struct {
@@ -45,7 +45,7 @@ func main() {
 }
 
 func (w *wiki) init(ctx context.Context, h *pluginsdk.Host) error {
-	w.h = h
+	w.h, w.cards.Host = h, h
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
@@ -53,8 +53,10 @@ func (w *wiki) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, contract.TopicWorkspaceDeleted, ready.Seq); err != nil {
 		return err
 	}
-	if _, err := h.Subscribe(ctx, "ui.*", ready.Seq); err != nil {
-		return err
+	for _, topic := range append([]string{"ui.*"}, factoryapi.RefTopics...) {
+		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
+			return err
+		}
 	}
 	go w.poll(context.Background())
 	return w.loadPresence(ctx)
@@ -66,6 +68,7 @@ func (w *wiki) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plu
 		return
 	}
 	if ev.Topic != contract.TopicWorkspaceDeleted {
+		w.cardsEvent(ctx, ev)
 		return
 	}
 	var p contract.WorkspaceDeleted
@@ -74,6 +77,7 @@ func (w *wiki) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plu
 		return
 	}
 	w.painter.Forget(p.Workspace)
+	w.cards.Forget(p.Workspace)
 	w.mu.Lock()
 	delete(w.ui, p.Workspace)
 	w.mu.Unlock()
@@ -81,8 +85,8 @@ func (w *wiki) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plu
 }
 
 func (w *wiki) changed(ctx context.Context, workspaceID, page string) {
-	_, err := w.h.Publish(ctx, changedTopic, changedEvent{Workspace: workspaceID, Page: page})
-	logError("publish "+changedTopic, err)
+	_, err := w.h.Publish(ctx, wikiapi.TopicChanged, changedEvent{Workspace: workspaceID, Page: page})
+	logError("publish "+wikiapi.TopicChanged, err)
 	if !w.painter.Present(workspaceID) {
 		logError("activities "+workspaceID, w.refreshActivities(ctx, workspaceID))
 	}

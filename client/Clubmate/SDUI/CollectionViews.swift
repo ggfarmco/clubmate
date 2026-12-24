@@ -161,6 +161,7 @@ struct ListNodeView: View {
     @State private var selected: String?
     @State private var cursor: String?
     @State private var query = ""
+    @State private var search: Task<Void, Never>?
     @FocusState private var focused: Bool
     @FocusState private var filterFocused: Bool
     @Environment(\.sduiDispatch) private var dispatch
@@ -181,6 +182,8 @@ struct ListNodeView: View {
     }
 
     private var picking: Bool { node.string("focus") != nil }
+
+    private var searches: Bool { node.listFilter()?.action != nil }
 
     private var pageCursor: Bool { node.bool("keyCursor") == true }
 
@@ -210,7 +213,7 @@ struct ListNodeView: View {
     }
 
     private var shownItems: [SDUIItem] {
-        guard filter != nil, !query.trimmingCharacters(in: .whitespaces).isEmpty else { return items }
+        guard filter != nil, !searches, !query.trimmingCharacters(in: .whitespaces).isEmpty else { return items }
         var shown: [SDUIItem] = []
         var heading: SDUIItem?
         for item in items {
@@ -252,7 +255,7 @@ struct ListNodeView: View {
     private static let windowMargin: CGFloat = 80
     private static let chromeAllowance: CGFloat = 200
 
-    private var active: Bool { pageCursor ? keysFocused : focused }
+    private var active: Bool { pageCursor ? keysFocused : focused || searches && filterFocused }
 
     @ViewBuilder var body: some View {
         if node.items().contains(where: { $0.grid != nil }) {
@@ -292,6 +295,13 @@ struct ListNodeView: View {
             if let filter {
                 filterField(filter)
             }
+            if filter != nil, drawn.isEmpty, !searches {
+                Text("No match for “\(query)”")
+                    .font(theme.ui)
+                    .foregroundStyle(theme.muted)
+                    .padding(.horizontal, theme.gutter)
+                    .padding(.vertical, theme.spacing.s)
+            }
             capped(rowStack)
             .focusable()
             .focusEffectDisabled()
@@ -308,7 +318,7 @@ struct ListNodeView: View {
             if let value { cursor = value }
         }
         .onChange(of: node.string("query"), initial: true) { _, value in
-            if let value { query = value }
+            if let value, !searches || !filterFocused { query = value }
         }
         .onChange(of: cursor, initial: true) { report() }
         .onChange(of: query) { report() }
@@ -316,7 +326,7 @@ struct ListNodeView: View {
         .onChange(of: rows.map(\.id)) { clampCursor() }
         .onFocusPending(router, initial: true) {
             if picking, sidebarSlot == nil, let id = node.id, router?.pending?.node != nil, router?.take(dispatch.slot, node: id) == true {
-                focused = true
+                if searches { filterFocused = true } else { focused = true }
                 return
             }
             guard let routedSlot, router?.take(routedSlot) == true else { return }
@@ -358,7 +368,7 @@ struct ListNodeView: View {
                 if !item.disabled { dispatch(node, .select(item.id)) }
                 return
             }
-            focused = true
+            if !searches { focused = true }
             cursor = item.id
             select(item.id)
         }
@@ -368,7 +378,7 @@ struct ListNodeView: View {
             } else if item.isEvent {
                 EventRow(item: item, leadWidth: leadWidth, selected: current, active: active, cursor: outlined, keyCap: cap != nil, action: press)
             } else {
-                ItemRow(item: item, selected: current, active: active, cursor: outlined, faint: item.faint, tone: item.tone, iconWidth: pageCursor ? theme.iconColumn - theme.spacing.m : 14, keyCap: cap, badgeTone: item.tone, action: press) {
+                ItemRow(item: item, selected: current, active: active, cursor: outlined, muted: item.disabled, faint: item.faint, tone: item.tone, iconWidth: pageCursor ? theme.iconColumn - theme.spacing.m : 14, keyCap: cap, badgeTone: item.tone, action: press) {
                     EmptyView()
                 }
             }
@@ -390,6 +400,8 @@ struct ListNodeView: View {
                     cursor = first.id
                     select(first.id)
                 }
+                .keyMonitor(active: searches && filterFocused, handle: searchKey)
+                .onChange(of: query) { _, text in ask(text) }
                 .onKeyPress(.downArrow) {
                     focused = true
                     return .handled
@@ -403,7 +415,7 @@ struct ListNodeView: View {
                     focused = true
                     return .handled
                 }
-            if !query.isEmpty {
+            if !query.isEmpty, !searches {
                 Text("\(rows.count) of \(items.filter { !$0.section }.count)")
                     .font(theme.uiSmall)
                     .foregroundStyle(theme.muted)
@@ -419,9 +431,34 @@ struct ListNodeView: View {
         .padding(.vertical, theme.spacing.s)
     }
 
+    private func ask(_ text: String) {
+        guard let action = filter?.action, text != node.string("query") ?? "" || search != nil else { return }
+        search?.cancel()
+        search = Task { @MainActor in
+            try? await Task.sleep(for: TextFieldNodeView.liveDelay)
+            guard !Task.isCancelled else { return }
+            search = nil
+            dispatch(node, .named(action, .string(text)))
+        }
+    }
+
+    private func searchKey(_ event: NSEvent) -> Bool {
+        let input = event.window?.firstResponder as? NSTextInputClient
+        guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty, input?.hasMarkedText() != true else { return false }
+        switch TreeKeys.action(keyCode: event.keyCode, control: false, command: false, side: side, shift: false, option: false) {
+        case .move where event.specialKey != nil, .open:
+            return handle(event)
+        case .escape:
+            event.window?.makeFirstResponder(nil)
+            return keysHandle?(event) ?? false
+        default:
+            return false
+        }
+    }
+
     private func clampCursor() {
         guard picking, !rows.contains(where: { $0.id == cursor }) else { return }
-        cursor = rows.contains(where: { $0.id == node.string("focus") }) ? node.string("focus") : rows.first?.id
+        cursor = rows.contains(where: { $0.id == node.string("focus") }) ? node.string("focus") : searches ? rows.first { !$0.disabled }?.id : rows.first?.id
     }
 
     private func select(_ id: String, step: Bool = false) {
@@ -521,7 +558,7 @@ struct SectionRow: View {
             }
         }
         .font(theme.uiSmall)
-        .foregroundStyle(theme.muted)
+        .foregroundStyle(theme.tone(item.tone) ?? theme.muted)
         .padding(.horizontal, theme.gutter)
         .padding(.top, first ? 0 : theme.spacing.m)
         .frame(height: theme.rowHeight + (first ? 0 : theme.spacing.m), alignment: .bottomLeading)

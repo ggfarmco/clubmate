@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"clubmate/internal/testutil"
 	"clubmate/internal/testutil/storecontract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
@@ -24,7 +25,8 @@ var (
 
 func TestStoreContractFixtures(t *testing.T) {
 	agents := strings.Replace(agentsManifest, `{"id":"agt_dead","status":"closed"}`, `{"id":"agt_new","agent":"claude","status":"idle","needsYou":true},{"id":"agt_00000000000000a1","agent":"claude","status":"running"}`, 1)
-	e := newBoardEnvWith(t, agents)
+	factory := strings.NewReplacer(`"commands":[`, `"commands":[{"id":"factory.refs","title":"Cards","hidden":true},`, `"echoResults":{`, `"echoResults":{"factory.refs":{"cards":[],"tasks":{"8":[{"id":"fc_1","number":3,"title":"On a board","state":"In progress","icon":"play.circle","opens":true,"own":true},{"id":"fc_2","number":4,"title":"Attached","state":"Done · Dec 22","icon":"checkmark","opens":true}]}},`).Replace(boardFactoryManifest)
+	e := newFactoryEnv(t, testutil.EchoPluginDirAs(t, agents), testutil.EchoPluginDirAs(t, factory))
 	require.NoError(t, e.h.Client(t).Call(t.Context(), "ui.subscribe", map[string]string{"workspaceId": e.p}, nil))
 	first := e.add("Plan the release", map[string]any{"description": "Steps:\n- build\n- ship", "priority": "high", "tags": []string{"release"}})
 	second := e.add("Write the docs", map[string]any{"status": "idea", "priority": "low"})

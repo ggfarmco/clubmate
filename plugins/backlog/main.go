@@ -10,11 +10,12 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/backlogapi"
+	"clubmate/plugins/internal/cardcall"
 	"clubmate/plugins/internal/coalesce"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/slots"
 )
-
-const changedTopic = "backlog.changed"
 
 var quietChanges = []string{agentsapi.ChangeUsage, agentsapi.ChangeLinks, agentsapi.ChangeTalk}
 
@@ -39,6 +40,7 @@ type backlog struct {
 	renders coalesce.Keyed
 	boards  map[string]*boardState
 	owed    map[string]bool
+	cards   cardcall.Cards
 }
 
 type changedEvent struct {
@@ -57,14 +59,14 @@ func main() {
 }
 
 func (b *backlog) init(ctx context.Context, h *pluginsdk.Host) error {
-	b.h = h
+	b.h, b.cards.Host = h, h
 	b.store.h = h
 	b.live = &sessions{h: h}
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
 	}
-	for _, topic := range []string{"workspace.*", "agents.*", "ui.*", pluginChangedTopic} {
+	for _, topic := range []string{"workspace.*", "agents.*", "ui.*", pluginChangedTopic, factoryapi.TopicReady, factoryapi.TopicRefsChanged} {
 		if _, err = h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -82,6 +84,7 @@ func (b *backlog) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev 
 		b.presenceEvent(ctx, ev)
 		return
 	}
+	b.cardsEvent(ctx, ev)
 	if ev.Topic == pluginChangedTopic {
 		b.pluginEvent(ctx, ev)
 		return
@@ -96,6 +99,7 @@ func (b *backlog) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev 
 	}
 	b.live.drop(p.Workspace)
 	b.dropUI(p.Workspace)
+	b.cards.Forget(p.Workspace)
 	b.mu.Lock()
 	delete(b.boards, p.Workspace)
 	b.mu.Unlock()
@@ -146,8 +150,8 @@ func (b *backlog) changed(ctx context.Context, workspaceID string, id int, kind 
 }
 
 func (b *backlog) publishChange(ctx context.Context, workspaceID string, id int, kind string) {
-	_, err := b.h.Publish(ctx, changedTopic, changedEvent{Workspace: workspaceID, ID: id, Kind: kind})
-	logError("publish "+changedTopic, err)
+	_, err := b.h.Publish(ctx, backlogapi.TopicChanged, changedEvent{Workspace: workspaceID, ID: id, Kind: kind})
+	logError("publish "+backlogapi.TopicChanged, err)
 }
 
 func logError(what string, err error) {

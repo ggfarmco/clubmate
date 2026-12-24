@@ -46,7 +46,9 @@ struct DocPageView: View {
                         if !store.stack.isEmpty, chip {
                             Button("Find in Page", systemImage: "magnifyingglass") { find.show() }
                         }
-                        Button("Copy Path", systemImage: "doc.on.doc") { UIPasteboard.general.string = path }
+                        if !gonePage {
+                            Button("Copy Path", systemImage: "doc.on.doc") { UIPasteboard.general.string = path }
+                        }
                     }
                 }
             }
@@ -71,9 +73,11 @@ struct DocPageView: View {
                 observer = nil
             }
             .task {
-                if store.stack.isEmpty { await store.open(anchor.map { "\(path)#\($0)" } ?? path) }
+                if store.stack.isEmpty, !gonePage { await store.open(anchor.map { "\(path)#\($0)" } ?? path) }
             }
     }
+
+    private var gonePage: Bool { WikiCommand.page(of: path) != nil }
 
     private var pad: Bool { PadLayout.on(sizeClass) }
 
@@ -97,6 +101,8 @@ struct DocPageView: View {
             DocumentWebView(content: DocumentContent(path: page.path, html: page.isArtifact ? page.html : SDUIPage(title: title, find: find).dropTitle(page.html), rev: page.rev, anchor: page.anchor, kind: page.isArtifact ? .artifact : .markdown, remote: !demoMode), theme: theme, size: .fill, find: find, header: pad && !page.isArtifact ? AnyView(PageHeaderColumn(title: title, meta: sectionLine)) : nil, onScroll: reading?.scroll, onTextTap: reading?.tap, hardTopEdge: reading?.active == true, onEnlarge: page.isArtifact ? nil : { figure = $0 }, onLink: follow)
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
                 .navigationDestination(item: $figure) { FigureScreen(figure: $0) }
+        } else if gonePage {
+            WikiPageGone()
         } else if let error = store.error {
             ContentUnavailableView("Can't Open Document", systemImage: "doc.questionmark", description: Text(error))
         } else {

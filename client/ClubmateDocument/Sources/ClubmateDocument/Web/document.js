@@ -339,6 +339,14 @@
     body = html;
     const next = document.createElement('main');
     next.innerHTML = html;
+    for (const card of next.querySelectorAll('span[data-card]')) {
+      const link = document.createElement('a');
+      link.href = `clubmate-doc:/card/${encodeURIComponent(card.dataset.card)}`;
+      link.title = card.title;
+      link.className = card.className;
+      link.append(...card.childNodes);
+      card.replaceWith(link);
+    }
     const blocks = [...next.querySelectorAll('pre.mermaid')];
     const used = new Map();
     const errors = [];

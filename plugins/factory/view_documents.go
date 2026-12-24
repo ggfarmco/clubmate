@@ -22,6 +22,7 @@ const (
 	stopDecided     = "row:decided:"
 	stopMoreFiles   = "row:more:files"
 	stopMoreDecided = "row:more:decided"
+	stopPlace       = "row:place:"
 
 	showLess     = "Show less"
 	quoteLines   = 4
@@ -32,7 +33,9 @@ const (
 type cardBlocks struct {
 	documents []sdui.Node
 	decisions []sdui.Node
+	places    []sdui.Node
 	stops     []string
+	order     []string
 	paths     map[string]string
 	at        string
 	closed    func(dossier.Version) string
@@ -104,7 +107,7 @@ func phoneInset(nodes ...sdui.Node) sdui.Node {
 }
 
 func holdsRows(form string) bool {
-	return slices.Contains([]string{formReview, formAskRun, formDiscuss}, form) || isWaitForm(form)
+	return slices.Contains([]string{formReview, formAskRun, formDiscuss, formAttach}, form) || isWaitForm(form)
 }
 
 func blockStop(stop string) bool { return strings.HasPrefix(stop, "row:") }
@@ -123,7 +126,7 @@ func (a *app) decidedFacts(ws string, b Board, c Card) decidedFacts {
 	}
 }
 
-func (a *app) blocksOf(ws, id string, b Board, c Card, mac bool) cardBlocks {
+func (a *app) blocksOf(ws, id string, b Board, c Card, whole, mac bool) cardBlocks {
 	f := a.decidedFacts(ws, b, c)
 	v := cardBlocks{paths: map[string]string{}}
 	if mac && !holdsRows(a.form(ws, id).Kind) {
@@ -136,6 +139,7 @@ func (a *app) blocksOf(ws, id string, b Board, c Card, mac bool) cardBlocks {
 	v.documentNodes(id, documentRowsOf(f), path, a.unfolded(ws, foldPage(id+filesSuffix, mac)), mac)
 	open := a.form(ws, foldPage(id+decidedSuffix, mac)).Step
 	v.decisionNodes(id, decidedRows(f), path, a.unfolded(ws, foldPage(id+decidedSuffix, mac)), open, mac)
+	v.placeNodes(id, a.placeItems(ws, c, whole, mac), mac)
 	return v
 }
 

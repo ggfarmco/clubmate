@@ -524,9 +524,22 @@ func (a *app) keepVerdict(ws string, c *Card, put func(Request) Request) {
 }
 
 func (a *app) revertLanded(ctx context.Context, ws, card, run, commit string) error {
-	c, ok := a.store.card(ws, card)
-	if !ok {
-		return errCardNotFound
+	c, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
+		if c.Landing == nil {
+			return errNoChange
+		}
+		if settled := settleRevert(c, run); !settled && !c.Landing.RevertedAt.IsZero() {
+			return errNoChange
+		}
+		c.Landing.RevertedAt = cmp.Or(c.Landing.RevertedAt, a.now())
+		return nil
+	})
+	if errors.Is(err, errNoChange) {
+		c, _ = a.store.card(ws, card)
+		err = nil
+	}
+	if err != nil {
+		return err
 	}
 	if err := a.tl.load(ctx, ws, card); err != nil {
 		return err
@@ -535,22 +548,16 @@ func (a *app) revertLanded(ctx context.Context, ws, card, run, commit string) er
 	if slices.ContainsFunc(a.tl.list(ws, card, 0, a.tl.count(ws, card)), func(e Entry) bool { return e.Kind == entryMark && e.Text == text }) {
 		return errNoChange
 	}
-	if err := a.settleRevert(ctx, ws, card, run); err != nil {
-		return err
-	}
-	_, err := a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: text}})
+	_, err = a.record(ctx, ws, c, []Entry{{Kind: entryMark, By: userLocal, Step: c.Step, Text: text}})
 	return err
 }
 
-func (a *app) settleRevert(ctx context.Context, ws, card, run string) error {
-	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
-		if c.Landing == nil || c.Landing.RevertRun == "" || undoable(*c) || !c.Landing.Reverted && c.Landing.RevertRun != run {
-			return errNoChange
-		}
-		c.Landing.Reverted, c.Landing.RevertRun = true, ""
-		return nil
-	})
-	return ignoreNoChange(err)
+func settleRevert(c *Card, run string) bool {
+	if c.Landing.RevertRun == "" || undoable(*c) || !c.Landing.Reverted && c.Landing.RevertRun != run {
+		return false
+	}
+	c.Landing.Reverted, c.Landing.RevertRun = true, ""
+	return true
 }
 
 func (a *app) revertEnded(ctx context.Context, ev ExecEvent) (handled bool, err error) {

@@ -264,6 +264,7 @@ type sessionInfo struct {
 	Numbered        bool                      `json:"numbered,omitempty"`
 	NeedsRank       int                       `json:"needsRank,omitempty"`
 	CardShown       bool                      `json:"cardShown,omitempty"`
+	WorkCard        *agentsapi.Card           `json:"workCard,omitempty"`
 	Activity        *toolActivity             `json:"activity,omitempty"`
 	ChildStatus     string                    `json:"childStatus,omitempty"`
 	Failure         *sessionFailure           `json:"failure,omitempty"`

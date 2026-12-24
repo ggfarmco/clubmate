@@ -21,6 +21,7 @@ import (
 	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/secretsapi"
+	"clubmate/plugins/internal/wikiapi"
 )
 
 const (
@@ -55,7 +56,10 @@ type app struct {
 	dossiers *dossier.Module
 	guest    *watching
 	notes    *noteCache
-	spends   *spendReader
+	spends   *dueWorkspaces
+	refs     *refsFeed
+	names    *placeNames
+	pins     pins
 	days     *dayretro.Module
 	seats    *councils.Runner
 	dayTalk  *councils.Runner
@@ -154,13 +158,16 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryAwayAct:         withArgs(awayActCommand),
 	cmdid.FactoryPresence:        typed(presenceCommand),
 	cmdid.FactoryRunsHere:        withArgs(runsHereCommand),
+	cmdid.FactoryRefs:            typed(refsCommand),
+	cmdid.FactoryAttach:          withArgs(attachCommand),
+	cmdid.FactoryDetach:          withArgs(detachCommand),
 	cmdid.FactoryDiscuss:         withArgs(discussCommand),
 	cmdid.FactoryDiscussResult:   withArgs(discussResultCommand),
 	cmdid.FactoryDiscussAnswer:   withArgs(discussionAnswerCommand),
 	cmdGateApply:                 withArgs(gateApplyCommand),
 }
 
-var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision, cmdid.FactoryPresence}
+var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision, cmdid.FactoryPresence, cmdid.FactoryRefs}
 
 var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.FactoryRevert: revertLimit, cmdid.FactoryDiscuss: discussLimit}
 
@@ -193,7 +200,7 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if err := a.local.subscribe(ctx, h, ready.Seq); err != nil {
 		return err
 	}
-	for _, topic := range []string{contract.TopicUIScreen, contract.TopicUIOpened, contract.TopicWorkspaceDeleted, memoryReadyTopic, backlogapi.TopicReady, secretsapi.TopicChanged, editorapi.TopicReview} {
+	for _, topic := range []string{contract.TopicUIScreen, contract.TopicUIOpened, contract.TopicWorkspaceDeleted, memoryReadyTopic, backlogapi.TopicReady, secretsapi.TopicChanged, backlogapi.TopicChanged, wikiapi.TopicChanged, topicWikiReady, editorapi.TopicReview} {
 		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
 			return err
 		}
@@ -212,6 +219,7 @@ func (a *app) shareParts(h storage) {
 	a.teams = newTeams(h)
 	a.feeds = newFeeds()
 	a.people = newRosters()
+	a.names = newPlaceNames()
 	a.links = newLinks(h)
 	a.papers = newPapers()
 	a.days = dayretro.New(h, a.now, a.dayChanged)
@@ -243,6 +251,11 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 		return
 	}
 	if ev.Topic == contract.TopicWorkspaceDeleted {
+		var gone contract.WorkspaceDeleted
+		if json.Unmarshal(ev.Payload, &gone) == nil && gone.Workspace != "" {
+			a.refs.forget(gone.Workspace)
+			a.refs.mark(gone.Workspace)
+		}
 		a.rehomeLinks(ctx)
 		return
 	}
@@ -260,9 +273,14 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, _ string, ev plug
 		a.feeds.sendAgain()
 		return
 	}
+	if kind := placeTopics[ev.Topic]; kind != "" {
+		a.placeEvent(ev.Payload, kind)
+		return
+	}
 	a.spendEvent(ev)
 	if ev.Topic == backlogapi.TopicReady {
 		if ev.Source == backlogSource {
+			a.names.old("", placeTask)
 			a.forgetSync()
 		}
 		return

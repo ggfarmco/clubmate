@@ -13,8 +13,10 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/cardcall"
 	"clubmate/plugins/internal/delta"
 	"clubmate/plugins/internal/docsapi"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/fileindex"
 )
 
@@ -45,6 +47,7 @@ type docs struct {
 	spaces  map[string]*space
 	revs    delta.Observed
 	scoped  delta.Observed
+	cards   cardcall.Cards
 }
 
 type openArgs struct {
@@ -117,14 +120,18 @@ func main() {
 }
 
 func (d *docs) init(ctx context.Context, h *pluginsdk.Host) error {
-	d.h = h
+	d.h, d.cards.Host = h, h
 	d.revs.Store = h
 	ready, err := h.Publish(ctx, h.PluginID()+".ready", nil)
 	if err != nil {
 		return err
 	}
-	_, err = h.Subscribe(ctx, contract.TopicWorkspaceDeleted, ready.Seq)
-	return err
+	for _, topic := range append([]string{contract.TopicWorkspaceDeleted}, factoryapi.RefTopics...) {
+		if _, err := h.Subscribe(ctx, topic, ready.Seq); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (d *docs) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.CommandRun) (any, error) {
@@ -163,6 +170,7 @@ func (d *docs) command(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Com
 
 func (d *docs) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev pluginsdk.Event) {
 	if ev.Topic != contract.TopicWorkspaceDeleted {
+		d.cardsEvent(ctx, h, ev)
 		return
 	}
 	var p contract.WorkspaceDeleted
@@ -170,6 +178,7 @@ func (d *docs) busEvent(ctx context.Context, h *pluginsdk.Host, _ string, ev plu
 		logError(ev.Topic, err)
 		return
 	}
+	d.cards.Forget(p.Workspace)
 	logError("forget docs "+p.Workspace, d.revs.Forget(ctx, docsTracker(p.Workspace)))
 	d.mu.Lock()
 	s := d.spaces[p.Workspace]
@@ -219,7 +228,7 @@ func (d *docs) open(ctx context.Context, h *pluginsdk.Host, cmd pluginsdk.Comman
 	s.prune()
 	err = d.ensureWatch(ctx, h, ws.ID, s)
 	if err == nil {
-		err = show(ctx, h, ws.ID, s.viewOf(src, nil, allow))
+		err = show(ctx, h, ws.ID, s.viewOf(src, nil, allow, d.cardsFor(h, ws.ID, root)))
 	}
 	s.mu.Unlock()
 	if err != nil {
@@ -294,7 +303,7 @@ func (d *docs) read(ctx context.Context, h *pluginsdk.Host, workspaceID, path st
 	if err != nil {
 		return nil, err
 	}
-	doc, kind := render(src, abs, allow)
+	doc, kind := render(src, abs, allow, d.cards.Read(ctx, ws.ID))
 	s := d.space(ws.ID)
 	s.mu.Lock()
 	defer s.mu.Unlock()

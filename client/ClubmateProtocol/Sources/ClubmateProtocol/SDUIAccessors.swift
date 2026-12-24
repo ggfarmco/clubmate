@@ -311,9 +311,11 @@ public struct SDUIListCreate: Sendable, Equatable {
 public struct SDUIListFilter: Sendable, Equatable {
     public let placeholder: String
     public let minRows: Int
+    public let action: String?
 
     public init?(_ value: JSONValue?) {
         guard let fields = value?.objectValue else { return nil }
+        action = fields["action"]?.stringValue
         placeholder = fields["placeholder"]?.stringValue ?? ""
         minRows = fields["minRows"]?.numberValue.map(Int.init) ?? 0
     }

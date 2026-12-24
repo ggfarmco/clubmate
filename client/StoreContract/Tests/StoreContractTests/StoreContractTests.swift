@@ -166,7 +166,8 @@ final class StoreContractTests: XCTestCase {
         let shots = try XCTUnwrap(nodes.first { $0.id == "shots" })
         XCTAssertEqual(shots.type, "list")
         XCTAssertEqual(shots.items().map(\.label), ["Screenshots", "Gate", "Screenshot 2"])
-        XCTAssertEqual(nodes.compactMap { $0.string("text") }, ["The gate shows the documents.", "In main 37d7b38c4", "1", "Open the gate."])
+        XCTAssertEqual(nodes.compactMap { $0.string("text") }, ["The gate shows the documents.", "In main 37d7b38c4", "1", "Open the gate.", "After card #47 and task #9."])
+        XCTAssertEqual(nodes.first { $0.id == "attached" }?.items().map(\.label), ["Notes", "Task #9"])
     }
 
     func testAnOldPhoneReadsTheTimesAsRows() throws {

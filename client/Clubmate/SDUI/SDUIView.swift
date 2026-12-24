@@ -24,7 +24,7 @@ struct SDUIDispatch: Sendable, Equatable {
         Task { [sink, banner] in
             let result = await sink(event)
             if case .failure(let error) = result {
-                banner?.show(error.message)
+                banner?.show(error.commandText)
             }
             if case .success(let reply) = result { done?(reply["kept"]?.boolValue != true) } else { done?(false) }
         }

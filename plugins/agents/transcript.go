@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"clubmate/pkg/docext"
+	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
@@ -215,19 +216,18 @@ type entry struct {
 
 	Rewind bool `json:"rewind,omitempty"`
 
-	asked       *cardAsk
-	node        *nodeCache
-	sub         *subagent
-	toolName    string
-	seq         int64
-	minor       int64
-	closed      bool
-	marked      string
-	numbers     []int
-	taskIDs     []int
-	numberWords map[int]numberWord
-	group       string
-	cursor      string
+	asked    *cardAsk
+	node     *nodeCache
+	sub      *subagent
+	toolName string
+	seq      int64
+	minor    int64
+	closed   bool
+	marked   string
+	numbers  []int
+	links    []docrender.Number
+	group    string
+	cursor   string
 }
 
 type voicePrompt struct {
@@ -461,7 +461,7 @@ func derivable(en *entry, opened map[int]bool) bool {
 	switch {
 	case en.Kind == entryOpenItems, en.Kind == entryAgent && opened[en.Turn]:
 		return true
-	case len(en.taskIDs) > 0, len(en.DocLinks) > 0, len(en.DocCards) > 0, len(en.Images) > 0, len(en.ImageLinks) > 0, len(en.CodeLinks) > 0:
+	case len(en.links) > 0, len(en.DocLinks) > 0, len(en.DocCards) > 0, len(en.Images) > 0, len(en.ImageLinks) > 0, len(en.CodeLinks) > 0:
 		return true
 	case en.Compaction != nil:
 		return en.Compaction.Status == compactionRunning

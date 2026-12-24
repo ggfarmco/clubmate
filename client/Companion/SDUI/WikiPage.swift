@@ -84,6 +84,12 @@ struct WikiRoot: View {
     }
 }
 
+struct WikiPageGone: View {
+    var body: some View {
+        ContentUnavailableView("Page Not Found", systemImage: "book", description: Text("It was deleted or moved on the Mac."))
+    }
+}
+
 struct WikiPageView: View {
     let connection: ComputerConnection
     let page: String
@@ -110,7 +116,7 @@ struct WikiPageView: View {
     var body: some View {
         Group {
             if ui.missing.contains(page) {
-                ContentUnavailableView("Page Not Found", systemImage: "book", description: Text("It was deleted or moved on the Mac."))
+                WikiPageGone()
             } else if let shown = shown ?? ui.page(page, path: path, in: Self.main) {
                 SectionSlot(ui: ui, slot: Self.main, tree: shown.tree, connection: connection)
                     .environment(\.sduiPage, SDUIPage(title: title, find: find))

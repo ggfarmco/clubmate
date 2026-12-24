@@ -11,7 +11,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
@@ -48,47 +47,12 @@ type spendSession struct {
 	Seat  bool    `json:"-"`
 }
 
-type spendReader struct {
-	settle time.Duration
-	wake   chan struct{}
-	mu     sync.Mutex
-	all    bool
-	due    map[string]bool
-}
-
-func newSpendReader() *spendReader {
+func spendReads() *dueWorkspaces {
 	settle := spendSettle
 	if d, err := time.ParseDuration(os.Getenv(spendSettleEnv)); err == nil {
 		settle = d
 	}
-	return &spendReader{settle: settle, wake: make(chan struct{}, 1), due: map[string]bool{}}
-}
-
-func (r *spendReader) ask(ws string) {
-	r.mu.Lock()
-	if ws == "" {
-		r.all = true
-	} else {
-		r.due[ws] = true
-	}
-	r.mu.Unlock()
-	select {
-	case r.wake <- struct{}{}:
-	default:
-	}
-}
-
-func (r *spendReader) take() (due []string, all bool) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for ws := range r.due {
-		due = append(due, ws)
-	}
-	all = r.all
-	clear(r.due)
-	r.all = false
-	slices.Sort(due)
-	return due, all
+	return newDueWorkspaces(settle)
 }
 
 func (a *app) spendEvent(ev pluginsdk.Event) {
@@ -104,18 +68,7 @@ func (a *app) spendLoop() {
 	defer a.pl.wg.Done()
 	ctx := a.pl.bg
 	a.spends.ask("")
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-a.spends.wake:
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(a.spends.settle):
-		}
-		due, all := a.spends.take()
+	a.spends.run(ctx, func(due []string, all bool) {
 		if all {
 			due = a.knownWorkspaces(ctx)
 		}
@@ -124,7 +77,7 @@ func (a *app) spendLoop() {
 				fmt.Fprintf(os.Stderr, "factory: read the spend of %s: %v\n", ws, err)
 			}
 		}
-	}
+	})
 }
 
 func (a *app) readSpend(ctx context.Context, ws string) error {

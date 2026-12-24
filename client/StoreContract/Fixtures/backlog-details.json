@@ -128,6 +128,27 @@
     "createdBy": "user",
     "createdAt": "2026-10-30T09:41:00Z",
     "updatedAt": "2026-10-30T09:41:00Z",
+    "cards": [
+      {
+        "id": "fc_1",
+        "number": 3,
+        "title": "On a board",
+        "state": "In progress",
+        "icon": "play.circle",
+        "opens": true,
+        "own": true,
+        "detail": "Made from this task · In progress"
+      },
+      {
+        "id": "fc_2",
+        "number": 4,
+        "title": "Attached",
+        "state": "Done · Dec 22",
+        "icon": "checkmark",
+        "opens": true,
+        "detail": "Done · Dec 22"
+      }
+    ],
     "primary": {
       "action": "takeback",
       "label": "Stop card and return to Todo"

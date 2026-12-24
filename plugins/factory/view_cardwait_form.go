@@ -24,7 +24,7 @@ func (a *app) mayWait(c Card) bool {
 
 func (a *app) waitForm(ws, page string, c Card, q url.Values) pageForm {
 	f := a.form(ws, page)
-	if f.Kind == "" && isWaitForm(q.Get(queryForm)) {
+	if f.Kind == "" && (isWaitForm(q.Get(queryForm)) || q.Get(queryForm) == formAttach) {
 		f = pageForm{Kind: q.Get(queryForm)}
 	}
 	if f.Kind == formWaits && len(c.openWaits()) == 0 {

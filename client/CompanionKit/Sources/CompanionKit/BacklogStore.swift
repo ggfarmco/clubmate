@@ -24,6 +24,7 @@ public final class BacklogStore {
     public private(set) var search: BacklogSearch?
     public private(set) var searchError: String?
     public var arrival: Arrival?
+    public private(set) var cardChanges = 0
 
     public struct Arrival: Equatable, Sendable {
         public let task: Int
@@ -186,6 +187,7 @@ public final class BacklogStore {
         case .event(let event) where event.topic == Topic.backlogChanged:
             let target = event.payload["workspace"]?.stringValue ?? event.workspace
             guard target.isEmpty || target == workspace else { return }
+            if event.payload["kind"]?.stringValue == "cards" { cardChanges += 1 }
             Task { await refresh() }
         case .event:
             break
@@ -336,6 +338,11 @@ public final class BacklogStore {
     public func close(_ id: Int, reason: String) async throws {
         let reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         try await mutate(BacklogCommand.close, id, ["reason": .string(reason)], title: "Won't do #\(id)", text: reason)
+    }
+
+    public func detach(card: BacklogCard, from id: Int) async throws {
+        _ = try await submit(BacklogCommand.detachCard, .object(["card": .string(card.id), "kind": .string("task"), "ref": .string(String(id))]), target: Self.target(id), title: "Detach \(card.label)", text: nil)
+        cardChanges += 1
     }
 
     @discardableResult

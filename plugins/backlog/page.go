@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"strings"
 
-	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/backlogapi"
+	"clubmate/plugins/internal/cardcall"
 )
 
 const (
@@ -341,7 +341,7 @@ func (b *backlog) openPlace(ctx context.Context, workspaceID string, id int) err
 	}
 	switch {
 	case t.Board != nil:
-		return b.h.RunCommand(ctx, cmdid.FactoryReveal, workspaceID, map[string]string{"card": t.Board.Card}, nil)
+		return cardcall.Reveal(ctx, b.h, workspaceID, t.Board.Card)
 	case t.Discussion != nil:
 		return b.openOwner(ctx, workspaceID, t.Discussion.Session)
 	case t.Status == statusInProgress:

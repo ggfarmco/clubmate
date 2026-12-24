@@ -110,6 +110,7 @@ type ListCreate struct {
 type ListFilter struct {
 	Placeholder string `json:"placeholder,omitempty"`
 	MinRows     int    `json:"minRows,omitempty"`
+	Action      string `json:"action,omitempty"`
 }
 
 type MenuEntry struct {
@@ -594,6 +595,10 @@ func (n Node) WithFilter(placeholder string, minRows int) Node {
 	return withProp(n, "filter", ListFilter{Placeholder: placeholder, MinRows: minRows})
 }
 
+func (n Node) WithSearch(placeholder, action, query string) Node {
+	return withProp(n, "filter", ListFilter{Placeholder: placeholder, Action: action}).WithQuery(query)
+}
+
 func (n Node) WithQuery(text string) Node {
 	if text == "" {
 		return n
@@ -765,6 +770,16 @@ func Icon(name string) Node {
 
 func Markdown(text string) Node {
 	return Node{Type: "markdown", Props: map[string]any{"text": text}}
+}
+
+func WithNumberLinks[T any](n Node, tasks map[string]string, cards map[string]T) Node {
+	if len(tasks) > 0 {
+		n.Props["taskLinks"] = tasks
+	}
+	if len(cards) > 0 {
+		n.Props["cardLinks"] = cards
+	}
+	return n
 }
 
 const (

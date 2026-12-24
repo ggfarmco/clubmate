@@ -167,11 +167,11 @@ func viewable(path string) bool {
 	return docext.Is(path) || docext.IsArtifact(path)
 }
 
-func render(src []byte, path string, allow func(string) bool) (docrender.Doc, string) {
+func render(src []byte, path string, allow func(string) bool, refs *factoryapi.Refs) (docrender.Doc, string) {
 	if docext.IsArtifact(path) {
 		return docrender.Artifact(src, path), sdui.DocumentArtifact
 	}
-	return docrender.Render(src, docrender.Options{Path: path, Allowed: allow}), sdui.DocumentMarkdown
+	return docrender.Render(src, docrender.Options{Path: path, Allowed: allow, Numbers: refs.Targets(string(src), docrender.BareText, nil)}), sdui.DocumentMarkdown
 }
 
 func (d *docs) scope(ctx context.Context, ws contract.Workspace, sessions sessionsFn) func(string) bool {

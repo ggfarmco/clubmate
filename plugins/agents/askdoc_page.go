@@ -174,7 +174,7 @@ func (a *app) askPageLink(ctx context.Context, ev pluginsdk.UIEvent) error {
 		return err
 	}
 	if ev.Action == actOpenDoc {
-		return a.openDocLink(ctx, ev.WorkspaceID, sid, path)
+		return a.openDocLink(ctx, ev, sid, path)
 	}
 	wt := s.snapshot().Worktree
 	if !filepath.IsAbs(path) || wt == "" || !gitrepo.Within(filepath.Clean(path), filepath.Clean(wt)) {

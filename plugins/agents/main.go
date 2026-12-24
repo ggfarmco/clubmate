@@ -39,6 +39,7 @@ import (
 	"clubmate/plugins/internal/delta"
 	"clubmate/plugins/internal/docsapi"
 	"clubmate/plugins/internal/editorapi"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/secretsapi"
 	"clubmate/plugins/internal/wikiapi"
 )
@@ -249,7 +250,7 @@ func newRegistry() registry {
 func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	done := startStages()
 	a.masks.Open()
-	a.host = h
+	a.host, a.taskLookups.cards.Host = h, h
 	a.sessionRevs.Store = h
 	a.stateDir = pluginsdk.StateDir()
 	if a.stateDir == "" {
@@ -412,6 +413,9 @@ func (a *app) init(ctx context.Context, h *pluginsdk.Host) error {
 	if _, err := h.Subscribe(ctx, pluginChangedTopic, ready.Seq); err != nil {
 		return err
 	}
+	if _, err := h.Subscribe(ctx, factoryapi.TopicReady+","+factoryapi.TopicRefsChanged, ready.Seq); err != nil {
+		return err
+	}
 	if _, err := h.Subscribe(ctx, editorapi.TopicFile, ready.Seq); err != nil {
 		return err
 	}
@@ -546,7 +550,10 @@ func (a *app) busEvent(ctx context.Context, _ *pluginsdk.Host, sub string, ev pl
 		go a.masks.Refresh(a.host, logError)
 	case gitLandedTopic, returnedTopic:
 		a.news.Event(ev)
+	case factoryapi.TopicReady, factoryapi.TopicRefsChanged:
+		a.cardsEvent(ev)
 	case pluginChangedTopic:
+		a.cardsEvent(ev)
 		a.pluginChanged(ev.Payload)
 	case memoryChangedTopic:
 		if ev.Source == memorySource {

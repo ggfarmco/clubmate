@@ -209,6 +209,22 @@ A card that needs another card stands in Blocked in the state `waitsForCard`: no
 - *After a bad end.* The card page says from where and why the card was sent back, that the approval does not count any more and what comes next; the final gate then says what changed since that approval.
 - *Time.* `Waited for another card` is a pause of its own in the time bar, the steps and History.
 
+## Cards attached to a page, a task or a card
+
+A card can be attached to a wiki page, a backlog task and another card. Both sides show it, and each side can detach it. The rows show number, title and state, and open what they name.
+
+**What is stored.** One record for each pair in the plugin's own storage, `pin/<workspace>/<card>/<kind>/<ref>` (`plugins/factory/pins.go`): the card with its number and title, `kind` (`wiki`, `task` or `card`), `ref` (`<project>/<page>`, the task number or the card id), the title of the place, who and when. A detach does not delete the record, it sets `off`. The page file, the task and the text of a card do not change, so a page does not become stale and its date and author stay. Card to card is one record under the lower id. A record is not part of a team board: a person who watches a board sees no names of pages or tasks of the Mac that runs it, and cannot attach there.
+
+**Who attaches.** The user: `factory.attach` and the form. The Wiki: `wiki_write` with `cards`, and the card of a session that writes a page. This second way sends `auto`: it does not bring back a card that the user detached; `cards` does. An agent cannot attach to a task or a card and cannot detach. A card goes to at most 20 tasks and cards, a page has at most 200 cards, a task and a card 20.
+
+**A place that is gone.** A deleted page or task: the row stays on the card page with `Page deleted` or `Task deleted`, cannot be pressed and can be detached. A page file that was removed by hand is noticed at the press: the Mac says `this wiki page was deleted or moved`, the phone shows Page Not Found, and the row then says `Page deleted`. A shared wiki page shows a card of another workspace with `Opens only in workspace “‹name›”`, or `Its workspace was deleted`. When the wiki gives no page at all (a folder that cannot be read), the row keeps the stored title. A card whose board is not on this Mac: `Board unavailable on this Mac`.
+
+**On the card page.**
+
+- *The form* Attach to… (L, or ••• on the card page). Before a text it lists the cards that this card's text and thread name, then the last wiki pages; a text searches the titles of pages, cards and tasks, a number finds the task and the card with it. ↑ ↓ and ↩ attach, Esc cancels. A place that has the card already says so and cannot be picked. On the phone the field stands over the list.
+- *Attached to* stands under Documents and Decisions and lists the places, 5 rows and then `Show N more`; Detach is in the menu of a row (a long press on the phone).
+- *Copy link* (⇧L) copies `card #47`. In a task, a wiki page, a document, a card text and a post it is a link ([Task links](agents.md#task-links)). A number in a text is not an attachment.
+
 ## Cards from automation
 
 A `factory.card-add` whose caller is not the user is automation: an agent session, the cron plugin (`cronJob`), the triggers plugin (`trigger`). The board refuses it when:
@@ -231,6 +247,8 @@ The plugin publishes four bus topics after the stored change. A failed publish i
 | `factory.gate.waits` | `workspace`, `card`, `board`, `step`, `decider`, `deadline` (when a fallback is due) |
 | `factory.card.done` | `workspace`, `card`, `board`, `commit` (when it landed), `wontDo` |
 | `factory.board.changed` | `workspace`, `board`, `version`, `live` |
+
+`factory.refs.changed {workspace}` is for the plugins that keep the reply of `factory.refs`: it comes at most five times a second, and only when that reply is different from the last one. It does not say what changed: a trigger takes one of the topics above.
 
 `factory.card.moved` comes with each stored move, `factory.board.changed` with each new or imported board and each switch-on, `factory.card.done` with a move to Done, with a landing (`commit` set) and with won't do. `factory.gate.waits` comes when a gate opens, when a fallback takes a request and when the user gives a gate back.
 
@@ -906,7 +924,7 @@ When the card asks the user, the question stands next and whole; it sends `facto
 - *Decisions*: newest first, at most 4 rows, then `Show N more decisions`. A row is an answer to a question, a verdict at a gate, a move by hand, a card sent back from a review with its comments, the end of a card or its return, or a choice that an agent named in `decisions`. One press of the user is one row. A verdict that took the note of a [discussion](#gates) has the note as its words and says `in a discussion`; a discussion that ended with no decision is no row, its note stands in the thread. A yes names what stood at the gate: the documents that an agent named, else the files that the gate showed, those with a copy first. A time of another calendar day has its date, in both blocks. A verdict or an answer that a model gave in place of the user names the model, has the badge `decided for you` and does not count as one of the user's own rows (up to 3 of the 4). An answer to a question with no title has the start of the question in its row. A verdict that the user took back stays, faint, with `taken back`; a yes that was for landing after another card, which then did not land, stays with `no longer counts` and the reason. An opened row shows the whole words, the options that were rejected, the documents that the gate showed, and Show in thread.
 - *No row*: an ordinary move, a post, `Board changed`, a question that was dropped or that a session answered, and a card that ended from the Backlog. A question from before answers were kept says that its answer was not saved.
 
-J and K move one cursor through the experts or the parts, then Documents, then Decisions, and ↩ opens the row. While the list of reviews or the form Wait for a card, Discuss or Ask is open, these keys belong to it and the rows have no cursor. On a card that waits for approval ↩ opens the gate until J or K picks a row.
+J and K move one cursor through the experts or the parts, then Documents, then Decisions, then Attached to (a deleted page or task is passed over; when the row under the cursor becomes one, J and K go on from its place), and ↩ opens the row. While the list of reviews or the form Attach to, Wait for a card, Discuss or Ask is open, these keys belong to it and the rows have no cursor. On a card that waits for approval ↩ opens the gate until J or K picks a row.
 
 **A question in a doc** (`plugins/factory/rules_askdoc.go`, `view_askdoc.go`; the state is `askWait` of [agents](agents.md#card-sessions)). The card waits for the doc as for a question, whether the user pressed Ask in a doc or the agent sent the doc by itself. An expert asks in a doc in the same way: the card keeps its state (`council`, or `working` during a vote), the words name the expert (`Legal · asks in a doc`), and while its answers are held or it writes the doc the card does not ask you. When another expert asks in those 5 s, Needs you already shows that one, and the card page and the preview, where Undo is, show it after them:
 
@@ -1011,6 +1029,9 @@ A call that writes to a board of a team server which another Mac runs now change
 | `factory.automation` | user | `{board, on?, perDay?}` → `{on, perDay, today}` |
 | `factory.card` | agent, read-only | `{card, before?, limit?}` → `{card, timeline, total, requests, parts?, council?, ballot?, documents?, decisions?}`; the timeline is oldest first, 50 entries by default, 200 at most |
 | `factory.cards` | agent, read-only | `{board?, slim?, full?, after?}` → the cards, by number; with `slim` only `{id, number, title}` of each. An agent gets pages, see Replies to an agent |
+| `factory.refs` | hidden, read-only; other plugins | `{cards: [{id, number, title, state?, icon, note?, opens?, own?}], wiki?, tasks?}`: every card of the workspace with its state in words (`In progress`, `Draft`, `Done · Dec 22`, `Reverted · Dec 23`, `Won't do`; `plugins/factory/rules_refs.go`). `wiki` and `tasks` give the attached cards of each page (`<project>/<page>`) and task (its number), newest first; `own` is the card that was made from the task, `note` says why a card does not open. The transcript, Backlog, Wiki and Docs read it for the numbers in a text ([Task links](agents.md#task-links)) |
+| `factory.attach` | user; the Wiki for an agent's page | `{cards, kind, ref, title?, auto?}` → `{attached, skipped?: [{card, why}]}`; see Cards attached to a page, a task or a card |
+| `factory.detach` | user (the phone too) | `{card, kind, ref}` → `{}`; a card that is not attached there is no error |
 | `factory.rules` | agent, read-only | `{topic?, part?}` → `{text, topics?, part?, parts?}`; the short rules of this document, or one section |
 | `factory.names` | hidden, app | `{items}`: the name of every card, for [⌘K](command-palette.md#names); a card in `waitsForApproval` has `open`, its gate page `factory:page/gate:<fb>:<step>?card=<fc>` |
 | `factory.move` | user | `{card, step, why?}` → `{card, entries}`; any step, past a gate too |

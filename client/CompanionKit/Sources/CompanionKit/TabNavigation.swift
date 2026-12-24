@@ -70,9 +70,23 @@ public enum Destination: Hashable, Codable, Sendable {
         return GraphRun.isRun(id) ? .run(id) : .session(id)
     }
 
+    private static let taskActivity = "backlog:task/"
+    private static let cardActivity = "factory:page/" + CardEntry.page
+
+    public static func leaves(_ activity: String?, slot: String) -> String? {
+        guard let activity, let section = PagePush.section(ofSlot: slot), !activity.hasPrefix(section + ":") else { return nil }
+        return WikiCommand.page(of: activity) != nil || activity.hasPrefix(taskActivity) || activity.hasPrefix(cardActivity) ? activity : nil
+    }
+
+    public static func numbered(_ target: String) -> Destination? {
+        if let task = MarkdownTaskLink.id(target) ?? Int(target.trimmingPrefix(taskActivity)) { return .task(task) }
+        let card = target.hasPrefix(cardActivity) ? String(target.dropFirst(cardActivity.count)) : MarkdownCardLink.id(target)
+        return card.map { .section(id: FactoryPluginInfo.id, item: CardEntry.page(of: $0)) }
+    }
+
     public func sectionLine(workspace: String) -> String? {
         switch self {
-        case .doc(let path, _): "File · " + path
+        case .doc(let path, _): WikiCommand.page(of: path).map { "Wiki · " + $0 } ?? "File · " + path
         case .session, .run, .task, .wikiPage, .askDoc: tab.map { $0.title + " · " + workspace }
         default: nil
         }

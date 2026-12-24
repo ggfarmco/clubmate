@@ -16,8 +16,13 @@ struct SDUIContext {
 
     func fire(_ node: SDUINode, _ trigger: ClubmateProtocol.UIAction.Trigger) async {
         let event = ClubmateProtocol.UIAction.event(for: node, trigger: trigger, slot: slot, workspaceID: "")
-        if event.action == "openDoc", let openLink, let path = event.value.stringValue { return openLink(path) }
+        if event.action == "openDoc", let openLink, let path = event.value.stringValue, !WikiCommand.showsOverlay(path) { return openLink(path) }
         await send(event.nodeId, event.action, event.value)
+    }
+
+    func opens(_ item: SDUIItem) -> Bool {
+        guard !item.disabled, !["arrow.up", "arrow.down"].contains(item.icon), let section = PagePush.section(ofSlot: slot) else { return false }
+        return Destination.leaves(item.activity, slot: slot) != nil || PagePush.page(of: item.activity, section: section) != nil
     }
 
     func openPage(_ activity: String?) {
@@ -107,7 +112,7 @@ struct SDUINodeView: View {
         case .diffLines: DiffLinesNode(node: node)
         case .badge: BadgeNode(node: node)
         case .icon: IconNode(node: node)
-        case .markdown: MarkdownNode(node: node)
+        case .markdown: MarkdownNode(node: node, context: context)
         case .document: DocumentNode(node: node, context: context)
         case .sparkline: SparklineNode(node: node)
         case .progress: ProgressNode(node: node)

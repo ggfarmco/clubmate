@@ -20,7 +20,7 @@ struct GridRowsView: View {
                 if line.items[0].section {
                     SectionRow(item: line.items[0], first: index == 0)
                 } else {
-                    GridLineView(line: line, cursor: cursor, active: keysFocused, marked: marked, press: press)
+                    GridLineView(line: line, cursor: cursor, active: keysFocused, marked: marked, press: press) { dispatch.choose($0, item: $1, in: node) }
                         .equatable()
                 }
             }
@@ -44,6 +44,7 @@ private struct GridLineView: View, @MainActor Equatable {
     let active: Bool
     let marked: String?
     let press: (String) -> Void
+    let choose: (SDUIMenuEntry, String) -> Void
 
     @Environment(\.theme) private var theme
 
@@ -63,6 +64,7 @@ private struct GridLineView: View, @MainActor Equatable {
         let first = line.items[0]
         if let grid = first.grid, grid.column == 0, grid.wide {
             GridCell(item: first, look: look(first), ring: true, press: press) { _ in GridChoice(item: first) }
+                .itemMenu(first.menu) { choose($0, first.id) }
                 .padding(.vertical, theme.spacing.xs)
         } else if let grid = first.grid, grid.column == 0, grid.still {
             GridCell(item: first, look: .plain, press: press) { _ in GridNote(item: first) }
@@ -158,7 +160,7 @@ private struct GridCell<Content: View>: View {
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
-    private var still: Bool { item.grid?.acts == false }
+    private var still: Bool { item.grid?.acts == false || item.disabled }
 
     var body: some View {
         content(hovering && !still)
@@ -325,9 +327,11 @@ private struct GridChoice: View {
                     busy(now)
                         .fixedSize()
                 }
-                Image(systemName: "chevron.right")
-                    .font(theme.glyph)
-                    .foregroundStyle(theme.faint)
+                if !item.disabled, item.icon?.hasPrefix("chevron") != true {
+                    Image(systemName: "chevron.right")
+                        .font(theme.glyph)
+                        .foregroundStyle(theme.faint)
+                }
             } else if let now = item.grid?.now.first {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: theme.spacing.m) {
@@ -350,7 +354,7 @@ private struct GridChoice: View {
     private var line: some View {
         HStack(spacing: 0) {
             Text((item.grid?.label ?? item.label) + (item.grid?.detail == nil ? "" : SDUIItem.separator))
-                .foregroundStyle(theme.foreground)
+                .foregroundStyle(item.disabled ? theme.muted : theme.foreground)
                 .lineLimit(1)
                 .truncationMode(.label)
                 .layoutPriority(1)
@@ -364,7 +368,7 @@ private struct GridChoice: View {
     private func words(lines: Int?) -> some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             Text(item.grid?.label ?? item.label)
-                .foregroundStyle(theme.foreground)
+                .foregroundStyle(item.disabled ? theme.muted : theme.foreground)
                 .lineLimit(lines)
             if let detail = item.grid?.detail {
                 Text(detail)

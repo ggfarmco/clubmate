@@ -75,7 +75,7 @@
         "hidden": true,
         "agent": true,
         "readOnly": true,
-        "description": "Read one wiki page: its content and metadata. Fails with bad page path, not a page, not found or no wiki here.",
+        "description": "Read one wiki page: its content, metadata and the Factory cards attached to it. Fails with bad page path, not a page, not found or no wiki here.",
         "args": {
           "properties": {
             "page": {"type": "string", "description": "Page path inside the wiki, e.g. sdui/components.md or .agents/test-app-traps.md."}
@@ -91,7 +91,15 @@
             "updated": {"type": "string", "description": "Last write (RFC 3339)."},
             "by": {"type": "string", "description": "Agent session title, or you."},
             "stale": {"type": "boolean", "description": "A source changed on the default branch after the page was written."},
-            "path": {"type": "string", "description": "Absolute path of the page file."}
+            "path": {"type": "string", "description": "Absolute path of the page file."},
+            "cards": {"type": "array", "description": "The Factory cards attached to the page, the newest 20; absent when there are none.", "items": {"type": "object", "properties": {
+              "id": {"type": "string", "description": "Card id (fc_…)."},
+              "number": {"type": "integer", "description": "The number in card #N."},
+              "title": {"type": "string", "description": "Card title."},
+              "state": {"type": "string", "description": "In progress, Done · <date>, Reverted · <date>, Won't do or Draft; absent when the board is not on this Mac."},
+              "note": {"type": "string", "description": "Why the card does not open in this workspace. Opens only in workspace “…” means that it is another workspace's card: its number is not card #N of yours. Absent for a card of this workspace."}
+            }}},
+            "cardsTotal": {"type": "integer", "description": "How many cards the page has."}
           }
         }
       },
@@ -104,6 +112,7 @@
         "args": {
           "properties": {
             "path": {"type": "string", "description": "Absolute path, may end in #anchor."},
+            "page": {"type": "string", "description": "Page id <project>/<page>, in place of path. An empty object when there is no such page; then wiki.changed is published for it, so lists that still name the page read again."},
             "home": {"type": "boolean", "description": "Return the home page: the first project's root index.md, else its root README.md, else the first page of its tree."}
           }
         },
@@ -122,20 +131,22 @@
         "title": "Write wiki page",
         "hidden": true,
         "agent": true,
-        "description": "Create or replace a page of this project's wiki and commit it; every session and branch sees it at once. Pages are topics the user reads, updated in place, not logs: after you finish a feature or a decision, read the topic page (how it works, why it was decided so) and write it back updated, with sources, rather than adding a page per session. Your own traps, recipes and private notes go under .agents/ (hidden from the user by default). Markdown (.md, .markdown), mermaid (.mmd) or, for an example that must run, ONE self-contained .html page: inline CSS and JS, libraries only from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or esm.sh, no network calls, no iframes or forms (same rules as docs_open). No front matter. Link pages with relative Markdown links; link code by its absolute path in the repo's main checkout. Never write secrets, tokens or passwords. Fails with bad page path, not a page, too large (over 4 MiB) or no wiki here.",
+        "description": "Create or replace a page of this project's wiki and commit it; every session and branch sees it at once. Pages are topics the user reads, updated in place, not logs: after you finish a feature or a decision, read the topic page (how it works, why it was decided so) and write it back updated, with sources, rather than adding a page per session. Your own traps, recipes and private notes go under .agents/ (hidden from the user by default). Markdown (.md, .markdown), mermaid (.mmd) or, for an example that must run, ONE self-contained .html page: inline CSS and JS, libraries only from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or esm.sh, no network calls, no iframes or forms (same rules as docs_open). No front matter. Link pages with relative Markdown links; link code by its absolute path in the repo's main checkout. Write card #47 in the text to link a Factory card. A session that works on a card attaches its card to the page by itself (not under .agents/, and not again after the user detached it); cards attaches others. Never write secrets, tokens or passwords. Fails with bad page path, not a page, too large (over 4 MiB) or no wiki here; with cards also for a card that is not in this workspace, when no board answers or above 200 cards, and then nothing is written.",
         "args": {
           "properties": {
             "page": {"type": "string", "description": "Page path inside the wiki, e.g. sdui/components.md; folders group pages, and <folder>/index.md is the folder's own page; .agents/… for your own notes. No .. or absolute paths."},
             "content": {"type": "string", "description": "The whole page."},
             "summary": {"type": "string", "description": "One line on what changed; the commit message."},
-            "sources": {"type": "array", "items": {"type": "string"}, "description": "Repo paths (relative to your worktree) the page explains; the page shows as stale when one of them changes on the default branch later."}
+            "sources": {"type": "array", "items": {"type": "string"}, "description": "Repo paths (relative to your worktree) the page explains; the page shows as stale when one of them changes on the default branch later."},
+            "cards": {"type": "array", "items": {"type": "string"}, "description": "Factory cards to attach to the page, as in [\"#47\"] or by card id. Cards that are attached stay."}
           },
           "required": ["page", "content", "summary"]
         },
         "result": {
           "properties": {
             "page": {"type": "string", "description": "Page path inside the wiki."},
-            "path": {"type": "string", "description": "Absolute path of the page file."}
+            "path": {"type": "string", "description": "Absolute path of the page file."},
+            "note": {"type": "string", "description": "The page is written, but a card is not attached, and why."}
           }
         }
       },
@@ -211,6 +222,18 @@
               }
             }
           }
+        }
+      },
+      {
+        "id": "wiki.reveal",
+        "title": "Reveal a wiki page",
+        "hidden": true,
+        "description": "Show a page in the Wiki section and focus its screen. Only the user and the Factory plugin (a press on its card page) can call it. page is <project>/<page>, as in the ids of wiki.names. An unknown page fails with not found.",
+        "args": {
+          "properties": {
+            "page": {"type": "string", "description": "Page id: <project>/<page>."}
+          },
+          "required": ["page"]
         }
       },
       {

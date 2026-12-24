@@ -377,6 +377,9 @@ func (a *app) revertRead(c *Card, old, pr PullRequest, out *prChange) {
 	switch {
 	case pr.State == old.State:
 	case pr.State == prMerged:
+		if c.Landing != nil {
+			c.Landing.RevertedAt = cmp.Or(pr.EndedAt, a.now())
+		}
 		mark(markRevertLanded + short(pr.Commit))
 	case pr.State == prClosed:
 		if c.Landing != nil {

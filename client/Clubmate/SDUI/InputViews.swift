@@ -543,7 +543,7 @@ struct TextFieldNodeView: View {
     @Environment(\.treeHold) private var treeHold
     @Environment(\.decisionDesk) private var desk
 
-    private static let liveDelay: Duration = .milliseconds(250)
+    static let liveDelay: Duration = .milliseconds(250)
 
     private var live: Bool { form == nil && node.bool("live") == true }
 

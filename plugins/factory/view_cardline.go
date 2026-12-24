@@ -171,7 +171,7 @@ func (a *app) cardLineKeys(ws, page, ref string) string {
 	if len(a.opinionsOf(ws, page, b, c, true).picks) > 0 || strings.Contains(line, "j k ") {
 		return line
 	}
-	rows := a.blocksOf(ws, page, b, c, true)
+	rows := a.blocksOf(ws, page, b, c, q.Get(queryAll) == allPlaces, true)
 	if len(rows.stops) == 0 {
 		return line
 	}
@@ -187,6 +187,8 @@ func (a *app) cardStateKeys(ws, page, ref string) string {
 		return saveKeyLine
 	case form == formWait:
 		return pickKeyLine
+	case form == formAttach:
+		return attachKeyLine
 	case form == formStop:
 		return stopKeyLine
 	case form == formAskRun:

@@ -45,6 +45,7 @@ A path is allowed when, symlinks resolved, it is inside one of the workspace's f
 
 - an in-scope `.md`/`.markdown`/`.mmd`/`.html`/`.htm` → `clubmate-doc:<abs path>[#anchor]`; clicking it sends `openDoc` on `docs.popup`
 - another in-scope file → `clubmate-file:<abs path>`; clicking it sends `openFile`, which runs `editor.open {path}`
+- `card #47` in a document of the shown workspace opens that Factory card and closes the popup; a bare `#47` and a number in code stay text ([Task links](agents.md#task-links))
 - `http(s)` is kept and opens outside the app; `#anchor` scrolls in place; anything else is plain text
 
 Images: `png jpg jpeg gif webp svg` whose first bytes match the type, at most 2 MiB each and 8 MiB per doc; above that the alt text and `image too large`.

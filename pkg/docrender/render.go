@@ -28,7 +28,7 @@ type Options struct {
 	Path    string
 	Allowed func(abs string) bool
 	IsDoc   func(abs string) bool
-	Task    func(id int) (title string, ok bool)
+	Numbers map[int]Target
 	Loaded  func(abs string)
 }
 
@@ -106,8 +106,8 @@ func (transformer) Transform(root *ast.Document, reader text.Reader, pc parser.C
 			s.image(n, src)
 		}
 	}
-	if s.opts.Task != nil {
-		s.taskLinks(root, src)
+	if len(s.opts.Numbers) > 0 {
+		s.numberLinks(root, src)
 	}
 }
 
@@ -130,6 +130,7 @@ func (nodeRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(kindMermaid, renderMermaid)
 	reg.Register(kindImage, renderImage)
 	reg.Register(kindNotice, renderNotice)
+	reg.Register(kindCard, renderCard)
 }
 
 var (

@@ -38,6 +38,7 @@ public enum BacklogCommand {
     public static let keep = "backlog.keep"
     public static let send = "backlog.send"
     public static let returnToBacklog = "backlog.return"
+    public static let detachCard = "factory.detach"
 }
 
 public enum DocsCommand {

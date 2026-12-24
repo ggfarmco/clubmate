@@ -13,6 +13,7 @@ private struct TaskFetch: Equatable {
     let task: BacklogTask
     let online: Bool
     let retry: Int
+    let cards: Int
 }
 
 struct TaskDetailView: View {
@@ -85,6 +86,7 @@ struct TaskDetailView: View {
         .closeTask($closing, store: store)
         .actionFailure($failure)
         .wayFlow(flow)
+        .task(id: context.connection.state == .online) { await store.refreshIfStale() }
     }
 
     private var closes: Bool {
@@ -179,6 +181,11 @@ struct TaskDetailView: View {
                         }
                     }
                 }
+                if let full = detail?.task, !full.cards.isEmpty {
+                    TaskSection(title: "Cards", count: full.cards.count) {
+                        ForEach(full.cards) { cardRow($0, task: full.id) }
+                    }
+                }
                 if let full = detail?.task, !full.attachments.isEmpty {
                     TaskSection(title: "Attachments", count: full.attachments.count) {
                         ForEach(Array(full.attachments.enumerated()), id: \.offset) { _, attachment in
@@ -214,7 +221,7 @@ struct TaskDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .refreshable { await store.refresh() }
-        .task(id: TaskFetch(task: task, online: context.connection.state == .online, retry: retries)) {
+        .task(id: TaskFetch(task: task, online: context.connection.state == .online, retry: retries, cards: store.cardChanges)) {
             if detail == nil, let saved = store.saved(task.id) {
                 detail = TaskDetail(task: saved)
             }
@@ -246,12 +253,29 @@ struct TaskDetailView: View {
         case .external(let url):
             openURL(url)
         case .doc(let path, _):
-            if let id = path.split(separator: "/").last.flatMap({ Int($0) }), path.hasPrefix("/task/") {
-                context.navigation.push(.task(id), from: context.navigation.origin())
-            }
+            if let destination = Destination.numbered(path) { context.navigation.push(destination, from: context.navigation.origin()) }
         case .file, .anchor, .ignore:
             break
         }
+    }
+
+    private func cardRow(_ card: BacklogCard, task: Int) -> some View {
+        let opens = card.opens == true
+        return Button { if opens { context.navigation.push(.section(id: FactoryPluginInfo.id, item: CardEntry.page(of: card.id)), from: context.navigation.origin()) } } label: {
+            TaskRefRow(symbol: card.icon, label: card.label, detail: card.detail ?? "", chevron: opens, stacked: true)
+                .foregroundStyle(opens ? Color.primary : Color.captionInk)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(opens || detaches(card))
+        .contextMenu {
+            if detaches(card) {
+                Button("Detach", systemImage: "minus.circle") { perform { try await store.detach(card: card, from: task) } }
+            }
+        }
+    }
+
+    private func detaches(_ card: BacklogCard) -> Bool {
+        card.own != true && context.connection.supports(BacklogCommand.detachCard) && context.connection.canWrite
     }
 
     private func opensHere(_ attachment: BacklogAttachment) -> Bool {
@@ -501,7 +525,6 @@ struct TaskRefRow: View {
                     Text(detail)
                         .font(.subheadline)
                         .foregroundStyle(Color.captionInk)
-                        .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 6)

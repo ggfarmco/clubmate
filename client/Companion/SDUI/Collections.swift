@@ -355,6 +355,11 @@ struct ListNode: View {
                         return .handled
                     }
             }
+            if filter != nil, sections.isEmpty {
+                Text("No match for “\(query)”")
+                    .foregroundStyle(Color.captionInk)
+                    .padding(.horizontal, 16)
+            }
             RowGroup(sections: sections, selected: picker ? cursor : selected) { id in
                 if let heading = byID[id] {
                     HStack {
@@ -373,7 +378,7 @@ struct ListNode: View {
                         if item.isEvent {
                             EventLabel(item: item, longestLead: longestLead, padding: inScroll ? 8 : 0, opens: context.mainSlot != nil)
                         } else {
-                            ItemLabel(item: item, badgeTone: item.tone, opens: context.mainSlot != nil)
+                            ItemLabel(item: item, badgeTone: item.tone, muted: item.disabled, opens: context.mainSlot != nil || context.opens(item))
                         }
                     }
                     .buttonStyle(.plain)
@@ -404,8 +409,11 @@ struct ListNode: View {
     }
 
     private func take(_ id: String) {
+        let item = node.items().first { $0.id == id }
+        guard item?.disabled != true else { return }
         selected = id
         cursor = id
+        if let openLink = context.openLink, let place = Destination.leaves(item?.activity, slot: context.slot) { return openLink(place) }
         context.run { await $0.select(node, id) }
     }
 

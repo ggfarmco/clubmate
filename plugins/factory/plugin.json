@@ -228,6 +228,16 @@
         "when": "the page of a card that a fallback approved has the keys"
       },
       {
+        "keys": "l",
+        "action": "Attach the card to a wiki page, a task or another card",
+        "when": "a card page has the keys"
+      },
+      {
+        "keys": "shift+l",
+        "action": "Copy \"card #N\", the text that links to the card",
+        "when": "a card page has the keys"
+      },
+      {
         "keys": "x",
         "action": "Go on without the expert that the card waits for; on the Team page, choose the experts of the step",
         "when": "a card page whose experts work, or the form of a role, has the keys"
@@ -247,6 +257,77 @@
         "readOnly": true,
         "description": "List this workspace's Factory boards: [{id, title, live, needsYou}]. needsYou counts the cards that wait for the user. Call it before factory_card_add to find the board id.",
         "details": "Lists the boards of this workspace as [{id, title, live, needsYou}], sorted by title. live is false for a draft board. needsYou counts the board's cards in the states asksYou, waitsForApproval and capReached. Read-only."
+      },
+      {
+        "id": "factory.refs",
+        "title": "Cards for links and lists",
+        "hidden": true,
+        "readOnly": true,
+        "timeout": 10,
+        "description": "Give the cards of the workspace as other plugins show them: number, title and state in words.",
+        "details": "The wiki, backlog, docs and agents plugins read this to link \"card #N\" in a text. Returns {cards: [ref], wiki?, tasks?}, ref = {id, number, title, state, icon, note?, opens?, own?}. wiki maps <project>/<page> and tasks a task number to the refs of the cards attached there, newest first; the card made from a task stands first with own true and is not detached. A wiki page also names the cards that other workspaces attached to it, with opens false and a note. In a ref, state is the word to show (In progress, Done · Dec 23, Reverted · Dec 24, Won't do, Draft or why the card ended), icon its SF Symbol, opens true when a press can open the card, note why it cannot. No other plugin and no client makes these words. Only cards of boards of this Mac are in cards, never those of a board that is watched. When the reply for a workspace changes, factory.refs.changed {workspace} is published about 200 ms later; a card that only moves between steps changes nothing. Read-only."
+      },
+      {
+        "id": "factory.attach",
+        "title": "Attach cards to a page, a task or a card",
+        "hidden": true,
+        "timeout": 20,
+        "description": "Attach cards to a wiki page, a backlog task or another card. Only the user, or the wiki plugin for a page that an agent wrote.",
+        "details": "Each card is a number (\"#47\") or a card id; a part counts as its card. All cards and the place are checked first: an unknown one refuses the whole call and nothing changes. Then each card is attached, and skipped names those that are not, with why: already attached, made from this task, a card is not attached to itself, 200 of 200 cards (a wiki page), 20 of 20 cards (a task) or Card #N has 20 of 20 cards. Detach one first. With auto (the wiki plugin after a card's session wrote the page) a card that the user detached from this page stays off: the user detached it. A pair of two cards is one attachment and shows on both. Attachments survive a restart. Refused on a board that is watched. Returns {attached: [card id], skipped?: [{card, why}]}.",
+        "args": {
+          "properties": {
+            "cards": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "1 to 200 cards: \"#47\" or a card id."
+            },
+            "kind": {
+              "type": "string",
+              "enum": ["wiki", "task", "card"],
+              "description": "What the card is attached to."
+            },
+            "ref": {
+              "type": "string",
+              "description": "The page as <project>/<page>, the task number or a card id."
+            },
+            "title": {
+              "type": "string",
+              "description": "The title of the page or the task, shown when it is gone. Needed for both to attach."
+            },
+            "auto": {
+              "type": "boolean",
+              "description": "Attached by Clubmate, not asked for: does not bring back a card that the user detached."
+            }
+          },
+          "required": ["cards", "kind", "ref"]
+        }
+      },
+      {
+        "id": "factory.detach",
+        "title": "Detach a card",
+        "hidden": true,
+        "remote": true,
+        "timeout": 20,
+        "description": "Take a card off a wiki page, a backlog task or another card. Only the user.",
+        "details": "Works also when the page, the task or the card is gone. A card that is not attached there changes nothing. The attachment is kept as detached, so a later automatic attach does not bring it back; attaching by hand does. The card made from a task cannot be detached from it. An agent session gets \"only the user can detach a card\". Returns {}.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "kind": {
+              "type": "string",
+              "enum": ["wiki", "task", "card"],
+              "description": "What the card is attached to."
+            },
+            "ref": {
+              "type": "string",
+              "description": "The page as <project>/<page>, the task number or a card id."
+            }
+          },
+          "required": ["card", "kind", "ref"]
+        }
       },
       {
         "id": "factory.presence",

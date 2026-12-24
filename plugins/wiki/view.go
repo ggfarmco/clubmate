@@ -10,7 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"clubmate/pkg/docext"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/cardcall"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/plural"
 )
 
@@ -26,6 +29,11 @@ const (
 	editNode      = "edit"
 	historyNode   = "history"
 	restoreNode   = "restore"
+	cardsNode     = "cards"
+	cardKeysNode  = "cardKeys"
+	cardsMark     = "cardsMark"
+	cardRowsNode  = "cardList/"
+	cardsFilter   = 10
 	diffNode      = "diff"
 	dayPrefix     = "day:"
 	deleteNode    = "delete"
@@ -89,6 +97,8 @@ type mainData struct {
 	Rev         int
 	Anchor      string
 	ShowHistory bool
+	ShowCards   bool
+	Cards       []factoryapi.CardRef
 	History     []Change
 	Now         time.Time
 	Change      string
@@ -369,8 +379,9 @@ func mainView(d mainData) sdui.Node {
 		sdui.WithOverflow(sdui.WithConfirm(sdui.WithVariant(sdui.WithAction(sdui.Button(deleteNode, "Delete", "trash"), "delete"), sdui.VariantDanger), "Delete "+p.Path+"? It stays in the wiki's git history.")),
 	}
 	props := sdui.HeaderProps{Icon: pageIcon(p.Path), Meta: meta(p.Updated, p.By, d.Now)}
+	at := 2
 	if p.Report {
-		actions = actions[1 : len(actions)-1]
+		at, actions = 1, actions[1:len(actions)-1]
 		props.Meta = "Updated daily by " + appName + " · " + stamp(p.Updated, d.Now)
 	}
 	if d.Index {
@@ -386,17 +397,51 @@ func mainView(d mainData) sdui.Node {
 			restore = sdui.WithDisabled(restore)
 		}
 		props.Meta = historyMeta(d.History, d.Total)
-		edit := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(editNode, "Edit", "pencil"), "edit"), sdui.VariantSecondary), "e")
-		if p.Report {
-			actions = append([]sdui.Node{back}, actions[1:]...)
-		} else {
-			actions = append([]sdui.Node{back, restore, edit}, actions[2:]...)
+		top := []sdui.Node{back}
+		if !p.Report {
+			top = append(top, restore, secondaryEdit())
 		}
+		actions = append(top, actions[at:]...)
 		header := sdui.WithID(sdui.Header(p.Title+" / History", props, actions...), headerNode)
 		return sdui.VStack(header, historyBody(d))
 	}
+	if d.ShowCards {
+		back := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(cardsNode, "Back to page", "chevron.left"), "cards"), sdui.VariantSecondary), "c")
+		top := []sdui.Node{back}
+		if !p.Report {
+			top = append(top, secondaryEdit())
+		}
+		props.Meta = plural.N(len(d.Cards), "card")
+		header := sdui.WithID(sdui.Header(p.Title+" / Cards", props, append(top, actions[at:]...)...), headerNode)
+		return sdui.VStack(header, cardList(pageID(d.Project, p.Path), d.Path, d.Cards))
+	}
+	if len(d.Cards) > 0 {
+		label := "Cards"
+		if docext.Kind(p.Path) != docext.KindMarkdown {
+			label += " · " + strconv.Itoa(len(d.Cards))
+		}
+		cards := sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(cardsNode, label, "square.grid.3x2"), "cards"), sdui.VariantSecondary), "c")
+		actions = slices.Insert(actions, at, cards)
+	}
 	header := sdui.WithID(sdui.Header(p.Title, props, actions...), headerNode)
 	return sdui.VStack(header, sdui.Document(docNode, sdui.DocumentProps{HTML: d.HTML, Path: d.Path, Rev: d.Rev, Anchor: d.Anchor, Size: sdui.SizeFill, Kind: d.Kind}))
+}
+
+func secondaryEdit() sdui.Node {
+	return sdui.WithShortcut(sdui.WithVariant(sdui.WithAction(sdui.Button(editNode, "Edit", "pencil"), "edit"), sdui.VariantSecondary), "e")
+}
+
+func cardList(page, path string, cards []factoryapi.CardRef) sdui.Node {
+	if len(cards) == 0 {
+		return sdui.Empty("No cards yet")
+	}
+	items := make([]sdui.Item, 0, len(cards))
+	for _, c := range cards {
+		items = append(items, cardcall.Row(c))
+	}
+	list := sdui.Keys(cardKeysNode, nil, sdui.List(cardRowsNode+page, items, "").WithFocus("none").WithFilter("Filter cards", cardsFilter))
+	mark := sdui.Document(cardsMark, sdui.DocumentProps{Path: path + "@cards", Rev: 1, Size: sdui.SizeFit, Kind: sdui.DocumentMarkdown})
+	return sdui.Scroll(sdui.WithInset(sdui.VStack(list, mark), sdui.InsetPage))
 }
 
 func historyMeta(changes []Change, total int) string {

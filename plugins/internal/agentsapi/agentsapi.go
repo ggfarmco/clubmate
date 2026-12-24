@@ -83,6 +83,7 @@ type Session struct {
 	CronJob       string `json:"cronJob,omitempty"`
 	Trigger       string `json:"trigger,omitempty"`
 	Card          *Card  `json:"card,omitempty"`
+	WorkCard      *Card  `json:"workCard,omitempty"`
 
 	LimitWait  *LimitWait  `json:"limitWait,omitempty"`
 	Discussion *Discussion `json:"discussion,omitempty"`

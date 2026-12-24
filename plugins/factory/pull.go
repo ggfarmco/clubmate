@@ -116,7 +116,7 @@ func (a *app) startWork() {
 	bg, cancel := context.WithCancel(context.Background())
 	a.ui = newScreenUI()
 	a.notes = newNoteCache()
-	a.spends = newSpendReader()
+	a.spends = spendReads()
 	a.prs = newPRs()
 	a.reviews = newReviewReads()
 	a.pl = &puller{
@@ -141,6 +141,7 @@ func (a *app) startWork() {
 
 func (a *app) startLoop() {
 	a.startScreens()
+	a.startRefs()
 	a.startLinks()
 	a.pl.wg.Add(3)
 	go a.loop()
@@ -1261,7 +1262,11 @@ func (a *app) loadKnown(ctx context.Context) error {
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
+	if err := a.loadPins(ctx); err != nil {
+		return err
+	}
 	a.allLoaded.Store(true)
+	a.refs.mark(a.store.workspaces()...)
 	return nil
 }
 

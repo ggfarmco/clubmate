@@ -2,6 +2,10 @@ import Foundation
 
 public enum WikiCommand {
     public static let locate = "wiki.locate"
+
+    public static func page(of activity: String) -> String? { PagePush.page(of: activity, section: "wiki") }
+
+    public static func showsOverlay(_ link: String) -> Bool { link.contains("#wiki:") }
 }
 
 public struct WikiLocation: Decodable, Sendable {

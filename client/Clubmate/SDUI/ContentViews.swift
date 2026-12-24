@@ -405,21 +405,33 @@ struct MarkdownNodeView: View {
     @Environment(\.decisionDesk) private var desk
     @Environment(\.theme) private var theme
     @Environment(\.sduiQuote) private var quote
+    @Environment(\.sduiDispatch) private var dispatch
 
     private var ink: Color { desk == nil ? theme.foreground : theme.text2 }
+    private var links: ProseLinks { ProseLinks(tasks: node.taskLinks, cards: node.cardLinks) }
+    private var linkTitles: String {
+        (node.taskLinks.merging(node.cardLinks.mapValues(\.title)) { $1 })
+            .sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+            .map { "#\($0.key) \($0.value.replacing("\n", with: " · "))" }
+            .joined(separator: "\n")
+    }
 
     var body: some View {
         let source = node.string("text") ?? ""
         if quote {
-            MarkdownText(text: source).equatable()
+            MarkdownText(text: source, links: links, openDoc: openDoc).equatable()
                 .environment(\.theme, theme.quoted())
         } else {
             inline(source)
         }
     }
 
+    private func openDoc(_ target: String) {
+        dispatch(node, .named("openDoc", .string(target)))
+    }
+
     private func inline(_ source: String) -> some View {
-        let text = Text(theme.inlineMarkdown(source))
+        let text = Text(theme.inlineMarkdown(source, links: links))
         return Group {
             if let lines = node.props["lines"]?.numberValue.flatMap({ Int(exactly: $0) }) {
                 ClampedText(text: text, help: source, lines: min(max(lines, 1), 50), color: ink)
@@ -427,9 +439,10 @@ struct MarkdownNodeView: View {
                 text
                     .font(theme.ui)
                     .foregroundStyle(ink)
+                    .help(linkTitles)
             }
         }
-        .safeLinks()
+        .safeLinks(openDoc: openDoc)
         .tint(theme.accent)
         .textSelection(.enabled)
     }
@@ -1191,7 +1204,8 @@ struct HeaderMoreMenu: View {
 
     private func title(_ press: ButtonPress) -> String {
         let label = press.loading ?? press.node.string("label") ?? ""
-        return press.combo.map { "\(label)    \($0.label)" } ?? label
+        let key = press.combo ?? press.node.string("hint").flatMap(KeyCombo.init)
+        return key.map { "\(label)    \($0.label)" } ?? label
     }
 }
 

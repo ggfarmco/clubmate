@@ -665,6 +665,7 @@ func (a *app) sessionsCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	}
 	l, index, tree := a.listInfos(ctx, cmd.WorkspaceID, w, home, runs, args.leftOut)
 	infos := l.infos
+	setWorkCard(infos, args.Session, a.cardOf)
 	if args.Since == nil {
 		if args.SkipClosed {
 			infos = slices.DeleteFunc(infos, func(info sessionInfo) bool { return info.Kind == "" && info.closed() })

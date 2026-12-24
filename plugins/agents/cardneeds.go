@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/cardcall"
 	"clubmate/plugins/internal/factoryapi"
 )
 
@@ -468,7 +468,7 @@ func (a *app) openSettings(ev pluginsdk.UIEvent) any {
 }
 
 func (a *app) revealCard(ctx context.Context, workspace, card string) error {
-	if err := a.host.RunCommand(ctx, cmdid.FactoryReveal, workspace, map[string]string{"card": card}, nil); err != nil {
+	if err := cardcall.Reveal(ctx, a.host, workspace, card); err != nil {
 		logError("reveal card", err)
 	}
 	return nil

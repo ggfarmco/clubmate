@@ -5,8 +5,8 @@ import ClubmateDocument
 import ClubmateKit
 
 extension Theme {
-    func inlineMarkdown(_ text: String) -> AttributedString {
-        var content = Markdown.inline(text)
+    func inlineMarkdown(_ text: String, links: ProseLinks = ProseLinks()) -> AttributedString {
+        var content = Markdown.inline(text, docLinks: links.docs, imageLinks: links.images, taskLinks: links.tasks, cardLinks: links.cards, codeLinks: links.code)
         for run in content.runs where run.inlinePresentationIntent?.contains(.code) == true {
             content[run.range].font = mono
             content[run.range].backgroundColor = pressed
@@ -16,9 +16,13 @@ extension Theme {
 }
 
 extension View {
-    func safeLinks() -> some View {
+    func safeLinks(openDoc: ((String) -> Void)? = nil) -> some View {
         environment(\.openURL, OpenURLAction { url in
-            MarkdownLinkPolicy.allows(url) ? .systemAction : .discarded
+            if let openDoc, let target = MarkdownDocLink.target(url) {
+                openDoc(target)
+                return .handled
+            }
+            return MarkdownLinkPolicy.allows(url) ? .systemAction : .discarded
         })
     }
 }

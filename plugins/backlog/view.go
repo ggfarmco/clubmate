@@ -10,13 +10,14 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/pkg/docrender"
 	"clubmate/pkg/sdui"
 	"clubmate/pkg/texts"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/backlogapi"
+	"clubmate/plugins/internal/cardcall"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/plural"
 )
 
@@ -82,6 +83,7 @@ const (
 	linksNode        = "links"
 	linkField        = "linkText"
 	attachNode       = "attachments"
+	cardsNode        = "cards/"
 	attachField      = "attachText"
 	maxOpenName      = 32
 	lifecycleGap     = 12
@@ -143,6 +145,7 @@ type detail struct {
 	cat      agentpick.Catalog
 	pick     agentpick.Pick
 	boards   []backlogapi.Board
+	cards    *factoryapi.Refs
 }
 
 func ownerLabel(owner, title string, stale bool) string {
@@ -400,7 +403,8 @@ func mainView(t *Task, d detail) sdui.Node {
 		fields = append(fields, sdui.HStack(sdui.Spacer(), edit))
 	}
 	if t.Description != "" && !d.editing {
-		fields = append(fields, sdui.Document("doc", sdui.DocumentProps{HTML: describe(t.Description, d.linked), Rev: descriptionRev(t.Description), Size: sdui.SizeFit}))
+		html := describe(t.Description, d.linked, d.cards)
+		fields = append(fields, sdui.Document("doc", sdui.DocumentProps{HTML: html, Rev: descriptionRev(html), Size: sdui.SizeFit}))
 	} else {
 		fields = append(fields, sdui.HStack(sdui.MutedText("Description"), sdui.WithLines(sdui.TextField(descriptionField, t.Description, "Description — markdown"), formLines)))
 	}
@@ -411,7 +415,11 @@ func mainView(t *Task, d detail) sdui.Node {
 	if d.agreed {
 		save += ".agreed"
 	}
-	children := []sdui.Node{sdui.WithAutosave(sdui.WithAction(sdui.Form("edit", fields...), save)), linksView(t, d), attachmentsView(t, d)}
+	children := []sdui.Node{sdui.WithAutosave(sdui.WithAction(sdui.Form("edit", fields...), save)), linksView(t, d)}
+	if cards := d.cards.OnTask(t.ID); len(cards) > 0 {
+		children = append(children, cardsView(t.ID, cards))
+	}
+	children = append(children, attachmentsView(t, d))
 	if len(ownerHistory(*t)) >= minLaneMoves {
 		children = append(children, ownerLanes(t, d.owners))
 	}
@@ -598,6 +606,17 @@ func linksView(t *Task, d detail) sdui.Node {
 	return v
 }
 
+func cardsView(id int, cards []factoryapi.CardRef) sdui.Node {
+	items := make([]sdui.Item, 0, len(cards))
+	for _, c := range cards {
+		items = append(items, cardcall.Row(c))
+	}
+	list := cardsNode + strconv.Itoa(id)
+	v := sdui.VStack(sdui.MutedText(fmt.Sprintf("Cards · %d", len(items))), sdui.List(list, items, "").WithFocus("none"))
+	v.ID = "block-" + list
+	return v
+}
+
 func attachmentsView(t *Task, d detail) sdui.Node {
 	items := make([]sdui.Item, 0, len(t.Attachments))
 	for i, a := range t.Attachments {
@@ -627,23 +646,9 @@ func section(id, title string, list sdui.Node, n int, field sdui.Node, err strin
 	return v
 }
 
-func describe(desc string, tasks map[int]Task) string {
-	if desc == "" {
-		return ""
-	}
-	opts := docrender.Options{}
-	if tasks != nil {
-		opts.Task = func(id int) (string, bool) {
-			t, ok := tasks[id]
-			return t.Title, ok
-		}
-	}
-	return docrender.Render([]byte(desc), opts).HTML
-}
-
-func descriptionRev(desc string) int {
+func descriptionRev(html string) int {
 	h := fnv.New32a()
-	h.Write([]byte(desc))
+	h.Write([]byte(html))
 	return int(h.Sum32()&0x7fffffff) | 1
 }
 

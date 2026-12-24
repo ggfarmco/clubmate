@@ -3,7 +3,8 @@ package backlogapi
 import "time"
 
 const (
-	TopicReady = "backlog.ready"
+	TopicReady   = "backlog.ready"
+	TopicChanged = "backlog.changed"
 
 	WhyReturned = "returned"
 	WhyDone     = "done"

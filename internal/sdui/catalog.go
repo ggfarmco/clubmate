@@ -156,7 +156,7 @@ var (
 	attachSources    = []string{"file", "selection"}
 	attachmentKinds  = []string{"file", "selection", "image", "review", "page"}
 	attachmentFields = map[string]propCheck{"id": uniqueItemID, "kind": oneOf(attachmentKinds), "path": isString, "startLine": countNumber, "endLine": countNumber, "context": isBool, "removable": isBool}
-	listFilterCheck  = objectCheck(nil, map[string]propCheck{"placeholder": isString, "minRows": countNumber})
+	listFilterCheck  = objectCheck(nil, map[string]propCheck{"placeholder": isString, "minRows": countNumber, "action": actionCheck})
 	listCreateCheck  = objectCheck([]string{"action", "label", "empty"}, map[string]propCheck{"action": actionCheck, "label": isString, "empty": isString, "hint": isString, "footer": isString})
 	popoverKeys      = []string{"tab", "shift+tab", "esc", "cmd+return"}
 	attachmentsCheck = listOf(objectCheck([]string{"kind", "path"}, attachmentFields))
@@ -403,7 +403,7 @@ var (
 		"text":     {required: []string{"text"}, props: map[string]propCheck{"text": isString, "style": oneOf(textStyles), "lines": textLines, "tone": oneOf(badgeTones), "short": isString, "truncate": oneOf(truncates), "timer": timerCheck}, children: noChildren},
 		"badge":    {required: []string{"text"}, props: map[string]propCheck{"text": isString, "tone": oneOf(badgeTones), "outline": isBool}, children: noChildren},
 		"icon":     {required: []string{"name"}, props: map[string]propCheck{"name": isString, "tone": oneOf(badgeTones)}, children: noChildren},
-		"markdown": {required: []string{"text"}, props: map[string]propCheck{"text": isString, "lines": textLines}, children: noChildren},
+		"markdown": {required: []string{"text"}, props: map[string]propCheck{"text": isString, "lines": textLines, "taskLinks": stringMap, "cardLinks": cardLinksCheck}, children: noChildren},
 		"document": {
 			required:    []string{"html"},
 			props:       map[string]propCheck{"html": isString, "path": isString, "rev": countNumber, "size": oneOf(documentSizes), "anchor": isString, "anchorRev": countNumber, "kind": oneOf(documentKinds), "ask": isString, "action": actionCheck, "offline": isBool},

@@ -719,7 +719,7 @@ func (a *app) sessionAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		if err := decode(ev.Value, &path); err != nil {
 			return err
 		}
-		return a.openDocLink(ctx, ev.WorkspaceID, sid, path)
+		return a.openDocLink(ctx, ev, sid, path)
 	case actReview:
 		var v reviewValue
 		if err := decode(ev.Value, &v); err != nil {
@@ -942,12 +942,16 @@ func (a *app) review(ctx context.Context, workspaceID string, s *session, turn i
 	return a.host.RunCommand(ctx, diffviewCmd, workspaceID, args, nil)
 }
 
-func (a *app) openDocLink(ctx context.Context, workspace, sid, path string) error {
-	if id, ok := docrender.TaskID(path); ok {
-		return a.revealTask(ctx, workspace, id)
+func (a *app) openDocLink(ctx context.Context, ev pluginsdk.UIEvent, sid, path string) error {
+	task, isTask := docrender.TaskID(path)
+	card, isCard := docrender.CardID(path)
+	switch {
+	case (isTask || isCard) && !ev.ByUser(pluginsdk.ViaRemote):
+		return errUserAction
+	case isTask:
+		return a.revealTask(ctx, ev.WorkspaceID, task)
+	case isCard:
+		return a.revealCard(ctx, ev.WorkspaceID, card)
 	}
-	if card, ok := strings.CutPrefix(path, cardPath); ok {
-		return a.revealCard(ctx, workspace, card)
-	}
-	return a.host.RunCommand(ctx, docsOpenCmd, workspace, docsOpenArgs{Path: path, Session: sid}, nil)
+	return a.host.RunCommand(ctx, docsOpenCmd, ev.WorkspaceID, docsOpenArgs{Path: path, Session: sid}, nil)
 }

@@ -387,6 +387,53 @@
           }
         }
       ]
+    },
+    {
+      "type": "list",
+      "id": "attached",
+      "props": {
+        "filter": {
+          "placeholder": "Search",
+          "action": "find"
+        },
+        "items": [
+          {
+            "id": "wiki:notes",
+            "label": "Notes",
+            "detail": "Wiki page",
+            "icon": "doc.text",
+            "menu": [
+              {
+                "action": "detach",
+                "label": "Detach"
+              }
+            ],
+            "activity": "wiki:page/shop/notes.md"
+          },
+          {
+            "id": "task:9",
+            "label": "Task #9",
+            "caption": "Task deleted",
+            "disabled": true
+          }
+        ],
+        "query": "no"
+      }
+    },
+    {
+      "type": "markdown",
+      "props": {
+        "cardLinks": {
+          "47": {
+            "id": "fc_2",
+            "title": "Attached"
+          }
+        },
+        "taskLinks": {
+          "9": "Write the docs"
+        },
+        "text": "After card #47 and task #9."
+      }
     }
   ]
 }

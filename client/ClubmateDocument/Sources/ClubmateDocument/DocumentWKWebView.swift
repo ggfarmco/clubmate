@@ -37,12 +37,16 @@ final class DocumentWKWebView: WKWebView {
         if atTop { scrollView.contentOffset.y = -scrollView.adjustedContentInset.top }
     }
 
+    private weak var scrolledScreen: UIViewController?
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        if window == nil, scrolledScreen?.contentScrollView(for: .top) === scrollView { scrolledScreen?.setContentScrollView(nil) }
         guard window != nil, scrollView.isScrollEnabled else { return }
         var responder = next
         while let current = responder, !(current is UIViewController) { responder = current.next }
-        (responder as? UIViewController)?.setContentScrollView(scrollView)
+        scrolledScreen = responder as? UIViewController
+        scrolledScreen?.setContentScrollView(scrollView)
     }
     #endif
 }

@@ -12,8 +12,10 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
+	"clubmate/pkg/docrender"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -30,7 +32,9 @@ type clock interface {
 type realClock struct{}
 
 type docState struct {
-	rev int
+	rev   int
+	shown int
+	sum   uint32
 }
 
 type entry struct {
@@ -95,6 +99,9 @@ func (d *docs) openDoc(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEv
 	if err != nil {
 		return err
 	}
+	if card, ok := docrender.CardID(path); ok {
+		return d.openCard(ctx, h, ev, card)
+	}
 	path, anchor := splitAnchor(path)
 	ws, err := h.GetWorkspace(ctx, ev.WorkspaceID)
 	if err != nil {
@@ -136,7 +143,7 @@ func (d *docs) push(ctx context.Context, h *pluginsdk.Host, workspaceID, root st
 	if err := d.ensureWatch(ctx, h, workspaceID, s); err != nil {
 		return false, err
 	}
-	return true, show(ctx, h, workspaceID, s.viewOf(src, missing, allow))
+	return true, show(ctx, h, workspaceID, s.viewOf(src, missing, allow, d.cardsFor(h, workspaceID, root)))
 }
 
 func (d *docs) openFile(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEvent) error {
@@ -200,7 +207,7 @@ func (d *docs) refresh(ctx context.Context, h *pluginsdk.Host, ws contract.Works
 		s.stack[len(s.stack)-1].path = path
 		s.prune()
 	}
-	return s.present(ctx, h, ws.ID, allow)
+	return s.present(ctx, h, ws.ID, allow, d.cardsFor(h, ws.ID, s.root))
 }
 
 func (d *docs) close(ctx context.Context, h *pluginsdk.Host, workspaceID string) error {
@@ -315,27 +322,28 @@ func (s *space) prune() {
 	}
 }
 
-func (s *space) present(ctx context.Context, h *pluginsdk.Host, workspaceID string, allow func(string) bool) error {
+func (s *space) present(ctx context.Context, h *pluginsdk.Host, workspaceID string, allow func(string) bool, refs *factoryapi.Refs) error {
 	_, src, err := load(s.top(), allow)
 	if err != nil && !errors.Is(err, errNotFound) {
 		return err
 	}
-	return show(ctx, h, workspaceID, s.viewOf(src, err, allow))
+	return show(ctx, h, workspaceID, s.viewOf(src, err, allow, refs))
 }
 
-func (s *space) viewOf(src []byte, loadErr error, allow func(string) bool) popupState {
+func (s *space) viewOf(src []byte, loadErr error, allow func(string) bool, refs *factoryapi.Refs) popupState {
 	top := s.stack[len(s.stack)-1]
 	path := top.path
 	st := s.track(path)
-	v := popupState{path: path, anchor: top.anchor, rev: st.rev, back: len(s.stack) > 1, gone: loadErr != nil, from: s.from}
+	v := popupState{path: path, anchor: top.anchor, back: len(s.stack) > 1, gone: loadErr != nil, from: s.from}
 	if !v.gone {
-		doc, kind := render(src, path, allow)
+		doc, kind := render(src, path, allow, refs)
 		v.html = doc.HTML
+		st.drawn(v.html)
 		if kind == sdui.DocumentArtifact {
 			v.kind = kind
 		}
 	}
-	v.title = filepath.Base(path)
+	v.title, v.rev = filepath.Base(path), st.rev
 	return v
 }
 

@@ -31,7 +31,7 @@ type viewsFrame struct {
 	all      []recentRow
 	listed   []projectView
 	selected string
-	history  bool
+	over     overlay
 	change   string
 	collapse map[string]bool
 	find     find
@@ -42,13 +42,12 @@ func (w *wiki) renderViews(ctx context.Context, u *workspaceUI, f viewsFrame) er
 	for _, id := range views.Front {
 		node := sdui.Empty(pageGoneText)
 		if row, ok := findRow(f.all, id); ok {
-			current := id == f.selected
-			history, query := current && f.history, find{}
-			if current {
-				query = f.find
+			over, query := overlay{}, find{}
+			if id == f.selected {
+				over, query = f.over, f.find
 			}
-			m := w.pageData(ctx, f.ws, f.projects, f.stores[row.Project], row, projectPages(f.listed, row.Project), history, query)
-			if history {
+			m := w.pageData(ctx, f.ws, f.projects, f.stores[row.Project], row, projectPages(f.listed, row.Project), over, query)
+			if over.history {
 				w.historyData(ctx, f.stores[row.Project], &m, f.change, f.collapse)
 			}
 			w.markOpened(ctx, f.ws.ID, u, row, f.all)

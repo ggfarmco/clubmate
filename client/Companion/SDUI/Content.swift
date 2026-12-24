@@ -173,26 +173,37 @@ struct IconNode: View {
 
 struct MarkdownNode: View {
     let node: SDUINode
+    let context: SDUIContext
     @Environment(\.sduiInset) private var inset
     @Environment(\.sduiQuote) private var quote
 
     var body: some View {
         Group {
             if quote {
-                MarkdownView(text: node.string("text") ?? "", style: .callout)
+                MarkdownView(text: node.string("text") ?? "", taskLinks: node.taskLinks, cardLinks: node.cardLinks, style: .callout)
                     .font(.callout)
             } else if let lines = node.props["lines"]?.numberValue {
-                ClampedMarkdown(text: node.string("text") ?? "", lines: lines)
+                ClampedMarkdown(text: node.string("text") ?? "", taskLinks: node.taskLinks, cardLinks: node.cardLinks, lines: lines)
             } else {
-                MarkdownView(text: node.string("text") ?? "")
+                MarkdownView(text: node.string("text") ?? "", taskLinks: node.taskLinks, cardLinks: node.cardLinks)
             }
         }
         .padding(.horizontal, inset)
+        .environment(\.openTask, opener { $0 })
+        .environment(\.openCard, opener { MarkdownCardLink.path + $0 })
+    }
+
+    private func opener(_ target: @escaping (String) -> String) -> Opener {
+        Opener(key: "\(context.slot)/\(node.id ?? "")") { [node, context] link in
+            context.run { await $0.fire(node, .named("openDoc", .string(target(link)))) }
+        }
     }
 }
 
 private struct ClampedMarkdown: View {
     let text: String
+    let taskLinks: [String: String]
+    let cardLinks: [String: CardLink]
     let lines: Double
     @State private var expanded = false
     @State private var full: CGFloat = 0
@@ -203,7 +214,7 @@ private struct ClampedMarkdown: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            MarkdownView(text: text)
+            MarkdownView(text: text, taskLinks: taskLinks, cardLinks: cardLinks)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { full = $0 }
                 .frame(height: long && !expanded ? limit : nil, alignment: .top)

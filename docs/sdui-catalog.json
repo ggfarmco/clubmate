@@ -633,7 +633,9 @@
     "markdown": {
       "version": 1,
       "props": [
+        "cardLinks",
         "lines",
+        "taskLinks",
         "text"
       ],
       "required": [

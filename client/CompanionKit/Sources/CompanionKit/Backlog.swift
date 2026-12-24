@@ -107,6 +107,18 @@ public struct BacklogLink: Sendable, Equatable, Identifiable, Decodable {
     }
 }
 
+public struct BacklogCard: Sendable, Equatable, Identifiable, Decodable {
+    public let id: String
+    public let number: Int
+    public let title: String
+    public let icon: String
+    public let detail: String?
+    public let opens: Bool?
+    public let own: Bool?
+
+    public var label: String { "#\(number) \(title)" }
+}
+
 public struct BacklogAttachment: Sendable, Equatable, Decodable {
     public enum Opens: String, Sendable, Decodable {
         case url, doc, editor, system, other
@@ -341,6 +353,7 @@ public struct BacklogTask: Sendable, Equatable, Identifiable, Decodable {
     public let updatedAt: Date?
     public let links: [BacklogLink]
     public let attachments: [BacklogAttachment]
+    public let cards: [BacklogCard]
     public let primary: BacklogPrimary?
     public let ownerState: String?
     public let lastOwner: BacklogOwnerEvent?
@@ -348,7 +361,7 @@ public struct BacklogTask: Sendable, Equatable, Identifiable, Decodable {
     public let place: BacklogMark?
     public let top: BacklogTop?
 
-    public init(id: Int, title: String, description: String = "", descriptionHtml: String? = nil, status: BacklogStatus, priority: BacklogPriority = .normal, claimedBy: String? = nil, claimedAt: Date? = nil, note: String = "", tags: [String] = [], createdBy: String = "user", createdAt: Date? = nil, updatedAt: Date? = nil, links: [BacklogLink] = [], attachments: [BacklogAttachment] = [], primary: BacklogPrimary? = nil, ownerState: String? = nil, lastOwner: BacklogOwnerEvent? = nil, history: [BacklogOwnerEvent] = [], place: BacklogMark? = nil, top: BacklogTop? = nil) {
+    public init(id: Int, title: String, description: String = "", descriptionHtml: String? = nil, status: BacklogStatus, priority: BacklogPriority = .normal, claimedBy: String? = nil, claimedAt: Date? = nil, note: String = "", tags: [String] = [], createdBy: String = "user", createdAt: Date? = nil, updatedAt: Date? = nil, links: [BacklogLink] = [], attachments: [BacklogAttachment] = [], cards: [BacklogCard] = [], primary: BacklogPrimary? = nil, ownerState: String? = nil, lastOwner: BacklogOwnerEvent? = nil, history: [BacklogOwnerEvent] = [], place: BacklogMark? = nil, top: BacklogTop? = nil) {
         self.id = id
         self.title = title
         self.description = description
@@ -364,6 +377,7 @@ public struct BacklogTask: Sendable, Equatable, Identifiable, Decodable {
         self.updatedAt = updatedAt
         self.links = links
         self.attachments = attachments
+        self.cards = cards
         self.primary = primary
         self.ownerState = ownerState
         self.lastOwner = lastOwner
@@ -373,7 +387,7 @@ public struct BacklogTask: Sendable, Equatable, Identifiable, Decodable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, description, descriptionHtml, status, priority, claimedBy, claimedAt, note, tags, createdBy, createdAt, updatedAt, links, attachments, primary, ownerState, lastOwner, history, place, top
+        case id, title, description, descriptionHtml, status, priority, claimedBy, claimedAt, note, tags, createdBy, createdAt, updatedAt, links, attachments, cards, primary, ownerState, lastOwner, history, place, top
     }
 
     public init(from decoder: any Decoder) throws {
@@ -397,6 +411,7 @@ public struct BacklogTask: Sendable, Equatable, Identifiable, Decodable {
             updatedAt: date(.updatedAt),
             links: try c.decodeIfPresent([BacklogLink].self, forKey: .links) ?? [],
             attachments: try c.decodeIfPresent([BacklogAttachment].self, forKey: .attachments) ?? [],
+            cards: (try? c.decodeIfPresent([BacklogCard].self, forKey: .cards)) ?? [],
             primary: try c.decodeIfPresent(BacklogPrimary.self, forKey: .primary),
             ownerState: try c.decodeIfPresent(String.self, forKey: .ownerState).flatMap { $0.isEmpty ? nil : $0 },
             lastOwner: try c.decodeIfPresent(BacklogOwnerEvent.self, forKey: .lastOwner),

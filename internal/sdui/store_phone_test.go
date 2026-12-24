@@ -252,7 +252,12 @@ func TestOldClientKeepsTheTimeAndTextOfARow(t *testing.T) {
 		sdui.WithLabelled(sdui.HStack(sdui.MutedText("1"), sdui.Text("Open the gate."))),
 		sdui.Shots("shots", "agt_0000000000000001", []sdui.Shot{{Label: "Gate", Before: picture("b.png"), After: *picture("a.png")}, {After: *picture("n.png")}}),
 	)
-	slot, raw := slotTree(t, sdui.VStack(sdui.List("journal", items, ""), sdui.Route("route", routeSteps), sdui.List("team", team, ""), sdui.List("grid", grid, ""), result))
+	attached := []sdui.Item{
+		{ID: "wiki:notes", Label: "Notes", Detail: "Wiki page", Icon: "doc.text", Activity: "wiki:page/shop/notes.md", Menu: []sdui.MenuEntry{{Action: "detach", Label: "Detach"}}},
+		{ID: "task:9", Label: "Task #9", Caption: "Task deleted", Disabled: true},
+	}
+	links := sdui.WithNumberLinks(sdui.Markdown("After card #47 and task #9."), map[string]string{"9": "Write the docs"}, map[string]map[string]string{"47": {"id": "fc_2", "title": "Attached"}})
+	slot, raw := slotTree(t, sdui.VStack(sdui.List("journal", items, ""), sdui.Route("route", routeSteps), sdui.List("team", team, ""), sdui.List("grid", grid, ""), result, sdui.List("attached", attached, "").WithSearch("Search", "find", "no"), links))
 
 	rows := rowsOf(t, slot.Children[0])
 	assert.Equal(t, "23:45 · Developer → QA", rows[0].Detail)

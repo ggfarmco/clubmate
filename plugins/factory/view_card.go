@@ -56,7 +56,7 @@ var (
 	errAnswerText         = fmt.Errorf("invalid_params: text must be 1 to %d characters", maxText)
 )
 
-var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "r", "o", "y", keyWait, agentsapi.AskKey, keyPR, "cmd+n", "cmd+[", "esc"}
+var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "r", "o", "y", keyWait, keyAttach, agentsapi.AskKey, keyPR, "cmd+n", "cmd+[", "esc"}
 
 var threadAtKeys = []string{"t", "shift+2", "cmd+[", "esc"}
 
@@ -64,7 +64,7 @@ const (
 	cardKeyLine   = "T thread · S move · E edit · Esc back"
 	threadKeyLine = "⌘↩ post to thread · Esc close thread"
 	gateKey       = "return"
-	cardKeyHints  = "T thread · @ mention · ⇧Q ask about your comment · S move to a step · E edit · P priority · D done · W won't do · F moves only · R open review · O open in Agents · Y make this gate apply · H wait for a card · ⌘N new card or idea · Esc back"
+	cardKeyHints  = "T thread · @ mention · ⇧Q ask about your comment · S move to a step · E edit · P priority · D done · W won't do · F moves only · R open review · O open in Agents · Y make this gate apply · H wait for a card · L attach · ⇧L copy link · ⌘N new card or idea · Esc back"
 )
 
 type answerArgs struct {
@@ -118,6 +118,9 @@ func (a *app) prepare(ctx context.Context, ws, id string) {
 	base, q := pageQuery(ref)
 	switch kind {
 	case kindCard:
+		if q.Get(queryForm) == formAttach {
+			a.warmPlaces(ctx, ws)
+		}
 		a.warmTalk(ctx, ws, cardNodes(ref))
 		if c, ok := a.store.card(ws, base); ok && a.form(ws, cardNodes(ref)).Kind == formEdit {
 			if b, ok := a.store.board(ws, c.Board); ok {
@@ -198,6 +201,9 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if !mac && isWaitForm(f.Kind) && a.mayWait(c) {
 		return a.waitFormView(ws, id, b, c, f)
 	}
+	if !mac && f.Kind == formAttach && a.mayAttach(c) {
+		return a.attachFormView(ws, id, c, f.Attach)
+	}
 	closing, suggested := a.closingOf(ws, c.ID)
 	suggested = suggested && c.State == stateAsksYou
 	wait, _, asksInDoc := a.docOnCard(ws, c)
@@ -212,9 +218,13 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if n, ok := a.waitsNode(ws, id, c, q.Get(queryAll) == allBusy, mac); ok {
 		body = append(body, n)
 	}
-	if isWaitForm(f.Kind) {
+	switch {
+	case isWaitForm(f.Kind):
 		body = append(body, a.waitFormNode(ws, id, b, c, f, mac))
-	} else {
+	case f.Kind == formAttach && a.mayAttach(c):
+		body = append(body, a.attachForm(ws, id, c, f.Attach, mac))
+		fallthrough
+	default:
 		body = append(body, a.cardWaits(ws, id, b, c, mac)...)
 	}
 	if n, ok := a.awaitedNode(ws, id, c, q.Get(queryAll) == allWaiters, mac); ok {
@@ -257,7 +267,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		}
 	case formWithout:
 		foot = append([]sdui.Node{a.cardForm(ws, id, b, c, f)}, foot...)
-	case formWait, formWaits:
+	case formWait, formWaits, formAttach:
 	case formReview:
 		if list, ok := a.reviewShown(ws, id, c); ok {
 			body = append(body, list.node(id))
@@ -280,7 +290,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 			own, ownHints = parts.keys(f.Kind), partsHints
 		}
 	}
-	rows := a.blocksOf(ws, id, b, c, mac)
+	rows := a.blocksOf(ws, id, b, c, q.Get(queryAll) == allPlaces, mac)
 	if len(rows.stops) > 0 && len(own) == 0 {
 		own, ownHints = cardRowKeys, rowsHints
 	} else if len(rows.stops) > 0 && !slices.Contains(own, gateKey) {
@@ -292,14 +302,14 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if f.Kind != formAskRun {
 		keys, hints = a.keysForReview(ws, id, c, keys, hints, mac)
 	}
-	body = append(append(body, rows.documents...), rows.decisions...)
+	body = slices.Concat(body, rows.documents, rows.decisions, rows.places)
 	side, sums := a.sideColumn(ws, id, shown, b, c)
 	if mac {
 		body = append(body, sdui.AsideFold(id+"/side", "Route, time and spend", sums.Time, sums.Spend))
 	} else {
 		body = append(body, side...)
 	}
-	body = append(body, textRows(c)...)
+	body = append(body, a.textRows(ws, c)...)
 	if isPart {
 		body = append(body, a.partFacts(ws, parent, c)...)
 	}
@@ -367,6 +377,7 @@ func (a *app) cardHeader(ws, id string, b Board, c Card, suggested, mac bool) sd
 	if a.mayWait(c) {
 		actions = append(actions, sdui.WithOverflow(sdui.WithHint(sdui.WithAction(sdui.Button(id+"/waitOpen", labelWait, "clock"), actionWaitOpen), keyWait)))
 	}
+	actions = append(actions, a.attachButtons(id, c)...)
 	_, forYou := a.landedForYou(ws, b, c)
 	if !isPart && checkRevertable(c) == nil && !forYou {
 		actions = append(actions, a.revertButton(ws, id, b, c))
@@ -478,13 +489,13 @@ func (a *app) sideColumn(ws, id, shown string, b Board, c Card) ([]sdui.Node, si
 	return rows, sums
 }
 
-func textRows(c Card) []sdui.Node {
+func (a *app) textRows(ws string, c Card) []sdui.Node {
 	var rows []sdui.Node
 	if text := strings.TrimSpace(c.Text); text != "" && (text != strings.TrimSpace(c.Title) || len([]rune(text)) > repeatedTitle) {
-		rows = append(rows, section(sdui.StrongText("Card"), sdui.WithLines(sdui.Markdown(c.Text), cardTextLines)))
+		rows = append(rows, section(sdui.StrongText("Card"), sdui.WithLines(a.prose(ws, c, c.Text), cardTextLines)))
 	}
 	if c.AcceptWhen != "" {
-		rows = append(rows, section(sdui.StrongText("Accept when"), sdui.WithLines(sdui.Markdown(c.AcceptWhen), cardTextLines)))
+		rows = append(rows, section(sdui.StrongText("Accept when"), sdui.WithLines(a.prose(ws, c, c.AcceptWhen), cardTextLines)))
 	}
 	return rows
 }
@@ -725,7 +736,7 @@ func (a *app) timelineNode(ws, id, shown string, b Board, c Card, v timelineView
 			continue
 		}
 		long := false
-		if len([]rune(e.Text)) <= timelinePostLen && !blockMark.MatchString(e.Text) {
+		if len([]rune(e.Text)) <= timelinePostLen && !blockMark.MatchString(e.Text) && len(a.numbersIn(ws, c, e.Text)) == 0 {
 			row = wholePost(row, e.Text)
 		} else {
 			long = true
@@ -738,7 +749,7 @@ func (a *app) timelineNode(ws, id, shown string, b Board, c Card, v timelineView
 		items = append(items, row)
 		if long {
 			flush()
-			nodes = append(nodes, sdui.WithLines(sdui.Markdown(e.Text), postLinesMax))
+			nodes = append(nodes, sdui.WithLines(a.prose(ws, c, e.Text), postLinesMax))
 		}
 		if n, ok := lines.buttons(id, e, line); ok {
 			flush()
@@ -838,6 +849,9 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		return a.discussAct(ctx, ev, id, c, ev.Action, mac)
 	}
 	if out, handled, err := a.waitAct(ctx, ev, id, c, q, mac); handled {
+		return out, err
+	}
+	if out, handled, err := a.attachAct(ctx, ev, id, c, q, mac); handled {
 		return out, err
 	}
 	fields := fieldsValue(ev.Value)
@@ -1113,6 +1127,8 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 		if mac {
 			return a.openWaitForm(ctx, ws, id, c, mac)
 		}
+	case keyAttach:
+		return a.openAttach(ctx, ws, id, c, mac)
 	case reviewKey:
 		return nil, a.toggleReview(ctx, ev, id, c, mac)
 	case "o":

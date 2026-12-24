@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -199,7 +200,7 @@ func (a *app) showMore(ws, id, list string, c Card, mac bool) {
 		return
 	}
 	b, _ := a.store.board(ws, c.Board)
-	before := a.blocksOf(ws, id, b, c, mac).stops
+	before := a.blocksOf(ws, id, b, c, false, mac).stops
 	a.fold(ws, foldPage(list, mac))
 	if !mac {
 		return
@@ -209,7 +210,7 @@ func (a *app) showMore(ws, id, list string, c Card, mac bool) {
 	if list == id+decidedSuffix {
 		next, prefix = stopMoreDecided, stopDecided
 	}
-	for _, stop := range a.blocksOf(ws, id, b, c, mac).stops {
+	for _, stop := range a.blocksOf(ws, id, b, c, false, mac).stops {
 		if strings.HasPrefix(stop, prefix) && !slices.Contains(before, stop) {
 			next = stop
 			break
@@ -234,27 +235,48 @@ func (a *app) pickedPaper(ws, id, node, path string) {
 		prefix = stopFile
 	}
 	b, _ := a.store.board(ws, c.Board)
-	v := a.blocksOf(ws, id, b, c, true)
+	v := a.blocksOf(ws, id, b, c, false, true)
 	if i := slices.IndexFunc(v.stops, func(stop string) bool { return strings.HasPrefix(stop, prefix) && v.paths[stop] == path }); i >= 0 {
 		a.moveCursor(ws, cursorPage(id), func(string) string { return v.stops[i] })
 	}
 }
 
 type cardStops struct {
-	all  []string
-	at   string
-	view cardBlocks
+	all   []string
+	order []string
+	at    string
+	view  cardBlocks
+}
+
+func (s cardStops) next(step int) string {
+	at := s.at
+	if slices.Contains(s.view.order, s.view.at) {
+		at = s.view.at
+	}
+	i := slices.Index(s.order, at)
+	if i < 0 {
+		return s.all[0]
+	}
+	for i += step; i >= 0 && i < len(s.order); i += step {
+		if slices.Contains(s.all, s.order[i]) {
+			return s.order[i]
+		}
+	}
+	if step < 0 {
+		return s.all[0]
+	}
+	return s.all[len(s.all)-1]
 }
 
 func (a *app) stopsOf(ws, id string, b Board, c Card, q map[string][]string) cardStops {
-	view := a.blocksOf(ws, id, b, c, true)
+	view := a.blocksOf(ws, id, b, c, url.Values(q).Get(queryAll) == allPlaces, true)
 	out := cardStops{view: view}
 	if op := a.opinionsOf(ws, id, b, c, true); len(op.picks) > 0 {
 		out.all, out.at = op.picks, op.at
 	} else if parts, ok := a.partsNode(ws, id, b, c, q, true); ok {
 		out.all, out.at = parts.picks, parts.at
 	}
-	out.all = slices.Concat(out.all, view.stops)
+	out.all, out.order = slices.Concat(out.all, view.stops), slices.Concat(out.all, view.order)
 	if slices.Contains(view.stops, view.at) {
 		out.at = view.at
 	}
@@ -273,10 +295,7 @@ func (a *app) rowKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Car
 		if combo == "k" || combo == "up" {
 			step = -1
 		}
-		next := s.all[0]
-		if i := slices.Index(s.all, s.at); i >= 0 {
-			next = s.all[min(max(i+step, 0), len(s.all)-1)]
-		}
+		next := s.next(step)
 		a.moveCursor(ws, cursorPage(id), func(string) string { return next })
 		return nil, true, nil
 	}
@@ -290,6 +309,10 @@ func (a *app) rowKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Car
 		a.showMore(ws, id, id+decidedSuffix, c, true)
 	case strings.HasPrefix(s.at, stopDecided):
 		a.toggleDecided(ws, id, strings.TrimPrefix(s.at, stopDecided), true)
+	case strings.HasPrefix(s.at, stopPlace):
+		ev.Action = actionPlaceOpen
+		ev.Value, _ = json.Marshal(strings.TrimPrefix(s.at, stopPlace))
+		return a.attachAct(ctx, ev, id, c, q, true)
 	default:
 		ev.Action = actionOpenDoc
 		ev.Value, _ = json.Marshal(s.view.paths[s.at])

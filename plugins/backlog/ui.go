@@ -18,6 +18,8 @@ import (
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/cardcall"
+	"clubmate/plugins/internal/factoryapi"
 )
 
 const (
@@ -155,6 +157,7 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 		selectedID = strconv.Itoa(current.ID)
 	}
 	boards := b.boardsOf(workspaceID)
+	cards := b.cards.Draw(workspaceID, func() { b.redraw(context.WithoutCancel(ctx), workspaceID) })
 	live := b.roster(ctx, workspaceID)
 	rows := rowInfo{owners: b.rowOwners(tasks, live), boards: len(boards) > 0}
 	sidebarErr := b.painter.Push(ctx, b.h, workspaceID, sidebarSlot, sidebarView(tasks, rows, selectedID, collapsed, pages, rev, filter, query, adding))
@@ -164,7 +167,7 @@ func (b *backlog) renderNow(ctx context.Context, workspaceID string) error {
 		if fieldErr.task == id && fieldErr.text != "" {
 			errs = map[string]string{fieldErr.field: fieldErr.text}
 		}
-		d := detail{owners: owners, linked: byID, hasTasks: len(tasks) > 0, errs: errs, editing: current != nil && editing == current.ID, prompt: current != nil && prompt == current.ID, linking: current != nil && linking == current.ID, noting: current != nil && noting == current.ID, boards: boards, noteVer: noteVer, rev: rev + fieldRev}
+		d := detail{owners: owners, linked: byID, hasTasks: len(tasks) > 0, errs: errs, editing: current != nil && editing == current.ID, prompt: current != nil && prompt == current.ID, linking: current != nil && linking == current.ID, noting: current != nil && noting == current.ID, boards: boards, noteVer: noteVer, rev: rev + fieldRev, cards: cards}
 		d.agreed = current != nil && guard.task == current.ID && strings.HasPrefix(current.Description, guard.head)
 		if current != nil {
 			if p := primary(current, owners[current.ClaimedBy]); p != nil && p.Action == actStart {
@@ -468,12 +471,17 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 			return fmt.Errorf("%s value: %w", ev.NodeID, err)
 		}
 		return b.addRef(ctx, ev.WorkspaceID, w, ev.NodeID, []string{text}, nil)
+	case ev.Slot == mainSlot && strings.HasPrefix(ev.NodeID, cardsNode):
+		return cardcall.Press(ctx, b.h, ev, factoryapi.PlaceTask, strings.TrimPrefix(ev.NodeID, cardsNode))
 	case ev.Slot == mainSlot && (ev.NodeID == linksNode || ev.NodeID == attachNode || ev.Action == actOpenDoc):
 		var item string
 		if err := json.Unmarshal(ev.Value, &item); err != nil {
 			return fmt.Errorf("%s value: %w", ev.Action, err)
 		}
-		return b.refAction(ctx, ev.WorkspaceID, w, ev.NodeID, ev.Action, item)
+		if card, ok := docrender.CardID(item); ok && ev.Action == actOpenDoc {
+			return cardcall.Open(ctx, b.h, ev, card)
+		}
+		return b.refAction(ctx, ev, w, ev.NodeID, ev.Action, item)
 	case ev.Slot == mainSlot && ev.NodeID == ownersNode && ev.Action == actOpenMove:
 		var ref string
 		if err := json.Unmarshal(ev.Value, &ref); err != nil {
@@ -546,7 +554,10 @@ func (b *backlog) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 	}
 	switch {
 	case verb == actOpenWay:
-		return b.openWay(ctx, ev.WorkspaceID, w, id, strings.TrimPrefix(ev.Action, actOpenWay+"."))
+		if err := b.openWay(ctx, ev.WorkspaceID, w, id, strings.TrimPrefix(ev.Action, actOpenWay+".")); err != nil || !ev.ByUser() {
+			return err
+		}
+		return b.focusTask(ctx, ev.WorkspaceID, id)
 	case slices.Contains(wayIDs, ev.Action):
 		ev.Value = nil
 		return b.runWay(ctx, ev, w, wayRun{way: ev.Action, task: id})
@@ -680,7 +691,8 @@ func (b *backlog) noteToSave(w *workspaceUI, id, ver int, note string) bool {
 	return true
 }
 
-func (b *backlog) refAction(ctx context.Context, workspaceID string, w *workspaceUI, node, action, item string) error {
+func (b *backlog) refAction(ctx context.Context, ev pluginsdk.UIEvent, w *workspaceUI, node, action, item string) error {
+	workspaceID := ev.WorkspaceID
 	id := b.selected(w)
 	if action == actOpenDoc {
 		n, ok := strings.CutPrefix(item, docrender.TaskPath)
@@ -701,7 +713,10 @@ func (b *backlog) refAction(ctx context.Context, workspaceID string, w *workspac
 		b.mu.Lock()
 		w.selectTask(n)
 		b.mu.Unlock()
-		return nil
+		if !ev.ByUser() {
+			return nil
+		}
+		return b.focusTask(ctx, workspaceID, n)
 	case action == "select":
 		t, err := b.store.get(ctx, workspaceID, id)
 		if err != nil {
@@ -760,8 +775,12 @@ func (b *backlog) reveal(ctx context.Context, workspaceID string, id int) error 
 	}
 	w.collapsed[t.Status] = false
 	b.mu.Unlock()
+	return b.focusTask(ctx, workspaceID, id)
+}
+
+func (b *backlog) focusTask(ctx context.Context, workspaceID string, id int) error {
 	b.render(ctx, workspaceID)
-	return b.h.Focus(ctx, workspaceID, sectionID, sidebarSlot)
+	return b.h.Focus(ctx, workspaceID, sectionID, b.painter.Slot(taskLocal+strconv.Itoa(id)))
 }
 
 func (w *workspaceUI) selectTask(id int) {

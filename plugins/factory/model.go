@@ -360,6 +360,7 @@ type Landing struct {
 	At         time.Time `json:"at,omitzero"`
 	TaskClosed bool      `json:"taskClosed,omitempty"`
 	Reverted   bool      `json:"reverted,omitempty"`
+	RevertedAt time.Time `json:"revertedAt,omitzero"`
 	ByUser     bool      `json:"byUser,omitempty"`
 	UnreadAt   time.Time `json:"unreadAt,omitzero"`
 	Ends       string    `json:"ends,omitempty"`

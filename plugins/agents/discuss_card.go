@@ -109,6 +109,9 @@ func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 	}
 	switch ev.Action {
 	case actDiscussTask:
+		if !ev.ByUser(pluginsdk.ViaRemote) {
+			return errUserAction
+		}
 		return a.revealTask(ctx, ev.WorkspaceID, d.Task)
 	case actDiscussBoard:
 		var board string

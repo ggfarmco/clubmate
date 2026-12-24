@@ -50,7 +50,7 @@ var catalog = []eventKind{
 	{"", secretsapi.TopicLeak, "the value of a stored secret is seen and masked", "secret"},
 	{"", secretsapi.TopicChanged, "a stored secret changes", "secret · decision"},
 	{"Projects", contract.TopicFolderAdded, "a project is added to the workspace", "path"},
-	{"Backlog", "backlog.changed", "a backlog task changes", "added · claimed · done · closed"},
+	{"Backlog", "backlog.changed", "a backlog task changes", "added · claimed · done · closed · cards"},
 	{"Docs", "docs.presented", "an agent presents a doc", ""},
 	{"Review", "editor-nvim.review", "a review in nvim changes", "comments sent · closed"},
 }

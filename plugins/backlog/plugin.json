@@ -33,13 +33,13 @@
       {
         "id": "backlog.new",
         "title": "New backlog task",
-        "description": "Show the Backlog section to add a task."
+        "description": "Show the Backlog section to add a task. Only the user can call it."
       },
       {
         "id": "backlog.reveal",
         "title": "Reveal backlog task",
         "hidden": true,
-        "description": "Show a task in the Backlog section: select it, clear the tag filter and the search if they hide it, unfold its status group and focus the task list. An unknown number fails with task not found.",
+        "description": "Show a task in the Backlog section: select it, clear the tag filter and the search if they hide it, unfold its status group and focus the task's screen. Only the user can call it, also through a link in the Agents or the Factory section. An unknown number fails with task not found.",
         "args": {
           "properties": {
             "id": {
@@ -217,7 +217,7 @@
         "hidden": true,
         "agent": true,
         "readOnly": true,
-        "description": "Read one backlog task with its full description, note, links (with the other tasks' titles and statuses), attachments and owner history.",
+        "description": "Read one backlog task with its full description, note, links (with the other tasks' titles and statuses), attachments, Factory cards and owner history.",
         "args": {
           "properties": {
             "id": {
@@ -274,6 +274,49 @@
                 "type": "string"
               },
               "description": "Lowercase one-word tags."
+            },
+            "cards": {
+              "type": "array",
+              "description": "The Factory cards of the task, absent when there are none: the card that was made from it, and those the user attached.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Card id (fc_…)."
+                  },
+                  "number": {
+                    "type": "integer",
+                    "description": "The number in card #N."
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string",
+                    "description": "In progress, Done · <date>, Reverted · <date>, Won't do or Draft."
+                  },
+                  "detail": {
+                    "type": "string",
+                    "description": "The state as a row shows it, with Made from this task on the task's own card."
+                  },
+                  "icon": {
+                    "type": "string",
+                    "description": "SF Symbol of the state."
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "Why the card does not open."
+                  },
+                  "opens": {
+                    "type": "boolean"
+                  },
+                  "own": {
+                    "type": "boolean",
+                    "description": "The card was made from this task."
+                  }
+                }
+              }
             },
             "links": {
               "type": "array",

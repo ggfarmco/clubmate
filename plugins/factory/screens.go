@@ -165,6 +165,7 @@ type pageForm struct {
 	Branch      branchPick
 	BranchFirst bool
 	Branches    branchesDraft
+	Attach      attachDraft
 	Day         dayDraft
 }
 
@@ -965,6 +966,9 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		path, err := stringValue(ev.Value)
 		if err != nil {
 			return nil, err
+		}
+		if out, ok, err := a.openNumber(ctx, ev, path, mac); ok {
+			return out, err
 		}
 		if mac {
 			a.pickedPaper(ev.WorkspaceID, id, ev.NodeID, path)

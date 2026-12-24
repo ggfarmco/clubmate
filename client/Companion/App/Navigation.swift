@@ -304,15 +304,18 @@ final class AppNavigation {
     func openLink(_ path: String, anchor: String?, from origin: Origin) {
         let shown = workspaceKey
         guard let key = self.path.last?.workspace ?? shown, let connection = model?.connection(key.computer) else { return }
+        if let destination = Destination.numbered(path) { return push(destination, from: origin, in: key) }
         let doc = Destination.doc(path: path, anchor: anchor)
-        guard connection.supports(WikiCommand.locate) else { return push(doc, from: origin, in: key) }
+        let wiki = WikiCommand.page(of: path)
+        let unknown = wiki.map { Destination.wikiPage(id: $0, path: "", title: URL(filePath: $0).deletingPathExtension().lastPathComponent) } ?? doc
+        guard connection.supports(WikiCommand.locate) else { return push(unknown, from: origin, in: key) }
         Task {
-            let page = try? await connection.command(WikiCommand.locate, workspace: key.workspace, args: .object(["path": .string(anchor.map { path + "#" + $0 } ?? path)]), as: WikiLocation.self)
+            let page = try? await connection.command(WikiCommand.locate, workspace: key.workspace, args: .object(wiki.map { ["page": .string($0)] } ?? ["path": .string(anchor.map { path + "#" + $0 } ?? path)]), as: WikiLocation.self)
             guard workspaceKey == shown else { return }
             if let page, let id = page.id, let file = page.path {
                 push(.wikiPage(id: id, path: file, title: page.title ?? URL(filePath: file).deletingPathExtension().lastPathComponent), from: origin, in: key)
             } else {
-                push(doc, from: origin, in: key)
+                push(page == nil ? unknown : doc, from: origin, in: key)
             }
         }
     }

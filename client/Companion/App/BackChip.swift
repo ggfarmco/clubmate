@@ -44,7 +44,7 @@ struct BackChipModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let path = navigation.path(tab)
-        if let index = path.firstIndex(of: entry), index > navigation.deck(tab) ?? 0 || navigation.layout == .compact, case .chip(let label) = BackControl(entry) {
+        if let index = path.lastIndex(of: entry), index > navigation.deck(tab) ?? 0 || navigation.layout == .compact, case .chip(let label) = BackControl(entry) {
             content
                 .environment(\.backChipShown, true)
                 .navigationBarBackButtonHidden(true)

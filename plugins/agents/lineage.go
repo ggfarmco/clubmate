@@ -22,6 +22,12 @@ type lineage struct {
 	ImportedFrom  string `json:"importedFrom,omitempty"`
 }
 
+func setWorkCard(infos []sessionInfo, id string, cardOf func(record) *agentsapi.Card) {
+	if i := slices.IndexFunc(infos, func(info sessionInfo) bool { return id != "" && info.ID == id && info.record != nil }); i >= 0 {
+		infos[i].WorkCard = cardOf(*infos[i].record)
+	}
+}
+
 func (a *app) children(id string) []*session {
 	out := a.roster.sessions(a, func(rec *record) bool { return rec.ParentSession == id && !rec.isAside() })
 	slices.SortFunc(out, func(x, y *session) int { return x.snapshot().CreatedAt.Compare(y.snapshot().CreatedAt) })
