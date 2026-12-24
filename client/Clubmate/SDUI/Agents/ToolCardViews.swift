@@ -277,6 +277,28 @@ struct ToolStatusView: View {
     }
 }
 
+struct ToolStatusSlot: View {
+    let node: SDUINode
+
+    @Environment(\.theme) private var theme
+
+    static func words(_ node: SDUINode) -> Bool {
+        node.toolStatusWord != nil || node.toolStatus == .cancelled
+    }
+
+    var body: some View {
+        Color.clear
+            .frame(width: theme.indent * theme.uiSize / Theme.baseSize, height: 1)
+            .overlay {
+                if !Self.words(node) {
+                    ToolStatusView(status: node.toolStatus)
+                        .labelStyle(.iconOnly)
+                        .fixedSize()
+                }
+            }
+    }
+}
+
 struct ToolBodyView: View, Equatable {
     let toolBody: SDUIToolBody
 

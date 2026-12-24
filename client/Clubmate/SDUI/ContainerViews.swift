@@ -57,6 +57,11 @@ struct StackNodeView: View {
         return last.id
     }
 
+    private var underTranscript: Set<String> {
+        guard let transcript = node.children.firstIndex(where: { $0.type == "transcript" }) else { return [] }
+        return Set(node.identifiedChildren.dropFirst(transcript + 1).filter { $0.node.type != "composer" }.map(\.id))
+    }
+
     private static func priority(_ child: SDUINode) -> Double {
         if child.type == "text", ["strong", "title"].contains(child.string("style")) { return 1 }
         return child.string("short") == nil && child.props["lines"]?.numberValue != 1 ? 0 : -1
@@ -180,10 +185,12 @@ struct StackNodeView: View {
                 }
             }
         } else {
+            let docked = underTranscript
             VStack(alignment: alignment, spacing: gap) {
                 ForEach(node.identifiedChildren) { child in
                     SDUINodeView(node: child.node)
                         .equatable()
+                        .modifier(ChatSheetDock(on: docked.contains(child.id)))
                         .padding(.horizontal, gutter && insetButtons && [nil, "page", "hang"].contains(node.string("inset")) && Self.filled(child.node) ? theme.gutter : 0)
                         .layoutPriority(child.node.bool("dock") == true ? 1 : 0)
                 }

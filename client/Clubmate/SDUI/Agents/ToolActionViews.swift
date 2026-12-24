@@ -39,7 +39,6 @@ struct ToolActionsView: View {
         }
         .font(theme.uiSmall)
         .foregroundStyle(theme.muted)
-        .frame(maxWidth: theme.readingColumn, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -68,6 +67,7 @@ struct ToolActionLine: View, Equatable {
                     Button { ToolExpansion.shared.toggle(card: id) } label: {
                         HStack(spacing: theme.spacing.m) {
                             Chevron(expanded: expanded)
+                            ToolStatusSlot(node: node)
                             kindIcon
                             if !expanded { heading(title.text, changes: toolBody?.changes) }
                         }
@@ -75,7 +75,7 @@ struct ToolActionLine: View, Equatable {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(fullTitle)
-                    .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                    .accessibilityValue(node.toolStatus.rawValue.replacingOccurrences(of: "_", with: " ") + ", " + (expanded ? "Expanded" : "Collapsed"))
                     if expanded {
                         heading(fullTitle, changes: toolBody?.changes)
                             .textSelection(.enabled)
@@ -83,14 +83,16 @@ struct ToolActionLine: View, Equatable {
                 } else {
                     HStack(spacing: theme.spacing.m) {
                         Chevron(expanded: false).hidden()
+                        ToolStatusSlot(node: node)
                         kindIcon
                         heading(title.text, changes: nil)
                     }
                 }
                 Spacer(minLength: theme.gutter)
-                ToolStatusView(status: node.toolStatus, word: node.toolStatusWord, icon: node.toolStatusIcon)
+                if ToolStatusSlot.words(node) {
+                    ToolStatusView(status: node.toolStatus, word: node.toolStatusWord, icon: node.toolStatusIcon)
+                }
             }
-            .frame(maxWidth: expanded ? .infinity : theme.readingColumn, alignment: .leading)
             .help(title.help ?? fullTitle)
             if expanded, expandable {
                 VStack(alignment: .leading, spacing: 0) {
@@ -128,7 +130,7 @@ struct ToolActionLine: View, Equatable {
     private var kindIcon: some View {
         Image(systemName: node.toolKind.symbol)
             .foregroundStyle(theme.muted)
-            .frame(width: theme.indent + theme.spacing.s)
+            .frame(width: (theme.indent + theme.spacing.s) * theme.uiSize / Theme.baseSize)
             .accessibilityHidden(true)
     }
 

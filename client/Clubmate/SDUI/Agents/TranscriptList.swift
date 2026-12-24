@@ -76,16 +76,18 @@ struct TranscriptRowRoot: View {
     var body: some View {
         let theme = shared.environment.theme
         let insets = TranscriptMetrics.insets(item, theme)
-        TranscriptItemView(item: item).equatable()
-            .overlay(alignment: .leading) {
-                if TranscriptBar.shared.block == item.id { BlockBar(id: item.id) }
-            }
-            .simultaneousGesture(TapGesture().onEnded { shared.pick(item.id) })
-            .padding(.leading, insets.leading)
-            .overlay(alignment: .leading) {
-                if case let .member(_, group, _) = item, TranscriptBar.shared.block == group { BlockBar(id: group) }
-            }
-            .padding(.horizontal, theme.gutter * 2)
+        ChatSheet(theme) {
+            TranscriptItemView(item: item).equatable()
+                .overlay(alignment: .leading) {
+                    if TranscriptBar.shared.block == item.id { BlockBar(id: item.id) }
+                }
+                .simultaneousGesture(TapGesture().onEnded { shared.pick(item.id) })
+                .padding(.leading, insets.leading)
+                .overlay(alignment: .leading) {
+                    if case let .member(_, group, _) = item, TranscriptBar.shared.block == group { BlockBar(id: group) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
             .padding(.top, insets.top)
             .padding(.bottom, insets.bottom)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -718,8 +720,8 @@ struct TranscriptRowPreparer: TranscriptPreparing {
             if node.messageRole == .thought, node.bool("open") != true { return TranscriptPrepared(shape: "thought", guess: line + pad) }
             let text = node.string("text") ?? ""
             let sections = ProseStore.sections(text)
-            if node.messageRole == .agent, let height = answer(node, sections, width: width - theme.gutter * 4) { return TranscriptPrepared(height: height + pad) }
-            let columns = max(20, min(width - theme.gutter * 4, theme.readingColumn) / (theme.uiSize * 0.55))
+            if node.messageRole == .agent, let height = answer(node, sections, width: ChatSheet.width(pane: width, theme: theme)) { return TranscriptPrepared(height: height + pad) }
+            let columns = max(20, min(ChatSheet.width(pane: width, theme: theme), theme.readingColumn) / (theme.uiSize * 0.55))
             let lines = text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + 1 + CGFloat($1.count) / columns }
             return TranscriptPrepared(guess: min(lines, 400) * line + pad)
         }

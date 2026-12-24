@@ -52,7 +52,8 @@ One interface family (Settings › Text and layout › Interface font; by defaul
 | control / header | 2u = 24 (buttons, fields, pills) / round(8u/3) = 32, measured, may grow |
 | rail | 40pt, items 30pt |
 | sidebar | 248 default, 200–320, collapses below 760pt window |
-| reading column | 80 average characters of the chat font (`Theme.readingColumn`): prose, the user's box, folded tool lines in a chat; code, tables, cards, opened tool lines and the composer stay wide (`docs/agents.md` § Reading column) |
+| reading column | 80 average characters of the chat font (`Theme.readingColumn`): prose and the user's message in a chat (`docs/agents.md` § Reading column) |
+| chat sheet | 60% of the pane, 888–1320 at 12 pt, centred (`ChatSheet`): tool lines, code, tables, cards and the composer of a chat end on its edges; a tool line has its status mark after the chevron (`design/features/chat-width/rules.md`) |
 | Agents sidebar type | caption (u−1) for every text in it, rows and controls keep body metrics (`Theme.typeStep`, `PaneFont.typeStep`; `design/features/sessions-declutter`) |
 
 ## Components (one renderer per node type)

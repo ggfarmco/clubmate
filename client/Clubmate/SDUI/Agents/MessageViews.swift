@@ -13,6 +13,10 @@ struct MessageNodeView: View, Equatable {
     @Environment(\.sduiDispatch) private var dispatch
     @Environment(\.asideQuote) private var asideQuote
 
+    static func lead(_ theme: Theme) -> CGFloat {
+        theme.gutter * 6
+    }
+
     var body: some View {
         let text = node.string("text") ?? ""
         switch node.messageRole {
@@ -29,8 +33,8 @@ struct MessageNodeView: View, Equatable {
                         })
                 }
             }
-            .frame(maxWidth: theme.readingColumn)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: theme.readingColumn + Self.lead(theme))
+            .frame(maxWidth: .infinity, alignment: .trailing)
             .opacity(sending ? 0.6 : 1)
             .help(sending ? "Sending…" : "")
             .accessibilityValue(sending ? "Sending" : "")
@@ -91,7 +95,7 @@ struct MessageNodeView: View, Equatable {
 
     private func userMessage(_ text: String) -> some View {
         HStack(spacing: 0) {
-            Spacer(minLength: theme.gutter * 8)
+            Spacer(minLength: MessageNodeView.lead(theme))
             VStack(alignment: .leading, spacing: theme.spacing.s) {
                 if let from = node.string("from") {
                     Text("from \(from)")
@@ -169,7 +173,7 @@ private struct GateMessageView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Spacer(minLength: theme.gutter * 8)
+            Spacer(minLength: MessageNodeView.lead(theme))
             VStack(alignment: .leading, spacing: theme.spacing.s) {
                 ForEach(Array(message.groups.enumerated()), id: \.offset) { _, group in
                     Label(group.title, systemImage: "checkmark.shield")
@@ -217,7 +221,7 @@ private struct VoicePromptView: View {
     var body: some View {
         let expanded = MessageExpansion.shared.expanded.contains(id)
         HStack(spacing: 0) {
-            Spacer(minLength: theme.gutter * 8)
+            Spacer(minLength: MessageNodeView.lead(theme))
             VStack(alignment: .trailing, spacing: theme.spacing.s) {
                 Button { MessageExpansion.shared.toggle(id) } label: {
                     HStack(spacing: theme.spacing.s) {

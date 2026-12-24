@@ -86,6 +86,7 @@ public enum AgentsSection {
     public static let asideHideAction = "asideHide"
     public static let mainSlot = "agents.main"
     public static let sessionViewPrefix = "agents.view/session/"
+    public static let pageViewPrefix = "agents.view/page/"
     static let trees = ["sessions", "searchResults"]
 
     public static func showsAside(_ tree: SDUINode?) -> Bool {

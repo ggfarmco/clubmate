@@ -78,11 +78,12 @@ struct ComposerNodeView: View {
     private var pane: FocusedPane { .composer(running: running, queues: queues, steps: stepsOut) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.spacing.l) {
-            if !model.suggestions.isEmpty { suggestions }
-            editor
+        ChatSheet(theme, full: focusSlot?.hasPrefix(AgentsSection.pageViewPrefix) == true) {
+            VStack(alignment: .leading, spacing: theme.spacing.l) {
+                if !model.suggestions.isEmpty { suggestions }
+                editor
+            }
         }
-        .padding(.horizontal, theme.gutter * 2)
         .padding(.vertical, theme.gutter + theme.spacing.s)
         .overlay(alignment: .top) { theme.border.frame(height: 1) }
         .keyMonitor(active: focused && !disabled, claims: claim, handle: handle)
