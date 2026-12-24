@@ -69,7 +69,7 @@ func viewBoard(id string) string {
 func isPlace(id string) bool {
 	kind, ref := pageOf(id)
 	switch kind {
-	case pageNeeds, pageIdea, pageLink:
+	case pageNeeds, pageIdea, pageLink, kindDay:
 		return true
 	case kindMove:
 		return ref == boardNew
@@ -155,6 +155,9 @@ func (a *app) pageExists(ws, id string) bool {
 		card, _, _, _ := agentsapi.CutAskDocPage(id)
 		_, ok := a.store.card(ws, card)
 		return ok
+	case kindDay, kindDayTalk, kindDayTidy:
+		_, ok := a.dayOf(ws, base)
+		return ok
 	case kindGate:
 		b, ok := a.store.board(ws, strings.SplitN(base, ":", 2)[0])
 		if !ok {
@@ -197,6 +200,8 @@ func (a *app) defaultBack(ws, id string) string {
 	case kindDoc:
 		card, _, _, _ := agentsapi.CutAskDocPage(id)
 		return cardPage(card)
+	case kindDayTalk, kindDayTidy:
+		return dayPage(base)
 	case kindAgent:
 		if _, ok := a.store.board(ws, q.Get("board")); ok {
 			return kindTeam + ":" + q.Get("board")
@@ -356,6 +361,12 @@ func (a *app) pageName(ws, id string) string {
 		}
 	case kindDoc:
 		return docCrumb
+	case kindDay:
+		return nameDay
+	case kindDayTalk:
+		return nameDayTalk
+	case kindDayTidy:
+		return nameDayTidy
 	case kindGate:
 		boardID, step, _ := strings.Cut(base, ":")
 		if b, ok := a.store.board(ws, boardID); ok {
@@ -388,7 +399,7 @@ func (a *app) sidebarMark(ws string) string {
 	a.ui.mu.Unlock()
 	kind, ref := pageOf(root)
 	switch kind {
-	case pageNeeds, pageIdea, pageLink:
+	case pageNeeds, pageIdea, pageLink, kindDay:
 		return kind
 	case kindMove:
 		return root

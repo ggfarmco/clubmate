@@ -783,7 +783,7 @@ func composer(sc screen) sdui.Node {
 		}
 	}
 	modes := modeOptions(v)
-	if rec.isAside() || rec.discusses() {
+	if rec.isAside() || rec.discusses() || rec.quiet() {
 		modes = nil
 	}
 	props := sdui.ComposerProps{

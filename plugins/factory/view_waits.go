@@ -67,9 +67,9 @@ func (a *app) waitRow(ws string, busy Card, held busyCard, who string, mac bool)
 	item := sdui.Item{ID: a.cardTarget(ws, busy.ID), Label: cardTitle(busy), Icon: iconWork, Tone: toneAccent}
 	state := "working"
 	switch {
-	case held.asks():
+	case cardAsks(held):
 		state, item.Icon, item.Tone, item.Badge = "asks you", "exclamationmark.circle", toneWarning, labelAnswer
-	case held.limited():
+	case cardLimited(held):
 		state, item.Icon, item.Tone = "waits for the limit", "clock", ""
 		if held.Back != nil {
 			state += keySeparator + "back " + held.Back.Local().Format(clockLayout)
@@ -80,7 +80,7 @@ func (a *app) waitRow(ws string, busy Card, held busyCard, who string, mac bool)
 		return item
 	}
 	now := sdui.GridNow{Text: joinRow(held.On, state)}
-	if held.asks() {
+	if cardAsks(held) {
 		now = sdui.GridNow{Text: joinRow(held.On, labelAnswer), Tone: toneWarning}
 	}
 	item.Badge, item.Grid = "", &sdui.ItemGrid{Label: item.Label, Wide: true, Apart: true, Now: []sdui.GridNow{now}}

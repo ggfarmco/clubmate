@@ -61,6 +61,9 @@ func (a *app) setMode(ctx context.Context, workspaceID string, args modeArgs) er
 	if s.snapshot().isAside() {
 		return errAsideMode
 	}
+	if s.snapshot().quiet() {
+		return errQuietMode
+	}
 	if err := s.snapshot().discussRefusal(); err != nil {
 		return err
 	}

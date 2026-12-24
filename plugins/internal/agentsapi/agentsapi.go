@@ -199,6 +199,7 @@ type Card struct {
 	Step       string `json:"step,omitempty"`
 	StepTitle  string `json:"stepTitle,omitempty"`
 	Expert     bool   `json:"expert,omitempty"`
+	Quiet      bool   `json:"quiet,omitempty"`
 }
 
 func (c Card) Ref() string {

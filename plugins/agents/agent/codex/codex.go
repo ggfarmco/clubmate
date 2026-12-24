@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"clubmate/plugins/agents/acp"
@@ -62,7 +64,12 @@ func (Agent) Launch(ctx context.Context, in agent.LaunchInput) (agent.Launch, er
 	if in.Command != "" {
 		return agent.Launch{Argv: []string{in.Command}, Env: env}, nil
 	}
-	return install(ctx, agent.InstallInput{StateDir: in.StateDir, Env: env, Installing: in.Installing})
+	l, err := install(ctx, agent.InstallInput{StateDir: in.StateDir, Env: env, Installing: in.Installing})
+	if err != nil || !in.Confined {
+		return l, err
+	}
+	l.Env, err = confine(ctx, in, l.Env)
+	return l, err
 }
 
 func (Agent) Install(ctx context.Context, in agent.InstallInput) (agent.Launch, error) {
@@ -79,6 +86,28 @@ func withSessionEnv(env []string, set map[string]string) ([]string, error) {
 	if len(set) == 0 {
 		return env, nil
 	}
+	env = environ.Drop(env, keys(set)...)
+	for k, v := range set {
+		env = append(env, k+"="+v)
+	}
+	return editConfig(env, func(config map[string]any) {
+		policy, _ := config["shell_environment_policy"].(map[string]any)
+		if policy == nil {
+			policy = map[string]any{}
+		}
+		vars, _ := policy["set"].(map[string]any)
+		if vars == nil {
+			vars = map[string]any{}
+		}
+		for k, v := range set {
+			vars[k] = v
+		}
+		policy["set"] = vars
+		config["shell_environment_policy"] = policy
+	})
+}
+
+func editConfig(env []string, edit func(map[string]any)) ([]string, error) {
 	config := map[string]any{}
 	for _, kv := range env {
 		if raw, ok := strings.CutPrefix(kv, ConfigEnv+"="); ok {
@@ -90,34 +119,16 @@ func withSessionEnv(env []string, set map[string]string) ([]string, error) {
 	if config == nil {
 		config = map[string]any{}
 	}
-	policy, _ := config["shell_environment_policy"].(map[string]any)
-	if policy == nil {
-		policy = map[string]any{}
-	}
-	vars, _ := policy["set"].(map[string]any)
-	if vars == nil {
-		vars = map[string]any{}
-	}
-	env = environ.Drop(env, append(keys(set), ConfigEnv)...)
-	for k, v := range set {
-		vars[k] = v
-		env = append(env, k+"="+v)
-	}
-	policy["set"] = vars
-	config["shell_environment_policy"] = policy
+	edit(config)
 	raw, err := json.Marshal(config)
 	if err != nil {
 		return nil, err
 	}
-	return append(env, ConfigEnv+"="+string(raw)), nil
+	return append(environ.Drop(env, ConfigEnv), ConfigEnv+"="+string(raw)), nil
 }
 
 func keys(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	return out
+	return slices.Collect(maps.Keys(m))
 }
 
 func (Agent) Session(in agent.SessionInput) agent.SessionParams {

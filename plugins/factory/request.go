@@ -11,6 +11,7 @@ import (
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	councils "clubmate/plugins/factory/internal/council"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -208,7 +209,7 @@ func (a *app) handOver(ctx context.Context, ws string, now time.Time, limited fu
 			r.WaitsForLimit, r.LimitBack, dirty = false, nil, true
 			stands = append(stands, stoodMark{card: r.Card})
 		case !passed && r.Deadline != nil:
-			if !sameTime(r.LimitBack, back) {
+			if !councils.SameTime(r.LimitBack, back) {
 				r.LimitBack, dirty = back, true
 			}
 		case !passed:

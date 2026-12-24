@@ -26,11 +26,14 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	councils "clubmate/plugins/factory/internal/council"
+	"clubmate/plugins/factory/internal/dayretro"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/gitapi"
 	"clubmate/plugins/internal/gitrepo"
+	"clubmate/plugins/internal/landgate"
 )
 
 const (
@@ -49,6 +52,7 @@ const (
 	resultTimeout        = 45 * time.Second
 	resultTTL            = 30 * time.Second
 	gitWaitDelay         = 2 * time.Second
+	verdictsRead         = 100
 	modelsTTL            = 30 * time.Second
 	patchLines           = 2000
 	patchBytes           = 4 << 20
@@ -74,6 +78,7 @@ const (
 	statusIdle      = "idle"
 	statusDone      = "done"
 	gateReviewing   = "reviewing"
+	gatePointLand   = "land"
 	landRefusedText = "the session ended its turn without landing"
 	landClosedText  = "the session closed before it landed"
 	wordsFolderGone = "its folder %s is gone; run git worktree prune, then try again"
@@ -666,6 +671,19 @@ func (e *localExecutor) CardSession(card string) (CardSession, bool) {
 	return s, ok
 }
 
+func (e *localExecutor) RunsOf(card string) []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []string
+	for run, st := range e.runs {
+		if st.Card == card && !st.Gone {
+			out = append(out, run)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 func (e *localExecutor) sessionLater(ws, card string) {
 	if card == "" {
 		return
@@ -846,7 +864,7 @@ func (e *localExecutor) Capacity(runtime string) CapacityState {
 			continue
 		}
 		if last == nil || st.limit.Until.After(last.Until) {
-			last = cloneOf(st.limit)
+			last = councils.CloneOf(st.limit)
 		}
 	}
 	if last == nil {
@@ -2236,6 +2254,48 @@ func (e *localExecutor) callWithin(ctx context.Context, d time.Duration, id, ws 
 	ctx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
 	return e.h.RunCommand(ctx, id, ws, args, out)
+}
+
+func (e *localExecutor) Findings(ctx context.Context, ws string, runs []string) ([]dayretro.Finding, error) {
+	owner := make(map[string]string, len(runs))
+	for _, run := range runs {
+		owner[sessionOf(run)] = run
+	}
+	var list struct {
+		Gates []struct {
+			ID    string `json:"id"`
+			Point string `json:"point"`
+		} `json:"gates"`
+	}
+	if err := e.callWithin(ctx, execCallTimeout, cmdid.AgentsGates, ws, struct{}{}, &list); err != nil {
+		return nil, fmt.Errorf("the gates: %w", err)
+	}
+	var out []dayretro.Finding
+	for _, g := range list.Gates {
+		if cmp.Or(g.Point, gatePointLand) != gatePointLand {
+			continue
+		}
+		var got struct {
+			Verdicts []struct {
+				landgate.Verdict
+				Lander string `json:"lander"`
+			} `json:"verdicts"`
+		}
+		if err := e.callWithin(ctx, execCallTimeout, cmdid.AgentsGateVerdicts, ws, map[string]any{"id": g.ID, "limit": verdictsRead}, &got); err != nil {
+			return nil, fmt.Errorf("the verdicts of the gate %s: %w", g.ID, err)
+		}
+		for _, v := range got.Verdicts {
+			run, ok := owner[v.Lander]
+			if later, known := e.RunOf(v.Lander); !ok && known && slices.Contains(runs, later) {
+				run, ok = later, true
+			}
+			if ok {
+				v.Gate = g.ID
+				out = append(out, dayretro.Finding{Run: run, At: v.At, Verdict: new(v.Verdict)})
+			}
+		}
+	}
+	return out, nil
 }
 
 func (e *localExecutor) lock(key string) *sync.Mutex {

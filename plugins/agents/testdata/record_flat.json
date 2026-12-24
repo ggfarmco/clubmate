@@ -55,7 +55,8 @@
     "role": "Role",
     "step": "Step",
     "stepTitle": "StepTitle",
-    "expert": true
+    "expert": true,
+    "quiet": true
   },
   "cronJob": "CronJob",
   "trigger": "Trigger",
@@ -589,7 +590,8 @@
         "role": "Role",
         "step": "Step",
         "stepTitle": "StepTitle",
-        "expert": true
+        "expert": true,
+        "quiet": true
       },
       "request": "Request",
       "rev": 12,

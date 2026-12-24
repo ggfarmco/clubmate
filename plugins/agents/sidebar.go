@@ -1113,6 +1113,9 @@ func needsYou(rec record) bool {
 }
 
 func needsYouItself(rec record) bool {
+	if rec.quiet() {
+		return false
+	}
 	if rec.isAside() {
 		return asideState(rec) == asideAsks
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/factory/internal/dayretro"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -148,6 +150,13 @@ func (a *app) whoRan(ctx context.Context, ws, card string) map[string]Address {
 			out[sessionOf(run)] = by
 		}
 	}
+	if dayretro.IsDay(card) {
+		d, _ := a.days.Day(ws, card)
+		for _, s := range d.Seats() {
+			keep(s.Run, s.Agent)
+		}
+		return out
+	}
 	for _, r := range a.store.requestsOf(ws, card) {
 		keep(deciderRunOf(r), r.To)
 	}
@@ -209,23 +218,47 @@ func (s *store) saveSpend(ctx context.Context, ws string, got agentsapi.Spend, w
 		rows[row.Card] = append(rows[row.Card], row)
 	}
 	var errs []error
-	for _, c := range s.cardsAll(ws) {
-		b, _ := s.board(ws, c.Board)
-		old := s.spending(ws, c.ID)
-		next := old.with(rows[c.ID], b, func() map[string]Address { return whoRan(c.ID) })
+	save := func(id, name string, b Board) bool {
+		old := s.spending(ws, id)
+		next := old.with(rows[id], b, func() map[string]Address { return whoRan(id) })
 		if sameJSON(old, next) {
-			continue
+			return false
 		}
-		if err := s.h.StorageSet(ctx, spendKey(ws, c.ID), next); err != nil {
-			errs = append(errs, fmt.Errorf("card #%s: %w", cardNo(c), err))
-			continue
+		if err := s.h.StorageSet(ctx, spendKey(ws, id), next); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+			return false
 		}
 		s.mu.Lock()
-		s.state[ws].spends[c.ID] = next
+		s.state[ws].spends[id] = next
 		s.mu.Unlock()
-		s.touched(ws, c.ID, "")
+		return true
+	}
+	for _, c := range s.cardsAll(ws) {
+		b, _ := s.board(ws, c.Board)
+		if save(c.ID, "card #"+cardNo(c), b) {
+			s.touched(ws, c.ID, "")
+		}
+	}
+	for _, day := range s.spentDays(ws, rows) {
+		if save(day, "daily retro "+day, Board{}) {
+			s.touched(ws, "", "")
+		}
 	}
 	return errors.Join(append(errs, s.saveWeeksLocked(ctx, ws, got.Weeks))...)
+}
+
+func (s *store) spentDays(ws string, rows map[string][]agentsapi.SpendSession) []string {
+	days := map[string]bool{}
+	for id := range rows {
+		days[id] = dayretro.IsDay(id)
+	}
+	s.mu.RLock()
+	for id := range s.state[ws].spends {
+		days[id] = dayretro.IsDay(id)
+	}
+	s.mu.RUnlock()
+	maps.DeleteFunc(days, func(_ string, day bool) bool { return !day })
+	return slices.Sorted(maps.Keys(days))
 }
 
 func (s *store) saveWeeksLocked(ctx context.Context, ws string, got []agentsapi.SpendWeek) error {

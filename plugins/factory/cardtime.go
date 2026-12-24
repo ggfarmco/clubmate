@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	councils "clubmate/plugins/factory/internal/council"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -328,7 +329,7 @@ func withLanding(b Board, v timeVisit, reqs []Request) []timePart {
 func joinParts(parts []timePart) []timePart {
 	var out []timePart
 	for _, p := range parts {
-		if n := len(out); n > 0 && out[n-1].Kind == p.Kind && out[n-1].Landing == p.Landing && sameLimit(out[n-1].Limit, p.Limit) {
+		if n := len(out); n > 0 && out[n-1].Kind == p.Kind && out[n-1].Landing == p.Landing && councils.SameLimit(out[n-1].Limit, p.Limit) {
 			out[n-1].To = p.To
 			continue
 		}

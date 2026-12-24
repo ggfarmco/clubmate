@@ -6,6 +6,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"clubmate/plugins/factory/internal/dayretro"
 )
 
 const (
@@ -155,7 +157,7 @@ func (a *app) landerMemory(ctx context.Context, ws string, ag Agent) string {
 		fmt.Fprintf(os.Stderr, "factory: notes of %s: %v\n", ag.ID, err)
 		return memoryMissing
 	}
-	return memoryText(memoryTail(notes))
+	return memoryText(dayretro.ShownNotes(notes))
 }
 
 func memoryText(notes []Note) string {

@@ -16,6 +16,7 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/factory/internal/dayretro"
 )
 
 const (
@@ -25,8 +26,8 @@ const (
 	retroEntries  = 60
 	retroChars    = 12000
 	retroOps      = 20
-	maxNoteChars  = 1000
-	maxMemory     = 200
+	maxNoteChars  = dayretro.MostNoteChars
+	maxMemory     = dayretro.MostNotes
 	retroDrops    = 500
 	notifyTitle   = "Factory"
 	notifyKind    = "info"
@@ -34,8 +35,8 @@ const (
 
 	notifyPostMethod = "notify.post"
 
-	sourceUser = "you"
-	sourceSelf = "own note"
+	sourceUser = dayretro.SourceUser
+	sourceSelf = dayretro.SourceSelf
 
 	transcriptGone = "transcript not available"
 
@@ -144,7 +145,7 @@ func memoryNoteCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		notes := nb[args.Agent]
 		switch {
 		case args.Note == "" && !args.Remove:
-			notes, ok := makeRoom(notes)
+			notes, ok := dayretro.MakeRoom(notes)
 			if !ok {
 				return "", errMemoryFull
 			}
@@ -208,46 +209,16 @@ func retroCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args re
 	if err := a.still(ctx, ws, c.Board); err != nil {
 		return nil, err
 	}
-	rec := a.newRetro(c, ag, false)
-	if _, err := a.store.addRetro(ctx, ws, rec, false); err != nil {
+	rec := a.newRetro(c, ag)
+	if err := a.store.addRetro(ctx, ws, rec); err != nil {
 		return nil, err
 	}
 	a.poke(ws)
 	return retroReply{Run: rec.Run, Card: c.ID, Agent: rec.Agent}, nil
 }
 
-func (a *app) startTeamRetro(ctx context.Context, ws string, c Card) error {
-	if err := a.still(ctx, ws, c.Board); err != nil {
-		return err
-	}
-	added, err := a.store.addRetro(ctx, ws, a.newRetro(c, nil, true), true)
-	if err != nil {
-		return err
-	}
-	if added {
-		a.poke(ws)
-	}
-	return nil
-}
-
-func (a *app) teamRetroLater(ws string, c Card) {
-	pl := a.pl
-	if pl == nil || pl.bg.Err() != nil {
-		return
-	}
-	pl.wg.Add(1)
-	go func() {
-		defer pl.wg.Done()
-		ctx, cancel := context.WithTimeout(pl.bg, writeTimeout)
-		defer cancel()
-		if err := a.startTeamRetro(ctx, ws, c); err != nil && pl.bg.Err() == nil {
-			fmt.Fprintf(os.Stderr, "factory: start the retro of card %s: %v\n", c.ID, err)
-		}
-	}()
-}
-
-func (a *app) newRetro(c Card, ag *Agent, auto bool) Retro {
-	rec := Retro{Run: id.New("fs"), Card: c.ID, Number: c.Number, Auto: auto, At: a.now()}
+func (a *app) newRetro(c Card, ag *Agent) Retro {
+	rec := Retro{Run: id.New("fs"), Card: c.ID, Number: c.Number, At: a.now()}
 	if ag == nil {
 		rec.Team, rec.By = true, Address(addrModel+":"+defaultRuntime)
 		return rec
@@ -435,22 +406,23 @@ func retroUndoCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 	if !isUser(cmd) {
 		return nil, errUserOnlyUndo
 	}
+	copies, err := a.copiesOf(ctx, cmd.WorkspaceID, args.Agent, args.Note)
+	if err != nil {
+		return nil, err
+	}
 	var note Note
-	_, _, err := a.changeNotes(ctx, cmd.WorkspaceID, []string{args.Agent}, "", func(nb map[string][]Note) (string, error) {
-		notes := nb[args.Agent]
-		i := slices.IndexFunc(notes, func(n Note) bool { return n.ID == args.Note })
-		if i < 0 {
-			return "", errNoteNotFound
-		}
-		n := notes[i]
-		switch {
-		case n.New:
-			nb[args.Agent] = slices.Delete(notes, i, i+1)
-		case n.Prev != "":
-			notes[i] = Note{ID: n.ID, Text: n.Prev, Source: n.PrevSource, Run: n.PrevRun, At: n.At}
-			note = notes[i]
-		default:
-			return "", errNoteNotUndoable
+	_, _, err = a.changeNotes(ctx, cmd.WorkspaceID, copies.agents, "", func(nb map[string][]Note) (string, error) {
+		for agent, id := range copies.of(nb, args.Note) {
+			next, left, err := undoneNotes(nb[agent], id)
+			if agent == args.Agent {
+				if err != nil {
+					return "", err
+				}
+				note = left
+			}
+			if err == nil {
+				nb[agent] = next
+			}
 		}
 		return "", nil
 	})
@@ -459,6 +431,57 @@ func retroUndoCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, arg
 	}
 	ag, _ := a.store.agent(cmd.WorkspaceID, args.Agent)
 	return memoryReply{Agent: a.viewAgent(ag), Note: note}, nil
+}
+
+func undoneNotes(notes []Note, id string) (next []Note, left Note, err error) {
+	i := slices.IndexFunc(notes, func(n Note) bool { return n.ID == id })
+	if i < 0 {
+		return nil, Note{}, errNoteNotFound
+	}
+	n := notes[i]
+	switch {
+	case n.New:
+		return slices.Delete(slices.Clone(notes), i, i+1), Note{}, nil
+	case n.Prev != "":
+		next = slices.Clone(notes)
+		next[i] = Note{ID: n.ID, Text: n.Prev, Source: n.PrevSource, Run: n.PrevRun, At: n.At}
+		return next, next[i], nil
+	}
+	return nil, Note{}, errNoteNotUndoable
+}
+
+type noteCopies struct {
+	agent   string
+	agents  []string
+	lessons []dayretro.Lesson
+}
+
+func (a *app) copiesOf(ctx context.Context, ws, agent, note string) (noteCopies, error) {
+	if err := a.days.Load(ctx, ws); err != nil {
+		return noteCopies{}, err
+	}
+	out := noteCopies{agent: agent, agents: []string{agent}}
+	for _, l := range dayretro.Lessons(a.days.Days(ws)) {
+		if l.Notes[agent] == "" || note != "" && l.Notes[agent] != note {
+			continue
+		}
+		out.lessons = append(out.lessons, l)
+		for id := range l.Notes {
+			if _, here := a.store.agent(ws, id); here && !slices.Contains(out.agents, id) {
+				out.agents = append(out.agents, id)
+			}
+		}
+	}
+	return out, nil
+}
+
+func (c noteCopies) of(notes map[string][]Note, note string) map[string]string {
+	out := map[string]string{}
+	if l, ok := dayretro.LessonIn(c.lessons, c.agent, note); ok {
+		out = l.Copies(notes)
+	}
+	out[c.agent] = note
+	return out
 }
 
 type retroOpsList struct {
@@ -560,7 +583,7 @@ func (o retroOpsList) apply(nb map[string][]Note, rec Retro, now time.Time) (app
 	res := applied{Added: map[string]int{}}
 	before := map[string]int{}
 	for agent, notes := range nb {
-		before[agent] = lessonChars(notes)
+		before[agent] = dayretro.LessonChars(notes)
 	}
 	source := "retro #" + strconv.Itoa(rec.Number)
 	owner := func(note string) (string, int, bool) {
@@ -604,7 +627,7 @@ func (o retroOpsList) apply(nb map[string][]Note, rec Retro, now time.Time) (app
 		if slices.ContainsFunc(nb[add.agent], func(n Note) bool { return strings.EqualFold(n.Text, add.text) }) {
 			continue
 		}
-		notes, ok := makeRoom(nb[add.agent])
+		notes, ok := dayretro.MakeRoom(nb[add.agent])
 		if !ok {
 			ag, _ := o.find(add.agent)
 			res.Refused = append(res.Refused, ag.Name+": "+add.text)
@@ -616,54 +639,17 @@ func (o retroOpsList) apply(nb map[string][]Note, rec Retro, now time.Time) (app
 		res.NewTotal++
 	}
 	for _, agent := range rec.Shown {
-		if now := lessonChars(nb[agent]); now > memoryChars && now > before[agent] {
+		if now := dayretro.LessonChars(nb[agent]); now > memoryChars && now > before[agent] {
 			ag, _ := o.find(agent)
 			return res, fmt.Errorf("%w (%s: from %d to %d characters, the limit is %d)", errLessonsGrow, ag.Name, before[agent], now, memoryChars)
 		}
 	}
 	for _, agent := range rec.Shown {
-		kept := dropReadNotes(nb[agent], rec.ShownAt, retroDrops-res.Dropped)
+		kept := dayretro.DropReadNotes(nb[agent], rec.ShownAt, retroDrops-res.Dropped)
 		res.Dropped += len(nb[agent]) - len(kept)
 		nb[agent] = kept
 	}
 	return res, nil
-}
-
-func makeRoom(notes []Note) ([]Note, bool) {
-	for len(notes) >= maxMemory {
-		oldest := -1
-		for i, n := range notes {
-			if n.Source == sourceSelf && (oldest < 0 || n.At.Before(notes[oldest].At)) {
-				oldest = i
-			}
-		}
-		if oldest < 0 {
-			return notes, false
-		}
-		notes = slices.Delete(notes, oldest, oldest+1)
-	}
-	return notes, true
-}
-
-func dropReadNotes(notes []Note, read time.Time, most int) []Note {
-	carried := memoryTail(notes)
-	return slices.DeleteFunc(slices.Clone(notes), func(n Note) bool {
-		if most <= 0 || n.Source != sourceSelf || !n.At.Before(read) || slices.ContainsFunc(carried, func(c Note) bool { return c.ID == n.ID }) {
-			return false
-		}
-		most--
-		return true
-	})
-}
-
-func lessonChars(notes []Note) int {
-	chars := 0
-	for _, n := range notes {
-		if n.Source != sourceSelf {
-			chars += len([]rune(n.Text))
-		}
-	}
-	return chars
 }
 
 func agentIDs(agents []Agent) []string {
@@ -818,7 +804,11 @@ func (a *app) callerAgent(ctx context.Context, ws string, cmd pluginsdk.CommandR
 	}
 	by, ok := a.store.agentOfRun(ws, run)
 	if !ok {
-		return "", "", false
+		_, s, seated := a.days.SeatOfRun(ws, run)
+		if !seated {
+			return "", "", false
+		}
+		by = s.Agent
 	}
 	_, ref, err := ParseAddress(string(by))
 	return ref, run, err == nil
@@ -918,7 +908,7 @@ func retroMemory(notes []Note) string {
 		return "(no notes)\n"
 	}
 	var p strings.Builder
-	ranked, carried := rankNotes(notes), len(memoryTail(notes))
+	ranked, carried := dayretro.RankNotes(notes), len(dayretro.ShownNotes(notes))
 	lessons, chars := 0, 0
 	for _, n := range ranked {
 		if n.Source != sourceSelf {
@@ -981,21 +971,18 @@ func (s *store) retroList(ws string) []Retro {
 	return out
 }
 
-func (s *store) addRetro(ctx context.Context, ws string, rec Retro, once bool) (bool, error) {
+func (s *store) addRetro(ctx context.Context, ws string, rec Retro) error {
 	if err := s.ensure(ctx, ws); err != nil {
-		return false, err
+		return err
 	}
 	defer s.lock(ws)()
-	if once && slices.ContainsFunc(s.retroList(ws), func(r Retro) bool { return r.Card == rec.Card && r.Auto }) {
-		return false, nil
-	}
 	if err := s.h.StorageSet(ctx, retroKey(ws, rec.Run), rec); err != nil {
-		return false, err
+		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state[ws].retros[rec.Run] = rec
-	return true, nil
+	return nil
 }
 
 func (s *store) updateRetro(ctx context.Context, ws, run string, fn func(*Retro)) (Retro, error) {

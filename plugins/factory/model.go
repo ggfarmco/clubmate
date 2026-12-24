@@ -9,10 +9,11 @@ import (
 	"strings"
 	"time"
 
+	councils "clubmate/plugins/factory/internal/council"
 	"clubmate/plugins/internal/agentsapi"
 )
 
-type Address string
+type Address = councils.Address
 
 var ErrRemoteAddress = errors.New("remote addresses are not supported yet")
 
@@ -538,7 +539,7 @@ func (m *Committee) clone() *Committee {
 }
 
 func (c Card) clone() Card {
-	c.WaitsFor = cloneBusy(c.WaitsFor)
+	c.WaitsFor = councils.CloneBusy(c.WaitsFor)
 	c.After = slices.Clone(c.After)
 	if c.YesGone != nil {
 		gone := *c.YesGone
@@ -553,7 +554,7 @@ func (c Card) clone() Card {
 		skip := *c.Marks.SkippedByHand
 		c.Marks.SkippedByHand = &skip
 	}
-	c.LimitBack, c.Limit = cloneOf(c.LimitBack), cloneOf(c.Limit)
+	c.LimitBack, c.Limit = councils.CloneOf(c.LimitBack), councils.CloneOf(c.Limit)
 	if c.Landing != nil {
 		landing := *c.Landing
 		if landing.Fail != nil {

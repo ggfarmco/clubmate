@@ -1,12 +1,11 @@
 package main
 
-import (
-	"context"
-	"fmt"
-	"os"
-)
+import "context"
 
 func (a *app) cardDone(ctx context.Context, ws string, c Card, by Address, commit string, wontDo bool) {
+	if !wontDo {
+		a.keepFindings(ws, c)
+	}
 	if c.Part != nil {
 		text := markLanded + short(commit)
 		switch {
@@ -19,14 +18,10 @@ func (a *app) cardDone(ctx context.Context, ws string, c Card, by Address, commi
 		return
 	}
 	a.emit(ctx, topicCardDone, CardDone{Workspace: ws, Card: c.ID, Board: c.Board, Commit: commit, WontDo: wontDo})
-	switch {
-	case wontDo:
-	case commit == "":
-		a.teamRetroLater(ws, c)
-	default:
-		if err := a.startTeamRetro(ctx, ws, c); err != nil {
-			fmt.Fprintf(os.Stderr, "factory: start the retro of card #%d: %v\n", c.Number, err)
-		}
+	if wontDo {
+		return
+	}
+	if commit != "" {
 		a.removeLeftWorktrees(ws, c)
 	}
 }

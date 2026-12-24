@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"clubmate/plugins/internal/agentsapi"
+	councils "clubmate/plugins/factory/internal/council"
 )
 
 const (
@@ -23,11 +23,11 @@ const (
 	councilOpinions = "opinions"
 	councilVotes    = "votes"
 
-	seatWaiting = "waiting"
-	seatWorking = "working"
-	seatIn      = "in"
-	seatMissing = "missing"
-	seatSkipped = "skipped"
+	seatWaiting = councils.SeatWaiting
+	seatWorking = councils.SeatWorking
+	seatIn      = councils.SeatIn
+	seatMissing = councils.SeatMissing
+	seatSkipped = councils.SeatSkipped
 
 	wordAgree   = "agree"
 	wordRemarks = "remarks"
@@ -45,39 +45,16 @@ var (
 )
 
 type council struct {
-	ID       string     `json:"id"`
-	Kind     string     `json:"kind"`
-	Step     string     `json:"step"`
-	Request  string     `json:"request,omitempty"`
-	Rule     string     `json:"rule,omitempty"`
-	Seats    []seat     `json:"seats"`
-	Opened   time.Time  `json:"opened"`
-	Deadline *time.Time `json:"deadline,omitempty"`
-	Closed   bool       `json:"closed,omitempty"`
-	Over     bool       `json:"over,omitempty"`
-	Posted   bool       `json:"posted,omitempty"`
-	Outcome  string     `json:"outcome,omitempty"`
+	councils.Council
+	Kind    string `json:"kind"`
+	Step    string `json:"step"`
+	Request string `json:"request,omitempty"`
+	Rule    string `json:"rule,omitempty"`
+	Posted  bool   `json:"posted,omitempty"`
+	Outcome string `json:"outcome,omitempty"`
 }
 
-type seat struct {
-	Role  string `json:"role"`
-	Title string `json:"title"`
-	claim
-	State     string     `json:"state"`
-	Word      string     `json:"word,omitempty"`
-	Why       string     `json:"why,omitempty"`
-	Fault     string     `json:"fault,omitempty"`
-	ByUser    bool       `json:"byUser,omitempty"`
-	Fresh     bool       `json:"fresh,omitempty"`
-	Nudges    int        `json:"nudges,omitempty"`
-	Idles     int        `json:"idles,omitempty"`
-	Limited   bool       `json:"limited,omitempty"`
-	LimitBack *time.Time `json:"limitBack,omitempty"`
-
-	Limit *agentsapi.Limit `json:"limit,omitempty"`
-
-	WaitsFor []busyAgent `json:"waitsFor,omitempty"`
-}
+type seat = councils.Seat
 
 type opinion struct {
 	Reason string    `json:"reason"`
@@ -90,21 +67,7 @@ func (k *council) clone() *council {
 		return nil
 	}
 	out := *k
-	out.Seats = slices.Clone(k.Seats)
-	for i := range out.Seats {
-		out.Seats[i].LimitBack = cloneOf(k.Seats[i].LimitBack)
-		out.Seats[i].Limit = cloneOf(k.Seats[i].Limit)
-		out.Seats[i].WaitsFor = cloneBusy(k.Seats[i].WaitsFor)
-	}
-	out.Deadline = cloneOf(k.Deadline)
-	return &out
-}
-
-func cloneOf[T any](v *T) *T {
-	if v == nil {
-		return nil
-	}
-	out := *v
+	out.Council = k.Council.Clone()
 	return &out
 }
 
@@ -124,31 +87,17 @@ func (k *council) seat(role string) *seat {
 	if k == nil {
 		return nil
 	}
-	if i := slices.IndexFunc(k.Seats, func(s seat) bool { return s.Role == role }); i >= 0 {
-		return &k.Seats[i]
-	}
-	return nil
+	return k.Find(role)
 }
 
 func (k *council) seatOf(run string) *seat {
-	if k == nil || run == "" {
+	if k == nil {
 		return nil
 	}
-	if i := slices.IndexFunc(k.Seats, func(s seat) bool { return s.Run == run }); i >= 0 {
-		return &k.Seats[i]
-	}
-	return nil
+	return k.ByRun(run)
 }
 
-func (k *council) count(state string) int {
-	n := 0
-	for _, s := range k.Seats {
-		if s.State == state {
-			n++
-		}
-	}
-	return n
-}
+func (k *council) count(state string) int { return k.Count(state) }
 
 func (c Card) live(k *council) bool {
 	if k == nil || k.Closed || k.Over || k.Step != c.Step {
@@ -183,7 +132,7 @@ func (c Card) liveSeat(run string) (*council, *seat) {
 func (c Card) expertOf(run string) string {
 	for _, k := range c.councils() {
 		if s := k.seatOf(run); s != nil {
-			return s.name()
+			return s.Name()
 		}
 	}
 	return ""

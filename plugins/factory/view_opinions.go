@@ -184,9 +184,9 @@ func (a *app) seatActs(ws string, b Board, c Card, k *council, s seat, keys, ope
 			acts = append(acts, sdui.PartAct{ID: seatActSession, Label: "Show session", Key: key("O")})
 		}
 	}
-	if c.live(k) && s.open() {
+	if c.live(k) && s.Open() {
 		title, message := withoutWords(b, k, s)
-		label := "Continue without " + s.name() + "…"
+		label := "Continue without " + s.Name() + "…"
 		acts = append(acts, sdui.PartAct{ID: seatActWithout, Label: label, Key: key("X"), Confirm: title, Message: message})
 	}
 	if opened && s.State == seatIn {
@@ -325,7 +325,7 @@ func (c Card) pickedSeat(pick string) (*council, *seat) {
 	if k == nil || k.ID != id {
 		return nil, nil
 	}
-	if s := k.seat(role); s != nil && s.open() {
+	if s := k.seat(role); s != nil && s.Open() {
 		return k, s
 	}
 	return nil, nil
@@ -363,7 +363,7 @@ func (a *app) resultNode(ws string, b Board, c Card, step string) (sdui.Node, bo
 	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
 	for _, e := range slices.Backward(entries) {
 		if e.teamResult() && e.Step == step && e.Text != "" {
-			return section(sdui.WithGap(headingNote("Result", stepName(b, step)+keySeparator+clockOrDate(e.At, a.now())), lineGap), sdui.WithLines(sdui.Markdown(clip(e.Text, threadChars)), postLinesMax)), true
+			return section(headingNote("Result", stepName(b, step)+keySeparator+clockOrDate(e.At, a.now())), sdui.WithLines(sdui.Markdown(clip(e.Text, threadChars)), postLinesMax)), true
 		}
 	}
 	return sdui.Node{}, false
@@ -400,7 +400,7 @@ func (v opinionsView) keys(form string) []string {
 	if form != "" {
 		return keys
 	}
-	if v.live() && v.at != "" && v.row.open() {
+	if v.live() && v.at != "" && v.row.Open() {
 		keys = append(keys, "x")
 	}
 	if v.live() && v.k.Kind == councilVotes {
@@ -420,7 +420,7 @@ func (v opinionsView) line() string {
 	if v.send != "" {
 		parts = append([]string{v.send}, parts...)
 	}
-	if v.live() && v.at != "" && v.row.open() {
+	if v.live() && v.at != "" && v.row.Open() {
 		parts = append(parts, "X continue without")
 	}
 	switch {
@@ -537,9 +537,9 @@ type seatNow struct {
 }
 
 func seatRow(b Board, c Card, k *council, s seat, said opinion, on seatNow) sdui.PartRow {
-	r := sdui.PartRow{ID: s.Role, Kind: sdui.PartRowPart, Title: s.name(), Opened: on.Open}
+	r := sdui.PartRow{ID: s.Role, Kind: sdui.PartRowPart, Title: s.Name(), Opened: on.Open}
 	votes := k.Kind == councilVotes
-	r.State, r.Tone, r.Detail = s.words(k, stepLead(b, k.Step), on)
+	r.State, r.Tone, r.Detail = seatWords(s, k, stepLead(b, k.Step), on)
 	if s.State != seatIn {
 		return r
 	}
@@ -585,7 +585,7 @@ func voteAsk(b Board, s Step, c Card) string {
 func namesOf(seats []seat) string {
 	names := make([]string, 0, len(seats))
 	for _, s := range seats {
-		names = append(names, s.name())
+		names = append(names, s.Name())
 	}
 	return texts.And(names)
 }

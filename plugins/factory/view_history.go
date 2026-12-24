@@ -239,6 +239,33 @@ func (a *app) spendProps(ws string, b Board, f journalFilter, h cardHistory, dra
 		}
 	}
 	p.Notes = historyNotes(b, h, sum, len(drawn))
+	if line := a.dayLine(ws, period); f.Card == "" && line != "" {
+		p.Notes = append(p.Notes, line)
+	}
+}
+
+func (a *app) dayLine(ws string, period historyPeriod) string {
+	n, usd := 0, 0.0
+	for _, d := range a.days.Days(ws) {
+		if period.back > 0 && d.At.Before(a.now().Add(-period.back)) {
+			continue
+		}
+		n++
+		for _, stage := range a.dayPrice(ws, d) {
+			usd += stage
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	line := "Daily retros are not in these totals: " + strconv.Itoa(n)
+	if period.back > 0 {
+		line += " in the " + lowerFirst(period.label)
+	}
+	if spent := roundAmount(usd); spent.Tenths > 0 {
+		line += ", " + spent.dollars() + atRates
+	}
+	return line + "."
 }
 
 func hasRetro(v spendView) bool {

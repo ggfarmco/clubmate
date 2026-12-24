@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/factory/internal/dayretro"
 	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
@@ -118,10 +119,14 @@ func (noExecutor) PutResult(context.Context, string, ResultWords) error   { retu
 func (noExecutor) Result(context.Context, string) (sdui.Node, error) {
 	return sdui.Node{}, errWatchOnly
 }
+func (noExecutor) Findings(context.Context, string, []string) ([]dayretro.Finding, error) {
+	return nil, errWatchOnly
+}
 func (noExecutor) Land(context.Context, string, string, string) error { return errWatchOnly }
 func (noExecutor) Stop(context.Context, string) error                 { return errWatchOnly }
 func (noExecutor) Tell(context.Context, string)                       {}
 func (noExecutor) CloseDone(context.Context, string) (bool, error)    { return false, errWatchOnly }
+func (noExecutor) RunsOf(string) []string                             { return nil }
 func (noExecutor) CardSession(string) (CardSession, bool)             { return CardSession{}, false }
 func (noExecutor) Turn(string) int                                    { return 0 }
 func (noExecutor) TurnOver(context.Context, string) (bool, error)     { return false, errWatchOnly }

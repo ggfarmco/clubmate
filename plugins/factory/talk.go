@@ -158,7 +158,7 @@ func (a *app) whyWaits(ws string, w heldWake) string {
 	if len(busy.Cards) == 0 {
 		return ""
 	}
-	return busy.does(true)
+	return agentDoes(busy, true)
 }
 
 func talkOf(entries []Entry, have map[string]delivery, r Request) []Entry {

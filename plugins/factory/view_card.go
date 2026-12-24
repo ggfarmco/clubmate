@@ -497,7 +497,7 @@ func (a *app) routeSteps(ws, shown string, b Board, c Card, tm cardTime, spend s
 	inParts, codeStep := a.inParts(ws, b, c)
 	expertAsking := ""
 	if q, ok := a.expertAsks(ws, c); ok {
-		expertAsking = c.atWork().seatOf(q.Run).name()
+		expertAsking = c.atWork().seatOf(q.Run).Name()
 	}
 	steps := make([]sdui.RouteStep, 0, len(order)+2)
 	for i, stepID := range order {

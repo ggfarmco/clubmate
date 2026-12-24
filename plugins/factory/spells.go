@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"clubmate/pkg/id"
+	councils "clubmate/plugins/factory/internal/council"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -146,12 +147,12 @@ func (s *store) requestsWith(ws, card string, puts []Request) []Request {
 func nextLog(log []spell, c Card, reqs []Request, at time.Time) ([]spell, bool) {
 	next := spell{At: at, Step: c.Step, State: spellState(c, reqs, at)}
 	if next.State == stateWaitsForLimit {
-		next.Limit = cloneOf(cardLimit(c))
+		next.Limit = councils.CloneOf(cardLimit(c))
 	}
 	if len(log) > 0 {
 		last := log[len(log)-1]
 		if last.Step == next.Step && last.State == next.State {
-			if next.Limit == nil || sameLimit(last.Limit, next.Limit) {
+			if next.Limit == nil || councils.SameLimit(last.Limit, next.Limit) {
 				return log, false
 			}
 			log = slices.Clone(log)

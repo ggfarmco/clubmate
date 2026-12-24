@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	councils "clubmate/plugins/factory/internal/council"
 	"clubmate/plugins/internal/plural"
 )
 
@@ -19,56 +20,24 @@ const (
 	maxNamed      = 2
 )
 
-type busyAgent struct {
-	Agent Address    `json:"agent"`
-	Name  string     `json:"name"`
-	Did   string     `json:"did,omitempty"`
-	Cards []busyCard `json:"cards,omitempty"`
-}
+type (
+	busyAgent = councils.Busy
+	busyCard  = councils.BusyCard
+)
 
-type busyCard struct {
-	Card  string     `json:"card"`
-	No    string     `json:"no"`
-	On    string     `json:"on,omitempty"`
-	State string     `json:"state"`
-	Back  *time.Time `json:"back,omitempty"`
-}
+func cardAsks(c busyCard) bool { return c.State == stateAsksYou || c.State == stateWaitsForApproval }
 
-func cloneBusy(list []busyAgent) []busyAgent {
-	out := slices.Clone(list)
-	for i := range out {
-		out[i].Cards = slices.Clone(out[i].Cards)
-	}
-	return out
-}
+func cardLimited(c busyCard) bool { return c.State == stateWaitsForLimit }
 
-func sameBusy(x, y []busyAgent) bool {
-	return slices.EqualFunc(x, y, func(p, q busyAgent) bool {
-		return p.Agent == q.Agent && p.Name == q.Name && p.Did == q.Did && slices.EqualFunc(p.Cards, q.Cards, busyCard.same)
-	})
-}
-
-func (c busyCard) same(o busyCard) bool {
-	return sameTime(c.Back, o.Back) && c.Card == o.Card && c.No == o.No && c.On == o.On && c.State == o.State
-}
-
-func sameTime(x, y *time.Time) bool {
-	return x == nil && y == nil || x != nil && y != nil && x.Equal(*y)
-}
-
-func (c busyCard) asks() bool { return c.State == stateAsksYou || c.State == stateWaitsForApproval }
-
-func (c busyCard) limited() bool { return c.State == stateWaitsForLimit }
-
-func (ag busyAgent) asking() (busyCard, bool) {
-	if i := slices.IndexFunc(ag.Cards, busyCard.asks); i >= 0 {
+func askingCard(ag busyAgent) (busyCard, bool) {
+	if i := slices.IndexFunc(ag.Cards, cardAsks); i >= 0 {
 		return ag.Cards[i], true
 	}
 	return busyCard{}, false
 }
 
-func (ag busyAgent) waitsLimit() bool {
-	return len(ag.Cards) > 0 && !slices.ContainsFunc(ag.Cards, func(c busyCard) bool { return !c.limited() })
+func allLimited(ag busyAgent) bool {
+	return len(ag.Cards) > 0 && !slices.ContainsFunc(ag.Cards, func(c busyCard) bool { return !cardLimited(c) })
 }
 
 func waitsWords(list []busyAgent) string {
@@ -86,32 +55,32 @@ func waitsWords(list []busyAgent) string {
 	if len(ag.Cards) == 0 {
 		return leadWaitsFor + ag.Name + leadDid + ag.Did
 	}
-	words := lead + ag.does(true)
+	words := lead + agentDoes(ag, true)
 	if ag.Did != "" {
-		if full := leadWaitsFor + ag.Name + leadDid + ag.Did + ", " + ag.does(true); fitsTile(full) {
+		if full := leadWaitsFor + ag.Name + leadDid + ag.Did + ", " + agentDoes(ag, true); fitsTile(full) {
 			return full
 		}
 	}
 	if fitsTile(words) {
 		return words
 	}
-	return lead + ag.does(false)
+	return lead + agentDoes(ag, false)
 }
 
 func fitsTile(waits string) bool { return utf8.RuneCountInString(queueWords(waits)) <= maxTileReason }
 
-func (ag busyAgent) does(boards bool) string {
+func agentDoes(ag busyAgent, boards bool) string {
 	name := func(c busyCard) string {
 		if boards && c.On != "" {
 			return "#" + c.No + " on " + c.On
 		}
 		return "#" + c.No
 	}
-	if c, ok := ag.asking(); ok {
+	if c, ok := askingCard(ag); ok {
 		return "asks you about " + name(c)
 	}
 	first := ag.Cards[0]
-	if ag.waitsLimit() {
+	if allLimited(ag) {
 		text := "waits for the limit with " + name(first)
 		if first.Back != nil {
 			text += ", back " + first.Back.In(time.Local).Format(clockLayout)
@@ -132,7 +101,7 @@ func manyWords(list []busyAgent, name func(busyCard) string) string {
 	var asks, busy []string
 	about := ""
 	for _, ag := range list {
-		c, ok := ag.asking()
+		c, ok := askingCard(ag)
 		if !ok {
 			busy = append(busy, ag.Name)
 			continue
@@ -162,13 +131,13 @@ func pageWaits(list []busyAgent) string {
 		return manyWords(list, another)
 	}
 	ag := list[0]
-	_, asks := ag.asking()
+	_, asks := askingCard(ag)
 	switch {
 	case ag.Did != "":
 		return "for " + ag.Name + leadDid + ag.Did
 	case asks:
 		return ag.Name + " asks you about another card"
-	case ag.waitsLimit():
+	case allLimited(ag):
 		return ag.Name + " waits for the limit"
 	}
 	return ag.Name + " busy"
@@ -186,7 +155,7 @@ func busyOutside(busy []busyAgent) string {
 	if len(busy) == 0 {
 		return ""
 	}
-	list := cloneBusy(busy)
+	list := councils.CloneBusy(busy)
 	for i, ag := range list {
 		list[i].Cards = slices.DeleteFunc(ag.Cards, func(c busyCard) bool { return c.On != "" })
 		for j := range list[i].Cards {

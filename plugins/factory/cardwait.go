@@ -122,15 +122,15 @@ func (r waitRing) Error() string {
 	}
 	count := "two"
 	if n := len(names) - 1; n > 2 {
-		count = cardsCount(n)
+		count = countWord(n)
 	}
 	return fmt.Sprintf("%s. The %s cards would wait for each other for ever.", text, count)
 }
 
-func cardsCount(n int) string {
-	words := []string{"", "", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
-	if n < len(words) {
-		return words[n]
+func countWord(n int) string {
+	words := []string{"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
+	if n >= 2 && n-2 < len(words) {
+		return words[n-2]
 	}
 	return strconv.Itoa(n)
 }

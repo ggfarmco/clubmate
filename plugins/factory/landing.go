@@ -634,8 +634,11 @@ func (a *app) landRefused(ctx context.Context, ev ExecEvent) error {
 	if err != nil {
 		return err
 	}
-	_, err = a.record(ctx, ev.Workspace, c, entries)
-	return err
+	if _, err := a.record(ctx, ev.Workspace, c, entries); err != nil {
+		return err
+	}
+	a.keepFindings(ev.Workspace, c)
+	return nil
 }
 
 func (a *app) landFailed(ctx context.Context, ev ExecEvent) error {

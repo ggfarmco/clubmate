@@ -19,7 +19,7 @@ const (
 	maxNotes      = 200
 	maxNoteChars  = 1000
 	maxNoteTitle  = 120
-	maxApplyOps   = 600
+	maxApplyOps   = 2000
 	maxApplyMeta  = 256 << 10
 	opPut         = "put"
 	opRemove      = "remove"

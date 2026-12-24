@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/factory/internal/dayretro"
 	"clubmate/plugins/factory/internal/dossier"
 )
 
@@ -19,7 +20,7 @@ const (
 	promptBlock    = "[Clubmate factory]"
 	threadEntries  = 20
 	threadChars    = 6000
-	memoryChars    = 12000
+	memoryChars    = dayretro.PromptChars
 	knowledgePage  = 4000
 	knowledgeTotal = 12000
 	wikiTimeout    = 5 * time.Second
@@ -626,36 +627,6 @@ func threadTail(entries []Entry) []Entry {
 		}
 	}
 	return tail
-}
-
-func memoryTail(notes []Note) []Note {
-	ranked := rankNotes(notes)
-	total := 0
-	for i, n := range ranked {
-		total += len([]rune(n.Text))
-		if total > memoryChars {
-			return ranked[:i]
-		}
-	}
-	return ranked
-}
-
-func rankNotes(notes []Note) []Note {
-	ranked := slices.Clone(notes)
-	slices.SortStableFunc(ranked, func(x, y Note) int {
-		return cmp.Or(cmp.Compare(noteRank(x), noteRank(y)), y.At.Compare(x.At))
-	})
-	return ranked
-}
-
-func noteRank(n Note) int {
-	switch n.Source {
-	case sourceUser:
-		return 0
-	case sourceSelf:
-		return 2
-	}
-	return 1
 }
 
 func entryLine(e Entry) string {

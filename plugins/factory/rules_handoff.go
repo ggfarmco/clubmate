@@ -30,6 +30,7 @@ const (
 	noHandoffExpert = "An expert of card #%s gives one opinion, so its session is not handed off."
 	noHandoffMoving = "Card #%s goes to another model now, so its session is not handed off."
 	noHandoffLands  = "Card #%s lands now, so its session is not handed off."
+	noHandoffDay    = "A session of the daily retro gives one answer, so it is not handed off. Give the answer now with the tool that your prompt names."
 	noHandoffState  = "Card #%s does not work on its step now, so its session is not handed off."
 )
 

@@ -9,6 +9,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/factory/internal/dayretro"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -133,6 +134,18 @@ func (f *fakeExecutor) SetWait(run, state string) {
 }
 
 func (f *fakeExecutor) CardSession(string) (CardSession, bool) { return CardSession{}, false }
+
+func (f *fakeExecutor) RunsOf(card string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, s := range f.Starts {
+		if s.Card == card && !slices.Contains(out, s.Run) {
+			out = append(out, s.Run)
+		}
+	}
+	return out
+}
 
 func (f *fakeExecutor) Turn(run string) int {
 	f.mu.Lock()
@@ -532,3 +545,7 @@ func (f *fakeExecutor) AnswerOf(_ context.Context, _, ref string) (agentsapi.Ask
 }
 
 func (f *fakeExecutor) Look(string) {}
+
+func (f *fakeExecutor) Findings(context.Context, string, []string) ([]dayretro.Finding, error) {
+	return nil, nil
+}

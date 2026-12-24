@@ -11,14 +11,11 @@ import (
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	councils "clubmate/plugins/factory/internal/council"
 )
 
 const (
 	kindReview  = "review"
-	seatPrefix  = "seat/"
-	seatTries   = 2
-	seatNudges  = 1
-	seatIdles   = 2
 	tailEntries = 80
 
 	nudgeText = "Your turn ended and your opinion is not in. Give it now with factory_opinion {card: %q, council: %q, word, reason, change}."
@@ -37,6 +34,8 @@ var (
 	errUserOnlySkip  = errors.New("only the user goes on without an expert")
 	errSeatClosed    = errors.New("this expert is not awaited any more")
 )
+
+var askTexts = map[string]string{councils.AskRemind: nudgeText, councils.AskGoOn: goOnText}
 
 type opinionArgs struct {
 	Card    string `json:"card"`
@@ -58,7 +57,15 @@ type councilSkipArgs struct {
 	Role    string `json:"role"`
 }
 
-func seatKey(run string) string { return seatPrefix + run }
+type cardSeats struct{ a *app }
+
+var _ councils.Owner = cardSeats{}
+
+func seatKey(run string) string { return councils.StartKey(run) }
+
+func seatRef(ws, card string, k *council) councils.Ref {
+	return councils.Ref{Workspace: ws, ID: card, Council: k.ID}
+}
 
 func needsCouncil(c Card, step Step) bool {
 	return c.State == stateQueued && !c.Draft && c.Landing == nil && len(step.Experts) > 0 &&
@@ -90,54 +97,103 @@ func (a *app) councilPass(ctx context.Context, ws string) error {
 }
 
 func (a *app) passSeats(ctx context.Context, ws, card string) error {
-	now := a.now()
-	c, _ := a.store.card(ws, card)
-	if c.tickSeats(now) {
-		if _, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
-			if !c.tickSeats(now) {
-				return errNoChange
-			}
-			return nil
-		}); err != nil && !errors.Is(err, errNoChange) {
-			return err
-		}
+	if err := a.leaveCouncils(ctx, ws, card); err != nil {
+		return err
 	}
-	c, _ = a.store.card(ws, card)
+	c, _ := a.store.card(ws, card)
 	k := c.atWork()
 	if k == nil {
 		return nil
 	}
-	b, ok := a.store.board(ws, c.Board)
-	if !ok {
+	if _, ok := a.store.board(ws, c.Board); !ok {
 		return errBoardNotFound
 	}
-	for _, s := range k.Seats {
-		if s.State != seatWorking {
-			continue
+	return a.seats.Tick(ctx, seatRef(ws, card, k), k.limitRule())
+}
+
+func (a *app) launchSeats(ws, key string, run func(ctx context.Context) error) {
+	a.launchAsync(ws, key, run, func(error, int) {})
+}
+
+func (a *app) leaveCouncils(ctx context.Context, ws, card string) error {
+	gone := func(c Card) []*council {
+		return slices.DeleteFunc(c.councils(), func(k *council) bool { return !k.Open() || c.live(k) })
+	}
+	if c, _ := a.store.card(ws, card); len(gone(c)) == 0 {
+		return nil
+	}
+	_, err := a.store.mutateCard(ctx, ws, card, func(c *Card) error {
+		left := gone(*c)
+		if len(left) == 0 {
+			return errNoChange
 		}
-		if !s.Started {
-			a.launchSeat(ws, card, k.ID, s)
-			continue
+		for _, k := range left {
+			k.leave()
 		}
-		if a.moveSeat(ws, b, c, k, s) {
-			_, err := a.onSeat(ctx, ws, card, k.ID, s.Role, func(_ *Card, cur *seat) error {
-				if cur.Run != s.Run || cur.State != seatWorking {
-					return errNoChange
-				}
-				cur.again()
-				cur.Tries--
-				return nil
-			})
-			if ignoreNoChange(err) != nil {
-				return err
-			}
+		return nil
+	})
+	return ignoreNoChange(err)
+}
+
+func (o cardSeats) Read(ref councils.Ref) (councils.Council, bool) {
+	c, _ := o.a.store.card(ref.Workspace, ref.ID)
+	k := c.councilOf(ref.Council)
+	if !c.live(k) {
+		return councils.Council{}, false
+	}
+	return k.Council, true
+}
+
+func (o cardSeats) Edit(ctx context.Context, ref councils.Ref, fn func(c *councils.Council) error) error {
+	_, err := o.a.store.mutateCard(ctx, ref.Workspace, ref.ID, func(c *Card) error {
+		k := c.councilOf(ref.Council)
+		if !c.live(k) {
+			return councils.ErrOver
 		}
+		if err := fn(&k.Council); err != nil {
+			return err
+		}
+		c.settleSeats(k)
+		return nil
+	})
+	return err
+}
+
+func (o cardSeats) Free(councils.Ref, councils.Council, seat) councils.Room { return councils.Room{} }
+
+func (o cardSeats) Move(ref councils.Ref, _ councils.Council, s seat) bool {
+	c, _ := o.a.store.card(ref.Workspace, ref.ID)
+	b, ok := o.a.store.board(ref.Workspace, c.Board)
+	k := c.councilOf(ref.Council)
+	return ok && k != nil && o.a.moveSeat(ref.Workspace, b, c, k, s)
+}
+
+func (o cardSeats) Start(ctx context.Context, ref councils.Ref, s seat) error {
+	return seatStart(o.a.startSeat(ctx, ref, s))
+}
+
+func seatStart(err error) error {
+	switch {
+	case errors.Is(err, errUnknownRun):
+		return fmt.Errorf("%s%w: %w", whyNoStart, err, councils.ErrGone)
+	case err != nil:
+		return fmt.Errorf("%s%w", whyNoStart, err)
+	}
+	return nil
+}
+
+func (o cardSeats) Remind(ctx context.Context, ref councils.Ref, s seat, ask string) error {
+	if err := o.a.stillCard(ctx, ref.Workspace, ref.ID); err != nil {
+		return fmt.Errorf("%w: %w", councils.ErrNotNow, err)
+	}
+	if err := o.a.exec.Deliver(ctx, Delivery{Card: ref.ID, Run: s.Run, Text: fmt.Sprintf(askTexts[ask], ref.ID, ref.Council), Wake: true}); err != nil {
+		return errors.New(clip(strings.TrimSpace(err.Error()), maxSkipWhy))
 	}
 	return nil
 }
 
 func (a *app) moveSeat(ws string, b Board, c Card, k *council, s seat) bool {
-	if !s.limitedAt(a.now()) || s.LimitBack != nil && !s.LimitBack.After(a.now().Add(moveAfter)) {
+	if !s.LimitedAt(a.now()) || s.LimitBack != nil && !s.LimitBack.After(a.now().Add(moveAfter)) {
 		return false
 	}
 	step, role, ok := seatStep(b, k, s.Role)
@@ -154,24 +210,6 @@ func (a *app) moveSeat(ws string, b Board, c Card, k *council, s seat) bool {
 	return d.Kind == decideClaim && d.Route.Runtime != cmp.Or(s.Runtime, defaultRuntime)
 }
 
-func (s *seat) again() {
-	s.claim = claim{Card: s.Card, Step: s.claim.Step, Tries: s.Tries}
-	s.State, s.Fresh, s.Limited, s.LimitBack = seatWaiting, true, false, nil
-}
-
-func (s *seat) crash(fault string) {
-	s.Fault = clip(strings.TrimSpace(fault), maxSkipWhy)
-	if s.Tries >= seatTries {
-		s.miss(whyCrashed)
-		return
-	}
-	s.again()
-}
-
-func (s *seat) miss(why string) {
-	s.State, s.Why, s.Limited, s.LimitBack, s.WaitsFor = seatMissing, why, false, nil, nil
-}
-
 func seatStep(b Board, k *council, name string) (Step, Role, bool) {
 	step, ok := stepOf(b, k.Step)
 	if !ok {
@@ -179,24 +217,6 @@ func seatStep(b Board, k *council, name string) (Step, Role, bool) {
 	}
 	role, ok := roleOf(b, name)
 	return step, role, ok
-}
-
-func (a *app) onSeat(ctx context.Context, ws, card, councilID, role string, fn func(c *Card, s *seat) error) (Card, error) {
-	return a.store.mutateCard(ctx, ws, card, func(c *Card) error {
-		k := c.councilOf(councilID)
-		if !c.live(k) {
-			return errNoChange
-		}
-		s := k.seat(role)
-		if s == nil {
-			return errNoChange
-		}
-		if err := fn(c, s); err != nil {
-			return err
-		}
-		c.settleSeats(k)
-		return nil
-	})
 }
 
 func (a *app) openCouncil(ctx context.Context, ws string, b Board, c Card, step Step) error {
@@ -221,7 +241,7 @@ func (a *app) openCouncil(ctx context.Context, ws string, b Board, c Card, step 
 		if _, held := a.store.claim(ws, c.ID); held {
 			return errNoChange
 		}
-		k := &council{ID: id.New("fk"), Kind: councilOpinions, Step: step.ID, Opened: a.now(), Seats: a.seatsFor(ws, b, *c, step, step.Experts)}
+		k := &council{Council: councils.Council{ID: id.New("fk"), Opened: a.now(), Seats: a.seatsFor(ws, b, *c, step, step.Experts)}, Kind: councilOpinions, Step: step.ID}
 		c.council, c.State, c.Ask, c.Why, c.LimitBack = k, stateCouncil, "", "", nil
 		c.noWait()
 		if err := a.nameBranch(ws, c, step, from); err != nil {
@@ -243,11 +263,11 @@ func (a *app) seatsFor(ws string, b Board, c Card, step Step, roles []string) []
 	out := make([]seat, 0, len(roles))
 	for _, name := range roles {
 		role, ok := roleOf(b, name)
-		s := seat{Role: name, Title: cmp.Or(role.Title, name), State: seatWaiting}
+		s := councils.NewSeat(name, cmp.Or(role.Title, name))
 		if skip, skipped := skipOf(c, step, name); skipped {
-			s.State, s.Why = seatSkipped, skip.Why
+			s.LeaveOut(skip.Why)
 		} else if !ok || len(a.roleAgents(ws, role)) == 0 {
-			s.State, s.Why = seatMissing, whyNobody
+			s.Miss(whyNobody)
 		}
 		out = append(out, s)
 	}
@@ -290,7 +310,7 @@ func (a *app) takeSeats(ctx context.Context, ws string, b Board, c Card, rts *ru
 			continue
 		}
 		held, err := a.takeSeat(ctx, ws, b, c, k, s, rts, first)
-		later, errs = later || held, append(errs, ignoreNoChange(err))
+		later, errs = later || held, append(errs, err)
 	}
 	return later, errors.Join(errs...)
 }
@@ -304,7 +324,7 @@ func (a *app) takeSeat(ctx context.Context, ws string, b Board, c Card, k *counc
 			d = a.pick(ws, b, decision{Step: step, Role: role}, a.seatFillers(ws, c, k, role, open), "", Step{}, func() []RuntimeInfo { return rts.of(b.Repo) }, open)
 		}
 		if d.Kind != decideClaim {
-			return false, a.holdSeat(ctx, ws, c.ID, k.ID, s, d)
+			return false, a.holdSeat(ctx, ws, c.ID, k, s, d)
 		}
 		if first && d.goesOn(b, open) {
 			return true, nil
@@ -314,64 +334,41 @@ func (a *app) takeSeat(ctx context.Context, ws string, b Board, c Card, k *counc
 			return false, err
 		}
 		full := false
-		var taken seat
-		_, err := a.onSeat(ctx, ws, c.ID, k.ID, s.Role, func(c *Card, cur *seat) error {
-			if cur.State != seatWaiting {
-				return errNoChange
-			}
+		err := a.seats.Take(ctx, seatRef(ws, c.ID, k), s.Role, func(cur seat) (councils.Work, error) {
 			if full = !mayTake(d.Agent, a.store.openClaims(ws)[addr], b.ID); full {
-				return errNoChange
+				return councils.Work{}, councils.ErrNoChange
 			}
-			cur.claim = claim{Card: c.ID, Step: k.Step, Agent: addr, Run: id.New("fs"), At: a.now(), Tries: cur.Tries + 1, Runtime: d.Route.Runtime, Model: d.Route.Model, Effort: d.Route.Effort}
-			cur.State, cur.Why, cur.Limited, cur.LimitBack, cur.WaitsFor, cur.Nudges, cur.Idles = seatWorking, "", false, nil, nil, 0, 0
-			if past, ok := a.seatRun(ws, *c, k.Step, s.Role, addr, d.Route.Runtime); ok && !cur.Fresh {
-				cur.Run, cur.Reuse, cur.BoardTexts = past.Run, true, past.BoardTexts
-				taken = *cur
-				return nil
+			w := councils.Work{Card: c.ID, Step: k.Step, Agent: addr, Run: id.New("fs"), Runtime: d.Route.Runtime, Model: d.Route.Model, Effort: d.Route.Effort}
+			now, _ := a.store.card(ws, c.ID)
+			if past, ok := a.seatRun(ws, now, k.Step, s.Role, addr, d.Route.Runtime); ok && !cur.Fresh {
+				w.Run, w.Reuse, w.BoardTexts = past.Run, true, past.BoardTexts
+				return w, nil
 			}
-			taken = *cur
-			return a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: cur.Run, Step: k.Step, Agent: addr, Runtime: cur.Runtime, Seat: s.Role})
+			return w, a.store.setPastLocked(ctx, ws, c.ID, pastRun{Run: w.Run, Step: k.Step, Agent: addr, Runtime: w.Runtime, Seat: s.Role})
 		})
-		switch {
-		case full:
-			open.shut(addr)
-			continue
-		case err != nil:
+		if err != nil || !full {
 			return false, err
 		}
-		a.launchSeat(ws, c.ID, k.ID, taken)
-		return false, nil
+		open.shut(addr)
 	}
 }
 
-func (a *app) holdSeat(ctx context.Context, ws, card, councilID string, s seat, d decision) error {
-	want := s
-	want.WaitsFor = nil
+func (a *app) holdSeat(ctx context.Context, ws, card string, k *council, s seat, d decision) error {
+	var h councils.Hold
 	switch d.Kind {
 	case decideNobody:
-		want.miss(whyNobody)
+		h = councils.Hold{Missing: true, Why: whyNobody}
 	case decideBlock:
-		want.miss(d.Why)
+		h = councils.Hold{Missing: true, Why: d.Why}
 	case decideLimit:
-		want.Limited, want.LimitBack, want.Limit = true, d.Route.Until, d.Route.Limit
-		want.Why = "waits for the limit"
+		h = councils.Hold{Limited: true, Back: d.Route.Until, Limit: d.Route.Limit, Why: "waits for the limit"}
 	case decideSignIn:
-		want.Limited, want.LimitBack, want.Limit = true, nil, nil
-		want.Why = d.Why
+		h = councils.Hold{Limited: true, Why: d.Why}
 	default:
-		want.Limited, want.LimitBack, want.Why, want.WaitsFor = false, nil, "", d.Busy
+		h = councils.Hold{Busy: d.Busy}
 	}
-	if want.State == s.State && want.Limited == s.Limited && want.Why == s.Why && sameTime(want.LimitBack, s.LimitBack) && sameLimit(want.Limit, s.Limit) && sameBusy(want.WaitsFor, s.WaitsFor) {
-		return nil
-	}
-	_, err := a.onSeat(ctx, ws, card, councilID, s.Role, func(_ *Card, cur *seat) error {
-		if cur.State != seatWaiting {
-			return errNoChange
-		}
-		cur.State, cur.Why, cur.Limited, cur.LimitBack, cur.Limit, cur.WaitsFor = want.State, want.Why, want.Limited, want.LimitBack, want.Limit, want.WaitsFor
-		return nil
-	})
-	if err == nil && want.State == seatMissing {
+	err := a.seats.Hold(ctx, seatRef(ws, card, k), s.Role, h)
+	if err == nil && h.Missing {
 		a.poke(ws)
 	}
 	return err
@@ -390,34 +387,20 @@ func (a *app) seatRun(ws string, c Card, step, role string, agent Address, runti
 	return pastRun{}, false
 }
 
-func (a *app) launchSeat(ws, card, councilID string, s seat) {
-	a.launchAsync(ws, seatKey(s.Run), func(ctx context.Context) error {
-		return a.startSeat(ctx, ws, card, councilID, s.Role, s.Run)
-	}, func(err error, _ int) {
-		a.seatNotStarted(ws, card, councilID, s, err)
-	})
-}
-
-func (a *app) startSeat(ctx context.Context, ws, card, councilID, role, run string) error {
-	c, ok := a.store.card(ws, card)
-	if !ok {
-		return nil
-	}
-	k := c.councilOf(councilID)
-	if !c.live(k) {
-		return nil
-	}
-	s := k.seat(role)
-	if s == nil || s.Run != run || s.State != seatWorking || s.Started {
-		return nil
+func (a *app) startSeat(ctx context.Context, ref councils.Ref, s seat) error {
+	ws, run := ref.Workspace, s.Run
+	c, _ := a.store.card(ws, ref.ID)
+	k := c.councilOf(ref.Council)
+	if k == nil {
+		return errCouncilGone
 	}
 	b, ok := a.store.board(ws, c.Board)
 	if !ok {
 		return errBoardNotFound
 	}
-	step, r, ok := seatStep(b, k, role)
+	step, r, ok := seatStep(b, k, s.Role)
 	if !ok {
-		return fmt.Errorf("the board has no step %q or no role %q", k.Step, role)
+		return fmt.Errorf("the board has no step %q or no role %q", k.Step, s.Role)
 	}
 	ag, ok := a.seatAgent(ws, r, s.Agent)
 	if !ok {
@@ -431,7 +414,7 @@ func (a *app) startSeat(ctx context.Context, ws, card, councilID, role, run stri
 		return err
 	}
 	pages := a.readPages(ctx, ws, ag.Knowledge)
-	in := expertInput{Place: place, Card: c, Board: b, Step: step, Council: k, Seat: *s, Agent: ag, Notes: a.promptNotes(ctx, ws, ag.ID), Pages: pages, Thread: a.tl.list(ws, c.ID, 0, tailEntries), Patch: noDiffYet}
+	in := expertInput{Place: place, Card: c, Board: b, Step: step, Council: k, Seat: s, Agent: ag, Notes: a.promptNotes(ctx, ws, ag.ID), Pages: pages, Thread: a.tl.list(ws, c.ID, 0, tailEntries), Patch: noDiffYet}
 	if k.Kind == councilVotes && step.Code {
 		in.Stat, in.Patch = a.readDiff(ctx, b, c)
 	}
@@ -439,39 +422,25 @@ func (a *app) startSeat(ctx context.Context, ws, card, councilID, role, run stri
 	if err := a.still(ctx, ws, b.ID); err != nil {
 		return err
 	}
-	if !s.BoardTexts && len(instructionLines(b, seatWork(*s))) > 0 {
+	if !s.BoardTexts && len(instructionLines(b, seatWork(s))) > 0 {
 		if err := a.store.updatePast(ctx, ws, c.ID, run, func(p *pastRun) { p.BoardTexts = true }); err != nil {
 			return err
 		}
 	}
 	if s.Reuse {
-		if err := a.wakeSeat(ctx, ws, c.ID, run, prompt); err != nil {
-			return err
-		}
-	} else {
-		ref := cardRef(c, b, step)
-		ref.Role, ref.Expert = s.Title, true
-		start := StepStart{
-			Workspace: ws, Card: c.ID, Ref: ref, Step: step.ID, Kind: kindReview, Size: sizeOther, Model: s.Model, Effort: s.Effort,
-			Prompt: prompt, Base: startBase(c, b), Repo: b.Repo, Worktree: place.Path, Under: a.under(ws, c), Knowledge: pages, Run: run, Runtime: cmp.Or(s.Runtime, defaultRuntime),
-		}
-		if step.Code {
-			start.onBranch(b, c)
-		}
-		if _, err := a.exec.StartStep(ctx, start); err != nil {
-			return err
-		}
+		return a.wakeSeat(ctx, ws, c.ID, run, prompt)
 	}
-	keep, cancel := context.WithTimeout(withAction(context.WithoutCancel(ctx)), writeTimeout)
-	defer cancel()
-	_, err = a.onSeat(keep, ws, card, councilID, role, func(_ *Card, cur *seat) error {
-		if cur.Run != run || cur.Started {
-			return errNoChange
-		}
-		cur.Started, cur.Fails = true, 0
-		return nil
-	})
-	return ignoreNoChange(err)
+	shown := cardRef(c, b, step)
+	shown.Role, shown.Expert = s.Title, true
+	start := StepStart{
+		Workspace: ws, Card: c.ID, Ref: shown, Step: step.ID, Kind: kindReview, Size: sizeOther, Model: s.Model, Effort: s.Effort,
+		Prompt: prompt, Base: startBase(c, b), Repo: b.Repo, Worktree: place.Path, Under: a.under(ws, c), Knowledge: pages, Run: run, Runtime: cmp.Or(s.Runtime, defaultRuntime),
+	}
+	if step.Code {
+		start.onBranch(b, c)
+	}
+	_, err = a.exec.StartStep(ctx, start)
+	return err
 }
 
 func (a *app) seatAgent(ws string, r Role, addr Address) (Agent, bool) {
@@ -500,28 +469,6 @@ func (a *app) wakeSeat(ctx context.Context, ws, card, run, text string) error {
 	return a.exec.Deliver(ctx, Delivery{Card: card, Run: run, Text: text, Wake: true})
 }
 
-func (a *app) seatNotStarted(ws, card, councilID string, s seat, err error) {
-	ctx, cancel := context.WithTimeout(withAction(context.WithoutCancel(a.pl.bg)), writeTimeout)
-	defer cancel()
-	_, saved := a.onSeat(ctx, ws, card, councilID, s.Role, func(_ *Card, cur *seat) error {
-		if cur.Run != s.Run || cur.State != seatWorking || cur.Started {
-			return errNoChange
-		}
-		cur.Fails++
-		switch {
-		case cur.Reuse && (errors.Is(err, errUnknownRun) || cur.Fails >= maxStartFails):
-			cur.again()
-			cur.Tries--
-		case cur.Fails >= maxStartFails:
-			cur.miss(whyNoStart + err.Error())
-		}
-		return nil
-	})
-	if ignoreNoChange(saved) != nil {
-		fmt.Fprintf(os.Stderr, "factory: count the failed start of run %s: %v\n", s.Run, saved)
-	}
-}
-
 func opinionCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args opinionArgs) (any, error) {
 	said := opinion{Reason: strings.TrimSpace(args.Reason), Change: strings.TrimSpace(args.Change), At: a.now()}
 	switch {
@@ -541,25 +488,16 @@ func opinionCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	var reply opinionReply
 	_, _, err := a.store.mutateGate(ctx, ws, args.Card, func(c *Card, put func(Request) Request) error {
 		k := c.councilOf(args.Council)
-		s := k.seatOf(run)
-		switch {
-		case k == nil || s == nil && !c.live(k):
-			return errCouncilGone
-		case s == nil:
-			return errNotSeated
-		case s.State == seatIn:
-			return errOpinionTwice
-		case !c.live(k) || s.State != seatWorking && s.State != seatMissing:
-			return errCouncilGone
+		if err := c.hearOpinion(k, run, args.Word); err != nil {
+			return err
 		}
-		if err := a.store.setOpinionLocked(ctx, ws, c.ID, k.ID, s.Role, said); err != nil {
+		if err := a.store.setOpinionLocked(ctx, ws, c.ID, k.ID, k.seatOf(run).Role, said); err != nil {
 			return err
 		}
 		if err := a.store.updatePastLocked(ctx, ws, c.ID, run, func(p *pastRun) { p.Turn = turn }); err != nil {
 			return err
 		}
 		a.closeQuestions(ws, c.ID, run, put, verdictDropped, whyNoAsk)
-		s.State, s.Word, s.Why, s.Started, s.Limited, s.LimitBack = seatIn, args.Word, "", true, false, nil
 		closed := c.settleSeats(k)
 		reply = opinionReply{In: k.count(seatIn), Of: len(k.Seats) - k.leftOut(), Closed: closed}
 		return nil
@@ -569,6 +507,22 @@ func opinionCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 	}
 	a.endedAsk(ctx, ws, args.Card, run)
 	return reply, nil
+}
+
+func (c Card) hearOpinion(k *council, run, word string) error {
+	if k == nil {
+		return errCouncilGone
+	}
+	live := c.live(k)
+	switch err := k.Answer(run, word); {
+	case errors.Is(err, councils.ErrTwice):
+		return errOpinionTwice
+	case !live || errors.Is(err, councils.ErrOver) || errors.Is(err, councils.ErrNotAsked):
+		return errCouncilGone
+	case err != nil:
+		return errNotSeated
+	}
+	return nil
 }
 
 func (k *council) leftOut() int {
@@ -591,12 +545,10 @@ func councilSkipCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, a
 		if !c.live(k) {
 			return errSeatClosed
 		}
-		s := k.seat(args.Role)
-		if s == nil || !s.open() {
+		if !k.Skip(args.Role, whyWentOn) {
 			return errSeatClosed
 		}
-		a.closeQuestions(ws, c.ID, s.Run, put, verdictDropped, whyWentOn)
-		s.State, s.Why, s.ByUser, s.Limited, s.LimitBack = seatSkipped, whyWentOn, true, false, nil
+		a.closeQuestions(ws, c.ID, k.seat(args.Role).Run, put, verdictDropped, whyWentOn)
 		c.settleSeats(k)
 		return nil
 	})
@@ -721,22 +673,22 @@ func (a *app) seatEvent(ctx context.Context, ev ExecEvent) bool {
 	var err error
 	switch ev.Kind {
 	case execStarted:
-		err = a.runSeat(ctx, ev, func(s *seat) { s.Started = true })
+		err = a.runSeat(ctx, ev, councils.SeatEvent{Kind: councils.EventStarted})
 	case execAsks:
 		err = a.asksOrEnds(ctx, ev)
 	case execAnswered:
 		err = a.answered(ctx, ev)
 	case execLimit:
-		err = a.runSeat(ctx, ev, func(s *seat) { s.Limited, s.LimitBack, s.Limit = true, ev.Until, ev.Limit })
+		err = a.runSeat(ctx, ev, councils.SeatEvent{Kind: councils.EventLimit, Back: ev.Until, Limit: ev.Limit})
 	case execLimitOver:
-		err = a.runSeat(ctx, ev, func(s *seat) { s.Limited, s.LimitBack = false, nil })
+		err = a.runSeat(ctx, ev, councils.SeatEvent{Kind: councils.EventLimitOver})
 	case execQuiet:
 		a.finishedTurn(ctx, ev)
 		a.dropQuestions(ctx, ws, ev.Card, ev.Run)
-		err = a.nudgeSeat(ctx, ev, nudgeText, seatNudges, func(s *seat) *int { return &s.Nudges })
+		err = a.runSeat(ctx, ev, councils.SeatEvent{Kind: councils.EventTurnEnded, Why: whySilentSeat})
 	case execIdle:
 		if _, asks := openQuestion(a.store.requestsOf(ws, ev.Card), ev.Run); !asks {
-			err = a.nudgeSeat(ctx, ev, goOnText, seatIdles, func(s *seat) *int { return &s.Idles })
+			err = a.runSeat(ctx, ev, councils.SeatEvent{Kind: councils.EventStill, Why: whySilentSeat})
 		}
 	case execEnded, execFailed:
 		if ev.Kind == execEnded {
@@ -745,7 +697,7 @@ func (a *app) seatEvent(ctx context.Context, ev ExecEvent) bool {
 			a.sentFailed(ctx, ev)
 		}
 		a.dropQuestions(ctx, ws, ev.Card, ev.Run)
-		err = errors.Join(err, a.runSeat(ctx, ev, func(s *seat) { s.crash(ev.Text) }))
+		err = errors.Join(err, a.runSeat(ctx, ev, seatGone(ev.Text)))
 	}
 	if ignoreNoChange(err) != nil {
 		fmt.Fprintf(os.Stderr, "factory: event %s of expert run %s: %v\n", ev.Kind, ev.Run, err)
@@ -759,37 +711,15 @@ func (a *app) seatAwaited(ev ExecEvent) bool {
 	return s != nil && s.State == seatWorking
 }
 
-func (a *app) runSeat(ctx context.Context, ev ExecEvent, fn func(*seat)) error {
+func seatGone(fault string) councils.SeatEvent {
+	return councils.SeatEvent{Kind: councils.EventGone, Why: clip(strings.TrimSpace(fault), maxSkipWhy)}
+}
+
+func (a *app) runSeat(ctx context.Context, ev ExecEvent, said councils.SeatEvent) error {
 	c, _ := a.store.card(ev.Workspace, ev.Card)
 	k, s := c.liveSeat(ev.Run)
 	if s == nil {
 		return nil
 	}
-	_, err := a.onSeat(ctx, ev.Workspace, ev.Card, k.ID, s.Role, func(_ *Card, cur *seat) error {
-		if cur.Run != ev.Run || cur.State != seatWorking {
-			return errNoChange
-		}
-		fn(cur)
-		return nil
-	})
-	return ignoreNoChange(err)
-}
-
-func (a *app) nudgeSeat(ctx context.Context, ev ExecEvent, text string, most int, count func(*seat) *int) error {
-	c, _ := a.store.card(ev.Workspace, ev.Card)
-	k, s := c.liveSeat(ev.Run)
-	if s == nil || s.State != seatWorking || !s.Started {
-		return nil
-	}
-	if *count(s) >= most {
-		return a.runSeat(ctx, ev, func(s *seat) { s.miss(whySilentSeat) })
-	}
-	if err := a.still(ctx, ev.Workspace, c.Board); err != nil {
-		return err
-	}
-	if err := a.exec.Deliver(ctx, Delivery{Card: c.ID, Run: ev.Run, Text: fmt.Sprintf(text, c.ID, k.ID), Wake: true}); err != nil {
-		fmt.Fprintf(os.Stderr, "factory: remind expert run %s: %v\n", ev.Run, err)
-		return a.runSeat(ctx, ev, func(s *seat) { s.crash(err.Error()) })
-	}
-	return a.runSeat(ctx, ev, func(s *seat) { *count(s)++ })
+	return a.seats.Event(ctx, seatRef(ev.Workspace, ev.Card, k), ev.Run, said)
 }

@@ -121,7 +121,7 @@ func (s *session) followRefusalLocked(reason string) {
 }
 
 func (s *session) stoppedLocked(reason string) bool {
-	return s.cancelRequested || reason == acp.StopCancelled && s.refused == ""
+	return s.cancelRequested || reason == acp.StopCancelled && s.refused == "" && !s.rec.quiet()
 }
 
 func callSummary(en *entry) (kind, text string) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/factory/internal/dayretro"
 	"clubmate/plugins/internal/factoryapi"
 )
 
@@ -14,6 +15,9 @@ func mayHandoffCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 		return nil, errAgentsOnly
 	}
 	ws := cmd.WorkspaceID
+	if dayretro.IsDay(args.Card) {
+		return factoryapi.MayHandoffReply{Text: noHandoffDay}, nil
+	}
 	run, _, err := a.exec.RunFor(ctx, ws, args.Session)
 	if err != nil {
 		return nil, fmt.Errorf("find the run of the session: %w", err)

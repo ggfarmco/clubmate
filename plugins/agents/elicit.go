@@ -134,7 +134,7 @@ func (p *agentProc) elicit(ctx context.Context, request string, params json.RawM
 	switch {
 	case s == nil:
 		return acp.ElicitationResponse{Action: acp.ElicitationCancel}
-	case s.snapshot().Night != "":
+	case s.snapshot().unlisted():
 		return acp.ElicitationResponse{Action: acp.ElicitationDecline}
 	case done && req.Mode == acp.ElicitationURL:
 		return acp.ElicitationResponse{Action: acp.ElicitationAccept}

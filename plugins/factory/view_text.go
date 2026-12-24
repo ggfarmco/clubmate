@@ -33,7 +33,11 @@ func lowerFirst(s string) string {
 }
 
 func headingNote(title, note string) sdui.Node {
-	return sdui.HStack(sdui.StrongText(title), sdui.MutedText(note))
+	return spaced(sdui.StrongText(title), sdui.MutedText(note))
+}
+
+func spaced(nodes ...sdui.Node) sdui.Node {
+	return sdui.WithGap(sdui.HStack(nodes...), buttonGap)
 }
 
 func prose(text string) string {

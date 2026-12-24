@@ -15,6 +15,8 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	councils "clubmate/plugins/factory/internal/council"
+	"clubmate/plugins/factory/internal/dayretro"
 	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/editorapi"
@@ -54,6 +56,9 @@ type app struct {
 	guest    *watching
 	notes    *noteCache
 	spends   *spendReader
+	days     *dayretro.Module
+	seats    *councils.Runner
+	dayTalk  *councils.Runner
 	answers  sync.Map
 	landing  sync.Map
 	waking   sync.Map
@@ -118,6 +123,11 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryRetroApply:    withArgs(retroApplyCommand),
 	cmdid.FactoryRetroUndo:     withArgs(retroUndoCommand),
 	cmdid.FactoryRetroAccept:   withArgs(retroAcceptCommand),
+	cmdid.FactoryCouncilAnswer: withArgs(councilAnswerCommand),
+	cmdid.FactoryDay:           withArgs(dayCommand),
+	cmdid.FactoryDayRun:        withArgs(dayRunCommand),
+	cmdid.FactoryTidyRun:       withArgs(tidyRunCommand),
+	cmdid.FactoryTidyUndo:      withArgs(tidyUndoCommand),
 
 	cmdid.FactoryThreadPost:      withArgs(threadPostCommand),
 	cmdid.FactoryThreadAsk:       withArgs(threadAskCommand),
@@ -204,6 +214,9 @@ func (a *app) shareParts(h storage) {
 	a.people = newRosters()
 	a.links = newLinks(h)
 	a.papers = newPapers()
+	a.days = dayretro.New(h, a.now, a.dayChanged)
+	a.seats = councils.New(cardSeats{a}, h, a.now, a.launchSeats)
+	a.dayTalk = councils.New(dayCouncil{a}, h, a.now, a.launchSeats)
 	a.dossiers = dossier.New(dossier.Ports{Storage: h, Origins: originsOf}, pluginsdk.StateDir())
 	a.store.loadMore = a.dossiers.Load
 	a.guardStore()

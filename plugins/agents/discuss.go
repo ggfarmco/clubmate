@@ -88,7 +88,7 @@ func (r record) discusses() bool {
 }
 
 func (r record) pinnedMode() string {
-	if !r.discusses() {
+	if !r.discusses() && !r.quiet() {
 		return ""
 	}
 	d, ok := agentOf(r).(agent.Discusser)
@@ -351,8 +351,8 @@ func (s *session) refuseDiscussed(req acp.RequestPermissionRequest) (acp.Permiss
 
 func (s *session) allowDiscussed(request string, req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool) {
 	rec := s.snapshot()
-	i := slices.IndexFunc(req.Options, func(o acp.PermissionOption) bool { return o.Kind == optionAllow })
-	if i < 0 || !rec.discusses() || !s.discussCallOf(req).passes(*rec.Discuss) {
+	out, ok := allowOnce(req.Options)
+	if !ok || !rec.discusses() || !s.discussCallOf(req).passes(*rec.Discuss) {
 		return acp.PermissionOutcome{}, false
 	}
 	s.mu.Lock()
@@ -360,7 +360,15 @@ func (s *session) allowDiscussed(request string, req acp.RequestPermissionReques
 	if s.userOnly[request] {
 		return acp.PermissionOutcome{}, false
 	}
-	return acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: req.Options[i].OptionID}, true
+	return out, true
+}
+
+func allowOnce(options []acp.PermissionOption) (acp.PermissionOutcome, bool) {
+	i := slices.IndexFunc(options, func(o acp.PermissionOption) bool { return o.Kind == optionAllow })
+	if i < 0 {
+		return acp.PermissionOutcome{}, false
+	}
+	return acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: options[i].OptionID}, true
 }
 
 func (c discussCall) passes(d discussInfo) bool {

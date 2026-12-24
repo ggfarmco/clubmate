@@ -27,7 +27,7 @@ type selfChange = selfrepo.Change
 type applied = selfrepo.Applied
 
 func (a *app) selfFor(ctx context.Context, rec record) selfParts {
-	if rec.restricted() || rec.isAside() || !a.selfEnabled(ctx) {
+	if rec.restricted() || rec.isAside() || rec.quiet() || !a.selfEnabled(ctx) {
 		return selfParts{}
 	}
 	return a.self.Parts()

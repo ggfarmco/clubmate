@@ -42,6 +42,8 @@ const (
 	redialDelay        = 5 * time.Second
 
 	baseInstructions = "Tools drive the Clubmate app: workspaces, sessions (terminals), the editor and plugin actions. Destructive tools wait for the user's approval in the app."
+
+	limitedInstructions = "Tools of the Clubmate app. This session has only the tools that are listed here."
 )
 
 //go:embed clubmate.md
@@ -78,6 +80,8 @@ type Server struct {
 	Caller    string
 	Terminal  string
 	NvimGuide string
+	Tools     []string
+	Limited   bool
 
 	writeMu sync.Mutex
 	out     io.Writer
@@ -287,6 +291,9 @@ func (s *Server) handle(ctx context.Context, req request) {
 }
 
 func (s *Server) instructions() string {
+	if s.Limited {
+		return limitedInstructions
+	}
 	text := baseInstructions
 	if _, err := os.Stat(s.NvimGuide); s.NvimGuide != "" && err == nil {
 		text += " To customise Clubmate's Neovim, read " + s.NvimGuide + " first."
@@ -338,6 +345,7 @@ func (s *Server) call(ctx context.Context, p callParams) (any, error) {
 	if err != nil {
 		return failure(err), nil
 	}
+	tools = s.offered(tools)
 	i := slices.IndexFunc(tools, func(t tool) bool { return t.Name == p.Name })
 	if i < 0 {
 		return nil, &protocolError{Code: codeInvalidParams, Message: "unknown tool: " + p.Name}
@@ -415,14 +423,21 @@ func (s *Server) inHome(ctx context.Context, core Core) (bool, error) {
 func (s *Server) tools(ctx context.Context) ([]tool, error) {
 	core, err := s.Dial(ctx)
 	if errors.Is(err, ErrNoCore) {
-		return listed(build(rpc.PrimitiveCommands(), nil, s.logf)), nil
+		return listed(s.offered(build(rpc.PrimitiveCommands(), nil, s.logf))), nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	defer core.Close()
 	tools, err := list(ctx, core, s.logf)
-	return listed(tools), err
+	return listed(s.offered(tools)), err
+}
+
+func (s *Server) offered(tools []tool) []tool {
+	if !s.Limited {
+		return tools
+	}
+	return slices.DeleteFunc(tools, func(t tool) bool { return !slices.Contains(s.Tools, t.Name) })
 }
 
 func listed(tools []tool) []tool {

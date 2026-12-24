@@ -399,7 +399,7 @@ func (c *overlapCache) compute(ctx context.Context, st treeState) touched {
 }
 
 func (a *app) neighbourCandidate(rec record) bool {
-	return !rec.closed() && !rec.isAside() && rec.GateFor == nil && rec.Night == "" && (rec.Run == nil || !a.gateRunOpen(rec.Run.ID))
+	return !rec.closed() && !rec.isAside() && rec.GateFor == nil && !rec.unlisted() && (rec.Run == nil || !a.gateRunOpen(rec.Run.ID))
 }
 
 func (a *app) neighbours(ctx context.Context, rec record) []neighbour {

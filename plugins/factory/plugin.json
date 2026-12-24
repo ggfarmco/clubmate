@@ -2268,6 +2268,124 @@
         }
       },
       {
+        "id": "factory.council-answer",
+        "timeout": 30,
+        "title": "Speak in a discussion",
+        "hidden": true,
+        "agent": true,
+        "description": "Give your answer in a discussion of agents, as your prompt asks: your points in the first phase, or what you say about the open topics in a round. Your prompt names the council and the round. Call it once for each round, as the last thing you do.",
+        "details": "Only the run of a seat of that discussion may call it. council and round are the ones your prompt names; a call for another round gets \"this round is not open\" with the number of the open one, a call before the prompt of the round \"this round has not asked you yet, wait for its prompt\", a call after the end \"this discussion is over, stop here\". Alone (round 0): points, at most 5, or none with the reason why you have nothing to say. Together: says, at most 20 in one call and one for each proposal you speak on. A say with stand agree needs a proposal number, a text and a fact; object needs a text and a fact, and the number when the topic has proposals; propose brings a new proposal in text with acts, and the last round takes none; pass goes by a topic. A fact is the number of a card or the id of a signal or a point that your prompt names. Limits in characters: title 60, text of a point or a proposal 1000, text of a say 600; your prompt names the limit of an act. All arguments are checked before anything is stored: a refusal names the limit and the size, up to 20 faults at once, and you call again. A second answer in one round gets \"your answer is in already\". Nobody but the user sees an answer before the round closes. Returns {round, waits}: how many others the round still waits for.",
+        "args": {
+          "properties": {
+            "council": {
+              "type": "string",
+              "description": "Id of the discussion, from your prompt."
+            },
+            "round": {
+              "type": "integer",
+              "description": "The round your prompt names; 0 when you answer alone."
+            },
+            "points": {
+              "type": "array",
+              "description": "Alone: what went wrong or took too long, one item for each problem.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "description": "At most 60 characters."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "What happened and what it cost."
+                  },
+                  "refs": {
+                    "type": "array",
+                    "description": "Card numbers and signal ids that show it.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "proposal": {
+                    "type": "string",
+                    "description": "What to do about it, when you know."
+                  },
+                  "acts": {
+                    "type": "array",
+                    "description": "With proposal: \"<role id>|<exact text of the lesson>\", one for each role that does something differently.",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "title",
+                  "text"
+                ]
+              }
+            },
+            "none": {
+              "type": "string",
+              "description": "Alone, in place of points: why you have none."
+            },
+            "says": {
+              "type": "array",
+              "description": "Together: one item for each topic you speak on.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "topic": {
+                    "type": "string",
+                    "description": "Topic id."
+                  },
+                  "stand": {
+                    "type": "string",
+                    "description": "Your stand.",
+                    "enum": [
+                      "agree",
+                      "object",
+                      "propose",
+                      "pass"
+                    ]
+                  },
+                  "to": {
+                    "type": "string",
+                    "description": "Role or agent you answer, when you answer one."
+                  },
+                  "proposal": {
+                    "type": "integer",
+                    "description": "Number of the proposal you agree with or object to."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "Why, or the new proposal."
+                  },
+                  "fact": {
+                    "type": "string",
+                    "description": "Card number, signal id or point id that shows it."
+                  },
+                  "acts": {
+                    "type": "array",
+                    "description": "With propose: \"<role id>|<exact text of the lesson>\", one for each role that does something differently.",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "topic",
+                  "stand"
+                ]
+              }
+            }
+          },
+          "required": [
+            "council",
+            "round"
+          ]
+        }
+      },
+      {
         "id": "factory.council-skip",
         "timeout": 30,
         "title": "Go on without an expert",
@@ -2331,12 +2449,183 @@
         }
       },
       {
+        "id": "factory.day",
+        "timeout": 30,
+        "title": "Answer for the daily retro",
+        "hidden": true,
+        "agent": true,
+        "description": "Give the result of your session in the daily retro, as your prompt asks: the list of topics, or the plan of the cleanup of the lessons. Your prompt names the day.",
+        "details": "Only the session of the daily retro that makes the list or the cleanup may call it, each with its own argument. The list gives topics once: {title, cause, cards, points, signals}, at most 60; every point of the prompt must be in a topic, title has at most 60 characters and cause 600, and a topic names a point or a signal. The reply to the list is {day, discussed, listed}: the 8 topics with the most cards are discussed, the others stand in the summary of the day. The cleanup gives items in several calls, at most 100 in one, each {note, do, into, to, text, why, proof}: change gives the note a new text, merge puts it into the note into (a lesson, or an own note that has a lesson item in the plan), move gives it to the role to, remove takes it out (why, and proof with a path in the repository when it is out of date), lesson makes a lesson of an own note, idea puts it into the backlog. finish true with the last call checks the whole plan and ends the session. Each item has a why of at most 300 characters; a remove without into and proof starts it with \"not needed:\". A lesson with no item stays, and each agent of its role gets it. The same note again replaces its item. A note of the user, a lesson that the user brought back and a note that changed since the prompt take no item. Each item is checked at its call; a refusal names up to 20 faults and stores nothing of that call. The reply to items is {day, items, limit, sizes, left}: the characters of lessons and notes of the user that each agent would have; left names the agents whose notes that must stay are over the limit alone. finish is refused while another agent is over 12000 characters or 200 notes, while into names a note that goes away, and while a lesson goes to a role where no agent has room; after five refusals the cleanup ends and no lesson changes.",
+        "args": {
+          "properties": {
+            "day": {
+              "type": "string",
+              "description": "Id of the day, as in fd_…, from your prompt."
+            },
+            "topics": {
+              "type": "array",
+              "description": "The list: one item for each problem.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "description": "At most 60 characters."
+                  },
+                  "cause": {
+                    "type": "string",
+                    "description": "Why it happens, at most 600 characters."
+                  },
+                  "cards": {
+                    "type": "array",
+                    "description": "Numbers of the cards it touched.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "points": {
+                    "type": "array",
+                    "description": "Ids of the points in it.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "signals": {
+                    "type": "array",
+                    "description": "Ids of the signals in it.",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "title",
+                  "points"
+                ]
+              }
+            },
+            "items": {
+              "type": "array",
+              "description": "The cleanup: one item for each lesson that changes.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "description": "Id of the lesson or note."
+                  },
+                  "do": {
+                    "type": "string",
+                    "description": "What to do with it.",
+                    "enum": [
+                      "change",
+                      "merge",
+                      "move",
+                      "remove",
+                      "lesson",
+                      "idea"
+                    ]
+                  },
+                  "into": {
+                    "type": "string",
+                    "description": "merge: id of the note that stays."
+                  },
+                  "to": {
+                    "type": "string",
+                    "description": "move, lesson: role id."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "The new text, at most 1000 characters."
+                  },
+                  "why": {
+                    "type": "string",
+                    "description": "The reason."
+                  },
+                  "proof": {
+                    "type": "string",
+                    "description": "Path in the repository that shows that the note is out of date."
+                  }
+                },
+                "required": [
+                  "note",
+                  "do"
+                ]
+              }
+            },
+            "finish": {
+              "type": "boolean",
+              "description": "true with the last part of the plan."
+            }
+          },
+          "required": [
+            "day"
+          ]
+        }
+      },
+      {
+        "id": "factory.day-run",
+        "timeout": 30,
+        "title": "Run the daily retro now",
+        "hidden": true,
+        "description": "Start the daily retro now, for the cards that are done and in no daily retro yet. Only the user.",
+        "details": "Starts the daily retro without a wait for the night. cards names done cards to take, also cards that had an own retro or were done before this build; a card that is in a daily retro already is left out. When a daily retro is open, nothing starts and its id comes back. Returns {day, started, cards, left}: left names each card that was left out and why. Refused: a card that is not known, not done, closed as won't do, a part, or on a board that does not run on this Mac; each card named is in a daily retro already; no card is due. An agent session or a plugin gets \"only the user starts the daily retro\".",
+        "args": {
+          "properties": {
+            "cards": {
+              "type": "array",
+              "description": "Card ids, as in fc_…; leave out for all cards that are due.",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "factory.tidy-run",
+        "timeout": 30,
+        "title": "Clean up the lessons now",
+        "hidden": true,
+        "description": "Start the cleanup of the agents' lessons now. Only the user.",
+        "details": "Starts a daily retro that is only the cleanup, and turns the nightly cleanup on again after the user took one back. Returns {day, started}. Refused while a daily retro runs and when no board runs on this Mac. An agent session or a plugin gets \"only the user starts the cleanup\".",
+        "args": {
+          "properties": {}
+        }
+      },
+      {
+        "id": "factory.tidy-undo",
+        "timeout": 30,
+        "title": "Take back a cleanup",
+        "hidden": true,
+        "description": "Bring the lessons back as they were before a cleanup, all or some. Only the user.",
+        "details": "Without notes the whole cleanup is taken back: each note that nobody changed since gets its text and time from before, and the nightly cleanup is off until factory.tidy-run. notes brings back only these notes with the time of now, and no later cleanup touches them. A note that changed after the cleanup stays as it is, and the reply names it: {day, back, kept: [{note, agent}]}. Only the newest cleanup that is not taken back can be taken back as a whole, and not while another cleanup runs. Refused for a day with no applied cleanup and after 60 days, when the old lessons are deleted. An agent session or a plugin gets \"only the user takes back a cleanup\".",
+        "args": {
+          "properties": {
+            "day": {
+              "type": "string",
+              "description": "Id of the day, as in fd_…."
+            },
+            "notes": {
+              "type": "array",
+              "description": "Ids of the notes to bring back; leave out for the whole cleanup.",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "day"
+          ]
+        }
+      },
+      {
         "id": "factory.retro",
         "timeout": 30,
         "title": "Run a retro",
         "hidden": true,
         "description": "Start a retro run for an agent (or for the team) on a card. Only the user.",
-        "details": "A retro is a step run (step \"retro\", kind review, size S) that reads the card's history and verdicts and updates memory through factory_retro_apply. agent starts the retro of that agent (on its own runtime and model); card names the card, and when only agent is given the card is the last one that agent worked on (else \"this agent has not worked on a card yet: give card\"). card alone starts the team retro. A card that reaches Done also starts one team retro, once; the retro of one agent runs only when the user asks for it. An agent session or a plugin gets \"only the user starts a retro\". Returns {run, card, agent}; the run starts within a pull tick.",
+        "details": "A retro is a step run (step \"retro\", kind review, size S) that reads the card's history and verdicts and updates memory through factory_retro_apply. agent starts the retro of that agent (on its own runtime and model); card names the card, and when only agent is given the card is the last one that agent worked on (else \"this agent has not worked on a card yet: give card\"). card alone starts the team retro. A card that reaches Done starts no retro: the cards of a day are for the daily retro. An agent session or a plugin gets \"only the user starts a retro\". Returns {run, card, agent}; the run starts within a pull tick.",
         "args": {
           "properties": {
             "agent": {

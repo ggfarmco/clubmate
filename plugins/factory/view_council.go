@@ -1,12 +1,12 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"slices"
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	councils "clubmate/plugins/factory/internal/council"
 )
 
 type councilView struct {
@@ -60,14 +60,14 @@ func (a *app) asksNow(ws string, c Card) bool {
 func seatsState(c Card, k *council, reqs []Request, now time.Time) string {
 	asks, limited := false, false
 	for _, s := range k.Seats {
-		if !s.open() {
+		if !s.Open() {
 			continue
 		}
-		asking := s.asks(reqs)
-		if s.State == seatWorking && !asking && !s.limitedAt(now) {
+		asking := seatAsks(s, reqs)
+		if s.State == seatWorking && !asking && !s.LimitedAt(now) {
 			return stateWorking
 		}
-		asks, limited = asks || asking, limited || s.limitedAt(now)
+		asks, limited = asks || asking, limited || s.LimitedAt(now)
 	}
 	switch {
 	case asks:
@@ -88,7 +88,7 @@ func (a *app) councilLineIn(ws string, c Card, words func([]busyAgent) string) s
 		return ""
 	}
 	if q, ok := a.expertAsks(ws, c); ok {
-		return k.seatOf(q.Run).name() + " asks"
+		return k.seatOf(q.Run).Name() + " asks"
 	}
 	return k.line(k.busySeats(words), a.now())
 }
@@ -104,9 +104,9 @@ func (a *app) councilTeam(ws string, cards []Card) []string {
 		reqs := a.store.requestsOf(ws, c.ID)
 		for _, s := range k.Seats {
 			switch {
-			case s.asks(reqs):
-				parts = append(parts, s.name()+a.voice(" asks you", " asks %s"))
-			case s.State == seatWorking && !s.limitedAt(a.now()):
+			case seatAsks(s, reqs):
+				parts = append(parts, s.Name()+a.voice(" asks you", " asks %s"))
+			case s.State == seatWorking && !s.LimitedAt(a.now()):
 				working++
 			}
 		}
@@ -122,7 +122,7 @@ func (a *app) heldState(ws string, c Card, who Address) (string, *time.Time) {
 	if k == nil {
 		return c.State, c.LimitBack
 	}
-	mine := &council{Seats: slices.DeleteFunc(slices.Clone(k.Seats), func(s seat) bool { return s.State != seatWorking || s.Agent != who })}
+	mine := &council{Council: councils.Council{Seats: slices.DeleteFunc(slices.Clone(k.Seats), func(s seat) bool { return s.State != seatWorking || s.Agent != who })}}
 	state := seatsState(c, mine, a.store.requestsOf(ws, c.ID), a.now())
 	if state != stateWaitsForLimit {
 		return state, nil
@@ -155,14 +155,12 @@ func (a *app) worksOn(ws string, c Card, who Address) bool {
 	return k != nil && slices.ContainsFunc(k.Seats, func(s seat) bool { return s.State == seatWorking && s.Agent == who })
 }
 
-func (s seat) name() string { return cmp.Or(s.Title, s.Role) }
-
 func (k *council) line(busy map[string]string, now time.Time) string {
 	if waits, why := k.waitsFor(busy, now); waits != nil {
-		if waits.limitedAt(now) {
+		if waits.LimitedAt(now) {
 			why = "usage limit"
 		}
-		return joinRow("Waits for "+waits.name(), why)
+		return joinRow("Waits for "+waits.Name(), why)
 	}
 	count, missing := k.progress()
 	if k.Kind == councilVotes {
@@ -187,7 +185,7 @@ func (a *app) councilReply(ws string, c Card, k *council, whole bool, run string
 		if v.State == "open" && !whole && (run == "" || s.Run != run) {
 			continue
 		}
-		v.Seats = append(v.Seats, seatView{Role: s.Role, Title: s.name(), Agent: s.Agent, State: s.State, Word: s.Word, Why: s.Why, Text: a.saidBy(ws, c.ID, k, s, said).text()})
+		v.Seats = append(v.Seats, seatView{Role: s.Role, Title: s.Name(), Agent: s.Agent, State: s.State, Word: s.Word, Why: s.Why, Text: a.saidBy(ws, c.ID, k, s, said).text()})
 	}
 	return v
 }

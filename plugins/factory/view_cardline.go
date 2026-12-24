@@ -99,11 +99,11 @@ func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 	}
 	in.Step, in.Role = lineStep(b, step)
 	if q, ok := a.expertAsks(ws, c); ok {
-		in.State, in.Role = stateAsksYou, c.atWork().seatOf(q.Run).name()
+		in.State, in.Role = stateAsksYou, c.atWork().seatOf(q.Run).Name()
 	}
 	if k := c.atWork(); k != nil && in.Session != nil && in.Session.Needs {
 		if s := k.seatOf(in.Session.Run); s != nil {
-			in.Step, in.Role = s.name(), s.name()
+			in.Step, in.Role = s.Name(), s.Name()
 		}
 	}
 	if w, run, ok := a.docOnCard(ws, c); ok {

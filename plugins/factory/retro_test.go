@@ -12,9 +12,10 @@ import (
 
 	"clubmate/internal/testutil"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/factory/internal/dayretro"
 )
 
-func TestCardReachingDoneByHandOrByAMoveStartsItsRetro(t *testing.T) {
+func TestADoneCardStartsNoRetroAndTheUserStartsOneByHand(t *testing.T) {
 	e := newPullEnv(t)
 	b := e.board()
 	byHand := e.card(b, "qa", "Moved by hand", time.Now())
@@ -25,16 +26,23 @@ func TestCardReachingDoneByHandOrByAMoveStartsItsRetro(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = e.a.advance(t.Context(), testWS, byStep.ID, "done", userLocal, "")
 	require.NoError(t, err)
+	assert.Empty(t, e.a.store.retroList(testWS))
 
-	starts := e.starts(2)
-	assert.ElementsMatch(t, []string{byHand.ID, byStep.ID}, []string{starts[0].Card, starts[1].Card})
-	assert.Equal(t, []string{"retro", "retro"}, []string{starts[0].Step, starts[1].Step})
-
+	start := e.teamRetro(byHand)
+	assert.Equal(t, []string{byHand.ID, "retro"}, []string{start.Card, start.Step})
 	var stale Retro
-	testutil.Eventually(t, func() bool { stale, _ = e.a.store.retro(testWS, starts[0].Run); return stale.Started }, waitFor)
+	testutil.Eventually(t, func() bool { stale, _ = e.a.store.retro(testWS, start.Run); return stale.Started }, waitFor)
 	stale.Started = false
 	require.NoError(t, e.a.startRetroRun(withAction(t.Context()), testWS, stale))
-	assert.Len(t, e.fx.Started(), 2)
+	assert.Len(t, e.fx.Started(), 1)
+}
+
+func (e *pullEnv) teamRetro(c Card) StepStart {
+	args := retroArgs{Card: c.ID}
+	_, err := retroCommand(e.a, e.t.Context(), userCmd(args), args)
+	require.NoError(e.t, err)
+	e.a.poke(testWS)
+	return e.starts(1)[0]
 }
 
 func TestStepPromptCarriesTheUsersNotesThenLessonsThenOwnNotes(t *testing.T) {
@@ -105,7 +113,7 @@ func TestRetroCannotChangeOrRemoveTheUsersNote(t *testing.T) {
 	mine := note(userCmd, "from the user")
 	_, _, err := e.a.advance(t.Context(), testWS, c.ID, "done", userLocal, "")
 	require.NoError(t, err)
-	run := e.starts(1)[0].Run
+	run := e.teamRetro(c).Run
 	e.a.runOf = func(context.Context, string, string) (string, bool) { return run, true }
 	before := e.a.promptNotes(t.Context(), testWS, dev.ID)
 
@@ -150,11 +158,11 @@ func TestAFullMemoryOfOneAgentDoesNotStopTheRetroOfTheOthers(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = e.a.advance(t.Context(), testWS, c.ID, "done", userLocal, "")
 	require.NoError(t, err)
-	start := e.starts(1)[0]
+	start := e.teamRetro(c)
 	assert.Contains(t, start.Prompt, own[1].ID)
 	assert.NotContains(t, start.Prompt, theirs[0].ID)
 
-	_, err = e.a.store.addRetro(t.Context(), testWS, Retro{Run: "fs_own", Card: c.ID, Agent: qa.ID, Started: true}, false)
+	err = e.a.store.addRetro(t.Context(), testWS, Retro{Run: "fs_own", Card: c.ID, Agent: qa.ID, Started: true})
 	require.NoError(t, err)
 	e.a.runOf = func(context.Context, string, string) (string, bool) { return "fs_own", true }
 	mine := memoryNoteArgs{Agent: qa.ID, Text: "written while the retro ran"}
@@ -174,4 +182,47 @@ func TestAFullMemoryOfOneAgentDoesNotStopTheRetroOfTheOthers(t *testing.T) {
 	assert.Subset(t, left, []string{own[0].Text, "now a lesson", "a lesson", mine.Text, own[maxMemory-1].Text})
 	assert.NotContains(t, left, own[10].Text)
 	assert.Less(t, len(left), 30)
+}
+
+func TestUndoAndMarkReadTakeEveryCopyOfADailyLesson(t *testing.T) {
+	e := newPullEnv(t)
+	one, two := e.developer("Dev-1"), e.developer("Dev-2")
+	at := time.Now()
+	notes := func(agent string) []Note {
+		var out []Note
+		for _, id := range []string{"undone", "read", "own"} {
+			out = append(out, Note{ID: "fn_" + id + agent, Text: id, Source: "retro 24 Dec", At: at, New: true})
+		}
+		return out
+	}
+	e.host.mu.Lock()
+	e.host.memNotes, e.host.memOps = map[string][]Note{one.ID: notes("1"), two.ID: notes("2")}, map[string]applyReply{}
+	e.host.mu.Unlock()
+	lesson := func(key string) dayretro.Lesson {
+		return dayretro.Lesson{Key: key, Role: "dev", Text: key, Notes: map[string]string{one.ID: "fn_" + key + "1", two.ID: "fn_" + key + "2"}}
+	}
+	require.NoError(t, e.kv.StorageSet(t.Context(), "day/"+testWS+"/fd_1", dayretro.Day{ID: "fd_1", At: at, Stage: dayretro.StageDone, Lessons: []dayretro.Lesson{lesson("undone"), lesson("read")}}))
+	e.a.stopWork()
+	e.a = e.start()
+
+	undo := retroUndoArgs{Agent: one.ID, Note: "fn_undone1"}
+	_, err := retroUndoCommand(e.a, t.Context(), userCmd(undo), undo)
+	require.NoError(t, err)
+	for _, note := range []string{"fn_read1", "fn_own1"} {
+		read := retroAcceptArgs{Agent: one.ID, Note: note}
+		_, err = retroAcceptCommand(e.a, t.Context(), userCmd(read), read)
+		require.NoError(t, err)
+	}
+
+	e.host.mu.Lock()
+	defer e.host.mu.Unlock()
+	fresh := func(agent string) map[string]bool {
+		out := map[string]bool{}
+		for _, n := range e.host.memNotes[agent] {
+			out[n.Text] = n.New
+		}
+		return out
+	}
+	assert.Equal(t, map[string]bool{"read": false, "own": false}, fresh(one.ID))
+	assert.Equal(t, map[string]bool{"read": false, "own": true}, fresh(two.ID))
 }

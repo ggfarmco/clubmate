@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"clubmate/pkg/id"
+	councils "clubmate/plugins/factory/internal/council"
 )
 
 const (
@@ -53,7 +54,10 @@ func (a *app) openBallot(ws string, c *Card, b Board, s Step, r Request, now tim
 		c.ballot.leave()
 		return
 	}
-	c.ballot = &council{ID: id.New("fk"), Kind: councilVotes, Step: s.ID, Request: r.ID, Rule: s.Gate.Committee.Rule, Opened: now, Seats: a.seatsFor(ws, b, *c, s, voters(*c, s))}
+	c.ballot = &council{
+		Council: councils.Council{ID: id.New("fk"), Opened: now, Seats: a.seatsFor(ws, b, *c, s, voters(*c, s))},
+		Kind:    councilVotes, Step: s.ID, Request: r.ID, Rule: s.Gate.Committee.Rule,
+	}
 	c.settleSeats(c.ballot)
 }
 

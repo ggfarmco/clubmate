@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/factory/internal/dayretro"
 )
 
 const (
@@ -19,7 +20,7 @@ var (
 	errRevealTarget   = errors.New("invalid_params: give either card or page")
 	errRevealPage     = errors.New("invalid_params: page is not a Factory page id")
 
-	pageIDForm = regexp.MustCompile(`^(needs|mine|idea|link|morning(\?[A-Za-z0-9_=&.-]{1,80})?|(board|card|gate|team|agent|howto|journal|move|server):[A-Za-z0-9_.:-]{1,120}(\?[A-Za-z0-9_=&.-]{1,120})?)$`)
+	pageIDForm = regexp.MustCompile(`^(needs|mine|idea|link|day|morning(\?[A-Za-z0-9_=&.-]{1,80})?|(board|card|gate|team|agent|howto|journal|move|server|day|daytalk|daytidy):[A-Za-z0-9_.:-]{1,120}(\?[A-Za-z0-9_=&.-]{1,120})?)$`)
 )
 
 type revealArgs struct {
@@ -35,6 +36,8 @@ func revealCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args r
 	switch {
 	case (args.Card == "") == (args.Page == ""):
 		return nil, errRevealTarget
+	case dayretro.IsDay(args.Card):
+		page = dayPage(args.Card)
 	case args.Card != "":
 		page = cardPage(args.Card)
 		if _, ok := a.store.card(cmd.WorkspaceID, args.Card); !ok {

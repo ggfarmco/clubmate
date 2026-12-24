@@ -173,7 +173,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | [ / ] | Previous / next board, on a board page | factory |
 | I | Needs you · all boards, on a board page | factory |
 | ⇧B / ⇧W / ⇧T / ⇧J | The board's Board view / Workflow / team / Journal, on every view of a board (the segmented control in the header does the same); Esc on a view other than Board goes to Board | factory |
-| ⌘[ , Esc | Back on a card, gate or profile page: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
+| ⌘[ , Esc | Back on a card, gate or profile page, on the Discussion and on the Memory cleanup of a daily retro: the page before it in this window's history (gate → card → Back is the gate); a page that is gone is skipped | factory |
 | T | Check the change: run a trial card along the route (Workflow page, only for a draft or a pending change) | factory |
 | C | Ask the Board writer to change the board (Workflow page) | factory |
 | click, j / k, ↓ ↑ → ← | On the picture of the route (Workflow page, full screen too): pick a step, the next one, the previous one, in the order of the route. The picture shows its moves and the column or the strip beside it names them | factory |
@@ -189,8 +189,16 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⇧E | Export the board to `<title>.factory.json` in the workspace folder (Workflow page) | factory |
 | N | New agent (team page; for the role whose form is open); add a note (profile page) | factory |
 | E / R | Edit the agent; run a retro now (profile page) | factory |
-| U | Undo the first new or changed retro note (profile page) | factory |
-| M | Mark all new and changed retro notes read (profile page) | factory |
+| U | Undo the first new or changed retro note (profile page); a lesson of a daily retro goes from each agent that has it | factory |
+| M | Mark all new and changed retro notes read (profile page), with the copies that other agents have of a lesson of a daily retro | factory |
+| J / K, ↓ / ↑ | Next / previous row on Daily retro (problem, card of the open problem, agent of the cleanup), problem in its Discussion, or lesson on its Memory cleanup | factory |
+| ↩ | On Daily retro: open or fold the agreed problem under the cursor, open the discussion of another problem, the card or the cleanup of the agent; on Memory cleanup: open or fold the lesson or the group, or show more | factory |
+| [ / ] | Older / newer day, on Daily retro | factory |
+| T | Open the discussion of the problem under the cursor, or of all problems (Daily retro) | factory |
+| U | Undo the cleanup of the day, after a question (Daily retro, only while it can be undone) | factory |
+| R | Run the cleanup (Daily retro, only while the nightly cleanup is off) | factory |
+| O | Open the session of the picked agent (Discussion of a daily retro) | factory |
+| B | Bring the lesson under the cursor back to the agents that had it (Memory cleanup) | factory |
 | Esc | On the New agent form of a role: back to the form of that role. On Workflow with a step picked: drop the marked move, then the pick, then leave the full screen. On a card, Workflow, the team, a profile, a gate, the Journal and New idea: close the open form, else go back (the board from Workflow, the team and the Journal, the team from a profile, Needs you from New idea, the page a gate page was opened from: Needs you or the board) | factory |
 | ↩ | Open the card of the Journal line the cursor is on; a retro line opens its transcript | factory |
 | Esc | Back from a card page with no open form to the page it was opened from (the board, Needs you, a gate or the Journal; the card's board when there is none) | factory |

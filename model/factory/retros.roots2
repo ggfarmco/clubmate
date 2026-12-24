@@ -1,3 +1,5 @@
+[partial("the daily retro: once a day the agents of the finished cards name their problems, discuss them and get"
+    "lessons, and one session cleans up the lessons of all agents")]
 module Retros
     "what a board learns from its finished cards, and what the user does with a stuck one" in plugins {
   code at "plugins/factory/retro.go", "plugins/factory/retro_accept.go", "plugins/factory/broken.go"
@@ -5,11 +7,10 @@ module Retros
 
   value BrokenAct: more_rounds | by_hand | to_analyst | give_up
 
-  record Retro "one retro; the team's retro of a done card starts by itself once" {
+  record Retro "one retro, which the user starts; a done card starts none" {
     run: RunId [key]
     card: CardId
     agent: TeamAgentId? "none: the whole team of the card"
-    auto: Flag
     started: Flag [default no]
     start_fails: Count [default 0]
     applied: Flag [default no]
@@ -21,13 +22,13 @@ module Retros
   command retro(agent: TeamAgentId?, card: CardId?) "Run a retro" by user {
     reject invalid if agent = none and card = none
     if agent != none { ask Team.known(agent) }
-    if card != none { do add_retro(card, agent, no) }
+    if card != none { do add_retro(card, agent) }
     if card = none and agent != none {
       ask StepRuns.last_card(agent) {
         done(last) goes on
       }
       reject no_card if last = none
-      do add_retro(last, agent, no)
+      do add_retro(last, agent)
     }
   }
 
@@ -35,9 +36,9 @@ module Retros
     reject forbidden unless any(r in Retro: r.run = run and r.agent = agent)
   }
 
-  block add_retro(card: CardId, agent: TeamAgentId?, auto: Flag) {
+  block add_retro(card: CardId, agent: TeamAgentId?) {
     ask Cards.read(card)
-    create asked: Retro { run = new RunId; card; agent; auto }
+    create asked: Retro { run = new RunId; card; agent }
     do start_retro(asked)
   }
 
@@ -139,10 +140,7 @@ module Retros
     if act = give_up { ask Cards.give_up_card(card) }
   }
 
-  policy after_done {
-    whenever Cards.card.done(card, commit, wont_do) happens {
-      if not wont_do and not any(r in Retro: r.card = card and r.auto) { do add_retro(card, none, yes) }
-    }
+  policy after_start {
     whenever Executor.run.ended(card, run) happens {
       let retro = Retro of run
       if retro != none and not retro.done {

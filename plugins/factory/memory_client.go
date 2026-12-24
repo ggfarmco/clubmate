@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"clubmate/pkg/cmdid"
+	"clubmate/plugins/factory/internal/dayretro"
 )
 
 const (
@@ -59,6 +61,20 @@ type noteCache struct {
 	writing chan struct{}
 }
 
+type dayNotes struct{ a *app }
+
+var _ dayretro.Notes = dayNotes{}
+
+func (n dayNotes) Read(ctx context.Context, ws string, agents []string) (map[string][]Note, error) {
+	got, err := n.a.fetchNotes(ctx, ws, agents, "")
+	return got.Notes, err
+}
+
+func (n dayNotes) Change(ctx context.Context, ws string, agents []string, opID string, limit time.Duration, fn func(notes map[string][]Note) (string, error)) (string, error) {
+	out, _, err := n.a.changeNotesWithin(ctx, ws, agents, opID, cmp.Or(limit, memoryTimeout), fn)
+	return out.Meta, err
+}
+
 func newNoteCache() *noteCache {
 	return &noteCache{notes: map[string][]Note{}, tried: map[string]time.Time{}, loaded: map[string]bool{}, writing: make(chan struct{}, 1)}
 }
@@ -104,7 +120,7 @@ func (c *noteCache) keepLocked(notes map[string][]Note) bool {
 	changed := false
 	for ag, n := range notes {
 		old, ok := c.notes[ag]
-		if ok && slices.EqualFunc(old, n, sameNote) {
+		if ok && slices.EqualFunc(old, n, dayretro.SameNote) {
 			continue
 		}
 		c.notes[ag], changed = slices.Clone(n), true
@@ -211,11 +227,11 @@ func (a *app) promptNotes(ctx context.Context, ws, agent string) []Note {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "factory: notes of %s: %v\n", agent, err)
 	}
-	return memoryTail(notes)
+	return dayretro.ShownNotes(notes)
 }
 
-func (a *app) applyNotes(ctx context.Context, ws, opID string, ops []noteOp, meta string) (applyReply, error) {
-	ctx, cancel := context.WithTimeout(ctx, memoryTimeout)
+func (a *app) applyNotes(ctx context.Context, ws, opID string, ops []noteOp, meta string, limit time.Duration) (applyReply, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	var out applyReply
 	if err := a.host.RunCommand(ctx, cmdid.MemoryApply, ws, map[string]any{"opId": opID, "ops": ops, "meta": meta}, &out); err != nil {
@@ -227,7 +243,11 @@ func (a *app) applyNotes(ctx context.Context, ws, opID string, ops []noteOp, met
 }
 
 func (a *app) changeNotes(ctx context.Context, ws string, agents []string, opID string, fn func(nb map[string][]Note) (string, error)) (applyReply, bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, notesWait)
+	return a.changeNotesWithin(ctx, ws, agents, opID, memoryTimeout, fn)
+}
+
+func (a *app) changeNotesWithin(ctx context.Context, ws string, agents []string, opID string, limit time.Duration, fn func(nb map[string][]Note) (string, error)) (applyReply, bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, notesWait-memoryTimeout+limit)
 	defer cancel()
 	for _, id := range agents {
 		if err := a.moveAgentNotes(ctx, ws, id); err != nil {
@@ -261,7 +281,7 @@ func (a *app) changeNotes(ctx context.Context, ws string, agents []string, opID 
 	if len(ops) == 0 && opID == "" {
 		return applyReply{Notes: nb, Meta: meta}, false, nil
 	}
-	out, err := a.applyNotes(ctx, ws, opID, ops, meta)
+	out, err := a.applyNotes(ctx, ws, opID, ops, meta, limit)
 	return out, false, err
 }
 
@@ -274,17 +294,11 @@ func noteDiff(agent string, old, next []Note) []noteOp {
 	}
 	for _, n := range next {
 		i := slices.IndexFunc(old, func(x Note) bool { return x.ID == n.ID })
-		if i < 0 || !sameNote(old[i], n) {
+		if i < 0 || !dayretro.SameNote(old[i], n) {
 			ops = append(ops, noteOp{Agent: agent, Op: opPut, Note: n})
 		}
 	}
 	return ops
-}
-
-func sameNote(x, y Note) bool {
-	at := x.At.Equal(y.At)
-	x.At, y.At = time.Time{}, time.Time{}
-	return at && x == y
 }
 
 func (a *app) moveAgentNotes(ctx context.Context, ws, id string) error {
@@ -308,7 +322,7 @@ func (a *app) moveAgentNotes(ctx context.Context, ws, id string) error {
 		for _, n := range ag.Frozen {
 			ops = append(ops, noteOp{Agent: id, Op: opPut, Note: n})
 		}
-		if _, err := a.applyNotes(ctx, ws, migratePrefix+ws+":"+id, ops, ""); err != nil {
+		if _, err := a.applyNotes(ctx, ws, migratePrefix+ws+":"+id, ops, "", memoryTimeout); err != nil {
 			return err
 		}
 	}
@@ -385,7 +399,7 @@ func (a *app) dropNotes(ctx context.Context, ws, agent string) error {
 		return err
 	}
 	if ops := noteDiff(agent, got.Notes[agent], nil); len(ops) > 0 {
-		if _, err := a.applyNotes(ctx, ws, "", ops, ""); err != nil {
+		if _, err := a.applyNotes(ctx, ws, "", ops, "", memoryTimeout); err != nil {
 			return err
 		}
 	}

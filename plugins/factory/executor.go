@@ -7,6 +7,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/factory/internal/dayretro"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -97,9 +98,11 @@ type Executor interface {
 	RemoveWorktree(ctx context.Context, card string) error
 	CloseDone(ctx context.Context, run string) (bool, error)
 	CardSession(card string) (CardSession, bool)
+	RunsOf(card string) []string
 	Turn(run string) int
 	TurnOver(ctx context.Context, run string) (bool, error)
 	Tell(ctx context.Context, run string)
+	Findings(ctx context.Context, ws string, runs []string) ([]dayretro.Finding, error)
 	Events() <-chan ExecEvent
 	RunOf(session string) (string, bool)
 	RunFor(ctx context.Context, ws, session string) (string, bool, error)

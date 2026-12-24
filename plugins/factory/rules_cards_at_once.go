@@ -59,9 +59,9 @@ func (c cardsChoice) offer(list []busyAgent) (busyAgent, bool) {
 		return busyAgent{}, false
 	}
 	ag := list[0]
-	_, asks := ag.asking()
+	_, asks := askingCard(ag)
 	elsewhere := slices.ContainsFunc(ag.Cards, func(c busyCard) bool { return c.On != "" })
-	return ag, elsewhere && !asks && !ag.waitsLimit()
+	return ag, elsewhere && !asks && !allLimited(ag)
 }
 
 func (c cardsChoice) offerText() (line, button string) {

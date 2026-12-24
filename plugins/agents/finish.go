@@ -87,6 +87,9 @@ func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool
 		return []acp.ContentBlock{{Type: "text", Text: gf.policy()}}, policyTold{}
 	}
 	out := []acp.ContentBlock{{Type: "text", Text: a.modeText(ctx, rec)}}
+	if rec.quiet() {
+		return out, policyTold{}
+	}
 	if len(a.children(rec.ID)) > 0 {
 		out = append(out, acp.ContentBlock{Type: "text", Text: orchestratorText})
 	}
@@ -129,6 +132,8 @@ func (a *app) modeText(ctx context.Context, rec record) string {
 
 func (a *app) finishText(ctx context.Context, rec record) string {
 	switch {
+	case rec.quiet():
+		return quietText
 	case rec.Card != nil:
 		return finishCardText
 	case rec.ParentSession == "" && rec.Finish == finishMerge:
@@ -421,7 +426,10 @@ func (a *app) setFork(ctx context.Context, s *session) {
 }
 
 func afkTextFor(rec record) string {
-	if rec.Card != nil {
+	switch {
+	case rec.quiet():
+		return quietText
+	case rec.Card != nil:
 		return afkCardText
 	}
 	return afkText

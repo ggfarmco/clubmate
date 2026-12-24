@@ -326,6 +326,9 @@ func (p *agentProc) Request(ctx context.Context, id, method string, params json.
 			return acp.RequestPermissionResponse{Outcome: out}, nil
 		}
 	}
+	if s.snapshot().quiet() {
+		return acp.RequestPermissionResponse{Outcome: quietAnswer(s.discussCallOf(req), req.Options)}, nil
+	}
 	if s.snapshot().Night != "" {
 		s.noteRefused()
 		return acp.RequestPermissionResponse{Outcome: nightOutcome(req.Options)}, nil

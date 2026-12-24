@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	councils "clubmate/plugins/factory/internal/council"
 )
 
 const (
@@ -21,10 +22,10 @@ const (
 	outcomeUser = "user"
 
 	whyNoOpinion  = "no expert gave an opinion"
-	whyLate       = "still limited after 60 minutes"
+	whyLate       = councils.WhyLate
 	whyNobody     = "nobody fills this role"
 	whySilentSeat = "it ended its turn without an opinion"
-	whyCrashed    = "crashed twice"
+	whyCrashed    = councils.WhyCrashed
 	whyWentOn     = "the user went on without it"
 	noReason      = "no reason given"
 
@@ -81,14 +82,6 @@ func (c Card) opinionsUnposted() bool {
 	return c.council != nil && c.council.Closed && !c.council.Posted
 }
 
-func (s seat) open() bool {
-	return s.State == seatWaiting || s.State == seatWorking
-}
-
-func (s seat) limitedAt(now time.Time) bool {
-	return s.open() && s.Limited && (s.LimitBack == nil || s.LimitBack.After(now))
-}
-
 func tally(rule string, n, yes, no int) string {
 	if n > 0 && rule == ruleMajority {
 		switch {
@@ -121,32 +114,16 @@ func (k *council) votes() (n, yes, no int) {
 	return len(k.Seats), yes, no
 }
 
-func lateAt(k *council, now time.Time) *time.Time {
-	if k.Kind == councilOpinions && k.count(seatIn) == 0 {
-		return nil
+func (k *council) limitRule() councils.LimitRule {
+	rule := councils.LimitRule{After: lateAfter}
+	if k.Kind == councilOpinions {
+		rule.Need = 1
 	}
-	open := false
-	for _, s := range k.Seats {
-		if !s.open() {
-			continue
-		}
-		if !s.limitedAt(now) {
-			return nil
-		}
-		open = true
-	}
-	switch {
-	case !open:
-		return nil
-	case k.Deadline != nil:
-		return k.Deadline
-	}
-	at := now.Add(lateAfter)
-	return &at
+	return rule
 }
 
 func (c *Card) settleSeats(k *council) bool {
-	if slices.ContainsFunc(k.Seats, seat.open) {
+	if slices.ContainsFunc(k.Seats, seat.Open) {
 		return false
 	}
 	k.Deadline = nil
@@ -164,34 +141,6 @@ func (c *Card) settleSeats(k *council) bool {
 func (k *council) result() string {
 	n, yes, no := k.votes()
 	return tally(k.Rule, n, yes, no)
-}
-
-func (c *Card) tickSeats(now time.Time) bool {
-	changed := false
-	for _, k := range c.councils() {
-		if k.Closed || k.Over {
-			continue
-		}
-		if !c.live(k) {
-			k.Over, changed = true, true
-			continue
-		}
-		late := lateAt(k, now)
-		if !sameTime(late, k.Deadline) {
-			k.Deadline, changed = late, true
-		}
-		if late == nil || now.Before(*late) {
-			continue
-		}
-		for i := range k.Seats {
-			if k.Seats[i].open() {
-				k.Seats[i].State, k.Seats[i].Why, k.Seats[i].Fresh = seatMissing, whyLate, true
-			}
-		}
-		c.settleSeats(k)
-		changed = true
-	}
-	return changed
 }
 
 func (k *council) inOrder() []seat {
@@ -222,7 +171,7 @@ func (k *council) summary() string {
 			add(s.Word, name)
 		case s.State == seatSkipped && !s.ByUser:
 			add(seatSkipped, name+" ("+cmp.Or(s.Why, noReason)+")")
-		case s.open():
+		case s.Open():
 			add(seatMissing, name)
 		default:
 			add(seatMissing, name+" ("+cmp.Or(s.Why, noReason)+")")
@@ -252,7 +201,7 @@ func (k *council) markText(endedEarly bool) string {
 		add("The vote stopped. %s had voted.", count)
 	case k.Closed:
 		add(headFinished + ".")
-	case in == 0 && !slices.ContainsFunc(k.Seats, seat.open):
+	case in == 0 && !slices.ContainsFunc(k.Seats, seat.Open):
 		add("No expert gave an opinion.")
 	default:
 		add("Experts stopped. %s were done.", count)
@@ -279,18 +228,18 @@ func (k *council) markText(endedEarly bool) string {
 	for _, s := range k.Seats {
 		switch {
 		case s.State == seatIn:
-		case s.open():
-			add("%s had not finished.", s.name())
+		case s.Open():
+			add("%s had not finished.", s.Name())
 		case s.State == seatSkipped && s.ByUser && votes:
-			add("The vote went on without %s.", s.name())
+			add("The vote went on without %s.", s.Name())
 		case s.State == seatSkipped && s.ByUser:
-			add("The card went on without %s.", s.name())
+			add("The card went on without %s.", s.Name())
 		case s.State == seatSkipped:
-			add("The Analyst left %s out: %s.", s.name(), strings.TrimSuffix(cmp.Or(s.Why, noReason), "."))
+			add("The Analyst left %s out: %s.", s.Name(), strings.TrimSuffix(cmp.Or(s.Why, noReason), "."))
 		case votes:
-			add("%s did not vote: %s.", s.name(), strings.TrimSuffix(cmp.Or(s.Why, noReason), "."))
+			add("%s did not vote: %s.", s.Name(), strings.TrimSuffix(cmp.Or(s.Why, noReason), "."))
 		default:
-			add("%s gave no opinion: %s.", s.name(), strings.TrimSuffix(cmp.Or(s.Why, noReason), "."))
+			add("%s gave no opinion: %s.", s.Name(), strings.TrimSuffix(cmp.Or(s.Why, noReason), "."))
 		}
 	}
 	if votes && k.Closed {
@@ -316,8 +265,8 @@ func (k *council) panelLine(reqs []Request) string {
 		asks := false
 		for _, s := range k.Seats {
 			switch {
-			case !s.open():
-			case s.asks(reqs):
+			case !s.Open():
+			case seatAsks(s, reqs):
 				asks = true
 			default:
 				others++
@@ -406,7 +355,7 @@ func (k *council) verdictLine(returns int) string {
 	return line + ". " + capital(strings.Replace(ruleNeeds(k.Rule, n), "the card", "a card", 1)) + "."
 }
 
-func (s seat) asks(reqs []Request) bool {
+func seatAsks(s seat, reqs []Request) bool {
 	if s.State != seatWorking {
 		return false
 	}
@@ -414,7 +363,7 @@ func (s seat) asks(reqs []Request) bool {
 	return ok && q.asksNow() && isUserAddress(q.To)
 }
 
-func (s seat) limitWords() string {
+func limitBackWords(s seat) string {
 	if s.LimitBack == nil {
 		return ""
 	}
@@ -432,19 +381,19 @@ func wordTone(word string) string {
 	return map[string]string{wordAgree: sdui.PartAgrees, wordRemarks: sdui.PartRemarks, wordAgainst: sdui.PartAgainst}[word]
 }
 
-func (s seat) words(k *council, lead string, on seatNow) (state, tone, detail string) {
+func seatWords(s seat, k *council, lead string, on seatNow) (state, tone, detail string) {
 	votes := k.Kind == councilVotes
 	none := "No opinion"
 	if votes {
 		none = "No vote"
 	}
-	if s.Tries > 1 && s.Fault != "" && s.open() {
+	if s.Tries > 1 && s.Fault != "" && s.Open() {
 		detail = "The first try failed: " + s.Fault
 	}
 	switch {
-	case s.asks(on.Reqs):
+	case seatAsks(s, on.Reqs):
 		return "Asks you", sdui.PartAsks, ""
-	case s.limitedAt(on.Now):
+	case s.LimitedAt(on.Now):
 		if k.Deadline != nil {
 			at := k.Deadline.In(time.Local).Format(clockLayout)
 			detail = lead + " starts without it at " + at + ", an hour after the others."
@@ -452,7 +401,7 @@ func (s seat) words(k *council, lead string, on seatNow) (state, tone, detail st
 				detail = "The vote ends without it at " + at + ", an hour after the others."
 			}
 		}
-		back := s.limitWords()
+		back := limitBackWords(s)
 		switch {
 		case back != "" && votes:
 			return "At its usage limit, back " + back, sdui.PartQueued, detail
@@ -489,7 +438,7 @@ func (s seat) words(k *council, lead string, on seatNow) (state, tone, detail st
 			detail = cmp.Or(s.Fault, detail)
 		}
 	case whyLate:
-		if back := s.limitWords(); votes && back != "" {
+		if back := limitBackWords(s); votes && back != "" {
 			return none + keySeparator + "usage limit until " + back, sdui.PartMissing, ""
 		}
 		detail = "It was at its usage limit an hour after the others."
@@ -504,16 +453,16 @@ func (s seat) words(k *council, lead string, on seatNow) (state, tone, detail st
 }
 
 func withoutWords(b Board, k *council, s seat) (title, message string) {
-	title = "Continue without " + s.name() + "?"
+	title = "Continue without " + s.Name() + "?"
 	if k.Kind == councilVotes {
 		n := len(k.Seats)
 		if k.Rule == ruleMajority {
-			return title, fmt.Sprintf("The vote goes on without %s. %d of the %d votes must be for.", s.name(), n/2+1, n)
+			return title, fmt.Sprintf("The vote goes on without %s. %d of the %d votes must be for.", s.Name(), n/2+1, n)
 		}
 		return title, fmt.Sprintf("All %d must be for, so this vote cannot pass. If nobody is against, you decide.", n)
 	}
 	in := k.count(seatIn)
-	left := slices.ContainsFunc(k.Seats, func(o seat) bool { return o.Role != s.Role && o.open() })
+	left := slices.ContainsFunc(k.Seats, func(o seat) bool { return o.Role != s.Role && o.Open() })
 	lead := stepLead(b, k.Step)
 	switch {
 	case left:
@@ -525,7 +474,7 @@ func withoutWords(b Board, k *council, s seat) (title, message string) {
 	default:
 		message = lead + " starts now with " + countNoun(in, "opinion") + "."
 	}
-	return title, message + " The card will say that you left " + s.name() + " out."
+	return title, message + " The card will say that you left " + s.Name() + " out."
 }
 
 func (k *council) headline(b Board, c Card, busy map[string]string, now time.Time) lineWords {
@@ -537,7 +486,7 @@ func (k *council) headline(b Board, c Card, busy map[string]string, now time.Tim
 		return lineWords{Icon: "play.circle", Text: "Experts vote", Detail: since, Stacked: true}
 	}
 	if s, why := k.waitsFor(busy, now); s != nil {
-		return lineWords{Icon: "clock", Text: "Waits for " + s.name(), Detail: joinRow(why, since), Stacked: true}
+		return lineWords{Icon: "clock", Text: "Waits for " + s.Name(), Detail: joinRow(why, since), Stacked: true}
 	}
 	n := len(k.Seats) - k.leftOut()
 	return lineWords{Icon: "play.circle", Text: "Experts at work", Detail: joinRow(stepLead(b, k.Step)+" starts when all "+strconv.Itoa(n)+" are done", since), Stacked: true}
@@ -547,8 +496,8 @@ func (k *council) waitsFor(busy map[string]string, now time.Time) (*seat, string
 	var waits *seat
 	for i, s := range k.Seats {
 		switch {
-		case !s.open():
-		case s.State == seatWorking && !s.limitedAt(now):
+		case !s.Open():
+		case s.State == seatWorking && !s.LimitedAt(now):
 			return nil, ""
 		case waits == nil:
 			waits = &k.Seats[i]
@@ -557,9 +506,9 @@ func (k *council) waitsFor(busy map[string]string, now time.Time) (*seat, string
 	switch {
 	case waits == nil:
 		return nil, ""
-	case waits.limitedAt(now) && waits.LimitBack != nil:
-		return waits, "at its usage limit, back " + waits.limitWords()
-	case waits.limitedAt(now):
+	case waits.LimitedAt(now) && waits.LimitBack != nil:
+		return waits, "at its usage limit, back " + limitBackWords(*waits)
+	case waits.LimitedAt(now):
 		return waits, cmp.Or(waits.Why, "at its usage limit")
 	case busy[waits.Role] != "":
 		return waits, busy[waits.Role]

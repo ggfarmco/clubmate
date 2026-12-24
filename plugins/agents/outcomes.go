@@ -450,7 +450,7 @@ func (s *session) outcomeLocked() sessionOutcome {
 		GateFor:     rec.GateFor,
 		Prompts:     rec.Prompts,
 		PromptArms:  rec.PromptArms,
-		Night:       rec.Night != "",
+		Night:       rec.unlisted(),
 		Closed:      rec.closed(),
 	}
 	if rec.Exp != nil {
@@ -535,7 +535,7 @@ func (a *app) outcomesCommand(ctx context.Context, cmd pluginsdk.CommandRun, arg
 	recs := map[string]record{}
 	for _, s := range a.allSessions() {
 		rec := s.snapshot()
-		if rec.isAside() || agent && rec.Night != "" && rec.ID != cmd.Caller {
+		if rec.isAside() || agent && rec.unlisted() && rec.ID != cmd.Caller {
 			continue
 		}
 		live[rec.ID], recs[rec.ID] = s, rec

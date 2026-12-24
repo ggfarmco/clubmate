@@ -836,7 +836,7 @@ func heldGate(gates []gateConfig, primary string, rec record, wrote []string, sn
 }
 
 func doneHoldable(rec record) bool {
-	return rec.GateFor == nil && rec.Run == nil && !rec.isAside() && !rec.restricted()
+	return rec.GateFor == nil && rec.Run == nil && !rec.isAside() && !rec.restricted() && !rec.quiet()
 }
 
 func holdsKind(sessions []string, rec record) bool {

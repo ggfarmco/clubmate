@@ -55,6 +55,9 @@ func (a *app) homeTree(ws string) sdui.Node {
 		items = append(items, row)
 	}
 	items = append(items, a.blockedRows(ws)...)
+	if row, ok := a.dayRow(ws); ok {
+		items = append(items, row)
+	}
 	items = append(items, a.boardRows(ws)...)
 	list := sdui.WithPickLocal(sdui.List("pages", items, "").WithFilter("Filter cards", 0))
 	list = list.WithMarked(a.sidebarMark(ws)).WithPhoneItems(a.phoneRows(ws, needs, items))
@@ -89,14 +92,17 @@ func (a *app) phoneRows(ws string, needs []Need, items []sdui.Item) []sdui.Phone
 	add := rows[newBoardPage]
 	add.Icon = "plus"
 	out = append(out, add)
-	stuck := a.blockedRows(ws)
-	if len(stuck) > 0 {
+	stuck, day := a.blockedRows(ws), rows[kindDay]
+	if len(stuck) > 0 || day.ID != "" {
 		out = append(out, sdui.PhoneItem{ID: "phone/more", Section: true})
 	}
 	for _, it := range stuck {
 		row := rows[it.ID]
 		row.Label = strings.Join(slices.DeleteFunc([]string{it.Label, it.Caption}, func(s string) bool { return s == "" }), keySeparator)
 		out = append(out, row)
+	}
+	if day.ID != "" {
+		out = append(out, day)
 	}
 	return out
 }

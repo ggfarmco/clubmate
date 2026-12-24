@@ -48,7 +48,7 @@ func cardLimit(c Card) *agentsapi.Limit {
 	var first *seat
 	for i := range k.Seats {
 		s := &k.Seats[i]
-		if s.open() && s.Limited && s.Limit != nil && (first == nil || backBefore(s.LimitBack, first.LimitBack)) {
+		if s.Open() && s.Limited && s.Limit != nil && (first == nil || backBefore(s.LimitBack, first.LimitBack)) {
 			first = s
 		}
 	}
@@ -82,8 +82,4 @@ func (k *council) keepLimits() *council {
 		}
 	}
 	return out
-}
-
-func sameLimit(x, y *agentsapi.Limit) bool {
-	return x == nil && y == nil || x != nil && y != nil && x.Same(*y)
 }

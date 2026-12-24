@@ -32,28 +32,34 @@ func retroAcceptCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, a
 	if args.All == (args.Note != "") {
 		return nil, errAcceptTarget
 	}
+	copies, err := a.copiesOf(ctx, cmd.WorkspaceID, args.Agent, args.Note)
+	if err != nil {
+		return nil, err
+	}
 	var note Note
 	var count int
-	_, _, err := a.changeNotes(ctx, cmd.WorkspaceID, []string{args.Agent}, "", func(nb map[string][]Note) (string, error) {
-		notes := nb[args.Agent]
-		if args.All {
-			for i, n := range notes {
-				if freshNote(n) {
-					notes[i] = acceptedNote(n)
-					count++
-				}
+	_, _, err = a.changeNotes(ctx, cmd.WorkspaceID, copies.agents, "", func(nb map[string][]Note) (string, error) {
+		mine := nb[args.Agent]
+		if !args.All {
+			i := slices.IndexFunc(mine, func(n Note) bool { return n.ID == args.Note })
+			if i < 0 {
+				return "", errNoteNotFound
 			}
-			return "", nil
+			if !freshNote(mine[i]) {
+				return "", errNothingAccept
+			}
+			mine, note = mine[i:i+1], acceptedNote(mine[i])
 		}
-		i := slices.IndexFunc(notes, func(n Note) bool { return n.ID == args.Note })
-		if i < 0 {
-			return "", errNoteNotFound
+		for _, n := range slices.Clone(mine) {
+			if !freshNote(n) {
+				continue
+			}
+			count++
+			for agent, id := range copies.of(nb, n.ID) {
+				i := slices.IndexFunc(nb[agent], func(c Note) bool { return c.ID == id })
+				nb[agent][i] = acceptedNote(nb[agent][i])
+			}
 		}
-		if !freshNote(notes[i]) {
-			return "", errNothingAccept
-		}
-		notes[i] = acceptedNote(notes[i])
-		note, count = notes[i], 1
 		return "", nil
 	})
 	if err != nil {

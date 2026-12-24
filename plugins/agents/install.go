@@ -74,20 +74,20 @@ func goneText(rec record) string {
 	return agentLabel(rec.Agent) + " is no longer in Clubmate. This session stays read-only."
 }
 
-func launcherFor(ctx context.Context, stateDir string, ag agent.Agent, workspace, root string, sessionEnv map[string]string, drop []string, installing func(bool)) (launch, error) {
+func launcherFor(ctx context.Context, stateDir string, ag agent.Agent, workspace, root string, sessionEnv map[string]string, drop []string, confined bool, installing func(bool)) (launch, error) {
 	cmd := os.Getenv(agent.CommandEnv(ag.ID()))
 	mcp := []acp.McpServer{}
 	if cmd == "" {
 		mcp = clubmateMCP(workspace)
 	}
-	l, err := ag.Launch(ctx, agent.LaunchInput{StateDir: stateDir, Workspace: workspace, Root: root, Command: cmd, MCP: len(mcp) > 0, Env: agentEnv(workspace, drop...), SessionEnv: sessionEnv, Installing: installing})
+	l, err := ag.Launch(ctx, agent.LaunchInput{StateDir: stateDir, Workspace: workspace, Root: root, Command: cmd, MCP: len(mcp) > 0, Env: agentEnv(workspace, drop...), SessionEnv: sessionEnv, Confined: confined, Installing: installing})
 	if err != nil {
 		return launch{}, err
 	}
 	return launch{argv: l.Argv, env: l.Env, mcp: mcp, registered: l.Registered}, nil
 }
 
-var droppedEnv = []string{contract.WorkspaceEnv, "CLUBMATE_PLUGIN_ID", "CLUBMATE_PLUGIN_STATE_DIR", "CLUBMATE_PLUGIN_RUNTIME_DIR", "CLUBMATE_FLAVOR", "CLUBMATE_RESOURCES", contract.SecretsCallerEnv, contract.SecretsURLEnv}
+var droppedEnv = []string{contract.WorkspaceEnv, contract.MCPToolsEnv, "CLUBMATE_PLUGIN_ID", "CLUBMATE_PLUGIN_STATE_DIR", "CLUBMATE_PLUGIN_RUNTIME_DIR", "CLUBMATE_FLAVOR", "CLUBMATE_RESOURCES", contract.SecretsCallerEnv, contract.SecretsURLEnv}
 
 func agentEnv(workspace string, drop ...string) []string {
 	out := paths.StripDefaults(slices.DeleteFunc(os.Environ(), func(kv string) bool {
@@ -151,9 +151,7 @@ func coreDirs() []acp.EnvVariable {
 
 func sessionInput(stateDir string, ag agent.Agent, rec record, advisor string, self selfParts, chrome, plain bool) agent.SessionInput {
 	in := agent.SessionInput{RecordID: rec.ID, Worktree: rec.Worktree, Advisor: advisor, Env: map[string]string{agentSessionEnv: rec.ID}, Chrome: chrome, Lean: rec.lean(), NoAdvisor: rec.lean(), Restricted: rec.restricted(), DisallowedTools: rec.DisallowedTools, Reads: cardReads(stateDir, rec), Delegated: rec.ParentSession != "" && !rec.isAside()}
-	if rec.Night != "" {
-		in.Night = &agent.Night{Tools: nightTools, MaxTurns: nightMaxTurns, Allow: rec.Allow}
-	}
+	in.Night = rec.confined()
 	if rec.SystemPrompt != "" {
 		in.SystemText = rec.SystemPrompt
 		return in
@@ -163,6 +161,8 @@ func sessionInput(stateDir string, ag agent.Agent, rec record, advisor string, s
 	switch {
 	case rec.isAside():
 		text = asideSystemText
+	case rec.quiet():
+		text = ""
 	case rec.Card != nil:
 		text = strings.TrimSpace(askUserFor(askTool(ag)))
 	case rec.ParentSession == "":
@@ -177,7 +177,7 @@ func sessionInput(stateDir string, ag agent.Agent, rec record, advisor string, s
 	if self.Prompt != "" {
 		text += "\n\n" + self.Prompt
 	}
-	in.SystemText = text
+	in.SystemText = strings.TrimSpace(text)
 	return in
 }
 

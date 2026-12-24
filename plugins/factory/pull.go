@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"clubmate/pkg/id"
+	councils "clubmate/plugins/factory/internal/council"
+	"clubmate/plugins/factory/internal/dayretro"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/coalesce"
 )
@@ -330,7 +332,7 @@ func (a *app) take(ctx context.Context, ws string, item pullItem, rts *runtimeRe
 
 func (a *app) holdForLimit(ctx context.Context, ws, cardID, step string, r route) error {
 	_, err := a.store.mutateCard(ctx, ws, cardID, func(c *Card) error {
-		known := c.State == stateWaitsForLimit && sameLimit(c.Limit, r.Limit)
+		known := c.State == stateWaitsForLimit && councils.SameLimit(c.Limit, r.Limit)
 		if c.State != stateQueued && c.State != stateWaitsForLimit || known || c.Step != step {
 			return errNoChange
 		}
@@ -418,11 +420,11 @@ func (a *app) sameAgent(ws string, b Board, c Card, step Step) (Address, Step) {
 }
 
 func (a *app) setWaits(ctx context.Context, ws string, c Card, text string, busy []busyAgent) error {
-	if c.Waits == text && sameBusy(c.WaitsFor, busy) {
+	if c.Waits == text && councils.SameBusy(c.WaitsFor, busy) {
 		return nil
 	}
 	_, err := a.store.mutateCard(ctx, ws, c.ID, func(cur *Card) error {
-		if cur.State != stateQueued || cur.Step != c.Step || cur.Waits == text && sameBusy(cur.WaitsFor, busy) {
+		if cur.State != stateQueued || cur.Step != c.Step || cur.Waits == text && councils.SameBusy(cur.WaitsFor, busy) {
 			return errNoChange
 		}
 		if _, held := a.store.claim(ws, cur.ID); held {
@@ -755,6 +757,7 @@ func (a *app) loop() {
 			a.startFeed(ws, board)
 		}
 		a.pass(ctx, ws)
+		a.tellDay(ws)
 	}
 	ticker := time.NewTicker(pullTick)
 	defer ticker.Stop()
@@ -813,6 +816,7 @@ func (a *app) pass(ctx context.Context, ws string) {
 		}
 		a.moveNotes(ctx, ws)
 		a.startLogs(ctx, ws)
+		a.dayPass(ctx, ws)
 	}
 	if err := a.pullOnce(ctx, ws); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: pull %s: %v\n", ws, err)
@@ -839,6 +843,7 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 		for _, ws := range a.store.workspaces() {
 			a.askAfterStart(ctx, ws)
 			a.tellAsking(ws)
+			a.tellDay(ws)
 			a.touch(ws, "", "")
 			a.sendAgents(ctx, ws)
 		}
@@ -862,6 +867,10 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 	}
 	if err := a.store.ensure(ctx, ev.Workspace); err != nil {
 		fmt.Fprintf(os.Stderr, "factory: event %s: %v\n", ev.Kind, err)
+		return
+	}
+	if dayretro.IsDay(ev.Card) {
+		a.dayEvent(ctx, ev)
 		return
 	}
 	if board, ok := a.boardOf(ev.Workspace, strings.TrimSuffix(ev.Card, revertSuffix)); ok {
@@ -1118,7 +1127,7 @@ func (a *app) limit(ctx context.Context, ev ExecEvent) error {
 		case ev.Kind == execLimit && (c.State == stateWorking || c.State == stateWaitsForLimit):
 			runtime := a.runtimeOfCard(ev.Workspace, *c)
 			limit := cmp.Or(ev.Limit, &agentsapi.Limit{Runtime: runtime})
-			if c.State == stateWaitsForLimit && sameTime(c.LimitBack, ev.Until) && sameLimit(c.Limit, limit) {
+			if c.State == stateWaitsForLimit && councils.SameTime(c.LimitBack, ev.Until) && councils.SameLimit(c.Limit, limit) {
 				return errNoChange
 			}
 			c.State, c.LimitBack, c.Limit = stateWaitsForLimit, ev.Until, limit
@@ -1395,7 +1404,7 @@ func (a *app) waitsChanged(ws string, cards map[string]bool) bool {
 			}
 			c, ok := a.store.card(ws, held.Card)
 			state, back := a.heldState(ws, c, ag.Agent)
-			return !ok || state != held.State || !sameTime(back, held.Back)
+			return !ok || state != held.State || !councils.SameTime(back, held.Back)
 		})
 	}
 	for _, q := range a.store.cardsAll(ws) {

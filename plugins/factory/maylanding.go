@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/factory/internal/dayretro"
 )
 
 const (
@@ -26,6 +27,7 @@ const (
 	mayLandOther     = "Another session works on card #%s now. Nothing was committed. Do not call git_land again: end your turn."
 	mayLandNoRun     = "Clubmate could not read yet which session works on card #%s, so nothing was committed. Call git_land again in this turn; if it says this again, end your turn and say so."
 	mayLandWaits     = "Card #%s waits for %s. Nothing was committed. Do not call git_land again: end your turn, and Clubmate prompts you in this session when it goes on."
+	mayLandDay       = "A session of the daily retro lands nothing. Nothing was committed. Do not call git_land again: end your turn."
 	mayLandRevert    = "The user did not ask to revert card #%s. Nothing was committed. End your turn."
 )
 
@@ -49,6 +51,9 @@ func mayLandCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args 
 		return nil, errAgentsOnly
 	}
 	ws := cmd.WorkspaceID
+	if dayretro.IsDay(args.Card) {
+		return mayLandReply{Text: mayLandDay}, nil
+	}
 	card, revert := strings.CutSuffix(args.Card, revertSuffix)
 	p, ok := a.store.card(ws, card)
 	if text := a.notItsSession(ctx, ws, args); text != "" {

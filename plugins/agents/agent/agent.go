@@ -37,6 +37,7 @@ type LaunchInput struct {
 	MCP        bool
 	Env        []string
 	SessionEnv map[string]string
+	Confined   bool
 	Installing func(bool)
 }
 

@@ -167,7 +167,6 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	require.NotEmpty(t, commit)
 
 	f.waitHub(orchestrator, "card "+card+" landed as "+commit)
-	testutil.Eventually(t, func() bool { return f.sessionsPerStep(card)["retro"] == 1 }, flowWait)
 
 	posted := testutil.WaitEvents(t, f.h.Bus, "notify.posted", func(events []bus.Event) bool { return len(withRequest(events, "card:"+card)) > 0 })
 
@@ -187,7 +186,7 @@ func TestIdeaGoesToMainThroughTheBoard(t *testing.T) {
 	}, routeOf(reply.Timeline))
 	assert.True(t, reply.Card.Marks.DecidedForYou)
 
-	assert.Equal(t, map[string]int{"analyst": 1, "architect": 2, "dev": 1, "qa": 1, "security": 1, "retro": 1}, f.sessionsPerStep(card))
+	assert.Equal(t, map[string]int{"analyst": 1, "architect": 2, "dev": 1, "qa": 1, "security": 1}, f.sessionsPerStep(card))
 
 	cardSessions := f.cardSessions(card)
 	for _, ev := range posted {
@@ -327,9 +326,8 @@ func TestPullRequestUntilMerged(t *testing.T) {
 		commit := f.merge(card, "squash")
 		f.hostSays(dev, map[string]any{"state": "MERGED", "mergeCommit": map[string]string{"oid": commit}})
 		f.waitDone(card, commit, "commit")
-		testutil.Eventually(t, func() bool { return f.sessionsPerStep(card)["retro"] == 1 }, flowWait)
 		require.NoError(t, f.user("factory.pr-check", map[string]any{}, nil))
-		testutil.Never(t, func() bool { return f.events("factory.card.done") > 1 || f.sessionsPerStep(card)["retro"] > 1 }, time.Second)
+		testutil.Never(t, func() bool { return f.events("factory.card.done") > 1 || f.sessionsPerStep(card)["retro"] > 0 }, time.Second)
 		testutil.Eventually(t, func() bool { _, err := os.Stat(dev.Worktree); return err != nil }, flowWait)
 	})
 	t.Run("gitlab", func(t *testing.T) {

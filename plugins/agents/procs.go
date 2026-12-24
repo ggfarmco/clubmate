@@ -101,7 +101,7 @@ func (a *app) startProc(ctx context.Context, rec record) (*agentProc, error) {
 		return nil, agent.Unknown(id)
 	}
 	env := a.processEnv(ctx, ag, rec)
-	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.envDrop.droppedFor(ag), a.setupChecks.installingFor(ag.ID()))
+	l, err := launcherFor(context.WithoutCancel(ctx), a.stateDir, ag, workspace, root, env, a.envDrop.droppedFor(ag), rec.quiet(), a.setupChecks.installingFor(ag.ID()))
 	a.setupChecks.launched(ag.ID(), err)
 	if err != nil {
 		return nil, err

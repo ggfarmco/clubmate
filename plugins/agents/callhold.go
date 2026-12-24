@@ -267,8 +267,12 @@ func (a *app) holdCall(ctx context.Context, s *session, p *agentProc, request st
 	if (err == nil || place.Repo != "") && tool != "" && len(input) > 0 {
 		hits = toolgate.Hits(callRules(gates, primary, place.Repo), tool, input)
 	}
+	unread := err != nil || tool == "" || len(input) == 0 || call == "" || marked(dir, call)
+	if rec.quiet() {
+		return nightOutcome(req.Options), unread || len(hits) > 0
+	}
 	if len(hits) == 0 || call == "" {
-		if err != nil || tool == "" || len(input) == 0 || call == "" || marked(dir, call) {
+		if unread {
 			s.markUserOnly(request)
 		}
 		return acp.PermissionOutcome{}, false

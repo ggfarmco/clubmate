@@ -16,6 +16,8 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/pkg/texts"
+	"clubmate/plugins/factory/internal/dayretro"
 )
 
 const (
@@ -27,6 +29,7 @@ const (
 	actionNotesAccept    = "notesAccept"
 	actionNoteRemove     = "noteRemove"
 	actionNoteTranscript = "noteTranscript"
+	actionNoteDay        = "noteDay"
 	actionRetro          = "retro"
 
 	formNote = "note"
@@ -35,9 +38,11 @@ const (
 
 	keepSuffix        = "/keep/"
 	undoSuffix        = "/undo/"
+	dayRetroSuffix    = "/retro/"
 	transcriptSuffix  = "/transcript/"
 	instructionsLines = 12
 	noneYet           = "none yet"
+	textOpenDay       = "Open the retro"
 )
 
 const (
@@ -50,6 +55,7 @@ var (
 	profileKeys = []string{"e", "n", "r", "u", "m", "esc", "cmd+[", "cmd+n"}
 
 	errNoTranscript = errors.New("this note has no transcript")
+	errNoDayRetro   = errors.New("the daily retro of this note is gone")
 )
 
 func (a *app) runtimeNote(ws, runtime string) string {
@@ -276,17 +282,21 @@ func (a *app) memoryNode(ws, id string, ag Agent) sdui.Node {
 		nodes = append(nodes, sdui.MutedText("New notes are saved and in use. Undo takes one back."))
 	}
 	items := make([]sdui.Item, 0, len(notes))
+	shared := a.sharedNotes(ws, ag.ID, notes)
 	for _, n := range slices.Backward(notes) {
+		with := shared[n.ID]
 		if freshNote(n) {
-			nodes = append(nodes, noteCard(id, n))
+			nodes = append(nodes, noteCard(id, n, with))
 			continue
 		}
 		menu := []sdui.MenuEntry{{Action: actionNoteEdit, Label: "Edit"}}
-		if n.Run != "" {
+		if with.day != "" {
+			menu = append(menu, sdui.MenuEntry{Action: actionNoteDay, Label: textOpenDay})
+		} else if n.Run != "" {
 			menu = append(menu, sdui.MenuEntry{Action: actionNoteTranscript, Label: "Open the transcript of " + n.Source})
 		}
 		menu = append(menu, sdui.MenuEntry{Action: actionNoteRemove, Label: "Remove", Destructive: true, Confirm: "Remove this note?"})
-		items = append(items, sdui.Item{ID: n.ID, Label: n.Text, Caption: noteSource(n), Icon: "note.text", Menu: menu})
+		items = append(items, sdui.Item{ID: n.ID, Label: n.Text, Caption: joinRow(noteSource(n), with.also()), Icon: "note.text", Menu: menu})
 	}
 	if len(items) > 0 {
 		nodes = append(nodes, sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/notes", items, ""), actionNoteEdit)))
@@ -298,8 +308,12 @@ func noteSource(n Note) string {
 	line := n.At.In(time.Local).Format(noteLayout)
 	source, retro := strings.CutPrefix(n.Source, "retro ")
 	switch {
+	case retro && !strings.HasPrefix(source, "#"):
+		line += " · from the daily retro"
 	case retro:
 		line += " · from the retro on " + source
+	case strings.HasPrefix(n.Source, dayretro.SourceTidy):
+		line += " · from the memory cleanup"
 	case n.Source != "":
 		line += keySeparator + n.Source
 	}
@@ -310,26 +324,73 @@ func freshNote(n Note) bool {
 	return n.New || n.Prev != ""
 }
 
-func noteCard(id string, n Note) sdui.Node {
+type sharedNote struct {
+	day   string
+	topic string
+	names []string
+}
+
+func (s sharedNote) also() string {
+	if len(s.names) == 0 {
+		return ""
+	}
+	return "also " + texts.And(s.names)
+}
+
+func (a *app) sharedNotes(ws, agent string, notes []Note) map[string]sharedNote {
+	days := a.days.Days(ws)
+	lessons := dayretro.Lessons(days)
+	if len(lessons) == 0 {
+		return nil
+	}
+	all := map[string][]Note{agent: notes}
+	for _, ag := range a.store.agents(ws) {
+		if ag.ID != agent {
+			all[ag.ID], _ = a.profileNotes(ag)
+		}
+	}
+	out := map[string]sharedNote{}
+	for _, n := range notes {
+		l, ok := dayretro.LessonIn(lessons, agent, n.ID)
+		if !ok {
+			continue
+		}
+		with := sharedNote{topic: l.Topic}
+		if i := slices.IndexFunc(days, func(d dayretro.Day) bool {
+			return slices.ContainsFunc(d.Lessons, func(o dayretro.Lesson) bool { return o.Key == l.Key })
+		}); i >= 0 {
+			with.day = days[i].ID
+		}
+		copies := l.Copies(all)
+		delete(copies, agent)
+		with.names = a.agentNames(ws, slices.Collect(maps.Keys(copies)))
+		out[n.ID] = with
+	}
+	return out
+}
+
+func noteCard(id string, n Note, with sharedNote) sdui.Node {
 	word := "new"
 	if !n.New {
 		word = "changed"
 	}
 	read := sdui.WithAction(sdui.Button(id+keepSuffix+n.ID, "Mark read", ""), actionNoteAccept)
-	undo := sdui.WithAction(sdui.Button(id+undoSuffix+n.ID, "Undo", ""), actionNoteUndo)
+	undo := sdui.WithAction(sdui.Button(id+undoSuffix+n.ID, forAll("Undo", "", len(with.names)+1), ""), actionNoteUndo)
 	buttons := []sdui.Node{read, undo}
-	if n.Run != "" {
+	if with.day != "" {
+		buttons = append(buttons, sdui.WithAction(sdui.Button(id+dayRetroSuffix+n.ID, textOpenDay, ""), actionNoteDay))
+	} else if n.Run != "" {
 		buttons = append(buttons, sdui.WithAction(sdui.Button(id+transcriptSuffix+n.ID, "Transcript", ""), actionNoteTranscript))
 	}
 	return sdui.Card("", "",
-		sdui.WithGap(sdui.HStack(sdui.Badge(word, "success"), sdui.MutedText(noteSource(n))), buttonGap),
+		sdui.WithGap(sdui.HStack(sdui.Badge(word, "success"), sdui.MutedText(joinRow(noteSource(n), with.also()))), buttonGap),
 		sdui.Markdown(prose(n.Text)),
 		sdui.HStack(buttons...),
 	)
 }
 
 func noteOf(ev pluginsdk.UIEvent) (string, error) {
-	for _, suffix := range []string{keepSuffix, undoSuffix, transcriptSuffix} {
+	for _, suffix := range []string{keepSuffix, undoSuffix, transcriptSuffix, dayRetroSuffix} {
 		if _, note, ok := strings.Cut(ev.NodeID, suffix); ok {
 			return note, nil
 		}
@@ -479,6 +540,17 @@ func (a *app) profileAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref stri
 			return nil, errNoTranscript
 		}
 		return a.openTranscript(ctx, ev, notes[i].Run, mac)
+	case actionNoteDay:
+		note, err := noteOf(ev)
+		if err != nil {
+			return nil, err
+		}
+		notes, _ := a.profileNotes(ag)
+		from := a.sharedNotes(ws, ag.ID, notes)[note]
+		if from.day == "" {
+			return nil, errNoDayRetro
+		}
+		return a.openTopic(ctx, ws, from.day, from.topic, mac)
 	default:
 		return nil, fmt.Errorf("unknown action %q", ev.Action)
 	}

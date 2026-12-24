@@ -107,7 +107,6 @@ func TestABigCardIsBuiltInPartsAndLandsOnce(t *testing.T) {
 	assert.Equal(t, "2", f.git("rev-list", "--count", "main"))
 	assert.Equal(t, "README.md login.go part1.go part2.go part3.go part4.go", strings.Join(strings.Fields(f.git("ls-tree", "--name-only", "main")), " "))
 	f.waitHub(orchestrator, "card "+card+" landed as "+done.Landing.Commit)
-	testutil.Eventually(t, func() bool { return f.sessionsPerStep(card)["retro"] > 0 }, flowWait)
 	assert.Equal(t, 1, f.events("factory.card.done"))
 	for _, part := range []string{".1", ".2", ".3", ".4"} {
 		assert.Equal(t, map[string]int{"dev": 1, "qa": 1}, f.sessionsPerStep(card+part))

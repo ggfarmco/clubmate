@@ -176,7 +176,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	switch {
 	case expert:
 		_, s := c.liveSeat(seated.Run)
-		what, run, since = s.name()+" asks: "+cmp.Or(seated.Ask, "a question"), seated.Run, seated.Created
+		what, run, since = s.Name()+" asks: "+cmp.Or(seated.Ask, "a question"), seated.Run, seated.Created
 		kind, waits, doc, request = agentsapi.DecideQuestion, seated.ID, seated.Doc, seated.toOpen()
 	case suggested && c.State == stateAsksYou:
 		what, since = closing.Ask, closing.Created

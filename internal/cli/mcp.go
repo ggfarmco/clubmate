@@ -23,6 +23,7 @@ func (a *app) mcpCmd() *cobra.Command {
 		Short: "Serve the command registry to agents over MCP (stdio)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			tools, limited := contract.MCPToolsFromEnv()
 			srv := &mcp.Server{
 				Dial:      a.mcpDial,
 				Version:   buildinfo.String(),
@@ -32,6 +33,8 @@ func (a *app) mcpCmd() *cobra.Command {
 				Caller:    os.Getenv(agentSessionEnv),
 				Terminal:  os.Getenv(sessionEnv),
 				NvimGuide: nvimGuide(),
+				Tools:     tools,
+				Limited:   limited,
 			}
 			return srv.Serve(cmd.Context(), cmd.InOrStdin(), a.out)
 		},

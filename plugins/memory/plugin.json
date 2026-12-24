@@ -415,11 +415,12 @@
       },
       {
         "id": "memory.apply",
+        "timeout": 30,
         "title": "Apply Factory note changes",
         "hidden": true,
         "scope": "app",
         "description": "For the factory plugin only: changes Factory agent notes in one transaction.",
-        "details": "Reply {notes: {<agent>: [...]}, meta}. ops are {agent, op: put, id, text, source, run, at, new, prev, prevSource, prevRun} (writes the note as given, every field, and brings back a removed one) or {agent, op: remove, id} (a tombstone). All ops run in one SQLite transaction: a note text outside 1-1000 characters, a remove of a note that is not there, or more than 200 live notes of an agent after the ops refuses the whole batch and changes nothing. meta is a string the caller gets back. With opId, the reply and meta are stored with the changes; the same opId again changes nothing and returns the stored reply, so a retry after a crash applies once. Works with either memory.engine. Refuses any caller but the factory plugin.",
+        "details": "Reply {notes: {<agent>: [...]}, meta}. ops are {agent, op: put, id, text, source, run, at, new, prev, prevSource, prevRun} (writes the note as given, every field, and brings back a removed one) or {agent, op: remove, id} (a tombstone). All ops run in one SQLite transaction: a note text outside 1-1000 characters, a remove of a note that is not there, or more than 200 live notes of an agent after the ops refuses the whole batch and changes nothing. meta is a string the caller gets back. With opId, the reply and meta are stored with the changes; the same opId again changes nothing and returns the stored reply, so a retry after a crash applies once. At most 2000 ops. Works with either memory.engine. Refuses any caller but the factory plugin.",
         "args": {
           "properties": {
             "opId": {

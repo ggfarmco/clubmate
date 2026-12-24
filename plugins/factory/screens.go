@@ -20,6 +20,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/factory/internal/dayretro"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/factoryapi"
@@ -42,6 +43,9 @@ const (
 	kindHowto   = "howto"
 	kindJournal = "journal"
 	kindMove    = "move"
+	kindDay     = "day"
+	kindDayTalk = "daytalk"
+	kindDayTidy = "daytidy"
 
 	textGone = "This page is gone"
 
@@ -105,6 +109,8 @@ type pagesUI struct {
 	answered []answeredNeed
 	docs     map[string]askDocSeen
 	waking   map[string]time.Time
+	talks    map[string]dayTalk
+	plans    map[string]dayPlan
 }
 
 type pageDraw struct {
@@ -159,6 +165,7 @@ type pageForm struct {
 	Branch      branchPick
 	BranchFirst bool
 	Branches    branchesDraft
+	Day         dayDraft
 }
 
 func (f pageForm) fills() bool {
@@ -172,7 +179,7 @@ func newScreenUI() *screenUI {
 func (u *screenUI) pages(ws string) *pagesUI {
 	p := u.ws[ws]
 	if p == nil {
-		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]shownGate{}, ends: map[string]gateSeen{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, unfolded: map[string]bool{}, branches: map[string]BranchList{}, docs: map[string]askDocSeen{}, waking: map[string]time.Time{}}
+		p = &pagesUI{phone: map[string]bool{}, sent: map[string][sha256.Size]byte{}, forms: map[string]pageForm{}, shown: map[string]shownGate{}, ends: map[string]gateSeen{}, cursor: map[string]string{}, draws: map[string]*pageDraw{}, lines: map[string]*boardLines{}, unfolded: map[string]bool{}, branches: map[string]BranchList{}, docs: map[string]askDocSeen{}, waking: map[string]time.Time{}, talks: map[string]dayTalk{}, plans: map[string]dayPlan{}}
 		u.ws[ws] = p
 	}
 	return p
@@ -180,7 +187,7 @@ func (u *screenUI) pages(ws string) *pagesUI {
 
 func pageOf(id string) (kind, ref string) {
 	switch id {
-	case pageNeeds, pageIdea, pageLink:
+	case pageNeeds, pageIdea, pageLink, kindDay:
 		return id, ""
 	case "morning", "mine":
 		return pageNeeds, ""
@@ -195,8 +202,11 @@ func pageOf(id string) (kind, ref string) {
 	if base, _, _ := strings.Cut(ref, "?"); kind != kindCard && derivedBoard(base) {
 		return "", ""
 	}
+	if kind == kindCard && dayretro.IsDay(ref) {
+		return kindDay, ref
+	}
 	switch kind {
-	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal, kindMove, kindServer:
+	case kindBoard, kindCard, kindTeam, kindAgent, kindHowto, kindJournal, kindMove, kindServer, kindDay, kindDayTalk, kindDayTidy:
 		return kind, ref
 	case kindGate:
 		board, step, ok := strings.Cut(ref, ":")
@@ -222,6 +232,10 @@ func pageQuery(ref string) (string, url.Values) {
 
 func cardPage(card string) string {
 	return kindCard + ":" + card
+}
+
+func dayPage(day string) string {
+	return kindDay + ":" + day
 }
 
 func cardNodes(ref string) string {
@@ -314,6 +328,12 @@ func (a *app) plainTree(ctx context.Context, ws, id string, mac bool) sdui.Node 
 		return a.serverView(ws, id, ref)
 	case kindDoc:
 		return a.docView(ws, id, mac)
+	case kindDay:
+		return a.dayView(ctx, ws, id, ref, mac)
+	case kindDayTalk:
+		return a.dayTalkView(ctx, ws, id, ref, mac)
+	case kindDayTidy:
+		return a.dayTidyView(ctx, ws, id, ref, mac)
 	}
 	return sdui.Empty(textGone)
 }
@@ -367,6 +387,10 @@ func (a *app) boardKeyLine(ws, id string) string {
 		return a.profileLine(ws, id, ref)
 	case kindMove:
 		return a.moveLine(ws, ref)
+	case kindDay:
+		return a.dayKeyLine(ws, ref)
+	case kindDayTalk:
+		return a.dayTalkLine(ws, ref)
 	case kindTeam:
 		if b, ok := a.store.board(ws, viewBoard(id)); ok {
 			f := a.teamForm(ws, id, ref, b, true)
@@ -400,6 +424,8 @@ func macKeyLine(id string) string {
 		return linkKeyLine
 	case kindServer:
 		return backKeyLine
+	case kindDayTidy:
+		return dayTidyKeyLine
 	}
 	return ""
 }
@@ -584,6 +610,9 @@ func (a *app) showsClock(ws, id string) bool {
 		return ok && runs(c)
 	case kindJournal:
 		return slices.ContainsFunc(a.store.cards(ws, base), runs)
+	case kindDay, kindDayTalk:
+		d, ok := a.dayOf(ws, base)
+		return ok && d.Open()
 	case kindGate, pageNeeds:
 		return a.hasTalks(ws)
 	}
@@ -726,6 +755,9 @@ func (a *app) publishPages(ctx context.Context, ws string) {
 		}
 		list = append(list, contract.Activity{ID: pageActivity(boardPage(b.ID)), Kind: "page", Title: b.Title, State: "done"})
 	}
+	if a.days.Any(ws) {
+		list = append(list, contract.Activity{ID: pageActivity(kindDay), Kind: "page", Title: nameDay, State: "done"})
+	}
 	for _, w := range a.links.in(ws) {
 		st := w.status()
 		list = append(list, contract.Activity{ID: pageActivity(boardPage(st.Board)), Kind: "page", Title: cmp.Or(st.Title, nameBoard), State: "done"})
@@ -740,7 +772,7 @@ func (a *app) screenEvent(ctx context.Context, payload json.RawMessage) {
 	if err := json.Unmarshal(payload, &s); err != nil || s.Workspace == "" {
 		return
 	}
-	if err := a.store.ensure(ctx, s.Workspace); err != nil {
+	if err := a.ensureScreens(ctx, s.Workspace); err != nil {
 		logUI("load "+s.Workspace, err)
 		return
 	}
@@ -795,15 +827,23 @@ func (a *app) uiBusEvent(ctx context.Context, ev pluginsdk.Event) bool {
 	return true
 }
 
+func (a *app) ensureScreens(ctx context.Context, ws string) error {
+	if err := a.store.ensure(ctx, ws); err != nil {
+		return err
+	}
+	logUI("read the daily retros of "+ws, a.days.Load(ctx, ws))
+	return nil
+}
+
 func (a *app) homeScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
-	if err := a.store.ensure(ctx, r.WorkspaceID); err != nil {
+	if err := a.ensureScreens(ctx, r.WorkspaceID); err != nil {
 		return sdui.Screen{}, err
 	}
 	return sdui.Screen{Tree: a.homeTree(r.WorkspaceID), Meta: sdui.ScreenMeta{Title: "Factory", DefaultParam: pageNeeds}}, nil
 }
 
 func (a *app) pageScreen(ctx context.Context, r pluginsdk.ScreenRequest) (sdui.Screen, error) {
-	if err := a.store.ensure(ctx, r.WorkspaceID); err != nil {
+	if err := a.ensureScreens(ctx, r.WorkspaceID); err != nil {
 		return sdui.Screen{}, err
 	}
 	id := r.Params[pageParam]
@@ -981,6 +1021,12 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		return a.shareAct(ctx, ev, id, ref, mac)
 	case kindDoc:
 		return a.docAct(ctx, ev, id, mac)
+	case kindDay:
+		return a.dayAct(ctx, ev, id, ref, mac)
+	case kindDayTalk:
+		return a.dayTalkAct(ctx, ev, id, ref, mac)
+	case kindDayTidy:
+		return a.dayTidyAct(ctx, ev, id, ref, mac)
 	}
 	return nil, fmt.Errorf("unknown action %q", ev.Action)
 }

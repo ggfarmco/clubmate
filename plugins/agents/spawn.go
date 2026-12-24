@@ -99,6 +99,9 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 	if args.Card != nil {
 		card := *args.Card
 		rec.Card = &card
+		if rec.quiet() && rec.pinnedMode() == "" {
+			return newResult{}, errQuietAgent
+		}
 	}
 	if args.Discuss != nil {
 		rec.Discuss = &discussInfo{Task: args.Discuss.Task, Title: args.Discuss.Title, Card: args.Discuss.Card}
