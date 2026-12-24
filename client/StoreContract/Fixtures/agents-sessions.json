@@ -47,7 +47,7 @@
     "active": true,
     "needsYouSince": "2026-10-30T09:41:00Z",
     "numbered": true,
-    "needsRank": 4,
+    "needsRank": 5,
     "listKey": "20261030T094100.000000000Z agt_0000000000000001",
     "listGroupKey": "0",
     "listGroupLabel": "main",
@@ -100,7 +100,7 @@
     "group": "needsYou",
     "needsYouSince": "2026-10-30T09:41:00Z",
     "numbered": true,
-    "needsRank": 5,
+    "needsRank": 6,
     "listKey": "20261030T094100.000000000Z agt_0000000000000002",
     "listGroupKey": "0",
     "listGroupLabel": "main",
@@ -227,6 +227,45 @@
     "inboxKey": "020261030T094100.000000000Z fc_00000000000000d2"
   },
   {
+    "id": "fc_00000000000000e5",
+    "workspace": "prj_00000000000000f1",
+    "worktree": "",
+    "agent": "",
+    "agentSessionId": "",
+    "title": "#13 Guest checkout",
+    "status": "waiting",
+    "mode": "",
+    "createdAt": "2026-10-30T09:41:00Z",
+    "updatedAt": "2026-10-30T09:41:00Z",
+    "card": {
+      "board": "",
+      "boardTitle": "Product",
+      "id": "fc_00000000000000e5",
+      "title": "#13 Guest checkout"
+    },
+    "asks": false,
+    "kind": "card",
+    "home": "factory",
+    "label": "Product",
+    "talk": {
+      "session": "agt_0000000000000004",
+      "state": "ready",
+      "since": "2026-10-30T09:41:00Z"
+    },
+    "pendingSummary": {
+      "kind": "question",
+      "text": "Note ready",
+      "at": "2026-10-30T09:41:00Z"
+    },
+    "notifyEffective": "all",
+    "needsYou": true,
+    "group": "needsYou",
+    "needsYouSince": "2026-10-30T09:41:00Z",
+    "needsRank": 3,
+    "listKey": "20261030T094100.000000000Z fc_00000000000000e5",
+    "inboxKey": "020261030T094100.000000000Z fc_00000000000000e5"
+  },
+  {
     "id": "sec_00000000000000c2",
     "workspace": "prj_00000000000000f1",
     "worktree": "",
@@ -251,7 +290,7 @@
     "needsYou": true,
     "group": "needsYou",
     "needsYouSince": "2026-10-30T09:41:00Z",
-    "needsRank": 3,
+    "needsRank": 4,
     "listKey": "20261030T094100.000000000Z sec_00000000000000c2",
     "inboxKey": "020261030T094100.000000000Z sec_00000000000000c2"
   }

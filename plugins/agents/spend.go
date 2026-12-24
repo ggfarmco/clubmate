@@ -159,6 +159,16 @@ func (s *session) spendInto(row *agentsapi.SpendSession, have int64) error {
 	return nil
 }
 
+func spendCard(rec record) (card, step string) {
+	if talk := rec.cardTalk(); talk != nil {
+		return talk.Card.ID, agentsapi.TalkStep(talk.Card.Step)
+	}
+	if rec.Card == nil {
+		return "", ""
+	}
+	return rec.Card.ID, rec.Card.Step
+}
+
 func cardTree(recs []record) []agentsapi.SpendSession {
 	under := map[string][]record{}
 	kinds := map[string]string{}
@@ -179,7 +189,8 @@ func cardTree(recs []record) []agentsapi.SpendSession {
 	here, roots := map[string]bool{}, map[string]bool{}
 	for _, rec := range recs {
 		here[rec.ID] = rec.ImportedFrom == ""
-		roots[rec.ID] = here[rec.ID] && rec.Card != nil && rec.Card.ID != ""
+		card, _ := spendCard(rec)
+		roots[rec.ID] = here[rec.ID] && card != ""
 	}
 	for _, rec := range recs {
 		if !here[rec.ID] {
@@ -198,7 +209,8 @@ func cardTree(recs []record) []agentsapi.SpendSession {
 			under[parent] = append(under[parent], rec)
 		}
 		if roots[rec.ID] && !roots[rec.HandoffFrom] {
-			place(rec, agentsapi.SpendSession{Card: rec.Card.ID, Step: rec.Card.Step})
+			card, step := spendCard(rec)
+			place(rec, agentsapi.SpendSession{Card: card, Step: step})
 		}
 	}
 	out := make([]agentsapi.SpendSession, 0, len(rows))

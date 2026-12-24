@@ -498,7 +498,7 @@ func cardSendSheetView(r *review) sdui.Node {
 	} else {
 		label := fmt.Sprintf("Send back with %d %s", len(open), plural.Word(len(open), "comment", "comments"))
 		back := sdui.WithForm(sdui.WithAction(sdui.Button(id+choiceBack, label, ""), actionSendCard))
-		children = append(children, textStyled("Send back to", "strong"), list)
+		children = append(children, textStyled(agentsapi.SendBackTo, "strong"), list)
 		buttons = append(buttons,
 			sdui.WithShortcut(sdui.WithVariant(post, sdui.VariantSecondary), "opt+return"),
 			sdui.WithShortcut(sdui.WithVariant(back, sdui.VariantPrimary), "cmd+return"),

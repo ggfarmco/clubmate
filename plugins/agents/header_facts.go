@@ -42,7 +42,7 @@ func headerDetails(sc screen) []sdui.HeaderDetail {
 	rec := sc.View.Session
 	row := sc.Row
 	row.Rec, row.Children, row.Review = &rec, sc.Children, sc.Review
-	if c := rec.Card; c != nil {
+	if c := rec.aboutCard(); c != nil {
 		add(detailCard, cardFact(c))
 		add(detailStep, c.StepTitle)
 		add(detailBoard, c.BoardTitle)

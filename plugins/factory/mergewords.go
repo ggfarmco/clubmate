@@ -106,11 +106,18 @@ func (a *app) waitWords(ws string, b Board, c Card, r Request) waitWords {
 	who, you := a.shortName(ws, r.Fallback.To), a.voice("You decide. ", "%s decides. ")
 	if r.Paused {
 		left := waitText(r.PausedLeft)
-		return waitWords{
-			Badge: a.voice("Waits for the agent to answer you", "Waits for the agent to answer %s"),
-			Page:  "Timer paused · " + left + " left, then " + who + " decides",
-			Line:  you + who + a.voice(" waits until your question is answered, then you have ", " waits until a question of %[1]s is answered, then %[1]s has ") + left + " left.",
+		page := "Timer paused · " + left + " left, then " + who + " decides"
+		words := waitWords{Badge: page, Page: page}
+		switch {
+		case r.discussed():
+			words.Line = you + who + a.voice(" waits until the discussion ends, then you have ", " waits until the discussion ends, then %s has ") + left + " left."
+		case len(r.WaitsOn) == 0:
+			words.Line = you + "The timer is paused with " + left + " left, then " + who + " decides."
+		default:
+			words.Badge = a.voice("Waits for the agent to answer you", "Waits for the agent to answer %s")
+			words.Line = you + who + a.voice(" waits until your question is answered, then you have ", " waits until a question of %[1]s is answered, then %[1]s has ") + left + " left."
 		}
+		return words
 	}
 	at, limit := r.decidesAt()
 	switch {
@@ -299,13 +306,20 @@ func oneOrMany(n int, one, many string) string {
 	return many
 }
 
-func (a *app) decidedNode(ws, id string, b Board, c Card, free bool) (sdui.Node, bool) {
+func (a *app) decidedNode(ws, id string, b Board, c Card, mac bool, f pageForm) (sdui.Node, bool) {
 	open := func() sdui.Node {
-		button := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/toGate", labelApprove, "checkmark.seal"), actionToGate), sdui.VariantPrimary)
-		if free {
-			button = sdui.WithHint(button, gateKey)
+		gate := sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/toGate", labelApprove, "checkmark.seal"), actionToGate), sdui.VariantPrimary)
+		var keyed func(sdui.Node, string) sdui.Node
+		if f.Kind == "" {
+			gate = sdui.WithHint(gate, gateKey)
 		}
-		return sdui.HStack(button)
+		if !f.fills() {
+			keyed = sdui.WithHint
+		}
+		if row := a.approveAndTalk(ws, id, c, gate, keyed); len(row) > 1 {
+			return sideBySide(mac, row...)
+		}
+		return sdui.HStack(gate)
 	}
 	past := func(r Request, icon, then string, button sdui.Node) sdui.Node {
 		nodes := []sdui.Node{sdui.Markdown(fmt.Sprintf("**%s approved the merge for %s at %s.** %s", a.shortName(ws, r.Verdict.By), a.whom(), whenText(r.Verdict.At, a.now()), then))}
@@ -327,6 +341,9 @@ func (a *app) decidedNode(ws, id string, b Board, c Card, free bool) (sdui.Node,
 	nodes := []sdui.Node{sdui.TitleText(gateHeading(b, c))}
 	if a.watches() {
 		nodes = []sdui.Node{sdui.Text(a.waitWords(ws, b, c, r).Line)}
+	}
+	if r.discussed() && !a.watches() && mac {
+		nodes = append(nodes, sdui.WithGap(sdui.HStack(sdui.Icon("clock"), sdui.MutedText(a.waitWords(ws, b, c, r).onPage())), buttonGap))
 	}
 	switch {
 	case r.NoFallback == noFallbackTakenBack:

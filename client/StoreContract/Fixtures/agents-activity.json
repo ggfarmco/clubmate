@@ -1,6 +1,6 @@
 {
   "prj_00000000000000f1": {
-    "needsYou": 5,
+    "needsYou": 6,
     "lastActiveAt": "2026-10-30T09:41:00Z",
     "waiting": [
       {
@@ -63,6 +63,39 @@
         "needWords": "Let Petr in?"
       },
       {
+        "id": "fc_00000000000000e5",
+        "kind": "card",
+        "title": "#13 Guest checkout",
+        "status": "waiting",
+        "label": "Product",
+        "home": "factory",
+        "card": {
+          "board": "",
+          "boardTitle": "Product",
+          "id": "fc_00000000000000e5",
+          "title": "#13 Guest checkout"
+        },
+        "pendingSummary": {
+          "kind": "question",
+          "text": "Note ready",
+          "at": "2026-10-30T09:41:00Z"
+        },
+        "needsYou": true,
+        "needsYouSince": "2026-10-30T09:41:00Z",
+        "target": {
+          "section": "factory",
+          "page": "gate:fb_00000000000000c4:design-review?card=fc_00000000000000e5"
+        },
+        "needsKey": "card/fr_00000000000000e6",
+        "needWords": "Note ready",
+        "needTitleFirst": true,
+        "talk": {
+          "session": "agt_0000000000000001",
+          "state": "ready",
+          "since": "2026-10-30T09:41:00Z"
+        }
+      },
+      {
         "id": "sec_00000000000000c2",
         "kind": "card",
         "title": "Nightly release could not use GH_TOKEN",
@@ -81,7 +114,7 @@
         "needWords": "It needs a grant for this job"
       },
       {
-        "id": "agt_0000000000000001",
+        "id": "agt_0000000000000002",
         "title": "Refactor the cart total into its own function",
         "status": "waiting",
         "pending": [
@@ -95,11 +128,11 @@
         },
         "needsYou": true,
         "needsYouSince": "2026-10-30T09:41:00Z",
-        "needsKey": "agt_0000000000000001/permission-3",
+        "needsKey": "agt_0000000000000002/permission-3",
         "needWords": "Run go test ./...?"
       },
       {
-        "id": "agt_0000000000000002",
+        "id": "agt_0000000000000003",
         "title": "Explain the checkout flow",
         "status": "done",
         "pendingSummary": {
@@ -109,7 +142,7 @@
         },
         "needsYou": true,
         "needsYouSince": "2026-10-30T09:41:00Z",
-        "needsKey": "agt_0000000000000002/ask/1-agent-1",
+        "needsKey": "agt_0000000000000003/ask/1-agent-1",
         "needWords": "Should I add retries to the charge step?"
       }
     ]

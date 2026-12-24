@@ -12,6 +12,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/backlogapi"
 )
 
@@ -39,6 +40,9 @@ var (
 
 func discussCard(sc screen, held bool) (sdui.Node, bool) {
 	sid, d := sc.View.Session.ID, sc.View.Session.discussion()
+	if talk := sc.View.Session.cardTalk(); talk != nil {
+		return sc.talk(*talk, held).node(sid), true
+	}
 	if d == nil || d.Updated.IsZero() {
 		return sdui.Node{}, false
 	}
@@ -59,7 +63,15 @@ func discussCard(sc screen, held bool) (sdui.Node, bool) {
 }
 
 func discussBox(sid string, rows ...sdui.Node) sdui.Node {
-	return sdui.WithDock(sdui.Form(sid+"/"+discussNode, sdui.WithRows(sdui.Card("", "", sdui.WithGap(sdui.VStack(rows...), discussGap)))))
+	return discussDock(sid, discussRows(rows...))
+}
+
+func discussRows(rows ...sdui.Node) sdui.Node {
+	return sdui.WithRows(sdui.Card("", "", sdui.WithGap(sdui.VStack(rows...), discussGap)))
+}
+
+func discussDock(sid string, body sdui.Node) sdui.Node {
+	return sdui.WithDock(sdui.Form(sid+"/"+discussNode, body))
 }
 
 func discussButton(id string, w backlogapi.Way, task, place int, board string) sdui.Node {
@@ -84,10 +96,13 @@ func discussButton(id string, w backlogapi.Way, task, place int, board string) s
 
 func isDiscussAction(action string) bool {
 	verb, _, _ := strings.Cut(action, ".")
-	return slices.Contains([]string{actDiscussWay, actDiscussBoard, actDiscussTask}, verb)
+	return slices.Contains([]string{actDiscussWay, actDiscussBoard, actDiscussTask, actTalkWay, actTalkSteps, actTalkStep, actTalkSend, actTalkReview, actTalkWhole, actTalkCard, actTalkKey}, verb)
 }
 
 func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, st *sessionUI) error {
+	if talk := s.snapshot().cardTalk(); talk != nil {
+		return a.talkAct(ctx, ev, *talk, st)
+	}
 	d := s.snapshot().discussion()
 	if d == nil {
 		return errDiscussOver
@@ -123,4 +138,82 @@ func (a *app) discussAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, 
 		args["board"] = board.ID
 	}
 	return a.host.RunCommandFor(ctx, ev.Caller, discussNext[way], ev.WorkspaceID, args, nil)
+}
+
+func (sc screen) talk(c agentsapi.CardDiscussion, held bool) talkScreen {
+	return talkScreen{Talk: c, Dock: sc.TalkDock, Need: sc.TalkNeed, Agent: agentLabel(sc.View.Session.Agent), Held: held, Narrow: sc.Code != nil, Now: sc.Now}
+}
+
+func (a *app) talkAct(ctx context.Context, ev pluginsdk.UIEvent, c agentsapi.CardDiscussion, st *sessionUI) error {
+	sid, _, _ := strings.Cut(ev.NodeID, "/")
+	verb, rest, _ := strings.Cut(ev.Action, ".")
+	switch verb {
+	case actTalkCard:
+		return a.revealCard(ctx, ev.WorkspaceID, c.Card.ID)
+	case actTalkWay:
+		p, ok := talkPressOf(ev.Action)
+		if !ok {
+			return fmt.Errorf("%w: %s", errUnknownAction, ev.Action)
+		}
+		return a.answerTalk(ctx, ev, sid, c, p, "")
+	}
+	a.uiMu.Lock()
+	dock := st.talk
+	a.uiMu.Unlock()
+	switch verb {
+	case actTalkSend:
+		var values map[string]any
+		if err := decode(ev.Value, &values); err != nil {
+			return err
+		}
+		rev, err := strconv.Atoi(rest)
+		if err != nil {
+			return fmt.Errorf("%w: %s", errUnknownAction, ev.Action)
+		}
+		to, ok := dock.returns(sid, c).Of(values)
+		if !ok {
+			_, to = dock.returns(sid, c).Node()
+		}
+		text, _ := values[talkNode(sid)+"/text"].(string)
+		if strings.TrimSpace(text) == "" {
+			return errTalkEmpty
+		}
+		return a.answerTalk(ctx, ev, sid, c, talkPress{Way: backlogapi.WayReturn, Rev: rev, Step: to.ID}, text)
+	case actTalkSteps:
+		if dock.Open = !dock.Open; dock.Open {
+			dock = dock.opened(c)
+		}
+	case actTalkKey:
+		dock.Open = false
+	case actTalkReview:
+		dock.Rev, dock.Again = c.Rev, true
+	case actTalkWhole:
+		dock.Whole = !dock.Whole
+	case actTalkStep:
+		var values map[string]any
+		if err := decode(ev.Value, &values); err != nil {
+			return err
+		}
+		list := dock.returns(sid, c)
+		if list.More(values) {
+			dock.Level++
+		} else if to, ok := list.Of(values); ok {
+			dock.Picked = to.ID
+		}
+	}
+	a.uiMu.Lock()
+	st.talk = dock
+	a.uiMu.Unlock()
+	switch {
+	case verb == actTalkSteps && dock.Open:
+		a.focusAfterNode(ev.WorkspaceID, ev.Slot, talkNode(sid)+talkKeysNode)
+	case verb == actTalkSteps, verb == actTalkKey:
+		a.focusAfterNode(ev.WorkspaceID, ev.Slot, sid+"/composer")
+	}
+	return nil
+}
+
+func (a *app) answerTalk(ctx context.Context, ev pluginsdk.UIEvent, sid string, c agentsapi.CardDiscussion, p talkPress, notes string) error {
+	args := map[string]any{"card": c.Card.ID, "request": c.Request, "session": sid, "way": p.Way, "step": p.Step, "rev": p.Rev, "shown": p.Shown, "notes": notes}
+	return a.host.RunCommandFor(ctx, ev.Caller, cmdid.FactoryDiscussAnswer, ev.WorkspaceID, args, nil)
 }

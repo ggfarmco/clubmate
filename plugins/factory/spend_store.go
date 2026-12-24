@@ -284,7 +284,7 @@ func (c cardSpending) with(rows []agentsapi.SpendSession, b Board, whoRan func()
 		if group, ok := groupOf(b, sess.Step); ok {
 			sess.Group = group
 		}
-		if sess.By != "" || sess.Parent != "" || sess.Step == retroStep {
+		if sess.By != "" || sess.Parent != "" || aside(sess.Step) {
 			continue
 		}
 		if ran == nil {
@@ -334,10 +334,21 @@ func withWeeks(old, got []agentsapi.SpendWeek) []agentsapi.SpendWeek {
 	return next
 }
 
+func aside(step string) bool {
+	_, talk := agentsapi.CutTalkStep(step)
+	return talk || step == retroStep
+}
+
+func gateOfTalk(step string) string {
+	gate, _ := agentsapi.CutTalkStep(step)
+	return gate
+}
+
 func groupOf(b Board, step string) (string, bool) {
 	if step == retroStep {
 		return groupRetro, true
 	}
+	step = gateOfTalk(step)
 	s, ok := stepOf(b, step)
 	switch {
 	case !ok:

@@ -441,7 +441,7 @@ func (a *app) setNotify(s *session, policy string) {
 }
 
 func (a *app) effectiveNotify(rec record) string {
-	if rec.Card != nil {
+	if rec.aboutCard() != nil {
 		return notifyMuted
 	}
 	rank := 0

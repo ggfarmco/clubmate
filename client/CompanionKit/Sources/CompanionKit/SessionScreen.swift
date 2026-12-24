@@ -78,6 +78,7 @@ extension AgentSession {
     public var headerDetail: String {
         if let taskBadge { return taskBadge }
         if let repo { return repo }
+        if let step = cardDiscussion?.card.stepTitle { return step }
         return parentSession == nil ? worktreeName : "subagent"
     }
 
@@ -188,8 +189,22 @@ public enum SessionDock: Sendable, Equatable {
 public struct AgreedCard: Sendable, Equatable {
     public enum Space: Sendable { case full, title, held }
 
-    public let discussion: SessionDiscussion
+    public enum Subject: Sendable, Equatable {
+        case task(SessionDiscussion)
+        case card(CardDiscussion)
+    }
+
+    public let subject: Subject
     public let space: Space
+}
+
+extension AgreedCard.Subject {
+    var settled: Bool {
+        switch self {
+        case .task: true
+        case .card(let card): card.rev > 0
+        }
+    }
 }
 
 public struct SessionScreen: Sendable, Equatable {
@@ -199,9 +214,9 @@ public struct SessionScreen: Sendable, Equatable {
 
     public init(entries: [TranscriptEntry], session: AgentSession?, request: RequestCard? = nil, repos: ReposCard? = nil, askBar: AskBar? = nil, askDock: AskDock? = nil, result: SessionResult? = nil) {
         let pending = Set(session?.pending ?? [])
-        let agreed = session.flatMap { $0.isClosed ? nil : $0.discussion }.flatMap { $0.updated == nil || $0.ways.isEmpty ? nil : $0 }
+        let agreed = session.flatMap(Self.subject)
         let itemsOpen = session.map { !$0.isClosed && $0.openCount > 0 } == true && entries.contains { if case .openItems(let items) = $0.content { !items.open.isEmpty } else { false } }
-        let asked = itemsOpen || agreed != nil ? nil : Self.asked(entries, session: session)
+        let asked = itemsOpen || agreed?.settled == true ? nil : Self.asked(entries, session: session)
         var rows: [TranscriptRow] = []
         var waiting: [PermissionRequest] = []
         var questions: [Elicitation] = []
@@ -312,7 +327,13 @@ public struct SessionScreen: Sendable, Equatable {
         case .open: .title
         default: .held
         }
-        self.agreed = agreed.map { AgreedCard(discussion: $0, space: space) }
+        self.agreed = agreed.map { AgreedCard(subject: $0, space: space) }
+    }
+
+    private static func subject(_ session: AgentSession) -> AgreedCard.Subject? {
+        if let card = session.cardDiscussion { return session.isClosed && card.over.isEmpty ? nil : .card(card) }
+        guard !session.isClosed, let task = session.discussion, task.updated != nil, !task.ways.isEmpty else { return nil }
+        return .task(task)
     }
 
     static func thoughtTitle(from start: Date?, to end: Date?) -> String {

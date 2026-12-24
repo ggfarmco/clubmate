@@ -166,6 +166,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 	var what, run, request, waits, wait, reply string
 	var answered time.Time
 	var doc *AskedDoc
+	var talk *agentsapi.NeedTalk
 	kind := agentsapi.DecideYours
 	seated, expert := a.expertAsks(ws, c)
 	if !expert {
@@ -192,6 +193,10 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 			if answered, reply = a.answeredAt(ws, r); reply != "" {
 				what = reply + keySeparator + what
 			}
+			if r.discussed() {
+				now, words := a.needTalk(r)
+				talk, what, reply = &now, words, ""
+			}
 		}
 	case c.State == statePRClosed && c.PR != nil:
 		what, since = prName(*c.PR)+" was closed without a merge: send the card back or close it", c.PR.EndedAt
@@ -217,7 +222,7 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 			request = q.ExecRequest
 		}
 	}
-	if _, local := a.exec.TranscriptLink(run); !suggested && (run == "" || !local) {
+	if _, local := a.exec.TranscriptLink(run); talk == nil && !suggested && (run == "" || !local) {
 		what = onTheMac + what
 	}
 	n := Need{
@@ -239,6 +244,9 @@ func (a *app) needOf(ws string, b Board, c Card) (Need, bool) {
 
 		Page:     a.cardTarget(ws, c.ID),
 		Question: a.needQuestion(ws, b, c, reqs, kind, what),
+	}
+	if talk != nil {
+		n.Talk, n.Question = talk, what
 	}
 	if doc != nil {
 		n.Doc, n.Held = doc.State, doc.held()

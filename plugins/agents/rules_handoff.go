@@ -65,6 +65,8 @@ func handoffRefused(rec record) error {
 		return errAsideHandoff
 	case gone(rec):
 		return errors.New(goneText(rec))
+	case rec.cardTalk() != nil:
+		return errCardTalkHandoff
 	case rec.discusses():
 		return errDiscussHandoff
 	case rec.GateFor != nil:

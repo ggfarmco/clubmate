@@ -9,7 +9,7 @@ func worksOnCard(recs []*record, card, named string) bool {
 		return false
 	}
 	kind, mark := closedGroupOf(rec, byID)
-	return kind == closedBoard && mark.Card.WorksOn(card)
+	return kind == closedBoard && mark.aboutCard().WorksOn(card)
 }
 
 func shownCardSession(infos []sessionInfo, card string) (sessionInfo, bool) {

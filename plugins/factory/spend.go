@@ -19,6 +19,7 @@ const (
 
 	ranReviewers Address = "reviewers"
 	ranRetros    Address = "retros"
+	ranTalks     Address = "discussions"
 )
 
 var spendGroups = []string{groupPlanning, groupCode, groupChecks, groupRetro}
@@ -93,11 +94,12 @@ type spendPlacer struct {
 	lands map[string]bool
 	byID  map[string]spendSession
 	runs  []string
+	talks map[string][]string
 	now   time.Time
 }
 
 func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[string]bool, weeks []agentsapi.SpendWeek, now time.Time) spendView {
-	p := spendPlacer{board: b, times: tm, lands: lands, byID: make(map[string]spendSession, len(sessions)), now: now}
+	p := spendPlacer{board: b, times: tm, lands: lands, byID: make(map[string]spendSession, len(sessions)), talks: map[string][]string{}, now: now}
 	for _, s := range b.Steps {
 		if s.Gate != nil && s.Gate.Final {
 			p.final = s.ID
@@ -110,6 +112,9 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 		if s.Step == retroStep && p.retroRun(s) == s.Session {
 			p.runs = append(p.runs, s.Session)
 		}
+		if s.Step != retroStep && aside(s.Step) {
+			p.talks[s.Step] = append(p.talks[s.Step], s.Session)
+		}
 	}
 	steps := map[string]*spendStep{}
 	stepAt := func(id, stored string) *spendStep {
@@ -119,8 +124,8 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 				group = cmp.Or(stored, groupCode)
 			}
 			visits := len(tm.of(id))
-			if id == retroStep {
-				visits = len(p.runs)
+			if aside(id) {
+				visits = len(p.runsOf(id))
 			}
 			steps[id] = &spendStep{ID: id, Group: group, Visits: make([]amount, visits), Sessions: make([][]string, visits), Held: make([][]spendSession, visits)}
 		}
@@ -138,7 +143,7 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 		if agents[by] == nil {
 			agents[by], seen[by] = &spendAgent{By: by}, map[spendPlace]bool{}
 		}
-		if by == ranReviewers && s.Under == agentsapi.SpendGate || by == ranRetros && s.Parent == "" {
+		if by == ranReviewers && s.Under == agentsapi.SpendGate || (by == ranRetros || by == ranTalks) && s.Parent == "" {
 			seen[by][spendPlace{Step: s.Session}] = true
 		}
 		if at := p.place(s, s.CreatedAt, s.CreatedAt); at.linked() && s.rooted() {
@@ -151,7 +156,7 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 			stepAt(at.Step, s.Group).keep(at, s)
 			own[at.Step] = own[at.Step] || s.Under != agentsapi.SpendChild
 			agents[by].USD += piece.USD
-			if at.Part != placeAgain && by != ranReviewers && by != ranRetros {
+			if at.Part != placeAgain && by != ranReviewers && by != ranRetros && by != ranTalks {
 				seen[by][spendPlace{Step: at.Step, Visit: at.Visit}] = true
 			}
 			rate, known := rateAt(weeks, piece.At)
@@ -194,6 +199,11 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 	if retro := steps[retroStep]; retro != nil {
 		retro.Runs, retro.Spans = len(p.runs), p.runSpans(sessions)
 	}
+	for id := range p.talks {
+		if steps[id] != nil {
+			steps[id].Runs = len(p.talks[id])
+		}
+	}
 	view.Known = view.USD > 0
 	view.Shares = view.Known && c.State == stateDone
 	for id, s := range steps {
@@ -201,7 +211,7 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 		view.Shares = view.Shares && s.Running == 0 && s.Lost == 0
 		view.Steps = append(view.Steps, *s)
 	}
-	order := append(routeOrder(b), retroStep)
+	order := spendOrder(b)
 	rank := func(id string) int {
 		if i := slices.Index(order, id); i >= 0 {
 			return 2 * i
@@ -219,6 +229,21 @@ func cardSpend(b Board, c Card, tm cardTime, sessions []spendSession, lands map[
 	return view
 }
 
+func spendOrder(b Board) []string {
+	var out []string
+	for _, id := range routeOrder(b) {
+		out = append(out, id, agentsapi.TalkStep(id))
+	}
+	return append(out, retroStep)
+}
+
+func (p spendPlacer) runsOf(step string) []string {
+	if step == retroStep {
+		return p.runs
+	}
+	return p.talks[step]
+}
+
 func (s spendSession) pending() bool {
 	return !s.Open.IsZero() || s.Missing && len(s.Pieces) == 0
 }
@@ -228,6 +253,8 @@ func (p spendPlacer) ranBy(s spendSession) Address {
 		switch {
 		case s.Step == retroStep:
 			return ranRetros
+		case aside(s.Step):
+			return ranTalks
 		case s.Under == agentsapi.SpendGate:
 			return ranReviewers
 		}
@@ -271,6 +298,8 @@ func (p spendPlacer) place(s spendSession, from, to time.Time) spendPlace {
 	switch {
 	case s.Step == retroStep:
 		return spendPlace{Step: retroStep, Part: placeVisit, Visit: max(slices.Index(p.runs, p.retroRun(s)), 0)}
+	case aside(s.Step) && !ok:
+		return spendPlace{Step: s.Step, Part: placeVisit, Visit: max(slices.Index(p.talks[s.Step], s.Session), 0)}
 	case !ok:
 		return p.own(s, from, to)
 	case s.Under == agentsapi.SpendHandoff:
@@ -415,7 +444,7 @@ func (s *spendStep) round() {
 		parts = append(parts, &s.Visits[i])
 	}
 	shareOut(s.amount, append(parts, &s.Again, &s.Landing, &s.Review))
-	if len(s.Visits) < 2 || s.ID == retroStep {
+	if len(s.Visits) < 2 || aside(s.ID) {
 		return
 	}
 	for _, v := range s.Visits[1:] {
@@ -474,7 +503,7 @@ func apportion(whole int, raw []float64) []int {
 }
 
 func sortAgents(agents []spendAgent) {
-	last := []Address{ranReviewers, ranRetros}
+	last := []Address{ranTalks, ranReviewers, ranRetros}
 	slices.SortFunc(agents, func(x, y spendAgent) int {
 		return cmp.Or(cmp.Compare(slices.Index(last, x.By), slices.Index(last, y.By)), cmp.Compare(y.USD, x.USD), cmp.Compare(x.By, y.By))
 	})
@@ -560,7 +589,7 @@ func sumSpend(b Board, views []spendView) periodSpend {
 		parts = append(parts, groups[g])
 	}
 	shareOut(shared, parts)
-	for _, id := range append(routeOrder(b), retroStep) {
+	for _, id := range spendOrder(b) {
 		if s := steps[id]; s != nil {
 			out.Steps = append(out.Steps, *s)
 			delete(steps, id)

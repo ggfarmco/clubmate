@@ -287,7 +287,7 @@ func cardNeedChanges(workspace string, prev, next []needEntry) []agentsapi.Chang
 
 func asksAnew(p, n needEntry) bool {
 	sameEnd := p.Deadline == nil && n.Deadline == nil || p.Deadline != nil && n.Deadline != nil && p.Deadline.Equal(*n.Deadline)
-	return !sameEnd || p.FactoryRequest != n.FactoryRequest || p.Page != n.Page || p.Question != n.Question || p.Reply != n.Reply || p.DeadlineBy != n.DeadlineBy || p.Title != n.Title
+	return !sameEnd || p.FactoryRequest != n.FactoryRequest || p.Page != n.Page || p.Question != n.Question || p.Reply != n.Reply || p.DeadlineBy != n.DeadlineBy || p.Title != n.Title || talkSessionOf(p) != talkSessionOf(n)
 }
 
 func (a *app) cardPush(workspace, home string, e needEntry) {
@@ -341,6 +341,7 @@ func cardInfo(workspace string, h homeNeed) sessionInfo {
 		Group:           groupNeedsYou,
 		NotifyEffective: notifyAll,
 		askedBy:         e.Session,
+		Talk:            e.Talk,
 		entry:           &e,
 	}
 }
@@ -350,6 +351,9 @@ func underCards(infos []sessionInfo) {
 	for _, info := range infos {
 		if info.Kind == kindCard && info.askedBy != "" {
 			entries[info.askedBy] = info.ID
+		}
+		if talk := info.talkSession(); talk != "" {
+			entries[talk] = info.ID
 		}
 	}
 	if len(entries) == 0 {
@@ -363,6 +367,20 @@ func underCards(infos []sessionInfo) {
 			infos[i].RowUnder, infos[i].NestUnder, infos[i].underCard = entry, entry, true
 		}
 	}
+}
+
+func (i sessionInfo) talkSession() string {
+	if i.entry == nil {
+		return ""
+	}
+	return talkSessionOf(*i.entry)
+}
+
+func talkSessionOf(e needEntry) string {
+	if e.Talk == nil {
+		return ""
+	}
+	return e.Talk.Session
 }
 
 func (a *app) cardRetry(workspace string, args newArgs) (newResult, bool) {
@@ -429,7 +447,7 @@ func (a *app) backToCard(ctx context.Context, ev pluginsdk.UIEvent) error {
 	if err != nil {
 		return err
 	}
-	card := s.snapshot().Card
+	card := s.snapshot().aboutCard()
 	if card == nil {
 		return nil
 	}
@@ -545,11 +563,13 @@ func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace p
 		}
 	}
 	card, named := cardOnScreen(shown)
+	entry := a.cardNeeds.asking(workspace.ID, card)
 	sid := ""
 	if worksOnCard(f.recs, card, named) {
 		sid = named
 	} else if !a.cardNeeds.hidesChat(workspace.ID, card) {
-		if info, ok := shownCardSession(f.infos, card); ok {
+		sid = talkSessionOf(entry)
+		if info, ok := shownCardSession(f.infos, card); ok && sid == "" {
 			sid = info.ID
 		}
 	}
@@ -557,7 +577,6 @@ func (a *app) renderFactoryChat(ctx context.Context, p *workspaceUI, workspace p
 	if s == nil {
 		return "", a.push(ctx, p, workspace.ID, factoryChatSlot, sdui.Empty(""))
 	}
-	entry := a.cardNeeds.asking(workspace.ID, card)
 	sc := a.screen(ctx, workspace.ID, s, f.children[sid])
 	sc.Workspace, sc.Folders = workspace.Name, workspace
 	if entry.Session == sid {

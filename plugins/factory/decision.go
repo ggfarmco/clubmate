@@ -77,7 +77,8 @@ func (a *app) gateDecision(ctx context.Context, ws string, b Board, c Card, r Re
 	}
 	places := a.returnsOf(ws, b, c, r.Step, true)
 	d.BackSteps, d.Earlier = places.Main, places.Earlier
-	d.Paused, d.Talk, d.Ask, d.AskRuns = r.Paused, a.decisionTalk(ws, b, c, r), a.askOf(ws, b, c, r), a.askRuns(ws, b, c)
+	d.Paused, d.Talk, d.Ask, d.AskRuns = r.Paused && r.Fallback != nil, a.decisionTalk(ws, b, c, r), a.askOf(ws, b, c, r), a.askRuns(ws, b, c)
+	d.Discuss = a.decisionDiscuss(c, r)
 	if d.Paused {
 		d.Why = ""
 	}

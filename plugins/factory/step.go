@@ -640,7 +640,10 @@ func entryLine(e Entry) string {
 	default:
 		b.WriteString(e.Kind + ": " + e.Text)
 	}
-	if e.Why != "" {
+	switch {
+	case e.Talk != "":
+		b.WriteString(" (decided in a discussion with the user: " + e.Why + ")")
+	case e.Why != "":
 		b.WriteString(" (" + e.Why + ")")
 	}
 	return b.String()

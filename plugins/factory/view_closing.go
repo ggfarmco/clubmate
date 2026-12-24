@@ -10,6 +10,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/backlogapi"
 )
 
@@ -299,8 +300,11 @@ func markIcon(text string) string {
 	case markKept, markBroughtBack:
 		return iconRestart
 	}
-	if isDocMark(text) {
+	switch {
+	case isDocMark(text):
 		return docIcon
+	case isTalkMark(text):
+		return agentsapi.TalkIcon
 	}
 	return "flag"
 }

@@ -150,7 +150,25 @@ func (e *screenEnv) allPages() []sdui.Node {
 		e.a.setForm(testWS, howto, f)
 		out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, howto, true))
 	}
-	return append(out, e.branchPages(b, card, howto)...)
+	return slices.Concat(out, e.talkPages(b), e.branchPages(b, card, howto))
+}
+
+func (e *screenEnv) talkPages(b Board) []sdui.Node {
+	c, _ := e.a.waitAtGate(e.t, b)
+	args := discussArgs{Card: c.ID}
+	reply, err := discussCommand(e.a, e.t.Context(), userCmd(args), args)
+	require.NoError(e.t, err)
+	cmd := agentCmd(nil)
+	cmd.Caller = "agt_" + reply.(discussReply).Run
+	_, err = discussResultCommand(e.a, e.t.Context(), cmd, discussResultArgs{Note: "Keep the phone field, make it optional.", Next: nextApprove})
+	require.NoError(e.t, err)
+	var out []sdui.Node
+	for _, id := range []string{gatePage(b.ID, c.Step, c.ID), cardPage(c.ID)} {
+		for _, mac := range []bool{true, false} {
+			out = append(out, e.a.pageTreeFor(e.t.Context(), testWS, id, mac))
+		}
+	}
+	return out
 }
 
 func (e *screenEnv) branchPages(b Board, card, howto string) []sdui.Node {

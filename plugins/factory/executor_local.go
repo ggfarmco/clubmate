@@ -26,6 +26,7 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/gitapi"
@@ -57,6 +58,7 @@ const (
 	execLimitOf      = "execlimitof/"
 	originPrefix     = "origin/"
 	resultKey        = "result/"
+	diffKey          = "diff:"
 	factoryHome      = "factory"
 	threadBlock      = "[Clubmate factory thread]"
 	landText         = "[Clubmate factory] The final gate passed: run git_test, then git_land into %s."
@@ -143,6 +145,10 @@ type runRecord struct {
 	Ended     bool   `json:"ended,omitempty"`
 	Landing   bool   `json:"landing,omitempty"`
 	Busy      bool   `json:"busy,omitempty"`
+
+	Talk      bool      `json:"talk,omitempty"`
+	TalkState string    `json:"talkState,omitempty"`
+	TalkSince time.Time `json:"talkSince,omitzero"`
 }
 
 type runState struct {
@@ -343,6 +349,9 @@ func (e *localExecutor) StartStep(ctx context.Context, s StepStart) (Run, error)
 		return Run{}, err
 	}
 	rec := runRecord{Workspace: s.Workspace, Session: sessionOf(s.Run), Card: s.Card, Runtime: runtime}
+	if s.Talk != nil {
+		rec.Talk, rec.TalkState, rec.TalkSince = true, agentsapi.TalkWorking, e.now()
+	}
 	e.addRun(s.Run, rec)
 	if known, _ := e.recordOf(s.Run); known.Session != rec.Session {
 		return Run{ID: s.Run, Where: whereLocal}, nil
@@ -359,7 +368,10 @@ func (e *localExecutor) StartStep(ctx context.Context, s StepStart) (Run, error)
 		"agent":      runtime,
 		"background": true,
 	}
-	if s.Card != "" {
+	switch {
+	case s.Talk != nil:
+		args["discuss"] = map[string]any{"card": s.Talk}
+	case s.Card != "":
 		args["card"] = ref
 	}
 	for k, v := range map[string]string{"model": s.Model, "effort": s.Effort, "kind": s.Kind, "size": s.Size, "worktree": worktree, "handoff": s.Handoff} {
@@ -771,7 +783,37 @@ func (e *localExecutor) RunFor(ctx context.Context, ws, session string) (string,
 func (e *localExecutor) Works(session, card string) bool {
 	run, ok := e.RunOf(session)
 	rec, _ := e.recordOf(run)
-	return ok && rec.Card == card
+	return ok && rec.Card == card && !rec.Talk
+}
+
+func (e *localExecutor) Talk(run string) (TalkNow, bool) {
+	rec, ok := e.recordOf(run)
+	if !ok || !rec.Talk {
+		return TalkNow{}, false
+	}
+	return TalkNow{Session: rec.Session, State: rec.TalkState, Since: rec.TalkSince, Started: rec.Started, Ended: rec.Ended}, true
+}
+
+func (e *localExecutor) SetTalk(ctx context.Context, run string, d agentsapi.CardDiscussion) error {
+	rec, ok := e.recordOf(run)
+	if !ok {
+		return errUnknownRun
+	}
+	return e.call(ctx, cmdid.AgentsDiscussionSet, rec.Workspace, map[string]any{"session": rec.Session, "card": d}, nil)
+}
+
+func (e *localExecutor) talkEvents(ctx context.Context, run string, row agentsapi.Session) {
+	state, moved := talkState(row, e.now()), false
+	rec := e.update(run, func(st *runState) {
+		if moved = st.TalkState != state; moved {
+			st.TalkState, st.TalkSince = state, e.now()
+		}
+	})
+	if moved {
+		e.saveRun(ctx, run, rec)
+		e.emit(ExecEvent{Kind: execTalk, Workspace: rec.Workspace, Card: rec.Card, Run: run})
+	}
+	e.limitEvents(ctx, run, row)
 }
 
 func (e *localExecutor) Worktree(card string) (string, bool) {
@@ -860,6 +902,29 @@ func (e *localExecutor) Diff(_ context.Context, card, base string) (DiffStat, er
 	return DiffStat{}, ErrNotReady
 }
 
+func (e *localExecutor) ReadDiff(ctx context.Context, card, base string) (DiffStat, error) {
+	e.mu.Lock()
+	e.bases[card] = base
+	e.mu.Unlock()
+	read := make(chan struct{})
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		defer close(read)
+		e.diffOnce(card)
+	}()
+	select {
+	case <-read:
+	case <-ctx.Done():
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if stat, ok := e.diffs[card]; ok && stat.base == base {
+		return stat, nil
+	}
+	return DiffStat{}, ErrNotReady
+}
+
 func (e *localExecutor) Changed(ctx context.Context, card, base string) (string, []string, error) {
 	e.mu.Lock()
 	rec := e.cards[card]
@@ -929,7 +994,7 @@ func (e *localExecutor) Result(_ context.Context, run string) (sdui.Node, error)
 func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need, noChat []string) error {
 	entries := make([]agentsapi.NeedEntry, 0, len(needs))
 	for _, n := range needs {
-		entry := agentsapi.NeedEntry{ID: n.ID, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since, Kind: n.Kind, FactoryRequest: n.Waits, Wait: n.Wait, Answered: n.Answered, Reply: n.Reply, Page: n.Page, Question: n.Question, Deadline: n.Deadline, DeadlineBy: n.DeadlineBy, Doc: n.Doc, Held: n.Held}
+		entry := agentsapi.NeedEntry{ID: n.ID, Title: n.Title, Label: n.Label, Text: n.Text, Since: n.Since, Kind: n.Kind, FactoryRequest: n.Waits, Wait: n.Wait, Answered: n.Answered, Reply: n.Reply, Page: n.Page, Question: n.Question, Deadline: n.Deadline, DeadlineBy: n.DeadlineBy, Doc: n.Doc, Held: n.Held, Talk: n.Talk}
 		if card := agentsapi.Card(n.Card); card.ID != "" {
 			entry.Card = &card
 		}
@@ -939,6 +1004,14 @@ func (e *localExecutor) SetNeeds(ctx context.Context, ws string, needs []Need, n
 		entries = append(entries, entry)
 	}
 	return e.call(ctx, cmdid.AgentsNeedsSet, ws, agentsapi.NeedsSet{Home: factoryHome, Entries: entries, NoChat: noChat}, nil)
+}
+
+func (e *localExecutor) Agents(ctx context.Context, ws string) (agentpick.Catalog, error) {
+	return agentpick.Fetch(ctx, func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+		var raw json.RawMessage
+		err := e.call(ctx, agentpick.Command, ws, args, &raw)
+		return raw, err
+	}, "", "")
 }
 
 func (e *localExecutor) SetStops(ctx context.Context, ws string, stops []agentsapi.CardStop) error {
@@ -1135,6 +1208,9 @@ func (e *localExecutor) statusLine(c agentsapi.Changed) {
 func (e *localExecutor) moveLine(run string, fn func(liveLine) liveLine) {
 	var moved, gone bool
 	rec := e.update(run, func(st *runState) {
+		if st.Talk {
+			return
+		}
 		next := fn(st.live)
 		moved, gone = next.Text != st.live.Text, next.Text == ""
 		st.live = next
@@ -1327,8 +1403,13 @@ func (e *localExecutor) Tell(ctx context.Context, run string) {
 	event := func(kind string) {
 		e.emit(ExecEvent{Kind: kind, Workspace: rec.Workspace, Card: rec.Card, Run: run})
 	}
-	if rec.Ended {
+	switch {
+	case rec.Ended:
 		event(execEnded)
+		return
+	case rec.Talk:
+		e.refresh(ctx, rec.Session)
+		event(execTalk)
 		return
 	}
 	e.update(run, func(st *runState) {
@@ -1394,6 +1475,10 @@ func (e *localExecutor) follow(ctx context.Context, session string) (open bool, 
 			e.end(ctx, run, false)
 		}
 		return false, nil
+	}
+	if rec.Talk {
+		e.talkEvents(ctx, run, row)
+		return true, nil
 	}
 	e.update(run, func(st *runState) { st.turn = row.Turns })
 	e.docEvent(run, row)
@@ -2061,6 +2146,9 @@ func (e *localExecutor) oneAtATime(key string, read func()) {
 }
 
 func (e *localExecutor) diffOnce(card string) {
+	one := e.lock(diffKey + card)
+	one.Lock()
+	defer one.Unlock()
 	e.mu.Lock()
 	rec, ok := e.cards[card]
 	cached := e.diffs[card]
@@ -2193,6 +2281,12 @@ func (e *localExecutor) staleModels(key string) ([]RuntimeInfo, bool) {
 }
 
 func (e *localExecutor) emit(ev ExecEvent) {
+	if rec, _ := e.recordOf(ev.Run); rec.Talk {
+		var ok bool
+		if ev, ok = ev.ofTalk(); !ok {
+			return
+		}
+	}
 	if ev.At.IsZero() {
 		ev.At = e.now()
 	}

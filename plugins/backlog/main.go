@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 
@@ -14,6 +15,8 @@ import (
 )
 
 const changedTopic = "backlog.changed"
+
+var quietChanges = []string{agentsapi.ChangeUsage, agentsapi.ChangeLinks, agentsapi.ChangeTalk}
 
 type liveness interface {
 	invalidate(workspaceID string)
@@ -116,7 +119,7 @@ func (b *backlog) agentsEvent(ctx context.Context, ev pluginsdk.Event) {
 		logError(ev.Topic, err)
 		return
 	}
-	if p.Workspace == "" || ev.Topic == agentsapi.TopicChanged && (p.Kind == agentsapi.ChangeUsage || p.Kind == agentsapi.ChangeLinks) {
+	if p.Workspace == "" || ev.Topic == agentsapi.TopicChanged && slices.Contains(quietChanges, p.Kind) {
 		return
 	}
 	b.live.invalidate(p.Workspace)

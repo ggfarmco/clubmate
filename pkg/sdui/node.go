@@ -553,6 +553,10 @@ func FitScroll(child Node) Node {
 	return withProp(Scroll(child), "fit", true)
 }
 
+func WithTallest(scroll Node, share float64) Node {
+	return withProp(scroll, "tallest", share)
+}
+
 func Tabs(id string, items []Item, selected string) Node {
 	return Node{Type: "tabs", ID: id, Props: map[string]any{"items": lists.NonNil(items), "selected": selected}}
 }

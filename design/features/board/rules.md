@@ -103,7 +103,7 @@ Opened with ↩. Left: the transcript (the card's session) or the thread; right:
 
 ## Gates
 
-**Gate page (c1).** From a Needs you card. The rule on top (`decides: you · applies when the card changes the architecture · if you don't answer for 60 min: Fable (model)`), every card at this gate, then the picked card: text, the Architect's summary, the diff and the sketch, the thread. Actions: Approve (A), Ask… (Q), Send back… (B).
+**Gate page (c1).** From a Needs you card. The rule on top (`decides: you · applies when the card changes the architecture · if you don't answer for 60 min: Fable (model)`), every card at this gate, then the picked card: text, the Architect's summary, the diff and the sketch, the thread. Actions: Approve (A), Discuss (C, card #47), Ask in thread (Q), Send back (B).
 - **Ask:** the line says who gets the question; Ask (⌘↩) sends it and the card stays. The fallback timer stops until the agent answers: `Timer paused · 42 min left, then Opus decides`. Another pass by the same step is a return to that step (card #39).
 - **Send back:** pick a step (⌥1–⌥9; each shows the agent and the route back), a note, Send back to ‹step› (⌘↩). From the final gate also the last code step and earlier steps. Esc closes either form.
 

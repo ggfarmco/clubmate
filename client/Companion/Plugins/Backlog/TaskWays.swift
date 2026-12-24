@@ -335,39 +335,41 @@ struct TaskWays: View {
 }
 
 struct TaskAgreedCard: View {
-    let card: AgreedCard
+    let discussion: SessionDiscussion
+    let space: AgreedCard.Space
     let folded: Bool
     let changes: () -> Void
     @State private var flow: WayFlow
 
-    init(card: AgreedCard, folded: Bool, context: PluginContext, store: BacklogStore, changes: @escaping () -> Void) {
-        self.card = card
+    init(discussion: SessionDiscussion, space: AgreedCard.Space, folded: Bool, context: PluginContext, store: BacklogStore, changes: @escaping () -> Void) {
+        self.discussion = discussion
+        self.space = space
         self.folded = folded
         self.changes = changes
         _flow = State(initialValue: WayFlow(context: context, store: store))
     }
 
     private var number: String {
-        "#\(card.discussion.task)"
+        "#\(discussion.task)"
     }
 
     var body: some View {
-        let queued = flow.store.queued(card.discussion.task)
-        let ways = card.discussion.ways
+        let queued = flow.store.queued(discussion.task)
+        let ways = discussion.ways
         DockCard(neutral: true) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(number) is updated")
                             .font(.subheadline.weight(.semibold))
-                        if card.space == .held {
+                        if space == .held {
                             Text("Choose what's next after this request.")
                                 .font(.footnote)
                                 .foregroundStyle(Color.captionInk)
                         }
                     }
                     Spacer(minLength: 0)
-                    if card.space != .held {
+                    if space != .held {
                         Button("See changes", action: changes)
                             .font(.subheadline)
                             .buttonStyle(.borderless)
@@ -377,9 +379,9 @@ struct TaskAgreedCard: View {
                 ForEach(queued) { item in
                     QueuedLine(item: item, queuedLine: flow.context.connection.queuedLine, sendAgain: { again(item) }) { flow.store.queue.cancel(item) }
                 }
-                if card.space == .full, !folded, queued.allSatisfy({ $0.failure != nil }) {
+                if space == .full, !folded, queued.allSatisfy({ $0.failure != nil }) {
                     TaskWays(lead: ways.first, rest: Array(ways.dropFirst()), writes: flow.context.connection.canWrite) { way in
-                        flow.run(WayFlow.Step(way: way, task: card.discussion.task, title: card.discussion.title))
+                        flow.run(WayFlow.Step(way: way, task: discussion.task, title: discussion.title))
                     }
                 }
             }

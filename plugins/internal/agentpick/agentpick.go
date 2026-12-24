@@ -225,12 +225,8 @@ func form(id string, c Catalog, p Pick, panel Panel) sdui.Node {
 	if len(agents) == 0 {
 		agents = []Agent{picked}
 	}
-	value := func(next Pick) string {
-		raw, _ := json.Marshal(next)
-		return string(raw)
-	}
 	radio := func(col string, i int, label string, on bool, next Pick) sdui.Node {
-		return sdui.WithAction(sdui.Radio(id+"/"+col+"/"+strconv.Itoa(i), value(next), label, on), panel.Action)
+		return sdui.WithAction(sdui.Radio(id+"/"+col+"/"+strconv.Itoa(i), text(next), label, on), panel.Action)
 	}
 	agentCol := []sdui.Node{sdui.MutedText("Agent")}
 	var reasons []string

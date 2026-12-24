@@ -124,6 +124,13 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 			row.Label, row.Detail = who+keySeparator+e.Text, e.Why
 			break
 		}
+		if isTalkMark(e.Text) {
+			row.Label = e.Text
+			if e.Text != markTalkOver {
+				row.Label = who + " " + e.Text
+			}
+			break
+		}
 		if isDocMark(e.Text) {
 			row.Label, row.Strong = who+" "+e.Text, true
 			break

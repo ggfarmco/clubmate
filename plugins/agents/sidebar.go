@@ -1024,6 +1024,9 @@ func rowWordsOf(row sessionRow) rowWords {
 		}
 		return words
 	}
+	if d := displayStatus(rec, row.Children); rec.cardTalk() != nil && (d == statusDone || d == statusIdle) {
+		return rowWords{Glyph: agentsapi.TalkIcon}
+	}
 	if docs := rec.OpenOnSelect; len(docs) > 0 {
 		return rowWords{Word: docWord, Line: fmt.Sprintf(docWaitLine, docName(docs[0]))}
 	}

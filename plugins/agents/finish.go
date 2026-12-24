@@ -122,7 +122,7 @@ func (a *app) policies(ctx context.Context, rec record, turn int, compacted bool
 
 func (a *app) modeText(ctx context.Context, rec record) string {
 	if rec.discusses() {
-		return fmt.Sprintf(discussPolicy, rec.Discuss.Task)
+		return rec.Discuss.policy()
 	}
 	return a.finishText(ctx, rec)
 }

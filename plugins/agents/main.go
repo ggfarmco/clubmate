@@ -845,12 +845,12 @@ func (a *app) infosOf(workspaceID string, recs []*record, skip rowSkip) listRows
 	l.infos = make([]sessionInfo, 0, len(built)+len(needs))
 	for _, shared := range built {
 		rec := shared.forWire()
-		discussion := shared.discussion()
+		discussion, cardTalk := shared.discussion(), shared.cardTalk()
 		own := rec
 		info := baseInfo(&own, l.nests)
 		info.AgentLabel, info.Can = agentLabel(rec.Agent), agent.Can(agentOf(rec))
 		info.AgentWords = rowAgentWords(rec)
-		info.Discussion = discussion
+		info.Discussion, info.CardDiscussion = discussion, cardTalk
 		info.NotifyEffective, info.ChildStatus = a.effectiveNotify(rec), l.children[rec.ID]
 		var live liveWaits
 		if s := a.session(rec.ID); s != nil {
@@ -863,7 +863,7 @@ func (a *app) infosOf(workspaceID string, recs []*record, skip rowSkip) listRows
 		if at, ok := a.reminders.at(rec.Workspace, rec.ID); ok && rec.Reminding {
 			info.Activity, info.TurnStartedAt = &toolActivity{Title: reminderActivity(at), At: rec.UpdatedAt}, nil
 		}
-		if discussion != nil {
+		if discussion != nil || cardTalk != nil {
 			info.ModeLabel = discussWord
 		}
 		if info.ModeLabel == "" {

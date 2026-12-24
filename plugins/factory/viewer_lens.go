@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -75,9 +76,12 @@ func (noExecutor) AskPress(context.Context, pluginsdk.UIEvent, string, AskPress)
 func (noExecutor) AskEvent(context.Context, pluginsdk.UIEvent, string, string, string, string) (string, error) {
 	return "", errWatchOnly
 }
-func (noExecutor) AskWait(string) *agentsapi.AskWait                      { return nil }
-func (noExecutor) Look(string)                                            {}
-func (noExecutor) TranscriptLink(string) (Link, bool)                     { return Link{}, false }
+func (noExecutor) AskWait(string) *agentsapi.AskWait  { return nil }
+func (noExecutor) Look(string)                        {}
+func (noExecutor) TranscriptLink(string) (Link, bool) { return Link{}, false }
+func (noExecutor) Agents(context.Context, string) (agentpick.Catalog, error) {
+	return agentpick.Catalog{}, errWatchOnly
+}
 func (noExecutor) OpenSession(context.Context, string, bool) (any, error) { return nil, errWatchOnly }
 func (noExecutor) OpenTimes(context.Context, string, string, bool) (any, error) {
 	return nil, errWatchOnly
@@ -96,6 +100,9 @@ func (noExecutor) Measure(context.Context, string, string) (Measure, error) {
 
 func (noExecutor) RemoveWorktree(context.Context, string) error { return errWatchOnly }
 func (noExecutor) Diff(context.Context, string, string) (DiffStat, error) {
+	return DiffStat{}, errWatchOnly
+}
+func (noExecutor) ReadDiff(context.Context, string, string) (DiffStat, error) {
 	return DiffStat{}, errWatchOnly
 }
 func (noExecutor) Capacity(string) CapacityState                          { return CapacityState{} }
@@ -141,7 +148,11 @@ func (noExecutor) RunOf(string) (string, bool) { return "", false }
 func (noExecutor) RunFor(context.Context, string, string) (string, bool, error) {
 	return "", false, nil
 }
-func (noExecutor) Works(string, string) bool { return false }
+func (noExecutor) Works(string, string) bool   { return false }
+func (noExecutor) Talk(string) (TalkNow, bool) { return TalkNow{}, false }
+func (noExecutor) SetTalk(context.Context, string, agentsapi.CardDiscussion) error {
+	return errWatchOnly
+}
 func (noExecutor) Adopt(context.Context, string, string, string) (string, error) {
 	return "", errWatchOnly
 }

@@ -150,6 +150,8 @@ type screen struct {
 	Suggestion   string
 	NeedsYou     string
 	DiscussBoard string
+	TalkDock     talkDock
+	TalkNeed     needEntry
 	OfferTurn    int
 	Result       resultState
 	Fold         bool
@@ -232,6 +234,9 @@ func mainView(sc screen) sdui.Node {
 		return sdui.VStack(append(children, sdui.MutedText(goneText(rec)))...)
 	}
 	if rec.closed() {
+		if talk := rec.cardTalk(); talk != nil {
+			children = append(children, sc.talk(*talk, false).node(sid))
+		}
 		reopen := failureButton(sid, reopenAction(sid, sc.Continue, ownsTask(rec)))
 		closed := "The session is closed; its transcript stays readable."
 		if rec.AutoClosed {
@@ -530,6 +535,9 @@ func header(sc screen) sdui.Node {
 	meta := append(head, nonEmpty(afkDetail(rec), notify, activity)...)
 	meta = append(meta, nonEmpty(usageLabel(sc.View.Usage, sc.handoffEnd()))...)
 	meta = append(meta, shareParts(sc.Share)...)
+	if talk := rec.cardTalk(); talk != nil {
+		meta = append(nonEmpty(talk.Card.Title, talk.Card.StepTitle), meta...)
+	}
 	var buttons []sdui.Node
 	if turnActive(rec) {
 		buttons = append(buttons, stopButton(sid))
@@ -546,7 +554,7 @@ func header(sc screen) sdui.Node {
 	if sc.Review != nil {
 		buttons = append(buttons, openReviewButton(sid))
 	}
-	if rec.Card != nil && sc.Code == nil {
+	if rec.aboutCard() != nil && sc.Code == nil {
 		buttons = append(buttons, backToCardButton(sid))
 	}
 	if sc.Parent != "" {

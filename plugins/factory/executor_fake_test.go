@@ -9,6 +9,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -71,6 +72,9 @@ type fakeExecutor struct {
 	AskMoved  string
 	Presses   []AskPress
 
+	Talks    map[string]TalkNow
+	TalkSets []agentsapi.CardDiscussion
+
 	events chan ExecEvent
 }
 
@@ -88,6 +92,7 @@ func newFakeExecutor() *fakeExecutor {
 		Links:   map[string]Link{},
 		Diffs:   map[string]DiffStat{},
 		Callers: map[string]string{},
+		Talks:   map[string]TalkNow{},
 		Who:     PRAccess{Kind: forgeGitHub, Host: hostGitHub, Path: "acme/shop", Account: "sam"},
 		events:  make(chan ExecEvent, 256),
 	}
@@ -139,6 +144,20 @@ func (f *fakeExecutor) TurnOver(_ context.Context, run string) (bool, error) {
 	return f.TurnsOver[run], nil
 }
 
+func (f *fakeExecutor) Talk(run string) (TalkNow, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.Talks[run]
+	return t, ok
+}
+
+func (f *fakeExecutor) SetTalk(_ context.Context, _ string, d agentsapi.CardDiscussion) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.TalkSets = append(f.TalkSets, d)
+	return nil
+}
+
 func (f *fakeExecutor) Opened() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -177,6 +196,9 @@ func (f *fakeExecutor) StartStep(_ context.Context, s StepStart) (Run, error) {
 		return Run{}, f.StartErr
 	}
 	f.Callers["agt_"+s.Run] = s.Run
+	if s.Talk != nil {
+		f.Talks[s.Run] = TalkNow{Session: "agt_" + s.Run, State: agentsapi.TalkWorking, Started: true}
+	}
 	return Run{ID: s.Run, Where: whereLocal}, nil
 }
 
@@ -224,6 +246,10 @@ func (f *fakeExecutor) TranscriptLink(run string) (Link, bool) {
 	return l, ok
 }
 
+func (f *fakeExecutor) Agents(context.Context, string) (agentpick.Catalog, error) {
+	return agentpick.Catalog{Agents: []agentpick.Agent{{Agent: "claude", Label: "Claude"}, {Agent: "codex", Label: "Codex"}, {Agent: "qwen", Label: "Qwen"}}}, nil
+}
+
 func (f *fakeExecutor) OpenSession(_ context.Context, run string, _ bool) (any, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -262,6 +288,10 @@ func (f *fakeExecutor) Diff(_ context.Context, card, _ string) (DiffStat, error)
 		return DiffStat{}, ErrNotReady
 	}
 	return d, nil
+}
+
+func (f *fakeExecutor) ReadDiff(ctx context.Context, card, base string) (DiffStat, error) {
+	return f.Diff(ctx, card, base)
 }
 
 func (f *fakeExecutor) ReviewBases(context.Context, string, string, []string) (ReviewBases, error) {

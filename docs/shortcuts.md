@@ -112,7 +112,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ⌘R | Run the cron job or trigger now | cron, triggers |
 | P | Pause or resume the job or trigger | cron, triggers |
 | ⌘⌫ | Delete the job, trigger or task, or Remove run… on an ended run's page in Agents (confirmed) | cron, triggers, backlog, agents |
-| ⌘[ | Back from a run, graph, gate or Time and tokens page in the Agents main pane to the session you came from; in an aside, back to its parent (see [Asides](#asides-agents-section)); in a card session, Back to the card (runs `factory.reveal {card}`, which shows the card page on the Factory screen; see [Card sessions](agents.md#card-sessions)) | agents |
+| ⌘[ | Back from a run, graph, gate or Time and tokens page in the Agents main pane to the session you came from; in an aside, back to its parent (see [Asides](#asides-agents-section)); in a card session and in the discussion of a card, Back to the card (runs `factory.reveal {card}`, which shows the card page on the Factory screen; see [Card sessions](agents.md#card-sessions)) | agents |
 | ⌘↩ | The main button of the task: Start agent opens its popover (↩ in it starts, ⎋ cancels); Open session, Open discussion or Open card goes to who has the task, and Send to board… opens its popover on a task that is Not now; on a graph run held at a round cap Continue it, on a stopped graph run that can be continued Continue run, else open the session of the graph node that needs you, else a running step's output (Open ‹Step› output), else the running or start node's session; run the graph of a definition page with its input (↩ in the Input field too); on an untrusted graph Trust… (then Trust in its sheet, where Esc cancels) | backlog, agents |
 | ⌘↩ | Send review: opens the Send sheet for the review tab current in Neovim, also while Neovim has focus (status bar button "Send review") | editor-nvim |
 | ⌘↩ | Open new session, on a session that was handed off (Agents only) | agents |
@@ -224,6 +224,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | A | Approve the card at the gate | factory |
 | Q | Ask an agent about the card at the gate: opens the form | factory |
 | B | Send the card at the gate back to a step: opens the form with the step picker | factory |
+| C | On a gate page, and on the page of a card that waits for you at a gate: Discuss (opens the form: the agent and what to talk about; ⌘↩ starts, Esc cancels), or Open discussion while you talk; it works while the list of reviews is open (R) and closes that list | factory |
 | V | Open the first document of the card at the gate (gate page, only when the page lists documents); on a card page while the experts vote: open the gate to decide it yourself | factory |
 | ⌘↩ | Ask, send back, move or save in the open form of a Factory page (Cancel closes the form); on a card page that asks you, with no form open, send your answers, or post to the thread while its form has the caret (not while the session beside the card has the keys; a question with one list has no ⌘↩, ⌥N answers it); on the team page it applies the form of a role or its instructions, makes the invitation link, copies it, or lets the person in whose code matches; on Open a team link: connect or ask to join; on Move to a server: move the board; with no form open, try a blocked part again (the page of the part; on a card with parts, the part under the cursor), or ask the experts again when none of them gave an opinion; on Workflow it switches the board on, or applies the merge settings or the branches and adds a rule while their form is open; on a card that did not start or land because of its branch, with no form open, press the main button of that block; in the New idea form it adds the card as it is | factory |
 | ⇧Q | Ask an agent about your comment: Ask again, or Ask… when no agent got it (card and gate page, only while the page shows the button) | factory |
@@ -279,10 +280,10 @@ A key acts only on the step that is on the screen: for 0.4 s after a new step co
 | Keys | Action |
 |---|---|
 | ⌥1…⌥9 | Press that button (permission, landing, sign-in link, round cap, graph step), or pick that option of the question. With one question and one pick to make, the pick sends the answer; ⌥ and the number of Other opens its field |
-| A, Q, B | On a card's gate: Approve, Ask…, Send back… |
+| A, C, Q, B | On a card's gate: Approve, Discuss (or Open discussion), Ask in thread, Send back |
 | ⇧Q | On a card's gate, when nobody answered your question: Ask again, or Ask… |
 | R | On a card's gate, when parts of the card landed: show or hide the list of its reviews; ↑ ↓ choose one, ↩ opens it in Neovim. Else: Review changes, the review of the card |
-| ⌘↩ | Send the answers, the text, the question or the send-back; in Send back ⌥1–⌥9 picks the step |
+| ⌘↩ | Send the answers, the text, the question, the send-back or the start of a discussion; in Send back ⌥1–⌥9 picks the step |
 | ↩ | Press the marked button on a page with nothing to answer (Next, Review it now, open items, another workspace); in a field with several lines a new line |
 | ↑ ↓ | Open the question above or below in a form with several questions; move the mark between the rows of the last page; elsewhere scroll |
 | ⌥⌘L | Later: put this request at the end; nothing is answered |
@@ -507,6 +508,7 @@ A connect request (`Connect a repo?`), a Land request (`Land ‹repo›?`) or a 
 | ⌥1 ⌥2 ⌥3 | Held tool call card ("‹graph› still asks for changes after N rounds" / "N gates still ask for changes"): Run anyway · One more round · Stop |
 | ⌥1 ⌥2 | Landing queue card ("Land into ‹branch›?"): Land · Not yet |
 | ⌥1 ⌥2 ⌥3 | Card of a discussion ("#7 is updated"): Start work here · Send to board… (opens its popover; only with a board, else ⌥2 is Keep in backlog) · Keep in backlog; not while a request waits, which has these keys then |
+| ⌥1 ⌥2 ⌥3 ⌥4 | Card of a discussion of a Factory card ("Note for #12"): what the agent proposes (Send back or Approve) · the other one · End discussion · Change step, which opens the list of steps and the note (⌥1–⌥9 pick a step, ⌘↩ sends back, Esc closes it). Not while a request of the agent waits, which has these keys then |
 
 ## Agent questions (Agents section or Wiki chat panel)
 
@@ -613,6 +615,7 @@ Defined by the `keys` scope in `plugins/agents/open_view.go`, handled in `plugin
 | ⌥B | In the sheet New: the next board, when more than one is live |
 | Esc | In the sheet New: cancel the dictation, else close; the text stays |
 | ⌥1 ⌥2 ⌥3 | The pending permission card's keys from the agents plugin (`shortcut` in its `card`): ⌥1 Allow once, ⌥2 opens the Always allow confirm sheet (nothing is stored until its Always allow button), ⌥3 Reject; Always reject in ••• has no key. On the card of a message to another workspace with several sessions: ⌥1 the session on the first button, ⌥2 Deny; the sessions in ••• have no key, and y does nothing |
+| ⌥1 ⌥2 ⌥3 ⌥4 | In the chat of a discussion of a card, on the note over the composer: what the agent proposes (Send back or Approve), the other one, End discussion, Change step (a sheet; ⌘↩ sends back there); before the first note only ⌥3 (`CardNoteCard.swift`) |
 | ⌘↩ | Send the composer's message (Session menu) |
 | ⌥D | Ask in a doc: the "Ask in a doc" capsule in the docked question card's header (`elicitation.askDoc`, `QuestionViews.swift`), also while the composer has focus; the answers picked so far and the composer's text go with it. Only while a question card waits; on the iPhone the same action is the round doc button |
 | ⌥X | On an ask doc page that waits: Not this approach (the "Not this approach… ⌥X" capsule in the detail bar, from the page state's `reject`; `AskDocViews.swift`). On the iPhone it is the first row of ••• and has no key |

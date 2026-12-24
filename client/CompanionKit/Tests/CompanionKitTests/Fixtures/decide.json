@@ -209,10 +209,20 @@
        },
        {
         "type": "button",
+        "id": "decide/1uo1guveatkkk/form/talk",
+        "props": {
+         "action": "flowForm",
+         "label": "Discuss",
+         "shortcut": "c",
+         "variant": "secondary"
+        }
+       },
+       {
+        "type": "button",
         "id": "decide/1uo1guveatkkk/form/ask",
         "props": {
          "action": "flowForm",
-         "label": "Ask…",
+         "label": "Ask in thread",
          "shortcut": "q",
          "variant": "secondary"
         }
@@ -222,7 +232,7 @@
         "id": "decide/1uo1guveatkkk/form/back",
         "props": {
          "action": "flowForm",
-         "label": "Send back…",
+         "label": "Send back",
          "shortcut": "b",
          "variant": "secondary"
         }
@@ -1456,10 +1466,20 @@
        },
        {
         "type": "button",
+        "id": "decide/1uo1guveatkkk/form/talk",
+        "props": {
+         "action": "flowForm",
+         "label": "Discuss",
+         "shortcut": "c",
+         "variant": "secondary"
+        }
+       },
+       {
+        "type": "button",
         "id": "decide/1uo1guveatkkk/form/ask",
         "props": {
          "action": "flowForm",
-         "label": "Ask…",
+         "label": "Ask in thread",
          "shortcut": "q",
          "variant": "secondary"
         }
@@ -1469,7 +1489,7 @@
         "id": "decide/1uo1guveatkkk/form/back",
         "props": {
          "action": "flowForm",
-         "label": "Send back…",
+         "label": "Send back",
          "shortcut": "b",
          "variant": "secondary"
         }
@@ -1794,10 +1814,20 @@
        },
        {
         "type": "button",
+        "id": "decide/1uo1guveatkkk/form/talk",
+        "props": {
+         "action": "flowForm",
+         "label": "Discuss",
+         "shortcut": "c",
+         "variant": "secondary"
+        }
+       },
+       {
+        "type": "button",
         "id": "decide/1uo1guveatkkk/form/ask",
         "props": {
          "action": "flowForm",
-         "label": "Ask…",
+         "label": "Ask in thread",
          "shortcut": "q",
          "variant": "secondary"
         }
@@ -1807,7 +1837,7 @@
         "id": "decide/1uo1guveatkkk/form/back",
         "props": {
          "action": "flowForm",
-         "label": "Send back…",
+         "label": "Send back",
          "shortcut": "b",
          "variant": "secondary"
         }
@@ -2670,10 +2700,20 @@
        },
        {
         "type": "button",
+        "id": "decide/1uo1guveatkkk/form/talk",
+        "props": {
+         "action": "flowForm",
+         "label": "Discuss",
+         "shortcut": "c",
+         "variant": "secondary"
+        }
+       },
+       {
+        "type": "button",
         "id": "decide/1uo1guveatkkk/form/ask",
         "props": {
          "action": "flowForm",
-         "label": "Ask…",
+         "label": "Ask in thread",
          "shortcut": "q",
          "variant": "secondary"
         }
@@ -2683,7 +2723,7 @@
         "id": "decide/1uo1guveatkkk/form/back",
         "props": {
          "action": "flowForm",
-         "label": "Send back…",
+         "label": "Send back",
          "shortcut": "b",
          "variant": "secondary"
         }

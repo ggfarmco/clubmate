@@ -14,6 +14,7 @@ import (
 	"clubmate/plugins/agents/graphs"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/asking"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -25,8 +26,6 @@ const (
 	verdictApprove  = "approve"
 	verdictSendBack = "sendBack"
 	verdictAsk      = "ask"
-
-	approveShownMark = "."
 )
 
 var (
@@ -34,6 +33,7 @@ var (
 	errFlowNoText    = errors.New("write a text first")
 	errFlowMac       = errors.New("this step is done on the Mac")
 	errFlowAnswer    = errors.New("this request has no such answer")
+	errFlowNoTalk    = errors.New("this discussion is closed")
 
 	flowElsewhereErrs = []error{errFlowElsewhere, errUnknownRequest, errNotAnElicitation, errConnectStale, errLandStale, graphs.ErrStepAnswered, errQuestionAnswered, askdoc.ErrClosed, errAskNoDoc, errNoSession, errClosed}
 )
@@ -146,8 +146,17 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 		a.flows.PutOff(id, st.Key, st.mark())
 		return nil, nil
 	case actFlowForm:
-		a.flows.ShowForm(id, st.Key, strings.TrimPrefix(fe.part, flowFormNode))
+		form, draft := strings.TrimPrefix(fe.part, flowFormNode), asking.Draft{}
+		if form == flowFormBack && st.Kind == flowGate {
+			d, _, _ := a.readDecision(id.Workspace, st)
+			draft = backDraft(d)
+		}
+		a.flows.ShowForm(id, st.Key, form, draft)
 		return nil, nil
+	case agentpick.DraftAction:
+		return nil, a.pickTalkAgent(fe)
+	case actFlowTalk:
+		return a.openFlowTalk(ctx, fe, st.Row.talkSession())
 	case actFlowBack:
 		return nil, fe.pickBack(&a.flows)
 	case actFlowWhole:
@@ -200,6 +209,9 @@ func (a *app) flowAct(ctx context.Context, id asking.FlowID, ev pluginsdk.UIEven
 		}
 		return nil, a.openCardReview(ctx, id.Workspace, st, strings.TrimPrefix(fe.part, flowViewNode))
 	case actFlowAnswer, actFlowPick, actFlowOption, actFlowReject:
+		if fe.discusses() {
+			return a.flowDiscuss(ctx, fe)
+		}
 		return a.flowAnswer(ctx, fe)
 	}
 	return nil, fmt.Errorf("%w: %q", errUnknownAction, ev.Action)
@@ -210,7 +222,7 @@ func (a *app) openCardReview(ctx context.Context, workspace string, st flowStep,
 }
 
 func flowMoves(action string) bool {
-	return slices.Contains([]string{actFlowNext, actFlowLater, actFlowForm, actFlowRead, actFlowBack, actFlowWhole}, action)
+	return slices.Contains([]string{actFlowNext, actFlowLater, actFlowForm, actFlowRead, actFlowBack, actFlowWhole, actFlowTalk, agentpick.DraftAction}, action)
 }
 
 func (a *app) flowAnswer(ctx context.Context, ev flowEvent) (any, error) {
@@ -231,6 +243,9 @@ func (a *app) flowAnswer(ctx context.Context, ev flowEvent) (any, error) {
 			return flowOutcome{}, nil, err
 		}
 		out, err := a.flowApply(ctx, ev, s, plan)
+		if talk := f.Decision.Discuss; err != nil && ev.sendsBack() && talk != nil {
+			a.flows.SeeNote(ev.id, ev.step.Key, talk.Rev)
+		}
 		return out, plan.Reply, err
 	})
 }
@@ -347,7 +362,7 @@ func (ev flowEvent) pickBack(flows *asking.Flows) error {
 	return nil
 }
 
-func (a *app) tellFactory(ctx context.Context, ev flowEvent, call flowCall[string]) error {
+func (a *app) tellFactory(ctx context.Context, ev flowEvent, call flowCall) error {
 	e := ev.step.Entry
 	err, closes := a.host.RunCommand(ctx, call.Command, ev.id.Workspace, call.Args, nil), call.Closes
 	if err != nil && ctx.Err() != nil {

@@ -19,6 +19,7 @@ import (
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/internal/repocache"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiapi"
@@ -315,7 +316,7 @@ func (pk chatPicker) item(rec record, lead string) sdui.Item {
 		Label:   cmp.Or(rec.Title, newSessionLabel),
 		Icon:    cmp.Or(statusIcons[display], statusIcons[statusIdle]),
 		Tone:    statusTones[display],
-		Caption: strings.Join(nonEmpty(lead, shortAge(pk.Now.Sub(rec.UpdatedAt), rec.UpdatedAt)), " · "),
+		Caption: strings.Join(nonEmpty(lead, agentsapi.AgeText(rec.UpdatedAt, pk.Now)), " · "),
 	}
 	if needsYou(rec) {
 		it.Icon, it.Tone, it.Badge = statusIcons[statusWaiting], statusTones[statusWaiting], needsYouBadge

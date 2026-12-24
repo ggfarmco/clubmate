@@ -99,8 +99,8 @@
       },
       {
         "keys": "c",
-        "action": "Ask the Board writer to change the board; on a team page, change who has the picked role",
-        "when": "a Workflow or team page has the keys"
+        "action": "Ask the Board writer to change the board; on a team page, change who has the picked role; at a gate, discuss the card with a new agent, or open that discussion",
+        "when": "a Workflow, team, gate or card page has the keys"
       },
       {
         "keys": "j",
@@ -220,7 +220,7 @@
       {
         "keys": "shift+q",
         "action": "Ask an agent about your comment, or the same agent again",
-        "when": "a card or gate page that shows the button Ask… or Ask again has the keys"
+        "when": "a card or gate page that shows the button Ask or Ask again has the keys"
       },
       {
         "keys": "g",
@@ -1411,7 +1411,7 @@
         "hidden": true,
         "readOnly": true,
         "description": "What the user must see to answer one gate request or one round-cap stop of a card. For the decision flow of the agents plugin.",
-        "details": "request is a gate request (fr_…) or the capId of a card past its round cap. Returns {kind: gate|givenBack|cap, who, step, next?, into?, end?, rounds?, timed?, why?, note?, docs?, review?, diff?, diffPending?, summary?, summaryBy?, backSteps?, earlier?, choices?, paused?, talk?, ask?, askRuns?}. backSteps and earlier are the steps to send the card back to, {id, title, worker?, route?, rounds?}: worker is the agent that takes the card there, route the words of how it comes back, rounds a line when the rounds of that move are used up (the user can still send it back); earlier has the older steps of a final gate. paused is true while the timer waits for an answer. talk is the last return of the card and the questions of the user at this gate with their answers, {at, by, text, back?, post?, line?, tone?, ask?, again?}: line says who got the question, ask is true when the user can ask an agent about it, again is the run to ask once more. ask {line, hint?, pick?} is the form of a question: line says who gets it, hint is the words of the empty field, and pick has the sessions to choose from when no agent brought the card to the gate. askRuns are all the sessions of the card that can answer, {run, name, note?}. next is the step the card moves to on approve (for givenBack: the step the card stands at); into is the branch of a final gate. end {shown, heading?, approve?, lines?, reading?} comes with a final gate: shown is the mark for factory.gate-answer, and on a board that opens pull requests heading, approve and lines say what an approval does and reading is true while the access to the repo is still read. timed is true when somebody else decides if the user does not answer; why is the line that says why the request waits for the user (the words of the wait). diffPending is true while the diff is still read. A request that no longer waits returns {kind, decided: true, verdict?, decidedBy?}. Only the user, or the agents plugin for the user with request; others get \"only the user reads a decision here\". Writes nothing.",
+        "details": "request is a gate request (fr_…) or the capId of a card past its round cap. Returns {kind: gate|givenBack|cap, who, step, next?, into?, end?, rounds?, timed?, why?, note?, docs?, review?, diff?, diffPending?, summary?, summaryBy?, backSteps?, earlier?, choices?, paused?, talk?, ask?, askRuns?, discuss?}. discuss {can?, open?, session?, line?, note?, next?, rev?} comes with a gate of the user: can says that a discussion can start, open that one is open now in session, line says what its agent does, note, next and rev are what the agent wrote with factory_discuss_result. backSteps and earlier are the steps to send the card back to, {id, title, worker?, route?, rounds?}: worker is the agent that takes the card there, route the words of how it comes back, rounds a line when the rounds of that move are used up (the user can still send it back); earlier has the older steps of a final gate. paused is true while the timer waits for an answer. talk is the last return of the card and the questions of the user at this gate with their answers, {at, by, text, back?, post?, line?, tone?, ask?, again?}: line says who got the question, ask is true when the user can ask an agent about it, again is the run to ask once more. ask {line, hint?, pick?} is the form of a question: line says who gets it, hint is the words of the empty field, and pick has the sessions to choose from when no agent brought the card to the gate. askRuns are all the sessions of the card that can answer, {run, name, note?}. next is the step the card moves to on approve (for givenBack: the step the card stands at); into is the branch of a final gate. end {shown, heading?, approve?, lines?, reading?} comes with a final gate: shown is the mark for factory.gate-answer, and on a board that opens pull requests heading, approve and lines say what an approval does and reading is true while the access to the repo is still read. timed is true when somebody else decides if the user does not answer; why is the line that says why the request waits for the user (the words of the wait). diffPending is true while the diff is still read. A request that no longer waits returns {kind, decided: true, verdict?, decidedBy?}. Only the user, or the agents plugin for the user with request; others get \"only the user reads a decision here\". Writes nothing.",
         "args": {
           "properties": {
             "card": {
@@ -1426,6 +1426,131 @@
           "required": [
             "card",
             "request"
+          ]
+        }
+      },
+      {
+        "id": "factory.discuss",
+        "timeout": 60,
+        "title": "Discuss a card at a gate",
+        "hidden": true,
+        "remote": true,
+        "description": "Open a chat with a new agent about a card that waits for the user at a gate. The card and its timer stand still while they talk. Only the user.",
+        "details": "Starts a new Claude or Codex session that reads the card, its thread, its documents and its diff and talks with the user; Clubmate refuses its file edits, git_land and agents_new. The gate stays open and its fallback timer stops (paused, pausedLeft) until the talk ends: nobody else decides meanwhile, also after a restart. about is the first message of the user. While a discussion of this gate is open, a second call starts nothing and returns the open one. Only a gate that waits for the user can be discussed, else \"only a gate that waits for the user can be discussed\"; a decided gate fails with who decided it. When the session does not start, the call fails with \"The discussion didn't open: ‹cause›. #‹number› waits as before.\" and the timer goes on. An agent session or another plugin gets \"only the user starts, decides or ends a discussion of a card\"; the agents plugin passes the user's press from its decision flow, only with request. Returns {card, request, run, session}.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "request": {
+              "type": "string",
+              "description": "The gate request id. Without it: the open gate of the card."
+            },
+            "agent": {
+              "type": "string",
+              "description": "claude or codex.",
+              "enum": [
+                "claude",
+                "codex"
+              ]
+            },
+            "model": {
+              "type": "string",
+              "description": "Model value, as in agents.models."
+            },
+            "effort": {
+              "type": "string",
+              "description": "Effort value, as in agents.models."
+            },
+            "about": {
+              "type": "string",
+              "description": "What the user wants to discuss; at most 4000 characters."
+            }
+          },
+          "required": [
+            "card"
+          ]
+        }
+      },
+      {
+        "id": "factory.discuss-result",
+        "timeout": 30,
+        "title": "Write the note of a discussion",
+        "hidden": true,
+        "agent": true,
+        "description": "Write what you and the user agreed in a discussion of a Factory card: a note that the user reads first and decides by, in the language the user writes in, and what should happen next. The agent that takes the card next gets the same note. Only for a session that Clubmate started to discuss a card. Call it again when the agreement changes.",
+        "details": "The user reads the note in the chat with the buttons Approve, Send back and End discussion, and later in the card's feed, so write it in the language the user writes in, not in English for the next agent; next puts the proposed button first. next is \"approve\", or the id of a step that the card can go back to (your first prompt lists them); another value fails with \"invalid_params: next must be …\". When the note asks for a change, next is a step, not approve. The note stands alone: what was decided, what to do, how to check it. At most 2000 characters: a longer one fails with its length and writes nothing. It moves no card: only the user decides, with a button. Each call replaces the note before it. Another session gets \"only the agent that discusses a card with the user writes its note\"; after the decision or the end of the talk the call fails with \"this discussion is closed: decide on the gate page\". Returns {rev, next}.",
+        "args": {
+          "properties": {
+            "note": {
+              "type": "string",
+              "description": "What was decided, in the language the user writes in: the user reads it first, then the agent that takes the card next. At most 2000 characters."
+            },
+            "next": {
+              "type": "string",
+              "description": "\"approve\", or the id of the step to send the card back to."
+            }
+          },
+          "required": [
+            "note",
+            "next"
+          ]
+        }
+      },
+      {
+        "id": "factory.discussion-answer",
+        "timeout": 30,
+        "title": "Decide in a discussion",
+        "hidden": true,
+        "remote": true,
+        "description": "Answer the gate from the chat that discusses the card, or end the discussion. Only the user.",
+        "details": "way approve and way return answer the gate request as factory.gate-answer does, with the note of the discussion as the notes, and close the chat; return needs step. notes is the note as the user changed it. rev is the rev of the note that the buttons showed: another one fails with \"Claude updated the note. Your draft is unchanged.\" and approve or return before the first note fails with \"there is no note yet: ask the agent to write what you agreed\". shown is the mark of what an approval at the final gate does (cardDiscussion.shown of the session row); when it is different now the call fails with \"Merge settings changed: look at the buttons again. Nothing was sent.\" way end ends the talk with no decision: the note goes to the thread, the gate stays open and its timer goes on with the time that was left, at least 10 minutes or the whole wait of a shorter rule. A decided gate fails with who decided it, a closed discussion with \"this discussion is closed: decide on the gate page\"; then nothing changes. An agent session or another plugin gets \"only the user starts, decides or ends a discussion of a card\". Returns {card, request, entries}.",
+        "args": {
+          "properties": {
+            "card": {
+              "type": "string",
+              "description": "Card id, as in fc_…."
+            },
+            "request": {
+              "type": "string",
+              "description": "The gate request id."
+            },
+            "session": {
+              "type": "string",
+              "description": "The session of the chat, as in agt_…."
+            },
+            "way": {
+              "type": "string",
+              "description": "approve, return or end.",
+              "enum": [
+                "approve",
+                "return",
+                "end"
+              ]
+            },
+            "step": {
+              "type": "string",
+              "description": "For return: the step to send the card back to."
+            },
+            "notes": {
+              "type": "string",
+              "description": "The note as the user changed it. Without it: the note of the agent."
+            },
+            "rev": {
+              "type": "integer",
+              "description": "The rev of the note that the buttons showed."
+            },
+            "shown": {
+              "type": "string",
+              "description": "For approve at the final gate: the mark of what an approval does."
+            }
+          },
+          "required": [
+            "card",
+            "request",
+            "session",
+            "way"
           ]
         }
       },
@@ -1509,7 +1634,7 @@
         "title": "Answer a gate",
         "hidden": true,
         "description": "Answer the gate a card waits at: approve, revise, sendBack or ask. Only the user.",
-        "details": "Answers the card's open gate request (the one at the card's step first, else a gate given back). approve moves the card on along the step's main move. revise keeps the step and sets the card queued; the notes go to the thread for the same step's agent. At a final gate where no agent works, revise moves the card to the last code step. sendBack moves the card to step: a back move of the board from the gate step, the gate's own step when an agent works there (the same as revise), and at the final gate also the last code step and each step of the main path where an agent worked on the card, with or without a back move on the board; another step fails with \"the card can not go back from ‹gate› to ‹step›\". The user's return counts as a round but no round cap stops it. ask needs notes: it posts them in the thread, wakes one agent and pauses the fallback timer (paused, pausedLeft); the card stays at the gate. The agent is run (a session of the card, as in askRuns of factory.decision; another one fails with \"invalid_params: run is not a session of this card that can answer\"), else each agent the notes name with @, else the agent that brought the card to the gate; with none of them the notes stay in the thread. The same text at the same gate within 10 s is posted once. The timer goes on with the time that was left when each asked agent has answered in the thread; a post of another agent does not start it. On a board that ends its cards with a pull request, approve at the final gate asks the developer's session to open it (factory_pr_open); shown is the mark of what the page showed (how the card ends, the repo, the account, the base), and when one of them is different now the call fails with \"what your approval does changed after the page showed it: look at the card again\". On a gate that was given back and whose card has moved on, approve only closes the request, and revise or sendBack move the card back. A verdict with notes puts them in the thread. With request, only that gate request is answered: an unknown one fails with \"request not found\", a decided one with \"this request is already decided\" (the same verdict, step and notes again return the first result and write nothing), and a request of another card, a question, or a gate of a step the card has left with \"this card does not wait at a gate\"; it never falls to another gate of the card. A card with no open gate fails with \"this card does not wait at a gate\". The agents plugin passes the user's answer from its decision flow, only with request. An agent session or another plugin gets \"only the user answers a gate here; a decider run answers with factory_verdict\". Returns {card, request, entries}.",
+        "details": "Answers the card's open gate request (the one at the card's step first, else a gate given back). approve moves the card on along the step's main move. revise keeps the step and sets the card queued; the notes go to the thread for the same step's agent. At a final gate where no agent works, revise moves the card to the last code step. sendBack moves the card to step: a back move of the board from the gate step, the gate's own step when an agent works there (the same as revise), and at the final gate also the last code step and each step of the main path where an agent worked on the card, with or without a back move on the board; another step fails with \"the card can not go back from ‹gate› to ‹step›\". The user's return counts as a round but no round cap stops it. ask needs notes: it posts them in the thread, wakes one agent and pauses the fallback timer (paused, pausedLeft); the card stays at the gate. The agent is run (a session of the card, as in askRuns of factory.decision; another one fails with \"invalid_params: run is not a session of this card that can answer\"), else each agent the notes name with @, else the agent that brought the card to the gate; with none of them the notes stay in the thread. The same text at the same gate within 10 s is posted once. The timer goes on with the time that was left when each asked agent has answered in the thread; a post of another agent does not start it. On a board that ends its cards with a pull request, approve at the final gate asks the developer's session to open it (factory_pr_open); shown is the mark of what the page showed (how the card ends, the repo, the account, the base), and when one of them is different now the call fails with \"what your approval does changed after the page showed it: look at the card again\". On a gate that was given back and whose card has moved on, approve only closes the request, and revise or sendBack move the card back. A verdict with notes puts them in the thread. While a discussion of the gate is open, a verdict closes its chat; noteRev sends its note: an empty notes takes the stored note, and another rev than the newest fails with \"Claude updated the note. Your draft is unchanged.\"; without noteRev the unsent note goes to the thread. With request, only that gate request is answered: an unknown one fails with \"request not found\", a decided one with \"this request is already decided\" (the same verdict, step and notes again return the first result and write nothing), and a request of another card, a question, or a gate of a step the card has left with \"this card does not wait at a gate\"; it never falls to another gate of the card. A card with no open gate fails with \"this card does not wait at a gate\". The agents plugin passes the user's answer from its decision flow, only with request. An agent session or another plugin gets \"only the user answers a gate here; a decider run answers with factory_verdict\". Returns {card, request, entries}.",
         "args": {
           "properties": {
             "card": {
@@ -1533,6 +1658,10 @@
             "shown": {
               "type": "string",
               "description": "For approve at the final gate: the mark of what the gate page showed (how the card ends, the repo, the account and the base). Only the page sends it."
+            },
+            "noteRev": {
+              "type": "integer",
+              "description": "The rev of the discussion's note that the page showed. Only the page sends it."
             },
             "notes": {
               "type": "string",

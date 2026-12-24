@@ -20,6 +20,7 @@ import (
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/factoryapi"
 )
@@ -98,6 +99,7 @@ type pagesUI struct {
 	draws  map[string]*pageDraw
 
 	runtimes []RuntimeInfo
+	agents   agentpick.Catalog
 	branches map[string]BranchList
 	unfolded map[string]bool
 	answered []answeredNeed
@@ -125,6 +127,9 @@ type pageForm struct {
 	Level   int
 	At      string
 	Runtime string
+	Pick    agentpick.Pick
+	Rev     int
+	Note    string
 	Lines   []string
 	Side    string
 	Cursor  string
@@ -557,6 +562,9 @@ func (a *app) flush(ctx context.Context, ws string) {
 		}
 	}
 	if !sc.all && len(sc.cards) == 0 && len(sc.boards) == 0 {
+		if sc.clock && a.hasTalks(ws) {
+			a.renderHome(ctx, ws)
+		}
 		return
 	}
 	a.renderHome(ctx, ws)
@@ -576,6 +584,8 @@ func (a *app) showsClock(ws, id string) bool {
 		return ok && runs(c)
 	case kindJournal:
 		return slices.ContainsFunc(a.store.cards(ws, base), runs)
+	case kindGate, pageNeeds:
+		return a.hasTalks(ws)
 	}
 	return false
 }
@@ -1047,14 +1057,20 @@ func (a *app) display(ctx context.Context, ws, target string) error {
 
 func (a *app) answerFocus(ws, target string) string {
 	if kind, _ := pageOf(target); kind == kindGate {
-		if form := a.form(ws, target).Kind; form == formAsk || form == formBack {
+		switch a.form(ws, target).Kind {
+		case formAsk, formBack:
 			return target + notesNode
+		case formDiscuss:
+			return target + aboutNode
 		}
 		return ""
 	}
 	card, _ := factoryapi.CardOf(target)
 	if card == "" {
 		return ""
+	}
+	if a.form(ws, target).Kind == formDiscuss {
+		return target + aboutNode
 	}
 	c, _ := a.store.card(ws, card)
 	q, asks := a.cardQuestion(ws, c.ID)

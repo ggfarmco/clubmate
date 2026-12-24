@@ -879,6 +879,22 @@ public final class AgentsStore {
         await refreshSession(session)
     }
 
+    public var decidesTalk: Bool {
+        runner?.supports(TalkCommand.answer) ?? false
+    }
+
+    public func decideTalk(_ session: String, _ talk: CardDiscussion, _ decision: TalkDecision) async throws {
+        guard !queues() else { throw OfflineRefused() }
+        var args: [String: JSONValue] = ["card": .string(talk.card.id), "request": .string(talk.request), "session": .string(session), "way": .string(decision.way)]
+        if decision.way != CardDiscussion.Way.end { args["rev"] = .number(Double(decision.rev)) }
+        if decision.way == CardDiscussion.Way.approve, !talk.shown.isEmpty { args["shown"] = .string(talk.shown) }
+        if let step = decision.step { args["step"] = .string(step) }
+        if let notes = decision.notes?.nilIfEmpty { args["notes"] = .string(notes) }
+        try await submit(TalkCommand.answer, args, target: "request/" + talk.request, title: "Decide \(talk.number)", keeps: false)
+        if decision.way != CardDiscussion.Way.end { runner?.answered(session: talk.card.id, request: talk.request, workspace: workspace) }
+        await refreshSession(session)
+    }
+
     public func landCommits(_ request: String) async throws -> LandCommits {
         guard let runner else { throw RemoteError.badResponse }
         return try await runner.command(TaskCommand.landCommits, workspace: workspace, args: .object(["request": .string(request)]), as: LandCommits.self)

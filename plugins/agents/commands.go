@@ -503,7 +503,7 @@ func (a *app) newCommand(ctx context.Context, cmd pluginsdk.CommandRun, args new
 		}
 		return keptReply{Kept: true, Page: startPage}, nil
 	}
-	selected := res.parent == "" && args.Run == "" && args.Card == nil && !restricted && !fromAway(cmd) && !args.Background
+	selected := res.parent == "" && args.Run == "" && args.Card == nil && (args.Discuss == nil || args.Discuss.Card == nil) && !restricted && !fromAway(cmd) && !args.Background
 	if selected {
 		if err := a.selectSession(ctx, cmd.WorkspaceID, res.Session); err != nil {
 			return nil, err
@@ -565,6 +565,9 @@ func (a *app) macOn(ctx context.Context, workspaceID, sid string) (bool, error) 
 }
 
 func (a *app) promptCommand(ctx context.Context, cmd pluginsdk.CommandRun, args promptArgs) (any, error) {
+	if from := a.session(cmd.Caller); from != nil && from.snapshot().cardTalk() != nil {
+		return nil, from.snapshot().discussRefusal()
+	}
 	args.From = origin(cmd)
 	args.Voice = !cmd.Agent && cmd.Via == voicePlugin
 	args.User = a.userWord(cmd)

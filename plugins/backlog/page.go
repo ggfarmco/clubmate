@@ -24,7 +24,6 @@ const (
 	talkWhere   = "talkWhere"
 	talkPrompt  = "talkPrompt"
 	reasonField = "reasonText"
-	talkHint    = "What would you like to discuss? (Optional)"
 	reasonHint  = "Why it won't be done"
 	releaseKey  = "x"
 )
@@ -167,31 +166,15 @@ func confirmForm(t *Task, w backlogapi.Way) sdui.Node {
 }
 
 func discussForm(t *Task, d detail) sdui.Node {
-	id, cat, pick := fmt.Sprintf("%s-%d", backlogapi.WayDiscuss, t.ID), talkCatalog(d.cat), talkPick(d.pick)
+	id, cat, pick := fmt.Sprintf("%s-%d", backlogapi.WayDiscuss, t.ID), d.cat.ForTalk(), d.pick.ForTalk()
 	return sdui.WithAction(sdui.Form(id,
 		backlogapi.FormTitle("bubble.left", fmt.Sprintf("Discuss #%d", t.ID)),
-		sdui.HStack(sdui.MutedText("Agent"), agentpick.Control(cat, pick, agentpick.Panel{Owner: id, Action: agentpick.DraftAction})),
+		agentpick.TalkRow(id, d.cat, d.pick),
 		sdui.HStack(sdui.MutedText("Where"), sdui.Select(talkWhere, whereOptions(t), "")),
-		sdui.HStack(sdui.MutedText("Start with"), sdui.WithLines(sdui.TextField(talkPrompt, "", talkHint), formReasonLines)),
+		sdui.HStack(sdui.MutedText("Start with"), sdui.WithLines(sdui.TextField(talkPrompt, "", agentpick.TalkHint), formReasonLines)),
 		sdui.MutedText(fmt.Sprintf(discussText, cat.Agent(pick.Agent).Label)),
 		backlogapi.Footer(id, "Discuss", sdui.VariantPrimary),
 	), wayAction(backlogapi.WayDiscuss, t.ID, ""))
-}
-
-func talkAgent(id string) bool {
-	return id == agentClaude || id == agentCodex
-}
-
-func talkCatalog(cat agentpick.Catalog) agentpick.Catalog {
-	cat.Agents = slices.DeleteFunc(slices.Clone(cat.Agents), func(a agentpick.Agent) bool { return !talkAgent(a.Agent) })
-	return cat
-}
-
-func talkPick(p agentpick.Pick) agentpick.Pick {
-	if p.Agent != "" && !talkAgent(p.Agent) {
-		return agentpick.Pick{}
-	}
-	return p
 }
 
 func taskMenu(t Task, cur owner, boards bool) []sdui.MenuEntry {
@@ -307,7 +290,7 @@ func (b *backlog) runWay(ctx context.Context, ev pluginsdk.UIEvent, w *workspace
 		}
 		_, err = b.startAgent(ctx, ev.WorkspaceID, ev.Caller, run.task, "", opts)
 	case backlogapi.WayDiscuss:
-		pick = talkPick(pick)
+		pick = pick.ForTalk()
 		args.startOptions = startOptions{Agent: pick.Agent, Model: pick.Model, Effort: pick.Effort, Where: v.TalkWhere, Prompt: v.TalkPrompt}
 		_, err = b.discussCmd(ctx, user, args)
 	case backlogapi.WaySend:

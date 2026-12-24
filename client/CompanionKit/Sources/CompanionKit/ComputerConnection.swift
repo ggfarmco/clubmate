@@ -473,7 +473,7 @@ public final class ComputerConnection: CommandRunner {
             if row.key.hasPrefix(session + "/ask/") || row.key.hasPrefix("run/" + session + "/") { answered(row.key) }
             return
         }
-        if row.key == session + "/" + request { answered(row.key) }
+        if [session, CardEntry.kind].contains(where: { row.key == $0 + "/" + request }) { answered(row.key) }
     }
 
     public func holds(session: String, workspace: String) -> Bool {

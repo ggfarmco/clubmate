@@ -313,7 +313,7 @@ func (s periodSpend) side(cards []pathDraft, b Board, row func(string) int, tail
 	if !s.Shares {
 		return nil
 	}
-	rows := sideRows(mergeRemoved(s.Steps), func(step spendStep) (int, string) {
+	rows := sideRows(mergeRemoved(withoutTalks(s.Steps)), func(step spendStep) (int, string) {
 		if step.ID == retroStep {
 			return tail, countNoun(step.Runs, "run")
 		}
@@ -339,6 +339,14 @@ func visitCount(n int) string {
 	return countNoun(n, "visit")
 }
 
+func withoutTalks(steps []spendStep) []spendStep {
+	out := slices.Clone(steps)
+	for i := range out {
+		out[i].ID = gateOfTalk(out[i].ID)
+	}
+	return out
+}
+
 func mergeRemoved(steps []spendStep) []spendStep {
 	var out []spendStep
 	for _, s := range steps {
@@ -355,7 +363,7 @@ func (a *app) cardSide(d pathDraft, row func(string) int, tail int) *sdui.PathSi
 	if !d.spend.Known {
 		return nil
 	}
-	steps := slices.Clone(d.spend.Steps)
+	steps := withoutTalks(d.spend.Steps)
 	for i, s := range steps {
 		if s.ID != retroStep && row(s.ID) == row(removedSteps) {
 			steps[i].ID = removedSteps
@@ -396,6 +404,8 @@ func (a *app) agentLines(ws string, s periodSpend) *sdui.PathAgents {
 			line.Label = "Merge reviewers"
 		case ranRetros:
 			line.Label, line.Count = "Retro runs", countNoun(ag.Visits, "run")
+		case ranTalks:
+			line.Label, line.Count = "Discussions with you", strconv.Itoa(ag.Visits)
 		case "":
 			line.Label = "Unknown agent"
 		}

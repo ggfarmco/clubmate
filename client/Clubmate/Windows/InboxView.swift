@@ -149,7 +149,7 @@ struct InboxView: View {
         let item = need.item
         return row(
             id: item.id,
-            icon: need.word != nil ? "checkmark" : item.row.titleFirst ? "checkmark.seal" : item.row.kind.askSymbol,
+            icon: need.word != nil ? "checkmark" : item.row.session.talk != nil ? "text.bubble" : item.row.titleFirst ? "checkmark.seal" : item.row.kind.askSymbol,
             ink: need.word != nil ? theme.muted : theme.warningInk,
             title: item.name,
             point: item.row.point,
@@ -161,7 +161,7 @@ struct InboxView: View {
                 Text(word).font(theme.uiSmall).foregroundStyle(theme.muted).fixedSize()
             } else {
                 place(item.workspace, item.row.branch)
-                age(item.at)
+                age(item.row.session.talk?.since ?? item.at)
             }
         } action: {
             open { app.notifications.open(item) }

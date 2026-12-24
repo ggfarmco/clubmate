@@ -23,6 +23,7 @@ public enum SessionGlyph: Sendable, Equatable {
     case slotWait
     case trust
     case landing
+    case talk
 }
 
 public struct SessionStateLine: Sendable, Equatable {
@@ -65,6 +66,7 @@ extension AgentSession {
     public var glyph: SessionGlyph {
         if isClosed { return .closed }
         if kind == GateEntry.kind { return .gate }
+        if talk != nil { return .talk }
         if isRun, needsYou { return pending.contains { $0.hasPrefix(GraphRun.stepRequest) } ? .step : .cap }
         if needsYou {
             if pendingSummary?.kind == .connect { return .connect }
@@ -125,7 +127,7 @@ extension AgentSession {
         }
         if !words || mirror || isAside || needsYou && !pointsToNeedsYou {
             var line = stateLine(now: now, waitingChildren: waitingChildren, waitingAsides: waitingAsides)
-            line.age = words ? (mirror ? place : nil) : place ?? line.age
+            if talk == nil { line.age = words ? (mirror ? place : nil) : place ?? line.age }
             return line
         }
         guard let rowLine else { return nil }
@@ -135,6 +137,9 @@ extension AgentSession {
     public func stateLine(now: Date, waitingChildren: Int = 0, waitingAsides: Int = 0) -> SessionStateLine {
         let age = { (date: Date) in ShortAge.since(date, now: now) }
         if let hold = askHoldLine(now: now) { return hold }
+        if let talk, let words = pendingText {
+            return SessionStateLine(text: words, age: talk.since.map(age))
+        }
         if let cardEntryLine {
             return SessionStateLine(text: cardEntryLine, tone: .needsYou, age: pendingSummary.map { age($0.at) })
         }
@@ -211,10 +216,12 @@ extension AgentSession {
             return SessionStateLine(text: autoClosed ? "Auto-closed" : SessionState.closed.label, age: age(updatedAt))
         case .aside:
             return SessionStateLine(text: aside?.detail.nilIfEmpty ?? aside?.state.rawValue ?? "", tone: aside?.state == .thinking ? .primary : .secondary)
-        case .gate:
+        case .gate, .talk:
             return SessionStateLine(text: title, tone: .needsYou)
         }
     }
+
+    public var talkSession: String? { talk?.session.nilIfEmpty }
 }
 
 extension SessionLanding {
@@ -324,9 +331,13 @@ public struct NeedsYouItem: Sendable, Equatable, Identifiable {
 
     public var place: WorkspaceKey { WorkspaceKey(computer: computer, workspace: workspace.id) }
 
-    public var destination: Destination { .of(entry: session.id, target: row?.target) }
+    public var destination: Destination {
+        session.talkSession.map(Destination.session) ?? .of(entry: session.id, target: row?.target)
+    }
 
-    public var thing: WaitingThing { WaitingThing(place: place, id: session.id, target: row?.target) }
+    public var thing: WaitingThing {
+        session.talkSession.map { WaitingThing(place: place, id: $0) } ?? WaitingThing(place: place, id: session.id, target: row?.target)
+    }
 
     public var id: String { Self.id(computer: computer, session: session.id) }
 
@@ -346,7 +357,7 @@ public struct NeedsYouItem: Sendable, Equatable, Identifiable {
             return session.askedQuestion ?? SessionState.askingYou.label
         default:
             guard let text = session.pendingText, !text.isEmpty else { return "Waiting for your permission" }
-            return session.answersOnMac ? text : text + "?"
+            return session.answersOnMac || session.talk != nil ? text : text + "?"
         }
     }
 

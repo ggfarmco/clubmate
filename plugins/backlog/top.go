@@ -318,7 +318,7 @@ func includes(t *Task) string {
 }
 
 func discussChoicesFor(t *Task, cat agentpick.Catalog) *startChoices {
-	out := startChoicesFor(t, nil, talkCatalog(cat))
+	out := startChoicesFor(t, nil, cat.ForTalk())
 	out.Modes, out.Prompt = nil, ""
 	out.Owns = fmt.Sprintf(discussText, "The agent")
 	for i := range out.Agents {

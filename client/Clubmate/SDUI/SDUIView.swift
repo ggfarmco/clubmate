@@ -309,6 +309,8 @@ struct SDUIView: View, Equatable {
     @Environment(\.openPage) private var openPage
     @Environment(\.theme) private var theme
 
+    @State private var height: CGFloat = 0
+
     private var topInset: CGFloat {
         slot.hasSuffix(".main") && node.type != "surface" && node.leadingHeader?.bool("compact") != true ? theme.gutter : 0
     }
@@ -319,6 +321,8 @@ struct SDUIView: View, Equatable {
         SDUINodeView(node: sheet == nil ? node : node.withoutSheets)
             .padding(.top, topInset)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .environment(\.paneHeight, height)
             .environment(\.sduiDispatch, dispatch)
             .environment(\.composerDrafts, drafts)
             .environment(\.sduiParent, slot)
@@ -495,5 +499,6 @@ extension EnvironmentValues {
     @Entry var sduiHang: CGFloat = 0
     @Entry var sduiFlush = false
     @Entry var sduiUnderRow = false
+    @Entry var sduiWholeLabel = false
     @Entry var sduiQuote = false
 }

@@ -23,6 +23,7 @@ import (
 const (
 	commandTimeout = 10 * time.Second
 	writeTimeout   = 25 * time.Second
+	discussLimit   = 50 * time.Second
 )
 
 type app struct {
@@ -59,6 +60,10 @@ type app struct {
 	posting sync.Map
 	asking  sync.Map
 	writers sync.Mutex
+
+	talks    sync.Map
+	talkMu   sync.Mutex
+	talkSent map[string]string
 
 	workspaces func(ctx context.Context) ([]contract.Workspace, error)
 	riskWait   time.Duration
@@ -137,12 +142,15 @@ var commands = map[string]commandFunc{
 	cmdid.FactoryAwayAct:         withArgs(awayActCommand),
 	cmdid.FactoryPresence:        typed(presenceCommand),
 	cmdid.FactoryRunsHere:        withArgs(runsHereCommand),
+	cmdid.FactoryDiscuss:         withArgs(discussCommand),
+	cmdid.FactoryDiscussResult:   withArgs(discussResultCommand),
+	cmdid.FactoryDiscussAnswer:   withArgs(discussionAnswerCommand),
 	cmdGateApply:                 withArgs(gateApplyCommand),
 }
 
 var readOnly = []string{cmdid.FactoryBoards, cmdid.FactoryBoard, cmdid.FactoryReveal, cmdid.FactoryCard, cmdid.FactoryCards, cmdid.FactoryTrial, cmdid.FactoryAgents, cmdid.FactoryThread, cmdid.FactoryNames, cmdid.FactoryPlaces, cmdid.FactoryRules, cmdid.FactoryDecision, cmdid.FactoryPresence}
 
-var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.FactoryRevert: revertLimit}
+var longer = map[string]time.Duration{cmdid.FactoryPROpen: prOpenLimit, cmdid.FactoryRevert: revertLimit, cmdid.FactoryDiscuss: discussLimit}
 
 func main() {
 	a := &app{now: time.Now, loaded: time.Now()}

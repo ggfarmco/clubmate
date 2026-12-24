@@ -19,7 +19,6 @@ var errGateLeft = errors.New("this card left the gate")
 
 const (
 	actionApprove  = "approve"
-	approveShown   = actionApprove + "."
 	actionAskOpen  = "askOpen"
 	actionBackOpen = "backOpen"
 	actionAsk      = "ask"
@@ -39,14 +38,14 @@ const (
 )
 
 const (
-	gateKeyLine   = "A approve · Q ask · B send back · Esc back"
+	gateKeyLine   = "A approve · " + keyDiscuss + "Q ask in thread · B send back · Esc back"
 	askRunKeyLine = "⌘↩ ask · ⌥1–⌥9 pick an agent · Esc cancel"
 	gateKeyHints  = gateKeyLine + " · ⇧Q ask about your comment · V open the first document · R open review · ⌘N new card or idea"
 )
 
 var verdictWords = map[string]string{verdictApprove: "Approve", verdictRevise: "Send back", verdictSendBack: "Send back"}
 
-var gateKeys = []string{"a", "q", "b", agentsapi.AskKey, keyOpenDoc, "r", "cmd+n", "cmd+[", "esc"}
+var gateKeys = []string{"a", agentsapi.DiscussKey, "q", "b", agentsapi.AskKey, keyOpenDoc, "r", "cmd+n", "cmd+[", "esc"}
 
 var gateFormKeys = []string{"cmd+[", "esc"}
 
@@ -61,11 +60,11 @@ func (a *app) gateCards(ws string, b Board, step string) []Card {
 	return out
 }
 
-func (a *app) gateHints(b Board, s Step) string {
+func (a *app) gateKeyWords(ws, line string, b Board, s Step, picked Card) string {
 	if !goesBack(b, s) {
-		return strings.Replace(gateKeyHints, " · B send back", "", 1)
+		line = strings.Replace(line, " · B send back", "", 1)
 	}
-	return gateKeyHints
+	return a.talkKeys(ws, picked, line)
 }
 
 func (a *app) gateLine(ws, ref string) string {
@@ -89,12 +88,14 @@ func (a *app) gateLine(ws, ref string) string {
 		return askRunKeyLine
 	case formBack:
 		return "⌘↩ send back · ⌥1–⌥9 pick a step · Esc cancel"
+	case formDiscuss:
+		return discussLine
 	case formWithout:
 		return withoutLine
 	}
 	line := gateKeyLine
-	if ok && !goesBack(b, s) {
-		line = strings.Replace(line, " · B send back", "", 1)
+	if ok {
+		line = a.gateKeyWords(ws, line, b, s, picked)
 	}
 	if a.form(ws, id).Kind == formReview {
 		return reviewKeyLead + strings.Replace(line, "Esc back", "Esc close", 1)
@@ -130,18 +131,19 @@ func (a *app) gateOf(ws, ref string) (Board, Step, []Card, Card, bool) {
 type shownGate struct {
 	card    string
 	request string
+	rev     int
 }
 
-func (a *app) noteShown(ws, page, card, request string) {
+func (a *app) noteShown(ws, page string, now shownGate) {
 	if a.ui == nil {
 		return
 	}
 	a.ui.mu.Lock()
 	p := a.ui.pages(ws)
-	if p.shown[page].card != card {
+	if p.shown[page].card != now.card {
 		delete(p.ends, page)
 	}
-	p.shown[page] = shownGate{card: card, request: request}
+	p.shown[page] = now
 	a.ui.mu.Unlock()
 }
 
@@ -150,7 +152,7 @@ func (a *app) openAnew(ws, target string) {
 	_, q := pageQuery(ref)
 	switch {
 	case kind == kindGate && q.Get("card") == "":
-		a.noteShown(ws, target, "", "")
+		a.noteShown(ws, target, shownGate{})
 	case kind == kindGate:
 		a.forgetEnds(ws, target)
 	case kind == kindTeam && q.Get(queryForm) == formTexts && a.ui != nil:
@@ -221,14 +223,15 @@ func (a *app) gateTree(ctx context.Context, ws, ref string, mac bool) sdui.Node 
 	leftCard := ""
 	if want := cmp.Or(q.Get("card"), a.shownCard(ws, id)); want != "" && want != picked.ID {
 		leftCard = want
-		a.noteShown(ws, id, want, "")
+		a.noteShown(ws, id, shownGate{card: want})
 		decision = append(decision, a.leftNode(ws, id, b, want))
 	}
 	if (leftCard != "" || picked.ID == "") && a.form(ws, id).Kind != "" {
 		a.setForm(ws, id, pageForm{})
 	}
+	a.dropTalkForm(ws, id, picked)
 	a.dropReview(ws, id, picked)
-	keys, hints := gateKeys, a.gateHints(b, s)
+	keys, hints := gateKeys, a.gateKeyWords(ws, gateKeyHints, b, s, picked)
 	page := func(nodes ...sdui.Node) sdui.Node {
 		return pageKeys(id, keys, hints, sdui.VStack(append([]sdui.Node{header}, nodes...)...))
 	}
@@ -243,7 +246,7 @@ func (a *app) gateTree(ctx context.Context, ws, ref string, mac bool) sdui.Node 
 		decision = append(decision, sdui.MutedText(a.pickWords()))
 	} else {
 		r, _ := a.openGateOf(ws, picked)
-		a.noteShown(ws, id, picked.ID, r.ID)
+		a.noteShown(ws, id, shownGate{card: picked.ID, request: r.ID, rev: r.noteRev()})
 		voters := a.gateVoters(ws, id, b, picked, mac)
 		switch {
 		case a.form(ws, id).fills():
@@ -275,7 +278,11 @@ func (a *app) gateQueue(ws, id string, b Board, s Step, cards []Card, selected s
 		r, _ := a.openGateOf(ws, c)
 		_, reply := a.answeredAt(ws, r)
 		words, _ := a.cardWords(ws, c)
-		rows = append(rows, sdui.Item{ID: target, Label: cardTitle(c), Caption: joinRow(upperFirst(reply), words.Badge), Icon: "checkmark.shield", Tone: a.alert(toneWarning), Activity: pageActivity(target)})
+		caption, icon := joinRow(upperFirst(reply), words.Badge), "checkmark.shield"
+		if r.discussed() {
+			caption, icon = a.talkCaption(r), agentsapi.TalkIcon
+		}
+		rows = append(rows, sdui.Item{ID: target, Label: cardTitle(c), Caption: caption, Icon: icon, Tone: a.alert(toneWarning), Activity: pageActivity(target)})
 	}
 	return sdui.WithPickLocal(sdui.WithAction(sdui.List(id+"/cards", rows, selected), actionOpen)).WithMarked(selected)
 }
@@ -289,6 +296,9 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 			lines = append(lines, sdui.MutedText(words.Line))
 		}
 	}
+	if r.discussed() {
+		lines = append([]sdui.Node{sdui.Text(a.talkOpenLine(r) + ".")}, lines...)
+	}
 	head := append([]sdui.Node{sdui.WithLines(sdui.TitleText(cardTitle(picked)), 3)}, lines...)
 	if line := a.substituteLine(ws, picked); line != "" {
 		head = append(head, sdui.MutedText(line))
@@ -298,6 +308,9 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	}
 	votes, opinions := a.opinionsOf(ws, id, b, picked, mac).split()
 	body := []sdui.Node{section(head...)}
+	if note := r.talkNote(); note != "" {
+		body = append(body, section(agentsapi.NoteBlock("#"+cardNo(picked), note)...))
+	}
 	if n, ok := a.changedNode(picked, s.ID); ok {
 		body = append(body, n)
 	}
@@ -327,24 +340,26 @@ func (a *app) gatePicked(ctx context.Context, ws, id string, b Board, s Step, pi
 	}
 	body = append(body, a.threadTail(ws, id, b, picked, sdui.StrongText("Thread")))
 	approve, foot := a.gateFoot(ws, b, s, picked)
-	yes := actionApprove
+	mark := ""
 	if isFinal(s) {
 		end := a.endOf(ws, b, picked)
-		yes = approveShown + end.mark()
+		mark = end.mark()
 		if text := a.endsNote(ws, id, picked, end); text != "" {
 			foot = append([]sdui.Node{sdui.WithTone(sdui.Text(text), a.alert(toneWarning))}, foot...)
 		}
 	}
-	primary := sdui.WithGap(sdui.HStack(
-		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/approve/"+r.ID, approve, "checkmark"), yes), sdui.VariantPrimary),
-		sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/askOpen", "Ask…", ""), actionAskOpen), sdui.VariantSecondary),
-	), buttonGap)
+	button := func(node, label, icon, action, key, variant string) sdui.Node {
+		return sdui.WithHint(sdui.WithVariant(sdui.WithAction(sdui.Button(id+node, label, icon), action), variant), key)
+	}
+	yes := button("/approve/"+r.ID, approve, "checkmark", actionApprove+agentsapi.ApproveMark(mark, r.noteRev()), "a", sdui.VariantPrimary)
+	first := a.approveAndTalk(ws, id, picked, yes, sdui.WithHint)
+	primary := sdui.WithGap(sdui.HStack(append(first, button("/askOpen", agentsapi.LabelAsk, "", actionAskOpen, "q", sdui.VariantSecondary))...), buttonGap)
 	var more []sdui.Node
 	if goesBack(b, s) {
-		more = append(more, sdui.WithVariant(sdui.WithAction(sdui.Button(id+"/backOpen", "Send back…", ""), actionBackOpen), sdui.VariantSecondary))
+		more = append(more, button("/backOpen", agentsapi.SendBack, "", actionBackOpen, "b", sdui.VariantSecondary))
 	}
 	if a.reviewable(ws, picked) {
-		more = append(more, reviewButton(id, "Open review", mac && a.form(ws, id).Kind == formReview))
+		more = append(more, sdui.WithHint(reviewButton(id, "Open review", mac && a.form(ws, id).Kind == formReview), reviewKey))
 	}
 	row := primary
 	if len(more) > 0 {
@@ -492,7 +507,7 @@ func (a *app) diffLine(ctx context.Context, b Board, c Card) string {
 	d, err := a.exec.Diff(ctx, c.ID, diffBase(b, c))
 	switch {
 	case err != nil && !a.hasWorktree(c.ID):
-		return "no branch yet"
+		return noBranchYet
 	case err != nil:
 		return "not read yet"
 	}
@@ -582,7 +597,7 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 	}
 	_, q := pageQuery(ref)
 	shown := a.shownGate(ws, id)
-	want, request := cmp.Or(shown.card, q.Get("card")), shown.request
+	want, request, rev := cmp.Or(shown.card, q.Get("card")), shown.request, shown.rev
 	left := false
 	if r, ok := a.requestOfNode(ws, ev.NodeID); ok {
 		picked, _ = a.store.card(ws, r.Card)
@@ -597,11 +612,10 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		}
 	}
 	action := ev.Action
-	mark, marked := strings.CutPrefix(action, approveShown)
-	if marked {
+	mark := ""
+	if tail, ok := strings.CutPrefix(action, actionApprove); ok {
+		mark, rev = agentsapi.CutApproveMark(tail)
 		action = actionApprove
-	} else {
-		mark = ""
 	}
 	if action == actionKey {
 		combo, err := stringValue(ev.Value)
@@ -619,6 +633,8 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			action = actionApprove
 		case "q":
 			action = actionAskOpen
+		case agentsapi.DiscussKey:
+			action = actionDiscussOpen
 		case "b":
 			action = actionBackOpen
 		case reviewKey:
@@ -657,6 +673,12 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			return out, err
 		}
 	}
+	if isTalkAction(action) {
+		if left {
+			return nil, errGateLeft
+		}
+		return a.discussAct(ctx, ev, id, picked, action, mac)
+	}
 	fields := fieldsValue(ev.Value)
 	answer := func(verdict, step string) (any, error) {
 		if left {
@@ -666,6 +688,9 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			return nil, errNoOpenGate
 		}
 		args := gateAnswerArgs{Card: picked.ID, Request: request, Verdict: verdict, Step: step, Notes: fields[id+notesNode]}
+		if verdict != answerAsk {
+			args.NoteRev = rev
+		}
 		if verdict == verdictApprove && isFinal(s) {
 			args.Shown = cmp.Or(mark, a.seenEnds(ws, id, picked))
 		}
@@ -691,8 +716,12 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 			return nil, errGateLeft
 		}
 		list := a.returnList(ws, id, b, picked, s.ID)
-		if r, _ := a.store.request(ws, request); r.Verdict != nil {
+		r, _ := a.store.request(ws, request)
+		if r.Verdict != nil {
 			list.Level = agentsapi.ReturnAll
+		}
+		if rev = r.noteRev(); a.staleNote(ws, id, rev) {
+			return nil, r.Discuss.moved()
 		}
 		to, ok := list.Of(anyValues(ev.Value))
 		if !ok {
@@ -721,7 +750,7 @@ func (a *app) gateAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		if left || picked.ID == "" || !goesBack(b, s) {
 			return nil, nil
 		}
-		a.setForm(ws, id, pageForm{Kind: formBack})
+		a.setForm(ws, id, a.backForm(ws, b, picked, request))
 		return nil, a.focusNotes(ctx, ws, id, mac)
 	case actionBackStep:
 		values, list, f := anyValues(ev.Value), a.returnList(ws, id, b, picked, s.ID), a.form(ws, id)

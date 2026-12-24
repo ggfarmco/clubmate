@@ -18,6 +18,7 @@ import (
 	"clubmate/plugins/agents/acp"
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/asking"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -40,6 +41,7 @@ const (
 	actFlowOther  = "flowOther"
 	actFlowBack   = "flowBack"
 	actFlowWhole  = "flowWhole"
+	actFlowTalk   = "flowTalk"
 
 	flowPageNode   = "/page"
 	flowLaterNode  = "/later"
@@ -85,8 +87,12 @@ const (
 	flowFormAsk  = "ask"
 	flowFormBack = "back"
 	flowFormElse = "else"
+	flowFormTalk = "discuss"
 	flowFormList = "review"
-	flowGonePart = "gone"
+	flowTalkPart = "agents"
+
+	flowDiscussSend = "/send/" + flowFormTalk
+	flowGonePart    = "gone"
 
 	flowIconAsk     = "questionmark.bubble"
 	flowIconAllow   = "exclamationmark.circle"
@@ -138,6 +144,7 @@ type flowFacts struct {
 	OpenCard   openCardData
 	OpenDraft  openDraft
 	Workspaces []otherSpace
+	Agents     agentpick.Catalog
 }
 
 type flowView struct {
@@ -207,6 +214,9 @@ func (a *app) flowFacts(ctx context.Context, id asking.FlowID, p asking.Pass, st
 	case st.Kind == flowGate || st.Kind == flowCap:
 		f.Decision, f.Read, f.ReadErr = a.readDecision(workspace, st)
 		f.GaveUp = f.Decision.DiffPending && a.flows.GaveUp(key)
+		if p.Form == flowFormTalk {
+			f.Agents = a.talkCatalog(workspace, st.Key)
+		}
 	case st.Kind == flowTrust:
 		if g := a.gateByID(ctx, st.Request); g != nil {
 			f.Graph = g.Graph
@@ -338,7 +348,7 @@ func (v *flowView) fill() {
 	}
 	if v.pass.Err != "" {
 		v.head.Error = fmt.Sprintf(flowNotSent, v.pass.Err)
-		if v.typing || len(v.needs) > 0 {
+		if (v.typing || len(v.needs) > 0) && !agentsapi.KeepsDraft(v.pass.Err) {
 			v.head.Error += flowTextKept
 		}
 	}
@@ -1028,7 +1038,7 @@ func (v *flowView) gate() {
 			v.body = append(v.body, line)
 		}
 	}
-	v.body = append(v.body, v.talk(d.Talk)...)
+	v.body = append(append(v.body, v.discussion(d, e)...), v.talk(d.Talk)...)
 	var rows []sdui.Node
 	for i, doc := range d.Docs {
 		rows = append(rows, v.row(flowDocNode+strconv.Itoa(i), doc.Title, doc.Rel, askDocIcon, actFlowDoc, docKey(i)))
@@ -1067,10 +1077,10 @@ func flowGateWords(e needEntry) string {
 }
 
 func cardNumber(e needEntry) string {
-	if e.Card == nil || e.Card.Number == 0 {
+	if e.Card == nil {
 		return e.Title
 	}
-	return "#" + strconv.Itoa(e.Card.Number)
+	return cmp.Or(e.Card.Ref(), e.Title)
 }
 
 func (v *flowView) gateActions(d agentsapi.Decision, e needEntry) {
@@ -1084,16 +1094,31 @@ func (v *flowView) gateActions(d agentsapi.Decision, e needEntry) {
 		v.actions = []sdui.Node{flowForm(agentsapi.AskTitle(flowAskedAgain(d.Talk)), agentsapi.RunChoice(v.lead+flowRunsNode, d.AskRuns), flowSends(ask, v.cancel()))}
 	case v.pass.Form == flowFormBack && len(d.BackSteps) > 0:
 		v.sendBack(d)
+	case v.pass.Form == flowFormTalk && d.Discuss != nil && d.Discuss.Can:
+		v.discuss(d, e)
 	default:
-		option, label := flowOptionNode+verdictApprove, "Approve "+cardNumber(e)
+		label, shown, rev := "Approve "+cardNumber(e), "", 0
 		if d.End != nil {
-			option, label = option+approveShownMark+d.End.Shown, cmp.Or(d.End.Approve, label)
+			label, shown = cmp.Or(d.End.Approve, label), d.End.Shown
 		}
-		approve := v.button(option, label, actFlowOption, "a", sdui.VariantPrimary)
-		approve.Props["icon"] = flowIconDone
-		v.actions = []sdui.Node{approve, v.button(flowFormNode+flowFormAsk, "Ask…", actFlowForm, "q", sdui.VariantSecondary)}
+		talk := cmp.Or(d.Discuss, &agentsapi.DecisionDiscuss{})
+		rev = talk.Rev
+		option := flowOptionNode + verdictApprove + agentsapi.ApproveMark(shown, rev)
+		if talk.Open {
+			open := v.button("/talk", agentsapi.LabelTalk, actFlowTalk, agentsapi.DiscussKey, sdui.VariantPrimary)
+			open.Props["icon"] = agentsapi.TalkIcon
+			v.actions = []sdui.Node{open, v.button(option, label, actFlowOption, "a", sdui.VariantSecondary)}
+		} else {
+			approve := v.button(option, label, actFlowOption, "a", sdui.VariantPrimary)
+			approve.Props["icon"] = flowIconDone
+			v.actions = []sdui.Node{approve}
+		}
+		if talk.Can {
+			v.actions = append(v.actions, v.button(flowFormNode+flowFormTalk, agentsapi.LabelDiscuss, actFlowForm, agentsapi.DiscussKey, sdui.VariantSecondary))
+		}
+		v.actions = append(v.actions, v.button(flowFormNode+flowFormAsk, agentsapi.LabelAsk, actFlowForm, "q", sdui.VariantSecondary))
 		if len(d.BackSteps) > 0 {
-			v.actions = append(v.actions, v.button(flowFormNode+flowFormBack, "Send back…", actFlowForm, "b", sdui.VariantSecondary))
+			v.actions = append(v.actions, v.button(flowFormNode+flowFormBack, agentsapi.SendBack, actFlowForm, "b", sdui.VariantSecondary))
 		}
 	}
 }
@@ -1110,8 +1135,9 @@ func (v *flowView) ask(d agentsapi.Decision) {
 
 func (v *flowView) sendBack(d agentsapi.Decision) {
 	v.typing, v.needs = true, []string{v.lead + flowTextNode}
-	list, picked := flowReturns(v.lead, d, v.pass).Node()
-	v.actions = []sdui.Node{flowForm(sdui.StrongText("Send back to"), list, v.field(""), flowSends(v.formButton("back", picked.SendBack(), flowSendKey, sdui.VariantPrimary), v.cancel()))}
+	list, _ := flowReturns(v.lead, d, v.pass).Node()
+	rows := append([]sdui.Node{sdui.StrongText(agentsapi.SendBackTo), list}, agentsapi.NoteField(v.field(""), v.pass.Note)...)
+	v.actions = []sdui.Node{flowForm(append(rows, flowSends(v.formButton("back", agentsapi.SendBack, flowSendKey, sdui.VariantPrimary), v.cancel()))...)}
 }
 
 func flowReturns(lead string, d agentsapi.Decision, p asking.Pass) agentsapi.ReturnList {

@@ -25,6 +25,7 @@ struct ButtonNodeView: View {
     @Environment(\.tagButtonHeight) private var tagHeight
     @Environment(\.sduiFlush) private var flush
     @Environment(\.sduiUnderRow) private var underRow
+    @Environment(\.sduiWholeLabel) private var wholeLabel
     @Environment(\.decisionDesk) private var desk
     @Environment(\.chatColumnShown) private var chatShown
     @Environment(\.sduiReading) private var reading
@@ -141,6 +142,7 @@ struct ButtonNodeView: View {
     private var chrome: some View {
         ZStack {
             label
+                .fixedSize(horizontal: wholeLabel && !fullWidth, vertical: false)
                 .opacity(loading == nil ? 1 : 0)
             if let loading {
                 Text(loading)
@@ -571,7 +573,7 @@ struct TextFieldNodeView: View {
                     focused = true
                 }
             }
-            .modifier(DecisionField(id: node.id ?? "", focused: $focused))
+            .modifier(DecisionField(id: node.id ?? "", focused: $focused) { caretAtEnd = lines != nil })
             .textFieldStyle(.plain)
             .font(node.bool("mono") == true ? theme.ui.monospaced() : theme.ui)
             .foregroundStyle(theme.foreground)
@@ -1176,6 +1178,7 @@ private struct WrappingHintLayout: Layout {
 struct DecisionField: ViewModifier {
     let id: String
     var focused: FocusState<Bool>.Binding
+    var handed: () -> Void = {}
 
     @Environment(\.decisionDesk) private var desk
 
@@ -1186,6 +1189,7 @@ struct DecisionField: ViewModifier {
             .background(Color.clear.onChange(of: desk?.field, initial: true) { _, field in
                 guard field == id else { return }
                 desk?.field = nil
+                handed()
                 focused.wrappedValue = true
             })
     }

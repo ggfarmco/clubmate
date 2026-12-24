@@ -324,7 +324,7 @@ func (a *app) switchOn(ctx context.Context, ws, board string, by Editor, edit *i
 		return Board{}, nil, err
 	}
 	for _, c := range asked {
-		a.dropClosing(ctx, ws, c.ID, askBoardChanged)
+		a.dropAsks(ctx, ws, c.ID, b)
 	}
 	a.emit(ctx, topicBoardChanged, BoardChanged{Workspace: ws, Board: b.ID, Version: b.Version, Live: b.Live})
 	if err != nil {

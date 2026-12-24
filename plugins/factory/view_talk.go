@@ -86,20 +86,22 @@ func (a *app) gateForm(ws, id string, b Board, c Card, r Request, f pageForm, ma
 		return noteForm(id, r.ID, actionAsk, append(a.askOf(ws, b, c, r).Rows(id+runsNode, actionPickRun), formNotes(id), sdui.HStack(formSend(id+"/form/ask/"+r.ID, "Ask", actionAsk), formCancel(id)))...)
 	case formAskRun:
 		return a.askRunForm(ws, id, b, c, f.Step, "/"+r.ID, mac)
+	case formDiscuss:
+		return a.discussForm(ws, id, c, r, mac)
 	}
-	rows, send := a.returnRows(ws, id, b, c, r)
-	return noteForm(id, r.ID, actionSendBack, append(rows, formNotes(id), sdui.HStack(formSend(id+"/form/send/"+r.ID, send, actionSendBack), formCancel(id)))...)
+	rows := a.returnRows(ws, id, b, c, r)
+	return noteForm(id, r.ID, actionSendBack, append(rows, append(agentsapi.NoteField(formNotes(id), f.Note), sdui.HStack(formSend(id+"/form/send/"+r.ID, agentsapi.SendBack, actionSendBack), formCancel(id)))...)...)
 }
 
-func (a *app) returnRows(ws, id string, b Board, c Card, r Request) ([]sdui.Node, string) {
+func (a *app) returnRows(ws, id string, b Board, c Card, r Request) []sdui.Node {
 	list, picked := a.returnList(ws, id, b, c, r.Step).Node()
-	rows := []sdui.Node{sdui.StrongText("Send back to"), list}
+	rows := []sdui.Node{sdui.StrongText(agentsapi.SendBackTo), list}
 	if at, _ := stepOf(b, r.Step); picked.ID == r.Step {
 		if line := voteAsk(b, at, c); line != "" {
 			rows = append(rows, sdui.MutedText(line))
 		}
 	}
-	return rows, picked.SendBack()
+	return rows
 }
 
 func (a *app) askRunForm(ws, id string, b Board, c Card, post, request string, mac bool) sdui.Node {
@@ -307,7 +309,7 @@ func returnPair(before, e Entry) bool {
 	return e.Kind == entryMove && e.Back && before.Kind == entryVerdict && before.By == e.By && before.To == e.To && before.Text != verdictApprove
 }
 
-func (a *app) returnNode(ws string, b Board, c Card) (sdui.Node, bool) {
+func (a *app) returnNode(ws, id string, b Board, c Card, mac bool) (sdui.Node, bool) {
 	back, ok := returnOf(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID)), c.Step)
 	if !ok {
 		return sdui.Node{}, false
@@ -326,5 +328,11 @@ func (a *app) returnNode(ws string, b Board, c Card) (sdui.Node, bool) {
 	if note := strings.TrimSpace(back.Note); note != "" {
 		line += "\n\n" + note
 	}
-	return sdui.Card("", "", sdui.MutedText(head), sdui.Markdown(line)), true
+	nodes := []sdui.Node{sdui.MutedText(head), sdui.Markdown(line)}
+	if run, ok := a.talkBehind(ws, c, back); ok {
+		if chat, ok := a.chatButton(id, run, mac); ok {
+			nodes = append(nodes, sdui.WithGap(sdui.HStack(sdui.MutedText("From a discussion ·"), chat), buttonGap))
+		}
+	}
+	return sdui.Card("", "", nodes...), true
 }

@@ -217,6 +217,9 @@ func (a *app) tellRuns(ws, board string) {
 			if r.Verdict == nil && r.Run != "" {
 				runs[r.Run] = true
 			}
+			if r.Discuss != nil && !r.Discuss.Over {
+				runs[r.Discuss.Run] = true
+			}
 		}
 	}
 	a.tell(runs)

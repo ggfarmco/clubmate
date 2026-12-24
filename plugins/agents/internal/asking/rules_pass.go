@@ -25,11 +25,21 @@ type Pass struct {
 	Back     string   `json:"back,omitempty"`
 	More     int      `json:"more,omitempty"`
 	Whole    bool     `json:"whole,omitempty"`
+	Note     string   `json:"note,omitempty"`
+	Rev      int      `json:"rev,omitempty"`
+	Pick     string   `json:"pick,omitempty"`
 	Err      string   `json:"err,omitempty"`
 	Gone     bool     `json:"gone,omitempty"`
 	Shown    Shown    `json:"shown,omitzero"`
 
 	turn int
+}
+
+type Draft struct {
+	Step  string
+	Level int
+	Note  string
+	Rev   int
 }
 
 type Marks map[string]time.Time
@@ -107,7 +117,12 @@ func (p *Pass) moveTo(key string) {
 	if key == "" {
 		p.turn++
 	}
-	p.Current, p.Form, p.Back, p.More, p.Whole, p.Err, p.Gone, p.Shown = key, "", "", 0, false, "", false, Shown{}
+	p.Current, p.Whole, p.Gone, p.Shown = key, false, false, Shown{}
+	p.fill("", Draft{})
+}
+
+func (p *Pass) fill(form string, d Draft) {
+	p.Form, p.Back, p.More, p.Note, p.Rev, p.Pick, p.Err = form, d.Step, d.Level, d.Note, d.Rev, "", ""
 }
 
 func (p *Pass) putOff(key string, mark time.Time) {

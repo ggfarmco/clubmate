@@ -79,6 +79,7 @@ struct RequestBannerView: View {
         case .step: "dollarsign"
         case .cap: "exclamationmark"
         case .gate: "exclamationmark"
+        case .talk: "text.bubble"
         default: "hand.raised"
         }
     }

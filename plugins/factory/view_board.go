@@ -132,6 +132,9 @@ func phoneNeed(n Need) sdui.PhoneItem {
 	if n.Deadline != nil {
 		row.Deadline = &sdui.PhoneDeadline{At: *n.Deadline, By: n.DeadlineBy}
 	}
+	if n.Talk != nil {
+		row.Label, row.Detail, row.Icon, row.Since = n.Title, n.Question, agentsapi.TalkIcon, &n.Talk.Since
+	}
 	return row
 }
 
@@ -180,6 +183,9 @@ func (a *app) needAction(ws string, c Card) (word, icon string) {
 		}
 		return labelAnswer, "questionmark.bubble"
 	case c.State == stateWaitsForApproval:
+		if _, ok := a.openTalkOf(ws, c); ok {
+			return agentsapi.TalkRowWord, agentsapi.TalkIcon
+		}
 		return labelApprove, "checkmark.seal"
 	case c.State == statePRClosed:
 		return labelOpen, iconPR
@@ -190,6 +196,9 @@ func (a *app) needAction(ws string, c Card) (word, icon string) {
 func (a *app) needCaption(ws string, c Card, n Need, board string) string {
 	if _, closing := a.closingOf(ws, c.ID); closing && c.State == stateAsksYou {
 		return joinRow(badgeClose, board)
+	}
+	if r, ok := a.openTalkOf(ws, c); ok {
+		return joinRow(a.talkCaption(r), board)
 	}
 	words, _ := a.cardWords(ws, c)
 	return joinRow(agentsapi.WithReply(n.Reply, n.Question), words.Badge, board)

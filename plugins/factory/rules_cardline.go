@@ -38,6 +38,7 @@ type lineInput struct {
 	Commit string
 	Whom   string
 	Remote bool
+	Narrow bool
 	Since  time.Time
 	Back   time.Time
 	Now    time.Time
@@ -48,8 +49,15 @@ type lineInput struct {
 	Parts   *stateWords
 	Held    *lineWords
 	Council *lineWords
+	Talk    *lineTalk
 	Vote    string
 	Closing bool
+}
+
+type lineTalk struct {
+	Words string
+	At    time.Time
+	Timer bool
 }
 
 type lineWords struct {
@@ -67,7 +75,7 @@ type lineWords struct {
 func firstLine(in lineInput) lineWords {
 	w := in.words()
 	switch {
-	case in.Session == nil || in.Mac != "":
+	case in.Session == nil || in.Mac != "" || w.Icon == agentsapi.TalkIcon:
 		w.Button, w.Primary = "", false
 	case w.Button == "":
 		w.Button = lineShow
@@ -87,6 +95,8 @@ func (in lineInput) words() lineWords {
 	switch {
 	case in.Doc != nil && in.Mac == "" && !s.blocked():
 		return in.doc(*in.Doc)
+	case in.Talk != nil && !s.blocked():
+		return in.talk(*in.Talk)
 	case s != nil && s.Needs:
 		return in.needs(*s)
 	case in.Council != nil:
@@ -146,6 +156,17 @@ func (in lineInput) words() lineWords {
 		return w
 	}
 	return lineWords{Icon: "minus.circle", Text: in.Why}
+}
+
+func (in lineInput) talk(t lineTalk) lineWords {
+	line := lineWords{Icon: agentsapi.TalkIcon, Tone: "warning", Text: joinRow(in.Step, "Discussion open"), Detail: joinRow(agentsapi.AgeText(t.At, in.Now), t.Words)}
+	if in.Narrow {
+		line.Text, line.Detail = t.Words, agentsapi.TalkOpen(t.At, in.Now)
+		if t.Timer {
+			line.Detail = joinRow(line.Detail, "Timer paused")
+		}
+	}
+	return line
 }
 
 func (in lineInput) pullRequest(w stateWords) lineWords {

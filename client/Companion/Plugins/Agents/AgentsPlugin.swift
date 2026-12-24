@@ -695,7 +695,9 @@ struct SessionRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if chevron, session.glyph != .open {
+                if session.talk != nil {
+                    TalkWord()
+                } else if chevron, session.glyph != .open {
                     RowChevron()
                         .frame(height: 22)
                 }
@@ -809,12 +811,13 @@ struct SessionGlyphView: View {
         case .slotWait: "hourglass"
         case .landing: "arrow.down.to.line"
         case .trust: "exclamationmark.shield.fill"
+        case .talk: "text.bubble.fill"
         }
     }
 
     private var foreground: Color {
         switch glyph {
-        case .connect, .permission, .question, .step, .cap, .gate, .trust: Color.onWarning
+        case .connect, .permission, .question, .step, .cap, .gate, .trust, .talk: Color.onWarning
         case .childWaiting: Color.warningInk
         case .asksParent, .running, .review, .held, .landing: .accentColor
         case .stopped: Color.dangerInk
@@ -825,7 +828,7 @@ struct SessionGlyphView: View {
 
     private var background: Color {
         switch glyph {
-        case .connect, .permission, .question, .step, .cap, .gate, .trust: Color.warning
+        case .connect, .permission, .question, .step, .cap, .gate, .trust, .talk: Color.warning
         case .childWaiting: Color.warning.opacity(0.18)
         case .asksParent, .running, .review, .held, .landing: Color.accentWash
         case .stopped: Color.dangerInk.opacity(0.18)

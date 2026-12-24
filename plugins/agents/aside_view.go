@@ -71,8 +71,9 @@ func pinStrip(p *sdui.ChoiceProps, parent, option string, rec record) {
 }
 
 type asideFocus struct {
-	slot string
-	node string
+	section string
+	slot    string
+	node    string
 }
 
 func (a *app) besideOf(workspaceID, selected string) string {
@@ -108,9 +109,13 @@ func (a *app) setBeside(workspaceID, parent, aside string) {
 }
 
 func (a *app) focusAfterNode(workspaceID, slot, node string) {
+	section := sectionID
+	if slot == factoryChatSlot {
+		section = factorySection
+	}
 	p := a.workspaceState(workspaceID)
 	a.uiMu.Lock()
-	p.focusNode = asideFocus{slot: slot, node: node}
+	p.focusNode = asideFocus{section: section, slot: slot, node: node}
 	a.uiMu.Unlock()
 }
 

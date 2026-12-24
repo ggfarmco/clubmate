@@ -102,6 +102,9 @@ func threadPostCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	if strings.TrimSpace(args.Text) == "" || len([]rune(args.Text)) > maxPost {
 		return nil, errPostText
 	}
+	if _, talks := a.talkOfCaller(ctx, cmd); talks {
+		return nil, errTalkPost
+	}
 	user := reviewCaller(cmd)
 	if !user && !teamCaller(cmd) {
 		return nil, errPluginPost

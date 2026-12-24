@@ -1131,14 +1131,31 @@ struct SessionDetailView: View {
 
     @ViewBuilder
     private func agreedCard(_ card: AgreedCard) -> some View {
-        if let backlog = context.model.backlog(computer: context.connection.computer.id, workspace: store.workspace) {
-            TaskAgreedCard(card: card, folded: composerFocused && context.navigation.typing, context: context, store: backlog) {
-                context.navigation.reach(.task(card.discussion.task), from: context.navigation.origin())
+        let folded = composerFocused && context.navigation.typing
+        Group {
+            switch card.subject {
+            case .task(let task):
+                if let backlog = context.model.backlog(computer: context.connection.computer.id, workspace: store.workspace) {
+                    TaskAgreedCard(discussion: task, space: card.space, folded: folded, context: context, store: backlog) {
+                        context.navigation.reach(.task(task.task), from: context.navigation.origin())
+                    }
+                }
+            case .card(let talk):
+                if store.decidesTalk {
+                    CardNoteCard(talk: talk, space: card.space, folded: folded, blocked: context.connection.blocked("decide"), agentName: store.session(sessionID)?.agentName ?? "Claude") { decision in
+                        try await store.decideTalk(sessionID, talk, decision)
+                    } unfold: {
+                        composerFocused = false
+                    } openCard: {
+                        context.navigation.openFactoryPage(CardEntry.page(of: talk.card.id))
+                    }
+                    .id(talk.request)
+                }
             }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: 820)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: 820)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     private func reachSession(_ session: String) {

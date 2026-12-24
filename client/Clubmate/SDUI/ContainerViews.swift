@@ -201,10 +201,17 @@ struct StackNodeView: View {
                     .fixedSize()
                 SDUINodeView(node: second).equatable()
             }
+            .environment(\.sduiWholeLabel, true)
             VStack(alignment: .leading, spacing: Self.buttons(second) ? theme.spacing.m : theme.spacing.xs) {
-                SDUINodeView(node: first).equatable()
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                ViewThatFits(in: .horizontal) {
+                    SDUINodeView(node: first).equatable()
+                        .lineLimit(1)
+                        .fixedSize()
+                        .environment(\.sduiWholeLabel, true)
+                    SDUINodeView(node: first).equatable()
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
                 SDUINodeView(node: second).equatable()
                     .padding(.leading, Self.buttons(second) ? 0 : theme.indent)
             }
@@ -509,6 +516,12 @@ private struct FitScrollView: View {
     let node: SDUINode
 
     @State private var height: CGFloat = 0
+    @Environment(\.paneHeight) private var pane
+
+    private var tallest: CGFloat {
+        guard let share = node.props["tallest"]?.numberValue, pane > 0 else { return height }
+        return min(height, pane * share)
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -517,11 +530,15 @@ private struct FitScrollView: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
-            .frame(maxHeight: height)
+            .frame(maxHeight: tallest)
             .clipped()
             .environment(\.scrollProxy, proxy)
         }
     }
+}
+
+extension EnvironmentValues {
+    @Entry var paneHeight: CGFloat = 0
 }
 
 struct OwnScroll<Content: View>: View {

@@ -158,6 +158,7 @@ type sessionUI struct {
 	contextOff      map[string]string
 
 	discussBoard string
+	talk         talkDock
 
 	resultTurn int
 	resultJump bool
@@ -460,6 +461,9 @@ func (a *app) renderList(ctx context.Context, p *workspaceUI, workspaceID string
 		if turnActive(rec) {
 			p.tick.arm()
 		}
+	}
+	if slices.ContainsFunc(l.infos, func(info sessionInfo) bool { return info.talkSession() != "" }) {
+		p.tick.arm()
 	}
 	took := time.Since(began)
 	defer func() {
@@ -909,6 +913,10 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 	linked := linkedWorktree(v.Session.Worktree)
 	defaults := a.defaultsOf(ctx, v)
 	below := a.cardsBelow(v.Session)
+	var talkNeed needEntry
+	if talk := v.Session.cardTalk(); talk != nil {
+		talkNeed = a.cardNeeds.asking(workspaceID, talk.Card.ID)
+	}
 	a.uiMu.Lock()
 	defer a.uiMu.Unlock()
 	st.open.prune(open.Items)
@@ -922,6 +930,8 @@ func (a *app) screen(ctx context.Context, workspaceID string, s *session, childr
 		Pending:      pending,
 		Anchor:       st.anchor,
 		DiscussBoard: st.discussBoard,
+		TalkDock:     st.talk,
+		TalkNeed:     talkNeed,
 		AnchorRev:    st.anchorRev,
 		Expanded:     maps.Clone(st.expanded),
 		Repos:        reposScreenData{Kids: kids, Choice: st.repos.clone()},

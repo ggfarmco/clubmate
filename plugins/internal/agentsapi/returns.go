@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"clubmate/pkg/sdui"
 )
@@ -13,10 +12,11 @@ import (
 const (
 	ReturnMore = "…more"
 	ReturnAll  = 2
+	SendBack   = "Send back"
+	SendBackTo = "Send back to"
 
 	returnRows = 6
 	optionKeys = 9
-	longButton = 40
 )
 
 type ReturnList struct {
@@ -41,7 +41,7 @@ func (l ReturnList) Node() (sdui.Node, DecisionStep) {
 		}
 		return sdui.WithGap(sdui.VStack(lines...), 4), picked
 	}
-	p := sdui.ChoiceProps{Style: "radio", FoldTyping: "Change step…"}
+	p := sdui.ChoiceProps{Style: "radio", FoldTyping: "Change step"}
 	for i, s := range rows {
 		p.Options = append(p.Options, sdui.ChoiceOption{Value: s.ID, Label: s.Label(), Description: s.Note(), On: s.ID == picked.ID, Shortcut: OptionKey(i)})
 	}
@@ -73,7 +73,7 @@ func (l ReturnList) More(values map[string]any) bool {
 }
 
 func RunChoice(id string, runs []DecisionRun) sdui.Node {
-	p := sdui.ChoiceProps{Style: "radio", FoldTyping: "Change agent…"}
+	p := sdui.ChoiceProps{Style: "radio", FoldTyping: "Change agent"}
 	for i, r := range runs {
 		p.Options = append(p.Options, sdui.ChoiceOption{Value: r.Run, Label: r.Name, Description: r.Note, On: i == 0, Shortcut: OptionKey(i)})
 	}
@@ -96,18 +96,32 @@ func (s DecisionStep) Label() string {
 	return s.Title + " · " + s.Worker
 }
 
-func (s DecisionStep) SendBack() string {
-	if label := "Send back to " + s.Title; utf8.RuneCountInString(label) <= longButton {
-		return label
-	}
-	return "Send back"
-}
-
 func (s DecisionStep) Note() string {
 	if s.Route != "" && s.Rounds != "" {
 		return s.Route + "\n" + s.Rounds
 	}
 	return s.Route + s.Rounds
+}
+
+func ReturnTo(places, earlier []DecisionStep, next string) (step string, level int) {
+	is := func(s DecisionStep) bool { return s.ID == next }
+	if next == TalkApprove || !slices.ContainsFunc(slices.Concat(places, earlier), is) {
+		return "", 0
+	}
+	return next, ReturnLevel(places, earlier, next)
+}
+
+func ReturnLevel(places, earlier []DecisionStep, step string) int {
+	is := func(s DecisionStep) bool { return s.ID == step }
+	for level := range ReturnAll {
+		if rows, _ := ReturnRows(places, earlier, level); slices.ContainsFunc(rows, is) {
+			return level
+		}
+	}
+	if slices.ContainsFunc(slices.Concat(places, earlier), is) {
+		return ReturnAll
+	}
+	return 0
 }
 
 func ReturnRows(places, earlier []DecisionStep, level int) (rows []DecisionStep, more string) {

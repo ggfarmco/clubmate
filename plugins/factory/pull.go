@@ -819,6 +819,7 @@ func (a *app) pass(ctx context.Context, ws string) {
 		fmt.Fprintf(os.Stderr, "factory: land %s: %v\n", ws, err)
 	}
 	a.stopEnded(ctx, ws)
+	a.settleTalks(ctx, ws)
 	a.sendAgents(ctx, ws)
 	a.sendBacklog(ctx, ws)
 }
@@ -866,6 +867,14 @@ func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
 }
 
 func (a *app) applyEvent(ctx context.Context, ev ExecEvent) {
+	if ev.Kind == execTalk {
+		if c, ok := a.store.card(ev.Workspace, ev.Card); ok {
+			a.touch(ev.Workspace, c.ID, c.Board)
+		}
+		a.settleTalks(ctx, ev.Workspace)
+		a.sendNeeds(ctx, ev.Workspace)
+		return
+	}
 	if slices.Contains(codeKinds, ev.Kind) {
 		a.renewReviews(func(rd reviewRead) bool { return rd.ws == ev.Workspace && rd.card == ev.Card })
 	}

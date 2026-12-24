@@ -21,6 +21,7 @@ const (
 	labelRetro     = "Retro"
 	labelLanding   = "Landing"
 	labelReview    = "Merge review"
+	labelTalk      = "Discussion"
 	textNoUsage    = "No usage reported yet"
 	textNoRecord   = "Usage not recorded"
 	textNoShare    = "Weekly share not recorded"
@@ -162,6 +163,9 @@ func joinRow(parts ...string) string {
 func spendLabel(b Board, id string) string {
 	if id == retroStep {
 		return labelRetro
+	}
+	if aside(id) {
+		return labelTalk
 	}
 	if s, ok := stepOf(b, id); ok {
 		label, _ := stepAndRole(b, s)
@@ -446,7 +450,7 @@ func (v spendView) removed(b Board) (spendStep, bool) {
 	out := spendStep{ID: removedSteps}
 	found := false
 	for _, s := range v.Steps {
-		if _, ok := stepOf(b, s.ID); ok || s.ID == retroStep {
+		if _, ok := stepOf(b, gateOfTalk(s.ID)); ok || s.ID == retroStep {
 			continue
 		}
 		found = true

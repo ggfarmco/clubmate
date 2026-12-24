@@ -59,6 +59,7 @@ type Request struct {
 	NoFallback    string        `json:"noFallback,omitempty"`
 	Past          *PastDecision `json:"past,omitempty"`
 	WaitsOn       []string      `json:"waitsOn,omitempty"`
+	Discuss       *Discussion   `json:"discuss,omitempty"`
 }
 
 type AskedDoc struct {
@@ -472,6 +473,10 @@ func (r Request) clone() Request {
 	if r.Doc != nil {
 		doc := *r.Doc
 		r.Doc = &doc
+	}
+	if r.Discuss != nil {
+		talk := *r.Discuss
+		r.Discuss = &talk
 	}
 	return r
 }

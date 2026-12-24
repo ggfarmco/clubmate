@@ -21,10 +21,11 @@ const (
 )
 
 func boardGroup(rec *record) string {
-	if rec.Card == nil || rec.Card.Board == "" {
+	card := rec.aboutCard()
+	if card == nil || card.Board == "" {
 		return ""
 	}
-	return boardGroupID + rec.Card.Board
+	return boardGroupID + card.Board
 }
 
 func groupOf(rec *record) string {
@@ -32,7 +33,7 @@ func groupOf(rec *record) string {
 }
 
 func boardTitle(rec *record) string {
-	return cmp.Or(rec.Card.BoardTitle, boardLabel)
+	return cmp.Or(rec.aboutCard().BoardTitle, boardLabel)
 }
 
 func startedFirst(x, y record) int {
@@ -127,7 +128,7 @@ func setListRows(l listRows) listTree {
 		if strings.HasPrefix(info.InboxKey, inboxNeeds) && info.Kind != kindGate && info.Kind != kindCard && askHeaderWord(*info.record) != askHeaderWhy {
 			infos[i].RowWord, infos[i].RowLine = asksWord, asksWord
 		}
-		if info.underCard {
+		if info.underCard && info.cardTalk() == nil {
 			infos[i].RowWord, infos[i].RowLine = asksWord, asksWord
 		}
 		if info.Kind != "" {

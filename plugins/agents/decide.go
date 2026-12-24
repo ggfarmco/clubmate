@@ -51,13 +51,16 @@ type flowStep struct {
 }
 
 func flowSteps(infos []sessionInfo, current string) []flowStep {
-	entries := map[string]*needEntry{}
+	entries, talks := map[string]*needEntry{}, map[string]bool{}
 	for _, info := range infos {
+		if talk := info.talkSession(); talk != "" {
+			talks[talk] = true
+		}
 		if info.waits() && info.Kind == kindCard && info.askedBy != "" {
 			entries[info.askedBy] = info.entry
 		}
 	}
-	rows := slices.DeleteFunc(slices.Clone(infos), func(info sessionInfo) bool { return !info.waits() })
+	rows := slices.DeleteFunc(slices.Clone(infos), func(info sessionInfo) bool { return !info.waits() || talks[info.ID] })
 	slices.SortStableFunc(rows, func(x, y sessionInfo) int {
 		return cmp.Or(compareSince(needSince(x), needSince(y)), cmp.Compare(x.ID, y.ID))
 	})

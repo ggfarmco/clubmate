@@ -26,6 +26,7 @@ const (
 	changeReview   = agentsapi.ChangeReview
 	changeUsage    = agentsapi.ChangeUsage
 	changeLinks    = agentsapi.ChangeLinks
+	changeTalk     = agentsapi.ChangeTalk
 	changeTitle    = agentsapi.ChangeTitle
 
 	notifyPermission = "permission"
@@ -536,7 +537,7 @@ func (a *app) notifyEnd(s *session, t agentsapi.Turn) {
 	if _, reminded := a.reminders.at(rec.Workspace, rec.ID); reminded && kind != notifyStuck {
 		return
 	}
-	if rec.Card != nil || rec.ParentSession != "" && !rec.isAside() || rec.isAside() && kind != notifyAsks || rec.restricted() || rec.Run != nil && kind != notifyAsks || rec.silentDone(kind) || kind == notifyDone && a.activeBelow(rec.Workspace, rec.ID) {
+	if rec.aboutCard() != nil || rec.ParentSession != "" && !rec.isAside() || rec.isAside() && kind != notifyAsks || rec.restricted() || rec.Run != nil && kind != notifyAsks || rec.silentDone(kind) || kind == notifyDone && a.activeBelow(rec.Workspace, rec.ID) {
 		return
 	}
 	s.mu.RLock()

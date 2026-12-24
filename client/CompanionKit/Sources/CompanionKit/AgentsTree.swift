@@ -90,7 +90,7 @@ public struct ListSection: Sendable, Equatable, Identifiable {
         if mirrors {
             return nodes.flatMap { node in
                 [ListRow(section: id, item: SessionRowItem(node: node, depth: 0, expanded: false, hidden: 0), place: node.place)]
-                    + (node.session.isCardEntry ? node.children.map { ListRow(section: id, item: SessionRowItem(node: $0, depth: 1, expanded: false, hidden: 0), place: nil) } : [])
+                    + (node.session.isCardEntry ? node.children.filter { $0.id != node.session.talkSession }.map { ListRow(section: id, item: SessionRowItem(node: $0, depth: 1, expanded: false, hidden: 0), place: nil) } : [])
             }
         }
         return nodes.flatMap { $0.rows(expanded: folds.expanded, folded: folds.folded) }.map { ListRow(section: id, item: $0, place: nil) }
@@ -116,7 +116,7 @@ public struct ListRow: Sendable, Equatable, Identifiable {
     public var id: String { section + "|" + item.id }
     public var session: String { item.node.id }
     public var selects: String {
-        section.hasPrefix(ListSection.inboxPrefix) ? item.node.session.inboxTarget ?? item.id : item.id
+        section.hasPrefix(ListSection.inboxPrefix) ? item.node.session.talkSession ?? item.node.session.inboxTarget ?? item.id : item.id
     }
 }
 

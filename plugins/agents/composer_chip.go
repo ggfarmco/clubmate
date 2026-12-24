@@ -102,7 +102,7 @@ func composerChip(sc screen) []sdui.ComposerChipPart {
 	out := []sdui.ComposerChipPart{{Text: label, Title: agentTitle, Help: agentHelp}}
 	switch {
 	case rec.discusses():
-		out = append(out, sdui.ComposerChipPart{Text: discussWord, Title: discussTitle, Help: fmt.Sprintf(discussHelp, rec.Discuss.Task)})
+		out = append(out, sdui.ComposerChipPart{Text: discussWord, Title: discussTitle, Help: rec.Discuss.help()})
 	case !rec.isAside() && rec.Mode != "":
 		out = append(out, sdui.ComposerChipPart{Text: modeWord(rec.Agent, rec.Mode, v.Modes), Title: modeTitle, Menu: sdui.ChipMenuMode, Help: modeHelp, NonDefault: d.Mode != "" && d.Mode != rec.Mode})
 	}

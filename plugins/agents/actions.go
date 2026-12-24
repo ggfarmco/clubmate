@@ -192,7 +192,7 @@ func (a *app) uiEvent(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIEve
 		return nil, err
 	}
 	if f := a.takeFocusNode(ev.WorkspaceID); f.node != "" {
-		return nil, h.FocusNode(ctx, ev.WorkspaceID, sectionID, f.slot, f.node)
+		return nil, h.FocusNode(ctx, ev.WorkspaceID, f.section, f.slot, f.node)
 	}
 	switch focus, sid := a.takeFocusAfter(ev.WorkspaceID); focus {
 	case focusQueue:
@@ -303,7 +303,11 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent) error {
 		}
 		id = strings.TrimPrefix(id, mirrorPrefix)
 		if card, ok := strings.CutPrefix(id, cardItemPrefix); ok {
-			return a.revealCard(ctx, ev.WorkspaceID, card)
+			talk := talkSessionOf(a.cardNeeds.asking(ev.WorkspaceID, card))
+			if talk == "" {
+				return a.revealCard(ctx, ev.WorkspaceID, card)
+			}
+			id = talk
 		}
 		if key, ok := strings.CutPrefix(id, moreRowsID); ok {
 			p := a.workspaceState(ev.WorkspaceID)

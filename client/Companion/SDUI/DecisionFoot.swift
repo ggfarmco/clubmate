@@ -56,6 +56,10 @@ struct DecisionOwnPage: View {
     }
 }
 
+extension [SDUINode] {
+    var wholeRows: Int { count == 4 ? 2 : 1 }
+}
+
 struct DecisionFoot: View {
     let decision: Decision
     let buttons: [SDUINode]
@@ -111,8 +115,8 @@ struct DecisionFoot: View {
             } else if pad {
                 row(buttons)
             } else {
-                row(Array(buttons.prefix(1)))
-                row(Array(buttons.dropFirst()))
+                each(Array(buttons.prefix(buttons.wholeRows)))
+                row(Array(buttons.dropFirst(buttons.wholeRows)))
             }
         }
         .environment(\.sduiWideButtons, true)

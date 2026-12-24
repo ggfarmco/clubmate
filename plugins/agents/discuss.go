@@ -36,31 +36,34 @@ var (
 
 	errDiscussOrigin  = errors.New("invalid_params: only the backlog plugin may start, change or end a discussion")
 	errDiscussTask    = errors.New("invalid_params: discuss needs task, a task number")
-	errDiscussAgent   = errors.New("invalid_params: only Claude and Codex sessions can discuss a task")
-	errDiscussMode    = errors.New("the agent offers no mode in which it asks before it changes files, so it cannot discuss a task")
+	errDiscussAgent   = errors.New("invalid_params: only Claude and Codex sessions can hold a discussion")
+	errDiscussMode    = errors.New("the agent offers no mode in which it asks before it changes files, so it cannot hold a discussion")
 	errDiscussHook    = errors.New("Clubmate could not write the discussion's edit block")
 	errDiscussHandoff = errors.New("a discussion can't be handed off: start the work or end the discussion first")
 	errNotDiscussing  = errors.New("the session does not discuss a task")
 )
 
 type discussInfo struct {
-	Task    int              `json:"task"`
-	Title   string           `json:"title,omitempty"`
-	Mode    string           `json:"mode,omitempty"`
-	Updated time.Time        `json:"updated,omitzero"`
-	Ways    []backlogapi.Way `json:"ways,omitempty"`
-	Lifted  bool             `json:"lifted,omitempty"`
+	Task    int                       `json:"task,omitempty"`
+	Title   string                    `json:"title,omitempty"`
+	Mode    string                    `json:"mode,omitempty"`
+	Updated time.Time                 `json:"updated,omitzero"`
+	Ways    []backlogapi.Way          `json:"ways,omitempty"`
+	Lifted  bool                      `json:"lifted,omitempty"`
+	Card    *agentsapi.CardDiscussion `json:"card,omitempty"`
 }
 
 type discussArgs struct {
-	Task  int    `json:"task"`
-	Title string `json:"title"`
+	Task  int                       `json:"task"`
+	Title string                    `json:"title"`
+	Card  *agentsapi.CardDiscussion `json:"card"`
 }
 
 type discussSetArgs struct {
-	Session string           `json:"session"`
-	Updated time.Time        `json:"updated"`
-	Ways    []backlogapi.Way `json:"ways"`
+	Session string                    `json:"session"`
+	Updated time.Time                 `json:"updated"`
+	Ways    []backlogapi.Way          `json:"ways"`
+	Card    *agentsapi.CardDiscussion `json:"card"`
 }
 
 type discussEndArgs struct {
@@ -96,7 +99,7 @@ func (r record) pinnedMode() string {
 }
 
 func (r record) discussion() *agentsapi.Discussion {
-	if !r.discusses() || r.closed() {
+	if !r.discusses() || r.closed() || r.cardTalk() != nil {
 		return nil
 	}
 	d := r.Discuss
@@ -104,7 +107,7 @@ func (r record) discussion() *agentsapi.Discussion {
 }
 
 func (r record) discussNote() string {
-	return fmt.Sprintf(discussNote, r.Discuss.Task)
+	return r.Discuss.note()
 }
 
 func (a *app) fromBacklog(cmd pluginsdk.CommandRun) bool {
@@ -120,6 +123,8 @@ func (a *app) discussAllowed(cmd pluginsdk.CommandRun, args newArgs) error {
 	switch {
 	case args.Discuss == nil:
 		return nil
+	case args.Discuss.Card != nil:
+		return checkCardTalk(args, byFactory(cmd))
 	case !a.fromBacklog(cmd):
 		return errDiscussOrigin
 	case args.Discuss.Task <= 0:
@@ -132,11 +137,14 @@ func (r record) discussRefusal() error {
 	if !r.discusses() {
 		return nil
 	}
-	return fmt.Errorf("this session only discusses task #%d: the user starts the work first", r.Discuss.Task)
+	return r.Discuss.refusal()
 }
 
 func (a *app) discussSetCommand(ctx context.Context, cmd pluginsdk.CommandRun, args discussSetArgs) (any, error) {
-	if !a.fromBacklog(cmd) {
+	switch {
+	case args.Card != nil && !byFactory(cmd):
+		return nil, errCardTalkOrigin
+	case args.Card == nil && !a.fromBacklog(cmd):
 		return nil, errDiscussOrigin
 	}
 	s, err := a.lookup(cmd.WorkspaceID, args.Session)
@@ -144,16 +152,16 @@ func (a *app) discussSetCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 		return nil, err
 	}
 	s.mu.Lock()
-	if !s.rec.discusses() || s.rec.closed() {
+	if !s.rec.discusses() || s.rec.closed() || (s.rec.cardTalk() == nil) != (args.Card == nil) {
 		s.mu.Unlock()
 		return nil, errNotDiscussing
 	}
 	next := *s.rec.Discuss
-	next.Updated, next.Ways = args.Updated, args.Ways
+	next.Updated, next.Ways, next.Card = args.Updated, args.Ways, args.Card
 	s.rec.Discuss = &next
 	s.mu.Unlock()
 	a.notes.persist(ctx, s)
-	s.changed(changeUpdate, true)
+	s.changed(changeTalk, true)
 	return nil, nil
 }
 
@@ -164,6 +172,9 @@ func (a *app) discussEndCommand(ctx context.Context, cmd pluginsdk.CommandRun, a
 	s, err := a.lookup(cmd.WorkspaceID, args.Session)
 	if err != nil {
 		return nil, err
+	}
+	if s.snapshot().cardTalk() != nil {
+		return nil, errNotDiscussing
 	}
 	if !args.Start {
 		a.closeTree(ctx, s)
@@ -283,7 +294,7 @@ func (a *app) writeDiscussHook(ctx context.Context, id string) error {
 func (a *app) writeDiscussHookLocked(rec record, repo hookRepo, gates []gateConfig, known bool) error {
 	rules := []toolgate.Rule{}
 	if rec.discusses() {
-		for _, tool := range discussBlocked {
+		for _, tool := range rec.Discuss.blocked() {
 			rules = append(rules, toolgate.Rule{Tool: tool})
 		}
 	}
@@ -320,7 +331,7 @@ func (s *session) refuseDiscussed(req acp.RequestPermissionRequest) (acp.Permiss
 		return acp.PermissionOutcome{}, false
 	}
 	c := s.discussCallOf(req)
-	if !slices.Contains(editKinds, c.kind) && !slices.Contains(discussBlocked, c.tool) {
+	if !slices.Contains(editKinds, c.kind) && !slices.Contains(rec.Discuss.blocked(), c.tool) {
 		return acp.PermissionOutcome{}, false
 	}
 	note := rec.discussNote()
@@ -341,7 +352,7 @@ func (s *session) refuseDiscussed(req acp.RequestPermissionRequest) (acp.Permiss
 func (s *session) allowDiscussed(request string, req acp.RequestPermissionRequest) (acp.PermissionOutcome, bool) {
 	rec := s.snapshot()
 	i := slices.IndexFunc(req.Options, func(o acp.PermissionOption) bool { return o.Kind == optionAllow })
-	if i < 0 || !rec.discusses() || !s.discussCallOf(req).passes(rec.Discuss.Task) {
+	if i < 0 || !rec.discusses() || !s.discussCallOf(req).passes(*rec.Discuss) {
 		return acp.PermissionOutcome{}, false
 	}
 	s.mu.Lock()
@@ -352,16 +363,16 @@ func (s *session) allowDiscussed(request string, req acp.RequestPermissionReques
 	return acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: req.Options[i].OptionID}, true
 }
 
-func (c discussCall) passes(task int) bool {
+func (c discussCall) passes(d discussInfo) bool {
 	name, ok := strings.CutPrefix(c.tool, discussTools)
 	if !ok {
 		return false
 	}
-	if slices.Contains(discussReads, name) || slices.Contains(discussAllowed, name) {
+	if d.allows(name) {
 		return true
 	}
 	var args struct {
 		ID int `json:"id"`
 	}
-	return slices.Contains(discussOwnTask, name) && json.Unmarshal(c.input, &args) == nil && args.ID == task
+	return d.Card == nil && slices.Contains(discussOwnTask, name) && json.Unmarshal(c.input, &args) == nil && args.ID == d.Task
 }

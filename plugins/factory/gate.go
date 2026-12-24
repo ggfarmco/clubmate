@@ -51,6 +51,7 @@ type gateAnswerArgs struct {
 	Notes   string `json:"notes"`
 	Shown   string `json:"shown,omitempty"`
 	Run     string `json:"run"`
+	NoteRev int    `json:"noteRev,omitempty"`
 }
 
 type verdictArgs struct {
@@ -146,18 +147,26 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 			return Request{}, errEndsChanged
 		}
 		if args.Request != "" {
-			return a.gateByID(ws, c, args.Request)
+			r, err := a.gateByID(ws, c, args.Request)
+			if err != nil {
+				return Request{}, err
+			}
+			return r, takeNote(&r, args.NoteRev)
 		}
 		if r, ok := a.openGateOf(ws, c); ok {
-			return r, nil
+			return r, takeNote(&r, args.NoteRev)
 		}
 		return Request{}, errNoOpenGate
 	}
 	if args.Verdict == answerAsk {
 		return a.ask(ctx, ws, args.Card, pick, args.Notes, args.Run)
 	}
-	verdict := func(Request) Verdict {
-		return Verdict{Kind: args.Verdict, To: args.Step, Notes: args.Notes, By: userLocal, At: a.now()}
+	verdict := func(r Request) Verdict {
+		v := Verdict{Kind: args.Verdict, To: args.Step, Notes: args.Notes, By: userLocal, At: a.now()}
+		if v.Notes == "" && args.NoteRev > 0 && r.Discuss != nil {
+			v.Notes = r.Discuss.Note
+		}
+		return v
 	}
 	reply, err := a.settle(ctx, ws, args.Card, func(c Card) (Request, error) {
 		r, err := pick(c)
@@ -168,6 +177,9 @@ func gateAnswerCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, ar
 	}, verdict)
 	if errors.Is(err, errSameAnswer) {
 		return a.standing(ws, args.Card, args.Request)
+	}
+	if err == nil && reply.Request.Discuss != nil {
+		a.settleTalks(ctx, ws)
 	}
 	return reply, err
 }
@@ -181,7 +193,7 @@ func (a *app) answeredSo(ws string, args gateAnswerArgs) bool {
 	b, _ := a.store.board(ws, c.Board)
 	same := Verdict{Kind: args.Verdict, To: args.Step}.ownStep(b, r.Step)
 	v := r.Verdict
-	return isUserAddress(v.By) && v.Kind == same.Kind && v.To == same.To && v.Notes == args.Notes
+	return isUserAddress(v.By) && v.Kind == same.Kind && v.To == same.To && (v.Notes == args.Notes || args.Notes == "" && args.NoteRev > 0)
 }
 
 func (a *app) standing(ws, card, request string) (gateReply, error) {
@@ -249,7 +261,11 @@ func (a *app) runOfCaller(ctx context.Context, cmd pluginsdk.CommandRun) (string
 	if a.runOf == nil || cmd.Caller == "" {
 		return "", false
 	}
-	return a.runOf(ctx, cmd.WorkspaceID, cmd.Caller)
+	run, ok := a.runOf(ctx, cmd.WorkspaceID, cmd.Caller)
+	if _, talks := a.exec.Talk(run); talks {
+		return "", false
+	}
+	return run, ok
 }
 
 func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Request, error), verdict func(Request) Verdict) (gateReply, error) {
@@ -344,6 +360,9 @@ func (a *app) ask(ctx context.Context, ws, cardID string, pick func(Card) (Reque
 func applyVerdict(c *Card, b Board, r *Request, v Verdict, been []string) ([]Entry, error) {
 	v = v.ownStep(b, r.Step)
 	entries := []Entry{{Kind: entryVerdict, By: v.By, Step: r.Step, Text: v.Kind, To: v.To, Why: v.Notes, ByFallback: v.ByFallback, Ran: v.Ran, Send: v.Send}}
+	if r.Discuss != nil && r.Discuss.Used {
+		entries[0].Talk = r.Discuss.Run
+	}
 	if r.Kind == requestQuestion {
 		if v.Kind != verdictAnswer {
 			return nil, errQuestionVerdict

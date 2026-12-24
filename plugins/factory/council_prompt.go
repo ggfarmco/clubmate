@@ -66,11 +66,7 @@ func expertPrompt(in expertInput) string {
 		}
 		if step.Code {
 			line("")
-			line("## Changes")
-			if in.Patch != noDiffYet {
-				line("%d files, +%d -%d", in.Stat.Files, in.Stat.Added, in.Stat.Removed)
-			}
-			line("%s", in.Patch)
+			writeChanges(line, in.Stat, in.Patch)
 		}
 	}
 	if texts := instructionLines(in.Board, step); votes && len(texts) > 0 {

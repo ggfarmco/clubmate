@@ -113,6 +113,8 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
     public var settings: String?
     public var card: SessionCard?
     public var discussion: SessionDiscussion?
+    public var cardDiscussion: CardDiscussion?
+    public var talk: NeedTalk?
 
     public init(
         id: String, workspace: String = "", worktree: String = "", agent: String = "", agentSessionId: String = "",
@@ -225,7 +227,7 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         case pendingSummary, question, turnStartedAt, needsYou, needsYouSince, activity, failure, reopen, continued, handoffChain, modeLabel, autoClosed, review, asksParent, service, group, paused, pausedUntil, active, kind, run, reviewProgress, openCount, openDecisions, openOffers, openSince, mayAsk, repo, taskRows, taskBadge, archivable, taskFinished, requests, turns, rowDetail
         case limitShare, shareLabel, shareWords, shareDetail, listKey
         case hidden, rowUnder, gateRound, landing, ungated, turnHeld, heldRound
-        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting, home, label, settings, card, discussion
+        case aside, canAside, forkedFrom, composerDraft, suggestion, callHeld, slotWaits, rowGlyph, numbered, needsRank, agentLabel, agentWords, docsWaiting, home, label, settings, card, discussion, cardDiscussion, talk
         case askDocs, askDocLine, askHoldUntil, askHoldWord, askHeaderWord
         case listGroupKey, listGroupLabel, rowWord, rowLine, rowTone, listOpen, inboxKey, older, inboxTarget, inboxWords, rowFolded, rowFoldedTone, listGroupBoard, closedRow, closedLabel, closedTime
     }
@@ -351,6 +353,8 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         settings = try optional(.settings)
         card = try? c.decodeIfPresent(SessionCard.self, forKey: .card)
         discussion = try? c.decodeIfPresent(SessionDiscussion.self, forKey: .discussion)
+        cardDiscussion = try? c.decodeIfPresent(CardDiscussion.self, forKey: .cardDiscussion)
+        talk = try? c.decodeIfPresent(NeedTalk.self, forKey: .talk)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -466,6 +470,8 @@ public struct AgentSession: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(settings, forKey: .settings)
         try c.encodeIfPresent(card, forKey: .card)
         try c.encodeIfPresent(discussion, forKey: .discussion)
+        try c.encodeIfPresent(cardDiscussion, forKey: .cardDiscussion)
+        try c.encodeIfPresent(talk, forKey: .talk)
         if !docsWaiting.isEmpty { try c.encode(docsWaiting.map(WaitingDocJSON.init), forKey: .docsWaiting) }
         try c.encodeIfPresent(heldRound, forKey: .heldRound)
         if older { try c.encode(older, forKey: .older) }
@@ -840,8 +846,9 @@ public struct SessionCard: Codable, Sendable, Hashable {
     public let role: String?
     public let step: String?
     public let stepTitle: String?
+    public let part: Int?
 
-    public init(board: String, boardTitle: String? = nil, id: String, number: Int? = nil, title: String? = nil, role: String? = nil, step: String? = nil, stepTitle: String? = nil) {
+    public init(board: String, boardTitle: String? = nil, id: String, number: Int? = nil, title: String? = nil, role: String? = nil, step: String? = nil, stepTitle: String? = nil, part: Int? = nil) {
         self.board = board
         self.boardTitle = boardTitle
         self.id = id
@@ -850,10 +857,17 @@ public struct SessionCard: Codable, Sendable, Hashable {
         self.role = role
         self.step = step
         self.stepTitle = stepTitle
+        self.part = part
     }
 }
 
 extension SessionCard {
+    public var ref: String? {
+        guard let number, number > 0 else { return nil }
+        guard let part, part > 0 else { return "#\(number)" }
+        return "#\(number).\(part)"
+    }
+
     public func chip(title: String?) -> String? {
         guard let stepTitle, !stepTitle.isEmpty else { return nil }
         let step = stepTitle + " step"

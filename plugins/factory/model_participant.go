@@ -22,6 +22,7 @@ const (
 	deciderDiffWait = 5 * time.Second
 	patchChars      = 8000
 	noDiffYet       = "diff not read yet"
+	noBranchYet     = "no branch yet"
 	markNoAnswer    = "the decider did not answer: "
 	markNoFallback  = "no fallback ran, it waits for you: "
 
@@ -469,8 +470,11 @@ func (a *app) limitedTargets(ws string) func(Address) bool {
 func (a *app) readDiff(ctx context.Context, b Board, c Card) (DiffStat, string) {
 	ctx, cancel := context.WithTimeout(ctx, deciderDiffWait)
 	defer cancel()
-	d, err := a.exec.Diff(ctx, c.ID, diffBase(b, c))
-	if err != nil || d.Patch == "" && d.Files == 0 {
+	if !a.hasWorktree(c.ID) {
+		return DiffStat{}, noBranchYet
+	}
+	d, err := a.exec.ReadDiff(ctx, c.ID, diffBase(b, c))
+	if err != nil {
 		return DiffStat{}, noDiffYet
 	}
 	return d, clip(d.Patch, patchChars)
@@ -538,6 +542,46 @@ type deciderInput struct {
 	Place   Place
 }
 
+type promptLine func(format string, args ...any)
+
+func writeCard(line promptLine, c Card, lands string) {
+	line("## Card #%s: %s", cardNo(c), c.Title)
+	if c.Text != "" {
+		line("%s", c.Text)
+	}
+	if c.AcceptWhen != "" {
+		line("Accept when: %s", c.AcceptWhen)
+	}
+	if len(c.Conditions) > 0 {
+		line("Conditions: %s", strings.Join(c.Conditions, ", "))
+	}
+	if lands != "" {
+		line(promptLands, lands)
+	}
+}
+
+func writeChanges(line promptLine, stat DiffStat, patch string) {
+	line("## Changes")
+	if patch == noDiffYet || patch == noBranchYet {
+		line("%s", patch)
+		return
+	}
+	line("%d files, +%d -%d", stat.Files, stat.Added, stat.Removed)
+	line("%s", patch)
+}
+
+func writeThread(line promptLine, entries []Entry) {
+	tail := threadTail(entries)
+	if len(tail) == 0 {
+		return
+	}
+	line("")
+	line("## Thread (oldest first)")
+	for _, e := range tail {
+		line("- %s", entryLine(e))
+	}
+}
+
 func deciderPrompt(in deciderInput) string {
 	var p strings.Builder
 	line := func(format string, args ...any) {
@@ -574,19 +618,7 @@ func deciderPrompt(in deciderInput) string {
 		}
 	}
 	line("")
-	line("## Card #%s: %s", cardNo(c), c.Title)
-	if c.Text != "" {
-		line("%s", c.Text)
-	}
-	if c.AcceptWhen != "" {
-		line("Accept when: %s", c.AcceptWhen)
-	}
-	if len(c.Conditions) > 0 {
-		line("Conditions: %s", strings.Join(c.Conditions, ", "))
-	}
-	if in.Place.Branch != "" {
-		line(promptLands, in.Place.Branch)
-	}
+	writeCard(line, c, in.Place.Branch)
 	if in.Who.Instructions != "" {
 		line("")
 		line("## Your instructions")
@@ -613,21 +645,9 @@ func deciderPrompt(in deciderInput) string {
 			line("%s", note.Text)
 		}
 		line("")
-		line("## Changes")
-		if in.Patch == noDiffYet {
-			line("%s", noDiffYet)
-		} else {
-			line("%d files, +%d -%d", in.Stat.Files, in.Stat.Added, in.Stat.Removed)
-			line("%s", in.Patch)
-		}
+		writeChanges(line, in.Stat, in.Patch)
 	}
-	if tail := threadTail(in.Thread); len(tail) > 0 {
-		line("")
-		line("## Thread (oldest first)")
-		for _, e := range tail {
-			line("- %s", entryLine(e))
-		}
-	}
+	writeThread(line, in.Thread)
 	line("")
 	if in.Request.Kind == requestQuestion {
 		line("Finish with factory_verdict {request: %q, verdict: \"answer\", notes: \"<your answer>\"}.", in.Request.ID)

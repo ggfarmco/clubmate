@@ -15,7 +15,7 @@ struct NeedsYouRow: View {
                 .accessibilityIdentifier("need.answered." + item.session.id)
         } else {
             Button(action: open) {
-                NeedLabel(symbol: lines.glyph.symbol, first: first, second: lines.second, at: item.at, deadline: lines.deadline.map { NeedLabel.words($0.at, by: $0.by) },
+                NeedLabel(symbol: lines.glyph.symbol, first: first, second: lines.second, at: lines.talk == nil ? item.at : lines.talk?.since, talk: lines.talk != nil, deadline: lines.deadline.map { NeedLabel.words($0.at, by: $0.by) },
                           mac: item.offline ? nil : item.mac, workspace: lines.workspace, muted: item.offline)
             }
             .buttonStyle(.plain)
@@ -38,6 +38,7 @@ struct NeedLabel: View {
     let first: Text
     let second: String
     let at: Date?
+    var talk = false
     var deadline: String?
     var mac: MacTag?
     var workspace: String?
@@ -65,12 +66,13 @@ struct NeedLabel: View {
                             .lineLimit(1)
                             .layoutPriority(1)
                     }
+                    if let at, talk {
+                        Text(" · ")
+                        age(at)
+                    }
                     Spacer(minLength: 12)
-                    if let at {
-                        TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                            Text(ShortAge.since(at, now: timeline.date))
-                        }
-                        .fixedSize()
+                    if let at, !talk {
+                        age(at)
                     }
                 }
                 .font(.subheadline)
@@ -93,13 +95,31 @@ struct NeedLabel: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if !answered {
+            if talk {
+                TalkWord()
+            } else if !answered {
                 RowChevron()
                     .frame(height: 22)
             }
         }
         .contentShape(.rect)
         .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 14))
+    }
+
+    private func age(_ at: Date) -> some View {
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            Text(ShortAge.since(at, now: timeline.date))
+        }
+        .fixedSize()
+    }
+}
+
+struct TalkWord: View {
+    var body: some View {
+        Text("Chat")
+            .foregroundStyle(Color.warningInk)
+            .fixedSize()
+            .frame(maxHeight: .infinity)
     }
 }
 
@@ -112,6 +132,7 @@ extension NeedLines.Glyph {
         case .step: "dollarsign"
         case .attention: "exclamationmark"
         case .connect: "folder.badge.plus"
+        case .talk: "text.bubble"
         }
     }
 }

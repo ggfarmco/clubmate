@@ -569,8 +569,8 @@ private struct DecisionButtons: View {
     var body: some View {
         if stacked {
             VStack(spacing: 10) {
-                if let first = buttons.first { button(first) }
-                let rest = Array(buttons.dropFirst())
+                row(Array(buttons.prefix(buttons.wholeRows)))
+                let rest = Array(buttons.dropFirst(buttons.wholeRows))
                 if !rest.isEmpty {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 10) { row(rest) }

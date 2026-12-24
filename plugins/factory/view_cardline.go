@@ -112,6 +112,10 @@ func (a *app) lineOf(ws string, b Board, c Card) lineInput {
 			in.Role = cmp.Or(c.expertOf(run), in.Role)
 		}
 	}
+	if r, ok := a.openTalkOf(ws, c); ok {
+		_, words := a.needTalk(r)
+		in.Talk = &lineTalk{Words: words, At: r.Discuss.At, Timer: r.Fallback != nil}
+	}
 	in.Council, in.Vote = a.councilWords(ws, b, c), c.voteReturn()
 	if c.LimitBack != nil {
 		in.Back = *c.LimitBack
@@ -165,10 +169,12 @@ func (a *app) cardLineKeys(ws, page, ref string) string {
 		return stopKeyLine
 	case form == formAskRun:
 		return askRunKeyLine
+	case form == formDiscuss:
+		return discussLine
 	case form == formWithout:
 		return withoutLine
 	case form == formReview:
-		return reviewKeyLine
+		return a.talkKeys(ws, c, reviewKeyLine)
 	case !ok || form != "":
 		return cardKeyLine
 	case c.Part != nil:
@@ -187,7 +193,15 @@ func (a *app) cardLineKeys(ws, page, ref string) string {
 	case asksInDoc:
 		return docKeyLine(w.State)
 	case c.State == stateWaitsForApproval:
-		return "↩ open to approve · Esc back"
+		const approve = "↩ open to approve"
+		switch r, ok := a.talkGate(ws, c); {
+		case !ok:
+			return approve + " · Esc back"
+		case r.discussed():
+			return joinRow(talkKeyWord(r), approve, cardKeyLine)
+		default:
+			return joinRow(approve, talkKeyWord(r), cardKeyLine)
+		}
 	case c.State == stateAsksYou:
 		if _, closing := a.closingOf(ws, c.ID); closing {
 			return closingKeyLine

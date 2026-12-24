@@ -13,12 +13,11 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
-	agentCodex = "codex"
-
 	talkTimeout      = 5 * time.Second
 	talkStartTimeout = 30 * time.Second
 	talkSweepTimeout = 2 * time.Minute
@@ -69,7 +68,7 @@ func (b *backlog) discussCmd(ctx context.Context, cmd pluginsdk.CommandRun, args
 	switch {
 	case opts.Mode != "":
 		return nil, errDiscussMode
-	case opts.Agent != "" && opts.Agent != agentClaude && opts.Agent != agentCodex:
+	case opts.Agent != "" && !agentpick.Talks(opts.Agent):
 		return nil, errDiscussAgent
 	}
 	if err := opts.check(); err != nil {
@@ -86,7 +85,7 @@ func (b *backlog) discussCmd(ctx context.Context, cmd pluginsdk.CommandRun, args
 		return nil, err
 	}
 	if cmd.Caller == "" {
-		if named := b.withAgent(ctx, ws, opts); talkAgent(named.Agent) {
+		if named := b.withAgent(ctx, ws, opts); agentpick.Talks(named.Agent) {
 			opts = named
 		}
 	}

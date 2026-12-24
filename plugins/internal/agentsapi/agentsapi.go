@@ -1,7 +1,9 @@
 package agentsapi
 
 import (
+	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"clubmate/pkg/id"
@@ -40,6 +42,7 @@ const (
 	ChangeTitle    = "title"
 	ChangeAway     = "away"
 	ChangeNeeds    = "needs"
+	ChangeTalk     = "talk"
 
 	RequestPermission = "permission"
 	RequestGate       = "gate"
@@ -83,6 +86,8 @@ type Session struct {
 
 	LimitWait  *LimitWait  `json:"limitWait,omitempty"`
 	Discussion *Discussion `json:"discussion,omitempty"`
+
+	CardDiscussion *CardDiscussion `json:"cardDiscussion,omitempty"`
 
 	Agent           string      `json:"agent,omitempty"`
 	Kind            string      `json:"kind,omitempty"`
@@ -196,6 +201,16 @@ type Card struct {
 	Expert     bool   `json:"expert,omitempty"`
 }
 
+func (c Card) Ref() string {
+	switch {
+	case c.Number == 0:
+		return ""
+	case c.Part > 0:
+		return fmt.Sprintf("#%d.%d", c.Number, c.Part)
+	}
+	return "#" + strconv.Itoa(c.Number)
+}
+
 func PartID(card string, n int) string {
 	return card + "." + strconv.Itoa(n)
 }
@@ -229,6 +244,8 @@ type NeedEntry struct {
 	Question   string     `json:"question,omitempty"`
 	Deadline   *time.Time `json:"deadline,omitempty"`
 	DeadlineBy string     `json:"deadlineBy,omitempty"`
+
+	Talk *NeedTalk `json:"talk,omitempty"`
 }
 
 const (
@@ -272,6 +289,8 @@ type Decision struct {
 	Ask         DecisionAsk    `json:"ask,omitzero"`
 	AskRuns     []DecisionRun  `json:"askRuns,omitempty"`
 	Reviews     *ReviewList    `json:"reviews,omitempty"`
+
+	Discuss *DecisionDiscuss `json:"discuss,omitempty"`
 }
 
 const LabelHideReviews = "Hide list"
@@ -671,6 +690,13 @@ func FullID(s string) bool {
 
 func AgentIDs() []string {
 	return []string{"claude", "codex"}
+}
+
+func AgentName(id string) string {
+	if id == "" {
+		return ""
+	}
+	return strings.ToUpper(id[:1]) + id[1:]
 }
 
 func NeedTitleFirst(kind string) bool {

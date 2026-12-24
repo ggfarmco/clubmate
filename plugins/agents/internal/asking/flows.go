@@ -166,8 +166,20 @@ func (f *Flows) PutOff(id FlowID, key string, mark time.Time) {
 	f.editStep(id, key, func(p *Pass) { p.putOff(key, mark) })
 }
 
-func (f *Flows) ShowForm(id FlowID, key, form string) {
-	f.editStep(id, key, func(p *Pass) { p.Form, p.Err = form, "" })
+func (f *Flows) ShowForm(id FlowID, key, form string, d Draft) {
+	f.editStep(id, key, func(p *Pass) { p.fill(form, d) })
+}
+
+func (f *Flows) PickAgent(id FlowID, key, pick string) {
+	f.editStep(id, key, func(p *Pass) { p.Pick = pick })
+}
+
+func (f *Flows) SeeNote(id FlowID, key string, rev int) {
+	f.editStep(id, key, func(p *Pass) {
+		if p.Rev > 0 {
+			p.Rev = rev
+		}
+	})
 }
 
 func (f *Flows) ToggleForm(id FlowID, key, form string) {
@@ -175,7 +187,7 @@ func (f *Flows) ToggleForm(id FlowID, key, form string) {
 		if p.Form == form {
 			form = ""
 		}
-		p.Form, p.Err = form, ""
+		p.fill(form, Draft{})
 	})
 }
 

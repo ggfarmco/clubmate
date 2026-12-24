@@ -735,10 +735,20 @@
                   },
                   {
                     "type": "button",
+                    "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/talk",
+                    "props": {
+                      "action": "talkOpen",
+                      "label": "Discuss",
+                      "shortcut": "c",
+                      "variant": "secondary"
+                    }
+                  },
+                  {
+                    "type": "button",
                     "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/askOpen",
                     "props": {
                       "action": "askOpen",
-                      "label": "Ask…",
+                      "label": "Ask in thread",
                       "shortcut": "q",
                       "variant": "secondary"
                     }
@@ -748,7 +758,7 @@
                     "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/backOpen",
                     "props": {
                       "action": "backOpen",
-                      "label": "Send back…",
+                      "label": "Send back",
                       "shortcut": "b",
                       "variant": "secondary"
                     }
@@ -965,10 +975,19 @@
                               },
                               {
                                 "type": "button",
+                                "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/talk",
+                                "props": {
+                                  "action": "talkOpen",
+                                  "label": "Discuss",
+                                  "variant": "secondary"
+                                }
+                              },
+                              {
+                                "type": "button",
                                 "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/askOpen",
                                 "props": {
                                   "action": "askOpen",
-                                  "label": "Ask…",
+                                  "label": "Ask in thread",
                                   "variant": "secondary"
                                 }
                               }
@@ -986,7 +1005,7 @@
                                 "id": "gate:fb_0000000000000003:architect?card=fc_0000000000000002/backOpen",
                                 "props": {
                                   "action": "backOpen",
-                                  "label": "Send back…",
+                                  "label": "Send back",
                                   "variant": "secondary"
                                 }
                               },
@@ -1247,10 +1266,20 @@
                   },
                   {
                     "type": "button",
+                    "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/talk",
+                    "props": {
+                      "action": "talkOpen",
+                      "label": "Discuss",
+                      "shortcut": "c",
+                      "variant": "secondary"
+                    }
+                  },
+                  {
+                    "type": "button",
                     "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/askOpen",
                     "props": {
                       "action": "askOpen",
-                      "label": "Ask…",
+                      "label": "Ask in thread",
                       "shortcut": "q",
                       "variant": "secondary"
                     }
@@ -1260,7 +1289,7 @@
                     "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/backOpen",
                     "props": {
                       "action": "backOpen",
-                      "label": "Send back…",
+                      "label": "Send back",
                       "shortcut": "b",
                       "variant": "secondary"
                     }
@@ -1535,10 +1564,19 @@
                               },
                               {
                                 "type": "button",
+                                "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/talk",
+                                "props": {
+                                  "action": "talkOpen",
+                                  "label": "Discuss",
+                                  "variant": "secondary"
+                                }
+                              },
+                              {
+                                "type": "button",
                                 "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/askOpen",
                                 "props": {
                                   "action": "askOpen",
-                                  "label": "Ask…",
+                                  "label": "Ask in thread",
                                   "variant": "secondary"
                                 }
                               }
@@ -1556,7 +1594,7 @@
                                 "id": "gate:fb_0000000000000003:merge?card=fc_0000000000000005/backOpen",
                                 "props": {
                                   "action": "backOpen",
-                                  "label": "Send back…",
+                                  "label": "Send back",
                                   "variant": "secondary"
                                 }
                               },

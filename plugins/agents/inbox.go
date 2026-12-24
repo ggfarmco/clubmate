@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -46,6 +47,7 @@ type inboxEntry struct {
 	Target string
 	Since  time.Time
 	Key    string
+	Talk   *agentsapi.NeedTalk
 }
 
 type inboxMemo struct {
@@ -114,7 +116,7 @@ func inboxEntries(infos []sessionInfo) []inboxEntry {
 		case entry.Gate:
 			entry.Label, entry.Words, entry.Point = info.Title, needWordsUnder(info, ""), info.gatePoint
 		case entry.Card:
-			entry.Label, entry.Words = info.Title, needWordsUnder(info, "")
+			entry.Label, entry.Words, entry.Talk = info.Title, needWordsUnder(info, ""), info.entry.Talk
 		case entry.Open:
 		case info.browserWaits(), info.PendingSummary != nil:
 			entry.Words = needWordsUnder(info, "")
@@ -259,7 +261,7 @@ func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]ses
 			continue
 		}
 		if entry.Card {
-			add(cardInboxItem(entry), "")
+			add(cardInboxItem(entry, now), "")
 			continue
 		}
 		rows := byRun[entry.ID]
@@ -279,7 +281,7 @@ func inboxGroups(entries []inboxEntry, roots []sessionRow, kids map[string][]ses
 	}
 	shared := sharedNames(names)
 	for i := range needs {
-		if shared[names[i]] {
+		if shared[names[i]] && branches[i] != "" {
 			needs[i].Detail, needs[i].DetailFaint = branches[i], true
 		}
 	}
@@ -377,8 +379,8 @@ func gateInboxItem(entry inboxEntry) sdui.TreeItem {
 	}
 }
 
-func cardInboxItem(entry inboxEntry) sdui.TreeItem {
-	return sdui.TreeItem{
+func cardInboxItem(entry inboxEntry, now time.Time) sdui.TreeItem {
+	item := sdui.TreeItem{
 		ID:       mirrorPrefix + cardItemPrefix + entry.ID,
 		MirrorOf: cardItemPrefix + entry.ID,
 		Label:    entry.Label,
@@ -387,4 +389,12 @@ func cardInboxItem(entry inboxEntry) sdui.TreeItem {
 		Action:   true,
 		Caption:  entry.Words,
 	}
+	if entry.Talk != nil {
+		item.Icon, item.Caption = agentsapi.TalkIcon, entry.Talk.Words(entry.Words, now)
+		item.Detail, item.DetailTone = agentsapi.TalkRowWord, toneWarning
+		if entry.Talk.Session != "" {
+			item.MirrorOf, item.Action = entry.Talk.Session, false
+		}
+	}
+	return item
 }

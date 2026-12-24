@@ -152,15 +152,21 @@ func (a *app) stepStands(ws string, c Card) bool {
 	return ok
 }
 
-func (a *app) dropClosing(ctx context.Context, ws, cardID, why string) {
+func (a *app) dropAsks(ctx context.Context, ws, cardID string, b Board) {
 	_, _, err := a.store.mutateGate(ctx, ws, cardID, func(c *Card, put func(Request) Request) error {
-		if !a.putClosingDropped(ws, c.ID, put, why) {
+		dropped := a.putClosingDropped(ws, c.ID, put, askBoardChanged)
+		if r, ok := a.waitingGate(ws, *c); ok && !hasStep(b, c.Step) {
+			r.Verdict = &Verdict{Kind: verdictDropped, Notes: askBoardChanged, By: userLocal, At: a.now()}
+			put(r)
+			dropped = true
+		}
+		if !dropped {
 			return errNoChange
 		}
 		return nil
 	})
 	if err != nil && !errors.Is(err, errNoChange) {
-		fmt.Fprintf(os.Stderr, "factory: drop the suggestion to close card %s: %v\n", cardID, err)
+		fmt.Fprintf(os.Stderr, "factory: drop the requests of card %s after a board change: %v\n", cardID, err)
 	}
 }
 

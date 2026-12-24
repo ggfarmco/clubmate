@@ -101,7 +101,7 @@ func (a *app) newSession(ctx context.Context, h *pluginsdk.Host, workspaceID, fr
 		rec.Card = &card
 	}
 	if args.Discuss != nil {
-		rec.Discuss = &discussInfo{Task: args.Discuss.Task, Title: args.Discuss.Title}
+		rec.Discuss = &discussInfo{Task: args.Discuss.Task, Title: args.Discuss.Title, Card: args.Discuss.Card}
 		if rec.pinnedMode() == "" {
 			return newResult{}, errDiscussAgent
 		}

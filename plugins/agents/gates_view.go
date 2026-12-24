@@ -11,6 +11,7 @@ import (
 
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/agents/graphs"
+	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/automation"
 	"clubmate/plugins/internal/landgate"
 )
@@ -263,7 +264,7 @@ func (r gateRow) look(now time.Time) gateLook {
 		return gateLook{Text: gateNoLandings, Faint: true}
 	}
 	v := verdictLook(*r.Last, r.Point)
-	return gateLook{Text: v.Word + " " + shortAge(now.Sub(r.Last.At), r.Last.At), Tone: v.Tone}
+	return gateLook{Text: v.Word + " " + agentsapi.AgeText(r.Last.At, now), Tone: v.Tone}
 }
 
 func (r gateRow) trustWaits() []gateLanding {
@@ -327,20 +328,6 @@ func (r gateRow) landingCounts() (asking, landing int) {
 		}
 	}
 	return asking, landing
-}
-
-func shortAge(d time.Duration, at time.Time) string {
-	switch {
-	case d < time.Minute:
-		return "now"
-	case d < time.Hour:
-		return strconv.Itoa(int(d/time.Minute)) + " min"
-	case d < 24*time.Hour:
-		return strconv.Itoa(int(d/time.Hour)) + " h"
-	case d < gateWeek:
-		return strconv.Itoa(int(d/(24*time.Hour))) + " d"
-	}
-	return at.Local().Format("Jan 2")
 }
 
 func gateMenu(r gateRow) []sdui.MenuEntry {

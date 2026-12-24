@@ -7,6 +7,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -31,6 +32,7 @@ const (
 	execSession     = "session"
 	execResult      = "result"
 	execAskAnswered = "askAnswered"
+	execTalk        = "talk"
 
 	runtimeClaude = "claude"
 	runtimeCodex  = "codex"
@@ -67,10 +69,12 @@ type Executor interface {
 	Look(run string)
 	TranscriptLink(run string) (Link, bool)
 	OpenSession(ctx context.Context, run string, phone bool) (any, error)
+	Agents(ctx context.Context, ws string) (agentpick.Catalog, error)
 	OpenTimes(ctx context.Context, ws, session string, phone bool) (any, error)
 	Branches(ctx context.Context, ws, repo string) (BranchList, error)
 	OpenBase(ctx context.Context, ws, repo, base string) (Place, error)
 	Diff(ctx context.Context, card, base string) (DiffStat, error)
+	ReadDiff(ctx context.Context, card, base string) (DiffStat, error)
 	Changed(ctx context.Context, card, base string) (tip string, files []string, err error)
 	ReviewBases(ctx context.Context, card, base string, commits []string) (ReviewBases, error)
 	PutResult(ctx context.Context, run string, words ResultWords) error
@@ -99,6 +103,8 @@ type Executor interface {
 	RunOf(session string) (string, bool)
 	RunFor(ctx context.Context, ws, session string) (string, bool, error)
 	Works(session, card string) bool
+	Talk(run string) (TalkNow, bool)
+	SetTalk(ctx context.Context, run string, d agentsapi.CardDiscussion) error
 	LiveLine(run string) string
 	Adopt(ctx context.Context, ws, session, runtime string) (string, error)
 	AskUser(ctx context.Context, ws string, ask agentsapi.PluginAskArgs) (agentsapi.PluginAskReply, error)
@@ -164,6 +170,15 @@ type StepStart struct {
 	Run       string
 	Runtime   string
 	Handoff   string
+	Talk      *agentsapi.CardDiscussion
+}
+
+type TalkNow struct {
+	Session string
+	State   string
+	Since   time.Time
+	Started bool
+	Ended   bool
 }
 
 type Under struct{ Card, Branch, Base, Remote string }
@@ -278,4 +293,6 @@ type Need struct {
 	Question   string
 	Deadline   *time.Time
 	DeadlineBy string
+
+	Talk *agentsapi.NeedTalk
 }

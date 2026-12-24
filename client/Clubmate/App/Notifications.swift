@@ -178,6 +178,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func open(_ item: HubRow) {
+        if let talk = item.row.session.talk, !talk.session.isEmpty { return reveal(item.workspace, talk.session, AgentNotifier.section, nil) }
         reveal(item.workspace, item.row.session.id, nil, item.row.target)
     }
 

@@ -77,11 +77,12 @@ struct TextNodeView: View {
                 .lineLimit(1)
                 .truncationMode(node.string("truncate") == "middle" ? .middle : node.string("truncate") == "head" ? .head : .tail)
                 .help(text)
-        } else if let lines {
+        } else if let lines, node.string("truncate") == nil {
             ClampedText(text: Text(text), help: text, lines: lines, color: color)
         } else {
             Text(text)
                 .font(font)
+                .lineLimit(lines)
                 .foregroundStyle(color)
                 .fixedSize(horizontal: false, vertical: true)
         }

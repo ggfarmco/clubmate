@@ -83,6 +83,12 @@ func (a *app) gateDecisionOf(ctx context.Context, ws, id string, b Board, s Step
 	if n, ok := a.gateTalk(ws, id, b, c, r, false); ok {
 		votes = append([]sdui.Node{n}, votes...)
 	}
+	if note := r.talkNote(); note != "" {
+		votes = append([]sdui.Node{section(agentsapi.NoteBlock("#"+cardNo(c), note)...)}, votes...)
+	}
+	if r.discussed() {
+		votes = append([]sdui.Node{sdui.Text(a.talkOpenLine(r))}, votes...)
+	}
 	body := gateBody(id, d, votes...)
 	if ok {
 		body = append(body, section(result...))
@@ -169,19 +175,20 @@ func (a *app) gateButtons(ws, id string, b Board, c Card, r Request, d agentsapi
 	case f.Kind == formAskRun && len(d.AskRuns) > 0:
 		return form(false, append(a.askRunHead(ws, b, c, f.Step), agentsapi.RunChoice(id+runsNode, d.AskRuns), send("askRun", "Ask", actionAskRun))...)
 	case f.Kind == formBack && len(d.BackSteps) > 0:
-		rows, label := a.returnRows(ws, id, b, c, r)
-		return form(true, append(rows, notes(""), send("send", label, actionSendBack))...)
+		rows := a.returnRows(ws, id, b, c, r)
+		return form(true, append(rows, append(agentsapi.NoteField(notes(""), f.Note), send("send", agentsapi.SendBack, actionSendBack))...)...)
+	case f.Kind == formDiscuss:
+		p.Typing = true
+		return form(false, append(a.talkForm(ws, id, c, r, false).Rows(), send("discuss", agentsapi.LabelDiscuss, actionDiscuss))...)
 	}
-	approve, yes := "Approve #"+cardNo(c), actionApprove
+	approve, mark := "Approve #"+cardNo(c), ""
 	if d.End != nil {
-		approve, yes = cmp.Or(d.End.Approve, approve), approveShown+d.End.Shown
+		approve, mark = cmp.Or(d.End.Approve, approve), d.End.Shown
 	}
-	out := []sdui.Node{
-		sdui.WithSending(button("/approve/"+r.ID, approve, yes, "a", sdui.VariantPrimary), "Approving…"),
-		button("/askOpen", "Ask…", actionAskOpen, "q", sdui.VariantSecondary),
-	}
+	yes := sdui.WithSending(button("/approve/"+r.ID, approve, actionApprove+agentsapi.ApproveMark(mark, r.noteRev()), "a", sdui.VariantPrimary), "Approving…")
+	out := append(a.approveAndTalk(ws, id, c, yes, sdui.WithShortcut), button("/askOpen", agentsapi.LabelAsk, actionAskOpen, "q", sdui.VariantSecondary))
 	if len(d.BackSteps) > 0 {
-		out = append(out, button("/backOpen", "Send back…", actionBackOpen, "b", sdui.VariantSecondary))
+		out = append(out, button("/backOpen", agentsapi.SendBack, actionBackOpen, "b", sdui.VariantSecondary))
 	}
 	return out
 }

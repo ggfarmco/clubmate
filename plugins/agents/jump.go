@@ -260,6 +260,9 @@ func (a *app) nextNeeds(workspaceID string, by int) (navTarget, error) {
 	infos := a.infos(workspaceID)
 	from := cmp.Or(a.keysSession(workspaceID), a.keysRun(workspaceID), a.shownCardEntry(workspaceID, infos), selected)
 	at := from
+	if i := slices.IndexFunc(infos, func(info sessionInfo) bool { return from != "" && info.talkSession() == from }); i >= 0 {
+		at = infos[i].ID
+	}
 	a.uiMu.Lock()
 	if p.pageJump.entry != "" && p.pageJump.from == from {
 		at = p.pageJump.entry
@@ -280,6 +283,9 @@ func (a *app) nextNeeds(workspaceID string, by int) (navTarget, error) {
 		return navTarget{Settings: page}, nil
 	}
 	if i := slices.IndexFunc(infos, func(info sessionInfo) bool { return info.Kind == kindCard && info.ID == next }); i >= 0 {
+		if talk := infos[i].talkSession(); talk != "" {
+			return targetOf(talk), nil
+		}
 		return navTarget{Card: infos[i].Card.ID, Board: infos[i].Card.Board}, nil
 	}
 	return targetOf(next), nil

@@ -13,6 +13,7 @@ import (
 	"clubmate/plugins/agents/internal/askdoc"
 	"clubmate/plugins/agents/internal/asking"
 	"clubmate/plugins/internal/agentcall"
+	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
 
@@ -56,8 +57,8 @@ type flowPlan struct {
 	Land    *landAnswerArgs
 	Prompt  *promptArgs
 	Reopen  bool
-	Run     *flowCall[any]
-	Factory *flowCall[string]
+	Run     *flowCall
+	Factory *flowCall
 }
 
 type flowChoice struct {
@@ -65,9 +66,9 @@ type flowChoice struct {
 	Asked  flowOutcome
 }
 
-type flowCall[T any] struct {
+type flowCall struct {
 	Command string
-	Args    map[string]T
+	Args    map[string]any
 	Closes  bool
 }
 
@@ -263,10 +264,10 @@ func planRun(ev flowEvent) flowPlan {
 	if n.Kind == needStep {
 		done := map[string]string{"once": "You allowed once: ", "always": "You always allow: ", "reject": "You rejected: "}[ev.option()] + texts.FirstLine(n.Command)
 		args := map[string]any{"id": n.Run, "node": n.Node, "decision": ev.option(), "move": n.Move}
-		return flowPlan{Out: flowOutcome{Done: done}, Run: &flowCall[any]{Command: graphCommandPrefix + "approve", Args: args}}
+		return flowPlan{Out: flowOutcome{Done: done}, Run: &flowCall{Command: graphCommandPrefix + "approve", Args: args}}
 	}
 	args := map[string]any{"id": n.Run, "edge": n.Edge, "move": n.Move}
-	return flowPlan{Out: flowOutcome{Done: "You continued " + runTitle(n)}, Run: &flowCall[any]{Command: graphCommandPrefix + "continue", Args: args}}
+	return flowPlan{Out: flowOutcome{Done: "You continued " + runTitle(n)}, Run: &flowCall{Command: graphCommandPrefix + "continue", Args: args}}
 }
 
 func (ev flowEvent) asksAgain() bool {
@@ -274,19 +275,23 @@ func (ev flowEvent) asksAgain() bool {
 }
 
 func (ev flowEvent) readsDecision() bool {
-	return ev.step.Kind == flowGate && (ev.asksAgain() || ev.Action == actFlowAnswer && ev.part == "/send/back")
+	return ev.step.Kind == flowGate && (ev.asksAgain() || ev.sendsBack())
 }
 
 func planGate(ev flowEvent, f flowAsked) (flowPlan, error) {
 	e := *ev.step.Entry
 	number := cardNumber(e)
-	args := map[string]string{"card": e.ID, "request": ev.step.Request, "verdict": verdictApprove}
+	args := map[string]any{"card": e.ID, "request": ev.step.Request, "verdict": verdictApprove}
 	out := flowOutcome{Done: "You approved " + number}
-	option, shown, _ := strings.Cut(ev.option(), approveShownMark)
+	mark, approves := strings.CutPrefix(ev.option(), verdictApprove)
 	switch {
-	case ev.Action == actFlowOption && option == verdictApprove:
+	case ev.Action == actFlowOption && approves:
+		shown, rev := agentsapi.CutApproveMark(mark)
 		if shown != "" {
 			args["shown"] = shown
+		}
+		if rev > 0 {
+			args["noteRev"] = rev
 		}
 	case ev.asksAgain():
 		if f.DecisionErr != nil {
@@ -296,7 +301,7 @@ func planGate(ev flowEvent, f flowAsked) (flowPlan, error) {
 		if err != nil {
 			return flowPlan{}, err
 		}
-		return flowPlan{Out: flowOutcome{Done: "You asked about " + number, Later: true}, Factory: &flowCall[string]{Command: cmdid.FactoryThreadAsk, Args: asked}}, nil
+		return flowPlan{Out: flowOutcome{Done: "You asked about " + number, Later: true}, Factory: &flowCall{Command: cmdid.FactoryThreadAsk, Args: asked}}, nil
 	case ev.Action == actFlowAnswer:
 		text, err := ev.text()
 		if err != nil {
@@ -318,13 +323,43 @@ func planGate(ev flowEvent, f flowAsked) (flowPlan, error) {
 				return flowPlan{}, err
 			}
 			args["verdict"], args["step"], out.Done = verdictSendBack, to.ID, "You sent "+number+" back to "+to.Title
+			if f.Pass.Rev > 0 {
+				args["noteRev"] = f.Pass.Rev
+			}
 		default:
 			return flowPlan{}, errFlowAnswer
 		}
 	default:
 		return flowPlan{}, errFlowAnswer
 	}
-	return flowPlan{Out: out, Factory: &flowCall[string]{Command: cmdid.FactoryGateAnswer, Args: args, Closes: !out.Later}}, nil
+	return flowPlan{Out: out, Factory: &flowCall{Command: cmdid.FactoryGateAnswer, Args: args, Closes: !out.Later}}, nil
+}
+
+func (ev flowEvent) sendsBack() bool {
+	return ev.Action == actFlowAnswer && ev.part == "/send/back"
+}
+
+func (ev flowEvent) discusses() bool {
+	return ev.step.Kind == flowGate && ev.Action == actFlowAnswer && ev.part == flowDiscussSend
+}
+
+func (ev flowEvent) discussArgs(form agentpick.TalkForm) (map[string]any, error) {
+	values, err := ev.values()
+	if err != nil {
+		return nil, err
+	}
+	pick, about := form.Picked(values)
+	return map[string]any{"card": ev.step.Entry.ID, "request": ev.step.Request, "agent": pick.Agent, "model": pick.Model, "effort": pick.Effort, "about": about}, nil
+}
+
+func backDraft(d agentsapi.Decision) asking.Draft {
+	talk := d.Discuss
+	if talk == nil || talk.Rev == 0 {
+		return asking.Draft{}
+	}
+	out := asking.Draft{Note: talk.Note, Rev: talk.Rev}
+	out.Step, out.Level = agentsapi.ReturnTo(d.BackSteps, d.Earlier, talk.Next)
+	return out
 }
 
 func (ev flowEvent) pickedRun() (string, error) {
@@ -345,7 +380,7 @@ func (ev flowEvent) backStep(d agentsapi.Decision, p asking.Pass) (agentsapi.Dec
 	return to, nil
 }
 
-func (ev flowEvent) askedPost(d agentsapi.Decision) (map[string]string, error) {
+func (ev flowEvent) askedPost(d agentsapi.Decision) (map[string]any, error) {
 	i := slices.IndexFunc(d.Talk, func(t agentsapi.DecisionTalk) bool { return t.Ask })
 	if i < 0 {
 		return nil, errFlowAnswer
@@ -360,7 +395,7 @@ func (ev flowEvent) askedPost(d agentsapi.Decision) (map[string]string, error) {
 	if run == "" {
 		return nil, errFlowAnswer
 	}
-	return map[string]string{"card": ev.step.Entry.ID, "request": ev.step.Request, "post": d.Talk[i].Post, "run": run}, nil
+	return map[string]any{"card": ev.step.Entry.ID, "request": ev.step.Request, "post": d.Talk[i].Post, "run": run}, nil
 }
 
 func planCap(ev flowEvent) (flowPlan, error) {
@@ -371,8 +406,8 @@ func planCap(ev flowEvent) (flowPlan, error) {
 	if !ok {
 		return flowPlan{}, errFlowAnswer
 	}
-	args := map[string]string{"card": e.ID, "request": ev.step.Request, "act": ev.option()}
-	return flowPlan{Out: flowOutcome{Done: done + cardNumber(e)}, Factory: &flowCall[string]{Command: cmdid.FactoryBroken, Args: args, Closes: true}}, nil
+	args := map[string]any{"card": e.ID, "request": ev.step.Request, "act": ev.option()}
+	return flowPlan{Out: flowOutcome{Done: done + cardNumber(e)}, Factory: &flowCall{Command: cmdid.FactoryBroken, Args: args, Closes: true}}, nil
 }
 
 func flowDocPath(ev flowEvent, asked []sdui.DocCard, decided []agentsapi.DecisionDoc) (string, error) {

@@ -99,6 +99,12 @@ func (a *app) needPreview(ctx context.Context, ws string, needs []Need, target s
 		if q, ok := a.cardQuestion(ws, c.ID); ok && q.Form != nil && a.asksNow(ws, c) {
 			text = q.Form.markdown()
 		}
+		if r, ok := a.openTalkOf(ws, c); ok {
+			text = a.talkOpenLine(r)
+			if note := r.talkNote(); note != "" {
+				text += "\n\n" + note
+			}
+		}
 		if text != "" {
 			body = append(body, sdui.Markdown(text))
 		}
@@ -135,6 +141,14 @@ func (a *app) needsOpen(ctx context.Context, ev pluginsdk.UIEvent, mac bool) (an
 		return nil, nil
 	}
 	a.setForm(ev.WorkspaceID, pageNeeds, pageForm{})
+	for _, n := range a.needList(ev.WorkspaceID) {
+		if n.Talk == nil || n.Page != target {
+			continue
+		}
+		if r, ok := a.store.request(ev.WorkspaceID, n.Waits); ok && r.discussed() {
+			return a.openChat(ctx, ev, r.Discuss.Run, mac)
+		}
+	}
 	out, err := a.show(ctx, ev.WorkspaceID, target, mac)
 	_, ref := pageOf(target)
 	if _, q := pageQuery(ref); err != nil || !mac || q.Get(queryJoin) == "" {

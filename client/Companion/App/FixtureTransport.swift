@@ -474,6 +474,10 @@ actor FixtureServer {
             sessions = WaysFixture.sessions(template) { Self.stamp(ago: $0) } + sessions
             transcripts.merge(WaysFixture.transcripts { kind, id, text in Self.entry(kind, id, text: text) }) { $1 }
         }
+        if TalkFixture.stage != nil, let template = sessions.first {
+            sessions = TalkFixture.sessions(template) { Self.stamp(ago: $0) } + sessions
+            transcripts.merge(TalkFixture.transcripts { kind, id, text in Self.entry(kind, id, text: text) }) { $1 }
+        }
         self.sessions = sessions
         self.transcripts = transcripts
         tasks = (decode("backlog-tasks.json")["tasks"]?.arrayValue ?? []).enumerated().compactMap { index, value in
@@ -606,7 +610,7 @@ actor FixtureServer {
         switch request["method"]?.stringValue {
         case "hello":
             let commands = ["agents.sessions", "agents.transcript", "agents.prompt", "agents.cancel", "agents.stop-subagent", AgentCommand.docSeen, "agents.permission", "agents.elicitation", "agents.new", "agents.close", "agents.reviewed", "agents.resume", "agents.handoff", "agents.mode", "agents.config", "agents.notify", "agents.search", AgentCommand.sessionsOlder, "backlog.list", "backlog.get", "backlog.add", "backlog.update", "backlog.claim", "backlog.release", "backlog.done", "backlog.close", "backlog.start", "backlog.takeback", "docs.read", "docs.list", "agents.image", AgentCommand.toolCall, AgentCommand.resultFold, "voice.start", "voice.audio", "voice.end", "voice.cancel", "voice.state", "voice.confirm", "voice.settings", "awake.state", "awake.set", "awake.settings-set", "agents.usage", "agents.graph-show", "agents.graph-approve", "agents.graph-continue", "agents.graph-stop", OpenCommand.answer, OpenCommand.later, OpenCommand.backlog, OpenCommand.no, OpenCommand.queue, OpenCommand.convert, TaskCommand.connectAnswer, TaskCommand.landAnswer, TaskCommand.landCommits, TaskCommand.repoFix, TaskCommand.repoLeave, TaskCommand.archivePlan, TaskCommand.archive, TaskCommand.folderRemove, AsideCommand.ask, AsideCommand.summary, AsideCommand.send, AsideCommand.pick, AsideCommand.keep, AsideCommand.busy, AskDocCommand.read, AskDocCommand.event].map(JSONValue.string) + (WikiFixture.on ? [.string("wiki.locate")] : []) + (agentModels == .null ? [] : [.string("agents.models"), .string(AgentsStore.placesCommand)]) + (Self.voiceModeFace == nil ? [] : VoiceModeFixture.commands.map(JSONValue.string))
-            let ways = WaysFixture.on ? WaysFixture.commands.map(JSONValue.string) : []
+            let ways = (WaysFixture.on ? WaysFixture.commands.map(JSONValue.string) : []) + (TalkFixture.stage == nil ? [] : [.string(TalkCommand.answer)])
             return (200, Self.json(["result": .object(["computer": computer, "version": .string("0.0.13"), "commands": .array(commands + ways + (CaptureFixture.on ? CaptureFixture.commands.map(JSONValue.string) : [])), "topics": .array([.string("voice.conversation-changed"), .string("agents.changed"), .string("backlog.changed"), .string("docs.changed"), .string("docs.opened"), .string("notify.posted"), .string("voice.changed"), .string("voice.settings-changed"), .string("awake.changed"), .string("agents.usage")] + (NeedsFixture.on ? [.string(Topic.factoryBoardChanged)] : [])), "ui": .bool(!FixtureFlags.bool(forKey: "noUIBridge")), "reports": .bool(true), "rename": .bool(true)])]))
         case "report":
             return (200, Self.json(["result": .object(["id": .string("r-fixture")])]))
@@ -1033,6 +1037,10 @@ actor FixtureServer {
             return CaptureFixture.reply(id, args)
         case _ where WaysFixture.on && WaysFixture.commands.contains(id):
             return waysChange(id, args)
+        case TalkCommand.answer where TalkFixture.stage != nil:
+            TalkFixture.decide(args, &sessions)
+            publish("agents.changed", ["workspace": .string(workspace)])
+            return .object([:])
         case "backlog.start":
             guard FixtureFlags.bool(forKey: "backlogStartNew") else {
                 let session = sessions.first?["id"] ?? .null
@@ -2339,7 +2347,7 @@ actor FixtureServer {
             for key in ["inboxKey", "inboxTarget", "inboxWords", "rowWord", "rowLine", "rowTone", "rowFolded", "listOpen"] { fields[key] = nil }
             let worktree = fields["worktree"]?.stringValue ?? homeWorktree
             let home = worktree == homeWorktree
-            if fields["kind"] == .string("gate") {
+            if fields["kind"] == .string("gate") || fields["talk"] != nil {
                 fields["listGroupKey"] = nil
                 fields["listGroupLabel"] = nil
             } else {

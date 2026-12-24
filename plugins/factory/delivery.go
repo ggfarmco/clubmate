@@ -328,7 +328,7 @@ func (a *app) timersGoOn(ctx context.Context, ws, card string, anyPost bool) {
 			return slices.ContainsFunc(held, func(w heldWake) bool { return w.Post == post && w.Run == run })
 		}
 		return slices.DeleteFunc(a.store.requestsOf(ws, card), func(r Request) bool {
-			return r.Kind != requestGate || r.Verdict != nil || !r.Paused || len(r.WaitsOn) == 0 && !anyPost || !timerGoesOn(r, deliveries, waits)
+			return r.Kind != requestGate || r.Verdict != nil || !r.Paused || len(r.WaitsOn) == 0 && (!anyPost || r.discussed()) || !timerGoesOn(r, deliveries, waits)
 		})
 	}
 	if len(ready()) == 0 {
@@ -337,11 +337,8 @@ func (a *app) timersGoOn(ctx context.Context, ws, card string, anyPost bool) {
 	_, _, err := a.store.mutateGate(ctx, ws, card, func(_ *Card, put func(Request) Request) error {
 		again := ready()
 		for _, r := range again {
-			if r.Fallback != nil {
-				deadline := now.Add(r.PausedLeft)
-				r.Deadline = &deadline
-			}
-			r.Paused, r.PausedLeft, r.WaitsOn = false, 0, nil
+			r.WaitsOn = nil
+			resumeTimer(&r, now)
 			put(r)
 		}
 		if len(again) == 0 {

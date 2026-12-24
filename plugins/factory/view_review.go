@@ -19,7 +19,7 @@ const (
 	reviewWholeRow = "whole"
 	reviewKeyHint  = "R open review"
 	reviewKeyLead  = "j k move · ↩ open · "
-	reviewKeyLine  = reviewKeyLead + "Esc close"
+	reviewKeyLine  = reviewKeyLead + keyDiscuss + "Esc close"
 )
 
 var reviewKeys = []string{"j", "k", "down", "up", "return"}

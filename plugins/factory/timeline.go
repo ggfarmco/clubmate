@@ -40,6 +40,7 @@ type Entry struct {
 	Council    string `json:"council,omitempty"`
 	Role       string `json:"role,omitempty"`
 	Word       string `json:"word,omitempty"`
+	Talk       string `json:"talk,omitempty"`
 
 	Cards []string `json:"cards,omitempty"`
 	Send  string   `json:"send,omitempty"`

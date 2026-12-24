@@ -246,9 +246,7 @@ func (s *session) setStatusLocked(status, errText string) {
 	case !s.rec.closed():
 		s.rec.ClosedStatus = s.rec.Status
 		if s.rec.discusses() {
-			ended := *s.rec.Discuss
-			ended.Lifted, ended.Ways = true, nil
-			s.rec.Discuss = &ended
+			s.rec.Discuss = s.rec.Discuss.ended()
 		}
 	}
 	s.rec.Status = status

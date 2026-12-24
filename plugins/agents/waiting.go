@@ -34,6 +34,7 @@ type waitingRow struct {
 	NeedBranch     string                     `json:"needBranch,omitempty"`
 	NeedSession    string                     `json:"needSession,omitempty"`
 	NeedDeadline   *waitingDeadline           `json:"needDeadline,omitempty"`
+	Talk           *agentsapi.NeedTalk        `json:"talk,omitempty"`
 }
 
 type waitingDeadline struct {
@@ -164,7 +165,7 @@ func waitingRowOf(info sessionInfo) waitingRow {
 		row.Target = &contract.NotificationOpen{Section: gatesSection, Page: info.ID}
 	case kindCard:
 		e := info.entry
-		row.NeedTitleFirst = agentsapi.NeedTitleFirst(e.Kind)
+		row.NeedTitleFirst, row.Talk = agentsapi.NeedTitleFirst(e.Kind), e.Talk
 		if e.Page != "" {
 			row.Target = &contract.NotificationOpen{Section: info.Home, Page: e.Page}
 		}

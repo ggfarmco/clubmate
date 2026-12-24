@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -106,7 +105,7 @@ func closedGroupOf(rec *record, byID map[string]*record) (string, *record) {
 	for cur := rec; cur != nil && !seen[cur.ID]; cur = byID[cur.HandoffFrom] {
 		seen[cur.ID] = true
 		switch {
-		case cur.Card != nil:
+		case cur.aboutCard() != nil:
 			return closedBoard, cur
 		case cur.Run != nil || cur.CronJob != "" || cur.Trigger != "" || cur.Job != nil:
 			return closedJobs, cur
@@ -200,7 +199,7 @@ func boardGroups(units []*closedUnit, order map[string]string, now time.Time) []
 		if u.kind != closedBoard {
 			continue
 		}
-		card := u.mark.Card
+		card := u.mark.aboutCard()
 		b, ok := boards[card.Board]
 		if !ok {
 			b = &cards{rows: map[string][]*closedUnit{}}
@@ -212,6 +211,9 @@ func boardGroups(units []*closedUnit, order map[string]string, now time.Time) []
 		u.Label = cmp.Or(card.StepTitle, card.Step, u.Label)
 		if card.Expert && card.Role != "" {
 			u.Label += " · " + card.Role
+		}
+		if u.mark.cardTalk() != nil {
+			u.Label += " · " + discussTitle
 		}
 		key := cardRowPrefix + card.Board + "/" + card.ID
 		b.rows[key] = append(b.rows[key], u)
@@ -235,8 +237,8 @@ func boardGroups(units []*closedUnit, order map[string]string, now time.Time) []
 			twins := twinsOf(in)
 			oneDay := len(startDays(slices.Concat(twins...))) == 1
 			timeTwins(twins, func(time.Time) bool { return oneDay })
-			row.Label = cardRowLabel(latest.mark.Card)
-			rows = append(rows, numbered{latest.mark.Card, row})
+			row.Label = cardRowLabel(latest.mark.aboutCard())
+			rows = append(rows, numbered{latest.mark.aboutCard(), row})
 		}
 		slices.SortFunc(rows, func(x, y numbered) int {
 			return cmp.Or(cmp.Compare(y.card.Number, x.card.Number), cmp.Compare(y.card.Part, x.card.Part), strings.Compare(x.row.Key, y.row.Key))
@@ -255,14 +257,7 @@ func boardGroups(units []*closedUnit, order map[string]string, now time.Time) []
 }
 
 func cardRowLabel(card *agentsapi.Card) string {
-	number := ""
-	switch {
-	case card.Part > 0:
-		number = fmt.Sprintf("#%d.%d", card.Number, card.Part)
-	case card.Number > 0:
-		number = "#" + strconv.Itoa(card.Number)
-	}
-	return cmp.Or(strings.Join(nonEmpty(number, card.Title), " "), card.ID)
+	return cmp.Or(strings.Join(nonEmpty(card.Ref(), card.Title), " "), card.ID)
 }
 
 func jobNames(recs []*record) map[string]string {
