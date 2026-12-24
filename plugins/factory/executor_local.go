@@ -452,6 +452,16 @@ func (e *localExecutor) Answer(ctx context.Context, run, request string, reply R
 	return e.call(ctx, cmdid.AgentsElicitation, rec.Workspace, args, nil)
 }
 
+func (e *localExecutor) AnswerOf(ctx context.Context, ws, ref string) (agentsapi.Asked, error) {
+	var args agentsapi.AskedArgs
+	if err := json.Unmarshal([]byte(ref), &args); err != nil {
+		return agentsapi.Asked{}, fmt.Errorf("the reference of a question: %w", err)
+	}
+	var out agentsapi.Asked
+	err := e.call(ctx, cmdid.AgentsAsked, ws, args, &out)
+	return out, err
+}
+
 func (e *localExecutor) question(ctx context.Context, rec runRecord, request string) (*Question, error) {
 	var reply struct {
 		Entries  []transcriptEntry `json:"entries"`
@@ -1584,7 +1594,9 @@ func (e *localExecutor) askEvents(ctx context.Context, run string, row agentsapi
 	}
 	switch {
 	case key != "" && (key != prev || form != nil):
-		e.emit(ExecEvent{Kind: execAsks, Workspace: rec.Workspace, Card: rec.Card, Run: run, Request: request, Text: text, Form: form, Doc: doc, Turn: row.Turns})
+		ev := ExecEvent{Kind: execAsks, Workspace: rec.Workspace, Card: rec.Card, Run: run, Request: request, Text: text, Form: form, Doc: doc, Turn: row.Turns}
+		ev.Ref = refOf(ev, row)
+		e.emit(ev)
 	case key == "" && (prev != "" || doc != nil && !heard):
 		e.emit(ExecEvent{Kind: execAnswered, Workspace: rec.Workspace, Card: rec.Card, Run: run, Doc: doc})
 	case quiet && !told:

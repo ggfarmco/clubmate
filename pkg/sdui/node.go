@@ -647,6 +647,11 @@ func WithPickLocal(n Node) Node {
 	return n
 }
 
+func WithLead(n Node, widest string) Node {
+	n.Props["lead"] = widest
+	return n
+}
+
 func WithPageKeys(n Node) Node {
 	n.Props["pageKeys"] = true
 	return n

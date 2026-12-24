@@ -47,6 +47,8 @@ type cardReply struct {
 
 	Council *councilView `json:"council,omitempty"`
 	Ballot  *councilView `json:"ballot,omitempty"`
+
+	cardDossier
 }
 
 func boardsCommand(a *app, _ context.Context, cmd pluginsdk.CommandRun) (any, error) {
@@ -157,7 +159,7 @@ func cardCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args car
 	if requests == nil {
 		requests = []Request{}
 	}
-	reply := cardReply{Card: a.withColumn(ws, c), Timeline: entries, Total: a.tl.count(ws, c.ID), Requests: requests, Parts: a.partRows(ws, c)}
+	reply := cardReply{Card: a.withColumn(ws, c), Timeline: entries, Total: a.tl.count(ws, c.ID), Requests: requests, Parts: a.partRows(ws, c), cardDossier: a.dossierReply(ws, c)}
 	a.councilsFor(ctx, cmd, c, &reply)
 	return reply, nil
 }

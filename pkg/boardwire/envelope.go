@@ -68,6 +68,8 @@ func (r Record) Decode() (Body, error) {
 		return decode[Agent](r.Body)
 	case KindDocs:
 		return decode[StepDocs](r.Body)
+	case KindDossier:
+		return decode[Dossier](r.Body)
 	case KindPerson:
 		return decode[Person](r.Body)
 	}
@@ -109,6 +111,23 @@ func (e *Envelope) name(sum string) {
 	if sum != "" && !slices.Contains(e.Blobs, sum) {
 		e.Blobs = append(e.Blobs, sum)
 	}
+}
+
+func (e *Envelope) nameDoc(doc Doc) error {
+	if doc.SHA256 == "" {
+		return nil
+	}
+	if err := CheckPlace(doc.Place); err != nil {
+		return err
+	}
+	e.name(doc.SHA256)
+	for _, img := range doc.Images {
+		if err := CheckPlace(img.Place); err != nil {
+			return err
+		}
+		e.name(img.SHA256)
+	}
+	return nil
 }
 
 func ValidHash(sum string) bool {

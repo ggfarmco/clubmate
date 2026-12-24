@@ -277,10 +277,13 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 		return gateReply{}, err
 	}
 	been := stepsBeen(a.tl.list(ws, cardID, 0, a.tl.count(ws, cardID)))
+	var docsOf string
+	var docs *GateDocs
 	if c, ok := a.store.card(ws, cardID); ok {
 		if b, ok := a.store.board(ws, c.Board); ok && onFinal(b, c) {
 			a.nameRepo(ctx, ws, b, c)
 		}
+		docsOf, docs = c.Step, a.gateDocs(ctx, ws, c, c.Step)
 	}
 	c, _, err := a.store.mutateGate(ctx, ws, cardID, func(c *Card, put func(Request) Request) error {
 		opened, kept = nil, false
@@ -303,6 +306,9 @@ func (a *app) settle(ctx context.Context, ws, cardID string, pick func(Card) (Re
 			a.bind(ws, b, c)
 		}
 		r.Read = r.Read || kept
+		if r.Kind == requestGate && r.Step == docsOf {
+			r.Docs = docs
+		}
 		decided = put(r)
 		if kept {
 			again := a.askUser(ws, c, r, a.now(), put)

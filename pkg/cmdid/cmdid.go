@@ -1,6 +1,7 @@
 package cmdid
 
 const (
+	AgentsAsked              = "agents.asked"
 	AgentsActivity           = "agents.activity"
 	AgentsAnswer             = "agents.answer"
 	AgentsAskDoc             = "agents.ask-doc"

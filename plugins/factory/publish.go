@@ -16,7 +16,7 @@ const (
 	commitChars = 9
 
 	markHiddenWait = "a wait between this card and a card on another board changed"
-	whyHiddenWait  = "A card on another board that this card waited for did not land. The approval no longer counts."
+	whyHiddenWait  = "A card on another board that this card waited for did not land. The approval" + yesLost
 )
 
 type outgoing struct {
@@ -127,7 +127,7 @@ func (a *app) cardDrafts(ctx context.Context, out outgoing, card string) (drafts
 		all.add(out.wireRequest(r))
 	}
 	for _, s := range b.Steps {
-		docs, err := a.sharedDocs(ctx, out.ws, c, s.ID, out.share, out.who)
+		docs, err := a.sharedDocs(ctx, out, c, s.ID)
 		if err != nil {
 			return drafts{}, err
 		}
@@ -143,6 +143,12 @@ func (a *app) cardDrafts(ctx context.Context, out outgoing, card string) (drafts
 		}
 		all.add(body)
 	}
+	kept, err := a.dossierDrafts(ctx, out, c)
+	if err != nil {
+		return drafts{}, err
+	}
+	all.bodies = append(all.bodies, kept.bodies...)
+	maps.Copy(all.files, kept.files)
 	return all, nil
 }
 
@@ -374,6 +380,7 @@ func (o outgoing) wireRequest(r Request) boardwire.Request {
 		ID: r.ID, Board: o.board, Card: r.Card, Step: r.Step, Kind: r.Kind, From: o.address(r.From), To: o.address(r.To), Decider: o.address(r.Decider),
 		Created: r.Created, Deadline: r.Deadline, Fallback: o.wireFallback(r.Fallback), Paused: r.Paused, PausedLeft: r.PausedLeft,
 		WaitsForLimit: r.WaitsForLimit, LimitBack: r.LimitBack, GivenBack: r.GivenBack, NoFallback: r.NoFallback, Ask: r.Ask, Question: wireQuestion(r.Form),
+		Answered: o.wireAnswer(r), Docs: r.Docs.wire(), DocsAtOpen: r.DocsAtOpen.wire(),
 	}
 	if v := r.Verdict; v != nil {
 		out.Verdict = &boardwire.Verdict{Kind: v.Kind, To: v.To, Notes: v.Notes, By: o.address(v.By), At: v.At, ByFallback: v.ByFallback}

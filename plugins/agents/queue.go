@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"clubmate/pkg/files"
 	"clubmate/plugins/agents/acp"
@@ -41,6 +42,8 @@ type queuedPrompt struct {
 	AskHold     string       `json:"askHold,omitempty"`
 	Lead        string       `json:"lead,omitempty"`
 	Notice      bool         `json:"notice,omitempty"`
+	At          time.Time    `json:"at,omitzero"`
+	Answers     bool         `json:"answers,omitempty"`
 }
 
 func (s *session) enqueueLocked(args promptArgs) {
@@ -95,7 +98,10 @@ func (s *session) queued() []queuedPrompt {
 
 func (s *session) queuedLocked(args promptArgs) queuedPrompt {
 	s.leakLocked(promptSurface(args), maskPromptArgs(s.masks, &args))
-	return queuedPrompt{ID: rand.Text(), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice}
+	if args.At.IsZero() {
+		args.At = time.Now().UTC()
+	}
+	return queuedPrompt{ID: rand.Text(), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice, At: args.At, Answers: args.Answers}
 }
 
 func (s *session) dequeueLocked() (promptArgs, bool) {
@@ -105,17 +111,17 @@ func (s *session) dequeueLocked() (promptArgs, bool) {
 	}
 	from, voice := s.queue[0].From, s.queue[0].Voice
 	n := slices.IndexFunc(s.queue, func(q queuedPrompt) bool {
-		return q.From != from || q.Voice != voice || q.Review != nil || q.Message != nil || q.AskHold != "" || q.Lead != ""
+		return q.From != from || q.Voice != voice || q.Review != nil || q.Message != nil || q.AskHold != "" || q.Lead != "" || q.Answers
 	})
 	switch {
-	case s.queue[0].Review != nil, s.queue[0].Message != nil, s.queue[0].Lead != "":
+	case s.queue[0].Review != nil, s.queue[0].Message != nil, s.queue[0].Lead != "", s.queue[0].Answers:
 		n = 1
 	case n < 0:
 		n = len(s.queue)
 	}
 	parts := s.queue[:n]
 	s.queue = slices.Clone(s.queue[n:])
-	args := promptArgs{From: from, Voice: voice, Review: parts[0].Review, Lead: parts[0].Lead, User: slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Relayed })}
+	args := promptArgs{From: from, Voice: voice, Review: parts[0].Review, Lead: parts[0].Lead, Answers: parts[0].Answers, User: slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Relayed })}
 	var texts, ids []string
 	for _, q := range parts {
 		ids = append(ids, q.ID)
@@ -126,6 +132,7 @@ func (s *session) dequeueLocked() (promptArgs, bool) {
 		args.Attachments = append(args.Attachments, q.Attachments...)
 		args.Answered = append(args.Answered, q.Answered...)
 		args.Message = cmp.Or(args.Message, q.Message)
+		args.At = later(args.At, q.At)
 	}
 	args.Text = strings.Join(texts, "\n\n")
 	sending := s.queuedLocked(args)
@@ -135,6 +142,13 @@ func (s *session) dequeueLocked() (promptArgs, bool) {
 	sending.Notice = !slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Notice })
 	s.sending = &sending
 	return args, true
+}
+
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 func (s *session) requeueSendingLocked() {

@@ -151,6 +151,9 @@ func (d *docs) openFile(ctx context.Context, h *pluginsdk.Host, ev pluginsdk.UIE
 	if d.space(ws.ID).rootNow() != "" || !d.scope(ctx, ws, lazySessions(ctx, h, ws.ID))(path) {
 		return errNotInWorkspace
 	}
+	if d.keptCopy(ws.ID, path) {
+		return errKeptCopy
+	}
 	return h.RunCommand(ctx, cmdid.EditorOpen, ev.WorkspaceID, map[string]string{"path": path}, nil)
 }
 

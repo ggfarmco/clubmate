@@ -190,8 +190,11 @@ func (s scrubber) clean(bodies []boardwire.Body) ([]boardwire.Body, error) {
 	for i, body := range bodies {
 		copies[i] = reflect.New(reflect.TypeOf(body)).Elem()
 		copies[i].Set(reflect.ValueOf(body))
-		switch body.(type) {
+		switch body := body.(type) {
 		case boardwire.Person, boardwire.StepDocs:
+			continue
+		case boardwire.Dossier:
+			dossierTexts(body, func(text *string) { found = append(found, reflect.ValueOf(text).Elem()) })
 			continue
 		}
 		eachText(copies[i], func(v reflect.Value) { found = append(found, v) })

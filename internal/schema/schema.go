@@ -64,36 +64,34 @@ func (p Prop) checkItem(name string) error {
 	if len(p.Properties) == 0 {
 		return fmt.Errorf("%s: object items need properties", name)
 	}
-	for _, key := range slices.Sorted(maps.Keys(p.Properties)) {
-		if items := p.Properties[key].Items; items != nil && items.Type == "object" {
-			return fmt.Errorf("%s.%s: object items nest one level only", name, key)
-		}
-	}
 	return checkObject(name+".", p.Properties, p.Required)
 }
 
 func Undeclared(o *Object, fields map[string]json.RawMessage) string {
+	var props map[string]Prop
+	if o != nil {
+		props = o.Properties
+	}
+	return undeclared("args", props, fields)
+}
+
+func undeclared(path string, props map[string]Prop, fields map[string]json.RawMessage) string {
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
-		var p Prop
-		ok := false
-		if o != nil {
-			p, ok = o.Properties[name]
-		}
+		at := path + "." + name
+		p, ok := props[name]
 		if !ok {
-			return "args." + name
+			return at
 		}
 		if p.Items == nil || p.Items.Type != "object" || isNull(fields[name]) {
 			continue
 		}
 		var items []map[string]json.RawMessage
 		if json.Unmarshal(fields[name], &items) != nil {
-			return "args." + name
+			return at
 		}
 		for i, item := range items {
-			for _, key := range slices.Sorted(maps.Keys(item)) {
-				if _, ok := p.Items.Properties[key]; !ok {
-					return fmt.Sprintf("args.%s[%d].%s", name, i, key)
-				}
+			if wrong := undeclared(fmt.Sprintf("%s[%d]", at, i), p.Items.Properties, item); wrong != "" {
+				return wrong
 			}
 		}
 	}

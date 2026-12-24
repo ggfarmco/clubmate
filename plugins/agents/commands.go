@@ -178,6 +178,7 @@ var (
 		"agents.needs-set":            withArgs((*app).needsSetCommand),
 		cmdid.AgentsPluginAsk:         withArgs((*app).pluginAskCommand),
 		cmdid.AgentsPluginAskWithdraw: withArgs((*app).pluginAskWithdrawCommand),
+		cmdid.AgentsAsked:             withArgs((*app).askedCommand),
 		cmdid.AgentsStopsSet:          withArgs((*app).stopsSetCommand),
 		"agents.news-set":             withArgs((*app).newsSetCommand),
 		cmdid.AgentsSecretAsk:         partArgs(secretPart, (*secretAsks).secretAskCommand),
@@ -320,6 +321,8 @@ type promptArgs struct {
 	User        bool         `json:"-"`
 	AskHold     string       `json:"-"`
 	Lead        string       `json:"-"`
+	At          time.Time    `json:"-"`
+	Answers     bool         `json:"-"`
 	question    string
 }
 
@@ -610,7 +613,7 @@ func (a *app) answerCommand(_ context.Context, cmd pluginsdk.CommandRun, args an
 	if s, err := a.lookup(cmd.WorkspaceID, args.Session); err == nil && a.userWrote(cmd) {
 		s.userSpoke()
 	}
-	return nil, a.prompt(cmd.WorkspaceID, promptArgs{Session: args.Session, Text: args.Text, User: a.userWord(cmd)})
+	return nil, a.prompt(cmd.WorkspaceID, promptArgs{Session: args.Session, Text: args.Text, User: a.userWord(cmd), Answers: askCaller(cmd) == nil})
 }
 
 func (a *app) permissionCommand(ctx context.Context, cmd pluginsdk.CommandRun, args agentsapi.PermissionArgs) (any, error) {

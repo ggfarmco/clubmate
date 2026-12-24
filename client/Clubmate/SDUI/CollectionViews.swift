@@ -172,6 +172,8 @@ struct ListNodeView: View {
     @Environment(\.sduiFocusSlot) private var focusSlot
     @Environment(\.sidebarRowPicked) private var rowPicked
     @Environment(\.sduiPopover) private var popover
+    @Environment(\.keysFocused) private var keysFocused
+    @Environment(\.keysRefocus) private var keysRefocus
     @Environment(\.theme) private var theme
 
     private var routedSlot: String? {
@@ -250,31 +252,48 @@ struct ListNodeView: View {
     private static let windowMargin: CGFloat = 80
     private static let chromeAllowance: CGFloat = 200
 
+    private var active: Bool { pageCursor ? keysFocused : focused }
+
     @ViewBuilder var body: some View {
         if node.items().contains(where: { $0.grid != nil }) {
             GridRowsView(node: node)
+        } else if pageCursor {
+            pagedRows
         } else {
             rowsBody
         }
     }
 
+    private var pagedRows: some View {
+        rowStack
+            .environment(\.rowOutset, theme.spacing.l)
+            .onChange(of: node.string("focus"), initial: true) { _, value in
+                cursor = value
+                if let value { scroll?.scrollTo(value) }
+            }
+    }
+
+    private var rowStack: some View {
+        let leadWidth = EventRow.leadWidth(drawn, widest: node.string("lead"), theme: theme)
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(drawn.enumerated()), id: \.element.id) { index, item in
+                if item.section {
+                    SectionRow(item: item, first: index == 0)
+                        .id(item.id)
+                } else {
+                    listRow(item, leadWidth: leadWidth, ruled: index > 0 && !drawn[index - 1].section)
+                }
+            }
+        }
+    }
+
     @ViewBuilder private var rowsBody: some View {
-        let leadWidth = EventRow.leadWidth(drawn, theme: theme)
         VStack(alignment: .leading, spacing: 0) {
             if let filter {
                 filterField(filter)
             }
-            capped(LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(drawn.enumerated()), id: \.element.id) { index, item in
-                    if item.section {
-                        SectionRow(item: item, first: index == 0)
-                            .id(item.id)
-                    } else {
-                        listRow(item, leadWidth: leadWidth, ruled: index > 0 && !drawn[index - 1].section)
-                    }
-                }
-            })
-            .focusable(!pageCursor)
+            capped(rowStack)
+            .focusable()
             .focusEffectDisabled()
             .focused($focused)
             .keyMonitor(active: focused, handle: handle)
@@ -286,9 +305,7 @@ struct ListNodeView: View {
             if let value { scroll?.scrollTo(value, anchor: .center) }
         }
         .onChange(of: node.string("focus"), initial: true) { _, value in
-            guard let value else { return }
-            cursor = value
-            if pageCursor { scroll?.scrollTo(value) }
+            if let value { cursor = value }
         }
         .onChange(of: node.string("query"), initial: true) { _, value in
             if let value { query = value }
@@ -298,7 +315,6 @@ struct ListNodeView: View {
         .onChange(of: query) { clampCursor() }
         .onChange(of: rows.map(\.id)) { clampCursor() }
         .onFocusPending(router, initial: true) {
-            guard !pageCursor else { return }
             if picking, sidebarSlot == nil, let id = node.id, router?.pending?.node != nil, router?.take(dispatch.slot, node: id) == true {
                 focused = true
                 return
@@ -335,10 +351,14 @@ struct ListNodeView: View {
     private func listRow(_ item: SDUIItem, leadWidth: CGFloat?, ruled: Bool) -> some View {
         let current: Bool = picking ? item.id == cursor : item.id == selected || item.id == marked
         let outlined = starting && focused && item.id == cursor
-        let active = focused || pageCursor
         let cap: String? = picking && active && item.id == cursor && !item.disabled ? "↩" : nil
         let press = {
-            if !pageCursor { focused = true }
+            guard !pageCursor else {
+                keysRefocus?.take()
+                if !item.disabled { dispatch(node, .select(item.id)) }
+                return
+            }
+            focused = true
             cursor = item.id
             select(item.id)
         }
@@ -348,7 +368,7 @@ struct ListNodeView: View {
             } else if item.isEvent {
                 EventRow(item: item, leadWidth: leadWidth, selected: current, active: active, cursor: outlined, keyCap: cap != nil, action: press)
             } else {
-                ItemRow(item: item, selected: current, active: active, cursor: outlined, faint: item.faint, tone: item.tone, keyCap: cap, badgeTone: item.tone, action: press) {
+                ItemRow(item: item, selected: current, active: active, cursor: outlined, faint: item.faint, tone: item.tone, iconWidth: pageCursor ? theme.iconColumn - theme.spacing.m : 14, keyCap: cap, badgeTone: item.tone, action: press) {
                     EmptyView()
                 }
             }
@@ -1044,6 +1064,7 @@ struct ItemRow<Leading: View>: View {
     var note: ItemNote?
     var reserveIcon = false
     var reserveTrailing: CGFloat = 0
+    var iconWidth: CGFloat = 14
     var keyCap: String?
     var badgeTone: String?
     var wordEms: CGFloat = 6
@@ -1074,11 +1095,11 @@ struct ItemRow<Leading: View>: View {
                     Image(systemName: symbol)
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(theme.onWarning, theme.warning)
-                        .frame(width: 14)
+                        .frame(width: iconWidth)
                 } else {
                     Image(systemName: symbol)
                         .foregroundStyle(theme.tone(tone) ?? theme.muted)
-                        .frame(width: 14)
+                        .frame(width: iconWidth)
                 }
             } else if reserveIcon {
                 Color.clear.frame(width: 14, height: 1)

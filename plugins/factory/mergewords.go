@@ -252,16 +252,24 @@ func (a *app) shortName(ws string, to Address) string {
 }
 
 func whenText(at, now time.Time) string {
+	return whenWords(at, anotherDay(at, now))
+}
+
+func whenWords(at time.Time, dated bool) string {
 	layout := clockLayout
-	if anotherDay(at, now) {
+	if dated {
 		layout = whenLayout
 	}
 	return at.In(time.Local).Format(layout)
 }
 
 func onTime(at, now time.Time) string {
+	return onWords(at, anotherDay(at, now))
+}
+
+func onWords(at time.Time, dated bool) string {
 	layout := "at " + clockLayout
-	if anotherDay(at, now) {
+	if dated {
 		layout = "on Jan 2 at " + clockLayout
 	}
 	return at.In(time.Local).Format(layout)

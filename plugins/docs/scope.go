@@ -19,12 +19,14 @@ import (
 	"clubmate/pkg/sdui"
 	"clubmate/plugins/internal/agentcall"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/gitrepo"
 	"clubmate/plugins/internal/wikiroot"
 )
 
 const (
 	worktreesDir = ".worktrees"
+	sharedDir    = "shared"
 )
 
 var (
@@ -33,6 +35,7 @@ var (
 	errNotDocument    = errors.New("not a document")
 	errTooLarge       = errors.New("too large")
 	errNotFound       = errors.New("not found")
+	errKeptCopy       = errors.New("this document is a stored copy: the editor does not open it")
 )
 
 func allowed(ws contract.Workspace, worktrees map[string][]gitrepo.Worktree, uploads []string) func(string) bool {
@@ -172,7 +175,16 @@ func render(src []byte, path string, allow func(string) bool) (docrender.Doc, st
 }
 
 func (d *docs) scope(ctx context.Context, ws contract.Workspace, sessions sessionsFn) func(string) bool {
-	return workspaceScope(ctx, ws, d.sessionUploads(ws.ID, sessions))
+	dirs := d.sessionUploads(ws.ID, sessions)
+	if kept := factoryapi.DossierFolder(d.factory, ws.ID, ""); kept != "" {
+		dirs = append(dirs, kept)
+	}
+	return workspaceScope(ctx, ws, dirs)
+}
+
+func (d *docs) keptCopy(ws, path string) bool {
+	kept := factoryapi.DossierFolder(d.factory, ws, "")
+	return kept != "" && gitrepo.Within(gitrepo.Canonical(filepath.Clean(path)), gitrepo.Canonical(kept))
 }
 
 func (d *docs) scopeIn(ctx context.Context, ws contract.Workspace, sessions sessionsFn, root string) func(string) bool {
@@ -183,10 +195,10 @@ func (d *docs) scopeIn(ctx context.Context, ws contract.Workspace, sessions sess
 }
 
 func (d *docs) sharedBoard(path string) string {
-	if d.shared == "" {
+	if d.factory == "" {
 		return ""
 	}
-	top := gitrepo.Canonical(d.shared)
+	top := gitrepo.Canonical(filepath.Join(d.factory, sharedDir))
 	rel, err := filepath.Rel(top, gitrepo.Canonical(filepath.Clean(path)))
 	if err != nil {
 		return ""

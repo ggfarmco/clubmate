@@ -14,6 +14,7 @@ import (
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/agentpick"
 	"clubmate/plugins/internal/agentsapi"
 )
@@ -45,6 +46,8 @@ type watching struct {
 	owner  boardwire.Person
 	people []boardwire.Person
 	docs   map[string][]sharedPaper
+
+	dossiers map[string]dossier.Dossier
 }
 
 type lens struct {
@@ -76,7 +79,10 @@ func (noExecutor) AskPress(context.Context, pluginsdk.UIEvent, string, AskPress)
 func (noExecutor) AskEvent(context.Context, pluginsdk.UIEvent, string, string, string, string) (string, error) {
 	return "", errWatchOnly
 }
-func (noExecutor) AskWait(string) *agentsapi.AskWait  { return nil }
+func (noExecutor) AskWait(string) *agentsapi.AskWait { return nil }
+func (noExecutor) AnswerOf(context.Context, string, string) (agentsapi.Asked, error) {
+	return agentsapi.Asked{}, errWatchOnly
+}
 func (noExecutor) Look(string)                        {}
 func (noExecutor) TranscriptLink(string) (Link, bool) { return Link{}, false }
 func (noExecutor) Agents(context.Context, string) (agentpick.Catalog, error) {
@@ -169,7 +175,7 @@ func (noExecutor) SetStops(context.Context, string, []agentsapi.CardStop) error 
 }
 
 func newViewer(main *app, lk link, bodies []boardwire.Body) (*app, error) {
-	g := &watching{main: main, ws: lk.Workspace, board: lk.Board, server: lk.Server, me: lk.Person, docs: map[string][]sharedPaper{}}
+	g := &watching{main: main, ws: lk.Workspace, board: lk.Board, server: lk.Server, me: lk.Person, docs: map[string][]sharedPaper{}, dossiers: map[string]dossier.Dossier{}}
 	l := lens{me: lk.Person, board: lk.Board, now: main.now()}
 	st := emptyState()
 	entries := map[string]map[int]Entry{}
@@ -216,6 +222,8 @@ func newViewer(main *app, lk link, bodies []boardwire.Body) (*app, error) {
 			g.people = append(g.people, r)
 		case boardwire.StepDocs:
 			docs = append(docs, r)
+		case boardwire.Dossier:
+			g.dossiers[r.Card], g.docs[boardwire.KindDossier+"/"+r.Card] = l.toDossier(r)
 		}
 	}
 	b, ok := st.boards[lk.Board]
@@ -508,9 +516,13 @@ func (l lens) toRequest(in boardwire.Request) Request {
 		ID: in.ID, Card: in.Card, Step: in.Step, Kind: in.Kind, From: l.address(in.From), To: l.address(in.To), Decider: l.address(in.Decider),
 		Fallback: l.fallback(in.Fallback), Created: l.at(in.Created), Deadline: in.Deadline, Paused: in.Paused, PausedLeft: in.PausedLeft,
 		WaitsForLimit: in.WaitsForLimit, LimitBack: in.LimitBack, GivenBack: in.GivenBack, NoFallback: in.NoFallback, Ask: in.Ask, Form: questionOf(in.Question), Read: true,
+		Docs: l.gateDocs(in.Docs), DocsAtOpen: l.gateDocs(in.DocsAtOpen),
 	}
 	if v := in.Verdict; v != nil {
 		out.Verdict = &Verdict{Kind: v.Kind, To: v.To, Notes: v.Notes, By: l.address(v.By), At: l.at(v.At), ByFallback: v.ByFallback}
+	}
+	if a := in.Answered; a != nil {
+		out.Answer = &RequestAnswer{State: a.State, By: string(l.address(a.By)), At: l.at(a.At)}
 	}
 	if p := in.Past; p != nil {
 		out.Past = &PastDecision{By: l.address(p.By), At: l.at(p.At), Kind: p.Kind}

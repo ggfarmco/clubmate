@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/boardwire"
 	"clubmate/pkg/docext"
 	"clubmate/pkg/docrender"
+	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -25,6 +26,7 @@ const (
 	notStopped  = "stopped"
 	notInRepo   = "not in a repo"
 	notUnknown  = "unknown"
+	notNewest   = "older"
 )
 
 type sharedDoc struct {
@@ -42,9 +44,13 @@ type sharedFile struct {
 	Text   bool
 }
 
-func (a *app) sharedDocs(ctx context.Context, ws string, c Card, step string, sh boardShare, who scrubber) ([]sharedDoc, error) {
-	roots := a.docRoots(ctx, ws, c.ID)
-	shown := a.stepDocs(ctx, ws, c, step)
+func (a *app) sharedDocs(ctx context.Context, to outgoing, c Card, step string) ([]sharedDoc, error) {
+	sh, who := to.share, to.who
+	roots := a.docRoots(ctx, to.ws, c.ID)
+	shown := a.stepDocs(ctx, to.ws, c, step)
+	judge := judgeCopies(ctx, sh, slices.DeleteFunc(newestOf(a.dossierOf(to.ws, c.ID)), func(v dossier.Version) bool {
+		return !slices.ContainsFunc(shown, func(d shownDoc) bool { return d.copied.ID == v.ID })
+	}))
 	titles := make([]string, len(shown))
 	for i, d := range shown {
 		titles[i] = d.Title
@@ -57,6 +63,18 @@ func (a *app) sharedDocs(ctx context.Context, ws string, c Card, step string, sh
 	images := make([][]string, 0, len(shown))
 	var ask []string
 	for i, d := range shown {
+		if d.copied.ID != "" {
+			doc, err := a.sharedCopy(to, judge, c.ID, d.copied)
+			if err != nil {
+				return nil, err
+			}
+			if doc.Not == "" {
+				doc.Wire.Title = titles[i]
+			}
+			doc.Wire.Title = who.text(doc.Wire.Title)
+			out, images = append(out, doc), append(images, nil)
+			continue
+		}
 		doc := sharedDoc{Path: d.Path, Rel: d.Rel, Wire: boardwire.Doc{Title: who.text(titles[i]), Kind: docext.Kind(d.Path), Ext: strings.ToLower(filepath.Ext(d.Path))}}
 		var pics []string
 		if doc.Not = refusedDoc(d.Path, docext.MaxBytes, roots, sh); doc.Not == "" {
@@ -69,6 +87,9 @@ func (a *app) sharedDocs(ctx context.Context, ws string, c Card, step string, sh
 	}
 	why := ignoredBy(ctx, ask, sh.Folders)
 	for i := range out {
+		if shown[i].copied.ID != "" {
+			continue
+		}
 		if out[i].Not == "" {
 			out[i].Not = why[out[i].Path]
 		}
@@ -83,14 +104,21 @@ func (a *app) sharedDocs(ctx context.Context, ws string, c Card, step string, sh
 			}
 		}
 		if out[i].Not != "" {
-			out[i].Files = nil
-			out[i].Wire = boardwire.Doc{Title: who.text(filepath.Base(out[i].Path)), Kind: out[i].Wire.Kind, Ext: out[i].Wire.Ext, Not: out[i].Not}
-			if info, err := os.Stat(out[i].Path); err == nil && out[i].Not == notTooLarge {
-				out[i].Wire.Size = info.Size()
+			size := int64(0)
+			if info, err := os.Stat(out[i].Path); err == nil {
+				size = info.Size()
 			}
+			out[i].stayHere(who.text(filepath.Base(out[i].Path)), size)
 		}
 	}
 	return out, nil
+}
+
+func (d *sharedDoc) stayHere(name string, size int64) {
+	d.Files, d.Wire = nil, boardwire.Doc{Title: name, Kind: d.Wire.Kind, Ext: d.Wire.Ext, Not: d.Not}
+	if d.Not == notTooLarge {
+		d.Wire.Size = size
+	}
 }
 
 func (d *sharedDoc) read(images []string, who scrubber) error {
@@ -212,17 +240,7 @@ func docImages(path, root string) []string {
 	if err != nil {
 		return nil
 	}
-	var out []string
-	docrender.Render(src, docrender.Options{
-		Path:    path,
-		Allowed: func(abs string) bool { return root != "" && gitrepo.Within(abs, root) },
-		Loaded: func(abs string) {
-			if !slices.Contains(out, abs) {
-				out = append(out, abs)
-			}
-		},
-	})
-	return out
+	return docrender.Images(src, path, func(abs string) bool { return root != "" && gitrepo.Within(abs, root) })
 }
 
 func ignoredBy(ctx context.Context, paths, open []string) map[string]string {

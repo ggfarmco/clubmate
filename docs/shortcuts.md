@@ -204,7 +204,7 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | ↩, ⌥↩ | In a field of a Factory form: send the form, as its main button does (post to the thread, save, move, send back); new line. On New card or idea, which has two ways to send, ↩ is a new line too and ⌘↩ sends | factory |
 | ⇧@ | Mention a role or an agent in the card's thread: opens the thread form as T does | factory |
 | N | Next question of a card page that asks several, after a check list or in Other (a pick in a radio list moves on by itself) | client (`button` `next`) |
-| ↩ | On a card page at a gate: open the gate page to approve | factory |
+| ↩ | On a card page at a gate: open the gate page to approve, until J or K picks a row | factory |
 | D | Move the card to the step of the done column | factory |
 | E | Edit the card's title and text, and the branch it lands in while its code has not started | factory |
 | S | Move the card to a step, also past a gate | factory |
@@ -212,8 +212,8 @@ A plugin button with a `shortcut` prints it (`⌘R`) and presses on it while the
 | W | Mark the card won't do (card page); while an agent works on it, first the form Stop work on #N?, which Esc cancels. When an agent suggests closing the card: Close #N, with the note in the field. On the page of a part: leave the part out, after a question (only while no open part builds on it) | factory |
 | B | On a card page: Keep and restart when an agent suggests closing the card (with the note), Bring back on a closed card | factory |
 | H | Wait for a card (card page): pick the card to wait for and the step that waits; on a card that waits, change its waits (↑ ↓ choose, / filters, ↩ takes the card, ⌘↩ saves, Esc cancels) | factory |
-| J / K, ↓ / ↑ | Next / previous part (card page, only while the card has open parts or its parts are being put together); next / previous expert, while the page shows the opinions or the votes of the card's step (card page; gate page with one waiting card) | factory |
-| ↩ | Open the part under the cursor, or open and close the finished parts (card page with parts); open or fold the whole opinion or vote of the expert under the cursor | factory |
+| J / K, ↓ / ↑ | Next / previous part (card page, only while the card has open parts or its parts are being put together); next / previous expert, while the page shows the opinions or the votes of the card's step (card page; gate page with one waiting card). On a card page one cursor goes on from them through the rows of Documents and then of Decisions, also the Show N more rows | factory |
+| ↩ | Open the part under the cursor, or open and close the finished parts (card page with parts); open or fold the whole opinion or vote of the expert under the cursor; open the version of a document, open or fold a decision, or show more rows (card page) | factory |
 | X | Continue without the expert under the cursor: opens the question, ⌘↩ answers it (card or gate page, only while the experts are awaited); in the form of a role on the team page: the experts of the step under the cursor, else of the step that opened the form | factory |
 | O | Open the card's session in Agents; on a card or gate page with opinions or votes, the session of the expert under the cursor | factory |
 | Y | Make the gate that the Analyst skipped apply to the card (`factory.gate-apply`; card page, only while the route has such a gate): the gate opens each time the card next leaves that step | factory |

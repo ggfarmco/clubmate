@@ -215,6 +215,14 @@ func PartID(card string, n int) string {
 	return card + "." + strconv.Itoa(n)
 }
 
+func (c Card) Root() string {
+	parent, ok := strings.CutSuffix(c.ID, PartID("", c.Part))
+	if c.Part <= 0 || !ok {
+		return c.ID
+	}
+	return parent
+}
+
 func (c Card) WorksOn(card string) bool {
 	return c.ID == card || c.Part > 0 && c.ID == PartID(card, c.Part)
 }

@@ -168,10 +168,12 @@ type entry struct {
 	Card      *permissionContent         `json:"card,omitempty"`
 	AFK       *afkCard                   `json:"afk,omitempty"`
 
-	Elicitation *elicitation             `json:"elicitation,omitempty"`
-	Secret      string                   `json:"-"`
-	Ask         string                   `json:"-"`
-	Ran         bool                     `json:"-"`
+	Elicitation *elicitation `json:"elicitation,omitempty"`
+	Secret      string       `json:"-"`
+	Ask         string       `json:"-"`
+	Ran         bool         `json:"-"`
+	answeredBy  string
+	replied     bool
 	Response    *acp.ElicitationResponse `json:"response,omitempty"`
 	AskedDoc    *askedDocMark            `json:"askedDoc,omitempty"`
 	Completed   bool                     `json:"completed,omitempty"`
@@ -253,6 +255,9 @@ type turnInfo struct {
 	userPrompted  bool
 	failed        bool
 	stoppedBy     *stopper
+	endedAt       time.Time
+	opener        *saidPrompt
+	joined        []saidPrompt
 }
 
 const stoppedByAgent = "agent"
@@ -304,6 +309,8 @@ type promptPayload struct {
 	Queued    []string     `json:"queued,omitempty"`
 	Gate      *gateMessage `json:"gate,omitempty"`
 	Relayed   bool         `json:"relayed,omitempty"`
+	At        time.Time    `json:"at,omitzero"`
+	Answers   bool         `json:"answers,omitempty"`
 }
 
 type permissionPayload struct {
@@ -799,6 +806,7 @@ func (s *session) apply(e envelope) {
 		s.lastEnd = e.TS
 		s.stepAt = time.Time{}
 		s.turnInfo(e.Turn).Ended = true
+		s.turnInfo(e.Turn).endedAt = e.TS
 		s.endHandoffs(e.Turn, e.TS)
 		s.linkDocs(e.Turn)
 		var p turnEndPayload
@@ -934,6 +942,8 @@ func (s *session) applyPrompt(e envelope) {
 		}
 		s.rec.awaitDoc(s.waitingPress())
 	}
+	endEarlierTurns(s.turns, e)
+	s.turnInfo(e.Turn).hear(req, e)
 	id := promptEntryID(e.Turn)
 	switch {
 	case req.Gate != nil && req.Gate.Call != "":
@@ -962,6 +972,33 @@ func (s *session) applyPrompt(e envelope) {
 	}
 	if s.rec.Title == "" {
 		s.rec.Title = titleOf(en.Text)
+	}
+}
+
+func endEarlierTurns(turns []turnInfo, e envelope) {
+	for i := len(turns) - 1; i >= 0; i-- {
+		t := &turns[i]
+		if t.Turn >= e.Turn {
+			continue
+		}
+		if !t.endedAt.IsZero() {
+			return
+		}
+		t.endedAt = e.TS
+	}
+}
+
+func (t *turnInfo) hear(p promptPayload, e envelope) {
+	said := saidPrompt{At: p.At, Text: p.text(), Answers: p.Answers}
+	if said.At.IsZero() {
+		said.At = e.TS
+	}
+	said.Own = e.Actor == actorUser && !p.Relayed && userWrote(p.From, said.Text) && !strings.HasPrefix(said.Text, clubmatePromptPrefix)
+	switch {
+	case p.Steered:
+		t.joined = append(t.joined, said)
+	case t.opener == nil:
+		t.opener = &said
 	}
 }
 

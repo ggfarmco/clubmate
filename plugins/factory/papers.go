@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"clubmate/pkg/docext"
+	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -121,6 +122,7 @@ func (a *app) readPapers(ctx context.Context, ws, board string) (map[string]stri
 	sh, _ := a.store.share(ws, board)
 	reasons := map[string]string{}
 	var ask []string
+	var copies []dossier.Version
 	for _, c := range a.store.cards(ws, board) {
 		if err := a.tl.load(ctx, ws, c.ID); err != nil {
 			return nil, err
@@ -128,7 +130,7 @@ func (a *app) readPapers(ctx context.Context, ws, board string) (map[string]stri
 		roots := a.docRoots(ctx, ws, c.ID)
 		for _, s := range b.Steps {
 			for _, d := range a.stepDocs(ctx, ws, c, s.ID) {
-				if _, seen := reasons[d.Path]; seen {
+				if _, seen := reasons[d.Path]; seen || d.copied.ID != "" {
 					continue
 				}
 				reasons[d.Path] = refusedDoc(d.Path, docext.MaxBytes, roots, sh)
@@ -137,8 +139,15 @@ func (a *app) readPapers(ctx context.Context, ws, board string) (map[string]stri
 				}
 			}
 		}
+		copies = append(copies, newestOf(a.dossierOf(ws, c.ID))...)
 	}
 	maps.Copy(reasons, ignoredBy(ctx, ask, sh.Folders))
+	judge := judgeCopies(ctx, sh, copies)
+	for _, v := range copies {
+		if _, seen := reasons[v.Origin.Path]; !seen {
+			reasons[v.Origin.Path] = judge.copy(v)
+		}
+	}
 	return reasons, ctx.Err()
 }
 
@@ -170,7 +179,7 @@ func folderOf(path string) (string, bool) {
 		return "", false
 	}
 	rel, err := filepath.Rel(root, filepath.Dir(path))
-	if err != nil || rel == "." {
+	if err != nil || rel == "." || strings.HasPrefix(rel, treesDir) {
 		return "", false
 	}
 	parts := strings.Split(rel, string(filepath.Separator))

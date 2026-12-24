@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/contract"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/backlogapi"
 	"clubmate/plugins/internal/editorapi"
 	"clubmate/plugins/internal/secretsapi"
@@ -27,39 +28,40 @@ const (
 )
 
 type app struct {
-	h       *pluginsdk.Host
-	pub     publisher
-	titles  sessionTitles
-	exec    Executor
-	local   *localExecutor
-	store   *store
-	tl      *timeline
-	now     func() time.Time
-	loaded  time.Time
-	runOf   func(ctx context.Context, ws, session string) (string, bool)
-	folders func(ctx context.Context, ws string) []string
-	docDirs func(ctx context.Context, ws string) []string
-	host    hostCalls
-	pl      *puller
-	engines *engines
-	teams   *teams
-	feeds   *feeds
-	people  *rosters
-	links   *links
-	prs     *prs
-	reviews *reviewReads
-	papers  *papers
-	guest   *watching
-	notes   *noteCache
-	spends  *spendReader
-	answers sync.Map
-	landing sync.Map
-	waking  sync.Map
-	unsized sync.Map
-	sending sync.Map
-	posting sync.Map
-	asking  sync.Map
-	writers sync.Mutex
+	h        *pluginsdk.Host
+	pub      publisher
+	titles   sessionTitles
+	exec     Executor
+	local    *localExecutor
+	store    *store
+	tl       *timeline
+	now      func() time.Time
+	loaded   time.Time
+	runOf    func(ctx context.Context, ws, session string) (string, bool)
+	folders  func(ctx context.Context, ws string) []string
+	docDirs  func(ctx context.Context, ws string) []string
+	host     hostCalls
+	pl       *puller
+	engines  *engines
+	teams    *teams
+	feeds    *feeds
+	people   *rosters
+	links    *links
+	prs      *prs
+	reviews  *reviewReads
+	papers   *papers
+	dossiers *dossier.Module
+	guest    *watching
+	notes    *noteCache
+	spends   *spendReader
+	answers  sync.Map
+	landing  sync.Map
+	waking   sync.Map
+	unsized  sync.Map
+	sending  sync.Map
+	posting  sync.Map
+	asking   sync.Map
+	writers  sync.Mutex
 
 	talks    sync.Map
 	talkMu   sync.Mutex
@@ -202,6 +204,8 @@ func (a *app) shareParts(h storage) {
 	a.people = newRosters()
 	a.links = newLinks(h)
 	a.papers = newPapers()
+	a.dossiers = dossier.New(dossier.Ports{Storage: h, Origins: originsOf}, pluginsdk.StateDir())
+	a.store.loadMore = a.dossiers.Load
 	a.guardStore()
 }
 

@@ -58,6 +58,8 @@ var (
 
 var cardKeys = []string{"g", "f", "t", "shift+2", "d", "e", "s", "p", "r", "o", "y", keyWait, agentsapi.AskKey, keyPR, "cmd+n", "cmd+[", "esc"}
 
+var threadAtKeys = []string{"t", "shift+2", "cmd+[", "esc"}
+
 const (
 	cardKeyLine   = "T thread · S move · E edit · Esc back"
 	threadKeyLine = "⌘↩ post to thread · Esc close thread"
@@ -199,6 +201,9 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	closing, suggested := a.closingOf(ws, c.ID)
 	suggested = suggested && c.State == stateAsksYou
 	wait, _, asksInDoc := a.docOnCard(ws, c)
+	if from := q.Get(paramAt); from != "" {
+		return a.threadView(ws, id, shown, b, c, from, mac)
+	}
 	op := a.opinionsOf(ws, id, b, c, mac)
 	in := a.lineOf(ws, b, c)
 	in.Narrow = !mac
@@ -275,12 +280,19 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 			own, ownHints = parts.keys(f.Kind), partsHints
 		}
 	}
-	if mac && len(own) > 0 && f.Kind != formAskRun && f.Kind != formDiscuss && f.Kind != formReview {
-		keys, hints = append(own, keys...), ownHints+hints
+	rows := a.blocksOf(ws, id, b, c, mac)
+	if len(rows.stops) > 0 && len(own) == 0 {
+		own, ownHints = cardRowKeys, rowsHints
+	} else if len(rows.stops) > 0 && !slices.Contains(own, gateKey) {
+		own = slices.Concat(own, []string{gateKey})
+	}
+	if mac && len(own) > 0 && !holdsRows(f.Kind) {
+		keys, hints = slices.Concat(own, keys), ownHints+hints
 	}
 	if f.Kind != formAskRun {
 		keys, hints = a.keysForReview(ws, id, c, keys, hints, mac)
 	}
+	body = append(append(body, rows.documents...), rows.decisions...)
 	side, sums := a.sideColumn(ws, id, shown, b, c)
 	if mac {
 		body = append(body, sdui.AsideFold(id+"/side", "Route, time and spend", sums.Time, sums.Spend))
@@ -291,7 +303,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if isPart {
 		body = append(body, a.partFacts(ws, parent, c)...)
 	}
-	body = append(body, a.timelineNode(ws, id, shown, b, c, before, moves, op.shown(), mac))
+	body = append(body, a.timelineNode(ws, id, shown, b, c, timelineView{before: before, moves: moves, mac: mac}, op.shown()))
 	if mac && (f.Kind == formAskRun || f.Kind == formWithout) {
 		foot = append([]sdui.Node{sdui.Divider()}, foot...)
 	}
@@ -309,7 +321,7 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 	if line.Button != "" {
 		hints = "⌘B show or hide the session" + keySeparator + hints
 	}
-	if _, ok := a.waitingGate(ws, c); ok && c.State == stateWaitsForApproval && f.Kind == "" {
+	if _, ok := a.waitingGate(ws, c); ok && c.State == stateWaitsForApproval && f.Kind == "" && !slices.Contains(keys, gateKey) {
 		keys = append(slices.Clone(keys), gateKey)
 	}
 	reading := sdui.WithInset(sdui.WithGap(sdui.VStack(body...), sectionGap), sdui.InsetReading)
@@ -318,6 +330,20 @@ func (a *app) cardView(ws, ref string, mac bool) sdui.Node {
 		sdui.WithInset(sdui.VStack(foot...), sdui.InsetReading),
 	)
 	return pageKeys(id, keys, hints, sdui.VStack(header, sdui.WithAsideColumn(sdui.Split("horizontal", main, sdui.Scroll(inset(side))))))
+}
+
+func (a *app) threadView(ws, id, shown string, b Board, c Card, from string, mac bool) sdui.Node {
+	header := a.cardHeader(ws, id, b, c, false, mac)
+	body := sdui.WithGap(sdui.VStack(a.timelineNode(ws, id, shown, b, c, timelineView{from: from, mac: mac}, nil)), sectionGap)
+	foot := postForm(id, a.postNote(ws, b, c), mac)
+	hints := threadAtLine
+	if !mac {
+		return pageKeys(id, threadAtKeys, hints, sdui.VStack(header, sdui.Scroll(sdui.WithInset(body, sdui.InsetPage)), sdui.VStack(sdui.Divider(), foot)))
+	}
+	return pageKeys(id, threadAtKeys, hints, sdui.VStack(header, sdui.VStack(
+		sdui.Scroll(sdui.WithInset(sdui.VStack(sdui.WithInset(body, sdui.InsetReading)), sdui.InsetPage)),
+		sdui.WithInset(sdui.VStack(foot), sdui.InsetReading),
+	)))
 }
 
 func (a *app) cardHeader(ws, id string, b Board, c Card, suggested, mac bool) sdui.Node {
@@ -604,13 +630,45 @@ func (a *app) skippedByAnalyst(ws string, c Card) map[string]string {
 	return out
 }
 
-func (a *app) timelineNode(ws, id, shown string, b Board, c Card, before int, moves bool, councils []string, mac bool) sdui.Node {
-	entries := a.tl.list(ws, c.ID, before, timelineChunk)
-	start := a.tl.count(ws, c.ID)
-	if before > 0 {
-		start = min(before, start)
+type timelineView struct {
+	before int
+	moves  bool
+	from   string
+	mac    bool
+}
+
+func (a *app) entriesShown(ws string, c Card, v timelineView) (entries []Entry, start int, more bool) {
+	total := a.tl.count(ws, c.ID)
+	if v.from == "" {
+		entries = a.tl.list(ws, c.ID, v.before, timelineChunk)
+		if v.before > 0 {
+			total = min(v.before, total)
+		}
+		return entries, total - len(entries), false
 	}
-	start -= len(entries)
+	all := a.tl.list(ws, c.ID, 0, total)
+	asked, isQuestion := a.store.request(ws, v.from)
+	isQuestion = isQuestion && asked.Card == c.ID && asked.Kind == requestQuestion
+	start = slices.IndexFunc(all, func(e Entry) bool {
+		return e.ID == v.from || isQuestion && !e.At.Before(asked.Created)
+	})
+	if start < 0 {
+		start = len(all)
+	}
+	for start > 0 && start < len(all) && !isQuestion && quietEntry(all[start]) {
+		start--
+	}
+	entries = all[start:min(start+timelineChunk, len(all))]
+	more = start+len(entries) < len(all)
+	if isQuestion {
+		entries = append([]Entry{{ID: asked.ID, At: asked.Created, By: asked.From, Kind: entryQuestion, Step: asked.Step, Text: asked.Ask}}, entries...)
+	}
+	return entries, start, more
+}
+
+func (a *app) timelineNode(ws, id, shown string, b Board, c Card, v timelineView, councils []string) sdui.Node {
+	entries, start, more := a.entriesShown(ws, c, v)
+	moves := v.moves
 	title := "Timeline"
 	if moves {
 		title = "Timeline · moves only"
@@ -618,11 +676,22 @@ func (a *app) timelineNode(ws, id, shown string, b Board, c Card, before int, mo
 	nodes := []sdui.Node{sdui.StrongText(title)}
 	var items []sdui.Item
 	lists := 0
+	picked := ""
+	if v.mac && v.from != "" && len(entries) > 0 {
+		picked = entries[0].ID
+	}
 	flush := func() {
 		if len(items) == 0 {
 			return
 		}
-		nodes = append(nodes, sdui.WithAction(sdui.List(listOf(id+"/timeline", lists), items, ""), actionEntry))
+		list := sdui.WithAction(sdui.List(listOf(id+"/timeline", lists), items, ""), actionEntry)
+		if picked != "" {
+			list = list.WithKeyCursor()
+			if slices.ContainsFunc(items, func(it sdui.Item) bool { return it.ID == picked }) {
+				list = list.WithFocus(picked)
+			}
+		}
+		nodes = append(nodes, list)
 		lists++
 		items = nil
 	}
@@ -644,9 +713,12 @@ func (a *app) timelineNode(ws, id, shown string, b Board, c Card, before int, mo
 			continue
 		}
 		row := a.eventRow(ws, b, e)
+		if e.Kind == entryQuestion {
+			row.Tone = ""
+		}
 		if e.Kind != entryPost {
 			items = append(items, row)
-			if chat, ok := a.chatButton(id, e.Run, mac); ok && talkEnded(e) {
+			if chat, ok := a.chatButton(id, e.Run, v.mac); ok && talkEnded(e) {
 				flush()
 				nodes = append(nodes, sdui.WithInset(sdui.HStack(chat), sdui.InsetEvent))
 			}
@@ -672,6 +744,10 @@ func (a *app) timelineNode(ws, id, shown string, b Board, c Card, before int, mo
 			flush()
 			nodes = append(nodes, n)
 		}
+	}
+	if more {
+		later := factoryapi.WithSession(cardPage(c.ID)+"?"+paramAt+"="+entries[len(entries)-1].ID, shown)
+		items = append(items, sdui.Item{ID: later, Label: "Show later", Icon: "arrow.down", Activity: pageActivity(later)})
 	}
 	flush()
 	if len(nodes) == 1 {
@@ -782,6 +858,8 @@ func (a *app) cardAct(ctx context.Context, ev pluginsdk.UIEvent, id, ref string,
 		return a.partsAct(ctx, ev, id, c, q, mac)
 	case actionSeatOpen, actionSeatAct:
 		return a.opinionsAct(ctx, ev, id, c, mac)
+	case actionDecided, actionMoreRows, actionShowThread:
+		return a.blocksAct(ctx, ev, id, c, mac)
 	case actionVoteDecide:
 		return a.show(ctx, ws, gatePage(c.Board, c.Step, c.ID), mac)
 	case actionWithout:
@@ -963,6 +1041,11 @@ func (a *app) cardKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c Ca
 	page, _ := eventPage(ev)
 	if handled, err := a.reviewListKey(ctx, ev, id, c, combo, mac); handled {
 		return nil, err
+	}
+	if mac && slices.Contains(cardRowKeys, combo) {
+		if out, handled, err := a.rowKey(ctx, ev, id, c, q, combo); handled {
+			return out, err
+		}
 	}
 	if out, handled, err := a.opinionsKey(ctx, ev, id, c, combo, mac); handled {
 		return out, err

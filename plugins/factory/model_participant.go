@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -679,6 +680,15 @@ func fromTeam(by Address) bool {
 
 func (e Entry) teamResult() bool { return e.Kind == entryPost && !e.Aside && fromTeam(e.By) }
 
+func arrivalAt(entries []Entry, step string) int {
+	for i, e := range slices.Backward(entries) {
+		if e.Kind == entryMove && e.To == step {
+			return i
+		}
+	}
+	return -1
+}
+
 func stepNoteOf(entries []Entry, step string) (stepNote, bool) {
 	users := ""
 	for i := len(entries) - 1; i >= 0; i-- {
@@ -696,14 +706,7 @@ func stepNoteOf(entries []Entry, step string) (stepNote, bool) {
 	if users != "" {
 		return stepNote{Text: clip(users, threadChars)}, true
 	}
-	arrived := -1
-	for i := len(entries) - 1; i >= 0; i-- {
-		if e := entries[i]; e.Kind == entryMove && e.To == step {
-			arrived = i
-			break
-		}
-	}
-	for i := arrived - 1; i >= 0; i-- {
+	for i := arrivalAt(entries, step) - 1; i >= 0; i-- {
 		e := entries[i]
 		if e.teamResult() && e.Text != "" {
 			return stepNote{Text: clip(e.Text, threadChars), From: e.Step}, true

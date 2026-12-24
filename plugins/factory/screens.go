@@ -926,6 +926,9 @@ func (a *app) act(ctx context.Context, ev pluginsdk.UIEvent, id string, mac bool
 		if err != nil {
 			return nil, err
 		}
+		if mac {
+			a.pickedPaper(ev.WorkspaceID, id, ev.NodeID, path)
+		}
 		return nil, a.openDoc(ctx, ev, path, mac)
 	case actionOpenCard:
 		card, err := stringValue(ev.Value)

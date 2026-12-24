@@ -23,12 +23,12 @@ const (
 
 var (
 	watchedKinds   = []string{kindBoard, kindCard, kindGate, kindTeam, kindHowto, kindJournal}
-	watchedActions = []string{actionOpen, actionBack, actionView, actionOpenCard, actionOpenDoc, actionEntry, actionJournalAgent, actionJournalCard, actionJournalKind, actionKey}
+	watchedActions = []string{actionOpen, actionBack, actionView, actionOpenCard, actionOpenDoc, actionEntry, actionJournalAgent, actionJournalCard, actionJournalKind, actionKey, actionDecided, actionMoreRows, actionShowThread}
 	watchedKeys    = []string{"f", keyOpenDoc, "i", "esc", "cmd+[", "shift+b", "shift+t", "shift+w", "shift+j"}
 	watchedHints   = []string{
 		"j k h l move", "↩ open", "I needs you", "j/k card", "h/l column", "I Needs you", "⇧W workflow", "⇧T team", "⇧J journal",
 		"F moves only", "Esc back", "V open document", "V open the first document", "F show posts", "F hide posts", "H history",
-		"↩ open the card", "Esc board", stepKeys, "⇧Z full screen", "↩ open a card of the queue",
+		"↩ open the card", "Esc board", stepKeys, "⇧Z full screen", "↩ open a card of the queue", "J K row", "↩ open the row", "j k row", "↩ open it",
 	}
 
 	plainNodes  = []string{"text", "markdown", "badge", "divider", "spacer", "empty", "icon", "asideFold"}
@@ -170,11 +170,15 @@ func (a *app) watchedAct(ctx context.Context, ev pluginsdk.UIEvent, id string, m
 		if err != nil {
 			return nil, err
 		}
-		if !slices.Contains(watchedKeys, combo) {
+		if !watchedKey(kind, combo) {
 			return nil, nil
 		}
 	}
 	return a.act(ctx, ev, id, mac)
+}
+
+func watchedKey(kind, combo string) bool {
+	return slices.Contains(watchedKeys, combo) || kind == kindCard && slices.Contains(cardRowKeys, combo)
 }
 
 func watchedLine(line string) string {
@@ -291,7 +295,8 @@ func pruneGroup(n sdui.Node, allowed bool) (sdui.Node, bool) {
 		return n, true
 	case "keys":
 		keys, _ := n.Props["keys"].([]string)
-		n.Props["keys"] = slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return !slices.Contains(watchedKeys, k) })
+		kind, _ := pageOf(n.ID)
+		n.Props["keys"] = slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return !watchedKey(kind, k) })
 		hints, _ := n.Props["hints"].(string)
 		n.Props["hints"] = watchedLine(hints)
 		return n, allowed && full

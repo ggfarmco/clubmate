@@ -356,7 +356,7 @@ var (
 	}
 
 	catalog = completeCatalog(map[string]spec{
-		"stack":     {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "notes": isBool, "twoRows": isBool, "wrap": isBool, "labelled": isBool, "action": actionCheck, "footer": isString, "wideFrom": positive, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
+		"stack":     {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "align": oneOf(alignments), "gap": nonNegative, "inset": oneOf(insets), "lead": isString, "notes": isBool, "twoRows": isBool, "wrap": isBool, "labelled": isBool, "action": actionCheck, "footer": isString, "wideFrom": positive, "section": oneOf(settingsSections), "title": isString, "summary": isString, "keywords": isString}, children: anyChildren},
 		"split":     {required: []string{"direction"}, props: map[string]propCheck{"direction": oneOf(directions), "aside": isBool, "asideColumn": isBool}, children: childRule{min: 2, max: 4}},
 		"asideFold": {required: []string{"label"}, props: map[string]propCheck{"label": nonEmptyString, "value": isString, "note": isString}, children: noChildren, interactive: true},
 		"scroll":    {props: map[string]propCheck{"fit": isBool, "tallest": unitNumber}, children: childRule{min: 1, max: 1}},
@@ -370,7 +370,7 @@ var (
 		},
 		"list": {
 			required:    []string{"items"},
-			props:       withWindow(map[string]propCheck{"items": listOf(itemCheck), "selected": isString, "action": actionCheck, "focus": isString, "filter": listFilterCheck, "query": isString, "create": listCreateCheck, "pickLocal": isBool, "marked": isString, "keyCursor": isBool, "phoneItems": phoneItemsCheck}),
+			props:       withWindow(map[string]propCheck{"items": listOf(itemCheck), "selected": isString, "action": actionCheck, "focus": isString, "filter": listFilterCheck, "query": isString, "create": listCreateCheck, "pickLocal": isBool, "marked": isString, "keyCursor": isBool, "lead": isString, "phoneItems": phoneItemsCheck}),
 			children:    noChildren,
 			interactive: true,
 		},

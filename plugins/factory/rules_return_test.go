@@ -119,7 +119,7 @@ func TestTheUserReturnsACardFromMerge(t *testing.T) {
 			assert.Equal(t, "app", c.Step)
 			assert.Equal(t, stateQueued, c.State)
 			step, _ := stepOf(b, c.Step)
-			assert.Contains(t, stepPrompt(c, b, step, Agent{}, false, nil, a.tl.list(testWS, c.ID, 0, threadEntries), comments{}, nil, Place{}, ""), "Hide the field")
+			assert.Contains(t, stepPrompt(c, b, step, Agent{}, false, nil, a.tl.list(testWS, c.ID, 0, threadEntries), comments{}, nil, Place{}, "", ""), "Hide the field")
 		})
 	}
 }

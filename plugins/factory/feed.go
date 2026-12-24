@@ -662,7 +662,7 @@ func ofTheseCards(key string, cards []string) bool {
 	switch kind {
 	case boardwire.KindAgent, boardwire.KindPerson:
 		return true
-	case boardwire.KindDocs, boardwire.KindEntry:
+	case boardwire.KindDocs, boardwire.KindEntry, boardwire.KindDossier:
 		card, _, _ := strings.Cut(rest, "/")
 		return slices.Contains(cards, card)
 	}

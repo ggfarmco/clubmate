@@ -320,7 +320,7 @@ func (a *app) partsNode(ws, id string, b Board, c Card, q url.Values, mac bool) 
 		v.picks = nil
 	}
 	if mac && !props.Folded {
-		v.at = partStop(v.picks, a.cursor(ws, cardPage(c.ID)), closedParts)
+		v.at = a.partAt(ws, c, v.picks, closedParts)
 		props.Selected = v.at
 	}
 	key := func(row, combo string) string {
@@ -425,7 +425,7 @@ func (a *app) plannedParts(ws, id string, b Board, c Card, q url.Values, mac boo
 		v.picks = append(v.picks, l.Card.ID)
 	}
 	if mac {
-		v.at = partStop(v.picks, a.cursor(ws, cardPage(c.ID)), nil)
+		v.at = a.partAt(ws, c, v.picks, nil)
 		props.Selected = v.at
 	}
 	for _, l := range lines {
@@ -499,6 +499,14 @@ func wholeParts(parts []Card) int {
 	return n
 }
 
+func (a *app) partAt(ws string, c Card, picks []string, finished map[string]bool) string {
+	at := a.cursor(ws, cardPage(c.ID))
+	if blockStop(at) || at == "" && c.State == stateWaitsForApproval {
+		return ""
+	}
+	return partStop(picks, at, finished)
+}
+
 func partStop(stops []string, cursor string, finished map[string]bool) string {
 	switch {
 	case slices.Contains(stops, cursor):
@@ -515,7 +523,10 @@ func (v partsView) keys(form string) []string {
 	if len(v.picks) == 0 {
 		return nil
 	}
-	keys := []string{"j", "k", "down", "up", "return"}
+	keys := []string{"j", "k", "down", "up"}
+	if v.at != "" {
+		keys = append(keys, gateKey)
+	}
 	if v.kinds[v.at] == wordBad && form == "" {
 		keys = append(keys, "cmd+return")
 	}
@@ -800,25 +811,12 @@ func (a *app) partsKey(ctx context.Context, ev pluginsdk.UIEvent, id string, c C
 		return nil, false, nil
 	}
 	switch combo {
-	case "return":
+	case gateKey:
 		a.moveCursor(ws, cardPage(c.ID), func(string) string { return v.at })
 		page, _ := eventPage(ev)
 		out, err = a.openPart(ctx, ws, page, v, v.at, mac)
 	case "cmd+return":
 		err = a.tryAgain(ctx, ev, v.rows[v.at])
-	default:
-		step := 1
-		if combo == "k" || combo == "up" {
-			step = -1
-		}
-		done := map[string]bool{}
-		for id, kind := range v.kinds {
-			done[id] = kind == wordDone
-		}
-		a.moveCursor(ws, cardPage(c.ID), func(at string) string {
-			i := slices.Index(v.picks, partStop(v.picks, at, done))
-			return v.picks[min(max(i+step, 0), len(v.picks)-1)]
-		})
 	}
 	return out, true, err
 }

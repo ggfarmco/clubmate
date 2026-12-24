@@ -71,6 +71,8 @@ type fakeExecutor struct {
 	AskEvents []string
 	AskMoved  string
 	Presses   []AskPress
+	Asks      map[string]agentsapi.Asked
+	AskErr    error
 
 	Talks    map[string]TalkNow
 	TalkSets []agentsapi.CardDiscussion
@@ -518,6 +520,15 @@ func (f *fakeExecutor) AskWait(run string) *agentsapi.AskWait {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.Waits[run]
+}
+
+func (f *fakeExecutor) AnswerOf(_ context.Context, _, ref string) (agentsapi.Asked, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if asked, ok := f.Asks[ref]; ok || f.AskErr != nil {
+		return asked, f.AskErr
+	}
+	return agentsapi.Asked{State: agentsapi.AskedOpen}, nil
 }
 
 func (f *fakeExecutor) Look(string) {}

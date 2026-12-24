@@ -74,7 +74,11 @@ func (a *app) passParts(ctx context.Context, ws string, c Card) error {
 		if err != nil || !ok {
 			return err
 		}
-		return a.store.makeParts(ctx, ws, c.ID, from)
+		dropped, err := a.store.makeParts(ctx, ws, c.ID, from)
+		for _, id := range dropped {
+			a.dropDossier(ctx, ws, id)
+		}
+		return err
 	}
 	if c.State != stateDone && c.State != stateWontDo {
 		a.readLanded(ctx, ws, c)
@@ -159,17 +163,17 @@ func splits(b Board, c Card) bool {
 	return ok && c.State == stateQueued && c.Step == code.ID && c.Split != nil && !c.Split.Done && (c.Split.Made || len(c.Split.Plan) > 0)
 }
 
-func (s *store) makeParts(ctx context.Context, ws, id string, from branchFrom) error {
+func (s *store) makeParts(ctx context.Context, ws, id string, from branchFrom) (dropped []string, err error) {
 	defer s.lock(ws)()
 	c, ok := s.card(ws, id)
 	b, known := s.board(ws, c.Board)
 	if _, held := s.claim(ws, id); !ok || !known || held || !splits(b, c) {
-		return nil
+		return nil, nil
 	}
 	now, taken := s.now(), from.taken
 	if c.Branch == "" {
 		if startBase(c, b) != from.base {
-			return nil
+			return nil, nil
 		}
 		takeBranch(&c, b, branchName(b, c, taken))
 	}
@@ -191,7 +195,7 @@ func (s *store) makeParts(ctx context.Context, ws, id string, from branchFrom) e
 			takeBranch(&part, partBoard(b, c), branchName(b, part, taken))
 			taken = append(taken, part.Branch)
 			if err := s.putCardLocked(ctx, ws, &part, now, nil); err != nil {
-				return err
+				return dropped, err
 			}
 			s.touched(ws, part.ID, "")
 		}
@@ -200,18 +204,19 @@ func (s *store) makeParts(ctx context.Context, ws, id string, from branchFrom) e
 				continue
 			}
 			if err := s.dropCardLocked(ctx, ws, old.ID); err != nil {
-				return err
+				return dropped, err
 			}
+			dropped = append(dropped, old.ID)
 		}
 	}
 	c.Split = &Split{Made: true}
 	c.State, c.Updated = stateParts, now
 	c.noWait()
 	if err := s.putCardLocked(ctx, ws, &c, now, nil); err != nil {
-		return err
+		return dropped, err
 	}
 	s.touched(ws, c.ID, "")
-	return nil
+	return dropped, nil
 }
 
 func (a *app) haltPart(ctx context.Context, ws string, part Card) error {

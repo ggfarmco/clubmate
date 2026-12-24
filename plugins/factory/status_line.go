@@ -298,7 +298,8 @@ func (a *app) onlyReads(ws, id string, ev pluginsdk.UIEvent) bool {
 		return false
 	case actionKey:
 		combo, _ := stringValue(ev.Value)
-		return !slices.Contains(watchedKeys, combo)
+		kind, _ := pageOf(id)
+		return !watchedKey(kind, combo)
 	}
 	return !slices.Contains(watchedActions, ev.Action)
 }

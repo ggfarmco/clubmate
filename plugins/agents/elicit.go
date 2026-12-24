@@ -85,6 +85,7 @@ type elicitationPayload struct {
 type elicitationAnswerPayload struct {
 	Request  string                  `json:"request"`
 	Response acp.ElicitationResponse `json:"response"`
+	By       string                  `json:"by,omitempty"`
 }
 
 type elicitationCompletePayload struct {
@@ -187,7 +188,11 @@ func (a *app) elicitationCommand(_ context.Context, cmd pluginsdk.CommandRun, ar
 	if mayAnswerAsk(cmd.Via, cmd.Agent, cmd.Caller) && args.Action == acp.ElicitationAccept {
 		s.userSpoke()
 	}
-	return nil, s.respond(args.Request, acp.ElicitationResponse{Action: args.Action, Content: answersContent(el, args.Answers)})
+	by := ""
+	if a.bySession(cmd) {
+		by = origin(cmd)
+	}
+	return nil, s.respond(args.Request, acp.ElicitationResponse{Action: args.Action, Content: answersContent(el, args.Answers)}, by)
 }
 
 func (s *session) requestElicitation(ctx context.Context, request string, params json.RawMessage) acp.ElicitationResponse {
@@ -222,6 +227,10 @@ func (s *session) requestElicitation(ctx context.Context, request string, params
 	case out = <-perm.elicit:
 	case <-perm.reply:
 	case <-ctx.Done():
+		select {
+		case out = <-perm.elicit:
+		default:
+		}
 	}
 	s.closeElicitation(id, out)
 	return out
@@ -230,7 +239,11 @@ func (s *session) requestElicitation(ctx context.Context, request string, params
 func (s *session) closeElicitation(id string, out acp.ElicitationResponse) {
 	s.mu.Lock()
 	delete(s.perms, id)
-	s.recordLocked(actorUser, kindElicitationAnswer, elicitationAnswerPayload{Request: id, Response: out})
+	by := ""
+	if i, ok := s.index[key(entryElicitation, id)]; ok {
+		by = s.entries[i].answeredBy
+	}
+	s.recordLocked(actorUser, kindElicitationAnswer, elicitationAnswerPayload{Request: id, Response: out, By: by})
 	finish := s.settleLocked()
 	s.mu.Unlock()
 	s.changed(changeStatus, true)
@@ -242,10 +255,16 @@ func (s *session) closeElicitation(id string, out acp.ElicitationResponse) {
 	}
 }
 
-func (s *session) respond(id string, resp acp.ElicitationResponse) error {
+func (s *session) respond(id string, resp acp.ElicitationResponse, by string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.respondLocked(id, resp)
+	if err := s.respondLocked(id, resp); err != nil {
+		return err
+	}
+	if i, ok := s.index[key(entryElicitation, id)]; ok {
+		s.entries[i].answeredBy = by
+	}
+	return nil
 }
 
 func (s *session) respondLocked(id string, resp acp.ElicitationResponse) error {
@@ -260,6 +279,7 @@ func (s *session) respondLocked(id string, resp acp.ElicitationResponse) error {
 	}
 	delete(s.perms, id)
 	delete(s.prefills, id)
+	s.entries[i].replied = true
 	perm.elicit <- out
 	return nil
 }
@@ -276,6 +296,7 @@ func (s *session) completeElicitation(elicitationID string) bool {
 		}
 		if perm := s.perms[en.ID]; perm != nil {
 			delete(s.perms, en.ID)
+			en.replied = true
 			perm.elicit <- acp.ElicitationResponse{Action: acp.ElicitationAccept}
 		}
 		if !en.Completed {
@@ -361,6 +382,7 @@ func (s *session) applyElicitationAnswer(e envelope) {
 	}
 	if i, ok := s.index[key(entryElicitation, p.Request)]; ok {
 		s.entries[i].Response, s.entries[i].AnsweredAt = &p.Response, e.TS
+		s.entries[i].answeredBy, s.entries[i].replied = p.By, false
 		s.touch(s.entries[i])
 	}
 }

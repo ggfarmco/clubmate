@@ -109,7 +109,7 @@ struct StackNodeView: View {
         case "event":
             stack
                 .environment(\.sduiGutter, false)
-                .padding(.leading, theme.gutter + theme.eventColumn)
+                .padding(.leading, theme.gutter + theme.eventColumn - theme.eventLead + (EventRow.leadWidth([], widest: node.string("lead"), theme: theme) ?? theme.eventLead))
                 .padding(.trailing, theme.gutter)
         default: stack
         }

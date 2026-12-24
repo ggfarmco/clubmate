@@ -961,6 +961,23 @@
         }
       },
       {
+        "id": "agents.asked",
+        "title": "Read the answer to a session's question",
+        "hidden": true,
+        "scope": "workspace",
+        "readOnly": true,
+        "description": "Only the factory plugin: how a question of a session ended and what the user answered. Not for agents.",
+        "details": "Give session and exactly one of request (the id of a question card or of an ask doc) and turn (the turn that ended with a question in plain text). Reply {state, by?, at?, text?, fields? [{title, text, values, other}]}, read from the session's log, so it is the same after a restart. state: open (the user has not answered), answered (text or fields have the answer; values are the labels of the picked options), moved (the question went to an ask doc, which has a request of its own), closed (cancelled, withdrawn or overtaken by another prompt), gone (the log or the question is not there any more). by names the session that answered in place of the user. A call from an agent session or from another plugin is refused with \"only the factory plugin may run this command\".",
+        "args": {
+          "properties": {
+            "session": {"type": "string", "description": "The session that asked."},
+            "request": {"type": "string", "description": "The id of the question."},
+            "turn": {"type": "integer", "description": "The turn that ended with the question."}
+          },
+          "required": ["session"]
+        }
+      },
+      {
         "id": "agents.secret-ask",
         "title": "Ask the user to allow a secret",
         "hidden": true,

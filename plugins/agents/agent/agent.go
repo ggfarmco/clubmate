@@ -79,6 +79,7 @@ type SessionInput struct {
 	Restricted      bool
 	NoAutoMemory    bool
 	DisallowedTools []string
+	Reads           []string
 	Night           *Night
 	Delegated       bool
 }

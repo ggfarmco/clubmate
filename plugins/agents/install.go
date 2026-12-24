@@ -19,6 +19,7 @@ import (
 	"clubmate/plugins/agents/agent/claude"
 	"clubmate/plugins/internal/agentsapi"
 	"clubmate/plugins/internal/environ"
+	"clubmate/plugins/internal/factoryapi"
 	"clubmate/plugins/internal/landgate"
 )
 
@@ -148,8 +149,8 @@ func coreDirs() []acp.EnvVariable {
 	return out
 }
 
-func sessionInput(ag agent.Agent, rec record, advisor string, self selfParts, chrome, plain bool) agent.SessionInput {
-	in := agent.SessionInput{RecordID: rec.ID, Worktree: rec.Worktree, Advisor: advisor, Env: map[string]string{agentSessionEnv: rec.ID}, Chrome: chrome, Lean: rec.lean(), NoAdvisor: rec.lean(), Restricted: rec.restricted(), DisallowedTools: rec.DisallowedTools, Delegated: rec.ParentSession != "" && !rec.isAside()}
+func sessionInput(stateDir string, ag agent.Agent, rec record, advisor string, self selfParts, chrome, plain bool) agent.SessionInput {
+	in := agent.SessionInput{RecordID: rec.ID, Worktree: rec.Worktree, Advisor: advisor, Env: map[string]string{agentSessionEnv: rec.ID}, Chrome: chrome, Lean: rec.lean(), NoAdvisor: rec.lean(), Restricted: rec.restricted(), DisallowedTools: rec.DisallowedTools, Reads: cardReads(stateDir, rec), Delegated: rec.ParentSession != "" && !rec.isAside()}
 	if rec.Night != "" {
 		in.Night = &agent.Night{Tools: nightTools, MaxTurns: nightMaxTurns, Allow: rec.Allow}
 	}
@@ -178,6 +179,20 @@ func sessionInput(ag agent.Agent, rec record, advisor string, self selfParts, ch
 	}
 	in.SystemText = text
 	return in
+}
+
+func cardReads(stateDir string, rec record) []string {
+	if stateDir == "" || rec.Card == nil {
+		return nil
+	}
+	factory := filepath.Join(filepath.Dir(stateDir), factoryPlugin)
+	var out []string
+	for _, card := range []string{rec.Card.ID, rec.Card.Root()} {
+		if dir := factoryapi.DossierFolder(factory, rec.Workspace, card); card != "" && dir != "" {
+			out = appendNew(out, dir)
+		}
+	}
+	return out
 }
 
 func askTool(ag agent.Agent) string {

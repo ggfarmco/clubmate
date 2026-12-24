@@ -1,6 +1,6 @@
 # Clubmate for Mac privacy policy
 
-Last updated: 23 December 2026
+Last updated: 24 December 2026
 
 This page tells what Clubmate for Mac sends from your Mac, where it goes and who can read it. The iPhone and iPad app has [its own page](privacy.md).
 
@@ -57,8 +57,8 @@ Speech is turned into text on this Mac unless you pick an ElevenLabs model. What
 
 Factory boards stay on this Mac until you move one to a team server. From then on your Mac sends that board to the server, and each change of it.
 
-- **What goes out:** the cards, the threads, the decisions, the names of the agents and people, and the documents and images that the cards name.
-- **What stays:** the sessions of your agents, diffs, code files and the memory of the agents. Folder paths and the keys and passwords that Clubmate knows are cut out of the texts. Clubmate cannot find every secret.
+- **What goes out:** the cards, the threads, the decisions with their reasons, the names of the agents and people, and the newest version of the documents and images that the cards name.
+- **What stays:** the text of your answers to questions, older versions of documents, the sessions of your agents, diffs, code files and the memory of the agents. Folder paths and the keys and passwords that Clubmate knows are cut out of the texts. Clubmate cannot find every secret.
 - **Who can read it:** the people you invite, the AI agents that they use on their own Macs, and whoever runs the server. We do not run it and receive nothing from it.
 - **When you stop:** you can take the board back. The server then deletes its copy, but its backups and what people have read stay. If the server does not answer, you can take the board back without it, and the copy on the server stays.
 

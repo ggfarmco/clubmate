@@ -281,11 +281,15 @@ func (w waiter) onlyKind(sums timeSums) kindWords {
 }
 
 func clockOrDate(at, near time.Time) string {
-	at, near = at.In(time.Local), near.In(time.Local)
-	if at.YearDay() == near.YearDay() && at.Year() == near.Year() {
-		return at.Format(clockLayout)
+	if sameDay(at, near) {
+		return at.In(time.Local).Format(clockLayout)
 	}
-	return at.Format(entryLayout)
+	return at.In(time.Local).Format(entryLayout)
+}
+
+func sameDay(at, near time.Time) bool {
+	at, near = at.In(time.Local), near.In(time.Local)
+	return at.YearDay() == near.YearDay() && at.Year() == near.Year()
 }
 
 func datedSpan(from, to time.Time, open bool) string {

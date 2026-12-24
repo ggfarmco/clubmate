@@ -657,7 +657,7 @@ func (a *app) cardColumn(c Card, b Board) string {
 func (a *app) cardMarks(c Card) []string {
 	var marks []string
 	if c.Marks.DecidedForYou {
-		marks = append(marks, a.voice("decided for you", "decided for %s"))
+		marks = append(marks, a.decidedBadge())
 	}
 	if c.Marks.SkippedByHand != nil {
 		marks = append(marks, markSkippedByHand)

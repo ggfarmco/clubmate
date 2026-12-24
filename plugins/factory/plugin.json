@@ -462,7 +462,7 @@
         "agent": true,
         "readOnly": true,
         "description": "Show one card with its timeline (posts, moves, verdicts, marks), oldest first, and its gate requests.",
-        "details": "Returns {card, timeline, total, requests, parts?, council?, ballot?}. council holds the experts who look at the card before its step, ballot their vote at the gate: {id, kind (opinions|votes), step, rule, state (open|closed|stopped), in, of, outcome (on|back|user), deadline, seats [{role, title, agent, state (waiting|working|in|missing|skipped), word, why, text}]}; while it is open an agent sees only the counts and its own seat, and not the questions of the other experts. A card in the state council waits for its experts. parts is there for a card built in parts: [{id, number (16.3), title, state, step, word (its state in words), lines (planned), size (written), landed (lines after its landing), over (why it is over the limit), why (why it is blocked, or why it was planned that big), after (ids it builds on), commit}]; factory_card with such an id shows the part. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval, capReached and prClosed show in the Needs you column, blocked in the column of kind blocked, shown as Stuck, wontDo in Archive; else the column of its step). A queued card may have waits, why it is not taken yet, such as \"Dev-1 busy with #28 on Checkout\", \"Dev-1 asks you about #28\" (the user must answer card #28 first), \"all 3 agents busy\", \"waits for Dev-1, who did Plan, busy with #28\" (a step with sameAgentAs whose agent is busy) or \"waits for a sign-in to codex\" (no agent of the role can run until a sign-in). waitsFor is the same as a list: [{agent, name, did (the step of sameAgentAs), cards: [{card, no, on (the title of the other board), state, back}]}]. state pullRequest is a card whose pull request is open and waits for the team; prClosed is one whose pull request was closed without a merge. pr (and revertPR, of a revert) is {number, url, state (open|closed|merged), title, base, draft, ready, conflict, checks (none|running|passed|failed), failed, review (none|changes|approved), said, commit, unread {since, kind, why} (the host was not read since then; the rest is as it was)}. requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), ask (a question in one short line), form (the whole question when it was read: text, fields with key, kind choice|multi|text, title, text, options and other), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run, noFallback (taken-back or decider-failed: why only the user decides now), past {by, at, kind} (who decided before the request came back to the user)}; a request with no verdict is open.",
+        "details": "Returns {card, timeline, total, requests, parts?, council?, ballot?, documents?, decisions?}. documents are the documents of the card: [{id (fdoc_…), kind (design|plan|spec|other), name, versions [{id (fdv_…), title, step, by, at, named (the agent named it; else the gate only showed it), path (the copy that Clubmate keeps: read this one, the original can be rewritten or gone), noCopy (why there is no copy), fate {kind (approved|sentBack: the verdict of a gate; reviewed: an agent's check; atOpen: the gate showed it when it opened, and another version when it was decided; atVerdict: a gate was approved with it, but it came after that gate opened), by, at} (what came of it; none when nothing did)}]}], versions oldest first. decisions are the decisions that agents named: [{id (fd_…), step, run, round, by, at, what, why, rejected [{what, why}], replaces}]. council holds the experts who look at the card before its step, ballot their vote at the gate: {id, kind (opinions|votes), step, rule, state (open|closed|stopped), in, of, outcome (on|back|user), deadline, seats [{role, title, agent, state (waiting|working|in|missing|skipped), word, why, text}]}; while it is open an agent sees only the counts and its own seat, and not the questions of the other experts. A card in the state council waits for its experts. parts is there for a card built in parts: [{id, number (16.3), title, state, step, word (its state in words), lines (planned), size (written), landed (lines after its landing), over (why it is over the limit), why (why it is blocked, or why it was planned that big), after (ids it builds on), commit}]; factory_card with such an id shows the part. timeline holds the last limit entries (default 50, at most 200) before entry number before (default the end), oldest first; total is the count of all entries. An entry is {id, at, by, kind (move|post|verdict|mark|retro), from, to, step, why, text, run, back}. An unknown id fails with \"card not found\". The card has column, the board column it shows in (state first: asksYou, waitsForApproval, capReached and prClosed show in the Needs you column, blocked in the column of kind blocked, shown as Stuck, wontDo in Archive; else the column of its step). A queued card may have waits, why it is not taken yet, such as \"Dev-1 busy with #28 on Checkout\", \"Dev-1 asks you about #28\" (the user must answer card #28 first), \"all 3 agents busy\", \"waits for Dev-1, who did Plan, busy with #28\" (a step with sameAgentAs whose agent is busy) or \"waits for a sign-in to codex\" (no agent of the role can run until a sign-in). waitsFor is the same as a list: [{agent, name, did (the step of sameAgentAs), cards: [{card, no, on (the title of the other board), state, back}]}]. state pullRequest is a card whose pull request is open and waits for the team; prClosed is one whose pull request was closed without a merge. pr (and revertPR, of a revert) is {number, url, state (open|closed|merged), title, base, draft, ready, conflict, checks (none|running|passed|failed), failed, review (none|changes|approved), said, commit, unread {since, kind, why} (the host was not read since then; the rest is as it was)}. requests are the card's gate and question requests, oldest first: {id, card, step, kind (gate|question), ask (a question in one short line), form (the whole question when it was read: text, fields with key, kind choice|multi|text, title, text, options and other), from, to, decider, fallback {after, to}, created, deadline, paused, pausedLeft (nanoseconds), waitsForLimit, limitBack, verdict {kind, to, notes, by, at, byFallback}, givenBack, read, run, noFallback (taken-back or decider-failed: why only the user decides now), past {by, at, kind} (who decided before the request came back to the user), answer {state (open|answered|moved|closed|gone), by, at, text, fields [{title, text, values, other}]} (the user's answer to a question; gone: its text could not be read), docsAtOpen and docs {versions [fdv_…]} (the versions of the documents at the gate when it opened and when it was decided)}; a request with no verdict is open.",
         "args": {
           "properties": {
             "card": {
@@ -1998,8 +1998,8 @@
         "title": "End a card step",
         "hidden": true,
         "agent": true,
-        "description": "End your Factory step on a card: give the next step (one the board allows from your step) and notes on what you did and why. When nobody needs the card any more, give close (the reason) in place of next: the user then closes the card or keeps it. Call it once, as the last thing in your step. A plan step cuts a big card with parts. The Developer's step also passes changed, check, notDone and shots, the result the user reads at the final gate.",
-        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". While the step waits for another card (factory_card_wait) it is refused with \"card #50 waits for #39: end your turn. …\"; when that card is done but the turn that recorded the wait still runs, with \"the step goes on when this turn ends: end your turn. …\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. The gate page and the preview in Needs you list the documents (.html, .htm, .md, .markdown, .mmd) whose full paths the notes name (a relative path is only a mention): files that exist in the card's worktree or a workspace folder, at most 6; a click opens one. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. parts cuts a big card: independent parts are built at the same time and land in the card's branch. It is accepted only on a step before the board's first code step. Left out, the stored cut stays; [] keeps the card whole. The cut is refused with all its faults in one text and nothing is stored when it has fewer than 2 or more than 20 parts, a key twice, an after that names no part or makes a circle, lines of 0, more than 3000 lines without why, no files, a path that is not relative to the repo, or two parts that can run at the same time (neither waits for the other) and claim one file or folder. It is refused also on a part (\"a part of a card cannot be cut again\"), on or after the code step, and when the card's parts exist: such a card is not cut twice, and ending a step before the code then means that one developer builds what is open. When you end the code step of a part, Clubmate counts its code lines against the card's branch (added lines; tests, test data, docs, design, data, vendored and generated files do not count): over 3000 it is refused with the number until you give the reason in over, and the reason stays while the part is over the limit; \"could not measure the part, call again: …\" stores nothing. over on any other step is refused. The part is counted again when it lands; a reason needed only then goes through factory_thread_post with over. The timeline gets a mark \"cut into 7 parts · 14,200 lines · longest chain 6,100 (43%)\". skipExperts leaves experts out of the councils and votes of this card, each with its reason; it is accepted only at the Analyst's step (\"only the Analyst's step leaves experts out with skipExperts\") and refuses a role that is no expert or voter of another step; the experts and voters of the Analyst's own step always stay. A gate with a committee opens a vote of the experts in place of a request to the user. An expert's run is refused with \"you are an expert on this card, you do not end its step: give your opinion with factory_opinion\". changed, check, notDone and shots are the result of the card, for the user: only the Developer's step (the first code step of the board) may pass them, else the call fails, and check, notDone and shots need changed. They stand on your session's page and, instead of the step summary, on the final gate, beside the facts Clubmate reads itself (branch, files, land tests); the post in the thread is the notes, then \"Changed:\", \"Check:\" and \"Not done:\", 20000 characters together. changed has at most 400 characters, check and notDone 3 items of 200 each, shots 6 images of 8 MiB (png, jpg, gif, webp; an absolute path or one in the worktree), which Clubmate copies. A text over its limit or a file that is missing or not an image fails the call with \"the result was refused: …\", and the card stays: correct it and call again. When the Developer's step ends without changed, the gate shows the step summary. close (1 to 500 characters) in place of next suggests closing the card: the card stays on your step, waits in Needs you with your reason, and no session starts for it until the user answers. When the user keeps it, your step starts again, in this session when it is still open, and the prompt has the user's note. A part of a card has no close: write in the notes what is not needed and give next. Exactly one of next and close: both get \"give next or close, not both\", none gets \"next or close is required\". It frees your claim and posts no notification. Returns {card, entries}. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
+        "description": "End your Factory step on a card: give next (a step the board allows from yours) and notes, or close when nobody needs the card any more. Call it once, as the last thing in your step. Name the documents and the decisions of the step with docs and decisions. A plan step cuts a big card with parts. The Developer's step also passes changed, check, notDone and shots, the result the user reads at the final gate.",
+        "details": "Only the run that took the card's current step may call it (your session maps to that run); another caller gets \"only the run of the card's current step can end the step\". While the step waits for another card (factory_card_wait) it is refused with \"card #50 waits for #39: end your turn. …\"; when that card is done but the turn that recorded the wait still runs, with \"the step goes on when this turn ends: end your turn. …\". next must be a move the board allows from the card's step, else \"the board does not allow this move\". conditions (at most 10 names of 1 to 40 characters) are added to the card's conditions before the move, so a gate that applies only with a condition sees them. The notes (20000 characters at most) go to the card's thread as your post. The gate page and the preview in Needs you list the documents that you give in docs, then those (.html, .htm, .md, .markdown, .mmd) whose full paths the notes name (a relative path is only a mention): files that exist in the card's worktree or a workspace folder. The list stops at 6, but a document from docs always stays; a click opens one. A gate at the end of your step opens (the card then waits for its decider) or, when its conditions are not on the card, is marked \"skipped by the Analyst\"; else the card moves to next and waits there for the agent of that step. A back move past its round cap leaves the card on your step with the state capReached. parts cuts a big card: independent parts are built at the same time and land in the card's branch. It is accepted only on a step before the board's first code step. Left out, the stored cut stays; [] keeps the card whole. The cut is refused with all its faults in one text and nothing is stored when it has fewer than 2 or more than 20 parts, a key twice, an after that names no part or makes a circle, lines of 0, more than 3000 lines without why, no files, a path that is not relative to the repo, or two parts that can run at the same time (neither waits for the other) and claim one file or folder. It is refused also on a part (\"a part of a card cannot be cut again\"), on or after the code step, and when the card's parts exist: such a card is not cut twice, and ending a step before the code then means that one developer builds what is open. When you end the code step of a part, Clubmate counts its code lines against the card's branch (added lines; tests, test data, docs, design, data, vendored and generated files do not count): over 3000 it is refused with the number until you give the reason in over, and the reason stays while the part is over the limit; \"could not measure the part, call again: …\" stores nothing. over on any other step is refused. The part is counted again when it lands; a reason needed only then goes through factory_thread_post with over. The timeline gets a mark \"cut into 7 parts · 14,200 lines · longest chain 6,100 (43%)\". skipExperts leaves experts out of the councils and votes of this card, each with its reason; it is accepted only at the Analyst's step (\"only the Analyst's step leaves experts out with skipExperts\") and refuses a role that is no expert or voter of another step; the experts and voters of the Analyst's own step always stay. A gate with a committee opens a vote of the experts in place of a request to the user. An expert's run is refused with \"you are an expert on this card, you do not end its step: give your opinion with factory_opinion\". changed, check, notDone and shots are the result of the card, for the user: only the Developer's step (the first code step of the board) may pass them, else the call fails, and check, notDone and shots need changed. They stand on your session's page and, instead of the step summary, on the final gate, beside the facts Clubmate reads itself (branch, files, land tests); the post in the thread is the notes, then \"Changed:\", \"Check:\" and \"Not done:\", 20000 characters together. changed has at most 400 characters, check and notDone 3 items of 200 each, shots 6 images of 8 MiB (png, jpg, gif, webp; an absolute path or one in the worktree), which Clubmate copies. A text over its limit or a file that is missing or not an image fails the call with \"the result was refused: …\", and the card stays: correct it and call again. When the Developer's step ends without changed, the gate shows the step summary. close (1 to 500 characters) in place of next suggests closing the card: the card stays on your step, waits in Needs you with your reason, and no session starts for it until the user answers. When the user keeps it, your step starts again, in this session when it is still open, and the prompt has the user's note. A part of a card has no close: write in the notes what is not needed and give next. Exactly one of next and close: both get \"give next or close, not both\", none gets \"next or close is required\". docs (at most 6: {path, kind, name}) names the documents of this step: the card keeps a copy of each file as it is now, and shows it later, also when the file is rewritten or gone. path is the full path of an .html, .htm, .md, .markdown or .mmd file, kind is design, plan, spec or other, name is 1 to 80 characters. Kind and name say which document it is, not the path: the same kind and name in a later round, also from another file, adds a version, a file that did not change since the last version adds none, and another name makes another document. A file that was only mentioned in notes before takes the kind and the name that you give it. When docs is left out, the documents that the gate shows are kept without a name. Drafts, logs and test output are no documents. A file that does not exist, is a copy that Clubmate keeps (the paths in your prompt: name the file that you wrote), is over 4 MiB or is HTML with images in files beside it is refused, with what to repair (make it smaller, put the images into the file); images beside a Markdown file are copied with it. decisions (at most 10: {what, why, rejected [{what, why}], replaces}) are the choices of this step that shape the work, such as an architecture or a direction of the design; no steps done, no findings. what is one sentence of 1 to 200 characters, why 1 to 600, rejected at most 5 with the same limits (its why can be empty), replaces the id fd_… of an earlier decision of this card that this one replaces: the old one stays and names the new one. The same call again in the same round of the step replaces its decisions, a later round adds. A wrong entry in docs or decisions, or a card with no more room for them (240 KiB), refuses the call, and nothing on the card changes. It frees your claim and posts no notification. Returns {card, entries, documents?, decisions?}: documents has one line for each document, such as \"Design: version 3\", \"Plan: version 1, not changed\" or \"Plan: new document\" (a new document where you wanted a version means that the kind or the name changed), decisions the ids of the stored decisions. On a board of a team server that another Mac runs now, nothing changes and the call fails with \"This board runs on ‹Mac› now. Your result is not taken. Stop here and do not try again; your work stays in this worktree.\" While that server does not answer after a sleep or a restart, the call can fail after 25 seconds with \"this board waits for the answer of its team server\": call it again later.",
         "args": {
           "properties": {
             "card": {
@@ -2008,7 +2008,7 @@
             },
             "close": {
               "type": "string",
-              "description": "In place of next, not for a part: why nobody needs the card, the main fact first, up to 500 characters, in the language of the card's text."
+              "description": "In place of next, not for a part: why nobody needs the card, up to 500 characters, in the card's language."
             },
             "next": {
               "type": "string",
@@ -2016,7 +2016,7 @@
             },
             "notes": {
               "type": "string",
-              "description": "What you did and why, for the card's thread. Write the full path of each document (.html, .md, .mmd) the user should look at: the gate page shows it."
+              "description": "What you did and why, for the card's thread. The gate page shows each document (.html, .md, .mmd) whose full path it names."
             },
             "conditions": {
               "type": "array",
@@ -2025,13 +2025,87 @@
               },
               "description": "Conditions that are true of the card, such as architecture."
             },
+            "docs": {
+              "type": "array",
+              "description": "Up to 6 documents of this step. Keep kind and name in later rounds: that adds a version.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Full path."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "design",
+                      "plan",
+                      "spec",
+                      "other"
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Short name."
+                  }
+                },
+                "required": [
+                  "path",
+                  "kind",
+                  "name"
+                ]
+              }
+            },
+            "decisions": {
+              "type": "array",
+              "description": "Up to 10 choices that shape the work.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "what": {
+                    "type": "string",
+                    "description": "One sentence, up to 200 characters."
+                  },
+                  "why": {
+                    "type": "string",
+                    "description": "Up to 600 characters."
+                  },
+                  "rejected": {
+                    "type": "array",
+                    "description": "What you did not take.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "what": {
+                          "type": "string"
+                        },
+                        "why": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "what"
+                      ]
+                    }
+                  },
+                  "replaces": {
+                    "type": "string",
+                    "description": "Id fd_… of the decision it replaces."
+                  }
+                },
+                "required": [
+                  "what",
+                  "why"
+                ]
+              }
+            },
             "over": {
               "type": "string",
               "description": "Code step of a part over 3000 lines of code only: why it is larger."
             },
             "parts": {
               "type": "array",
-              "description": "Before the code step, for a card over about 3000 lines of code: the parts to build. Left out = keep the stored cut; [] = keep the card whole.",
+              "description": "Before the code step, for a card over about 3000 lines of code. Left out = keep the stored cut; [] = keep the card whole.",
               "items": {
                 "type": "object",
                 "properties": {
@@ -2045,7 +2119,7 @@
                   },
                   "text": {
                     "type": "string",
-                    "description": "What it builds and how to prove it, for a developer who did not read this session."
+                    "description": "What it builds and how to prove it, for a new developer."
                   },
                   "files": {
                     "type": "array",
@@ -2081,7 +2155,7 @@
             },
             "skipExperts": {
               "type": "array",
-              "description": "Analyst's step only: experts of later steps this card does not need. Left out = keep the list; [] = all look at it.",
+              "description": "Analyst's step only: experts this card does not need. Left out = keep the list; [] = all look at it.",
               "items": {
                 "type": "object",
                 "properties": {
@@ -2109,7 +2183,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Up to 3 things only the user can check, 200 characters each; a later one starts with \"after it lands\"."
+              "description": "Up to 3 things only the user can check, 200 characters each."
             },
             "notDone": {
               "type": "array",

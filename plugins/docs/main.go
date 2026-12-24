@@ -39,7 +39,7 @@ type docs struct {
 	h       *pluginsdk.Host
 	clock   clock
 	uploads string
-	shared  string
+	factory string
 	index   fileindex.Index
 	mu      sync.Mutex
 	spaces  map[string]*space
@@ -111,7 +111,7 @@ func main() {
 	}
 	d := newDocs(realClock{}, uploads)
 	if uploads != "" {
-		d.shared = filepath.Join(filepath.Dir(pluginsdk.StateDir()), factoryPlugin, "shared")
+		d.factory = filepath.Join(filepath.Dir(pluginsdk.StateDir()), factoryPlugin)
 	}
 	pluginsdk.Main(pluginsdk.Plugin{Init: d.init, Command: d.command, UIEvent: d.uiEvent, BusEvent: d.busEvent, FSChanged: d.fsChanged})
 }

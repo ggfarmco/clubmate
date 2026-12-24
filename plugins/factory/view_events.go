@@ -95,7 +95,7 @@ func (a *app) eventRow(ws string, b Board, e Entry) sdui.Item {
 		row.Label, row.Strong = who+" · "+verdictWord(e.Text), true
 		text := "at " + stepName(b, e.Step)
 		if e.ByFallback {
-			row.Badge = a.voice("decided for you", "decided for %s")
+			row.Badge = a.decidedBadge()
 			if e.Ran != "" {
 				row.Label = shortWho(e.By, who) + " not available · " + titleCase(e.Ran) + " decided"
 				text = verdictWord(e.Text) + " " + text

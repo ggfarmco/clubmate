@@ -15,6 +15,7 @@ import (
 	"clubmate/pkg/docext"
 	"clubmate/pkg/pluginsdk"
 	"clubmate/pkg/sdui"
+	"clubmate/plugins/factory/internal/dossier"
 	"clubmate/plugins/internal/gitrepo"
 )
 
@@ -42,7 +43,13 @@ type shownDoc struct {
 	Title  string
 	Rel    string
 	Closed bool
+
+	attached bool
+	named    bool
+	copied   dossier.Version
 }
+
+func (d shownDoc) source() string { return cmp.Or(d.copied.Origin.Path, d.Path) }
 
 func mentionedDocs(text string) []string {
 	var out []string
@@ -144,12 +151,45 @@ func (a *app) stepDocs(ctx context.Context, ws string, c Card, step string) []sh
 	if a.guest != nil {
 		return a.guest.shown(c.ID, step)
 	}
-	roots := a.docRoots(ctx, ws, c.ID)
-	if len(roots) == 0 {
-		return nil
+	docs, _ := a.docsOf(a.docRoots(ctx, ws, c.ID), ws, c, step)
+	return docs
+}
+
+func (a *app) docsOf(roots []string, ws string, c Card, step string) (out []shownDoc, post Entry) {
+	entries := a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))
+	mentioned, post := docsAt(roots, entries, c.Attachments, step)
+	have := a.dossiers.Of(ws, c.ID)
+	named := have.NamedSince(step, arrivedAt(entries, step))
+	if post.Step != "" && post.Step != step {
+		named = append(named, have.NamedSince(post.Step, arrivedAt(entries, post.Step))...)
 	}
-	var out []shownDoc
-	add := func(path, title string) {
+	has := func(path string) bool {
+		return slices.ContainsFunc(out, func(d shownDoc) bool { return d.Path == path })
+	}
+	for _, v := range named {
+		d, ok := findDoc(v.Origin.Path, roots)
+		if !ok {
+			name := filepath.Base(v.Origin.Path)
+			d = shownDoc{Path: a.dossiers.Path(ws, c.ID, v), Title: cmp.Or(v.Title, name), Rel: name, copied: v}
+		}
+		if d.Path != "" && !has(d.Path) {
+			d.named = true
+			out = append(out, d)
+		}
+	}
+	for _, d := range mentioned {
+		if len(out) < maxShownDocs && !has(d.Path) {
+			out = append(out, d)
+		}
+	}
+	return out, post
+}
+
+func docsAt(roots []string, entries []Entry, attachments []Attachment, step string) (out []shownDoc, post Entry) {
+	if len(roots) == 0 {
+		return nil, Entry{}
+	}
+	add := func(path, title string, attached bool) {
 		d, ok := findDoc(path, roots)
 		if !ok || len(out) == maxShownDocs || slices.ContainsFunc(out, func(have shownDoc) bool { return have.Path == d.Path }) {
 			return
@@ -157,9 +197,10 @@ func (a *app) stepDocs(ctx context.Context, ws string, c Card, step string) []sh
 		if title != "" {
 			d.Title = title
 		}
+		d.attached = attached
 		out = append(out, d)
 	}
-	entries := slices.DeleteFunc(slices.Clone(a.tl.list(ws, c.ID, 0, a.tl.count(ws, c.ID))), func(e Entry) bool {
+	entries = slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool {
 		return e.Kind == entryPost && !e.teamResult()
 	})
 	if note, ok := stepNoteOf(entries, step); ok {
@@ -168,24 +209,28 @@ func (a *app) stepDocs(ctx context.Context, ws string, c Card, step string) []sh
 			if e.Kind != entryPost || e.Step != from {
 				continue
 			}
+			if post.ID == "" {
+				post = e
+			}
 			for _, path := range mentionedDocs(e.Text) {
-				add(path, "")
+				add(path, "", false)
 			}
 			if len(out) > 0 {
+				post = e
 				break
 			}
 		}
 	}
-	for _, at := range c.Attachments {
-		add(at.Path, at.Title)
+	for _, at := range attachments {
+		add(at.Path, at.Title, true)
 	}
-	return out
+	return out, post
 }
 
 func docsNode(id string, docs []shownDoc) sdui.Node {
 	rows := make([]sdui.Item, 0, len(docs))
 	for _, d := range docs {
-		icon := "doc.richtext"
+		icon := iconFile
 		if d.Closed {
 			icon = "lock"
 		}

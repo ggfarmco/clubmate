@@ -113,7 +113,7 @@ func (a *app) elicitAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, n
 		}
 		return a.host.RunCommand(ctx, docsOpenCmd, ev.WorkspaceID, docsOpenArgs{Path: path, Session: s.snapshot().ID}, nil)
 	case actElicitDecline:
-		return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationDecline})
+		return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationDecline}, "")
 	case actElicitAskAgain:
 		return a.askAgain(s, id)
 	case actElicitAnswerHere:
@@ -128,14 +128,14 @@ func (a *app) elicitAct(ctx context.Context, ev pluginsdk.UIEvent, s *session, n
 		if err := openInBrowser(el.URL); err != nil {
 			return err
 		}
-		return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationAccept})
+		return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationAccept}, "")
 	}
 	var values map[string]any
 	if err := decode(ev.Value, &values); err != nil {
 		return err
 	}
 	s.userSpoke()
-	return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationAccept, Content: formContent(elicitationNode(s.snapshot().ID, id), el, values)})
+	return s.respond(id, acp.ElicitationResponse{Action: acp.ElicitationAccept, Content: formContent(elicitationNode(s.snapshot().ID, id), el, values)}, "")
 }
 
 func docked(sc screen) bool {

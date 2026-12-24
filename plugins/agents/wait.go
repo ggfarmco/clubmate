@@ -150,8 +150,9 @@ func (s *session) takeUserPrompts() *waitMessage {
 	var texts, told, ids, answered []string
 	var attachments []attachment
 	taken, user := false, false
+	var at time.Time
 	s.queue = slices.DeleteFunc(s.queue, func(q queuedPrompt) bool {
-		if q.From != "" || q.Notice || q.Message != nil || q.AskHold != "" || slices.ContainsFunc(q.Attachments, func(a attachment) bool { return a.Kind == "image" }) {
+		if q.From != "" || q.Notice || q.Answers || q.Message != nil || q.AskHold != "" || slices.ContainsFunc(q.Attachments, func(a attachment) bool { return a.Kind == "image" }) {
 			return false
 		}
 		if strings.TrimSpace(q.Text) != "" {
@@ -163,6 +164,7 @@ func (s *session) takeUserPrompts() *waitMessage {
 		ids = append(ids, q.Parts...)
 		answered = append(answered, q.Answered...)
 		taken = true
+		at = later(at, q.At)
 		user = user || !q.Relayed && userWrote(q.From, q.Text)
 		return true
 	})
@@ -172,7 +174,7 @@ func (s *session) takeUserPrompts() *waitMessage {
 	msg := waitMessage{Text: strings.Join(told, "\n\n"), Attachments: attachments}
 	if taken {
 		blocks := promptBlocks(promptArgs{Text: strings.Join(texts, "\n\n"), Attachments: attachments}, s.rec.Worktree, acp.PromptCapabilities{})
-		s.recordLocked(actorUser, kindPrompt, promptPayload{PromptRequest: acp.PromptRequest{SessionID: s.rec.AgentSessionID, Prompt: blocks}, Steered: true, Queued: ids, Relayed: !user})
+		s.recordLocked(actorUser, kindPrompt, promptPayload{PromptRequest: acp.PromptRequest{SessionID: s.rec.AgentSessionID, Prompt: blocks}, Steered: true, Queued: ids, Relayed: !user, At: at})
 	}
 	s.mu.Unlock()
 	if !taken {

@@ -31,7 +31,8 @@ const (
 	markGoesOn    = "goes on"
 
 	whyWaitsCard = "the card waits for another card"
-	whyBackAfter = "%s The approval was for landing after #%d, so it no longer counts."
+	yesLost      = " no longer counts."
+	whyBackAfter = "%s The approval was for landing after #%d, so it" + yesLost
 
 	textWaits    = "Card #%s waits for %s."
 	textStops    = "This step stops here: end your turn now. Clubmate prompts you in this session when it goes on."

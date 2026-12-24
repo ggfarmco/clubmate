@@ -13,6 +13,7 @@ const (
 	KindAgent   = "agent"
 	KindDocs    = "docs"
 	KindPerson  = "person"
+	KindDossier = "dossier"
 )
 
 type Body interface {
@@ -260,6 +261,16 @@ type Request struct {
 	Verdict       *Verdict      `json:"verdict,omitempty"`
 	NoFallback    string        `json:"noFallback,omitempty"`
 	Past          *Past         `json:"past,omitempty"`
+
+	Answered   *Answered `json:"answered,omitempty"`
+	Docs       *[]string `json:"docs,omitempty"`
+	DocsAtOpen *[]string `json:"docsAtOpen,omitempty"`
+}
+
+type Answered struct {
+	State string    `json:"state"`
+	By    string    `json:"by,omitempty"`
+	At    time.Time `json:"at,omitzero"`
 }
 
 type Past struct {
@@ -330,6 +341,45 @@ type DocImage struct {
 	Size   int64  `json:"size"`
 }
 
+type Dossier struct {
+	Board     string     `json:"board"`
+	Card      string     `json:"card"`
+	Documents []Document `json:"documents,omitempty"`
+	Decisions []Decision `json:"decisions,omitempty"`
+}
+
+type Document struct {
+	ID       string       `json:"id"`
+	Kind     string       `json:"kind"`
+	Name     string       `json:"name"`
+	Versions []DocVersion `json:"versions"`
+}
+
+type DocVersion struct {
+	ID    string    `json:"id"`
+	Step  string    `json:"step,omitempty"`
+	By    string    `json:"by,omitempty"`
+	At    time.Time `json:"at"`
+	Named bool      `json:"named,omitempty"`
+	File  Doc       `json:"file"`
+}
+
+type Decision struct {
+	ID       string     `json:"id"`
+	Step     string     `json:"step,omitempty"`
+	By       string     `json:"by,omitempty"`
+	At       time.Time  `json:"at"`
+	What     string     `json:"what"`
+	Why      string     `json:"why"`
+	Rejected []Rejected `json:"rejected,omitempty"`
+	Replaces string     `json:"replaces,omitempty"`
+}
+
+type Rejected struct {
+	What string `json:"what"`
+	Why  string `json:"why,omitempty"`
+}
+
 type Person struct {
 	ID      string `json:"id"`
 	Board   string `json:"board"`
@@ -366,18 +416,20 @@ func (a Agent) envelope() (Envelope, error) {
 func (d StepDocs) envelope() (Envelope, error) {
 	e := Envelope{Key: KindDocs + "/" + d.Card + "/" + d.Step, Kind: KindDocs, Board: d.Board, Card: d.Card}
 	for _, doc := range d.Docs {
-		if doc.SHA256 == "" {
-			continue
-		}
-		if err := CheckPlace(doc.Place); err != nil {
+		if err := e.nameDoc(doc); err != nil {
 			return Envelope{}, err
 		}
-		e.name(doc.SHA256)
-		for _, img := range doc.Images {
-			if err := CheckPlace(img.Place); err != nil {
+	}
+	return e, nil
+}
+
+func (d Dossier) envelope() (Envelope, error) {
+	e := Envelope{Key: KindDossier + "/" + d.Card, Kind: KindDossier, Board: d.Board, Card: d.Card}
+	for _, doc := range d.Documents {
+		for _, v := range doc.Versions {
+			if err := e.nameDoc(v.File); err != nil {
 				return Envelope{}, err
 			}
-			e.name(img.SHA256)
 		}
 	}
 	return e, nil
@@ -427,6 +479,22 @@ func (r Request) addresses() []string {
 	}
 	if r.Past != nil {
 		out = append(out, r.Past.By)
+	}
+	if r.Answered != nil {
+		out = append(out, r.Answered.By)
+	}
+	return out
+}
+
+func (d Dossier) addresses() []string {
+	var out []string
+	for _, doc := range d.Documents {
+		for _, v := range doc.Versions {
+			out = append(out, v.By)
+		}
+	}
+	for _, dec := range d.Decisions {
+		out = append(out, dec.By)
 	}
 	return out
 }

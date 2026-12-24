@@ -66,8 +66,8 @@ struct EventRow: View {
         return Text("\(label)\(detail)")
     }
 
-    static func leadWidth(_ items: [SDUIItem], theme: Theme) -> CGFloat? {
-        guard let longest = items.compactMap(\.lead).max(by: { $0.count < $1.count }) else { return nil }
+    static func leadWidth(_ items: [SDUIItem], widest: String?, theme: Theme) -> CGFloat? {
+        guard let longest = (items.compactMap(\.lead) + [widest].compactMap(\.self)).max(by: { $0.count < $1.count }) else { return nil }
         let text = (longest as NSString).size(withAttributes: [.font: theme.nsFont(size: theme.uiSize - 1, bold: false)]).width
         return max(theme.eventLead, text.rounded(.up) + 1)
     }
@@ -151,6 +151,10 @@ struct CellsRow: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var rowOutset: CGFloat = 0
+}
+
 struct RowChrome: ViewModifier {
     let selected: Bool
     let active: Bool
@@ -160,15 +164,16 @@ struct RowChrome: ViewModifier {
     let action: () -> Void
 
     @Environment(\.theme) private var theme
+    @Environment(\.rowOutset) private var outset
 
     func body(content: Content) -> some View {
         content
-            .background(background, ignoresSafeAreaEdges: [])
+            .background { background.padding(.horizontal, -outset) }
             .overlay {
                 if cursor && !selected { Rectangle().strokeBorder(theme.accent, lineWidth: theme.focusRing) }
             }
             .overlay(alignment: .leading) {
-                if selected && active { theme.accent.frame(width: 2) }
+                if selected && active { theme.accent.frame(width: 2).offset(x: -outset) }
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: action)

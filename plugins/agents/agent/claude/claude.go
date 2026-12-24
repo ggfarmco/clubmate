@@ -166,12 +166,19 @@ func (Agent) Session(in agent.SessionInput) agent.SessionParams {
 		opts.SettingSources = []string{}
 		opts.StrictMcpConfig = true
 	}
+	var allow []string
+	for _, dir := range in.Reads {
+		allow = append(allow, ReadRule(dir))
+	}
 	if in.Night != nil {
 		opts.Tools, opts.MaxTurns = in.Night.Tools, in.Night.MaxTurns
+		allow = append(allow, in.Night.Allow...)
+	}
+	if in.Night != nil || len(allow) > 0 {
 		if opts.Settings == nil {
 			opts.Settings = &acp.ClaudeCodeSettings{}
 		}
-		opts.Settings.Permissions = &acp.ClaudeCodePermissions{Allow: in.Night.Allow}
+		opts.Settings.Permissions = &acp.ClaudeCodePermissions{Allow: allow}
 	}
 	if in.Self.PluginDir != "" {
 		opts.Plugins = []acp.ClaudeCodePlugin{{Type: pluginType, Path: in.Self.PluginDir}}
@@ -184,6 +191,10 @@ func (Agent) Session(in agent.SessionInput) agent.SessionParams {
 		meta.SystemPrompt = &acp.SystemPromptMeta{Append: in.SystemText}
 	}
 	return agent.SessionParams{Meta: meta}
+}
+
+func ReadRule(dir string) string {
+	return "Read(/" + dir + "/**)"
 }
 
 func LeanOptions(opts *acp.ClaudeCodeOptions, plugins []string) {

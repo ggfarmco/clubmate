@@ -28,13 +28,17 @@ type sharedPaper struct {
 func papersOf(docs []boardwire.Doc) []sharedPaper {
 	out := make([]sharedPaper, 0, min(len(docs), maxShownDocs))
 	for _, d := range docs[:min(len(docs), maxShownDocs)] {
-		p := sharedPaper{Doc: d}
-		if d.SHA256 != "" {
-			p.Tree = treeOf(d)
-		}
-		out = append(out, p)
+		out = append(out, paperOf(d))
 	}
 	return out
+}
+
+func paperOf(d boardwire.Doc) sharedPaper {
+	p := sharedPaper{Doc: d}
+	if d.SHA256 != "" {
+		p.Tree = treeOf(d)
+	}
+	return p
 }
 
 func treeOf(d boardwire.Doc) string {
@@ -52,15 +56,22 @@ func (g *watching) shown(card, step string) []shownDoc {
 		d := shownDoc{Path: p.Tree, Title: cmp.Or(p.Title, "A document"), Rel: p.Place}
 		if p.Tree == "" {
 			d.Path = fmt.Sprintf("%s%d", noPaperPrefix, i)
-			d.Rel = "Not on the board. Ask " + g.owner.Name + " to share it."
-			if p.Not == notTooLarge {
-				d.Rel = fmt.Sprintf("%.1f MB. Too large for the board, 4 MB at most.", float64(p.Size)/(1<<20))
-			}
+			d.Rel = g.closedWords(p.Not, p.Size) + "."
 			d.Closed = true
 		}
 		out = append(out, d)
 	}
 	return out
+}
+
+func (g *watching) closedWords(why string, size int64) string {
+	switch why {
+	case notNewest:
+		return "The older copy is on " + g.owner.Name + "’s Mac"
+	case notTooLarge:
+		return fmt.Sprintf("%.1f MB. Too large for the board, 4 MB at most", float64(size)/(1<<20))
+	}
+	return "Not on the board. Ask " + g.owner.Name + " to share it"
 }
 
 func (g *watching) paper(tree string) (sharedPaper, bool) {

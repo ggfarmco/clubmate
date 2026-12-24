@@ -11,6 +11,7 @@ import (
 
 	"clubmate/pkg/id"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/internal/agentsapi"
 )
 
 const (
@@ -60,6 +61,23 @@ type Request struct {
 	Past          *PastDecision `json:"past,omitempty"`
 	WaitsOn       []string      `json:"waitsOn,omitempty"`
 	Discuss       *Discussion   `json:"discuss,omitempty"`
+
+	Ref        string         `json:"ref,omitempty"`
+	Answer     *RequestAnswer `json:"answer,omitempty"`
+	Docs       *GateDocs      `json:"docs,omitempty"`
+	DocsAtOpen *GateDocs      `json:"docsAtOpen,omitempty"`
+}
+
+type RequestAnswer = agentsapi.Asked
+
+type GateDocs struct {
+	Versions []string  `json:"versions"`
+	Late     []LateDoc `json:"late,omitempty"`
+}
+
+type LateDoc struct {
+	Path string `json:"path"`
+	Hash string `json:"hash"`
 }
 
 type AskedDoc struct {
@@ -419,6 +437,22 @@ func (s *store) mutateGate(ctx context.Context, ws, cardID string, fn func(c *Ca
 	return c, puts, nil
 }
 
+func (s *store) changeRequest(ctx context.Context, ws string, r Request, set func(*Request) bool) error {
+	if err := s.mayWriteCard(ctx, ws, r.Card); err != nil {
+		return err
+	}
+	defer s.lock(ws)()
+	cur, ok := s.request(ws, r.ID)
+	if !ok || !set(&cur) {
+		return nil
+	}
+	if err := s.writeRequests(ctx, ws, []Request{cur}); err != nil {
+		return err
+	}
+	s.keepRequests(ws, []Request{cur})
+	return nil
+}
+
 func (s *store) writeRequests(ctx context.Context, ws string, rs []Request) error {
 	for i, r := range rs {
 		if err := s.h.StorageSet(ctx, reqKey(ws, r.ID), r); err != nil {
@@ -474,11 +508,27 @@ func (r Request) clone() Request {
 		doc := *r.Doc
 		r.Doc = &doc
 	}
+	if r.Answer != nil {
+		answer := *r.Answer
+		answer.Fields = slices.Clone(answer.Fields)
+		for i := range answer.Fields {
+			answer.Fields[i].Values = slices.Clone(answer.Fields[i].Values)
+		}
+		r.Answer = &answer
+	}
+	r.Docs, r.DocsAtOpen = r.Docs.clone(), r.DocsAtOpen.clone()
 	if r.Discuss != nil {
 		talk := *r.Discuss
 		r.Discuss = &talk
 	}
 	return r
+}
+
+func (d *GateDocs) clone() *GateDocs {
+	if d == nil {
+		return nil
+	}
+	return &GateDocs{Versions: slices.Clone(d.Versions), Late: slices.Clone(d.Late)}
 }
 
 func isUserAddress(a Address) bool {

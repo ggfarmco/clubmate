@@ -114,7 +114,9 @@ func (a *app) opinionsOf(ws, id string, b Board, c Card, mac bool) opinionsView 
 		if a.form(ws, id).Kind == formReview {
 			v.picks = nil
 		}
-		v.at = partStop(v.picks, cmp.Or(a.cursor(ws, id), v.asks), nil)
+		if at := a.cursor(ws, cursorPage(id)); !blockStop(at) {
+			v.at = partStop(v.picks, cmp.Or(at, v.asks), nil)
+		}
 		if s := v.k.seat(v.at); s != nil {
 			v.row = *s
 		}
@@ -287,7 +289,7 @@ func (a *app) opinionsAct(ctx context.Context, ev pluginsdk.UIEvent, id string, 
 			return nil, err
 		}
 		if mac && k == v.k {
-			a.moveCursor(ws, id, func(string) string { return role })
+			a.moveCursor(ws, cursorPage(id), func(string) string { return role })
 		}
 		a.toggleSeat(ws, id, k.ID, role, mac)
 		return nil, nil
@@ -388,14 +390,17 @@ func (v opinionsView) keys(form string) []string {
 	if len(v.picks) == 0 {
 		return nil
 	}
-	keys := []string{"j", "k", "down", "up", "return"}
+	keys := []string{"j", "k", "down", "up"}
+	if v.at != "" {
+		keys = append(keys, "return")
+	}
 	if v.row.Run != "" {
 		keys = append(keys, "o")
 	}
 	if form != "" {
 		return keys
 	}
-	if v.live() && v.row.open() {
+	if v.live() && v.at != "" && v.row.open() {
 		keys = append(keys, "x")
 	}
 	if v.live() && v.k.Kind == councilVotes {
@@ -415,7 +420,7 @@ func (v opinionsView) line() string {
 	if v.send != "" {
 		parts = append([]string{v.send}, parts...)
 	}
-	if v.live() && v.row.open() {
+	if v.live() && v.at != "" && v.row.open() {
 		parts = append(parts, "X continue without")
 	}
 	switch {
@@ -453,7 +458,7 @@ func (a *app) opinionsKey(ctx context.Context, ev pluginsdk.UIEvent, id string, 
 		if combo == "k" || combo == "up" {
 			step = -1
 		}
-		a.moveCursor(ws, id, func(at string) string {
+		a.moveCursor(ws, cursorPage(id), func(at string) string {
 			i := slices.Index(v.picks, partStop(v.picks, cmp.Or(at, v.at), nil))
 			return v.picks[min(max(i+step, 0), len(v.picks)-1)]
 		})

@@ -12,6 +12,7 @@ import (
 
 	"clubmate/pkg/cmdid"
 	"clubmate/pkg/pluginsdk"
+	"clubmate/plugins/factory/internal/dossier"
 )
 
 const (
@@ -69,6 +70,15 @@ type stepDoneArgs struct {
 	Over  string      `json:"over"`
 
 	SkipExperts *[]ExpertSkip `json:"skipExperts"`
+
+	Docs      []dossier.Source   `json:"docs"`
+	Decisions []dossier.Decision `json:"decisions"`
+}
+
+type stepDoneReply struct {
+	moveReply
+	Documents []string `json:"documents,omitempty"`
+	Decisions []string `json:"decisions,omitempty"`
 }
 
 type stepWork struct {
@@ -100,7 +110,7 @@ func (a *app) stepWork(ctx context.Context, ws string, c Card, b Board, step Ste
 	if swarm != "" && experts != "" {
 		experts = "\n" + experts
 	}
-	prompt := stepPrompt(c, b, step, ag, cl.BoardTexts, a.promptNotes(ctx, ws, ag.ID), entries, unread, pages, place, swarm+experts)
+	prompt := stepPrompt(c, b, step, ag, cl.BoardTexts, a.promptNotes(ctx, ws, ag.ID), entries, unread, pages, place, swarm+experts, a.dossierLines(ctx, ws, c))
 	if c.Draft {
 		prompt = draftPrompt(c, prompt)
 	}
@@ -287,6 +297,14 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if len([]rune(post)) > maxText {
 		return nil, errPostLong
 	}
+	named, err := dossier.CleanSources(args.Docs)
+	if err != nil {
+		return nil, err
+	}
+	decisions, err := dossier.CleanDecisions(args.Decisions, a.dossierOf(ws, c.ID).Decisions, run, cl.At)
+	if err != nil {
+		return nil, err
+	}
 	parts, err := checkCut(b, c, args.Parts)
 	if err != nil {
 		return nil, err
@@ -297,6 +315,10 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 			return nil, err
 		}
 	}
+	copies, err := a.checkNamed(ctx, ws, c, named)
+	if err != nil {
+		return nil, err
+	}
 	if err := a.guard(ctx, ws, b.ID); err != nil {
 		return nil, err
 	}
@@ -305,6 +327,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		return nil, err
 	}
 	var told string
+	var recorded dossier.Recorded
 	leave := func(c *Card) ([]Entry, error) {
 		if a.parked(ws, c.ID, run) {
 			return nil, a.parkedStep(ws, c.ID)
@@ -312,6 +335,13 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 		cur, ok := a.store.claim(ws, c.ID)
 		if !ok || cur.Run != run || cur.Step != c.Step {
 			return nil, errNotStepRun
+		}
+		var err error
+		recorded, err = a.dossiers.Record(ctx, ws, c.ID, dossier.Change{
+			Step: c.Step, Run: run, By: string(cur.Agent), Round: cur.At, At: a.now(), Copies: copies, Decisions: decisions,
+		})
+		if err != nil {
+			return nil, err
 		}
 		for _, cond := range conditions {
 			if !slices.Contains(c.Conditions, cond) {
@@ -365,7 +395,7 @@ func stepDoneCommand(a *app, ctx context.Context, cmd pluginsdk.CommandRun, args
 	if entries == nil {
 		entries = []Entry{}
 	}
-	return moveReply{Card: a.withColumn(ws, done), Entries: entries}, nil
+	return stepDoneReply{moveReply: moveReply{Card: a.withColumn(ws, done), Entries: entries}, Documents: recorded.Lines, Decisions: recorded.Decisions}, nil
 }
 
 func (args stepDoneArgs) checkResult(writes bool) error {
@@ -416,7 +446,7 @@ func (a *app) putResult(ctx context.Context, run string, words ResultWords) (str
 	return run, nil
 }
 
-func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, entries []Entry, unread comments, pages []Page, place Place, swarm string) string {
+func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, entries []Entry, unread comments, pages []Page, place Place, swarm, known string) string {
 	var p strings.Builder
 	line := func(format string, args ...any) {
 		fmt.Fprintf(&p, format, args...)
@@ -516,6 +546,10 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 			line("%s did not fit: read them with factory_card {card: %q}.", countNoun(n, "comment"), c.ID)
 		}
 	}
+	if known != "" {
+		line("")
+		p.WriteString(known)
+	}
 	if tail := threadTail(unread.without(entries)); len(tail) > 0 {
 		line("")
 		line("## Thread (oldest first)")
@@ -529,7 +563,7 @@ func stepPrompt(c Card, b Board, step Step, ag Agent, had bool, notes []Note, en
 	} else if userReadsNotes(b, step) {
 		line("The user decides the gate after this step and reads your notes there: write the notes of factory_step_done in the language of the card's text.")
 	}
-	line("When the user should look at a document (.html, .md or .mmd), write its full path in the notes: the gate page then shows it as a row that opens it.")
+	line("When the user should look at a document (.html, .md or .mmd), give it in docs or write its full path in the notes: the gate page then shows it as a row that opens it.")
 	if developer, ok := lastCodeStep(b); ok && step.ID == developer.ID && c.Part == nil {
 		line("%s", resultPrompt)
 	}

@@ -522,7 +522,7 @@ func (a *app) boardDocs(ws, id, board string, docs []shownDoc) sdui.Node {
 	}
 	var offers []sdui.Node
 	for i, d := range docs {
-		why, counted := p.reasons[d.Path]
+		why, counted := p.reasons[d.source()]
 		if !counted {
 			continue
 		}
@@ -535,7 +535,7 @@ func (a *app) boardDocs(ws, id, board string, docs []shownDoc) sdui.Node {
 			continue
 		}
 		docs[i].Rel = "Only on this Mac"
-		dir, _ := folderOf(d.Path)
+		dir, _ := folderOf(d.source())
 		folder, ok := folderNamed(p.folders, dir)
 		if !ok {
 			continue

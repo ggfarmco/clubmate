@@ -151,6 +151,8 @@ func (a *app) openAnew(ws, target string) {
 	kind, ref := pageOf(target)
 	_, q := pageQuery(ref)
 	switch {
+	case kind == kindCard && a.ui != nil:
+		a.leaveRows(ws, target)
 	case kind == kindGate && q.Get("card") == "":
 		a.noteShown(ws, target, shownGate{})
 	case kind == kindGate:

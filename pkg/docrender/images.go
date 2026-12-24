@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
@@ -47,6 +48,20 @@ var (
 	kindNotice = ast.NewNodeKind("DocNotice")
 	svgBOM     = []byte("\xef\xbb\xbf")
 )
+
+func Images(src []byte, path string, allowed func(abs string) bool) []string {
+	var out []string
+	Render(src, Options{
+		Path:    path,
+		Allowed: allowed,
+		Loaded: func(abs string) {
+			if !slices.Contains(out, abs) {
+				out = append(out, abs)
+			}
+		},
+	})
+	return out
+}
 
 func (s *state) image(n *ast.Image, src []byte) {
 	uri, tooLarge := s.load(string(n.Destination))

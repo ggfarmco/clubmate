@@ -66,6 +66,7 @@ type Executor interface {
 	AskPress(ctx context.Context, ev pluginsdk.UIEvent, card string, press AskPress) error
 	AskEvent(ctx context.Context, ev pluginsdk.UIEvent, card, run, request, event string) (moved string, err error)
 	AskWait(run string) *agentsapi.AskWait
+	AnswerOf(ctx context.Context, ws, ref string) (agentsapi.Asked, error)
 	Look(run string)
 	TranscriptLink(run string) (Link, bool)
 	OpenSession(ctx context.Context, run string, phone bool) (any, error)
@@ -204,6 +205,7 @@ type ExecEvent struct {
 	Form      *Question
 	Doc       *agentsapi.AskWait
 	Turn      int
+	Ref       string
 }
 
 type Run struct {

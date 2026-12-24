@@ -159,6 +159,28 @@ func lineStep(b Board, id string) (step, role string) {
 func (a *app) cardLineKeys(ws, page, ref string) string {
 	base, q := pageQuery(ref)
 	c, ok := a.store.card(ws, base)
+	if ok && q.Get(paramAt) != "" {
+		return threadAtLine
+	}
+	page = factoryapi.WithSession(page, "")
+	line := a.cardStateKeys(ws, page, ref)
+	if !ok || a.form(ws, page).Kind != "" {
+		return line
+	}
+	b, _ := a.store.board(ws, c.Board)
+	if len(a.opinionsOf(ws, page, b, c, true).picks) > 0 || strings.Contains(line, "j k ") {
+		return line
+	}
+	rows := a.blocksOf(ws, page, b, c, true)
+	if len(rows.stops) == 0 {
+		return line
+	}
+	return withRowKeys(line, slices.Contains(rows.stops, rows.at), c.State == stateWaitsForApproval)
+}
+
+func (a *app) cardStateKeys(ws, page, ref string) string {
+	base, q := pageQuery(ref)
+	c, ok := a.store.card(ws, base)
 	page = factoryapi.WithSession(page, "")
 	switch form := a.waitForm(ws, page, c, q).Kind; {
 	case form == formWaits || form == formWait && a.waitForm(ws, page, c, q).At != "":

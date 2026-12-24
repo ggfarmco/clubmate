@@ -1,11 +1,9 @@
 package main_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -125,24 +123,13 @@ func TestBoardsCardsAndTimelineSurviveAPluginRestart(t *testing.T) {
 	b := e.newBoard(e.ws, "development")
 	c := e.addCard(e.ws, b.ID, "keep me")
 
-	entries := []map[string]any{
-		{"id": "fe_0000000000000001", "at": time.Now().UTC(), "by": "user:local", "kind": "post", "text": "first"},
-		{"id": "fe_0000000000000002", "at": time.Now().UTC(), "by": "agent:fa_1", "kind": "post", "text": "second"},
-	}
-	raw, err := json.Marshal(entries)
-	require.NoError(t, err)
-	require.NoError(t, e.h.KV.Set(t.Context(), "factory", "tl/"+e.ws+"/"+c.ID+"/000000", raw))
-
-	var before cardReply
-	require.NoError(t, e.agent("agt_7", "factory.card", map[string]any{"card": c.ID}, &before))
-	require.Len(t, before.Timeline, 2)
-
-	texts := []string{"first", "second"}
+	var texts []string
 	for i := range 40 {
 		text := fmt.Sprintf("%02d", i) + strings.Repeat("ж", 3998)
 		texts = append(texts, text)
 		require.NoError(t, e.call("", e.ws, "factory.thread-post", "", false, map[string]any{"card": c.ID, "text": text}, nil))
 	}
+	var before cardReply
 	require.NoError(t, e.agent("agt_7", "factory.card", map[string]any{"card": c.ID}, &before))
 
 	require.NoError(t, e.h.Sup.Restart("factory"))

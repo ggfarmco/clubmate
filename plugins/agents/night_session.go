@@ -10,6 +10,7 @@ import (
 
 	"clubmate/pkg/pluginsdk"
 	"clubmate/plugins/agents/acp"
+	"clubmate/plugins/agents/agent/claude"
 )
 
 const (
@@ -68,7 +69,7 @@ func (s nightSpec) confinable() bool {
 func nightAllow(dir string, reads []string) []string {
 	out := []string{"Edit(/" + dir + "/**)"}
 	for _, r := range reads {
-		out = append(out, "Read(/"+r+"/**)")
+		out = append(out, claude.ReadRule(r))
 	}
 	return append(out, nightDeclare)
 }

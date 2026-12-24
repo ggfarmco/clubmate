@@ -15,6 +15,7 @@ import (
 
 	"clubmate/pkg/id"
 	"clubmate/plugins/internal/agentsapi"
+	"clubmate/plugins/internal/coalesce"
 )
 
 const (
@@ -96,6 +97,7 @@ type puller struct {
 	poked     map[string]bool
 	starting  map[string]bool
 	failed    map[string]time.Time
+	unread    map[string]pause
 	sent      map[sentKey]string
 	dots      map[string]int
 	turns     map[string]time.Time
@@ -105,6 +107,7 @@ type puller struct {
 	synced    map[string]syncState
 	epoch     int64
 	seq       int64
+	dossiers  coalesce.Keyed
 }
 
 func (a *app) startWork() {
@@ -121,6 +124,7 @@ func (a *app) startWork() {
 		poked:    map[string]bool{},
 		starting: map[string]bool{},
 		failed:   map[string]time.Time{},
+		unread:   map[string]pause{},
 		sent:     map[sentKey]string{},
 		dots:     map[string]int{},
 		turns:    map[string]time.Time{},
@@ -148,6 +152,7 @@ func (a *app) stopWork() {
 	}
 	a.pl.cancel()
 	a.pl.wg.Wait()
+	a.pl.dossiers.Wait()
 	a.reviews.jobs.Wait()
 }
 
@@ -822,6 +827,7 @@ func (a *app) pass(ctx context.Context, ws string) {
 	a.settleTalks(ctx, ws)
 	a.sendAgents(ctx, ws)
 	a.sendBacklog(ctx, ws)
+	a.pokeDossier(ws)
 }
 
 func (a *app) onEvent(ctx context.Context, ev ExecEvent) {
@@ -980,8 +986,14 @@ func (a *app) asks(ctx context.Context, ev ExecEvent) error {
 			put(q.goneTo(ev.Doc, a.now()))
 			q, ok = Request{}, false
 		}
+		if ok && q.otherQuestion(ev) {
+			if !a.isAnswering(q.ID) {
+				put(q.overtaken(a.now()))
+			}
+			q, ok = Request{}, false
+		}
 		doc := askedDocOf(ev.Doc)
-		if ok && q.sameDoc(doc) && q.ExecRequest == ev.Request && q.Ask == ev.Text && (ev.Form == nil || reflect.DeepEqual(q.Form, ev.Form)) && (!own || c.State == stateAsksYou && c.Ask == ev.Text) {
+		if ok && q.sameDoc(doc) && q.ExecRequest == ev.Request && (ev.Ref == "" || q.Ref == ev.Ref) && q.Ask == ev.Text && (ev.Form == nil || reflect.DeepEqual(q.Form, ev.Form)) && (!own || c.State == stateAsksYou && c.Ask == ev.Text) {
 			return errNoChange
 		}
 		if !ok {
@@ -1003,6 +1015,7 @@ func (a *app) asks(ctx context.Context, ev ExecEvent) error {
 			q.Form = ev.Form
 		}
 		q.ExecRequest, q.Ask, q.Doc = ev.Request, ev.Text, doc
+		keepRef(ev, &q)
 		put(q)
 		if own {
 			c.State, c.Ask, c.LimitBack = stateAsksYou, ev.Text, nil
@@ -1056,6 +1069,7 @@ func (a *app) answered(ctx context.Context, ev ExecEvent) error {
 	if err != nil {
 		return err
 	}
+	a.pokeDossier(ev.Workspace)
 	return a.recordDocs(ctx, ev.Workspace, c, puts)
 }
 
@@ -1168,6 +1182,9 @@ func (a *app) dropQuestions(ctx context.Context, ws, card, run string) {
 		}
 		return nil
 	})
+	if err == nil {
+		a.pokeDossier(ws)
+	}
 	if err != nil && !errors.Is(err, errNoChange) && !errors.Is(err, errCardNotFound) {
 		fmt.Fprintf(os.Stderr, "factory: drop the questions of run %s: %v\n", run, err)
 	}

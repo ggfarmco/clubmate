@@ -646,7 +646,7 @@ func (a *app) sessionParams(ctx context.Context, rec record) (agent.SessionParam
 	if can.Advisor {
 		advisor = a.sessionAdvisor(ctx, rec)
 	}
-	in := sessionInput(ag, rec, advisor, a.selfFor(ctx, rec), !rec.isAside() && a.userStarted(rec), a.plainEnabled(ctx))
+	in := sessionInput(a.stateDir, ag, rec, advisor, a.selfFor(ctx, rec), !rec.isAside() && a.userStarted(rec), a.plainEnabled(ctx))
 	maps.Copy(in.Env, a.gateEnv(ctx, rec))
 	maps.Copy(in.Env, a.secretsEnv(ctx, rec))
 	in.NoAutoMemory = a.memory.memoryOn(rec.Workspace)

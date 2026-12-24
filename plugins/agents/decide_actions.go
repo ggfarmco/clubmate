@@ -265,7 +265,7 @@ func (a *app) flowApply(ctx context.Context, ev flowEvent, s *session, plan flow
 				return flowOutcome{}, err
 			}
 		}
-		return plan.Out, s.respond(st.Request, *plan.Respond)
+		return plan.Out, s.respond(st.Request, *plan.Respond, "")
 	case plan.Connect != nil:
 		return plan.Out, a.answerConnect(ctx, workspace, *plan.Connect)
 	case plan.Land != nil:

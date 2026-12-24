@@ -37,6 +37,7 @@ type store struct {
 
 	guard    func(ctx context.Context, ws, board string) error
 	watchers []func(ws, card, board string)
+	loadMore func(ctx context.Context, ws string) error
 }
 
 func (s *store) touched(ws, card, board string) {
@@ -410,6 +411,11 @@ func (s *store) load(ctx context.Context, ws string) (*workspaceState, error) {
 	}
 	if err := s.loadPeriod(ctx, ws, st); err != nil {
 		return nil, err
+	}
+	if s.loadMore != nil {
+		if err := s.loadMore(ctx, ws); err != nil {
+			return nil, err
+		}
 	}
 	var seq int
 	if _, err := s.h.StorageGet(ctx, seqKey(ws), &seq); err != nil {
