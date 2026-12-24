@@ -1183,10 +1183,6 @@ func flowSends(buttons ...sdui.Node) sdui.Node {
 	return sdui.WithAlign(sdui.WithGap(sdui.HStack(append(buttons[:last:last], sdui.Spacer(), buttons[last])...), flowFormGap), "top")
 }
 
-func under(button sdui.Node, text string) sdui.Node {
-	return sdui.WithGap(sdui.VStack(button, sdui.MutedText(text)), 4)
-}
-
 var capWords = map[string]string{"moreRounds": "More rounds", "byHand": "Take it by hand", "toAnalyst": "To the Analyst", "wontDo": "Won’t do"}
 
 func (v *flowView) capActions(d agentsapi.Decision) {

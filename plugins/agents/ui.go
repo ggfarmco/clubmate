@@ -280,7 +280,8 @@ func (a *app) forgetWorkspace(workspaceID string) {
 	if a.notes != nil {
 		a.notes.cardsListed(cardList{workspace: workspaceID})
 	}
-	a.flows.Forget(workspaceID)
+	a.flows.Forget(a.saved(), workspaceID, flowMac, flowPhone)
+	a.saved().Delete(shownKey + workspaceID)
 	a.folders.ResetOwners(workspaceID)
 	a.tools.forget(workspaceID)
 	if p != nil {

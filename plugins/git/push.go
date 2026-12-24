@@ -131,7 +131,7 @@ func pushFailure(said string) string {
 		return false
 	}
 	switch {
-	case has("failed to push some refs") && !has("[rejected]", "[remote rejected]"):
+	case has("failed to push some refs") && !has("[rejected]", "[remote rejected]", "[remote failure]"):
 		return cmp.Or(remoteFailure(gitLines(low)), gitapi.PushHook)
 	case has("(fetch first)", "(non-fast-forward)"):
 		return gitapi.PushBehind

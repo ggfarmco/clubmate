@@ -110,13 +110,16 @@ func (f *Flows) End(id FlowID) {
 	f.KeepReads(id.Workspace)
 }
 
-func (f *Flows) Forget(workspace string) {
+func (f *Flows) Forget(store Store, workspace string, clients ...string) {
 	f.mu.Lock()
 	for id := range f.passes {
 		if id.Workspace == workspace {
 			delete(f.passes, id)
 			delete(f.busy, id)
 		}
+	}
+	for _, client := range clients {
+		store.Delete(storeKey(FlowID{Workspace: workspace, Client: client}))
 	}
 	f.mu.Unlock()
 	f.KeepReads(workspace)

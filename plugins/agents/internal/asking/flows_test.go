@@ -15,6 +15,7 @@ type noStore struct{}
 
 func (noStore) Get(context.Context, string, any) (bool, error) { return false, nil }
 func (noStore) Set(string, any) error                          { return nil }
+func (noStore) Delete(string)                                  {}
 
 func TestOnlyANewerAnswerBringsAPutOffCardBack(t *testing.T) {
 	t.Parallel()

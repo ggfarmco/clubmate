@@ -199,17 +199,17 @@ func landCommand(ctx context.Context, a *app, c call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	def, err := gitrepo.DefaultBranch(ctx, p.folder.Trees[0].Path)
+	logError("default branch of "+p.folder.Repo, err)
+	isDefault := err == nil && p.into == def
 	if c.agent {
-		def, _ := gitrepo.DefaultBranch(ctx, p.folder.Trees[0].Path)
-		gate.Commit, gate.SourceTree, gate.Default = commit, p.src, p.into == def
+		gate.Commit, gate.SourceTree, gate.Default = commit, p.src, isDefault
 		if p.receipt != nil {
 			gate.Tested, gate.Note = true, p.receipt.Note
 		}
 		logError("record landing", c.h.RunCommand(ctx, landDoneCmd, c.workspaceID, gate, nil))
 	}
-	def, err := gitrepo.DefaultBranch(ctx, p.folder.Trees[0].Path)
-	logError("default branch of "+p.folder.Repo, err)
-	publish(ctx, c.h, topicLanded, gitapi.Landed{Workspace: c.workspaceID, Repo: p.folder.Repo, Branch: p.source, Into: p.into, Commit: commit, Session: c.caller, Subject: texts.FirstLine(c.args.Message), Default: err == nil && def == p.into})
+	publish(ctx, c.h, topicLanded, gitapi.Landed{Workspace: c.workspaceID, Repo: p.folder.Repo, Branch: p.source, Into: p.into, Commit: commit, Session: c.caller, Subject: texts.FirstLine(c.args.Message), Default: isDefault})
 	return p.cleanup(ctx, a, c.h, c.workspaceID, landResult{Commit: commit, Into: p.into, Source: p.source, Note: strings.Join(slices.DeleteFunc([]string{strings.TrimSpace(p.note), strings.TrimSpace(note), neighbours}, func(s string) bool { return s == "" }), " ")}), nil
 }
 

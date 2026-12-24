@@ -375,6 +375,8 @@ func (a *app) restoreReview(ctx context.Context, h reviewHost, r *review) {
 
 func (a *app) persistReview(ctx context.Context, h reviewHost, r *review) {
 	st := reviewState{Opener: r.Opener, OpenerTitle: r.OpenerTitle, Recipient: r.Recipient, RecipientTitle: r.RecipientTitle, Sent: r.Sent, Card: r.Card, Scope: r.Scope, Worktree: r.Key.Worktree, At: time.Now()}
+	ctx, cancel := context.WithTimeout(ctx, sendKeepTimeout)
+	defer cancel()
 	if err := h.StorageSet(ctx, reviewStorePrefix+r.ID, st); err != nil {
 		logError("persist review", err)
 	}

@@ -15,6 +15,7 @@ const storeTimeout = 10 * time.Second
 type Host interface {
 	StorageGet(ctx context.Context, key string, out any) (bool, error)
 	StorageSet(ctx context.Context, key string, v any) error
+	StorageDelete(ctx context.Context, key string) error
 }
 
 type Store struct {
@@ -34,6 +35,15 @@ func (s *Store) Set(key string, v any) error {
 	if err != nil {
 		return err
 	}
+	s.put(key, raw)
+	return nil
+}
+
+func (s *Store) Delete(key string) {
+	s.put(key, nil)
+}
+
+func (s *Store) put(key string, raw json.RawMessage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pending[key] = raw
@@ -44,13 +54,15 @@ func (s *Store) Set(key string, v any) error {
 		s.idle = make(chan struct{})
 		go s.drain()
 	}
-	return nil
 }
 
 func (s *Store) Get(ctx context.Context, key string, out any) (bool, error) {
 	s.mu.Lock()
 	raw, ok := s.pending[key]
 	s.mu.Unlock()
+	if ok && raw == nil {
+		return false, nil
+	}
 	if ok {
 		return true, json.Unmarshal(raw, out)
 	}
@@ -86,7 +98,7 @@ func (s *Store) drain() {
 		raw := s.pending[key]
 		s.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
-		err := s.host.StorageSet(ctx, key, raw)
+		err := s.write(ctx, key, raw)
 		cancel()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "agents: save ui state", key+":", err)
@@ -97,4 +109,11 @@ func (s *Store) drain() {
 		}
 		s.mu.Unlock()
 	}
+}
+
+func (s *Store) write(ctx context.Context, key string, raw json.RawMessage) error {
+	if raw == nil {
+		return s.host.StorageDelete(ctx, key)
+	}
+	return s.host.StorageSet(ctx, key, raw)
 }
