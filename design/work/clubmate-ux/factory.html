@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clubmate · Борда в три колонки · Астра</title>
+<link rel="stylesheet" href="factory.css">
+</head>
+<body>
+<main>
+<header>
+ <div class="brand"><img src="../../system/assets/icon_32x32.png" width="27" height="27" alt="">Clubmate <span>Factory · 05</span></div>
+ <div class="controls"><div id="devices" class="switch" aria-label="Устройство"></div>
+ <button id="theme" title="Сменить тему"></button><button id="reset">Сначала</button></div>
+</header>
+<div class="intro"><h1>Борда в три колонки</h1><div id="compare" class="switch" hidden><button data-original="yes">Снимок</button><button data-original="no">Предложение</button></div></div>
+<nav id="views" aria-label="Экраны макета"></nav>
+<div id="stage">
+ <div id="frame"><div id="app"></div></div>
+ <section id="notes"><b id="why"></b><p id="hint"></p><div id="try"></div></section>
+</div>
+<div class="fine"><span>Интерактивный макет · все действия и диктовка имитируются</span><button id="zoom">1:1</button></div>
+<details class="design"><summary>Как устроена борда</summary>
+<div>
+ <p><b>Действие видно из колонки.</b> В «Ждут вас» главное — сам вопрос. Ниже идёт задача. В «В работе» сначала видна задача, затем последнее действие команды. В «Остановлено» первой идёт причина остановки.</p>
+ <p><b>Нажатие на карточку открывает подробности.</b> Тонкая линия показывает фокус. Зелёная кнопка внизу отправляет ответ или подтверждает действие. Пока ответа нет, можно запросить документ с доводами.</p>
+ <p><b>Колонки остаются на месте.</b> Когда вы разобрали вопросы, видны результаты. Пустые этапы процесса скрыты. Завершённые карточки свёрнуты внизу. На телефоне соседняя колонка доступна по заголовку или свайпом.</p>
+ <p><b>Что взято из приложения.</b> Сценарии и исходные снимки взяты из материалов Factory №59. Тексты сокращены. Переходы после ответа, сводки и числа в примерах иллюстрируют поведение макета. Настоящие карточки не меняются.</p>
+</div>
+</details>
+</main>
+<template id="references"></template>
+<script src="factory.js"></script>
+</body>
+</html>
