@@ -1289,10 +1289,6 @@ func (a *app) cardQuestion(ws, card string) (Request, bool) {
 	return openQuestion(reqs, "")
 }
 
-func queued(cards []Card) []Card {
-	return inTurn(cards, func(c Card) bool { return c.State == stateQueued })
-}
-
 func pullable(cards []Card) []Card {
 	return inTurn(cards, func(c Card) bool { return c.State == stateQueued || waitsSeat(c) })
 }

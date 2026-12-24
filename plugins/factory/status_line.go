@@ -308,7 +308,3 @@ func (a *app) forgotten(ws, board string) bool {
 	sh, ok := a.store.share(ws, board)
 	return ok && sh.Forgotten
 }
-
-func (a *app) cardsInList(ws string) []Card {
-	return slices.DeleteFunc(a.store.cards(ws, ""), func(c Card) bool { return a.forgotten(ws, c.Board) })
-}

@@ -34,12 +34,6 @@ func (e *prEnv) get(id string) Card {
 	return c
 }
 
-func (e *prEnv) wait(id, state string) Card {
-	e.t.Helper()
-	testutil.Eventually(e.t, func() bool { return e.get(id).State == state }, waitFor)
-	return e.get(id)
-}
-
 func (e *prEnv) atGate() Card {
 	c := e.a.testCard(e.t, e.b, "security", stateWorking)
 	c, _, err := e.a.advance(e.t.Context(), testWS, c.ID, "merge", devAgent, "")
@@ -113,7 +107,8 @@ func TestOnlyTheUserOpensAPullRequest(t *testing.T) {
 			var r Request
 			testutil.Eventually(e.t, func() bool {
 				r, _ = e.a.openGateOf(testWS, e.get(c.ID))
-				return deciderRunOf(r) != ""
+				_, started := e.fx.RunOf("agt_" + deciderRunOf(r))
+				return started
 			}, waitFor)
 			e.setBoard(endsPR, Gate{Final: true, Decider: "model:fable"})
 			args := verdictArgs{Request: r.ID, Verdict: verdictApprove, Notes: "Fine."}

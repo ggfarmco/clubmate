@@ -30,7 +30,6 @@ func (c cardsChoice) allText() string {
 }
 
 func (c cardsChoice) eachText() string {
-	c.Per = cardsPerBoard
 	text, sessions := countNoun(c.Cards, "card"), c.Cards*len(c.Boards)
 	switch {
 	case sessions > maxCardsAtOnce:

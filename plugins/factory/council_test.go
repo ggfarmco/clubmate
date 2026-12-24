@@ -137,16 +137,6 @@ func voting(rule string) func(*Step) {
 	}
 }
 
-func (e *councilEnv) opinions(c Card, words ...string) {
-	e.t.Helper()
-	e.seats(c.ID, 3)
-	k := e.get(c.ID).atWork()
-	for i, w := range words {
-		_, err := e.say(c, k, k.Seats[i], w, "reason of "+k.Seats[i].Role)
-		require.NoError(e.t, err)
-	}
-}
-
 func (e *councilEnv) leadDone(c Card, n int) {
 	e.t.Helper()
 	testutil.Eventually(e.t, func() bool {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -80,7 +79,7 @@ func eachChange(t *testing.T, v reflect.Value, path string, try func(path string
 	case reflect.Bool:
 		v.SetBool(!v.Bool())
 	default:
-		t.Fatal(fmt.Sprintf("%s: teach this test the kind %s", path, v.Kind()))
+		t.Fatalf("%s: teach this test the kind %s", path, v.Kind())
 	}
 	try(path)
 	v.Set(old)

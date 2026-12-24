@@ -206,16 +206,6 @@ func markLabels(marks []RiskMark) []string {
 	return out
 }
 
-func pastVerb(kind string) string {
-	switch kind {
-	case verdictRevise:
-		return "asked for changes"
-	case verdictSendBack:
-		return "sent the card back"
-	}
-	return "approved the card"
-}
-
 func unreadWhy(code string) string {
 	switch code {
 	case unreadGone:

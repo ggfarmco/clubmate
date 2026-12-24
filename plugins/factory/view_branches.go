@@ -212,10 +212,6 @@ func (a *app) branchesEffect(ws string, b Board, f pageForm) []string {
 	return out
 }
 
-func branchesChanged(live, next Board) bool {
-	return baseOf(live) != baseOf(next) || live.BranchName != next.BranchName
-}
-
 func (a *app) branchesChange(ws string, live Board) (out []sdui.Node, shown map[mergePart]bool) {
 	next := *live.Pending
 	cards := a.store.cards(ws, live.ID)
