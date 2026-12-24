@@ -15,7 +15,7 @@ A fact has a stable id (`mf_` + ULID, never reused), a `key` (kebab-case slug, u
 | `path:<path>:<glob>` | facts about files of that repo; `<glob>` is relative to the repo root, `*` matches inside one path segment and `**` any number of segments | sessions in that repo |
 | `agent:<factory agent id>` | a Factory agent's notes | the Factory plugin only |
 
-An agent reads and writes `user`, its own repo and that repo's paths. A fact outside them replies "not found" to `memory_get` and `memory_forget`, and `memory_search` with such a scope is refused, so another repo's keys never leak. Factory notes go through `factory_memory_note`; `memory_write` refuses an `agent:` scope. The user (a command with no agent caller) reads and writes every scope.
+An agent reads and writes `user`, its own repo and that repo's paths. A fact outside them replies "not found" to `memory_get` and `memory_forget`, and `memory_search` with such a scope is refused, so another repo's keys never leak. Factory notes go through `factory_memory_note`; `memory_write` refuses an `agent:` scope. The user (a command with no agent caller) reads every scope and writes every scope but `agent:`, whose facts the user can only forget.
 
 ## Commands
 
@@ -27,7 +27,7 @@ The agent tools; `clubmate command describe memory.<name>` shows their full text
 - `memory_forget {id, reason}` → `{id}`: a tombstone.
 - `memory_export {scope?}` → `{path, note?}`: writes `memory-export.md` (one `##` per scope, one `###` per fact) to `clubmate/` in a repo's git common dir, which git never tracks, and opens it with `docs_open`. The repo is the one `scope` names, else the caller's, else the workspace's first git folder, and the file holds only what that repo's sessions may read (`user`, the repo, its paths): agents of that repo can read the file, so it never holds another repo's facts or Factory notes. It is the only way to look at memory in v1: there is no Memory screen.
 
-Every command writes a journal row (`search`, `read`, `write`, `dedupe`, `forget`) with the session, the query and the ids, for the report.
+`memory_search`, `memory_get`, `memory_write` and `memory_forget` write a journal row (`search`, `read`, `write`, `dedupe`, `forget`) with the session, the query and the ids, for the report.
 
 ## Callers
 
@@ -87,4 +87,4 @@ The notes of Factory agents ([factory](factory.md), Memory and retros) are facts
 - `memory.notes {agents, opId?}` → `{notes: {<agent>: [...]}, applied?}`: the live notes, in the order they were added. With `opId`, `applied` is the stored reply of that `memory.apply`, when it ran.
 - `memory.apply {opId?, ops, meta?}` → `{notes, meta}`: `ops` are `{agent, op: put, id, text, source, run, at, new, prev, prevSource, prevRun}` (writes the note as given) and `{agent, op: remove, id}` (a tombstone). All ops run in one SQLite transaction, also over several agents: a bad text (1 to 1000 characters), a remove of a note that is not there or more than 200 live notes of an agent refuses the batch. With `opId` the reply is stored in the same transaction (`applied_ops`), and the same op id again returns it and changes nothing; stored replies older than 90 days go, but for the `migrate:` ones.
 
-A note maps to a fact: `id` is the key, `text` the body, `source` the author, `at` the updated time; the title is the first line of the text. Agents cannot see these facts (`memory_search`, `memory_get`, the session block, the tidy and the export leave `agent:` out) or write them (`memory_write` and `memory_forget` refuse); the user can.
+A note maps to a fact: `id` is the key, `text` the body, `source` the author, `at` the updated time; the title is the first line of the text. Agents cannot see these facts (`memory_search`, `memory_get`, the session block, the tidy and the export leave `agent:` out) or write them (`memory_write` and `memory_forget` refuse); the user can read and forget them, but `memory_write` refuses an `agent:` scope for the user too.

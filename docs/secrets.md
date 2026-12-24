@@ -62,7 +62,7 @@ Settings › Secrets is where the user adds, changes and deletes secrets (`secre
 
 User only means: a call from an agent session, from another plugin or from the phone is refused.
 
-**The ElevenLabs key.** In a release build the plugin copies the key of Settings › Voice (Keychain item `Clubmate voice key`) to the secret `ELEVENLABS_API_KEY` once; the old item stays. The voice plugin is the only plugin that reads a value (`secrets.fetch`, this name only, each read in the audit log), and it may set and delete this one secret, since its Settings page has the field.
+**The ElevenLabs key.** In a release build the plugin copies the key of Settings › Voice (Keychain item `Clubmate voice key`) to the secret `ELEVENLABS_API_KEY` once; the old item stays. The voice plugin is the only plugin that reads a value to use it (`secrets.fetch`, this name only, each read in the audit log); the agents plugin gets the values only to mask them (§ Where it applies). The voice plugin may set and delete this one secret, since its Settings page has the field.
 
 `secrets.changed {values}` goes out at start and after each change; `values` is how many stored values can be masked. The other events are in § Hooks.
 
@@ -116,7 +116,7 @@ A cron job or a trigger can also run `git_test` with no session. Its script is u
 
 ## Names dropped from agent sessions
 
-When a secret is stored, the name of its variable (`env`) goes out of the environment of agent sessions, so an agent asks for the secret and does not find it by accident. A name that is not stored stays, also a well-known one. The agents plugin asks for the names with the hidden command `secrets.env-names` (only that plugin may call it) at start and at each `secrets.changed`, and keeps the last list for a start when no answer comes.
+When a secret is stored, the name of its variable (`env`) goes out of the environment of agent sessions, so an agent asks for the secret and does not find it by accident. A plain setting of a `.env` profile with Mask off stays. A name that is not stored stays, also a well-known one. The agents plugin asks for the names with the hidden command `secrets.env-names` (only that plugin may call it) at start and at each `secrets.changed`, and keeps the last list for a start when no answer comes.
 
 - **Claude** keeps `AWS_*`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`, since it can sign in with them. The page says so at such a secret.
 - **Claude** has one process for each worktree, and a session of it cannot remove a name of that process. So each session gets a hook that removes the names in the agent's shell. A session that has the hook also drops a new name at its next command.
@@ -174,7 +174,7 @@ curl "$CLUBMATE_SECRETS_URL/c/$CLUBMATE_SECRETS_CALLER/GH_TOKEN/repos/o/r/pulls?
 
 **`secrets_run` only:**
 
-- It runs in the worktree of the session with the environment of the session: the names that agents never get are dropped, each stored `env` name too, and the values of the land gate are set, so a `git push` in it meets the same hooks. When Clubmate cannot read that environment, nothing runs.
+- It runs in the worktree of the session with the environment of the session: the names that agents never get are dropped, each stored `env` name too (but not a plain setting of a profile with Mask off), and the values of the land gate are set, so a `git push` in it meets the same hooks. When Clubmate cannot read that environment, nothing runs.
 - Clubmate counts the program as a process of the agent, so it cannot run a command that is only for the user. When Clubmate cannot mark it, it does not start.
 - `output` holds at most 64 KiB, the first and the last half. The program is stopped after `timeout` (1 to 600 s, default 120).
 - The user's Bash rules and the resource slots do not see it. A heavy build uses `cm secrets run` in the shell.
