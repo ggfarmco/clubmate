@@ -32,6 +32,7 @@ type queuedPrompt struct {
 	Sending     bool         `json:"sending,omitempty"`
 	Parts       []string     `json:"-"`
 	Land        bool         `json:"-"`
+	QueueEntry  string       `json:"queueEntry,omitempty"`
 	Gate        bool         `json:"gate,omitempty"`
 	Message     *gateMessage `json:"message,omitempty"`
 	Relayed     bool         `json:"relayed,omitempty"`
@@ -81,6 +82,10 @@ func storedQueue(queue []queuedPrompt) []queuedPrompt {
 	return out
 }
 
+func liveQueue(queue []queuedPrompt, live map[string]bool) []queuedPrompt {
+	return slices.DeleteFunc(slices.Clone(queue), func(q queuedPrompt) bool { return q.QueueEntry != "" && !live[q.QueueEntry] })
+}
+
 func (s *session) restoreQueue(queue []queuedPrompt) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -101,7 +106,7 @@ func (s *session) queuedLocked(args promptArgs) queuedPrompt {
 	if args.At.IsZero() {
 		args.At = time.Now().UTC()
 	}
-	return queuedPrompt{ID: rand.Text(), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice, At: args.At, Answers: args.Answers}
+	return queuedPrompt{ID: rand.Text(), Text: args.Text, Attachments: args.Attachments, From: args.From, Voice: args.Voice, Review: args.Review, Answered: args.Answered, Land: args.Land, QueueEntry: args.QueueEntry, Gate: args.Gate, Message: args.Message, Relayed: !args.User, AskHold: args.AskHold, Lead: args.Lead, Notice: args.Notice, At: args.At, Answers: args.Answers}
 }
 
 func (s *session) dequeueLocked() (promptArgs, bool) {
@@ -138,6 +143,9 @@ func (s *session) dequeueLocked() (promptArgs, bool) {
 	sending := s.queuedLocked(args)
 	sending.Sending, sending.Parts = true, ids
 	sending.Land = !slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Land })
+	if !slices.ContainsFunc(parts, func(q queuedPrompt) bool { return q.QueueEntry != parts[0].QueueEntry }) {
+		sending.QueueEntry = parts[0].QueueEntry
+	}
 	sending.Gate = !slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Gate })
 	sending.Notice = !slices.ContainsFunc(parts, func(q queuedPrompt) bool { return !q.Notice })
 	s.sending = &sending

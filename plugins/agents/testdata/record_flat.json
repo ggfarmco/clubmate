@@ -152,6 +152,7 @@
         "Answered"
       ],
       "sending": true,
+      "queueEntry": "QueueEntry",
       "gate": true,
       "message": {
         "groups": [

@@ -187,3 +187,31 @@ func TestQueueSurvivesRestart(t *testing.T) {
 	require.NoError(t, q.land(t, a))
 	q.waitTurn(t, b)
 }
+
+func TestTheTurnOfABusySessionSurvivesARestart(t *testing.T) {
+	t.Parallel()
+	release := filepath.Join(t.TempDir(), "busy")
+	q := startQueueWith(t, false, func(string) []map[string]any {
+		return []map[string]any{{"match": "stay busy", "wait": release}}
+	})
+	h, a, b := q.lander(t, "H", "h.go"), q.lander(t, "A", "x.go"), q.lander(t, "B", "y.go")
+	q.stage(t, "s.go")
+	for _, l := range []queueLander{h, a, b} {
+		require.Error(t, q.land(t, l))
+	}
+	git(t, q.repo, "reset", "-q")
+	for _, l := range []queueLander{a, b} {
+		require.NoError(t, q.f.run(t, q.workspace, "agents.prompt", map[string]any{"session": l.id, "text": "stay busy"}, nil))
+	}
+	require.NoError(t, q.land(t, h))
+	view := q.queue(t)
+	require.Equal(t, a.id, view.Entries[0].Session)
+	require.NoError(t, q.f.run(t, q.workspace, "agents.land-queue-skip", map[string]any{"queue": view.ID, "entry": view.Entries[0].ID}, nil))
+	require.Equal(t, []string{b.id, a.id}, q.order(t))
+
+	q.f.restartPlugin(t, q.workspace)
+	write(t, release, "")
+
+	q.waitTurn(t, b)
+	testutil.Never(t, func() bool { return len(q.turns(t, a)) > 0 }, time.Second)
+}

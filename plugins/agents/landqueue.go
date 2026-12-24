@@ -135,17 +135,21 @@ func (r queueRefused) Unwrap() error { return errQueueIndex }
 
 type queueTell struct {
 	session string
+	entry   string
 	text    string
 }
 
 type landQueues struct {
-	mu     sync.Mutex
-	byID   map[string]*landQueue
-	locks  map[string]*queueLock
-	active map[string]time.Time
-	ahead  map[string]bool
-	shown  bool
-	live   atomic.Bool
+	mu       sync.Mutex
+	unread   map[string]bool
+	unlisted bool
+	reader   queueReader
+	byID     map[string]*landQueue
+	locks    map[string]*queueLock
+	active   map[string]time.Time
+	ahead    map[string]bool
+	shown    bool
+	live     atomic.Bool
 }
 
 func (l *landQueues) markLocked() {
@@ -272,53 +276,108 @@ func (q *landQueue) clone() landQueue {
 	return c
 }
 
+type queueReader struct {
+	store   sessionStore
+	lander  func(session string) string
+	keep    func(ctx context.Context, q *landQueue)
+	advance func(ctx context.Context, from, to string)
+}
+
 func (a *app) restoreQueues(ctx context.Context) error {
+	a.queues.reader = queueReader{store: a.host, lander: a.openLander, keep: a.storeQueue, advance: a.leaveQueues}
 	keys, err := a.host.StorageList(ctx, landQueueKey)
 	if err != nil {
+		a.queues.mu.Lock()
+		a.queues.unlisted = true
+		a.queues.mu.Unlock()
 		return err
 	}
-	byID := map[string]*landQueue{}
-	active := map[string]time.Time{}
-	passed := map[string]string{}
-	now := time.Now().UTC()
+	a.queues.mu.Lock()
+	a.queues.byID, a.queues.active, a.queues.unread = map[string]*landQueue{}, map[string]time.Time{}, map[string]bool{}
 	for _, key := range keys {
-		var q landQueue
-		if found, err := a.host.StorageGet(ctx, key, &q); err != nil || !found {
-			logError("read landing queue "+key, err)
-			continue
-		}
-		landers := map[string]string{}
-		for _, e := range q.Entries {
-			if e.Mode == queueModeDirty {
-				continue
-			}
-			lander := a.openLander(e.Session)
-			landers[e.Session] = lander
-			if lander != "" && lander != e.Session {
-				passed[e.Session] = lander
-			}
-		}
-		q.keepOpen(landers)
-		q.pruneDone(now)
-		a.storeQueue(ctx, &q)
-		if !q.empty() {
-			byID[q.ID] = &q
-		}
-		if h := q.head(); h >= 0 {
-			active[q.Entries[h].ID] = now
-		}
+		a.queues.unread[strings.TrimPrefix(key, landQueueKey)] = true
+	}
+	a.queues.mu.Unlock()
+	for _, key := range keys {
+		logError("restore landing queue", a.queues.load(ctx, strings.TrimPrefix(key, landQueueKey)))
 	}
 	shown := a.aheadEnabled(ctx)
 	a.queues.mu.Lock()
-	a.queues.byID, a.queues.shown, a.queues.active = byID, shown, active
-	a.queues.markLocked()
+	a.queues.shown = shown
+	live := liveTells(a.queues.byID)
+	complete := len(a.queues.unread) == 0
 	a.queues.mu.Unlock()
+	if !complete {
+		return nil
+	}
+	for _, s := range a.allSessions() {
+		s.mu.Lock()
+		kept := liveQueue(s.queue, live)
+		dropped := len(kept) < len(s.queue)
+		s.queue = kept
+		s.mu.Unlock()
+		if dropped {
+			s.changed(changeUpdate, true)
+		}
+	}
+	return nil
+}
+
+func (l *landQueues) load(ctx context.Context, qid string) error {
+	l.mu.Lock()
+	_, known := l.byID[qid]
+	due := !known && (l.unlisted || l.unread[qid])
+	l.mu.Unlock()
+	if !due {
+		return nil
+	}
+	q, passed, err := l.reader.read(ctx, landQueueKey+qid)
+	if err != nil {
+		return fmt.Errorf("read the stored landing queue %s: %w", qid, err)
+	}
+	l.mu.Lock()
+	delete(l.unread, qid)
+	if q != nil {
+		if l.byID == nil {
+			l.byID = map[string]*landQueue{}
+		}
+		l.byID[qid] = q
+		l.markLocked()
+	}
+	l.mu.Unlock()
+	if q == nil {
+		return nil
+	}
+	if h := q.head(); h >= 0 {
+		l.markActive(q.Entries[h].ID, time.Now().UTC())
+	}
 	go func() {
 		for from, to := range passed {
-			a.leaveQueues(ctx, from, to)
+			l.reader.advance(ctx, from, to)
 		}
 	}()
 	return nil
+}
+
+func (r queueReader) read(ctx context.Context, key string) (*landQueue, map[string]string, error) {
+	get, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	var raw json.RawMessage
+	if found, err := r.store.StorageGet(get, key, &raw); err != nil || !found {
+		return nil, nil, err
+	}
+	var q landQueue
+	if err := json.Unmarshal(raw, &q); err != nil {
+		logError("decode landing queue "+key, err)
+		return nil, nil, nil
+	}
+	passed := q.passTo(r.lander)
+	q.pruneDone(time.Now().UTC())
+	r.keep(ctx, &q)
+	if q.empty() {
+		return nil, nil, nil
+	}
+	return &q, passed, nil
 }
 
 func (a *app) openLander(session string) string {
@@ -384,6 +443,9 @@ func (a *app) notifyLeft(waited []string, q landQueue, tells []queueTell) {
 }
 
 func (a *app) mutateLocked(ctx context.Context, qid string, fresh *landQueue, caller string, change func(*landQueue) error) (landQueue, []queueTell, []*session, bool, error) {
+	if err := a.queues.load(ctx, qid); err != nil {
+		return landQueue{}, nil, nil, false, err
+	}
 	a.queues.mu.Lock()
 	cur, known := a.queues.byID[qid]
 	var q landQueue
@@ -791,7 +853,7 @@ func (a *app) tellQueue(tells []queueTell) {
 		if s == nil {
 			continue
 		}
-		if err := a.submit(s, &promptArgs{Text: t.text, Land: true}); err != nil && !errors.Is(err, errClosed) {
+		if err := a.submit(s, &promptArgs{Text: t.text, QueueEntry: t.entry}); err != nil && !errors.Is(err, errClosed) {
 			fmt.Fprintln(os.Stderr, "agents: landing queue prompt:", err)
 		}
 	}
@@ -877,6 +939,9 @@ func (a *app) checkQueues(workspaceID string) {
 		if workspaceID == "" || q.Workspace == workspaceID {
 			ids = append(ids, id)
 		}
+	}
+	for id := range a.queues.unread {
+		ids = append(ids, id)
 	}
 	a.queues.mu.Unlock()
 	for _, id := range ids {

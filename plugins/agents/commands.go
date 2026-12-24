@@ -316,6 +316,7 @@ type promptArgs struct {
 	Notice      bool         `json:"-"`
 	Answered    []string     `json:"-"`
 	Land        bool         `json:"-"`
+	QueueEntry  string       `json:"-"`
 	Gate        bool         `json:"-"`
 	Message     *gateMessage `json:"-"`
 	User        bool         `json:"-"`

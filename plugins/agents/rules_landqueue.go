@@ -275,7 +275,7 @@ func (q *landQueue) blockHead(groups []dirtyGroup, title string, now time.Time) 
 			if g.ran {
 				format = queueDirtyRanFormat
 			}
-			tells = append(tells, queueTell{session: g.owner, text: fmt.Sprintf(format, q.Target, files, title, entryWhat(*head), q.Into)})
+			tells = append(tells, queueTell{session: g.owner, entry: e.ID, text: fmt.Sprintf(format, q.Target, files, title, entryWhat(*head), q.Into)})
 		}
 		dirty = append(dirty, e)
 	}
@@ -320,7 +320,17 @@ func (q *landQueue) giveTurn(caller string, now time.Time) []queueTell {
 		return nil
 	}
 	e.PromptedAt = now
-	return []queueTell{{session: e.Session, text: fmt.Sprintf(queueTurnFormat, q.Into, q.Tip)}}
+	return []queueTell{{session: e.Session, entry: e.ID, text: fmt.Sprintf(queueTurnFormat, q.Into, q.Tip)}}
+}
+
+func liveTells(queues map[string]*landQueue) map[string]bool {
+	live := map[string]bool{}
+	for _, q := range queues {
+		for _, e := range q.Entries {
+			live[e.ID] = e.Turn || e.Mode == queueModeDirty
+		}
+	}
+	return live
 }
 
 func (q *landQueue) passable() (int, bool) {
@@ -490,8 +500,19 @@ func (q *landQueue) leave(session, heir string) {
 	}
 }
 
-func (q *landQueue) keepOpen(landers map[string]string) {
-	q.Entries = slices.DeleteFunc(q.Entries, func(e queueEntry) bool { return e.Mode != queueModeDirty && landers[e.Session] == "" })
+func (q *landQueue) passTo(lander func(session string) string) map[string]string {
+	passed := map[string]string{}
+	q.Entries = slices.DeleteFunc(q.Entries, func(e queueEntry) bool {
+		if e.Mode == queueModeDirty {
+			return false
+		}
+		to := lander(e.Session)
+		if to != "" && to != e.Session {
+			passed[e.Session] = to
+		}
+		return to == ""
+	})
+	return passed
 }
 
 func (q *landQueue) left(waited []string, tells []queueTell) []string {
