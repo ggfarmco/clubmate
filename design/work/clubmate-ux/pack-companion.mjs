@@ -43,11 +43,19 @@ function pack(name,data){
   writeFileSync(path(out+'clubmate-'+name+'.html'),html)
   console.log(name,bytes,'bytes')
 }
-if(!process.argv.includes('--connections')){
+const requested=process.argv.slice(2)
+const needs=name=>!requested.length||requested.includes('--'+name)
+if(needs('coverage')){
   const pictures=thumbs(sources,480)
   pack('coverage',Object.fromEntries(shots.map(({id,device,look,screen,state})=>[id,{device,look,screen,state,src:pictures[id]}])))
 }
-if(!process.argv.includes('--coverage')){
+if(needs('connections')){
   const refs=['P-Pair','C-MacInfo','P-Connection','C-Offline','P-More','P-Report','Pad-Agents','Mac-Settings-Remote']
   pack('connections',thumbs(sources.filter(s=>refs.includes(s.id)),1100))
+}
+if(needs('inbox')){
+  const refs=createRequire(import.meta.url)('./review-index.js')
+  const ids=new Set(Object.values(refs).flatMap(group=>group.rows.flatMap(row=>row[4].split(' '))))
+  for(const id of ids)if(!shots.some(s=>s.id===id))throw Error('Unknown reference '+id)
+  pack('inbox',thumbs(sources.filter(s=>ids.has(s.id)),820))
 }

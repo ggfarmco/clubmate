@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id)
-const labels={none:'Нет в 11',part:'Частично',yes:'Есть макет'}
+const labels={none:'Без макета',part:'Частично',yes:'Есть макет'}
 const devices={mac:'Mac',iphone:'iPhone',ipad:'iPad'}
 const meta=id=>window.registry?.[id]||{device:id.startsWith('Pad-')?'ipad':/^(P-|PE-|C-)/.test(id)?'iphone':'mac'}
 const counts={none:0,part:0,yes:0}
